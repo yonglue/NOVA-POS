@@ -21,9 +21,7 @@ from app.services.fx import RateSnapshot, get_effective_rate, to_usd, VENEZUELA_
 def _reset_fx_cache():
     """每个测试前后清掉模块级缓存/最后成功值，避免测试间串。"""
     def _clear():
-        fx._cached = None
-        fx._cached_at = 0.0
-        fx._last_good = None
+        fx.invalidate_rate_cache()
 
     _clear()
     yield

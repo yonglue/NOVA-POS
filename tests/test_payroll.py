@@ -634,7 +634,7 @@ def test_financial_analytics_includes_posted_payroll_cost(client, session, monke
     class FakeRate:
         rate = 10.0
 
-    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda: FakeRate())
+    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda session=None, force_refresh=False: FakeRate())
     _seed_staff(session, ("ana",))
     _use(["payroll:view", "payroll:manage", "payroll:approve", "financial:view", "data:profit_view"])
     _configure(client, _staff_id(session, "ana"), base_salary=100)

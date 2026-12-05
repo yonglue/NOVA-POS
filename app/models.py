@@ -697,10 +697,10 @@ class SystemSettings(SQLModel, table=True):
 
 
 class DailyExchangeRate(SQLModel, table=True):
-    """每日手工汇率（当前用于 paralelo 黑市价）。
+    """每日汇率（BCV 官方锁定 / 管理员手工覆盖）。
 
-    一天一条，记录是谁填的：收款时默认带出当天价，事后能回答「这笔为什么按
-    这个价成交」。BCV 仍走自动抓取，不进这张表。
+    一天一条，记录是谁填的：当天第一次取到官方值后锁定到日切，之后自动刷新
+    只作参考、不改这条。收款时默认带出当天价，事后能回答「这笔为什么按这个价成交」。
     """
 
     __tablename__ = "daily_exchange_rate"
@@ -710,8 +710,9 @@ class DailyExchangeRate(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     rate_date: str = Field(index=True, max_length=10)  # 委内瑞拉业务日 YYYY-MM-DD
-    kind: str = Field(default="paralelo", max_length=16)
+    kind: str = Field(default="bcv", max_length=16)
     rate: float
+    source: str = Field(default="official", max_length=16)
     operator: str = Field(default="", max_length=64)
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)

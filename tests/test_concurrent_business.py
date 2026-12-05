@@ -44,7 +44,7 @@ def test_concurrent_repay_no_lost_update(monkeypatch, concurrent_engine, concurr
     """欠款 100，5×10 并发还款 → 最终 50（不是 90）。"""
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("100.0")),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100.0")),
     )
 
     with Session(concurrent_engine) as s:
@@ -73,7 +73,7 @@ def test_concurrent_quotations_do_not_change_client_debt(monkeypatch, concurrent
     # 打桩：汇率、编号、PDF（避免外部 API / 文件写入 / 编号撞车）
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("100.0")),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100.0")),
     )
     monkeypatch.setattr("app.routers.quotations.build_quotation_pdf",
                         lambda **kw: None, raising=False)

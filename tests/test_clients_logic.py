@@ -27,7 +27,7 @@ def test_client_repay_fifo(concurrent_client, concurrent_engine, monkeypatch):
     # 汇率打桩
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("100.0")),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100.0")),
     )
 
     with Session(concurrent_engine) as session:
@@ -74,7 +74,7 @@ def test_client_repay_target_order_overrides_fifo(concurrent_client, concurrent_
     """
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("100.0")),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100.0")),
     )
 
     with Session(concurrent_engine) as session:
@@ -146,7 +146,7 @@ def test_client_repay_rejects_unavailable_rate(concurrent_client, monkeypatch):
     """汇率不可用时不能按 0 记账：必须和 POS 一样拒绝。"""
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("0"), stale=True),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("0"), stale=True),
     )
     concurrent_client.post("/api/clients", json={"name": "RATE0"})
     res = concurrent_client.post(
@@ -160,7 +160,7 @@ def test_client_repay_rejects_stale_rate(concurrent_client, monkeypatch):
     """汇率过期（>72h）时拒绝，避免按旧汇率记一笔收款。"""
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("100"), stale=True),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100"), stale=True),
     )
     concurrent_client.post("/api/clients", json={"name": "STALE"})
     res = concurrent_client.post(
@@ -174,7 +174,7 @@ def test_client_repay_prefers_client_id_over_name(concurrent_client, concurrent_
     """同名客户必须按 ID 核销，不能打到第一条同名记录上。"""
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("100"), stale=False),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100"), stale=False),
     )
 
     with Session(concurrent_engine) as session:
@@ -215,7 +215,7 @@ def test_repayment_binds_shift_and_operator(
     """
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("120"), stale=False),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("120"), stale=False),
     )
 
     with Session(concurrent_engine) as session:
@@ -279,7 +279,7 @@ def test_manual_rate_overrides_daily_rate_on_repayment(
     """
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("120"), stale=False),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("120"), stale=False),
     )
 
     with Session(concurrent_engine) as session:

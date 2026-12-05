@@ -233,8 +233,6 @@
       :client="currentClient"
       :bcv-rate="bcvRate"
       :bcv-rate-meta="bcvRateMeta"
-      :paralelo-rate="paraleloRate"
-      :paralelo-meta="paraleloMeta"
       :target-order="targetOrder"
       :open-orders="openOrders"
       :open-orders-loading="openOrdersLoading"
@@ -329,6 +327,7 @@ import { usePermissions } from "../composables/usePermissions";
 const props = defineProps({
   clientsList: Array,
   clientSearchQuery: String,
+  initialSection: { type: String, default: "clients" },
 });
 const { clientSearchQuery } = toRefs(props);
 
@@ -343,7 +342,7 @@ const emit = defineEmits([
 const { t } = useI18n();
 const { proxy } = getCurrentInstance();
 const { showToast } = useNotifications();
-const { bcvRate, bcvRateMeta, paraleloRate, paraleloMeta, fetchBcvRate, fetchParaleloRate } = useInventory();
+const { bcvRate, bcvRateMeta, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 
 const canViewClientLedger = computed(
@@ -388,7 +387,16 @@ const sectionItems = computed(() => [
   { value: "cobros", label: localize("Saldos") },
   { value: "movements", label: localize("Cobros") },
 ]);
-const activeSection = ref("clients");
+const activeSection = ref(props.initialSection || "clients");
+watch(
+  () => props.initialSection,
+  (value) => {
+    if (value && value !== activeSection.value) {
+      activeSection.value = value;
+      currentPage.value = 1;
+    }
+  },
+);
 watch(activeSection, () => {
   selectedIds.value = [];
 });
@@ -695,10 +703,9 @@ const isRepaying = ref(false);
 // 从哪张欠单发起收款；null 表示按客户整笔收（默认今日 BCV）。
 const targetOrder = ref(null);
 
-// 收款前刷新汇率：paralelo 是当天手填的，页面开着不动也要拿到最新值。
+// 收款前刷新当日锁定汇率，页面开着不动也要拿到最新值。
 const refreshRates = () => {
   fetchBcvRate();
-  fetchParaleloRate();
 };
 
 const openRepay = (client) => {

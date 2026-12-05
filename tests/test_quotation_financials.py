@@ -88,7 +88,7 @@ def test_quotation_create_update_delete_are_audited(
     monkeypatch.setattr(quotations_router, "log_action", capture_log_action)
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("36.5")),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("36.5")),
     )
     monkeypatch.setattr(
         quotations_router, "build_quotation_pdf", lambda **kwargs: None

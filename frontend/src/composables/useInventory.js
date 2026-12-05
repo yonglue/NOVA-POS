@@ -11,13 +11,10 @@ const bcvRateMeta = ref({
   source: "",
   updated_at: null,
   stale: true,
-});
-// paralelo（黑市价）由管理员/店长每天手填一次，收款面板作为快捷值使用。
-const paraleloRate = ref(0);
-const paraleloMeta = ref({
-  date: null,
-  operator: "",
-  is_today: false,
+  locked: false,
+  lock_date: null,
+  reference_rate: null,
+  reference_at: null,
 });
 const partsList = ref([]);
 const clientsList = ref([]);
@@ -216,6 +213,10 @@ export function useInventory() {
         source: data.source || "",
         updated_at: data.updated_at || null,
         stale: data.stale !== false,
+        locked: data.locked === true,
+        lock_date: data.lock_date || null,
+        reference_rate: data.reference_rate ?? null,
+        reference_at: data.reference_at || null,
       };
     }
   };
@@ -233,6 +234,10 @@ export function useInventory() {
           source: data.source || "manual_override",
           updated_at: data.updated_at || null,
           stale: false,
+          locked: true,
+          lock_date: null,
+          reference_rate: null,
+          reference_at: null,
         };
         return true;
       }
@@ -242,37 +247,9 @@ export function useInventory() {
     return false;
   };
 
-  // paralelo（黑市价）：每天由管理员/店长填一次，收款时作快捷值。
-  const fetchParaleloRate = async () => {
-    const data = await safeJson("/api/settings/paralelo-rate");
-    if (data) {
-      paraleloRate.value = Number(data.rate) || 0;
-      paraleloMeta.value = {
-        date: data.date || null,
-        operator: data.operator || "",
-        is_today: data.is_today === true,
-      };
-    }
-  };
-
-  const updateParaleloRate = async (newRate) => {
-    try {
-      const res = await apiFetch("/api/settings/paralelo-rate", {
-        method: "POST",
-        body: JSON.stringify({ rate: Number(newRate) }),
-      });
-      if (!res.ok) return false;
-      await fetchParaleloRate();
-      return true;
-    } catch (e) {
-      console.error("更新 paralelo 汇率失败:", e);
-      return false;
-    }
-  };
-
   /** 一次刷新全部列表（开单/删改后调用），内部自动做权限过滤 */
   const refreshAll = () => {
-    const tasks = [fetchDashboardStats(), fetchBcvRate(), fetchParaleloRate()];
+    const tasks = [fetchDashboardStats(), fetchBcvRate()];
     if (checkUserPermission("parts:view")) tasks.push(fetchParts());
     if (checkUserPermission("clients:view")) tasks.push(fetchClients());
     if (checkUserPermission("transactions:history"))
@@ -289,8 +266,6 @@ export function useInventory() {
   return {
     bcvRate,
     bcvRateMeta,
-    paraleloRate,
-    paraleloMeta,
     partsList,
     clientsList,
     transactionsList,
@@ -303,9 +278,7 @@ export function useInventory() {
     fetchQuotations,
     fetchDashboardStats,
     fetchBcvRate,
-    fetchParaleloRate,
-    updateBcvRate, // 🌟 把新方法导出去
-    updateParaleloRate,
+    updateBcvRate,
     refreshAll,
     transactionsMeta,
   };

@@ -6,7 +6,7 @@ from app.models import Order, OrderItem
 def test_sales_overview(concurrent_client, concurrent_engine, monkeypatch):
     class FakeRate:
         rate = 100.0
-    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda: FakeRate())
+    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda session=None, force_refresh=False: FakeRate())
 
     now = datetime.now()
     yesterday = now - timedelta(days=1)

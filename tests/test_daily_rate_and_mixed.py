@@ -1,63 +1,101 @@
-"""paralelo 每日汇率、未付单据接口与混合支付币种口径。"""
+"""每日 BCV 锁定汇率、未付单据接口与混合支付币种口径。"""
 
+from decimal import Decimal
+
+import pytest
 from sqlmodel import Session, select
 
 from app.models import Client, DailyExchangeRate, Order
+from app.services import fx
 
 
-def test_paralelo_rate_upserts_one_row_per_day(concurrent_client, concurrent_engine):
-    body = concurrent_client.get("/api/settings/paralelo-rate").json()
-    assert body["rate"] == 0
-    assert body["is_today"] is False
+@pytest.fixture(autouse=True)
+def _reset_fx_cache():
+    fx.invalidate_rate_cache()
+    yield
+    fx.invalidate_rate_cache()
 
-    res = concurrent_client.post("/api/settings/paralelo-rate", json={"rate": 215.5})
-    assert res.status_code == 200, res.text
-    saved = res.json()
-    assert saved["rate"] == 215.5
-    assert saved["is_today"] is True
-    assert saved["operator"] == "test_bot"
 
-    body = concurrent_client.get("/api/settings/paralelo-rate").json()
-    assert body["rate"] == 215.5
-    assert body["is_today"] is True
-    assert body["operator"] == "test_bot"
+def test_bcv_rate_locks_one_row_per_day(
+    concurrent_client, concurrent_engine, monkeypatch
+):
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 100.0)
 
-    # 同一天再填只更新，不新增第二行
-    concurrent_client.post("/api/settings/paralelo-rate", json={"rate": 220})
+    first = concurrent_client.get("/api/settings/bcv-rate").json()
+    assert first["rate"] == 100.0
+    assert first["locked"] is True
+    assert first["source"] == "official"
+    assert first["lock_date"] == fx.now_ve().strftime("%Y-%m-%d")
+
+    # 同一天官网变成 120：自动刷新不得改当日锁定值。
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 120.0)
+    fx.invalidate_rate_cache()
+    second = concurrent_client.get("/api/settings/bcv-rate").json()
+    assert second["rate"] == 100.0
+    assert second["locked"] is True
+
     with Session(concurrent_engine) as session:
         rows = session.exec(select(DailyExchangeRate)).all()
         assert len(rows) == 1
-        assert rows[0].rate == 220
+        assert rows[0].rate == 100.0
+        assert rows[0].kind == "bcv"
+        assert rows[0].source == "official"
 
 
-def test_paralelo_rate_from_previous_day_is_not_today(
-    concurrent_client, concurrent_engine
+def test_bcv_rate_history_lists_locked_days(
+    concurrent_client, concurrent_engine, monkeypatch
 ):
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 100.0)
+    concurrent_client.get("/api/settings/bcv-rate")
+
     with Session(concurrent_engine) as session:
         session.add(
             DailyExchangeRate(
-                rate_date="2020-01-01", kind="paralelo", rate=100.0, operator="qa"
+                rate_date="2020-01-01", kind="bcv", rate=80.0,
+                source="manual", operator="qa",
             )
         )
         session.commit()
 
-    body = concurrent_client.get("/api/settings/paralelo-rate").json()
-    assert body["rate"] == 100.0
-    assert body["date"] == "2020-01-01"
-    assert body["is_today"] is False
+    body = concurrent_client.get("/api/settings/bcv-rate/history?days=30").json()
+    assert [row["date"] for row in body["items"]] == [
+        fx.now_ve().strftime("%Y-%m-%d"),
+        "2020-01-01",
+    ]
+    assert body["items"][0]["source"] == "official"
+    assert body["items"][1]["source"] == "manual"
+    assert body["items"][1]["operator"] == "qa"
 
 
-def test_paralelo_rate_rejects_invalid_values(concurrent_client):
+def test_manual_bcv_rate_overrides_today_and_keeps_operator(
+    concurrent_client, concurrent_engine, monkeypatch
+):
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 100.0)
+    concurrent_client.get("/api/settings/bcv-rate")
+
+    res = concurrent_client.post("/api/settings/bcv-rate", json={"rate": 215.5})
+    assert res.status_code == 200, res.text
+    assert res.json()["rate"] == 215.5
+
+    with Session(concurrent_engine) as session:
+        rows = session.exec(select(DailyExchangeRate)).all()
+        assert len(rows) == 1
+        assert rows[0].rate == 215.5
+        assert rows[0].source == "manual"
+        assert rows[0].operator == "test_bot"
+
+    body = concurrent_client.get("/api/settings/bcv-rate").json()
+    assert body["rate"] == 215.5
+    assert body["source"] == "manual_override"
+
+
+def test_bcv_rate_rejects_invalid_values(concurrent_client):
     assert (
-        concurrent_client.post(
-            "/api/settings/paralelo-rate", json={"rate": 0}
-        ).status_code
+        concurrent_client.post("/api/settings/bcv-rate", json={"rate": 0}).status_code
         == 400
     )
     assert (
-        concurrent_client.post(
-            "/api/settings/paralelo-rate", json={"rate": -5}
-        ).status_code
+        concurrent_client.post("/api/settings/bcv-rate", json={"rate": -5}).status_code
         == 400
     )
 
@@ -122,7 +160,9 @@ def test_mixed_payment_uses_declared_currency(
 
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("1000"), stale=False),
+        lambda session=None, force_refresh=False: SimpleNamespace(
+            rate=Decimal("1000"), stale=False
+        ),
     )
 
     with Session(concurrent_engine) as session:

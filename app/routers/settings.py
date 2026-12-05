@@ -1,6 +1,6 @@
 """系统设置：公司抬头配置 / 数据清理与一键归档 / 汇率配置。"""
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from app.i18n import t
 from pydantic import BaseModel
 from sqlmodel import Session, text, select
@@ -9,7 +9,7 @@ from app.database import get_session, engine
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission
 from app.services.audit import log_action
 from app.services.config_service import get_system_settings
-from app.services.receivables import business_today
+from app.services.bcv import fetch_official_rate
 from app.services import fx
 from app.config import IGTF_RATE
 from app.models import SystemSettings, DailyExchangeRate
@@ -33,9 +33,6 @@ class SystemSettingsPayload(BaseModel):
 class BcvRatePayload(BaseModel):
     rate: float
 
-
-class ParaleloRatePayload(BaseModel):
-    rate: float
 
 @router.get("/api/settings")
 def get_settings(
@@ -99,16 +96,93 @@ def update_settings(
     session.commit()
     return {"status": "success", "message": "Configuración de la empresa guardada"}
 
-@router.get("/api/settings/bcv-rate")
-def get_bcv_rate(session: Session = Depends(get_session)):
-    # 这里返回的是服务端实际用于计价的权威快照，而不是数据库裸值。
-    snapshot = fx.get_effective_rate()
+BCV_KIND = "bcv"
+
+
+def _upsert_daily_bcv(
+    session: Session,
+    rate: float,
+    source: str,
+    operator: str,
+    overwrite: bool = True,
+) -> None:
+    """在设置请求的同一事务里写当日锁定行；设置与汇率同生共死。
+
+    overwrite=False 时只在当天还没有值的时候落库（切回自动不覆盖已锁定值）。
+    """
+    day = fx.now_ve().strftime("%Y-%m-%d")
+    row = session.exec(
+        select(DailyExchangeRate).where(
+            DailyExchangeRate.kind == BCV_KIND,
+            DailyExchangeRate.rate_date == day,
+        )
+    ).first()
+    if row is None:
+        row = DailyExchangeRate(
+            rate_date=day,
+            kind=BCV_KIND,
+            rate=round(float(rate), 4),
+            source=source,
+            operator=operator,
+        )
+    elif not overwrite:
+        return
+    else:
+        row.rate = round(float(rate), 4)
+        row.source = source
+        row.operator = operator
+        row.updated_at = fx.now_ve()
+    session.add(row)
+
+
+def _rate_payload(snapshot: fx.RateSnapshot) -> dict:
     return {
         "rate": float(snapshot.rate),
         "source": snapshot.source,
         "updated_at": snapshot.updated_at.isoformat() if snapshot.updated_at else None,
         "stale": bool(snapshot.stale),
+        "locked": bool(snapshot.locked),
+        "lock_date": snapshot.lock_date,
+        "reference_rate": float(snapshot.reference_rate) if snapshot.reference_rate else None,
+        "reference_at": snapshot.reference_at.isoformat() if snapshot.reference_at else None,
     }
+
+
+@router.get("/api/settings/bcv-rate")
+def get_bcv_rate(session: Session = Depends(get_session)):
+    # 这里返回的是服务端实际用于计价的权威快照，而不是数据库裸值。
+    # 传入 session 才能读取/建立当日的锁定行。
+    snapshot = fx.get_effective_rate(session=session)
+    return _rate_payload(snapshot)
+
+
+@router.get("/api/settings/bcv-rate/history")
+def get_bcv_rate_history(
+    days: int = Query(30, ge=1, le=365),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    """按日汇率历史：业务日、锁定值、来源（official/manual）、填写人、时间。"""
+    rows = session.exec(
+        select(DailyExchangeRate)
+        .where(DailyExchangeRate.kind == BCV_KIND)
+        .order_by(DailyExchangeRate.rate_date.desc())
+        .limit(days)
+    ).all()
+    return {
+        "items": [
+            {
+                "date": row.rate_date,
+                "rate": float(row.rate),
+                "source": row.source or "official",
+                "operator": row.operator or "",
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+            }
+            for row in rows
+        ]
+    }
+
 
 @router.post("/api/settings/bcv-rate")
 def update_bcv_rate(
@@ -116,12 +190,16 @@ def update_bcv_rate(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("settings:rate_manage"))
 ):
+    if not (0 < payload.rate <= 1_000_000_000):
+        raise HTTPException(status_code=400, detail="La tasa indicada es inválida.")
     settings = get_system_settings(session)
     settings.bcv_rate = round(payload.rate, 4)
     settings.bcv_rate_mode = "manual"
     settings.bcv_rate_source = "manual_override"
     settings.bcv_rate_updated_at = fx.now_ve()
     session.add(settings)
+    # 手工改价是显式管理员动作：覆盖今天的锁定值，并留下是谁填的。
+    _upsert_daily_bcv(session, settings.bcv_rate, "manual", actor.username)
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
                details=f"Actualización manual de tasa: {settings.bcv_rate}")
     session.commit()
@@ -142,101 +220,25 @@ def use_auto_bcv_rate(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("settings:rate_manage"))
 ):
-    """从应急手工汇率切回官方自动模式，并立即抓一次。"""
+    """从应急手工汇率切回官方自动模式，并立即抓一次写为今日锁定值。"""
     settings = get_system_settings(session)
     settings.bcv_rate_mode = "auto"
     settings.bcv_rate_source = "auto"
     settings.bcv_rate_updated_at = None
     session.add(settings)
+
+    # 切回自动是显式动作：用最新官方值覆盖今天的锁定行；抓不到就保留原行。
+    official = fetch_official_rate()
+    if official is not None and float(official) > 0:
+        # 只在今天还没锁定时落库；已有锁定值不因切换模式而漂移。
+        _upsert_daily_bcv(session, official, "official", actor.username, overwrite=False)
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
                details="Modo de tasa cambiado a automático (BCV oficial)")
     session.commit()
     fx.invalidate_rate_cache()
 
-    snapshot = fx.get_effective_rate(force_refresh=True)
-    return {
-        "status": "success",
-        "rate": float(snapshot.rate),
-        "source": snapshot.source,
-        "updated_at": snapshot.updated_at.isoformat() if snapshot.updated_at else None,
-        "stale": bool(snapshot.stale),
-    }
-
-PARALELO_KIND = "paralelo"
-
-
-def _paralelo_for_today(session: Session):
-    return session.exec(
-        select(DailyExchangeRate).where(
-            DailyExchangeRate.kind == PARALELO_KIND,
-            DailyExchangeRate.rate_date == business_today().strftime("%Y-%m-%d"),
-        )
-    ).first()
-
-
-@router.get("/api/settings/paralelo-rate")
-def get_paralelo_rate(
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(get_current_actor),
-):
-    """今日 paralelo（黑市）价，供收款面板做快捷值。
-
-    今天没填就返回最近一条并标 is_today=False，前端据此置灰，避免拿旧价收今天的钱。
-    """
-    today = business_today().strftime("%Y-%m-%d")
-    row = _paralelo_for_today(session)
-    latest = row or session.exec(
-        select(DailyExchangeRate)
-        .where(DailyExchangeRate.kind == PARALELO_KIND)
-        .order_by(DailyExchangeRate.rate_date.desc())
-    ).first()
-    return {
-        "rate": float(latest.rate) if latest else 0.0,
-        "date": latest.rate_date if latest else None,
-        "operator": latest.operator if latest else "",
-        "is_today": bool(row),
-        "today": today,
-    }
-
-
-@router.post("/api/settings/paralelo-rate")
-def update_paralelo_rate(
-    payload: ParaleloRatePayload,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("settings:rate_manage")),
-):
-    """录入今日 paralelo 价：一天一条，留下填写人。"""
-    if not (0 < payload.rate <= 1_000_000_000):
-        raise HTTPException(status_code=400, detail="La tasa indicada es inválida.")
-    today = business_today().strftime("%Y-%m-%d")
-    row = _paralelo_for_today(session)
-    if row is None:
-        row = DailyExchangeRate(
-            rate_date=today,
-            kind=PARALELO_KIND,
-            rate=round(payload.rate, 4),
-            operator=actor.username,
-        )
-    else:
-        row.rate = round(payload.rate, 4)
-        row.operator = actor.username
-        row.updated_at = fx.now_ve()
-    session.add(row)
-    log_action(
-        session=session,
-        username=actor.username,
-        role=actor.role,
-        action="UPDATE_PARALELO",
-        details=f"Tasa paralelo {today}: {row.rate}",
-    )
-    session.commit()
-    return {
-        "status": "success",
-        "rate": row.rate,
-        "date": today,
-        "operator": row.operator,
-        "is_today": True,
-    }
+    snapshot = fx.get_effective_rate(force_refresh=True, session=session)
+    return _rate_payload(snapshot)
 
 
 @router.post("/api/settings/cleanup")

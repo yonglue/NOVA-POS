@@ -7,7 +7,7 @@ def test_float_precision_client_repay(concurrent_client, concurrent_engine, monk
     """测试客户连续还款 10 次 0.1 USD，验证欠款精度不丢失"""
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("100.0")),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100.0")),
     )
     
     with Session(concurrent_engine) as session:
