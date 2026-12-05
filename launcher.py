@@ -125,11 +125,13 @@ def main():
     HOST, PORT = "127.0.0.1", 8000
 
     # 如果端口已经有后台服务在跑（比如安装器注册的 Windows 服务），直接跳过启动
+    started_local = False
     if _wait_server_ready(HOST, PORT, timeout=2):
         logger.info("检测到后台服务已在运行，跳过内置启动。")
     else:
         t = threading.Thread(target=_start_uvicorn, args=(HOST, PORT, log_file), daemon=True)
         t.start()
+        started_local = True
 
     logger.info("等待后端就绪...")
     if not _wait_server_ready(HOST, PORT, timeout=60):
@@ -152,11 +154,28 @@ def main():
         webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
         webview.settings["REMOTE_DEBUGGING_PORT"] = None
 
+    # 前端"退出软件"走这里：只销毁窗口，不停后端服务
+    _holders = {}
+
+    class _DesktopBridge:
+        def quit_app(self):
+            logger.info("收到前端退出软件请求，只关窗口")
+            win = _holders.get("window")
+            try:
+                if win is not None:
+                    win.destroy()
+            except Exception as exc:
+                logger.warning("关闭窗口失败: %s", exc)
+            return True
+
     window = webview.create_window(
         "NOVA POS - Punto de Venta",
         f"http://{HOST}:{PORT}",
         width=1440, height=900, min_size=(1024, 700), resizable=True,
+        js_api=_DesktopBridge(),
     )
+
+    _holders["window"] = window
 
     lock_js = _build_lock_js(lock)
     if lock_js:
@@ -170,7 +189,15 @@ def main():
         window.events.loaded += _apply_lock
 
     webview.start(debug=False)
-    logger.info("窗口已关闭，退出")
+
+    if started_local:
+        # 服务是本进程起的：窗口关掉后继续托管 uvicorn，做到"只关窗口不停服务"。
+        # 再次双击 exe 会探测到 8000 已就绪，直接接管已有服务开窗，不会再起一个。
+        logger.info("窗口已关闭；本进程继续托管后端服务，服务不会中断")
+        while True:
+            time.sleep(3600)
+
+    logger.info("窗口已关闭；后端由独立服务托管，本进程退出")
     os._exit(0)
 
 

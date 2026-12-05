@@ -637,6 +637,8 @@ export const PHRASEBOOK = {
   "Total": { zh: "总计", en: "Total" },
   "Usuario": { zh: "用户名", en: "Username" },
   "Varios": { zh: "办公/杂费 (Varios)", en: "Misc" },
+  "Menú": { zh: "菜单", en: "Menu", es: "Menú" },
+  "Salir de la aplicación": { zh: "退出软件", en: "Quit application", es: "Salir de la aplicación" },
   "Cerrar Sesión": { zh: "退出登录", en: "Log out", es: "Cerrar sesión" },
   "Ej: Juan Pérez": { zh: "例：Juan Pérez", en: "E.g.: Juan Pérez" },
   "Límite de Crédito (USD)": { zh: "信用额度 (USD)", en: "Credit Limit (USD)", es: "Límite de crédito (USD)" },

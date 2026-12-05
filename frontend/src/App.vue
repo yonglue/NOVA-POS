@@ -115,16 +115,40 @@
               </div>
             </div>
 
-            <!-- 5. 退出登录按钮 -->
-            <AppButton
-              variant="danger"
-              size="sm"
-              icon-only
-              class="!h-10 !w-10"
-              :icon="LogOut"
-              :tooltip="$tv('Cerrar Sesión')"
-              @click="handleLogout"
-            />
+            <!-- 5. 右上角菜单：退出登录 / 退出软件（桌面版） -->
+            <div class="relative">
+              <AppButton
+                variant="secondary"
+                size="sm"
+                icon-only
+                class="!h-10 !w-10"
+                :icon="MoreVertical"
+                :tooltip="$tv('Menú')"
+                @click.stop="appMenuOpen = !appMenuOpen"
+              />
+              <div
+                v-if="appMenuOpen"
+                class="absolute right-0 top-12 z-50 w-52 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lg"
+              >
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-semibold text-secondary transition-colors hover:bg-surface-raised"
+                  @click="onMenuLogout"
+                >
+                  <LogOut :size="15" />
+                  {{ $tv('Cerrar Sesión') }}
+                </button>
+                <button
+                  v-if="canQuitApp"
+                  type="button"
+                  class="flex w-full items-center gap-2.5 border-t border-line px-3.5 py-2.5 text-left text-[13px] font-semibold text-danger transition-colors hover:bg-danger/10"
+                  @click="onMenuQuit"
+                >
+                  <Power :size="15" />
+                  {{ $tv('Salir de la aplicación') }}
+                </button>
+              </div>
+            </div>
 
             <!-- 6. 离线状态指示器 -->
             <OfflineIndicator />
@@ -619,7 +643,7 @@ import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
 
 
-import { ArrowUp, FileText, Landmark, LogOut, Plus, ShieldAlert, XCircle } from "lucide-vue-next";
+import { ArrowUp, FileText, Landmark, LogOut, MoreVertical, Plus, Power, ShieldAlert, XCircle } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
 import AppButton from "./components/ui/AppButton.vue";
@@ -644,6 +668,36 @@ const updateIsMobile = () => {
 };
 onMounted(() => window.addEventListener("resize", updateIsMobile));
 onUnmounted(() => window.removeEventListener("resize", updateIsMobile));
+
+/* 右上角菜单：退出软件只在桌面窗口（pywebview 注入 window.pywebview）时出现 */
+const appMenuOpen = ref(false);
+const canQuitApp = ref(false);
+const closeAppMenu = () => {
+  appMenuOpen.value = false;
+};
+const onMenuLogout = () => {
+  closeAppMenu();
+  handleLogout();
+};
+const onMenuQuit = async () => {
+  closeAppMenu();
+  try {
+    await window.pywebview?.api?.quit_app();
+  } catch (e) {
+    window.close();
+  }
+};
+onMounted(() => {
+  // pywebview 的桥可能比首帧晚注入，探测三次足够覆盖
+  const probe = () => {
+    canQuitApp.value = Boolean(window.pywebview?.api?.quit_app);
+  };
+  probe();
+  setTimeout(probe, 800);
+  setTimeout(probe, 2500);
+  document.addEventListener("click", closeAppMenu);
+});
+onUnmounted(() => document.removeEventListener("click", closeAppMenu));
 
 const CashRegisterView = defineAsyncComponent(
   () => import("./components/CashRegisterView.vue"),
