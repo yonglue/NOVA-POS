@@ -67,7 +67,7 @@
 | POST | `/api/pos/shift-handover` | **已废弃**：有 OPEN 班次时返回 409 |
 | GET | `/api/pos/shift-records` | 旧关账历史；支持日期/状态筛选；`shift:report` 或 `shift:manage` |
 | GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF（含期初、现金流动、授权）；`shift:report` 或 `shift:manage` |
-| GET/POST/DELETE | `/api/held-orders...` | 挂单池 |
+| GET/POST/DELETE | `/api/held-orders...` | 全店共享挂单池：Detal / Mayor / Facturación 互通；新单记录 `sales_channel` 与 `created_by`，`sale_mode` 参数仅为旧客户端兼容 |
 
 > 收银员固定自己的钱箱：`pos:checkout` 即可开班、改期初、登记现金流动、查看本人当前班次理论账和关班，并可通过 `/api/pos/shifts/mine` 查看本人历史班次与逐笔流水；不同收银员可同时存在 OPEN 班次，`current` 只返回本人班次。后台 `/api/pos/shifts` 与指定班次汇总可由 `shift:report` 或 `shift:manage` 读取；只有 `shift:manage` 的账号也能独立进入 Caja。关班有差额时必须填写 `authorized_by`。
 >
@@ -186,7 +186,7 @@
 | GET | `/api/payroll/periods/{id}/items/{item_id}/payslip` | `payroll:view` | 单员工 A4 工资条，一页上下两份（ORIGINAL 员工 / COPIA 公司）；组件超过 14 条时原件/副本各一页且不截断；每次下载写发放审计并返回 `X-Payslip-Copy / X-Payslip-SHA256` |
 | GET | `/api/payroll/periods/{id}/items/{item_id}/payslip80` | `payroll:view` | 单员工 80mm 窄版工资条，纸张高度随组件数自适应、不截断；返回 `X-Payslip-Template: 80MM_V1`，同样写发放审计 |
 | GET | `/api/payroll/periods/{id}/items/{item_id}/payslip/issues` | `payroll:view` | 工资条发放/补打历史：副本号、时间、单号、操作员、PDF SHA256；可传 `template=A4_2UP_V2\|80MM_V1` 只看某一版式 |
-| GET | `/api/payroll/periods/{id}/bank-txt?currency=VES\|USD` | `payroll:view` | 银行付款 TXT（通用分号格式）；仅 `APPROVED/PAID` 期间；只含转账类且有银行账号的员工，现金/缺资料计入 `OMITIDOS`；返回 `X-Bank-Txt-SHA256 / Count / Skipped / Total`，并写 `payroll_bank_export` 审计 |
+| GET | `/api/payroll/periods/{id}/bank-txt?currency=VES\|USD` | `payroll:view` | 银行付款 TXT（通用分号格式）；仅 `APPROVED/PAID` 期间；只含转账类且有银行账号的员工，现金/缺资料计入 `OMITIDOS`；**当前实现按全额出账，不排除已付/部分付款（见 `docs/NOMINA_ISSUES.md`）**；返回 `X-Bank-Txt-SHA256 / Count / Skipped / Total`，并写 `payroll_bank_export` 审计 |
 | GET | `/api/payroll/periods/{id}/bank-exports` | `payroll:view` | 银行 TXT 导出历史：币种、文件名、笔数、合计、SHA256、操作员、时间 |
 | GET | `/api/payroll/periods/{id}/pdf` | `payroll:view` | A4 工资台账（全员），含审批人、合计、付款状态；`uploads/payroll_{id}.pdf` |
 
@@ -198,9 +198,10 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET/POST | `/api/settings` | 公司资料、退款/采购阈值 |
-| GET/POST | `/api/settings/bcv-rate` | BCV 汇率 |
-| POST | `/api/settings/cleanup` | 清理旧数据 |
+| GET/POST | `/api/settings` | 公司资料、采购价格阈值 |
+| GET/POST | `/api/settings/bcv-rate` | BCV 当日锁定汇率；GET 返回 `locked / lock_date / reference_rate / reference_at`，POST 手工覆盖当日值并记录操作人 |
+| GET | `/api/settings/bcv-rate/history?days=30` | BCV 历史锁定值（1–365 天，按业务日倒序）：日期、汇率、来源 `official/manual`、填写人、更新时间 |
+| POST | `/api/settings/cleanup` | PostgreSQL VACUUM 压缩；只回收内部空间，不删除销售、客户或库存 |
 | GET | `/api/audit-logs` | 操作日志 |
 | POST | `/api/backup/trigger` | 立即备份 |
 | GET | `/api/backup/list`、`/api/backup/status`、`/api/backup/restore-status` | 备份列表/状态 |

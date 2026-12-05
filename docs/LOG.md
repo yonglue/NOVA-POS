@@ -9,6 +9,36 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-04（Sistema 12 项验收改造：教程栏 / 默认页 / 全店挂单池）
+
+- **S1 Empresa**：补 `email` 输入并接入 `/api/settings`；其余票面字段保持现状，避免为“更详细”堆没有业务消费方的字段。
+- **S2 Seguridad operativa**：删除“退款金额 / 退款比例”两条死设置（前端 + API 响应/保存），保留采购价格两条；退款继续统一走管理员密码红线。数据库旧列保留，避免旧备份恢复失败，但不再暴露。
+- **S3 Usuarios**：桌面右栏改为固定“Guía rápida”教程；账号详情移到 `SideDrawer` 抽屉，点行打开，编辑/删除在抽屉底部。
+- **S4 Respaldos**：`Limpieza de base de datos` 更名为 `Compactación de base de datos`，明确说明 PostgreSQL `VACUUM` 只回收内部空间、不删除业务数据、也不保证文件变小；按钮改中性色。
+- **S5 Exportación**：左栏保留导出/导入操作，右栏固定教程与“Buenas prácticas”，不再让导入卡冒充教程。
+- **S6 Terminal fiscal**：`Terminales registrados` 移入左栏，与上方 `Terminal fiscal · ACLAS PP9 Plus` 同宽；窄屏仍单列堆叠。
+- **N1 默认页**：权限矩阵全部勾满的 `staff`（以及 admin/super_admin、带 `*` 的账号）默认进主页，不再先按岗位落到 Inventario/POS。
+- **N2 Facturación 标识**：`PosHeader` 在 `mode=fiscal` 时显示 `Facturación` 胶囊，和 Detal / Mayor 的模式标识一致。
+- **N3 Resumen 空壳**：收银员退出 POS 仍回 `Resumen`，但无 `financial:view` 时显示“Resumen no disponible para esta cuenta”提示页，并提供 Presupuestos / Facturación / Inventario / Clientes 入口，不再只留大标题和空白。
+- **P1 Biopago 快捷键**：新增 `Shift+F2` 聚焦 Biopago，收款面板与帮助面板都显示键帽；原有 F1~F8 不变。
+- **P2 税务汇总字号**：`PosPaymentPanel` 的 RIF / Base imponible / IVA / IGTF 从 10px 提升到标签 13px、金额 17px，并改为黑体加粗。
+- **P3 全店挂单池**：`GET /api/held-orders` 不再按 `sale_mode` 过滤，Detal / Mayor / Facturación 共用一个池；`HeldOrder` 新增 `sales_channel`、`created_by`，列表显示来源与操作员。迁移 `a7c1e9f2b6d4`（HEAD，84 个迁移）。
+- **验证**：后端全量 `725 passed / 4 skipped`；主 E2E 全量 `81 passed`；`npm run build` 通过；`npm run ui:check` 仍只报既有 `PartLabelModal.vue` 2 处 `bg-white`。新增 `e2e/sistema-layout-and-landing.spec.js`、`tests/test_held_orders_pool.py`，并扩展 `pos-shortcuts.spec.js` 的 Biopago / 跨收银台挂单用例、`fiscal-entry-boundary.spec.js` 的税务汇总字号用例。
+
+## 2026-12-04（POS 开票先校验客户/RIF，再显示中性处理中）
+
+- **缺陷**：`Facturar` 点击后先弹绿色 `Emitiendo factura...` 遮罩，后端因缺建档客户拒绝后再弹红色错误，形成“先绿后红”。
+- **修复**：`PosView.vue` 将客户/RIF 校验提前到 `confirmAndPrint` 的前置阶段；不通过时只在 `PosPaymentPanel` 内显示 `pos-checkout-error`，不发请求、不显示任何处理中遮罩。提交遮罩改为 accent 中性色，绿色只保留给后端成功后的成功对勾。
+- **测试**：新增 `fiscal-entry-boundary.spec.js` 用例“缺建档客户时就地报错，不显示处理中遮罩”，并断言未发出 `/api/pos/orders` 请求。主 E2E `77 passed`，`npm run build` 通过。
+- **未做**：`ui:check` 仍只报既有 `PartLabelModal.vue` 2 处 `bg-white` 提示，与本次无关。
+
+## 2026-12-04（会话刷新不再强制回默认页）
+
+- **缺陷**：`App.vue` 监听 `currentUserObj` 的 watcher 每次 `/api/auth/me` 刷新都执行 `activeTab = getDefaultAllowedTab()`。收银员默认页是 `pos`（税控模式下显示为 Presupuestos），停留 Facturación 约 60 秒或切回窗口就会被顶走；员工、仓库、经理、会计等默认页非 `dashboard` 的账号同样受影响。
+- **修复**：删除“刷新即回默认页”的 watcher；保留 `canAccessTab(activeTab)` 守卫，只在当前页权限被收回时回落。登录落地、切换账号、税控模式关闭的跳转逻辑不变。
+- **测试**：新增 `e2e/auth-refresh-navigation.spec.js`，收银员在 Facturación 主动触发 `validateSession()` 后仍停留原页；该用例在旧逻辑下先红、修复后转绿。主 E2E `76 passed`，`npm run build` 通过。
+- **未做**：`ui:check` 仍只报既有 `PartLabelModal.vue` 2 处 `bg-white` 提示，与本次无关。
+
 ## 2026-12-04（班次审计：签账 / 重算 / 实盘三方对照）
 
 - **接口**：`GET /api/pos/shifts/{id}/audit`，只读。把班次落库的 `system_*`（签账）、`build_shift_summary` 现在算出来的值（重算）、`actual_*`（实盘）三方并排，按渠道给出「重算−签账」「实盘−重算」两段差额。
@@ -17,6 +47,18 @@
 - **界面**：`Caja → Historial` 每行新增盾牌按钮，打开 `ShiftAuditModal`（不是新页签）：渠道对照表、归属分布表、异常清单、关账后单据样例；弹层内没有任何写操作。收银员复用 `_authorized_shift_flow`，只能看本人班次。
 - **测试**：`tests/test_shift_audit.py` 覆盖对得上的班次、关账后仍挂本班的单、只靠时间窗的无归属单、OPEN 班次无实盘；新增 `e2e/pos-shift-audit.spec.js` 用一次性收银员自建自关，重复跑与跨用例顺序都不互相污染。后端全量 721 passed / 4 skipped。
 - **没做**：不做「已关班次直接回读 `system_*`」的展示切换（BACKLOG 里仍待定），审计只负责解释差额，不改既有口径。
+
+## 2026-12-04（4.11.2 增补：税务单客户强制 + BCV 日锁定 + Biopago + 界面收敛）
+
+- **税务单客户**：`FISCAL_INVOICE` 不再允许 `consumidor_final` 散客，POS 和 `/api/fiscal/orders/{id}/invoice` 都要求 `client_id`；前端 fiscal 结账隐藏散客按钮，无客户订单只显示只读阻断。`consumidor_final` 字段保留仅为旧客户端兼容。
+- **BCV 每日锁定**：`daily_exchange_rate` 一天一行，当日首次取到官方值锁定；自动刷新只更新参考值，手工保存覆盖当日行并记录操作人。新增 `GET /api/settings/bcv-rate/history`；删除 paralelo 后端路由、前端录入卡和第三快捷值，Bs 折算只认每笔手输汇率。
+- **Biopago 全链路**：新增 `cashregistersession.system_biopago / actual_biopago`；POS、Mayor、客户回款、班次交接/关账、Cierre Z、报表、税控开票均识别 Biopago（Bs，不计 IGTF，税控归 card 桶）。迁移 `d2f8a6b93c47`，当前单 head。
+- **主页摘要**：Resumen del Periodo 只保留周期销售额、成交单数、回款、欠款/逾期四卡；利润/客单价不再占主页，欠款数据由 `dashboard-summary` 新增 `receivable_usd / overdue_usd / overdue_clients`。
+- **Sistema 两栏**：Empresa、Respaldos 补右栏快速指南；Tasas 已按左操作/右指南重写；Caja del día 压缩主区纵向间距并补“Guía de cierre”；关账提示的渠道数改为按 `CHANNEL_DEFS` 动态生成（Biopago 加入后为 5，不再写死 4）；收款确认按钮加大（客户回款、税控开票）；Facturación 移除“Cómo imprimir la factura”帮助块及 phrasebook 条目；Clientes 旧 `activeTab=receivables` 重定向到 `Clientes → Cobros`；POS 班次选择框收窄到 `sm:max-w-[320px]`。
+- **支付参考号**：所有电子支付（Card POS、Biopago、Pago Móvil、Transfer、Zelle、USDT）参考号改为选填，不再阻塞结账；填写时仍原样落库。留后续：缺参考号清单、支付 API 自动回填、退款无参考号主管授权。
+- **Nómina**：只排查未改代码，问题清单见 `docs/NOMINA_ISSUES.md`（现金发薪不写钱箱、费率硬编码兜底、福利忽略美元工资、银行 TXT 重复出账等）。
+- **验证**：后端全量 `723 passed / 4 skipped`；`npm run ui:check` 通过（仅既有 PartLabelModal 2 处 bg-white 提示）；`npm run build` 通过；主 E2E `75 passed`（含新增 Biopago 实盘字段后的关账授权回归）。迁移链 `e7f1a2b3c4d5 → c1e9d4a70b21 → d2f8a6b93c47`。
+- **未做**：安装包仍是 4.11.1，需 Windows 重打包并复跑升级验收；版本号未升。
 
 ## 2026-12-04（4.11.2：打印回退不再吞键盘 + E2E 全绿）
 

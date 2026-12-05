@@ -104,6 +104,25 @@ if claimed.rowcount == 0:
 
 打印降级走隐藏 iframe，`contentWindow.focus()` 会抢走 `activeElement`；`printHtml` 结束后（含 `print()` 抛错）必须调用 `restorePageFocus`。删掉它，收银台所有 F 键都会打进 iframe，页面收不到，只有鼠标点一下才恢复——本地装了打印代理测不出来，CI 才红。
 
+## 2026-12-04 增补红线（税务 / 汇率 / Biopago）
+
+### 1. 税务单必须有建档客户
+
+`FISCAL_INVOICE` 不允许 `consumidor_final` 散客；POS 与开票接口都校验 `client_id`。新增入口不要只靠前端隐藏按钮，服务端必须再挡一次。`consumidor_final` 仅为旧客户端兼容字段，不生效。
+
+### 2. BCV 当天只锁一次
+
+`daily_exchange_rate` 一天一行；当日首次取到官方值即锁定。`Obtener Online` / 自动刷新只更新参考值，不覆盖锁定值；手工保存才覆盖当日行并记操作人。`get_effective_rate()` 需要读写锁定行时必须传 `session`，后台无 session 调用只走进程内缓存。
+
+### 3. Biopago 是 Bs 渠道
+
+所有电子支付（Card POS、Biopago、Pago Móvil、Transfer、Zelle、USDT）的参考号统一选填，不阻塞结账；填写时必须原样落库。
+`payment_splits.biopago` 进入班次 `system_biopago / actual_biopago`、Cierre Z 和报表的 Bs 汇总；不计 IGTF；税控开票归入 `card` 桶。新增渠道时要同步：`shift_summary`、`pos_checkout`、`shifts`、`pos.py` 关账/交接、`doc_pdf`、`report_analysis`、前端 `CHANNEL_DEFS` 与 E2E 的关账实盘填写。
+
+### 4. Clientes 不再有二级页
+
+`activeTab=receivables` 只做兼容重定向到 `Clientes → Cobros`；不要在 App.vue 重新挂独立 `ReceivablesView`。
+
 ## 踩坑总表（25 条）
 
 ### A. 通用 12 条
@@ -177,4 +196,4 @@ if claimed.rowcount == 0:
 2. 只在 head 后追加
 3. `alembic check` 必须干净
 4. 方言兼容用 `sa.inspect` 先探针
-5. 当前 HEAD `e7f1a2b3c4d5`（81 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`
+5. 当前 HEAD `a7c1e9f2b6d4`（84 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`

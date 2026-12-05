@@ -81,6 +81,10 @@
 - 关键 testid：`user-detail-panel`、`user-row-{id}`、`user-create-btn`、`user-edit-btn`、`user-delete-btn`、`user-save-btn`。
 - 同类「主数据 + 账号/档案详情」页面优先复用这一结构。
 
+### 3.3 配置型页签统一两栏
+
+`Sistema` 下 `Empresa / Tasas / Respaldos / Terminal fiscal / Impresora / Seguridad / Sistema` 统一左操作、右快速指南：外层 `grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]`，左栏配置卡，右栏说明卡。`Usuarios` 沿用 3.2 的左列表 + 右详情，不再套第二层指南。新增配置页签按此结构落地。
+
 ## 4. 日期与金额
 
 - 显示时区固定 `America/Caracas`；用 `utils/date.js`
@@ -216,4 +220,4 @@ npm run build      # 必须过
 - 2026-11-18：文档和测试收口
 - 2026-11-21：日期弹层层级与关闭行为修复；`Detal` / `Mayor` 显示命名；首页入口恢复 `Facturación`；新增 `data-erp-floating-layer` 约定；新增 9.1 Detal / Mayor 模式辨识规则（共享摘要、模式徽标、价格标签、切模确认）
 - 2026-12-03：客户页合并收款流水为三页签（`Clientes` / `Saldos` / `Cobros`），侧栏移除独立 `Cobros` 入口；§4 改写金额/日期规范（`format*` 系列、`parseMoneyInput`、禁止 `type=number` 收金额）；§5 补 es-VE 用词、`usted` 口径与句首小写规则
-- 2026-12-04：状态底色统一为 `bg-{token}/10`；删除 `-soft` 写法并加 `undef-soft-token` 检查规则，`wholesale-soft` 例外；`Terminal fiscal` 页签改为左操作 / 右说明两栏。
+- 2026-12-04：状态底色统一为 `bg-{token}/10`；删除 `-soft` 写法并加 `undef-soft-token` 检查规则，`wholesale-soft` 例外；`Terminal fiscal` 页签改为左操作 / 右说明两栏；新增 §3.3，`Sistema` 配置型页签统一两栏。

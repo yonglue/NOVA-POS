@@ -50,7 +50,7 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ## 数据库迁移
 
-- 单链 **81 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `e7f1a2b3c4d5`
+- 单链 **84 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `a7c1e9f2b6d4`
 - 历史 revision 不得改名或改编号；只在 head 后追加
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
@@ -58,6 +58,30 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 ## 授权
 
 机器指纹 = MachineGuid + 主板 + CPU（不用 MAC），SHA256 前 16 位；RSA-4096 PSS SHA-256。私钥离线保存，公钥随 exe。启动强校验，心跳 30 分钟仅告警；无 License 进入 30 天试用，到期转只读。
+
+## 汇率与税务口径
+
+### BCV 每日锁定
+
+- `daily_exchange_rate` 一天一行（`rate_date + kind` 唯一），`kind=bcv`。
+- 当日第一次取到官方值时写入并锁定；之后自动刷新只更新 `reference_rate`，不覆盖锁定值。
+- 管理员手工保存覆盖当日行（`source=manual`，记录 `operator`）；切换自动模式不会改写已锁定日。
+- `get_effective_rate(session=...)` 优先读当日锁定行；不传 session 时只用进程内缓存，避免测试/后台任务误写生产库。
+- 关账、报表、收款默认带出当天锁定值；历史单据保留各自 `bcv_rate` 快照。
+- `Sistema → Tasas` 展示当日状态与 `GET /api/settings/bcv-rate/history` 历史表。
+
+### 税务单客户
+
+- `document_kind=FISCAL_INVOICE` 的 POS 订单必须带 `client_id`；`consumidor_final` 仅为旧客户端兼容字段，不再放行。
+- `POST /api/fiscal/orders/{id}/invoice` 再校验一次 `client_id` 和客户名不是通用散客，防止历史内部单绕过。
+- 前端 `PosClientPicker` 在 fiscal 结账隐藏“Consumidor final”；`FiscalInvoiceView` 对无客户订单只显示只读阻断提示。
+
+### 支付通道
+
+- `payment_splits` 支持 `cashUsd / cashBs / cardPos / biopago / pagoMovil / transfer / zelle / usdt / other`。
+- `payment_reference` 对所有电子支付统一选填，不阻塞结账；填写时原样落库。接入支付 API 后可自动回填完整参考号。
+- Biopago 收 Bs，进入班次 `system_biopago / actual_biopago` 和 Cierre Z 的 Bs 渠道；不参与 IGTF（IGTF 只对现金美元计征）。
+- 税控开票把 Biopago 归入 `card` 支付桶；退款白名单同样接受 `Biopago`。
 
 ## 单据与打印
 
@@ -103,7 +127,7 @@ POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金�
 
 ### 收款与翻账
 
-- 客户页（`ClientsView`）三个页签：`Clientes` 档案、`Saldos` 欠款客户 + 账龄、`Cobros` 跨客户收款流水（内嵌 `ReceivablesView`）。侧栏不再单独挂 `Cobros` 入口，旧 `activeTab=receivables` 仍可打开独立页以兼容跳转。
+- 客户页（`ClientsView`）三个页签：`Clientes` 档案、`Saldos` 欠款客户 + 账龄、`Cobros` 跨客户收款流水（内嵌 `ReceivablesView`）。侧栏不再单独挂 `Cobros` 入口，旧 `activeTab=receivables` 统一重定向到 `Clientes → Cobros`，不再渲染独立页。
 - 翻账接口 `GET /api/clients/movements`：四类流水——开票赊账、下单已付、客户还款、退货冲欠；按客户 / 单号 / 收款号 / 日期 / 方式 / 经手人筛，搜单号时一并带出冲过该单的还款。
 - 欠款只认 USD；Bs. 收款按收款当场手输汇率折美元并留痕，不用历史汇率回算。
 - 收款弹窗（`ClientRepayModal`）支持分配预览、逐行手改冲哪张单、多收当场退现；还款必须绑定 OPEN 班次。
