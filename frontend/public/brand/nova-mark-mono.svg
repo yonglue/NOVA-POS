@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" style="color:#000000" role="img" aria-label="NOVA POS Monochrome Mark">
+  <g transform="translate(32 32) scale(4.666667)">
+    <path d="M48.00 3.40 L56.80 36.60 L48.00 45.40 L39.20 36.60 Z" fill="currentColor"/>
+    <path d="M48.00 3.40 L56.80 36.60 L48.00 45.40 L39.20 36.60 Z" fill="currentColor" transform="rotate(90 48 48)"/>
+    <path d="M48.00 3.40 L56.80 36.60 L48.00 45.40 L39.20 36.60 Z" fill="currentColor" transform="rotate(180 48 48)"/>
+    <path d="M48.00 3.40 L56.80 36.60 L48.00 45.40 L39.20 36.60 Z" fill="currentColor" transform="rotate(270 48 48)"/>
+  </g>
+</svg>
