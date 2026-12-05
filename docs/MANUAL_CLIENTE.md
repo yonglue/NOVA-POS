@@ -1,4 +1,4 @@
-# TOS ERP — Guía rápida del cliente
+# NOVA POS — Guía rápida del cliente
 
 ## 1. Primera vez
 
@@ -17,14 +17,14 @@ Desde otras computadoras o teléfonos en la misma red Wi-Fi:
 
 ## 3. Archivo importante: superadmin.txt
 
-Durante la instalación se creó el archivo **`superadmin.txt`** en la carpeta del sistema (`C:\TOS-ERP\`).
+Durante la instalación se creó el archivo **`superadmin.txt`** en la carpeta del sistema (`C:\NovaPOS\`).
 
 - Es una cuenta de rescate que usa el proveedor si usted olvida su contraseña.
 - **Guárdelo. Si se borra, no se puede recuperar.**
 
 ## 4. Respaldos
 
-El sistema respalda la base de datos automáticamente todos los días a las 03:00, en `C:\TOS-ERP\backups\`.
+El sistema respalda la base de datos automáticamente todos los días a las 03:00, en `C:\NovaPOS\backups\`.
 
 ## 5. Si olvida su contraseña
 
@@ -32,6 +32,6 @@ Llame a su proveedor. No borre ni reinstale nada.
 
 ## 6. Si algo no abre
 
-1. Revise que el servicio `TOS ERP Backend Service` esté **En ejecución** (services.msc).
+1. Revise que el servicio `NOVA POS Backend Service` esté **En ejecución** (services.msc).
 2. Reinicie la computadora.
 3. Si sigue igual, contacte a su proveedor con una foto del mensaje de error.

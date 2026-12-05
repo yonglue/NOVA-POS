@@ -1,4 +1,4 @@
-# TOS ERP 交付手册（给自己用）
+# NOVA POS 交付手册（给自己用）
 
 版本 4.11.4 起适用。只记必须做的事，细节查 `docs/deploy-guide.md`。
 
@@ -10,7 +10,7 @@
 
 ## 2. 装机
 
-1. 双击 `TOSERP_Setup_x.x.x.exe`。
+1. 双击 `NovaPOS_Setup_x.x.x.exe`。
 2. 只输 PostgreSQL 的 `postgres` 密码（4.11.4 起不再问管理员密码）。
 3. 看到安装完成。
 
@@ -40,9 +40,9 @@
 
 ## 6. 出事看哪里
 
-- 服务起不来：`C:\TOS-ERP\logs\service-stderr.log`、`backend.log`
-- 装机器报错：`C:\TOS-ERP\logs\post_install.log`
-- 备份没跑：`backups\` 目录和计划任务 `TOS-ERP-Backup`
+- 服务起不来：`C:\NovaPOS\logs\service-stderr.log`、`backend.log`
+- 装机器报错：`C:\NovaPOS\logs\post_install.log`
+- 备份没跑：`backups\` 目录和计划任务 `NovaPOS-Backup`
 
 ## 7. 只在开发/演示机用的清库
 

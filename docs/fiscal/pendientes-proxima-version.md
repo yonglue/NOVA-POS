@@ -1,4 +1,4 @@
-# TOS ERP — 客户现场遗留问题（下一安装包统一解决）
+# NOVA POS — 客户现场遗留问题（下一安装包统一解决）
 
 记录时间：2026-12-02 现场装机验收期间
 环境：客户机 Windows x64 / 单 C 盘 / 用户 `USUARIO`
@@ -130,7 +130,7 @@
 
 ### 13. license
 - 正式 `license.json` 尚未签发，当前为 30 天试用。
-- **动作**：`C:\TOS-ERP\scripts\get_machine_id.ps1` 取机器码 → `scripts/make_license.py` 签发。
+- **动作**：`C:\NovaPOS\scripts\get_machine_id.ps1` 取机器码 → `scripts/make_license.py` 签发。
 
 ---
 
@@ -191,7 +191,7 @@
 
 ### 状态
 - 前端 `npm run build` 每次通过；代码已推送 `origin/main`（最新 `c85879b`）。
-- **安装包未重打**（用户此前明确「暂时不重新打」）；本文件六个条目需随下一次 `TOSERP_Setup` 出包。
+- **安装包未重打**（用户此前明确「暂时不重新打」）；本文件六个条目需随下一次 `NovaPOS_Setup` 出包。
 
 ---
 

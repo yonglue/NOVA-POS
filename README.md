@@ -1,4 +1,4 @@
-# TOS ERP
+# NOVA POS
 
 面向委内瑞拉市场的**行业通用**零售与批发 ERP。桌面端、移动端 Web、POS 开单/收款、库存、采购、客户欠款、财务、报表、权限和 License 授权共用一套代码。
 
@@ -17,7 +17,7 @@
 - 数据库：PostgreSQL 16（开发环境也支持 SQLite，SQL 必须跨方言）
 - 迁移：Alembic；当前 84 个版本，BASE `8d4738dec4d2`，HEAD `a7c1e9f2b6d4`
 - 桌面端：pywebview + PyInstaller（onedir）
-- Windows 服务：NSSM 注册 `TOS-ERP-Backend`
+- Windows 服务：NSSM 注册 `NovaPOS-Backend`
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）
 
 ## 本地启动
@@ -79,7 +79,7 @@ Windows 上执行：
 powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 ```
 
-输出 `dist\TOSERP\TOSERP.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
+输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
 
 ## 目录
 

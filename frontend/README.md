@@ -1,4 +1,4 @@
-# TOS ERP 前端
+# NOVA POS 前端
 
 Vue 3 + Vite + Tailwind CSS v4 + reka-ui。完整项目说明见根目录 `README.md`，前端规范见 `../docs/FRONTEND_GUIDELINES.md`。
 
