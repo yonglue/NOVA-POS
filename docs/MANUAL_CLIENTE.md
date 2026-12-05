@@ -670,12 +670,12 @@ Sirve para consultar existencias, escanear y recibir mercancía, ver pedidos y c
 
 Antes de llamar, tenga a mano: nombre del local y RIF, versión del sistema (`Sistema` → `Versión`), qué estaba haciendo, el mensaje exacto en pantalla y una foto si es posible.
 
-**Proveedor:** ______________________ · **Teléfono:** ______________________ · **WhatsApp:** ______________________
+**Proveedor:** Elias Liang · **Correo:** l19928921314@gmail.com · **Teléfono / WhatsApp:** ______________________
 
 ### 中文对照
 
 - 报障前先收集：店名与 RIF、版本号（`Sistema` → `Versión`）、当时在做什么、屏幕上的原话、能截图就截图。
-- 供应商联系栏是空的，交付前需要你填上自己的电话和 WhatsApp。
+- 供应商写 Elias Liang，邮箱 l19928921314@gmail.com；电话与 WhatsApp 还是空的，交付前要填。
 
 ---
 

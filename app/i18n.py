@@ -240,6 +240,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '用户名或密码错误',
         "en": 'Incorrect username or password',
     },
+    'AUTH_SUPERADMIN_LOCAL_ONLY': {
+        "es": 'La cuenta superadmin solo puede entrar desde la computadora del servidor.',
+        "zh": 'superadmin 只能在服务器本机登录',
+        "en": 'The superadmin account can only sign in from the server computer',
+    },
     'AUTH_LOGIN_FAILED_WARN': {
         "es": 'Usuario o contraseña incorrectos (intentos fallidos: {failed}, se bloqueará al llegar a {max} por {minutes} min)',
         "zh": '用户名或密码错误（失败次数: {failed}，达到 {max} 次将锁定 {minutes} 分钟）',

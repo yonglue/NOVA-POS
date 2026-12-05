@@ -3,7 +3,8 @@
 
 #define MyAppName "NOVA POS"
 #define MyAppVersion "4.12.0"
-#define MyAppPublisher "NOVA POS"
+#define MyAppPublisher "Elias Liang"
+#define MyAppContactEmail "l19928921314@gmail.com"
 #define MyAppExeName "NovaPOS.exe"
 #define PgInstallerName "postgresql-16.x-windows-x64.exe"
 #define PrintAgentPayload "..\dist\win\novapos-print-agent-win64"
@@ -13,6 +14,9 @@ AppId={{2C7A9E14-88B3-4F62-9D5A-6F1E3B7C4A21}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppPublisherURL=mailto:{#MyAppContactEmail}
+AppSupportURL=mailto:{#MyAppContactEmail}
+AppUpdatesURL=mailto:{#MyAppContactEmail}
 DefaultDirName=C:\NovaPOS
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -26,6 +30,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile=..\frontend\public\brand\windows\nova-desktop.ico
+; 安装向导左侧竖图（164x314 的 2 倍，随 DPI 缩放不糊）
+WizardImageFile=novapos-wizard.bmp
 DisableWelcomePage=no
 CloseApplications=yes
 RestartApplications=no

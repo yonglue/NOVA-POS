@@ -662,6 +662,7 @@ export const PHRASEBOOK = {
   "Versión de software y actualizaciones": { zh: "软件版本与更新", en: "Software version and updates" },
   "Versión Actual": { zh: "当前版本", en: "Current Version", es: "Versión actual" },
   "Fecha de Compilación": { zh: "编译日期", en: "Build Date", es: "Fecha de compilación" },
+  "Desarrollado por": { zh: "开发者", en: "Developed by", es: "Desarrollado por" },
   "ADVERTENCIA CRÍTICA": { zh: "严重警告", en: "CRITICAL WARNING" },
   "Confirmar Restauración": { zh: "确认恢复", en: "Confirm Restoration", es: "Confirmar restauración" },
   "Por favor, no cierre ni actualice la página.": { zh: "请勿关闭或刷新页面。", en: "Please do not close or refresh the page." },

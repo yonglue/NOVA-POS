@@ -124,3 +124,6 @@ vendor/rigazsa/*.exe
 
 # 首次 Setup 标记（hard reset 生成，不入库）
 instance/
+
+# 测试/迁移时留下的旧上传目录（含 1000+ 临时文件）
+.uploads_old_*/

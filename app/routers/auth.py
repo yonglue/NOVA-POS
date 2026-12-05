@@ -14,6 +14,7 @@ from app.config import (
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_ADMIN_USERNAME,
     MASTER_SECURITY_PIN,
+    SUPERADMIN_USERNAME,
     TRUST_PROXY,
 )
 from app.database import get_session
@@ -143,6 +144,14 @@ def login_user(
             user.password_hash = hash_password(payload.password)
             session.add(user)
             session.commit()
+
+        # 救场账号只允许在主机本机登录：它能绕过所有业务限制，
+        # 一旦局域网内任何一台电脑都能用，等于把最高权限放到整张网上。
+        if user.username == SUPERADMIN_USERNAME and not _is_local_setup_request(request):
+            raise HTTPException(
+                status_code=403,
+                detail=t("AUTH_SUPERADMIN_LOCAL_ONLY"),
+            )
 
         login_limiter.reset(rate_key)
         

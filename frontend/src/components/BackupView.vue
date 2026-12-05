@@ -1023,6 +1023,11 @@
           </div>
         </div>
 
+        <p class="text-[11px] text-muted">
+          {{ $tv("Desarrollado por") }} Elias Liang ·
+          <a class="text-accent hover:underline" href="mailto:l19928921314@gmail.com">l19928921314@gmail.com</a>
+        </p>
+
         <div class="rounded-xl border border-line bg-surface-raised p-4 text-xs text-muted leading-relaxed">
           {{ $tv("Esta pantalla muestra la versión instalada y comprueba si hay una actualización disponible.") }}
         </div>
