@@ -20,7 +20,7 @@ NSSM 支持：崩溃自动重启、日志轮转、依赖其他服务。
 只取 win64/nssm.exe。
 
 ## 放置位置
-放到 C:\TOS-ERP\deploy\nssm.exe
+放到 C:\NovaPOS\deploy\nssm.exe
 即与 install_service.bat、uninstall_service.bat 同目录。
 
 ## 校验

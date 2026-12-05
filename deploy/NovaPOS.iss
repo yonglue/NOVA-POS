@@ -1,23 +1,23 @@
-﻿; TOS ERP - Inno Setup Script
+﻿; NOVA POS - Inno Setup Script
 ; Compatible with Inno Setup 6.x and 7.x
 
-#define MyAppName "TOS ERP"
-#define MyAppVersion "4.11.1"
-#define MyAppPublisher "TOS Tech"
-#define MyAppExeName "TOSERP.exe"
+#define MyAppName "NOVA POS"
+#define MyAppVersion "4.12.0"
+#define MyAppPublisher "NOVA POS"
+#define MyAppExeName "NovaPOS.exe"
 #define PgInstallerName "postgresql-16.x-windows-x64.exe"
 #define PrintAgentPayload "..\dist\win\tos-print-agent-win64"
 
 [Setup]
-AppId={{8B9D5F2C-4A3E-4B7D-9F1C-2E8A7D5F3B1C}
+AppId={{2C7A9E14-88B3-4F62-9D5A-6F1E3B7C4A21}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName=C:\TOS-ERP
+DefaultDirName=C:\NovaPOS
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\build_setup
-OutputBaseFilename=TOSERP_Setup_{#MyAppVersion}
+OutputBaseFilename=NovaPOS_Setup_{#MyAppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -25,6 +25,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=..\frontend\public\brand\windows\nova-desktop.ico
 DisableWelcomePage=no
 CloseApplications=yes
 RestartApplications=no
@@ -37,7 +38,7 @@ Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; Group
 Name: "printagent"; Description: "Instalar agente de impresión silenciosa (POS-80)"; GroupDescription: "Tareas adicionales:"; Flags: checkedonce
 
 [Files]
-Source: "..\dist\TOSERP\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\NovaPOS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: dontcopy noencryption
 Source: "..\scripts\get_machine_id.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
@@ -59,13 +60,13 @@ Type: filesandordirs; Name: "{app}\assets"
 Type: filesandordirs; Name: "{app}\scripts"
 Type: filesandordirs; Name: "{app}\deploy"
 Type: filesandordirs; Name: "{app}\print-agent"
-Type: files; Name: "{app}\TOSERP.exe"
+Type: files; Name: "{app}\NovaPOS.exe"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{group}\TOS ERP Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Tasks: printagent
+Name: "{group}\NOVA POS Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Tasks: printagent
 
 [Run]
 ; post_install.bat is executed from [Code] CurStepChanged(ssPostInstall)
@@ -73,10 +74,10 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\uninstall-autostart.ps1"""; Flags: runhidden; RunOnceId: "StopPrintAgent"; Tasks: printagent
-Filename: "{app}\deploy\nssm.exe"; Parameters: "stop TOS-ERP-Backend"; Flags: runhidden; RunOnceId: "StopService"
-Filename: "{app}\deploy\nssm.exe"; Parameters: "remove TOS-ERP-Backend confirm"; Flags: runhidden; RunOnceId: "RemoveService"
-Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""TOS-ERP-8000"""; Flags: runhidden; RunOnceId: "RemoveFirewall"
-Filename: "schtasks"; Parameters: "/Delete /TN ""TOS-ERP-Backup"" /F"; Flags: runhidden; RunOnceId: "RemoveTask"
+Filename: "{app}\deploy\nssm.exe"; Parameters: "stop NovaPOS-Backend"; Flags: runhidden; RunOnceId: "StopService"
+Filename: "{app}\deploy\nssm.exe"; Parameters: "remove NovaPOS-Backend confirm"; Flags: runhidden; RunOnceId: "RemoveService"
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""NovaPOS-8000"""; Flags: runhidden; RunOnceId: "RemoveFirewall"
+Filename: "schtasks"; Parameters: "/Delete /TN ""NovaPOS-Backup"" /F"; Flags: runhidden; RunOnceId: "RemoveTask"
 
 [Code]
 var
@@ -214,11 +215,11 @@ begin
 
   PgPasswordPage := CreateInputQueryPage(wpSelectDir,
     'PostgreSQL Superuser Password',
-    'Access PostgreSQL to create the TOS ERP database',
+    'Access PostgreSQL to create the NOVA POS database',
     'If PostgreSQL 16 is not installed yet, the installer will install it automatically.' + #13#10 +
     'Set the postgres password that will be used for the new installation.' + #13#10 +
     'If PostgreSQL already exists, enter its existing postgres password.' + #13#10 + #13#10 +
-    'TOS ERP will use it to create a dedicated database. The business DB password is generated randomly.');
+    'NOVA POS will use it to create a dedicated database. The business DB password is generated randomly.');
   PgPasswordPage.Add('postgres password:', True);
 end;
 
@@ -286,10 +287,10 @@ var
   ResultCode: Integer;
   StopScript: String;
 begin
-  Log('Stopping existing TOS ERP backend and print agent before file copy.');
-  Exec(ExpandConstant('{sys}\sc.exe'), 'stop TOS-ERP-Backend', '',
+  Log('Stopping existing NOVA POS backend and print agent before file copy.');
+  Exec(ExpandConstant('{sys}\sc.exe'), 'stop NovaPOS-Backend', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM TOSERP.exe', '',
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM NovaPOS.exe', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
   StopScript := ExpandConstant('{app}\print-agent\windows\stop-agent.ps1');

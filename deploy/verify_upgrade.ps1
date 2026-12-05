@@ -1,4 +1,4 @@
-﻿# TOS ERP - cobertura de upgrade / reinstalacion
+﻿# NOVA POS - cobertura de upgrade / reinstalacion
 #
 # Uso:
 #   Antes de ejecutar el instalador de upgrade:
@@ -16,8 +16,8 @@ param(
     [ValidateSet("Before", "After")]
     [string]$Phase,
 
-    [string]$InstallDir = "C:\TOS-ERP",
-    [string]$SnapshotFile = "C:\TOS-ERP\logs\upgrade-snapshot.json",
+    [string]$InstallDir = "C:\NovaPOS",
+    [string]$SnapshotFile = "C:\NovaPOS\logs\upgrade-snapshot.json",
     [string]$AdminUser = "admin",
     [string]$AdminPassword,
     [string]$BaseUrl = "http://127.0.0.1:8000",

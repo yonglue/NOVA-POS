@@ -1,7 +1,7 @@
 @echo off
 REM ============================================================
-REM  TOS ERP - Post-Install Automation
-REM  Called by TOSERP_Setup.exe
+REM  NOVA POS - Post-Install Automation
+REM  Called by NovaPOS_Setup.exe
 REM  Args: %1=PG superuser pwd, %2=Admin pwd (optional/empty), %3=Install dir, %4=PG bin, %5=PG service
 REM ============================================================
 set "PG_PASS=%~1"
@@ -80,7 +80,7 @@ set "CRED_FILE=%INSTALL_DIR%\deploy\db_credentials.bat"
 REM ---------- Rescue account (superadmin) credentials ----------
 REM Random per install; this file is the only place the plaintext password exists.
 set "SUPER_FILE=%INSTALL_DIR%\superadmin.txt"
-> "%SUPER_FILE%" echo TOS ERP - cuenta de rescate (superadmin)
+> "%SUPER_FILE%" echo NOVA POS - cuenta de rescate (superadmin)
 >> "%SUPER_FILE%" echo Usuario: superadmin
 >> "%SUPER_FILE%" echo Contrasena: !SUPER_PASS!
 >> "%SUPER_FILE%" echo.
@@ -90,7 +90,7 @@ icacls "%SUPER_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul
 
 echo [INFO] Initializing PostgreSQL via built-in Python...
 set "PG_SUPER_PASS=%PG_PASS%"
-start /wait "" "%INSTALL_DIR%\TOSERP.exe" --init-db
+start /wait "" "%INSTALL_DIR%\NovaPOS.exe" --init-db
 if errorlevel 1 (
     echo [ERROR] Failed to initialize PG database.
     >> "%LOG_FILE%" echo [ERROR] Failed to initialize PG database.
@@ -128,7 +128,7 @@ REM Tighten file permissions.
 icacls "%ENV_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
 icacls "%CRED_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
 
-set "SERVICE_NAME=TOS-ERP-Backend"
+set "SERVICE_NAME=NovaPOS-Backend"
 set "NSSM=%INSTALL_DIR%\deploy\nssm.exe"
 
 sc query "%SERVICE_NAME%" >nul 2>&1
@@ -139,10 +139,10 @@ if not errorlevel 1 (
 )
 
 echo [INFO] Registering Windows service...
-"%NSSM%" install "%SERVICE_NAME%" "%INSTALL_DIR%\TOSERP.exe"
+"%NSSM%" install "%SERVICE_NAME%" "%INSTALL_DIR%\NovaPOS.exe"
 "%NSSM%" set "%SERVICE_NAME%" AppParameters "--service"
 "%NSSM%" set "%SERVICE_NAME%" AppDirectory "%INSTALL_DIR%"
-"%NSSM%" set "%SERVICE_NAME%" DisplayName "TOS ERP Backend Service"
+"%NSSM%" set "%SERVICE_NAME%" DisplayName "NOVA POS Backend Service"
 "%NSSM%" set "%SERVICE_NAME%" Start SERVICE_AUTO_START
 "%NSSM%" set "%SERVICE_NAME%" AppStdout "%INSTALL_DIR%\logs\service-stdout.log"
 "%NSSM%" set "%SERVICE_NAME%" AppStderr "%INSTALL_DIR%\logs\service-stderr.log"
@@ -154,12 +154,12 @@ echo [INFO] Registering Windows service...
 "%NSSM%" set "%SERVICE_NAME%" AppExit Default Restart
 "%NSSM%" set "%SERVICE_NAME%" DependOnService %PG_SERVICE%
 
-netsh advfirewall firewall delete rule name="TOS-ERP-8000" >nul 2>&1
-netsh advfirewall firewall add rule name="TOS-ERP-8000" dir=in action=allow protocol=TCP localport=8000 >nul
+netsh advfirewall firewall delete rule name="NovaPOS-8000" >nul 2>&1
+netsh advfirewall firewall add rule name="NovaPOS-8000" dir=in action=allow protocol=TCP localport=8000 >nul
 
 if exist "%INSTALL_DIR%\deploy\backup_daily.bat" (
-    schtasks /Delete /TN "TOS-ERP-Backup" /F >nul 2>&1
-    schtasks /Create /TN "TOS-ERP-Backup" /TR "\"%INSTALL_DIR%\deploy\backup_daily.bat\"" /SC DAILY /ST 03:00 /RL HIGHEST /F >nul 2>&1
+    schtasks /Delete /TN "NovaPOS-Backup" /F >nul 2>&1
+    schtasks /Create /TN "NovaPOS-Backup" /TR "\"%INSTALL_DIR%\deploy\backup_daily.bat\"" /SC DAILY /ST 03:00 /RL HIGHEST /F >nul 2>&1
 )
 
 REM ---------- First-run Setup only on a fresh install ----------

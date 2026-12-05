@@ -10,7 +10,7 @@ if %errorLevel% neq 0 (
 )
 
 set "NSSM=%~dp0nssm.exe"
-set "SERVICE_NAME=TOS-ERP-Backend"
+set "SERVICE_NAME=NovaPOS-Backend"
 
 if not exist "%NSSM%" (
     echo [ERROR] nssm.exe not found in %~dp0
@@ -38,6 +38,6 @@ if %errorLevel% neq 0 (
 )
 
 echo.
-echo [OK] Service removed. Data in C:\TOS-ERP\ was NOT deleted.
+echo [OK] Service removed. Data in C:\NovaPOS\ was NOT deleted.
 pause
 exit /b 0
