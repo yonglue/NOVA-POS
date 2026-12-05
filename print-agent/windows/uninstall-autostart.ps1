@@ -1,7 +1,7 @@
 # Remove the per-user startup shortcut and stop the running agent.
 $ErrorActionPreference = "SilentlyContinue"
 $startup = [Environment]::GetFolderPath("Startup")
-$shortcutPath = Join-Path $startup "TOS Print Agent.lnk"
+$shortcutPath = Join-Path $startup "NOVA POS Print Agent.lnk"
 
 if (Test-Path -LiteralPath $shortcutPath) {
     Remove-Item -LiteralPath $shortcutPath -Force

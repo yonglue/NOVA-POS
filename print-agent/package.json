@@ -2,7 +2,7 @@
   "name": "tos-print-agent",
   "version": "1.0.0",
   "private": true,
-  "description": "TOS ERP 本地热敏打印代理（127.0.0.1 WebSocket → 系统打印队列）",
+  "description": "NOVA POS 本地热敏打印代理（127.0.0.1 WebSocket → 系统打印队列）",
   "main": "agent.js",
   "scripts": {
     "start": "node agent.js",

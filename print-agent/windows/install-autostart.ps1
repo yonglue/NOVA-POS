@@ -9,7 +9,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $vbs = Join-Path $root "start-agent.vbs"
 $startup = [Environment]::GetFolderPath("Startup")
-$shortcutPath = Join-Path $startup "TOS Print Agent.lnk"
+$shortcutPath = Join-Path $startup "NOVA POS Print Agent.lnk"
 
 if (-not (Test-Path -LiteralPath $vbs)) {
     throw "No se encontró start-agent.vbs en $root"
@@ -21,7 +21,7 @@ $shortcut.TargetPath = Join-Path $env:WINDIR "System32\wscript.exe"
 $shortcut.Arguments = "`"$vbs`""
 $shortcut.WorkingDirectory = $root
 $shortcut.WindowStyle = 7
-$shortcut.Description = "TOS ERP local print agent"
+$shortcut.Description = "NOVA POS local print agent"
 $shortcut.Save()
 
 Write-Host "OK: acceso directo creado en $shortcutPath"

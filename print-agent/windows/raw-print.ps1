@@ -54,7 +54,7 @@ public class TosRawPrinter {
         IntPtr pBytes = IntPtr.Zero;
         try {
             DOCINFOA di = new DOCINFOA();
-            di.pDocName = "TOS ERP Ticket";
+            di.pDocName = "NOVA POS Ticket";
             di.pDatatype = "RAW";
             if (!StartDocPrinter(hPrinter, 1, di)) {
                 throw new Exception("StartDocPrinter failed (error " + Marshal.GetLastWin32Error() + ")");

@@ -1,4 +1,4 @@
-' Launch the TOS print agent without a console window.
+' Launch the NOVA POS print agent without a console window.
 ' The folder layout is: <root>\start-agent.vbs, <root>\node\node.exe, <root>\agent.js
 Option Explicit
 

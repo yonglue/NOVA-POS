@@ -1,4 +1,4 @@
-# Build a self-contained Windows x64 print-agent payload for the TOS ERP installer.
+# Build a self-contained Windows x64 print-agent payload for the NOVA POS installer.
 #
 # Output:
 #   dist\win\tos-print-agent-win64\
@@ -17,7 +17,7 @@ $NodeVersion = if ($env:NODE_VERSION) { $env:NODE_VERSION } else { "v22.23.5" }
 $NodeZip = Join-Path $Cache "node-$NodeVersion-win-x64.zip"
 $NodeDir = Join-Path $Cache "node-$NodeVersion-win-x64"
 
-Write-Host "TOS print-agent packaging" -ForegroundColor Cyan
+Write-Host "NOVA POS print-agent packaging" -ForegroundColor Cyan
 Write-Host "Root: $Root" -ForegroundColor DarkGray
 
 New-Item -ItemType Directory -Force -Path $Cache | Out-Null
@@ -75,7 +75,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $Out "node_modules\ws"))) {
 
 $StartBat = @"
 @echo off
-title TOS Print Agent
+title NOVA POS Print Agent
 cd /d "%~dp0"
 if not exist "%~dp0node\node.exe" (
   echo No se encontro node\node.exe
@@ -94,7 +94,7 @@ pause
 )
 
 $Readme = @"
-TOS PRINT AGENT - Windows x64
+NOVA POS PRINT AGENT - Windows x64
 
 Inicio rapido
 1. Conecte la impresora POS-80 por USB y enciendala.
@@ -103,7 +103,7 @@ Inicio rapido
 4. Pruebe una venta desde el POS.
 
 Inicio automatico
-- El instalador de TOS ERP crea el acceso directo en Inicio del usuario actual.
+- El instalador de NOVA POS crea el acceso directo en Inicio del usuario actual.
 - Para repararlo manualmente: install-autostart.bat.
 - Para quitarlo: uninstall-autostart.bat.
 - No se instala como servicio de Windows: los servicios no pueden usar
