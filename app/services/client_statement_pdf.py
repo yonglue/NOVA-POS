@@ -243,7 +243,7 @@ def generate_client_statement(
         
         # 使用分段绘制法，确保完美居中和精准局部加粗
         part1 = "Este estado de cuenta es generado por "
-        part2 = "TOS-ERP"
+        part2 = "NOVA POS"
         part3 = "."
         
         w1 = canvas.stringWidth(part1, FONT_FAMILY, 9)
