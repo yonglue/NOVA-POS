@@ -1,8 +1,8 @@
 # Build a self-contained Windows x64 print-agent payload for the NOVA POS installer.
 #
 # Output:
-#   dist\win\tos-print-agent-win64\
-#   dist\tos-print-agent-win64.zip
+#   dist\win\novapos-print-agent-win64\
+#   dist\novapos-print-agent-win64.zip
 #
 # The bundle embeds a portable node.exe, so the customer does not install Node.
 # Run from a Windows build machine with npm available.
@@ -11,7 +11,7 @@ $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
 $Agent = Join-Path $Root "print-agent"
-$Out = Join-Path $Root "dist\win\tos-print-agent-win64"
+$Out = Join-Path $Root "dist\win\novapos-print-agent-win64"
 $Cache = Join-Path $Root "dist\.cache"
 $NodeVersion = if ($env:NODE_VERSION) { $env:NODE_VERSION } else { "v22.23.5" }
 $NodeZip = Join-Path $Cache "node-$NodeVersion-win-x64.zip"
@@ -122,7 +122,7 @@ $Utf8Bom = New-Object System.Text.UTF8Encoding($true)
     $Utf8Bom
 )
 
-$Zip = Join-Path $Root "dist\tos-print-agent-win64.zip"
+$Zip = Join-Path $Root "dist\novapos-print-agent-win64.zip"
 if (Test-Path -LiteralPath $Zip) {
     Remove-Item -LiteralPath $Zip -Force
 }

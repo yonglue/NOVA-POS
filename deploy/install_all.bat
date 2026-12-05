@@ -113,10 +113,10 @@ for %%F in (backup_daily.bat install_service.bat uninstall_service.bat post_inst
     if exist "%SCRIPT_DIR%%%F" copy /Y "%SCRIPT_DIR%%%F" "%INSTALL_DIR%\deploy\%%F" >nul
 )
 
-if exist "%SCRIPT_DIR%..\dist\win\tos-print-agent-win64" (
+if exist "%SCRIPT_DIR%..\dist\win\novapos-print-agent-win64" (
     echo [INFO] Copying print-agent...
     if not exist "%INSTALL_DIR%\print-agent" mkdir "%INSTALL_DIR%\print-agent"
-    xcopy "%SCRIPT_DIR%..\dist\win\tos-print-agent-win64\*" "%INSTALL_DIR%\print-agent\" /E /I /Y /Q >nul
+    xcopy "%SCRIPT_DIR%..\dist\win\novapos-print-agent-win64\*" "%INSTALL_DIR%\print-agent\" /E /I /Y /Q >nul
 )
 
 REM ---------- Copy helper scripts (get_machine_id.ps1) ----------

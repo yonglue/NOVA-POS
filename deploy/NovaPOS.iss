@@ -6,7 +6,7 @@
 #define MyAppPublisher "NOVA POS"
 #define MyAppExeName "NovaPOS.exe"
 #define PgInstallerName "postgresql-16.x-windows-x64.exe"
-#define PrintAgentPayload "..\dist\win\tos-print-agent-win64"
+#define PrintAgentPayload "..\dist\win\novapos-print-agent-win64"
 
 [Setup]
 AppId={{2C7A9E14-88B3-4F62-9D5A-6F1E3B7C4A21}

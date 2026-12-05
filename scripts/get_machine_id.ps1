@@ -1,4 +1,4 @@
-﻿# TOS ERP - 客户机器码采集脚本
+﻿# NOVA POS - 客户机器码采集脚本
 # 用途：生成与后端 app/license/fingerprint.py 完全一致的机器码和指纹源。
 # 运行：右键“使用 PowerShell 运行”，或在管理员 PowerShell 中执行：
 #   powershell -ExecutionPolicy Bypass -File .\get_machine_id.ps1
@@ -88,7 +88,7 @@ try {
   $result = Get-MachineId
   Write-Host ""
   Write-Host "==================================================" -ForegroundColor Cyan
-  Write-Host " TOS ERP - 客户机器码" -ForegroundColor Yellow
+  Write-Host " NOVA POS - 客户机器码" -ForegroundColor Yellow
   Write-Host "==================================================" -ForegroundColor Cyan
   Write-Host ""
   Write-Host "Machine ID : $($result.MachineId)" -ForegroundColor Green

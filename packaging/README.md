@@ -19,9 +19,9 @@ powershell -ExecutionPolicy Bypass -File .\packaging\build-print-agent.ps1
 
 Result:
 
-- `dist/win/tos-print-agent-win64/` — folder with `agent.js`, `windows/`,
+- `dist/win/novapos-print-agent-win64/` — folder with `agent.js`, `windows/`,
   `node_modules/` and a portable `node/node.exe`
-- `dist/tos-print-agent-win64.zip` — same folder zipped for a quick field test
+- `dist/novapos-print-agent-win64.zip` — same folder zipped for a quick field test
 
 The bundle embeds Node, so the shop PC does not need Node installed. Dependencies
 are pure JS (`ws`, `iconv-lite`); no native rebuild is required.

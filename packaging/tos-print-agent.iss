@@ -7,7 +7,7 @@
 #define MyAppName "NOVA POS Print Agent"
 #define MyAppVersion "1.0.1"
 #define MyAppPublisher "NOVA POS"
-#define PayloadDir "..\dist\win\tos-print-agent-win64"
+#define PayloadDir "..\dist\win\novapos-print-agent-win64"
 
 [Setup]
 AppId={{A45E1B77-31C8-4E5D-8F2B-9C6D4E7A1B33}
