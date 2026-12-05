@@ -185,5 +185,14 @@ if /i not "!SVC_STATUS!"=="Running" (
     echo [OK] Service is RUNNING
     >> "%LOG_FILE%" echo [OK] Service is RUNNING
 )
+REM ---------- LAN IP (multi-PC: esta PC es el servidor) ----------
+set "LAN_IP="
+for /f "delims=" %%A in ('powershell -NoProfile -Command "try { (Get-NetIPAddress -AddressFamily IPv4 ^| Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } ^| Select-Object -First 1).IPAddress } catch { }"') do set "LAN_IP=%%A"
+if not defined LAN_IP set "LAN_IP=localhost"
+> "%INSTALL_DIR%\instance\lan_info.txt" echo !LAN_IP!
+>> "%INSTALL_DIR%\instance\lan_info.txt" echo http://!LAN_IP!:8000
+>> "%LOG_FILE%" echo [INFO] LAN IP: !LAN_IP!
+echo [INFO] LAN URL: http://!LAN_IP!:8000
+
 >> "%LOG_FILE%" echo [INFO] %DATE% %TIME% post_install done
 exit /b 0

@@ -51,6 +51,7 @@ Source: "uninstall_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "nssm_setup.md"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "nssm.exe"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "{#PrintAgentPayload}\*"; DestDir: "{app}\print-agent"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: printagent
+Source: "client-setup\*"; DestDir: "{app}\client-setup"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
 ; 覆盖升级前清掉旧版程序目录，避免 4.5.x 的 _internal/numpy 残留污染新版。
@@ -60,6 +61,7 @@ Type: filesandordirs; Name: "{app}\assets"
 Type: filesandordirs; Name: "{app}\scripts"
 Type: filesandordirs; Name: "{app}\deploy"
 Type: filesandordirs; Name: "{app}\print-agent"
+Type: filesandordirs; Name: "{app}\client-setup"
 Type: files; Name: "{app}\NovaPOS.exe"
 
 [Icons]
@@ -359,6 +361,28 @@ begin
   Result := String(Content);
 end;
 
+procedure ShowLanInfo;
+var
+  Lines: TArrayOfString;
+  IpText: String;
+begin
+  IpText := '';
+  if LoadStringsFromFile(ExpandConstant('{app}\instance\lan_info.txt'), Lines) and
+     (GetArrayLength(Lines) > 0) then
+    IpText := Lines[0];
+  if IpText = '' then
+    IpText := 'IP-DE-ESTA-PC';
+  MsgBox('NOVA POS quedo instalado.' + #13#10 + #13#10 +
+         'Esta computadora es el servidor de la tienda:' + #13#10 +
+         '  http://' + IpText + ':8000' + #13#10 + #13#10 +
+         'Para las demas cajas de la tienda:' + #13#10 +
+         '  1. En el router, reserve una IP fija (por MAC) para esta computadora. Es una sola vez.' + #13#10 +
+         '  2. En cada caja abra http://' + IpText + ':8000, vaya a Sistema y descargue el icono NOVA POS.' + #13#10 +
+         '  3. Sin red: copie por USB la carpeta client-setup que quedo en ' + ExpandConstant('{app}') + '.' + #13#10 + #13#10 +
+         'Sin la IP fija, las demas cajas dejan de conectar cuando el router cambia la IP.',
+         mbInformation, MB_OK);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssPostInstall then
@@ -381,4 +405,5 @@ begin
            mbError, MB_OK);
     RaiseException('post_install.bat failed');
   end;
+  ShowLanInfo;
 end;

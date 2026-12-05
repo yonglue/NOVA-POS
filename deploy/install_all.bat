@@ -119,6 +119,13 @@ if exist "%SCRIPT_DIR%..\dist\win\novapos-print-agent-win64" (
     xcopy "%SCRIPT_DIR%..\dist\win\novapos-print-agent-win64\*" "%INSTALL_DIR%\print-agent\" /E /I /Y /Q >nul
 )
 
+REM ---------- Copy client-setup (icono para otras cajas) ----------
+if exist "%SCRIPT_DIR%client-setup" (
+    echo [INFO] Copying client-setup...
+    if not exist "%INSTALL_DIR%\client-setup" mkdir "%INSTALL_DIR%\client-setup"
+    xcopy "%SCRIPT_DIR%client-setup\*" "%INSTALL_DIR%\client-setup\" /E /I /Y /Q >nul
+)
+
 REM ---------- Copy helper scripts (get_machine_id.ps1) ----------
 echo [INFO] Copying helper scripts...
 if not exist "%INSTALL_DIR%\scripts" mkdir "%INSTALL_DIR%\scripts"
@@ -296,6 +303,13 @@ if %errorLevel% neq 0 (
     echo [OK] Backup task registered (daily 03:00).
 )
 
+REM ---------- Detect LAN IP ----------
+set "LAN_IP="
+for /f "delims=" %%A in ('powershell -NoProfile -Command "try { (Get-NetIPAddress -AddressFamily IPv4 ^| Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } ^| Select-Object -First 1).IPAddress } catch { }"') do set "LAN_IP=%%A"
+if not defined LAN_IP (
+    for /f "tokens=2 delims=:" %%A in ('ipconfig ^| findstr /c:"IPv4"') do if not defined LAN_IP set "LAN_IP=%%A"
+)
+
 REM ---------- Final summary ----------
 echo.
 echo ============================================================
@@ -321,7 +335,16 @@ echo    4. Restart service: net stop NovaPOS-Backend ^&^& net start NovaPOS-Back
 echo.
 echo  Access URL:
 echo    Local : http://localhost:8000
-echo    LAN   : http://THIS-PC-IP:8000 (open port 8000)
+echo    LAN   : http://%LAN_IP%:8000   (firewall port 8000 already open)
+echo.
+echo  Otras cajas de la tienda (red local):
+echo    1. En el router: reserve una IP fija por MAC para esta computadora.
+echo       Se hace una sola vez; sin esto la IP puede cambiar y las cajas
+echo       dejan de conectar.
+echo    2. En cada caja abra http://%LAN_IP%:8000
+echo       -^> Sistema -^> "Descargar icono NOVA POS" y ejecute el archivo.
+echo    3. Sin red: copie por USB %INSTALL_DIR%\client-setup\crear-acceso-novapos.bat
+echo       y ejecutelo en la otra computadora (pide la IP del servidor).
 echo.
 echo ============================================================
 pause

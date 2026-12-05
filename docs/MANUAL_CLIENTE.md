@@ -517,7 +517,7 @@ Recomendación: al cajero **no** dé permisos de costos, ganancias ni gestión d
 | `Usuarios` | Cuentas, roles y permisos |
 | `Respaldos` | Respaldo inmediato, descarga, restauración y limpieza |
 | `Exportación` | Exportar productos y clientes a CSV |
-| `Hardware` | Información del equipo y estado del agente de impresión |
+| `Hardware` | Información del equipo, estado del agente de impresión y descarga del icono para otras cajas |
 | `Seguridad` | Cambiar la contraseña propia |
 | `Versión` | Versión instalada, fecha de compilación y búsqueda de actualizaciones |
 
@@ -556,6 +556,26 @@ El ticket de 80 mm se imprime con un **agente local** que corre en la caja y esc
 ### 中文对照
 
 - `Exportación` 下载 CSV 模板 → 填好 → 先「预览」检查 → 再「导入」；导入报告会列出成功/跳过/错误行。
+
+### 12.4 Varias cajas en la misma tienda / 同店多台收银机
+
+Solo **una** computadora tiene NOVA POS instalado: esa es el servidor. Las demás cajas solo abren el navegador; no se instala nada en ellas.
+
+1. Al terminar la instalación, el instalador muestra la dirección de esta computadora (por ejemplo `http://192.168.1.50:8000`). También está en `Sistema → Sistema → «Dirección de esta computadora»`.
+2. En el router de la tienda, reserve una **IP fija por MAC** para esa computadora. Se hace una sola vez; sin esto, cuando el router cambia la IP las otras cajas dejan de conectar.
+3. En cada caja, abra esa dirección, vaya a `Sistema → Sistema` y pulse **«Descargar icono NOVA POS»**. Ejecute el archivo descargado con doble clic: se crea el icono en el escritorio y abre en modo aplicación, sin barra de direcciones.
+4. Sin red o sin permisos de descarga: copie por USB `C:\NovaPOS\client-setup\crear-acceso-novapos.bat` a la otra computadora y ejecútelo; pide la IP del servidor.
+
+Todo lo que se cobra en cualquier caja se ve al instante en las demás, porque hay una sola base de datos en el servidor.
+
+### 中文对照
+
+- 只有一台电脑装 NOVA POS，它是服务器；其他收银机只用浏览器打开，不装程序。
+- 装完会给出本机地址（如 `http://192.168.1.50:8000`），界面上「系统设置 → 系统」同屏显示。
+- 必须在路由器里给服务器绑一次固定 IP（按 MAC）；不做这步，IP 一变所有客户端就失联。
+- 每台收银机打开该地址 → 系统设置 → 系统 → 「下载 NOVA POS 图标」→ 双击下载的 `.bat`，桌面生成无地址栏的应用图标。
+- 没有网络时用 U 盘拷 `C:\NovaPOS\client-setup\crear-acceso-novapos.bat`，运行后输入服务器 IP 即可。
+- 所有收银机共用服务器上的一个数据库，任何一台收银，其他台立即可见。
 
 ---
 

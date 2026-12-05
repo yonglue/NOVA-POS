@@ -419,3 +419,14 @@ netstat -ano | findstr :8000
 
 ### 备份任务没跑
 任务计划程序里手动运行 `NovaPOS-Backup`，查看 `C:\NovaPOS\logs\backup.log`。
+
+## 8. 多电脑接入（同店多收银台）
+
+主机是唯一装 NOVA POS 的机器，其他电脑只用浏览器。
+
+- 主机地址：装完安装器弹窗给出 `http://<IP>:8000`；也写在 `C:\NovaPOS\instance\lan_info.txt`，界面「系统设置 → 系统」里同屏显示。
+- 固定 IP：在路由器里按 MAC 给主机做地址保留（一次性）。跳过后 IP 变化会让客户端全部失联。
+- 客户端图标：其他电脑开 `http://<IP>:8000` → 系统设置 → 系统 → 「下载 NOVA POS 图标」→ 双击 `.bat`。脚本用 Edge 的 `--app` 模式建快捷方式，图标取服务器上的 `brand/windows/nova-desktop.ico`。
+- U 盘方案：`C:\NovaPOS\client-setup\crear-acceso-novapos.bat`，拷到客户端双击，按提示输入主机 IP。
+- 防火墙：安装器已加 `NovaPOS-8000` 入站规则；若客户另有第三方防火墙，需放行 TCP 8000。
+- 不做共享文件夹分发、不做自动扫描主机发现。
