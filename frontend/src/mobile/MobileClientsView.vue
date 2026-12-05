@@ -531,7 +531,7 @@ const openMap = (address) => {
 const sendMobileWhatsApp = () => {
   if (!selectedClient.value?.phone) return;
   const phone = selectedClient.value.phone.replace(/\D/g, '');
-  const text = encodeURIComponent(`Hola ${selectedClient.value.name}, le saludamos de TOS ERP.`);
+  const text = encodeURIComponent(`Hola ${selectedClient.value.name}, le saludamos de NOVA POS.`);
   window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
 };
 

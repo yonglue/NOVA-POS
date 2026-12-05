@@ -88,7 +88,7 @@ export function buildReceiptModel(data = {}) {
 
   return {
     company: {
-      name: data.company_name || "TOS ERP",
+      name: data.company_name || "NOVA POS",
       rif: data.rif || "",
       address: data.address || "",
       phone: data.phone || "",
@@ -278,7 +278,7 @@ export function renderThermalHtml(data = {}) {
   <div class="divider"></div>
   <div class="center thanks">
     <div class="b">${esc("¡Gracias por su compra!")}</div>
-    <div>${esc("Generado por TOS ERP")}</div>
+    <div>${esc("Generado por NOVA POS")}</div>
   </div>
 </body>
 </html>`;

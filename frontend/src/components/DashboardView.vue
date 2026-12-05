@@ -7,7 +7,7 @@
     >
       <div class="relative z-10 flex w-full flex-col justify-center items-start">
         <div class="space-y-1">
-          <h1 class="text-[20px] sm:text-[22px] font-extrabold text-white tracking-tight">{{ $tv('¡Bienvenido a TOS ERP!') }}</h1>
+          <h1 class="text-[20px] sm:text-[22px] font-extrabold text-white tracking-tight">{{ $tv('¡Bienvenido a NOVA POS!') }}</h1>
           <p class="text-white/90 text-sm font-medium mt-0.5">{{ $tv('Gestión inteligente para tu negocio. Resumen del día:') }} {{ new Date().toLocaleDateString(currentLang === 'zh' ? 'zh-CN' : currentLang === 'en' ? 'en-US' : 'es-VE', { timeZone: 'America/Caracas', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }}</p>
         </div>
       </div>

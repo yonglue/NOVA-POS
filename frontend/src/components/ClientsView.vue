@@ -826,7 +826,7 @@ const sendWhatsApp = (client) => {
   const debtStr = formatMoney(client.debt, { withSymbol: false });
   const message =
     `*Estimado(a) ${client.name},*%0A%0A` +
-    `Le saluda *TOS-ERP*.%0A` +
+    `Le saluda *NOVA POS*.%0A` +
     `Le escribimos para recordarle su estado de cuenta actual.%0A%0A` +
     `*Cliente:* ${storeName}%0A` +
     `*Saldo Pendiente:* $ ${debtStr}%0A%0A` +

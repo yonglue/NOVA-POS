@@ -902,6 +902,24 @@ const translations = {
 }
 
 /** 切换语言：更新 currentLang + 持久化 + <html lang>，返回新语言 */
+/* ==========================================================================
+   品牌重命名兼容层：TOS ERP → NOVA POS
+   --------------------------------------------------------------------------
+   词库 2829 条 key 全以旧品牌西语原文命名，直接改 key 会全部失配。
+   规则：查表前把新品牌字样归一化回旧 key；译文出表后再换回新品牌。
+   ========================================================================== */
+const BRAND_NEW = "NOVA POS";
+const BRAND_OLD = "TOS ERP";
+const BRAND_OLD_TIGHT = "TOS-ERP";
+
+function toLegacyKey(text) {
+  return String(text).split(BRAND_NEW).join(BRAND_OLD);
+}
+
+function toBrand(text) {
+  return String(text).split(BRAND_OLD).join(BRAND_NEW).split(BRAND_OLD_TIGHT).join(BRAND_NEW);
+}
+
 export function setLanguage(lang) {
   currentLang.value = _normalizeLang(lang)
   return currentLang.value
@@ -937,9 +955,9 @@ export function t(key) {
  */
 export function localize(value, lang = currentLang.value) {
   if (typeof value === "string") {
-    const entry = PHRASEBOOK[value]
-    if (!entry) return value
-    return entry[lang] ?? entry.es ?? value
+    const entry = PHRASEBOOK[value] || PHRASEBOOK[toLegacyKey(value)]
+    if (!entry) return toBrand(value)
+    return toBrand(entry[lang] ?? entry.es ?? value)
   }
   if (Array.isArray(value)) return value.map((v) => localize(v, lang))
   if (value && typeof value === "object") {
@@ -965,9 +983,9 @@ export function localizeReactive(source) {
 
 /** 带占位符的模板本地化，占位符用 {name} 形式，如 {n} */
 export function localizeTemplate(esText, params = {}, lang = currentLang.value) {
-  const entry = PHRASEBOOK[esText]
+  const entry = PHRASEBOOK[esText] || PHRASEBOOK[toLegacyKey(esText)]
   const text = entry?.[lang] ?? (lang === "es" ? entry?.es ?? esText : esText)
-  return String(text).replace(/\{(\w+)\}/g, (_, k) => (params[k] ?? ""))
+  return toBrand(String(text)).replace(/\{(\w+)\}/g, (_, k) => (params[k] ?? ""))
 }
 
 export function useI18n() {

@@ -612,7 +612,7 @@ const currentPageMeta = computed(() => {
   if ((activeTab.value === "pos" || activeTab.value === "pos_mayor") && fiscalModeEnabled.value) {
     return localize({ title: "Presupuestos" });
   }
-  return localize(pageTitles[activeTab.value] || { title: "TOS ERP" });
+  return localize(pageTitles[activeTab.value] || { title: "NOVA POS" });
 });
 
 import GlobalToast from "./components/ui/GlobalToast.vue";

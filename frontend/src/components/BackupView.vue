@@ -648,7 +648,7 @@
               <div>
                 <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Clave de cajero (opcional)") }}</label>
                 <input v-model.trim="fiscalForm.cashier_secret" type="password" autocomplete="off" :placeholder="$tv('No cambiar')" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
-                <p class="mt-1 text-[11px] text-muted">{{ $tv("Es el código CAJERO dentro de la máquina fiscal, no la contraseña de TOS ERP.") }}</p>
+                <p class="mt-1 text-[11px] text-muted">{{ $tv("Es el código CAJERO dentro de la máquina fiscal, no la contraseña de NOVA POS.") }}</p>
               </div>
               <div class="md:col-span-2">
                 <div class="flex flex-wrap items-end justify-between gap-2">
@@ -1785,7 +1785,7 @@ const testPrint = async () => {
   isTestingPrint.value = true;
   try {
     await printReceipt({
-      company_name: "TOS ERP",
+      company_name: "NOVA POS",
       rif: "J-00000000-0",
       address: "Prueba de impresión",
       phone: "000-0000000",
