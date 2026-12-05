@@ -84,6 +84,52 @@ export const ROLE_TEMPLATES = Object.freeze({
   ],
 });
 
+// 与 Usuarios 权限矩阵一一对应。用于识别“所有权限都勾满”的账号，
+// 让这类账号和 admin/super_admin 一样默认落到主页。
+// 后端 ALL_PERMISSIONS 还保留两个旧总括权限；这里按新界面可授予的动作权限判断。
+export const FULL_ACCESS_PERMISSION_KEYS = Object.freeze([
+  "pos:access",
+  "pos:checkout",
+  "pos:refund",
+  "pos:hold",
+  "pos:discount",
+  "pos:price_override",
+  "sales:history_all",
+  "parts:view",
+  "parts:manage",
+  "parts:stock_adjust",
+  "parts:import",
+  "clients:view",
+  "clients:manage",
+  "fiado:pay",
+  "clients:pii",
+  "procurement:view",
+  "procurement:create",
+  "procurement:receive",
+  "procurement:cancel",
+  "procurement:pay",
+  "procurement:suppliers",
+  "quotations:export",
+  "financial:view",
+  "financial:manage",
+  "shift:report",
+  "shift:manage",
+  "transactions:history",
+  "payroll:view",
+  "payroll:manage",
+  "payroll:approve",
+  "payroll:pay",
+  "data:cost_view",
+  "data:profit_view",
+  "fiscal:manage",
+  "fiscal:manual",
+  "fiscal:internal_sale",
+  "settings:manage",
+  "settings:rate_manage",
+  "db:maintenance",
+  "users:manage",
+]);
+
 // 旧账号可能仍带总括权限，编辑时展开成动作权限，避免界面看起来“没授权”。
 export const LEGACY_PERMISSION_EXPANSIONS = Object.freeze({
   "procurement:manage": [

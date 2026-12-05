@@ -152,6 +152,57 @@
             :bcvRate="bcvRate"
             @navigate="(tab) => checkAndSwitchTab(tab)"
           />
+          <div
+            v-else-if="activeTab === 'dashboard'"
+            data-testid="dashboard-no-access"
+            class="rounded-2xl border border-line bg-surface p-8 shadow-sm"
+          >
+            <div class="mx-auto flex max-w-xl flex-col items-center text-center">
+              <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/10 text-accent">
+                <FileText :size="26" />
+              </div>
+              <h2 class="mt-4 text-lg font-black text-primary">
+                {{ $tv("Resumen no disponible para esta cuenta") }}
+              </h2>
+              <p class="mt-2 text-sm leading-relaxed text-muted">
+                {{ $tv("Tu cuenta no tiene acceso a los indicadores financieros. Usa una de las entradas permitidas para seguir trabajando.") }}
+              </p>
+              <div class="mt-5 flex flex-wrap justify-center gap-2">
+                <AppButton
+                  v-if="canAccessTab('pos')"
+                  variant="secondary"
+                  size="md"
+                  @click="checkAndSwitchTab('pos')"
+                >
+                  {{ fiscalModeEnabled ? $tv("Presupuestos") : $tv("Detal") }}
+                </AppButton>
+                <AppButton
+                  v-if="canAccessTab('fiscal')"
+                  variant="secondary"
+                  size="md"
+                  @click="checkAndSwitchTab('fiscal')"
+                >
+                  {{ $tv("Facturación") }}
+                </AppButton>
+                <AppButton
+                  v-if="canAccessTab('parts')"
+                  variant="secondary"
+                  size="md"
+                  @click="checkAndSwitchTab('parts')"
+                >
+                  {{ $tv("Inventario") }}
+                </AppButton>
+                <AppButton
+                  v-if="canAccessTab('clients')"
+                  variant="secondary"
+                  size="md"
+                  @click="checkAndSwitchTab('clients')"
+                >
+                  {{ $tv("Clientes") }}
+                </AppButton>
+              </div>
+            </div>
+          </div>
           <FinancialView
             v-else-if="
               activeTab === 'financial' &&
@@ -221,11 +272,6 @@
             @open-add-client="clientDialogVisible = true"
             @delete-client="openDeleteClientModal"
             @refresh-data="fetchClients"
-          />
-
-          <ReceivablesView
-            v-else-if="activeTab === 'receivables' && hasPermission('clients:view')"
-            @open-client="openClientFromMovements"
           />
 
           <PurchaseOrdersView
@@ -639,9 +685,6 @@ const QuotationListView = defineAsyncComponent(
 const ClientsView = defineAsyncComponent(
   () => import("./components/ClientsView.vue"),
 );
-const ReceivablesView = defineAsyncComponent(
-  () => import("./components/ReceivablesView.vue"),
-);
 const PosView = defineAsyncComponent(() => import("./components/PosView.vue"));
 const FiscalCashierView = defineAsyncComponent(
   () => import("./components/FiscalCashierView.vue"),
@@ -687,6 +730,7 @@ const mobileMenuOpen = ref(false);
 const isSidebarCollapsed = ref(false);
 const searchQuery = ref("");
 const clientSearchQuery = ref("");
+const clientsInitialSection = ref("clients");
 const selectedBrand = ref("ALL");
 const isGlobalSearchVisible = ref(false);
 const partsIsDirty = ref(false);
@@ -973,21 +1017,16 @@ const tExt = computed(() => {
 });
 
 const handleExitPos = () => {
-  // POS 是独立全屏层；退出后固定回主页，让操作员重新选择 Detal / Mayor。
+  // POS 是独立全屏层；退出后回主页。没有财务报表权限的账号
+  // 会看到 dashboard 的空态提示，而不是一块只有标题的空白页。
   activeTab.value = "dashboard";
-  fetchDashboardStats();
+  if (hasPermission("financial:view")) fetchDashboardStats();
 };
 
 const checkAndSwitchTab = (tab) => {
   if (tab === "pos" || tab === "pos_mayor") fetchClients();
   if (tab === "dashboard") fetchDashboardStats();
   activeTab.value = tab;
-};
-
-// 从应收流水跳到客户列表：带上客户名，落地就能看到这个人。
-const openClientFromMovements = ({ name } = {}) => {
-  clientSearchQuery.value = name || "";
-  checkAndSwitchTab("clients");
 };
 
 const handlePayrollNavigate = ({ tab, sub } = {}) => {  if (!tab) return;
@@ -997,6 +1036,13 @@ const handlePayrollNavigate = ({ tab, sub } = {}) => {  if (!tab) return;
 };
 
 const handleTabChange = (newTab) => {
+  // 兼容旧入口：Cobros 不再有独立页面，统一落到 Clientes → Cobros 页签。
+  if (newTab === "receivables") {
+    clientsInitialSection.value = "movements";
+    newTab = "clients";
+  } else if (newTab === "clients") {
+    clientsInitialSection.value = "clients";
+  }
   if (newTab !== "payroll") payrollInitialTab.value = "";
   if (activeTab.value === "parts" && partsIsDirty.value && newTab !== "parts") {
     pendingTab.value = newTab;
@@ -1126,22 +1172,9 @@ watch(
   },
 );
 
-watch(
-  currentUserObj,
-  (newUser) => {
-    if (isLoggedIn.value && newUser && newUser.username) {
-      const defaultTab = getDefaultAllowedTab();
-      if (
-        defaultTab !== "dashboard" ||
-        !newUser.permissions ||
-        newUser.permissions.length === 0
-      ) {
-        activeTab.value = defaultTab;
-      }
-    }
-  },
-  { deep: true },
-);
+// 会话刷新（/api/auth/me、窗口重新聚焦、权限热更新）只更新用户与权限，
+// 不负责导航。当前页若仍可访问就保持不动；只有权限被收回时，
+// 上面的 canAccessTab watcher 才回落到默认页。
 
 const handleGlobalSelect = ({ type, item }) => {
   if (type === "part") {
