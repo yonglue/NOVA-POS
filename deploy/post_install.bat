@@ -2,7 +2,7 @@
 REM ============================================================
 REM  TOS ERP - Post-Install Automation
 REM  Called by TOSERP_Setup.exe
-REM  Args: %1=PG superuser pwd, %2=Admin pwd, %3=Install dir, %4=PG bin, %5=PG service
+REM  Args: %1=PG superuser pwd, %2=Admin pwd (optional/empty), %3=Install dir, %4=PG bin, %5=PG service
 REM ============================================================
 set "PG_PASS=%~1"
 set "ADMIN_PASS=%~2"
@@ -28,6 +28,8 @@ echo [INFO] Generating random secrets...
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 24;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "DB_PWD=%%P"
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 48;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "JWT_SECRET=%%P"
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 6;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "MASTER_PIN=%%P"
+REM Rescue account (superadmin): random per install, never hard-coded in the package.
+for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 18;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "SUPER_PASS=%%P"
 
 REM Use a pgpass file to avoid PGPASSWORD quoting issues.
 set "PGPASS_FILE=%TEMP%\tos_pgpass_%RANDOM%.conf"
@@ -59,7 +61,9 @@ if exist "%ENV_FILE%" (
 >> "%ENV_FILE%" echo TK_JWT_SECRET=!JWT_SECRET!
 >> "%ENV_FILE%" echo TK_MASTER_PIN=!MASTER_PIN!
 >> "%ENV_FILE%" echo TK_ADMIN_USER=admin
->> "%ENV_FILE%" echo TK_ADMIN_PASSWORD=!ADMIN_PASS!
+if defined ADMIN_PASS >> "%ENV_FILE%" echo TK_ADMIN_PASSWORD=!ADMIN_PASS!
+>> "%ENV_FILE%" echo TK_SUPERADMIN_USER=superadmin
+>> "%ENV_FILE%" echo TK_SUPERADMIN_PASSWORD=!SUPER_PASS!
 >> "%ENV_FILE%" echo TK_CORS_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
 >> "%ENV_FILE%" echo TK_STRICT_SECURITY=0
 >> "%ENV_FILE%" echo TK_AUTO_CREATE_TABLES=1
@@ -72,6 +76,17 @@ set "CRED_FILE=%INSTALL_DIR%\deploy\db_credentials.bat"
 >> "%CRED_FILE%" echo set "PGUSER=tos_erp"
 >> "%CRED_FILE%" echo set "PGPASSWORD=!DB_PWD!"
 >> "%CRED_FILE%" echo set "PGDATABASE=tos_erp"
+
+REM ---------- Rescue account (superadmin) credentials ----------
+REM Random per install; this file is the only place the plaintext password exists.
+set "SUPER_FILE=%INSTALL_DIR%\superadmin.txt"
+> "%SUPER_FILE%" echo TOS ERP - cuenta de rescate (superadmin)
+>> "%SUPER_FILE%" echo Usuario: superadmin
+>> "%SUPER_FILE%" echo Contrasena: !SUPER_PASS!
+>> "%SUPER_FILE%" echo.
+>> "%SUPER_FILE%" echo El cliente crea su propia cuenta en el primer arranque.
+>> "%SUPER_FILE%" echo Guarde este archivo; si se borra no se puede recuperar.
+icacls "%SUPER_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
 
 echo [INFO] Initializing PostgreSQL via built-in Python...
 set "PG_SUPER_PASS=%PG_PASS%"
@@ -142,6 +157,11 @@ if exist "%INSTALL_DIR%\deploy\backup_daily.bat" (
     schtasks /Delete /TN "TOS-ERP-Backup" /F >nul 2>&1
     schtasks /Create /TN "TOS-ERP-Backup" /TR "\"%INSTALL_DIR%\deploy\backup_daily.bat\"" /SC DAILY /ST 03:00 /RL HIGHEST /F >nul 2>&1
 )
+
+REM ---------- Force first-run Setup on the customer machine ----------
+if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
+type nul > "%INSTALL_DIR%\instance\setup_required"
+>> "%LOG_FILE%" echo [INFO] setup_required marker written
 
 echo [INFO] Starting service...
 "%NSSM%" start "%SERVICE_NAME%" >nul 2>&1

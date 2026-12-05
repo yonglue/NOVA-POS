@@ -81,7 +81,6 @@ Filename: "schtasks"; Parameters: "/Delete /TN ""TOS-ERP-Backup"" /F"; Flags: ru
 [Code]
 var
   PgPasswordPage: TInputQueryWizardPage;
-  AdminPasswordPage: TInputQueryWizardPage;
   PgWasMissing: Boolean;
   PgBinDir: String;
   PgServiceName: String;
@@ -136,11 +135,6 @@ end;
 function GetPgPassword(Param: String): String;
 begin
   Result := PgPasswordPage.Values[0];
-end;
-
-function GetAdminPassword(Param: String): String;
-begin
-  Result := AdminPasswordPage.Values[0];
 end;
 
 function PgPassEscape(const Value: String): String;
@@ -226,13 +220,6 @@ begin
     'If PostgreSQL already exists, enter its existing postgres password.' + #13#10 + #13#10 +
     'TOS ERP will use it to create a dedicated database. The business DB password is generated randomly.');
   PgPasswordPage.Add('postgres password:', True);
-
-  AdminPasswordPage := CreateInputQueryPage(PgPasswordPage.ID,
-    'TOS ERP Administrator Password',
-    'Set admin login password',
-    'Set the administrator (admin) login password. Minimum 8 characters, recommend letters + digits.');
-  AdminPasswordPage.Add('Admin password:', True);
-  AdminPasswordPage.Add('Confirm password:', True);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -253,14 +240,6 @@ begin
         MsgBox(ErrorMessage, mbError, MB_OK);
         Result := False;
       end;
-    end;
-  end else if CurPageID = AdminPasswordPage.ID then begin
-    if Length(AdminPasswordPage.Values[0]) < 8 then begin
-      MsgBox('Admin password must be at least 8 characters.', mbError, MB_OK);
-      Result := False;
-    end else if AdminPasswordPage.Values[0] <> AdminPasswordPage.Values[1] then begin
-      MsgBox('The two passwords do not match.', mbError, MB_OK);
-      Result := False;
     end;
   end;
 end;
@@ -350,9 +329,10 @@ var
   Params: String;
 begin
   ResultCode := -1;
+  { 2nd arg (admin password) is intentionally empty: the customer sets the account in first-run Setup }
   Params := '/c ""' + ExpandConstant('{app}\deploy\post_install.bat') + '"' +
             ' "' + PgPasswordPage.Values[0] + '"' +
-            ' "' + AdminPasswordPage.Values[0] + '"' +
+            ' ""' +
             ' "' + ExpandConstant('{app}') + '"' +
             ' "' + PgBinDir + '"' +
             ' "' + PgServiceName + '" < nul"';

@@ -416,10 +416,21 @@ def change_password(
     return {"ok": True}
 
 
+# 出厂/首装标记：存在即要求走 Setup，与库里已有几个账号无关。
+# 安装器和 hard reset 都会写这个文件；Setup 成功后才删除。
+SETUP_MARKER = Path(__file__).resolve().parents[2] / "instance" / "setup_required"
+
+
 @router.get("/api/auth/setup-status")
 def check_setup_status(session: Session = Depends(get_session)):
-    """检查系统是否已经初始化（是否有管理员账号）"""
+    """检查系统是否还需要首次初始化。
+
+    判据：标记文件存在 → 必须 Setup（客户机首次装机就靠它，即使安装器
+    已经预置了 superadmin 救场账号）；标记不存在时才回退到「库里没账号」。
+    """
     from app.models import AdminUser
+    if SETUP_MARKER.exists():
+        return {"setup_needed": True}
     admin = session.exec(select(AdminUser)).first()
     return {"setup_needed": admin is None}
 
@@ -429,7 +440,7 @@ class SetupPayload(BaseModel):
 
 @router.post("/api/auth/setup")
 def setup_admin(payload: SetupPayload, request: Request, session: Session = Depends(get_session)):
-    """首次初始化：创建超级管理员（仅限本机、仅一次）"""
+    """首次初始化：创建超级管理员（仅限本机；有标记时可与 superadmin 并存）"""
     from app.models import AdminUser
     from app.security import hash_password
 
@@ -439,15 +450,29 @@ def setup_admin(payload: SetupPayload, request: Request, session: Session = Depe
             detail="La inicialización solo está permitida desde el equipo local.",
         )
 
-    existing = session.exec(select(AdminUser)).first()
-    if existing:
+    username = (payload.username or "").strip()
+    if not username:
+        raise HTTPException(status_code=400, detail="El nombre de usuario es obligatorio.")
+
+    # 用户名不能和已有账号重名（典型场景：客户把 superadmin 当成自己的号）。
+    name_taken = session.exec(
+        select(AdminUser).where(AdminUser.username == username)
+    ).first()
+    if name_taken:
+        raise HTTPException(
+            status_code=400,
+            detail="Ese nombre de usuario ya existe. Elija otro.",
+        )
+
+    # 没有标记时维持旧语义：一旦初始化过就拒绝第二次。
+    if not SETUP_MARKER.exists() and session.exec(select(AdminUser)).first():
         raise HTTPException(status_code=400, detail=t("AUTH_ALREADY_INITIALIZED"))
 
     if len(payload.password) < 8:
         raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
 
     admin = AdminUser(
-        username=payload.username,
+        username=username,
         password_hash=hash_password(payload.password),
         role="super_admin"
     )
@@ -455,9 +480,8 @@ def setup_admin(payload: SetupPayload, request: Request, session: Session = Depe
     session.commit()
 
     # 首次 Setup 完成：删掉出厂重建标记，恢复正常启动流程（下次启动可再按 .env 兜底）
-    marker = Path(__file__).resolve().parents[2] / "instance" / "setup_required"
     try:
-        marker.unlink(missing_ok=True)
+        SETUP_MARKER.unlink(missing_ok=True)
     except OSError:
         pass
 

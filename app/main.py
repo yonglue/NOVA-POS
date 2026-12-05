@@ -28,6 +28,8 @@ from app.config import (
     CORS_ORIGINS,
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_ADMIN_USERNAME,
+    SUPERADMIN_PASSWORD,
+    SUPERADMIN_USERNAME,
     UPLOAD_DIR,
 )
 from app.database import get_session, init_db
@@ -116,6 +118,26 @@ def bootstrap() -> None:
     weak_admin_pwd = ""
 
     with Session(database.engine) as session:
+        # 安装器随机下发的救场账号。只在缺失时创建，已存在不覆盖——
+        # 否则用户在界面改过密码后，每次重启都会被打回 .env 的旧密码。
+        if SUPERADMIN_PASSWORD:
+            rescue_user = session.exec(
+                select(AdminUser).where(AdminUser.username == SUPERADMIN_USERNAME)
+            ).first()
+            if rescue_user is None:
+                session.add(
+                    AdminUser(
+                        username=SUPERADMIN_USERNAME,
+                        password_hash=hash_password(SUPERADMIN_PASSWORD),
+                        role="super_admin",
+                    )
+                )
+                session.commit()
+                print(
+                    f"🔑 已创建救场账号 {SUPERADMIN_USERNAME!r}（随机密码见安装目录 superadmin.txt）；"
+                    "客户端首次打开仍会进入 Setup，由客户设置自己的账号。"
+                )
+
         admin_user = session.exec(
             select(AdminUser).where(AdminUser.username == DEFAULT_ADMIN_USERNAME)
         ).first()

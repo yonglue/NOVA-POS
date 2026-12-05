@@ -1,6 +1,6 @@
 # API — 接口分组与鉴权
 
-最后核对：2026-12-05（v4.11.3：商品库存 CAS、流水幂等、IGTF 净现金税基、权限收口；其余条目沿用 2026-11-21 的 `include_router` 对照基线）
+最后核对：2026-12-05（v4.11.4：首装标记优先 + 随机 superadmin；v4.11.3：商品库存 CAS、流水幂等、IGTF 净现金税基、权限收口；其余条目沿用 2026-11-21 的 `include_router` 对照基线）
 
 ## 员工档案（`/api/staff`，`users:manage`）
 
@@ -282,3 +282,19 @@
 - 员工账号写入（`_validate_staff_grants`）**拒绝** `"*"` 与权限目录之外的字符串，返回 `400 Permiso inválido: *`；`"*"` 只存在于管理员账号（`admin` / `super_admin` 走角色直通）与角色模板内部，不能再发给具体员工。
 - 校验侧同样收口：`has_permission_set` 只在 `role in (super_admin, admin)` 或 `role in (manager, accountant)` 时认 `"*"`；cashier / warehouse 等员工角色即使数据库里被误写 `"*"`，也只按逐项权限判定。
 - 只读报表角色（`shift:report`）不再能触发任何写操作；详见 `docs/SECURITY_PERMISSIONS_AUDIT.md` 的 2026-12-05 一节。
+
+## 2026-12-05 首装与救场账号（v4.11.4）
+
+客户机第一次打开的语义改成「客户自己设账号」，安装器额外留一个随机密码的 `superadmin` 用于救场。
+
+| 方法 | 路径 | 变更 |
+|---|---|---|
+| GET | `/api/auth/setup-status` | 判据从「库里有没有管理员」改为**标记优先**：`instance/setup_required` 存在 → 恒为 `{"setup_needed": true}`，即使安装器已预置 `superadmin`。标记不存在时才回退到旧判据 |
+| POST | `/api/auth/setup` | 标记存在时允许在已有 `superadmin` 的库上再建一个账号（客户自己的）；标记不存在时仍是「初始化过就 400」。用户名重复（包括与 `superadmin` 重名）返回 `400 Ese nombre de usuario ya existe`；空用户名、密码 < 8 位仍拒绝。成功即删除标记 |
+
+`superadmin` 的来源与边界：
+
+- 密码由安装器（`deploy/post_install.bat`）每次装机随机生成，写进 `.env` 的 `TK_SUPERADMIN_PASSWORD` 和安装目录的 `superadmin.txt`，**不进打包物**。
+- 后端启动时只在 `superadmin` 账号缺失时创建；已存在不覆盖，避免界面改过密码后被 `.env` 旧值打回。
+- 它只是救场用；客户日常账号由首装 Setup 建，角色同为 `super_admin`。
+- 安装器同时写 `instance\setup_required`，所以首次打开一定进 Setup，不看 `.env` 有没有 `TK_ADMIN_PASSWORD`。

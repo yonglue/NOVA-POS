@@ -87,9 +87,23 @@ build_setup\TOSERP_Setup_4.11.1.exe
 1. 安装 PostgreSQL 16，记住 `postgres` 超级用户密码。
 2. 复制 `dist\TOSERP\*` 到 `C:\TOS-ERP\`。
 3. 以管理员身份运行 `deploy\install_all.bat`。
-4. 输入管理员密码和 PostgreSQL 超级用户密码。
+4. 只输入 PostgreSQL 超级用户密码（4.11.4 起不再询问管理员密码）。
 5. 看到 `TOS ERP INSTALLATION COMPLETE`。
 6. 首次没有 `license.json` 时自动进入 30 天试用，服务会正常启动；试用到期后自动转只读。想直接给正式 License，再按第 5 节操作。
+
+### 4.1 首装后由客户自己设账号（4.11.4 起）
+
+安装器不再预设管理员密码，改为两件事同时做：
+
+1. 写 `instance\setup_required` 标记 → 客户第一次打开网页一定进入 Setup 页，自己填用户名和密码（≥8 位）。设置成功后标记自动删除。
+2. 随机生成一个**救场账号 `superadmin`**，密码写进安装目录 `superadmin.txt`（同时进 `.env` 的 `TK_SUPERADMIN_PASSWORD`）。它不进打包物，每台机器都不一样。
+
+现场注意：
+
+- `superadmin.txt` 必须交给客户妥善保存，删了无法找回（只能重装或走 `reset-admin` + `TK_MASTER_PIN`）。
+- 客户建完自己的账号后，日常就用那个号；`superadmin` 只在你上门救场、客户忘记密码时用。
+- 后端重启时只在 `superadmin` 缺失时创建，不会覆盖你在界面里改过的密码。
+- 手工装机（`deploy\install_all.bat`）走同一套逻辑：不输管理员密码，装完直接开浏览器进 Setup。
 
 ## 5. License 流程（取码 → 签发 → 激活 → 验证）
 
@@ -368,6 +382,8 @@ Invoke-RestMethod http://127.0.0.1:8000/api/system/version | ConvertTo-Json
 
 ## 7. 验收清单
 - [ ] `http://localhost:8000/api/health` 返回 200
+- [ ] 浏览器首次打开进 Setup，客户能自己建账号
+- [ ] 安装目录有 `superadmin.txt`，用其中的 `superadmin` 能登录
 - [ ] 浏览器打开 `http://localhost:8000` 能登录
 - [ ] 桌面 exe 能打开独立窗口
 - [ ] `/api/license/status` 显示 `valid`

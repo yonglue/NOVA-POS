@@ -80,35 +80,17 @@ if not exist "%PG_BIN%\psql.exe" (
     exit /b 1
 )
 
-REM ---------- Interactive: admin password ----------
+REM ---------- First-run: the customer sets the account in the browser ----------
 echo.
 echo ============================================================
-echo  Administrator password setup
+echo  First-run account setup
 echo ============================================================
-echo  This is the password you will use to log in to TOS ERP daily.
-echo  Minimum 8 characters. Input is VISIBLE - make sure nobody
-echo  is looking at your screen.
+echo  No admin password is asked here. On first launch the browser
+echo  opens the Setup page and the customer creates the account.
+echo  A rescue account (superadmin) is generated automatically and
+echo  saved to %INSTALL_DIR%\superadmin.txt
 echo ============================================================
 echo.
-
-:ASK_ADMIN_PWD
-set "ADMIN_PWD="
-set /p "ADMIN_PWD=Enter admin password: "
-if "!ADMIN_PWD!"=="" (
-    echo [ERROR] Password cannot be empty.
-    goto :ASK_ADMIN_PWD
-)
-if "!ADMIN_PWD:~7,1!"=="" (
-    echo [ERROR] Password must be at least 8 characters.
-    goto :ASK_ADMIN_PWD
-)
-set "ADMIN_PWD2="
-set /p "ADMIN_PWD2=Confirm admin password: "
-if not "!ADMIN_PWD!"=="!ADMIN_PWD2!" (
-    echo [ERROR] Passwords do not match. Try again.
-    goto :ASK_ADMIN_PWD
-)
-echo [OK] Admin password set.
 
 REM ---------- Create install directory ----------
 echo [INFO] Creating %INSTALL_DIR%...
@@ -153,6 +135,8 @@ echo [INFO] Generating random secrets...
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).Replace('/','_').Replace('+','-')"') do set "DB_PWD=%%P"
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)).Replace('/','_').Replace('+','-')"') do set "JWT_SECRET=%%P"
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(6)).Replace('/','_').Replace('+','-')"') do set "MASTER_PIN=%%P"
+REM Rescue account (superadmin): random per install, never hard-coded.
+for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)).Replace('/','_').Replace('+','-')"') do set "SUPER_PASS=%%P"
 
 if "!DB_PWD!"=="" (
     echo [ERROR] DB password generation failed
@@ -179,7 +163,8 @@ set "ENV_FILE=%INSTALL_DIR%\.env"
 >> "%ENV_FILE%" echo TK_JWT_SECRET=!JWT_SECRET!
 >> "%ENV_FILE%" echo TK_MASTER_PIN=!MASTER_PIN!
 >> "%ENV_FILE%" echo TK_ADMIN_USER=admin
->> "%ENV_FILE%" echo TK_ADMIN_PASSWORD=!ADMIN_PWD!
+>> "%ENV_FILE%" echo TK_SUPERADMIN_USER=superadmin
+>> "%ENV_FILE%" echo TK_SUPERADMIN_PASSWORD=!SUPER_PASS!
 >> "%ENV_FILE%" echo TK_CORS_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
 >> "%ENV_FILE%" echo TK_STRICT_SECURITY=0
 >> "%ENV_FILE%" echo TK_TRUST_PROXY=0
@@ -198,6 +183,16 @@ echo [INFO] Writing db credentials to %CRED_FILE%
 >> "%CRED_FILE%" echo set "PGUSER=tos_erp"
 >> "%CRED_FILE%" echo set "PGPASSWORD=!DB_PWD!"
 >> "%CRED_FILE%" echo set "PGDATABASE=tos_erp"
+
+REM ---------- Rescue account file ----------
+set "SUPER_FILE=%INSTALL_DIR%\superadmin.txt"
+> "%SUPER_FILE%" echo TOS ERP - cuenta de rescate (superadmin)
+>> "%SUPER_FILE%" echo Usuario: superadmin
+>> "%SUPER_FILE%" echo Contrasena: !SUPER_PASS!
+>> "%SUPER_FILE%" echo.
+>> "%SUPER_FILE%" echo El cliente crea su propia cuenta en el primer arranque.
+>> "%SUPER_FILE%" echo Guarde este archivo; si se borra no se puede recuperar.
+echo [OK] Rescue account saved to %SUPER_FILE%
 echo [OK] db_credentials.bat written.
 
 REM ---------- Create PostgreSQL user and database ----------
@@ -263,6 +258,10 @@ REM ---------- Clear superuser password (security) ----------
 set "PGPASSWORD="
 set "PG_SUPER_PWD="
 
+REM ---------- Force first-run Setup ----------
+if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
+type nul > "%INSTALL_DIR%\instance\setup_required"
+
 REM ---------- Install service ----------
 echo.
 echo [INFO] Installing Windows service...
@@ -293,11 +292,11 @@ echo  TOS ERP INSTALLATION COMPLETE
 echo ============================================================
 echo.
 echo  Install dir : %INSTALL_DIR%
-echo  Admin user  : admin
-echo  Admin pass  : (the one you entered earlier)
+echo  Accounts    : customer creates their own on first launch (Setup page)
+echo  Rescue acct : superadmin - password in %INSTALL_DIR%\superadmin.txt
 echo.
 echo  IMPORTANT - Save these now:
-echo    1. Admin password (you remember it)
+echo    1. %INSTALL_DIR%\superadmin.txt (rescue account, cannot be recovered)
 echo    2. %INSTALL_DIR%\.env contains database secrets - DO NOT DELETE
 echo    3. %INSTALL_DIR%\deploy\db_credentials.bat - backup tool depends on it
 echo.

@@ -3,11 +3,19 @@
 最后核对：2026-12-05
 
 ## 当前版本
-- 后端 `4.11.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 的 version 已对齐为 `4.11.3`
+- 后端 `4.11.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json` 的 version 已对齐为 `4.11.4`（本轮只改后端与安装器，前端产物未重建）
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-05（4.11.4：客户机首装由客户自设账号 + 随机 superadmin 救场）
+
+- **诉求**：客户机装好后第一次打开，不预设管理员密码，由客户自己设账号；同时供应商保留一个能进去救场的账号。固定密码写在安装包里等于公开，因此改成每次装机随机生成。
+- **后端**：`config.py` 新增 `TK_SUPERADMIN_USER`（默认 `superadmin`）/ `TK_SUPERADMIN_PASSWORD`；`app/main.py` 启动时只在账号缺失时创建，已存在不覆盖（避免界面改过的密码被 `.env` 打回）。`setup-status` 判据改为**标记优先**：`instance/setup_required` 存在即 `setup_needed: true`，与库里已有账号无关；`POST /api/auth/setup` 在有标记时允许与 `superadmin` 并存建客户的号，无标记时保持「初始化过就 400」，并对重名（含 `superadmin`）返回 400。
+- **安装器**：`deploy/TOSERP.iss` 删除管理员密码页、`post_install.bat` 的 `%2` 传空；`post_install.bat` 与手工 `install_all.bat` 都改为随机生成 `superadmin` 密码 → 写 `.env` + 安装目录 `superadmin.txt`（ACL 仅 Administrators/SYSTEM），并写 `instance\setup_required` 强制首启进 Setup。
+- **验证**：新增 `tests/test_first_run_setup.py` 4 条（标记存在时 superadmin 不挡 Setup、无标记仍拒绝二次初始化、重名拒绝、密码长度）；鉴权回归 19 passed。
+- **未做 / 边界**：Windows 安装包未重打（4.11.4 只在代码里）；`superadmin` 不出现在 `/api/staff`（只列 StaffUser），但用户名本身可被猜到，安全性只依赖「每台机器随机密码 + 登录限流」；要再加一层可在登录页不提示、或限制 `superadmin` 仅本机登录。
 
 ## 2026-12-05（hard reset：彻底清空 + 首次 Setup 标记）
 

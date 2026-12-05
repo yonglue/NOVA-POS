@@ -138,6 +138,11 @@ DEFAULT_ADMIN_PASSWORD: str = os.getenv("TK_ADMIN_PASSWORD", _rand_admin_pass)
 ADMIN_PASSWORD_IS_EXPLICIT: bool = "TK_ADMIN_PASSWORD" in os.environ
 MASTER_PIN_IS_EXPLICIT: bool = "TK_MASTER_PIN" in os.environ
 
+# 安装器下发的救场账号：密码由安装程序随机生成，写在安装目录 superadmin.txt，
+# 不写死在代码或打包物里。为空表示不创建该账号。
+SUPERADMIN_USERNAME: str = os.getenv("TK_SUPERADMIN_USER", "superadmin")
+SUPERADMIN_PASSWORD: str = os.getenv("TK_SUPERADMIN_PASSWORD", "")
+
 # 严格模式：检测到仍在使用弱默认值就拒绝启动（公网部署建议开启）
 # IGTF：委内瑞拉对以 divisa 支付的交易征收 3%。税率可能随 Gaceta 调整，
 # 因此用部署配置而不是写死在代码里；只允许 0–20%，避免误配成 300%。
