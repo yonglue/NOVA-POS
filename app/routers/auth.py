@@ -54,16 +54,19 @@ STAFF_PROFILE_FIELDS = (
 
 
 def _validate_staff_grants(actor: Actor, role: str, permissions: list[str]) -> None:
-    """非管理员只能授予自己已经拥有的权限，防止通过员工管理越权。"""
+    """管理员与普通管理者都只能发放合法权限；通配符 "*" 一律禁止写进员工档案。"""
     if role not in STAFF_ROLES:
         raise HTTPException(status_code=400, detail="Rol de empleado inválido")
+
+    # 审计批次3 P4：admin 也不能发 "*" 或权限目录之外的字符串。
+    for permission in permissions:
+        if permission == "*" or permission not in ALL_PERMISSIONS:
+            raise HTTPException(status_code=400, detail=f"Permiso inválido: {permission}")
 
     if actor.role in ("super_admin", "admin"):
         return
 
     for permission in permissions:
-        if permission not in ALL_PERMISSIONS:
-            raise HTTPException(status_code=400, detail=f"Permiso inválido: {permission}")
         if has_permission(actor, permission):
             continue
         implied = PERMISSION_IMPLICATIONS.get(permission)

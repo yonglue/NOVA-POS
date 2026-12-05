@@ -57,6 +57,24 @@ def _to_decimal(value, field: str, default: str = "0") -> Decimal:
             detail=t("PART_FIELD_INVALID", field=field, value=repr(value)),
         )
 
+def _normalize_tax_rate(value: Decimal, source_label: str = "tax_rate") -> Decimal:
+    """税率入口硬边界：只接受 0–100%；>1 视为百分号记法自动 ÷100，其余 400。
+
+    服务端结账按小数税率做除法（line/(1+rate)），一旦落库成 16 而不是 0.16，
+    IVA 会被放大 16 倍（审计批次1 F4）。
+    """
+    if not value.is_finite() or value < 0 or value > 100:
+        raise HTTPException(
+            status_code=400,
+            detail=t("PART_FIELD_INVALID", field=source_label, value=repr(str(value))),
+        )
+    if value > 1:
+        normalized = (value / Decimal("100")).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        logger.warning("tax_rate %.4f 按百分号记法归一化为 %.4f", float(value), float(normalized))
+        return normalized
+    return value.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
 def _ensure_unique_oem_brand(
     session: Session, oem: str, brand: str, exclude_id: Optional[int] = None
 ) -> None:
@@ -193,7 +211,7 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
     # 精度处理（非法输入 → 400，而不是未捕获的 InvalidOperation → 500）
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    d_tax_rate = _to_decimal(tax_rate, "tax_rate")
+    d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
     new_part = Product(
         oem=oem,
@@ -300,7 +318,7 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     part = session.get(Product, part_id)
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
-    stock_delta = stock - part.stock
+    old_stock = part.stock
 
     if new_image_paths is not None:
         part.image_url = json.dumps(new_image_paths) if new_image_paths else ""
@@ -308,7 +326,7 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     _ensure_unique_oem_brand(session, oem, brand, exclude_id=part_id)
 
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    d_tax_rate = _to_decimal(tax_rate, "tax_rate")
+    d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
     part.oem = oem
     part.name = name
@@ -343,19 +361,59 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
         _ensure_unique_barcode(session, stripped_barcode, exclude_id=part_id)
         part.barcode = stripped_barcode
 
-    stock_updated = session.exec(
-        update(Product)
-        .where(
-            Product.id == part_id,
-            Product.stock + stock_delta >= 0,
+    expected_stock = payload.expected_stock
+    if expected_stock is not None:
+        # CAS 语义（审计批次2 G1）：表单加载时看到的库存必须与库内一致，
+        # 否则说明保存期间发生了销售/收货/盘点，绝对覆盖会冲掉这些变动。
+        stock_updated = session.exec(
+            update(Product)
+            .where(Product.id == part_id, Product.stock == expected_stock)
+            .values(stock=stock)
         )
-        .values(stock=Product.stock + stock_delta)
-    )
-    if stock_updated.rowcount != 1:
-        session.rollback()
-        raise HTTPException(status_code=400, detail=t("TX_STOCK_INSUFFICIENT"))
+        if stock_updated.rowcount != 1:
+            session.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "El stock cambió mientras editaba el producto. "
+                    "Recargue el formulario e intente de nuevo."
+                ),
+            )
+    else:
+        # 兼容旧客户端：保持差值语义（expected_stock 未提供时）。
+        stock_delta = stock - old_stock
+        stock_updated = session.exec(
+            update(Product)
+            .where(
+                Product.id == part_id,
+                Product.stock + stock_delta >= 0,
+            )
+            .values(stock=Product.stock + stock_delta)
+        )
+        if stock_updated.rowcount != 1:
+            session.rollback()
+            raise HTTPException(status_code=400, detail=t("TX_STOCK_INSUFFICIENT"))
     session.refresh(part)
     updated_stock = part.stock
+    stock_change = updated_stock - old_stock
+    if stock_change != 0:
+        # 硬不变量 3：任何库存变动都必须留下 InventoryTransaction，
+        # 否则 kardex 与库存脱钩（审计批次2 G1 的另一半）。
+        session.add(
+            InventoryTransaction(
+                part_id=part.id,
+                part_oem=part.oem,
+                part_name=part.name,
+                type="IN" if stock_change > 0 else "OUT",
+                quantity=abs(stock_change),
+                balance_after=updated_stock,
+                unit_price=part.cost_price or 0.0,
+                total_amount=abs(stock_change) * (part.cost_price or 0.0),
+                customer_or_supplier=f"Edición de producto|{actor.username}",
+                operator=actor.username,
+                reason="Ajuste por edición de producto",
+            )
+        )
 
     session.add(part)
     try:

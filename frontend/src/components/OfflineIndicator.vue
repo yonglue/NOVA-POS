@@ -12,31 +12,66 @@
       <component :is="iconEl" :size="14" :stroke-width="2.2" />
       <span v-if="label" class="text-[11px] font-semibold">{{ label }}</span>
     </button>
-    <AppButton
-      v-if="failedCount > 0"
-      type="button"
-      variant="ghost"
-      size="xs"
-      class="text-danger bg-danger/10 hover:bg-danger/20"
-      :tooltip="$tv('Eliminar') + ' ' + failedCount + ' ' + $tv('pedidos fallidos')"
-      data-testid="clear-failed-orders"
-      @click="clearFailedOrders"
-    >
-      Eliminar fallidos ({{ failedCount }})
-    </AppButton>
+    <!-- 审计批次5 W4：失败单可重试、可导出追索；删除必须二次确认。 -->
+    <template v-if="failedCount > 0">
+      <AppButton
+        type="button"
+        variant="ghost"
+        size="xs"
+        class="text-accent bg-accent/10 hover:bg-accent/20"
+        data-testid="retry-failed-orders"
+        @click="onRetryFailed"
+      >
+        Reintentar ({{ failedCount }})
+      </AppButton>
+      <AppButton
+        type="button"
+        variant="ghost"
+        size="xs"
+        class="text-warning bg-warning/10 hover:bg-warning/20"
+        data-testid="export-failed-orders"
+        @click="onExportFailed"
+      >
+        Exportar ({{ failedCount }})
+      </AppButton>
+      <AppButton
+        type="button"
+        variant="ghost"
+        size="xs"
+        class="text-danger bg-danger/10 hover:bg-danger/20"
+        data-testid="clear-failed-orders"
+        @click="confirmClearVisible = true"
+      >
+        Eliminar ({{ failedCount }})
+      </AppButton>
+      <ConfirmDialog
+        :visible="confirmClearVisible"
+        icon="⚠"
+        :title="$tv('¿Eliminar pedidos fallidos?')"
+        :message="$tv('Estos pedidos se eliminaron del equipo y no podrán recuperarse. Primero exporte una copia si fueron cobrados en efectivo.')"
+        :confirm-text="$tv('Sí, eliminar')"
+        :cancel-text="$tv('Cancelar')"
+        :is-danger="true"
+        @cancel="confirmClearVisible = false"
+        @confirm="onConfirmClear"
+      />
+    </template>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Wifi, WifiOff, RefreshCw } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import { useI18n } from "../composables/useI18n";
 import {
   useOfflineQueue,
   enqueueToOffline,
 } from "../composables/useOfflineQueue";
 import { setOfflineEnqueue } from "../utils/api";
+
+const confirmClearVisible = ref(false);
 
 const {
   isOnline,
@@ -45,9 +80,25 @@ const {
   syncing,
   flush,
   clearFailedOrders,
+  retryFailedOrders,
+  exportFailedOrders,
   init,
   destroy,
 } = useOfflineQueue();
+
+const onRetryFailed = async () => {
+  const n = await retryFailedOrders();
+  if (n > 0) await flush();
+};
+
+const onExportFailed = async () => {
+  await exportFailedOrders();
+};
+
+const onConfirmClear = async () => {
+  confirmClearVisible.value = false;
+  await clearFailedOrders();
+};
 
 onMounted(() => {
   setOfflineEnqueue(enqueueToOffline);

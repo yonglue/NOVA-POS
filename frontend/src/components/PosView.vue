@@ -1014,11 +1014,14 @@ const systemConfig = ref({
 const igtfAmountUsd = ref(0);
 const igtfRate = computed(() => {
   const rate = Number(systemConfig.value?.igtf_rate);
-  return Number.isFinite(rate) && rate >= 0 && rate <= 0.2 ? rate : 0.03;
+  // 审计批次5 W10：设置拉取失败时不得猜 0.03 ——
+  // 与服务端配置不一致会让税控正单被 400 拒收且毫无提示。
+  return Number.isFinite(rate) && rate >= 0 && rate <= 0.2 ? rate : null;
 });
 const autoIgtfUsd = computed(() => {
   // IGTF 只在税控财政发票（Facturación）计征；内部销售/送货单为 0。
   if (!props.fiscalCheckout) return 0;
+  if (igtfRate.value == null) return 0;
   const cashUsd = Number(paymentSplit.value?.cashUsd) || 0;
   const taxable = Math.min(Math.max(0, cashUsd), goodsTotalUsd.value);
   return toMoney(taxable * igtfRate.value);
@@ -1317,6 +1320,9 @@ const shiftPendingFloat = ref(false);
 const pendingRequestId = ref(null);
 const pendingRequestIdSignature = ref(null);
 const refundRequestId = ref(null);
+// 审计批次5 W9：退款幂等键与「订单」绑定，重开弹窗不再换新键；
+// 同一订单的退款重试复用同一 request_id，后端不会双退。
+const refundRequestKey = ref(null);
 const makeRequestId = () => {
   try {
     return crypto.randomUUID();
@@ -1983,7 +1989,18 @@ const recallOrder = (order) => {
 const executeRecallOrder = (order) => {
   if (!order) return;
   try {
-    const parsedItems = JSON.parse(order.items_json);
+    // 审计批次5 W3：挂单行补回单位/换算/税率快照，箱装线不再按主单位少扣库存。
+    const parsedItems = JSON.parse(order.items_json).map((row) => {
+      const part = (props.partsList || []).find(
+        (p) => p.oem === row.oem && (p.brand || "GENERAL") === (row.brand || "GENERAL"),
+      );
+      return {
+        ...row,
+        tax_rate: row.tax_rate ?? part?.tax_rate ?? 0.16,
+        unit_code: row.unit_code || null,
+        base_quantity: row.base_quantity || null,
+      };
+    });
     props.cartItems.splice(0, props.cartItems.length, ...parsedItems);
     const matchedClient = props.clientsList?.find(
       (c) => c.name === order.client_name,
@@ -2301,7 +2318,10 @@ const confirmReturnOrder = (order) => {
   refundMethod.value = defaultRefundMethod(source);
   refundReference.value = "";
   refundApprovalError.value = "";
-  refundRequestId.value = makeRequestId();
+  if (refundRequestKey.value !== pendingReturnId.value) {
+    refundRequestId.value = makeRequestId();
+    refundRequestKey.value = pendingReturnId.value;
+  }
   refundApprovalVisible.value = true;
 };
 
@@ -2469,6 +2489,13 @@ const executeSwitchSaleMode = () => {
 const handleCheckout = async () => {
   // 超收现在合法（现金找零），但卡/移动支付不能覆盖找零
   if (props.cartItems.length === 0 || hasInvalidPaymentAmounts.value) {
+    return;
+  }
+  if (isFiscalCheckout.value && igtfRate.value == null) {
+    showToast(
+      localize("Tasa IGTF no disponible. Reintente en un momento."),
+      "error",
+    );
     return;
   }
   if (!rateReady.value) {
@@ -2722,6 +2749,54 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     if (res.status === 202) {
       const offlineData = await res.json();
       const offlineMsg = localize("En cola offline, se sincronizará al reconectar");
+
+      // 审计批次5 W11：现金已收的离线单必须有凭证。
+      // 用本地购物车快照出一张「待同步」小票，标注 LOCAL 号。
+      const offlineSnapshot = props.cartItems.map((item) => {
+        const netCents = lineAmountCents(item, effectiveDiscountPercent.value);
+        return {
+          name: item.name,
+          oem: item.oem,
+          quantity: Math.max(1, Number(item.quantity) || 1),
+          price: Number(item.price) || 0,
+          taxRate: item.tax_rate ?? 0.16,
+          subtotal: netCents / 100,
+        };
+      });
+      const offlinePrint = {
+        order_no: offlineData.order_no || null,
+        document_title: localize("RECIBO INTERNO"),
+        non_fiscal: true,
+        is_mock: false,
+        is_test: false,
+        fiscal_invoice_no: "",
+        fiscal_control_no: "",
+        fiscal_serial: "",
+        date: localeDateTime(new Date()),
+        print_time: localeDateTime(new Date()),
+        client_name: quoteClientName.value || "Cliente general",
+        client_rif: quoteClientRif.value || "",
+        cashier: props.currentUser?.username || "Admin",
+        exchange_rate: Number(props.bcvRate || 0),
+        change: 0,
+        due_date: "",
+        payment_terms: 0,
+        client_debt_after: 0,
+        paid_amount_usd: Number(totalPaidUsd.value || 0),
+        total_usd: Number(totalUsd.value || 0),
+        total_bs: Number(totalUsd.value || 0) * Number(props.bcvRate || 0),
+        base_usd: Number(totalBaseUsd.value || 0),
+        tax_usd: Number(totalTaxUsd.value || 0),
+        igtf_usd: 0,
+        payment_method: "OFFLINE",
+        payment_splits: { ...paymentSplit.value },
+        items: offlineSnapshot,
+        offline_pending: true,
+        offline_note: `PENDIENTE DE SINCRONIZAR · ${offlineData.order_no || ""}`,
+      };
+      autoPrintReceipt(offlinePrint).catch((err) => {
+        console.warn("离线小票打印失败:", err);
+      });
 
       props.cartItems.splice(0, props.cartItems.length);
       emit("clear-cart");

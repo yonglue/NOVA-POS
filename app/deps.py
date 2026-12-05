@@ -34,7 +34,11 @@ PERMISSION_IMPLICATIONS = {
 
 def has_permission_set(role: str, permissions: list[str] | None, required_permission: str) -> bool:
     permissions = permissions or []
-    if role in ("super_admin", "admin") or "*" in permissions:
+    # 审计批次3 P4：通配符 "*" 只对管理员角色生效。员工角色即使权限 JSON 被
+    # 误写入 "*"，也必须走逐项权限校验，避免一个 cashier 变成全权限账号。
+    if role in ("super_admin", "admin"):
+        return True
+    if "*" in permissions and role in ("manager", "accountant"):
         return True
     if required_permission in permissions:
         return True

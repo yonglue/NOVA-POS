@@ -590,12 +590,15 @@ async def import_parts_csv(
             "max_stock": max_stock,
         }
 
-        existing = session.exec(
-            select(Product).where(
-                func.upper(func.trim(Product.oem)) == oem,
-                func.upper(func.trim(Product.brand)) == brand,
-            )
-        ).first()
+        stmt = select(Product).where(
+            func.upper(func.trim(Product.oem)) == oem,
+            func.upper(func.trim(Product.brand)) == brand,
+        )
+        # update_stock 是绝对目标库存写操作：必须先锁行再读，
+        # 否则营业中的并发销售会被导入的陈旧快照静默冲掉（审计批次2 G2）。
+        if update_stock and stock_provided:
+            stmt = stmt.with_for_update()
+        existing = session.exec(stmt).first()
 
         if existing:
             # 名称与分类必填；编码/品牌统一大写，其余空字段保持原值，避免导入“清空”主数据

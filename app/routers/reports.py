@@ -518,7 +518,7 @@ def get_dashboard_summary(
     )
 
     def _delta(current_value: float, previous_value: float):
-        if previous_value == 0:
+        if current_value is None or previous_value in (None, 0):
             return None
         return round((current_value - previous_value) / previous_value * 100, 1)
 

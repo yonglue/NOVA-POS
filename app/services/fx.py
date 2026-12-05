@@ -159,32 +159,36 @@ def _persist_daily_row(
                         operator=operator,
                     )
                 )
-            else:
+            elif float(row.rate or 0) <= 0:
+                # 只有损坏/零值行才允许修复；已有并发赢家的正数锁定值绝不覆盖。
                 row.rate = float(rate)
                 row.source = source
                 row.operator = operator
                 row.updated_at = now_ve()
                 store.add(row)
+            else:
+                print(
+                    f"⚠️ 汇率日锁定已有值 {float(row.rate)}（{row.source}），"
+                    f"放弃覆盖为本值 {float(rate)}"
+                )
             store.commit()
     except IntegrityError:
-        # 并发首写撞唯一约束：回读赢家那行再覆盖成本次值。
+        # 并发首写撞唯一约束：赢家已锁定的行是当日权威值，绝不覆盖（审计批次1 F8）。
         try:
             with Session(bind=bind) as store:
-                row = store.exec(
+                winner = store.exec(
                     select(DailyExchangeRate).where(
                         DailyExchangeRate.kind == BCV_KIND,
                         DailyExchangeRate.rate_date == day,
                     )
                 ).first()
-                if row is not None:
-                    row.rate = float(rate)
-                    row.source = source
-                    row.operator = operator
-                    row.updated_at = now_ve()
-                    store.add(row)
-                    store.commit()
+                if winner is not None and float(winner.rate or 0) != float(rate):
+                    print(
+                        f"⚠️ 汇率日锁定已有并发赢家 {float(winner.rate or 0)}，"
+                        f"放弃本次值 {float(rate)}"
+                    )
         except Exception as e:
-            print(f"⚠️ 汇率日锁定并发回写失败: {e}")
+            print(f"⚠️ 汇率日锁定并发回读失败: {e}")
     except Exception as e:
         print(f"⚠️ 汇率日锁定写入失败: {e}")
 
@@ -242,6 +246,11 @@ def get_effective_rate(
     global _last_good
 
     cached = _cached_value(force_refresh)
+    # 未锁定的进程内快照（不带 session 的调用方抓出来的官方值）不能顶替「当日锁定行」：
+    # 业务 session 的调用必须走锁定逻辑并落库，否则当天汇率可能从未被锁定、
+    # 一天之内各单汇率漂移（审计批次1 F8）。
+    if cached is not None and not cached.locked and session is not None:
+        cached = None
     if cached is not None:
         return cached
 

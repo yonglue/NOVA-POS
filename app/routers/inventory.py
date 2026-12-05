@@ -8,7 +8,7 @@ from typing import List, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, UploadFile, Header
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlmodel import Session, select
 
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 class BatchMovementItem(BaseModel):
     part_id: int
-    quantity: int
+    quantity: int = Field(gt=0, le=10_000_000)
     unit_price: float
     unit: str = "base"
 
@@ -238,8 +238,8 @@ def create_batch_inventory_movement(
 # ==================== 🌟 库存盘点接口 ====================
 class AuditItemPayload(BaseModel):
     part_id: int
-    expected_stock: int
-    actual_stock: int
+    expected_stock: int = Field(ge=0, le=10_000_000)
+    actual_stock: int = Field(ge=0, le=10_000_000)
     reason: Optional[str] = ""
 
 class AuditPayload(BaseModel):
@@ -410,7 +410,7 @@ def audit_inventory(
 # ==================== 🌟 移动端极速入库接口 ====================
 class StockInItem(BaseModel):
     part_id: int
-    quantity: int
+    quantity: int = Field(gt=0, le=10_000_000)
 
 class StockInPayload(BaseModel):
     items: List[StockInItem]

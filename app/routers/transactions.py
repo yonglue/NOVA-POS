@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, HTTPException
 from app.i18n import t
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import re
 from sqlalchemy import func
 from sqlmodel import Session, select, update
@@ -15,6 +15,11 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission, can_view_cost # 🌟 引入细粒度权限
 from app.models import Product, InventoryTransaction
 from app.services.audit import log_action
+from app.services.idempotency import (
+    commit_idempotent,
+    operation_key,
+    replay_or_conflict,
+)
 
 router = APIRouter(tags=["进销存"])
 
@@ -24,9 +29,11 @@ class ManualTransactionPayload(BaseModel):
     type: str
     part_oem: str
     part_name: str
-    quantity: int
+    quantity: int = Field(gt=0, le=10_000_000)
     unit_price: float
     customer_or_supplier: Optional[str] = ""
+    # 幂等键：一次手工调整生成一次；双击/网络重试不得产生第二条流水（审计批次2 G3）
+    request_id: Optional[str] = Field(default=None, max_length=64)
 
 
 def _resolve_part_by_oem(session: Session, oem: str) -> Product:
@@ -154,7 +161,7 @@ def get_transactions(
 
 
 # 🌟 加锁：必须拥有管理库存的权限
-@router.post("/api/transactions", response_model=InventoryTransaction)
+@router.post("/api/transactions")
 def create_transaction(
     payload: ManualTransactionPayload, # 🌟 改为接收自定义载荷
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
@@ -165,6 +172,12 @@ def create_transaction(
         raise HTTPException(status_code=400, detail=t("TX_INVALID_TYPE"))
     if payload.quantity <= 0:
         raise HTTPException(status_code=400, detail=t("TX_QTY_POSITIVE"))
+
+    # 幂等：双击/网络重试同一 request_id 只落一条流水（审计批次2 G3）。
+    idem_key = operation_key("manual_transaction", payload.request_id)
+    replayed = replay_or_conflict(session, idem_key, "manual_transaction", payload)
+    if replayed is not None:
+        return replayed
 
     part = _resolve_part_by_oem(session, payload.part_oem)
 
@@ -226,7 +239,15 @@ def create_transaction(
             f"(tipo: {new_tx.type}, cantidad: {new_tx.quantity})"
         ),
     )
-    session.commit()
+    if idem_key:
+        result, replayed = commit_idempotent(
+            session, idem_key, "manual_transaction", payload,
+            {"status": "success", "id": new_tx.id},
+        )
+        if replayed:
+            return result
+    else:
+        session.commit()
     session.refresh(new_tx)
     return new_tx
 
@@ -288,18 +309,34 @@ def delete_transaction(
                 raise HTTPException(status_code=409, detail=t("TX_ROLLBACK_INSUFFICIENT_STOCK", stock=old_stock, qty=tx.quantity))
             new_stock = old_stock - tx.quantity
 
-    session.delete(tx)
-
-    if part:
+        # 审计批次2 G4：不再物理删除流水（kardex 出现空洞、审计链断裂），
+        # 而是保留原行并写一条等额反向流水，账本连续且可追责。
+        session.add(
+            InventoryTransaction(
+                part_id=part.id,
+                part_oem=tx.part_oem,
+                part_name=tx.part_name,
+                type="OUT" if tx.type == "IN" else "IN",
+                quantity=tx.quantity,
+                balance_after=new_stock,
+                unit_price=tx.unit_price,
+                total_amount=tx.total_amount,
+                customer_or_supplier=f"REVERSAL de transacción #{tx.id}",
+                operator=actor.username,
+                reason=f"Anulación de transacción #{tx.id}",
+                timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
+            )
+        )
         log_action(
             session=session,
             username=actor.username,
             role=actor.role,
             action="UPDATE_STOCK",
             details=(
-                f"Inventario revertido al eliminar transacción: {part.name} (Código: {tx.part_oem}), "
-                f"stock anterior: {old_stock} -> stock nuevo: {new_stock}"
+                f"Inventario revertido al anular transacción: {part.name} (Código: {tx.part_oem}), "
+                f"stock anterior: {old_stock} -> stock nuevo: {new_stock} "
+                f"(transacción #{tx.id} anulada con contrapartida)"
             ),
         )
     session.commit()
-    return {"status": "success", "message": "Transaction deleted and stock rolled back."}
+    return {"status": "success", "message": "Transaction reversed and stock rolled back."}

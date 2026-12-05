@@ -410,6 +410,9 @@ class PartUpdate(BaseModel):
     brand: str
     category: str
     stock: int
+    # 并发防线：表单加载时看到的库存。保存时若库内库存已变化，拒绝整单保存
+    # （409），防止「绝对值被当成差值」冲掉并发销售（审计批次2 G1）。
+    expected_stock: Optional[int] = Field(default=None, ge=0)
     price: str
     cost_price: Optional[str] = None
     taller_price: Optional[str] = None

@@ -43,12 +43,23 @@ def calculate_amount_usd_eq(payload: ClientPaymentPayload, bcv_rate: Decimal) ->
                 continue
             d_amt = Decimal(str(split.amount))
             declared = str(split.currency or "").upper()
+            method = str(split.method or "").strip().upper()
+            # 渠道硬校验：玻利瓦尔渠道（Pago Móvil / 转账 / Bs 现金）不允许声明成
+            # USD/USDT 面值入账，否则一笔 Bs 转账按 1:1 冲成美元，欠款被 36 倍核销。
+            if declared in ("USD", "USDT") and method in {"BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"}:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Canal de pago en bolívares no puede declararse en USD/USDT: "
+                        f"{split.method}."
+                    ),
+                )
             if declared in ("BS", "VES"):
                 is_bs = True
             elif declared in ("USD", "USDT"):
                 is_bs = False
             else:
-                is_bs = split.method.upper() in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"]
+                is_bs = method in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"]
             if is_bs:
                 total += d_amt / d_bcv_rate
             else:
@@ -117,6 +128,10 @@ def allocate_payment_to_orders(
         others = [o for o in unpaid_orders if o.id != target_order_id]
         others.sort(key=lambda o: (o.due_date is None, o.due_date or "", o.id))
         unpaid_orders = ([target_order] if target_order else []) + others
+    else:
+        # 自动 FIFO 按到期日升序（审计批次1 F2）：锁内统一重排，
+        # 不能按创建顺序冲，否则先开的长账期单会吞掉后开的短账期单的回款。
+        unpaid_orders.sort(key=lambda o: (o.due_date is None, o.due_date or "", o.id))
 
     refund_debt = {}
     order_ids = [o.id for o in unpaid_orders]
@@ -139,10 +154,13 @@ def allocate_payment_to_orders(
         o_total = Decimal(str(order.total_usd))
         o_paid = Decimal(str(order.paid_amount_usd))
         refunded = Decimal(str(refund_debt.get(order.id, 0.0)))
-        order.paid_amount_usd = float(o_paid + amount)
-        if o_paid + amount + refunded >= o_total - Decimal("0.01"):
+        # 精确口径（审计批次1 F10）：不再豁免 1 分钱，实收多少记多少，
+        # 否则 paid_amount 与核销明细/钱箱三者各差 1 分，账龄出现幽灵余额。
+        order.paid_amount_usd = float(
+            (o_paid + amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        )
+        if o_paid + amount + refunded >= o_total:
             order.payment_status = "PAID"
-            order.paid_amount_usd = float(o_total - refunded)
         else:
             order.payment_status = "PARTIAL"
         session.add(order)

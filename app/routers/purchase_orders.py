@@ -623,14 +623,20 @@ def cancel_purchase_order(
     po = session.get(PurchaseOrder, po_id)
     if not po:
         raise HTTPException(status_code=404, detail="Orden de compra no encontrada")
-    if po.status != "PENDING":
+    # 原子条件更新：收货端用 FOR UPDATE 串行化，这里绝不能拿陈旧对象覆盖状态，
+    # 否则收货刚提交 RECEIVED（库存+应付已入账）会被覆盖回 CANCELLED（审计批次2 G5）。
+    changed = session.exec(
+        update(PurchaseOrder)
+        .where(PurchaseOrder.id == po_id, PurchaseOrder.status == "PENDING")
+        .values(status="CANCELLED")
+    )
+    if changed.rowcount != 1:
+        session.rollback()
         raise HTTPException(status_code=400, detail=t("PO_MUST_BE_PENDING"))
-    
-    po.status = "CANCELLED"
-    session.add(po)
+
     log_action(session, actor.username, actor.role, "CANCEL_PURCHASE_ORDER", f"Anular orden de compra: {po.po_no}")
     session.commit()
-    
+
     return {"status": "success", "message": "Orden de compra anulada"}
 
 
@@ -783,16 +789,12 @@ def receive_purchase_order(
             key = row["key"]
             received_map[key] = received_map.get(key, 0) + row["quantity"]
 
-        received_base_amount = Decimal(received_amount_cents) / Decimal("100")
-        received_amount = (
-            received_base_amount
-            + (received_base_amount * Decimal(str(iva_rate))).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
-            + (received_base_amount * Decimal(str(igtf_rate))).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
-        )
+        # 供应商应付增量 = Σ行级含税成本（与 InventoryTransaction.total_amount 同一口径，
+        # 审计批次2 G6）：整单一次舍入会让欠款与流水合计差 1–2 分。
+        received_amount = sum(
+            (Decimal(str(row["line_cost_total"])) for row in receive_rows),
+            Decimal("0.00"),
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         purchase_receive.update_supplier_debt(session, supplier, received_amount)
 
         received_snapshot = []

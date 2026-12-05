@@ -250,7 +250,11 @@ def _csv_bytes(report: dict) -> bytes:
         _csv_row(labels["expenses"], f"$ {report['total_expenses_usd']:.2f}", f"Bs. {report['total_expenses_usd'] * report['bcv']:.2f}"),
         _csv_row(labels["payroll"], f"$ {report['total_payroll_cost_usd']:.2f}", f"Bs. {report['total_payroll_cost_usd'] * report['bcv']:.2f}"),
         _csv_row(labels["debt"], f"$ {report['total_debt_usd']:.2f}", f"Bs. {report['total_debt_usd'] * report['bcv']:.2f}"),
-        _csv_row(labels["netProfit"], f"$ {report['net_profit_usd']:.2f}", f"Bs. {report['net_profit_usd'] * report['bcv']:.2f}"),
+        _csv_row(
+            labels["netProfit"],
+            f"$ {report['net_profit_usd']:.2f}" if report["net_profit_usd"] is not None else "N/D",
+            f"Bs. {report['net_profit_usd'] * report['bcv']:.2f}" if report["net_profit_usd"] is not None else "N/D",
+        ),
         "",
         f"【{labels['detailSheet']}】",
         _csv_row(
@@ -312,6 +316,9 @@ def _xlsx_bytes(report: dict) -> bytes:
         (labels["debt"], report["total_debt_usd"]),
         (labels["netProfit"], report["net_profit_usd"]),
     ):
+        if usd is None:
+            summary.append([label, "N/D", "N/D"])
+            continue
         summary.append([label, round(usd, 2), round(usd * report["bcv"], 2)])
     for row in summary.iter_rows(min_row=header_row + 1, max_row=summary.max_row):
         row[1].number_format = '#,##0.00'
@@ -395,6 +402,13 @@ def _pdf_bytes(report: dict) -> bytes:
         (labels["debt"], report["total_debt_usd"]),
         (labels["netProfit"], report["net_profit_usd"]),
     ):
+        if usd is None:
+            summary_rows.append([
+                Paragraph(xml_escape(label), style_cell),
+                Paragraph("N/D", style_right),
+                Paragraph("N/D", style_right),
+            ])
+            continue
         summary_rows.append([
             Paragraph(xml_escape(label), style_cell),
             Paragraph(f"{float(usd):,.2f}", style_right),

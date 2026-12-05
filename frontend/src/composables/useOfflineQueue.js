@@ -82,6 +82,39 @@ export function useOfflineQueue() {
     return failedOrders.length;
   }
 
+  // 审计批次5 W4：4xx 失败单不再「永久跳过且只能删除」——
+  // 收银员可显式重试（清掉错误标记后重新 flush），也可导出 JSON 追索。
+  async function retryFailedOrders() {
+    const scope = getOfflineScope();
+    const orders = await getAllOrders();
+    if (getOfflineScope() !== scope) return 0;
+    const failed = orders.filter((order) => order.sync_error);
+    await Promise.all(
+      failed.map((order) =>
+        putOrder({ ...order, sync_error: "" }).catch(() => {}),
+      ),
+    );
+    await refreshCount();
+    return failed.length;
+  }
+
+  function exportFailedOrders() {
+    return getAllOrders().then(async (orders) => {
+      const failed = orders.filter((order) => order.sync_error);
+      if (!failed.length) return 0;
+      const blob = new Blob([JSON.stringify(failed, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "pedidos_fallidos_" + new Date().toISOString().slice(0, 10) + ".json";
+      a.click();
+      URL.revokeObjectURL(url);
+      return failed.length;
+    });
+  }
+
   async function enqueue(payload) {
     const item = await enqueueToOffline(payload);
     await refreshCount();
@@ -208,6 +241,8 @@ export function useOfflineQueue() {
     flush,
     refreshCount,
     clearFailedOrders,
+    retryFailedOrders,
+    exportFailedOrders,
     init,
     destroy,
   };

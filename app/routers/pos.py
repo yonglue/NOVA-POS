@@ -97,8 +97,12 @@ def _serialize_order_items(
     serialized = {}
     for order in orders:
         serialized[order.id] = []
-        base_total = sum(
+        # 审计批次5 W6：IGTF 分摊按「行商品金额 base+tax」占比，
+        # 与 process_refund_transactions 的实退公式一致，多税率混单下
+        # 弹窗显示的待退金额才不会和实退金额对不上。
+        total_goods = sum(
             max(0.0, float(row.base_subtotal_usd or row.subtotal_usd or 0))
+            + max(0.0, float(row.tax_subtotal_usd or 0))
             for row in order.items
         ) or sum(max(0.0, float(row.subtotal_usd or 0)) for row in order.items)
         for item in order.items:
@@ -112,9 +116,10 @@ def _serialize_order_items(
                 and unit_code != base_unit.strip().casefold()
             )
             line_base = max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
+            line_goods = line_base + max(0.0, float(item.tax_subtotal_usd or 0))
             igtf_share = (
-                float(order.igtf_amount_usd or 0) * line_base / base_total
-                if base_total > 0 else 0.0
+                float(order.igtf_amount_usd or 0) * line_goods / total_goods
+                if total_goods > 0 else 0.0
             )
             serialized[order.id].append({
                 "item_id": item.id,
@@ -260,26 +265,23 @@ def create_pos_order(
         # 4. 计算总额；IGTF 仅适用于税控财政发票，内部销售/送货单不计。
         # IGTF 仍由服务端按外币现金部分重算，客户端值只做一致性校验。
         goods_total = pos_checkout.money(total_base + total_tax)
-        expected_igtf = (
-            pos_checkout.calculate_igtf(
-                goods_total,
-                payload.payment_method,
-                payload.payment_splits,
-            )
-            if payload.document_kind == DOCUMENT_KIND_FISCAL
-            else Decimal("0.00")
-        )
-        igtf_amount = pos_checkout.validate_igtf(payload.igtf_amount, expected_igtf)
-        total_usd = pos_checkout.money(goods_total + igtf_amount)
-
         is_legacy_debt_payment = pos_checkout.is_debt_payment(payload.payment_method)
 
-        # 5. 汇率校验与计算 Bs 总额
+        # 5. 汇率校验
         rate_snapshot = fx.get_effective_rate(session=session)
         d_bcv_rate = rate_snapshot.rate
         if d_bcv_rate <= 0 or getattr(rate_snapshot, "stale", False):
             raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
-        total_bs = pos_checkout.money(total_usd * d_bcv_rate)
+
+        # 5.1 先用客户端拆分算一个临时总额，用于拆分校验（IGTF 会进入 total_usd）。
+        provisional_igtf = (
+            pos_checkout.calculate_igtf(
+                goods_total, payload.payment_method, payload.payment_splits
+            )
+            if payload.document_kind == DOCUMENT_KIND_FISCAL
+            else Decimal("0.00")
+        )
+        provisional_total = pos_checkout.money(goods_total + provisional_igtf)
 
         # 旧版 Fiado 请求即使携带默认支付拆分也必须按零实收处理。
         if is_legacy_debt_payment:
@@ -295,9 +297,44 @@ def create_pos_order(
         else:
             collected_usd, change_usd, normalized_splits = (
                 pos_checkout.validate_and_sum_payment_splits(
-                    payload.payment_splits, total_usd, d_bcv_rate
+                    payload.payment_splits, provisional_total, d_bcv_rate
                 )
             )
+
+        # 5.2 IGTF 以服务端归一化后的「净外币现金」（扣掉找零后真正入箱的部分）为税基，
+        # 不再信任客户端报的拆分毛值（审计批次1 F9）。
+        expected_igtf = (
+            pos_checkout.calculate_igtf(
+                goods_total, payload.payment_method, normalized_splits
+            )
+            if payload.document_kind == DOCUMENT_KIND_FISCAL
+            else Decimal("0.00")
+        )
+        if payload.document_kind == DOCUMENT_KIND_FISCAL:
+            declared_method = (payload.payment_method or "").strip().lower()
+            net_cash_usd = (
+                Decimal(str((normalized_splits or {}).get("cashUsd", 0) or 0))
+                if normalized_splits
+                else Decimal("0.00")
+            )
+            # 声明现金收款但净拆分里没有外币现金：通道与实收矛盾，拒绝入账。
+            if (
+                ("cash" in declared_method or "efectivo" in declared_method)
+                and net_cash_usd <= 0
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "code": "IGTF_CASH_CHANNEL_MISMATCH",
+                        "message": (
+                            "Factura fiscal declara pago en efectivo pero el "
+                            "desglose no contiene efectivo en divisas."
+                        ),
+                    },
+                )
+        igtf_amount = pos_checkout.validate_igtf(payload.igtf_amount, expected_igtf)
+        total_usd = pos_checkout.money(goods_total + igtf_amount)
+        total_bs = pos_checkout.money(total_usd * d_bcv_rate)
         tendered_usd = pos_checkout.money(collected_usd + change_usd)
         # 参考号统一改为选填：电子支付不再强制，收银员可按客户提供的凭证填写。
         debt_amount = pos_checkout.money(total_usd - collected_usd)
@@ -901,6 +938,10 @@ def create_held_order(
             "brand": item.brand,
             "quantity": item.quantity,
             "price": float(item.price),
+            # 审计批次5 W3：挂单必须保留销售单位与换算数量快照，
+            # 取回结账才不丢包装换算（箱装线少扣库存）与税额口径。
+            "unit_code": item.unit_code,
+            "base_quantity": item.base_quantity,
         }
         for item in payload.items
     ]
@@ -1186,7 +1227,7 @@ def get_daily_cash_close(
         existing = shifts.get_open_shift(session, actor.username)
         if existing is not None:
             record = existing
-        else:
+        elif has_permission(actor, "pos:checkout"):
             record = shifts.ensure_daily_shift(session, actor.username)
             created = True
             log_action(
@@ -1199,6 +1240,26 @@ def get_daily_cash_close(
             )
             session.commit()
             session.refresh(record)
+        else:
+            # 审计批次3 P2：纯报表角色看日结不得产生写副作用（幽灵钱箱）。
+            return {
+                "shift": None,
+                "summary": None,
+                "cash": {
+                    "expected_usd": 0.0,
+                    "expected_bs": 0.0,
+                    "actual_usd": None,
+                    "actual_bs": None,
+                    "difference_usd": None,
+                    "bcv_rate": 0.0,
+                },
+                "channels": {},
+                "day": {},
+                "scope_summary": None,
+                "closed": False,
+                "stale": False,
+                "created": False,
+            }
     stale = (record.opened_at or "")[:10] != day
     return _daily_cash_payload(session, record, stale=stale, created=created)
 
@@ -1884,7 +1945,9 @@ def get_shift_audit(
 def create_shift_handover(
     payload: ShiftHandoverPayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report"))
+    # 审计批次3 P1：这是写接口（落一条 CLOSED 钱箱记录），
+    # 只读的 shift:report 权限不能伪造关账台账。
+    actor: Actor = Depends(RequirePermission("shift:manage"))
 ):
     """兼容旧客户端归档已关班记录；有 OPEN 班次时必须走新版关班接口。"""
     if shifts.get_open_shift(session):
@@ -2216,8 +2279,16 @@ def get_pos_orders_paginated(
             base = base.where(and_(*clauses))
 
     # 没有 sales:history_all 时只返回本人开的单；客户账单例外，需展示该客户全部单据。
+    # 审计批次3 P3：例外仅限有 fiado:pay / 全店历史的岗位；
+    # 普通收银员带 client_id 也要叠加本人范围，否则可以按客户 ID 枚举全店流水。
     if client_id is not None:
         base = base.where(Order.client_id == client_id)
+        if not (
+            has_permission(actor, "fiado:pay")
+            or has_permission(actor, "financial:view")
+            or _can_view_all_sales(actor)
+        ):
+            base = base.where(_scope_condition(actor))
     else:
         base = _scope_pos_orders(base, actor)
     scope = _scope_condition(actor)

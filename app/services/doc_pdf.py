@@ -513,7 +513,13 @@ def _item_rows(items, use_tax_col: bool = False):
         price = Decimal(str(_field(item, "price", _field(item, "unit_price", _field(item, "price_usd", 0))) or 0)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
-        amount = (price * qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        # 行合计必须与落库 subtotal 一致（审计批次1 F6）：4 位净单价二次舍入后
+        # 再乘数量会差 1–2 分，打印件行项加不出订单总额。
+        stored_subtotal = _field(item, "subtotal", _field(item, "subtotal_usd", None))
+        if stored_subtotal is None:
+            amount = (price * qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            amount = Decimal(str(stored_subtotal or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         rows.append([oem, name, money(price), f"{qty:g}", money(amount)])
     return rows
 

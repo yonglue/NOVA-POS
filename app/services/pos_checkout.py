@@ -424,11 +424,17 @@ def prepare_order_items(
     disc = normalize_discount_percent(discount_percent)
     order_items_to_create = []
 
+    # 先解析全部商品并按 part_id 统一锁序（审计批次2 G8）：
+    # 两笔订单购物车商品顺序相反时，各自按顺序拿行锁会互相等待形成死锁，
+    # 全局按 part_id 排序后锁序一致，PG 下不会再互相卡死。
+    resolved_items: List[tuple[Product, object]] = []
     for item in deduped_items:
         if item.quantity <= 0:
             raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
+        resolved_items.append((resolve_part(session, item.oem, item.brand), item))
+    resolved_items.sort(key=lambda pair: pair[0].id)
 
-        part = resolve_part(session, item.oem, item.brand)
+    for part, item in resolved_items:
         part_id = part.id
         part_name = part.name
         base_qty = resolve_base_qty(session, part, item)
@@ -512,8 +518,22 @@ def prepare_order_items(
             reason=f"POS: {item.quantity} {unit_label}",
         ))
 
-        # 算税
+        # 算税。入口（parts 创建/更新/导入）已把税率统一成 0–1 小数；
+        # 这里再防御一次历史数据里的百分号记法（16 表示 16%），并把异常值拦死。
         item_tax_rate = Decimal(str(getattr(part, "tax_rate", 0.16)))
+        if item_tax_rate.is_finite() and 1 < item_tax_rate <= 100:
+            item_tax_rate = (item_tax_rate / Decimal("100")).quantize(
+                Decimal("0.0001"), rounding=ROUND_HALF_UP
+            )
+        if not item_tax_rate.is_finite() or item_tax_rate < 0 or item_tax_rate > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=t(
+                    "ITEM_TAX_RATE_INVALID",
+                    oem=item.oem,
+                    rate=str(item_tax_rate),
+                ),
+            )
         if item_tax_rate > 0:
             base_sub = money(line_total / (Decimal("1.0") + item_tax_rate))
             tax_sub = money(line_total - base_sub)

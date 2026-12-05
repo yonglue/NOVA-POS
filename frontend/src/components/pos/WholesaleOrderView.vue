@@ -64,6 +64,9 @@ const recallModalVisible = ref(false);
 const recallConfirmVisible = ref(false);
 const pendingRecall = ref(null);
 const isHolding = ref(false);
+// 审计批次5 W1：幂等键一次结算生成一次，成功后才清空；
+// 失败重试复用同一 id，后端不会把同一张批发单落两次。
+const pendingRequestId = ref(null);
 const holdText = computed(() =>
   localize({
     recallTitle: 'Ventas pendientes',
@@ -140,7 +143,18 @@ const openRecallModal = async () => {
 const applyRecall = (order) => {
   if (!order) return;
   try {
-    const parsed = JSON.parse(order.items_json || '[]');
+    // 审计批次5 W3：挂单行补回单位/换算/税率快照，箱装线不再按主单位少扣库存。
+    const parsed = JSON.parse(order.items_json || '[]').map((row) => {
+      const part = props.partsList.find(
+        (p) => p.oem === row.oem && (p.brand || 'GENERAL') === (row.brand || 'GENERAL'),
+      );
+      return {
+        ...row,
+        tax_rate: row.tax_rate ?? part?.tax_rate ?? 0.16,
+        unit_code: row.unit_code || null,
+        base_quantity: row.base_quantity || null,
+      };
+    });
     cartItems.value.splice(0, cartItems.value.length, ...parsed);
     selectedIndex.value = cartItems.value.length ? 0 : -1;
     client.value =
@@ -509,15 +523,30 @@ onMounted(async () => {
 });
 
 /* ───────── 合计 ───────── */
-const totalUsd = computed(() => goodsTotalUsd(cartItems.value));
-const baseUsd = computed(() => baseTotalUsd(cartItems.value));
+// 审计批次5 W2：后端按客户档案折扣落单，前端必须同口径显示，
+// 否则收银台按全价收钱、后端按折后入账，挂账/找零全错。
+const effectiveDiscountPercent = computed(() => {
+  const pct = Number(client.value?.discount_percent || 0);
+  return Math.min(100, Math.max(0, pct));
+});
+const totalUsd = computed(() => goodsTotalUsd(cartItems.value, effectiveDiscountPercent.value));
+const baseUsd = computed(() => baseTotalUsd(cartItems.value, effectiveDiscountPercent.value));
 const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
 
 /* ───────── 当场收款 ───────── */
 // Mayor 允许当场收款，余额才挂账；没有收款入口时大额单会被信用额度直接挡住。
 const payVisible = ref(false);
 const paySplit = ref({ cashUsd: 0, cashBs: 0, pagoMovil: 0, biopago: 0, cardPos: 0 });
-const payRate = computed(() => Number(props.bcvRate) || 0);
+// 审计批次5 W7：收款用可刷新汇率；提交前重新拉取权威值，
+// 避免页面打开期间 BCV 变价导致欠款/找零与收银员所见不一致。
+const livePayRate = ref(Number(props.bcvRate) || 0);
+watch(
+  () => props.bcvRate,
+  (v) => {
+    livePayRate.value = Number(v) || 0;
+  },
+);
+const payRate = computed(() => livePayRate.value);
 const payTotal = computed(() => Math.round(Number(totalUsd.value || 0) * 100) / 100);
 const payTotalBs = computed(() => Math.round(payTotal.value * payRate.value * 100) / 100);
 const paidBs = computed(() => Math.round(paidUsd.value * payRate.value * 100) / 100);
@@ -702,12 +731,33 @@ const submit = () => {
   openPayment();
 };
 
-const confirmPayment = () => {
+const refreshBcvRate = async () => {
+  try {
+    const res = await apiFetch('/api/settings/bcv-rate');
+    if (res.ok) {
+      const data = await res.json();
+      const rate = Number(data.rate) || 0;
+      if (rate > 0 && !data.stale) {
+        if (Math.abs(rate - payRate.value) > 0.0001) {
+          livePayRate.value = rate;
+          notify('La tasa BCV se actualizó. Verifique el cobro antes de confirmar.');
+          return false;
+        }
+      }
+    }
+  } catch (_) {
+    /* 拉不到保持原值，提交由后端最终校验 */
+  }
+  return true;
+};
+
+const confirmPayment = async () => {
   if (submitting.value) return;
   if (!(payRate.value > 0)) {
     notify('La tasa BCV no está disponible. Actualice antes de cobrar.');
     return;
   }
+  if (!(await refreshBcvRate())) return;
   if (!payValid.value) {
     notify('El vuelto solo puede salir del efectivo.');
     return;
@@ -757,7 +807,9 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       },
       igtf_amount: 0,
       payment_reference: payReference.value || null,
-      request_id: `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+      request_id:
+        pendingRequestId.value ||
+        (pendingRequestId.value = `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`),
       items: cartItems.value.map((r) => ({
         oem: r.oem,
         name: r.name,
@@ -765,6 +817,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         quantity: r.quantity,
         price: r.price,
         unit_code: r.unit_code || 'base',
+        ...(r.base_quantity ? { base_quantity: Number(r.base_quantity) } : {}),
       })),
     };
     if (approvalPin) {
@@ -805,6 +858,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
     const saldo = Math.round((Number(data.total_usd || 0) - Number(data.paid_amount_usd || 0)) * 100) / 100;
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
+    pendingRequestId.value = null;
     cartItems.value = [];
     selectedIndex.value = -1;
     resetPayment();

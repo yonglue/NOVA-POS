@@ -124,13 +124,15 @@ export function usePosPrint(showToast, systemConfig) {
       client_name: order.clientName || order.client_name || "Cliente general",
       client_rif: order.client_rif || "",
       cashier: order.operator || "Admin",
-      exchange_rate: systemConfig.value?.bcv_rate || 0,
+      exchange_rate: Number(order.bcvRate ?? order.bcv_rate ?? systemConfig.value?.bcv_rate ?? 0),
       items: order.items || [],
-      base_usd: order.base_usd || order.baseAmountUsd || 0,
-      tax_usd: order.tax_usd || order.taxAmountUsd || 0,
-      total_usd: order.total || order.total_usd || order.totalAmountUsd || 0,
-      total_bs: order.total_bs || order.totalAmountBs || 0,
-      payment: order.payment || order.paymentSplit || { cashUsd: order.total || 0 },
+      base_usd: order.baseAmountUsd ?? order.base_usd ?? 0,
+      tax_usd: order.taxAmountUsd ?? order.tax_usd ?? 0,
+      // 审计批次5 W5：/api/pos/orders 返回 camelCase（totalUsd/totalBs/paymentSplits），
+      // 旧字段名兼容保留，但优先级颠倒后历史单预览 TOTAL 不再恒为 0。
+      total_usd: Number(order.totalUsd ?? order.total_usd ?? order.totalAmountUsd ?? order.total ?? 0),
+      total_bs: Number(order.totalBs ?? order.total_bs ?? order.totalAmountBs ?? 0),
+      payment: order.paymentSplits ?? order.payment ?? order.paymentSplit ?? { cashUsd: order.totalUsd || order.total || 0 },
     });
 
     receiptPreviewVisible.value = true;

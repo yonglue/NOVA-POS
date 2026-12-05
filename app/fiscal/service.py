@@ -1,6 +1,7 @@
 """税控服务层：Mock 与真实驱动共用同一套 FiscalDocument 状态机。"""
 
 import json
+import re
 from dataclasses import asdict
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -112,13 +113,61 @@ def _assert_fully_paid(session: Session, order) -> None:
         )
 
 
-def _next_mock_sequence(terminal: FiscalTerminal) -> int:
+def _invoice_sequence(value: Optional[str]) -> Optional[int]:
+    """提取发票号尾部数字段，用于号段连续性比对。"""
+    if not value:
+        return None
+    digits = re.findall(r"\d+", str(value))
+    return int(digits[-1]) if digits else None
+
+
+def _record_sequence_gap(
+    session: Session,
+    terminal: FiscalTerminal,
+    prev_no: Optional[str],
+    new_no: Optional[str],
+    actor: str,
+    order_id: Optional[int] = None,
+) -> None:
+    """税控号段断层告警（审计批次4 T2）：机器回传号 != 上张+1 时留事件，
+    不阻断开票——但 ERP 外的直接开票/漏票从此可被发现。"""
+    prev_seq = _invoice_sequence(prev_no)
+    new_seq = _invoice_sequence(new_no)
+    if prev_seq is None or new_seq is None:
+        return
+    if new_seq == prev_seq + 1:
+        return
+    session.add(
+        FiscalEvent(
+            terminal_id=terminal.id,
+            order_id=order_id,
+            event_type="FISCAL_SEQUENCE_GAP",
+            payload=json.dumps(
+                {"previous": prev_no, "current": new_no, "expected": prev_seq + 1},
+                ensure_ascii=False,
+            ),
+            actor=actor,
+        )
+    )
+
+
+def _next_mock_sequence(session: Session, terminal: FiscalTerminal) -> int:
     last = (terminal.last_invoice_no or "").strip()
     if last.startswith("MOCK-"):
         tail = last.rsplit("-", 1)[-1]
         if tail.isdigit():
             return int(tail) + 1
-    return 1
+    # 审计批次4 T3：推导失败时按已有 MOCK 票的最大序号 +1，杜绝跨单重号。
+    highest = 0
+    for row in session.exec(
+        select(FiscalDocument.fiscal_invoice_no).where(
+            FiscalDocument.fiscal_invoice_no.like("MOCK-%")
+        )
+    ).all():
+        seq = _invoice_sequence(row)
+        if seq is not None:
+            highest = max(highest, seq)
+    return highest + 1
 
 
 def get_or_create_mock_terminal(session: Session) -> FiscalTerminal:
@@ -463,6 +512,13 @@ def _payment_entries(order: Order, terminal: FiscalTerminal, total_bs: Decimal) 
 
     # 混合支付的四舍五入差额放到最后一笔，避免 HKA 校验 payments 合计失败。
     paid = sum((Decimal(entry["amount_bs"]) for entry in entries), Decimal("0.00"))
+    # 审计批次4（T1 测试暴露）：部分退款后开票，支付快照是退前毛值、
+    # 发票总额是退后净额——必须把支付明细按净额比例缩下来，否则机器拒收。
+    if paid > 0 and total_bs > 0 and paid > total_bs:
+        ratio = total_bs / paid
+        for entry in entries:
+            entry["amount_bs"] = str(_dec(Decimal(entry["amount_bs"]) * ratio))
+        paid = sum((Decimal(entry["amount_bs"]) for entry in entries), Decimal("0.00"))
     difference = _dec(total_bs) - _dec(paid)
     if abs(difference) > Decimal("0.05"):
         # 只吸收分位四舍五入；差得多说明 POS 拆分和订单总额不同源，不能静默放过。
@@ -646,8 +702,16 @@ def issue_real_invoice(
         raise FiscalDomainError("FISCAL_ORDER_EMPTY", "La orden no tiene líneas para facturar.", 409)
     payload = build_hka_invoice_payload(session, order, lines, terminal)
     rate = Decimal(str(order.bcv_rate or 0))
-    total_bs = _dec(order.total_bs)
-    igtf_total_bs = _dec((order.igtf_amount_usd or 0) * float(rate))
+    # 审计批次4 T1：部分退款后补开正单，单据头必须与发给机器的 payload 同口径
+    #（退后净额），否则 doc.base+tax+igtf ≠ doc.total_bs，税务台账自相矛盾。
+    refunded_usd, _returned_usd = _refund_totals(session, order)
+    gross_usd = _dec(order.total_usd)
+    net_usd = _dec(gross_usd - refunded_usd)
+    total_bs = _dec(net_usd * rate)
+    igtf_usd = Decimal(str(order.igtf_amount_usd or 0))
+    if gross_usd > 0 and refunded_usd > 0:
+        igtf_usd = igtf_usd * net_usd / gross_usd
+    igtf_total_bs = _dec(igtf_usd * rate)
     discount_total_bs = _dec((order.discount_amount_usd or 0) * float(rate))
 
     if existing:
@@ -694,7 +758,7 @@ def issue_real_invoice(
     doc.exempt_total_bs = totals["exempt_total"]
     doc.discount_total_bs = discount_total_bs
     doc.total_bs = total_bs
-    doc.total_usd_reference = _dec(order.total_usd)
+    doc.total_usd_reference = net_usd
     doc.request_payload = json.dumps(payload, ensure_ascii=False, default=str)
     session.add(doc)
     session.flush()
@@ -908,6 +972,11 @@ def issue_real_invoice(
         },
         ensure_ascii=False,
     )
+    if result.invoice_no and result.invoice_no != terminal.last_invoice_no:
+        _record_sequence_gap(
+            session, terminal, terminal.last_invoice_no, result.invoice_no,
+            actor, order_id=order.id,
+        )
     terminal.last_invoice_no = result.invoice_no or terminal.last_invoice_no
     terminal.status = TERMINAL_STATUS_READY
     terminal.last_status_at = _now_ve()
@@ -1066,7 +1135,7 @@ def issue_mock_invoice(
     issued_at = _now_ve() if outcome == "success" else None
     invoice_no = control_no = None
     if outcome == "success":
-        seq = _next_mock_sequence(terminal)
+        seq = _next_mock_sequence(session, terminal)
         invoice_no = f"MOCK-{seq:08d}"
         control_no = f"MOCK-CTRL-{seq:08d}"
 
@@ -1184,6 +1253,10 @@ def issue_mock_invoice(
     session.flush()
 
     if outcome == "success":
+        _record_sequence_gap(
+            session, terminal, terminal.last_invoice_no, invoice_no,
+            actor, order_id=order.id,
+        )
         terminal.last_invoice_no = invoice_no
         terminal.status = TERMINAL_STATUS_READY
         order.billing_status = (

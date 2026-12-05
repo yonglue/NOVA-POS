@@ -59,11 +59,12 @@ def _assert_quotation_access(record: QuotationRecord, actor: Actor) -> None:
 class _PdfItemAdapter:
     """把 OrderItem / quotation JSON 适配成 build_quotation_pdf 需要的 item。"""
 
-    def __init__(self, oem, name, quantity, price):
+    def __init__(self, oem, name, quantity, price, subtotal=None):
         self.oem = oem or ""
         self.name = name or ""
         self.quantity = quantity
         self.price = price
+        self.subtotal = subtotal if subtotal is not None else price * quantity
         self.brand = ""
 
 
@@ -397,7 +398,7 @@ def download_a4_pdf(
         if order:
             _assert_order_access(order, actor)
             items = [
-                _PdfItemAdapter(i.oem, i.name, i.quantity, i.price_usd)
+                _PdfItemAdapter(i.oem, i.name, i.quantity, i.price_usd, i.subtotal_usd)
                 for i in order.items
             ]
             client_obj = (

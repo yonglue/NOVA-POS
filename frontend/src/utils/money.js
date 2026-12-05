@@ -39,7 +39,17 @@ export function parseMoneyInput(raw) {
     if (parts.length === 2) {
       s = parts[1].length === 3 && parts[0].length <= 3 ? parts.join("") : s;
     } else {
-      s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1];
+      // 审计批次5 W8：纯点分隔、末段恰 3 位、前面各段 1–3 位（千分位首组
+      // 就是 1–3 位，如 1.000.000）按千分位剥除，否则「1.000.000」会解析成 1000。
+      const last = parts[parts.length - 1];
+      const isThousands =
+        last.length === 3 &&
+        parts.slice(0, -1).every((p) => p.length >= 1 && p.length <= 3);
+      if (isThousands) {
+        s = parts.join("");
+      } else {
+        s = parts.slice(0, -1).join("") + "." + last;
+      }
     }
   }
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from typing import Optional
 
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.models import Client, Order, OrderRefundRecord
@@ -26,12 +27,14 @@ def business_today() -> date:
 
 
 def _open_orders(session: Session, as_of: date, include_not_due: bool = False) -> list[Order]:
+    # 审计批次1 F7：NULL/小写 payment_status 不得被 SQL 三值逻辑吞掉；
+    # 无到期日的未结单也必须出现在应收总额里（逾期判断单独按 due_date 做）。
     stmt = select(Order).where(
-        Order.payment_status != "PAID",
-        Order.due_date.is_not(None),
+        func.coalesce(func.upper(Order.payment_status), "") != "PAID",
         Order.status != "REFUNDED",
     )
     if not include_not_due:
+        stmt = stmt.where(Order.due_date.is_not(None))
         stmt = stmt.where(Order.due_date < datetime.combine(as_of, time.min))
     stmt = stmt.order_by(Order.due_date)
     return list(session.exec(stmt).all())

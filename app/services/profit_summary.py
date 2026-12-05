@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import case, func
 from sqlmodel import Session, select
@@ -15,6 +16,8 @@ from app.models import (
     Expense,
     Order,
     OrderItem,
+    OrderRefundLine,
+    OrderRefundRecord,
     PayrollCost,
     PayrollPeriod,
 )
@@ -88,6 +91,75 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         else 100.0
     )
 
+    # ── 退款调整（审计批次1 F1）：部分退款后订单仍是 COMPLETED，
+    # 营收/成本/实收必须按窗口内退款记录净额化，否则利润表把已退的钱当利润。
+    refund_records = session.exec(
+        select(OrderRefundRecord).where(
+            OrderRefundRecord.created_at >= start_dt,
+            OrderRefundRecord.created_at < end_dt,
+        )
+    ).all()
+    refund_revenue = Decimal("0.00")
+    refund_tax = Decimal("0.00")
+    refund_igtf = Decimal("0.00")
+    refund_collected = Decimal("0.00")
+    refund_cost = Decimal("0.00")
+    if refund_records:
+        refund_ids = [record.id for record in refund_records]
+        refund_lines = session.exec(
+            select(OrderRefundLine, OrderItem)
+            .join(OrderItem, OrderItem.id == OrderRefundLine.order_item_id)
+            .where(OrderRefundLine.refund_id.in_(refund_ids))
+        ).all()
+        order_ids = list({item.order_id for _, item in refund_lines})
+        goods_by_order: dict[int, Decimal] = {}
+        igtf_by_order: dict[int, Decimal] = {}
+        if order_ids:
+            for row in session.exec(
+                select(OrderItem).where(OrderItem.order_id.in_(order_ids))
+            ).all():
+                goods_by_order[row.order_id] = goods_by_order.get(
+                    row.order_id, Decimal("0.00")
+                ) + Decimal(
+                    str(max(0.0, float(row.base_subtotal_usd or row.subtotal_usd or 0))
+                        + max(0.0, float(row.tax_subtotal_usd or 0)))
+                )
+            for row in session.exec(select(Order).where(Order.id.in_(order_ids))).all():
+                igtf_by_order[row.id] = Decimal(str(row.igtf_amount_usd or 0))
+        for line, item in refund_lines:
+            amount = Decimal(str(line.amount_usd or 0))
+            line_goods = Decimal(
+                str(max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
+                    + max(0.0, float(item.tax_subtotal_usd or 0)))
+            )
+            total_goods = goods_by_order.get(item.order_id, Decimal("0.00"))
+            igtf_share = (
+                igtf_by_order.get(item.order_id, Decimal("0.00"))
+                * (line_goods / total_goods)
+                if total_goods > 0
+                else Decimal("0.00")
+            )
+            rest = amount - igtf_share
+            base = Decimal(str(max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))))
+            tax = Decimal(str(max(0.0, float(item.tax_subtotal_usd or 0))))
+            denom = base + tax
+            base_share = rest * (base / denom) if denom > 0 else rest
+            refund_revenue += base_share
+            refund_tax += rest - base_share
+            refund_igtf += igtf_share
+            refund_cost += Decimal(str(item.cost_price_usd or 0)) * Decimal(
+                str(line.quantity or 0)
+            )
+        refund_collected = sum(
+            (Decimal(str(record.returned_paid_usd or 0)) for record in refund_records),
+            Decimal("0.00"),
+        )
+    revenue_net = max(0.0, round(float(revenue_net) - float(refund_revenue), 2))
+    tax = max(0.0, round(float(tax) - float(refund_tax), 2))
+    igtf = max(0.0, round(float(igtf) - float(refund_igtf), 2))
+    collected = max(0.0, round(float(collected) - float(refund_collected), 2))
+    cost = max(0.0, round(float(cost) - float(refund_cost), 2))
+
     operating_expenses = 0.0
     for expense in session.exec(
         select(Expense)
@@ -117,26 +189,46 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         else:
             legacy_payroll += amount / (float(expense.exchange_rate or 1.0) or 1.0)
 
-    posted_payroll = float(
-        session.exec(
-            select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))
-            .join(PayrollPeriod, PayrollPeriod.id == PayrollCost.period_id)
-            .where(PayrollCost.status == "POSTED")
-            .where(PayrollPeriod.period_end >= start.isoformat())
-            .where(PayrollPeriod.period_start <= end.isoformat())
-        ).one()
-        or 0.0
-    )
+    # 工资期间与报表区间按重叠天数分摊（审计批次1 F12）：
+    # 查「本周/本月前10天」不再把整个月工资整期计入。
+    posted_payroll = 0.0
+    post_rows = session.exec(
+        select(PayrollCost, PayrollPeriod)
+        .join(PayrollPeriod, PayrollPeriod.id == PayrollCost.period_id)
+        .where(PayrollCost.status == "POSTED")
+        .where(PayrollPeriod.period_end >= start.isoformat())
+        .where(PayrollPeriod.period_start <= end.isoformat())
+    ).all()
+    for cost_row, period in post_rows:
+        try:
+            p_start = date.fromisoformat(period.period_start)
+            p_end = date.fromisoformat(period.period_end)
+        except (TypeError, ValueError):
+            continue
+        total_days = (p_end - p_start).days + 1
+        if total_days <= 0:
+            continue
+        overlap_start = max(p_start, start)
+        overlap_end = min(p_end, end)
+        overlap_days = max(0, (overlap_end - overlap_start).days + 1)
+        posted_payroll += float(cost_row.total_cost_usd or 0.0) * overlap_days / total_days
+
     payroll = posted_payroll + legacy_payroll
     expenses = operating_expenses + payroll
 
-    gross_profit = revenue_net - cost
-    net_profit = gross_profit - expenses
+    # 成本未录全时利润数字是误导性的：直接不产出毛利/净利（审计批次1 F5）。
+    cost_incomplete = cost_missing_count > 0 or cost <= 0
+    if cost_incomplete:
+        gross_profit = None
+        net_profit = None
+    else:
+        gross_profit = revenue_net - cost
+        net_profit = gross_profit - expenses
     margin = (
         0.0
         if revenue_net <= 0
         else None
-        if cost_missing_count > 0 or cost <= 0
+        if cost_incomplete
         else markup_pct(revenue_net, cost)
     )
 
@@ -147,16 +239,17 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         "igtf": round(igtf, 2),
         "collected": round(collected, 2),
         "cost": round(cost, 2),
-        "gross_profit": round(gross_profit, 2),
+        "gross_profit": round(gross_profit, 2) if gross_profit is not None else None,
         "operating_expenses": round(operating_expenses, 2),
         "payroll": round(payroll, 2),
         "posted_payroll": round(posted_payroll, 2),
         "legacy_payroll": round(legacy_payroll, 2),
         "expenses": round(expenses, 2),
-        "net_profit": round(net_profit, 2),
+        "net_profit": round(net_profit, 2) if net_profit is not None else None,
         "margin": round(margin, 2) if margin is not None else None,
         "cost_missing_count": cost_missing_count,
         "cost_coverage_pct": cost_coverage_pct,
+        "cost_incomplete": cost_incomplete,
         "orders": order_count,
         "avg_ticket": round(revenue_net / order_count, 2) if order_count else 0.0,
     }

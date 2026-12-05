@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal, ROUND_HALF_UP
 
 MONEY_QUANT = Decimal("0.0001")
@@ -23,10 +24,19 @@ _NON_MONEY_MARKERS = (
     "margin",
 )
 
+# 名字恰好撞上黑名单词、但确实是金额的列，显式豁免（审计批次1 F11）：
+# 例如 PriceAdjustmentLog.adjustment_value 是调价金额，此前被 "value" 误跳过。
+_MONEY_COLUMN_OVERRIDES = frozenset({"adjustment_value"})
+
 
 def is_money_column(name: str) -> bool:
     lowered = name.lower()
-    return not any(marker in lowered for marker in _NON_MONEY_MARKERS)
+    if lowered in _MONEY_COLUMN_OVERRIDES:
+        return True
+    # 按下划线/空格切词后做全词匹配，避免 "days" 误伤 "holidays_pay" 之类
+    # 的金额列；只有独立成词的 marker 才算非金额。
+    tokens = re.split(r"[_\s]+", lowered)
+    return not any(marker in tokens for marker in _NON_MONEY_MARKERS)
 
 
 def quantize_money(value: object) -> float:

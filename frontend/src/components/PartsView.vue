@@ -615,6 +615,10 @@ const openCreateDrawer = () => {
   nextTick(() => { initFlag = false; });
 };
 
+// 编辑表单加载时的库存快照：保存时作为 expected_stock 回传，
+// 服务端据此做 CAS 校验，防止旧表单覆盖并发发生的销售/收货（审计批次2 G1）。
+const editLoadedStock = ref(null);
+
 const openDetailDrawer = (item, force = false) => {
   if (!force && detailDrawerVisible.value && isDirty.value) {
     pendingAction.value = () => { drawerMode.value = "read"; openDetailDrawer(item, true); };
@@ -624,6 +628,7 @@ const openDetailDrawer = (item, force = false) => {
   initFlag = true;
   isDirty.value = false;
   drawerMode.value = "read";
+  editLoadedStock.value = Number(item.stock ?? 0);
   editingPart.value = {
     ...item,
     cost_price: item.cost_price ?? 0,
@@ -801,6 +806,8 @@ const savePart = async () => {
       stock: isCreate
         ? Math.max(0, Number(editingPart.value.stock ?? 0))
         : Number(editingPart.value.stock ?? 0),
+      // 并发防线：编辑保存时回传表单加载时的库存快照（后端 CAS 校验）
+      ...(isCreate ? {} : { expected_stock: editLoadedStock.value }),
       price: String(editingPart.value.price ?? 0.0),
       cost_price: String(editingPart.value.cost_price ?? 0.0),
       mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),

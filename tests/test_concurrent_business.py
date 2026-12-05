@@ -5,10 +5,20 @@
 """
 
 import itertools
+import os
 from decimal import Decimal
 from types import SimpleNamespace
 
+import pytest
 from sqlmodel import Session, select
+
+# 审计批次6：SQLite 下 FOR UPDATE 被 SQLAlchemy 静默丢弃，这些用例的
+# 「1 成功 / N 失败」全靠 SQLite 写串行化保绿，本地绿是误导。
+# 只在真实 PostgreSQL（TEST_DB_URL）下运行；CI 的 PG 段会继续覆盖。
+pytestmark = pytest.mark.skipif(
+    os.getenv("TEST_DB_URL") is None,
+    reason="FOR UPDATE 语义需真实 PostgreSQL（SQLite 下用例假绿）",
+)
 
 from app.models import Product, Client
 from tests.concurrent_helpers import run_concurrently

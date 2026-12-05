@@ -416,7 +416,8 @@ def configure_fiscal_terminal(
 def probe_fiscal_terminal(
     terminal_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access")),
+    # 审计批次4 T4：向税控机发命令的接口不能只挂查看权限。
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
 ):
     """只读探测；不会开票，也不会打 X/Z。"""
     try:
