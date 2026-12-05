@@ -66,6 +66,10 @@ deploy\build_setup\NovaPOS_Setup_4.11.1.exe
 
 安装失败先看安装日志和 `C:\NovaPOS\logs\init_db.log`。
 
+安装完成后安装器会弹窗显示本机内网地址（如 `http://192.168.1.50:8000`）和固定 IP 提醒，地址同时写进 `C:\NovaPOS\instance\lan_info.txt`。
+
+**救场账号 `superadmin` 只能在服务器本机登录**（4.12.0 起）。密码在 `C:\NovaPOS\superadmin.txt`。所以在客户店里要重置密码或接管系统，必须走到主机那台电脑上操作；局域网其他电脑登录会被拒，返回“只能从服务器电脑进入”。客户自己的管理员账号不受这个限制。
+
 ## License
 
 客户取机器码：
@@ -121,6 +125,7 @@ Restart-Service NovaPOS-Backend
 - **License 无效**：重签；检查 `sources` 顺序和机器指纹是否变化。
 - **客户端打不开**：查防火墙 `NovaPOS-8000`、服务器 IP、服务是否 Running。
 - **忘管理员密码**：生产包没有重置入口；用 `scripts/set_admin_password.py` 在受控环境连库处理。
+- **superadmin 在别的电脑登不上**：4.12.0 起救场账号只允许服务器本机登录，属预期行为；到主机上登录。
 - **备份没跑**：任务计划里手动运行，先看 `logs`。
 - **登录 429**：连续失败触发限流，重启后端可清内存锁；多 worker 用 Redis 限流。
 

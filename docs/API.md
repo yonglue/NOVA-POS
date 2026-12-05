@@ -298,3 +298,4 @@
 - 后端启动时只在 `superadmin` 账号缺失时创建；已存在不覆盖，避免界面改过密码后被 `.env` 旧值打回。
 - 它只是救场用；客户日常账号由首装 Setup 建，角色同为 `super_admin`。
 - 安装器同时写 `instance\setup_required`，所以首次打开一定进 Setup，不看 `.env` 有没有 `TK_ADMIN_PASSWORD`。
+- **登录限制（v4.12.0）**：账号名等于 `TK_SUPERADMIN_USER`（默认 `superadmin`）时，只允许从服务器本机登录。判据复用首装那套——真实连接地址必须是回环，且 `X-Forwarded-For` 的首段也必须是回环；否则 `POST /api/auth/login` 直接返回 `403`，`detail` 为 `AUTH_SUPERADMIN_LOCAL_ONLY`（西语：La cuenta superadmin solo puede entrar desde la computadora del servidor.）。密码错误仍是原来的 `401`，不会因为账号受限而泄露账号存在。客户自己的 `super_admin` 账号不受影响。
