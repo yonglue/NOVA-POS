@@ -131,6 +131,111 @@ def test_f9_fiscal_cash_declared_without_cash_split_rejected(client, session, ig
     assert "IGTF_CASH_CHANNEL_MISMATCH" in r.text
 
 
+# ─────────── 2026-12-05：Bs 现金开税控票不得被通道门禁误拦 ───────────
+def _fiscal_product(session, oem="F9-BS-CASH"):
+    p = Product(oem=oem, name="x", brand="GENERAL", stock=100,
+                price=10.0, cost_price=5.0, tax_rate=0.0)
+    session.add(p)
+    session.commit()
+    c = Client(name=f"{oem} CLIENTE", debt=0, credit_limit=1000,
+               rif_or_cedula="V-12345678-9")
+    session.add(c)
+    session.commit()
+    session.refresh(c)
+    return c
+
+
+def test_f9_fiscal_bs_cash_invoice_is_not_blocked(client, session, igtf_on, monkeypatch):
+    """Cash_Bs 是 Bs 现金：不计 IGTF，也不该被“声明现金无现金”门禁打回。"""
+    from types import SimpleNamespace
+    monkeypatch.setattr(
+        "app.routers.pos.fx.get_effective_rate",
+        lambda session=None, force_refresh=False: SimpleNamespace(
+            rate=Decimal("100"), stale=False
+        ),
+    )
+    c = _fiscal_product(session)
+    r = client.post("/api/pos/orders", json={
+        "client_name": c.name, "client_id": c.id,
+        "document_kind": "FISCAL_INVOICE", "payment_method": "Cash_Bs",
+        "igtf_amount": "0",
+        # 100 USD 应收，按 rate 100 以玻利瓦尔现金付 10000 Bs。
+        "payment_splits": {"cashUsd": 0, "cardPos": 0, "pagoMovil": 0, "cashBs": 10000},
+        "items": [{"oem": "F9-BS-CASH", "name": "x", "brand": "GENERAL",
+                   "quantity": 10, "price": "10"}],
+    })
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert abs(body["igtf_amount_usd"] - 0.0) < 0.001, body
+    assert abs(body["total_usd"] - 100.0) < 0.001, body
+    order = session.get(Order, body["order_id"])
+    assert abs(order.igtf_amount_usd - 0.0) < 0.001
+
+
+def test_f9_fiscal_usd_cash_declared_without_usd_cash_still_rejected(
+    client, session, igtf_on, monkeypatch
+):
+    """门禁不能因为放宽 Bs 现金就失灵：声明 USD 现金却只有 Bs 现金，仍是矛盾。"""
+    from types import SimpleNamespace
+    monkeypatch.setattr(
+        "app.routers.pos.fx.get_effective_rate",
+        lambda session=None, force_refresh=False: SimpleNamespace(
+            rate=Decimal("100"), stale=False
+        ),
+    )
+    c = _fiscal_product(session, oem="F9-USD-CASH")
+    r = client.post("/api/pos/orders", json={
+        "client_name": c.name, "client_id": c.id,
+        "document_kind": "FISCAL_INVOICE", "payment_method": "Cash_USD",
+        "igtf_amount": "0",
+        "payment_splits": {"cashUsd": 0, "cardPos": 0, "pagoMovil": 0, "cashBs": 10000},
+        "items": [{"oem": "F9-USD-CASH", "name": "x", "brand": "GENERAL",
+                   "quantity": 10, "price": "10"}],
+    })
+    assert r.status_code == 400
+    assert "IGTF_CASH_CHANNEL_MISMATCH" in r.text
+
+
+def test_f9_fiscal_generic_cash_declared_with_only_card_rejected(
+    client, session, igtf_on, monkeypatch
+):
+    """通用“现金”声明 + 全卡支付：仍按通道矛盾拒绝。"""
+    from types import SimpleNamespace
+    monkeypatch.setattr(
+        "app.routers.pos.fx.get_effective_rate",
+        lambda session=None, force_refresh=False: SimpleNamespace(
+            rate=Decimal("100"), stale=False
+        ),
+    )
+    c = _fiscal_product(session, oem="F9-EFECTIVO")
+    r = client.post("/api/pos/orders", json={
+        "client_name": c.name, "client_id": c.id,
+        "document_kind": "FISCAL_INVOICE", "payment_method": "Efectivo",
+        "igtf_amount": "0",
+        "payment_splits": {"cashUsd": 0, "cardPos": 10000, "pagoMovil": 0, "cashBs": 0},
+        "items": [{"oem": "F9-EFECTIVO", "name": "x", "brand": "GENERAL",
+                   "quantity": 10, "price": "10"}],
+    })
+    assert r.status_code == 400
+    assert "IGTF_CASH_CHANNEL_MISMATCH" in r.text
+
+
+def test_f9_fiscal_cash_without_splits_keeps_legacy_full_cash(client, session, igtf_on):
+    """旧客户端不带 payment_splits：仍按全额现金计税，不得被新门禁拦掉。"""
+    c = _fiscal_product(session, oem="F9-LEGACY")
+    r = client.post("/api/pos/orders", json={
+        "client_name": c.name, "client_id": c.id,
+        "document_kind": "FISCAL_INVOICE", "payment_method": "Cash_USD",
+        "igtf_amount": "3.00",
+        "items": [{"oem": "F9-LEGACY", "name": "x", "brand": "GENERAL",
+                   "quantity": 10, "price": "10"}],
+    })
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert abs(body["igtf_amount_usd"] - 3.0) < 0.001, body
+    assert abs(body["total_usd"] - 103.0) < 0.001, body
+
+
 # ─────────── G7：数量上限 ───────────
 def test_g7_huge_quantity_rejected_422(client, session):
     p = Product(oem="G7-QTY", name="x", brand="GENERAL", stock=0,

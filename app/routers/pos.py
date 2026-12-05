@@ -310,28 +310,51 @@ def create_pos_order(
             if payload.document_kind == DOCUMENT_KIND_FISCAL
             else Decimal("0.00")
         )
-        if payload.document_kind == DOCUMENT_KIND_FISCAL:
-            declared_method = (payload.payment_method or "").strip().lower()
-            net_cash_usd = (
-                Decimal(str((normalized_splits or {}).get("cashUsd", 0) or 0))
-                if normalized_splits
-                else Decimal("0.00")
+        if payload.document_kind == DOCUMENT_KIND_FISCAL and normalized_splits is not None:
+            declared_method = (
+                (payload.payment_method or "").strip().lower().replace("-", "_")
             )
-            # 声明现金收款但净拆分里没有外币现金：通道与实收矛盾，拒绝入账。
-            if (
-                ("cash" in declared_method or "efectivo" in declared_method)
-                and net_cash_usd <= 0
-            ):
-                raise HTTPException(
-                    status_code=400,
-                    detail={
-                        "code": "IGTF_CASH_CHANNEL_MISMATCH",
-                        "message": (
-                            "Factura fiscal declara pago en efectivo pero el "
-                            "desglose no contiene efectivo en divisas."
-                        ),
-                    },
-                )
+            net_cash_usd = Decimal(str(normalized_splits.get("cashUsd", 0) or 0))
+            net_cash_bs = Decimal(str(normalized_splits.get("cashBs", 0) or 0))
+            declares_cash = (
+                "cash" in declared_method
+                or "efectivo" in declared_method
+                or "billete" in declared_method
+            )
+            # 通道一致性门禁只负责拦“声明了现金、拆分里却没有对应现金”，
+            # 不负责判断该不该计 IGTF——计税口径归 calculate_igtf（只认 Cash_USD）。
+            # 2026-12-05 修正：判据原来只看 "cash" 子串，把 Cash_Bs 也当成外币现金，
+            # 玻利瓦尔现金开税控票被误拦成 400。Bs 现金不计 IGTF，也不该被拒。
+            declares_usd_cash = any(
+                token in declared_method for token in ("usd", "divisa", "dolar", "dólar")
+            )
+            if declares_cash:
+                if declares_usd_cash and net_cash_usd <= 0:
+                    raise HTTPException(
+                        status_code=400,
+                        detail={
+                            "code": "IGTF_CASH_CHANNEL_MISMATCH",
+                            "message": (
+                                "Factura fiscal declara pago en efectivo en divisas "
+                                "pero el desglose no contiene efectivo en divisas."
+                            ),
+                        },
+                    )
+                if (
+                    not declares_usd_cash
+                    and net_cash_usd <= 0
+                    and net_cash_bs <= 0
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail={
+                            "code": "IGTF_CASH_CHANNEL_MISMATCH",
+                            "message": (
+                                "Factura fiscal declara pago en efectivo pero el "
+                                "desglose no contiene efectivo."
+                            ),
+                        },
+                    )
         igtf_amount = pos_checkout.validate_igtf(payload.igtf_amount, expected_igtf)
         total_usd = pos_checkout.money(goods_total + igtf_amount)
         total_bs = pos_checkout.money(total_usd * d_bcv_rate)
