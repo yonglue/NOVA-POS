@@ -16,22 +16,25 @@
 @theme {
   /* ----- 表面层级 ----- */
   --color-surface: #ffffff;        /* 页面/卡片底 */
-  --color-surface-raised: #f8fafc; /* 次级底（输入框、工具栏） */
-  --color-surface-muted: #f1f5f9;  /* 更沉（表头、悬浮态） */
-  --color-surface-sunken: #f1f5f9; /* 历史别名，指向 muted，勿另起一档 */
+  --color-surface-raised: #F7F9FC; /* 次级底（输入框、工具栏） */
+  --color-surface-muted: #F2F4F7;  /* 更沉（表头、悬浮态） */
+  --color-surface-sunken: #F2F4F7; /* 历史别名，指向 muted，勿另起一档 */
 
   /* ----- 文字层级 ----- */
-  --color-primary: #0f172a;
-  --color-secondary: #475569;
-  --color-muted: #64748b;
+  --color-primary: #101828;
+  --color-secondary: #475467;
+  --color-muted: #667085;
 
   /* ----- 边框层级 ----- */
-  --color-line: #e2e8f0;
-  --color-line-strong: #cbd5e1;
+  --color-line: #EAECF0;
+  --color-line-strong: #D0D5DD;
 
   /* ----- 品牌色 ----- */
-  --color-accent: #1d4ed8;
-  --color-accent-hover: #1e40af;
+  --color-accent: #24406E;
+  --color-accent-hover: #1D3559;
+
+  /* ----- 品牌点缀色：只用于细线、图标点，不做大面积填充 ----- */
+  --color-brand-cyan: #00E0FF;
 
   /* ----- 批发模式（Mayor）独立语义色，避免与警告/异常混淆 ----- */
   --color-wholesale: #b45309;
@@ -39,11 +42,11 @@
   --color-wholesale-soft: #fffbeb;
 
   /* ----- 深色信息头（明暗主题都需要深底浅字）----- */
-  --color-hero: #0f172a;
-  --color-hero-soft: #1e293b;
+  --color-hero: #14264A;
+  --color-hero-soft: #08142E;
 
   /* ----- 遮罩（弹窗背景）----- */
-  --color-scrim: rgba(15, 23, 42, 0.55);
+  --color-scrim: rgba(8, 20, 46, 0.55);
 
   /* ----- 状态色 ----- */
   --color-danger: #dc2626;
@@ -74,22 +77,22 @@
 
 /* 深色模式：只覆盖值，不改类名 */
 .dark {
-  --color-scrim: rgba(2, 6, 23, 0.72);
+  --color-scrim: rgba(3, 10, 24, 0.72);
 
-  --color-surface: #1e293b;
-  --color-surface-raised: #1e293b;
-  --color-surface-muted: #334155;
-  --color-surface-sunken: #020617;
+  --color-surface: #08142E;
+  --color-surface-raised: #14264A;
+  --color-surface-muted: #1B3055;
+  --color-surface-sunken: #050D1F;
 
-  --color-primary: #f1f5f9;
-  --color-secondary: #cbd5e1;
-  --color-muted: #94a3b8;
+  --color-primary: #F7F9FC;
+  --color-secondary: #C7D2E4;
+  --color-muted: #98A2B3;
 
-  --color-line: #334155;
-  --color-line-strong: #475569;
+  --color-line: #1E325A;
+  --color-line-strong: #2A4270;
 
-  --color-accent: #3b82f6;
-  --color-accent-hover: #60a5fa;
+  --color-accent: #3C63A0;
+  --color-accent-hover: #4C78BC;
 
   /* ----- 批发模式（Mayor）暗色主题：提亮但保持琥珀语义 ----- */
   --color-wholesale: #fbbf24;

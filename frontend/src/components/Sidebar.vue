@@ -21,11 +21,11 @@
         class="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
       >
         <img
-          src="/logo.svg"
-          alt="TOS ERP"
+          src="/brand/nova-app-icon.svg"
+          alt="NOVA POS"
           class="w-8 h-8 shrink-0 object-contain drop-shadow-sm"
         />
-        <span class="text-lg font-black text-primary leading-tight tracking-wide whitespace-nowrap">TOS ERP</span>
+        <span class="text-lg font-black text-primary leading-tight tracking-wide whitespace-nowrap">NOVA POS</span>
       </div>
 
       <!-- 折叠/展开按钮 (通过 isCollapsed 控制居中或靠右) -->

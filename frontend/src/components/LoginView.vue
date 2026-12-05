@@ -89,7 +89,6 @@
               variant="primary"
               size="lg"
               block
-              class="bg-[#24406E]! hover:bg-[#1D3559]! focus-visible:ring-[#24406E]/30!"
               :loading="isSubmittingSetup"
             >
               {{
@@ -174,7 +173,6 @@
               variant="primary"
               size="lg"
               block
-              class="bg-[#24406E]! hover:bg-[#1D3559]! focus-visible:ring-[#24406E]/30!"
               :loading="isLoggingIn"
             >
               {{ isLoggingIn ? "Iniciando..." : $tv('Iniciar Sesión') }}
