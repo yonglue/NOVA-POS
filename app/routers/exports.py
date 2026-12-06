@@ -18,7 +18,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor, require_admin, require_super_admin, can_view_cost, can_view_profit
-from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord
+from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord, SystemSettings
 from app.services.export_builder import build_export, summary_labels, normalize_lang
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
@@ -26,6 +26,12 @@ from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.search import search_clauses
 
 router = APIRouter(tags=["导入导出"])
+
+
+def _company_name(session: Session) -> str:
+    """导出件上印客户自己的店铺名，没填就留空，不回退产品名。"""
+    row = session.exec(select(SystemSettings)).first()
+    return (getattr(row, "company_name", "") or "").strip()
 
 # 新版导出统一使用“Código”；同时保留旧 OEM 表头别名，避免历史 Excel/CSV 模板失效。
 PART_CODE_HEADERS = (
@@ -174,7 +180,7 @@ def export_transactions_excel(
     session.commit()
     labels = summary_labels("transactions", lang_n)
     summary = [(labels["rows"], "0", len(rows))]
-    return build_export("transactions", lang_n, fmt, rows, summary)
+    return build_export("transactions", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.get("/api/export/quotations", dependencies=[Depends(RequirePermission("quotations:export"))])
 def export_quotations_excel(
@@ -200,7 +206,7 @@ def export_quotations_excel(
         (labels["rows"], "0", len(rows)),
         (labels["total"], "#,##0.00", round(sum((q.total_usd or 0) for q in quotes), 2)),
     ]
-    return build_export("quotations", lang_n, fmt, rows, summary)
+    return build_export("quotations", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.get("/api/export/audit-logs", dependencies=[Depends(require_super_admin)])
 def export_audit_logs(
@@ -229,7 +235,7 @@ def export_audit_logs(
     ]
     labels = summary_labels("audit_logs", lang_n)
     summary = [(labels["rows"], "0", len(rows))]
-    return build_export("audit_logs", lang_n, fmt, rows, summary)
+    return build_export("audit_logs", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.get("/api/export/parts", dependencies=[Depends(RequirePermission("parts:view"))])
 def export_parts_csv(
@@ -278,7 +284,7 @@ def export_parts_csv(
         (labels["cost"], "#,##0.00", round(sum((p.stock or 0) * (p.cost_price or 0) for p in parts), 2)),
         (labels["retail"], "#,##0.00", round(sum((p.stock or 0) * (p.price or 0) for p in parts), 2)),
     ]
-    return build_export("parts", lang_n, fmt, rows, summary)
+    return build_export("parts", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 
 @router.get(
@@ -362,7 +368,7 @@ def export_low_stock(
         summary.append(
             (labels["cost"], "#,##0.00", round(sum(float(r.get("estimated_cost") or 0) for r in rows), 2))
         )
-    return build_export(entity, lang_n, fmt, rows, summary)
+    return build_export(entity, lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.get("/api/export/clients", dependencies=[Depends(RequirePermission("clients:pii"))])
 def export_clients_csv(
@@ -397,7 +403,7 @@ def export_clients_csv(
         (labels["rows"], "0", len(rows)),
         (labels["debt"], "#,##0.00", round(sum((c.debt or 0) for c in clients), 2)),
     ]
-    return build_export("clients", lang_n, fmt, rows, summary)
+    return build_export("clients", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.post("/api/import/parts", dependencies=[Depends(RequirePermission("parts:import"))])
 async def import_parts_csv(

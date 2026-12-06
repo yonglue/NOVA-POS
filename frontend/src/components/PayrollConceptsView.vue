@@ -176,18 +176,18 @@ const formVisible = ref(false);
 const editing = ref(null);
 const saving = ref(false);
 
-const kindOptions = [
+const kindOptions = computed(() => [
   { value: "EMPLOYEE_DEDUCTION", label: localize("Deducción al empleado") },
   { value: "EMPLOYER_CONTRIBUTION", label: localize("Aporte patronal") },
-];
-const calculationOptions = [
+]);
+const calculationOptions = computed(() => [
   { value: "PERCENT", label: localize("Porcentaje") },
   { value: "FIXED", label: localize("Monto fijo") },
-];
-const baseOptions = [
+]);
+const baseOptions = computed(() => [
   { value: "GROSS", label: localize("Salario bruto") },
   { value: "BASE_SALARY", label: localize("Sueldo base") },
-];
+]);
 
 const columns = computed(() => [
   { key: "code", label: localize("Código / Nombre"), headerClass: "px-3", cellClass: "px-3" },

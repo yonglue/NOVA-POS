@@ -186,12 +186,12 @@ const columns = computed(() => [
   { key: "arrow", label: "", headerClass: "px-2 w-16", cellClass: "px-2", align: "right" },
 ]);
 
-const statusOptions = [
+const statusOptions = computed(() => [
   { value: "ACTIVE", label: localize("Activo") },
   { value: "INACTIVE", label: localize("Inactivo") },
   { value: "ON_LEAVE", label: localize("Con permiso") },
   { value: "TERMINATED", label: localize("Retirado") },
-];
+]);
 
 const activeCount = computed(
   () => employees.value.filter((row) => row.status === "ACTIVE").length,

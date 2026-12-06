@@ -492,7 +492,7 @@ const paginatedClients = computed(() => {
   return sortedClients.value.slice(start, start + pageSize);
 });
 
-const clientColumns = [
+const clientColumns = computed(() => [
   { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[24%]", cellClass: "px-3", sortable: true },
   { key: "client_code", label: proxy.$tv("Código"), headerClass: "px-3 w-[8%]", cellClass: "px-3 font-mono text-xs text-secondary truncate", sortable: true },
   { key: "address", label: proxy.$tv("Dirección"), headerClass: "px-3 w-[22%]", cellClass: "px-3 text-xs text-secondary truncate", sortable: true },
@@ -500,14 +500,14 @@ const clientColumns = [
   { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[12%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
   { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[12%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
   { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[10%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
-];
+]);
 
-const cobroColumns = [
+const cobroColumns = computed(() => [
   { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[38%]", cellClass: "px-3", sortable: true },
   { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[20%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
   { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[22%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
   { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[20%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
-];
+]);
 
 
 const getClientTypeLabel = (type) =>

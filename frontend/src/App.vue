@@ -165,7 +165,6 @@
 
         <main
           ref="mainScrollRef"
-          :key="currentLang"
           class="flex-1 overflow-y-auto"
           @scroll="handleScroll"
         >

@@ -258,22 +258,22 @@ const configuredCount = computed(
   () => profiles.value.filter((row) => row.configured && row.is_active).length,
 );
 
-const salaryTypeOptions = [
+const salaryTypeOptions = computed(() => [
   { value: "MONTHLY", label: localize("Mensual") },
   { value: "BIWEEKLY", label: localize("Quincenal") },
   { value: "WEEKLY", label: localize("Semanal") },
   { value: "DAILY", label: localize("Diario") },
   { value: "HOURLY", label: localize("Por hora") },
-];
-const salaryModeOptions = [
+]);
+const salaryModeOptions = computed(() => [
   { value: "MONTHLY", label: localize("Mensual LOTTT") },
   { value: "PERIOD", label: localize("Monto por período") },
-];
-const frequencyOptions = [
+]);
+const frequencyOptions = computed(() => [
   { value: "MONTHLY", label: localize("Mensual") },
   { value: "BIWEEKLY", label: localize("Quincenal") },
   { value: "WEEKLY", label: localize("Semanal") },
-];
+]);
 const currencyOptions = [
   { value: "USD", label: "USD" },
   { value: "VES", label: "VES" },

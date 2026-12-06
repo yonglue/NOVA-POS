@@ -290,7 +290,8 @@ def _pdf_cell(kind: str, value) -> str:
 
 
 def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[Sequence],
-               summary: Sequence[tuple[str, str, object]] | None = None) -> bytes:
+               summary: Sequence[tuple[str, str, object]] | None = None,
+               company_name: str = "") -> bytes:
     """通用表格 PDF：自动横版、表头重复、按列宽缩放、三语字体。"""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
@@ -366,7 +367,9 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
     story = [
         Paragraph(xml_escape(title), style_title),
         Paragraph(
-            f"{datetime.now().strftime('%Y-%m-%d %H:%M')} · NOVA POS · {LANG_TAG[lang]}",
+            f"{datetime.now().strftime('%Y-%m-%d %H:%M')} · "
+            + (f"{xml_escape(company_name)} · " if company_name else "")
+            + f"{LANG_TAG[lang]}",
             style_meta,
         ),
         Spacer(1, 5),
@@ -387,7 +390,9 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
         canvas.saveState()
         canvas.setFont(FONT_FAMILY, 7)
         canvas.setFillColor(colors.HexColor("#94A3B8"))
-        canvas.drawString(margin, 7 * mm, "NOVA POS")
+        # 页脚只放客户自己的店铺名，不印产品名；没填就留空。
+        if company_name:
+            canvas.drawString(margin, 7 * mm, company_name)
         canvas.drawRightString(page_w - margin, 7 * mm, str(canvas.getPageNumber()))
         canvas.restoreState()
 
@@ -397,7 +402,8 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
 
 
 def build_export(entity: str, lang: str, fmt: str, rows: Sequence[dict],
-                 summary: Sequence[tuple[str, str, object]] | None = None) -> StreamingResponse:
+                 summary: Sequence[tuple[str, str, object]] | None = None,
+                 company_name: str = "") -> StreamingResponse:
     """rows 为按 SPEC key 组织的字典列表；空列表也返回只有表头的文件。"""
     lang = normalize_lang(lang)
     fmt = str(fmt).lower()
@@ -414,7 +420,7 @@ def build_export(entity: str, lang: str, fmt: str, rows: Sequence[dict],
         payload = _xlsx_bytes(entity, lang, headers, matrix, summary)
         media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     elif fmt == "pdf":
-        payload = _pdf_bytes(entity, lang, headers, matrix, summary)
+        payload = _pdf_bytes(entity, lang, headers, matrix, summary, company_name)
         media = "application/pdf"
     else:
         payload = _csv_bytes(headers, matrix)
