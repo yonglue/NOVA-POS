@@ -134,7 +134,7 @@ set "NSSM=%INSTALL_DIR%\deploy\nssm.exe"
 sc query "%SERVICE_NAME%" >nul 2>&1
 if not errorlevel 1 (
     "%NSSM%" stop "%SERVICE_NAME%" >nul 2>&1
-    timeout /t 2 /nobreak >nul
+    ping -n 3 127.0.0.1 >nul
     "%NSSM%" remove "%SERVICE_NAME%" confirm >nul 2>&1
 )
 
@@ -169,12 +169,12 @@ if "!ADMIN_COUNT!"=="0" (
     >> "%LOG_FILE%" echo [INFO] fresh install: setup_required marker written
 ) else (
     del /q "%INSTALL_DIR%\instance\setup_required" 2>nul
-    >> "%LOG_FILE%" echo [INFO] existing accounts (!ADMIN_COUNT!): normal login, no Setup
+    >> "%LOG_FILE%" echo [INFO] existing accounts count=!ADMIN_COUNT! - normal login, no Setup
 )
 
 echo [INFO] Starting service...
 "%NSSM%" start "%SERVICE_NAME%" >nul 2>&1
-timeout /t 5 /nobreak >nul
+ping -n 6 127.0.0.1 >nul
 
 set "SVC_STATUS="
 for /f "delims=" %%s in ('powershell -NoProfile -Command "(Get-Service -Name '%SERVICE_NAME%' -ErrorAction SilentlyContinue).Status"') do set "SVC_STATUS=%%s"
@@ -187,7 +187,7 @@ if /i not "!SVC_STATUS!"=="Running" (
 )
 REM ---------- LAN IP (multi-PC: esta PC es el servidor) ----------
 set "LAN_IP="
-for /f "delims=" %%A in ('powershell -NoProfile -Command "try { (Get-NetIPAddress -AddressFamily IPv4 ^| Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } ^| Select-Object -First 1).IPAddress } catch { }"') do set "LAN_IP=%%A"
+for /f "delims=" %%A in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_DIR%\deploy\get_lan_ip.ps1"') do set "LAN_IP=%%A"
 if not defined LAN_IP set "LAN_IP=localhost"
 > "%INSTALL_DIR%\instance\lan_info.txt" echo !LAN_IP!
 >> "%INSTALL_DIR%\instance\lan_info.txt" echo http://!LAN_IP!:8000

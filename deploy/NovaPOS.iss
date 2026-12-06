@@ -51,6 +51,7 @@ Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: dontcopy noencrypt
 Source: "..\scripts\get_machine_id.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "post_install.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "write_pgpass.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "get_lan_ip.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "verify_upgrade.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "backup_daily.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "install_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
