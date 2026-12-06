@@ -251,7 +251,7 @@ async def security_headers(request: Request, call_next):
     """
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault(
         "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
@@ -269,8 +269,9 @@ async def security_headers(request: Request, call_next):
             "script-src 'self'; "
             "font-src 'self' data:; "
             "connect-src 'self' ws://127.0.0.1:8899 ws://localhost:8899; "
+            "frame-src 'self' blob:; "
             "object-src 'none'; base-uri 'self'; form-action 'self'; "
-            "frame-ancestors 'none'; worker-src 'self' blob:",
+            "frame-ancestors 'self'; worker-src 'self' blob:",
         )
     return response
 
