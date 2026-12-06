@@ -256,14 +256,34 @@ def get_terminal(session: Session, terminal_id: Optional[int] = None) -> FiscalT
     return get_or_create_mock_terminal(session)
 
 
-def get_binding(session: Session, workstation_id: str) -> Optional[FiscalTerminalBinding]:
-    """取某工位的绑定；工位号空则视为"没有绑定"，回落默认终端。"""
+def get_binding(
+    session: Session, workstation_id: str, priority: Optional[int] = None
+) -> Optional[FiscalTerminalBinding]:
+    """取某工位的绑定；工位号空则视为"没有绑定"，回落默认终端。
+
+    priority 为空时按主→备返回第一条，调用方通常只关心"有没有绑"。
+    """
     wifi = (workstation_id or "").strip()
     if not wifi:
         return None
-    return session.exec(
-        select(FiscalTerminalBinding).where(FiscalTerminalBinding.terminal_id == wifi)
-    ).first()
+    statement = select(FiscalTerminalBinding).where(FiscalTerminalBinding.terminal_id == wifi)
+    if priority is not None:
+        statement = statement.where(FiscalTerminalBinding.priority == priority)
+    return session.exec(statement.order_by(FiscalTerminalBinding.priority.asc())).first()
+
+
+def list_workstation_bindings(session: Session, workstation_id: str) -> list[FiscalTerminalBinding]:
+    """某工位的全部绑定，主机在前。"""
+    wifi = (workstation_id or "").strip()
+    if not wifi:
+        return []
+    return list(
+        session.exec(
+            select(FiscalTerminalBinding)
+            .where(FiscalTerminalBinding.terminal_id == wifi)
+            .order_by(FiscalTerminalBinding.priority.asc())
+        ).all()
+    )
 
 
 def list_bindings(session: Session) -> list[dict[str, Any]]:
@@ -278,6 +298,7 @@ def list_bindings(session: Session) -> list[dict[str, Any]]:
         out.append(
             {
                 "terminal_id": row.terminal_id,
+                "priority": row.priority,
                 "label": row.label,
                 "fiscal_terminal_id": row.fiscal_terminal_id,
                 "fiscal_terminal_code": terminal.code if terminal else "",
@@ -298,6 +319,7 @@ def bind_workstation(
     fiscal_terminal_id: int,
     label: str = "",
     actor: str = "",
+    priority: int = 1,
 ) -> FiscalTerminalBinding:
     """把工位绑到税控机；已绑过就是换绑，不新增第二行。
 
@@ -317,10 +339,12 @@ def bind_workstation(
             f"Terminal fiscal '{terminal.code}' está deshabilitado.",
             409,
         )
-    row = get_binding(session, wifi)
+    slot = 1 if int(priority) <= 1 else 2
+    row = get_binding(session, wifi, priority=slot)
     if row is None:
         row = FiscalTerminalBinding(
             terminal_id=wifi,
+            priority=slot,
             label=(label or "").strip()[:100],
             fiscal_terminal_id=terminal.id,
             bound_by=actor or None,
@@ -338,12 +362,24 @@ def bind_workstation(
     return row
 
 
-def unbind_workstation(session: Session, workstation_id: str) -> bool:
-    """解绑；解完该工位回落默认终端。"""
-    row = get_binding(session, workstation_id)
-    if row is None:
+def unbind_workstation(
+    session: Session, workstation_id: str, priority: Optional[int] = None
+) -> bool:
+    """解绑；带 priority 只解那一格，不带就解掉整个工位。
+
+    解完没有绑定就回落默认终端，不会把收银台卡死。
+    """
+    wifi = (workstation_id or "").strip()
+    if not wifi:
         return False
-    session.delete(row)
+    statement = select(FiscalTerminalBinding).where(FiscalTerminalBinding.terminal_id == wifi)
+    if priority is not None:
+        statement = statement.where(FiscalTerminalBinding.priority == int(priority))
+    rows = list(session.exec(statement).all())
+    if not rows:
+        return False
+    for row in rows:
+        session.delete(row)
     session.flush()
     return True
 
@@ -366,24 +402,46 @@ def resolve_workstation_terminal(
         return get_terminal(session, fiscal_terminal_id)
 
     wifi = workstation_id if workstation_id is not None else workstation_id_of_request()
-    binding = get_binding(session, wifi or "")
-    if binding is not None:
-        terminal = session.get(FiscalTerminal, binding.fiscal_terminal_id)
-        if terminal is None:
-            raise FiscalDomainError(
-                "FISCAL_TERMINAL_NOT_FOUND",
-                f"La caja '{wifi}' apunta a un terminal fiscal que ya no existe.",
-                409,
-            )
-        if not terminal.enabled:
+    bindings = list_workstation_bindings(session, wifi or "")
+    if bindings:
+        missing: list[str] = []
+        disabled: list[str] = []
+        # 主机优先；主机停用/被删就顺位到备机，而不是整台收银机瘫掉
+        for binding in bindings:
+            terminal = session.get(FiscalTerminal, binding.fiscal_terminal_id)
+            if terminal is None:
+                missing.append(str(binding.fiscal_terminal_id))
+                continue
+            if not terminal.enabled:
+                disabled.append(terminal.code)
+                continue
+            return terminal
+        if disabled:
             raise FiscalDomainError(
                 "FISCAL_TERMINAL_DISABLED",
-                f"La caja '{wifi}' está vinculada al terminal '{terminal.code}', que está deshabilitado.",
+                f"La caja '{wifi}' no tiene ningún terminal habilitado ({', '.join(disabled)}).",
                 409,
             )
-        return terminal
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_NOT_FOUND",
+            f"La caja '{wifi}' apunta a terminales que ya no existen ({', '.join(missing)}).",
+            409,
+        )
 
     return get_terminal(session, None)
+
+
+def standby_terminal_for(
+    session: Session, workstation_id: str, *, exclude_id: Optional[int] = None
+) -> Optional[FiscalTerminal]:
+    """开票连线失败时的备机：同工位里下一台启用的、不是刚失败的那台。"""
+    for binding in list_workstation_bindings(session, workstation_id):
+        if exclude_id is not None and binding.fiscal_terminal_id == exclude_id:
+            continue
+        terminal = session.get(FiscalTerminal, binding.fiscal_terminal_id)
+        if terminal is not None and terminal.enabled:
+            return terminal
+    return None
 
 
 def upsert_terminal(
@@ -784,7 +842,7 @@ def issue_order_invoice(
             "El resultado simulado solo aplica al terminal Mock.",
             400,
         )
-    return issue_real_invoice(
+    doc = issue_real_invoice(
         session,
         order,
         terminal=terminal,
@@ -793,6 +851,36 @@ def issue_order_invoice(
         reason=reason,
         audit_action=audit_action,
     )
+
+    # 主备切换：只有"确定没打出去"的连线失败才切备机。
+    # 超时/协议错误一律进 UNKNOWN 等人工核对——那台机器可能已经出票了，
+    # 这时换一台再打就是两张发票，比停机更糟。
+    if doc.status == FISCAL_STATUS_FAILED and (doc.error_code or "") == "CONNECTION":
+        standby = standby_terminal_for(
+            session,
+            workstation_id_of_request(),
+            exclude_id=terminal.id,
+        )
+        if standby is not None and standby.driver_key != DRIVER_MOCK:
+            log_action(
+                session,
+                actor,
+                actor_role,
+                "FISCAL_FAILOVER",
+                f"{terminal.code} sin conexión; se reintenta en {standby.code}",
+            )
+            session.commit()
+            doc = issue_real_invoice(
+                session,
+                order,
+                terminal=standby,
+                actor=actor,
+                actor_role=actor_role,
+                reason=reason,
+                audit_action=audit_action,
+            )
+
+    return doc
 
 
 def issue_real_invoice(

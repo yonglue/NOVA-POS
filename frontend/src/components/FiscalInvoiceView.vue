@@ -232,7 +232,7 @@
             </span>
           </div>
 
-          <div class="mt-3 grid gap-2 md:grid-cols-[1.2fr_1fr_1.2fr_auto]">
+          <div class="mt-3 grid gap-2 md:grid-cols-[1.1fr_0.9fr_1fr_1.1fr_auto]">
             <BaseInput
               v-model="bindingForm.terminal_id"
               :label="$tv('Caja (equipo)')"
@@ -240,6 +240,12 @@
               :placeholder="$tv('Se llena solo con esta caja')"
             />
             <BaseInput v-model="bindingForm.label" :label="$tv('Nombre')" size="sm" />
+            <BaseSelect
+              v-model="bindingForm.priority"
+              :label="$tv('Rol')"
+              :options="priorityOptions"
+              size="sm"
+            />
             <BaseSelect
               v-model="bindingForm.fiscal_terminal_id"
               :label="$tv('Terminal fiscal')"
@@ -271,6 +277,14 @@
               <template #cell-terminal_id="{ row }">
                 <span class="font-mono text-xs text-secondary">{{ row.terminal_id }}</span>
               </template>
+              <template #cell-priority="{ row }">
+                <span
+                  class="rounded-md px-2 py-0.5 text-[11px] font-black"
+                  :class="row.priority === 2 ? 'bg-surface text-secondary' : 'bg-primary/10 text-primary'"
+                >
+                  {{ row.priority === 2 ? $tv("Respaldo") : $tv("Principal") }}
+                </span>
+              </template>
               <template #cell-label="{ row }">
                 <span class="text-xs font-semibold text-primary">{{ row.label || "-" }}</span>
               </template>
@@ -291,7 +305,7 @@
                 <AppButton
                   variant="ghost"
                   size="xs"
-                  :data-testid="'fiscal-unbind-' + row.terminal_id"
+                  :data-testid="'fiscal-unbind-' + row.terminal_id + '-' + row.priority"
                   @click="removeBinding(row)"
                 >
                   {{ $tv("Desvincular") }}
@@ -602,7 +616,11 @@ const bindings = ref([]);
 const agents = ref([]);
 const probingAgent = ref("");
 const bindingSaving = ref(false);
-const bindingForm = ref({ terminal_id: "", label: "", fiscal_terminal_id: "" });
+const bindingForm = ref({ terminal_id: "", label: "", fiscal_terminal_id: "", priority: 1 });
+const priorityOptions = [
+  { value: 1, label: "Principal" },
+  { value: 2, label: "Respaldo" },
+];
 
 const defaultTerminal = computed(
   () => terminals.value.find((terminal) => terminal.is_default) || null,
@@ -652,6 +670,7 @@ const formatAgo = (iso) => {
 
 const bindingColumns = [
   { key: "terminal_id", label: "Caja (equipo)" },
+  { key: "priority", label: "Rol", align: "center" },
   { key: "label", label: "Nombre" },
   { key: "fiscal_terminal_code", label: "Terminal fiscal" },
   { key: "fiscal_terminal_status", label: "Estado", align: "center" },
@@ -918,6 +937,7 @@ const saveBinding = async () => {
         terminal_id: workstation,
         fiscal_terminal_id: fiscalId,
         label: bindingForm.value.label || "",
+        priority: Number(bindingForm.value.priority) || 1,
       }),
     });
     if (!res.ok) {
@@ -935,9 +955,11 @@ const saveBinding = async () => {
 
 const removeBinding = async (row) => {
   try {
-    const res = await apiFetch(`/api/fiscal/bindings/${encodeURIComponent(row.terminal_id)}`, {
-      method: "DELETE",
-    });
+    const query = row.priority ? `?priority=${row.priority}` : "";
+    const res = await apiFetch(
+      `/api/fiscal/bindings/${encodeURIComponent(row.terminal_id)}${query}`,
+      { method: "DELETE" },
+    );
     if (!res.ok) throw new Error("No se pudo desvincular");
     toast("Caja desvinculada", "success");
     await Promise.all([loadBindings(), loadMyTerminal()]);

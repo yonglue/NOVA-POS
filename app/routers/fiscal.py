@@ -103,11 +103,15 @@ class FiscalTerminalPayload(BaseModel):
 
 
 class FiscalBindingPayload(BaseModel):
-    """工位绑定：哪个机器码用哪台税控机。"""
+    """工位绑定：哪个机器码用哪台税控机。
+
+    priority 1 = 主机、2 = 备机；同一格位重复提交就是换机器。
+    """
 
     terminal_id: str = Field(min_length=1, max_length=64)
     fiscal_terminal_id: int = Field(ge=1)
     label: Optional[str] = Field(default=None, max_length=100)
+    priority: int = Field(default=1, ge=1, le=2)
 
 
 class FiscalAgentRegisterPayload(BaseModel):
@@ -309,6 +313,7 @@ def save_fiscal_binding(
             fiscal_terminal_id=payload.fiscal_terminal_id,
             label=payload.label or "",
             actor=actor.username,
+            priority=payload.priority,
         )
         terminal = get_terminal(session, row.fiscal_terminal_id)
         log_action(
@@ -327,6 +332,7 @@ def save_fiscal_binding(
         "status": "ok",
         "binding": {
             "terminal_id": row.terminal_id,
+            "priority": row.priority,
             "label": row.label,
             "fiscal_terminal_id": row.fiscal_terminal_id,
             "fiscal_terminal_code": terminal.code,
@@ -337,11 +343,12 @@ def save_fiscal_binding(
 @router.delete("/api/fiscal/bindings/{terminal_id}")
 def delete_fiscal_binding(
     terminal_id: str,
+    priority: Optional[int] = Query(default=None, ge=1, le=2),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("fiscal:manage")),
 ):
-    """解绑：该工位此后回落默认终端。"""
-    if not unbind_workstation(session, terminal_id):
+    """解绑：带 priority 只解那一格，不带就解掉整个工位（主+备）。"""
+    if not unbind_workstation(session, terminal_id, priority=priority):
         raise HTTPException(
             status_code=404,
             detail={"code": "BINDING_NOT_FOUND", "message": "Esa caja no tiene vínculo configurado."},
