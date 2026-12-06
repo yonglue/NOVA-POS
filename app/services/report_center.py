@@ -853,7 +853,11 @@ def collect_section(
     elif section == "expenses":
         expenses = session.exec(
             select(Expense)
-            .where(Expense.expense_date >= start.isoformat(), Expense.expense_date <= end.isoformat())
+            .where(
+                Expense.expense_date >= start.isoformat(),
+                Expense.expense_date <= end.isoformat(),
+                Expense.voided_at.is_(None),
+            )
             .order_by(Expense.expense_date.desc())
         ).all()
         for expense in expenses:

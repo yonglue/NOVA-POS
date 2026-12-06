@@ -205,6 +205,7 @@ def build_shift_audit(session: Session, shift: CashRegisterSession) -> dict:
 
     expenses = session.exec(
         select(Expense).where(
+            Expense.voided_at.is_(None),
             (Expense.shift_id == shift.id)
             | (Expense.created_at.between(lower_utc, upper_utc))
         )

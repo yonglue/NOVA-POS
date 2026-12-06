@@ -183,6 +183,42 @@ class RequireAnyPermission:
         return actor
 
 
+# ───────────────────────── 数据范围（scope）─────────────────────────
+# 功能权限回答「能不能进这个页面」，数据范围回答「进去之后看得见谁的数据」。
+# 三档：
+#   own   —— 只看自己经手的（收银员）
+#   store —— 看本店全部（店长 / 会计 / 仓管）
+#   all   —— 跨店（多门店上线前的管理员；单店时等同 store）
+DATA_SCOPE_OWN = "own"
+DATA_SCOPE_STORE = "store"
+DATA_SCOPE_ALL = "all"
+
+# 具备任一「看全店」权限 → store；管理员 → all；其余 → own。
+_STORE_SCOPE_PERMISSIONS = (
+    "sales:history_all",
+    "financial:view",
+    "shift:report",
+    "transactions:history",
+    "data:profit_view",
+    "users:manage",
+)
+
+
+def data_scope(actor: Actor) -> str:
+    """当前操作人的数据范围。"""
+    if actor.role in ("super_admin", "admin"):
+        return DATA_SCOPE_ALL
+    if actor.role in ("manager", "accountant"):
+        return DATA_SCOPE_STORE
+    if any(_has_permission(actor, permission) for permission in _STORE_SCOPE_PERMISSIONS):
+        return DATA_SCOPE_STORE
+    return DATA_SCOPE_OWN
+
+
+def scope_matches_store(actor: Actor) -> bool:
+    return data_scope(actor) in (DATA_SCOPE_STORE, DATA_SCOPE_ALL)
+
+
 def can_view_cost(actor: Actor) -> bool:
     """成本/进货价/库存成本/采购金额的字段级权限。"""
     return _has_permission(actor, "data:cost_view")

@@ -369,6 +369,7 @@ def compute_period_summary(
     if expense_window == "created_at":
         expense_stmt = select(Expense).where(
             Expense.created_at < end_utc,
+            Expense.voided_at.is_(None),
         )
         if shift_id is not None:
             expense_stmt = expense_stmt.where(
@@ -388,6 +389,7 @@ def compute_period_summary(
         expense_stmt = select(Expense).where(
             Expense.expense_date >= start_date,
             Expense.expense_date < end_date,
+            Expense.voided_at.is_(None),
         )
     expenses = session.exec(expense_stmt).all()
 

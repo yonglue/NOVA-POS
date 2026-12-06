@@ -37,7 +37,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 from app.schemas import ClientPaymentPayload
-from app.services.audit import log_action
+from app.services.audit import diff_fields, log_action
 import app.services.client_repayment as client_repay_service
 import app.services.shifts as shifts
 from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
@@ -632,6 +632,11 @@ def update_client(
         client_data.rif_or_cedula = rif_clean
 
     # 4. 更新数据
+    # 审计要回答「改了什么」：先拍一份会变的字段，改完再 diff。
+    tracked = ("name", "client_code", "store_name", "client_type", "discount_percent",
+               "phone", "address", "rif_or_cedula", "notes", "credit_limit", "payment_terms")
+    before_snapshot = {k: getattr(db_client, k, None) for k in tracked}
+
     db_client.name = client_data.name
     db_client.client_code = client_data.client_code  # 🌟 补上客户编号更新
     db_client.store_name = client_data.store_name 
@@ -649,12 +654,16 @@ def update_client(
     # 5. 保存并记录日志（同事务：审计失败则整个更新回滚）
     session.add(db_client)
     session.flush()
+    after_snapshot = {k: getattr(db_client, k, None) for k in tracked}
+    changed_before, changed_after = diff_fields(before_snapshot, after_snapshot)
     log_action(
         session=session, 
         username=actor.username, 
         role=actor.role, 
         action="UPDATE_CLIENT",
         details=f"Cliente actualizado: {db_client.name} (ID: {db_client.id})",
+        before=changed_before,
+        after=changed_after,
     )
     session.commit()
     session.refresh(db_client)

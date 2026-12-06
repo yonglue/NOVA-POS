@@ -832,9 +832,26 @@ const selectStaff = (row) => {
   detailDrawerVisible.value = true;
 };
 
+// 岗位预设以后端为准：前端本地那份只在前端先跑、接口没回来时兜底。
+// 两边不一致时（例如后端新加了一条 cashier 权限），以接口返回覆盖本地。
+const roleTemplates = ref({ ...ROLE_TEMPLATES });
+
+async function loadRoleTemplates() {
+  try {
+    const res = await apiFetch("/api/staff/role-templates");
+    if (!res.ok) return;
+    const payload = await res.json();
+    if (payload?.data && typeof payload.data === "object") {
+      roleTemplates.value = { ...ROLE_TEMPLATES, ...payload.data };
+    }
+  } catch (e) {
+    // 拉不到就用本地模板，不阻断建账号
+  }
+}
+
 /** 当前草稿是否与岗位模板不同 */
 const permissionsModified = computed(() => {
-  const template = new Set(ROLE_TEMPLATES[appliedRole.value] || []);
+  const template = new Set(roleTemplates.value[appliedRole.value] || []);
   const current = new Set(draft.value.permissions);
   if (template.size !== current.size) return true;
   for (const key of template) if (!current.has(key)) return true;
@@ -1037,7 +1054,7 @@ const toggleGroup = (groupPermissions) => {
 const applyRoleTemplate = (role) => {
   draft.value.role = role;
   appliedRole.value = role;
-  draft.value.permissions = [...(ROLE_TEMPLATES[role] || ROLE_TEMPLATES.staff)];
+  draft.value.permissions = [...(roleTemplates.value[role] || roleTemplates.value.staff)];
 };
 
 /** 手动改过权限时，切换岗位需要先确认，避免静默覆盖 */
@@ -1111,6 +1128,7 @@ const confirmDeleteStaff = async () => {
 };
 
 onMounted(() => {
+  loadRoleTemplates();
   fetchStaff();
 });
 

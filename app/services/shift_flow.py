@@ -119,7 +119,10 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
         )
 
     expenses = session.exec(
-        select(Expense).where(Expense.shift_id == shift.id)
+        select(Expense).where(
+            Expense.shift_id == shift.id,
+            Expense.voided_at.is_(None),
+        )
     ).all()
     for expense in expenses:
         time_text, sort_key = _display(expense.created_at, utc=True)

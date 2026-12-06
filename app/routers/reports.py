@@ -320,7 +320,10 @@ def get_financial_analytics(
     legacy_payroll = 0.0
     covered_ranges = posted_cost_ranges(session)
     legacy_rows = session.exec(
-        select(Expense).where(Expense.is_payroll_legacy == True)
+        select(Expense).where(
+            Expense.is_payroll_legacy == True,  # noqa: E712
+            Expense.voided_at.is_(None),
+        )
     ).all()
     for row in legacy_rows:
         if legacy_expense_covered(row.expense_date, covered_ranges):

@@ -96,7 +96,17 @@
             </span>
           </template>
           <template #cell-details="{ row: log }">
-            <span class="inline-block align-middle text-secondary max-w-[420px] truncate cursor-help" :title="formatAuditDetails(log.details)">{{ formatAuditDetails(log.details) }}</span>
+            <!-- 有前后值的行可点开详情：审计的价值在于「改成了什么」，不是一句摘要 -->
+            <button
+              type="button"
+              class="inline-flex max-w-[420px] items-center gap-1.5 text-left align-middle text-secondary transition-colors hover:text-accent"
+              :title="formatAuditDetails(log.details)"
+              :data-testid="`audit-open-${log.id}`"
+              @click="openLogDetail(log)"
+            >
+              <span class="truncate">{{ formatAuditDetails(log.details) }}</span>
+              <ChevronRight v-if="hasSnapshot(log)" :size="13" class="shrink-0 text-accent" />
+            </button>
           </template>
           <template #cell-created_at="{ row: log }">
             <span class="block font-mono text-muted leading-tight">
@@ -145,6 +155,63 @@
         </div>
       </template>
     </BaseModal>
+
+    <!-- 审计详情：变更前 / 变更后 -->
+    <SideDrawer
+      v-model:visible="detailVisible"
+      :title="tExt.detailTitle"
+      :icon="ShieldAlert"
+      width-class="max-w-[620px]"
+    >
+      <div v-if="detailLog" class="space-y-4 p-5">
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div class="rounded-lg border border-line/70 bg-surface-raised/50 px-3 py-2">
+            <div class="text-[10px] uppercase tracking-wide text-muted">{{ tExt.colUser }}</div>
+            <div class="mt-0.5 font-bold text-primary">{{ detailLog.username }}</div>
+          </div>
+          <div class="rounded-lg border border-line/70 bg-surface-raised/50 px-3 py-2">
+            <div class="text-[10px] uppercase tracking-wide text-muted">{{ tExt.colTime }}</div>
+            <div class="mt-0.5 font-mono text-primary">{{ detailLog.created_at }}</div>
+          </div>
+          <div class="rounded-lg border border-line/70 bg-surface-raised/50 px-3 py-2">
+            <div class="text-[10px] uppercase tracking-wide text-muted">{{ tExt.colAction }}</div>
+            <div class="mt-0.5 font-mono text-[11px] font-bold text-primary">
+              {{ detailLog.action }} · {{ getActionLabel(detailLog.action) }}
+            </div>
+          </div>
+          <div class="rounded-lg border border-line/70 bg-surface-raised/50 px-3 py-2">
+            <div class="text-[10px] uppercase tracking-wide text-muted">{{ tExt.colRole }}</div>
+            <div class="mt-0.5 font-bold text-primary">{{ getRoleLabel(detailLog.role) }}</div>
+          </div>
+        </div>
+
+        <div class="rounded-lg border border-line/70 px-3 py-2 text-xs leading-relaxed text-secondary">
+          {{ formatAuditDetails(detailLog.details) }}
+        </div>
+
+        <div v-if="detailRows.length" class="overflow-hidden rounded-lg border border-line/80">
+          <table class="w-full table-fixed text-xs">
+            <thead class="bg-surface-raised/60 text-[10px] uppercase tracking-wide text-muted">
+              <tr>
+                <th class="w-1/4 px-3 py-2 text-left font-bold">{{ tExt.fieldHeader }}</th>
+                <th class="w-[37.5%] px-3 py-2 text-left font-bold">{{ tExt.beforeHeader }}</th>
+                <th class="w-[37.5%] px-3 py-2 text-left font-bold">{{ tExt.afterHeader }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in detailRows" :key="row.field" class="border-t border-line/60 align-top">
+                <td class="px-3 py-2 font-mono text-[11px] text-muted">{{ row.field }}</td>
+                <td class="px-3 py-2 break-words text-secondary line-through decoration-danger/40">{{ row.before }}</td>
+                <td class="px-3 py-2 break-words font-semibold text-primary">{{ row.after }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-else class="rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs text-muted">
+          {{ tExt.noSnapshot }}
+        </div>
+      </div>
+    </SideDrawer>
   </div>
 </template>
 
@@ -164,12 +231,14 @@ import {
   Wallet,
   Edit3,
   ShieldAlert,
+  ChevronRight,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import PageHeader from "./ui/PageHeader.vue";
+import SideDrawer from "./SideDrawer.vue";
 
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
@@ -238,7 +307,9 @@ const actionOptions = [
   "DELETE_STAFF",
   "CREATE_EXPENSE",
   "UPDATE_EXPENSE",
+  "VOID_EXPENSE",
   "DELETE_EXPENSE",
+  "UPDATE_SUPPLIER",
   "UPDATE_SETTINGS",
   "UPDATE_BCV",
   "DB_CLEANUP",
@@ -276,6 +347,11 @@ const tExt = computed(() => {
     unknownAction: "Acción Desconocida",
     pageSuffix: "página",
     emptyExport: "No hay datos para exportar",
+    detailTitle: "Detalle de auditoría",
+    beforeHeader: "Antes",
+    afterHeader: "Después",
+    fieldHeader: "Campo",
+    noSnapshot: "Esta acción no registra cambios de campos (solo evento).",
   });
 });
 
@@ -639,6 +715,16 @@ const getActionLabel = (code) => {
       es: "Actualizar gasto",
       en: "Update Expense",
     },
+    VOID_EXPENSE: {
+      zh: "作废开支",
+      es: "Anular gasto",
+      en: "Void expense",
+    },
+    UPDATE_SUPPLIER: {
+      zh: "修改供应商",
+      es: "Actualizar proveedor",
+      en: "Update supplier",
+    },
     UPDATE_PARALELO: {
       zh: "更新平行汇率",
       es: "Actualizar tasa paralela",
@@ -714,6 +800,47 @@ const getRoleLabel = (role) => {
   };
   return labels[role] || role || "-";
 };
+
+// ── 变更前后 ───────────────────────────────────────────────
+const detailVisible = ref(false);
+const detailLog = ref(null);
+
+function parseSnapshot(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasSnapshot(log) {
+  return Boolean(parseSnapshot(log?.before_json) || parseSnapshot(log?.after_json));
+}
+
+function prettifyValue(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (Array.isArray(value)) return value.length ? value.join(", ") : "—";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+const detailRows = computed(() => {
+  const before = parseSnapshot(detailLog.value?.before_json) || {};
+  const after = parseSnapshot(detailLog.value?.after_json) || {};
+  const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  return fields.map((field) => ({
+    field,
+    before: prettifyValue(before[field]),
+    after: prettifyValue(after[field]),
+  }));
+});
+
+function openLogDetail(log) {
+  detailLog.value = log;
+  detailVisible.value = true;
+}
 
 const formatAuditDetails = (details) => {
   if (!details) return "";

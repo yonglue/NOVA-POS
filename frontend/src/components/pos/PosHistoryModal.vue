@@ -247,7 +247,24 @@
       </template>
 
       <template #footer>
-        <AppButton variant="secondary" size="lg" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
+        <div class="flex w-full items-center justify-between gap-3">
+          <span class="text-[11px] text-muted">
+            {{ (orders || []).length }} / {{ total || (orders || []).length }} {{ $tv("pedidos") }}
+          </span>
+          <div class="flex items-center gap-2">
+            <AppButton
+              v-if="hasMoreOrders"
+              variant="secondary"
+              size="lg"
+              data-testid="pos-history-load-more"
+              :disabled="loadingMore"
+              @click="$emit('load-more')"
+            >
+              {{ loadingMore ? $tv("Cargando…") : $tv("Cargar más") }}
+            </AppButton>
+            <AppButton variant="secondary" size="lg" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
+          </div>
+        </div>
       </template>
     </BaseModal>
 </template>
@@ -274,12 +291,19 @@ const statusSegments = computed(() => [
 const props = defineProps({
   visible: Boolean,
   orders: Array,
+  // 服务端分页：列表里只有已加载的那一页，total 是后端 X-Total-Count。
+  total: { type: Number, default: 0 },
+  loadingMore: { type: Boolean, default: false },
   canRefund: { type: Boolean, default: true },
   mode: { type: String, default: "detal" },
   fiscalModeEnabled: { type: Boolean, default: false },
   onlyFiscalDocuments: { type: Boolean, default: false },
 });
-const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "thermal-preview"]);
+const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "thermal-preview", "load-more"]);
+
+const hasMoreOrders = computed(
+  () => props.total > 0 && (props.orders?.length || 0) < props.total,
+);
 
 const isWholesale = computed(() => props.mode === "wholesale");
 

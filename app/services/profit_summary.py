@@ -165,6 +165,7 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         select(Expense)
         .where(Expense.expense_date >= start.isoformat())
         .where(Expense.expense_date <= end.isoformat())
+        .where(Expense.voided_at.is_(None))
         .where(Expense.is_payroll_legacy == False)  # noqa: E712
     ).all():
         amount = float(expense.amount or 0.0)
@@ -179,6 +180,7 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         select(Expense)
         .where(Expense.expense_date >= start.isoformat())
         .where(Expense.expense_date <= end.isoformat())
+        .where(Expense.voided_at.is_(None))
         .where(Expense.is_payroll_legacy == True)  # noqa: E712
     ).all():
         if legacy_expense_covered(expense.expense_date, covered_ranges):

@@ -8,8 +8,8 @@ from datetime import datetime, timedelta
 from typing import Optional
 from decimal import Decimal, ROUND_HALF_UP
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import FileResponse
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -24,7 +24,14 @@ from app.services.idempotency import (
     replay_or_conflict,
 )
 from app.services.search import order_search_clauses
-from app.deps import Actor, RequireAnyPermission, RequirePermission, has_permission
+from app.deps import (
+    DATA_SCOPE_OWN,
+    Actor,
+    RequireAnyPermission,
+    RequirePermission,
+    data_scope,
+    has_permission,
+)
 from app.models import (
     Product,
     CashMovement,
@@ -696,6 +703,8 @@ def get_pos_orders(
     sales_channel: Optional[str] = None,
     include_fiscal: bool = False,
     limit: int = Query(200, description="返回条数限制"),
+    offset: int = Query(0, ge=0, description="跳过条数，用于翻页"),
+    response: Response = None,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access"))
 ):
@@ -726,8 +735,15 @@ def get_pos_orders(
         if clauses:
             stmt = stmt.where(and_(*clauses))
     else:
-        # 如果没有搜索词，才限制条数（防止首屏加载 5000 条卡死）
-        stmt = stmt.limit(limit)
+        # 无搜索词时才分页：搜索走「返回全部匹配」，避免结果被页边界截断。
+        # X-Total-Count 让前端知道还有多少页，不用靠「返回不足 limit 条」猜。
+        total = session.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
+        # 兜底：有的内部调用/测试直接以函数方式调用本路由，不经过 FastAPI 参数解析，
+        # offset 会保持默认的 Query 对象。类型不对就按第一页处理。
+        page_offset = offset if isinstance(offset, int) else 0
+        if response is not None and hasattr(response, "headers"):
+            response.headers["X-Total-Count"] = str(int(total or 0))
+        stmt = stmt.offset(page_offset).limit(limit)
 
     if date:
         try:
@@ -1996,6 +2012,9 @@ def list_shifts(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
+    limit: int = Query(500, ge=1, le=1000, description="返回条数限制"),
+    offset: int = Query(0, ge=0, description="跳过条数，用于翻页"),
+    response: Response = None,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
@@ -2019,7 +2038,24 @@ def list_shifts(
         )
     if status:
         query = query.where(CashRegisterSession.status == status.upper())
-    return session.exec(query.limit(500)).all()
+
+    # 收银员有 shift:manage（能开关自己的班）但没有 shift:report（不该看别人点钞）。
+    # 以前这个判断漏了：只要有 shift:manage 就能翻全店班次和每班现金差异。
+    if not has_permission(actor, "shift:report") and data_scope(actor) == DATA_SCOPE_OWN:
+        query = query.where(
+            or_(
+                CashRegisterSession.opened_by == actor.username,
+                CashRegisterSession.closed_by == actor.username,
+            )
+        )
+
+    total = session.exec(
+        select(func.count()).select_from(query.order_by(None).subquery())
+    ).one()
+    page_offset = offset if isinstance(offset, int) else 0
+    if response is not None and hasattr(response, "headers"):
+        response.headers["X-Total-Count"] = str(int(total or 0))
+    return session.exec(query.offset(page_offset).limit(limit)).all()
 
 
 @router.get("/api/pos/shifts/mine")

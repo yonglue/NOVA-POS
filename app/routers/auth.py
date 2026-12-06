@@ -28,7 +28,7 @@ from app.security import (
     needs_rehash,
     verify_password,
 )
-from app.services.audit import log_action
+from app.services.audit import diff_fields, log_action
 from app.services.employees import ensure_employee_for_user
 from app.services.ratelimit import login_limiter, reset_pin_limiter
 
@@ -244,6 +244,16 @@ def get_current_me(
     }
 
 
+@router.get("/api/staff/role-templates")
+def get_role_templates(
+    actor: Actor = Depends(RequirePermission("users:manage")),
+):
+    """岗位预设权限（后端单一真源），前端新建员工时据此打勾。"""
+    from app.services.role_templates import ROLE_TEMPLATES
+
+    return {"data": ROLE_TEMPLATES}
+
+
 @router.get("/api/staff")
 def get_staff_list(
     actor: Actor = Depends(RequirePermission("users:manage")),
@@ -368,6 +378,13 @@ def update_staff(
 
     _validate_staff_grants(actor, next_role, next_permissions)
 
+    # 权限/角色变更必须留痕：审计里只说「修改了员工」等于没说。
+    before_role = staff.role
+    try:
+        before_permissions = json.loads(staff.permissions_json or "[]")
+    except Exception:
+        before_permissions = []
+
     if "role" in payload:
         staff.role = next_role
 
@@ -387,10 +404,25 @@ def update_staff(
         staff.token_version = (getattr(staff, "token_version", 0) or 0) + 1
 
     session.add(staff)
+    before_snapshot = {
+        "role": before_role,
+        "permissions": before_permissions,
+    }
+    after_snapshot = {
+        "role": staff.role,
+        "permissions": next_permissions,
+    }
+    if payload.get("password"):
+        # 只记「改过」，绝不落明文或哈希。
+        before_snapshot["password"] = "(sin cambios)"
+        after_snapshot["password"] = "(actualizada)"
+    changed_before, changed_after = diff_fields(before_snapshot, after_snapshot)
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="UPDATE_STAFF",
         details=f"Empleado modificado: {staff.username} (ID: {staff_id})",
+        before=changed_before,
+        after=changed_after,
     )
     session.commit()
     return {"status": "success", "message": "Empleado actualizado correctamente"}

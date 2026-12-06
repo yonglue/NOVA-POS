@@ -165,9 +165,10 @@
         <template #cell-action="{ row: item }">
           <div @click.stop>
             <ActionButton
-              icon="Trash2"
+              icon="XCircle"
               color="rose"
-              :tooltip="t.common.delete"
+              :tooltip="$tv('Anular')"
+              :data-testid="`void-expense-${item.id}`"
               @click="confirmDelete(item)"
             />
           </div>
@@ -261,7 +262,7 @@
             {{ $tv("Editar") }}
           </AppButton>
           <AppButton variant="danger" size="lg" class="flex-1" write-action @click="confirmDelete(currentExpense)">
-            {{ $tv("Eliminar") }}
+            {{ $tv("Anular") }}
           </AppButton>
         </div>
       </div>
@@ -403,17 +404,46 @@
       </div>
     </SideDrawer>
 
-    <ConfirmDialog
+    <!-- 作废：必须写原因。记录留着，钱从汇总里回滚。 -->
+    <BaseModal
       :visible="isDeleteVisible"
-      :title="tExt.deleteTitle"
-      :message="$tv('¿Eliminar este gasto? Esta acción no se puede deshacer y el monto desaparecerá de los reportes.')"
-      :confirm-text="t.common.delete"
-      :cancel-text="t.common.cancel"
-      :is-danger="true"
-      write-action
-      @cancel="isDeleteVisible = false"
-      @confirm="executeDelete"
-    />
+      :title="$tv('Anular gasto')"
+      size="standard"
+      @update:visible="isDeleteVisible = $event"
+      @close="isDeleteVisible = false"
+    >
+      <div class="space-y-4 p-6">
+        <p class="text-xs leading-relaxed text-secondary">
+          {{ $tv("El gasto no se borra: queda registrado como anulado y deja de contar en caja, utilidad y reportes.") }}
+        </p>
+        <div>
+          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Motivo de anulación") }} *</label>
+          <BaseInput
+            v-model="voidReason"
+            data-testid="expense-void-reason"
+            :placeholder="$tv('Ej.: cargado dos veces')"
+            maxlength="255"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="isDeleteVisible = false">
+            {{ t.common.cancel }}
+          </AppButton>
+          <AppButton
+            variant="danger"
+            size="md"
+            write-action
+            data-testid="expense-void-confirm"
+            :disabled="voidReason.trim().length < 3 || isVoiding"
+            @click="executeDelete"
+          >
+            {{ isVoiding ? $tv("Anulando…") : $tv("Anular") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
@@ -429,7 +459,7 @@ import BaseInput from "./ui/BaseInput.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
-import ConfirmDialog from "./ConfirmDialog.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import SideDrawer from "./SideDrawer.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 
@@ -787,23 +817,39 @@ const saveExpense = async () => {
   }
 };
 
-// ==================== 删除 ====================
+// ==================== 作废 ====================
 const isDeleteVisible = ref(false);
 const deleteTargetId = ref(null);
+const voidReason = ref("");
+const isVoiding = ref(false);
 
 const confirmDelete = (item) => {
   const id = typeof item === "object" ? item?.id : item;
   if (!id) return;
   deleteTargetId.value = id;
+  voidReason.value = "";
   isDeleteVisible.value = true;
 };
 
 const executeDelete = async () => {
-  if (!deleteTargetId.value) return;
+  if (!deleteTargetId.value || isVoiding.value) return;
+  if (voidReason.value.trim().length < 3) return;
+  isVoiding.value = true;
   try {
-    const res = await apiFetch(`/api/expenses/${deleteTargetId.value}`, { method: "DELETE" });
+    const res = await apiFetch(`/api/expenses/${deleteTargetId.value}/void`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: voidReason.value.trim() }),
+    });
     if (res.ok) {
-      showToast(tExt.value.toastDeleted, "success");
+      const payload = await res.json();
+      // 班次还开着 → 抽屉立刻回滚；已关班 → 只改财务口径，不篡改历史签字。
+      showToast(
+        payload.shift_open
+          ? localize("Gasto anulado; la caja del turno se actualizó")
+          : localize("Gasto anulado"),
+        "success",
+      );
       fetchExpenses();
       if (currentExpense.value?.id === deleteTargetId.value) closeDrawer();
     } else {
@@ -812,6 +858,7 @@ const executeDelete = async () => {
   } catch (e) {
     console.error(e);
   } finally {
+    isVoiding.value = false;
     isDeleteVisible.value = false;
     deleteTargetId.value = null;
   }

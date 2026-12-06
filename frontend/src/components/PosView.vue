@@ -222,10 +222,13 @@
     <PosHistoryModal
       :visible="historyModalVisible"
       :orders="completedOrders"
+      :total="ordersTotal"
+      :loadingMore="ordersLoadingMore"
       :canRefund="canRefundOrders"
       :mode="historyPrintMode"
       :fiscalModeEnabled="isFiscalMode"
       @close="historyModalVisible = false"
+      @load-more="fetchCompletedOrders({ append: true })"
       @preview="printA4Pdf"
       @reprint="printA4Pdf"
       @thermal-preview="previewOrderTicket"
@@ -2036,19 +2039,40 @@ const deleteHeldOrder = async (id) => {
   fetchHeldOrders();
 };
 
-const fetchCompletedOrders = async () => {
+// 历史小票分页：以前硬顶 200 条，第 201 单之后就永远翻不到。
+const ORDERS_PAGE_SIZE = 50;
+const ordersTotal = ref(0);
+const ordersLoadingMore = ref(false);
+
+const fetchCompletedOrders = async ({ append = false } = {}) => {
   if (!props.canViewSalesHistory) return;
+  if (append) {
+    if (ordersLoadingMore.value) return;
+    if (completedOrders.value.length >= ordersTotal.value) return;
+    ordersLoadingMore.value = true;
+  }
   try {
     const channel = isFiscalCheckout.value ? "fiscal" : props.mode;
-    const params = new URLSearchParams({ sales_channel: channel, limit: "200" });
+    const offset = append ? completedOrders.value.length : 0;
+    const params = new URLSearchParams({
+      sales_channel: channel,
+      limit: String(ORDERS_PAGE_SIZE),
+      offset: String(offset),
+    });
     if (channel !== "fiscal") params.set("include_fiscal", "true");
     const res = await apiFetch(`/api/pos/orders?${params.toString()}`);
     if (!res.ok) return;
+    const totalHeader = Number(res.headers.get("X-Total-Count") || 0);
+    ordersTotal.value = Number.isFinite(totalHeader) ? totalHeader : 0;
     const ordersData = await res.json();
-    completedOrders.value = ordersData;
+    completedOrders.value = append
+      ? [...completedOrders.value, ...ordersData]
+      : ordersData;
 
   } catch (e) {
     console.error(e);
+  } finally {
+    ordersLoadingMore.value = false;
   }
 };
 

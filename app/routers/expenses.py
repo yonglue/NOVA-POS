@@ -1,7 +1,7 @@
 """日常开支管理 (Gastos)"""
 
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import unicodedata
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.i18n import t
@@ -11,7 +11,7 @@ from sqlmodel import Session, select, desc
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import Expense, _VENEZUELA_TZ
-from app.services.audit import log_action
+from app.services.audit import diff_fields, log_action
 import app.services.shifts as shifts
 
 router = APIRouter(tags=["日常开支"])
@@ -76,11 +76,17 @@ def get_expenses(
     month: Optional[str] = Query(None, description="按月份过滤，格式 YYYY-MM"),
     start_date: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
     end_date: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD（含当天）"),
+    include_voided: bool = Query(False, description="包含已作废（默认只看有效）"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("financial:view"))
 ):
-    """获取开支列表，可按月份筛选"""
+    """获取开支列表，可按月份筛选。
+
+    默认只返回有效记录：作废的钱不算支出，列表里也不该混进来。
+    """
     query = select(Expense).order_by(desc(Expense.expense_date), desc(Expense.id))
+    if not include_voided:
+        query = query.where(Expense.voided_at.is_(None))
     
     if month:
         # 简单的字符串匹配，假设 expense_date 格式为 YYYY-MM-DD
@@ -141,6 +147,10 @@ def update_expense(
     if _is_salary_category(payload.category) and not _is_salary_category(expense.category):
         _reject_salary_category(payload.category)
 
+    tracked = ("category", "description", "amount", "currency", "exchange_rate",
+               "payment_method", "expense_date", "shift_id")
+    before_snapshot = {k: getattr(expense, k, None) for k in tracked}
+
     data = payload.model_dump()
     pay_from_shift = data.pop("pay_from_shift", None)
     for key, value in data.items():
@@ -155,18 +165,92 @@ def update_expense(
         expense.is_payroll_legacy = False
     
     session.add(expense)
+    session.flush()
+    after_snapshot = {k: getattr(expense, k, None) for k in tracked}
+    changed_before, changed_after = diff_fields(before_snapshot, after_snapshot)
 
     log_action(
         session=session,
         username=actor.username,
         role=actor.role,
         action="UPDATE_EXPENSE",
-        details=f"Gasto actualizado (ID:{expense_id}): {payload.category} - {payload.amount}"
+        details=f"Gasto actualizado (ID:{expense_id}): {payload.category} - {payload.amount}",
+        before=changed_before,
+        after=changed_after,
     )
     session.commit()
     session.refresh(expense)
 
     return {"status": "success", "data": expense}
+
+
+class ExpenseVoidPayload(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=255)
+
+
+def _shift_is_open(session: Session, shift_id: Optional[int]) -> bool:
+    if not shift_id:
+        return False
+    from app.models import CashRegisterSession
+
+    shift = session.get(CashRegisterSession, shift_id)
+    return bool(shift and shift.status == "OPEN")
+
+
+def _void_expense(session: Session, actor: Actor, expense: Expense, reason: str) -> dict:
+    """作废一条开支：打标记、留审计、回报抽屉影响。"""
+    if expense.voided_at is not None:
+        raise HTTPException(status_code=409, detail=t("EXPENSE_ALREADY_VOIDED"))
+
+    shift_open = _shift_is_open(session, expense.shift_id)
+    expense.voided_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    expense.voided_by = actor.username
+    expense.void_reason = reason
+    session.add(expense)
+    session.flush()
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="VOID_EXPENSE",
+        details=(
+            f"Gasto anulado (ID:{expense.id}): {expense.category} - "
+            f"{expense.amount} {expense.currency}; motivo: {reason}"
+        ),
+        before={"voided": False},
+        after={
+            "voided": True,
+            "voided_by": actor.username,
+            "void_reason": reason,
+            "amount": expense.amount,
+            "currency": expense.currency,
+        },
+    )
+    session.commit()
+    session.refresh(expense)
+    return {
+        "status": "success",
+        "data": expense,
+        # 抽屉是否已经真的回滚，取决于原班次还开着没有：
+        # 开着 → 汇总实时重算，现金立刻恢复；已关 → 历史签字不改，只在财务口径修正。
+        "shift_open": shift_open,
+        "shift_id": expense.shift_id,
+    }
+
+
+@router.post("/api/expenses/{expense_id}/void")
+def void_expense(
+    expense_id: int,
+    payload: ExpenseVoidPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("financial:manage"))
+):
+    """作废开支（保留记录，汇总口径回滚）。"""
+    expense = session.get(Expense, expense_id)
+    if not expense:
+        raise HTTPException(status_code=404, detail=t("EXPENSE_NOT_FOUND"))
+    return _void_expense(session, actor, expense, payload.reason.strip())
 
 
 @router.delete("/api/expenses/{expense_id}")
@@ -175,20 +259,11 @@ def delete_expense(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("financial:manage"))
 ):
-    """删除日常开支"""
+    """删除日常开支（保留旧接口：改为作废，不再物理删除）。
+
+    老前端还挂着这个按钮，行为直接换成作废，避免「点一下钱没了还查不到」。
+    """
     expense = session.get(Expense, expense_id)
     if not expense:
         raise HTTPException(status_code=404, detail=t("EXPENSE_NOT_FOUND"))
-
-    session.delete(expense)
-
-    log_action(
-        session=session,
-        username=actor.username,
-        role=actor.role,
-        action="DELETE_EXPENSE",
-        details=f"Gasto eliminado (ID:{expense_id}): {expense.category} - {expense.amount}"
-    )
-    session.commit()
-
-    return {"status": "success"}
+    return _void_expense(session, actor, expense, "Eliminado desde el listado")

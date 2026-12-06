@@ -555,6 +555,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '开支记录不存在',
         "en": 'Expense record not found',
     },
+    'EXPENSE_ALREADY_VOIDED': {
+        "es": 'Este gasto ya está anulado',
+        "zh": '该开支已作废',
+        "en": 'This expense is already voided',
+    },
     'CLIENT_PHONE_FORMAT': {
         "es": 'Formato de teléfono inválido: solo dígitos, + y guiones, longitud 8-15',
         "zh": '电话格式无效：只能是数字、+ 和连字符，长度 8-15',

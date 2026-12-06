@@ -662,6 +662,14 @@ class Expense(SQLModel, table=True):
     # 和 expense_date（业务归属日）语义不同，见 docs/ARCHITECTURE.md「时区三口径」（Expense 双字段）。
     created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
+    # 作废：财务上「这笔不算数」，但记录必须留着。
+    # 不用 DELETE —— 删掉之后没法回答「上周那笔 300 刀去哪了」。
+    # 所有汇总（班次抽屉、利润、报表）都按 voided_at IS NULL 过滤，
+    # 因此作废即回滚；已关班的现金差异不重写，历史签字不篡改。
+    voided_at: Optional[NaiveDatetime] = Field(default=None, index=True)
+    voided_by: Optional[str] = Field(default=None, max_length=50)
+    void_reason: Optional[str] = Field(default=None, max_length=255)
+
 
 class HeldOrder(SQLModel, table=True):
     __tablename__ = "held_orders"
@@ -1459,6 +1467,11 @@ class AuditLog(SQLModel, table=True):
     role: str = Field(default="staff")
     action: str
     details: str
+    # 编辑类操作的结构化快照（JSON 文本）。只存被改动的字段，不存整行：
+    # 审计要回答「改了什么」，不是「原来整行长什么样」，也避免把密码哈希、
+    # 成本价这类敏感字段顺带写进审计表。
+    before_json: Optional[str] = Field(default=None, sa_column=Column(Text))
+    after_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     ip_address: Optional[str] = Field(default=None)
     created_at: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
