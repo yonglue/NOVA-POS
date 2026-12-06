@@ -543,6 +543,10 @@ def create_pos_order(
             client_ref=(payload.client_ref or "").strip() or None,
             client_rif=client_rif or None,
             shift_id=shift.id,
+            # 归属与钱箱解耦：terminal_id / business_date 始终落库，
+            # 班次只记现金抽屉，不承担"这单是谁在哪台机开的"。
+            terminal_id=current_terminal_id(),
+            business_date=business_today().strftime("%Y-%m-%d"),
         )
         session.add(new_order)
         session.flush() # 获取 new_order.id
@@ -1293,6 +1297,80 @@ def _daily_cash_payload(
         "stale": stale,
         "created": created,
         "blind": bool(blind and not closed),
+    }
+
+
+@router.get("/api/pos/terminal-day")
+def get_terminal_day_settlement(
+    business_date: Optional[str] = Query(None),
+    terminal_id: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    """某终端某营业日的终端日结（只读）。
+
+    不给 business_date 就取今天；不给 terminal_id 就取当前终端。
+    没有班次时返回 settled=False，不伪造空行。
+    """
+    import app.services.daily_settlement as daily_settlement
+
+    day = (business_date or "").strip() or business_today().strftime("%Y-%m-%d")
+    terminal = (terminal_id or "").strip() or current_terminal_id()
+    row = session.exec(
+        select(daily_settlement.CashDailySettlement).where(
+            daily_settlement.CashDailySettlement.business_date == day,
+            daily_settlement.CashDailySettlement.terminal_id == terminal,
+        )
+    ).first()
+    orders = daily_settlement.order_totals_for_terminal_day(session, day, terminal)
+    if row is None:
+        return {
+            "business_date": day,
+            "terminal_id": terminal,
+            "settled": False,
+            "orders": orders,
+        }
+    return {
+        "business_date": row.business_date,
+        "terminal_id": row.terminal_id,
+        "terminal_label": row.terminal_label,
+        "settled": True,
+        "expected_usd": row.expected_usd,
+        "expected_bs": row.expected_bs,
+        "counted_usd": row.counted_usd,
+        "counted_bs": row.counted_bs,
+        "difference_usd": row.difference_usd,
+        "difference_bs": row.difference_bs,
+        "shift_count": row.shift_count,
+        "status": row.status,
+        "orders": orders,
+    }
+
+
+@router.post("/api/pos/terminal-day/rebuild")
+def rebuild_terminal_day_settlement(
+    payload: dict,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员手动重算终端日结（历史数据补算用，幂等）。"""
+    import app.services.daily_settlement as daily_settlement
+
+    day = str(payload.get("business_date") or "").strip()
+    terminal = str(payload.get("terminal_id") or "").strip() or current_terminal_id()
+    if not day:
+        raise HTTPException(status_code=400, detail="Falta la fecha de negocio")
+    row = daily_settlement.rebuild_terminal_day(session, day, terminal)
+    session.commit()
+    if row is None:
+        return {"status": "no_shifts", "business_date": day, "terminal_id": terminal}
+    return {
+        "status": "ok",
+        "business_date": row.business_date,
+        "terminal_id": row.terminal_id,
+        "shift_count": row.shift_count,
+        "difference_usd": row.difference_usd,
+        "difference_bs": row.difference_bs,
     }
 
 

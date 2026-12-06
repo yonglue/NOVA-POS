@@ -394,7 +394,13 @@ class Order(SQLModel, table=True):
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     )
     # 班次归属。旧单/导入单为空，班次汇总仍按时间窗口兜底。
+    # 班次只管现金：不涉现金的单不挂 shift_id，但一定有 terminal_id 与 business_date。
     shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
+    # 交易归属三件套之二：终端 + 营业日。
+    # 终端号来自请求头 X-Terminal-Id（旧客户端为空串，等同单终端）；
+    # business_date 是委内瑞拉时区的营业日，历史数据由迁移按 created_at 回填。
+    terminal_id: str = Field(default="", max_length=64, index=True)
+    business_date: str = Field(default="", max_length=10, index=True)
 
     items: List["OrderItem"] = Relationship(
         back_populates="order",

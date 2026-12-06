@@ -6,6 +6,7 @@ POS 第一笔交易会兜底自动开本人的班，
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -26,6 +27,8 @@ from app.models import (
 from app.services import fx
 from app.services.shift_summary import compute_period_summary
 from app.terminal import current_terminal_id, current_terminal_label
+
+logger = logging.getLogger(__name__)
 
 TIME_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M")
 
@@ -676,6 +679,18 @@ def close_shift(
         raise
 
     summary["difference_usd"] = round(difference_usd, 2)
+
+    # 终端日结：关班成功后按「营业日 + 终端」重算当天那一行（幂等）。
+    # 失败不能回滚已完成的关班——日结是派生数据，下次关班或手动重算会补上。
+    try:
+        from app.services.daily_settlement import rebuild_terminal_day
+
+        day = (shift.opened_at or "")[:10]
+        if day:
+            rebuild_terminal_day(session, day, shift.terminal_id or "")
+    except Exception:
+        logger.exception("终端日结重算失败 shift_id=%s", shift.id)
+
     return shift, summary
 
 
@@ -773,4 +788,13 @@ def close_cash_shift(
         "actual_bs": round(actual["cashBs"], 2),
         "difference_usd": difference_usd,
     }
+    try:
+        from app.services.daily_settlement import rebuild_terminal_day
+
+        day = (shift.opened_at or "")[:10]
+        if day:
+            rebuild_terminal_day(session, day, shift.terminal_id or "")
+    except Exception:
+        logger.exception("终端日结重算失败 shift_id=%s", shift.id)
+
     return shift, summary

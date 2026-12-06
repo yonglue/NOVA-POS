@@ -51,6 +51,8 @@ def build_client_opening_order(
         payment_status="PAID" if amount <= 0 else "UNPAID",
         due_date=_due_datetime(opening_date, payment_terms),
         created_at=dt,
+        # 期初不是收银动作，不挂终端；但营业日必须落，否则按日汇总会漏。
+        business_date=opening_date.strftime("%Y-%m-%d"),
     )
 
 
@@ -80,6 +82,7 @@ def update_client_opening_order(
     order.payment_status = "PAID" if amount <= 0 else "UNPAID"
     order.due_date = _due_datetime(opening_date, payment_terms)
     order.created_at = opening_datetime(opening_date)
+    order.business_date = opening_date.strftime("%Y-%m-%d")
 
 
 def build_supplier_opening_po(
