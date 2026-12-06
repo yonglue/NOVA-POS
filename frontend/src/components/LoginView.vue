@@ -2,6 +2,12 @@
   <div
     class="min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto flex items-start md:items-center justify-center bg-[#F7F9FC] p-4 py-8 md:py-4"
   >
+    <!-- 无边框窗口的拖动把手：只在登录页存在，进系统后自动消失 -->
+    <div
+      class="fixed top-0 left-0 right-0 h-8 cursor-move z-20"
+      data-testid="login-drag-bar"
+      @mousedown="startWindowDrag"
+    ></div>
     <div class="w-full max-w-[420px] z-10 relative">
       <div
         class="w-full bg-white border border-[#EAECF0] rounded-2xl px-7 py-9 sm:px-9 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_18px_40px_-18px_rgba(16,24,40,0.18)]"
@@ -263,7 +269,7 @@
 
 <script setup>
 import { readApiError } from "../utils/api";
-import { ref, onMounted, computed } from "vue";
+import { ref, onMounted, onBeforeUnmount, computed } from "vue";
 import { Rocket, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe, X } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
@@ -308,10 +314,31 @@ const passwordInputRef = ref(null);
 const setupUsernameRef = ref(null);
 const setupPasswordRef = ref(null);
 
+// 桌面窗口无边框：没有标题栏和 X，ESC 是唯一退出入口（浏览器里无 pywebview 时无效）。
+const onKeydown = (event) => {
+  if (event.key !== "Escape") return;
+  if (!window.pywebview?.api?.quit_app) return;
+  // 忘记密码弹窗开着时，ESC 先关弹窗，别把整个程序关掉
+  if (resetModalVisible.value) return;
+  event.preventDefault();
+  window.pywebview.api.quit_app();
+};
+
+// 无边框窗口靠顶部这条拖拽带移动，交给 Win32 自己拖
+const startWindowDrag = (event) => {
+  if (event.button !== 0) return;
+  window.pywebview?.api?.drag_window?.();
+};
+
 onMounted(async () => {
   loadAppVersion();
+  window.addEventListener("keydown", onKeydown);
   needsSetup.value = await checkSetupStatus();
   isChecking.value = false;
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onKeydown);
 });
 
 const handleLoginWrapper = async () => {

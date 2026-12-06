@@ -1211,6 +1211,15 @@ const maximizeDesktopWindow = async () => {
   }
 };
 
+// 退出登录：桌面窗口收回登录卡片大小，否则登录页会摊在一整块大屏上
+const restoreLoginWindow = async () => {
+  try {
+    await window.pywebview?.api?.restore_login_window?.();
+  } catch (e) {
+    // 浏览器里没有 pywebview，忽略
+  }
+};
+
 watch(isLoggedIn, (newVal) => {
   if (newVal) {
     maximizeDesktopWindow();
@@ -1219,6 +1228,7 @@ watch(isLoggedIn, (newVal) => {
     refreshAll();
   } else {
     activeTab.value = "dashboard";
+    restoreLoginWindow();
   }
 });
 

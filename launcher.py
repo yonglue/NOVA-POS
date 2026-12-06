@@ -12,6 +12,7 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, 'w', encoding='utf-8')
 import logging
+import random
 import threading
 import time
 from pathlib import Path
@@ -95,9 +96,12 @@ def _resolve_port() -> int:
         return 8000
 
 
-SPLASH_MIN_SECONDS = 1.2   # 再快也要看满这么久，避免一闪而过像故障
+SPLASH_MIN_SECONDS = 1.2   # 兜底：任何情况下启动页至少留这么久
+SPLASH_HOLD_RANGE = (2.0, 3.0)  # 启动动画随机停留 2–3 秒，然后再弹登录框
 SPLASH_MAX_SECONDS = 15.0  # 页面一直没就绪也别让启动页挡着
 SPLASH_WIDTH = 520         # 与登录卡片同宽；高度按图片比例算
+WINDOW_TITLE = "NOVA POS - Punto de Venta"
+LOGIN_WIDTH, LOGIN_HEIGHT = 520, 760
 
 
 def _resource_root(base_dir: Path) -> Path:
@@ -212,6 +216,8 @@ def main():
     # 启动页先铺上：后端冷启动那几秒由它挡着，而不是等后端就绪了才出现
     splash = None
     splash_started_at = time.time()
+    splash_hold = random.uniform(*SPLASH_HOLD_RANGE)
+    logger.info("启动页计划停留 %.2f 秒", splash_hold)
     splash_file = _pick_splash_file(_base_dir)
     if splash_file is not None:
         ratio = (1080 / 1920) if "1920x1080" in splash_file.name else (760 / 1280)
@@ -257,26 +263,101 @@ def main():
         except Exception as exc:
             logger.warning("关闭启动页失败: %s", exc)
 
+    revealed = {"done": False}
+
     if splash is not None:
-        # 页面始终没就绪也不能让启动页一直挡着
-        threading.Timer(SPLASH_MAX_SECONDS, _close_splash).start()
+        def _force_close():
+            # 主窗还没亮就别销毁启动页，否则会有一段时间一个窗口都没有；
+            # 真卡死由 _boot 里的 60 秒超时负责报错退出。
+            if revealed["done"]:
+                _close_splash()
+            else:
+                logger.warning("启动页超时，但登录窗仍未显示，保留启动页")
+
+        threading.Timer(SPLASH_MAX_SECONDS, _force_close).start()
 
     # 前端"退出软件"走这里：只销毁窗口，不停后端服务
     _holders = {}
     state = {"started_local": False}
 
     class _DesktopBridge:
-        def maximize_window(self):
-            """登录成功后由前端调用：把小窗铺满屏幕。"""
-            win = _holders.get("window")
+        def drag_window(self):
+            """登录窗无边框，靠拖动顶部条移动窗口。
+
+            Win32 的 WM_NCLBUTTONDOWN + HTCAPTION 交给系统自己去拖，比在前端
+            算鼠标位移稳得多（不丢帧、不跟手差）。
+            """
+            if os.name != "nt":
+                return False
             try:
-                if win is not None:
-                    win.maximize()
-                    logger.info("主窗口已最大化")
-                    return True
+                import ctypes
+
+                user32 = ctypes.windll.user32
+                hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+                if not hwnd:
+                    return False
+                user32.ReleaseCapture()
+                user32.SendMessageW(hwnd, 0x00A1, 0x0002, 0)  # WM_NCLBUTTONDOWN, HTCAPTION
+                return True
             except Exception as exc:
-                logger.warning("最大化窗口失败: %s", exc)
-            return False
+                logger.warning("拖动窗口失败: %s", exc)
+                return False
+
+        def maximize_window(self):
+            """登录成功后由前端调用：铺满屏幕工作区。
+
+            无边框窗口用 win.maximize() 在 Windows 上会盖住任务栏，所以直接
+            按工作区（SystemParametersInfo SPI_GETWORKAREA）改尺寸和位置。
+            """
+            win = _holders.get("window")
+            if win is None:
+                return False
+            try:
+                if os.name == "nt":
+                    import ctypes
+
+                    class _RECT(ctypes.Structure):
+                        _fields_ = [
+                            ("left", ctypes.c_long),
+                            ("top", ctypes.c_long),
+                            ("right", ctypes.c_long),
+                            ("bottom", ctypes.c_long),
+                        ]
+
+                    rect = _RECT()
+                    if ctypes.windll.user32.SystemParametersInfoW(
+                        0x0030, 0, ctypes.byref(rect), 0
+                    ):
+                        win.resize(rect.right - rect.left, rect.bottom - rect.top)
+                        win.move(rect.left, rect.top)
+                    else:
+                        win.maximize()
+                else:
+                    win.maximize()
+                logger.info("主窗口已铺满屏幕")
+                return True
+            except Exception as exc:
+                logger.warning("铺满窗口失败: %s", exc)
+                return False
+
+        def restore_login_window(self):
+            """退出登录时回到登录卡片大小并重新居中。"""
+            win = _holders.get("window")
+            if win is None:
+                return False
+            try:
+                win.resize(LOGIN_WIDTH, LOGIN_HEIGHT)
+                if os.name == "nt":
+                    import ctypes
+
+                    sw = ctypes.windll.user32.GetSystemMetrics(0)
+                    sh = ctypes.windll.user32.GetSystemMetrics(1)
+                    win.move(max(0, (sw - LOGIN_WIDTH) // 2), max(0, (sh - LOGIN_HEIGHT) // 2))
+                logger.info("已回到登录卡片尺寸")
+                return True
+            except Exception as exc:
+                logger.warning("还原登录窗失败: %s", exc)
+                return False
 
         def quit_app(self):
             logger.info("收到前端退出软件请求，只关窗口")
@@ -290,17 +371,33 @@ def main():
 
     lock_js = _build_lock_js(lock)
 
-    def _on_main_loaded(*_args):
-        """主界面 loaded 才收启动页，最短 1.2 秒，避免一闪而过。
+    def _reveal_main():
+        """把建好但藏着的登录窗亮出来，然后再收启动页。
 
-        不在这里 sleep：loaded 的处理器是串行调用的，睡 1 秒会把后面的
+        顺序不能反：先销毁启动页会短暂一个窗口都没有，pywebview 会退化成
+        无窗口状态；先 show 再 destroy 才能无缝交接，用户看不到白屏。
+        """
+        win = _holders.get("window")
+        try:
+            if win is not None:
+                win.show()
+                logger.info("登录窗已显示")
+        except Exception as exc:
+            logger.warning("显示登录窗失败: %s", exc)
+        _close_splash()
+
+    def _on_main_loaded(*_args):
+        """页面 loaded 后先等启动动画走完随机时长，再露登录窗。
+
+        不在这里 sleep：loaded 的处理器是串行调用的，睡几秒会把后面的
         桌面锁定脚本一起拖慢。
         """
-        remaining = SPLASH_MIN_SECONDS - (time.time() - splash_started_at)
+        revealed["done"] = True
+        remaining = max(splash_hold, SPLASH_MIN_SECONDS) - (time.time() - splash_started_at)
         if remaining > 0:
-            threading.Timer(remaining, _close_splash).start()
+            threading.Timer(remaining, _reveal_main).start()
         else:
-            _close_splash()
+            _reveal_main()
 
     def _apply_lock():
         try:
@@ -337,10 +434,14 @@ def main():
         logger.info("后端就绪，正在打开窗口...")
         try:
             window = webview.create_window(
-                "NOVA POS - Punto de Venta",
+                WINDOW_TITLE,
                 f"http://{HOST}:{PORT}",
-                # 登录页只有一张卡片那么大；登录成功后前端调 maximize_window()
-                width=520, height=760, min_size=(480, 680), resizable=True,
+                # 登录页只有一张卡片那么大，且无边框：没有标题栏和 X，
+                # 按 ESC 退出（前端 LoginView 绑定）。建好先藏着，等
+                # _reveal_main() 把启动页换下去，避免先白屏后出内容。
+                width=520, height=760, min_size=(480, 680), resizable=False,
+                hidden=True, frameless=True, easy_drag=False, shadow=False,
+                background_color="#F7F9FC",
                 js_api=_DesktopBridge(),
             )
         except Exception as exc:
