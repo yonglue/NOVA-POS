@@ -4,33 +4,49 @@ import App from "./App.vue";
 import { localize } from "./composables/useI18n";
 import { useLicense } from "./composables/useLicense";
 
-// 直接挂载 App
-const app = createApp(App);
+// 客显窗口：不加载主界面、不要求登录，只跑一个只读大屏。
+// 用独立入口而不是在 App.vue 里 v-if，是因为副屏不该拉起整个后台
+// （侧栏、许可证轮询、Service Worker 注册都不需要）。
+const isDisplay = new URLSearchParams(window.location.search).get("display") === "1";
 
-// License 只读期：所有标记为 data-license-write 的按钮统一拦截并提示。
-// 导出/打印/查询/改密码/备份触发等白名单按钮不标记。
-const { readOnly, openReadOnlyNotice } = useLicense();
-document.addEventListener(
-  "click",
-  (event) => {
-    if (!readOnly.value) return;
-    const target = event.target?.closest?.("[data-license-write]");
-    if (!target) return;
-    event.preventDefault();
-    event.stopPropagation();
-    openReadOnlyNotice();
-  },
-  true,
-);
-// 兼容历史模板中的硬编码西班牙语文案：$tv("文案") 按当前语言翻译
-app.config.globalProperties.$tv = (text) => localize(text);
-app.mount("#app");
-
-// 注册 Service Worker (PWA 离线支持)
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      // 开发环境或没有 https 时静默失败即可
-    });
+if (isDisplay) {
+  import("./display/CustomerDisplayView.vue").then(({ default: CustomerDisplayView }) => {
+    const displayApp = createApp(CustomerDisplayView);
+    displayApp.config.globalProperties.$tv = (text) => localize(text);
+    displayApp.mount("#app");
   });
+} else {
+  mountMainApp();
+}
+
+function mountMainApp() {
+  const app = createApp(App);
+
+  // License 只读期：所有标记为 data-license-write 的按钮统一拦截并提示。
+  // 导出/打印/查询/改密码/备份触发等白名单按钮不标记。
+  const { readOnly, openReadOnlyNotice } = useLicense();
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (!readOnly.value) return;
+      const target = event.target?.closest?.("[data-license-write]");
+      if (!target) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openReadOnlyNotice();
+    },
+    true,
+  );
+  // 兼容历史模板中的硬编码西班牙语文案：$tv("文案") 按当前语言翻译
+  app.config.globalProperties.$tv = (text) => localize(text);
+  app.mount("#app");
+
+  // 注册 Service Worker (PWA 离线支持)
+  if (import.meta.env.PROD && "serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch(() => {
+        // 开发环境或没有 https 时静默失败即可
+      });
+    });
+  }
 }

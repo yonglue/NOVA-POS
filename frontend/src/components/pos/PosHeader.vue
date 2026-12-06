@@ -17,6 +17,7 @@ import {
   User,
   ChevronDown,
   Receipt,
+  Monitor,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { localize } from "../../composables/useI18n";
@@ -59,6 +60,8 @@ defineProps({
   shiftPendingFloat: { type: Boolean, default: false },
   allowModeSwitch: { type: Boolean, default: false },
   fiscalPendingCount: { type: Number, default: 0 },
+  // 客显按钮：只有收银台（detal/mayor/fiscal）需要，后台预览时关掉。
+  showDisplay: { type: Boolean, default: true },
 });
 
 defineEmits([
@@ -71,6 +74,7 @@ defineEmits([
   "open-shift",
   "open-help",
   "confirm-exit",
+  "open-display",
 ]);
 </script>
 
@@ -233,6 +237,20 @@ defineEmits([
           v-if="heldOrders.length"
           class="pointer-events-none absolute -left-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
         >{{ heldOrders.length > 9 ? '9+' : heldOrders.length }}</span>
+      </div>
+
+      <div v-if="showDisplay" class="relative">
+        <AppButton
+          variant="secondary"
+          size="sm"
+          class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          :icon="Monitor"
+          :tooltip="$tv('Abrir pantalla del cliente en el segundo monitor')"
+          data-testid="pos-display-btn"
+          @click="$emit('open-display')"
+        >
+          {{ $tv("Pantalla") }}
+        </AppButton>
       </div>
 
       <div v-if="showHistory" class="relative">

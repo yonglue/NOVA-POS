@@ -6,7 +6,7 @@ const backendPython = process.env.PW_BACKEND_PYTHON || '.venv/bin/python';
 export default defineConfig({
   globalSetup: './e2e/reportes-global-setup.js',
   testDir: './e2e',
-  testMatch: ["gastos-procurement-smoke.spec.js", "reports-batch3-smoke.spec.js", "batch4-data-layer-smoke.spec.js"],
+  testMatch: ["gastos-procurement-smoke.spec.js", "reports-batch3-smoke.spec.js", "batch4-data-layer-smoke.spec.js", "display-smoke.spec.js", "display-link.spec.js"],
   fullyParallel: false,
   workers: 1,
   retries: 0,

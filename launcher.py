@@ -359,6 +359,61 @@ def main():
                 logger.warning("还原登录窗失败: %s", exc)
                 return False
 
+        def open_customer_display(self):
+            """把客显开到第二块屏（HDMI 扩展屏）。
+
+            pywebview 里 window.open 会被 WebView2 拦掉，所以必须由桌面桥
+            自己建窗口。有第二块屏就铺满它；只有一块屏就开一个右半屏的
+            可移动窗口，收银员自己拖走也能用。
+            """
+            try:
+                exists = _holders.get("display_window")
+                if exists is not None:
+                    try:
+                        exists.show()
+                        exists.restore()
+                    except Exception:
+                        pass
+                    return True
+
+                url = f"http://{HOST}:{PORT}/?display=1"
+                screen = None
+                try:
+                    screens = list(webview.screens or [])
+                    if len(screens) >= 2:
+                        screen = screens[1]
+                except Exception:
+                    screen = None
+
+                if screen is not None:
+                    win = webview.create_window(
+                        "NOVA POS · Pantalla del cliente",
+                        url,
+                        x=int(screen.x),
+                        y=int(screen.y),
+                        width=int(screen.width),
+                        height=int(screen.height),
+                        fullscreen=True,
+                        frameless=True,
+                        easy_drag=False,
+                        background_color="#0b1220",
+                    )
+                else:
+                    win = webview.create_window(
+                        "NOVA POS · Pantalla del cliente",
+                        url,
+                        width=1024,
+                        height=768,
+                        frameless=True,
+                        background_color="#0b1220",
+                    )
+                _holders["display_window"] = win
+                logger.info("客显窗口已打开（第二屏: %s）", bool(screen))
+                return True
+            except Exception as exc:
+                logger.warning("打开客显失败: %s", exc)
+                return False
+
         def quit_app(self):
             logger.info("收到前端退出软件请求，只关窗口")
             win = _holders.get("window")

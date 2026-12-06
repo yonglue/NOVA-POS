@@ -3140,6 +3140,30 @@ Object.assign(PHRASEBOOK, {
   "Orden sin proveedor": { zh: "该单没有供应商", en: "Order has no supplier" },
   "No se pudo subir el comprobante": { zh: "凭证上传失败", en: "Could not upload the receipt" },
   "El comprobante de pago es obligatorio": { zh: "必须上传付款凭证", en: "Payment receipt is required" },
+  "Abrir pantalla del cliente en el segundo monitor": {
+    zh: "在第二块屏打开客户副屏",
+    en: "Open the customer display on the second monitor",
+  },
+  "Pantalla": { zh: "客显", en: "Display" },
+  "Pantalla del cliente": { zh: "客户副屏", en: "Customer display" },
+  "¡Pago recibido!": { zh: "收款成功！", en: "Payment received!" },
+  "Gracias por su compra": { zh: "感谢惠顾", en: "Thank you for your purchase" },
+  "Su cambio": { zh: "找零", en: "Your change" },
+  "Estamos listos para atenderle": { zh: "随时为您服务", en: "We are ready to serve you" },
+  "artículos más": { zh: "件商品未显示", en: "more items" },
+  "Precios en dólares; el total en bolívares se calcula a la tasa BCV del día": {
+    zh: "价格以美元计，玻利瓦尔总额按当日 BCV 汇率折算",
+    en: "Prices in US dollars; the bolívar total uses the day's BCV rate",
+  },
+  "Esperando la caja…": { zh: "等待收银台…", en: "Waiting for the register…" },
+  "No se pudo abrir la pantalla del cliente": {
+    zh: "无法打开客户副屏",
+    en: "Could not open the customer display",
+  },
+  "Permite las ventanas emergentes para abrir la pantalla del cliente": {
+    zh: "请允许弹出窗口，才能打开客户副屏",
+    en: "Allow pop-ups to open the customer display",
+  },
   "Anular gasto": { zh: "作废开支", en: "Void expense" },
   "El gasto no se borra: queda registrado como anulado y deja de contar en caja, utilidad y reportes.": {
     zh: "这笔开支不会被删除：会留档为「已作废」，不再计入现金、利润和报表。",
