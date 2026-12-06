@@ -17,16 +17,37 @@
         {{ $tv("No se pudo cargar la caja del día.") }}
       </div>
 
-      <div
-        v-else-if="!current.shift"
-        class="mx-auto w-full max-w-[460px] space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm"
-      >
-        <div>
-          <h3 class="text-xl font-black text-primary">{{ $tv("Abrir caja") }}</h3>
-          <p class="mt-1.5 text-sm font-semibold text-secondary">
-            {{ $tv("No hay caja abierta. Cuente el fondo inicial y ábrala antes de vender o cobrar.") }}
-          </p>
+      <div v-else-if="!current.shift" class="space-y-4">
+        <!-- 没开班也能看当日流水：查账不该被迫先把抽屉开出来 -->
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 md:px-5"
+        >
+          <div class="min-w-0">
+            <p class="text-[14px] font-black text-primary">{{ $tv("Caja cerrada") }}</p>
+            <p class="mt-0.5 text-xs font-semibold text-secondary">
+              {{ $tv("Puede consultar el movimiento del día. Para vender o cobrar en efectivo hay que contar el fondo y abrir la caja.") }}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="daily-open-toggle"
+            class="h-10 shrink-0 rounded-lg border border-accent/40 bg-surface px-4 text-[13px] font-black text-accent transition hover:bg-accent/10"
+            @click="openFormVisible = !openFormVisible"
+          >
+            {{ openFormVisible ? $tv("Ocultar") : $tv("Abrir caja") }}
+          </button>
         </div>
+
+        <div
+          v-if="openFormVisible"
+          class="mx-auto w-full max-w-[460px] space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm"
+        >
+          <div>
+            <h3 class="text-xl font-black text-primary">{{ $tv("Abrir caja") }}</h3>
+            <p class="mt-1.5 text-sm font-semibold text-secondary">
+              {{ $tv("Cuente el fondo inicial (efectivo real en el cajón) y ábrala.") }}
+            </p>
+          </div>
 
         <label class="block">
           <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Fondo inicial USD") }}</span>
@@ -63,8 +84,74 @@
           :disabled="opening"
           @click="submitOpen"
         >
-          {{ opening ? $tv("Abriendo...") : $tv("Abrir caja") }}
-        </button>
+            {{ opening ? $tv("Abriendo...") : $tv("Abrir caja") }}
+          </button>
+        </div>
+
+        <!-- 当日流水预览：day_preview=true，只是统计，不是某个抽屉的对账数 -->
+        <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <section class="min-w-0 rounded-xl border border-line bg-surface shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 md:px-5">
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Movimiento del día") }}</p>
+                <p class="mt-1 text-sm font-black text-primary">{{ $tv("Sin caja abierta · solo lectura") }}</p>
+              </div>
+              <span class="text-[11px] font-bold text-muted">{{ $tv("Tasa BCV") }} {{ formatNumber(rate, 4) }}</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-x-5 gap-y-3 border-b border-line px-4 py-3 md:grid-cols-4 md:px-5">
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Ventas netas") }}</p>
+                <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.total_sales_usd) }}</p>
+              </div>
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Cobrado") }}</p>
+                <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.collections_usd) }}</p>
+              </div>
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Gastos") }}</p>
+                <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.expenses_usd) }}</p>
+              </div>
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Por cobrar") }}</p>
+                <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.receivables_usd) }}</p>
+              </div>
+            </div>
+
+            <div class="px-4 py-3 md:px-5">
+              <h2 class="mb-3 text-[15px] font-black text-primary">{{ $tv("Cobrado por canal") }}</h2>
+              <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                <div
+                  v-for="channel in previewChannels"
+                  :key="channel.key"
+                  class="rounded-xl border border-line bg-surface-muted px-3 py-2.5"
+                >
+                  <p class="truncate text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv(channel.label) }}</p>
+                  <p class="mt-1 font-mono text-[15px] font-black text-primary">
+                    {{ formatNumber(channel.actual) }}
+                    <span class="ml-1 text-[10px] font-bold text-muted">{{ channel.currency }}</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <aside class="space-y-4">
+            <div class="rounded-xl border border-line bg-surface p-4 shadow-sm">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Historial") }}</p>
+              <p class="mt-1 text-xs font-semibold text-secondary">
+                {{ $tv("Las cajas cerradas se consultan en la pestaña Historial.") }}
+              </p>
+              <button
+                type="button"
+                class="mt-3 h-10 w-full rounded-lg border border-line bg-surface-raised text-[13px] font-black text-primary transition hover:border-accent/40"
+                @click="activeTab = 'history'"
+              >
+                {{ $tv("Ver historial") }}
+              </button>
+            </div>
+          </aside>
+        </div>
       </div>
 
       <div
@@ -690,6 +777,7 @@ import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../u
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { localize, localizeTemplate, getLanguage } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
 
 const { showToast } = useNotifications();
 
@@ -698,6 +786,12 @@ const props = defineProps({
   // 税控模式下这个关账页只反映 Facturación 的流水，其它渠道不并列展示。
   fiscalModeEnabled: { type: Boolean, default: false },
 });
+
+const { hasAnyPermission } = usePermissions();
+// 能看班次报表的人（管理员/店长）只是查账，不该被开班表单挡住；
+// 纯收银员仍然默认展开点钞表单，因为下一步就要收款。
+const canViewShiftReports = hasAnyPermission(["shift:report", "shift:manage"]);
+const openFormVisible = ref(!canViewShiftReports);
 
 const activeTab = ref("close");
 const current = ref(null);
@@ -784,6 +878,16 @@ const scopeSummary = computed(() =>
 );
 // 盲点关班：未关账时后端不下发应收，收银员先数钱，差额提交后由服务端给出。
 const blind = computed(() => Boolean(current.value?.blind) && !isClosed.value);
+
+// 未开班时的当日渠道汇总：expected 恒为 null，这里只看 actual
+const previewChannels = computed(() =>
+  CHANNEL_DEFS.map((def) => ({
+    key: def.key,
+    label: def.label,
+    currency: def.currency,
+    actual: Number(channels.value?.[def.key]?.actual || 0),
+  })).filter((channel) => channel.actual > 0),
+);
 const channelRows = computed(() =>
   CHANNEL_DEFS.map((def) => {
     const payload = channels.value?.[def.key] || {};

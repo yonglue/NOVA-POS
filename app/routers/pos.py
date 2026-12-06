@@ -55,6 +55,7 @@ from app.services.numbering import make_order_no
 import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
+from app.services.shift_summary import compute_period_summary
 import app.services.shift_audit as shift_audit
 from app.services.audit import log_action
 from app.terminal import current_terminal_id
@@ -1150,7 +1151,65 @@ def _empty_daily_cash_payload() -> dict:
         "stale": False,
         "created": False,
         "blind": False,
+        "day_preview": False,
     }
+
+
+def _day_preview_payload(session: Session) -> dict:
+    """没开班时的只读当日流水。
+
+    管理员（shift:report / shift:manage）经常只是查账，不该为了看一眼当日
+    收了多少现金就去点钞开班。这里按“自然日 + 全店”汇总一遍，字段与开班后
+    的日结保持一致，但明确标记 day_preview=True：这不是某个抽屉的对账数，
+    不参与任何关账计算。
+    """
+    payload = _empty_daily_cash_payload()
+    payload["day_preview"] = True
+    day = business_today()
+    start_ve = datetime.combine(day, datetime.min.time())
+    end_ve = start_ve + timedelta(days=1)
+    try:
+        rate = float(fx.get_effective_rate(session=session).rate)
+        summary = compute_period_summary(
+            session,
+            start_ve=start_ve,
+            end_ve=end_ve,
+            fallback_rate=rate,
+            expense_window="created_at",
+            refund_mode="refund_records",
+        )
+    except Exception as exc:  # 汇总失败不能把“查流水”整页打成 500
+        logger.warning("当日流水预览计算失败: %s", exc)
+        return payload
+
+    totals = summary.get("summary", {}) or {}
+    channels = summary.get("expected_cash_drawer", {}) or {}
+    payload["cash"]["bcv_rate"] = round(float(summary.get("bcv_rate") or 0), 4)
+    payload["channels"] = {
+        key: {"expected": None, "actual": round(float(value or 0), 2), "currency": currency}
+        for key, value, currency in (
+            ("cashUsd", channels.get("cashUsd"), "USD"),
+            ("cashBs", channels.get("cashBs"), "Bs"),
+            ("cardPos", channels.get("cardPos"), "Bs"),
+            ("biopago", channels.get("biopago"), "Bs"),
+            ("pagoMovil", channels.get("pagoMovil"), "Bs"),
+            ("transfer", channels.get("transfer"), "Bs"),
+            ("zelle", channels.get("zelle"), "USD"),
+            ("usdt", channels.get("usdt"), "USD"),
+        )
+    }
+    receivable = session.exec(select(func.coalesce(func.sum(Client.debt), 0))).one()
+    payload["day"] = {
+        "retail_sales_usd": round(float(totals.get("total_retail_sales_usd", 0) or 0), 2),
+        "wholesale_sales_usd": round(float(totals.get("total_wholesale_sales_usd", 0) or 0), 2),
+        "wholesale_credit_usd": round(float(totals.get("total_wholesale_credit_usd", 0) or 0), 2),
+        "collections_usd": round(float(totals.get("total_repaid_usd", 0) or 0), 2),
+        "receivables_usd": round(float(receivable or 0), 2),
+        "expenses_usd": round(float(totals.get("total_expenses_usd", 0) or 0), 2),
+        "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),
+        "total_sales_usd": round(float(totals.get("total_sales_usd", 0) or 0), 2),
+    }
+    return payload
 
 
 def _daily_cash_payload(
@@ -1283,9 +1342,9 @@ def get_daily_cash_close(
         if existing is not None:
             record = existing
         else:
-            # 不再自动开班：没有开启的钱箱就返回空壳，
-            # 由前端引导收银员点钞、手动开班，日结页也据此显示“尚未开班”。
-            return _empty_daily_cash_payload()
+            # 不再自动开班：没有开启的钱箱就返回当日流水预览，
+            # 前端据此显示“未开班”提示 + 当日流水，开班做成显式按钮。
+            return _day_preview_payload(session)
     stale = (record.opened_at or "")[:10] != day
     return _daily_cash_payload(
         session, record, stale=stale, blind=not has_permission(actor, "shift:manage")

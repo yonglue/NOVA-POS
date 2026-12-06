@@ -666,8 +666,15 @@ const isMobile = ref(isMobileLayout());
 const updateIsMobile = () => {
   isMobile.value = isMobileLayout();
 };
-onMounted(() => window.addEventListener("resize", updateIsMobile));
-onUnmounted(() => window.removeEventListener("resize", updateIsMobile));
+onMounted(() => {
+  window.addEventListener("resize", updateIsMobile);
+  // 桌面桥可能比首帧晚注入：注入后再算一次，避免桌面壳被误判成移动端
+  window.addEventListener("pywebviewready", updateIsMobile);
+});
+onUnmounted(() => {
+  window.removeEventListener("resize", updateIsMobile);
+  window.removeEventListener("pywebviewready", updateIsMobile);
+});
 
 /* 右上角菜单：退出软件只在桌面窗口（pywebview 注入 window.pywebview）时出现 */
 const appMenuOpen = ref(false);
@@ -1203,22 +1210,33 @@ const confirmDeleteQuotation = async () => {
 };
 
 // 桌面窗口：登录页只有一张卡片那么大，登录成功后再铺满屏幕。
-const maximizeDesktopWindow = async () => {
-  try {
-    await window.pywebview?.api?.maximize_window?.();
-  } catch (e) {
-    // 浏览器里没有 pywebview，忽略
+// 桌面桥的 api 是 pywebview 注入完成后才有的；直接 ?. 调用会在注入前
+// 静默失效（build.4 就是登录后没铺满）。这里按 100ms 轮询等它就绪。
+const callDesktopApi = async (name) => {
+  for (let i = 0; i < 40; i += 1) {
+    const api = window.pywebview?.api;
+    if (api && typeof api[name] === "function") {
+      try {
+        await api[name]();
+      } catch (e) {
+        // 忽略单次失败，窗口尺寸不是关键路径
+      }
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  return false;
 };
 
+const maximizeDesktopWindow = () => callDesktopApi("maximize_window");
+
 // 退出登录：桌面窗口收回登录卡片大小，否则登录页会摊在一整块大屏上
-const restoreLoginWindow = async () => {
-  try {
-    await window.pywebview?.api?.restore_login_window?.();
-  } catch (e) {
-    // 浏览器里没有 pywebview，忽略
-  }
-};
+const restoreLoginWindow = () => callDesktopApi("restore_login_window");
+
+// 刷新页面时可能已经是登录态，watch 不会触发，这里补一次
+onMounted(() => {
+  if (isLoggedIn.value) maximizeDesktopWindow();
+});
 
 watch(isLoggedIn, (newVal) => {
   if (newVal) {

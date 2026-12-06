@@ -209,3 +209,29 @@ def _open_drawer(request):
         open_cash_shift(request.getfixturevalue("concurrent_client"))
     else:
         open_cash_shift(request.getfixturevalue("client"))
+
+
+@pytest.mark.no_drawer
+def test_daily_cash_without_shift_still_shows_day_movement(
+    client: TestClient, session: Session
+):
+    """没开班也要能查当日流水：管理员查账不该被迫点钞开班。"""
+    session.add(
+        _order(
+            order_no="TK-DAILY-PREVIEW",
+            paid_at_sale_usd=250.0,
+            paid_amount_usd=250.0,
+            total_usd=250.0,
+        )
+    )
+    session.commit()
+
+    res = client.get("/api/pos/cash-close")
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["shift"] is None
+    assert data["day_preview"] is True
+    # 只是统计，不是抽屉对账数：应收恒为 null，实收给出当日各渠道金额
+    assert data["channels"]["cashUsd"]["expected"] is None
+    assert data["channels"]["cashUsd"]["actual"] == 250.0
+    assert data["day"]["total_sales_usd"] == 250.0
