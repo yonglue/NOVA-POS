@@ -18,13 +18,16 @@ const props = defineProps({
   selectedIds: { type: Array, default: () => [] },
   rowKey: { type: String, default: "id" },
   emptyText: { type: String, default: "Sin datos" },
+  // 空态下的下一步提示（例如"先注册一个客户"），比单说"没有数据"有用
+  emptyDescription: { type: String, default: "" },
   emptyIcon: { type: [Object, Function], default: null },
   sortKey: { type: String, default: "" },
   sortOrder: { type: String, default: "asc" },
   isRowActive: { type: Function, default: null },
   embedded: { type: Boolean, default: false },
-  // 冻结第一列（含全选列）；只对确实需要横向滚动的大表开启
-  stickyFirstColumn: { type: Boolean, default: false },
+  // 冻结第一列（含全选列）。默认开启：只在横向滚动时才有视觉差异，
+  // 不滚动的表不受影响。需要整行展开/自定义行布局的表可显式关闭。
+  stickyFirstColumn: { type: Boolean, default: true },
   // 额外的行属性（如 data-testid），返回对象会被 v-bind 到 <tr>
   rowAttrs: { type: Function, default: null },
 });
@@ -128,12 +131,12 @@ function isSelected(row) {
 
 function rowClass(row) {
   if (props.isRowActive && props.isRowActive(row)) {
-    return "bg-accent/5 border-l-accent";
+    return "erp-table-row is-active border-l-accent";
   }
   if (isSelected(row)) {
-    return "bg-accent/10 border-l-transparent";
+    return "erp-table-row is-selected border-l-transparent";
   }
-  return "hover:bg-surface-raised/50 border-l-transparent";
+  return "erp-table-row border-l-transparent";
 }
 </script>
 
@@ -197,7 +200,9 @@ function rowClass(row) {
         <tbody>
           <tr v-if="data.length === 0">
             <td :colspan="columnCount" class="!py-0">
-              <AppEmptyState size="sm" :icon="emptyIcon" :title="emptyText" />
+              <AppEmptyState size="sm" :icon="emptyIcon" :title="emptyText" :description="emptyDescription">
+                <slot name="empty-action" />
+              </AppEmptyState>
             </td>
           </tr>
 
@@ -214,7 +219,7 @@ function rowClass(row) {
             <td
               v-if="selectable"
               class="px-4 text-center"
-              :class="stickyFirstColumn ? 'sticky left-0 z-10 bg-surface' : ''"
+              :class="stickyFirstColumn ? 'sticky left-0 z-10 bg-inherit' : ''"
               @click.stop
             >
               <input
@@ -236,10 +241,10 @@ function rowClass(row) {
                     ? 'text-center'
                     : '',
                 isStickyRight(col)
-                  ? 'sticky right-0 z-10 bg-surface shadow-[-6px_0_8px_-6px_rgba(15,23,42,0.18)]'
+                  ? 'sticky right-0 z-10 bg-inherit shadow-[-6px_0_8px_-6px_rgba(15,23,42,0.18)]'
                   : '',
                 isStickyLeft(col)
-                  ? 'sticky z-10 bg-surface shadow-[6px_0_8px_-6px_rgba(15,23,42,0.18)]'
+                  ? 'sticky z-10 bg-inherit shadow-[6px_0_8px_-6px_rgba(15,23,42,0.18)]'
                   : '',
               ]"
               :style="stickyLeftStyle(col)"

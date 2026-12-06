@@ -555,6 +555,7 @@ export const PHRASEBOOK = {
   "Último Costo": { zh: "最近成本", en: "Last Cost", es: "Último costo" },
   "Últimos 30 días": { zh: "最近 30 天", en: "Last 30 days" },
   "Últimos 7 días": { zh: "最近 7 天", en: "Last 7 days" },
+  "Esta semana": { zh: "本周", en: "This week" },
   "ítems": { zh: "件", en: "items" },
   "【Detalle Diario de Ganancias】": { zh: "【每日利润明细】", en: "[Daily Profit Detail]", es: "【Detalle diario de ganancias】" },
   "【Indicadores Financieros】": { zh: "【财务指标】", en: "[Financial Indicators]", es: "【Indicadores financieros】" },
@@ -635,6 +636,12 @@ export const PHRASEBOOK = {
   "Monto": { zh: "金额", en: "Amount" },
   "Navegación Rápida": { zh: "快捷导航", en: "Quick Navigation", es: "Navegación rápida" },
   "Nuevo cliente": { zh: "新增客户", en: "Add Client", es: "Nuevo cliente" },
+  "Registra el primer producto o impórtalos desde Excel": { zh: "先注册第一件商品，或从 Excel 批量导入", en: "Add your first product, or import them from Excel" },
+  "Registra el primer cliente para empezar a facturar": { zh: "先注册第一个客户，才能开单", en: "Add your first client to start invoicing" },
+  "Todas las facturas están cobradas": { zh: "所有发票均已收清", en: "All invoices are collected" },
+  "Registra el primer gasto del período": { zh: "记录本期的第一笔开支", en: "Record the first expense of this period" },
+  "Registrar gasto": { zh: "登记开支", en: "Record expense" },
+  "Los movimientos aparecen aquí en cuanto haya ventas, compras o abonos": { zh: "有销售、采购或收款后，流水会出现在这里", en: "Sales, purchases and payments will appear here" },
   "Crear Cliente": { zh: "创建客户", en: "Create Client", es: "Crear cliente" },
   "Crédito": { zh: "信用与账期", en: "Credit", es: "Crédito" },
   "Nómina": { zh: "薪资", en: "Payroll" },
@@ -1427,6 +1434,7 @@ export const PHRASEBOOK = {
   "Cambiar idioma": { zh: "切换语言", en: "Change language" },
   "Actualizar tasa BCV": { zh: "刷新 BCV 汇率", en: "Refresh BCV rate" },
   "Tasa BCV": { zh: "BCV 汇率", en: "BCV Rate" },
+  "Tasa de la factura": { zh: "单据汇率", en: "Invoice rate" },
 
 
   "Parcialmente recibida": { zh: "部分收货", en: "Partially received" },
@@ -2558,6 +2566,8 @@ Object.assign(PHRASEBOOK, {
     es: "El último se resuelve por el tipo elegido: factura por el número de s1, Z por el contador de cierres. Nunca reimprime «lo que sea».",
   },
   "Ocultar": { zh: "收起", en: "Hide" },
+  "Ver detalle": { zh: "查看详情", en: "Show details" },
+  "Guía rápida: cuenta → puesto → permisos": { zh: "快速指南：账号 → 岗位 → 权限", en: "Quick guide: account → role → permissions" },
   "Guarde el terminal antes de imprimir el reporte": {
     zh: "请先保存终端再打报表",
     en: "Save the terminal before printing the report",

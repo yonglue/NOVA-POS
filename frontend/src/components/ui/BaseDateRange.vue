@@ -337,6 +337,13 @@ function prevMonthRange() {
   return [first, monthEnd(first)];
 }
 
+/** 本周一 → 今天（周一为首日，与日历网格一致） */
+function currentWeekRange() {
+  const d = new Date(`${todayIso}T12:00:00Z`);
+  const offset = (d.getUTCDay() + 6) % 7;
+  return [addDays(todayIso, -offset), todayIso];
+}
+
 const presets = computed(() => {
   const [prevStart, prevEnd] = prevMonthRange();
   if (props.mode === "single") {
@@ -345,9 +352,11 @@ const presets = computed(() => {
       { key: "yesterday", label: localize("Ayer"), start: addDays(todayIso, -1), end: addDays(todayIso, -1) },
     ];
   }
+  const [weekStart, weekEnd] = currentWeekRange();
   const list = [
     { key: "today", label: localize("Hoy"), start: todayIso, end: todayIso },
     { key: "yesterday", label: localize("Ayer"), start: addDays(todayIso, -1), end: addDays(todayIso, -1) },
+    { key: "week", label: localize("Esta semana"), start: weekStart, end: weekEnd },
     { key: "7d", label: localize("Últimos 7 días"), start: addDays(todayIso, -6), end: todayIso },
     { key: "month", label: localize("Este mes"), start: monthStart(todayIso), end: todayIso },
     { key: "lastMonth", label: localize("Mes anterior"), start: prevStart, end: prevEnd },

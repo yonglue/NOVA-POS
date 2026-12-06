@@ -304,6 +304,21 @@
    3. 组件层：可复用的原子样式（供不使用 Vue 组件的场景直接套类名）
    ========================================================================== */
 @layer components {
+  /* 表格行底色：sticky 首列用 background-color:inherit 取这里的值，
+     所以必须是不透明混合色——半透明会让滚动时下层单元格透出来。 */
+  .erp-table-row {
+    background-color: var(--color-surface);
+  }
+  .erp-table-row:hover {
+    background-color: color-mix(in srgb, var(--color-surface-raised) 55%, var(--color-surface));
+  }
+  .erp-table-row.is-active {
+    background-color: color-mix(in srgb, var(--color-accent) 5%, var(--color-surface));
+  }
+  .erp-table-row.is-selected {
+    background-color: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+  }
+
   /* 标准卡片 */
   .erp-card {
     background-color: var(--color-surface);

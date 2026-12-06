@@ -117,30 +117,36 @@ function handleEnter(e) {
   e.preventDefault();
   e.stopPropagation();
 
-  // 查找当前所在表单内的下一个可输入元素
-  const form = e.target.closest("form");
-  if (form) {
-    const inputs = Array.from(
-      form.querySelectorAll(
-        'input:not([type="hidden"]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled])',
-      ),
-    );
-    const idx = inputs.indexOf(e.target);
+  // 查找当前所在表单内的下一个可输入元素。
+  // 弹窗大多不是 <form>，所以退到 dialog / modal 容器；两者都没有时说明是
+  // 工具栏搜索框这类独立控件，Enter 应当交给页面（触发搜索），不要乱跳。
+  const scope =
+    e.target.closest("form") ||
+    e.target.closest('[role="dialog"]') ||
+    e.target.closest(".erp-modal-content");
 
-    if (idx > -1 && idx < inputs.length - 1) {
-      // 跳转到下一个输入框
-      inputs[idx + 1].focus();
-      if (typeof inputs[idx + 1].select === "function") {
-        inputs[idx + 1].select();
-      }
-    } else {
-      // 如果已经是最后一个框，触发自定义的 enter 事件（留给父级决定是否保存）
-      emit("enter", e);
-    }
-  } else {
-    // 不在 form 内（比如搜索框），直接抛出 enter 事件
+  if (!scope) {
     emit("enter", e);
+    return;
   }
+
+  const inputs = Array.from(
+    scope.querySelectorAll(
+      'input:not([type="hidden"]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled])',
+    ),
+  ).filter((el) => el.getClientRects().length > 0);
+
+  const idx = inputs.indexOf(e.target);
+  if (idx > -1 && idx < inputs.length - 1) {
+    inputs[idx + 1].focus();
+    if (typeof inputs[idx + 1].select === "function") {
+      inputs[idx + 1].select();
+    }
+    return;
+  }
+
+  // 已经是最后一个框（或不在任何输入序列里），交给父级决定是否保存
+  emit("enter", e);
 }
 </script>
 
