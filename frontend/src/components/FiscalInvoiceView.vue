@@ -1,6 +1,6 @@
 <!-- src/components/FiscalInvoiceView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <AppSegmented
         v-model="activeTab"

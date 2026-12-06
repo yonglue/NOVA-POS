@@ -1,6 +1,6 @@
 <!-- src/components/SuppliersView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 顶部操作栏（与 Clientes / Gastos 一致：独立卡片） -->
     <div
       class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"

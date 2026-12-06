@@ -1,5 +1,5 @@
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 顶部操作栏 -->
     <div class="flex flex-wrap items-center bg-surface p-4 rounded-xl border border-line shadow-xs">
       

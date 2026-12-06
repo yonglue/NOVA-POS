@@ -1,6 +1,6 @@
 <!-- src/components/TransactionsView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 第一层：页面大标题 -->
 
     <!-- 统计卡片已按需求移除 -->
@@ -55,6 +55,7 @@
           :columns="txColumns"
           :data="transactionsList"
           :emptyText="tExt.emptyData"
+          :emptyDescription="$tv('Los movimientos aparecen aquí en cuanto haya ventas, compras o abonos')"
           :isRowActive="(tx) => detailDrawerVisible && String(currentTx?.id) === String(tx.id)"
           @row-click="openDetailDrawer"
           minWidth="min-w-[900px]"

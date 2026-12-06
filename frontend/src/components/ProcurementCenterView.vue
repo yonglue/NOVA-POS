@@ -1,6 +1,6 @@
 <!-- src/components/ProcurementCenterView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
 
     <!-- 一级导航：统一使用 AppSegmented，与 Inventarios / Clientes 的二级 tab 对齐 -->
     <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -104,25 +104,9 @@
           </template>
           <template #cell-status="{ row: order }">
             <div class="flex flex-col items-start gap-1">
-              <span
-                :class="{
-                  'bg-success/10 text-success': order.status === 'RECEIVED',
-                  'bg-warning/10 text-warning': order.status === 'PENDING',
-                  'bg-accent/10 text-accent': order.status === 'PARTIALLY_RECEIVED',
-                  'bg-surface-muted text-muted': order.status === 'CANCELLED',
-                }"
-                class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold"
-              >
-                {{
-                  order.status === "RECEIVED"
-                    ? tExt.stReceived
-                    : order.status === "PARTIALLY_RECEIVED"
-                      ? tExt.stPartial
-                      : order.status === "PENDING"
-                        ? tExt.stPending
-                        : tExt.stCancelled
-                }}
-              </span>
+              <StatusBadge :type="orderStatusTone(order)">
+                {{ orderStatusLabel(order) }}
+              </StatusBadge>
               <span
                 v-if="isOrderOverdue(order)"
                 class="whitespace-nowrap rounded-sm bg-danger/10 px-2 py-0.5 text-[10px] font-bold text-danger"
@@ -936,6 +920,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import StatusBadge from "./ui/StatusBadge.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
@@ -1555,6 +1540,14 @@ const orderStatusLabel = (order) => {
   if (order.status === "PARTIALLY_RECEIVED") return tExt.value.stPartial;
   if (order.status === "PENDING") return tExt.value.stPending;
   return tExt.value.stCancelled;
+};
+
+/** 与 StatusBadge 的五档色板对齐：部分收货是"还有没到"的待办，用 warning */
+const orderStatusTone = (order) => {
+  if (order?.status === "RECEIVED") return "success";
+  if (order?.status === "PARTIALLY_RECEIVED") return "warning";
+  if (order?.status === "PENDING") return "warning";
+  return "gray";
 };
 
 const orderStatusTextClass = (order) => {

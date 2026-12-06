@@ -1,6 +1,6 @@
 <!-- src/components/ReportsView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 一级导航：与 Inventarios / Compras 共用 AppSegmented，尺寸和选中态保持一致 -->
     <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
       <AppSegmented

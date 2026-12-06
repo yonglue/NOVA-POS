@@ -1,7 +1,7 @@
 <!-- src/components/ClientsView.vue -->
 <!-- 客户中心：档案 / 催收 / 账龄三个页签，详情与操作全部走居中弹窗。 -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 一级页签 + 全局操作 -->
     <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
       <AppSegmented
@@ -116,6 +116,7 @@
         @update:selectedIds="selectedIds = $event"
         row-key="id"
         :empty-text="activeSection === 'cobros' ? $tv('No hay saldos pendientes') : t.clients.empty"
+        :empty-description="activeSection === 'cobros' ? $tv('Todas las facturas están cobradas') : $tv('Registra el primer cliente para empezar a facturar')"
         :sort-key="sortKey"
         :sort-order="sortOrder"
         :is-row-active="(c) => detailVisible && currentClient?.id === c.id"
@@ -123,6 +124,14 @@
         min-width="min-w-[900px]"
         @sort="({ key, order }) => { sortKey = key; sortOrder = order; }"
       >
+        <template #empty-action>
+          <AppButton
+            v-if="activeSection !== 'cobros'"
+            size="sm"
+            :icon="Plus"
+            @click="openCreateForm"
+          >{{ $tv("Nuevo cliente") }}</AppButton>
+        </template>
         <template #cell-client_code="{ row: c }">{{ c.client_code || '-' }}</template>
 
         <template #cell-name="{ row: c }">

@@ -1,5 +1,5 @@
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 顶部 Tab 切换 -->
     <div class="flex items-center justify-between gap-3 flex-wrap">
       <AppSegmented

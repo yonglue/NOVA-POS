@@ -1,5 +1,5 @@
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
 
 
     <div class="pb-2">

@@ -1,6 +1,6 @@
 <!-- 应收流水查询：跨客户翻账，按客户/单号/日期/方式/经手人筛，展开看冲抵明细。 -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 工具条：搜索在前，筛选在后 -->
     <div class="space-y-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
       <div class="flex flex-wrap items-center gap-2">

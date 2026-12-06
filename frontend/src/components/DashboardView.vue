@@ -1,6 +1,6 @@
 <!-- src/components/DashboardView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 欢迎横幅 (恢复经典的蓝紫渐变，与系统主色调完美统一) -->
     <div
       class="bg-gradient-to-r from-accent to-accent-hover rounded-xl px-5 py-4 sm:px-6 sm:py-5 text-white shadow-sm border flex flex-col justify-center transition-colors"

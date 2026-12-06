@@ -109,33 +109,24 @@
         </BaseTable>
       </div>
 
-      <!-- 右：教程 -->
+      <!-- 右：教程（默认收起，只留一行结论；改动后果的警告常显） -->
       <aside class="min-w-0 space-y-4 lg:sticky lg:top-4" data-testid="users-guide">
-        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <div class="flex items-center gap-2.5 border-b border-line pb-3">
-            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/10 text-accent">
-              <BookOpen :size="18" />
-            </span>
-            <div>
-              <h3 class="text-base font-bold text-primary">{{ $tv("Guía rápida") }}</h3>
-              <p class="text-[11px] text-muted">{{ $tv("Cómo gestionar cuentas sin romper accesos.") }}</p>
-            </div>
-          </div>
-          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
+        <AppDisclosure :summary="$tv('Guía rápida: cuenta → puesto → permisos')">
+          <ol class="space-y-3 text-xs leading-relaxed text-muted">
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Cree la cuenta con usuario y contraseña; la ficha de empleado se genera sola.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Elija el puesto: la plantilla trae los permisos habituales y puede ajustarlos.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Haga clic en una fila para ver identidad, perfil y permisos en el panel lateral.") }}</span></li>
           </ol>
-        </div>
 
-        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
-          <p class="font-bold text-primary">{{ $tv("Qué puedes hacer") }}</p>
-          <ul class="mt-2 space-y-2">
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Crear, editar y eliminar cuentas de usuario.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Ajustar permisos por grupo y buscar por nombre de permiso.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Abrir la ficha de empleado en Nómina para completar datos personales.") }}</span></li>
-          </ul>
-        </div>
+          <div class="mt-4 border-t border-line/60 pt-3">
+            <p class="text-xs font-bold text-primary">{{ $tv("Qué puedes hacer") }}</p>
+            <ul class="mt-2 space-y-2 text-xs leading-relaxed text-muted">
+              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Crear, editar y eliminar cuentas de usuario.") }}</span></li>
+              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Ajustar permisos por grupo y buscar por nombre de permiso.") }}</span></li>
+              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Abrir la ficha de empleado en Nómina para completar datos personales.") }}</span></li>
+            </ul>
+          </div>
+        </AppDisclosure>
 
         <div class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs leading-relaxed text-warning">
           {{ $tv("Los cambios de cuenta y permisos se aplican al guardar. Si el usuario está en línea, deberá volver a iniciar sesión para refrescar el menú.") }}
@@ -529,6 +520,7 @@ import AppButton from "./ui/AppButton.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
+import AppDisclosure from "./ui/AppDisclosure.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
 
@@ -542,7 +534,6 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  BookOpen,
 } from "lucide-vue-next";
 
 import { ref, computed, onMounted } from "vue";

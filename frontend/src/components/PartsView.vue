@@ -1,6 +1,6 @@
 <!-- src/components/PartsView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 操作工具栏 -->
     <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4">
       <!-- 左侧：搜索与筛选 -->
@@ -95,10 +95,14 @@
         row-key="id"
         :row-attrs="partRowAttrs"
         :empty-text="tExt.emptyParts"
+        :empty-description="$tv('Registra el primer producto o impórtalos desde Excel')"
         :empty-icon="PackageX"
         :is-row-active="isPartActive"
         @row-click="openDetailDrawer"
       >
+        <template #empty-action>
+          <AppButton size="sm" :icon="Plus" @click="openCreateDrawer">{{ $tv("Nuevo producto") }}</AppButton>
+        </template>
         <!-- 图片 -->
         <template #cell-image="{ row }">
           <div @click.stop>

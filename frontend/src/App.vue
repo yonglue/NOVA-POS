@@ -169,7 +169,7 @@
           class="flex-1 overflow-y-auto"
           @scroll="handleScroll"
         >
-          <div class="w-full p-4 md:p-6 xl:p-8 pb-24 space-y-6">
+          <div class="w-full p-4 md:p-5 xl:p-6 pb-24 space-y-5">
           <DashboardView
             v-if="activeTab === 'dashboard' && hasPermission('financial:view')"
             :stats="stats"

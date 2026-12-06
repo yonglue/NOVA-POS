@@ -4,7 +4,7 @@
   审批只进 Finanzas 利润表；实际付款才进 Caja 现金/银行渠道。
 -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 视图切换与主操作：与 Compras / Gastos 同级页面同构 -->
     <div class="space-y-2">
       <div class="flex items-center justify-between gap-3 flex-wrap">

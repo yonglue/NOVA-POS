@@ -1,6 +1,6 @@
 <!-- src/components/GastosView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- ==================== 第一层：页面大标题 ==================== -->
 
     <!-- 统一工具栏 -->
@@ -41,10 +41,16 @@
           :columns="expenseColumns"
           :data="paginatedExpenses"
           :emptyText="tExt.empty"
+          :emptyDescription="$tv('Registra el primer gasto del período')"
           :isRowActive="(item) => detailDrawerVisible && currentExpense?.id === item.id"
           @row-click="openDetailDrawer"
           minWidth="min-w-[900px]"
         >
+          <template #empty-action>
+            <AppButton size="sm" :icon="Plus" write-action @click="isAddModalOpen = true">
+              {{ $tv("Registrar gasto") }}
+            </AppButton>
+          </template>
           <template #cell-expense_date="{ row: item }">
             <span class="font-mono font-bold text-primary">{{ item.expense_date }}</span>
           </template>
