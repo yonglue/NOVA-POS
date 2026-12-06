@@ -3238,4 +3238,6 @@ Object.assign(PHRASEBOOK, {
   "Escriba la dirección del agente": { zh: "请填写代理地址", en: "Enter the agent address" },
   "Guarde el terminal antes de generar la clave": { zh: "请先保存终端再生成密钥", en: "Save the terminal before generating the key" },
   "No se pudo copiar": { zh: "复制失败", en: "Could not copy" },
+  "Resumen CSV": { zh: "汇总 CSV", en: "Summary CSV" },
+  "Resumen CSV generado": { zh: "汇总 CSV 已生成", en: "Summary CSV generated" },
 });

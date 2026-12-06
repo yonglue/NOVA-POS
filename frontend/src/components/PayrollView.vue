@@ -159,6 +159,13 @@
               variant="secondary"
               size="sm"
               :icon="FileText"
+              data-testid="payroll-summary-csv"
+              @click="downloadSummaryCsv"
+            >{{ $tv('Resumen CSV') }}</AppButton>
+            <AppButton
+              variant="secondary"
+              size="sm"
+              :icon="FileText"
               data-testid="payroll-bank-txt-ves"
               @click="downloadBankTxt('VES')"
             >TXT Bs</AppButton>
@@ -1476,6 +1483,26 @@ const downloadPayslip80 = async (row) => {
     window.URL.revokeObjectURL(url);
     const copyNo = res.headers.get("x-payslip-copy");
     showToast(copyNo ? localize("Recibo 80mm generado") + ` #${copyNo}` : localize("Recibo 80mm generado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  }
+};
+
+const downloadSummaryCsv = async () => {
+  if (!selectedPeriod.value) return;
+  try {
+    const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}/summary-csv`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nomina_${selectedPeriod.value.period_start}_${selectedPeriod.value.period_end}_resumen.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+    showToast(localize("Resumen CSV generado"), "success");
   } catch (e) {
     showToast(String(e.message || e), "error");
   }

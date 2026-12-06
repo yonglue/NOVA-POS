@@ -79,8 +79,11 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Name: "{group}\NOVA POS Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Tasks: printagent
 
 [Run]
-; post_install.bat is executed from [Code] CurStepChanged(ssPostInstall)
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow"; Flags: runhidden runasoriginaluser nowait postinstall skipifsilent; Tasks: printagent
+; print-agent 的登录自启由这里装。过去是 runhidden + nowait + skipifsilent：
+; 脚本一失败，安装器照样显示"成功"，用户只会发现打印没反应。
+; 现在等它跑完、把过程写进 logs\print-agent-install.log，失败由 [Code] 在
+; 安装结束前弹窗点名，静默安装也同样执行。
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow -LogPath ""{app}\logs\print-agent-install.log"""; Flags: runasoriginaluser waituntilterminated postinstall; Tasks: printagent
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\uninstall-autostart.ps1"""; Flags: runhidden; RunOnceId: "StopPrintAgent"; Tasks: printagent
@@ -391,8 +394,38 @@ begin
          mbInformation, MB_OK);
 end;
 
+function PrintAgentInstallFailed: Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if not LoadStringsFromFile(ExpandConstant('{app}\logs\print-agent-install.log'), Lines) then
+    Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Pos('ERROR:', Lines[I]) > 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssDone then
+  begin
+    // [Run] 里那条 PowerShell 装的是登录自启。它失败时安装器本身不会失败，
+    // 所以这里必须主动查日志最后说一句，否则用户只会在第二天发现打印没反应。
+    if IsTaskSelected('printagent') and PrintAgentInstallFailed then
+      MsgBox('NOVA POS Print Agent no se pudo activar.' + #13#10 + #13#10 +
+             'La impresión directa no funcionará hasta resolverlo.' + #13#10 + #13#10 +
+             'Detalle en:' + #13#10 +
+             ExpandConstant('{app}') + '\logs\print-agent-install.log' + #13#10 + #13#10 +
+             'Para reintentar: menú Inicio -> NOVA POS Print Agent (probar).',
+             mbError, MB_OK);
+    Exit;
+  end;
+
   if CurStep <> ssPostInstall then
     Exit;
   if PgBinDir = '' then

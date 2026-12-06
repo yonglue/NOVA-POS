@@ -13,7 +13,7 @@
       </div>
     </div>
 
-    <!-- 周期摘要标题 + 全站统一日期控件 -->
+    <!-- 周期摘要标题：固定近 7 天，首页不放日期选择器 -->
     <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
       <div>
         <h2 class="erp-section-title">{{ tExt.periodTitle }}</h2>
@@ -23,14 +23,6 @@
           {{ tExt.periodHint }}
         </p>
       </div>
-      <BaseDateRange
-        v-model:start-date="trendStart"
-        v-model:end-date="trendEnd"
-        test-id="dashboard-date-range"
-        :clearable="false"
-        :include-all="false"
-        @change="onPeriodChange"
-      />
     </div>
 
     <!-- 周期核心指标 -->
@@ -147,7 +139,6 @@ import { usePermissions } from "../composables/usePermissions";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import TrendChart from "./TrendChart.vue";
-import BaseDateRange from "./ui/BaseDateRange.vue";
 
 const { t } = useI18n();
 
@@ -188,7 +179,10 @@ const _addDays = (iso, delta) => {
   d.setUTCDate(d.getUTCDate() + delta);
   return d.toISOString().slice(0, 10);
 };
-const trendStart = ref(_addDays(_todayVE(), -6));
+// 首页固定看近 7 天：一进来就该出数，不该先让人选日期。
+// 需要别的区间去 Reportes，那里的日期控件是给分析用的。
+const DASHBOARD_PERIOD_DAYS = 7;
+const trendStart = ref(_addDays(_todayVE(), -(DASHBOARD_PERIOD_DAYS - 1)));
 const trendEnd = ref(_todayVE());
 const chartData = ref({ dates: [], amounts: [] });
 const trendLoading = ref(false);
@@ -236,11 +230,6 @@ const loadSummary = async () => {
   } catch (e) {
     console.error("加载周期汇总失败:", e);
   }
-};
-
-const onPeriodChange = () => {
-  loadSummary();
-  loadTrend();
 };
 
 const formatDelta = (value) => {
@@ -343,8 +332,8 @@ const tExt = computed(() => {
   return localize({
     itemsUnit: "ítems",
     chartTitle: "Tendencia de Ventas",
-    periodTitle: "Resumen del Periodo",
-    periodHint: "datos del periodo seleccionado",
+    periodTitle: "Últimos 7 días",
+    periodHint: "ventas, cobros y margen de la última semana",
     daysUnit: "días",
     salesPeriod: "Ventas Netas",
     profitPeriod: "Beneficio Bruto",
