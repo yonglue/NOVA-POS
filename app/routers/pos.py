@@ -1620,7 +1620,11 @@ def open_shift(
         )
     session.commit()
     session.refresh(shift)
-    return _shift_payload(session, shift)
+    payload_out = _shift_payload(session, shift)
+    # created=False：同一终端重复点开班，钱箱没新建，前端别再提示“已开班”。
+    payload_out["created"] = created
+    payload_out["already_open"] = not created
+    return payload_out
 
 
 @router.get("/api/pos/shifts/cashiers")

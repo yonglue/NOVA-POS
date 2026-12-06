@@ -8,6 +8,8 @@ from datetime import datetime
 
 from sqlmodel import Session, select
 
+from app.deps import Actor, get_current_actor
+from app.main import app
 from app.models import (
     CashDailySettlement,
     CashRegisterSession,
@@ -63,18 +65,27 @@ def test_order_records_terminal_and_business_date(client, session):
 
 
 def test_two_terminals_write_distinct_attribution(client, session):
+    """同一收银员不能同时开两个钱箱，所以第二台机用另一名收银员操作。"""
     _seed(session, "ATTR-1")
     _seed(session, "ATTR-2")
     _open(client, TERM_A)
-    _open(client, TERM_B)
+
+    original = app.dependency_overrides[get_current_actor]
+    try:
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="test_bot_b", role="super_admin", permissions=["*"]
+        )
+        _open(client, TERM_B)
+        r2 = client.post("/api/pos/orders", json=_payload("ATTR-2"), headers=TERM_B)
+        assert r2.status_code == 200, r2.text
+    finally:
+        app.dependency_overrides[get_current_actor] = original
 
     r1 = client.post("/api/pos/orders", json=_payload("ATTR-1"), headers=TERM_A)
     assert r1.status_code == 200, r1.text
-    r2 = client.post("/api/pos/orders", json=_payload("ATTR-2"), headers=TERM_B)
-    assert r2.status_code == 200, r2.text
 
     orders = session.exec(select(Order).order_by(Order.id)).all()
-    assert [o.terminal_id for o in orders] == ["caja-a", "caja-b"]
+    assert sorted(o.terminal_id for o in orders) == ["caja-a", "caja-b"]
     assert all(o.business_date for o in orders)
 
 

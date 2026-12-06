@@ -581,7 +581,7 @@ def collect_section(
             select(
                 func.coalesce(func.sum(Product.stock * Product.cost_price), 0.0),
                 func.coalesce(func.sum(Product.stock * Product.price), 0.0),
-            )
+            ).where(Product.is_active == True)  # noqa: E712
         ).one()
         low_stock = int(
             session.exec(

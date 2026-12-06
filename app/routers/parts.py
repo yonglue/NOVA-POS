@@ -506,6 +506,18 @@ def delete_part(
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
 
+    # 账目纪律：有库存的商品不能直接删/归档，库存必须先通过出库/盘点调整归零，
+    # 否则货还在仓库、账上却凭空消失，事后无法对账。
+    stock_on_hand = float(part.stock or 0)
+    if stock_on_hand > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"No se puede eliminar «{part.name}»: tiene stock ({stock_on_hand:g}). "
+                "Ajuste el inventario a 0 (salida o conteo) antes de eliminarlo."
+            ),
+        )
+
     part_name = part.name
     # 有库存流水或销售明细的商品不能物理删除，否则破坏历史账/外键
     has_inventory_history = session.exec(

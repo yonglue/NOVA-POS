@@ -147,17 +147,22 @@ def get_dashboard_stats(
     )
     today_end = today_start + timedelta(days=1)
 
-    # 1. 库存资产
+    # 1. 库存资产（归档商品不计入，否则删除后 Resumen 里价值还在）
+    active_only = Product.is_active == True  # noqa: E712
     inventory_cost, inventory_retail = session.execute(
         select(
             func.coalesce(func.sum(Product.stock * Product.cost_price), 0.0),
             func.coalesce(func.sum(Product.stock * Product.price), 0.0),
-        )
+        ).where(active_only)
     ).one()
 
-    sku_count = session.execute(select(func.count(Product.id))).scalar_one()
+    sku_count = session.execute(
+        select(func.count(Product.id)).where(active_only)
+    ).scalar_one()
     low_stock_count = session.execute(
-        select(func.count(Product.id)).where(Product.stock <= LOW_STOCK_THRESHOLD)
+        select(func.count(Product.id)).where(
+            Product.stock <= LOW_STOCK_THRESHOLD, active_only
+        )
     ).scalar_one()
 
     # 2. 全局订单统计
@@ -302,6 +307,7 @@ def get_financial_analytics(
 
     inventory_cost = float(session.execute(
         select(func.coalesce(func.sum(Product.stock * Product.cost_price), 0.0))
+        .where(Product.is_active == True)  # noqa: E712
     ).scalar_one())
     debt = float(session.execute(
         select(func.coalesce(func.sum(Client.debt), 0.0))

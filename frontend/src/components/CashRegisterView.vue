@@ -992,9 +992,15 @@ async function submitOpen() {
       body: JSON.stringify({ opening_float_usd: usd, opening_float_bs: bs }),
     });
     if (!res.ok) throw new Error(await readApiError(res));
+    const data = await res.json().catch(() => ({}));
     openingFloatUsd.value = "";
     openingFloatBs.value = "";
-    showToast(localize("Caja abierta"), "success");
+    if (data?.already_open) {
+      const id = data?.shift?.id;
+      showToast(localize(`La caja ya estaba abierta${id ? ` (#${id})` : ""}`), "success");
+    } else {
+      showToast(localize("Caja abierta"), "success");
+    }
     await fetchCurrent();
   } catch (e) {
     openError.value = e.message;

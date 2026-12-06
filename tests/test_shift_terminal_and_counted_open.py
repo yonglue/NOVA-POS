@@ -8,6 +8,7 @@ import json
 from datetime import datetime
 
 import pytest
+from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.deps import Actor, get_current_actor
@@ -91,21 +92,27 @@ def test_client_repayment_without_open_shift_is_rejected(client, session):
     assert "abrir la caja" in res.json()["detail"].lower()
 
 
-# ─────────────── 3. 一抽屉一人：按终端隔离 ───────────────
+# ─────────────── 3. 一抽屉一人：同一账号只能有一个 OPEN 钱箱 ───────────────
 
 
-def test_same_cashier_gets_separate_drawers_per_terminal(client, session):
+def test_same_cashier_cannot_open_second_drawer_on_another_terminal(client, session):
+    """终端号是前端生成的，换浏览器就会变；开班按 operator 全局去重，不能靠换终端多开。"""
     a = _open(client, headers=TERM_A, usd=10.0)
-    b = _open(client, headers=TERM_B, usd=20.0)
-
-    assert a["id"] != b["id"]
     assert a["terminal_id"] == "caja-a"
-    assert b["terminal_id"] == "caja-b"
+
+    blocked = client.post(
+        "/api/pos/shifts/open",
+        json={"opening_float_usd": 20.0, "opening_float_bs": 0.0},
+        headers=TERM_B,
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert "otro terminal" in blocked.json()["detail"]
 
     rows = session.exec(
         select(CashRegisterSession).where(CashRegisterSession.status == "OPEN")
     ).all()
-    assert len(rows) == 2
+    assert len(rows) == 1
+    assert rows[0].terminal_id == "caja-a"
 
 
 def test_open_twice_on_same_terminal_reuses_drawer(client, session):
@@ -145,11 +152,13 @@ def test_shift_service_scopes_by_terminal_context(session, monkeypatch):
     session.commit()
 
     terminal_ctx.set_terminal("caja-b")
+    # 换终端看不到 A 的抽屉（当前班次仍按终端隔离）
     assert shifts.get_open_shift(session, "cajero") is None
-    b, _ = shifts.open_shift(session, "cajero", opening_float_usd=20.0)
-    session.commit()
+    # 但开班按 operator 全局去重，不能靠换终端再开一个
+    with pytest.raises(HTTPException) as exc:
+        shifts.open_shift(session, "cajero", opening_float_usd=20.0)
+    assert exc.value.status_code == 409
 
-    assert a.id != b.id
     terminal_ctx.set_terminal("caja-a")
     assert shifts.get_open_shift(session, "cajero").id == a.id
 

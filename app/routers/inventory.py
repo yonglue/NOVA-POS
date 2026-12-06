@@ -58,7 +58,9 @@ def get_parts_paginated(
     """移动端商品列表分页：服务端过滤 + 全局库存聚合，消灭全量拉取。"""
     from sqlalchemy import and_, case as sa_case, func, or_
 
-    base = select(Product)
+    # 归档商品（is_active=False）不再出现在库存列表与统计里，否则删除后汇总还带着它
+    active_only = Product.is_active == True  # noqa: E712
+    base = select(Product).where(active_only)
 
     if q:
         # 统一搜索：数字字母分离 + 词序无关（「co la 35ml」可命中）
@@ -89,7 +91,7 @@ def get_parts_paginated(
             (Product.stock <= 0, 1),
             else_=0,
         )), 0),
-    )).one()
+    ).where(active_only)).one()
 
     items = session.exec(
         base.order_by(Product.id.desc())

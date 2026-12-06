@@ -89,6 +89,21 @@ def get_open_shift(
     return session.exec(query.order_by(CashRegisterSession.id.desc())).first()
 
 
+def get_open_shift_for_operator(
+    session: Session,
+    operator: str,
+) -> Optional[CashRegisterSession]:
+    """该账号在任何终端上的 OPEN 班次（用于开班去重，查询当前班次仍按终端走）。"""
+    return session.exec(
+        select(CashRegisterSession)
+        .where(
+            CashRegisterSession.status == "OPEN",
+            CashRegisterSession.operator == operator,
+        )
+        .order_by(CashRegisterSession.id.desc())
+    ).first()
+
+
 def _create_shift(
     session: Session,
     actor_name: str,
@@ -138,9 +153,25 @@ def open_shift(
     terminal_id: Optional[str] = None,
     terminal_label: Optional[str] = None,
 ) -> tuple[CashRegisterSession, bool]:
-    """开班；本人在同一终端已有 OPEN 班次时原样返回，避免双击开出两个钱箱。"""
-    existing = get_open_shift(session, actor_name, terminal_id=terminal_id)
+    """开班；同一账号已有 OPEN 班次时复用，绝不再开第二个抽屉。
+
+    终端号是前端 localStorage 生成的，换浏览器/换访问地址就会变；如果只按
+    (operator, terminal_id) 去重，同一个收银员能在不同终端上无限开钱箱，
+    期初备用金也会重复入账。这里改为按 operator 全局去重：
+    - 同一终端：原样返回已有班次（接口幂等，双击不会开两个）；
+    - 不同终端：409 明确告知钱箱开在哪个终端，必须先关再开。
+    """
+    existing = get_open_shift_for_operator(session, actor_name)
     if existing:
+        tid = current_terminal_id() if terminal_id is None else terminal_id
+        if existing.terminal_id and tid and existing.terminal_id != tid:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Ya tiene una caja abierta en otro terminal (#{existing.id}). "
+                    "Ciérrela antes de abrir otra."
+                ),
+            )
         return existing, False
     try:
         return (
@@ -158,7 +189,7 @@ def open_shift(
         )
     except IntegrityError:
         session.rollback()
-        existing = get_open_shift(session, actor_name, terminal_id=terminal_id)
+        existing = get_open_shift_for_operator(session, actor_name)
         if existing:
             return existing, False
         raise
@@ -179,7 +210,7 @@ def open_shift_for_operator(
     钱箱归属 `operator_name`，`opened_by` 留实际执行管理员；期初备用金由
     代开人当场录入，因此不需要进入“待补”状态。
     """
-    existing = get_open_shift(session, operator_name, terminal_id=terminal_id)
+    existing = get_open_shift_for_operator(session, operator_name)
     if existing:
         return existing, False
     try:
@@ -200,7 +231,7 @@ def open_shift_for_operator(
         )
     except IntegrityError:
         session.rollback()
-        existing = get_open_shift(session, operator_name, terminal_id=terminal_id)
+        existing = get_open_shift_for_operator(session, operator_name)
         if existing:
             return existing, False
         raise
