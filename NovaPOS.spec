@@ -22,7 +22,7 @@ a = Analysis(
     runtime_hooks=[],
     excludes=[
         # 仅开发/测试或未使用的模块：避免 PyInstaller hook 误收集
-        'tkinter', '_pytest', 'pytest', 'pytest_cov', 'httpx',
+        'tkinter', '_pytest', 'pytest', 'pytest_cov',
         'matplotlib', 'pandas', 'IPython', 'jupyter', 'notebook',
     ],
     noarchive=False,
