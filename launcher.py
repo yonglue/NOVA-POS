@@ -100,9 +100,25 @@ SPLASH_MAX_SECONDS = 15.0  # 页面一直没就绪也别让启动页挡着
 SPLASH_WIDTH = 620         # 显示宽度；高度按图片比例算
 
 
+def _resource_root(base_dir: Path) -> Path:
+    """静态素材的实际位置。
+
+    PyInstaller onedir 把 datas 收进 _internal/，onefile 放进 sys._MEIPASS；
+    源码运行时就在项目根目录下。
+    """
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            return Path(meipass)
+        internal = base_dir / "_internal"
+        if internal.is_dir():
+            return internal
+    return base_dir
+
+
 def _pick_splash_file(base_dir: Path):
     """按屏幕分辨率选启动图；一张都没有就返回 None（启动页只是装饰，不能挡启动）。"""
-    brand_dir = base_dir / "frontend" / "dist" / "brand"
+    brand_dir = _resource_root(base_dir) / "frontend" / "dist" / "brand"
     wide = brand_dir / "novapos_splash_1920x1080.svg"
     narrow = brand_dir / "novapos_splash_1280x760.svg"
 
@@ -112,10 +128,10 @@ def _pick_splash_file(base_dir: Path):
 
     screen_width = 0
     try:
-        import webview
-        screens = webview.screens
-        if screens:
-            screen_width = int(getattr(screens[0], "width", 0) or 0)
+        # 不能用 webview.screens：它在 webview.start() 之前会把 GUI 提前初始化。
+        if sys.platform == "win32":
+            import ctypes
+            screen_width = int(ctypes.windll.user32.GetSystemMetrics(0))
     except Exception:
         screen_width = 0
 
@@ -126,6 +142,21 @@ def _pick_splash_file(base_dir: Path):
     if wide.exists():
         return wide
     return None
+
+
+_FALLBACK_SPLASH_HTML = (
+    "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
+    "html,body{margin:0;padding:0;height:100%;background:#14264A;color:#fff;"
+    "font-family:'Segoe UI',Arial,sans-serif;overflow:hidden}"
+    ".w{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}"
+    ".n{font-size:30px;letter-spacing:10px;font-weight:600}"
+    ".s{font-size:12px;letter-spacing:9px;color:#00E0FF;margin-top:8px}"
+    ".t{margin-top:26px;font-size:11px;color:#8FA3C8;letter-spacing:2px}"
+    "</style></head><body><div class=\"w\">"
+    "<div class=\"n\">NOVA</div><div class=\"s\">POS</div>"
+    "<div class=\"t\">Punto de Venta + ERP</div>"
+    "</div></body></html>"
+)
 
 
 def _build_splash_html(svg_path: Path) -> str:
@@ -184,28 +215,40 @@ def main():
     splash_file = _pick_splash_file(_base_dir)
     if splash_file is not None:
         ratio = (1080 / 1920) if "1920x1080" in splash_file.name else (760 / 1280)
-        try:
-            splash = webview.create_window(
-                "",
-                html=_build_splash_html(splash_file),
-                width=SPLASH_WIDTH,
-                height=max(240, round(SPLASH_WIDTH * ratio)),
-                frameless=True,
-                easy_drag=False,
-                on_top=True,
-                focus=False,
-                resizable=False,
-                background_color="#14264A",
-            )
-            logger.info("启动页已创建：%s", splash_file.name)
-        except Exception as exc:
-            logger.warning("启动页创建失败，直接进主界面: %s", exc)
-            splash = None
+        splash_html = _build_splash_html(splash_file)
+    else:
+        # 素材缺失也必须有一张启动页：webview.start() 在没有任何窗口时会直接抛异常
+        logger.warning("未找到启动图，使用内置启动页")
+        ratio = 760 / 1280
+        splash_html = _FALLBACK_SPLASH_HTML
+
+    try:
+        splash = webview.create_window(
+            "",
+            html=splash_html,
+            width=SPLASH_WIDTH,
+            height=max(240, round(SPLASH_WIDTH * ratio)),
+            frameless=True,
+            easy_drag=False,
+            on_top=True,
+            focus=False,
+            resizable=False,
+            background_color="#14264A",
+        )
+        logger.info("启动页已创建：%s", splash_file.name if splash_file else "(内置)")
+    except Exception as exc:
+        logger.error("启动页创建失败: %s", exc)
+        _show_error(f"启动页创建失败：{exc}\n\n请查看日志：{log_file}")
+        sys.exit(1)
 
     splash_closed = {"done": False}
 
     def _close_splash():
         if splash is None or splash_closed["done"]:
+            return
+        # 主窗口还没建好就销毁启动页，pywebview 会变成"零窗口"状态，
+        # 之后再建窗口会取不到 master 实例。等主窗口出现再关。
+        if _holders.get("window") is None:
             return
         splash_closed["done"] = True
         try:
