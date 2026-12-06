@@ -476,7 +476,27 @@ def get_fiscal_agents(
 ):
     """运维看板的原料：每台收银机上的 Agent 活着没、连的什么机器。"""
     agents = session.exec(select(FiscalAgent).order_by(FiscalAgent.terminal_id.asc())).all()
-    return {"items": [_serialize_agent(a) for a in agents], "total": len(agents)}
+    items = []
+    for agent in agents:
+        row = _serialize_agent(agent)
+        # 顺带把"这台工位绑的是哪台税控机、绑的机器现在什么状态"带出来，
+        # 看板一屏就能判断是 Agent 掉了还是机器掉了
+        try:
+            terminal = resolve_workstation_terminal(session, workstation_id=agent.terminal_id)
+            row["fiscal_terminal"] = {
+                "id": terminal.id,
+                "code": terminal.code,
+                "name": terminal.name,
+                "driver_key": terminal.driver_key,
+                "status": terminal.status,
+                "enabled": bool(terminal.enabled),
+                "last_status_at": terminal.last_status_at.isoformat() if terminal.last_status_at else None,
+                "last_error": None,
+            }
+        except FiscalDomainError as exc:
+            row["fiscal_terminal"] = {"error": exc.code, "message": exc.message}
+        items.append(row)
+    return {"items": items, "total": len(items)}
 
 
 @router.post("/api/fiscal/agents/pairing-key")
@@ -505,6 +525,86 @@ def issue_agent_key(
     )
     session.commit()
     return {"status": "ok", "fiscal_terminal_id": terminal.id, "agent_key": key}
+
+
+@router.post("/api/fiscal/agents/{terminal_id}/probe")
+def probe_fiscal_agent(
+    terminal_id: str,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """经 Agent 远程探一次机器状态。
+
+    为什么不让服务器直接开串口：串口在收银机上。这里必须绕 Agent 走，
+    探到的主机状态同时回写 terminal，看板与税控页读同一份数据。
+    """
+    from app.fiscal.drivers.agent import AgentFiscalDriver
+
+    agent = session.exec(select(FiscalAgent).where(FiscalAgent.terminal_id == terminal_id)).first()
+    if agent is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "AGENT_NOT_FOUND", "message": "Esa caja no tiene agente registrado."},
+        )
+    if not (agent.base_url or "").strip():
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "AGENT_URL_UNKNOWN", "message": "El agente no reportó su dirección."},
+        )
+    try:
+        terminal = resolve_workstation_terminal(session, workstation_id=terminal_id)
+    except FiscalDomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message})
+
+    config = terminal_config(terminal)
+    driver = AgentFiscalDriver(
+        agent.base_url,
+        agent_key=str(config.get("agent_key") or ""),
+        upstream_driver_key=str(config.get("upstream_driver_key") or terminal.driver_key or ""),
+        upstream_config=config,
+    )
+    now = datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
+    try:
+        status = driver.probe()
+    except FiscalDriverError as exc:
+        agent.last_error = f"{exc.code}: {exc.message}"[:300]
+        agent.updated_at = now
+        session.add(agent)
+        session.commit()
+        return {
+            "status": "error",
+            "code": exc.code,
+            "message": exc.message,
+            "terminal_id": terminal_id,
+            "fiscal_terminal_code": terminal.code,
+        }
+    finally:
+        driver.close()
+
+    terminal.status = "READY" if status.ready else "OFFLINE"
+    terminal.last_status_at = now
+    if status.last_invoice_no:
+        terminal.last_invoice_no = status.last_invoice_no
+    session.add(terminal)
+    agent.last_error = None
+    agent.last_seen = now
+    agent.updated_at = now
+    session.add(agent)
+    session.commit()
+
+    return {
+        "status": "ok",
+        "terminal_id": terminal_id,
+        "fiscal_terminal_code": terminal.code,
+        "ready": status.ready,
+        "mode": status.mode,
+        "fiscal_mode": status.fiscal_mode,
+        "flags": status.flags,
+        "last_invoice_no": status.last_invoice_no,
+        "invoice_count": status.invoice_count,
+        "rif": status.rif,
+        "machine_registration": status.machine_registration,
+    }
 
 
 @router.delete("/api/fiscal/agents/{terminal_id}")

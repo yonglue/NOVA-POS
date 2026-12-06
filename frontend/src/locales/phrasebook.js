@@ -3185,6 +3185,19 @@ Object.assign(PHRASEBOOK, {
   "No se pudo vincular": { zh: "绑定失败", en: "Could not link" },
   "Elija la caja y el terminal fiscal": { zh: "请选择收银机与税控机", en: "Choose the register and fiscal terminal" },
   "Deshabilitado": { zh: "已停用", en: "Disabled" },
+  "Monitoreo de cajas": { zh: "收银机监控", en: "Register monitoring" },
+  "Cada caja reporta su agente cada 20 segundos. Si deja de latir, el semáforo lo muestra.": {
+    zh: "每台收银机每 20 秒上报一次；停止心跳时状态灯会变色。",
+    en: "Each register reports its agent every 20 seconds; the light turns when it stops.",
+  },
+  "Ninguna caja tiene agente instalado todavía": {
+    zh: "还没有收银机安装代理",
+    en: "No register has the agent installed yet",
+  },
+  "Probar": { zh: "测试", en: "Test" },
+  "Máquina lista": { zh: "机器就绪", en: "Machine ready" },
+  "Máquina no lista": { zh: "机器未就绪", en: "Machine not ready" },
+  "No se pudo probar": { zh: "测试失败", en: "Test failed" },
   "Anular gasto": { zh: "作废开支", en: "Void expense" },
   "El gasto no se borra: queda registrado como anulado y deja de contar en caja, utilidad y reportes.": {
     zh: "这笔开支不会被删除：会留档为「已作废」，不再计入现金、利润和报表。",
