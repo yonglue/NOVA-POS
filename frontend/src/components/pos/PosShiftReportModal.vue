@@ -157,7 +157,7 @@ const submit = () => {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="bg-surface p-4 rounded-xl border border-line space-y-2">
             <label class="block text-xs font-bold text-primary"
-              >{{ t.pos.payCardPos }} (Bs.):</label
+              >{{ t.pos.payCardPos }} (Bs):</label
             >
             <div class="flex items-center gap-2">
               <span class="text-muted font-bold text-base">{{ $tv('Bs.') }}</span>
@@ -177,7 +177,7 @@ const submit = () => {
           </div>
           <div class="bg-surface p-4 rounded-xl border border-line space-y-2">
             <label class="block text-xs font-bold text-primary"
-              >{{ t.pos.payPagoMovil }} (Bs.):</label
+              >{{ t.pos.payPagoMovil }} (Bs):</label
             >
             <div class="flex items-center gap-2">
               <span class="text-muted font-bold text-base">{{ $tv('Bs.') }}</span>
@@ -197,7 +197,7 @@ const submit = () => {
           </div>
           <div class="bg-surface p-4 rounded-xl border border-line space-y-2">
             <label class="block text-xs font-bold text-primary"
-              >🇻🇪 {{ t.pos.payCashBs }} (Bs.):</label
+              >🇻🇪 {{ t.pos.payCashBs }} (Bs):</label
             >
             <div class="flex items-center gap-2">
               <span class="text-muted font-bold text-base">{{ $tv('Bs.') }}</span>

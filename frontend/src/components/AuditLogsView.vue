@@ -556,7 +556,7 @@ const getActionLabel = (code) => {
     },
     RECEIVE_PURCHASE_ORDER: {
       zh: "采购收货入库",
-      es: "Carga de inventario",
+      es: "Entrada de mercancía",
       en: "Receive PO",
     },
     REVERSE_PAYROLL_PAYMENT: {

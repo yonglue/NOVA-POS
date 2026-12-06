@@ -985,7 +985,7 @@ const tExt = computed(() => {
     stCancelled: "Anulado",
     btnDetail: "Detalle",
     btnVoid: "Anular",
-    btnReceive: "Carga de inventario",
+    btnReceive: "Entrada de mercancía",
     showing: "Mostrando",
     to: "a",
     of: "de",
@@ -1094,7 +1094,7 @@ const tExt = computed(() => {
     toastNoName: "Ingrese el nombre del proveedor",
     toastSupCreated: "Proveedor creado",
     toastOrderVoided: "Orden anulada",
-    toastReceiveSuccess: "Carga de inventario exitosa",
+    toastReceiveSuccess: "Entrada de mercancía exitosa",
     toastPoCreated: "Orden creada",
     toastBatchVoided: "Anulados",
   });

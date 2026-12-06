@@ -280,7 +280,7 @@ defineEmits([
         size="sm"
         class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="FileText"
-        :tooltip="$tv('Cotizaciones')"
+        :tooltip="$tv('Presupuestos')"
         data-testid="pos-quotations-btn"
         @click="$emit('open-quotations')"
       >

@@ -180,7 +180,7 @@ def get_or_create_mock_terminal(session: Session) -> FiscalTerminal:
         code="MOCK-01",
         name="Terminal fiscal Mock",
         driver_key=DRIVER_MOCK,
-        brand="TOS",
+        brand="NOVA POS",
         model="MOCK",
         fiscal_serial="MOCK-SERIAL-0001",
         connection_type="mock",

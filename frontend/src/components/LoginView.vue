@@ -83,7 +83,7 @@
                     ? 'input-error border-danger ring-danger animate-shake'
                     : 'border-[#EAECF0] focus:border-[#24406E] focus:ring-2 focus:ring-[#24406E]/15',
                 ]"
-                :placeholder="$tv('Ingrese contraseña fuerte')"
+                :placeholder="$tv('Mín. 8 caracteres')"
                 @input="
                   hasSetupPasswordError = false;
                   setupError = '';
@@ -109,9 +109,6 @@
         <div v-else>
           <div class="mb-7 sm:mb-9">
             <h2 class="text-2xl font-black text-[#101828]">{{ $tv("Bienvenido") }}</h2>
-            <p class="text-xs sm:text-sm text-[#667085] mt-1.5 font-medium">
-              {{ $tv('Ingrese sus credenciales') }}
-            </p>
           </div>
           <form @submit.prevent="handleLoginWrapper" class="space-y-5">
             <div>
@@ -129,6 +126,7 @@
                     ? 'input-error border-danger ring-danger animate-shake'
                     : 'border-[#EAECF0] focus:border-[#24406E] focus:ring-2 focus:ring-[#24406E]/15',
                 ]"
+                placeholder="admin"
                 @input="
                   hasUsernameError = false;
                   loginError = '';

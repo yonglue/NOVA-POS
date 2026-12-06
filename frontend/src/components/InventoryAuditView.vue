@@ -14,7 +14,7 @@
             <th class=" px-4 text-center w-32">{{ $tv('Stock Sistema') }}</th>
             <th class=" px-4 text-center w-32">{{ $tv('Cant. Real') }}</th>
             <th class=" px-4 text-center w-32">{{ $tv('Diferencia') }}</th>
-            <th class=" px-4 w-56">{{ $tv('Motivo (Opcional)') }}</th>
+            <th class=" px-4 w-56">{{ $tv('Motivo (si hay diferencia)') }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line text-sm">
@@ -105,6 +105,9 @@
     </div>
 
     <!-- 底部右下角确认按钮 (完美对齐图3) -->
+    <p class="mt-3 text-[11px] leading-relaxed text-muted">
+      {{ $tv("Confirmar y enviar ajusta el stock al valor real. El motivo es obligatorio cuando hay diferencia.") }}
+    </p>
     <div class="flex justify-end mt-4">
       <AppButton
         variant="primary"

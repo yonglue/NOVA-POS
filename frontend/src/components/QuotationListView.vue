@@ -115,7 +115,7 @@
               start: (currentPage - 1) * pageSize + 1,
               end: Math.min(currentPage * pageSize, filteredQuotations.length),
               total: filteredQuotations.length,
-            }) + ' ' + $tv('Cotizaciones')
+            }) + ' ' + $tv('Presupuestos')
           "
           @change-page="currentPage = $event"
         />

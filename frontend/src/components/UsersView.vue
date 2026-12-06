@@ -297,7 +297,7 @@
                 v-model="draft.password"
                 :type="showPassword ? 'text' : 'password'"
                 :label="isCreate ? t.staff.passwordLabel : $tv('Nueva Contraseña (opcional)')"
-                :placeholder="isCreate ? $tv('Mínimo 8 caracteres') : $tv('Dejar vacío para no cambiar')"
+                :placeholder="isCreate ? $tv('Mín. 8 caracteres') : $tv('Dejar vacío para no cambiar')"
                 :hint="
                   isCreate
                     ? $tv('Mínimo 8 caracteres. Debe repetirse abajo para confirmar.')
@@ -324,7 +324,7 @@
               type="password"
               :label="$tv('Confirmar contraseña')"
               placeholder="••••••••"
-              :hint="$tv('Mínimo 8 caracteres. Debe coincidir con la contraseña de arriba.')"
+              :hint="$tv('Debe coincidir con la contraseña de arriba.')"
               :error="passwordConfirmError"
               autocomplete="new-password"
               @keydown.enter.prevent

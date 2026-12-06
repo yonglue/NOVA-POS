@@ -227,7 +227,7 @@
     <!-- ==================== 商品详情/编辑弹窗 ==================== -->
     <BaseModal
       :visible="detailDrawerVisible"
-      :title="drawerMode === 'read' ? 'Detalles del Producto' : drawerMode === 'create' ? $tv('Nuevo Producto') : 'Editar Producto'"
+      :title="drawerMode === 'read' ? 'Detalles del Producto' : drawerMode === 'create' ? $tv('Nuevo producto') : 'Editar Producto'"
       size="2xl"
       body-class="p-4 sm:p-5"
       panel-class="max-h-[96vh]"

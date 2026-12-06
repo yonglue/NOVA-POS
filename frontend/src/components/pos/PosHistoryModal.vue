@@ -241,7 +241,7 @@
             {{ $tv("pedidos") }}
           </span>
           <span class="hidden sm:inline-flex items-center gap-1 rounded-md border border-line bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-muted">
-            ↑↓ elegir · Enter abrir · F2 buscar
+            {{ $tv("↑↓ elegir · Enter abrir · F2 buscar") }}
           </span>
         </span>
       </template>

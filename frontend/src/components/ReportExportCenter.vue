@@ -240,7 +240,7 @@ const labels = computed(() =>
     title: "Exportar reportes",
     scope: "Reportes a incluir",
     scopeHint: "Elige uno o varios reportes. Se exportan en un solo Excel, con una hoja Índice.",
-    selectAll: "Seleccionar todo",
+    selectAll: "Seleccionar todo (exporta por grupos)",
     clear: "Limpiar",
     period: "Período de los reportes",
     langLabel: "Idioma del archivo",

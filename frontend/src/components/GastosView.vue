@@ -208,7 +208,7 @@
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block text-xs font-bold text-muted mb-1">{{ $tv('Monto') }}</label>
-            <input v-model.number="formData.amount" type="number" step="0.01" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2 text-sm outline-none focus:border-accent font-mono font-bold text-primary" />
+            <input v-model.number="formData.amount" type="number" step="0.01" placeholder="0.00" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2 text-sm outline-none focus:border-accent font-mono font-bold text-primary" />
           </div>
           <div>
             <label class="block text-xs font-bold text-muted mb-1">{{ $tv('Moneda') }}</label>
@@ -221,7 +221,7 @@
 
         <div v-if="formData.currency === 'BS'">
           <label class="block text-xs font-bold text-muted mb-1">{{ $tv('Tasa de Cambio') }}</label>
-          <input v-model.number="formData.exchange_rate" type="number" step="0.01" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2 text-sm outline-none focus:border-accent font-mono font-bold text-primary" />
+          <input v-model.number="formData.exchange_rate" type="number" step="0.01" :placeholder="$tv('Ej: 36.50')" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2 text-sm outline-none focus:border-accent font-mono font-bold text-primary" />
         </div>
 
         <div class="flex gap-3 mt-8">
@@ -239,7 +239,7 @@
     <!-- ==================== 新增开销弹窗 ==================== -->
   <BaseModal
     :visible="isAddModalOpen"
-    :title="$tv('Registrar Nuevo Gasto')"
+    :title="$tv('Registrar nuevo gasto')"
     size="xl"
     panel-class="max-w-5xl"
     body-class="p-6 space-y-4"
@@ -298,7 +298,7 @@
           class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
         >
           <option value="USD">USD ($)</option>
-          <option value="VES">{{ $tv('VES (Bs.)') }}</option>
+          <option value="VES">{{ $tv('VES (Bs)') }}</option>
         </select>
       </div>
     </div>
@@ -418,7 +418,7 @@ const tExt = computed(() => {
     phDesc: "Ej: Alquiler de octubre",
     currency: "Moneda",
     curUsd: "Dólar (USD)",
-    curBs: "Bolívar (Bs.)",
+    curBs: "Bolívar (Bs)",
     exchangeRate: "Tasa de Cambio",
     catRent: "Alquiler",
     catSalary: "Nómina",

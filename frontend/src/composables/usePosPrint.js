@@ -78,7 +78,7 @@ export function usePosPrint(showToast, systemConfig) {
       if (isDesktopShell()) {
         showToast(
           localize(
-            "Agente de impresión no disponible. Inicie TOS Print Agent o reimprima desde Facturas.",
+            "Agente de impresión no disponible. Inicie NOVA POS Print Agent o reimprima desde Facturas.",
           ),
           "error",
         );

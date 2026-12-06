@@ -742,7 +742,7 @@ const tExt = computed(() => {
     recallNoMatch: "No hay ventas pendientes con esa búsqueda",
     recallSearch: "Buscar N° o cliente…",
     recallFound: "ventas",
-    shiftTitle: "Cierre de Caja y Resumen",
+    shiftTitle: "Cierre de caja y Resumen",
     shiftSystemTitle: "1. Esperado por Sistema",
     shiftTodayOnly: "Solo hoy",
     shiftTotalRevenue: "Total Ventas",

@@ -321,7 +321,7 @@ const tExt = computed(() => {
     coreMetrics: "【Indicadores Financieros】",
     dailyDetails: "【Detalle Diario de Ganancias】",
     profitUsd: "Ganancia (USD)",
-    profitBs: "Ganancia (Bs.)",
+    profitBs: "Ganancia (Bs)",
   });
 });
 

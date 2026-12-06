@@ -161,6 +161,9 @@
             <BaseInput v-model="form.vacation_days" type="number" :label="$tv('Días vacaciones')" />
             <BaseInput v-model="form.vacation_bonus_days" type="number" :label="$tv('Días bono vacacional')" />
           </div>
+          <p class="text-[11px] leading-relaxed text-muted">
+            {{ $tv("Mínimos de ley: 30 días de utilidades, 15 de vacaciones y 15 de bono vacacional.") }}
+          </p>
           <label class="flex items-center gap-2 text-xs font-semibold text-secondary cursor-pointer">
             <input v-model="form.bonus_is_salarial" type="checkbox" class="h-4 w-4 rounded border-line text-accent" />
             {{ $tv('El bono USD tiene carácter salarial') }}

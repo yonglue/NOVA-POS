@@ -139,7 +139,7 @@ const inventoryTabs = computed(() => {
   const items = [];
   if (canViewParts) {
     items.push({ value: 'products', label: localize('Productos'), testId: 'product-inventory-tab-products' });
-    items.push({ value: 'ledger', label: localize('Existencias'), testId: 'product-inventory-tab-ledger' });
+    items.push({ value: 'ledger', label: localize('Movimientos'), testId: 'product-inventory-tab-ledger' });
   }
   if (canManageAudit) {
     items.push({ value: 'audit', label: localize('Ajustes de Cantidad'), testId: 'product-inventory-tab-audit' });

@@ -51,7 +51,7 @@ def decrypt_file(src: str, dst: str):
     with open(src, "rb") as f:
         blob = f.read()
     if not blob.startswith(MAGIC):
-        raise ValueError("不是 TOS 加密备份文件")
+        raise ValueError("El archivo no es un respaldo cifrado de NOVA POS")
     nonce = blob[len(MAGIC):len(MAGIC) + 12]
     ciphertext = blob[len(MAGIC) + 12:]
     data = AESGCM(key).decrypt(nonce, ciphertext, None)

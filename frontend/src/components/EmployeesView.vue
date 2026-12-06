@@ -86,7 +86,7 @@
         <div class="grid grid-cols-2 gap-4">
           <BaseInput v-model="form.employee_code" :label="$tv('Código de empleado')" :placeholder="$tv('Se genera automáticamente si se deja vacío')" />
           <BaseInput v-model="form.full_name" :label="$tv('Nombre completo')" />
-          <BaseInput v-model="form.id_number" :label="$tv('Cédula / RIF')" />
+          <BaseInput v-model="form.id_number" :label="$tv('Cédula / RIF')" placeholder="V-12345678" />
           <BaseInput v-model="form.hire_date" type="date" :label="$tv('Fecha de ingreso')" />
           <BaseInput v-model="form.position" :label="$tv('Cargo')" />
           <BaseInput v-model="form.department" :label="$tv('Departamento')" />
@@ -95,8 +95,8 @@
         </div>
 
         <div class="grid grid-cols-2 gap-4">
-          <BaseInput v-model="form.phone" :label="$tv('Teléfono')" />
-          <BaseInput v-model="form.email" :label="$tv('Correo')" />
+          <BaseInput v-model="form.phone" :label="$tv('Teléfono')" placeholder="+58 412-0000000" />
+          <BaseInput v-model="form.email" :label="$tv('Correo')" placeholder="nombre@correo.com" />
           <BaseInput v-model="form.emergency_contact_name" :label="$tv('Contacto de emergencia')" />
           <BaseInput v-model="form.emergency_contact_phone" :label="$tv('Teléfono de emergencia')" />
         </div>

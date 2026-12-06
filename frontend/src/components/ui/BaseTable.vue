@@ -292,7 +292,7 @@ function rowClass(row) {
       class="flex items-center justify-center gap-1.5 border-t border-line/60 bg-surface-raised/40 px-3 py-1 text-[10px] font-medium text-muted"
     >
       <ArrowLeft :size="11" class="shrink-0" />
-      <span>Desliza para ver más columnas</span>
+      <span>{{ $tv("Desliza para ver más columnas") }}</span>
       <ArrowRight :size="11" class="shrink-0" />
     </div>
   </div>

@@ -32,7 +32,7 @@
         <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelCompanyName }}</label>
-            <input v-model="settings.company_name" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <input v-model="settings.company_name" type="text" :placeholder="$tv('Ej: Abastos El Sol, C.A.')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelRif }}</label>
@@ -40,7 +40,7 @@
           </div>
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelPhone }}</label>
-            <input v-model="settings.phone" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
+            <input v-model="settings.phone" type="text" placeholder="+58 212-0000000" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
           </div>
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelIssuerPhone }}</label>
@@ -53,7 +53,7 @@
           </div>
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelAddress }}</label>
-            <input v-model="settings.address" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent transition-colors" />
+            <input v-model="settings.address" type="text" :placeholder="$tv('Calle / Sector / Ciudad')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent transition-colors" />
           </div>
         </div>
 
@@ -65,15 +65,15 @@
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Alerta de precio de compra (%)") }}</label>
-              <input v-model.number="settings.purchase_price_alert_pct" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+              <input v-model.number="settings.purchase_price_alert_pct" type="number" min="0" step="1" placeholder="10" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
             </div>
             <div>
               <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Autorización admin precio (%)") }}</label>
-              <input v-model.number="settings.purchase_price_admin_pct" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+              <input v-model.number="settings.purchase_price_admin_pct" type="number" min="0" step="1" placeholder="25" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
             </div>
           </div>
           <p class="text-[11px] leading-relaxed text-muted">
-            {{ $tv("Las devoluciones no usan estos límites: toda devolución requiere autorización de un administrador.") }}
+            {{ $tv("Superar el primer límite solo avisa; superar el segundo pide contraseña de administrador.") }}
           </p>
         </div>
 
@@ -125,7 +125,6 @@
             </div>
             <div class="min-w-0">
               <h3 class="text-base font-bold text-primary">{{ $tv("Configuración de Tasa") }}</h3>
-              <p class="mt-0.5 text-xs text-muted">{{ $tv('Gestione la tasa de cambio local.') }}</p>
             </div>
             <span
               class="ml-auto shrink-0 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider"
@@ -370,7 +369,7 @@
         <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
           <p class="font-bold text-primary">{{ $tv("Qué hace la compactación") }}</p>
           <ul class="mt-2 space-y-2">
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Reorganiza el espacio interno que PostgreSQL ya no usa.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Libera el espacio interno que la base de datos ya no usa.") }}</span></li>
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("No elimina ventas, clientes, productos ni movimientos.") }}</span></li>
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Puede no reducir el tamaño del archivo; solo deja espacio reutilizable.") }}</span></li>
           </ul>
@@ -458,7 +457,7 @@
           <p class="font-bold text-primary">{{ $tv("Buenas prácticas") }}</p>
           <ul class="mt-2 space-y-2">
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Exportar productos y clientes no modifica datos.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La importación actualiza por OEM/marca; no borra los productos que no aparecen en el archivo.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La importación actualiza por código/marca; no borra los productos que no aparecen en el archivo.") }}</span></li>
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Si activa sincronizar stock, se generarán movimientos de ajuste.") }}</span></li>
           </ul>
         </div>
@@ -521,7 +520,7 @@
           <div v-if="fiscalForm.mode === 'training'" class="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3">
             <AlertTriangle :size="16" class="mt-0.5 shrink-0 text-warning" />
             <p class="text-[11px] leading-relaxed text-warning">
-              {{ $tv("Modo Entrenamiento: las facturas salen con marca NO FISCAL y TOS las registra como TEST.") }}
+              {{ $tv("Modo Entrenamiento: las facturas salen con marca NO FISCAL y NOVA POS las registra como TEST.") }}
             </p>
           </div>
 
@@ -850,7 +849,7 @@
             <h3 class="font-bold text-primary text-base">{{ $tv("Modo de operación") }}</h3>
             <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
               <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("Fiscal: cada factura es real y se declara al SENIAT.") }}</span></li>
-              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Entrenamiento: sale con marca NO FISCAL y TOS la guarda como TEST.") }}</span></li>
+              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Entrenamiento: sale con marca NO FISCAL y NOVA POS la guarda como TEST.") }}</span></li>
               <li class="flex gap-2"><span class="text-muted">•</span><span>{{ $tv("Cambiar de modo es decisión del técnico, no del cajero.") }}</span></li>
             </ul>
           </div>
@@ -890,7 +889,7 @@
           <div class="rounded-xl border border-line bg-surface-raised p-5 flex flex-col gap-4">
             <div>
               <p class="font-bold text-primary text-sm">{{ $tv("Estado del Servicio") }}</p>
-              <p class="text-xs text-muted mt-1">{{ $tv("Prueba de conexión con Print Agent") }}</p>
+              <p class="text-xs text-muted mt-1">{{ $tv("Prueba de conexión con el servicio de impresión") }}</p>
             </div>
             <AppButton variant="secondary" size="md" block :loading="isCheckingPrinter" @click="checkPrinterStatus">
               {{ isCheckingPrinter ? $tv('Verificando...') : $tv('Verificar Estado') }}
@@ -910,7 +909,7 @@
 
         <div class="grid gap-3 sm:grid-cols-3">
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Print Agent</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Servicio de impresión</p>
             <p class="mt-1 font-mono text-sm font-black" :class="printerReady ? 'text-success' : (printAgentConnected ? 'text-warning' : 'text-danger')">{{ printAgentConnected ? (printerReady ? "ONLINE" : "SIN IMPRESORA") : "OFFLINE" }}</p>
           </div>
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
@@ -919,13 +918,13 @@
           </div>
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Formato") }}</p>
-            <p class="mt-1 font-mono text-sm font-black text-primary">80 mm · ESC/POS</p>
+            <p class="mt-1 text-sm font-black text-primary">Impresora térmica 80 mm</p>
           </div>
         </div>
 
         <div class="bg-warning/10 p-4 rounded-xl border border-warning/20">
           <p class="text-xs text-warning leading-relaxed font-medium flex items-start gap-2">
-            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que TOS Print Agent esté ejecutándose en esta computadora.') }}
+            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que NOVA POS Print Agent esté ejecutándose en esta computadora.') }}
           </p>
         </div>
       </div>
@@ -934,7 +933,7 @@
         <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
           <h3 class="font-bold text-primary text-base">{{ $tv("Guía rápida") }}</h3>
           <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Compruebe que el Print Agent esté iniciado.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Compruebe que el servicio de impresión esté iniciado.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Verifique la conexión y el estado de la cola.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Envíe una prueba antes de cobrar.") }}</span></li>
           </ol>
@@ -944,7 +943,7 @@
           <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
             <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Confirme que la impresora esté encendida y con papel.") }}</span></li>
             <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Revise el cable USB y la cola predeterminada.") }}</span></li>
-            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Reinicie el Print Agent si el estado sigue OFFLINE.") }}</span></li>
+            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Reinicie el servicio de impresión si el estado sigue sin conexión.") }}</span></li>
           </ul>
         </div>
       </div>
@@ -973,7 +972,7 @@
             <input v-model="pwdForm.new_password" type="password" autocomplete="new-password" :placeholder="$tv('Mínimo 8 caracteres')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar Nueva Contraseña") }}</label>
+            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar nueva contraseña") }}</label>
             <input v-model="pwdForm.confirm_password" type="password" autocomplete="new-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
         </div>
@@ -1008,7 +1007,7 @@
           </div>
           <div>
             <h3 class="font-bold text-primary text-base">{{ $tv("Información del Sistema") }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ $tv("Versión de software y actualizaciones") }}</p>
+            <p class="text-xs text-muted mt-0.5">{{ $tv("Versión instalada y actualización disponible") }}</p>
           </div>
         </div>
 
@@ -1028,14 +1027,10 @@
           <a class="text-accent hover:underline" href="mailto:l19928921314@gmail.com">l19928921314@gmail.com</a>
         </p>
 
-        <div class="rounded-xl border border-line bg-surface-raised p-4 text-xs text-muted leading-relaxed">
-          {{ $tv("Esta pantalla muestra la versión instalada y comprueba si hay una actualización disponible.") }}
-        </div>
       </div>
 
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm flex flex-col gap-4">
         <h3 class="font-bold text-primary text-base">{{ $tv("Actualizaciones") }}</h3>
-        <p class="text-xs text-muted leading-relaxed">{{ $tv("Busque una versión nueva sin cerrar la sesión actual.") }}</p>
         <AppButton variant="secondary" size="md" block :loading="isCheckingUpdates" :icon="RefreshCw" @click="checkUpdates">
           {{ isCheckingUpdates ? $tv('Buscando actualizaciones...') : $tv('Buscar Actualizaciones') }}
         </AppButton>
@@ -1812,14 +1807,14 @@ const checkPrinterStatus = async () => {
   try {
     const status = await refreshStatus();
     if (status && status.printerReady) {
-      showToast(localizeTemplate("Print Agent conectado: {status}", { status: "OK · " + (status.printer || "") }), "success");
+      showToast(localizeTemplate("Servicio de impresión conectado: {status}", { status: "OK · " + (status.printer || "") }), "success");
     } else if (status) {
-      showToast(localizeTemplate("Print Agent conectado, impresora no disponible: {state}", { state: status.printerState || "unknown" }), "error");
+      showToast(localizeTemplate("Servicio de impresión conectado, impresora no disponible: {state}", { state: status.printerState || "unknown" }), "error");
     } else {
-      showToast(localize("Print Agent no está en ejecución"), "error");
+      showToast(localize("El servicio de impresión no está en ejecución"), "error");
     }
   } catch (e) {
-    showToast(localize("Print Agent no está en ejecución"), "error");
+    showToast(localize("El servicio de impresión no está en ejecución"), "error");
   } finally { isCheckingPrinter.value = false; }
 };
 
@@ -1939,11 +1934,11 @@ const tExt = computed(() => {
     previewSkip: "Omitidos",
     previewStock: "Ajustes de stock",
     cleanupTitle: "Compactación de base de datos",
-    cleanupSub: "Reorganiza el espacio interno de PostgreSQL; no borra datos de negocio",
+    cleanupSub: "Libera el espacio interno de la base de datos; no borra datos de negocio",
     cleanupWarning: "VACUUM no elimina ventas, clientes ni inventario. Tampoco garantiza que el archivo se haga más pequeño: solo marca espacio reutilizable. No cierre el servidor durante el proceso.",
     btnCleanup: "Ejecutar compactación",
     confirmCleanupTitle: "Confirmar compactación",
-    confirmCleanupMsg: "Se ejecutará VACUUM en PostgreSQL. No se borrarán datos; el sistema puede responder más lento mientras termina.",
+    confirmCleanupMsg: "Se optimizará la base de datos. No se borrarán datos; el sistema puede responder más lento mientras termina.",
     toastSettingsSaved: "¡Configuración guardada!",
     toastSettingsFail: "Error al guardar",
     toastRateInvalid: "Ingrese una tasa válida",

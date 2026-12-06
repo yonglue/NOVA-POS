@@ -1,7 +1,7 @@
 <script setup>
 import AppButton from "../ui/AppButton.vue";
 import { computed, ref, watch } from "vue";
-import { useI18n } from "../../composables/useI18n";
+import { useI18n, localize } from "../../composables/useI18n";
 import { markupPct, formatMarkupPct } from "../../utils/margin";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
@@ -71,12 +71,15 @@ const categoryOptions = computed(() => {
   return options;
 });
 
-const tExt = {
-  labelTaxRate: "Tasa de IVA",
-  taxRateStd: "16% (Estándar)",
-  taxRateReduced: "8% (Reducido)",
-  taxRateExempt: "0% (Exento)",
-};
+// 静态对象不会跟着语言切换刷新，必须用 computed 包一层（P1-1）
+const tExt = computed(() =>
+  localize({
+    labelTaxRate: "Tasa de IVA",
+    taxRateStd: "16% (Estándar)",
+    taxRateReduced: "8% (Reducido)",
+    taxRateExempt: "0% (Exento)",
+  }),
+);
 
 // 销售形态：unit = 只按最小单位卖；pack = 同时按整包装卖（对话式二选一，避免术语）
 const salesMode = ref(Number(props.part?.packaging_qty) > 1 ? "pack" : "unit");
@@ -178,7 +181,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <BaseInput v-model="part.brand" label="Marca" />
 
         <div>
-          <BaseLabel>Departamento</BaseLabel>
+          <BaseLabel>{{ $tv("Departamento") }}</BaseLabel>
           <BaseSelect v-model="part.category" :options="categoryOptions" />
         </div>
 
@@ -250,8 +253,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         </div>
 
         <p class="text-[11px] text-muted leading-relaxed max-w-none">
-          {{ $tv('Hasta 5 por producto · JPG / PNG / WEBP.') }}<br />
-          {{ $tv('Se optimizan a 1600px antes de subir.') }}
+          {{ $tv('Hasta 5 por producto · JPG / PNG / WEBP.') }}
         </p>
       </div>
     </section>
@@ -298,7 +300,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             />
             <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted">%</span>
           </div>
-          <p class="text-[11px] text-muted mt-1">{{ $tv('输入百分比后，按成本自动计算售价。') }}</p>
+          <p class="text-[11px] text-muted mt-1">{{ $tv('Al escribir un porcentaje, el precio se calcula sobre el costo.') }}</p>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">
@@ -357,7 +359,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <div class="col-span-2">
           <BaseSelect
             v-model.number="part.tax_rate"
-            :label="$tv('Tasa de IVA')"
+            :label="tExt.labelTaxRate"
             :options="[
               { label: tExt.taxRateStd, value: 0.16 },
               { label: tExt.taxRateReduced, value: 0.08 },

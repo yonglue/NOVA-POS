@@ -622,16 +622,16 @@ const pageTitles = {
   receivables: { title: 'Cobros' },
   pos: { title: 'Ventas' },
   pos_mayor: { title: 'Mayor' },
-  fiscal: { title: 'Facturación' },
-  cash_register: { title: 'Cierre de Caja' },
+  fiscal: { title: 'Facturación fiscal' },
+  cash_register: { title: 'Cierre de caja' },
   audit_logs: { title: 'Auditoría' },
   backup: { title: 'Sistema' },
   payroll: { title: 'Nómina' },
-  quotations: { title: 'Cotizaciones' }
+  quotations: { title: 'Presupuestos' }
 }
 const currentPageMeta = computed(() => {
   if (activeTab.value === "fiscal") {
-    return localize({ title: "Facturación" });
+    return localize({ title: "Facturación fiscal" });
   }
   if ((activeTab.value === "pos" || activeTab.value === "pos_mayor") && fiscalModeEnabled.value) {
     return localize({ title: "Presupuestos" });
@@ -1032,7 +1032,7 @@ const tExt = computed(() => {
     noPermissionMsg2:
       ") no tiene permiso de acceso. Redirigiendo a su área de trabajo.",
     goToWorkspace: "Ir a mi área de trabajo",
-    dialogAddPartTitle: "Registrar Nuevo Producto",
+    dialogAddPartTitle: "Registrar Nuevo producto",
     placeholderOem: "Ej: ABC-12345",
     placeholderName: "Ej: Producto de ejemplo",
     placeholderCategory: "Categoría A / Categoría B",

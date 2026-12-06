@@ -2,7 +2,7 @@
 <template>
   <BaseModal
     :visible="visible"
-    :title="$tv('Cotizaciones')"
+    :title="$tv('Presupuestos')"
     size="xl"
     panel-class="!h-[589px] !w-[94vw] !max-w-[1180px] !max-h-[88vh]"
     body-class="p-0 overflow-hidden"
@@ -160,7 +160,7 @@
           {{ $tv("Encontrados") }}
           <strong class="text-primary">{{ filteredQuotations.length }}</strong>
           <span class="hidden sm:inline-flex items-center gap-1 rounded-md border border-line bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-muted">
-            ↑↓ elegir · Enter imprimir · F2 buscar
+            {{ $tv("↑↓ elegir · Enter imprimir · F2 buscar") }}
           </span>
           {{ filteredQuotations.length === 1 ? $tv("cotización") : $tv("cotizaciones") }}
         </span>
