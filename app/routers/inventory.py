@@ -513,3 +513,136 @@ def mobile_stock_in(
         raise HTTPException(status_code=500, detail=t("PART_STOCKIN_FAILED"))
 
 # ══════════════════════════ 移动端分页接口 ══════════════════════════
+
+# ══════════════════════════ 库存流水（Kardex）══════════════════════════
+# 「库存历史」页读这张表，不再拿审计日志当流水用：
+# 审计日志记的是"谁点了什么"，库存流水记的是"数量怎么变的"，两者不能互相顶替。
+# kind 在后端归一，前端不再靠猜 customer_or_supplier 的前缀。
+
+_KIND_GROUPS = {
+    "all": None,
+    "in": {"in", "purchase", "mobile_in"},
+    "out": {"sale", "out"},
+    "adjust": {"adjust"},
+    "refund": {"refund"},
+}
+
+
+def _tx_kind(tx: InventoryTransaction) -> str:
+    """把 type + 文本线索归一成业务类型，避免前端重复这套判断。"""
+    counterparty = (tx.customer_or_supplier or "").strip()
+    batch = (tx.batch_no or "").strip()
+    if tx.type == "REFUND":
+        return "refund"
+    if tx.type == "PURCHASE_RECEIVE":
+        return "mobile_in" if counterparty.startswith("Ingreso rápido móvil") else "purchase"
+    if counterparty.startswith("Ajuste de inventario") or batch.startswith("AUDIT-"):
+        return "adjust"
+    if tx.type == "OUT" and (tx.reason or "").startswith("POS"):
+        return "sale"
+    if tx.type == "IN":
+        return "in"
+    return "out"
+
+
+def _tx_counterparty(tx: InventoryTransaction) -> str:
+    """对方单位：盘点/移动入库的字段里塞了批次与操作员，只取第一段。"""
+    raw = (tx.customer_or_supplier or "").strip()
+    if not raw:
+        return ""
+    if "|" in raw:
+        return raw.split("|", 1)[0]
+    if raw.startswith("退货回滚-"):
+        return raw.split("-", 1)[1]
+    return raw
+
+
+@router.get("/api/inventory/transactions")
+def list_inventory_transactions(
+    start_date: str = Query("", description="YYYY-MM-DD"),
+    end_date: str = Query("", description="YYYY-MM-DD"),
+    kind: str = Query("all", description="all|in|out|adjust|refund"),
+    q: str = Query("", description="OEM / 商品名 / 对方单位"),
+    part_id: Optional[int] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    from app.services.search import sql_words  # 局部导入：只有这个接口用得着
+    use_regexp = session.get_bind().dialect.name == "postgresql"
+
+    clauses = []
+    if start_date:
+        clauses.append(InventoryTransaction.timestamp >= start_date)
+    if end_date:
+        clauses.append(InventoryTransaction.timestamp <= f"{end_date} 23:59:59")
+    if part_id:
+        clauses.append(InventoryTransaction.part_id == part_id)
+    if kind and kind != "all":
+        wanted = _KIND_GROUPS.get(kind)
+        if wanted is None:
+            raise HTTPException(status_code=400, detail=f"Tipo de movimiento inválido: {kind}")
+    else:
+        wanted = None
+
+    if q.strip():
+        import re
+
+        from sqlalchemy import or_
+        # 与 sql_words 保持同一套归一：标点当分隔符，OEM 里的 "-" 要拆开，
+        # 否则 "KDX-001" 会被当成一个词，匹配不到库里的 "kdx 001"。
+        tokens = [
+            piece
+            for chunk in q.strip().lower().split()
+            for piece in re.split(r"[^0-9a-záéíóúñü]+", chunk)
+            if piece
+        ]
+        for token in tokens:
+            clauses.append(
+                or_(
+                    sql_words(InventoryTransaction.part_oem, use_regexp).like(f"%{token}%"),
+                    sql_words(InventoryTransaction.part_name, use_regexp).like(f"%{token}%"),
+                    sql_words(InventoryTransaction.customer_or_supplier, use_regexp).like(f"%{token}%"),
+                    func.lower(func.coalesce(InventoryTransaction.batch_no, "")).like(f"%{token}%"),
+                )
+            )
+
+    stmt = select(InventoryTransaction)
+    if clauses:
+        stmt = stmt.where(*clauses)
+    rows = list(session.exec(stmt.order_by(InventoryTransaction.timestamp.desc(), InventoryTransaction.id.desc())).all())
+
+    # kind 在 Python 侧归一，所以分组筛选也只能在内存里做。
+    # 单表流水量级在十万级；带日期区间后通常只有几千行，够用。
+    # 若以后数据量再大，应把 kind 落成数据库列并加索引，而不是继续在内存筛。
+    if wanted is not None:
+        rows = [row for row in rows if _tx_kind(row) in wanted]
+
+    total = len(rows)
+    page = rows[offset: offset + limit]
+    show_cost = can_read_cost(actor)
+
+    items = []
+    for tx in page:
+        item = {
+            "id": tx.id,
+            "timestamp": tx.timestamp.strftime("%Y-%m-%d %H:%M:%S") if tx.timestamp else "",
+            "part_id": tx.part_id,
+            "oem": tx.part_oem,
+            "name": tx.part_name,
+            "type": tx.type,
+            "kind": _tx_kind(tx),
+            "quantity": tx.quantity,
+            "balance_after": tx.balance_after,
+            "counterparty": _tx_counterparty(tx),
+            "operator": tx.operator or "",
+            "batch_no": tx.batch_no or "",
+            "reason": tx.reason or "",
+        }
+        if show_cost:
+            item["unit_price"] = tx.unit_price
+            item["total_amount"] = tx.total_amount
+        items.append(item)
+
+    return {"total": total, "items": items, "can_view_cost": show_cost}

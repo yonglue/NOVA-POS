@@ -1,28 +1,36 @@
+<!-- src/components/InventoryHistoryView.vue -->
+<!--
+  库存流水（Kardex）。数据源是 inventorytransaction，不是审计日志：
+  审计日志回答"谁点了什么"，这里回答"数量怎么变的"。
+  操作人由流水自带，需要看完整操作链路时再到 Auditoría 页查。
+-->
 <template>
   <div class="w-full min-w-0 space-y-5">
     <section class="bg-surface p-6 rounded-xl border border-line shadow-xs space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-        
         <div class="flex flex-wrap items-center gap-2">
-          <select
-            v-model="selectedType"
-            class="h-9 min-w-44 rounded-lg border border-line bg-surface px-3 text-xs text-primary outline-none focus:border-accent"
-          >
-            <option value="all">{{ $tv('Todos los tipos') }}</option>
-            <option value="products">{{ $tv("Productos") }}</option>
-            <option value="stocktake">{{ $tv('Ajustes de Cantidad') }}</option>
-            <option value="prices">{{ $tv('Ajustes de Precios') }}</option>
-            <option value="categories">{{ $tv('Departamentos') }}</option>
-            <option value="units">{{ $tv('Unidades') }}</option>
-            <option value="pos">{{ $tv("POS / Ventas") }}</option>
-            <option value="other">{{ $tv('Otros') }}</option>
-          </select>
+          <AppSegmented v-model="selectedKind" :items="kindOptions" />
           <BaseDateRange
             v-model:start-date="historyStart"
             v-model:end-date="historyEnd"
             test-id="inventory-history-date"
-            @change="onDateChange"
+            @change="onFilterChange"
           />
+          <div class="w-56 shrink-0">
+            <BaseSearchInput
+              v-model="searchQuery"
+              :placeholder="$tv('Buscar producto u operación')"
+              @enter="onFilterChange"
+            />
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 text-[11px] text-muted">
+          <ArrowDownLeft :size="13" class="text-success" />
+          <span>{{ $tv("Entrada") }}</span>
+          <span class="mx-1 text-muted/50">·</span>
+          <ArrowUpRight :size="13" class="text-danger" />
+          <span>{{ $tv("Salida") }}</span>
         </div>
       </div>
 
@@ -32,205 +40,252 @@
 
       <BaseTable
         :columns="historyColumns"
-        :data="paginatedLogs"
+        :data="rows"
         embedded
-        min-width="min-w-[850px]"
-        :empty-text="loading ? 'Cargando historial...' : $tv('No hay historial registrado')"
+        min-width="min-w-[1100px]"
+        :empty-text="loading ? 'Cargando movimientos...' : $tv('No hay movimientos en este período')"
         :empty-icon="History"
+        :is-row-active="(row) => detailVisible && currentRow?.id === row.id"
+        @row-click="openDetail"
       >
-        <template #cell-created_at="{ row: log }">
-          <span class="font-mono text-xs text-secondary whitespace-nowrap">
-            {{ formatDate(log.created_at) }}
+        <template #cell-timestamp="{ row }">
+          <span class="font-mono text-xs text-secondary whitespace-nowrap">{{ formatStamp(row.timestamp) }}</span>
+        </template>
+
+        <template #cell-product="{ row }">
+          <div class="min-w-0">
+            <p class="truncate font-semibold text-primary" :title="row.name">{{ row.name || "—" }}</p>
+            <p class="font-mono text-[11px] text-muted">{{ row.oem || "—" }}</p>
+          </div>
+        </template>
+
+        <template #cell-kind="{ row }">
+          <StatusBadge :type="kindTone(row.kind)">{{ kindLabel(row.kind) }}</StatusBadge>
+        </template>
+
+        <template #cell-quantity="{ row }">
+          <span class="inline-flex items-center gap-0.5 font-mono font-bold" :class="isEntry(row) ? 'text-success' : 'text-danger'">
+            <component :is="isEntry(row) ? ArrowDownLeft : ArrowUpRight" :size="13" />
+            {{ row.quantity }}
           </span>
         </template>
 
-        <template #cell-username="{ row: log }">
-          <span class="font-bold text-primary">{{ log.username || "—" }}</span>
+        <template #cell-balance_after="{ row }">
+          <span class="font-mono text-secondary">{{ row.balance_after ?? "—" }}</span>
         </template>
 
-        <template #cell-module="{ row: log }">
-          <span :class="getModuleBadge(log.action)">{{ getModule(log.action) }}</span>
+        <template #cell-unit_price="{ row }">
+          <span class="font-mono text-secondary">{{ row.unit_price != null ? formatMoney(row.unit_price) : "—" }}</span>
         </template>
 
-        <template #cell-action="{ row: log }">
-          <span class="font-bold text-primary">{{ log.action }}</span>
+        <template #cell-total_amount="{ row }">
+          <span class="font-mono font-semibold text-primary">{{ row.total_amount != null ? formatMoney(row.total_amount) : "—" }}</span>
         </template>
 
-        <template #cell-details="{ row: log }">
-          <AppButton
-            v-if="log.details"
-            size="xs"
-            variant="ghost"
-            @click.stop="openDetails(log)"
-          >{{ $tv('Ver detalles') }}</AppButton>
-          <span v-else class="text-muted">—</span>
+        <template #cell-counterparty="{ row }">
+          <span class="block max-w-[180px] truncate text-xs text-secondary" :title="row.counterparty">{{ row.counterparty || "—" }}</span>
+        </template>
+
+        <template #cell-operator="{ row }">
+          <span class="text-xs text-secondary">{{ row.operator || "—" }}</span>
+        </template>
+
+        <template #cell-detail="{ row }">
+          <AppButton size="xs" variant="ghost" @click.stop="openDetail(row)">{{ $tv("Ver") }}</AppButton>
         </template>
       </BaseTable>
 
-      <!-- 分页 -->
-      <div v-if="totalPages > 1">
+      <div v-if="total > pageSize">
         <BasePagination
           :currentPage="currentPage"
           :totalPages="totalPages"
-          :totalItems="filteredLogs.length"
+          :totalItems="total"
           :infoText="
             localizeTemplate('Mostrando {start} a {end} de {total} registros', {
               start: (currentPage - 1) * pageSize + 1,
-              end: Math.min(currentPage * pageSize, filteredLogs.length),
-              total: filteredLogs.length,
+              end: Math.min(currentPage * pageSize, total),
+              total,
             })
           "
-          @change-page="currentPage = $event"
+          @change-page="onPageChange"
         />
       </div>
     </section>
 
     <BaseModal
-      :visible="detailsVisible"
-      :title="$tv('Detalles de la operación')"
+      :visible="detailVisible"
+      :title="$tv('Detalle del movimiento')"
       size="lg"
-      @close="detailsVisible = false"
+      @close="detailVisible = false"
     >
-      <div v-if="selectedLog" class="space-y-4 p-6">
-        <div class="grid gap-3 text-sm sm:grid-cols-2">
-          <p><span class="text-muted">{{ $tv("Operador") }}:</span> <strong class="text-primary">{{ selectedLog.username || "—" }}</strong></p>
-          <p><span class="text-muted">{{ $tv("Fecha") }}:</span> <strong class="text-primary">{{ formatDate(selectedLog.created_at) }}</strong></p>
-          <p><span class="text-muted">{{ $tv("Módulo") }}:</span> <strong class="text-primary">{{ $tv(getModule(selectedLog.action)) }}</strong></p>
-          <p><span class="text-muted">{{ $tv("Acción") }}:</span> <strong class="text-primary">{{ selectedLog.action }}</strong></p>
+      <div v-if="currentRow" class="space-y-4 p-6">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="truncate text-sm font-bold text-primary">{{ currentRow.name }}</p>
+            <p class="font-mono text-xs text-muted">{{ currentRow.oem }}</p>
+          </div>
+          <StatusBadge :type="kindTone(currentRow.kind)">{{ kindLabel(currentRow.kind) }}</StatusBadge>
         </div>
-        <pre class="max-h-[55vh] overflow-auto rounded-lg bg-surface-raised p-4 text-xs text-secondary whitespace-pre-wrap break-words">{{ selectedLog.details }}</pre>
+
+        <div class="grid gap-3 text-sm sm:grid-cols-2">
+          <p><span class="text-muted">{{ $tv("Fecha") }}:</span> <strong class="font-mono text-primary">{{ currentRow.timestamp || "—" }}</strong></p>
+          <p><span class="text-muted">{{ $tv("Operador") }}:</span> <strong class="text-primary">{{ currentRow.operator || "—" }}</strong></p>
+          <p>
+            <span class="text-muted">{{ $tv("Cantidad") }}:</span>
+            <strong class="font-mono" :class="isEntry(currentRow) ? 'text-success' : 'text-danger'">
+              {{ isEntry(currentRow) ? "+" : "−" }}{{ currentRow.quantity }}
+            </strong>
+          </p>
+          <p><span class="text-muted">{{ $tv("Saldo después") }}:</span> <strong class="font-mono text-primary">{{ currentRow.balance_after ?? "—" }}</strong></p>
+          <p v-if="currentRow.unit_price != null"><span class="text-muted">{{ $tv("Costo unitario") }}:</span> <strong class="font-mono text-primary">{{ formatMoney(currentRow.unit_price) }}</strong></p>
+          <p v-if="currentRow.total_amount != null"><span class="text-muted">{{ $tv("Total") }}:</span> <strong class="font-mono text-primary">{{ formatMoney(currentRow.total_amount) }}</strong></p>
+          <p class="sm:col-span-2"><span class="text-muted">{{ $tv("Contraparte") }}:</span> <strong class="text-primary">{{ currentRow.counterparty || "—" }}</strong></p>
+          <p v-if="currentRow.batch_no" class="sm:col-span-2"><span class="text-muted">{{ $tv("Lote") }}:</span> <strong class="font-mono text-xs text-primary">{{ currentRow.batch_no }}</strong></p>
+          <p v-if="currentRow.reason" class="sm:col-span-2"><span class="text-muted">{{ $tv("Motivo") }}:</span> <strong class="text-primary">{{ currentRow.reason }}</strong></p>
+        </div>
+
+        <p v-if="!canViewCost" class="rounded-lg bg-surface-raised px-3 py-2 text-[11px] text-muted">
+          {{ $tv("Los costos no están visibles para tu usuario.") }}
+        </p>
       </div>
     </BaseModal>
   </div>
 </template>
 
 <script setup>
-import { localizeTemplate } from "../composables/useI18n";
-
 import { computed, onMounted, ref, watch } from "vue";
-import BaseModal from "./ui/BaseModal.vue";
-import BaseTable from "./ui/BaseTable.vue";
-import BasePagination from "./ui/BasePagination.vue";
-import BaseDateRange from "./ui/BaseDateRange.vue";
-import AppButton from "./ui/AppButton.vue";
-import { History } from "lucide-vue-next";
-import { apiFetch, readApiError } from "../utils/api";
+import { ArrowDownLeft, ArrowUpRight, History } from "lucide-vue-next";
 
-const logs = ref([]);
+import { localizeTemplate } from "../composables/useI18n";
+import { apiFetch, readApiError } from "../utils/api";
+import { formatMoney } from "../utils/money";
+import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import BasePagination from "./ui/BasePagination.vue";
+import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import StatusBadge from "./ui/StatusBadge.vue";
+
+const rows = ref([]);
+const total = ref(0);
+const canViewCost = ref(true);
 const loading = ref(false);
 const errorMessage = ref("");
-const selectedType = ref("all");
+const selectedKind = ref("all");
+const searchQuery = ref("");
 const historyStart = ref("");
 const historyEnd = ref("");
 const currentPage = ref(1);
-const pageSize = 15;
-const detailsVisible = ref(false);
-const selectedLog = ref(null);
+const pageSize = 50;
+const detailVisible = ref(false);
+const currentRow = ref(null);
 
-// 精确映射模块
-const getModule = (action) => {
-  const code = String(action || "").toUpperCase();
-  if (code.includes("STOCK")) return "Ajustes de Cantidad";
-  if (code.includes("PRICE")) return "Ajustes de Precios";
-  if (code.includes("PART")) return "Productos";
-  if (code.includes("CATEGOR")) return "Departamentos";
-  if (code.includes("UNIT") || code.includes("UNIDAD")) return "Unidades";
-  if (code.includes("POS") || code.includes("ORDER")) return "POS / Ventas";
-  return "Otros";
-};
-
-// 映射筛选类型
-const getType = (action) => {
-  const code = String(action || "").toUpperCase();
-  if (code.includes("STOCK")) return "stocktake";
-  if (code.includes("PRICE")) return "prices";
-  if (code.includes("PART")) return "products";
-  if (code.includes("CATEGOR")) return "categories";
-  if (code.includes("UNIT") || code.includes("UNIDAD")) return "units";
-  if (code.includes("POS") || code.includes("ORDER")) return "pos";
-  return "other";
-};
-
-// 给模块加点颜色
-const getModuleBadge = (action) => {
-  const mod = getModule(action);
-  if (mod === "Ajustes de Cantidad") return "px-2 py-1 rounded text-success bg-success/15 ";
-  if (mod === "Ajustes de Precios") return "px-2 py-1 rounded text-warning bg-warning/15 ";
-  if (mod === "Productos") return "px-2 py-1 rounded text-accent bg-accent/15 ";
-  return "px-2 py-1 rounded text-secondary bg-surface-raised";
-};
-
-// 安全的日期格式化，兼容 Safari
-const formatDate = (dateStr) => {
-  if (!dateStr) return "—";
-  try {
-    const safeStr = dateStr.replace(" ", "T");
-    const d = new Date(safeStr);
-    return isNaN(d.getTime()) ? dateStr : d.toLocaleString();
-  } catch {
-    return dateStr;
-  }
-};
-
-const filteredLogs = computed(() => {
-  let result = logs.value;
-  if (selectedType.value !== "all") {
-    result = result.filter((log) => getType(log.action) === selectedType.value);
-  }
-  // 按时间倒序
-  return result.sort((a, b) => {
-    const timeA = a.created_at ? new Date(a.created_at.replace(" ", "T")).getTime() : 0;
-    const timeB = b.created_at ? new Date(b.created_at.replace(" ", "T")).getTime() : 0;
-    return timeB - timeA;
-  });
-});
-
-const totalPages = computed(() => Math.ceil(filteredLogs.value.length / pageSize) || 1);
-
-const historyColumns = computed(() => [
-  { key: "created_at", label: localizeTemplate("Fecha") },
-  { key: "username", label: localizeTemplate("Operador") },
-  { key: "module", label: localizeTemplate("Módulo") },
-  { key: "action", label: localizeTemplate("Acción") },
-  { key: "details", label: localizeTemplate("Detalles"), align: "right" },
+const kindOptions = computed(() => [
+  { value: "all", label: localizeTemplate("Todos") },
+  { value: "in", label: localizeTemplate("Entradas") },
+  { value: "out", label: localizeTemplate("Salidas") },
+  { value: "adjust", label: localizeTemplate("Ajustes") },
+  { value: "refund", label: localizeTemplate("Devoluciones") },
 ]);
 
-const paginatedLogs = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return filteredLogs.value.slice(start, start + pageSize);
+const ENTRY_KINDS = new Set(["in", "purchase", "mobile_in", "refund"]);
+const isEntry = (row) => ENTRY_KINDS.has(row?.kind);
+
+const kindLabel = (kind) => {
+  // 用字面量而不是查表，词库校验才能扫到这些 key；
+  // 动态 key 在中文/英文界面会回退成西语原文。
+  if (kind === "purchase") return localizeTemplate("Compra");
+  if (kind === "mobile_in") return localizeTemplate("Ingreso rápido");
+  if (kind === "sale") return localizeTemplate("Venta");
+  if (kind === "adjust") return localizeTemplate("Ajuste de conteo");
+  if (kind === "refund") return localizeTemplate("Devolución");
+  if (kind === "in") return localizeTemplate("Entrada manual");
+  if (kind === "out") return localizeTemplate("Salida manual");
+  return localizeTemplate("Otro");
+};
+
+const kindTone = (kind) => {
+  if (kind === "adjust") return "warning";
+  if (kind === "refund") return "danger";
+  if (ENTRY_KINDS.has(kind)) return "success";
+  return "gray";
+};
+
+const historyColumns = computed(() => {
+  const cols = [
+    { key: "timestamp", label: localizeTemplate("Fecha") },
+    { key: "product", label: localizeTemplate("Producto") },
+    { key: "kind", label: localizeTemplate("Movimiento") },
+    { key: "quantity", label: localizeTemplate("Cantidad"), align: "right" },
+    { key: "balance_after", label: localizeTemplate("Saldo"), align: "right" },
+  ];
+  if (canViewCost.value) {
+    cols.push(
+      { key: "unit_price", label: localizeTemplate("Costo unit."), align: "right" },
+      { key: "total_amount", label: localizeTemplate("Total"), align: "right" },
+    );
+  }
+  cols.push(
+    { key: "counterparty", label: localizeTemplate("Contraparte") },
+    { key: "operator", label: localizeTemplate("Operador") },
+    { key: "detail", label: "", align: "right" },
+  );
+  return cols;
 });
 
-const fetchHistory = async () => {
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)) || 1);
+
+const formatStamp = (value) => {
+  if (!value) return "—";
+  // 后端给的是 YYYY-MM-DD HH:MM:SS（UTC 落库）；只展示到分钟，避免误读秒级差异
+  return value.slice(0, 16);
+};
+
+const fetchRows = async () => {
   loading.value = true;
   errorMessage.value = "";
   try {
-    const params = new URLSearchParams({ skip: "0", limit: "500" });
+    const params = new URLSearchParams({
+      limit: String(pageSize),
+      offset: String((currentPage.value - 1) * pageSize),
+      kind: selectedKind.value,
+    });
     if (historyStart.value) params.set("start_date", historyStart.value);
     if (historyEnd.value) params.set("end_date", historyEnd.value);
-    const response = await apiFetch(`/api/audit-logs?${params.toString()}`);
+    if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
+
+    const response = await apiFetch(`/api/inventory/transactions?${params.toString()}`);
     if (!response.ok) throw new Error(await readApiError(response));
     const result = await response.json();
-    logs.value = Array.isArray(result) ? result : (result.data || []);
+    rows.value = result.items || [];
+    total.value = result.total || 0;
+    canViewCost.value = result.can_view_cost !== false;
   } catch (error) {
-    errorMessage.value = `No se pudo cargar el historial: ${error.message}`;
+    errorMessage.value = `${localizeTemplate("No se pudo cargar el historial")}: ${error.message}`;
+    rows.value = [];
+    total.value = 0;
   } finally {
     loading.value = false;
   }
 };
 
-const openDetails = (log) => {
-  selectedLog.value = log;
-  detailsVisible.value = true;
+const onFilterChange = () => {
+  currentPage.value = 1;
+  fetchRows();
 };
 
-const onDateChange = () => {
-  currentPage.value = 1;
-  fetchHistory();
+const onPageChange = (page) => {
+  currentPage.value = page;
+  fetchRows();
 };
 
-watch(selectedType, () => {
-  currentPage.value = 1;
-});
+const openDetail = (row) => {
+  currentRow.value = row;
+  detailVisible.value = true;
+};
 
-onMounted(fetchHistory);
+watch(selectedKind, onFilterChange);
+onMounted(fetchRows);
 </script>
