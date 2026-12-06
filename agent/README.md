@@ -38,7 +38,12 @@ Windows 开机自启建议用 NSSM（见 `deploy/nssm_setup.md` 同款做法）�
 
 ## 服务器侧怎么指向 Agent
 
-把该工位绑定的税控终端配成 `driver_key = "agent"`：
+**推荐从界面配**：Sistema → Terminal fiscal → 机型选「Por agente de impresión (red)」，
+填地址和密钥、选被代理的机型，点「Probar conexión」确认活着再保存。
+密钥用同一张卡片上的「Generar clave」生成——明文只出现一次，直接贴进下面的
+`agent.config.json`（`agent_key`）。生成新密钥会让旧密钥立刻失效。
+
+也可以直接打 API：
 
 ```json
 POST /api/fiscal/terminals
@@ -46,12 +51,31 @@ POST /api/fiscal/terminals
   "code": "CAJA1-HKA",
   "name": "Caja 1 · HKA80",
   "driver_key": "agent",
-  "port": "COM3",                       // Agent 那台机器上的口，仅作记录
-  "connection_type": "agent",
   "agent_url": "http://192.168.1.21:8765",
-  "agent_key": "nva_..."
+  "agent_key": "nva_...",
+  "upstream_driver_key": "hka80"
 }
 ```
+
+`connection_type` 由服务器按驱动能力写成 `agent`，不用前端传。
+`agent_key` 只写不读：留空表示沿用已存的值，传空串才会清掉。
+
+生成/轮换密钥：
+
+```json
+POST /api/fiscal/agents/pairing-key
+{"fiscal_terminal_id": 3}
+```
+
+保存前试连一台还没落库的 Agent（只打 `/health`，不碰串口）：
+
+```json
+POST /api/fiscal/agents/test
+{"base_url": "http://192.168.1.21:8765", "agent_key": "nva_..."}
+```
+
+编辑已有终端时前端拿不到明文密钥，可以只传 `terminal_code`，由服务器取
+库里那份去试。
 
 再把这台终端绑到工位（P1）：
 

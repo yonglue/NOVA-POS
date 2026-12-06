@@ -15,6 +15,7 @@ from app.fiscal.constants import (
     BILLING_NOT_REQUIRED,
     BILLING_PENDING,
     DOCUMENT_KIND_INTERNAL,
+    DRIVER_AGENT,
     DRIVER_MOCK,
     FISCAL_DOC_INVOICE,
     FISCAL_STATUS_DRAFT,
@@ -458,6 +459,9 @@ def upsert_terminal(
     mode: Optional[str] = None,
     is_default: bool = True,
     enabled: bool = True,
+    agent_url: Optional[str] = None,
+    agent_key: Optional[str] = None,
+    upstream_driver_key: Optional[str] = None,
 ) -> FiscalTerminal:
     """创建/更新终端配置；真实驱动只从 connection_config 取连接参数。"""
     code = (code or "").strip()
@@ -468,7 +472,22 @@ def upsert_terminal(
             "FISCAL_MOCK_TERMINAL_RESERVED",
             "El terminal Mock se crea automáticamente; registre un driver real.",
         )
-    if not (port or "").strip():
+
+    existing = session.exec(
+        select(FiscalTerminal).where(FiscalTerminal.code == code)
+    ).first()
+    existing_config = terminal_config(existing) if existing is not None else {}
+    is_agent = driver_key == DRIVER_AGENT
+    resolved_agent_url = (agent_url if agent_url is not None else existing_config.get("agent_url") or "")
+    if is_agent:
+        # Agent 型终端没有本地串口：要求的是收银机上那个代理的地址。
+        if not str(resolved_agent_url or "").strip():
+            raise FiscalDomainError(
+                "FISCAL_AGENT_URL_NOT_CONFIGURED",
+                "El terminal por agente requiere connection_config.agent_url.",
+                400,
+            )
+    elif not (port or "").strip():
         raise FiscalDomainError(
             "FISCAL_PORT_NOT_CONFIGURED",
             "El terminal real requiere connection_config.port.",
@@ -479,9 +498,7 @@ def upsert_terminal(
     except Exception as exc:
         raise FiscalDomainError("UNSUPPORTED_FISCAL_DRIVER", str(exc), 400) from exc
 
-    terminal = session.exec(
-        select(FiscalTerminal).where(FiscalTerminal.code == code)
-    ).first()
+    terminal = existing
     if terminal and terminal.driver_key == DRIVER_MOCK:
         raise FiscalDomainError(
             "FISCAL_TERMINAL_CODE_RESERVED",
@@ -492,7 +509,6 @@ def upsert_terminal(
         terminal = FiscalTerminal(code=code, name=name, driver_key=driver_key)
         session.add(terminal)
 
-    existing_config = terminal_config(terminal)
     resolved_mode = (mode or str(existing_config.get("mode") or "")).strip().lower()
     if not resolved_mode:
         # 只有 PP9 这类分训练/正式模式的机型需要显式声明；默认训练，宁可多问一次，
@@ -515,6 +531,19 @@ def upsert_terminal(
         # 写进机器的名称快照，保存终端时不能被抹掉。
         "payment_method_names": existing_config.get("payment_method_names") or {},
     }
+    if is_agent:
+        # 代理连接的三件套必须显式落进 config，否则下次保存会把 agent_key 抹掉，
+        # 收银机上的 Agent 下个心跳就被 401 打回。
+        config["agent_url"] = str(resolved_agent_url or "").strip()
+        config["agent_key"] = (
+            agent_key
+            if agent_key is not None
+            else str(existing_config.get("agent_key") or "")
+        )
+        config["upstream_driver_key"] = (
+            str(upstream_driver_key or "").strip()
+            or str(existing_config.get("upstream_driver_key") or "").strip()
+        )
     terminal.name = name.strip() or code
     terminal.driver_key = driver_key
     terminal.fiscal_serial = (fiscal_serial or "").strip() or None

@@ -500,6 +500,7 @@
               >
                 <option value="pp9">ACLAS PP9 Plus</option>
                 <option value="hka80">FISCAT HKA80</option>
+                <option value="agent">{{ $tv("Por agente de impresión (red)") }}</option>
               </select>
             </div>
             <div class="space-y-2">
@@ -526,7 +527,56 @@
 
           <div class="border-t border-line pt-5">
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div class="space-y-2">
+              <!-- Agent：串口在收银机本地，后端只认地址与钥匙 -->
+              <div v-if="isAgentDriver" class="space-y-2">
+                <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Dirección del agente") }}</label>
+                <input
+                  v-model.trim="fiscalForm.agent_url"
+                  type="text"
+                  spellcheck="false"
+                  placeholder="http://192.168.1.50:8799"
+                  class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm font-mono outline-none focus:border-accent transition-colors"
+                />
+                <p class="text-[11px] text-muted leading-relaxed">
+                  {{ $tv("Es la dirección de NOVA POS Print Agent en la caja, no la del servidor.") }}
+                </p>
+
+                <label class="block pt-1 text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Clave del agente") }}</label>
+                <input
+                  v-model.trim="fiscalForm.agent_key"
+                  type="password"
+                  autocomplete="off"
+                  :placeholder="$tv('No cambiar')"
+                  class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 font-mono text-sm outline-none focus:border-accent transition-colors"
+                />
+                <p class="text-[11px] text-muted leading-relaxed">
+                  {{ $tv("La clave solo se escribe; nunca se vuelve a mostrar. Vacía = conservar la actual.") }}
+                </p>
+
+                <label class="block pt-1 text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Máquina detrás del agente") }}</label>
+                <select
+                  v-model="fiscalForm.upstream_driver_key"
+                  class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary outline-none focus:border-accent"
+                >
+                  <option value="pp9">ACLAS PP9 Plus</option>
+                  <option value="hka80">FISCAT HKA80</option>
+                </select>
+
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <AppButton
+                    variant="primary"
+                    size="sm"
+                    :icon="Network"
+                    :loading="isProbingFiscal"
+                    :disabled="!fiscalForm.agent_url"
+                    @click="probeFiscal"
+                  >
+                    {{ $tv("Probar conexión") }}
+                  </AppButton>
+                </div>
+              </div>
+
+              <div v-else class="space-y-2">
                 <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Puerto serial") }}</label>
                 <input
                   v-model.trim="fiscalForm.port"
@@ -576,10 +626,29 @@
                     <CheckCircle2 v-if="fiscalProbeOk" :size="16" class="text-success" />
                     <XCircle v-else :size="16" class="text-warning" />
                     <span class="font-bold text-primary">
-                      {{ fiscalProbeOk ? $tv("Máquina fiscal detectada") : $tv("Máquina no lista") }}
+                      {{ isAgentDriver
+                        ? (fiscalProbeOk ? $tv("Agente en línea") : $tv("No se pudo verificar el agente"))
+                        : (fiscalProbeOk ? $tv("Máquina fiscal detectada") : $tv("Máquina no lista")) }}
                     </span>
                   </div>
-                  <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div v-if="isAgentDriver" class="grid grid-cols-2 gap-2 text-[11px]">
+                    <div class="rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("Versión") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.version || "-" }}</p>
+                    </div>
+                    <div class="rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("La caja reporta") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.agent_terminal_id || "-" }}</p>
+                    </div>
+                    <div class="col-span-2 rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("Puertos seriales") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ (fiscalProbe.serial_ports || []).join(", ") || "-" }}</p>
+                    </div>
+                  </div>
+                  <p v-if="isAgentDriver && agentTerminalMismatch" class="text-[11px] text-warning leading-relaxed">
+                    {{ $tv("El agente dice ser otra caja. Si guarda así, esta caja imprimirá en la máquina de la otra.") }}
+                  </p>
+                  <div v-if="!isAgentDriver" class="grid grid-cols-2 gap-2 text-[11px]">
                     <div class="rounded-lg bg-surface p-2.5 border border-line">
                       <p class="text-muted">{{ $tv("Modo") }}</p>
                       <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.mode || "-" }}</p>
@@ -597,19 +666,21 @@
                       <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.identity?.machine_registration || fiscalProbe.machine_registration || "-" }}</p>
                     </div>
                   </div>
-                  <p v-if="fiscalProbe.identity_error" class="text-[11px] text-warning leading-relaxed">
+                  <p v-if="!isAgentDriver && fiscalProbe.identity_error" class="text-[11px] text-warning leading-relaxed">
                     {{ $tv("Estado disponible, pero S1 no respondió:") }} {{ fiscalProbe.identity_error }}
                   </p>
                 </template>
                 <p v-else class="text-xs text-muted leading-relaxed">
-                  {{ $tv("Seleccione el puerto y pruebe. No se guarda nada hasta confirmar.") }}
+                  {{ isAgentDriver
+                    ? $tv("Escriba la dirección del agente y pruebe. Nada se guarda hasta confirmar.")
+                    : $tv("Seleccione el puerto y pruebe. No se guarda nada hasta confirmar.") }}
                 </p>
               </div>
             </div>
           </div>
 
           <div v-if="fiscalProbeError" class="rounded-xl border border-danger/20 bg-danger/10 p-4 text-xs text-danger leading-relaxed">
-            <p class="font-bold">{{ $tv("No se pudo detectar la máquina") }}</p>
+            <p class="font-bold">{{ isAgentDriver ? $tv("No se pudo contactar el agente") : $tv("No se pudo detectar la máquina") }}</p>
             <p class="mt-1">{{ fiscalProbeError }}</p>
           </div>
 
@@ -785,6 +856,43 @@
                 {{ $tv("Guardar terminal") }}
               </AppButton>
             </div>
+
+            <div
+              v-if="isAgentDriver && fiscalTerminalForForm && fiscalTerminalForForm.driver_key === 'agent'"
+              class="rounded-xl border border-line bg-surface-raised p-4 space-y-3"
+            >
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p class="text-sm font-black text-primary">{{ $tv("Emparejar el agente") }}</p>
+                  <p class="text-[11px] text-muted mt-0.5">
+                    {{ $tv("Genere la clave que el agente usará en esta caja. Rotarla invalida la anterior al instante.") }}
+                  </p>
+                </div>
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  :icon="KeyRound"
+                  :loading="isGeneratingKey"
+                  @click="generatePairingKey"
+                >
+                  {{ $tv("Generar clave") }}
+                </AppButton>
+              </div>
+              <div v-if="pairingKey" class="space-y-2">
+                <div class="rounded-lg border border-warning/30 bg-warning/10 p-3">
+                  <p class="text-[11px] font-bold text-warning">{{ $tv("Cópiela ahora: no se vuelve a mostrar.") }}</p>
+                  <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <code class="min-w-0 flex-1 break-all rounded-lg bg-surface px-3 py-2 font-mono text-xs text-primary">{{ pairingKey }}</code>
+                    <AppButton variant="ghost" size="sm" :icon="Copy" @click="copyPairingKey">
+                      {{ $tv("Copiar") }}
+                    </AppButton>
+                  </div>
+                </div>
+                <p class="text-[11px] text-muted leading-relaxed">
+                  {{ $tv("Péguela en agent.config.json (server_key) y reinicie el agente de esta caja.") }}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -816,6 +924,7 @@
                 <p class="mt-1 text-[11px] text-muted break-all">
                   {{ terminal.name || terminal.code }}
                   <span v-if="terminal.port"> · {{ terminal.port }}</span>
+                  <span v-if="terminal.agent_url"> · {{ terminal.agent_url }}</span>
                   <span v-if="terminal.last_invoice_no"> · {{ $tv("Última factura") }} {{ terminal.last_invoice_no }}</span>
                 </p>
               </div>
@@ -1167,7 +1276,7 @@ import {
   UploadCloud,
   Eye, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown,
-  FileText, Network
+  FileText, Network, Copy
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
@@ -1175,7 +1284,7 @@ import PageHeader from "./ui/PageHeader.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { apiFetch, apiUrl, readApiError, formatApiError, clearAuthStorage, getToken } from "../utils/api";
+import { apiFetch, apiUrl, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
@@ -1348,19 +1457,56 @@ const fiscalForm = ref({
   port: "",
   fiscal_serial: "",
   cashier_secret: "",
+  agent_url: "",
+  agent_key: "",
+  upstream_driver_key: "pp9",
   methods: createFiscalMethods(),
   is_default: true,
 });
+
+// Agent 型终端：没有本地串口，改填收银机上代理的地址与钥匙。
+const isAgentDriver = computed(() => fiscalForm.value.driver_key === "agent");
+const isGeneratingKey = ref(false);
+const pairingKey = ref("");
+// Agent 自报的工位与当前机器码不一致 —— 串机风险，只警告不拦（可能还没启动注册）。
+const localTerminalId = (() => {
+  try {
+    return getTerminalId();
+  } catch (e) {
+    return "";
+  }
+})();
+const agentTerminalMismatch = computed(() => {
+  const reported = fiscalProbe.value?.agent_terminal_id;
+  return Boolean(reported && localTerminalId && reported !== localTerminalId);
+});
+
+// 切换连接方式（串口 / 代理）后，上一次的探测结果不作数，必须重测。
+watch(
+  () => fiscalForm.value.driver_key,
+  () => {
+    fiscalProbe.value = null;
+    fiscalProbeError.value = "";
+    pairingKey.value = "";
+  },
+);
 const fiscalProbeOk = computed(() => {
   const probe = fiscalProbe.value;
   if (!probe?.ready) return false;
+  // Agent 只证明"代理活着且认这把钥匙"，机器状态由代理自己转述，这里不重复判定。
+  if (probe.transport === "agent") return true;
   // 训练模式的机器 fiscal_mode=false，但连接是好的，允许保存。
   return Boolean(probe.fiscal_mode || probe.mode === "TRAINING");
 });
 
-const fiscalDriverLabel = computed(() =>
-  fiscalForm.value.driver_key === "pp9" ? "ACLAS PP9 Plus" : "FISCAT HKA80",
-);
+const fiscalDriverLabel = computed(() => {
+  const labels = {
+    pp9: "ACLAS PP9 Plus",
+    hka80: "FISCAT HKA80",
+    agent: "Agente de impresión",
+  };
+  return labels[fiscalForm.value.driver_key] || "FISCAT HKA80";
+});
 
 const fiscalTerminalPort = (terminal) => terminal?.port || "";
 
@@ -1388,14 +1534,21 @@ const fillFiscalForm = (terminal, preserveProbe = false) => {
   fiscalForm.value = {
     code: terminal.code || "01",
     name: terminal.name || "Caja 1",
-    driver_key: terminal.driver_key === "hka80" ? "hka80" : "pp9",
+    driver_key: ["hka80", "agent"].includes(terminal.driver_key)
+      ? terminal.driver_key
+      : "pp9",
     mode: terminal.mode === "fiscal" ? "fiscal" : "training",
     port: fiscalTerminalPort(terminal),
     fiscal_serial: terminal.fiscal_serial || "",
     cashier_secret: "",
+    agent_url: terminal.agent_url || "",
+    // 后端不回传 agent_key，留空表示"不修改"
+    agent_key: "",
+    upstream_driver_key: terminal.upstream_driver_key || "pp9",
     methods: fiscalMethodsFromTerminal(terminal),
     is_default: Boolean(terminal.is_default),
   };
+  pairingKey.value = "";
   if (!preserveProbe) {
     fiscalProbe.value = null;
     fiscalProbeError.value = "";
@@ -1456,6 +1609,9 @@ const loadFiscalSetup = async () => {
 };
 
 const probeFiscal = async () => {
+  if (isAgentDriver.value) {
+    return probeFiscalAgent();
+  }
   if (!fiscalForm.value.port) {
     return showToast(localize("Seleccione un puerto serial"), "error");
   }
@@ -1489,6 +1645,41 @@ const probeFiscal = async () => {
   }
 };
 
+const probeFiscalAgent = async () => {
+  const baseUrl = fiscalForm.value.agent_url.trim();
+  if (!baseUrl) {
+    return showToast(localize("Escriba la dirección del agente"), "error");
+  }
+  isProbingFiscal.value = true;
+  fiscalProbe.value = null;
+  fiscalProbeError.value = "";
+  try {
+    const res = await apiFetch("/api/fiscal/agents/test", {
+      method: "POST",
+      body: JSON.stringify({
+        base_url: baseUrl,
+        // 留空则后端用该终端已存的 key 试连，避免把明文 key 反复送到浏览器
+        agent_key: fiscalForm.value.agent_key || null,
+        terminal_code: fiscalForm.value.code.trim() || null,
+      }),
+    });
+    if (!res.ok) {
+      fiscalProbeError.value = await readApiError(res);
+      return;
+    }
+    const data = await res.json();
+    if (data.status !== "ok") {
+      fiscalProbeError.value = `${data.code}: ${data.message}`;
+      return;
+    }
+    fiscalProbe.value = { ...data, ready: true, transport: "agent" };
+  } catch (e) {
+    fiscalProbeError.value = localize("Error de red");
+  } finally {
+    isProbingFiscal.value = false;
+  }
+};
+
 const saveFiscalTerminal = async () => {
   if (!fiscalProbeOk.value) {
     return showToast(localize("Primero debe probar la máquina fiscal"), "error");
@@ -1500,8 +1691,6 @@ const saveFiscalTerminal = async () => {
       name: fiscalForm.value.name.trim() || fiscalDriverLabel.value,
       driver_key: fiscalForm.value.driver_key,
       mode: fiscalForm.value.mode,
-      connection_type: "serial",
-      port: fiscalForm.value.port.trim(),
       fiscal_serial: fiscalForm.value.fiscal_serial.trim(),
       payment_methods: Object.fromEntries(
         fiscalForm.value.methods
@@ -1510,6 +1699,17 @@ const saveFiscalTerminal = async () => {
       ),
       is_default: Boolean(fiscalForm.value.is_default),
     };
+    // connection_type 由后端按 driver 能力决定，前端不再硬写 serial
+    if (isAgentDriver.value) {
+      payload.agent_url = fiscalForm.value.agent_url.trim();
+      payload.upstream_driver_key = fiscalForm.value.upstream_driver_key;
+      // 只有真的填了新钥匙才发送；留空表示沿用库里的
+      if (fiscalForm.value.agent_key) {
+        payload.agent_key = fiscalForm.value.agent_key;
+      }
+    } else {
+      payload.port = fiscalForm.value.port.trim();
+    }
     if (fiscalForm.value.cashier_secret) {
       payload.cashier_secret = fiscalForm.value.cashier_secret;
     }
@@ -1527,6 +1727,41 @@ const saveFiscalTerminal = async () => {
     showToast(localize("Error de red"), "error");
   } finally {
     isSavingFiscal.value = false;
+  }
+};
+
+const generatePairingKey = async () => {
+  const terminal = fiscalTerminalForForm.value;
+  if (!terminal) {
+    return showToast(localize("Guarde el terminal antes de generar la clave"), "error");
+  }
+  isGeneratingKey.value = true;
+  try {
+    const res = await apiFetch("/api/fiscal/agents/pairing-key", {
+      method: "POST",
+      body: JSON.stringify({ fiscal_terminal_id: terminal.id }),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    pairingKey.value = data.agent_key || "";
+    // 新钥匙立刻回填到表单，再保存时不会被旧值覆盖
+    fiscalForm.value.agent_key = pairingKey.value;
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    isGeneratingKey.value = false;
+  }
+};
+
+const copyPairingKey = async () => {
+  try {
+    await navigator.clipboard.writeText(pairingKey.value);
+    showToast(localize("Clave copiada"), "success");
+  } catch (e) {
+    showToast(localize("No se pudo copiar"), "error");
   }
 };
 

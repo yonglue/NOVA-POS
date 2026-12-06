@@ -25,17 +25,15 @@ def _now() -> datetime:
 
 def _agent_terminal(session: Session, code: str = "AG-MON", key: str = "nva_key") -> FiscalTerminal:
     terminal = upsert_terminal(
-        session, code=code, name="Caja monitor", driver_key="agent", port="COM3", is_default=True
+        session,
+        code=code,
+        name="Caja monitor",
+        driver_key="agent",
+        agent_url="http://192.168.1.21:8765",
+        agent_key=key,
+        upstream_driver_key="hka80",
+        is_default=True,
     )
-    terminal.connection_config = json.dumps(
-        {
-            "agent_url": "http://192.168.1.21:8765",
-            "agent_key": key,
-            "upstream_driver_key": "hka80",
-            "port": "COM3",
-        }
-    )
-    session.add(terminal)
     session.commit()
     return terminal
 

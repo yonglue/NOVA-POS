@@ -22,7 +22,7 @@ from app.fiscal.drivers.base import (
 )
 from app.fiscal.drivers.factory import build_driver
 from app.fiscal.models import FiscalAgent, FiscalTerminal
-from app.fiscal.service import upsert_terminal
+from app.fiscal.service import FiscalDomainError, upsert_terminal
 
 import httpx as _httpx
 
@@ -148,16 +148,10 @@ def test_factory_builds_agent_driver_and_rejects_missing_url(session: Session):
         code="AG-01",
         name="Caja 1 remota",
         driver_key="agent",
-        port="ignored",
+        agent_url="http://192.168.1.21:8765",
+        agent_key="nva_x",
+        upstream_driver_key="hka80",
         is_default=True,
-    )
-    terminal.connection_config = json.dumps(
-        {
-            "agent_url": "http://192.168.1.21:8765",
-            "agent_key": "nva_x",
-            "upstream_driver_key": "hka80",
-            "port": "COM3",
-        }
     )
     session.add(terminal)
     session.commit()
@@ -167,9 +161,11 @@ def test_factory_builds_agent_driver_and_rejects_missing_url(session: Session):
     assert driver.base_url == "http://192.168.1.21:8765"
     assert driver.upstream_driver_key == "hka80"
 
+    # 落库后被人手工改坏 config 的历史数据：factory 仍要明确报配置错，不能静默回落
     broken = upsert_terminal(
-        session, code="AG-02", name="Sin URL", driver_key="agent", port="x", is_default=False
+        session, code="AG-02", name="Sin URL", driver_key="pp9", port="COM3", is_default=False
     )
+    broken.driver_key = "agent"
     broken.connection_config = json.dumps({"agent_key": "nva_x"})
     session.add(broken)
     session.commit()
@@ -178,14 +174,51 @@ def test_factory_builds_agent_driver_and_rejects_missing_url(session: Session):
     assert exc.value.code == "AGENT_URL_NOT_CONFIGURED"
 
 
+def test_upsert_agent_requires_url(session: Session):
+    with pytest.raises(FiscalDomainError) as exc:
+        upsert_terminal(session, code="AG-03", name="Sin URL", driver_key="agent", port="COM3")
+    assert exc.value.code == "FISCAL_AGENT_URL_NOT_CONFIGURED"
+
+
+def test_upsert_agent_keeps_key_when_omitted(session: Session):
+    terminal = upsert_terminal(
+        session,
+        code="AG-04",
+        name="Caja con clave",
+        driver_key="agent",
+        agent_url="http://127.0.0.1:8765",
+        agent_key="nva_keep",
+        upstream_driver_key="hka80",
+    )
+    session.commit()
+
+    # 前端再保存一次、没带 agent_key：旧 key 不能被抹成空，否则 Agent 下个心跳就 401
+    again = upsert_terminal(
+        session,
+        code="AG-04",
+        name="Caja con clave",
+        driver_key="agent",
+        agent_url="http://127.0.0.1:8766",
+    )
+    session.commit()
+    config = json.loads(again.connection_config)
+    assert config["agent_key"] == "nva_keep"
+    assert config["agent_url"] == "http://127.0.0.1:8766"
+    assert config["upstream_driver_key"] == "hka80"
+    assert again.connection_type == "agent"
+
+
 def _agent_terminal(session: Session, key: str = "nva_secret") -> FiscalTerminal:
     terminal = upsert_terminal(
-        session, code="AG-10", name="Caja agent", driver_key="agent", port="COM3", is_default=True
+        session,
+        code="AG-10",
+        name="Caja agent",
+        driver_key="agent",
+        agent_url="http://127.0.0.1:8765",
+        agent_key=key,
+        upstream_driver_key="hka80",
+        is_default=True,
     )
-    terminal.connection_config = json.dumps(
-        {"agent_url": "http://127.0.0.1:8765", "agent_key": key, "upstream_driver_key": "hka80"}
-    )
-    session.add(terminal)
     session.commit()
     return terminal
 
@@ -270,3 +303,97 @@ def test_delete_agent(client: TestClient, session: Session):
     assert client.delete("/api/fiscal/agents/caja-1").status_code == 200
     assert client.delete("/api/fiscal/agents/caja-1").status_code == 404
     assert client.get("/api/fiscal/agents").json()["total"] == 0
+
+
+def test_agent_health_test_endpoint(client: TestClient, monkeypatch):
+    """保存前试连：只打 /health，把 Agent 自报的身份带回来。"""
+
+    def fake_get(url, headers=None, timeout=None):
+        assert url == "http://192.168.1.21:8765/health"
+        assert headers["Authorization"] == "Bearer nva_probe"
+        return _Resp(
+            payload={
+                "status": "ok",
+                "version": "1.0.0",
+                "terminal_id": "caja-7",
+                "driver_key": "hka80",
+                "serial_ports": ["/dev/ttyUSB0"],
+            }
+        )
+
+    monkeypatch.setattr(_httpx, "get", fake_get)
+    res = client.post(
+        "/api/fiscal/agents/test",
+        json={"base_url": "http://192.168.1.21:8765/", "agent_key": "nva_probe"},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["agent_terminal_id"] == "caja-7"
+    assert body["agent_driver_key"] == "hka80"
+    assert body["serial_ports"] == ["/dev/ttyUSB0"]
+
+
+def test_agent_health_test_maps_failures(client: TestClient, monkeypatch):
+    bad_url = client.post("/api/fiscal/agents/test", json={"base_url": "192.168.1.21:8765"})
+    assert bad_url.json()["code"] == "AGENT_URL_INVALID"
+
+    def unauthorized(url, headers=None, timeout=None):
+        return _Resp(status_code=401, payload={"detail": "no"})
+
+    monkeypatch.setattr(_httpx, "get", unauthorized)
+    res = client.post("/api/fiscal/agents/test", json={"base_url": "http://x:8765"})
+    assert res.json()["code"] == "AGENT_UNAUTHORIZED"
+
+    def refused(url, headers=None, timeout=None):
+        raise _httpx.ConnectError("refused")
+
+    monkeypatch.setattr(_httpx, "get", refused)
+    res = client.post("/api/fiscal/agents/test", json={"base_url": "http://x:8765"})
+    assert res.json()["code"] == "AGENT_UNREACHABLE"
+
+    def slow(url, headers=None, timeout=None):
+        raise _httpx.TimeoutException("slow")
+
+    monkeypatch.setattr(_httpx, "get", slow)
+    res = client.post("/api/fiscal/agents/test", json={"base_url": "http://x:8765"})
+    assert res.json()["code"] == "AGENT_TIMEOUT"
+
+
+def test_terminals_list_exposes_agent_url_but_not_key(client: TestClient, session: Session):
+    _agent_terminal(session, key="nva_hidden")
+    items = client.get("/api/fiscal/terminals").json()["items"]
+    agent = next(item for item in items if item["code"] == "AG-10")
+    assert agent["agent_url"] == "http://127.0.0.1:8765"
+    assert agent["connection_type"] == "agent"
+    assert "nva_hidden" not in json.dumps(items)
+
+
+def test_agent_health_test_reuses_stored_key_when_omitted(client: TestClient, session: Session, monkeypatch):
+    """编辑已有终端时前端拿不到明文 key：靠 terminal_code 用库里那份试连。"""
+    _agent_terminal(session, key="nva_stored")
+    seen = {}
+
+    def fake_get(url, headers=None, timeout=None):
+        seen["auth"] = headers.get("Authorization")
+        return _Resp(payload={"status": "ok", "version": "1.0.0", "terminal_id": "caja-1"})
+
+    monkeypatch.setattr(_httpx, "get", fake_get)
+    res = client.post(
+        "/api/fiscal/agents/test",
+        json={"base_url": "http://127.0.0.1:8765", "terminal_code": "AG-10"},
+    )
+    assert res.json()["status"] == "ok"
+    assert seen["auth"] == "Bearer nva_stored"
+
+
+def test_agent_health_test_without_any_key_sends_no_auth(client: TestClient, monkeypatch):
+    seen = {}
+
+    def fake_get(url, headers=None, timeout=None):
+        seen["headers"] = headers
+        return _Resp(payload={"status": "ok", "version": "1.0.0"})
+
+    monkeypatch.setattr(_httpx, "get", fake_get)
+    client.post("/api/fiscal/agents/test", json={"base_url": "http://127.0.0.1:8765"})
+    assert "Authorization" not in seen["headers"]

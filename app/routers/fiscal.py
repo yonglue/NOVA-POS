@@ -100,6 +100,20 @@ class FiscalTerminalPayload(BaseModel):
     mode: Optional[Literal["training", "fiscal"]] = None
     is_default: bool = True
     enabled: bool = True
+    # driver_key="agent" 用：收银机上代理的地址、配对密钥、被代理的机型。
+    # agent_key 只写入、不回读；留空表示沿用已存的值。
+    agent_url: Optional[str] = Field(default=None, max_length=200)
+    agent_key: Optional[str] = Field(default=None, max_length=200)
+    upstream_driver_key: Optional[Literal["hka80", "pp9", "rigazsa_serial", "rigazsa_dll"]] = None
+
+
+class FiscalAgentTestPayload(BaseModel):
+    """保存前试连一台还没落库的 Agent。"""
+
+    base_url: str = Field(min_length=1, max_length=200)
+    agent_key: Optional[str] = Field(default=None, max_length=200)
+    # 编辑已有终端时前端拿不到明文 key：给 code，后端用已存的 key 去试。
+    terminal_code: Optional[str] = Field(default=None, max_length=40)
 
 
 class FiscalBindingPayload(BaseModel):
@@ -259,6 +273,8 @@ def get_fiscal_terminals(
                 if t.last_status_at
                 else "",
                 "port": terminal_config(t).get("port", ""),
+                "agent_url": terminal_config(t).get("agent_url", ""),
+                "upstream_driver_key": terminal_config(t).get("upstream_driver_key", ""),
                 "payment_methods": terminal_config(t).get("payment_methods", {}),
                 "payment_method_names": terminal_config(t).get("payment_method_names", {}),
                 "allow_z": bool(terminal_config(t).get("allow_z", False)),
@@ -534,6 +550,80 @@ def issue_agent_key(
     return {"status": "ok", "fiscal_terminal_id": terminal.id, "agent_key": key}
 
 
+@router.post("/api/fiscal/agents/test")
+def test_fiscal_agent(
+    payload: FiscalAgentTestPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """试连一个还没保存的 Agent：只打 /health，不碰串口、不写库。
+
+    保存前必须能确认"这个地址上确实站着一台活着的 Agent、且它认我们给的 key"，
+    否则终端落库后要等第一次开票才发现地址写错。
+    """
+    import httpx
+
+    base_url = (payload.base_url or "").strip().rstrip("/")
+    if not base_url.startswith(("http://", "https://")):
+        return {
+            "status": "error",
+            "code": "AGENT_URL_INVALID",
+            "message": "La dirección debe empezar por http:// o https://.",
+        }
+    headers = {}
+    key = (payload.agent_key or "").strip()
+    if not key and (payload.terminal_code or "").strip():
+        # 前端不回读明文 key，编辑已有终端时沿用库里那份，否则每次试连都 401。
+        stored = session.exec(
+            select(FiscalTerminal).where(FiscalTerminal.code == payload.terminal_code.strip())
+        ).first()
+        if stored is not None:
+            key = str(terminal_config(stored).get("agent_key") or "").strip()
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    try:
+        response = httpx.get(f"{base_url}/health", headers=headers, timeout=8.0)
+    except httpx.TimeoutException:
+        return {
+            "status": "error",
+            "code": "AGENT_TIMEOUT",
+            "message": "El agente no respondió a tiempo.",
+        }
+    except httpx.HTTPError as exc:
+        return {
+            "status": "error",
+            "code": "AGENT_UNREACHABLE",
+            "message": f"No se pudo conectar: {exc.__class__.__name__}",
+        }
+    if response.status_code == 401:
+        return {
+            "status": "error",
+            "code": "AGENT_UNAUTHORIZED",
+            "message": "El agente rechazó la clave (401). Revise agent_key.",
+        }
+    if response.status_code >= 400:
+        return {
+            "status": "error",
+            "code": "AGENT_BAD_RESPONSE",
+            "message": f"El agente respondió HTTP {response.status_code}.",
+        }
+    try:
+        data = response.json()
+    except ValueError:
+        return {
+            "status": "error",
+            "code": "AGENT_BAD_RESPONSE",
+            "message": "La respuesta del agente no es JSON.",
+        }
+    return {
+        "status": "ok",
+        "version": data.get("version", ""),
+        "agent_terminal_id": data.get("terminal_id", ""),
+        "agent_driver_key": data.get("driver_key", ""),
+        "serial_ports": data.get("serial_ports") or [],
+    }
+
+
 @router.post("/api/fiscal/agents/{terminal_id}/probe")
 def probe_fiscal_agent(
     terminal_id: str,
@@ -788,6 +878,9 @@ def configure_fiscal_terminal(
             mode=payload.mode,
             is_default=payload.is_default,
             enabled=payload.enabled,
+            agent_url=payload.agent_url,
+            agent_key=payload.agent_key,
+            upstream_driver_key=payload.upstream_driver_key,
         )
         log_action(
             session,

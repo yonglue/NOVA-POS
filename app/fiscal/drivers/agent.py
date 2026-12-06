@@ -65,6 +65,7 @@ class AgentFiscalDriver(FiscalDriver):
         fiscal_capable=True,
         supports_invoice=True,
         implemented_operations=("probe", "invoice"),
+        connection_type="agent",
         notes=("Delegated to the local print agent.",),
     )
 
