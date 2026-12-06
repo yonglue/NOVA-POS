@@ -2339,20 +2339,28 @@ const printA4Pdf = async (record) => {
     record?.orderId == null;
   const source = isQuotation ? "quotation" : "order";
 
-  // 先同步打开空白页，保住用户手势，避免 await 后被浏览器拦弹窗
-  const win = window.open("about:blank", "_blank");
-  if (!win) {
-    showToast(
-      localize("Habilite las ventanas emergentes para imprimir."),
-      "error",
-    );
-    return;
-  }
-  try {
-    win.document.title = "Cargando PDF...";
-    win.document.body.textContent = "Cargando PDF...";
-  } catch (_) {
-    /* about:blank 跨域限制时忽略 */
+  // 桌面壳（WebView2）不能 window.open：about:blank 会被交给 Windows
+  // ShellExecute，弹出“需要使用新应用打开此 about 链接”。桌面走隐藏 iframe。
+  const desktopShell =
+    Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || "");
+
+  // 浏览器里先同步打开空白页，保住用户手势，避免 await 后被浏览器拦弹窗
+  let win = null;
+  if (!desktopShell) {
+    win = window.open("about:blank", "_blank");
+    if (!win) {
+      showToast(
+        localize("Habilite las ventanas emergentes para imprimir."),
+        "error",
+      );
+      return;
+    }
+    try {
+      win.document.title = "Cargando PDF...";
+      win.document.body.textContent = "Cargando PDF...";
+    } catch (_) {
+      /* about:blank 跨域限制时忽略 */
+    }
   }
 
   isPrintingA4.value = true;
@@ -2366,6 +2374,29 @@ const printA4Pdf = async (record) => {
     }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
+
+    if (desktopShell) {
+      // 隐藏 iframe 渲染 PDF，直接调打印，不经过系统壳
+      const frame = document.createElement("iframe");
+      frame.style.cssText =
+        "position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;border:0";
+      frame.src = url;
+      document.body.appendChild(frame);
+      setTimeout(() => {
+        try {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+        } catch (_) {
+          /* 打印被拒时保留 iframe 让用户手动处理 */
+        }
+        setTimeout(() => {
+          frame.remove();
+          URL.revokeObjectURL(url);
+        }, 120000);
+      }, 1200);
+      return;
+    }
+
     if (win.closed) {
       URL.revokeObjectURL(url);
       return;

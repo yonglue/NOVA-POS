@@ -29,11 +29,6 @@ const isEmbeddedShell = computed(() => {
   return Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || "");
 });
 
-const openExternal = () => {
-  if (!props.src) return;
-  window.open(props.src, "_blank");
-};
-
 const close = () => emit("update:visible", false);
 
 const print = () => {
@@ -98,9 +93,6 @@ onBeforeUnmount(() => {
       <div class="flex flex-wrap items-center justify-center gap-2">
         <AppButton variant="primary" size="sm" :icon="Download" @click="download">
           {{ localize("Descargar PDF") }}
-        </AppButton>
-        <AppButton variant="secondary" size="sm" @click="openExternal">
-          {{ localize("Abrir en el navegador") }}
         </AppButton>
       </div>
     </div>
