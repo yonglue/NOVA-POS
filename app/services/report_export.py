@@ -943,7 +943,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
     labels = PDF_LABELS[lang]
     summary = data.get("summary") or {}
     settings = session.exec(select(SystemSettings)).first() if session else None
-    company_name = (getattr(settings, "company_name", "") or "NOVA POS").strip()
+    company_name = _clean(getattr(settings, "company_name", ""))
     rif = _clean(getattr(settings, "rif", ""))
     address = _clean(getattr(settings, "address", ""))
     phone = _clean(getattr(settings, "phone", ""))
@@ -989,7 +989,8 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         ])
 
     meta_bits = [f"RIF: {rif}" if rif else "", address, phone, email]
-    left = [Paragraph(company_name, style_company)]
+    # 页眉只放客户自己的公司信息；没填就不占这一行，不回退成产品名。
+    left = [Paragraph(company_name, style_company)] if company_name else []
     company_meta = " · ".join(bit for bit in meta_bits if bit)
     if company_meta:
         left.append(Paragraph(company_meta, style_company_meta))

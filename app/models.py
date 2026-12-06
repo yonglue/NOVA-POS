@@ -746,7 +746,7 @@ class SystemSettings(SQLModel, table=True):
     address: str = Field(default="Valera, Estado Trujillo, Venezuela")
     phone: str = Field(default="+58 412-0000000")
     issuer_phone: str = Field(default="")
-    email: str = Field(default="tostiyk.ventas@gmail.com")
+    email: str = Field(default="")
     bcv_rate: float = Field(default=0.0)
     # 汇率模式：auto = 自动抓官方；manual = 管理员应急覆盖。
     bcv_rate_mode: str = Field(default="auto", max_length=16)

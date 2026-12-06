@@ -3240,4 +3240,9 @@ Object.assign(PHRASEBOOK, {
   "No se pudo copiar": { zh: "复制失败", en: "Could not copy" },
   "Resumen CSV": { zh: "汇总 CSV", en: "Summary CSV" },
   "Resumen CSV generado": { zh: "汇总 CSV 已生成", en: "Summary CSV generated" },
+  "Últimos 7 días": { zh: "最近 7 天", en: "Last 7 days" },
+  "ventas, cobros y margen de la última semana": {
+    zh: "最近一周的销售、收款与毛利",
+    en: "sales, collections and margin for the last week",
+  },
 });
