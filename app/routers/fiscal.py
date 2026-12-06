@@ -12,9 +12,11 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission, has_permission
 from app.fiscal.drivers.base import FiscalDriverError
 from app.fiscal.drivers.factory import build_driver
-from app.fiscal.models import FiscalDocument, FiscalEvent, FiscalTerminal
+from app.fiscal.models import FiscalDocument, FiscalEvent, FiscalTerminal, FiscalTerminalBinding
 from app.fiscal.service import (
     FiscalDomainError,
+    bind_workstation,
+    get_binding,
     get_terminal,
     issue_order_invoice as issue_invoice_service,
     list_documents,
@@ -25,10 +27,12 @@ from app.fiscal.service import (
     serialize_pending_order,
     set_default_terminal,
     terminal_config,
+    unbind_workstation,
     upsert_terminal,
 )
 from app.models import AdminUser, Order
 from app.security import verify_password
+from app.terminal import current_terminal_id, current_terminal_label
 from app.services.audit import log_action
 from app.utils.timezone import VENEZUELA_TZ
 
@@ -89,6 +93,14 @@ class FiscalTerminalPayload(BaseModel):
     mode: Optional[Literal["training", "fiscal"]] = None
     is_default: bool = True
     enabled: bool = True
+
+
+class FiscalBindingPayload(BaseModel):
+    """工位绑定：哪个机器码用哪台税控机。"""
+
+    terminal_id: str = Field(min_length=1, max_length=64)
+    fiscal_terminal_id: int = Field(ge=1)
+    label: Optional[str] = Field(default=None, max_length=100)
 
 
 class FiscalPaymentMethodItem(BaseModel):
@@ -229,6 +241,129 @@ def get_fiscal_terminals(
             for t in terminals
         ],
         "total": len(terminals),
+    }
+
+
+@router.get("/api/fiscal/bindings")
+def get_fiscal_bindings(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """工位绑定一览；顺带告诉前端"我这台现在绑的是谁"。"""
+    from app.fiscal.service import list_bindings, resolve_workstation_terminal
+
+    wifi = current_terminal_id()
+    mine = None
+    try:
+        terminal = resolve_workstation_terminal(session)
+        mine = {
+            "terminal_id": wifi,
+            "label": current_terminal_label(),
+            "fiscal_terminal_id": terminal.id,
+            "fiscal_terminal_code": terminal.code,
+            "fiscal_terminal_name": terminal.name,
+            "fiscal_terminal_status": terminal.status,
+            "bound": get_binding(session, wifi) is not None,
+        }
+    except FiscalDomainError as exc:
+        mine = {"terminal_id": wifi, "label": current_terminal_label(), "bound": True, "error": exc.code}
+
+    items = list_bindings(session)
+    return {"items": items, "total": len(items), "workstation": mine}
+
+
+@router.post("/api/fiscal/bindings")
+def save_fiscal_binding(
+    payload: FiscalBindingPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """绑定或换绑；同一工位重复提交就是换机器，不会堆出第二行。"""
+    try:
+        row = bind_workstation(
+            session,
+            workstation_id=payload.terminal_id,
+            fiscal_terminal_id=payload.fiscal_terminal_id,
+            label=payload.label or "",
+            actor=actor.username,
+        )
+        terminal = get_terminal(session, row.fiscal_terminal_id)
+        log_action(
+            session,
+            username=actor.username,
+            role=actor.role,
+            action="BIND_FISCAL_TERMINAL",
+            details=f"Caja {row.terminal_id} → {terminal.code}",
+        )
+        session.commit()
+    except FiscalDomainError as exc:
+        session.rollback()
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message})
+
+    return {
+        "status": "ok",
+        "binding": {
+            "terminal_id": row.terminal_id,
+            "label": row.label,
+            "fiscal_terminal_id": row.fiscal_terminal_id,
+            "fiscal_terminal_code": terminal.code,
+        },
+    }
+
+
+@router.delete("/api/fiscal/bindings/{terminal_id}")
+def delete_fiscal_binding(
+    terminal_id: str,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """解绑：该工位此后回落默认终端。"""
+    if not unbind_workstation(session, terminal_id):
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "BINDING_NOT_FOUND", "message": "Esa caja no tiene vínculo configurado."},
+        )
+    log_action(
+        session,
+        username=actor.username,
+        role=actor.role,
+        action="UNBIND_FISCAL_TERMINAL",
+        details=f"Caja {terminal_id} desvinculada",
+    )
+    session.commit()
+    return {"status": "ok"}
+
+
+@router.get("/api/fiscal/my-terminal")
+def get_my_fiscal_terminal(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """POS 顶部显示用：当前这台收银机到底在打哪台税控机。"""
+    from app.fiscal.service import resolve_workstation_terminal
+
+    wifi = current_terminal_id()
+    binding = get_binding(session, wifi)
+    try:
+        terminal = resolve_workstation_terminal(session)
+    except FiscalDomainError as exc:
+        return {
+            "terminal_id": wifi,
+            "label": current_terminal_label(),
+            "bound": binding is not None,
+            "error": exc.code,
+            "message": exc.message,
+        }
+    return {
+        "terminal_id": wifi,
+        "label": current_terminal_label(),
+        "bound": binding is not None,
+        "fiscal_terminal_id": terminal.id,
+        "code": terminal.code,
+        "name": terminal.name,
+        "driver_key": terminal.driver_key,
+        "status": terminal.status,
+        "mode": terminal_config(terminal).get("mode", "training"),
     }
 
 
@@ -638,6 +773,27 @@ def _admin_approver(session: Session, pin: Optional[str]) -> Optional[str]:
 def _default_report_terminal(session: Session, terminal_id: Optional[int]) -> FiscalTerminal:
     if terminal_id:
         return get_terminal(session, terminal_id)
+    # 工位绑了哪台就打哪台；绑定的那台被停用要报错，不能静默换机器（发票号会串）
+    binding = get_binding(session, current_terminal_id())
+    if binding is not None:
+        bound = session.get(FiscalTerminal, binding.fiscal_terminal_id)
+        if bound is None:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "TERMINAL_NOT_FOUND",
+                    "message": "La caja está vinculada a un terminal fiscal que ya no existe.",
+                },
+            )
+        if not bound.enabled:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "TERMINAL_DISABLED",
+                    "message": f"El terminal '{bound.code}' de esta caja está deshabilitado.",
+                },
+            )
+        return bound
     terminal = session.exec(
         select(FiscalTerminal).where(FiscalTerminal.enabled == True, FiscalTerminal.is_default == True)  # noqa: E712
     ).first()
