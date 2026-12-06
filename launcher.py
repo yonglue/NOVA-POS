@@ -148,22 +148,46 @@ def _pick_splash_file(base_dir: Path):
     return None
 
 
-_FALLBACK_SPLASH_HTML = (
-    "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
-    "html,body{margin:0;padding:0;height:100%;background:#14264A;color:#fff;"
-    "font-family:'Segoe UI',Arial,sans-serif;overflow:hidden}"
-    ".w{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}"
-    ".n{font-size:30px;letter-spacing:10px;font-weight:600}"
-    ".s{font-size:12px;letter-spacing:9px;color:#00E0FF;margin-top:8px}"
-    ".t{margin-top:26px;font-size:11px;color:#8FA3C8;letter-spacing:2px}"
-    "</style></head><body><div class=\"w\">"
-    "<div class=\"n\">NOVA</div><div class=\"s\">POS</div>"
-    "<div class=\"t\">Punto de Venta + ERP</div>"
-    "</div></body></html>"
+def _app_version() -> str:
+    """启动页显示的版本号，跟 app.__version__ 同源，不手写。"""
+    try:
+        from app import __version__
+
+        return str(__version__)
+    except Exception:
+        return ""
+
+
+_VER_CSS = (
+    ".v{position:fixed;right:16px;bottom:12px;font-size:11px;letter-spacing:1.5px;"
+    "color:#8FA3C8;font-family:'Segoe UI',Arial,sans-serif}"
 )
 
 
-def _build_splash_html(svg_path: Path) -> str:
+def _ver_html(version: str) -> str:
+    return f'<div class="v">v{version}</div>' if version else ""
+
+
+def _fallback_splash_html(version: str = "") -> str:
+    return (
+        "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
+        "html,body{margin:0;padding:0;height:100%;background:#14264A;color:#fff;"
+        "font-family:'Segoe UI',Arial,sans-serif;overflow:hidden}"
+        ".w{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}"
+        ".n{font-size:30px;letter-spacing:10px;font-weight:600}"
+        ".s{font-size:12px;letter-spacing:9px;color:#00E0FF;margin-top:8px}"
+        ".t{margin-top:26px;font-size:11px;color:#8FA3C8;letter-spacing:2px}"
+        + _VER_CSS
+        + "</style></head><body><div class=\"w\">"
+        "<div class=\"n\">NOVA</div><div class=\"s\">POS</div>"
+        "<div class=\"t\">Punto de Venta + ERP</div>"
+        "</div>"
+        + _ver_html(version)
+        + "</body></html>"
+    )
+
+
+def _build_splash_html(svg_path: Path, version: str = "") -> str:
     """把 SVG 直接嵌进 HTML，免得启动页还要依赖本地 HTTP 服务。"""
     import base64
     payload = base64.b64encode(svg_path.read_bytes()).decode("ascii")
@@ -171,9 +195,11 @@ def _build_splash_html(svg_path: Path) -> str:
         "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
         "html,body{margin:0;padding:0;height:100%;background:#14264A;overflow:hidden}"
         "img{display:block;width:100vw;height:100vh;object-fit:contain}"
-        "</style></head><body>"
+        + _VER_CSS
+        + "</style></head><body>"
         f"<img src=\"data:image/svg+xml;base64,{payload}\" alt=\"NOVA POS\">"
-        "</body></html>"
+        + _ver_html(version)
+        + "</body></html>"
     )
 
 
@@ -208,10 +234,25 @@ def main():
     import webview
 
     lock = _load_lock_config(_base_dir)
-    if lock.get("block_devtools"):
-        # pywebview 5.x：devtools 与远程调试端口都在这个全局设置里
-        webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
+    # 桌面锁定总开关：技术员在 desktop_lock.json 里把 block_devtools 设 false，
+    # 窗口就按调试模式起（右键和开发者工具都放开），方便现场排查；正式包默认 true。
+    debug_mode = not bool(lock.get("block_devtools"))
+    # 不管哪种模式都不自动弹开发者工具面板；debug_mode 只决定 WebView2
+    # 是否允许右键和手动按 F12（pywebview 用 _state['debug'] 控制这两个）。
+    webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
+    if not debug_mode:
         webview.settings["REMOTE_DEBUGGING_PORT"] = None
+    logger.info("窗口调试模式: %s (block_devtools=%s)", debug_mode, lock.get("block_devtools"))
+
+    # 翻译弹窗：除了页面里的 translate="no"，再从 WebView2 启动参数上压一道。
+    # 必须在 webview 初始化前设，后面再改就无效了。
+    if lock.get("block_translate"):
+        extra = "--disable-features=Translate,TranslateUI"
+        existing = (os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") or "").strip()
+        if extra not in existing:
+            os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (existing + " " + extra).strip()
+
+    version = _app_version()
 
     # 启动页先铺上：后端冷启动那几秒由它挡着，而不是等后端就绪了才出现
     splash = None
@@ -221,12 +262,12 @@ def main():
     splash_file = _pick_splash_file(_base_dir)
     if splash_file is not None:
         ratio = (1080 / 1920) if "1920x1080" in splash_file.name else (760 / 1280)
-        splash_html = _build_splash_html(splash_file)
+        splash_html = _build_splash_html(splash_file, version)
     else:
         # 素材缺失也必须有一张启动页：webview.start() 在没有任何窗口时会直接抛异常
         logger.warning("未找到启动图，使用内置启动页")
         ratio = 760 / 1280
-        splash_html = _FALLBACK_SPLASH_HTML
+        splash_html = _fallback_splash_html(version)
 
     try:
         splash = webview.create_window(
@@ -511,7 +552,7 @@ def main():
         if lock_js:
             window.events.loaded += _apply_lock
 
-    webview.start(func=_boot, debug=False)
+    webview.start(func=_boot, debug=debug_mode)
 
     if state["started_local"]:
         # 服务是本进程起的：窗口关掉后继续托管 uvicorn，做到"只关窗口不停服务"。
