@@ -4,11 +4,13 @@ import json
 from typing import Any
 
 from app.fiscal.constants import (
+    DRIVER_AGENT,
     DRIVER_HKA80,
     DRIVER_PP9,
     DRIVER_RIGAZSA_DLL,
     DRIVER_RIGAZSA_SERIAL,
 )
+from app.fiscal.drivers.agent import AgentFiscalDriver
 from app.fiscal.drivers.base import FiscalDriver, FiscalDriverError
 from app.fiscal.drivers.hka80 import HKA80_SERIAL_DEFAULTS, Hka80Driver
 from app.fiscal.drivers.pp9 import PP9_SERIAL_DEFAULTS, Pp9Driver
@@ -58,6 +60,15 @@ def build_driver(terminal: FiscalTerminal) -> FiscalDriver:
     """
     config = _connection_config(terminal)
     driver_key = (terminal.driver_key or "").strip()
+
+    if driver_key == DRIVER_AGENT:
+        # Agent 只做转发：真正的驱动与串口参数留在收银机本地
+        return AgentFiscalDriver(
+            str(config.get("agent_url") or "").strip(),
+            agent_key=str(config.get("agent_key") or ""),
+            upstream_driver_key=str(config.get("upstream_driver_key") or "").strip(),
+            upstream_config=config,
+        )
 
     if driver_key == DRIVER_HKA80:
         serial_options = {

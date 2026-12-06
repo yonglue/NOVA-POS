@@ -67,17 +67,26 @@ class SerialTransport:
                 "pyserial 未安装；请先执行 `pip install pyserial` 再连接真机。"
             ) from exc
 
-        self._serial = serial.Serial(
-            port=self.port,
-            baudrate=self.baudrate,
-            bytesize=self.bytesize,
-            parity=self.parity,
-            stopbits=self.stopbits,
-            timeout=self.timeout,
-            write_timeout=self.write_timeout,
-            rtscts=self.rtscts,
-            dsrdtr=self.dsrdtr,
-        )
+        try:
+            self._serial = serial.Serial(
+                port=self.port,
+                baudrate=self.baudrate,
+                bytesize=self.bytesize,
+                parity=self.parity,
+                stopbits=self.stopbits,
+                timeout=self.timeout,
+                write_timeout=self.write_timeout,
+                rtscts=self.rtscts,
+                dsrdtr=self.dsrdtr,
+            )
+        except (serial.SerialException, OSError, ValueError) as exc:
+            # 端口不存在/被占用/权限不足都算"连不上"，不能让它冒成 500：
+            # 上层要的是可判定的 CONNECTION，UI 才能提示"检查打印机电源和线"。
+            from app.fiscal.drivers.base import FiscalConnectionError
+
+            raise FiscalConnectionError(
+                f"No se pudo abrir el puerto {self.port}: {exc}"
+            ) from exc
         # 清掉上次异常退出留下的半帧，避免第一次探测读到旧数据。
         try:
             self._serial.reset_input_buffer()

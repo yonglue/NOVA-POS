@@ -9,6 +9,7 @@ fastapi==0.143.0
 # 锁在 1.45.x，等升级 fastapi 时一起放。
 opentelemetry-api==1.45.2
 uvicorn==0.54.0
+httpx==0.28.1                   # 税控 Agent 驱动 + Agent 心跳（P2）
 python-multipart==0.0.32        # Form / UploadFile 解析（缺少会导致启动即报错）
 
 # --- ORM / 数据校验 ---

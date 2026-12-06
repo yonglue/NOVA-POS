@@ -297,7 +297,8 @@ def test_hka80_serial_defaults_match_protocol_manual():
 
 
 def test_driver_registry_resolves_hka80():
-    assert list_driver_keys() == ("hka80", "pp9", "rigazsa_dll", "rigazsa_serial")
+    # P2 起多了转发型 "agent"：服务器够不到收银机的串口时由本地 Agent 代打
+    assert list_driver_keys() == ("agent", "hka80", "pp9", "rigazsa_dll", "rigazsa_serial")
     assert get_driver_class("hka80") is Hka80Driver
     assert get_driver_capabilities("hka80").fiscal_capable is True
 

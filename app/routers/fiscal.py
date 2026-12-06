@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
@@ -12,7 +12,13 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission, has_permission
 from app.fiscal.drivers.base import FiscalDriverError
 from app.fiscal.drivers.factory import build_driver
-from app.fiscal.models import FiscalDocument, FiscalEvent, FiscalTerminal, FiscalTerminalBinding
+from app.fiscal.models import (
+    FiscalAgent,
+    FiscalDocument,
+    FiscalEvent,
+    FiscalTerminal,
+    FiscalTerminalBinding,
+)
 from app.fiscal.service import (
     FiscalDomainError,
     bind_workstation,
@@ -23,6 +29,7 @@ from app.fiscal.service import (
     list_pending_orders,
     request_invoice,
     resolve_manual_invoice,
+    resolve_workstation_terminal,
     serialize_document,
     serialize_pending_order,
     set_default_terminal,
@@ -84,7 +91,7 @@ class FiscalProbePayload(BaseModel):
 class FiscalTerminalPayload(BaseModel):
     code: str = Field(min_length=1, max_length=40)
     name: str = Field(min_length=1, max_length=120)
-    driver_key: Literal["hka80", "pp9", "rigazsa_serial", "rigazsa_dll"]
+    driver_key: Literal["hka80", "pp9", "rigazsa_serial", "rigazsa_dll", "agent"]
     port: Optional[str] = Field(default=None, max_length=200)
     fiscal_serial: Optional[str] = Field(default=None, max_length=80)
     cashier_secret: Optional[str] = Field(default=None, max_length=20)
@@ -101,6 +108,22 @@ class FiscalBindingPayload(BaseModel):
     terminal_id: str = Field(min_length=1, max_length=64)
     fiscal_terminal_id: int = Field(ge=1)
     label: Optional[str] = Field(default=None, max_length=100)
+
+
+class FiscalAgentRegisterPayload(BaseModel):
+    """Agent 心跳/注册：只带自己的身份，不做业务写入。"""
+
+    terminal_id: str = Field(min_length=1, max_length=64)
+    name: Optional[str] = Field(default=None, max_length=120)
+    base_url: Optional[str] = Field(default=None, max_length=200)
+    version: Optional[str] = Field(default=None, max_length=40)
+    upstream_driver_key: Optional[str] = Field(default=None, max_length=40)
+    printer_serial: Optional[str] = Field(default=None, max_length=80)
+    serial_ports: Optional[list[str]] = None
+
+
+class FiscalAgentKeyPayload(BaseModel):
+    fiscal_terminal_id: int = Field(ge=1)
 
 
 class FiscalPaymentMethodItem(BaseModel):
@@ -250,7 +273,7 @@ def get_fiscal_bindings(
     actor: Actor = Depends(RequirePermission("fiscal:manage")),
 ):
     """工位绑定一览；顺带告诉前端"我这台现在绑的是谁"。"""
-    from app.fiscal.service import list_bindings, resolve_workstation_terminal
+    from app.fiscal.service import list_bindings
 
     wifi = current_terminal_id()
     mine = None
@@ -340,8 +363,6 @@ def get_my_fiscal_terminal(
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """POS 顶部显示用：当前这台收银机到底在打哪台税控机。"""
-    from app.fiscal.service import resolve_workstation_terminal
-
     wifi = current_terminal_id()
     binding = get_binding(session, wifi)
     try:
@@ -365,6 +386,149 @@ def get_my_fiscal_terminal(
         "status": terminal.status,
         "mode": terminal_config(terminal).get("mode", "training"),
     }
+
+
+AGENT_STALE_SECONDS = 45
+AGENT_OFFLINE_SECONDS = 120
+
+
+def _agent_status(last_seen: Optional[datetime]) -> str:
+    if last_seen is None:
+        return "NEVER_SEEN"
+    age = (datetime.now(VENEZUELA_TZ).replace(tzinfo=None) - last_seen).total_seconds()
+    if age <= AGENT_STALE_SECONDS:
+        return "ONLINE"
+    if age <= AGENT_OFFLINE_SECONDS:
+        return "STALE"
+    return "OFFLINE"
+
+
+def _serialize_agent(agent: FiscalAgent) -> dict:
+    return {
+        "terminal_id": agent.terminal_id,
+        "name": agent.name,
+        "base_url": agent.base_url,
+        "version": agent.version,
+        "upstream_driver_key": agent.upstream_driver_key,
+        "printer_serial": agent.printer_serial,
+        "serial_ports": json.loads(agent.serial_ports) if agent.serial_ports else [],
+        "status": _agent_status(agent.last_seen),
+        "last_seen": agent.last_seen.isoformat() if agent.last_seen else None,
+        "last_error": agent.last_error,
+    }
+
+
+@router.post("/api/fiscal/agents/register")
+def register_fiscal_agent(
+    payload: FiscalAgentRegisterPayload,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """Agent 启动/心跳上报。不走用户鉴权：Agent 没有登录态。
+
+    认证靠 terminal.connection_config.agent_key 与请求头 Bearer 比对；
+    对不上就 401，避免同网段任何人拿地址就能顶替一台 Agent。
+    """
+    wifi = (payload.terminal_id or "").strip()
+    terminal = resolve_workstation_terminal(session, workstation_id=wifi)
+    expected = str(terminal_config(terminal).get("agent_key") or "").strip()
+    supplied = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "code": "AGENT_KEY_NOT_CONFIGURED",
+                "message": "El terminal no tiene agent_key configurada.",
+            },
+        )
+    if supplied != expected:
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "AGENT_UNAUTHORIZED", "message": "Clave del agente inválida."},
+        )
+
+    agent = session.exec(select(FiscalAgent).where(FiscalAgent.terminal_id == wifi)).first()
+    now = datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
+    if agent is None:
+        agent = FiscalAgent(terminal_id=wifi, created_at=now, updated_at=now)
+    agent.name = (payload.name or agent.name or "")[:120]
+    agent.base_url = (payload.base_url or agent.base_url or "")[:200]
+    agent.version = (payload.version or "")[:40]
+    agent.upstream_driver_key = (payload.upstream_driver_key or terminal.driver_key or "")[:40]
+    if payload.printer_serial is not None:
+        agent.printer_serial = payload.printer_serial[:80] if payload.printer_serial else None
+    if payload.serial_ports is not None:
+        agent.serial_ports = json.dumps(payload.serial_ports[:40], ensure_ascii=False)
+    agent.status = "ONLINE"
+    agent.last_seen = now
+    agent.updated_at = now
+    agent.last_error = None
+    session.add(agent)
+    session.commit()
+    session.refresh(agent)
+    return {"status": "ok", "terminal_id": agent.terminal_id, "fiscal_terminal_code": terminal.code}
+
+
+@router.get("/api/fiscal/agents")
+def get_fiscal_agents(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """运维看板的原料：每台收银机上的 Agent 活着没、连的什么机器。"""
+    agents = session.exec(select(FiscalAgent).order_by(FiscalAgent.terminal_id.asc())).all()
+    return {"items": [_serialize_agent(a) for a in agents], "total": len(agents)}
+
+
+@router.post("/api/fiscal/agents/pairing-key")
+def issue_agent_key(
+    payload: FiscalAgentKeyPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """给某台税控机生成/轮换 agent_key，明文只在这个响应里出现一次。"""
+    import secrets
+
+    terminal = get_terminal(session, payload.fiscal_terminal_id)
+    config = terminal_config(terminal)
+    key = "nva_" + secrets.token_urlsafe(24)
+    config["agent_key"] = key
+    config.setdefault("agent_url", "")
+    terminal.connection_config = json.dumps(config, ensure_ascii=False)
+    terminal.updated_at = datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
+    session.add(terminal)
+    log_action(
+        session,
+        username=actor.username,
+        role=actor.role,
+        action="ROTATE_AGENT_KEY",
+        details=f"Terminal {terminal.code} agent_key rotada",
+    )
+    session.commit()
+    return {"status": "ok", "fiscal_terminal_id": terminal.id, "agent_key": key}
+
+
+@router.delete("/api/fiscal/agents/{terminal_id}")
+def delete_fiscal_agent(
+    terminal_id: str,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    agent = session.exec(select(FiscalAgent).where(FiscalAgent.terminal_id == terminal_id)).first()
+    if agent is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "AGENT_NOT_FOUND", "message": "Esa caja no tiene agente registrado."},
+        )
+    session.delete(agent)
+    log_action(
+        session,
+        username=actor.username,
+        role=actor.role,
+        action="DELETE_FISCAL_AGENT",
+        details=f"Agente de {terminal_id} eliminado",
+    )
+    session.commit()
+    return {"status": "ok"}
 
 
 @router.post("/api/fiscal/terminals/probe")
