@@ -777,6 +777,17 @@ import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../u
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { localize, localizeTemplate, getLanguage } from "../composables/useI18n";
+import {
+  SHIFT_CHANNELS as CHANNEL_DEFS,
+  blankCounts,
+  useShiftCount,
+  round2,
+  toActual,
+  formatChannel,
+  bareChannel,
+  signedChannel,
+  signedMoney,
+} from "../composables/useShiftCount";
 import { usePermissions } from "../composables/usePermissions";
 
 const { showToast } = useNotifications();
@@ -808,16 +819,8 @@ const authPassword = ref("");
 const authBarcode = ref("");
 const authError = ref("");
 const authPasswordRef = ref(null);
-
-const CHANNEL_DEFS = [
-  { key: "cardPos", label: "Punto de venta", currency: "Bs", icon: CreditCard, iconTone: "bg-accent/10 text-accent" },
-  { key: "biopago", label: "Biopago", currency: "Bs", icon: Fingerprint, iconTone: "bg-accent/10 text-accent" },
-  { key: "pagoMovil", label: "Pago Móvil", currency: "Bs", icon: Smartphone, iconTone: "bg-success/10 text-success" },
-  { key: "cashBs", label: "Efectivo Bs", currency: "Bs", icon: Banknote, iconTone: "bg-warning/10 text-warning" },
-  { key: "cashUsd", label: "Efectivo USD", currency: "USD", icon: DollarSign, iconTone: "bg-surface-muted text-secondary" },
-];
-
-const actuals = ref(Object.fromEntries(CHANNEL_DEFS.map((channel) => [channel.key, null])));
+// 渠道定义与点钞口径统一放在 useShiftCount：后台页与收银台弹窗共用同一套公式。
+const actuals = ref(blankCounts());
 
 const shift = computed(() => current.value?.shift || {});
 const day = computed(() => current.value?.day || {});
@@ -829,20 +832,6 @@ const cashierName = computed(
   () => shift.value.operator || shift.value.opened_by || shift.value.closed_by || "—",
 );
 
-const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
-const isBlank = (value) => value === null || value === undefined || value === "";
-const toActual = (value) => {
-  if (isBlank(value)) return null;
-  const raw = String(value).trim();
-  if (!raw) return null;
-  const number = parseMoneyInput(raw);
-  if (!Number.isFinite(number) || number < 0) return null;
-  return round2(number);
-};
-const formatChannel = (value, currency) =>
-  currency === "USD" ? formatMoney(value) : formatBsAmount(value);
-const bareChannel = (value, currency) =>
-  currency === "USD" ? formatMoney(value, { withSymbol: false }) : formatBsAmount(value, { withSymbol: false });
 const bareOrDash = (value, currency) =>
   value === null || value === undefined ? "—" : bareChannel(value, currency);
 const bareSigned = (value, currency) => {
@@ -851,15 +840,7 @@ const bareSigned = (value, currency) => {
 };
 const moneyOrDash = (value, currency) =>
   value === null || value === undefined ? "—" : formatChannel(value, currency);
-const signedChannel = (value, currency) => {
-  if (value === null || value === undefined || Math.abs(value) < 0.005) return "—";
-  return `${value > 0 ? "+" : "−"} ${formatChannel(Math.abs(value), currency)}`;
-};
-const signedMoney = (value) => {
-  if (value === null || value === undefined) return "—";
-  if (Math.abs(value) < 0.005) return formatMoney(0);
-  return `${value > 0 ? "+" : "−"} ${formatMoney(Math.abs(value))}`;
-};
+
 
 const scopeSummary = computed(() =>
   (current.value?.scope_summary || [])
@@ -888,79 +869,17 @@ const previewChannels = computed(() =>
     actual: Number(channels.value?.[def.key]?.actual || 0),
   })).filter((channel) => channel.actual > 0),
 );
-const channelRows = computed(() =>
-  CHANNEL_DEFS.map((def) => {
-    const payload = channels.value?.[def.key] || {};
-    const expected = round2(payload.expected ?? 0);
-    const rawActual = isClosed.value ? payload.actual : actuals.value[def.key];
-    const actual = toActual(rawActual);
-    const diff = actual === null || blind.value ? null : round2(actual - expected);
-    return {
-      ...def,
-      label: localize(def.label),
-      expected,
-      actual,
-      diff,
-      expectedText: blind.value ? "—" : formatChannel(expected, def.currency),
-      actualText: formatChannel(actual ?? 0, def.currency),
-      diffText: signedChannel(diff, def.currency),
-    };
-  }),
-);
+const {
+  channelRows,
+  allCounted,
+  diff,
+  hasDiff,
+  diffTone,
+  totalTone,
+  closeSummary,
+  statusPill,
+} = useShiftCount({ current, actuals, isClosed, blind, rate });
 
-const allCounted = computed(() => channelRows.value.every((channel) => channel.actual !== null));
-const diff = computed(() => {
-  if (isClosed.value) return Number(cash.value.difference_usd ?? 0);
-  if (!allCounted.value) return null;
-  return round2(
-    channelRows.value.reduce(
-      (total, channel) =>
-        total + (channel.diff || 0) / (channel.currency === "Bs" ? rate.value : 1),
-      0,
-    ),
-  );
-});
-const hasDiff = computed(() => diff.value !== null && Math.abs(diff.value) >= 0.01);
-
-const diffTone = (value) => {
-  if (value === null || value === undefined || Math.abs(value) < 0.005) return "text-muted";
-  return value < 0 ? "text-danger" : "text-warning";
-};
-const totalTone = computed(() => {
-  if (diff.value === null) return "text-muted";
-  if (Math.abs(diff.value) < 0.01) return "text-success";
-  return diff.value < 0 ? "text-danger" : "text-warning";
-});
-
-const closeSummary = computed(() => {
-  const bsRows = channelRows.value.filter((channel) => channel.currency === "Bs");
-  const usdRow = channelRows.value.find((channel) => channel.key === "cashUsd");
-  const bsComplete = bsRows.every((channel) => channel.actual !== null);
-  const expectedBs = blind.value
-    ? null
-    : round2(bsRows.reduce((total, channel) => total + channel.expected, 0));
-  const countedBs = bsComplete
-    ? round2(bsRows.reduce((total, channel) => total + (channel.actual || 0), 0))
-    : null;
-  const diffBs = bsComplete
-    ? round2(bsRows.reduce((total, channel) => total + (channel.diff || 0), 0))
-    : null;
-  return {
-    expectedBs,
-    countedBs,
-    diffBs,
-    expectedUsd: blind.value ? null : round2(usdRow?.expected ?? 0),
-    countedUsd: usdRow?.actual ?? null,
-    diffUsd: usdRow?.diff ?? null,
-  };
-});
-
-const statusPill = computed(() => {
-  if (isClosed.value) return { text: localize("Cerrada"), class: "border-success/20 bg-success/10 text-success" };
-  if (diff.value === null) return { text: localize("Caja abierta"), class: "border-accent/20 bg-accent/10 text-accent" };
-  if (hasDiff.value) return { text: localize("Con diferencia"), class: "border-warning/25 bg-warning/10 text-warning" };
-  return { text: localize("Cuadrado"), class: "border-success/20 bg-success/10 text-success" };
-});
 
 const actionState = computed(() => {
   if (isClosed.value) return { text: localize("Cierre guardado"), tone: "text-success" };
