@@ -1202,8 +1202,18 @@ const confirmDeleteQuotation = async () => {
   }
 };
 
+// 桌面窗口：登录页只有一张卡片那么大，登录成功后再铺满屏幕。
+const maximizeDesktopWindow = async () => {
+  try {
+    await window.pywebview?.api?.maximize_window?.();
+  } catch (e) {
+    // 浏览器里没有 pywebview，忽略
+  }
+};
+
 watch(isLoggedIn, (newVal) => {
   if (newVal) {
+    maximizeDesktopWindow();
     loadFiscalMode();
     activeTab.value = getDefaultAllowedTab();
     refreshAll();

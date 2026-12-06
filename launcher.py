@@ -97,7 +97,7 @@ def _resolve_port() -> int:
 
 SPLASH_MIN_SECONDS = 1.2   # 再快也要看满这么久，避免一闪而过像故障
 SPLASH_MAX_SECONDS = 15.0  # 页面一直没就绪也别让启动页挡着
-SPLASH_WIDTH = 620         # 显示宽度；高度按图片比例算
+SPLASH_WIDTH = 520         # 与登录卡片同宽；高度按图片比例算
 
 
 def _resource_root(base_dir: Path) -> Path:
@@ -266,6 +266,18 @@ def main():
     state = {"started_local": False}
 
     class _DesktopBridge:
+        def maximize_window(self):
+            """登录成功后由前端调用：把小窗铺满屏幕。"""
+            win = _holders.get("window")
+            try:
+                if win is not None:
+                    win.maximize()
+                    logger.info("主窗口已最大化")
+                    return True
+            except Exception as exc:
+                logger.warning("最大化窗口失败: %s", exc)
+            return False
+
         def quit_app(self):
             logger.info("收到前端退出软件请求，只关窗口")
             win = _holders.get("window")
@@ -327,7 +339,8 @@ def main():
             window = webview.create_window(
                 "NOVA POS - Punto de Venta",
                 f"http://{HOST}:{PORT}",
-                width=1440, height=900, min_size=(1024, 700), resizable=True,
+                # 登录页只有一张卡片那么大；登录成功后前端调 maximize_window()
+                width=520, height=760, min_size=(480, 680), resizable=True,
                 js_api=_DesktopBridge(),
             )
         except Exception as exc:

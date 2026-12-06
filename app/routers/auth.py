@@ -17,6 +17,7 @@ from app.config import (
     SUPERADMIN_USERNAME,
     TRUST_PROXY,
 )
+from app.paths import setup_marker
 from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission, PERMISSION_IMPLICATIONS
 from app.models import AdminUser, Employee, StaffUser, ALL_PERMISSIONS
@@ -427,7 +428,7 @@ def change_password(
 
 # 出厂/首装标记：存在即要求走 Setup，与库里已有几个账号无关。
 # 安装器和 hard reset 都会写这个文件；Setup 成功后才删除。
-SETUP_MARKER = Path(__file__).resolve().parents[2] / "instance" / "setup_required"
+SETUP_MARKER = setup_marker()
 
 
 @router.get("/api/auth/setup-status")

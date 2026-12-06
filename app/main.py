@@ -32,6 +32,7 @@ from app.config import (
     SUPERADMIN_USERNAME,
     UPLOAD_DIR,
 )
+from app.paths import setup_marker
 from app.database import get_session, init_db
 from app.db_migrate import make_alembic_config, upgrade_to_head
 from app.deps import get_current_actor, has_permission
@@ -66,7 +67,8 @@ from app.routers import system as system_router
 
 # 出厂重建标记：`db_data clear --scope hard` 后写这个文件。
 # 存在时启动不再按 .env 自动建管理员，让首次 Setup 真正出现；Setup 成功后由接口删除。
-SETUP_REQUIRED_MARKER = Path(__file__).resolve().parent.parent / "instance" / "setup_required"
+# 打包后 instance/ 在 exe 同级，不能按 __file__ 推算（那是 _internal）。
+SETUP_REQUIRED_MARKER = setup_marker()
 
 
 def bootstrap() -> None:
