@@ -8,6 +8,7 @@
 5. 库存不足应拒绝
 6. 传未知 unit_code → 400
 """
+from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -18,7 +19,13 @@ from sqlmodel import Session, SQLModel, create_engine, select
 from app import plugins  # noqa: F401
 plugins.install_models()
 
-from app.models import Product, InventoryTransaction, OrderItem
+from app.models import (
+    CashRegisterSession,
+    InventoryTransaction,
+    OrderItem,
+    Product,
+    _VENEZUELA_TZ,
+)
 from app.plugins.fmcg.models import ProductUnit
 from app.routers.pos import create_pos_order, get_pos_orders
 from app.schemas import POSItemPayload, POSOrderCreatePayload
@@ -37,6 +44,19 @@ def engine(tmp_path):
         if name in wanted
     ]
     SQLModel.metadata.create_all(eng, tables=tables)
+    # 4.12.0 起不再自动开班：结账前先放一个已点钞的 OPEN 钱箱。
+    with Session(eng) as s:
+        s.add(
+            CashRegisterSession(
+                opened_at=datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+                closed_at=None,
+                status="OPEN",
+                opened_by="tester",
+                operator="tester",
+                opening_counted=True,
+            )
+        )
+        s.commit()
     return eng
 
 
@@ -304,3 +324,4 @@ def test_client_base_quantity_cannot_override_server_conversion(engine):
         assert ei.value.status_code == 400
         s.refresh(p)
         assert p.stock == 100
+

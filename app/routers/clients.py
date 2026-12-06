@@ -713,9 +713,9 @@ def client_repayment(
 
         # Claim the unique request ID before changing debt so concurrent retries
         # cannot both apply the same payment.
-        # 还款必须落到当班钱箱：没开班就自动开（与 POS 同口径），否则日结只能
-        # 靠 timestamp 兜底，两个收银员同时开班会把这笔重复计入。
-        shift = shifts.ensure_daily_shift(session, actor.username)
+        # 收款必须落到已开启的钱箱：没开班就 409，让收银员先点钞开班，
+        # 不再自动建班次（否则上一班实盘被当成本班期初，事后无从追溯）。
+        shift = shifts.require_open_shift(session, actor.username)
         if shift is not None and (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
             raise HTTPException(
                 status_code=409,

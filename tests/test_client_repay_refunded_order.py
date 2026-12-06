@@ -4,6 +4,7 @@
 allocate_payment_to_orders 的 FIFO 只排除 payment_status == "PAID"，
 导致后续还款错误地核销到已退款的订单上（实测：退款单 paid=30，真欠款单 paid=0）。
 """
+import pytest
 import json
 from sqlmodel import Session, select
 from app.models import (Supplier, PurchaseOrder, Product, Client,
@@ -76,3 +77,16 @@ def test_repay_skips_refunded_orders(concurrent_client, concurrent_engine):
         unpaid_sum = sum(float(o.total_usd) - float(o.paid_amount_usd) for o in active)
         assert abs(unpaid_sum - c.debt) < 0.01, \
             f"两套账不一致: debt={c.debt} 未付订单余额和={unpaid_sum}"
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

@@ -1,5 +1,6 @@
 """第一刀税控语义：内部单默认、待开票队列、Mock 补开正单。"""
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -278,6 +279,10 @@ def test_fiscal_mode_does_not_block_internal_pos_order(client: TestClient, sessi
 
     # 税控模式开着、收银员也没有 fiscal:internal_sale（已不再参与判定），仍可开内部单。
     _use_actor(["pos:access", "pos:checkout"])
+    # 换成了另一个账号，需要为它单独开班（钱箱按人+终端隔离）
+    from tests.shift_helpers import open_cash_shift
+
+    open_cash_shift(client)
     internal = client.post("/api/pos/orders", json=_payload())
     assert internal.status_code == 200, internal.text
     assert internal.json()["document_kind"] == "INTERNAL_SALE"
@@ -562,3 +567,16 @@ def test_partial_refund_shrinks_invoice_totals(client: TestClient, session: Sess
     assert issued.status_code == 200, issued.text
     rate = float(created.json()["bcv_rate"])
     assert float(issued.json()["document"]["total_bs"]) == round(5.0 * rate, 2)
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

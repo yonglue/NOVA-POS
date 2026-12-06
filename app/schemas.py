@@ -287,6 +287,9 @@ class ShiftProxyOpenPayload(BaseModel):
     opening_float_usd: NonNegativeMoney = Decimal("0.00")
     opening_float_bs: NonNegativeMoney = Decimal("0.00")
     notes: str = ""
+    # 代开班要指定“哪台收银机的抽屉”，管理员本机的终端号不是收银员的
+    terminal_id: str = Field(default="", max_length=64)
+    terminal_label: str = Field(default="", max_length=100)
 
 
 class CashMovementPayload(BaseModel):

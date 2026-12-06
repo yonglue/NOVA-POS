@@ -913,3 +913,16 @@ def test_report_x_endpoint_prints_without_closing_day(
     assert res.status_code == 200, res.text
     assert calls == ["x", "wait"]
     assert res.json()["warnings"] == ["x ok"]
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

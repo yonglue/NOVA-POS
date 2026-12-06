@@ -57,6 +57,7 @@ import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
 import app.services.shift_audit as shift_audit
 from app.services.audit import log_action
+from app.terminal import current_terminal_id
 from app.security import verify_password
 from app.services.data_visibility import can_read_cost
 from app.fiscal.constants import (
@@ -429,14 +430,14 @@ def create_pos_order(
                              credit_limit=credit_limit),
                 )
 
-        # 7. 生成订单头（首次交易自动开当天钱箱，期初沿用上一班实际现金）
+        # 7. 生成订单头（必须先开班：没有已开启的钱箱不开单）
         open_shift = shifts.get_open_shift(session, actor.username)
         if open_shift is not None and (open_shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
             raise HTTPException(
                 status_code=409,
                 detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
             )
-        auto_opening = open_shift is None
+        auto_opening = False
         # 关账会先把班次置 CLOSING；这里复检一次，别把单挂到已关的班次上。
         shift = shifts.current_shift_for_sale(session, actor.username)
         order_no = make_order_no(payload.sale_mode)
@@ -859,7 +860,7 @@ def refund_pos_order(
                 status_code=409,
                 detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de devolver hoy.",
             )
-        # 首次现金退款自动开当天班次，避免退款记录没有 shift_id 而在日结时被漏算。
+        # 首次现金退款不再自动开班：没有开启的钱箱就直接拒绝，让人先去点钞开班。
         if cash_refund and shift is None:
             shift = shifts.current_shift_for_sale(session, actor.username)
         refund_bcv_rate = None
@@ -1129,12 +1130,36 @@ def _shift_payload(session: Session, shift: CashRegisterSession, end_ve=None) ->
     }
 
 
+def _empty_daily_cash_payload() -> dict:
+    """当天还没开班时的空壳：金额全空，前端据此显示“Abrir caja”。"""
+    return {
+        "shift": None,
+        "summary": None,
+        "cash": {
+            "expected_usd": 0.0,
+            "expected_bs": 0.0,
+            "actual_usd": None,
+            "actual_bs": None,
+            "difference_usd": None,
+            "bcv_rate": 0.0,
+        },
+        "channels": {},
+        "day": {},
+        "scope_summary": None,
+        "closed": False,
+        "stale": False,
+        "created": False,
+        "blind": False,
+    }
+
+
 def _daily_cash_payload(
     session: Session,
     shift: CashRegisterSession,
     *,
     stale: bool = False,
     created: bool = False,
+    blind: bool = False,
 ) -> dict:
     end_ve = shifts.parse_ve(shift.closed_at) if shift.status == "CLOSED" else None
     summary = shifts.build_shift_summary(session, shift, end_ve=end_ve)
@@ -1161,7 +1186,9 @@ def _daily_cash_payload(
         expected = round(float(channels.get(key, 0) or 0), 2)
         actual = round(float(getattr(shift, actual_attr, 0) or 0), 2) if closed else None
         channel_payload[key] = {
-            "expected": expected,
+            # 盲点关班：收银员一边数钱一边能看到“系统应该有多少”，
+            # 等于把差额直接凑平。未关账且无 shift:manage 时不返回应收数。
+            "expected": None if (blind and not closed) else expected,
             "actual": actual,
             "currency": currency,
         }
@@ -1184,8 +1211,8 @@ def _daily_cash_payload(
         "shift": shift,
         "summary": summary,
         "cash": {
-            "expected_usd": expected_usd,
-            "expected_bs": expected_bs,
+            "expected_usd": None if (blind and not closed) else expected_usd,
+            "expected_bs": None if (blind and not closed) else expected_bs,
             "actual_usd": actual_usd,
             "actual_bs": actual_bs,
             "difference_usd": difference,
@@ -1206,6 +1233,7 @@ def _daily_cash_payload(
         "closed": closed,
         "stale": stale,
         "created": created,
+        "blind": bool(blind and not closed),
     }
 
 
@@ -1217,8 +1245,8 @@ def get_daily_cash_close(
 ):
     """当前营业日的唯一钱箱。
 
-    当天没有任何 Cierre 记录时自动创建；当天已关账则返回已关账记录，
-    不会在同一个营业日再开第二个钱箱。
+    当天还没有开班时返回空壳（shift=None），由前端引导点钞开班；
+    不再为了“看日结”而自动创建一个没收过钞的钱箱。
 
     shift_id 仅供有 shift:manage 的管理员查看指定收银员的钱箱；
     收银员只能看自己的，传了也拒绝，避免越权。
@@ -1236,55 +1264,32 @@ def get_daily_cash_close(
     day = business_today().strftime("%Y-%m-%d")
     start_s = f"{day} 00:00:00"
     end_s = f"{(business_today() + timedelta(days=1)).strftime('%Y-%m-%d')} 00:00:00"
-    record = session.exec(
-        select(CashRegisterSession)
-        .where(
-            CashRegisterSession.operator == actor.username,
-            CashRegisterSession.opened_at >= start_s,
-            CashRegisterSession.opened_at < end_s,
+    terminal = current_terminal_id()
+    query = select(CashRegisterSession).where(
+        CashRegisterSession.operator == actor.username,
+        CashRegisterSession.opened_at >= start_s,
+        CashRegisterSession.opened_at < end_s,
+    )
+    if terminal:
+        query = query.where(
+            or_(
+                CashRegisterSession.terminal_id == terminal,
+                CashRegisterSession.terminal_id == "",
+            )
         )
-        .order_by(CashRegisterSession.id.desc())
-    ).first()
-    created = False
+    record = session.exec(query.order_by(CashRegisterSession.id.desc())).first()
     if record is None:
         existing = shifts.get_open_shift(session, actor.username)
         if existing is not None:
             record = existing
-        elif has_permission(actor, "pos:checkout"):
-            record = shifts.ensure_daily_shift(session, actor.username)
-            created = True
-            log_action(
-                session,
-                actor.username,
-                actor.role,
-                "SHIFT_AUTO_DAILY",
-                f"Caja diaria #{record.id} abierta automáticamente; "
-                f"fondo ${float(record.opening_float_usd):.2f} / Bs {float(record.opening_float_bs):.2f}",
-            )
-            session.commit()
-            session.refresh(record)
         else:
-            # 审计批次3 P2：纯报表角色看日结不得产生写副作用（幽灵钱箱）。
-            return {
-                "shift": None,
-                "summary": None,
-                "cash": {
-                    "expected_usd": 0.0,
-                    "expected_bs": 0.0,
-                    "actual_usd": None,
-                    "actual_bs": None,
-                    "difference_usd": None,
-                    "bcv_rate": 0.0,
-                },
-                "channels": {},
-                "day": {},
-                "scope_summary": None,
-                "closed": False,
-                "stale": False,
-                "created": False,
-            }
+            # 不再自动开班：没有开启的钱箱就返回空壳，
+            # 由前端引导收银员点钞、手动开班，日结页也据此显示“尚未开班”。
+            return _empty_daily_cash_payload()
     stale = (record.opened_at or "")[:10] != day
-    return _daily_cash_payload(session, record, stale=stale, created=created)
+    return _daily_cash_payload(
+        session, record, stale=stale, blind=not has_permission(actor, "shift:manage")
+    )
 
 
 def _authorize_shift_close(session: Session, mode: str, secret: str) -> str:
@@ -1430,7 +1435,12 @@ def get_current_shift(
     shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         return {"shift": None}
-    return _shift_payload(session, shift)
+    payload = _shift_payload(session, shift)
+    if not has_permission(actor, "shift:manage"):
+        # 盲点关班：应收金额只在主管那边可见，收银员先数后提交。
+        payload["summary"] = None
+        payload["blind"] = True
+    return payload
 
 
 @router.post("/api/pos/shifts/open")
@@ -1452,7 +1462,8 @@ def open_shift(
             actor.username,
             actor.role,
             "SHIFT_OPEN",
-            f"Apertura de caja #{shift.id}, fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
+            f"Apertura de caja #{shift.id} (terminal {shift.terminal_id or '-'}), "
+            f"fondo contado ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
         )
     session.commit()
     session.refresh(shift)
@@ -1503,6 +1514,8 @@ def proxy_open_shift(
         opening_float_usd=float(payload.opening_float_usd),
         opening_float_bs=float(payload.opening_float_bs),
         notes=payload.notes,
+        terminal_id=(payload.terminal_id or current_terminal_id()),
+        terminal_label=payload.terminal_label or None,
     )
     if not created:
         raise HTTPException(
@@ -1657,6 +1670,9 @@ def list_open_shifts(
                 "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
                 "opened_automatically": bool(record.opened_automatically),
                 "opening_float_pending": bool(record.opening_float_pending),
+                "opening_counted": bool(record.opening_counted),
+                "terminal_id": record.terminal_id or "",
+                "terminal_label": record.terminal_label or "",
             }
             for record in records
         ],

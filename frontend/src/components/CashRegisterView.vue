@@ -13,8 +13,62 @@
         {{ $tv("Cargando caja del día...") }}
       </div>
 
+      <div v-else-if="!current" class="rounded-xl border border-dashed border-line bg-surface p-10 text-center text-sm text-muted">
+        {{ $tv("No se pudo cargar la caja del día.") }}
+      </div>
+
       <div
-        v-else-if="current"
+        v-else-if="!current.shift"
+        class="mx-auto w-full max-w-[460px] space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm"
+      >
+        <div>
+          <h3 class="text-xl font-black text-primary">{{ $tv("Abrir caja") }}</h3>
+          <p class="mt-1.5 text-sm font-semibold text-secondary">
+            {{ $tv("No hay caja abierta. Cuente el fondo inicial y ábrala antes de vender o cobrar.") }}
+          </p>
+        </div>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Fondo inicial USD") }}</span>
+          <input
+            v-model="openingFloatUsd"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            data-testid="daily-open-usd"
+            class="h-12 w-full rounded-lg border border-line-strong bg-surface-raised px-3 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
+            :placeholder="getLanguage() === 'es' ? '0,00' : '0.00'"
+          />
+        </label>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Fondo inicial Bs") }}</span>
+          <input
+            v-model="openingFloatBs"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            data-testid="daily-open-bs"
+            class="h-12 w-full rounded-lg border border-line-strong bg-surface-raised px-3 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
+            :placeholder="getLanguage() === 'es' ? '0,00' : '0.00'"
+          />
+        </label>
+
+        <p v-if="openError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ openError }}</p>
+
+        <button
+          type="button"
+          data-testid="daily-open-submit"
+          class="h-12 w-full rounded-lg bg-accent text-base font-black text-white transition hover:opacity-90 disabled:opacity-50"
+          :disabled="opening"
+          @click="submitOpen"
+        >
+          {{ opening ? $tv("Abriendo...") : $tv("Abrir caja") }}
+        </button>
+      </div>
+
+      <div
+        v-else
         class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
       >
         <section class="min-w-0 rounded-xl border border-line bg-surface shadow-sm">
@@ -347,9 +401,6 @@
         </aside>
       </div>
 
-      <div v-else class="rounded-xl border border-dashed border-line bg-surface p-10 text-center text-sm text-muted">
-        {{ $tv("No se pudo cargar la caja del día.") }}
-      </div>
     </div>
 
     <div v-if="activeTab === 'history'" class="rounded-xl border border-line bg-surface p-6 shadow-sm">
@@ -651,6 +702,10 @@ const props = defineProps({
 const activeTab = ref("close");
 const current = ref(null);
 const loading = ref(false);
+const openingFloatUsd = ref("");
+const openingFloatBs = ref("");
+const opening = ref(false);
+const openError = ref("");
 const closing = ref(false);
 const differenceReason = ref("");
 const note = ref("");
@@ -727,20 +782,22 @@ const scopeSummary = computed(() =>
       refunds_usd: Number(scope.refunds_usd || 0),
     })),
 );
+// 盲点关班：未关账时后端不下发应收，收银员先数钱，差额提交后由服务端给出。
+const blind = computed(() => Boolean(current.value?.blind) && !isClosed.value);
 const channelRows = computed(() =>
   CHANNEL_DEFS.map((def) => {
     const payload = channels.value?.[def.key] || {};
     const expected = round2(payload.expected ?? 0);
     const rawActual = isClosed.value ? payload.actual : actuals.value[def.key];
     const actual = toActual(rawActual);
-    const diff = actual === null ? null : round2(actual - expected);
+    const diff = actual === null || blind.value ? null : round2(actual - expected);
     return {
       ...def,
       label: localize(def.label),
       expected,
       actual,
       diff,
-      expectedText: formatChannel(expected, def.currency),
+      expectedText: blind.value ? "—" : formatChannel(expected, def.currency),
       actualText: formatChannel(actual ?? 0, def.currency),
       diffText: signedChannel(diff, def.currency),
     };
@@ -775,7 +832,9 @@ const closeSummary = computed(() => {
   const bsRows = channelRows.value.filter((channel) => channel.currency === "Bs");
   const usdRow = channelRows.value.find((channel) => channel.key === "cashUsd");
   const bsComplete = bsRows.every((channel) => channel.actual !== null);
-  const expectedBs = round2(bsRows.reduce((total, channel) => total + channel.expected, 0));
+  const expectedBs = blind.value
+    ? null
+    : round2(bsRows.reduce((total, channel) => total + channel.expected, 0));
   const countedBs = bsComplete
     ? round2(bsRows.reduce((total, channel) => total + (channel.actual || 0), 0))
     : null;
@@ -786,7 +845,7 @@ const closeSummary = computed(() => {
     expectedBs,
     countedBs,
     diffBs,
-    expectedUsd: round2(usdRow?.expected ?? 0),
+    expectedUsd: blind.value ? null : round2(usdRow?.expected ?? 0),
     countedUsd: usdRow?.actual ?? null,
     diffUsd: usdRow?.diff ?? null,
   };
@@ -818,7 +877,8 @@ const canClose = computed(
   () =>
     Boolean(current.value) &&
     !isClosed.value &&
-    diff.value !== null &&
+    // 盲点模式下算不出差额，渠道数完即可提交，差额由服务端判定
+    (diff.value !== null || (blind.value && allCounted.value)) &&
     !needsReason.value &&
     !closing.value,
 );
@@ -894,6 +954,32 @@ function syncClosedCounts() {
   differenceReason.value = shift.value.difference_reason || "";
 }
 
+async function submitOpen() {
+  openError.value = "";
+  const usd = parseMoneyInput(openingFloatUsd.value) || 0;
+  const bs = parseMoneyInput(openingFloatBs.value) || 0;
+  if (usd < 0 || bs < 0) {
+    openError.value = localize("El fondo inicial no puede ser negativo");
+    return;
+  }
+  opening.value = true;
+  try {
+    const res = await apiFetch("/api/pos/shifts/open", {
+      method: "POST",
+      body: JSON.stringify({ opening_float_usd: usd, opening_float_bs: bs }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    openingFloatUsd.value = "";
+    openingFloatBs.value = "";
+    showToast(localize("Caja abierta"), "success");
+    await fetchCurrent();
+  } catch (e) {
+    openError.value = e.message;
+  } finally {
+    opening.value = false;
+  }
+}
+
 async function fetchCurrent() {
   loading.value = true;
   try {
@@ -952,7 +1038,7 @@ async function performClose(auth = null) {
         actual_card_pos: parseMoneyInput(actuals.value.cardPos),
         actual_biopago: parseMoneyInput(actuals.value.biopago),
         actual_pago_movil: parseMoneyInput(actuals.value.pagoMovil),
-        difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
+        difference_reason: differenceReason.value.trim(),
         notes: note.value.trim(),
         ...(auth ? auth : {}),
       }),

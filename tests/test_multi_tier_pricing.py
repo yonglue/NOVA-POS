@@ -109,3 +109,16 @@ def test_pos_checkout_with_vip_price(client: TestClient, session: Session):
     assert len(items) == 1
     assert items[0].price_usd == 10.00  # 确认下单价格被正确记录
     assert items[0].cost_price_usd == 5.00  # 成本快照被正确记录，用于后续算毛利
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

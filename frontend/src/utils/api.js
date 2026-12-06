@@ -17,6 +17,31 @@ export const apiUrl = (url) =>
 
 // 登录页、请求层、员工/用户缓存必须共用同一套键名
 export const AUTH_TOKEN_KEY = "tostiyk_token";
+
+// 终端号：一台收银机 = 一个钱箱抽屉。
+// 后端跑在门店服务器上，无法从请求推断是哪台机器，所以由前端生成一次、
+// 存在 localStorage，之后每个请求都带上，钱箱按「终端 + 收银员」隔离。
+export const TERMINAL_ID_KEY = "novapos_terminal_id";
+
+const randomTerminalId = () => {
+  const rand =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID().replace(/-/g, "").slice(0, 10)
+      : Math.random().toString(36).slice(2, 12);
+  return `caja-${rand}`;
+};
+
+export const getTerminalId = () => {
+  try {
+    const saved = localStorage.getItem(TERMINAL_ID_KEY);
+    if (saved) return saved;
+    const created = randomTerminalId();
+    localStorage.setItem(TERMINAL_ID_KEY, created);
+    return created;
+  } catch (e) {
+    return "caja-local";
+  }
+};
 export const AUTH_LOGGED_IN_KEY = "tostiyk_logged_in";
 export const AUTH_USERNAME_KEY = "tostiyk_username";
 export const AUTH_CURRENT_USER_KEY = "tostiyk_current_user";
@@ -215,6 +240,8 @@ export const apiFetch = async (url, options = {}) => {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     // 自动注入当前语言（后端 detail 按此选择三语文本）
     "Accept-Language": getLanguage(),
+    // 钱箱按终端隔离：告诉后端这台机器是哪台收银机
+    "X-Terminal-Id": getTerminalId(),
     ...(options.headers || {}),
   };
 

@@ -2843,6 +2843,13 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
         ? formatApiError(errorData, res.status)
         : tExt.value.toastCheckoutError;
 
+      // 没开班：不能卖。直接把“开箱点钞”弹窗推出来，收银员填完期初再点一次。
+      if (res.status === 409 && /abrir la caja/i.test(errMsg)) {
+        shiftReportModalVisible.value = true;
+        showToast(localize("Abra la caja y cuente el fondo inicial antes de vender"), "warning");
+        return;
+      }
+
       // 低于成本价授权失败时保留/重开授权弹窗，避免收银员看不到失败原因。
       if (
         res.status === 403 &&

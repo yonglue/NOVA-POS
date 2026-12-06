@@ -1,4 +1,5 @@
 """审计修复组3/4的可证伪测试：F1 F2 F5 F6 F7 F10 F12 G4 G6 F11。"""
+import pytest
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -220,3 +221,16 @@ def test_f11_money_column_classification():
     assert is_money_column("quantity") is False
     assert is_money_column("total_usd") is True
     assert is_money_column("discount_percent") is False
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

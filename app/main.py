@@ -216,6 +216,18 @@ if not API_DOCS_ENABLED:
 
 
 @app.middleware("http")
+async def bind_terminal_identity(request: Request, call_next):
+    """把 X-Terminal-Id 绑定到请求上下文，班次服务据此按终端隔离钱箱。"""
+    from app import terminal as terminal_ctx
+
+    terminal_ctx.set_terminal(
+        request.headers.get("x-terminal-id"),
+        request.headers.get("x-terminal-label"),
+    )
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def restore_maintenance_guard(request: Request, call_next):
     """恢复期间阻断业务写请求，只放行状态轮询和前端静态资源。"""
     from app.services.db_restore import is_restore_running

@@ -1,5 +1,6 @@
 """电子支付参考号改为选填：不填可正常结账，填了要原样落库。"""
 
+import pytest
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -77,3 +78,16 @@ def test_non_cash_payment_keeps_reference_when_provided(client, session, monkeyp
         select(Order).where(Order.payment_reference == "CARD-E2E-001")
     ).first()
     assert order is not None
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

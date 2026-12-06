@@ -85,6 +85,7 @@ def test_sale_does_not_reuse_shift_that_is_closing(session: Session):
     session.add(shift)
     session.commit()
 
-    fresh = shifts.current_shift_for_sale(session, "cajero_tp")
-    assert fresh.id != shift.id
-    assert fresh.status == "OPEN"
+    # 不再兜底自动开新班次：钱箱正在关就直接拒绝，收银员重新点钞开班后重试。
+    with pytest.raises(HTTPException) as exc:
+        shifts.current_shift_for_sale(session, "cajero_tp")
+    assert exc.value.status_code == 409

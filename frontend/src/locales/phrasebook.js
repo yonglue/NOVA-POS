@@ -564,6 +564,27 @@ export const PHRASEBOOK = {
   "Acciones": { zh: "操作", en: "Actions" },
   "Alquiler": { zh: "房租 (Alquiler)", en: "Rent" },
   "Caja": { zh: "收银台", en: "Register" },
+  "Abrir caja": { zh: "开班（点钞开箱）", en: "Open register" },
+  "Cuente el fondo inicial del cajón y regístrelo. Sin caja abierta no se puede vender ni cobrar.": {
+    zh: "请点清抽屉里的备用金并录入。没有开班不能开单、不能收款。",
+    en: "Count the drawer float and record it. You cannot sell or collect without an open register.",
+  },
+  "No hay caja abierta. Cuente el fondo inicial y ábrala antes de vender o cobrar.": {
+    zh: "当前没有开班。请点清备用金、先开班再开单或收款。",
+    en: "No register is open. Count the initial float and open it before selling or collecting.",
+  },
+  "Fondo inicial USD": { zh: "期初备用金（美元）", en: "Opening float (USD)" },
+  "Fondo inicial Bs": { zh: "期初备用金（玻利瓦尔）", en: "Opening float (Bs)" },
+  "Abriendo...": { zh: "正在开班…", en: "Opening..." },
+  "Caja abierta": { zh: "已开班", en: "Register open" },
+  "El fondo inicial no puede ser negativo": {
+    zh: "期初备用金不能为负数",
+    en: "The opening float cannot be negative",
+  },
+  "Abra la caja y cuente el fondo inicial antes de vender": {
+    zh: "请先开班并点清备用金，再开单",
+    en: "Open the register and count the float before selling",
+  },
   "Cliente general": { zh: "散客（无 RIF）", en: "Walk-in Customer", es: "Cliente general" },
   "Elija cliente general o cree un cliente nuevo.": { zh: "选择普通客户或新建客户。", en: "Choose walk-in or create a new client." },
   "Cierre": { zh: "关账", en: "Close" },

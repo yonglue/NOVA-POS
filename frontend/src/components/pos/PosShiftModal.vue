@@ -75,6 +75,53 @@
 
           <div v-else-if="loading" class="py-10 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
 
+          <div v-else-if="current && !current.shift" class="mx-auto w-full max-w-[460px] space-y-4 py-4">
+            <div>
+              <h3 class="text-xl font-black text-primary">{{ $tv("Abrir caja") }}</h3>
+              <p class="mt-1.5 text-sm font-semibold text-secondary">
+                {{ $tv("Cuente el fondo inicial del cajón y regístrelo. Sin caja abierta no se puede vender ni cobrar.") }}
+              </p>
+            </div>
+
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Fondo inicial USD") }}</span>
+              <input
+                v-model="openingFloatUsd"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                data-testid="shift-open-usd"
+                class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
+                :placeholder="getLanguage() === 'es' ? '0,00' : '0.00'"
+              />
+            </label>
+
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Fondo inicial Bs") }}</span>
+              <input
+                v-model="openingFloatBs"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                data-testid="shift-open-bs"
+                class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
+                :placeholder="getLanguage() === 'es' ? '0,00' : '0.00'"
+              />
+            </label>
+
+            <p v-if="openError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ openError }}</p>
+
+            <button
+              type="button"
+              data-testid="shift-open-submit"
+              class="h-12 w-full rounded-lg bg-accent text-base font-black text-white transition hover:opacity-90 disabled:opacity-50"
+              :disabled="opening"
+              @click="submitOpen"
+            >
+              {{ opening ? $tv("Abriendo...") : $tv("Abrir caja") }}
+            </button>
+          </div>
+
           <template v-else-if="current">
             <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
               <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface">
@@ -369,6 +416,10 @@ const printing = ref(false);
 const errorText = ref("");
 const differenceReason = ref("");
 const note = ref("");
+const openingFloatUsd = ref("");
+const openingFloatBs = ref("");
+const opening = ref(false);
+const openError = ref("");
 const authOpen = ref(false);
 const authPassword = ref("");
 const authError = ref("");
@@ -437,20 +488,22 @@ const scopeSummary = computed(() =>
     refunds_usd: Number(scope.refunds_usd || 0),
   })),
 );
+// 盲点关班：未关账时后端不下发系统应收，收银员先数钱，差额等提交后才知道。
+const blind = computed(() => Boolean(current.value?.blind) && !isClosed.value);
 const channelRows = computed(() =>
   CHANNEL_DEFS.map((def) => {
     const payload = channels.value?.[def.key] || {};
     const expected = round2(payload.expected ?? 0);
     const rawActual = isClosed.value ? payload.actual : actualCounts.value[def.key];
     const actual = toActual(rawActual);
-    const diff = actual === null ? null : round2(actual - expected);
+    const diff = actual === null || blind.value ? null : round2(actual - expected);
     return {
       ...def,
       label: localize(def.label),
       expected,
       actual,
       diff,
-      expectedText: formatChannel(expected, def.currency),
+      expectedText: blind.value ? "—" : formatChannel(expected, def.currency),
       actualText: formatChannel(actual ?? 0, def.currency),
       diffText: signedChannel(diff, def.currency),
     };
@@ -482,7 +535,9 @@ const closeSummary = computed(() => {
   const bsRows = channelRows.value.filter((channel) => channel.currency === "Bs");
   const usdRow = channelRows.value.find((channel) => channel.key === "cashUsd");
   const bsComplete = bsRows.every((channel) => channel.actual !== null);
-  const expectedBs = round2(bsRows.reduce((total, channel) => total + channel.expected, 0));
+  const expectedBs = blind.value
+    ? null
+    : round2(bsRows.reduce((total, channel) => total + channel.expected, 0));
   const countedBs = bsComplete
     ? round2(bsRows.reduce((total, channel) => total + (channel.actual || 0), 0))
     : null;
@@ -493,7 +548,7 @@ const closeSummary = computed(() => {
     expectedBs,
     countedBs,
     diffBs,
-    expectedUsd: round2(usdRow?.expected ?? 0),
+    expectedUsd: blind.value ? null : round2(usdRow?.expected ?? 0),
     countedUsd: usdRow?.actual ?? null,
     diffUsd: usdRow?.diff ?? null,
   };
@@ -524,7 +579,8 @@ const canClose = computed(
   () =>
     Boolean(current.value) &&
     !isClosed.value &&
-    diff.value !== null &&
+    // 盲点模式下前端算不出差额，只要渠道都数完就允许提交，差额由服务端判定
+    (diff.value !== null || (blind.value && allCounted.value)) &&
     !needsReason.value &&
     !busy.value,
 );
@@ -596,6 +652,33 @@ async function changeShift() {
   await fetchCurrent(true);
 }
 
+async function submitOpen() {
+  openError.value = "";
+  const usd = parseMoneyInput(openingFloatUsd.value) || 0;
+  const bs = parseMoneyInput(openingFloatBs.value) || 0;
+  if (usd < 0 || bs < 0) {
+    openError.value = localize("El fondo inicial no puede ser negativo");
+    return;
+  }
+  opening.value = true;
+  try {
+    const res = await apiFetch("/api/pos/shifts/open", {
+      method: "POST",
+      body: JSON.stringify({ opening_float_usd: usd, opening_float_bs: bs }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    openingFloatUsd.value = "";
+    openingFloatBs.value = "";
+    emit("shift-changed");
+    emit("toast", { type: "success", message: localize("Caja abierta") });
+    await fetchCurrent(true);
+  } catch (e) {
+    openError.value = e.message;
+  } finally {
+    opening.value = false;
+  }
+}
+
 watch(
   () => props.visible,
   async (visible) => {
@@ -654,7 +737,8 @@ async function performClose(auth = null) {
         actual_card_pos: parseMoneyInput(actualCounts.value.cardPos),
         actual_biopago: parseMoneyInput(actualCounts.value.biopago),
         actual_pago_movil: parseMoneyInput(actualCounts.value.pagoMovil),
-        difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
+        // 盲点模式下提交前算不出差额，原因也一并带上：真出现差额时服务端就能直接受理
+        difference_reason: differenceReason.value.trim(),
         notes: note.value.trim(),
         ...(props.canManageShifts && selectedShiftId.value
           ? { shift_id: selectedShiftId.value }

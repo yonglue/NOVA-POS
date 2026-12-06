@@ -1,5 +1,6 @@
 """批发开单：单据级账期 / 送货信息 / 客户单号，不得影响 POS 现结单。"""
 
+import pytest
 from datetime import date, datetime, timedelta
 
 from fastapi.testclient import TestClient
@@ -141,3 +142,16 @@ def test_unknown_api_path_returns_real_404(client: TestClient):
     """SPA 兜底不能把未注册的 API 路径变成 200+JSON（前端会当 PDF 打开）。"""
     res = client.get("/api/definitely-not-a-route")
     assert res.status_code == 404
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

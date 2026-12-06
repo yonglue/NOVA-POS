@@ -517,8 +517,11 @@ class CashRegisterSession(SQLModel, table=True):
 
     __tablename__ = "cashregistersession"
     __table_args__ = (
+        # 一抽屉一人：同一终端上同一收银员只能有一个 OPEN 班次；
+        # 不同终端（terminal_id 不同）允许各自独立开班，互不共享钱箱。
         Index(
             "ux_cashregistersession_open",
+            "terminal_id",
             "operator",
             "status",
             unique=True,
@@ -534,11 +537,17 @@ class CashRegisterSession(SQLModel, table=True):
     opened_by: str = Field(default="", max_length=100)
     closed_by: str = Field(default="", max_length=100)
     operator: str = Field(default="Elias")
+    terminal_id: str = Field(default="", max_length=64, index=True)
+    terminal_label: str = Field(default="", max_length=100)
     bcv_rate_snapshot: float = Field(default=0.0)
     opening_float_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
     opening_float_bs: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
     opened_automatically: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     opening_float_pending: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    # 期初是否由收银员当场点钞确认（False 表示历史自动开班 / 未点钞）
+    opening_counted: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    # 交班：本班次的期初现金来自上一班次（build.5 启用界面，字段先落库）
+    handover_from_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id")
     authorized_by: str = Field(default="", max_length=150)
     difference_reason: str = Field(default="", max_length=500)
     
@@ -577,12 +586,47 @@ class CashMovement(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     shift_id: int = Field(foreign_key="cashregistersession.id", index=True)
     movement_type: str = Field(default="CASH_IN", max_length=20)
+    # 现金动作分类：OPENING_FLOAT / WITHDRAWAL / DEPOSIT / ADJUSTMENT / EXPENSE / OTHER
+    category: str = Field(default="", max_length=30)
+    terminal_id: str = Field(default="", max_length=64)
+    authorized_by: str = Field(default="", max_length=150)
     amount: float = Field(default=0.0)
     currency: str = Field(default="USD", max_length=10)
     exchange_rate: float = Field(default=0.0)
     reference: str = Field(default="", max_length=150)
     notes: str = Field(default="", max_length=500)
     created_by: str = Field(default="", max_length=100)
+    created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class CashDailySettlement(SQLModel, table=True):
+    """日终对账：每终端每个营业日一行（build.5 启用界面，表先落库）。
+
+    多个钱箱（多终端/多次交班）汇总到同一行，用于“终端日结 vs 系统账”核对。
+    """
+
+    __tablename__ = "cash_daily_settlements"
+    __table_args__ = (
+        UniqueConstraint("business_date", "terminal_id", name="uq_cash_daily_settlement_day"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    business_date: str = Field(default="", max_length=10, index=True)
+    terminal_id: str = Field(default="", max_length=64)
+    terminal_label: str = Field(default="", max_length=100)
+    expected_usd: float = Field(default=0.0)
+    expected_bs: float = Field(default=0.0)
+    counted_usd: float = Field(default=0.0)
+    counted_bs: float = Field(default=0.0)
+    difference_usd: float = Field(default=0.0)
+    difference_bs: float = Field(default=0.0)
+    shift_count: int = Field(default=0)
+    first_shift_id: Optional[int] = Field(default=None)
+    last_shift_id: Optional[int] = Field(default=None)
+    status: str = Field(default="DRAFT", max_length=20)
+    confirmed_by: str = Field(default="", max_length=150)
+    confirmed_at: Optional[str] = Field(default=None)
+    notes: str = Field(default="", max_length=500)
     created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
