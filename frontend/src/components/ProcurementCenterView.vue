@@ -115,6 +115,22 @@
               </span>
             </div>
           </template>
+          <template #cell-payment="{ row: order }">
+            <div class="flex flex-col items-start gap-1">
+              <StatusBadge
+                :type="order.payment_status === 'PAID' ? 'success' : order.payment_status === 'PARTIAL' ? 'warning' : 'danger'"
+                dot
+              >
+                {{ orderPaymentStatusLabel(order.payment_status) }}
+              </StatusBadge>
+              <span
+                v-if="orderUnpaidAmount(order) > 0"
+                class="font-mono text-[10px] font-bold text-warning"
+              >
+                {{ $tv("Saldo") }} {{ formatMoney(orderUnpaidAmount(order)) }}
+              </span>
+            </div>
+          </template>
           <template #cell-time="{ row: order }">
             <span class="text-muted font-mono text-xs">{{ formatDate(order.created_at) }}</span>
           </template>
@@ -140,6 +156,14 @@
                 data-testid="btn-receive-order"
                 :tooltip="tExt.btnReceive"
                 @click="openReceiveModal(order)"
+              />
+              <ActionButton
+                v-if="canPaySupplier && order.payment_status !== 'PAID' && orderUnpaidAmount(order) > 0"
+                icon="Banknote"
+                color="emerald"
+                data-testid="btn-pay-order"
+                :tooltip="$tv('Registrar pago')"
+                @click="openPaymentForOrder(order)"
               />
             </div>
           </template>
@@ -218,6 +242,15 @@
     <SuppliersView
       v-if="activeTab === 'suppliers'"
       v-model:search="orderSearchQuery"
+      @create-po="openCreateModalForSupplier"
+    />
+
+    <SupplierPaymentModal
+      v-model:visible="paymentModalVisible"
+      :purchase-order="paymentTargetOrder"
+      :supplier-name="paymentSupplierName"
+      :supplier-debt="Number(getSupplierDebt(paymentTargetOrder?.supplier_id)) || 0"
+      @paid="onOrderPaid"
     />
 
     <!-- 订单详情 Drawer -->
@@ -926,6 +959,7 @@ import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney, formatPercent } from "../utils/money";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
+import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
 
 const packageCheckIcon = PackageCheck;
 
@@ -939,6 +973,7 @@ const canViewSupplierDebt = computed(
 const canCreatePurchase = hasPermission("procurement:create") && canViewCost;
 const canCancelPurchase = hasPermission("procurement:cancel");
 const canReceivePurchase = hasPermission("procurement:receive");
+const canPaySupplier = hasPermission("procurement:pay");
 const { partsList, fetchParts, bcvRate } = useInventory();
 
 const emit = defineEmits(["navigate"]);
@@ -959,6 +994,8 @@ const tExt = computed(() => {
     colSupplierDebt: "Deuda Proveedor",
     colItems: "Detalle",
     colStatus: "Estado",
+    colDelivery: "Entrega",
+    colPayment: "Pago",
     colTime: "Fecha",
     actions: "Acciones",
   emptyCurrent: "No hay órdenes pendientes",
@@ -1184,7 +1221,8 @@ const poColumns = computed(() => [
       }]
     : []),
   { key: "items", label: tExt.value.colItems, headerClass: "px-3", cellClass: "px-3" },
-  { key: "status", label: tExt.value.colStatus, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "status", label: tExt.value.colDelivery, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "payment", label: tExt.value.colPayment, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
   { key: "time", label: tExt.value.colTime, headerClass: "px-3", cellClass: "px-3" },
   {
     key: "actions",
@@ -1523,6 +1561,33 @@ const orderProgressPercent = (order) => {
 
 const canReceiveOrder = (order) =>
   order && ["PENDING", "PARTIALLY_RECEIVED"].includes(order.status);
+
+// P2：行内登记付款。只对「这一张单」定向核销，金额上限 = 已收货未付部分。
+const paymentModalVisible = ref(false);
+const paymentTargetOrder = ref(null);
+const paymentSupplierName = computed(() =>
+  paymentTargetOrder.value ? getSupplierName(paymentTargetOrder.value.supplier_id) : "",
+);
+
+const openPaymentForOrder = (order) => {
+  if (!order) return;
+  paymentTargetOrder.value = order;
+  paymentModalVisible.value = true;
+};
+
+const onOrderPaid = async () => {
+  fetchOrders();
+  fetchSuppliers();
+  // 详情抽屉开着时，单独刷新这一单，避免看到的还是付款前的余额
+  const id = currentOrderDetail.value?.id;
+  if (!id || id !== paymentTargetOrder.value?.id) return;
+  try {
+    const res = await apiFetch(`/api/purchase-orders/${id}`);
+    if (res.ok) currentOrderDetail.value = await res.json();
+  } catch (_) {
+    /* 拉不到就保留旧值，下次打开会刷新 */
+  }
+};
 
 const todayVe = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
@@ -1866,6 +1931,18 @@ const openCreateModal = () => {
   showSupplierDropdown.value = false;
   supplierSearchQuery.value = "";
   isCreateModalVisible.value = true;
+};
+
+// P4：供应商行内直接开单。不切 tab，直接弹建单框预填供应商与账期。
+const openCreateModalForSupplier = (sup) => {
+  if (!sup) return;
+  openCreateModal();
+  poForm.value.supplier_name = sup.name || "";
+  if (sup.payment_terms !== undefined && sup.payment_terms !== null) {
+    poForm.value.payment_terms_days = Number(sup.payment_terms);
+  }
+  supplierSearchQuery.value = "";
+  showSupplierDropdown.value = false;
 };
 
 const addPOLine = () => {

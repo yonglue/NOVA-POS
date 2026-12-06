@@ -33,6 +33,12 @@ class ExpenseCreatePayload(BaseModel):
     expense_date: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d")
     )
+    # 是否从当前收银班次的抽屉里付出去。
+    # 默认 False：房租、水电、服务费这类公司账户支出不应挂到收银员班次上，
+    # 否则关班对账会把公司开支当成抽屉少了钱。
+    # 收银员代垫的零星采购（胶带、包装袋）才勾 True，此时记 shift_id。
+    # None（不传）= 新建时按 False 处理、编辑时保持原归属不变。
+    pay_from_shift: Optional[bool] = Field(default=None)
 
 class ExpenseUpdatePayload(ExpenseCreatePayload):
     pass
@@ -95,9 +101,15 @@ def create_expense(
 ):
     """新增一条日常开支"""
     _reject_salary_category(payload.category)
-    shift = shifts.get_open_shift(session, actor.username)
+    data = payload.model_dump()
+    data.pop("created_by", None)  # 记账人只看登录身份
+    pay_from_shift = bool(data.pop("pay_from_shift", False))
+    shift = shifts.get_open_shift(session, actor.username) if pay_from_shift else None
     new_expense = Expense(
-        **payload.model_dump(),
+        **data,
+        # 记账人一律取登录身份，不信任前端传的 created_by：
+        # 否则任何人都能把开支记到别人名下。
+        created_by=actor.username,
         shift_id=shift.id if shift else None,
     )
     session.add(new_expense)
@@ -129,8 +141,16 @@ def update_expense(
     if _is_salary_category(payload.category) and not _is_salary_category(expense.category):
         _reject_salary_category(payload.category)
 
-    for key, value in payload.model_dump().items():
+    data = payload.model_dump()
+    pay_from_shift = data.pop("pay_from_shift", None)
+    for key, value in data.items():
         setattr(expense, key, value)
+    # 只在明确传了开关时才动归属，避免老客户端编辑时把已挂的班次清空。
+    if pay_from_shift is True and expense.shift_id is None:
+        shift = shifts.get_open_shift(session, actor.username)
+        expense.shift_id = shift.id if shift else None
+    elif pay_from_shift is False:
+        expense.shift_id = None
     if not _is_salary_category(payload.category):
         expense.is_payroll_legacy = False
     
@@ -144,6 +164,7 @@ def update_expense(
         details=f"Gasto actualizado (ID:{expense_id}): {payload.category} - {payload.amount}"
     )
     session.commit()
+    session.refresh(expense)
 
     return {"status": "success", "data": expense}
 

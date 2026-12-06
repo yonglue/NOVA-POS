@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "ui:check": "node scripts/ui-check.mjs",
-    "e2e:reportes": "playwright test -c playwright.reportes.config.js"
+    "e2e:reportes": "playwright test -c playwright.reportes.config.js",
+    "e2e:smoke": "playwright test -c playwright.smoke.config.js"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.3",
