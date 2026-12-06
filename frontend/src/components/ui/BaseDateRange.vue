@@ -359,6 +359,9 @@ const presets = computed(() => {
     { key: "week", label: localize("Esta semana"), start: weekStart, end: weekEnd },
     { key: "7d", label: localize("Últimos 7 días"), start: addDays(todayIso, -6), end: todayIso },
     { key: "month", label: localize("Este mes"), start: monthStart(todayIso), end: todayIso },
+    // 「整月」和「本月至今」不是一回事：税务台账按整月申报，缺了它就
+    // 只能手点日历两下，每次都要确认月末是 30 还是 31。
+    { key: "fullMonth", label: localize("Mes completo"), start: monthStart(todayIso), end: monthEnd(todayIso) },
     { key: "lastMonth", label: localize("Mes anterior"), start: prevStart, end: prevEnd },
   ];
   if (props.includeAll === true) {

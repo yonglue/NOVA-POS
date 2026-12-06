@@ -99,14 +99,14 @@ SCOPE_NOTES = {
         "en": "Current inventory snapshot: date range does not change stock or valuation.",
     },
     "clients": {
-        "es": "Saldos actuales de clientes: el rango de fechas no altera la deuda.",
-        "zh": "客户当前余额快照：日期范围不影响欠款。",
-        "en": "Current client balances: date range does not change debt.",
+        "es": "La deuda es el saldo en vivo de hoy, no el saldo al cierre del período: el rango de fechas no la altera. Toca una fila para ver el estado de cuenta.",
+        "zh": "欠款是当前实时余额，不是期末余额，日期范围不影响它。点任意一行可看客户对账单。",
+        "en": "Debt is today's live balance, not the balance at period end: the date range does not change it. Tap a row to open the statement.",
     },
     "suppliers": {
-        "es": "Saldos actuales de proveedores: el rango de fechas no altera la deuda.",
-        "zh": "供应商当前余额快照：日期范围不影响欠款。",
-        "en": "Current supplier balances: date range does not change debt.",
+        "es": "La deuda es el saldo en vivo de hoy, no el saldo al cierre del período: el rango de fechas no la altera. Toca una fila para ver los documentos pendientes.",
+        "zh": "欠款是当前实时余额，不是期末余额，日期范围不影响它。点任意一行可看未付单据。",
+        "en": "Debt is today's live balance, not the balance at period end: the date range does not change it. Tap a row to open pending documents.",
     },
 }
 

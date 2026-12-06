@@ -15,6 +15,7 @@
         size="md"
         :icon="Layers"
         :disabled="isLoading || !canExportAll"
+        :title="text.exportAllTitle"
         @click="openExportCenter"
       >
         {{ text.exportAll }}
@@ -78,6 +79,17 @@
           <AppButton variant="secondary" size="md" @click="setToday">
             {{ $tv("Hoy") }}
           </AppButton>
+          <!-- 税务台账按整月申报：一键铺满本月，不用再点日历两天 -->
+          <AppButton
+            v-if="isTaxBook"
+            variant="secondary"
+            size="md"
+            data-testid="report-full-month"
+            :title="$tv('Del 1 del mes al último día')"
+            @click="setFullMonth"
+          >
+            {{ $tv("Mes completo") }}
+          </AppButton>
         </template>
       </div>
 
@@ -87,6 +99,7 @@
           size="md"
           :icon="Download"
           :disabled="isLoading || !currentSection || !canExportCurrent"
+          :title="text.exportCurrentTitle"
           @click="currentExportVisible = true"
         >
           {{ text.exportCurrent }}
@@ -196,8 +209,17 @@
           :key="'cell-' + col.key"
           v-slot:[`cell-${col.key}`]="{ row }"
         >
+          <!-- 超限/超期这类风险标记用标签，比 Si/No 更容易一眼扫到；
+               点标签等于点行，直接进对账单/未付单据。 -->
           <StatusBadge
-            v-if="isStatusColumn(col)"
+            v-if="col.key === 'over_limit'"
+            :type="row[col.key] ? 'danger' : 'gray'"
+            dot
+          >
+            {{ row[col.key] ? $tv("Sobre límite") : $tv("Dentro del límite") }}
+          </StatusBadge>
+          <StatusBadge
+            v-else-if="isStatusColumn(col)"
             :type="badgeType(col, row[col.key])"
           >
             {{ statusLabel(col, row[col.key]) }}
@@ -205,7 +227,10 @@
           <span
             v-else-if="col.kind === 'money'"
             class="font-mono tabular-nums"
-            :class="col.key === 'difference_usd' ? differenceClass(row[col.key]) : ''"
+            :class="[
+              col.key === 'difference_usd' ? differenceClass(row[col.key]) : '',
+              row.over_limit && (col.key === 'debt' || col.key === 'debt_usd') ? 'font-bold text-danger' : '',
+            ]"
           >
             {{ formatMoney(row[col.key], col.key) }}
           </span>
@@ -399,10 +424,10 @@ const TEXT = {
     modeLabel: "Modo",
     searchPlaceholder: "Buscar en este reporte...",
     refresh: "Actualizar",
-    exportCurrent: "Exportar actual",
-    exportAll: "Exportar reportes",
-    exportCurrentTitle: "Exportar reporte actual",
-    exportAllTitle: "Exportar todos los reportes",
+    exportCurrent: "Exportar vista",
+    exportAll: "Exportar paquete",
+    exportCurrentTitle: "Exportar la vista que está en pantalla",
+    exportAllTitle: "Exportar el paquete completo del período",
     allCashiers: "Todos los cajeros",
     retry: "Reintentar",
     noData: "Sin registros para este filtro.",
@@ -483,10 +508,10 @@ const TEXT = {
     modeLabel: "模式",
     searchPlaceholder: "搜索当前报表...",
     refresh: "刷新",
-    exportCurrent: "导出当前",
-    exportAll: "导出报表",
-    exportCurrentTitle: "导出当前报表",
-    exportAllTitle: "导出全部报表",
+    exportCurrent: "导出当前视图",
+    exportAll: "导出数据包",
+    exportCurrentTitle: "导出屏幕上这一张表",
+    exportAllTitle: "导出本期的整套报表包",
     allCashiers: "所有收银员",
     retry: "重试",
     noData: "当前筛选条件下没有记录。",
@@ -567,10 +592,10 @@ const TEXT = {
     modeLabel: "Mode",
     searchPlaceholder: "Search this report...",
     refresh: "Refresh",
-    exportCurrent: "Export current",
-    exportAll: "Export reports",
-    exportCurrentTitle: "Export current report",
-    exportAllTitle: "Export all reports",
+    exportCurrent: "Export view",
+    exportAll: "Export package",
+    exportCurrentTitle: "Export the view on screen",
+    exportAllTitle: "Export the full package for the period",
     allCashiers: "All cashiers",
     retry: "Retry",
     noData: "No records for this filter.",
@@ -664,6 +689,10 @@ const DATE_FILTER_SECTIONS = new Set([
   "expenses",
   "audit",
 ]);
+const TAX_BOOKS = new Set(["sales_book", "purchases_book", "vat_summary"]);
+// 用 currentSection 判断：切到 Cartera 时 dataSection 会变成 clients/suppliers
+const isTaxBook = computed(() => TAX_BOOKS.has(currentSection.value));
+
 const showDateRange = computed(() => DATE_FILTER_SECTIONS.has(dataSection.value));
 const startDate = ref(monthStart());
 const endDate = ref(todayIso());
@@ -1049,6 +1078,14 @@ function setToday() {
   const iso = todayIso();
   startDate.value = iso;
   endDate.value = iso;
+  handleDateChange();
+}
+
+function setFullMonth() {
+  const today = todayIso();
+  const [y, m] = today.split("-").map(Number);
+  startDate.value = `${y}-${String(m).padStart(2, "0")}-01`;
+  endDate.value = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   handleDateChange();
 }
 

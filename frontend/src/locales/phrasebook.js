@@ -3140,4 +3140,8 @@ Object.assign(PHRASEBOOK, {
   "Orden sin proveedor": { zh: "该单没有供应商", en: "Order has no supplier" },
   "No se pudo subir el comprobante": { zh: "凭证上传失败", en: "Could not upload the receipt" },
   "El comprobante de pago es obligatorio": { zh: "必须上传付款凭证", en: "Payment receipt is required" },
+  "Mes completo": { zh: "整月", en: "Full month" },
+  "Del 1 del mes al último día": { zh: "从本月 1 日到月末", en: "From the 1st to the last day of the month" },
+  "Sobre límite": { zh: "超额", en: "Over limit" },
+  "Dentro del límite": { zh: "额度内", en: "Within limit" },
 });
