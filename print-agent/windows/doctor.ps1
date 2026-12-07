@@ -138,7 +138,9 @@ if ($script:Errors.Count -gt 0) {
 }
 Report $summaryLevel "summary" $summary
 
-foreach ($line in $script:Errors) { Report "ERROR" "detail" $line }
+foreach ($line in @($script:Errors)) {
+    $script:Checks += [pscustomobject]@{ level = "ERROR"; check = "detail"; message = $line }
+}
 
 if ($LogPath) {
     try {

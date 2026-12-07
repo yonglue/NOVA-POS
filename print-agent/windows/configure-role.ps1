@@ -54,11 +54,18 @@ function Set-ConfigMap($Config, [hashtable]$Patch) {
 function Find-ThermalQueue {
     $queues = Get-Printer -ErrorAction SilentlyContinue
     if (-not $queues) { return $null }
-    $exact = $queues | Where-Object { $_.Name -eq "PrinterPOS-80" } | Select-Object -First 1
+    # 主机必须写到本机队列，不能误选旧客户端留下的 TCP/IP 中继队列（会形成回环）。
+    $local = $queues | Where-Object {
+        $_.PortName -and
+        ($_.PortName -notmatch '^NOVA_RELAY_') -and
+        ($_.PortName -notmatch '^\\\\')
+    }
+    if (-not $local) { return $null }
+    $exact = $local | Where-Object { $_.Name -eq "PrinterPOS-80" } | Select-Object -First 1
     if ($exact) { return $exact }
-    $pos80 = $queues | Where-Object { $_.Name -match "pos[-_]?80" -or $_.ShareName -match "pos[-_]?80" } | Select-Object -First 1
+    $pos80 = $local | Where-Object { $_.Name -match "pos[-_]?80" -or $_.ShareName -match "pos[-_]?80" } | Select-Object -First 1
     if ($pos80) { return $pos80 }
-    return ($queues | Where-Object { $_.Name -match "pos|thermal|80mm" } | Select-Object -First 1)
+    return ($local | Where-Object { $_.Name -match "pos|thermal|80mm" } | Select-Object -First 1)
 }
 
 function Get-RelayQueueTarget {
@@ -92,13 +99,14 @@ try {
     if ($mode -eq "auto") {
         $relayOn = $false
         if ($config.PSObject.Properties.Name -contains "relayEnabled") { $relayOn = [bool]$config.relayEnabled }
-        if ($relayOn) {
+        # 安装向导明确给了主机 IP 时以它为准；否则保留已有的主机/客户端角色。
+        if ($HostAddress) {
+            $mode = "client"
+        } elseif ($relayOn) {
             $mode = "host"
         } elseif (Test-ClientReady) {
             Write-Line "OK: 已是客户端配置（队列 $QueueName 指向 NOVA_RELAY_$RelayPort = $(Get-RelayQueueTarget)），无需改动"
             $mode = "keep"
-        } elseif ($HostAddress) {
-            $mode = "client"
         } else {
             Write-Line "ERROR: 这台机器既不是打印主机，也没有配置主机 IP，无法打印"
             exit 3
@@ -107,6 +115,11 @@ try {
 
     if ($mode -eq "host") {
         $queue = Find-ThermalQueue
+        if (-not $queue -and $config.PSObject.Properties.Name -contains "relayPrinter" -and $config.relayPrinter) {
+            # 升级时打印机暂时离线/改名，不拿旧队列名强行失败；优先复用上次探测结果。
+            $queue = Get-Printer -Name $config.relayPrinter -ErrorAction SilentlyContinue
+            if ($queue) { Write-Line "OK: 复用已配置的打印队列 $($queue.Name)" }
+        }
         if (-not $queue) {
             Write-Line "ERROR: 本机没有找到热敏打印队列（期望名字含 PrinterPOS-80 / POS / thermal / 80mm）"
             Write-Line "       先建队列：Add-Printer -Name ""PrinterPOS-80"" -DriverName ""$DriverName"" -PortName ""USB001"""
@@ -143,7 +156,7 @@ try {
             exit 2
         }
 
-        $config = Set-ConfigMap $config @{ relayEnabled = $false; printerName = $QueueName }
+        $config = Set-ConfigMap $config @{ relayEnabled = $false; printerName = $QueueName; relayPort = $RelayPort }
         Save-AgentConfig $config
 
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "setup-network-printer.ps1") `

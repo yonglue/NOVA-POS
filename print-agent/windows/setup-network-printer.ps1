@@ -17,13 +17,29 @@ function Write-Step([string]$Message) {
     Write-Host $Message
 }
 
-try {
-    # 1) 驱动必须先在本地存在，否则建队列会失败。
-    $driver = Get-PrinterDriver -Name $DriverName -ErrorAction SilentlyContinue
-    if (-not $driver) {
-        Write-Step "INFO: 本地没有驱动 $DriverName，正在注册"
-        Add-PrinterDriver -Name $DriverName
+function Resolve-PrinterDriver([string]$Preferred) {
+    $names = @(
+        $Preferred,
+        "Generic / Text Only",
+        "Genérico / Solo texto",
+        "Generico / Solo texto"
+    ) | Where-Object { $_ } | Select-Object -Unique
+    foreach ($name in $names) {
+        $driver = Get-PrinterDriver -Name $name -ErrorAction SilentlyContinue
+        if ($driver) { return $driver.Name }
     }
+    $candidate = Get-PrinterDriver -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match "Generic|Gen[eé]rico|Text|Texto" } |
+        Select-Object -First 1
+    if ($candidate) { return $candidate.Name }
+    Add-PrinterDriver -Name $Preferred
+    return $Preferred
+}
+
+try {
+    # 1) 驱动必须先在本地存在，否则建队列会失败。西语 Windows 的驱动名不是英文。
+    $DriverName = Resolve-PrinterDriver $DriverName
+    Write-Step "INFO: 使用打印驱动 $DriverName"
 
     # 2) 同名队列只允许一个，避免出现“名字对、端口错”的假队列。
     $existing = Get-Printer -Name $QueueName -ErrorAction SilentlyContinue

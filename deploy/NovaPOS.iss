@@ -2,7 +2,7 @@
 ; Compatible with Inno Setup 6.x and 7.x
 
 #define MyAppName "NOVA POS"
-#define MyAppVersion "4.12.1"
+#define MyAppVersion "4.12.2"
 #define MyAppPublisher "Elias Liang"
 #define MyAppContactEmail "l19928921314@gmail.com"
 #define MyAppExeName "NovaPOS.exe"
@@ -44,7 +44,7 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; GroupDescription: "Tareas adicionales:"; Flags: checkedonce
 Name: "printagent"; Description: "Instalar agente de impresión silenciosa (POS-80)"; GroupDescription: "Tareas adicionales:"; Flags: checkedonce
 ; 勾选=这台电脑插着 USB 热敏机（打印主机）；不勾=通过另一台电脑打印（打印客户端，向导会问主机 IP）
-Name: "printerhost"; Description: "Esta PC tiene la impresora térmica USB (servidor de impresión)"; GroupDescription: "Impresión:"; Flags: checkedonce
+Name: "printerhost"; Description: "Esta PC tiene la impresora térmica USB (servidor de impresión)"; GroupDescription: "Impresión:"
 
 [Files]
 Source: "..\dist\NovaPOS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -84,7 +84,7 @@ Name: "{group}\NOVA POS Print Agent (probar)"; Filename: "{app}\print-agent\star
 ; 1) 按角色写配置：主机开中继并探测队列名、放行 9100；客户端建 TCP/IP 端口与 POS-80 队列。
 ;    这两步需要管理员身份（建端口、改防火墙），所以不加 runasoriginaluser。
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role host -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent; Check: IsPrintHost
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role auto -HostFile ""{tmp}\novapos-print-host.txt"" -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent; Check: IsPrintClient
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role client -HostFile ""{tmp}\novapos-print-host.txt"" -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent; Check: IsPrintClient
 ; 2) print-agent 的登录自启由这里装。过去是 runhidden + nowait + skipifsilent：
 ; 脚本一失败，安装器照样显示"成功"，用户只会发现打印没反应。
 ; 现在等它跑完、把过程写进 logs\print-agent-install.log，失败由 [Code] 在
@@ -250,11 +250,11 @@ begin
     'Impresión de tickets',
     '¿Dónde está conectada la impresora térmica USB?',
     'Si esta PC tiene la impresora térmica conectada por USB, marque en la página anterior' + #13#10 +
-    'la casilla "servidor de impresión" y deje este campo vacío.' + #13#10 + #13#10 +
+    'la casilla "servidor de impresión"; esta página no aparecerá.' + #13#10 + #13#10 +
     'Si esta PC imprime a través de otra PC (la que tiene la impresora),' + #13#10 +
     'escriba aquí la IP de esa PC. Ejemplo: 192.168.0.8' + #13#10 + #13#10 +
     'Este paso configura la impresora y el agente automáticamente.');
-  PrintHostPage.Add('IP de la PC con la impresora (vacío si es esta PC):', False);
+  PrintHostPage.Add('IP de la PC con la impresora:', False);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -330,14 +330,25 @@ begin
   end;
 
   if CurPageID = PrintHostPage.ID then begin
-    if (Trim(PrintHostPage.Values[0]) <> '') and (not IsIPv4(Trim(PrintHostPage.Values[0]))) then begin
+    if Trim(PrintHostPage.Values[0]) = '' then begin
+      MsgBox('Escriba la IP de la PC que tiene la impresora.' + #13#10 +
+             'Si la impresora está conectada a esta PC, marque la casilla "servidor de impresión" en la página de tareas.',
+             mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    if not IsIPv4(Trim(PrintHostPage.Values[0])) then begin
       MsgBox('La IP no es válida. Ejemplo: 192.168.0.8', mbError, MB_OK);
       Result := False;
+      Exit;
     end;
-    // 交给 [Run] 的脚本读：命令行里传空参数在 PowerShell 里会被当成 "缺少参数"，落文件最稳。
+    // 交给 [Run] 的脚本读：命令行里传空参数在 PowerShell 里会被当成"缺少参数"，落文件最稳。
     if not SaveStringToFile(ExpandConstant('{tmp}\novapos-print-host.txt'),
-                            Trim(PrintHostPage.Values[0]), False) then
-      Log('WARN: no se pudo guardar la IP del host de impresión');
+                            Trim(PrintHostPage.Values[0]), False) then begin
+      MsgBox('No se pudo guardar la IP para configurar la impresora.' + #13#10 +
+             'Cierre el instalador y vuelva a intentarlo.', mbError, MB_OK);
+      Result := False;
+    end;
   end;
 end;
 
