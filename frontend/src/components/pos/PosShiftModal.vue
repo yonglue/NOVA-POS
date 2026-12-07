@@ -184,7 +184,7 @@
                         </span>
                         <span class="shrink-0 text-[11px] font-bold text-muted">{{ scope.tickets }} {{ $tv("fact.") }}</span>
                       </div>
-                      <p class="mt-1 font-mono text-[18px] font-black text-primary">{{ formatMoney(scope.net_sales_usd) }}</p>
+                      <p class="mt-1 font-mono text-[18px] font-black" :class="scope.net_sales_usd < 0 ? 'text-danger' : 'text-primary'">{{ formatMoney(scope.net_sales_usd) }}</p>
                       <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold text-muted">
                         <span>{{ $tv("Cobrado") }} <span class="font-mono text-secondary">{{ formatMoney(scope.collected_usd) }}</span></span>
                         <span v-if="scope.refunds_usd > 0">{{ $tv("Devuelto") }} <span class="font-mono text-danger">{{ formatMoney(scope.refunds_usd) }}</span></span>
@@ -373,7 +373,15 @@
             @click="closeCash"
           >{{ canCloseCash ? $tv("Cerrar caja y guardar") : $tv("Cerrar con autorización") }}</AppButton>
           <AppButton
-            v-else-if="current && isClosed && tab === 'current'"
+            v-if="current && tab === 'current'"
+            variant="secondary"
+            size="lg"
+            :icon="FileText"
+            :loading="printing"
+            @click="printSummary(current.shift.id)"
+          >{{ $tv("Imprimir resumen") }}</AppButton>
+          <AppButton
+            v-if="current && isClosed && tab === 'current'"
             variant="secondary"
             size="lg"
             :icon="FileText"
@@ -415,6 +423,7 @@ const props = defineProps({
   visible: { type: Boolean, default: false },
   canCloseCash: { type: Boolean, default: true },
   canManageShifts: { type: Boolean, default: false },
+  fiscalMode: { type: Boolean, default: false },
 });
 const emit = defineEmits(["update:visible", "toast", "shift-changed"]);
 
@@ -464,7 +473,9 @@ const bareSigned = (value, currency) => {
 const moneyOrDash = (value, currency) =>
   value === null || value === undefined ? "—" : formatChannel(value, currency);
 const scopeSummary = computed(() =>
-  (current.value?.scope_summary || []).map((scope) => ({
+  (current.value?.scope_summary || [])
+    .filter((scope) => (props.fiscalMode ? scope.key === "fiscal" : true))
+    .map((scope) => ({
     ...scope,
     net_sales_usd: Number(scope.net_sales_usd || 0),
     collected_usd: Number(scope.collected_usd || 0),
@@ -681,6 +692,25 @@ async function performClose(auth = null) {
     else errorText.value = e.message;
   } finally {
     busy.value = false;
+  }
+}
+
+async function printSummary(shiftId) {
+  if (!shiftId || printing.value) return;
+  printing.value = true;
+  errorText.value = "";
+  const win = isDesktopShell() ? null : window.open("", "_blank");
+  try {
+    const res = await apiFetch(`/api/pos/cash-close/summary.pdf?shift_id=${shiftId}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const url = URL.createObjectURL(await res.blob());
+    presentPdf(url, { filename: `resumen_caja_${shiftId}.pdf`, win });
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    if (win) win.close();
+    errorText.value = e.message;
+  } finally {
+    printing.value = false;
   }
 }
 

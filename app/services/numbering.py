@@ -7,9 +7,25 @@ import uuid
 def _random_digits(k=4) -> str:
     return ''.join(random.choices(string.digits, k=k))
 
-def make_order_no(sale_mode: str | None = None) -> str:
-    """生成 POS 订单号；批发（mayor）使用独立 MY 前缀。"""
-    prefix = "MY" if (sale_mode or "").strip().lower() == "mayor" else "TK"
+def make_order_no(
+    sale_mode: str | None = None,
+    sales_channel: str | None = None,
+    is_fiscal: bool = False,
+) -> str:
+    """生成 POS 订单号。
+
+    三套序列互不重叠，合并 cierre 时不会重号：
+    - FAC: Facturación / 税控正单
+    - MY:  Mayor / 批发
+    - TK:  Detal / Presupuestos 内部单
+    """
+    channel = (sales_channel or "").strip().lower()
+    if is_fiscal or channel == "fiscal":
+        prefix = "FAC"
+    elif (sale_mode or "").strip().lower() == "mayor" or channel == "mayor":
+        prefix = "MY"
+    else:
+        prefix = "TK"
     return f"{prefix}-{_random_digits(4)}-{_random_digits(4)}"
 
 def make_po_no() -> str:

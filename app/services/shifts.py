@@ -25,6 +25,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 from app.services import fx
+from app.services.refund_math import refund_breakdown
 from app.services.shift_summary import compute_period_summary
 from app.terminal import current_terminal_id, current_terminal_label
 
@@ -521,35 +522,67 @@ def build_scope_summary(
             # 虽然也记在 fiscal 渠道，但不属于这里的流水。
             stmt = stmt.where(Order.document_kind == "FISCAL_INVOICE")
         orders = session.exec(stmt).all()
-        order_ids = [o.id for o in orders if o.id is not None]
 
         sales_usd = sum(float(o.total_usd or 0) for o in orders)
+        sales_base_usd = sum(float(o.base_amount_usd or 0) for o in orders)
         paid_at_sale_usd = sum(float(getattr(o, "paid_at_sale_usd", 0) or 0) for o in orders)
         tickets = sum(1 for o in orders if o.status != "REFUNDED")
 
-        refunds_usd = 0.0
-        if order_ids:
-            refunds = session.exec(
-                select(OrderRefundRecord).where(
-                    OrderRefundRecord.created_at >= start,
-                    OrderRefundRecord.created_at < end,
-                    OrderRefundRecord.order_id.in_(order_ids),
+        # 关键：退款按“退款发生班次”归属，不能再用本班订单 id 过滤。
+        # 否则上一班开单、这一班退货时，退款会从 cierre 里凭空消失。
+        refund_stmt = (
+            select(OrderRefundRecord, Order)
+            .join(Order, Order.id == OrderRefundRecord.order_id)
+            .where(OrderRefundRecord.created_at < end)
+        )
+        if shift.id is not None:
+            refund_stmt = refund_stmt.where(
+                or_(
+                    OrderRefundRecord.shift_id == shift.id,
+                    and_(
+                        OrderRefundRecord.shift_id.is_(None),
+                        OrderRefundRecord.created_at >= start,
+                    ),
                 )
-            ).all()
-            refunds_usd = sum(float(r.refund_amount_usd or 0) for r in refunds)
+            )
+        else:
+            refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start)
+        refund_rows = session.exec(refund_stmt).all()
+        key_refunds = []
+        for refund, order in refund_rows:
+            channel = order.sales_channel or order.sale_mode or "detal"
+            if key == "total":
+                key_refunds.append(refund)
+            elif key == "fiscal":
+                if channel == "fiscal" and order.document_kind == "FISCAL_INVOICE":
+                    key_refunds.append(refund)
+            elif channel == key:
+                key_refunds.append(refund)
+
+        refunds_usd = sum(float(r.refund_amount_usd or 0) for r in key_refunds)
+        refund_base_usd = (
+            float(refund_breakdown(session, key_refunds)["base"])
+            if key_refunds
+            else 0.0
+        )
+        returned_paid_usd = sum(float(r.returned_paid_usd or 0) for r in key_refunds)
 
         if key == "total":
             post_sale_usd = sum(float(p.amount_usd or 0) for p in payments)
         else:
             post_sale_usd = post_sale_by_channel[key]
-        collected_usd = paid_at_sale_usd + post_sale_usd
+        collected_usd = paid_at_sale_usd + post_sale_usd - returned_paid_usd
         result.append(
             {
                 "key": key,
                 "label": label,
                 "sales_usd": round(sales_usd, 2),
+                "sales_base_usd": round(sales_base_usd, 2),
                 "refunds_usd": round(refunds_usd, 2),
-                "net_sales_usd": round(max(0.0, sales_usd - refunds_usd), 2),
+                "refund_base_usd": round(refund_base_usd, 2),
+                # 净销售额 = 不含税销售额 − 退货的不含税部分；允许负数，
+                # 跨班退货时本班只显示一笔负数冲销。
+                "net_sales_usd": round(sales_base_usd - refund_base_usd, 2),
                 "collected_usd": round(collected_usd, 2),
                 "tickets": tickets,
             }
@@ -560,9 +593,16 @@ def build_scope_summary(
 def apply_summary_to_shift(shift: CashRegisterSession, summary: dict) -> None:
     channels = summary["expected_cash_drawer"]
     totals = summary["summary"]
-    shift.total_base_amount_usd = round(
-        float(totals["total_sales_usd"]) - float(totals["total_iva_usd"]) - float(totals["total_igtf_usd"]),
-        2,
+    shift.total_base_amount_usd = float(
+        totals.get(
+            "total_net_sales_usd",
+            round(
+                float(totals["total_sales_usd"])
+                - float(totals["total_iva_usd"])
+                - float(totals["total_igtf_usd"]),
+                2,
+            ),
+        )
     )
     shift.total_iva_amount_usd = float(totals["total_iva_usd"])
     shift.total_igtf_amount_usd = float(totals["total_igtf_usd"])

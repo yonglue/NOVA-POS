@@ -19,7 +19,7 @@ ALL_PERMISSIONS = [
     "pos:access", "pos:checkout", "pos:refund", "pos:hold", "pos:discount",
     "pos:price_override",
     "parts:view", "parts:manage", "parts:stock_adjust", "parts:import",
-    "clients:view", "clients:manage", "fiado:pay",
+    "clients:view", "clients:manage", "clients:edit", "fiado:pay",
     "quotations:export", "procurement:view",
     "procurement:create", "procurement:receive", "procurement:cancel",
     "procurement:pay", "procurement:suppliers", "procurement:manage",

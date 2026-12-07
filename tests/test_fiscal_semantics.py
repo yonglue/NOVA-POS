@@ -143,11 +143,9 @@ def test_three_entries_fiscal_boundary(client: TestClient, session: Session):
     ).first() is not None
 
 
-def test_checkout_never_enters_queue_manual_request_then_invoice(
-    client: TestClient, session: Session
-):
-    """口径 v5 §0.2：结账不产生 PENDING；人工打标后才进队列，开票后转 INVOICED_LATER。"""
-    part = _setup(session)
+def test_internal_order_cannot_enter_fiscal_queue(client: TestClient, session: Session):
+    """Presupuestos（内部单）不得转到 Facturación：请求/开票都要 409。"""
+    _setup(session)
     buyer = _buyer(session)
     res = client.post("/api/pos/orders", json=_payload(client_id=buyer.id))
     assert res.status_code == 200, res.text
@@ -156,7 +154,7 @@ def test_checkout_never_enters_queue_manual_request_then_invoice(
     assert order_data["document_kind"] == "INTERNAL_SALE"
     assert order_data["billing_status"] == "NOT_REQUIRED"
 
-    # 旧客户端仍可能传 invoice_requested，但不得再让订单进待开票队列。
+    # 旧客户端仍可能传 invoice_requested，但不得让订单进待开票队列。
     legacy = client.post(
         "/api/pos/orders", json=_payload(invoice_requested=True, client_id=buyer.id)
     )
@@ -166,47 +164,27 @@ def test_checkout_never_enters_queue_manual_request_then_invoice(
     pending = client.get("/api/fiscal/pending-invoices")
     assert not any(row["order_id"] == order_id for row in pending.json()["items"])
 
-    # 人工标记（前端/后台按钮）才落 PENDING。
     req = client.post(f"/api/fiscal/orders/{order_id}/request")
-    assert req.status_code == 200, req.text
-    assert req.json()["billing_status"] == "PENDING"
-
-    pending = client.get("/api/fiscal/pending-invoices")
-    assert pending.status_code == 200, pending.text
-    assert any(row["order_id"] == order_id for row in pending.json()["items"])
-
-    session.expire_all()
-    order = session.get(Order, order_id)
-    stock_before = session.get(Product, part.id).stock
-    tx_before = len(session.exec(select(InventoryTransaction)).all())
-    order_count_before = len(session.exec(select(Order)).all())
+    assert req.status_code == 409, req.text
+    assert req.json()["detail"]["code"] == "ORDER_NOT_IN_FISCAL_SCOPE"
 
     issued = client.post(f"/api/fiscal/orders/{order_id}/invoice", json={})
-    assert issued.status_code == 200, issued.text
-    doc = issued.json()["document"]
-    assert doc["mock"] is True
-    assert doc["fiscal_invoice_no"].startswith("MOCK-")
-    assert doc["total_bs"] == order_data["total_bs"]
-
-    session.expire_all()
-    order = session.get(Order, order_id)
-    assert order.document_kind == "INTERNAL_SALE"
-    assert order.billing_status == "INVOICED_LATER"
-    assert session.get(Product, part.id).stock == stock_before
-    assert len(session.exec(select(InventoryTransaction)).all()) == tx_before
-    assert len(session.exec(select(Order)).all()) == order_count_before
-
-    pending = client.get("/api/fiscal/pending-invoices")
-    assert not any(row["order_id"] == order_id for row in pending.json()["items"])
-
-    duplicate = client.post(f"/api/fiscal/orders/{order_id}/invoice", json={})
-    assert duplicate.status_code == 409, duplicate.text
-    assert duplicate.json()["detail"]["code"] == "ORDER_ALREADY_INVOICED"
+    assert issued.status_code == 409, issued.text
+    assert issued.json()["detail"]["code"] == "ORDER_NOT_IN_FISCAL_SCOPE"
 
 
 def test_request_invoice_endpoint_marks_pending(client: TestClient, session: Session):
     _setup(session)
-    res = client.post("/api/pos/orders", json=_payload())
+    buyer = _buyer(session)
+    res = client.post(
+        "/api/pos/orders",
+        json=_payload(
+            document_kind="FISCAL_INVOICE",
+            client_id=buyer.id,
+            client_rif=BUYER_RIF,
+        ),
+    )
+    assert res.status_code == 200, res.text
     order_id = res.json()["order_id"]
 
     req = client.post(f"/api/fiscal/orders/{order_id}/request")
@@ -339,10 +317,13 @@ def test_fiscal_invoice_requires_and_snapshots_client_rif(client: TestClient, se
 def test_mock_failure_is_retryable_and_keeps_order_pending(client: TestClient, session: Session):
     _setup(session)
     order_id = client.post(
-        "/api/pos/orders", json=_payload(client_id=_buyer(session).id)
+        "/api/pos/orders",
+        json=_payload(
+            document_kind="FISCAL_INVOICE",
+            client_id=_buyer(session).id,
+            client_rif=BUYER_RIF,
+        ),
     ).json()["order_id"]
-    # 结账不产生待开票；开票前先人工打标（与 Facturación 前台一致）。
-    assert client.post(f"/api/fiscal/orders/{order_id}/request").status_code == 200
 
     failed = client.post(
         f"/api/fiscal/orders/{order_id}/invoice",
@@ -367,15 +348,19 @@ def test_mock_failure_is_retryable_and_keeps_order_pending(client: TestClient, s
     assert retried_doc["fiscal_invoice_no"].startswith("MOCK-")
 
     session.expire_all()
-    assert session.get(Order, order_id).billing_status == "INVOICED_LATER"
+    assert session.get(Order, order_id).billing_status == "INVOICED"
 
 
 def test_mock_timeout_requires_manual_registration(client: TestClient, session: Session):
     _setup(session)
     order_id = client.post(
-        "/api/pos/orders", json=_payload(client_id=_buyer(session).id)
+        "/api/pos/orders",
+        json=_payload(
+            document_kind="FISCAL_INVOICE",
+            client_id=_buyer(session).id,
+            client_rif=BUYER_RIF,
+        ),
     ).json()["order_id"]
-    assert client.post(f"/api/fiscal/orders/{order_id}/request").status_code == 200
 
     timeout = client.post(
         f"/api/fiscal/orders/{order_id}/invoice",
@@ -407,7 +392,7 @@ def test_mock_timeout_requires_manual_registration(client: TestClient, session: 
 
     session.expire_all()
     order = session.get(Order, order_id)
-    assert order.billing_status == "INVOICED_LATER"
+    assert order.billing_status == "INVOICED"
     stored = session.get(FiscalDocument, doc["id"])
     assert stored.manual_entered_by == "test_bot"
 
@@ -439,12 +424,8 @@ def test_fiscal_order_requires_registered_client(client: TestClient, session: Se
     assert no_flag.status_code == 200, no_flag.text
 
 
-def test_credit_sale_cannot_be_invoiced(client: TestClient, session: Session):
-    """业务口径 A：税控模式下赊销不许开正单，必须收齐后才可补开。
-
-    挂账单先进内部单/待开票队列；余额未清时开票被 409 拦截，
-    客户还清后 paid_amount_usd 由核销更新，此时补开成功。
-    """
+def test_fiscal_credit_sale_blocked_at_checkout(client: TestClient, session: Session):
+    """税控正单必须收齐；赊销只能走内部单，内部单也不能再转 Facturación。"""
     _setup(session)
     buyer = Client(
         name="Cliente credito",
@@ -456,54 +437,28 @@ def test_credit_sale_cannot_be_invoiced(client: TestClient, session: Session):
     session.commit()
     session.refresh(buyer)
 
-    body = _payload()
+    body = _payload(
+        document_kind="FISCAL_INVOICE",
+        client_id=buyer.id,
+        client_rif=BUYER_RIF,
+    )
     body.update(
         {
-            "client_id": buyer.id,
             "client_name": buyer.name,
             "sale_mode": "mayor",
             "payment_splits": {"cashUsd": 4},
             "payment_terms_days": 30,
         }
     )
-    created = client.post("/api/pos/orders", json=body)
-    assert created.status_code == 200, created.text
-    order_id = created.json()["order_id"]
-    # 结账不再自动进队列，人工打标后再补开。
-    assert client.post(f"/api/fiscal/orders/{order_id}/request").status_code == 200
-
-    blocked = client.post(
-        f"/api/fiscal/orders/{order_id}/invoice", json={}
-    )
-    assert blocked.status_code == 409, blocked.text
+    blocked = client.post("/api/pos/orders", json=body)
+    assert blocked.status_code == 400, blocked.text
     assert blocked.json()["detail"]["code"] == "FISCAL_CREDIT_NOT_ALLOWED"
-
-    session.expire_all()
-    assert session.get(Order, order_id).billing_status == "PENDING"
-
-    repaid = client.post(
-        "/api/clients/repay",
-        json={
-            "client_id": buyer.id,
-            "client_name": buyer.name,
-            "amount_paid": 6,
-            "currency": "USD",
-            "payment_method": "Cash_USD",
-        },
-    )
-    assert repaid.status_code == 200, repaid.text
-
-    issued = client.post(
-        f"/api/fiscal/orders/{order_id}/invoice", json={}
-    )
-    assert issued.status_code == 200, issued.text
-    assert issued.json()["document"]["fiscal_invoice_no"].startswith("MOCK-")
 
 
 def test_partial_refund_shrinks_invoice_totals(client: TestClient, session: Session):
-    """部分退款后补开：发票只能开剩下的货，不能按原单全开。
+    """开票前部分退款：发票只能开剩下的货，不能按原单全开。
 
-    挂账 2 件 × $5、先收 $4 → 退 1 件（$5，优先冲欠款，欠款剩 $1）→ 再还 $1。
+    税控单 2 件 × $5、全额收 $10 → 退 1 件（$5）→ 开票。
     净应收 $5、净实收 $5，应放行且发票总额为 5 美元折 Bs。
     """
     from app.services import pos_checkout
@@ -524,22 +479,24 @@ def test_partial_refund_shrinks_invoice_totals(client: TestClient, session: Sess
     session.commit()
     session.refresh(buyer)
 
-    body = _payload()
+    body = _payload(
+        document_kind="FISCAL_INVOICE",
+        client_id=buyer.id,
+        client_rif=BUYER_RIF,
+    )
     body["items"][0]["quantity"] = 2
     body["items"][0]["price"] = 5.0
     body.update(
         {
-            "client_id": buyer.id,
             "client_name": buyer.name,
             "sale_mode": "mayor",
-            "payment_splits": {"cashUsd": 4},
-            "payment_terms_days": 30,
+            "payment_splits": {"cashUsd": 10},
         }
     )
     created = client.post("/api/pos/orders", json=body)
     assert created.status_code == 200, created.text
     order_id = created.json()["order_id"]
-    assert client.post(f"/api/fiscal/orders/{order_id}/request").status_code == 200
+    assert created.json()["billing_status"] == "PENDING"
 
     session.expire_all()
     order = session.get(Order, order_id)
@@ -548,18 +505,6 @@ def test_partial_refund_shrinks_invoice_totals(client: TestClient, session: Sess
         session, order, created_by="qa", refund_items=[(item.id, 1)], refund_method="Cash_USD"
     )
     session.commit()
-
-    repaid = client.post(
-        "/api/clients/repay",
-        json={
-            "client_id": buyer.id,
-            "client_name": buyer.name,
-            "amount_paid": 1,
-            "currency": "USD",
-            "payment_method": "Cash_USD",
-        },
-    )
-    assert repaid.status_code == 200, repaid.text
 
     issued = client.post(
         f"/api/fiscal/orders/{order_id}/invoice", json={}

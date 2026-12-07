@@ -13,6 +13,7 @@ export const ROLE_TEMPLATES = Object.freeze({
     "pos:hold",
     "parts:view",
     "clients:view",
+    "clients:edit",
     "fiado:pay",
     // 税控收银员默认就允许开内部单，现场不必手工再勾。
     "fiscal:internal_sale",
@@ -37,6 +38,7 @@ export const ROLE_TEMPLATES = Object.freeze({
     "parts:import",
     "clients:view",
     "clients:manage",
+    "clients:edit",
     "fiado:pay",
     "quotations:export",
     "procurement:view",
@@ -101,6 +103,7 @@ export const FULL_ACCESS_PERMISSION_KEYS = Object.freeze([
   "parts:import",
   "clients:view",
   "clients:manage",
+  "clients:edit",
   "fiado:pay",
   "clients:pii",
   "procurement:view",
@@ -142,7 +145,7 @@ export const LEGACY_PERMISSION_EXPANSIONS = Object.freeze({
   "parts:manage": ["parts:stock_adjust"],
   "transactions:history": ["parts:view"],
   "settings:manage": ["settings:rate_manage"],
-  "clients:manage": ["clients:pii"],
+  "clients:manage": ["clients:pii", "clients:edit"],
 });
 
 export function expandLegacyPermissions(permissions = []) {

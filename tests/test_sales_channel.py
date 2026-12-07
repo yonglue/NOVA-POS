@@ -6,7 +6,14 @@ from datetime import datetime, timedelta
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from app.models import CashRegisterSession, Client, Order, Product, _VENEZUELA_TZ
+from app.models import (
+    CashRegisterSession,
+    Client,
+    Order,
+    OrderRefundRecord,
+    Product,
+    _VENEZUELA_TZ,
+)
 from app.services import shifts
 
 
@@ -90,6 +97,9 @@ def test_channel_is_inferred_and_history_scopes_are_separate(
     mayor_order = session.get(Order, mayor.json()["order_id"])
     assert fiscal_order.sales_channel == "fiscal"
     assert fiscal_order.sale_mode == "detal"  # pricing/stock semantics stay retail
+    assert fiscal_order.order_no.startswith("FAC-")
+    assert detal_order.order_no.startswith("TK-")
+    assert mayor_order.order_no.startswith("MY-")
     assert detal_order.sales_channel == "detal"
     assert mayor_order.sales_channel == "mayor"
 
@@ -154,6 +164,9 @@ def test_cierre_scope_subtotals_do_not_overlap(client: TestClient, session: Sess
     assert rows["detal"]["sales_usd"] == 10.0
     assert rows["mayor"]["sales_usd"] == 10.0
     assert rows["total"]["sales_usd"] == 30.0
+    # Presupuestos 的 Total 必须合并 Facturación；Facturación 自己只有 fiscal。
+    assert rows["total"]["net_sales_usd"] == 30.0
+    assert rows["fiscal"]["net_sales_usd"] == 10.0
 
 
 def test_cierre_fiscal_scope_skips_internal_receipts(
@@ -244,3 +257,78 @@ def _open_drawer(request):
         open_cash_shift(request.getfixturevalue("concurrent_client"))
     else:
         open_cash_shift(request.getfixturevalue("client"))
+
+
+def test_cross_shift_refund_shows_negative_net_sales(client: TestClient, session: Session):
+    """上一班卖、这一班退：本班 cierre 必须出现负数冲销，而不是 0 或消失。"""
+    now = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    old_shift = CashRegisterSession(
+        opened_at=(now - timedelta(days=1, hours=2)).strftime("%Y-%m-%d %H:%M:%S"),
+        closed_at=(now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S"),
+        status="CLOSED",
+        operator="Scope Test",
+        opened_by="Scope Test",
+        closed_by="Scope Test",
+    )
+    new_shift = CashRegisterSession(
+        opened_at=(now - timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S"),
+        closed_at=(now + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S"),
+        status="CLOSED",
+        operator="Scope Test",
+        opened_by="Scope Test",
+        closed_by="Scope Test",
+    )
+    session.add(old_shift)
+    session.add(new_shift)
+    session.commit()
+    session.refresh(old_shift)
+    session.refresh(new_shift)
+
+    order = Order(
+        order_no="TK-REF-1",
+        client_name="Consumidor final",
+        operator="Scope Test",
+        payment_method="Cash_USD",
+        total_usd=100.0,
+        total_bs=1000.0,
+        bcv_rate=10.0,
+        base_amount_usd=100.0,
+        tax_amount_usd=0.0,
+        igtf_amount_usd=0.0,
+        status="REFUNDED",
+        payment_status="PAID",
+        shift_id=old_shift.id,
+        created_at=(now - timedelta(days=1, hours=1)).replace(tzinfo=None),
+        sales_channel="detal",
+        document_kind="INTERNAL_SALE",
+    )
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+
+    session.add(
+        OrderRefundRecord(
+            order_id=order.id,
+            refund_amount_usd=100.0,
+            returned_paid_usd=100.0,
+            reversed_debt_usd=0.0,
+            created_by="Scope Test",
+            shift_id=new_shift.id,
+            created_at=(now - timedelta(minutes=10)).replace(tzinfo=None),
+        )
+    )
+    session.commit()
+
+    rows = {row["key"]: row for row in shifts.build_scope_summary(session, new_shift)}
+    assert rows["total"]["sales_usd"] == 0.0
+    assert rows["total"]["refunds_usd"] == 100.0
+    assert rows["total"]["net_sales_usd"] == -100.0
+    assert rows["detal"]["net_sales_usd"] == -100.0
+
+
+def test_cash_close_summary_pdf_is_available_while_shift_open(client: TestClient):
+    """#5：班次未关也能打印 Resumen de caja（不是正式关账 PDF）。"""
+    res = client.get("/api/pos/cash-close/summary.pdf")
+    assert res.status_code == 200, res.text
+    assert res.headers["content-type"].startswith("application/pdf")
+    assert res.content.startswith(b"%PDF")

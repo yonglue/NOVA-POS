@@ -650,7 +650,8 @@ const permissionGroups = computed(() => {
       title: t.value.staff.permGroupClients || "Clientes",
       permissions: [
         { key: "clients:view", label: localize("Ver clientes") },
-        { key: "clients:manage", label: localize("Editar clientes") },
+        { key: "clients:manage", label: localize("Gestionar clientes (crear, eliminar, crédito)") },
+        { key: "clients:edit", label: localize("Editar datos del cliente en caja") },
         { key: "fiado:pay", label: localize("Cobrar crédito") },
         { key: "clients:pii", label: localize("Ver teléfono, RIF y dirección del cliente en ventas") },
       ],

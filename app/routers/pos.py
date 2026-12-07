@@ -78,7 +78,12 @@ import os
 
 from app.config import UPLOAD_DIR
 from app.services.config_service import read_system_settings
-from app.services.doc_pdf import build_daily_close_pdf, build_shift_close_pdf, build_shift_flow_pdf
+from app.services.doc_pdf import (
+    build_cash_close_summary_pdf,
+    build_daily_close_pdf,
+    build_shift_close_pdf,
+    build_shift_flow_pdf,
+)
 from app.services.shift_flow import build_shift_flow
 from app.services.receivables import overdue_summary, business_today
 
@@ -448,7 +453,11 @@ def create_pos_order(
         auto_opening = False
         # 关账会先把班次置 CLOSING；这里复检一次，别把单挂到已关的班次上。
         shift = shifts.current_shift_for_sale(session, actor.username)
-        order_no = make_order_no(payload.sale_mode)
+        order_no = make_order_no(
+            payload.sale_mode,
+            payload.sales_channel,
+            payload.document_kind == DOCUMENT_KIND_FISCAL,
+        )
         if collected_usd == 0:
             payment_status = "UNPAID"
         elif debt_amount > 0:
@@ -1227,7 +1236,9 @@ def _day_preview_payload(session: Session) -> dict:
         "receivables_usd": round(float(receivable or 0), 2),
         "expenses_usd": round(float(totals.get("total_expenses_usd", 0) or 0), 2),
         "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),
+        "refund_base_usd": round(float(totals.get("total_refund_base_usd", 0) or 0), 2),
         "total_sales_usd": round(float(totals.get("total_sales_usd", 0) or 0), 2),
+        "net_sales_usd": round(float(totals.get("total_net_sales_usd", 0) or 0), 2),
     }
     return payload
 
@@ -1306,7 +1317,9 @@ def _daily_cash_payload(
             "receivables_usd": round(float(receivable or 0), 2),
             "expenses_usd": round(float(totals.get("total_expenses_usd", 0) or 0), 2),
             "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),
+            "refund_base_usd": round(float(totals.get("total_refund_base_usd", 0) or 0), 2),
             "total_sales_usd": round(float(totals.get("total_sales_usd", 0) or 0), 2),
+            "net_sales_usd": round(float(totals.get("total_net_sales_usd", 0) or 0), 2),
         },
         "scope_summary": shifts.build_scope_summary(session, shift, end_ve=end_ve),
         "closed": closed,
@@ -2259,6 +2272,36 @@ def get_shift_flow(
         },
         "flow": build_shift_flow(session, record),
     }
+
+
+@router.get("/api/pos/cash-close/summary.pdf")
+def get_cash_close_summary_pdf(
+    shift_id: Optional[int] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage", "pos:checkout")),
+):
+    """Resumen de caja imprimible: sirve con el turno abierto o cerrado."""
+    payload = get_daily_cash_close(shift_id=shift_id, session=session, actor=actor)
+    record = payload.get("shift") if isinstance(payload, dict) else None
+    if not record:
+        raise HTTPException(status_code=404, detail="No hay caja abierta para imprimir")
+    summary = payload.get("summary") or {}
+    pdf_path = os.path.join(UPLOAD_DIR, f"resumen_caja_{record.id}.pdf")
+    build_cash_close_summary_pdf(
+        pdf_path=pdf_path,
+        record=record,
+        summary=summary,
+        scope_summary=payload.get("scope_summary") or [],
+        settings=read_system_settings(session),
+        operator_label=actor.username,
+    )
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=500, detail="PDF generation failed")
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=f"resumen_caja_{record.id}.pdf",
+    )
 
 
 @router.get("/api/pos/shifts/{shift_id}/flow.pdf")

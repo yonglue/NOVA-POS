@@ -607,11 +607,42 @@ def get_client(
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
     return _client_payload(client, actor)
 
+@router.get("/api/clients/{client_id}/edit-profile")
+def get_client_edit_profile(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("clients:manage", "clients:edit")),
+):
+    """编辑弹窗专用完整档案。
+
+    列表/选客接口会脱敏，编辑时若拿脱敏值回写会把电话/地址/备注清空；
+    这里要求 clients:edit，返回可编辑字段，但不下发欠款之外的财务流水。
+    """
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    return {
+        "id": client.id,
+        "client_code": client.client_code,
+        "name": client.name,
+        "store_name": client.store_name,
+        "client_type": client.client_type,
+        "phone": client.phone or "",
+        "address": client.address or "",
+        "rif_or_cedula": client.rif_or_cedula or "",
+        "notes": client.notes or "",
+        "credit_limit": client.credit_limit,
+        "discount_percent": client.discount_percent,
+        "payment_terms": client.payment_terms,
+        "is_special_taxpayer": client.is_special_taxpayer,
+    }
+
+
 @router.put("/api/clients/{client_id}")
 def update_client(
     client_id: int,
     client_data: Client, # 直接使用 Client 模型接收前端传来的数据
-    actor: Actor = Depends(RequirePermission("clients:manage")),
+    actor: Actor = Depends(RequireAnyPermission("clients:manage", "clients:edit")),
     session: Session = Depends(get_session),
 ):
     # 1. 去数据库里找这个客户

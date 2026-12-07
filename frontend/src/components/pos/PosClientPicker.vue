@@ -1,7 +1,7 @@
 <!-- src/components/pos/PosClientPicker.vue -->
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
-import { Building2, Plus, Search, User, XCircle } from "lucide-vue-next";
+import { Building2, Pencil, Plus, Search, User, XCircle } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { filterByFuzzySearch } from "../../utils/searchUtils";
@@ -14,12 +14,13 @@ const props = defineProps({
   selectedClient: { type: Object, default: null },
   selectedName: { type: String, default: "" },
   allowCreate: { type: Boolean, default: false },
+  allowEdit: { type: Boolean, default: false },
   allowWalkIn: { type: Boolean, default: true },
   createLabel: { type: String, default: "Crear este cliente" },
   notFoundLabel: { type: String, default: "" },
   searchClients: { type: Function, default: null },
 });
-const emit = defineEmits(["update:visible", "select", "clear", "create"]);
+const emit = defineEmits(["update:visible", "select", "clear", "create", "edit"]);
 
 const query = ref("");
 const selectedIndex = ref(0);
@@ -82,6 +83,11 @@ const clearSelection = () => {
 const requestCreate = () => {
   emit("create", query.value.trim());
   close();
+};
+
+const requestEdit = (client) => {
+  if (!client) return;
+  emit("edit", client);
 };
 
 const handleKeydown = (e) => {
@@ -254,6 +260,18 @@ watch(query, (value) => {
                 {{ formatMoney(c.debt || 0) }}
               </span>
             </div>
+            <AppButton
+              v-if="allowEdit"
+              variant="ghost"
+              size="sm"
+              class="shrink-0 text-muted hover:bg-accent/10 hover:text-accent"
+              :icon="Pencil"
+              :title="$tv('Editar datos del cliente')"
+              data-testid="pos-client-edit"
+              @click.stop="requestEdit(c)"
+            >
+              {{ $tv("Editar") }}
+            </AppButton>
             <AppButton variant="primary" size="sm" class="shrink-0" @click.stop="choose(c)">
               {{ selectedIndex === idx ? $tv("Enter") : $tv("Elegir") }}
             </AppButton>

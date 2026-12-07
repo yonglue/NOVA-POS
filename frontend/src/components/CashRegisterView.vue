@@ -102,7 +102,7 @@
             <div class="grid grid-cols-2 gap-x-5 gap-y-3 border-b border-line px-4 py-3 md:grid-cols-4 md:px-5">
               <div>
                 <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Ventas netas") }}</p>
-                <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.total_sales_usd) }}</p>
+                <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.net_sales_usd ?? day.total_sales_usd) }}</p>
               </div>
               <div>
                 <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Cobrado") }}</p>
@@ -222,7 +222,7 @@
                   </span>
                   <span class="shrink-0 text-[11px] font-bold text-muted">{{ scope.tickets }} {{ $tv("fact.") }}</span>
                 </div>
-                <p class="mt-1 font-mono text-[18px] font-black text-primary">{{ formatMoney(scope.net_sales_usd) }}</p>
+                <p class="mt-1 font-mono text-[18px] font-black" :class="scope.net_sales_usd < 0 ? 'text-danger' : 'text-primary'">{{ formatMoney(scope.net_sales_usd) }}</p>
                 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold text-muted">
                   <span>{{ $tv("Cobrado") }} <span class="font-mono text-secondary">{{ formatMoney(scope.collected_usd) }}</span></span>
                   <span v-if="scope.refunds_usd > 0">{{ $tv("Devuelto") }} <span class="font-mono text-danger">{{ formatMoney(scope.refunds_usd) }}</span></span>
@@ -232,8 +232,8 @@
             <p class="mt-2.5 text-xs leading-5 text-muted">
               {{
                 fiscalModeEnabled
-                  ? $tv("Facturación muestra solo las facturas fiscales de esta caja; el conteo y el cierre se hacen una sola vez en Total.")
-                  : $tv("Los módulos son subtotales de la misma caja. El conteo y el cierre se hacen una sola vez en Total.")
+                  ? $tv("Facturación muestra solo las facturas fiscales de esta caja; no incluye Presupuestos. El arqueo físico de abajo sigue siendo el de toda la caja.")
+                  : $tv("Presupuestos incluye las facturas de Facturación en el total; el conteo y el cierre se hacen una sola vez en Total.")
               }}
             </p>
           </div>
@@ -344,6 +344,9 @@
           >
             <p class="text-sm font-bold" :class="actionState.tone">{{ actionState.text }}</p>
             <div class="flex items-center justify-end gap-2">
+              <AppButton variant="secondary" :icon="FileText" @click="openSummaryPdf(shift.id)">
+                {{ $tv("Imprimir resumen") }}
+              </AppButton>
               <template v-if="!isClosed">
                 <AppButton variant="secondary" :disabled="closing || !props.canCloseCash" @click="resetCount">
                   {{ $tv("Restablecer") }}
@@ -415,7 +418,7 @@
             <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
               <span class="text-sm font-bold text-primary">{{ $tv("Resumen del día") }}</span>
               <span class="flex items-center gap-2">
-                <span class="font-mono text-sm font-black text-primary">{{ formatMoney(day.total_sales_usd) }}</span>
+                <span class="font-mono text-sm font-black text-primary">{{ formatMoney(day.net_sales_usd ?? day.total_sales_usd) }}</span>
                 <ChevronDown :size="14" class="text-muted transition-transform group-open:rotate-180" />
               </span>
             </summary>
@@ -456,8 +459,8 @@
                 </span>
               </div>
               <div class="flex items-center justify-between gap-3 border-t border-line pt-2.5 text-sm">
-                <span class="font-bold text-primary">{{ $tv("Ventas totales") }}</span>
-                <span class="font-mono font-black text-primary">{{ formatMoney(day.total_sales_usd) }}</span>
+                <span class="font-bold text-primary">{{ $tv("Ventas netas") }}</span>
+                <span class="font-mono font-black text-primary">{{ formatMoney(day.net_sales_usd ?? day.total_sales_usd) }}</span>
               </div>
             </div>
           </details>
@@ -844,11 +847,8 @@ const moneyOrDash = (value, currency) =>
 
 const scopeSummary = computed(() =>
   (current.value?.scope_summary || [])
-    .filter(
-      (scope) =>
-        !props.fiscalModeEnabled ||
-        scope.key === "fiscal" ||
-        scope.key === "total",
+    .filter((scope) =>
+      props.fiscalModeEnabled ? scope.key === "fiscal" : true,
     )
     .map((scope) => ({
       ...scope,
@@ -1174,6 +1174,21 @@ function historyDiff(record) {
 function openAudit(recordId) {
   auditShiftId.value = recordId;
   auditVisible.value = true;
+}
+
+async function openSummaryPdf(recordId) {
+  try {
+    const res = await apiFetch(`/api/pos/cash-close/summary.pdf?shift_id=${recordId}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value);
+    pdfUrl.value = URL.createObjectURL(blob);
+    pdfName.value = `resumen_caja_${recordId}.pdf`;
+    pdfTitle.value = `${localize("Resumen de caja")} R-${recordId}`;
+    pdfVisible.value = true;
+  } catch (e) {
+    showToast(e.message || "No se pudo abrir el resumen", "error");
+  }
 }
 
 async function openPdf(recordId) {

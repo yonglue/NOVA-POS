@@ -12,6 +12,7 @@ import {
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
 import { formatBs, formatBsAmount, formatMoney, formatNumber, formatPlainNumber, toMoney } from "../../utils/money";
+import { cashUsdToSettle } from "../../utils/pos/calc";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -197,6 +198,28 @@ const fillRemaining = (channel, isBs) => {
   // 空格是单渠道开关：有金额先清空，再按一次补足剩余应收。
   const current = Number(props.paymentSplit?.[channel]) || 0;
   let amount = current > 0.009 ? 0 : owedUsd.value;
+  if (amount > 0 && channel === "cashUsd") {
+    // 现金 USD 的应补金额 = 货款剩余 + 这笔现金产生的 IGTF。
+    // 不能直接用 owedUsd：此时 cashUsd=0，owedUsd 还没含 IGTF。
+    const rate = Number(props.bcvRate) || 0;
+    let otherPaidUsd = 0;
+    for (const key in props.paymentSplit) {
+      if (key === channel) continue;
+      if (key === "cardPos" && cardIsPlaceholder.value) continue;
+      const value = Number(props.paymentSplit[key]) || 0;
+      otherPaidUsd += key === "cashUsd" || key === "zelle" || key === "usdt"
+        ? value
+        : rate > 0
+          ? value / rate
+          : 0;
+    }
+    const goodsTotal = Math.max(0, Number(props.totalBaseUsd) + Number(props.totalTaxUsd));
+    const goodsNeeded = Math.max(0, goodsTotal - otherPaidUsd);
+    const igtfRate = goodsTotal > 0 ? Number(props.maxIgtfUsd) / goodsTotal : 0;
+    amount = props.fiscalCheckout
+      ? cashUsdToSettle(goodsTotal, otherPaidUsd, igtfRate)
+      : goodsNeeded;
+  }
   if (isBs && amount > 0) {
     if (!Number(props.bcvRate)) return;
     amount = amount * props.bcvRate;

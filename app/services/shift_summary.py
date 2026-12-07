@@ -27,6 +27,7 @@ from app.models import (
     Order,
     OrderRefundRecord,
 )
+from app.services.refund_math import refund_breakdown
 
 CHANNEL_KEYS = (
     "cashUsd",
@@ -297,6 +298,8 @@ def compute_period_summary(
 
     # 2. 退款：旧版按订单状态；新版按退款发生时间，只扣真正退出去的钱
     total_refund_usd = 0.0
+    total_refund_base_usd = 0.0
+    refund_records: list[OrderRefundRecord] = []
     if refund_mode == "refund_records":
         refund_stmt = select(OrderRefundRecord).where(
             OrderRefundRecord.created_at < end_ve,
@@ -308,7 +311,8 @@ def compute_period_summary(
             refund_stmt = refund_stmt.where(OrderRefundRecord.shift_id == shift_id)
         else:
             refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start_ve)
-        for refund in session.exec(refund_stmt).all():
+        refund_records = session.exec(refund_stmt).all()
+        for refund in refund_records:
             total_refund_usd += float(refund.refund_amount_usd or 0)
             order = session.get(Order, refund.order_id)
             if order is not None:
@@ -328,7 +332,15 @@ def compute_period_summary(
         )
         for order in session.exec(refund_stmt).all():
             total_refund_usd += float(order.total_usd or 0)
+            total_refund_base_usd += float(order.base_amount_usd or 0)
             _apply_order_channels(channels, order, -1, fallback_rate)
+
+    if refund_records:
+        total_refund_base_usd = float(refund_breakdown(session, refund_records)["base"])
+    total_net_sales_usd = round(
+        total_sales_usd - total_iva_usd - total_igtf_usd - total_refund_base_usd,
+        2,
+    )
 
     # 3. 客户回款
     repayment_stmt = select(ClientPaymentRecord).where(
@@ -509,6 +521,8 @@ def compute_period_summary(
             "total_wholesale_sales_usd": round(total_wholesale_sales_usd, 2),
             "total_wholesale_credit_usd": round(total_wholesale_credit_usd, 2),
             "total_refund_usd": round(total_refund_usd, 2),
+            "total_refund_base_usd": round(total_refund_base_usd, 2),
+            "total_net_sales_usd": total_net_sales_usd,
             "total_repaid_usd": round(total_repaid_usd, 2),
             "total_expenses_usd": round(total_expenses_usd, 2),
             "total_payroll_usd": round(total_payroll_usd, 2),

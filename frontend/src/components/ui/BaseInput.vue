@@ -38,9 +38,15 @@ watch(
 function onInput(e) {
   if (props.allowCalc) {
     internalValue.value = e.target.value;
-  } else {
-    emit("update:modelValue", e.target.value);
+    // 纯数字实时回写，保证用户输完价格直接点“保存”也能拿到最新值；
+    // 含运算符的表达式仍留到 blur/Enter 时计算，避免把 "100+10" 写成 NaN。
+    const raw = String(e.target.value ?? "").trim();
+    if (raw !== "" && /^\d*\.?\d+$/.test(raw)) {
+      emit("update:modelValue", props.type === "number" ? Number(raw) : raw);
+    }
+    return;
   }
+  emit("update:modelValue", e.target.value);
 }
 
 // 安全计算引擎（商业友好版）

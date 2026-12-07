@@ -911,6 +911,102 @@ def build_shift_close_pdf(
     )
 
 
+CASH_CLOSE_SUMMARY_COLUMNS = (
+    ("Canal", 0.60, "left"),
+    ("Esperado", 0.40, "right"),
+)
+
+
+def build_cash_close_summary_pdf(
+    *,
+    pdf_path: str,
+    record,
+    summary: dict,
+    scope_summary: Optional[Sequence[dict]] = None,
+    settings=None,
+    operator_label: str = "Operador",
+) -> None:
+    """Cierre de caja: resumen imprimible aun con el turno abierto.
+
+    No es el acta de cierre (esa lleva arqueo real y firmas); es el "total"
+    que el cajero necesita imprimir/entregar antes o durante el cierre.
+    """
+    company_dict = company_from_settings(settings)
+    totals = summary.get("summary", {}) or {}
+    channels = summary.get("expected_cash_drawer", {}) or {}
+    rate = float(summary.get("bcv_rate") or 0)
+
+    channel_rows = [
+        ("Efectivo USD", "$", channels.get("cashUsd")),
+        ("Efectivo Bs", "Bs ", channels.get("cashBs")),
+        ("Pago Móvil", "Bs ", channels.get("pagoMovil")),
+        ("Card POS", "Bs ", channels.get("cardPos")),
+        ("Biopago", "Bs ", channels.get("biopago")),
+        ("Transferencia", "Bs ", channels.get("transfer")),
+        ("Zelle", "$", channels.get("zelle")),
+        ("USDT", "$", channels.get("usdt")),
+    ]
+    rows = [
+        [label, f"{unit}{float(value or 0):,.2f}"]
+        for label, unit, value in channel_rows
+    ]
+
+    net_sales = float(totals.get("total_net_sales_usd", 0) or 0)
+    refunds = float(totals.get("total_refund_usd", 0) or 0)
+    collected = float(totals.get("total_repaid_usd", 0) or 0)
+    totals_rows = [
+        ("Ventas netas (USD)", f"${net_sales:,.2f}", True),
+        ("Devoluciones (USD)", f"${refunds:,.2f}", False),
+        ("Cobros de crédito (USD)", f"${collected:,.2f}", False),
+        ("Base imponible (USD)", f"${float(totals.get('total_sales_usd', 0) or 0) - float(totals.get('total_iva_usd', 0) or 0) - float(totals.get('total_igtf_usd', 0) or 0):,.2f}", False),
+        ("IVA (USD)", f"${float(totals.get('total_iva_usd', 0) or 0):,.2f}", False),
+        ("IGTF (USD)", f"${float(totals.get('total_igtf_usd', 0) or 0):,.2f}", False),
+        ("Tickets", str(int(totals.get("ticket_count", 0) or 0)), False),
+        ("Tasa BCV", f"{rate:,.2f}", False),
+    ]
+
+    scope_lines = []
+    for row in scope_summary or []:
+        scope_lines.append(
+            f"{row.get('label', row.get('key', ''))}: "
+            f"${float(row.get('net_sales_usd', 0) or 0):,.2f} "
+            f"({int(row.get('tickets', 0) or 0)} fact.)"
+        )
+
+    build_a4_document(
+        pdf_path=pdf_path,
+        title="RESUMEN DE CAJA",
+        doc_no=f"Nro: R-{getattr(record, 'id', '-')}",
+        meta_lines=[
+            f"Apertura: {getattr(record, 'opened_at', None) or '-'}",
+            f"Estado: {getattr(record, 'status', '-')}",
+            f"Operador: {getattr(record, 'operator', '-')}",
+            "Documento interno — totales de caja",
+        ],
+        company=company_dict,
+        left_title="EMPRESA",
+        left_lines=[
+            f"RIF: {company_dict['rif'] or '-'}",
+            f"Dirección: {company_dict['address'] or '-'}",
+            f"Teléfono: {company_dict['phone'] or '-'}",
+            f"Despachado por: {operator_label}",
+        ],
+        right_title="TOTALES",
+        right_lines=[
+            f"Ventas netas: ${net_sales:,.2f}",
+            f"Devoluciones: ${refunds:,.2f}",
+            f"Tickets: {int(totals.get('ticket_count', 0) or 0)}",
+            f"Tasa BCV: {rate:,.2f}",
+        ],
+        columns=CASH_CLOSE_SUMMARY_COLUMNS,
+        rows=rows,
+        totals=totals_rows,
+        notes=("SUBTOTALES POR MÓDULO", scope_lines or ["Sin movimientos"]),
+        signatures=["Contado por", "Revisado por"],
+        footer_note="Resumen de caja — generado por NOVA POS",
+    )
+
+
 DAILY_CLOSE_COLUMNS = (
     ("Turno", 0.12, "left"),
     ("Cajero", 0.25, "left"),

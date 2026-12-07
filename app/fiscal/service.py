@@ -14,6 +14,7 @@ from app.fiscal.constants import (
     BILLING_INVOICED_LATER,
     BILLING_NOT_REQUIRED,
     BILLING_PENDING,
+    DOCUMENT_KIND_FISCAL,
     DOCUMENT_KIND_INTERNAL,
     DRIVER_AGENT,
     DRIVER_MOCK,
@@ -1259,6 +1260,24 @@ def issue_real_invoice(
     return doc
 
 
+def _assert_order_is_fiscal_document(order: Order) -> None:
+    """Presupuestos（内部单）不得转成 Facturación。
+
+    两套单号/两套 cierre 独立：只有一开始就在税控渠道、且单据性质为
+    FISCAL_INVOICE 的正单，才允许进入待开票队列或补开发票。
+    """
+    if (
+        (order.sales_channel or "") != "fiscal"
+        or (order.document_kind or "") != DOCUMENT_KIND_FISCAL
+    ):
+        raise FiscalDomainError(
+            "ORDER_NOT_IN_FISCAL_SCOPE",
+            "Los presupuestos no se convierten en facturas fiscales. "
+            "Emita una factura nueva desde Facturación.",
+            409,
+        )
+
+
 def list_pending_orders(
     session: Session,
     *,
@@ -1269,7 +1288,8 @@ def list_pending_orders(
     stmt = (
         select(Order)
         .where(Order.billing_status == BILLING_PENDING)
-
+        .where(Order.sales_channel == "fiscal")
+        .where(Order.document_kind == DOCUMENT_KIND_FISCAL)
         .where(Order.status != "OPENING")
     )
     if operator:
@@ -1311,7 +1331,8 @@ def list_documents(
 
 
 def request_invoice(session: Session, order: Order) -> Order:
-    """把内部销售单标记为“待补开正单”，不改单据性质、不重复扣库存。"""
+    """把税控正单标记为“待开票”，不改单据性质、不重复扣库存。"""
+    _assert_order_is_fiscal_document(order)
     if order.status in {"CANCELLED", "REFUNDED"}:
         raise FiscalDomainError("ORDER_NOT_INVOICEABLE", "La orden no permite facturación.", 409)
     if order.billing_status == BILLING_INVOICED:

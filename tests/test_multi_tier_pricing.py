@@ -18,6 +18,7 @@ def test_create_part_with_multi_prices(client: TestClient, session: Session):
         "price": "15.00",           # 零售（Regular）
         "taller_price": "12.00",    # Taller
         "mayorista_price": "10.00", # Mayorista
+        "mayor3_price": "9.00",     # Mayor 3
         "cost_price": "5.00",
         "tax_rate": "0.16"
     }
@@ -30,6 +31,7 @@ def test_create_part_with_multi_prices(client: TestClient, session: Session):
     assert part.price == 15.00
     assert part.taller_price == 12.00
     assert part.mayorista_price == 10.00
+    assert part.mayor3_price == 9.00
 
 @pytest.mark.skip(reason="Client.price_tier 字段已从模型移除（迁移 4f7b4846ede7 遗留）；当前系统无客户价格分级功能")
 def test_create_client_with_price_tier(client: TestClient, session: Session):

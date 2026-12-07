@@ -292,6 +292,18 @@
       @select="selectClient"
       @clear="clearClient"
       @create="prepareCreateClient"
+      :allow-edit="canEditClients"
+      @edit="openEditClient"
+    />
+
+    <ClientFormModal
+      v-model:visible="editClientModalVisible"
+      mode="edit"
+      :initial="editingClient"
+      :saving="isSavingEditedClient"
+      @close="editClientModalVisible = false"
+      @request-close="editClientModalVisible = false"
+      @save="saveEditedClient"
     />
 
     <!-- 新建客户 Modal（统一 BaseModal 外壳） -->
@@ -626,6 +638,7 @@
       v-model:visible="shiftReportModalVisible"
       :can-close-cash="canCloseCash"
       :can-manage-shifts="hasPermission('shift:manage')"
+      :fiscal-mode="isFiscalCheckout"
       @toast="({ message, type }) => showToast(message, type)"
       @shift-changed="refreshShiftStatus"
     />
@@ -669,6 +682,7 @@ import PosGridFooter from "./pos/PosGridFooter.vue";
 import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
 import PosRecallModal from "./pos/PosRecallModal.vue";
 import PosClientPicker from "./pos/PosClientPicker.vue";
+import ClientFormModal from "./clients/ClientFormModal.vue";
 import PosShiftReportModal from "./pos/PosShiftReportModal.vue";
 import {
   goodsTotalUsd as calcGoodsTotal,
@@ -678,6 +692,7 @@ import {
   paidTotalUsd as calcPaidTotal,
   balanceUsd as calcBalance,
   lineAmountCents,
+  cashUsdToSettle,
 } from "../utils/pos/calc";
 import { fmtPrimary, fmtBsChannel, fmtUsdChannel } from "../utils/pos/format";
 import {
@@ -963,6 +978,9 @@ const selectedClientDetails = computed(() => {
 });
 
 const canEditDiscount = computed(() => hasPermission("pos:discount"));
+const canEditClients = computed(
+  () => hasPermission("clients:manage") || hasPermission("clients:edit"),
+);
 const catalogUnitPrice = (item) => {
   if (!item) return 0;
   if ((item.unit_code || "base") === "base") return Number(item.base_price) || 0;
@@ -1025,6 +1043,12 @@ const igtfRate = computed(() => {
   // 与服务端配置不一致会让税控正单被 400 拒收且毫无提示。
   return Number.isFinite(rate) && rate >= 0 && rate <= 0.2 ? rate : null;
 });
+const maxIgtfUsd = computed(() => {
+  // 全部货款都以现金 USD 支付时的 IGTF 上限，供收款面板空格补全使用。
+  if (!props.fiscalCheckout || igtfRate.value == null) return 0;
+  return toMoney(goodsTotalUsd.value * Number(igtfRate.value));
+});
+
 const autoIgtfUsd = computed(() => {
   // IGTF 只在税控财政发票（Facturación）计征；内部销售/送货单为 0。
   if (!props.fiscalCheckout) return 0;
@@ -1134,11 +1158,15 @@ const handlePaymentKeydown = (e, channelKey) => {
     e.preventDefault();
     const rate = Number(props.bcvRate) || 0;
     if (rate <= 0) return;
+    // 空格补其他渠道时先丢掉“默认刷卡占位”，否则会同时记两笔。
+    if (channelKey !== "cardPos" && cardPosIsDefaultPlaceholder.value) {
+      paymentSplit.value.cardPos = 0;
+    }
     let otherPaidInUsd = 0;
     for (const k in paymentSplit.value) {
       if (k !== channelKey) {
         const val = Number(paymentSplit.value[k]) || 0;
-        if (k === "cashUsd") {
+        if (k === "cashUsd" || k === "zelle" || k === "usdt") {
           otherPaidInUsd += val;
         } else {
           otherPaidInUsd += val / rate;
@@ -1147,10 +1175,16 @@ const handlePaymentKeydown = (e, channelKey) => {
     }
 
     if (channelKey === "cashUsd") {
-      const goodsNeeded = Math.max(0, goodsTotalUsd.value - otherPaidInUsd);
-      paymentSplit.value.cashUsd = toMoney(goodsNeeded);
+      // 空格补全必须把现金 USD 的 IGTF 一起补进来；否则第一下只补货款，
+      // total 因 IGTF 上涨后仍差 3%，收银员会以为补全失效。
+      const cashAmount =
+        props.fiscalCheckout && igtfRate.value != null
+          ? cashUsdToSettle(goodsTotalUsd.value, otherPaidInUsd, igtfRate.value)
+          : Math.max(0, goodsTotalUsd.value - otherPaidInUsd);
+      paymentSplit.value.cashUsd = toMoney(cashAmount);
     } else {
-      const neededUsd = Math.max(0, goodsTotalUsd.value - otherPaidInUsd);
+      // 非现金渠道不产生 IGTF，补的是含已计 IGTF 的剩余总额。
+      const neededUsd = Math.max(0, totalUsd.value - otherPaidInUsd);
       paymentSplit.value[channelKey] = toMoney(neededUsd * rate);
     }
     return;
@@ -1216,6 +1250,19 @@ const onlyCardSplitHasValue = computed(
       (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
     ),
 );
+
+// 打开收款面板时刷卡框会预填“含 IGTF 的应收总额”，这只是占位。
+// 空格补其他渠道时必须忽略它，否则会把占位当成已收款，补出 0。
+const cardPosIsDefaultPlaceholder = computed(() => {
+  const rate = Number(props.bcvRate) || 0;
+  const total = Number(totalUsd.value) || 0;
+  return (
+    rate > 0 &&
+    total > 0 &&
+    onlyCardSplitHasValue.value &&
+    Math.abs((Number(paymentSplit.value.cardPos) || 0) - total * rate) <= 0.02
+  );
+});
 
 /** 默认刷卡金额 = 含 IGTF 的应收总额（不是商品小计） */
 const applyDefaultCardSplit = () => {
@@ -1524,6 +1571,80 @@ const clearClient = () => {
 
 const newClientModalVisible = ref(false);
 const isSavingClient = ref(false);
+const editClientModalVisible = ref(false);
+const editingClient = ref({});
+const isSavingEditedClient = ref(false);
+
+const openEditClient = async (client) => {
+  if (!client?.id) return;
+  try {
+    // 选客列表是脱敏/精简数据，直接回写会清空地址、备注和信用额度。
+    // 编辑前取一次完整档案，保证弹窗里看到的就是库里的值。
+    const res = await apiFetch(`/api/clients/${client.id}/edit-profile`);
+    if (!res.ok) {
+      showToast(formatApiError(await res.json(), res.status), "error");
+      return;
+    }
+    editingClient.value = await res.json();
+    clientModalVisible.value = false;
+    editClientModalVisible.value = true;
+  } catch (e) {
+    showToast(tExt.value.error || "No se pudo abrir el cliente", "error");
+  }
+};
+
+const saveEditedClient = async (form) => {
+  const clientId = editingClient.value?.id;
+  if (!clientId) return;
+  const payload = {
+    ...editingClient.value,
+    ...form,
+    name: String(form.name || "").trim(),
+    client_code: String(form.client_code || "").trim(),
+    store_name: String(form.store_name || "").trim(),
+    address: String(form.address || "").trim(),
+    phone: String(form.phone || "").trim(),
+    rif_or_cedula: String(form.rif_or_cedula || "").trim().toUpperCase(),
+    notes: String(form.notes || "").trim(),
+    credit_limit: Math.max(0, Number(form.credit_limit) || 0),
+    discount_percent: Math.min(100, Math.max(0, Number(form.discount_percent) || 0)),
+    payment_terms: Math.max(0, Math.trunc(Number(form.payment_terms) || 0)),
+  };
+  if (!payload.name) {
+    showToast(tExt.value.errorRequired, "error");
+    return;
+  }
+  isSavingEditedClient.value = true;
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      let message = "Error";
+      try {
+        message = formatApiError(await res.json(), res.status);
+      } catch (e) {}
+      showToast(message, "error");
+      return;
+    }
+    const data = await res.json();
+    upsertLocalClient(data);
+    if (String(quoteClientId.value) === String(clientId)) {
+      quoteClientName.value = data.name || quoteClientName.value;
+      quoteClientRif.value = data.rif_or_cedula || data.rif || "";
+      repriceCartForClient(data.client_type || "Normal");
+    }
+    editClientModalVisible.value = false;
+    clientModalVisible.value = true;
+    showToast(tExt.value.toastClientUpdated || "Cliente actualizado", "success");
+    emit("refresh-clients");
+  } catch (e) {
+    showToast("" + tExt.value.error, "error");
+  } finally {
+    isSavingEditedClient.value = false;
+  }
+};
 
 const closeNewClientModal = () => {
   // 保存中禁止关闭，避免请求回来时弹窗状态错乱

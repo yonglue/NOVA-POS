@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, has_permission
+from app.fiscal.constants import DOCUMENT_KIND_FISCAL
 from app.fiscal.drivers.base import FiscalDriverError
 from app.fiscal.drivers.factory import build_driver
 from app.fiscal.models import (
@@ -61,6 +62,20 @@ def _assert_order_in_fiscal_scope(order: Order, actor: Actor) -> None:
     operator = _fiscal_scope_operator(actor)
     if operator is not None and order.operator != operator:
         raise HTTPException(status_code=403, detail="No autorizado para esta orden")
+    if (
+        (order.sales_channel or "") != "fiscal"
+        or (order.document_kind or "") != DOCUMENT_KIND_FISCAL
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "ORDER_NOT_IN_FISCAL_SCOPE",
+                "message": (
+                    "Los presupuestos no se convierten en facturas fiscales. "
+                    "Emita una factura nueva desde Facturación."
+                ),
+            },
+        )
 
 
 GENERIC_CLIENT_NAMES = {"", "cliente general", "consumidor final"}
@@ -1433,7 +1448,7 @@ def request_order_invoice(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:checkout")),
 ):
-    """把内部销售单标记为待补开正单，不扣库存、不计收入。"""
+    """把税控正单标记为待开票；内部单不能再转 Facturación。"""
     order = session.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")

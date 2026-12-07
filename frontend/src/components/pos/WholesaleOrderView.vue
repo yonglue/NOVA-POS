@@ -5,6 +5,7 @@ import PosScanBar from './PosScanBar.vue';
 import PosHeader from './PosHeader.vue';
 import PosGridFooter from './PosGridFooter.vue';
 import PosClientPicker from './PosClientPicker.vue';
+import ClientFormModal from '../clients/ClientFormModal.vue';
 import PosRecallModal from './PosRecallModal.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import PosMoneyInput from './PosMoneyInput.vue';
@@ -28,6 +29,9 @@ const toastNotify = (message, type = 'success') => {
 };
 const toastTimerRef = ref(null);
 const canViewQuotations = computed(() => hasPermission('quotations:export'));
+const canEditClients = computed(
+  () => hasPermission('clients:manage') || hasPermission('clients:edit'),
+);
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -503,13 +507,82 @@ const addNewClient = (created) => {
   if (!exists) ownClients.value = [created, ...ownClients.value];
   client.value = created;
   clientPickerVisible.value = false;
-  showToast(localize("Cliente creado y seleccionado"));
+  toastNotify(localize("Cliente creado y seleccionado"));
 };
 
 defineExpose({ addNewClient });
 
 const clearClient = () => {
   client.value = null;
+};
+
+const editClientVisible = ref(false);
+const editingClient = ref({});
+const savingEditedClient = ref(false);
+
+const openEditClient = async (row) => {
+  if (!row?.id) return;
+  try {
+    // 选客列表只有精简字段；先取完整档案，避免保存时把地址/备注/额度清空。
+    const res = await apiFetch(`/api/clients/${row.id}/edit-profile`);
+    if (!res.ok) {
+      toastNotify(await readApiError(res), 'error');
+      return;
+    }
+    editingClient.value = await res.json();
+    clientPickerVisible.value = false;
+    editClientVisible.value = true;
+  } catch (e) {
+    toastNotify(localize('No se pudo abrir el cliente'), 'error');
+  }
+};
+
+const saveEditedClient = async (form) => {
+  const clientId = editingClient.value?.id;
+  if (!clientId) return;
+  const payload = {
+    ...editingClient.value,
+    ...form,
+    name: String(form.name || '').trim(),
+    client_code: String(form.client_code || '').trim(),
+    store_name: String(form.store_name || '').trim(),
+    address: String(form.address || '').trim(),
+    phone: String(form.phone || '').trim(),
+    rif_or_cedula: String(form.rif_or_cedula || '').trim().toUpperCase(),
+    notes: String(form.notes || '').trim(),
+    credit_limit: Math.max(0, Number(form.credit_limit) || 0),
+    discount_percent: Math.min(100, Math.max(0, Number(form.discount_percent) || 0)),
+    payment_terms: Math.max(0, Math.trunc(Number(form.payment_terms) || 0)),
+  };
+  if (!payload.name) {
+    toastNotify(localize('El nombre es obligatorio'), 'error');
+    return;
+  }
+  savingEditedClient.value = true;
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      toastNotify(await readApiError(res), 'error');
+      return;
+    }
+    const data = await res.json();
+    const rows = [...clientsSource.value];
+    const idx = rows.findIndex((row) => String(row.id) === String(clientId));
+    if (idx >= 0) rows.splice(idx, 1, { ...rows[idx], ...data });
+    else rows.unshift(data);
+    ownClients.value = rows;
+    if (String(client.value?.id) === String(clientId)) client.value = data;
+    editClientVisible.value = false;
+    clientPickerVisible.value = true;
+    toastNotify(localize('Cliente actualizado'));
+  } catch (e) {
+    toastNotify(localize('No se pudo actualizar el cliente'), 'error');
+  } finally {
+    savingEditedClient.value = false;
+  }
 };
 
 onMounted(async () => {
@@ -981,10 +1054,22 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :selected-client="client"
       :selected-name="client?.name || ''"
       :allow-create="true"
+      :allow-edit="canEditClients"
       :create-label="$tv('Crear este cliente')"
       @select="selectClient"
       @clear="clearClient"
       @create="(name) => emit('create-client', name)"
+      @edit="openEditClient"
+    />
+
+    <ClientFormModal
+      v-model:visible="editClientVisible"
+      mode="edit"
+      :initial="editingClient"
+      :saving="savingEditedClient"
+      @close="editClientVisible = false"
+      @request-close="editClientVisible = false"
+      @save="saveEditedClient"
     />
 
     <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">

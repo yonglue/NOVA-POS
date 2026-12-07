@@ -4,12 +4,12 @@ import json
 from datetime import datetime
 
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.deps import Actor, get_current_actor
 from app.fiscal.models import FiscalDocument, FiscalTerminal
 from app.main import app
-from app.models import Client, Order, QuotationRecord, _VENEZUELA_TZ
+from app.models import AuditLog, Client, Order, QuotationRecord, _VENEZUELA_TZ
 
 
 def _act_as(actor: Actor) -> None:
@@ -25,6 +25,8 @@ def _order(
     *,
     billing_status: str = "NOT_REQUIRED",
     client_rif: str | None = None,
+    sales_channel: str = "detal",
+    document_kind: str = "INTERNAL_SALE",
 ) -> Order:
     order = Order(
         order_no=order_no,
@@ -40,6 +42,8 @@ def _order(
         payment_status="PAID",
         billing_status=billing_status,
         client_rif=client_rif,
+        sales_channel=sales_channel,
+        document_kind=document_kind,
         created_at=datetime.now(_VENEZUELA_TZ).replace(tzinfo=None),
     )
     session.add(order)
@@ -71,6 +75,8 @@ def _seed_fiscal(session: Session) -> tuple[Order, Order, FiscalDocument, Fiscal
         10.0,
         billing_status="PENDING",
         client_rif="V-11111111",
+        sales_channel="fiscal",
+        document_kind="FISCAL_INVOICE",
     )
     other = _order(
         session,
@@ -80,6 +86,8 @@ def _seed_fiscal(session: Session) -> tuple[Order, Order, FiscalDocument, Fiscal
         20.0,
         billing_status="PENDING",
         client_rif="V-22222222",
+        sales_channel="fiscal",
+        document_kind="FISCAL_INVOICE",
     )
     own_doc = FiscalDocument(
         terminal_id=terminal.id,
@@ -333,3 +341,61 @@ def test_client_directory_masks_pii_but_invoice_profile_keeps_rif(
     assert full["phone"] == "0414-000-0000"
     assert full["address"] == "Av. Principal"
     assert full["rif_or_cedula"] == "V-12345678"
+
+
+def test_cashier_clients_edit_updates_and_audits_without_delete(
+    client: TestClient, session: Session
+):
+    """收银台可改客户资料（clients:edit），但删除仍要 clients:manage。"""
+    row = Client(
+        name="Cliente editable",
+        phone="0414-111-1111",
+        address="Av. Vieja",
+        notes="Nota original",
+        credit_limit=100,
+    )
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+
+    _act_as(
+        Actor(
+            "cajero1",
+            "cashier",
+            ["pos:access", "clients:view", "clients:edit"],
+        )
+    )
+    profile = client.get(f"/api/clients/{row.id}/edit-profile")
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["address"] == "Av. Vieja"
+    assert profile.json()["notes"] == "Nota original"
+    assert profile.json()["phone"] == "0414-111-1111"
+
+    body = {
+        "name": "Cliente editado",
+        "phone": "0414-222-2222",
+        "rif_or_cedula": "V-12345678",
+        "address": "Av. Nueva",
+        "notes": "Actualizado en caja",
+        "client_type": "Normal",
+        "discount_percent": 0,
+        "credit_limit": 100,
+        "payment_terms": 30,
+    }
+    res = client.put(f"/api/clients/{row.id}", json=body)
+    assert res.status_code == 200, res.text
+    assert res.json()["name"] == "Cliente editado"
+    assert res.json()["phone"] == "0414-222-2222"
+
+    log = session.exec(
+        select(AuditLog)
+        .where(AuditLog.action == "UPDATE_CLIENT")
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert log is not None
+    assert log.username == "cajero1"
+    assert "Cliente editable" in (log.before_json or "")
+    assert "Cliente editado" in (log.after_json or "")
+
+    # 编辑不等于管理：删除客户仍被拒绝。
+    assert client.delete(f"/api/clients/{row.id}").status_code == 403
