@@ -501,7 +501,8 @@ def list_inventory_transactions(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("parts:view")),
+    # 4.12 #18 用户拍板：流水读取恢复 transactions:history。
+    actor: Actor = Depends(RequirePermission("transactions:history")),
 ):
     from app.services.search import sql_words  # 局部导入：只有这个接口用得着
     use_regexp = session.get_bind().dialect.name == "postgresql"

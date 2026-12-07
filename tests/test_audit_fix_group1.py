@@ -32,13 +32,23 @@ def test_f3_bs_channel_without_currency_still_converts_by_rate():
 
 
 # ─────────── F4：税率入口边界 ───────────
-def test_f4_part_create_tax_rate_16_becomes_0_16(client, session):
+def test_f4_part_create_tax_rate_16_rejected(client, session):
+    # 4.12 #17 用户拍板：严格只收 0–1，>1 直接 400（不再静默 ÷100）。
     r = client.post("/api/parts/json", json={
         "oem": "F4-TAX", "name": "F4-TAX", "brand": "GENERAL", "category": "T",
         "stock": 10, "price": "10", "cost_price": "5", "tax_rate": "16",
     })
+    assert r.status_code == 400
+    assert not session.exec(select(Product).where(Product.oem == "F4-TAX")).all()
+
+
+def test_f4_part_create_tax_rate_0_16_accepted(client, session):
+    r = client.post("/api/parts/json", json={
+        "oem": "F4-TAXOK", "name": "F4-TAXOK", "brand": "GENERAL", "category": "T",
+        "stock": 10, "price": "10", "cost_price": "5", "tax_rate": "0.16",
+    })
     assert r.status_code == 200, r.text
-    part = session.exec(select(Product).where(Product.oem == "F4-TAX")).one()
+    part = session.exec(select(Product).where(Product.oem == "F4-TAXOK")).one()
     assert abs(part.tax_rate - 0.16) < 0.0001
 
 
@@ -50,8 +60,9 @@ def test_f4_part_create_tax_rate_200_rejected(client, session):
     assert r.status_code == 400
 
 
-def test_f4_checkout_normalizes_legacy_percent_rate(client, session):
-    # 直接落一条历史脏数据（16 表示 16%），结账必须按 0.16 算税而不是 /17。
+def test_f4_checkout_rejects_legacy_percent_rate(client, session):
+    # 4.12 #17 用户拍板：历史脏数据（16 表示 16%）不再静默换算，
+    # 结账直接 400，逼数据修复而不是把税额悄悄算错。
     p = Product(oem="F4-LEGACY", name="x", brand="GENERAL", stock=10,
                 price=10.0, cost_price=5.0, tax_rate=16.0)
     session.add(p)
@@ -61,10 +72,8 @@ def test_f4_checkout_normalizes_legacy_percent_rate(client, session):
         "items": [{"oem": "F4-LEGACY", "name": "x", "brand": "GENERAL",
                    "quantity": 3, "price": "10"}],
     })
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert abs(body["tax_amount_usd"] - 4.14) < 0.01, body  # 30/1.16=25.86, tax 4.14
-    assert abs(body["base_amount_usd"] - 25.86) < 0.01, body
+    assert r.status_code == 400
+    assert session.get(Product, p.id).stock == 10  # 事务回滚，库存未扣
 
 
 # ─────────── F9：IGTF 按净外币现金 + 通道一致性门禁 ───────────

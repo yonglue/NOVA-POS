@@ -116,7 +116,8 @@ def export_financial_report(
     return response
 
 
-@router.get("/api/export/transactions", dependencies=[Depends(RequirePermission("parts:view"))])
+# 4.12 #18 用户拍板：流水导出同样恢复 transactions:history。
+@router.get("/api/export/transactions", dependencies=[Depends(RequirePermission("transactions:history"))])
 def export_transactions_excel(
     q: Optional[str] = None,
     tx_type: Optional[str] = None,

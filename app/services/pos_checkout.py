@@ -557,12 +557,9 @@ def prepare_order_items(
         ))
 
         # 算税。入口（parts 创建/更新/导入）已把税率统一成 0–1 小数；
-        # 这里再防御一次历史数据里的百分号记法（16 表示 16%），并把异常值拦死。
+        # 4.12 #17 用户拍板：严格只收 0–1 —— 历史脏值（16 表示 16%）不再
+        # 静默换算，直接 400 拒结，逼数据修复而不是把税额悄悄算错。
         item_tax_rate = Decimal(str(getattr(part, "tax_rate", 0.16)))
-        if item_tax_rate.is_finite() and 1 < item_tax_rate <= 100:
-            item_tax_rate = (item_tax_rate / Decimal("100")).quantize(
-                Decimal("0.0001"), rounding=ROUND_HALF_UP
-            )
         if not item_tax_rate.is_finite() or item_tax_rate < 0 or item_tax_rate > 1:
             raise HTTPException(
                 status_code=400,

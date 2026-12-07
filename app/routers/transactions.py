@@ -67,7 +67,8 @@ def get_transactions(
     category: Optional[str] = None,
     max_amount: Optional[float] = None,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("parts:view")),
+    # 4.12 #18 用户拍板：流水读取恢复 transactions:history（不再放宽到 parts:view）。
+    actor: Actor = Depends(RequirePermission("transactions:history")),
 ):
     if not can_view_cost(actor) and (min_amount is not None or max_amount is not None):
         raise HTTPException(

@@ -58,20 +58,17 @@ def _to_decimal(value, field: str, default: str = "0") -> Decimal:
         )
 
 def _normalize_tax_rate(value: Decimal, source_label: str = "tax_rate") -> Decimal:
-    """税率入口硬边界：只接受 0–100%；>1 视为百分号记法自动 ÷100，其余 400。
+    """税率入口硬边界（审计批次1 F4 + 4.12 #17 用户拍板）：
+    严格只收 0–1 小数；>1（含百分号记法 16）直接 400，不做静默换算。
 
     服务端结账按小数税率做除法（line/(1+rate)），一旦落库成 16 而不是 0.16，
-    IVA 会被放大 16 倍（审计批次1 F4）。
+    IVA 会被放大 16 倍。
     """
-    if not value.is_finite() or value < 0 or value > 100:
+    if not value.is_finite() or value < 0 or value > 1:
         raise HTTPException(
             status_code=400,
             detail=t("PART_FIELD_INVALID", field=source_label, value=repr(str(value))),
         )
-    if value > 1:
-        normalized = (value / Decimal("100")).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
-        logger.warning("tax_rate %.4f 按百分号记法归一化为 %.4f", float(value), float(normalized))
-        return normalized
     return value.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
