@@ -130,6 +130,12 @@ const onMarginBlur = () => {
   syncMarginInput();
 };
 
+// 历史数据可能把 IVA 存成 16 而不是 0.16；下拉当前值统一按小数匹配
+const normalizedTaxRate = computed(() => {
+  const rate = Number(props.part?.tax_rate ?? 0.16);
+  return rate > 1 ? rate / 100 : rate;
+});
+
 // 多级价低于成本提示：只提示已填写的价格层，0 视为未设置
 const belowCostTiers = computed(() => {
   const cost = Number(props.part?.cost_price) || 0;
@@ -396,13 +402,14 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         />
         <div class="col-span-2">
           <BaseSelect
-            v-model.number="part.tax_rate"
+            :model-value="normalizedTaxRate"
             :label="tExt.labelTaxRate"
             :options="[
               { label: tExt.taxRateStd, value: 0.16 },
               { label: tExt.taxRateReduced, value: 0.08 },
               { label: tExt.taxRateExempt, value: 0 },
             ]"
+            @update:model-value="(value) => (part.tax_rate = value)"
           />
         </div>
       </div>
