@@ -117,8 +117,14 @@ try {
         $queue = Find-ThermalQueue
         if (-not $queue -and $config.PSObject.Properties.Name -contains "relayPrinter" -and $config.relayPrinter) {
             # 升级时打印机暂时离线/改名，不拿旧队列名强行失败；优先复用上次探测结果。
-            $queue = Get-Printer -Name $config.relayPrinter -ErrorAction SilentlyContinue
-            if ($queue) { Write-Line "OK: 复用已配置的打印队列 $($queue.Name)" }
+            # 但旧配置可能来自客户端，必须排除 NOVA_RELAY_* 和 \\ 网络端口，避免把中继指回自己。
+            $reuse = Get-Printer -Name $config.relayPrinter -ErrorAction SilentlyContinue
+            if ($reuse -and $reuse.PortName -and
+                ($reuse.PortName -notmatch '^NOVA_RELAY_') -and
+                ($reuse.PortName -notmatch '^\\\\')) {
+                $queue = $reuse
+                Write-Line "OK: 复用已配置的打印队列 $($queue.Name)"
+            }
         }
         if (-not $queue) {
             Write-Line "ERROR: 本机没有找到热敏打印队列（期望名字含 PrinterPOS-80 / POS / thermal / 80mm）"

@@ -29,6 +29,15 @@ function Report([string]$Level, [string]$Name, [string]$Message) {
     }
 }
 
+function Report-Summary([string]$Level, [string]$Message) {
+    # 汇总只进 Checks，不再追加到 Errors；否则 errors 数组会自己多出一条 summary。
+    $script:Checks += [pscustomobject]@{ level = $Level; check = "summary"; message = $Message }
+    if (-not $Quiet) {
+        $color = switch ($Level) { "OK" { "Green" } "WARN" { "Yellow" } default { "Red" } }
+        Write-Host ("{0,-5} summary - {1}" -f $Level, $Message) -ForegroundColor $color
+    }
+}
+
 function Read-Config {
     if (-not (Test-Path -LiteralPath $ConfigPath)) { return [pscustomobject]@{} }
     try { return (Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json) } catch { return [pscustomobject]@{} }
@@ -136,11 +145,7 @@ if ($script:Errors.Count -gt 0) {
     $summaryLevel = "ERROR"
     $summary = "ERROR: 打印链路自检发现 {0} 个问题" -f $script:Errors.Count
 }
-Report $summaryLevel "summary" $summary
-
-foreach ($line in @($script:Errors)) {
-    $script:Checks += [pscustomobject]@{ level = "ERROR"; check = "detail"; message = $line }
-}
+Report-Summary $summaryLevel $summary
 
 if ($LogPath) {
     try {
