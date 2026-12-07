@@ -80,6 +80,7 @@ import BaseTable from "../ui/BaseTable.vue";
 import AppButton from "../ui/AppButton.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatMoney } from "../../utils/money";
+import { isDesktopShell, presentPdf } from "../../utils/print/pdf";
 import { localize, useI18n } from "../../composables/useI18n";
 
 const props = defineProps({
@@ -180,19 +181,14 @@ async function printOrder() {
   if (!props.orderId || printing.value) return;
   printing.value = true;
   errorText.value = "";
-  const win = window.open("", "_blank");
+  // 桌面壳不能 window.open；浏览器里先同步开空白页保住用户手势
+  const win = isDesktopShell() ? null : window.open("", "_blank");
   try {
     const copy = showFinances.value ? "full" : "receipt";
     const res = await apiFetch(`/api/purchase-orders/${props.orderId}/pdf?copy=${copy}`);
     if (!res.ok) throw new Error(await readApiError(res));
     const url = URL.createObjectURL(await res.blob());
-    if (win) win.location.href = url;
-    else {
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `PO_${props.orderId}.pdf`;
-      link.click();
-    }
+    presentPdf(url, { filename: `PO_${props.orderId}.pdf`, win });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (e) {
     if (win) win.close();

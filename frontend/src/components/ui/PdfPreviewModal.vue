@@ -9,6 +9,7 @@ import { Printer, Download } from "lucide-vue-next";
 import BaseModal from "./BaseModal.vue";
 import AppButton from "./AppButton.vue";
 import { localize } from "../../composables/useI18n";
+import { printPdfInDesktop } from "../../utils/print/pdf";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -37,7 +38,9 @@ const print = () => {
     frame?.contentWindow?.focus();
     frame?.contentWindow?.print();
   } catch (_) {
-    if (props.src) window.open(props.src, "_blank");
+    if (!props.src) return;
+    if (isEmbeddedShell.value) printPdfInDesktop(props.src);
+    else window.open(props.src, "_blank");
   }
 };
 

@@ -397,6 +397,7 @@ import PosShiftHistory from "./PosShiftHistory.vue";
 import { Banknote, CreditCard, DollarSign, FileText, Fingerprint, Smartphone } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../../utils/money";
+import { isDesktopShell, presentPdf } from "../../utils/print/pdf";
 import { getLanguage, localize, localizeTemplate } from "../../composables/useI18n";
 import {
   SHIFT_CHANNELS as CHANNEL_DEFS,
@@ -687,18 +688,13 @@ async function printPdf(shiftId) {
   if (!shiftId || printing.value) return;
   printing.value = true;
   errorText.value = "";
-  const win = window.open("", "_blank");
+  // 桌面壳不能 window.open；浏览器里先同步开空白页保住用户手势
+  const win = isDesktopShell() ? null : window.open("", "_blank");
   try {
     const res = await apiFetch(`/api/pos/shift-records/${shiftId}/pdf`);
     if (!res.ok) throw new Error(await readApiError(res));
     const url = URL.createObjectURL(await res.blob());
-    if (win) win.location.href = url;
-    else {
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `cierre_caja_${shiftId}.pdf`;
-      link.click();
-    }
+    presentPdf(url, { filename: `cierre_caja_${shiftId}.pdf`, win });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (e) {
     if (win) win.close();
