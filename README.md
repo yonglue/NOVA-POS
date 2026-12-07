@@ -83,10 +83,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 
 输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
 
-4.12.1 Windows 产物（构建后回填 SHA256）：
+4.12.1 Windows 产物（`v4.12.1` / `a95287e`，构建 run [47888539587](https://github.com/yonglue/TOS-ERP/actions/runs/47888539587)）：
 
-- `NovaPOS_Setup_4.12.1.exe`（正式安装包，注册 NSSM 服务）
-- `NovaPOS_4.12.1_portable_x64.zip`（PyInstaller onedir 便携版；免安装、不注册服务，仍需 PostgreSQL/.env/License，仅用于测试、排障和应急，不作为客户正式部署）
+- `NovaPOS_Setup_4.12.1.exe`（约 404 MB，正式安装包，注册 NSSM 服务；SHA256 `98634AE3D71D7EDC575FD9D8D3C5EE4A060B6C0A93C485F5F387EC39EDA17D0E`）
+- `NovaPOS_4.12.1_portable_x64.zip`（约 60 MB，PyInstaller onedir 便携版；免安装、不注册服务，仍需 PostgreSQL/.env/License，仅用于测试、排障和应急，不作为客户正式部署；SHA256 `061EF15504EEA9A1998A888C08A101FECAB62905230208B78F1BEB5346DA10EA`）
 
 ## 目录
 

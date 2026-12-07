@@ -18,7 +18,8 @@
 - **防漂移**：前端支持 `?t=caja1` / `?caja=caja1` 固定终端号并写回 `localStorage["novapos_terminal_id"]`；每台收银机应使用固定快捷方式，一台机器只用一个终端号。
 - **边界**：认领只允许同一操作员，不能跨收银员认领；但共用账号时仍可互相改绑，必须坚持一收银员一账号。POS 开班弹窗尚未显示认领入口，现场需到 `Cierre de Caja` 操作。
 - **测试**：新增 `tests/test_shift_terminal_reclaim.py` 3 条（漂移提示→认领→恢复、无班 404、无终端头 400）；`tests/test_shift_lifecycle.py` 改为字段断言。`00388dc` 的 CI `47873393837`、E2E `47873394123` 均成功。
-- **Windows 包**：4.12.1 安装包由 `windows-build.yml` 构建后回填 run、文件名与 SHA256。
+- **Windows 包**：4.12.1 由 `windows-build.yml` 在 tag `v4.12.1` / `a95287e` 构建，run `47888539587` 成功。`NovaPOS_Setup_4.12.1.exe` 约 404 MB，SHA256 `98634AE3D71D7EDC575FD9D8D3C5EE4A060B6C0A93C485F5F387EC39EDA17D0E`；便携版 `NovaPOS_4.12.1_portable_x64.zip` 约 60 MB，SHA256 `061EF15504EEA9A1998A888C08A101FECAB62905230208B78F1BEB5346DA10EA`。4.12.0 旧包基于 `b4ce752`，不含本次终端号修复。
+- **CI**：4.12.1 发布提交 `a95287e` 的 CI `47885554209`、E2E `47885554262` 均成功；本地 `tests/test_shift_terminal_reclaim.py` 3 passed，前端 `npm run build` 通过。
 
 ## 2026-12-07（4.12.0：主页今日口径、退款冲正、审计红线与 Windows 交付包）
 

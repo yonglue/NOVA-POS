@@ -31,7 +31,7 @@
 - 4.12.0 审计红线：税控 UNKNOWN 禁止自动重发、failover 保留 FAILED 记录、关班差异 >0.01 强制管理员密码/员工条码、流水恢复 `transactions:history`、`tax_rate` 严格 0–1、孤儿 `INTERNAL_SALE+PENDING` 迁移重置。
 - 4.12.1 终端号漂移修复：同一操作员在另一终端有 OPEN 抽屉时返回 `other_terminal`，钱箱页可认领并写 `SHIFT_TERMINAL_RECLAIM`；`?t=caja1` 固定终端号；无迁移。
 - 本地开发目录已完成 A 阶段清理：旧 `dist/`、`build/` 已删除，仓库约 784M；`.venv`、`node_modules`、`backups/`、`uploads/` 保留。
-- Windows 4.12.1 安装包由 GitHub Actions `windows-build.yml` 构建；run、文件名和 SHA256 待构建后回填。4.12.0 旧包基于 `b4ce752`，不包含终端号漂移修复，不得复用。
+- Windows 4.12.1 安装包已由 GitHub Actions `windows-build.yml`（tag `v4.12.1` / `a95287e`，run `47888539587`）构建：`NovaPOS_Setup_4.12.1.exe` 约 404 MB，SHA256 `98634AE3D71D7EDC575FD9D8D3C5EE4A060B6C0A93C485F5F387EC39EDA17D0E`；便携版 `NovaPOS_4.12.1_portable_x64.zip` 约 60 MB，SHA256 `061EF15504EEA9A1998A888C08A101FECAB62905230208B78F1BEB5346DA10EA`。4.12.0 旧包基于 `b4ce752`，不包含终端号漂移修复，不得复用。
 
 业务侧仍待补（不要伪造）：
 - 正式账套当前没有真实采购单和供应商 RIF，Libro de Compras 仍为 0 行；录入时必须使用真实发票号/日期、供应商 RIF、数量、不含税单价、整单 IVA 和实际 IGTF。
