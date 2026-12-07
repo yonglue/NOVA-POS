@@ -35,7 +35,7 @@ dist\NovaPOS\NovaPOS.exe        # onedir
 deploy\build_setup\NovaPOS_Setup_4.12.2.exe
 ```
 
-也可以用 `scripts/build_windows.ps1` 串起来。4.12.2 由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` 构建，run 与 SHA256 待构建后回填。
+也可以用 `scripts/build_windows.ps1` 串起来。4.12.2 由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功；CI `47905084198`、E2E `47905084190` 均成功。
 
 ## 安装后验收
 
@@ -53,7 +53,7 @@ deploy\build_setup\NovaPOS_Setup_4.12.2.exe
 
 `dist/NovaPOS/` + `deploy/`（含 `nssm.exe`）+ `docs/deploy-guide.md` + `scripts/get_machine_id.ps1` + `assets/fonts/NotoSans-*.ttf`。
 
-4.12.2 客户交付至少带：`NovaPOS_Setup_4.12.2.exe`、`SHA256SUMS.txt`（SHA256 待构建后回填）；便携版 `NovaPOS_4.12.2_portable_x64.zip` 只在测试/排障/应急时给，不作为正式部署。4.12.1 的 `NovaPOS_Setup_4.12.1.exe`（SHA256 `98634AE3D71D7EDC575FD9D8D3C5EE4A060B6C0A93C485F5F387EC39EDA17D0E`）保留为历史包，不含打印角色安装器。
+4.12.2 客户交付至少带：`NovaPOS_Setup_4.12.2.exe`（SHA256 `64E57DF8BA90EF58CC980C40AF6F414E34559299BE60580A02D086EE29E41AA2`）、`SHA256SUMS.txt`；便携版 `NovaPOS_4.12.2_portable_x64.zip`（SHA256 `8B343A1BD0EF694219C1EE4CD63489568D064036F31D565ACEA09C35AA8246DC`）只在测试/排障/应急时给，不作为正式部署。4.12.1 的 `NovaPOS_Setup_4.12.1.exe`（SHA256 `98634AE3D71D7EDC575FD9D8D3C5EE4A060B6C0A93C485F5F387EC39EDA17D0E`）保留为历史包，不含打印角色安装器。
 
 `license.json` 按客户机器码单独签发，不放进通用包。
 

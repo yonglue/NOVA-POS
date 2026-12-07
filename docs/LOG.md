@@ -12,7 +12,7 @@
 
 ## 2026-12-07（4.12.2：打印代理多机共用与安装器角色配置）
 
-- **版本与提交**：`1a78f7a` 发布提交（主体 `02ffc72` + 后续安全修复），版本统一升到 `4.12.2`（后端、前端、安装器）；无数据库迁移，Alembic HEAD 仍为 `ab12cd34ef56`。本地分支 `4.12.0-branding` 以 fast-forward 推送到 `main`。
+- **版本与提交**：`5cc1091` 发布提交（主体 `02ffc72` + 安全修复 `1a78f7a` + Inno 修正 `5cc1091`），版本统一升到 `4.12.2`（后端、前端、安装器）；无数据库迁移，Alembic HEAD 仍为 `ab12cd34ef56`。本地分支 `4.12.0-branding` 以 fast-forward 推送到 `main`。
 - **打印代理**：`7f64168` 增加 TCP 9100 RAW 中继（`relay.js`）与客户端队列脚本；主机只绑定本机 USB 队列，客户端仍各跑一份 `agent.js`，前端固定连 `ws://127.0.0.1:8899`。`8cb7f16` 把角色配置、自启动、自检接入安装器；`71d435c` 让向导页写主机 IP 文件时检查返回值。
 - **安装器加固（`02ffc72`，7 文件 +69/−27）**：
   - `deploy/NovaPOS.iss`：`printerhost` 去掉 `checkedonce`，默认不勾选，避免新客户机默认被当成打印主机；客户端 `[Run]` 固定 `-Role client`，不再跑 `auto`；客户端 IP 页必填并校验 IPv4；写 `{tmp}\novapos-print-host.txt` 失败直接阻止安装；打印页文案改为“主机勾选后不出现，客户端必须填 IP”。
@@ -20,10 +20,11 @@
   - `print-agent/windows/setup-network-printer.ps1`：新增 `Resolve-PrinterDriver`，依次尝试英文 `Generic / Text Only`、西语 `Genérico / Solo texto` 及 Generic/Text 驱动。
   - `print-agent/windows/doctor.ps1`：修复错误明细重复追加导致 `$script:Errors` 自增长。
   - 后续 `1a78f7a`（2 文件 +18/−7）：主机复用旧 `relayPrinter` 时也排除 `NOVA_RELAY_*`/`\\` 端口，避免中继指回自己；`doctor.ps1` 的汇总行改走独立 `Report-Summary`，不再把 summary 塞进 `Errors`。
+  - `5cc1091`（1 文件 +2/−2）：修正 `GetDoctorIssues` 拼消息时行首 `#13#10` 被 ISPP 当成预处理指令的问题；首次 Windows 构建 `47903861554` 因此失败，修正后重建成功。
 - **升级保护**：安装器升级前备份并在装完还原 `agent.config.json`；主机 `relayEnabled=true`、`relayPrinter` 不被覆盖；客户端必须重填主机 IP，避免旧队列指向旧主机。
 - **边界**：4.12.2 尚未在 Windows PowerShell 5.1 实机执行，脚本只做静态审查；最终验收需新机安装后看主机 8899+9100 监听、客户端 `POS-80` 端口 `NOVA_RELAY_9100`、`instance\print_diag.json` 的 `doctor.passed=true`。三台现役机不重装，本包用于以后新机。
-- **CI**：待 4.12.2 发布提交跑绿后回填。
-- **Windows 包**：待 `v4.12.2` tag 构建后回填 run、文件大小与 SHA256。
+- **CI**：4.12.2 发布提交 `5cc1091` 的 CI `47905084198`、E2E `47905084190` 均成功；本地 `pytest tests/ -q` 为 917 passed / 11 skipped，前端 `npm run build` 通过。
+- **Windows 包**：4.12.2 由 `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功。`NovaPOS_Setup_4.12.2.exe` 约 404 MB，SHA256 `64E57DF8BA90EF58CC980C40AF6F414E34559299BE60580A02D086EE29E41AA2`；便携版 `NovaPOS_4.12.2_portable_x64.zip` 约 60 MB，SHA256 `8B343A1BD0EF694219C1EE4CD63489568D064036F31D565ACEA09C35AA8246DC`。安装器 ProductVersion 已核对为 `4.12.2`。
 
 ## 2026-12-07（4.12.1：终端号漂移导致「已开班却被要求开班」）
 

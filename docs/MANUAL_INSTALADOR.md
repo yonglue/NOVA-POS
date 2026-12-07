@@ -8,10 +8,10 @@
 2. 先构建前端和 `dist\NovaPOS`，再跑 `deploy\build_setup.bat` 出安装器；只跑 Inno 不会更新后端 exe。
 3. 构建产物至少保留安装器、`SHA256SUMS.txt` 和便携版；打包后**不要**手动改安装目录里的任何文件。
 
-4.12.2 参考产物：
+4.12.2 参考产物（tag `v4.12.2` / `5cc1091`，build run `47904956089`）：
 
-- `NovaPOS_Setup_4.12.2.exe`：正式安装包，注册 `NovaPOS-Backend` 服务；新增打印主机/客户端角色选择与安装后自检。
-- `NovaPOS_4.12.2_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务；仍需 PostgreSQL、`.env` 和 License，只用于测试、排障、应急，不作为客户正式部署。
+- `NovaPOS_Setup_4.12.2.exe`：正式安装包，注册 `NovaPOS-Backend` 服务；新增打印主机/客户端角色选择与安装后自检。SHA256 `64E57DF8BA90EF58CC980C40AF6F414E34559299BE60580A02D086EE29E41AA2`。
+- `NovaPOS_4.12.2_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务；仍需 PostgreSQL、`.env` 和 License，只用于测试、排障、应急，不作为客户正式部署。SHA256 `8B343A1BD0EF694219C1EE4CD63489568D064036F31D565ACEA09C35AA8246DC`。
 
 ## 2. 全新装机
 

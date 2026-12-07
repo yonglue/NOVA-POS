@@ -6,13 +6,13 @@
 >
 > 当前版本：`4.12.2`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
-> 当前主分支：`main`，基线 `1a78f7a`（4.12.1 基线 `a95287e` + 打印角色安装器加固）
+> 当前主分支：`main`，4.12.2 发布 tag `v4.12.2` → `5cc1091`（4.12.1 基线 `a95287e` + 打印角色安装器加固）
 >
 > 4.12.0 发布 PR：[#18](https://github.com/yonglue/TOS-ERP/pull/18)，合并提交 `9973471`；后续审计修复 `e664abe`、`b4ce752`
 >
 > 4.12.1 修复 `00388dc`：终端号漂移导致「已开班却被要求开班」；新增钱箱认领和 `?t=caja1` 固定终端号。
 >
-> 4.12.2 修复 `1a78f7a`：安装器新增打印主机/客户端角色选择与安装后自检；主机升级保留 `agent.config.json`，客户端必须重填主机 IP。
+> 4.12.2 发布 `5cc1091`：安装器新增打印主机/客户端角色选择与安装后自检；主机升级保留 `agent.config.json`，客户端必须重填主机 IP；修正 Inno 行首 `#13` 预处理冲突。
 
 ## 技术栈
 
@@ -85,12 +85,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 
 输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
 
-4.12.2 Windows 包由 `windows-build.yml` 在 tag `v4.12.2` / `1a78f7a` 构建；GitHub Actions 恢复后回填 run、文件大小与 SHA256。下面的 4.12.1 产物是历史包，不含打印角色安装器。
+4.12.2 Windows 产物（`v4.12.2` / `5cc1091`，构建 run [47904956089](https://github.com/yonglue/TOS-ERP/actions/runs/47904956089)，CI `47905084198`、E2E `47905084190`）：
 
-4.12.1 Windows 产物（`v4.12.1` / `a95287e`，构建 run [47888539587](https://github.com/yonglue/TOS-ERP/actions/runs/47888539587)）：
+- `setup/NovaPOS_Setup_4.12.2.exe`（约 404 MB，正式安装包，注册 NSSM 服务；SHA256 `64E57DF8BA90EF58CC980C40AF6F414E34559299BE60580A02D086EE29E41AA2`）
+- `NovaPOS_4.12.2_portable_x64.zip`（约 60 MB，PyInstaller onedir 便携版；免安装、不注册服务，仍需 PostgreSQL/.env/License，仅用于测试、排障和应急，不作为客户正式部署；SHA256 `8B343A1BD0EF694219C1EE4CD63489568D064036F31D565ACEA09C35AA8246DC`）
+- 双语手册 24 页、纯西语手册 17 页、`BUILD_INFO.txt`、`SHA256SUMS.txt` 随包交付。
 
-- `NovaPOS_Setup_4.12.1.exe`（约 404 MB，正式安装包，注册 NSSM 服务；SHA256 `98634AE3D71D7EDC575FD9D8D3C5EE4A060B6C0A93C485F5F387EC39EDA17D0E`）
-- `NovaPOS_4.12.1_portable_x64.zip`（约 60 MB，PyInstaller onedir 便携版；免安装、不注册服务，仍需 PostgreSQL/.env/License，仅用于测试、排障和应急，不作为客户正式部署；SHA256 `061EF15504EEA9A1998A888C08A101FECAB62905230208B78F1BEB5346DA10EA`）
+4.12.1 历史包（`v4.12.1` / `a95287e`，run [47888539587](https://github.com/yonglue/TOS-ERP/actions/runs/47888539587)）：`NovaPOS_Setup_4.12.1.exe` SHA256 `98634AE3D71D7EDC575FD9D8D3C5EE4A060B6C0A93C485F5F387EC39EDA17D0E`；不含打印角色安装器，不得复用。
 
 ## 目录
 
