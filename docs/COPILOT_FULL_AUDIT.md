@@ -1,6 +1,6 @@
 # TOS ERP — Copilot 全量审计手册
 
-> 适用版本：`4.11.2`（2026-12-04）
+> 适用版本：`4.12.0`（2026-12-07）
 >
 > 用途：把本文件作为 VS Code Copilot Chat 的上下文，让 Copilot 对 TOS ERP 做**全量代码审查、安全审计、业务一致性核对和回归测试建议**，而不是只做局部补全。
 >
@@ -459,7 +459,7 @@ F. 一段“本轮不建议改”的清单，避免过度重构。
 
 ## 12. 人工验收清单
 
-> 截至 2026-12-04：自动回归 `721 passed / 4 skipped`、前端 build、主 E2E `75 passed`、报表 E2E `7 passed` 已通过；下面人工项仍需逐项勾选，自动测试不能代替现场验收。
+> 截至 2026-12-07（4.12.0）：本地 SQLite `914 passed / 11 skipped`、PostgreSQL `922 passed / 3 skipped`、主 E2E `83 passed`、smoke `9 passed`、报表 E2E `7 passed` 已通过；下面人工项仍需逐项勾选，自动测试不能代替现场验收。
 
 - [ ] `pytest` 全量通过；新增测试覆盖审计、重置、收款、标签。
 - [ ] `npm run build` 通过。

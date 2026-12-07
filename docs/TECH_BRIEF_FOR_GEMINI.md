@@ -1,8 +1,8 @@
 # TOS ERP — 技术上下文简报（给 Gemini）
 
-最后更新：2026-12-04
-代码版本：`4.11.2`  
-仓库：`github.com/yonglue/TOS-ERP`，主分支 `main`
+最后更新：2026-12-07
+代码版本：`4.12.0`
+仓库：`github.com/yonglue/TOS-ERP`，主分支 `main`（基线 `b4ce752`）
 
 ## 1. 产品是什么
 
@@ -27,7 +27,7 @@
 | 前端 | Vue 3.5、Vite 8、Tailwind CSS 4、reka-ui、ECharts 6、lucide-vue-next |
 | 后端 | FastAPI 0.143、SQLModel 0.0.48、SQLAlchemy 2.1、Pydantic 2.14 |
 | 数据库 | PostgreSQL 16；开发兼容 SQLite，但 SQL 必须跨方言 |
-| 迁移 | Alembic，当前 81 个版本，HEAD `e7f1a2b3c4d5` |
+| 迁移 | Alembic，当前 95 个版本，BASE `8d4738dec4d2`，HEAD `ab12cd34ef56` |
 | 桌面壳 | pywebview + PyInstaller onedir |
 | Windows 服务 | NSSM |
 | 授权 | RSA-4096 PSS SHA-256 + 机器指纹 |
@@ -49,7 +49,7 @@ Vue 3 SPA
 - `app/schemas.py`：请求体契约。
 - `app/plugins/`：插件注册；当前 FMCG 钱包前端已下线，后端 wallet 路由保留但未挂载。
 - 前端没有 Vue Router；页面切换用 `App.vue` 的 `activeTab`，桌面组件与 `frontend/src/mobile/` 移动视图共用业务 API。
-- 当前 OpenAPI 共 195 个路径，27 个后端 router 文件（2026-12-04 实测）。
+- 当前 OpenAPI 以运行后的 `/openapi.json` 为准；本轮未固定路径数。
 
 ## 4. 核心数据模型
 

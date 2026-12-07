@@ -1,13 +1,28 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-05
+最后核对：2026-12-07
 
 ## 当前版本
-- 后端 `4.11.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 的 version 已对齐为 `4.11.4`（本轮只改后端与安装器，前端产物未重建）
+- 后端 `4.12.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.0`
+- Alembic HEAD `ab12cd34ef56`，共 95 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-07（4.12.0：主页今日口径、退款冲正、审计红线与 Windows 交付包）
+
+- **版本与提交**：`main` 基线 `b4ce752`；PR #18 合并提交 `9973471`，后续审计修复 `e664abe`、`b4ce752`。后端、前端、安装器统一 `4.12.0`。
+- **主页**：`2cda251` 将 Dashboard KPI 改为 `America/Caracas` 当天（请求 `start_date=end_date=今天`），趋势图保留近 7 天并标注 `Últimos 7 días`。
+- **退款**：`d3ba614` 修复整单退款在利润汇总与今日净销售中双重扣减；退款仍按实际渠道和班次落账。
+- **CI/E2E**：修复 Alembic schema 漂移、PostgreSQL 测试 `TRUNCATE` 等锁、前端 ECharts 未使用特性导致 bundle 超限；6 个独立 spec 从主套件隔离，`global-setup` 统一开班，修复四档客户/报表导出/F8 角标/收银员 POS 模式选择器漂移，以及工资档案与员工页对 computed 直接 `.find` 的报错。最终本地主 E2E 83 passed、smoke 9 passed、reportes 7 passed；GitHub PR #18 的 Frontend、Backend、Playwright 全绿。
+- **审计红线（`e664abe`）**：#1/#2 Agent 连接错误归 `UNKNOWN` 且 `retryable=False`，禁止自动重试/切机重打；#3 failover 新建第二张单据，主机 `FAILED` 记录保留并记 `FISCAL_FAILOVER`；#4 关班差异 >0.01 必须管理员密码/员工条码真实授权，自由文本 `authorized_by` 不再放行；#5 CAS 编辑目标库存非负；#6 `Activo=No` 不能归档有库存商品；#8 终端探测同步 `last_invoice_no` 前记 `FISCAL_SEQUENCE_GAP`；#11 同操作员同营业日 ≥3 终端开班写 `SHIFT_MULTI_TERMINAL_WARNING`；#15 Anular 反冲先 `FOR UPDATE` 锁行。
+- **用户拍板（`b4ce752`）**：#10 旧 `INTERNAL_SALE + PENDING` 孤儿单重置为 `NOT_REQUIRED`；#17 `tax_rate` 严格只收 `0–1`，`>1` 直接 400（CSV 导入的 `IVA (%)` 列仍保留百分号换算）；#18 流水读取/导出恢复要求 `transactions:history`。
+- **迁移**：`d9e0f1a2b3c4` 清理 schema 漂移；`a1b2c3d4e5f6`（revision `ab12cd34ef56`）只重置孤儿 `INTERNAL_SALE + PENDING`，不动 `FISCAL_INVOICE + PENDING`。当前 HEAD `ab12cd34ef56`，95 个迁移。本地业务库已从 `b8c9d0e1f2a3` 升到 `ab12cd34ef56`，`alembic check` 无漂移；升级前备份在 `DB_Backups/tos_erp_20261207_pre_ab12cd34ef56.dump`。
+- **测试**：本地 SQLite 914 passed / 11 skipped；PostgreSQL 922 passed / 3 skipped；装机冒烟通过。
+- **Windows 包**：`windows-build.yml` 在 `main@b4ce752` 构建，run `47848056076` 成功。`NovaPOS_Setup_4.12.0.exe` 约 404 MB，SHA256 `5B5DE81A5C431D929BA673CD03666EA923A93F94D6B11A3E490B5075C6FEF143`；便携版 `NovaPOS_4.12.0_portable_x64.zip` 约 60 MB。便携版不注册服务，仍需 PostgreSQL/.env/License，仅用于测试、排障和应急，不是客户正式部署。
+- **客户机安装**：首次安装因 `postgres` 密码认证失败中断；根因是安装器需要现有 PostgreSQL 超级用户密码，不是安装包损坏。已在管理员 PowerShell 中临时将 `pg_hba.conf` 回环行改为 `trust`、重置 `postgres` 密码、恢复 `scram-sha-256`。客户机无真实业务/税控数据，确认后执行 `DROP DATABASE tos_erp WITH (FORCE)` 并由安装器重建；有真实税控发票时禁止此操作，必须走保留数据升级或备份恢复。
+- **客户手册**：`docs/MANUAL_CLIENTE.md` 更新到 4.12.0 口径，补充先开班再销售、退货必须管理员密码、关班盲点/差异真实授权、五种收款渠道、商品归档边界和可选税控开票流程；生成西语客户版 PDF，供门店交付。
 
 ## 2026-12-05（4.11.4：客户机首装由客户自设账号 + 随机 superadmin 救场）
 

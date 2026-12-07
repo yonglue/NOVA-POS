@@ -50,10 +50,11 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ## 数据库迁移
 
-- 单链 **84 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `a7c1e9f2b6d4`
+- 单链 **95 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `ab12cd34ef56`
 - 历史 revision 不得改名或改编号；只在 head 后追加
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
+- 4.12.0：`d9e0f1a2b3c4` 补 `cash_daily_settlements.created_at` 非空、`cashregistersession.handover_from_id` 外键和两个模型索引；`ab12cd34ef56` 只把旧 `INTERNAL_SALE + PENDING` 孤儿单重置为 `NOT_REQUIRED`，`downgrade` 不回写
 
 ## 授权
 

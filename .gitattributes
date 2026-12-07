@@ -1,0 +1,2 @@
+# Los PDF del manual son artefactos generados: evita diffs de texto y ruido de whitespace.
+*.pdf binary

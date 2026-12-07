@@ -2,20 +2,20 @@
 
 面向委内瑞拉市场的**行业通用**零售与批发 ERP。桌面端、移动端 Web、POS 开单/收款、库存、采购、客户欠款、财务、报表、权限和 License 授权共用一套代码。
 
-> 文档最后核对：2026-12-04
+> 文档最后核对：2026-12-07
 >
-> 当前版本：`4.11.2`（`app/__init__.py`，也是 `/api/health` 返回值）
+> 当前版本：`4.12.0`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
-> 当前主分支：`main`
+> 当前主分支：`main`，基线 `b4ce752`（PR #18 merge `9973471` + 审计修复）
 >
-> 4.11.1 发布 PR：[#9](https://github.com/yonglue/TOS-ERP/pull/9)（merge commit `e92b1d1`）；4.11.2 为同分支后续修复（打印焦点、关账两阶段、班次审计），未单独开 PR
+> 4.12.0 发布 PR：[#18](https://github.com/yonglue/TOS-ERP/pull/18)，合并提交 `9973471`；后续审计修复 `e664abe`、`b4ce752`
 
 ## 技术栈
 
 - 前端：Vue 3 + Vite + Tailwind CSS v4 + reka-ui + ECharts + lucide-vue-next
 - 后端：FastAPI + SQLModel + Pydantic
 - 数据库：PostgreSQL 16（开发环境也支持 SQLite，SQL 必须跨方言）
-- 迁移：Alembic；当前 84 个版本，BASE `8d4738dec4d2`，HEAD `a7c1e9f2b6d4`
+- 迁移：Alembic；当前 95 个版本，BASE `8d4738dec4d2`，HEAD `ab12cd34ef56`
 - 桌面端：pywebview + PyInstaller（onedir）
 - Windows 服务：NSSM 注册 `NovaPOS-Backend`
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）
@@ -80,6 +80,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 ```
 
 输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
+
+4.12.0 已构建的 Windows 产物：
+
+- `NovaPOS_Setup_4.12.0.exe`（约 404 MB，正式安装包，注册 NSSM 服务）
+- `NovaPOS_4.12.0_portable_x64.zip`（约 60 MB，PyInstaller onedir 便携版；免安装、不注册服务，仍需 PostgreSQL/.env/License，仅用于测试、排障和应急，不作为客户正式部署）
 
 ## 目录
 

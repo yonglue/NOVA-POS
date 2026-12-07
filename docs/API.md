@@ -1,6 +1,6 @@
 # API — 接口分组与鉴权
 
-最后核对：2026-12-05（v4.11.4：首装标记优先 + 随机 superadmin；v4.11.3：商品库存 CAS、流水幂等、IGTF 净现金税基、权限收口；其余条目沿用 2026-11-21 的 `include_router` 对照基线）
+最后核对：2026-12-07（v4.12.0：主页今日口径、退款冲正、税控/关班审计红线、流水权限；v4.11.4：首装标记优先 + 随机 superadmin；v4.11.3：商品库存 CAS、流水幂等、IGTF 净现金税基、权限收口；其余条目沿用 2026-11-21 的 `include_router` 对照基线）
 
 ## 员工档案（`/api/staff`，`users:manage`）
 
@@ -18,7 +18,7 @@
 
 所有 `/api/*`（登录、初始化、License 状态、健康检查等公开端点除外）都需要 `Authorization: Bearer <token>`。权限用 `RequirePermission("...")` / `get_current_actor` 实现；常见权限：
 
-`pos:access`、`pos:discount`、`pos:price_override`、`parts:view`、`parts:manage`、`parts:import`、`clients:view`、`procurement:view`、`quotations:export`、`financial:view`、`shift:report`、`users:manage`、`settings:manage`、`db:maintenance`、`data:cost_view`、`data:profit_view`。
+`pos:access`、`pos:discount`、`pos:price_override`、`parts:view`、`parts:manage`、`parts:import`、`transactions:history`、`clients:view`、`procurement:view`、`quotations:export`、`financial:view`、`shift:report`、`users:manage`、`settings:manage`、`db:maintenance`、`data:cost_view`、`data:profit_view`。
 
 `pos:discount` 管客户折扣覆盖与低于成本授权；手工改价单独使用 `pos:price_override`，只发给需要授权的管理员/店长。超级管理员天然拥有全部权限。
 
@@ -54,7 +54,7 @@
 | POST | `/api/pos/shifts/open` | 显式开班；每个收银员最多一个 OPEN，各人钱箱独立 |
 | POST | `/api/pos/shifts/current/opening-float` | 补录/修改期初备用金；补录后清除 `opening_float_pending` |
 | GET/POST | `/api/pos/shifts/current/movements` | 班次现金存入/取出 |
-| POST | `/api/pos/shifts/current/close` | 关班：后端重算理论账、写实盘、差异授权、锁定；备用金待补时 409 |
+| POST | `/api/pos/shifts/current/close` | 关班：后端重算理论账、写实盘、差异授权、锁定；差异 >0.01 时需 `auth_mode` + `authorization`（管理员密码或员工条码），备用金待补时 409 |
 | GET | `/api/pos/day-close?date=` | 按营业日（`opened_at` 日期）汇总各班次；有 OPEN 时返回待处理状态，不生成文件 |
 | POST | `/api/pos/day-close?date=` | 生成日汇总 ACTA；需 `shift:manage`，当天仍有 OPEN 或无已关班次时 409，写 `DAILY_CLOSE` 审计 |
 | GET | `/api/pos/day-close/pdf?date=` | 日汇总 ACTA PDF（多班次系统/实盘/差额）；有 OPEN 时 409 |
@@ -69,7 +69,7 @@
 | GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF（含期初、现金流动、授权）；`shift:report` 或 `shift:manage` |
 | GET/POST/DELETE | `/api/held-orders...` | 全店共享挂单池：Detal / Mayor / Facturación 互通；新单记录 `sales_channel` 与 `created_by`，`sale_mode` 参数仅为旧客户端兼容 |
 
-> 收银员固定自己的钱箱：`pos:checkout` 即可开班、改期初、登记现金流动、查看本人当前班次理论账和关班，并可通过 `/api/pos/shifts/mine` 查看本人历史班次与逐笔流水；不同收银员可同时存在 OPEN 班次，`current` 只返回本人班次。后台 `/api/pos/shifts` 与指定班次汇总可由 `shift:report` 或 `shift:manage` 读取；只有 `shift:manage` 的账号也能独立进入 Caja。关班有差额时必须填写 `authorized_by`。
+> 收银员固定自己的钱箱：`pos:checkout` 即可开班、改期初、登记现金流动、查看本人当前班次理论账和关班，并可通过 `/api/pos/shifts/mine` 查看本人历史班次与逐笔流水；不同收银员可同时存在 OPEN 班次，`current` 只返回本人班次。后台 `/api/pos/shifts` 与指定班次汇总可由 `shift:report` 或 `shift:manage` 读取；只有 `shift:manage` 的账号也能独立进入 Caja。关班差异 >0.01 时必须通过 `auth_mode` + `authorization` 输入管理员密码或员工条码，由后端验证并落 `authorized_by`；自由文本 `authorized_by` 不再作为授权凭据，无差异时仅作备注。
 >
 > 期初备用金以显式开班为准。第一笔销售仍会为该收银员自动开班兜底，但会标记 `opened_automatically=true`、`opening_float_pending=true`，并写 `SHIFT_AUTO_OPEN` 审计；补录期初前 `POST /shifts/current/close` 返回 409。
 >
@@ -98,7 +98,7 @@
 | POST | `/api/inventory/batch-movements` | 批量出入库 |
 | POST | `/api/inventory/audit` | 库存盘点调整 |
 | POST | `/api/inventory/stock-in` | 扫码入库 |
-| GET/POST/DELETE | `/api/transactions...` | 库存流水 |
+| GET/POST/DELETE | `/api/transactions...` | 库存流水；GET 需 `transactions:history`（`parts:view` 不再放行） |
 
 ## 采购 / 供应商
 
@@ -230,7 +230,7 @@
 | 方法 | 路径 | 变更 |
 |---|---|---|
 | PUT | `/api/parts/{id}/json` | 新增可选 `expected_stock`。传了就走 CAS：以 `WHERE id=? AND stock=expected_stock` 条件 UPDATE，命中 0 行返回 `409`（detail 为“El stock cambió mientras editaba el producto…”，无 error code），不再“读了再写”静默覆盖别人刚入的货。不传 `expected_stock` 的旧客户端保留差值语义，但同样受 `stock + delta >= 0` 约束，负数返回 `400`。库存实际变化由后端写 `InventoryTransaction`，不再由表单直接改字段 |
-| POST | `/api/parts/json`、`PUT /api/parts/{id}/json` | `tax_rate` 入口硬边界：只接受 `0 ≤ rate ≤ 100`；`> 1` 视为百分号记法自动 ÷100 并记 warning（`16 → 0.16`），`< 0` 或 `> 100` 返回 `400 PART_FIELD_INVALID`。防止把 `16` 当小数税率落库，结账 `line/(1+rate)` 把 IVA 放大 16 倍 |
+| POST | `/api/parts/json`、`PUT /api/parts/{id}/json` | `tax_rate` 严格只接受 `0 ≤ rate ≤ 1`；`>1` 或 `<0` 返回 `400 PART_FIELD_INVALID`，不再静默 ÷100。CSV 导入的 `IVA (%)` 列是唯一允许百分号换算的入口（`16 → 0.16`）；POS 结账对历史脏值 `tax_rate=16` 也直接 400，避免 `line/(1+rate)` 把 IVA 放大 |
 | POST | `/api/transactions` | 新增可选 `request_id` 幂等键；同一 `request_id` 重复提交返回原流水，不再重复加减库存 |
 | DELETE | `/api/transactions/{id}` | 不再物理删除，改为写一条 `REVERSAL` 反向流水冲销原记录；原记录保留可追溯 |
 | POST | `/api/inventory/audit`、`/api/inventory/batch-movements` | 负库存一律 `400`；不再有“先变成负数再修”的路径 |
@@ -295,7 +295,17 @@
 `superadmin` 的来源与边界：
 
 - 密码由安装器（`deploy/post_install.bat`）每次装机随机生成，写进 `.env` 的 `TK_SUPERADMIN_PASSWORD` 和安装目录的 `superadmin.txt`，**不进打包物**。
-- 后端启动时只在 `superadmin` 账号缺失时创建；已存在不覆盖，避免界面改过密码后被 `.env` 旧值打回。
+- 后端启动时只在 `superadmin` 账号缺失时创建；已存在不覆盖，避免界面改过密码后被 `.env` 旧值打回。覆盖升级会重写 `.env`/`superadmin.txt`，但不会覆盖已存在 `superadmin` 的密码；升级后以旧密码为准，必要时用 `reset-admin` + 新 `.env` 的 `TK_MASTER_PIN` 重置。
 - 它只是救场用；客户日常账号由首装 Setup 建，角色同为 `super_admin`。
 - 安装器同时写 `instance\setup_required`，所以首次打开一定进 Setup，不看 `.env` 有没有 `TK_ADMIN_PASSWORD`。
 - **登录限制（v4.12.0）**：账号名等于 `TK_SUPERADMIN_USER`（默认 `superadmin`）时，只允许从服务器本机登录。判据复用首装那套——真实连接地址必须是回环，且 `X-Forwarded-For` 的首段也必须是回环；否则 `POST /api/auth/login` 直接返回 `403`，`detail` 为 `AUTH_SUPERADMIN_LOCAL_ONLY`（西语：La cuenta superadmin solo puede entrar desde la computadora del servidor.）。密码错误仍是原来的 `401`，不会因为账号受限而泄露账号存在。客户自己的 `super_admin` 账号不受影响。
+
+## 2026-12-07 契约变更（v4.12.0）
+
+- **税控 `UNKNOWN`**：Agent 连接错误、超时、机器拒绝等“可能已经出票”的异常统一归 `UNKNOWN`，`retryable=false`；只有 `FAILED + retryable=true` 才允许直接重试。`UNKNOWN` 必须先做状态查询或人工回填真实外部号，系统不得自动重发/切机重打。
+- **税控 failover**：主终端失败切备用终端时新建第二张 `FiscalDocument`，主机 `FAILED` 记录保留并写 `FISCAL_FAILOVER` 事件；不得把两次尝试合并成一张单据。
+- **关班差异授权**：差异绝对值 `>0.01` 时，`POST /api/pos/shifts/current/close` 必须带 `auth_mode=password|barcode` + `authorization`，由后端验证管理员密码或员工条码并拥有 `shift:manage`；`authorized_by` 自由文本不再放行。无差异时 `authorized_by` 仅作为备注。
+- **流水读取/导出权限**：`GET /api/transactions`、`GET /api/inventory/transactions`、`GET /api/export/transactions` 统一要求 `transactions:history`；只有 `parts:view` 的账号返回 `403`。
+- **库存与归档**：CAS 编辑的 `expected_stock` 与目标库存都不允许为负；`Activo=No` 不能归档仍有库存的商品。`Anular` 反冲前先对原单行 `FOR UPDATE` 锁行，避免并发重复冲销。
+- **税控号段与多终端**：终端探测同步 `last_invoice_no` 前，若机器回传号不等于上一张 +1，写 `FISCAL_SEQUENCE_GAP`；同一操作员同一营业日 ≥3 个终端开班写 `SHIFT_MULTI_TERMINAL_WARNING`。
+- **迁移**：`ab12cd34ef56` 将旧 `INTERNAL_SALE + PENDING` 孤儿单重置为 `NOT_REQUIRED`，不修改 `FISCAL_INVOICE + PENDING`。

@@ -1,14 +1,16 @@
 # BACKLOG — Windows 交付后待办
 
-最后更新：2026-12-04
+最后更新：2026-12-07
 
-代码已到 `4.11.2`（含班次审计、两阶段关账、关账同秒口径），Windows 安装包仍是 `4.11.1`；下一包重打时一并复跑升级验收。
+代码与 Windows 安装包均已到 `4.12.0`；安装包 `NovaPOS_Setup_4.12.0.exe` 已由 `main@b4ce752` 构建，便携版同时产出。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
 
-本清单来自 2026-11-24 在 Windows 11（UTM / ARM64 guest + x64 模拟）上的真实构建、安装、License 激活与局域网访问验收。源码基线 `main @ dcd074b`，安装包 `TOSERP_Setup_4.11.1.exe`（SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。
+本清单来自 2026-11-24 在 Windows 11（UTM / ARM64 guest + x64 模拟）上的真实构建、安装、License 激活与局域网访问验收。源码基线 `main @ dcd074b`，当时安装包 `TOSERP_Setup_4.11.1.exe`（SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。
 
 优先级：**P0** 影响交付/POS 核心可用；**P1** 高概率返工或现场卡住；**P2** 体验与运维；**P3** 可选优化。
 
 ## 待办（2026-12-03）
+
+- **升级后 `superadmin.txt` 与已有账号密码不一致（P2，2026-12-07 追加）**：`post_install.bat` 每次升级都会重写 `superadmin.txt` 和 `.env` 的 `TK_SUPERADMIN_PASSWORD`，但后端只在 `superadmin` 账号缺失时创建，不覆盖已存在密码。现场以升级前旧密码为准；后续应改为升级时不重写该文件，或在安装后显式同步/重置。
 
 - **已关班次展示口径待定（P2）**：目前已关班次仍按库内数据重算。若业务要求“签过的数字永不漂移”，应改为已关班次直接回读 `system_*`，重算只留给显式的重新核对。
 - **客户页布局继续优化**（`ClientsView` 三页签落地后）：`Cobros` 页签内嵌 `ReceivablesView` 后，顶部工具条与客户页页签的间距、窄屏换行需要重排；`Saldos` 页签的账龄卡片与列表在 1280 宽下的密度也要再看一次。功能已验证可用，属视觉与信息层级打磨。
@@ -31,7 +33,7 @@
 
 - **D-01 字体资源路径不一致**：frozen 模式原先只认 `_MEIPASS/assets`，安装器却把 assets 放在 `{app}\assets`，导致 `quotation_pdf.register_fonts()` 在 import 阶段抛 `FileNotFoundError`，服务进程活着但 8000 不监听。已在 `dcd074b` 改为“优先 exe 同级 assets，缺失回退 `_MEIPASS`”；干净安装验证 `APP_FONT=True`、`INTERNAL_ASSETS=False`、`/api/health` 返回 4.11.1。
 - **D-02 License 签发/激活文档**：`docs/deploy-guide.md` §5 已扩成 5.1–5.7，覆盖取码、Sources 三种形态、交互向导、批量参数、两种激活方式、状态验证、失败排查、运维注意。提交 `7b2a56e`。
-- **D-03 安装包全链路**：PostgreSQL 16 静默安装、建库/建角色、Alembic 48 个迁移（2026-11-24 验收时点数；当前 81 个，HEAD `e7f1a2b3c4d5`）、NSSM 服务、防火墙 8000、每日备份任务均已在干净机验证；30 天试用与 365 天正式 License 均激活成功。
+- **D-03 安装包全链路**：PostgreSQL 16 静默安装、建库/建角色、Alembic 48 个迁移（2026-11-24 验收时点数；当前 95 个，HEAD `ab12cd34ef56`）、NSSM 服务、防火墙 8000、每日备份任务均已在干净机验证；30 天试用与 365 天正式 License 均激活成功。
 - **D-04 机器码取码**：`scripts/get_machine_id.ps1` 与后端指纹算法一致；实测输出 `A981BF80FC4C0AAA` / `machine_guid,cpu`，并落盘 `machine_id.txt`。
 
 ## P0
@@ -72,7 +74,7 @@
 - 建议：在 `bootstrap()` 外加命名互斥量/锁文件；桌面模式启动前先探测服务是否已注册并运行；安装器 `post_install` 前确保旧服务已停止；第二个实例等待或明确退出。
 - 验收：服务启动中同时打开桌面端，只有一个实例执行迁移，另一个等待后复用；不会出现双进程长期无监听。
 
-### P1-03 令牌持久化策略需要明确（共用收银机）— ✅ 代码已完成，待重打包
+### P1-03 令牌持久化策略需要明确（共用收银机）— ✅ 代码已完成，4.12.0 已重打包
 
 - **已定策略：关窗即退。** 令牌改存 `sessionStorage`，关闭窗口即清会话；页面刷新仍保持登录。
 - 现状：JWT 存 `localStorage`，默认 12 小时（`TK_TOKEN_TTL_MINUTES=720`）；关闭浏览器再打开，12 小时内直接进入，不需要重新登录。
@@ -116,7 +118,7 @@
 
 ### P2-02 安装包与主 exe 未签名
 
-- 现状：`TOSERP_Setup_4.11.1.exe` 和 `TOSERP.exe` 均无代码签名，Win11 SmartScreen 会拦截。
+- 现状：`NovaPOS_Setup_4.12.0.exe` 和 `NovaPOS.exe` 均无代码签名，Win11 SmartScreen 会拦截。
 - 建议：购买 OV/EV 代码签名证书，签名顺序为 `TOSERP.exe` → 安装器；加时间戳；保留证书离线。
 - 验收：全新 Win11 双击不出现“未知发布者”红色拦截。
 

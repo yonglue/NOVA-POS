@@ -1,6 +1,6 @@
 # OPERATIONS — 交付、装机、运维
 
-最后核对：2026-11-23（对照 `NovaPOS.spec`、`deploy/`、`app/config.py`、`docs/deploy-guide.md`）
+最后核对：2026-12-07（对照 `NovaPOS.spec`、`deploy/`、`app/config.py`、`docs/deploy-guide.md`；版本 4.12.0）
 
 ## 打包前检查
 
@@ -28,14 +28,14 @@ cd ..
 
 顺序不能反：先 PyInstaller，再 `deploy\build_setup.bat` 打 Inno。只跑 Inno 不会更新后端 exe。
 
-输出（示例为当前已发布的 4.11.1 包；代码已在 4.11.2，重打时文件名随 `NovaPOS.iss` 版本变化）：
+输出（示例为当前 4.12.0 包）：
 
 ```text
 dist\NovaPOS\NovaPOS.exe        # onedir
-deploy\build_setup\NovaPOS_Setup_4.11.1.exe
+deploy\build_setup\NovaPOS_Setup_4.12.0.exe
 ```
 
-也可以用 `scripts/build_windows.ps1` 串起来。
+也可以用 `scripts/build_windows.ps1` 串起来。4.12.0 已由 GitHub Actions `windows-build.yml`（run `47848056076`）在 `main@b4ce752` 构建成功。
 
 ## 安装后验收
 
@@ -45,7 +45,7 @@ deploy\build_setup\NovaPOS_Setup_4.11.1.exe
 - `GET http://127.0.0.1:8000/api/license/status`：
   - 无 License：`edition=trial`、`days_left=30`、`read_only=false`
   - 有正式 License：`edition=full`、`valid=true`
-- 浏览器打开 `http://127.0.0.1:8000`，能登录并完成一次开单
+- 浏览器打开 `http://127.0.0.1:8000`：全新安装进入首次 Setup；已有管理员账号的升级可直接登录并完成一次开单
 
 没有 `license.json` 不再阻止启动；会进入 30 天试用。只有试用被篡改/过期才转只读。
 
@@ -53,22 +53,80 @@ deploy\build_setup\NovaPOS_Setup_4.11.1.exe
 
 `dist/NovaPOS/` + `deploy/`（含 `nssm.exe`）+ `docs/deploy-guide.md` + `scripts/get_machine_id.ps1` + `assets/fonts/NotoSans-*.ttf`。
 
+4.12.0 客户交付至少带：`NovaPOS_Setup_4.12.0.exe`、`SHA256SUMS.txt`；便携版 `NovaPOS_4.12.0_portable_x64.zip` 只在测试/排障/应急时给，不作为正式部署。
+
 `license.json` 按客户机器码单独签发，不放进通用包。
 
 ## 装机
 
-1. 管理员权限运行 `NovaPOS_Setup_4.11.1.exe`
+1. 管理员权限运行 `NovaPOS_Setup_4.12.0.exe`
 2. 安装器检测不到 PostgreSQL 16 时静默安装；已有则复用
-3. 自动生成随机数据库密码、JWT、MASTER PIN，写 `C:\NovaPOS\.env`
-4. 自动建库 / 建角色 / 跑 Alembic
-5. 注册 `NovaPOS-Backend` 服务、开放 8000 端口、注册每日 03:00 备份任务
-6. 安装完成直接进入 30 天试用
+3. 输入现有 `postgres` 超级用户密码；密码错会停在向导，不复制文件
+4. 自动生成随机数据库密码、JWT、MASTER PIN，写 `C:\NovaPOS\.env`
+5. 自动建库 / 建角色 / 跑 Alembic
+6. 注册 `NovaPOS-Backend` 服务、开放 8000 端口、注册每日 03:00 备份任务
+7. 全新安装写 `instance\setup_required`，客户首次打开进入 Setup；已有管理员账号的覆盖升级不进 Setup
+8. 没有 `license.json` 时进入 30 天试用
 
 安装失败先看安装日志和 `C:\NovaPOS\logs\init_db.log`。
 
 安装完成后安装器会弹窗显示本机内网地址（如 `http://192.168.1.50:8000`）和固定 IP 提醒，地址同时写进 `C:\NovaPOS\instance\lan_info.txt`。
 
 **救场账号 `superadmin` 只能在服务器本机登录**（4.12.0 起）。密码在 `C:\NovaPOS\superadmin.txt`。所以在客户店里要重置密码或接管系统，必须走到主机那台电脑上操作；局域网其他电脑登录会被拒，返回“只能从服务器电脑进入”。客户自己的管理员账号不受这个限制。
+
+## 覆盖升级（旧版本 → 4.12.0）
+
+可以覆盖安装，但必须双击运行安装器完成替换；只把 `NovaPOS.exe` 或安装包文件复制到客户目录不算升级。安装器会先停 `NovaPOS-Backend`、结束 `NovaPOS.exe` 和旧打印代理，再替换文件。
+
+升级保留与轮换：
+
+- 保留：业务数据库、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`、管理员账号及密码。
+- 轮换：`.env`、`tos_erp` 数据库密码、JWT、`TK_MASTER_PIN`；同时生成新的 `superadmin` 随机密码写入 `.env`/`superadmin.txt`，但不会覆盖库中已存在 `superadmin` 的密码。
+- 备份：旧 `.env`、`license.json`、`.backup_key` 自动放到 `C:\NovaPOS\backups\pre-upgrade-YYYYMMDD-HHMMSS\`。
+- 登录：JWT 轮换后旧 token 失效，客户端需重新登录；已有管理员账号时跳过 Setup。
+- 入口：升级必须输入现有 `postgres` 超级用户密码；密码错会停在向导，不产生半装状态。
+- 边界：`superadmin.txt` 会重写，但后端不覆盖已存在 `superadmin` 的密码；升级后以旧密码为准，必要时用 `reset-admin` + 新 `.env` 的 `TK_MASTER_PIN` 重置。
+
+升级后跑一次 `deploy\verify_upgrade.ps1 -Phase After -AdminPassword "当前管理员密码"`，核对数据行数、管理员登录、License、`.backup_key` 和 pre-upgrade 备份。
+
+## 便携版
+
+`NovaPOS_4.12.0_portable_x64.zip` 是 PyInstaller onedir 产物，解压后直接运行 `NovaPOS.exe`，不注册 Windows 服务、不改注册表。它仍需 PostgreSQL 16、`.env` 和 License，只用于测试、排障、应急，不是客户正式部署；正式交付用 `NovaPOS_Setup_4.12.0.exe`。
+
+## 客户机重置数据（只在没有真实业务数据时）
+
+前提：客户确认没有真实销售、库存、税控发票。**有真实税控发票时禁止删库**，只能走备份恢复或保留数据升级。
+
+1. 备份数据库、`.env`、`license.json`：
+
+```powershell
+$env:PGPASSWORD="<postgres密码>"; & "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe" -U postgres -h 127.0.0.1 -Fc -f "C:\NovaPOS\backups\pre-reset.dump" tos_erp
+Copy-Item "C:\NovaPOS\.env" "C:\NovaPOS\backups\pre-reset.env" -Force
+Copy-Item "C:\NovaPOS\license.json" "C:\NovaPOS\backups\pre-reset-license.json" -Force
+```
+
+2. 停 NovaPOS 服务，确认 PostgreSQL 仍在运行：
+
+```powershell
+Get-Service *Nova* | Stop-Service -Force
+Get-Service postgresql-x64-16
+```
+
+3. 删除业务库：
+
+```powershell
+$env:PGPASSWORD="<postgres密码>"; & "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -h 127.0.0.1 -c "DROP DATABASE tos_erp WITH (FORCE);"
+```
+
+看到 `DROP DATABASE` 才算成功。然后重新运行 `NovaPOS_Setup_4.12.0.exe`，安装器会重建库；装完进入首次 Setup。
+
+4. 验证空库：
+
+```powershell
+$env:PGPASSWORD="<postgres密码>"; & "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -h 127.0.0.1 -d tos_erp -tAc "select count(*) from orders;"
+```
+
+应返回 `0`。`license.json` 保留，装完仍有效；`.env`、数据库密码、JWT 会重新生成。
 
 ## License
 
@@ -124,8 +182,10 @@ Restart-Service NovaPOS-Backend
 
 - **License 无效**：重签；检查 `sources` 顺序和机器指纹是否变化。
 - **客户端打不开**：查防火墙 `NovaPOS-8000`、服务器 IP、服务是否 Running。
-- **忘管理员密码**：生产包没有重置入口；用 `scripts/set_admin_password.py` 在受控环境连库处理。
+- **忘管理员密码**：到服务器本机用 `superadmin` 登录后在用户管理改；`superadmin` 也进不去时用 `POST /api/auth/reset-admin` + `.env` 的 `TK_MASTER_PIN`。生产包没有普通账号的公开重置入口。
 - **superadmin 在别的电脑登不上**：4.12.0 起救场账号只允许服务器本机登录，属预期行为；到主机上登录。
+- **安装器报 `password authentication failed for user "postgres"`**：PostgreSQL 超级用户密码不对，不是安装包损坏。先用 `psql -U postgres -h 127.0.0.1 -c "SELECT 1"` 验证；忘记密码时由管理员临时把 `pg_hba.conf` 的 `127.0.0.1/32`、`::1/128` 改成 `trust`，重启后 `ALTER USER postgres WITH PASSWORD '...'`，再恢复 `scram-sha-256` 并重启。一次只执行一条命令，避免 PowerShell 多行粘贴倒序。
+- **升级后 `superadmin.txt` 密码不对**：升级会重写该文件，但后端不会覆盖已存在 `superadmin` 的密码；用升级前的旧密码，必要时走 `reset-admin` + 新 `.env` 的 `TK_MASTER_PIN`。
 - **备份没跑**：任务计划里手动运行，先看 `logs`。
 - **登录 429**：连续失败触发限流，重启后端可清内存锁；多 worker 用 Redis 限流。
 

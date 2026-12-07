@@ -1,6 +1,6 @@
 # 文档中心
 
-最后核对：2026-12-05（六批审计修复落档 + 首装自设账号，4.11.4）
+最后核对：2026-12-07（4.12.0 发布与 Windows 交付包；当前基线 `b4ce752`）
 
 ## 阅读顺序
 
@@ -29,17 +29,18 @@
 | `FISCAL_CUSTOMER_INTAKE.md` | 税控接入前必填的客户与机器信息表（新机/旧机判定、号段、测试授权、红线） |
 | `FISCAL_RIGAZSA.md` | RIGAZSA FD-TA55A DLL 骨架、探测脚本、税码参考与真机上线顺序；§10 为 DLL 静态确认的串口参数、BCC 与命令表 |
 | `FISCAL_UNDERSTANDING.md` | 税控机版本判定（三种 HKA80）、三层模型、HKA 与 RIGAZSA 串口差异、四条开发约束 |
+| `fiscal/LEGAL_COMPLIANCE_VE.md` | 委内瑞拉税务/票据法规对照底稿（参考，不代表已全部实现） |
 | `FRONTEND_GUIDELINES.md` | Token、组件、金额、日期、国际化、金额/日期筛选与弹层交互 |
 | `USER_GUIDE.md` | 开单、库存、采购、客户、交班、报表、移动端操作 |
 | `DATA_TOOLS.md` | `status`、`clear`、`seed` 的命令、规模与安全边界 |
 | `OPERATIONS.md` | 打包、装机、License、备份、服务运维 |
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
-| `MANUAL_INSTALADOR.md` | 给自己：打包、装机、首装、救场、升级、清库（一页） |
-| `MANUAL_CLIENTE.md` | 给客户（西语）：第一次打开、日常登录、superadmin.txt、备份、故障 |
+| `MANUAL_INSTALADOR.md` | 给自己：打包、全新装机、覆盖升级、便携版、救场、客户机重置（一页） |
+| `MANUAL_CLIENTE.md` | 给客户（西语为主，附中文对照）：日常开单、收款、库存、交班、税控、备份、故障；同目录 PDF 为生成件 |
 | `LOG.md` | 版本与变更流水（只追加） |
-| `AUDIT_2026-12-05_FINDINGS.md` | 2026-12-05 六批审计 39 项修复清单、未验证项、上线前动作 |
+| `AUDIT_2026-12-05_FINDINGS.md` | 2026-12-05 六批审计 39 项修复清单、未验证项、上线前动作（含 4.12 税率规则更新注记） |
 | `FRONTEND_SMOKE_2026-12-06.md` | 装机当天 5 分钟前端冒烟清单（W1/W2/W3/W5，含不过怎么办） |
-| `BACKLOG.md` | Windows 交付后待办、优先级与验收口径（代码 4.11.4，安装包仍为 4.11.1） |
+| `BACKLOG.md` | Windows 交付后待办、优先级与验收口径（代码/安装包 4.12.0） |
 | `ui-audit-2026-11-30.md` | 2026-11-30 前端 UI 审计：768–1023 桌面壳、标题折行、Tab 溢出、移动端滚动/日期/键盘 |
 | `ui-audit-2026-11-24.md` | 报表重复性、全站日期选择、Cotizaciones/Nóminas 布局核查结论 |
 | `PROJECT_HANDOFF_2026-11-20.md` | 2026-11-20 Windows 交付/License 专项交接（历史快照） |
@@ -79,4 +80,4 @@
 
 - 改代码动到迁移 head、时区口径、授权、插件注册、路由、数据脚本参数、UI 命名或弹层交互 → 同一次提交里更新对应文档。
 - 文档只写“当前结论 + 核对日期”；推导过程留在 commit message。
-- 历史文档（`LOG.md`、`PROJECT_HANDOFF_2026-11-20.md`）不重写事实，只追加说明或在顶部标注“历史快照”。
+- 历史文档（`LOG.md`、`PROJECT_HANDOFF_2026-11-20.md`、`reports/` 下报告）不重写事实，只追加说明或在顶部标注“历史快照”；其中的版本号/迁移数按当时记录保留，不代表当前状态。
