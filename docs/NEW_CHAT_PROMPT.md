@@ -14,7 +14,7 @@
 
 项目位置：/Users/elias/tos-erp
 当前主分支：main（最新提交以 git log -1 为准）
-当前版本：4.12.2（发布提交 02ffc72；4.12.1 基线 a95287e，含 00388dc 终端号修复）
+当前版本：4.12.2（发布提交 1a78f7a；4.12.1 基线 a95287e，含 00388dc 终端号修复）
 迁移：95 个版本，BASE 8d4738dec4d2，HEAD ab12cd34ef56（2026-12-07 核对）
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
@@ -26,7 +26,7 @@
 - 报表中心与 XLSX/CSV/PDF 导出；销售台账 Libro de Ventas、采购台账 Libro de Compras、月度 Resumen IVA。
 - 委内瑞拉税务口径：销售按 IVA 开票；采购 IVA 不可抵扣，计入库存成本和供应商应付；历史采购单不回溯。
 - 移动端 Web、PWA、离线队列、备份/恢复、License 试用与正式授权、本地打印代理。
-- 4.12.2 代码已推送 `main`（`02ffc72`）；CI/E2E、Windows 安装包和客户机验收待完成。4.12.1 代码、前端构建与 CI/E2E 已验证，Windows 安装包已构建，但尚未在客户机做覆盖升级冒烟。
+- 4.12.2 代码已推送 `main`（`1a78f7a`）；CI/E2E、Windows 安装包和客户机验收待完成。4.12.1 代码、前端构建与 CI/E2E 已验证，Windows 安装包已构建，但尚未在客户机做覆盖升级冒烟。
 - 班次审计：`GET /api/pos/shifts/{id}/audit` + `Caja → Historial` 盾牌按钮，签账/重算/实盘三方对照与归属异常清单（只读）。
 - 4.12.0 审计红线：税控 UNKNOWN 禁止自动重发、failover 保留 FAILED 记录、关班差异 >0.01 强制管理员密码/员工条码、流水恢复 `transactions:history`、`tax_rate` 严格 0–1、孤儿 `INTERNAL_SALE+PENDING` 迁移重置。
 - 4.12.1 终端号漂移修复：同一操作员在另一终端有 OPEN 抽屉时返回 `other_terminal`，钱箱页可认领并写 `SHIFT_TERMINAL_RECLAIM`；`?t=caja1` 固定终端号；无迁移。
