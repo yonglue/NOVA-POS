@@ -18,6 +18,7 @@ from app.fiscal.constants import (
     DOCUMENT_KIND_INTERNAL,
     DRIVER_AGENT,
     DRIVER_MOCK,
+    FISCAL_DOC_CREDIT_NOTE,
     FISCAL_DOC_INVOICE,
     FISCAL_STATUS_DRAFT,
     FISCAL_STATUS_FAILED,
@@ -1288,6 +1289,681 @@ def issue_real_invoice(
     return doc
 
 
+def _abs_dec(value) -> Decimal:
+    """金额绝对值，统一两位小数；贷项单在库里存负数，发给机器时全用正数。"""
+    return _dec(abs(_dec(value)))
+
+
+def _existing_credit_note(
+    session: Session, parent_document_id: int
+) -> Optional[FiscalDocument]:
+    return session.exec(
+        select(FiscalDocument)
+        .where(
+            FiscalDocument.parent_document_id == parent_document_id,
+            FiscalDocument.document_type == FISCAL_DOC_CREDIT_NOTE,
+            FiscalDocument.status != "VOIDED",
+        )
+        .order_by(FiscalDocument.id.asc())
+    ).first()
+
+
+def _credit_note_line_rows(
+    session: Session, parent: FiscalDocument
+) -> list[FiscalDocumentLine]:
+    """把原发票行复制成红字行；数量保持正数，金额全部取负。"""
+    parent_lines = list(
+        session.exec(
+            select(FiscalDocumentLine)
+            .where(FiscalDocumentLine.document_id == parent.id)
+            .order_by(FiscalDocumentLine.line_no.asc())
+        ).all()
+    )
+    if not parent_lines:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_NO_LINES",
+            "La factura afectada no tiene líneas para revertir.",
+            409,
+        )
+    rows: list[FiscalDocumentLine] = []
+    for index, line in enumerate(parent_lines, start=1):
+        rows.append(
+            FiscalDocumentLine(
+                document_id=0,
+                line_no=index,
+                order_item_id=line.order_item_id,
+                part_id=line.part_id,
+                description=line.description,
+                quantity=line.quantity,
+                unit_price_bs=_abs_dec(line.unit_price_bs),
+                discount_bs=-_abs_dec(line.discount_bs),
+                tax_code=line.tax_code,
+                tax_rate=line.tax_rate,
+                base_bs=-_abs_dec(line.base_bs),
+                tax_bs=-_abs_dec(line.tax_bs),
+                igtf_bs=-_abs_dec(line.igtf_bs),
+                total_bs=-_abs_dec(line.total_bs),
+                is_exempt=line.is_exempt,
+                source_line_id=line.id,
+            )
+        )
+    return rows
+
+
+def build_credit_note_payload(
+    session: Session,
+    parent: FiscalDocument,
+    terminal: FiscalTerminal,
+) -> dict[str, Any]:
+    """构造 PP9 贷项单：必须带原发票号、日期和开票机注册号。"""
+    if parent.document_type != FISCAL_DOC_INVOICE:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_PARENT_INVALID",
+            "Solo una factura puede tener una nota de crédito.",
+            409,
+        )
+    if parent.status not in {FISCAL_STATUS_ISSUED, FISCAL_STATUS_MANUAL_ENTERED}:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_PARENT_NOT_ISSUED",
+            "La factura debe estar emitida para poder acreditarla.",
+            409,
+        )
+    invoice_no = (parent.fiscal_invoice_no or "").strip()
+    if not invoice_no:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_INVOICE_REQUIRED",
+            "La factura afectada no tiene número fiscal.",
+            409,
+        )
+    issued_at = parent.fiscal_issued_at
+    if issued_at is None:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_DATE_REQUIRED",
+            "La factura afectada no tiene fecha de emisión.",
+            409,
+        )
+    affected_serial = (parent.fiscal_serial or terminal.fiscal_serial or "").strip()
+    if not affected_serial or "?" in affected_serial:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_SERIAL_REQUIRED",
+            "La factura afectada no tiene serial de registro válido.",
+            409,
+        )
+    client_rif = (parent.client_rif or "").strip()
+    client_name = (parent.client_name or "").strip()
+    if not client_rif or not client_name:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_CLIENT_REQUIRED",
+            "La factura afectada no tiene RIF o razón social del cliente.",
+            409,
+        )
+
+    try:
+        original_payload = json.loads(parent.request_payload or "{}")
+    except (TypeError, ValueError):
+        original_payload = {}
+    raw_payments = (
+        original_payload.get("payments") if isinstance(original_payload, dict) else None
+    )
+    if not isinstance(raw_payments, list) or not raw_payments:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_PAYMENTS_MISSING",
+            "La factura original no tiene detalle de pagos; no se puede revertir en la máquina.",
+            409,
+        )
+    payments: list[dict[str, str]] = []
+    for index, item in enumerate(raw_payments, start=1):
+        if not isinstance(item, dict):
+            raise FiscalDomainError(
+                "FISCAL_CREDIT_NOTE_PAYMENTS_INVALID",
+                f"Pago {index} de la factura original inválido.",
+                409,
+            )
+        method_code = str(
+            item.get("method_code") or item.get("method") or ""
+        ).strip()
+        amount = _dec(item.get("amount_bs") or item.get("amount"))
+        if not method_code or amount <= 0:
+            raise FiscalDomainError(
+                "FISCAL_CREDIT_NOTE_PAYMENTS_INVALID",
+                f"Pago {index} de la factura original inválido.",
+                409,
+            )
+        payments.append({"method_code": method_code, "amount_bs": str(amount)})
+
+    total_bs = _abs_dec(parent.total_bs)
+    if total_bs <= 0:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_TOTAL_INVALID",
+            "La factura afectada no tiene total para revertir.",
+            409,
+        )
+    paid = sum((Decimal(item["amount_bs"]) for item in payments), Decimal("0.00"))
+    difference = total_bs - _dec(paid)
+    if abs(difference) > Decimal("0.05"):
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_PAYMENT_MISMATCH",
+            f"Los pagos de la factura ({paid}) no coinciden con su total ({total_bs}).",
+            409,
+        )
+    if difference != 0:
+        payments[-1]["amount_bs"] = str(
+            _dec(Decimal(payments[-1]["amount_bs"]) + difference)
+        )
+
+    lines: list[dict[str, str]] = []
+    for line in _credit_note_line_rows(session, parent):
+        raw_rate = Decimal(str(line.tax_rate or 0))
+        tax_percent = raw_rate * 100 if raw_rate <= 1 else raw_rate
+        lines.append(
+            {
+                "description": line.description,
+                "quantity": str(abs(line.quantity)),
+                "unit_price_bs": str(_abs_dec(line.unit_price_bs)),
+                "tax_rate": str(tax_percent.quantize(Decimal("0.01"))),
+                "base_bs": str(_abs_dec(line.base_bs)),
+                "tax_bs": str(_abs_dec(line.tax_bs)),
+            }
+        )
+    if not lines:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_NO_LINES",
+            "La factura afectada no tiene líneas para revertir.",
+            409,
+        )
+
+    return {
+        "document_type": FISCAL_DOC_CREDIT_NOTE,
+        "parent_document_id": parent.id,
+        "client_rif": client_rif,
+        "client_name": client_name,
+        "client_address": str(original_payload.get("client_address") or ""),
+        "affected_invoice_no": invoice_no,
+        "affected_invoice_date": issued_at.strftime("%d/%m/%Y"),
+        "affected_serial": affected_serial,
+        "bcv_rate": str(parent.bcv_rate or 0),
+        "lines": lines,
+        "payments": payments,
+        "total_bs": str(total_bs),
+        "igtf_bs": str(_abs_dec(parent.igtf_total_bs)),
+        "reason": None,
+    }
+
+
+def _credit_note_audit(
+    session: Session,
+    doc: FiscalDocument,
+    parent: FiscalDocument,
+    *,
+    actor: str,
+    actor_role: str,
+) -> None:
+    action = {
+        FISCAL_STATUS_ISSUED: "FISCAL_CREDIT_NOTE_ISSUED",
+        FISCAL_STATUS_TEST_ISSUED: "FISCAL_CREDIT_NOTE_TEST",
+        FISCAL_STATUS_FAILED: "FISCAL_CREDIT_NOTE_FAILED",
+        FISCAL_STATUS_UNKNOWN: "FISCAL_CREDIT_NOTE_UNKNOWN",
+    }.get(doc.status, "FISCAL_CREDIT_NOTE_ATTEMPTED")
+    suffix = f" · {doc.fiscal_invoice_no}" if doc.fiscal_invoice_no else ""
+    log_action(
+        session,
+        actor,
+        actor_role,
+        action,
+        f"{doc.status} NC de {parent.fiscal_invoice_no or parent.id}{suffix}",
+    )
+
+
+def issue_credit_note(
+    session: Session,
+    parent: FiscalDocument,
+    *,
+    actor: str,
+    actor_role: str = "system",
+    reason: Optional[str] = None,
+) -> FiscalDocument:
+    """对一张已开出的真实发票开全额红字票（Nota de crédito）。
+
+    只做税控凭证，不动库存、不退钱：需要退货时另走 POS 的 ``Devolver``。
+    PP9 不允许作废原发票，只能引用原票号/日期/注册号开贷项单。
+    """
+    if parent.document_type != FISCAL_DOC_INVOICE:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_PARENT_INVALID",
+            "Solo una factura puede tener una nota de crédito.",
+            409,
+        )
+    if parent.status not in {FISCAL_STATUS_ISSUED, FISCAL_STATUS_MANUAL_ENTERED}:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_PARENT_NOT_ISSUED",
+            "La factura debe estar emitida para poder acreditarla.",
+            409,
+        )
+    terminal = session.get(FiscalTerminal, parent.terminal_id)
+    if terminal is None:
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_NOT_FOUND",
+            "El terminal que emitió la factura ya no existe.",
+            409,
+        )
+    if not terminal.enabled:
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_DISABLED",
+            f"Terminal fiscal '{terminal.code}' está deshabilitado.",
+            409,
+        )
+
+    existing = _existing_credit_note(session, parent.id)
+    if existing and existing.status in {
+        FISCAL_STATUS_ISSUED,
+        FISCAL_STATUS_TEST_ISSUED,
+        FISCAL_STATUS_MANUAL_ENTERED,
+    }:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_ALREADY_ISSUED",
+            "Esta factura ya tiene una nota de crédito emitida.",
+            409,
+        )
+    if existing and existing.status == FISCAL_STATUS_UNKNOWN:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_UNKNOWN_RECONCILIATION",
+            "La nota de crédito quedó en UNKNOWN; confirme en la máquina antes de reintentar.",
+            409,
+        )
+    if existing and existing.status == FISCAL_STATUS_SENDING:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_SENDING",
+            "La nota de crédito se está emitiendo; espere el resultado.",
+            409,
+        )
+
+    if terminal.driver_key == DRIVER_MOCK:
+        return issue_mock_credit_note(
+            session, parent, actor=actor, reason=reason
+        )
+
+    payload = build_credit_note_payload(session, parent, terminal)
+    payload["reason"] = reason
+    line_rows = _credit_note_line_rows(session, parent)
+    total_bs = _abs_dec(parent.total_bs)
+
+    if existing is not None:
+        doc = existing
+        doc.attempt_count = int(doc.attempt_count or 0) + 1
+    else:
+        doc = FiscalDocument(
+            terminal_id=terminal.id,
+            order_id=parent.order_id,
+            parent_document_id=parent.id,
+            document_type=FISCAL_DOC_CREDIT_NOTE,
+            status=FISCAL_STATUS_SENDING,
+            idempotency_key=(
+                f"credit-note:{terminal.driver_key}:{terminal.code}:{parent.id}"
+            ),
+            currency="VES",
+            bcv_rate=parent.bcv_rate,
+            attempt_count=1,
+        )
+        session.add(doc)
+        session.flush()
+
+    doc.terminal_id = terminal.id
+    doc.order_id = parent.order_id
+    doc.parent_document_id = parent.id
+    doc.document_type = FISCAL_DOC_CREDIT_NOTE
+    doc.status = FISCAL_STATUS_SENDING
+    doc.error_code = None
+    doc.error_message = None
+    doc.retryable = False
+    doc.fiscal_invoice_no = None
+    doc.fiscal_control_no = None
+    doc.fiscal_issued_at = None
+    doc.fiscal_serial = parent.fiscal_serial or terminal.fiscal_serial
+    doc.client_name = parent.client_name
+    doc.client_rif = parent.client_rif
+    doc.base_total_bs = -_abs_dec(parent.base_total_bs)
+    doc.tax_total_bs = -_abs_dec(parent.tax_total_bs)
+    doc.igtf_total_bs = -_abs_dec(parent.igtf_total_bs)
+    doc.exempt_total_bs = -_abs_dec(parent.exempt_total_bs)
+    doc.discount_total_bs = -_abs_dec(parent.discount_total_bs)
+    doc.total_bs = -total_bs
+    doc.total_usd_reference = -_abs_dec(parent.total_usd_reference)
+    doc.request_payload = json.dumps(payload, ensure_ascii=False, default=str)
+    doc.response_payload = None
+    doc.manual_entered_by = None
+    doc.manual_reason = None
+    session.add(doc)
+    session.flush()
+
+    for old_line in session.exec(
+        select(FiscalDocumentLine).where(FiscalDocumentLine.document_id == doc.id)
+    ).all():
+        session.delete(old_line)
+    session.flush()
+    for row in line_rows:
+        row.document_id = doc.id
+        session.add(row)
+    session.flush()
+
+    # 先提交 SENDING：进程崩溃/断线时能证明“可能已经出票”。
+    session.commit()
+    session.refresh(doc)
+
+    driver = None
+    restore_flag: Optional[str] = None
+    try:
+        driver = build_driver(terminal)
+        if _abs_dec(parent.igtf_total_bs) != 0:
+            if hasattr(driver, "read_flags") and hasattr(driver, "program_flag"):
+                current = driver.read_flags().get("50")
+                if current != "01":
+                    driver.program_flag(50, "01")
+                    restore_flag = current or "00"
+        result = driver.issue_credit_note(payload)
+    except FiscalDriverError as exc:
+        status, error_code, retryable = _classify_driver_error(exc, terminal)
+        doc.status = status
+        doc.error_code = error_code
+        doc.error_message = exc.message
+        doc.retryable = retryable
+        doc.response_payload = json.dumps(
+            {
+                "driver": terminal.driver_key,
+                "error_code": error_code,
+                "error": exc.message,
+            },
+            ensure_ascii=False,
+        )
+        terminal.status = (
+            TERMINAL_STATUS_OFFLINE
+            if status == FISCAL_STATUS_FAILED
+            else terminal.status
+        )
+        terminal.last_status_at = _now_ve()
+        session.add(doc)
+        session.add(terminal)
+        session.add(
+            FiscalEvent(
+                terminal_id=terminal.id,
+                document_id=doc.id,
+                order_id=parent.order_id,
+                event_type=f"{terminal.driver_key.upper()}_CREDIT_NOTE_{status}",
+                payload=doc.response_payload,
+                actor=actor,
+            )
+        )
+        _credit_note_audit(session, doc, parent, actor=actor, actor_role=actor_role)
+        session.commit()
+        return doc
+    except ValueError as exc:
+        doc.status = FISCAL_STATUS_FAILED
+        doc.error_code = "INVALID_CREDIT_NOTE_PAYLOAD"
+        doc.error_message = str(exc)
+        doc.retryable = True
+        doc.response_payload = json.dumps(
+            {
+                "driver": terminal.driver_key,
+                "error_code": doc.error_code,
+                "error": str(exc),
+            },
+            ensure_ascii=False,
+        )
+        session.add(doc)
+        session.add(
+            FiscalEvent(
+                terminal_id=terminal.id,
+                document_id=doc.id,
+                order_id=parent.order_id,
+                event_type=f"{terminal.driver_key.upper()}_CREDIT_NOTE_FAILED",
+                payload=doc.response_payload,
+                actor=actor,
+            )
+        )
+        _credit_note_audit(session, doc, parent, actor=actor, actor_role=actor_role)
+        session.commit()
+        return doc
+    except Exception as exc:
+        doc.status = FISCAL_STATUS_UNKNOWN
+        doc.error_code = "UNEXPECTED_DRIVER_ERROR"
+        doc.error_message = f"{type(exc).__name__}: {exc}"
+        doc.retryable = False
+        doc.response_payload = json.dumps(
+            {
+                "driver": terminal.driver_key,
+                "error_code": doc.error_code,
+                "error": doc.error_message,
+            },
+            ensure_ascii=False,
+        )
+        session.add(doc)
+        session.add(
+            FiscalEvent(
+                terminal_id=terminal.id,
+                document_id=doc.id,
+                order_id=parent.order_id,
+                event_type=f"{terminal.driver_key.upper()}_CREDIT_NOTE_UNKNOWN",
+                payload=doc.response_payload,
+                actor=actor,
+            )
+        )
+        _credit_note_audit(session, doc, parent, actor=actor, actor_role=actor_role)
+        session.commit()
+        return doc
+    finally:
+        if driver is not None and restore_flag is not None:
+            try:
+                if hasattr(driver, "wait_until_ready"):
+                    driver.wait_until_ready(30.0)
+                driver.program_flag(50, restore_flag)
+            except Exception:
+                pass
+        try:
+            driver.close()
+        except Exception:
+            pass
+
+    if not result.success or not result.invoice_no:
+        doc.status = FISCAL_STATUS_UNKNOWN
+        doc.error_code = result.error_code or "CREDIT_NOTE_NOT_CONFIRMED"
+        doc.error_message = (
+            result.error_message
+            or "El driver no devolvió número de nota de crédito."
+        )
+        doc.retryable = False
+        doc.response_payload = json.dumps(
+            {
+                "driver": terminal.driver_key,
+                "error_code": doc.error_code,
+                "error": doc.error_message,
+            },
+            ensure_ascii=False,
+        )
+        session.add(doc)
+        session.add(
+            FiscalEvent(
+                terminal_id=terminal.id,
+                document_id=doc.id,
+                order_id=parent.order_id,
+                event_type=f"{terminal.driver_key.upper()}_CREDIT_NOTE_UNKNOWN",
+                payload=doc.response_payload,
+                actor=actor,
+            )
+        )
+        _credit_note_audit(session, doc, parent, actor=actor, actor_role=actor_role)
+        session.commit()
+        return doc
+
+    is_training = bool(getattr(result, "is_training", False))
+    doc.status = FISCAL_STATUS_TEST_ISSUED if is_training else FISCAL_STATUS_ISSUED
+    doc.fiscal_invoice_no = result.invoice_no
+    doc.fiscal_control_no = result.control_no
+    doc.fiscal_serial = result.fiscal_serial or doc.fiscal_serial
+    doc.fiscal_issued_at = result.issued_at or _now_ve()
+    doc.error_code = None
+    doc.error_message = None
+    doc.retryable = False
+    doc.response_payload = json.dumps(
+        {
+            "driver": terminal.driver_key,
+            "credit_note_no": result.invoice_no,
+            "control_no": result.control_no,
+            "issued_at": doc.fiscal_issued_at.isoformat(),
+            "total_bs": str(result.total_bs) if result.total_bs is not None else None,
+            "training": is_training,
+            "warnings": list(result.capability_warnings),
+            "mock": False,
+        },
+        ensure_ascii=False,
+    )
+    terminal.status = TERMINAL_STATUS_READY
+    terminal.last_status_at = _now_ve()
+    session.add(doc)
+    session.add(terminal)
+    session.add(
+        FiscalEvent(
+            terminal_id=terminal.id,
+            document_id=doc.id,
+            order_id=parent.order_id,
+            event_type=f"{terminal.driver_key.upper()}_CREDIT_NOTE_{doc.status}",
+            payload=doc.response_payload,
+            actor=actor,
+        )
+    )
+    _credit_note_audit(session, doc, parent, actor=actor, actor_role=actor_role)
+    session.commit()
+    return doc
+
+
+def issue_mock_credit_note(
+    session: Session,
+    parent: FiscalDocument,
+    *,
+    actor: str,
+    reason: Optional[str] = None,
+) -> FiscalDocument:
+    """Mock 红字票：只走数据状态机，便于演示和回归。"""
+    existing = _existing_credit_note(session, parent.id)
+    if existing and existing.status in {
+        FISCAL_STATUS_ISSUED,
+        FISCAL_STATUS_TEST_ISSUED,
+        FISCAL_STATUS_MANUAL_ENTERED,
+    }:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_ALREADY_ISSUED",
+            "Esta factura ya tiene una nota de crédito emitida.",
+            409,
+        )
+    if existing and existing.status == FISCAL_STATUS_UNKNOWN:
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOTE_UNKNOWN_RECONCILIATION",
+            "La nota de crédito quedó en UNKNOWN; confirme en la máquina antes de reintentar.",
+            409,
+        )
+
+    terminal = get_or_create_mock_terminal(session)
+    highest = 0
+    for row in session.exec(
+        select(FiscalDocument.fiscal_invoice_no).where(
+            FiscalDocument.fiscal_invoice_no.like("MOCK-NC-%")
+        )
+    ).all():
+        seq = _invoice_sequence(row)
+        if seq is not None:
+            highest = max(highest, seq)
+    credit_no = f"MOCK-NC-{highest + 1:08d}"
+    line_rows = _credit_note_line_rows(session, parent)
+
+    if existing is not None:
+        doc = existing
+        doc.attempt_count = int(doc.attempt_count or 0) + 1
+    else:
+        doc = FiscalDocument(
+            terminal_id=terminal.id,
+            order_id=parent.order_id,
+            parent_document_id=parent.id,
+            document_type=FISCAL_DOC_CREDIT_NOTE,
+            status=FISCAL_STATUS_DRAFT,
+            idempotency_key=f"mock:{terminal.code}:{parent.id}:credit-note",
+            currency="VES",
+            bcv_rate=parent.bcv_rate,
+            attempt_count=1,
+        )
+        session.add(doc)
+        session.flush()
+
+    doc.terminal_id = terminal.id
+    doc.order_id = parent.order_id
+    doc.parent_document_id = parent.id
+    doc.document_type = FISCAL_DOC_CREDIT_NOTE
+    doc.status = FISCAL_STATUS_ISSUED
+    doc.error_code = None
+    doc.error_message = None
+    doc.retryable = False
+    doc.fiscal_invoice_no = credit_no
+    doc.fiscal_control_no = f"MOCK-CTRL-{credit_no.rsplit('-', 1)[-1]}"
+    doc.fiscal_serial = terminal.fiscal_serial
+    doc.fiscal_issued_at = _now_ve()
+    doc.client_name = parent.client_name
+    doc.client_rif = parent.client_rif
+    doc.base_total_bs = -_abs_dec(parent.base_total_bs)
+    doc.tax_total_bs = -_abs_dec(parent.tax_total_bs)
+    doc.igtf_total_bs = -_abs_dec(parent.igtf_total_bs)
+    doc.exempt_total_bs = -_abs_dec(parent.exempt_total_bs)
+    doc.discount_total_bs = -_abs_dec(parent.discount_total_bs)
+    doc.total_bs = -_abs_dec(parent.total_bs)
+    doc.total_usd_reference = -_abs_dec(parent.total_usd_reference)
+    doc.request_payload = json.dumps(
+        {
+            "document_type": FISCAL_DOC_CREDIT_NOTE,
+            "parent_document_id": parent.id,
+            "affected_invoice_no": parent.fiscal_invoice_no,
+            "affected_invoice_date": (
+                parent.fiscal_issued_at.strftime("%d/%m/%Y")
+                if parent.fiscal_issued_at
+                else None
+            ),
+            "reason": reason,
+        },
+        ensure_ascii=False,
+    )
+    doc.response_payload = json.dumps(
+        {
+            "driver": DRIVER_MOCK,
+            "credit_note_no": credit_no,
+            "mock": True,
+            "reason": reason,
+        },
+        ensure_ascii=False,
+    )
+    doc.manual_entered_by = None
+    doc.manual_reason = None
+    session.add(doc)
+    session.flush()
+
+    for old_line in session.exec(
+        select(FiscalDocumentLine).where(FiscalDocumentLine.document_id == doc.id)
+    ).all():
+        session.delete(old_line)
+    session.flush()
+    for row in line_rows:
+        row.document_id = doc.id
+        session.add(row)
+    session.flush()
+
+    session.add(
+        FiscalEvent(
+            terminal_id=terminal.id,
+            document_id=doc.id,
+            order_id=parent.order_id,
+            event_type="MOCK_CREDIT_NOTE_ISSUED",
+            payload=doc.response_payload,
+            actor=actor,
+        )
+    )
+    session.flush()
+    return doc
+
+
 def _assert_order_is_fiscal_document(order: Order) -> None:
     """Presupuestos（内部单）不得转成 Facturación。
 
@@ -1709,6 +2385,7 @@ def serialize_document(
         "order_no": order.order_no if order else None,
         "client_name": order.client_name if order else None,
         "document_type": doc.document_type,
+        "parent_document_id": doc.parent_document_id,
         "status": doc.status,
         "client_name": doc.client_name or (order.client_name if order else None),
         "client_rif": (

@@ -7,6 +7,7 @@
         :items="[
           { value: 'pending', label: $tv('Pendientes de facturar') },
           { value: 'issued', label: $tv('Facturas emitidas') },
+          { value: 'credit_notes', label: $tv('Notas de crédito') },
           { value: 'reports', label: $tv('Reporte') },
         ]"
         size="md"
@@ -139,42 +140,116 @@
         </template>
       </BaseTable>
 
-      <BaseTable
-        v-else-if="activeTab === 'issued'"
-        :columns="issuedColumns"
-        :data="issuedDocuments"
-        row-key="id"
-        :empty-text="$tv('Aún no hay facturas emitidas')"
-        min-width="min-w-[1080px]"
-      >
-        <template #cell-fiscal_invoice_no="{ row }">
-          <div class="flex items-center gap-2">
-            <span class="font-mono font-black text-primary">{{ row.fiscal_invoice_no || "-" }}</span>
-            <span v-if="row.mock" class="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-black text-accent">{{ $tv("PRUEBA") }}</span>
-            <span v-if="row.status === 'TEST_ISSUED'" class="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-black text-warning">TEST</span>
-          </div>
-        </template>
-        <template #cell-fiscal_control_no="{ row }">
-          <span class="font-mono text-xs text-secondary">{{ row.fiscal_control_no || "-" }}</span>
-        </template>
-        <template #cell-order_no="{ row }">
-          <span class="font-mono text-xs text-secondary">{{ row.order_no || "-" }}</span>
-        </template>
-        <template #cell-client_name="{ row }">
-          <span class="font-semibold text-primary">{{ row.client_name || "-" }}</span>
-        </template>
-        <template #cell-total_bs="{ row }">
-          <span class="font-mono font-bold text-primary">{{ formatBsAmount(row.total_bs) }}</span>
-        </template>
-        <template #cell-status="{ row }">
-          <span
-            class="rounded-md px-2 py-0.5 text-[11px] font-black"
-            :class="row.status === 'TEST_ISSUED' ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'"
-          >
-            {{ row.status === "TEST_ISSUED" ? "TEST" : row.status }}
-          </span>
-        </template>
-      </BaseTable>
+      <div v-else-if="activeTab === 'issued'" class="space-y-4 px-4 py-4">
+        <BaseTable
+          :columns="issuedColumns"
+          :data="issuedDocuments"
+          row-key="id"
+          :empty-text="$tv('Aún no hay facturas emitidas')"
+          min-width="min-w-[1180px]"
+        >
+          <template #cell-fiscal_invoice_no="{ row }">
+            <div class="flex items-center gap-2">
+              <span class="font-mono font-black text-primary">{{ row.fiscal_invoice_no || "-" }}</span>
+              <span v-if="row.mock" class="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-black text-accent">{{ $tv("PRUEBA") }}</span>
+              <span v-if="row.status === 'TEST_ISSUED'" class="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-black text-warning">TEST</span>
+            </div>
+          </template>
+          <template #cell-fiscal_control_no="{ row }">
+            <span class="font-mono text-xs text-secondary">{{ row.fiscal_control_no || "-" }}</span>
+          </template>
+          <template #cell-order_no="{ row }">
+            <span class="font-mono text-xs text-secondary">{{ row.order_no || "-" }}</span>
+          </template>
+          <template #cell-client_name="{ row }">
+            <span class="font-semibold text-primary">{{ row.client_name || "-" }}</span>
+          </template>
+          <template #cell-total_bs="{ row }">
+            <span class="font-mono font-bold text-primary">{{ formatBsAmount(row.total_bs) }}</span>
+          </template>
+          <template #cell-status="{ row }">
+            <span
+              class="rounded-md px-2 py-0.5 text-[11px] font-black"
+              :class="row.status === 'TEST_ISSUED' ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'"
+            >
+              {{ row.status === "TEST_ISSUED" ? "TEST" : row.status }}
+            </span>
+          </template>
+          <template #cell-actions="{ row }">
+            <div class="flex justify-end">
+              <span
+                v-if="['ISSUED', 'MANUAL_ENTERED', 'TEST_ISSUED'].includes(row.credit_note_status)"
+                class="rounded-md px-2 py-0.5 text-[10px] font-black bg-danger/10 text-danger"
+              >
+                {{ $tv("NC emitida") }}
+              </span>
+              <span
+                v-else-if="row.credit_note_status === 'UNKNOWN'"
+                class="rounded-md px-2 py-0.5 text-[10px] font-black bg-warning/10 text-warning"
+              >
+                {{ $tv("NC por confirmar") }}
+              </span>
+              <span
+                v-else-if="row.credit_note_status === 'SENDING'"
+                class="rounded-md px-2 py-0.5 text-[10px] font-black bg-surface-raised text-secondary"
+              >
+                {{ $tv("NC emitiendo") }}
+              </span>
+              <AppButton
+                v-else-if="canIssueCreditNote && row.status !== 'TEST_ISSUED'"
+                variant="secondary"
+                size="xs"
+                :data-testid="'fiscal-credit-note-' + row.id"
+                @click.stop="openCreditNote(row)"
+              >
+                {{ row.credit_note_status === "FAILED" ? $tv("Reintentar NC") : $tv("Nota de crédito") }}
+              </AppButton>
+            </div>
+          </template>
+        </BaseTable>
+        <p class="text-[11px] leading-relaxed text-muted">
+          {{ $tv("La nota de crédito revierte el total de la factura en la máquina fiscal. No devuelve inventario ni dinero: para eso use Devolver en Presupuestos.") }}
+        </p>
+      </div>
+
+      <div v-else-if="activeTab === 'credit_notes'" class="space-y-4 px-4 py-4">
+        <div class="rounded-xl border border-danger/20 bg-danger/5 p-4">
+          <p class="text-sm font-black text-danger">{{ $tv("Notas de crédito") }}</p>
+          <p class="mt-1 text-xs leading-relaxed text-secondary">
+            {{ $tv("Cada nota revierte una factura completa. El inventario y el dinero se devuelven por separado desde Presupuestos.") }}
+          </p>
+        </div>
+        <BaseTable
+          :columns="creditNoteColumns"
+          :data="creditNotes"
+          row-key="id"
+          :empty-text="$tv('Todavía no hay notas de crédito')"
+          min-width="min-w-[980px]"
+        >
+          <template #cell-fiscal_invoice_no="{ row }">
+            <span class="font-mono font-black text-danger">{{ row.fiscal_invoice_no || "-" }}</span>
+          </template>
+          <template #cell-parent_invoice_no="{ row }">
+            <span class="font-mono text-xs text-secondary">{{ row.parent_invoice_no || "-" }}</span>
+          </template>
+          <template #cell-client_name="{ row }">
+            <span class="font-semibold text-primary">{{ row.client_name || "-" }}</span>
+          </template>
+          <template #cell-total_bs="{ row }">
+            <span class="font-mono font-bold text-danger">{{ formatBsAmount(row.total_bs) }}</span>
+          </template>
+          <template #cell-status="{ row }">
+            <span
+              class="rounded-md px-2 py-0.5 text-[11px] font-black"
+              :class="row.status === 'ISSUED' || row.status === 'MANUAL_ENTERED'
+                ? 'bg-danger/10 text-danger'
+                : 'bg-warning/10 text-warning'"
+            >
+              {{ row.status }}
+            </span>
+          </template>
+        </BaseTable>
+      </div>
 
 
       <!-- Reportes fiscales: X (lectura, no cierra) y Z (cierre del día) -->
@@ -477,6 +552,56 @@
     </BaseModal>
 
     <BaseModal
+      v-model:visible="creditNoteVisible"
+      :title="$tv('Emitir nota de crédito')"
+      size="sm"
+    >
+      <div v-if="creditNoteTarget" class="space-y-3">
+        <div class="rounded-xl border border-danger/20 bg-danger/5 p-3 text-xs leading-relaxed text-secondary">
+          <p class="font-black text-danger">{{ $tv("Esta acción imprime una Nota de crédito en la máquina fiscal.") }}</p>
+          <p class="mt-1">
+            {{ $tv("Revierte el total de la factura") }}
+            <span class="font-mono font-black">{{ creditNoteTarget.fiscal_invoice_no }}</span>.
+            {{ $tv("No se puede deshacer y no devuelve inventario ni dinero.") }}
+          </p>
+        </div>
+        <p class="text-xs text-secondary">
+          {{ $tv("Cliente") }}: <span class="font-semibold">{{ creditNoteTarget.client_name || "-" }}</span>
+          · {{ $tv("Total") }}:
+          <span class="font-mono font-black">{{ formatBsAmount(creditNoteTarget.total_bs) }}</span>
+        </p>
+        <label class="block space-y-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Motivo") }}</span>
+          <textarea
+            v-model="creditNoteReason"
+            rows="3"
+            class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent"
+            :placeholder="$tv('Ej. Cliente devolvió la mercancía / factura emitida por error')"
+          ></textarea>
+        </label>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="creditNoteVisible = false">
+            {{ $tv("Cancelar") }}
+          </AppButton>
+          <AppButton
+            variant="danger"
+            size="md"
+            :icon="Receipt"
+            :loading="creditNoteSaving"
+            :disabled="creditNoteReason.trim().length < 3"
+            write-action
+            data-testid="fiscal-credit-note-confirm"
+            @click="submitCreditNote"
+          >
+            {{ $tv("Emitir Nota de crédito") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <BaseModal
       v-model:visible="manualVisible"
       :title="$tv('Registrar número de factura')"
       size="sm"
@@ -583,7 +708,7 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { formatBsAmount, formatMoney } from "../utils/money";
 import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -678,7 +803,13 @@ const bindingColumns = [
 ];
 const isMockTerminal = computed(() => terminalStatus.value === "mock");
 const canManualFiscal = computed(() => hasPermission("fiscal:manual"));
+const canIssueCreditNote = computed(() => hasPermission("fiscal:manage"));
 const canPrintReports = computed(() => Boolean(effectiveTerminal.value) && !isMockTerminal.value);
+
+const creditNoteVisible = ref(false);
+const creditNoteTarget = ref(null);
+const creditNoteReason = ref("");
+const creditNoteSaving = ref(false);
 
 const reportEvents = ref([]);
 const reportColumns = [
@@ -759,9 +890,19 @@ const printReport = async () => {
 const issuedDocuments = computed(() =>
   documents.value.filter(
     (doc) =>
-      doc.status === "ISSUED" ||
-      doc.status === "MANUAL_ENTERED" ||
-      doc.status === "TEST_ISSUED",
+      doc.document_type === "INVOICE" &&
+      (doc.status === "ISSUED" ||
+        doc.status === "MANUAL_ENTERED" ||
+        doc.status === "TEST_ISSUED"),
+  ),
+);
+const creditNotes = computed(() =>
+  documents.value.filter(
+    (doc) =>
+      doc.document_type === "CREDIT_NOTE" &&
+      (doc.status === "ISSUED" ||
+        doc.status === "MANUAL_ENTERED" ||
+        doc.status === "TEST_ISSUED"),
   ),
 );
 const pendingColumns = [
@@ -792,6 +933,15 @@ const issuedColumns = [
   { key: "fiscal_invoice_no", label: "Factura" },
   { key: "fiscal_control_no", label: "Control" },
   { key: "order_no", label: "Pedido" },
+  { key: "client_name", label: "Cliente" },
+  { key: "fiscal_issued_at", label: "Emitida" },
+  { key: "total_bs", label: "Total Bs", align: "right" },
+  { key: "status", label: "Estado", align: "center" },
+  { key: "actions", label: "", align: "right" },
+];
+const creditNoteColumns = [
+  { key: "fiscal_invoice_no", label: "Nota" },
+  { key: "parent_invoice_no", label: "Factura afectada" },
   { key: "client_name", label: "Cliente" },
   { key: "fiscal_issued_at", label: "Emitida" },
   { key: "total_bs", label: "Total Bs", align: "right" },
@@ -982,6 +1132,46 @@ const loadAll = async () => {
     if (activeTab.value === "reports") await loadReportEvents();
   } finally {
     loading.value = false;
+  }
+};
+
+const openCreditNote = (row) => {
+  creditNoteTarget.value = row;
+  creditNoteReason.value = "";
+  creditNoteVisible.value = true;
+};
+
+const submitCreditNote = async () => {
+  if (!creditNoteTarget.value) return;
+  const reason = creditNoteReason.value.trim();
+  if (reason.length < 3) {
+    toast("Indique el motivo de la nota de crédito", "error");
+    return;
+  }
+  creditNoteSaving.value = true;
+  try {
+    const res = await apiFetch(
+      `/api/fiscal/documents/${creditNoteTarget.value.id}/credit-note`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
+    );
+    if (!res.ok) {
+      throw new Error(await readApiError(res));
+    }
+    const data = await res.json().catch(() => ({}));
+    creditNoteVisible.value = false;
+    toast(
+      `Nota de crédito emitida${data.credit_note_no ? `: ${data.credit_note_no}` : ""}`,
+      "success",
+    );
+    await loadAll();
+    notifyPendingChanged();
+  } catch (e) {
+    toast(e.message || "No se pudo emitir la nota de crédito", "error");
+  } finally {
+    creditNoteSaving.value = false;
   }
 };
 

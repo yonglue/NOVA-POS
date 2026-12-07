@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, has_permission
-from app.fiscal.constants import DOCUMENT_KIND_FISCAL
+from app.fiscal.constants import DOCUMENT_KIND_FISCAL, FISCAL_DOC_CREDIT_NOTE
 from app.fiscal.drivers.base import FiscalDriverError
 from app.fiscal.drivers.factory import build_driver
 from app.fiscal.models import (
@@ -25,6 +25,7 @@ from app.fiscal.service import (
     bind_workstation,
     get_binding,
     get_terminal,
+    issue_credit_note as issue_credit_note_service,
     issue_order_invoice as issue_invoice_service,
     list_documents,
     list_pending_orders,
@@ -185,6 +186,12 @@ class FiscalManualResolvePayload(BaseModel):
     reason: Optional[str] = Field(default=None, max_length=300)
 
 
+class FiscalCreditNotePayload(BaseModel):
+    """全额红字票：引用原发票号、日期和税控机注册号。"""
+
+    reason: str = Field(min_length=3, max_length=300)
+
+
 @router.get("/api/fiscal/pending-invoices")
 def get_pending_invoices(
     q: Optional[str] = Query(None, description="搜索单号或客户名"),
@@ -249,15 +256,52 @@ def get_fiscal_documents(
                 select(Order).where(Order.id.in_(order_ids))
             ).all()
         }
+
+    parent_ids = {
+        doc.parent_document_id
+        for doc in docs
+        if doc.document_type == FISCAL_DOC_CREDIT_NOTE and doc.parent_document_id
+    }
+    parents = {}
+    if parent_ids:
+        parents = {
+            parent.id: parent
+            for parent in session.exec(
+                select(FiscalDocument).where(FiscalDocument.id.in_(parent_ids))
+            ).all()
+        }
+    credit_notes_by_parent: dict[int, FiscalDocument] = {}
+    for doc in docs:
+        if (
+            doc.document_type == FISCAL_DOC_CREDIT_NOTE
+            and doc.parent_document_id
+            and doc.parent_document_id not in credit_notes_by_parent
+        ):
+            credit_notes_by_parent[doc.parent_document_id] = doc
+
+    items = []
+    for doc in docs:
+        item = serialize_document(
+            doc,
+            orders.get(doc.order_id),
+            include_pii=_can_view_fiscal_pii(actor),
+        )
+        parent = parents.get(doc.parent_document_id) if doc.parent_document_id else None
+        if parent is not None:
+            item["parent_invoice_no"] = parent.fiscal_invoice_no
+            item["parent_document_type"] = parent.document_type
+        credit_note = (
+            credit_notes_by_parent.get(doc.id)
+            if doc.document_type != FISCAL_DOC_CREDIT_NOTE
+            else None
+        )
+        if credit_note is not None:
+            item["credit_note_status"] = credit_note.status
+            item["credit_note_document_id"] = credit_note.id
+            item["credit_note_no"] = credit_note.fiscal_invoice_no
+        items.append(item)
     return {
-        "items": [
-            serialize_document(
-                doc,
-                orders.get(doc.order_id),
-                include_pii=_can_view_fiscal_pii(actor),
-            )
-            for doc in docs
-        ],
+        "items": items,
         "total": len(docs),
     }
 
@@ -1568,6 +1612,83 @@ def issue_order_invoice(
                 "code": "FISCAL_DRIVER_TIMEOUT",
                 "message": doc.error_message or "Timeout del driver fiscal.",
                 "document": body["document"],
+            },
+        )
+    return body
+
+
+@router.post("/api/fiscal/documents/{document_id}/credit-note")
+def issue_fiscal_credit_note(
+    document_id: int,
+    payload: FiscalCreditNotePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """给已开出的发票开全额 Nota de crédito；不动物流库存、不退钱。"""
+    parent = session.get(FiscalDocument, document_id)
+    if not parent:
+        raise HTTPException(status_code=404, detail="Documento fiscal no encontrado")
+    try:
+        doc = issue_credit_note_service(
+            session,
+            parent,
+            actor=actor.username,
+            actor_role=actor.role,
+            reason=payload.reason.strip(),
+        )
+        terminal = session.get(FiscalTerminal, doc.terminal_id) if doc.terminal_id else None
+        if terminal and terminal.driver_key == "mock":
+            action = {
+                "ISSUED": "FISCAL_CREDIT_NOTE_ISSUED",
+                "FAILED": "FISCAL_CREDIT_NOTE_FAILED",
+                "UNKNOWN": "FISCAL_CREDIT_NOTE_UNKNOWN",
+            }.get(doc.status, "FISCAL_CREDIT_NOTE_ATTEMPTED")
+            log_action(
+                session,
+                actor.username,
+                actor.role,
+                action,
+                f"{doc.status} NC de {parent.fiscal_invoice_no or parent.id}"
+                + (f" · {doc.fiscal_invoice_no}" if doc.fiscal_invoice_no else ""),
+            )
+        session.commit()
+        session.refresh(doc)
+    except FiscalDomainError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
+
+    order = session.get(Order, doc.order_id) if doc.order_id else None
+    document = serialize_document(
+        doc, order, include_pii=_can_view_fiscal_pii(actor)
+    )
+    document["parent_invoice_no"] = parent.fiscal_invoice_no
+    document["parent_document_id"] = parent.id
+    terminal = session.get(FiscalTerminal, doc.terminal_id) if doc.terminal_id else None
+    body = {
+        "status": "success" if doc.status in {"ISSUED", "TEST_ISSUED"} else doc.status.lower(),
+        "document": document,
+        "credit_note_no": doc.fiscal_invoice_no,
+        "mock": bool(terminal and terminal.driver_key == "mock"),
+    }
+    if doc.status == "FAILED":
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "FISCAL_CREDIT_NOTE_FAILED",
+                "message": doc.error_message or "Fallo del driver fiscal.",
+                "document": document,
+            },
+        )
+    if doc.status == "UNKNOWN":
+        raise HTTPException(
+            status_code=504,
+            detail={
+                "code": "FISCAL_CREDIT_NOTE_UNKNOWN",
+                "message": doc.error_message or "Timeout del driver fiscal.",
+                "document": document,
             },
         )
     return body

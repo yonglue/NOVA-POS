@@ -3,12 +3,22 @@
 最后核对：2026-12-07
 
 ## 当前版本
-- 后端 `4.12.2`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.2`
+- 后端 `4.12.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.3`
 - Alembic HEAD `ab12cd34ef56`，共 95 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-07（4.12.3：税控全额 Nota de crédito）
+
+- **诉求**：ACLAS PP9 Plus 已激活并能在 `Facturación` 出 X；客户需要把一张已开出的税票退回/红冲。PP9 不支持作废原票，只能引用原票号、日期和税控机注册号开 `Nota de crédito`。
+- **后端**：`POST /api/fiscal/documents/{document_id}/credit-note`（`fiscal:manage`），请求体 `{reason}`。按原发票的 `FiscalDocumentLine` 复制负数红字行，沿用原发票的付款拆分和 IGTF，生成独立 `FiscalDocument(document_type=CREDIT_NOTE, parent_document_id=原票)`；原票状态保持 `ISSUED`，另用 `credit_note_status` 标记是否已红冲。
+- **PP9**：调用已有 `Pp9Driver.issue_credit_note()`；必须带 `affected_invoice_no`、`affected_invoice_date (DD/MM/YYYY)`、`affected_serial`。原票有 IGTF 时沿用 Flag 50 开关逻辑；成功以 S1 的贷项计数器递增确认，失败保留 `FAILED`/`UNKNOWN`，不自动重试 UNKNOWN。
+- **库存/资金边界**：红字票只冲税控凭证和金额，**不自动回库存、不自动退款**；客户退货仍走 `Presupuestos → Devolver`。Mock 终端可完整跑通红字票数据链路。
+- **前端**：`Facturación → Facturas (F6) → Facturas emitidas` 每张已开票行增加 `Nota de crédito`；新增 `Notas de crédito` 页签展示红字票及原票号。操作需 `fiscal:manage`，弹窗强制填写原因，明确提示“只能全额、不可撤销、不动物流”。
+- **测试**：新增 `tests/test_fiscal_credit_note.py` 3 条（Mock 全额红冲与重复拦截、现金权限拒绝、PP9 payload 引用原票号/日期/注册号且付款合计一致）；本地 `pytest tests/ -q` 为 924 passed / 11 skipped，前端 `npm run build` 通过。无数据库迁移。
+- **未验收**：尚未在真实 PP9 上打出一张红字票；真机验收需确认 S1 贷项计数器递增、票面引用原发票、红字金额和 IGTF 正确。UNKNOWN 状态没有人工回填入口，现场需先看机器是否已出票。
 
 ## 2026-12-07（4.12.2：打印代理多机共用与安装器角色配置）
 
