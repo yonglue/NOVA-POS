@@ -232,7 +232,7 @@ const form = ref({
 });
 
 const statusLabel = (value) =>
-  statusOptions.find((option) => option.value === value)?.label || value || "—";
+  statusOptions.value.find((option) => option.value === value)?.label || value || "—";
 
 const statusClass = (status) => {
   if (status === "ACTIVE") return "bg-success/10 text-success border-success/40";

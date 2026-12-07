@@ -316,10 +316,10 @@ const initials = (row) => {
 };
 
 const salaryTypeLabel = (value) =>
-  salaryTypeOptions.find((option) => option.value === value)?.label || value || "—";
+  salaryTypeOptions.value.find((option) => option.value === value)?.label || value || "—";
 
 const frequencyLabel = (value) =>
-  frequencyOptions.find((option) => option.value === value)?.label || value || "—";
+  frequencyOptions.value.find((option) => option.value === value)?.label || value || "—";
 
 const fetchProfiles = async () => {
   try {
