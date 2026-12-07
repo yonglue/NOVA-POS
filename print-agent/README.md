@@ -110,6 +110,30 @@ setup-network-printer.bat 192.168.0.8
 - 主机关机 / 休眠则客户端打不了；打印失败不挡结单，单据照常入账
 - 彻底摆脱主机依赖的硬件方案：USB 打印服务器或带网口的热敏机，各机直接用 TCP/IP
 
+**安装器集成（推荐路径，别再手敲命令）**
+
+`deploy/NovaPOS.iss` 已经把上面的手工步骤全部内置，安装员在向导里只需做一个选择：
+
+- 任务页勾选 `Impresión de tickets` 后：
+  - 这台机器插着 USB 热敏机 → 再勾 `Esta PC tiene la impresora térmica USB (servidor de impresión)`，
+    向导里的 IP 页会自动跳过；
+  - 其余收银机 → 在 `IP de la PC con la impresora` 填主机 IP（如 `192.168.0.8`）。
+- 安装结束前自动依次执行（日志在 `{app}\logs\`）：
+
+| 脚本 | 作用 | 日志 |
+|---|---|---|
+| `windows\configure-role.ps1` | 按角色写 `agent.config.json`、探测主机队列、放行 9100、建客户端端口与队列 | `print-role.log` |
+| `windows\install-autostart.ps1` | 装登录自启快捷方式并立刻拉起 | `print-agent-install.log` |
+| `windows\doctor.ps1` | 9 项自检，失败时由安装器弹窗点名 | `print-agent-doctor.log` |
+
+- 升级时 `agent.config.json` 会被备份并还原，主机上的 `relayEnabled: true` 不会被冲掉。
+- 自检结论同时写入 `{app}\instance\print_diag.json` 的 `doctor` 字段，后续可由前端读取。
+- 现场排查只需一句：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\NovaPOS\print-agent\windows\doctor.ps1
+```
+
 ## macOS 自启动
 
 ```bash

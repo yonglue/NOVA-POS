@@ -1,12 +1,13 @@
 {
   "name": "tos-print-agent",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "NOVA POS 本地热敏打印代理（127.0.0.1 WebSocket → 系统打印队列）",
   "main": "agent.js",
   "scripts": {
     "start": "node agent.js",
     "relay": "node relay.js",
+    "doctor": "powershell -NoProfile -ExecutionPolicy Bypass -File windows/doctor.ps1",
     "test": "node agent.js --print-test"
   },
   "license": "ISC",

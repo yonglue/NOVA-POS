@@ -46,6 +46,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Out "node") | Out-Null
 
 $Files = @(
     "agent.js",
+    "relay.js",
     "agent.config.json",
     "package.json",
     "package-lock.json",

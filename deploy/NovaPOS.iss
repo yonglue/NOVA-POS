@@ -43,6 +43,8 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; GroupDescription: "Tareas adicionales:"; Flags: checkedonce
 Name: "printagent"; Description: "Instalar agente de impresión silenciosa (POS-80)"; GroupDescription: "Tareas adicionales:"; Flags: checkedonce
+; 勾选=这台电脑插着 USB 热敏机（打印主机）；不勾=通过另一台电脑打印（打印客户端，向导会问主机 IP）
+Name: "printerhost"; Description: "Esta PC tiene la impresora térmica USB (servidor de impresión)"; GroupDescription: "Impresión:"; Flags: checkedonce
 
 [Files]
 Source: "..\dist\NovaPOS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -79,11 +81,17 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Name: "{group}\NOVA POS Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Tasks: printagent
 
 [Run]
-; print-agent 的登录自启由这里装。过去是 runhidden + nowait + skipifsilent：
+; 1) 按角色写配置：主机开中继并探测队列名、放行 9100；客户端建 TCP/IP 端口与 POS-80 队列。
+;    这两步需要管理员身份（建端口、改防火墙），所以不加 runasoriginaluser。
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role host -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent; Check: IsPrintHost
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role auto -HostFile ""{tmp}\novapos-print-host.txt"" -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent; Check: IsPrintClient
+; 2) print-agent 的登录自启由这里装。过去是 runhidden + nowait + skipifsilent：
 ; 脚本一失败，安装器照样显示"成功"，用户只会发现打印没反应。
 ; 现在等它跑完、把过程写进 logs\print-agent-install.log，失败由 [Code] 在
 ; 安装结束前弹窗点名，静默安装也同样执行。
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow -LogPath ""{app}\logs\print-agent-install.log"""; Flags: runasoriginaluser waituntilterminated postinstall; Tasks: printagent
+; 3) 装完立刻自检：端口、队列、端口指向、防火墙、主机可达性，全部写进 logs\print-agent-doctor.log。
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\doctor.ps1"" -Quiet -LogPath ""{app}\logs\print-agent-doctor.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\uninstall-autostart.ps1"""; Flags: runhidden; RunOnceId: "StopPrintAgent"; Tasks: printagent
@@ -95,9 +103,12 @@ Filename: "schtasks"; Parameters: "/Delete /TN ""NovaPOS-Backup"" /F"; Flags: ru
 [Code]
 var
   PgPasswordPage: TInputQueryWizardPage;
+  PrintHostPage: TInputQueryWizardPage;
   PgWasMissing: Boolean;
   PgBinDir: String;
   PgServiceName: String;
+  HadAgentConfig: Boolean;
+  AgentConfigBackup: String;
 
 function FindPostgreSQL(var BinDir, ServiceName: String): Boolean;
 var
@@ -234,6 +245,67 @@ begin
     'If PostgreSQL already exists, enter its existing postgres password.' + #13#10 + #13#10 +
     'NOVA POS will use it to create a dedicated database. The business DB password is generated randomly.');
   PgPasswordPage.Add('postgres password:', True);
+
+  PrintHostPage := CreateInputQueryPage(wpSelectTasks,
+    'Impresión de tickets',
+    '¿Dónde está conectada la impresora térmica USB?',
+    'Si esta PC tiene la impresora térmica conectada por USB, marque en la página anterior' + #13#10 +
+    'la casilla "servidor de impresión" y deje este campo vacío.' + #13#10 + #13#10 +
+    'Si esta PC imprime a través de otra PC (la que tiene la impresora),' + #13#10 +
+    'escriba aquí la IP de esa PC. Ejemplo: 192.168.0.8' + #13#10 + #13#10 +
+    'Este paso configura la impresora y el agente automáticamente.');
+  PrintHostPage.Add('IP de la PC con la impresora (vacío si es esta PC):', False);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if PageID = PrintHostPage.ID then
+  begin
+    if (not IsTaskSelected('printagent')) or IsTaskSelected('printerhost') then
+      Result := True;
+  end;
+end;
+
+function IsIPv4(const Value: String): Boolean;
+var
+  I, Dots, Octet: Integer;
+  Part: String;
+  Ch: Char;
+begin
+  Result := False;
+  if (Value = '') or (Length(Value) > 15) then
+    Exit;
+  Dots := 0;
+  Part := '';
+  for I := 1 to Length(Value) do
+  begin
+    Ch := Value[I];
+    if Ch = '.' then
+    begin
+      if (Part = '') or (StrToIntDef(Part, -1) < 0) or (StrToIntDef(Part, -1) > 255) then
+        Exit;
+      Part := '';
+      Dots := Dots + 1;
+    end
+    else if (Ch >= '0') and (Ch <= '9') then
+      Part := Part + Ch
+    else
+      Exit;
+  end;
+  if (Part = '') or (StrToIntDef(Part, -1) < 0) or (StrToIntDef(Part, -1) > 255) then
+    Exit;
+  Result := (Dots = 3);
+end;
+
+function IsPrintHost(): Boolean;
+begin
+  Result := IsTaskSelected('printagent') and IsTaskSelected('printerhost');
+end;
+
+function IsPrintClient(): Boolean;
+begin
+  Result := IsTaskSelected('printagent') and (not IsTaskSelected('printerhost'));
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -255,6 +327,16 @@ begin
         Result := False;
       end;
     end;
+  end;
+
+  if CurPageID = PrintHostPage.ID then begin
+    if (Trim(PrintHostPage.Values[0]) <> '') and (not IsIPv4(Trim(PrintHostPage.Values[0]))) then begin
+      MsgBox('La IP no es válida. Ejemplo: 192.168.0.8', mbError, MB_OK);
+      Result := False;
+    end;
+    // 交给 [Run] 的脚本读：命令行里传空参数在 PowerShell 里会被当成 "缺少参数"，落文件最稳。
+    SaveStringToFile(ExpandConstant('{tmp}\novapos-print-host.txt'),
+                     Trim(PrintHostPage.Values[0]), False);
   end;
 end;
 
@@ -319,6 +401,20 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   NeedsRestart := False;
+
+  // 升级时必须保住 print-agent 的配置：主机开着 relayEnabled，被冲成 false 就全线打不出来。
+  // [InstallDelete] 会整目录删除 print-agent，所以先备份到 tmp，装完再还原。
+  AgentConfigBackup := ExpandConstant('{tmp}\novapos-agent.config.json');
+  HadAgentConfig := FileExists(ExpandConstant('{app}\print-agent\agent.config.json'));
+  if HadAgentConfig then
+  begin
+    if not CopyFile(ExpandConstant('{app}\print-agent\agent.config.json'), AgentConfigBackup, False) then
+    begin
+      Log('WARN: no se pudo respaldar agent.config.json');
+      HadAgentConfig := False;
+    end;
+  end;
+
   StopExistingBackend();
 
   if PgWasMissing then begin
@@ -410,6 +506,30 @@ begin
     end;
 end;
 
+function GetDoctorIssues(): String;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  Text: String;
+  LogFile: String;
+begin
+  Text := '';
+
+  LogFile := ExpandConstant('{app}\logs\print-role.log');
+  if LoadStringsFromFile(LogFile, Lines) then
+    for I := 0 to GetArrayLength(Lines) - 1 do
+      if Pos('ERROR', Lines[I]) > 0 then
+        Text := Text + Lines[I] + #13#10;
+
+  LogFile := ExpandConstant('{app}\logs\print-agent-doctor.log');
+  if LoadStringsFromFile(LogFile, Lines) then
+    for I := 0 to GetArrayLength(Lines) - 1 do
+      if Pos('ERROR', Lines[I]) > 0 then
+        Text := Text + Lines[I] + #13#10;
+
+  Result := Text;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssDone then
@@ -423,11 +543,35 @@ begin
              ExpandConstant('{app}') + '\logs\print-agent-install.log' + #13#10 + #13#10 +
              'Para reintentar: menú Inicio -> NOVA POS Print Agent (probar).',
              mbError, MB_OK);
+
+    // 装完立即自检的结果也要当面说清：端口对不上、主机连不上这类问题，
+    // 在这里说明白比让收银员第二天自己发现要好。
+    if IsTaskSelected('printagent') and (GetDoctorIssues <> '') then
+      MsgBox('La impresión todavía no está lista.' + #13#10 + #13#10 +
+             GetDoctorIssues +
+             #13#10 + 'Detalle completo: ' + ExpandConstant('{app}') + '\logs\print-agent-doctor.log' + #13#10 + #13#10 +
+             'Si esta PC imprime a través de otra, verifique que la PC con la impresora' + #13#10 +
+             'esté encendida y con el puerto 9100 permitido en el firewall.',
+             mbError, MB_OK);
     Exit;
   end;
 
   if CurStep <> ssPostInstall then
     Exit;
+
+  // 文件已复制完毕、[Run] 还没跑：把升级前的 agent 配置放回去，
+  // 后面的 configure-role 会在此基础上按角色修正，不会凭空抹掉主机设置。
+  if HadAgentConfig and FileExists(AgentConfigBackup) then
+  begin
+    if CopyFile(AgentConfigBackup, ExpandConstant('{app}\print-agent\agent.config.json'), False) then
+    begin
+      Log('agent.config.json restaurado tras la actualización');
+      DeleteFile(AgentConfigBackup);
+    end
+    else
+      Log('WARN: no se pudo restaurar agent.config.json');
+  end;
+
   if PgBinDir = '' then
     FindPostgreSQL(PgBinDir, PgServiceName);
   if PgBinDir = '' then
