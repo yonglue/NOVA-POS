@@ -249,6 +249,8 @@ def audit_inventory(
     parts = session.exec(
         select(Product)
         .where(Product.id.in_(seen_ids), Product.is_active == True)
+        # 与 stock service 同口径：按主键升序锁行，两个盘点批次不会互等（审计 4.12）。
+        .order_by(Product.id)
         .with_for_update()
     ).all()
     parts_by_id = {part.id: part for part in parts}
@@ -302,7 +304,21 @@ def audit_inventory(
             continue
 
         changed_count += 1
-        item_reason = (item.reason or "").strip() or batch_reason
+        # 审计 4.12 P2：有差异的行必须给出真实理由（行内或整单理由二选一），
+        # 不再用 "No especificado" 静默兜底。
+        item_reason = (item.reason or "").strip() or (payload.reason or "").strip()
+        if not item_reason:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "AUDIT_REASON_REQUIRED",
+                    "message": (
+                        "Indique el motivo de la diferencia: "
+                        f"{part.oem} {part.name}"
+                    ),
+                    "part_id": part.id,
+                },
+            )
         stock_lines.append(
             StockLine(
                 part_id=part.id,

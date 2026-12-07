@@ -125,7 +125,7 @@ const inventoryTabs = computed(() => {
     items.push({ value: 'ledger', label: localize('Entradas y salidas'), testId: 'product-inventory-tab-ledger' });
   }
   if (canManageAudit) {
-    items.push({ value: 'audit', label: localize('Ajustes de inventario'), testId: 'product-inventory-tab-audit' });
+    items.push({ value: 'audit', label: localize('Conteo físico'), testId: 'product-inventory-tab-audit' });
   }
   if (!FEATURES.unifiedInventoryHistory && canViewTransactions) {
     items.push({ value: 'transactions', label: localize('Movimientos de inventario'), testId: 'nav-transactions' });

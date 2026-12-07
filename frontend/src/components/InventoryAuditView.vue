@@ -10,8 +10,12 @@
       </p>
     </div>
     
-    <!-- 纯表格区域 -->
-    <div class="bg-surface rounded-xl border border-line shadow-xs overflow-x-auto">
+    <!-- 纯表格区域：滚到底自动补行（审计 4.12 P1-3） -->
+    <div
+      class="bg-surface rounded-xl border border-line shadow-xs overflow-x-auto overflow-y-auto max-h-[65vh]"
+      data-testid="audit-table-scroll"
+      @scroll.passive="onTableScroll"
+    >
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-surface-raised text-xs text-muted uppercase">
@@ -22,6 +26,7 @@
             <th class=" px-4 text-center w-32">{{ $tv('Cant. Real') }}</th>
             <th class=" px-4 text-center w-32">{{ $tv('Diferencia') }}</th>
             <th class=" px-4 w-56">{{ $tv('Motivo (si hay diferencia)') }}</th>
+            <th class=" w-10" aria-label="remove"></th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line text-sm">
@@ -73,8 +78,9 @@
                 :ref="el => setQtyRef(el, index)"
                 v-model.number="row.actual_qty"
                 @keydown="handleQtyKeydown($event, index)"
+                @input="onQtyInput(index)"
                 @focus="handleFocus(index)"
-                type="number" min="0"
+                type="number" min="0" step="1" inputmode="numeric"
                 placeholder="0"
                 class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
                 :disabled="!row.part"
@@ -103,19 +109,50 @@
                 type="text"
                 :placeholder="$tv('Ej: Producto dañado...')"
                 class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-xs text-secondary placeholder-muted placeholder:font-normal"
-                :disabled="!row.part || row.actual_qty === null || row.actual_qty === '' || getDiff(row) === 0"
+                :disabled="!row.part || row.actual_qty === null || row.actual_qty === ''"
               />
+            </td>
+
+            <!-- 7. 删除行（审计 4.12 P1-3：选错商品可清掉，不再只能覆盖） -->
+            <td class="px-1 text-center">
+              <button
+                type="button"
+                class="h-6 w-6 rounded text-muted transition hover:bg-danger/10 hover:text-danger"
+                :title="$tv('Eliminar fila')"
+                :data-testid="'audit-remove-row-' + index"
+                @click="removeRow(index)"
+              >×</button>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <!-- 底部右下角确认按钮 (完美对齐图3) -->
-    <p class="mt-3 text-[11px] leading-relaxed text-muted">
-      {{ $tv("Confirmar y enviar ajusta el stock al valor real. El motivo es obligatorio cuando hay diferencia.") }}
-    </p>
-    <div class="flex justify-end mt-4">
+    <!-- 上一笔盘点结果：batch_no 可追溯（审计 4.12 P2） -->
+    <div
+      v-if="lastResult"
+      class="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm"
+      data-testid="audit-last-result"
+    >
+      <span class="font-black text-primary">{{ $tv('Conteo enviado') }}</span>
+      <span class="ml-2 font-mono text-primary">{{ lastResult.batchNo }}</span>
+      <span class="ml-2 text-secondary">
+        {{ localizeTemplate('{changed} ajustados, {unchanged} sin diferencia', { changed: lastResult.changed, unchanged: lastResult.unchanged }) }}
+      </span>
+    </div>
+
+    <!-- 底部：补行 + 计数 + 确认（审计 4.12 P1-3 / P0-2） -->
+    <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2 text-[11px] leading-relaxed text-muted">
+        <button
+          type="button"
+          class="h-8 rounded-lg border border-line bg-surface px-3 text-[12px] font-black text-secondary transition hover:bg-surface-raised"
+          data-testid="audit-add-rows"
+          @click="addRows(5)"
+        >＋ {{ $tv('Agregar filas') }}</button>
+        <span>{{ $tv("Confirmar y enviar ajusta el stock al valor real. El motivo es obligatorio cuando hay diferencia.") }}</span>
+        <span class="font-mono">{{ filledRowCount }} {{ $tv('contados') }} · {{ diffRowCount }} {{ $tv('con diferencia') }}</span>
+      </div>
       <AppButton
         variant="primary"
         size="lg"
@@ -124,7 +161,7 @@
         :disabled="!hasChanges"
         @click="submitAudit"
       >
-        {{ isSubmitting ? $tv('Enviando...') : localizeTemplate('Confirmar y Enviar Resultados ({count})', { count: validRowCount }) }}
+        {{ isSubmitting ? $tv('Enviando...') : localizeTemplate('Confirmar y Enviar Resultados ({count})', { count: filledRowCount }) }}
       </AppButton>
     </div>
   </div>
@@ -149,20 +186,26 @@ const { showToast } = useNotifications();
 const submissionId = ref("");
 const emit = defineEmits(["refresh-data"]);
 
-const MAX_ROWS = 12;
+// 审计 4.12 P1-3：默认 12 行，滚到底/按需自动补 5 行，可删除单行。
+const INITIAL_ROWS = 12;
+const ADD_ROWS = 5;
+const MAX_ROWS = 500;
 const activeRowIndex = ref(0);
 const activeDropdownIndex = ref(-1);
 const isSubmitting = ref(false);
+const lastResult = ref(null);
 let searchTimer;
 
-// 初始化 12 行空白表格
-const initRows = () => {
-  const arr = [];
-  for (let i = 0; i < MAX_ROWS; i++) {
-    arr.push({ oemQuery: "", part: null, actual_qty: null, reason: "", searchResults: [], highlightedIndex: 0 });
-  }
-  return arr;
-};
+const emptyRow = () => ({
+  oemQuery: "",
+  part: null,
+  actual_qty: null,
+  reason: "",
+  searchResults: [],
+  highlightedIndex: 0,
+});
+
+const initRows = () => Array.from({ length: INITIAL_ROWS }, emptyRow);
 const rows = ref(initRows());
 
 // Refs 用于键盘导航
@@ -179,8 +222,18 @@ const handleFocus = (index) => { activeRowIndex.value = index; };
 const handleInput = (index) => {
   activeDropdownIndex.value = index;
   rows.value[index].highlightedIndex = 0;
-  
-  const q = rows.value[index].oemQuery.trim().toLowerCase();
+
+  // 审计 4.12 P1-2：编码框内容与已选商品不一致时清空选中，
+  // 避免「界面编码已改、提交却按旧 part_id 盘」把差异记到错误商品上。
+  const row = rows.value[index];
+  const typed = String(row.oemQuery || "").trim();
+  if (row.part && typed !== String(row.part.oem || "").trim()) {
+    row.part = null;
+    row.actual_qty = null;
+    row.reason = "";
+  }
+
+  const q = typed.toLowerCase();
   if (!q) {
     rows.value[index].searchResults = [];
     return;
@@ -225,19 +278,103 @@ const getDiff = (row) => {
   return Number(row.actual_qty) - Number(row.part.stock);
 };
 
-// 校验与提交状态
-const validRowCount = computed(() => {
-  return rows.value.filter(r => r.part && r.actual_qty !== null && r.actual_qty !== '' && getDiff(r) !== 0).length;
-});
-const hasChanges = computed(() => validRowCount.value > 0);
+// 校验与提交状态（审计 4.12 P0-2：0 差异也可以提交盘点）
+const isFilled = (r) =>
+  Boolean(r.part) && r.actual_qty !== null && r.actual_qty !== '' && Number(r.actual_qty) >= 0;
+
+const filledRowCount = computed(() => rows.value.filter(isFilled).length);
+const diffRowCount = computed(() => rows.value.filter((r) => isFilled(r) && getDiff(r) !== 0).length);
+const missingReasonCount = computed(() =>
+  rows.value.filter((r) => isFilled(r) && getDiff(r) !== 0 && !String(r.reason || "").trim()).length,
+);
+const hasChanges = computed(() => filledRowCount.value > 0);
+
+// 数字框防脏输入：只接受非负整数（审计 4.12 P3）
+const onQtyInput = (index) => {
+  const row = rows.value[index];
+  if (row.actual_qty === null || row.actual_qty === '') return;
+  const n = Number(row.actual_qty);
+  if (!Number.isFinite(n)) {
+    row.actual_qty = null;
+    return;
+  }
+  if (n < 0) row.actual_qty = 0;
+  else if (!Number.isInteger(n)) row.actual_qty = Math.trunc(n);
+};
+
+const addRows = (count = ADD_ROWS) => {
+  const remaining = MAX_ROWS - rows.value.length;
+  const n = Math.min(count, Math.max(0, remaining));
+  for (let i = 0; i < n; i++) rows.value.push(emptyRow());
+  return n;
+};
+
+const removeRow = (index) => {
+  if (rows.value.length <= 1) {
+    rows.value[0] = emptyRow();
+  } else {
+    rows.value.splice(index, 1);
+  }
+  oemRefs.value = [];
+  qtyRefs.value = [];
+  reasonRefs.value = [];
+};
+
+// 滚到底自动补行（审计 4.12 P1-3）
+const onTableScroll = (e) => {
+  const el = e.target;
+  if (!el) return;
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 80) addRows(ADD_ROWS);
+};
+
+// 审计 4.12 P1-1：提交前按 part_id 拉一次最新库存当 expected_stock，
+// 避免「选商品时的旧快照」在营业中盘点必然撞 409。
+const refreshExpectedStocks = async () => {
+  const filled = rows.value.filter(isFilled);
+  const oems = [...new Set(filled.map((r) => String(r.part.oem || "").trim()).filter(Boolean))];
+  await Promise.all(
+    oems.map(async (oem) => {
+      try {
+        const res = await apiFetch(
+          `/api/parts/search?q=${encodeURIComponent(oem)}`,
+        );
+        if (!res.ok) return;
+        const list = await res.json();
+        for (const row of filled) {
+          if (!row.part || String(row.part.oem || "").trim() !== oem) continue;
+          const fresh = (Array.isArray(list) ? list : []).find(
+            (p) => p.id === row.part.id,
+          );
+          if (fresh && Number.isFinite(Number(fresh.stock))) {
+            row.part.stock = Number(fresh.stock);
+          }
+        }
+      } catch (e) {
+        /* 拉不到就沿用旧快照，后端 409 会兜底 */
+      }
+    }),
+  );
+};
 
 // 提交流程
 const submitAudit = async () => {
   if (!hasChanges.value || isSubmitting.value) return;
+  // 有差异必须填理由（后端同样强制，这里先拦一次给出明确提示）。
+  if (missingReasonCount.value > 0) {
+    showToast(
+      localizeTemplate("Indique el motivo en {count} línea(s) con diferencia.", {
+        count: missingReasonCount.value,
+      }),
+      "error",
+    );
+    return;
+  }
   isSubmitting.value = true;
-  
+
+  await refreshExpectedStocks();
+
   const payload = rows.value
-    .filter(r => r.part && r.actual_qty !== null && r.actual_qty !== '' && Number(r.actual_qty) >= 0)
+    .filter(isFilled)
     .map(r => ({
       part_id: r.part.id,
       expected_stock: Number(r.part.stock),
@@ -257,8 +394,18 @@ const submitAudit = async () => {
       body: JSON.stringify({ items: payload, request_id: submissionId.value })
     });
     if (res.ok) {
+      const data = await res.json().catch(() => ({}));
       submissionId.value = "";
-      showToast(localize("Inventario ajustado correctamente"), "success");
+      // 审计 4.12 P2：把 batch_no 留在页面上可追溯，不只弹一句 toast。
+      lastResult.value = {
+        batchNo: data.batch_no || "",
+        changed: Number(data.changed_count || 0),
+        unchanged: Number(data.unchanged_count || 0),
+      };
+      showToast(
+        `${data.message || localize("Inventario ajustado correctamente")}${data.batch_no ? " · " + data.batch_no : ""}`,
+        "success",
+      );
       rows.value = initRows(); // 提交成功后清空表格
       activeRowIndex.value = 0;
       nextTick(() => oemRefs.value[0]?.focus());
@@ -288,12 +435,19 @@ const submitAudit = async () => {
 // --- 纯正 Excel 键盘流导航 ---
 const focusCell = (col, index) => {
   if (index < 0 || index >= MAX_ROWS) return;
-  const map = { oem: oemRefs, qty: qtyRefs, reason: reasonRefs };
-  const refs = map[col];
-  if (refs && refs.value[index]) {
-    refs.value[index].focus();
-    if (refs.value[index].select) refs.value[index].select();
+  // 审计 4.12 P1-3：焦点走到最后一行时自动补行，键盘流不会中断。
+  if (index >= rows.value.length) {
+    const added = addRows(index - rows.value.length + 1);
+    if (!added) return;
   }
+  nextTick(() => {
+    const map = { oem: oemRefs, qty: qtyRefs, reason: reasonRefs };
+    const refs = map[col];
+    if (refs && refs.value[index]) {
+      refs.value[index].focus();
+      if (refs.value[index].select) refs.value[index].select();
+    }
+  });
 };
 
 // 1. OEM 列键盘逻辑
@@ -339,7 +493,10 @@ const handleQtyKeydown = (e, index) => {
     focusCell('qty', e.key === "ArrowUp" ? index - 1 : index + 1);
   } else if (e.key === "ArrowRight" || e.key === "Enter") {
     e.preventDefault();
-    focusCell('reason', index);
+    // 审计 4.12 P0-1：0 差异行不需要理由，直接跳到下一行编码；
+    // 有差异才进理由列（理由框不再被 disable，聚焦一定生效）。
+    if (getDiff(rows.value[index]) === 0) focusCell('oem', index + 1);
+    else focusCell('reason', index);
   } else if (e.key === "ArrowLeft") {
     e.preventDefault();
     focusCell('oem', index);
@@ -356,7 +513,7 @@ const handleReasonKeydown = (e, index) => {
     focusCell('qty', index);
   } else if (e.key === "Enter") {
     e.preventDefault();
-    if (index < MAX_ROWS - 1) focusCell('oem', index + 1);
+    focusCell('oem', index + 1);
   }
 };
 

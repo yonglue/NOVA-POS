@@ -934,6 +934,7 @@ export const PHRASEBOOK = {
   "Historial de inventario": { zh: "库存历史", en: "Inventory History" },
   "Entradas y salidas": { zh: "出入库", en: "Stock In & Out" },
   "Ajustes de inventario": { zh: "库存调整", en: "Inventory Adjustments" },
+  "Conteo físico": { zh: "实盘盘点（差异调整）", en: "Physical count (variance)", es: "Conteo físico" },
   "Entrada por lote": { zh: "按批次入库", en: "Batch Stock In" },
   "Salida por lote": { zh: "按批次出库", en: "Batch Stock Out" },
   "Por lote": { zh: "按批次", en: "By batch" },
