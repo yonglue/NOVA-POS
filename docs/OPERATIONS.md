@@ -1,6 +1,6 @@
 # OPERATIONS — 交付、装机、运维
 
-最后核对：2026-12-07（对照 `NovaPOS.spec`、`deploy/`、`app/config.py`、`docs/deploy-guide.md`；版本 4.12.0）
+最后核对：2026-12-07（对照 `NovaPOS.spec`、`deploy/`、`app/config.py`、`docs/deploy-guide.md`；版本 4.12.1）
 
 ## 打包前检查
 
@@ -28,14 +28,14 @@ cd ..
 
 顺序不能反：先 PyInstaller，再 `deploy\build_setup.bat` 打 Inno。只跑 Inno 不会更新后端 exe。
 
-输出（示例为当前 4.12.0 包）：
+输出（示例为当前 4.12.1 包）：
 
 ```text
 dist\NovaPOS\NovaPOS.exe        # onedir
-deploy\build_setup\NovaPOS_Setup_4.12.0.exe
+deploy\build_setup\NovaPOS_Setup_4.12.1.exe
 ```
 
-也可以用 `scripts/build_windows.ps1` 串起来。4.12.0 已由 GitHub Actions `windows-build.yml`（run `47848056076`）在 `main@b4ce752` 构建成功。
+也可以用 `scripts/build_windows.ps1` 串起来。4.12.1 由 GitHub Actions `windows-build.yml` 构建（run 与 SHA256 待构建后回填）。
 
 ## 安装后验收
 
@@ -53,13 +53,13 @@ deploy\build_setup\NovaPOS_Setup_4.12.0.exe
 
 `dist/NovaPOS/` + `deploy/`（含 `nssm.exe`）+ `docs/deploy-guide.md` + `scripts/get_machine_id.ps1` + `assets/fonts/NotoSans-*.ttf`。
 
-4.12.0 客户交付至少带：`NovaPOS_Setup_4.12.0.exe`、`SHA256SUMS.txt`；便携版 `NovaPOS_4.12.0_portable_x64.zip` 只在测试/排障/应急时给，不作为正式部署。
+4.12.1 客户交付至少带：`NovaPOS_Setup_4.12.1.exe`、`SHA256SUMS.txt`；便携版 `NovaPOS_4.12.1_portable_x64.zip` 只在测试/排障/应急时给，不作为正式部署。
 
 `license.json` 按客户机器码单独签发，不放进通用包。
 
 ## 装机
 
-1. 管理员权限运行 `NovaPOS_Setup_4.12.0.exe`
+1. 管理员权限运行 `NovaPOS_Setup_4.12.1.exe`
 2. 安装器检测不到 PostgreSQL 16 时静默安装；已有则复用
 3. 输入现有 `postgres` 超级用户密码；密码错会停在向导，不复制文件
 4. 自动生成随机数据库密码、JWT、MASTER PIN，写 `C:\NovaPOS\.env`
@@ -74,7 +74,7 @@ deploy\build_setup\NovaPOS_Setup_4.12.0.exe
 
 **救场账号 `superadmin` 只能在服务器本机登录**（4.12.0 起）。密码在 `C:\NovaPOS\superadmin.txt`。所以在客户店里要重置密码或接管系统，必须走到主机那台电脑上操作；局域网其他电脑登录会被拒，返回“只能从服务器电脑进入”。客户自己的管理员账号不受这个限制。
 
-## 覆盖升级（旧版本 → 4.12.0）
+## 覆盖升级（旧版本 → 4.12.1）
 
 可以覆盖安装，但必须双击运行安装器完成替换；只把 `NovaPOS.exe` 或安装包文件复制到客户目录不算升级。安装器会先停 `NovaPOS-Backend`、结束 `NovaPOS.exe` 和旧打印代理，再替换文件。
 
@@ -89,9 +89,15 @@ deploy\build_setup\NovaPOS_Setup_4.12.0.exe
 
 升级后跑一次 `deploy\verify_upgrade.ps1 -Phase After -AdminPassword "当前管理员密码"`，核对数据行数、管理员登录、License、`.backup_key` 和 pre-upgrade 备份。
 
+4.12.1 升级后还要处理终端号：
+
+- 每台收银机的快捷方式固定为 `http://<服务器IP>:8000/?t=caja1`、`caja2`、`caja3`…；一台机器只用一个终端号。
+- 若升级前已有 OPEN 抽屉漂在旧终端，收银员到 `Cierre de Caja` 点 **«Reclamar esta caja para este terminal»**；不要重复开班。
+- 认领只允许同一操作员；门店必须坚持一收银员一账号，共用账号会带来互相改绑风险。
+
 ## 便携版
 
-`NovaPOS_4.12.0_portable_x64.zip` 是 PyInstaller onedir 产物，解压后直接运行 `NovaPOS.exe`，不注册 Windows 服务、不改注册表。它仍需 PostgreSQL 16、`.env` 和 License，只用于测试、排障、应急，不是客户正式部署；正式交付用 `NovaPOS_Setup_4.12.0.exe`。
+`NovaPOS_4.12.1_portable_x64.zip` 是 PyInstaller onedir 产物，解压后直接运行 `NovaPOS.exe`，不注册 Windows 服务、不改注册表。它仍需 PostgreSQL 16、`.env` 和 License，只用于测试、排障、应急，不是客户正式部署；正式交付用 `NovaPOS_Setup_4.12.1.exe`。
 
 ## 客户机重置数据（只在没有真实业务数据时）
 
@@ -118,7 +124,7 @@ Get-Service postgresql-x64-16
 $env:PGPASSWORD="<postgres密码>"; & "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -h 127.0.0.1 -c "DROP DATABASE tos_erp WITH (FORCE);"
 ```
 
-看到 `DROP DATABASE` 才算成功。然后重新运行 `NovaPOS_Setup_4.12.0.exe`，安装器会重建库；装完进入首次 Setup。
+看到 `DROP DATABASE` 才算成功。然后重新运行 `NovaPOS_Setup_4.12.1.exe`，安装器会重建库；装完进入首次 Setup。
 
 4. 验证空库：
 

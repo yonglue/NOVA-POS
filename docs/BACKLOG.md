@@ -2,13 +2,17 @@
 
 最后更新：2026-12-07
 
-代码与 Windows 安装包均已到 `4.12.0`；安装包 `NovaPOS_Setup_4.12.0.exe` 已由 `main@b4ce752` 构建，便携版同时产出。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
+代码与 Windows 安装包均已到 `4.12.1`；4.12.0 安装包 `NovaPOS_Setup_4.12.0.exe` 由 `main@b4ce752` 构建，4.12.1 由 `00388dc` 构建，便携版同时产出。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
 
 本清单来自 2026-11-24 在 Windows 11（UTM / ARM64 guest + x64 模拟）上的真实构建、安装、License 激活与局域网访问验收。源码基线 `main @ dcd074b`，当时安装包 `TOSERP_Setup_4.11.1.exe`（SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。
 
 优先级：**P0** 影响交付/POS 核心可用；**P1** 高概率返工或现场卡住；**P2** 体验与运维；**P3** 可选优化。
 
 ## 待办（2026-12-03）
+
+- **POS 开班弹窗缺认领入口（P2，2026-12-07 追加）**：4.12.1 的 `other_terminal` + `Reclamar` 只在 `Cierre de Caja` 显示，POS 开班弹窗仍只提示未开班。收银员需被培训到钱箱页认领；后续可在 POS 弹窗直接显示认领按钮。
+
+- **共用收银账号可互相改绑钱箱（P1 运维约束，2026-12-07 追加）**：`POST /api/pos/shifts/current/reclaim` 只要求 `pos:checkout`，认领范围限同一 operator，没有店长二次授权。门店必须一收银员一账号；若共用账号，同账号的人可把 OPEN 抽屉改绑到自己的终端。
 
 - **升级后 `superadmin.txt` 与已有账号密码不一致（P2，2026-12-07 追加）**：`post_install.bat` 每次升级都会重写 `superadmin.txt` 和 `.env` 的 `TK_SUPERADMIN_PASSWORD`，但后端只在 `superadmin` 账号缺失时创建，不覆盖已存在密码。现场以升级前旧密码为准；后续应改为升级时不重写该文件，或在安装后显式同步/重置。
 

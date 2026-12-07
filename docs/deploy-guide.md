@@ -55,10 +55,10 @@ build_setup.bat
 输出：
 
 ```text
-build_setup\NovaPOS_Setup_4.12.0.exe
+build_setup\NovaPOS_Setup_4.12.1.exe
 ```
 
-同一构建还会产出 `NovaPOS_4.12.0_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务，仍需 PostgreSQL/.env/License；只用于测试、排障、应急，不是客户正式部署。
+同一构建还会产出 `NovaPOS_4.12.1_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务，仍需 PostgreSQL/.env/License；只用于测试、排障、应急，不是客户正式部署。
 
 安装器会：
 - 检测 PostgreSQL；没有则静默安装 PostgreSQL 16（安装包需放在 `deploy\redist\postgresql-16.x-windows-x64.exe`）
@@ -323,7 +323,7 @@ cd C:\NovaPOS
 powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
   -Phase Before -AdminPassword "当前管理员密码"
 
-# 运行 NovaPOS_Setup_4.12.0.exe 覆盖安装
+# 运行 NovaPOS_Setup_4.12.1.exe 覆盖安装
 
 powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
   -Phase After -AdminPassword "当前管理员密码"
@@ -339,15 +339,16 @@ powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
 
 全部通过时输出 `OK: upgrade conserva datos...`；否则列出具体失败项。
 
-4.12.0 覆盖升级额外注意：
+4.12.1 覆盖升级额外注意：
 
 - 安装器会重写 `.env`，并轮换 `tos_erp` 数据库密码、JWT、`TK_MASTER_PIN`；同时生成新的 `superadmin` 随机密码写入 `.env`/`superadmin.txt`，但不会覆盖库中已存在 `superadmin` 的密码。旧登录 token 失效，客户端需要重新登录。
 - 业务数据库、`license.json`、`.backup_key`、`logs`、`backups`、`uploads` 和管理员账号保留；旧 `.env`/License/`.backup_key` 备份到 `pre-upgrade-*`。
 - `superadmin.txt` 会重写，但后端不覆盖已存在 `superadmin` 的密码；升级后以旧密码为准，必要时用 `reset-admin` + 新 `.env` 的 `TK_MASTER_PIN` 重置。
+- 终端号：每台收银机快捷方式固定 `?t=caja1`（caja2、caja3…）；旧 OPEN 抽屉漂走时，在 `Cierre de Caja` 点 **«Reclamar esta caja para este terminal»**，不要重复开班。认领只允许同一操作员，门店必须一收银员一账号。
 
-### 6.3 从 4.5.0 升级到 4.12.0
+### 6.3 从 4.5.0 升级到 4.12.1
 
-4.11.1 起的安装器会在复制文件前删除旧 `_internal`、`assets`、`scripts`、`deploy`、`print-agent` 和 `NovaPOS.exe`，保留 `.env`、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`。这是为了避免 4.5.0 的旧 numpy 等残留导致启动报 `module 'numpy' has no attribute 'short'`。4.12.0 沿用同一机制。
+4.11.1 起的安装器会在复制文件前删除旧 `_internal`、`assets`、`scripts`、`deploy`、`print-agent` 和 `NovaPOS.exe`，保留 `.env`、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`。这是为了避免 4.5.0 的旧 numpy 等残留导致启动报 `module 'numpy' has no attribute 'short'`。4.12.x 沿用同一机制。
 
 升级前建议：
 
@@ -360,7 +361,7 @@ $env:PGPASSWORD="<postgres 密码>"
 Remove-Item Env:PGPASSWORD
 ```
 
-然后运行 `NovaPOS_Setup_4.12.0.exe` 覆盖安装。安装完成后核对：
+然后运行 `NovaPOS_Setup_4.12.1.exe` 覆盖安装。安装完成后核对：
 
 ```powershell
 Get-Service NovaPOS-Backend | Select-Object Status
@@ -369,7 +370,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/license/status | ConvertTo-Json
 Invoke-RestMethod http://127.0.0.1:8000/api/system/version | ConvertTo-Json
 ```
 
-如果 4.5.0 用的是旧公钥签发的 License，4.11.1 起会回退到 `keys/license_public_legacy.pem` 验签；当前公钥签发的 License 仍然优先生效。4.12.0 同样支持。
+如果 4.5.0 用的是旧公钥签发的 License，4.11.1 起会回退到 `keys/license_public_legacy.pem` 验签；当前公钥签发的 License 仍然优先生效。4.12.x 同样支持。
 
 ### 6.4 卸载（保留数据）
 

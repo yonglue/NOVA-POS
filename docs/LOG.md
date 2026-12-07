@@ -3,12 +3,22 @@
 最后核对：2026-12-07
 
 ## 当前版本
-- 后端 `4.12.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.0`
+- 后端 `4.12.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.1`
 - Alembic HEAD `ab12cd34ef56`，共 95 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-07（4.12.1：终端号漂移导致「已开班却被要求开班」）
+
+- **版本与提交**：`00388dc` 修复，版本统一升到 `4.12.1`（后端、前端、安装器）；无数据库迁移，Alembic HEAD 仍为 `ab12cd34ef56`。
+- **根因**：终端号存在浏览器 `localStorage`，换源、换浏览器或清缓存后会生成新终端号（现场为 `caja-mjmg2x56zu`），POS 按新终端号找不到旧抽屉（`caja-63c4703b57`），而班次列表不按终端过滤，出现“POS 未开班、列表在班”。
+- **自愈**：`GET /api/pos/cash-close`、`GET /api/pos/shifts/current` 返回同一操作员在另一终端的 OPEN 抽屉摘要 `other_terminal`；新增 `POST /api/pos/shifts/current/reclaim`（`pos:checkout`），把本人 OPEN 抽屉改绑到当前终端，写 `SHIFT_TERMINAL_RECLAIM` 审计；钱箱页显示红框和 **«Reclamar esta caja para este terminal»**。
+- **防漂移**：前端支持 `?t=caja1` / `?caja=caja1` 固定终端号并写回 `localStorage["novapos_terminal_id"]`；每台收银机应使用固定快捷方式，一台机器只用一个终端号。
+- **边界**：认领只允许同一操作员，不能跨收银员认领；但共用账号时仍可互相改绑，必须坚持一收银员一账号。POS 开班弹窗尚未显示认领入口，现场需到 `Cierre de Caja` 操作。
+- **测试**：新增 `tests/test_shift_terminal_reclaim.py` 3 条（漂移提示→认领→恢复、无班 404、无终端头 400）；`tests/test_shift_lifecycle.py` 改为字段断言。`00388dc` 的 CI `47873393837`、E2E `47873394123` 均成功。
+- **Windows 包**：4.12.1 安装包由 `windows-build.yml` 构建后回填 run、文件名与 SHA256。
 
 ## 2026-12-07（4.12.0：主页今日口径、退款冲正、审计红线与 Windows 交付包）
 

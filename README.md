@@ -4,11 +4,13 @@
 
 > 文档最后核对：2026-12-07
 >
-> 当前版本：`4.12.0`（`app/__init__.py`，也是 `/api/health` 返回值）
+> 当前版本：`4.12.1`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
-> 当前主分支：`main`，基线 `b4ce752`（PR #18 merge `9973471` + 审计修复）
+> 当前主分支：`main`，基线 `00388dc`（4.12.0 基线 `b4ce752` + 终端号漂移修复）
 >
 > 4.12.0 发布 PR：[#18](https://github.com/yonglue/TOS-ERP/pull/18)，合并提交 `9973471`；后续审计修复 `e664abe`、`b4ce752`
+>
+> 4.12.1 修复 `00388dc`：终端号漂移导致「已开班却被要求开班」；新增钱箱认领和 `?t=caja1` 固定终端号。
 
 ## 技术栈
 
@@ -81,10 +83,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 
 输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
 
-4.12.0 已构建的 Windows 产物：
+4.12.1 Windows 产物（构建后回填 SHA256）：
 
-- `NovaPOS_Setup_4.12.0.exe`（约 404 MB，正式安装包，注册 NSSM 服务）
-- `NovaPOS_4.12.0_portable_x64.zip`（约 60 MB，PyInstaller onedir 便携版；免安装、不注册服务，仍需 PostgreSQL/.env/License，仅用于测试、排障和应急，不作为客户正式部署）
+- `NovaPOS_Setup_4.12.1.exe`（正式安装包，注册 NSSM 服务）
+- `NovaPOS_4.12.1_portable_x64.zip`（PyInstaller onedir 便携版；免安装、不注册服务，仍需 PostgreSQL/.env/License，仅用于测试、排障和应急，不作为客户正式部署）
 
 ## 目录
 

@@ -1,8 +1,8 @@
 # NOVA POS — Manual del usuario
 
-**Versión 4.12.0 · Edición 2026-12-07** · Sistema de punto de venta e inventario para comercios en Venezuela
+**Versión 4.12.1 · Edición 2026-12-07** · Sistema de punto de venta e inventario para comercios en Venezuela
 
-**NOVA POS — 用户手册** · 4.12.0 版 · 2026-12-07 · 委内瑞拉零售与库存管理系统
+**NOVA POS — 用户手册** · 4.12.1 版 · 2026-12-07 · 委内瑞拉零售与库存管理系统
 
 > Esta guía está pensada para el personal de la tienda. Cada sección trae primero el texto en español para el usuario final y después un bloque **中文对照** para el proveedor.
 > 本手册给门店一线使用；每节先西语，后接中文对照，方便交付方培训。
@@ -467,6 +467,7 @@ En el detalle del cliente puede descargar el estado de cuenta y enviarlo por Wha
 3. **Sin caja abierta no se puede vender ni cobrar, por ningún canal.** El sistema bloquea la operación; ya no se abre un turno automáticamente con la primera venta.
 4. Un cajero solo puede tener **una caja abierta** a la vez. Un día puede tener varios turnos, cada uno con su acta.
 5. Si hay una caja abierta de un día anterior, ciérrela antes de vender hoy. Si aparece **`Fondo pendiente`** en un turno heredado de una versión anterior, complete el fondo antes de cerrarlo.
+6. Si el POS dice que no hay caja abierta pero en `Historial` su turno sigue **ABIERTO** en otro terminal, abra `Cierre de Caja`: verá el aviso **«Caja abierta en otro terminal»** con el terminal y la hora. Pulse **«Reclamar esta caja para este terminal»** para reasignar la caja a este puesto; queda registro de auditoría. Si no aparece, avise al proveedor: no abra una segunda caja ni invente el fondo.
 
 ### 中文对照
 
@@ -476,6 +477,7 @@ En el detalle del cliente puede descargar el estado de cuenta y enviarlo por Wha
 - 一个收银员同一时间只能有一个 OPEN 钱箱；一天可以多个班次，每班一张 ACTA。
 - 昨天还有未关班次时，今天开单会被拦截，先去 `Cierre de Caja` 关旧班。
 - 旧版本遗留的 `Fondo pendiente` 班次，关班前先补录期初。
+- 如果 POS 说未开班、但 `Historial` 里你的班次仍显示在另一个终端 OPEN，去 `Cierre de Caja` 会看到 **«Caja abierta en otro terminal»**（含终端号和时间）；点 **«Reclamar esta caja para este terminal»** 把该钱箱改绑到当前终端，系统会写审计。没有这个提示就联系交付方，不要重复开班或乱填期初。
 
 ### 8.2 Cerrar caja
 
@@ -688,6 +690,7 @@ Solo **una** computadora tiene NOVA POS instalado: esa es el servidor. Las demá
 3. En cada caja, abra esa dirección, vaya a `Sistema → Sistema` y pulse **«Descargar icono NOVA POS»**. Ejecute el archivo descargado con doble clic: se crea el icono en el escritorio y abre en modo aplicación, sin barra de direcciones.
 4. Sin red o sin permisos de descarga: copie por USB `C:\NovaPOS\client-setup\crear-acceso-novapos.bat` a la otra computadora y ejecútelo; pide la IP del servidor.
 5. Use **una cuenta por cajero** y **una caja por puesto**. No comparta el mismo usuario entre varias cajas: el sistema registra el terminal de cada turno y advierte si un mismo operador abre demasiadas cajas en el mismo día.
+6. Para que el terminal no cambie al limpiar la caché o cambiar de dirección, el proveedor puede dejar el acceso directo con **`?t=caja1`** (caja2, caja3…). No cambie ese parámetro y no use dos terminales distintos en el mismo navegador.
 
 Todo lo que se cobra en cualquier caja se ve al instante en las demás, porque hay una sola base de datos en el servidor.
 
@@ -699,6 +702,7 @@ Todo lo que se cobra en cualquier caja se ve al instante en las demás, porque h
 - 每台收银机打开该地址 → 系统设置 → 系统 → 「下载 NOVA POS 图标」→ 双击下载的 `.bat`，桌面生成无地址栏的应用图标。
 - 没有网络时用 U 盘拷 `C:\NovaPOS\client-setup\crear-acceso-novapos.bat`，运行后输入服务器 IP 即可。
 - **一个收银员一个账号、一台收银机一个工位**；不要把同一个账号拿到多台收银机同时用。系统会记录每班的终端，并对同一天开太多终端的情况写审计告警。
+- 为防止清缓存/换地址后终端号漂移，交付方可以把快捷方式固定为 **`?t=caja1`**（caja2、caja3…）；不要改这个参数，也不要在同一浏览器里用两个不同终端号。
 - 所有收银机共用服务器上的一个数据库，任何一台收银，其他台立即可见。
 
 ---
@@ -770,6 +774,8 @@ Sirve para consultar existencias, escanear y recibir mercancía, ver pedidos y c
 
 **El botón de cobro está deshabilitado o dice «Debe abrir la caja».** No hay una caja abierta para su usuario: vaya a `Cierre de Caja` o al botón `Caja`, cuente el fondo y abra el turno. También revise que haya productos y que lo pagado cubra el total.
 
+**Dice que no hay caja abierta, pero mi turno sigue abierto.** Es un cambio de terminal: la caja quedó abierta en otro puesto. Vaya a `Cierre de Caja`, busque el aviso **«Caja abierta en otro terminal»** y pulse **«Reclamar esta caja para este terminal»**. No abra una segunda caja.
+
 **No puedo cerrar la caja y me pide autorización.** Hay una diferencia de más de 0.01 USD. Escriba el motivo y pida a un administrador que ingrese su contraseña, o use un código de empleado con permiso de cierre. No escriba un nombre a mano: el sistema no lo acepta.
 
 **No puedo archivar un producto.** Todavía tiene existencia. Ajuste la existencia a cero con un movimiento autorizado o transfiérala; después archive el producto.
@@ -796,6 +802,7 @@ Sirve para consultar existencias, escanear y recibir mercancía, ver pedidos y c
 - 所有电脑都打不开：在 `services.msc` 里看服务 **NOVA POS Backend Service**（`NovaPOS-Backend`）是否「正在运行」，停了就启动并等一分钟；反复停就找交付方。
 - 打不出来：查打印代理是否在运行、有没有 `POS-80` 队列、浏览器是否允许打印。
 - 收款按钮点不了或提示 `Debe abrir la caja`：没有已开班次；去 `Cierre de Caja` / `Caja` 点钞开班。再确认有商品、已付覆盖应收。
+- 提示未开班但 `Historial` 里班次仍 OPEN：终端号漂移；去 `Cierre de Caja` 找 **«Caja abierta en otro terminal»**，点 **«Reclamar esta caja para este terminal»** 认领，不要重复开班。
 - 关不了班、要求授权：差异超过 0.01 USD；先填差异原因，再由管理员输入密码，或扫有权限员工的条码。不能手填授权人名字。
 - 商品不能归档：还有库存；先通过调整/调拨把库存清零，再归档。
 - 没有 `Facturar` 或显示 `SIN TERMINAL FISCAL`：税控终端未就绪；不要开真票、不要编票号，找交付方。
@@ -822,4 +829,4 @@ Antes de llamar, tenga a mano: nombre del local y RIF, versión del sistema (`Si
 
 ---
 
-*NOVA POS 4.12.0 · Manual del usuario · 本文档随版本更新，界面以实际西语版本为准。*
+*NOVA POS 4.12.1 · Manual del usuario · 本文档随版本更新，界面以实际西语版本为准。*

@@ -309,3 +309,10 @@
 - **库存与归档**：CAS 编辑的 `expected_stock` 与目标库存都不允许为负；`Activo=No` 不能归档仍有库存的商品。`Anular` 反冲前先对原单行 `FOR UPDATE` 锁行，避免并发重复冲销。
 - **税控号段与多终端**：终端探测同步 `last_invoice_no` 前，若机器回传号不等于上一张 +1，写 `FISCAL_SEQUENCE_GAP`；同一操作员同一营业日 ≥3 个终端开班写 `SHIFT_MULTI_TERMINAL_WARNING`。
 - **迁移**：`ab12cd34ef56` 将旧 `INTERNAL_SALE + PENDING` 孤儿单重置为 `NOT_REQUIRED`，不修改 `FISCAL_INVOICE + PENDING`。
+
+### 2026-12-07 追加（v4.12.1：终端号漂移认领）
+
+- **当前班次**：`GET /api/pos/shifts/current`、`GET /api/pos/cash-close` 在本终端没有 OPEN 班次、但同一操作员在另一终端有 OPEN 抽屉时，返回 `other_terminal`：`shift_id`、`operator`、`terminal_id`、`terminal_label`、`opened_at`、`opening_float_usd`、`opening_float_bs`；否则为 `null`。只查同一操作员，不暴露其他收银员的钱箱。
+- **认领**：`POST /api/pos/shifts/current/reclaim` 要求 `pos:checkout`；无当前终端头返回 `400`，无本人 OPEN 班次返回 `404`，本终端已有班次则幂等返回。成功后把本人 OPEN 抽屉的 `terminal_id` 改绑到当前终端，写 `SHIFT_TERMINAL_RECLAIM` 审计；无店长二次审批，前提是一收银员一账号。
+- **固定终端号**：前端支持 `?t=caja1` / `?caja=caja1`，非空时写回 `localStorage["novapos_terminal_id"]`；`X-Terminal-Id` 继续随请求发送。
+- **迁移**：无；`terminal_id`/`terminal_label` 为既有字段。
