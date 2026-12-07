@@ -85,6 +85,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 
 输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
 
+4.12.2 Windows 包由 `windows-build.yml` 在 tag `v4.12.2` / `1a78f7a` 构建；GitHub Actions 恢复后回填 run、文件大小与 SHA256。下面的 4.12.1 产物是历史包，不含打印角色安装器。
+
 4.12.1 Windows 产物（`v4.12.1` / `a95287e`，构建 run [47888539587](https://github.com/yonglue/TOS-ERP/actions/runs/47888539587)）：
 
 - `NovaPOS_Setup_4.12.1.exe`（约 404 MB，正式安装包，注册 NSSM 服务；SHA256 `98634AE3D71D7EDC575FD9D8D3C5EE4A060B6C0A93C485F5F387EC39EDA17D0E`）
