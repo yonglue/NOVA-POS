@@ -39,8 +39,9 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("stock", "Stock", "库存", "Stock", "int", 10),
         ("price", "Precio Venta (USD)", "零售价 (USD)", "Retail Price (USD)", "money", 16),
         ("cost_price", "Precio Compra (USD)", "成本价 (USD)", "Cost Price (USD)", "money", 16),
-        ("mayorista_price", "Precio Mayorista (USD)", "批发价 (USD)", "Wholesale Price (USD)", "money", 18),
-        ("taller_price", "Precio Especial (USD)", "特价 (USD)", "Special Price (USD)", "money", 18),
+        ("mayorista_price", "Precio Mayor 1 (USD)", "批发价 1 (USD)", "Wholesale 1 Price (USD)", "money", 18),
+        ("taller_price", "Precio Mayor 2 (USD)", "批发价 2 (USD)", "Wholesale 2 Price (USD)", "money", 18),
+        ("mayor3_price", "Precio Mayor 3 (USD)", "批发价 3 (USD)", "Wholesale 3 Price (USD)", "money", 18),
         ("tax_rate", "IVA (%)", "税率 (%)", "Tax Rate (%)", "pct", 12),
         ("base_unit", "Unidad de venta", "销售单位", "Sale Unit", "text", 16),
         ("packaging_unit", "Empaque", "包装", "Packaging", "text", 14),
@@ -150,10 +151,14 @@ TX_TYPE_LABEL = {
     "PURCHASE_RECEIVE": {"es": "Recepción de compra", "zh": "采购入库", "en": "Purchase Receipt"},
 }
 CLIENT_TYPE_LABEL = {
-    "Regular": {"es": "Regular", "zh": "零售", "en": "Regular"},
-    "Mayorista": {"es": "Mayorista", "zh": "批发", "en": "Wholesale"},
-    "Especial": {"es": "Especial", "zh": "特价", "en": "Special"},
-    "Taller": {"es": "Especial", "zh": "特价", "en": "Special"},
+    "Normal": {"es": "Normal", "zh": "正常", "en": "Normal"},
+    "Regular": {"es": "Normal", "zh": "正常", "en": "Normal"},
+    "Mayor 1": {"es": "Mayor 1", "zh": "批发 1", "en": "Wholesale 1"},
+    "Mayorista": {"es": "Mayor 1", "zh": "批发 1", "en": "Wholesale 1"},
+    "Mayor 2": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
+    "Especial": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
+    "Taller": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
+    "Mayor 3": {"es": "Mayor 3", "zh": "批发 3", "en": "Wholesale 3"},
 }
 
 

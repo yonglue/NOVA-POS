@@ -219,6 +219,7 @@ def test_products_packaging_fields_convert_and_validate_client_base_quantity(eng
             price=5,
             cost_price=2,
             packaging_qty=24,
+            packaging_unit="箱",
         )
         s.add(p)
         s.commit()

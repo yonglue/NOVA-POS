@@ -6,6 +6,7 @@ import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { filterByFuzzySearch } from "../../utils/searchUtils";
 import { formatMoney } from "../../utils/money";
+import { normalizeTier } from "../../utils/pricing";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -27,8 +28,7 @@ const remoteResults = ref([]);
 let remoteSearchTimer = null;
 let remoteSearchSeq = 0;
 
-const typeLabel = (type) =>
-  type === "Mayorista" ? "Mayorista" : "Normal";
+const typeLabel = (type) => normalizeTier(type);
 
 const selectedLabel = computed(
   () => props.selectedClient?.store_name || props.selectedClient?.name || props.selectedName || "",

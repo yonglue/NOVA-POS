@@ -100,8 +100,9 @@ def detect_price_anomalies(session: Session, receive_rows: List[Dict]) -> List[D
         sale_price = Decimal(str(part.price or 0.0))
         tier_prices = [
             ("Lista", sale_price),
-            ("Mayorista", Decimal(str(part.mayorista_price or 0.0))),
-            ("Especial", Decimal(str(part.taller_price or 0.0))),
+            ("Mayor 1", Decimal(str(part.mayorista_price or 0.0))),
+            ("Mayor 2", Decimal(str(part.taller_price or 0.0))),
+            ("Mayor 3", Decimal(str(getattr(part, "mayor3_price", 0) or 0.0))),
         ]
         above_tiers = [
             label for label, price in tier_prices if price > 0 and unit_price > price

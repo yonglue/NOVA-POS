@@ -74,8 +74,10 @@
           v-model="clientTypeFilter"
           :items="[
             { value: 'ALL', label: $tv('Todos') },
-            { value: 'Regular', label: tExt.regular },
-            { value: 'Mayorista', label: tExt.mayorista },
+            { value: 'Normal', label: tExt.regular },
+            { value: 'Mayor 1', label: tExt.mayor1 },
+            { value: 'Mayor 2', label: tExt.mayor2 },
+            { value: 'Mayor 3', label: tExt.mayor3 },
           ]"
         />
       </div>
@@ -141,7 +143,7 @@
             </div>
             <span
               class="inline-flex shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold"
-              :class="c.client_type === 'Mayorista' ? 'bg-wholesale-soft text-wholesale' : 'bg-surface-muted text-secondary'"
+              :class="normalizeTier(c.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-surface-muted text-secondary'"
             >{{ getClientTypeLabel(c.client_type) }}</span>
           </div>
           <div v-if="c.store_name" class="mt-0.5 break-words text-xs text-muted" :title="c.name">
@@ -304,6 +306,7 @@
 
 <script setup>
 import { computed, getCurrentInstance, onMounted, ref, toRefs, watch } from "vue";
+import { normalizeTier } from "../utils/pricing";
 import {
   FileSpreadsheet,
   Plus,
@@ -374,7 +377,9 @@ const tExt = computed(() =>
       n: selectedIds.value.length,
     }),
     regular: "Normal",
-    mayorista: "Mayorista",
+    mayor1: "Mayor 1",
+    mayor2: "Mayor 2",
+    mayor3: "Mayor 3",
     searchPlaceholder: "Buscar cliente / teléfono...",
     portfolioTitle: "Antigüedad de Cartera",
     portfolioTotal: "Total Pendiente",
@@ -436,8 +441,8 @@ let remoteSearchSeq = 0;
 
 const byClientType = (list) => {
   if (clientTypeFilter.value === "ALL") return list;
-  if (clientTypeFilter.value === "Mayorista") return list.filter((c) => c.client_type === "Mayorista");
-  return list.filter((c) => c.client_type !== "Mayorista");
+  const tier = normalizeTier(clientTypeFilter.value);
+  return list.filter((c) => normalizeTier(c.client_type) === tier);
 };
 
 const filteredClients = computed(() => {
@@ -510,8 +515,7 @@ const cobroColumns = computed(() => [
 ]);
 
 
-const getClientTypeLabel = (type) =>
-  type === "Mayorista" ? tExt.value.mayorista : tExt.value.regular;
+const getClientTypeLabel = (type) => proxy.$tv(normalizeTier(type));
 
 watch(clientTypeFilter, () => {
   currentPage.value = 1;

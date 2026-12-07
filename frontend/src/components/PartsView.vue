@@ -537,10 +537,11 @@ const unsavedModalVisible = ref(false);
 let initFlag = false;
 
 const defaultPart = {
-  id: null, oem: "", name: "", brand: "", category: "",
-  stock: 0, price: 0, cost_price: 0, mayorista_price: 0, taller_price: 0,
+  id: null, oem: "", name: "", brand: "", category: "General",
+  stock: 0, price: 0, cost_price: 0, mayorista_price: 0, taller_price: 0, mayor3_price: 0,
   barcode: "", tax_rate: 0.16, bin_location: "", cross_references: "",
-  image_url: "", base_unit: "Unidad", packaging_unit: "Caja", packaging_qty: 1
+  min_stock: 0, max_stock: 9999,
+  image_url: "", base_unit: "Unidad", packaging_unit: "Unidad", packaging_qty: 1
 };
 const editingPart = ref({ ...defaultPart });
 
@@ -637,10 +638,14 @@ const openDetailDrawer = (item, force = false) => {
     ...item,
     cost_price: item.cost_price ?? 0,
     mayorista_price: item.mayorista_price ?? 0,
+    taller_price: item.taller_price ?? 0,
+    mayor3_price: item.mayor3_price ?? 0,
     barcode: item.barcode || "",
     tax_rate: item.tax_rate ?? 0.16,
     bin_location: item.bin_location || "",
     cross_references: item.cross_references || "",
+    min_stock: item.min_stock ?? 0,
+    max_stock: item.max_stock ?? 9999,
     image_url: item.image_url || "",
     base_unit: normalizeUnit(item.base_unit),
     packaging_unit: normalizeUnit(item.packaging_unit),
@@ -816,12 +821,16 @@ const savePart = async () => {
       cost_price: String(editingPart.value.cost_price ?? 0.0),
       mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),
       taller_price: String(editingPart.value.taller_price ?? 0.0),
+      mayor3_price: String(editingPart.value.mayor3_price ?? 0.0),
       base_unit: String(editingPart.value.base_unit || "Unidad").trim(),
       packaging_unit: String(editingPart.value.packaging_unit || "Caja").trim(),
       packaging_qty: Number(editingPart.value.packaging_qty ?? 1),
       tax_rate: String(editingPart.value.tax_rate ?? 0.16),
       bin_location: editingPart.value.bin_location || "",
       cross_references: editingPart.value.cross_references || "",
+      barcode: editingPart.value.barcode || "",
+      min_stock: Number(editingPart.value.min_stock ?? 0),
+      max_stock: Number(editingPart.value.max_stock ?? 9999),
     };
 
     if (!isCreate) {

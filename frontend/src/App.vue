@@ -470,9 +470,10 @@
               v-model="newClient.client_type"
               :label="t.clients.colType"
               :options="[
-                { label: tExt.optRegular, value: 'Regular' },
-                { label: tExt.optMayorista, value: 'Mayorista' },
-                { label: tExt.optEspecial, value: 'Especial' },
+                { label: 'Normal', value: 'Normal' },
+                { label: 'Mayor 1', value: 'Mayor 1' },
+                { label: 'Mayor 2', value: 'Mayor 2' },
+                { label: 'Mayor 3', value: 'Mayor 3' },
               ]"
             />
             <BaseInput

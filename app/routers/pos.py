@@ -118,7 +118,7 @@ def _serialize_order_items(
             part = parts_by_id.get(item.part_id)
             unit_code = (item.unit_code or "").strip().casefold()
             base_unit = (part.base_unit if part else "个") or "个"
-            packaging_unit = (part.packaging_unit if part else "箱") or "箱"
+            packaging_unit = (part.packaging_unit if part else "Unidad") or "Unidad"
             is_packaging = unit_code in {"box", "packaging"} or (
                 unit_code
                 and unit_code == packaging_unit.strip().casefold()
@@ -234,7 +234,7 @@ def create_pos_order(
         )
 
         # 2.2 手工改价：以服务端目录价为唯一真相，整单一次管理员确认。
-        client_type = getattr(client, "client_type", None) or "Regular"
+        client_type = getattr(client, "client_type", None) or "Normal"
         manual_price_approver, manual_price_reason, manual_price_overrides = (
             pos_checkout.assert_manual_price_approval(
                 session,

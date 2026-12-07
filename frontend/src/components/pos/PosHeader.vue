@@ -22,6 +22,7 @@ import {
 import AppButton from "../ui/AppButton.vue";
 import { localize } from "../../composables/useI18n";
 import { formatNumber } from "../../utils/money";
+import { normalizeTier } from "../../utils/pricing";
 
 const roleLabel = (role) => {
   const labels = {
@@ -369,7 +370,7 @@ defineEmits([
               {{ selectedClientDetails.rif_or_cedula }}
             </span>
             <span v-if="selectedClientDetails?.client_type" class="truncate">
-              {{ selectedClientDetails.client_type === 'Mayorista' ? 'Mayorista' : 'Normal' }}
+              {{ normalizeTier(selectedClientDetails.client_type) }}
             </span>
             <span v-if="!quoteClientName && mode === 'pos'" class="truncate">
               {{ $tv('Cliente opcional') }}

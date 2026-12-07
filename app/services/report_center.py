@@ -145,10 +145,14 @@ PAYMENT_METHOD = {
 }
 
 CLIENT_TYPE = {
-    "Regular": {"es": "Regular", "zh": "零售", "en": "Regular"},
-    "Mayorista": {"es": "Mayorista", "zh": "批发", "en": "Wholesale"},
-    "Especial": {"es": "Especial", "zh": "特价", "en": "Special"},
-    "Taller": {"es": "Especial", "zh": "特价", "en": "Special"},
+    "Normal": {"es": "Normal", "zh": "正常", "en": "Normal"},
+    "Regular": {"es": "Normal", "zh": "正常", "en": "Normal"},
+    "Mayor 1": {"es": "Mayor 1", "zh": "批发 1", "en": "Wholesale 1"},
+    "Mayorista": {"es": "Mayor 1", "zh": "批发 1", "en": "Wholesale 1"},
+    "Mayor 2": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
+    "Especial": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
+    "Taller": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
+    "Mayor 3": {"es": "Mayor 3", "zh": "批发 3", "en": "Wholesale 3"},
 }
 
 
@@ -791,7 +795,7 @@ def collect_section(
                 "client_code": client.client_code or "",
                 "name": client.name,
                 "phone": client.phone or "",
-                "client_type": client.client_type or "Regular",
+                "client_type": client.client_type or "Normal",
                 "debt": round(debt, 2),
                 "credit_limit": round(limit, 2),
                 "payment_terms": int(client.payment_terms or 0),

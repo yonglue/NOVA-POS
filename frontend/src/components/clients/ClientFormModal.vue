@@ -69,8 +69,10 @@
             v-model="form.client_type"
             :label="t.clients.colType"
             :options="[
-              { label: $tv('Normal'), value: 'Regular' },
-              { label: $tv('Mayorista'), value: 'Mayorista' },
+              { label: $tv('Normal'), value: 'Normal' },
+              { label: $tv('Mayor 1'), value: 'Mayor 1' },
+              { label: $tv('Mayor 2'), value: 'Mayor 2' },
+              { label: $tv('Mayor 3'), value: 'Mayor 3' },
             ]"
           />
         </div>
@@ -114,7 +116,7 @@ const blank = () => ({
   name: "",
   client_code: "",
   store_name: "",
-  client_type: "Regular",
+  client_type: "Normal",
   phone: "",
   address: "",
   rif_or_cedula: "",

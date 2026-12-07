@@ -197,10 +197,16 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
     cost_price = payload.cost_price
     taller_price = payload.taller_price
     mayorista_price = payload.mayorista_price
+    mayor3_price = payload.mayor3_price
     tax_rate = payload.tax_rate
     cross_references = payload.cross_references
     bin_location = payload.bin_location
     barcode = payload.barcode
+    min_stock = payload.min_stock
+    max_stock = payload.max_stock
+
+    if max_stock < min_stock:
+        raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
 
     _ensure_unique_oem_brand(session, oem, brand)
     _ensure_unique_barcode(session, barcode.strip() or None)
@@ -226,13 +232,14 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
         bin_location=bin_location,
         image_url=json.dumps(image_paths) if image_paths else "",
         # 🌟 补全必填字段的默认值
-        min_stock=0,
-        max_stock=9999,
+        min_stock=min_stock,
+        max_stock=max_stock,
         taller_price=float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         mayorista_price=float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+        mayor3_price=float(_to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         barcode=barcode.strip() or None,
         base_unit=payload.base_unit.strip() or "Unidad",
-        packaging_unit=payload.packaging_unit.strip() or "Caja",
+        packaging_unit=payload.packaging_unit.strip() or "Unidad",
         packaging_qty=payload.packaging_qty,
     )
     session.add(new_part)
@@ -310,6 +317,7 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     cost_price = payload.cost_price
     taller_price = payload.taller_price
     mayorista_price = payload.mayorista_price
+    mayor3_price = payload.mayor3_price
     tax_rate = payload.tax_rate
     cross_references = payload.cross_references
     bin_location = payload.bin_location
@@ -319,6 +327,15 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
     old_stock = part.stock
+
+    new_min = payload.min_stock if payload.min_stock is not None else part.min_stock
+    new_max = payload.max_stock if payload.max_stock is not None else part.max_stock
+    if new_max < new_min:
+        raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
+    if payload.min_stock is not None:
+        part.min_stock = payload.min_stock
+    if payload.max_stock is not None:
+        part.max_stock = payload.max_stock
 
     if new_image_paths is not None:
         part.image_url = json.dumps(new_image_paths) if new_image_paths else ""
@@ -346,11 +363,13 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
         part.taller_price = float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     if mayorista_price not in (None, ""):
         part.mayorista_price = float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    if mayor3_price not in (None, ""):
+        part.mayor3_price = float(_to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     part.tax_rate = float(d_tax_rate)
     if payload.base_unit is not None:
-        part.base_unit = payload.base_unit.strip() or "个"
+        part.base_unit = payload.base_unit.strip() or "Unidad"
     if payload.packaging_unit is not None:
-        part.packaging_unit = payload.packaging_unit.strip() or "箱"
+        part.packaging_unit = payload.packaging_unit.strip() or "Unidad"
     if payload.packaging_qty is not None:
         part.packaging_qty = payload.packaging_qty
     part.bin_location = bin_location

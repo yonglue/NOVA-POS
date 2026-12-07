@@ -717,6 +717,34 @@ const loadOrderA4Pdf = async (win, orderId) => {
   setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
 };
 
+// 桌面壳（pywebview/WebView2）不能 window.open：about:blank 会交给 Windows
+// ShellExecute 弹出“需要使用新应用打开此 about 链接”。桌面走隐藏 iframe。
+const isDesktopShell = () =>
+  Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || '');
+
+const printOrderA4Pdf = async (orderId) => {
+  const res = await apiFetch(`/api/quotations/download/${orderId}?source=order`);
+  if (!res.ok) throw new Error(await readApiError(res));
+  const url = URL.createObjectURL(await res.blob());
+  const frame = document.createElement('iframe');
+  frame.style.cssText =
+    'position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;border:0';
+  frame.src = url;
+  document.body.appendChild(frame);
+  setTimeout(() => {
+    try {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    } catch (_) {
+      /* 打印被拒时保留 iframe 让用户手动处理 */
+    }
+  }, 1200);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    frame.remove();
+  }, 5 * 60_000);
+};
+
 const submit = () => {
   if (submitting.value) return;
   if (!client.value) {
@@ -779,16 +807,20 @@ const confirmPayment = async () => {
 const performSubmit = async (approvalPin = null, priceReason = '') => {
   if (submitting.value) return;
 
-  const pdfWindow = window.open('about:blank', '_blank');
-  if (!pdfWindow) {
-    notify(localize('Habilite las ventanas emergentes para imprimir.'));
-    return;
-  }
-  try {
-    pdfWindow.document.title = 'Cargando PDF...';
-    pdfWindow.document.body.textContent = 'Cargando PDF...';
-  } catch (_) {
-    // about:blank can be unavailable while the browser is creating the window.
+  const desktopShell = isDesktopShell();
+  let pdfWindow = null;
+  if (!desktopShell) {
+    pdfWindow = window.open('about:blank', '_blank');
+    if (!pdfWindow) {
+      notify(localize('Habilite las ventanas emergentes para imprimir.'));
+      return;
+    }
+    try {
+      pdfWindow.document.title = 'Cargando PDF...';
+      pdfWindow.document.body.textContent = 'Cargando PDF...';
+    } catch (_) {
+      // about:blank can be unavailable while the browser is creating the window.
+    }
   }
 
   submitting.value = true;
@@ -844,7 +876,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
             ? detail.overrides
             : manualPriceLines.value;
         priceApprovalError.value = detail.message || 'Cambio de precio requiere autorización.';
-        if (!pdfWindow.closed) pdfWindow.close();
+        if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
         priceApprovalVisible.value = true;
         return;
       }
@@ -867,15 +899,19 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     priceApprovalError.value = '';
     emit('refresh');
     try {
-      await loadOrderA4Pdf(pdfWindow, data.order_id);
+      if (desktopShell) {
+        await printOrderA4Pdf(data.order_id);
+      } else {
+        await loadOrderA4Pdf(pdfWindow, data.order_id);
+      }
     } catch (err) {
-      if (!pdfWindow.closed) pdfWindow.close();
+      if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
       notify(
         `${localize('Pedido creado, pero no se pudo abrir el documento A4.')}${err?.message ? ` ${err.message}` : ''}`,
       );
     }
   } catch (err) {
-    if (!pdfWindow.closed) pdfWindow.close();
+    if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
     notify(err?.message || 'No se pudo crear el pedido.');
   } finally {
     submitting.value = false;

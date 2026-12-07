@@ -131,5 +131,5 @@ def test_purchase_price_above_wholesale_or_special_requires_admin(session: Sessi
 
     anomalies = detect_price_anomalies(session, [_row(13.0)])
     assert anomalies[0]["above_sale"] is True
-    assert anomalies[0]["above_tiers"] == ["Mayorista", "Especial"]
+    assert anomalies[0]["above_tiers"] == ["Mayor 1", "Mayor 2"]
     assert anomalies[0]["requires_admin"] is True

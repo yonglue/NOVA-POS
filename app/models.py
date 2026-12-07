@@ -72,15 +72,15 @@ class Product(SQLModel, table=True):
     oem: str = Field(index=True)
     name: str
     brand: str = Field(default="GENERAL")
-    category: str = Field(default="Sin categoría")
+    category: str = Field(default="General")
     stock: int = Field(default=0)
-    base_unit: str = Field(default="个")
-    packaging_unit: str = Field(default="箱")
+    base_unit: str = Field(default="Unidad")
+    packaging_unit: str = Field(default="Unidad")
     packaging_qty: int = Field(default=1)
 
     price: float = Field(default=0.0)
     cost_price: float = Field(default=0.0)
-    bin_location: str = Field(default="Estante A-1")
+    bin_location: str = Field(default="")
     image_url: str = Field(default="")
     cross_references: str = Field(default="")
     tax_rate: float = Field(default=0.16)
@@ -88,8 +88,10 @@ class Product(SQLModel, table=True):
     # 🌟 补全这些字段，否则数据库会报错
     min_stock: int = Field(default=0)
     max_stock: int = Field(default=9999)
+    # 四档价格：normal=price；mayor 1=mayorista_price；mayor 2=taller_price（历史字段名，仅内部沿用）；mayor 3=mayor3_price
     taller_price: float = Field(default=0.0)
     mayorista_price: float = Field(default=0.0)
+    mayor3_price: float = Field(default=0.0)
     barcode: Optional[str] = Field(default=None)
     # 搜索索引词串：小写/去重音/数字字母切分后拼接，由 before_flush 自动维护
     search_words: Optional[str] = Field(default=None, sa_column=Column(Text))
@@ -151,8 +153,8 @@ class Client(SQLModel, table=True):
     phone: Optional[str] = Field(default="")
     address: Optional[str] = Field(default="")
     rif_or_cedula: Optional[str] = Field(default="")
-    client_type: Optional[str] = Field(default="Regular")
-    # 客户默认折扣率（0-100），在 Detal/Mayorista/Especial 类型价之后再减。
+    client_type: Optional[str] = Field(default="Normal")
+    # 客户默认折扣率（0-100），在四档价（Normal / Mayor 1 / Mayor 2 / Mayor 3）之后再减。
     discount_percent: float = Field(
         default=0.0,
         ge=0.0,
@@ -487,6 +489,9 @@ class OrderItem(SQLModel, table=True):
     refunded_quantity: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     refunded_base_quantity: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
     refunded_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+
+    # 成交时实际使用的价格档：Normal / Mayor 1 / Mayor 2 / Mayor 3
+    price_tier: Optional[str] = Field(default=None, max_length=32)
 
     order: Optional[Order] = Relationship(back_populates="items")
 
