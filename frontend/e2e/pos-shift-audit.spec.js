@@ -45,7 +45,12 @@ test('班次审计：关闭的班次能打开三方对照，且不出现改动�
   expect(cashierLogin.ok()).toBeTruthy()
   const cashierAuth = { Authorization: `Bearer ${(await cashierLogin.json()).access_token}` }
 
-  await page.request.get('/api/pos/cash-close', { headers: cashierAuth })
+  // 4.12 起收银写操作必须已有 OPEN 班次；GET cash-close 不再代开班。
+  const opened = await page.request.post('/api/pos/shifts/open', {
+    headers: cashierAuth,
+    data: { opening_float_usd: 0, opening_float_bs: 0, notes: 'E2E auditoría' },
+  })
+  expect(opened.ok()).toBeTruthy()
   const sale = await page.request.post('/api/pos/orders', {
     headers: cashierAuth,
     data: {

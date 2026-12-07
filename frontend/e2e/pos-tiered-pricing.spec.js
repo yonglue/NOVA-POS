@@ -96,10 +96,11 @@ test('POS 新建 Mayorista 客户后立即按 mayorista_price 计价', async ({ 
   await clientSearch.press('Enter')
 
   await expect(page.getByRole('heading', { name: 'Crear cliente' })).toBeVisible()
+  // 4.12 客户档位已统一为 Normal / Mayor 1 / Mayor 2 / Mayor 3。
   const typeSelect = page.locator('select').filter({
-    has: page.locator('option[value="Mayorista"]'),
+    has: page.locator('option', { hasText: 'Mayor 1' }),
   })
-  await typeSelect.selectOption('Mayorista')
+  await typeSelect.selectOption({ label: 'Mayor 1' })
   await page.locator('button').filter({ hasText: /Guardar|保存|Save/ }).last().click()
 
   await expect(page.locator('[data-testid="pos-client-btn"]')).toContainText(clientName)

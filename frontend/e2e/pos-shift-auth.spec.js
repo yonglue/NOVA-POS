@@ -21,8 +21,19 @@ test('收银员用管理员密码授权关账', async ({ page, request }) => {
       permissions: ['pos:access','pos:checkout','pos:hold','parts:view','clients:view','fiado:pay','fiscal:internal_sale'],
     },
   });
-  expect(created.ok()).toBeTruthy();
+  // retry 会复用同一个测试库，员工已存在时不能再断言 201。
+  expect(created.ok() || created.status() === 400).toBeTruthy();
   await login(page, 'cajero_auth_e2e', 'CajeroAuth2026');
+  // 收银员进入的是 POS 单页模式，没有侧栏 nav；等 Cierre 按钮出现即可。
+  await expect(page.locator('[data-testid="pos-shift-btn"]')).toBeVisible();
+
+  const cashierToken = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'));
+  const opened = await request.post('/api/pos/shifts/open', {
+    headers: { Authorization: `Bearer ${cashierToken}` },
+    data: { opening_float_usd: 0, opening_float_bs: 0, notes: 'E2E cierre con autorización' },
+  });
+  expect(opened.ok()).toBeTruthy();
+  await page.reload();
   await expect(page.locator('[data-testid="pos-shift-btn"]')).toBeVisible();
   await page.locator('[data-testid="pos-shift-btn"]').click();
   for (const key of ['usd', 'bs', 'cardPos', 'biopago', 'pagoMovil']) {

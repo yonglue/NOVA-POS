@@ -93,6 +93,9 @@ test('Nómina 加载周期与薪资档案页签且无运行时异常', async ({ 
 test('Nómina 建期弹窗可勾选员工', async ({ page }) => {
   const runtimeErrors = []
   page.on('pageerror', (error) => runtimeErrors.push(error.message))
+  // 从「Perfiles salariales」点「Gestionar empleados」时，如果表单有未保存状态，
+  // 会弹确认框；Playwright 默认 dismiss 会让页签视觉切到 Empleados 但内容不变。
+  page.on('dialog', (dialog) => dialog.accept())
   await login(page)
 
   // 建两个员工并配置薪资，验证建期弹窗按日期列出并默认全选。

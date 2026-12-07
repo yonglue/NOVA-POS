@@ -112,6 +112,12 @@ jobs:
         working-directory: frontend
         run: npx playwright test
 
+      - name: Run isolated smoke E2E
+        working-directory: frontend
+        env:
+          PW_BACKEND_PYTHON: python
+        run: npm run e2e:smoke
+
       - name: Run reportes and cashier E2E
         working-directory: frontend
         env:
