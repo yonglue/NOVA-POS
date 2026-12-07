@@ -242,7 +242,10 @@ def get_dashboard_stats(
     # 今日净销售同样按“销售 − 退货（不含税）”口径；这里按退款发生日归属，
     # 与 cierre 的净额卡保持一致，避免手机报表把退货款算成收入。
     today_refunds = session.exec(
-        select(OrderRefundRecord).where(
+        select(OrderRefundRecord)
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(Order.status == _COMPLETED)
+        .where(
             OrderRefundRecord.created_at >= today_start,
             OrderRefundRecord.created_at < today_end,
         )
@@ -674,6 +677,22 @@ def get_7day_trend(
     )
     rows = session.execute(stmt).all()
 
+    # 趋势图是“净销售”曲线：部分退款仍是 COMPLETED，必须按退款发生日
+    # 冲减 base；整单退款订单已置 REFUNDED，原单不在上面 rows 里，
+    # 其退款记录也不能再减，否则会和首页卡片一样被双重扣减。
+    refund_stmt = (
+        select(OrderRefundRecord)
+        .join(Order, OrderRefundRecord.order_id == Order.id)
+        .where(Order.status == _COMPLETED)
+        .where(OrderRefundRecord.created_at >= start)
+        .where(OrderRefundRecord.created_at < end + timedelta(days=1))
+    )
+    refunds_by_day: dict[str, list[OrderRefundRecord]] = {}
+    for refund in session.execute(refund_stmt).scalars().all():
+        if refund.created_at:
+            key = refund.created_at.strftime("%Y-%m-%d")
+            refunds_by_day.setdefault(key, []).append(refund)
+
     trend_dict = {}
     days = (end - start).days + 1
     for i in range(days):
@@ -685,6 +704,10 @@ def get_7day_trend(
             date_str = created_at.strftime("%Y-%m-%d")
             if date_str in trend_dict:
                 trend_dict[date_str] += float(base_amount_usd or 0.0)
+
+    for date_str, refunds in refunds_by_day.items():
+        if date_str in trend_dict:
+            trend_dict[date_str] -= float(refund_breakdown(session, refunds)["base"])
 
     result = []
     for i in range(days):
