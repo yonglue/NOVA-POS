@@ -9,6 +9,7 @@ from typing import Optional
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
@@ -1634,6 +1635,11 @@ def open_shift(
     session.commit()
     session.refresh(shift)
     payload_out = _shift_payload(session, shift)
+    # 先把 shift 序列化成普通 dict，再结束 _shift_payload 打开的只读事务。
+    # 否则请求 Session 会带着 idle-in-transaction 回到连接池，PG 测试里
+    # 下一次 TRUNCATE 会等锁；直接 commit 又会让 ORM 对象过期，响应丢字段。
+    payload_out["shift"] = jsonable_encoder(shift)
+    session.commit()
     # created=False：同一终端重复点开班，钱箱没新建，前端别再提示“已开班”。
     payload_out["created"] = created
     payload_out["already_open"] = not created

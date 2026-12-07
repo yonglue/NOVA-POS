@@ -123,6 +123,9 @@ def _refresh_product_search_words(session, flush_context, instances):
 
 class InventoryTransaction(SQLModel, table=True):
     __tablename__ = "inventorytransaction"
+    __table_args__ = (
+        Index("ix_inventorytransaction_kind_timestamp", "kind", "timestamp", "id"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     part_id: Optional[int] = Field(default=None, foreign_key="products.id", index=True) # 🌟 新增：精确关联商品ID
@@ -340,6 +343,7 @@ class Order(SQLModel, table=True):
         Index("ix_orders_status_created", "status", "created_at"),
         Index("ix_orders_due_date", "due_date"),
         Index("ix_orders_client_payment", "client_id", "payment_status"),
+        Index("ix_orders_bizdate_terminal", "business_date", "terminal_id"),
         {"extend_existing": True}
     )
 

@@ -22,6 +22,7 @@ pytestmark = pytest.mark.skipif(
 
 from app.models import Product, Client
 from tests.concurrent_helpers import run_concurrently
+from tests.shift_helpers import open_cash_shift
 
 
 # ────── 测试 1：手工出库并发（README #10）──────
@@ -52,6 +53,7 @@ def test_concurrent_stock_out_single_winner(concurrent_engine, concurrent_client
 # ────── 测试 2：并发还款无丢失更新（README #11）──────
 def test_concurrent_repay_no_lost_update(monkeypatch, concurrent_engine, concurrent_client):
     """欠款 100，5×10 并发还款 → 最终 50（不是 90）。"""
+    open_cash_shift(concurrent_client)
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
         lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100.0")),
@@ -120,6 +122,8 @@ def test_concurrent_quotations_do_not_change_client_debt(monkeypatch, concurrent
 def test_concurrent_refund_single_winner(concurrent_engine, concurrent_client):
     """库存 10、订单 1 件，3 并发退货 → 1 成功 2 拒绝，库存只回滚一次到 11。"""
     from app.models import Order, OrderItem
+
+    open_cash_shift(concurrent_client)
 
     with Session(concurrent_engine) as s:
         part = Product(oem="CONC-REFUND", name="退货测试件", brand="GENERAL",

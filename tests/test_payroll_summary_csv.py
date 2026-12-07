@@ -81,10 +81,25 @@ def test_summary_csv_legacy_has_single_currency_columns(client, session):
 
 
 def test_summary_csv_rejects_period_without_items(client, session):
+    from sqlalchemy import text
     from app.models import PayrollItem
 
     pid = _seed(client, session, count=1)
-    # API 本身不允许建空期间，这里模拟历史脏数据：建好后员工被删干净
+    # API 本身不允许建空期间，这里模拟历史脏数据：建好后员工被删干净。
+    # PG 会检查所有 payroll_item 子表的外键（明细/组件/预支核销/工资条/付款），
+    # SQLite 默认没开 FK，过去这条用例只在 PG 上暴露。
+    for table, item_col in (
+        ("payroll_item_detail", "item_id"),
+        ("payroll_item_component", "item_id"),
+        ("payroll_advance_application", "payroll_item_id"),
+        ("payroll_payslip_issue", "item_id"),
+        ("payroll_payment", "item_id"),
+    ):
+        session.execute(
+            text(f"DELETE FROM {table} WHERE {item_col} IN "
+                 "(SELECT id FROM payroll_item WHERE period_id = :pid)"),
+            {"pid": pid},
+        )
     for item in session.exec(
         select(PayrollItem).where(PayrollItem.period_id == pid)
     ).all():
