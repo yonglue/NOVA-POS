@@ -13,13 +13,15 @@
       </div>
     </div>
 
-    <!-- 周期摘要标题：固定近 7 天，首页不放日期选择器 -->
+    <!-- 今日摘要标题：首页不放日期选择器，统计口径固定为今天 -->
     <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
       <div>
         <h2 class="erp-section-title">{{ tExt.periodTitle }}</h2>
         <p class="text-xs text-muted font-medium mt-1">
-          <span class="font-mono">{{ summary.days }}</span> {{ tExt.daysUnit }}
-          <span class="mx-1 text-muted/60">·</span>
+          <template v-if="summary.days > 1">
+            <span class="font-mono">{{ summary.days }}</span> {{ tExt.daysUnit }}
+            <span class="mx-1 text-muted/60">·</span>
+          </template>
           {{ tExt.periodHint }}
         </p>
       </div>
@@ -104,6 +106,7 @@
           <TrendingUp :size="16" class="text-accent dark:text-accent" />
           {{ tExt.chartTitle }}
         </h3>
+        <span class="text-[11px] text-muted font-mono">{{ tExt.chartRange }}</span>
       </div>
       <div class="h-72 w-full">
         <TrendChart :dates="chartData.dates" :amounts="chartData.amounts" />
@@ -179,11 +182,15 @@ const _addDays = (iso, delta) => {
   d.setUTCDate(d.getUTCDate() + delta);
   return d.toISOString().slice(0, 10);
 };
-// 首页固定看近 7 天：一进来就该出数，不该先让人选日期。
-// 需要别的区间去 Reportes，那里的日期控件是给分析用的。
-const DASHBOARD_PERIOD_DAYS = 7;
-const trendStart = ref(_addDays(_todayVE(), -(DASHBOARD_PERIOD_DAYS - 1)));
-const trendEnd = ref(_todayVE());
+// 首页 KPI 固定看今天：一进来就该是当日经营结果，不让人先选日期。
+// 趋势图保留近 7 天作为走势背景，标题里单独标明，不混入今日 KPI。
+const DASHBOARD_PERIOD_DAYS = 1;
+const TREND_PERIOD_DAYS = 7;
+const todayIso = _todayVE();
+const summaryStart = ref(_addDays(todayIso, -(DASHBOARD_PERIOD_DAYS - 1)));
+const summaryEnd = ref(todayIso);
+const trendStart = ref(_addDays(todayIso, -(TREND_PERIOD_DAYS - 1)));
+const trendEnd = ref(todayIso);
 const chartData = ref({ dates: [], amounts: [] });
 const trendLoading = ref(false);
 
@@ -221,8 +228,8 @@ onMounted(() => {
 const loadSummary = async () => {
   try {
     const params = new URLSearchParams();
-    if (trendStart.value) params.set("start_date", trendStart.value);
-    if (trendEnd.value) params.set("end_date", trendEnd.value);
+    if (summaryStart.value) params.set("start_date", summaryStart.value);
+    if (summaryEnd.value) params.set("end_date", summaryEnd.value);
     const res = await apiFetch(`/api/reports/dashboard-summary?${params.toString()}`);
     if (res.ok) {
       summary.value = await res.json();
@@ -332,20 +339,21 @@ const tExt = computed(() => {
   return localize({
     itemsUnit: "ítems",
     chartTitle: "Tendencia de Ventas",
-    periodTitle: "Últimos 7 días",
-    periodHint: "ventas, cobros y margen de la última semana",
+    periodTitle: "Hoy",
+    periodHint: "ventas, cobros y margen del día",
     daysUnit: "días",
+    chartRange: "Últimos 7 días",
     salesPeriod: "Ventas Netas",
     profitPeriod: "Beneficio Bruto",
     receivablePeriod: "Cuentas por Cobrar",
     overdueClientsUnit: "clientes con saldo",
     ordersPeriod: "Pedidos",
-    ordersSub: "completados en el periodo",
+    ordersSub: "completados hoy",
     avgTicketPeriod: "Ticket Promedio",
     avgTicketSub: "por pedido completado",
     margin: "margen s/ costo",
     collected: "Cobrado",
-    vsPrev: "vs. periodo anterior",
+    vsPrev: "vs. día anterior",
     inventoryValue: "Valor del Inventario",
     skusLabel: "SKUs Activos",
     skusSub: "productos registrados",

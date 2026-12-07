@@ -3273,4 +3273,10 @@ Object.assign(PHRASEBOOK, {
     zh: "最近一周的销售、收款与毛利",
     en: "sales, collections and margin for the last week",
   },
+  "ventas, cobros y margen del día": {
+    zh: "今日销售、收款与毛利",
+    en: "today's sales, collections and margin",
+  },
+  "completados hoy": { zh: "今日已完成", en: "completed today" },
+  "vs. día anterior": { zh: "对比前一天", en: "vs. previous day" },
 });
