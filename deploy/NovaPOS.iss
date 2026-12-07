@@ -335,8 +335,9 @@ begin
       Result := False;
     end;
     // 交给 [Run] 的脚本读：命令行里传空参数在 PowerShell 里会被当成 "缺少参数"，落文件最稳。
-    SaveStringToFile(ExpandConstant('{tmp}\novapos-print-host.txt'),
-                     Trim(PrintHostPage.Values[0]), False);
+    if not SaveStringToFile(ExpandConstant('{tmp}\novapos-print-host.txt'),
+                            Trim(PrintHostPage.Values[0]), False) then
+      Log('WARN: no se pudo guardar la IP del host de impresión');
   end;
 end;
 
