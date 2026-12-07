@@ -18,6 +18,31 @@
       </div>
 
       <div v-else-if="!current.shift" class="space-y-4">
+        <!-- 审计 4.12：钱箱开在另一个终端（终端号漂移）时给出明确提示 + 认领入口，
+             避免「POS 说未开班、列表说在班」的死循环 -->
+        <div
+          v-if="current.other_terminal"
+          class="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 md:px-5"
+          data-testid="other-terminal-banner"
+        >
+          <p class="text-[14px] font-black text-primary">{{ $tv("Caja abierta en otro terminal") }}</p>
+          <p class="mt-0.5 text-xs font-semibold text-secondary">
+            {{ $tv("Hay una caja abierta") }} #{{ current.other_terminal.shift_id }}
+            {{ $tv("en el terminal") }} <b>{{ current.other_terminal.terminal_id }}</b>
+            ({{ current.other_terminal.opened_at }}).
+            {{ $tv("Este terminal no tiene caja abierta.") }}
+          </p>
+          <button
+            type="button"
+            class="mt-2 h-9 rounded-lg border border-accent/40 bg-surface px-3 text-[13px] font-black text-accent transition hover:bg-accent/10 disabled:opacity-50"
+            :disabled="reclaiming"
+            data-testid="reclaim-terminal"
+            @click="reclaimTerminal"
+          >
+            {{ reclaiming ? $tv("Reclamando...") : $tv("Reclamar esta caja para este terminal") }}
+          </button>
+        </div>
+
         <!-- 没开班也能看当日流水：查账不该被迫先把抽屉开出来 -->
         <div
           class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 md:px-5"
@@ -1006,6 +1031,23 @@ async function submitOpen() {
     openError.value = e.message;
   } finally {
     opening.value = false;
+  }
+}
+
+const reclaiming = ref(false);
+
+async function reclaimTerminal() {
+  if (reclaiming.value) return;
+  reclaiming.value = true;
+  try {
+    const res = await apiFetch("/api/pos/shifts/current/reclaim", { method: "POST" });
+    if (!res.ok) throw new Error(await readApiError(res));
+    showToast("Caja reclamada para este terminal");
+    await fetchCurrent();
+  } catch (e) {
+    showToast(e.message || "No se pudo reclamar la caja", "error");
+  } finally {
+    reclaiming.value = false;
   }
 }
 

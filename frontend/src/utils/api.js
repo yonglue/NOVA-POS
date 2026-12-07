@@ -33,6 +33,22 @@ const randomTerminalId = () => {
 
 export const getTerminalId = () => {
   try {
+    // 允许安装快捷方式用 ?t=caja1 固定终端号：换浏览器/清缓存/换访问地址
+    // （localhost 与 LAN IP 是两个源）都不会漂移。审计 4.12 终端漂移修复。
+    const fromUrl = (() => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        return (params.get("t") || params.get("caja") || "").trim();
+      } catch (e) {
+        return "";
+      }
+    })();
+    if (fromUrl) {
+      if (localStorage.getItem(TERMINAL_ID_KEY) !== fromUrl) {
+        localStorage.setItem(TERMINAL_ID_KEY, fromUrl);
+      }
+      return fromUrl;
+    }
     const saved = localStorage.getItem(TERMINAL_ID_KEY);
     if (saved) return saved;
     const created = randomTerminalId();

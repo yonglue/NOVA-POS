@@ -32,7 +32,7 @@ def _order(**kw):
 
 
 def test_shift_full_cycle_expected_drawer_and_lock(client: TestClient, session: Session):
-    assert client.get("/api/pos/shifts/current").json() == {"shift": None}
+    assert client.get("/api/pos/shifts/current").json()["shift"] is None
 
     res = client.post(
         "/api/pos/shifts/open",
@@ -96,7 +96,7 @@ def test_shift_full_cycle_expected_drawer_and_lock(client: TestClient, session: 
 
     # 已关班不能再次关；新交易会自动开新班
     assert client.post("/api/pos/shifts/current/close", json={}).status_code == 404
-    assert client.get("/api/pos/shifts/current").json() == {"shift": None}
+    assert client.get("/api/pos/shifts/current").json()["shift"] is None
 
 
 def test_shift_difference_requires_authorization(client: TestClient, session: Session):
@@ -412,7 +412,7 @@ def test_open_shift_is_isolated_per_cashier(client: TestClient, session: Session
         )
         assert res.status_code == 200, res.text
         assert res.json()["shift"]["id"] == a.id
-        assert client.get("/api/pos/shifts/current").json() == {"shift": None}
+        assert client.get("/api/pos/shifts/current").json()["shift"] is None
 
         app.dependency_overrides[get_current_actor] = lambda: Actor(
             username="cashier_b", role="staff", permissions=["pos:checkout"]

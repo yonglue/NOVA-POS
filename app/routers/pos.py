@@ -66,7 +66,7 @@ import app.services.shifts as shifts
 from app.services.shift_summary import compute_period_summary
 import app.services.shift_audit as shift_audit
 from app.services.audit import log_action
-from app.terminal import current_terminal_id
+from app.terminal import current_terminal_id, current_terminal_label
 from app.security import verify_password
 from app.services.data_visibility import can_read_cost
 from app.fiscal.constants import (
@@ -1185,7 +1185,33 @@ def _empty_daily_cash_payload() -> dict:
     }
 
 
-def _day_preview_payload(session: Session) -> dict:
+def _other_terminal_shift(session: Session, operator: str) -> Optional[dict]:
+    """本账号的 OPEN 抽屉若开在「别的终端」上，返回它的摘要；否则 None。
+
+    审计 4.12：终端号漂移后 POS 会判定未开班、管理列表却显示在班，
+    这里把另一终端的抽屉信息带回前端，给出「认领」入口而不是笼统提示。
+    """
+    current = (current_terminal_id() or "").strip()
+    if not current:
+        return None
+    other = shifts.get_open_shift_for_operator(session, operator)
+    if other is None or other.status != "OPEN":
+        return None
+    other_tid = (other.terminal_id or "").strip()
+    if not other_tid or other_tid == current:
+        return None
+    return {
+        "shift_id": other.id,
+        "operator": other.operator,
+        "terminal_id": other_tid,
+        "terminal_label": other.terminal_label or "",
+        "opened_at": other.opened_at or "",
+        "opening_float_usd": round(float(other.opening_float_usd or 0), 2),
+        "opening_float_bs": round(float(other.opening_float_bs or 0), 2),
+    }
+
+
+def _day_preview_payload(session: Session, operator: Optional[str] = None) -> dict:
     """没开班时的只读当日流水。
 
     管理员（shift:report / shift:manage）经常只是查账，不该为了看一眼当日
@@ -1195,6 +1221,7 @@ def _day_preview_payload(session: Session) -> dict:
     """
     payload = _empty_daily_cash_payload()
     payload["day_preview"] = True
+    payload["other_terminal"] = _other_terminal_shift(session, operator) if operator else None
     day = business_today()
     start_ve = datetime.combine(day, datetime.min.time())
     end_ve = start_ve + timedelta(days=1)
@@ -1452,7 +1479,7 @@ def get_daily_cash_close(
         else:
             # 不再自动开班：没有开启的钱箱就返回当日流水预览，
             # 前端据此显示“未开班”提示 + 当日流水，开班做成显式按钮。
-            return _day_preview_payload(session)
+            return _day_preview_payload(session, operator=actor.username)
     stale = (record.opened_at or "")[:10] != day
     return _daily_cash_payload(
         session, record, stale=stale, blind=not has_permission(actor, "shift:manage")
@@ -1638,13 +1665,49 @@ def get_current_shift(
 ):
     shift = shifts.get_open_shift(session, actor.username)
     if not shift:
-        return {"shift": None}
+        return {
+            "shift": None,
+            "other_terminal": _other_terminal_shift(session, actor.username),
+        }
     payload = _shift_payload(session, shift)
     if not has_permission(actor, "shift:manage"):
         # 盲点关班：应收金额只在主管那边可见，收银员先数后提交。
         payload["summary"] = None
         payload["blind"] = True
     return payload
+
+
+@router.post("/api/pos/shifts/current/reclaim")
+def reclaim_current_shift(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:checkout")),
+):
+    """把本账号开在别的终端上的 OPEN 抽屉认领到当前终端（审计 4.12）。
+
+    终端号存在浏览器 localStorage；换源/清缓存后新终端号找不到旧抽屉，
+    POS 会误判「未开班」而管理列表仍显示在班。收银员在本终端显式点「认领」
+    即可把抽屉改绑到当前终端，避免卡在「需开班 ↔ 已开班」死循环。
+    """
+    current = (current_terminal_id() or "").strip()
+    if not current:
+        raise HTTPException(status_code=400, detail="No se pudo identificar este terminal.")
+    own = shifts.get_open_shift(session, actor.username)
+    if own is not None:
+        return _shift_payload(session, own)
+    other = shifts.get_open_shift_for_operator(session, actor.username)
+    if other is None:
+        raise HTTPException(status_code=404, detail="No hay caja abierta para este usuario.")
+    shift = shifts.reclaim_shift_terminal(
+        session,
+        other,
+        terminal_id=current,
+        terminal_label=current_terminal_label(),
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(shift)
+    return _shift_payload(session, shift)
 
 
 @router.post("/api/pos/shifts/open")

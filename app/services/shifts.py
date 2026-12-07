@@ -170,6 +170,44 @@ def _create_shift(
     return shift
 
 
+def reclaim_shift_terminal(
+    session: Session,
+    shift: CashRegisterSession,
+    *,
+    terminal_id: str,
+    terminal_label: str = "",
+    actor_name: str,
+    actor_role: str = "system",
+) -> CashRegisterSession:
+    """把本账号开在别的终端上的 OPEN 抽屉认领到当前终端。
+
+    场景：终端号存在浏览器 localStorage，换源/清缓存/换浏览器后重开会拿到
+    新终端号，旧抽屉就成了「看得见（管理列表）但用不了（POS 判定未开班）」
+    的孤儿。收银员明确点「认领」后才执行，并写审计留痕。
+    """
+    if shift.status != "OPEN":
+        raise HTTPException(status_code=409, detail="Solo se puede reclamar una caja abierta.")
+    tid = (terminal_id or "").strip()
+    if not tid:
+        raise HTTPException(status_code=400, detail="No se pudo identificar este terminal.")
+    old_tid = (shift.terminal_id or "").strip()
+    if old_tid == tid:
+        return shift
+    shift.terminal_id = tid
+    shift.terminal_label = (terminal_label or "").strip()
+    session.add(shift)
+    log_action(
+        session,
+        actor_name,
+        actor_role,
+        "SHIFT_TERMINAL_RECLAIM",
+        f"Caja #{shift.id} reclamada por el terminal {tid} "
+        f"(antes: {old_tid or '-'}); operador {shift.operator}",
+    )
+    session.flush()
+    return shift
+
+
 def open_shift(
     session: Session,
     actor_name: str,
