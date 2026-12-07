@@ -37,6 +37,9 @@ from reportlab.platypus.tableofcontents import TableOfContents
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "docs" / "MANUAL_CLIENTE.md"
 OUT = ROOT / "docs" / "MANUAL_CLIENTE.pdf"
+_APP_INIT = ROOT / "app" / "__init__.py"
+_VERSION_MATCH = re.search(r'__version__\s*=\s*"([^"]+)"', _APP_INIT.read_text(encoding="utf-8"))
+VERSION = _VERSION_MATCH.group(1) if _VERSION_MATCH else "unknown"
 
 FONT_REG = "ManualSans"
 FONT_BOLD = "ManualSans-Bold"
@@ -254,7 +257,7 @@ def decorate(canv, doc) -> None:
     canv.line(18 * mm, A4[1] - 15 * mm, A4[0] - 18 * mm, A4[1] - 15 * mm)
     canv.setFont(FONT_REG, 8)
     canv.setFillColor(MUTED)
-    canv.drawString(18 * mm, A4[1] - 13 * mm, "NOVA POS 4.12.0 — Manual del usuario / 用户手册")
+    canv.drawString(18 * mm, A4[1] - 13 * mm, f"NOVA POS {VERSION} — Manual del usuario / 用户手册")
     canv.drawRightString(A4[0] - 18 * mm, 12 * mm, f"{doc.page}")
     canv.restoreState()
 
@@ -267,7 +270,7 @@ def main() -> None:
     doc = ManualDoc(
         str(OUT), pagesize=A4,
         leftMargin=18 * mm, rightMargin=18 * mm, topMargin=22 * mm, bottomMargin=20 * mm,
-        title="NOVA POS 4.12.0 — Manual del usuario / 用户手册",
+        title=f"NOVA POS {VERSION} — Manual del usuario / 用户手册",
         author="NOVA POS",
     )
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="body")

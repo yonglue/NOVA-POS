@@ -1,8 +1,8 @@
 # NOVA POS — Manual del usuario
 
-**Versión 4.12.1 · Edición 2026-12-07** · Sistema de punto de venta e inventario para comercios en Venezuela
+**Versión 4.12.2 · Edición 2026-12-07** · Sistema de punto de venta e inventario para comercios en Venezuela
 
-**NOVA POS — 用户手册** · 4.12.1 版 · 2026-12-07 · 委内瑞拉零售与库存管理系统
+**NOVA POS — 用户手册** · 4.12.2 版 · 2026-12-07 · 委内瑞拉零售与库存管理系统
 
 > Esta guía está pensada para el personal de la tienda. Cada sección trae primero el texto en español para el usuario final y después un bloque **中文对照** para el proveedor.
 > 本手册给门店一线使用；每节先西语，后接中文对照，方便交付方培训。
@@ -648,12 +648,18 @@ El ticket de 80 mm se imprime con un **agente local** que corre en la caja y esc
 - Si el agente está detenido o falla, el sistema **avisa y vuelve a la impresión del navegador**; no falla en silencio.
 - El estado de la impresora aparece arriba a la derecha en la pantalla de ventas.
 - El agente arranca con la sesión de Windows del cajero (no requiere permisos de administrador).
+- Varias cajas pueden compartir una sola impresora USB: la PC conectada por USB es el **servidor de impresión**; las demás son **clientes** y usan la misma IP.
+- En la instalación, si esta PC tiene la impresora USB marque `Esta PC tiene la impresora térmica USB`; si imprime a través de otra PC, escriba la IP de esa PC. El instalador configura la cola, el agente y hace un autodiagnóstico.
+- Si el instalador muestra `doctor.passed=false`, revise `C:\NovaPOS\logs\print-agent-doctor.log`; no siga cobrando sin probar un ticket.
 
 ### 中文对照
 
 - 80mm 小票由本机打印代理静默打印，地址 `ws://127.0.0.1:8899`，自动匹配名字含 `POS-80` 的打印队列。
 - 代理掉线或失败会提示并自动降级到浏览器打印，不会静默失败；POS 页右上角显示连接状态。
 - 代理是**自启动程序，不是 Windows 服务**，以当前用户身份运行，不需要管理员权限。
+- 多台收银机可共用一台 USB 热敏机：插 USB 的那台是**打印主机**，其余是**客户端**，填同一主机 IP。
+- 安装时插 USB 的机器勾 `Esta PC tiene la impresora térmica USB`；客户端不勾，向导里填主机 IP。安装器会建队列、配代理并自检。
+- 若自检 `doctor.passed=false`，看 `C:\NovaPOS\logs\print-agent-doctor.log`；未打印测试小票前不要直接开始收款。
 
 ### 12.2 Respaldos / 备份与恢复
 
@@ -829,4 +835,4 @@ Antes de llamar, tenga a mano: nombre del local y RIF, versión del sistema (`Si
 
 ---
 
-*NOVA POS 4.12.1 · Manual del usuario · 本文档随版本更新，界面以实际西语版本为准。*
+*NOVA POS 4.12.2 · Manual del usuario · 本文档随版本更新，界面以实际西语版本为准。*

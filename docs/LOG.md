@@ -3,12 +3,26 @@
 最后核对：2026-12-07
 
 ## 当前版本
-- 后端 `4.12.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.1`
+- 后端 `4.12.2`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.2`
 - Alembic HEAD `ab12cd34ef56`，共 95 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-07（4.12.2：打印代理多机共用与安装器角色配置）
+
+- **版本与提交**：`02ffc72` 发布提交，版本统一升到 `4.12.2`（后端、前端、安装器）；无数据库迁移，Alembic HEAD 仍为 `ab12cd34ef56`。本地分支 `4.12.0-branding` 以 fast-forward 推送到 `main`。
+- **打印代理**：`7f64168` 增加 TCP 9100 RAW 中继（`relay.js`）与客户端队列脚本；主机只绑定本机 USB 队列，客户端仍各跑一份 `agent.js`，前端固定连 `ws://127.0.0.1:8899`。`8cb7f16` 把角色配置、自启动、自检接入安装器；`71d435c` 让向导页写主机 IP 文件时检查返回值。
+- **安装器加固（`02ffc72`，7 文件 +69/−27）**：
+  - `deploy/NovaPOS.iss`：`printerhost` 去掉 `checkedonce`，默认不勾选，避免新客户机默认被当成打印主机；客户端 `[Run]` 固定 `-Role client`，不再跑 `auto`；客户端 IP 页必填并校验 IPv4；写 `{tmp}\novapos-print-host.txt` 失败直接阻止安装；打印页文案改为“主机勾选后不出现，客户端必须填 IP”。
+  - `print-agent/windows/configure-role.ps1`：`auto` 模式下显式 `HostAddress` 优先于旧配置；主机找不到热敏队列时优先复用已有 `relayPrinter`；`Find-ThermalQueue` 排除 `NOVA_RELAY_*` 与 `\\` 网络端口，避免中继回环；客户端同时写 `relayPort`。
+  - `print-agent/windows/setup-network-printer.ps1`：新增 `Resolve-PrinterDriver`，依次尝试英文 `Generic / Text Only`、西语 `Genérico / Solo texto` 及 Generic/Text 驱动。
+  - `print-agent/windows/doctor.ps1`：修复错误明细重复追加导致 `$script:Errors` 自增长。
+- **升级保护**：安装器升级前备份并在装完还原 `agent.config.json`；主机 `relayEnabled=true`、`relayPrinter` 不被覆盖；客户端必须重填主机 IP，避免旧队列指向旧主机。
+- **边界**：4.12.2 尚未在 Windows PowerShell 5.1 实机执行，脚本只做静态审查；最终验收需新机安装后看主机 8899+9100 监听、客户端 `POS-80` 端口 `NOVA_RELAY_9100`、`instance\print_diag.json` 的 `doctor.passed=true`。三台现役机不重装，本包用于以后新机。
+- **CI**：待 4.12.2 发布提交跑绿后回填。
+- **Windows 包**：待 `v4.12.2` tag 构建后回填 run、文件大小与 SHA256。
 
 ## 2026-12-07（4.12.1：终端号漂移导致「已开班却被要求开班」）
 

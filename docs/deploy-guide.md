@@ -55,10 +55,10 @@ build_setup.bat
 输出：
 
 ```text
-build_setup\NovaPOS_Setup_4.12.1.exe
+build_setup\NovaPOS_Setup_4.12.2.exe
 ```
 
-同一构建还会产出 `NovaPOS_4.12.1_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务，仍需 PostgreSQL/.env/License；只用于测试、排障、应急，不是客户正式部署。
+同一构建还会产出 `NovaPOS_4.12.2_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务，仍需 PostgreSQL/.env/License；只用于测试、排障、应急，不是客户正式部署。
 
 安装器会：
 - 检测 PostgreSQL；没有则静默安装 PostgreSQL 16（安装包需放在 `deploy\redist\postgresql-16.x-windows-x64.exe`）
@@ -308,6 +308,7 @@ C:\NovaPOS\logs\init_db.log
 - 升级/复装**一定会再次询问**现有 `postgres` 超级用户密码；不会静默复用旧密码。
 - 在密码向导点“下一步”时，安装器用 `psql -w -U postgres -d postgres -c "SELECT 1"` 实测。密码错或 PostgreSQL 没运行，会在 3 秒内弹错并停在向导，不进入文件复制、不建库、不产生半装状态。测试批处理会先清空 `PGPASSWORD`，避免父进程环境变量绕过 `.pgpass`。
 - 进入安装阶段后，安装器会先停止 `NovaPOS-Backend` 服务、结束 `NovaPOS.exe`，并调用 `print-agent\windows\stop-agent.ps1` 停止旧代理，再替换文件；不需要客户手工停服务。
+- 勾选打印代理时按角色配置：主机勾 `Esta PC tiene la impresora térmica USB`，客户端必须填主机 IPv4，安装结束前自动执行 `configure-role → install-autostart → doctor`，日志在 `C:\NovaPOS\logs\print-*.log`。
 - `post_install.bat` 会重新生成 `.env` 和 `tos_erp` 数据库密码，并执行 `--init-db` 的 `ALTER USER` 轮换。业务数据保留。
 - 写新 `.env` 之前，自动备份到：
   `C:\NovaPOS\backups\pre-upgrade-YYYYMMDD-HHMMSS\`
@@ -323,7 +324,7 @@ cd C:\NovaPOS
 powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
   -Phase Before -AdminPassword "当前管理员密码"
 
-# 运行 NovaPOS_Setup_4.12.1.exe 覆盖安装
+# 运行 NovaPOS_Setup_4.12.2.exe 覆盖安装
 
 powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
   -Phase After -AdminPassword "当前管理员密码"
@@ -339,14 +340,15 @@ powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
 
 全部通过时输出 `OK: upgrade conserva datos...`；否则列出具体失败项。
 
-4.12.1 覆盖升级额外注意：
+4.12.2 覆盖升级额外注意：
 
 - 安装器会重写 `.env`，并轮换 `tos_erp` 数据库密码、JWT、`TK_MASTER_PIN`；同时生成新的 `superadmin` 随机密码写入 `.env`/`superadmin.txt`，但不会覆盖库中已存在 `superadmin` 的密码。旧登录 token 失效，客户端需要重新登录。
 - 业务数据库、`license.json`、`.backup_key`、`logs`、`backups`、`uploads` 和管理员账号保留；旧 `.env`/License/`.backup_key` 备份到 `pre-upgrade-*`。
 - `superadmin.txt` 会重写，但后端不覆盖已存在 `superadmin` 的密码；升级后以旧密码为准，必要时用 `reset-admin` + 新 `.env` 的 `TK_MASTER_PIN` 重置。
 - 终端号：每台收银机快捷方式固定 `?t=caja1`（caja2、caja3…）；旧 OPEN 抽屉漂走时，在 `Cierre de Caja` 点 **«Reclamar esta caja para este terminal»**，不要重复开班。认领只允许同一操作员，门店必须一收银员一账号。
+- 打印配置：升级前备份、装完还原 `agent.config.json`；主机保留 `relayEnabled=true`/`relayPrinter`。客户端必须重填主机 IP，避免旧端口继续指旧主机。
 
-### 6.3 从 4.5.0 升级到 4.12.1
+### 6.3 从 4.5.0 升级到 4.12.2
 
 4.11.1 起的安装器会在复制文件前删除旧 `_internal`、`assets`、`scripts`、`deploy`、`print-agent` 和 `NovaPOS.exe`，保留 `.env`、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`。这是为了避免 4.5.0 的旧 numpy 等残留导致启动报 `module 'numpy' has no attribute 'short'`。4.12.x 沿用同一机制。
 
@@ -361,7 +363,7 @@ $env:PGPASSWORD="<postgres 密码>"
 Remove-Item Env:PGPASSWORD
 ```
 
-然后运行 `NovaPOS_Setup_4.12.1.exe` 覆盖安装。安装完成后核对：
+然后运行 `NovaPOS_Setup_4.12.2.exe` 覆盖安装。安装完成后核对：
 
 ```powershell
 Get-Service NovaPOS-Backend | Select-Object Status
