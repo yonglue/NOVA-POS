@@ -2,5 +2,9 @@
   "port": 8899,
   "printerName": "",
   "lineWidth": 42,
-  "encoding": "CP850"
+  "encoding": "CP850",
+  "relayEnabled": false,
+  "relayPort": 9100,
+  "relayPrinter": "PrinterPOS-80",
+  "relayIdleTimeoutMs": 3000
 }

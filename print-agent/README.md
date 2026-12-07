@@ -56,6 +56,60 @@ uninstall-autostart.bat   # 移除快捷方式并停止代理
 不装 Windows 服务：服务运行在 Session 0，无法可靠访问登录用户的 USB 打印队列。
 Windows 安装器构建会生成包含 Node 运行时的 print-agent payload，并提供可选安装任务；独立手动运行源码仍需本机安装 Node。构建产物位于 `dist/`，不会随源码仓库保存。
 
+## 多台收银机共用一台 USB 热敏机（9100 中继）
+
+前端固定连 `ws://127.0.0.1:8899`，代理只绑 `127.0.0.1`，所以**每台机器都必须各跑一份
+agent**，能共享的只有物理打印机。不要走 Windows 共享打印：它依赖 SMB + RPC +
+主机账户，容易触发账户锁定，也留不下可预测的故障现场。
+
+推荐拓扑：
+
+```
+收银机 A ─┐
+收银机 B ─┼─ TCP 9100（RAW）─→ 主机 relay.js ─→ 主机本机队列 ─→ USB 热敏机
+主机(USB) ┘
+```
+
+**主机（USB 直连那台）**
+
+1. `agent.config.json` 打开中继：
+
+```json
+{
+  "relayEnabled": true,
+  "relayPort": 9100,
+  "relayPrinter": "PrinterPOS-80"
+}
+```
+
+2. 主机本机队列必须能在 `Get-Printer` 里看到（示例：`PrinterPOS-80`，驱动
+   `Generic / Text Only`，端口 `USB001`）。中继就是往它写 RAW 数据。
+3. 放行入站端口（管理员）：`New-NetFirewallRule -DisplayName "NOVA Print Relay 9100" -Direction Inbound -Protocol TCP -LocalPort 9100 -Action Allow`
+4. 自启与代理同一套：`install-autostart.bat` 生成的快捷方式执行 `start-agent.vbs`，
+   该脚本会同时拉起 `agent.js` 和 `relay.js`。
+
+**客户端（其余收银机）**
+
+保持 `relayEnabled: false`（默认），跑一次：
+
+```powershell
+setup-network-printer.bat 192.168.0.8
+```
+
+脚本会注册 `Generic / Text Only` 驱动、建 TCP/IP RAW 端口 `NOVA_RELAY_9100`、
+建队列 `POS-80`，并打一张自检页。队列名与 `agent.js` 的自动匹配规则一致，
+代理启动后会解析到 `POS-80`，无需改代码。
+
+**验收与常见坑**
+
+- `Test-NetConnection <主机IP> -Port 9100` 必须 `TcpTestSucceeded: True`
+- `netstat -ano | findstr "8899 9100"` 在主机上应同时看到两个 LISTENING
+- 队列端口必须是 `NOVA_RELAY_9100`，若是 `USB001` 或带反斜杠的共享路径，说明队列建错了，
+  任务会被静默丢弃
+- 中继日志在 `relay.log`，每次打印一行 `✅ 中继打印 N 字节`
+- 主机关机 / 休眠则客户端打不了；打印失败不挡结单，单据照常入账
+- 彻底摆脱主机依赖的硬件方案：USB 打印服务器或带网口的热敏机，各机直接用 TCP/IP
+
 ## macOS 自启动
 
 ```bash

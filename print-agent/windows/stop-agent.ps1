@@ -20,15 +20,13 @@ if (Test-Path -LiteralPath $pidFile) {
     Remove-Item -LiteralPath $pidFile -Force
 }
 
-if (-not $stopped) {
-    # Fallback for a stale/missing PID file: only match node.exe running this
-    # installation's agent.js, never another Node application.
-    $escapedRoot = [Regex]::Escape($root)
-    Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object {
-        if ($_.CommandLine -and $_.CommandLine -match $escapedRoot -and $_.CommandLine -match 'agent\.js') {
-            Stop-Process -Id $_.ProcessId -Force
-            $stopped = $true
-        }
+# 同时清理本安装目录下的 agent.js 与 relay.js，绝不误杀其他 Node 程序。
+# agent 用 PID 文件判断；relay 没有 PID 文件，只能按命令行匹配。
+$escapedRoot = [Regex]::Escape($root)
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object {
+    if ($_.CommandLine -and $_.CommandLine -match $escapedRoot -and $_.CommandLine -match '(agent|relay)\.js') {
+        Stop-Process -Id $_.ProcessId -Force
+        $stopped = $true
     }
 }
 
