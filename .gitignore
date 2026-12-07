@@ -127,3 +127,4 @@ instance/
 
 # 测试/迁移时留下的旧上传目录（含 1000+ 临时文件）
 .uploads_old_*/
+imports/

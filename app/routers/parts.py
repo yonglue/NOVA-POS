@@ -384,6 +384,10 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     if expected_stock is not None:
         # CAS 语义（审计批次2 G1）：表单加载时看到的库存必须与库内一致，
         # 否则说明保存期间发生了销售/收货/盘点，绝对覆盖会冲掉这些变动。
+        # 审计批次4.12 #5：目标库存非负硬校验（schema 已拦，这里再兜底）。
+        if stock < 0:
+            session.rollback()
+            raise HTTPException(status_code=400, detail="stock no puede ser negativo")
         stock_updated = session.exec(
             update(Product)
             .where(Product.id == part_id, Product.stock == expected_stock)

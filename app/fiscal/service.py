@@ -814,7 +814,9 @@ def build_hka_invoice_payload(
     }
 
 
-def _classify_driver_error(exc: FiscalDriverError) -> tuple[str, str, bool]:
+def _classify_driver_error(
+    exc: FiscalDriverError, terminal: Optional[FiscalTerminal] = None
+) -> tuple[str, str, bool]:
     """把驱动异常映射为 FiscalDocument 状态。
 
     只有“确定没有发出去”的失败才允许重试；NAK、超时、S1 未确认都可能
@@ -825,6 +827,11 @@ def _classify_driver_error(exc: FiscalDriverError) -> tuple[str, str, bool]:
     if isinstance(exc, FiscalProtocolError):
         return FISCAL_STATUS_UNKNOWN, exc.code or "MACHINE_REJECTED", False
     if isinstance(exc, FiscalConnectionError):
+        # 审计批次4.12 #1/#2：HTTP Agent 链路「连接失败」无法证明没出票——
+        # Agent 先出票后应答，应答丢失即表现为连接错误。此时必须按 UNKNOWN
+        # 处理并禁止重试/自动切机，否则同一订单会在两台机器各出一张票。
+        if terminal is not None and terminal.driver_key == "agent":
+            return FISCAL_STATUS_UNKNOWN, "CONNECTION_UNKNOWN", False
         return FISCAL_STATUS_FAILED, exc.code or "CONNECTION", True
     if isinstance(exc, FiscalNotImplementedError):
         return FISCAL_STATUS_FAILED, exc.code or "NOT_IMPLEMENTED", False
@@ -899,7 +906,21 @@ def issue_order_invoice(
                 "FISCAL_FAILOVER",
                 f"{terminal.code} sin conexión; se reintenta en {standby.code}",
             )
+            session.add(
+                FiscalEvent(
+                    terminal_id=standby.id,
+                    document_id=doc.id,
+                    order_id=order.id,
+                    event_type="FISCAL_FAILOVER",
+                    payload=json.dumps(
+                        {"primary": terminal.code, "standby": standby.code},
+                        ensure_ascii=False,
+                    ),
+                    actor=actor,
+                )
+            )
             session.commit()
+            # 主机失败记录保留 FAILED/CONNECTION；备机另起一张单据（审计 #3）。
             doc = issue_real_invoice(
                 session,
                 order,
@@ -908,6 +929,7 @@ def issue_order_invoice(
                 actor_role=actor_role,
                 reason=reason,
                 audit_action=audit_action,
+                new_document=True,
             )
 
     return doc
@@ -922,6 +944,7 @@ def issue_real_invoice(
     actor_role: str = "system",
     reason: Optional[str] = None,
     audit_action: Optional[str] = None,
+    new_document: bool = False,
 ) -> FiscalDocument:
     """真实驱动开票：先落 SENDING 审计，再发命令，结果按契约落库。"""
     if order.status in {"CANCELLED", "REFUNDED"}:
@@ -950,6 +973,11 @@ def issue_real_invoice(
         existing = None
     if existing and existing.status not in {FISCAL_STATUS_FAILED, FISCAL_STATUS_DRAFT}:
         raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+
+    if new_document:
+        # 审计批次4.12 #3：failover 时主机失败记录保留原状，另起一张单据，
+        # 不再覆盖 terminal_id 抹掉主机痕迹。
+        existing = None
 
     lines, totals = _order_invoice_lines(order, session)
     if not lines:
@@ -1068,7 +1096,7 @@ def issue_real_invoice(
                     restore_flag = current or "00"
         result = driver.issue_invoice(payload)
     except FiscalDriverError as exc:
-        status, error_code, retryable = _classify_driver_error(exc)
+        status, error_code, retryable = _classify_driver_error(exc, terminal)
         doc.status = status
         doc.error_code = error_code
         doc.error_message = reason or exc.message

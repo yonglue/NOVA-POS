@@ -55,6 +55,12 @@ token = r.json()["access_token"]
 headers = {"Authorization": f"Bearer {token}"}
 print("✅ 登录成功，取得 JWT")
 
+# ── 3.1 4.12 起必须开班才能结账（点钞开班）──
+r = client.post("/api/pos/shifts/open", headers=headers,
+                json={"opening_float_usd": "0", "opening_float_bs": "0"})
+assert r.status_code == 200, r.text
+print("✅ 开班成功（opening_counted）")
+
 # ── 4. 导入商品（含库存列，update_stock=true）──
 csv_data = (
     "Código,Nombre,Marca,Categoría,Stock,Precio Venta (USD),Precio Compra (USD),IVA (%)\n"

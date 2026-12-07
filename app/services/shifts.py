@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import and_, or_, update
+from sqlalchemy import and_, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -25,6 +25,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 from app.services import fx
+from app.services.audit import log_action
 from app.services.refund_math import refund_breakdown
 from app.services.shift_summary import compute_period_summary
 from app.terminal import current_terminal_id, current_terminal_label
@@ -142,6 +143,30 @@ def _create_shift(
     )
     session.add(shift)
     session.flush()
+
+    # 审计批次4.12 #11：终端号来自客户端，无法强校验；退而求其次做检测——
+    # 同一操作员一个营业日内在 ≥3 个不同终端开过班时留审计告警，
+    # 供店长识别伪造终端号拆散日结的行为。
+    try:
+        day = (shift.opened_at or "")[:10]
+        if day and tid:
+            distinct = session.exec(
+                select(func.count(func.distinct(CashRegisterSession.terminal_id))).where(
+                    CashRegisterSession.operator == (operator_name or actor_name),
+                    CashRegisterSession.terminal_id != "",
+                    func.substr(CashRegisterSession.opened_at, 1, 10) == day,
+                )
+            ).one()
+            if int(distinct or 0) >= 3:
+                log_action(
+                    session,
+                    operator_name or actor_name,
+                    "system",
+                    "SHIFT_MULTI_TERMINAL_WARNING",
+                    f"Caja abierta en 3+ terminales el {day}: terminal actual {tid}",
+                )
+    except Exception:
+        pass
     return shift
 
 

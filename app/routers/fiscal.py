@@ -37,6 +37,7 @@ from app.fiscal.service import (
     terminal_config,
     unbind_workstation,
     upsert_terminal,
+    _record_sequence_gap,
 )
 from app.models import AdminUser, Order
 from app.security import verify_password
@@ -696,6 +697,11 @@ def probe_fiscal_agent(
     terminal.status = "READY" if status.ready else "OFFLINE"
     terminal.last_status_at = now
     if status.last_invoice_no:
+        # 审计批次4.12 #8：同步基线前先记号段断层（T2 告警不被探测静默抹掉）。
+        _record_sequence_gap(
+            session, terminal, terminal.last_invoice_no,
+            status.last_invoice_no, actor.username,
+        )
         terminal.last_invoice_no = status.last_invoice_no
     session.add(terminal)
     agent.last_error = None
@@ -956,6 +962,11 @@ def probe_fiscal_terminal(
     terminal.status = "READY" if status.ready else "OFFLINE"
     terminal.last_status_at = datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
     if status.last_invoice_no:
+        # 审计批次4.12 #8：同步基线前先记号段断层（T2 告警不被探测静默抹掉）。
+        _record_sequence_gap(
+            session, terminal, terminal.last_invoice_no,
+            status.last_invoice_no, actor.username,
+        )
         terminal.last_invoice_no = status.last_invoice_no
     session.add(terminal)
     log_action(

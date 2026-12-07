@@ -318,6 +318,11 @@ class ShiftClosePayload(BaseModel):
     actual_zelle_usd: Optional[NonNegativeMoney] = None
     actual_usdt_usd: Optional[NonNegativeMoney] = None
     authorized_by: str = ""
+    # 审计批次4.12 #4：现金差异 > 0.01 时必须有真实授权——
+    # auth_mode=password/barcode + authorization 经服务端验证后落库，
+    # authorized_by 自由文本只在无差异时作为备注保留。
+    auth_mode: Optional[str] = ""
+    authorization: Optional[str] = ""
     difference_reason: str = ""
     notes: str = ""
 
@@ -417,7 +422,8 @@ class PartUpdate(BaseModel):
     name: str
     brand: str
     category: str
-    stock: int
+    # 审计批次4.12 #5：目标库存不得为负（CAS 路径原本无守卫，可写成负数）。
+    stock: int = Field(ge=0)
     # 并发防线：表单加载时看到的库存。保存时若库内库存已变化，拒绝整单保存
     # （409），防止「绝对值被当成差值」冲掉并发销售（审计批次2 G1）。
     expected_stock: Optional[int] = Field(default=None, ge=0)

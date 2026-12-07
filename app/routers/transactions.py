@@ -265,7 +265,11 @@ def delete_transaction(
             detail=t("TX_DELETE_ONLY_MANUAL"),
         )
 
-    matches = session.exec(select(Product).where(Product.oem == tx.part_oem)).all()
+    # 审计批次4.12 #15：先锁行再读 stock，反冲流水的 balance_after
+    # 才不会被并发销售/收货夹在读取与更新之间造成结余漂移。
+    matches = session.exec(
+        select(Product).where(Product.oem == tx.part_oem).with_for_update()
+    ).all()
     if len(matches) > 1:
         raise HTTPException(
             status_code=400,

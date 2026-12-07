@@ -706,9 +706,17 @@ async def import_parts_csv(
                 if _pick(row, *names, default=None) is not None:
                     setattr(existing, key, data[key])
             if active_val is not None:
-                if existing.is_active and not active_val:
-                    deactivate_count += 1
-                existing.is_active = active_val
+                # 审计批次4.12 #6：与编辑页同口径——库存未归零的商品不允许归档，
+                # 否则库存价值合计/低库存统计静默缩水，台账与实物脱节。
+                if existing.is_active and not active_val and (existing.stock or 0) > 0:
+                    add_error(
+                        f"Fila {idx}: No se puede desactivar {oem}/{brand} "
+                        "con stock pendiente (stock>0)."
+                    )
+                else:
+                    if existing.is_active and not active_val:
+                        deactivate_count += 1
+                    existing.is_active = active_val
             current_stock = existing.stock or 0
             target_stock = stock_val if (update_stock and stock_provided) else current_stock
             delta = target_stock - current_stock

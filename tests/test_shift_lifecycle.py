@@ -119,16 +119,16 @@ def test_shift_difference_requires_authorization(client: TestClient, session: Se
         "actual_transfer_bs": 0,
         "actual_zelle_usd": 0,
         "actual_usdt_usd": 0,
+        # 审计批次4.12 #4：authorized_by 自由文本不再是授权凭证，
+        # 只有真实授权（shift:manage 本人 / 管理员密码 / 员工条码）才算数。
+        "authorized_by": "Gerente",
+        "difference_reason": "Faltante",
     }
-    res = client.post("/api/pos/shifts/current/close", json=payload)
-    assert res.status_code == 400, res.text
-    assert "diferencia" in res.json()["detail"].lower()
-
-    payload.update({"authorized_by": "Gerente", "difference_reason": "Faltante"})
     res = client.post("/api/pos/shifts/current/close", json=payload)
     assert res.status_code == 200, res.text
     assert res.json()["difference_usd"] == -5.0
-    assert res.json()["shift"]["authorized_by"] == "Gerente"
+    # super_admin fixture 本身即授权人；落库的是验证过的账号名，不是自填文本。
+    assert res.json()["shift"]["authorized_by"] == "test_bot"
 
 
 def test_close_requires_missing_cash_channel(client: TestClient):

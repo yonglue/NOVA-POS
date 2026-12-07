@@ -1459,6 +1459,43 @@ def get_daily_cash_close(
     )
 
 
+def _verify_close_authorization(
+    session: Session,
+    actor: Actor,
+    shift: CashRegisterSession,
+    actuals: dict,
+    auth_mode: str = "",
+    authorization: str = "",
+) -> str:
+    """关班差异授权（审计批次4.12 #4）。
+
+    差异 ≤ 0.01：返回空串，authorized_by 文本只作备注。
+    差异 > 0.01：
+      - shift:manage 岗位 = 其本人即授权人；
+      - 其余角色必须给管理员密码或员工条码，经 _authorize_shift_close 验证，
+        返回的是验证过的授权人，而不是客户端自填的名字。
+    """
+    summary = shifts.build_shift_summary(session, shift)
+    channels = summary["expected_cash_drawer"]
+    rate = float(summary["bcv_rate"]) or 1.0
+    difference_usd = 0.0
+    for key, actual in actuals.items():
+        system = float(channels.get(key, 0) or 0)
+        diff = float(actual or 0) - system
+        difference_usd += (
+            diff / rate
+            if key in ("cashBs", "cardPos", "biopago", "pagoMovil", "transfer")
+            else diff
+        )
+    if abs(difference_usd) <= 0.01:
+        return ""
+    if has_permission(actor, "shift:manage"):
+        return actor.username
+    return _authorize_shift_close(
+        session, (auth_mode or "").strip().lower(), authorization or ""
+    )
+
+
 def _authorize_shift_close(session: Session, mode: str, secret: str) -> str:
     """用管理员密码或员工条码换取一次 shift:manage 授权，返回授权人。"""
     value = (secret or "").strip()
@@ -1793,13 +1830,17 @@ def close_current_shift(
         raise HTTPException(status_code=404, detail="No hay una caja abierta")
 
     actuals = _validate_actual_channels(session, shift, _actual_map(payload))
+    verified_by = _verify_close_authorization(
+        session, actor, shift, actuals,
+        payload.auth_mode or "", payload.authorization or "",
+    )
     shift, summary = shifts.close_shift(
         session,
         shift,
         actor_name=actor.username,
         actuals=actuals,
         notes=payload.notes,
-        authorized_by=payload.authorized_by,
+        authorized_by=verified_by or (payload.authorized_by or "").strip(),
         difference_reason=payload.difference_reason,
     )
     log_action(
@@ -1937,7 +1978,8 @@ def proxy_close_shift(
         operator_name=owner,
         actuals=actuals,
         notes=payload.notes,
-        authorized_by=payload.authorized_by,
+        # 代关人经 shift:manage 依赖验证，其本人即授权人（审计批次4.12 #4）。
+        authorized_by=actor.username,
         difference_reason=payload.difference_reason,
     )
     log_action(
