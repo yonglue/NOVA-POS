@@ -109,33 +109,24 @@
         </BaseTable>
       </div>
 
-      <!-- 右：教程 -->
+      <!-- 右：教程（默认收起，只留一行结论；改动后果的警告常显） -->
       <aside class="min-w-0 space-y-4 lg:sticky lg:top-4" data-testid="users-guide">
-        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <div class="flex items-center gap-2.5 border-b border-line pb-3">
-            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/10 text-accent">
-              <BookOpen :size="18" />
-            </span>
-            <div>
-              <h3 class="text-base font-bold text-primary">{{ $tv("Guía rápida") }}</h3>
-              <p class="text-[11px] text-muted">{{ $tv("Cómo gestionar cuentas sin romper accesos.") }}</p>
-            </div>
-          </div>
-          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
+        <AppDisclosure :summary="$tv('Guía rápida: cuenta → puesto → permisos')">
+          <ol class="space-y-3 text-xs leading-relaxed text-muted">
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Cree la cuenta con usuario y contraseña; la ficha de empleado se genera sola.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Elija el puesto: la plantilla trae los permisos habituales y puede ajustarlos.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Haga clic en una fila para ver identidad, perfil y permisos en el panel lateral.") }}</span></li>
           </ol>
-        </div>
 
-        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
-          <p class="font-bold text-primary">{{ $tv("Qué puedes hacer") }}</p>
-          <ul class="mt-2 space-y-2">
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Crear, editar y eliminar cuentas de usuario.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Ajustar permisos por grupo y buscar por nombre de permiso.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Abrir la ficha de empleado en Nómina para completar datos personales.") }}</span></li>
-          </ul>
-        </div>
+          <div class="mt-4 border-t border-line/60 pt-3">
+            <p class="text-xs font-bold text-primary">{{ $tv("Qué puedes hacer") }}</p>
+            <ul class="mt-2 space-y-2 text-xs leading-relaxed text-muted">
+              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Crear, editar y eliminar cuentas de usuario.") }}</span></li>
+              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Ajustar permisos por grupo y buscar por nombre de permiso.") }}</span></li>
+              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Abrir la ficha de empleado en Nómina para completar datos personales.") }}</span></li>
+            </ul>
+          </div>
+        </AppDisclosure>
 
         <div class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs leading-relaxed text-warning">
           {{ $tv("Los cambios de cuenta y permisos se aplican al guardar. Si el usuario está en línea, deberá volver a iniciar sesión para refrescar el menú.") }}
@@ -297,7 +288,7 @@
                 v-model="draft.password"
                 :type="showPassword ? 'text' : 'password'"
                 :label="isCreate ? t.staff.passwordLabel : $tv('Nueva Contraseña (opcional)')"
-                :placeholder="isCreate ? $tv('Mínimo 8 caracteres') : $tv('Dejar vacío para no cambiar')"
+                :placeholder="isCreate ? $tv('Mín. 8 caracteres') : $tv('Dejar vacío para no cambiar')"
                 :hint="
                   isCreate
                     ? $tv('Mínimo 8 caracteres. Debe repetirse abajo para confirmar.')
@@ -324,7 +315,7 @@
               type="password"
               :label="$tv('Confirmar contraseña')"
               placeholder="••••••••"
-              :hint="$tv('Mínimo 8 caracteres. Debe coincidir con la contraseña de arriba.')"
+              :hint="$tv('Debe coincidir con la contraseña de arriba.')"
               :error="passwordConfirmError"
               autocomplete="new-password"
               @keydown.enter.prevent
@@ -529,6 +520,7 @@ import AppButton from "./ui/AppButton.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
+import AppDisclosure from "./ui/AppDisclosure.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
 
@@ -542,7 +534,6 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  BookOpen,
 } from "lucide-vue-next";
 
 import { ref, computed, onMounted } from "vue";
@@ -659,7 +650,8 @@ const permissionGroups = computed(() => {
       title: t.value.staff.permGroupClients || "Clientes",
       permissions: [
         { key: "clients:view", label: localize("Ver clientes") },
-        { key: "clients:manage", label: localize("Editar clientes") },
+        { key: "clients:manage", label: localize("Gestionar clientes (crear, eliminar, crédito)") },
+        { key: "clients:edit", label: localize("Editar datos del cliente en caja") },
         { key: "fiado:pay", label: localize("Cobrar crédito") },
         { key: "clients:pii", label: localize("Ver teléfono, RIF y dirección del cliente en ventas") },
       ],
@@ -841,9 +833,26 @@ const selectStaff = (row) => {
   detailDrawerVisible.value = true;
 };
 
+// 岗位预设以后端为准：前端本地那份只在前端先跑、接口没回来时兜底。
+// 两边不一致时（例如后端新加了一条 cashier 权限），以接口返回覆盖本地。
+const roleTemplates = ref({ ...ROLE_TEMPLATES });
+
+async function loadRoleTemplates() {
+  try {
+    const res = await apiFetch("/api/staff/role-templates");
+    if (!res.ok) return;
+    const payload = await res.json();
+    if (payload?.data && typeof payload.data === "object") {
+      roleTemplates.value = { ...ROLE_TEMPLATES, ...payload.data };
+    }
+  } catch (e) {
+    // 拉不到就用本地模板，不阻断建账号
+  }
+}
+
 /** 当前草稿是否与岗位模板不同 */
 const permissionsModified = computed(() => {
-  const template = new Set(ROLE_TEMPLATES[appliedRole.value] || []);
+  const template = new Set(roleTemplates.value[appliedRole.value] || []);
   const current = new Set(draft.value.permissions);
   if (template.size !== current.size) return true;
   for (const key of template) if (!current.has(key)) return true;
@@ -1046,7 +1055,7 @@ const toggleGroup = (groupPermissions) => {
 const applyRoleTemplate = (role) => {
   draft.value.role = role;
   appliedRole.value = role;
-  draft.value.permissions = [...(ROLE_TEMPLATES[role] || ROLE_TEMPLATES.staff)];
+  draft.value.permissions = [...(roleTemplates.value[role] || roleTemplates.value.staff)];
 };
 
 /** 手动改过权限时，切换岗位需要先确认，避免静默覆盖 */
@@ -1120,6 +1129,7 @@ const confirmDeleteStaff = async () => {
 };
 
 onMounted(() => {
+  loadRoleTemplates();
   fetchStaff();
 });
 

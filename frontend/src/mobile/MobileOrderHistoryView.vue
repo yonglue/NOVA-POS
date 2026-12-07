@@ -262,7 +262,7 @@
 
               <div class="mt-6 text-center text-[10px] text-muted font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
               <div class="mt-1 text-center text-[10px] text-muted">
-                {{ $tv('Generado por TOS ERP') }}
+                {{ $tv('Generado por NOVA POS') }}
               </div>
             </div>
           </div>
@@ -330,7 +330,7 @@ const statusFilter = ref("ALL");
 const selectedOrder = ref(null);
 
 const receiptRef = ref(null);
-const company = ref({ name: "TOS ERP", rif: "", address: "", phone: "", email: "" });
+const company = ref({ name: "NOVA POS", rif: "", address: "", phone: "", email: "" });
 const companyLine = computed(() => [company.value.rif ? `RIF: ${company.value.rif}` : "", company.value.address].filter(Boolean).join(" · "));
 const contactLine = computed(() => [company.value.phone, company.value.email].filter(Boolean).join(" · "));
 const refundedAmount = (order) =>
@@ -611,7 +611,7 @@ onMounted(() => {
     .then((data) => {
       if (!data) return;
       company.value = {
-        name: data.company_name || "TOS ERP",
+        name: data.company_name || "NOVA POS",
         rif: data.rif || "",
         address: data.address || "",
         phone: data.phone || "",

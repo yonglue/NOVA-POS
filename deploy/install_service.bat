@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM  TOS ERP - Install Windows Service (NSSM)
+REM  NOVA POS - Install Windows Service (NSSM)
 REM  Run as Administrator. Requires nssm.exe in same directory.
 REM ============================================================
 chcp 65001 >nul 2>&1
@@ -16,9 +16,9 @@ if %errorLevel% neq 0 (
 
 set "SCRIPT_DIR=%~dp0"
 set "NSSM=%SCRIPT_DIR%nssm.exe"
-set "INSTALL_DIR=C:\TOS-ERP"
-set "SERVICE_NAME=TOS-ERP-Backend"
-set "EXE=%INSTALL_DIR%\TOSERP.exe"
+set "INSTALL_DIR=C:\NovaPOS"
+set "SERVICE_NAME=NovaPOS-Backend"
+set "EXE=%INSTALL_DIR%\NovaPOS.exe"
 if not defined PG_SERVICE set "PG_SERVICE=postgresql-x64-16"
 
 if not exist "%NSSM%" (
@@ -30,7 +30,7 @@ if not exist "%NSSM%" (
 )
 if not exist "%EXE%" (
     echo [ERROR] %EXE% not found
-    echo         Copy dist\TOSERP\* into %INSTALL_DIR%\ first
+    echo         Copy dist\NovaPOS\* into %INSTALL_DIR%\ first
     pause
     exit /b 1
 )
@@ -70,8 +70,8 @@ if %errorLevel% neq 0 (
 
 REM ---------- Configure: paths and identity ----------
 "%NSSM%" set "%SERVICE_NAME%" AppDirectory "%INSTALL_DIR%"
-"%NSSM%" set "%SERVICE_NAME%" DisplayName "TOS ERP Backend Service"
-"%NSSM%" set "%SERVICE_NAME%" Description "TOS ERP FastAPI backend (port 8000)"
+"%NSSM%" set "%SERVICE_NAME%" DisplayName "NOVA POS Backend Service"
+"%NSSM%" set "%SERVICE_NAME%" Description "NOVA POS FastAPI backend (port 8000)"
 "%NSSM%" set "%SERVICE_NAME%" Start SERVICE_AUTO_START
 
 REM ---------- Configure: log rotation (10MB, daily) ----------
@@ -144,7 +144,7 @@ exit /b 0
 :READY
 echo.
 echo ============================================================
-echo  TOS ERP Backend Service - INSTALLED AND RUNNING
+echo  NOVA POS Backend Service - INSTALLED AND RUNNING
 echo ============================================================
 echo  Service    : %SERVICE_NAME%
 echo  Install Dir: %INSTALL_DIR%
@@ -152,7 +152,7 @@ echo  Local URL  : http://localhost:8000
 echo  LAN URL    : http://THIS-PC-IP:8000
 echo.
 echo  Remember to open firewall for LAN clients:
-echo    netsh advfirewall firewall add rule name="TOS-ERP-8000" dir=in action=allow protocol=TCP localport=8000
+echo    netsh advfirewall firewall add rule name="NovaPOS-8000" dir=in action=allow protocol=TCP localport=8000
 echo ============================================================
 pause
 exit /b 0

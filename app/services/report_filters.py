@@ -332,6 +332,28 @@ def _debt_status_matches(row: dict[str, Any], status: str, debt_key: str, limit_
     return True
 
 
+def _client_type_key(value) -> str:
+    """报表筛选兼容历史客户类型：四档归一后再比较。"""
+    key = str(value or "").strip().lower()
+    return {
+        "": "",
+        "normal": "Normal",
+        "regular": "Normal",
+        "mayor 1": "Mayor 1",
+        "mayorista": "Mayor 1",
+        "mayorista 1": "Mayor 1",
+        "mayor1": "Mayor 1",
+        "mayor 2": "Mayor 2",
+        "mayor2": "Mayor 2",
+        "mayorista 2": "Mayor 2",
+        "especial": "Mayor 2",
+        "taller": "Mayor 2",
+        "mayor 3": "Mayor 3",
+        "mayor3": "Mayor 3",
+        "mayorista 3": "Mayor 3",
+    }.get(key, str(value or "").strip())
+
+
 def apply_row_filters(
     section: str, rows: list[dict[str, Any]], filters: Optional[dict[str, Any]] = None
 ) -> list[dict[str, Any]]:
@@ -380,7 +402,10 @@ def apply_row_filters(
         debt_status = _value(filters, "debt_status")
         result = [
             row for row in result
-            if (not client_type or str(row.get("client_type") or "") == client_type)
+            if (
+                not client_type
+                or _client_type_key(row.get("client_type")) == _client_type_key(client_type)
+            )
             and _debt_status_matches(row, debt_status, "debt", "credit_limit")
         ]
     elif section == "suppliers":

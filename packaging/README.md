@@ -19,16 +19,16 @@ powershell -ExecutionPolicy Bypass -File .\packaging\build-print-agent.ps1
 
 Result:
 
-- `dist/win/tos-print-agent-win64/` — folder with `agent.js`, `windows/`,
+- `dist/win/novapos-print-agent-win64/` — folder with `agent.js`, `windows/`,
   `node_modules/` and a portable `node/node.exe`
-- `dist/tos-print-agent-win64.zip` — same folder zipped for a quick field test
+- `dist/novapos-print-agent-win64.zip` — same folder zipped for a quick field test
 
 The bundle embeds Node, so the shop PC does not need Node installed. Dependencies
 are pure JS (`ws`, `iconv-lite`); no native rebuild is required.
 
-## Main TOS ERP installer integration
+## Main NOVA POS installer integration
 
-`deploy/TOSERP.iss` includes the payload as an optional, default-checked
+`deploy/NovaPOS.iss` includes the payload as an optional, default-checked
 `printagent` task. `deploy/build_setup.bat` calls
 `packaging/build-print-agent.ps1` automatically before ISCC. The main installer
 copies `print-agent` to `{app}\print-agent`, then runs
@@ -47,7 +47,7 @@ packaging/build-windows-portable.sh
 iscc packaging\tos-print-agent.iss
 ```
 
-It installs per-user into `%LOCALAPPDATA%\TOS ERP\PrintAgent` (no admin prompt),
+It installs per-user into `%LOCALAPPDATA%\NOVA POS\PrintAgent` (no admin prompt),
 creates an optional Startup shortcut, launches the agent after install, and
 stops it on uninstall. Compilation and install must still be tested on a real
 Windows machine before release.

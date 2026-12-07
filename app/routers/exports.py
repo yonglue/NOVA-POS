@@ -18,14 +18,21 @@ from openpyxl.styles import Font, PatternFill, Alignment
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor, require_admin, require_super_admin, can_view_cost, can_view_profit
-from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord
+from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord, SystemSettings
 from app.services.export_builder import build_export, summary_labels, normalize_lang
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.inventory_kind import KIND_GROUPS
 from app.services.search import search_clauses
 
 router = APIRouter(tags=["导入导出"])
+
+
+def _company_name(session: Session) -> str:
+    """导出件上印客户自己的店铺名，没填就留空，不回退产品名。"""
+    row = session.exec(select(SystemSettings)).first()
+    return (getattr(row, "company_name", "") or "").strip()
 
 # 新版导出统一使用“Código”；同时保留旧 OEM 表头别名，避免历史 Excel/CSV 模板失效。
 PART_CODE_HEADERS = (
@@ -113,6 +120,7 @@ def export_financial_report(
 def export_transactions_excel(
     q: Optional[str] = None,
     tx_type: Optional[str] = None,
+    kind: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     min_amount: Optional[float] = None,
@@ -133,6 +141,15 @@ def export_transactions_excel(
         base = base.where(InventoryTransaction.type.in_(["IN", "PURCHASE_RECEIVE"]))
     elif tx_type == "OUT":
         base = base.where(InventoryTransaction.type.notin_(["IN", "PURCHASE_RECEIVE"]))
+
+    if kind and kind != "all":
+        wanted = KIND_GROUPS.get(kind)
+        if wanted is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Tipo de movimiento inválido: {kind}",
+            )
+        base = base.where(InventoryTransaction.kind.in_(tuple(wanted)))
 
     if q:
         clean_q = re.sub(r"[^A-Z0-9]", "", q.upper())
@@ -174,7 +191,7 @@ def export_transactions_excel(
     session.commit()
     labels = summary_labels("transactions", lang_n)
     summary = [(labels["rows"], "0", len(rows))]
-    return build_export("transactions", lang_n, fmt, rows, summary)
+    return build_export("transactions", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.get("/api/export/quotations", dependencies=[Depends(RequirePermission("quotations:export"))])
 def export_quotations_excel(
@@ -200,7 +217,7 @@ def export_quotations_excel(
         (labels["rows"], "0", len(rows)),
         (labels["total"], "#,##0.00", round(sum((q.total_usd or 0) for q in quotes), 2)),
     ]
-    return build_export("quotations", lang_n, fmt, rows, summary)
+    return build_export("quotations", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.get("/api/export/audit-logs", dependencies=[Depends(require_super_admin)])
 def export_audit_logs(
@@ -229,7 +246,7 @@ def export_audit_logs(
     ]
     labels = summary_labels("audit_logs", lang_n)
     summary = [(labels["rows"], "0", len(rows))]
-    return build_export("audit_logs", lang_n, fmt, rows, summary)
+    return build_export("audit_logs", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.get("/api/export/parts", dependencies=[Depends(RequirePermission("parts:view"))])
 def export_parts_csv(
@@ -253,6 +270,7 @@ def export_parts_csv(
             "oem": p.oem, "name": p.name, "brand": p.brand, "category": p.category,
             "stock": p.stock, "price": p.price, "cost_price": p.cost_price,
             "mayorista_price": p.mayorista_price, "taller_price": p.taller_price,
+            "mayor3_price": p.mayor3_price,
             "tax_rate": p.tax_rate, "base_unit": p.base_unit,
             "packaging_unit": p.packaging_unit, "packaging_qty": p.packaging_qty,
             "bin_location": p.bin_location, "cross_references": p.cross_references,
@@ -278,7 +296,7 @@ def export_parts_csv(
         (labels["cost"], "#,##0.00", round(sum((p.stock or 0) * (p.cost_price or 0) for p in parts), 2)),
         (labels["retail"], "#,##0.00", round(sum((p.stock or 0) * (p.price or 0) for p in parts), 2)),
     ]
-    return build_export("parts", lang_n, fmt, rows, summary)
+    return build_export("parts", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 
 @router.get(
@@ -362,7 +380,7 @@ def export_low_stock(
         summary.append(
             (labels["cost"], "#,##0.00", round(sum(float(r.get("estimated_cost") or 0) for r in rows), 2))
         )
-    return build_export(entity, lang_n, fmt, rows, summary)
+    return build_export(entity, lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.get("/api/export/clients", dependencies=[Depends(RequirePermission("clients:pii"))])
 def export_clients_csv(
@@ -397,7 +415,7 @@ def export_clients_csv(
         (labels["rows"], "0", len(rows)),
         (labels["debt"], "#,##0.00", round(sum((c.debt or 0) for c in clients), 2)),
     ]
-    return build_export("clients", lang_n, fmt, rows, summary)
+    return build_export("clients", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.post("/api/import/parts", dependencies=[Depends(RequirePermission("parts:import"))])
 async def import_parts_csv(
@@ -487,18 +505,31 @@ async def import_parts_csv(
         except Exception:
             return None, f"{label} inválido: {raw}"
         if minimum is not None and value < minimum:
-            return None, f"{label} no puede ser negativo: {raw}"
+            return None, f"{label} debe ser al menos {minimum}: {raw}"
         if maximum is not None and value > maximum:
             return None, f"{label} fuera de rango: {raw}"
         return value, None
+
+    def _bool(raw):
+        value = str(raw).strip().lower()
+        if value in {"si", "sí", "s", "1", "true", "yes", "y", "activo", "activa"}:
+            return True
+        if value in {"no", "0", "false", "n", "inactivo", "inactiva"}:
+            return False
+        return None
 
     created_count = 0
     updated_count = 0
     skipped_count = 0
     stock_adjusted_count = 0
+    deactivate_count = 0
+    active_total_before = session.exec(
+        select(func.count()).select_from(Product).where(Product.is_active == True)  # noqa: E712
+    ).one()
     errors: list[str] = []
     preview: list[dict] = []
     seen_rows: dict[tuple[str, str], int] = {}
+    seen_barcodes: dict[str, int] = {}
     max_errors = 20
 
     def add_error(message: str) -> None:
@@ -531,20 +562,23 @@ async def import_parts_csv(
         if err:
             row_errors.append(err)
 
-        category = str(_pick(row, "Categoría", "分类", "category", default="Sin categoría")).strip() or "Sin categoría"
+        category = str(_pick(row, "Categoría", "分类", "category", default="General")).strip() or "General"
         bin_loc = str(_pick(row, "Ubicación", "货位", "bin_location", default="")).strip()
         cross_refs = str(_pick(row, "Ref. Cruzada", "交叉参考", "cross_references", default="")).strip()
 
         price, err = _number(row, ("Precio Venta (USD)", "零售价 (USD)", "price"), 0.0, safe_float, "Precio Venta", minimum=0)
         if err:
             row_errors.append(err)
-        cost_price, err = _number(row, ("Precio Compra (USD)", "成本价 (USD)", "cost_price"), 0.0, safe_float, "Precio Compra", minimum=0)
+        cost_price, err = _number(row, ("Costo (USD)", "Precio Compra (USD)", "Costo", "成本价 (USD)", "cost_price"), 0.0, safe_float, "Costo", minimum=0)
         if err:
             row_errors.append(err)
-        mayorista_price, err = _number(row, ("Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"), 0.0, safe_float, "Precio Mayorista", minimum=0)
+        mayorista_price, err = _number(row, ("Precio Mayor 1 (USD)", "Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"), 0.0, safe_float, "Precio Mayor 1", minimum=0)
         if err:
             row_errors.append(err)
-        taller_price, err = _number(row, ("Precio Especial (USD)", "特价 (USD)", "taller_price"), 0.0, safe_float, "Precio Especial", minimum=0)
+        taller_price, err = _number(row, ("Precio Mayor 2 (USD)", "Precio Especial (USD)", "特价 (USD)", "taller_price"), 0.0, safe_float, "Precio Mayor 2", minimum=0)
+        if err:
+            row_errors.append(err)
+        mayor3_price, err = _number(row, ("Precio Mayor 3 (USD)", "Mayor 3", "mayor3_price"), 0.0, safe_float, "Precio Mayor 3", minimum=0)
         if err:
             row_errors.append(err)
         tax_raw, err = _number(row, ("IVA (%)", "IVA", "税率 (%)", "税率", "tax_rate"), 0.16, safe_float, "IVA", minimum=0, maximum=100)
@@ -565,12 +599,25 @@ async def import_parts_csv(
         if max_stock == 0:
             max_stock = 9999
 
+        active_raw = _pick(row, "Activo", "启用", "is_active", default=None)
+        active_val = None
+        if active_raw is not None:
+            active_val = _bool(active_raw)
+            if active_val is None:
+                row_errors.append(f"Activo inválido: {active_raw}")
+
         # 空白单元格不代表“清空”，只更新文件里真正提供了值的字段
         if row_errors:
             skipped_count += 1
             for message in row_errors:
                 add_error(f"Fila {idx}: {message}")
             continue
+
+        # 条码单独预查：唯一索引在 products.barcode 上，冲突必须变成可读的 409，
+        # 不能让 flush / autoflush 把它抛成 500「Error desconocido del servidor」。
+        barcode_val = str(
+            _pick(row, "Código de barras", "条码", "barcode", default="")
+        ).strip() or None
 
         data = {
             "name": name,
@@ -579,15 +626,17 @@ async def import_parts_csv(
             "cost_price": cost_price,
             "mayorista_price": mayorista_price,
             "taller_price": taller_price,
+            "mayor3_price": mayor3_price,
             "tax_rate": tax_rate,
-            "base_unit": str(_pick(row, "Unidad de venta", "销售单位", "base_unit", default="Unidad")).strip() or "Unidad",
-            "packaging_unit": str(_pick(row, "Empaque", "包装", "packaging_unit", default="Unidad")).strip() or "Unidad",
+            "base_unit": str(_pick(row, "Unidad Base", "Unidad de venta", "销售单位", "base_unit", default="Unidad")).strip() or "Unidad",
+            "packaging_unit": str(_pick(row, "Unidad de Empaque", "Empaque", "包装", "packaging_unit", default="Unidad")).strip() or "Unidad",
             "packaging_qty": packaging_qty,
             "bin_location": bin_loc,
             "cross_references": cross_refs,
-            "barcode": str(_pick(row, "Código de barras", "条码", "barcode", default="")).strip() or None,
+            "barcode": barcode_val,
             "min_stock": min_stock,
             "max_stock": max_stock,
+            "is_active": True if active_val is None else active_val,
         }
 
         stmt = select(Product).where(
@@ -600,6 +649,37 @@ async def import_parts_csv(
             stmt = stmt.with_for_update()
         existing = session.exec(stmt).first()
 
+        if barcode_val:
+            if barcode_val in seen_barcodes:
+                session.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail=t(
+                        "EXPORT_DUPLICATE_BARCODE",
+                        row=idx,
+                        barcode=barcode_val,
+                    ),
+                )
+            # 预查必须关闭 autoflush：否则上一行未提交的新商品会在这里提前插入，
+            # 条码冲突会以 IntegrityError(500) 冒出，而不是可读的 409。
+            with session.no_autoflush:
+                barcode_owner = session.exec(
+                    select(Product).where(Product.barcode == barcode_val)
+                ).first()
+            if barcode_owner is not None and (
+                existing is None or barcode_owner.id != existing.id
+            ):
+                session.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail=t(
+                        "EXPORT_DUPLICATE_BARCODE",
+                        row=idx,
+                        barcode=barcode_val,
+                    ),
+                )
+            seen_barcodes[barcode_val] = idx
+
         if existing:
             # 名称与分类必填；编码/品牌统一大写，其余空字段保持原值，避免导入“清空”主数据
             existing.oem = oem
@@ -608,12 +688,13 @@ async def import_parts_csv(
             existing.category = category
             provided = {
                 "price": ("Precio Venta (USD)", "零售价 (USD)", "price"),
-                "cost_price": ("Precio Compra (USD)", "成本价 (USD)", "cost_price"),
-                "mayorista_price": ("Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"),
-                "taller_price": ("Precio Especial (USD)", "特价 (USD)", "taller_price"),
-                "tax_rate": ("IVA", "税率", "tax_rate"),
-                "base_unit": ("Unidad de venta", "销售单位", "base_unit"),
-                "packaging_unit": ("Empaque", "包装", "packaging_unit"),
+                "cost_price": ("Costo (USD)", "Precio Compra (USD)", "Costo", "成本价 (USD)", "cost_price"),
+                "mayorista_price": ("Precio Mayor 1 (USD)", "Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"),
+                "taller_price": ("Precio Mayor 2 (USD)", "Precio Especial (USD)", "特价 (USD)", "taller_price"),
+                "mayor3_price": ("Precio Mayor 3 (USD)", "Mayor 3", "mayor3_price"),
+                "tax_rate": ("IVA (%)", "IVA", "税率", "tax_rate"),
+                "base_unit": ("Unidad Base", "Unidad de venta", "销售单位", "base_unit"),
+                "packaging_unit": ("Unidad de Empaque", "Empaque", "包装", "packaging_unit"),
                 "packaging_qty": ("Unidades por empaque", "每包装数量", "packaging_qty"),
                 "bin_location": ("Ubicación", "货位", "bin_location"),
                 "cross_references": ("Ref. Cruzada", "交叉参考", "cross_references"),
@@ -624,6 +705,10 @@ async def import_parts_csv(
             for key, names in provided.items():
                 if _pick(row, *names, default=None) is not None:
                     setattr(existing, key, data[key])
+            if active_val is not None:
+                if existing.is_active and not active_val:
+                    deactivate_count += 1
+                existing.is_active = active_val
             current_stock = existing.stock or 0
             target_stock = stock_val if (update_stock and stock_provided) else current_stock
             delta = target_stock - current_stock
@@ -653,7 +738,20 @@ async def import_parts_csv(
             product = Product(oem=oem, brand=brand, stock=stock_val, **data)
             session.add(product)
             if stock_val > 0:
-                session.flush()  # 拿到 part_id
+                try:
+                    session.flush()  # 拿到 part_id
+                except IntegrityError:
+                    session.rollback()
+                    detail = (
+                        t(
+                            "EXPORT_DUPLICATE_BARCODE",
+                            row=idx,
+                            barcode=barcode_val,
+                        )
+                        if barcode_val
+                        else t("EXPORT_DUPLICATE_PAIR")
+                    )
+                    raise HTTPException(status_code=409, detail=detail)
                 session.add(InventoryTransaction(
                     part_id=product.id,
                     part_oem=oem,
@@ -671,6 +769,21 @@ async def import_parts_csv(
             created_count += 1
             preview.append({"oem": oem, "brand": brand, "action": "create",
                             "current_stock": 0, "target_stock": stock_val, "stock_delta": stock_val})
+
+    if (
+        deactivate_count >= 2
+        and active_total_before > 0
+        and deactivate_count > active_total_before * 0.5
+    ):
+        session.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail=t(
+                "EXPORT_MASS_DEACTIVATION",
+                count=deactivate_count,
+                total=active_total_before,
+            ),
+        )
 
     if dry_run:
         session.rollback()
@@ -747,8 +860,15 @@ def export_parts_template():
     ws = wb.active
     ws.title = "Plantilla de Importación"
 
-    # 补齐了进货价和交叉参考号
-    headers = ["Código", "Nombre", "Marca", "Categoría", "Stock", "Precio Venta (USD)", "Precio Compra (USD)", "Ubicación", "Ref. Cruzada"]
+    # 前 9 列顺序保持兼容旧模板，新字段统一追加在末尾
+    headers = [
+        "Código", "Nombre", "Marca", "Categoría", "Stock",
+        "Precio Venta (USD)", "Costo (USD)", "Ubicación", "Ref. Cruzada",
+        "Código de barras", "IVA (%)", "Unidad Base", "Unidad de Empaque",
+        "Unidades por empaque", "Punto de reposición", "Stock máximo",
+        "Precio Mayor 1 (USD)", "Precio Mayor 2 (USD)", "Precio Mayor 3 (USD)",
+        "Activo",
+    ]
     ws.append(headers)
 
     # 美化表头
@@ -762,12 +882,17 @@ def export_parts_template():
         cell.alignment = center_alignment
 
     # 设置列宽
-    column_widths = [20, 30, 15, 15, 10, 15, 15, 15, 25]
+    column_widths = [20, 30, 15, 15, 10, 16, 14, 15, 25, 18, 10, 14, 16, 14, 16, 12, 18, 18, 18, 10]
     for i, width in enumerate(column_widths, 1):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = width
 
     # 示例数据
-    ws.append(["17801-74060", "Filtro de aire", "Toyota", "Filtros", 10, 15.50, 10.00, "A-1-2", "WIX: 51348"])
+    ws.append([
+        "17801-74060", "Filtro de aire", "Toyota", "Filtros", 10,
+        15.50, 10.00, "A-1-2", "WIX: 51348",
+        "7591234567890", 16, "Unidad", "Caja", 12, 5, 50,
+        14.00, 13.00, 12.50, "Sí",
+    ])
 
     file_stream = io.BytesIO()
     wb.save(file_stream)

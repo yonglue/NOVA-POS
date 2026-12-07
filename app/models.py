@@ -10,6 +10,8 @@ from sqlalchemy import event, Index, Numeric, text, UniqueConstraint, DateTime
 from sqlalchemy.orm import Session as SASession
 from sqlmodel import Field, Relationship, SQLModel, Column, Text
 
+from app.services.inventory_kind import classify_inventory_kind
+
 # 细粒度权限定义
 # procurement:manage / parts:manage 保留为兼容旧账号的总括权限；
 # 新界面按动作授权，总括权限仅作为历史兼容，不再作为岗位模板。
@@ -17,7 +19,7 @@ ALL_PERMISSIONS = [
     "pos:access", "pos:checkout", "pos:refund", "pos:hold", "pos:discount",
     "pos:price_override",
     "parts:view", "parts:manage", "parts:stock_adjust", "parts:import",
-    "clients:view", "clients:manage", "fiado:pay",
+    "clients:view", "clients:manage", "clients:edit", "fiado:pay",
     "quotations:export", "procurement:view",
     "procurement:create", "procurement:receive", "procurement:cancel",
     "procurement:pay", "procurement:suppliers", "procurement:manage",
@@ -72,15 +74,15 @@ class Product(SQLModel, table=True):
     oem: str = Field(index=True)
     name: str
     brand: str = Field(default="GENERAL")
-    category: str = Field(default="Sin categoría")
+    category: str = Field(default="General")
     stock: int = Field(default=0)
-    base_unit: str = Field(default="个")
-    packaging_unit: str = Field(default="箱")
+    base_unit: str = Field(default="Unidad")
+    packaging_unit: str = Field(default="Unidad")
     packaging_qty: int = Field(default=1)
 
     price: float = Field(default=0.0)
     cost_price: float = Field(default=0.0)
-    bin_location: str = Field(default="Estante A-1")
+    bin_location: str = Field(default="")
     image_url: str = Field(default="")
     cross_references: str = Field(default="")
     tax_rate: float = Field(default=0.16)
@@ -88,8 +90,10 @@ class Product(SQLModel, table=True):
     # 🌟 补全这些字段，否则数据库会报错
     min_stock: int = Field(default=0)
     max_stock: int = Field(default=9999)
+    # 四档价格：normal=price；mayor 1=mayorista_price；mayor 2=taller_price（历史字段名，仅内部沿用）；mayor 3=mayor3_price
     taller_price: float = Field(default=0.0)
     mayorista_price: float = Field(default=0.0)
+    mayor3_price: float = Field(default=0.0)
     barcode: Optional[str] = Field(default=None)
     # 搜索索引词串：小写/去重音/数字字母切分后拼接，由 before_flush 自动维护
     search_words: Optional[str] = Field(default=None, sa_column=Column(Text))
@@ -119,12 +123,16 @@ def _refresh_product_search_words(session, flush_context, instances):
 
 class InventoryTransaction(SQLModel, table=True):
     __tablename__ = "inventorytransaction"
+    __table_args__ = (
+        Index("ix_inventorytransaction_kind_timestamp", "kind", "timestamp", "id"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     part_id: Optional[int] = Field(default=None, foreign_key="products.id", index=True) # 🌟 新增：精确关联商品ID
     part_oem: str = Field(index=True) # 保留兼容老数据
     part_name: str
     type: str
+    kind: Optional[str] = Field(default=None, max_length=24)  # 归一后的业务类型，供 SQL 筛选
     quantity: int
     balance_after: Optional[int] = Field(default=None) # 🌟 新增：操作后的库存结余
     unit_price: float
@@ -140,6 +148,18 @@ class InventoryTransaction(SQLModel, table=True):
     )
 
 
+@event.listens_for(InventoryTransaction, "before_insert")
+def _fill_inventory_transaction_kind(mapper, connection, target):
+    """所有流水写入点都必须带 kind，避免 POS/采购等旁路漏填。"""
+    if not target.kind:
+        target.kind = classify_inventory_kind(
+            target.type,
+            target.customer_or_supplier,
+            target.batch_no,
+            target.reason,
+        )
+
+
 # ══════════════════════════ 客户与挂账 ══════════════════════════
 class Client(SQLModel, table=True):
     __tablename__ = "client"
@@ -151,8 +171,8 @@ class Client(SQLModel, table=True):
     phone: Optional[str] = Field(default="")
     address: Optional[str] = Field(default="")
     rif_or_cedula: Optional[str] = Field(default="")
-    client_type: Optional[str] = Field(default="Regular")
-    # 客户默认折扣率（0-100），在 Detal/Mayorista/Especial 类型价之后再减。
+    client_type: Optional[str] = Field(default="Normal")
+    # 客户默认折扣率（0-100），在四档价（Normal / Mayor 1 / Mayor 2 / Mayor 3）之后再减。
     discount_percent: float = Field(
         default=0.0,
         ge=0.0,
@@ -323,6 +343,7 @@ class Order(SQLModel, table=True):
         Index("ix_orders_status_created", "status", "created_at"),
         Index("ix_orders_due_date", "due_date"),
         Index("ix_orders_client_payment", "client_id", "payment_status"),
+        Index("ix_orders_bizdate_terminal", "business_date", "terminal_id"),
         {"extend_existing": True}
     )
 
@@ -394,7 +415,13 @@ class Order(SQLModel, table=True):
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     )
     # 班次归属。旧单/导入单为空，班次汇总仍按时间窗口兜底。
+    # 班次只管现金：不涉现金的单不挂 shift_id，但一定有 terminal_id 与 business_date。
     shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
+    # 交易归属三件套之二：终端 + 营业日。
+    # 终端号来自请求头 X-Terminal-Id（旧客户端为空串，等同单终端）；
+    # business_date 是委内瑞拉时区的营业日，历史数据由迁移按 created_at 回填。
+    terminal_id: str = Field(default="", max_length=64, index=True)
+    business_date: str = Field(default="", max_length=10, index=True)
 
     items: List["OrderItem"] = Relationship(
         back_populates="order",
@@ -482,6 +509,9 @@ class OrderItem(SQLModel, table=True):
     refunded_base_quantity: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
     refunded_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
 
+    # 成交时实际使用的价格档：Normal / Mayor 1 / Mayor 2 / Mayor 3
+    price_tier: Optional[str] = Field(default=None, max_length=32)
+
     order: Optional[Order] = Relationship(back_populates="items")
 
 
@@ -517,8 +547,11 @@ class CashRegisterSession(SQLModel, table=True):
 
     __tablename__ = "cashregistersession"
     __table_args__ = (
+        # 一抽屉一人：同一终端上同一收银员只能有一个 OPEN 班次；
+        # 不同终端（terminal_id 不同）允许各自独立开班，互不共享钱箱。
         Index(
             "ux_cashregistersession_open",
+            "terminal_id",
             "operator",
             "status",
             unique=True,
@@ -534,11 +567,17 @@ class CashRegisterSession(SQLModel, table=True):
     opened_by: str = Field(default="", max_length=100)
     closed_by: str = Field(default="", max_length=100)
     operator: str = Field(default="Elias")
+    terminal_id: str = Field(default="", max_length=64, index=True)
+    terminal_label: str = Field(default="", max_length=100)
     bcv_rate_snapshot: float = Field(default=0.0)
     opening_float_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
     opening_float_bs: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
     opened_automatically: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     opening_float_pending: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    # 期初是否由收银员当场点钞确认（False 表示历史自动开班 / 未点钞）
+    opening_counted: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    # 交班：本班次的期初现金来自上一班次（build.5 启用界面，字段先落库）
+    handover_from_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id")
     authorized_by: str = Field(default="", max_length=150)
     difference_reason: str = Field(default="", max_length=500)
     
@@ -577,12 +616,47 @@ class CashMovement(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     shift_id: int = Field(foreign_key="cashregistersession.id", index=True)
     movement_type: str = Field(default="CASH_IN", max_length=20)
+    # 现金动作分类：OPENING_FLOAT / WITHDRAWAL / DEPOSIT / ADJUSTMENT / EXPENSE / OTHER
+    category: str = Field(default="", max_length=30)
+    terminal_id: str = Field(default="", max_length=64)
+    authorized_by: str = Field(default="", max_length=150)
     amount: float = Field(default=0.0)
     currency: str = Field(default="USD", max_length=10)
     exchange_rate: float = Field(default=0.0)
     reference: str = Field(default="", max_length=150)
     notes: str = Field(default="", max_length=500)
     created_by: str = Field(default="", max_length=100)
+    created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class CashDailySettlement(SQLModel, table=True):
+    """日终对账：每终端每个营业日一行（build.5 启用界面，表先落库）。
+
+    多个钱箱（多终端/多次交班）汇总到同一行，用于“终端日结 vs 系统账”核对。
+    """
+
+    __tablename__ = "cash_daily_settlements"
+    __table_args__ = (
+        UniqueConstraint("business_date", "terminal_id", name="uq_cash_daily_settlement_day"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    business_date: str = Field(default="", max_length=10, index=True)
+    terminal_id: str = Field(default="", max_length=64)
+    terminal_label: str = Field(default="", max_length=100)
+    expected_usd: float = Field(default=0.0)
+    expected_bs: float = Field(default=0.0)
+    counted_usd: float = Field(default=0.0)
+    counted_bs: float = Field(default=0.0)
+    difference_usd: float = Field(default=0.0)
+    difference_bs: float = Field(default=0.0)
+    shift_count: int = Field(default=0)
+    first_shift_id: Optional[int] = Field(default=None)
+    last_shift_id: Optional[int] = Field(default=None)
+    status: str = Field(default="DRAFT", max_length=20)
+    confirmed_by: str = Field(default="", max_length=150)
+    confirmed_at: Optional[str] = Field(default=None)
+    notes: str = Field(default="", max_length=500)
     created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
@@ -611,6 +685,14 @@ class Expense(SQLModel, table=True):
     # created_at 用 UTC：这是「录入系统」的时间，用于日结（现金流视角）。
     # 和 expense_date（业务归属日）语义不同，见 docs/ARCHITECTURE.md「时区三口径」（Expense 双字段）。
     created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+    # 作废：财务上「这笔不算数」，但记录必须留着。
+    # 不用 DELETE —— 删掉之后没法回答「上周那笔 300 刀去哪了」。
+    # 所有汇总（班次抽屉、利润、报表）都按 voided_at IS NULL 过滤，
+    # 因此作废即回滚；已关班的现金差异不重写，历史签字不篡改。
+    voided_at: Optional[NaiveDatetime] = Field(default=None, index=True)
+    voided_by: Optional[str] = Field(default=None, max_length=50)
+    void_reason: Optional[str] = Field(default=None, max_length=255)
 
 
 class HeldOrder(SQLModel, table=True):
@@ -688,7 +770,7 @@ class SystemSettings(SQLModel, table=True):
     address: str = Field(default="Valera, Estado Trujillo, Venezuela")
     phone: str = Field(default="+58 412-0000000")
     issuer_phone: str = Field(default="")
-    email: str = Field(default="tostiyk.ventas@gmail.com")
+    email: str = Field(default="")
     bcv_rate: float = Field(default=0.0)
     # 汇率模式：auto = 自动抓官方；manual = 管理员应急覆盖。
     bcv_rate_mode: str = Field(default="auto", max_length=16)
@@ -1409,6 +1491,11 @@ class AuditLog(SQLModel, table=True):
     role: str = Field(default="staff")
     action: str
     details: str
+    # 编辑类操作的结构化快照（JSON 文本）。只存被改动的字段，不存整行：
+    # 审计要回答「改了什么」，不是「原来整行长什么样」，也避免把密码哈希、
+    # 成本价这类敏感字段顺带写进审计表。
+    before_json: Optional[str] = Field(default=None, sa_column=Column(Text))
+    after_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     ip_address: Optional[str] = Field(default=None)
     created_at: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")

@@ -22,7 +22,7 @@ a = Analysis(
     runtime_hooks=[],
     excludes=[
         # 仅开发/测试或未使用的模块：避免 PyInstaller hook 误收集
-        'tkinter', '_pytest', 'pytest', 'pytest_cov', 'httpx',
+        'tkinter', '_pytest', 'pytest', 'pytest_cov',
         'matplotlib', 'pandas', 'IPython', 'jupyter', 'notebook',
     ],
     noarchive=False,
@@ -35,7 +35,8 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='TOSERP',
+    name='NovaPOS',
+    icon='frontend/public/brand/windows/nova-desktop.ico',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -54,5 +55,5 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    name='TOSERP',
+    name='NovaPOS',
 )

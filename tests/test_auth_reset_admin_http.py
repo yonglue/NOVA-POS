@@ -2,6 +2,7 @@
 
 from app.config import DEFAULT_ADMIN_USERNAME, MASTER_SECURITY_PIN
 from app.models import AdminUser
+from app.routers import auth as auth_router
 from app.security import hash_password
 
 
@@ -39,7 +40,10 @@ def test_reset_admin_wrong_pin(real_auth_client):
     assert r.status_code == 403
 
 
-def test_reset_named_superadmin_with_new_password(real_auth_client, session):
+def test_reset_named_superadmin_with_new_password(real_auth_client, session, monkeypatch):
+    # superadmin 已限定只能本机登录；TestClient 的来源主机不是回环，这里按本机放行。
+    monkeypatch.setattr(auth_router, "_is_local_setup_request", lambda request: True)
+
     su = AdminUser(username="superadmin",
                    password_hash=hash_password("old_super_pass"),
                    role="super_admin", token_version=0)

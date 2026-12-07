@@ -75,6 +75,53 @@
 
           <div v-else-if="loading" class="py-10 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
 
+          <div v-else-if="current && !current.shift" class="mx-auto w-full max-w-[460px] space-y-4 py-4">
+            <div>
+              <h3 class="text-xl font-black text-primary">{{ $tv("Abrir caja") }}</h3>
+              <p class="mt-1.5 text-sm font-semibold text-secondary">
+                {{ $tv("Cuente el fondo inicial del cajón y regístrelo. Sin caja abierta no se puede vender ni cobrar.") }}
+              </p>
+            </div>
+
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Fondo inicial USD") }}</span>
+              <input
+                v-model="openingFloatUsd"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                data-testid="shift-open-usd"
+                class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
+                :placeholder="getLanguage() === 'es' ? '0,00' : '0.00'"
+              />
+            </label>
+
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Fondo inicial Bs") }}</span>
+              <input
+                v-model="openingFloatBs"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                data-testid="shift-open-bs"
+                class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
+                :placeholder="getLanguage() === 'es' ? '0,00' : '0.00'"
+              />
+            </label>
+
+            <p v-if="openError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ openError }}</p>
+
+            <button
+              type="button"
+              data-testid="shift-open-submit"
+              class="h-12 w-full rounded-lg bg-accent text-base font-black text-white transition hover:opacity-90 disabled:opacity-50"
+              :disabled="opening"
+              @click="submitOpen"
+            >
+              {{ opening ? $tv("Abriendo...") : $tv("Abrir caja") }}
+            </button>
+          </div>
+
           <template v-else-if="current">
             <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
               <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface">
@@ -137,7 +184,7 @@
                         </span>
                         <span class="shrink-0 text-[11px] font-bold text-muted">{{ scope.tickets }} {{ $tv("fact.") }}</span>
                       </div>
-                      <p class="mt-1 font-mono text-[18px] font-black text-primary">{{ formatMoney(scope.net_sales_usd) }}</p>
+                      <p class="mt-1 font-mono text-[18px] font-black" :class="scope.net_sales_usd < 0 ? 'text-danger' : 'text-primary'">{{ formatMoney(scope.net_sales_usd) }}</p>
                       <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold text-muted">
                         <span>{{ $tv("Cobrado") }} <span class="font-mono text-secondary">{{ formatMoney(scope.collected_usd) }}</span></span>
                         <span v-if="scope.refunds_usd > 0">{{ $tv("Devuelto") }} <span class="font-mono text-danger">{{ formatMoney(scope.refunds_usd) }}</span></span>
@@ -326,7 +373,15 @@
             @click="closeCash"
           >{{ canCloseCash ? $tv("Cerrar caja y guardar") : $tv("Cerrar con autorización") }}</AppButton>
           <AppButton
-            v-else-if="current && isClosed && tab === 'current'"
+            v-if="current && tab === 'current'"
+            variant="secondary"
+            size="lg"
+            :icon="FileText"
+            :loading="printing"
+            @click="printSummary(current.shift.id)"
+          >{{ $tv("Imprimir resumen") }}</AppButton>
+          <AppButton
+            v-if="current && isClosed && tab === 'current'"
             variant="secondary"
             size="lg"
             :icon="FileText"
@@ -350,12 +405,25 @@ import PosShiftHistory from "./PosShiftHistory.vue";
 import { Banknote, CreditCard, DollarSign, FileText, Fingerprint, Smartphone } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../../utils/money";
+import { isDesktopShell, presentPdf } from "../../utils/print/pdf";
 import { getLanguage, localize, localizeTemplate } from "../../composables/useI18n";
+import {
+  SHIFT_CHANNELS as CHANNEL_DEFS,
+  blankCounts,
+  useShiftCount,
+  round2,
+  toActual,
+  formatChannel,
+  bareChannel,
+  signedChannel,
+  signedMoney,
+} from "../../composables/useShiftCount";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
   canCloseCash: { type: Boolean, default: true },
   canManageShifts: { type: Boolean, default: false },
+  fiscalMode: { type: Boolean, default: false },
 });
 const emit = defineEmits(["update:visible", "toast", "shift-changed"]);
 
@@ -369,19 +437,17 @@ const printing = ref(false);
 const errorText = ref("");
 const differenceReason = ref("");
 const note = ref("");
+const openingFloatUsd = ref("");
+const openingFloatBs = ref("");
+const opening = ref(false);
+const openError = ref("");
 const authOpen = ref(false);
 const authPassword = ref("");
 const authError = ref("");
 const authPasswordRef = ref(null);
 
-const CHANNEL_DEFS = [
-  { key: "cardPos", label: "Punto de venta", currency: "Bs", icon: CreditCard, iconTone: "bg-accent/10 text-accent" },
-  { key: "biopago", label: "Biopago", currency: "Bs", icon: Fingerprint, iconTone: "bg-accent/10 text-accent" },
-  { key: "pagoMovil", label: "Pago Móvil", currency: "Bs", icon: Smartphone, iconTone: "bg-success/10 text-success" },
-  { key: "cashBs", label: "Efectivo Bs", currency: "Bs", icon: Banknote, iconTone: "bg-warning/10 text-warning" },
-  { key: "cashUsd", label: "Efectivo USD", currency: "USD", icon: DollarSign, iconTone: "bg-surface-muted text-secondary" },
-];
-const actualCounts = ref(Object.fromEntries(CHANNEL_DEFS.map((def) => [def.key, null])));
+// 渠道与点钞口径与后台钱箱页共用 useShiftCount，避免两处公式漂移。
+const actualCounts = ref(blankCounts());
 
 const tabs = computed(() => [
   { value: "current", label: localize("Caja del día") },
@@ -398,20 +464,6 @@ const cashierName = computed(
     current.value?.shift?.closed_by ||
     "—",
 );
-const isBlank = (value) => value === null || value === undefined || value === "";
-const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
-const toActual = (value) => {
-  if (isBlank(value)) return null;
-  const raw = String(value).trim();
-  if (!raw) return null;
-  const number = parseMoneyInput(raw);
-  if (!Number.isFinite(number) || number < 0) return null;
-  return round2(number);
-};
-const formatChannel = (value, currency) =>
-  currency === "USD" ? formatMoney(value) : formatBsAmount(value);
-const bareChannel = (value, currency) =>
-  currency === "USD" ? formatMoney(value, { withSymbol: false }) : formatBsAmount(value, { withSymbol: false });
 const bareOrDash = (value, currency) =>
   value === null || value === undefined ? "—" : bareChannel(value, currency);
 const bareSigned = (value, currency) => {
@@ -420,90 +472,28 @@ const bareSigned = (value, currency) => {
 };
 const moneyOrDash = (value, currency) =>
   value === null || value === undefined ? "—" : formatChannel(value, currency);
-const signedChannel = (value, currency) => {
-  if (value === null || value === undefined || Math.abs(value) < 0.005) return "—";
-  return `${value > 0 ? "+" : "−"} ${formatChannel(Math.abs(value), currency)}`;
-};
-const signedMoney = (value) => {
-  if (value === null || value === undefined) return "—";
-  if (Math.abs(value) < 0.005) return formatMoney(0);
-  return `${value > 0 ? "+" : "−"} ${formatMoney(Math.abs(value))}`;
-};
 const scopeSummary = computed(() =>
-  (current.value?.scope_summary || []).map((scope) => ({
+  (current.value?.scope_summary || [])
+    .filter((scope) => (props.fiscalMode ? scope.key === "fiscal" : true))
+    .map((scope) => ({
     ...scope,
     net_sales_usd: Number(scope.net_sales_usd || 0),
     collected_usd: Number(scope.collected_usd || 0),
     refunds_usd: Number(scope.refunds_usd || 0),
   })),
 );
-const channelRows = computed(() =>
-  CHANNEL_DEFS.map((def) => {
-    const payload = channels.value?.[def.key] || {};
-    const expected = round2(payload.expected ?? 0);
-    const rawActual = isClosed.value ? payload.actual : actualCounts.value[def.key];
-    const actual = toActual(rawActual);
-    const diff = actual === null ? null : round2(actual - expected);
-    return {
-      ...def,
-      label: localize(def.label),
-      expected,
-      actual,
-      diff,
-      expectedText: formatChannel(expected, def.currency),
-      actualText: formatChannel(actual ?? 0, def.currency),
-      diffText: signedChannel(diff, def.currency),
-    };
-  }),
-);
-const allCounted = computed(() => channelRows.value.every((channel) => channel.actual !== null));
-const diff = computed(() => {
-  if (isClosed.value) return Number(cash.value.difference_usd ?? 0);
-  if (!allCounted.value) return null;
-  return round2(
-    channelRows.value.reduce(
-      (total, channel) =>
-        total + (channel.diff || 0) / (channel.currency === "Bs" ? rate.value : 1),
-      0,
-    ),
-  );
-});
-const hasDiff = computed(() => diff.value !== null && Math.abs(diff.value) >= 0.01);
-const diffTone = (value) => {
-  if (value === null || value === undefined || Math.abs(value) < 0.005) return "text-muted";
-  return value < 0 ? "text-danger" : "text-warning";
-};
-const totalTone = computed(() => {
-  if (diff.value === null) return "text-muted";
-  if (Math.abs(diff.value) < 0.01) return "text-success";
-  return diff.value < 0 ? "text-danger" : "text-warning";
-});
-const closeSummary = computed(() => {
-  const bsRows = channelRows.value.filter((channel) => channel.currency === "Bs");
-  const usdRow = channelRows.value.find((channel) => channel.key === "cashUsd");
-  const bsComplete = bsRows.every((channel) => channel.actual !== null);
-  const expectedBs = round2(bsRows.reduce((total, channel) => total + channel.expected, 0));
-  const countedBs = bsComplete
-    ? round2(bsRows.reduce((total, channel) => total + (channel.actual || 0), 0))
-    : null;
-  const diffBs = bsComplete
-    ? round2(bsRows.reduce((total, channel) => total + (channel.diff || 0), 0))
-    : null;
-  return {
-    expectedBs,
-    countedBs,
-    diffBs,
-    expectedUsd: round2(usdRow?.expected ?? 0),
-    countedUsd: usdRow?.actual ?? null,
-    diffUsd: usdRow?.diff ?? null,
-  };
-});
-const statusPill = computed(() => {
-  if (isClosed.value) return { text: localize("Cerrada"), class: "border-success/20 bg-success/10 text-success" };
-  if (diff.value === null) return { text: localize("Caja abierta"), class: "border-accent/20 bg-accent/10 text-accent" };
-  if (hasDiff.value) return { text: localize("Con diferencia"), class: "border-warning/25 bg-warning/10 text-warning" };
-  return { text: localize("Cuadrado"), class: "border-success/20 bg-success/10 text-success" };
-});
+// 盲点关班：未关账时后端不下发系统应收，收银员先数钱，差额等提交后才知道。
+const blind = computed(() => Boolean(current.value?.blind) && !isClosed.value);
+const {
+  channelRows,
+  allCounted,
+  diff,
+  hasDiff,
+  diffTone,
+  totalTone,
+  closeSummary,
+  statusPill,
+} = useShiftCount({ current, actuals: actualCounts, isClosed, blind, rate });
 const actionState = computed(() => {
   if (isClosed.value) return { text: localize("Cierre guardado"), tone: "text-success" };
   if (!props.canCloseCash) return { text: localize("Cierre requiere autorización de administrador"), tone: "text-warning" };
@@ -524,7 +514,8 @@ const canClose = computed(
   () =>
     Boolean(current.value) &&
     !isClosed.value &&
-    diff.value !== null &&
+    // 盲点模式下前端算不出差额，只要渠道都数完就允许提交，差额由服务端判定
+    (diff.value !== null || (blind.value && allCounted.value)) &&
     !needsReason.value &&
     !busy.value,
 );
@@ -596,6 +587,33 @@ async function changeShift() {
   await fetchCurrent(true);
 }
 
+async function submitOpen() {
+  openError.value = "";
+  const usd = parseMoneyInput(openingFloatUsd.value) || 0;
+  const bs = parseMoneyInput(openingFloatBs.value) || 0;
+  if (usd < 0 || bs < 0) {
+    openError.value = localize("El fondo inicial no puede ser negativo");
+    return;
+  }
+  opening.value = true;
+  try {
+    const res = await apiFetch("/api/pos/shifts/open", {
+      method: "POST",
+      body: JSON.stringify({ opening_float_usd: usd, opening_float_bs: bs }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    openingFloatUsd.value = "";
+    openingFloatBs.value = "";
+    emit("shift-changed");
+    emit("toast", { type: "success", message: localize("Caja abierta") });
+    await fetchCurrent(true);
+  } catch (e) {
+    openError.value = e.message;
+  } finally {
+    opening.value = false;
+  }
+}
+
 watch(
   () => props.visible,
   async (visible) => {
@@ -654,7 +672,8 @@ async function performClose(auth = null) {
         actual_card_pos: parseMoneyInput(actualCounts.value.cardPos),
         actual_biopago: parseMoneyInput(actualCounts.value.biopago),
         actual_pago_movil: parseMoneyInput(actualCounts.value.pagoMovil),
-        difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
+        // 盲点模式下提交前算不出差额，原因也一并带上：真出现差额时服务端就能直接受理
+        difference_reason: differenceReason.value.trim(),
         notes: note.value.trim(),
         ...(props.canManageShifts && selectedShiftId.value
           ? { shift_id: selectedShiftId.value }
@@ -676,22 +695,36 @@ async function performClose(auth = null) {
   }
 }
 
+async function printSummary(shiftId) {
+  if (!shiftId || printing.value) return;
+  printing.value = true;
+  errorText.value = "";
+  const win = isDesktopShell() ? null : window.open("", "_blank");
+  try {
+    const res = await apiFetch(`/api/pos/cash-close/summary.pdf?shift_id=${shiftId}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const url = URL.createObjectURL(await res.blob());
+    presentPdf(url, { filename: `resumen_caja_${shiftId}.pdf`, win });
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    if (win) win.close();
+    errorText.value = e.message;
+  } finally {
+    printing.value = false;
+  }
+}
+
 async function printPdf(shiftId) {
   if (!shiftId || printing.value) return;
   printing.value = true;
   errorText.value = "";
-  const win = window.open("", "_blank");
+  // 桌面壳不能 window.open；浏览器里先同步开空白页保住用户手势
+  const win = isDesktopShell() ? null : window.open("", "_blank");
   try {
     const res = await apiFetch(`/api/pos/shift-records/${shiftId}/pdf`);
     if (!res.ok) throw new Error(await readApiError(res));
     const url = URL.createObjectURL(await res.blob());
-    if (win) win.location.href = url;
-    else {
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `cierre_caja_${shiftId}.pdf`;
-      link.click();
-    }
+    presentPdf(url, { filename: `cierre_caja_${shiftId}.pdf`, win });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (e) {
     if (win) win.close();

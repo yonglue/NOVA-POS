@@ -4,6 +4,7 @@
 
 import { computed, ref } from "vue";
 import { apiFetch, AUTH_CURRENT_USER_KEY, authStorage } from "../utils/api";
+import { FEATURES } from "../config/features";
 import { getAllParts, putParts, getOfflineScope } from "../offline/db";
 
 const bcvRate = ref(0);
@@ -157,6 +158,8 @@ export function useInventory() {
   };
 
   const fetchTransactions = async (opts = {}) => {
+    // 合并到库存历史后，旧流水列表不再取数；保留函数供回退开关使用。
+    if (FEATURES.unifiedInventoryHistory) return;
     if (!checkUserPermission("transactions:history")) return;
     const page = opts.page ?? transactionsMeta.value.page ?? 1;
     const pageSize = opts.pageSize ?? transactionsMeta.value.page_size ?? 20;

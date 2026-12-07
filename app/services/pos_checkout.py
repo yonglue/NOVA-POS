@@ -64,26 +64,56 @@ def resolve_discount_percent(actor, client, override=None) -> Decimal:
     return normalize_discount_percent(getattr(client, "discount_percent", 0) if client else 0)
 
 
-def pick_catalog_price(
-    part: Product, client_type: Optional[str], sale_mode: Optional[str] = None
-) -> Decimal:
-    """与前端 pickPrice 同口径：类型价 <= 0 时回退零售价。
+_PRICE_TIER_ALIASES = {
+    "normal": "Normal",
+    "regular": "Normal",
+    "mayor 1": "Mayor 1",
+    "mayorista": "Mayor 1",
+    "mayorista 1": "Mayor 1",
+    "mayor1": "Mayor 1",
+    "mayor 2": "Mayor 2",
+    "mayor2": "Mayor 2",
+    "mayorista 2": "Mayor 2",
+    "especial": "Mayor 2",
+    "taller": "Mayor 2",
+    "mayor 3": "Mayor 3",
+    "mayor3": "Mayor 3",
+    "mayorista 3": "Mayor 3",
+}
 
-    批发开单（sale_mode=mayor）固定取商品 MAYOR 档价，不再看客户类型；
-    其他模式继续按客户类型取三档价。
+
+def normalize_price_tier(tier: Optional[str]) -> str:
+    """把历史客户类型/手选档位归一到四档；未知值按 Normal。"""
+    key = str(tier or "").strip().lower()
+    return _PRICE_TIER_ALIASES.get(key, "Normal")
+
+
+def pick_catalog_price(
+    part: Product,
+    client_type: Optional[str],
+    sale_mode: Optional[str] = None,
+    price_tier: Optional[str] = None,
+) -> Decimal:
+    """与前端 pickPrice 同口径：档位价 <= 0 时回退零售价。
+
+    批发开单（sale_mode=mayor）固定取 Mayor 1 档价，不再看客户类型；
+    其他模式优先用明细行手选的 price_tier，没选则按客户类型。
     """
     retail = Decimal(str(getattr(part, "price", 0) or 0))
     if (sale_mode or "").strip().lower() == "mayor":
         value = Decimal(str(getattr(part, "mayorista_price", 0) or 0))
         return value if value > 0 else retail
-    tier = (client_type or "Regular").strip()
-    if tier in {"Especial", "Taller"}:
-        value = Decimal(str(getattr(part, "taller_price", 0) or 0))
-        return value if value > 0 else retail
-    if tier == "Mayorista":
-        value = Decimal(str(getattr(part, "mayorista_price", 0) or 0))
-        return value if value > 0 else retail
-    return retail
+    tier = normalize_price_tier(price_tier or client_type)
+    field = {
+        "Normal": None,
+        "Mayor 1": "mayorista_price",
+        "Mayor 2": "taller_price",
+        "Mayor 3": "mayor3_price",
+    }.get(tier)
+    if not field:
+        return retail
+    value = Decimal(str(getattr(part, field, 0) or 0))
+    return value if value > 0 else retail
 
 
 def resolve_catalog_unit_price(
@@ -94,7 +124,12 @@ def resolve_catalog_unit_price(
     sale_mode: Optional[str] = None,
 ) -> Decimal:
     """返回当前销售单位的目录价（包装价 = 基础单价 × 换算数量）。"""
-    base_price = pick_catalog_price(part, client_type, sale_mode)
+    base_price = pick_catalog_price(
+        part,
+        client_type,
+        sale_mode,
+        price_tier=getattr(item, "price_tier", None),
+    )
     quantity = Decimal(str(item.quantity))
     if quantity <= 0:
         raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
@@ -173,11 +208,13 @@ def merge_cart_items(items: List) -> List:
     merged = {}
     for item in items:
         unit_key = (item.unit_code or "").strip().lower() or None
+        tier_key = getattr(item, "price_tier", None)
         merge_key = (
             item.oem,
             (item.brand or "GENERAL").strip(),
             str(money(item.price)),
             unit_key,
+            normalize_price_tier(tier_key) if tier_key else None,
         )
         if merge_key in merged:
             merged[merge_key].quantity += item.quantity
@@ -197,6 +234,7 @@ def merge_cart_items(items: List) -> List:
                 quantity=item.quantity,
                 unit_code=item.unit_code,
                 base_quantity=item.base_quantity,
+                price_tier=getattr(item, "price_tier", None),
             )
     return list(merged.values())
 
@@ -565,6 +603,9 @@ def prepare_order_items(
             "tax_rate": float(item_tax_rate),
             "base_subtotal_usd": float(base_sub),
             "tax_subtotal_usd": float(tax_sub),
+            "price_tier": normalize_price_tier(
+                getattr(item, "price_tier", None) or client_type
+            ),
         })
 
     return (

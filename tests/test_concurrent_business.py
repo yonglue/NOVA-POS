@@ -22,6 +22,7 @@ pytestmark = pytest.mark.skipif(
 
 from app.models import Product, Client
 from tests.concurrent_helpers import run_concurrently
+from tests.shift_helpers import open_cash_shift
 
 
 # ────── 测试 1：手工出库并发（README #10）──────
@@ -52,6 +53,7 @@ def test_concurrent_stock_out_single_winner(concurrent_engine, concurrent_client
 # ────── 测试 2：并发还款无丢失更新（README #11）──────
 def test_concurrent_repay_no_lost_update(monkeypatch, concurrent_engine, concurrent_client):
     """欠款 100，5×10 并发还款 → 最终 50（不是 90）。"""
+    open_cash_shift(concurrent_client)
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
         lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100.0")),
@@ -120,6 +122,8 @@ def test_concurrent_quotations_do_not_change_client_debt(monkeypatch, concurrent
 def test_concurrent_refund_single_winner(concurrent_engine, concurrent_client):
     """库存 10、订单 1 件，3 并发退货 → 1 成功 2 拒绝，库存只回滚一次到 11。"""
     from app.models import Order, OrderItem
+
+    open_cash_shift(concurrent_client)
 
     with Session(concurrent_engine) as s:
         part = Product(oem="CONC-REFUND", name="退货测试件", brand="GENERAL",
@@ -198,3 +202,75 @@ def test_concurrent_same_request_id_batch_movement_applies_once(
 
     with Session(concurrent_engine) as s:
         assert s.get(Product, pid).stock == 3
+
+
+def test_concurrent_batch_out_single_winner(concurrent_engine, concurrent_client):
+    """库存 1，5 个并发出库批次只能成功 1 个，库存不得为负。"""
+    with Session(concurrent_engine) as s:
+        part = Product(
+            oem="CONC-BATCH-OUT",
+            name="并发批次出库件",
+            brand="GENERAL",
+            stock=1,
+            price=10.0,
+            tax_rate=0.0,
+        )
+        s.add(part)
+        s.commit()
+        pid = part.id
+
+    body = {
+        "direction": "OUT",
+        "reason": "DAMAGE",
+        "items": [{"part_id": pid, "quantity": 1, "unit_price": 1.0}],
+    }
+
+    def call():
+        r = concurrent_client.post("/api/inventory/batch-movements", json=body)
+        return ("OK", r.status_code)
+
+    results = run_concurrently(call, n=5)
+    codes = [r[1] for r in results if r]
+    assert codes.count(200) == 1, f"codes={codes}"
+    assert codes.count(400) == 4, f"codes={codes}"
+
+    with Session(concurrent_engine) as s:
+        assert s.get(Product, pid).stock == 0
+
+
+def test_concurrent_audit_single_winner(concurrent_engine, concurrent_client):
+    """库存 1，两个盘点同时把实际库存改成 0，只能有一个成功。"""
+    with Session(concurrent_engine) as s:
+        part = Product(
+            oem="CONC-AUDIT",
+            name="并发盘点件",
+            brand="GENERAL",
+            stock=1,
+            price=10.0,
+            cost_price=1.0,
+            tax_rate=0.0,
+        )
+        s.add(part)
+        s.commit()
+        pid = part.id
+
+    bodies = [
+        {
+            "items": [{"part_id": pid, "expected_stock": 1, "actual_stock": 0}],
+            "reason": "Conteo concurrente",
+            "request_id": f"audit-concurrent-{i}",
+        }
+        for i in range(2)
+    ]
+
+    def call():
+        r = concurrent_client.post("/api/inventory/audit", json=bodies.pop())
+        return ("OK", r.status_code)
+
+    results = run_concurrently(call, n=2)
+    codes = [r[1] for r in results if r]
+    assert codes.count(200) == 1, f"codes={codes}"
+    assert codes.count(409) == 1, f"codes={codes}"
+
+    with Session(concurrent_engine) as s:
+        assert s.get(Product, pid).stock == 0

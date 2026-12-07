@@ -219,7 +219,7 @@ def _p(text, style) -> Paragraph:
 
 def _header_block(title, doc_no, meta_lines, company, st):
     """左公司抬头 / 右单据类型+编号，页眉之外的第二层信息。"""
-    left = [_p(esc(company.get("name") or "TOS ERP"), st["company"])]
+    left = [_p(esc(company.get("name") or "NOVA POS"), st["company"])]
     right = [_p(esc(title), st["doc_title"]), _p(esc(doc_no), st["doc_meta"])]
     for line in meta_lines:
         right.append(_p(esc(line), st["doc_meta"]))
@@ -450,7 +450,7 @@ def build_a4_document(
         topMargin=MARGIN,
         bottomMargin=full_bottom,
         title=f"{title} {doc_no}",
-        author=company.get("name") or "TOS ERP",
+        author=company.get("name") or "NOVA POS",
     )
     full_frame = Frame(MARGIN, full_bottom, CONTENT_W, PAGE_H - MARGIN - full_bottom, id="body")
     last_frame = Frame(MARGIN, last_bottom, CONTENT_W, PAGE_H - MARGIN - last_bottom, id="last")
@@ -477,7 +477,7 @@ def build_a4_document(
 # ───────────────────────── 单据构建器 ─────────────────────────
 
 def company_from_settings(settings) -> dict:
-    name = (getattr(settings, "company_name", "") or "TOS ERP").strip()
+    name = (getattr(settings, "company_name", "") or "NOVA POS").strip()
     rif = (getattr(settings, "rif", "") or "").strip()
     address = (getattr(settings, "address", "") or "").strip()
     phone = (getattr(settings, "phone", "") or "").strip()
@@ -800,7 +800,7 @@ def build_purchase_order_pdf(
         totals=totals,
         notes=notes,
         signatures=("Firma quien entrega", "Firma / Sello receptor"),
-        footer_note="Documento generado por TOS ERP",
+        footer_note="Documento generado por NOVA POS",
     )
 
 
@@ -907,7 +907,103 @@ def build_shift_close_pdf(
             ],
         ),
         signatures=["Contado por", "Revisado por", "Aprobado por"],
-        footer_note="Documento de control interno — generado por TOS ERP",
+        footer_note="Documento de control interno — generado por NOVA POS",
+    )
+
+
+CASH_CLOSE_SUMMARY_COLUMNS = (
+    ("Canal", 0.60, "left"),
+    ("Esperado", 0.40, "right"),
+)
+
+
+def build_cash_close_summary_pdf(
+    *,
+    pdf_path: str,
+    record,
+    summary: dict,
+    scope_summary: Optional[Sequence[dict]] = None,
+    settings=None,
+    operator_label: str = "Operador",
+) -> None:
+    """Cierre de caja: resumen imprimible aun con el turno abierto.
+
+    No es el acta de cierre (esa lleva arqueo real y firmas); es el "total"
+    que el cajero necesita imprimir/entregar antes o durante el cierre.
+    """
+    company_dict = company_from_settings(settings)
+    totals = summary.get("summary", {}) or {}
+    channels = summary.get("expected_cash_drawer", {}) or {}
+    rate = float(summary.get("bcv_rate") or 0)
+
+    channel_rows = [
+        ("Efectivo USD", "$", channels.get("cashUsd")),
+        ("Efectivo Bs", "Bs ", channels.get("cashBs")),
+        ("Pago Móvil", "Bs ", channels.get("pagoMovil")),
+        ("Card POS", "Bs ", channels.get("cardPos")),
+        ("Biopago", "Bs ", channels.get("biopago")),
+        ("Transferencia", "Bs ", channels.get("transfer")),
+        ("Zelle", "$", channels.get("zelle")),
+        ("USDT", "$", channels.get("usdt")),
+    ]
+    rows = [
+        [label, f"{unit}{float(value or 0):,.2f}"]
+        for label, unit, value in channel_rows
+    ]
+
+    net_sales = float(totals.get("total_net_sales_usd", 0) or 0)
+    refunds = float(totals.get("total_refund_usd", 0) or 0)
+    collected = float(totals.get("total_repaid_usd", 0) or 0)
+    totals_rows = [
+        ("Ventas netas (USD)", f"${net_sales:,.2f}", True),
+        ("Devoluciones (USD)", f"${refunds:,.2f}", False),
+        ("Cobros de crédito (USD)", f"${collected:,.2f}", False),
+        ("Base imponible (USD)", f"${float(totals.get('total_sales_usd', 0) or 0) - float(totals.get('total_iva_usd', 0) or 0) - float(totals.get('total_igtf_usd', 0) or 0):,.2f}", False),
+        ("IVA (USD)", f"${float(totals.get('total_iva_usd', 0) or 0):,.2f}", False),
+        ("IGTF (USD)", f"${float(totals.get('total_igtf_usd', 0) or 0):,.2f}", False),
+        ("Tickets", str(int(totals.get("ticket_count", 0) or 0)), False),
+        ("Tasa BCV", f"{rate:,.2f}", False),
+    ]
+
+    scope_lines = []
+    for row in scope_summary or []:
+        scope_lines.append(
+            f"{row.get('label', row.get('key', ''))}: "
+            f"${float(row.get('net_sales_usd', 0) or 0):,.2f} "
+            f"({int(row.get('tickets', 0) or 0)} fact.)"
+        )
+
+    build_a4_document(
+        pdf_path=pdf_path,
+        title="RESUMEN DE CAJA",
+        doc_no=f"Nro: R-{getattr(record, 'id', '-')}",
+        meta_lines=[
+            f"Apertura: {getattr(record, 'opened_at', None) or '-'}",
+            f"Estado: {getattr(record, 'status', '-')}",
+            f"Operador: {getattr(record, 'operator', '-')}",
+            "Documento interno — totales de caja",
+        ],
+        company=company_dict,
+        left_title="EMPRESA",
+        left_lines=[
+            f"RIF: {company_dict['rif'] or '-'}",
+            f"Dirección: {company_dict['address'] or '-'}",
+            f"Teléfono: {company_dict['phone'] or '-'}",
+            f"Despachado por: {operator_label}",
+        ],
+        right_title="TOTALES",
+        right_lines=[
+            f"Ventas netas: ${net_sales:,.2f}",
+            f"Devoluciones: ${refunds:,.2f}",
+            f"Tickets: {int(totals.get('ticket_count', 0) or 0)}",
+            f"Tasa BCV: {rate:,.2f}",
+        ],
+        columns=CASH_CLOSE_SUMMARY_COLUMNS,
+        rows=rows,
+        totals=totals_rows,
+        notes=("SUBTOTALES POR MÓDULO", scope_lines or ["Sin movimientos"]),
+        signatures=["Contado por", "Revisado por"],
+        footer_note="Resumen de caja — generado por NOVA POS",
     )
 
 
@@ -993,7 +1089,7 @@ def build_daily_close_pdf(
             ],
         ),
         signatures=["Contado por", "Revisado por", "Aprobado por"],
-        footer_note="Documento de control interno — generado por TOS ERP",
+        footer_note="Documento de control interno — generado por NOVA POS",
     )
 
 
@@ -1178,7 +1274,7 @@ def build_payroll_pdf(
             ],
         ),
         signatures=["Preparado por", "Revisado por", "Recibido por"],
-        footer_note="Documento de control interno — generado por TOS ERP",
+        footer_note="Documento de control interno — generado por NOVA POS",
     )
 
 
@@ -1348,14 +1444,14 @@ def build_payroll_slip_pdf(
 
     c = _canvas.Canvas(pdf_path, pagesize=A4)
     c.setTitle(f"Recibo de pago {worker} {period_label}")
-    c.setAuthor(company.get("name") or "TOS ERP")
+    c.setAuthor(company.get("name") or "NOVA POS")
     c.setSubject("Recibo de pago A4 — original y copia")
     c.setFont(FONT_FAMILY, 7)
 
     def draw_copy(base_y: float, top: float, copy_label: str, rows, full_page: bool):
         left = 10 * mm
         content_w = PAGE_W - 20 * mm
-        company_name = company.get("name") or "TOS ERP"
+        company_name = company.get("name") or "NOVA POS"
         c.setFont(f"{FONT_FAMILY}-Bold", 12)
         c.setFillColor(INK)
         c.drawString(left, top - 7 * mm, _slip_fit(c, company_name, f"{FONT_FAMILY}-Bold", 12, 105 * mm))
@@ -1494,10 +1590,10 @@ def build_payroll_slip_pdf(
             note = (
                 "Base legal congelada al crear el período. Esta versión no calcula ISLR; "
                 "LOPCYMAT se incluye solo si la tasa está configurada. "
-                "Confirmar con el contador antes de presentar. Documento generado por TOS ERP."
+                "Confirmar con el contador antes de presentar. Documento generado por NOVA POS."
             )
         else:
-            note = "Documento de control interno generado por TOS ERP."
+            note = "Documento de control interno generado por NOVA POS."
         c.setFont(FONT_FAMILY, 6)
         c.setFillColor(MUTED)
         c.drawString(left, base_y + 9 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
@@ -1590,7 +1686,7 @@ def build_payroll_slip_80mm_pdf(
     page_w = 80 * mm
     c = _canvas.Canvas(pdf_path, pagesize=(page_w, page_h))
     c.setTitle(f"Recibo 80mm {getattr(item, 'employee_code', '-')} {getattr(period, 'period_start', '-')}")
-    c.setAuthor(company.get("name") or "TOS ERP")
+    c.setAuthor(company.get("name") or "NOVA POS")
 
     left = 4 * mm
     right = page_w - 4 * mm
@@ -1614,7 +1710,7 @@ def build_payroll_slip_80mm_pdf(
         c.line(left, y, right, y)
         y -= gap
 
-    company_name = company.get("name") or "TOS ERP"
+    company_name = company.get("name") or "NOVA POS"
     for line in _slip_wrap(c, company_name, f"{FONT_FAMILY}-Bold", 8.5, width, max_lines=2):
         text(line, size=8.5, bold=True, gap=4.8 * mm)
     text(f"RIF: {company.get('rif') or '-'}", size=6, color=INK_SOFT, gap=4.6 * mm)
@@ -1808,6 +1904,6 @@ def build_shift_flow_pdf(
             ],
         ),
         signatures=["Contado por", "Revisado por"],
-        footer_note="Documento de control interno — generado por TOS ERP",
+        footer_note="Documento de control interno — generado por NOVA POS",
         rows_per_page=26,
     )

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.models import Order, _VENEZUELA_TZ
+from tests.shift_helpers import open_cash_shift
 
 
 def _now_ve() -> datetime:
@@ -35,8 +36,7 @@ def _order(order_no: str, shift_id, created_at: datetime, total: float = 100.0) 
 
 
 def _open_and_close(client: TestClient, session: Session, sale=None, actual: float = 100.0):
-    opened = client.get("/api/pos/cash-close").json()
-    shift_id = opened["shift"]["id"]
+    shift_id = open_cash_shift(client)["shift"]["id"]
     if sale is not None:
         session.add(sale(shift_id))
         session.commit()
@@ -105,8 +105,7 @@ def test_audit_flags_sale_attached_after_close_boundary(
 
 
 def test_audit_flags_window_only_sale_without_shift(client: TestClient, session: Session):
-    opened = client.get("/api/pos/cash-close").json()
-    shift_id = opened["shift"]["id"]
+    shift_id = open_cash_shift(client)["shift"]["id"]
     session.add(_order("TK-AUD-0004", shift_id, _now_ve(), total=100.0))
     # 没挂班次的单，只能靠时间窗兜底计入；审计要把这类历史口径点出来。
     session.add(_order("TK-AUD-0005", None, _now_ve(), total=50.0))
@@ -134,8 +133,7 @@ def test_audit_flags_window_only_sale_without_shift(client: TestClient, session:
 
 
 def test_audit_open_shift_has_no_actual(client: TestClient, session: Session):
-    opened = client.get("/api/pos/cash-close").json()
-    shift_id = opened["shift"]["id"]
+    shift_id = open_cash_shift(client)["shift"]["id"]
     session.add(_order("TK-AUD-0006", shift_id, _now_ve(), total=30.0))
     session.commit()
 

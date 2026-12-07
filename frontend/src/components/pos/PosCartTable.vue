@@ -12,7 +12,7 @@
     <table
       data-testid="cart-table"
       class="w-full text-left border-collapse table-fixed"
-      style="min-width: 1200px"
+      style="min-width: 1320px"
     >
       <thead class="sticky top-0 bg-surface-muted z-20">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider h-[40px]">
@@ -25,6 +25,7 @@
           <th class="w-[145px] px-2 text-center">
             <span class="inline-flex items-center justify-center gap-1">{{ $tv('Precio') }}<span class="pos-keycap rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F4</span></span>
           </th>
+          <th class="w-[112px] px-2 text-center">{{ $tv('Tarifa') }}</th>
           <th class="w-[175px] px-3 text-right">{{ $tv('Subtotal') }}</th>
           <th class="w-[48px] px-1 text-center">
             <span class="sr-only">{{ $tv('Acciones') }}</span>
@@ -175,6 +176,24 @@
             <span v-else class="font-mono text-sm text-muted/60">0</span>
           </td>
 
+          <td class="px-1 text-center">
+            <div v-if="row.oem" class="relative">
+              <select
+                v-model="row.price_tier"
+                :data-testid="`pos-line-tier-${index}`"
+                @focusin="emitSelect(row)"
+                @change="applyRowTier(row)"
+                class="cell-input w-full bg-transparent border-0 text-center font-bold text-[11px] text-primary outline-none cursor-pointer appearance-none pr-4"
+              >
+                <option v-for="tier in PRICE_TIERS" :key="tier" :value="tier" class="bg-surface text-primary">
+                  {{ tier }}
+                </option>
+              </select>
+              <ChevronDown :size="12" class="absolute right-0 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+            </div>
+            <span v-else class="text-xs text-muted/50">–</span>
+          </td>
+
           <td class="px-3 text-right">
             <span
               v-if="row.oem"
@@ -257,7 +276,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronDown, Search, Trash2 } from "lucide-vue-next";
 import { formatBs, formatMoney, formatNumber } from "../../utils/money";
-import { pickPrice } from "../../utils/pricing";
+import { pickPrice, normalizeTier, PRICE_TIERS } from "../../utils/pricing";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { lineAmountCents } from "../../utils/pos/calc";
 
@@ -345,6 +364,7 @@ const rowFromItem = (item) => ({
   _descQuery: "",
   quantity: Math.max(1, Math.trunc(Number(item.quantity) || 1)),
   price: Number(item.price) || 0,
+  price_tier: normalizeTier(item.price_tier || props.clientType),
   discount_percent: Number(item.discount_percent) || 0,
 });
 
@@ -485,7 +505,7 @@ const cartSignature = computed(() =>
   (props.cartItems || [])
     .map(
       (item) =>
-        `${item.id ?? ""}|${item.oem}|${item.brand || ""}|${item.quantity}|${item.price}|${item.unit_code}|${item.base_quantity}|${item.discount_percent}`,
+        `${item.id ?? ""}|${item.oem}|${item.brand || ""}|${item.quantity}|${item.price}|${item.unit_code}|${item.base_quantity}|${item.discount_percent}|${item.price_tier || ""}`,
     )
     .join(";"),
 );
@@ -1008,6 +1028,27 @@ const changeUnit = (row) => {
       : Number(row.packaging_price || 0);
   commitRow(row);
   focusCellByRow(row, "price");
+};
+
+// 收银手选价格档：标记本行为手动档，按档位重算基础价/箱价与当前行价
+const applyRowTier = (row) => {
+  if (!row || !row.oem) return;
+  row.tier_manual = true;
+  const part = (props.partsList || []).find(
+    (candidate) =>
+      candidate.oem === row.oem &&
+      (candidate.brand || "GENERAL") === (row.brand || "GENERAL"),
+  );
+  if (part) {
+    const basePrice = Number(pickPrice(part, row.price_tier) || 0);
+    const packagingQty = Math.max(1, Number(row.packaging_qty) || 1);
+    row.base_price = basePrice;
+    row.packaging_qty = packagingQty;
+    row.packaging_price = basePrice * packagingQty;
+    row.price =
+      (row.unit_code || "base") === "base" ? basePrice : row.packaging_price;
+  }
+  commitRow(row);
 };
 
 const clearRow = (row) => {

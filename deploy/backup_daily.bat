@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM  TOS ERP - Daily Backup (PostgreSQL dump + zip)
+REM  NOVA POS - Daily Backup (PostgreSQL dump + zip)
 REM  Called by Windows Task Scheduler at 03:00 daily.
 REM  No admin required.
 REM ============================================================
@@ -8,7 +8,7 @@ chcp 65001 >nul 2>&1
 setlocal enabledelayedexpansion
 
 set "SCRIPT_DIR=%~dp0"
-set "INSTALL_DIR=C:\TOS-ERP"
+set "INSTALL_DIR=C:\NovaPOS"
 set "BACKUP_DIR=%INSTALL_DIR%\backups"
 set "LOG_DIR=%INSTALL_DIR%\logs"
 set "LOG_FILE=%LOG_DIR%\backup.log"

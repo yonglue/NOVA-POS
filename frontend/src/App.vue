@@ -115,16 +115,40 @@
               </div>
             </div>
 
-            <!-- 5. 退出登录按钮 -->
-            <AppButton
-              variant="danger"
-              size="sm"
-              icon-only
-              class="!h-10 !w-10"
-              :icon="LogOut"
-              :tooltip="$tv('Cerrar Sesión')"
-              @click="handleLogout"
-            />
+            <!-- 5. 右上角菜单：退出登录 / 退出软件（桌面版） -->
+            <div class="relative">
+              <AppButton
+                variant="secondary"
+                size="sm"
+                icon-only
+                class="!h-10 !w-10"
+                :icon="MoreVertical"
+                :tooltip="$tv('Menú')"
+                @click.stop="appMenuOpen = !appMenuOpen"
+              />
+              <div
+                v-if="appMenuOpen"
+                class="absolute right-0 top-12 z-50 w-52 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lg"
+              >
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-semibold text-secondary transition-colors hover:bg-surface-raised"
+                  @click="onMenuLogout"
+                >
+                  <LogOut :size="15" />
+                  {{ $tv('Cerrar Sesión') }}
+                </button>
+                <button
+                  v-if="canQuitApp"
+                  type="button"
+                  class="flex w-full items-center gap-2.5 border-t border-line px-3.5 py-2.5 text-left text-[13px] font-semibold text-danger transition-colors hover:bg-danger/10"
+                  @click="onMenuQuit"
+                >
+                  <Power :size="15" />
+                  {{ $tv('Salir de la aplicación') }}
+                </button>
+              </div>
+            </div>
 
             <!-- 6. 离线状态指示器 -->
             <OfflineIndicator />
@@ -141,11 +165,10 @@
 
         <main
           ref="mainScrollRef"
-          :key="currentLang"
           class="flex-1 overflow-y-auto"
           @scroll="handleScroll"
         >
-          <div class="w-full p-4 md:p-6 xl:p-8 pb-24 space-y-6">
+          <div class="w-full p-4 md:p-5 xl:p-6 pb-24 space-y-5">
           <DashboardView
             v-if="activeTab === 'dashboard' && hasPermission('financial:view')"
             :stats="stats"
@@ -389,6 +412,14 @@
 
       <div class="p-6">
         <form @submit.prevent="handleAddTx" class="space-y-4">
+          <BaseSelect
+            v-model="newTx.type"
+            :label="$tv('Tipo')"
+            :options="[
+              { value: 'OUT', label: $tv('Salida de mercancía') },
+              { value: 'IN', label: $tv('Entrada de mercancía') },
+            ]"
+          />
           <BaseInput
             v-model="newTx.part_oem"
             :label="tExt.labelOemNo"
@@ -447,9 +478,10 @@
               v-model="newClient.client_type"
               :label="t.clients.colType"
               :options="[
-                { label: tExt.optRegular, value: 'Regular' },
-                { label: tExt.optMayorista, value: 'Mayorista' },
-                { label: tExt.optEspecial, value: 'Especial' },
+                { label: 'Normal', value: 'Normal' },
+                { label: 'Mayor 1', value: 'Mayor 1' },
+                { label: 'Mayor 2', value: 'Mayor 2' },
+                { label: 'Mayor 3', value: 'Mayor 3' },
               ]"
             />
             <BaseInput
@@ -598,28 +630,28 @@ const pageTitles = {
   receivables: { title: 'Cobros' },
   pos: { title: 'Ventas' },
   pos_mayor: { title: 'Mayor' },
-  fiscal: { title: 'Facturación' },
-  cash_register: { title: 'Cierre de Caja' },
+  fiscal: { title: 'Facturación fiscal' },
+  cash_register: { title: 'Cierre de caja' },
   audit_logs: { title: 'Auditoría' },
   backup: { title: 'Sistema' },
   payroll: { title: 'Nómina' },
-  quotations: { title: 'Cotizaciones' }
+  quotations: { title: 'Presupuestos' }
 }
 const currentPageMeta = computed(() => {
   if (activeTab.value === "fiscal") {
-    return localize({ title: "Facturación" });
+    return localize({ title: "Facturación fiscal" });
   }
   if ((activeTab.value === "pos" || activeTab.value === "pos_mayor") && fiscalModeEnabled.value) {
     return localize({ title: "Presupuestos" });
   }
-  return localize(pageTitles[activeTab.value] || { title: "TOS ERP" });
+  return localize(pageTitles[activeTab.value] || { title: "NOVA POS" });
 });
 
 import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
 
 
-import { ArrowUp, FileText, Landmark, LogOut, Plus, ShieldAlert, XCircle } from "lucide-vue-next";
+import { ArrowUp, FileText, Landmark, LogOut, MoreVertical, Plus, Power, ShieldAlert, XCircle } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
 import AppButton from "./components/ui/AppButton.vue";
@@ -642,8 +674,45 @@ const isMobile = ref(isMobileLayout());
 const updateIsMobile = () => {
   isMobile.value = isMobileLayout();
 };
-onMounted(() => window.addEventListener("resize", updateIsMobile));
-onUnmounted(() => window.removeEventListener("resize", updateIsMobile));
+onMounted(() => {
+  window.addEventListener("resize", updateIsMobile);
+  // 桌面桥可能比首帧晚注入：注入后再算一次，避免桌面壳被误判成移动端
+  window.addEventListener("pywebviewready", updateIsMobile);
+});
+onUnmounted(() => {
+  window.removeEventListener("resize", updateIsMobile);
+  window.removeEventListener("pywebviewready", updateIsMobile);
+});
+
+/* 右上角菜单：退出软件只在桌面窗口（pywebview 注入 window.pywebview）时出现 */
+const appMenuOpen = ref(false);
+const canQuitApp = ref(false);
+const closeAppMenu = () => {
+  appMenuOpen.value = false;
+};
+const onMenuLogout = () => {
+  closeAppMenu();
+  handleLogout();
+};
+const onMenuQuit = async () => {
+  closeAppMenu();
+  try {
+    await window.pywebview?.api?.quit_app();
+  } catch (e) {
+    window.close();
+  }
+};
+onMounted(() => {
+  // pywebview 的桥可能比首帧晚注入，探测三次足够覆盖
+  const probe = () => {
+    canQuitApp.value = Boolean(window.pywebview?.api?.quit_app);
+  };
+  probe();
+  setTimeout(probe, 800);
+  setTimeout(probe, 2500);
+  document.addEventListener("click", closeAppMenu);
+});
+onUnmounted(() => document.removeEventListener("click", closeAppMenu));
 
 const CashRegisterView = defineAsyncComponent(
   () => import("./components/CashRegisterView.vue"),
@@ -971,7 +1040,7 @@ const tExt = computed(() => {
     noPermissionMsg2:
       ") no tiene permiso de acceso. Redirigiendo a su área de trabajo.",
     goToWorkspace: "Ir a mi área de trabajo",
-    dialogAddPartTitle: "Registrar Nuevo Producto",
+    dialogAddPartTitle: "Registrar Nuevo producto",
     placeholderOem: "Ej: ABC-12345",
     placeholderName: "Ej: Producto de ejemplo",
     placeholderCategory: "Categoría A / Categoría B",
@@ -1148,13 +1217,44 @@ const confirmDeleteQuotation = async () => {
   }
 };
 
+// 桌面窗口：登录页只有一张卡片那么大，登录成功后再铺满屏幕。
+// 桌面桥的 api 是 pywebview 注入完成后才有的；直接 ?. 调用会在注入前
+// 静默失效（build.4 就是登录后没铺满）。这里按 100ms 轮询等它就绪。
+const callDesktopApi = async (name) => {
+  for (let i = 0; i < 40; i += 1) {
+    const api = window.pywebview?.api;
+    if (api && typeof api[name] === "function") {
+      try {
+        await api[name]();
+      } catch (e) {
+        // 忽略单次失败，窗口尺寸不是关键路径
+      }
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
+};
+
+const maximizeDesktopWindow = () => callDesktopApi("maximize_window");
+
+// 退出登录：桌面窗口收回登录卡片大小，否则登录页会摊在一整块大屏上
+const restoreLoginWindow = () => callDesktopApi("restore_login_window");
+
+// 刷新页面时可能已经是登录态，watch 不会触发，这里补一次
+onMounted(() => {
+  if (isLoggedIn.value) maximizeDesktopWindow();
+});
+
 watch(isLoggedIn, (newVal) => {
   if (newVal) {
+    maximizeDesktopWindow();
     loadFiscalMode();
     activeTab.value = getDefaultAllowedTab();
     refreshAll();
   } else {
     activeTab.value = "dashboard";
+    restoreLoginWindow();
   }
 });
 

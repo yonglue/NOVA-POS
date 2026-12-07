@@ -42,7 +42,7 @@
       </div>
 
       <div>
-        <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar Nueva Contraseña") }}</label>
+        <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar nueva contraseña") }}</label>
         <div class="relative">
           <KeyRound :size="14" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input

@@ -99,14 +99,14 @@ SCOPE_NOTES = {
         "en": "Current inventory snapshot: date range does not change stock or valuation.",
     },
     "clients": {
-        "es": "Saldos actuales de clientes: el rango de fechas no altera la deuda.",
-        "zh": "客户当前余额快照：日期范围不影响欠款。",
-        "en": "Current client balances: date range does not change debt.",
+        "es": "La deuda es el saldo en vivo de hoy, no el saldo al cierre del período: el rango de fechas no la altera. Toca una fila para ver el estado de cuenta.",
+        "zh": "欠款是当前实时余额，不是期末余额，日期范围不影响它。点任意一行可看客户对账单。",
+        "en": "Debt is today's live balance, not the balance at period end: the date range does not change it. Tap a row to open the statement.",
     },
     "suppliers": {
-        "es": "Saldos actuales de proveedores: el rango de fechas no altera la deuda.",
-        "zh": "供应商当前余额快照：日期范围不影响欠款。",
-        "en": "Current supplier balances: date range does not change debt.",
+        "es": "La deuda es el saldo en vivo de hoy, no el saldo al cierre del período: el rango de fechas no la altera. Toca una fila para ver los documentos pendientes.",
+        "zh": "欠款是当前实时余额，不是期末余额，日期范围不影响它。点任意一行可看未付单据。",
+        "en": "Debt is today's live balance, not the balance at period end: the date range does not change it. Tap a row to open pending documents.",
     },
 }
 
@@ -145,10 +145,14 @@ PAYMENT_METHOD = {
 }
 
 CLIENT_TYPE = {
-    "Regular": {"es": "Regular", "zh": "零售", "en": "Regular"},
-    "Mayorista": {"es": "Mayorista", "zh": "批发", "en": "Wholesale"},
-    "Especial": {"es": "Especial", "zh": "特价", "en": "Special"},
-    "Taller": {"es": "Especial", "zh": "特价", "en": "Special"},
+    "Normal": {"es": "Normal", "zh": "正常", "en": "Normal"},
+    "Regular": {"es": "Normal", "zh": "正常", "en": "Normal"},
+    "Mayor 1": {"es": "Mayor 1", "zh": "批发 1", "en": "Wholesale 1"},
+    "Mayorista": {"es": "Mayor 1", "zh": "批发 1", "en": "Wholesale 1"},
+    "Mayor 2": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
+    "Especial": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
+    "Taller": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
+    "Mayor 3": {"es": "Mayor 3", "zh": "批发 3", "en": "Wholesale 3"},
 }
 
 
@@ -581,7 +585,7 @@ def collect_section(
             select(
                 func.coalesce(func.sum(Product.stock * Product.cost_price), 0.0),
                 func.coalesce(func.sum(Product.stock * Product.price), 0.0),
-            )
+            ).where(Product.is_active == True)  # noqa: E712
         ).one()
         low_stock = int(
             session.exec(
@@ -791,7 +795,7 @@ def collect_section(
                 "client_code": client.client_code or "",
                 "name": client.name,
                 "phone": client.phone or "",
-                "client_type": client.client_type or "Regular",
+                "client_type": client.client_type or "Normal",
                 "debt": round(debt, 2),
                 "credit_limit": round(limit, 2),
                 "payment_terms": int(client.payment_terms or 0),
@@ -853,7 +857,11 @@ def collect_section(
     elif section == "expenses":
         expenses = session.exec(
             select(Expense)
-            .where(Expense.expense_date >= start.isoformat(), Expense.expense_date <= end.isoformat())
+            .where(
+                Expense.expense_date >= start.isoformat(),
+                Expense.expense_date <= end.isoformat(),
+                Expense.voided_at.is_(None),
+            )
             .order_by(Expense.expense_date.desc())
         ).all()
         for expense in expenses:

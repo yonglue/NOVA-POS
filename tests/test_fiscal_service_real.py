@@ -1,5 +1,6 @@
 """真实驱动接入服务层的状态机测试：不碰串口，用假驱动验证落库。"""
 
+import pytest
 from datetime import datetime
 
 from fastapi.testclient import TestClient
@@ -177,3 +178,16 @@ def test_factory_builds_hka_driver_with_serial_port():
         assert driver.allow_z is False
     finally:
         driver.close()
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

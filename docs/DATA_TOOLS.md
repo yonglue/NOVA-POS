@@ -34,8 +34,16 @@ cd /Users/elias/tos-erp
 | 清业务数据 | `python -m scripts.db_data clear --scope business --yes` | 处理当前 44 张业务表；保留与税控数据外键连通的行 | 管理员、员工、系统设置、分类、单位、税控及关联行 |
 | 出厂清理 | `python -m scripts.db_data clear --scope factory --yes` | 处理当前 49 张候选表；保留与税控数据外键连通的行 | 税控及关联行 |
 | 出厂清理 + 文件 | `python -m scripts.db_data clear --scope factory --purge-files --yes` | 同上 + `backups/`、`uploads/` 文件 | 税控及关联行 |
+| **彻底重置**（2026-12-05 新增） | `python -m scripts.db_data clear --scope hard --purge-files --yes` | **全部 54 张应用表**，含 5 张税控表；并写 `instance/setup_required` 标记 | 只保留 `alembic_version` |
 | 注入标准数据 | `python -m scripts.db_data seed --profile standard --yes` | 清理未关联业务行后生成；若存在关联业务行则拒绝 | 配置/身份表、税控及关联行 |
 | 注入海量数据 | `python -m scripts.db_data seed --profile huge --yes` | 清理未关联业务行后生成；若存在关联业务行则拒绝 | 配置/身份表、税控及关联行 |
+
+### hard scope 的边界（2026-12-05）
+
+- **会删税控表**：`fiscal_document`、`fiscal_document_line`、`fiscal_event`、`fiscal_terminal`、`fiscal_z_report` 全部清空。这是 SENIAT 法定凭证，**只允许在开发机或出货前演示机上用**，客户机一旦开过真票就禁止。
+- **会写 `instance/setup_required`**：后端启动看到这个文件就不再按 `.env` 的 `TK_ADMIN_PASSWORD` 自动建管理员，浏览器因此能进首次 Setup。Setup 成功后 `POST /api/auth/setup` 会删掉它。
+- **不动 `alembic_version`**：清完仍是 head，换库重建才需要重跑迁移。
+- 命令：`python scripts/factory_reset.py --hard --yes [--keep-files]`，交互确认要求输入 `HARD RESET`（不是 `RESET`）。
 
 记住两点：
 

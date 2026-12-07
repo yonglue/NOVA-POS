@@ -1,36 +1,30 @@
 <!-- src/components/DashboardView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 欢迎横幅 (恢复经典的蓝紫渐变，与系统主色调完美统一) -->
     <div
       class="bg-gradient-to-r from-accent to-accent-hover rounded-xl px-5 py-4 sm:px-6 sm:py-5 text-white shadow-sm border flex flex-col justify-center transition-colors"
     >
       <div class="relative z-10 flex w-full flex-col justify-center items-start">
         <div class="space-y-1">
-          <h1 class="text-[20px] sm:text-[22px] font-extrabold text-white tracking-tight">{{ $tv('¡Bienvenido a TOS ERP!') }}</h1>
+          <h1 class="text-[20px] sm:text-[22px] font-extrabold text-white tracking-tight">{{ $tv('¡Bienvenido a NOVA POS!') }}</h1>
           <p class="text-white/90 text-sm font-medium mt-0.5">{{ $tv('Gestión inteligente para tu negocio. Resumen del día:') }} {{ new Date().toLocaleDateString(currentLang === 'zh' ? 'zh-CN' : currentLang === 'en' ? 'en-US' : 'es-VE', { timeZone: 'America/Caracas', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }}</p>
         </div>
       </div>
     </div>
 
-    <!-- 周期摘要标题 + 全站统一日期控件 -->
+    <!-- 今日摘要标题：首页不放日期选择器，统计口径固定为今天 -->
     <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
       <div>
         <h2 class="erp-section-title">{{ tExt.periodTitle }}</h2>
         <p class="text-xs text-muted font-medium mt-1">
-          <span class="font-mono">{{ summary.days }}</span> {{ tExt.daysUnit }}
-          <span class="mx-1 text-muted/60">·</span>
+          <template v-if="summary.days > 1">
+            <span class="font-mono">{{ summary.days }}</span> {{ tExt.daysUnit }}
+            <span class="mx-1 text-muted/60">·</span>
+          </template>
           {{ tExt.periodHint }}
         </p>
       </div>
-      <BaseDateRange
-        v-model:start-date="trendStart"
-        v-model:end-date="trendEnd"
-        test-id="dashboard-date-range"
-        :clearable="false"
-        :include-all="false"
-        @change="onPeriodChange"
-      />
     </div>
 
     <!-- 周期核心指标 -->
@@ -112,6 +106,7 @@
           <TrendingUp :size="16" class="text-accent dark:text-accent" />
           {{ tExt.chartTitle }}
         </h3>
+        <span class="text-[11px] text-muted font-mono">{{ tExt.chartRange }}</span>
       </div>
       <div class="h-72 w-full">
         <TrendChart :dates="chartData.dates" :amounts="chartData.amounts" />
@@ -147,7 +142,6 @@ import { usePermissions } from "../composables/usePermissions";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import TrendChart from "./TrendChart.vue";
-import BaseDateRange from "./ui/BaseDateRange.vue";
 
 const { t } = useI18n();
 
@@ -188,8 +182,15 @@ const _addDays = (iso, delta) => {
   d.setUTCDate(d.getUTCDate() + delta);
   return d.toISOString().slice(0, 10);
 };
-const trendStart = ref(_addDays(_todayVE(), -6));
-const trendEnd = ref(_todayVE());
+// 首页 KPI 固定看今天：一进来就该是当日经营结果，不让人先选日期。
+// 趋势图保留近 7 天作为走势背景，标题里单独标明，不混入今日 KPI。
+const DASHBOARD_PERIOD_DAYS = 1;
+const TREND_PERIOD_DAYS = 7;
+const todayIso = _todayVE();
+const summaryStart = ref(_addDays(todayIso, -(DASHBOARD_PERIOD_DAYS - 1)));
+const summaryEnd = ref(todayIso);
+const trendStart = ref(_addDays(todayIso, -(TREND_PERIOD_DAYS - 1)));
+const trendEnd = ref(todayIso);
 const chartData = ref({ dates: [], amounts: [] });
 const trendLoading = ref(false);
 
@@ -227,8 +228,8 @@ onMounted(() => {
 const loadSummary = async () => {
   try {
     const params = new URLSearchParams();
-    if (trendStart.value) params.set("start_date", trendStart.value);
-    if (trendEnd.value) params.set("end_date", trendEnd.value);
+    if (summaryStart.value) params.set("start_date", summaryStart.value);
+    if (summaryEnd.value) params.set("end_date", summaryEnd.value);
     const res = await apiFetch(`/api/reports/dashboard-summary?${params.toString()}`);
     if (res.ok) {
       summary.value = await res.json();
@@ -236,11 +237,6 @@ const loadSummary = async () => {
   } catch (e) {
     console.error("加载周期汇总失败:", e);
   }
-};
-
-const onPeriodChange = () => {
-  loadSummary();
-  loadTrend();
 };
 
 const formatDelta = (value) => {
@@ -343,20 +339,21 @@ const tExt = computed(() => {
   return localize({
     itemsUnit: "ítems",
     chartTitle: "Tendencia de Ventas",
-    periodTitle: "Resumen del Periodo",
-    periodHint: "datos del periodo seleccionado",
+    periodTitle: "Hoy",
+    periodHint: "ventas, cobros y margen del día",
     daysUnit: "días",
+    chartRange: "Últimos 7 días",
     salesPeriod: "Ventas Netas",
     profitPeriod: "Beneficio Bruto",
     receivablePeriod: "Cuentas por Cobrar",
     overdueClientsUnit: "clientes con saldo",
     ordersPeriod: "Pedidos",
-    ordersSub: "completados en el periodo",
+    ordersSub: "completados hoy",
     avgTicketPeriod: "Ticket Promedio",
     avgTicketSub: "por pedido completado",
     margin: "margen s/ costo",
     collected: "Cobrado",
-    vsPrev: "vs. periodo anterior",
+    vsPrev: "vs. día anterior",
     inventoryValue: "Valor del Inventario",
     skusLabel: "SKUs Activos",
     skusSub: "productos registrados",

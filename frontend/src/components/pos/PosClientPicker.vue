@@ -1,11 +1,12 @@
 <!-- src/components/pos/PosClientPicker.vue -->
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
-import { Building2, Plus, Search, User, XCircle } from "lucide-vue-next";
+import { Building2, Pencil, Plus, Search, User, XCircle } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { filterByFuzzySearch } from "../../utils/searchUtils";
 import { formatMoney } from "../../utils/money";
+import { normalizeTier } from "../../utils/pricing";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -13,12 +14,13 @@ const props = defineProps({
   selectedClient: { type: Object, default: null },
   selectedName: { type: String, default: "" },
   allowCreate: { type: Boolean, default: false },
+  allowEdit: { type: Boolean, default: false },
   allowWalkIn: { type: Boolean, default: true },
   createLabel: { type: String, default: "Crear este cliente" },
   notFoundLabel: { type: String, default: "" },
   searchClients: { type: Function, default: null },
 });
-const emit = defineEmits(["update:visible", "select", "clear", "create"]);
+const emit = defineEmits(["update:visible", "select", "clear", "create", "edit"]);
 
 const query = ref("");
 const selectedIndex = ref(0);
@@ -27,8 +29,7 @@ const remoteResults = ref([]);
 let remoteSearchTimer = null;
 let remoteSearchSeq = 0;
 
-const typeLabel = (type) =>
-  type === "Mayorista" ? "Mayorista" : "Normal";
+const typeLabel = (type) => normalizeTier(type);
 
 const selectedLabel = computed(
   () => props.selectedClient?.store_name || props.selectedClient?.name || props.selectedName || "",
@@ -82,6 +83,11 @@ const clearSelection = () => {
 const requestCreate = () => {
   emit("create", query.value.trim());
   close();
+};
+
+const requestEdit = (client) => {
+  if (!client) return;
+  emit("edit", client);
 };
 
 const handleKeydown = (e) => {
@@ -161,6 +167,7 @@ watch(query, (value) => {
             ref="inputRef"
             v-model="query"
             type="text"
+            data-autofocus
             :placeholder="$tv('Buscar por nombre, código o tienda…')"
             class="h-12 w-full rounded-xl border border-line bg-surface pl-11 pr-4 text-sm font-bold text-primary shadow-sm outline-none transition-all placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
             @keydown="handleKeydown"
@@ -253,6 +260,18 @@ watch(query, (value) => {
                 {{ formatMoney(c.debt || 0) }}
               </span>
             </div>
+            <AppButton
+              v-if="allowEdit"
+              variant="ghost"
+              size="sm"
+              class="shrink-0 text-muted hover:bg-accent/10 hover:text-accent"
+              :icon="Pencil"
+              :title="$tv('Editar datos del cliente')"
+              data-testid="pos-client-edit"
+              @click.stop="requestEdit(c)"
+            >
+              {{ $tv("Editar") }}
+            </AppButton>
             <AppButton variant="primary" size="sm" class="shrink-0" @click.stop="choose(c)">
               {{ selectedIndex === idx ? $tv("Enter") : $tv("Elegir") }}
             </AppButton>

@@ -21,11 +21,11 @@
         class="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
       >
         <img
-          src="/logo.svg"
-          alt="TOS ERP"
+          src="/brand/nova-app-icon.svg"
+          alt="NOVA POS"
           class="w-8 h-8 shrink-0 object-contain drop-shadow-sm"
         />
-        <span class="text-lg font-black text-primary leading-tight tracking-wide whitespace-nowrap">TOS ERP</span>
+        <span class="text-lg font-black text-primary leading-tight tracking-wide whitespace-nowrap">NOVA POS</span>
       </div>
 
       <!-- 折叠/展开按钮 (通过 isCollapsed 控制居中或靠右) -->
@@ -102,6 +102,7 @@ import { usePlugins } from "../composables/usePlugins";
 import { useFiscalMode } from "../composables/useFiscalMode";
 import { getDesktopTabGroups } from "../plugins/registry";
 import { expandLegacyPermissions } from "../utils/staffPermissions";
+import { isPosOnlyOperator } from "../utils/operatorScope";
 
 
 const props = defineProps({
@@ -206,29 +207,15 @@ const groupedMenuItems = computed(() => {
     currentUserObj.value?.permissions || [],
   );
 
-  // 收银员只能看到收银台：有 pos:access、却没有任何后台口径的人，
-  // 一律不显示 Inventario / Clientes / Reportes 这些后台入口。
-  const BACK_OFFICE_PERMS = [
-    "financial:view",
-    "settings:manage",
-    "users:manage",
-    "procurement:view",
-    "parts:manage",
-    "payroll:view",
-    "audit:view",
-  ];
-  const isPosOnlyOperator =
-    role !== "super_admin" &&
-    role !== "admin" &&
-    !userPerms.includes("*") &&
-    userPerms.includes("pos:access") &&
-    !BACK_OFFICE_PERMS.some((permission) => userPerms.includes(permission));
+  // 收银员只能看到收银台：判定统一走 utils/operatorScope，
+  // 移动端 tabs 共用同一套规则，避免窄窗里冒出桌面没有的后台入口。
+  const posOnly = isPosOnlyOperator(currentUserObj.value);
 
   return groups
     .map((group) => {
       const filteredItems = group.items.filter((item) => {
         if (item.plugin && !isPluginEnabled(item.plugin)) return false;
-        if (item.backOffice && isPosOnlyOperator) return false;
+        if (item.backOffice && posOnly) return false;
         // 审计仅超级管理员可见；不能走 permission 通配符把 admin 放进来。
         if (item.key === "audit_logs" && role !== "super_admin") return false;
         if (

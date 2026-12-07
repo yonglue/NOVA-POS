@@ -1,6 +1,6 @@
 <!-- src/components/FinancialView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 顶部标题与导出按钮 -->
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="min-w-0">
@@ -35,7 +35,7 @@
         </div>
         <div class="mt-auto pt-4">
           <div class="erp-kpi font-mono text-accent">{{ formatMoney(analytics.total_revenue_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_revenue_usd * bcvRate) }}</p>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_revenue_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
 
@@ -46,7 +46,7 @@
         </div>
         <div class="mt-auto pt-4">
           <div class="erp-kpi font-mono text-primary">{{ formatMoney(analytics.total_cost_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_cost_usd * bcvRate) }}</p>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_cost_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
 
@@ -57,7 +57,7 @@
         </div>
         <div class="mt-auto pt-4">
           <div data-testid="total-expenses" class="erp-kpi font-mono text-danger">{{ formatMoney(analytics.total_expenses_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }}</p>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
 
@@ -68,7 +68,7 @@
         </div>
         <div class="mt-auto pt-4">
           <div data-testid="total-payroll" class="erp-kpi font-mono text-accent">{{ formatMoney(analytics.total_payroll_cost_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_payroll_cost_usd * bcvRate) }}</p>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_payroll_cost_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
 
@@ -79,7 +79,7 @@
         </div>
         <div class="mt-auto pt-4">
           <div class="erp-kpi font-mono text-warning">{{ formatMoney(analytics.total_debt_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_debt_usd * bcvRate) }}</p>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_debt_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
 
@@ -90,7 +90,7 @@
         </div>
         <div class="mt-auto pt-4">
           <div class="erp-kpi font-mono" :class="analytics.net_profit_usd >= 0 ? 'text-success' : 'text-danger'">{{ formatMoney(analytics.net_profit_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.net_profit_usd * bcvRate) }}</p>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.net_profit_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
     </div>
@@ -120,11 +120,6 @@
           <h3 class="erp-card-title flex items-center gap-2">
             <span></span> {{ tExt.paymentBreakdown }}
           </h3>
-          <span
-            class="text-xs bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent border px-3 py-1 rounded-xl font-mono font-bold shadow-2xs"
-          >
-            BCV: {{ formatNumber(bcvRate, 4) }}
-          </span>
         </div>
         <div v-if="hasPaymentData" ref="pieChartRef" class="w-full h-72"></div>
         <div v-if="!hasPaymentData" class="flex h-72 items-center justify-center">
@@ -217,12 +212,11 @@
 import * as echarts from "echarts/core";
 import { BarChart, LineChart, PieChart } from "echarts/charts";
 import { TitleComponent, TooltipComponent, GridComponent, LegendComponent } from "echarts/components";
-import { LabelLayout, UniversalTransition } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 echarts.use([
   BarChart, LineChart, PieChart, 
   TitleComponent, TooltipComponent, GridComponent, LegendComponent, 
-  LabelLayout, UniversalTransition, CanvasRenderer
+  CanvasRenderer
 ]);
 
 
@@ -321,7 +315,7 @@ const tExt = computed(() => {
     coreMetrics: "【Indicadores Financieros】",
     dailyDetails: "【Detalle Diario de Ganancias】",
     profitUsd: "Ganancia (USD)",
-    profitBs: "Ganancia (Bs.)",
+    profitBs: "Ganancia (Bs)",
   });
 });
 

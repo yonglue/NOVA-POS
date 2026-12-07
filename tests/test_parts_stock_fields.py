@@ -1,0 +1,81 @@
+"""商品补货线与最大库存：创建、更新、区间校验。"""
+
+from sqlmodel import select
+
+from app.models import Product
+
+
+def _create_payload(**overrides):
+    payload = {
+        "oem": "STK-1", "name": "Producto Stock", "brand": "GENERAL",
+        "category": "Test", "stock": 0, "price": "10.00", "cost_price": "5.00",
+        "tax_rate": "0.16", "bin_location": "", "cross_references": "",
+        "base_unit": "Unidad", "packaging_unit": "Unidad", "packaging_qty": 1,
+        "min_stock": 5, "max_stock": 50,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_create_part_with_stock_range(client, session):
+    res = client.post("/api/parts/json", json=_create_payload())
+    assert res.status_code == 200, res.text
+
+    part = session.exec(select(Product).where(Product.oem == "STK-1")).first()
+    assert part is not None
+    assert part.min_stock == 5
+    assert part.max_stock == 50
+
+
+def test_create_part_rejects_inverted_stock_range(client):
+    res = client.post("/api/parts/json", json=_create_payload(min_stock=80, max_stock=10))
+    assert res.status_code == 400, res.text
+
+
+def test_update_part_stock_range(client, session):
+    assert client.post("/api/parts/json", json=_create_payload(oem="STK-UPD")).status_code == 200
+    part = session.exec(select(Product).where(Product.oem == "STK-UPD")).first()
+
+    payload = {
+        "oem": "STK-UPD", "name": "Producto Stock", "brand": "GENERAL",
+        "category": "Test", "stock": part.stock, "price": "10.00",
+        "tax_rate": "0.16", "bin_location": "", "cross_references": "",
+        "base_unit": "Unidad", "packaging_unit": "Unidad", "packaging_qty": 1,
+        "min_stock": 8, "max_stock": 80,
+    }
+    res = client.put(f"/api/parts/{part.id}/json", json=payload)
+    assert res.status_code == 200, res.text
+
+    session.refresh(part)
+    assert part.min_stock == 8
+    assert part.max_stock == 80
+
+
+def test_update_part_rejects_inverted_range(client, session):
+    assert client.post("/api/parts/json", json=_create_payload(oem="STK-BAD")).status_code == 200
+    part = session.exec(select(Product).where(Product.oem == "STK-BAD")).first()
+
+    payload = {
+        "oem": "STK-BAD", "name": "Producto Stock", "brand": "GENERAL",
+        "category": "Test", "stock": part.stock, "price": "10.00",
+        "tax_rate": "0.16", "min_stock": 100, "max_stock": 10,
+    }
+    res = client.put(f"/api/parts/{part.id}/json", json=payload)
+    assert res.status_code == 400, res.text
+
+
+def test_update_without_range_keeps_values(client, session):
+    assert client.post("/api/parts/json", json=_create_payload(oem="STK-KEEP")).status_code == 200
+    part = session.exec(select(Product).where(Product.oem == "STK-KEEP")).first()
+
+    payload = {
+        "oem": "STK-KEEP", "name": "Renombrado", "brand": "GENERAL",
+        "category": "Test", "stock": part.stock, "price": "12.00",
+        "tax_rate": "0.16",
+    }
+    res = client.put(f"/api/parts/{part.id}/json", json=payload)
+    assert res.status_code == 200, res.text
+    session.refresh(part)
+    assert part.min_stock == 5
+    assert part.max_stock == 50
+    assert part.name == "Renombrado"

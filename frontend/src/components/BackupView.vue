@@ -32,7 +32,7 @@
         <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelCompanyName }}</label>
-            <input v-model="settings.company_name" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <input v-model="settings.company_name" type="text" :placeholder="$tv('Ej: Abastos El Sol, C.A.')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelRif }}</label>
@@ -40,7 +40,7 @@
           </div>
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelPhone }}</label>
-            <input v-model="settings.phone" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
+            <input v-model="settings.phone" type="text" placeholder="+58 212-0000000" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
           </div>
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelIssuerPhone }}</label>
@@ -53,7 +53,7 @@
           </div>
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelAddress }}</label>
-            <input v-model="settings.address" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent transition-colors" />
+            <input v-model="settings.address" type="text" :placeholder="$tv('Calle / Sector / Ciudad')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent transition-colors" />
           </div>
         </div>
 
@@ -65,15 +65,15 @@
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Alerta de precio de compra (%)") }}</label>
-              <input v-model.number="settings.purchase_price_alert_pct" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+              <input v-model.number="settings.purchase_price_alert_pct" type="number" min="0" step="1" placeholder="10" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
             </div>
             <div>
               <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Autorización admin precio (%)") }}</label>
-              <input v-model.number="settings.purchase_price_admin_pct" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+              <input v-model.number="settings.purchase_price_admin_pct" type="number" min="0" step="1" placeholder="25" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
             </div>
           </div>
           <p class="text-[11px] leading-relaxed text-muted">
-            {{ $tv("Las devoluciones no usan estos límites: toda devolución requiere autorización de un administrador.") }}
+            {{ $tv("Superar el primer límite solo avisa; superar el segundo pide contraseña de administrador.") }}
           </p>
         </div>
 
@@ -125,7 +125,6 @@
             </div>
             <div class="min-w-0">
               <h3 class="text-base font-bold text-primary">{{ $tv("Configuración de Tasa") }}</h3>
-              <p class="mt-0.5 text-xs text-muted">{{ $tv('Gestione la tasa de cambio local.') }}</p>
             </div>
             <span
               class="ml-auto shrink-0 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider"
@@ -370,7 +369,7 @@
         <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
           <p class="font-bold text-primary">{{ $tv("Qué hace la compactación") }}</p>
           <ul class="mt-2 space-y-2">
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Reorganiza el espacio interno que PostgreSQL ya no usa.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Libera el espacio interno que la base de datos ya no usa.") }}</span></li>
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("No elimina ventas, clientes, productos ni movimientos.") }}</span></li>
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Puede no reducir el tamaño del archivo; solo deja espacio reutilizable.") }}</span></li>
           </ul>
@@ -458,7 +457,7 @@
           <p class="font-bold text-primary">{{ $tv("Buenas prácticas") }}</p>
           <ul class="mt-2 space-y-2">
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Exportar productos y clientes no modifica datos.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La importación actualiza por OEM/marca; no borra los productos que no aparecen en el archivo.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La importación actualiza por código/marca; no borra los productos que no aparecen en el archivo.") }}</span></li>
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Si activa sincronizar stock, se generarán movimientos de ajuste.") }}</span></li>
           </ul>
         </div>
@@ -501,6 +500,7 @@
               >
                 <option value="pp9">ACLAS PP9 Plus</option>
                 <option value="hka80">FISCAT HKA80</option>
+                <option value="agent">{{ $tv("Por agente de impresión (red)") }}</option>
               </select>
             </div>
             <div class="space-y-2">
@@ -521,13 +521,62 @@
           <div v-if="fiscalForm.mode === 'training'" class="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3">
             <AlertTriangle :size="16" class="mt-0.5 shrink-0 text-warning" />
             <p class="text-[11px] leading-relaxed text-warning">
-              {{ $tv("Modo Entrenamiento: las facturas salen con marca NO FISCAL y TOS las registra como TEST.") }}
+              {{ $tv("Modo Entrenamiento: las facturas salen con marca NO FISCAL y NOVA POS las registra como TEST.") }}
             </p>
           </div>
 
           <div class="border-t border-line pt-5">
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div class="space-y-2">
+              <!-- Agent：串口在收银机本地，后端只认地址与钥匙 -->
+              <div v-if="isAgentDriver" class="space-y-2">
+                <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Dirección del agente") }}</label>
+                <input
+                  v-model.trim="fiscalForm.agent_url"
+                  type="text"
+                  spellcheck="false"
+                  placeholder="http://192.168.1.50:8799"
+                  class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm font-mono outline-none focus:border-accent transition-colors"
+                />
+                <p class="text-[11px] text-muted leading-relaxed">
+                  {{ $tv("Es la dirección de NOVA POS Print Agent en la caja, no la del servidor.") }}
+                </p>
+
+                <label class="block pt-1 text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Clave del agente") }}</label>
+                <input
+                  v-model.trim="fiscalForm.agent_key"
+                  type="password"
+                  autocomplete="off"
+                  :placeholder="$tv('No cambiar')"
+                  class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 font-mono text-sm outline-none focus:border-accent transition-colors"
+                />
+                <p class="text-[11px] text-muted leading-relaxed">
+                  {{ $tv("La clave solo se escribe; nunca se vuelve a mostrar. Vacía = conservar la actual.") }}
+                </p>
+
+                <label class="block pt-1 text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Máquina detrás del agente") }}</label>
+                <select
+                  v-model="fiscalForm.upstream_driver_key"
+                  class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary outline-none focus:border-accent"
+                >
+                  <option value="pp9">ACLAS PP9 Plus</option>
+                  <option value="hka80">FISCAT HKA80</option>
+                </select>
+
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <AppButton
+                    variant="primary"
+                    size="sm"
+                    :icon="Network"
+                    :loading="isProbingFiscal"
+                    :disabled="!fiscalForm.agent_url"
+                    @click="probeFiscal"
+                  >
+                    {{ $tv("Probar conexión") }}
+                  </AppButton>
+                </div>
+              </div>
+
+              <div v-else class="space-y-2">
                 <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Puerto serial") }}</label>
                 <input
                   v-model.trim="fiscalForm.port"
@@ -577,10 +626,29 @@
                     <CheckCircle2 v-if="fiscalProbeOk" :size="16" class="text-success" />
                     <XCircle v-else :size="16" class="text-warning" />
                     <span class="font-bold text-primary">
-                      {{ fiscalProbeOk ? $tv("Máquina fiscal detectada") : $tv("Máquina no lista") }}
+                      {{ isAgentDriver
+                        ? (fiscalProbeOk ? $tv("Agente en línea") : $tv("No se pudo verificar el agente"))
+                        : (fiscalProbeOk ? $tv("Máquina fiscal detectada") : $tv("Máquina no lista")) }}
                     </span>
                   </div>
-                  <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div v-if="isAgentDriver" class="grid grid-cols-2 gap-2 text-[11px]">
+                    <div class="rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("Versión") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.version || "-" }}</p>
+                    </div>
+                    <div class="rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("La caja reporta") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.agent_terminal_id || "-" }}</p>
+                    </div>
+                    <div class="col-span-2 rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("Puertos seriales") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ (fiscalProbe.serial_ports || []).join(", ") || "-" }}</p>
+                    </div>
+                  </div>
+                  <p v-if="isAgentDriver && agentTerminalMismatch" class="text-[11px] text-warning leading-relaxed">
+                    {{ $tv("El agente dice ser otra caja. Si guarda así, esta caja imprimirá en la máquina de la otra.") }}
+                  </p>
+                  <div v-if="!isAgentDriver" class="grid grid-cols-2 gap-2 text-[11px]">
                     <div class="rounded-lg bg-surface p-2.5 border border-line">
                       <p class="text-muted">{{ $tv("Modo") }}</p>
                       <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.mode || "-" }}</p>
@@ -598,19 +666,21 @@
                       <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.identity?.machine_registration || fiscalProbe.machine_registration || "-" }}</p>
                     </div>
                   </div>
-                  <p v-if="fiscalProbe.identity_error" class="text-[11px] text-warning leading-relaxed">
+                  <p v-if="!isAgentDriver && fiscalProbe.identity_error" class="text-[11px] text-warning leading-relaxed">
                     {{ $tv("Estado disponible, pero S1 no respondió:") }} {{ fiscalProbe.identity_error }}
                   </p>
                 </template>
                 <p v-else class="text-xs text-muted leading-relaxed">
-                  {{ $tv("Seleccione el puerto y pruebe. No se guarda nada hasta confirmar.") }}
+                  {{ isAgentDriver
+                    ? $tv("Escriba la dirección del agente y pruebe. Nada se guarda hasta confirmar.")
+                    : $tv("Seleccione el puerto y pruebe. No se guarda nada hasta confirmar.") }}
                 </p>
               </div>
             </div>
           </div>
 
           <div v-if="fiscalProbeError" class="rounded-xl border border-danger/20 bg-danger/10 p-4 text-xs text-danger leading-relaxed">
-            <p class="font-bold">{{ $tv("No se pudo detectar la máquina") }}</p>
+            <p class="font-bold">{{ isAgentDriver ? $tv("No se pudo contactar el agente") : $tv("No se pudo detectar la máquina") }}</p>
             <p class="mt-1">{{ fiscalProbeError }}</p>
           </div>
 
@@ -648,7 +718,7 @@
               <div>
                 <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Clave de cajero (opcional)") }}</label>
                 <input v-model.trim="fiscalForm.cashier_secret" type="password" autocomplete="off" :placeholder="$tv('No cambiar')" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
-                <p class="mt-1 text-[11px] text-muted">{{ $tv("Es el código CAJERO dentro de la máquina fiscal, no la contraseña de TOS ERP.") }}</p>
+                <p class="mt-1 text-[11px] text-muted">{{ $tv("Es el código CAJERO dentro de la máquina fiscal, no la contraseña de NOVA POS.") }}</p>
               </div>
               <div class="md:col-span-2">
                 <div class="flex flex-wrap items-end justify-between gap-2">
@@ -786,6 +856,43 @@
                 {{ $tv("Guardar terminal") }}
               </AppButton>
             </div>
+
+            <div
+              v-if="isAgentDriver && fiscalTerminalForForm && fiscalTerminalForForm.driver_key === 'agent'"
+              class="rounded-xl border border-line bg-surface-raised p-4 space-y-3"
+            >
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p class="text-sm font-black text-primary">{{ $tv("Emparejar el agente") }}</p>
+                  <p class="text-[11px] text-muted mt-0.5">
+                    {{ $tv("Genere la clave que el agente usará en esta caja. Rotarla invalida la anterior al instante.") }}
+                  </p>
+                </div>
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  :icon="KeyRound"
+                  :loading="isGeneratingKey"
+                  @click="generatePairingKey"
+                >
+                  {{ $tv("Generar clave") }}
+                </AppButton>
+              </div>
+              <div v-if="pairingKey" class="space-y-2">
+                <div class="rounded-lg border border-warning/30 bg-warning/10 p-3">
+                  <p class="text-[11px] font-bold text-warning">{{ $tv("Cópiela ahora: no se vuelve a mostrar.") }}</p>
+                  <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <code class="min-w-0 flex-1 break-all rounded-lg bg-surface px-3 py-2 font-mono text-xs text-primary">{{ pairingKey }}</code>
+                    <AppButton variant="ghost" size="sm" :icon="Copy" @click="copyPairingKey">
+                      {{ $tv("Copiar") }}
+                    </AppButton>
+                  </div>
+                </div>
+                <p class="text-[11px] text-muted leading-relaxed">
+                  {{ $tv("Péguela en agent.config.json (server_key) y reinicie el agente de esta caja.") }}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -817,6 +924,7 @@
                 <p class="mt-1 text-[11px] text-muted break-all">
                   {{ terminal.name || terminal.code }}
                   <span v-if="terminal.port"> · {{ terminal.port }}</span>
+                  <span v-if="terminal.agent_url"> · {{ terminal.agent_url }}</span>
                   <span v-if="terminal.last_invoice_no"> · {{ $tv("Última factura") }} {{ terminal.last_invoice_no }}</span>
                 </p>
               </div>
@@ -850,7 +958,7 @@
             <h3 class="font-bold text-primary text-base">{{ $tv("Modo de operación") }}</h3>
             <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
               <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("Fiscal: cada factura es real y se declara al SENIAT.") }}</span></li>
-              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Entrenamiento: sale con marca NO FISCAL y TOS la guarda como TEST.") }}</span></li>
+              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Entrenamiento: sale con marca NO FISCAL y NOVA POS la guarda como TEST.") }}</span></li>
               <li class="flex gap-2"><span class="text-muted">•</span><span>{{ $tv("Cambiar de modo es decisión del técnico, no del cajero.") }}</span></li>
             </ul>
           </div>
@@ -890,7 +998,7 @@
           <div class="rounded-xl border border-line bg-surface-raised p-5 flex flex-col gap-4">
             <div>
               <p class="font-bold text-primary text-sm">{{ $tv("Estado del Servicio") }}</p>
-              <p class="text-xs text-muted mt-1">{{ $tv("Prueba de conexión con Print Agent") }}</p>
+              <p class="text-xs text-muted mt-1">{{ $tv("Prueba de conexión con el servicio de impresión") }}</p>
             </div>
             <AppButton variant="secondary" size="md" block :loading="isCheckingPrinter" @click="checkPrinterStatus">
               {{ isCheckingPrinter ? $tv('Verificando...') : $tv('Verificar Estado') }}
@@ -910,7 +1018,7 @@
 
         <div class="grid gap-3 sm:grid-cols-3">
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Print Agent</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Servicio de impresión</p>
             <p class="mt-1 font-mono text-sm font-black" :class="printerReady ? 'text-success' : (printAgentConnected ? 'text-warning' : 'text-danger')">{{ printAgentConnected ? (printerReady ? "ONLINE" : "SIN IMPRESORA") : "OFFLINE" }}</p>
           </div>
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
@@ -919,13 +1027,13 @@
           </div>
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Formato") }}</p>
-            <p class="mt-1 font-mono text-sm font-black text-primary">80 mm · ESC/POS</p>
+            <p class="mt-1 text-sm font-black text-primary">Impresora térmica 80 mm</p>
           </div>
         </div>
 
         <div class="bg-warning/10 p-4 rounded-xl border border-warning/20">
           <p class="text-xs text-warning leading-relaxed font-medium flex items-start gap-2">
-            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que TOS Print Agent esté ejecutándose en esta computadora.') }}
+            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que NOVA POS Print Agent esté ejecutándose en esta computadora.') }}
           </p>
         </div>
       </div>
@@ -934,7 +1042,7 @@
         <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
           <h3 class="font-bold text-primary text-base">{{ $tv("Guía rápida") }}</h3>
           <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Compruebe que el Print Agent esté iniciado.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Compruebe que el servicio de impresión esté iniciado.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Verifique la conexión y el estado de la cola.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Envíe una prueba antes de cobrar.") }}</span></li>
           </ol>
@@ -944,7 +1052,7 @@
           <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
             <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Confirme que la impresora esté encendida y con papel.") }}</span></li>
             <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Revise el cable USB y la cola predeterminada.") }}</span></li>
-            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Reinicie el Print Agent si el estado sigue OFFLINE.") }}</span></li>
+            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Reinicie el servicio de impresión si el estado sigue sin conexión.") }}</span></li>
           </ul>
         </div>
       </div>
@@ -973,7 +1081,7 @@
             <input v-model="pwdForm.new_password" type="password" autocomplete="new-password" :placeholder="$tv('Mínimo 8 caracteres')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar Nueva Contraseña") }}</label>
+            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar nueva contraseña") }}</label>
             <input v-model="pwdForm.confirm_password" type="password" autocomplete="new-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
         </div>
@@ -999,7 +1107,8 @@
     </div>
 
     <!-- ==================== SISTEMA (版本信息) ==================== -->
-    <div v-if="activeTab === 'sistema'" class="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+    <div v-if="activeTab === 'sistema'" class="space-y-6">
+    <div class="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
@@ -1007,7 +1116,7 @@
           </div>
           <div>
             <h3 class="font-bold text-primary text-base">{{ $tv("Información del Sistema") }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ $tv("Versión de software y actualizaciones") }}</p>
+            <p class="text-xs text-muted mt-0.5">{{ $tv("Versión instalada y actualización disponible") }}</p>
           </div>
         </div>
 
@@ -1022,20 +1131,56 @@
           </div>
         </div>
 
-        <div class="rounded-xl border border-line bg-surface-raised p-4 text-xs text-muted leading-relaxed">
-          {{ $tv("Esta pantalla muestra la versión instalada y comprueba si hay una actualización disponible.") }}
-        </div>
+        <p class="text-[11px] text-muted">
+          {{ $tv("Desarrollado por") }} Elias Liang ·
+          <a class="text-accent hover:underline" href="mailto:l19928921314@gmail.com">l19928921314@gmail.com</a>
+        </p>
+
       </div>
 
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm flex flex-col gap-4">
         <h3 class="font-bold text-primary text-base">{{ $tv("Actualizaciones") }}</h3>
-        <p class="text-xs text-muted leading-relaxed">{{ $tv("Busque una versión nueva sin cerrar la sesión actual.") }}</p>
         <AppButton variant="secondary" size="md" block :loading="isCheckingUpdates" :icon="RefreshCw" @click="checkUpdates">
           {{ isCheckingUpdates ? $tv('Buscando actualizaciones...') : $tv('Buscar Actualizaciones') }}
         </AppButton>
         <p class="mt-auto text-[11px] text-muted">{{ $tv("Las actualizaciones se instalan desde el paquete del sistema.") }}</p>
       </div>
     </div>
+
+    <!-- 多电脑接入：主机地址 + 生成客户端桌面图标 -->
+    <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
+      <div class="flex items-center gap-3 border-b border-line pb-4">
+        <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
+          <Network :size="20" />
+        </div>
+        <div>
+          <h3 class="font-bold text-primary text-base">{{ $tv("Acceso desde otras computadoras") }}</h3>
+          <p class="text-xs text-muted mt-0.5">{{ $tv("Varias cajas, una misma tienda: cada equipo entra por la red local") }}</p>
+        </div>
+      </div>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="bg-surface-raised p-5 rounded-xl border border-line">
+          <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Dirección de esta computadora (servidor)") }}</p>
+          <p class="font-mono text-xl font-black text-primary">{{ lanInfo.ip || '—' }}</p>
+          <p class="text-[11px] text-muted mt-2 break-all">{{ lanInfo.url }}</p>
+        </div>
+        <div class="bg-surface-raised p-5 rounded-xl border border-line flex flex-col gap-3">
+          <p class="text-xs text-muted font-bold uppercase">{{ $tv("Icono para las demás cajas") }}</p>
+          <AppButton variant="secondary" size="md" block :icon="Download" @click="downloadClientShortcut">
+            {{ $tv("Descargar icono NOVA POS") }}
+          </AppButton>
+          <p class="text-[11px] text-muted leading-relaxed">{{ $tv("Archivo .bat: en la otra computadora se ejecuta con doble clic y crea el icono en el escritorio.") }}</p>
+        </div>
+      </div>
+
+      <ol class="text-xs text-muted leading-relaxed list-decimal pl-5 space-y-1">
+        <li>{{ $tv("En el router de la tienda, reserve una IP fija por MAC para esta computadora (se hace una sola vez).") }}</li>
+        <li>{{ $tv("En cada caja, abra esta misma página y descargue el icono, o copie el archivo que viene en la carpeta client-setup de la instalación.") }}</li>
+        <li>{{ $tv("Doble clic en el archivo: se crea NOVA POS en el escritorio y se abre en modo aplicación, sin barra de direcciones.") }}</li>
+      </ol>
+    </div>
+  </div>
 
     <!-- ==================== 通用弹窗与提示 ==================== -->
     <ConfirmDialog
@@ -1131,7 +1276,7 @@ import {
   UploadCloud,
   Eye, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown,
-  FileText
+  FileText, Network, Copy
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
@@ -1139,7 +1284,7 @@ import PageHeader from "./ui/PageHeader.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { apiFetch, apiUrl, readApiError, formatApiError, clearAuthStorage, getToken } from "../utils/api";
+import { apiFetch, apiUrl, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
@@ -1270,6 +1415,7 @@ const showUploadModal = ref(false);
 const pwdForm = ref({ old_password: "", new_password: "", confirm_password: "" });
 const isChangingPwd = ref(false);
 const sysVersion = ref({ version: "", build_date: "" });
+const lanInfo = ref({ ip: "", port: 8000, url: "" });
 const isCheckingUpdates = ref(false);
 const isCheckingPrinter = ref(false);
 const isTestingPrint = ref(false);
@@ -1311,19 +1457,56 @@ const fiscalForm = ref({
   port: "",
   fiscal_serial: "",
   cashier_secret: "",
+  agent_url: "",
+  agent_key: "",
+  upstream_driver_key: "pp9",
   methods: createFiscalMethods(),
   is_default: true,
 });
+
+// Agent 型终端：没有本地串口，改填收银机上代理的地址与钥匙。
+const isAgentDriver = computed(() => fiscalForm.value.driver_key === "agent");
+const isGeneratingKey = ref(false);
+const pairingKey = ref("");
+// Agent 自报的工位与当前机器码不一致 —— 串机风险，只警告不拦（可能还没启动注册）。
+const localTerminalId = (() => {
+  try {
+    return getTerminalId();
+  } catch (e) {
+    return "";
+  }
+})();
+const agentTerminalMismatch = computed(() => {
+  const reported = fiscalProbe.value?.agent_terminal_id;
+  return Boolean(reported && localTerminalId && reported !== localTerminalId);
+});
+
+// 切换连接方式（串口 / 代理）后，上一次的探测结果不作数，必须重测。
+watch(
+  () => fiscalForm.value.driver_key,
+  () => {
+    fiscalProbe.value = null;
+    fiscalProbeError.value = "";
+    pairingKey.value = "";
+  },
+);
 const fiscalProbeOk = computed(() => {
   const probe = fiscalProbe.value;
   if (!probe?.ready) return false;
+  // Agent 只证明"代理活着且认这把钥匙"，机器状态由代理自己转述，这里不重复判定。
+  if (probe.transport === "agent") return true;
   // 训练模式的机器 fiscal_mode=false，但连接是好的，允许保存。
   return Boolean(probe.fiscal_mode || probe.mode === "TRAINING");
 });
 
-const fiscalDriverLabel = computed(() =>
-  fiscalForm.value.driver_key === "pp9" ? "ACLAS PP9 Plus" : "FISCAT HKA80",
-);
+const fiscalDriverLabel = computed(() => {
+  const labels = {
+    pp9: "ACLAS PP9 Plus",
+    hka80: "FISCAT HKA80",
+    agent: "Agente de impresión",
+  };
+  return labels[fiscalForm.value.driver_key] || "FISCAT HKA80";
+});
 
 const fiscalTerminalPort = (terminal) => terminal?.port || "";
 
@@ -1351,14 +1534,21 @@ const fillFiscalForm = (terminal, preserveProbe = false) => {
   fiscalForm.value = {
     code: terminal.code || "01",
     name: terminal.name || "Caja 1",
-    driver_key: terminal.driver_key === "hka80" ? "hka80" : "pp9",
+    driver_key: ["hka80", "agent"].includes(terminal.driver_key)
+      ? terminal.driver_key
+      : "pp9",
     mode: terminal.mode === "fiscal" ? "fiscal" : "training",
     port: fiscalTerminalPort(terminal),
     fiscal_serial: terminal.fiscal_serial || "",
     cashier_secret: "",
+    agent_url: terminal.agent_url || "",
+    // 后端不回传 agent_key，留空表示"不修改"
+    agent_key: "",
+    upstream_driver_key: terminal.upstream_driver_key || "pp9",
     methods: fiscalMethodsFromTerminal(terminal),
     is_default: Boolean(terminal.is_default),
   };
+  pairingKey.value = "";
   if (!preserveProbe) {
     fiscalProbe.value = null;
     fiscalProbeError.value = "";
@@ -1419,6 +1609,9 @@ const loadFiscalSetup = async () => {
 };
 
 const probeFiscal = async () => {
+  if (isAgentDriver.value) {
+    return probeFiscalAgent();
+  }
   if (!fiscalForm.value.port) {
     return showToast(localize("Seleccione un puerto serial"), "error");
   }
@@ -1452,6 +1645,41 @@ const probeFiscal = async () => {
   }
 };
 
+const probeFiscalAgent = async () => {
+  const baseUrl = fiscalForm.value.agent_url.trim();
+  if (!baseUrl) {
+    return showToast(localize("Escriba la dirección del agente"), "error");
+  }
+  isProbingFiscal.value = true;
+  fiscalProbe.value = null;
+  fiscalProbeError.value = "";
+  try {
+    const res = await apiFetch("/api/fiscal/agents/test", {
+      method: "POST",
+      body: JSON.stringify({
+        base_url: baseUrl,
+        // 留空则后端用该终端已存的 key 试连，避免把明文 key 反复送到浏览器
+        agent_key: fiscalForm.value.agent_key || null,
+        terminal_code: fiscalForm.value.code.trim() || null,
+      }),
+    });
+    if (!res.ok) {
+      fiscalProbeError.value = await readApiError(res);
+      return;
+    }
+    const data = await res.json();
+    if (data.status !== "ok") {
+      fiscalProbeError.value = `${data.code}: ${data.message}`;
+      return;
+    }
+    fiscalProbe.value = { ...data, ready: true, transport: "agent" };
+  } catch (e) {
+    fiscalProbeError.value = localize("Error de red");
+  } finally {
+    isProbingFiscal.value = false;
+  }
+};
+
 const saveFiscalTerminal = async () => {
   if (!fiscalProbeOk.value) {
     return showToast(localize("Primero debe probar la máquina fiscal"), "error");
@@ -1463,8 +1691,6 @@ const saveFiscalTerminal = async () => {
       name: fiscalForm.value.name.trim() || fiscalDriverLabel.value,
       driver_key: fiscalForm.value.driver_key,
       mode: fiscalForm.value.mode,
-      connection_type: "serial",
-      port: fiscalForm.value.port.trim(),
       fiscal_serial: fiscalForm.value.fiscal_serial.trim(),
       payment_methods: Object.fromEntries(
         fiscalForm.value.methods
@@ -1473,6 +1699,17 @@ const saveFiscalTerminal = async () => {
       ),
       is_default: Boolean(fiscalForm.value.is_default),
     };
+    // connection_type 由后端按 driver 能力决定，前端不再硬写 serial
+    if (isAgentDriver.value) {
+      payload.agent_url = fiscalForm.value.agent_url.trim();
+      payload.upstream_driver_key = fiscalForm.value.upstream_driver_key;
+      // 只有真的填了新钥匙才发送；留空表示沿用库里的
+      if (fiscalForm.value.agent_key) {
+        payload.agent_key = fiscalForm.value.agent_key;
+      }
+    } else {
+      payload.port = fiscalForm.value.port.trim();
+    }
     if (fiscalForm.value.cashier_secret) {
       payload.cashier_secret = fiscalForm.value.cashier_secret;
     }
@@ -1490,6 +1727,41 @@ const saveFiscalTerminal = async () => {
     showToast(localize("Error de red"), "error");
   } finally {
     isSavingFiscal.value = false;
+  }
+};
+
+const generatePairingKey = async () => {
+  const terminal = fiscalTerminalForForm.value;
+  if (!terminal) {
+    return showToast(localize("Guarde el terminal antes de generar la clave"), "error");
+  }
+  isGeneratingKey.value = true;
+  try {
+    const res = await apiFetch("/api/fiscal/agents/pairing-key", {
+      method: "POST",
+      body: JSON.stringify({ fiscal_terminal_id: terminal.id }),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    pairingKey.value = data.agent_key || "";
+    // 新钥匙立刻回填到表单，再保存时不会被旧值覆盖
+    fiscalForm.value.agent_key = pairingKey.value;
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    isGeneratingKey.value = false;
+  }
+};
+
+const copyPairingKey = async () => {
+  try {
+    await navigator.clipboard.writeText(pairingKey.value);
+    showToast(localize("Clave copiada"), "success");
+  } catch (e) {
+    showToast(localize("No se pudo copiar"), "error");
   }
 };
 
@@ -1770,14 +2042,14 @@ const checkPrinterStatus = async () => {
   try {
     const status = await refreshStatus();
     if (status && status.printerReady) {
-      showToast(localizeTemplate("Print Agent conectado: {status}", { status: "OK · " + (status.printer || "") }), "success");
+      showToast(localizeTemplate("Servicio de impresión conectado: {status}", { status: "OK · " + (status.printer || "") }), "success");
     } else if (status) {
-      showToast(localizeTemplate("Print Agent conectado, impresora no disponible: {state}", { state: status.printerState || "unknown" }), "error");
+      showToast(localizeTemplate("Servicio de impresión conectado, impresora no disponible: {state}", { state: status.printerState || "unknown" }), "error");
     } else {
-      showToast(localize("Print Agent no está en ejecución"), "error");
+      showToast(localize("El servicio de impresión no está en ejecución"), "error");
     }
   } catch (e) {
-    showToast(localize("Print Agent no está en ejecución"), "error");
+    showToast(localize("El servicio de impresión no está en ejecución"), "error");
   } finally { isCheckingPrinter.value = false; }
 };
 
@@ -1785,7 +2057,7 @@ const testPrint = async () => {
   isTestingPrint.value = true;
   try {
     await printReceipt({
-      company_name: "TOS ERP",
+      company_name: "NOVA POS",
       rif: "J-00000000-0",
       address: "Prueba de impresión",
       phone: "000-0000000",
@@ -1817,6 +2089,17 @@ const fetchSystemVersion = async () => {
     const res = await apiFetch("/api/system/version");
     if (res.ok) sysVersion.value = await res.json();
   } catch (e) {}
+};
+
+const fetchLanInfo = async () => {
+  try {
+    const res = await apiFetch("/api/system/lan-info");
+    if (res.ok) lanInfo.value = await res.json();
+  } catch (e) {}
+};
+
+const downloadClientShortcut = () => {
+  apiDownload("/api/system/client-shortcut", "NOVA-POS-acceso-directo.bat");
 };
 
 const checkUpdates = () => {
@@ -1886,11 +2169,11 @@ const tExt = computed(() => {
     previewSkip: "Omitidos",
     previewStock: "Ajustes de stock",
     cleanupTitle: "Compactación de base de datos",
-    cleanupSub: "Reorganiza el espacio interno de PostgreSQL; no borra datos de negocio",
+    cleanupSub: "Libera el espacio interno de la base de datos; no borra datos de negocio",
     cleanupWarning: "VACUUM no elimina ventas, clientes ni inventario. Tampoco garantiza que el archivo se haga más pequeño: solo marca espacio reutilizable. No cierre el servidor durante el proceso.",
     btnCleanup: "Ejecutar compactación",
     confirmCleanupTitle: "Confirmar compactación",
-    confirmCleanupMsg: "Se ejecutará VACUUM en PostgreSQL. No se borrarán datos; el sistema puede responder más lento mientras termina.",
+    confirmCleanupMsg: "Se optimizará la base de datos. No se borrarán datos; el sistema puede responder más lento mientras termina.",
     toastSettingsSaved: "¡Configuración guardada!",
     toastSettingsFail: "Error al guardar",
     toastRateInvalid: "Ingrese una tasa válida",
@@ -1933,6 +2216,7 @@ watch(activeTab, (tab) => {
     fetchBcvRate();
     loadRateHistory();
   }
+  if (tab === "sistema") fetchLanInfo();
 });
 
 const fetchSettings = async () => {
@@ -2024,6 +2308,7 @@ onMounted(() => {
     fetchBackupStatus();
   }
   fetchSystemVersion();
+  fetchLanInfo();
 });
 
 const selectedFile = ref(null);

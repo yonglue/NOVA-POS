@@ -4,6 +4,7 @@ import hmac
 import ipaddress
 import json
 import logging
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.i18n import t
@@ -13,8 +14,10 @@ from app.config import (
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_ADMIN_USERNAME,
     MASTER_SECURITY_PIN,
+    SUPERADMIN_USERNAME,
     TRUST_PROXY,
 )
+from app.paths import setup_marker
 from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission, PERMISSION_IMPLICATIONS
 from app.models import AdminUser, Employee, StaffUser, ALL_PERMISSIONS
@@ -25,7 +28,7 @@ from app.security import (
     needs_rehash,
     verify_password,
 )
-from app.services.audit import log_action
+from app.services.audit import diff_fields, log_action
 from app.services.employees import ensure_employee_for_user
 from app.services.ratelimit import login_limiter, reset_pin_limiter
 
@@ -143,6 +146,14 @@ def login_user(
             session.add(user)
             session.commit()
 
+        # 救场账号只允许在主机本机登录：它能绕过所有业务限制，
+        # 一旦局域网内任何一台电脑都能用，等于把最高权限放到整张网上。
+        if user.username == SUPERADMIN_USERNAME and not _is_local_setup_request(request):
+            raise HTTPException(
+                status_code=403,
+                detail=t("AUTH_SUPERADMIN_LOCAL_ONLY"),
+            )
+
         login_limiter.reset(rate_key)
         
         # 🌟 核心修复：解析并返回权限数组
@@ -231,6 +242,16 @@ def get_current_me(
         "role": actor.role,
         "permissions": actor.permissions,
     }
+
+
+@router.get("/api/staff/role-templates")
+def get_role_templates(
+    actor: Actor = Depends(RequirePermission("users:manage")),
+):
+    """岗位预设权限（后端单一真源），前端新建员工时据此打勾。"""
+    from app.services.role_templates import ROLE_TEMPLATES
+
+    return {"data": ROLE_TEMPLATES}
 
 
 @router.get("/api/staff")
@@ -357,6 +378,13 @@ def update_staff(
 
     _validate_staff_grants(actor, next_role, next_permissions)
 
+    # 权限/角色变更必须留痕：审计里只说「修改了员工」等于没说。
+    before_role = staff.role
+    try:
+        before_permissions = json.loads(staff.permissions_json or "[]")
+    except Exception:
+        before_permissions = []
+
     if "role" in payload:
         staff.role = next_role
 
@@ -376,10 +404,25 @@ def update_staff(
         staff.token_version = (getattr(staff, "token_version", 0) or 0) + 1
 
     session.add(staff)
+    before_snapshot = {
+        "role": before_role,
+        "permissions": before_permissions,
+    }
+    after_snapshot = {
+        "role": staff.role,
+        "permissions": next_permissions,
+    }
+    if payload.get("password"):
+        # 只记「改过」，绝不落明文或哈希。
+        before_snapshot["password"] = "(sin cambios)"
+        after_snapshot["password"] = "(actualizada)"
+    changed_before, changed_after = diff_fields(before_snapshot, after_snapshot)
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="UPDATE_STAFF",
         details=f"Empleado modificado: {staff.username} (ID: {staff_id})",
+        before=changed_before,
+        after=changed_after,
     )
     session.commit()
     return {"status": "success", "message": "Empleado actualizado correctamente"}
@@ -415,10 +458,21 @@ def change_password(
     return {"ok": True}
 
 
+# 出厂/首装标记：存在即要求走 Setup，与库里已有几个账号无关。
+# 安装器和 hard reset 都会写这个文件；Setup 成功后才删除。
+SETUP_MARKER = setup_marker()
+
+
 @router.get("/api/auth/setup-status")
 def check_setup_status(session: Session = Depends(get_session)):
-    """检查系统是否已经初始化（是否有管理员账号）"""
+    """检查系统是否还需要首次初始化。
+
+    判据：标记文件存在 → 必须 Setup（客户机首次装机就靠它，即使安装器
+    已经预置了 superadmin 救场账号）；标记不存在时才回退到「库里没账号」。
+    """
     from app.models import AdminUser
+    if SETUP_MARKER.exists():
+        return {"setup_needed": True}
     admin = session.exec(select(AdminUser)).first()
     return {"setup_needed": admin is None}
 
@@ -428,7 +482,7 @@ class SetupPayload(BaseModel):
 
 @router.post("/api/auth/setup")
 def setup_admin(payload: SetupPayload, request: Request, session: Session = Depends(get_session)):
-    """首次初始化：创建超级管理员（仅限本机、仅一次）"""
+    """首次初始化：创建超级管理员（仅限本机；有标记时可与 superadmin 并存）"""
     from app.models import AdminUser
     from app.security import hash_password
 
@@ -438,19 +492,39 @@ def setup_admin(payload: SetupPayload, request: Request, session: Session = Depe
             detail="La inicialización solo está permitida desde el equipo local.",
         )
 
-    existing = session.exec(select(AdminUser)).first()
-    if existing:
+    username = (payload.username or "").strip()
+    if not username:
+        raise HTTPException(status_code=400, detail="El nombre de usuario es obligatorio.")
+
+    # 用户名不能和已有账号重名（典型场景：客户把 superadmin 当成自己的号）。
+    name_taken = session.exec(
+        select(AdminUser).where(AdminUser.username == username)
+    ).first()
+    if name_taken:
+        raise HTTPException(
+            status_code=400,
+            detail="Ese nombre de usuario ya existe. Elija otro.",
+        )
+
+    # 没有标记时维持旧语义：一旦初始化过就拒绝第二次。
+    if not SETUP_MARKER.exists() and session.exec(select(AdminUser)).first():
         raise HTTPException(status_code=400, detail=t("AUTH_ALREADY_INITIALIZED"))
 
     if len(payload.password) < 8:
         raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
 
     admin = AdminUser(
-        username=payload.username,
+        username=username,
         password_hash=hash_password(payload.password),
         role="super_admin"
     )
     session.add(admin)
     session.commit()
+
+    # 首次 Setup 完成：删掉出厂重建标记，恢复正常启动流程（下次启动可再按 .env 兜底）
+    try:
+        SETUP_MARKER.unlink(missing_ok=True)
+    except OSError:
+        pass
 
     return {"status": "success", "message": "Administrador creado"}

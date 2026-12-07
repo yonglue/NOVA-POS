@@ -1,13 +1,13 @@
 {
   "id": "/",
-  "name": "TOS ERP",
-  "short_name": "TOS",
+  "name": "NOVA POS",
+  "short_name": "NOVA POS",
   "description": "Automotive Parts & Business Management System",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f8fafc",
-  "theme_color": "#2563eb",
+  "background_color": "#F7F9FC",
+  "theme_color": "#14264A",
   "icons": [
     {
       "src": "/pwa-192x192.png",

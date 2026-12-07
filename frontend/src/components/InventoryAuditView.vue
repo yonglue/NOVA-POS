@@ -2,6 +2,13 @@
 <template>
   <!-- 复刻 Ajustes de Precios 的外层容器 -->
   <div class="w-full min-w-0 space-y-6 relative">
+
+    <div data-testid="inventory-audit-count-only" class="rounded-xl border border-line bg-surface px-4 py-3">
+      <h3 class="text-sm font-black text-primary">{{ $tv("Solo conteo") }}</h3>
+      <p class="mt-0.5 text-[11px] text-muted">
+        {{ $tv("El stock se ajusta al valor real contado. Para sumar o restar libremente, use Entradas y salidas > Individual.") }}
+      </p>
+    </div>
     
     <!-- 纯表格区域 -->
     <div class="bg-surface rounded-xl border border-line shadow-xs overflow-x-auto">
@@ -14,7 +21,7 @@
             <th class=" px-4 text-center w-32">{{ $tv('Stock Sistema') }}</th>
             <th class=" px-4 text-center w-32">{{ $tv('Cant. Real') }}</th>
             <th class=" px-4 text-center w-32">{{ $tv('Diferencia') }}</th>
-            <th class=" px-4 w-56">{{ $tv('Motivo (Opcional)') }}</th>
+            <th class=" px-4 w-56">{{ $tv('Motivo (si hay diferencia)') }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line text-sm">
@@ -105,6 +112,9 @@
     </div>
 
     <!-- 底部右下角确认按钮 (完美对齐图3) -->
+    <p class="mt-3 text-[11px] leading-relaxed text-muted">
+      {{ $tv("Confirmar y enviar ajusta el stock al valor real. El motivo es obligatorio cuando hay diferencia.") }}
+    </p>
     <div class="flex justify-end mt-4">
       <AppButton
         variant="primary"

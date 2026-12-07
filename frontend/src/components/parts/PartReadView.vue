@@ -97,22 +97,31 @@ const parseImages = (imageUrlStr) => {
         </p>
       </div>
 
-      <!-- 批发价 -->
+      <!-- Mayor 1 -->
       <div>
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayorista') }}</p>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayor 1') }}</p>
         <p class="font-mono font-bold" :class="part.mayorista_price > 0 ? 'text-primary' : 'text-muted'">
           {{ formatMoney(part.mayorista_price || part.price) }}
         </p>
         <p v-if="!part.mayorista_price" class="text-[10px] text-muted">{{ $tv('Usa precio de lista') }}</p>
       </div>
 
-      <!-- 特价 -->
+      <!-- Mayor 2 -->
       <div>
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Especial') }}</p>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayor 2') }}</p>
         <p class="font-mono font-bold" :class="part.taller_price > 0 ? 'text-primary' : 'text-muted'">
           {{ formatMoney(part.taller_price || part.price) }}
         </p>
         <p v-if="!part.taller_price" class="text-[10px] text-muted">{{ $tv('Usa precio de lista') }}</p>
+      </div>
+
+      <!-- Mayor 3 -->
+      <div>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayor 3') }}</p>
+        <p class="font-mono font-bold" :class="part.mayor3_price > 0 ? 'text-primary' : 'text-muted'">
+          {{ formatMoney(part.mayor3_price || part.price) }}
+        </p>
+        <p v-if="!part.mayor3_price" class="text-[10px] text-muted">{{ $tv('Usa precio de lista') }}</p>
       </div>
 
       <!-- 库位 -->

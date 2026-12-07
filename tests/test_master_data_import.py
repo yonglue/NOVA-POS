@@ -1,3 +1,4 @@
+import pytest
 from datetime import date
 from io import BytesIO
 
@@ -297,3 +298,16 @@ def test_delete_supplier_after_opening_document_is_paid(client: TestClient, sess
     assert session.exec(select(Supplier).where(Supplier.id == supplier.id)).first() is None
     assert session.exec(select(PurchaseOrder).where(PurchaseOrder.supplier_id == supplier.id)).all() == []
     assert session.exec(select(SupplierPaymentRecord).where(SupplierPaymentRecord.supplier_id == supplier.id)).all() == []
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

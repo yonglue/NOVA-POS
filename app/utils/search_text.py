@@ -94,7 +94,7 @@ def score_candidate(
 
 
 GENERIC_BRANDS = {"general", "generico", "genérico"}
-GENERIC_CATEGORY_PREFIXES = ("sin categor", "未分类", "uncategorized")
+GENERIC_CATEGORY_PREFIXES = ("sin categor", "general", "未分类", "uncategorized")
 
 
 def product_search_words(

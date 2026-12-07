@@ -6,7 +6,8 @@
   * IGTF    = Σ Order.igtf_amount_usd         （代收代缴，不是收入）
   * 实收    = Σ Order.total_usd
   * 销货成本 = Σ OrderItem.cost_price_usd × quantity（POS 卖出时的快照）
-  * 退货：整单置为 REFUNDED，因此聚合只取 status = COMPLETED，天然净额
+  * 退货：整单退款置 REFUNDED，直接从营收中剔除；部分退款订单仍是
+    COMPLETED，必须按退款明细冲减 base / IVA / IGTF，否则净销售额虚高。
 """
 
 from datetime import datetime, timedelta
@@ -33,6 +34,8 @@ from app.models import (
     Order,
     OrderItem,
     ClientPaymentRecord,
+    OrderRefundRecord,
+    OrderRefundLine,
     PayrollCost,
     _VENEZUELA_TZ,
 )
@@ -40,6 +43,7 @@ from app.services.data_visibility import sanitize_financial_payload, strip_sales
 from app.services.margin import markup_pct
 from app.services.fx import get_effective_rate
 from app.services.profit_summary import compute_profit_summary
+from app.services.refund_math import refund_breakdown
 from app.services.order_money import effective_collected_usd, order_collected_expr
 from app.services.shift_summary import compute_period_summary
 from app.services.receivables import overdue_summary
@@ -63,7 +67,11 @@ def _order_totals(
     start: Optional[datetime] = None,
     end: Optional[datetime] = None,
 ) -> tuple[float, float, float, float, int]:
-    """返回 (净营收, 销项税, IGTF, 实收, 订单数)。只统计 COMPLETED。"""
+    """返回 (净营收, 销项税, IGTF, 实收, 订单数)。
+
+    只统计 COMPLETED；部分退款订单仍是 COMPLETED，因此再按退款记录
+    冲减 base / IVA / IGTF。整单退款已置 REFUNDED，天然不进本聚合。
+    """
     stmt = select(
         func.coalesce(func.sum(Order.base_amount_usd), 0.0),
         func.coalesce(func.sum(Order.tax_amount_usd), 0.0),
@@ -77,18 +85,45 @@ def _order_totals(
         stmt = stmt.where(Order.created_at < end)
 
     base, tax, igtf, total, count = session.execute(stmt).one()
-    return float(base), float(tax), float(igtf), float(total), int(count)
+
+    refund_stmt = (
+        select(OrderRefundRecord)
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(Order.status == _COMPLETED)
+    )
+    if start is not None:
+        refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start)
+    if end is not None:
+        refund_stmt = refund_stmt.where(OrderRefundRecord.created_at < end)
+    refunds = session.exec(refund_stmt).all()
+    if refunds:
+        refund = refund_breakdown(session, refunds)
+        base = float(base) - float(refund["base"])
+        tax = float(tax) - float(refund["tax"])
+        igtf = float(igtf) - float(refund["igtf"])
+        total = float(total) - float(refund["total"])
+
+    return round(float(base), 2), round(float(tax), 2), round(float(igtf), 2), round(float(total), 2), int(count)
 
 
 def _order_collected_total(session: Session) -> float:
-    """已完成订单的实际已收合计，老 PAID 单按应收总额回退。"""
-    return float(
+    """已完成订单的实际已收合计，老 PAID 单按应收总额回退；扣掉已退现金。"""
+    collected = float(
         session.exec(
             select(func.coalesce(func.sum(order_collected_expr()), 0.0))
             .where(Order.status == _COMPLETED)
         ).one()
         or 0.0
     )
+    refunded = float(
+        session.exec(
+            select(func.coalesce(func.sum(OrderRefundRecord.returned_paid_usd), 0.0))
+            .join(Order, Order.id == OrderRefundRecord.order_id)
+            .where(Order.status == _COMPLETED)
+        ).one()
+        or 0.0
+    )
+    return round(collected - refunded, 2)
 
 
 def _missing_cost_count(
@@ -118,7 +153,11 @@ def _sales_cost(
     start: Optional[datetime] = None,
     end: Optional[datetime] = None,
 ) -> float:
-    """销货成本：直接读 POS 卖出时写入的成本快照，不再用 70% 估算。"""
+    """销货成本：直接读 POS 卖出时写入的成本快照，不再用 70% 估算。
+
+    部分退款订单仍是 COMPLETED，需按退款明细数量冲减成本；整单退款
+    已置 REFUNDED，不在本聚合内。
+    """
     stmt = (
         select(func.coalesce(func.sum(OrderItem.cost_price_usd * OrderItem.quantity), 0.0))
         .join(Order, Order.id == OrderItem.order_id)
@@ -128,7 +167,22 @@ def _sales_cost(
         stmt = stmt.where(Order.created_at >= start)
     if end is not None:
         stmt = stmt.where(Order.created_at < end)
-    return float(session.execute(stmt).scalar_one() or 0.0)
+    cost = float(session.execute(stmt).scalar_one() or 0.0)
+
+    refund_stmt = (
+        select(OrderItem.cost_price_usd, OrderRefundLine.quantity)
+        .join(OrderItem, OrderItem.id == OrderRefundLine.order_item_id)
+        .join(OrderRefundRecord, OrderRefundRecord.id == OrderRefundLine.refund_id)
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(Order.status == _COMPLETED)
+    )
+    if start is not None:
+        refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start)
+    if end is not None:
+        refund_stmt = refund_stmt.where(OrderRefundRecord.created_at < end)
+    for unit_cost, quantity in session.execute(refund_stmt).all():
+        cost -= float(unit_cost or 0.0) * float(quantity or 0.0)
+    return round(max(0.0, cost), 2)
 
 
 @router.get("/api/dashboard/stats")
@@ -147,17 +201,22 @@ def get_dashboard_stats(
     )
     today_end = today_start + timedelta(days=1)
 
-    # 1. 库存资产
+    # 1. 库存资产（归档商品不计入，否则删除后 Resumen 里价值还在）
+    active_only = Product.is_active == True  # noqa: E712
     inventory_cost, inventory_retail = session.execute(
         select(
             func.coalesce(func.sum(Product.stock * Product.cost_price), 0.0),
             func.coalesce(func.sum(Product.stock * Product.price), 0.0),
-        )
+        ).where(active_only)
     ).one()
 
-    sku_count = session.execute(select(func.count(Product.id))).scalar_one()
+    sku_count = session.execute(
+        select(func.count(Product.id)).where(active_only)
+    ).scalar_one()
     low_stock_count = session.execute(
-        select(func.count(Product.id)).where(Product.stock <= LOW_STOCK_THRESHOLD)
+        select(func.count(Product.id)).where(
+            Product.stock <= LOW_STOCK_THRESHOLD, active_only
+        )
     ).scalar_one()
 
     # 2. 全局订单统计
@@ -179,6 +238,21 @@ def get_dashboard_stats(
     today_sales = sum(float(o.base_amount_usd or 0.0) for o in today_orders)
     today_order_count = len(today_orders)
     today_profit = 0.0
+
+    # 今日净销售同样按“销售 − 退货（不含税）”口径；这里按退款发生日归属，
+    # 与 cierre 的净额卡保持一致，避免手机报表把退货款算成收入。
+    today_refunds = session.exec(
+        select(OrderRefundRecord)
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(Order.status == _COMPLETED)
+        .where(
+            OrderRefundRecord.created_at >= today_start,
+            OrderRefundRecord.created_at < today_end,
+        )
+    ).all()
+    if today_refunds:
+        today_sales -= float(refund_breakdown(session, today_refunds)["base"])
+        today_collected -= sum(float(r.returned_paid_usd or 0) for r in today_refunds)
 
     # 计算今日利润 (收入 - 成本)
     if today_order_count > 0:
@@ -302,6 +376,7 @@ def get_financial_analytics(
 
     inventory_cost = float(session.execute(
         select(func.coalesce(func.sum(Product.stock * Product.cost_price), 0.0))
+        .where(Product.is_active == True)  # noqa: E712
     ).scalar_one())
     debt = float(session.execute(
         select(func.coalesce(func.sum(Client.debt), 0.0))
@@ -320,7 +395,10 @@ def get_financial_analytics(
     legacy_payroll = 0.0
     covered_ranges = posted_cost_ranges(session)
     legacy_rows = session.exec(
-        select(Expense).where(Expense.is_payroll_legacy == True)
+        select(Expense).where(
+            Expense.is_payroll_legacy == True,  # noqa: E712
+            Expense.voided_at.is_(None),
+        )
     ).all()
     for row in legacy_rows:
         if legacy_expense_covered(row.expense_date, covered_ranges):
@@ -599,6 +677,22 @@ def get_7day_trend(
     )
     rows = session.execute(stmt).all()
 
+    # 趋势图是“净销售”曲线：部分退款仍是 COMPLETED，必须按退款发生日
+    # 冲减 base；整单退款订单已置 REFUNDED，原单不在上面 rows 里，
+    # 其退款记录也不能再减，否则会和首页卡片一样被双重扣减。
+    refund_stmt = (
+        select(OrderRefundRecord)
+        .join(Order, OrderRefundRecord.order_id == Order.id)
+        .where(Order.status == _COMPLETED)
+        .where(OrderRefundRecord.created_at >= start)
+        .where(OrderRefundRecord.created_at < end + timedelta(days=1))
+    )
+    refunds_by_day: dict[str, list[OrderRefundRecord]] = {}
+    for refund in session.execute(refund_stmt).scalars().all():
+        if refund.created_at:
+            key = refund.created_at.strftime("%Y-%m-%d")
+            refunds_by_day.setdefault(key, []).append(refund)
+
     trend_dict = {}
     days = (end - start).days + 1
     for i in range(days):
@@ -610,6 +704,10 @@ def get_7day_trend(
             date_str = created_at.strftime("%Y-%m-%d")
             if date_str in trend_dict:
                 trend_dict[date_str] += float(base_amount_usd or 0.0)
+
+    for date_str, refunds in refunds_by_day.items():
+        if date_str in trend_dict:
+            trend_dict[date_str] -= float(refund_breakdown(session, refunds)["base"])
 
     result = []
     for i in range(days):

@@ -57,6 +57,7 @@ export function useTxActions({ activeTab }) {
         fetchTransactions();
         fetchParts();
         fetchDashboardStats();
+        window.dispatchEvent(new Event("erp:inventory-changed"));
       } else {
         showToast(
           `${t.value.common.error}: ${await readApiError(res)}`,
@@ -89,6 +90,7 @@ export function useTxActions({ activeTab }) {
         fetchTransactions();
         fetchParts();
         fetchDashboardStats();
+        window.dispatchEvent(new Event("erp:inventory-changed"));
       }
     } catch (e) {
       console.error(e);

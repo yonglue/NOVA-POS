@@ -1,13 +1,44 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-04
+最后核对：2026-12-05
 
 ## 当前版本
-- 后端 `4.11.2`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 的 version 已对齐为 `4.11.2`
+- 后端 `4.11.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json` 的 version 已对齐为 `4.11.4`（本轮只改后端与安装器，前端产物未重建）
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-05（4.11.4：客户机首装由客户自设账号 + 随机 superadmin 救场）
+
+- **诉求**：客户机装好后第一次打开，不预设管理员密码，由客户自己设账号；同时供应商保留一个能进去救场的账号。固定密码写在安装包里等于公开，因此改成每次装机随机生成。
+- **后端**：`config.py` 新增 `TK_SUPERADMIN_USER`（默认 `superadmin`）/ `TK_SUPERADMIN_PASSWORD`；`app/main.py` 启动时只在账号缺失时创建，已存在不覆盖（避免界面改过的密码被 `.env` 打回）。`setup-status` 判据改为**标记优先**：`instance/setup_required` 存在即 `setup_needed: true`，与库里已有账号无关；`POST /api/auth/setup` 在有标记时允许与 `superadmin` 并存建客户的号，无标记时保持「初始化过就 400」，并对重名（含 `superadmin`）返回 400。
+- **安装器**：`deploy/TOSERP.iss` 删除管理员密码页、`post_install.bat` 的 `%2` 传空；`post_install.bat` 与手工 `install_all.bat` 都改为随机生成 `superadmin` 密码 → 写 `.env` + 安装目录 `superadmin.txt`（ACL 仅 Administrators/SYSTEM），并写 `instance\setup_required` 强制首启进 Setup。
+- **验证**：新增 `tests/test_first_run_setup.py` 4 条（标记存在时 superadmin 不挡 Setup、无标记仍拒绝二次初始化、重名拒绝、密码长度）；鉴权回归 19 passed。
+- **未做 / 边界**：Windows 安装包未重打（4.11.4 只在代码里）；`superadmin` 不出现在 `/api/staff`（只列 StaffUser），但用户名本身可被猜到，安全性只依赖「每台机器随机密码 + 登录限流」；要再加一层可在登录页不提示、或限制 `superadmin` 仅本机登录。
+
+## 2026-12-05（hard reset：彻底清空 + 首次 Setup 标记）
+
+- **问题**：`factory_reset` 按外键连通性保留税控及其关联行，一台演示机清完还剩 27 张订单、8 个商品、7 个班次；同时 `.env` 里显式 `TK_ADMIN_PASSWORD` 让后端每次启动都把删掉的管理员重建，Setup 永远出不来。
+- **新增 `--scope hard`**（`scripts/db_data.py`、`scripts/factory_reset.py --hard`）：`TRUNCATE` 全部 54 张应用表（**含 5 张税控表**）`RESTART IDENTITY CASCADE`，只保留 `alembic_version`；SQLite 路径退化为逐表 `DELETE` + 清 `sqlite_sequence`。交互确认要求输入 `HARD RESET`。
+- **首配标记**：hard 重置后写 `instance/setup_required`；`app/main.py` 启动时若存在该文件，跳过「按 .env 自动建管理员」；`POST /api/auth/setup` 成功后删除标记。`instance/` 已加入 `.gitignore`。
+- **验证**：本机执行 `factory_reset.py --hard --yes --keep-files` → 全表 0 行、`alembic_version = a7c1e9f2b6d4`、标记已写；重启后端 `setup-status` 返回 `setup_needed: true`、`adminuser` 0 行。`tests/test_audit_fix_group1.py` 12 passed（不受标记影响）。
+- **边界**：hard 会删 SENIAT 法定凭证，只允许开发机 / 出货前演示机使用；客户机沿用 `factory`。
+
+## 2026-12-05（4.11.3：六批审计 39 项修复 + 契约文档同步）
+
+- **性质**：外部模型（DeepSeek V4-Pro）分六批审前后端与测试，产出 39 项修复。完整清单、每项回滚命令、以及“只有构建验证”的 9 项，见 `docs/AUDIT_2026-12-05_FINDINGS.md`。
+- **金额/账务（F1–F12）**：退款计入利润冲减、FIFO 按到期日、回款币种与渠道冲突拒绝、税率入口硬边界、缺成本不再伪装成毛利、部分退款后补开票按净额等。
+- **库存（G1–G8）**：商品编辑改 `expected_stock` CAS（409 而不是静默覆盖）、库存变动一律写 `InventoryTransaction`、手工流水 `request_id` 幂等、删除流水改 `REVERSAL` 冲销、负库存无路径。
+- **权限（P1–P4）**：`shift-handover` 收紧到 `shift:manage`；`GET /api/pos/cash-close` 去掉写副作用；分页接口 `client_id` 叠加范围；通配符 `"*"` 只对管理岗位生效且禁止写入员工档案。见 `docs/SECURITY_PERMISSIONS_AUDIT.md` 2026-12-05 一节。
+- **税控（T1–T4）**：单据头与支付明细按退后净额、`FISCAL_SEQUENCE_GAP` 号段告警、Mock 序号取库内最大值 +1、终端探测改 `fiscal:manage`。见 `docs/FISCAL_CONTRACT.md` §19。
+- **前端（W1–W11）**：批发单 `request_id` 组件级复用（W1，唯一 BLOCKER）、批发折扣与后端同口径、挂单保留 `unit_code/base_quantity`、离线队列失败单可导出追索、预览 TOTAL 不再为 0、`parseMoneyInput("1.000.000")` 不再变成 1000。
+- **测试（批次 6 盲区）**：新增 27 条覆盖真实鉴权链、发票号查重、token 吊销、3% IGTF 恒等式的测试；`session.delete(tx)` 物理删除路径已不存在。
+- **验证**：SQLite `762 passed / 9 skipped`；PostgreSQL `768 passed / 3 skipped`；装机冒烟通过；`npm run build` 838ms；**零迁移**（HEAD 仍 `a7c1e9f2b6d4`，84 个版本）。
+- **F9 门禁修正（F9+，我方复核后的追加修复）**：`IGTF_CASH_CHANNEL_MISMATCH` 原判据只看 `"cash"` 子串，`Cash_Bs` 被当成外币现金，**玻利瓦尔现金开税控票直接 400、结不了账**。改为按声明语义分两支：声明外币现金（`usd`/`divisa`/`dolar`）要求净 `cashUsd > 0`；声明通用现金（`cash`/`efectivo`/`billete`）要求 `cashUsd` 或 `cashBs` 任一 > 0；不带 `payment_splits` 的旧客户端不跑门禁，保持「Cash_USD 即全额现金」历史口径。门禁只管通道矛盾，计税口径仍只由 `calculate_igtf` 决定（只认 `cashUsd`）。新增 4 条可证伪用例（Bs 现金放行 / USD 现金无美元现金仍拒 / 通用现金全卡仍拒 / 旧客户端无拆分仍计全额）；SQLite 全量复跑 **766 passed / 9 skipped**。
+- **文档同步**：`docs/API.md` 新增「2026-12-05 契约变更」节；`docs/FISCAL_CONTRACT.md` 新增 §19；`docs/SECURITY_PERMISSIONS_AUDIT.md` 新增第五刀。
+- **已知未修**：`IGTF_CASH_CHANNEL_MISMATCH` 会把 `Cash_Bs` 的税控票打回（含 `cash` 即命中），现场安装前必须处理，见 FINDINGS 第四节第 1 条。
+- **未做**：安装包仍是 4.11.1/4.11.2，需 Windows 重打包并复跑升级验收；`docs/CLOUD_MIRROR.md` 两处设计缺口未改。
 
 ## 2026-12-04（Sistema 12 项验收改造：教程栏 / 默认页 / 全店挂单池）
 

@@ -88,7 +88,7 @@ PDF_LABELS = {
         "qty": "Cant.",
         "amount": "Monto (USD)",
         "empty": "Sin datos en este período.",
-        "footer": "Reporte generado automáticamente por TOS ERP.",
+        "footer": "Reporte generado automáticamente por NOVA POS.",
     },
     "zh": {
         "title": "经营总报表",
@@ -105,7 +105,7 @@ PDF_LABELS = {
         "qty": "数量",
         "amount": "金额（USD）",
         "empty": "本期间无数据。",
-        "footer": "本报表由 TOS ERP 自动生成。",
+        "footer": "本报表由 NOVA POS 自动生成。",
     },
     "en": {
         "title": "Business Report",
@@ -122,7 +122,7 @@ PDF_LABELS = {
         "qty": "Qty.",
         "amount": "Amount (USD)",
         "empty": "No data in this period.",
-        "footer": "This report was generated automatically by TOS ERP.",
+        "footer": "This report was generated automatically by NOVA POS.",
     },
 }
 
@@ -943,7 +943,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
     labels = PDF_LABELS[lang]
     summary = data.get("summary") or {}
     settings = session.exec(select(SystemSettings)).first() if session else None
-    company_name = (getattr(settings, "company_name", "") or "TOS ERP").strip()
+    company_name = _clean(getattr(settings, "company_name", ""))
     rif = _clean(getattr(settings, "rif", ""))
     address = _clean(getattr(settings, "address", ""))
     phone = _clean(getattr(settings, "phone", ""))
@@ -989,7 +989,8 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         ])
 
     meta_bits = [f"RIF: {rif}" if rif else "", address, phone, email]
-    left = [Paragraph(company_name, style_company)]
+    # 页眉只放客户自己的公司信息；没填就不占这一行，不回退成产品名。
+    left = [Paragraph(company_name, style_company)] if company_name else []
     company_meta = " · ".join(bit for bit in meta_bits if bit)
     if company_meta:
         left.append(Paragraph(company_meta, style_company_meta))

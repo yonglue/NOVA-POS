@@ -1,5 +1,5 @@
 /**
- * TOS ERP 本地打印代理
+ * NOVA POS 本地打印代理
  *
  * 浏览器（POS 页）通过 ws://127.0.0.1:8899 发送结构化小票数据；
  * 本代理负责把数据排成 42 列 ESC/POS 文本，再送入本机打印队列。
@@ -209,7 +209,7 @@ function renderReceipt(data) {
   s += "\x1B\x4A\x20"; // feed before print
   s += "\x1B\x61\x00"; // left align
 
-  s += center(data.company_name || data.companyName || "TOS ERP");
+  s += center(data.company_name || data.companyName || "NOVA POS");
   if (data.rif || data.companyRif) s += center(`RIF: ${data.rif || data.companyRif}`);
   if (data.address || data.companyAddress) s += center(data.address || data.companyAddress);
   if (data.phone || data.companyPhone) s += center(`TEL: ${data.phone || data.companyPhone}`);
@@ -444,7 +444,7 @@ function handlePrint(data) {
 // ───────────────────────── 测试页 ─────────────────────────
 function printTestPage() {
   return handlePrint({
-    company_name: "TOS ERP",
+    company_name: "NOVA POS",
     rif: "J-00000000-0",
     address: "Prueba de impresión",
     phone: "000-0000000",
@@ -493,7 +493,7 @@ if (process.argv.includes("--print-test")) {
 
   const printer = resolvePrinter();
   const wss = new WebSocketServer({ host: "127.0.0.1", port: Number(CONFIG.port) });
-  console.log(`🚀 TOS print-agent ws://127.0.0.1:${CONFIG.port}`);
+  console.log(`🚀 NOVA POS print-agent ws://127.0.0.1:${CONFIG.port}`);
   console.log(printer ? `🖨️  打印机: ${printer}` : "⚠️  未找到 POS-80，队列可用后请重启代理");
 
   wss.on("connection", (ws) => {

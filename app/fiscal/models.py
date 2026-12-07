@@ -49,6 +49,60 @@ class FiscalTerminal(SQLModel, table=True):
     updated_at: NaiveDatetime = Field(default_factory=_now_ve)
 
 
+class FiscalTerminalBinding(SQLModel, table=True):
+    """工位绑定：哪台收银机（terminal_id）用哪台税控机。
+
+    terminal_id 是前端 localStorage 生成、随 X-Terminal-Id 头带上来的机器码，
+    和 FiscalTerminal.id 不是一回事：一台收银机可以换绑到另一台税控机，
+    一台税控机也可以被多台收银机共用（但开票流水仍按各自工位落库）。
+
+    一个工位可以绑两台：priority=1 主机、priority=2 备机。主机被停用或
+    连不上时才用备机，正常情况永远打主机。
+
+    没有绑定的工位回落到全店默认终端，保证单终端门店升级后行为不变。
+    """
+
+    __tablename__ = "fiscal_terminal_binding"
+    __table_args__ = (
+        UniqueConstraint("terminal_id", "priority", name="uq_fiscal_binding_terminal_priority"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    terminal_id: str = Field(max_length=64, index=True)
+    # 1 = 主机，2 = 备机；同一工位最多各一台，主挂了才用备
+    priority: int = Field(default=1)
+    label: str = Field(default="", max_length=100)
+    fiscal_terminal_id: int = Field(foreign_key="fiscal_terminal.id", index=True)
+    bound_by: Optional[str] = Field(default=None, max_length=100)
+    bound_at: NaiveDatetime = Field(default_factory=_now_ve)
+    updated_at: NaiveDatetime = Field(default_factory=_now_ve)
+
+
+class FiscalAgent(SQLModel, table=True):
+    """税控打印代理（每台收银机跑一个，负责把单据送到那台机器接的打印机）。
+
+    后端跑在门店服务器上，串口在收银机本地；多机时后端够不到别人机器上的
+    COM 口，必须由本地 Agent 代打。一台工位最多一个 Agent，重复注册就是覆盖。
+    """
+
+    __tablename__ = "fiscal_agent"
+    __table_args__ = (UniqueConstraint("terminal_id", name="uq_fiscal_agent_terminal"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    terminal_id: str = Field(max_length=64, index=True)
+    name: str = Field(default="", max_length=120)
+    base_url: str = Field(default="", max_length=200)
+    version: str = Field(default="", max_length=40)
+    upstream_driver_key: str = Field(default="", max_length=40)
+    printer_serial: Optional[str] = Field(default=None, max_length=80)
+    serial_ports: Optional[str] = Field(default=None, sa_column=Column(Text))
+    status: str = Field(default="ONLINE", max_length=30, index=True)
+    last_seen: Optional[NaiveDatetime] = Field(default=None, index=True)
+    last_error: Optional[str] = Field(default=None, max_length=300)
+    created_at: NaiveDatetime = Field(default_factory=_now_ve)
+    updated_at: NaiveDatetime = Field(default_factory=_now_ve)
+
+
 class FiscalDocument(SQLModel, table=True):
     """一次税控开票/贷项单的完整审计记录。
 

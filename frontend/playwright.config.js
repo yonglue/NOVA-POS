@@ -3,7 +3,17 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   globalSetup: './e2e/global-setup.js',
   testDir: './e2e',
-  testIgnore: '**/reportes-cashier.spec.js',
+  // 这些用例有独立测试库/独立后端，走 playwright.smoke.config.js 或
+  // playwright.reportes.config.js；不能混进主套件，否则测试账号与种子数据都不存在。
+  testIgnore: [
+    '**/reportes-cashier.spec.js',
+    '**/batch4-data-layer-smoke.spec.js',
+    '**/display-link.spec.js',
+    '**/display-smoke.spec.js',
+    '**/fiscal-agent-form.spec.js',
+    '**/gastos-procurement-smoke.spec.js',
+    '**/reports-batch3-smoke.spec.js',
+  ],
   fullyParallel: false,
   workers: 1,
   retries: 1,  // 允许 1 次重试：消除偶发 flaky（两次都失败才算真失败）

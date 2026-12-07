@@ -161,6 +161,9 @@
             <BaseInput v-model="form.vacation_days" type="number" :label="$tv('Días vacaciones')" />
             <BaseInput v-model="form.vacation_bonus_days" type="number" :label="$tv('Días bono vacacional')" />
           </div>
+          <p class="text-[11px] leading-relaxed text-muted">
+            {{ $tv("Mínimos de ley: 30 días de utilidades, 15 de vacaciones y 15 de bono vacacional.") }}
+          </p>
           <label class="flex items-center gap-2 text-xs font-semibold text-secondary cursor-pointer">
             <input v-model="form.bonus_is_salarial" type="checkbox" class="h-4 w-4 rounded border-line text-accent" />
             {{ $tv('El bono USD tiene carácter salarial') }}
@@ -255,22 +258,22 @@ const configuredCount = computed(
   () => profiles.value.filter((row) => row.configured && row.is_active).length,
 );
 
-const salaryTypeOptions = [
+const salaryTypeOptions = computed(() => [
   { value: "MONTHLY", label: localize("Mensual") },
   { value: "BIWEEKLY", label: localize("Quincenal") },
   { value: "WEEKLY", label: localize("Semanal") },
   { value: "DAILY", label: localize("Diario") },
   { value: "HOURLY", label: localize("Por hora") },
-];
-const salaryModeOptions = [
+]);
+const salaryModeOptions = computed(() => [
   { value: "MONTHLY", label: localize("Mensual LOTTT") },
   { value: "PERIOD", label: localize("Monto por período") },
-];
-const frequencyOptions = [
+]);
+const frequencyOptions = computed(() => [
   { value: "MONTHLY", label: localize("Mensual") },
   { value: "BIWEEKLY", label: localize("Quincenal") },
   { value: "WEEKLY", label: localize("Semanal") },
-];
+]);
 const currencyOptions = [
   { value: "USD", label: "USD" },
   { value: "VES", label: "VES" },
@@ -313,10 +316,10 @@ const initials = (row) => {
 };
 
 const salaryTypeLabel = (value) =>
-  salaryTypeOptions.find((option) => option.value === value)?.label || value || "—";
+  salaryTypeOptions.value.find((option) => option.value === value)?.label || value || "—";
 
 const frequencyLabel = (value) =>
-  frequencyOptions.find((option) => option.value === value)?.label || value || "—";
+  frequencyOptions.value.find((option) => option.value === value)?.label || value || "—";
 
 const fetchProfiles = async () => {
   try {

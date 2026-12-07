@@ -69,7 +69,7 @@
                     v-model.number="row.quantity"
                     @keydown="handleQtyKeydown($event, index)"
                     @focus="handleFocus(index)"
-                    type="number" min="1"
+                    type="number" min="1" placeholder="0"
                     class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
                     :disabled="!row.part"
                   />
@@ -97,7 +97,7 @@
                     v-model.number="row.unit_price"
                     @keydown="handlePriceKeydown($event, index)"
                     @focus="handleFocus(index)"
-                    type="number" step="0.01"
+                    type="number" step="0.01" placeholder="0.00"
                     class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-secondary placeholder-muted placeholder:font-normal"
                     :disabled="!row.part"
                   />
@@ -219,7 +219,7 @@ const outboundReasons = [
   { value: "SUPPLIER_RETURN", label: "Devolución a proveedor" },
 ];
 const reasonOptions = computed(() => props.direction === "IN" ? inboundReasons : outboundReasons);
-const dialogTitle = computed(() => props.direction === "IN" ? localize("Carga masiva de inventario") : localize("Descarga masiva de inventario"));
+const dialogTitle = computed(() => props.direction === "IN" ? localize("Entrada por lote") : localize("Salida por lote"));
 const submitLabel = computed(() => props.direction === "IN" ? localize("Confirmar entrada") : localize("Confirmar salida"));
 
 const baseQuantity = (row) => {

@@ -9,6 +9,7 @@ import { Printer, Download } from "lucide-vue-next";
 import BaseModal from "./BaseModal.vue";
 import AppButton from "./AppButton.vue";
 import { localize } from "../../composables/useI18n";
+import { printPdfInDesktop } from "../../utils/print/pdf";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -29,11 +30,6 @@ const isEmbeddedShell = computed(() => {
   return Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || "");
 });
 
-const openExternal = () => {
-  if (!props.src) return;
-  window.open(props.src, "_blank");
-};
-
 const close = () => emit("update:visible", false);
 
 const print = () => {
@@ -42,7 +38,9 @@ const print = () => {
     frame?.contentWindow?.focus();
     frame?.contentWindow?.print();
   } catch (_) {
-    if (props.src) window.open(props.src, "_blank");
+    if (!props.src) return;
+    if (isEmbeddedShell.value) printPdfInDesktop(props.src);
+    else window.open(props.src, "_blank");
   }
 };
 
@@ -98,9 +96,6 @@ onBeforeUnmount(() => {
       <div class="flex flex-wrap items-center justify-center gap-2">
         <AppButton variant="primary" size="sm" :icon="Download" @click="download">
           {{ localize("Descargar PDF") }}
-        </AppButton>
-        <AppButton variant="secondary" size="sm" @click="openExternal">
-          {{ localize("Abrir en el navegador") }}
         </AppButton>
       </div>
     </div>

@@ -14,7 +14,9 @@ from app.fiscal.constants import (
     BILLING_INVOICED_LATER,
     BILLING_NOT_REQUIRED,
     BILLING_PENDING,
+    DOCUMENT_KIND_FISCAL,
     DOCUMENT_KIND_INTERNAL,
+    DRIVER_AGENT,
     DRIVER_MOCK,
     FISCAL_DOC_INVOICE,
     FISCAL_STATUS_DRAFT,
@@ -43,8 +45,10 @@ from app.fiscal.models import (
     FiscalDocumentLine,
     FiscalEvent,
     FiscalTerminal,
+    FiscalTerminalBinding,
 )
 from app.models import Client, Order, OrderItem, OrderRefundRecord
+from app.terminal import current_terminal_id as workstation_id_of_request
 from app.utils.timezone import VENEZUELA_TZ
 
 
@@ -180,7 +184,7 @@ def get_or_create_mock_terminal(session: Session) -> FiscalTerminal:
         code="MOCK-01",
         name="Terminal fiscal Mock",
         driver_key=DRIVER_MOCK,
-        brand="TOS",
+        brand="NOVA POS",
         model="MOCK",
         fiscal_serial="MOCK-SERIAL-0001",
         connection_type="mock",
@@ -254,6 +258,194 @@ def get_terminal(session: Session, terminal_id: Optional[int] = None) -> FiscalT
     return get_or_create_mock_terminal(session)
 
 
+def get_binding(
+    session: Session, workstation_id: str, priority: Optional[int] = None
+) -> Optional[FiscalTerminalBinding]:
+    """取某工位的绑定；工位号空则视为"没有绑定"，回落默认终端。
+
+    priority 为空时按主→备返回第一条，调用方通常只关心"有没有绑"。
+    """
+    wifi = (workstation_id or "").strip()
+    if not wifi:
+        return None
+    statement = select(FiscalTerminalBinding).where(FiscalTerminalBinding.terminal_id == wifi)
+    if priority is not None:
+        statement = statement.where(FiscalTerminalBinding.priority == priority)
+    return session.exec(statement.order_by(FiscalTerminalBinding.priority.asc())).first()
+
+
+def list_workstation_bindings(session: Session, workstation_id: str) -> list[FiscalTerminalBinding]:
+    """某工位的全部绑定，主机在前。"""
+    wifi = (workstation_id or "").strip()
+    if not wifi:
+        return []
+    return list(
+        session.exec(
+            select(FiscalTerminalBinding)
+            .where(FiscalTerminalBinding.terminal_id == wifi)
+            .order_by(FiscalTerminalBinding.priority.asc())
+        ).all()
+    )
+
+
+def list_bindings(session: Session) -> list[dict[str, Any]]:
+    """绑定列表，顺带把税控机当前状态带出来，前端一屏就能判断死活。"""
+    rows = session.exec(
+        select(FiscalTerminalBinding).order_by(FiscalTerminalBinding.terminal_id.asc())
+    ).all()
+    terminals = {t.id: t for t in session.exec(select(FiscalTerminal)).all()}
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        terminal = terminals.get(row.fiscal_terminal_id)
+        out.append(
+            {
+                "terminal_id": row.terminal_id,
+                "priority": row.priority,
+                "label": row.label,
+                "fiscal_terminal_id": row.fiscal_terminal_id,
+                "fiscal_terminal_code": terminal.code if terminal else "",
+                "fiscal_terminal_name": terminal.name if terminal else "",
+                "fiscal_terminal_status": terminal.status if terminal else "MISSING",
+                "fiscal_terminal_enabled": bool(terminal.enabled) if terminal else False,
+                "bound_by": row.bound_by,
+                "bound_at": row.bound_at.isoformat() if row.bound_at else None,
+            }
+        )
+    return out
+
+
+def bind_workstation(
+    session: Session,
+    *,
+    workstation_id: str,
+    fiscal_terminal_id: int,
+    label: str = "",
+    actor: str = "",
+    priority: int = 1,
+) -> FiscalTerminalBinding:
+    """把工位绑到税控机；已绑过就是换绑，不新增第二行。
+
+    解绑不删行、绑新机才换 fiscal_terminal_id —— 保留 bound_at 方便追"什么时候换的"。
+    """
+    wifi = (workstation_id or "").strip()
+    if not wifi:
+        raise FiscalDomainError(
+            "FISCAL_WORKSTATION_REQUIRED",
+            "Falta el identificador de la caja (terminal_id).",
+            400,
+        )
+    terminal = get_terminal(session, fiscal_terminal_id)
+    if not terminal.enabled:
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_DISABLED",
+            f"Terminal fiscal '{terminal.code}' está deshabilitado.",
+            409,
+        )
+    slot = 1 if int(priority) <= 1 else 2
+    row = get_binding(session, wifi, priority=slot)
+    if row is None:
+        row = FiscalTerminalBinding(
+            terminal_id=wifi,
+            priority=slot,
+            label=(label or "").strip()[:100],
+            fiscal_terminal_id=terminal.id,
+            bound_by=actor or None,
+            bound_at=_now_ve(),
+            updated_at=_now_ve(),
+        )
+    else:
+        row.fiscal_terminal_id = terminal.id
+        if label:
+            row.label = label.strip()[:100]
+        row.bound_by = actor or row.bound_by
+        row.updated_at = _now_ve()
+    session.add(row)
+    session.flush()
+    return row
+
+
+def unbind_workstation(
+    session: Session, workstation_id: str, priority: Optional[int] = None
+) -> bool:
+    """解绑；带 priority 只解那一格，不带就解掉整个工位。
+
+    解完没有绑定就回落默认终端，不会把收银台卡死。
+    """
+    wifi = (workstation_id or "").strip()
+    if not wifi:
+        return False
+    statement = select(FiscalTerminalBinding).where(FiscalTerminalBinding.terminal_id == wifi)
+    if priority is not None:
+        statement = statement.where(FiscalTerminalBinding.priority == int(priority))
+    rows = list(session.exec(statement).all())
+    if not rows:
+        return False
+    for row in rows:
+        session.delete(row)
+    session.flush()
+    return True
+
+
+def resolve_workstation_terminal(
+    session: Session,
+    *,
+    fiscal_terminal_id: Optional[int] = None,
+    workstation_id: Optional[str] = None,
+) -> FiscalTerminal:
+    """开票/打报表时"这次用哪台税控机"的唯一裁决点。
+
+    顺序：
+      1. 调用方显式指定了终端 → 用它（后台补开、指定终端重打）
+      2. 当前工位有绑定 → 用绑定的那台；那台被停用就报错，绝不偷偷换机器
+         （换了机器发票号会串，宁可不打）
+      3. 没绑定 → 回落全店默认终端；没有默认就用 Mock
+    """
+    if fiscal_terminal_id is not None:
+        return get_terminal(session, fiscal_terminal_id)
+
+    wifi = workstation_id if workstation_id is not None else workstation_id_of_request()
+    bindings = list_workstation_bindings(session, wifi or "")
+    if bindings:
+        missing: list[str] = []
+        disabled: list[str] = []
+        # 主机优先；主机停用/被删就顺位到备机，而不是整台收银机瘫掉
+        for binding in bindings:
+            terminal = session.get(FiscalTerminal, binding.fiscal_terminal_id)
+            if terminal is None:
+                missing.append(str(binding.fiscal_terminal_id))
+                continue
+            if not terminal.enabled:
+                disabled.append(terminal.code)
+                continue
+            return terminal
+        if disabled:
+            raise FiscalDomainError(
+                "FISCAL_TERMINAL_DISABLED",
+                f"La caja '{wifi}' no tiene ningún terminal habilitado ({', '.join(disabled)}).",
+                409,
+            )
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_NOT_FOUND",
+            f"La caja '{wifi}' apunta a terminales que ya no existen ({', '.join(missing)}).",
+            409,
+        )
+
+    return get_terminal(session, None)
+
+
+def standby_terminal_for(
+    session: Session, workstation_id: str, *, exclude_id: Optional[int] = None
+) -> Optional[FiscalTerminal]:
+    """开票连线失败时的备机：同工位里下一台启用的、不是刚失败的那台。"""
+    for binding in list_workstation_bindings(session, workstation_id):
+        if exclude_id is not None and binding.fiscal_terminal_id == exclude_id:
+            continue
+        terminal = session.get(FiscalTerminal, binding.fiscal_terminal_id)
+        if terminal is not None and terminal.enabled:
+            return terminal
+    return None
+
+
 def upsert_terminal(
     session: Session,
     *,
@@ -268,6 +460,9 @@ def upsert_terminal(
     mode: Optional[str] = None,
     is_default: bool = True,
     enabled: bool = True,
+    agent_url: Optional[str] = None,
+    agent_key: Optional[str] = None,
+    upstream_driver_key: Optional[str] = None,
 ) -> FiscalTerminal:
     """创建/更新终端配置；真实驱动只从 connection_config 取连接参数。"""
     code = (code or "").strip()
@@ -278,7 +473,22 @@ def upsert_terminal(
             "FISCAL_MOCK_TERMINAL_RESERVED",
             "El terminal Mock se crea automáticamente; registre un driver real.",
         )
-    if not (port or "").strip():
+
+    existing = session.exec(
+        select(FiscalTerminal).where(FiscalTerminal.code == code)
+    ).first()
+    existing_config = terminal_config(existing) if existing is not None else {}
+    is_agent = driver_key == DRIVER_AGENT
+    resolved_agent_url = (agent_url if agent_url is not None else existing_config.get("agent_url") or "")
+    if is_agent:
+        # Agent 型终端没有本地串口：要求的是收银机上那个代理的地址。
+        if not str(resolved_agent_url or "").strip():
+            raise FiscalDomainError(
+                "FISCAL_AGENT_URL_NOT_CONFIGURED",
+                "El terminal por agente requiere connection_config.agent_url.",
+                400,
+            )
+    elif not (port or "").strip():
         raise FiscalDomainError(
             "FISCAL_PORT_NOT_CONFIGURED",
             "El terminal real requiere connection_config.port.",
@@ -289,9 +499,7 @@ def upsert_terminal(
     except Exception as exc:
         raise FiscalDomainError("UNSUPPORTED_FISCAL_DRIVER", str(exc), 400) from exc
 
-    terminal = session.exec(
-        select(FiscalTerminal).where(FiscalTerminal.code == code)
-    ).first()
+    terminal = existing
     if terminal and terminal.driver_key == DRIVER_MOCK:
         raise FiscalDomainError(
             "FISCAL_TERMINAL_CODE_RESERVED",
@@ -302,7 +510,6 @@ def upsert_terminal(
         terminal = FiscalTerminal(code=code, name=name, driver_key=driver_key)
         session.add(terminal)
 
-    existing_config = terminal_config(terminal)
     resolved_mode = (mode or str(existing_config.get("mode") or "")).strip().lower()
     if not resolved_mode:
         # 只有 PP9 这类分训练/正式模式的机型需要显式声明；默认训练，宁可多问一次，
@@ -325,6 +532,19 @@ def upsert_terminal(
         # 写进机器的名称快照，保存终端时不能被抹掉。
         "payment_method_names": existing_config.get("payment_method_names") or {},
     }
+    if is_agent:
+        # 代理连接的三件套必须显式落进 config，否则下次保存会把 agent_key 抹掉，
+        # 收银机上的 Agent 下个心跳就被 401 打回。
+        config["agent_url"] = str(resolved_agent_url or "").strip()
+        config["agent_key"] = (
+            agent_key
+            if agent_key is not None
+            else str(existing_config.get("agent_key") or "")
+        )
+        config["upstream_driver_key"] = (
+            str(upstream_driver_key or "").strip()
+            or str(existing_config.get("upstream_driver_key") or "").strip()
+        )
     terminal.name = name.strip() or code
     terminal.driver_key = driver_key
     terminal.fiscal_serial = (fiscal_serial or "").strip() or None
@@ -632,8 +852,12 @@ def issue_order_invoice(
     outcome: str = "success",
     audit_action: Optional[str] = None,
 ) -> FiscalDocument:
-    """统一入口：Mock 走旧实现；真实终端走 driver + 同一 FiscalDocument 状态机。"""
-    terminal = get_terminal(session, terminal_id)
+    """统一入口：Mock 走旧实现；真实终端走 driver + 同一 FiscalDocument 状态机。
+
+    terminal_id 为空时按工位绑定解析，不再一律落到默认终端：一台收银机
+    绑了哪台税控机就打哪台，没绑才回落默认（单终端门店行为不变）。
+    """
+    terminal = resolve_workstation_terminal(session, fiscal_terminal_id=terminal_id)
     if terminal.driver_key == DRIVER_MOCK:
         return issue_mock_invoice(
             session,
@@ -648,7 +872,7 @@ def issue_order_invoice(
             "El resultado simulado solo aplica al terminal Mock.",
             400,
         )
-    return issue_real_invoice(
+    doc = issue_real_invoice(
         session,
         order,
         terminal=terminal,
@@ -657,6 +881,36 @@ def issue_order_invoice(
         reason=reason,
         audit_action=audit_action,
     )
+
+    # 主备切换：只有"确定没打出去"的连线失败才切备机。
+    # 超时/协议错误一律进 UNKNOWN 等人工核对——那台机器可能已经出票了，
+    # 这时换一台再打就是两张发票，比停机更糟。
+    if doc.status == FISCAL_STATUS_FAILED and (doc.error_code or "") == "CONNECTION":
+        standby = standby_terminal_for(
+            session,
+            workstation_id_of_request(),
+            exclude_id=terminal.id,
+        )
+        if standby is not None and standby.driver_key != DRIVER_MOCK:
+            log_action(
+                session,
+                actor,
+                actor_role,
+                "FISCAL_FAILOVER",
+                f"{terminal.code} sin conexión; se reintenta en {standby.code}",
+            )
+            session.commit()
+            doc = issue_real_invoice(
+                session,
+                order,
+                terminal=standby,
+                actor=actor,
+                actor_role=actor_role,
+                reason=reason,
+                audit_action=audit_action,
+            )
+
+    return doc
 
 
 def issue_real_invoice(
@@ -1006,6 +1260,24 @@ def issue_real_invoice(
     return doc
 
 
+def _assert_order_is_fiscal_document(order: Order) -> None:
+    """Presupuestos（内部单）不得转成 Facturación。
+
+    两套单号/两套 cierre 独立：只有一开始就在税控渠道、且单据性质为
+    FISCAL_INVOICE 的正单，才允许进入待开票队列或补开发票。
+    """
+    if (
+        (order.sales_channel or "") != "fiscal"
+        or (order.document_kind or "") != DOCUMENT_KIND_FISCAL
+    ):
+        raise FiscalDomainError(
+            "ORDER_NOT_IN_FISCAL_SCOPE",
+            "Los presupuestos no se convierten en facturas fiscales. "
+            "Emita una factura nueva desde Facturación.",
+            409,
+        )
+
+
 def list_pending_orders(
     session: Session,
     *,
@@ -1016,7 +1288,8 @@ def list_pending_orders(
     stmt = (
         select(Order)
         .where(Order.billing_status == BILLING_PENDING)
-
+        .where(Order.sales_channel == "fiscal")
+        .where(Order.document_kind == DOCUMENT_KIND_FISCAL)
         .where(Order.status != "OPENING")
     )
     if operator:
@@ -1058,7 +1331,8 @@ def list_documents(
 
 
 def request_invoice(session: Session, order: Order) -> Order:
-    """把内部销售单标记为“待补开正单”，不改单据性质、不重复扣库存。"""
+    """把税控正单标记为“待开票”，不改单据性质、不重复扣库存。"""
+    _assert_order_is_fiscal_document(order)
     if order.status in {"CANCELLED", "REFUNDED"}:
         raise FiscalDomainError("ORDER_NOT_INVOICEABLE", "La orden no permite facturación.", 409)
     if order.billing_status == BILLING_INVOICED:

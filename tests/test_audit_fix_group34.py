@@ -1,4 +1,5 @@
 """审计修复组3/4的可证伪测试：F1 F2 F5 F6 F7 F10 F12 G4 G6 F11。"""
+import pytest
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -52,6 +53,58 @@ def test_f1_partial_refund_reduces_profit(client, session):
     assert abs(summary["collected"] - 40.0) < 0.01, summary
     assert abs(summary["gross_profit"] - 20.0) < 0.01, summary
     assert abs(summary["net_profit"] - 20.0) < 0.01, summary
+
+    # 趋势图同样按净销售口径，部分退款不能继续显示退款前的 50。
+    trend = client.get("/api/reports/trend-7days")
+    assert trend.status_code == 200, trend.text
+    assert abs(float(trend.json()[-1]["amount"]) - 40.0) < 0.01, trend.json()
+
+
+# ─────────── F1b：整单退款不得双重扣减 ───────────
+def test_f1b_full_refund_does_not_erase_other_sales(client, session):
+    """整单退款订单已置 REFUNDED 并从营收剔除，不能再拿退款记录减一次。"""
+    _mk_part(session, "F1B-REFUND", stock=100, price=10.0, cost=5.0, tax=0.0)
+    first = client.post("/api/pos/orders", json={
+        "client_name": "Walk-in", "payment_method": "Cash_USD",
+        "items": [{"oem": "F1B-REFUND", "name": "x", "brand": "GENERAL",
+                   "quantity": 2, "price": "10"}],
+    })
+    assert first.status_code == 200, first.text
+    first_id = first.json()["order_id"]
+    from app.models import OrderItem
+    oi = session.exec(select(OrderItem).where(OrderItem.order_id == first_id)).one()
+    refunded = client.post(f"/api/pos/orders/{first_id}/refund", json={
+        "items": [{"order_item_id": oi.id, "quantity": 2}],
+    })
+    assert refunded.status_code == 200, refunded.text
+    session.expire_all()
+    assert session.get(Order, first_id).status == "REFUNDED"
+
+    second = client.post("/api/pos/orders", json={
+        "client_name": "Walk-in", "payment_method": "Cash_USD",
+        "items": [{"oem": "F1B-REFUND", "name": "x", "brand": "GENERAL",
+                   "quantity": 1, "price": "10"}],
+    })
+    assert second.status_code == 200, second.text
+
+    summary = compute_profit_summary(session, business_today(), business_today())
+    # 第一单 20 已整单退掉；第二单 10 必须完整保留，不能被退款再冲成 -10/0。
+    assert abs(summary["revenue_net"] - 10.0) < 0.01, summary
+    assert abs(summary["collected"] - 10.0) < 0.01, summary
+    assert abs(summary["cost"] - 5.0) < 0.01, summary
+
+    # /api/dashboard/stats 的今日卡也必须同一口径，不能把整单退款再扣一次。
+    stats = client.get("/api/dashboard/stats")
+    assert stats.status_code == 200, stats.text
+    body = stats.json()
+    assert abs(float(body["todayNetSalesUSD"]) - 10.0) < 0.01, body
+    assert abs(float(body["todayCollectedUSD"]) - 10.0) < 0.01, body
+    assert body["todayOrderCount"] == 1, body
+
+    # 趋势图也不能把整单退款再减一次。
+    trend = client.get("/api/reports/trend-7days")
+    assert trend.status_code == 200, trend.text
+    assert abs(float(trend.json()[-1]["amount"]) - 10.0) < 0.01, trend.json()
 
 
 # ─────────── F2：还款按到期日 FIFO ───────────
@@ -220,3 +273,16 @@ def test_f11_money_column_classification():
     assert is_money_column("quantity") is False
     assert is_money_column("total_usd") is True
     assert is_money_column("discount_percent") is False
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

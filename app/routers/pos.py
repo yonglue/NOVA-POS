@@ -8,8 +8,9 @@ from datetime import datetime, timedelta
 from typing import Optional
 from decimal import Decimal, ROUND_HALF_UP
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import FileResponse
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -24,7 +25,14 @@ from app.services.idempotency import (
     replay_or_conflict,
 )
 from app.services.search import order_search_clauses
-from app.deps import Actor, RequireAnyPermission, RequirePermission, has_permission
+from app.deps import (
+    DATA_SCOPE_OWN,
+    Actor,
+    RequireAnyPermission,
+    RequirePermission,
+    data_scope,
+    has_permission,
+)
 from app.models import (
     Product,
     CashMovement,
@@ -55,8 +63,10 @@ from app.services.numbering import make_order_no
 import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
+from app.services.shift_summary import compute_period_summary
 import app.services.shift_audit as shift_audit
 from app.services.audit import log_action
+from app.terminal import current_terminal_id
 from app.security import verify_password
 from app.services.data_visibility import can_read_cost
 from app.fiscal.constants import (
@@ -69,7 +79,12 @@ import os
 
 from app.config import UPLOAD_DIR
 from app.services.config_service import read_system_settings
-from app.services.doc_pdf import build_daily_close_pdf, build_shift_close_pdf, build_shift_flow_pdf
+from app.services.doc_pdf import (
+    build_cash_close_summary_pdf,
+    build_daily_close_pdf,
+    build_shift_close_pdf,
+    build_shift_flow_pdf,
+)
 from app.services.shift_flow import build_shift_flow
 from app.services.receivables import overdue_summary, business_today
 
@@ -109,7 +124,7 @@ def _serialize_order_items(
             part = parts_by_id.get(item.part_id)
             unit_code = (item.unit_code or "").strip().casefold()
             base_unit = (part.base_unit if part else "个") or "个"
-            packaging_unit = (part.packaging_unit if part else "箱") or "箱"
+            packaging_unit = (part.packaging_unit if part else "Unidad") or "Unidad"
             is_packaging = unit_code in {"box", "packaging"} or (
                 unit_code
                 and unit_code == packaging_unit.strip().casefold()
@@ -225,7 +240,7 @@ def create_pos_order(
         )
 
         # 2.2 手工改价：以服务端目录价为唯一真相，整单一次管理员确认。
-        client_type = getattr(client, "client_type", None) or "Regular"
+        client_type = getattr(client, "client_type", None) or "Normal"
         manual_price_approver, manual_price_reason, manual_price_overrides = (
             pos_checkout.assert_manual_price_approval(
                 session,
@@ -310,28 +325,51 @@ def create_pos_order(
             if payload.document_kind == DOCUMENT_KIND_FISCAL
             else Decimal("0.00")
         )
-        if payload.document_kind == DOCUMENT_KIND_FISCAL:
-            declared_method = (payload.payment_method or "").strip().lower()
-            net_cash_usd = (
-                Decimal(str((normalized_splits or {}).get("cashUsd", 0) or 0))
-                if normalized_splits
-                else Decimal("0.00")
+        if payload.document_kind == DOCUMENT_KIND_FISCAL and normalized_splits is not None:
+            declared_method = (
+                (payload.payment_method or "").strip().lower().replace("-", "_")
             )
-            # 声明现金收款但净拆分里没有外币现金：通道与实收矛盾，拒绝入账。
-            if (
-                ("cash" in declared_method or "efectivo" in declared_method)
-                and net_cash_usd <= 0
-            ):
-                raise HTTPException(
-                    status_code=400,
-                    detail={
-                        "code": "IGTF_CASH_CHANNEL_MISMATCH",
-                        "message": (
-                            "Factura fiscal declara pago en efectivo pero el "
-                            "desglose no contiene efectivo en divisas."
-                        ),
-                    },
-                )
+            net_cash_usd = Decimal(str(normalized_splits.get("cashUsd", 0) or 0))
+            net_cash_bs = Decimal(str(normalized_splits.get("cashBs", 0) or 0))
+            declares_cash = (
+                "cash" in declared_method
+                or "efectivo" in declared_method
+                or "billete" in declared_method
+            )
+            # 通道一致性门禁只负责拦“声明了现金、拆分里却没有对应现金”，
+            # 不负责判断该不该计 IGTF——计税口径归 calculate_igtf（只认 Cash_USD）。
+            # 2026-12-05 修正：判据原来只看 "cash" 子串，把 Cash_Bs 也当成外币现金，
+            # 玻利瓦尔现金开税控票被误拦成 400。Bs 现金不计 IGTF，也不该被拒。
+            declares_usd_cash = any(
+                token in declared_method for token in ("usd", "divisa", "dolar", "dólar")
+            )
+            if declares_cash:
+                if declares_usd_cash and net_cash_usd <= 0:
+                    raise HTTPException(
+                        status_code=400,
+                        detail={
+                            "code": "IGTF_CASH_CHANNEL_MISMATCH",
+                            "message": (
+                                "Factura fiscal declara pago en efectivo en divisas "
+                                "pero el desglose no contiene efectivo en divisas."
+                            ),
+                        },
+                    )
+                if (
+                    not declares_usd_cash
+                    and net_cash_usd <= 0
+                    and net_cash_bs <= 0
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail={
+                            "code": "IGTF_CASH_CHANNEL_MISMATCH",
+                            "message": (
+                                "Factura fiscal declara pago en efectivo pero el "
+                                "desglose no contiene efectivo."
+                            ),
+                        },
+                    )
         igtf_amount = pos_checkout.validate_igtf(payload.igtf_amount, expected_igtf)
         total_usd = pos_checkout.money(goods_total + igtf_amount)
         total_bs = pos_checkout.money(total_usd * d_bcv_rate)
@@ -406,17 +444,21 @@ def create_pos_order(
                              credit_limit=credit_limit),
                 )
 
-        # 7. 生成订单头（首次交易自动开当天钱箱，期初沿用上一班实际现金）
+        # 7. 生成订单头（必须先开班：没有已开启的钱箱不开单）
         open_shift = shifts.get_open_shift(session, actor.username)
         if open_shift is not None and (open_shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
             raise HTTPException(
                 status_code=409,
                 detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
             )
-        auto_opening = open_shift is None
+        auto_opening = False
         # 关账会先把班次置 CLOSING；这里复检一次，别把单挂到已关的班次上。
         shift = shifts.current_shift_for_sale(session, actor.username)
-        order_no = make_order_no(payload.sale_mode)
+        order_no = make_order_no(
+            payload.sale_mode,
+            payload.sales_channel,
+            payload.document_kind == DOCUMENT_KIND_FISCAL,
+        )
         if collected_usd == 0:
             payment_status = "UNPAID"
         elif debt_amount > 0:
@@ -518,6 +560,10 @@ def create_pos_order(
             client_ref=(payload.client_ref or "").strip() or None,
             client_rif=client_rif or None,
             shift_id=shift.id,
+            # 归属与钱箱解耦：terminal_id / business_date 始终落库，
+            # 班次只记现金抽屉，不承担"这单是谁在哪台机开的"。
+            terminal_id=current_terminal_id(),
+            business_date=business_today().strftime("%Y-%m-%d"),
         )
         session.add(new_order)
         session.flush() # 获取 new_order.id
@@ -667,6 +713,8 @@ def get_pos_orders(
     sales_channel: Optional[str] = None,
     include_fiscal: bool = False,
     limit: int = Query(200, description="返回条数限制"),
+    offset: int = Query(0, ge=0, description="跳过条数，用于翻页"),
+    response: Response = None,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access"))
 ):
@@ -697,8 +745,15 @@ def get_pos_orders(
         if clauses:
             stmt = stmt.where(and_(*clauses))
     else:
-        # 如果没有搜索词，才限制条数（防止首屏加载 5000 条卡死）
-        stmt = stmt.limit(limit)
+        # 无搜索词时才分页：搜索走「返回全部匹配」，避免结果被页边界截断。
+        # X-Total-Count 让前端知道还有多少页，不用靠「返回不足 limit 条」猜。
+        total = session.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
+        # 兜底：有的内部调用/测试直接以函数方式调用本路由，不经过 FastAPI 参数解析，
+        # offset 会保持默认的 Query 对象。类型不对就按第一页处理。
+        page_offset = offset if isinstance(offset, int) else 0
+        if response is not None and hasattr(response, "headers"):
+            response.headers["X-Total-Count"] = str(int(total or 0))
+        stmt = stmt.offset(page_offset).limit(limit)
 
     if date:
         try:
@@ -836,7 +891,7 @@ def refund_pos_order(
                 status_code=409,
                 detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de devolver hoy.",
             )
-        # 首次现金退款自动开当天班次，避免退款记录没有 shift_id 而在日结时被漏算。
+        # 首次现金退款不再自动开班：没有开启的钱箱就直接拒绝，让人先去点钞开班。
         if cash_refund and shift is None:
             shift = shifts.current_shift_for_sale(session, actor.username)
         refund_bcv_rate = None
@@ -1106,12 +1161,96 @@ def _shift_payload(session: Session, shift: CashRegisterSession, end_ve=None) ->
     }
 
 
+def _empty_daily_cash_payload() -> dict:
+    """当天还没开班时的空壳：金额全空，前端据此显示“Abrir caja”。"""
+    return {
+        "shift": None,
+        "summary": None,
+        "cash": {
+            "expected_usd": 0.0,
+            "expected_bs": 0.0,
+            "actual_usd": None,
+            "actual_bs": None,
+            "difference_usd": None,
+            "bcv_rate": 0.0,
+        },
+        "channels": {},
+        "day": {},
+        "scope_summary": None,
+        "closed": False,
+        "stale": False,
+        "created": False,
+        "blind": False,
+        "day_preview": False,
+    }
+
+
+def _day_preview_payload(session: Session) -> dict:
+    """没开班时的只读当日流水。
+
+    管理员（shift:report / shift:manage）经常只是查账，不该为了看一眼当日
+    收了多少现金就去点钞开班。这里按“自然日 + 全店”汇总一遍，字段与开班后
+    的日结保持一致，但明确标记 day_preview=True：这不是某个抽屉的对账数，
+    不参与任何关账计算。
+    """
+    payload = _empty_daily_cash_payload()
+    payload["day_preview"] = True
+    day = business_today()
+    start_ve = datetime.combine(day, datetime.min.time())
+    end_ve = start_ve + timedelta(days=1)
+    try:
+        rate = float(fx.get_effective_rate(session=session).rate)
+        summary = compute_period_summary(
+            session,
+            start_ve=start_ve,
+            end_ve=end_ve,
+            fallback_rate=rate,
+            expense_window="created_at",
+            refund_mode="refund_records",
+        )
+    except Exception as exc:  # 汇总失败不能把“查流水”整页打成 500
+        logger.warning("当日流水预览计算失败: %s", exc)
+        return payload
+
+    totals = summary.get("summary", {}) or {}
+    channels = summary.get("expected_cash_drawer", {}) or {}
+    payload["cash"]["bcv_rate"] = round(float(summary.get("bcv_rate") or 0), 4)
+    payload["channels"] = {
+        key: {"expected": None, "actual": round(float(value or 0), 2), "currency": currency}
+        for key, value, currency in (
+            ("cashUsd", channels.get("cashUsd"), "USD"),
+            ("cashBs", channels.get("cashBs"), "Bs"),
+            ("cardPos", channels.get("cardPos"), "Bs"),
+            ("biopago", channels.get("biopago"), "Bs"),
+            ("pagoMovil", channels.get("pagoMovil"), "Bs"),
+            ("transfer", channels.get("transfer"), "Bs"),
+            ("zelle", channels.get("zelle"), "USD"),
+            ("usdt", channels.get("usdt"), "USD"),
+        )
+    }
+    receivable = session.exec(select(func.coalesce(func.sum(Client.debt), 0))).one()
+    payload["day"] = {
+        "retail_sales_usd": round(float(totals.get("total_retail_sales_usd", 0) or 0), 2),
+        "wholesale_sales_usd": round(float(totals.get("total_wholesale_sales_usd", 0) or 0), 2),
+        "wholesale_credit_usd": round(float(totals.get("total_wholesale_credit_usd", 0) or 0), 2),
+        "collections_usd": round(float(totals.get("total_repaid_usd", 0) or 0), 2),
+        "receivables_usd": round(float(receivable or 0), 2),
+        "expenses_usd": round(float(totals.get("total_expenses_usd", 0) or 0), 2),
+        "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),
+        "refund_base_usd": round(float(totals.get("total_refund_base_usd", 0) or 0), 2),
+        "total_sales_usd": round(float(totals.get("total_sales_usd", 0) or 0), 2),
+        "net_sales_usd": round(float(totals.get("total_net_sales_usd", 0) or 0), 2),
+    }
+    return payload
+
+
 def _daily_cash_payload(
     session: Session,
     shift: CashRegisterSession,
     *,
     stale: bool = False,
     created: bool = False,
+    blind: bool = False,
 ) -> dict:
     end_ve = shifts.parse_ve(shift.closed_at) if shift.status == "CLOSED" else None
     summary = shifts.build_shift_summary(session, shift, end_ve=end_ve)
@@ -1138,7 +1277,9 @@ def _daily_cash_payload(
         expected = round(float(channels.get(key, 0) or 0), 2)
         actual = round(float(getattr(shift, actual_attr, 0) or 0), 2) if closed else None
         channel_payload[key] = {
-            "expected": expected,
+            # 盲点关班：收银员一边数钱一边能看到“系统应该有多少”，
+            # 等于把差额直接凑平。未关账且无 shift:manage 时不返回应收数。
+            "expected": None if (blind and not closed) else expected,
             "actual": actual,
             "currency": currency,
         }
@@ -1161,8 +1302,8 @@ def _daily_cash_payload(
         "shift": shift,
         "summary": summary,
         "cash": {
-            "expected_usd": expected_usd,
-            "expected_bs": expected_bs,
+            "expected_usd": None if (blind and not closed) else expected_usd,
+            "expected_bs": None if (blind and not closed) else expected_bs,
             "actual_usd": actual_usd,
             "actual_bs": actual_bs,
             "difference_usd": difference,
@@ -1177,12 +1318,89 @@ def _daily_cash_payload(
             "receivables_usd": round(float(receivable or 0), 2),
             "expenses_usd": round(float(totals.get("total_expenses_usd", 0) or 0), 2),
             "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),
+            "refund_base_usd": round(float(totals.get("total_refund_base_usd", 0) or 0), 2),
             "total_sales_usd": round(float(totals.get("total_sales_usd", 0) or 0), 2),
+            "net_sales_usd": round(float(totals.get("total_net_sales_usd", 0) or 0), 2),
         },
         "scope_summary": shifts.build_scope_summary(session, shift, end_ve=end_ve),
         "closed": closed,
         "stale": stale,
         "created": created,
+        "blind": bool(blind and not closed),
+    }
+
+
+@router.get("/api/pos/terminal-day")
+def get_terminal_day_settlement(
+    business_date: Optional[str] = Query(None),
+    terminal_id: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    """某终端某营业日的终端日结（只读）。
+
+    不给 business_date 就取今天；不给 terminal_id 就取当前终端。
+    没有班次时返回 settled=False，不伪造空行。
+    """
+    import app.services.daily_settlement as daily_settlement
+
+    day = (business_date or "").strip() or business_today().strftime("%Y-%m-%d")
+    terminal = (terminal_id or "").strip() or current_terminal_id()
+    row = session.exec(
+        select(daily_settlement.CashDailySettlement).where(
+            daily_settlement.CashDailySettlement.business_date == day,
+            daily_settlement.CashDailySettlement.terminal_id == terminal,
+        )
+    ).first()
+    orders = daily_settlement.order_totals_for_terminal_day(session, day, terminal)
+    if row is None:
+        return {
+            "business_date": day,
+            "terminal_id": terminal,
+            "settled": False,
+            "orders": orders,
+        }
+    return {
+        "business_date": row.business_date,
+        "terminal_id": row.terminal_id,
+        "terminal_label": row.terminal_label,
+        "settled": True,
+        "expected_usd": row.expected_usd,
+        "expected_bs": row.expected_bs,
+        "counted_usd": row.counted_usd,
+        "counted_bs": row.counted_bs,
+        "difference_usd": row.difference_usd,
+        "difference_bs": row.difference_bs,
+        "shift_count": row.shift_count,
+        "status": row.status,
+        "orders": orders,
+    }
+
+
+@router.post("/api/pos/terminal-day/rebuild")
+def rebuild_terminal_day_settlement(
+    payload: dict,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员手动重算终端日结（历史数据补算用，幂等）。"""
+    import app.services.daily_settlement as daily_settlement
+
+    day = str(payload.get("business_date") or "").strip()
+    terminal = str(payload.get("terminal_id") or "").strip() or current_terminal_id()
+    if not day:
+        raise HTTPException(status_code=400, detail="Falta la fecha de negocio")
+    row = daily_settlement.rebuild_terminal_day(session, day, terminal)
+    session.commit()
+    if row is None:
+        return {"status": "no_shifts", "business_date": day, "terminal_id": terminal}
+    return {
+        "status": "ok",
+        "business_date": row.business_date,
+        "terminal_id": row.terminal_id,
+        "shift_count": row.shift_count,
+        "difference_usd": row.difference_usd,
+        "difference_bs": row.difference_bs,
     }
 
 
@@ -1194,8 +1412,8 @@ def get_daily_cash_close(
 ):
     """当前营业日的唯一钱箱。
 
-    当天没有任何 Cierre 记录时自动创建；当天已关账则返回已关账记录，
-    不会在同一个营业日再开第二个钱箱。
+    当天还没有开班时返回空壳（shift=None），由前端引导点钞开班；
+    不再为了“看日结”而自动创建一个没收过钞的钱箱。
 
     shift_id 仅供有 shift:manage 的管理员查看指定收银员的钱箱；
     收银员只能看自己的，传了也拒绝，避免越权。
@@ -1213,55 +1431,32 @@ def get_daily_cash_close(
     day = business_today().strftime("%Y-%m-%d")
     start_s = f"{day} 00:00:00"
     end_s = f"{(business_today() + timedelta(days=1)).strftime('%Y-%m-%d')} 00:00:00"
-    record = session.exec(
-        select(CashRegisterSession)
-        .where(
-            CashRegisterSession.operator == actor.username,
-            CashRegisterSession.opened_at >= start_s,
-            CashRegisterSession.opened_at < end_s,
+    terminal = current_terminal_id()
+    query = select(CashRegisterSession).where(
+        CashRegisterSession.operator == actor.username,
+        CashRegisterSession.opened_at >= start_s,
+        CashRegisterSession.opened_at < end_s,
+    )
+    if terminal:
+        query = query.where(
+            or_(
+                CashRegisterSession.terminal_id == terminal,
+                CashRegisterSession.terminal_id == "",
+            )
         )
-        .order_by(CashRegisterSession.id.desc())
-    ).first()
-    created = False
+    record = session.exec(query.order_by(CashRegisterSession.id.desc())).first()
     if record is None:
         existing = shifts.get_open_shift(session, actor.username)
         if existing is not None:
             record = existing
-        elif has_permission(actor, "pos:checkout"):
-            record = shifts.ensure_daily_shift(session, actor.username)
-            created = True
-            log_action(
-                session,
-                actor.username,
-                actor.role,
-                "SHIFT_AUTO_DAILY",
-                f"Caja diaria #{record.id} abierta automáticamente; "
-                f"fondo ${float(record.opening_float_usd):.2f} / Bs {float(record.opening_float_bs):.2f}",
-            )
-            session.commit()
-            session.refresh(record)
         else:
-            # 审计批次3 P2：纯报表角色看日结不得产生写副作用（幽灵钱箱）。
-            return {
-                "shift": None,
-                "summary": None,
-                "cash": {
-                    "expected_usd": 0.0,
-                    "expected_bs": 0.0,
-                    "actual_usd": None,
-                    "actual_bs": None,
-                    "difference_usd": None,
-                    "bcv_rate": 0.0,
-                },
-                "channels": {},
-                "day": {},
-                "scope_summary": None,
-                "closed": False,
-                "stale": False,
-                "created": False,
-            }
+            # 不再自动开班：没有开启的钱箱就返回当日流水预览，
+            # 前端据此显示“未开班”提示 + 当日流水，开班做成显式按钮。
+            return _day_preview_payload(session)
     stale = (record.opened_at or "")[:10] != day
-    return _daily_cash_payload(session, record, stale=stale, created=created)
+    return _daily_cash_payload(
+        session, record, stale=stale, blind=not has_permission(actor, "shift:manage")
+    )
 
 
 def _authorize_shift_close(session: Session, mode: str, secret: str) -> str:
@@ -1407,7 +1602,12 @@ def get_current_shift(
     shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         return {"shift": None}
-    return _shift_payload(session, shift)
+    payload = _shift_payload(session, shift)
+    if not has_permission(actor, "shift:manage"):
+        # 盲点关班：应收金额只在主管那边可见，收银员先数后提交。
+        payload["summary"] = None
+        payload["blind"] = True
+    return payload
 
 
 @router.post("/api/pos/shifts/open")
@@ -1429,11 +1629,21 @@ def open_shift(
             actor.username,
             actor.role,
             "SHIFT_OPEN",
-            f"Apertura de caja #{shift.id}, fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
+            f"Apertura de caja #{shift.id} (terminal {shift.terminal_id or '-'}), "
+            f"fondo contado ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
         )
     session.commit()
     session.refresh(shift)
-    return _shift_payload(session, shift)
+    payload_out = _shift_payload(session, shift)
+    # 先把 shift 序列化成普通 dict，再结束 _shift_payload 打开的只读事务。
+    # 否则请求 Session 会带着 idle-in-transaction 回到连接池，PG 测试里
+    # 下一次 TRUNCATE 会等锁；直接 commit 又会让 ORM 对象过期，响应丢字段。
+    payload_out["shift"] = jsonable_encoder(shift)
+    session.commit()
+    # created=False：同一终端重复点开班，钱箱没新建，前端别再提示“已开班”。
+    payload_out["created"] = created
+    payload_out["already_open"] = not created
+    return payload_out
 
 
 @router.get("/api/pos/shifts/cashiers")
@@ -1480,6 +1690,8 @@ def proxy_open_shift(
         opening_float_usd=float(payload.opening_float_usd),
         opening_float_bs=float(payload.opening_float_bs),
         notes=payload.notes,
+        terminal_id=(payload.terminal_id or current_terminal_id()),
+        terminal_label=payload.terminal_label or None,
     )
     if not created:
         raise HTTPException(
@@ -1634,6 +1846,9 @@ def list_open_shifts(
                 "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
                 "opened_automatically": bool(record.opened_automatically),
                 "opening_float_pending": bool(record.opening_float_pending),
+                "opening_counted": bool(record.opening_counted),
+                "terminal_id": record.terminal_id or "",
+                "terminal_label": record.terminal_label or "",
             }
             for record in records
         ],
@@ -1820,6 +2035,9 @@ def list_shifts(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
+    limit: int = Query(500, ge=1, le=1000, description="返回条数限制"),
+    offset: int = Query(0, ge=0, description="跳过条数，用于翻页"),
+    response: Response = None,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
@@ -1843,7 +2061,24 @@ def list_shifts(
         )
     if status:
         query = query.where(CashRegisterSession.status == status.upper())
-    return session.exec(query.limit(500)).all()
+
+    # 收银员有 shift:manage（能开关自己的班）但没有 shift:report（不该看别人点钞）。
+    # 以前这个判断漏了：只要有 shift:manage 就能翻全店班次和每班现金差异。
+    if not has_permission(actor, "shift:report") and data_scope(actor) == DATA_SCOPE_OWN:
+        query = query.where(
+            or_(
+                CashRegisterSession.opened_by == actor.username,
+                CashRegisterSession.closed_by == actor.username,
+            )
+        )
+
+    total = session.exec(
+        select(func.count()).select_from(query.order_by(None).subquery())
+    ).one()
+    page_offset = offset if isinstance(offset, int) else 0
+    if response is not None and hasattr(response, "headers"):
+        response.headers["X-Total-Count"] = str(int(total or 0))
+    return session.exec(query.offset(page_offset).limit(limit)).all()
 
 
 @router.get("/api/pos/shifts/mine")
@@ -2043,6 +2278,36 @@ def get_shift_flow(
         },
         "flow": build_shift_flow(session, record),
     }
+
+
+@router.get("/api/pos/cash-close/summary.pdf")
+def get_cash_close_summary_pdf(
+    shift_id: Optional[int] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage", "pos:checkout")),
+):
+    """Resumen de caja imprimible: sirve con el turno abierto o cerrado."""
+    payload = get_daily_cash_close(shift_id=shift_id, session=session, actor=actor)
+    record = payload.get("shift") if isinstance(payload, dict) else None
+    if not record:
+        raise HTTPException(status_code=404, detail="No hay caja abierta para imprimir")
+    summary = payload.get("summary") or {}
+    pdf_path = os.path.join(UPLOAD_DIR, f"resumen_caja_{record.id}.pdf")
+    build_cash_close_summary_pdf(
+        pdf_path=pdf_path,
+        record=record,
+        summary=summary,
+        scope_summary=payload.get("scope_summary") or [],
+        settings=read_system_settings(session),
+        operator_label=actor.username,
+    )
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=500, detail="PDF generation failed")
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=f"resumen_caja_{record.id}.pdf",
+    )
 
 
 @router.get("/api/pos/shifts/{shift_id}/flow.pdf")

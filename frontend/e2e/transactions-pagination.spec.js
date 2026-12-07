@@ -14,56 +14,80 @@ async function login(page) {
   await expect(page.locator('nav')).toBeVisible()
 }
 
-test.describe('进销存流水分页', () => {
+test.describe('库存历史合并视图', () => {
   test.beforeEach(async ({ page }) => {
     await login(page)
     await page.locator('[data-testid="nav-parts"]').click()
-    await page.locator('[data-testid="nav-transactions"]').click()
-  })
-
-  test('分页条与顶部统计渲染正确', async ({ page }) => {
-    // 统计卡片已被移除，改为验证表格和分页器
+    await page.locator('[data-testid="product-inventory-tab-history"]').click()
     await expect(page.locator('table')).toBeVisible()
-    // 3 个 tab
-    await expect(page.locator('[data-testid="tx-tab-all"]')).toBeVisible()
-    await expect(page.locator('[data-testid="tx-tab-out"]')).toBeVisible()
-    await expect(page.locator('[data-testid="tx-tab-in"]')).toBeVisible()
-    // 分页条
-    await expect(page.locator('[data-testid="tx-page-next"]')).toBeVisible()
   })
 
-  test('切到"出库"tab 后表格只剩 OUT/REFUND', async ({ page }) => {
-    await page.locator('[data-testid="tx-tab-out"]').click()
+  test('筛选、导出与分页入口渲染正确', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Exportar Excel' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Nuevo movimiento' })).toBeVisible()
+    // 只有超过一页时才渲染翻页控件；一页数据时不应该强行要求存在。
+    if (await page.locator('[data-testid="tx-page-next"]').count()) {
+      await expect(page.locator('[data-testid="tx-page-next"]')).toBeVisible()
+    }
+  })
+
+  test('切到"Salidas"后表格不再出现入库类型', async ({ page }) => {
+    await page.locator('button:has-text("Salidas")').first().click()
     await page.waitForTimeout(800)
 
     const tableText = await page.locator('table').innerText()
-    expect(tableText).not.toContain('ENTRADA')
     if (!tableText.includes('No se encontraron registros')) {
-      expect(tableText).toMatch(/Descargar de inventario|Devolución/i)
+      expect(tableText).not.toMatch(/Entrada manual|Compra|Ingreso rápido|Devolución/i)
     }
   })
 
   test('翻页功能：点下一页数据变化（仅当有 2+ 页）', async ({ page }) => {
     const nextBtn = page.locator('[data-testid="tx-page-next"]')
-    
-    // 防御性判断：如果只有 1 页，直接跳过
+
     if (!(await nextBtn.isVisible()) || await nextBtn.isDisabled()) {
       return
     }
 
     const indicator = page.locator('[data-testid="tx-page-indicator"]')
-    await expect(indicator).toBeVisible() // 确保分页文本渲染完毕
+    await expect(indicator).toBeVisible()
     const beforeText = await indicator.innerText()
 
     await nextBtn.click()
     await page.waitForTimeout(1000)
-    
+
     const afterText = await indicator.innerText()
     expect(afterText).not.toBe(beforeText)
 
     await page.locator('[data-testid="tx-page-prev"]').click()
     await page.waitForTimeout(1000)
-    
+
     const backText = await indicator.innerText()
     expect(backText).toBe(beforeText)
-  })})
+  })
+
+  test('Configuración 集中三个库存主数据页', async ({ page }) => {
+    await page.locator('[data-testid="product-inventory-tab-configuracion"]').click()
+
+    await expect(page.locator('[data-testid="inventory-config-tab-categories"]')).toBeVisible()
+    await expect(page.locator('[data-testid="inventory-config-tab-units"]')).toBeVisible()
+    await expect(page.locator('[data-testid="inventory-config-tab-price-adjust"]')).toBeVisible()
+
+    await page.locator('[data-testid="inventory-config-tab-price-adjust"]').click()
+    await expect(page.getByText('Modificar Selección')).toBeVisible()
+  })
+
+  test('Entradas y salidas 只有 Por lote / Individual，盘点页只做盘点', async ({ page }) => {
+    await page.locator('[data-testid="product-inventory-tab-ledger"]').click()
+
+    await expect(page.locator('[data-testid="inventory-ledger-tab-batch"]')).toBeVisible()
+    await expect(page.locator('[data-testid="inventory-ledger-tab-individual"]')).toBeVisible()
+    await expect(page.locator('[data-testid="inventory-ledger-tab-batch"]')).toHaveAttribute('aria-selected', 'true')
+
+    await page.locator('[data-testid="inventory-ledger-tab-individual"]').click()
+    await expect(page.locator('[data-testid="inventory-individual-product"]')).toBeVisible()
+    await expect(page.locator('[data-testid="inventory-individual-direction-out"]')).toBeVisible()
+
+    await page.locator('[data-testid="product-inventory-tab-audit"]').click()
+    await expect(page.locator('[data-testid="inventory-audit-count-only"]')).toBeVisible()
+  })
+})

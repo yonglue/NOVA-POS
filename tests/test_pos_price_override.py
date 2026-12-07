@@ -1,5 +1,6 @@
 """POS 手工改价：服务端目录价比对、管理员 PIN、审计快照。"""
 
+import pytest
 from sqlmodel import Session, select
 
 from app.models import AdminUser, Client, Order, OrderItem, Product
@@ -143,3 +144,16 @@ def test_mayorista_catalog_price_is_accepted_without_pin(concurrent_client, conc
     )
     assert res.status_code == 200, res.text
     assert res.json()["has_manual_price"] is False
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

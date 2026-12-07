@@ -33,11 +33,17 @@ test('F4 把焦点放到本行单价输入', async ({ page }) => {
 
 test('F8 有货挂单、空车打开挂单池', async ({ page }) => {
   await openPosWithOneLine(page)
+  const before = await page.evaluate(async () => {
+    const token = localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || ''
+    const res = await fetch('/api/held-orders', { headers: { Authorization: `Bearer ${token}` } })
+    const data = await res.json().catch(() => null)
+    return Array.isArray(data) ? data.length : 0
+  })
   await page.keyboard.press('F8')
-  // 挂单后购物车清空，挂单池出现角标
+  // 挂单后购物车清空，挂单池角标 +1（不假设测试库从空挂单池开始）
   await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
   // 角标是按钮的兄弟节点，断言要落在父容器上
-  await expect(page.locator('[data-testid="pos-recall-btn"]').locator('..')).toContainText('1')
+  await expect(page.locator('[data-testid="pos-recall-btn"]').locator('..')).toContainText(String(before + 1))
 
   await page.keyboard.press('F8')
   await expect(page.getByRole('dialog').first()).toBeVisible()

@@ -20,7 +20,7 @@ export function useClientActions(onRefresh) {
     phone: "",
     address: "",
     rif_or_cedula: "",
-    client_type: "Regular",
+    client_type: "Normal",
     notes: "",
     credit_limit: 500, // 🌟 确保有这个默认值
     discount_percent: 0,
@@ -56,7 +56,7 @@ export function useClientActions(onRefresh) {
           phone: "",
           address: "",
           rif_or_cedula: "",
-          client_type: "Regular",
+          client_type: "Normal",
           notes: "",
           credit_limit: 500,
           discount_percent: 0,

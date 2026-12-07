@@ -1,12 +1,31 @@
-"""商品删除：有历史流水必须归档，无历史才允许物理删除。"""
+"""商品删除：有库存先归零；有历史归档；无历史才允许物理删除。"""
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app.models import InventoryTransaction, Product
 
 
+def test_delete_part_with_stock_is_rejected(client: TestClient, session: Session):
+    """货还在仓库时不能删，否则库存凭空消失、没有出库流水。"""
+    part = Product(oem="SOFT-DEL-STOCK", name="有库存商品", brand="GENERAL", stock=3)
+    session.add(part)
+    session.commit()
+    session.refresh(part)
+    part_id = part.id
+
+    res = client.delete(f"/api/parts/{part_id}")
+    assert res.status_code == 400, res.text
+    assert "stock" in res.json()["detail"].lower()
+
+    session.expire_all()
+    kept = session.get(Product, part_id)
+    assert kept is not None
+    # 也没有被偷偷归档
+    assert kept.is_active is True
+
+
 def test_delete_part_with_history_archives(client: TestClient, session: Session):
-    part = Product(oem="SOFT-DEL-1", name="有流水商品", brand="GENERAL", stock=5)
+    part = Product(oem="SOFT-DEL-1", name="有流水商品", brand="GENERAL", stock=0)
     session.add(part)
     session.commit()
     session.refresh(part)
@@ -52,7 +71,7 @@ def test_delete_part_with_history_archives(client: TestClient, session: Session)
 def test_delete_part_without_history_physically_deletes(
     client: TestClient, session: Session
 ):
-    part = Product(oem="SOFT-DEL-2", name="无流水商品", brand="GENERAL", stock=1)
+    part = Product(oem="SOFT-DEL-2", name="无流水商品", brand="GENERAL", stock=0)
     session.add(part)
     session.commit()
     session.refresh(part)
@@ -66,3 +85,30 @@ def test_delete_part_without_history_physically_deletes(
 
     session.expire_all()
     assert session.get(Product, part_id) is None
+
+
+def test_archived_product_excluded_from_inventory_value(
+    client: TestClient, session: Session
+):
+    """归档商品（历史数据里可能还带 stock）不能再计入任何库存汇总。"""
+    archived = Product(
+        oem="ARCH-STAT-1",
+        name="归档商品",
+        brand="GENERAL",
+        stock=10,
+        cost_price=5.0,
+        price=8.0,
+        is_active=False,
+    )
+    session.add(archived)
+    session.commit()
+
+    stats = client.get("/api/dashboard/stats").json()
+    assert stats["totalAssetUSD"] == 0.0
+    assert stats["total_retail_usd"] == 0.0
+    assert stats["total_skus"] == 0
+
+    paginated = client.get("/api/parts/paginated").json()
+    assert paginated["total"] == 0
+    assert paginated["stats"]["total_skus"] == 0
+    assert paginated["stats"]["total_value"] == 0.0

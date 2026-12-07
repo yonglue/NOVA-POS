@@ -1,4 +1,5 @@
 """审计修复组2的可证伪测试：F8 汇率锁定 / G1 编辑CAS / G2 导入锁 / G3 手工流水幂等 / G5 取消竞态 / G8 锁序。"""
+import pytest
 from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -171,3 +172,16 @@ def test_g8_stock_deduction_ordered_by_part_id(client, session):
     ).all()
     ids = [t.part_id for t in rows if t.part_id in (a.id, b.id)]
     assert ids == sorted(ids), f"锁序不是按 part_id 升序: {ids}"
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

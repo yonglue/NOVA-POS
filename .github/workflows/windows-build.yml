@@ -1,0 +1,135 @@
+name: Windows x64 build
+
+# Genera el instalador oficial de NOVA POS (x64) en un runner Windows real.
+# El instalador de salida queda como artifact descargable.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pg_version:
+        description: "Versión del instalador offline de PostgreSQL 16 (ej. 16.11)"
+        required: false
+        default: "16.11"
+  push:
+    tags:
+      - "v4.*"
+
+concurrency:
+  group: win-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build installer (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12 (x64)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Verify license key present
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "keys/license_public.pem")) {
+            throw "keys/license_public.pem missing"
+          }
+
+      - name: Install Python deps
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-prod.txt pyinstaller
+
+      - name: Build frontend
+        shell: pwsh
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          if (-not (Test-Path "dist/index.html")) { throw "frontend dist missing" }
+
+      - name: Download PostgreSQL 16 offline installer
+        shell: pwsh
+        run: |
+          $ver = "${{ github.event.inputs.pg_version }}"
+          if (-not $ver) { $ver = "16.11" }
+          New-Item -ItemType Directory -Force -Path deploy/redist | Out-Null
+          $dst = "deploy/redist/postgresql-16.x-windows-x64.exe"
+          $url = "https://get.enterprisedb.com/postgresql/postgresql-$ver-1-windows-x64.exe"
+          Write-Host "Downloading $url"
+          Invoke-WebRequest -Uri $url -OutFile $dst -UseBasicParsing
+          $mb = [math]::Round((Get-Item $dst).Length / 1MB, 1)
+          Write-Host "PostgreSQL installer: $mb MB"
+          if ($mb -lt 200) { throw "PostgreSQL installer looks truncated" }
+
+      - name: Build print-agent payload
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging/build-print-agent.ps1
+          if (-not (Test-Path "dist/win/novapos-print-agent-win64/node/node.exe")) {
+            throw "print-agent payload missing node.exe"
+          }
+
+      - name: PyInstaller (onedir)
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean NovaPOS.spec
+          if (-not (Test-Path "dist/NovaPOS/NovaPOS.exe")) { throw "NovaPOS.exe missing" }
+          if (Test-Path "dist/NovaPOS/assets") { throw "assets must not be bundled by PyInstaller" }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = @(
+            "C:\Program Files\Inno Setup 6\ISCC.exe",
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          Write-Host "ISCC: $iscc"
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          & "$env:ISCC" deploy/NovaPOS.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Get-ChildItem build_setup | Format-Table Name, Length
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem build_setup/*.exe | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+            "$h  $($_.Name)" | Tee-Object -FilePath build_setup/SHA256SUMS.txt -Append
+          }
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaPOS-Setup-x64
+          path: |
+            build_setup/*.exe
+            build_setup/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Upload portable dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaPOS-portable-x64
+          path: dist/NovaPOS/
+          retention-days: 14

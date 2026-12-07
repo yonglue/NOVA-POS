@@ -107,7 +107,7 @@
     <!-- 系统版本（移入根 div 内，避免多根节点） -->
     <div class="px-5 mt-8 text-center">
       <p class="text-[10px] text-muted font-mono">
-        TOS ERP · v{{ serverVersion }}
+        NOVA POS · v{{ serverVersion }}
         <span v-if="buildDate"> · {{ buildDate }}</span>
       </p>
     </div>

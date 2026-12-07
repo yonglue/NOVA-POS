@@ -97,28 +97,65 @@ def _delete_files_in(directory: Path, label: str) -> int:
     return removed
 
 
-def clear_data(*, scope: str, yes: bool, purge_files: bool = False) -> bool:
-    """Clear business or factory data. Returns True when data was changed."""
-    if scope not in {"business", "factory"}:
-        raise ValueError(f"scope inválido: {scope}")
-    if purge_files and scope != "factory":
-        raise ValueError("--purge-files sólo se permite con --scope factory")
+def _truncate_everything(session: Session) -> None:
+    """TRUNCATE 全部应用表（含税控），只留 alembic_version。
 
-    tables = BUSINESS_TABLES if scope == "business" else CLEARABLE_TABLES
+    仅用于开发机/出货前演示机：客户机一旦有真票就不能走这条路。
+    """
+    tables = sorted(set(CLEARABLE_TABLES) | set(FISCAL_TABLES))
+    if engine.dialect.name == "postgresql":
+        names = ", ".join(_quote(name) for name in tables)
+        session.exec(text(f"TRUNCATE TABLE {names} RESTART IDENTITY CASCADE"))
+        return
+    for name in tables:
+        session.exec(text(f"DELETE FROM {_quote(name)}"))
+    session.exec(text("DELETE FROM sqlite_sequence WHERE name NOT IN ('alembic_version')"))
+
+
+def _write_setup_marker() -> Path:
+    marker = PROJECT_ROOT / "instance" / "setup_required"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("1\n", encoding="utf-8")
+    return marker
+
+
+def clear_data(*, scope: str, yes: bool, purge_files: bool = False) -> bool:
+    """Clear business / factory / hard data. Returns True when data was changed."""
+    if scope not in {"business", "factory", "hard"}:
+        raise ValueError(f"scope inválido: {scope}")
+    if purge_files and scope not in {"factory", "hard"}:
+        raise ValueError("--purge-files sólo se permite con --scope factory|hard")
+
+    if scope == "hard":
+        tables = sorted(set(CLEARABLE_TABLES) | set(FISCAL_TABLES))
+    else:
+        tables = BUSINESS_TABLES if scope == "business" else CLEARABLE_TABLES
     print(f"Base de datos: {engine.dialect.name}")
     print(f"Alcance: {scope} ({len(tables)} tablas)")
     for table in tables:
         print(f"  - {table}")
     with Session(engine) as session:
-        retained_rows = fiscal_retention_rows(session)
-        _print_retained_rows(tables, retained_rows)
-        if not yes:
-            _print_counts(session, tables, "Conteo actual (DRY-RUN, no se modificó nada)")
-            print("\nDRY-RUN: agregue --yes para ejecutar.")
-            return False
+        if scope == "hard":
+            if not yes:
+                _print_counts(session, tables, "Conteo actual (DRY-RUN, no se modificó nada)")
+                print(
+                    "\nDRY-RUN: scope hard borra TODO, incluidos documentos fiscales. "
+                    "Agregue --yes para ejecutar."
+                )
+                return False
+            _truncate_everything(session)
+            session.commit()
+            retained_counts = {}
+        else:
+            retained_rows = fiscal_retention_rows(session)
+            _print_retained_rows(tables, retained_rows)
+            if not yes:
+                _print_counts(session, tables, "Conteo actual (DRY-RUN, no se modificó nada)")
+                print("\nDRY-RUN: agregue --yes para ejecutar.")
+                return False
 
-        retained_counts = clear_model_rows(session, tables, retained_rows)
-        session.commit()
+            retained_counts = clear_model_rows(session, tables, retained_rows)
+            session.commit()
 
     print(f"\nOK: {len(tables)} tabla(s) procesadas y secuencias ajustadas.")
     if retained_counts:
@@ -127,6 +164,10 @@ def clear_data(*, scope: str, yes: bool, purge_files: bool = False) -> bool:
             f"Se conservaron {total_retained:,} filas enlazadas a datos fiscales "
             f"en {len(retained_counts)} tablas."
         )
+    if scope == "hard":
+        marker = _write_setup_marker()
+        print(f"🔐 已写出首次 Setup 标记: {marker}")
+        print("   重启后端后不会再按 .env 自动建管理员，浏览器会进入首次 Setup。")
     if purge_files:
         print("Archivos físicos:")
         _delete_files_in(Path(BACKUP_DIR), "backups")
@@ -223,17 +264,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     clear.add_argument(
         "--scope",
-        choices=("business", "factory"),
+        choices=("business", "factory", "hard"),
         default="business",
         help=(
             "business conserva admin/staff/settings/categories/units; "
-            "se conservan las filas conectadas a datos fiscales."
+            "factory conserva las filas conectadas a datos fiscales; "
+            "hard borra TODO (incluidos documentos fiscales) y escribe el marcador "
+            "de primera configuración; sólo para máquinas de desarrollo o demostración."
         ),
     )
     clear.add_argument(
         "--purge-files",
         action="store_true",
-        help="Sólo con scope=factory: elimina backups/ y uploads/.",
+        help="Sólo con scope=factory|hard: elimina backups/ y uploads/.",
     )
     clear.add_argument("--yes", action="store_true", help="Ejecuta realmente la limpieza.")
 

@@ -28,8 +28,11 @@ from app.config import (
     CORS_ORIGINS,
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_ADMIN_USERNAME,
+    SUPERADMIN_PASSWORD,
+    SUPERADMIN_USERNAME,
     UPLOAD_DIR,
 )
+from app.paths import setup_marker
 from app.database import get_session, init_db
 from app.db_migrate import make_alembic_config, upgrade_to_head
 from app.deps import get_current_actor, has_permission
@@ -60,6 +63,12 @@ from app.routers import expenses
 from app.routers import payroll
 from app.routers import printer
 from app.routers import system as system_router
+
+
+# 出厂重建标记：`db_data clear --scope hard` 后写这个文件。
+# 存在时启动不再按 .env 自动建管理员，让首次 Setup 真正出现；Setup 成功后由接口删除。
+# 打包后 instance/ 在 exe 同级，不能按 __file__ 推算（那是 _internal）。
+SETUP_REQUIRED_MARKER = setup_marker()
 
 
 def bootstrap() -> None:
@@ -111,13 +120,38 @@ def bootstrap() -> None:
     weak_admin_pwd = ""
 
     with Session(database.engine) as session:
+        # 安装器随机下发的救场账号。只在缺失时创建，已存在不覆盖——
+        # 否则用户在界面改过密码后，每次重启都会被打回 .env 的旧密码。
+        if SUPERADMIN_PASSWORD:
+            rescue_user = session.exec(
+                select(AdminUser).where(AdminUser.username == SUPERADMIN_USERNAME)
+            ).first()
+            if rescue_user is None:
+                session.add(
+                    AdminUser(
+                        username=SUPERADMIN_USERNAME,
+                        password_hash=hash_password(SUPERADMIN_PASSWORD),
+                        role="super_admin",
+                    )
+                )
+                session.commit()
+                print(
+                    f"🔑 已创建救场账号 {SUPERADMIN_USERNAME!r}（随机密码见安装目录 superadmin.txt）；"
+                    "客户端首次打开仍会进入 Setup，由客户设置自己的账号。"
+                )
+
         admin_user = session.exec(
             select(AdminUser).where(AdminUser.username == DEFAULT_ADMIN_USERNAME)
         ).first()
 
         if admin_user is None:
             any_admin = session.exec(select(AdminUser)).first()
-            if (
+            if any_admin is None and SETUP_REQUIRED_MARKER.exists():
+                print(
+                    "🔐 检测到出厂重建标记：跳过按 .env 自动建管理员，"
+                    "请在浏览器完成首次 Setup。"
+                )
+            elif (
                 any_admin is None
                 and ADMIN_PASSWORD_IS_EXPLICIT
                 and DEFAULT_ADMIN_PASSWORD
@@ -167,7 +201,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="TOS ERP API",
+    title="NOVA POS API",
     version=__version__,
     lifespan=lifespan,
     docs_url="/docs" if API_DOCS_ENABLED else None,
@@ -181,6 +215,18 @@ if not API_DOCS_ENABLED:
     @app.get("/openapi.json", include_in_schema=False)
     async def api_docs_disabled():
         return JSONResponse(status_code=404, content={"detail": "Not Found"})
+
+
+@app.middleware("http")
+async def bind_terminal_identity(request: Request, call_next):
+    """把 X-Terminal-Id 绑定到请求上下文，班次服务据此按终端隔离钱箱。"""
+    from app import terminal as terminal_ctx
+
+    terminal_ctx.set_terminal(
+        request.headers.get("x-terminal-id"),
+        request.headers.get("x-terminal-label"),
+    )
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -205,7 +251,7 @@ async def security_headers(request: Request, call_next):
     """
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault(
         "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
@@ -223,8 +269,9 @@ async def security_headers(request: Request, call_next):
             "script-src 'self'; "
             "font-src 'self' data:; "
             "connect-src 'self' ws://127.0.0.1:8899 ws://localhost:8899; "
+            "frame-src 'self' blob:; "
             "object-src 'none'; base-uri 'self'; form-action 'self'; "
-            "frame-ancestors 'none'; worker-src 'self' blob:",
+            "frame-ancestors 'self'; worker-src 'self' blob:",
         )
     return response
 
@@ -367,7 +414,7 @@ _plugin_registry.install_routes(app)
 
 @app.get("/api/health")
 def read_root():
-    return {"message": "TOS ERP API is running", "version": __version__}
+    return {"message": "NOVA POS API is running", "version": __version__}
 
 
 @app.middleware("http")

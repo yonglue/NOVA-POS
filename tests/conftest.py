@@ -104,8 +104,13 @@ def client_fixture(session: Session):
     app.dependency_overrides[get_current_actor] = get_actor_override
 
     client = TestClient(app)
-    yield client
-    app.dependency_overrides.clear()
+    try:
+        yield client
+    finally:
+        # TestClient 不 close 时，挂起的 yield 依赖可能把请求 Session 的
+        # idle-in-transaction 留在连接池里，PG 下会卡住下一次 TRUNCATE 清场。
+        client.close()
+        app.dependency_overrides.clear()
 
 
 # ────────────────────────── 并发测试专用 fixture ──────────────────────────
@@ -152,7 +157,10 @@ def concurrent_engine_fixture(tmp_path):
 def concurrent_client_fixture(concurrent_engine):
     def _per_request_session():
         with Session(concurrent_engine) as session:
-            yield session
+            try:
+                yield session
+            finally:
+                session.rollback()
 
     def _actor():
         return Actor(username="test_bot", role="super_admin", permissions=["*"])
@@ -164,6 +172,7 @@ def concurrent_client_fixture(concurrent_engine):
     try:
         yield client
     finally:
+        client.close()
         app.dependency_overrides.clear()
 
 
@@ -183,4 +192,5 @@ def real_auth_client_fixture(session):
     try:
         yield client
     finally:
+        client.close()
         app.dependency_overrides.clear()

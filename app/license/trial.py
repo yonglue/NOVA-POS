@@ -82,7 +82,7 @@ def _state_paths() -> list[Path]:
     if sys.platform == "win32":
         program_data = os.getenv("PROGRAMDATA")
         if program_data:
-            paths.append(Path(program_data) / "TOS-ERP" / "trial_state.json")
+            paths.append(Path(program_data) / "NOVA POS" / "trial_state.json")
     return paths
 
 
@@ -125,7 +125,7 @@ def _read_registry() -> tuple[bool, dict | None]:
 
         key = winreg.OpenKey(
             winreg.HKEY_LOCAL_MACHINE,
-            r"SOFTWARE\TOS ERP\License",
+            r"SOFTWARE\NOVA POS\License",
             0,
             winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
         )
@@ -149,7 +149,7 @@ def _write_registry(doc: dict) -> None:
 
         key = winreg.CreateKeyEx(
             winreg.HKEY_LOCAL_MACHINE,
-            r"SOFTWARE\TOS ERP\License",
+            r"SOFTWARE\NOVA POS\License",
             0,
             winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY,
         )

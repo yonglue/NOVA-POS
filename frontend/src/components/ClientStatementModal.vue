@@ -29,7 +29,7 @@
     <div id="statement-print-area" class="p-6">
         <div class="mb-5 border-b border-line pb-4 text-center">
           <h2 class="text-xl font-black text-primary">
-            {{ $tv("TOS ERP - Estado de Cuenta") }}
+            {{ $tv("NOVA POS - Estado de Cuenta") }}
           </h2>
           <p class="mt-1 text-xs text-muted">
             {{ tExt.generatedTime }} {{ localeDateTime(new Date()) }}

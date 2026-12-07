@@ -1,7 +1,8 @@
 <!-- src/components/TransactionsView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 第一层：页面大标题 -->
+    <PageHeader :icon="History" :title="tExt.pageTitle" />
 
     <!-- 统计卡片已按需求移除 -->
 
@@ -55,6 +56,7 @@
           :columns="txColumns"
           :data="transactionsList"
           :emptyText="tExt.emptyData"
+          :emptyDescription="$tv('Los movimientos aparecen aquí en cuanto haya ventas, compras o abonos')"
           :isRowActive="(tx) => detailDrawerVisible && String(currentTx?.id) === String(tx.id)"
           @row-click="openDetailDrawer"
           minWidth="min-w-[900px]"
@@ -70,7 +72,7 @@
           </template>
           <template #cell-type="{ row: tx }">
             <StatusBadge :type="['IN', 'PURCHASE_RECEIVE'].includes(tx.type) ? 'success' : tx.type === 'REFUND' ? 'danger' : 'warning'">
-              {{ ['IN', 'PURCHASE_RECEIVE'].includes(tx.type) ? $tv("Carga de inventario") : tx.type === "REFUND" ? tExt.typeRefund : $tv("Descargar de inventario") }}
+              {{ ['IN', 'PURCHASE_RECEIVE'].includes(tx.type) ? $tv("Entrada de mercancía") : tx.type === "REFUND" ? tExt.typeRefund : $tv("Salida de mercancía") }}
             </StatusBadge>
           </template>
           <template #cell-quantity="{ row: tx }">
@@ -143,10 +145,10 @@
           >
             {{
               ['IN', 'PURCHASE_RECEIVE'].includes(currentTx.type)
-                ? $tv("Carga de inventario")
+                ? $tv("Entrada de mercancía")
                 : currentTx.type === "REFUND"
                   ? tExt.typeRefund
-                  : $tv("Descargar de inventario")
+                  : $tv("Salida de mercancía")
             }}
           </span>
         </div>
@@ -355,14 +357,14 @@ const currentTxMetadata = computed(() => {
 
 const tExt = computed(() => {
   return localize({
-    pageTitle: "Movimientos de Inventario",
+    pageTitle: "Movimientos de inventario",
     totalTx: "Total Transacciones",
     totalOut: "Total Ventas",
     totalIn: "Entradas",
     unit: "trans.",
     tabAll: "Todos los Tipos",
-    tabOut: "Descargar de inventario",
-    tabIn: "Carga de inventario",
+    tabOut: "Salida de mercancía",
+    tabIn: "Entrada de mercancía",
     exportExcel: "Exportar Excel",
     newTx: "Nuevo Registro",
     colTime: "Hora",
@@ -375,8 +377,8 @@ const tExt = computed(() => {
     colTarget: "Cliente / Proveedor",
     colReason: "Nota",
     colActions: "Acciones",
-    typeIn: "Carga de inventario",
-    typeOut: "Descargar de inventario",
+    typeIn: "Entrada de mercancía",
+    typeOut: "Salida de mercancía",
     typeRefund: "REEMBOLSO",
     btnDelete: "Eliminar",
     emptyData: "No se encontraron registros de inventario",
@@ -423,8 +425,8 @@ const pageNumbers = computed(() => {
 
 const txTabItems = computed(() => [
   { value: "ALL", label: localize("Todo"), testId: "tx-tab-all" },
-  { value: "OUT", label: localize("Descargar de inventario"), testId: "tx-tab-out" },
-  { value: "IN", label: localize("Carga de inventario"), testId: "tx-tab-in" },
+  { value: "OUT", label: localize("Salida de mercancía"), testId: "tx-tab-out" },
+  { value: "IN", label: localize("Entrada de mercancía"), testId: "tx-tab-in" },
 ]);
 
 const switchTab = (tab) => {

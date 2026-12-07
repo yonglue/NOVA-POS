@@ -240,6 +240,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '用户名或密码错误',
         "en": 'Incorrect username or password',
     },
+    'AUTH_SUPERADMIN_LOCAL_ONLY': {
+        "es": 'La cuenta superadmin solo puede entrar desde la computadora del servidor.',
+        "zh": 'superadmin 只能在服务器本机登录',
+        "en": 'The superadmin account can only sign in from the server computer',
+    },
     'AUTH_LOGIN_FAILED_WARN': {
         "es": 'Usuario o contraseña incorrectos (intentos fallidos: {failed}, se bloqueará al llegar a {max} por {minutes} min)',
         "zh": '用户名或密码错误（失败次数: {failed}，达到 {max} 次将锁定 {minutes} 分钟）',
@@ -520,6 +525,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '文件中存在重复的 (编码, 品牌) 对，请先删除重复',
         "en": 'Duplicate (Code, brand) pairs in file, remove duplicates first',
     },
+    'EXPORT_DUPLICATE_BARCODE': {
+        "es": 'Fila {row}: código de barras duplicado: {barcode}',
+        "zh": '第 {row} 行：条码重复：{barcode}',
+        "en": 'Row {row}: duplicate barcode: {barcode}',
+    },
+    'EXPORT_MASS_DEACTIVATION': {
+        "es": 'Importación rechazada: intenta desactivar {count} de {total} productos activos (más del 50%). Revise la columna Activo.',
+        "zh": '导入被拒绝：本次将停用 {count} / {total} 个在售商品，超过 50%。请检查 Activo 列。',
+        "en": 'Import rejected: {count} of {total} active products would be deactivated (over 50%). Check the Activo column.',
+    },
+    'PART_STOCK_RANGE_INVALID': {
+        "es": 'El stock máximo no puede ser menor que el punto de reposición',
+        "zh": '最大库存不能小于补货线',
+        "en": 'Max stock cannot be lower than the reorder point',
+    },
     'EXPORT_DB_NOT_FOUND': {
         "es": 'Archivo de base de datos no encontrado',
         "zh": '数据库文件不存在',
@@ -549,6 +569,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "es": 'Registro de gasto no encontrado',
         "zh": '开支记录不存在',
         "en": 'Expense record not found',
+    },
+    'EXPENSE_ALREADY_VOIDED': {
+        "es": 'Este gasto ya está anulado',
+        "zh": '该开支已作废',
+        "en": 'This expense is already voided',
     },
     'CLIENT_PHONE_FORMAT': {
         "es": 'Formato de teléfono inválido: solo dígitos, + y guiones, longitud 8-15',

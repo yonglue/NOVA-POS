@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM  TOS ERP - All-in-one installer
+REM  NOVA POS - All-in-one installer
 REM  Steps: check env -> copy exe -> create PG DB -> gen .env
 REM         -> install service -> setup task -> open firewall
 REM  Run as Administrator.
@@ -9,7 +9,7 @@ chcp 65001 >nul 2>&1
 setlocal enabledelayedexpansion
 
 echo ============================================================
-echo  TOS ERP - All-in-one Installer
+echo  NOVA POS - All-in-one Installer
 echo ============================================================
 echo.
 
@@ -24,8 +24,8 @@ if %errorLevel% neq 0 (
 
 REM ---------- Paths ----------
 set "SCRIPT_DIR=%~dp0"
-set "DIST_DIR=%SCRIPT_DIR%..\dist\TOSERP"
-set "INSTALL_DIR=C:\TOS-ERP"
+set "DIST_DIR=%SCRIPT_DIR%..\dist\NovaPOS"
+set "INSTALL_DIR=C:\NovaPOS"
 REM ---------- Detect PostgreSQL (common paths 14-18) ----------
 set "PG_BIN="
 set "PG_SERVICE="
@@ -59,10 +59,10 @@ if not exist "%SCRIPT_DIR%nssm.exe" (
     pause
     exit /b 1
 )
-if not exist "%DIST_DIR%\TOSERP.exe" (
-    echo [ERROR] %DIST_DIR%\TOSERP.exe not found
+if not exist "%DIST_DIR%\NovaPOS.exe" (
+    echo [ERROR] %DIST_DIR%\NovaPOS.exe not found
     echo         Build first on a Windows machine: powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
-    echo         Then copy dist\TOSERP next to this deploy\ folder.
+    echo         Then copy dist\NovaPOS next to this deploy\ folder.
     pause
     exit /b 1
 )
@@ -80,35 +80,17 @@ if not exist "%PG_BIN%\psql.exe" (
     exit /b 1
 )
 
-REM ---------- Interactive: admin password ----------
+REM ---------- First-run: the customer sets the account in the browser ----------
 echo.
 echo ============================================================
-echo  Administrator password setup
+echo  First-run account setup
 echo ============================================================
-echo  This is the password you will use to log in to TOS ERP daily.
-echo  Minimum 8 characters. Input is VISIBLE - make sure nobody
-echo  is looking at your screen.
+echo  No admin password is asked here. On first launch the browser
+echo  opens the Setup page and the customer creates the account.
+echo  A rescue account (superadmin) is generated automatically and
+echo  saved to %INSTALL_DIR%\superadmin.txt
 echo ============================================================
 echo.
-
-:ASK_ADMIN_PWD
-set "ADMIN_PWD="
-set /p "ADMIN_PWD=Enter admin password: "
-if "!ADMIN_PWD!"=="" (
-    echo [ERROR] Password cannot be empty.
-    goto :ASK_ADMIN_PWD
-)
-if "!ADMIN_PWD:~7,1!"=="" (
-    echo [ERROR] Password must be at least 8 characters.
-    goto :ASK_ADMIN_PWD
-)
-set "ADMIN_PWD2="
-set /p "ADMIN_PWD2=Confirm admin password: "
-if not "!ADMIN_PWD!"=="!ADMIN_PWD2!" (
-    echo [ERROR] Passwords do not match. Try again.
-    goto :ASK_ADMIN_PWD
-)
-echo [OK] Admin password set.
 
 REM ---------- Create install directory ----------
 echo [INFO] Creating %INSTALL_DIR%...
@@ -131,10 +113,17 @@ for %%F in (backup_daily.bat install_service.bat uninstall_service.bat post_inst
     if exist "%SCRIPT_DIR%%%F" copy /Y "%SCRIPT_DIR%%%F" "%INSTALL_DIR%\deploy\%%F" >nul
 )
 
-if exist "%SCRIPT_DIR%..\dist\win\tos-print-agent-win64" (
+if exist "%SCRIPT_DIR%..\dist\win\novapos-print-agent-win64" (
     echo [INFO] Copying print-agent...
     if not exist "%INSTALL_DIR%\print-agent" mkdir "%INSTALL_DIR%\print-agent"
-    xcopy "%SCRIPT_DIR%..\dist\win\tos-print-agent-win64\*" "%INSTALL_DIR%\print-agent\" /E /I /Y /Q >nul
+    xcopy "%SCRIPT_DIR%..\dist\win\novapos-print-agent-win64\*" "%INSTALL_DIR%\print-agent\" /E /I /Y /Q >nul
+)
+
+REM ---------- Copy client-setup (icono para otras cajas) ----------
+if exist "%SCRIPT_DIR%client-setup" (
+    echo [INFO] Copying client-setup...
+    if not exist "%INSTALL_DIR%\client-setup" mkdir "%INSTALL_DIR%\client-setup"
+    xcopy "%SCRIPT_DIR%client-setup\*" "%INSTALL_DIR%\client-setup\" /E /I /Y /Q >nul
 )
 
 REM ---------- Copy helper scripts (get_machine_id.ps1) ----------
@@ -153,6 +142,8 @@ echo [INFO] Generating random secrets...
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).Replace('/','_').Replace('+','-')"') do set "DB_PWD=%%P"
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)).Replace('/','_').Replace('+','-')"') do set "JWT_SECRET=%%P"
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(6)).Replace('/','_').Replace('+','-')"') do set "MASTER_PIN=%%P"
+REM Rescue account (superadmin): random per install, never hard-coded.
+for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)).Replace('/','_').Replace('+','-')"') do set "SUPER_PASS=%%P"
 
 if "!DB_PWD!"=="" (
     echo [ERROR] DB password generation failed
@@ -174,12 +165,13 @@ echo [OK] Secrets generated.
 REM ---------- Write .env ----------
 echo [INFO] Writing .env file...
 set "ENV_FILE=%INSTALL_DIR%\.env"
-> "%ENV_FILE%" echo # TOS ERP .env - generated by install_all.bat
+> "%ENV_FILE%" echo # NOVA POS .env - generated by install_all.bat
 >> "%ENV_FILE%" echo TK_DATABASE_URL=postgresql+psycopg://tos_erp:!DB_PWD!@localhost:5432/tos_erp
 >> "%ENV_FILE%" echo TK_JWT_SECRET=!JWT_SECRET!
 >> "%ENV_FILE%" echo TK_MASTER_PIN=!MASTER_PIN!
 >> "%ENV_FILE%" echo TK_ADMIN_USER=admin
->> "%ENV_FILE%" echo TK_ADMIN_PASSWORD=!ADMIN_PWD!
+>> "%ENV_FILE%" echo TK_SUPERADMIN_USER=superadmin
+>> "%ENV_FILE%" echo TK_SUPERADMIN_PASSWORD=!SUPER_PASS!
 >> "%ENV_FILE%" echo TK_CORS_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
 >> "%ENV_FILE%" echo TK_STRICT_SECURITY=0
 >> "%ENV_FILE%" echo TK_TRUST_PROXY=0
@@ -198,6 +190,16 @@ echo [INFO] Writing db credentials to %CRED_FILE%
 >> "%CRED_FILE%" echo set "PGUSER=tos_erp"
 >> "%CRED_FILE%" echo set "PGPASSWORD=!DB_PWD!"
 >> "%CRED_FILE%" echo set "PGDATABASE=tos_erp"
+
+REM ---------- Rescue account file ----------
+set "SUPER_FILE=%INSTALL_DIR%\superadmin.txt"
+> "%SUPER_FILE%" echo NOVA POS - cuenta de rescate (superadmin)
+>> "%SUPER_FILE%" echo Usuario: superadmin
+>> "%SUPER_FILE%" echo Contrasena: !SUPER_PASS!
+>> "%SUPER_FILE%" echo.
+>> "%SUPER_FILE%" echo El cliente crea su propia cuenta en el primer arranque.
+>> "%SUPER_FILE%" echo Guarde este archivo; si se borra no se puede recuperar.
+echo [OK] Rescue account saved to %SUPER_FILE%
 echo [OK] db_credentials.bat written.
 
 REM ---------- Create PostgreSQL user and database ----------
@@ -250,11 +252,11 @@ echo [OK] PostgreSQL ready.
 
 REM ---------- Firewall ----------
 echo [INFO] Configuring firewall (TCP 8000 for LAN clients)...
-netsh advfirewall firewall delete rule name="TOS-ERP-8000" >nul 2>&1
-netsh advfirewall firewall add rule name="TOS-ERP-8000" dir=in action=allow protocol=TCP localport=8000 >nul
+netsh advfirewall firewall delete rule name="NovaPOS-8000" >nul 2>&1
+netsh advfirewall firewall add rule name="NovaPOS-8000" dir=in action=allow protocol=TCP localport=8000 >nul
 if %errorLevel% neq 0 (
     echo [WARN] Failed to add firewall rule. LAN clients may not connect.
-    echo        Add manually: netsh advfirewall firewall add rule name="TOS-ERP-8000" dir=in action=allow protocol=TCP localport=8000
+    echo        Add manually: netsh advfirewall firewall add rule name="NovaPOS-8000" dir=in action=allow protocol=TCP localport=8000
 ) else (
     echo [OK] Firewall rule added (TCP 8000).
 )
@@ -262,6 +264,21 @@ if %errorLevel% neq 0 (
 REM ---------- Clear superuser password (security) ----------
 set "PGPASSWORD="
 set "PG_SUPER_PWD="
+
+REM ---------- First-run Setup only on a fresh install ----------
+set "ADMIN_COUNT=0"
+call "%CRED_FILE%"
+for /f "delims=" %%c in ('"%PG_BIN%\psql.exe" -h %PGHOST% -p %PGPORT% -U %PGUSER% -d %PGDATABASE% -tAc "select count(*) from adminuser" 2^>nul') do set "ADMIN_COUNT=%%c"
+if not defined ADMIN_COUNT set "ADMIN_COUNT=0"
+set "PGPASSWORD="
+if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
+if "!ADMIN_COUNT!"=="0" (
+    type nul > "%INSTALL_DIR%\instance\setup_required"
+    echo [OK] Fresh install: customer sets the account on first launch
+) else (
+    del /q "%INSTALL_DIR%\instance\setup_required" 2>nul
+    echo [OK] Existing accounts found: keep normal login (no Setup)
+)
 
 REM ---------- Install service ----------
 echo.
@@ -276,8 +293,8 @@ if %errorLevel% neq 0 (
 REM ---------- Register daily backup task ----------
 echo.
 echo [INFO] Registering daily backup task (03:00)...
-schtasks /Delete /TN "TOS-ERP-Backup" /F >nul 2>&1
-schtasks /Create /TN "TOS-ERP-Backup" /TR "\"%INSTALL_DIR%\deploy\backup_daily.bat\"" /SC DAILY /ST 03:00 /RL HIGHEST /F >nul
+schtasks /Delete /TN "NovaPOS-Backup" /F >nul 2>&1
+schtasks /Create /TN "NovaPOS-Backup" /TR "\"%INSTALL_DIR%\deploy\backup_daily.bat\"" /SC DAILY /ST 03:00 /RL HIGHEST /F >nul
 if %errorLevel% neq 0 (
     echo [WARN] Failed to register backup task.
     echo        Register manually: Task Scheduler -^> Create Basic Task
@@ -286,18 +303,25 @@ if %errorLevel% neq 0 (
     echo [OK] Backup task registered (daily 03:00).
 )
 
+REM ---------- Detect LAN IP ----------
+set "LAN_IP="
+for /f "delims=" %%A in ('powershell -NoProfile -Command "try { (Get-NetIPAddress -AddressFamily IPv4 ^| Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } ^| Select-Object -First 1).IPAddress } catch { }"') do set "LAN_IP=%%A"
+if not defined LAN_IP (
+    for /f "tokens=2 delims=:" %%A in ('ipconfig ^| findstr /c:"IPv4"') do if not defined LAN_IP set "LAN_IP=%%A"
+)
+
 REM ---------- Final summary ----------
 echo.
 echo ============================================================
-echo  TOS ERP INSTALLATION COMPLETE
+echo  NOVA POS INSTALLATION COMPLETE
 echo ============================================================
 echo.
 echo  Install dir : %INSTALL_DIR%
-echo  Admin user  : admin
-echo  Admin pass  : (the one you entered earlier)
+echo  Accounts    : customer creates their own on first launch (Setup page)
+echo  Rescue acct : superadmin - password in %INSTALL_DIR%\superadmin.txt
 echo.
 echo  IMPORTANT - Save these now:
-echo    1. Admin password (you remember it)
+echo    1. %INSTALL_DIR%\superadmin.txt (rescue account, cannot be recovered)
 echo    2. %INSTALL_DIR%\.env contains database secrets - DO NOT DELETE
 echo    3. %INSTALL_DIR%\deploy\db_credentials.bat - backup tool depends on it
 echo.
@@ -307,11 +331,20 @@ echo       powershell -ExecutionPolicy Bypass -File "%INSTALL_DIR%\scripts\get_m
 echo       Muestra el ID de maquina y las fuentes validas. Envie ambos al proveedor.
 echo    2. Send the machine code to your vendor
 echo    3. Save license.json to %INSTALL_DIR%\license.json
-echo    4. Restart service: net stop TOS-ERP-Backend ^&^& net start TOS-ERP-Backend
+echo    4. Restart service: net stop NovaPOS-Backend ^&^& net start NovaPOS-Backend
 echo.
 echo  Access URL:
 echo    Local : http://localhost:8000
-echo    LAN   : http://THIS-PC-IP:8000 (open port 8000)
+echo    LAN   : http://%LAN_IP%:8000   (firewall port 8000 already open)
+echo.
+echo  Otras cajas de la tienda (red local):
+echo    1. En el router: reserve una IP fija por MAC para esta computadora.
+echo       Se hace una sola vez; sin esto la IP puede cambiar y las cajas
+echo       dejan de conectar.
+echo    2. En cada caja abra http://%LAN_IP%:8000
+echo       -^> Sistema -^> "Descargar icono NOVA POS" y ejecute el archivo.
+echo    3. Sin red: copie por USB %INSTALL_DIR%\client-setup\crear-acceso-novapos.bat
+echo       y ejecutelo en la otra computadora (pide la IP del servidor).
 echo.
 echo ============================================================
 pause

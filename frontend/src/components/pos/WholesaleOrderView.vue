@@ -5,6 +5,7 @@ import PosScanBar from './PosScanBar.vue';
 import PosHeader from './PosHeader.vue';
 import PosGridFooter from './PosGridFooter.vue';
 import PosClientPicker from './PosClientPicker.vue';
+import ClientFormModal from '../clients/ClientFormModal.vue';
 import PosRecallModal from './PosRecallModal.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import PosMoneyInput from './PosMoneyInput.vue';
@@ -28,6 +29,9 @@ const toastNotify = (message, type = 'success') => {
 };
 const toastTimerRef = ref(null);
 const canViewQuotations = computed(() => hasPermission('quotations:export'));
+const canEditClients = computed(
+  () => hasPermission('clients:manage') || hasPermission('clients:edit'),
+);
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -503,13 +507,82 @@ const addNewClient = (created) => {
   if (!exists) ownClients.value = [created, ...ownClients.value];
   client.value = created;
   clientPickerVisible.value = false;
-  showToast(localize("Cliente creado y seleccionado"));
+  toastNotify(localize("Cliente creado y seleccionado"));
 };
 
 defineExpose({ addNewClient });
 
 const clearClient = () => {
   client.value = null;
+};
+
+const editClientVisible = ref(false);
+const editingClient = ref({});
+const savingEditedClient = ref(false);
+
+const openEditClient = async (row) => {
+  if (!row?.id) return;
+  try {
+    // 选客列表只有精简字段；先取完整档案，避免保存时把地址/备注/额度清空。
+    const res = await apiFetch(`/api/clients/${row.id}/edit-profile`);
+    if (!res.ok) {
+      toastNotify(await readApiError(res), 'error');
+      return;
+    }
+    editingClient.value = await res.json();
+    clientPickerVisible.value = false;
+    editClientVisible.value = true;
+  } catch (e) {
+    toastNotify(localize('No se pudo abrir el cliente'), 'error');
+  }
+};
+
+const saveEditedClient = async (form) => {
+  const clientId = editingClient.value?.id;
+  if (!clientId) return;
+  const payload = {
+    ...editingClient.value,
+    ...form,
+    name: String(form.name || '').trim(),
+    client_code: String(form.client_code || '').trim(),
+    store_name: String(form.store_name || '').trim(),
+    address: String(form.address || '').trim(),
+    phone: String(form.phone || '').trim(),
+    rif_or_cedula: String(form.rif_or_cedula || '').trim().toUpperCase(),
+    notes: String(form.notes || '').trim(),
+    credit_limit: Math.max(0, Number(form.credit_limit) || 0),
+    discount_percent: Math.min(100, Math.max(0, Number(form.discount_percent) || 0)),
+    payment_terms: Math.max(0, Math.trunc(Number(form.payment_terms) || 0)),
+  };
+  if (!payload.name) {
+    toastNotify(localize('El nombre es obligatorio'), 'error');
+    return;
+  }
+  savingEditedClient.value = true;
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      toastNotify(await readApiError(res), 'error');
+      return;
+    }
+    const data = await res.json();
+    const rows = [...clientsSource.value];
+    const idx = rows.findIndex((row) => String(row.id) === String(clientId));
+    if (idx >= 0) rows.splice(idx, 1, { ...rows[idx], ...data });
+    else rows.unshift(data);
+    ownClients.value = rows;
+    if (String(client.value?.id) === String(clientId)) client.value = data;
+    editClientVisible.value = false;
+    clientPickerVisible.value = true;
+    toastNotify(localize('Cliente actualizado'));
+  } catch (e) {
+    toastNotify(localize('No se pudo actualizar el cliente'), 'error');
+  } finally {
+    savingEditedClient.value = false;
+  }
 };
 
 onMounted(async () => {
@@ -717,6 +790,34 @@ const loadOrderA4Pdf = async (win, orderId) => {
   setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
 };
 
+// 桌面壳（pywebview/WebView2）不能 window.open：about:blank 会交给 Windows
+// ShellExecute 弹出“需要使用新应用打开此 about 链接”。桌面走隐藏 iframe。
+const isDesktopShell = () =>
+  Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || '');
+
+const printOrderA4Pdf = async (orderId) => {
+  const res = await apiFetch(`/api/quotations/download/${orderId}?source=order`);
+  if (!res.ok) throw new Error(await readApiError(res));
+  const url = URL.createObjectURL(await res.blob());
+  const frame = document.createElement('iframe');
+  frame.style.cssText =
+    'position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;border:0';
+  frame.src = url;
+  document.body.appendChild(frame);
+  setTimeout(() => {
+    try {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    } catch (_) {
+      /* 打印被拒时保留 iframe 让用户手动处理 */
+    }
+  }, 1200);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    frame.remove();
+  }, 5 * 60_000);
+};
+
 const submit = () => {
   if (submitting.value) return;
   if (!client.value) {
@@ -779,16 +880,20 @@ const confirmPayment = async () => {
 const performSubmit = async (approvalPin = null, priceReason = '') => {
   if (submitting.value) return;
 
-  const pdfWindow = window.open('about:blank', '_blank');
-  if (!pdfWindow) {
-    notify(localize('Habilite las ventanas emergentes para imprimir.'));
-    return;
-  }
-  try {
-    pdfWindow.document.title = 'Cargando PDF...';
-    pdfWindow.document.body.textContent = 'Cargando PDF...';
-  } catch (_) {
-    // about:blank can be unavailable while the browser is creating the window.
+  const desktopShell = isDesktopShell();
+  let pdfWindow = null;
+  if (!desktopShell) {
+    pdfWindow = window.open('about:blank', '_blank');
+    if (!pdfWindow) {
+      notify(localize('Habilite las ventanas emergentes para imprimir.'));
+      return;
+    }
+    try {
+      pdfWindow.document.title = 'Cargando PDF...';
+      pdfWindow.document.body.textContent = 'Cargando PDF...';
+    } catch (_) {
+      // about:blank can be unavailable while the browser is creating the window.
+    }
   }
 
   submitting.value = true;
@@ -844,7 +949,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
             ? detail.overrides
             : manualPriceLines.value;
         priceApprovalError.value = detail.message || 'Cambio de precio requiere autorización.';
-        if (!pdfWindow.closed) pdfWindow.close();
+        if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
         priceApprovalVisible.value = true;
         return;
       }
@@ -867,15 +972,19 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     priceApprovalError.value = '';
     emit('refresh');
     try {
-      await loadOrderA4Pdf(pdfWindow, data.order_id);
+      if (desktopShell) {
+        await printOrderA4Pdf(data.order_id);
+      } else {
+        await loadOrderA4Pdf(pdfWindow, data.order_id);
+      }
     } catch (err) {
-      if (!pdfWindow.closed) pdfWindow.close();
+      if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
       notify(
         `${localize('Pedido creado, pero no se pudo abrir el documento A4.')}${err?.message ? ` ${err.message}` : ''}`,
       );
     }
   } catch (err) {
-    if (!pdfWindow.closed) pdfWindow.close();
+    if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
     notify(err?.message || 'No se pudo crear el pedido.');
   } finally {
     submitting.value = false;
@@ -945,10 +1054,22 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :selected-client="client"
       :selected-name="client?.name || ''"
       :allow-create="true"
+      :allow-edit="canEditClients"
       :create-label="$tv('Crear este cliente')"
       @select="selectClient"
       @clear="clearClient"
       @create="(name) => emit('create-client', name)"
+      @edit="openEditClient"
+    />
+
+    <ClientFormModal
+      v-model:visible="editClientVisible"
+      mode="edit"
+      :initial="editingClient"
+      :saving="savingEditedClient"
+      @close="editClientVisible = false"
+      @request-close="editClientVisible = false"
+      @save="saveEditedClient"
     />
 
     <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">

@@ -99,9 +99,9 @@ def _dump_snapshot(snapshot_path, parsed):
         subprocess.run(cmd, env=_pg_env(password), check=True, capture_output=True, text=True)
         return True, "snapshot_ok"
     except FileNotFoundError:
-        return False, "pg_dump 未找到（请检查 PostgreSQL 安装路径或 PATH）"
+        return False, "No se encontró pg_dump (revise la ruta de instalación de PostgreSQL o el PATH)"
     except subprocess.CalledProcessError as e:
-        return False, f"pg_dump 失败: {(e.stderr or '')[:300]}"
+        return False, f"Falló pg_dump: {(e.stderr or '')[:300]}"
 
 
 def _clean_sql(src, dst):
@@ -125,11 +125,11 @@ def _apply_sql(sql_file, parsed):
 
     r = _run_psql(base + ["-c", "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"], password)
     if r.returncode != 0:
-        return False, f"DROP SCHEMA 失败: {(r.stderr or '')[:300]}"
+        return False, f"Falló DROP SCHEMA: {(r.stderr or '')[:300]}"
 
     r = _run_psql(base + ["-v", "ON_ERROR_STOP=1", "-f", sql_file], password)
     if r.returncode != 0:
-        return False, f"psql 导入失败: {(r.stderr or '')[:500]}"
+        return False, f"Falló la importación con psql: {(r.stderr or '')[:500]}"
     return True, "import_ok"
 
 
@@ -137,16 +137,16 @@ def _dispose_engine():
     try:
         from app.database import engine
         engine.dispose()
-        _log("连接池已释放")
+        _log("Pool de conexiones liberado")
     except Exception as e:
-        _log(f"连接池释放失败: {e}")
+        _log(f"No se pudo liberar el pool de conexiones: {e}")
 
 
 def _replace_uploads(src_dir):
     """用备份里的 uploads 替换当前目录；失败时回滚目录，不影响数据库。"""
     src = Path(src_dir)
     if not src.is_dir():
-        return True, "uploads 未包含在备份中，保持原样"
+        return True, "Los uploads no venían en el respaldo; se mantienen como estaban"
 
     target = Path(UPLOAD_DIR)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -160,7 +160,7 @@ def _replace_uploads(src_dir):
         if target.exists():
             target.rename(old)
         staging.rename(target)
-        _log("uploads 已替换")
+        _log("Uploads reemplazados")
     except Exception as e:
         if not target.exists() and old.exists():
             try:
@@ -168,7 +168,7 @@ def _replace_uploads(src_dir):
             except Exception:
                 pass
         shutil.rmtree(staging, ignore_errors=True)
-        return False, f"uploads 替换失败: {e}"
+        return False, f"Falló el reemplazo de uploads: {e}"
 
     # 只保留最近 3 份旧图片目录
     olds = sorted(target.parent.glob(".uploads_old_*"), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -184,7 +184,7 @@ def _extract_archive(path):
         for member in zf.namelist():
             member_path = os.path.realpath(os.path.join(tmp_dir, member))
             if not member_path.startswith(os.path.realpath(tmp_dir) + os.sep):
-                raise ValueError(f"压缩包包含非法路径: {member}")
+                raise ValueError(f"El paquete contiene una ruta no válida: {member}")
         zf.extractall(tmp_dir)
 
     sql_candidates = [
@@ -193,7 +193,7 @@ def _extract_archive(path):
     ]
     sql_path = next((p for p in sql_candidates if os.path.isfile(p)), None)
     if not sql_path:
-        raise ValueError("压缩包内未找到 database.sql")
+        raise ValueError("No se encontró database.sql dentro del paquete")
     uploads_dir = os.path.join(tmp_dir, "uploads")
     return sql_path, (uploads_dir if os.path.isdir(uploads_dir) else None), tmp_dir
 
@@ -217,12 +217,12 @@ def restore_database(sql_filepath):
 
     parsed = _parse_db_url(DATABASE_URL)
     if not parsed:
-        _log("DATABASE_URL 解析失败")
+        _log("No se pudo interpretar DATABASE_URL")
         return False, list(_LOG), {"partial": False, "uploads_ok": True}
     db_name = parsed[4]
 
     if not os.path.exists(sql_filepath):
-        _log(f"源文件不存在: {sql_filepath}")
+        _log(f"El archivo de origen no existe: {sql_filepath}")
         return False, list(_LOG), {"partial": False, "uploads_ok": True}
 
     original_path = sql_filepath
@@ -235,7 +235,7 @@ def restore_database(sql_filepath):
 
     try:
         if original_path.lower().endswith(".enc"):
-            _log("解密备份包")
+            _log("Descifrando el paquete de respaldo")
             dec_path = os.path.join(
                 tempfile.gettempdir(),
                 f"restore_dec_{os.getpid()}_{int(datetime.now().timestamp())}.zip",
@@ -244,66 +244,66 @@ def restore_database(sql_filepath):
             sql_filepath = dec_path
 
         if sql_filepath.lower().endswith(".zip"):
-            _log("解压备份包")
+            _log("Descomprimiendo el paquete de respaldo")
             sql_to_apply, uploads_src, temp_dir = _extract_archive(sql_filepath)
-            _log(f"备份包内容: SQL={os.path.basename(sql_to_apply)}, uploads={'sí' if uploads_src else 'no'}")
+            _log(f"Contenido del respaldo: SQL={os.path.basename(sql_to_apply)}, uploads={'sí' if uploads_src else 'no'}")
         else:
             sql_to_apply = sql_filepath
     except Exception as e:
-        _log(f"读取备份失败: {e}")
+        _log(f"No se pudo leer el respaldo: {e}")
         cleanup()
         return False, list(_LOG), {"partial": False, "uploads_ok": True}
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     snapshot_path = os.path.join(BACKUP_DIR, f"pre_restore_{ts}_{db_name}.sql")
-    _log(f"生成前置快照: {os.path.basename(snapshot_path)}")
+    _log(f"Generando instantánea previa: {os.path.basename(snapshot_path)}")
     ok, msg = _dump_snapshot(snapshot_path, parsed)
     if not ok:
-        _log(f"前置快照失败，取消恢复: {msg}")
+        _log(f"Falló la instantánea previa, restauración cancelada: {msg}")
         cleanup()
         return False, list(_LOG), {"partial": False, "uploads_ok": True}
     try:
         os.chmod(snapshot_path, 0o600)
-        _log("前置快照权限已收紧为 0600")
+        _log("Permisos de la instantánea previa restringidos a 0600")
     except OSError as exc:
-        _log(f"警告：无法收紧前置快照权限（Windows 或无 POSIX 权限）: {exc}")
-    _log("前置快照完成")
+        _log(f"Aviso: no se pudieron restringir los permisos de la instantánea previa (Windows o sin permisos POSIX): {exc}")
+    _log("Instantánea previa completada")
 
     clean_file = os.path.join(
         tempfile.gettempdir(),
         f"restore_clean_{os.getpid()}_{int(datetime.now().timestamp())}.sql",
     )
     try:
-        _log("清理 SQL 参数")
+        _log("Limpiando parámetros del SQL")
         _clean_sql(sql_to_apply, clean_file)
     except Exception as e:
-        _log(f"清理 SQL 失败: {e}")
+        _log(f"Falló la limpieza del SQL: {e}")
         cleanup(clean_file)
         return False, list(_LOG), {"partial": False, "uploads_ok": True}
 
-    _log("执行恢复")
+    _log("Ejecutando la restauración")
     ok, msg = _apply_sql(clean_file, parsed)
     if ok:
-        _log("数据库恢复成功")
+        _log("Base de datos restaurada correctamente")
         uploads_ok = True
         if uploads_src:
             up_ok, up_msg = _replace_uploads(uploads_src)
             _log(up_msg)
             if not up_ok:
                 uploads_ok = False
-                _log("警告：数据库已恢复，但 uploads 替换失败——恢复结果为部分成功")
+                _log("Aviso: la base de datos se restauró, pero falló el reemplazo de uploads. El resultado es parcialmente exitoso.")
         _dispose_engine()
         cleanup(clean_file)
         return True, list(_LOG), {"partial": not uploads_ok, "uploads_ok": uploads_ok}
 
-    _log(f"导入失败: {msg}")
-    _log(f"尝试用前置快照回滚: {os.path.basename(snapshot_path)}")
+    _log(f"Falló la importación: {msg}")
+    _log(f"Intentando revertir con la instantánea previa: {os.path.basename(snapshot_path)}")
     rb_ok, rb_msg = _apply_sql(snapshot_path, parsed)
     if rb_ok:
-        _log("回滚成功，数据库已恢复到恢复前状态")
+        _log("Reversión exitosa: la base de datos volvió al estado previo")
     else:
-        _log(f"回滚失败: {rb_msg}")
-        _log(f"请手动从 {snapshot_path} 恢复")
+        _log(f"Falló la reversión: {rb_msg}")
+        _log(f"Restaure manualmente desde {snapshot_path}")
 
     _dispose_engine()
     cleanup(clean_file)
@@ -342,7 +342,7 @@ def start_restore_async(sql_filepath, source_label=""):
                 "success": False,
                 "partial": False,
                 "uploads_ok": False,
-                "message": f"异常: {e}",
+                "message": f"Excepción: {e}",
             })
         finally:
             _RESTORE_LOCK.release()
@@ -351,7 +351,7 @@ def start_restore_async(sql_filepath, source_label=""):
         threading.Thread(target=runner, daemon=True, name="db-restore").start()
     except Exception:
         with _STATE_LOCK:
-            _STATE.update({"running": False, "success": False, "partial": False, "uploads_ok": False, "message": "恢复线程启动失败"})
+            _STATE.update({"running": False, "success": False, "partial": False, "uploads_ok": False, "message": "No se pudo iniciar el hilo de restauración"})
         _RESTORE_LOCK.release()
         raise
     return True

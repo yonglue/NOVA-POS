@@ -207,6 +207,13 @@
             <h3 class="text-[11px] font-bold text-muted uppercase p-3 bg-surface-raised border-b border-line">{{ labels.specialPrices }}</h3>
             <div class="divide-y divide-line">
               <div class="p-3 flex justify-between text-xs">
+                <span class="font-bold text-primary">{{ labels.mayor }}</span>
+                <span class="text-right">
+                  <span class="font-mono font-bold" :class="selectedPart.mayorista_price > 0 ? 'text-success' : 'text-muted'">{{ formatMoney(selectedPart.mayorista_price || selectedPart.price) }}</span>
+                  <span v-if="!selectedPart.mayorista_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
+                </span>
+              </div>
+              <div class="p-3 flex justify-between text-xs">
                 <span class="font-bold text-primary">{{ labels.taller }}</span>
                 <span class="text-right">
                   <span class="font-mono font-bold" :class="selectedPart.taller_price > 0 ? 'text-info' : 'text-muted'">{{ formatMoney(selectedPart.taller_price || selectedPart.price) }}</span>
@@ -214,10 +221,10 @@
                 </span>
               </div>
               <div class="p-3 flex justify-between text-xs">
-                <span class="font-bold text-primary">{{ labels.mayor }}</span>
+                <span class="font-bold text-primary">{{ labels.mayor3 }}</span>
                 <span class="text-right">
-                  <span class="font-mono font-bold" :class="selectedPart.mayorista_price > 0 ? 'text-success' : 'text-muted'">{{ formatMoney(selectedPart.mayorista_price || selectedPart.price) }}</span>
-                  <span v-if="!selectedPart.mayorista_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
+                  <span class="font-mono font-bold" :class="selectedPart.mayor3_price > 0 ? 'text-warning' : 'text-muted'">{{ formatMoney(selectedPart.mayor3_price || selectedPart.price) }}</span>
+                  <span v-if="!selectedPart.mayor3_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
                 </span>
               </div>
             </div>
@@ -254,11 +261,11 @@ const labels = localizeReactive({
   searchPlaceholder: "Buscar código, nombre o referencia...", productsCount: "productos",
   lowStockFilter: "Bajo Stock", lowStockBadge: "Bajo Stock", noProducts: "No hay productos registrados.",
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
-  newProduct: "Nuevo Producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
+  newProduct: "Nuevo producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
   photoUpload: "Tomar Foto / Subir", oem: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
   marginLabel: "Margen s/ costo", belowCost: "Precio por debajo del costo", usesList: "Usa precio de lista",
-  binLocation: "Ubicación", priceLabel: "Precio Venta", costLabel: "Costo", tallerLabel: "Precio Mayorista 2", mayorLabel: "Precio Mayorista 1",
-  regular: "Regular", taller: "Especial", mayor: "Mayor", general: "GENERAL",
+  binLocation: "Ubicación", priceLabel: "Precio Venta", costLabel: "Costo", tallerLabel: "Precio Mayor 2", mayorLabel: "Precio Mayor 1",
+  regular: "Normal", taller: "Precio Mayor 2", mayor: "Precio Mayor 1", mayor3: "Precio Mayor 3", general: "GENERAL",
   images: "Imágenes", productImage: "Imagen del producto", newImage: "Nueva", addImage: "Añadir",
   removeImage: "Eliminar imagen", removeNewImage: "Quitar imagen",
   maxImages: "Máx. {n} · se optimizan a 1600px",

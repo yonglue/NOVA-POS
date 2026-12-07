@@ -165,6 +165,7 @@ import StatusBadge from "../ui/StatusBadge.vue";
 import AppButton from "../ui/AppButton.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatBsAmount, formatMoney, formatNumber } from "../../utils/money";
+import { isDesktopShell, presentPdf } from "../../utils/print/pdf";
 import { localize, useI18n } from "../../composables/useI18n";
 
 const props = defineProps({
@@ -350,18 +351,13 @@ async function printFlow(shiftId) {
   if (!shiftId || printing.value) return;
   printing.value = true;
   flowError.value = "";
-  const win = window.open("", "_blank");
+  // 桌面壳不能 window.open；浏览器里先同步开空白页保住用户手势
+  const win = isDesktopShell() ? null : window.open("", "_blank");
   try {
     const res = await apiFetch(`/api/pos/shifts/${shiftId}/flow.pdf`);
     if (!res.ok) throw new Error(await readApiError(res));
     const url = URL.createObjectURL(await res.blob());
-    if (win) win.location.href = url;
-    else {
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `flujo_z_${shiftId}.pdf`;
-      link.click();
-    }
+    presentPdf(url, { filename: `flujo_z_${shiftId}.pdf`, win });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (e) {
     if (win) win.close();

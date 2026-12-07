@@ -21,8 +21,8 @@
           <span v-if="client.rif_or_cedula" class="font-mono">{{ client.rif_or_cedula }}</span>
           <span
             class="rounded-sm px-1.5 py-0.5 text-[10px] font-bold"
-            :class="client.client_type === 'Mayorista' ? 'bg-wholesale-soft text-wholesale' : 'bg-accent/10 text-accent'"
-          >{{ client.client_type === 'Mayorista' ? $tv('Mayorista') : $tv('Normal') }}</span>
+            :class="normalizeTier(client.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-accent/10 text-accent'"
+          >{{ normalizeTier(client.client_type) }}</span>
         </p>
       </div>
       <div class="hidden text-right sm:block">
@@ -229,6 +229,7 @@ import { computed, ref } from "vue";
 import { ArrowLeft } from "lucide-vue-next";
 import { localize } from "../../composables/useI18n";
 import { formatNumber, formatMoney } from "../../utils/money";
+import { normalizeTier } from "../../utils/pricing";
 import AppButton from "../ui/AppButton.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 

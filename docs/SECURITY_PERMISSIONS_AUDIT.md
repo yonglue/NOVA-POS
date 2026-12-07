@@ -159,3 +159,46 @@
 - License 激活重复定义已删除，正式 License 会作废试用。
 - License 到期只读期允许 `reset-admin`，保证忘记密码可恢复。
 - 已完成第二轮收口：IGTF 服务端权威计算、严格模式 JWT 提示与阻断分离、盘点/批量出入库幂等、备份 uploads 部分成功状态、打印降级 E2E。详见 `docs/LOG.md` 2026-12-01 第二轮条目。
+
+## 2026-12-05 第五刀（审计批次 3：P1–P4）
+
+这一轮不是“扩大权限面”，而是把**写接口错挂只读权限**和**通配符兜底过宽**两类问题收掉。四条都已改代码并有测试，回滚命令见 `docs/AUDIT_2026-12-05_FINDINGS.md`。
+
+### P1 `POST /api/pos/shift-handover` 用只读权限就能写关账台账
+
+这是一个写接口：给定已关班的现金流，落一条 `CLOSED` 钱箱记录。原来挂 `RequirePermission("shift:report")`——而 `shift:report` 的定位是“只读报表”。等于给只读岗位发了伪造关账台账的能力。
+
+修复：改 `RequirePermission("shift:manage")`。接口本身已 `deprecated=True`，有 OPEN 班次时返回 409，正常路径不该再调用它。
+
+### P2 `GET /api/pos/cash-close` 的 GET 里开钱箱
+
+原来 GET 一进来就 `shifts.ensure_daily_shift()` + `commit()`：只读报表角色（`shift:report`）打开一次日结页，就凭空多出一个 `OPEN` 钱箱。幽灵钱箱会一直挂着到有人关它，日汇总也会被它挡住。
+
+修复：GET 保持只读语义。
+
+- 已有本人当日钱箱 → 返回它；有 OPEN 班次 → 返回该班次。
+- 只有 `pos:checkout` 的账号才允许“当天第一次打开时自动建日结钱箱”，并写 `SHIFT_AUTO_DAILY` 审计。
+- 纯报表角色拿到空载荷（含 `created=false`），不产生任何写副作用。
+
+### P3 `GET /api/pos/orders/paginated` 带 `client_id` 就跳出范围
+
+原逻辑 `if client_id is not None: base.where(...)`——一旦带客户 ID，就**不叠加** `_scope_pos_orders`。收银员可以拿客户 ID 逐个枚举全店流水，绕开本人/全店范围。
+
+修复：`client_id` 分支也叠加范围，除非有 `fiado:pay` / `financial:view` / `sales:history_all`。保留客户对账需要的“看该客户全部单据”能力，但只给本来就该看全店的岗位。
+
+### P4 通配符 `"*"` 只对管理岗位生效
+
+`has_permission_set` 原来只要权限数组里有 `"*"` 就全放行。一个 cashier 的权限 JSON 被误写成 `["*"]`（迁移回填、手工 SQL、旧备份恢复都可能），这个账号立刻变成全权限。
+
+修复（两侧同时收）：
+
+- **判定侧**：只有 `super_admin` / `admin` 走角色直通，或 `manager` / `accountant` 的权限里含 `"*"` 才全放行；cashier / warehouse 等员工角色即使数据库里写了 `"*"`，也走逐项权限判定。
+- **写入侧**：`_validate_staff_grants` 拒绝 `"*"` 与权限目录外的字符串，返回 `400 Permiso inválido: *`。admin 也不能再发通配符。
+
+> 现场注意：如果某个历史账号的权限 JSON 里确实写着 `"*"` 而角色是 cashier / warehouse，升级后它会**静默降权**——之前能进的页面会开始 403。这是预期行为，不是新 bug。装机时按岗位模板重新勾一遍权限，不要靠 `"*"` 兜底。
+
+### 本轮明确不做
+
+- **不拆 manager 角色**。manager 仍是 40/42 的“店长=全权”定位，这是产品选择，不是权限缺口。真要分权，按 `store_manager` / `finance_manager` / `fiscal_admin` 三拆，影响面最大，放交付后做。
+- **不动前端 localStorage 信任模型**。前端只做体验，服务端继续以 DB 角色为准；这条从 2026-11-30 起就没变。
+- **不放宽任何一条既有红线**：退款仍要 `pos:refund` + 管理员密码，审计日志仍只对 `super_admin`，人工补票仍走 `fiscal:manual`。

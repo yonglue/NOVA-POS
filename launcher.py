@@ -1,4 +1,4 @@
-"""TOS ERP - 自包含桌面窗口入口。
+"""NOVA POS - 自包含桌面窗口入口。
 
 - 启动 uvicorn 到 daemon 线程
 - 等待 8000 就绪
@@ -12,9 +12,13 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, 'w', encoding='utf-8')
 import logging
+import random
 import threading
 import time
 from pathlib import Path
+
+from desktop_lock import build_js as _build_lock_js
+from desktop_lock import load_config as _load_lock_config
 
 
 def _get_base_dir() -> Path:
@@ -71,7 +75,7 @@ def _show_error(msg: str):
     if sys.platform == "win32":
         try:
             import ctypes
-            ctypes.windll.user32.MessageBoxW(0, msg, "TOS ERP - Error", 0x10)
+            ctypes.windll.user32.MessageBoxW(0, msg, "NOVA POS - Error", 0x10)
             return
         except Exception:
             pass
@@ -92,6 +96,113 @@ def _resolve_port() -> int:
         return 8000
 
 
+SPLASH_MIN_SECONDS = 1.2   # 兜底：任何情况下启动页至少留这么久
+SPLASH_HOLD_RANGE = (2.0, 3.0)  # 启动动画随机停留 2–3 秒，然后再弹登录框
+SPLASH_MAX_SECONDS = 15.0  # 页面一直没就绪也别让启动页挡着
+SPLASH_WIDTH = 520         # 与登录卡片同宽；高度按图片比例算
+WINDOW_TITLE = "NOVA POS - Punto de Venta"
+LOGIN_WIDTH, LOGIN_HEIGHT = 520, 760
+
+
+def _resource_root(base_dir: Path) -> Path:
+    """静态素材的实际位置。
+
+    PyInstaller onedir 把 datas 收进 _internal/，onefile 放进 sys._MEIPASS；
+    源码运行时就在项目根目录下。
+    """
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            return Path(meipass)
+        internal = base_dir / "_internal"
+        if internal.is_dir():
+            return internal
+    return base_dir
+
+
+def _pick_splash_file(base_dir: Path):
+    """按屏幕分辨率选启动图；一张都没有就返回 None（启动页只是装饰，不能挡启动）。"""
+    brand_dir = _resource_root(base_dir) / "frontend" / "dist" / "brand"
+    wide = brand_dir / "novapos_splash_1920x1080.svg"
+    narrow = brand_dir / "novapos_splash_1280x760.svg"
+
+    # 一张都没有就别去碰 GUI 屏幕接口
+    if not wide.exists() and not narrow.exists():
+        return None
+
+    screen_width = 0
+    try:
+        # 不能用 webview.screens：它在 webview.start() 之前会把 GUI 提前初始化。
+        if sys.platform == "win32":
+            import ctypes
+            screen_width = int(ctypes.windll.user32.GetSystemMetrics(0))
+    except Exception:
+        screen_width = 0
+
+    if screen_width >= 1600 and wide.exists():
+        return wide
+    if narrow.exists():
+        return narrow
+    if wide.exists():
+        return wide
+    return None
+
+
+def _app_version() -> str:
+    """启动页显示的版本号，跟 app.__version__ 同源，不手写。"""
+    try:
+        from app import __version__
+
+        return str(__version__)
+    except Exception:
+        return ""
+
+
+_VER_CSS = (
+    ".v{position:fixed;right:16px;bottom:12px;font-size:11px;letter-spacing:1.5px;"
+    "color:#8FA3C8;font-family:'Segoe UI',Arial,sans-serif}"
+)
+
+
+def _ver_html(version: str) -> str:
+    return f'<div class="v">v{version}</div>' if version else ""
+
+
+def _fallback_splash_html(version: str = "") -> str:
+    return (
+        "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
+        "html,body{margin:0;padding:0;height:100%;background:#14264A;color:#fff;"
+        "font-family:'Segoe UI',Arial,sans-serif;overflow:hidden}"
+        ".w{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}"
+        ".n{font-size:30px;letter-spacing:10px;font-weight:600}"
+        ".s{font-size:12px;letter-spacing:9px;color:#00E0FF;margin-top:8px}"
+        ".t{margin-top:26px;font-size:11px;color:#8FA3C8;letter-spacing:2px}"
+        + _VER_CSS
+        + "</style></head><body><div class=\"w\">"
+        "<div class=\"n\">NOVA</div><div class=\"s\">POS</div>"
+        "<div class=\"t\">Punto de Venta + ERP</div>"
+        "</div>"
+        + _ver_html(version)
+        + "</body></html>"
+    )
+
+
+def _build_splash_html(svg_path: Path, version: str = "") -> str:
+    """把 SVG 直接嵌进 HTML，免得启动页还要依赖本地 HTTP 服务。"""
+    import base64
+    payload = base64.b64encode(svg_path.read_bytes()).decode("ascii")
+    return (
+        "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
+        "html,body{margin:0;padding:0;height:100%;background:#14264A;overflow:hidden}"
+        "img{display:block;width:100vw;height:100vh;object-fit:contain}"
+        + _VER_CSS
+        + "</style></head><body>"
+        f"<img src=\"data:image/svg+xml;base64,{payload}\" alt=\"NOVA POS\">"
+        + _ver_html(version)
+        + "</body></html>"
+    )
+
+
 def _bootstrap(service_mode: bool):
     base_dir = _get_base_dir()
     os.chdir(base_dir)
@@ -99,7 +210,7 @@ def _bootstrap(service_mode: bool):
     logger = logging.getLogger("tos.launcher")
     logger.info("=" * 60)
     logger.info(
-        "TOS ERP 启动 (mode=%s, frozen=%s, base=%s)",
+        "NOVA POS 启动 (mode=%s, frozen=%s, base=%s)",
         "service" if service_mode else "desktop",
         getattr(sys, "frozen", False),
         base_dir,
@@ -120,35 +231,337 @@ def main():
     _base_dir, log_file, logger = _bootstrap(service_mode=False)
 
     HOST, PORT = "127.0.0.1", 8000
+    import webview
 
-    # 如果端口已经有后台服务在跑（比如安装器注册的 Windows 服务），直接跳过启动
-    if _wait_server_ready(HOST, PORT, timeout=2):
-        logger.info("检测到后台服务已在运行，跳过内置启动。")
+    lock = _load_lock_config(_base_dir)
+    # 桌面锁定总开关：技术员在 desktop_lock.json 里把 block_devtools 设 false，
+    # 窗口就按调试模式起（右键和开发者工具都放开），方便现场排查；正式包默认 true。
+    debug_mode = not bool(lock.get("block_devtools"))
+    # 不管哪种模式都不自动弹开发者工具面板；debug_mode 只决定 WebView2
+    # 是否允许右键和手动按 F12（pywebview 用 _state['debug'] 控制这两个）。
+    webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
+    if not debug_mode:
+        webview.settings["REMOTE_DEBUGGING_PORT"] = None
+    logger.info("窗口调试模式: %s (block_devtools=%s)", debug_mode, lock.get("block_devtools"))
+
+    # 翻译弹窗：除了页面里的 translate="no"，再从 WebView2 启动参数上压一道。
+    # 必须在 webview 初始化前设，后面再改就无效了。
+    if lock.get("block_translate"):
+        extra = "--disable-features=Translate,TranslateUI"
+        existing = (os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") or "").strip()
+        if extra not in existing:
+            os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (existing + " " + extra).strip()
+
+    version = _app_version()
+
+    # 启动页先铺上：后端冷启动那几秒由它挡着，而不是等后端就绪了才出现
+    splash = None
+    splash_started_at = time.time()
+    splash_hold = random.uniform(*SPLASH_HOLD_RANGE)
+    logger.info("启动页计划停留 %.2f 秒", splash_hold)
+    splash_file = _pick_splash_file(_base_dir)
+    if splash_file is not None:
+        ratio = (1080 / 1920) if "1920x1080" in splash_file.name else (760 / 1280)
+        splash_html = _build_splash_html(splash_file, version)
     else:
-        t = threading.Thread(target=_start_uvicorn, args=(HOST, PORT, log_file), daemon=True)
-        t.start()
+        # 素材缺失也必须有一张启动页：webview.start() 在没有任何窗口时会直接抛异常
+        logger.warning("未找到启动图，使用内置启动页")
+        ratio = 760 / 1280
+        splash_html = _fallback_splash_html(version)
 
-    logger.info("等待后端就绪...")
-    if not _wait_server_ready(HOST, PORT, timeout=60):
-        _show_error(
-            f"后台服务 60 秒内未就绪。\n\n"
-            f"可能原因：\n"
-            f"  1. License 无效或已过期\n"
-            f"  2. PostgreSQL 未运行\n"
-            f"  3. 端口 8000 被占用\n\n"
-            f"请查看日志：{log_file}"
+    try:
+        splash = webview.create_window(
+            "",
+            html=splash_html,
+            width=SPLASH_WIDTH,
+            height=max(240, round(SPLASH_WIDTH * ratio)),
+            frameless=True,
+            easy_drag=False,
+            on_top=True,
+            focus=False,
+            resizable=False,
+            background_color="#14264A",
         )
+        logger.info("启动页已创建：%s", splash_file.name if splash_file else "(内置)")
+    except Exception as exc:
+        logger.error("启动页创建失败: %s", exc)
+        _show_error(f"启动页创建失败：{exc}\n\n请查看日志：{log_file}")
         sys.exit(1)
 
-    logger.info("后端就绪，正在打开窗口...")
-    import webview
-    webview.create_window(
-        "TOS ERP - Punto de Venta",
-        f"http://{HOST}:{PORT}",
-        width=1440, height=900, min_size=(1024, 700), resizable=True,
-    )
-    webview.start()
-    logger.info("窗口已关闭，退出")
+    splash_closed = {"done": False}
+
+    def _close_splash():
+        if splash is None or splash_closed["done"]:
+            return
+        # 主窗口还没建好就销毁启动页，pywebview 会变成"零窗口"状态，
+        # 之后再建窗口会取不到 master 实例。等主窗口出现再关。
+        if _holders.get("window") is None:
+            return
+        splash_closed["done"] = True
+        try:
+            splash.destroy()
+            logger.info("启动页已关闭")
+        except Exception as exc:
+            logger.warning("关闭启动页失败: %s", exc)
+
+    revealed = {"done": False}
+
+    if splash is not None:
+        def _force_close():
+            # 主窗还没亮就别销毁启动页，否则会有一段时间一个窗口都没有；
+            # 真卡死由 _boot 里的 60 秒超时负责报错退出。
+            if revealed["done"]:
+                _close_splash()
+            else:
+                logger.warning("启动页超时，但登录窗仍未显示，保留启动页")
+
+        threading.Timer(SPLASH_MAX_SECONDS, _force_close).start()
+
+    # 前端"退出软件"走这里：只销毁窗口，不停后端服务
+    _holders = {}
+    state = {"started_local": False}
+
+    class _DesktopBridge:
+        def drag_window(self):
+            """登录窗无边框，靠拖动顶部条移动窗口。
+
+            Win32 的 WM_NCLBUTTONDOWN + HTCAPTION 交给系统自己去拖，比在前端
+            算鼠标位移稳得多（不丢帧、不跟手差）。
+            """
+            if os.name != "nt":
+                return False
+            try:
+                import ctypes
+
+                user32 = ctypes.windll.user32
+                hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+                if not hwnd:
+                    return False
+                user32.ReleaseCapture()
+                user32.SendMessageW(hwnd, 0x00A1, 0x0002, 0)  # WM_NCLBUTTONDOWN, HTCAPTION
+                return True
+            except Exception as exc:
+                logger.warning("拖动窗口失败: %s", exc)
+                return False
+
+        def maximize_window(self):
+            """登录成功后由前端调用：铺满屏幕工作区。
+
+            无边框窗口用 win.maximize() 在 Windows 上会盖住任务栏，所以直接
+            按工作区（SystemParametersInfo SPI_GETWORKAREA）改尺寸和位置。
+            """
+            win = _holders.get("window")
+            if win is None:
+                return False
+            try:
+                if os.name == "nt":
+                    import ctypes
+
+                    class _RECT(ctypes.Structure):
+                        _fields_ = [
+                            ("left", ctypes.c_long),
+                            ("top", ctypes.c_long),
+                            ("right", ctypes.c_long),
+                            ("bottom", ctypes.c_long),
+                        ]
+
+                    rect = _RECT()
+                    if ctypes.windll.user32.SystemParametersInfoW(
+                        0x0030, 0, ctypes.byref(rect), 0
+                    ):
+                        win.resize(rect.right - rect.left, rect.bottom - rect.top)
+                        win.move(rect.left, rect.top)
+                    else:
+                        win.maximize()
+                else:
+                    win.maximize()
+                logger.info("主窗口已铺满屏幕")
+                return True
+            except Exception as exc:
+                logger.warning("铺满窗口失败: %s", exc)
+                return False
+
+        def restore_login_window(self):
+            """退出登录时回到登录卡片大小并重新居中。"""
+            win = _holders.get("window")
+            if win is None:
+                return False
+            try:
+                win.resize(LOGIN_WIDTH, LOGIN_HEIGHT)
+                if os.name == "nt":
+                    import ctypes
+
+                    sw = ctypes.windll.user32.GetSystemMetrics(0)
+                    sh = ctypes.windll.user32.GetSystemMetrics(1)
+                    win.move(max(0, (sw - LOGIN_WIDTH) // 2), max(0, (sh - LOGIN_HEIGHT) // 2))
+                logger.info("已回到登录卡片尺寸")
+                return True
+            except Exception as exc:
+                logger.warning("还原登录窗失败: %s", exc)
+                return False
+
+        def open_customer_display(self):
+            """把客显开到第二块屏（HDMI 扩展屏）。
+
+            pywebview 里 window.open 会被 WebView2 拦掉，所以必须由桌面桥
+            自己建窗口。有第二块屏就铺满它；只有一块屏就开一个右半屏的
+            可移动窗口，收银员自己拖走也能用。
+            """
+            try:
+                exists = _holders.get("display_window")
+                if exists is not None:
+                    try:
+                        exists.show()
+                        exists.restore()
+                    except Exception:
+                        pass
+                    return True
+
+                url = f"http://{HOST}:{PORT}/?display=1"
+                screen = None
+                try:
+                    screens = list(webview.screens or [])
+                    if len(screens) >= 2:
+                        screen = screens[1]
+                except Exception:
+                    screen = None
+
+                if screen is not None:
+                    win = webview.create_window(
+                        "NOVA POS · Pantalla del cliente",
+                        url,
+                        x=int(screen.x),
+                        y=int(screen.y),
+                        width=int(screen.width),
+                        height=int(screen.height),
+                        fullscreen=True,
+                        frameless=True,
+                        easy_drag=False,
+                        background_color="#0b1220",
+                    )
+                else:
+                    win = webview.create_window(
+                        "NOVA POS · Pantalla del cliente",
+                        url,
+                        width=1024,
+                        height=768,
+                        frameless=True,
+                        background_color="#0b1220",
+                    )
+                _holders["display_window"] = win
+                logger.info("客显窗口已打开（第二屏: %s）", bool(screen))
+                return True
+            except Exception as exc:
+                logger.warning("打开客显失败: %s", exc)
+                return False
+
+        def quit_app(self):
+            logger.info("收到前端退出软件请求，只关窗口")
+            win = _holders.get("window")
+            try:
+                if win is not None:
+                    win.destroy()
+            except Exception as exc:
+                logger.warning("关闭窗口失败: %s", exc)
+            return True
+
+    lock_js = _build_lock_js(lock)
+
+    def _reveal_main():
+        """把建好但藏着的登录窗亮出来，然后再收启动页。
+
+        顺序不能反：先销毁启动页会短暂一个窗口都没有，pywebview 会退化成
+        无窗口状态；先 show 再 destroy 才能无缝交接，用户看不到白屏。
+        """
+        win = _holders.get("window")
+        try:
+            if win is not None:
+                win.show()
+                logger.info("登录窗已显示")
+        except Exception as exc:
+            logger.warning("显示登录窗失败: %s", exc)
+        _close_splash()
+
+    def _on_main_loaded(*_args):
+        """页面 loaded 后先等启动动画走完随机时长，再露登录窗。
+
+        不在这里 sleep：loaded 的处理器是串行调用的，睡几秒会把后面的
+        桌面锁定脚本一起拖慢。
+        """
+        revealed["done"] = True
+        remaining = max(splash_hold, SPLASH_MIN_SECONDS) - (time.time() - splash_started_at)
+        if remaining > 0:
+            threading.Timer(remaining, _reveal_main).start()
+        else:
+            _reveal_main()
+
+    def _apply_lock():
+        try:
+            _holders["window"].evaluate_js(lock_js)
+            logger.info("桌面锁定脚本已注入")
+        except Exception as exc:
+            logger.warning("桌面锁定脚本注入失败: %s", exc)
+
+    def _boot():
+        # 如果端口已经有后台服务在跑（比如安装器注册的 Windows 服务），直接跳过启动
+        started_local = False
+        if _wait_server_ready(HOST, PORT, timeout=2):
+            logger.info("检测到后台服务已在运行，跳过内置启动。")
+        else:
+            threading.Thread(
+                target=_start_uvicorn, args=(HOST, PORT, log_file), daemon=True
+            ).start()
+            started_local = True
+        state["started_local"] = started_local
+
+        logger.info("等待后端就绪...")
+        if not _wait_server_ready(HOST, PORT, timeout=60):
+            _show_error(
+                f"后台服务 60 秒内未就绪。\n\n"
+                f"可能原因：\n"
+                f"  1. License 无效或已过期\n"
+                f"  2. PostgreSQL 未运行\n"
+                f"  3. 端口 8000 被占用\n\n"
+                f"请查看日志：{log_file}"
+            )
+            _close_splash()
+            os._exit(1)
+
+        logger.info("后端就绪，正在打开窗口...")
+        try:
+            window = webview.create_window(
+                WINDOW_TITLE,
+                f"http://{HOST}:{PORT}",
+                # 登录页只有一张卡片那么大，且无边框：没有标题栏和 X，
+                # 按 ESC 退出（前端 LoginView 绑定）。建好先藏着，等
+                # _reveal_main() 把启动页换下去，避免先白屏后出内容。
+                width=520, height=760, min_size=(480, 680), resizable=False,
+                hidden=True, frameless=True, easy_drag=False, shadow=False,
+                background_color="#F7F9FC",
+                js_api=_DesktopBridge(),
+            )
+        except Exception as exc:
+            logger.error("主窗口创建失败: %s", exc)
+            _show_error(f"窗口创建失败：{exc}\n\n请查看日志：{log_file}")
+            _close_splash()
+            os._exit(1)
+
+        _holders["window"] = window
+        if splash is not None:
+            window.events.loaded += _on_main_loaded
+        if lock_js:
+            window.events.loaded += _apply_lock
+
+    webview.start(func=_boot, debug=debug_mode)
+
+    if state["started_local"]:
+        # 服务是本进程起的：窗口关掉后继续托管 uvicorn，做到"只关窗口不停服务"。
+        # 再次双击 exe 会探测到 8000 已就绪，直接接管已有服务开窗，不会再起一个。
+        logger.info("窗口已关闭；本进程继续托管后端服务，服务不会中断")
+        while True:
+            time.sleep(3600)
+
+    logger.info("窗口已关闭；后端由独立服务托管，本进程退出")
     os._exit(0)
 
 

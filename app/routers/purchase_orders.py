@@ -40,7 +40,7 @@ from app.services.supplier_statement_pdf import generate_supplier_statement
 from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload, ReceivePurchaseOrderRequest
 from app.services.numbering import make_po_no
 from app.services.config_service import read_system_settings
-from app.services.audit import log_action
+from app.services.audit import diff_fields, log_action
 from app.services.data_visibility import serialize_purchase_order, serialize_purchase_orders
 import app.services.purchase_receive as purchase_receive
 from app.services.fx import to_usd
@@ -132,13 +132,28 @@ def update_supplier(
         if existing:
             raise HTTPException(status_code=400, detail=t("SUPPLIER_NAME_EXISTS"))
             
+    tracked = ("name", "contact_person", "phone", "rif_or_cedula", "address")
+    before_snapshot = {k: getattr(sup, k, None) for k in tracked}
+
     sup.name = payload.name
     sup.contact_person = payload.contact_person or ""
     sup.phone = payload.phone or ""
     sup.rif_or_cedula = (payload.rif_or_cedula or "").strip() or None
     sup.address = payload.address or ""
-    
+
     session.add(sup)
+    session.flush()
+    after_snapshot = {k: getattr(sup, k, None) for k in tracked}
+    changed_before, changed_after = diff_fields(before_snapshot, after_snapshot)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "UPDATE_SUPPLIER",
+        f"Proveedor actualizado: {sup.name} (ID: {sup.id})",
+        before=changed_before,
+        after=changed_after,
+    )
     session.commit()
     session.refresh(sup)
     return sup

@@ -3,6 +3,9 @@
 
 This is a thin, safe wrapper around scripts/db_data.py. It does not keep a
 second table list, so new tables are included automatically.
+
+`--hard`（新增，2026-12-05）：连税控表一起 TRUNCATE，并写首配标记，只给
+开发机 / 出货前演示机用。客户机一旦有真票，不允许走这条路。
 """
 import argparse
 import sys
@@ -15,7 +18,28 @@ from scripts.db_data import clear_data
 from scripts.db_table_scope import CLEARABLE_TABLES, FISCAL_TABLES
 
 
-def factory_reset(*, yes: bool = False, keep_files: bool = False) -> None:
+def factory_reset(*, yes: bool = False, keep_files: bool = False, hard: bool = False) -> None:
+    if hard:
+        print(
+            "🚨 即将执行【彻底重置】：TRUNCATE 全部应用表，"
+            "包括 5 张税控表（法定凭证记录）！"
+        )
+        print(
+            f"Tablas ({len(CLEARABLE_TABLES) + len(FISCAL_TABLES)}): "
+            "所有业务表 + " + ", ".join(sorted(FISCAL_TABLES))
+        )
+        print("重置后会写首次 Setup 标记，重启不再按 .env 自动建管理员。")
+        print("⚠️  只用于开发机 / 出货前演示机；有真票的客户机不要用。")
+        if not yes:
+            confirm = input("确认执行请输入大写 'HARD RESET': ")
+            if confirm != "HARD RESET":
+                print("❌ 已取消。")
+                return
+        clear_data(scope="hard", yes=True, purge_files=not keep_files)
+        print("\n🎉 彻底重置完成：所有应用表已清空（含税控）。")
+        print("💡 重启后端后刷新页面，会进入首次 Setup。")
+        return
+
     print(
         "🚨 即将执行【出厂重置】：清理非税控关联记录；"
         "税控记录及其外键关联数据保留！"
@@ -42,5 +66,10 @@ if __name__ == "__main__":
         action="store_true",
         help="保留 backups/ 和 uploads/，只清数据库。",
     )
+    parser.add_argument(
+        "--hard",
+        action="store_true",
+        help="连税控表一起清空并写首次 Setup 标记（开发机/演示机专用）。",
+    )
     args = parser.parse_args()
-    factory_reset(yes=args.yes, keep_files=args.keep_files)
+    factory_reset(yes=args.yes, keep_files=args.keep_files, hard=args.hard)

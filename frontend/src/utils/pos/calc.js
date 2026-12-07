@@ -73,3 +73,24 @@ export function balanceUsd(total, paid) {
   const balanceCents = Math.round(total * 100) - Math.round(paid * 100);
   return balanceCents / 100;
 }
+
+/**
+ * 现金 USD 需要收多少，才能刚好覆盖“货款剩余 + 该笔现金产生的 IGTF”。
+ *
+ * 服务端按 min(cashUsd, 商品总额) 计 3%，多付的美元只找零、不再计税。
+ * 因此其他渠道已付金额 O 不同，解也不同：
+ * - O <= G × rate：现金会超过商品总额，直接补 G + G×rate - O；
+ * - O >  G × rate：现金低于商品总额，按 C = (G - O) / (1 - rate) 反推，
+ *   否则会把 IGTF 本身再计一次税，结账时永远差几分钱。
+ */
+export function cashUsdToSettle(goodsTotal, otherPaidUsd, igtfRate) {
+  const goods = Math.max(0, Number(goodsTotal) || 0);
+  const other = Math.max(0, Number(otherPaidUsd) || 0);
+  const rate = Math.max(0, Number(igtfRate) || 0);
+  const needed = Math.max(0, goods - other);
+  if (needed <= 0) return 0;
+  if (rate <= 0) return needed;
+  const maxIgtf = goods * rate;
+  if (other <= maxIgtf + 0.009) return needed + maxIgtf;
+  return needed / (1 - rate);
+}

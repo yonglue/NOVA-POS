@@ -1,6 +1,6 @@
 <!-- src/components/SuppliersView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 顶部操作栏（与 Clientes / Gastos 一致：独立卡片） -->
     <div
       class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"
@@ -13,6 +13,20 @@
               data-testid="search-procurement"
             />
           </div>
+          <button
+            v-if="canViewSupplierDebt"
+            type="button"
+            class="h-9 shrink-0 rounded-lg border px-3 text-xs font-semibold transition-colors"
+            :class="onlyWithDebt
+              ? 'border-danger/30 bg-danger/10 text-danger'
+              : 'border-line bg-surface-raised text-secondary'"
+            :aria-pressed="onlyWithDebt"
+            data-testid="filter-suppliers-with-debt"
+            @click="onlyWithDebt = !onlyWithDebt"
+          >
+            {{ $tv("Solo con deuda") }}
+            <span v-if="withDebtCount" class="ml-1 font-mono">· {{ withDebtCount }}</span>
+          </button>
         </div>
 
         <div class="flex items-center gap-3">
@@ -76,6 +90,30 @@
         </div>
     </div>
 
+    <!-- P3：轻量应付汇总，只在有查看欠款权限时出现 -->
+    <div
+      v-if="canViewSupplierDebt"
+      class="grid grid-cols-2 gap-3 lg:grid-cols-3"
+    >
+      <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs">
+        <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv("Total por pagar") }}</div>
+        <div class="mt-1 font-mono text-xl font-bold text-danger">{{ formatMoney(totalPayable) }}</div>
+        <div class="mt-0.5 text-[11px] text-muted">{{ $tv("Suma de todas las deudas abiertas") }}</div>
+      </div>
+      <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs">
+        <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv("Proveedores con deuda") }}</div>
+        <div class="mt-1 font-mono text-xl font-bold text-primary">{{ withDebtCount }}</div>
+        <div class="mt-0.5 text-[11px] text-muted">
+          {{ localizeTemplate("de {total} proveedores", { total: (suppliersList || []).length }) }}
+        </div>
+      </div>
+      <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs">
+        <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv("Vencido") }}</div>
+        <div class="mt-1 font-mono text-xl font-bold text-warning">{{ formatMoney(overduePayable) }}</div>
+        <div class="mt-0.5 text-[11px] text-muted">{{ $tv("Deudas pasadas de su fecha de vencimiento") }}</div>
+      </div>
+    </div>
+
     <!-- 列表卡片 -->
     <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col">
       <!-- 列表表格（统一走 BaseTable） -->
@@ -120,6 +158,14 @@
               color="gray"
               tooltip="Docs"
               @click.stop="openUnpaidDocs(row)"
+            />
+            <ActionButton
+              v-if="hasPermission('procurement:create')"
+              icon="ShoppingCart"
+              color="blue"
+              data-testid="btn-new-po-from-supplier"
+              :tooltip="$tv('Crear orden de compra')"
+              @click.stop="emit('create-po', row)"
             />
             <ActionButton
               v-if="(row.debt_usd || 0) > 0 && hasPermission('procurement:pay')"
@@ -591,7 +637,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
-import { useI18n, localize } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { localeDate } from "../utils/date";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
@@ -708,7 +754,7 @@ const suppliersList = ref([]);
 const props = defineProps({
   search: { type: String, default: "" },
 });
-const emit = defineEmits(["update:search"]);
+const emit = defineEmits(["update:search", "create-po"]);
 const searchQuery = computed({
   get: () => props.search,
   set: (val) => emit("update:search", val),
@@ -738,6 +784,8 @@ const onAgingAsOfChange = () => {
   if (unpaidDocsVisible.value && unpaidDocsSupplier.value) {
     openUnpaidDocs(unpaidDocsSupplier.value);
   }
+  // 汇总卡的「逾期」跟着截止日走
+  fetchAgingRows();
 };
 
 const openUnpaidDocs = async (supplier) => {
@@ -957,7 +1005,50 @@ const saveSupplier = async () => {
   }
 };
 
+// P3：只看有欠款 + 应付汇总（数据来自账龄报告，口径与「导出账龄」一致）
+const onlyWithDebt = ref(false);
+const agingRows = ref([]);
+
+const withDebtCount = computed(
+  () => (suppliersList.value || []).filter((row) => Number(row.debt_usd || 0) > 0).length,
+);
+
+const totalPayable = computed(() => {
+  if (agingRows.value.length) {
+    return agingRows.value.reduce((sum, row) => sum + Number(row.total_debt || 0), 0);
+  }
+  return (suppliersList.value || []).reduce((sum, row) => sum + Number(row.debt_usd || 0), 0);
+});
+
+const overduePayable = computed(() =>
+  agingRows.value.reduce((sum, row) => sum + Number(row.total_overdue || 0), 0),
+);
+
+const fetchAgingRows = async () => {
+  if (!canViewSupplierDebt.value) return;
+  try {
+    const res = await apiFetch(`/api/suppliers/aging-report?as_of=${agingAsOf.value}`);
+    if (res && res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) agingRows.value = data;
+    }
+  } catch (_) {
+    /* 汇总卡是辅助信息，拉不到就不显示逾期 */
+  }
+};
+
 const filteredSuppliers = computed(() => {
+  if (onlyWithDebt.value) {
+    const debtOnly = (suppliersList.value || []).filter((row) => Number(row.debt_usd || 0) > 0);
+    const q0 = String(searchQuery.value || '').toLowerCase().trim();
+    if (!q0) return debtOnly;
+    return debtOnly.filter(
+      (s) =>
+        s.name?.toLowerCase().includes(q0) ||
+        s.rif_or_cedula?.toLowerCase().includes(q0) ||
+        s.contact_person?.toLowerCase().includes(q0),
+    );
+  }
   if (!String(searchQuery.value || '').trim()) return suppliersList.value;
   const q = String(searchQuery.value || '').toLowerCase().trim();
   return suppliersList.value.filter(
@@ -1258,6 +1349,7 @@ const submitPay = async () => {
 
 onMounted(() => {
   fetchSuppliers();
+  fetchAgingRows();
 });
 
 const isDirty = ref(false);

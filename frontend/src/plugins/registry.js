@@ -170,6 +170,7 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
     iconName: "Package",
     componentKey: "MobileProductsView",
     requiredPerm: "parts:view",
+    backOffice: true,
   },
   {
     plugin: "core",
@@ -186,6 +187,7 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
     iconName: "Users",
     componentKey: "MobileClientsView",
     requiredPerm: "clients:view",
+    backOffice: true,
   },
   {
     plugin: "core",

@@ -86,7 +86,7 @@
         <div class="grid grid-cols-2 gap-4">
           <BaseInput v-model="form.employee_code" :label="$tv('Código de empleado')" :placeholder="$tv('Se genera automáticamente si se deja vacío')" />
           <BaseInput v-model="form.full_name" :label="$tv('Nombre completo')" />
-          <BaseInput v-model="form.id_number" :label="$tv('Cédula / RIF')" />
+          <BaseInput v-model="form.id_number" :label="$tv('Cédula / RIF')" placeholder="V-12345678" />
           <BaseInput v-model="form.hire_date" type="date" :label="$tv('Fecha de ingreso')" />
           <BaseInput v-model="form.position" :label="$tv('Cargo')" />
           <BaseInput v-model="form.department" :label="$tv('Departamento')" />
@@ -95,8 +95,8 @@
         </div>
 
         <div class="grid grid-cols-2 gap-4">
-          <BaseInput v-model="form.phone" :label="$tv('Teléfono')" />
-          <BaseInput v-model="form.email" :label="$tv('Correo')" />
+          <BaseInput v-model="form.phone" :label="$tv('Teléfono')" placeholder="+58 412-0000000" />
+          <BaseInput v-model="form.email" :label="$tv('Correo')" placeholder="nombre@correo.com" />
           <BaseInput v-model="form.emergency_contact_name" :label="$tv('Contacto de emergencia')" />
           <BaseInput v-model="form.emergency_contact_phone" :label="$tv('Teléfono de emergencia')" />
         </div>
@@ -186,12 +186,12 @@ const columns = computed(() => [
   { key: "arrow", label: "", headerClass: "px-2 w-16", cellClass: "px-2", align: "right" },
 ]);
 
-const statusOptions = [
+const statusOptions = computed(() => [
   { value: "ACTIVE", label: localize("Activo") },
   { value: "INACTIVE", label: localize("Inactivo") },
   { value: "ON_LEAVE", label: localize("Con permiso") },
   { value: "TERMINATED", label: localize("Retirado") },
-];
+]);
 
 const activeCount = computed(
   () => employees.value.filter((row) => row.status === "ACTIVE").length,
@@ -232,7 +232,7 @@ const form = ref({
 });
 
 const statusLabel = (value) =>
-  statusOptions.find((option) => option.value === value)?.label || value || "—";
+  statusOptions.value.find((option) => option.value === value)?.label || value || "—";
 
 const statusClass = (status) => {
   if (status === "ACTIVE") return "bg-success/10 text-success border-success/40";

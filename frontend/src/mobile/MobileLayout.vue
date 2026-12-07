@@ -77,6 +77,8 @@ import {
   Settings,
 } from "lucide-vue-next";
 import { useTheme } from "../composables/useTheme";
+import { useAuth } from "../composables/useAuth";
+import { isPosOnlyOperator } from "../utils/operatorScope";
 import { usePlugins } from "../composables/usePlugins";
 
 import MobileDashboardView from "./MobileDashboardView.vue";
@@ -217,7 +219,12 @@ const MOBILE_LABELS = {
 const { currentLang } = useI18n();
 const { hasPermission, hasAnyPermission } = usePermissions();
 
+const { currentUserObj } = useAuth();
+const posOnly = computed(() => isPosOnlyOperator(currentUserObj.value));
+
 const canAccessTab = (tab) => {
+  // 与桌面侧栏同一条规则：只做收银的账号看不到库存/客户这些后台入口
+  if (tab.backOffice && posOnly.value) return false;
   if (tab.requiredPerm && !hasPermission(tab.requiredPerm)) return false;
   if (tab.requiredPermsAny?.length && !hasAnyPermission(tab.requiredPermsAny)) return false;
   return true;

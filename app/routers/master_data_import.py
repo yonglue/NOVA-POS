@@ -407,7 +407,7 @@ async def import_clients(
             store_name=values.get("store_name"),
             phone=values.get("phone", ""),
             address=values.get("address", ""),
-            client_type=values.get("client_type", "Regular"),
+            client_type=values.get("client_type", "Normal"),
             notes=values.get("notes", ""),
             is_special_taxpayer=values.get("is_special_taxpayer", False),
             discount_percent=values.get("discount_percent", 0.0),

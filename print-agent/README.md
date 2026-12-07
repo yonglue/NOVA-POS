@@ -1,4 +1,4 @@
-# TOS print-agent
+# NOVA POS print-agent
 
 浏览器不能静默打印；本代理在收银机上常驻，把 POS 小票按 42 列 ESC/POS
 写入本机打印队列，前端通过 `ws://127.0.0.1:8899` 调用。

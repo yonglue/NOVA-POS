@@ -1,6 +1,6 @@
 <!-- src/components/FiscalInvoiceView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <AppSegmented
         v-model="activeTab"
@@ -214,6 +214,180 @@
           </div>
         </div>
 
+        <!-- P1: 这台收银机（工位）用哪台税控机 -->
+        <div class="rounded-xl border border-line bg-surface-raised p-4">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p class="text-sm font-black text-primary">{{ $tv("Caja y terminal fiscal") }}</p>
+              <p class="mt-1 text-xs leading-relaxed text-muted">
+                {{ $tv("Cada caja puede usar su propio terminal. Sin vínculo se usa el terminal por defecto de la tienda.") }}
+              </p>
+            </div>
+            <span
+              class="rounded-md px-2 py-0.5 text-[11px] font-black"
+              :class="myTerminal ? 'bg-success/10 text-success' : 'bg-surface text-secondary'"
+              :data-testid="'my-terminal-' + (myTerminal ? 'bound' : 'default')"
+            >
+              {{ myTerminal ? myTerminal.code : $tv("Terminal por defecto") }}
+            </span>
+          </div>
+
+          <div class="mt-3 grid gap-2 md:grid-cols-[1.1fr_0.9fr_1fr_1.1fr_auto]">
+            <BaseInput
+              v-model="bindingForm.terminal_id"
+              :label="$tv('Caja (equipo)')"
+              size="sm"
+              :placeholder="$tv('Se llena solo con esta caja')"
+            />
+            <BaseInput v-model="bindingForm.label" :label="$tv('Nombre')" size="sm" />
+            <BaseSelect
+              v-model="bindingForm.priority"
+              :label="$tv('Rol')"
+              :options="priorityOptions"
+              size="sm"
+            />
+            <BaseSelect
+              v-model="bindingForm.fiscal_terminal_id"
+              :label="$tv('Terminal fiscal')"
+              :options="terminalOptions"
+              size="sm"
+              :placeholder="$tv('Elija el terminal')"
+            />
+            <div class="flex items-end">
+              <AppButton
+                variant="primary"
+                size="sm"
+                :loading="bindingSaving"
+                data-testid="fiscal-bind-save"
+                @click="saveBinding"
+              >
+                {{ $tv("Vincular") }}
+              </AppButton>
+            </div>
+          </div>
+
+          <div class="mt-3">
+            <BaseTable
+              :columns="bindingColumns"
+              :data="bindings"
+              row-key="terminal_id"
+              :empty-text="$tv('Todavía ninguna caja tiene terminal propio')"
+              min-width="min-w-[560px]"
+            >
+              <template #cell-terminal_id="{ row }">
+                <span class="font-mono text-xs text-secondary">{{ row.terminal_id }}</span>
+              </template>
+              <template #cell-priority="{ row }">
+                <span
+                  class="rounded-md px-2 py-0.5 text-[11px] font-black"
+                  :class="row.priority === 2 ? 'bg-surface text-secondary' : 'bg-primary/10 text-primary'"
+                >
+                  {{ row.priority === 2 ? $tv("Respaldo") : $tv("Principal") }}
+                </span>
+              </template>
+              <template #cell-label="{ row }">
+                <span class="text-xs font-semibold text-primary">{{ row.label || "-" }}</span>
+              </template>
+              <template #cell-fiscal_terminal_code="{ row }">
+                <span class="font-mono text-xs text-primary">{{ row.fiscal_terminal_code || "-" }}</span>
+              </template>
+              <template #cell-fiscal_terminal_status="{ row }">
+                <span
+                  class="rounded-md px-2 py-0.5 text-[11px] font-black"
+                  :class="row.fiscal_terminal_enabled
+                    ? (row.fiscal_terminal_status === 'READY' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning')
+                    : 'bg-danger/10 text-danger'"
+                >
+                  {{ row.fiscal_terminal_enabled ? row.fiscal_terminal_status : $tv("Deshabilitado") }}
+                </span>
+              </template>
+              <template #cell-actions="{ row }">
+                <AppButton
+                  variant="ghost"
+                  size="xs"
+                  :data-testid="'fiscal-unbind-' + row.terminal_id + '-' + row.priority"
+                  @click="removeBinding(row)"
+                >
+                  {{ $tv("Desvincular") }}
+                </AppButton>
+              </template>
+            </BaseTable>
+          </div>
+        </div>
+
+        <!-- P3: 各台收银机的 Agent 与税控机状态 -->
+        <div class="rounded-xl border border-line bg-surface-raised p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-sm font-black text-primary">{{ $tv("Monitoreo de cajas") }}</p>
+              <p class="mt-1 text-xs leading-relaxed text-muted">
+                {{ $tv("Cada caja reporta su agente cada 20 segundos. Si deja de latir, el semáforo lo muestra.") }}
+              </p>
+            </div>
+            <AppButton variant="ghost" size="xs" data-testid="fiscal-agents-refresh" @click="loadAgents">
+              {{ $tv("Actualizar") }}
+            </AppButton>
+          </div>
+
+          <div class="mt-3">
+            <BaseTable
+              :columns="agentColumns"
+              :data="agents"
+              row-key="terminal_id"
+              :empty-text="$tv('Ninguna caja tiene agente instalado todavía')"
+              min-width="min-w-[720px]"
+            >
+              <template #cell-terminal_id="{ row }">
+                <div class="leading-tight">
+                  <span class="block font-mono text-xs text-secondary">{{ row.terminal_id }}</span>
+                  <span class="block text-[11px] text-muted">{{ row.name || "-" }}</span>
+                </div>
+              </template>
+              <template #cell-fiscal_terminal_code="{ row }">
+                <div class="leading-tight">
+                  <span class="block font-mono text-xs text-primary">
+                    {{ row.fiscal_terminal?.code || "-" }}
+                  </span>
+                  <span class="block text-[11px] text-muted">
+                    {{ row.fiscal_terminal?.driver_key || "-" }}
+                    <template v-if="row.fiscal_terminal?.enabled === false">· {{ $tv("Deshabilitado") }}</template>
+                  </span>
+                </div>
+              </template>
+              <template #cell-agent_status="{ row }">
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="h-2 w-2 rounded-full" :class="agentStatusMeta(row).dot"></span>
+                  <span class="text-[11px] font-black" :class="agentStatusMeta(row).text">{{ row.status }}</span>
+                </span>
+              </template>
+              <template #cell-last_seen="{ row }">
+                <div class="leading-tight">
+                  <span class="block font-mono text-xs text-secondary">{{ formatAgo(row.last_seen) }}</span>
+                  <span class="block truncate text-[11px] text-muted" :title="row.base_url">{{ row.base_url || "-" }}</span>
+                </div>
+              </template>
+              <template #cell-actions="{ row }">
+                <AppButton
+                  variant="ghost"
+                  size="xs"
+                  :loading="probingAgent === row.terminal_id"
+                  :data-testid="'fiscal-agent-probe-' + row.terminal_id"
+                  @click="probeAgent(row)"
+                >
+                  {{ $tv("Probar") }}
+                </AppButton>
+              </template>
+            </BaseTable>
+          </div>
+          <p
+            v-for="agent in agents.filter((a) => a.last_error)"
+            :key="'err-' + agent.terminal_id"
+            class="mt-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[11px] leading-relaxed text-danger"
+          >
+            <span class="font-mono font-black">{{ agent.terminal_id }}</span> · {{ agent.last_error }}
+          </p>
+        </div>
+
         <div class="flex items-center justify-between">
           <p class="text-xs font-black uppercase tracking-wide text-muted">{{ $tv("Últimos reportes") }}</p>
           <AppButton variant="ghost" size="xs" :loading="loadingReports" @click="loadReportEvents">
@@ -404,6 +578,8 @@ import { computed, onMounted, ref, watch } from "vue";
 import { Receipt, RefreshCw } from "lucide-vue-next";
 import AppSegmented from "./ui/AppSegmented.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
@@ -434,18 +610,75 @@ const manualForm = ref({ invoice_no: "", control_no: "", issued_at: "", reason: 
 const terminals = ref([]);
 const terminalsLoaded = ref(false);
 const realConfirmed = ref(false);
+// 当前这台收银机绑的税控机（P1）。没绑就是 null，实际打票走默认终端。
+const myTerminal = ref(null);
+const bindings = ref([]);
+const agents = ref([]);
+const probingAgent = ref("");
+const bindingSaving = ref(false);
+const bindingForm = ref({ terminal_id: "", label: "", fiscal_terminal_id: "", priority: 1 });
+const priorityOptions = [
+  { value: 1, label: "Principal" },
+  { value: 2, label: "Respaldo" },
+];
 
 const defaultTerminal = computed(
   () => terminals.value.find((terminal) => terminal.is_default) || null,
 );
+// 工位优先：绑了就用绑的，没绑才用全店默认。
+const effectiveTerminal = computed(() => myTerminal.value || defaultTerminal.value);
 const terminalStatus = computed(() => {
   if (!terminalsLoaded.value) return "loading";
-  if (!defaultTerminal.value) return "unknown";
-  return defaultTerminal.value.driver_key === "mock" ? "mock" : "real";
+  if (myTerminal.value?.error) return "error";
+  if (!effectiveTerminal.value) return "unknown";
+  return effectiveTerminal.value.driver_key === "mock" ? "mock" : "real";
 });
+const terminalOptions = computed(() =>
+  terminals.value.map((t) => ({
+    value: t.id,
+    label: `${t.code} · ${t.name}${t.enabled ? "" : " (deshabilitado)"}`,
+    disabled: !t.enabled,
+  })),
+);
+const agentColumns = [
+  { key: "terminal_id", label: "Caja" },
+  { key: "fiscal_terminal_code", label: "Terminal" },
+  { key: "agent_status", label: "Agente", align: "center" },
+  { key: "last_seen", label: "Último latido" },
+  { key: "actions", label: "", align: "right" },
+];
+
+const agentStatusMeta = (agent) => {
+  if (agent.status === "ONLINE") return { dot: "bg-success", text: "text-success" };
+  if (agent.status === "STALE") return { dot: "bg-warning", text: "text-warning" };
+  if (agent.status === "NEVER_SEEN") return { dot: "bg-muted", text: "text-muted" };
+  return { dot: "bg-danger", text: "text-danger" };
+};
+
+const formatAgo = (iso) => {
+  if (!iso) return "-";
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return "-";
+  const seconds = Math.max(0, Math.round((Date.now() - then) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  return `${Math.round(hours / 24)} d`;
+};
+
+const bindingColumns = [
+  { key: "terminal_id", label: "Caja (equipo)" },
+  { key: "priority", label: "Rol", align: "center" },
+  { key: "label", label: "Nombre" },
+  { key: "fiscal_terminal_code", label: "Terminal fiscal" },
+  { key: "fiscal_terminal_status", label: "Estado", align: "center" },
+  { key: "actions", label: "", align: "right" },
+];
 const isMockTerminal = computed(() => terminalStatus.value === "mock");
 const canManualFiscal = computed(() => hasPermission("fiscal:manual"));
-const canPrintReports = computed(() => Boolean(defaultTerminal.value) && !isMockTerminal.value);
+const canPrintReports = computed(() => Boolean(effectiveTerminal.value) && !isMockTerminal.value);
 
 const reportEvents = ref([]);
 const reportColumns = [
@@ -624,10 +857,128 @@ const loadTerminals = async () => {
   }
 };
 
+const loadMyTerminal = async () => {
+  try {
+    const res = await apiFetch("/api/fiscal/my-terminal");
+    if (res.ok) {
+      const data = await res.json();
+      myTerminal.value = data.error ? null : data;
+      // 解绑/没绑时把表单预填成这台机器，省得手打机器码
+      if (!bindingForm.value.terminal_id && data.terminal_id) {
+        bindingForm.value.terminal_id = data.terminal_id;
+        bindingForm.value.label = data.label || "";
+      }
+    }
+  } catch (e) {
+    myTerminal.value = null;
+  }
+};
+
+const loadAgents = async () => {
+  try {
+    const res = await apiFetch("/api/fiscal/agents");
+    if (res.ok) {
+      const data = await res.json();
+      agents.value = data.items || [];
+    }
+  } catch (e) {
+    agents.value = [];
+  }
+};
+
+const probeAgent = async (row) => {
+  probingAgent.value = row.terminal_id;
+  try {
+    const res = await apiFetch(
+      `/api/fiscal/agents/${encodeURIComponent(row.terminal_id)}/probe`,
+      { method: "POST", body: JSON.stringify({}) },
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail?.message || data.detail || "No se pudo probar");
+    }
+    if (data.status === "ok") {
+      toast(data.ready ? "Máquina lista" : "Máquina no lista", data.ready ? "success" : "error");
+    } else {
+      toast(data.message || data.code || "Fallo de prueba", "error");
+    }
+    await loadAgents();
+  } catch (e) {
+    toast(e.message || "Error de red", "error");
+  } finally {
+    probingAgent.value = "";
+  }
+};
+
+const loadBindings = async () => {
+  try {
+    const res = await apiFetch("/api/fiscal/bindings");
+    if (res.ok) {
+      const data = await res.json();
+      bindings.value = data.items || [];
+    }
+  } catch (e) {
+    bindings.value = [];
+  }
+};
+
+const saveBinding = async () => {
+  const workstation = (bindingForm.value.terminal_id || "").trim();
+  const fiscalId = Number(bindingForm.value.fiscal_terminal_id);
+  if (!workstation || !fiscalId) {
+    toast("Elija la caja y el terminal fiscal", "error");
+    return;
+  }
+  bindingSaving.value = true;
+  try {
+    const res = await apiFetch("/api/fiscal/bindings", {
+      method: "POST",
+      body: JSON.stringify({
+        terminal_id: workstation,
+        fiscal_terminal_id: fiscalId,
+        label: bindingForm.value.label || "",
+        priority: Number(bindingForm.value.priority) || 1,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail?.message || err.detail || "No se pudo vincular");
+    }
+    toast("Caja vinculada", "success");
+    await Promise.all([loadBindings(), loadMyTerminal()]);
+  } catch (e) {
+    toast(e.message || "Error de red", "error");
+  } finally {
+    bindingSaving.value = false;
+  }
+};
+
+const removeBinding = async (row) => {
+  try {
+    const query = row.priority ? `?priority=${row.priority}` : "";
+    const res = await apiFetch(
+      `/api/fiscal/bindings/${encodeURIComponent(row.terminal_id)}${query}`,
+      { method: "DELETE" },
+    );
+    if (!res.ok) throw new Error("No se pudo desvincular");
+    toast("Caja desvinculada", "success");
+    await Promise.all([loadBindings(), loadMyTerminal()]);
+  } catch (e) {
+    toast(e.message || "Error de red", "error");
+  }
+};
+
 const loadAll = async () => {
   loading.value = true;
   try {
-    await Promise.all([loadPending(), loadDocuments(), loadTerminals()]);
+    await Promise.all([
+      loadPending(),
+      loadDocuments(),
+      loadTerminals(),
+      loadMyTerminal(),
+      loadBindings(),
+      loadAgents(),
+    ]);
     if (activeTab.value === "reports") await loadReportEvents();
   } finally {
     loading.value = false;

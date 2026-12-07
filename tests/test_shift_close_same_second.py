@@ -7,6 +7,7 @@ from sqlmodel import Session
 
 from app.models import Order, _VENEZUELA_TZ
 from app.services import shifts
+from tests.shift_helpers import open_cash_shift
 
 
 def _order(order_no: str, shift_id: int, created_at: datetime) -> Order:
@@ -34,8 +35,7 @@ def _order(order_no: str, shift_id: int, created_at: datetime) -> Order:
 def test_close_counts_sale_created_in_the_same_second(
     client: TestClient, session: Session, monkeypatch
 ):
-    opened = client.get("/api/pos/cash-close").json()
-    shift_id = opened["shift"]["id"]
+    shift_id = open_cash_shift(client)["shift"]["id"]
 
     # 关账时刻带微秒，而落库的 closed_at 只到秒；
     # 这笔单和关账在同一秒内、略早于关账，必须留在本班次里。

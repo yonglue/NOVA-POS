@@ -1,0 +1,244 @@
+<!-- 单笔出入库：自由加减入口归到 Entradas y salidas > Individual -->
+<template>
+  <section class="space-y-4">
+    <div class="overflow-visible rounded-xl border border-line bg-surface shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <div>
+          <h3 class="text-sm font-black text-primary">{{ $tv("Movimiento individual") }}</h3>
+          <p class="mt-0.5 text-[11px] text-muted">
+            {{ $tv("Registra una entrada o salida manual. El stock no puede quedar negativo.") }}
+          </p>
+        </div>
+        <AppSegmented
+          :model-value="direction"
+          :items="directionTabs"
+          size="sm"
+          :aria-label="$tv('Tipo')"
+          @update:model-value="direction = $event"
+        />
+      </div>
+
+      <div class="grid gap-4 p-4 md:grid-cols-2">
+        <div class="relative">
+          <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ $tv("Producto") }}</label>
+          <input
+            ref="searchRef"
+            v-model="query"
+            data-testid="inventory-individual-product"
+            type="text"
+            :placeholder="$tv('Buscar producto por código o nombre')"
+            class="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm font-mono font-bold text-primary outline-none focus:border-accent"
+            @input="handleSearch"
+            @keydown="handleSearchKeydown"
+          />
+          <div
+            v-if="searchResults.length"
+            class="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-xl"
+            style="top: 100%"
+          >
+            <button
+              v-for="item in searchResults"
+              :key="item.id"
+              type="button"
+              class="flex w-full items-center justify-between border-b border-line px-3 py-2 text-left last:border-0 hover:bg-surface-raised"
+              @mousedown.prevent="selectPart(item)"
+            >
+              <span class="min-w-0">
+                <span class="block truncate text-xs font-bold text-primary">{{ item.name }}</span>
+                <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
+              </span>
+              <span class="shrink-0 font-mono text-[11px] text-muted">{{ $tv("Stock") }}: {{ item.stock }}</span>
+            </button>
+          </div>
+          <p v-if="selected" class="mt-1 text-[11px] text-muted">
+            <span class="font-mono font-bold text-secondary">{{ selected.oem }}</span>
+            · {{ selected.name }}
+          </p>
+        </div>
+
+        <div class="rounded-xl border border-line bg-surface-raised/50 p-3">
+          <p class="text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Stock actual") }}</p>
+          <p class="mt-1 font-mono text-2xl font-black text-primary">
+            {{ selected ? selected.stock : "—" }}
+          </p>
+          <p v-if="isInsufficient" class="mt-1 text-[11px] font-semibold text-danger">
+            {{ $tv("Stock insuficiente") }} ({{ selected?.stock ?? 0 }} < {{ quantity }})
+          </p>
+          <p v-else-if="selected" class="mt-1 text-[11px] text-muted">
+            {{ direction === "IN" ? $tv("Entrada de mercancía") : $tv("Salida de mercancía") }}
+          </p>
+        </div>
+      </div>
+
+      <div class="grid gap-4 px-4 pb-4 md:grid-cols-3">
+        <BaseInput
+          v-model.number="quantity"
+          data-testid="inventory-individual-quantity"
+          type="number"
+          min="1"
+          :label="$tv('Cantidad')"
+        />
+        <BaseInput
+          v-model.number="unitPrice"
+          type="number"
+          step="0.01"
+          min="0"
+          :label="$tv('Precio unitario')"
+        />
+        <BaseInput
+          v-model="counterparty"
+          :label="$tv('Proveedor / Nota')"
+          :placeholder="$tv('Referencia o comentario')"
+        />
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
+        <p class="text-[11px] text-muted">
+          {{ $tv("La validación final de stock la hace el servidor al confirmar.") }}
+        </p>
+        <AppButton
+          variant="primary"
+          size="md"
+          write-action
+          data-testid="inventory-individual-submit"
+          :loading="isSubmitting"
+          :disabled="!canSubmit"
+          @click="submit"
+        >
+          {{ $tv("Registrar Movimiento") }}
+        </AppButton>
+      </div>
+    </div>
+  </section>
+</template>
+
+<script setup>
+import { computed, nextTick, ref } from "vue";
+import { apiFetch, readApiError } from "../utils/api";
+import { localize } from "../composables/useI18n";
+import { useNotifications } from "../composables/useNotifications";
+import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
+import BaseInput from "./ui/BaseInput.vue";
+
+const emit = defineEmits(["submitted"]);
+const { showToast } = useNotifications();
+
+const direction = ref("OUT");
+const query = ref("");
+const selected = ref(null);
+const quantity = ref(1);
+const unitPrice = ref(0);
+const counterparty = ref("");
+const searchResults = ref([]);
+const isSubmitting = ref(false);
+const searchRef = ref(null);
+let searchTimer;
+let submissionId = "";
+
+const directionTabs = computed(() => [
+  { value: "OUT", label: localize("Salida de mercancía"), testId: "inventory-individual-direction-out" },
+  { value: "IN", label: localize("Entrada de mercancía"), testId: "inventory-individual-direction-in" },
+]);
+
+const isInsufficient = computed(
+  () =>
+    direction.value === "OUT" &&
+    selected.value &&
+    Number(quantity.value) > Number(selected.value.stock),
+);
+
+const canSubmit = computed(
+  () =>
+    !!selected.value &&
+    Number(quantity.value) > 0 &&
+    Number(unitPrice.value) >= 0 &&
+    !isInsufficient.value &&
+    !isSubmitting.value,
+);
+
+const handleSearch = () => {
+  selected.value = null;
+  searchResults.value = [];
+  const q = query.value.trim();
+  if (!q) return;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(async () => {
+    try {
+      const res = await apiFetch(`/api/parts/search?q=${encodeURIComponent(q)}`);
+      if (res.ok) {
+        const data = await res.json();
+        searchResults.value = (Array.isArray(data) ? data : []).slice(0, 6);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, 250);
+};
+
+const handleSearchKeydown = (event) => {
+  if (event.key === "Enter" && searchResults.value.length) {
+    event.preventDefault();
+    selectPart(searchResults.value[0]);
+  } else if (event.key === "Escape") {
+    searchResults.value = [];
+  }
+};
+
+const selectPart = (part) => {
+  selected.value = part;
+  query.value = `${part.oem} · ${part.name}`;
+  searchResults.value = [];
+  unitPrice.value = Number(part.cost_price) || 0;
+  quantity.value = 1;
+  nextTick(() => searchRef.value?.focus());
+};
+
+const reset = () => {
+  selected.value = null;
+  query.value = "";
+  quantity.value = 1;
+  unitPrice.value = 0;
+  counterparty.value = "";
+  searchResults.value = [];
+  submissionId = "";
+  nextTick(() => searchRef.value?.focus());
+};
+
+const submit = async () => {
+  if (!canSubmit.value || !selected.value) return;
+  isSubmitting.value = true;
+  if (!submissionId) {
+    submissionId =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+  try {
+    const res = await apiFetch("/api/transactions", {
+      method: "POST",
+      requestId: submissionId,
+      body: JSON.stringify({
+        type: direction.value,
+        part_oem: selected.value.oem,
+        part_name: selected.value.name,
+        quantity: Number(quantity.value),
+        unit_price: Number(unitPrice.value),
+        customer_or_supplier: counterparty.value,
+      }),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    showToast(localize("Registro guardado"), "success");
+    reset();
+    emit("submitted");
+  } catch (e) {
+    console.error(e);
+    showToast(localize("No se pudo guardar el movimiento de inventario."), "error");
+  } finally {
+    isSubmitting.value = false;
+  }
+};
+</script>

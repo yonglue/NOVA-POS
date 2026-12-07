@@ -14,7 +14,9 @@ jobs:
   backend:
     name: Backend (pytest)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # SQLite 冒烟在 GitHub 标准 runner 上约 15 分钟（本机 2 分钟），
+    # PostgreSQL 全量再约 12–15 分钟；20 分钟会在 SQLite 段就被截断。
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16-alpine

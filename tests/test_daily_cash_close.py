@@ -1,5 +1,6 @@
 """每日钱箱极简关账：自动开箱、只盘现金、一次保存。"""
 
+import pytest
 import json
 from datetime import datetime, timedelta
 
@@ -34,21 +35,26 @@ def _order(**kw):
     return Order(**defaults)
 
 
-def test_daily_cash_auto_open_and_cash_only_close(client: TestClient, session: Session):
-    first = client.get("/api/pos/cash-close")
-    assert first.status_code == 200, first.text
-    data = first.json()
+@pytest.mark.no_drawer
+def test_daily_cash_open_and_close_cycle(client: TestClient, session: Session):
+    """没开班时只返回空壳；点钞开班后才能做日结与关账。"""
+    from tests.shift_helpers import open_cash_shift
+
+    empty = client.get("/api/pos/cash-close")
+    assert empty.status_code == 200, empty.text
+    assert empty.json()["shift"] is None
+
+    data = open_cash_shift(client)
     shift = data["shift"]
-    assert data["created"] is True
     assert shift["status"] == "OPEN"
-    assert shift["opened_automatically"] is True
+    assert shift["opened_automatically"] is False
+    assert shift["opening_counted"] is True
     assert shift["opening_float_pending"] is False
-    assert data["cash"]["expected_usd"] == 0
 
     # 再取一次仍是同一个钱箱，不会重复开
     again = client.get("/api/pos/cash-close").json()
     assert again["shift"]["id"] == shift["id"]
-    assert again["created"] is False
+    assert again["cash"]["expected_usd"] == 0
 
     session.add(
         _order(
@@ -111,7 +117,13 @@ def test_daily_cash_close_requires_reason_on_difference(client: TestClient, sess
     assert res.json()["cash"]["difference_usd"] == -10
 
 
-def test_daily_cash_carries_previous_actual_cash(client: TestClient, session: Session):
+@pytest.mark.no_drawer
+def test_opening_float_comes_from_counted_cash_not_previous_shift(
+    client: TestClient, session: Session
+):
+    """期初只认收银员当场点出来的数，不再沿用上一班的实盘现金。"""
+    from tests.shift_helpers import open_cash_shift
+
     yesterday = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None) - timedelta(days=1)
     session.add(
         CashRegisterSession(
@@ -128,14 +140,18 @@ def test_daily_cash_carries_previous_actual_cash(client: TestClient, session: Se
     )
     session.commit()
 
-    data = client.get("/api/pos/cash-close").json()
-    assert data["created"] is True
-    assert data["shift"]["opening_float_usd"] == 50.0
-    assert data["shift"]["opening_float_bs"] == 1000.0
-    assert data["cash"]["expected_usd"] == 50.0
-    assert data["cash"]["expected_bs"] == 1000.0
+    data = open_cash_shift(client, usd=120.0, bs=5000.0)
+    assert data["shift"]["opening_float_usd"] == 120.0
+    assert data["shift"]["opening_float_bs"] == 5000.0
+    assert data["shift"]["opening_counted"] is True
+
+    day = client.get("/api/pos/cash-close").json()
+    # 日结应收 = 期初抽屉 + 当班现金流水，上一班的 50/1000 不会自动带进来
+    assert day["cash"]["expected_usd"] == 120.0
+    assert day["cash"]["expected_bs"] == 5000.0
 
 
+@pytest.mark.no_drawer
 def test_previous_open_cash_is_returned_as_stale_not_reopened(client: TestClient, session: Session):
     yesterday = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None) - timedelta(days=1)
     old = CashRegisterSession(
@@ -180,3 +196,42 @@ def test_cash_close_requires_checkout_or_supervisor_permission(
         },
     )
     assert res.status_code == 403, res.text
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))
+
+
+@pytest.mark.no_drawer
+def test_daily_cash_without_shift_still_shows_day_movement(
+    client: TestClient, session: Session
+):
+    """没开班也要能查当日流水：管理员查账不该被迫点钞开班。"""
+    session.add(
+        _order(
+            order_no="TK-DAILY-PREVIEW",
+            paid_at_sale_usd=250.0,
+            paid_amount_usd=250.0,
+            total_usd=250.0,
+        )
+    )
+    session.commit()
+
+    res = client.get("/api/pos/cash-close")
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["shift"] is None
+    assert data["day_preview"] is True
+    # 只是统计，不是抽屉对账数：应收恒为 null，实收给出当日各渠道金额
+    assert data["channels"]["cashUsd"]["expected"] is None
+    assert data["channels"]["cashUsd"]["actual"] == 250.0
+    assert data["day"]["total_sales_usd"] == 250.0

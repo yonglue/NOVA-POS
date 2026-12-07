@@ -16,11 +16,11 @@
       v-for="option in options"
       :key="option.value"
       type="button"
-      class="relative z-10 flex h-9 w-8 items-center justify-center rounded-md text-[16px] leading-none transition-all duration-200"
+      class="relative z-10 flex h-9 w-8 items-center justify-center rounded-md leading-none transition-all duration-200"
       :class="
         currentLang === option.value
           ? 'opacity-100'
-          : 'opacity-45 grayscale-[0.15] hover:opacity-100 hover:grayscale-0'
+          : 'opacity-45 hover:opacity-100'
       "
       :title="option.label"
       :aria-label="option.label"
@@ -28,7 +28,46 @@
       :data-testid="`lang-${option.value}`"
       @click="setLanguage(option.value)"
     >
-      {{ option.flag }}
+      <!-- 内联 SVG：Windows 没有国旗 emoji 字体，用 emoji 会显示成方框 -->
+      <svg
+        v-if="option.value === 'es'"
+        viewBox="0 0 24 16"
+        class="h-4 w-6 rounded-[2px] ring-1 ring-inset ring-black/10"
+        aria-hidden="true"
+      >
+        <rect width="24" height="16" fill="#AA151B" />
+        <rect y="4" width="24" height="8" fill="#F1BF00" />
+      </svg>
+      <svg
+        v-else-if="option.value === 'zh'"
+        viewBox="0 0 24 16"
+        class="h-4 w-6 rounded-[2px] ring-1 ring-inset ring-black/10"
+        aria-hidden="true"
+      >
+        <rect width="24" height="16" fill="#DE2910" />
+        <polygon
+          points="5,2.4 5.65,4 7.1,4.1 6,5 6.4,6.5 5,5.6 3.6,6.5 4,5 2.9,4.1 4.35,4"
+          fill="#FFDE00"
+        />
+      </svg>
+      <svg
+        v-else
+        viewBox="0 0 24 16"
+        class="h-4 w-6 rounded-[2px] ring-1 ring-inset ring-black/10"
+        aria-hidden="true"
+      >
+        <rect width="24" height="16" fill="#FFFFFF" />
+        <g fill="#B22234">
+          <rect width="24" height="1.23" />
+          <rect y="2.46" width="24" height="1.23" />
+          <rect y="4.92" width="24" height="1.23" />
+          <rect y="7.38" width="24" height="1.23" />
+          <rect y="9.85" width="24" height="1.23" />
+          <rect y="12.31" width="24" height="1.23" />
+          <rect y="14.77" width="24" height="1.23" />
+        </g>
+        <rect width="10" height="8.6" fill="#3C3B6E" />
+      </svg>
     </button>
   </div>
 </template>
@@ -40,9 +79,9 @@ import { useI18n } from "../composables/useI18n";
 const { currentLang, setLanguage } = useI18n();
 
 const options = [
-  { value: "es", label: "Español", flag: "🇪🇸" },
-  { value: "zh", label: "中文", flag: "🇨🇳" },
-  { value: "en", label: "English", flag: "🇺🇸" },
+  { value: "es", label: "Español" },
+  { value: "zh", label: "中文" },
+  { value: "en", label: "English" },
 ];
 
 const activeIndex = computed(() =>

@@ -1,7 +1,7 @@
 <!-- src/components/ClientsView.vue -->
 <!-- 客户中心：档案 / 催收 / 账龄三个页签，详情与操作全部走居中弹窗。 -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
     <!-- 一级页签 + 全局操作 -->
     <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
       <AppSegmented
@@ -74,8 +74,10 @@
           v-model="clientTypeFilter"
           :items="[
             { value: 'ALL', label: $tv('Todos') },
-            { value: 'Regular', label: tExt.regular },
-            { value: 'Mayorista', label: tExt.mayorista },
+            { value: 'Normal', label: tExt.regular },
+            { value: 'Mayor 1', label: tExt.mayor1 },
+            { value: 'Mayor 2', label: tExt.mayor2 },
+            { value: 'Mayor 3', label: tExt.mayor3 },
           ]"
         />
       </div>
@@ -116,6 +118,7 @@
         @update:selectedIds="selectedIds = $event"
         row-key="id"
         :empty-text="activeSection === 'cobros' ? $tv('No hay saldos pendientes') : t.clients.empty"
+        :empty-description="activeSection === 'cobros' ? $tv('Todas las facturas están cobradas') : $tv('Registra el primer cliente para empezar a facturar')"
         :sort-key="sortKey"
         :sort-order="sortOrder"
         :is-row-active="(c) => detailVisible && currentClient?.id === c.id"
@@ -123,6 +126,14 @@
         min-width="min-w-[900px]"
         @sort="({ key, order }) => { sortKey = key; sortOrder = order; }"
       >
+        <template #empty-action>
+          <AppButton
+            v-if="activeSection !== 'cobros'"
+            size="sm"
+            :icon="Plus"
+            @click="openCreateForm"
+          >{{ $tv("Nuevo cliente") }}</AppButton>
+        </template>
         <template #cell-client_code="{ row: c }">{{ c.client_code || '-' }}</template>
 
         <template #cell-name="{ row: c }">
@@ -132,7 +143,7 @@
             </div>
             <span
               class="inline-flex shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold"
-              :class="c.client_type === 'Mayorista' ? 'bg-wholesale-soft text-wholesale' : 'bg-surface-muted text-secondary'"
+              :class="normalizeTier(c.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-surface-muted text-secondary'"
             >{{ getClientTypeLabel(c.client_type) }}</span>
           </div>
           <div v-if="c.store_name" class="mt-0.5 break-words text-xs text-muted" :title="c.name">
@@ -295,6 +306,7 @@
 
 <script setup>
 import { computed, getCurrentInstance, onMounted, ref, toRefs, watch } from "vue";
+import { normalizeTier } from "../utils/pricing";
 import {
   FileSpreadsheet,
   Plus,
@@ -365,7 +377,9 @@ const tExt = computed(() =>
       n: selectedIds.value.length,
     }),
     regular: "Normal",
-    mayorista: "Mayorista",
+    mayor1: "Mayor 1",
+    mayor2: "Mayor 2",
+    mayor3: "Mayor 3",
     searchPlaceholder: "Buscar cliente / teléfono...",
     portfolioTitle: "Antigüedad de Cartera",
     portfolioTotal: "Total Pendiente",
@@ -427,8 +441,8 @@ let remoteSearchSeq = 0;
 
 const byClientType = (list) => {
   if (clientTypeFilter.value === "ALL") return list;
-  if (clientTypeFilter.value === "Mayorista") return list.filter((c) => c.client_type === "Mayorista");
-  return list.filter((c) => c.client_type !== "Mayorista");
+  const tier = normalizeTier(clientTypeFilter.value);
+  return list.filter((c) => normalizeTier(c.client_type) === tier);
 };
 
 const filteredClients = computed(() => {
@@ -483,7 +497,7 @@ const paginatedClients = computed(() => {
   return sortedClients.value.slice(start, start + pageSize);
 });
 
-const clientColumns = [
+const clientColumns = computed(() => [
   { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[24%]", cellClass: "px-3", sortable: true },
   { key: "client_code", label: proxy.$tv("Código"), headerClass: "px-3 w-[8%]", cellClass: "px-3 font-mono text-xs text-secondary truncate", sortable: true },
   { key: "address", label: proxy.$tv("Dirección"), headerClass: "px-3 w-[22%]", cellClass: "px-3 text-xs text-secondary truncate", sortable: true },
@@ -491,18 +505,17 @@ const clientColumns = [
   { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[12%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
   { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[12%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
   { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[10%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
-];
+]);
 
-const cobroColumns = [
+const cobroColumns = computed(() => [
   { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[38%]", cellClass: "px-3", sortable: true },
   { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[20%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
   { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[22%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
   { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[20%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
-];
+]);
 
 
-const getClientTypeLabel = (type) =>
-  type === "Mayorista" ? tExt.value.mayorista : tExt.value.regular;
+const getClientTypeLabel = (type) => proxy.$tv(normalizeTier(type));
 
 watch(clientTypeFilter, () => {
   currentPage.value = 1;
@@ -826,7 +839,7 @@ const sendWhatsApp = (client) => {
   const debtStr = formatMoney(client.debt, { withSymbol: false });
   const message =
     `*Estimado(a) ${client.name},*%0A%0A` +
-    `Le saluda *TOS-ERP*.%0A` +
+    `Le saluda *NOVA POS*.%0A` +
     `Le escribimos para recordarle su estado de cuenta actual.%0A%0A` +
     `*Cliente:* ${storeName}%0A` +
     `*Saldo Pendiente:* $ ${debtStr}%0A%0A` +

@@ -1,6 +1,6 @@
 <!-- src/components/ProcurementCenterView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
 
     <!-- 一级导航：统一使用 AppSegmented，与 Inventarios / Clientes 的二级 tab 对齐 -->
     <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -104,30 +104,30 @@
           </template>
           <template #cell-status="{ row: order }">
             <div class="flex flex-col items-start gap-1">
-              <span
-                :class="{
-                  'bg-success/10 text-success': order.status === 'RECEIVED',
-                  'bg-warning/10 text-warning': order.status === 'PENDING',
-                  'bg-accent/10 text-accent': order.status === 'PARTIALLY_RECEIVED',
-                  'bg-surface-muted text-muted': order.status === 'CANCELLED',
-                }"
-                class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold"
-              >
-                {{
-                  order.status === "RECEIVED"
-                    ? tExt.stReceived
-                    : order.status === "PARTIALLY_RECEIVED"
-                      ? tExt.stPartial
-                      : order.status === "PENDING"
-                        ? tExt.stPending
-                        : tExt.stCancelled
-                }}
-              </span>
+              <StatusBadge :type="orderStatusTone(order)">
+                {{ orderStatusLabel(order) }}
+              </StatusBadge>
               <span
                 v-if="isOrderOverdue(order)"
                 class="whitespace-nowrap rounded-sm bg-danger/10 px-2 py-0.5 text-[10px] font-bold text-danger"
               >
                 {{ tExt.stOverdue }}
+              </span>
+            </div>
+          </template>
+          <template #cell-payment="{ row: order }">
+            <div class="flex flex-col items-start gap-1">
+              <StatusBadge
+                :type="order.payment_status === 'PAID' ? 'success' : order.payment_status === 'PARTIAL' ? 'warning' : 'danger'"
+                dot
+              >
+                {{ orderPaymentStatusLabel(order.payment_status) }}
+              </StatusBadge>
+              <span
+                v-if="orderUnpaidAmount(order) > 0"
+                class="font-mono text-[10px] font-bold text-warning"
+              >
+                {{ $tv("Saldo") }} {{ formatMoney(orderUnpaidAmount(order)) }}
               </span>
             </div>
           </template>
@@ -156,6 +156,14 @@
                 data-testid="btn-receive-order"
                 :tooltip="tExt.btnReceive"
                 @click="openReceiveModal(order)"
+              />
+              <ActionButton
+                v-if="canPaySupplier && order.payment_status !== 'PAID' && orderUnpaidAmount(order) > 0"
+                icon="Banknote"
+                color="emerald"
+                data-testid="btn-pay-order"
+                :tooltip="$tv('Registrar pago')"
+                @click="openPaymentForOrder(order)"
               />
             </div>
           </template>
@@ -234,6 +242,15 @@
     <SuppliersView
       v-if="activeTab === 'suppliers'"
       v-model:search="orderSearchQuery"
+      @create-po="openCreateModalForSupplier"
+    />
+
+    <SupplierPaymentModal
+      v-model:visible="paymentModalVisible"
+      :purchase-order="paymentTargetOrder"
+      :supplier-name="paymentSupplierName"
+      :supplier-debt="Number(getSupplierDebt(paymentTargetOrder?.supplier_id)) || 0"
+      @paid="onOrderPaid"
     />
 
     <!-- 订单详情 Drawer -->
@@ -936,11 +953,13 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import StatusBadge from "./ui/StatusBadge.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney, formatPercent } from "../utils/money";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
+import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
 
 const packageCheckIcon = PackageCheck;
 
@@ -954,6 +973,7 @@ const canViewSupplierDebt = computed(
 const canCreatePurchase = hasPermission("procurement:create") && canViewCost;
 const canCancelPurchase = hasPermission("procurement:cancel");
 const canReceivePurchase = hasPermission("procurement:receive");
+const canPaySupplier = hasPermission("procurement:pay");
 const { partsList, fetchParts, bcvRate } = useInventory();
 
 const emit = defineEmits(["navigate"]);
@@ -974,6 +994,8 @@ const tExt = computed(() => {
     colSupplierDebt: "Deuda Proveedor",
     colItems: "Detalle",
     colStatus: "Estado",
+    colDelivery: "Entrega",
+    colPayment: "Pago",
     colTime: "Fecha",
     actions: "Acciones",
   emptyCurrent: "No hay órdenes pendientes",
@@ -985,7 +1007,7 @@ const tExt = computed(() => {
     stCancelled: "Anulado",
     btnDetail: "Detalle",
     btnVoid: "Anular",
-    btnReceive: "Carga de inventario",
+    btnReceive: "Entrada de mercancía",
     showing: "Mostrando",
     to: "a",
     of: "de",
@@ -1094,7 +1116,7 @@ const tExt = computed(() => {
     toastNoName: "Ingrese el nombre del proveedor",
     toastSupCreated: "Proveedor creado",
     toastOrderVoided: "Orden anulada",
-    toastReceiveSuccess: "Carga de inventario exitosa",
+    toastReceiveSuccess: "Entrada de mercancía exitosa",
     toastPoCreated: "Orden creada",
     toastBatchVoided: "Anulados",
   });
@@ -1199,7 +1221,8 @@ const poColumns = computed(() => [
       }]
     : []),
   { key: "items", label: tExt.value.colItems, headerClass: "px-3", cellClass: "px-3" },
-  { key: "status", label: tExt.value.colStatus, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "status", label: tExt.value.colDelivery, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "payment", label: tExt.value.colPayment, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
   { key: "time", label: tExt.value.colTime, headerClass: "px-3", cellClass: "px-3" },
   {
     key: "actions",
@@ -1539,6 +1562,33 @@ const orderProgressPercent = (order) => {
 const canReceiveOrder = (order) =>
   order && ["PENDING", "PARTIALLY_RECEIVED"].includes(order.status);
 
+// P2：行内登记付款。只对「这一张单」定向核销，金额上限 = 已收货未付部分。
+const paymentModalVisible = ref(false);
+const paymentTargetOrder = ref(null);
+const paymentSupplierName = computed(() =>
+  paymentTargetOrder.value ? getSupplierName(paymentTargetOrder.value.supplier_id) : "",
+);
+
+const openPaymentForOrder = (order) => {
+  if (!order) return;
+  paymentTargetOrder.value = order;
+  paymentModalVisible.value = true;
+};
+
+const onOrderPaid = async () => {
+  fetchOrders();
+  fetchSuppliers();
+  // 详情抽屉开着时，单独刷新这一单，避免看到的还是付款前的余额
+  const id = currentOrderDetail.value?.id;
+  if (!id || id !== paymentTargetOrder.value?.id) return;
+  try {
+    const res = await apiFetch(`/api/purchase-orders/${id}`);
+    if (res.ok) currentOrderDetail.value = await res.json();
+  } catch (_) {
+    /* 拉不到就保留旧值，下次打开会刷新 */
+  }
+};
+
 const todayVe = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
 
@@ -1555,6 +1605,14 @@ const orderStatusLabel = (order) => {
   if (order.status === "PARTIALLY_RECEIVED") return tExt.value.stPartial;
   if (order.status === "PENDING") return tExt.value.stPending;
   return tExt.value.stCancelled;
+};
+
+/** 与 StatusBadge 的五档色板对齐：部分收货是"还有没到"的待办，用 warning */
+const orderStatusTone = (order) => {
+  if (order?.status === "RECEIVED") return "success";
+  if (order?.status === "PARTIALLY_RECEIVED") return "warning";
+  if (order?.status === "PENDING") return "warning";
+  return "gray";
 };
 
 const orderStatusTextClass = (order) => {
@@ -1873,6 +1931,18 @@ const openCreateModal = () => {
   showSupplierDropdown.value = false;
   supplierSearchQuery.value = "";
   isCreateModalVisible.value = true;
+};
+
+// P4：供应商行内直接开单。不切 tab，直接弹建单框预填供应商与账期。
+const openCreateModalForSupplier = (sup) => {
+  if (!sup) return;
+  openCreateModal();
+  poForm.value.supplier_name = sup.name || "";
+  if (sup.payment_terms !== undefined && sup.payment_terms !== null) {
+    poForm.value.payment_terms_days = Number(sup.payment_terms);
+  }
+  supplierSearchQuery.value = "";
+  showSupplierDropdown.value = false;
 };
 
 const addPOLine = () => {

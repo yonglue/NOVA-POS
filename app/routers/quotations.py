@@ -152,7 +152,7 @@ def generate_and_save_quotation(
         client_obj = session.exec(select(Client).where(Client.name == client_name)).first()
 
     if not client_obj and client_name != "Cliente General":
-        client_obj = Client(name=client_name, client_type="Regular", debt=0.0)
+        client_obj = Client(name=client_name, client_type="Normal", debt=0.0)
         session.add(client_obj)
         session.flush()
 

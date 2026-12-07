@@ -6,6 +6,7 @@
 
 若某条恒等式未来被破坏，说明资金路径出现了账目漂移。
 """
+import pytest
 import json
 
 from sqlmodel import Session, select
@@ -225,3 +226,16 @@ def test_no_overpaid_orders(concurrent_client, concurrent_engine):
             f"超付: paid={o.paid_amount_usd} total={o.total_usd}"
         )
         assert o.payment_status == "PAID"
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

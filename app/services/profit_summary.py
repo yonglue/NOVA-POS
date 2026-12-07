@@ -93,8 +93,13 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
 
     # ── 退款调整（审计批次1 F1）：部分退款后订单仍是 COMPLETED，
     # 营收/成本/实收必须按窗口内退款记录净额化，否则利润表把已退的钱当利润。
+    # 只冲减仍为 COMPLETED 的订单（部分退款）；整单退款已置 REFUNDED，
+    # 其原单本来就不在 revenue/cost/collected 里，再减一次退款会双重扣减。
     refund_records = session.exec(
-        select(OrderRefundRecord).where(
+        select(OrderRefundRecord)
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(Order.status == "COMPLETED")
+        .where(
             OrderRefundRecord.created_at >= start_dt,
             OrderRefundRecord.created_at < end_dt,
         )
@@ -165,6 +170,7 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         select(Expense)
         .where(Expense.expense_date >= start.isoformat())
         .where(Expense.expense_date <= end.isoformat())
+        .where(Expense.voided_at.is_(None))
         .where(Expense.is_payroll_legacy == False)  # noqa: E712
     ).all():
         amount = float(expense.amount or 0.0)
@@ -179,6 +185,7 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         select(Expense)
         .where(Expense.expense_date >= start.isoformat())
         .where(Expense.expense_date <= end.isoformat())
+        .where(Expense.voided_at.is_(None))
         .where(Expense.is_payroll_legacy == True)  # noqa: E712
     ).all():
         if legacy_expense_covered(expense.expense_date, covered_ranges):

@@ -1,7 +1,7 @@
 <script setup>
 import AppButton from "../ui/AppButton.vue";
 import { computed, ref, watch } from "vue";
-import { useI18n } from "../../composables/useI18n";
+import { useI18n, localize } from "../../composables/useI18n";
 import { markupPct, formatMarkupPct } from "../../utils/margin";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
@@ -71,12 +71,15 @@ const categoryOptions = computed(() => {
   return options;
 });
 
-const tExt = {
-  labelTaxRate: "Tasa de IVA",
-  taxRateStd: "16% (Estándar)",
-  taxRateReduced: "8% (Reducido)",
-  taxRateExempt: "0% (Exento)",
-};
+// 静态对象不会跟着语言切换刷新，必须用 computed 包一层（P1-1）
+const tExt = computed(() =>
+  localize({
+    labelTaxRate: "Tasa de IVA",
+    taxRateStd: "16% (Estándar)",
+    taxRateReduced: "8% (Reducido)",
+    taxRateExempt: "0% (Exento)",
+  }),
+);
 
 // 销售形态：unit = 只按最小单位卖；pack = 同时按整包装卖（对话式二选一，避免术语）
 const salesMode = ref(Number(props.part?.packaging_qty) > 1 ? "pack" : "unit");
@@ -127,16 +130,25 @@ const onMarginBlur = () => {
   syncMarginInput();
 };
 
+// 历史数据可能把 IVA 存成 16 而不是 0.16；下拉当前值统一按小数匹配
+const normalizedTaxRate = computed(() => {
+  const rate = Number(props.part?.tax_rate ?? 0.16);
+  return rate > 1 ? rate / 100 : rate;
+});
+
 // 多级价低于成本提示：只提示已填写的价格层，0 视为未设置
 const belowCostTiers = computed(() => {
   const cost = Number(props.part?.cost_price) || 0;
   if (cost <= 0) return [];
   const tiers = [];
   if (Number(props.part?.mayorista_price) > 0 && Number(props.part.mayorista_price) < cost) {
-    tiers.push("Mayorista");
+    tiers.push("Mayor 1");
   }
   if (Number(props.part?.taller_price) > 0 && Number(props.part.taller_price) < cost) {
-    tiers.push("Mayorista 2");
+    tiers.push("Mayor 2");
+  }
+  if (Number(props.part?.mayor3_price) > 0 && Number(props.part.mayor3_price) < cost) {
+    tiers.push("Mayor 3");
   }
   return tiers;
 });
@@ -165,21 +177,36 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <BaseInput
           v-model="part.oem"
           data-testid="part-input-oem"
-          label="Código de barras *"
-          :placeholder="$tv('Escanee o escriba el código...')"
+          label="Código *"
+          :placeholder="$tv('Ej. 17801-74060')"
           :error="fieldErrors.oem"
         />
         <BaseInput
-          v-model="part.name"
-          label="Descripción *"
-          :placeholder="$tv('Nombre del producto...')"
-          :error="fieldErrors.name"
+          v-model="part.barcode"
+          data-testid="part-input-barcode"
+          label="Código de barras"
+          :placeholder="$tv('Escanee o escriba el código...')"
         />
+        <div class="col-span-2">
+          <BaseInput
+            v-model="part.name"
+            label="Descripción *"
+            :placeholder="$tv('Nombre del producto...')"
+            :error="fieldErrors.name"
+          />
+        </div>
         <BaseInput v-model="part.brand" label="Marca" />
 
         <div>
-          <BaseLabel>Departamento</BaseLabel>
+          <BaseLabel>{{ $tv("Departamento") }}</BaseLabel>
           <BaseSelect v-model="part.category" :options="categoryOptions" />
+        </div>
+        <div class="col-span-2">
+          <BaseInput
+            v-model="part.cross_references"
+            label="Ref. Cruzada"
+            :placeholder="$tv('Ej. WIX: 51348')"
+          />
         </div>
 
       </div>
@@ -250,8 +277,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         </div>
 
         <p class="text-[11px] text-muted leading-relaxed max-w-none">
-          {{ $tv('Hasta 5 por producto · JPG / PNG / WEBP.') }}<br />
-          {{ $tv('Se optimizan a 1600px antes de subir.') }}
+          {{ $tv('Hasta 5 por producto · JPG / PNG / WEBP.') }}
         </p>
       </div>
     </section>
@@ -298,21 +324,27 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             />
             <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted">%</span>
           </div>
-          <p class="text-[11px] text-muted mt-1">{{ $tv('输入百分比后，按成本自动计算售价。') }}</p>
+          <p class="text-[11px] text-muted mt-1">{{ $tv('Al escribir un porcentaje, el precio se calcula sobre el costo.') }}</p>
         </div>
       </div>
-      <div class="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">
+      <div class="grid grid-cols-3 gap-x-4 gap-y-3 mt-3">
         <BaseInput
           v-model.number="part.mayorista_price"
           type="number"
           :allow-calc="true"
-          label="Precio Mayorista 1"
+          label="Precio Mayor 1"
         />
         <BaseInput
           v-model.number="part.taller_price"
           type="number"
           :allow-calc="true"
-          label="Precio Mayorista 2"
+          label="Precio Mayor 2"
+        />
+        <BaseInput
+          v-model.number="part.mayor3_price"
+          type="number"
+          :allow-calc="true"
+          label="Precio Mayor 3"
         />
       </div>
       <p v-if="belowCostTiers.length" class="text-[11px] text-danger mt-2">
@@ -354,15 +386,30 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           :label="t.inventory.colBin"
           :placeholder="'Ej. A-01'"
         />
+        <BaseInput
+          v-model.number="part.min_stock"
+          type="number"
+          min="0"
+          step="1"
+          :label="$tv('Punto de reposición')"
+        />
+        <BaseInput
+          v-model.number="part.max_stock"
+          type="number"
+          min="0"
+          step="1"
+          :label="$tv('Stock máximo')"
+        />
         <div class="col-span-2">
           <BaseSelect
-            v-model.number="part.tax_rate"
-            :label="$tv('Tasa de IVA')"
+            :model-value="normalizedTaxRate"
+            :label="tExt.labelTaxRate"
             :options="[
               { label: tExt.taxRateStd, value: 0.16 },
               { label: tExt.taxRateReduced, value: 0.08 },
               { label: tExt.taxRateExempt, value: 0 },
             ]"
+            @update:model-value="(value) => (part.tax_rate = value)"
           />
         </div>
       </div>

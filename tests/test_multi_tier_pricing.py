@@ -18,6 +18,7 @@ def test_create_part_with_multi_prices(client: TestClient, session: Session):
         "price": "15.00",           # 零售（Regular）
         "taller_price": "12.00",    # Taller
         "mayorista_price": "10.00", # Mayorista
+        "mayor3_price": "9.00",     # Mayor 3
         "cost_price": "5.00",
         "tax_rate": "0.16"
     }
@@ -30,6 +31,7 @@ def test_create_part_with_multi_prices(client: TestClient, session: Session):
     assert part.price == 15.00
     assert part.taller_price == 12.00
     assert part.mayorista_price == 10.00
+    assert part.mayor3_price == 9.00
 
 @pytest.mark.skip(reason="Client.price_tier 字段已从模型移除（迁移 4f7b4846ede7 遗留）；当前系统无客户价格分级功能")
 def test_create_client_with_price_tier(client: TestClient, session: Session):
@@ -109,3 +111,16 @@ def test_pos_checkout_with_vip_price(client: TestClient, session: Session):
     assert len(items) == 1
     assert items[0].price_usd == 10.00  # 确认下单价格被正确记录
     assert items[0].cost_price_usd == 5.00  # 成本快照被正确记录，用于后续算毛利
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

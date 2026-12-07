@@ -1,5 +1,5 @@
 <template>
-  <div class="w-full min-w-0 space-y-6">
+  <div class="w-full min-w-0 space-y-5">
 
 
     <div class="pb-2">
@@ -25,32 +25,23 @@
       @update:searchQuery="emit('update:searchQuery', $event)"
       @update:selectedBrand="emit('update:selectedBrand', $event)"
       @open-add-modal="emit('open-add-modal')"
+      @open-tx-modal="openIndividualMovement"
       @open-gallery="(images, index) => emit('open-gallery', images, index)"
       @delete-part="emit('delete-part', $event)"
       @refresh-data="emit('refresh-data')"
     />
 
-    <CategoriesView
-      v-else-if="activeSection === 'categories' && canViewParts"
-    />
-
-    <UnitsView
-      v-else-if="activeSection === 'units' && canViewParts"
-    />
-
-    <PriceAdjustView
-      v-else-if="activeSection === 'price-adjust' && canManageInventory"
-      :partsList="partsList"
-      :searchQuery="searchQuery"
-      :selectedBrand="selectedBrand"
+    <ConfiguracionView
+      v-else-if="activeSection === 'configuracion' && (canViewParts || canManageInventory)"
+      :parts-list="partsList"
+      :search-query="searchQuery"
+      :selected-brand="selectedBrand"
     />
 
     <InventoryStockLedger
       v-else-if="activeSection === 'ledger' && canViewParts"
-      :parts="partsList"
-      :categoriesList="categoriesList"
-      :can-manage-inventory="canAdjustStock"
-      @open-batch-modal="openBatchModal"
+      ref="inventoryLedgerRef"
+      @refresh-data="handleInventoryRefresh"
     />
 
     <InventoryAuditView
@@ -59,11 +50,12 @@
     />
 
     <InventoryHistoryView
-      v-else-if="activeSection === 'history' && canManageAudit"
+      v-else-if="activeSection === 'history' && canViewParts"
+      @open-tx-modal="openIndividualMovement"
     />
 
     <TransactionsView
-      v-else-if="activeSection === 'transactions' && canViewTransactions"
+      v-else-if="!FEATURES.unifiedInventoryHistory && activeSection === 'transactions' && canViewTransactions"
       :transactions-list="transactionsList"
       :meta="transactionsMeta"
       :categoriesList="categoriesList"
@@ -74,25 +66,16 @@
       @change-page="emit('change-page', $event)"
       @search-change="emit('search-change', $event)"
     />
-
-    <BatchInventoryModal
-      v-if="batchDirection"
-      :direction="batchDirection"
-      @close="batchDirection = null"
-      @submitted="handleBatchSubmitted"
-    />
   </div>
 </template>
 
 <script setup>
 import { apiFetch } from "../utils/api";
-import CategoriesView from "./parts/CategoriesView.vue";
-import UnitsView from "./parts/UnitsView.vue";
-import PriceAdjustView from "./parts/PriceAdjustView.vue";
-import { computed, onMounted, ref } from 'vue';
+import { FEATURES } from "../config/features";
+import ConfiguracionView from "./ConfiguracionView.vue";
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { usePermissions } from '../composables/usePermissions';
 import { localize } from '../composables/useI18n';
-import BatchInventoryModal from './BatchInventoryModal.vue';
 import InventoryAuditView from './InventoryAuditView.vue';
 import InventoryHistoryView from './InventoryHistoryView.vue';
 import InventoryStockLedger from './InventoryStockLedger.vue';
@@ -139,23 +122,19 @@ const inventoryTabs = computed(() => {
   const items = [];
   if (canViewParts) {
     items.push({ value: 'products', label: localize('Productos'), testId: 'product-inventory-tab-products' });
-    items.push({ value: 'ledger', label: localize('Existencias'), testId: 'product-inventory-tab-ledger' });
+    items.push({ value: 'ledger', label: localize('Entradas y salidas'), testId: 'product-inventory-tab-ledger' });
   }
   if (canManageAudit) {
-    items.push({ value: 'audit', label: localize('Ajustes de Cantidad'), testId: 'product-inventory-tab-audit' });
+    items.push({ value: 'audit', label: localize('Ajustes de inventario'), testId: 'product-inventory-tab-audit' });
   }
-  if (canManageInventory) {
-    items.push({ value: 'price-adjust', label: localize('Ajustes de Precios'), testId: 'product-inventory-tab-price-adjust' });
+  if (!FEATURES.unifiedInventoryHistory && canViewTransactions) {
+    items.push({ value: 'transactions', label: localize('Movimientos de inventario'), testId: 'nav-transactions' });
   }
   if (canViewParts) {
-    items.push({ value: 'categories', label: localize('Departamentos'), testId: 'product-inventory-tab-categories' });
-    items.push({ value: 'units', label: localize('Unidades'), testId: 'product-inventory-tab-units' });
+    items.push({ value: 'history', label: localize('Historial de inventario'), testId: 'product-inventory-tab-history' });
   }
-  if (canViewTransactions) {
-    items.push({ value: 'transactions', label: localize('Movimientos'), testId: 'nav-transactions' });
-  }
-  if (canManageAudit) {
-    items.push({ value: 'history', label: localize('Historial'), testId: 'product-inventory-tab-history' });
+  if (canViewParts || canManageInventory) {
+    items.push({ value: 'configuracion', label: localize('Configuración'), testId: 'product-inventory-tab-configuracion' });
   }
   return items;
 });
@@ -175,21 +154,31 @@ const fetchCategories = async () => {
 const activeSection = ref(
   canViewParts
     ? 'products'
-    : canViewTransactions
+    : !FEATURES.unifiedInventoryHistory && canViewTransactions
       ? 'transactions'
       : canManageAudit
         ? 'audit'
-        : 'products',
+        : canManageInventory
+          ? 'configuracion'
+          : 'products',
 );
-const batchDirection = ref(null);
 
-const openBatchModal = (direction) => {
-  batchDirection.value = direction;
-};
+// C3：旧深链/旧跳转如果还写着 categories / units / price-adjust，统一落到 Configuración。
+watch(activeSection, (section) => {
+  if (['categories', 'units', 'price-adjust'].includes(section)) {
+    activeSection.value = 'configuracion';
+  }
+});
+const inventoryLedgerRef = ref(null);
 
-const handleBatchSubmitted = () => {
+const handleInventoryRefresh = () => {
   emit('refresh-data');
   if (canViewTransactions) emit('load-transactions');
+};
+
+const openIndividualMovement = () => {
+  activeSection.value = 'ledger';
+  nextTick(() => inventoryLedgerRef.value?.showIndividual());
 };
 
 const openTransactions = () => {

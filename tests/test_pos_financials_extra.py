@@ -5,6 +5,7 @@
 2. 挂账客户不存在：应 400，不能静默创建无主欠款
 3. 同一 OEM 多品牌歧义：应 400，不能随便扣一个品牌的库存
 """
+import pytest
 from sqlmodel import Session
 from app.models import Product, Client, Order
 
@@ -455,10 +456,8 @@ def test_refund_request_id_replays_and_rejects_changed_selection(
         assert len(records) == 1
 
 
-def test_cash_refund_auto_opens_and_binds_current_shift(
-    concurrent_client, concurrent_engine
-):
-    """现金退款没有开班时自动开当天班次，并把退款绑定到该班次。"""
+def test_cash_refund_binds_current_shift(concurrent_client, concurrent_engine):
+    """现金退款必须绑定到已开启的钱箱，不另开新班次。"""
     from sqlmodel import select
     from app.models import CashRegisterSession, OrderRefundRecord
 
@@ -473,20 +472,22 @@ def test_cash_refund_auto_opens_and_binds_current_shift(
     assert res.status_code == 200, res.text
 
     with Session(concurrent_engine) as s:
-        shift = s.exec(
+        open_shifts = s.exec(
             select(CashRegisterSession).where(
                 CashRegisterSession.operator == "test_bot",
                 CashRegisterSession.status == "OPEN",
             )
-        ).first()
+        ).all()
         record = s.exec(
             select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
         ).one()
-        assert shift is not None
-        assert record.shift_id == shift.id
+        # 只应有夹具开的那一个钱箱，退款不能又开出一个
+        assert len(open_shifts) == 1
+        assert record.shift_id == open_shifts[0].id
         assert record.returned_paid_usd == 20.0
 
 
+@pytest.mark.no_drawer
 def test_cash_refund_blocked_by_stale_open_shift(
     concurrent_client, concurrent_engine
 ):
@@ -526,6 +527,7 @@ def test_cash_refund_blocked_by_stale_open_shift(
         ).first() is None
 
 
+@pytest.mark.no_drawer
 def test_non_cash_refund_does_not_need_open_shift(
     concurrent_client, concurrent_engine
 ):
@@ -556,6 +558,7 @@ def test_non_cash_refund_does_not_need_open_shift(
         ).first() is None
 
 
+@pytest.mark.no_drawer
 def test_non_cash_refund_allowed_with_stale_open_shift(
     concurrent_client, concurrent_engine
 ):
@@ -593,3 +596,16 @@ def test_non_cash_refund_allowed_with_stale_open_shift(
             select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
         ).one()
         assert record.shift_id is None
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

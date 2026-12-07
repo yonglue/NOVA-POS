@@ -1,6 +1,6 @@
 # API — 接口分组与鉴权
 
-最后核对：2026-12-04（本轮补班次审计接口；其余条目沿用 2026-11-21 的 `include_router` 对照基线）
+最后核对：2026-12-05（v4.11.4：首装标记优先 + 随机 superadmin；v4.11.3：商品库存 CAS、流水幂等、IGTF 净现金税基、权限收口；其余条目沿用 2026-11-21 的 `include_router` 对照基线）
 
 ## 员工档案（`/api/staff`，`users:manage`）
 
@@ -220,3 +220,82 @@
 - 幂等：下单必须带 `request_id`；重复请求返回已存在订单。
 - 错误：业务错误返回 `detail`；422 由前端统一转为可读提示。
 - 分页：`page` / `page_size` / `q`；列表用 `search_clauses`，搜索面板用打分接口。
+
+## 2026-12-05 契约变更（v4.11.3）
+
+本节是 2026-12-05 审计修复后**新增或改变**的请求/响应契约。旧客户端只在标注“必填”处受影响；其余字段可选，不传走原行为。
+
+### 商品 / 库存
+
+| 方法 | 路径 | 变更 |
+|---|---|---|
+| PUT | `/api/parts/{id}/json` | 新增可选 `expected_stock`。传了就走 CAS：以 `WHERE id=? AND stock=expected_stock` 条件 UPDATE，命中 0 行返回 `409`（detail 为“El stock cambió mientras editaba el producto…”，无 error code），不再“读了再写”静默覆盖别人刚入的货。不传 `expected_stock` 的旧客户端保留差值语义，但同样受 `stock + delta >= 0` 约束，负数返回 `400`。库存实际变化由后端写 `InventoryTransaction`，不再由表单直接改字段 |
+| POST | `/api/parts/json`、`PUT /api/parts/{id}/json` | `tax_rate` 入口硬边界：只接受 `0 ≤ rate ≤ 100`；`> 1` 视为百分号记法自动 ÷100 并记 warning（`16 → 0.16`），`< 0` 或 `> 100` 返回 `400 PART_FIELD_INVALID`。防止把 `16` 当小数税率落库，结账 `line/(1+rate)` 把 IVA 放大 16 倍 |
+| POST | `/api/transactions` | 新增可选 `request_id` 幂等键；同一 `request_id` 重复提交返回原流水，不再重复加减库存 |
+| DELETE | `/api/transactions/{id}` | 不再物理删除，改为写一条 `REVERSAL` 反向流水冲销原记录；原记录保留可追溯 |
+| POST | `/api/inventory/audit`、`/api/inventory/batch-movements` | 负库存一律 `400`；不再有“先变成负数再修”的路径 |
+
+### POS / 销售
+
+| 方法 | 路径 | 变更 |
+|---|---|---|
+| POST | `/api/pos/orders` | IGTF 税基改为**服务端归一化后的净外币现金**（`cashUsd − changeUsd` 中归到美元现金的部分），不再用 `collected_usd × 3%` 粗算。税控单声明了现金但净拆分里没有外币现金时返回 `400 IGTF_CASH_CHANNEL_MISMATCH` |
+| GET | `/api/pos/orders/paginated` | 带 `client_id` 查询时**叠加**原来的本人/全店范围，不再因为给了客户 ID 就跳出 `_scope_pos_orders`；跨人查客户历史需 `sales:history_all` / `financial:view` / `fiado:pay` 之一 |
+| POST | `/api/pos/orders/{id}/refund` | 响应 `refundable_amount_usd` = 行底价 + 行税 + 该行分摊 IGTF − 已退金额；此前实退含税而可退额不含，出现“可退 10.00、实退 10.30”。退款仍走 `pos:refund` + 管理员密码双红线 |
+| GET | `/api/pos/cash-close` | 改为只读：不再在 GET 里 `ensure_daily_shift` + `commit`。只有报表权限、没有 `pos:checkout` 的账号拿到空载荷，不会被静默开出一个空班次 |
+| POST | `/api/pos/shift-handover` | 已废弃；有 OPEN 班次时 `409`。权限从 `shift:report` 收紧到 `shift:manage`（只读报表角色不能再触发关班交接） |
+
+### 挂单池
+
+`GET/POST /api/held-orders` 的 `items_json` 每行新增快照字段，用于取回时正确还原购物车：
+
+- `unit_code`：下单时选的销售单位（`base` = 主单位）
+- `base_quantity`：折算到主单位的数量，取回后库存与改单校验以它为准
+- `tax_rate`：挂单当时的税率快照
+
+取回时前端按 `row.tax_rate ?? 商品当前税率 ?? 0.16`、`row.unit_code || null`、`row.base_quantity || null` 补齐；旧挂单缺这些字段时按主单位、系数 1 处理，不报错。此前箱装单挂单再取回会按主单位少扣库存，这个字段就是补它的。
+
+### 客户 / 应收
+
+| 变更 | 说明 |
+|---|---|
+| 币种与渠道冲突 | `POST /api/clients/repay` 声明 `USD` / `USDT` 却走 Bs 渠道（`BS` / `VES` / `PAGO_MOVIL` / `TRANSFER_BS` / `CASH_BS`）返回 `400`，detail 为 “Canal de pago en bolívares no puede declararse en USD/USDT”。此前一笔 Bs 转账按 1:1 冲成美元，欠款会被按汇率倍数核销掉 |
+| 核销顺序 | FIFO 分支按 `(due_date 为空, due_date, id)` 升序核销——先冲到期日早的，不是先冲建单早的；无到期日的排最后 |
+| 分币残差 | 结账残差 `0 < debt ≤ 0.009` 直接折入最大现金渠道，不留 1 分钱欠款（既有行为，本次未改，写在这里避免被当成 bug） |
+
+### 税控
+
+| 方法 | 路径 | 变更 |
+|---|---|---|
+| POST | `/api/fiscal/terminals/{id}/probe` | 权限从 `pos:access` 收紧到 `fiscal:manage`（探测会占用串口，收银员不应能触发） |
+
+> **2026-12-05 修正（F9 门禁）**：门禁判据原来只看 `"cash" in payment_method`，`Cash_Bs` 也被当成外币现金，玻利瓦尔现金开税控票被误拦成 400。现在按声明语义分两支：
+>
+> - 声明外币现金（方法名含 `usd` / `divisa` / `dolar`）→ 净 `cashUsd` 必须 > 0，否则 400。这一支保留，防的是「声明美元现金、拆分里没有美元现金」从而规避 3% IGTF。
+> - 声明通用现金（方法名含 `cash` / `efectivo` / `billete`，但不含外币字样）→ 净 `cashUsd` 与 `cashBs` 至少一个 > 0，否则 400。**Bs 现金开税控票现在能正常结账，IGTF = 0。**
+> - 不带 `payment_splits` 的旧客户端不跑门禁，仍按「声明 Cash_USD 即全额现金」计 IGTF。
+>
+> 回归用例：`test_f9_fiscal_bs_cash_invoice_is_not_blocked`、`test_f9_fiscal_usd_cash_declared_without_usd_cash_still_rejected`、`test_f9_fiscal_generic_cash_declared_with_only_card_rejected`、`test_f9_fiscal_cash_without_splits_keeps_legacy_full_cash`。
+
+### 权限
+
+- 员工账号写入（`_validate_staff_grants`）**拒绝** `"*"` 与权限目录之外的字符串，返回 `400 Permiso inválido: *`；`"*"` 只存在于管理员账号（`admin` / `super_admin` 走角色直通）与角色模板内部，不能再发给具体员工。
+- 校验侧同样收口：`has_permission_set` 只在 `role in (super_admin, admin)` 或 `role in (manager, accountant)` 时认 `"*"`；cashier / warehouse 等员工角色即使数据库里被误写 `"*"`，也只按逐项权限判定。
+- 只读报表角色（`shift:report`）不再能触发任何写操作；详见 `docs/SECURITY_PERMISSIONS_AUDIT.md` 的 2026-12-05 一节。
+
+## 2026-12-05 首装与救场账号（v4.11.4）
+
+客户机第一次打开的语义改成「客户自己设账号」，安装器额外留一个随机密码的 `superadmin` 用于救场。
+
+| 方法 | 路径 | 变更 |
+|---|---|---|
+| GET | `/api/auth/setup-status` | 判据从「库里有没有管理员」改为**标记优先**：`instance/setup_required` 存在 → 恒为 `{"setup_needed": true}`，即使安装器已预置 `superadmin`。标记不存在时才回退到旧判据 |
+| POST | `/api/auth/setup` | 标记存在时允许在已有 `superadmin` 的库上再建一个账号（客户自己的）；标记不存在时仍是「初始化过就 400」。用户名重复（包括与 `superadmin` 重名）返回 `400 Ese nombre de usuario ya existe`；空用户名、密码 < 8 位仍拒绝。成功即删除标记 |
+
+`superadmin` 的来源与边界：
+
+- 密码由安装器（`deploy/post_install.bat`）每次装机随机生成，写进 `.env` 的 `TK_SUPERADMIN_PASSWORD` 和安装目录的 `superadmin.txt`，**不进打包物**。
+- 后端启动时只在 `superadmin` 账号缺失时创建；已存在不覆盖，避免界面改过密码后被 `.env` 旧值打回。
+- 它只是救场用；客户日常账号由首装 Setup 建，角色同为 `super_admin`。
+- 安装器同时写 `instance\setup_required`，所以首次打开一定进 Setup，不看 `.env` 有没有 `TK_ADMIN_PASSWORD`。
+- **登录限制（v4.12.0）**：账号名等于 `TK_SUPERADMIN_USER`（默认 `superadmin`）时，只允许从服务器本机登录。判据复用首装那套——真实连接地址必须是回环，且 `X-Forwarded-For` 的首段也必须是回环；否则 `POST /api/auth/login` 直接返回 `403`，`detail` 为 `AUTH_SUPERADMIN_LOCAL_ONLY`（西语：La cuenta superadmin solo puede entrar desde la computadora del servidor.）。密码错误仍是原来的 `401`，不会因为账号受限而泄露账号存在。客户自己的 `super_admin` 账号不受影响。

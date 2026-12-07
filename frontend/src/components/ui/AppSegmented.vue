@@ -5,9 +5,11 @@
 
   用法：
     <AppSegmented v-model="statusFilter" :items="[{ value: 'ALL', label: 'Todo' }, ...]" />
+
+  窄屏放不下时横向滚动，并在可滚的一侧压一层渐变，提示「后面还有」。
 -->
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 const props = defineProps({
   modelValue: { type: [String, Number], default: "" },
@@ -34,6 +36,17 @@ const iconSize = computed(
 );
 
 const rootRef = ref(null);
+let observer = null;
+const showStartEdge = ref(false);
+const showEndEdge = ref(false);
+
+// 只在真的滚得动的那一侧显示渐变，否则 1~2 个 tab 的控件也会挂个假的"还有更多"
+function updateEdges() {
+  const el = rootRef.value;
+  if (!el) return;
+  showStartEdge.value = el.scrollLeft > 2;
+  showEndEdge.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+}
 
 function scrollActiveIntoView() {
   nextTick(() => {
@@ -56,16 +69,29 @@ function scrollActiveIntoView() {
   });
 }
 
-watch(() => props.modelValue, scrollActiveIntoView);
-onMounted(scrollActiveIntoView);
+watch(() => props.modelValue, () => {
+  scrollActiveIntoView();
+  updateEdges();
+});
+onMounted(() => {
+  scrollActiveIntoView();
+  updateEdges();
+  if (typeof ResizeObserver !== "undefined" && rootRef.value) {
+    observer = new ResizeObserver(updateEdges);
+    observer.observe(rootRef.value);
+  }
+});
+onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <template>
-  <div
-    ref="rootRef"
-    class="flex w-fit max-w-full items-center gap-0.5 overflow-x-auto overscroll-x-contain p-0.5 bg-surface-raised border border-line rounded-md"
-    role="tablist"
-  >
+  <div class="relative w-fit max-w-full">
+    <div
+      ref="rootRef"
+      class="flex w-fit max-w-full items-center gap-0.5 overflow-x-auto overscroll-x-contain p-0.5 bg-surface-raised border border-line rounded-md"
+      role="tablist"
+      @scroll.passive="updateEdges"
+    >
     <button
       v-for="item in items"
       :key="item.value"
@@ -95,5 +121,20 @@ onMounted(scrollActiveIntoView);
         >{{ item.count }}</span
       >
     </button>
+    </div>
+
+    <!-- 两端渐变：只提示「这一侧还有内容」，不拦点击 -->
+    <span
+      v-if="showStartEdge"
+      aria-hidden="true"
+      data-testid="seg-edge-start"
+      class="pointer-events-none absolute inset-y-px left-px w-8 rounded-l-md bg-gradient-to-r from-surface-raised via-surface-raised/85 to-transparent"
+    />
+    <span
+      v-if="showEndEdge"
+      aria-hidden="true"
+      data-testid="seg-edge-end"
+      class="pointer-events-none absolute inset-y-px right-px w-8 rounded-r-md bg-gradient-to-l from-surface-raised via-surface-raised/85 to-transparent"
+    />
   </div>
 </template>

@@ -165,6 +165,8 @@ class POSItemPayload(BaseModel):
     price: PositiveMoney  # 放宽到 10 位小数，拦截交由服务层 ROUND(..., 2) 处理
     unit_code: Optional[str] = None  # None = 主单位；非主单位时按 unit 折算库存
     base_quantity: Optional[int] = Field(default=None, gt=0)
+    # 收银时手选价格档：Normal / Mayor 1 / Mayor 2 / Mayor 3；不传则按客户类型
+    price_tier: Optional[str] = Field(default=None, max_length=32)
 
 
 class POSOrderCreatePayload(BaseModel):
@@ -287,6 +289,9 @@ class ShiftProxyOpenPayload(BaseModel):
     opening_float_usd: NonNegativeMoney = Decimal("0.00")
     opening_float_bs: NonNegativeMoney = Decimal("0.00")
     notes: str = ""
+    # 代开班要指定“哪台收银机的抽屉”，管理员本机的终端号不是收银员的
+    terminal_id: str = Field(default="", max_length=64)
+    terminal_label: str = Field(default="", max_length=100)
 
 
 class CashMovementPayload(BaseModel):
@@ -378,8 +383,10 @@ __all__ = [
 # ──────────────────────────── 配件：JSON 入参 ────────────────────────────
 class PartCreate(BaseModel):
     base_unit: str = "Unidad"
-    packaging_unit: str = "Caja"
+    packaging_unit: str = "Unidad"
     packaging_qty: int = Field(default=1, gt=0)
+    min_stock: int = Field(default=0, ge=0)
+    max_stock: int = Field(default=9999, ge=0)
 
     """POST /api/parts/json 的入参。"""
     oem: str
@@ -391,9 +398,10 @@ class PartCreate(BaseModel):
     cost_price: str = "0.00"
     taller_price: str = "0.00"
     mayorista_price: str = "0.00"
+    mayor3_price: str = "0.00"
     tax_rate: str
     cross_references: str = ""
-    bin_location: str = "Estante A-1"
+    bin_location: str = ""
     barcode: str = ""
 
 
@@ -417,10 +425,13 @@ class PartUpdate(BaseModel):
     cost_price: Optional[str] = None
     taller_price: Optional[str] = None
     mayorista_price: Optional[str] = None
+    mayor3_price: Optional[str] = None
     tax_rate: str
-    bin_location: str = "Estante A-1"
+    bin_location: str = ""
     cross_references: str = ""
     barcode: Optional[str] = None
     base_unit: Optional[str] = None
     packaging_unit: Optional[str] = None
     packaging_qty: Optional[int] = Field(default=None, gt=0)
+    min_stock: Optional[int] = Field(default=None, ge=0)
+    max_stock: Optional[int] = Field(default=None, ge=0)

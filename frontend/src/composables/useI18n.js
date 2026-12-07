@@ -188,7 +188,7 @@ const translations = {
       colBrand: "品牌",
       colStock: "库存",
       colPriceUsd: "零售价 ($)",
-      colPriceBs: "零售价 (Bs.)",
+      colPriceBs: "零售价 (Bs)",
       colBin: "库位",
       searchPlaceholder: "搜索编码或名称...",
       taxRate: "税率",
@@ -233,9 +233,9 @@ const translations = {
       delLast: "删末项",
       payPanelTitle: "收款",
       mainCurrency: "显示币种",
-      payCardPos: "Tarjeta (Bs.)",
+      payCardPos: "Tarjeta (Bs)",
       payPagoMovil: "手机支付",
-      payCashBs: "现金 (Bs.)",
+      payCashBs: "现金 (Bs)",
       payCashUsd: "现金 (USD)",
       refLabel: "回执号",
       refPlaceholder: "选填...",
@@ -341,7 +341,7 @@ const translations = {
       operationError: "Operación bloqueada", operationSuccess: "Operación exitosa",
       operationErrorTitle: "Operación bloqueada / Aviso",
       noRif: "Sin RIF",
-      stockLabel: "Existencias",
+      stockLabel: "Stock",
       debtLabel: "Deuda",
       initSuccess: "🎉 ¡Sistema inicializado! Inicie sesión con su nueva cuenta.",
       initFailed: "Error de inicialización",
@@ -354,10 +354,10 @@ const translations = {
       mobileQtyXPrice: "Cantidad × Precio",
       mobileTabAll: "Todos",
       mobileTabOut: "Salida",
-      mobileTabIn: "Carga de inventario",
+      mobileTabIn: "Entrada de mercancía",
       mobileStockInSuccess: "Ingreso exitoso de {count} artículos",
       mobileUncategorized: "Sin categoría",
-      mobileTxIn: "Carga de inventario",
+      mobileTxIn: "Entrada de mercancía",
       mobileTxOut: "Salida",
       mobileFiado: "Fiado",
       mobilePaymentSale: "Pago/Venta",
@@ -391,13 +391,13 @@ const translations = {
       groupCore: "Principal", groupWarehouse: "Almacén", groupSales: "Ventas",
       groupSystem: "Sistema", groupFmcg: "Detal",
       
-      fmcgWallet: "Monedero",
+      fmcgWallet: "Saldo del cliente",
       dashboard: "Resumen",
       financial: "Finanzas",
       expenses: "Gastos",
       payroll: "Nómina",
       parts: "Inventario",
-      inventoryAudit: "Conteos",
+      inventoryAudit: "Toma de inventario",
       clients: "Clientes",
       receivables: "Cobros",
       procurement: "Compras",
@@ -406,8 +406,8 @@ const translations = {
       pos_mayor: "Mayor",
       presupuestos: "Presupuestos",
       fiscal: "Facturación",
-      quotations: "Cotizaciones",
-      cashRegister: "Cierre de Caja",
+      quotations: "Presupuestos",
+      cashRegister: "Cierre de caja",
       staff: "Usuarios",
       auditLogs: "Auditoría",
       backup: "Sistema",
@@ -418,8 +418,8 @@ const translations = {
       subtitle: "Sistema de gestión de inventario y ventas",
       bcvLabel: "Tasa BCV",
       assetTitle: "Valor de Inventario (USD)",
-      salesTitle: "Ventas Totales (USD)",
-      skuTitle: "SKUs Totales",
+      salesTitle: "Ventas totales (USD)",
+      skuTitle: "Productos totales",
       skuSub: "Categorías activas",
       warningTitle: "Alerta de Stock",
       warningSub: "Reabastecer pronto",
@@ -460,13 +460,13 @@ const translations = {
       permGroupPos: "Detal y Caja",
       permGroupInventory: "Inventario",
       permGroupClients: "Clientes",
-      permGroupQuotations: "Cotizaciones",
+      permGroupQuotations: "Presupuestos",
       permGroupFinancial: "Finanzas",
       permGroupSettings: "Configuración",
     },
     inventory: {
       title: "Inventario",
-      addBtn: "Nuevo Producto",
+      addBtn: "Nuevo producto",
       colImage: "Fotos",
       colOem: "Código",
       colName: "Producto",
@@ -474,7 +474,7 @@ const translations = {
       colBrand: "Marca",
       colStock: "Stock",
       colPriceUsd: "Precio ($)",
-      colPriceBs: "Precio (Bs.)",
+      colPriceBs: "Precio (Bs)",
       colBin: "Ubicación",
       searchPlaceholder: "Buscar código o nombre...",
       taxRate: "IVA",
@@ -490,7 +490,7 @@ const translations = {
     },
     clients: {
       title: "Clientes",
-      addBtn: "Nuevo Cliente",
+      addBtn: "Nuevo cliente",
       colName: "Cliente",
       colType: "Tipo",
       colPhone: "Teléfono",
@@ -506,7 +506,7 @@ const translations = {
       holdPool: "Pendientes",
       salesHistory: "Historial",
       overdue: "Vencidas",
-      quote: "Cotizaciones",
+      quote: "Presupuestos",
       shiftReport: "Cierre de caja",
       shortcutGuide: "Atajos",
       exit: "Salir de Detal",
@@ -516,7 +516,7 @@ const translations = {
       emptyCart: "Carrito vacío",
       addBtn: "Agregar",
       clearCart: "Limpiar",
-      delLast: "Elim. Últ.",
+      delLast: "Quitar último",
       payPanelTitle: "Cobro",
       mainCurrency: "Ver en",
       payCardPos: "Punto de venta",
@@ -627,7 +627,7 @@ const translations = {
       operationError: "Operation blocked", operationSuccess: "Operation succeeded",
       operationErrorTitle: "Operation blocked / Notice",
       noRif: "No RIF",
-      stockLabel: "Existencias",
+      stockLabel: "Stock",
       debtLabel: "Debt",
       initSuccess: "🎉 System initialized! Please log in with your new account.",
       initFailed: "Initialization failed",
@@ -760,7 +760,7 @@ const translations = {
       colBrand: "Brand",
       colStock: "Stock",
       colPriceUsd: "Price ($)",
-      colPriceBs: "Price (Bs.)",
+      colPriceBs: "Price (Bs)",
       colBin: "Bin",
       searchPlaceholder: "Search code or name...",
       taxRate: "Tax",
@@ -805,7 +805,7 @@ const translations = {
       delLast: "Del Last",
       payPanelTitle: "Payment",
       mainCurrency: "Show in",
-      payCardPos: "Card terminal (Bs.)",
+      payCardPos: "Card terminal (Bs)",
       payPagoMovil: "Mobile Payment",
       payCashBs: "Cash Bs.",
       payCashUsd: "Cash USD",
@@ -902,6 +902,24 @@ const translations = {
 }
 
 /** 切换语言：更新 currentLang + 持久化 + <html lang>，返回新语言 */
+/* ==========================================================================
+   品牌重命名兼容层：TOS ERP → NOVA POS
+   --------------------------------------------------------------------------
+   词库 2829 条 key 全以旧品牌西语原文命名，直接改 key 会全部失配。
+   规则：查表前把新品牌字样归一化回旧 key；译文出表后再换回新品牌。
+   ========================================================================== */
+const BRAND_NEW = "NOVA POS";
+const BRAND_OLD = "TOS ERP";
+const BRAND_OLD_TIGHT = "TOS-ERP";
+
+function toLegacyKey(text) {
+  return String(text).split(BRAND_NEW).join(BRAND_OLD);
+}
+
+function toBrand(text) {
+  return String(text).split(BRAND_OLD).join(BRAND_NEW).split(BRAND_OLD_TIGHT).join(BRAND_NEW);
+}
+
 export function setLanguage(lang) {
   currentLang.value = _normalizeLang(lang)
   return currentLang.value
@@ -937,9 +955,9 @@ export function t(key) {
  */
 export function localize(value, lang = currentLang.value) {
   if (typeof value === "string") {
-    const entry = PHRASEBOOK[value]
-    if (!entry) return value
-    return entry[lang] ?? entry.es ?? value
+    const entry = PHRASEBOOK[value] || PHRASEBOOK[toLegacyKey(value)]
+    if (!entry) return toBrand(value)
+    return toBrand(entry[lang] ?? entry.es ?? value)
   }
   if (Array.isArray(value)) return value.map((v) => localize(v, lang))
   if (value && typeof value === "object") {
@@ -965,9 +983,9 @@ export function localizeReactive(source) {
 
 /** 带占位符的模板本地化，占位符用 {name} 形式，如 {n} */
 export function localizeTemplate(esText, params = {}, lang = currentLang.value) {
-  const entry = PHRASEBOOK[esText]
+  const entry = PHRASEBOOK[esText] || PHRASEBOOK[toLegacyKey(esText)]
   const text = entry?.[lang] ?? (lang === "es" ? entry?.es ?? esText : esText)
-  return String(text).replace(/\{(\w+)\}/g, (_, k) => (params[k] ?? ""))
+  return toBrand(String(text)).replace(/\{(\w+)\}/g, (_, k) => (params[k] ?? ""))
 }
 
 export function useI18n() {

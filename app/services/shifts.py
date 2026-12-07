@@ -6,6 +6,7 @@ POS 第一笔交易会兜底自动开本人的班，
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -24,7 +25,11 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 from app.services import fx
+from app.services.refund_math import refund_breakdown
 from app.services.shift_summary import compute_period_summary
+from app.terminal import current_terminal_id, current_terminal_label
+
+logger = logging.getLogger(__name__)
 
 TIME_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M")
 
@@ -61,17 +66,43 @@ def parse_ve(value: Optional[str]) -> Optional[datetime]:
 
 
 def get_open_shift(
-    session: Session, operator: Optional[str] = None
+    session: Session,
+    operator: Optional[str] = None,
+    terminal_id: Optional[str] = None,
 ) -> Optional[CashRegisterSession]:
     """当前 OPEN 班次。
 
-    收银员固定钱箱：传入 operator 时只返回该账号自己的 OPEN 班次；
-    不传 operator 仅供“是否存在任意 OPEN 班次”的兼容检查使用。
+    一抽屉一人：传入 operator 时只返回该账号自己的 OPEN 班次；再传 terminal_id
+    （或请求上下文里带了 X-Terminal-Id）时，只认该终端的钱箱，两个终端不会共用
+    同一个抽屉。terminal_id 为空的历史班次对所有终端可见，避免升级后卡死。
     """
+    tid = current_terminal_id() if terminal_id is None else terminal_id
     query = select(CashRegisterSession).where(CashRegisterSession.status == "OPEN")
     if operator:
         query = query.where(CashRegisterSession.operator == operator)
+    if tid:
+        query = query.where(
+            or_(
+                CashRegisterSession.terminal_id == tid,
+                CashRegisterSession.terminal_id == "",
+            )
+        )
     return session.exec(query.order_by(CashRegisterSession.id.desc())).first()
+
+
+def get_open_shift_for_operator(
+    session: Session,
+    operator: str,
+) -> Optional[CashRegisterSession]:
+    """该账号在任何终端上的 OPEN 班次（用于开班去重，查询当前班次仍按终端走）。"""
+    return session.exec(
+        select(CashRegisterSession)
+        .where(
+            CashRegisterSession.status == "OPEN",
+            CashRegisterSession.operator == operator,
+        )
+        .order_by(CashRegisterSession.id.desc())
+    ).first()
 
 
 def _create_shift(
@@ -83,21 +114,30 @@ def _create_shift(
     auto: bool = False,
     operator_name: Optional[str] = None,
     pending_float: Optional[bool] = None,
+    terminal_id: Optional[str] = None,
+    terminal_label: Optional[str] = None,
+    counted: Optional[bool] = None,
+    handover_from_id: Optional[int] = None,
 ) -> CashRegisterSession:
     rate = float(fx.get_effective_rate(session=session).rate)
     opened = now_ve()
     pending = auto if pending_float is None else bool(pending_float)
+    tid = current_terminal_id() if terminal_id is None else terminal_id
     shift = CashRegisterSession(
         opened_at=format_ve(opened),
         closed_at=None,
         status="OPEN",
         opened_by=actor_name,
         operator=operator_name or actor_name,
+        terminal_id=tid or "",
+        terminal_label=(current_terminal_label() if terminal_label is None else terminal_label) or "",
         bcv_rate_snapshot=rate,
         opening_float_usd=max(0.0, float(opening_float_usd or 0)),
         opening_float_bs=max(0.0, float(opening_float_bs or 0)),
         opened_automatically=auto,
         opening_float_pending=pending,
+        opening_counted=(not pending) if counted is None else bool(counted),
+        handover_from_id=handover_from_id,
         notes=notes or ("Apertura automática; fondo de caja pendiente" if auto else ""),
     )
     session.add(shift)
@@ -111,16 +151,46 @@ def open_shift(
     opening_float_usd: float = 0.0,
     opening_float_bs: float = 0.0,
     notes: str = "",
+    terminal_id: Optional[str] = None,
+    terminal_label: Optional[str] = None,
 ) -> tuple[CashRegisterSession, bool]:
-    """开班；本人已有 OPEN 班次时原样返回，避免双击开出两个钱箱。"""
-    existing = get_open_shift(session, actor_name)
+    """开班；同一账号已有 OPEN 班次时复用，绝不再开第二个抽屉。
+
+    终端号是前端 localStorage 生成的，换浏览器/换访问地址就会变；如果只按
+    (operator, terminal_id) 去重，同一个收银员能在不同终端上无限开钱箱，
+    期初备用金也会重复入账。这里改为按 operator 全局去重：
+    - 同一终端：原样返回已有班次（接口幂等，双击不会开两个）；
+    - 不同终端：409 明确告知钱箱开在哪个终端，必须先关再开。
+    """
+    existing = get_open_shift_for_operator(session, actor_name)
     if existing:
+        tid = current_terminal_id() if terminal_id is None else terminal_id
+        if existing.terminal_id and tid and existing.terminal_id != tid:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Ya tiene una caja abierta en otro terminal (#{existing.id}). "
+                    "Ciérrela antes de abrir otra."
+                ),
+            )
         return existing, False
     try:
-        return _create_shift(session, actor_name, opening_float_usd, opening_float_bs, notes), True
+        return (
+            _create_shift(
+                session,
+                actor_name,
+                opening_float_usd,
+                opening_float_bs,
+                notes,
+                terminal_id=terminal_id,
+                terminal_label=terminal_label,
+                counted=True,
+            ),
+            True,
+        )
     except IntegrityError:
         session.rollback()
-        existing = get_open_shift(session, actor_name)
+        existing = get_open_shift_for_operator(session, actor_name)
         if existing:
             return existing, False
         raise
@@ -133,13 +203,15 @@ def open_shift_for_operator(
     opening_float_usd: float = 0.0,
     opening_float_bs: float = 0.0,
     notes: str = "",
+    terminal_id: Optional[str] = None,
+    terminal_label: Optional[str] = None,
 ) -> tuple[CashRegisterSession, bool]:
     """管理员代指定收银员开班。
 
     钱箱归属 `operator_name`，`opened_by` 留实际执行管理员；期初备用金由
     代开人当场录入，因此不需要进入“待补”状态。
     """
-    existing = get_open_shift(session, operator_name)
+    existing = get_open_shift_for_operator(session, operator_name)
     if existing:
         return existing, False
     try:
@@ -152,18 +224,26 @@ def open_shift_for_operator(
                 notes,
                 auto=False,
                 operator_name=operator_name,
+                terminal_id=terminal_id,
+                terminal_label=terminal_label,
+                counted=True,
             ),
             True,
         )
     except IntegrityError:
         session.rollback()
-        existing = get_open_shift(session, operator_name)
+        existing = get_open_shift_for_operator(session, operator_name)
         if existing:
             return existing, False
         raise
 
 
 def ensure_open_shift(session: Session, actor_name: str) -> CashRegisterSession:
+    """[已废弃] 兜底自动开班，仅供历史调用方/测试使用。
+
+    正式流程必须由收银员点钞后调用 open_shift；POS 与客户收款已改为
+    require_open_shift，没有开启的钱箱直接 409，不再静默建班次。
+    """
     shift = get_open_shift(session, actor_name)
     if shift:
         return shift
@@ -191,61 +271,42 @@ def _previous_closed_shift(
 
 
 def ensure_daily_shift(session: Session, actor_name: str) -> CashRegisterSession:
-    """每日钱箱：首次进入 Cierre/POS 时自动开，不要求手工补期初。
+    """[已废弃] 旧版“每日自动开班”入口，现等价于 require_open_shift。"""
+    return require_open_shift(session, actor_name)
 
-    期初现金自动沿用同一收银员上一笔已关账的实际现金；没有历史则从 0 开始。
-    这样收银员只需要在日终盘一次现金，不再单独“开班”。
 
-    顺带回收卡死的 CLOSING：上个关账进程被杀时，班次会停在 CLOSING，
-    这里把超过两分钟的退回 OPEN，收银员不会因此开不出钱箱。
+def require_open_shift(session: Session, actor_name: str) -> CashRegisterSession:
+    """取本人当前终端上已开启的钱箱；没有就 409，绝不自动建班次。
+
+    自动开班会让期初现金凭空沿用上一班实盘，收银员从未点过钞，
+    出了问题也追不到人。现在必须由收银员在开班时自己点清抽屉。
+
+    顺带回收卡死的 CLOSING：上个关账进程被杀时班次停在 CLOSING，
+    这里把超过两分钟的退回 OPEN，收银员不会因此用不了钱箱。
     """
     release_stale_closing(session, actor_name)
     shift = get_open_shift(session, actor_name)
-    if shift:
-        return shift
-
-    previous = _previous_closed_shift(session, actor_name)
-    opening_usd = float(previous.actual_cash_usd or 0) if previous else 0.0
-    opening_bs = float(previous.actual_cash_bs or 0) if previous else 0.0
-    note = (
-        f"Apertura automática diaria; fondo continuado de caja #{previous.id}"
-        if previous
-        else "Apertura automática diaria; fondo inicial 0"
-    )
-    try:
-        return _create_shift(
-            session,
-            actor_name,
-            opening_float_usd=opening_usd,
-            opening_float_bs=opening_bs,
-            notes=note,
-            auto=True,
-            pending_float=False,
+    if shift is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Debe abrir la caja antes de operar (cuente el fondo inicial).",
         )
-    except IntegrityError:
-        session.rollback()
-        shift = get_open_shift(session, actor_name)
-        if shift:
-            return shift
-        raise
+    return shift
 
 
 def current_shift_for_sale(session: Session, actor_name: str) -> CashRegisterSession:
     """结账用的钱箱：必须是一个此刻确实还 OPEN 的班次。
 
     关账先把班次置 CLOSING 并提交。如果这一单在读到 OPEN 之后、入库之前
-    正好撞上关账，这里按库里的真实状态复检一次，换到新钱箱，避免把单挂到
-    已经关掉的班次上（那种单签账时算不进、事后重算又冒出来）。
+    正好撞上关账，这里复检库里的真实状态并拒绝，避免把单挂到已关的班次上
+    （那种单签账时算不进、事后重算又冒出来）。收银员重新开班后即可重试。
     """
-    shift = ensure_daily_shift(session, actor_name)
+    shift = require_open_shift(session, actor_name)
     session.refresh(shift)
-    if shift.status != "OPEN":
-        shift = ensure_daily_shift(session, actor_name)
-        session.refresh(shift)
     if shift.status != "OPEN":
         raise HTTPException(
             status_code=409,
-            detail="La caja se está cerrando. Intente de nuevo en un momento.",
+            detail="La caja se está cerrando. Abra la caja de nuevo e intente otra vez.",
         )
     return shift
 
@@ -461,35 +522,67 @@ def build_scope_summary(
             # 虽然也记在 fiscal 渠道，但不属于这里的流水。
             stmt = stmt.where(Order.document_kind == "FISCAL_INVOICE")
         orders = session.exec(stmt).all()
-        order_ids = [o.id for o in orders if o.id is not None]
 
         sales_usd = sum(float(o.total_usd or 0) for o in orders)
+        sales_base_usd = sum(float(o.base_amount_usd or 0) for o in orders)
         paid_at_sale_usd = sum(float(getattr(o, "paid_at_sale_usd", 0) or 0) for o in orders)
         tickets = sum(1 for o in orders if o.status != "REFUNDED")
 
-        refunds_usd = 0.0
-        if order_ids:
-            refunds = session.exec(
-                select(OrderRefundRecord).where(
-                    OrderRefundRecord.created_at >= start,
-                    OrderRefundRecord.created_at < end,
-                    OrderRefundRecord.order_id.in_(order_ids),
+        # 关键：退款按“退款发生班次”归属，不能再用本班订单 id 过滤。
+        # 否则上一班开单、这一班退货时，退款会从 cierre 里凭空消失。
+        refund_stmt = (
+            select(OrderRefundRecord, Order)
+            .join(Order, Order.id == OrderRefundRecord.order_id)
+            .where(OrderRefundRecord.created_at < end)
+        )
+        if shift.id is not None:
+            refund_stmt = refund_stmt.where(
+                or_(
+                    OrderRefundRecord.shift_id == shift.id,
+                    and_(
+                        OrderRefundRecord.shift_id.is_(None),
+                        OrderRefundRecord.created_at >= start,
+                    ),
                 )
-            ).all()
-            refunds_usd = sum(float(r.refund_amount_usd or 0) for r in refunds)
+            )
+        else:
+            refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start)
+        refund_rows = session.exec(refund_stmt).all()
+        key_refunds = []
+        for refund, order in refund_rows:
+            channel = order.sales_channel or order.sale_mode or "detal"
+            if key == "total":
+                key_refunds.append(refund)
+            elif key == "fiscal":
+                if channel == "fiscal" and order.document_kind == "FISCAL_INVOICE":
+                    key_refunds.append(refund)
+            elif channel == key:
+                key_refunds.append(refund)
+
+        refunds_usd = sum(float(r.refund_amount_usd or 0) for r in key_refunds)
+        refund_base_usd = (
+            float(refund_breakdown(session, key_refunds)["base"])
+            if key_refunds
+            else 0.0
+        )
+        returned_paid_usd = sum(float(r.returned_paid_usd or 0) for r in key_refunds)
 
         if key == "total":
             post_sale_usd = sum(float(p.amount_usd or 0) for p in payments)
         else:
             post_sale_usd = post_sale_by_channel[key]
-        collected_usd = paid_at_sale_usd + post_sale_usd
+        collected_usd = paid_at_sale_usd + post_sale_usd - returned_paid_usd
         result.append(
             {
                 "key": key,
                 "label": label,
                 "sales_usd": round(sales_usd, 2),
+                "sales_base_usd": round(sales_base_usd, 2),
                 "refunds_usd": round(refunds_usd, 2),
-                "net_sales_usd": round(max(0.0, sales_usd - refunds_usd), 2),
+                "refund_base_usd": round(refund_base_usd, 2),
+                # 净销售额 = 不含税销售额 − 退货的不含税部分；允许负数，
+                # 跨班退货时本班只显示一笔负数冲销。
+                "net_sales_usd": round(sales_base_usd - refund_base_usd, 2),
                 "collected_usd": round(collected_usd, 2),
                 "tickets": tickets,
             }
@@ -500,9 +593,16 @@ def build_scope_summary(
 def apply_summary_to_shift(shift: CashRegisterSession, summary: dict) -> None:
     channels = summary["expected_cash_drawer"]
     totals = summary["summary"]
-    shift.total_base_amount_usd = round(
-        float(totals["total_sales_usd"]) - float(totals["total_iva_usd"]) - float(totals["total_igtf_usd"]),
-        2,
+    shift.total_base_amount_usd = float(
+        totals.get(
+            "total_net_sales_usd",
+            round(
+                float(totals["total_sales_usd"])
+                - float(totals["total_iva_usd"])
+                - float(totals["total_igtf_usd"]),
+                2,
+            ),
+        )
     )
     shift.total_iva_amount_usd = float(totals["total_iva_usd"])
     shift.total_igtf_amount_usd = float(totals["total_igtf_usd"])
@@ -650,6 +750,18 @@ def close_shift(
         raise
 
     summary["difference_usd"] = round(difference_usd, 2)
+
+    # 终端日结：关班成功后按「营业日 + 终端」重算当天那一行（幂等）。
+    # 失败不能回滚已完成的关班——日结是派生数据，下次关班或手动重算会补上。
+    try:
+        from app.services.daily_settlement import rebuild_terminal_day
+
+        day = (shift.opened_at or "")[:10]
+        if day:
+            rebuild_terminal_day(session, day, shift.terminal_id or "")
+    except Exception:
+        logger.exception("终端日结重算失败 shift_id=%s", shift.id)
+
     return shift, summary
 
 
@@ -747,4 +859,13 @@ def close_cash_shift(
         "actual_bs": round(actual["cashBs"], 2),
         "difference_usd": difference_usd,
     }
+    try:
+        from app.services.daily_settlement import rebuild_terminal_day
+
+        day = (shift.opened_at or "")[:10]
+        if day:
+            rebuild_terminal_day(session, day, shift.terminal_id or "")
+    except Exception:
+        logger.exception("终端日结重算失败 shift_id=%s", shift.id)
+
     return shift, summary

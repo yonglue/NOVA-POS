@@ -36,6 +36,7 @@ import {
   HelpCircle,
   PackageCheck,
   Pencil,
+  ShoppingCart,
   Trash2,
   XCircle,
 } from "lucide-vue-next";
@@ -55,6 +56,7 @@ const ICONS = {
   FileText,
   PackageCheck,
   Pencil,
+  ShoppingCart,
   Trash2,
   XCircle,
 };

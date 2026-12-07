@@ -1,4 +1,5 @@
 """客户折扣：类型价之后再减、POS 单笔授权覆盖、订单与明细快照闭环。"""
+import pytest
 from sqlmodel import Session, select
 
 from app.main import app
@@ -183,3 +184,16 @@ def test_quotation_snapshots_customer_discount(client, session):
     assert pdf.status_code == 200, pdf.text
     assert pdf.headers["content-type"].startswith("application/pdf")
     assert len(pdf.content) > 1000
+
+
+@pytest.fixture(autouse=True)
+def _open_drawer(request):
+    """4.12.0 起不再自动开班：这些用例都假定抽屉已开，先点钞开班。"""
+    if request.node.get_closest_marker("no_drawer"):
+        return
+    from tests.shift_helpers import open_cash_shift
+
+    if "concurrent_client" in request.fixturenames:
+        open_cash_shift(request.getfixturevalue("concurrent_client"))
+    else:
+        open_cash_shift(request.getfixturevalue("client"))

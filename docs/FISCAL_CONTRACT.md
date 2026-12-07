@@ -1,6 +1,6 @@
 # FISCAL CONTRACT — 税控机接入契约（草案）
 
-最后核对：2026-12-04（口径 v5 已落地到代码：开票只在 Facturación 壳层）
+最后核对：2026-12-05（v4.11.3：T1 净额口径、T1+ 支付明细缩放、T2 号段告警、T3 Mock 序号、T4 探测权限）
 状态：Draft v5；Mock 正单可运行，HKA80 原始驱动已接入 `FiscalService`（真实开票待机器解锁）
 
 > **读法**：§0 是 2026-12-03 定稿的目标口径。下文 §2.1、§2.2、§16、§17 里“结账自动开票 / 收银台勾选待开票”的描述是旧方案，与 §0 冲突时一律以 §0 为准。
@@ -54,7 +54,7 @@
 
 ## 1. 目标与边界
 
-目标：让 TOS-ERP 在不依赖具体税控机品牌的前提下，具备“税控单据”的完整生命周期：
+目标：让 NOVA POS 在不依赖具体税控机品牌的前提下，具备“税控单据”的完整生命周期：
 
 - 税控终端配置与状态
 - 发票开具、失败重试、重打
@@ -687,3 +687,60 @@ fiscal 发票号、控制号是关单响应才返回的。因此允许的时序�
 2. 一次正单：80mm 预单无号 → 税控票有号 → 80mm 副本带号且标 `COPIA`。
 3. 税控失败：80mm 有纸但 `billing_status` 不变，`Pendientes de factura` 可见。
 4. 拔掉税控机：80mm 照常出单，税控侧只报 `OFFLINE`，POS 不冻结。
+
+## 19. 2026-12-05 审计修复后的口径补齐（v4.11.3）
+
+本节把 §5「标准税控单据」里几条原本只写在口径里的规则落成代码后的**实际行为**。凡与本节冲突的旧描述以本节为准。
+
+### 19.1 单据头一律按净额（T1）
+
+内部单部分退款后再补开正单，是最容易自相矛盾的一条路径：订单 `total_usd` 是毛值、支付快照是毛值、而发票必须是退后净额。现在统一处理：
+
+- 行金额来自 `_order_invoice_lines`，按未退数量计，退掉的行不再进税控单。
+- `doc.total_bs = (order.total_usd − 已退金额) × bcv_rate`，`total_usd_reference` 同为净额。
+- `igtf_total_bs` 按 `net_usd / gross_usd` 等比缩放（IGTF 随货金额走，退掉的部分不含税基）。
+- 恒等式必须成立：**base + exempt + tax + igtf = total_bs**。此前只有 total 是净额、base/tax 是毛额，税务台账自己就对不上。
+
+### 19.2 支付明细随净额缩放（T1+）
+
+`_payment_entries` 从订单支付快照拼 `[method_code, amount_bs]`：
+
+1. 先按毛值拼（`cashUsd × rate`、`cashBs`、`card`（Biopago 并入 card 桶）、`pago_movil`）。
+2. 若 `paid > total_bs`（典型场景就是部分退款后补开），按 `total_bs / paid` **等比缩放每一笔**。
+3. 缩放后的分币差补到最后一笔，保证 `Σ payments == total_bs`，否则 HKA 校验直接拒收（`FISCAL_PAYMENT_MISMATCH`）。
+
+规则：**支付明细永远服从发票总额，不能反过来拿支付合计去改税基**——那是改法定金额。
+
+### 19.3 号段断层只告警、不阻断（T2）
+
+机器回传发票号尾部数字 ≠ 上一张 +1 时，写 `FiscalEvent(event_type="FISCAL_SEQUENCE_GAP")`，payload 带 `previous / current / expected`。
+
+- 不阻断开票：号是机器给的，ERP 无权否认。
+- 价值在于**可发现性**：有人在机器上绕过 ERP 直接开票、或漏票，从此留痕。上现场后建议每天扫一眼这条事件。
+- 任一边号码解析不出数字时静默跳过，不制造噪音。
+
+### 19.4 Mock 序号单调（T3）
+
+`MOCK-` 序号优先取 `terminal.last_invoice_no` 尾号 +1；取不到时回退为「库里已有最大 `MOCK-` 号 +1」。清表、换终端、重装后都不重号——重号会让「一单只能一张有效发票」的唯一键失去意义。
+
+### 19.5 终端探测权限（T4）
+
+`POST /api/fiscal/terminals/{id}/probe` 从 `pos:access` 收紧到 **`fiscal:manage`**。探测会独占打开串口并向机器发命令（`ENQ`），不属于“查看”，收银员不应能触发。
+
+### 19.6 IGTF 现金门禁与 Bs 现金（2026-12-05 已修）
+
+`POST /api/pos/orders` 在 `document_kind=FISCAL` 时有一道通道一致性门禁：声明现金但拆分里没有对应现金 → 400 `IGTF_CASH_CHANNEL_MISMATCH`。
+
+**修正前**：判据只有 `"cash" in payment_method.lower()`。前端把 Bs 现金映射成 `Cash_Bs`，字符串含 `cash` 且 `cashUsd=0` → 玻利瓦尔现金开税控票被直接打回，与「IGTF 只对 Cash_USD 计征」矛盾。
+
+**修正后**（`app/routers/pos.py`）分两支：
+
+| 声明 | 要求 | 守的是什么 |
+|---|---|---|
+| 外币现金（`usd` / `divisa` / `dolar`） | 净 `cashUsd > 0` | 声明美元现金、拆分里却没有美元现金 → 想规避 3% IGTF |
+| 通用现金（`cash` / `efectivo` / `billete`） | 净 `cashUsd > 0` 或 `cashBs > 0` | 声明现金、实际全是卡/移动支付 |
+| 不带 `payment_splits`（旧客户端） | 不跑门禁 | 保持「声明 Cash_USD 即全额现金」的历史口径 |
+
+要点：**门禁只管通道与拆分是否自相矛盾，不管该不该计 IGTF**；计税口径始终只有 `calculate_igtf` 一处（只认 `cashUsd`）。Bs 现金税控票现在能正常结账，IGTF = 0。
+
+回归用例在 `tests/test_audit_fix_group1.py`：Bs 现金放行、USD 现金无美元现金仍拒、通用现金全卡仍拒、旧客户端无拆分仍按全额计。

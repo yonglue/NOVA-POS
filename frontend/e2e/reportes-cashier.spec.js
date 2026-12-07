@@ -30,7 +30,7 @@ async function login(page, account) {
 }
 
 async function exportCurrent(page, name) {
-  await page.getByRole('button', { name: 'Exportar actual', exact: true }).click();
+  await page.getByRole('button', { name: 'Exportar vista', exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Exportar', exact: true }).click(),

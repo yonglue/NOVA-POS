@@ -106,6 +106,7 @@
       :fiscalPendingCount="fiscalPendingCount"
       @switch-mode="requestSwitchSaleMode"
       @open-history="handleHistoryClick"
+      @open-display="openCustomerDisplay"
       @open-fiscal-queue="$emit('open-fiscal-queue')"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
@@ -129,7 +130,7 @@
           ref="cartTableRef"
           :cartItems="cartItems"
           :partsList="partsList"
-          :clientType="selectedClientDetails?.client_type || 'Regular'"
+          :clientType="selectedClientDetails?.client_type || 'Normal'"
           :bcvRate="bcvRate"
           :discountPercent="effectiveDiscountPercent"
           :selectedCartIndex="selectedCartIndex"
@@ -222,10 +223,13 @@
     <PosHistoryModal
       :visible="historyModalVisible"
       :orders="completedOrders"
+      :total="ordersTotal"
+      :loadingMore="ordersLoadingMore"
       :canRefund="canRefundOrders"
       :mode="historyPrintMode"
       :fiscalModeEnabled="isFiscalMode"
       @close="historyModalVisible = false"
+      @load-more="fetchCompletedOrders({ append: true })"
       @preview="printA4Pdf"
       @reprint="printA4Pdf"
       @thermal-preview="previewOrderTicket"
@@ -288,6 +292,18 @@
       @select="selectClient"
       @clear="clearClient"
       @create="prepareCreateClient"
+      :allow-edit="canEditClients"
+      @edit="openEditClient"
+    />
+
+    <ClientFormModal
+      v-model:visible="editClientModalVisible"
+      mode="edit"
+      :initial="editingClient"
+      :saving="isSavingEditedClient"
+      @close="editClientModalVisible = false"
+      @request-close="editClientModalVisible = false"
+      @save="saveEditedClient"
     />
 
     <!-- 新建客户 Modal（统一 BaseModal 外壳） -->
@@ -410,8 +426,10 @@
           v-model="newClientForm.client_type"
           class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
         >
-          <option value="Regular">{{ tExt.clientTypeRegular }}</option>
-          <option value="Mayorista">{{ tExt.clientTypeMayorista }}</option>
+          <option value="Normal">{{ tExt.clientTypeRegular }}</option>
+          <option value="Mayor 1">{{ tExt.clientTypeMayor1 }}</option>
+          <option value="Mayor 2">{{ tExt.clientTypeMayor2 }}</option>
+          <option value="Mayor 3">{{ tExt.clientTypeMayor3 }}</option>
         </select>
       </div>
       <label for="specialTax" class="flex items-center gap-2.5 py-1 cursor-pointer select-none">
@@ -620,6 +638,7 @@
       v-model:visible="shiftReportModalVisible"
       :can-close-cash="canCloseCash"
       :can-manage-shifts="hasPermission('shift:manage')"
+      :fiscal-mode="isFiscalCheckout"
       @toast="({ message, type }) => showToast(message, type)"
       @shift-changed="refreshShiftStatus"
     />
@@ -653,7 +672,7 @@
 
 <script setup>
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils";
-import { pickPrice } from "../utils/pricing";
+import { normalizeTier, pickPrice } from "../utils/pricing";
 import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
@@ -663,6 +682,7 @@ import PosGridFooter from "./pos/PosGridFooter.vue";
 import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
 import PosRecallModal from "./pos/PosRecallModal.vue";
 import PosClientPicker from "./pos/PosClientPicker.vue";
+import ClientFormModal from "./clients/ClientFormModal.vue";
 import PosShiftReportModal from "./pos/PosShiftReportModal.vue";
 import {
   goodsTotalUsd as calcGoodsTotal,
@@ -672,6 +692,7 @@ import {
   paidTotalUsd as calcPaidTotal,
   balanceUsd as calcBalance,
   lineAmountCents,
+  cashUsdToSettle,
 } from "../utils/pos/calc";
 import { fmtPrimary, fmtBsChannel, fmtUsdChannel } from "../utils/pos/format";
 import {
@@ -742,7 +763,7 @@ const tExt = computed(() => {
     recallNoMatch: "No hay ventas pendientes con esa búsqueda",
     recallSearch: "Buscar N° o cliente…",
     recallFound: "ventas",
-    shiftTitle: "Cierre de Caja y Resumen",
+    shiftTitle: "Cierre de caja y Resumen",
     shiftSystemTitle: "1. Esperado por Sistema",
     shiftTodayOnly: "Solo hoy",
     shiftTotalRevenue: "Total Ventas",
@@ -769,8 +790,9 @@ const tExt = computed(() => {
     createClientTitle: "Crear cliente",
     newClientBtn: "Nuevo cliente",
     clientTypeRegular: "Normal",
-    clientTypeMayorista: "Mayorista",
-    clientTypeEspecial: "Especial",
+    clientTypeMayor1: "Mayor 1",
+    clientTypeMayor2: "Mayor 2",
+    clientTypeMayor3: "Mayor 3",
     isSpecialTaxpayer: "Contribuyente Especial (Retención IVA)",
     exitTitle: "¿Salir de Detal?",
     exitMsg: "Si sale ahora, la venta en curso se perderá.",
@@ -956,6 +978,9 @@ const selectedClientDetails = computed(() => {
 });
 
 const canEditDiscount = computed(() => hasPermission("pos:discount"));
+const canEditClients = computed(
+  () => hasPermission("clients:manage") || hasPermission("clients:edit"),
+);
 const catalogUnitPrice = (item) => {
   if (!item) return 0;
   if ((item.unit_code || "base") === "base") return Number(item.base_price) || 0;
@@ -1018,6 +1043,12 @@ const igtfRate = computed(() => {
   // 与服务端配置不一致会让税控正单被 400 拒收且毫无提示。
   return Number.isFinite(rate) && rate >= 0 && rate <= 0.2 ? rate : null;
 });
+const maxIgtfUsd = computed(() => {
+  // 全部货款都以现金 USD 支付时的 IGTF 上限，供收款面板空格补全使用。
+  if (!props.fiscalCheckout || igtfRate.value == null) return 0;
+  return toMoney(goodsTotalUsd.value * Number(igtfRate.value));
+});
+
 const autoIgtfUsd = computed(() => {
   // IGTF 只在税控财政发票（Facturación）计征；内部销售/送货单为 0。
   if (!props.fiscalCheckout) return 0;
@@ -1127,11 +1158,15 @@ const handlePaymentKeydown = (e, channelKey) => {
     e.preventDefault();
     const rate = Number(props.bcvRate) || 0;
     if (rate <= 0) return;
+    // 空格补其他渠道时先丢掉“默认刷卡占位”，否则会同时记两笔。
+    if (channelKey !== "cardPos" && cardPosIsDefaultPlaceholder.value) {
+      paymentSplit.value.cardPos = 0;
+    }
     let otherPaidInUsd = 0;
     for (const k in paymentSplit.value) {
       if (k !== channelKey) {
         const val = Number(paymentSplit.value[k]) || 0;
-        if (k === "cashUsd") {
+        if (k === "cashUsd" || k === "zelle" || k === "usdt") {
           otherPaidInUsd += val;
         } else {
           otherPaidInUsd += val / rate;
@@ -1140,10 +1175,16 @@ const handlePaymentKeydown = (e, channelKey) => {
     }
 
     if (channelKey === "cashUsd") {
-      const goodsNeeded = Math.max(0, goodsTotalUsd.value - otherPaidInUsd);
-      paymentSplit.value.cashUsd = toMoney(goodsNeeded);
+      // 空格补全必须把现金 USD 的 IGTF 一起补进来；否则第一下只补货款，
+      // total 因 IGTF 上涨后仍差 3%，收银员会以为补全失效。
+      const cashAmount =
+        props.fiscalCheckout && igtfRate.value != null
+          ? cashUsdToSettle(goodsTotalUsd.value, otherPaidInUsd, igtfRate.value)
+          : Math.max(0, goodsTotalUsd.value - otherPaidInUsd);
+      paymentSplit.value.cashUsd = toMoney(cashAmount);
     } else {
-      const neededUsd = Math.max(0, goodsTotalUsd.value - otherPaidInUsd);
+      // 非现金渠道不产生 IGTF，补的是含已计 IGTF 的剩余总额。
+      const neededUsd = Math.max(0, totalUsd.value - otherPaidInUsd);
       paymentSplit.value[channelKey] = toMoney(neededUsd * rate);
     }
     return;
@@ -1209,6 +1250,19 @@ const onlyCardSplitHasValue = computed(
       (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
     ),
 );
+
+// 打开收款面板时刷卡框会预填“含 IGTF 的应收总额”，这只是占位。
+// 空格补其他渠道时必须忽略它，否则会把占位当成已收款，补出 0。
+const cardPosIsDefaultPlaceholder = computed(() => {
+  const rate = Number(props.bcvRate) || 0;
+  const total = Number(totalUsd.value) || 0;
+  return (
+    rate > 0 &&
+    total > 0 &&
+    onlyCardSplitHasValue.value &&
+    Math.abs((Number(paymentSplit.value.cardPos) || 0) - total * rate) <= 0.02
+  );
+});
 
 /** 默认刷卡金额 = 含 IGTF 的应收总额（不是商品小计） */
 const applyDefaultCardSplit = () => {
@@ -1399,8 +1453,13 @@ const repriceCartForClient = (clientType) => {
         (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
     );
     if (!part) return;
-    const basePrice = pickPrice(part, clientType);
+    // 手选过档位的行保持原档，只对跟随客户类型的行重定价
+    const tier = item.tier_manual
+      ? item.price_tier
+      : normalizeTier(clientType);
+    const basePrice = pickPrice(part, tier);
     const packagingQty = packagingQtyFor(part);
+    item.price_tier = tier;
     item.base_price = basePrice;
     item.packaging_qty = packagingQty;
     item.packaging_price = basePrice * packagingQty;
@@ -1435,7 +1494,7 @@ const selectClient = (client) => {
     quoteClientId.value = client?.id ?? null;
     quoteClientRif.value = client?.rif_or_cedula || client?.rif || "";
   }
-  repriceCartForClient(client?.client_type || "Regular");
+  repriceCartForClient(client?.client_type || "Normal");
   clientModalVisible.value = false;
 };
 
@@ -1512,6 +1571,80 @@ const clearClient = () => {
 
 const newClientModalVisible = ref(false);
 const isSavingClient = ref(false);
+const editClientModalVisible = ref(false);
+const editingClient = ref({});
+const isSavingEditedClient = ref(false);
+
+const openEditClient = async (client) => {
+  if (!client?.id) return;
+  try {
+    // 选客列表是脱敏/精简数据，直接回写会清空地址、备注和信用额度。
+    // 编辑前取一次完整档案，保证弹窗里看到的就是库里的值。
+    const res = await apiFetch(`/api/clients/${client.id}/edit-profile`);
+    if (!res.ok) {
+      showToast(formatApiError(await res.json(), res.status), "error");
+      return;
+    }
+    editingClient.value = await res.json();
+    clientModalVisible.value = false;
+    editClientModalVisible.value = true;
+  } catch (e) {
+    showToast(tExt.value.error || "No se pudo abrir el cliente", "error");
+  }
+};
+
+const saveEditedClient = async (form) => {
+  const clientId = editingClient.value?.id;
+  if (!clientId) return;
+  const payload = {
+    ...editingClient.value,
+    ...form,
+    name: String(form.name || "").trim(),
+    client_code: String(form.client_code || "").trim(),
+    store_name: String(form.store_name || "").trim(),
+    address: String(form.address || "").trim(),
+    phone: String(form.phone || "").trim(),
+    rif_or_cedula: String(form.rif_or_cedula || "").trim().toUpperCase(),
+    notes: String(form.notes || "").trim(),
+    credit_limit: Math.max(0, Number(form.credit_limit) || 0),
+    discount_percent: Math.min(100, Math.max(0, Number(form.discount_percent) || 0)),
+    payment_terms: Math.max(0, Math.trunc(Number(form.payment_terms) || 0)),
+  };
+  if (!payload.name) {
+    showToast(tExt.value.errorRequired, "error");
+    return;
+  }
+  isSavingEditedClient.value = true;
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      let message = "Error";
+      try {
+        message = formatApiError(await res.json(), res.status);
+      } catch (e) {}
+      showToast(message, "error");
+      return;
+    }
+    const data = await res.json();
+    upsertLocalClient(data);
+    if (String(quoteClientId.value) === String(clientId)) {
+      quoteClientName.value = data.name || quoteClientName.value;
+      quoteClientRif.value = data.rif_or_cedula || data.rif || "";
+      repriceCartForClient(data.client_type || "Normal");
+    }
+    editClientModalVisible.value = false;
+    clientModalVisible.value = true;
+    showToast(tExt.value.toastClientUpdated || "Cliente actualizado", "success");
+    emit("refresh-clients");
+  } catch (e) {
+    showToast("" + tExt.value.error, "error");
+  } finally {
+    isSavingEditedClient.value = false;
+  }
+};
 
 const closeNewClientModal = () => {
   // 保存中禁止关闭，避免请求回来时弹窗状态错乱
@@ -1529,7 +1662,7 @@ const newClientForm = ref({
   credit_limit: 500,
   discount_percent: 0,
   payment_terms: 30,
-  client_type: "Regular",
+  client_type: "Normal",
   notes: "",
   is_special_taxpayer: false,
 });
@@ -1546,7 +1679,7 @@ const formatRifNumber = (e) => {
   newClientForm.value.rif_number = val;
 };
 
-const prepareCreateClient = (nameToCreate, clientType = "Regular") => {
+const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
   newClientForm.value = {
     name: nameToCreate || "",
     client_code: "",
@@ -1620,7 +1753,7 @@ const saveNewClient = async () => {
       quoteClientName.value = data.name;
       quoteClientId.value = data.id ?? null;
       quoteClientRif.value = data.rif_or_cedula || data.rif || "";
-      repriceCartForClient(data.client_type || "Regular");
+      repriceCartForClient(data.client_type || "Normal");
       if (isMayor.value) wholesaleViewRef.value?.addNewClient?.(data);
       clientModalVisible.value = false;
       showToast("" + tExt.value.toastClientCreated, "success");
@@ -1766,6 +1899,9 @@ const selectAndAddToCart = (part, options = {}) => {
       brand: part.brand || "GENERAL",
       price: basePrice,
       base_price: basePrice,
+      // 行级价格档：默认跟随客户类型，收银可在明细里手改
+      price_tier: normalizeTier(selectedClientDetails.value?.client_type),
+      tier_manual: false,
       // 整箱价 = 当前客户等级的基础单价 × 换算率；mayorista_price 是单价，不能直接当箱价
       packaging_price: basePrice * packagingQty,
       cost_price: part.cost_price || 0, // 核心修复：把进货价带入购物车，供红线与拦截使用
@@ -1840,8 +1976,11 @@ const updateCartUnit = (index, unitCode) => {
   );
 
   if (part) {
-    // 切换单位时按当前客户等级重新取基础价，再乘换算率得到箱价
-    item.base_price = pickPrice(part, selectedClientDetails.value?.client_type);
+    // 切换单位时按当前价格档重新取基础价，再乘换算率得到箱价
+    item.base_price = pickPrice(
+      part,
+      item.price_tier || selectedClientDetails.value?.client_type,
+    );
     item.packaging_qty = packagingQtyFor(part);
     item.base_unit = part.base_unit || "个";
     item.packaging_unit = part.packaging_unit || "箱";
@@ -2036,19 +2175,151 @@ const deleteHeldOrder = async (id) => {
   fetchHeldOrders();
 };
 
-const fetchCompletedOrders = async () => {
+// 历史小票分页：以前硬顶 200 条，第 201 单之后就永远翻不到。
+const ORDERS_PAGE_SIZE = 50;
+const ordersTotal = ref(0);
+const ordersLoadingMore = ref(false);
+
+// ─────────────── 客显（第二块屏）───────────────
+// 广播通道跟副屏窗口共享同一浏览器进程；副屏只是同一个 URL 加 ?display=1。
+const DISPLAY_CHANNEL = "nova-pos-display";
+const displayChannel =
+  typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(DISPLAY_CHANNEL) : null;
+let displayTimer = null;
+// 道谢期间（3.2s）不接受购物车推送，否则清空购物车会立刻把「谢谢」盖掉。
+let displayThanksUntil = 0;
+
+function displayPayload() {
+  const items = (props.cartItems || []).map((item) => ({
+    name: item.name || "",
+    quantity: Number(item.quantity || 0),
+    lineTotalUsd: lineAmountCents(item, effectiveDiscountPercent.value) / 100,
+  }));
+  return {
+    mode: "cart",
+    items,
+    totalUsd: totalUsd.value,
+    totalBs: Math.round(totalUsd.value * Number(props.bcvRate || 0) * 100) / 100,
+    bcvRate: Number(props.bcvRate || 0),
+    // 散客不占副屏一行：只有真的挑了客户才显示名字
+    customerName: (() => {
+      const name = selectedClientDetails.value?.name || quoteClientName.value || "";
+      return ["Cliente general", "Cliente General", "Consumidor final"].includes(name) ? "" : name;
+    })(),
+  };
+}
+
+function pushDisplay(payload) {
+  if (!displayChannel) return;
+  try {
+    displayChannel.postMessage(payload);
+  } catch (e) {
+    // 副屏关掉了不影响收银
+  }
+}
+
+/** 购物车变动 → 250ms 防抖后推一次，避免连扫时每件都刷屏 */
+function publishCartToDisplay() {
+  if (!displayChannel) return;
+  if (Date.now() < displayThanksUntil) return;
+  if (displayTimer) window.clearTimeout(displayTimer);
+  displayTimer = window.setTimeout(() => pushDisplay(displayPayload()), 250);
+}
+
+watch(
+  () => [
+    (props.cartItems || []).length,
+    (props.cartItems || []).map((item) => `${item.name}:${item.quantity}:${item.price}`).join("|"),
+    totalUsd.value,
+    Number(props.bcvRate || 0),
+    selectedClientDetails.value?.name || "",
+  ],
+  publishCartToDisplay,
+);
+
+// 副屏刚打开会喊一声 hello：主屏把当前这一单直接回过去，不用等下一件商品
+if (displayChannel) {
+  displayChannel.onmessage = (event) => {
+    if (event.data?.type === "display:hello") {
+      pushDisplay(Date.now() < displayThanksUntil ? { mode: "thanks" } : displayPayload());
+    }
+  };
+}
+
+function openCustomerDisplay() {
+  pushDisplay(displayPayload());
+
+  // 桌面壳（pywebview）：window.open 会被 WebView2 拦，交给桌面桥开第二块屏。
+  const bridge = window.pywebview?.api;
+  if (bridge?.open_customer_display) {
+    Promise.resolve(bridge.open_customer_display()).then((ok) => {
+      if (!ok) {
+        showToast(localize("No se pudo abrir la pantalla del cliente"), "error");
+      }
+    });
+    return;
+  }
+
+  // 浏览器 / Edge 快捷方式：开一个同级窗口，收银员拖到扩展屏。
+  const win = window.open(
+    `${window.location.origin}${window.location.pathname}?display=1`,
+    "nova-customer-display",
+    "popup=yes,width=1024,height=768",
+  );
+  if (!win) {
+    showToast(localize("Permite las ventanas emergentes para abrir la pantalla del cliente"), "error");
+    return;
+  }
+  win.focus();
+}
+
+/** 结账成功后整屏道谢，3 秒后回到欢迎页 */
+function celebrateOnDisplay({ changeUsd = 0, changeBs = 0 } = {}) {
+  if (!displayChannel) return;
+  displayThanksUntil = Date.now() + 3200;
+  pushDisplay({
+    mode: "thanks",
+    totalUsd: totalUsd.value,
+    totalBs: Math.round(totalUsd.value * Number(props.bcvRate || 0) * 100) / 100,
+    bcvRate: Number(props.bcvRate || 0),
+    changeUsd,
+    changeBs,
+  });
+  window.setTimeout(() => {
+    displayThanksUntil = 0;
+    pushDisplay(displayPayload());
+  }, 3200);
+}
+
+const fetchCompletedOrders = async ({ append = false } = {}) => {
   if (!props.canViewSalesHistory) return;
+  if (append) {
+    if (ordersLoadingMore.value) return;
+    if (completedOrders.value.length >= ordersTotal.value) return;
+    ordersLoadingMore.value = true;
+  }
   try {
     const channel = isFiscalCheckout.value ? "fiscal" : props.mode;
-    const params = new URLSearchParams({ sales_channel: channel, limit: "200" });
+    const offset = append ? completedOrders.value.length : 0;
+    const params = new URLSearchParams({
+      sales_channel: channel,
+      limit: String(ORDERS_PAGE_SIZE),
+      offset: String(offset),
+    });
     if (channel !== "fiscal") params.set("include_fiscal", "true");
     const res = await apiFetch(`/api/pos/orders?${params.toString()}`);
     if (!res.ok) return;
+    const totalHeader = Number(res.headers.get("X-Total-Count") || 0);
+    ordersTotal.value = Number.isFinite(totalHeader) ? totalHeader : 0;
     const ordersData = await res.json();
-    completedOrders.value = ordersData;
+    completedOrders.value = append
+      ? [...completedOrders.value, ...ordersData]
+      : ordersData;
 
   } catch (e) {
     console.error(e);
+  } finally {
+    ordersLoadingMore.value = false;
   }
 };
 
@@ -2203,20 +2474,28 @@ const printA4Pdf = async (record) => {
     record?.orderId == null;
   const source = isQuotation ? "quotation" : "order";
 
-  // 先同步打开空白页，保住用户手势，避免 await 后被浏览器拦弹窗
-  const win = window.open("about:blank", "_blank");
-  if (!win) {
-    showToast(
-      localize("Habilite las ventanas emergentes para imprimir."),
-      "error",
-    );
-    return;
-  }
-  try {
-    win.document.title = "Cargando PDF...";
-    win.document.body.textContent = "Cargando PDF...";
-  } catch (_) {
-    /* about:blank 跨域限制时忽略 */
+  // 桌面壳（WebView2）不能 window.open：about:blank 会被交给 Windows
+  // ShellExecute，弹出“需要使用新应用打开此 about 链接”。桌面走隐藏 iframe。
+  const desktopShell =
+    Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || "");
+
+  // 浏览器里先同步打开空白页，保住用户手势，避免 await 后被浏览器拦弹窗
+  let win = null;
+  if (!desktopShell) {
+    win = window.open("about:blank", "_blank");
+    if (!win) {
+      showToast(
+        localize("Habilite las ventanas emergentes para imprimir."),
+        "error",
+      );
+      return;
+    }
+    try {
+      win.document.title = "Cargando PDF...";
+      win.document.body.textContent = "Cargando PDF...";
+    } catch (_) {
+      /* about:blank 跨域限制时忽略 */
+    }
   }
 
   isPrintingA4.value = true;
@@ -2230,6 +2509,29 @@ const printA4Pdf = async (record) => {
     }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
+
+    if (desktopShell) {
+      // 隐藏 iframe 渲染 PDF，直接调打印，不经过系统壳
+      const frame = document.createElement("iframe");
+      frame.style.cssText =
+        "position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;border:0";
+      frame.src = url;
+      document.body.appendChild(frame);
+      setTimeout(() => {
+        try {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+        } catch (_) {
+          /* 打印被拒时保留 iframe 让用户手动处理 */
+        }
+        setTimeout(() => {
+          frame.remove();
+          URL.revokeObjectURL(url);
+        }, 120000);
+      }, 1200);
+      return;
+    }
+
     if (win.closed) {
       URL.revokeObjectURL(url);
       return;
@@ -2672,6 +2974,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       quantity,
       price: Math.round(Number(i.price) * 10000) / 10000,
       unit_code: i.unit_code || "base",
+      price_tier: i.price_tier || null,
     };
   });
 
@@ -2843,6 +3146,13 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
         ? formatApiError(errorData, res.status)
         : tExt.value.toastCheckoutError;
 
+      // 没开班：不能卖。直接把“开箱点钞”弹窗推出来，收银员填完期初再点一次。
+      if (res.status === 409 && /abrir la caja/i.test(errMsg)) {
+        shiftReportModalVisible.value = true;
+        showToast(localize("Abra la caja y cuente el fondo inicial antes de vender"), "warning");
+        return;
+      }
+
       // 低于成本价授权失败时保留/重开授权弹窗，避免收银员看不到失败原因。
       if (
         res.status === 403 &&
@@ -2990,6 +3300,14 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
           : `${checkoutSuccessToast.value} ${documentNo}`,
         "success",
       );
+    }
+
+    // 客显：先亮「谢谢 + 找零」，再清空购物车（清空会触发一次空购物车推送）
+    if (!fiscalIssueFailed) {
+      celebrateOnDisplay({
+        changeUsd,
+        changeBs: Math.round(changeUsd * Number(props.bcvRate || 0) * 100) / 100,
+      });
     }
 
     // ============ 核心：结账成功后的终极清空逻辑 ============

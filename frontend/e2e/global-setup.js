@@ -47,7 +47,20 @@ if (!ADMIN_PASS) throw new Error('❌ 缺少环境变量 PW_ADMIN_PASS，拒绝�
   if (!token) throw new Error('[GlobalSetup] 登录成功但没拿到 token')
   console.log('[GlobalSetup] admin 登录成功')
 
-  // 3. 商品 TK-12345 用 import_parts upsert（可重入，stock 强制回 999）
+  // 3. 4.12.0 起所有收银写操作都要求本班次已点钞开班；
+  // E2E 直接调接口开一个 0 备用金班次，避免每个 POS 用例各自点开班。
+  const shiftRes = await fetch(`${API_BASE}/api/pos/shifts/open`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ opening_float_usd: 0, opening_float_bs: 0, notes: 'E2E global shift' })
+  })
+  if (!shiftRes.ok) {
+    throw new Error(`[GlobalSetup] 开班失败 HTTP ${shiftRes.status}: ${await shiftRes.text()}`)
+  }
+  const shiftBody = await shiftRes.json()
+  console.log(`[GlobalSetup] admin 班次已就绪 #${shiftBody.shift?.id ?? shiftBody.id ?? '?'}`)
+
+  // 4. 商品 TK-12345 用 import_parts upsert（可重入，stock 强制回 999）
   const csv = [
     'oem,name,brand,category,stock,price,cost_price,bin_location,cross_references',
     'TK-12345,TEST PART,GENERAL,未分类,999,77.00,50.00,A-1,'
@@ -70,7 +83,7 @@ if (!ADMIN_PASS) throw new Error('❌ 缺少环境变量 PW_ADMIN_PASS，拒绝�
     console.log('[GlobalSetup] 商品 TK-12345 已 upsert（stock=999）')
   }
 
-  // 4. 客户 elias（幂等：存在则跳过）
+  // 5. 客户 elias（幂等：存在则跳过）
   const checkRes = await fetch(`${API_BASE}/api/clients`, {
     headers: { 'Authorization': `Bearer ${token}` }
   })
@@ -97,7 +110,7 @@ if (!ADMIN_PASS) throw new Error('❌ 缺少环境变量 PW_ADMIN_PASS，拒绝�
     console.log('[GlobalSetup] 客户 elias 已创建')
   }
 
-    // 5. 批量生成入库流水（确保分页测试有 2 页以上数据）
+    // 6. 批量生成入库流水（确保分页测试有 2 页以上数据）
   console.log('⏳ [GlobalSetup] 正在生成分页测试流水...')
   
   // 先查询 TK-12345 的 part_id

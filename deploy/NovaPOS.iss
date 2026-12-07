@@ -1,23 +1,27 @@
-﻿; TOS ERP - Inno Setup Script
+﻿; NOVA POS - Inno Setup Script
 ; Compatible with Inno Setup 6.x and 7.x
 
-#define MyAppName "TOS ERP"
-#define MyAppVersion "4.11.1"
-#define MyAppPublisher "TOS Tech"
-#define MyAppExeName "TOSERP.exe"
+#define MyAppName "NOVA POS"
+#define MyAppVersion "4.12.0"
+#define MyAppPublisher "Elias Liang"
+#define MyAppContactEmail "l19928921314@gmail.com"
+#define MyAppExeName "NovaPOS.exe"
 #define PgInstallerName "postgresql-16.x-windows-x64.exe"
-#define PrintAgentPayload "..\dist\win\tos-print-agent-win64"
+#define PrintAgentPayload "..\dist\win\novapos-print-agent-win64"
 
 [Setup]
-AppId={{8B9D5F2C-4A3E-4B7D-9F1C-2E8A7D5F3B1C}
+AppId={{2C7A9E14-88B3-4F62-9D5A-6F1E3B7C4A21}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName=C:\TOS-ERP
+AppPublisherURL=mailto:{#MyAppContactEmail}
+AppSupportURL=mailto:{#MyAppContactEmail}
+AppUpdatesURL=mailto:{#MyAppContactEmail}
+DefaultDirName=C:\NovaPOS
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\build_setup
-OutputBaseFilename=TOSERP_Setup_{#MyAppVersion}
+OutputBaseFilename=NovaPOS_Setup_{#MyAppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -25,6 +29,10 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=..\frontend\public\brand\windows\nova-desktop.ico
+; 安装向导左侧竖图与小图（都是 2 倍尺寸，Inno 按 DPI 缩放）
+WizardImageFile=novapos-wizard.bmp
+WizardSmallImageFile=novapos-wizard-small.bmp
 DisableWelcomePage=no
 CloseApplications=yes
 RestartApplications=no
@@ -37,12 +45,13 @@ Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; Group
 Name: "printagent"; Description: "Instalar agente de impresión silenciosa (POS-80)"; GroupDescription: "Tareas adicionales:"; Flags: checkedonce
 
 [Files]
-Source: "..\dist\TOSERP\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\NovaPOS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: dontcopy noencryption
 Source: "..\scripts\get_machine_id.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "post_install.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "write_pgpass.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "get_lan_ip.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "verify_upgrade.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "backup_daily.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "install_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
@@ -50,6 +59,7 @@ Source: "uninstall_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "nssm_setup.md"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "nssm.exe"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "{#PrintAgentPayload}\*"; DestDir: "{app}\print-agent"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: printagent
+Source: "client-setup\*"; DestDir: "{app}\client-setup"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
 ; 覆盖升级前清掉旧版程序目录，避免 4.5.x 的 _internal/numpy 残留污染新版。
@@ -59,29 +69,32 @@ Type: filesandordirs; Name: "{app}\assets"
 Type: filesandordirs; Name: "{app}\scripts"
 Type: filesandordirs; Name: "{app}\deploy"
 Type: filesandordirs; Name: "{app}\print-agent"
-Type: files; Name: "{app}\TOSERP.exe"
+Type: filesandordirs; Name: "{app}\client-setup"
+Type: files; Name: "{app}\NovaPOS.exe"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{group}\TOS ERP Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Tasks: printagent
+Name: "{group}\NOVA POS Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Tasks: printagent
 
 [Run]
-; post_install.bat is executed from [Code] CurStepChanged(ssPostInstall)
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow"; Flags: runhidden runasoriginaluser nowait postinstall skipifsilent; Tasks: printagent
+; print-agent 的登录自启由这里装。过去是 runhidden + nowait + skipifsilent：
+; 脚本一失败，安装器照样显示"成功"，用户只会发现打印没反应。
+; 现在等它跑完、把过程写进 logs\print-agent-install.log，失败由 [Code] 在
+; 安装结束前弹窗点名，静默安装也同样执行。
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow -LogPath ""{app}\logs\print-agent-install.log"""; Flags: runasoriginaluser waituntilterminated postinstall; Tasks: printagent
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\uninstall-autostart.ps1"""; Flags: runhidden; RunOnceId: "StopPrintAgent"; Tasks: printagent
-Filename: "{app}\deploy\nssm.exe"; Parameters: "stop TOS-ERP-Backend"; Flags: runhidden; RunOnceId: "StopService"
-Filename: "{app}\deploy\nssm.exe"; Parameters: "remove TOS-ERP-Backend confirm"; Flags: runhidden; RunOnceId: "RemoveService"
-Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""TOS-ERP-8000"""; Flags: runhidden; RunOnceId: "RemoveFirewall"
-Filename: "schtasks"; Parameters: "/Delete /TN ""TOS-ERP-Backup"" /F"; Flags: runhidden; RunOnceId: "RemoveTask"
+Filename: "{app}\deploy\nssm.exe"; Parameters: "stop NovaPOS-Backend"; Flags: runhidden; RunOnceId: "StopService"
+Filename: "{app}\deploy\nssm.exe"; Parameters: "remove NovaPOS-Backend confirm"; Flags: runhidden; RunOnceId: "RemoveService"
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""NovaPOS-8000"""; Flags: runhidden; RunOnceId: "RemoveFirewall"
+Filename: "schtasks"; Parameters: "/Delete /TN ""NovaPOS-Backup"" /F"; Flags: runhidden; RunOnceId: "RemoveTask"
 
 [Code]
 var
   PgPasswordPage: TInputQueryWizardPage;
-  AdminPasswordPage: TInputQueryWizardPage;
   PgWasMissing: Boolean;
   PgBinDir: String;
   PgServiceName: String;
@@ -136,11 +149,6 @@ end;
 function GetPgPassword(Param: String): String;
 begin
   Result := PgPasswordPage.Values[0];
-end;
-
-function GetAdminPassword(Param: String): String;
-begin
-  Result := AdminPasswordPage.Values[0];
 end;
 
 function PgPassEscape(const Value: String): String;
@@ -220,19 +228,12 @@ begin
 
   PgPasswordPage := CreateInputQueryPage(wpSelectDir,
     'PostgreSQL Superuser Password',
-    'Access PostgreSQL to create the TOS ERP database',
+    'Access PostgreSQL to create the NOVA POS database',
     'If PostgreSQL 16 is not installed yet, the installer will install it automatically.' + #13#10 +
     'Set the postgres password that will be used for the new installation.' + #13#10 +
     'If PostgreSQL already exists, enter its existing postgres password.' + #13#10 + #13#10 +
-    'TOS ERP will use it to create a dedicated database. The business DB password is generated randomly.');
+    'NOVA POS will use it to create a dedicated database. The business DB password is generated randomly.');
   PgPasswordPage.Add('postgres password:', True);
-
-  AdminPasswordPage := CreateInputQueryPage(PgPasswordPage.ID,
-    'TOS ERP Administrator Password',
-    'Set admin login password',
-    'Set the administrator (admin) login password. Minimum 8 characters, recommend letters + digits.');
-  AdminPasswordPage.Add('Admin password:', True);
-  AdminPasswordPage.Add('Confirm password:', True);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -253,14 +254,6 @@ begin
         MsgBox(ErrorMessage, mbError, MB_OK);
         Result := False;
       end;
-    end;
-  end else if CurPageID = AdminPasswordPage.ID then begin
-    if Length(AdminPasswordPage.Values[0]) < 8 then begin
-      MsgBox('Admin password must be at least 8 characters.', mbError, MB_OK);
-      Result := False;
-    end else if AdminPasswordPage.Values[0] <> AdminPasswordPage.Values[1] then begin
-      MsgBox('The two passwords do not match.', mbError, MB_OK);
-      Result := False;
     end;
   end;
 end;
@@ -307,10 +300,10 @@ var
   ResultCode: Integer;
   StopScript: String;
 begin
-  Log('Stopping existing TOS ERP backend and print agent before file copy.');
-  Exec(ExpandConstant('{sys}\sc.exe'), 'stop TOS-ERP-Backend', '',
+  Log('Stopping existing NOVA POS backend and print agent before file copy.');
+  Exec(ExpandConstant('{sys}\sc.exe'), 'stop NovaPOS-Backend', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM TOSERP.exe', '',
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM NovaPOS.exe', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
   StopScript := ExpandConstant('{app}\print-agent\windows\stop-agent.ps1');
@@ -350,9 +343,10 @@ var
   Params: String;
 begin
   ResultCode := -1;
+  { 2nd arg (admin password) is intentionally empty: the customer sets the account in first-run Setup }
   Params := '/c ""' + ExpandConstant('{app}\deploy\post_install.bat') + '"' +
             ' "' + PgPasswordPage.Values[0] + '"' +
-            ' "' + AdminPasswordPage.Values[0] + '"' +
+            ' ""' +
             ' "' + ExpandConstant('{app}') + '"' +
             ' "' + PgBinDir + '"' +
             ' "' + PgServiceName + '" < nul"';
@@ -378,8 +372,60 @@ begin
   Result := String(Content);
 end;
 
+procedure ShowLanInfo;
+var
+  Lines: TArrayOfString;
+  IpText: String;
+begin
+  IpText := '';
+  if LoadStringsFromFile(ExpandConstant('{app}\instance\lan_info.txt'), Lines) and
+     (GetArrayLength(Lines) > 0) then
+    IpText := Lines[0];
+  if IpText = '' then
+    IpText := 'IP-DE-ESTA-PC';
+  MsgBox('NOVA POS quedo instalado.' + #13#10 + #13#10 +
+         'Esta computadora es el servidor de la tienda:' + #13#10 +
+         '  http://' + IpText + ':8000' + #13#10 + #13#10 +
+         'Para las demas cajas de la tienda:' + #13#10 +
+         '  1. En el router, reserve una IP fija (por MAC) para esta computadora. Es una sola vez.' + #13#10 +
+         '  2. En cada caja abra http://' + IpText + ':8000, vaya a Sistema y descargue el icono NOVA POS.' + #13#10 +
+         '  3. Sin red: copie por USB la carpeta client-setup que quedo en ' + ExpandConstant('{app}') + '.' + #13#10 + #13#10 +
+         'Sin la IP fija, las demas cajas dejan de conectar cuando el router cambia la IP.',
+         mbInformation, MB_OK);
+end;
+
+function PrintAgentInstallFailed: Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if not LoadStringsFromFile(ExpandConstant('{app}\logs\print-agent-install.log'), Lines) then
+    Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Pos('ERROR:', Lines[I]) > 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssDone then
+  begin
+    // [Run] 里那条 PowerShell 装的是登录自启。它失败时安装器本身不会失败，
+    // 所以这里必须主动查日志最后说一句，否则用户只会在第二天发现打印没反应。
+    if IsTaskSelected('printagent') and PrintAgentInstallFailed then
+      MsgBox('NOVA POS Print Agent no se pudo activar.' + #13#10 + #13#10 +
+             'La impresión directa no funcionará hasta resolverlo.' + #13#10 + #13#10 +
+             'Detalle en:' + #13#10 +
+             ExpandConstant('{app}') + '\logs\print-agent-install.log' + #13#10 + #13#10 +
+             'Para reintentar: menú Inicio -> NOVA POS Print Agent (probar).',
+             mbError, MB_OK);
+    Exit;
+  end;
+
   if CurStep <> ssPostInstall then
     Exit;
   if PgBinDir = '' then
@@ -400,4 +446,5 @@ begin
            mbError, MB_OK);
     RaiseException('post_install.bat failed');
   end;
+  ShowLanInfo;
 end;

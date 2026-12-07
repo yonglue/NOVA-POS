@@ -13,8 +13,18 @@ if not exist "%ISCC%" (
     exit /b 1
 )
 
+REM ---- 版本号唯一来源：app\__init__.py，避免脚本里再写死 ----
+set "APP_VERSION="
+for /f "tokens=3" %%v in ('findstr /r "^__version__" "%~dp0..\app\__init__.py"') do set "APP_VERSION=%%~v"
+if not defined APP_VERSION (
+    echo [ERROR] Cannot read __version__ from app\__init__.py
+    pause
+    exit /b 1
+)
+set "SETUP_FILE=NovaPOS_Setup_%APP_VERSION%.exe"
+
 echo ============================================================
-echo  TOS ERP - Building TOSERP_Setup.exe
+echo  NOVA POS - Building %SETUP_FILE%
 echo ============================================================
 
 if not exist "%~dp0nssm.exe" (
@@ -34,7 +44,7 @@ if not exist "%~dp0redist\postgresql-16.x-windows-x64.exe" (
     exit /b 1
 )
 
-if not exist "%~dp0..\dist\win\tos-print-agent-win64\node\node.exe" (
+if not exist "%~dp0..\dist\win\novapos-print-agent-win64\node\node.exe" (
     echo [INFO] Building print-agent payload...
     powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\packaging\build-print-agent.ps1"
     if errorlevel 1 (
@@ -46,7 +56,7 @@ if not exist "%~dp0..\dist\win\tos-print-agent-win64\node\node.exe" (
 
 cd /d "%~dp0"
 
-"%ISCC%" TOSERP.iss
+"%ISCC%" NovaPOS.iss
 
 if errorlevel 1 (
     echo.
@@ -58,7 +68,7 @@ if errorlevel 1 (
 echo.
 echo ============================================================
 echo  BUILD SUCCESSFUL
-echo  Output: ..\build_setup\TOSERP_Setup_4.11.1.exe
+echo  Output: ..\build_setup\%SETUP_FILE%
 echo ============================================================
 pause
 
@@ -69,7 +79,7 @@ if defined SIGNTOOL_CERT (
     if exist "%SIGNTOOL_CERT%" (
         signtool sign /fd sha256 /f "%SIGNTOOL_CERT%" /p "%SIGNTOOL_PASSWORD%" ^
             /tr http://timestamp.digicert.com /td sha256 ^
-            "..\build_setup\TOSERP_Setup_4.11.1.exe"
+            "..\build_setup\%SETUP_FILE%"
         if errorlevel 1 (
             echo [ERROR] Code signing failed.
             pause

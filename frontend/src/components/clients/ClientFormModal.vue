@@ -3,7 +3,7 @@
 <template>
   <BaseModal
     :visible="visible"
-    :title="mode === 'create' ? $tv('Nuevo Cliente') : $tv('Editar Cliente')"
+    :title="mode === 'create' ? $tv('Nuevo cliente') : $tv('Editar Cliente')"
     size="xl"
     body-class="p-0"
     @close="requestClose"
@@ -15,10 +15,10 @@
           {{ $tv('Identificación') }}
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
-          <BaseInput v-model="form.name" :label="t.clients.colName + ' *'" />
-          <BaseInput v-model="form.client_code" :label="$tv('Código Cliente')" />
-          <BaseInput v-model="form.store_name" :label="$tv('Tienda')" />
-          <BaseInput v-model="form.rif_or_cedula" :label="t.clients.colRif" />
+          <BaseInput v-model="form.name" :label="t.clients.colName + ' *'" :placeholder="$tv('Ej: María Pérez')" />
+          <BaseInput v-model="form.client_code" :label="$tv('Código Cliente')" :placeholder="$tv('Ej: CLI-001')" />
+          <BaseInput v-model="form.store_name" :label="$tv('Tienda')" :placeholder="$tv('Ej: Abastos El Sol')" />
+          <BaseInput v-model="form.rif_or_cedula" :label="t.clients.colRif" placeholder="J-12345678-9" />
         </div>
       </section>
 
@@ -28,12 +28,12 @@
           {{ $tv('Contacto') }}
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
-          <BaseInput v-model="form.phone" :label="t.clients.colPhone" />
+          <BaseInput v-model="form.phone" :label="t.clients.colPhone" placeholder="+58 412-0000000" />
           <div class="sm:col-span-2">
-            <BaseInput v-model="form.address" :label="t.clients.colAddress" />
+            <BaseInput v-model="form.address" :label="t.clients.colAddress" :placeholder="$tv('Calle / Sector / Ciudad')" />
           </div>
           <div class="sm:col-span-2">
-            <BaseInput v-model="form.notes" :label="$tv('Notas')" />
+            <BaseInput v-model="form.notes" :label="$tv('Notas')" :placeholder="$tv('Opcional')" />
           </div>
         </div>
       </section>
@@ -48,6 +48,7 @@
             v-model.number="form.credit_limit"
             type="number"
             :label="$tv('Límite de Crédito ($)')"
+            placeholder="0.00"
           />
           <BaseInput
             v-model.number="form.discount_percent"
@@ -68,8 +69,10 @@
             v-model="form.client_type"
             :label="t.clients.colType"
             :options="[
-              { label: $tv('Normal'), value: 'Regular' },
-              { label: $tv('Mayorista'), value: 'Mayorista' },
+              { label: $tv('Normal'), value: 'Normal' },
+              { label: $tv('Mayor 1'), value: 'Mayor 1' },
+              { label: $tv('Mayor 2'), value: 'Mayor 2' },
+              { label: $tv('Mayor 3'), value: 'Mayor 3' },
             ]"
           />
         </div>
@@ -113,7 +116,7 @@ const blank = () => ({
   name: "",
   client_code: "",
   store_name: "",
-  client_type: "Regular",
+  client_type: "Normal",
   phone: "",
   address: "",
   rif_or_cedula: "",
