@@ -219,7 +219,7 @@ const outboundReasons = [
   { value: "SUPPLIER_RETURN", label: "Devolución a proveedor" },
 ];
 const reasonOptions = computed(() => props.direction === "IN" ? inboundReasons : outboundReasons);
-const dialogTitle = computed(() => props.direction === "IN" ? localize("Carga masiva de inventario") : localize("Descarga masiva de inventario"));
+const dialogTitle = computed(() => props.direction === "IN" ? localize("Entrada por lote") : localize("Salida por lote"));
 const submitLabel = computed(() => props.direction === "IN" ? localize("Confirmar entrada") : localize("Confirmar salida"));
 
 const baseQuantity = (row) => {

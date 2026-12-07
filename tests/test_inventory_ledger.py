@@ -47,10 +47,11 @@ def test_manual_transaction_writes_part_id_and_balance(client, session):
     assert body["operator"] == "test_bot"
 
 
-def test_manual_transaction_balance_after_uses_updated_stock(
+def test_manual_transaction_balance_after_uses_locked_stock(
     client, session, monkeypatch
 ):
-    from sqlalchemy.sql.dml import Update
+    """锁行后必须重新读库：先加载的 ORM 对象不能拿旧库存覆盖并发变更。"""
+    from sqlalchemy.sql.selectable import Select
     from sqlmodel import select, update
     from app.models import InventoryTransaction, Product
 
@@ -64,8 +65,13 @@ def test_manual_transaction_balance_after_uses_updated_stock(
 
     def interleave_stock_out(statement, *args, **kwargs):
         nonlocal injected
-        if isinstance(statement, Update) and not injected:
+        if (
+            not injected
+            and isinstance(statement, Select)
+            and getattr(statement, "_for_update_arg", None) is not None
+        ):
             injected = True
+            # 模拟另一个事务在拿到行锁前先扣了 2 件；锁内必须读到 8。
             original_exec(
                 update(Product)
                 .where(Product.id == part.id)
@@ -201,3 +207,77 @@ def test_backfill_balance_after_reconciles_with_stock(tmp_path):
     balances = [row[1] for row in rows]
     assert balances == [10, 7], "台账结余应逐行回填：%s" % balances
     assert balances[-1] == stock, "最后一条流水必须与当前库存一致"
+
+
+def test_migration_backfills_inventory_kind(tmp_path):
+    """新列必须把历史流水按同一套业务规则回填，并建好筛选索引。"""
+    url = "sqlite:///%s" % (tmp_path / "kind.db")
+
+    res = _alembic(url, "upgrade", "e9f0a1b2c3d4")
+    assert res.returncode == 0, res.stderr[-3000:]
+
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        part_id = conn.execute(
+            text(
+                "INSERT INTO products "
+                "(oem, name, brand, category, stock, price, cost_price, "
+                "bin_location, image_url, cross_references, tax_rate, "
+                "min_stock, max_stock, taller_price, mayorista_price, barcode) "
+                "VALUES ('KIND-1', 'kind', 'GENERAL', 'General', 0, 0, 0, "
+                "'', '', '', 0.16, 0, 9999, 0, 0, NULL)"
+            )
+        ).lastrowid
+
+    cases = [
+        ("REFUND", "cliente", None, None, "refund"),
+        ("PURCHASE_RECEIVE", "Ingreso rápido móvil · Ana", None, None, "mobile_in"),
+        ("PURCHASE_RECEIVE", "Proveedor", None, None, "purchase"),
+        ("OUT", "cliente", None, "POS-1", "sale"),
+        ("OUT", "Ajuste de inventario · conteo", None, None, "adjust"),
+        ("IN", "Ajuste de inventario · conteo", None, None, "adjust"),
+        ("IN", "Manual", None, None, "in"),
+        ("OUT", "Manual", None, None, "out"),
+    ]
+
+    legacy = Table("inventorytransaction", MetaData(), autoload_with=engine)
+    with engine.begin() as conn:
+        for tx_type, counterparty, batch, reason, _ in cases:
+            conn.execute(
+                legacy.insert().values(
+                    part_id=part_id,
+                    part_oem="KIND-1",
+                    part_name="kind",
+                    type=tx_type,
+                    quantity=1,
+                    unit_price=1.0,
+                    total_amount=1.0,
+                    customer_or_supplier=counterparty,
+                    batch_no=batch,
+                    reason=reason,
+                    timestamp=datetime.now(),
+                )
+            )
+    engine.dispose()
+
+    res = _alembic(url, "upgrade", "head")
+    assert res.returncode == 0, res.stderr[-4000:]
+
+    engine = create_engine(url)
+    with engine.connect() as conn:
+        kinds = [
+            row[0]
+            for row in conn.execute(
+                text("SELECT kind FROM inventorytransaction ORDER BY id")
+            ).fetchall()
+        ]
+        indexes = {
+            row[1]
+            for row in conn.execute(
+                text("PRAGMA index_list('inventorytransaction')")
+            ).fetchall()
+        }
+    engine.dispose()
+
+    assert kinds == [case[4] for case in cases]
+    assert "ix_inventorytransaction_kind_timestamp" in indexes

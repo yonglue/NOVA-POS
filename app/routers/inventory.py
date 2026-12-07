@@ -3,7 +3,6 @@ import logging
 import math
 from uuid import uuid4
 from datetime import datetime, timezone
-from decimal import Decimal
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
@@ -22,6 +21,8 @@ from app.services.search import search_clauses
 from app.deps import Actor, RequirePermission
 from app.models import Product, InventoryTransaction
 from app.services.data_visibility import can_read_cost, serialize_products
+from app.services.inventory_kind import KIND_GROUPS, classify_inventory_kind
+from app.services.stock import StockLine, apply_stock_lines
 from app.i18n import t
 from app.services.audit import log_action
 
@@ -142,79 +143,35 @@ def create_batch_inventory_movement(
         if item.unit not in ("base", "packaging"):
             raise HTTPException(status_code=400, detail="unit must be base or packaging")
 
-    part_ids = {item.part_id for item in payload.items}
-    parts = session.exec(
-        select(Product)
-        .where(Product.id.in_(part_ids))
-        .with_for_update()
-    ).all()
-    parts_by_id = {part.id: part for part in parts}
-
-    missing_ids = part_ids - set(parts_by_id)
-    if missing_ids:
-        raise HTTPException(
-            status_code=400,
-            detail=f"unknown part_id(s): {', '.join(map(str, sorted(missing_ids)))}",
-        )
-
-    quantities_by_part: dict[int, int] = {}
-    for item in payload.items:
-        part = parts_by_id[item.part_id]
-        base_qty = item.quantity
-        if item.unit == "packaging":
-            if part.packaging_qty <= 0:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"invalid packaging quantity for part_id {item.part_id}",
-                )
-            base_qty *= part.packaging_qty
-        quantities_by_part[item.part_id] = (
-            quantities_by_part.get(item.part_id, 0) + base_qty
-        )
-
-    if payload.direction == "OUT":
-        insufficient = [
-            f"{part_id} (available {parts_by_id[part_id].stock}, requested {quantity})"
-            for part_id, quantity in quantities_by_part.items()
-            if parts_by_id[part_id].stock < quantity
-        ]
-        if insufficient:
-            raise HTTPException(
-                status_code=400,
-                detail=f"insufficient stock: {', '.join(insufficient)}",
-            )
-
     batch_no = f"INV-{uuid4().hex[:12].upper()}"
     reference = (payload.reference or "").strip()
+    reason = payload.reason.strip()
 
     try:
-        for item in payload.items:
-            part = parts_by_id[item.part_id]
-            base_qty = item.quantity
-            if item.unit == "packaging":
-                base_qty *= part.packaging_qty
-            delta = base_qty if payload.direction == "IN" else -base_qty
-            part.stock += delta
-            session.add(part)
-            session.add(
-                InventoryTransaction(
-                    part_id=part.id,
-                    part_oem=part.oem,
-                    part_name=part.name,
-                    type=payload.direction,
-                    quantity=base_qty,
-                    balance_after=part.stock,
+        # D1：库存变更、结余、流水、审计统一由 stock service 处理。
+        apply_stock_lines(
+            session,
+            actor=actor,
+            lines=[
+                StockLine(
+                    part_id=item.part_id,
+                    quantity=item.quantity,
+                    direction=payload.direction,
+                    unit=item.unit,
                     unit_price=item.unit_price,
-                    total_amount=base_qty * item.unit_price,
-                    customer_or_supplier=reference or payload.reason.strip(),
-                    operator=actor.username,
-                    authorized_by=payload.authorized_by,
+                    customer_or_supplier=reference or reason,
                     batch_no=batch_no,
-                    reason=payload.reason.strip(),
-                    timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
+                    reason=reason,
+                    authorized_by=payload.authorized_by,
+                    audit_label=(
+                        "Entrada por lote"
+                        if payload.direction == "IN"
+                        else "Salida por lote"
+                    ),
                 )
-            )
-
+                for item in payload.items
+            ],
+        )
         result = {
             "status": "success",
             "batch_no": batch_no,
@@ -334,7 +291,7 @@ def audit_inventory(
 
     changed_count = 0
     unchanged_count = 0
-    audit_logs = []
+    stock_lines: list[StockLine] = []
 
     for item in payload.items:
         part = parts_by_id[item.part_id]
@@ -344,31 +301,28 @@ def audit_inventory(
             unchanged_count += 1
             continue
 
-        part.stock = item.actual_stock
-        session.add(part)
-
-        tx_type = "IN" if diff > 0 else "OUT"
-        tx = InventoryTransaction(
-            part_id=part.id,
-            part_oem=part.oem,
-            part_name=part.name,
-            type=tx_type,
-            quantity=abs(diff),
-            balance_after=part.stock,
-            unit_price=part.cost_price or 0.0,
-            total_amount=abs(diff) * (part.cost_price or 0.0),
-            customer_or_supplier=f"Ajuste de inventario|{batch_no}|{operator}",
-            batch_no=batch_no,
-            operator=operator,
-            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
-        )
-        session.add(tx)
         changed_count += 1
-
         item_reason = (item.reason or "").strip() or batch_reason
-        audit_logs.append(
-            f"Ajuste de inventario (lote:{batch_no}): {part.name}(OEM:{part.oem}) "
-            f"stock anterior:{old_stock} -> real:{item.actual_stock}, motivo:{item_reason}"
+        stock_lines.append(
+            StockLine(
+                part_id=part.id,
+                target_stock=item.actual_stock,
+                expected_stock=item.expected_stock,
+                unit_price=part.cost_price or 0.0,
+                customer_or_supplier=f"Ajuste de inventario|{batch_no}|{operator}",
+                batch_no=batch_no,
+                reason=item_reason,
+                audit_label="Ajuste de inventario",
+            )
+        )
+
+    if stock_lines:
+        # D1：盘点只提交目标库存，差异方向、数量、结余和审计由 stock service 统一生成。
+        apply_stock_lines(
+            session,
+            actor=actor,
+            lines=stock_lines,
+            require_active=True,
         )
 
     result = {
@@ -393,14 +347,6 @@ def audit_inventory(
         action="STOCK_AUDIT",
         details=summary,
     )
-    for log_detail in audit_logs:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=actor.role,
-            action="UPDATE_STOCK",
-            details=log_detail,
-        )
     result, replayed = commit_idempotent(session, idem_key, "audit", payload, result)
     if replayed:
         return result
@@ -521,30 +467,16 @@ def mobile_stock_in(
 # 审计日志记的是"谁点了什么"，库存流水记的是"数量怎么变的"，两者不能互相顶替。
 # kind 在后端归一，前端不再靠猜 customer_or_supplier 的前缀。
 
-_KIND_GROUPS = {
-    "all": None,
-    "in": {"in", "purchase", "mobile_in"},
-    "out": {"sale", "out"},
-    "adjust": {"adjust"},
-    "refund": {"refund"},
-}
+_KIND_GROUPS = KIND_GROUPS
 
 
 def _tx_kind(tx: InventoryTransaction) -> str:
-    """把 type + 文本线索归一成业务类型，避免前端重复这套判断。"""
-    counterparty = (tx.customer_or_supplier or "").strip()
-    batch = (tx.batch_no or "").strip()
-    if tx.type == "REFUND":
-        return "refund"
-    if tx.type == "PURCHASE_RECEIVE":
-        return "mobile_in" if counterparty.startswith("Ingreso rápido móvil") else "purchase"
-    if counterparty.startswith("Ajuste de inventario") or batch.startswith("AUDIT-"):
-        return "adjust"
-    if tx.type == "OUT" and (tx.reason or "").startswith("POS"):
-        return "sale"
-    if tx.type == "IN":
-        return "in"
-    return "out"
+    """优先读落库列；历史空值按同一套规则回退。"""
+    if tx.kind:
+        return tx.kind
+    return classify_inventory_kind(
+        tx.type, tx.customer_or_supplier, tx.batch_no, tx.reason
+    )
 
 
 def _tx_counterparty(tx: InventoryTransaction) -> str:
@@ -576,9 +508,21 @@ def list_inventory_transactions(
 
     clauses = []
     if start_date:
-        clauses.append(InventoryTransaction.timestamp >= start_date)
+        try:
+            clauses.append(
+                InventoryTransaction.timestamp
+                >= datetime.strptime(start_date, "%Y-%m-%d")
+            )
+        except ValueError:
+            raise HTTPException(status_code=400, detail="start_date must be YYYY-MM-DD")
     if end_date:
-        clauses.append(InventoryTransaction.timestamp <= f"{end_date} 23:59:59")
+        try:
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(
+                hour=23, minute=59, second=59
+            )
+        except ValueError:
+            raise HTTPException(status_code=400, detail="end_date must be YYYY-MM-DD")
+        clauses.append(InventoryTransaction.timestamp <= end_dt)
     if part_id:
         clauses.append(InventoryTransaction.part_id == part_id)
     if kind and kind != "all":
@@ -611,18 +555,25 @@ def list_inventory_transactions(
             )
 
     stmt = select(InventoryTransaction)
+    count_stmt = select(func.count()).select_from(InventoryTransaction)
     if clauses:
         stmt = stmt.where(*clauses)
-    rows = list(session.exec(stmt.order_by(InventoryTransaction.timestamp.desc(), InventoryTransaction.id.desc())).all())
-
-    # kind 在 Python 侧归一，所以分组筛选也只能在内存里做。
-    # 单表流水量级在十万级；带日期区间后通常只有几千行，够用。
-    # 若以后数据量再大，应把 kind 落成数据库列并加索引，而不是继续在内存筛。
+        count_stmt = count_stmt.where(*clauses)
     if wanted is not None:
-        rows = [row for row in rows if _tx_kind(row) in wanted]
+        stmt = stmt.where(InventoryTransaction.kind.in_(tuple(wanted)))
+        count_stmt = count_stmt.where(InventoryTransaction.kind.in_(tuple(wanted)))
 
-    total = len(rows)
-    page = rows[offset: offset + limit]
+    total = int(session.exec(count_stmt).one())
+    page = list(
+        session.exec(
+            stmt.order_by(
+                InventoryTransaction.timestamp.desc(),
+                InventoryTransaction.id.desc(),
+            )
+            .offset(offset)
+            .limit(limit)
+        ).all()
+    )
     show_cost = can_read_cost(actor)
 
     items = []

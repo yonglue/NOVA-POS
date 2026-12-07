@@ -63,6 +63,10 @@
           {{ tExt.batchDelete }} ({{ selectedIds.length }})
         </AppButton>
 
+        <AppButton v-if="hasPermission('parts:stock_adjust')" variant="secondary" size="md" :icon="ArrowLeftRight" @click="$emit('open-tx-modal')">
+          {{ $tv("Nuevo movimiento") }}
+        </AppButton>
+
         <AppButton variant="secondary" size="md" :icon="Download" @click="openExportDialog()">
           {{ tExt.exportData }}
         </AppButton>
@@ -365,7 +369,7 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, ArrowLeftRight } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -377,7 +381,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-  "update:dirty", "open-add-modal", "open-gallery", "delete-part", "refresh-data", "open-audit"
+  "update:dirty", "open-add-modal", "open-tx-modal", "open-gallery", "delete-part", "refresh-data", "open-audit"
 ]);
 
 const { t } = useI18n();

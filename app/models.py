@@ -10,6 +10,8 @@ from sqlalchemy import event, Index, Numeric, text, UniqueConstraint, DateTime
 from sqlalchemy.orm import Session as SASession
 from sqlmodel import Field, Relationship, SQLModel, Column, Text
 
+from app.services.inventory_kind import classify_inventory_kind
+
 # 细粒度权限定义
 # procurement:manage / parts:manage 保留为兼容旧账号的总括权限；
 # 新界面按动作授权，总括权限仅作为历史兼容，不再作为岗位模板。
@@ -127,6 +129,7 @@ class InventoryTransaction(SQLModel, table=True):
     part_oem: str = Field(index=True) # 保留兼容老数据
     part_name: str
     type: str
+    kind: Optional[str] = Field(default=None, max_length=24)  # 归一后的业务类型，供 SQL 筛选
     quantity: int
     balance_after: Optional[int] = Field(default=None) # 🌟 新增：操作后的库存结余
     unit_price: float
@@ -140,6 +143,18 @@ class InventoryTransaction(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         index=True,
     )
+
+
+@event.listens_for(InventoryTransaction, "before_insert")
+def _fill_inventory_transaction_kind(mapper, connection, target):
+    """所有流水写入点都必须带 kind，避免 POS/采购等旁路漏填。"""
+    if not target.kind:
+        target.kind = classify_inventory_kind(
+            target.type,
+            target.customer_or_supplier,
+            target.batch_no,
+            target.reason,
+        )
 
 
 # ══════════════════════════ 客户与挂账 ══════════════════════════

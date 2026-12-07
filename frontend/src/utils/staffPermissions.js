@@ -140,6 +140,7 @@ export const LEGACY_PERMISSION_EXPANSIONS = Object.freeze({
     "procurement:suppliers",
   ],
   "parts:manage": ["parts:stock_adjust"],
+  "transactions:history": ["parts:view"],
   "settings:manage": ["settings:rate_manage"],
   "clients:manage": ["clients:pii"],
 });

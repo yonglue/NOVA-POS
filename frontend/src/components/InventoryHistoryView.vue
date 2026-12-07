@@ -25,12 +25,20 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2 text-[11px] text-muted">
-          <ArrowDownLeft :size="13" class="text-success" />
-          <span>{{ $tv("Entrada") }}</span>
-          <span class="mx-1 text-muted/50">·</span>
-          <ArrowUpRight :size="13" class="text-danger" />
-          <span>{{ $tv("Salida") }}</span>
+        <div class="flex flex-wrap items-center justify-end gap-3 text-[11px] text-muted">
+          <div class="flex items-center gap-2">
+            <ArrowDownLeft :size="13" class="text-success" />
+            <span>{{ $tv("Entrada") }}</span>
+            <span class="mx-1 text-muted/50">·</span>
+            <ArrowUpRight :size="13" class="text-danger" />
+            <span>{{ $tv("Salida") }}</span>
+          </div>
+          <AppButton v-if="canViewCost" variant="secondary" size="sm" :icon="Download" @click="exportDialogVisible = true">
+            {{ $tv("Exportar Excel") }}
+          </AppButton>
+          <AppButton v-if="canAdjustStock" variant="primary" size="sm" :icon="Plus" @click="emit('open-tx-modal')">
+            {{ $tv("Nuevo movimiento") }}
+          </AppButton>
         </div>
       </div>
 
@@ -72,6 +80,10 @@
 
         <template #cell-balance_after="{ row }">
           <span class="font-mono text-secondary">{{ row.balance_after ?? "—" }}</span>
+        </template>
+
+        <template #cell-batch_no="{ row }">
+          <span class="font-mono text-[11px] text-secondary">{{ row.batch_no || "—" }}</span>
         </template>
 
         <template #cell-unit_price="{ row }">
@@ -148,17 +160,54 @@
           {{ $tv("Los costos no están visibles para tu usuario.") }}
         </p>
       </div>
+
+      <template #footer>
+        <div class="flex w-full justify-end">
+          <AppButton
+            v-if="canVoid"
+            variant="danger"
+            size="sm"
+            :icon="Trash2"
+            :loading="voiding"
+            @click="askVoid"
+          >
+            {{ $tv("Anular") }}
+          </AppButton>
+        </div>
+      </template>
     </BaseModal>
+
+    <ConfirmDialog
+      write-action
+      :visible="voidDialogVisible"
+      :title="$tv('Anular')"
+      :message="$tv('¿Anular este movimiento? El stock se revertirá y quedará una contrapartida en el historial.')"
+      :cancel-text="$tv('Cancelar')"
+      :confirm-text="$tv('Anular')"
+      :is-danger="true"
+      @cancel="voidDialogVisible = false"
+      @confirm="confirmVoid"
+    />
+
+    <ExportDialog
+      :visible="exportDialogVisible"
+      :default-lang="exportLang"
+      default-format="xlsx"
+      @cancel="exportDialogVisible = false"
+      @confirm="confirmExport"
+    />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
-import { ArrowDownLeft, ArrowUpRight, History } from "lucide-vue-next";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { ArrowDownLeft, ArrowUpRight, Download, History, Plus, Trash2 } from "lucide-vue-next";
 
-import { localizeTemplate } from "../composables/useI18n";
+import { getLanguage, localizeTemplate } from "../composables/useI18n";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
+import { useExports } from "../composables/useExports";
+import { usePermissions } from "../composables/usePermissions";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -167,6 +216,13 @@ import BasePagination from "./ui/BasePagination.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import ExportDialog from "./ui/ExportDialog.vue";
+
+const emit = defineEmits(["open-tx-modal"]);
+const { hasPermission } = usePermissions();
+const { exportTransactionsExcel } = useExports();
+const canAdjustStock = computed(() => hasPermission("parts:stock_adjust"));
 
 const rows = ref([]);
 const total = ref(0);
@@ -181,6 +237,29 @@ const currentPage = ref(1);
 const pageSize = 50;
 const detailVisible = ref(false);
 const currentRow = ref(null);
+const exportDialogVisible = ref(false);
+const exportLang = computed(() => getLanguage());
+const voidDialogVisible = ref(false);
+const voiding = ref(false);
+
+const canVoid = computed(() => {
+  const row = currentRow.value;
+  if (!row || !canAdjustStock.value) return false;
+  if (!["in", "out"].includes(row.kind)) return false;
+  // 只允许手工流水；批量、盘点、导入、商品编辑和反向流水都走各自单据流程。
+  // D1 起手工流水也带 MANUAL- 批次号，仍可 Anular。
+  if (row.batch_no && !String(row.batch_no).startsWith("MANUAL-")) return false;
+  const counterparty = String(row.counterparty || "").trim();
+  const systemPrefixes = [
+    "Ajuste de inventario",
+    "Edición de producto",
+    "Importación",
+    "Carga inicial",
+    "REVERSAL",
+    "Ingreso rápido móvil",
+  ];
+  return !systemPrefixes.some((prefix) => counterparty.startsWith(prefix));
+});
 
 const kindOptions = computed(() => [
   { value: "all", label: localizeTemplate("Todos") },
@@ -228,6 +307,7 @@ const historyColumns = computed(() => {
     );
   }
   cols.push(
+    { key: "batch_no", label: localizeTemplate("Lote") },
     { key: "counterparty", label: localizeTemplate("Contraparte") },
     { key: "operator", label: localizeTemplate("Operador") },
     { key: "detail", label: "", align: "right" },
@@ -286,6 +366,49 @@ const openDetail = (row) => {
   detailVisible.value = true;
 };
 
+const askVoid = () => {
+  if (canVoid.value) voidDialogVisible.value = true;
+};
+
+const confirmVoid = async () => {
+  const row = currentRow.value;
+  if (!row) return;
+  voiding.value = true;
+  errorMessage.value = "";
+  try {
+    const response = await apiFetch(`/api/transactions/${row.id}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) throw new Error(await readApiError(response));
+    voidDialogVisible.value = false;
+    detailVisible.value = false;
+    await fetchRows();
+  } catch (error) {
+    voidDialogVisible.value = false;
+    errorMessage.value = `${localizeTemplate("No se pudo anular el movimiento")}: ${error.message}`;
+  } finally {
+    voiding.value = false;
+  }
+};
+
+const confirmExport = async ({ lang, format }) => {
+  exportDialogVisible.value = false;
+  await exportTransactionsExcel({
+    lang,
+    format,
+    q: searchQuery.value.trim() || undefined,
+    kind: selectedKind.value !== "all" ? selectedKind.value : undefined,
+    startDate: historyStart.value || undefined,
+    endDate: historyEnd.value || undefined,
+  });
+};
+
 watch(selectedKind, onFilterChange);
-onMounted(fetchRows);
+onMounted(() => {
+  fetchRows();
+  window.addEventListener("erp:inventory-changed", fetchRows);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("erp:inventory-changed", fetchRows);
+});
 </script>

@@ -127,3 +127,18 @@ def test_cost_fields_follow_cost_permission(client: TestClient, session: Session
     payload = client.get("/api/inventory/transactions").json()
     assert payload["can_view_cost"] is True
     assert payload["items"][0]["unit_price"] == 6.5
+
+
+def test_anular_rejects_batch_or_audit_movements(client: TestClient, session: Session):
+    part = _make_part(session, "KDX-005", 10)
+    audit = _tx(
+        session,
+        part,
+        type="OUT",
+        counterparty="Ajuste de inventario|AUDIT-1|admin",
+        batch_no="AUDIT-1",
+        quantity=1,
+    )
+
+    response = client.delete(f"/api/transactions/{audit.id}")
+    assert response.status_code == 400, response.text

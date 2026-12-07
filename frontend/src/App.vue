@@ -412,6 +412,14 @@
 
       <div class="p-6">
         <form @submit.prevent="handleAddTx" class="space-y-4">
+          <BaseSelect
+            v-model="newTx.type"
+            :label="$tv('Tipo')"
+            :options="[
+              { value: 'OUT', label: $tv('Salida de mercancía') },
+              { value: 'IN', label: $tv('Entrada de mercancía') },
+            ]"
+          />
           <BaseInput
             v-model="newTx.part_oem"
             :label="tExt.labelOemNo"

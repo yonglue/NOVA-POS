@@ -198,3 +198,75 @@ def test_concurrent_same_request_id_batch_movement_applies_once(
 
     with Session(concurrent_engine) as s:
         assert s.get(Product, pid).stock == 3
+
+
+def test_concurrent_batch_out_single_winner(concurrent_engine, concurrent_client):
+    """库存 1，5 个并发出库批次只能成功 1 个，库存不得为负。"""
+    with Session(concurrent_engine) as s:
+        part = Product(
+            oem="CONC-BATCH-OUT",
+            name="并发批次出库件",
+            brand="GENERAL",
+            stock=1,
+            price=10.0,
+            tax_rate=0.0,
+        )
+        s.add(part)
+        s.commit()
+        pid = part.id
+
+    body = {
+        "direction": "OUT",
+        "reason": "DAMAGE",
+        "items": [{"part_id": pid, "quantity": 1, "unit_price": 1.0}],
+    }
+
+    def call():
+        r = concurrent_client.post("/api/inventory/batch-movements", json=body)
+        return ("OK", r.status_code)
+
+    results = run_concurrently(call, n=5)
+    codes = [r[1] for r in results if r]
+    assert codes.count(200) == 1, f"codes={codes}"
+    assert codes.count(400) == 4, f"codes={codes}"
+
+    with Session(concurrent_engine) as s:
+        assert s.get(Product, pid).stock == 0
+
+
+def test_concurrent_audit_single_winner(concurrent_engine, concurrent_client):
+    """库存 1，两个盘点同时把实际库存改成 0，只能有一个成功。"""
+    with Session(concurrent_engine) as s:
+        part = Product(
+            oem="CONC-AUDIT",
+            name="并发盘点件",
+            brand="GENERAL",
+            stock=1,
+            price=10.0,
+            cost_price=1.0,
+            tax_rate=0.0,
+        )
+        s.add(part)
+        s.commit()
+        pid = part.id
+
+    bodies = [
+        {
+            "items": [{"part_id": pid, "expected_stock": 1, "actual_stock": 0}],
+            "reason": "Conteo concurrente",
+            "request_id": f"audit-concurrent-{i}",
+        }
+        for i in range(2)
+    ]
+
+    def call():
+        r = concurrent_client.post("/api/inventory/audit", json=bodies.pop())
+        return ("OK", r.status_code)
+
+    results = run_concurrently(call, n=2)
+    codes = [r[1] for r in results if r]
+    assert codes.count(200) == 1, f"codes={codes}"
+    assert codes.count(409) == 1, f"codes={codes}"
+
+    with Session(concurrent_engine) as s:
+        assert s.get(Product, pid).stock == 0

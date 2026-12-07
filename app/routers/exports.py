@@ -23,6 +23,7 @@ from app.services.export_builder import build_export, summary_labels, normalize_
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.inventory_kind import KIND_GROUPS
 from app.services.search import search_clauses
 
 router = APIRouter(tags=["导入导出"])
@@ -119,6 +120,7 @@ def export_financial_report(
 def export_transactions_excel(
     q: Optional[str] = None,
     tx_type: Optional[str] = None,
+    kind: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     min_amount: Optional[float] = None,
@@ -139,6 +141,15 @@ def export_transactions_excel(
         base = base.where(InventoryTransaction.type.in_(["IN", "PURCHASE_RECEIVE"]))
     elif tx_type == "OUT":
         base = base.where(InventoryTransaction.type.notin_(["IN", "PURCHASE_RECEIVE"]))
+
+    if kind and kind != "all":
+        wanted = KIND_GROUPS.get(kind)
+        if wanted is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Tipo de movimiento inválido: {kind}",
+            )
+        base = base.where(InventoryTransaction.kind.in_(tuple(wanted)))
 
     if q:
         clean_q = re.sub(r"[^A-Z0-9]", "", q.upper())

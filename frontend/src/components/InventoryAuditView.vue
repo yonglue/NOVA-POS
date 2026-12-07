@@ -2,6 +2,13 @@
 <template>
   <!-- 复刻 Ajustes de Precios 的外层容器 -->
   <div class="w-full min-w-0 space-y-6 relative">
+
+    <div data-testid="inventory-audit-count-only" class="rounded-xl border border-line bg-surface px-4 py-3">
+      <h3 class="text-sm font-black text-primary">{{ $tv("Solo conteo") }}</h3>
+      <p class="mt-0.5 text-[11px] text-muted">
+        {{ $tv("El stock se ajusta al valor real contado. Para sumar o restar libremente, use Entradas y salidas > Individual.") }}
+      </p>
+    </div>
     
     <!-- 纯表格区域 -->
     <div class="bg-surface rounded-xl border border-line shadow-xs overflow-x-auto">

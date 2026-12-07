@@ -67,6 +67,10 @@ def test_legacy_umbrella_permissions_keep_working():
     legacy_settings = actor(["settings:manage"])
     assert _has_permission(legacy_settings, "settings:rate_manage") is True
 
+    # 流水历史并入库存后，只给旧流水权限的账号仍要能进库存页读历史。
+    legacy_history = actor(["transactions:history"])
+    assert _has_permission(legacy_history, "parts:view") is True
+
 
 def test_users_manage_no_longer_implies_audit_view():
     actor_with_users = actor(["users:manage"])

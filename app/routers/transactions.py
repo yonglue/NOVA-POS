@@ -1,10 +1,10 @@
 """库存出入库流水：列表 / 新增（联动库存）/ 删除（回滚库存）。"""
 
-from typing import List, Optional
+from typing import Optional
 from datetime import datetime, timezone
-from decimal import Decimal, ROUND_HALF_UP
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Header
 from app.i18n import t
 from pydantic import BaseModel, Field
 import re
@@ -15,6 +15,8 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission, can_view_cost # 🌟 引入细粒度权限
 from app.models import Product, InventoryTransaction
 from app.services.audit import log_action
+from app.services.inventory_kind import classify_inventory_kind
+from app.services.stock import StockLine, apply_stock_lines
 from app.services.idempotency import (
     commit_idempotent,
     operation_key,
@@ -65,7 +67,7 @@ def get_transactions(
     category: Optional[str] = None,
     max_amount: Optional[float] = None,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("transactions:history")),
+    actor: Actor = Depends(RequirePermission("parts:view")),
 ):
     if not can_view_cost(actor) and (min_amount is not None or max_amount is not None):
         raise HTTPException(
@@ -166,6 +168,7 @@ def create_transaction(
     payload: ManualTransactionPayload, # 🌟 改为接收自定义载荷
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
     session: Session = Depends(get_session),
+    x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
 ):
     # 🌟 校验类型合法性
     if payload.type not in ("IN", "OUT"):
@@ -174,82 +177,49 @@ def create_transaction(
         raise HTTPException(status_code=400, detail=t("TX_QTY_POSITIVE"))
 
     # 幂等：双击/网络重试同一 request_id 只落一条流水（审计批次2 G3）。
-    idem_key = operation_key("manual_transaction", payload.request_id)
+    idem_key = operation_key("manual_transaction", payload.request_id or x_request_id)
     replayed = replay_or_conflict(session, idem_key, "manual_transaction", payload)
     if replayed is not None:
         return replayed
 
     part = _resolve_part_by_oem(session, payload.part_oem)
 
-    if payload.type == "IN":
-        # 原子自增，按主键精确命中一行
-        changed = session.exec(
-            update(Product)
-            .where(Product.id == part.id)
-            .values(stock=Product.stock + payload.quantity)
+    try:
+        # D1：锁行、负库存校验、结余、流水与审计统一交给 stock service。
+        applied = apply_stock_lines(
+            session,
+            actor=actor,
+            lines=[
+                StockLine(
+                    part_id=part.id,
+                    quantity=payload.quantity,
+                    direction=payload.type,
+                    unit_price=payload.unit_price,
+                    customer_or_supplier=payload.customer_or_supplier or "",
+                    batch_no=f"MANUAL-{uuid4().hex[:12].upper()}",
+                    audit_label="Movimiento manual",
+                )
+            ],
         )
-        if changed.rowcount != 1:
-            session.rollback()
-            raise HTTPException(status_code=409, detail=t("TX_PART_CHANGED"))
-    elif payload.type == "OUT":
-        # 原子条件扣减：并发时只有一个能扣成功，避免超卖
-        changed = session.exec(
-            update(Product)
-            .where(Product.id == part.id, Product.stock >= payload.quantity)
-            .values(stock=Product.stock - payload.quantity)
-        )
-        if changed.rowcount != 1:
-            session.rollback()
-            raise HTTPException(status_code=400, detail=t("TX_STOCK_INSUFFICIENT"))
+        new_tx = applied.transactions[0]
 
-    session.refresh(part)
-    new_stock = part.stock
-
-    # 🌟 精度保护：使用 Decimal 计算流水总额，并组装数据库模型
-    d_price = Decimal(str(payload.unit_price))
-    d_qty = Decimal(str(payload.quantity))
-    calculated_total = float((d_price * d_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
-    
-    new_tx = InventoryTransaction(
-        # 手工调库也要写 part_id 和结余，否则台账与库存对不上
-        part_id=part.id,
-        type=payload.type,
-        part_oem=payload.part_oem,
-        part_name=payload.part_name,
-        quantity=payload.quantity,
-        balance_after=new_stock,
-        unit_price=payload.unit_price,
-        total_amount=calculated_total,
-        customer_or_supplier=payload.customer_or_supplier,
-        operator=actor.username,
-        timestamp=datetime.now(timezone.utc).replace(tzinfo=None) # 明确 UTC，与模型默认同口径
-    )
-    
-    session.add(new_tx)
-    session.flush()
-
-    log_action(
-        session=session,
-        username=actor.username,
-        role=actor.role,
-        action="UPDATE_STOCK",
-        details=(
-            f"Movimiento de inventario por transacción: {part.name} (Código: {new_tx.part_oem}), "
-            f"stock nuevo: {new_stock} "
-            f"(tipo: {new_tx.type}, cantidad: {new_tx.quantity})"
-        ),
-    )
-    if idem_key:
-        result, replayed = commit_idempotent(
-            session, idem_key, "manual_transaction", payload,
-            {"status": "success", "id": new_tx.id},
-        )
-        if replayed:
-            return result
-    else:
-        session.commit()
-    session.refresh(new_tx)
-    return new_tx
+        if idem_key:
+            result, replayed = commit_idempotent(
+                session, idem_key, "manual_transaction", payload,
+                {"status": "success", "id": new_tx.id},
+            )
+            if replayed:
+                return result
+        else:
+            session.commit()
+        session.refresh(new_tx)
+        return new_tx
+    except HTTPException:
+        session.rollback()
+        raise
+    except Exception:
+        session.rollback()
+        raise
 
 
 # 🌟 加锁：必须拥有管理库存的权限（流水删除是非常敏感的操作）
@@ -264,6 +234,32 @@ def delete_transaction(
         raise HTTPException(status_code=404, detail=t("TX_NOT_FOUND"))
 
     if tx.type not in ("IN", "OUT"):
+        raise HTTPException(
+            status_code=400,
+            detail=t("TX_DELETE_ONLY_MANUAL"),
+        )
+
+    # 只有真正的手工流水可 Anular。盘点/批量/导入/商品编辑都有各自单据，
+    # 单行反冲会把批次拆散；反向流水也不能再反向，避免无尽链条。
+    kind = tx.kind or classify_inventory_kind(
+        tx.type, tx.customer_or_supplier, tx.batch_no, tx.reason
+    )
+    system_prefixes = (
+        "Ajuste de inventario",
+        "Edición de producto",
+        "Importación",
+        "Carga inicial",
+        "REVERSAL",
+        "Ingreso rápido móvil",
+    )
+    counterparty = (tx.customer_or_supplier or "").strip()
+    batch_no = (tx.batch_no or "").strip()
+    # D1 起手工流水也带 MANUAL- 批次号；其他批次仍只能走各自单据流程。
+    if (
+        kind not in ("in", "out")
+        or (batch_no and not batch_no.startswith("MANUAL-"))
+        or counterparty.startswith(system_prefixes)
+    ):
         raise HTTPException(
             status_code=400,
             detail=t("TX_DELETE_ONLY_MANUAL"),
