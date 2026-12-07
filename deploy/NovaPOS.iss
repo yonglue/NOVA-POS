@@ -560,8 +560,8 @@ begin
     // 在这里说明白比让收银员第二天自己发现要好。
     if IsTaskSelected('printagent') and (GetDoctorIssues <> '') then
       MsgBox('La impresión todavía no está lista.' + #13#10 + #13#10 +
-             GetDoctorIssues +
-             #13#10 + 'Detalle completo: ' + ExpandConstant('{app}') + '\logs\print-agent-doctor.log' + #13#10 + #13#10 +
+             GetDoctorIssues + #13#10 +
+             'Detalle completo: ' + ExpandConstant('{app}') + '\logs\print-agent-doctor.log' + #13#10 + #13#10 +
              'Si esta PC imprime a través de otra, verifique que la PC con la impresora' + #13#10 +
              'esté encendida y con el puerto 9100 permitido en el firewall.',
              mbError, MB_OK);
