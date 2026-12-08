@@ -1,14 +1,34 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-07
+最后核对：2026-12-08
 
 ## 当前版本
 - 后端 `4.12.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.3`
-- Alembic HEAD `ab12cd34ef56`，共 95 个迁移
+- Alembic HEAD `a9b8c7d6e5f4`，共 96 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-08（SENIAT 税务账本 PR1 + PR2-A / PR3-A 服务骨架）
+
+- **范围**：数据层 + 服务层骨架，不接 API / UI / 导出；`4.12.3` 版本号保留。
+- **新增表**：`tax_profile`、`tax_book_run`、`tax_book_entry`、`tax_withholding_record`。账本行用 `run_id + source_type + source_id` 唯一键，不再用多态 `doc_id`；头表带期间、版本、锁版和合计字段。
+- **补字段**：`Client.tax_agent_type / spe_valid_until`；`FiscalDocument.client_tax_agent_type / retencion_* / additional_iva_* / invoice_channel`；`PurchaseOrder.supplier_*_snapshot / retencion_*`。
+- **迁移**：`a9b8c7d6e5f4`（第 96 个）。SQLite 空库 `upgrade` / `downgrade` 往返通过；本地 PostgreSQL 已升级，`alembic check` 无漂移。
+- **PR2-A 服务层**：新增 `app/services/tax_book_service.py`，实现 `resolve_period`（自然月 / 双周，首期锚定 `tax_start_date`）、`tax_profile` 读写（SPE 显式时强制双周，未确认不填默认频率）、期间对齐校验、run 创建 / 重复草稿拦截 / 锁版 / 重出、销售与采购快照、余额校验、空期标记、`run_hash`；重出会生成新版本并重新取当前源数据。服务层不 commit，事务由调用方控制。
+- **PR3-A 非代扣骨架**：空期锁版写 `NO_HUBO_ACTIVIDAD`；`collect_voided_sales_documents` 输出内部 `Anuladas` 清单（票号、控制号、原因、金额），`VOIDED` 不进合计；贷项以负数行进入，`row_flags` 标 `CREDIT_NOTE` 与 `PARENT_DOCUMENT_ID:<id>`；`collect_z_reports` / `reconcile_z` 汇总有效且未标记差异的 Z（排除 FAILED/VOID/DIFF），`lock_tax_book_run` 在 `libro_total - z_total != 0` 时拒绝锁版（非空销售账本无 Z 也拒绝）。采购账本不要求 Z。
+- **测试**：`tests/test_tax_books_models.py` 覆盖默认值、账本行唯一键、代扣凭证幂等；`tests/test_tax_book_service.py` 10 条覆盖期间、profile、期间对齐、销售快照 / 内部单隔离 / 锁版 / 重出、采购快照、重复与已锁期间拦截、空期、Anuladas、贷项父子标记、Z 汇总 / 缺失 / 差异拦截。全量 `pytest -q` 为 **937 passed / 11 skipped**。
+- **未做**：PR3-B 代扣 / 免税计算、Z 差异例外放行与原因留痕，PR4 官方 PDF/TXT/XML 导出，PR5 `Contabilidad` UI，PR6 回填与交付，PR7 外部对接均未开始；`FiscalZReport` 的真实录入/导入未接（现有 Z 打印端点只写 FiscalEvent）；D1 SPE、D4 作废口径、D2/D3 官方样例、D8 对接接口仍待补。
+
+## 2026-12-08（开发机统一入口 + 全模块 demo seed）
+
+- **统一入口**：新增 `scripts/dev`（start/stop/restart/status/open/gui/reset/seed/fresh）和根目录 `NOVA DEV.command`；只允许本地 `TK_DATABASE_URL`，避免误清远程客户库。
+- **GUI**：新增 `scripts/dev_console.py`，标准库 HTTP + SSE，`127.0.0.1:8765`；状态卡、启停按钮、数据计数、确认弹窗、实时进度条和日志。底层脚本用 `@@STAGE@@` 上报阶段。
+- **数据范围**：`db_data.py` 新增 `clear --scope dev`，清全部业务表 + 税控表，保留 `adminuser` / `staffuser` / `system_settings` / `categories` / `units`，不写首次 Setup 标记。
+- **Profile 修正**：`demo`=4.500 销售 / 150 采购 / 600 SKU / 80 客户；`small`=120/30/60/60；`standard` 是 demo 别名；`huge`=30.000/600/1.200/200。旧的 `standard=450.000` 与 `huge` 倒置配置废弃。
+- **补充 seed**：新增 `scripts/seed_demo_extras.py`，补现金日结、7 天 BCV 汇率、10 个 DEMO 员工、3 个工资周期（PAID/APPROVED/DRAFT）、30 张工资单、付款/预支/福利/结算/工资条/银行导出，以及 Mock 税控终端/绑定/Agent、2 张正票、1 张全额红字票、1 张失败票、4 条事件、1 张 Z 报表；退款记录补退款行，退款数量随销量缩放。
+- **验证**：`pytest -q` 为 924 passed / 11 skipped。真实 Mac 开发库已备份到 `backups/pre-dev-reseed-20261208-002816.dump`，随后执行 `./scripts/dev seed demo`，得到 4.500 销售 / 600 SKU / 30 工资单 / 4 张税控文档；`./scripts/dev restart` 已通过，API 8000、Vite 5173、PostgreSQL 5432 全部在线。
 
 ## 2026-12-07（4.12.3：税控全额 Nota de crédito）
 

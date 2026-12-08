@@ -32,7 +32,7 @@
 | `fiscal/LEGAL_COMPLIANCE_VE.md` | 委内瑞拉税务/票据法规对照底稿（参考，不代表已全部实现） |
 | `FRONTEND_GUIDELINES.md` | Token、组件、金额、日期、国际化、金额/日期筛选与弹层交互 |
 | `USER_GUIDE.md` | 开单、库存、采购、客户、交班、报表、移动端操作 |
-| `DATA_TOOLS.md` | `status`、`clear`、`seed` 的命令、规模与安全边界 |
+| `DATA_TOOLS.md` | `scripts/dev` 统一入口、GUI、`clear/seed/fresh`、Profile 规模与安全边界 |
 | `OPERATIONS.md` | 打包、装机、License、备份、服务运维 |
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
 | `MANUAL_INSTALADOR.md` | 给自己：打包、全新装机、覆盖升级、便携版、救场、客户机重置（一页） |
