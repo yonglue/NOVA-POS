@@ -74,3 +74,20 @@ test('会话刷新不会把收银员从 Facturación 切回 Presupuestos', async
   await expect(fiscalNav).toHaveClass(/bg-accent/);
   await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible();
 });
+
+test('登录账号框回车只跳到密码框，不提前触发表单报红', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  await page.reload();
+
+  const username = page.locator('form input:not([type="password"])').first();
+  const password = page.locator('input[type="password"]').first();
+  await username.fill('admin');
+  await username.press('Enter');
+
+  await expect(password).toBeFocused();
+  await expect(page.locator('.input-error')).toHaveCount(0);
+});

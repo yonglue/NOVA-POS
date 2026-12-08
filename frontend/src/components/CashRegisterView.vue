@@ -1254,13 +1254,13 @@ async function openPdf(recordId) {
 const fiscalReports = ref([]);
 const fiscalLoading = ref(false);
 const fiscalFilter = ref("all");
-const fiscalReportColumns = [
-  { key: "report_type", label: "Tipo", align: "center" },
-  { key: "printed_at", label: "Fecha" },
-  { key: "z_no", label: "Z N°" },
-  { key: "last_invoice_no", label: "Última factura" },
-  { key: "printed_by", label: "Usuario" },
-];
+const fiscalReportColumns = computed(() => [
+  { key: "report_type", label: localize("Tipo"), align: "center" },
+  { key: "printed_at", label: localize("Fecha") },
+  { key: "z_no", label: localize("Z N°") },
+  { key: "last_invoice_no", label: localize("Última factura") },
+  { key: "printed_by", label: localize("Usuario") },
+]);
 
 const formatFiscalTime = (value) => {
   if (!value) return "-";

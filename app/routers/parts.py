@@ -37,7 +37,7 @@ from app.services.data_visibility import (
 from app.services.search import search_products
 from app.schemas import PartCreate, PartUpdate
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from datetime import datetime, timezone
 
 router = APIRouter(tags=["配件"])
@@ -109,33 +109,81 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 单张上限 8MB（前端已压缩，这里
 MAX_IMAGES_PER_PART = 5
 
 
+def _parse_keep_paths(raw: Optional[str]) -> List[str]:
+    """解析编辑商品时保留的旧图路径；只接受 /uploads/ 下的文件。"""
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=400, detail="keep_paths inválido")
+    if not isinstance(parsed, list):
+        raise HTTPException(status_code=400, detail="keep_paths inválido")
+    return [str(p) for p in parsed if str(p).startswith("/uploads/")]
+
+
+def _parse_stored_images(raw: Optional[str]) -> List[str]:
+    """读取商品当前的 image_url，兼容旧版单路径字符串。"""
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(p) for p in parsed if str(p).startswith("/uploads/")]
+    except (TypeError, json.JSONDecodeError):
+        pass
+    return [raw] if str(raw).startswith("/uploads/") else []
+
+
+
+def _remove_uploaded_files(paths: List[str]) -> None:
+    """删除本次上传落盘的文件；只接受 /uploads/ 下的 basename。"""
+    for path in paths:
+        if not path.startswith("/uploads/"):
+            continue
+        file_path = os.path.join(UPLOAD_DIR, os.path.basename(path))
+        try:
+            if os.path.isfile(file_path):
+                os.remove(file_path)
+        except OSError:
+            logger.warning("No se pudo borrar la imagen temporal: %s", file_path)
+
+
 def _save_uploaded_files(files: List[UploadFile]) -> List[str]:
     """安全地保存上传文件，返回访问路径。
 
     - 扩展名白名单
     - 单张大小上限
     - 落盘文件名用 uuid（不使用客户端文件名，避免路径穿越/覆盖）
+    - 任意一张失败时，清理本次已经落盘的文件，避免留下孤儿图片
     """
     image_paths = []
-    for file in files:
-        if not file.filename:
-            continue
-        ext = os.path.splitext(file.filename)[1].lower()
-        if ext not in ALLOWED_EXTENSIONS:
-            raise HTTPException(status_code=400, detail=t("PART_FILE_UNSUPPORTED", filename=file.filename))
+    try:
+        for file in files:
+            if not file.filename:
+                continue
+            ext = os.path.splitext(file.filename)[1].lower()
+            if ext not in ALLOWED_EXTENSIONS:
+                raise HTTPException(status_code=400, detail=t("PART_FILE_UNSUPPORTED", filename=file.filename))
 
-        stored_name = f"{uuid4().hex}{ext}"
-        file_path = os.path.join(UPLOAD_DIR, stored_name)
-        size = 0
-        with open(file_path, "wb") as buffer:
-            while chunk := file.file.read(1024 * 1024):
-                size += len(chunk)
-                if size > MAX_IMAGE_BYTES:
-                    buffer.close()
+            stored_name = f"{uuid4().hex}{ext}"
+            file_path = os.path.join(UPLOAD_DIR, stored_name)
+            size = 0
+            try:
+                with open(file_path, "wb") as buffer:
+                    while chunk := file.file.read(1024 * 1024):
+                        size += len(chunk)
+                        if size > MAX_IMAGE_BYTES:
+                            raise HTTPException(status_code=400, detail="La imagen supera 8MB")
+                        buffer.write(chunk)
+            except Exception:
+                if os.path.isfile(file_path):
                     os.remove(file_path)
-                    raise HTTPException(status_code=400, detail="La imagen supera 8MB")
-                buffer.write(chunk)
-        image_paths.append(f"/uploads/{stored_name}")
+                raise
+            image_paths.append(f"/uploads/{stored_name}")
+    except Exception:
+        _remove_uploaded_files(image_paths)
+        raise
     return image_paths
 
 @router.get("/api/parts", response_model=None)
@@ -183,8 +231,18 @@ def get_product_units(
         return []
 
 
-def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor, session: Session):
-    """create_part 的核心逻辑（multipart 与 JSON 两个端点共享）。"""
+def _create_part_impl(
+    payload: PartCreate,
+    image_paths: List[str],
+    actor: Actor,
+    session: Session,
+    *,
+    commit: bool = True,
+):
+    """create_part 的核心逻辑（multipart 与 JSON 两个端点共享）。
+
+    commit=False 时只 flush，不提交；供“商品 + 图片同一事务”端点使用。
+    """
     oem = normalize_product_code(payload.oem)
     name = payload.name
     brand = normalize_brand(payload.brand)
@@ -268,7 +326,10 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
             action="CREATE_PART",
             details=f"Producto agregado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
         )
-        session.commit()
+        if commit:
+            session.commit()
+        else:
+            session.flush()
     except IntegrityError as e:
         session.rollback()
         error_msg = str(e)
@@ -286,7 +347,12 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
             )
 
     session.refresh(new_part)
-    return {"status": "success", "message": "Part created successfully", "id": new_part.id}
+    return {
+        "status": "success",
+        "message": "Part created successfully",
+        "id": new_part.id,
+        "image_url": json.dumps(image_paths) if image_paths else "",
+    }
 
 
 @router.post("/api/parts/json")
@@ -299,11 +365,53 @@ def create_part_json(
     return _create_part_impl(payload, [], actor, session)
 
 
-def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor: Actor, session: Session):
+@router.post("/api/parts/with-images")
+def create_part_with_images(
+    payload: str = Form(...),
+    files: List[UploadFile] = File(default=[]),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """商品字段 + 图片一次提交；任意一步失败都不留下商品或图片。"""
+    try:
+        data = PartCreate.model_validate_json(payload)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors())
+
+    active_files = [file for file in files if file.filename]
+    if len(active_files) > MAX_IMAGES_PER_PART:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Un producto admite como máximo {MAX_IMAGES_PER_PART} imágenes",
+        )
+
+    image_paths: List[str] = []
+    try:
+        image_paths = _save_uploaded_files(active_files)
+        result = _create_part_impl(data, image_paths, actor, session, commit=False)
+        session.commit()
+        return result
+    except Exception:
+        session.rollback()
+        _remove_uploaded_files(image_paths)
+        raise
+
+
+
+def _update_part_impl(
+    part_id: int,
+    payload: PartUpdate,
+    new_image_paths,
+    actor: Actor,
+    session: Session,
+    *,
+    commit: bool = True,
+):
     """update_part 的核心逻辑（multipart 与 JSON 两个端点共享）。
 
     new_image_paths = None  → 不动图片
     new_image_paths = [...]  → 替换为新列表（空列表=清空）
+    commit=False 时只 flush，不提交；供“商品 + 图片同一事务”端点使用。
     """
     oem = normalize_product_code(payload.oem)
     name = payload.name
@@ -444,7 +552,10 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
             action="UPDATE_PART",
             details=f"Producto actualizado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
         )
-        session.commit()
+        if commit:
+            session.commit()
+        else:
+            session.flush()
     except IntegrityError as e:
         session.rollback()
         error_msg = str(e)
@@ -473,6 +584,52 @@ def update_part_json(
 ):
     """JSON 版。图片走 POST /api/parts/{id}/images 单独上传。"""
     return _update_part_impl(part_id, payload, None, actor, session)
+
+
+@router.put("/api/parts/{part_id}/with-images")
+def update_part_with_images(
+    part_id: int,
+    payload: str = Form(...),
+    files: List[UploadFile] = File(default=[]),
+    keep_paths: Optional[str] = Form(default=None),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """商品字段 + 图片（保留/新增）一次提交；失败则整单回滚。"""
+    try:
+        data = PartUpdate.model_validate_json(payload)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors())
+
+    part = session.get(Product, part_id)
+    if not part:
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+
+    active_files = [file for file in files if file.filename]
+    if keep_paths is None:
+        kept = _parse_stored_images(part.image_url)
+    else:
+        kept = _parse_keep_paths(keep_paths)
+    if len(kept) + len(active_files) > MAX_IMAGES_PER_PART:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Un producto admite como máximo {MAX_IMAGES_PER_PART} imágenes",
+        )
+
+    new_paths: List[str] = []
+    try:
+        new_paths = _save_uploaded_files(active_files)
+        final_paths = kept + new_paths
+        result = _update_part_impl(
+            part_id, data, final_paths, actor, session, commit=False
+        )
+        session.commit()
+        return {**result, "image_url": json.dumps(final_paths) if final_paths else ""}
+    except Exception:
+        session.rollback()
+        _remove_uploaded_files(new_paths)
+        raise
+
 
 
 @router.post("/api/parts/{part_id}/images")

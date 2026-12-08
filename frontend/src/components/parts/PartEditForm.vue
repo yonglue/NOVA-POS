@@ -66,7 +66,7 @@ const categoryOptions = computed(() => {
   
   // 确保至少有个默认的 General
   if (options.length === 0) {
-    options.push({ label: 'General', value: 'General' });
+    options.push({ label: localize('General'), value: 'General' });
   }
   return options;
 });
@@ -177,25 +177,25 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <BaseInput
           v-model="part.oem"
           data-testid="part-input-oem"
-          label="Código *"
+          :label="$tv('Código *')"
           :placeholder="$tv('Ej. 17801-74060')"
           :error="fieldErrors.oem"
         />
         <BaseInput
           v-model="part.barcode"
           data-testid="part-input-barcode"
-          label="Código de barras"
+          :label="$tv('Código de barras')"
           :placeholder="$tv('Escanee o escriba el código...')"
         />
         <div class="col-span-2">
           <BaseInput
             v-model="part.name"
-            label="Descripción *"
+            :label="$tv('Descripción *')"
             :placeholder="$tv('Nombre del producto...')"
             :error="fieldErrors.name"
           />
         </div>
-        <BaseInput v-model="part.brand" label="Marca" />
+        <BaseInput v-model="part.brand" :label="$tv('Marca')" />
 
         <div>
           <BaseLabel>{{ $tv("Departamento") }}</BaseLabel>
@@ -204,7 +204,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <div class="col-span-2">
           <BaseInput
             v-model="part.cross_references"
-            label="Ref. Cruzada"
+            :label="$tv('Ref. Cruzada')"
             :placeholder="$tv('Ej. WIX: 51348')"
           />
         </div>
@@ -297,14 +297,14 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           data-testid="part-input-cost"
           type="number"
           :allow-calc="true"
-          label="Costo"
+          :label="$tv('Costo')"
         />
         <BaseInput
           v-model.number="part.price"
           data-testid="part-input-price"
           type="number"
           :allow-calc="true"
-          label="Precio regular"
+          :label="$tv('Precio regular')"
         />
         <div v-if="showCost && showProfit">
           <BaseLabel>{{ $tv('Margen s/ costo (%)') }}</BaseLabel>
@@ -332,19 +332,19 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           v-model.number="part.mayorista_price"
           type="number"
           :allow-calc="true"
-          label="Precio Mayor 1"
+          :label="$tv('Precio Mayor 1')"
         />
         <BaseInput
           v-model.number="part.taller_price"
           type="number"
           :allow-calc="true"
-          label="Precio Mayor 2"
+          :label="$tv('Precio Mayor 2')"
         />
         <BaseInput
           v-model.number="part.mayor3_price"
           type="number"
           :allow-calc="true"
-          label="Precio Mayor 3"
+          :label="$tv('Precio Mayor 3')"
         />
       </div>
       <p v-if="belowCostTiers.length" class="text-[11px] text-danger mt-2">
@@ -384,7 +384,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <BaseInput
           v-model="part.bin_location"
           :label="t.inventory.colBin"
-          :placeholder="'Ej. A-01'"
+          :placeholder="$tv('Ej. A-01')"
         />
         <BaseInput
           v-model.number="part.min_stock"

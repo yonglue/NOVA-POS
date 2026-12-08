@@ -296,7 +296,7 @@
       <template v-if="drawerMode === 'edit' || drawerMode === 'create'" #footer>
         <div class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
-          <AppButton variant="primary" size="md" write-action data-testid="part-save-btn" @click.stop="savePart">
+          <AppButton variant="primary" size="md" write-action data-testid="part-save-btn" :loading="savingPart" :disabled="savingPart" @click.stop="savePart">
             {{ drawerMode === "create" ? $tv("Crear Producto") : $tv("Guardar Cambios") }}
           </AppButton>
         </div>
@@ -610,6 +610,7 @@ const editFiles = ref([]);
 const editPreviews = ref([]);      // 新增图片的本地预览 URL
 const keptImages = ref([]);        // 编辑时保留的旧图路径
 const MAX_IMAGES = 5;
+const savingPart = ref(false);
 
 const openCreateDrawer = () => {
   initFlag = true;
@@ -795,6 +796,8 @@ const removeExistingImage = (idx) => {
 };
 
 const savePart = async () => {
+  if (savingPart.value) return;
+
   const missing = [];
   if (!String(editingPart.value.oem || "").trim()) missing.push("oem");
   if (!String(editingPart.value.name || "").trim()) missing.push("name");
@@ -804,12 +807,10 @@ const savePart = async () => {
     return;
   }
   fieldErrors.value = { oem: "", name: "" };
+  savingPart.value = true;
 
   try {
     const isCreate = drawerMode.value === "create";
-    const url = isCreate ? "/api/parts/json" : `/api/parts/${editingPart.value.id}/json`;
-    const method = isCreate ? "POST" : "PUT";
-
     const payload = {
       oem: editingPart.value.oem,
       name: editingPart.value.name,
@@ -843,27 +844,30 @@ const savePart = async () => {
       if (editingPart.value.taller_price == null) delete payload.taller_price;
     }
 
-    const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
-    if (!res.ok) { showToast(await readApiError(res), "error"); return; }
+    // 商品字段和图片走同一个 multipart 请求：后端在同一个事务里落库，
+    // 图片保存失败或商品校验失败时整单回滚，不会留下“有商品没图片”的半成品。
+    const fd = new FormData();
+    fd.append("payload", JSON.stringify(payload));
+    if (!isCreate) {
+      fd.append("keep_paths", JSON.stringify(keptImages.value));
+    }
+    editFiles.value.forEach((f) => fd.append("files", f));
+
+    const url = isCreate
+      ? "/api/parts/with-images"
+      : `/api/parts/${editingPart.value.id}/with-images`;
+    const method = isCreate ? "POST" : "PUT";
+
+    const res = await apiFetch(url, { method, body: fd });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
     const data = await res.json();
 
-    const partId = isCreate ? data.id : editingPart.value.id;
-    const originalImages = isCreate ? [] : parseImages(editingPart.value.image_url);
-    const imagesRemoved = isCreate
-      ? false
-      : keptImages.value.length !== originalImages.length;
-    if (partId && (editFiles.value.length > 0 || imagesRemoved)) {
-      const fd = new FormData();
-      editFiles.value.forEach((f) => fd.append("files", f));
-      fd.append("keep_paths", JSON.stringify(isCreate ? [] : keptImages.value));
-      const imgRes = await apiFetch(`/api/parts/${partId}/images`, { method: "POST", body: fd });
-      if (!imgRes.ok) {
-        showToast(await readApiError(imgRes), "error");
-      } else {
-        const imgData = await imgRes.json();
-        editingPart.value.image_url = imgData.image_url || "";
-        keptImages.value = parseImages(imgData.image_url);
-      }
+    if (!isCreate && data.image_url !== undefined) {
+      editingPart.value.image_url = data.image_url || "";
+      keptImages.value = parseImages(data.image_url);
     }
 
     editPreviews.value.forEach((u) => URL.revokeObjectURL(u));
@@ -876,6 +880,8 @@ const savePart = async () => {
   } catch (e) {
     console.error(e);
     showToast("" + t.value.common.error, "error");
+  } finally {
+    savingPart.value = false;
   }
 };
 

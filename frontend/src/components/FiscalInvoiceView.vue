@@ -742,10 +742,10 @@ const agents = ref([]);
 const probingAgent = ref("");
 const bindingSaving = ref(false);
 const bindingForm = ref({ terminal_id: "", label: "", fiscal_terminal_id: "", priority: 1 });
-const priorityOptions = [
-  { value: 1, label: "Principal" },
-  { value: 2, label: "Respaldo" },
-];
+const priorityOptions = computed(() => [
+  { value: 1, label: localize("Principal") },
+  { value: 2, label: localize("Respaldo") },
+]);
 
 const defaultTerminal = computed(
   () => terminals.value.find((terminal) => terminal.is_default) || null,
@@ -765,13 +765,13 @@ const terminalOptions = computed(() =>
     disabled: !t.enabled,
   })),
 );
-const agentColumns = [
-  { key: "terminal_id", label: "Caja" },
-  { key: "fiscal_terminal_code", label: "Terminal" },
-  { key: "agent_status", label: "Agente", align: "center" },
-  { key: "last_seen", label: "Último latido" },
+const agentColumns = computed(() => [
+  { key: "terminal_id", label: localize("Caja") },
+  { key: "fiscal_terminal_code", label: localize("Terminal") },
+  { key: "agent_status", label: localize("Agente"), align: "center" },
+  { key: "last_seen", label: localize("Último latido") },
   { key: "actions", label: "", align: "right" },
-];
+]);
 
 const agentStatusMeta = (agent) => {
   if (agent.status === "ONLINE") return { dot: "bg-success", text: "text-success" };
@@ -793,14 +793,14 @@ const formatAgo = (iso) => {
   return `${Math.round(hours / 24)} d`;
 };
 
-const bindingColumns = [
-  { key: "terminal_id", label: "Caja (equipo)" },
-  { key: "priority", label: "Rol", align: "center" },
-  { key: "label", label: "Nombre" },
-  { key: "fiscal_terminal_code", label: "Terminal fiscal" },
-  { key: "fiscal_terminal_status", label: "Estado", align: "center" },
+const bindingColumns = computed(() => [
+  { key: "terminal_id", label: localize("Caja (equipo)") },
+  { key: "priority", label: localize("Rol"), align: "center" },
+  { key: "label", label: localize("Nombre") },
+  { key: "fiscal_terminal_code", label: localize("Terminal fiscal") },
+  { key: "fiscal_terminal_status", label: localize("Estado"), align: "center" },
   { key: "actions", label: "", align: "right" },
-];
+]);
 const isMockTerminal = computed(() => terminalStatus.value === "mock");
 const canManualFiscal = computed(() => hasPermission("fiscal:manual"));
 const canIssueCreditNote = computed(() => hasPermission("fiscal:manage"));
@@ -812,13 +812,13 @@ const creditNoteReason = ref("");
 const creditNoteSaving = ref(false);
 
 const reportEvents = ref([]);
-const reportColumns = [
-  { key: "report_type", label: "Tipo", align: "center" },
-  { key: "printed_at", label: "Fecha" },
-  { key: "z_no", label: "Z N°" },
-  { key: "last_invoice_no", label: "Última factura" },
-  { key: "printed_by", label: "Usuario" },
-];
+const reportColumns = computed(() => [
+  { key: "report_type", label: localize("Tipo"), align: "center" },
+  { key: "printed_at", label: localize("Fecha") },
+  { key: "z_no", label: localize("Z N°") },
+  { key: "last_invoice_no", label: localize("Última factura") },
+  { key: "printed_by", label: localize("Usuario") },
+]);
 const reportVisible = ref(false);
 const reportType = ref("X");
 const reportPassword = ref("");
@@ -905,16 +905,16 @@ const creditNotes = computed(() =>
         doc.status === "TEST_ISSUED"),
   ),
 );
-const pendingColumns = [
-  { key: "order_no", label: "Pedido" },
-  { key: "created_at", label: "Fecha" },
-  { key: "client_name", label: "Cliente" },
-  { key: "sale_mode", label: "Modo", align: "center" },
-  { key: "total_bs", label: "Total Bs", align: "right" },
-  { key: "balance_usd", label: "Saldo", align: "right" },
-  { key: "fiscal_status", label: "Estado" },
+const pendingColumns = computed(() => [
+  { key: "order_no", label: localize("Pedido") },
+  { key: "created_at", label: localize("Fecha") },
+  { key: "client_name", label: localize("Cliente") },
+  { key: "sale_mode", label: localize("Modo"), align: "center" },
+  { key: "total_bs", label: localize("Total Bs"), align: "right" },
+  { key: "balance_usd", label: localize("Saldo"), align: "right" },
+  { key: "fiscal_status", label: localize("Estado") },
   { key: "actions", label: "", align: "right", cellClass: "px-4 w-56" },
-];
+]);
 
 // 一个列表看完所有未出票的单：待开票 / 打印失败 / 离线待补。
 const statusLabel = (status) => {
@@ -929,24 +929,24 @@ const statusClass = (status) => {
   return "bg-surface-raised text-secondary";
 };
 
-const issuedColumns = [
-  { key: "fiscal_invoice_no", label: "Factura" },
-  { key: "fiscal_control_no", label: "Control" },
-  { key: "order_no", label: "Pedido" },
-  { key: "client_name", label: "Cliente" },
-  { key: "fiscal_issued_at", label: "Emitida" },
-  { key: "total_bs", label: "Total Bs", align: "right" },
-  { key: "status", label: "Estado", align: "center" },
+const issuedColumns = computed(() => [
+  { key: "fiscal_invoice_no", label: localize("Factura") },
+  { key: "fiscal_control_no", label: localize("Control") },
+  { key: "order_no", label: localize("Pedido") },
+  { key: "client_name", label: localize("Cliente") },
+  { key: "fiscal_issued_at", label: localize("Emitida") },
+  { key: "total_bs", label: localize("Total Bs"), align: "right" },
+  { key: "status", label: localize("Estado"), align: "center" },
   { key: "actions", label: "", align: "right" },
-];
-const creditNoteColumns = [
-  { key: "fiscal_invoice_no", label: "Nota" },
-  { key: "parent_invoice_no", label: "Factura afectada" },
-  { key: "client_name", label: "Cliente" },
-  { key: "fiscal_issued_at", label: "Emitida" },
-  { key: "total_bs", label: "Total Bs", align: "right" },
-  { key: "status", label: "Estado", align: "center" },
-];
+]);
+const creditNoteColumns = computed(() => [
+  { key: "fiscal_invoice_no", label: localize("Nota") },
+  { key: "parent_invoice_no", label: localize("Factura afectada") },
+  { key: "client_name", label: localize("Cliente") },
+  { key: "fiscal_issued_at", label: localize("Emitida") },
+  { key: "total_bs", label: localize("Total Bs"), align: "right" },
+  { key: "status", label: localize("Estado"), align: "center" },
+]);
 
 // 税控界面不暴露设备型号/驱动名：后端驱动报错里带的型号统一换成中性说法。
 const BRAND_PATTERN = /\b(?:ACLAS|PP9(?:\s*(?:Plus|Lite))?|HKA80(?:-\d+)?|FISCAT(?:\s*HKA80)?)\b/gi;

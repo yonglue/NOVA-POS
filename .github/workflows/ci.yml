@@ -112,5 +112,9 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Check i18n hardcoded labels
+        working-directory: frontend
+        run: npm run i18n:check
+
       - name: Check bundle size
         run: python3 scripts/check_bundle_size.py frontend/dist
