@@ -1,6 +1,19 @@
 # 文档中心
 
-最后核对：2026-12-07（4.12.2 打印角色安装器；当前基线 `5cc1091`）
+最后核对：2026-12-08（4.12.3，构建 `f5a3ce4`）
+
+## 目录怎么分
+
+| 目录 | 放什么 | 规则 |
+|---|---|---|
+| `docs/`（顶层） | **活文档**：改代码前必读、当前口径 | 与代码同步维护，过时即改 |
+| `docs/fiscal/` | 账本、法规、申报口径 | 对外合规相关，改动需谨慎 |
+| `docs/plans/` | 方案与清单（未开工或进行中） | 落地后正文更新，或移入 `archive/` |
+| `docs/reports/` | 验收、冒烟、审计报告 | 一次性产物，带日期 |
+| `docs/archive/` | 历史快照 | **只读**，不代表当前状态；不再更新 |
+| `docs/samples/` | 演示数据 | 不进正式账套 |
+
+新文档放哪：能长期被引用的放顶层；一次性的放 `reports/`；方案类放 `plans/`；被新版取代的立即移入 `archive/`。
 
 ## 阅读顺序
 
@@ -9,46 +22,81 @@
 | 新接手开发 | `../README.md` → `HANDBOOK.md` → `ARCHITECTURE.md` → `FRONTEND_GUIDELINES.md` |
 | 改业务逻辑 / 数据 | `HANDBOOK.md` → `ARCHITECTURE.md` → `LOG.md` |
 | 改界面 | `FRONTEND_GUIDELINES.md` → `USER_GUIDE.md` |
-| 交付 / 装机 / 运维 | `OPERATIONS.md` → `deploy-guide.md` |
-| 业务用户 / 培训 | `USER_GUIDE.md` |
+| 交付 / 装机 / 运维 | `OPERATIONS.md` → `deploy-guide.md` → `MANUAL_INSTALADOR.md` |
+| 业务用户 / 培训 | `USER_GUIDE.md` → `MANUAL_CLIENTE.md` |
+| 税控 / 账本 / 合规 | `fiscal/LEGAL_COMPLIANCE_VE.md` → `fiscal/SENIAT_LIBRO_改造报告_v3_2026-12-08.md` → `FISCAL_CONTRACT.md` |
+| 终端身份 / 班次 | `plans/DEVICE_IDENTITY_CHECKLIST_2026-12-08.md` |
 | 清库 / 注入数据 | `DATA_TOOLS.md` |
-| 新开对话继续开发 | `NEW_CHAT_PROMPT.md` → `../README.md` |
-| 用 Copilot 做全量审计 | `COPILOT_FULL_AUDIT.md` |
+| 新开对话继续开发 | `NEW_CHAT_PROMPT.md` |
 
-## 文档索引
+## 活文档索引
 
 | 文件 | 回答 |
 |---|---|
 | `../README.md` | 技术栈、环境依赖、本地启动、常用命令 |
-| `HANDBOOK.md` | 改代码不搞坏的红线、当前踩坑、迁移原则 |
+| `HANDBOOK.md` | 改代码不搞坏的红线、踩坑、迁移原则 |
 | `ARCHITECTURE.md` | 分层、数据模型、时区、迁移、授权、打印、POS/赊账/搜索口径 |
-| `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像：服务器、同步、只读隔离、认证审计与实施顺序 |
-| `FISCAL_CONTRACT.md` | 税控机接入契约：终端、税控单据、状态机、幂等、驱动接口与分期；附录 A 为双打印机（热敏 + 税控）并存契约 |
-| `FISCAL_PROTOCOLS.md` | HKA80 协议基线、帧/状态解析、多品牌手册矩阵与真机验收顺序 |
-| `FISCAL_PNP_PROTOCOL.md` | PNP V5.4 官方协议基座（帧、状态位、错误码、9 个命令），RIGAZSA 的参考标准 |
-| `FISCAL_CUSTOMER_INTAKE.md` | 税控接入前必填的客户与机器信息表（新机/旧机判定、号段、测试授权、红线） |
-| `FISCAL_RIGAZSA.md` | RIGAZSA FD-TA55A DLL 骨架、探测脚本、税码参考与真机上线顺序；§10 为 DLL 静态确认的串口参数、BCC 与命令表 |
-| `FISCAL_UNDERSTANDING.md` | 税控机版本判定（三种 HKA80）、三层模型、HKA 与 RIGAZSA 串口差异、四条开发约束 |
-| `fiscal/LEGAL_COMPLIANCE_VE.md` | 委内瑞拉税务/票据法规对照底稿（参考，不代表已全部实现） |
-| `FRONTEND_GUIDELINES.md` | Token、组件、金额、日期、国际化、金额/日期筛选与弹层交互 |
+| `FRONTEND_GUIDELINES.md` | Token、组件、金额、日期、国际化、弹层交互 |
+| `API.md` | 接口分组、鉴权与 OpenAPI 入口 |
 | `USER_GUIDE.md` | 开单、库存、采购、客户、交班、报表、移动端操作 |
-| `DATA_TOOLS.md` | `scripts/dev` 统一入口、GUI、`clear/seed/fresh`、Profile 规模与安全边界 |
+| `MANUAL_CLIENTE.md` | 给客户（西语为主，附中文对照）；同目录 PDF 为生成件 |
+| `MANUAL_INSTALADOR.md` | 给自己：打包、装机、升级、便携版、救场 |
 | `OPERATIONS.md` | 打包、装机、License、备份、服务运维 |
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
-| `MANUAL_INSTALADOR.md` | 给自己：打包、全新装机、覆盖升级、便携版、救场、客户机重置（一页） |
-| `MANUAL_CLIENTE.md` | 给客户（西语为主，附中文对照）：日常开单、收款、库存、交班、税控、备份、故障；同目录 PDF 为生成件 |
-| `LOG.md` | 版本与变更流水（只追加） |
-| `AUDIT_2026-12-05_FINDINGS.md` | 2026-12-05 六批审计 39 项修复清单、未验证项、上线前动作（含 4.12 税率规则更新注记） |
-| `FRONTEND_SMOKE_2026-12-06.md` | 装机当天 5 分钟前端冒烟清单（W1/W2/W3/W5，含不过怎么办） |
-| `BACKLOG.md` | Windows 交付后待办、优先级与验收口径（代码/安装包 4.12.2） |
-| `ui-audit-2026-11-30.md` | 2026-11-30 前端 UI 审计：768–1023 桌面壳、标题折行、Tab 溢出、移动端滚动/日期/键盘 |
-| `ui-audit-2026-11-24.md` | 报表重复性、全站日期选择、Cotizaciones/Nóminas 布局核查结论 |
-| `PROJECT_HANDOFF_2026-11-20.md` | 2026-11-20 Windows 交付/License 专项交接（历史快照） |
+| `DATA_TOOLS.md` | `scripts/dev` 统一入口、GUI、`clear/seed/fresh`、Profile 规模 |
+| `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像（**待实施**，代码未落地） |
+| `BACKLOG.md` | Windows 交付后待办与验收口径 |
+| `LOG.md` | 版本与变更流水（只追加，不复改历史） |
 | `NEW_CHAT_PROMPT.md` | 新对话启动提示词 |
-| `API.md` | 接口分组、鉴权与 OpenAPI 入口 |
-| `TECH_BRIEF_FOR_GEMINI.md` | 给外部 AI 的短版技术架构、业务规则与改代码约束 |
-| `COPILOT_FULL_AUDIT.md` | 给 VS Code Copilot 的全量审计手册、主提示词、模块提示词与验收清单 |
-| `samples/iva-2026-10-11/` | 独立验收库的 IVA/台账演示导出；不写入正式账套 |
+| `SECURITY_PERMISSIONS_AUDIT.md` | 账号权限颗粒度审计与 4.12.0 追加 |
+| `NOMINA_ISSUES.md` | 工资模块问题清单（**未全部闭环**，不做发薪依据） |
+| `AUDIT_2026-12-05_FINDINGS.md` | 2026-12-05 审计修复记录（v4.11.3 快照 + 4.12.0 注记） |
+| `WHOLESALE_LOGIC.md` | 批发（Mayor）与挂单池口径 |
+| `COPILOT_FULL_AUDIT.md` | 给 Copilot 的全量审计手册与验收清单 |
+| `VSCODE_COPILOT_WORKFLOW.md` | 上者的操作版 |
+
+## 税控与合规索引
+
+| 文件 | 回答 |
+|---|---|
+| `fiscal/LEGAL_COMPLIANCE_VE.md` | 委内瑞拉税务/票据法规对照底稿（参考，不代表全部已实现） |
+| `fiscal/SENIAT_LIBRO_改造报告_v3_2026-12-08.md` | Libro Compra Venta 改造：法规结论、现状核查、数据/服务/导出方案、决策记录（**当前为准**） |
+| `FISCAL_CONTRACT.md` | 税控接入契约：终端、单据、状态机、幂等、驱动接口；附录 A 为双打印机并存 |
+| `FISCAL_PROTOCOLS.md` | 多品牌协议基线、帧/状态解析、真机验收顺序 |
+| `FISCAL_RIGAZSA.md` | RIGAZSA FD-TA55A DLL 骨架、探测脚本、串口参数与命令表 |
+| `FISCAL_PNP_PROTOCOL.md` | PNP V5.4 官方协议基座（帧、状态位、错误码、9 个命令） |
+| `FISCAL_UNDERSTANDING.md` | 税控机版本判定、三层模型、HKA 与 RIGAZSA 差异、四条开发约束 |
+| `FISCAL_CUSTOMER_INTAKE.md` | 税控接入前必填的客户与机器信息表 |
+
+## 方案与清单
+
+| 文件 | 状态 |
+|---|---|
+| `plans/DEVICE_IDENTITY_CHECKLIST_2026-12-08.md` | 未开工；设备身份 + 班次接管 + CI 打包集成 |
+| `plans/NOVA_POS_优化排期_定稿_2026-12-06.md` | 已拍板，部分落地 |
+
+## 报告与样本
+
+| 位置 | 内容 |
+|---|---|
+| `reports/FRONTEND_SMOKE_2026-12-06.md` | 装机当天 5 分钟前端冒烟清单 |
+| `reports/2026-12-05-heavy-smoke/` | 清库重度冒烟报告与证据 |
+| `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
+
+## 归档（只读，不代表当前状态）
+
+| 文件 | 原用途 |
+|---|---|
+| `archive/PROJECT_HANDOFF_2026-11-20.md` | 4.5.0 时期项目交接快照 |
+| `archive/AUDIT_10_5_10_6_FINDINGS.md` | 2026-12-01 补充审计（已被 12-05 覆盖） |
+| `archive/ui-audit-2026-11-24.md` | UI/布局核查，结论已落地 |
+| `archive/ui-audit-2026-11-30.md` | 768–1023px UI 审计，P0/P1 已修 |
+| `archive/FISCAL_HANDOFF.md` | 2026-11-29 税控交接（“无真机”已过时） |
+| `archive/TECH_BRIEF_FOR_GEMINI.md` | 4.12.0 版外部 AI 简报 |
+| `archive/NOVA_POS_优化总纲_2026-12-06.md` | 被“排期定稿”取代的分析稿 |
+| `archive/SENIAT_LIBRO_改造报告_初稿_2026-12-08.md` | Libro 报告初稿，已被 fiscal 下 v3 取代 |
+| `archive/pendientes-proxima-version.md` | 2026-12-02 现场遗留问题原始记录 |
+| `archive/payroll/*.md` | 工资模块试跑报告与章节收尾（DEV COMPLETE / PROD PENDING） |
 
 ## 单一事实源
 
@@ -60,24 +108,25 @@
 - 业务操作 → `USER_GUIDE.md`
 - 数据清空 / 注入 → `DATA_TOOLS.md`
 - 版本 / 变更 → `LOG.md`
-- 接口 → 启用 API 文档后的 `/docs`、`/openapi.json`（严格安全模式默认关闭）；分组说明见 `API.md`
-- 税控机协议口径 → `FISCAL_RIGAZSA.md` §9/§10、`FISCAL_PROTOCOLS.md`；跨品牌判断标准 → `FISCAL_UNDERSTANDING.md`
-- 定价规则实现 → `frontend/src/utils/pricing.js`，口径说明见 `ARCHITECTURE.md`
+- 接口 → 启用后的 `/docs`、`/openapi.json`；分组见 `API.md`
+- 税控协议口径 → `FISCAL_RIGAZSA.md` §9/§10、`FISCAL_PROTOCOLS.md`
+- 账本 / 申报口径 → `fiscal/SENIAT_LIBRO_改造报告_v3_2026-12-08.md`
+- 定价规则实现 → `frontend/src/utils/pricing.js`，口径见 `ARCHITECTURE.md`
 
 ## 当前 UI 命名约定（重要）
 
 - 侧边栏 / 首页入口：`Facturación`
-- 进入 POS 后的页面标题：`Detal`
-- POS 顶部批发入口按钮：`Mayor`
-- 客户类型可见值：`Normal`（内部 `Regular`）/ `Mayorista`；`Especial/Taller` 仅历史后端兼容，新建/编辑 UI 不再出现；`Mayorista` 是数据和定价依赖的合法值，不要改成 `Mayor`
-- 退出文案：`Salir de Detal`；批发退出：`¿Salir de Mayor?`
-- 侧边栏系统入口：`Sistema`（原 `Respaldos`）。页签：`Empresa` / `Tasas BCV` / `Usuarios` / `Respaldos` / `Exportación` / `Hardware` / `Seguridad` / `Versión`（页签按权限过滤）。
-- 用户账号管理是 `Sistema → Usuarios` 页签（原 `Personal`）。内部 key 仍是 `staff`、权限码仍是 `users:manage`、接口仍是 `/api/staff`，只改可见文案与页面结构。
-- POS 小票默认走本地 `print-agent`（`print-agent/`，127.0.0.1:8899）；代理不可用时前端降级浏览器打印。
-- `Nómina` 是独立侧边栏菜单（`payroll:view` / `payroll:manage`），只做工资台账与 A4 工资单，不写 `Expense`、不进关账；员工档案字段与工资彻底分开。
+- 进入 POS 后的页面标题：`Detal`；顶部批发入口按钮：`Mayor`
+- 客户类型可见值：`Normal`（内部 `Regular`）/ `Mayorista`；`Especial/Taller` 仅历史兼容
+- 退出文案：`Salir de Detal`；批发：`¿Salir de Mayor?`
+- 系统入口 `Sistema`（原 `Respaldos`）；页签按权限过滤
+- 账号管理在 `Sistema → Usuarios`（内部 key 仍为 `staff`、`/api/staff`）
+- POS 小票默认走本地 `print-agent`（127.0.0.1:8899）；不可用时降级浏览器打印
+- `Nómina` 是独立侧栏菜单，只做工资台账与 A4 工资单
 
 ## 维护约定
 
-- 改代码动到迁移 head、时区口径、授权、插件注册、路由、数据脚本参数、UI 命名或弹层交互 → 同一次提交里更新对应文档。
+- 改代码动到迁移 head、时区口径、授权、插件注册、路由、数据脚本参数、UI 命名或弹层交互 → 同一次提交更新对应文档。
 - 文档只写“当前结论 + 核对日期”；推导过程留在 commit message。
-- 历史文档（`LOG.md`、`PROJECT_HANDOFF_2026-11-20.md`、`reports/` 下报告）不重写事实，只追加说明或在顶部标注“历史快照”；其中的版本号/迁移数按当时记录保留，不代表当前状态。
+- 新版取代旧版时，旧版立即 `git mv` 到 `archive/`，并在本索引登记，不留在顶层。
+- `LOG.md`、`archive/` 不重写事实，只在顶部标注“历史快照”。
