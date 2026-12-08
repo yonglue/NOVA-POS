@@ -17,6 +17,9 @@ import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney, toMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize } from '../../composables/useI18n';
+import { usePosPrint } from '../../composables/usePosPrint';
+import { printOrPreviewOrderA4 } from '../../utils/print/orderA4';
+import { isDesktopShell } from '../../utils/print/pdf';
 
 const { hasPermission } = usePermissions();
 const toastText = ref('');
@@ -48,6 +51,8 @@ const props = defineProps({
   heldOrders: { type: Array, default: () => [] },
   systemConfig: { type: Object, default: () => ({}) },
 });
+
+const { pdfPrinterReady, printPdfViaAgent } = usePosPrint(toastNotify, computed(() => props.systemConfig));
 
 const emit = defineEmits([
   'close',
@@ -401,7 +406,7 @@ const adjustSelectedQty = (delta) => {
   cartTableRef.value?.adjustQty(index, delta);
   lastScan.value = {
     status: 'ok',
-    code: item.barcode || item.oem || '',
+    code: item.oem || '',
     name: item.name || '',
     quantity: Math.max(1, Number(item.quantity || 1) + delta),
   };
@@ -476,7 +481,7 @@ const addWholesaleProduct = (part, scanCode = '') => {
   const added = cartItems.value[selectedIndex.value];
   lastScan.value = {
     status: 'ok',
-    code: scanCode || part.barcode || part.oem || '',
+    code: scanCode || part.oem || '',
     name: part.name || '',
     quantity: added?.quantity || 1,
   };
@@ -773,51 +778,6 @@ const handlePriceApproval = ({ pin, reason }) => {
 const submitting = ref(false);
 const notify = (msg) => toastNotify(msg, 'error');
 
-const loadOrderA4Pdf = async (win, orderId) => {
-  const res = await apiFetch(`/api/quotations/download/${orderId}?source=order`);
-  if (!res.ok) throw new Error(await readApiError(res));
-  const url = URL.createObjectURL(await res.blob());
-  if (win.closed) {
-    URL.revokeObjectURL(url);
-    return;
-  }
-  const frame = win.document.createElement('iframe');
-  frame.title = 'Vista previa A4';
-  frame.style.cssText = 'width:100%;height:100vh;border:0;display:block';
-  win.document.body.style.margin = '0';
-  win.document.body.replaceChildren(frame);
-  frame.src = url;
-  setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
-};
-
-// 桌面壳（pywebview/WebView2）不能 window.open：about:blank 会交给 Windows
-// ShellExecute 弹出“需要使用新应用打开此 about 链接”。桌面走隐藏 iframe。
-const isDesktopShell = () =>
-  Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || '');
-
-const printOrderA4Pdf = async (orderId) => {
-  const res = await apiFetch(`/api/quotations/download/${orderId}?source=order`);
-  if (!res.ok) throw new Error(await readApiError(res));
-  const url = URL.createObjectURL(await res.blob());
-  const frame = document.createElement('iframe');
-  frame.style.cssText =
-    'position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;border:0';
-  frame.src = url;
-  document.body.appendChild(frame);
-  setTimeout(() => {
-    try {
-      frame.contentWindow.focus();
-      frame.contentWindow.print();
-    } catch (_) {
-      /* 打印被拒时保留 iframe 让用户手动处理 */
-    }
-  }, 1200);
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-    frame.remove();
-  }, 5 * 60_000);
-};
-
 const submit = () => {
   if (submitting.value) return;
   if (!client.value) {
@@ -880,19 +840,17 @@ const confirmPayment = async () => {
 const performSubmit = async (approvalPin = null, priceReason = '') => {
   if (submitting.value) return;
 
-  const desktopShell = isDesktopShell();
   let pdfWindow = null;
-  if (!desktopShell) {
+  if (!isDesktopShell() && !pdfPrinterReady.value) {
+    // 先占住用户手势；被拦截也不阻断订单，A4 helper 会改为下载 PDF。
     pdfWindow = window.open('about:blank', '_blank');
-    if (!pdfWindow) {
-      notify(localize('Habilite las ventanas emergentes para imprimir.'));
-      return;
-    }
-    try {
-      pdfWindow.document.title = 'Cargando PDF...';
-      pdfWindow.document.body.textContent = 'Cargando PDF...';
-    } catch (_) {
-      // about:blank can be unavailable while the browser is creating the window.
+    if (pdfWindow) {
+      try {
+        pdfWindow.document.title = 'Cargando PDF...';
+        pdfWindow.document.body.textContent = 'Cargando PDF...';
+      } catch (_) {
+        // about:blank can be unavailable while the browser is creating the window.
+      }
     }
   }
 
@@ -963,6 +921,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
     const saldo = Math.round((Number(data.total_usd || 0) - Number(data.paid_amount_usd || 0)) * 100) / 100;
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
+
     pendingRequestId.value = null;
     cartItems.value = [];
     selectedIndex.value = -1;
@@ -972,13 +931,15 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     priceApprovalError.value = '';
     emit('refresh');
     try {
-      if (desktopShell) {
-        await printOrderA4Pdf(data.order_id);
-      } else {
-        await loadOrderA4Pdf(pdfWindow, data.order_id);
-      }
+      const a4Task = printOrPreviewOrderA4(data.order_id, {
+        win: pdfWindow,
+        source: 'order',
+        filename: `Pedido_${data.order_no || data.order_id}.pdf`,
+        printViaAgent: pdfPrinterReady.value ? printPdfViaAgent : null,
+      });
+      pdfWindow = null;
+      await a4Task;
     } catch (err) {
-      if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
       notify(
         `${localize('Pedido creado, pero no se pudo abrir el documento A4.')}${err?.message ? ` ${err.message}` : ''}`,
       );
@@ -994,6 +955,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
 <template>
   <div
+    data-kb-ignore
     data-testid="pos-wholesale-view"
     class="pos-soft fixed inset-0 z-[80] bg-surface-raised flex flex-col overflow-hidden text-primary font-sans transition-all"
   >
@@ -1007,7 +969,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :currentUser="currentUser"
       :heldOrders="holdList"
       :isConnected="isConnected"
-      :printer-ready="printerReady"
+      :printer-ready="printerReady || pdfPrinterReady"
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
       :overdueCount="overdueCount"

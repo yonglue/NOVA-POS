@@ -188,8 +188,9 @@
 ## 11. 打印
 
 - 80mm 小票：`utils/print/receipt.js::renderThermalHtml()`；`usePosPrint` 优先走本地 `print-agent`（`ws://127.0.0.1:8899`，`PRINT_ENABLED=true`）静默打印，代理不可用时降级 `window.print()`
-- A4：后端 `app/services/doc_pdf.py` 出 PDF，前端只预览/下载
-- **纸型按模式锁定**：Detal 收款/历史只允许 80mm；Mayor 收款/历史只允许 A4。`PosHistoryModal` 用 `mode` 切换，不得两种入口同时露出。
+- A4：后端 `app/services/doc_pdf.py` 出 PDF，前端只预览/打印/下载，不自绘
+- **默认出纸按模式区分**：`Facturación`（`fiscalCheckout=true`）结账只出税控票，历史提示到 `Facturas emitidas` 用 `Reimprimir`；`Presupuestos` 下 Detal 结账默认只出 80mm，Mayor 结账默认只出 A4。两边的历史都保留 80mm + A4 两种补发入口。`PosHistoryModal` 用 `fiscalCheckout` 切换，不得按 `mode` 砍掉入口。
+- A4 统一走 `utils/print/orderA4.js::printOrPreviewOrderA4()`；本地 agent 的 `pdfPrinterReady=true` 时优先静默打印 PDF，否则桌面壳隐藏 iframe、浏览器预开窗口或下载 PDF。`previewOnly` 只预览，组件不要重复实现。
 - 关键 testid：`pos-preview-thermal-btn`、`pos-reprint-thermal-btn`、`pos-preview-a4-btn`、`pos-reprint-a4-btn`、`pos-thermal-preview-modal`、`pos-wholesale-view`
 - 不要另起第二套打印代理或后端打印端点调用；统一走 `usePrintAgent` / `usePosPrint`
 - 浏览器打印降级用隐藏 iframe，`contentWindow.focus()` 会抢走 activeElement；打印后必须把焦点还给页面，否则全局快捷键（F1/F2/F3…）全部失效，直到用户点一下页面。改 `usePosPrint.printHtml` 时不要删掉 `restorePageFocus`。

@@ -937,7 +937,8 @@ def refund_pos_order(
             actor.username,
             actor.role,
             "POS_REFUND",
-            f"Ejecutar devolución POS, N°: {order_no}, monto: ${refund_record.refund_amount_usd:.2f}",
+            f"Ejecutar devolución POS, N°: {order_no}, monto: ${refund_record.refund_amount_usd:.2f}"
+            + (f", motivo: {payload.reason.strip()}" if payload and payload.reason and payload.reason.strip() else ""),
         )
         if refund_approver:
             log_action(

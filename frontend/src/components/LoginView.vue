@@ -10,7 +10,7 @@
     ></div>
     <div class="w-full max-w-[420px] z-10 relative">
       <div
-        class="w-full bg-white border border-[#EAECF0] rounded-2xl px-7 py-9 sm:px-9 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_18px_40px_-18px_rgba(16,24,40,0.18)]"
+        class="w-full bg-surface border border-[#EAECF0] rounded-2xl px-7 py-9 sm:px-9 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_18px_40px_-18px_rgba(16,24,40,0.18)]"
       >
         <!-- 登录页只留 logo，不放品牌文字 -->
         <div class="flex justify-center mb-8">
@@ -55,6 +55,7 @@
                 ref="setupUsernameRef"
                 v-model="setupForm.username"
                 type="text"
+                @keydown.enter.prevent="focusSetupPassword"
                 :class="[
                   'w-full bg-[#F7F9FC] border rounded-xl px-4 py-3 text-sm text-[#101828] outline-none transition-all duration-300 placeholder:text-[#98A2B3]',
                   hasSetupUsernameError
@@ -99,7 +100,7 @@
             >
               {{
                 isSubmittingSetup
-                  ? "Inicializando..."
+                  ? $tv("Inicializando...")
                   : $tv('Completar configuración e iniciar sesión')
               }}
             </AppButton>
@@ -120,6 +121,7 @@
                 ref="usernameInputRef"
                 v-model="loginForm.username" autocomplete="username"
                 type="text"
+                @keydown.enter.prevent="focusLoginPassword"
                 :class="[
                   'w-full bg-[#F7F9FC] border rounded-xl px-4 py-3 text-sm text-[#101828] outline-none transition-all duration-300 placeholder:text-[#98A2B3]',
                   hasUsernameError
@@ -212,6 +214,7 @@
           type="text"
           autocomplete="username"
           placeholder="admin / superadmin"
+          @keydown.enter.prevent="focusResetPin"
           class="w-full h-[34px] bg-surface-raised border border-line rounded-md px-3 text-sm outline-none focus:border-accent"
         />
       </div>
@@ -220,10 +223,11 @@
         <label class="block text-[11px] font-bold text-[#667085] uppercase tracking-wider mb-2">{{ $tv('PIN de Seguridad') }}</label>
         <input
           v-model="resetPinInput"
+          ref="resetPinRef"
           type="password"
           autocomplete="current-password"
           placeholder="••••••••"
-          @keydown.enter="submitResetPassword"
+          @keydown.enter.prevent="submitResetPassword"
           class="w-full h-[34px] bg-surface-raised border border-line rounded-md px-3 text-sm outline-none focus:border-accent"
         />
       </div>
@@ -235,7 +239,7 @@
           type="password"
           autocomplete="new-password"
           :placeholder="$tv('Si se deja vacío se usa la contraseña por defecto')"
-          @keydown.enter="submitResetPassword"
+          @keydown.enter.prevent="submitResetPassword"
           class="w-full h-[34px] bg-surface-raised border border-line rounded-md px-3 text-sm outline-none focus:border-accent"
         />
       </div>
@@ -311,6 +315,21 @@ const usernameInputRef = ref(null);
 const passwordInputRef = ref(null);
 const setupUsernameRef = ref(null);
 const setupPasswordRef = ref(null);
+const resetPinRef = ref(null);
+
+const focusLoginPassword = () => {
+  hasUsernameError.value = false;
+  passwordInputRef.value?.focus();
+};
+
+const focusSetupPassword = () => {
+  hasSetupUsernameError.value = false;
+  setupPasswordRef.value?.focus();
+};
+
+const focusResetPin = () => {
+  resetPinRef.value?.focus();
+};
 
 // 桌面窗口无边框：没有标题栏和 X，ESC 是唯一退出入口（浏览器里无 pywebview 时无效）。
 const onKeydown = (event) => {

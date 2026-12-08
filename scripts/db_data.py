@@ -40,19 +40,37 @@ from scripts.db_table_scope import (
 )
 
 PROFILES = {
-    "standard": {
-        "orders": 450000,
-        "purchase_orders": 32000,
+    # 开发机默认：一年业务、所有核心页面都有数据，但规模可控。
+    "demo": {
+        "orders": 4500,
+        "purchase_orders": 150,
         "products_per_category": 50,
-        "clients": 60000,
-        "description": "Carga masiva: ~450.000 ventas, 32.000 compras, 600 SKU, 60.000 clientes.",
+        "clients": 80,
+        "description": "开发演示：约 4,500 销售、150 采购、600 SKU、80 客户。",
     },
+    # 快速 UI 冒烟：几十秒内完成。
+    "small": {
+        "orders": 120,
+        "purchase_orders": 30,
+        "products_per_category": 5,
+        "clients": 60,
+        "description": "UI 冒烟：约 120 销售、30 采购、60 SKU、60 客户。",
+    },
+    # 兼容旧命令：standard 现在等同 demo，不再生成 45 万单。
+    "standard": {
+        "orders": 4500,
+        "purchase_orders": 150,
+        "products_per_category": 50,
+        "clients": 80,
+        "description": "demo 别名：约 4,500 销售、150 采购、600 SKU、80 客户。",
+    },
+    # 压力测试：30.000 单，仍可在一台开发机上跑完。
     "huge": {
         "orders": 30000,
-        "purchase_orders": 22000,
+        "purchase_orders": 600,
         "products_per_category": 100,
-        "clients": 45000,
-        "description": "Carga extrema: ~30.000 ventas, 22.000 compras, 1.200 SKU, 45.000 clientes.",
+        "clients": 200,
+        "description": "压力测试：约 30,000 销售、600 采购、1,200 SKU、200 客户。",
     },
 }
 
@@ -78,9 +96,9 @@ def _print_retained_rows(tables: list[str], retained_rows: dict[str, set[object]
         if retained_rows.get(table)
     }
     if not retained_counts:
-        print("\nNo hay filas de negocio enlazadas a datos fiscales que deban conservarse.")
+        print("\n没有需要保留的、与税控数据关联的业务行。")
         return
-    print("\nSe conservarán filas conectadas por clave foránea a datos fiscales:")
+    print("\n将保留以下与税控数据存在外键关联的行：")
     for table, count in sorted(retained_counts.items()):
         print(f"  {table:<32} {count:>10,}")
 
@@ -93,7 +111,7 @@ def _delete_files_in(directory: Path, label: str) -> int:
         if entry.is_file() or entry.is_symlink():
             entry.unlink(missing_ok=True)
             removed += 1
-    print(f"  {label}: {removed} archivo(s) eliminado(s)")
+    print(f"  {label}: 已删除 {removed} 个文件")
     return removed
 
 
@@ -120,56 +138,73 @@ def _write_setup_marker() -> Path:
 
 
 def clear_data(*, scope: str, yes: bool, purge_files: bool = False) -> bool:
-    """Clear business / factory / hard data. Returns True when data was changed."""
-    if scope not in {"business", "factory", "hard"}:
+    """Clear business / dev / factory / hard data. Returns True when data was changed.
+
+    ``dev`` 是开发机专用：清空全部业务表 + 税控表，但保留
+    adminuser / staffuser / system_settings / categories / units。
+    这样既能清掉 Mock 红字票，又不用重新跑首次 Setup。
+    """
+    if scope not in {"business", "dev", "factory", "hard"}:
         raise ValueError(f"scope inválido: {scope}")
     if purge_files and scope not in {"factory", "hard"}:
         raise ValueError("--purge-files sólo se permite con --scope factory|hard")
 
     if scope == "hard":
         tables = sorted(set(CLEARABLE_TABLES) | set(FISCAL_TABLES))
+    elif scope == "dev":
+        tables = sorted(set(BUSINESS_TABLES) | set(FISCAL_TABLES))
     else:
         tables = BUSINESS_TABLES if scope == "business" else CLEARABLE_TABLES
-    print(f"Base de datos: {engine.dialect.name}")
-    print(f"Alcance: {scope} ({len(tables)} tablas)")
+    print(f"数据库：{engine.dialect.name}")
+    print(f"清理范围：{scope}（{len(tables)} 张表）")
     for table in tables:
         print(f"  - {table}")
     with Session(engine) as session:
         if scope == "hard":
             if not yes:
-                _print_counts(session, tables, "Conteo actual (DRY-RUN, no se modificó nada)")
+                _print_counts(session, tables, "当前计数（DRY-RUN，未修改任何数据）")
                 print(
-                    "\nDRY-RUN: scope hard borra TODO, incluidos documentos fiscales. "
-                    "Agregue --yes para ejecutar."
+                    "\nDRY-RUN：hard 会删除全部数据，包括税控文档。"
+                    "添加 --yes 才会执行。"
                 )
                 return False
             _truncate_everything(session)
             session.commit()
             retained_counts = {}
+        elif scope == "dev":
+            if not yes:
+                _print_counts(session, tables, "当前计数（DRY-RUN，未修改任何数据）")
+                print(
+                    "\nDRY-RUN：dev 会删除业务 + 税控数据，并保留 "
+                    "admin/staff/settings/categories/units。添加 --yes 才会执行。"
+                )
+                return False
+            retained_counts = clear_model_rows(session, tables, {})
+            session.commit()
         else:
             retained_rows = fiscal_retention_rows(session)
             _print_retained_rows(tables, retained_rows)
             if not yes:
-                _print_counts(session, tables, "Conteo actual (DRY-RUN, no se modificó nada)")
-                print("\nDRY-RUN: agregue --yes para ejecutar.")
+                _print_counts(session, tables, "当前计数（DRY-RUN，未修改任何数据）")
+                print("\nDRY-RUN：添加 --yes 才会执行。")
                 return False
 
             retained_counts = clear_model_rows(session, tables, retained_rows)
             session.commit()
 
-    print(f"\nOK: {len(tables)} tabla(s) procesadas y secuencias ajustadas.")
+    print(f"\n完成：已处理 {len(tables)} 张表，并重置自增序列。")
     if retained_counts:
         total_retained = sum(retained_counts.values())
         print(
-            f"Se conservaron {total_retained:,} filas enlazadas a datos fiscales "
-            f"en {len(retained_counts)} tablas."
+            f"已保留 {total_retained:,} 行与税控数据关联的记录，"
+            f"分布在 {len(retained_counts)} 张表中。"
         )
     if scope == "hard":
         marker = _write_setup_marker()
         print(f"🔐 已写出首次 Setup 标记: {marker}")
         print("   重启后端后不会再按 .env 自动建管理员，浏览器会进入首次 Setup。")
     if purge_files:
-        print("Archivos físicos:")
+        print("物理文件：")
         _delete_files_in(Path(BACKUP_DIR), "backups")
         _delete_files_in(PROJECT_ROOT / "uploads", "uploads")
     return True
@@ -186,7 +221,7 @@ def seed_data(
 ) -> bool:
     """Seed using the current, model-compatible year generator."""
     if profile not in PROFILES:
-        raise ValueError(f"profile inválido: {profile}")
+        raise ValueError(f"无效的数据规模：{profile}")
 
     defaults = PROFILES[profile]
     target_orders = orders if orders is not None else defaults["orders"]
@@ -199,22 +234,22 @@ def seed_data(
     target_clients = clients if clients is not None else defaults["clients"]
 
     for label, value in (
-        ("ventas", target_orders),
-        ("compras", target_pos),
+        ("销售", target_orders),
+        ("采购", target_pos),
         ("SKU", target_products * 12),
-        ("clientes", target_clients),
+        ("客户", target_clients),
     ):
         if value < 1:
-            raise ValueError(f"{label} debe ser >= 1")
+            raise ValueError(f"{label}必须 >= 1")
 
-    print(f"Perfil: {profile} — {defaults['description']}")
+    print(f"数据规模：{profile} — {defaults['description']}")
     print(
-        f"Objetivo: {target_orders:,} ventas / {target_pos:,} compras / "
-        f"{target_products * 12:,} SKU / {target_clients:,} clientes"
+        f"目标：{target_orders:,} 销售 / {target_pos:,} 采购 / "
+        f"{target_products * 12:,} SKU / {target_clients:,} 客户"
     )
     print(
-        "Se limpiarán filas no conectadas a datos fiscales; "
-        "la inyección se rechaza si hay filas de negocio que deban conservarse."
+        "将清理未关联税控数据的行；如果存在必须保留的业务行，"
+        "注入会被拒绝。"
     )
 
     with Session(engine) as session:
@@ -224,11 +259,11 @@ def seed_data(
     except RuntimeError as exc:
         if yes:
             raise
-        print(f"\nSEED BLOQUEADO: {exc}")
+        print(f"\nSEED 已阻止：{exc}")
         return False
 
     if not yes:
-        print("\nDRY-RUN: no se modificó la base. Agregue --yes para ejecutar.")
+        print("\nDRY-RUN：未修改数据库。添加 --yes 才会执行。")
         return False
 
     import scripts.seed_year_standard as year_seed
@@ -244,53 +279,55 @@ def seed_data(
 
 def print_status() -> None:
     with Session(engine) as session:
-        print(f"Base de datos: {engine.dialect.name}")
-        _print_counts(session, BUSINESS_TABLES, "Datos de negocio")
-        _print_counts(session, sorted(CONFIG_TABLES), "Configuración / identidad")
-        _print_counts(session, sorted(FISCAL_TABLES), "Datos fiscales protegidos")
+        print(f"数据库：{engine.dialect.name}")
+        _print_counts(session, BUSINESS_TABLES, "业务数据")
+        _print_counts(session, sorted(CONFIG_TABLES), "配置 / 身份")
+        _print_counts(session, sorted(FISCAL_TABLES), "税控数据（受保护）")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Limpieza e inyección de datos para TOS ERP. Sin --yes sólo hace dry-run."
+        description="TOS ERP 数据清理与注入；不加 --yes 只做 dry-run。"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    status = sub.add_parser("status", help="Muestra conteos por tabla.")
+    status = sub.add_parser("status", help="按表查看数据量。")
 
     clear = sub.add_parser(
         "clear",
-        help="Vacía datos de negocio o todas las filas no enlazadas a datos fiscales.",
+        help="清空业务数据，或清空所有未关联税控的记录。",
     )
     clear.add_argument(
         "--scope",
-        choices=("business", "factory", "hard"),
+        choices=("business", "dev", "factory", "hard"),
         default="business",
         help=(
-            "business conserva admin/staff/settings/categories/units; "
-            "factory conserva las filas conectadas a datos fiscales; "
-            "hard borra TODO (incluidos documentos fiscales) y escribe el marcador "
-            "de primera configuración; sólo para máquinas de desarrollo o demostración."
+            "business 保留 admin/staff/settings/categories/units 和税控数据；"
+            "dev 删除业务 + 税控数据，保留 admin/staff/settings/categories/units"
+            "（Mac 开发机推荐）；"
+            "factory 保留与税控数据关联的行；"
+            "hard 删除全部数据（含税控文档和配置）并写入首次 Setup 标记；"
+            "仅用于开发机或演示机。"
         ),
     )
     clear.add_argument(
         "--purge-files",
         action="store_true",
-        help="Sólo con scope=factory|hard: elimina backups/ y uploads/.",
+        help="仅 scope=factory|hard：删除 backups/ 和 uploads/。",
     )
-    clear.add_argument("--yes", action="store_true", help="Ejecuta realmente la limpieza.")
+    clear.add_argument("--yes", action="store_true", help="实际执行清理。")
 
-    seed = sub.add_parser("seed", help="Inyecta datos de demostración.")
-    seed.add_argument("--profile", choices=tuple(PROFILES), default="standard")
-    seed.add_argument("--orders", type=int, help="Número de ventas a generar.")
-    seed.add_argument("--purchase-orders", type=int, help="Número de compras a generar.")
+    seed = sub.add_parser("seed", help="注入演示数据。")
+    seed.add_argument("--profile", choices=tuple(PROFILES), default="demo")
+    seed.add_argument("--orders", type=int, help="生成的销售单数量。")
+    seed.add_argument("--purchase-orders", type=int, help="生成的采购单数量。")
     seed.add_argument(
         "--products-per-category",
         type=int,
-        help="SKU por categoría (12 categorías).",
+        help="每个分类的 SKU 数量（共 12 类）。",
     )
-    seed.add_argument("--clients", type=int, help="Número de clientes.")
-    seed.add_argument("--yes", action="store_true", help="Ejecuta realmente la inyección.")
+    seed.add_argument("--clients", type=int, help="客户数量。")
+    seed.add_argument("--yes", action="store_true", help="实际执行注入。")
 
     return parser
 

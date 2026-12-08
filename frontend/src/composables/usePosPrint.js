@@ -10,7 +10,15 @@ const isDesktopShell = () =>
   (Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || ""));
 
 export function usePosPrint(showToast, systemConfig) {
-  const { isConnected, printerReady, printReceipt, openDrawer } = usePrintAgent();
+  const {
+    isConnected,
+    printerReady,
+    pdfPrinterReady,
+    pdfPrinterName,
+    printReceipt,
+    printPdf,
+    openDrawer,
+  } = usePrintAgent();
   const receiptPreviewVisible = ref(false);
   const previewIframe = ref(null);
 
@@ -159,6 +167,25 @@ export function usePosPrint(showToast, systemConfig) {
     }
   };
 
+  /** A4 PDF 静默打印：PDF blob → base64 → print-agent → 系统 PDF 队列。 */
+  const printPdfViaAgent = (blob, filename) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("No se pudo leer el PDF."));
+      reader.onload = async () => {
+        try {
+          const data = String(reader.result || "").split(",")[1] || "";
+          if (!data) throw new Error("PDF vacío.");
+          const result = await printPdf({ data, filename });
+          if (result?.disabled) throw new Error("PRINT_ENABLED=false");
+          resolve(true);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.readAsDataURL(blob);
+    });
+
   /** 历史订单补打：走同一 80mm 渲染器，并打上 COPIA 标记。 */
   const reprintOrderTicket = (order) => {
     const receiptData = {
@@ -217,6 +244,9 @@ export function usePosPrint(showToast, systemConfig) {
   return {
     isConnected,
     printerReady,
+    pdfPrinterReady,
+    pdfPrinterName,
+    printPdfViaAgent,
     receiptPreviewVisible,
     previewIframe,
     autoPrintReceipt,

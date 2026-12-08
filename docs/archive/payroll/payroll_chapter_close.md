@@ -20,9 +20,9 @@
 
 ## 证据文件
 
-- `docs/payroll_dry_run.md`：隔离 PostgreSQL 转账试跑，18/18 PASS。
-- `docs/payroll_cash_dry_run.md`：全现金试跑，16/16 PASS，钱箱差异 0。
-- `docs/payroll_ve_simulation.md`：40 个企业/员工/期间情景。
+- `payroll_dry_run.md`（同目录）：隔离 PostgreSQL 转账试跑，18/18 PASS。
+- `payroll_cash_dry_run.md`（同目录）：全现金试跑，16/16 PASS，钱箱差异 0。
+- `payroll_ve_simulation.md`（同目录）：40 个企业/员工/期间情景。
 - `docs/API.md`：工资条、银行 TXT、发放审计接口。
 - `docs/ARCHITECTURE.md` / `docs/HANDBOOK.md`：模块与迁移说明。
 

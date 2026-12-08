@@ -81,6 +81,10 @@ const rules = [
   },
 ];
 
+const BRAND_PALETTE_FILES = new Set([
+  "components/LoginView.vue",
+  "display/CustomerDisplayView.vue",
+]);
 let total = 0;
 const byRule = {};
 const detail = {};
@@ -95,6 +99,8 @@ for (const f of files) {
     for (const line of lines) {
       if (line.includes("receipt-paper")) continue; // 小票预览区：白底黑字是设计意图
       if (isMoneyUtil) continue; // 金额工具自身是唯一实现处
+      // 登录品牌页与客显使用独立设计色板，不跟随后台主题 token。
+      if (r.id === "arbitrary-color" && BRAND_PALETTE_FILES.has(rel)) continue;
       r.re.lastIndex = 0;
       const m = line.match(r.re);
       if (m) n += m.length;

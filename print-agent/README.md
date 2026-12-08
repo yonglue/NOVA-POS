@@ -1,7 +1,7 @@
 # NOVA POS print-agent
 
-浏览器不能静默打印；本代理在收银机上常驻，把 POS 小票按 42 列 ESC/POS
-写入本机打印队列，前端通过 `ws://127.0.0.1:8899` 调用。
+浏览器不能静默打印；本代理在收银机上常驻，把 80mm POS 小票按 42 列 ESC/POS、
+A4 订单/送货单 PDF 写入本机打印队列，前端通过 `ws://127.0.0.1:8899` 调用。
 
 ## 运行
 
@@ -20,16 +20,33 @@ npm test           # 直接打印一张测试小票
 | 字段 | 说明 |
 |---|---|
 | `port` | WebSocket 端口，默认 8899（只绑定 127.0.0.1） |
-| `printerName` | 打印机队列名；留空则优先匹配含 `POS-80` 的队列，再模糊匹配 `POS` / `thermal` / `80mm` |
+| `printerName` | 80mm 热敏队列名；留空则优先匹配含 `POS-80` 的队列，再模糊匹配 `POS` / `thermal` / `80mm` |
+| `pdfPrinterName` | A4 队列名；留空用系统默认非热敏队列，只有一台非热敏队列时自动选，多台且无默认时必须显式配置；不会回退到 POS-80 |
 | `lineWidth` | 小票列宽，默认 42 |
 | `encoding` | 字符编码，默认 `CP850`（西语重音） |
 
 查看本机队列名：macOS `lpstat -p`，Windows `Get-Printer | Select-Object Name, PortName`。
 
+## A4 PDF 静默打印
+
+代理 1.2.0 起支持 `type: "print_pdf"`，前端把 A4 PDF 转 base64 后发给本机队列，不再打开浏览器：
+
+```json
+{ "type": "print_pdf", "data": { "data": "<base64>", "filename": "pedido.pdf" } }
+```
+
+- 成功：`{ "type": "print_result", "success": true, "printer": "EPSON_L3250_Series" }`
+- 失败：`{ "type": "print_result", "success": false, "error": "..." }`
+- 状态：`hello` / `status` 里带 `pdfPrinter`、`pdfPrinterState`、`pdfPrinterReady`
+- macOS 用 `lp -d <queue> -o media=A4`；Windows 用 `pdf-to-printer`（内置 SumatraPDF）
+- 最大 25 MB，校验 `%PDF-` 头；A4 队列未配置/离线时前端自动降级为预览或下载
+- 多台办公打印机且没有系统默认时，必须在 `agent.config.json` 写 `pdfPrinterName`
+- 不会自动选 `Microsoft Print to PDF`、`OneNote`、`Fax` 等虚拟队列；选到它们不会出纸
+
 ## 前端
 
 `frontend/src/composables/usePrintAgent.js` 的 `PRINT_ENABLED` 控制是否连接代理；
-代理未启动或打印失败时，前端会提示并降级为浏览器打印。
+代理未启动、A4 队列未就绪或打印失败时，前端会提示并降级为浏览器打印。
 
 ## Windows
 

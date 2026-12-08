@@ -57,9 +57,9 @@ const { serverVersion, buildDate, updateAvailable, dismiss, reload } =
   useAppVersion();
 
 const tExt = computed(() => (localize({
-  title: "Sistema actualizado a v{v}, refresque para aplicar",
+  title: "Sistema actualizado a v{v}, aplique para cargar",
   buildDate: "Fecha de compilación",
-  refreshBtn: "Refrescar",
+  refreshBtn: "Aplicar",
   dismissBtn: "Después",
 })));
 </script>

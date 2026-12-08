@@ -199,9 +199,6 @@
               <h3 class="text-base font-bold text-primary">{{ $tv("Historial de tasa BCV") }}</h3>
               <p class="mt-0.5 text-xs text-muted">{{ $tv("Un valor por día; las ventas guardan su propia tasa.") }}</p>
             </div>
-            <AppButton variant="secondary" size="sm" :icon="RefreshCw" :loading="isLoadingRateHistory" @click="loadRateHistory">
-              {{ $tv("Actualizar") }}
-            </AppButton>
           </div>
 
           <div v-if="isLoadingRateHistory && rateHistory.length === 0" class="py-8 text-center text-sm text-muted">
@@ -593,7 +590,7 @@
                 </datalist>
                 <div class="flex flex-wrap gap-2 pt-1">
                   <AppButton variant="secondary" size="sm" :icon="RefreshCw" :loading="isLoadingFiscalPorts" @click="loadFiscalPorts">
-                    {{ $tv("Actualizar puertos") }}
+                    {{ $tv("Detectar puertos") }}
                   </AppButton>
                   <AppButton
                     variant="primary"
@@ -967,7 +964,7 @@
             <h3 class="font-bold text-primary text-base">{{ $tv("Si no detecta la máquina") }}</h3>
             <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
               <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Verifique que esté encendida y en modo facturación.") }}</span></li>
-              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Revise el cable USB y vuelva a pulsar Actualizar puertos.") }}</span></li>
+              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Revise el cable USB y vuelva a pulsar Detectar puertos.") }}</span></li>
               <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Cierre el programa del fabricante que tenga el puerto abierto.") }}</span></li>
             </ul>
           </div>
@@ -988,7 +985,7 @@
           </div>
           <span
             class="ml-auto rounded-lg px-3 py-1.5 text-[11px] font-black uppercase tracking-wider"
-            :class="printerReady ? 'bg-success/10 text-success' : (printAgentConnected ? 'bg-warning/10 text-warning' : 'bg-surface border border-line text-muted')"
+            :class="printerReady || pdfPrinterReady ? 'bg-success/10 text-success' : (printAgentConnected ? 'bg-warning/10 text-warning' : 'bg-surface border border-line text-muted')"
           >
             {{ printerBadge }}
           </span>
@@ -1016,18 +1013,22 @@
           </div>
         </div>
 
-        <div class="grid gap-3 sm:grid-cols-3">
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Servicio de impresión</p>
-            <p class="mt-1 font-mono text-sm font-black" :class="printerReady ? 'text-success' : (printAgentConnected ? 'text-warning' : 'text-danger')">{{ printAgentConnected ? (printerReady ? "ONLINE" : "SIN IMPRESORA") : "OFFLINE" }}</p>
+            <p class="mt-1 font-mono text-sm font-black" :class="printerReady || pdfPrinterReady ? 'text-success' : (printAgentConnected ? 'text-warning' : 'text-danger')">{{ printAgentConnected ? (printerReady || pdfPrinterReady ? "ONLINE" : "SIN IMPRESORA") : "OFFLINE" }}</p>
+          </div>
+          <div class="rounded-lg border border-line bg-surface px-4 py-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">80 mm</p>
+            <p class="mt-1 text-sm font-black" :class="printerReady ? 'text-success' : 'text-warning'">{{ printerName || "—" }}</p>
+          </div>
+          <div class="rounded-lg border border-line bg-surface px-4 py-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">A4 PDF</p>
+            <p class="mt-1 text-sm font-black" :class="pdfPrinterReady ? 'text-success' : 'text-warning'">{{ pdfPrinterName || "—" }}</p>
           </div>
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Puerto local") }}</p>
             <p class="mt-1 font-mono text-sm font-black text-primary">127.0.0.1:8899</p>
-          </div>
-          <div class="rounded-lg border border-line bg-surface px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Formato") }}</p>
-            <p class="mt-1 text-sm font-black text-primary">Impresora térmica 80 mm</p>
           </div>
         </div>
 
@@ -1310,10 +1311,18 @@ const { showToast } = useNotifications();
 const { bcvRate, bcvRateMeta, updateBcvRate, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 const { setFiscalMode } = useFiscalMode();
-const { isConnected: printAgentConnected, printerReady, refreshStatus, printReceipt } = usePrintAgent();
+const {
+  isConnected: printAgentConnected,
+  printerReady,
+  printerName,
+  pdfPrinterReady,
+  pdfPrinterName,
+  refreshStatus,
+  printReceipt,
+} = usePrintAgent();
 const printerBadge = computed(() => {
   if (!printAgentConnected.value) return "OFFLINE";
-  return printerReady.value ? "ONLINE" : "SIN IMPRESORA";
+  return printerReady.value || pdfPrinterReady.value ? "ONLINE" : "SIN IMPRESORA";
 });
 const canManageRate = hasPermission("settings:rate_manage");
 
@@ -2041,10 +2050,12 @@ const checkPrinterStatus = async () => {
   isCheckingPrinter.value = true;
   try {
     const status = await refreshStatus();
-    if (status && status.printerReady) {
-      showToast(localizeTemplate("Servicio de impresión conectado: {status}", { status: "OK · " + (status.printer || "") }), "success");
+    if (status && (status.printerReady || status.pdfPrinterReady)) {
+      const ready = [status.printer, status.pdfPrinter].filter(Boolean).join(" · ");
+      showToast(localizeTemplate("Servicio de impresión conectado: {status}", { status: "OK · " + ready }), "success");
     } else if (status) {
-      showToast(localizeTemplate("Servicio de impresión conectado, impresora no disponible: {state}", { state: status.printerState || "unknown" }), "error");
+      const states = [status.printerState, status.pdfPrinterState].filter(Boolean).join(" / ");
+      showToast(localizeTemplate("Servicio de impresión conectado, impresora no disponible: {state}", { state: states || "unknown" }), "error");
     } else {
       showToast(localize("El servicio de impresión no está en ejecución"), "error");
     }

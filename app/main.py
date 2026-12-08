@@ -38,6 +38,7 @@ from app.db_migrate import make_alembic_config, upgrade_to_head
 from app.deps import get_current_actor, has_permission
 from app.models import AdminUser, Product
 from app.routers import (
+    accounting,
     audit_logs,
     auth,
     clients,
@@ -390,6 +391,7 @@ app.include_router(quotations.router)
 app.include_router(reports.router)
 app.include_router(report_center.router)
 app.include_router(report_exports.router)
+app.include_router(accounting.router)
 app.include_router(exports.router)
 app.include_router(master_data_import.router)
 app.include_router(auth.router)

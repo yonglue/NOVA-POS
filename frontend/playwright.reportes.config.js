@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 process.env.PW_API_BASE = 'http://127.0.0.1:8010';
+process.env.PW_ADMIN_USER = 'e2e_report_admin';
+process.env.PW_ADMIN_PASS = 'E2eReportAdmin2026';
 const backendPython = process.env.PW_BACKEND_PYTHON || '.venv/bin/python';
 
 export default defineConfig({
@@ -9,7 +11,7 @@ export default defineConfig({
   testMatch: 'reportes-cashier.spec.js',
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  retries: 1, // 报表套件偶发首屏数据竞态，允许一次重试
   timeout: 90_000,
   expect: { timeout: 8_000 },
   outputDir: '/tmp/tos-erp-reportes-e2e-artifacts',

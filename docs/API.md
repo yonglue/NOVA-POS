@@ -268,6 +268,7 @@
 | 方法 | 路径 | 变更 |
 |---|---|---|
 | POST | `/api/fiscal/terminals/{id}/probe` | 权限从 `pos:access` 收紧到 `fiscal:manage`（探测会占用串口，收银员不应能触发） |
+| POST | `/api/fiscal/documents/{id}/credit-note` | 新增全额 `Nota de crédito`：`fiscal:manage`，body `{ "reason": "..." }`；复制原发票行生成负数红字单，引用原票号/日期/税控机注册号。只冲税控凭证，不自动回库存、不自动退款；原发票保持 `ISSUED`，列表返回 `credit_note_status`。 |
 
 > **2026-12-05 修正（F9 门禁）**：门禁判据原来只看 `"cash" in payment_method`，`Cash_Bs` 也被当成外币现金，玻利瓦尔现金开税控票被误拦成 400。现在按声明语义分两支：
 >

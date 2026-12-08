@@ -30,6 +30,7 @@ reportlab==5.0.1
 # 仅用 fitz.open() 打开/渲染 PDF；固定 1.26.x，避免 2.x 拉入 onnxruntime/layout
 PyMuPDF==1.26.7
 openpyxl
+xlrd==2.0.1                      # 旧版 .xls 导入（代扣凭证）
 alembic
 
 # --- 认证 / 密码 ---

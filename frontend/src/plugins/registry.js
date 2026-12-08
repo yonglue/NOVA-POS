@@ -81,6 +81,12 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
           "users:manage",
         ],
       },
+      {
+        key: "accounting",
+        iconName: "BookOpenCheck",
+        backOffice: true,
+        requiredPerm: "accounting:view",
+      },
     ],
   },
   {

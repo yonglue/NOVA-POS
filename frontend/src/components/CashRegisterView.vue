@@ -518,6 +518,68 @@
 
     </div>
 
+    <div class="rounded-xl border border-line bg-surface p-6 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h3 class="erp-card-title">{{ $tv("Reportes fiscales") }}</h3>
+          <p class="mt-1 text-xs text-muted">
+            {{ $tv("Cuándo se imprimió cada Reporte X y el histórico completo de Reportes Z.") }}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <AppSegmented
+            :model-value="fiscalFilter"
+            :items="[
+              { value: 'all', label: $tv('Todos') },
+              { value: 'X', label: 'X' },
+              { value: 'Z', label: 'Z' },
+            ]"
+            size="sm"
+            @update:model-value="(value) => setFiscalFilter(value)"
+          />
+          <AppButton v-if="fiscalError" variant="secondary" size="sm" :loading="fiscalLoading" @click="fetchFiscalReports">
+            {{ $tv("Reintentar") }}
+          </AppButton>
+        </div>
+      </div>
+
+      <p v-if="fiscalError" class="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">
+        {{ fiscalError }}
+      </p>
+
+      <div class="mt-4">
+        <BaseTable
+          :columns="fiscalReportColumns"
+          :data="fiscalReports"
+          embedded
+          row-key="id"
+          min-width="min-w-[720px]"
+          :empty-text="$tv('Todavía no se ha impreso ningún reporte fiscal')"
+        >
+          <template #cell-report_type="{ row }">
+            <span
+              class="rounded-md px-2 py-0.5 text-[11px] font-black"
+              :class="row.report_type === 'Z' ? 'bg-danger/10 text-danger' : 'bg-surface-raised text-secondary'"
+            >
+              {{ row.report_type }}
+            </span>
+          </template>
+          <template #cell-printed_at="{ row }">
+            <span class="font-mono text-xs text-secondary">{{ formatFiscalTime(row.printed_at) }}</span>
+          </template>
+          <template #cell-z_no="{ row }">
+            <span class="font-mono text-xs text-secondary">{{ row.z_no || "-" }}</span>
+          </template>
+          <template #cell-last_invoice_no="{ row }">
+            <span class="font-mono text-xs text-secondary">{{ row.last_invoice_no || "-" }}</span>
+          </template>
+          <template #cell-printed_by="{ row }">
+            <span class="text-xs text-secondary">{{ row.printed_by || "-" }}</span>
+          </template>
+        </BaseTable>
+      </div>
+    </div>
+
     <div v-if="activeTab === 'history'" class="rounded-xl border border-line bg-surface p-6 shadow-sm">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -716,64 +778,6 @@
       :filename="pdfName"
     />
   </div>
-
-    <div class="rounded-xl border border-line bg-surface p-6 shadow-sm">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h3 class="erp-card-title">{{ $tv("Reportes fiscales") }}</h3>
-          <p class="mt-1 text-xs text-muted">
-            {{ $tv("Cuándo se imprimió cada Reporte X y el histórico completo de Reportes Z.") }}
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <AppSegmented
-            :model-value="fiscalFilter"
-            :items="[
-              { value: 'all', label: $tv('Todos') },
-              { value: 'X', label: 'X' },
-              { value: 'Z', label: 'Z' },
-            ]"
-            size="sm"
-            @update:model-value="(value) => setFiscalFilter(value)"
-          />
-          <AppButton variant="secondary" size="sm" :loading="fiscalLoading" @click="fetchFiscalReports">
-            {{ $tv("Actualizar") }}
-          </AppButton>
-        </div>
-      </div>
-
-      <div class="mt-4">
-        <BaseTable
-          :columns="fiscalReportColumns"
-          :data="fiscalReports"
-          embedded
-          row-key="id"
-          min-width="min-w-[720px]"
-          :empty-text="$tv('Todavía no se ha impreso ningún reporte fiscal')"
-        >
-          <template #cell-report_type="{ row }">
-            <span
-              class="rounded-md px-2 py-0.5 text-[11px] font-black"
-              :class="row.report_type === 'Z' ? 'bg-danger/10 text-danger' : 'bg-surface-raised text-secondary'"
-            >
-              {{ row.report_type }}
-            </span>
-          </template>
-          <template #cell-printed_at="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ formatFiscalTime(row.printed_at) }}</span>
-          </template>
-          <template #cell-z_no="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ row.z_no || "-" }}</span>
-          </template>
-          <template #cell-last_invoice_no="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ row.last_invoice_no || "-" }}</span>
-          </template>
-          <template #cell-printed_by="{ row }">
-            <span class="text-xs text-secondary">{{ row.printed_by || "-" }}</span>
-          </template>
-        </BaseTable>
-      </div>
-    </div>
 </template>
 
 <script setup>
@@ -1253,14 +1257,15 @@ async function openPdf(recordId) {
 
 const fiscalReports = ref([]);
 const fiscalLoading = ref(false);
+const fiscalError = ref("");
 const fiscalFilter = ref("all");
-const fiscalReportColumns = [
-  { key: "report_type", label: "Tipo", align: "center" },
-  { key: "printed_at", label: "Fecha" },
-  { key: "z_no", label: "Z N°" },
-  { key: "last_invoice_no", label: "Última factura" },
-  { key: "printed_by", label: "Usuario" },
-];
+const fiscalReportColumns = computed(() => [
+  { key: "report_type", label: localize("Tipo"), align: "center" },
+  { key: "printed_at", label: localize("Fecha") },
+  { key: "z_no", label: localize("Z N°") },
+  { key: "last_invoice_no", label: localize("Última factura") },
+  { key: "printed_by", label: localize("Usuario") },
+]);
 
 const formatFiscalTime = (value) => {
   if (!value) return "-";
@@ -1271,15 +1276,19 @@ const formatFiscalTime = (value) => {
 
 const fetchFiscalReports = async () => {
   fiscalLoading.value = true;
+  fiscalError.value = "";
   try {
     const query = fiscalFilter.value === "all" ? "" : `&report_type=${fiscalFilter.value}`;
     const res = await apiFetch(`/api/fiscal/report-events?limit=200${query}`);
-    if (res.ok) {
-      const data = await res.json();
-      fiscalReports.value = data.events || [];
+    if (!res.ok) {
+      fiscalError.value = await readApiError(res);
+      fiscalReports.value = [];
+      return;
     }
+    const data = await res.json();
+    fiscalReports.value = data.events || [];
   } catch (e) {
-    // 没有税控终端时这里安静失败，不打扰关账流程。
+    fiscalError.value = e.message || localize("No se pudieron cargar los reportes fiscales.");
     fiscalReports.value = [];
   } finally {
     fiscalLoading.value = false;

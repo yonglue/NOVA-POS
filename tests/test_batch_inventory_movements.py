@@ -3,13 +3,12 @@ from sqlmodel import Session, select
 from app.models import Product, InventoryTransaction
 
 
-def _create_part(session: Session, *, oem: str, stock: int, barcode: str = "") -> Product:
+def _create_part(session: Session, *, oem: str, stock: int) -> Product:
     part = Product(
         oem=oem,
         name=f"Part {oem}",
         brand="GENERAL",
         stock=stock,
-        barcode=barcode or None,
     )
     session.add(part)
     session.commit()
@@ -17,13 +16,11 @@ def _create_part(session: Session, *, oem: str, stock: int, barcode: str = "") -
     return part
 
 
-def test_batch_stock_in_creates_auditable_transaction_and_searches_barcode(
+def test_batch_stock_in_creates_auditable_transaction(
     concurrent_client, concurrent_engine
 ):
     with Session(concurrent_engine) as session:
-        part = _create_part(
-            session, oem="BATCH-IN-1", stock=4, barcode="SCAN-987654"
-        )
+        part = _create_part(session, oem="BATCH-IN-1", stock=4)
         part_id = part.id
 
     response = concurrent_client.post(
@@ -57,7 +54,7 @@ def test_batch_stock_in_creates_auditable_transaction_and_searches_barcode(
         assert transaction.customer_or_supplier == "REF-100"
         assert transaction.operator == "test_bot"
 
-    search_response = concurrent_client.get("/api/parts/search?q=987654")
+    search_response = concurrent_client.get("/api/parts/search?q=BATCH-IN-1")
     assert search_response.status_code == 200
     assert [part["id"] for part in search_response.json()] == [part_id]
 

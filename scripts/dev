@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+# NOVA POS · entorno de desarrollo local (Mac)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VENV="$ROOT/.venv"
+RUN_DIR="$ROOT/run"
+LOG_DIR="$ROOT/logs"
+API_LOG="$LOG_DIR/dev-api.log"
+FE_LOG="$LOG_DIR/dev-frontend.log"
+API_PID="$RUN_DIR/dev-api.pid"
+FE_PID="$RUN_DIR/dev-frontend.pid"
+API_PORT="${NOVA_API_PORT:-8000}"
+FE_PORT="${NOVA_FE_PORT:-5173}"
+CONSOLE_PORT="${NOVA_DEV_CONSOLE_PORT:-8765}"
+
+mkdir -p "$RUN_DIR" "$LOG_DIR"
+
+c_green() { printf '\033[32m%s\033[0m\n' "$*"; }
+c_red()   { printf '\033[31m%s\033[0m\n' "$*"; }
+c_dim()   { printf '\033[2m%s\033[0m\n' "$*"; }
+
+port_open() {
+  nc -z 127.0.0.1 "$1" >/dev/null 2>&1
+}
+
+pid_alive() {
+  local file="$1"
+  [[ -f "$file" ]] && kill -0 "$(cat "$file")" 2>/dev/null
+}
+
+pid_cwd() {
+  local pid="$1"
+  lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1
+}
+
+track_pid() {
+  local port="$1" expected_cwd="$2" file="$3" pid cwd
+  pid="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1)"
+  [[ -z "$pid" ]] && return 0
+  cwd="$(pid_cwd "$pid")"
+  if [[ "$cwd" == "$expected_cwd" ]]; then
+    echo "$pid" >"$file"
+  fi
+}
+
+load_env() {
+  if [[ ! -f "$ROOT/.env" ]]; then
+    c_red "缺少 $ROOT/.env"
+    c_dim "请复制 .env.example，并在启动前配置 TK_DATABASE_URL。"
+    exit 1
+  fi
+  set -a
+  # shellcheck disable=SC1090
+  source "$ROOT/.env"
+  set +a
+  if [[ -z "${TK_DATABASE_URL:-}" ]]; then
+    c_red ".env 中的 TK_DATABASE_URL 为空"
+    exit 1
+  fi
+  case "$TK_DATABASE_URL" in
+    *@localhost*|*@127.0.0.1*|*sqlite*) ;;
+    *)
+      c_red "这是本地开发环境，但 TK_DATABASE_URL 不是 localhost/127.0.0.1。"
+      c_dim "已拒绝启动，避免误连远程数据库。"
+      exit 1
+      ;;
+  esac
+}
+
+ensure_postgres() {
+  if port_open 5432; then
+    return 0
+  fi
+  c_red "PostgreSQL 未响应 127.0.0.1:5432。"
+  c_dim "请启动 PostgreSQL（例如：brew services start postgresql@16），然后重试。"
+  exit 1
+}
+
+wait_http() {
+  local url="$1" name="$2" tries="${3:-40}"
+  local i
+  for ((i=1; i<=tries; i++)); do
+    if curl -fsS "$url" >/dev/null 2>&1; then
+      c_green "$name 已就绪"
+      return 0
+    fi
+    sleep 0.5
+  done
+  c_red "$name 在 ${tries} 次尝试后仍无响应：$url"
+  return 1
+}
+
+wait_port_closed() {
+  local port="$1" tries="${2:-20}" i
+  for ((i=1; i<=tries; i++)); do
+    if ! port_open "$port"; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  c_red "端口 $port 仍被占用，重启中止。"
+  return 1
+}
+
+start_services() {
+  load_env
+  ensure_postgres
+
+  if [[ ! -x "$VENV/bin/python" ]]; then
+    c_red "缺少 $VENV/bin/python"
+    c_dim "请创建环境：python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
+    exit 1
+  fi
+
+  if port_open "$API_PORT"; then
+    c_dim "API 已在 $API_PORT 监听。"
+    track_pid "$API_PORT" "$ROOT" "$API_PID"
+  else
+    c_dim "正在启动 API（${API_PORT}）..."
+    (
+      cd "$ROOT"
+      nohup "$VENV/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port "$API_PORT" \
+        >"$API_LOG" 2>&1 &
+      echo $! >"$API_PID"
+    )
+  fi
+
+  if port_open "$FE_PORT"; then
+    c_dim "前端已在 $FE_PORT 监听。"
+    track_pid "$FE_PORT" "$ROOT/frontend" "$FE_PID"
+  else
+    if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
+      c_red "缺少 frontend/node_modules"
+      c_dim "请执行：cd frontend && npm install"
+      exit 1
+    fi
+    c_dim "正在启动 Vite（${FE_PORT}）..."
+    (
+      cd "$ROOT/frontend"
+      nohup npm run dev -- --host 0.0.0.0 --port "$FE_PORT" --strictPort \
+        >"$FE_LOG" 2>&1 &
+      echo $! >"$FE_PID"
+    )
+  fi
+
+  wait_http "http://127.0.0.1:$API_PORT/api/health" "API"
+  wait_http "http://127.0.0.1:$FE_PORT" "Frontend"
+  track_pid "$API_PORT" "$ROOT" "$API_PID"
+  track_pid "$FE_PORT" "$ROOT/frontend" "$FE_PID"
+  c_green "NOVA POS: http://127.0.0.1:$FE_PORT"
+}
+
+stop_services() {
+  local stopped=0
+  for file in "$API_PID" "$FE_PID"; do
+    if pid_alive "$file"; then
+      local pid
+      pid="$(cat "$file")"
+      c_dim "正在停止 PID ${pid}（$(basename "$file")）..."
+      kill "$pid" 2>/dev/null || true
+      for _ in {1..20}; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.2
+      done
+      kill -9 "$pid" 2>/dev/null || true
+      stopped=1
+    fi
+    rm -f "$file"
+  done
+
+  # Respaldo: sólo procesos que pertenecen a este repo.
+  while IFS= read -r pid; do
+    [[ -z "$pid" ]] && continue
+    if [[ "$(pid_cwd "$pid")" == "$ROOT" ]]; then
+      kill "$pid" 2>/dev/null || true
+      stopped=1
+    fi
+  done < <(lsof -tiTCP:"$API_PORT" -sTCP:LISTEN 2>/dev/null || true)
+  while IFS= read -r pid; do
+    [[ -z "$pid" ]] && continue
+    if [[ "$(pid_cwd "$pid")" == "$ROOT/frontend" ]]; then
+      kill "$pid" 2>/dev/null || true
+      stopped=1
+    fi
+  done < <(lsof -tiTCP:"$FE_PORT" -sTCP:LISTEN 2>/dev/null || true)
+
+  if [[ "$stopped" == "1" ]]; then
+    c_green "服务已停止。"
+  else
+    c_dim "当前没有本仓库的服务在运行。"
+  fi
+}
+
+show_status() {
+  load_env 2>/dev/null || true
+  c_dim "NOVA POS · 本地状态"
+  for pair in "API:$API_PORT" "Frontend:$FE_PORT" "PostgreSQL:5432"; do
+    name="${pair%%:*}"; port="${pair##*:}"
+    if port_open "$port"; then
+      c_green "  $name ($port): 在线"
+    else
+      c_red "  $name ($port): 离线"
+    fi
+  done
+  if curl -fsS "http://127.0.0.1:$API_PORT/api/health" 2>/dev/null; then
+    printf '\n'
+  fi
+  [[ -f "$API_PID" ]] && c_dim "  API PID: $(cat "$API_PID")"
+  [[ -f "$FE_PID" ]] && c_dim "  Frontend PID: $(cat "$FE_PID")"
+  return 0
+}
+
+start_console() {
+  load_env
+  if port_open "$CONSOLE_PORT"; then
+    c_dim "控制台已在 http://127.0.0.1:$CONSOLE_PORT 运行"
+    open "http://127.0.0.1:$CONSOLE_PORT" >/dev/null 2>&1 || true
+    return 0
+  fi
+  c_green "正在打开 NOVA DEV 控制台：http://127.0.0.1:$CONSOLE_PORT"
+  exec "$VENV/bin/python" "$ROOT/scripts/dev_console.py"
+}
+
+usage() {
+  cat <<'EOF'
+用法：scripts/dev <命令>
+
+  start          检查 PostgreSQL，启动 API 8000 和 Vite 5173。
+  stop           停止本仓库的 API 和 Vite。
+  restart        stop + start。
+  status         查看端口和 /api/health。
+  open           在浏览器打开 http://127.0.0.1:5173。
+  gui            打开图形控制台（127.0.0.1:8765），SSE 实时进度。
+  reset          清空业务 + 税控数据，保留账号和配置。
+  seed [规模]    清空并注入演示数据（small|demo|standard|huge）。
+  fresh [规模]   同 seed，用于“全部重来”。
+  accounts       重置全部管理员和员工账号密码。
+
+不带参数：start + open。
+EOF
+}
+
+cmd="${1:-start}"
+case "$cmd" in
+  start) start_services ;;
+  stop) stop_services ;;
+  restart)
+    stop_services
+    wait_port_closed "$API_PORT" || exit 1
+    wait_port_closed "$FE_PORT" || exit 1
+    start_services
+    ;;
+  status) show_status ;;
+  open) open "http://127.0.0.1:$FE_PORT" >/dev/null 2>&1 || true ;;
+  gui|console) start_console ;;
+  reset) load_env; exec "$VENV/bin/python" "$ROOT/scripts/dev_data.py" reset ;;
+  seed) load_env; shift; exec "$VENV/bin/python" "$ROOT/scripts/dev_data.py" seed --profile "${1:-demo}" ;;
+  fresh) load_env; shift; exec "$VENV/bin/python" "$ROOT/scripts/dev_data.py" fresh --profile "${1:-demo}" ;;
+  accounts) load_env; exec "$VENV/bin/python" "$ROOT/scripts/dev_data.py" accounts ;;
+  help|-h|--help) usage ;;
+  *)
+    c_red "未知命令：$cmd"
+    usage
+    exit 2
+    ;;
+esac
+
+if [[ "$cmd" == "start" ]]; then
+  open "http://127.0.0.1:$FE_PORT" >/dev/null 2>&1 || true
+fi

@@ -175,7 +175,7 @@ const selectedIndex = ref(0);
 const searchInputRef = ref(null);
 
 const filteredParts = computed(() =>
-  // 最多显示 5 个商品，按匹配分排序（OEM/条码精确命中会排到最前）
+  // 最多显示 5 个商品，按匹配分排序（OEM 精确命中会排到最前）
   filterBySmartSearch(
     props.partsList,
     searchQuery.value,

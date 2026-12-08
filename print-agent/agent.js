@@ -1,8 +1,8 @@
 /**
  * NOVA POS 本地打印代理
  *
- * 浏览器（POS 页）通过 ws://127.0.0.1:8899 发送结构化小票数据；
- * 本代理负责把数据排成 42 列 ESC/POS 文本，再送入本机打印队列。
+ * 浏览器（POS 页）通过 ws://127.0.0.1:8899 发送结构化小票或 A4 PDF；
+ * 本代理负责把 80mm 数据排成 42 列 ESC/POS 文本，或把 PDF 送系统 A4 队列。
  * 浏览器本身无法静默打印，这个常驻小服务就是补这一块。
  *
  * 当前实现：macOS 用 lp -o raw；Windows 用 Winspool RAW 队列
@@ -46,6 +46,7 @@ console.error = (...args) => {
 const DEFAULT_CONFIG = {
   port: 8899,
   printerName: "", // 留空则自动从系统队列里找 POS-80
+  pdfPrinterName: "", // 留空则用系统默认 A4 打印机；不会回退到 POS-80
   lineWidth: 42,
   encoding: "CP850",
 };
@@ -124,9 +125,9 @@ function listPrintQueues() {
       .map((rawLine) => rawLine.trim())
       .filter(Boolean)
       .map((rawLine) => {
-        // 英文：printer POS-80 is idle...  中文：打印机Printer_POS_80闲置...
+        // 英文：printer POS-80 is idle...  西语：impresora ...  中文：打印机Printer_POS_80闲置...
         const cleaned = rawLine
-          .replace(/^\s*printer\s+/, "")
+          .replace(/^\s*(?:printer|impresora)\s+/i, "")
           .replace(/^\s*\S*?打印机/, "");
         const match = cleaned.match(/^[A-Za-z0-9][A-Za-z0-9._-]*/);
         return match ? match[0] : null;
@@ -149,6 +150,77 @@ function resolvePrinter() {
   if (candidates.length) return candidates[0];
   const fuzzy = queues.find((q) => /pos|thermal|80mm/i.test(q));
   if (fuzzy) return fuzzy;
+  return null;
+}
+
+function defaultPrintQueue() {
+  if (process.platform === "win32") {
+    try {
+      const raw = execFileSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          "$p = Get-CimInstance Win32_Printer | Where-Object { $_.Default -eq $true } | Select-Object -First 1; if ($p) { $p.Name }",
+        ],
+        { encoding: "utf8", timeout: 8000 }
+      );
+      return raw.replace(/\uFEFF/g, "").trim() || null;
+    } catch (err) {
+      console.error(`⚠️  无法读取 Windows 默认打印机: ${err.message}`);
+      return null;
+    }
+  }
+  if (process.platform === "darwin") {
+    try {
+      const raw = execFileSync("/usr/bin/lpstat", ["-d"], { encoding: "utf8", timeout: 5000 });
+      // macOS 会按系统语言本地化这行（中文：系统默认目的位置：...），不能只匹英文。
+      const line = raw.split(/\r?\n/).find((item) => /[:：]/.test(item));
+      if (!line) return null;
+      return line.split(/[:：]/).pop().trim() || null;
+    } catch (err) {
+      console.error(`⚠️  无法读取 macOS 默认打印机: ${err.message}`);
+      return null;
+    }
+  }
+  return null;
+}
+
+// A4 必须走真正的 A4/办公打印机，绝不能回退到 POS-80 热敏机。
+function resolvePdfPrinter() {
+  const queues = listPrintQueues();
+  const isThermal = (name) => /pos[-_]?80|thermal|80mm/i.test(name);
+  // Windows 的“打印到 PDF / OneNote / Fax”也会出现在队列里；它们不会出纸，不能当 A4 打印机。
+  const isVirtual = (name) =>
+    /microsoft print to pdf|onenote|fax|xps|adobe pdf|pdf creator|cutepdf/i.test(name);
+
+  if (CONFIG.pdfPrinterName) {
+    const exact = queues.find((q) => q === CONFIG.pdfPrinterName);
+    if (exact) return exact;
+    console.warn(`⚠️  配置的 A4 打印机 "${CONFIG.pdfPrinterName}" 不在系统队列里`);
+    return null;
+  }
+
+  const defaultName = defaultPrintQueue();
+  if (
+    defaultName &&
+    queues.includes(defaultName) &&
+    !isThermal(defaultName) &&
+    !isVirtual(defaultName)
+  ) {
+    return defaultName;
+  }
+
+  // 只有一台非热敏、非虚拟队列时才自动选它；多台办公打印机必须显式配置，避免打错机器。
+  const candidates = queues.filter((q) => !isThermal(q) && !isVirtual(q));
+  if (candidates.length === 1) return candidates[0];
+  if (candidates.length > 1) {
+    console.warn(
+      `⚠️  发现多台 A4 候选打印机 (${candidates.join(", ")})，请在 agent.config.json 设置 pdfPrinterName`
+    );
+  }
   return null;
 }
 
@@ -181,13 +253,18 @@ function readQueueState(name) {
 function buildAgentStatus() {
   const name = resolvePrinter();
   const queue = readQueueState(name);
+  const pdfPrinter = resolvePdfPrinter();
+  const pdfQueue = readQueueState(pdfPrinter);
   return {
     printer: name || null,
     printerState: queue.state,
     printerReady: queue.ready,
+    pdfPrinter: pdfPrinter || null,
+    pdfPrinterState: pdfQueue.state,
+    pdfPrinterReady: Boolean(pdfPrinter) && pdfQueue.ready,
     detail: queue.detail || "",
     platform: process.platform,
-    version: "1.0.0",
+    version: "1.2.0",
     checkedAt: new Date().toISOString(),
   };
 }
@@ -441,6 +518,54 @@ function handlePrint(data) {
   return printer;
 }
 
+// ───────────────────────── A4 PDF 静默打印 ─────────────────────────
+// Windows 用 pdf-to-printer（内置 SumatraPDF），macOS 直接用 CUPS。
+// PDF 由前端从认证接口拉取后经 WebSocket 发来，代理只负责落盘和送队列。
+async function printPdfBuffer(buffer, filename) {
+  if (!buffer.length) throw new Error("PDF vacío");
+  if (buffer.subarray(0, 5).toString() !== "%PDF-") {
+    throw new Error("El archivo recibido no es un PDF válido");
+  }
+
+  const printer = resolvePdfPrinter();
+  if (!printer) {
+    throw new Error(
+      "No se encontró una impresora A4. Configure pdfPrinterName en agent.config.json"
+    );
+  }
+  assertPrinterReady(printer);
+
+  const safeName = String(filename || "documento.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
+  const tmp = path.join(os.tmpdir(), `nova-a4-${process.pid}-${Date.now()}-${safeName}`);
+  fs.writeFileSync(tmp, buffer);
+  try {
+    if (process.platform === "darwin") {
+      execFileSync("/usr/bin/lp", ["-d", printer, "-o", "media=A4", tmp], {
+        timeout: 30000,
+      });
+    } else if (process.platform === "win32") {
+      // 延迟加载：Windows-only 依赖不应影响 macOS 代理启动。
+      const { print } = require("pdf-to-printer");
+      await print(tmp, { printer, silent: true, printDialog: false });
+    } else {
+      throw new Error(`Plataforma ${process.platform} aún no soportada para PDF`);
+    }
+  } finally {
+    if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+  }
+  return printer;
+}
+
+async function handlePrintPdf(job) {
+  const raw = String(job?.data || "");
+  if (!raw) throw new Error("PDF vacío");
+  const buffer = Buffer.from(raw, "base64");
+  if (buffer.length > 25 * 1024 * 1024) {
+    throw new Error("PDF demasiado grande (máximo 25 MB)");
+  }
+  return printPdfBuffer(buffer, job?.filename);
+}
+
 // ───────────────────────── 测试页 ─────────────────────────
 function printTestPage() {
   return handlePrint({
@@ -492,9 +617,11 @@ if (process.argv.includes("--print-test")) {
   }
 
   const printer = resolvePrinter();
+  const pdfPrinter = resolvePdfPrinter();
   const wss = new WebSocketServer({ host: "127.0.0.1", port: Number(CONFIG.port) });
   console.log(`🚀 NOVA POS print-agent ws://127.0.0.1:${CONFIG.port}`);
-  console.log(printer ? `🖨️  打印机: ${printer}` : "⚠️  未找到 POS-80，队列可用后请重启代理");
+  console.log(printer ? `🖨️  80mm: ${printer}` : "⚠️  未找到 POS-80，队列可用后请重启代理");
+  console.log(pdfPrinter ? `📄 A4: ${pdfPrinter}` : "⚠️  未找到 A4 队列，请设置 pdfPrinterName");
 
   wss.on("connection", (ws) => {
     ws.send(JSON.stringify({ type: "hello", ...buildAgentStatus() }));
@@ -512,6 +639,18 @@ if (process.argv.includes("--print-test")) {
       }
       if (msg.type === "status") {
         ws.send(JSON.stringify({ type: "status", ...buildAgentStatus() }));
+        return;
+      }
+      if (msg.type === "print_pdf" && msg.data) {
+        handlePrintPdf(msg.data)
+          .then((used) => {
+            console.log(`✅ PDF ${msg.data.filename || ""} → ${used}`);
+            ws.send(JSON.stringify({ type: "print_result", success: true, printer: used }));
+          })
+          .catch((err) => {
+            console.error(`❌ PDF falló: ${err.message}`);
+            ws.send(JSON.stringify({ type: "print_result", success: false, error: err.message }));
+          });
         return;
       }
       if (msg.type === "print_bitmap" && msg.data) {

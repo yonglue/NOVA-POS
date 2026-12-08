@@ -4,12 +4,12 @@
 所有金额以 Bs 为税控口径，USD 只作参考。
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
 from pydantic import NaiveDatetime
-from sqlalchemy import Column, Index, Numeric, Text, UniqueConstraint
+from sqlalchemy import Column, Index, Numeric, Text, UniqueConstraint, text
 from sqlmodel import Field, SQLModel
 
 from app.utils.timezone import VENEZUELA_TZ
@@ -132,6 +132,34 @@ class FiscalDocument(SQLModel, table=True):
     fiscal_issued_at: Optional[NaiveDatetime] = Field(default=None, index=True)
     client_name: Optional[str] = Field(default=None, max_length=150)
     client_rif: Optional[str] = Field(default=None, max_length=50)
+    # 开票时客户身份快照，避免客户档案后来改类型影响历史 Libro。
+    client_tax_agent_type: str = Field(
+        default="NONE",
+        max_length=30,
+        sa_column_kwargs={"server_default": "NONE"},
+    )
+    retencion_pct: Decimal = Field(
+        default=Decimal("0.0000"),
+        sa_column=Column(Numeric(8, 4), nullable=False, server_default="0"),
+    )
+    retencion_iva_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    retencion_certificate_no: Optional[str] = Field(default=None, max_length=60)
+    additional_iva_pct: Decimal = Field(
+        default=Decimal("0.0000"),
+        sa_column=Column(Numeric(8, 4), nullable=False, server_default="0"),
+    )
+    additional_iva_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    invoice_channel: str = Field(
+        default="FISCAL_MACHINE",
+        max_length=30,
+        sa_column_kwargs={"server_default": "FISCAL_MACHINE"},
+    )
 
     currency: str = Field(default="VES", max_length=10)
     bcv_rate: Decimal = Field(
@@ -288,6 +316,246 @@ class FiscalZReport(SQLModel, table=True):
     raw_response: Optional[str] = Field(default=None, sa_column=Column(Text))
     closed_by: Optional[str] = Field(default=None, max_length=100)
     created_at: NaiveDatetime = Field(default_factory=_now_ve)
+
+
+class TaxProfile(SQLModel, table=True):
+    """本店/门店的税务身份；一店一库时固定 store_key=default。"""
+
+    __tablename__ = "tax_profile"
+    __table_args__ = (
+        UniqueConstraint("store_key", name="uq_tax_profile_store_key"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    store_key: str = Field(default="default", max_length=64, index=True)
+    legal_name: str = Field(max_length=200)
+    rif: str = Field(max_length=50)
+    # UNKNOWN / ORDINARY / SPE / STATE / PRECIOUS_METALS
+    taxpayer_type: str = Field(default="UNKNOWN", max_length=30, index=True)
+    # MONTHLY / BIWEEKLY；D1 未确认前允许为空，不默认按月。
+    period_frequency: Optional[str] = Field(default=None, max_length=20)
+    tax_start_date: Optional[date] = Field(default=None)
+    spe_valid_until: Optional[date] = Field(default=None)
+    default_aliquot: Decimal = Field(
+        default=Decimal("16.0000"),
+        sa_column=Column(Numeric(8, 4), nullable=False, server_default="16"),
+    )
+    status: str = Field(default="ACTIVE", max_length=20, index=True)
+    created_at: NaiveDatetime = Field(default_factory=_now_ve)
+    updated_at: NaiveDatetime = Field(default_factory=_now_ve)
+
+
+class TaxBookRun(SQLModel, table=True):
+    """账本期间头表：一期一本书一份，锁版后只读，重出产生新版本。"""
+
+    __tablename__ = "tax_book_run"
+    __table_args__ = (
+        UniqueConstraint(
+            "tax_profile_id",
+            "book",
+            "period_start",
+            "period_end",
+            "version",
+            name="uq_tax_book_run_period_version",
+        ),
+        Index(
+            "ix_tax_book_run_profile_book_period",
+            "tax_profile_id",
+            "book",
+            "period_start",
+        ),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tax_profile_id: int = Field(foreign_key="tax_profile.id", index=True)
+    # SALES / PURCHASES / VAT
+    book: str = Field(max_length=20, index=True)
+    period_start: date = Field(index=True)
+    period_end: date = Field(index=True)
+    # MONTHLY / BIWEEKLY
+    period_kind: str = Field(max_length=20)
+    version: int = Field(default=1)
+    # DRAFT / LOCKED / REISSUED
+    status: str = Field(default="DRAFT", max_length=20, index=True)
+    is_empty: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    # OK / NO_HUBO_ACTIVIDAD / PERIODO_PREVIO_FALTANTE
+    status_flag: Optional[str] = Field(default=None, max_length=40)
+    base_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    exempt_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    iva_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    igtf_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    retencion_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    total_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    run_hash: Optional[str] = Field(default=None, max_length=64)
+    previous_run_id: Optional[int] = Field(
+        default=None, foreign_key="tax_book_run.id", index=True
+    )
+    generated_at: Optional[NaiveDatetime] = Field(default=None)
+    generated_by: Optional[str] = Field(default=None, max_length=100)
+    notes: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    locked_at: Optional[NaiveDatetime] = Field(default=None)
+    locked_by: Optional[str] = Field(default=None, max_length=100)
+    created_at: NaiveDatetime = Field(default_factory=_now_ve)
+    updated_at: NaiveDatetime = Field(default_factory=_now_ve)
+
+
+class TaxBookEntry(SQLModel, table=True):
+    """账本行：快照开票时的身份和金额，不能回读客户当前资料。"""
+
+    __tablename__ = "tax_book_entry"
+    __table_args__ = (
+        UniqueConstraint(
+            "run_id",
+            "source_type",
+            "source_id",
+            name="uq_tax_book_entry_source",
+        ),
+        Index("ix_tax_book_entry_run", "run_id"),
+        Index("ix_tax_book_entry_source", "source_type", "source_id"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    run_id: int = Field(foreign_key="tax_book_run.id", index=True)
+    # FISCAL_DOCUMENT / PURCHASE_ORDER / MANUAL
+    source_type: str = Field(max_length=30, index=True)
+    # 手工行用 0；服务层必须保证同一 run 内 (source_type, source_id) 唯一。
+    source_id: int = Field(default=0)
+    source_order_id: Optional[int] = Field(
+        default=None, foreign_key="orders.id", index=True
+    )
+    doc_no: Optional[str] = Field(default=None, max_length=60)
+    control_no: Optional[str] = Field(default=None, max_length=60)
+    party_name: str = Field(max_length=200)
+    party_rif: Optional[str] = Field(default=None, max_length=50)
+    party_rif_source: Optional[str] = Field(default=None, max_length=20)
+    base_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    exempt_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    iva_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    igtf_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    total_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    aliquot: Decimal = Field(
+        default=Decimal("0.0000"),
+        sa_column=Column(Numeric(8, 4), nullable=False, server_default="0"),
+    )
+    retencion_pct: Decimal = Field(
+        default=Decimal("0.0000"),
+        sa_column=Column(Numeric(8, 4), nullable=False, server_default="0"),
+    )
+    retencion_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    # NONE / WITHHELD_FROM_US / WITHHELD_BY_US
+    retencion_role: str = Field(default="NONE", max_length=30)
+    additional_iva_pct: Decimal = Field(
+        default=Decimal("0.0000"),
+        sa_column=Column(Numeric(8, 4), nullable=False, server_default="0"),
+    )
+    additional_iva_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    bcv_rate_audit: Decimal = Field(
+        default=Decimal("0.0000"),
+        sa_column=Column(Numeric(18, 4), nullable=False, server_default="0"),
+    )
+    row_flags: Optional[str] = Field(default=None, sa_column=Column(Text))
+    created_at: NaiveDatetime = Field(default_factory=_now_ve)
+
+
+class TaxWithholdingRecord(SQLModel, table=True):
+    """代扣凭证链路：手工、导入、外部系统三种来源共用一张表。"""
+
+    __tablename__ = "tax_withholding_record"
+    __table_args__ = (
+        UniqueConstraint(
+            "certificate_no",
+            "agent_rif",
+            "subject_rif",
+            name="uq_tax_withholding_cert",
+        ),
+        Index("ix_tax_withholding_period", "period_start", "period_end"),
+        Index(
+            "uq_tax_withholding_channel_external",
+            "source_channel",
+            "external_id",
+            unique=True,
+            sqlite_where=text("external_id IS NOT NULL"),
+            postgresql_where=text("external_id IS NOT NULL"),
+        ),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    # SALES / PURCHASES
+    direction: str = Field(max_length=20, index=True)
+    source_type: str = Field(max_length=30)
+    source_id: int = Field(default=0)
+    agent_rif: str = Field(max_length=50)
+    agent_name: Optional[str] = Field(default=None, max_length=200)
+    subject_rif: str = Field(max_length=50)
+    subject_name: Optional[str] = Field(default=None, max_length=200)
+    base_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    iva_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    retencion_pct: Decimal = Field(
+        default=Decimal("0.0000"),
+        sa_column=Column(Numeric(8, 4), nullable=False, server_default="0"),
+    )
+    retencion_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    certificate_no: Optional[str] = Field(default=None, max_length=60)
+    certificate_date: Optional[date] = Field(default=None)
+    period_start: date = Field(index=True)
+    period_end: date = Field(index=True)
+    # MANUAL / IMPORT / INTEGRATION
+    source_channel: str = Field(default="MANUAL", max_length=20, index=True)
+    external_id: Optional[str] = Field(default=None, max_length=120)
+    # PENDING / RECEIVED / ISSUED / VOID
+    status: str = Field(default="PENDING", max_length=20, index=True)
+    attachment_path: Optional[str] = Field(default=None, sa_column=Column(Text))
+    created_by: Optional[str] = Field(default=None, max_length=100)
+    created_at: NaiveDatetime = Field(default_factory=_now_ve)
+    updated_at: NaiveDatetime = Field(default_factory=_now_ve)
 
 
 class FiscalEvent(SQLModel, table=True):

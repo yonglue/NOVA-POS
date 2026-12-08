@@ -34,21 +34,6 @@ const parseImages = (imageUrlStr) => {
 
 <template>
   <div class="space-y-6">
-    <!-- 图片展示区 -->
-    <div v-if="parseImages(part.image_url).length > 0" class="flex flex-wrap gap-3">
-      <div
-        v-for="(img, idx) in parseImages(part.image_url)"
-        :key="idx"
-        @click="emit('open-gallery', parseImages(part.image_url), idx)"
-        class="w-24 h-24 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 hover:shadow-md transition-all"
-      >
-        <img :src="img.startsWith('http') ? img : apiUrl(img)" :alt="$tv('Imagen del producto')" class="w-full h-full object-cover" />
-      </div>
-    </div>
-    <div v-else class="w-full h-28 rounded-xl bg-surface-raised/50 border border-dashed border-line flex items-center justify-center text-muted text-sm shadow-inner">
-      {{ t.inventory.noImage }}
-    </div>
-
     <!-- 商品主标题 -->
     <div>
       <h2 class="text-2xl font-black text-primary leading-tight">{{ part.name }}</h2>
@@ -141,18 +126,27 @@ const parseImages = (imageUrlStr) => {
           </span>
         </p>
       </div>
-
-      <!-- 条码 (如果有) -->
-      <div v-if="part.barcode">
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Código de Barras') }}</p>
-        <p class="font-mono text-primary">{{ part.barcode }}</p>
-      </div>
     </div>
 
     <!-- 备注 -->
     <div v-if="part.cross_references" class="bg-surface p-5 rounded-2xl border border-line shadow-xs">
       <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('Notas Adicionales') }}</p>
       <p class="text-sm text-secondary whitespace-pre-wrap">{{ part.cross_references }}</p>
+    </div>
+
+    <!-- 图片展示区（置底） -->
+    <div v-if="parseImages(part.image_url).length > 0" class="flex flex-wrap gap-3">
+      <div
+        v-for="(img, idx) in parseImages(part.image_url)"
+        :key="idx"
+        @click="emit('open-gallery', parseImages(part.image_url), idx)"
+        class="w-24 h-24 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 hover:shadow-md transition-all"
+      >
+        <img :src="img.startsWith('http') ? img : apiUrl(img)" :alt="$tv('Imagen del producto')" class="w-full h-full object-cover" />
+      </div>
+    </div>
+    <div v-else class="w-full h-28 rounded-xl bg-surface-raised/50 border border-dashed border-line flex items-center justify-center text-muted text-sm shadow-inner">
+      {{ t.inventory.noImage }}
     </div>
   </div>
 </template>

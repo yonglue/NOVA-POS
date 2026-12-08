@@ -1,6 +1,8 @@
 // 每次发版修改这里的版本号
-const CACHE_VERSION = 'v4.12.0';
-const STATIC_CACHE_NAME = `tos-erp-static-${CACHE_VERSION}`;
+const CACHE_VERSION = 'v4.12.3';
+const STATIC_CACHE_PREFIX = 'nova-pos-static-';
+const STATIC_CACHE_NAME = `${STATIC_CACHE_PREFIX}${CACHE_VERSION}`;
+const LEGACY_STATIC_CACHE_PREFIX = 'tos-erp-static-';
 const LEGACY_API_CACHE_PREFIX = 'tos-erp-api-';
 
 self.addEventListener('install', (e) => {
@@ -16,8 +18,11 @@ self.addEventListener('activate', (e) => {
           if (cacheName.startsWith(LEGACY_API_CACHE_PREFIX)) {
             return caches.delete(cacheName);
           }
-          // 清理旧版本静态缓存
-          if (cacheName.startsWith('tos-erp-static-') && cacheName !== STATIC_CACHE_NAME) {
+          // 清理旧品牌静态缓存和旧版本缓存
+          if (cacheName.startsWith(LEGACY_STATIC_CACHE_PREFIX)) {
+            return caches.delete(cacheName);
+          }
+          if (cacheName.startsWith(STATIC_CACHE_PREFIX) && cacheName !== STATIC_CACHE_NAME) {
             return caches.delete(cacheName);
           }
         })

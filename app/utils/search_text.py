@@ -54,7 +54,7 @@ def query_tokens(query: object) -> list[str]:
 
 
 def compact(value: object) -> str:
-    """去掉所有空格的归一化串，用于条码 / OEM / 单号精确比对。"""
+    """去掉所有空格的归一化串，用于 OEM / 单号精确比对。"""
     return "".join(split_words(value))
 
 
@@ -103,7 +103,6 @@ def product_search_words(
     brand: object = "",
     category: object = "",
     cross_references: object = "",
-    barcode: object = "",
 ) -> str:
     """商品词串：默认品牌/占位分类不进索引，避免「general / sin」这类噪音词。"""
     brand_text = str(brand or "").strip()
@@ -112,7 +111,7 @@ def product_search_words(
     category_text = str(category or "").strip()
     if normalize_text(category_text).startswith(GENERIC_CATEGORY_PREFIXES):
         category_text = ""
-    return build_search_words(oem, name, brand_text, category_text, cross_references, barcode)
+    return build_search_words(oem, name, brand_text, category_text, cross_references)
 
 def client_search_words(
     name: object = "",

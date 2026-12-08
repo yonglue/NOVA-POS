@@ -116,6 +116,7 @@ const translations = {
       receivables: "应收流水",
       procurement: "采购管理",
       reports: "报表中心",
+      accounting: "税务账本",
       pos: "销售",
       pos_mayor: "批发",
       presupuestos: "报价单",
@@ -128,7 +129,7 @@ const translations = {
       suppliers: "供应商"
     },
     dashboard: {
-      title: "TOSTIKYK ERP 经营总览",
+      title: "NOVA POS 经营总览",
       subtitle: "多行业商品与多币种库存智能管理系统",
       bcvLabel: "当前汇率 BCV",
       assetTitle: "库存资产 (USD)",
@@ -402,6 +403,7 @@ const translations = {
       receivables: "Cobros",
       procurement: "Compras",
       reports: "Reportes",
+      accounting: "Contabilidad",
       pos: "Ventas",
       pos_mayor: "Mayor",
       presupuestos: "Presupuestos",
@@ -414,7 +416,7 @@ const translations = {
       suppliers: "Proveedores"
     },
     dashboard: {
-      title: "TOSTIKYK ERP - Resumen",
+      title: "NOVA POS - Resumen",
       subtitle: "Sistema de gestión de inventario y ventas",
       bcvLabel: "Tasa BCV",
       assetTitle: "Valor de Inventario (USD)",
@@ -688,6 +690,7 @@ const translations = {
       receivables: "Receivables",
       procurement: "Purchases",
       reports: "Reports",
+      accounting: "Accounting",
       pos: "Sales",
       pos_mayor: "Wholesale",
       presupuestos: "Quotes",
@@ -700,7 +703,7 @@ const translations = {
       suppliers: "Suppliers"
     },
     dashboard: {
-      title: "TOSTIKYK ERP - Dashboard",
+      title: "NOVA POS - Dashboard",
       subtitle: "Multi-currency Inventory & Sales",
       bcvLabel: "BCV Rate",
       assetTitle: "Inventory Value (USD)",

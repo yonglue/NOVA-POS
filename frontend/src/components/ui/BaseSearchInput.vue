@@ -49,6 +49,7 @@ onUnmounted(() => {
     :disabled="$attrs.disabled"
     prefix-icon
     type="search"
+    :submit-on-enter="false"
     @enter="onEnter"
   >
     <template #icon>

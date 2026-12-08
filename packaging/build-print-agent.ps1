@@ -1,4 +1,4 @@
-# Build a self-contained Windows x64 print-agent payload for the NOVA POS installer.
+﻿# Build a self-contained Windows x64 print-agent payload for the NOVA POS installer.
 #
 # Output:
 #   dist\win\novapos-print-agent-win64\
@@ -72,6 +72,13 @@ try {
 
 if (-not (Test-Path -LiteralPath (Join-Path $Out "node_modules\ws"))) {
     throw "print-agent no contiene node_modules\ws después de npm ci."
+}
+if (-not (Test-Path -LiteralPath (Join-Path $Out "node_modules\pdf-to-printer"))) {
+    throw "print-agent no contiene pdf-to-printer después de npm ci; A4 静默打印会失效."
+}
+$Sumatra = Get-ChildItem -LiteralPath (Join-Path $Out "node_modules\pdf-to-printer\dist") -Filter "SumatraPDF-*.exe" -ErrorAction SilentlyContinue
+if (-not $Sumatra) {
+    throw "pdf-to-printer 缺少 SumatraPDF 二进制，Windows A4 打印会失效."
 }
 
 $StartBat = @"

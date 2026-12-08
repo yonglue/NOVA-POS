@@ -63,10 +63,19 @@ test.describe('POS 核心业务与打印闭环', () => {
       }
     })
 
+    let a4Requested = false
+    page.on('request', (req) => {
+      if (req.url().includes('/api/quotations/download/')) a4Requested = true
+    })
+    const orderPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/pos/orders') && res.status() === 200,
+      { timeout: 10_000 },
+    )
     await checkoutBtn.click()
-    
-    // 现在系统改成了极速结账，直接等接口返回即可
-    await page.waitForResponse(res => res.url().includes('/api/pos/orders') && res.status() === 200, { timeout: 10000 })
+    await orderPromise
+    await page.waitForTimeout(500)
+    // Detal 默认只出 80mm；A4 只能从历史手动补发
+    expect(a4Requested).toBe(false)
     
     // 等待购物车真正清空：不依赖 i18n 文案，只验证商品行消失
     // 好处：即使空状态文案位置/i18n key 调整，只要购物车清空就通过
@@ -83,7 +92,7 @@ test.describe('POS 核心业务与打印闭环', () => {
       console.log('空状态文案未检测到，但购物车已清空（渲染位置或 i18n key 可能调整）')
     }
 
-    console.log('POS 结账与打印请求验证通过')
+    console.log('POS Detal 结账完成，未自动请求 A4')
   })
 
   test('历史补打：预览订单并验证弹窗内容', async ({ page }) => {
@@ -128,8 +137,9 @@ test.describe('POS 核心业务与打印闭环', () => {
     })
     const previewBtn = page.locator('[data-testid="pos-preview-thermal-btn"]').first()
     await expect(previewBtn).toBeVisible({ timeout: 10_000 })
-    // Detal 历史只允许 80mm 热敏票，不应再出现 A4 预览/打印入口
-    await expect(page.locator('[data-testid="pos-preview-a4-btn"]')).toHaveCount(0)
+    // Presupuestos Detal：历史同时保留 A4 与 80mm 两个入口
+    await expect(page.locator('[data-testid="pos-preview-a4-btn"]').first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('[data-testid="pos-reprint-a4-btn"]').first()).toBeVisible({ timeout: 10_000 })
     await expect(page.locator('[data-testid="pos-reprint-thermal-btn"]').first()).toBeVisible({ timeout: 10_000 })
     await previewBtn.click()
     const previewModal = page.locator('[data-testid="pos-thermal-preview-modal"]')

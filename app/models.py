@@ -1,6 +1,7 @@
 """全部数据表定义（统一 SQLModel）。"""
 
 from datetime import date, datetime, timezone, timedelta
+from decimal import Decimal
 from app.utils.timezone import VENEZUELA_TZ
 from typing import List, Optional
 import json
@@ -30,6 +31,7 @@ ALL_PERMISSIONS = [
     # fiscal:internal_sale 仅历史兼容：口径 v5 起结账不再拦截内部单，该权限已无判定点。
     # 保留在权限表里，避免既有员工档案与已签发角色丢权限。
     "fiscal:manage", "fiscal:manual", "fiscal:internal_sale",
+    "accounting:view", "accounting:manage", "accounting:reissue", "accounting:export",
     "payroll:view", "payroll:manage", "payroll:approve", "payroll:pay"
 ]
 
@@ -67,7 +69,6 @@ class Product(SQLModel, table=True):
     # 同一 OEM 允许存在多个品牌，但 (oem, brand) 必须唯一
     __table_args__ = (
         Index("uq_product_oem_brand", "oem", "brand", unique=True),
-        Index("uq_product_barcode", "barcode", unique=True),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -94,7 +95,6 @@ class Product(SQLModel, table=True):
     taller_price: float = Field(default=0.0)
     mayorista_price: float = Field(default=0.0)
     mayor3_price: float = Field(default=0.0)
-    barcode: Optional[str] = Field(default=None)
     # 搜索索引词串：小写/去重音/数字字母切分后拼接，由 before_flush 自动维护
     search_words: Optional[str] = Field(default=None, sa_column=Column(Text))
     # 软删除/归档：有历史流水的商品不能物理删除，只能隐藏
@@ -109,7 +109,7 @@ def _refresh_product_search_words(session, flush_context, instances):
     for obj in list(session.new) + list(session.dirty):
         if isinstance(obj, Product):
             obj.search_words = product_search_words(
-                obj.oem, obj.name, obj.brand, obj.category, obj.cross_references, obj.barcode
+                obj.oem, obj.name, obj.brand, obj.category, obj.cross_references
             )
         elif isinstance(obj, Client):
             obj.search_words = client_search_words(
@@ -185,6 +185,13 @@ class Client(SQLModel, table=True):
     
     # 🌟 新增：是否为 SENIAT 特殊纳税人（需代扣 IVA）
     is_special_taxpayer: bool = Field(default=False)
+    # NONE / SPE / STATE / PRECIOUS_METALS；销售侧代扣看客户身份，不再只看布尔值。
+    tax_agent_type: str = Field(
+        default="NONE",
+        max_length=30,
+        sa_column_kwargs={"server_default": "NONE"},
+    )
+    spe_valid_until: Optional[date] = Field(default=None)
     payment_terms: int = Field(default=30, sa_column_kwargs={"server_default": "30"}) # 账期天数
 
     # 搜索索引词串（姓名/店名/电话/税号/编号），由 before_flush 自动维护
@@ -311,6 +318,20 @@ class PurchaseOrder(SQLModel, table=True):
     expected_date: Optional[date] = Field(default=None)          # 预计到货日
     payment_terms_days: int = Field(default=30)                  # 下单时账期快照
     supplier_invoice_no: Optional[str] = Field(default=None, max_length=100)
+    # 税务账本快照：供应商名称/RIF 在收货时锁定，避免改名后历史 Libro 变样。
+    supplier_name_snapshot: Optional[str] = Field(default=None, max_length=200)
+    supplier_rif_snapshot: Optional[str] = Field(default=None, max_length=50)
+    supplier_rif_source: Optional[str] = Field(default=None, max_length=20)
+    # 采购侧代扣（本店是代扣主体时由本店开给供应商）。
+    retencion_pct: Decimal = Field(
+        default=Decimal("0.0000"),
+        sa_column=Column(Numeric(8, 4), nullable=False, server_default="0"),
+    )
+    retencion_iva_bs: Decimal = Field(
+        default=Decimal("0.00"),
+        sa_column=Column(Numeric(18, 2), nullable=False, server_default="0"),
+    )
+    retencion_certificate_no: Optional[str] = Field(default=None, max_length=60)
     notes: Optional[str] = Field(default=None, sa_column=Column(Text))
     items_json: str
     received_items_json: Optional[str] = Field(default=None, sa_column=Column(Text))

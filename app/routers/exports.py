@@ -275,7 +275,7 @@ def export_parts_csv(
             "tax_rate": p.tax_rate, "base_unit": p.base_unit,
             "packaging_unit": p.packaging_unit, "packaging_qty": p.packaging_qty,
             "bin_location": p.bin_location, "cross_references": p.cross_references,
-            "barcode": p.barcode, "min_stock": p.min_stock, "max_stock": p.max_stock,
+            "min_stock": p.min_stock, "max_stock": p.max_stock,
             "is_active": p.is_active,
         }
         for p in parts
@@ -348,7 +348,6 @@ def export_low_stock(
             "min_stock": reorder_point,
             "suggested_qty": suggested_qty,
             "bin_location": p.bin_location,
-            "barcode": p.barcode,
         }
         if show_cost:
             row["cost_price"] = cost_price
@@ -530,7 +529,6 @@ async def import_parts_csv(
     errors: list[str] = []
     preview: list[dict] = []
     seen_rows: dict[tuple[str, str], int] = {}
-    seen_barcodes: dict[str, int] = {}
     max_errors = 20
 
     def add_error(message: str) -> None:
@@ -565,7 +563,7 @@ async def import_parts_csv(
 
         category = str(_pick(row, "Categoría", "分类", "category", default="General")).strip() or "General"
         bin_loc = str(_pick(row, "Ubicación", "货位", "bin_location", default="")).strip()
-        cross_refs = str(_pick(row, "Ref. Cruzada", "交叉参考", "cross_references", default="")).strip()
+        cross_refs = str(_pick(row, "Referencia cruzada", "Ref. Cruzada", "交叉参考", "cross_references", default="")).strip()
 
         price, err = _number(row, ("Precio Venta (USD)", "零售价 (USD)", "price"), 0.0, safe_float, "Precio Venta", minimum=0)
         if err:
@@ -614,12 +612,6 @@ async def import_parts_csv(
                 add_error(f"Fila {idx}: {message}")
             continue
 
-        # 条码单独预查：唯一索引在 products.barcode 上，冲突必须变成可读的 409，
-        # 不能让 flush / autoflush 把它抛成 500「Error desconocido del servidor」。
-        barcode_val = str(
-            _pick(row, "Código de barras", "条码", "barcode", default="")
-        ).strip() or None
-
         data = {
             "name": name,
             "category": category,
@@ -634,7 +626,6 @@ async def import_parts_csv(
             "packaging_qty": packaging_qty,
             "bin_location": bin_loc,
             "cross_references": cross_refs,
-            "barcode": barcode_val,
             "min_stock": min_stock,
             "max_stock": max_stock,
             "is_active": True if active_val is None else active_val,
@@ -649,37 +640,6 @@ async def import_parts_csv(
         if update_stock and stock_provided:
             stmt = stmt.with_for_update()
         existing = session.exec(stmt).first()
-
-        if barcode_val:
-            if barcode_val in seen_barcodes:
-                session.rollback()
-                raise HTTPException(
-                    status_code=409,
-                    detail=t(
-                        "EXPORT_DUPLICATE_BARCODE",
-                        row=idx,
-                        barcode=barcode_val,
-                    ),
-                )
-            # 预查必须关闭 autoflush：否则上一行未提交的新商品会在这里提前插入，
-            # 条码冲突会以 IntegrityError(500) 冒出，而不是可读的 409。
-            with session.no_autoflush:
-                barcode_owner = session.exec(
-                    select(Product).where(Product.barcode == barcode_val)
-                ).first()
-            if barcode_owner is not None and (
-                existing is None or barcode_owner.id != existing.id
-            ):
-                session.rollback()
-                raise HTTPException(
-                    status_code=409,
-                    detail=t(
-                        "EXPORT_DUPLICATE_BARCODE",
-                        row=idx,
-                        barcode=barcode_val,
-                    ),
-                )
-            seen_barcodes[barcode_val] = idx
 
         if existing:
             # 名称与分类必填；编码/品牌统一大写，其余空字段保持原值，避免导入“清空”主数据
@@ -698,8 +658,7 @@ async def import_parts_csv(
                 "packaging_unit": ("Unidad de Empaque", "Empaque", "包装", "packaging_unit"),
                 "packaging_qty": ("Unidades por empaque", "每包装数量", "packaging_qty"),
                 "bin_location": ("Ubicación", "货位", "bin_location"),
-                "cross_references": ("Ref. Cruzada", "交叉参考", "cross_references"),
-                "barcode": ("Código de barras", "条码", "barcode"),
+                "cross_references": ("Referencia cruzada", "Ref. Cruzada", "交叉参考", "cross_references"),
                 "min_stock": ("Punto de reposición", "补货线", "min_stock"),
                 "max_stock": ("Stock máximo", "最大库存", "max_stock"),
             }
@@ -751,16 +710,9 @@ async def import_parts_csv(
                     session.flush()  # 拿到 part_id
                 except IntegrityError:
                     session.rollback()
-                    detail = (
-                        t(
-                            "EXPORT_DUPLICATE_BARCODE",
-                            row=idx,
-                            barcode=barcode_val,
-                        )
-                        if barcode_val
-                        else t("EXPORT_DUPLICATE_PAIR")
+                    raise HTTPException(
+                        status_code=409, detail=t("EXPORT_DUPLICATE_PAIR")
                     )
-                    raise HTTPException(status_code=409, detail=detail)
                 session.add(InventoryTransaction(
                     part_id=product.id,
                     part_oem=oem,
@@ -869,11 +821,11 @@ def export_parts_template():
     ws = wb.active
     ws.title = "Plantilla de Importación"
 
-    # 前 9 列顺序保持兼容旧模板，新字段统一追加在末尾
+    # 前 8 列顺序保持兼容旧模板，新字段统一追加在末尾
     headers = [
         "Código", "Nombre", "Marca", "Categoría", "Stock",
-        "Precio Venta (USD)", "Costo (USD)", "Ubicación", "Ref. Cruzada",
-        "Código de barras", "IVA (%)", "Unidad Base", "Unidad de Empaque",
+        "Precio Venta (USD)", "Costo (USD)", "Ubicación", "Referencia cruzada",
+        "IVA (%)", "Unidad Base", "Unidad de Empaque",
         "Unidades por empaque", "Punto de reposición", "Stock máximo",
         "Precio Mayor 1 (USD)", "Precio Mayor 2 (USD)", "Precio Mayor 3 (USD)",
         "Activo",
@@ -891,7 +843,7 @@ def export_parts_template():
         cell.alignment = center_alignment
 
     # 设置列宽
-    column_widths = [20, 30, 15, 15, 10, 16, 14, 15, 25, 18, 10, 14, 16, 14, 16, 12, 18, 18, 18, 10]
+    column_widths = [20, 30, 15, 15, 10, 16, 14, 15, 25, 10, 14, 16, 14, 16, 12, 18, 18, 18, 10]
     for i, width in enumerate(column_widths, 1):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = width
 
@@ -899,7 +851,7 @@ def export_parts_template():
     ws.append([
         "17801-74060", "Filtro de aire", "Toyota", "Filtros", 10,
         15.50, 10.00, "A-1-2", "WIX: 51348",
-        "7591234567890", 16, "Unidad", "Caja", 12, 5, 50,
+        16, "Unidad", "Caja", 12, 5, 50,
         14.00, 13.00, 12.50, "Sí",
     ])
 

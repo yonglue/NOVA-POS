@@ -892,6 +892,66 @@ def test_reprint_endpoint_honours_number_and_range(
     assert driver.calls == [("F", "15", "16")]
 
 
+def test_reprint_document_endpoint_uses_document_terminal_and_number(
+    client: TestClient, session: Session, monkeypatch
+):
+    driver = _ReprintDriver()
+    monkeypatch.setattr("app.routers.fiscal.build_driver", lambda terminal: driver)
+    terminal = _register_pp9(client)
+    doc = FiscalDocument(
+        terminal_id=terminal["id"],
+        document_type="INVOICE",
+        status="ISSUED",
+        idempotency_key="reprint-doc-test",
+        fiscal_invoice_no="00000015",
+    )
+    session.add(doc)
+    session.commit()
+    session.refresh(doc)
+
+    res = client.post(f"/api/fiscal/documents/{doc.id}/reprint", json={})
+    assert res.status_code == 200, res.text
+    assert driver.calls == [("F", "00000015", None)]
+    assert res.json()["invoice_no"] == "00000015"
+
+
+def test_reprint_document_endpoint_missing_terminal_returns_404(
+    client: TestClient, session: Session, monkeypatch
+):
+    from app.fiscal.service import FiscalDomainError
+
+    terminal = FiscalTerminal(code="PP9-MISSING", name="PP9 missing")
+    session.add(terminal)
+    session.commit()
+    session.refresh(terminal)
+
+    doc = FiscalDocument(
+        terminal_id=terminal.id,
+        document_type="INVOICE",
+        status="ISSUED",
+        idempotency_key="reprint-doc-missing-terminal",
+        fiscal_invoice_no="00000016",
+    )
+    session.add(doc)
+    session.commit()
+    session.refresh(doc)
+
+    # PostgreSQL 有外键约束，不能真的插入指向不存在终端的文档；
+    # 这里模拟终端在开票后被删除，验证路由的兜底 404 分支。
+    def _missing_terminal(*_args, **_kwargs):
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_NOT_FOUND",
+            f"Terminal fiscal {doc.terminal_id} no encontrado.",
+            404,
+        )
+
+    monkeypatch.setattr("app.routers.fiscal.get_terminal", _missing_terminal)
+
+    res = client.post(f"/api/fiscal/documents/{doc.id}/reprint", json={})
+    assert res.status_code == 404, res.text
+    assert res.json()["detail"]["code"] == "FISCAL_TERMINAL_NOT_FOUND"
+
+
 def test_report_x_endpoint_prints_without_closing_day(
     client: TestClient, session: Session, monkeypatch
 ):

@@ -278,7 +278,6 @@ export function renderThermalHtml(data = {}) {
   <div class="divider"></div>
   <div class="center thanks">
     <div class="b">${esc("¡Gracias por su compra!")}</div>
-    <div>${esc("Generado por NOVA POS")}</div>
   </div>
 </body>
 </html>`;

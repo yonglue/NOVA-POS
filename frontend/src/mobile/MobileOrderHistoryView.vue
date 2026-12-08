@@ -261,9 +261,6 @@
               </div>
 
               <div class="mt-6 text-center text-[10px] text-muted font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
-              <div class="mt-1 text-center text-[10px] text-muted">
-                {{ $tv('Generado por NOVA POS') }}
-              </div>
             </div>
           </div>
 

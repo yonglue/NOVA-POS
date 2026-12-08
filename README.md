@@ -2,9 +2,9 @@
 
 面向委内瑞拉市场的**行业通用**零售与批发 ERP。桌面端、移动端 Web、POS 开单/收款、库存、采购、客户欠款、财务、报表、权限和 License 授权共用一套代码。
 
-> 文档最后核对：2026-12-07
+> 文档最后核对：2026-12-08
 >
-> 当前版本：`4.12.2`（`app/__init__.py`，也是 `/api/health` 返回值）
+> 当前版本：`4.12.3`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
 > 当前主分支：`main`，4.12.2 发布 tag `v4.12.2` → `5cc1091`（4.12.1 基线 `a95287e` + 打印角色安装器加固）
 >
@@ -26,14 +26,23 @@
 
 ## 本地启动
 
-推荐用一键脚本启动前后端，并打印手机/局域网访问地址：
+推荐用统一入口启动前后端、打开图形控制台或重置 demo 数据：
 
 ```bash
 cd /Users/elias/tos-erp
 cp .env.example .env          # 首次使用，按实际数据库修改 TK_DATABASE_URL
-./scripts/start-dev.sh
-./scripts/start-dev.sh --stop # 停止
+./scripts/dev start           # API 8000 + Vite 5173
+./scripts/dev status          # 端口 / health / PID
+./scripts/dev gui             # 中文图形控制台 127.0.0.1:8765
+
+# 清空业务 + 税控并注入完整 demo（4,500 销售 / 600 SKU / 工资 / Mock 税控）
+./scripts/dev fresh demo
+
+# 重置全部管理员/员工密码（默认 xxxxxxxx；不会删业务数据）
+./scripts/dev accounts
 ```
+
+也可以双击根目录的 `NOVA DEV.command` 直接打开 GUI。旧的 `scripts/start-dev.sh` 仍可用，但不再承载数据重置。
 
 手动启动：
 
@@ -66,14 +75,17 @@ cd /Users/elias/tos-erp/frontend
 npm run ui:check
 npm run build
 
-# 数据库状态 / 注入演示数据
+# 数据库状态 / 重置 demo
 cd /Users/elias/tos-erp
-.venv/bin/python -m scripts.db_data status
-.venv/bin/python -m scripts.db_data seed --profile standard
-.venv/bin/python -m scripts.db_data seed --profile standard --yes
+./scripts/dev status
+.venv/bin/python scripts/dev_data.py status
+./scripts/dev fresh demo
+
+# 只清空业务 + 税控，保留 adminuser / staffuser / system_settings / categories / units
+./scripts/dev reset
 ```
 
-`seed` 保留管理员、员工、基础配置、税控记录及其外键关联行；若存在税控关联业务行则拒绝生成，避免重复数据或破坏票据来源。清库范围见 `docs/DATA_TOOLS.md`。
+`dev` 清库是开发机专用：会删除税控 Mock 文档，但保留账号与基础配置。清库不会自动改密码；需要统一演示密码时执行 `./scripts/dev accounts`，或在 GUI 里点“重置账号密码”。完整规模、GUI 和底层脚本说明见 `docs/DATA_TOOLS.md`。
 
 ## Windows 构建 / 装机
 

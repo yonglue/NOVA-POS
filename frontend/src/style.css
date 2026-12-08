@@ -777,7 +777,6 @@ html.view-transition-active body {
 .dark .border-stone-300 { border-color: var(--color-line-strong); }
 
 /* 打印小票预览区必须保持纯白底黑字（不受暗色影响） */
-.dark .barcode-paper,
 .dark .receipt-paper {
   background-color: #ffffff;
   color: #000000;
@@ -836,4 +835,25 @@ html:not(.dark) .pos-soft {
   --color-surface-muted: #dde6f1;
   --color-line: #cfdae7;
   --color-line-strong: #b0bfd1;
+}
+
+/* 屏幕端字号整体 +1px；打印/PDF 走独立模板，不受这里影响。 */
+@media screen {
+  :root {
+    --erp-font-size: 14px;
+    --erp-header-font-size: 12px;
+    --erp-page-title-size: 21px;
+    --erp-section-title-size: 18px;
+    --erp-card-title-size: 16px;
+    --erp-kpi-size: 25px;
+    --erp-label-size: 12px;
+    --erp-caption-size: 12px;
+  }
+
+  .text-\[9px\] { font-size: 10px; }
+  .text-\[10px\] { font-size: 11px; }
+  .text-\[11px\] { font-size: 12px; }
+  .text-\[12px\] { font-size: 13px; }
+  .text-\[13px\] { font-size: 14px; }
+  .text-xs { font-size: 13px; }
 }

@@ -160,7 +160,14 @@
             </div>
             
             <div class="flex flex-wrap items-center justify-end gap-2">
-              <template v-if="isWholesale">
+              <template v-if="fiscalCheckout">
+                <span
+                  class="inline-flex min-h-10 items-center rounded-md border border-line bg-surface-muted px-3 text-[11px] font-bold text-muted"
+                >
+                  {{ $tv("Factura fiscal: reimprima desde Facturas emitidas") }}
+                </span>
+              </template>
+              <template v-else>
                 <AppButton
                   variant="secondary"
                   size="lg"
@@ -179,8 +186,6 @@
                 >
                   {{ $tv("Imprimir A4") }}
                 </AppButton>
-              </template>
-              <template v-else>
                 <AppButton
                   variant="secondary"
                   size="lg"
@@ -297,6 +302,7 @@ const props = defineProps({
   canRefund: { type: Boolean, default: true },
   mode: { type: String, default: "detal" },
   fiscalModeEnabled: { type: Boolean, default: false },
+  fiscalCheckout: { type: Boolean, default: false },
   onlyFiscalDocuments: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "thermal-preview", "load-more"]);

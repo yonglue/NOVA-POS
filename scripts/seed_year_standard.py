@@ -54,6 +54,7 @@ from app.models import (
     InventoryTransaction,
     Order,
     OrderItem,
+    OrderRefundLine,
     OrderRefundRecord,
     PriceAdjustmentLog,
     Product,
@@ -81,6 +82,7 @@ RATE_END = 900.0
 RATE_START = 60.0
 
 rng = random.Random(SEED)
+PROGRESS_CALLBACK = None  # dev console: (label, done, total, pct) -> None
 
 CATEGORY_CODES = {
     "Motor": "MOT",
@@ -270,6 +272,21 @@ class ProgressBar:
         self.last_render = 0.0
         self.last_bucket = -1
         self.done = 0
+        self.last_notify_pct = -1.0
+
+    def _notify(self) -> None:
+        callback = globals().get("PROGRESS_CALLBACK")
+        if callback is None or self.total <= 0:
+            return
+        pct = min(100.0, self.done * 100.0 / self.total)
+        # No inundar la consola: como máximo un evento cada 0,5%.
+        if pct < 100.0 and self.last_notify_pct >= 0 and pct - self.last_notify_pct < 0.5:
+            return
+        self.last_notify_pct = pct
+        try:
+            callback(self.label, self.done, self.total, pct)
+        except Exception:
+            pass
 
     @staticmethod
     def _eta(seconds: float) -> str:
@@ -296,6 +313,7 @@ class ProgressBar:
         self.done = max(0, int(done))
         if self.total <= 0 or self.done >= self.total:
             return
+        self._notify()
         now = timer.monotonic()
         if now - self.last_render < 0.5 and self.done < self.total:
             return
@@ -314,6 +332,8 @@ class ProgressBar:
     def close(self, suffix: str = "") -> None:
         if self.total <= 0:
             return
+        self.done = self.total
+        self._notify()
         line = self._line(self.total, suffix)
         if self.tty:
             self.stream.write("\r" + line + "\n")
@@ -356,7 +376,6 @@ def ensure_staff(session: Session) -> list[str]:
 def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]], dict[int, list[ProductPrice]], list[str]]:
     products: list[Product] = []
     used_oem = set()
-    used_barcode = set()
     unit_names = [row[0] for row in session.exec(text("SELECT name FROM units")).all()]
     base_unit = "Unidad" if "Unidad" in unit_names else (unit_names[0] if unit_names else "Unidad")
 
@@ -375,10 +394,6 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
             while oem in used_oem:
                 oem = f"MDR-{cat_code}-{i + 1:04d}-{rng.randint(1, 99)}"
             used_oem.add(oem)
-            barcode = f"759{cat_index + 1:02d}{i + 1:04d}{rng.randint(0, 9999):04d}"
-            while barcode in used_barcode:
-                barcode = f"759{cat_index + 1:02d}{i + 1:04d}{rng.randint(0, 9999):04d}"
-            used_barcode.add(barcode)
             package = (i % 8 == 0) or (rng.random() < 0.12)
             package_qty = rng.choice([6, 8, 12, 24]) if package else 1
             products.append(Product(
@@ -400,7 +415,6 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
                 max_stock=rng.randint(80, 280),
                 taller_price=round(price * 0.92, 2),
                 mayorista_price=round(price * 0.85, 2),
-                barcode=barcode,
                 is_active=(i not in (47, 48) and rng.random() > 0.025),
             ))
     session.add_all(products)
@@ -413,7 +427,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
         rows = []
         base = ProductUnit(
             product_id=product.id, code="UND", name="Unidad", is_base=True,
-            qty_per_base=Decimal("1"), barcode=f"{product.barcode}-U",
+            qty_per_base=Decimal("1"), barcode=f"{product.oem}-U",
             created_at=utc_from_ve(datetime.combine(START, time(9, 0))),
         )
         session.add(base)
@@ -423,7 +437,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
                 product_id=product.id, code=f"CAJA{product.packaging_qty}",
                 name=f"Caja x {product.packaging_qty}", is_base=False,
                 qty_per_base=Decimal(str(product.packaging_qty)),
-                barcode=f"{product.barcode}-C{product.packaging_qty}",
+                barcode=f"{product.oem}-C{product.packaging_qty}",
                 created_at=utc_from_ve(datetime.combine(START, time(9, 0))),
             )
             session.add(pkg)
@@ -835,9 +849,12 @@ def seed_refunds(
 ) -> list[dict]:
     refund_records: list[dict] = []
     candidates = [r for r in records if r["day"] <= END - timedelta(days=25)]
-    if len(candidates) < 100:
+    # 100 devoluciones es razonable para 4.500 ventas, pero absurdo para el
+    # perfil small (120 ventas). Escalar por volumen y dejar al menos 3.
+    target_refunds = max(3, min(100, len(records) // 45))
+    if len(candidates) < target_refunds:
         candidates = records
-    selected = rng_local.sample(candidates, k=min(100, len(candidates)))
+    selected = rng_local.sample(candidates, k=min(target_refunds, len(candidates)))
     for rec in selected:
         order: Order = rec["order"]
         if order.status != "COMPLETED":
@@ -870,11 +887,28 @@ def seed_refunds(
                 timestamp=utc_from_ve(refund_dt), reason=f"POS refund: {item['quantity']} {item['unit_label']}",
             ))
         order.status = "REFUNDED"
-        session.add(OrderRefundRecord(
+        refund = OrderRefundRecord(
             order_id=order.id, client_id=order.client_id, refund_amount_usd=float(order.total_usd),
             returned_paid_usd=returned_paid, reversed_debt_usd=reversed_debt,
             created_at=refund_dt, created_by=rng_local.choice(["admin", "Yohana", "María"]),
-        ))
+        )
+        session.add(refund)
+        session.flush()
+        for item in order.items:
+            base_qty = float(item.base_quantity or item.quantity)
+            item.refunded_quantity = item.quantity
+            item.refunded_base_quantity = base_qty
+            item.refunded_amount_usd = item.subtotal_usd
+            session.add(item)
+            session.add(OrderRefundLine(
+                refund_id=refund.id,
+                order_item_id=item.id,
+                oem=item.oem,
+                name=item.name,
+                quantity=item.quantity,
+                base_quantity=base_qty,
+                amount_usd=item.subtotal_usd,
+            ))
         refund_records.append({
             "day": refund_day,
             "order": order,
@@ -1243,7 +1277,7 @@ def recompute_inventory_balances(session: Session, products: list[Product]) -> N
         )
     ).all()
     running: dict[int, int] = defaultdict(int)
-    progress = ProgressBar(len(transactions), "Kardex")
+    progress = ProgressBar(len(transactions), "库存")
     for index, tx in enumerate(transactions, 1):
         if tx.part_id is None:
             progress.update(index)
@@ -1266,7 +1300,7 @@ def seed() -> None:
     with Session(engine, expire_on_commit=False) as session:
         retained_rows = fiscal_retention_rows(session)
         assert_seed_safe(retained_rows)
-        print("Limpiando filas de negocio no vinculadas a datos fiscales...")
+        print("正在清理未关联税控记录的业务行...")
         clear_model_rows(session, BUSINESS_TABLES, retained_rows)
         session.commit()
 
@@ -1274,10 +1308,10 @@ def seed() -> None:
         operators = ensure_staff(session)
         settings = session.get(SystemSettings, 1)
         if settings:
-            print(f"Empresa conservada: {settings.company_name} / BCV {settings.bcv_rate}")
+            print(f"保留公司配置：{settings.company_name} / BCV {settings.bcv_rate}")
 
         total_products = PRODUCTS_PER_CATEGORY * len(CATEGORY_CODES)
-        print(f"Creando {total_products:,} productos, unidades FMCG y precios...")
+        print(f"正在创建 {total_products:,} 个商品、单位和价格...")
         products, units_by_product, price_rows, _unit_names = seed_products(session)
         suppliers, clients = seed_suppliers_and_clients(session)
 
@@ -1347,11 +1381,11 @@ def seed() -> None:
         pos: list[PurchaseOrder] = []
         po_seq = 0
         total_work = planned_purchases + planned_orders
-        progress = ProgressBar(total_work, "Operacion")
+        progress = ProgressBar(total_work, "销售")
         work_done = 0
         print(
-            f"Generando operación diaria ({len(days)} días, "
-            f"{planned_orders:,} ventas, {planned_purchases:,} compras)..."
+            f"正在生成每日流水（{len(days)} 天，"
+            f"{planned_orders:,} 销售，{planned_purchases:,} 采购）..."
         )
         for day in days:
             for category, factor in adjustment_at.get(day, []):
@@ -1364,7 +1398,7 @@ def seed() -> None:
                     purchase_status, po_seq, base_costs,
                 ))
                 work_done += 1
-                progress.update(work_done, f"{day.isoformat()} compras")
+                progress.update(work_done, f"{day.isoformat()} 采购")
 
             rate = rate_for(day)
             for sequence in range(1, counts[day] + 1):
@@ -1375,25 +1409,25 @@ def seed() -> None:
                 if result:
                     records.append(result[2])
                 work_done += 1
-                progress.update(work_done, f"{day.isoformat()} ventas")
+                progress.update(work_done, f"{day.isoformat()} 销售")
                 if work_done % 500 == 0:
                     session.commit()
 
         session.commit()
-        progress.close(f"compras={len(pos):,} ventas={len(records):,}")
-        print(f"Ventas creadas: {len(records)} / objetivo {TARGET_ORDERS}")
+        progress.close(f"采购={len(pos):,} 销售={len(records):,}")
+        print(f"销售已创建：{len(records)} / 目标 {TARGET_ORDERS}")
 
         refunds = seed_refunds(session, records, stock, rng)
         session.commit()
-        print(f"Devoluciones: {len(refunds)}")
+        print(f"退款：{len(refunds)}")
 
         client_payments = create_client_payments(session, clients, records, days)
         session.commit()
-        print(f"Cobros de clientes: {len(client_payments)}")
+        print(f"客户收款：{len(client_payments)}")
 
         supplier_payments = create_supplier_payments(session, suppliers, pos)
         session.commit()
-        print(f"Pagos a proveedores: {len(supplier_payments)}")
+        print(f"供应商付款：{len(supplier_payments)}")
 
         create_quotes(session, records, clients, operators)
         create_expenses(session, days, operators)
@@ -1492,9 +1526,9 @@ def seed() -> None:
 
         # Recalcular el kardex completo y reflejar stock final.
         recompute_inventory_balances(session, products)
-        print("Kardex recalculado en orden cronológico.")
+        print("库存流水已按时间顺序重算。")
 
-        print("\nResumen de tablas:")
+        print("\n数据表汇总：")
         for table in BUSINESS_TABLES + sorted(CONFIG_TABLES) + sorted(FISCAL_TABLES):
             count = session.exec(text(f'SELECT COUNT(*) FROM "{table}"')).one()[0]
             print(f"  {table}: {count}")

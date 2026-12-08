@@ -198,7 +198,7 @@ const a4Slots = computed(() => {
 });
 
 const barcodeMarkup = (part, options = {}) => {
-  const value = String(part?.barcode || "").trim();
+  const value = String(part?.oem || "").trim();
   if (!value) return "";
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   try {
@@ -233,7 +233,7 @@ const labelHtml = (part, options = {}) => {
     ${showName.value ? `<div class="name">${escapeHtml(part?.name || part?.oem || "")}</div>` : ""}
     ${barcode ? `<div class="barcode">${barcode}</div>` : ""}
     <div class="foot">
-      ${showOem.value ? `<span class="oem">${escapeHtml(part?.oem || part?.barcode || "")}</span>` : "<span></span>"}
+      ${showOem.value ? `<span class="oem">${escapeHtml(part?.oem || "")}</span>` : "<span></span>"}
       <div class="price">
         ${showPriceType.value ? `<span class="ptype">${escapeHtml(typeLabel.value)}</span>` : ""}
         <span class="main">${escapeHtml(price.primary)}</span>
@@ -349,7 +349,7 @@ const drawLabelCanvas = (part) => {
     cursorY += 4;
   }
 
-  const code = String(part?.barcode || "").trim();
+  const code = String(part?.oem || "").trim();
   if (showBarcode.value && code) {
     const barcodeCanvas = document.createElement("canvas");
     try {
@@ -389,7 +389,7 @@ const drawLabelCanvas = (part) => {
   if (showOem.value) {
     ctx.textAlign = "left";
     ctx.font = `700 ${Math.max(14, Math.round(preset.oemSize * 2))}px "Courier New", monospace`;
-    ctx.fillText(String(part?.oem || part?.barcode || ""), pad, footY);
+    ctx.fillText(String(part?.oem || ""), pad, footY);
   }
   if (showPriceType.value) {
     ctx.textAlign = "left";
@@ -540,7 +540,7 @@ defineExpose({ open, close });
               <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Contenido") }}</p>
               <div class="grid grid-cols-2 gap-2 text-[11px] font-bold text-secondary">
                 <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showName" type="checkbox" class="accent-accent" />{{ $tv("Nombre") }}</label>
-                <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showBarcode" type="checkbox" class="accent-accent" />{{ $tv("Código de barras") }}</label>
+                <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showBarcode" type="checkbox" class="accent-accent" />{{ $tv("Código en barras (OEM)") }}</label>
                 <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showOem" type="checkbox" class="accent-accent" />{{ $tv("Código") }}</label>
                 <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showPriceType" type="checkbox" class="accent-accent" />{{ $tv("Tipo") }}</label>
               </div>
@@ -570,20 +570,20 @@ defineExpose({ open, close });
                   class="overflow-hidden text-center font-extrabold leading-tight text-primary"
                   :style="{
                     fontSize: `${activeLabelPreset.nameSize}pt`,
-                    height: showBarcode && parts[0]?.barcode ? `${activeLabelPreset.nameHeight}mm` : 'auto',
-                    display: showBarcode && parts[0]?.barcode ? '-webkit-box' : 'flex',
-                    alignItems: showBarcode && parts[0]?.barcode ? 'initial' : 'center',
-                    justifyContent: showBarcode && parts[0]?.barcode ? 'initial' : 'center',
-                    flex: showBarcode && parts[0]?.barcode ? '0 0 auto' : '1 1 auto',
+                    height: showBarcode && parts[0]?.oem ? `${activeLabelPreset.nameHeight}mm` : 'auto',
+                    display: showBarcode && parts[0]?.oem ? '-webkit-box' : 'flex',
+                    alignItems: showBarcode && parts[0]?.oem ? 'initial' : 'center',
+                    justifyContent: showBarcode && parts[0]?.oem ? 'initial' : 'center',
+                    flex: showBarcode && parts[0]?.oem ? '0 0 auto' : '1 1 auto',
                     WebkitBoxOrient: 'vertical',
-                    WebkitLineClamp: showBarcode && parts[0]?.barcode ? activeLabelPreset.nameLines : 'unset',
+                    WebkitLineClamp: showBarcode && parts[0]?.oem ? activeLabelPreset.nameLines : 'unset',
                   }"
                 >{{ parts[0]?.name || "—" }}</div>
-                <div v-if="showBarcode && parts[0]?.barcode" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                  <BarcodeSvg v-if="showBarcode && parts[0]?.barcode" :value="parts[0].barcode" :height="activeLabelPreset.previewBarcodeH" :width="activeLabelPreset.previewBarcodeW" :font-size="7" fallback-format="CODE128" />
+                <div v-if="showBarcode && parts[0]?.oem" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                  <BarcodeSvg v-if="showBarcode && parts[0]?.oem" :value="parts[0].oem" :height="activeLabelPreset.previewBarcodeH" :width="activeLabelPreset.previewBarcodeW" :font-size="7" fallback-format="CODE128" />
                 </div>
                 <div class="flex flex-col gap-0.5 leading-none">
-                  <span v-if="showOem" class="truncate font-mono text-muted" :style="{ fontSize: `${activeLabelPreset.oemSize}pt` }">{{ parts[0]?.oem || parts[0]?.barcode }}</span>
+                  <span v-if="showOem" class="truncate font-mono text-muted" :style="{ fontSize: `${activeLabelPreset.oemSize}pt` }">{{ parts[0]?.oem || parts[0]?.oem }}</span>
                   <div class="text-right">
                     <span v-if="showPriceType" class="block font-black tracking-wide text-muted" :style="{ fontSize: `${activeLabelPreset.typeSize}pt` }">{{ typeLabel }}</span>
                     <span class="block font-black text-primary" :style="{ fontSize: `${activeLabelPreset.priceSize}pt` }">{{ displayPrice(parts[0] || {}).primary }}</span>
@@ -595,7 +595,7 @@ defineExpose({ open, close });
             </div>
 
             <div v-else class="mx-auto max-w-[720px]">
-              <div class="rounded-lg bg-white p-[3.8%] shadow-lg" style="aspect-ratio: 210 / 297">
+              <div class="rounded-lg bg-white/95 p-[3.8%] shadow-lg" style="aspect-ratio: 210 / 297">
                 <div
                   class="grid h-full w-full"
                   :style="{
@@ -605,14 +605,14 @@ defineExpose({ open, close });
                     rowGap: `${activeLabelPreset.gapY}mm`,
                   }"
                 >
-                  <div v-for="(part, index) in a4Slots" :key="index" class="flex min-h-0 flex-col justify-between overflow-hidden border border-dashed border-line/80 bg-white p-1.5 text-primary">
+                  <div v-for="(part, index) in a4Slots" :key="index" class="flex min-h-0 flex-col justify-between overflow-hidden border border-dashed border-line/80 bg-white/95 p-1.5 text-primary">
                     <template v-if="part">
-                      <div v-if="showName" class="overflow-hidden text-center font-extrabold leading-tight" :style="{ fontSize: `${Math.max(6, activeLabelPreset.nameSize - 1.4)}pt`, WebkitLineClamp: showBarcode && part.barcode ? activeLabelPreset.nameLines : 'unset', flex: showBarcode && part.barcode ? '0 0 auto' : '1 1 auto', display: showBarcode && part.barcode ? '-webkit-box' : 'flex', alignItems: showBarcode && part.barcode ? 'initial' : 'center', justifyContent: showBarcode && part.barcode ? 'initial' : 'center' }">{{ part.name }}</div>
-                      <div v-if="showBarcode && part.barcode" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                        <BarcodeSvg v-if="showBarcode && part.barcode" :value="part.barcode" :height="Math.round(activeLabelPreset.previewBarcodeH * 0.55)" :width="activeLabelPreset.previewBarcodeW * 0.8" :font-size="5" fallback-format="CODE128" />
+                      <div v-if="showName" class="overflow-hidden text-center font-extrabold leading-tight" :style="{ fontSize: `${Math.max(6, activeLabelPreset.nameSize - 1.4)}pt`, WebkitLineClamp: showBarcode && part.oem ? activeLabelPreset.nameLines : 'unset', flex: showBarcode && part.oem ? '0 0 auto' : '1 1 auto', display: showBarcode && part.oem ? '-webkit-box' : 'flex', alignItems: showBarcode && part.oem ? 'initial' : 'center', justifyContent: showBarcode && part.oem ? 'initial' : 'center' }">{{ part.name }}</div>
+                      <div v-if="showBarcode && part.oem" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                        <BarcodeSvg v-if="showBarcode && part.oem" :value="part.oem" :height="Math.round(activeLabelPreset.previewBarcodeH * 0.55)" :width="activeLabelPreset.previewBarcodeW * 0.8" :font-size="5" fallback-format="CODE128" />
                       </div>
                       <div class="flex flex-col gap-0.5 leading-none">
-                        <span v-if="showOem" class="truncate font-mono text-muted" :style="{ fontSize: `${Math.max(5.6, activeLabelPreset.oemSize - 0.6)}pt` }">{{ part.oem || part.barcode }}</span>
+                        <span v-if="showOem" class="truncate font-mono text-muted" :style="{ fontSize: `${Math.max(5.6, activeLabelPreset.oemSize - 0.6)}pt` }">{{ part.oem }}</span>
                         <div class="text-right">
                           <span v-if="showPriceType" class="block font-black text-muted" :style="{ fontSize: `${Math.max(5.6, activeLabelPreset.typeSize)}pt` }">{{ typeLabel }}</span>
                           <span class="block font-black" :style="{ fontSize: `${Math.max(7, activeLabelPreset.priceSize - 3.2)}pt` }">{{ displayPrice(part).primary }}</span>

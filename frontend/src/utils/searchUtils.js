@@ -16,7 +16,6 @@ export const PRODUCT_SEARCH_FIELDS = Object.freeze([
   "name",
   "brand",
   "cross_references",
-  "barcode",
 ]);
 export const PRODUCT_SEARCH_FIELDS_WITH_CONTEXT = Object.freeze([
   ...PRODUCT_SEARCH_FIELDS,

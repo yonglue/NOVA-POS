@@ -1,7 +1,7 @@
 /**
  * Short scanner feedback tones. They are intentionally tiny and non-blocking:
  * a cashier should hear "item added" without looking at the screen, and a
- * failed barcode must sound clearly different.
+ * failed scan must sound clearly different.
  */
 let audioContext = null;
 

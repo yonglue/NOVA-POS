@@ -161,7 +161,7 @@
 
 ### P2-07 全站日期入口清理 — ✅ 已完成
 
-- 详见 `docs/ui-audit-2026-11-24.md` 第 3 节。
+- 详见 `docs/archive/ui-audit-2026-11-24.md` 第 3 节。
 - 应删除：`PartsView` 商品列表日期（`Product` 无 `timestamp`，选日期会把列表清空）、`ClientsView` 主工具条日期。
 - 应隐藏/禁用：Reportes > Cartera（客户/供应商快照）、ReportExportCenter 快照类报表。
 - 应移位/改标签：Proveedores 账龄 as-of、FmcgWallet 流水期间、Cotizaciones 仅历史 tab 显示日期。

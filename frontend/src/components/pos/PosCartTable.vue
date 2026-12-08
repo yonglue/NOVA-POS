@@ -703,7 +703,7 @@ const choosePart = (part, focusMode = "next") => {
     emitSelect(existing);
     emit("line-added", {
       part,
-      code: scannedCode || part.barcode || part.oem,
+      code: scannedCode || part.oem,
       quantity: existing.quantity,
     });
     const existingIndex = displayRows.value.indexOf(existing);
@@ -724,7 +724,7 @@ const choosePart = (part, focusMode = "next") => {
   emitSelect(row);
   emit("line-added", {
     part,
-    code: scannedCode || part.barcode || part.oem,
+    code: scannedCode || part.oem,
     quantity: Number(row.quantity) || 1,
   });
   const rowIndex = displayRows.value.indexOf(row);

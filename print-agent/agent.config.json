@@ -1,6 +1,7 @@
 {
   "port": 8899,
   "printerName": "",
+  "pdfPrinterName": "",
   "lineWidth": 42,
   "encoding": "CP850",
   "relayEnabled": false,
