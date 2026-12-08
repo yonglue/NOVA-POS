@@ -916,10 +916,17 @@ def test_reprint_document_endpoint_uses_document_terminal_and_number(
 
 
 def test_reprint_document_endpoint_missing_terminal_returns_404(
-    client: TestClient, session: Session
+    client: TestClient, session: Session, monkeypatch
 ):
+    from app.fiscal.service import FiscalDomainError
+
+    terminal = FiscalTerminal(code="PP9-MISSING", name="PP9 missing")
+    session.add(terminal)
+    session.commit()
+    session.refresh(terminal)
+
     doc = FiscalDocument(
-        terminal_id=999999,
+        terminal_id=terminal.id,
         document_type="INVOICE",
         status="ISSUED",
         idempotency_key="reprint-doc-missing-terminal",
@@ -928,6 +935,17 @@ def test_reprint_document_endpoint_missing_terminal_returns_404(
     session.add(doc)
     session.commit()
     session.refresh(doc)
+
+    # PostgreSQL 有外键约束，不能真的插入指向不存在终端的文档；
+    # 这里模拟终端在开票后被删除，验证路由的兜底 404 分支。
+    def _missing_terminal(*_args, **_kwargs):
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_NOT_FOUND",
+            f"Terminal fiscal {doc.terminal_id} no encontrado.",
+            404,
+        )
+
+    monkeypatch.setattr("app.routers.fiscal.get_terminal", _missing_terminal)
 
     res = client.post(f"/api/fiscal/documents/{doc.id}/reprint", json={})
     assert res.status_code == 404, res.text

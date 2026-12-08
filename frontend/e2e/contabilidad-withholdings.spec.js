@@ -4,8 +4,11 @@ import { test, expect } from '@playwright/test';
  * PR7 代扣凭证 UI 冒烟：不依赖真机税控，只验证 Contabilidad 页面能加载、
  * 能显示 API 的凭证列表，并打开手工/导入两个弹窗。
  */
-const API = 'http://127.0.0.1:8010';
-const ADMIN = { user: 'e2e_report_admin', pass: 'E2eReportAdmin2026' };
+const API = process.env.PW_API_BASE || 'http://127.0.0.1:8010';
+const ADMIN = {
+  user: process.env.PW_ADMIN_USER || 'e2e_report_admin',
+  pass: process.env.PW_ADMIN_PASS || 'E2eReportAdmin2026',
+};
 
 async function apiToken(request) {
   const response = await request.post(`${API}/api/auth/login`, {
