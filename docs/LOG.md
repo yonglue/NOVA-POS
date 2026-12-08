@@ -10,6 +10,16 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-08 · 4.12.3 #41 打印路由边界：Facturación 只走税控机，Presupuestos Detal/Mayor 热敏 + A4
+
+- **口径**：启用税控时，`Facturación` 结账只由税控机出法律凭证，本地热敏/A4 不再重复出单；`Presupuestos` 下的 `Detal` 与 `Mayor` 结账同时出 80mm 内部小票和 A4 订单/送货单 PDF。
+- **历史弹窗**：`PosHistoryModal` 新增 `fiscalCheckout`。非税控历史同时显示 `Ver A4`、`Imprimir A4`、`Ver ticket`、`Reimprimir`；税控历史只提示 `Factura fiscal: reimprima desde Facturación`。
+- **A4 统一入口**：新增 `frontend/src/utils/print/orderA4.js::printOrPreviewOrderA4()`。桌面壳用隐藏 iframe 打印；浏览器优先复用结账前同步打开的窗口，避免 `await` 后弹窗被拦截；无窗口或被拦截时下载 PDF。`PosView` 历史 A4 也改走同一 helper。
+- **批发**：`WholesaleOrderView` 成功提交后先构造并触发热敏小票，再走原有 A4；热敏失败只告警，不阻断订单。
+- **文案**：新增 `Venta completada, pero no se pudo generar el A4.`、`Factura fiscal: reimprima desde Facturación`。
+- **测试**：`npm run build` 通过；`pos-quote.spec.js` 2 passed（Detal 快速结账同时校验 A4 PDF 响应，历史断言 A4 + 热敏入口）；`pos-wholesale-print.spec.js` 1 passed（Mayor 历史四个入口）；`fiscal-entry-boundary.spec.js` 4 passed。
+- **文档**：`FISCAL_CONTRACT.md`、`ARCHITECTURE.md`、`FRONTEND_GUIDELINES.md`、`USER_GUIDE.md`、`WHOLESALE_LOGIC.md`、`MANUAL_CLIENTE.md` 同步新口径；旧“按模式锁纸型”条目保留为历史。
+
 ### 2026-12-08 · SENIAT 税务账本 PR7-A 代扣凭证手工 / CSV-XLS-XLSX / 外部适配器骨架 + 幂等索引
 
 - **范围**：先做不依赖 D8 外部接口的闭环；版本仍 `4.12.3`，新增代扣凭证外部幂等唯一索引迁移，未构建安装包。
@@ -289,7 +299,7 @@
 - **权限降级**：`fiscal:internal_sale` 保留在 `ALL_PERMISSIONS`，`app/models.py` 加注「历史兼容、已无判定点」；`UsersView` 文案改为「Emitir recibos internos (histórico, sin efecto)」并补 phrasebook 中/英。员工页仍可勾选，只是不产生任何效果。
 - **测试**：`tests/test_fiscal_semantics.py` 13 条通过；原「传 `invoice_requested` 即进队列」用例改写为「结账不落 `PENDING`、传旧字段也不落，`/request` 打标后才进队列」，失败/超时/赊销几条用例改为显式先打标。全量 712 passed, 4 skipped。
 
-## 2026-12-04（Mayor 结账改出 A4 PDF，停用 80mm 热敏）
+## 2026-12-04（Mayor 结账改出 A4 PDF，停用 80mm 热敏；后由 2026-12-08 #41 改为热敏 + A4）
 
 - **出票口径**：`WholesaleOrderView.vue` 结账后不再调用 `usePosPrint` 打 80mm 热敏票，改为先开新窗口，再拉取 `GET /api/quotations/download/{orderId}?source=order` 的 A4 PDF 并内嵌预览/打印；服务端仍由 `app/services/doc_pdf.py` 出单，前端不自绘 A4。
 - **降级**：弹窗被浏览器拦截时提示 `Habilite las ventanas emergentes para imprimir.`，订单已落库不重复提交。
@@ -299,7 +309,7 @@
 ## 2026-12-03（税控口径 v5 文档对齐，未改代码）
 
 > 2026-12-04 注：本节是**目标口径**，不是已实现状态。代码仍保留旧流程（POS 仍自动调开票接口、`fiscal_mode_enabled` 仍拦截内部单），按 §0 改造完成前以本节为准、不要回写旧行为。
-- **税控票只在 Facturación 出**：Detal / Mayor 结账一律不出税控票，只打普通 80mm 小票；摘掉 `PosView.vue` 自动调 `/api/fiscal/orders/{id}/invoice` 的计划已定，代码待改。
+- **税控票只在 Facturación 出**：Detal / Mayor 结账一律不出税控票，只打普通 80mm 小票（该打印口径已于 2026-12-08 #41 更新为 Presupuestos 热敏 + A4）；摘掉 `PosView.vue` 自动调 `/api/fiscal/orders/{id}/invoice` 的计划已定，代码待改。
 - **`billing_status` 默认 `NOT_REQUIRED`**：结账不再自动进待开票队列；`PENDING` 保留但只作人工标记；事后补开走 Facturación 拉单，落 `INVOICED_LATER`。
 - **Detal / Mayor 不计 IGTF**：不保留开关，现存代码只在 `document_kind=FISCAL` 时计 3%，与口径一致。
 - **挂单池两池隔离**：Detal 池（POS / Cobros / Facturación）、Mayor 池（仅批发界面）；全店共享、任意当班收银员可取回改单、须一次结清、作废写审计、Facturación 结款需双权限 + 开盘钱箱。
@@ -1076,7 +1086,7 @@
 - 保留币种、单位、税率、技术缩写和必要状态括号（`USD`、`VES`、`Bs.`、`%`、`RIF`、`FIFO`、`A4`、`80mm`、`Días` 等）。
 - `frontend/scripts/ui-check.mjs` 新增 `redundant-ui-alias` 静态规则；`FRONTEND_GUIDELINES.md` 增加文案括号约定。
 
-## 2026-11-23（POS 纸型按模式锁定）
+## 2026-11-23（POS 纸型按模式锁定；2026-12-08 #41 已取代）
 - **Detal** 收款与历史只允许 80mm 热敏：结账自动出热敏票，历史只保留“查看/补打 80mm”，A4 入口移除。
 - **Mayor** 收款与历史只允许 A4：确认批发单后继续走 A4 送货单 PDF，历史只保留 A4 预览/打印，热敏补打入口移除。
 - `PosHistoryModal` 新增 `mode` / `isWholesale`；`PosView` 用 `wholesaleVisible` 计算 `historyPrintMode`，并为 Detal 历史接入 `previewOrderTicket` 热敏预览。`WholesaleOrderView` 根节点补 `pos-wholesale-view` 便于作用域测试。

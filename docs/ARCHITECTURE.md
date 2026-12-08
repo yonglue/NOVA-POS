@@ -103,9 +103,10 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ### POS 纸型路由
 
-- **Detal** 收款与历史：只允许 80mm 热敏票；不得出现 A4 预览/打印入口。
-- **Mayor** 收款与历史：只允许 A4 送货单/订单 PDF；不得出现 80mm 热敏补打入口。
-- 路由由 `PosHistoryModal.mode` 控制；`PosView` 用 `wholesaleVisible` 计算 `historyPrintMode`。新增打印入口必须继承这条规则。
+- **Facturación（税控开票）**：结账只由税控机出法律凭证；成功后本地热敏和 A4 都不再重复出单。历史只显示“请到 Facturación 补打”的提示，不出现本地打印按钮。
+- **Presupuestos（Detal / Mayor）**：结账成功后同时触发 80mm 内部小票和 A4 订单/送货单 PDF；历史同时保留 `Ver/Imprimir A4` 与 `Ver ticket/Reimprimir` 四个入口。
+- A4 统一走 `frontend/src/utils/print/orderA4.js::printOrPreviewOrderA4()`：桌面壳用隐藏 iframe 打印，浏览器优先复用结账前同步打开的窗口，被拦截则下载 PDF。组件内不要再复制 PDF 拉取逻辑。
+- 税控切换看 `PosHistoryModal.fiscalCheckout`，不再按 Detal / Mayor 锁定纸型。新增打印入口必须继承这条规则。
 
 ### 打印代理（本地，已启用）
 

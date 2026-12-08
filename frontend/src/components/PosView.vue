@@ -229,6 +229,7 @@
       :canRefund="canRefundOrders"
       :mode="historyPrintMode"
       :fiscalModeEnabled="isFiscalMode"
+      :fiscalCheckout="isFiscalCheckout"
       @close="historyModalVisible = false"
       @load-more="fetchCompletedOrders({ append: true })"
       @preview="printA4Pdf"
@@ -724,6 +725,8 @@ import { playScanFeedback } from "../utils/scanFeedback";
 import PosCartTable from "./pos/PosCartTable.vue";
 import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
+import { printOrPreviewOrderA4 } from "../utils/print/orderA4";
+import { isDesktopShell } from "../utils/print/pdf";
 import { useInventory } from "../composables/useInventory";
 import {
   startPrintAgentMonitor,
@@ -2474,81 +2477,15 @@ const printA4Pdf = async (record) => {
     record?.dbId == null &&
     record?.orderId == null;
   const source = isQuotation ? "quotation" : "order";
-
-  // 桌面壳（WebView2）不能 window.open：about:blank 会被交给 Windows
-  // ShellExecute，弹出“需要使用新应用打开此 about 链接”。桌面走隐藏 iframe。
-  const desktopShell =
-    Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || "");
-
-  // 浏览器里先同步打开空白页，保住用户手势，避免 await 后被浏览器拦弹窗
-  let win = null;
-  if (!desktopShell) {
-    win = window.open("about:blank", "_blank");
-    if (!win) {
-      showToast(
-        localize("Habilite las ventanas emergentes para imprimir."),
-        "error",
-      );
-      return;
-    }
-    try {
-      win.document.title = "Cargando PDF...";
-      win.document.body.textContent = "Cargando PDF...";
-    } catch (_) {
-      /* about:blank 跨域限制时忽略 */
-    }
-  }
+  const label = record?.order_no || record?.quotation_no || id;
 
   isPrintingA4.value = true;
   try {
-    // 关键：用 apiFetch 带 Authorization 头，不能再 window.open 受保护 API
-    const res = await apiFetch(
-      `/api/quotations/download/${id}?source=${source}`,
-    );
-    if (!res.ok) {
-      throw new Error(await readApiError(res));
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-
-    if (desktopShell) {
-      // 隐藏 iframe 渲染 PDF，直接调打印，不经过系统壳
-      const frame = document.createElement("iframe");
-      frame.style.cssText =
-        "position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;border:0";
-      frame.src = url;
-      document.body.appendChild(frame);
-      setTimeout(() => {
-        try {
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
-        } catch (_) {
-          /* 打印被拒时保留 iframe 让用户手动处理 */
-        }
-        setTimeout(() => {
-          frame.remove();
-          URL.revokeObjectURL(url);
-        }, 120000);
-      }, 1200);
-      return;
-    }
-
-    if (win.closed) {
-      URL.revokeObjectURL(url);
-      return;
-    }
-    // 直接在 about:blank 里挂 iframe：比 win.location.replace(blob:) 兼容性更稳，
-    // 也不会因为弹窗跨进程导航而停在“Cargando PDF...”。
-    const frame = win.document.createElement("iframe");
-    frame.title = "Vista previa A4";
-    frame.style.cssText = "width:100%;height:100vh;border:0;display:block";
-    win.document.body.style.margin = "0";
-    win.document.body.replaceChildren(frame);
-    frame.src = url;
-    // 给浏览器足够时间加载 PDF，再释放临时 URL
-    setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+    await printOrPreviewOrderA4(id, {
+      source,
+      filename: `${source === "quotation" ? "Cotizacion" : "Pedido"}_${label}.pdf`,
+    });
   } catch (e) {
-    if (win && !win.closed) win.close();
     showToast(
       e?.message || localize("No se pudo generar el PDF."),
       "error",
@@ -2986,6 +2923,21 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     return;
   }
 
+  // 非税控（Presupuestos）结账：热敏 + A4。先同步打开空白页，
+  // 避免等接口返回后再 window.open 被浏览器拦截。
+  let a4Window = null;
+  if (!isFiscalCheckout.value && !isDesktopShell()) {
+    a4Window = window.open("about:blank", "_blank");
+    if (a4Window) {
+      try {
+        a4Window.document.title = "Cargando documento...";
+        a4Window.document.body.textContent = "Cargando documento...";
+      } catch (_) {
+        /* about:blank 跨域限制时忽略 */
+      }
+    }
+  }
+
   // 所有前置校验通过后，才进入“处理中”。遮罩用中性色，
   // 绿色只留给后端成功后的成功对勾。
   isProcessingCheckout.value = true;
@@ -3333,9 +3285,22 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     
     emit("generate-quote"); // 刷新系统数据
 
-    // 税控开票：法律凭证由税务机自己打印，热敏机不再重复出一张。
-    // 只有非税控交易（内部单、报价转单）才走本地热敏代理。
+    // 税控开票：法律凭证由税务机自己打印，热敏机和 A4 都不再重复出。
+    // 非税控交易（Presupuestos Detal）按新口径：热敏 + A4 各一份。
     if (!fiscalIssueFailed && !fiscalDoc) {
+      const a4Task = printOrPreviewOrderA4(data.order_id, {
+        win: a4Window,
+        source: "order",
+        filename: `Pedido_${data.order_no}.pdf`,
+      });
+      a4Window = null; // 容器已交给 A4 预览/打印逻辑
+      a4Task.catch((err) => {
+        console.warn("A4 打印失败（不影响订单完成）:", err);
+        showToast(
+          localize("Venta completada, pero no se pudo generar el A4."),
+          "error",
+        );
+      });
       autoPrintReceipt(printData.value).catch((err) => {
         console.warn("打印失败（不影响订单完成）:", err);
       });
@@ -3356,6 +3321,8 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
   } catch (err) {
     showToast(err.message || tExt.value.toastCheckoutError, "error");
   } finally {
+    // 订单失败/离线排队时，别把预打开的空白 A4 窗口留在桌面上。
+    if (a4Window && !a4Window.closed) a4Window.close();
     // 先撤处理中遮罩，避免它盖住后面的绿色成功对勾。
     isProcessingCheckout.value = false;
     setTimeout(() => {

@@ -1435,6 +1435,8 @@ export const PHRASEBOOK = {
   "Ej: CLI-001": { zh: "示例：CLI-001", en: "e.g. CLI-001" },
   "Ej: Sucursal Centro": { zh: "示例：中心店", en: "e.g. Downtown Branch" },
   "No se pudo generar el PDF.": { zh: "无法生成 PDF。", en: "Could not generate the PDF." },
+  "Venta completada, pero no se pudo generar el A4.": { zh: "销售已完成，但无法生成 A4。", en: "Sale completed, but the A4 could not be generated." },
+  "Factura fiscal: reimprima desde Facturación": { zh: "税控发票：请到开票页补打", en: "Fiscal invoice: reprint from Billing" },
   "No se pudo identificar el documento.": { zh: "无法识别该单据。", en: "Could not identify the document." },
   "Revise cantidad y precio de los productos.": { zh: "请检查商品数量和价格。", en: "Check product quantity and price." },
   "Aplicar": { zh: "应用", en: "Apply" },

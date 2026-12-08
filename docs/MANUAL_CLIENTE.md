@@ -185,12 +185,12 @@ Si hay una caja abierta de un día anterior, el sistema bloquea la venta de hoy:
 2. Elija el cliente. El cliente **debe tener plazo** (`Plazo`); si no, no se puede emitir a crédito.
 3. Agregue productos y verifique el precio de mayor.
 4. Pulse **«Confirmar pedido»**.
-5. El sistema abre la nota de entrega en PDF (A4). **Permita las ventanas emergentes**: si se bloquean, el pedido no se registra.
+5. El sistema registra el pedido y genera dos comprobantes: ticket interno de 80 mm y nota de entrega A4. Si el navegador bloquea la ventana A4, el PDF se descarga automáticamente; el pedido sí queda registrado.
 
 ### 中文对照
 
 - `Mayor` 是批发赊账入口。客户没设账期（`Plazo`）就开不了赊账单。
-- 提交会在新窗口打开 A4 送货单 PDF，**必须允许弹窗**，被拦截则订单不成立。
+- 提交后会同时出 80mm 内部小票和 A4 送货单；A4 弹窗被拦截时自动下载 PDF，订单仍会成立。
 
 ### 4.3 Pedidos en espera / 挂单
 
@@ -219,7 +219,7 @@ Solo para cuentas con permiso de exportar cotizaciones (gerente, contador).
 En `Detal` pulse **`Historial`**:
 
 - Filtre por fecha o cliente.
-- `Detal` reimprime **tickets de 80 mm**; el historial de `Mayor` imprime **notas de entrega A4**.
+- En `Presupuestos`, tanto `Detal` como `Mayor` permiten reimprimir **ticket de 80 mm** y **nota de entrega A4** desde `Historial`. En `Facturación` fiscal, la factura se reimprime desde `Facturación`.
 - Si no ve `Historial`, su usuario no tiene el permiso `transactions:history`; pídalo al administrador.
 
 **Devoluciones**
@@ -237,7 +237,7 @@ En el filtro de fechas, la `X` cierra solo el panel de fechas, no toda la ventan
 
 ### 中文对照
 
-- `Historial` 按日期/客户查单；Detal 补打 80mm 热敏票，A4 送货单去 `Mayor` 历史。
+- `Presupuestos` 的 `Historial` 按日期/客户查单；Detal 与 Mayor 都可补打 80mm 热敏票和 A4 送货单。`Facturación` 的税控发票回 `Facturación` 补打。
 - 看不到 `Historial` 是缺 `transactions:history` 权限，找管理员开。
 - 退货可选行/数量，不能超过原单已售数量；可退现金、刷卡、Biopago、Pago Móvil。
 - **所有退货都要管理员授权**；收银员或没有管理员角色的店长不能自己授权，管理员本人当前登录即视为授权。
@@ -776,7 +776,7 @@ Sirve para consultar existencias, escanear y recibir mercancía, ver pedidos y c
 
 **No abre el sistema en ninguna computadora.** Revise en `services.msc` que el servicio **NOVA POS Backend Service** (`NovaPOS-Backend`) esté *En ejecución*; si está detenido, inícielo y espere un minuto. Si vuelve a detenerse, llame al proveedor.
 
-**No imprime.** Revise que el agente local esté corriendo, que exista una cola de impresión con `POS-80` en el nombre y que el navegador permita imprimir. `Detal` solo imprime 80 mm; para A4 use la nota de entrega de `Mayor`.
+**No imprime.** Revise que el agente local esté corriendo, que exista una cola de impresión con `POS-80` en el nombre y que el navegador permita imprimir. En `Presupuestos`, `Detal` y `Mayor` imprimen ticket de 80 mm y A4; si el navegador bloquea la ventana A4, el PDF se descarga. Para una factura fiscal, reimprima desde `Facturación`.
 
 **El botón de cobro está deshabilitado o dice «Debe abrir la caja».** No hay una caja abierta para su usuario: vaya a `Cierre de Caja` o al botón `Caja`, cuente el fondo y abra el turno. También revise que haya productos y que lo pagado cubra el total.
 

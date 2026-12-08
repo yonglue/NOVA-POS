@@ -41,7 +41,7 @@ test.beforeAll(async ({ request }) => {
   }
 })
 
-test('Mayor 确认单只走 A4，历史不出现热敏补打', async ({ page }) => {
+test('Mayor 确认单热敏 + A4，历史两个入口都在', async ({ page }) => {
   await page.addInitScript(() => {
     window.print = () => {}
     const originalCreateElement = document.createElement
@@ -101,10 +101,11 @@ test('Mayor 确认单只走 A4，历史不出现热敏补打', async ({ page }) 
   await expect.poll(async () => frameSrc.getAttribute('src'), { timeout: 10_000 }).toMatch(/^blob:/)
   await popup.close()
 
-  // Mayor 历史：只允许 A4，80mm 热敏入口必须不存在
+  // Mayor 历史：A4 与 80mm 热敏两个入口都在
   await view.locator('[data-testid="pos-history-btn"]').click()
   await expect(page.locator('[data-testid="pos-history-modal"]')).toBeVisible({ timeout: 10_000 })
   await expect(page.locator('[data-testid="pos-preview-a4-btn"]').first()).toBeVisible({ timeout: 10_000 })
-  await expect(page.locator('[data-testid="pos-preview-thermal-btn"]')).toHaveCount(0)
-  await expect(page.locator('[data-testid="pos-reprint-thermal-btn"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="pos-reprint-a4-btn"]').first()).toBeVisible({ timeout: 10_000 })
+  await expect(page.locator('[data-testid="pos-preview-thermal-btn"]').first()).toBeVisible({ timeout: 10_000 })
+  await expect(page.locator('[data-testid="pos-reprint-thermal-btn"]').first()).toBeVisible({ timeout: 10_000 })
 })

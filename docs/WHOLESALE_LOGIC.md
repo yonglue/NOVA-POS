@@ -67,7 +67,7 @@
 ### 1. 税控机只在 Facturación 出票
 
 - 摘掉 `PosView.vue:2753` 在 `isFiscalCheckout` 时自动调 `/api/fiscal/orders/{id}/invoice` 的整段。
-- Detal / Mayor 结账一律不开税控票；Detal 打普通 80mm 小票，Mayor 打 A4 送货单/订单 PDF。
+- Detal / Mayor 结账一律不开税控票；`Presupuestos` 下两者结账与历史都同时支持 80mm 内部小票和 A4 订单/送货单 PDF。
 - 税控出票入口收敛为：**Facturación**（结款后开票）+ **维护中心**（X 报告、补打）。
 
 ### 2. 开票状态不再由 POS 自动产生
@@ -100,7 +100,7 @@
 | 作废审计 | **必须**记录操作员、时间、单号、金额、明细行数 |
 | 跨班次 | 上一班挂的单，下一班照样可见可取 |
 | Facturación 结款 | 需同时具备收银与财政双权限；无开班钱箱时拒绝 |
-| 结款产物 | 生成 `TK-` / `MY-` 单、扣库存、进当前班次；Detal 打普通 80mm 小票，Mayor 打 A4 送货单/订单 PDF |
+| 结款产物 | 生成 `TK-` / `MY-` 单、扣库存、进当前班次；Presupuestos 下 Detal / Mayor 同时出 80mm 内部小票与 A4 订单/送货单 PDF |
 
 排除项：客户赊账单（批发挂账已进应收账本）不进挂单池。
 
