@@ -167,9 +167,9 @@ def test_backfill_balance_after_reconciles_with_stock(tmp_path):
                 "INSERT INTO autopart "
                 "(oem, name, brand, category, stock, price, cost_price, "
                 "bin_location, image_url, cross_references, tax_rate, "
-                "min_stock, max_stock, taller_price, mayorista_price, barcode) "
+                "min_stock, max_stock, taller_price, mayorista_price) "
                 "VALUES ('BF-1', 'backfill', 'GENERAL', 'General', 7, 0, 0, "
-                "'', '', '', 0.16, 0, 9999, 0, 0, NULL)"
+                "'', '', '', 0.16, 0, 9999, 0, 0)"
             )
         )
         part_id = result.lastrowid
@@ -223,9 +223,9 @@ def test_migration_backfills_inventory_kind(tmp_path):
                 "INSERT INTO products "
                 "(oem, name, brand, category, stock, price, cost_price, "
                 "bin_location, image_url, cross_references, tax_rate, "
-                "min_stock, max_stock, taller_price, mayorista_price, barcode) "
+                "min_stock, max_stock, taller_price, mayorista_price) "
                 "VALUES ('KIND-1', 'kind', 'GENERAL', 'General', 0, 0, 0, "
-                "'', '', '', 0.16, 0, 9999, 0, 0, NULL)"
+                "'', '', '', 0.16, 0, 9999, 0, 0)"
             )
         ).lastrowid
 

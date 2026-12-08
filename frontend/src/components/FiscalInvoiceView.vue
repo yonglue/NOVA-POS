@@ -12,9 +12,6 @@
         ]"
         size="md"
       />
-      <AppButton variant="secondary" size="md" :icon="RefreshCw" :loading="loading" @click="loadAll">
-        {{ $tv("Actualizar") }}
-      </AppButton>
     </div>
 
     <div class="rounded-xl border border-line/80 bg-surface shadow-xs">
@@ -106,6 +103,16 @@
         <template #cell-actions="{ row }">
           <div class="flex items-center justify-end gap-2">
             <AppButton
+              v-if="canVoidOrders"
+              variant="danger"
+              size="xs"
+              :icon="Ban"
+              :data-testid="'fiscal-void-pending-' + row.order_id"
+              @click.stop="openVoid(row, 'pending')"
+            >
+              {{ $tv("Anular") }}
+            </AppButton>
+            <AppButton
               v-if="row.fiscal_status === 'READY'"
               variant="success"
               size="xs"
@@ -176,7 +183,30 @@
             </span>
           </template>
           <template #cell-actions="{ row }">
-            <div class="flex justify-end">
+            <div class="flex justify-end gap-2">
+              <AppButton
+                v-if="canVoidIssued"
+                variant="danger"
+                size="xs"
+                :icon="Ban"
+                :disabled="['SENDING', 'UNKNOWN'].includes(row.credit_note_status)"
+                :title="['SENDING', 'UNKNOWN'].includes(row.credit_note_status) ? $tv('Confirme la Nota de crédito en la máquina antes de anular.') : ''"
+                :data-testid="'fiscal-void-issued-' + row.id"
+                @click.stop="openVoid(row, 'issued')"
+              >
+                {{ $tv("Anular") }}
+              </AppButton>
+              <AppButton
+                v-if="canReprintFiscal"
+                variant="secondary"
+                size="xs"
+                :icon="Printer"
+                :loading="reprintingId === row.id"
+                :data-testid="'fiscal-reprint-' + row.id"
+                @click.stop="reprintFiscal(row)"
+              >
+                {{ $tv("Reimprimir") }}
+              </AppButton>
               <span
                 v-if="['ISSUED', 'MANUAL_ENTERED', 'TEST_ISSUED'].includes(row.credit_note_status)"
                 class="rounded-md px-2 py-0.5 text-[10px] font-black bg-danger/10 text-danger"
@@ -399,9 +429,6 @@
                 {{ $tv("Cada caja reporta su agente cada 20 segundos. Si deja de latir, el semáforo lo muestra.") }}
               </p>
             </div>
-            <AppButton variant="ghost" size="xs" data-testid="fiscal-agents-refresh" @click="loadAgents">
-              {{ $tv("Actualizar") }}
-            </AppButton>
           </div>
 
           <div class="mt-3">
@@ -465,9 +492,6 @@
 
         <div class="flex items-center justify-between">
           <p class="text-xs font-black uppercase tracking-wide text-muted">{{ $tv("Últimos reportes") }}</p>
-          <AppButton variant="ghost" size="xs" :loading="loadingReports" @click="loadReportEvents">
-            {{ $tv("Actualizar") }}
-          </AppButton>
         </div>
         <BaseTable
           :columns="reportColumns"
@@ -546,6 +570,88 @@
             @click="printReport"
           >
             {{ reportType === 'Z' ? $tv("Imprimir y cerrar el día") : $tv("Imprimir Reporte X") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <BaseModal
+      v-model:visible="voidVisible"
+      :title="voidTarget?.mode === 'issued' ? $tv('Anular factura') : $tv('Anular pedido')"
+      size="sm"
+    >
+      <div v-if="voidTarget" class="space-y-3">
+        <div class="rounded-xl border border-danger/25 bg-danger/5 p-3 text-xs leading-relaxed text-secondary">
+          <p class="font-black text-danger">
+            {{ voidTarget.mode === "issued"
+              ? $tv("Se emitirá una Nota de crédito y después se devolverá el stock y el dinero.")
+              : $tv("Se devolverá el stock y el dinero de todo el pedido.") }}
+          </p>
+          <p class="mt-1">{{ $tv("Esta acción no se puede deshacer.") }}</p>
+          <p v-if="voidTarget.mode === 'issued' && voidNeedsCreditNote" class="mt-1 font-semibold text-danger">
+            {{ $tv("Si la Nota de crédito falla, no se toca inventario ni dinero.") }}
+          </p>
+          <p v-else-if="voidTarget.mode === 'issued'" class="mt-1">
+            {{ $tv("La Nota de crédito ya existe; solo se devolverá stock y dinero.") }}
+          </p>
+        </div>
+
+        <p class="text-xs text-secondary">
+          {{ $tv("Pedido") }}: <span class="font-mono font-black">{{ voidTarget.order_no || "-" }}</span>
+          · {{ $tv("Cliente") }}: <span class="font-semibold">{{ voidTarget.client_name || "-" }}</span>
+          · {{ $tv("Total") }}:
+          <span class="font-mono font-black">{{ formatBsAmount(voidTarget.total_bs) }}</span>
+        </p>
+
+        <p v-if="voidBlockedReason" class="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs font-semibold text-warning">
+          {{ voidBlockedReason }}
+        </p>
+
+        <label class="block space-y-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Forma de reembolso") }}</span>
+          <BaseSelect v-model="voidForm.refund_method" :options="voidRefundOptions" />
+        </label>
+
+        <label class="block space-y-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Motivo de anulación") }} *</span>
+          <textarea
+            v-model="voidForm.reason"
+            rows="3"
+            class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent"
+            :placeholder="$tv('Ej. Cliente devolvió la mercancía / pedido duplicado')"
+          ></textarea>
+        </label>
+
+        <label class="block space-y-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Contraseña de administrador") }}</span>
+          <input
+            v-model="voidForm.approval_pin"
+            type="password"
+            autocomplete="off"
+            class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent"
+            :placeholder="$tv('Administrador: puede dejarlo vacío')"
+          />
+        </label>
+        <p class="text-[11px] leading-snug text-muted">
+          {{ $tv("Las devoluciones en efectivo requieren una caja abierta del día de hoy.") }}
+        </p>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="voidVisible = false">
+            {{ $tv("Cancelar") }}
+          </AppButton>
+          <AppButton
+            variant="danger"
+            size="md"
+            :icon="Ban"
+            :loading="voidBusy"
+            :disabled="Boolean(voidBlockedReason) || voidForm.reason.trim().length < 3"
+            write-action
+            data-testid="fiscal-void-confirm"
+            @click="submitVoid"
+          >
+            {{ $tv("Confirmar anulación") }}
           </AppButton>
         </div>
       </template>
@@ -699,8 +805,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
-import { Receipt, RefreshCw } from "lucide-vue-next";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { Ban, Printer, Receipt } from "lucide-vue-next";
 import AppSegmented from "./ui/AppSegmented.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
@@ -804,6 +910,136 @@ const bindingColumns = computed(() => [
 const isMockTerminal = computed(() => terminalStatus.value === "mock");
 const canManualFiscal = computed(() => hasPermission("fiscal:manual"));
 const canIssueCreditNote = computed(() => hasPermission("fiscal:manage"));
+const canReprintFiscal = computed(() => hasPermission("pos:checkout"));
+const canVoidOrders = computed(() => hasPermission("pos:refund"));
+const canVoidIssued = computed(() => canVoidOrders.value && canIssueCreditNote.value);
+const reprintingId = ref(null);
+
+const voidVisible = ref(false);
+const voidTarget = ref(null);
+const voidBusy = ref(false);
+const voidForm = ref({ refund_method: "", approval_pin: "", reason: "" });
+const voidRefundOptions = computed(() => [
+  { value: "", label: localize("Según forma de pago original") },
+  { value: "Cash_USD", label: localize("Efectivo USD") },
+  { value: "Cash_BS", label: localize("Efectivo Bs") },
+  { value: "Card_POS", label: localize("Tarjeta / Punto") },
+  { value: "Pago_Movil", label: localize("Pago Móvil") },
+]);
+const voidBlockedReason = computed(() => {
+  const target = voidTarget.value;
+  if (!target || target.mode !== "issued") return "";
+  if (target.credit_note_status === "SENDING") {
+    return localize("La Nota de crédito se está emitiendo; espere el resultado.");
+  }
+  if (target.credit_note_status === "UNKNOWN") {
+    return localize("La Nota de crédito quedó en UNKNOWN; confirme en la máquina antes de reintentar.");
+  }
+  return "";
+});
+const voidNeedsCreditNote = computed(() => {
+  const target = voidTarget.value;
+  if (!target || target.mode !== "issued") return false;
+  if (target.status === "TEST_ISSUED") return false;
+  return !["ISSUED", "MANUAL_ENTERED", "TEST_ISSUED"].includes(target.credit_note_status);
+});
+const newRequestId = () =>
+  globalThis.crypto?.randomUUID?.() ||
+  `void-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+const openVoid = (row, mode) => {
+  voidTarget.value = { ...row, mode };
+  voidForm.value = { refund_method: "", approval_pin: "", reason: "" };
+  voidVisible.value = true;
+};
+
+const submitVoid = async () => {
+  const target = voidTarget.value;
+  if (!target) return;
+  const reason = voidForm.value.reason.trim();
+  if (reason.length < 3) {
+    toast(localize("Indique el motivo de anulación"), "error");
+    return;
+  }
+  if (voidBlockedReason.value) {
+    toast(voidBlockedReason.value, "error");
+    return;
+  }
+
+  voidBusy.value = true;
+  let creditNoteIssued = !voidNeedsCreditNote.value;
+  try {
+    if (voidNeedsCreditNote.value) {
+      const res = await apiFetch(
+        `/api/fiscal/documents/${target.id}/credit-note`,
+        {
+          method: "POST",
+          body: JSON.stringify({ reason }),
+        },
+      );
+      if (!res.ok) throw new Error(await readApiError(res));
+      const data = await res.json().catch(() => ({}));
+      if (data.status !== "success") {
+        throw new Error(data.message || localize("No se pudo emitir la nota de crédito"));
+      }
+      creditNoteIssued = true;
+    }
+
+    const body = {
+      request_id: newRequestId(),
+      approval_pin: voidForm.value.approval_pin.trim() || null,
+      refund_reference: reason,
+      reason,
+    };
+    if (voidForm.value.refund_method) {
+      body.refund_method = voidForm.value.refund_method;
+    }
+    const res = await apiFetch(`/api/pos/orders/${target.order_id}/refund`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+
+    voidVisible.value = false;
+    toast(
+      target.mode === "issued"
+        ? localize("Factura anulada y pedido devuelto")
+        : localize("Pedido anulado y stock devuelto"),
+      "success",
+    );
+    await loadAll();
+    notifyPendingChanged();
+  } catch (e) {
+    if (creditNoteIssued) {
+      await loadDocuments();
+    }
+    toast(
+      creditNoteIssued && voidNeedsCreditNote.value
+        ? localize("Nota de crédito emitida, pero no se pudo devolver. Reintente la devolución.")
+        : e.message || localize("No se pudo anular"),
+      "error",
+    );
+  } finally {
+    voidBusy.value = false;
+  }
+};
+
+const reprintFiscal = async (row) => {
+  if (!row?.id || reprintingId.value) return;
+  reprintingId.value = row.id;
+  try {
+    const res = await apiFetch(`/api/fiscal/documents/${row.id}/reprint`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    toast(localize("Reimpresión enviada a la máquina"), "success");
+  } catch (e) {
+    toast(e.message || localize("No se pudo reimprimir la factura"), "error");
+  } finally {
+    reprintingId.value = null;
+  }
+};
 const canPrintReports = computed(() => Boolean(effectiveTerminal.value) && !isMockTerminal.value);
 
 const creditNoteVisible = ref(false);
@@ -1292,7 +1528,16 @@ const confirmIssue = async () => {
   }
 };
 
-onMounted(loadAll);
+let agentsTimer = null;
+
+onMounted(() => {
+  loadAll();
+  agentsTimer = window.setInterval(loadAgents, 20000);
+});
+
+onBeforeUnmount(() => {
+  if (agentsTimer) window.clearInterval(agentsTimer);
+});
 
 watch(activeTab, (tab) => {
   if (tab === "reports") loadReportEvents();

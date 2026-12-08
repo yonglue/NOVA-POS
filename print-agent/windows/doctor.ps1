@@ -81,6 +81,32 @@ if ($printer) {
     else { Report "ERROR" "queue" "$($printer.Name) 状态 $status，端口 $($printer.PortName)" }
 }
 
+# 3b) A4 队列与 PDF 依赖：A4 静默打印不能落到 POS-80
+$pdfName = if ($config.PSObject.Properties.Name -contains "pdfPrinterName" -and $config.pdfPrinterName) { $config.pdfPrinterName } else { "" }
+$nonThermal = @(Get-Printer -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch "pos|thermal|80mm|microsoft print to pdf|onenote|fax|xps|adobe pdf|pdf creator|cutepdf" })
+if ($pdfName) {
+    $pdfPrinter = Get-Printer -Name $pdfName -ErrorAction SilentlyContinue
+    if (-not $pdfPrinter) {
+        Report "ERROR" "pdfQueue" "配置的 A4 队列 $pdfName 不存在，A4 会降级为浏览器预览"
+    } elseif ($pdfPrinter.Name -match "pos|thermal|80mm|microsoft print to pdf|onenote|fax|xps|adobe pdf|pdf creator|cutepdf") {
+        Report "ERROR" "pdfQueue" "pdfPrinterName=$pdfName 是热敏/虚拟队列，不能用来打 A4"
+    } elseif ($pdfPrinter.PrinterStatus -ne "Normal") {
+        Report "WARN" "pdfQueue" "$pdfName 状态 $($pdfPrinter.PrinterStatus)，A4 可能打不出来"
+    } else {
+        Report "OK" "pdfQueue" "A4 队列 $pdfName 状态 Normal"
+    }
+} elseif ($nonThermal.Count -eq 1) {
+    Report "OK" "pdfQueue" "未配置 pdfPrinterName；只有一台非热敏队列 $($nonThermal[0].Name)，代理会自动选它"
+} else {
+    Report "WARN" "pdfQueue" "未配置 pdfPrinterName，且本机有 $($nonThermal.Count) 台非热敏队列；多台时必须在 agent.config.json 指定 A4 队列"
+}
+$sumatra = Get-ChildItem -LiteralPath (Join-Path $Root "node_modules\pdf-to-printer\dist") -Filter "SumatraPDF-*.exe" -ErrorAction SilentlyContinue
+if ($sumatra) {
+    Report "OK" "pdfEngine" "pdf-to-printer 内置 SumatraPDF 存在"
+} else {
+    Report "WARN" "pdfEngine" "缺少 pdf-to-printer 内置 SumatraPDF；Windows A4 静默打印会失败"
+}
+
 # 4) 角色相关：主机看 9100 与防火墙；客户端看端口是不是中继
 $relayEnabled = $false
 if ($config.PSObject.Properties.Name -contains "relayEnabled") { $relayEnabled = [bool]$config.relayEnabled }

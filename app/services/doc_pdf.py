@@ -800,7 +800,7 @@ def build_purchase_order_pdf(
         totals=totals,
         notes=notes,
         signatures=("Firma quien entrega", "Firma / Sello receptor"),
-        footer_note="Documento generado por NOVA POS",
+        footer_note="Documento de control interno",
     )
 
 
@@ -907,7 +907,7 @@ def build_shift_close_pdf(
             ],
         ),
         signatures=["Contado por", "Revisado por", "Aprobado por"],
-        footer_note="Documento de control interno — generado por NOVA POS",
+        footer_note="Documento de control interno",
     )
 
 
@@ -1003,7 +1003,7 @@ def build_cash_close_summary_pdf(
         totals=totals_rows,
         notes=("SUBTOTALES POR MÓDULO", scope_lines or ["Sin movimientos"]),
         signatures=["Contado por", "Revisado por"],
-        footer_note="Resumen de caja — generado por NOVA POS",
+        footer_note="Resumen de caja",
     )
 
 
@@ -1089,7 +1089,7 @@ def build_daily_close_pdf(
             ],
         ),
         signatures=["Contado por", "Revisado por", "Aprobado por"],
-        footer_note="Documento de control interno — generado por NOVA POS",
+        footer_note="Documento de control interno",
     )
 
 
@@ -1274,7 +1274,7 @@ def build_payroll_pdf(
             ],
         ),
         signatures=["Preparado por", "Revisado por", "Recibido por"],
-        footer_note="Documento de control interno — generado por NOVA POS",
+        footer_note="Documento de control interno",
     )
 
 
@@ -1590,10 +1590,10 @@ def build_payroll_slip_pdf(
             note = (
                 "Base legal congelada al crear el período. Esta versión no calcula ISLR; "
                 "LOPCYMAT se incluye solo si la tasa está configurada. "
-                "Confirmar con el contador antes de presentar. Documento generado por NOVA POS."
+                "Confirmar con el contador antes de presentar."
             )
         else:
-            note = "Documento de control interno generado por NOVA POS."
+            note = "Documento de control interno."
         c.setFont(FONT_FAMILY, 6)
         c.setFillColor(MUTED)
         c.drawString(left, base_y + 9 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
@@ -1904,6 +1904,6 @@ def build_shift_flow_pdf(
             ],
         ),
         signatures=["Contado por", "Revisado por"],
-        footer_note="Documento de control interno — generado por NOVA POS",
+        footer_note="Documento de control interno",
         rows_per_page=26,
     )

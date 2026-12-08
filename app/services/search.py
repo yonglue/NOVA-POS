@@ -3,7 +3,7 @@
 约定（见 docs/ARCHITECTURE.md「搜索」）：
 - 索引：`Product.search_words` 保存「小写 / 去重音 / 数字字母分离」的词串
 - 查询：切词后每个词只要求是某个词的前缀，顺序不限，全部命中
-- 排序：条码/OEM 精确 > 整串短语 > 前缀 > 包含；同分时有库存优先
+- 排序：OEM 精确 > 整串短语 > 前缀 > 包含；同分时有库存优先
 - 兜底：主查询无结果时才放宽为「词内包含 + 允许 1 个字符误差」
 """
 
@@ -41,7 +41,7 @@ def _row_words(product: Product) -> list[str]:
     # 兜底：历史数据尚未回填时按字段现算，保证结果不丢
     return split_words(
         build_search_words(
-            product.oem, product.name, product.brand, product.category, product.cross_references, product.barcode
+            product.oem, product.name, product.brand, product.category, product.cross_references
         )
     )
 
@@ -67,7 +67,7 @@ def _score(
     words = _row_words(product)
     key = " ".join(words)
     score = 0.0
-    if query_compact and query_compact in {compact(product.barcode), compact(product.oem)}:
+    if query_compact and query_compact == compact(product.oem):
         score += 40.0
     if phrase and f" {phrase} " in f" {key} ":
         score += 10.0

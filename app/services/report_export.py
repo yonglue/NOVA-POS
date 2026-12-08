@@ -88,7 +88,7 @@ PDF_LABELS = {
         "qty": "Cant.",
         "amount": "Monto (USD)",
         "empty": "Sin datos en este período.",
-        "footer": "Reporte generado automáticamente por NOVA POS.",
+        "footer": "Reporte generado automáticamente.",
     },
     "zh": {
         "title": "经营总报表",
@@ -105,7 +105,7 @@ PDF_LABELS = {
         "qty": "数量",
         "amount": "金额（USD）",
         "empty": "本期间无数据。",
-        "footer": "本报表由 NOVA POS 自动生成。",
+        "footer": "本报表自动生成。",
     },
     "en": {
         "title": "Business Report",
@@ -122,7 +122,7 @@ PDF_LABELS = {
         "qty": "Qty.",
         "amount": "Amount (USD)",
         "empty": "No data in this period.",
-        "footer": "This report was generated automatically by NOVA POS.",
+        "footer": "This report was generated automatically.",
     },
 }
 

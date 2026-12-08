@@ -543,7 +543,7 @@ let initFlag = false;
 const defaultPart = {
   id: null, oem: "", name: "", brand: "", category: "General",
   stock: 0, price: 0, cost_price: 0, mayorista_price: 0, taller_price: 0, mayor3_price: 0,
-  barcode: "", tax_rate: 0.16, bin_location: "", cross_references: "",
+  tax_rate: 0.16, bin_location: "", cross_references: "",
   min_stock: 0, max_stock: 9999,
   image_url: "", base_unit: "Unidad", packaging_unit: "Unidad", packaging_qty: 1
 };
@@ -645,7 +645,6 @@ const openDetailDrawer = (item, force = false) => {
     mayorista_price: item.mayorista_price ?? 0,
     taller_price: item.taller_price ?? 0,
     mayor3_price: item.mayor3_price ?? 0,
-    barcode: item.barcode || "",
     tax_rate: item.tax_rate ?? 0.16,
     bin_location: item.bin_location || "",
     cross_references: item.cross_references || "",
@@ -833,7 +832,6 @@ const savePart = async () => {
       tax_rate: String(editingPart.value.tax_rate ?? 0.16),
       bin_location: editingPart.value.bin_location || "",
       cross_references: editingPart.value.cross_references || "",
-      barcode: editingPart.value.barcode || "",
       min_stock: Number(editingPart.value.min_stock ?? 0),
       max_stock: Number(editingPart.value.max_stock ?? 9999),
     };

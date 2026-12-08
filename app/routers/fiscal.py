@@ -1497,6 +1497,98 @@ def reprint_fiscal_document(
     }
 
 
+@router.post("/api/fiscal/documents/{document_id}/reprint")
+def reprint_fiscal_document_by_id(
+    document_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:checkout")),
+):
+    """按已开票文档重打：只允许重打真实税控发票，不能改票号/计数器。
+
+    收银员在 Facturación 的“Facturas emitidas”里点 Reimprimir 就走这里；
+    终端和票号由文档自身决定，前端不需要知道税控机 ID。
+    """
+    doc = session.get(FiscalDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Documento fiscal no encontrado")
+    if doc.document_type != "INVOICE" or doc.status not in (
+        "ISSUED",
+        "MANUAL_ENTERED",
+        "TEST_ISSUED",
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "REPRINT_NOT_ALLOWED",
+                "message": "Solo se pueden reimprimir facturas emitidas.",
+            },
+        )
+    if not doc.fiscal_invoice_no:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "REPRINT_NO_NUMBER", "message": "La factura no tiene número."},
+        )
+    if not doc.terminal_id:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "REPRINT_NO_TERMINAL",
+                "message": "La factura no tiene terminal fiscal asociado.",
+            },
+        )
+
+    # 非管理员只能重打自己开的票；管理员/全店历史权限可补打任意票。
+    order = session.get(Order, doc.order_id) if doc.order_id else None
+    if (
+        order is not None
+        and _fiscal_scope_operator(actor) is not None
+        and order.operator != actor.username
+    ):
+        raise HTTPException(status_code=403, detail="No autorizado para esta factura")
+
+    driver = None
+    try:
+        terminal = get_terminal(session, doc.terminal_id)
+        if terminal.driver_key != "pp9":
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "REPRINT_UNSUPPORTED",
+                    "message": "La reimpresión solo está implementada para PP9.",
+                },
+            )
+        driver = build_driver(terminal)
+        result = driver.reprint_document("F", doc.fiscal_invoice_no, None)
+    except FiscalDomainError as exc:
+        session.rollback()
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message})
+    except FiscalDriverError as exc:
+        session.rollback()
+        raise HTTPException(status_code=502, detail={"code": exc.code, "message": exc.message})
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=400, detail={"code": "REPRINT_INVALID", "message": str(exc)})
+    finally:
+        if driver is not None:
+            driver.close()
+
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "FISCAL_DOCUMENT_REPRINTED",
+        f"{terminal.code} / F / {doc.fiscal_invoice_no} / doc:{doc.id}",
+    )
+    session.commit()
+    return {
+        "status": "success",
+        "document_id": doc.id,
+        "terminal_id": terminal.id,
+        "invoice_no": doc.fiscal_invoice_no,
+        "warnings": list(result.capability_warnings),
+    }
+
+
 @router.post("/api/fiscal/orders/{order_id}/request")
 def request_order_invoice(
     order_id: int,

@@ -5,14 +5,40 @@
 ## 当前版本
 - 后端 `4.12.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.3`
-- Alembic HEAD `c7d8e9f0a1b2`，共 98 个迁移
+- Alembic HEAD `d8e9f0a1b2c3`，共 99 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-08 · 4.12.3 清单收口：整单作废、去手动刷新、屏幕字号、删除商品条码
+
+- **第 5 项 整单作废**：`FiscalInvoiceView` 的待开票和已开票列表新增 `Anular`。已开票订单先走 `credit-note` 开全额红字，成功后再调 `POST /api/pos/orders/{id}/refund` 原路退款并回库；NC 失败不动物流和钱，NC 成功但退款失败只提示重试退款。`RefundPayload.reason` 只进 `POS_REFUND` 审计。`credit_note_status=SENDING/UNKNOWN` 禁止作废；`TEST_ISSUED` 父票不调 NC。
+- **第 6 项 去手动刷新**：`FiscalInvoiceView` 删除 3 个 `Actualizar`，改为 20 秒 agent 自动轮询；`CashRegisterView` 的税控报表只在错误态显示 `Reintentar`；`BackupView` 删除汇率历史刷新，`Actualizar puertos` 改名 `Detectar puertos`；`UpdateBanner` 的 `Refrescar` 改 `Aplicar`。首次加载、路由/窗口聚焦、写后自动重取保留。
+- **第 11 项 屏幕字号**：`style.css` 在 `@media screen` 内把 `--erp-*` 字号 token 和 `text-[9px]`–`text-[13px]` / `text-xs` 统一 +1px；打印/PDF 模板不受影响。
+- **第 12 项 删除商品条码**：`Product.barcode`、唯一索引、schema、商品表单/详情、导入导出模板列、搜索字段、POS 扫码索引全部移除；标签条码改为用 OEM 生成（CODE128/EAN13 自动判断），员工登录条码保留。新增迁移 `d8e9f0a1b2c3`，升级 drop 列、降级恢复可空列；本地 `tos_erp` 已升级，备份 `backups/2026-12-08-products-barcode.csv` 为 0 行（本地库商品 0 条）。
+- **清理**：删除 `tests/test_parts_import_barcode.py`，原 `pos-barcode-scan.spec.js` 改为 `pos-scan-oem.spec.js`，测试和脚本不再引用商品条码；`app/plugins/fmcg/models.py` 的包装单位条码保留，不属于商品主档字段。
+- **测试**：SQLite 全量 `pytest -q` **980 passed / 11 skipped**；新增 `tests/test_product_barcode_migration.py` 单跑 **1 passed**；前端 `npm run build`、`i18n:check`、`ui:check`、`git diff --check` 通过。OEM 扫码 E2E 因本机 admin 密码与 `.env` 不一致未跑通登录，未记为通过。
+
+### 2026-12-08 · 4.12.3 原清单：打印页脚去品牌、税控报表卡片归位、商品标签改名
+
+- **打印页脚去品牌**：热敏小票、移动订单历史、报价 PDF、采购/收货/交班/日结/工资条 PDF、客户与供应商对账单、报表导出 PDF、财务导出 PDF 统一移除 `Generado por NOVA POS` 等营销落款；`ClientStatementModal` 标题改为 `Estado de Cuenta`。法定抬头、公司名、RIF、地址、票号、金额、税率保持原样。
+- **Reportes fiscales 归位**：`CashRegisterView` 的税控报表卡片原来在页面根容器外，导致所有页签都出现且间距错位；现移入 `Cierre de caja` 页签，并补 `fiscalError`。`/api/fiscal/report-events` 非 2xx 不再静默清空，空表仍提示“尚未打印任何税控报表”。
+- **商品标签**：`PartEditForm` 的 `Ref. Cruzada` 改为 `Referencia`，`Departamento` 改为 `Categoría`；`ConfiguracionView` 分类页签同步 `Categoría`。导出/模板跨参考表头改用 `Referencia cruzada`，避免与商品编码旧别名 `Referencia` 撞名；导入仍兼容 `Ref. Cruzada`、`Referencia cruzada`、`交叉参考`、`cross_references`。
+- **商品图片置底**：`PartEditForm` 的识别信息改为整行，图片区从右上移到表单最底部并改为整行横向排列；图片格改为可换行，窄屏不再横向溢出。详情只读页未改，仍按原布局。
+- **测试**：SQLite 全量 `pytest -q` **986 passed / 11 skipped**；新增 `Referencia cruzada` 表头导入用例；`parts-edit` E2E **2 passed**；`npm run build`、`ui:check`、`i18n:check`、`git diff --check` 通过。
+
+### 2026-12-08 · 4.12.3 打印口径修正：Detal 只出 80mm，Mayor 只出 A4，A4 可静默打印
+
+- **口径修正（取代同日 #41 的“结账双出”）**：`Presupuestos` 的 `Detal` 结账默认只出 80mm 内部小票，`Mayor` 结账默认只出 A4 订单/送货单 PDF；两边历史仍保留 80mm + A4 两种补发入口。`Facturación` 结账仍只走税控机，本地不出纸。
+- **Facturación 已开票列表**：`FiscalInvoiceView` 的 `Facturas emitidas` 增加 `Reimprimir`，调用新接口 `POST /api/fiscal/documents/{document_id}/reprint`（权限 `pos:checkout`）；终端和票号由 `FiscalDocument` 自身决定，非管理员/非全店历史权限只能重打自己订单的票，仍只支持 PP9。`serialize_document` 补 `terminal_id`。历史弹窗文案改为“请到 Facturas emitidas 重打”。
+- **Print Agent 1.2.0**：新增 `print_pdf`，A4 PDF 走本机系统队列，不再必须打开浏览器标签。macOS 用 `lp -d ... -o media=A4`；Windows 用 `pdf-to-printer`（内置 SumatraPDF）。新增 `pdfPrinterName` 配置和 `pdfPrinter` / `pdfPrinterState` / `pdfPrinterReady` 状态；`pdfPrinterName` 为空时只用系统默认非热敏/非虚拟队列或唯一非热敏/非虚拟队列，绝不回退 POS-80 或“打印到 PDF”虚拟队列。macOS 默认队列解析兼容中文本地化输出。安装器/doctor 增加 A4 队列与 Sumatra 依赖检查。
+- **前端 A4 helper**：`printOrPreviewOrderA4()` 增加 `printViaAgent` / `previewOnly`；`pdfPrinterReady` 时先尝试 agent 静默打印，失败降级浏览器预览/下载；`previewOnly`（历史“Ver”）永不触发 agent。`usePrintAgent` 增加 `printPdf`，`usePosPrint` 增加 `printPdfViaAgent`。
+- **测试**：后端 `tests/test_fiscal_pp9.py` + `tests/test_fiscal_semantics.py` **65 passed**（含新文档重打接口）；前端 `npm run build` 通过；`pos-quote` 2 + `pos-wholesale-print` 1 + `fiscal-entry-boundary` 4 = **7 passed**；`npm run e2e:smoke` **10 passed**；`ui:check`、`i18n:check`、`git diff --check` 通过。Print Agent 手工 smoke：本机 `pdfPrinter=EPSON_L3250_Series`、`pdfPrinterReady=true`；无 A4 队列时 `print_pdf` 返回明确错误，不崩溃。
+- **文档**：`ARCHITECTURE.md`、`FISCAL_CONTRACT.md`、`FRONTEND_GUIDELINES.md`、`USER_GUIDE.md`、`WHOLESALE_LOGIC.md`、`MANUAL_CLIENTE.md`、`print-agent/README.md` 同步新口径；#41 条目保留为历史，以本条为准。
+
 ### 2026-12-08 · 4.12.3 #41 打印路由边界：Facturación 只走税控机，Presupuestos Detal/Mayor 热敏 + A4
 
-- **口径**：启用税控时，`Facturación` 结账只由税控机出法律凭证，本地热敏/A4 不再重复出单；`Presupuestos` 下的 `Detal` 与 `Mayor` 结账同时出 80mm 内部小票和 A4 订单/送货单 PDF。
+- **口径（已被上方 2026-12-08 打印口径修正取代）**：启用税控时，`Facturación` 结账只由税控机出法律凭证，本地热敏/A4 不再重复出单；`Presupuestos` 下的 `Detal` 与 `Mayor` 结账同时出 80mm 内部小票和 A4 订单/送货单 PDF。
 - **历史弹窗**：`PosHistoryModal` 新增 `fiscalCheckout`。非税控历史同时显示 `Ver A4`、`Imprimir A4`、`Ver ticket`、`Reimprimir`；税控历史只提示 `Factura fiscal: reimprima desde Facturación`。
 - **A4 统一入口**：新增 `frontend/src/utils/print/orderA4.js::printOrPreviewOrderA4()`。桌面壳用隐藏 iframe 打印；浏览器优先复用结账前同步打开的窗口，避免 `await` 后弹窗被拦截；无窗口或被拦截时下载 PDF。`PosView` 历史 A4 也改走同一 helper。
 - **批发**：`WholesaleOrderView` 成功提交后先构造并触发热敏小票，再走原有 A4；热敏失败只告警，不阻断订单。

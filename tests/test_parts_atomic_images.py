@@ -3,7 +3,7 @@
 覆盖：
 - 新建成功时商品和图片一起落库；
 - 新建失败（OEM 重复）时商品不新增、已落盘图片被清理；
-- 编辑失败（条码重复）时旧图保持不变、新上传图片被清理。
+- 编辑失败（OEM 重复）时旧图保持不变、新上传图片被清理。
 """
 
 import json
@@ -31,7 +31,6 @@ def _payload(**overrides):
         "mayorista_price": "0.00",
         "mayor3_price": "0.00",
         "tax_rate": "0.16",
-        "barcode": "",
         "bin_location": "A-01",
         "cross_references": "",
     }
@@ -104,14 +103,13 @@ def test_update_with_images_rolls_back_and_keeps_old_image(client, session, tmp_
 
     other = client.post(
         "/api/parts/json",
-        json=_payload(oem="ATOMIC-OTHER", barcode="DUP-ATOMIC"),
+        json=_payload(oem="ATOMIC-OTHER"),
     )
     assert other.status_code == 200, other.text
 
     update_payload = _payload(
-        oem="ATOMIC-UPD",
+        oem="ATOMIC-OTHER",
         name="Producto actualizado",
-        barcode="DUP-ATOMIC",
         expected_stock=3,
     )
     res = client.put(

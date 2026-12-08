@@ -164,7 +164,7 @@
                 <span
                   class="inline-flex min-h-10 items-center rounded-md border border-line bg-surface-muted px-3 text-[11px] font-bold text-muted"
                 >
-                  {{ $tv("Factura fiscal: reimprima desde Facturación") }}
+                  {{ $tv("Factura fiscal: reimprima desde Facturas emitidas") }}
                 </span>
               </template>
               <template v-else>

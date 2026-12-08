@@ -5,7 +5,7 @@
 ; Installs per-user under %LOCALAPPDATA%, no admin prompt, no Windows service.
 
 #define MyAppName "NOVA POS Print Agent"
-#define MyAppVersion "1.0.1"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "NOVA POS"
 #define PayloadDir "..\dist\win\novapos-print-agent-win64"
 

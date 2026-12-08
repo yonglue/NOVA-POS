@@ -12,6 +12,9 @@ const agentStatus = ref(null); // 代理最近一次上报的原始状态
 const printerReady = ref(false); // 队列真的能出纸，才为 true
 const printerName = ref(null);
 const printerState = ref("unknown");
+const pdfPrinterName = ref(null);
+const pdfPrinterReady = ref(false);
+const pdfPrinterState = ref("unknown");
 const statusCheckedAt = ref(0);
 const STATUS_TTL_MS = 60000;
 let ws = null;
@@ -28,6 +31,9 @@ const applyStatus = (msg) => {
   printerName.value = msg.printer || null;
   printerState.value = msg.printerState || (msg.printer ? "unknown" : "no_printer");
   printerReady.value = Boolean(msg.printerReady);
+  pdfPrinterName.value = msg.pdfPrinter || null;
+  pdfPrinterState.value = msg.pdfPrinterState || (msg.pdfPrinter ? "unknown" : "no_printer");
+  pdfPrinterReady.value = Boolean(msg.pdfPrinterReady);
   statusCheckedAt.value = Date.now();
   const waiters = statusWaiters;
   statusWaiters = [];
@@ -39,6 +45,9 @@ const resetStatus = () => {
   printerReady.value = false;
   printerName.value = null;
   printerState.value = "unknown";
+  pdfPrinterReady.value = false;
+  pdfPrinterName.value = null;
+  pdfPrinterState.value = "unknown";
   statusCheckedAt.value = 0;
 };
 
@@ -202,6 +211,9 @@ export function usePrintAgent() {
 
   const printReceipt = (orderData) => sendJob("print", orderData);
 
+  /** A4 PDF 静默打印：data: { data: base64, filename }，由本地代理送系统 PDF 队列。 */
+  const printPdf = (pdf) => sendJob("print_pdf", pdf, 120000);
+
   /** 开钱箱：让打印代理发 ESC/POS 脉冲，不打印任何内容。 */
   const openDrawer = () => sendJob("drawer", {}, 6000);
 
@@ -234,9 +246,13 @@ export function usePrintAgent() {
     printerReady,
     printerName,
     printerState,
+    pdfPrinterReady,
+    pdfPrinterName,
+    pdfPrinterState,
     checkConnection,
     refreshStatus,
     printReceipt,
+    printPdf,
     printBitmap,
     openDrawer,
   };

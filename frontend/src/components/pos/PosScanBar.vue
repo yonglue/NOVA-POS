@@ -130,7 +130,7 @@ const normalizeCode = (value) => String(value || "").trim().toUpperCase();
 const exactIndex = computed(() => {
   const index = new Map();
   for (const part of props.partsList || []) {
-    for (const key of [part?.barcode, part?.oem]) {
+    for (const key of [part?.oem]) {
       const normalized = normalizeCode(key);
       if (normalized && !index.has(normalized)) index.set(normalized, part);
     }
@@ -220,7 +220,7 @@ const choose = (part) => {
   const text = query.value.trim();
   const code = exactIndex.value.has(normalizeCode(text))
     ? text
-    : (part.barcode || part.oem || text);
+    : (part.oem || text);
   emit("add-part", { part, code });
   clearQuery();
   focus();

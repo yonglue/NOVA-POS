@@ -5,7 +5,7 @@
       <header v-if="!embedded" class="flex items-center justify-between border-b border-line bg-surface-raised/50 px-6 py-4">
         <div>
           <h2 class="text-lg font-black text-primary">{{ dialogTitle }}</h2>
-          <p class="mt-1 text-xs text-muted">{{ $tv("Escanee un código o busque por producto y presione Enter.") }}</p>
+          <p class="mt-1 text-xs text-muted">{{ $tv("Escanee el código OEM o busque por producto y presione Enter.") }}</p>
         </div>
         <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="close" />
       </header>

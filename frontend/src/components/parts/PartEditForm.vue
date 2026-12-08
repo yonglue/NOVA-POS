@@ -166,7 +166,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
   <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
 
     <!-- 识别信息 -->
-    <section class="xl:col-span-7">
+    <section class="xl:col-span-12">
       <div class="flex items-center gap-3 mb-2.5">
         <Tag :size="14" class="text-muted shrink-0" />
         <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Identificación') }}</span>
@@ -174,19 +174,15 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
       </div>
 
       <div class="grid grid-cols-2 gap-x-4 gap-y-3">
-        <BaseInput
-          v-model="part.oem"
-          data-testid="part-input-oem"
-          :label="$tv('Código *')"
-          :placeholder="$tv('Ej. 17801-74060')"
-          :error="fieldErrors.oem"
-        />
-        <BaseInput
-          v-model="part.barcode"
-          data-testid="part-input-barcode"
-          :label="$tv('Código de barras')"
-          :placeholder="$tv('Escanee o escriba el código...')"
-        />
+        <div class="col-span-2">
+          <BaseInput
+            v-model="part.oem"
+            data-testid="part-input-oem"
+            :label="$tv('Código *')"
+            :placeholder="$tv('Ej. 17801-74060')"
+            :error="fieldErrors.oem"
+          />
+        </div>
         <div class="col-span-2">
           <BaseInput
             v-model="part.name"
@@ -198,87 +194,17 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <BaseInput v-model="part.brand" :label="$tv('Marca')" />
 
         <div>
-          <BaseLabel>{{ $tv("Departamento") }}</BaseLabel>
+          <BaseLabel>{{ $tv("Categoría") }}</BaseLabel>
           <BaseSelect v-model="part.category" :options="categoryOptions" />
         </div>
         <div class="col-span-2">
           <BaseInput
             v-model="part.cross_references"
-            :label="$tv('Ref. Cruzada')"
+            :label="$tv('Referencia')"
             :placeholder="$tv('Ej. WIX: 51348')"
           />
         </div>
 
-      </div>
-    </section>
-
-    <!-- 图片：整行横排，5 个固定格子（空位也占位，交代上限） -->
-    <section class="xl:col-span-5">
-      <div class="flex items-center gap-3 mb-2.5">
-        <ImagePlus :size="14" class="text-muted shrink-0" />
-        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Imágenes') }}</span>
-        <span class="h-px flex-1 bg-line"></span>
-        <span class="text-[11px] font-bold text-muted tabular-nums">{{ totalImages }}/{{ maxImages }}</span>
-      </div>
-
-      <div class="rounded-xl border border-line bg-surface-raised p-3 flex flex-col items-stretch gap-2">
-        <div class="flex flex-nowrap gap-2">
-          <!-- 已有图片 -->
-          <div
-            v-for="(img, idx) in existingImages"
-            :key="'old-' + idx"
-            class="relative w-[72px] h-[72px] rounded-lg overflow-hidden border border-line bg-surface-muted group"
-          >
-            <img :src="apiUrl(img)" :alt="$tv('Imagen') + ' ' + (idx + 1)" class="w-full h-full object-cover" />
-            <button
-              type="button"
-              class="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/55 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
-              :aria-label="$tv('Eliminar imagen')"
-              @click="emit('remove-existing', idx)"
-            >
-              <X :size="12" />
-            </button>
-          </div>
-
-          <!-- 新增预览 -->
-          <div
-            v-for="(src, idx) in newPreviews"
-            :key="'new-' + idx"
-            class="relative w-[72px] h-[72px] rounded-lg overflow-hidden border border-accent/50 bg-surface-muted"
-          >
-            <img :src="src" :alt="$tv('Nueva imagen') + ' ' + (idx + 1)" class="w-full h-full object-cover" />
-            <button
-              type="button"
-              class="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/55 text-white flex items-center justify-center"
-              :aria-label="$tv('Quitar imagen')"
-              @click="emit('remove-new', idx)"
-            >
-              <X :size="12" />
-            </button>
-            <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">{{ $tv("Nueva") }}</span>
-          </div>
-
-          <!-- 空位 = 添加入口 -->
-          <label
-            v-for="i in emptySlots"
-            :key="'empty-' + i"
-            class="w-[72px] h-[72px] rounded-lg border border-dashed border-line hover:border-accent hover:bg-accent/5 hover:text-accent text-muted/60 flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-          >
-            <ImagePlus :size="16" />
-            <span v-if="i === 1" class="text-[10px] font-bold">{{ $tv('Añadir') }}</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              class="hidden"
-              @change="(e) => { emit('add-files', Array.from(e.target.files || [])); e.target.value = ''; }"
-            />
-          </label>
-        </div>
-
-        <p class="text-[11px] text-muted leading-relaxed max-w-none">
-          {{ $tv('Hasta 5 por producto · JPG / PNG / WEBP.') }}
-        </p>
       </div>
     </section>
 
@@ -480,6 +406,76 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <template v-else>
             {{ $tv('Debe ser 2 o más para tener empaque.') }}
           </template>
+        </p>
+      </div>
+    </section>
+
+    <!-- 图片：底部整行横排，5 个固定格子（空位也占位，交代上限） -->
+    <section class="xl:col-span-12">
+      <div class="flex items-center gap-3 mb-2.5">
+        <ImagePlus :size="14" class="text-muted shrink-0" />
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Imágenes') }}</span>
+        <span class="h-px flex-1 bg-line"></span>
+        <span class="text-[11px] font-bold text-muted tabular-nums">{{ totalImages }}/{{ maxImages }}</span>
+      </div>
+
+      <div class="rounded-xl border border-line bg-surface-raised p-3 flex flex-col items-stretch gap-2">
+        <div class="flex flex-wrap gap-2">
+          <!-- 已有图片 -->
+          <div
+            v-for="(img, idx) in existingImages"
+            :key="'old-' + idx"
+            class="relative w-[72px] h-[72px] rounded-lg overflow-hidden border border-line bg-surface-muted group"
+          >
+            <img :src="apiUrl(img)" :alt="$tv('Imagen') + ' ' + (idx + 1)" class="w-full h-full object-cover" />
+            <button
+              type="button"
+              class="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/55 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+              :aria-label="$tv('Eliminar imagen')"
+              @click="emit('remove-existing', idx)"
+            >
+              <X :size="12" />
+            </button>
+          </div>
+
+          <!-- 新增预览 -->
+          <div
+            v-for="(src, idx) in newPreviews"
+            :key="'new-' + idx"
+            class="relative w-[72px] h-[72px] rounded-lg overflow-hidden border border-accent/50 bg-surface-muted"
+          >
+            <img :src="src" :alt="$tv('Nueva imagen') + ' ' + (idx + 1)" class="w-full h-full object-cover" />
+            <button
+              type="button"
+              class="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/55 text-white flex items-center justify-center"
+              :aria-label="$tv('Quitar imagen')"
+              @click="emit('remove-new', idx)"
+            >
+              <X :size="12" />
+            </button>
+            <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">{{ $tv("Nueva") }}</span>
+          </div>
+
+          <!-- 空位 = 添加入口 -->
+          <label
+            v-for="i in emptySlots"
+            :key="'empty-' + i"
+            class="w-[72px] h-[72px] rounded-lg border border-dashed border-line hover:border-accent hover:bg-accent/5 hover:text-accent text-muted/60 flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+          >
+            <ImagePlus :size="16" />
+            <span v-if="i === 1" class="text-[10px] font-bold">{{ $tv('Añadir') }}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              class="hidden"
+              @change="(e) => { emit('add-files', Array.from(e.target.files || [])); e.target.value = ''; }"
+            />
+          </label>
+        </div>
+
+        <p class="text-[11px] text-muted leading-relaxed max-w-none">
+          {{ $tv('Hasta 5 por producto · JPG / PNG / WEBP.') }}
         </p>
       </div>
     </section>

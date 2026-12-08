@@ -376,7 +376,6 @@ def ensure_staff(session: Session) -> list[str]:
 def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]], dict[int, list[ProductPrice]], list[str]]:
     products: list[Product] = []
     used_oem = set()
-    used_barcode = set()
     unit_names = [row[0] for row in session.exec(text("SELECT name FROM units")).all()]
     base_unit = "Unidad" if "Unidad" in unit_names else (unit_names[0] if unit_names else "Unidad")
 
@@ -395,10 +394,6 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
             while oem in used_oem:
                 oem = f"MDR-{cat_code}-{i + 1:04d}-{rng.randint(1, 99)}"
             used_oem.add(oem)
-            barcode = f"759{cat_index + 1:02d}{i + 1:04d}{rng.randint(0, 9999):04d}"
-            while barcode in used_barcode:
-                barcode = f"759{cat_index + 1:02d}{i + 1:04d}{rng.randint(0, 9999):04d}"
-            used_barcode.add(barcode)
             package = (i % 8 == 0) or (rng.random() < 0.12)
             package_qty = rng.choice([6, 8, 12, 24]) if package else 1
             products.append(Product(
@@ -420,7 +415,6 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
                 max_stock=rng.randint(80, 280),
                 taller_price=round(price * 0.92, 2),
                 mayorista_price=round(price * 0.85, 2),
-                barcode=barcode,
                 is_active=(i not in (47, 48) and rng.random() > 0.025),
             ))
     session.add_all(products)
@@ -433,7 +427,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
         rows = []
         base = ProductUnit(
             product_id=product.id, code="UND", name="Unidad", is_base=True,
-            qty_per_base=Decimal("1"), barcode=f"{product.barcode}-U",
+            qty_per_base=Decimal("1"), barcode=f"{product.oem}-U",
             created_at=utc_from_ve(datetime.combine(START, time(9, 0))),
         )
         session.add(base)
@@ -443,7 +437,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
                 product_id=product.id, code=f"CAJA{product.packaging_qty}",
                 name=f"Caja x {product.packaging_qty}", is_base=False,
                 qty_per_base=Decimal(str(product.packaging_qty)),
-                barcode=f"{product.barcode}-C{product.packaging_qty}",
+                barcode=f"{product.oem}-C{product.packaging_qty}",
                 created_at=utc_from_ve(datetime.combine(START, time(9, 0))),
             )
             session.add(pkg)

@@ -892,6 +892,48 @@ def test_reprint_endpoint_honours_number_and_range(
     assert driver.calls == [("F", "15", "16")]
 
 
+def test_reprint_document_endpoint_uses_document_terminal_and_number(
+    client: TestClient, session: Session, monkeypatch
+):
+    driver = _ReprintDriver()
+    monkeypatch.setattr("app.routers.fiscal.build_driver", lambda terminal: driver)
+    terminal = _register_pp9(client)
+    doc = FiscalDocument(
+        terminal_id=terminal["id"],
+        document_type="INVOICE",
+        status="ISSUED",
+        idempotency_key="reprint-doc-test",
+        fiscal_invoice_no="00000015",
+    )
+    session.add(doc)
+    session.commit()
+    session.refresh(doc)
+
+    res = client.post(f"/api/fiscal/documents/{doc.id}/reprint", json={})
+    assert res.status_code == 200, res.text
+    assert driver.calls == [("F", "00000015", None)]
+    assert res.json()["invoice_no"] == "00000015"
+
+
+def test_reprint_document_endpoint_missing_terminal_returns_404(
+    client: TestClient, session: Session
+):
+    doc = FiscalDocument(
+        terminal_id=999999,
+        document_type="INVOICE",
+        status="ISSUED",
+        idempotency_key="reprint-doc-missing-terminal",
+        fiscal_invoice_no="00000016",
+    )
+    session.add(doc)
+    session.commit()
+    session.refresh(doc)
+
+    res = client.post(f"/api/fiscal/documents/{doc.id}/reprint", json={})
+    assert res.status_code == 404, res.text
+    assert res.json()["detail"]["code"] == "FISCAL_TERMINAL_NOT_FOUND"
+
+
 def test_report_x_endpoint_prints_without_closing_day(
     client: TestClient, session: Session, monkeypatch
 ):

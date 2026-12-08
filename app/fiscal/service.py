@@ -2408,6 +2408,7 @@ def serialize_document(
 ) -> dict:
     return {
         "id": doc.id,
+        "terminal_id": doc.terminal_id,
         "order_id": doc.order_id,
         "order_no": order.order_no if order else None,
         "client_name": order.client_name if order else None,

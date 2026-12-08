@@ -232,7 +232,7 @@
       :fiscalCheckout="isFiscalCheckout"
       @close="historyModalVisible = false"
       @load-more="fetchCompletedOrders({ append: true })"
-      @preview="printA4Pdf"
+      @preview="previewA4Pdf"
       @reprint="printA4Pdf"
       @thermal-preview="previewOrderTicket"
       @thermal="reprintOrderTicket"
@@ -726,7 +726,6 @@ import PosCartTable from "./pos/PosCartTable.vue";
 import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import { printOrPreviewOrderA4 } from "../utils/print/orderA4";
-import { isDesktopShell } from "../utils/print/pdf";
 import { useInventory } from "../composables/useInventory";
 import {
   startPrintAgentMonitor,
@@ -1409,6 +1408,8 @@ const showToast = (msg, type = "error") => {
 const {
   isConnected,
   printerReady,
+  pdfPrinterReady,
+  printPdfViaAgent,
   receiptPreviewVisible,
   previewIframe,
   autoPrintReceipt,
@@ -1789,26 +1790,23 @@ const filteredParts = computed(() => {
 const normalizeScanCode = (value) =>
   String(value || "").trim().toUpperCase();
 
-// Local exact-match index. A scan never waits for the network: all barcode/OEM
-// keys are resolved against the catalog already loaded by the POS.
-const barcodeIndex = computed(() => {
+// Local exact-match index. A scan never waits for the network: OEM codes are
+// resolved against the catalog already loaded by the POS.
+const scanIndex = computed(() => {
   const index = new Map();
   for (const part of props.partsList || []) {
-    const keys = [part?.barcode, part?.oem];
-    for (const key of keys) {
-      const normalized = normalizeScanCode(key);
-      if (normalized && !index.has(normalized)) index.set(normalized, part);
-    }
+    const normalized = normalizeScanCode(part?.oem);
+    if (normalized && !index.has(normalized)) index.set(normalized, part);
   }
   return index;
 });
 
-const findPartByScan = (code) => barcodeIndex.value.get(normalizeScanCode(code)) || null;
+const findPartByScan = (code) => scanIndex.value.get(normalizeScanCode(code)) || null;
 
 const showScanSuccess = (part, code, quantity) => {
   lastScan.value = {
     status: "ok",
-    code: normalizeScanCode(code || part?.barcode || part?.oem),
+    code: normalizeScanCode(code || part?.oem),
     name: part?.name || "",
     quantity: Math.max(1, Number(quantity) || 1),
   };
@@ -1826,7 +1824,7 @@ const showScanError = (code, message) => {
 
 const handleLineAdded = ({ part, code, quantity } = {}) => {
   if (!part) return;
-  showScanSuccess(part, code || part.barcode || part.oem, quantity);
+  showScanSuccess(part, code || part.oem, quantity);
 };
 
 const handleScanNotFound = (code) => {
@@ -1928,7 +1926,7 @@ const selectAndAddToCart = (part, options = {}) => {
   selectedIndex.value = 0;
   selectedCartIndex.value = existingIndex >= 0 ? existingIndex : props.cartItems.length - 1;
   const addedItem = props.cartItems[selectedCartIndex.value];
-  showScanSuccess(part, options.scanCode || part.barcode || part.oem, addedItem?.quantity || 1);
+  showScanSuccess(part, options.scanCode || part.oem, addedItem?.quantity || 1);
   // 扫码/搜索加购后，焦点固定回独立扫码条，下一枪不会打进数量框。
   nextTick(() => scanBarRef.value?.focus?.());
 };
@@ -1958,7 +1956,7 @@ const adjustSelectedQty = (delta) => {
   cartTableRef.value?.adjustQty(index, delta);
   lastScan.value = {
     status: "ok",
-    code: item.barcode || item.oem || "",
+    code: item.oem || "",
     name: item.name || "",
     quantity: Math.max(1, Number(item.quantity || 1) + delta),
   };
@@ -2462,7 +2460,7 @@ const openOverdueModal = () => {
 
 const isPrintingA4 = ref(false);
 
-const printA4Pdf = async (record) => {
+const openA4Pdf = async (record, { previewOnly = false } = {}) => {
   const rawId = record?.dbId ?? record?.order_id ?? record?.id;
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) {
@@ -2484,6 +2482,9 @@ const printA4Pdf = async (record) => {
     await printOrPreviewOrderA4(id, {
       source,
       filename: `${source === "quotation" ? "Cotizacion" : "Pedido"}_${label}.pdf`,
+      printViaAgent:
+        !previewOnly && pdfPrinterReady.value ? printPdfViaAgent : null,
+      previewOnly,
     });
   } catch (e) {
     showToast(
@@ -2494,6 +2495,9 @@ const printA4Pdf = async (record) => {
     isPrintingA4.value = false;
   }
 };
+
+const printA4Pdf = (record) => openA4Pdf(record);
+const previewA4Pdf = (record) => openA4Pdf(record, { previewOnly: true });
 
 const openQuotationHistoryModal = () => {
   quotationHistoryModalVisible.value = true;
@@ -2923,21 +2927,6 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     return;
   }
 
-  // 非税控（Presupuestos）结账：热敏 + A4。先同步打开空白页，
-  // 避免等接口返回后再 window.open 被浏览器拦截。
-  let a4Window = null;
-  if (!isFiscalCheckout.value && !isDesktopShell()) {
-    a4Window = window.open("about:blank", "_blank");
-    if (a4Window) {
-      try {
-        a4Window.document.title = "Cargando documento...";
-        a4Window.document.body.textContent = "Cargando documento...";
-      } catch (_) {
-        /* about:blank 跨域限制时忽略 */
-      }
-    }
-  }
-
   // 所有前置校验通过后，才进入“处理中”。遮罩用中性色，
   // 绿色只留给后端成功后的成功对勾。
   isProcessingCheckout.value = true;
@@ -3285,22 +3274,9 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     
     emit("generate-quote"); // 刷新系统数据
 
-    // 税控开票：法律凭证由税务机自己打印，热敏机和 A4 都不再重复出。
-    // 非税控交易（Presupuestos Detal）按新口径：热敏 + A4 各一份。
+    // 税控开票：法律凭证由税控机自己打印，本地热敏不再重复出。
+    // Presupuestos Detal 默认只出 80mm；A4 由历史手动触发。
     if (!fiscalIssueFailed && !fiscalDoc) {
-      const a4Task = printOrPreviewOrderA4(data.order_id, {
-        win: a4Window,
-        source: "order",
-        filename: `Pedido_${data.order_no}.pdf`,
-      });
-      a4Window = null; // 容器已交给 A4 预览/打印逻辑
-      a4Task.catch((err) => {
-        console.warn("A4 打印失败（不影响订单完成）:", err);
-        showToast(
-          localize("Venta completada, pero no se pudo generar el A4."),
-          "error",
-        );
-      });
       autoPrintReceipt(printData.value).catch((err) => {
         console.warn("打印失败（不影响订单完成）:", err);
       });
@@ -3321,8 +3297,6 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
   } catch (err) {
     showToast(err.message || tExt.value.toastCheckoutError, "error");
   } finally {
-    // 订单失败/离线排队时，别把预打开的空白 A4 窗口留在桌面上。
-    if (a4Window && !a4Window.closed) a4Window.close();
     // 先撤处理中遮罩，避免它盖住后面的绿色成功对勾。
     isProcessingCheckout.value = false;
     setTimeout(() => {
@@ -3399,7 +3373,7 @@ const handleScannerKeydown = (e) => {
   if (e.key !== "Enter" || !scanBuffer.value) return;
   const code = scanBuffer.value;
   resetScanBuffer();
-  // Short buffers are ordinary keyboard activity, not a barcode.
+  // Short buffers are ordinary keyboard activity, not a scanner code.
   if (code.length < 4) return;
 
   e.preventDefault();

@@ -217,6 +217,8 @@ class RefundPayload(BaseModel):
     approval_pin: Optional[str] = Field(default=None, max_length=100)
     refund_method: Optional[str] = Field(default=None, max_length=50)
     refund_reference: Optional[str] = Field(default=None, max_length=100)
+    # 整单作废原因；只进审计，不改变退款金额口径。
+    reason: Optional[str] = Field(default=None, max_length=300)
     # 幂等键：一次退款确认生成一次，网络重试复用
     request_id: Optional[str] = Field(default=None, max_length=64)
     # 不传 = 整单剩余全退；传入则按订单行数量部分退。
@@ -407,7 +409,6 @@ class PartCreate(BaseModel):
     tax_rate: str
     cross_references: str = ""
     bin_location: str = ""
-    barcode: str = ""
 
 
 class PartUpdate(BaseModel):
@@ -416,7 +417,6 @@ class PartUpdate(BaseModel):
     与 PartCreate 的语义差异：
     * cost_price：不传 = 保持原值（不是 0）
     * taller_price / mayorista_price：不传 = 保持原值
-    * barcode：不传 = 不改；空串 = 清空
     """
     oem: str
     name: str
@@ -435,7 +435,6 @@ class PartUpdate(BaseModel):
     tax_rate: str
     bin_location: str = ""
     cross_references: str = ""
-    barcode: Optional[str] = None
     base_unit: Optional[str] = None
     packaging_unit: Optional[str] = None
     packaging_qty: Optional[int] = Field(default=None, gt=0)

@@ -454,7 +454,6 @@ def _pdf_bytes(report: dict) -> bytes:
         canvas.saveState()
         canvas.setFont(FONT_FAMILY, 7)
         canvas.setFillColor(colors.HexColor("#94A3B8"))
-        canvas.drawString(margin, 7 * mm, "NOVA POS")
         canvas.drawRightString(page[0] - margin, 7 * mm, str(canvas.getPageNumber()))
         canvas.restoreState()
 

@@ -69,7 +69,6 @@ class Product(SQLModel, table=True):
     # 同一 OEM 允许存在多个品牌，但 (oem, brand) 必须唯一
     __table_args__ = (
         Index("uq_product_oem_brand", "oem", "brand", unique=True),
-        Index("uq_product_barcode", "barcode", unique=True),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -96,7 +95,6 @@ class Product(SQLModel, table=True):
     taller_price: float = Field(default=0.0)
     mayorista_price: float = Field(default=0.0)
     mayor3_price: float = Field(default=0.0)
-    barcode: Optional[str] = Field(default=None)
     # 搜索索引词串：小写/去重音/数字字母切分后拼接，由 before_flush 自动维护
     search_words: Optional[str] = Field(default=None, sa_column=Column(Text))
     # 软删除/归档：有历史流水的商品不能物理删除，只能隐藏
@@ -111,7 +109,7 @@ def _refresh_product_search_words(session, flush_context, instances):
     for obj in list(session.new) + list(session.dirty):
         if isinstance(obj, Product):
             obj.search_words = product_search_words(
-                obj.oem, obj.name, obj.brand, obj.category, obj.cross_references, obj.barcode
+                obj.oem, obj.name, obj.brand, obj.category, obj.cross_references
             )
         elif isinstance(obj, Client):
             obj.search_words = client_search_words(

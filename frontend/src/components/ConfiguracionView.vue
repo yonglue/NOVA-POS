@@ -64,7 +64,7 @@ const canManageInventory = computed(() => hasPermission("parts:manage"));
 const sections = computed(() => {
   const items = [];
   if (canViewParts.value) {
-    items.push({ value: "categories", label: localize("Departamentos"), testId: "inventory-config-tab-categories" });
+    items.push({ value: "categories", label: localize("Categoría"), testId: "inventory-config-tab-categories" });
     items.push({ value: "units", label: localize("Unidades"), testId: "inventory-config-tab-units" });
   }
   if (canManageInventory.value) {

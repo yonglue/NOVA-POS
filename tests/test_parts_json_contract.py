@@ -18,7 +18,6 @@ VALID_JSON = {
     "taller_price": "0.00",
     "mayorista_price": "0.00",
     "tax_rate": "0.16",
-    "barcode": "",
     "bin_location": "A-1",
     "cross_references": "",
 }

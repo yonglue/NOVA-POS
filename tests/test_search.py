@@ -49,11 +49,11 @@ def test_search_in_stock_ranks_first(session: Session):
     assert rows[0].oem == "HIL-D"
 
 
-def test_search_exact_barcode_wins(session: Session):
-    session.add(Product(oem="X-1", name="Producto Genérico", barcode="7591234567890", stock=0))
-    session.add(Product(oem="X-2", name="Producto con barcode parecido", barcode="7591234567891", stock=3))
+def test_search_exact_oem_wins(session: Session):
+    session.add(Product(oem="X-1", name="Producto Genérico", stock=0))
+    session.add(Product(oem="X-2", name="Producto con OEM parecido", stock=3))
     session.commit()
-    rows = search_products(session, "7591234567890")
+    rows = search_products(session, "X-1")
     assert rows[0].oem == "X-1"
 
 

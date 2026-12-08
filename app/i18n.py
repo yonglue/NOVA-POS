@@ -525,11 +525,6 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '文件中存在重复的 (编码, 品牌) 对，请先删除重复',
         "en": 'Duplicate (Code, brand) pairs in file, remove duplicates first',
     },
-    'EXPORT_DUPLICATE_BARCODE': {
-        "es": 'Fila {row}: código de barras duplicado: {barcode}',
-        "zh": '第 {row} 行：条码重复：{barcode}',
-        "en": 'Row {row}: duplicate barcode: {barcode}',
-    },
     'EXPORT_MASS_DEACTIVATION': {
         "es": 'Importación rechazada: intenta desactivar {count} de {total} productos activos (más del 50%). Revise la columna Activo.',
         "zh": '导入被拒绝：本次将停用 {count} / {total} 个在售商品，超过 50%。请检查 Activo 列。',
@@ -749,11 +744,6 @@ MESSAGES: dict[str, dict[str, str]] = {
         "es": "Valor inválido en '{field}': {value}",
         "zh": "字段 '{field}' 的值无效：{value}",
         "en": "Invalid value for '{field}': {value}",
-    },
-    'BARCODE_ALREADY_EXISTS': {
-        "es": 'El código de barras ya está registrado: {barcode}',
-        "zh": '条形码已登记：{barcode}',
-        "en": 'Barcode already registered: {barcode}',
     },
     'IMAGE_FILES_REQUIRED': {
         "es": 'No se proporcionaron archivos de imagen válidos',

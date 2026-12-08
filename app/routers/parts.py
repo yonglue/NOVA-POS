@@ -89,22 +89,6 @@ def _ensure_unique_oem_brand(
         )
 
 
-def _ensure_unique_barcode(
-    session: Session, barcode: Optional[str], exclude_id: Optional[int] = None
-) -> None:
-    """barcode 全局唯一（空值跳过）。空字符串统一按 None 处理。"""
-    if not barcode:
-        return
-    stmt = select(Product).where(Product.barcode == barcode)
-    if exclude_id is not None:
-        stmt = stmt.where(Product.id != exclude_id)
-    if session.exec(stmt).first():
-        raise HTTPException(
-            status_code=409,
-            detail=t("BARCODE_ALREADY_EXISTS", barcode=barcode),
-        )
-
-
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 单张上限 8MB（前端已压缩，这里兜底）
 MAX_IMAGES_PER_PART = 5
 
@@ -256,7 +240,6 @@ def _create_part_impl(
     tax_rate = payload.tax_rate
     cross_references = payload.cross_references
     bin_location = payload.bin_location
-    barcode = payload.barcode
     min_stock = payload.min_stock
     max_stock = payload.max_stock
 
@@ -264,7 +247,6 @@ def _create_part_impl(
         raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
 
     _ensure_unique_oem_brand(session, oem, brand)
-    _ensure_unique_barcode(session, barcode.strip() or None)
 
     if stock is not None and stock < 0:
         raise HTTPException(status_code=400, detail="stock no puede ser negativo")
@@ -292,7 +274,6 @@ def _create_part_impl(
         taller_price=float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         mayorista_price=float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         mayor3_price=float(_to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
-        barcode=barcode.strip() or None,
         base_unit=payload.base_unit.strip() or "Unidad",
         packaging_unit=payload.packaging_unit.strip() or "Unidad",
         packaging_qty=payload.packaging_qty,
@@ -426,7 +407,6 @@ def _update_part_impl(
     tax_rate = payload.tax_rate
     cross_references = payload.cross_references
     bin_location = payload.bin_location
-    barcode = payload.barcode
 
     part = session.get(Product, part_id)
     if not part:
@@ -479,11 +459,6 @@ def _update_part_impl(
         part.packaging_qty = payload.packaging_qty
     part.bin_location = bin_location
     part.cross_references = cross_references
-    # barcode：None=不改；空串=清空；有值=校验唯一性后更新
-    if barcode is not None:
-        stripped_barcode = barcode.strip() or None
-        _ensure_unique_barcode(session, stripped_barcode, exclude_id=part_id)
-        part.barcode = stripped_barcode
 
     expected_stock = payload.expected_stock
     if expected_stock is not None:

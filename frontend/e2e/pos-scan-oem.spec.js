@@ -5,8 +5,7 @@ const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
 const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
-const FIXTURE_OEM = 'TK-BARCODE-E2E'
-const FIXTURE_BARCODE = '2001234567899'
+const FIXTURE_OEM = 'TK-SCAN-E2E'
 
 async function login(page) {
   await page.goto('/')
@@ -26,30 +25,29 @@ test.beforeAll(async ({ request }) => {
   const { access_token } = await loginRes.json()
   const headers = { Authorization: `Bearer ${access_token}` }
 
-  // 幂等造商品（price=50, 带 barcode）
+  // 幂等造商品（price=50，只有 OEM）
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json()
   if (!parts.find(p => p.oem === FIXTURE_OEM)) {
     const r = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
       data: {
-        oem: FIXTURE_OEM, name: 'E2E BARCODE SCAN',
+        oem: FIXTURE_OEM, name: 'E2E OEM SCAN',
         brand: 'GENERAL', category: '未分类',
         stock: 999, price: '50.00',
-        cost_price: '20.00', tax_rate: '0.16',
-        barcode: FIXTURE_BARCODE
+        cost_price: '20.00', tax_rate: '0.16'
       }
     })
     expect(r.ok()).toBeTruthy()
   }
 })
 
-test('POS 搜索框扫码枪输入 EAN-13 自动加购', async ({ page }) => {
+test('POS 搜索框扫码枪输入 OEM 自动加购', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
 
-  // 1. 在搜索框输入 barcode（模拟扫码枪）
+  // 1. 在搜索框输入 OEM（模拟扫码枪）
   const searchInput = page.locator('[data-testid="pos-scan-input"]')
-  await searchInput.fill(FIXTURE_BARCODE)
+  await searchInput.fill(FIXTURE_OEM)
   await searchInput.press('Enter')
 
   // 2. 断言购物车出现了该商品

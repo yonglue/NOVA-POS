@@ -103,9 +103,10 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ### POS 纸型路由
 
-- **Facturación（税控开票）**：结账只由税控机出法律凭证；成功后本地热敏和 A4 都不再重复出单。历史只显示“请到 Facturación 补打”的提示，不出现本地打印按钮。
-- **Presupuestos（Detal / Mayor）**：结账成功后同时触发 80mm 内部小票和 A4 订单/送货单 PDF；历史同时保留 `Ver/Imprimir A4` 与 `Ver ticket/Reimprimir` 四个入口。
-- A4 统一走 `frontend/src/utils/print/orderA4.js::printOrPreviewOrderA4()`：桌面壳用隐藏 iframe 打印，浏览器优先复用结账前同步打开的窗口，被拦截则下载 PDF。组件内不要再复制 PDF 拉取逻辑。
+- **Facturación（税控开票）**：结账只由税控机出法律凭证；成功后本地热敏和 A4 都不再重复出单。历史提示到 `Facturas emitidas` 重打；`Reimprimir` 仍走税控机，不产生本地纸。
+- **Presupuestos（Detal / Mayor）**：结账默认按模式出纸——`Detal` 只出 80mm 内部小票，`Mayor` 只出 A4 订单/送货单 PDF；不再自动双出。
+- **历史补发**：`Detal` 与 `Mayor` 的历史都保留 `Ver/Imprimir A4` 与 `Ver ticket/Reimprimir` 两种入口，可按需补发任一纸型。
+- A4 统一走 `frontend/src/utils/print/orderA4.js::printOrPreviewOrderA4()`：本地 Print Agent 报告 `pdfPrinterReady` 时优先静默打印 PDF；否则桌面壳用隐藏 iframe 打印，浏览器优先复用结账前同步打开的窗口，被拦截则下载 PDF。`previewOnly` 只预览、不触发 Agent。组件内不要再复制 PDF 拉取逻辑。
 - 税控切换看 `PosHistoryModal.fiscalCheckout`，不再按 Detal / Mayor 锁定纸型。新增打印入口必须继承这条规则。
 
 ### 打印代理（本地，已启用）
@@ -154,7 +155,7 @@ POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金�
 
 - 归一化：小写、去重音、标点/连字符转空格；词内按字母段/数字段切开
 - 匹配：查询切词后每个词只做前缀匹配，顺序不限；前缀不中退回包含；连写串兜底
-- 排序：条码/编码 完全相等 > 整串短语 > 精确词 > 前缀 > 包含；同分有库存优先
+- 排序：OEM 编码完全相等 > 整串短语 > 精确词 > 前缀 > 包含；同分有库存优先
 - 商品 / 客户 / 供应商 / 单据均已接入；`search_words` 由 `before_flush` 维护
 - 分页 + count 用 `search_clauses`；需要排名用 `search_products` / `order_filter...`
 

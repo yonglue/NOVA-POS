@@ -20,7 +20,6 @@ import { localize } from '../../composables/useI18n';
 import { usePosPrint } from '../../composables/usePosPrint';
 import { printOrPreviewOrderA4 } from '../../utils/print/orderA4';
 import { isDesktopShell } from '../../utils/print/pdf';
-import { localeDateTime } from '../../utils/date';
 
 const { hasPermission } = usePermissions();
 const toastText = ref('');
@@ -53,7 +52,7 @@ const props = defineProps({
   systemConfig: { type: Object, default: () => ({}) },
 });
 
-const { autoPrintReceipt } = usePosPrint(toastNotify, computed(() => props.systemConfig));
+const { pdfPrinterReady, printPdfViaAgent } = usePosPrint(toastNotify, computed(() => props.systemConfig));
 
 const emit = defineEmits([
   'close',
@@ -407,7 +406,7 @@ const adjustSelectedQty = (delta) => {
   cartTableRef.value?.adjustQty(index, delta);
   lastScan.value = {
     status: 'ok',
-    code: item.barcode || item.oem || '',
+    code: item.oem || '',
     name: item.name || '',
     quantity: Math.max(1, Number(item.quantity || 1) + delta),
   };
@@ -482,7 +481,7 @@ const addWholesaleProduct = (part, scanCode = '') => {
   const added = cartItems.value[selectedIndex.value];
   lastScan.value = {
     status: 'ok',
-    code: scanCode || part.barcode || part.oem || '',
+    code: scanCode || part.oem || '',
     name: part.name || '',
     quantity: added?.quantity || 1,
   };
@@ -842,7 +841,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
   if (submitting.value) return;
 
   let pdfWindow = null;
-  if (!isDesktopShell()) {
+  if (!isDesktopShell() && !pdfPrinterReady.value) {
     // 先占住用户手势；被拦截也不阻断订单，A4 helper 会改为下载 PDF。
     pdfWindow = window.open('about:blank', '_blank');
     if (pdfWindow) {
@@ -923,58 +922,6 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     const saldo = Math.round((Number(data.total_usd || 0) - Number(data.paid_amount_usd || 0)) * 100) / 100;
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
 
-    // 批发内部单也要出 80mm；A4 继续在下面走 PDF。
-    // 先按当前购物车快照出票，再清空，避免小票行项为空。
-    const receiptItems = cartItems.value.map((item) => ({
-      name: item.name,
-      oem: item.oem || '',
-      quantity: item.quantity,
-      price: item.price,
-      tax_rate: item.tax_rate ?? 0.16,
-    }));
-    autoPrintReceipt({
-      company_name: props.systemConfig?.company_name || 'NOVA POS',
-      rif: props.systemConfig?.rif || '',
-      address: props.systemConfig?.address || '',
-      phone: props.systemConfig?.phone || '',
-      order_no: data.order_no || '',
-      document_kind: 'INTERNAL_SALE',
-      document_title: props.systemConfig?.fiscal_mode_enabled ? localize('RECIBO INTERNO') : '',
-      non_fiscal: Boolean(props.systemConfig?.fiscal_mode_enabled),
-      is_mock: false,
-      is_test: false,
-      fiscal_invoice_no: '',
-      fiscal_control_no: '',
-      fiscal_serial: '',
-      date: localeDateTime(new Date()),
-      print_time: localeDateTime(new Date()),
-      client_name: client.value?.name || 'Cliente general',
-      client_rif: client.value?.rif_or_cedula || '',
-      cashier: props.currentUser?.username || 'Admin',
-      exchange_rate: Number(data.bcv_rate || props.bcvRate || 0),
-      change: Number(data.change_usd || 0),
-      due_date: data.due_date || '',
-      payment_terms: Number(data.payment_terms || 0),
-      client_debt_after: Number(data.client_debt_after || 0),
-      paid_amount_usd: Number(data.paid_amount_usd || 0),
-      items: receiptItems,
-      base_usd: Number(data.base_amount_usd || 0),
-      tax_usd: Number(data.tax_amount_usd || 0),
-      igtf_amount_usd: Number(data.igtf_amount_usd || 0),
-      total_usd: Number(data.total_usd || 0),
-      total_bs: Number(data.total_bs || 0),
-      payment: {
-        cardPos: Number(paySplit.value.cardPos) || 0,
-        biopago: Number(paySplit.value.biopago) || 0,
-        pagoMovil: Number(paySplit.value.pagoMovil) || 0,
-        cashBs: Number(paySplit.value.cashBs) || 0,
-        cashUsd: Number(paySplit.value.cashUsd) || 0,
-      },
-      reference: payReference.value || '',
-    }).catch((err) => {
-      console.warn('打印热敏小票失败（不影响订单完成）:', err);
-    });
-
     pendingRequestId.value = null;
     cartItems.value = [];
     selectedIndex.value = -1;
@@ -988,6 +935,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         win: pdfWindow,
         source: 'order',
         filename: `Pedido_${data.order_no || data.order_id}.pdf`,
+        printViaAgent: pdfPrinterReady.value ? printPdfViaAgent : null,
       });
       pdfWindow = null;
       await a4Task;
@@ -1021,7 +969,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :currentUser="currentUser"
       :heldOrders="holdList"
       :isConnected="isConnected"
-      :printer-ready="printerReady"
+      :printer-ready="printerReady || pdfPrinterReady"
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
       :overdueCount="overdueCount"

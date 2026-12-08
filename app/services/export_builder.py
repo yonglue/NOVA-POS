@@ -2,7 +2,7 @@
 
 设计原则：
 - 一份 SPEC 定义实体字段，表头随导出语言切换；
-- Código / 条码 / 电话 / RIF 等识别码强制文本格式，避免 Excel 吃掉前导零；
+- Código / 电话 / RIF 等识别码强制文本格式，避免 Excel 吃掉前导零；
 - 空数据也返回只带表头的文件，不抛 400；
 - XLSX 带表头样式、冻结首行、自动筛选、列宽、金额/整数格式。
 """
@@ -47,8 +47,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("packaging_unit", "Empaque", "包装", "Packaging", "text", 14),
         ("packaging_qty", "Unidades por empaque", "每包装数量", "Units per Package", "int", 18),
         ("bin_location", "Ubicación", "货位", "Location", "text", 14),
-        ("cross_references", "Ref. Cruzada", "交叉参考", "Cross References", "text", 28),
-        ("barcode", "Código de barras", "条码", "Barcode", "code", 22),
+        ("cross_references", "Referencia cruzada", "交叉参考", "Cross References", "text", 28),
         ("min_stock", "Punto de reposición", "补货线", "Reorder Point", "int", 18),
         ("max_stock", "Stock máximo", "最大库存", "Max Stock", "int", 14),
         ("is_active", "Activo", "启用", "Active", "bool", 10),
@@ -62,7 +61,6 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("min_stock", "Punto de reposición", "补货线", "Reorder Point", "int", 18),
         ("suggested_qty", "Cant. sugerida", "建议补货量", "Suggested Qty", "int", 16),
         ("bin_location", "Ubicación", "货位", "Location", "text", 14),
-        ("barcode", "Código de barras", "条码", "Barcode", "code", 22),
     ],
     "low_stock_cost": [
         ("oem", "Código", "编码", "Code", "code", 20),
@@ -75,7 +73,6 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("cost_price", "Último costo (USD)", "最近成本 (USD)", "Last Cost (USD)", "money", 16),
         ("estimated_cost", "Costo estimado (USD)", "预估采购成本 (USD)", "Estimated Cost (USD)", "money", 18),
         ("bin_location", "Ubicación", "货位", "Location", "text", 14),
-        ("barcode", "Código de barras", "条码", "Barcode", "code", 22),
     ],
     "clients": [
         ("client_code", "Código", "客户编号", "Code", "code", 14),

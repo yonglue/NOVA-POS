@@ -1,6 +1,6 @@
 # FISCAL CONTRACT — 税控机接入契约（草案）
 
-最后核对：2026-12-07（v4.12.0：UNKNOWN 禁止自动重发、failover 保留 FAILED 记录、号段断层告警；v4.11.3：T1 净额口径、T1+ 支付明细缩放、T2 号段告警、T3 Mock 序号、T4 探测权限）
+最后核对：2026-12-08（v4.12.3：已开票列表按文档 `Reimprimir`，Detal 默认 80mm / Mayor 默认 A4；v4.12.0：UNKNOWN 禁止自动重发、failover 保留 FAILED 记录、号段断层告警；v4.11.3：T1 净额口径、T1+ 支付明细缩放、T2 号段告警、T3 Mock 序号、T4 探测权限）
 状态：Draft v5；Mock 正单可运行，HKA80 原始驱动已接入 `FiscalService`（真实开票待机器解锁）
 
 > **4.12.0 实现注记**：Agent 连接错误、超时、机器拒绝等“可能已经出票”的异常统一落 `UNKNOWN` 且 `retryable=false`，禁止自动重试/切机重打；主终端失败切备用终端时新建第二张 `FiscalDocument`，主机 `FAILED` 记录保留并写 `FISCAL_FAILOVER`；终端回传号不等于上一张 +1 时写 `FISCAL_SEQUENCE_GAP`。
@@ -13,7 +13,7 @@
 
 ### 0.1 税控票只在 Facturación 出
 
-- **唯一税控出票入口 = Facturación**。启用税控时，Facturación 结账只由税控机出票，本地热敏/A4 都不再重复出单；**Presupuestos** 下的 Detal（零售）与 Mayor（批发）结账一律**不出税控票**，结账与历史都同时支持 80mm 内部小票和 A4 订单/送货单 PDF。非税控安装没有独立税控入口，Facturación 仍按普通 POS 处理。
+- **唯一税控出票入口 = Facturación**。启用税控时，Facturación 结账只由税控机出票，本地热敏/A4 都不再重复出单；`Facturas emitidas` 列表提供 `Reimprimir`，重打仍走税控机。**Presupuestos** 下的 Detal（零售）与 Mayor（批发）结账一律**不出税控票**；Detal 默认只出 80mm 内部小票，Mayor 默认只出 A4 订单/送货单 PDF，历史两边都保留两种补发入口。非税控安装没有独立税控入口，Facturación 仍按普通 POS 处理。
 - 摘掉 `frontend/src/components/PosView.vue` 里 `isFiscalCheckout` 时自动调 `POST /api/fiscal/orders/{id}/invoice` 的整段逻辑，**不保留“当场开票”开关**。
 - 维护中心保留 X 报告、补打（`/api/fiscal/terminals/{id}/report-x`、`/reprint`）作为运维入口，不算销售出票入口。
 
@@ -44,7 +44,7 @@
 | 作废 | 任意当班收银员可作废，必须写审计（操作员、时间、单号、金额、明细行数） |
 | 跨班次 | 上一班挂的单下一班可见可取 |
 | Facturación 结款 | 需收银 + 财政双权限，且必须有开着的钱箱 |
-| 结款产物 | `TK-` / `MY-` 单、扣库存、进当前班次；Presupuestos 的 Detal / Mayor 同时出 80mm 内部小票与 A4 订单/送货单 PDF |
+| 结款产物 | `TK-` / `MY-` 单、扣库存、进当前班次；Presupuestos 的 Detal 默认出 80mm 内部小票，Mayor 默认出 A4 订单/送货单 PDF；历史都保留两种补发 |
 
 排除项：客户赊账单（批发挂账已进应收）不进挂单池。
 
@@ -93,7 +93,7 @@
 │           ├── Detal / Mayor
 │           ├── 商品 / 购物车 / 定价
 │           ├── 收款 / 扣库存 / 班次
-│           └── Detal / Mayor：80mm 内部小票 + A4 订单/送货单 PDF
+│           └── Detal：80mm 内部小票；Mayor：A4 订单/送货单 PDF
 │                 └── 订单详情 → 后续补开正单
 │
 └── Facturación（正单入口）
@@ -141,7 +141,7 @@
 
 ```text
 内部销售：
-选商品 → 收款 → 扣库存 → 80mm 内部小票 + A4 订单 PDF → Order(INTERNAL_SALE)
+选商品 → 收款 → 扣库存 → Detal 出 80mm 内部小票 / Mayor 出 A4 订单 PDF → Order(INTERNAL_SALE)
     └── 需要正单时：Facturación 按单号拉单 → FiscalDocument → 税控机 → 发票号
           └── 不再收款、不再扣库存、不动 document_kind
 
@@ -151,8 +151,8 @@
     │           └── 可选 80mm「COPIA NO FISCAL」
     └── 失败 → FAILED / UNKNOWN → 重试 / 待开票 / 管理员回填
 
-Detal 结账不含上面的分支：收款 → 扣库存 → 80mm 小票 + A4 订单 PDF，结束。
-Mayor 结账不含上面的分支：收款 → 扣库存 → 80mm 内部小票 + A4 送货单/订单 PDF，结束。
+Detal 结账不含上面的分支：收款 → 扣库存 → 80mm 小票，结束；A4 只能从历史补发。
+Mayor 结账不含上面的分支：收款 → 扣库存 → A4 送货单/订单 PDF，结束；80mm 只能从历史补发。
 ```
 
 Presupuestos 内部单打印规则（Detal / Mayor）：
@@ -420,7 +420,7 @@ close() -> void
 
 入口层 2 个，流程内 5 个，另加 1 个待开票队列。`Facturación` 是同一销售工作区的锁定模式，不是第二套 POS。
 
-1. **Presupuestos**：非正单入口。默认 `INTERNAL_SALE`，结账与历史同时支持 80mm 内部小票和 A4 订单 PDF；如同时承载报价，内部再分 `Cotización / Venta interna`。
+1. **Presupuestos**：非正单入口。默认 `INTERNAL_SALE`；Detal 结账默认 80mm 内部小票、Mayor 结账默认 A4 订单 PDF，历史两边都保留两种补发入口；如同时承载报价，内部再分 `Cotización / Venta interna`。
 2. **Facturación**：正单入口，也是**全场唯一税控出票入口**（§0.1）。锁定 `FISCAL_INVOICE`，强制客户/RIF、税控终端和税控金额校验。
 3. **Sistema → Hardware**：`Impresora Fiscal` 卡片。终端配置、连接状态、测试、X/Z。
 4. **销售结算区**：显示单据性质与税控状态。`内部单 / 正单 / 未配置 / 就绪 / 开票中 / 已开票 / 失败 / 待回填`。
@@ -431,7 +431,7 @@ close() -> void
 
 默认策略：
 
-- 按你的运营场景，`Presupuestos → Detal / Mayor` 结账同时出 80mm 与 A4；需要正单时去 `Facturación`。
+- 按你的运营场景，`Presupuestos → Detal` 结账默认只出 80mm、`Mayor` 默认只出 A4；需要另一种纸型或正单时，分别从历史补发 / 去 `Facturación`。
 - `Facturación` 入口不允许切内部单。
 - 如果会计确认某些销售必须当场开正单，则终端默认单据改为 `FISCAL_INVOICE`，内部单只能作为副本。
 - 内部单必须独立标识、独立编号展示、独立台账，不能与 `Factura` 共用模板。
@@ -595,7 +595,7 @@ close() -> void
 
 - 真实厂商驱动、串口/网络协议、控制号/发票号自动回传、终端预检心跳。
 - 贷项单、Reporte X/Z、STRICT/DEGRADED/SHADOW 运行模式。
-- 正单历史 A4 补打仍走订单 PDF，税控号只进了 80mm 副本；A4 税控版式待补。
+- Facturación 历史不再提供本地 A4/80mm 补打；`Facturas emitidas → Reimprimir` 走税控机，税控号不会进入本地 A4 版式。
 - Detal/Mayor 共用同一套购物车/定价组件的深度合并；当前只统一了入口和模式切换，底层仍是两套工作区组件。
 
 ## 18. 协议层进度（2026-11-29）

@@ -19,7 +19,13 @@ const downloadBlob = (url, filename) => {
  */
 export async function printOrPreviewOrderA4(
   recordId,
-  { source = "order", win = null, filename = "documento.pdf" } = {},
+  {
+    source = "order",
+    win = null,
+    filename = "documento.pdf",
+    printViaAgent = null,
+    previewOnly = false,
+  } = {},
 ) {
   const id = Number(recordId);
   if (!Number.isInteger(id) || id <= 0) {
@@ -29,7 +35,8 @@ export async function printOrPreviewOrderA4(
   const desktop = isDesktopShell();
   let target = desktop ? null : win;
 
-  if (!desktop && !target) {
+  // 浏览器预览/打印兜底都需要一个窗口来接住用户手势；agent 直接打印时不需要。
+  if (!desktop && !target && (!printViaAgent || previewOnly)) {
     target = window.open("about:blank", "_blank");
   }
   if (target) {
@@ -46,8 +53,24 @@ export async function printOrPreviewOrderA4(
       `/api/quotations/download/${id}?source=${source}`,
     );
     if (!res.ok) throw new Error(await readApiError(res));
-    const url = URL.createObjectURL(await res.blob());
+    const blob = await res.blob();
 
+    // 优先走本地 Print Agent：A4 由系统 PDF 打印机静默出纸，不打开浏览器标签。
+    if (!previewOnly && printViaAgent) {
+      try {
+        const printed = await printViaAgent(blob, filename);
+        if (printed) {
+          if (target && !target.closed) target.close();
+          return true;
+        }
+      } catch (err) {
+        console.warn("A4 静默打印失败，降级为浏览器预览:", err);
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+
+    // 桌面壳没有 window.open；预览仍走隐藏 iframe 打印，避免打开系统浏览器。
     if (desktop) {
       const frame = document.createElement("iframe");
       frame.style.cssText =
@@ -69,6 +92,10 @@ export async function printOrPreviewOrderA4(
       return true;
     }
 
+    if (!target || target.closed) {
+      // Agent 失败或调用方没预开窗口时，最后再尝试一次；被拦截就下载 PDF。
+      target = window.open("about:blank", "_blank");
+    }
     if (!target || target.closed) {
       downloadBlob(url, filename);
       setTimeout(() => URL.revokeObjectURL(url), 120000);

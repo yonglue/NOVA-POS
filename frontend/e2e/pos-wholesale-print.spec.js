@@ -41,8 +41,41 @@ test.beforeAll(async ({ request }) => {
   }
 })
 
-test('Mayor 确认单热敏 + A4，历史两个入口都在', async ({ page }) => {
+test('Mayor 确认单默认只出 A4，历史两个入口都在', async ({ page }) => {
   await page.addInitScript(() => {
+    // 本用例验证“无 A4 Agent”场景：屏蔽真实 WebSocket，避免本机代理把 A4 静默打走，
+    // 导致后续断言看不到 popup。Agent 静默打印路径由 print-agent 的 status/错误码覆盖。
+    class NoAgentWebSocket {
+      constructor() {
+        this.readyState = 3
+        setTimeout(() => {
+          this.onerror?.({})
+          this.onclose?.({})
+        }, 0)
+      }
+      addEventListener(type, cb) {
+        if (type === 'close' || type === 'error') setTimeout(() => cb({}), 0)
+      }
+      send() {}
+      close() {}
+    }
+    NoAgentWebSocket.CONNECTING = 0
+    NoAgentWebSocket.OPEN = 1
+    NoAgentWebSocket.CLOSING = 2
+    NoAgentWebSocket.CLOSED = 3
+    const NativeWebSocket = window.WebSocket
+    function GuardedWebSocket(url, protocols) {
+      if (String(url).includes('127.0.0.1:8899')) return new NoAgentWebSocket()
+      return new NativeWebSocket(url, protocols)
+    }
+    GuardedWebSocket.prototype = NativeWebSocket.prototype
+    Object.assign(GuardedWebSocket, {
+      CONNECTING: 0,
+      OPEN: 1,
+      CLOSING: 2,
+      CLOSED: 3,
+    })
+    window.WebSocket = GuardedWebSocket
     window.print = () => {}
     const originalCreateElement = document.createElement
     document.createElement = function (tagName) {
