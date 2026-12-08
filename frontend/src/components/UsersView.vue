@@ -703,6 +703,15 @@ const permissionGroups = computed(() => {
       ],
     },
     {
+      title: localize("Contabilidad"),
+      permissions: [
+        { key: "accounting:view", label: localize("Ver libros de IVA y retenciones") },
+        { key: "accounting:manage", label: localize("Generar borradores y bloquear libros") },
+        { key: "accounting:reissue", label: localize("Reemitir un libro bloqueado") },
+        { key: "accounting:export", label: localize("Exportar libros en PDF, TXT o XML") },
+      ],
+    },
+    {
       title: t.value.staff.permGroupSettings || "Sistema",
       permissions: [
         { key: "settings:manage", label: localize("Configuración de empresa") },

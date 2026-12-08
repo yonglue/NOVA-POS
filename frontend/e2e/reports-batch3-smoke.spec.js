@@ -27,9 +27,9 @@ test('reportes: nombres de exportación, mes completo y cartera', async ({ page 
   await expect(page.getByRole('button', { name: 'Exportar paquete' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Exportar vista' })).toBeVisible();
 
-  // T3：税务台账才出现「Mes completo」，且点击后铺满整月
-  await page.locator('[data-testid="report-tab-sales_book"]').click();
-  const fullMonth = page.locator('[data-testid="report-full-month"]');
+  // T3：统一日期控件提供「Mes completo」，点击后铺满整月
+  await page.locator('[data-testid="report-date-range"]').click();
+  const fullMonth = page.getByRole('button', { name: 'Mes completo', exact: true });
   await expect(fullMonth).toBeVisible();
   await fullMonth.click();
 

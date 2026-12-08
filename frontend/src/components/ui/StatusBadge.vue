@@ -71,6 +71,19 @@ const STATUS_MAP = {
   // 兜底
   UNKNOWN: ["gray", "Desconocido"],
   MANUAL_ENTERED: ["info", "Manual"],
+  // Contabilidad
+  LOCKED: ["success", "Bloqueado"],
+  REISSUED: ["warning", "Reemitido"],
+  NO_HUBO_ACTIVIDAD: ["gray", "Sin actividad"],
+  Z_DIFF_EXCEPTION: ["danger", "Diferencia Z aprobada"],
+  Z_DIFF_EXCEPTION_APPROVED: ["danger", "Diferencia Z aprobada"],
+  MATCH: ["success", "Cuadra"],
+  MISMATCH: ["danger", "No cuadra"],
+  NO_Z_REPORT: ["warning", "Sin Z"],
+  NOT_APPLICABLE: ["gray", "No aplica"],
+  RECONCILED: ["success", "Conciliado"],
+  VOID: ["danger", "Anulado"],
+  DIFF: ["danger", "Diferencia"],
 };
 
 const resolved = computed(() => {

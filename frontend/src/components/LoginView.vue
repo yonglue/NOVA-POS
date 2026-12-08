@@ -10,7 +10,7 @@
     ></div>
     <div class="w-full max-w-[420px] z-10 relative">
       <div
-        class="w-full bg-white border border-[#EAECF0] rounded-2xl px-7 py-9 sm:px-9 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_18px_40px_-18px_rgba(16,24,40,0.18)]"
+        class="w-full bg-surface border border-[#EAECF0] rounded-2xl px-7 py-9 sm:px-9 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_18px_40px_-18px_rgba(16,24,40,0.18)]"
       >
         <!-- 登录页只留 logo，不放品牌文字 -->
         <div class="flex justify-center mb-8">

@@ -20,6 +20,7 @@ if (isDisplay) {
 }
 
 function mountMainApp() {
+  document.title = "NOVA POS";
   const app = createApp(App);
 
   // License 只读期：所有标记为 data-license-write 的按钮统一拦截并提示。
@@ -48,5 +49,17 @@ function mountMainApp() {
         // 开发环境或没有 https 时静默失败即可
       });
     });
+  } else if ("serviceWorker" in navigator) {
+    // 开发环境清掉旧版 PWA 留下的 TOS 缓存/Service Worker，避免 5173 继续显示旧品牌。
+    navigator.serviceWorker.getRegistrations()
+      .then((registrations) => registrations.forEach((registration) => registration.unregister()))
+      .catch(() => {});
+    if ("caches" in window) {
+      caches.keys()
+        .then((keys) => keys
+          .filter((key) => key.startsWith("tos-erp-") || key.startsWith("nova-pos-"))
+          .forEach((key) => caches.delete(key)))
+        .catch(() => {});
+    }
   }
 }

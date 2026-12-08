@@ -5,10 +5,49 @@
 ## 当前版本
 - 后端 `4.12.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.3`
-- Alembic HEAD `a9b8c7d6e5f4`，共 96 个迁移
+- Alembic HEAD `c7d8e9f0a1b2`，共 98 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-08 · SENIAT 税务账本 PR7-A 代扣凭证手工 / CSV-XLS-XLSX / 外部适配器骨架 + 幂等索引
+
+- **范围**：先做不依赖 D8 外部接口的闭环；版本仍 `4.12.3`，新增代扣凭证外部幂等唯一索引迁移，未构建安装包。
+- **服务层**：新增 `app/services/tax_withholding_service.py`。支持 `MANUAL` / `IMPORT` / `INTEGRATION` 三种来源，方向 `SALES` / `PURCHASES`、状态 `PENDING` / `RECEIVED` / `ISSUED` / `VOID` 及西语别名；业务唯一键 `certificate_no + agent_rif + subject_rif`，重复同数据返回 `created=False`，核心字段冲突抛 `WITHHOLDING_CONFLICT`；外部接入要求 `external_id`，应用层幂等 + 数据库部分唯一索引双保险。`retencion_bs` 默认按 `iva_bs × pct / 100`，显式传入允许 0.05 分差。CSV/XLS/XLSX 解析兼容西语/英语表头、`1.600,00` / `1,600.00`、`dd/mm/yyyy`、`75%` / `0.75`；导入先全量校验，坏行不写入。
+- **API**：`app/routers/accounting.py` 新增 `GET/POST /api/accounting/withholdings`、`POST /withholdings/import`、`POST /withholdings/integration`，分别用 `accounting:view` / `accounting:manage`；审计 `RECORD_WITHHOLDING`、`IMPORT_WITHHOLDINGS`、`RECEIVE_WITHHOLDING_INTEGRATION`。`WITHHOLDING_CONFLICT` 返回 409，导入失败沿用 200 + `status="error"` + `errors`；数据库唯一冲突统一映射为 `WITHHOLDING_CONFLICT`。
+- **前端**：`ContabilidadView.vue` 在 `Resumen de IVA` 下新增 `Retenciones de IVA`：期间加载、方向过滤、手工登记弹窗、CSV/XLS/XLSX 导入弹窗、逐行错误、采购/销售/净额合计；补三语文案，删除重复 Contabilidad 文案块。无新增权限码。
+- **测试**：`tests/test_tax_withholding_service.py` 8 条（含 `.xls` 解析、唯一索引声明）；`tests/test_accounting_api.py` 补 2 条（共 6 条）；相关后端回归 46 条通过；SQLite 全量 `978 passed / 11 skipped`，PostgreSQL 专用库 `986 passed / 3 skipped`。
+- **构建/检查**：`npm run build` 通过；`npm run ui:check` 通过（0 告警）；新增 Playwright `frontend/e2e/contabilidad-withholdings.spec.js` 并修掉 3 条旧选择器/金额格式漂移，smoke 全量 **10 passed**；截图 `docs/reports/2026-12-08-pr7/contabilidad_withholdings.png`；Alembic 新增 `c7d8e9f0a1b2`，HEAD `c7d8e9f0a1b2`；`NovaPOS.spec` 补 `xlrd` hidden import，避免打包后旧 `.xls` 导入缺模块。
+- **边界**：D8 接口规范未定，`/integration` 只是骨架；Z 打印仍不自动写 `FiscalZReport`（PP9 `report_z()` 不返回 Z 合计，S1 `total_sales_bs` 口径未真机确认）；`NovaPOS_Setup_4.12.3.exe` 未构建。
+
+### 2026-12-08 · SENIAT 税务账本 PR6 历史回填 + 双库测试 + 交付文档
+
+- **范围**：PR6 收口；版本仍 `4.12.3`，未构建安装包。
+- **历史字段回填**：新增 `app/services/tax_backfill_service.py` 与 `scripts/backfill_tax_data.py`。默认 dry-run，只补空值：`Order.client_rif` 用 `Client.rif_or_cedula` 当前值并标 `RIF_ESTIMADO`；`PurchaseOrder.supplier_name_snapshot` / `supplier_rif_snapshot` 用 `Supplier` 当前值，RIF 来源写 `RIF_ESTIMADO`。`FiscalDocument.client_rif` 只输出复核清单，不自动改已开票快照。`--apply` 前自动 `pg_dump`/SQLite 文件备份，失败中止；应用时重新检查空值，预检后被人工改过的记录跳过；审计 `BACKFILL_TAX_DATA`。
+- **历史账本回填**：新增 `app/services/tax_book_backfill_service.py` 与 `scripts/backfill_tax_books.py`。只处理已结束期间；无 run 生成 `FIRST`（v1），已有 `LOCKED` 默认跳过，显式 `--reissue-existing` 才生成 `REISSUE`（v+1）。只生成 `DRAFT`，不自动锁版；当前未结束期间不生成。`TAX_BOOK_HISTORY_BACKFILL` 审计日志作为 single-use 开关，存在即拒绝再次执行；执行前自动备份。
+- **测试**：新增 `tests/test_tax_backfill_service.py` 4 条、`tests/test_tax_book_backfill_service.py` 4 条，覆盖只补空值、不覆盖、预检后变更跳过、审计、完整期间、DRAFT 跳过、REISSUE、single-use、缺频率/起始日。SQLite 全量 `pytest -q` 为 **968 passed / 11 skipped**；PostgreSQL 全量用专用测试库 `tos_erp_pr6_test` 跑同一套，为 **976 passed / 3 skipped**。
+- **构建/检查**：`npm run build` 通过；`npm run ui:check` 通过，PR6 无前端改动，未新增告警。
+- **交付文档**：新增 `docs/fiscal/SENIAT_LIBRO_交付说明_4.12.3.md`，含升级步骤、首次配置、日常操作、权限、回填命令、验收矩阵与已知限制。
+- **边界**：官方 PDF/TXT/XML 模板、D4 作废口径、Z 打印端点回写、PR7 外部代扣凭证对接仍未完成；历史回填的 RIF/供应商快照为当前档案估算值，必须逐户复核。
+
+### 2026-12-08 · SENIAT 税务账本 PR5 Contabilidad API + UI
+
+- **范围**：把 SENIAT 税账从 `Reportes` 拆到独立 `Contabilidad`，完成 PR5 后端 API、前端页面、侧栏/权限/i18n 接线；版本仍 `4.12.3`，未构建安装包。
+- **后端**：`app/routers/accounting.py` 扩展为完整 API：`tax-profile` 读写、`tax-periods`、`tax-books` 列表/详情/生成/锁版/重出、`vat-summary`、`fiscal-terminals`、`z-reports` 查询/手工/导入、`tax-books/{id}/export`。`POST tax-books` 的 `Z_RECONCILIATION_FAILED` 返回 409 并带 `reconciliation`；`PUT tax-profile` 用 Pydantic 校验，SPE 强制双周；Z 导入全量校验失败返回 200 + `status="error"` + `errors`，不写入。`list_tax_periods()` 补月度/双周倒序并止于 `tax_start_date`；`entry_dates()` 批量回填 `source_date`。
+- **前端**：新增 `frontend/src/components/ContabilidadView.vue`：税务身份摘要/空态、期间 `BaseSelect`、三页签 `Libro de Ventas` / `Libro de Compras` / `Resumen de IVA`、生成/锁版/重出/导出、六张汇总卡、销售 Z 对账卡与 Z 表、`BaseTable` 行表 + footer、Anuladas、版本历史、税务身份/锁版/重出/导出/手工 Z/导入 Z 弹窗、VAT 汇总。testid 按 v3 约定落地。
+- **接线**：`App.vue` 注册 `accounting` 页面；`Sidebar.vue` 图标 `BookOpenCheck` / `LibraryBig`；`registry.js` core 组新增 `accounting`；`ReportsView.vue` 移除 `sales_book` / `purchases_book` / `vat_summary` 页签及 `TAX_BOOKS` / `isTaxBook` / `setFullMonth`；`staffPermissions.js`、`UsersView.vue`、`role_templates.py` 同步 `accounting:view/manage/reissue/export`；`useI18n.js`、`phrasebook.js`、`StatusBadge.vue` 补齐三语文案与状态映射。补了中文缺失的 `Alertas`、`Generado por`、`documentos`、VAT 卡、代扣 flags 等 29 个 key。
+- **边界**：`SECTION_PERMISSIONS` / `actor_allowed` 未改，旧 `/api/reports/center/*` 税账 section 仍认 `financial:view`；Z 打印端点仍未写 `FiscalZReport`；官方 PDF/TXT/XML 样例未到，导出仍为 `BORRADOR` / `PROVISIONAL-2026-12-08`。
+- **验证**：`npm run build` 通过；`npm run ui:check` 通过，新组件未新增告警；`pytest -q` 为 **960 passed / 11 skipped**（新增 `tests/test_accounting_api.py` 4 条、`list_tax_periods` 1 条）。Playwright 1440×1000 验收空期、含行账本、Z 对账、VAT、Z/导出弹窗、暗色、中文/西语，均无 console / pageerror。本地 PostgreSQL `alembic current` 为 `f6a7b8c9d0e1`，`alembic check` 无漂移。
+- **未做**：PR6 历史回填/双库测试/交付文档；PR7 外部代扣凭证对接；`NovaPOS_Setup_4.12.3.exe` 未构建。
+
+### 2026-12-08 · SENIAT 税务账本 PR4-A 工作版导出
+
+- **范围**：PR4 先落工作版 PDF / TXT / XML 与导出 API；官方列序、golden sample、旧 API 下线均未动。
+- **新增** `app/services/tax_book_export_service.py`：三格式共用同一套 `TaxBookEntry` 行和 `run` 合计，不重算金额。PDF 横向 A4，带 RIF、Razón social、期间、版本、页码和 `BORRADOR` 水印；TXT 为 Tab 分隔 UTF-8 + CRLF；XML 根节点 `<Libro>`，带 `estado="BORRADOR"`、`plantilla="PROVISIONAL-2026-12-08"`。空期保留 `NO HUBO ACTIVIDAD COMERCIAL`，XML 用 `sinActividad="true"`。
+- **新增** `app/routers/accounting.py`：`GET /api/accounting/tax-books/{run_id}/export?format=pdf|txt|xml`，权限 `accounting:export`；返回 `Content-Disposition`、`X-Tax-Book-Template`、`X-Tax-Book-Provisional`。`ALL_PERMISSIONS` 补 `accounting:view/manage/reissue/export`。
+- **文件名**：`Libro_Ventas_YYYYMMDD_YYYYMMDD_vN_BORRADOR.{pdf,txt,xml}`；采购为 `Libro_Compras_*`。
+- **测试**：`tests/test_tax_book_export.py` 6 条覆盖三格式同源、空期、采购代扣列、未知格式、导出 API 与 404；全量 `pytest -q` 为 **955 passed / 11 skipped**。
+- **限制**：列序和字段名是工作版；D2/D3 官方样例未到，不能当正式申报件。采购侧 `N° control` 暂为空，因为 `PurchaseOrder` 没有控制号字段。
 
 ### 2026-12-08 · 文档目录重整
 - 活文档留 `docs/` 顶层；历史快照移入 `docs/archive/`（含 `archive/payroll/` 四篇工资试跑）
@@ -16,16 +55,18 @@
 - `docs/README.md` 重写：目录分层 + 全量索引 + 单一事实源
 - 本文件此前的旧路径引用保留原样，属历史记录，不再回改
 
-## 2026-12-08（SENIAT 税务账本 PR1 + PR2-A / PR3-A 服务骨架）
+## 2026-12-08（SENIAT 税务账本 PR1 + PR2-A / PR3-A / PR3-B 代扣）
 
 - **范围**：数据层 + 服务层骨架，不接 API / UI / 导出；`4.12.3` 版本号保留。
 - **新增表**：`tax_profile`、`tax_book_run`、`tax_book_entry`、`tax_withholding_record`。账本行用 `run_id + source_type + source_id` 唯一键，不再用多态 `doc_id`；头表带期间、版本、锁版和合计字段。
 - **补字段**：`Client.tax_agent_type / spe_valid_until`；`FiscalDocument.client_tax_agent_type / retencion_* / additional_iva_* / invoice_channel`；`PurchaseOrder.supplier_*_snapshot / retencion_*`。
-- **迁移**：`a9b8c7d6e5f4`（第 96 个）。SQLite 空库 `upgrade` / `downgrade` 往返通过；本地 PostgreSQL 已升级，`alembic check` 无漂移。
+- **迁移**：`a9b8c7d6e5f4`（第 96 个）。SQLite 空库 `upgrade` / `downgrade` 往返通过；本地 PostgreSQL 已升级，`alembic check` 无漂移。后续 `f6a7b8c9d0e1`（第 97 个）给 `tax_book_run` 补 `notes` / `generated_at` / `generated_by`。
 - **PR2-A 服务层**：新增 `app/services/tax_book_service.py`，实现 `resolve_period`（自然月 / 双周，首期锚定 `tax_start_date`）、`tax_profile` 读写（SPE 显式时强制双周，未确认不填默认频率）、期间对齐校验、run 创建 / 重复草稿拦截 / 锁版 / 重出、销售与采购快照、余额校验、空期标记、`run_hash`；重出会生成新版本并重新取当前源数据。服务层不 commit，事务由调用方控制。
 - **PR3-A 非代扣骨架**：空期锁版写 `NO_HUBO_ACTIVIDAD`；`collect_voided_sales_documents` 输出内部 `Anuladas` 清单（票号、控制号、原因、金额），`VOIDED` 不进合计；贷项以负数行进入，`row_flags` 标 `CREDIT_NOTE` 与 `PARENT_DOCUMENT_ID:<id>`；`collect_z_reports` / `reconcile_z` 汇总有效且未标记差异的 Z（排除 FAILED/VOID/DIFF），`lock_tax_book_run` 在 `libro_total - z_total != 0` 时拒绝锁版（非空销售账本无 Z 也拒绝）。采购账本不要求 Z。
-- **测试**：`tests/test_tax_books_models.py` 覆盖默认值、账本行唯一键、代扣凭证幂等；`tests/test_tax_book_service.py` 10 条覆盖期间、profile、期间对齐、销售快照 / 内部单隔离 / 锁版 / 重出、采购快照、重复与已锁期间拦截、空期、Anuladas、贷项父子标记、Z 汇总 / 缺失 / 差异拦截。全量 `pytest -q` 为 **937 passed / 11 skipped**。
-- **未做**：PR3-B 代扣 / 免税计算、Z 差异例外放行与原因留痕，PR4 官方 PDF/TXT/XML 导出，PR5 `Contabilidad` UI，PR6 回填与交付，PR7 外部对接均未开始；`FiscalZReport` 的真实录入/导入未接（现有 Z 打印端点只写 FiscalEvent）；D1 SPE、D4 作废口径、D2/D3 官方样例、D8 对接接口仍待补。
+- **Z 报告录入/导入服务**：新增 `app/services/fiscal_z_report_service.py`。`record_z_report` 支持手工录入并做 `terminal_id + z_no` 幂等；`parse_z_report_file` / `import_z_reports` 支持 CSV / TXT / XLSX，兼容西语表头、`1.234,56` 金额、`dd/mm/yyyy` 日期和标题行；导入先全量校验，任何一行失败都不写入，全部通过后按终端 + 业务时间升序写入。`erp_total_bs` 默认按同一终端上一份 Z 到本份 Z 的有效税控单据汇总，首个 Z 优先按发票号区间；`diff_bs = erp_total_bs - total_bs`。税控 Z 打印端点、API、UI 仍未接。
+- **PR3-B 销售/采购代扣、免税与 Z 例外**：`tax_book_service.py` 新增 `is_valid_rif`、销售侧 `_sales_withholding` / `_sales_withholding_for_entry`、采购侧 `_purchase_withholding`。销售侧按客户 `client_tax_agent_type`：SPE / STATE / PRECIOUS_METALS 且 RIF 有效 75%，客户 RIF 无效、本店 RIF 无效、缺控制号/发票号、IVA 未分列、汇率 0、金额不平 100%，普通客户 0。采购侧仅在本店 `profile.taxpayer_type` 为同类身份时算 75% / 100%，`UNKNOWN` 为 0。贷项按原票比例 × 贷项 IVA / 原票 IVA 反向冲回，原票缺失回退快照。`populate_tax_book_run` 的采购分支已加载并传入 `profile`；免税行标 `EXEMPT` / `EXEMPT_WITH_IVA`。`lock_tax_book_run` 支持 `allow_z_exception=True` + 原因放行 Z 差异，`status_flag=Z_DIFF_EXCEPTION`，原因与金额写 `notes`；重出可写原因。`TaxBookRun` 补 `notes` / `generated_at` / `generated_by`，迁移 `f6a7b8c9d0e1`（第 97 个）。
+- **测试**：`tests/test_tax_books_models.py` 覆盖默认值、账本行唯一键、代扣凭证幂等；`tests/test_tax_book_service.py` 16 条覆盖期间、profile、期间对齐、销售快照 / 内部单隔离 / 锁版 / 重出、采购快照、重复与已锁期间拦截、空期、Anuladas、贷项父子标记、Z 汇总 / 缺失 / 差异拦截、Z 例外放行、销售 75/100/0、贷项冲回、本店 RIF 无效、采购 75/100；`tests/test_fiscal_z_report_service.py` 5 条覆盖手工幂等 / 冲突、CSV 边界与重复导入、XLSX 西语金额日期、坏行全批回滚、文件内重复。全量 `pytest -q` 为 **949 passed / 11 skipped**。
+- **未做**：PR4 官方 PDF/TXT/XML 导出，PR5 `Contabilidad` UI / Z API 接线，PR6 回填与交付，PR7 外部对接均未开始；D4 作废口径、D2/D3 官方样例、D8 对接接口仍待补。
 
 ## 2026-12-08（开发机统一入口 + 全模块 demo seed）
 

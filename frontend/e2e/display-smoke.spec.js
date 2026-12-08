@@ -40,7 +40,7 @@ test('pantalla del cliente: bienvenida, carrito y gracias', async ({ page }) => 
 
   await expect(page.getByText('Harina PAN 1kg')).toBeVisible();
   await expect(page.getByText('Aceite Vatel 1L')).toBeVisible();
-  await expect(page.getByText('$7.95')).toBeVisible();
+  await expect(page.getByText('$7,95')).toBeVisible();
   await expect(page.getByText('E2E Cliente')).toBeVisible();
   await page.screenshot({ path: '/tmp/display-cart.png' });
 
@@ -54,7 +54,7 @@ test('pantalla del cliente: bienvenida, carrito y gracias', async ({ page }) => 
     changeBs: 1920.34,
   });
   await expect(page.getByText('¡Pago recibido!')).toBeVisible();
-  await expect(page.getByText('$2.05')).toBeVisible();
+  await expect(page.getByText('$2,05')).toBeVisible();
   await page.screenshot({ path: '/tmp/display-thanks.png' });
 
   expect(errors, errors.join('\n')).toEqual([]);

@@ -22,6 +22,7 @@ frontend/test-results/
 *.sqlite3
 *.log
 logs/
+run/
 pytest_report.log
 
 # 临时文件

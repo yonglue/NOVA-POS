@@ -79,17 +79,6 @@
           <AppButton variant="secondary" size="md" @click="setToday">
             {{ $tv("Hoy") }}
           </AppButton>
-          <!-- 税务台账按整月申报：一键铺满本月，不用再点日历两天 -->
-          <AppButton
-            v-if="isTaxBook"
-            variant="secondary"
-            size="md"
-            data-testid="report-full-month"
-            :title="$tv('Del 1 del mes al último día')"
-            @click="setFullMonth"
-          >
-            {{ $tv("Mes completo") }}
-          </AppButton>
         </template>
       </div>
 
@@ -364,9 +353,6 @@ const { showToast } = useNotifications();
 const TABS = [
   { key: "summary", perms: ["financial:view"] },
   { key: "sales", perms: ["financial:view"] },
-  { key: "sales_book", perms: ["financial:view"] },
-  { key: "purchases_book", perms: ["financial:view"] },
-  { key: "vat_summary", perms: ["financial:view"] },
   { key: "purchases", perms: ["procurement:view"] },
   { key: "cartera", perms: ["clients:view", "procurement:view"] },
 ];
@@ -393,9 +379,6 @@ const TEXT = {
     tabs: {
       summary: "Resumen",
       sales: "Ventas",
-      sales_book: "Libro de Ventas",
-      purchases_book: "Libro de Compras",
-      vat_summary: "Resumen IVA",
       purchases: "Compras",
       inventory: "Inventario",
       cartera: "Cartera",
@@ -477,9 +460,6 @@ const TEXT = {
     tabs: {
       summary: "汇总",
       sales: "销售",
-      sales_book: "销售台账",
-      purchases_book: "采购台账",
-      vat_summary: "IVA 汇总",
       purchases: "采购",
       inventory: "库存",
       cartera: "往来账",
@@ -561,9 +541,6 @@ const TEXT = {
     tabs: {
       summary: "Summary",
       sales: "Sales",
-      sales_book: "Sales Book",
-      purchases_book: "Purchases Book",
-      vat_summary: "VAT Summary",
       purchases: "Purchases",
       inventory: "Inventory",
       cartera: "Receivables / Payables",
@@ -681,17 +658,11 @@ const dataSection = computed(() => {
 const DATE_FILTER_SECTIONS = new Set([
   "summary",
   "sales",
-  "sales_book",
-  "purchases_book",
-  "vat_summary",
   "purchases",
   "cash",
   "expenses",
   "audit",
 ]);
-const TAX_BOOKS = new Set(["sales_book", "purchases_book", "vat_summary"]);
-// 用 currentSection 判断：切到 Cartera 时 dataSection 会变成 clients/suppliers
-const isTaxBook = computed(() => TAX_BOOKS.has(currentSection.value));
 
 const showDateRange = computed(() => DATE_FILTER_SECTIONS.has(dataSection.value));
 const startDate = ref(monthStart());
@@ -840,7 +811,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize))
 const scopeNote = computed(() => data.value.scope_note || "");
 
 const currentExportFormats = computed(() =>
-  ["summary", "sales", "sales_book", "purchases_book", "vat_summary", "purchases"].includes(currentExportSection.value)
+  ["summary", "sales", "purchases"].includes(currentExportSection.value)
     ? ["xlsx", "csv", "pdf"]
     : ["xlsx", "csv"],
 );
@@ -1078,14 +1049,6 @@ function setToday() {
   const iso = todayIso();
   startDate.value = iso;
   endDate.value = iso;
-  handleDateChange();
-}
-
-function setFullMonth() {
-  const today = todayIso();
-  const [y, m] = today.split("-").map(Number);
-  startDate.value = `${y}-${String(m).padStart(2, "0")}-01`;
-  endDate.value = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   handleDateChange();
 }
 

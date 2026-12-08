@@ -237,6 +237,11 @@
           <ReportsView
             v-else-if="activeTab === 'reports' && canAccessReports"
           />
+          <ContabilidadView
+            v-else-if="
+              activeTab === 'accounting' && hasPermission('accounting:view')
+            "
+          />
           <GastosView
             v-else-if="
               activeTab === 'expenses' && hasPermission('financial:view')
@@ -624,6 +629,7 @@ const pageTitles = {
   financial: { title: 'Finanzas' },
   expenses: { title: 'Gastos' },
   reports: { title: 'Reportes' },
+  accounting: { title: 'Contabilidad' },
   parts: { title: 'Inventario' },
   procurement: { title: 'Compras' },
   clients: { title: 'Clientes' },
@@ -743,6 +749,9 @@ const FinancialView = defineAsyncComponent(
 );
 const ReportsView = defineAsyncComponent(
   () => import("./components/ReportsView.vue"),
+);
+const ContabilidadView = defineAsyncComponent(
+  () => import("./components/ContabilidadView.vue"),
 );
 const ProductInventoryView = defineAsyncComponent(
   () => import("./components/ProductInventoryView.vue"),
@@ -931,6 +940,8 @@ const canAccessTab = (tab) => {
       );
     case "reports":
       return canAccessReports.value;
+    case "accounting":
+      return hasPermission("accounting:view");
     case "expenses":
       return hasPermission("financial:view");
     case "audit_logs":

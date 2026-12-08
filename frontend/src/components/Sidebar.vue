@@ -93,7 +93,7 @@
 </template>
 
 <script setup>
-import { ChevronsLeft, ChevronsRight,  BarChart3, Calculator, ClipboardList, Database, FileText, History, LayoutDashboard, Package, Receipt, ShieldAlert, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Truck, Users, Wallet } from "lucide-vue-next";;
+import { ChevronsLeft, ChevronsRight,  BarChart3, BookOpenCheck, Calculator, ClipboardList, Database, FileText, History, LayoutDashboard, LibraryBig, Package, Receipt, ShieldAlert, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Truck, Users, Wallet } from "lucide-vue-next";;
 
 import { ref, computed, onMounted  } from "vue";;;
 import { useI18n } from "../composables/useI18n";
@@ -165,6 +165,8 @@ const ICON_MAP = {
   Database,
   Wallet,
   BarChart3,
+  BookOpenCheck,
+  LibraryBig,
   Receipt,
 };
 

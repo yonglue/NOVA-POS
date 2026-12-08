@@ -66,6 +66,10 @@ export const ROLE_TEMPLATES = Object.freeze({
     "payroll:manage",
     "payroll:approve",
     "payroll:pay",
+    "accounting:view",
+    "accounting:manage",
+    "accounting:reissue",
+    "accounting:export",
   ],
   accountant: [
     "parts:view",
@@ -83,6 +87,10 @@ export const ROLE_TEMPLATES = Object.freeze({
     "transactions:history",
     "payroll:view",
     "payroll:approve",
+    "accounting:view",
+    "accounting:manage",
+    "accounting:reissue",
+    "accounting:export",
   ],
 });
 
@@ -127,6 +135,10 @@ export const FULL_ACCESS_PERMISSION_KEYS = Object.freeze([
   "fiscal:manage",
   "fiscal:manual",
   "fiscal:internal_sale",
+  "accounting:view",
+  "accounting:manage",
+  "accounting:reissue",
+  "accounting:export",
   "settings:manage",
   "settings:rate_manage",
   "db:maintenance",

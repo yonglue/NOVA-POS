@@ -86,6 +86,43 @@ def _issue_mock_invoice(client: TestClient, session: Session) -> dict:
     return issued.json()["document"]
 
 
+def test_mock_invoice_and_credit_note_snapshot_special_client_type(
+    client: TestClient, session: Session
+):
+    from tests.shift_helpers import open_cash_shift
+
+    _setup(session)
+    buyer = Client(
+        name="Cliente nota de crédito",
+        rif_or_cedula=BUYER_RIF,
+        tax_agent_type="SPE",
+        is_special_taxpayer=True,
+        credit_limit=1000.0,
+        payment_terms=30,
+    )
+    session.add(buyer)
+    session.commit()
+    session.refresh(buyer)
+
+    open_cash_shift(client)
+    order = client.post("/api/pos/orders", json=_order_payload(buyer.id))
+    assert order.status_code == 200, order.text
+    invoice = client.post(
+        f"/api/fiscal/orders/{order.json()['order_id']}/invoice", json={}
+    )
+    assert invoice.status_code == 200, invoice.text
+    invoice_doc = session.get(FiscalDocument, invoice.json()["document"]["id"])
+    assert invoice_doc.client_tax_agent_type == "SPE"
+
+    credit = client.post(
+        f"/api/fiscal/documents/{invoice_doc.id}/credit-note",
+        json={"reason": "Prueba de snapshot"},
+    )
+    assert credit.status_code == 200, credit.text
+    credit_doc = session.get(FiscalDocument, credit.json()["document"]["id"])
+    assert credit_doc.client_tax_agent_type == "SPE"
+
+
 def test_mock_credit_note_reverses_invoice_and_blocks_duplicate(
     client: TestClient, session: Session
 ):

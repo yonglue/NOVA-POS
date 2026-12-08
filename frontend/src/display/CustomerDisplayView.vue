@@ -107,6 +107,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { Check } from "lucide-vue-next";
 import { localize, useI18n } from "../composables/useI18n";
+import { formatMoney } from "../utils/money";
 
 const { currentLang } = useI18n();
 
@@ -142,8 +143,7 @@ const hiddenCount = computed(() => Math.max(0, items.value.length - MAX_ROWS));
 const changeUsd = computed(() => Number(state.value.changeUsd || 0));
 
 function money(value) {
-  const amount = Number(value || 0);
-  return `$${amount.toFixed(2)}`;
+  return formatMoney(value);
 }
 
 function bs(value) {

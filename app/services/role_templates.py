@@ -77,6 +77,10 @@ ROLE_TEMPLATES: dict[str, list[str]] = {
         "payroll:manage",
         "payroll:approve",
         "payroll:pay",
+        "accounting:view",
+        "accounting:manage",
+        "accounting:reissue",
+        "accounting:export",
     ],
     "accountant": [
         "parts:view",
@@ -94,6 +98,10 @@ ROLE_TEMPLATES: dict[str, list[str]] = {
         "transactions:history",
         "payroll:view",
         "payroll:approve",
+        "accounting:view",
+        "accounting:manage",
+        "accounting:reissue",
+        "accounting:export",
     ],
 }
 

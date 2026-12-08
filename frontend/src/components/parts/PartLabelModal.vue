@@ -595,7 +595,7 @@ defineExpose({ open, close });
             </div>
 
             <div v-else class="mx-auto max-w-[720px]">
-              <div class="rounded-lg bg-white p-[3.8%] shadow-lg" style="aspect-ratio: 210 / 297">
+              <div class="rounded-lg bg-white/95 p-[3.8%] shadow-lg" style="aspect-ratio: 210 / 297">
                 <div
                   class="grid h-full w-full"
                   :style="{
@@ -605,7 +605,7 @@ defineExpose({ open, close });
                     rowGap: `${activeLabelPreset.gapY}mm`,
                   }"
                 >
-                  <div v-for="(part, index) in a4Slots" :key="index" class="flex min-h-0 flex-col justify-between overflow-hidden border border-dashed border-line/80 bg-white p-1.5 text-primary">
+                  <div v-for="(part, index) in a4Slots" :key="index" class="flex min-h-0 flex-col justify-between overflow-hidden border border-dashed border-line/80 bg-white/95 p-1.5 text-primary">
                     <template v-if="part">
                       <div v-if="showName" class="overflow-hidden text-center font-extrabold leading-tight" :style="{ fontSize: `${Math.max(6, activeLabelPreset.nameSize - 1.4)}pt`, WebkitLineClamp: showBarcode && part.barcode ? activeLabelPreset.nameLines : 'unset', flex: showBarcode && part.barcode ? '0 0 auto' : '1 1 auto', display: showBarcode && part.barcode ? '-webkit-box' : 'flex', alignItems: showBarcode && part.barcode ? 'initial' : 'center', justifyContent: showBarcode && part.barcode ? 'initial' : 'center' }">{{ part.name }}</div>
                       <div v-if="showBarcode && part.barcode" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">

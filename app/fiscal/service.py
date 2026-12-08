@@ -79,6 +79,27 @@ def _dec4(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
+SPECIAL_TAX_AGENT_TYPES = {"SPE", "STATE", "PRECIOUS_METALS"}
+
+
+def _client_tax_agent_type(client: Optional[Client]) -> str:
+    """税控单据快照：优先细分类型，旧布尔字段回退为 SPE。"""
+    if client is None:
+        return "NONE"
+    value = (client.tax_agent_type or "").strip().upper()
+    if value in SPECIAL_TAX_AGENT_TYPES:
+        return value
+    if client.is_special_taxpayer:
+        return "SPE"
+    return "NONE"
+
+
+def _order_client_tax_agent_type(session: Session, order: Order) -> str:
+    if not order.client_id:
+        return "NONE"
+    return _client_tax_agent_type(session.get(Client, order.client_id))
+
+
 def _refund_totals(session: Session, order) -> tuple[Decimal, Decimal]:
     """该订单已发生的退款合计：(退款金额 USD, 已退回给客人的实收 USD)。
 
@@ -1035,6 +1056,7 @@ def issue_real_invoice(
     doc.manual_reason = None
     doc.client_name = order.client_name
     doc.client_rif = order.client_rif
+    doc.client_tax_agent_type = _order_client_tax_agent_type(session, order)
     doc.base_total_bs = totals["base_total"]
     doc.tax_total_bs = totals["tax_total"]
     doc.igtf_total_bs = igtf_total_bs
@@ -1621,6 +1643,7 @@ def issue_credit_note(
     doc.fiscal_serial = parent.fiscal_serial or terminal.fiscal_serial
     doc.client_name = parent.client_name
     doc.client_rif = parent.client_rif
+    doc.client_tax_agent_type = parent.client_tax_agent_type
     doc.base_total_bs = -_abs_dec(parent.base_total_bs)
     doc.tax_total_bs = -_abs_dec(parent.tax_total_bs)
     doc.igtf_total_bs = -_abs_dec(parent.igtf_total_bs)
@@ -1905,6 +1928,7 @@ def issue_mock_credit_note(
     doc.fiscal_issued_at = _now_ve()
     doc.client_name = parent.client_name
     doc.client_rif = parent.client_rif
+    doc.client_tax_agent_type = parent.client_tax_agent_type
     doc.base_total_bs = -_abs_dec(parent.base_total_bs)
     doc.tax_total_bs = -_abs_dec(parent.tax_total_bs)
     doc.igtf_total_bs = -_abs_dec(parent.igtf_total_bs)
@@ -2166,6 +2190,7 @@ def issue_mock_invoice(
     doc.fiscal_issued_at = issued_at
     doc.client_name = order.client_name
     doc.client_rif = order.client_rif
+    doc.client_tax_agent_type = _order_client_tax_agent_type(session, order)
     doc.base_total_bs = base_total
     doc.tax_total_bs = tax_total
     doc.igtf_total_bs = igtf_total_bs
@@ -2309,6 +2334,8 @@ def resolve_manual_invoice(
 
     order = session.get(Order, doc.order_id) if doc.order_id else None
     if order:
+        if (doc.client_tax_agent_type or "NONE").strip().upper() == "NONE":
+            doc.client_tax_agent_type = _order_client_tax_agent_type(session, order)
         order.billing_status = (
             BILLING_INVOICED_LATER
             if order.document_kind == DOCUMENT_KIND_INTERNAL
