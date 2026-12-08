@@ -6,7 +6,8 @@ from pathlib import Path
 
 FIRST_SCREEN_TOTAL_KB = 120
 # 2026-11-22：Nómina 薪资档案/审批/逐人付款增加约 2 KB gzip，预算 720→725。
-ALL_JS_KB = 735
+# 2026-12-08：4.12.3 打印/作废/条码收口，754 KB，预算 735→760。
+ALL_JS_KB = 760
 ALL_CSS_KB = 120
 
 
