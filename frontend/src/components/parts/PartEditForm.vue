@@ -383,11 +383,13 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         </div>
         <BaseInput
           v-model="part.bin_location"
+          data-testid="part-input-bin"
           :label="t.inventory.colBin"
           :placeholder="$tv('Ej. A-01')"
         />
         <BaseInput
           v-model.number="part.min_stock"
+          data-testid="part-input-min-stock"
           type="number"
           min="0"
           step="1"
@@ -395,6 +397,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         />
         <BaseInput
           v-model.number="part.max_stock"
+          data-testid="part-input-max-stock"
           type="number"
           min="0"
           step="1"

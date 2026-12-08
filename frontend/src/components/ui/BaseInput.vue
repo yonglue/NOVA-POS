@@ -1,6 +1,11 @@
 <!-- src/components/ui/BaseInput.vue -->
 <script setup>
 import { computed, useAttrs, ref, watch } from "vue";
+import {
+  focusAdjacentField,
+  getKeyboardScope,
+  submitScope,
+} from "../../composables/useKeyboardFlow";
 
 defineOptions({ inheritAttrs: false });
 
@@ -15,6 +20,7 @@ const props = defineProps({
   readonly: { type: Boolean, default: false },
   prefixIcon: { type: Boolean, default: false }, // true → 左侧留 40px 给图标
   allowCalc: { type: Boolean, default: false }, // true → 支持四则运算
+  submitOnEnter: { type: Boolean, default: true }, // 最后一格回车自动提交
 });
 const emit = defineEmits(["update:modelValue", "enter", "blur", "focus"]);
 const attrs = useAttrs();
@@ -119,39 +125,36 @@ function handleEnter(e) {
     return;
   }
 
-  // 2. 如果没在计算，拦截原生的表单提交行为，改用“跳转下一个框”逻辑
+  // 2. 如果没在计算，拦截原生的表单提交行为，改用统一的键盘流。
   e.preventDefault();
   e.stopPropagation();
 
-  // 查找当前所在表单内的下一个可输入元素。
+  // POS / 盘点等专用键盘区保留原有的跳格，但不参与全站末格提交。
+  const inDedicatedZone = Boolean(e.target.closest("[data-kb-ignore]"));
+
   // 弹窗大多不是 <form>，所以退到 dialog / modal 容器；两者都没有时说明是
   // 工具栏搜索框这类独立控件，Enter 应当交给页面（触发搜索），不要乱跳。
-  const scope =
-    e.target.closest("form") ||
-    e.target.closest('[role="dialog"]') ||
-    e.target.closest(".erp-modal-content");
-
+  const scope = getKeyboardScope(e.target);
   if (!scope) {
     emit("enter", e);
     return;
   }
 
-  const inputs = Array.from(
-    scope.querySelectorAll(
-      'input:not([type="hidden"]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled])',
-    ),
-  ).filter((el) => el.getClientRects().length > 0);
+  const direction = e.shiftKey ? -1 : 1;
+  if (focusAdjacentField(scope, e.target, direction, { skipDedicated: false })) return;
 
-  const idx = inputs.indexOf(e.target);
-  if (idx > -1 && idx < inputs.length - 1) {
-    inputs[idx + 1].focus();
-    if (typeof inputs[idx + 1].select === "function") {
-      inputs[idx + 1].select();
-    }
+  // 最后一格：按用户选择自动提交/保存。搜索框不自动提交，保留搜索语义。
+  if (
+    !inDedicatedZone &&
+    direction === 1 &&
+    props.submitOnEnter &&
+    props.type !== "search" &&
+    submitScope(scope)
+  ) {
     return;
   }
 
-  // 已经是最后一个框（或不在任何输入序列里），交给父级决定是否保存
+  // 没有可提交目标时，交给父级决定是否保存
   emit("enter", e);
 }
 </script>

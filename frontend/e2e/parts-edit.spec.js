@@ -9,6 +9,7 @@ if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
 const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 const FIXTURE_OEM = 'TK-EDIT-E2E'
+const FIXTURE_KB_OEM = 'TK-KB-E2E'
 const FIXTURE_COST = 70
 const FIXTURE_PRICE = 100
 
@@ -32,11 +33,12 @@ test.beforeAll(async ({ request }) => {
 
   // 幂等造商品：cost=70, price=100
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json()
-  if (!parts.find((p) => p.oem === FIXTURE_OEM)) {
+  for (const oem of [FIXTURE_OEM, FIXTURE_KB_OEM]) {
+    if (parts.find((p) => p.oem === oem)) continue
     const r = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
       data: {
-        oem: FIXTURE_OEM,
+        oem,
         name: 'E2E EDIT TEST',
         brand: 'GENERAL',
         category: '未分类',
@@ -80,5 +82,30 @@ test('编辑配件：只读成本加成 + 保存生效', async ({ page }) => {
   await page.locator('[data-testid="part-save-btn"]').click()
 
   // 6) 保存后回到 read 视图，新 OEM 出现在页面上
+  await expect(page.locator('body')).toContainText(newOem, { timeout: 5000 })
+})
+
+test('编辑配件：上下键跳格 + 最后一格回车自动保存', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-parts"]').click()
+  await page.locator('[data-testid="parts-search"]').fill(FIXTURE_KB_OEM)
+  await page.waitForTimeout(500)
+  await page.locator(`[data-testid="part-row-${FIXTURE_KB_OEM}"]`).first().click()
+  await page.locator('[data-testid="part-edit-btn"]').click()
+
+  const newOem = `${FIXTURE_KB_OEM}-${Date.now()}`
+  await page.locator('[data-testid="part-input-oem"]').fill(newOem)
+
+  // 普通文本框：ArrowDown 跳到下一个字段
+  await page.locator('[data-testid="part-input-bin"]').fill('K-01')
+  await page.locator('[data-testid="part-input-bin"]').press('ArrowDown')
+  await expect(page.locator('[data-testid="part-input-min-stock"]')).toBeFocused()
+
+  // 最后一格回车：自动点保存，回到 read 视图
+  await page.locator('[data-testid="part-input-max-stock"]').fill('99')
+  await page.locator('[data-testid="part-input-max-stock"]').press('Enter')
+  await expect(page.locator('[data-testid="part-input-oem"]')).toHaveCount(0, {
+    timeout: 5000,
+  })
   await expect(page.locator('body')).toContainText(newOem, { timeout: 5000 })
 })

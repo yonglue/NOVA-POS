@@ -1,7 +1,7 @@
 <!-- src/components/InventoryAuditView.vue -->
 <template>
   <!-- 复刻 Ajustes de Precios 的外层容器 -->
-  <div class="w-full min-w-0 space-y-6 relative">
+  <div data-kb-ignore class="w-full min-w-0 space-y-6 relative">
 
     <div data-testid="inventory-audit-count-only" class="rounded-xl border border-line bg-surface px-4 py-3">
       <h3 class="text-sm font-black text-primary">{{ $tv("Solo conteo") }}</h3>

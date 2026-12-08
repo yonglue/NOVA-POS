@@ -994,6 +994,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
 <template>
   <div
+    data-kb-ignore
     data-testid="pos-wholesale-view"
     class="pos-soft fixed inset-0 z-[80] bg-surface-raised flex flex-col overflow-hidden text-primary font-sans transition-all"
   >

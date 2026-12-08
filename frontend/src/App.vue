@@ -672,9 +672,16 @@ import {
   watch,
 } from "vue";
 import { useTheme } from "./composables/useTheme";
+import { installKeyboardFlow } from "./composables/useKeyboardFlow";
 import { isMobileLayout } from "./utils/layout";
 
 useTheme();
+
+let stopKeyboardFlow = null;
+onMounted(() => {
+  stopKeyboardFlow = installKeyboardFlow();
+});
+onUnmounted(() => stopKeyboardFlow?.());
 
 const isMobile = ref(isMobileLayout());
 const updateIsMobile = () => {

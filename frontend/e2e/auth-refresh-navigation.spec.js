@@ -91,3 +91,21 @@ test('登录账号框回车只跳到密码框，不提前触发表单报红', as
   await expect(password).toBeFocused();
   await expect(page.locator('.input-error')).toHaveCount(0);
 });
+
+test('登录密码框回车自动提交表单', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+  await page.reload()
+
+  await page.locator('form input:not([type="password"])').first().fill(ADMIN_USER)
+  const password = page.locator('input[type="password"]').first()
+  await password.fill(ADMIN_PASS)
+  await password.press('Enter')
+
+  await expect(page.locator('input[type="password"]')).toHaveCount(0, {
+    timeout: 15_000,
+  })
+})

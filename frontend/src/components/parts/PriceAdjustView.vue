@@ -1,5 +1,5 @@
 <template>
-  <div class="w-full min-w-0 space-y-6 relative">
+  <div data-kb-ignore class="w-full min-w-0 space-y-6 relative">
     <!-- 二级 Tab：与全站二级导航共用 AppSegmented -->
     <div class="mb-6 flex flex-wrap items-center gap-3">
       <AppSegmented

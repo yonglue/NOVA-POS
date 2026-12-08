@@ -227,7 +227,7 @@
           type="password"
           autocomplete="current-password"
           placeholder="••••••••"
-          @keydown.enter="submitResetPassword"
+          @keydown.enter.prevent="submitResetPassword"
           class="w-full h-[34px] bg-surface-raised border border-line rounded-md px-3 text-sm outline-none focus:border-accent"
         />
       </div>
@@ -239,7 +239,7 @@
           type="password"
           autocomplete="new-password"
           :placeholder="$tv('Si se deja vacío se usa la contraseña por defecto')"
-          @keydown.enter="submitResetPassword"
+          @keydown.enter.prevent="submitResetPassword"
           class="w-full h-[34px] bg-surface-raised border border-line rounded-md px-3 text-sm outline-none focus:border-accent"
         />
       </div>

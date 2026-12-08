@@ -1,6 +1,7 @@
 <!-- src/components/PosView.vue -->
 <template>
   <div
+    data-kb-ignore
     class="pos-soft fixed inset-0 bg-surface-raised z-40 flex flex-col overflow-hidden text-primary font-sans transition-all"
   >
     <!-- 正在出单的进度条遮罩层：中性色，避免被误读为成功 -->

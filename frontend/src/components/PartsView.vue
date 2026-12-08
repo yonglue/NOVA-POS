@@ -296,7 +296,7 @@
       <template v-if="drawerMode === 'edit' || drawerMode === 'create'" #footer>
         <div class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
-          <AppButton variant="primary" size="md" write-action data-testid="part-save-btn" :loading="savingPart" :disabled="savingPart" @click.stop="savePart">
+          <AppButton variant="primary" size="md" write-action data-kb-submit data-testid="part-save-btn" :loading="savingPart" :disabled="savingPart" @click.stop="savePart">
             {{ drawerMode === "create" ? $tv("Crear Producto") : $tv("Guardar Cambios") }}
           </AppButton>
         </div>
