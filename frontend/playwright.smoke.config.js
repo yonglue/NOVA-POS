@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 process.env.PW_API_BASE = 'http://127.0.0.1:8010';
+process.env.PW_ADMIN_USER = 'e2e_report_admin';
+process.env.PW_ADMIN_PASS = 'E2eReportAdmin2026';
 const backendPython = process.env.PW_BACKEND_PYTHON || '.venv/bin/python';
 
 export default defineConfig({
