@@ -1,4 +1,4 @@
-# Build a self-contained Windows x64 print-agent payload for the NOVA POS installer.
+﻿# Build a self-contained Windows x64 print-agent payload for the NOVA POS installer.
 #
 # Output:
 #   dist\win\novapos-print-agent-win64\
