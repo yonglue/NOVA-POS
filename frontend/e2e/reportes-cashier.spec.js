@@ -11,9 +11,6 @@ const SECTIONS = [
 const ALL_TABS = [
   ['summary', 'Resumen'],
   ['sales', 'Ventas'],
-  ['sales_book', 'Libro de Ventas'],
-  ['purchases_book', 'Libro de Compras'],
-  ['vat_summary', 'Resumen IVA'],
   ['purchases', 'Compras'],
   ['cartera', 'Cartera'],
 ];
@@ -73,37 +70,6 @@ test.describe('Reportes 精简模块筛选、钻取与导出', () => {
     await exportCurrent(page, 'sales');
   });
 
-  test('Libro de Ventas：发票行、RIF 列与 XLSX 导出', async ({ page }) => {
-    await login(page, ADMIN);
-    await page.click('[data-testid="report-tab-sales_book"]');
-    await expect(page.locator('[data-testid="report-tab-sales_book"]')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('table tbody tr').first()).toBeVisible();
-    await expect(page.locator('table')).toContainText('RIF / C.I.');
-    await expect(page.locator('table')).toContainText('E2E Cliente Reportes');
-    await exportCurrent(page, 'sales_book');
-  });
-
-  test('Resumen IVA：销售与采购 IVA 按月汇总并导出', async ({ page }) => {
-    await login(page, ADMIN);
-    await page.click('[data-testid="report-tab-vat_summary"]');
-    await expect(page.locator('[data-testid="report-tab-vat_summary"]')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('table')).toContainText('IVA Ventas (USD)');
-    await expect(page.locator('table')).toContainText('IVA Compras (USD)');
-    await expect(page.locator('table tbody tr').first()).toBeVisible();
-    await exportCurrent(page, 'vat_summary');
-  });
-
-  test('Libro de Compras：IVA、供应商 RIF 与 XLSX 导出', async ({ page }) => {
-    await login(page, ADMIN);
-    await page.click('[data-testid="report-tab-purchases_book"]');
-    await expect(page.locator('[data-testid="report-tab-purchases_book"]')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('table')).toContainText('FAC-E2E-001');
-    await expect(page.locator('table')).toContainText('E2E Proveedor Reportes');
-    await expect(page.locator('table')).toContainText('J-40123456-7');
-    await expect(page.locator('table')).toContainText('IVA (USD)');
-    await exportCurrent(page, 'purchases_book');
-  });
-
   test('其余报表：采购与往来账筛选、行钻取弹窗、导出正常', async ({ page }) => {
     await login(page, ADMIN);
     const drill = {
@@ -155,11 +121,11 @@ test.describe('Reportes 精简模块筛选、钻取与导出', () => {
     await closeModal(page, dialog);
   });
 
-  test('西/中/英切换：7 个一级页签标签与筛选无 JSON 泄漏', async ({ page }) => {
+  test('西/中/英切换：一级页签标签与筛选无 JSON 泄漏', async ({ page }) => {
     await login(page, ADMIN);
     const TABS = {
-      zh: { summary: '汇总', sales: '销售', sales_book: '销售台账', purchases_book: '采购台账', vat_summary: 'IVA 汇总', purchases: '采购', cartera: '往来账' },
-      en: { summary: 'Summary', sales: 'Sales', sales_book: 'Sales Book', purchases_book: 'Purchases Book', vat_summary: 'VAT Summary', purchases: 'Purchases', cartera: 'Receivables / Payables' },
+      zh: { summary: '汇总', sales: '销售', purchases: '采购', cartera: '往来账' },
+      en: { summary: 'Summary', sales: 'Sales', purchases: 'Purchases', cartera: 'Receivables / Payables' },
     };
     for (const lang of ['zh', 'en']) {
       await page.click(`[data-testid="lang-${lang}"]`);

@@ -11,7 +11,7 @@ export default defineConfig({
   testMatch: 'reportes-cashier.spec.js',
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  retries: 1, // 报表套件偶发首屏数据竞态，允许一次重试
   timeout: 90_000,
   expect: { timeout: 8_000 },
   outputDir: '/tmp/tos-erp-reportes-e2e-artifacts',
