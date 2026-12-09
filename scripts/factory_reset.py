@@ -35,7 +35,7 @@ def factory_reset(*, yes: bool = False, keep_files: bool = False, hard: bool = F
             if confirm != "HARD RESET":
                 print("❌ 已取消。")
                 return
-        clear_data(scope="hard", yes=True, purge_files=not keep_files)
+        clear_data(scope="all", yes=True, purge_files=not keep_files)
         print("\n🎉 彻底重置完成：所有应用表已清空（含税控）。")
         print("💡 重启后端后刷新页面，会进入首次 Setup。")
         return
@@ -47,6 +47,13 @@ def factory_reset(*, yes: bool = False, keep_files: bool = False, hard: bool = F
     print(f"Tablas sujetas a limpieza ({len(CLEARABLE_TABLES)}): {', '.join(CLEARABLE_TABLES)}")
     print(f"Tablas fiscales protegidas: {', '.join(sorted(FISCAL_TABLES))}")
     print("También se conservarán las filas conectadas a datos fiscales por claves foráneas.")
+    print(
+        "\n注意：这条路径不是全清。以下会原样保留：\n"
+        "  - 5 张税控表（法定凭证）\n"
+        "  - 所有通过外键连到税控记录的业务行（真票对应的销售单、客户、商品）\n"
+        "  - 配置表 adminuser / staffuser / system_settings / categories / units\n"
+        "要清空全部数据（含税控凭证），用 --hard。"
+    )
     if not yes:
         confirm = input("确认执行请输入大写 'RESET': ")
         if confirm != "RESET":
@@ -64,12 +71,14 @@ if __name__ == "__main__":
     parser.add_argument(
         "--keep-files",
         action="store_true",
-        help="保留 backups/ 和 uploads/，只清数据库。",
+        help="只清数据库，保留 backups/、uploads/ 和 instance/。",
     )
     parser.add_argument(
         "--hard",
+        "--all",
+        dest="hard",
         action="store_true",
-        help="连税控表一起清空并写首次 Setup 标记（开发机/演示机专用）。",
+        help="连税控表一起清空并写首次 Setup 标记（开发机/演示机专用）；--all 是同义词。",
     )
     args = parser.parse_args()
     factory_reset(yes=args.yes, keep_files=args.keep_files, hard=args.hard)

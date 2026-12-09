@@ -103,16 +103,30 @@ def _print_retained_rows(tables: list[str], retained_rows: dict[str, set[object]
         print(f"  {table:<32} {count:>10,}")
 
 
-def _delete_files_in(directory: Path, label: str) -> int:
+def _delete_files_in(directory: Path, label: str, keep: tuple[str, ...] = ()) -> int:
     if not directory.exists():
         return 0
     removed = 0
     for entry in directory.iterdir():
+        if entry.name in keep:
+            continue
         if entry.is_file() or entry.is_symlink():
             entry.unlink(missing_ok=True)
             removed += 1
-    print(f"  {label}: 已删除 {removed} 个文件")
+    kept = [name for name in keep if (directory / name).exists()]
+    suffix = f"（保留 {', '.join(kept)}）" if kept else ""
+    print(f"  {label}: 已删除 {removed} 个文件{suffix}")
     return removed
+
+
+def _print_browser_state_hint() -> None:
+    """脚本只能清服务端；浏览器里的身份与离线队列必须由客户端自己处理。"""
+    print("\n⚠️  浏览器本地数据未清理（脚本无法触及）：")
+    print("  - localStorage: install_id / device_id / 终端号 / 语言 / 登录令牌")
+    print("  - IndexedDB: 离线开单队列 pending_orders、商品缓存 cached_parts")
+    print("  后果：清库后旧 device_id 在服务端已不存在，设备会显示未绑定；")
+    print("        离线队列会继续往空库里推送旧单据。请在每台收银机上手动清理，")
+    print("        或等桌面壳启动时按 install_id 重建设备身份。")
 
 
 def _truncate_everything(session: Session) -> None:
@@ -138,16 +152,19 @@ def _write_setup_marker() -> Path:
 
 
 def clear_data(*, scope: str, yes: bool, purge_files: bool = False) -> bool:
-    """Clear business / dev / factory / hard data. Returns True when data was changed.
+    """Clear business / dev / factory / hard(all) data. Returns True when data was changed.
 
     ``dev`` 是开发机专用：清空全部业务表 + 税控表，但保留
     adminuser / staffuser / system_settings / categories / units。
     这样既能清掉 Mock 红字票，又不用重新跑首次 Setup。
+    ``all`` 是 ``hard`` 的同义词，用“全清”这个名字避免误解。
     """
+    if scope == "all":
+        scope = "hard"
     if scope not in {"business", "dev", "factory", "hard"}:
         raise ValueError(f"scope inválido: {scope}")
     if purge_files and scope not in {"factory", "hard"}:
-        raise ValueError("--purge-files sólo se permite con --scope factory|hard")
+        raise ValueError("--purge-files sólo se permite con --scope factory|hard|all")
 
     if scope == "hard":
         tables = sorted(set(CLEARABLE_TABLES) | set(FISCAL_TABLES))
@@ -159,12 +176,20 @@ def clear_data(*, scope: str, yes: bool, purge_files: bool = False) -> bool:
     print(f"清理范围：{scope}（{len(tables)} 张表）")
     for table in tables:
         print(f"  - {table}")
+    if scope == "factory":
+        print(
+            "\n注意：factory 不是全清。以下内容会保留：\n"
+            f"  - 税控表（{len(FISCAL_TABLES)} 张）：" + ", ".join(sorted(FISCAL_TABLES)) + "\n"
+            "  - 任何通过外键连到税控记录的业务行\n"
+            f"  - 配置表（{len(CONFIG_TABLES)} 张）：" + ", ".join(sorted(CONFIG_TABLES)) + "\n"
+            "要真正清空全部数据，请用 scope=all（等价 hard）。"
+        )
     with Session(engine) as session:
         if scope == "hard":
             if not yes:
                 _print_counts(session, tables, "当前计数（DRY-RUN，未修改任何数据）")
                 print(
-                    "\nDRY-RUN：hard 会删除全部数据，包括税控文档。"
+                    "\nDRY-RUN：hard/all 会删除全部数据，包括税控文档。"
                     "添加 --yes 才会执行。"
                 )
                 return False
@@ -207,6 +232,15 @@ def clear_data(*, scope: str, yes: bool, purge_files: bool = False) -> bool:
         print("物理文件：")
         _delete_files_in(Path(BACKUP_DIR), "backups")
         _delete_files_in(PROJECT_ROOT / "uploads", "uploads")
+        # instance/ 里的 setup_required 决定下次启动是否走首次 Setup，
+        # 必须保留，否则刚写出的标记会被自己删掉。
+        _delete_files_in(
+            PROJECT_ROOT / "instance",
+            "instance",
+            keep=("setup_required",),
+        )
+    print("数据已完成清理，但浏览器侧的设备身份与离线队列仍在。")
+    _print_browser_state_hint()
     return True
 
 
@@ -299,21 +333,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     clear.add_argument(
         "--scope",
-        choices=("business", "dev", "factory", "hard"),
+        choices=("business", "dev", "factory", "hard", "all"),
         default="business",
         help=(
             "business 保留 admin/staff/settings/categories/units 和税控数据；"
             "dev 删除业务 + 税控数据，保留 admin/staff/settings/categories/units"
             "（Mac 开发机推荐）；"
-            "factory 保留与税控数据关联的行；"
-            "hard 删除全部数据（含税控文档和配置）并写入首次 Setup 标记；"
+            "factory 保留税控表、与税控关联的业务行和配置表（不是全清）；"
+            "hard / all 删除全部数据（含税控文档和配置）并写入首次 Setup 标记；"
             "仅用于开发机或演示机。"
         ),
     )
     clear.add_argument(
         "--purge-files",
         action="store_true",
-        help="仅 scope=factory|hard：删除 backups/ 和 uploads/。",
+        help="仅 scope=factory|hard|all：删除 backups/、uploads/ 和 instance/（保留 setup_required）。",
     )
     clear.add_argument("--yes", action="store_true", help="实际执行清理。")
 
