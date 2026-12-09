@@ -79,3 +79,67 @@ test('Mayor：保留改价输入和 Tarifa 列', async ({ page, request }) => {
   await expect(table.locator('thead')).toContainText('Tarifa', { timeout: 8000 })
   await expect(table.locator('tbody input[type="number"]')).toHaveCount(2)
 })
+
+async function createHeld(request, headers, { saleMode, clientName }) {
+  const res = await request.post(`${API_BASE}/api/held-orders`, {
+    headers,
+    data: {
+      client_name: clientName,
+      payment_method: 'Pago_Mixto',
+      sale_mode: saleMode,
+      sales_channel: saleMode,
+      items: [{
+        oem: OEM,
+        name: 'TEST PART',
+        brand: 'GENERAL',
+        quantity: 1,
+        price: '77.00',
+        unit_code: 'base',
+      }],
+    },
+  })
+  expect(res.ok(), await res.text()).toBeTruthy()
+  const body = await res.json()
+  return body.held_order.id
+}
+
+test('挂单池：Detal 与 Mayor 互不可见、互不可取', async ({ page, request }) => {
+  await login(page)
+  const auth = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'))
+  const headers = { Authorization: `Bearer ${auth}` }
+  await bindCurrentDevice(request, headers)
+
+  const stamp = Date.now()
+  const detalName = `E2E Detal ${stamp}`
+  const mayorName = `E2E Mayor ${stamp}`
+  let detalId
+  let mayorId
+  try {
+    detalId = await createHeld(request, headers, { saleMode: 'detal', clientName: detalName })
+    mayorId = await createHeld(request, headers, { saleMode: 'mayor', clientName: mayorName })
+
+    const detalRequest = page.waitForRequest(
+      (req) => req.url().includes('/api/held-orders') && req.url().includes('sale_mode=detal'),
+    )
+    await page.locator('[data-testid="nav-pos"]').click()
+    await detalRequest
+    await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
+    await page.keyboard.press('F8')
+    await expect(page.getByText(detalName)).toBeVisible()
+    await expect(page.getByText(mayorName)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    const mayorRequest = page.waitForRequest(
+      (req) => req.url().includes('/api/held-orders') && req.url().includes('sale_mode=mayor'),
+    )
+    await page.getByTestId('pos-mode-switch').locator('button').filter({ hasText: 'Mayor' }).click()
+    await mayorRequest
+    await page.keyboard.press('F8')
+    await expect(page.getByText(mayorName)).toBeVisible()
+    await expect(page.getByText(detalName)).toHaveCount(0)
+  } finally {
+    for (const id of [detalId, mayorId]) {
+      if (id) await request.delete(`${API_BASE}/api/held-orders/${id}`, { headers })
+    }
+  }
+})

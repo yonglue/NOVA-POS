@@ -100,8 +100,8 @@ const fetchHoldList = async () => {
     return;
   }
   try {
-    // 全店一个挂单池：Mayor 也能看到并取回 Detal / Facturación 的挂单。
-    const res = await apiFetch('/api/held-orders');
+    // Mayor 只取回 Mayor 挂单，Detal / Facturación 的挂单不跨模式混用。
+    const res = await apiFetch('/api/held-orders?sale_mode=mayor');
     holdList.value = res.ok ? await res.json() : [];
   } catch (e) {
     holdList.value = [];

@@ -45,11 +45,17 @@ const hasPackaging = computed(() => Number(packQty.value) > 1);
 const stockQty = computed(() => Number(props.part?.stock) || 0);
 const minStockQty = computed(() => Number(props.part?.min_stock) || 0);
 
+// 详情页只展示真实录入的档位价；Mayor 档为 0 时不再回退成 Precio regular，
+// 而是显示 — 和“使用标价”，避免把零档位误读成已单独定价。
+const positivePrice = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
 const priceRows = computed(() => [
-  { label: "Precio regular", value: props.part?.price, margin: grossMarginPct(props.part?.price, props.part?.cost_price) },
-  { label: "Precio Mayor 1", value: props.part?.mayorista_price || props.part?.price, margin: grossMarginPct(props.part?.mayorista_price || props.part?.price, props.part?.cost_price) },
-  { label: "Precio Mayor 2", value: props.part?.taller_price || props.part?.price, margin: grossMarginPct(props.part?.taller_price || props.part?.price, props.part?.cost_price) },
-  { label: "Precio Mayor 3", value: props.part?.mayor3_price || props.part?.price, margin: grossMarginPct(props.part?.mayor3_price || props.part?.price, props.part?.cost_price) },
+  { label: "Precio regular", value: positivePrice(props.part?.price), margin: grossMarginPct(props.part?.price, props.part?.cost_price), emptyHint: null },
+  { label: "Precio Mayor 1", value: positivePrice(props.part?.mayorista_price), margin: grossMarginPct(props.part?.mayorista_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
+  { label: "Precio Mayor 2", value: positivePrice(props.part?.taller_price), margin: grossMarginPct(props.part?.taller_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
+  { label: "Precio Mayor 3", value: positivePrice(props.part?.mayor3_price), margin: grossMarginPct(props.part?.mayor3_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
 ]);
 
 const parseImages = (imageUrlStr) => {
@@ -68,11 +74,11 @@ const images = computed(() => parseImages(props.part?.image_url));
 </script>
 
 <template>
-  <div class="product-form-draft grid grid-cols-1 items-stretch gap-2.5 xl:grid-cols-12">
+  <div class="product-form-draft grid grid-cols-1 items-stretch gap-[var(--part-form-gap)] xl:grid-cols-12">
     <!-- Identificación -->
     <section class="min-w-0 xl:col-span-6" data-testid="part-card-identificacion">
-      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-3.5">
-        <div class="mb-2.5 flex items-center gap-2.5">
+      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="mb-[var(--part-card-header-gap)] flex items-center gap-2.5">
           <Tag :size="15" class="shrink-0 text-muted" />
           <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Identificación') }}</span>
           <span class="h-px flex-1 bg-line"></span>
@@ -115,8 +121,8 @@ const images = computed(() => parseImages(props.part?.image_url));
 
     <!-- Precios -->
     <section class="min-w-0 xl:col-span-6" data-testid="part-card-precios">
-      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-3.5">
-        <div class="mb-2.5 flex items-center gap-2.5">
+      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="mb-[var(--part-card-header-gap)] flex items-center gap-2.5">
           <DollarSign :size="15" class="shrink-0 text-muted" />
           <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Precios') }}</span>
           <span class="h-px flex-1 bg-line"></span>
@@ -132,10 +138,13 @@ const images = computed(() => parseImages(props.part?.image_url));
           <div v-for="row in priceRows" :key="row.label" class="col-span-1">
             <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv(row.label) }}</p>
             <div class="flex h-[34px] items-center justify-between gap-2 rounded-lg border border-line bg-surface-muted px-3">
-              <span class="font-mono text-xs font-bold" :class="Number(row.value) > 0 ? 'text-primary' : 'text-muted'">
-                {{ Number(row.value) > 0 ? formatMoney(row.value) : '—' }}
+              <span class="font-mono text-xs font-bold" :class="row.value ? 'text-primary' : 'text-muted'">
+                {{ row.value ? formatMoney(row.value) : '—' }}
               </span>
-              <span v-if="showProfit" class="shrink-0 font-mono text-[10px] font-bold" :class="row.margin == null || row.margin < 0 ? 'text-danger' : 'text-muted'">
+              <span v-if="row.emptyHint && !row.value" data-testid="part-price-empty-hint" class="shrink-0 text-[10px] font-semibold text-muted">
+                {{ $tv(row.emptyHint) }}
+              </span>
+              <span v-else-if="showProfit && row.value" class="shrink-0 font-mono text-[10px] font-bold" :class="row.margin == null || row.margin < 0 ? 'text-danger' : 'text-muted'">
                 {{ formatGrossMarginPct(row.margin) }}
               </span>
             </div>
@@ -146,8 +155,8 @@ const images = computed(() => parseImages(props.part?.image_url));
 
     <!-- Inventario y empaque -->
     <section class="min-w-0 xl:col-span-12" data-testid="part-card-inventario">
-      <div class="rounded-xl border border-line bg-surface-raised p-3.5">
-        <div class="mb-2.5 flex items-center gap-2.5">
+      <div class="rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="mb-[var(--part-card-header-gap)] flex items-center gap-2.5">
           <Warehouse :size="15" class="shrink-0 text-muted" />
           <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Inventario y empaque') }}</span>
           <span class="h-px flex-1 bg-line"></span>
@@ -197,8 +206,8 @@ const images = computed(() => parseImages(props.part?.image_url));
     </section>
 
     <!-- Imágenes -->
-    <section class="xl:col-span-12">
-      <div class="rounded-xl border border-line bg-surface-raised p-3.5">
+    <section class="xl:col-span-12" data-testid="part-card-imagenes">
+      <div class="rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
         <div class="grid gap-3 xl:grid-cols-[200px_minmax(0,1fr)] xl:items-center">
           <div class="flex items-center gap-2.5">
             <ImagePlus :size="15" class="shrink-0 text-muted" />
@@ -212,13 +221,13 @@ const images = computed(() => parseImages(props.part?.image_url));
               v-for="(img, idx) in images"
               :key="idx"
               type="button"
-              class="h-[64px] w-full overflow-hidden rounded-lg border border-line bg-surface-muted transition-transform hover:scale-[1.02]"
+              class="h-[var(--part-image-h)] w-full overflow-hidden rounded-lg border border-line bg-surface-muted transition-transform hover:scale-[1.02]"
               @click="emit('open-gallery', images, idx)"
             >
               <img :src="img.startsWith('http') ? img : apiUrl(img)" :alt="$tv('Imagen del producto')" class="h-full w-full object-cover" />
             </button>
           </div>
-          <div v-else class="flex h-[64px] items-center justify-center rounded-lg border border-dashed border-line bg-surface-muted/40 text-xs text-muted">
+          <div v-else class="flex h-[var(--part-image-h)] items-center justify-center rounded-lg border border-dashed border-line bg-surface-muted/40 text-xs text-muted">
             {{ t.inventory.noImage }}
           </div>
         </div>

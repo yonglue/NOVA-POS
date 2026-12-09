@@ -186,11 +186,11 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
 </script>
 
 <template>
-  <div class="product-form-draft grid grid-cols-1 items-stretch gap-2.5 xl:grid-cols-12">
+  <div class="product-form-draft grid grid-cols-1 items-stretch gap-[var(--part-form-gap)] xl:grid-cols-12">
     <!-- Identificación -->
     <section class="min-w-0 xl:col-span-6" data-testid="part-card-identificacion">
-      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-3.5">
-        <div class="mb-2.5 flex items-center gap-2.5">
+      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="mb-[var(--part-card-header-gap)] flex items-center gap-2.5">
           <Tag :size="15" class="shrink-0 text-muted" />
           <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Identificación') }}</span>
           <span class="h-px flex-1 bg-line"></span>
@@ -241,8 +241,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
 
     <!-- Precios -->
     <section class="min-w-0 xl:col-span-6" data-testid="part-card-precios">
-      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-3.5">
-        <div class="mb-2.5 flex items-center gap-2.5">
+      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="mb-[var(--part-card-header-gap)] flex items-center gap-2.5">
           <DollarSign :size="15" class="shrink-0 text-muted" />
           <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Precios') }}</span>
           <span class="h-px flex-1 bg-line"></span>
@@ -298,8 +298,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
 
     <!-- Inventario y empaque -->
     <section class="min-w-0 xl:col-span-12" data-testid="part-card-inventario">
-      <div class="rounded-xl border border-line bg-surface-raised p-3.5">
-        <div class="mb-2.5 flex items-center gap-2.5">
+      <div class="rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="mb-[var(--part-card-header-gap)] flex items-center gap-2.5">
           <Warehouse :size="15" class="shrink-0 text-muted" />
           <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Inventario y empaque') }}</span>
           <span class="h-px flex-1 bg-line"></span>
@@ -420,8 +420,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
     </section>
 
     <!-- Imágenes -->
-    <section class="xl:col-span-12">
-      <div class="rounded-xl border border-line bg-surface-raised p-3.5">
+    <section class="xl:col-span-12" data-testid="part-card-imagenes">
+      <div class="rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
         <div class="grid gap-3 xl:grid-cols-[200px_minmax(0,1fr)] xl:items-center">
           <div class="flex items-center gap-2.5">
             <ImagePlus :size="15" class="shrink-0 text-muted" />
@@ -434,7 +434,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             <div
               v-for="(img, idx) in existingImages"
               :key="'old-' + idx"
-              class="group relative h-[64px] w-full overflow-hidden rounded-lg border border-line bg-surface-muted"
+              class="group relative h-[var(--part-image-h)] w-full overflow-hidden rounded-lg border border-line bg-surface-muted"
             >
               <img :src="apiUrl(img)" :alt="$tv('Imagen') + ' ' + (idx + 1)" class="h-full w-full object-cover" />
               <button
@@ -450,7 +450,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             <div
               v-for="(src, idx) in newPreviews"
               :key="'new-' + idx"
-              class="relative h-[64px] w-full overflow-hidden rounded-lg border border-accent/50 bg-surface-muted"
+              class="relative h-[var(--part-image-h)] w-full overflow-hidden rounded-lg border border-accent/50 bg-surface-muted"
             >
               <img :src="src" :alt="$tv('Nueva imagen') + ' ' + (idx + 1)" class="h-full w-full object-cover" />
               <button
@@ -467,7 +467,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             <label
               v-for="i in emptySlots"
               :key="'empty-' + i"
-              class="flex h-[64px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line text-muted/60 transition-colors hover:border-accent hover:bg-accent/5 hover:text-accent"
+              class="flex h-[var(--part-image-h)] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line text-muted/60 transition-colors hover:border-accent hover:bg-accent/5 hover:text-accent"
             >
               <ImagePlus :size="16" />
               <span v-if="i === 1" class="text-[10px] font-bold">{{ $tv('Añadir') }}</span>

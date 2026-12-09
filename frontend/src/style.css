@@ -105,6 +105,25 @@
   --color-info: #38bdf8;
 }
 
+/* 商品四卡表单：默认密度与低高度窗口的弹性密度。
+   1366×768 等低高度屏幕上压缩卡片内边距、区块间距和图片高度，
+   让图片区落在固定底栏之上，不靠遮住内容来“适配”。 */
+.product-form-draft {
+  --part-card-pad: 0.875rem;
+  --part-card-header-gap: 0.625rem;
+  --part-form-gap: 0.625rem;
+  --part-image-h: 4rem;
+}
+
+@media (max-height: 820px) {
+  .product-form-draft {
+    --part-card-pad: 0.625rem;
+    --part-card-header-gap: 0.5rem;
+    --part-form-gap: 0.5rem;
+    --part-image-h: 3rem;
+  }
+}
+
 /* ==========================================================================
    2. 基础层：页面底色、滚动条、表单与表格的密度基线
    --------------------------------------------------------------------------

@@ -976,9 +976,12 @@ def get_held_orders(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:hold"))
 ):
-    # 全店共享一个挂单池：Detal / Mayor / Facturación 互相可见、可取。
-    # sale_mode 参数保留只为兼容旧客户端，不再参与过滤。
-    stmt = select(HeldOrder).order_by(HeldOrder.id.desc())
+    # Detal / Mayor 各自独立挂单池；sale_mode 传了就按来源隔离，
+    # 不传时保留旧客户端“全店可见”的兼容行为。
+    stmt = select(HeldOrder)
+    if sale_mode:
+        stmt = stmt.where(HeldOrder.sale_mode == sale_mode)
+    stmt = stmt.order_by(HeldOrder.id.desc())
     return session.exec(stmt).all()
 
 
@@ -1011,6 +1014,8 @@ def create_held_order(
             # 审计批次5 W3：挂单必须保留销售单位与换算数量快照，
             # 取回结账才不丢包装换算（箱装线少扣库存）与税额口径。
             "unit_code": item.unit_code,
+            # 同模式取回时保留手选档位；不同模式已由 sale_mode 隔离。
+            "price_tier": item.price_tier,
             "base_quantity": float(item.base_quantity) if item.base_quantity is not None else None,
             "base_unit_allows_decimal": bool(
                 unit_decimal_map.get(

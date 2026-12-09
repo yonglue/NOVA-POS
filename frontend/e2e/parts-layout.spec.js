@@ -41,6 +41,7 @@ test('商品详情：四卡 50/50、固定底部操作、标签弹窗只退最�
   await expect(inventory).toHaveCSS('grid-column', 'span 12 / span 12')
 
   await expect(page.getByTestId('part-internal-code-title')).toBeVisible()
+  await expect(page.getByTestId('part-price-empty-hint')).toHaveCount(3)
   await expect(page.getByTestId('part-edit-btn')).toBeVisible()
   await expect(page.getByTestId('part-label-btn')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Nuevo movimiento' })).toHaveCount(0)
@@ -75,4 +76,25 @@ test('商品编辑：四档价格显示销售毛利率，库存三列等宽', as
     widths.push(box.width)
   }
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1)
+})
+
+
+test('1366x768：编辑弹窗图片区完整露出，固定底栏不遮挡', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await login(page)
+  await page.locator('[data-testid="nav-parts"]').click()
+  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.waitForTimeout(400)
+  await page.locator(`[data-testid="part-row-${OEM}"]`).first().click()
+  await page.getByTestId('part-edit-btn').click()
+
+  const imageCard = page.getByTestId('part-card-imagenes')
+  const save = page.getByTestId('part-save-btn')
+  await expect(imageCard).toBeVisible()
+  await expect(save).toBeVisible()
+  await expect.poll(async () => {
+    const image = await imageCard.boundingBox()
+    const footer = await save.boundingBox()
+    return footer.y - (image.y + image.height)
+  }).toBeGreaterThanOrEqual(0)
 })

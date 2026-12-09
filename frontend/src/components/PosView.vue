@@ -1376,8 +1376,9 @@ const fetchHeldOrders = async () => {
     return;
   }
   try {
-    // 全店一个挂单池：不再按当前 sale_mode 过滤；列表自己标明来源。
-    const res = await apiFetch("/api/held-orders");
+    // Detal / Mayor 各自独立挂单池，避免把另一模式的挂单取回后按错价格结算。
+    const mode = props.mode === "mayor" ? "mayor" : "detal";
+    const res = await apiFetch(`/api/held-orders?sale_mode=${mode}`);
     if (res.ok) heldOrders.value = await res.json();
   } catch (e) {
     console.error(e);
