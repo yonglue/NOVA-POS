@@ -1,6 +1,6 @@
 // frontend/e2e/offline-indicator.spec.js
 // 验证 header 上的离线队列指示器：塞 2 单到 IndexedDB → 指示器显示"待同步 2"
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS

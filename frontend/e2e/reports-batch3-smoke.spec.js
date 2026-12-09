@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 /**
  * 第 3 批冒烟：报表（T1/T3/T5/T6）与分段控件两端渐变。

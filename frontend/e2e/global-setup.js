@@ -1,4 +1,10 @@
 
+import fs from 'node:fs'
+import path from 'node:path'
+
+// 固定安装实例：同一 E2E 库反复跑时始终复用同一台测试设备。
+const E2E_INSTALL_ID = 'inst-e2e-main-000000000001'
+
 const fetchWithTimeout = async (url, options = {}, timeout = 5000) => {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeout);
@@ -46,6 +52,52 @@ if (!ADMIN_PASS) throw new Error('❌ 缺少环境变量 PW_ADMIN_PASS，拒绝�
   const { access_token: token } = await loginRes.json()
   if (!token) throw new Error('[GlobalSetup] 登录成功但没拿到 token')
   console.log('[GlobalSetup] admin 登录成功')
+
+  // 2b. 绑定一台固定的 E2E 设备。
+  // 浏览器每次清 localStorage 后都会用同一个 install_id 重新注册；
+  // 这里先把它绑定好，fixture 再把 device_id 注入每个页面，避免所有
+  // POS/收款写请求 403 DEVICE_NOT_BOUND。
+  const deviceFile = process.env.PW_E2E_DEVICE_FILE
+  if (!deviceFile) throw new Error('[GlobalSetup] 缺少 PW_E2E_DEVICE_FILE')
+  const enrollRes = await fetch(`${API_BASE}/api/pos/device/enroll`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      install_id: E2E_INSTALL_ID,
+      hostname: 'Playwright E2E',
+      os_name: 'Linux',
+      app_version: 'e2e',
+    }),
+  })
+  if (!enrollRes.ok) {
+    throw new Error(`[GlobalSetup] 设备注册失败 HTTP ${enrollRes.status}: ${await enrollRes.text()}`)
+  }
+  const enrolledDevice = await enrollRes.json()
+  const registerCode = `caja-e2e-${enrolledDevice.device_id.slice(-6).toLowerCase()}`
+  const bindRes = await fetch(
+    `${API_BASE}/api/pos/devices/${encodeURIComponent(enrolledDevice.device_id)}/bind`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ register_code: registerCode }),
+    },
+  )
+  if (!bindRes.ok) {
+    throw new Error(`[GlobalSetup] 设备绑定失败 HTTP ${bindRes.status}: ${await bindRes.text()}`)
+  }
+  fs.mkdirSync(path.dirname(deviceFile), { recursive: true })
+  fs.writeFileSync(
+    deviceFile,
+    JSON.stringify({
+      install_id: E2E_INSTALL_ID,
+      device_id: enrolledDevice.device_id,
+      register_code: registerCode,
+    }),
+  )
+  console.log(`[GlobalSetup] E2E 设备已绑定 #${enrolledDevice.device_id} → ${registerCode}`)
 
   // 3. 4.12.0 起所有收银写操作都要求本班次已点钞开班；
   // E2E 直接调接口开一个 0 备用金班次，避免每个 POS 用例各自点开班。

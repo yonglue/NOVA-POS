@@ -1,5 +1,5 @@
 // frontend/e2e/pos-offline-search.spec.js
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS

@@ -1,5 +1,5 @@
 // 商品详情四卡布局 + 固定底部操作 + 毛利率内嵌的回归。
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
@@ -25,10 +25,12 @@ async function openPosWithOneLine(page) {
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
 }
 
-test('F4 把焦点放到本行单价输入', async ({ page }) => {
+test('Detal 单价只读，F4 不会出现改价输入', async ({ page }) => {
   await openPosWithOneLine(page)
+  // P3 简化后 Detal 只有 Normal 价，单价列不可编辑；F4 是 Mayor 的改价键。
+  await expect(page.locator('[data-testid="cart-table"] tbody tr input[step="0.01"]')).toHaveCount(0)
   await page.keyboard.press('F4')
-  await expect(page.locator('[data-testid="cart-table"] tbody tr input[step="0.01"]').first()).toBeFocused()
+  await expect(page.locator('[data-testid="cart-table"] tbody tr input[step="0.01"]')).toHaveCount(0)
 })
 
 test('F8 有货挂单、空车打开挂单池', async ({ page }) => {
@@ -312,10 +314,11 @@ test('F8 空车必开挂单池窗口（含空态）', async ({ page }) => {
 test('快捷键提示常驻可见，不依赖鼠标悬停', async ({ page }) => {
   await openPosWithOneLine(page)
   const keycap = (k) => page.locator('.pos-keycap').filter({ hasText: new RegExp(`^${k}$`) })
-  // 外层：挂单/取单 F8、历史 F6、帮助 F1、客户 F3、单价列头 F4（逾期 F7 只在 Mayor）
-  for (const k of ['F8', 'F6', 'F1', 'F3', 'F4']) {
+  // 外层：挂单/取单 F8、历史 F6、帮助 F1、客户 F3；F4 改价和 F7 逾期只在 Mayor。
+  for (const k of ['F8', 'F6', 'F1', 'F3']) {
     await expect(keycap(k).first()).toBeVisible()
   }
+  await expect(keycap('F4')).toHaveCount(0)
   await page.keyboard.press('F9')
   await expect(page.locator('[data-testid="pay-reference"]')).toBeVisible()
   // 面板：渠道 F1~F4、币种 F5、折扣 F6、参考号 F8

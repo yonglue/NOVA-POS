@@ -1,5 +1,5 @@
 // 小数库存 UI 回归：Litro 单位允许小数，商品表单/详情/列表都按 3 位小数展示与保存。
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin';
 const PASSWORD = process.env.PW_ADMIN_PASS;

@@ -1,7 +1,7 @@
 // frontend/e2e/parts-edit.spec.js
 // 验证 PartsView 的编辑抽屉：销售毛利率显示、保存后回到 read 视图。
 // 覆盖 PartEditForm 的双向绑定与 savePart。
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS

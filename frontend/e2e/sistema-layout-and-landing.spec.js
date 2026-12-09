@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { FULL_ACCESS_PERMISSION_KEYS } from '../src/utils/staffPermissions.js';
 
 const ADMIN_USER = process.env.PW_ADMIN_USER || 'admin';

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const PASSWORD = process.env.PW_ADMIN_PASS
 const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8011'

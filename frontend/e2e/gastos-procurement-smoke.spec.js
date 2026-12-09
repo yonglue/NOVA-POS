@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 /**
  * 第 2 批 C/D 冒烟：Gastos 的 X1–X8 与采购页 P1–P4 是否有运行时错误。
