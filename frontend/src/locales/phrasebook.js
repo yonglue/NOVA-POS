@@ -3608,4 +3608,13 @@ Object.assign(PHRASEBOOK, {
   "Cierre y vuelva a abrir NOVA POS para registrarlo de nuevo.": { zh: "请关闭并重新打开 NOVA POS 重新注册。", en: "Close and reopen NOVA POS to register it again." },
   "¿Liberar esta caja? El equipo quedará pendiente.": { zh: "释放这个收银台？设备会回到待绑定。", en: "Release this register? The device will be pending." },
   "¿Deshabilitar este equipo? No podrá operar hasta volver a vincularlo.": { zh: "停用这台设备？重新绑定前不能操作。", en: "Disable this device? It cannot operate until rebound." },
+
+  "Archivados": { zh: "已归档", en: "Archived" },
+  "Productos archivados": { zh: "已归档商品", en: "Archived products" },
+  "Los productos archivados no aparecen en el catálogo ni en el POS. Restaurar no borra su historial.": { zh: "已归档商品不会出现在商品目录和收银台；恢复不会删除历史记录。", en: "Archived products do not appear in the catalog or POS. Restoring does not delete their history." },
+  "No hay productos archivados.": { zh: "没有已归档商品。", en: "No archived products." },
+  "Restaurando...": { zh: "恢复中...", en: "Restoring..." },
+  "Producto restaurado": { zh: "商品已恢复", en: "Product restored" },
+  "No se pudo restaurar el producto": { zh: "无法恢复商品", en: "Could not restore the product" },
+  "No se pudo cargar la lista de archivados": { zh: "无法加载已归档列表", en: "Could not load the archived list" },
 });

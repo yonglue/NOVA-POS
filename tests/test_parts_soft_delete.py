@@ -112,3 +112,39 @@ def test_archived_product_excluded_from_inventory_value(
     assert paginated["total"] == 0
     assert paginated["stats"]["total_skus"] == 0
     assert paginated["stats"]["total_value"] == 0.0
+
+
+def test_archived_list_and_restore(client: TestClient, session: Session):
+    """归档商品不再混在主列表，但能在“已归档”里找到并恢复。"""
+    archived = Product(
+        oem="ARCH-RESTORE-1",
+        name="可恢复商品",
+        brand="GENERAL",
+        stock=0,
+        cost_price=3.0,
+        price=9.0,
+        is_active=False,
+    )
+    session.add(archived)
+    session.commit()
+    session.refresh(archived)
+
+    rows = client.get("/api/parts/archived").json()
+    assert any(row["id"] == archived.id for row in rows)
+    assert all(row["id"] != archived.id for row in client.get("/api/parts").json())
+
+    res = client.post(f"/api/parts/{archived.id}/restore")
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "restored"
+
+    session.expire_all()
+    restored = session.get(Product, archived.id)
+    assert restored is not None
+    assert restored.is_active is True
+    assert all(row["id"] != archived.id for row in client.get("/api/parts/archived").json())
+    assert any(row["id"] == archived.id for row in client.get("/api/parts").json())
+
+    # 再恢复一次是幂等的，不报错也不重复写
+    again = client.post(f"/api/parts/{archived.id}/restore")
+    assert again.status_code == 200, again.text
+    assert again.json()["status"] == "active"

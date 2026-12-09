@@ -71,6 +71,16 @@
           {{ tExt.exportData }}
         </AppButton>
 
+        <AppButton
+          v-if="hasPermission('parts:manage')"
+          variant="secondary"
+          size="md"
+          :icon="Archive"
+          @click="openArchived"
+        >
+          {{ $tv("Archivados") }}
+        </AppButton>
+
         <div class="w-px h-6 bg-line mx-1"></div>
 
         <AppButton
@@ -328,6 +338,66 @@
       @confirm="executePendingAction"
     />
 
+    <!-- 已归档商品：默认列表不混入，管理员可查看并恢复 -->
+    <BaseModal
+      :visible="archivedVisible"
+      :title="$tv('Productos archivados')"
+      size="3xl"
+      body-class="p-0"
+      @update:visible="(value) => { if (!value) archivedVisible = false }"
+    >
+      <div class="border-b border-line/60 px-6 py-4">
+        <p class="text-sm text-secondary">
+          {{ $tv("Los productos archivados no aparecen en el catálogo ni en el POS. Restaurar no borra su historial.") }}
+        </p>
+      </div>
+      <div v-if="archivedLoading" class="p-10 text-center text-sm text-muted">
+        {{ $tv("Cargando...") }}
+      </div>
+      <div v-else-if="!archivedParts.length" class="p-10 text-center text-sm text-muted">
+        {{ $tv("No hay productos archivados.") }}
+      </div>
+      <div v-else class="max-h-[60vh] overflow-auto">
+        <table class="w-full min-w-[680px] text-left text-sm">
+          <thead class="sticky top-0 border-b border-line/60 bg-surface-raised text-[10px] uppercase tracking-wider text-muted">
+            <tr>
+              <th class="px-5 py-3 font-bold">OEM</th>
+              <th class="px-5 py-3 font-bold">{{ $tv("Producto") }}</th>
+              <th class="px-5 py-3 text-right font-bold">{{ $tv("Precio") }}</th>
+              <th class="px-5 py-3 text-right font-bold">{{ $tv("Stock") }}</th>
+              <th class="px-5 py-3 text-right font-bold">{{ $tv("Acciones") }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line/50">
+            <tr v-for="row in archivedParts" :key="row.id">
+              <td class="px-5 py-3 font-mono font-bold text-primary">{{ row.oem }}</td>
+              <td class="px-5 py-3 text-primary">{{ row.name }}</td>
+              <td class="px-5 py-3 text-right font-mono text-accent">{{ formatMoney(row.price) }}</td>
+              <td class="px-5 py-3 text-right font-mono">{{ row.stock }}</td>
+              <td class="px-5 py-3 text-right">
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  :icon="RotateCcw"
+                  :disabled="restoringId === row.id"
+                  @click="restoreArchived(row)"
+                >
+                  {{ restoringId === row.id ? $tv("Restaurando...") : $tv("Restaurar") }}
+                </AppButton>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <template #footer>
+        <div class="flex justify-end">
+          <AppButton variant="secondary" size="md" @click="archivedVisible = false">
+            {{ $tv("Cerrar") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
     <ExportDialog
       :visible="exportDialogVisible"
       :default-lang="exportLang"
@@ -369,7 +439,7 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, ArrowLeftRight } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, ArrowLeftRight, Archive, RotateCcw } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -397,6 +467,46 @@ const exportScopeOptions = computed(() => [
 const openExportDialog = () => {
   exportDialogVisible.value = true;
 };
+const loadArchived = async () => {
+  archivedLoading.value = true;
+  try {
+    const res = await apiFetch("/api/parts/archived");
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    archivedParts.value = Array.isArray(data) ? data : [];
+  } catch (e) {
+    showToast(localize("No se pudo cargar la lista de archivados"), "error");
+  } finally {
+    archivedLoading.value = false;
+  }
+};
+
+const openArchived = async () => {
+  archivedVisible.value = true;
+  await loadArchived();
+};
+
+const restoreArchived = async (row) => {
+  restoringId.value = row.id;
+  try {
+    const res = await apiFetch(`/api/parts/${row.id}/restore`, { method: "POST" });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    archivedParts.value = archivedParts.value.filter((item) => item.id !== row.id);
+    showToast(localize("Producto restaurado"), "success");
+    emit("refresh-data");
+  } catch (e) {
+    showToast(localize("No se pudo restaurar el producto"), "error");
+  } finally {
+    restoringId.value = null;
+  }
+};
+
 const handleExportConfirm = ({ lang, format, scope }) => {
   exportDialogVisible.value = false;
   if (scope === "low") {
@@ -606,6 +716,10 @@ const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.oem });
 const isPartActive = (row) =>
   detailDrawerVisible.value && editingPart.value?.id === row.id;
 const fieldErrors = ref({ oem: "", name: "", price: "" });
+const archivedVisible = ref(false);
+const archivedLoading = ref(false);
+const archivedParts = ref([]);
+const restoringId = ref(null);
 const editFiles = ref([]);
 const editPreviews = ref([]);      // 新增图片的本地预览 URL
 const keptImages = ref([]);        // 编辑时保留的旧图路径

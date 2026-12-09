@@ -737,6 +737,48 @@ def delete_part(
     return {"status": "deleted", "message": "商品已彻底删除"}
 
 
+@router.get("/api/parts/archived")
+def get_archived_parts(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    """主数据「已归档」视图：默认列表不混入归档商品，管理员可单独查看。"""
+    products = session.exec(
+        select(Product)
+        .where(Product.is_active == False)  # noqa: E712
+        .order_by(Product.id.desc())
+    ).all()
+    return serialize_products(products, actor)
+
+
+@router.post("/api/parts/{part_id}/restore")
+def restore_part(
+    part_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+):
+    """把归档商品恢复到有效列表；历史流水和库存原样保留。"""
+    part = session.get(Product, part_id)
+    if part is None:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    if part.is_active:
+        return {"status": "active", "message": "El producto ya está activo"}
+
+    part.is_active = True
+    session.add(part)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "PART_RESTORED",
+        f"Producto restaurado: {part.name} (ID: {part_id})",
+        before={"is_active": False},
+        after={"is_active": True},
+    )
+    session.commit()
+    return {"status": "restored", "message": "Producto restaurado"}
+
+
 @router.get("/api/parts/search")
 def search_parts(
     q: str = Query(...), 
