@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: e2e-${{ github.ref }}
@@ -13,33 +14,10 @@ concurrency:
 jobs:
   playwright:
     name: Playwright (E2E)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64, nova-mac]
     timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: tos
-          POSTGRES_PASSWORD: ci_pw
-          POSTGRES_DB: tos_erp_e2e
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U tos -d tos_erp_e2e"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
     env:
-      TK_DATABASE_URL: postgresql+psycopg://tos:ci_pw@localhost:5432/tos_erp_e2e
+      TK_DATABASE_URL: postgresql+psycopg://tos:ci_test_pw@localhost:5432/tos_erp_e2e
       TK_RATELIMIT_BACKEND: memory
       TK_STRICT_SECURITY: "0"
       TK_MASTER_PIN: "E2E_PIN"
@@ -48,6 +26,36 @@ jobs:
       PW_API_BASE: http://127.0.0.1:8001
     steps:
       - uses: actions/checkout@v7
+
+      - name: Ensure local PostgreSQL and Redis
+        run: |
+          set -euo pipefail
+          pg_isready -h 127.0.0.1 -p 5432 >/dev/null 2>&1 || brew services start postgresql@18
+          redis-cli ping >/dev/null 2>&1 || (brew services start redis && sleep 2)
+          if ! psql -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='tos'" | grep -q 1; then
+            psql -d postgres -c "CREATE ROLE tos LOGIN PASSWORD 'ci_test_pw'"
+          else
+            psql -d postgres -c "ALTER ROLE tos WITH LOGIN PASSWORD 'ci_test_pw'"
+          fi
+          if ! psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='tos_erp_e2e'" | grep -q 1; then
+            createdb -O tos tos_erp_e2e
+          fi
+          PGPASSWORD=ci_test_pw psql -h 127.0.0.1 -U tos -d tos_erp_e2e -c "SELECT 1" >/dev/null
+          echo "PostgreSQL and Redis ready"
+
+      - name: Reset E2E database
+        run: |
+          set -euo pipefail
+          psql -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='tos_erp_e2e' AND pid <> pg_backend_pid();" >/dev/null
+          dropdb --if-exists tos_erp_e2e
+          createdb -O tos tos_erp_e2e
+
+      - name: Stop stale backend on :8001
+        run: |
+          if lsof -ti tcp:8001 >/dev/null 2>&1; then
+            lsof -ti tcp:8001 | xargs kill || true
+            sleep 1
+          fi
 
       - uses: actions/setup-python@v7
         with:
@@ -65,16 +73,25 @@ jobs:
 
       - name: Seed admin user
         run: |
-          python -c "
+          python - <<'PY'
           from app.database import engine
-          from sqlmodel import Session
+          from sqlmodel import Session, select
           from app.models import AdminUser
           from app.security import hash_password
+
           with Session(engine) as s:
-              s.add(AdminUser(username='admin', password_hash=hash_password('e2e_admin_pw_123'), role='super_admin'))
+              user = s.exec(select(AdminUser).where(AdminUser.username == "admin")).first()
+              if user:
+                  user.password_hash = hash_password("e2e_admin_pw_123")
+              else:
+                  s.add(AdminUser(
+                      username="admin",
+                      password_hash=hash_password("e2e_admin_pw_123"),
+                      role="super_admin",
+                  ))
               s.commit()
-          print('admin seeded')
-          "
+          print("admin seeded")
+          PY
 
       - name: Start backend on :8001
         run: |
@@ -106,7 +123,7 @@ jobs:
 
       - name: Install Playwright chromium
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Run Playwright
         working-directory: frontend
@@ -126,6 +143,13 @@ jobs:
 
       - name: Verify no schema drift after E2E (alembic check)
         run: alembic check
+
+      - name: Stop backend on :8001
+        if: always()
+        run: |
+          if lsof -ti tcp:8001 >/dev/null 2>&1; then
+            lsof -ti tcp:8001 | xargs kill || true
+          fi
 
       - name: Show backend log on failure
         if: failure()

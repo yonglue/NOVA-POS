@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -13,38 +14,31 @@ concurrency:
 jobs:
   backend:
     name: Backend (pytest)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64, nova-mac]
     # SQLite 冒烟在 GitHub 标准 runner 上约 15 分钟（本机 2 分钟），
     # PostgreSQL 全量再约 12–15 分钟；20 分钟会在 SQLite 段就被截断。
     timeout-minutes: 45
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: tos
-          POSTGRES_PASSWORD: ci_test_pw
-          POSTGRES_DB: tos_erp_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U tos -d tos_erp_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
     env:
       # 应用自身的库：迁移、备份演练用它
       TK_DATABASE_URL: postgresql+psycopg://tos:ci_test_pw@localhost:5432/tos_erp_ci
     steps:
       - uses: actions/checkout@v7
+
+      - name: Ensure local PostgreSQL and Redis
+        run: |
+          set -euo pipefail
+          pg_isready -h 127.0.0.1 -p 5432 >/dev/null 2>&1 || brew services start postgresql@18
+          redis-cli ping >/dev/null 2>&1 || (brew services start redis && sleep 2)
+          if ! psql -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='tos'" | grep -q 1; then
+            psql -d postgres -c "CREATE ROLE tos LOGIN PASSWORD 'ci_test_pw'"
+          else
+            psql -d postgres -c "ALTER ROLE tos WITH LOGIN PASSWORD 'ci_test_pw'"
+          fi
+          if ! psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='tos_erp_ci'" | grep -q 1; then
+            createdb -O tos tos_erp_ci
+          fi
+          PGPASSWORD=ci_test_pw psql -h 127.0.0.1 -U tos -d tos_erp_ci -c "SELECT 1" >/dev/null
+          echo "PostgreSQL and Redis ready"
 
       - uses: actions/setup-python@v7
         with:
@@ -87,7 +81,7 @@ jobs:
 
   frontend:
     name: Frontend (build + size)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64, nova-mac]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
