@@ -64,6 +64,15 @@ class PriceAdjustmentLog(SQLModel, table=True):
     filter_summary: str = Field(max_length=255)
     details: Optional[str] = Field(default=None) # JSON 字符串，记录具体商品
 
+class InternalCodeCounter(SQLModel, table=True):
+    """公司级内部编码计数器；只有 id=1 一行，递增不回收。"""
+
+    __tablename__ = "internal_code_counter"
+
+    id: int = Field(default=1, primary_key=True)
+    next_value: int = Field(default=1, ge=0)
+
+
 class Product(SQLModel, table=True):
     __tablename__ = "products"
     # 同一 OEM 允许存在多个品牌，但 (oem, brand) 必须唯一

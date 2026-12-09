@@ -179,23 +179,22 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             v-model="part.oem"
             data-testid="part-input-oem"
             :label="$tv('Código *')"
-            :placeholder="$tv('Ej. 17801-74060')"
             :error="fieldErrors.oem"
           />
         </div>
         <div class="col-span-2">
-          <BaseInput
-            v-model="part.internal_code"
-            data-testid="part-input-internal-code"
-            :label="$tv('Código interno (opcional)')"
-            placeholder="NOVA-0001"
-          />
+          <BaseLabel>{{ $tv('Código interno') }}</BaseLabel>
+          <div
+            data-testid="part-internal-code-display"
+            class="flex h-[var(--erp-control-height)] items-center rounded-lg border border-line bg-surface-muted px-3 font-mono text-sm font-bold text-secondary"
+          >
+            {{ part.internal_code || $tv('Se asigna automáticamente') }}
+          </div>
         </div>
         <div class="col-span-2">
           <BaseInput
             v-model="part.name"
             :label="$tv('Descripción *')"
-            :placeholder="$tv('Nombre del producto...')"
             :error="fieldErrors.name"
           />
         </div>
@@ -209,7 +208,6 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <BaseInput
             v-model="part.cross_references"
             :label="$tv('Referencia')"
-            :placeholder="$tv('Ej. WIX: 51348')"
           />
         </div>
 
@@ -268,24 +266,21 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           type="number"
           :allow-calc="true"
           :label="$tv('Precio Mayor 1')"
-          :placeholder="$tv('Usa precio de lista')"
         />
         <BaseInput
           v-model.number="part.taller_price"
           type="number"
           :allow-calc="true"
           :label="$tv('Precio Mayor 2')"
-          :placeholder="$tv('Usa precio de lista')"
         />
         <BaseInput
           v-model.number="part.mayor3_price"
           type="number"
           :allow-calc="true"
           :label="$tv('Precio Mayor 3')"
-          :placeholder="$tv('Usa precio de lista')"
         />
       </div>
-      <p class="text-[11px] text-muted mt-2">{{ $tv('Todos los precios incluyen IVA.') }}</p>
+      <p class="text-[11px] text-muted mt-2">{{ $tv('Si el precio mayorista es 0, se usa el precio de lista.') }}</p>
       <p v-if="belowCostTiers.length" class="text-[11px] text-danger mt-2">
         {{ $tv('Precio por debajo del costo') }}:
         {{ belowCostTiers.map((tier) => $tv(tier)).join(' / ') }}
@@ -324,7 +319,6 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           v-model="part.bin_location"
           data-testid="part-input-bin"
           :label="t.inventory.colBin"
-          :placeholder="$tv('Ej. A-01')"
         />
         <BaseInput
           v-model.number="part.min_stock"

@@ -34,6 +34,7 @@ from app.services.idempotency import (
     replay_or_conflict,
 )
 from app.services.initial_stock import correct_initial_stock, get_initial_stock_info
+from app.services.internal_codes import allocate_internal_code
 from app.services.data_visibility import (
     can_read_cost,
     serialize_product,
@@ -122,30 +123,6 @@ def _ensure_unique_oem_brand(
         raise HTTPException(
             status_code=409,
             detail=t("PART_OEM_BRAND_EXISTS", oem=oem, brand=brand),
-        )
-
-
-def _normalize_internal_code(value: Optional[str]) -> Optional[str]:
-    """内部编码可空；非空时统一大写并去掉首尾空格。"""
-    normalized = normalize_product_code(value)
-    return normalized or None
-
-
-def _ensure_unique_internal_code(
-    session: Session, code: Optional[str], exclude_id: Optional[int] = None
-) -> None:
-    """内部编码全公司唯一；空值允许多条（NULL 不参与唯一）。"""
-    if not code:
-        return
-    stmt = select(Product).where(
-        func.upper(func.trim(Product.internal_code)) == code
-    )
-    if exclude_id is not None:
-        stmt = stmt.where(Product.id != exclude_id)
-    if session.exec(stmt).first():
-        raise HTTPException(
-            status_code=409,
-            detail=t("PART_INTERNAL_CODE_EXISTS", code=code),
         )
 
 
@@ -288,7 +265,6 @@ def _create_part_impl(
     commit=False 时只 flush，不提交；供“商品 + 图片同一事务”端点使用。
     """
     oem = normalize_product_code(payload.oem)
-    internal_code = _normalize_internal_code(payload.internal_code)
     name = payload.name
     brand = normalize_brand(payload.brand)
     category = payload.category
@@ -308,7 +284,6 @@ def _create_part_impl(
         raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
 
     _ensure_unique_oem_brand(session, oem, brand)
-    _ensure_unique_internal_code(session, internal_code)
 
     if stock is not None and stock < 0:
         raise HTTPException(status_code=400, detail="stock no puede ser negativo")
@@ -324,7 +299,7 @@ def _create_part_impl(
 
     new_part = Product(
         oem=oem,
-        internal_code=internal_code,
+        internal_code=allocate_internal_code(session),
         name=name,
         brand=brand,
         category=category,
@@ -372,7 +347,7 @@ def _create_part_impl(
             username=actor.username,
             role=actor.role,
             action="CREATE_PART",
-            details=f"Producto agregado: {name} (Código: {oem}, Código interno: {internal_code or '—'}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
+            details=f"Producto agregado: {name} (Código: {oem}, Código interno: {new_part.internal_code}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
         )
         _log_low_margin(
             session,
@@ -391,11 +366,6 @@ def _create_part_impl(
         error_msg = str(e)
         logger.exception(f"❌ Error al guardar en base de datos: {error_msg}")
         
-        if "ix_products_internal_code" in error_msg or "internal_code" in error_msg:
-            raise HTTPException(
-                status_code=409,
-                detail=t("PART_INTERNAL_CODE_EXISTS", code=internal_code or ""),
-            )
         if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
             raise HTTPException(
                 status_code=409,
@@ -475,7 +445,6 @@ def _update_part_impl(
     commit=False 时只 flush，不提交；供“商品 + 图片同一事务”端点使用。
     """
     oem = normalize_product_code(payload.oem)
-    internal_code = _normalize_internal_code(payload.internal_code)
     name = payload.name
     brand = normalize_brand(payload.brand)
     category = payload.category
@@ -512,7 +481,6 @@ def _update_part_impl(
         part.image_url = json.dumps(new_image_paths) if new_image_paths else ""
 
     _ensure_unique_oem_brand(session, oem, brand, exclude_id=part_id)
-    _ensure_unique_internal_code(session, internal_code, exclude_id=part_id)
 
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if d_price <= 0:
@@ -520,8 +488,6 @@ def _update_part_impl(
     d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
     part.oem = oem
-    if payload.internal_code is not None:
-        part.internal_code = internal_code
     part.name = name
     part.brand = brand
     part.category = category
@@ -635,11 +601,6 @@ def _update_part_impl(
         error_msg = str(e)
         logger.exception(f"❌ Error al actualizar en base de datos: {error_msg}")
         
-        if "ix_products_internal_code" in error_msg or "internal_code" in error_msg:
-            raise HTTPException(
-                status_code=409,
-                detail=t("PART_INTERNAL_CODE_EXISTS", code=internal_code or ""),
-            )
         if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
             raise HTTPException(
                 status_code=409,

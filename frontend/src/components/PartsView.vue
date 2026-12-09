@@ -1086,7 +1086,6 @@ const savePart = async () => {
     const isCreate = drawerMode.value === "create";
     const payload = {
       oem: editingPart.value.oem,
-      internal_code: String(editingPart.value.internal_code || "").trim(),
       name: editingPart.value.name,
       brand: editingPart.value.brand || "GENERAL",
       category: editingPart.value.category || "General",

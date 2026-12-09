@@ -1,6 +1,4 @@
-"""P2 内部编码：商品建档、唯一性、搜索和编辑。"""
-import json
-
+"""P2 内部编码：公司级自动序号从 1 开始，不允许手工指定。"""
 BASE = {
     "oem": "INT-OEM-1",
     "name": "Producto interno",
@@ -24,84 +22,63 @@ def _parts(client, query=""):
     return res.json()
 
 
-def test_internal_code_is_normalized_and_searchable(client):
+def _create(client, oem):
+    res = client.post("/api/parts/json", json={**BASE, "oem": oem})
+    assert res.status_code == 200, res.text
+    return res.json()["id"]
+
+
+def _part(client, part_id):
+    return next(item for item in _parts(client) if item["id"] == part_id)
+
+
+def test_internal_code_is_auto_assigned_and_increments(client):
+    first_id = _create(client, "INT-AUTO-A")
+    second_id = _create(client, "INT-AUTO-B")
+
+    first = _part(client, first_id)
+    second = _part(client, second_id)
+    assert first["internal_code"].isdigit()
+    assert second["internal_code"].isdigit()
+    assert int(second["internal_code"]) == int(first["internal_code"]) + 1
+
+
+def test_internal_code_cannot_be_overridden_manually(client):
     res = client.post(
         "/api/parts/json",
-        json={**BASE, "internal_code": " nova-001 "},
+        json={**BASE, "oem": "INT-MANUAL", "internal_code": "MANUAL-1"},
     )
     assert res.status_code == 200, res.text
-    part_id = res.json()["id"]
+    part = _part(client, res.json()["id"])
+    assert part["internal_code"].isdigit()
+    assert part["internal_code"] != "MANUAL-1"
 
-    part = next(item for item in _parts(client) if item["id"] == part_id)
-    assert part["internal_code"] == "NOVA-001"
 
-    hits = _parts(client, "nova-001")
+def test_internal_code_is_searchable(client):
+    part_id = _create(client, "INT-SEARCH")
+    code = _part(client, part_id)["internal_code"]
+
+    hits = _parts(client, code)
     assert any(item["id"] == part_id for item in hits)
 
 
-def test_internal_code_must_be_unique(client):
-    first = client.post(
-        "/api/parts/json",
-        json={**BASE, "oem": "INT-OEM-A", "internal_code": "NOVA-DUP"},
-    )
-    assert first.status_code == 200, first.text
-
-    second = client.post(
-        "/api/parts/json",
-        json={**BASE, "oem": "INT-OEM-B", "internal_code": "nova-dup"},
-    )
-    assert second.status_code == 409, second.text
-    detail = second.json()["detail"]
-    assert "NOVA-DUP" in json.dumps(detail, ensure_ascii=False)
-
-
-def test_internal_code_can_be_cleared_and_changed(client):
-    created = client.post(
-        "/api/parts/json",
-        json={**BASE, "oem": "INT-OEM-C", "internal_code": "NOVA-C"},
-    )
-    assert created.status_code == 200, created.text
-    part_id = created.json()["id"]
-
-    changed = client.put(
-        f"/api/parts/{part_id}/json",
-        json={**BASE, "oem": "INT-OEM-C", "internal_code": "NOVA-C2"},
-    )
-    assert changed.status_code == 200, changed.text
-    part = next(item for item in _parts(client) if item["id"] == part_id)
-    assert part["internal_code"] == "NOVA-C2"
-
-    cleared = client.put(
-        f"/api/parts/{part_id}/json",
-        json={**BASE, "oem": "INT-OEM-C", "internal_code": ""},
-    )
-    assert cleared.status_code == 200, cleared.text
-    part = next(item for item in _parts(client) if item["id"] == part_id)
-    assert part["internal_code"] in (None, "")
-
-
-def test_duplicate_internal_code_on_update_is_rejected(client):
-    first = client.post(
-        "/api/parts/json",
-        json={**BASE, "oem": "INT-OEM-D", "internal_code": "NOVA-D1"},
-    )
-    second = client.post(
-        "/api/parts/json",
-        json={**BASE, "oem": "INT-OEM-E", "internal_code": "NOVA-D2"},
-    )
-    assert first.status_code == 200 and second.status_code == 200
+def test_update_keeps_internal_code(client):
+    part_id = _create(client, "INT-UPDATE")
+    before = _part(client, part_id)["internal_code"]
 
     res = client.put(
-        f"/api/parts/{second.json()['id']}/json",
-        json={**BASE, "oem": "INT-OEM-E", "internal_code": "NOVA-D1"},
+        f"/api/parts/{part_id}/json",
+        json={**BASE, "oem": "INT-UPDATE", "name": "Nombre cambiado"},
     )
-    assert res.status_code == 409, res.text
+    assert res.status_code == 200, res.text
+    after = _part(client, part_id)["internal_code"]
+    assert after == before
 
 
-def test_internal_code_imports_from_csv(client):
+def test_internal_code_auto_assigned_on_csv_import(client):
     body = (
-        "Código,Nombre,Marca,Stock,Precio Venta (USD),Código interno\n"
-        "INT-CSV-1,Producto importado,GENERAL,0,10.00,IMP-001\n"
+        "Código,Nombre,Marca,Stock,Precio Venta (USD)\n"
+        "INT-CSV-1,Producto importado,GENERAL,0,10.00\n"
     )
     res = client.post(
         "/api/import/parts",
@@ -111,4 +88,4 @@ def test_internal_code_imports_from_csv(client):
     assert res.json()["created_count"] == 1
 
     part = next(item for item in _parts(client) if item["oem"] == "INT-CSV-1")
-    assert part["internal_code"] == "IMP-001"
+    assert part["internal_code"].isdigit()

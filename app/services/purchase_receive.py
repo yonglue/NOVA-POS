@@ -12,6 +12,7 @@ from app.models import Product, Supplier, PurchaseOrder, InventoryTransaction, A
 from app.deps import has_permission
 from app.i18n import t
 from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.internal_codes import allocate_internal_code
 from app.security import verify_password
 from fastapi import HTTPException
 
@@ -248,6 +249,7 @@ def process_part_receive(
         session.add(Product(
             name=name,
             oem=oem,
+            internal_code=allocate_internal_code(session),
             brand=brand,
             stock=quantity,
             price=0.0,

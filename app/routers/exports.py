@@ -23,6 +23,7 @@ from app.services.export_builder import build_export, summary_labels, normalize_
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.internal_codes import allocate_internal_code
 from app.services.inventory_kind import KIND_GROUPS
 from app.services.search import search_clauses
 
@@ -530,7 +531,6 @@ async def import_parts_csv(
     errors: list[str] = []
     preview: list[dict] = []
     seen_rows: dict[tuple[str, str], int] = {}
-    seen_internal_codes: dict[str, int] = {}
     max_errors = 20
 
     def add_error(message: str) -> None:
@@ -546,24 +546,6 @@ async def import_parts_csv(
             continue
 
         brand = normalize_brand(_pick(row, "Marca", "品牌", "brand", default="GENERAL"))
-        internal_raw = _pick(
-            row, "Código interno", "内部编码", "internal_code", default=None
-        )
-        internal_code = (
-            normalize_product_code(internal_raw)
-            if internal_raw is not None and str(internal_raw).strip()
-            else None
-        )
-        if internal_code and internal_code in seen_internal_codes:
-            skipped_count += 1
-            add_error(
-                f"Fila {idx}: Código interno {internal_code} repetido en el archivo "
-                f"(ya aparece en fila {seen_internal_codes[internal_code]}); se omite"
-            )
-            continue
-        if internal_code:
-            seen_internal_codes[internal_code] = idx
-
         row_key = (_norm_key(oem), _norm_key(brand))
         if row_key in seen_rows:
             skipped_count += 1
@@ -633,7 +615,6 @@ async def import_parts_csv(
             continue
 
         data = {
-            "internal_code": internal_code,
             "name": name,
             "category": category,
             "price": price,
@@ -662,26 +643,10 @@ async def import_parts_csv(
             stmt = stmt.with_for_update()
         existing = session.exec(stmt).first()
 
-        if internal_code:
-            conflict = session.exec(
-                select(Product).where(
-                    func.upper(func.trim(Product.internal_code)) == internal_code
-                )
-            ).first()
-            if conflict and (not existing or conflict.id != existing.id):
-                skipped_count += 1
-                add_error(
-                    f"Fila {idx}: Código interno {internal_code} ya está en uso "
-                    f"por {conflict.oem}/{conflict.brand}; se omite"
-                )
-                continue
-
         if existing:
             # 名称与分类必填；编码/品牌统一大写，其余空字段保持原值，避免导入“清空”主数据
             existing.oem = oem
             existing.brand = brand
-            if internal_code:
-                existing.internal_code = internal_code
             existing.name = name
             existing.category = category
             provided = {
@@ -747,7 +712,13 @@ async def import_parts_csv(
                             "current_stock": current_stock, "target_stock": target_stock,
                             "stock_delta": delta if (update_stock and stock_provided) else 0})
         else:
-            product = Product(oem=oem, brand=brand, stock=stock_val, **data)
+            product = Product(
+                oem=oem,
+                brand=brand,
+                internal_code=allocate_internal_code(session),
+                stock=stock_val,
+                **data,
+            )
             session.add(product)
             if stock_val > 0:
                 try:
@@ -872,7 +843,7 @@ def export_parts_template():
         "IVA (%)", "Unidad Base", "Unidad de Empaque",
         "Unidades por empaque", "Punto de reposición", "Stock máximo",
         "Precio Mayor 1 (USD)", "Precio Mayor 2 (USD)", "Precio Mayor 3 (USD)",
-        "Activo", "Código interno",
+        "Activo",
     ]
     ws.append(headers)
 

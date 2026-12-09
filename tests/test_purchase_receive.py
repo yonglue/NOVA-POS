@@ -79,6 +79,7 @@ def test_receive_po_new_part(concurrent_client, concurrent_engine):
         assert p.stock == 5
         assert abs(p.cost_price - 20.0) < 0.01
         assert p.price == 0.0  # 新商品售价为 0，等待定价
+        assert p.internal_code and p.internal_code.isdigit()
 
 
 def test_receive_po_already_received(concurrent_client, concurrent_engine):
