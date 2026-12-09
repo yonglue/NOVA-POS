@@ -334,11 +334,7 @@ def export_low_stock(
     for p in parts:
         reorder_point = max(int(p.min_stock or 0), 5)
         stock = int(p.stock or 0)
-        max_stock = int(p.max_stock or 0)
-        if 0 < max_stock < 9999 and max_stock > stock:
-            target_stock = max_stock
-        else:
-            target_stock = max(reorder_point * 2, stock + 20)
+        target_stock = max(reorder_point * 2, stock + 20)
         suggested_qty = max(target_stock - stock, 0)
         cost_price = float(p.cost_price or 0)
         row = {

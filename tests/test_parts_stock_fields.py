@@ -27,6 +27,19 @@ def test_create_part_with_stock_range(client, session):
     assert part.max_stock == 50
 
 
+def test_create_part_without_max_stock_uses_default(client, session):
+    """商品表单已移除 Stock máximo；只传补货线时仍能建档。"""
+    payload = _create_payload(oem="STK-NOMAX", min_stock=10000)
+    payload.pop("max_stock")
+    res = client.post("/api/parts/json", json=payload)
+    assert res.status_code == 200, res.text
+
+    part = session.exec(select(Product).where(Product.oem == "STK-NOMAX")).first()
+    assert part is not None
+    assert part.min_stock == 10000
+    assert part.max_stock == 9999
+
+
 def test_create_part_rejects_inverted_stock_range(client):
     res = client.post("/api/parts/json", json=_create_payload(min_stock=80, max_stock=10))
     assert res.status_code == 400, res.text

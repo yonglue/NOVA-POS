@@ -64,9 +64,10 @@ const categoryOptions = computed(() => {
     options.unshift({ label: props.part.category, value: props.part.category });
   }
   
-  // 确保至少有个默认的 General
-  if (options.length === 0) {
-    options.push({ label: localize('General'), value: 'General' });
+  // General 必须始终可选：否则默认值为 General、但分类列表里没有它时，
+  // BaseSelect 找不到对应项，会显示成空白。
+  if (!options.find(o => o.value === 'General')) {
+    options.unshift({ label: localize('General'), value: 'General' });
   }
   return options;
 });
@@ -174,7 +175,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
       </div>
 
       <div class="grid grid-cols-2 gap-x-4 gap-y-3">
-        <div>
+        <div :class="part.id ? '' : 'col-span-2'">
           <BaseInput
             v-model="part.oem"
             data-testid="part-input-oem"
@@ -182,7 +183,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             :error="fieldErrors.oem"
           />
         </div>
-        <div>
+        <div v-if="part.id">
           <BaseLabel>{{ $tv('Código interno') }}</BaseLabel>
           <div
             data-testid="part-internal-code-display"
@@ -257,7 +258,6 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             />
             <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted">%</span>
           </div>
-          <p class="text-[11px] text-muted mt-1">{{ $tv('Al escribir un porcentaje, el precio se calcula sobre el costo.') }}</p>
         </div>
       </div>
       <div class="grid grid-cols-3 gap-x-4 gap-y-3 mt-3">
@@ -327,14 +327,6 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           min="0"
           step="1"
           :label="$tv('Punto de reposición')"
-        />
-        <BaseInput
-          v-model.number="part.max_stock"
-          data-testid="part-input-max-stock"
-          type="number"
-          min="0"
-          step="1"
-          :label="$tv('Stock máximo')"
         />
         <div class="col-span-2">
           <BaseSelect

@@ -158,6 +158,16 @@
   }
 
   /* ----- 表单控件：统一 34px 高 / 13px 字 ----- */
+  /* 数字输入不再显示上下微调箭头；数值只靠键盘输入，不用方向键加减。 */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
   /* 复选框/单选框跟随主题（原生控件在深色下会露白底，必须自绘外观） */
   input[type="checkbox"],
   input[type="radio"] {

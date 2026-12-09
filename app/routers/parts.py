@@ -280,7 +280,8 @@ def _create_part_impl(
     min_stock = payload.min_stock
     max_stock = payload.max_stock
 
-    if max_stock < min_stock:
+    # 9999 是历史“未设置”哨兵值，不参与补货线区间校验。
+    if max_stock != 9999 and max_stock < min_stock:
         raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
 
     _ensure_unique_oem_brand(session, oem, brand)
@@ -469,8 +470,8 @@ def _update_part_impl(
     old_stock = part.stock
 
     new_min = payload.min_stock if payload.min_stock is not None else part.min_stock
-    new_max = payload.max_stock if payload.max_stock is not None else part.max_stock
-    if new_max < new_min:
+    # 商品表单已不再提交 max_stock；只有显式传入时才校验，避免旧值挡住补货线修改。
+    if payload.max_stock is not None and payload.max_stock < new_min:
         raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
     if payload.min_stock is not None:
         part.min_stock = payload.min_stock
@@ -936,13 +937,9 @@ def get_procurement_suggestions(
         if p.stock > safe_stock:
             continue
 
-        # 2. 计算建议补货量
-        # 如果 max_stock >= 9999（系统默认值），或者小于当前库存，视为未设置
-        if p.max_stock and 0 < p.max_stock < 9999 and p.max_stock > p.stock:
-            target_stock = p.max_stock
-        else:
-            # 保底逻辑：补到安全库存的2倍，或者至少补20个
-            target_stock = max(safe_stock * 2, p.stock + 20)
+        # 2. 计算建议补货量：商品表单已不再维护 Stock máximo，
+        # 统一补到安全库存的 2 倍，或至少补 20 个。
+        target_stock = max(safe_stock * 2, p.stock + 20)
             
         suggested_qty = target_stock - p.stock
         if suggested_qty <= 0:
