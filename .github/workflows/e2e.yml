@@ -43,13 +43,6 @@ jobs:
           PGPASSWORD=ci_test_pw psql -h 127.0.0.1 -U tos -d tos_erp_e2e -c "SELECT 1" >/dev/null
           echo "PostgreSQL and Redis ready"
 
-      - name: Reset E2E database
-        run: |
-          set -euo pipefail
-          psql -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='tos_erp_e2e' AND pid <> pg_backend_pid();" >/dev/null
-          dropdb --if-exists tos_erp_e2e
-          createdb -O tos tos_erp_e2e
-
       - name: Stop stale backend on :8001
         run: |
           if lsof -ti tcp:8001 >/dev/null 2>&1; then
@@ -57,8 +50,13 @@ jobs:
             sleep 1
           fi
 
-      # actions/setup-python 在 macOS 上硬编码 /Users/runner/hostedtoolcache，
-      # 自托管 runner 不是 runner 用户，必然 mkdir 失败。改用本机 Homebrew Python。
+      - name: Reset E2E database
+        run: |
+          set -euo pipefail
+          psql -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='tos_erp_e2e' AND pid <> pg_backend_pid();" >/dev/null
+          dropdb --if-exists tos_erp_e2e
+          createdb -O tos tos_erp_e2e
+
       - name: Set up Python 3.12
         run: |
           set -euo pipefail
