@@ -40,7 +40,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
-  // 注意：本配置只负责启动前端。跑 E2E 前请确保后端已在 127.0.0.1:8001 运行。
+  // 注意：本配置只负责启动前端。跑 E2E 前请确保后端已在 127.0.0.1:8011 运行。
   webServer: {
     command: 'PW_HTTP=1 npm run dev -- --port 5175 --strictPort',
     url: 'http://localhost:5175',

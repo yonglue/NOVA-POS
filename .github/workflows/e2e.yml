@@ -23,7 +23,7 @@ jobs:
       TK_MASTER_PIN: "E2E_PIN"
       PW_ADMIN_USER: admin
       PW_ADMIN_PASS: e2e_admin_pw_123
-      PW_API_BASE: http://127.0.0.1:8001
+      PW_API_BASE: http://127.0.0.1:8011
     steps:
       - uses: actions/checkout@v7
 
@@ -43,10 +43,12 @@ jobs:
           PGPASSWORD=ci_test_pw psql -h 127.0.0.1 -U tos -d tos_erp_e2e -c "SELECT 1" >/dev/null
           echo "PostgreSQL and Redis ready"
 
-      - name: Stop stale backend on :8001
+      - name: Stop stale backend on :8011
         run: |
-          if lsof -ti tcp:8001 >/dev/null 2>&1; then
-            lsof -ti tcp:8001 | xargs kill || true
+          pids=$(lsof -ti tcp:8011 || true)
+          if [ -n "$pids" ]; then
+            echo "killing stale backend: $pids"
+            kill -9 $pids || true
             sleep 1
           fi
 
@@ -75,15 +77,15 @@ jobs:
       - name: Run Alembic migrations
         run: alembic upgrade head
 
-      - name: Start backend on :8001
+      - name: Start backend on :8011
         run: |
-          nohup uvicorn app.main:app --host 127.0.0.1 --port 8001 > /tmp/backend.log 2>&1 &
+          nohup uvicorn app.main:app --host 127.0.0.1 --port 8011 > /tmp/backend.log 2>&1 &
           echo "backend pid: $!"
 
       - name: Wait for backend readiness
         run: |
           for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:8001/api/auth/setup-status > /dev/null; then
+            if curl -sf http://127.0.0.1:8011/api/auth/setup-status > /dev/null; then
               echo "backend ready after ${i}s"
               exit 0
             fi
@@ -125,7 +127,7 @@ jobs:
           import requests
 
           response = requests.post(
-              "http://127.0.0.1:8001/api/auth/login",
+              "http://127.0.0.1:8011/api/auth/login",
               json={
                   "username": os.environ["PW_ADMIN_USER"],
                   "password": os.environ["PW_ADMIN_PASS"],
@@ -172,11 +174,12 @@ jobs:
       - name: Verify no schema drift after E2E (alembic check)
         run: alembic check
 
-      - name: Stop backend on :8001
+      - name: Stop backend on :8011
         if: always()
         run: |
-          if lsof -ti tcp:8001 >/dev/null 2>&1; then
-            lsof -ti tcp:8001 | xargs kill || true
+          pids=$(lsof -ti tcp:8011 || true)
+          if [ -n "$pids" ]; then
+            kill -9 $pids || true
           fi
 
       - name: Show backend log on failure
