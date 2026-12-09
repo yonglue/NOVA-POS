@@ -205,6 +205,11 @@ def process_part_receive(
     ).first()
 
     if part:
+        if not part.is_active:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=part.oem)},
+            )
         # 🌟 加权平均成本（原子更新，防止并发丢失）
         stock_expr = func.coalesce(Product.stock, 0)
         new_cost_expr = cast(func.round(cast(

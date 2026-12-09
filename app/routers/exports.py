@@ -680,6 +680,13 @@ async def import_parts_csv(
             current_stock = existing.stock or 0
             target_stock = stock_val if (update_stock and stock_provided) else current_stock
             delta = target_stock - current_stock
+            if update_stock and stock_provided and delta > 0 and not existing.is_active:
+                add_error(
+                    f"Fila {idx}: {oem}/{brand} está archivado; "
+                    "no se aumenta el stock. Restaure el producto primero."
+                )
+                target_stock = current_stock
+                delta = 0
             if update_stock and stock_provided and delta != 0:
                 existing.stock = target_stock
                 tx_type = "IN" if delta > 0 else "OUT"

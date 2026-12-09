@@ -51,6 +51,11 @@ def _resolve_part_by_oem(session: Session, oem: str) -> Product:
             status_code=400,
             detail=t("TX_OEM_AMBIGUOUS", oem=oem),
         )
+    if not matches[0].is_active:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=oem)},
+        )
     return matches[0]
 
 
@@ -201,6 +206,7 @@ def create_transaction(
                     audit_label="Movimiento manual",
                 )
             ],
+            require_active=True,
         )
         new_tx = applied.transactions[0]
 

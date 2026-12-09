@@ -325,6 +325,19 @@
       @confirm="confirmBatchDelete"
     />
 
+    <!-- 零售价低于成本：保存前二次确认，后端同时留专项审计 -->
+    <ConfirmDialog
+      write-action
+      :visible="lowMarginModalVisible"
+      :title="$tv('Precio por debajo del costo')"
+      :message="lowMarginMessage"
+      :cancel-text="$tv('Revisar precio')"
+      :confirm-text="$tv('Guardar de todos modos')"
+      :is-danger="true"
+      @cancel="cancelLowMarginSave"
+      @confirm="confirmLowMarginSave"
+    />
+
     <!-- 防丢失温馨提示弹窗 -->
     <ConfirmDialog
       :visible="unsavedModalVisible"
@@ -716,6 +729,25 @@ const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.oem });
 const isPartActive = (row) =>
   detailDrawerVisible.value && editingPart.value?.id === row.id;
 const fieldErrors = ref({ oem: "", name: "", price: "" });
+const lowMarginModalVisible = ref(false);
+const lowMarginConfirmed = ref(false);
+const lowMarginMessage = computed(() => {
+  const price = Number(editingPart.value?.price) || 0;
+  const cost = Number(editingPart.value?.cost_price) || 0;
+  return localizeTemplate(
+    "El precio regular ({price}) es menor que el costo ({cost}). ¿Desea guardar de todos modos?",
+    { price: formatMoney(price), cost: formatMoney(cost) },
+  );
+});
+const cancelLowMarginSave = () => {
+  lowMarginConfirmed.value = false;
+  lowMarginModalVisible.value = false;
+};
+const confirmLowMarginSave = () => {
+  lowMarginConfirmed.value = true;
+  lowMarginModalVisible.value = false;
+  savePart();
+};
 const archivedVisible = ref(false);
 const archivedLoading = ref(false);
 const archivedParts = ref([]);
@@ -727,6 +759,8 @@ const MAX_IMAGES = 5;
 const savingPart = ref(false);
 
 const openCreateDrawer = () => {
+  lowMarginModalVisible.value = false;
+  lowMarginConfirmed.value = false;
   initFlag = true;
   isDirty.value = false;
   editingPart.value = { ...defaultPart };
@@ -744,6 +778,8 @@ const openCreateDrawer = () => {
 const editLoadedStock = ref(null);
 
 const openDetailDrawer = (item, force = false) => {
+  lowMarginModalVisible.value = false;
+  lowMarginConfirmed.value = false;
   if (!force && detailDrawerVisible.value && isDirty.value) {
     pendingAction.value = () => { drawerMode.value = "read"; openDetailDrawer(item, true); };
     unsavedModalVisible.value = true;
@@ -777,6 +813,8 @@ const openDetailDrawer = (item, force = false) => {
 };
 
 const switchToEdit = () => {
+  lowMarginModalVisible.value = false;
+  lowMarginConfirmed.value = false;
   initFlag = true;
   fieldErrors.value = { oem: "", name: "", price: "" };
   drawerMode.value = "edit";
@@ -932,6 +970,21 @@ const savePart = async () => {
     return;
   }
   fieldErrors.value = { oem: "", name: "", price: "" };
+
+  // 低于成本不是非法价格，但必须让有成本权限的人明确确认一次；
+  // 后端会独立记一条 LOW_MARGIN_PRICE 审计，前端确认不是唯一防线。
+  const costValue = Number(editingPart.value.cost_price);
+  if (
+    !lowMarginConfirmed.value &&
+    hasPermission("data:cost_view") &&
+    Number.isFinite(costValue) &&
+    costValue > 0 &&
+    roundedPrice < costValue
+  ) {
+    lowMarginModalVisible.value = true;
+    return;
+  }
+
   savingPart.value = true;
 
   try {
@@ -1006,6 +1059,7 @@ const savePart = async () => {
     showToast("" + t.value.common.error, "error");
   } finally {
     savingPart.value = false;
+    lowMarginConfirmed.value = false;
   }
 };
 

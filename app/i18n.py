@@ -45,6 +45,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '商品不存在',
         "en": 'Product not found',
     },
+    'PART_ARCHIVED': {
+        "es": 'El producto {oem} está archivado y no admite movimientos de inventario',
+        "zh": '商品 {oem} 已归档，不能做库存变动',
+        "en": 'Product {oem} is archived and cannot be moved in inventory',
+    },
     'OEM_AMBIGUOUS_BRAND': {
         "es": 'Código {oem} tiene múltiples marcas, especifique la marca correcta',
         "zh": '编码 {oem} 有多个品牌，请指定正确的品牌',

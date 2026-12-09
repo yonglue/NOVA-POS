@@ -260,18 +260,21 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           type="number"
           :allow-calc="true"
           :label="$tv('Precio Mayor 1')"
+          :placeholder="$tv('Usa precio de lista')"
         />
         <BaseInput
           v-model.number="part.taller_price"
           type="number"
           :allow-calc="true"
           :label="$tv('Precio Mayor 2')"
+          :placeholder="$tv('Usa precio de lista')"
         />
         <BaseInput
           v-model.number="part.mayor3_price"
           type="number"
           :allow-calc="true"
           :label="$tv('Precio Mayor 3')"
+          :placeholder="$tv('Usa precio de lista')"
         />
       </div>
       <p v-if="belowCostTiers.length" class="text-[11px] text-danger mt-2">

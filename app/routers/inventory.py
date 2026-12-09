@@ -171,6 +171,7 @@ def create_batch_inventory_movement(
                 )
                 for item in payload.items
             ],
+            require_active=True,
         )
         result = {
             "status": "success",
@@ -411,6 +412,18 @@ def mobile_stock_in(
             raise HTTPException(
                 status_code=404,
                 detail=t("PART_STOCKIN_NOT_FOUND", part_id=sorted(missing_ids)[0]),
+            )
+        archived = sorted(
+            (part for part in parts if not part.is_active),
+            key=lambda part: part.id,
+        )
+        if archived:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "PART_ARCHIVED",
+                    "message": t("PART_ARCHIVED", oem=", ".join(p.oem for p in archived[:10])),
+                },
             )
 
         for item in payload.items:

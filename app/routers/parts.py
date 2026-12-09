@@ -57,6 +57,36 @@ def _to_decimal(value, field: str, default: str = "0") -> Decimal:
             detail=t("PART_FIELD_INVALID", field=field, value=repr(value)),
         )
 
+
+def _log_low_margin(
+    session: Session,
+    actor: Actor,
+    *,
+    oem: str,
+    name: str,
+    price: float,
+    cost: float,
+) -> None:
+    """零售价低于成本时留专项审计；不阻止保存，前端负责二次确认。"""
+    if cost <= 0 or price >= cost:
+        return
+    margin_pct = (price - cost) / cost * 100
+    if can_read_cost(actor):
+        details = (
+            f"Precio regular bajo costo: {name} ({oem}) "
+            f"precio: ${price:.2f}, costo: ${cost:.2f}, margen: {margin_pct:.2f}%"
+        )
+    else:
+        details = f"Precio regular bajo costo: {name} ({oem})"
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="LOW_MARGIN_PRICE",
+        details=details,
+    )
+
+
 def _normalize_tax_rate(value: Decimal, source_label: str = "tax_rate") -> Decimal:
     """税率入口硬边界（审计批次1 F4 + 4.12 #17 用户拍板）：
     严格只收 0–1 小数；>1（含百分号记法 16）直接 400，不做静默换算。
@@ -311,6 +341,14 @@ def _create_part_impl(
             action="CREATE_PART",
             details=f"Producto agregado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
         )
+        _log_low_margin(
+            session,
+            actor,
+            oem=oem,
+            name=name,
+            price=float(d_price),
+            cost=float(d_cost_price),
+        )
         if commit:
             session.commit()
         else:
@@ -415,6 +453,11 @@ def _update_part_impl(
     part = session.get(Product, part_id)
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+    if not part.is_active:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=part.oem)},
+        )
     old_stock = part.stock
 
     new_min = payload.min_stock if payload.min_stock is not None else part.min_stock
@@ -532,6 +575,14 @@ def _update_part_impl(
             role=actor.role,
             action="UPDATE_PART",
             details=f"Producto actualizado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
+        )
+        _log_low_margin(
+            session,
+            actor,
+            oem=oem,
+            name=name,
+            price=float(d_price),
+            cost=float(part.cost_price or 0),
         )
         if commit:
             session.commit()

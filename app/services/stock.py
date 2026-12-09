@@ -82,10 +82,19 @@ def _lock_parts(
         detail = f"Producto no encontrado: {', '.join(map(str, missing))}"
         raise HTTPException(status_code=404, detail=detail)
     if require_active:
-        inactive = sorted(part.id for part in parts if not part.is_active)
+        inactive = sorted(
+            (part for part in parts if not part.is_active),
+            key=lambda part: part.id,
+        )
         if inactive:
-            detail = f"Producto no encontrado: {', '.join(map(str, inactive))}"
-            raise HTTPException(status_code=404, detail=detail)
+            oems = ", ".join(part.oem for part in inactive[:10])
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "PART_ARCHIVED",
+                    "message": t("PART_ARCHIVED", oem=oems),
+                },
+            )
     return parts_by_id
 
 
