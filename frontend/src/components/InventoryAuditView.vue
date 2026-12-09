@@ -54,7 +54,7 @@
                       <span class="font-bold text-primary block truncate max-w-[150px]">{{ item.name }}</span>
                       <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
                     </div>
-                    <span class="text-muted font-mono">Stock: {{ item.stock }}</span>
+                    <span class="text-muted font-mono">Stock: {{ formatQty(item.stock) }}</span>
                   </li>
                 </ul>
               </div>
@@ -68,7 +68,7 @@
             
             <!-- 3. 系统库存 -->
             <td class=" px-4 text-center font-mono text-muted">
-              <span v-if="row.part">{{ row.part.stock }}</span>
+              <span v-if="row.part">{{ formatQty(row.part.stock) }}</span>
               <span v-else>-</span>
             </td>
             
@@ -80,7 +80,10 @@
                 @keydown="handleQtyKeydown($event, index)"
                 @input="onQtyInput(index)"
                 @focus="handleFocus(index)"
-                type="number" min="0" step="1" inputmode="numeric"
+                type="number"
+                min="0"
+                :step="qtyStep(Boolean(row.part?.base_unit_allows_decimal))"
+                :inputmode="qtyInputMode(Boolean(row.part?.base_unit_allows_decimal))"
                 placeholder="0"
                 class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
                 :disabled="!row.part"
@@ -92,10 +95,10 @@
               <span v-if="!row.part || row.actual_qty === null || row.actual_qty === ''" class="text-muted">-</span>
               <span v-else-if="getDiff(row) === 0" class="text-muted">0</span>
               <span v-else-if="getDiff(row) > 0" class="text-success bg-success/10 px-2 py-0.5 rounded border border-success/20">
-                +{{ getDiff(row) }}
+                +{{ formatQty(getDiff(row)) }}
               </span>
               <span v-else class="text-danger bg-danger/10 px-2 py-0.5 rounded border border-danger/20">
-                {{ getDiff(row) }}
+                {{ formatQty(getDiff(row)) }}
               </span>
             </td>
             
@@ -179,6 +182,7 @@ input[type=number]::-webkit-outer-spin-button {
 import { localize, localizeTemplate } from "../composables/useI18n";
 import { ref, computed, onMounted, nextTick } from "vue";
 import { apiFetch, formatApiError } from "../utils/api";
+import { formatQty, qtyStep, qtyInputMode, roundQty } from "../utils/quantity";
 import { useNotifications } from "../composables/useNotifications";
 import AppButton from "./ui/AppButton.vue";
 
@@ -289,7 +293,7 @@ const missingReasonCount = computed(() =>
 );
 const hasChanges = computed(() => filledRowCount.value > 0);
 
-// 数字框防脏输入：只接受非负整数（审计 4.12 P3）
+// 数字框防脏输入：整数单位向下取整；Litro/Metro 等允许小数单位保留 3 位。
 const onQtyInput = (index) => {
   const row = rows.value[index];
   if (row.actual_qty === null || row.actual_qty === '') return;
@@ -299,7 +303,8 @@ const onQtyInput = (index) => {
     return;
   }
   if (n < 0) row.actual_qty = 0;
-  else if (!Number.isInteger(n)) row.actual_qty = Math.trunc(n);
+  else if (!row.part?.base_unit_allows_decimal) row.actual_qty = Math.trunc(n);
+  else row.actual_qty = roundQty(n);
 };
 
 const addRows = (count = ADD_ROWS) => {

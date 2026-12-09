@@ -735,7 +735,7 @@ def build_purchase_order_pdf(
                     (received.get("oem") or "").strip().upper(),
                     (received.get("brand") or "GENERAL").strip().upper() or "GENERAL",
                 )
-                received_map[key] = received_map.get(key, 0) + int(received.get("received_quantity") or 0)
+                received_map[key] = received_map.get(key, 0) + float(received.get("received_quantity") or 0)
         except Exception:
             received_map = {}
 

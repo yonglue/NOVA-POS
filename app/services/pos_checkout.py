@@ -26,6 +26,7 @@ from app.schemas import POSOrderCreatePayload
 from app.services.numbering import make_order_no
 from app.plugins.fmcg.services import unit as unit_service
 from app.plugins.fmcg.services.exceptions import FmcgError
+from app.services.quantity import assert_qty_for_unit, format_qty, qty, qty_is_integral
 from app.i18n import t
 from fastapi import HTTPException
 
@@ -133,7 +134,7 @@ def resolve_catalog_unit_price(
     quantity = Decimal(str(item.quantity))
     if quantity <= 0:
         raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
-    base_qty = Decimal(resolve_base_qty(session, part, item))
+    base_qty = resolve_base_qty(session, part, item)
     return (base_price * base_qty / quantity).quantize(
         Decimal("0.0001"), rounding=ROUND_HALF_UP
     )
@@ -274,19 +275,34 @@ def resolve_part(session: Session, oem: str, brand: Optional[str]) -> Product:
     return matches[0]
 
 
-def resolve_base_qty(session: Session, part: Product, item) -> int:
-    """单位换算：销售单位 -> base 单位"""
+def resolve_base_qty(session: Session, part: Product, item) -> Decimal:
+    """单位换算：销售单位 -> base 单位，全程 Decimal。"""
     code = (item.unit_code or "").strip()
+    quantity = qty(item.quantity)
+    if quantity <= 0:
+        raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
+
     if not code:
-        base_qty = item.quantity
+        assert_qty_for_unit(session, quantity, part.base_unit, field="quantity")
+        base_qty = quantity
     elif code.casefold() == "base" or code.casefold() == (part.base_unit or "").strip().casefold():
-        base_qty = item.quantity
+        assert_qty_for_unit(session, quantity, part.base_unit, field="quantity")
+        base_qty = quantity
     elif code.casefold() in {"box", "packaging"} or code.casefold() == (
         (part.packaging_unit or "").strip().casefold()
     ):
+        # 包装单位必须整件卖；基础单位才允许小数。
+        if not qty_is_integral(quantity):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "PACKAGING_QTY_INTEGER_REQUIRED",
+                    "message": "El empaque solo admite cantidades enteras.",
+                    "quantity": format_qty(quantity),
+                },
+            )
         # 若该商品在 FMCG 单位表里定义了当前 code，以 qty_per_base 为权威；
         # 否则回退到 Product.packaging_qty（纯汽配/老数据）。
-        # 注意：不能让客户端传的 base_quantity 决定走哪条分支，否则会绕过 FMCG 单位换算。
         unit = (
             unit_service.get_unit_by_code(session, part.id, code)
             if unit_service.has_any_units(session, part.id)
@@ -294,8 +310,8 @@ def resolve_base_qty(session: Session, part: Product, item) -> int:
         )
         if unit is not None:
             try:
-                base_qty = unit_service.resolve_to_base_int(
-                    session, part.id, code, item.quantity
+                base_qty = unit_service.resolve_to_base(
+                    session, part.id, code, quantity
                 )
             except FmcgError as e:
                 raise HTTPException(
@@ -308,13 +324,13 @@ def resolve_base_qty(session: Session, part: Product, item) -> int:
                     status_code=400,
                     detail=t("UNIT_CONVERSION_FAILED", error="invalid packaging quantity"),
                 )
-            base_qty = item.quantity * part.packaging_qty
+            base_qty = quantity * Decimal(part.packaging_qty)
     elif not unit_service.has_any_units(session, part.id):
-        base_qty = item.quantity
+        base_qty = quantity
     else:
         try:
-            base_qty = unit_service.resolve_to_base_int(
-                session, part.id, code, item.quantity
+            base_qty = unit_service.resolve_to_base(
+                session, part.id, code, quantity
             )
         except FmcgError as e:
             raise HTTPException(
@@ -322,13 +338,16 @@ def resolve_base_qty(session: Session, part: Product, item) -> int:
                 detail=t("UNIT_CONVERSION_FAILED", error=str(e)),
             )
 
-    if item.base_quantity is not None and item.base_quantity != base_qty:
+    if (
+        item.base_quantity is not None
+        and qty(item.base_quantity) > 0
+        and qty(item.base_quantity) != base_qty
+    ):
         raise HTTPException(
             status_code=400,
             detail=t("UNIT_CONVERSION_FAILED", error="base quantity does not match unit"),
         )
     return base_qty
-
 
 def _find_price_approver(
     session: Session,
@@ -797,7 +816,7 @@ def process_refund_transactions(
     refund_method: str | None = None,
     refund_reference: str | None = None,
     refund_bcv_rate: float | None = None,
-    refund_items: Optional[List[tuple[int, int]]] = None,
+    refund_items: Optional[List[tuple[int, Decimal]]] = None,
 ) -> OrderRefundRecord:
     """按行/数量回滚库存与账款；不传 refund_items 时退回整单剩余。
 
@@ -825,39 +844,39 @@ def process_refund_transactions(
         raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
 
     items = list(order.items)
-    selected: dict[int, tuple[OrderItem, int]] = {}
+    selected: dict[int, tuple[OrderItem, Decimal]] = {}
     if refund_items is None:
         for item in items:
-            remaining_qty = int(item.quantity or 0) - int(item.refunded_quantity or 0)
+            remaining_qty = qty(item.quantity or 0) - qty(item.refunded_quantity or 0)
             if remaining_qty > 0:
                 selected[item.id] = (item, remaining_qty)
     else:
         seen = set()
-        for item_id, qty in refund_items:
+        for item_id, refund_qty in refund_items:
             if item_id in seen:
                 raise HTTPException(status_code=400, detail=t("REFUND_ITEM_DUPLICATED"))
             seen.add(item_id)
             item = next((row for row in items if row.id == item_id), None)
             if item is None:
                 raise HTTPException(status_code=400, detail=t("REFUND_ITEM_INVALID"))
-            remaining_qty = int(item.quantity or 0) - int(item.refunded_quantity or 0)
-            if qty <= 0:
+            remaining_qty = qty(item.quantity or 0) - qty(item.refunded_quantity or 0)
+            if refund_qty <= 0:
                 raise HTTPException(status_code=400, detail=t("REFUND_QTY_INVALID"))
-            if qty > remaining_qty:
+            if refund_qty > remaining_qty:
                 raise HTTPException(
                     status_code=409,
                     detail=t("REFUND_QTY_EXCEEDED", name=item.name, remaining=remaining_qty),
                 )
-            selected[item_id] = (item, qty)
+            selected[item_id] = (item, refund_qty)
 
     if not selected:
         raise HTTPException(status_code=400, detail=t("REFUND_NOTHING_SELECTED"))
 
     all_remaining = all(
-        qty == (int(item.quantity or 0) - int(item.refunded_quantity or 0))
-        for item, qty in selected.values()
+        refund_qty == (qty(item.quantity or 0) - qty(item.refunded_quantity or 0))
+        for item, refund_qty in selected.values()
     ) and all(
-        (int(item.quantity or 0) - int(item.refunded_quantity or 0)) <= 0
+        (qty(item.quantity or 0) - qty(item.refunded_quantity or 0)) <= 0
         or item.id in selected
         for item in items
     )
@@ -874,20 +893,24 @@ def process_refund_transactions(
         total_goods = sum(max(0.0, float(item.subtotal_usd or 0)) for item in items)
     igtf_total = max(0.0, float(order.igtf_amount_usd or 0))
 
-    line_plan: list[tuple[OrderItem, int, float, Decimal, float]] = []
-    for item, qty in selected.values():
+    line_plan: list[tuple[OrderItem, Decimal, float, Decimal, Decimal]] = []
+    for item, refund_qty in selected.values():
         line_base = max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
         line_tax = max(0.0, float(item.tax_subtotal_usd or 0))
         line_goods = line_base + line_tax
         igtf_share = igtf_total * (line_goods / total_goods) if total_goods > 0 else 0.0
         line_refundable = line_goods + igtf_share
         line_remaining = max(0.0, line_refundable - float(item.refunded_amount_usd or 0))
-        remaining_qty = int(item.quantity or 0) - int(item.refunded_quantity or 0)
-        if all_remaining or qty == remaining_qty:
+        remaining_qty = qty(item.quantity or 0) - qty(item.refunded_quantity or 0)
+        if all_remaining or refund_qty == remaining_qty:
             amount = money(line_remaining)
         else:
-            amount = money(line_remaining * qty / remaining_qty) if remaining_qty > 0 else Decimal("0.00")
-        line_plan.append((item, qty, max(0.0, line_remaining), amount, 0.0))
+            amount = (
+                money(Decimal(str(line_remaining)) * refund_qty / remaining_qty)
+                if remaining_qty > 0
+                else Decimal("0.00")
+            )
+        line_plan.append((item, refund_qty, max(0.0, line_remaining), amount, Decimal("0")))
 
     refund_amount = remaining_total if all_remaining else money(
         sum(float(plan[3]) for plan in line_plan)
@@ -943,7 +966,7 @@ def process_refund_transactions(
         if debt_reversal.rowcount != 1:
             raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
 
-    for plan_index, (item, qty, _line_remaining, amount, _base) in enumerate(line_plan):
+    for plan_index, (item, refund_qty, _line_remaining, amount, _base) in enumerate(line_plan):
         part = session.get(Product, item.part_id) if item.part_id else None
         if part is not None and part.oem != item.oem:
             part = None
@@ -953,14 +976,23 @@ def process_refund_transactions(
                 raise HTTPException(status_code=409, detail=t("REFUND_ITEM_AMBIGUOUS", oem=item.oem))
             part = candidates[0]
 
-        ordered_base = float(item.base_quantity if item.base_quantity and item.base_quantity > 0 else item.quantity)
-        already_base = float(item.refunded_base_quantity or 0)
-        remaining_base = max(0.0, ordered_base - already_base)
-        remaining_qty = int(item.quantity or 0) - int(item.refunded_quantity or 0)
-        if qty == remaining_qty:
+        ordered_base = qty(
+            item.base_quantity
+            if item.base_quantity is not None and qty(item.base_quantity) > 0
+            else item.quantity
+        )
+        already_base = qty(item.refunded_base_quantity or 0)
+        remaining_base = max(Decimal("0.0000"), ordered_base - already_base)
+        remaining_qty = qty(item.quantity or 0) - qty(item.refunded_quantity or 0)
+        if refund_qty == remaining_qty:
             refund_base_qty = remaining_base
         else:
-            refund_base_qty = min(remaining_base, ordered_base * qty / max(1, int(item.quantity or 0)))
+            ordered_qty = qty(item.quantity or 0)
+            refund_base_qty = (
+                min(remaining_base, ordered_base * refund_qty / ordered_qty)
+                if ordered_qty > 0
+                else Decimal("0.0000")
+            )
         if refund_base_qty <= 0:
             raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
 
@@ -980,8 +1012,13 @@ def process_refund_transactions(
             (part.packaging_unit or "").strip().casefold(),
         }
         unit_label = part.packaging_unit if is_packaging else part.base_unit
-        line_net = float(item.subtotal_usd or 0) * qty / max(1, int(item.quantity or 0))
-        unit_price = line_net / refund_base_qty if refund_base_qty else 0
+        ordered_qty = qty(item.quantity or 0)
+        line_net = (
+            float(item.subtotal_usd or 0) * float(refund_qty) / float(ordered_qty)
+            if ordered_qty > 0
+            else 0.0
+        )
+        unit_price = float(Decimal(str(line_net)) / refund_base_qty) if refund_base_qty else 0.0
 
         session.add(InventoryTransaction(
             part_id=part.id,
@@ -994,10 +1031,10 @@ def process_refund_transactions(
             total_amount=line_net,
             customer_or_supplier=f"退货回滚-{order.client_name}",
             operator=created_by,
-            reason=f"POS refund: {qty} {unit_label}",
+            reason=f"POS refund: {format_qty(refund_qty)} {unit_label}",
         ))
 
-        item.refunded_quantity = int(item.refunded_quantity or 0) + qty
+        item.refunded_quantity = qty(item.refunded_quantity or 0) + refund_qty
         item.refunded_base_quantity = already_base + refund_base_qty
         item.refunded_amount_usd = float(money(float(item.refunded_amount_usd or 0) + float(amount)))
         session.add(item)
@@ -1019,14 +1056,14 @@ def process_refund_transactions(
     session.add(refund_record)
     session.flush()
 
-    for item, qty, _line_remaining, amount, base_qty in line_plan:
+    for item, refund_qty, _line_remaining, amount, base_qty in line_plan:
         session.add(OrderRefundLine(
             refund_id=refund_record.id,
             order_item_id=item.id,
             oem=item.oem,
             name=item.name,
-            quantity=qty,
-            base_quantity=float(base_qty),
+            quantity=refund_qty,
+            base_quantity=base_qty,
             amount_usd=float(amount),
         ))
 

@@ -112,7 +112,7 @@
 
           <td class="px-2 text-center">
             <span v-if="row.oem" class="font-mono text-[12px] font-bold" :class="isLowStock(row) ? 'text-danger' : 'text-secondary'">
-              {{ row.stock ?? 0 }}
+              {{ formatQty(row.stock ?? 0) }}
             </span>
             <span v-else class="font-mono text-[12px] text-muted/60">–</span>
           </td>
@@ -127,8 +127,9 @@
               @change="commitRow(row)"
               @keydown="handleCellKeydown($event, row, 'qty')"
               type="number"
-              min="1"
-              step="1"
+              :min="row.unit_code === 'base' && row.base_unit_allows_decimal ? '0.001' : '1'"
+              :step="qtyStep(row.unit_code === 'base' && row.base_unit_allows_decimal)"
+              :inputmode="row.unit_code === 'base' && row.base_unit_allows_decimal ? 'decimal' : 'numeric'"
               class="cell-input w-full bg-transparent text-center font-mono font-black text-primary outline-none border-0 p-0 text-sm no-spinner"
             />
             <span v-else class="font-mono text-sm text-muted/60">1</span>
@@ -279,6 +280,7 @@ import { formatBs, formatMoney, formatNumber } from "../../utils/money";
 import { pickPrice, normalizeTier, PRICE_TIERS } from "../../utils/pricing";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { lineAmountCents } from "../../utils/pos/calc";
+import { formatQty, qtyStep, normalizeQty } from "../../utils/quantity";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -346,6 +348,7 @@ const blankRow = (key = randomKey()) => ({
   image_url: "",
   tax_rate: 0.16,
   quantity: 1,
+  base_unit_allows_decimal: false,
   unit_code: "base",
   base_quantity: 1,
   base_unit: "Unidad",
@@ -362,7 +365,16 @@ const rowFromItem = (item) => ({
   _key: randomKey(),
   _codeQuery: "",
   _descQuery: "",
-  quantity: Math.max(1, Math.trunc(Number(item.quantity) || 1)),
+  quantity: normalizeQty(item.quantity, {
+    allowDecimal:
+      (item.unit_code || "base") === "base" &&
+      Boolean(item.base_unit_allows_decimal),
+    min:
+      (item.unit_code || "base") === "base" &&
+      Boolean(item.base_unit_allows_decimal)
+        ? 0.001
+        : 1,
+  }),
   price: Number(item.price) || 0,
   price_tier: normalizeTier(item.price_tier || props.clientType),
   discount_percent: Number(item.discount_percent) || 0,
@@ -636,6 +648,7 @@ const fillRowFromPart = (row, part) => {
     image_url: part.image_url || "",
     tax_rate: part.tax_rate ?? 0.16,
     quantity: 1,
+    base_unit_allows_decimal: Boolean(part.base_unit_allows_decimal),
     unit_code: "base",
     base_quantity: 1,
     base_unit: part.base_unit || "Unidad",
@@ -697,7 +710,16 @@ const choosePart = (part, focusMode = "next") => {
 
   const existing = displayRows.value.find((candidate) => partMatchesRow(candidate, part));
   if (existing && existing !== row) {
-    existing.quantity = Math.max(1, Number(existing.quantity || 1) + 1);
+    existing.quantity = normalizeQty(Number(existing.quantity || 1) + 1, {
+      allowDecimal:
+        (existing.unit_code || "base") === "base" &&
+        Boolean(existing.base_unit_allows_decimal),
+      min:
+        (existing.unit_code || "base") === "base" &&
+        Boolean(existing.base_unit_allows_decimal)
+          ? 0.001
+          : 1,
+    });
     commitRow(existing);
     closeSearch();
     emitSelect(existing);
@@ -942,8 +964,14 @@ const handleCellKeydown = (event, row, col) => {
   if (col === "qty" && (event.key === "-" || event.key === "+")) {
     event.preventDefault();
     event.stopPropagation();
+    const allowDecimal =
+      (row.unit_code || "base") === "base" &&
+      Boolean(row.base_unit_allows_decimal);
     const step = event.key === "+" ? 1 : -1;
-    row.quantity = Math.max(1, Number(row.quantity || 1) + step);
+    row.quantity = Math.max(
+      allowDecimal ? 0.001 : 1,
+      Number(row.quantity || 1) + step,
+    );
     commitRow(row);
     return;
   }
@@ -1012,7 +1040,13 @@ const handleFilledCodeKeydown = (event, row) => {
 
 const commitRow = (row) => {
   if (!row || !row.oem) return;
-  row.quantity = Math.max(1, Math.trunc(Number(row.quantity) || 1));
+  const allowDecimal =
+    (row.unit_code || "base") === "base" &&
+    Boolean(row.base_unit_allows_decimal);
+  row.quantity = normalizeQty(row.quantity, {
+    allowDecimal,
+    min: allowDecimal ? 0.001 : 1,
+  });
   row.price = Math.max(0, Number(row.price) || 0);
   const unitsPerLine =
     row.unit_code === "base" ? 1 : Math.max(1, Number(row.packaging_qty) || 1);
@@ -1022,6 +1056,9 @@ const commitRow = (row) => {
 
 const changeUnit = (row) => {
   if (!row || !row.oem) return;
+  if (row.unit_code !== "base") {
+    row.quantity = Math.max(1, Math.ceil(Number(row.quantity) || 1));
+  }
   row.price =
     row.unit_code === "base"
       ? Number(row.base_price || 0)
@@ -1080,7 +1117,13 @@ const clearRowByCartIndex = (cartIndex) => {
 const adjustQty = (cartIndex, delta) => {
   const row = actualRows.value[cartIndex];
   if (!row) return;
-  row.quantity = Math.max(1, Number(row.quantity || 1) + delta);
+  const allowDecimal =
+    (row.unit_code || "base") === "base" &&
+    Boolean(row.base_unit_allows_decimal);
+  row.quantity = normalizeQty(Number(row.quantity || 1) + delta, {
+    allowDecimal,
+    min: allowDecimal ? 0.001 : 1,
+  });
   commitRow(row);
 };
 

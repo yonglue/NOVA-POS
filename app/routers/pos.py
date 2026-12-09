@@ -79,6 +79,7 @@ import os
 
 from app.config import UPLOAD_DIR
 from app.services.config_service import read_system_settings
+from app.services.quantity import unit_allows_decimal_map
 from app.services.doc_pdf import (
     build_cash_close_summary_pdf,
     build_daily_close_pdf,
@@ -109,6 +110,7 @@ def _serialize_order_items(
             ).all()
         }
 
+    unit_decimal_map = unit_allows_decimal_map(session)
     serialized = {}
     for order in orders:
         serialized[order.id] = []
@@ -144,6 +146,9 @@ def _serialize_order_items(
                 "base_quantity": item.base_quantity or item.quantity,
                 "unit_code": item.unit_code,
                 "unit_label": packaging_unit if is_packaging else base_unit,
+                "base_unit_allows_decimal": bool(
+                    unit_decimal_map.get(str(base_unit).strip().casefold(), False)
+                ),
                 "price": item.price_usd,
                 "subtotal_usd": item.subtotal_usd,
                 "refundable_amount_usd": (
@@ -154,7 +159,7 @@ def _serialize_order_items(
                 ),
                 "refunded_quantity": item.refunded_quantity or 0,
                 "refundable_quantity": max(
-                    0, int(item.quantity or 0) - int(item.refunded_quantity or 0)
+                    0, item.quantity - (item.refunded_quantity or 0)
                 ),
                 **({"cost_price": item.cost_price_usd} if can_read_cost(actor) else {}),
             })
@@ -911,7 +916,7 @@ def refund_pos_order(
             if not payload.items:
                 raise HTTPException(status_code=400, detail=t("REFUND_NOTHING_SELECTED"))
             refund_items = [
-                (row.order_item_id, int(row.quantity)) for row in payload.items
+                (row.order_item_id, row.quantity) for row in payload.items
             ]
 
         refund_record = pos_checkout.process_refund_transactions(
@@ -987,17 +992,37 @@ def create_held_order(
         raise HTTPException(status_code=400, detail=t("HELD_ORDER_EMPTY"))
 
     now = datetime.now(_VENEZUELA_TZ)
+    unit_decimal_map = unit_allows_decimal_map(session)
+    base_unit_by_oem = {
+        str(product.oem or "").strip(): str(product.base_unit or "").strip()
+        for product in session.exec(
+            select(Product).where(
+                Product.oem.in_({item.oem for item in payload.items})
+            )
+        ).all()
+    }
     items_payload = [
         {
             "oem": item.oem,
             "name": item.name,
             "brand": item.brand,
-            "quantity": item.quantity,
+            "quantity": float(item.quantity),
             "price": float(item.price),
             # 审计批次5 W3：挂单必须保留销售单位与换算数量快照，
             # 取回结账才不丢包装换算（箱装线少扣库存）与税额口径。
             "unit_code": item.unit_code,
-            "base_quantity": item.base_quantity,
+            "base_quantity": float(item.base_quantity) if item.base_quantity is not None else None,
+            "base_unit_allows_decimal": bool(
+                unit_decimal_map.get(
+                    base_unit_by_oem.get(
+                        str(item.oem or "").strip(),
+                        str(item.unit_code or ""),
+                    )
+                    .strip()
+                    .casefold(),
+                    False,
+                )
+            ),
         }
         for item in payload.items
     ]

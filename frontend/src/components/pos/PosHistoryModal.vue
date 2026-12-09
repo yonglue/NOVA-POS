@@ -53,6 +53,7 @@
           v-for="(order, index) in filteredOrders"
           :key="order.dbId"
           :data-active="activeIndex === index"
+          :data-testid="`pos-history-order-${order.dbId}`"
           :class="[
             'p-4 rounded-xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs',
             order.status === 'REFUNDED'
@@ -210,6 +211,7 @@
                 variant="danger-soft"
                 size="lg"
                 write-action
+                data-testid="pos-refund-btn"
                 :icon="Undo2"
                 @click.stop="$emit('return', order)"
               >

@@ -24,6 +24,13 @@ from app.i18n import t
 from app.models import InventoryTransaction, Product
 from app.services.audit import log_action
 from app.services.inventory_kind import classify_inventory_kind
+from app.services.quantity import (
+    assert_qty_for_unit,
+    format_qty,
+    qty,
+    qty_is_integral,
+    unit_allows_decimal_map,
+)
 
 
 @dataclass(frozen=True)
@@ -35,7 +42,7 @@ class StockLine:
     """
 
     part_id: int
-    quantity: int = 0
+    quantity: Decimal = Decimal("0")
     direction: str = "IN"
     unit: str = "base"
     unit_price: float = 0.0
@@ -44,8 +51,8 @@ class StockLine:
     batch_no: Optional[str] = None
     reason: Optional[str] = None
     authorized_by: Optional[str] = None
-    target_stock: Optional[int] = None
-    expected_stock: Optional[int] = None
+    target_stock: Optional[Decimal] = None
+    expected_stock: Optional[Decimal] = None
     audit_label: str = "Movimiento de inventario"
     audit_action: str = "UPDATE_STOCK"
     timestamp: Optional[datetime] = None
@@ -54,10 +61,10 @@ class StockLine:
 @dataclass
 class StockApplyResult:
     transactions: list[InventoryTransaction] = field(default_factory=list)
-    stock_by_part: dict[int, int] = field(default_factory=dict)
+    stock_by_part: dict[int, Decimal] = field(default_factory=dict)
 
 
-def _money_total(quantity: int, unit_price: float) -> float:
+def _money_total(quantity: Decimal, unit_price: float) -> float:
     total = Decimal(str(unit_price)) * Decimal(str(quantity))
     return float(total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
@@ -100,15 +107,18 @@ def _lock_parts(
 
 def _validate_line(line: StockLine) -> None:
     if line.target_stock is not None:
-        if line.target_stock < 0:
+        target = qty(line.target_stock)
+        if target < 0:
             raise HTTPException(
                 status_code=400,
                 detail=t("PART_AUDIT_QTY_NEGATIVE", part_id=line.part_id),
             )
+        if line.expected_stock is not None:
+            qty(line.expected_stock)
         return
     if line.direction not in ("IN", "OUT"):
         raise HTTPException(status_code=400, detail="direction must be IN or OUT")
-    if line.quantity <= 0:
+    if qty(line.quantity) <= 0:
         raise HTTPException(status_code=400, detail="quantity must be positive")
     if line.unit not in ("base", "packaging"):
         raise HTTPException(status_code=400, detail="unit must be base or packaging")
@@ -133,8 +143,9 @@ def apply_stock_lines(
     part_ids = {line.part_id for line in lines}
     parts_by_id = _lock_parts(session, part_ids, require_active=require_active)
 
-    running = {part_id: part.stock for part_id, part in parts_by_id.items()}
-    planned: list[tuple[StockLine, Product, int, int, int, str]] = []
+    unit_map = unit_allows_decimal_map(session)
+    running = {part_id: qty(part.stock) for part_id, part in parts_by_id.items()}
+    planned: list[tuple[StockLine, Product, Decimal, Decimal, Decimal, str]] = []
     conflicts: list[dict] = []
     insufficient: list[str] = []
 
@@ -142,8 +153,26 @@ def apply_stock_lines(
         part = parts_by_id[line.part_id]
         old_stock = running[line.part_id]
 
+        # 小数单位规则只能在锁到商品后校验；不能只信客户端传上来的单位。
         if line.target_stock is not None:
-            if line.expected_stock is not None and old_stock != line.expected_stock:
+            assert_qty_for_unit(
+                session,
+                line.target_stock,
+                part.base_unit,
+                field="stock",
+                allow_zero=True,
+                unit_map=unit_map,
+            )
+            if line.expected_stock is not None:
+                assert_qty_for_unit(
+                    session,
+                    line.expected_stock,
+                    part.base_unit,
+                    field="expected_stock",
+                    allow_zero=True,
+                    unit_map=unit_map,
+                )
+            if line.expected_stock is not None and old_stock != qty(line.expected_stock):
                 conflicts.append({
                     "part_id": part.id,
                     "oem": part.oem,
@@ -152,26 +181,43 @@ def apply_stock_lines(
                     "current_stock": old_stock,
                 })
                 continue
-            new_stock = line.target_stock
+            new_stock = qty(line.target_stock)
             delta = new_stock - old_stock
             tx_type = "IN" if delta > 0 else "OUT"
             quantity = abs(delta)
         else:
-            quantity = line.quantity
+            quantity = qty(line.quantity)
             if line.unit == "packaging":
+                if not qty_is_integral(quantity):
+                    raise HTTPException(
+                        status_code=422,
+                        detail={
+                            "code": "PACKAGING_QTY_INTEGER_REQUIRED",
+                            "message": "El empaque solo admite cantidades enteras.",
+                            "quantity": format_qty(quantity),
+                        },
+                    )
                 if part.packaging_qty <= 0:
                     raise HTTPException(
                         status_code=400,
                         detail=f"invalid packaging quantity for part_id {line.part_id}",
                     )
-                quantity *= part.packaging_qty
+                quantity *= Decimal(part.packaging_qty)
+            else:
+                assert_qty_for_unit(
+                    session,
+                    quantity,
+                    part.base_unit,
+                    field="quantity",
+                    unit_map=unit_map,
+                )
             delta = quantity if line.direction == "IN" else -quantity
             new_stock = old_stock + delta
             tx_type = line.tx_type or line.direction
 
         if new_stock < 0:
             insufficient.append(
-                f"{part.oem}: {old_stock} < {abs(delta)}"
+                f"{part.oem}: {format_qty(old_stock)} < {format_qty(abs(delta))}"
             )
             continue
 
@@ -239,8 +285,8 @@ def apply_stock_lines(
 
         detail = (
             f"{line.audit_label}: {part.name} (OEM:{part.oem}) "
-            f"stock anterior:{old_stock} -> stock nuevo:{new_stock} "
-            f"(tipo: {tx_type}, cantidad: {quantity})"
+            f"stock anterior:{format_qty(old_stock)} -> stock nuevo:{format_qty(new_stock)} "
+            f"(tipo: {tx_type}, cantidad: {format_qty(quantity)})"
         )
         if reason:
             detail += f", motivo:{reason}"

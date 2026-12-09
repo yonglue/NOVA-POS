@@ -42,7 +42,13 @@ from app.services.data_visibility import (
     serialize_procurement_suggestions,
 )
 from app.services.search import search_products
-from app.schemas import PartCreate, PartUpdate
+from app.services.quantity import (
+    assert_qty_for_unit,
+    format_qty,
+    qty,
+    unit_allows_decimal_map,
+)
+from app.schemas import PartCreate, PartUpdate, QuantityType
 
 from pydantic import BaseModel, Field, ValidationError
 from datetime import datetime, timezone
@@ -214,7 +220,7 @@ def get_parts(
 ):
     # POS 与商品管理列表只展示未归档商品
     products = session.exec(select(Product).where(Product.is_active == True)).all()
-    return serialize_products(products, actor)
+    return serialize_products(products, actor, unit_allows_decimal_map(session))
 
 
 @router.get("/api/parts/units")
@@ -279,6 +285,7 @@ def _create_part_impl(
     bin_location = payload.bin_location
     min_stock = payload.min_stock
     max_stock = payload.max_stock
+    base_unit = (payload.base_unit or "Unidad").strip() or "Unidad"
 
     # 9999 是历史“未设置”哨兵值，不参与补货线区间校验。
     if max_stock != 9999 and max_stock < min_stock:
@@ -288,6 +295,15 @@ def _create_part_impl(
 
     if stock is not None and stock < 0:
         raise HTTPException(status_code=400, detail="stock no puede ser negativo")
+    stock = assert_qty_for_unit(
+        session, stock, base_unit, field="stock", allow_zero=True
+    )
+    min_stock = assert_qty_for_unit(
+        session, min_stock, base_unit, field="min_stock", allow_zero=True
+    )
+    max_stock = assert_qty_for_unit(
+        session, max_stock, base_unit, field="max_stock", allow_zero=True
+    )
     
     # 精度处理（非法输入 → 400，而不是未捕获的 InvalidOperation → 500）
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -317,7 +333,7 @@ def _create_part_impl(
         taller_price=float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         mayorista_price=float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         mayor3_price=float(_to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
-        base_unit=payload.base_unit.strip() or "Unidad",
+        base_unit=base_unit,
         packaging_unit=payload.packaging_unit.strip() or "Unidad",
         packaging_qty=payload.packaging_qty,
     )
@@ -336,7 +352,7 @@ def _create_part_impl(
                     quantity=stock,
                     balance_after=stock,
                     unit_price=float(d_cost_price),
-                    total_amount=float(d_cost_price) * stock,
+                    total_amount=float(d_cost_price * stock),
                     customer_or_supplier="Carga inicial",
                     operator=actor.username,
                     batch_no=f"INIT-{new_part.id:06d}",
@@ -469,14 +485,37 @@ def _update_part_impl(
         )
     old_stock = part.stock
 
-    new_min = payload.min_stock if payload.min_stock is not None else part.min_stock
+    effective_base_unit = (
+        (payload.base_unit or part.base_unit or "Unidad").strip() or "Unidad"
+    )
+    stock = assert_qty_for_unit(
+        session, stock, effective_base_unit, field="stock", allow_zero=True
+    )
+    new_min = (
+        assert_qty_for_unit(
+            session,
+            payload.min_stock,
+            effective_base_unit,
+            field="min_stock",
+            allow_zero=True,
+        )
+        if payload.min_stock is not None
+        else qty(part.min_stock)
+    )
     # 商品表单已不再提交 max_stock；只有显式传入时才校验，避免旧值挡住补货线修改。
-    if payload.max_stock is not None and payload.max_stock < new_min:
-        raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
-    if payload.min_stock is not None:
-        part.min_stock = payload.min_stock
     if payload.max_stock is not None:
-        part.max_stock = payload.max_stock
+        new_max = assert_qty_for_unit(
+            session,
+            payload.max_stock,
+            effective_base_unit,
+            field="max_stock",
+            allow_zero=True,
+        )
+        if new_max != 9999 and new_max < new_min:
+            raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
+        part.max_stock = new_max
+    if payload.min_stock is not None:
+        part.min_stock = new_min
 
     if new_image_paths is not None:
         part.image_url = json.dumps(new_image_paths) if new_image_paths else ""
@@ -510,7 +549,7 @@ def _update_part_impl(
         part.mayor3_price = float(_to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     part.tax_rate = float(d_tax_rate)
     if payload.base_unit is not None:
-        part.base_unit = payload.base_unit.strip() or "Unidad"
+        part.base_unit = effective_base_unit
     if payload.packaging_unit is not None:
         part.packaging_unit = payload.packaging_unit.strip() or "Unidad"
     if payload.packaging_qty is not None:
@@ -569,7 +608,9 @@ def _update_part_impl(
                 quantity=abs(stock_change),
                 balance_after=updated_stock,
                 unit_price=part.cost_price or 0.0,
-                total_amount=abs(stock_change) * (part.cost_price or 0.0),
+                total_amount=float(
+                    abs(stock_change) * Decimal(str(part.cost_price or 0.0))
+                ),
                 customer_or_supplier=f"Edición de producto|{actor.username}",
                 operator=actor.username,
                 reason="Ajuste por edición de producto",
@@ -798,7 +839,7 @@ def delete_part(
 
 
 class InitialStockCorrectionPayload(BaseModel):
-    new_quantity: int = Field(ge=0, le=10_000_000)
+    new_quantity: QuantityType = Field(le=10_000_000)
     reason: str = Field(min_length=1, max_length=200)
     request_id: Optional[str] = Field(default=None, max_length=64)
 
@@ -869,7 +910,7 @@ def get_archived_parts(
         .where(Product.is_active == False)  # noqa: E712
         .order_by(Product.id.desc())
     ).all()
-    return serialize_products(products, actor)
+    return serialize_products(products, actor, unit_allows_decimal_map(session))
 
 
 @router.post("/api/parts/{part_id}/restore")
@@ -909,7 +950,11 @@ def search_parts(
     if not q or not q.strip():
         return []
 
-    return serialize_products(search_products(session, q, limit=50), actor)
+    return serialize_products(
+        search_products(session, q, limit=50),
+        actor,
+        unit_allows_decimal_map(session),
+    )
 
 
 @router.get("/api/procurement/suggestions")

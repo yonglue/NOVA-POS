@@ -3,6 +3,13 @@ import { computed } from "vue";
 import { useI18n } from "../../composables/useI18n";
 import { apiUrl } from "../../utils/api";
 import { formatMoney } from "../../utils/money";
+import { markupPct } from "../../utils/margin";
+import { formatQty } from "../../utils/quantity";
+import {
+  getEffectiveBaseUnit,
+  getEffectivePackQty,
+  getEffectivePackUnit,
+} from "../../utils/packaging";
 
 const props = defineProps({
   part: { type: Object, required: true },
@@ -28,6 +35,20 @@ const normalizeUnit = (unit) => {
   if (unit === "箱") return "Caja";
   return unit || "Unidad";
 };
+
+const baseUnitLabel = computed(() => normalizeUnit(getEffectiveBaseUnit(props.part)));
+const packQty = computed(() => getEffectivePackQty(props.part));
+const packUnitLabel = computed(() => normalizeUnit(getEffectivePackUnit(props.part)));
+
+// No depender de profit_usd/profit_margin_pct del listado: tras guardar,
+// editingPart puede conservar el snapshot anterior aunque partsList ya se actualizó.
+const profitUsd = computed(() => {
+  const price = Number(props.part?.price);
+  const cost = Number(props.part?.cost_price);
+  if (!Number.isFinite(price) || !Number.isFinite(cost)) return null;
+  return price - cost;
+});
+const profitMarginPct = computed(() => markupPct(props.part?.price, props.part?.cost_price));
 
 const parseImages = (imageUrlStr) => {
   if (!imageUrlStr) return [];
@@ -73,9 +94,9 @@ const parseImages = (imageUrlStr) => {
         <p class="text-xs font-bold text-muted uppercase tracking-widest mb-1">{{ $tv("Stock Actual") }}</p>
         <div class="flex items-baseline gap-1.5">
           <p class="text-3xl font-black font-mono" :class="part.stock <= 5 ? 'text-danger' : 'text-primary'">
-            {{ part.stock }}
+            {{ formatQty(part.stock) }}
           </p>
-          <span class="text-sm font-bold text-secondary">{{ normalizeUnit(part.base_unit) }}</span>
+          <span class="text-sm font-bold text-secondary">{{ baseUnitLabel }}</span>
         </div>
         <button
           v-if="canAdjustStock"
@@ -99,13 +120,13 @@ const parseImages = (imageUrlStr) => {
       <!-- 利润 -->
       <div v-if="showProfit">
         <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Ganancia') }}</p>
-        <p class="font-mono font-bold" :class="part.profit_usd == null ? 'text-muted' : Number(part.profit_usd) >= 0 ? 'text-success' : 'text-danger'">
-          {{ part.profit_usd == null ? '—' : formatMoney(Number(part.profit_usd)) }}
+        <p class="font-mono font-bold" :class="profitUsd == null ? 'text-muted' : profitUsd >= 0 ? 'text-success' : 'text-danger'">
+          {{ profitUsd == null ? '—' : formatMoney(profitUsd) }}
           <span
-            v-if="part.profit_margin_pct != null"
+            v-if="profitMarginPct != null"
             class="text-xs ml-1"
-            :class="Number(part.profit_margin_pct) < 0 ? 'text-danger' : 'text-muted'"
-          >({{ Number(part.profit_margin_pct).toFixed(1) }}%)</span>
+            :class="profitMarginPct < 0 ? 'text-danger' : 'text-muted'"
+          >({{ Number(profitMarginPct).toFixed(1) }}%)</span>
         </p>
       </div>
 
@@ -142,14 +163,13 @@ const parseImages = (imageUrlStr) => {
         <p class="font-mono font-bold text-primary">{{ part.bin_location || '-' }}</p>
       </div>
 
-      <!-- 包装单位 -->
-      <div>
+      <!-- 包装单位：没有实际包装（qty <= 1）时不显示，避免出现“Empaque: Unidad” -->
+      <div v-if="packQty > 1">
         <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Unidad de Empaque') }}</p>
         <p class="font-bold text-primary">
-          <!-- 如果换算率是1，说明没配好，就只显示单位 -->
-          {{ normalizeUnit(part.packaging_unit) }} 
-          <span v-if="part.packaging_qty > 1" class="text-muted text-xs">
-            ({{ part.packaging_qty }} {{ normalizeUnit(part.base_unit) }})
+          {{ packUnitLabel }}
+          <span class="text-muted text-xs">
+            ({{ formatQty(packQty) }} {{ baseUnitLabel }})
           </span>
         </p>
       </div>

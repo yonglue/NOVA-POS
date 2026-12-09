@@ -28,3 +28,68 @@ def test_update_unit_returns_updated_object(client):
 def test_update_missing_unit_returns_404(client):
     response = client.put("/api/units/999999", json={"name": "No existe"})
     assert response.status_code == 404
+
+
+def _part_payload(oem, base_unit, stock):
+    return {
+        "oem": oem,
+        "name": "Producto decimal",
+        "brand": "GENERAL",
+        "category": "Test",
+        "stock": stock,
+        "price": "2.00",
+        "cost_price": "1.00",
+        "tax_rate": "0.16",
+        "bin_location": "",
+        "cross_references": "",
+        "base_unit": base_unit,
+        "packaging_unit": base_unit,
+        "packaging_qty": 1,
+        "min_stock": 0,
+        "max_stock": 99,
+    }
+
+
+def test_unit_decimal_flag_roundtrip_and_guard(client):
+    created = client.post(
+        "/api/units",
+        json={"name": "LitroGuard", "allows_decimal": True},
+    )
+    assert created.status_code == 200, created.text
+    unit = created.json()
+    assert unit["allows_decimal"] is True
+
+    part = client.post(
+        "/api/parts/json",
+        json=_part_payload("DEC-GUARD-1", "LitroGuard", 2.5),
+    )
+    assert part.status_code == 200, part.text
+
+    blocked = client.put(
+        f"/api/units/{unit['id']}",
+        json={"name": "LitroGuard", "allows_decimal": False},
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["detail"]["code"] == "UNIT_HAS_DECIMAL_STOCK"
+
+    # 把库存改成整数后允许关闭；旧客户端只传 name 时也不能重置开关。
+    part_id = part.json()["id"]
+    updated_part = client.put(
+        f"/api/parts/{part_id}/json",
+        json=_part_payload("DEC-GUARD-1", "LitroGuard", 2),
+    )
+    assert updated_part.status_code == 200, updated_part.text
+
+    renamed = client.put(
+        f"/api/units/{unit['id']}",
+        json={"name": "LitroGuard rename"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["allows_decimal"] is True
+
+    disabled = client.put(
+        f"/api/units/{unit['id']}",
+        json={"name": "LitroGuard rename", "allows_decimal": False},
+    )
+    assert disabled.status_code == 200, disabled.text
+    assert disabled.json()["allows_decimal"] is False

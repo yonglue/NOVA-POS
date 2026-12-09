@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 
 import BaseModal from "../ui/BaseModal.vue";
 import AppButton from "../ui/AppButton.vue";
+import { formatQty, qtyStep, qtyInputMode, roundQty } from "../../utils/quantity";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -30,12 +31,17 @@ const initialQuantity = computed(
   () => Number(props.info?.initial_quantity ?? 0),
 );
 const currentStock = computed(() => Number(props.info?.current_stock ?? 0));
-const delta = computed(() => Number(newQuantity.value) - initialQuantity.value);
+const allowDecimal = computed(() => Boolean(props.part?.base_unit_allows_decimal));
+const delta = computed(() => roundQty(Number(newQuantity.value) - initialQuantity.value));
 const quantityErrorRaw = computed(() => {
   if (newQuantity.value === "" || newQuantity.value === null) return "Obligatorio";
   const value = Number(newQuantity.value);
-  if (!Number.isInteger(value) || value < 0) {
+  if (value < 0) return "Debe ser mayor o igual a 0";
+  if (!allowDecimal.value && !Number.isInteger(value)) {
     return "Debe ser un entero mayor o igual a 0";
+  }
+  if (allowDecimal.value && roundQty(value) !== value) {
+    return "Máximo 3 decimales";
   }
   if (delta.value === 0) {
     return "La cantidad no cambió";
@@ -51,13 +57,13 @@ const canSubmit = computed(
 
 const deltaLabel = computed(() => {
   if (!delta.value) return "0";
-  return delta.value > 0 ? `+${delta.value}` : String(delta.value);
+  return delta.value > 0 ? `+${formatQty(delta.value)}` : String(formatQty(delta.value));
 });
 
 function submit() {
   if (!canSubmit.value) return;
   emit("submit", {
-    new_quantity: Number(newQuantity.value),
+    new_quantity: roundQty(Number(newQuantity.value)),
     reason: reason.value.trim(),
   });
 }
@@ -80,7 +86,7 @@ function submit() {
               {{ $tv("Carga inicial actual") }}
             </p>
             <p class="mt-1 font-mono text-lg font-black text-primary">
-              {{ initialQuantity }}
+              {{ formatQty(initialQuantity) }}
             </p>
           </div>
           <div>
@@ -88,7 +94,7 @@ function submit() {
               {{ $tv("Stock actual") }}
             </p>
             <p class="mt-1 font-mono text-lg font-black text-primary">
-              {{ currentStock }}
+              {{ formatQty(currentStock) }}
             </p>
           </div>
         </div>
@@ -102,7 +108,8 @@ function submit() {
           v-model.number="newQuantity"
           type="number"
           min="0"
-          step="1"
+          :step="qtyStep(allowDecimal)"
+          :inputmode="qtyInputMode(allowDecimal)"
           class="erp-input h-[var(--erp-control-height)] w-full font-mono text-sm font-bold"
           :aria-invalid="!!quantityError"
           @input="quantityTouched = true"

@@ -261,7 +261,7 @@ def get_dashboard_stats(
         for item in items:
             # 折扣已经落在 subtotal_usd（折后净额）；不能再用 price×qty 重复计算。
             today_profit += float(item.subtotal_usd) - (
-                float(item.cost_price_usd) * item.quantity
+                float(item.cost_price_usd) * float(item.quantity)
             )
 
     today_avg_ticket = today_sales / today_order_count if today_order_count > 0 else 0.0
@@ -497,7 +497,7 @@ def get_sales_overview(
         {
             "oem": oem,
             "name": name,
-            "total_qty": int(qty),
+            "total_qty": float(qty or 0),
             "total_amount": round(float(amount), 2),
         }
         for oem, name, qty, amount in session.execute(item_stmt).all()

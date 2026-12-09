@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from decimal import Decimal
 from datetime import datetime
 from typing import Any, Optional
 
@@ -266,8 +267,8 @@ def _product_index(session: Session) -> dict[int, Product]:
     return {product.id: product for product in session.exec(select(Product)).all() if product.id}
 
 
-def _base_qty(item: OrderItem) -> int:
-    return int(item.base_quantity or item.quantity or 0)
+def _base_qty(item: OrderItem) -> Decimal:
+    return Decimal(str(item.base_quantity or item.quantity or 0))
 
 
 def _line_revenue(item: OrderItem) -> float:
@@ -275,7 +276,7 @@ def _line_revenue(item: OrderItem) -> float:
 
 
 def _line_cost(item: OrderItem) -> float:
-    return float(item.cost_price_usd or 0.0) * _base_qty(item)
+    return float(item.cost_price_usd or 0.0) * float(_base_qty(item))
 
 
 def _margin(revenue: float, cost: float) -> Optional[float]:
@@ -433,7 +434,7 @@ def _collect_sales(
     base_kpis = [
         _kpi("revenue", lang, round(total_revenue, 2)),
         _kpi("orders", lang, len(orders), "int"),
-        _kpi("units", lang, total_units, "int"),
+        _kpi("units", lang, float(total_units), "qty"),
         _kpi("avg_ticket", lang, round(sum(float(o.total_usd or 0.0) for o in orders) / len(orders), 2) if orders else 0),
         _kpi("profit", lang, round(total_revenue - total_cost, 2)),
         _kpi("margin", lang, margin, "pct"),
@@ -578,7 +579,7 @@ def _product_rows(
                 "name": (product.name if product else item.name) or "-",
                 "category": (product.category if product else "") or "-",
                 "brand": (product.brand if product else "") or "-",
-                "units": 0,
+                "units": Decimal("0"),
                 "revenue": 0.0,
                 "cost": 0.0,
                 "orders": set(),
@@ -681,7 +682,7 @@ def _seller_rows(orders: list[Order], items: list[OrderItem]) -> list[dict]:
     for order in orders:
         bucket = grouped.setdefault(
             order_operator[order.id],
-            {"operator": order_operator[order.id], "orders": 0, "units": 0, "revenue": 0.0, "ticket": 0.0, "cost": 0.0},
+            {"operator": order_operator[order.id], "orders": 0, "units": Decimal("0"), "revenue": 0.0, "ticket": 0.0, "cost": 0.0},
         )
         bucket["orders"] += 1
         bucket["revenue"] += float(order.base_amount_usd or 0.0)
@@ -785,8 +786,8 @@ def _item_rows(orders: list[Order], items: list[OrderItem], q: str) -> list[dict
                 "status": order.status,
                 "oem": item.oem,
                 "name": item.name,
-                "quantity": int(item.quantity or 0),
-                "base_quantity": _base_qty(item),
+                "quantity": float(item.quantity or 0),
+                "base_quantity": float(_base_qty(item)),
                 "unit_code": item.unit_code or "—",
                 "revenue": revenue,
                 "cost": cost,

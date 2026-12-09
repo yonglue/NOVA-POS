@@ -6,7 +6,7 @@ from app.utils.timezone import VENEZUELA_TZ
 from typing import List, Optional
 import json
 
-from pydantic import NaiveDatetime
+from pydantic import NaiveDatetime, field_serializer
 from sqlalchemy import event, Index, Numeric, text, UniqueConstraint, DateTime
 from sqlalchemy.orm import Session as SASession
 from sqlmodel import Field, Relationship, SQLModel, Column, Text
@@ -44,6 +44,8 @@ class Unit(SQLModel, table=True):
     
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str = Field(index=True, unique=True, max_length=50)
+    # 只对 Litro / Metro 等连续量单位打开；Unidad / Caja 仍强制整数。
+    allows_decimal: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
 
 class Category(SQLModel, table=True):
     __tablename__ = "categories"
@@ -89,7 +91,7 @@ class Product(SQLModel, table=True):
     name: str
     brand: str = Field(default="GENERAL")
     category: str = Field(default="General")
-    stock: int = Field(default=0)
+    stock: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
     base_unit: str = Field(default="Unidad")
     packaging_unit: str = Field(default="Unidad")
     packaging_qty: int = Field(default=1)
@@ -102,8 +104,8 @@ class Product(SQLModel, table=True):
     tax_rate: float = Field(default=0.16)
     
     # 🌟 补全这些字段，否则数据库会报错
-    min_stock: int = Field(default=0)
-    max_stock: int = Field(default=9999)
+    min_stock: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
+    max_stock: Decimal = Field(default=Decimal("9999"), max_digits=14, decimal_places=4)
     # 四档价格：normal=price；mayor 1=mayorista_price；mayor 2=taller_price（历史字段名，仅内部沿用）；mayor 3=mayor3_price
     taller_price: float = Field(default=0.0)
     mayorista_price: float = Field(default=0.0)
@@ -112,6 +114,10 @@ class Product(SQLModel, table=True):
     search_words: Optional[str] = Field(default=None, sa_column=Column(Text))
     # 软删除/归档：有历史流水的商品不能物理删除，只能隐藏
     is_active: bool = Field(default=True, index=True)
+
+    @field_serializer("stock", "min_stock", "max_stock", when_used="json")
+    def _serialize_product_qty(self, value: Decimal | None):
+        return float(value) if value is not None else None
 
 
 @event.listens_for(SASession, "before_flush")
@@ -151,8 +157,8 @@ class InventoryTransaction(SQLModel, table=True):
     part_name: str
     type: str
     kind: Optional[str] = Field(default=None, max_length=24)  # 归一后的业务类型，供 SQL 筛选
-    quantity: int
-    balance_after: Optional[int] = Field(default=None) # 🌟 新增：操作后的库存结余
+    quantity: Decimal = Field(max_digits=14, decimal_places=4)
+    balance_after: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=4) # 🌟 新增：操作后的库存结余
     unit_price: float
     total_amount: float
     customer_or_supplier: str
@@ -164,6 +170,10 @@ class InventoryTransaction(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         index=True,
     )
+
+    @field_serializer("quantity", "balance_after", when_used="json")
+    def _serialize_transaction_qty(self, value: Decimal | None):
+        return float(value) if value is not None else None
 
 
 @event.listens_for(InventoryTransaction, "before_insert")
@@ -193,16 +203,23 @@ class InitialStockCorrection(SQLModel, table=True):
     original_transaction_id: Optional[int] = Field(
         default=None, foreign_key="inventorytransaction.id", index=True
     )
-    original_quantity: int
-    new_quantity: int
-    delta: int
-    new_stock_after: int
+    original_quantity: Decimal = Field(max_digits=14, decimal_places=4)
+    new_quantity: Decimal = Field(max_digits=14, decimal_places=4)
+    delta: Decimal = Field(max_digits=14, decimal_places=4)
+    new_stock_after: Decimal = Field(max_digits=14, decimal_places=4)
     batch_no: str = Field(unique=True, max_length=64)
     reason: str = Field(max_length=200)
     operator: str = Field(max_length=100)
     created_at: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
     )
+
+    @field_serializer(
+        "original_quantity", "new_quantity", "delta", "new_stock_after",
+        when_used="json",
+    )
+    def _serialize_initial_qty(self, value: Decimal | None):
+        return float(value) if value is not None else None
 
 
 # ══════════════════════════ 客户与挂账 ══════════════════════════
@@ -529,9 +546,13 @@ class OrderRefundLine(SQLModel, table=True):
     order_item_id: int = Field(foreign_key="order_items.id", index=True)
     oem: str = Field(max_length=100)
     name: str = Field(max_length=150)
-    quantity: int
-    base_quantity: float
+    quantity: Decimal = Field(max_digits=14, decimal_places=4)
+    base_quantity: Decimal = Field(max_digits=14, decimal_places=4)
     amount_usd: float
+
+    @field_serializer("quantity", "base_quantity", when_used="json")
+    def _serialize_refund_qty(self, value: Decimal | None):
+        return float(value) if value is not None else None
 
 
 class OrderItem(SQLModel, table=True):
@@ -546,7 +567,7 @@ class OrderItem(SQLModel, table=True):
     part_id: Optional[int] = Field(default=None, foreign_key="products.id", index=True)
     oem: str = Field(max_length=100)
     name: str = Field(max_length=150)
-    quantity: int
+    quantity: Decimal = Field(max_digits=14, decimal_places=4)
     # price_usd/subtotal_usd 为折后净额；list_price/gross/discount 为折扣前快照。
     price_usd: float
     subtotal_usd: float
@@ -569,14 +590,21 @@ class OrderItem(SQLModel, table=True):
     # unit_code: 销售单位；None = 主单位，见 fmcg_product_unit
     # base_quantity: 实际扣库存的 base 单位数量；老订单恒等于 quantity
     unit_code: Optional[str] = Field(default=None, max_length=32)
-    base_quantity: int = Field(default=0)
+    base_quantity: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
     # 部分退货累计快照；按行数量与 base 数量双重扣减，避免重复退。
-    refunded_quantity: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
-    refunded_base_quantity: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    refunded_quantity: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4, sa_column_kwargs={"server_default": "0"})
+    refunded_base_quantity: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4, sa_column_kwargs={"server_default": "0"})
     refunded_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
 
     # 成交时实际使用的价格档：Normal / Mayor 1 / Mayor 2 / Mayor 3
     price_tier: Optional[str] = Field(default=None, max_length=32)
+
+    @field_serializer(
+        "quantity", "base_quantity", "refunded_quantity",
+        "refunded_base_quantity", when_used="json",
+    )
+    def _serialize_order_item_qty(self, value: Decimal | None):
+        return float(value) if value is not None else None
 
     order: Optional[Order] = Relationship(back_populates="items")
 

@@ -51,7 +51,7 @@ def test_update_part_stock_range(client, session):
 
     payload = {
         "oem": "STK-UPD", "name": "Producto Stock", "brand": "GENERAL",
-        "category": "Test", "stock": part.stock, "price": "10.00",
+        "category": "Test", "stock": float(part.stock), "price": "10.00",
         "tax_rate": "0.16", "bin_location": "", "cross_references": "",
         "base_unit": "Unidad", "packaging_unit": "Unidad", "packaging_qty": 1,
         "min_stock": 8, "max_stock": 80,
@@ -70,7 +70,7 @@ def test_update_part_rejects_inverted_range(client, session):
 
     payload = {
         "oem": "STK-BAD", "name": "Producto Stock", "brand": "GENERAL",
-        "category": "Test", "stock": part.stock, "price": "10.00",
+        "category": "Test", "stock": float(part.stock), "price": "10.00",
         "tax_rate": "0.16", "min_stock": 100, "max_stock": 10,
     }
     res = client.put(f"/api/parts/{part.id}/json", json=payload)
@@ -83,7 +83,7 @@ def test_update_without_range_keeps_values(client, session):
 
     payload = {
         "oem": "STK-KEEP", "name": "Renombrado", "brand": "GENERAL",
-        "category": "Test", "stock": part.stock, "price": "12.00",
+        "category": "Test", "stock": float(part.stock), "price": "12.00",
         "tax_rate": "0.16",
     }
     res = client.put(f"/api/parts/{part.id}/json", json=payload)

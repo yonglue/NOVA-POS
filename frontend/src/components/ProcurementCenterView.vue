@@ -381,7 +381,7 @@
                     <p class="font-bold text-primary">{{ item.name }}</p>
                     <p class="font-mono text-[10px] text-muted">{{ item.oem }} · {{ item.brand || "GENERAL" }}</p>
                   </td>
-                  <td class="px-3 py-2 text-center font-mono text-secondary">{{ item.quantity }}</td>
+                  <td class="px-3 py-2 text-center font-mono text-secondary">{{ formatQty(item.quantity) }}</td>
                   <td class="px-3 py-2 text-center font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</td>
                   <td class="px-3 py-2 text-center font-mono font-bold text-warning">{{ pendingQtyForItem(currentOrderDetail, item) }}</td>
                   <td v-if="canViewCost" class="px-3 py-2 text-right font-mono text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
@@ -439,7 +439,7 @@
             <div>
               <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.colStock }}</p>
               <p class="mt-1 font-mono font-black" :class="currentSuggestion.current_stock <= 5 ? 'text-danger' : 'text-warning'">
-                {{ currentSuggestion.current_stock }}
+                {{ formatQty(currentSuggestion.current_stock) }}
               </p>
             </div>
           </div>
@@ -669,7 +669,7 @@
                           {{ p.oem }} - {{ p.name }}
                         </div>
                         <div class="text-[10px] text-muted font-mono">
-                          {{ tExt.stockLabel }}: {{ p.stock }} |
+                          {{ tExt.stockLabel }}: {{ formatQty(p.stock) }} |
                           {{ tExt.lastPriceLabel }}: ${{ p.cost_price || 0 }}
                         </div>
                       </div>
@@ -687,7 +687,9 @@
                   <BaseInput
                     v-model.number="item.quantity"
                     type="number"
-                    min="1"
+                    :min="lineAllowsDecimal(item) ? '0.001' : '1'"
+                    :step="qtyStep(lineAllowsDecimal(item))"
+                    :inputmode="lineAllowsDecimal(item) ? 'decimal' : 'numeric'"
                     :placeholder="tExt.qtyLabel"
                   />
                 </div>
@@ -808,7 +810,7 @@
         </div>
         <div class="text-right">
           <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ canViewCost ? tExt.receiveTotal : tExt.receiveNow }}</p>
-          <p class="font-mono text-xl font-black text-accent">{{ canViewCost ? formatMoney(receiveAmount) : `${receiveQtyTotal} / ${receivePendingTotal}` }}</p>
+          <p class="font-mono text-xl font-black text-accent">{{ canViewCost ? formatMoney(receiveAmount) : `${formatQty(receiveQtyTotal)} / ${formatQty(receivePendingTotal)}` }}</p>
         </div>
       </div>
 
@@ -831,15 +833,17 @@
                 <p class="font-bold text-primary">{{ line.name }}</p>
                 <p class="font-mono text-[10px] text-muted">{{ line.oem }} · {{ line.brand }}</p>
               </td>
-              <td class="px-3 py-2.5 text-center font-mono text-secondary">{{ line.quantity }}</td>
-              <td class="px-3 py-2.5 text-center font-mono font-bold text-success">{{ line.received }}</td>
-              <td class="px-3 py-2.5 text-center font-mono font-bold text-warning">{{ line.pending }}</td>
+              <td class="px-3 py-2.5 text-center font-mono text-secondary">{{ formatQty(line.quantity) }}</td>
+              <td class="px-3 py-2.5 text-center font-mono font-bold text-success">{{ formatQty(line.received) }}</td>
+              <td class="px-3 py-2.5 text-center font-mono font-bold text-warning">{{ formatQty(line.pending) }}</td>
               <td class="px-3 py-2.5">
                 <div class="mx-auto w-24">
                   <BaseInput
                     v-model.number="line.receive_qty"
                     type="number"
                     min="0"
+                    :step="qtyStep(Boolean(line.base_unit_allows_decimal))"
+                    :inputmode="line.base_unit_allows_decimal ? 'decimal' : 'numeric'"
                     :max="line.pending"
                     :disabled="line.pending === 0"
                     class="text-center"
@@ -857,7 +861,7 @@
       <template #footer>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-xs text-muted">
-            {{ receivePendingTotal }} {{ tExt.pendingQty }}
+            {{ formatQty(receivePendingTotal) }} {{ tExt.pendingQty }}
           </p>
           <div class="flex items-center gap-3">
             <AppButton variant="secondary" size="md" :disabled="!receiveHasPending" @click="fillReceiveAll">
@@ -958,6 +962,7 @@ import BasePagination from "./ui/BasePagination.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney, formatPercent } from "../utils/money";
+import { formatQty, qtyStep, normalizeQty } from "../utils/quantity";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
 import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
 
@@ -1630,6 +1635,20 @@ const receiveAmount = computed(() =>
   ),
 );
 
+const partForLine = (line) =>
+  (partsList.value || []).find(
+    (part) =>
+      String(part.oem || "").trim() === String(line?.oem || "").trim() &&
+      String(part.brand || "GENERAL").trim() ===
+        String(line?.brand || "GENERAL").trim(),
+  );
+
+const lineAllowsDecimal = (line) =>
+  Boolean(
+    line?.base_unit_allows_decimal ??
+      partForLine(line)?.base_unit_allows_decimal,
+  );
+
 const receivePendingTotal = computed(() =>
   receiveLines.value.reduce((sum, line) => sum + Number(line.pending || 0), 0),
 );
@@ -1663,7 +1682,7 @@ const receivePayloadValid = computed(() => {
   return receiveLines.value.every((line) => {
     const qty = Number(line.receive_qty || 0);
     return (
-      Number.isInteger(qty) &&
+      (lineAllowsDecimal(line) || Number.isInteger(qty)) &&
       qty >= 0 &&
       qty <= Number(line.pending || 0)
     );
@@ -1704,6 +1723,9 @@ const openReceiveModal = (order) => {
       received,
       pending,
       receive_qty: pending,
+      base_unit_allows_decimal: Boolean(
+        partForLine(item)?.base_unit_allows_decimal,
+      ),
     };
   });
   isReceiveModalVisible.value = true;
@@ -1736,7 +1758,10 @@ const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
         .map((line) => ({
           oem: line.oem,
           brand: line.brand,
-          quantity: Number(line.receive_qty),
+          quantity: normalizeQty(line.receive_qty, {
+            allowDecimal: lineAllowsDecimal(line),
+            min: 0.001,
+          }),
         })),
       ...(confirmAnomaly ? { confirm_price_anomaly: true } : {}),
       ...(approvalPin ? { approval_pin: approvalPin } : {}),
@@ -1899,6 +1924,10 @@ const generatePOFromSuggestions = () => {
         brand: item.brand || "GENERAL",
         quantity: item.suggested_qty,
         unit_price: item.cost_price || 0,
+        base_unit_allows_decimal: Boolean(
+          partForLine({ oem: item.oem, brand: item.brand })
+            ?.base_unit_allows_decimal,
+        ),
         searchQuery: "",
         showDropdown: false,
       });
@@ -1952,6 +1981,7 @@ const addPOLine = () => {
     brand: "",
     quantity: 1,
     unit_price: 0,
+    base_unit_allows_decimal: false,
     searchQuery: "",
     showDropdown: false,
   });
@@ -2024,6 +2054,7 @@ const selectPartForItem = (item, part) => {
   item.name = part.name;
   item.brand = part.brand;
   item.unit_price = part.cost_price || part.price || 0;
+  item.base_unit_allows_decimal = Boolean(part.base_unit_allows_decimal);
   item.showDropdown = false;
 };
 
@@ -2100,7 +2131,10 @@ const submitPO = async () => {
         oem: i.oem,
         name: i.name,
         brand: i.brand,
-        quantity: Number(i.quantity),
+        quantity: normalizeQty(i.quantity, {
+          allowDecimal: lineAllowsDecimal(i),
+          min: 1,
+        }),
         unit_price: Number(i.unit_price),
       })),
     };

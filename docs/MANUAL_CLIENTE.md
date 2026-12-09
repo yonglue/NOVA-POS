@@ -291,7 +291,8 @@ Pulse **«Nuevo Producto»**. Como mínimo:
 
 - `Código` (obligatorio) y nombre del producto (obligatorio)
 - Marca y departamento
-- Unidad de venta; si también vende por caja o paquete, active la opción de empaque e indique cuántas unidades trae
+- Unidad de venta; si también vende por caja o paquete, elija el empaque e indique cuántas unidades trae
+- Si la unidad de venta está marcada **«Permite decimales»** (por ejemplo Litro o Metro), puede vender y ajustar fracciones hasta 3 decimales; el empaque siempre se cuenta en enteros
 - Precio de venta (ya incluye IVA); con permiso, costo, precio de mayor y precio especial
 - Existencia inicial (solo al crear; el sistema registra una entrada)
 - Ubicación, tasa de IVA (16 % / 8 % / 0 %)
@@ -302,6 +303,7 @@ Después de guardar puede imprimir la etiqueta del producto. Si va a importar pr
 ### 中文对照
 
 - 新建商品必填：编码、名称；选填品牌、分类、单位、包装单位/每包数量、零售价（已含 IVA）、进价、批发价、特殊价、初始库存、库位、IVA 税率（16/8/0）、图片、交叉参考号。
+- 销售单位若标记“允许小数”（如 Litro / Metro），库存、销售、盘点、采购可按最多 3 位小数操作；包装数量始终为整数。
 - 初始库存只能在新建时填，系统会记一笔入库流水。保存后可打印价签。
 - CSV 导入时 `IVA (%)` 列填 `16` / `8` / `0`，不要填 `0.16`。
 

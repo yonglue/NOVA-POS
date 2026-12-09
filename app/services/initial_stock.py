@@ -1,6 +1,7 @@
 """期初修正：查原始 INIT 流水，并按“新期初 - 原期初”的净差额调整库存。"""
 from __future__ import annotations
 
+from decimal import Decimal
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -11,6 +12,7 @@ from app.deps import Actor
 from app.i18n import t
 from app.models import InitialStockCorrection, InventoryTransaction, Product
 from app.services.audit import log_action
+from app.services.quantity import assert_qty_for_unit, format_qty, qty
 from app.services.stock import StockLine, apply_stock_lines
 
 
@@ -54,7 +56,7 @@ def correct_initial_stock(
     session: Session,
     *,
     part: Product,
-    new_quantity: int,
+    new_quantity: Decimal,
     reason: str,
     actor: Actor,
 ) -> dict:
@@ -66,6 +68,13 @@ def correct_initial_stock(
                 "message": t("PART_ARCHIVED", oem=part.oem),
             },
         )
+    new_quantity = assert_qty_for_unit(
+        session,
+        new_quantity,
+        part.base_unit,
+        field="new_quantity",
+        allow_zero=True,
+    )
     if new_quantity < 0:
         raise HTTPException(status_code=400, detail=t("INITIAL_STOCK_NEGATIVE"))
 
@@ -79,7 +88,7 @@ def correct_initial_stock(
             status_code=400, detail=t("INITIAL_STOCK_REASON_REQUIRED")
         )
 
-    original_quantity = original_tx.quantity
+    original_quantity = qty(original_tx.quantity)
     delta = new_quantity - original_quantity
     if delta == 0:
         raise HTTPException(status_code=400, detail=t("INITIAL_STOCK_UNCHANGED"))
@@ -126,8 +135,9 @@ def correct_initial_stock(
         action="INITIAL_STOCK_CORRECTED",
         details=(
             f"Carga inicial corregida: {part.name} ({part.oem}) "
-            f"{original_quantity} -> {new_quantity}, delta: {delta:+d}, "
-            f"stock resultante: {new_stock}, motivo: {reason_text}"
+            f"{format_qty(original_quantity)} -> {format_qty(new_quantity)}, "
+            f"delta: {format_qty(delta)}, "
+            f"stock resultante: {format_qty(new_stock)}, motivo: {reason_text}"
         ),
     )
 

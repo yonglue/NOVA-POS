@@ -173,7 +173,7 @@
               class="font-mono text-base font-black"
               :class="Number(row.stock) <= 5 ? 'text-danger' : 'text-primary'"
             >
-              {{ row.stock }}
+              {{ formatQty(row.stock) }}
             </span>
             <span
               class="text-[10px] text-muted font-bold uppercase bg-surface-raised px-1.5 py-0.5 rounded border border-line"
@@ -248,7 +248,7 @@
       :visible="detailDrawerVisible"
       :title="drawerMode === 'read' ? 'Detalles del Producto' : drawerMode === 'create' ? $tv('Nuevo producto') : 'Editar Producto'"
       size="2xl"
-      body-class="p-4 sm:p-5"
+      :body-class="drawerMode === 'read' ? 'p-4 sm:p-5' : 'p-3 sm:p-4'"
       panel-class="max-h-[96vh]"
       @close="closeDrawer"
     >
@@ -274,7 +274,7 @@
         >{{ $tv("Editar") }}</AppButton>
       </div>
 
-      <div class="p-6 sm:p-8">
+      <div :class="drawerMode === 'read' ? 'p-6 sm:p-8' : 'p-3 sm:p-4'">
         <Transition name="fade-slide" mode="out-in">
           <div :key="drawerMode + '-' + (editingPart.id || 'new')" class="w-full">
             <PartReadView
@@ -389,7 +389,7 @@
               <td class="px-5 py-3 font-mono font-bold text-primary">{{ row.oem }}</td>
               <td class="px-5 py-3 text-primary">{{ row.name }}</td>
               <td class="px-5 py-3 text-right font-mono text-accent">{{ formatMoney(row.price) }}</td>
-              <td class="px-5 py-3 text-right font-mono">{{ row.stock }}</td>
+              <td class="px-5 py-3 text-right font-mono">{{ formatQty(row.stock) }}</td>
               <td class="px-5 py-3 text-right">
                 <AppButton
                   variant="secondary"
@@ -446,6 +446,8 @@ import { usePermissions } from "../composables/usePermissions";
 import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
+import { formatQty, normalizeQty } from "../utils/quantity";
+import { getEffectiveBaseUnit } from "../utils/packaging";
 import { compressImage } from "../utils/image";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 
@@ -553,6 +555,17 @@ const UNIT_LABELS = {
   Kilo: { zh: "千克", en: "Kilogram", es: "Kilo" },
   Metro: { zh: "米", en: "Meter", es: "Metro" },
   Galón: { zh: "加仑", en: "Gallon", es: "Galón" },
+};
+
+const allowsDecimalForPart = (part) => {
+  const name = String(part?.base_unit || getEffectiveBaseUnit(part) || "")
+    .trim()
+    .toLowerCase();
+  const unit = managedUnits.value.find(
+    (row) => String(row?.name || "").trim().toLowerCase() === name,
+  );
+  if (unit) return Boolean(unit.allows_decimal);
+  return Boolean(part?.base_unit_allows_decimal);
 };
 
 const unitLabel = (unit) => {
@@ -1089,9 +1102,10 @@ const savePart = async () => {
       brand: editingPart.value.brand || "GENERAL",
       category: editingPart.value.category || "General",
       // 新建可填初始数量（后端会同步写一条 IN「Carga inicial」流水）；编辑回传现值
-      stock: isCreate
-        ? Math.max(0, Number(editingPart.value.stock ?? 0))
-        : Number(editingPart.value.stock ?? 0),
+      stock: normalizeQty(
+        isCreate ? editingPart.value.stock : editingPart.value.stock,
+        { allowDecimal: allowsDecimalForPart(editingPart.value), min: 0 },
+      ),
       // 并发防线：编辑保存时回传表单加载时的库存快照（后端 CAS 校验）
       ...(isCreate ? {} : { expected_stock: editLoadedStock.value }),
       price: String(editingPart.value.price ?? 0.0),
@@ -1100,12 +1114,19 @@ const savePart = async () => {
       taller_price: String(editingPart.value.taller_price ?? 0.0),
       mayor3_price: String(editingPart.value.mayor3_price ?? 0.0),
       base_unit: String(editingPart.value.base_unit || "Unidad").trim(),
-      packaging_unit: String(editingPart.value.packaging_unit || "Caja").trim(),
-      packaging_qty: Number(editingPart.value.packaging_qty ?? 1),
+      // Sin empaque = packaging_qty 1. No guardar "Caja" por defecto:
+      // el detalle y el POS deben seguir mostrando la unidad de venta.
+      packaging_unit: Number(editingPart.value.packaging_qty) > 1
+        ? String(editingPart.value.packaging_unit || "Caja").trim()
+        : String(editingPart.value.base_unit || "Unidad").trim(),
+      packaging_qty: Math.max(1, Math.trunc(Number(editingPart.value.packaging_qty ?? 1))),
       tax_rate: String(editingPart.value.tax_rate ?? 0.16),
       bin_location: editingPart.value.bin_location || "",
       cross_references: editingPart.value.cross_references || "",
-      min_stock: Number(editingPart.value.min_stock ?? 0),
+      min_stock: normalizeQty(editingPart.value.min_stock, {
+        allowDecimal: allowsDecimalForPart(editingPart.value),
+        min: 0,
+      }),
     };
 
     if (!isCreate) {

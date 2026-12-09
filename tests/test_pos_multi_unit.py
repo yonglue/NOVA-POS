@@ -22,22 +22,28 @@ plugins.install_models()
 from app.models import (
     CashRegisterSession,
     InventoryTransaction,
+    Order,
     OrderItem,
+    OrderRefundLine,
+    OrderRefundRecord,
     Product,
+    Unit,
     _VENEZUELA_TZ,
 )
 from app.plugins.fmcg.models import ProductUnit
 from app.routers.pos import create_pos_order, get_pos_orders
 from app.schemas import POSItemPayload, POSOrderCreatePayload
+from app.services.pos_checkout import process_refund_transactions
 
 
 @pytest.fixture()
 def engine(tmp_path):
     eng = create_engine(f"sqlite:///{tmp_path}/pos.db")
     wanted = (
-        "products", "client", "orders", "order_items",
+        "products", "units", "client", "orders", "order_items",
         "inventorytransaction", "auditlog", "fmcg_product_unit",
         "cashregistersession", "cash_movements", "system_settings",
+        "order_refund_records", "order_refund_lines",
     )
     tables = [
         t for name, t in SQLModel.metadata.tables.items()
@@ -326,3 +332,107 @@ def test_client_base_quantity_cannot_override_server_conversion(engine):
         s.refresh(p)
         assert p.stock == 100
 
+
+
+def test_decimal_base_unit_sells_and_deducts_fraction(engine):
+    """Litro/Metro 这类 allows_decimal 单位允许 0.5 瓶/米，库存与流水都保留小数。"""
+    with Session(engine) as s:
+        s.add(Unit(name="Litro", allows_decimal=True))
+        p = Product(oem="SKU-LITRO", name="Jugo", stock=Decimal("10.5"),
+                    price=Decimal("2"), base_unit="Litro")
+        s.add(p)
+        s.commit()
+
+        create_pos_order(
+            payload=_payload([_item(oem="SKU-LITRO", qty=Decimal("0.5"),
+                                    price=Decimal("2"))]),
+            actor=_actor(), session=s,
+        )
+
+        s.refresh(p)
+        assert p.stock == Decimal("10.0")
+        oi = s.exec(select(OrderItem)).first()
+        assert oi.quantity == Decimal("0.5")
+        assert oi.base_quantity == Decimal("0.5")
+        tx = s.exec(select(InventoryTransaction)).first()
+        assert tx.quantity == Decimal("0.5")
+
+
+def test_decimal_refund_restores_fraction_and_keeps_trace(engine):
+    """0.5 Litro 的销售退回 0.25 Litro，库存、退款行和订单累计都要保留小数。"""
+    with Session(engine) as s:
+        s.add(Unit(name="Litro", allows_decimal=True))
+        p = Product(oem="SKU-LITRO-REF", name="Jugo", stock=Decimal("10.5"),
+                    price=Decimal("2"), base_unit="Litro")
+        s.add(p)
+        s.commit()
+
+        result = create_pos_order(
+            payload=_payload([_item(oem="SKU-LITRO-REF", qty=Decimal("0.5"),
+                                    price=Decimal("2"))]),
+            actor=_actor(), session=s,
+        )
+        s.refresh(p)
+        assert p.stock == Decimal("10.0")
+
+        order = s.get(Order, result["order_id"])
+        item = s.exec(select(OrderItem).where(OrderItem.order_id == order.id)).one()
+        process_refund_transactions(
+            s,
+            order,
+            created_by="tester",
+            refund_items=[(item.id, Decimal("0.25"))],
+        )
+        s.commit()
+
+        s.refresh(p)
+        s.refresh(item)
+        assert p.stock == Decimal("10.25")
+        assert item.refunded_quantity == Decimal("0.25")
+        assert item.refunded_base_quantity == Decimal("0.25")
+        line = s.exec(select(OrderRefundLine)).one()
+        assert line.quantity == Decimal("0.25")
+        assert line.base_quantity == Decimal("0.25")
+        refund = s.exec(select(OrderRefundRecord)).one()
+        assert refund.refund_amount_usd == pytest.approx(0.50, abs=0.01)
+
+
+def test_integer_base_unit_rejects_fraction(engine):
+    with Session(engine) as s:
+        s.add(Unit(name="Unidad", allows_decimal=False))
+        p = Product(oem="SKU-UNIT", name="Tornillo", stock=10,
+                    price=1, base_unit="Unidad")
+        s.add(p)
+        s.commit()
+
+        with pytest.raises(HTTPException) as ei:
+            create_pos_order(
+                payload=_payload([_item(oem="SKU-UNIT", qty=Decimal("1.5"),
+                                        price=Decimal("1"))]),
+                actor=_actor(), session=s,
+            )
+        assert ei.value.status_code == 422
+        assert ei.value.detail["code"] == "QTY_DECIMAL_NOT_ALLOWED"
+        s.refresh(p)
+        assert p.stock == 10
+
+
+def test_packaging_unit_rejects_fraction_even_when_base_decimal(engine):
+    with Session(engine) as s:
+        s.add(Unit(name="Litro", allows_decimal=True))
+        p = Product(oem="SKU-PACK-DEC", name="Aceite", stock=100,
+                    price=10, base_unit="Litro", packaging_qty=12,
+                    packaging_unit="Caja")
+        s.add(p)
+        s.commit()
+
+        with pytest.raises(HTTPException) as ei:
+            create_pos_order(
+                payload=_payload([_item(oem="SKU-PACK-DEC", qty=Decimal("1.5"),
+                                        price=Decimal("180"), unit_code="box")]),
+                actor=_actor(), session=s,
+            )
+        assert ei.value.status_code == 422
+        assert ei.value.detail["code"] == "PACKAGING_QTY_INTEGER_REQUIRED"
+        s.refresh(p)
+        assert p.stock == 100

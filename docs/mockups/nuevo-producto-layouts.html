@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NOVA POS · Propuestas de layout para Nuevo producto</title>
+<style>
+  :root {
+    --bg: #f4f7fb;
+    --surface: #ffffff;
+    --surface-raised: #f7f9fc;
+    --surface-muted: #f2f4f7;
+    --line: #eaecf0;
+    --line-strong: #d0d5dd;
+    --text: #101828;
+    --text-2: #475467;
+    --muted: #667085;
+    --accent: #24406e;
+    --accent-hover: #1d3559;
+    --accent-soft: #eef3fa;
+    --danger: #dc2626;
+    --success: #059669;
+    --warning: #d97706;
+    --scrim: rgba(8, 20, 46, .56);
+    --shadow: 0 24px 80px rgba(8, 20, 46, .24);
+    --shadow-soft: 0 1px 2px rgba(16, 24, 40, .04);
+    --radius: 10px;
+    --control: 34px;
+  }
+
+  body.dark {
+    --bg: #050d1f;
+    --surface: #08142e;
+    --surface-raised: #14264a;
+    --surface-muted: #1b3055;
+    --line: #1e325a;
+    --line-strong: #2a4270;
+    --text: #f7f9fc;
+    --text-2: #c7d2e4;
+    --muted: #98a2b3;
+    --accent: #3c63a0;
+    --accent-hover: #4c78bc;
+    --accent-soft: rgba(60, 99, 160, .18);
+    --danger: #ef4444;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --scrim: rgba(3, 10, 24, .74);
+    --shadow: 0 24px 80px rgba(0, 0, 0, .45);
+    --shadow-soft: 0 1px 2px rgba(0, 0, 0, .2);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(circle at 7% -4%, rgba(36, 64, 110, .12), transparent 30rem),
+      radial-gradient(circle at 95% 4%, rgba(0, 224, 255, .05), transparent 26rem),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -.011em;
+    transition: background-color .2s ease, color .2s ease;
+  }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .icon-sm { width: 13px; height: 13px; }
+  .icon-xs { width: 11px; height: 11px; }
+
+  /* ===== 顶部导航：sticky，不做 fixed ===== */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 28px;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
+    backdrop-filter: blur(16px);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+  .brand-mark {
+    width: 30px; height: 30px; display: grid; place-items: center;
+    border-radius: 9px; color: #fff; font-size: 13px; font-weight: 900;
+    background: linear-gradient(135deg, #24406e, #3c63a0);
+    box-shadow: 0 6px 16px rgba(36, 64, 110, .22);
+  }
+  .brand-name { font-size: 13px; font-weight: 850; letter-spacing: .12em; }
+  .brand-sub { font-size: 10px; color: var(--muted); margin-left: 2px; letter-spacing: .08em; text-transform: uppercase; }
+  .top-divider { width: 1px; height: 22px; background: var(--line); }
+  .top-context { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .top-context strong { font-size: 12px; font-weight: 750; }
+  .top-context span { font-size: 11px; color: var(--muted); }
+  .top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .theme-btn, .ghost-btn {
+    height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    border: 1px solid var(--line); border-radius: 7px; background: var(--surface);
+    color: var(--text-2); padding: 0 10px; font-size: 11px; font-weight: 700;
+    transition: border-color .15s ease, background .15s ease, color .15s ease;
+  }
+  .theme-btn:hover, .ghost-btn:hover { border-color: var(--line-strong); color: var(--text); background: var(--surface-raised); }
+
+  .page { max-width: 1440px; margin: 0 auto; padding: 26px 28px 56px; }
+  .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; }
+  .eyebrow { margin: 0 0 7px; font-size: 10px; font-weight: 850; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0; font-size: clamp(24px, 2.5vw, 32px); line-height: 1.05; letter-spacing: -.035em; font-weight: 850; }
+  .lede { max-width: 720px; margin: 9px 0 0; font-size: 12px; line-height: 1.7; color: var(--muted); }
+  .intro-badge {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+    color: var(--text-2); font-size: 10px; font-weight: 750;
+  }
+  .intro-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 14%, transparent); }
+
+  .variant-tabs { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 20px; }
+  .variant-tab {
+    display: flex; align-items: center; gap: 10px; min-width: 180px;
+    padding: 8px 11px; border: 1px solid var(--line); border-radius: 9px;
+    background: var(--surface); color: var(--text); text-align: left;
+    box-shadow: var(--shadow-soft); transition: all .16s ease;
+  }
+  .variant-tab:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+  .variant-tab[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent); }
+  .tab-key {
+    width: 27px; height: 27px; display: grid; place-items: center; flex: none;
+    border-radius: 7px; background: var(--surface-muted); color: var(--text-2);
+    font-size: 12px; font-weight: 900;
+  }
+  .variant-tab[aria-selected="true"] .tab-key { background: var(--accent); color: #fff; }
+  .tab-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .tab-copy strong { font-size: 11.5px; font-weight: 800; line-height: 1.2; }
+  .tab-copy small { font-size: 9.5px; color: var(--muted); line-height: 1.3; }
+  .recommend {
+    margin-left: 4px; padding: 2px 5px; border-radius: 4px; background: color-mix(in srgb, var(--success) 12%, transparent);
+    color: var(--success); font-size: 8.5px; font-weight: 850; text-transform: uppercase; letter-spacing: .06em;
+  }
+
+  /* ===== 预览舞台 ===== */
+  .stage {
+    position: relative; margin-top: 18px; height: min(840px, calc(100vh - 238px)); min-height: 700px;
+    border-radius: 18px; overflow: hidden; border: 1px solid var(--line);
+    background: #e8eef7; box-shadow: 0 18px 55px rgba(8, 20, 46, .10);
+  }
+  .app-mock { position: absolute; inset: 0; display: grid; grid-template-columns: 214px minmax(0, 1fr); opacity: .78; filter: blur(1.25px) saturate(.82); }
+  .app-side { background: linear-gradient(180deg, #14264a 0%, #0d1d3b 100%); color: #fff; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; }
+  .app-brand { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+  .app-logo { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 7px; background: #fff; color: #14264a; font-size: 11px; font-weight: 900; }
+  .app-brand-name { font-size: 10px; font-weight: 850; letter-spacing: .13em; }
+  .app-nav { display: flex; flex-direction: column; gap: 4px; }
+  .app-nav-item { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 6px; color: rgba(255,255,255,.64); font-size: 10px; font-weight: 600; }
+  .app-nav-item.active { background: rgba(255,255,255,.12); color: #fff; }
+  .app-nav-dot { width: 14px; height: 14px; border: 1px solid currentColor; border-radius: 4px; opacity: .8; }
+  .app-side-foot { margin-top: auto; padding: 9px; border: 1px solid rgba(255,255,255,.12); border-radius: 7px; display: flex; align-items: center; gap: 7px; }
+  .app-avatar { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg,#93c5fd,#60a5fa); }
+  .app-user-name { font-size: 9px; font-weight: 750; }
+  .app-user-role { font-size: 8px; color: rgba(255,255,255,.48); }
+  .app-main { min-width: 0; background: #f8fafc; display: flex; flex-direction: column; }
+  .app-top { height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 22px; border-bottom: 1px solid #e7edf5; background: rgba(255,255,255,.8); }
+  .app-top-title { font-size: 11px; font-weight: 800; color: #101828; }
+  .app-search { margin-left: 10px; width: 280px; height: 28px; border: 1px solid #e1e8f1; border-radius: 6px; background: #f8fafc; display: flex; align-items: center; gap: 7px; padding: 0 9px; color: #98a2b3; font-size: 9px; }
+  .app-avatar-top { margin-left: auto; width: 24px; height: 24px; border-radius: 50%; background: #dbe7f5; border: 1px solid #cbd5e1; }
+  .app-content { padding: 24px 28px; }
+  .app-page-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+  .app-title { font-size: 20px; font-weight: 850; color: #101828; display: block; }
+  .app-sub { margin-top: 3px; display: block; font-size: 9px; color: #667085; }
+  .app-primary { height: 29px; padding: 0 11px; border-radius: 6px; background: #24406e; color: #fff; display: inline-flex; align-items: center; font-size: 9px; font-weight: 750; }
+  .app-table { border: 1px solid #e7edf5; border-radius: 9px; background: #fff; overflow: hidden; }
+  .app-tr { display: grid; grid-template-columns: 90px minmax(0,1fr) 90px 70px 80px 70px; gap: 10px; align-items: center; min-height: 38px; padding: 0 14px; border-bottom: 1px solid #eef2f7; font-size: 9px; color: #475467; }
+  .app-tr:last-child { border-bottom: 0; }
+  .app-th { min-height: 32px; background: #f8fafc; color: #98a2b3; font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+  .app-cell-strong { font-weight: 750; color: #101828; }
+
+  .scrim { position: absolute; inset: 0; background: var(--scrim); backdrop-filter: blur(3px); }
+  .stage-chip {
+    position: absolute; top: 16px; left: 18px; z-index: 4;
+    display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px;
+    border: 1px solid rgba(255,255,255,.2); border-radius: 6px;
+    background: rgba(8, 20, 46, .38); color: rgba(255,255,255,.86);
+    font-size: 9px; font-weight: 750; backdrop-filter: blur(8px);
+  }
+  .stage-chip .dot { width: 6px; height: 6px; border-radius: 50%; background: #00e0ff; }
+  .stage-chip .sep { width: 1px; height: 10px; background: rgba(255,255,255,.22); }
+  .stage-chip .soft { color: rgba(255,255,255,.55); font-weight: 600; }
+
+  /* ===== 弹窗 ===== */
+  .modal {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(1180px, calc(100% - 46px)); max-height: calc(100% - 34px);
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 86%, transparent);
+    border-radius: 14px; box-shadow: var(--shadow); z-index: 2;
+    animation: modalIn .26s cubic-bezier(.16,1,.3,1) both;
+  }
+  .modal[hidden] { display: none; }
+  @keyframes modalIn {
+    from { opacity: 0; transform: translate(-50%, -47%) scale(.985); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+  .modal-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
+    padding: 18px 22px 15px; border-bottom: 1px solid var(--line); flex: 0 0 auto;
+  }
+  .modal-title-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .modal-kicker { font-size: 9px; font-weight: 850; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+  .modal-title { margin: 0; font-size: 18px; line-height: 1.15; font-weight: 850; letter-spacing: -.025em; }
+  .modal-sub { margin: 0; font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+  .modal-head-right { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; }
+  .demo-pill {
+    display: inline-flex; align-items: center; gap: 5px; height: 23px; padding: 0 8px;
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line)); border-radius: 5px;
+    background: var(--accent-soft); color: var(--accent); font-size: 8.5px; font-weight: 800;
+    letter-spacing: .04em; text-transform: uppercase;
+  }
+  .demo-pill .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .close-btn {
+    width: 29px; height: 29px; display: grid; place-items: center; border: 1px solid var(--line);
+    border-radius: 6px; background: var(--surface); color: var(--muted);
+  }
+  .close-btn:hover { color: var(--text); border-color: var(--line-strong); background: var(--surface-raised); }
+  .modal-body { padding: 18px 22px 22px; overflow: auto; min-height: 0; }
+  .modal-foot {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 22px; border-top: 1px solid var(--line); background: var(--surface);
+  }
+  .foot-note { display: flex; align-items: center; gap: 6px; font-size: 9.5px; color: var(--muted); }
+  .foot-note .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--success); }
+  .foot-actions { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    height: 33px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border-radius: 6px; padding: 0 13px; border: 1px solid transparent; font-size: 11px; font-weight: 750;
+    transition: all .15s ease;
+  }
+  .btn-secondary { border-color: var(--line-strong); background: var(--surface); color: var(--text-2); }
+  .btn-secondary:hover { background: var(--surface-raised); color: var(--text); }
+  .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 5px 14px rgba(36, 64, 110, .18); }
+  .btn-primary:hover { background: var(--accent-hover); }
+
+  /* ===== 表单通用 ===== */
+  .form-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px 16px; align-items: start; }
+  .block { min-width: 0; }
+  .block-identity { grid-area: identity; }
+  .block-images { grid-area: images; }
+  .block-prices { grid-area: prices; }
+  .block-inventory { grid-area: inventory; }
+  .block-packaging { grid-area: packaging; }
+
+  .section-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
+  .section-icon { color: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
+  .section-title { font-size: 10px; line-height: 1; font-weight: 850; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .section-line { height: 1px; flex: 1; background: var(--line); }
+  .section-count { font-size: 9px; font-weight: 750; color: var(--muted); white-space: nowrap; }
+
+  .field-grid { display: grid; gap: 11px 13px; }
+  .identity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .field-code { grid-column: span 1; }
+  .field-desc { grid-column: span 2; }
+  .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .label { display: flex; align-items: center; gap: 3px; font-size: 10px; line-height: 1.1; font-weight: 700; color: var(--text-2); white-space: nowrap; }
+  .req { color: var(--danger); font-weight: 850; }
+  .input, .select {
+    width: 100%; height: var(--control); border: 1px solid var(--line-strong); border-radius: 6px;
+    background: var(--surface-raised); color: var(--text); font-size: 11.5px; line-height: 1;
+    padding: 0 10px; outline: none; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+  }
+  .input::placeholder { color: var(--muted); opacity: .7; }
+  .input:hover, .select:hover { border-color: color-mix(in srgb, var(--line-strong) 70%, var(--muted)); }
+  .input:focus, .select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); background: var(--surface); }
+  .input[readonly] { color: var(--text-2); background: var(--surface-muted); }
+  .select-wrap { position: relative; }
+  .select { appearance: none; -webkit-appearance: none; padding-right: 28px; cursor: pointer; }
+  .select-chevron { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .input-suffix-wrap { position: relative; }
+  .input-suffix { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 9.5px; font-weight: 800; color: var(--muted); pointer-events: none; }
+  .input-suffix-wrap .input { padding-right: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+  .hint { margin: 0; font-size: 9px; line-height: 1.4; color: var(--muted); }
+  .hint.tight { margin-top: -1px; }
+
+  /* ===== A · Compacta ===== */
+  .variant-a .form-grid {
+    grid-template-areas:
+      "identity identity identity identity identity identity identity identity images images images images"
+      "prices prices prices prices prices prices prices inventory inventory inventory inventory inventory"
+      "packaging packaging packaging packaging packaging packaging packaging packaging packaging packaging packaging packaging";
+  }
+  .variant-a .block-identity, .variant-a .block-images { min-height: 190px; }
+  .variant-a .block-images { height: 100%; display: flex; flex-direction: column; justify-content: center; }
+  .variant-a .image-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .variant-a .block-prices, .variant-a .block-inventory { min-height: 150px; }
+  .price-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inventory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tax-field { grid-column: span 1; }
+  .price-note { margin: 8px 0 0; font-size: 9px; line-height: 1.4; color: var(--muted); }
+  .price-note strong { color: var(--text-2); font-weight: 750; }
+  .stock-hint { margin: 0; font-size: 8.5px; line-height: 1.35; color: var(--muted); }
+
+  /* ===== 图片 ===== */
+  .image-panel {
+    border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised);
+    padding: 8px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .image-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .image-slot {
+    position: relative; aspect-ratio: 1; border: 1px dashed var(--line-strong); border-radius: 7px;
+    background: var(--surface); display: grid; place-items: center; color: var(--muted);
+    overflow: hidden;
+  }
+  .image-slot.filled {
+    border-style: solid; border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
+    background:
+      radial-gradient(circle at 70% 22%, rgba(255,255,255,.9), transparent 26%),
+      linear-gradient(145deg, #dbe7f5 0%, #eef3fa 56%, #d7e4f2 100%);
+    color: var(--accent);
+  }
+  .image-slot.filled::before {
+    content: ""; position: absolute; width: 42%; height: 56%; left: 30%; top: 20%;
+    border-radius: 6px 6px 4px 4px; background: linear-gradient(160deg, #24406e, #3c63a0);
+    box-shadow: 0 5px 12px rgba(36,64,110,.2);
+  }
+  .image-slot.filled::after {
+    content: ""; position: absolute; width: 17%; height: 18%; left: 42%; top: 12%;
+    border-radius: 3px 3px 1px 1px; background: #f8fafc; border: 1px solid rgba(36,64,110,.18);
+  }
+  .image-slot-label { position: absolute; left: 5px; bottom: 4px; z-index: 2; font-size: 7.5px; font-weight: 800; color: var(--accent); background: rgba(255,255,255,.74); padding: 1px 4px; border-radius: 3px; }
+  .image-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 8px; color: var(--muted); }
+  .image-foot strong { font-size: 8.5px; color: var(--text-2); font-weight: 800; }
+  .variant-b .image-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .variant-b .image-slot { aspect-ratio: 1.08; }
+  .image-tip { margin: 6px 0 0; font-size: 8.5px; line-height: 1.45; color: var(--muted); }
+  .image-tip strong { color: var(--text-2); font-weight: 750; }
+
+  /* ===== 包装 ===== */
+  .packaging-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 12px 16px; align-items: start; }
+  .packaging-left { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .packaging-right { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px 13px; align-items: start; }
+  .pack-note {
+    border: 1px solid var(--line); border-radius: 6px; background: var(--surface-muted);
+    padding: 7px 9px; font-size: 8.5px; line-height: 1.45; color: var(--muted);
+  }
+  .mode-toggle { display: flex; flex-wrap: wrap; gap: 5px; }
+  .mode-btn {
+    height: 27px; padding: 0 9px; border-radius: 5px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--muted); font-size: 9px; font-weight: 750;
+  }
+  .mode-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+  /* ===== B · Ficha ===== */
+  .variant-b .form-grid {
+    grid-template-areas:
+      "identity identity identity identity prices prices prices prices inventory inventory inventory inventory"
+      "images images images images images images images packaging packaging packaging packaging packaging";
+    align-items: stretch;
+  }
+  .variant-b .block {
+    height: 100%; padding: 13px; border: 1px solid var(--line); border-radius: 9px;
+    background: var(--surface); box-shadow: var(--shadow-soft);
+  }
+  .variant-b .section-head { margin-bottom: 9px; }
+  .variant-b .identity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .variant-b .field-code, .variant-b .field-desc, .variant-b .field-ref { grid-column: span 2; }
+  .variant-b .field-brand, .variant-b .field-category { grid-column: span 1; }
+  .variant-b .block-prices { display: flex; flex-direction: column; }
+  .variant-b .price-grid { gap: 9px 10px; }
+  .variant-b .price-note { margin-top: auto; padding-top: 8px; }
+  .variant-b .block-inventory { display: flex; flex-direction: column; }
+  .variant-b .inventory-grid { gap: 9px 10px; }
+  .variant-b .stock-hint { margin-top: auto; padding-top: 7px; }
+  .variant-b .block-images { display: flex; flex-direction: column; }
+  .variant-b .image-panel { flex: 1; }
+  .variant-b .packaging-layout { grid-template-columns: 1fr; gap: 9px; }
+  .variant-b .packaging-right { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  /* ===== C · Enfoque ===== */
+  .variant-c .focus-layout { display: grid; grid-template-columns: minmax(0, 1fr) 286px; gap: 19px; align-items: start; }
+  .variant-c .form-grid { display: flex; flex-direction: column; gap: 17px; }
+  .variant-c .block { padding: 0 0 0 13px; border-left: 2px solid var(--line); }
+  .variant-c .block-identity { border-left-color: var(--accent); }
+  .variant-c .block-prices { border-left-color: color-mix(in srgb, var(--accent) 54%, var(--line)); }
+  .variant-c .block-inventory { border-left-color: color-mix(in srgb, var(--accent) 36%, var(--line)); }
+  .variant-c .block-packaging { border-left-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
+  .variant-c .identity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .variant-c .price-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .variant-c .inventory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .variant-c .packaging-layout { grid-template-columns: 1fr; }
+  .variant-c .packaging-right { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .variant-c .image-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .summary-card {
+    position: sticky; top: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface); box-shadow: var(--shadow-soft);
+  }
+  .summary-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .summary-label span:first-child { font-size: 9px; font-weight: 850; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .summary-label span:last-child { font-size: 8px; color: var(--muted); }
+  .summary-image {
+    position: relative; aspect-ratio: 4 / 3; border-radius: 7px; overflow: hidden;
+    background:
+      radial-gradient(circle at 70% 20%, rgba(255,255,255,.95), transparent 26%),
+      linear-gradient(145deg, #dbe7f5 0%, #eef3fa 56%, #d7e4f2 100%);
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+    display: grid; place-items: center;
+  }
+  .summary-image::before {
+    content: ""; width: 32%; height: 52%; border-radius: 8px 8px 5px 5px;
+    background: linear-gradient(160deg, #24406e, #3c63a0); box-shadow: 0 8px 18px rgba(36,64,110,.2);
+  }
+  .summary-image::after {
+    content: ""; position: absolute; width: 14%; height: 16%; top: 15%; left: 43%;
+    border-radius: 3px 3px 1px 1px; background: #f8fafc; border: 1px solid rgba(36,64,110,.18);
+  }
+  .summary-image-badge { position: absolute; left: 7px; bottom: 6px; padding: 2px 5px; border-radius: 3px; background: rgba(255,255,255,.8); color: var(--accent); font-size: 7.5px; font-weight: 850; }
+  .summary-name { margin: 9px 0 0; font-size: 13px; line-height: 1.25; font-weight: 850; letter-spacing: -.02em; }
+  .summary-meta { margin: 3px 0 0; font-size: 9px; color: var(--muted); }
+  .summary-price { display: flex; align-items: baseline; gap: 5px; margin-top: 10px; }
+  .summary-price .amount { font-size: 25px; line-height: 1; font-weight: 900; letter-spacing: -.045em; }
+  .summary-price .unit { font-size: 8px; font-weight: 800; color: var(--muted); letter-spacing: .08em; }
+  .summary-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .summary-stat { padding: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-raised); }
+  .summary-stat span { display: block; font-size: 7.5px; line-height: 1.2; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .summary-stat strong { display: block; margin-top: 3px; font-size: 12px; font-weight: 850; }
+  .summary-check { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
+  .check-item { display: flex; align-items: center; gap: 6px; font-size: 8.5px; color: var(--text-2); }
+  .check-dot { width: 12px; height: 12px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); flex: none; }
+  .check-dot .icon { width: 8px; height: 8px; stroke-width: 2.6; }
+  .summary-foot { margin-top: 9px; font-size: 8px; line-height: 1.45; color: var(--muted); }
+
+  /* ===== 说明卡 ===== */
+  .notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .note {
+    padding: 13px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+    box-shadow: var(--shadow-soft); opacity: .58; transition: all .16s ease;
+  }
+  .note.active { opacity: 1; border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 7%, transparent); }
+  .note-head { display: flex; align-items: center; gap: 7px; }
+  .note-letter { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 5px; background: var(--surface-muted); color: var(--text-2); font-size: 10px; font-weight: 900; }
+  .note.active .note-letter { background: var(--accent); color: #fff; }
+  .note-title { font-size: 11px; font-weight: 800; }
+  .note-desc { margin: 7px 0 0; font-size: 9px; line-height: 1.55; color: var(--muted); }
+  .note-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .note-tag { padding: 2px 5px; border-radius: 3px; background: var(--surface-muted); color: var(--text-2); font-size: 7.5px; font-weight: 750; }
+  .page-foot { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 16px; }
+  .page-foot p { margin: 0; font-size: 9.5px; color: var(--muted); }
+  .page-foot strong { color: var(--text-2); }
+
+  @media (max-width: 1050px) {
+    .variant-a .form-grid { grid-template-areas: "identity identity identity identity identity identity identity identity identity identity identity identity" "images images images images images images images images images images images images" "prices prices prices prices prices prices prices prices prices prices prices prices" "inventory inventory inventory inventory inventory inventory inventory inventory inventory inventory inventory inventory" "packaging packaging packaging packaging packaging packaging packaging packaging packaging packaging packaging packaging"; }
+    .variant-a .block-images { height: auto; }
+    .variant-a .image-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .variant-b .form-grid { grid-template-areas: "identity identity identity identity identity identity prices prices prices prices prices prices" "inventory inventory inventory inventory inventory inventory packaging packaging packaging packaging packaging packaging" "images images images images images images images images images images images images"; }
+    .variant-c .focus-layout { grid-template-columns: 1fr; }
+    .summary-card { position: static; display: grid; grid-template-columns: 160px 1fr; gap: 12px; align-items: start; }
+    .summary-image { grid-row: span 5; }
+    .summary-label, .summary-name, .summary-meta, .summary-price, .summary-stats { grid-column: 2; }
+    .summary-label { margin-bottom: 0; }
+    .summary-name { margin-top: 0; }
+    .summary-check, .summary-foot { display: none; }
+    .app-mock { grid-template-columns: 170px minmax(0, 1fr); }
+  }
+
+  @media (max-width: 760px) {
+    .topbar { padding: 0 16px; gap: 12px; }
+    .top-context, .brand-sub, .ghost-btn { display: none; }
+    .page { padding: 20px 14px 40px; }
+    .intro { display: block; }
+    .intro-badge { margin-top: 12px; width: fit-content; }
+    .variant-tabs { display: grid; grid-template-columns: 1fr; }
+    .variant-tab { min-width: 0; }
+    .stage { height: 760px; min-height: 760px; }
+    .stage-chip { top: 10px; left: 10px; }
+    .modal { width: calc(100% - 18px); max-height: calc(100% - 18px); border-radius: 11px; }
+    .modal-head { padding: 14px 14px 12px; }
+    .modal-body { padding: 14px; }
+    .modal-foot { padding: 10px 14px; }
+    .foot-note { display: none; }
+    .foot-actions { margin-left: auto; }
+    .demo-pill { display: none; }
+    .identity-grid, .variant-b .identity-grid, .variant-c .identity-grid { grid-template-columns: 1fr; }
+    .field-code, .field-desc, .field-ref, .variant-b .field-code, .variant-b .field-desc, .variant-b .field-ref { grid-column: span 1; }
+    .price-grid, .variant-b .price-grid, .variant-c .price-grid { grid-template-columns: 1fr 1fr; }
+    .field-margin { grid-column: span 2; }
+    .inventory-grid, .variant-b .inventory-grid, .variant-c .inventory-grid { grid-template-columns: 1fr 1fr; }
+    .tax-field { grid-column: span 2; }
+    .packaging-layout, .variant-b .packaging-layout, .variant-c .packaging-layout { grid-template-columns: 1fr; }
+    .packaging-right, .variant-b .packaging-right, .variant-c .packaging-right { grid-template-columns: 1fr 1fr; }
+    .packaging-right .field:last-child { grid-column: span 2; }
+    .variant-a .image-grid, .variant-b .image-grid, .variant-c .image-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .notes { grid-template-columns: 1fr; }
+    .note { opacity: 1; }
+    .page-foot { display: block; }
+    .page-foot p + p { margin-top: 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">N</span>
+    <span class="brand-name">NOVA POS</span>
+    <span class="brand-sub">Layout Lab</span>
+  </div>
+  <span class="top-divider"></span>
+  <div class="top-context">
+    <strong>Producto</strong>
+    <span>·</span>
+    <span>Propuestas de formulario</span>
+  </div>
+  <div class="top-actions">
+    <button type="button" class="ghost-btn" id="open-local-hint">
+      <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+      <span>Vista de diseño</span>
+    </button>
+    <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false">
+      <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2"/><path d="M12 19v2"/><path d="M4.22 4.22l1.42 1.42"/><path d="M18.36 18.36l1.42 1.42"/><path d="M3 12h2"/><path d="M19 12h2"/><path d="M4.22 19.78l1.42-1.42"/><path d="M18.36 5.64l1.42-1.42"/><circle cx="12" cy="12" r="4"/></svg>
+      <span id="theme-label">Oscuro</span>
+    </button>
+  </div>
+</header>
+
+<main class="page">
+  <section class="intro">
+    <div>
+      <p class="eyebrow">P2 · Nuevo producto</p>
+      <h1>Tres direcciones de layout.</h1>
+      <p class="lede">
+        La misma información, tres formas de jerarquizarla. Los tres usan el formulario limpio:
+        sin <strong>Código interno</strong>, sin <strong>Stock máximo</strong> y sin textos de ejemplo.
+        Elige una letra y la llevo al componente real.
+      </p>
+    </div>
+    <div class="intro-badge"><span class="dot"></span><span>Datos de ejemplo · no guarda nada</span></div>
+  </section>
+
+  <div class="variant-tabs" role="tablist" aria-label="Propuestas de layout">
+    <button type="button" class="variant-tab" data-variant="a" role="tab" aria-selected="true">
+      <span class="tab-key">A</span>
+      <span class="tab-copy"><strong>Compacta <span class="recommend">Recomendada</span></strong><small>2 columnas · imagen arriba</small></span>
+    </button>
+    <button type="button" class="variant-tab" data-variant="b" role="tab" aria-selected="false">
+      <span class="tab-key">B</span>
+      <span class="tab-copy"><strong>Ficha</strong><small>3 columnas · tarjetas</small></span>
+    </button>
+    <button type="button" class="variant-tab" data-variant="c" role="tab" aria-selected="false">
+      <span class="tab-key">C</span>
+      <span class="tab-copy"><strong>Enfoque</strong><small>Formulario + resumen</small></span>
+    </button>
+  </div>
+
+  <section class="stage" aria-label="Vista previa del formulario">
+    <div class="app-mock" aria-hidden="true">
+      <aside class="app-side">
+        <div class="app-brand"><span class="app-logo">N</span><span class="app-brand-name">NOVA POS</span></div>
+        <div class="app-nav">
+          <div class="app-nav-item"><span class="app-nav-dot"></span><span>Ventas</span></div>
+          <div class="app-nav-item active"><span class="app-nav-dot"></span><span>Productos</span></div>
+          <div class="app-nav-item"><span class="app-nav-dot"></span><span>Inventario</span></div>
+          <div class="app-nav-item"><span class="app-nav-dot"></span><span>Compras</span></div>
+          <div class="app-nav-item"><span class="app-nav-dot"></span><span>Clientes</span></div>
+          <div class="app-nav-item"><span class="app-nav-dot"></span><span>Reportes</span></div>
+        </div>
+        <div class="app-side-foot">
+          <span class="app-avatar"></span>
+          <span><span class="app-user-name">Elias Liang</span><span class="app-user-role">Administrador</span></span>
+        </div>
+      </aside>
+      <div class="app-main">
+        <div class="app-top">
+          <span class="app-top-title">Productos</span>
+          <span class="app-search"><svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Buscar código, descripción...</span></span>
+          <span class="app-avatar-top"></span>
+        </div>
+        <div class="app-content">
+          <div class="app-page-head">
+            <div><span class="app-title">Productos</span><span class="app-sub">1.248 productos · 12 categorías</span></div>
+            <span class="app-primary">+ Nuevo producto</span>
+          </div>
+          <div class="app-table">
+            <div class="app-tr app-th"><span>Código</span><span>Descripción</span><span>Marca</span><span>Stock</span><span>Precio</span><span>Estado</span></div>
+            <div class="app-tr"><span>1</span><span class="app-cell-strong">Aceite mineral 20W-50</span><span>NOVA</span><span>24</span><span>$7.50</span><span>Activo</span></div>
+            <div class="app-tr"><span>2</span><span class="app-cell-strong">Filtro de aire</span><span>Toyota</span><span>8</span><span>$15.50</span><span>Activo</span></div>
+            <div class="app-tr"><span>3</span><span class="app-cell-strong">Bujía iridio</span><span>NGK</span><span>46</span><span>$9.80</span><span>Activo</span></div>
+            <div class="app-tr"><span>4</span><span class="app-cell-strong">Correa de distribución</span><span>Gates</span><span>3</span><span>$28.00</span><span>Bajo stock</span></div>
+            <div class="app-tr"><span>5</span><span class="app-cell-strong">Líquido de frenos DOT 4</span><span>Bosch</span><span>17</span><span>$6.40</span><span>Activo</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="scrim"></div>
+
+    <div class="stage-chip"><span class="dot"></span><span id="stage-name">A · Compacta</span><span class="sep"></span><span class="soft">Datos de ejemplo</span></div>
+
+    <!-- ===== A · Compacta ===== -->
+    <article class="modal variant-a" data-modal="a">
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span class="modal-kicker">Producto</span>
+          <h2 class="modal-title">Nuevo producto</h2>
+          <p class="modal-sub">Completa la información principal. Los campos con * son obligatorios.</p>
+        </div>
+        <div class="modal-head-right">
+          <span class="demo-pill"><span class="dot"></span>Datos de ejemplo</span>
+          <button type="button" class="close-btn" aria-label="Cerrar"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+        </div>
+      </header>
+      <div class="modal-body"><div class="form-host" data-form="a"></div></div>
+      <footer class="modal-foot">
+        <span class="foot-note"><span class="dot"></span><span>Los datos se guardan en un solo paso.</span></span>
+        <div class="foot-actions">
+          <button type="button" class="btn btn-secondary"><span>Cancelar</span></button>
+          <button type="button" class="btn btn-primary"><span>Crear producto</span></button>
+        </div>
+      </footer>
+    </article>
+
+    <!-- ===== B · Ficha ===== -->
+    <article class="modal variant-b" data-modal="b" hidden>
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span class="modal-kicker">Producto</span>
+          <h2 class="modal-title">Nuevo producto</h2>
+          <p class="modal-sub">Vista de ficha: todos los bloques a la vista, sin scroll en escritorio.</p>
+        </div>
+        <div class="modal-head-right">
+          <span class="demo-pill"><span class="dot"></span>Datos de ejemplo</span>
+          <button type="button" class="close-btn" aria-label="Cerrar"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+        </div>
+      </header>
+      <div class="modal-body"><div class="form-host" data-form="b"></div></div>
+      <footer class="modal-foot">
+        <span class="foot-note"><span class="dot"></span><span>Los datos se guardan en un solo paso.</span></span>
+        <div class="foot-actions">
+          <button type="button" class="btn btn-secondary"><span>Cancelar</span></button>
+          <button type="button" class="btn btn-primary"><span>Crear producto</span></button>
+        </div>
+      </footer>
+    </article>
+
+    <!-- ===== C · Enfoque ===== -->
+    <article class="modal variant-c" data-modal="c" hidden>
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span class="modal-kicker">Producto</span>
+          <h2 class="modal-title">Nuevo producto</h2>
+          <p class="modal-sub">Formulario enfocado con resumen lateral para revisar antes de crear.</p>
+        </div>
+        <div class="modal-head-right">
+          <span class="demo-pill"><span class="dot"></span>Datos de ejemplo</span>
+          <button type="button" class="close-btn" aria-label="Cerrar"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+        </div>
+      </header>
+      <div class="modal-body">
+        <div class="focus-layout">
+          <div class="form-host" data-form="c"></div>
+          <aside class="summary-card" aria-label="Resumen del producto">
+            <div class="summary-label"><span>Vista previa</span><span>Borrador</span></div>
+            <div class="summary-image"><span class="summary-image-badge">Imagen principal</span></div>
+            <h3 class="summary-name">Aceite mineral 20W-50</h3>
+            <p class="summary-meta">NOVA · General · Unidad</p>
+            <div class="summary-price"><span class="amount">$7.50</span><span class="unit">USD</span></div>
+            <div class="summary-stats">
+              <div class="summary-stat"><span>Margen</span><strong>56.3%</strong></div>
+              <div class="summary-stat"><span>Stock inicial</span><strong>24</strong></div>
+              <div class="summary-stat"><span>IVA</span><strong>16%</strong></div>
+              <div class="summary-stat"><span>Reposición</span><strong>6</strong></div>
+            </div>
+            <div class="summary-check">
+              <div class="check-item"><span class="check-dot"><svg class="icon" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><span>Precio regular definido</span></div>
+              <div class="check-item"><span class="check-dot"><svg class="icon" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><span>Stock inicial y reposición</span></div>
+              <div class="check-item"><span class="check-dot"><svg class="icon" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><span>IVA y unidad de venta</span></div>
+            </div>
+            <p class="summary-foot">Este resumen se actualiza con los datos del formulario.</p>
+          </aside>
+        </div>
+      </div>
+      <footer class="modal-foot">
+        <span class="foot-note"><span class="dot"></span><span>Los datos se guardan en un solo paso.</span></span>
+        <div class="foot-actions">
+          <button type="button" class="btn btn-secondary"><span>Cancelar</span></button>
+          <button type="button" class="btn btn-primary"><span>Crear producto</span></button>
+        </div>
+      </footer>
+    </article>
+  </section>
+
+  <section class="notes" aria-label="Descripción de las propuestas">
+    <article class="note active" data-note="a">
+      <div class="note-head"><span class="note-letter">A</span><span class="note-title">Compacta</span></div>
+      <p class="note-desc">La opción más equilibrada: identificación e imagen arriba, precios e inventario en la segunda fila, empaque al final. Menos scroll y buena densidad.</p>
+      <div class="note-tags"><span class="note-tag">Recomendada</span><span class="note-tag">Escritorio</span><span class="note-tag">Alta densidad</span></div>
+    </article>
+    <article class="note" data-note="b">
+      <div class="note-head"><span class="note-letter">B</span><span class="note-title">Ficha</span></div>
+      <p class="note-desc">Tres tarjetas en la primera fila y dos bloques abajo. Se siente como una ficha de producto; muy escaneable, pero los campos quedan más estrechos.</p>
+      <div class="note-tags"><span class="note-tag">Tarjetas</span><span class="note-tag">Escaneo rápido</span><span class="note-tag">Más densa</span></div>
+    </article>
+    <article class="note" data-note="c">
+      <div class="note-head"><span class="note-letter">C</span><span class="note-title">Enfoque</span></div>
+      <p class="note-desc">Formulario en una columna con resumen fijo al lado. Ideal para revisar antes de crear y para pantallas más pequeñas; requiere más scroll.</p>
+      <div class="note-tags"><span class="note-tag">Resumen</span><span class="note-tag">Menos error</span><span class="note-tag">Más scroll</span></div>
+    </article>
+  </section>
+
+  <div class="page-foot">
+    <p><strong>Atajos:</strong> pulsa <strong>1</strong>, <strong>2</strong> o <strong>3</strong> para cambiar de propuesta.</p>
+    <p>Cuando elijas, dime solo <strong>A</strong>, <strong>B</strong> o <strong>C</strong> y la implemento en el formulario real.</p>
+  </div>
+</main>
+
+<!-- ===== Formulario compartido por las tres propuestas ===== -->
+<template id="product-form-template">
+  <div class="form-grid">
+    <section class="block block-identity">
+      <div class="section-head">
+        <span class="section-icon"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r=".6"/></svg></span>
+        <span class="section-title">Identificación</span>
+        <span class="section-line"></span>
+      </div>
+      <div class="field-grid identity-grid">
+        <div class="field field-code">
+          <label class="label">Código <span class="req">*</span></label>
+          <input class="input" value="AE-2050" aria-label="Código" />
+        </div>
+        <div class="field field-desc">
+          <label class="label">Descripción <span class="req">*</span></label>
+          <input class="input" value="Aceite mineral 20W-50" aria-label="Descripción" />
+        </div>
+        <div class="field field-brand">
+          <label class="label">Marca</label>
+          <input class="input" value="NOVA" aria-label="Marca" />
+        </div>
+        <div class="field field-category">
+          <label class="label">Categoría</label>
+          <div class="select-wrap">
+            <select class="select" aria-label="Categoría">
+              <option selected>General</option>
+              <option>Lubricantes</option>
+              <option>Filtros</option>
+              <option>Eléctrico</option>
+            </select>
+            <svg class="icon icon-xs select-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+        </div>
+        <div class="field field-ref">
+          <label class="label">Referencia</label>
+          <input class="input" value="REF-2050" aria-label="Referencia" />
+        </div>
+      </div>
+    </section>
+
+    <section class="block block-images">
+      <div class="section-head">
+        <span class="section-icon"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></span>
+        <span class="section-title">Imágenes</span>
+        <span class="section-line"></span>
+        <span class="section-count">1/5</span>
+      </div>
+      <div class="image-panel">
+        <div class="image-grid">
+          <div class="image-slot filled"><span class="image-slot-label">Principal</span></div>
+          <div class="image-slot"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
+          <div class="image-slot"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
+          <div class="image-slot"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
+          <div class="image-slot"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
+        </div>
+        <div class="image-foot"><span><strong>Arrastra</strong> o haz clic para agregar</span><span>JPG / PNG · máx. 5</span></div>
+      </div>
+      <p class="image-tip"><strong>La primera imagen</strong> será la principal en el POS.</p>
+    </section>
+
+    <section class="block block-prices">
+      <div class="section-head">
+        <span class="section-icon"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+        <span class="section-title">Precios</span>
+        <span class="section-line"></span>
+      </div>
+      <div class="field-grid price-grid">
+        <div class="field">
+          <label class="label">Costo</label>
+          <input class="input" value="4.80" inputmode="decimal" aria-label="Costo" />
+        </div>
+        <div class="field">
+          <label class="label">Precio regular <span class="req">*</span></label>
+          <input class="input" value="7.50" inputmode="decimal" aria-label="Precio regular" />
+        </div>
+        <div class="field field-margin">
+          <label class="label">Margen s/ costo (%)</label>
+          <div class="input-suffix-wrap">
+            <input class="input" value="56.3" inputmode="decimal" aria-label="Margen sobre costo" />
+            <span class="input-suffix">%</span>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label">Precio Mayor 1</label>
+          <input class="input" value="6.90" inputmode="decimal" aria-label="Precio Mayor 1" />
+        </div>
+        <div class="field">
+          <label class="label">Precio Mayor 2</label>
+          <input class="input" value="6.70" inputmode="decimal" aria-label="Precio Mayor 2" />
+        </div>
+        <div class="field">
+          <label class="label">Precio Mayor 3</label>
+          <input class="input" value="6.50" inputmode="decimal" aria-label="Precio Mayor 3" />
+        </div>
+      </div>
+      <p class="price-note">Si el precio mayorista es <strong>0</strong>, se usa el precio de lista.</p>
+    </section>
+
+    <section class="block block-inventory">
+      <div class="section-head">
+        <span class="section-icon"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/></svg></span>
+        <span class="section-title">Inventario</span>
+        <span class="section-line"></span>
+      </div>
+      <div class="field-grid inventory-grid">
+        <div class="field">
+          <label class="label">Stock</label>
+          <input class="input" value="24" inputmode="numeric" aria-label="Stock" />
+          <p class="stock-hint">Carga inicial (IN), en unidades de venta.</p>
+        </div>
+        <div class="field">
+          <label class="label">Ubicación</label>
+          <input class="input" value="A-03" aria-label="Ubicación" />
+        </div>
+        <div class="field">
+          <label class="label">Punto de reposición</label>
+          <input class="input" value="6" inputmode="numeric" aria-label="Punto de reposición" />
+        </div>
+        <div class="field tax-field">
+          <label class="label">Tasa de IVA</label>
+          <div class="select-wrap">
+            <select class="select" aria-label="Tasa de IVA">
+              <option selected>16% (Estándar)</option>
+              <option>8% (Reducido)</option>
+              <option>0% (Exento)</option>
+            </select>
+            <svg class="icon icon-xs select-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block block-packaging">
+      <div class="section-head">
+        <span class="section-icon"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
+        <span class="section-title">Empaque y unidades</span>
+        <span class="section-line"></span>
+      </div>
+      <div class="packaging-layout">
+        <div class="packaging-left">
+          <div class="pack-note">El inventario se cuenta en la <strong>Unidad de venta</strong>. El Empaque solo agrupa unidades; no tiene precio propio.</div>
+          <div class="field">
+            <label class="label">¿Cómo vendes este producto?</label>
+            <div class="mode-toggle">
+              <button type="button" class="mode-btn">Solo por unidad de venta</button>
+              <button type="button" class="mode-btn active">También por empaque</button>
+            </div>
+          </div>
+        </div>
+        <div class="packaging-right">
+          <div class="field">
+            <label class="label">Unidad de venta</label>
+            <div class="select-wrap">
+              <select class="select" aria-label="Unidad de venta"><option selected>Unidad</option><option>Litro</option><option>Metro</option></select>
+              <svg class="icon icon-xs select-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label">Empaque</label>
+            <div class="select-wrap">
+              <select class="select" aria-label="Empaque"><option selected>Caja</option><option>Paquete</option><option>Docena</option></select>
+              <svg class="icon icon-xs select-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label">Unidades por empaque</label>
+            <input class="input" value="12" inputmode="numeric" aria-label="Unidades por empaque" />
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>
+
+<script>
+  const variants = {
+    a: { name: 'A · Compacta' },
+    b: { name: 'B · Ficha' },
+    c: { name: 'C · Enfoque' }
+  };
+
+  const formTemplate = document.getElementById('product-form-template');
+  document.querySelectorAll('.form-host').forEach((host) => {
+    host.appendChild(formTemplate.content.cloneNode(true));
+  });
+
+  const tabs = [...document.querySelectorAll('.variant-tab')];
+  const modals = [...document.querySelectorAll('.modal')];
+  const notes = [...document.querySelectorAll('.note')];
+  const stageName = document.getElementById('stage-name');
+
+  function setVariant(key) {
+    tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.variant === key)));
+    modals.forEach((modal) => { modal.hidden = modal.dataset.modal !== key; });
+    notes.forEach((note) => note.classList.toggle('active', note.dataset.note === key));
+    stageName.textContent = variants[key].name;
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => setVariant(tab.dataset.variant));
+  });
+
+  document.addEventListener('keydown', (event) => {
+    const tag = event.target && event.target.tagName ? event.target.tagName.toLowerCase() : '';
+    if (['input', 'select', 'textarea'].includes(tag)) return;
+    if (event.key === '1') setVariant('a');
+    if (event.key === '2') setVariant('b');
+    if (event.key === '3') setVariant('c');
+  });
+
+  const themeToggle = document.getElementById('theme-toggle');
+  const themeLabel = document.getElementById('theme-label');
+  themeToggle.addEventListener('click', () => {
+    const dark = document.body.classList.toggle('dark');
+    themeToggle.setAttribute('aria-pressed', String(dark));
+    themeLabel.textContent = dark ? 'Claro' : 'Oscuro';
+  });
+
+  document.getElementById('open-local-hint').addEventListener('click', () => {
+    // Only a design hint; the mockup is a single local HTML file.
+    window.alert('Esta vista es un HTML local. Puedes abrirla directamente en el navegador.');
+  });
+</script>
+
+</body>
+</html>

@@ -48,6 +48,7 @@ from app.fiscal.models import (
     FiscalTerminal,
     FiscalTerminalBinding,
 )
+from app.services.quantity import format_qty
 from app.models import Client, Order, OrderItem, OrderRefundRecord
 from app.terminal import current_terminal_id as workstation_id_of_request
 from app.utils.timezone import VENEZUELA_TZ
@@ -814,7 +815,7 @@ def build_hka_invoice_payload(
         tax_lines.append(
             {
                 "description": line.description,
-                "quantity": str(line.quantity),
+                "quantity": format_qty(line.quantity),
                 "unit_price_bs": str(_dec(line.unit_price_bs)),
                 "tax_rate": str(tax_percent.quantize(Decimal("0.01"))),
                 "base_bs": str(_dec(line.base_bs)),
@@ -1480,7 +1481,7 @@ def build_credit_note_payload(
         lines.append(
             {
                 "description": line.description,
-                "quantity": str(abs(line.quantity)),
+                "quantity": format_qty(abs(line.quantity)),
                 "unit_price_bs": str(_abs_dec(line.unit_price_bs)),
                 "tax_rate": str(tax_percent.quantize(Decimal("0.01"))),
                 "base_bs": str(_abs_dec(line.base_bs)),
@@ -2213,7 +2214,7 @@ def issue_mock_invoice(
                 {
                     "line_no": line.line_no,
                     "description": line.description,
-                    "quantity": str(line.quantity),
+                    "quantity": format_qty(line.quantity),
                     "base_bs": str(line.base_bs),
                     "tax_bs": str(line.tax_bs),
                 }

@@ -101,9 +101,10 @@ test('编辑配件：上下键跳格 + 最后一格回车自动保存', async ({
   await page.locator('[data-testid="part-input-bin"]').press('ArrowDown')
   await expect(page.locator('[data-testid="part-input-min-stock"]')).toBeFocused()
 
-  // 最后一格回车：自动点保存，回到 read 视图
-  await page.locator('[data-testid="part-input-max-stock"]').fill('99')
-  await page.locator('[data-testid="part-input-max-stock"]').press('Enter')
+  // 最后一格回车：自动点保存，回到 read 视图。
+  // 当前表单最后一个可编辑 input 是 Punto de reposición（IVA 是 BaseSelect 按钮）。
+  await page.locator('[data-testid="part-input-min-stock"]').fill('99')
+  await page.locator('[data-testid="part-input-min-stock"]').press('Enter')
   await expect(page.locator('[data-testid="part-input-oem"]')).toHaveCount(0, {
     timeout: 5000,
   })

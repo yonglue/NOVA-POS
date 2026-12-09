@@ -295,9 +295,9 @@ def export_parts_csv(
     labels = summary_labels("parts", lang_n)
     summary = [
         (labels["rows"], "0", len(rows)),
-        (labels["units"], "0", sum((p.stock or 0) for p in parts)),
-        (labels["cost"], "#,##0.00", round(sum((p.stock or 0) * (p.cost_price or 0) for p in parts), 2)),
-        (labels["retail"], "#,##0.00", round(sum((p.stock or 0) * (p.price or 0) for p in parts), 2)),
+        (labels["units"], "0", sum(float(p.stock or 0) for p in parts)),
+        (labels["cost"], "#,##0.00", round(sum(float(p.stock or 0) * float(p.cost_price or 0) for p in parts), 2)),
+        (labels["retail"], "#,##0.00", round(sum(float(p.stock or 0) * float(p.price or 0) for p in parts), 2)),
     ]
     return build_export("parts", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
@@ -332,8 +332,8 @@ def export_low_stock(
 
     rows = []
     for p in parts:
-        reorder_point = max(int(p.min_stock or 0), 5)
-        stock = int(p.stock or 0)
+        reorder_point = max(float(p.min_stock or 0), 5.0)
+        stock = float(p.stock or 0)
         target_stock = max(reorder_point * 2, stock + 20)
         suggested_qty = max(target_stock - stock, 0)
         cost_price = float(p.cost_price or 0)
@@ -371,8 +371,8 @@ def export_low_stock(
     labels = summary_labels(entity, lang_n)
     summary = [
         (labels["rows"], "0", len(rows)),
-        (labels["units"], "0", sum(int(p.stock or 0) for p in parts)),
-        (labels["suggested"], "0", sum(int(r["suggested_qty"]) for r in rows)),
+        (labels["units"], "0", sum(float(p.stock or 0) for p in parts)),
+        (labels["suggested"], "0", sum(float(r["suggested_qty"] or 0) for r in rows)),
     ]
     if show_cost:
         summary.append(
@@ -696,7 +696,7 @@ async def import_parts_csv(
                     quantity=abs(delta),
                     balance_after=target_stock,
                     unit_price=existing.cost_price or 0,
-                    total_amount=round(abs(delta) * (existing.cost_price or 0), 2),
+                    total_amount=round(float(abs(delta)) * float(existing.cost_price or 0), 2),
                     customer_or_supplier="Importación",
                     operator=actor.username,
                     reason="Ajuste por importación",
@@ -732,7 +732,7 @@ async def import_parts_csv(
                     quantity=stock_val,
                     balance_after=stock_val,
                     unit_price=product.cost_price or 0,
-                    total_amount=round(stock_val * (product.cost_price or 0), 2),
+                    total_amount=round(float(stock_val) * float(product.cost_price or 0), 2),
                     customer_or_supplier="Importación",
                     operator=actor.username,
                     reason="Carga inicial (importación)",

@@ -1,6 +1,7 @@
 """库存管理：批量出入库 / 盘点 / 移动端极速入库。"""
 import logging
 import math
+from decimal import Decimal
 from uuid import uuid4
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -22,6 +23,9 @@ from app.deps import Actor, RequirePermission
 from app.models import Product, InventoryTransaction
 from app.services.data_visibility import can_read_cost, serialize_products
 from app.services.inventory_kind import KIND_GROUPS, classify_inventory_kind
+from app.schemas import PositiveQuantity, QuantityType
+from app.services.quantity import assert_qty_for_unit, format_qty
+from app.services.quantity import unit_allows_decimal_map
 from app.services.stock import StockLine, apply_stock_lines
 from app.i18n import t
 from app.services.audit import log_action
@@ -32,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 class BatchMovementItem(BaseModel):
     part_id: int
-    quantity: int = Field(gt=0, le=10_000_000)
+    quantity: PositiveQuantity = Field(le=10_000_000)
     unit_price: float
     unit: str = "base"
 
@@ -110,7 +114,7 @@ def get_parts_paginated(
         stats.pop("total_value", None)
 
     return {
-        "items": serialize_products(items, actor),
+        "items": serialize_products(items, actor, unit_allows_decimal_map(session)),
         "total": int(total),
         "stats": stats,
     }
@@ -198,8 +202,8 @@ def create_batch_inventory_movement(
 # ==================== 🌟 库存盘点接口 ====================
 class AuditItemPayload(BaseModel):
     part_id: int
-    expected_stock: int = Field(ge=0, le=10_000_000)
-    actual_stock: int = Field(ge=0, le=10_000_000)
+    expected_stock: QuantityType = Field(le=10_000_000)
+    actual_stock: QuantityType = Field(le=10_000_000)
     reason: Optional[str] = ""
 
 class AuditPayload(BaseModel):
@@ -272,8 +276,8 @@ def audit_inventory(
                 "part_id": part.id,
                 "oem": part.oem,
                 "name": part.name,
-                "expected_stock": item.expected_stock,
-                "current_stock": part.stock,
+                "expected_stock": float(item.expected_stock),
+                "current_stock": float(part.stock),
             })
     if conflicts:
         names = "；".join(
@@ -375,7 +379,7 @@ def audit_inventory(
 # ==================== 🌟 移动端极速入库接口 ====================
 class StockInItem(BaseModel):
     part_id: int
-    quantity: int = Field(gt=0, le=10_000_000)
+    quantity: PositiveQuantity = Field(le=10_000_000)
 
 class StockInPayload(BaseModel):
     items: List[StockInItem]
@@ -431,13 +435,21 @@ def mobile_stock_in(
                 continue
 
             part = parts_by_id[item.part_id]
+            assert_qty_for_unit(
+                session,
+                item.quantity,
+                part.base_unit,
+                field="quantity",
+            )
             old_stock = part.stock
             # 行锁内直接改 ORM 对象：流水余额与同一事务提交后的库存完全一致。
             part.stock += item.quantity
             session.add(part)
 
             unit_cost = part.cost_price or 0.0
-            total_amount = item.quantity * unit_cost
+            total_amount = float(
+                Decimal(str(item.quantity)) * Decimal(str(unit_cost))
+            )
 
             tx = InventoryTransaction(
                 part_id=part.id,
@@ -456,7 +468,8 @@ def mobile_stock_in(
             processed_count += 1
 
             audit_logs.append(
-                f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(OEM:{part.oem}) stock anterior:{old_stock} -> +{item.quantity}"
+                f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(OEM:{part.oem}) "
+                f"stock anterior:{format_qty(old_stock)} -> +{format_qty(item.quantity)}"
             )
 
         result = {

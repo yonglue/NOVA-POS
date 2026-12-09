@@ -58,7 +58,7 @@
                 
                 <!-- 2. 库存只读 -->
                 <td class=" px-4 text-center">
-                  <span v-if="row.part" :class="isInsufficient(row) ? 'text-danger font-bold' : 'text-muted'">{{ row.part.stock }}</span>
+                  <span v-if="row.part" :class="isInsufficient(row) ? 'text-danger font-bold' : 'text-muted'">{{ formatQty(row.part.stock) }}</span>
                   <span v-else>-</span>
                 </td>
 
@@ -69,9 +69,14 @@
                     v-model.number="row.quantity"
                     @keydown="handleQtyKeydown($event, index)"
                     @focus="handleFocus(index)"
-                    type="number" min="1" placeholder="0"
+                    type="number"
+                    :min="allowDecimalForRow(row) ? '0.001' : '1'"
+                    :step="qtyStep(allowDecimalForRow(row))"
+                    :inputmode="allowDecimalForRow(row) ? 'decimal' : 'numeric'"
+                    placeholder="0"
                     class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
                     :disabled="!row.part"
+                    @change="normalizeRowQty(row)"
                   />
                 </td>
 
@@ -80,6 +85,7 @@
                   <select
                     :ref="el => setUnitRef(el, index)"
                     v-model="row.unit"
+                    @change="normalizeRowQty(row)"
                     @keydown="handleUnitKeydown($event, index)"
                     @focus="handleFocus(index)"
                     class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-secondary"
@@ -170,6 +176,7 @@ import { localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import AppButton from "./ui/AppButton.vue";
 import { formatMoney } from "../utils/money";
+import { formatQty, qtyStep, normalizeQty } from "../utils/quantity";
 
 const props = defineProps({
   embedded: { type: Boolean, default: false },
@@ -222,16 +229,36 @@ const reasonOptions = computed(() => props.direction === "IN" ? inboundReasons :
 const dialogTitle = computed(() => props.direction === "IN" ? localize("Entrada por lote") : localize("Salida por lote"));
 const submitLabel = computed(() => props.direction === "IN" ? localize("Confirmar entrada") : localize("Confirmar salida"));
 
+const allowDecimalForRow = (row) =>
+  row?.unit === "base" && Boolean(row?.part?.base_unit_allows_decimal);
+const normalizeRowQty = (row) => {
+  if (!row?.part) return;
+  row.quantity = normalizeQty(row.quantity, {
+    allowDecimal: allowDecimalForRow(row),
+    min: 1,
+  });
+};
 const baseQuantity = (row) => {
   if (!row.part) return 0;
-  return (Number(row.quantity) || 0) * (row.unit === "packaging" ? Number(row.part.packaging_qty) || 1 : 1);
+  const qty = normalizeQty(row.quantity, {
+    allowDecimal: allowDecimalForRow(row),
+    min: 1,
+  });
+  return qty * (row.unit === "packaging" ? Number(row.part.packaging_qty) || 1 : 1);
 };
 const lineTotal = (row) => baseQuantity(row) * (Number(row.unit_price) || 0);
 const isInsufficient = (row) => props.direction === "OUT" && row.part && baseQuantity(row) > Number(row.part.stock);
 
 const totalAmount = computed(() => rows.value.reduce((sum, row) => sum + lineTotal(row), 0));
 const hasInsufficientStock = computed(() => rows.value.some(isInsufficient));
-const hasInvalidItem = computed(() => rows.value.some(row => row.part && (Number(row.quantity) <= 0 || Number(row.unit_price) < 0)));
+const hasInvalidItem = computed(() =>
+  rows.value.some((row) => {
+    if (!row.part) return false;
+    const qty = Number(row.quantity);
+    const decimalOk = allowDecimalForRow(row) || Number.isInteger(qty);
+    return !Number.isFinite(qty) || qty <= 0 || !decimalOk || Number(row.unit_price) < 0;
+  }),
+);
 
 const canSubmit = computed(() => {
   const validRows = rows.value.filter(r => r.part);
@@ -403,7 +430,10 @@ const submit = async () => {
   
   const finalItems = rows.value.filter(r => r.part).map(r => ({
     part_id: r.part.id,
-    quantity: Number(r.quantity),
+    quantity: normalizeQty(r.quantity, {
+      allowDecimal: allowDecimalForRow(r),
+      min: 1,
+    }),
     unit: r.unit,
     unit_price: Number(r.unit_price)
   }));
