@@ -1,7 +1,7 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, watch } from "vue";
 import { useI18n, localize } from "../../composables/useI18n";
-import { markupPct, formatMarkupPct } from "../../utils/margin";
+import PriceMarginInput from "./PriceMarginInput.vue";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
@@ -107,7 +107,7 @@ const categoryOptions = computed(() => {
 
 const tExt = computed(() =>
   localize({
-    labelTaxRate: "Tasa de IVA",
+    labelTaxRate: "IVA",
     taxRateStd: "16% (Estándar)",
     taxRateReduced: "8% (Reducido)",
     taxRateExempt: "0% (Exento)",
@@ -160,40 +160,6 @@ const normalizePackagingQty = () => {
   props.part.packaging_qty = Math.max(2, Math.trunc(Number(props.part.packaging_qty) || 2));
 };
 
-// Costo + margen: el porcentaje se calcula sobre el costo y escribe el precio regular.
-const marginValue = computed(() => markupPct(props.part?.price, props.part?.cost_price));
-const marginPctInput = ref(null);
-const marginFocused = ref(false);
-const roundPrice = (value) => Math.round((Number(value) || 0) * 100) / 100;
-
-const syncMarginInput = () => {
-  const value = markupPct(props.part?.price, props.part?.cost_price);
-  marginPctInput.value = value == null ? null : Number(value.toFixed(1));
-};
-
-watch(
-  [() => props.part?.price, () => props.part?.cost_price],
-  () => {
-    if (!marginFocused.value) syncMarginInput();
-  },
-  { immediate: true },
-);
-
-const applyMarginToPrice = () => {
-  const cost = Number(props.part?.cost_price) || 0;
-  const pct = Number(marginPctInput.value);
-  if (cost <= 0 || marginPctInput.value === "" || !Number.isFinite(pct)) return;
-  props.part.price = roundPrice(cost * (1 + pct / 100));
-};
-
-const onMarginFocus = () => {
-  marginFocused.value = true;
-};
-const onMarginBlur = () => {
-  marginFocused.value = false;
-  syncMarginInput();
-};
-
 const normalizedTaxRate = computed(() => {
   const rate = Number(props.part?.tax_rate ?? 0.16);
   return rate > 1 ? rate / 100 : rate;
@@ -222,7 +188,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
 <template>
   <div class="product-form-draft grid grid-cols-1 items-stretch gap-2.5 xl:grid-cols-12">
     <!-- Identificación -->
-    <section class="xl:col-span-5">
+    <section class="min-w-0 xl:col-span-6" data-testid="part-card-identificacion">
       <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-3.5">
         <div class="mb-2.5 flex items-center gap-2.5">
           <Tag :size="15" class="shrink-0 text-muted" />
@@ -230,17 +196,18 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <span class="h-px flex-1 bg-line"></span>
         </div>
 
-        <div class="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-4">
-          <div class="col-span-2 sm:col-span-1">
+        <div class="grid grid-cols-2 gap-x-3 gap-y-2.5">
+          <div :class="part.id ? 'col-span-1' : 'col-span-2'">
             <BaseInput
               v-model="part.oem"
               data-testid="part-input-oem"
+              :data-autofocus="!part.id ? 'true' : undefined"
               size="sm"
               :label="$tv('Código *')"
               :error="fieldErrors.oem"
             />
           </div>
-          <div v-if="part.id" class="col-span-2 sm:col-span-1">
+          <div v-if="part.id" class="col-span-1">
             <BaseLabel>{{ $tv('Cód. interno') }}</BaseLabel>
             <div
               data-testid="part-internal-code-display"
@@ -249,9 +216,10 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
               {{ part.internal_code || $tv('Se asigna automáticamente') }}
             </div>
           </div>
-          <div :class="part.id ? 'col-span-2 sm:col-span-2' : 'col-span-2 sm:col-span-3'">
+          <div class="col-span-2">
             <BaseInput
               v-model="part.name"
+              data-kb-longtext
               size="sm"
               :label="$tv('Descripción *')"
               :error="fieldErrors.name"
@@ -261,18 +229,18 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <div class="col-span-1">
             <BaseInput v-model="part.brand" size="sm" :label="$tv('Marca')" />
           </div>
-          <div class="col-span-1 sm:col-span-2">
+          <div class="col-span-1">
             <BaseSelect v-model="part.category" size="sm" :label="$tv('Categoría')" :options="categoryOptions" />
           </div>
-          <div class="col-span-2 sm:col-span-1">
-            <BaseInput v-model="part.cross_references" size="sm" :label="$tv('Referencia')" />
+          <div class="col-span-2">
+            <BaseInput v-model="part.cross_references" data-kb-longtext size="sm" :label="$tv('Referencia')" />
           </div>
         </div>
       </div>
     </section>
 
     <!-- Precios -->
-    <section class="xl:col-span-7">
+    <section class="min-w-0 xl:col-span-6" data-testid="part-card-precios">
       <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-3.5">
         <div class="mb-2.5 flex items-center gap-2.5">
           <DollarSign :size="15" class="shrink-0 text-muted" />
@@ -280,7 +248,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <span class="h-px flex-1 bg-line"></span>
         </div>
 
-        <div class="grid grid-cols-3 gap-x-3 gap-y-2.5">
+        <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
           <BaseInput
             v-if="showCost"
             v-model.number="part.cost_price"
@@ -290,40 +258,35 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             :allow-calc="true"
             :label="$tv('Costo')"
           />
-          <BaseInput
-            v-model.number="part.price"
-            data-testid="part-input-price"
-            type="number"
-            size="sm"
-            :allow-calc="true"
-            :label="$tv('Precio regular')"
+          <PriceMarginInput
+            v-model="part.price"
+            :cost="part.cost_price"
+            testid="part-input-price"
+            :show-margin="showProfit"
             :error="fieldErrors.price"
+            :label="$tv('Precio regular')"
           />
-          <div v-if="showCost && showProfit">
-            <BaseLabel>{{ $tv('Margen s/ costo (%)') }}</BaseLabel>
-            <div class="relative">
-              <input
-                v-model.number="marginPctInput"
-                data-testid="part-input-margin"
-                type="number"
-                step="0.1"
-                :disabled="!Number(part.cost_price)"
-                :placeholder="formatMarkupPct(marginValue)"
-                class="erp-input h-[34px] w-full pr-7 text-right font-mono text-xs font-bold tabular-nums disabled:opacity-50"
-                :class="marginValue == null ? 'text-muted' : marginValue < 0 ? 'text-danger' : 'text-primary'"
-                @input="applyMarginToPrice"
-                @focus="onMarginFocus"
-                @blur="onMarginBlur"
-              />
-              <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted">%</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="mt-2.5 grid grid-cols-3 gap-x-3 gap-y-2.5">
-          <BaseInput v-model.number="part.mayorista_price" type="number" size="sm" :allow-calc="true" :label="$tv('Precio Mayor 1')" />
-          <BaseInput v-model.number="part.taller_price" type="number" size="sm" :allow-calc="true" :label="$tv('Precio Mayor 2')" />
-          <BaseInput v-model.number="part.mayor3_price" type="number" size="sm" :allow-calc="true" :label="$tv('Precio Mayor 3')" />
+          <PriceMarginInput
+            v-model="part.mayorista_price"
+            :cost="part.cost_price"
+            testid="part-input-mayor1"
+            :show-margin="showProfit"
+            :label="$tv('Precio Mayor 1')"
+          />
+          <PriceMarginInput
+            v-model="part.taller_price"
+            :cost="part.cost_price"
+            testid="part-input-mayor2"
+            :show-margin="showProfit"
+            :label="$tv('Precio Mayor 2')"
+          />
+          <PriceMarginInput
+            v-model="part.mayor3_price"
+            :cost="part.cost_price"
+            testid="part-input-mayor3"
+            :show-margin="showProfit"
+            :label="$tv('Precio Mayor 3')"
+          />
         </div>
 
         <p v-if="belowCostTiers.length" class="mt-2 text-[11px] font-semibold text-danger">
@@ -334,7 +297,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
     </section>
 
     <!-- Inventario y empaque -->
-    <section class="xl:col-span-12">
+    <section class="min-w-0 xl:col-span-12" data-testid="part-card-inventario">
       <div class="rounded-xl border border-line bg-surface-raised p-3.5">
         <div class="mb-2.5 flex items-center gap-2.5">
           <Warehouse :size="15" class="shrink-0 text-muted" />
@@ -342,7 +305,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <span class="h-px flex-1 bg-line"></span>
         </div>
 
-        <div class="grid grid-cols-1 items-end gap-3 xl:grid-cols-[.78fr_1.38fr_1fr]">
+        <div class="grid grid-cols-1 items-end gap-3 xl:grid-cols-3">
           <div>
             <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ $tv('Unidad de venta') }}</label>
             <BaseSelect v-model="part.base_unit" size="sm" :options="unitOptions" :disabled="hasFmcgPackaging" aria-label="Unidad de venta" />
@@ -351,7 +314,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <div>
             <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ $tv('Empaque') }}</label>
             <div class="flex items-center gap-2">
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 flex-[2]">
                 <BaseSelect
                   v-model="packagingSelection"
                   size="sm"
@@ -362,7 +325,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
               </div>
               <template v-if="hasPackaging">
                 <span class="shrink-0 text-xs font-bold text-muted">=</span>
-                <div class="w-[92px] shrink-0">
+                <div class="min-w-0 flex-1">
                   <BaseInput
                     v-if="!hasFmcgPackaging"
                     v-model.number="part.packaging_qty"
@@ -434,8 +397,13 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             :step="stockStep"
             :inputmode="stockInputMode"
             size="sm"
+            class="pr-12"
             :label="$tv('Punto de reposición')"
-          />
+          >
+            <template #suffix>
+              <span class="text-[10px] font-bold text-muted">{{ baseUnitLabel }}</span>
+            </template>
+          </BaseInput>
           <BaseSelect
             :model-value="normalizedTaxRate"
             size="sm"

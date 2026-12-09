@@ -3660,4 +3660,8 @@ Object.assign(PHRASEBOOK, {
   "Obligatorio": { zh: "必填", en: "Required", es: "Obligatorio" },
   "Debe ser un entero mayor o igual a 0": { zh: "必须是大于等于 0 的整数", en: "Must be an integer greater than or equal to 0", es: "Debe ser un entero mayor o igual a 0" },
   "La cantidad no cambió": { zh: "数量没有变化", en: "The quantity did not change", es: "La cantidad no cambió" },
+  "Margen de venta": { zh: "销售毛利率", en: "Gross margin", es: "Margen de venta" },
+  "Margen de venta = (precio - costo) / precio": { zh: "销售毛利率 =（售价－成本）÷ 售价", en: "Gross margin = (price - cost) / price", es: "Margen de venta = (precio - costo) / precio" },
+  "Ingrese el costo para calcular el margen": { zh: "先填写成本才能计算毛利率", en: "Enter the cost to calculate margin", es: "Ingrese el costo para calcular el margen" },
+  "Precio fijado por la tarifa Detal": { zh: "价格由 Detal 档位固定", en: "Price fixed by the Detal tier", es: "Precio fijado por la tarifa Detal" },
 });

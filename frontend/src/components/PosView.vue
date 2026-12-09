@@ -277,6 +277,7 @@
       :showHold="!isFiscalCheckout"
       :showQuickCash="!isFiscalCheckout"
       :showCashClose="canViewCashClose"
+      :show-price-edit="!isRetailSale"
       @close="helpModalVisible = false"
     />
 
@@ -991,6 +992,10 @@ const selectedClientDetails = computed(() => {
     list?.find((c) => String(c.id) === String(quoteClientId.value)) || null
   );
 });
+// Detal = Normal：价格和 Tarifa 都锁死，避免零售单被手改价。
+const isRetailSale = computed(
+  () => normalizeTier(selectedClientDetails.value?.client_type || "Normal") === "Normal",
+);
 
 const canEditDiscount = computed(() => hasPermission("pos:discount"));
 const canEditClients = computed(
@@ -3668,8 +3673,9 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
-  // F4：改价。直接跳到当前行单价格并全选，是否放行交给现有改价审批。
+  // F4：改价。Detal 价格只读，不进入改价焦点；Mayor/批发保留审批链路。
   if (e.key === "F4") {
+    if (isRetailSale.value) return;
     e.preventDefault();
     if (!props.cartItems.length) return;
     const index = Math.min(

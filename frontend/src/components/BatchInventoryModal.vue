@@ -40,7 +40,7 @@
                     @focus="handleFocus(index)"
                     type="text"
                     :placeholder="$tv('Buscar código...')"
-                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
+                    class="w-full h-[34px] bg-transparent border-none outline-none focus:ring-0 text-[13px] font-semibold text-primary placeholder-muted placeholder:font-medium"
                   />
                   
                   <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="absolute z-50 left-0 right-0 mt-1 bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">

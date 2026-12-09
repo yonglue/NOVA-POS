@@ -63,10 +63,6 @@
           {{ tExt.batchDelete }} ({{ selectedIds.length }})
         </AppButton>
 
-        <AppButton v-if="hasPermission('parts:stock_adjust')" variant="secondary" size="md" :icon="ArrowLeftRight" @click="$emit('open-tx-modal')">
-          {{ $tv("Nuevo movimiento") }}
-        </AppButton>
-
         <AppButton variant="secondary" size="md" :icon="Download" @click="openExportDialog()">
           {{ tExt.exportData }}
         </AppButton>
@@ -248,33 +244,21 @@
       :visible="detailDrawerVisible"
       :title="drawerMode === 'read' ? 'Detalles del Producto' : drawerMode === 'create' ? $tv('Nuevo producto') : 'Editar Producto'"
       size="2xl"
-      :body-class="drawerMode === 'read' ? 'p-4 sm:p-5' : 'p-3 sm:p-4'"
+      body-class="p-3 sm:p-4"
       panel-class="max-h-[96vh]"
       @close="closeDrawer"
     >
-      <!-- 弹窗顶部操作栏 (仅详情模式显示) -->
-      <div v-if="drawerMode === 'read'" class="flex justify-end gap-2 px-6 pt-4 pb-2 border-b border-line/50 bg-surface-raised/30">
-        <AppButton
-          v-if="hasPermission('parts:manage')"
-          variant="danger"
-          size="sm"
-          write-action
-          @click.stop="onDeleteFromDrawer()"
-        >{{ $tv("Eliminar") }}</AppButton>
-        <AppButton variant="secondary" size="sm" :icon="Printer" @click.stop="openLabelPrinter(editingPart)">
-          {{ $tv('Etiqueta') }}
-        </AppButton>
-        <AppButton
-          v-if="hasPermission('parts:manage')"
-          variant="secondary"
-          size="sm"
-          write-action
-          data-testid="part-edit-btn"
-          @click.stop="switchToEdit"
-        >{{ $tv("Editar") }}</AppButton>
-      </div>
+      <template v-if="drawerMode === 'read' && editingPart.internal_code" #header-actions>
+        <span
+          data-testid="part-internal-code-title"
+          class="max-w-[220px] truncate rounded-md border border-line bg-surface-muted px-2 py-1 font-mono text-[10px] font-bold text-secondary"
+          :title="editingPart.internal_code"
+        >
+          {{ $tv('Cód. interno') }}: {{ editingPart.internal_code }}
+        </span>
+      </template>
 
-      <div :class="drawerMode === 'read' ? 'p-6 sm:p-8' : 'p-3 sm:p-4'">
+      <div class="w-full">
         <Transition name="fade-slide" mode="out-in">
           <div :key="drawerMode + '-' + (editingPart.id || 'new')" class="w-full">
             <PartReadView
@@ -305,9 +289,29 @@
         </Transition>
       </div>
 
-      <!-- 弹窗底部操作栏 (仅编辑/新建模式显示) -->
-      <template v-if="drawerMode === 'edit' || drawerMode === 'create'" #footer>
-        <div class="flex justify-end gap-3">
+      <!-- 弹窗底部操作栏：详情固定右下角；编辑/新建保留保存按钮 -->
+      <template #footer>
+        <div v-if="drawerMode === 'read'" class="flex justify-end gap-2">
+          <AppButton
+            v-if="hasPermission('parts:manage')"
+            variant="danger"
+            size="md"
+            write-action
+            @click.stop="onDeleteFromDrawer()"
+          >{{ $tv("Eliminar") }}</AppButton>
+          <AppButton variant="secondary" size="md" :icon="Printer" data-testid="part-label-btn" @click.stop="openLabelPrinter(editingPart)">
+            {{ $tv('Etiqueta') }}
+          </AppButton>
+          <AppButton
+            v-if="hasPermission('parts:manage')"
+            variant="primary"
+            size="md"
+            write-action
+            data-testid="part-edit-btn"
+            @click.stop="switchToEdit"
+          >{{ $tv("Editar") }}</AppButton>
+        </div>
+        <div v-else class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
           <AppButton variant="primary" size="md" write-action data-kb-submit data-testid="part-save-btn" :loading="savingPart" :disabled="savingPart" @click.stop="savePart">
             {{ drawerMode === "create" ? $tv("Crear Producto") : $tv("Guardar Cambios") }}
@@ -468,7 +472,7 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, ArrowLeftRight, Archive, RotateCcw } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, Archive, RotateCcw } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({

@@ -12,20 +12,19 @@
     <table
       data-testid="cart-table"
       class="w-full text-left border-collapse table-fixed"
-      style="min-width: 1320px"
+      style="min-width: 1160px"
     >
       <thead class="sticky top-0 bg-surface-muted z-20">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider h-[40px]">
           <th class="w-[56px] px-2 text-center">#</th>
           <th class="w-[180px] px-2 text-left">{{ $tv('Código') }}</th>
           <th class="px-2 text-left">{{ $tv('Producto') }}</th>
-          <th class="w-[100px] px-2 text-center">{{ $tv('Stock') }}</th>
           <th class="w-[100px] px-2 text-center">{{ $tv('Cant.') }}</th>
           <th class="w-[200px] px-2 text-center">{{ $tv('Unidad') }}</th>
           <th class="w-[145px] px-2 text-center">
-            <span class="inline-flex items-center justify-center gap-1">{{ $tv('Precio') }}<span class="pos-keycap rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F4</span></span>
+            <span class="inline-flex items-center justify-center gap-1">{{ $tv('Precio') }}<span v-if="!isRetail" class="pos-keycap rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F4</span></span>
           </th>
-          <th class="w-[112px] px-2 text-center">{{ $tv('Tarifa') }}</th>
+          <th v-if="!isRetail" class="w-[112px] px-2 text-center">{{ $tv('Tarifa') }}</th>
           <th class="w-[175px] px-3 text-right">{{ $tv('Subtotal') }}</th>
           <th class="w-[48px] px-1 text-center">
             <span class="sr-only">{{ $tv('Acciones') }}</span>
@@ -111,13 +110,6 @@
           </td>
 
           <td class="px-2 text-center">
-            <span v-if="row.oem" class="font-mono text-[12px] font-bold" :class="isLowStock(row) ? 'text-danger' : 'text-secondary'">
-              {{ formatQty(row.stock ?? 0) }}
-            </span>
-            <span v-else class="font-mono text-[12px] text-muted/60">–</span>
-          </td>
-
-          <td class="px-2 text-center">
             <input
               v-if="row.oem"
               :ref="(el) => setCellRef(`${row._key}:qty`, el)"
@@ -161,8 +153,11 @@
           </td>
 
           <td class="px-2 text-center">
+            <span v-if="row.oem && isRetail" class="font-mono text-sm font-bold text-primary" :title="$tv('Precio fijado por la tarifa Detal')">
+              {{ formatMoney(row.price, { withSymbol: false }) }}
+            </span>
             <input
-              v-if="row.oem"
+              v-else-if="row.oem"
               :ref="(el) => setCellRef(`${row._key}:price`, el)"
               v-model.number="row.price"
               @focusin="emitSelect(row)"
@@ -177,7 +172,7 @@
             <span v-else class="font-mono text-sm text-muted/60">0</span>
           </td>
 
-          <td class="px-1 text-center">
+          <td v-if="!isRetail" class="px-1 text-center">
             <div v-if="row.oem" class="relative">
               <select
                 v-model="row.price_tier"
@@ -242,22 +237,22 @@
           v-for="(part, resultIndex) in searchResults"
           :key="part.id ?? `${part.oem}-${resultIndex}`"
           type="button"
-          class="search-item w-full px-3 py-2.5 text-left flex items-start justify-between gap-4 border-b border-line/40 last:border-b-0 transition-colors"
+          class="search-item min-h-[52px] w-full px-4 py-3 text-left flex items-start justify-between gap-4 border-b border-line/40 last:border-b-0 transition-colors"
           :class="resultIndex === activeSearchIndex ? 'bg-accent/10' : 'hover:bg-accent/5'"
           @mousedown.prevent
           @click="choosePart(part, 'qty')"
           @mouseenter="activeSearchIndex = resultIndex"
         >
           <span class="min-w-0">
-            <span class="block font-mono font-bold text-[13px] text-primary truncate">{{ part.oem }}</span>
-            <span class="block text-[11px] text-secondary truncate mt-0.5">{{ part.name }}</span>
+            <span class="block font-mono font-bold text-[12px] text-primary truncate">{{ part.oem }}</span>
+            <span class="block text-[14px] font-semibold text-secondary truncate mt-0.5">{{ part.name }}</span>
           </span>
           <span class="shrink-0 text-right">
-            <span class="block font-mono text-[11px] font-bold text-primary">
+            <span class="block font-mono text-[12px] font-bold text-primary">
               {{ formatBs(listPrice(part), props.bcvRate) }}
               <span v-if="Number(props.discountPercent) > 0" class="ml-1 text-[9px] text-accent">-{{ formatNumber(Number(props.discountPercent), 2) }}%</span>
             </span>
-            <span class="block text-[10px] font-semibold mt-0.5" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
+            <span class="block text-[11px] font-semibold mt-0.5" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
               Stock {{ part.stock ?? 0 }}
             </span>
           </span>
@@ -280,7 +275,7 @@ import { formatBs, formatMoney, formatNumber } from "../../utils/money";
 import { pickPrice, normalizeTier, PRICE_TIERS } from "../../utils/pricing";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { lineAmountCents } from "../../utils/pos/calc";
-import { formatQty, qtyStep, normalizeQty } from "../../utils/quantity";
+import { qtyStep, normalizeQty } from "../../utils/quantity";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -293,6 +288,8 @@ const props = defineProps({
   // 主币种 Bs：行金额默认显示 Bs，USD 只作辅助小字。
   bcvRate: { type: Number, default: 0 },
 });
+
+const isRetail = computed(() => normalizeTier(props.clientType) === "Normal");
 
 const emit = defineEmits([
   "select-item",
@@ -1197,6 +1194,8 @@ defineExpose({
   },
   /** 改价：直接把焦点放到指定行的单价格并全选，改完由现有审批流程接管。 */
   focusPrice: (index = 0) => {
+    // Detal 的价格由商品主档决定，不允许从收银台改价。
+    if (isRetail.value) return false;
     const rows = actualRows.value;
     if (!rows.length) return focusFirstEmptyCode();
     const clamped = Math.min(Math.max(Number(index) || 0, 0), rows.length - 1);

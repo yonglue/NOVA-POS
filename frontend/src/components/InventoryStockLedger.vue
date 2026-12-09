@@ -1,7 +1,7 @@
 <template>
   <section class="space-y-4">
     <!-- 二级 Tab：按批次 / 单笔 -->
-    <div class="mb-6 flex flex-wrap items-center gap-3">
+    <div class="mb-4 flex flex-wrap items-center gap-3">
       <AppSegmented
         :model-value="activeTab"
         :items="stockTabs"

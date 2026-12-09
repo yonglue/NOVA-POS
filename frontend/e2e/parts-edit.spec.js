@@ -1,6 +1,6 @@
 // frontend/e2e/parts-edit.spec.js
-// 验证 PartsView 的编辑抽屉：只读成本加成显示、保存后回到 read 视图。
-// 覆盖 PartEditForm 的双向绑定与 savePart；按毛利率反算售价的旧链路已删除。
+// 验证 PartsView 的编辑抽屉：销售毛利率显示、保存后回到 read 视图。
+// 覆盖 PartEditForm 的双向绑定与 savePart。
 import { test, expect } from '@playwright/test'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
@@ -52,7 +52,7 @@ test.beforeAll(async ({ request }) => {
   }
 })
 
-test('编辑配件：只读成本加成 + 保存生效', async ({ page }) => {
+test('编辑配件：销售毛利率只读展示 + 保存生效', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()
 
@@ -70,13 +70,13 @@ test('编辑配件：只读成本加成 + 保存生效', async ({ page }) => {
   const newOem = `${FIXTURE_OEM}-${Date.now()}`
   await page.locator('[data-testid="part-input-oem"]').fill(newOem)
 
-  // 4) 成本 70、售价 100 → 成本加成应显示 42.9%
+  // 4) 成本 70、售价 100 → 销售毛利率应为 30.0%
   await page.locator('[data-testid="part-input-cost"]').fill(String(FIXTURE_COST))
   await page.locator('[data-testid="part-input-price"]').fill(String(FIXTURE_PRICE))
   await page.locator('[data-testid="part-input-price"]').press('Tab')
   await page.waitForTimeout(300)
 
-  await expect(page.locator('[data-testid="part-input-margin"]')).toHaveValue('42.9')
+  await expect(page.locator('[data-testid="part-input-price-margin"]')).toHaveValue('30.0')
 
   // 5) 保存
   await page.locator('[data-testid="part-save-btn"]').click()

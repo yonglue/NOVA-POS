@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { Printer, X, Tag, FileText, Rows3, Minus, Plus } from "lucide-vue-next";
 import JsBarcode from "jsbarcode";
 import AppButton from "../ui/AppButton.vue";
@@ -126,6 +126,17 @@ const open = (payload, options = {}) => {
 const close = () => {
   visible.value = false;
 };
+
+// 标签弹窗是 Teleport 的独立层，不在 BaseModal 的 Reka 栈里。
+// 捕获阶段先处理 Esc，确保只关闭最上层标签，不会把下面的商品详情一起关掉。
+const onEscape = (event) => {
+  if (!visible.value || event.key !== "Escape") return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  close();
+};
+onMounted(() => window.addEventListener("keydown", onEscape, true));
+onBeforeUnmount(() => window.removeEventListener("keydown", onEscape, true));
 
 const totalLabels = computed(() => parts.value.length * copies.value);
 const a4Pages = computed(() => {

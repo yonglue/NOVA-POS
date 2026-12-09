@@ -75,18 +75,21 @@
           :key="part.id ?? `${part.oem}-${index}`"
           type="button"
           :data-active="index === activeIndex"
-          class="flex w-full items-start justify-between gap-4 border-b border-line/40 px-3 py-2.5 text-left transition-colors last:border-b-0"
+          class="flex min-h-[52px] w-full items-center justify-between gap-4 border-b border-line/40 px-3 py-1.5 text-left transition-colors last:border-b-0"
           :class="index === activeIndex ? 'bg-accent/10' : 'hover:bg-accent/5'"
           @mousedown.prevent
           @click="choose(part)"
           @mouseenter="activeIndex = index"
         >
           <span class="min-w-0">
-            <span class="block truncate font-mono text-[13px] font-bold text-primary">{{ part.oem }}</span>
-            <span class="mt-0.5 block truncate text-[11px] font-semibold text-secondary">{{ part.name }}</span>
+            <span class="block truncate font-mono text-[12px] font-bold leading-tight text-primary">{{ part.oem }}</span>
+            <span class="mt-0.5 block truncate text-[14px] font-semibold leading-tight text-secondary">{{ part.name }}</span>
           </span>
-          <span class="shrink-0 text-right text-[10px] font-bold" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
-            Stock {{ part.stock ?? 0 }}
+          <span class="shrink-0 text-right">
+            <span class="block font-mono text-[12px] font-bold text-primary tabular-nums">{{ formatMoney(part.price) }}</span>
+            <span class="mt-0.5 block text-[11px] font-bold" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
+              Stock {{ part.stock ?? 0 }}
+            </span>
           </span>
         </button>
         <div v-if="!results.length" class="px-3 py-3 text-xs font-semibold text-muted">
@@ -104,6 +107,7 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { ScanBarcode } from "lucide-vue-next";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
+import { formatMoney } from "../../utils/money";
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },

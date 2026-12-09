@@ -1,0 +1,78 @@
+// 商品详情四卡布局 + 固定底部操作 + 毛利率内嵌的回归。
+import { test, expect } from '@playwright/test'
+
+const USERNAME = process.env.PW_ADMIN_USER || 'admin'
+const PASSWORD = process.env.PW_ADMIN_PASS
+if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
+
+const OEM = 'TK-12345'
+
+test.use({ viewport: { width: 1440, height: 900 } })
+
+async function login(page) {
+  await page.goto('/')
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
+  await page.reload()
+  await page.locator('input[type="password"]').fill(PASSWORD)
+  await page.locator('form input:not([type="password"])').first().fill(USERNAME)
+  await page.locator('form button[type="submit"]').click()
+  await expect(page.locator('nav')).toBeVisible()
+}
+
+test('商品详情：四卡 50/50、固定底部操作、标签弹窗只退最上层', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-parts"]').click()
+  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.waitForTimeout(400)
+  await page.locator(`[data-testid="part-row-${OEM}"]`).first().click()
+
+  const identification = page.getByTestId('part-card-identificacion')
+  const prices = page.getByTestId('part-card-precios')
+  const inventory = page.getByTestId('part-card-inventario')
+  await expect(identification).toBeVisible()
+  await expect(prices).toBeVisible()
+  await expect(inventory).toBeVisible()
+
+  await expect.poll(async () => {
+    const a = await identification.boundingBox()
+    const b = await prices.boundingBox()
+    return Math.abs(a.width - b.width)
+  }).toBeLessThan(1)
+  await expect(inventory).toHaveCSS('grid-column', 'span 12 / span 12')
+
+  await expect(page.getByTestId('part-internal-code-title')).toBeVisible()
+  await expect(page.getByTestId('part-edit-btn')).toBeVisible()
+  await expect(page.getByTestId('part-label-btn')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Nuevo movimiento' })).toHaveCount(0)
+
+  await page.getByTestId('part-label-btn').click()
+  await expect(page.getByText('Etiquetas de precio').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Etiquetas de precio').first()).toHaveCount(0)
+  await expect(identification).toBeVisible()
+})
+
+test('商品编辑：四档价格显示销售毛利率，库存三列等宽', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-parts"]').click()
+  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.waitForTimeout(400)
+  await page.locator(`[data-testid="part-row-${OEM}"]`).first().click()
+  await page.getByTestId('part-edit-btn').click()
+
+  await expect(page.getByTestId('part-input-price')).toHaveValue('77.00')
+  await expect(page.getByTestId('part-input-price-margin')).toHaveValue('35.1')
+  await expect(page.getByTestId('part-input-mayor1-margin')).toBeVisible()
+  await expect(page.getByTestId('part-input-mayor2-margin')).toBeVisible()
+  await expect(page.getByTestId('part-input-mayor3-margin')).toBeVisible()
+
+  const section = page.getByTestId('part-card-inventario')
+  const columns = section.locator(':scope > div > div.grid > div')
+  await expect(columns).toHaveCount(6) // 两行、每行三列
+  const widths = []
+  for (let i = 0; i < 3; i += 1) {
+    const box = await columns.nth(i).boundingBox()
+    widths.push(box.width)
+  }
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1)
+})

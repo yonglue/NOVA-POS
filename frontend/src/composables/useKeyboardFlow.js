@@ -7,7 +7,7 @@
 // - POS、批量盘点、价格调整、盘点表等专用键盘区通过 data-kb-ignore 跳过；
 //   所有 table 内的输入也跳过，保留各自的行列导航。
 // - 数字框不再用上下键加减；任何输入框都不通过方向键改值。
-// - 普通文本输入在光标位于开头/结尾时，左右键可跳到上一格/下一格。
+// - 短字段四向跳格；带 data-kb-longtext 的长文本保留光标，仅在开头/结尾时左右跳格。
 
 const FIELD_SELECTOR = [
   "input:not([type='hidden']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']):not([type='checkbox']):not([type='radio']):not([disabled]):not([readonly])",
@@ -179,6 +179,8 @@ export function installKeyboardFlow() {
     // 数字框的 defaultPrevented 来自上面的 preventNumberStep，不能因此跳过跳格。
     if ((event.defaultPrevented && !isNumberInput) || event.isComposing) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    // Shift+方向键用于选择文本，不能被跳格逻辑抢走。
+    if (event.shiftKey && event.key.startsWith("Arrow")) return;
     if (!(target instanceof HTMLElement)) return;
     if (!isEditableInput(target)) return;
     if (target.closest("[data-kb-ignore]")) return;
@@ -211,13 +213,21 @@ export function installKeyboardFlow() {
       return;
     }
 
-    // 左右键在光标贴边时跳格：不破坏正常文本编辑，只接管“已经到头”的情况。
+    // 左右键：
+    // - 短字段（默认）四向跳格，适合商品价格、库存、编码等数据录入；
+    // - 长文本通过 data-kb-longtext 标记，保留光标编辑，只在光标贴边时跳格。
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      if (isNumberInput) return;
+      const direction = event.key === "ArrowLeft" ? -1 : 1;
+      const longText = target.closest("[data-kb-longtext]");
+      if (!longText) {
+        if (focusAdjacentField(scope, target, direction)) {
+          event.preventDefault();
+        }
+        return;
+      }
       const start = target.selectionStart;
       const end = target.selectionEnd;
       if (start == null || end == null || start !== end) return;
-      const direction = event.key === "ArrowLeft" ? -1 : 1;
       const atBoundary =
         direction === -1 ? start === 0 : start === target.value.length;
       if (atBoundary && focusAdjacentField(scope, target, direction)) {
