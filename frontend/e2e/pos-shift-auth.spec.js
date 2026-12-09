@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 const PASS = process.env.PW_ADMIN_PASS;
 
 async function login(page, user, pass) {

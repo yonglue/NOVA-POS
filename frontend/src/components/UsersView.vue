@@ -109,9 +109,9 @@
         </BaseTable>
       </div>
 
-      <!-- 右：教程（默认收起，只留一行结论；改动后果的警告常显） -->
+      <!-- 右：教程（默认展开；改动后果的警告常显） -->
       <aside class="min-w-0 space-y-4 lg:sticky lg:top-4" data-testid="users-guide">
-        <AppDisclosure :summary="$tv('Guía rápida: cuenta → puesto → permisos')">
+        <AppDisclosure default-open surface :summary="$tv('Guía rápida: cuenta → puesto → permisos')">
           <ol class="space-y-3 text-xs leading-relaxed text-muted">
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Cree la cuenta con usuario y contraseña; la ficha de empleado se genera sola.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Elija el puesto: la plantilla trae los permisos habituales y puede ajustarlos.") }}</span></li>

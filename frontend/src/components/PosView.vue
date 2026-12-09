@@ -277,6 +277,7 @@
       :showHold="!isFiscalCheckout"
       :showQuickCash="!isFiscalCheckout"
       :showCashClose="canViewCashClose"
+      :show-price-edit="!isRetailSale"
       @close="helpModalVisible = false"
     />
 
@@ -303,6 +304,7 @@
       mode="edit"
       :initial="editingClient"
       :saving="isSavingEditedClient"
+      :require-tax-identity="isFiscalCheckout"
       @close="editClientModalVisible = false"
       @request-close="editClientModalVisible = false"
       @save="saveEditedClient"
@@ -434,15 +436,26 @@
           <option value="Mayor 3">{{ tExt.clientTypeMayor3 }}</option>
         </select>
       </div>
-      <label for="specialTax" class="flex items-center gap-2.5 py-1 cursor-pointer select-none">
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Condición fiscal") }}</label>
+        <select
+          v-model="newClientForm.tax_agent_type"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
+        >
+          <option value="NONE">{{ $tv("No agente / Consumidor final") }}</option>
+          <option value="SPE">{{ $tv("Especial (SPE)") }}</option>
+          <option value="STATE">{{ $tv("Ente público") }}</option>
+          <option value="PRECIOUS_METALS">{{ $tv("Metales preciosos") }}</option>
+        </select>
+      </div>
+      <div v-if="newClientForm.tax_agent_type === 'SPE'">
+        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Vigencia SPE") }}</label>
         <input
-          id="specialTax"
-          type="checkbox"
-          v-model="newClientForm.is_special_taxpayer"
-          class="w-4 h-4 rounded border-line accent-[var(--color-accent)] cursor-pointer"
+          v-model="newClientForm.spe_valid_until"
+          type="date"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
         />
-        <span class="text-xs font-semibold text-secondary">{{ tExt.isSpecialTaxpayer }}</span>
-      </label>
+      </div>
 
       <template #footer>
         <div class="flex justify-end gap-3">
@@ -553,7 +566,7 @@
               <span class="min-w-0">
                 <span class="block truncate text-sm font-semibold text-primary">{{ line.name }}</span>
                 <span class="block text-[11px] text-muted">
-                  {{ line.unitLabel }} · {{ $tv('Disponible') }} {{ line.maxQty }}
+                  {{ line.unitLabel }} · {{ $tv('Disponible') }} {{ formatQty(line.maxQty) }}
                 </span>
               </span>
             </label>
@@ -562,13 +575,15 @@
                 v-model.number="line.qty"
                 data-testid="refund-line-qty"
                 type="number"
-                min="1"
+                :min="line.allowDecimal ? '0.001' : '1'"
+                :step="qtyStep(Boolean(line.allowDecimal))"
+                :inputmode="line.allowDecimal ? 'decimal' : 'numeric'"
                 :max="line.maxQty"
                 :disabled="!line.selected"
                 class="w-20 rounded-lg border border-line bg-surface px-2 py-1.5 text-right font-mono text-sm font-bold text-primary outline-none focus:border-accent disabled:opacity-50"
                 @input="normalizeRefundLine(line)"
               />
-              <span class="w-10 text-[11px] font-semibold text-muted">/ {{ line.maxQty }}</span>
+              <span class="w-10 text-[11px] font-semibold text-muted">/ {{ formatQty(line.maxQty) }}</span>
             </div>
           </div>
         </div>
@@ -676,6 +691,7 @@
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils";
 import { normalizeTier, pickPrice } from "../utils/pricing";
 import { formatMoney, formatNumber, toMoney } from "../utils/money";
+import { formatQty, qtyStep, normalizeQty, roundQty } from "../utils/quantity";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
@@ -937,10 +953,19 @@ const applyMultiplierQuantity = (index) => {
     const multiplier = parseInt(parts[0]);
     if (!isNaN(multiplier) && multiplier > 0) targetQty = multiplier;
   } else {
-    const parsed = parseInt(raw);
+    const allowDecimal =
+      (item.unit_code || "base") === "base" &&
+      Boolean(item.base_unit_allows_decimal);
+    const parsed = allowDecimal ? parseFloat(raw) : parseInt(raw);
     if (!isNaN(parsed) && parsed > 0) targetQty = parsed;
   }
-  item.quantity = Math.max(1, targetQty);
+  const allowDecimal =
+    (item.unit_code || "base") === "base" &&
+    Boolean(item.base_unit_allows_decimal);
+  item.quantity = normalizeQty(targetQty, {
+    allowDecimal,
+    min: allowDecimal ? 0.001 : 1,
+  });
   itemInputQuantities.value[index] = String(item.quantity);
 };
 
@@ -979,6 +1004,10 @@ const selectedClientDetails = computed(() => {
     list?.find((c) => String(c.id) === String(quoteClientId.value)) || null
   );
 });
+// Detal = Normal：价格和 Tarifa 都锁死，避免零售单被手改价。
+const isRetailSale = computed(
+  () => normalizeTier(selectedClientDetails.value?.client_type || "Normal") === "Normal",
+);
 
 const canEditDiscount = computed(() => hasPermission("pos:discount"));
 const canEditClients = computed(
@@ -1359,8 +1388,9 @@ const fetchHeldOrders = async () => {
     return;
   }
   try {
-    // 全店一个挂单池：不再按当前 sale_mode 过滤；列表自己标明来源。
-    const res = await apiFetch("/api/held-orders");
+    // Detal / Mayor 各自独立挂单池，避免把另一模式的挂单取回后按错价格结算。
+    const mode = props.mode === "mayor" ? "mayor" : "detal";
+    const res = await apiFetch(`/api/held-orders?sale_mode=${mode}`);
     if (res.ok) heldOrders.value = await res.json();
   } catch (e) {
     console.error(e);
@@ -1669,7 +1699,8 @@ const newClientForm = ref({
   payment_terms: 30,
   client_type: "Normal",
   notes: "",
-  is_special_taxpayer: false,
+  tax_agent_type: "NONE",
+  spe_valid_until: "",
 });
 
 const formatPhoneNumber = (e) => {
@@ -1694,10 +1725,12 @@ const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
     rif_number: "",
     address: "",
     credit_limit: 500,
+    discount_percent: 0,
     payment_terms: 30,
     client_type: clientType,
     notes: "",
-    is_special_taxpayer: false,
+    tax_agent_type: "NONE",
+    spe_valid_until: "",
   };
   clientModalVisible.value = false;
   newClientModalVisible.value = true;
@@ -1717,6 +1750,14 @@ const saveNewClient = async () => {
   }
   if (newClientForm.value.phone && newClientForm.value.phone.length !== 10) {
     showToast(tExt.value.phoneFormatError, "error");
+    return;
+  }
+  if (
+    isFiscalCheckout.value &&
+    newClientForm.value.tax_agent_type !== "NONE" &&
+    !newClientForm.value.rif_number
+  ) {
+    showToast(localize("Indique el RIF del cliente para facturación fiscal."), "error");
     return;
   }
 
@@ -1742,7 +1783,12 @@ const saveNewClient = async () => {
     ),
     client_type: newClientForm.value.client_type,
     notes: newClientForm.value.notes,
-    is_special_taxpayer: newClientForm.value.is_special_taxpayer,
+    tax_agent_type: newClientForm.value.tax_agent_type,
+    spe_valid_until:
+      newClientForm.value.tax_agent_type === "SPE"
+        ? newClientForm.value.spe_valid_until || null
+        : null,
+    is_special_taxpayer: newClientForm.value.tax_agent_type !== "NONE",
   };
 
   isSavingClient.value = true;
@@ -1804,11 +1850,17 @@ const scanIndex = computed(() => {
 const findPartByScan = (code) => scanIndex.value.get(normalizeScanCode(code)) || null;
 
 const showScanSuccess = (part, code, quantity) => {
+  const allowDecimal =
+    (part?.unit_code || "base") === "base" &&
+    Boolean(part?.base_unit_allows_decimal);
   lastScan.value = {
     status: "ok",
     code: normalizeScanCode(code || part?.oem),
     name: part?.name || "",
-    quantity: Math.max(1, Number(quantity) || 1),
+    quantity: normalizeQty(quantity, {
+      allowDecimal,
+      min: allowDecimal ? 0.001 : 1,
+    }),
   };
   playScanFeedback("ok");
 };
@@ -1885,7 +1937,16 @@ const selectAndAddToCart = (part, options = {}) => {
   );
   const existing = existingIndex >= 0 ? props.cartItems[existingIndex] : null;
   if (existing) {
-    existing.quantity = Number(existing.quantity || 0) + 1;
+    existing.quantity = normalizeQty(Number(existing.quantity || 0) + 1, {
+      allowDecimal:
+        (existing.unit_code || "base") === "base" &&
+        Boolean(existing.base_unit_allows_decimal),
+      min:
+        (existing.unit_code || "base") === "base" &&
+        Boolean(existing.base_unit_allows_decimal)
+          ? 0.001
+          : 1,
+    });
     const unitsPerLine =
       existing.unit_code === "base"
         ? 1
@@ -1911,6 +1972,7 @@ const selectAndAddToCart = (part, options = {}) => {
       stock: part.stock,
       tax_rate: part.tax_rate ?? 0.16,
       quantity: 1,
+      base_unit_allows_decimal: Boolean(part.base_unit_allows_decimal),
       unit_code: "base",
       base_quantity: 1,
       base_unit: part.base_unit || "个",
@@ -1954,11 +2016,17 @@ const adjustSelectedQty = (delta) => {
   const item = props.cartItems[index];
   if (!item) return;
   cartTableRef.value?.adjustQty(index, delta);
+  const allowDecimal =
+    (item.unit_code || "base") === "base" &&
+    Boolean(item.base_unit_allows_decimal);
   lastScan.value = {
     status: "ok",
     code: item.oem || "",
     name: item.name || "",
-    quantity: Math.max(1, Number(item.quantity || 1) + delta),
+    quantity: normalizeQty(Number(item.quantity || 1) + delta, {
+      allowDecimal,
+      min: allowDecimal ? 0.001 : 1,
+    }),
   };
   nextTick(() => cartTableRef.value?.scrollToCartIndex?.(index));
 };
@@ -2140,6 +2208,11 @@ const executeRecallOrder = (order) => {
         tax_rate: row.tax_rate ?? part?.tax_rate ?? 0.16,
         unit_code: row.unit_code || null,
         base_quantity: row.base_quantity || null,
+        base_unit_allows_decimal:
+          row.base_unit_allows_decimal ??
+          part?.base_unit_allows_decimal ??
+          false,
+        units: Array.isArray(part?.units) ? part.units : row.units || [],
       };
     });
     props.cartItems.splice(0, props.cartItems.length, ...parsedItems);
@@ -2556,6 +2629,9 @@ const confirmReturnOrder = (order) => {
         qty: maxQty,
         selected: maxQty > 0,
         unitAmount: maxQty > 0 ? refundable / maxQty : 0,
+        allowDecimal:
+          (item.unit_code || "base") === "base" &&
+          Boolean(item.base_unit_allows_decimal),
       };
     })
     .filter((line) => line.itemId && line.maxQty > 0);
@@ -2570,9 +2646,12 @@ const confirmReturnOrder = (order) => {
 };
 
 const normalizeRefundLine = (line) => {
-  const max = Math.max(1, Number(line.maxQty) || 1);
-  let qty = Math.round(Number(line.qty) || 0);
-  if (qty < 1) qty = 1;
+  const max = Math.max(0.001, Number(line.maxQty) || 0.001);
+  const min = line.allowDecimal ? 0.001 : 1;
+  let qty = normalizeQty(line.qty, {
+    allowDecimal: Boolean(line.allowDecimal),
+    min,
+  });
   if (qty > max) qty = max;
   line.qty = qty;
 };
@@ -2581,7 +2660,7 @@ const toggleAllRefundLines = () => {
   const next = !allRefundLinesSelected.value;
   refundLines.value.forEach((line) => {
     line.selected = next;
-    if (next && (!line.qty || line.qty < 1)) line.qty = line.maxQty;
+    if (next && (!line.qty || Number(line.qty) <= 0)) line.qty = line.maxQty;
   });
 };
 
@@ -2619,7 +2698,7 @@ const processReturnOrder = async (approvalPin = null) => {
           ? {
               items: selectedLines.map((line) => ({
                 order_item_id: line.itemId,
-                quantity: Math.round(Number(line.qty)),
+                quantity: roundQty(Number(line.qty), 4),
               })),
             }
           : {}),
@@ -2892,9 +2971,12 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
   const invalidCartItem = props.cartItems.find((i) => {
     const qty = Number(i.quantity);
     const price = Number(i.price);
+    const allowDecimal =
+      (i.unit_code || "base") === "base" &&
+      Boolean(i.base_unit_allows_decimal);
     return (
       !Number.isFinite(qty) ||
-      !Number.isInteger(qty) ||
+      (!allowDecimal && !Number.isInteger(qty)) ||
       qty <= 0 ||
       !Number.isFinite(price) ||
       price <= 0
@@ -2908,7 +2990,13 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
   // 统一成后端 schema 能接受的整数数量/4 位小数价格；
   // base_quantity 不再由前端计算，交给后端按 FMCG 单位表或 packaging_qty 权威换算。
   const normalizedItems = props.cartItems.map((i) => {
-    const quantity = Math.max(1, Math.trunc(Number(i.quantity) || 0));
+    const allowDecimal =
+      (i.unit_code || "base") === "base" &&
+      Boolean(i.base_unit_allows_decimal);
+    const quantity = normalizeQty(i.quantity, {
+      allowDecimal,
+      min: allowDecimal ? 0.001 : 1,
+    });
     return {
       oem: i.oem,
       name: i.name,
@@ -3002,7 +3090,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
         return {
           name: item.name,
           oem: item.oem,
-          quantity: Math.max(1, Number(item.quantity) || 1),
+          quantity: Number(item.quantity) || 1,
           price: Number(item.price) || 0,
           taxRate: item.tax_rate ?? 0.16,
           subtotal: netCents / 100,
@@ -3182,7 +3270,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
 
       items: props.cartItems.map((item) => {
         const netCents = lineAmountCents(item, effectiveDiscountPercent.value);
-        const qty = Math.max(1, Number(item.quantity) || 1);
+        const qty = Number(item.quantity) || 1;
         return {
           name: item.name,
           oem: item.oem || "",
@@ -3614,8 +3702,9 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
-  // F4：改价。直接跳到当前行单价格并全选，是否放行交给现有改价审批。
+  // F4：改价。Detal 价格只读，不进入改价焦点；Mayor/批发保留审批链路。
   if (e.key === "F4") {
+    if (isRetailSale.value) return;
     e.preventDefault();
     if (!props.cartItems.length) return;
     const index = Math.min(

@@ -100,8 +100,8 @@ const fetchHoldList = async () => {
     return;
   }
   try {
-    // 全店一个挂单池：Mayor 也能看到并取回 Detal / Facturación 的挂单。
-    const res = await apiFetch('/api/held-orders');
+    // Mayor 只取回 Mayor 挂单，Detal / Facturación 的挂单不跨模式混用。
+    const res = await apiFetch('/api/held-orders?sale_mode=mayor');
     holdList.value = res.ok ? await res.json() : [];
   } catch (e) {
     holdList.value = [];
@@ -162,6 +162,11 @@ const applyRecall = (order) => {
         tax_rate: row.tax_rate ?? part?.tax_rate ?? 0.16,
         unit_code: row.unit_code || null,
         base_quantity: row.base_quantity || null,
+        base_unit_allows_decimal:
+          row.base_unit_allows_decimal ??
+          part?.base_unit_allows_decimal ??
+          false,
+        units: Array.isArray(part?.units) ? part.units : row.units || [],
       };
     });
     cartItems.value.splice(0, cartItems.value.length, ...parsed);
@@ -443,7 +448,12 @@ const addWholesaleProduct = (part, scanCode = '') => {
 
   if (existingIndex !== -1) {
     const existing = cartItems.value[existingIndex];
-    existing.quantity = Number(existing.quantity || 0) + 1;
+    existing.quantity = normalizeQty(Number(existing.quantity || 0) + 1, {
+      allowDecimal:
+        (existing.unit_code || 'base') === 'base' &&
+        Boolean(existing.base_unit_allows_decimal),
+      min: 1,
+    });
     const unitsPerLine =
       existing.unit_code === 'base'
         ? 1
@@ -465,6 +475,7 @@ const addWholesaleProduct = (part, scanCode = '') => {
       stock: part.stock,
       tax_rate: part.tax_rate ?? 0.16,
       quantity: 1,
+      base_unit_allows_decimal: Boolean(part.base_unit_allows_decimal),
       unit_code: 'base',
       base_quantity: 1,
       base_unit: part.base_unit || '个',

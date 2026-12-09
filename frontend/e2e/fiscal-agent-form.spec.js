@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 /**
  * P2 前端缺口回补：终端配置页能选 Agent（网络代理）并填地址/密钥/被代理机型。

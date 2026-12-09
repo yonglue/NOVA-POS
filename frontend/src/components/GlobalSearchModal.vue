@@ -59,7 +59,7 @@
                 <p class="text-sm font-bold text-primary">{{ part.name }}</p>
                 <p class="text-xs font-mono text-muted">
                   {{ part.oem }} <span class="text-white/70 mx-1">|</span>
-                  {{ t.common.stockLabel }}: {{ part.stock }}
+                  {{ t.common.stockLabel }}: {{ formatQty(part.stock) }}
                 </p>
               </div>
             </div>
@@ -155,6 +155,7 @@
 <script setup>
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 import { formatMoney } from "../utils/money";
+import { formatQty } from "../utils/quantity";
 import { useI18n } from "../composables/useI18n";
 
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";

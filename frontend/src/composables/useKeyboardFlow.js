@@ -1,4 +1,4 @@
-// 全站键盘流：回车/Shift+回车跳格，最后一格回车提交；上下键只接管普通文本框。
+// 全站键盘流：回车/Shift+回车跳格，最后一格回车提交；上下键跳格。
 //
 // 设计边界：
 // - BaseInput 自己处理回车（会 stopPropagation），这里导出同一套 helper 给它复用。
@@ -6,30 +6,14 @@
 //   工具栏搜索框没有 scope，回车仍交给页面搜索。
 // - POS、批量盘点、价格调整、盘点表等专用键盘区通过 data-kb-ignore 跳过；
 //   所有 table 内的输入也跳过，保留各自的行列导航。
-// - 数字框/日期框/下拉框不接管上下键：数字框保留加减，日期/下拉保留原生行为。
+// - 数字框不再用上下键加减；任何输入框都不通过方向键改值。
+// - 短字段四向跳格；带 data-kb-longtext 的长文本保留光标，仅在开头/结尾时左右跳格。
 
 const FIELD_SELECTOR = [
   "input:not([type='hidden']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']):not([type='checkbox']):not([type='radio']):not([disabled]):not([readonly])",
   "select:not([disabled])",
   "textarea:not([disabled])",
 ].join(",");
-
-const NON_TEXT_INPUT_TYPES = new Set([
-  "button",
-  "submit",
-  "reset",
-  "checkbox",
-  "radio",
-  "file",
-  "range",
-  "color",
-  "date",
-  "time",
-  "datetime-local",
-  "month",
-  "week",
-  "number",
-]);
 
 const isVisible = (el) => {
   if (!el || el.disabled) return false;
@@ -171,23 +155,32 @@ export function isEditableInput(el) {
   return !NON_EDITABLE_INPUT_TYPES.has(type);
 }
 
-/** 原生 input 是否适合用上下键跳格（数字/日期/下拉等保留原行为）。 */
-export function isPlainTextInput(el) {
-  if (!isEditableInput(el)) return false;
-  const type = (el.getAttribute("type") || "text").toLowerCase();
-  return !NON_TEXT_INPUT_TYPES.has(type);
-}
-
 /**
  * 安装全局键盘流。App.vue 只调用一次；返回清理函数。
  * 已有 @keydown.prevent 的控件会先设置 defaultPrevented，这里自动跳过。
  */
 export function installKeyboardFlow() {
-  const onKeydown = (event) => {
+  // 捕获阶段先掐掉数字框的原生步进（上下键/微调按钮），
+  // 但不停冒泡，让下面的跳格逻辑和表格自己的导航继续工作。
+  const preventNumberStep = (event) => {
     if (event.defaultPrevented || event.isComposing) return;
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-
     const target = event.target;
+    if (!(target instanceof HTMLInputElement) || target.type !== "number") return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+    }
+  };
+
+  const onKeydown = (event) => {
+    const target = event.target;
+    const isNumberInput =
+      target instanceof HTMLInputElement && target.type === "number";
+
+    // 数字框的 defaultPrevented 来自上面的 preventNumberStep，不能因此跳过跳格。
+    if ((event.defaultPrevented && !isNumberInput) || event.isComposing) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    // Shift+方向键用于选择文本，不能被跳格逻辑抢走。
+    if (event.shiftKey && event.key.startsWith("Arrow")) return;
     if (!(target instanceof HTMLElement)) return;
     if (!isEditableInput(target)) return;
     if (target.closest("[data-kb-ignore]")) return;
@@ -211,14 +204,42 @@ export function installKeyboardFlow() {
     }
 
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      if (!isPlainTextInput(target)) return;
       const direction = event.key === "ArrowDown" ? 1 : -1;
-      if (focusAdjacentField(scope, target, direction)) {
+      const moved = focusAdjacentField(scope, target, direction);
+      // 数字框即使到边界也不能让浏览器改值。
+      if (moved || isNumberInput) {
+        event.preventDefault();
+      }
+      return;
+    }
+
+    // 左右键：
+    // - 短字段（默认）四向跳格，适合商品价格、库存、编码等数据录入；
+    // - 长文本通过 data-kb-longtext 标记，保留光标编辑，只在光标贴边时跳格。
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const direction = event.key === "ArrowLeft" ? -1 : 1;
+      const longText = target.closest("[data-kb-longtext]");
+      if (!longText) {
+        if (focusAdjacentField(scope, target, direction)) {
+          event.preventDefault();
+        }
+        return;
+      }
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      if (start == null || end == null || start !== end) return;
+      const atBoundary =
+        direction === -1 ? start === 0 : start === target.value.length;
+      if (atBoundary && focusAdjacentField(scope, target, direction)) {
         event.preventDefault();
       }
     }
   };
 
+  window.addEventListener("keydown", preventNumberStep, true);
   window.addEventListener("keydown", onKeydown);
-  return () => window.removeEventListener("keydown", onKeydown);
+  return () => {
+    window.removeEventListener("keydown", preventNumberStep, true);
+    window.removeEventListener("keydown", onKeydown);
+  };
 }

@@ -223,6 +223,9 @@
           >
             {{ formatMoney(row[col.key], col.key) }}
           </span>
+          <span v-else-if="col.kind === 'qty'" class="font-mono tabular-nums">
+            {{ formatQty(row[col.key]) }}
+          </span>
           <span v-else-if="col.kind === 'int'" class="font-mono tabular-nums">
             {{ formatInt(row[col.key]) }}
           </span>
@@ -327,6 +330,7 @@ import {
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatNumber, formatPercent } from "../utils/money";
+import { formatQty } from "../utils/quantity";
 import { apiDownload } from "../utils/download";
 import { useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -1258,7 +1262,12 @@ const totalItems = computed(() => {
     .map((col) => ({
       key: col.key,
       label: col.label,
-      value: col.kind === "money" ? formatMoney(totals[col.key], col.key) : formatInt(totals[col.key]),
+      value:
+        col.kind === "money"
+          ? formatMoney(totals[col.key], col.key)
+          : col.kind === "qty"
+            ? formatQty(totals[col.key])
+            : formatInt(totals[col.key]),
     }));
 });
 
@@ -1353,7 +1362,7 @@ const topProductRows = computed(() =>
     id: idx,
     oem: row.oem || "",
     name: row.name || row.oem || "—",
-    qty: formatInt(row.qty),
+    qty: formatQty(row.qty),
     amount: formatMoney(row.amount),
   })),
 );

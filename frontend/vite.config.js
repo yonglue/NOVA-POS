@@ -1,7 +1,7 @@
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 
-// 默认指向本地后端的 8000 端口。E2E 场景下后端起在 8001，
+// 默认指向本地后端的 8000 端口。E2E 场景下后端起在 8011，
 // 通过 PW_API_BASE 覆盖（e2e.yml 里已设置）。
 const BACKEND = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 

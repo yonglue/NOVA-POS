@@ -20,6 +20,13 @@ PositiveMoney = condecimal(max_digits=20, decimal_places=10, gt=0)
 NonNegativeMoney = condecimal(max_digits=20, decimal_places=10, ge=0)
 PositiveRate = condecimal(max_digits=20, decimal_places=10, gt=0)
 
+# 库存/销售/采购数量：最多 4 位小数；具体单位是否允许小数由服务层
+# 按 Unit.allows_decimal 再校验，Unidad / Caja 仍必须是整数。
+QuantityType = condecimal(max_digits=14, decimal_places=4, ge=0)
+PositiveQuantity = condecimal(max_digits=14, decimal_places=4, gt=0)
+# 报价数量允许解析负数，由路由返回历史契约的 400（而不是框架 422）。
+QuotationQuantity = condecimal(max_digits=14, decimal_places=4)
+
 
 # ──────────────────────────── 鉴权 / 员工 ────────────────────────────
 class LoginPayload(BaseModel):
@@ -46,7 +53,8 @@ class QuotationItemPayload(BaseModel):
     oem: str
     name: str
     brand: str
-    quantity: int
+    # 负数/零由路由返回 400（历史契约），这里只限制精度与上限。
+    quantity: QuotationQuantity
     price: MoneyType
 
 
@@ -100,8 +108,8 @@ class PurchaseItemPayload(BaseModel):
     oem: str = Field(min_length=1, max_length=100)
     name: str = Field(min_length=1, max_length=150)
     brand: Optional[str] = Field(default=None, max_length=50)
-    # 数量必须为正整数：防止负数让收货变成减库存
-    quantity: int = Field(gt=0, le=1_000_000)
+    # 数量必须为正数；是否允许小数由商品基础单位决定。
+    quantity: PositiveQuantity = Field(le=1_000_000)
     # 进价必须 > 0：防止 0 元或负数入库污染加权成本
     unit_price: PositiveMoney
 
@@ -121,7 +129,7 @@ class CreatePurchaseOrderRequest(BaseModel):
 class ReceivePurchaseOrderItem(BaseModel):
     oem: str = Field(min_length=1, max_length=100)
     brand: Optional[str] = Field(default=None, max_length=50)
-    quantity: int = Field(gt=0, le=1_000_000)
+    quantity: PositiveQuantity = Field(le=1_000_000)
 
 
 class ReceivePurchaseOrderRequest(BaseModel):
@@ -161,10 +169,10 @@ class POSItemPayload(BaseModel):
     oem: str
     name: str
     brand: Optional[str] = "GENERAL"
-    quantity: int = Field(gt=0)  # 0 / 负数直接 422
+    quantity: PositiveQuantity  # 0 / 负数直接 422
     price: PositiveMoney  # 放宽到 10 位小数，拦截交由服务层 ROUND(..., 2) 处理
     unit_code: Optional[str] = None  # None = 主单位；非主单位时按 unit 折算库存
-    base_quantity: Optional[int] = Field(default=None, gt=0)
+    base_quantity: Optional[PositiveQuantity] = None
     # 收银时手选价格档：Normal / Mayor 1 / Mayor 2 / Mayor 3；不传则按客户类型
     price_tier: Optional[str] = Field(default=None, max_length=32)
 
@@ -209,7 +217,7 @@ class POSOrderCreatePayload(BaseModel):
 
 class RefundItemSelection(BaseModel):
     order_item_id: int
-    quantity: int = Field(gt=0)
+    quantity: PositiveQuantity
 
 
 class RefundPayload(BaseModel):
@@ -392,15 +400,15 @@ class PartCreate(BaseModel):
     base_unit: str = "Unidad"
     packaging_unit: str = "Unidad"
     packaging_qty: int = Field(default=1, gt=0)
-    min_stock: int = Field(default=0, ge=0)
-    max_stock: int = Field(default=9999, ge=0)
+    min_stock: QuantityType = Field(default=Decimal("0"))
+    max_stock: QuantityType = Field(default=Decimal("9999"))
 
     """POST /api/parts/json 的入参。"""
     oem: str
     name: str
     brand: str
     category: str
-    stock: int
+    stock: QuantityType
     price: str
     cost_price: str = "0.00"
     taller_price: str = "0.00"
@@ -423,10 +431,10 @@ class PartUpdate(BaseModel):
     brand: str
     category: str
     # 审计批次4.12 #5：目标库存不得为负（CAS 路径原本无守卫，可写成负数）。
-    stock: int = Field(ge=0)
+    stock: QuantityType
     # 并发防线：表单加载时看到的库存。保存时若库内库存已变化，拒绝整单保存
     # （409），防止「绝对值被当成差值」冲掉并发销售（审计批次2 G1）。
-    expected_stock: Optional[int] = Field(default=None, ge=0)
+    expected_stock: Optional[QuantityType] = Field(default=None)
     price: str
     cost_price: Optional[str] = None
     taller_price: Optional[str] = None
@@ -438,5 +446,5 @@ class PartUpdate(BaseModel):
     base_unit: Optional[str] = None
     packaging_unit: Optional[str] = None
     packaging_qty: Optional[int] = Field(default=None, gt=0)
-    min_stock: Optional[int] = Field(default=None, ge=0)
-    max_stock: Optional[int] = Field(default=None, ge=0)
+    min_stock: Optional[QuantityType] = Field(default=None)
+    max_stock: Optional[QuantityType] = Field(default=None)

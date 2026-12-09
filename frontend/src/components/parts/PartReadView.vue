@@ -1,23 +1,62 @@
 <script setup>
+import { computed } from "vue";
 import { useI18n } from "../../composables/useI18n";
 import { apiUrl } from "../../utils/api";
 import { formatMoney } from "../../utils/money";
+import { formatGrossMarginPct, grossMarginPct } from "../../utils/margin";
+import { formatQty } from "../../utils/quantity";
+import {
+  getEffectiveBaseUnit,
+  getEffectivePackQty,
+  getEffectivePackUnit,
+} from "../../utils/packaging";
+import { Tag, DollarSign, Warehouse, ImagePlus } from "lucide-vue-next";
 
-defineProps({
+const props = defineProps({
   part: { type: Object, required: true },
   showCost: { type: Boolean, default: false },
   showProfit: { type: Boolean, default: false },
+  canAdjustStock: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["open-gallery"]);
+const emit = defineEmits(["open-gallery", "correct-initial-stock"]);
 const { t } = useI18n();
 
-// 单位防乱码与兜底
+// 价格口径：POS 结账按 line_total / (1 + tax_rate) 倒算税基，
+// 所以商品主档里的售价是含税价。这里只负责把口径明确显示出来。
+const taxPct = computed(() => {
+  const raw = Number(props.part?.tax_rate ?? 0.16);
+  if (!Number.isFinite(raw) || raw < 0) return 16;
+  return Math.round((raw > 1 ? raw : raw * 100) * 100) / 100;
+});
+const taxLabel = computed(() => (taxPct.value > 0 ? `${taxPct.value}%` : "Exento"));
+
 const normalizeUnit = (unit) => {
   if (unit === "个") return "Unidad";
   if (unit === "箱") return "Caja";
   return unit || "Unidad";
 };
+
+const baseUnitLabel = computed(() => normalizeUnit(getEffectiveBaseUnit(props.part)));
+const packQty = computed(() => getEffectivePackQty(props.part));
+const packUnitLabel = computed(() => normalizeUnit(getEffectivePackUnit(props.part)));
+const hasPackaging = computed(() => Number(packQty.value) > 1);
+
+const stockQty = computed(() => Number(props.part?.stock) || 0);
+const minStockQty = computed(() => Number(props.part?.min_stock) || 0);
+
+// 详情页只展示真实录入的档位价；Mayor 档为 0 时不再回退成 Precio regular，
+// 而是显示 — 和“使用标价”，避免把零档位误读成已单独定价。
+const positivePrice = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
+const priceRows = computed(() => [
+  { label: "Precio regular", value: positivePrice(props.part?.price), margin: grossMarginPct(props.part?.price, props.part?.cost_price), emptyHint: null },
+  { label: "Precio Mayor 1", value: positivePrice(props.part?.mayorista_price), margin: grossMarginPct(props.part?.mayorista_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
+  { label: "Precio Mayor 2", value: positivePrice(props.part?.taller_price), margin: grossMarginPct(props.part?.taller_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
+  { label: "Precio Mayor 3", value: positivePrice(props.part?.mayor3_price), margin: grossMarginPct(props.part?.mayor3_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
+]);
 
 const parseImages = (imageUrlStr) => {
   if (!imageUrlStr) return [];
@@ -30,123 +69,169 @@ const parseImages = (imageUrlStr) => {
   }
   return [];
 };
+
+const images = computed(() => parseImages(props.part?.image_url));
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- 商品主标题 -->
-    <div>
-      <h2 class="text-2xl font-black text-primary leading-tight">{{ part.name }}</h2>
-      <div class="flex items-center gap-2 mt-2">
-        <span class="font-mono text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md">{{ part.oem }}</span>
-        <span v-if="part.brand" class="text-xs font-bold text-muted uppercase tracking-wider">{{ part.brand }}</span>
-        <span v-if="part.category" class="text-xs text-muted">| {{ part.category }}</span>
-      </div>
-    </div>
+  <div class="product-form-draft grid grid-cols-1 items-stretch gap-[var(--part-form-gap)] xl:grid-cols-12">
+    <!-- Identificación -->
+    <section class="min-w-0 xl:col-span-6" data-testid="part-card-identificacion">
+      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="mb-[var(--part-card-header-gap)] flex items-center gap-2.5">
+          <Tag :size="15" class="shrink-0 text-muted" />
+          <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Identificación') }}</span>
+          <span class="h-px flex-1 bg-line"></span>
+        </div>
 
-    <!-- 核心数据卡片（售价 & 库存） -->
-    <div class="grid grid-cols-2 gap-4">
-      <div class="bg-accent/5 border border-accent/20 p-5 rounded-2xl">
-        <p class="text-xs font-bold text-accent uppercase tracking-widest mb-1">{{ $tv("Precio Venta") }}</p>
-        <p class="text-3xl font-black text-accent font-mono">{{ formatMoney(part.price) }}</p>
-      </div>
-      <div class="bg-surface-raised border border-line p-5 rounded-2xl shadow-xs">
-        <p class="text-xs font-bold text-muted uppercase tracking-widest mb-1">{{ $tv("Stock Actual") }}</p>
-        <div class="flex items-baseline gap-1.5">
-          <p class="text-3xl font-black font-mono" :class="part.stock <= 5 ? 'text-danger' : 'text-primary'">
-            {{ part.stock }}
-          </p>
-          <span class="text-sm font-bold text-secondary">{{ normalizeUnit(part.base_unit) }}</span>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-2.5">
+          <div class="col-span-1">
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Código') }}</p>
+            <p class="flex h-[34px] items-center truncate rounded-lg border border-line bg-surface-muted px-3 font-mono text-xs font-bold text-primary">
+              {{ part.oem || '—' }}
+            </p>
+          </div>
+          <div class="col-span-1">
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Marca') }}</p>
+            <p class="flex h-[34px] items-center truncate rounded-lg border border-line bg-surface-muted px-3 text-xs font-bold text-primary">
+              {{ part.brand || '—' }}
+            </p>
+          </div>
+          <div class="col-span-2">
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Descripción') }}</p>
+            <p class="flex min-h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3 py-2 text-sm font-bold text-primary">
+              {{ part.name || '—' }}
+            </p>
+          </div>
+          <div class="col-span-1">
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Categoría') }}</p>
+            <p class="flex h-[34px] items-center truncate rounded-lg border border-line bg-surface-muted px-3 text-xs font-bold text-primary">
+              {{ part.category || '—' }}
+            </p>
+          </div>
+          <div class="col-span-1">
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Referencia') }}</p>
+            <p class="flex h-[34px] items-center truncate rounded-lg border border-line bg-surface-muted px-3 text-xs font-bold text-primary">
+              {{ part.cross_references || '—' }}
+            </p>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- 其他详细信息 -->
-    <div class="grid grid-cols-2 gap-x-8 gap-y-5 text-sm bg-surface p-6 rounded-2xl border border-line shadow-xs">
-      <!-- 成本 -->
-      <div v-if="showCost">
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Costo Unitario') }}</p>
-        <p class="font-mono font-bold text-warning">{{ formatMoney(part.cost_price) }}</p>
-      </div>
-      
-      <!-- 利润 -->
-      <div v-if="showProfit">
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Ganancia') }}</p>
-        <p class="font-mono font-bold" :class="part.profit_usd == null ? 'text-muted' : Number(part.profit_usd) >= 0 ? 'text-success' : 'text-danger'">
-          {{ part.profit_usd == null ? '—' : formatMoney(Number(part.profit_usd)) }}
-          <span
-            v-if="part.profit_margin_pct != null"
-            class="text-xs ml-1"
-            :class="Number(part.profit_margin_pct) < 0 ? 'text-danger' : 'text-muted'"
-          >({{ Number(part.profit_margin_pct).toFixed(1) }}%)</span>
-        </p>
-      </div>
+    <!-- Precios -->
+    <section class="min-w-0 xl:col-span-6" data-testid="part-card-precios">
+      <div class="flex h-full flex-col rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="mb-[var(--part-card-header-gap)] flex items-center gap-2.5">
+          <DollarSign :size="15" class="shrink-0 text-muted" />
+          <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Precios') }}</span>
+          <span class="h-px flex-1 bg-line"></span>
+        </div>
 
-      <!-- Mayor 1 -->
-      <div>
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayor 1') }}</p>
-        <p class="font-mono font-bold" :class="part.mayorista_price > 0 ? 'text-primary' : 'text-muted'">
-          {{ formatMoney(part.mayorista_price || part.price) }}
-        </p>
-        <p v-if="!part.mayorista_price" class="text-[10px] text-muted">{{ $tv('Usa precio de lista') }}</p>
+        <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
+          <div v-if="showCost" class="col-span-1">
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Costo') }}</p>
+            <p class="flex h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3 font-mono text-xs font-bold text-warning">
+              {{ formatMoney(part.cost_price) }}
+            </p>
+          </div>
+          <div v-for="row in priceRows" :key="row.label" class="col-span-1">
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv(row.label) }}</p>
+            <div class="flex h-[34px] items-center justify-between gap-2 rounded-lg border border-line bg-surface-muted px-3">
+              <span class="font-mono text-xs font-bold" :class="row.value ? 'text-primary' : 'text-muted'">
+                {{ row.value ? formatMoney(row.value) : '—' }}
+              </span>
+              <span v-if="row.emptyHint && !row.value" data-testid="part-price-empty-hint" class="shrink-0 text-[10px] font-semibold text-muted">
+                {{ $tv(row.emptyHint) }}
+              </span>
+              <span v-else-if="showProfit && row.value" class="shrink-0 font-mono text-[10px] font-bold" :class="row.margin == null || row.margin < 0 ? 'text-danger' : 'text-muted'">
+                {{ formatGrossMarginPct(row.margin) }}
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
+    </section>
 
-      <!-- Mayor 2 -->
-      <div>
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayor 2') }}</p>
-        <p class="font-mono font-bold" :class="part.taller_price > 0 ? 'text-primary' : 'text-muted'">
-          {{ formatMoney(part.taller_price || part.price) }}
-        </p>
-        <p v-if="!part.taller_price" class="text-[10px] text-muted">{{ $tv('Usa precio de lista') }}</p>
+    <!-- Inventario y empaque -->
+    <section class="min-w-0 xl:col-span-12" data-testid="part-card-inventario">
+      <div class="rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="mb-[var(--part-card-header-gap)] flex items-center gap-2.5">
+          <Warehouse :size="15" class="shrink-0 text-muted" />
+          <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Inventario y empaque') }}</span>
+          <span class="h-px flex-1 bg-line"></span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div>
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Unidad de venta') }}</p>
+            <p class="flex h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3 text-xs font-bold text-primary">{{ baseUnitLabel }}</p>
+          </div>
+          <div>
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Empaque') }}</p>
+            <p class="flex h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3 text-xs font-bold text-primary">
+              <template v-if="hasPackaging">{{ packUnitLabel }} <span class="ml-1 text-[10px] font-semibold text-muted">({{ formatQty(packQty) }} {{ baseUnitLabel }})</span></template>
+              <template v-else>{{ $tv('Sin empaque') }}</template>
+            </p>
+          </div>
+          <div>
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Stock Actual') }}</p>
+            <div class="flex h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3">
+              <span class="font-mono text-sm font-black" :class="stockQty <= 5 ? 'text-danger' : 'text-primary'">{{ formatQty(stockQty) }}</span>
+              <span class="ml-1.5 text-[10px] font-bold text-muted">{{ baseUnitLabel }}</span>
+              <button v-if="canAdjustStock" type="button" class="ml-auto text-[10px] font-bold text-accent hover:underline" @click="emit('correct-initial-stock')">
+                {{ $tv('Corregir carga inicial') }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div>
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Ubicación') }}</p>
+            <p class="flex h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3 font-mono text-xs font-bold text-primary">{{ part.bin_location || '—' }}</p>
+          </div>
+          <div>
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Punto de reposición') }}</p>
+            <p class="flex h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3 font-mono text-xs font-bold text-primary">
+              {{ formatQty(minStockQty) }} <span class="ml-1 font-sans text-[10px] font-bold text-muted">{{ baseUnitLabel }}</span>
+            </p>
+          </div>
+          <div>
+            <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('IVA') }}</p>
+            <p class="flex h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3 text-xs font-bold text-primary">{{ taxLabel }}</p>
+          </div>
+        </div>
       </div>
+    </section>
 
-      <!-- Mayor 3 -->
-      <div>
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayor 3') }}</p>
-        <p class="font-mono font-bold" :class="part.mayor3_price > 0 ? 'text-primary' : 'text-muted'">
-          {{ formatMoney(part.mayor3_price || part.price) }}
-        </p>
-        <p v-if="!part.mayor3_price" class="text-[10px] text-muted">{{ $tv('Usa precio de lista') }}</p>
+    <!-- Imágenes -->
+    <section class="xl:col-span-12" data-testid="part-card-imagenes">
+      <div class="rounded-xl border border-line bg-surface-raised p-[var(--part-card-pad)]">
+        <div class="grid gap-3 xl:grid-cols-[200px_minmax(0,1fr)] xl:items-center">
+          <div class="flex items-center gap-2.5">
+            <ImagePlus :size="15" class="shrink-0 text-muted" />
+            <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Imágenes') }}</span>
+            <span class="h-px flex-1 bg-line"></span>
+            <span class="text-[11px] font-bold text-muted tabular-nums">{{ images.length }}/5</span>
+          </div>
+
+          <div v-if="images.length" class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+            <button
+              v-for="(img, idx) in images"
+              :key="idx"
+              type="button"
+              class="h-[var(--part-image-h)] w-full overflow-hidden rounded-lg border border-line bg-surface-muted transition-transform hover:scale-[1.02]"
+              @click="emit('open-gallery', images, idx)"
+            >
+              <img :src="img.startsWith('http') ? img : apiUrl(img)" :alt="$tv('Imagen del producto')" class="h-full w-full object-cover" />
+            </button>
+          </div>
+          <div v-else class="flex h-[var(--part-image-h)] items-center justify-center rounded-lg border border-dashed border-line bg-surface-muted/40 text-xs text-muted">
+            {{ t.inventory.noImage }}
+          </div>
+        </div>
       </div>
-
-      <!-- 库位 -->
-      <div>
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv("Ubicación") }}</p>
-        <p class="font-mono font-bold text-primary">{{ part.bin_location || '-' }}</p>
-      </div>
-
-      <!-- 包装单位 -->
-      <div>
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Unidad de Empaque') }}</p>
-        <p class="font-bold text-primary">
-          <!-- 如果换算率是1，说明没配好，就只显示单位 -->
-          {{ normalizeUnit(part.packaging_unit) }} 
-          <span v-if="part.packaging_qty > 1" class="text-muted text-xs">
-            ({{ part.packaging_qty }} {{ normalizeUnit(part.base_unit) }})
-          </span>
-        </p>
-      </div>
-    </div>
-
-    <!-- 备注 -->
-    <div v-if="part.cross_references" class="bg-surface p-5 rounded-2xl border border-line shadow-xs">
-      <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('Notas Adicionales') }}</p>
-      <p class="text-sm text-secondary whitespace-pre-wrap">{{ part.cross_references }}</p>
-    </div>
-
-    <!-- 图片展示区（置底） -->
-    <div v-if="parseImages(part.image_url).length > 0" class="flex flex-wrap gap-3">
-      <div
-        v-for="(img, idx) in parseImages(part.image_url)"
-        :key="idx"
-        @click="emit('open-gallery', parseImages(part.image_url), idx)"
-        class="w-24 h-24 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 hover:shadow-md transition-all"
-      >
-        <img :src="img.startsWith('http') ? img : apiUrl(img)" :alt="$tv('Imagen del producto')" class="w-full h-full object-cover" />
-      </div>
-    </div>
-    <div v-else class="w-full h-28 rounded-xl bg-surface-raised/50 border border-dashed border-line flex items-center justify-center text-muted text-sm shadow-inner">
-      {{ t.inventory.noImage }}
-    </div>
+    </section>
   </div>
 </template>

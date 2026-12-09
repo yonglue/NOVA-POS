@@ -1,6 +1,6 @@
 // frontend/e2e/offline-enqueue-api.spec.js
 // 验证 apiFetch + offline.queueOnFail：网络断时自动入队 + 返回合成 202
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS

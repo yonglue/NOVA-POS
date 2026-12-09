@@ -38,6 +38,7 @@ from app.services.aging import get_ap_aging, parse_as_of, utc_to_ve_date
 from fastapi.responses import StreamingResponse
 from app.services.supplier_statement_pdf import generate_supplier_statement
 from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload, ReceivePurchaseOrderRequest
+from app.services.quantity import qty
 from app.services.numbering import make_po_no
 from app.services.config_service import read_system_settings
 from app.services.audit import diff_fields, log_action
@@ -586,6 +587,9 @@ def create_purchase_order(
         total_amount_cents += int(line_total * 100)
         
         snapshot = item.model_dump()
+        # items_json 是 JSON 字符串，Decimal 不能直接序列化；数量保留
+        # 4 位小数的数值形式，读取端再转 Decimal。
+        snapshot["quantity"] = float(d_qty)
         snapshot["unit_price"] = float(item.unit_price)
         items_snapshot.append(snapshot)
 
@@ -717,7 +721,7 @@ def receive_purchase_order(
             try:
                 for item in json.loads(po.received_items_json):
                     key = item_key(item.get("oem"), item.get("brand"))
-                    received_map[key] = int(item.get("received_quantity") or 0)
+                    received_map[key] = qty(item.get("received_quantity") or 0)
             except Exception:
                 received_map = {}
 
@@ -731,28 +735,28 @@ def receive_purchase_order(
                         status_code=400,
                         detail=t("PO_RECEIVE_ITEM_NOT_FOUND", oem=line.oem),
                     )
-                requested[key] = requested.get(key, 0) + int(line.quantity)
+                requested[key] = requested.get(key, Decimal("0")) + qty(line.quantity)
         else:
             # 兼容旧调用：不带明细时整单收剩余数量。
             for key, item in ordered.items():
-                remaining = int(item["quantity"]) - received_map.get(key, 0)
+                remaining = qty(item["quantity"]) - qty(received_map.get(key, 0))
                 if remaining > 0:
                     requested[key] = remaining
 
         receive_rows = []
         received_amount_cents = 0
         for key, item in ordered.items():
-            qty = int(requested.get(key, 0))
-            if qty <= 0:
+            received_qty = qty(requested.get(key, 0))
+            if received_qty <= 0:
                 continue
-            remaining = int(item["quantity"]) - received_map.get(key, 0)
-            if qty > remaining:
+            remaining = qty(item["quantity"]) - qty(received_map.get(key, 0))
+            if received_qty > remaining:
                 raise HTTPException(
                     status_code=400,
                     detail=t("PO_RECEIVE_EXCEEDS", oem=item["oem"], pending=remaining),
                 )
             line_total = (
-                Decimal(str(item["unit_price"])) * Decimal(str(qty))
+                Decimal(str(item["unit_price"])) * received_qty
             ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             line_iva = (line_total * Decimal(str(iva_rate))).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -768,7 +772,7 @@ def receive_purchase_order(
             receive_rows.append({
                 "key": key,
                 "item": item,
-                "quantity": qty,
+                "quantity": received_qty,
                 "line_total": float(line_total),
                 "line_cost_total": float(line_cost_total),
                 "unit_cost": float(unit_cost),
@@ -802,7 +806,7 @@ def receive_purchase_order(
                 actor.username,
             )
             key = row["key"]
-            received_map[key] = received_map.get(key, 0) + row["quantity"]
+            received_map[key] = qty(received_map.get(key, 0)) + qty(row["quantity"])
 
         # 供应商应付增量 = Σ行级含税成本（与 InventoryTransaction.total_amount 同一口径，
         # 审计批次2 G6）：整单一次舍入会让欠款与流水合计差 1–2 分。
@@ -815,17 +819,18 @@ def receive_purchase_order(
         received_snapshot = []
         fully_received = True
         for key, item in ordered.items():
-            received_qty = received_map.get(key, 0)
-            if received_qty < int(item["quantity"]):
+            received_qty = qty(received_map.get(key, 0))
+            if received_qty < qty(item["quantity"]):
                 fully_received = False
             received_snapshot.append({
                 **item,
-                "received_quantity": received_qty,
+                "quantity": float(qty(item["quantity"])),
+                "received_quantity": float(received_qty),
                 "received_line_total": round(
-                    float(Decimal(str(item["unit_price"])) * Decimal(str(received_qty))), 2
+                    float(Decimal(str(item["unit_price"])) * received_qty), 2
                 ),
                 "received_line_total_with_tax": round(
-                    float(Decimal(str(item["unit_price"])) * Decimal(str(received_qty)))
+                    float(Decimal(str(item["unit_price"])) * received_qty)
                     * (1 + iva_rate + igtf_rate), 2
                 ),
             })

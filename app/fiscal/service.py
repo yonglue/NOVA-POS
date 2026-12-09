@@ -40,6 +40,10 @@ from app.fiscal.drivers.base import (
 from app.fiscal.drivers.factory import build_driver
 from app.fiscal.drivers.registry import get_driver_capabilities
 from app.services.audit import log_action
+from app.services.client_tax import (
+    SPECIAL_TAX_AGENT_TYPES,
+    effective_tax_agent_type as _client_tax_agent_type,
+)
 
 from app.fiscal.models import (
     FiscalDocument,
@@ -48,6 +52,7 @@ from app.fiscal.models import (
     FiscalTerminal,
     FiscalTerminalBinding,
 )
+from app.services.quantity import format_qty
 from app.models import Client, Order, OrderItem, OrderRefundRecord
 from app.terminal import current_terminal_id as workstation_id_of_request
 from app.utils.timezone import VENEZUELA_TZ
@@ -77,21 +82,6 @@ def _dec4(value) -> Decimal:
     if value is None:
         return Decimal("0.0000")
     return Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
-
-
-SPECIAL_TAX_AGENT_TYPES = {"SPE", "STATE", "PRECIOUS_METALS"}
-
-
-def _client_tax_agent_type(client: Optional[Client]) -> str:
-    """税控单据快照：优先细分类型，旧布尔字段回退为 SPE。"""
-    if client is None:
-        return "NONE"
-    value = (client.tax_agent_type or "").strip().upper()
-    if value in SPECIAL_TAX_AGENT_TYPES:
-        return value
-    if client.is_special_taxpayer:
-        return "SPE"
-    return "NONE"
 
 
 def _order_client_tax_agent_type(session: Session, order: Order) -> str:
@@ -814,7 +804,7 @@ def build_hka_invoice_payload(
         tax_lines.append(
             {
                 "description": line.description,
-                "quantity": str(line.quantity),
+                "quantity": format_qty(line.quantity),
                 "unit_price_bs": str(_dec(line.unit_price_bs)),
                 "tax_rate": str(tax_percent.quantize(Decimal("0.01"))),
                 "base_bs": str(_dec(line.base_bs)),
@@ -1103,9 +1093,10 @@ def issue_real_invoice(
     try:
         driver = build_driver(terminal)
         if igtf_total_bs != 0:
-            # IGTF 只对 SENIAT 特殊纳税人开征；客户档案没勾就不能出这张票。
+            # IGTF 只对 SENIAT 特殊/代扣身份开征；不能只看旧布尔，
+            # 否则 STATE / PRECIOUS_METALS 客户会被误拦。
             client = session.get(Client, order.client_id) if order.client_id else None
-            if not (client and client.is_special_taxpayer):
+            if _client_tax_agent_type(client) not in SPECIAL_TAX_AGENT_TYPES:
                 raise FiscalDomainError(
                     "FISCAL_IGTF_REQUIRES_SPECIAL_TAXPAYER",
                     "La factura lleva IGTF pero el cliente no está marcado como "
@@ -1480,7 +1471,7 @@ def build_credit_note_payload(
         lines.append(
             {
                 "description": line.description,
-                "quantity": str(abs(line.quantity)),
+                "quantity": format_qty(abs(line.quantity)),
                 "unit_price_bs": str(_abs_dec(line.unit_price_bs)),
                 "tax_rate": str(tax_percent.quantize(Decimal("0.01"))),
                 "base_bs": str(_abs_dec(line.base_bs)),
@@ -2213,7 +2204,7 @@ def issue_mock_invoice(
                 {
                     "line_no": line.line_no,
                     "description": line.description,
-                    "quantity": str(line.quantity),
+                    "quantity": format_qty(line.quantity),
                     "base_bs": str(line.base_bs),
                     "tax_bs": str(line.tax_bs),
                 }

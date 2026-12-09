@@ -54,6 +54,8 @@ const props = defineProps({
   showHold: { type: Boolean, default: true },
   showQuickCash: { type: Boolean, default: true },
   showCashClose: { type: Boolean, default: true },
+  // Detal 价格只读，不再展示 F4 改价提示。
+  showPriceEdit: { type: Boolean, default: true },
 });
 defineEmits(["close"]);
 
@@ -108,6 +110,7 @@ const visibleItems = (items) =>
     if (item.holdOnly && !props.showHold) return false;
     if (item.quickCashOnly && !props.showQuickCash) return false;
     if (item.cashCloseOnly && !props.showCashClose) return false;
+    if (item.priceEditOnly && !props.showPriceEdit) return false;
     return true;
   });
 
@@ -159,7 +162,7 @@ const groups = computed(() => [
       { label: tExt.value.changeRow, keys: "↑ / ↓" },
       { label: tExt.value.editCell, keys: "Tab / Shift + Tab" },
       { label: tExt.value.confirmCell, keys: "Enter" },
-      { label: tExt.value.priceEdit, keys: "F4" },
+      { label: tExt.value.priceEdit, keys: "F4", priceEditOnly: true },
       { label: tExt.value.removeLine, keys: "Delete" },
       { label: tExt.value.clearCart, keys: "Alt + Delete" },
     ],

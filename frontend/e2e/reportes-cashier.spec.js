@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 const ADMIN = { user: 'e2e_report_admin', pass: 'E2eReportAdmin2026' };
 

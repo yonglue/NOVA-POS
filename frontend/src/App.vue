@@ -12,6 +12,7 @@
     class="h-screen w-screen overflow-hidden bg-surface-raised text-primary transition-colors duration-300 flex flex-col"
   >
     <LicenseStatusBar />
+    <DeviceStatusBanner />
     <div
       class="flex flex-col md:flex-row flex-1 min-h-0 w-full overflow-hidden bg-surface-raised text-primary"
     >
@@ -655,6 +656,7 @@ const currentPageMeta = computed(() => {
 
 import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
+import DeviceStatusBanner from "./components/DeviceStatusBanner.vue";
 
 
 import { ArrowUp, FileText, Landmark, LogOut, MoreVertical, Plus, Power, ShieldAlert, XCircle } from "lucide-vue-next";
@@ -798,6 +800,7 @@ import { useTxActions } from "./composables/useTxActions";
 import { usePartActions } from "./composables/usePartActions";
 import { useClientActions } from "./composables/useClientActions";
 import { useAuth } from "./composables/useAuth";
+import { useDeviceIdentity } from "./composables/useDeviceIdentity";
 import { usePermissions } from "./composables/usePermissions";
 import { useFiscalMode } from "./composables/useFiscalMode";
 import { useNotifications } from "./composables/useNotifications";
@@ -893,11 +896,32 @@ const {
   validateSession,
 } = useAuth();
 
+const { ensureDevice } = useDeviceIdentity();
+watch(
+  isLoggedIn,
+  (loggedIn) => {
+    if (loggedIn) ensureDevice();
+  },
+  { immediate: true },
+);
+
 const { hasPermission, getDefaultAllowedTab } = usePermissions();
 const { fiscalModeEnabled, loadFiscalMode } = useFiscalMode();
 
 const { isPluginEnabled } = usePlugins();
-const activeTab = ref(getDefaultAllowedTab());
+// 桌面壳/快捷方式直接打开 /pos?t=caja1 时，不能落在默认主页。
+// 这里只认精确的 /pos 路径；其它深路径仍交给原来的默认落点逻辑。
+const POS_DEEP_LINK = (() => {
+  try {
+    return /^\/pos\/?$/.test(window.location.pathname);
+  } catch (e) {
+    return false;
+  }
+})();
+const wantsPosDeepLink = ref(POS_DEEP_LINK);
+const activeTab = ref(
+  POS_DEEP_LINK && hasPermission("pos:access") ? "pos" : getDefaultAllowedTab(),
+);
 const isPosTab = computed(() => activeTab.value === "pos" || activeTab.value === "pos_mayor");
 const switchSaleMode = (mode) => {
   if (mode === "mayor") activeTab.value = "pos_mayor";
@@ -988,6 +1012,14 @@ const canAccessTab = (tab) => {
 watch(
   currentUserObj,
   () => {
+    // 首次拿到登录用户后，兑现 /pos 深链；没有 pos:access 就回退默认页。
+    if (wantsPosDeepLink.value) {
+      wantsPosDeepLink.value = false;
+      if (hasPermission("pos:access")) {
+        activeTab.value = "pos";
+        return;
+      }
+    }
     if (!canAccessTab(activeTab.value)) {
       activeTab.value = getDefaultAllowedTab();
     }

@@ -1,23 +1,23 @@
 <!-- 单笔出入库：自由加减入口归到 Entradas y salidas > Individual -->
 <template>
   <section class="space-y-4">
-    <div class="overflow-visible rounded-xl border border-line bg-surface shadow-xs">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
-        <div>
-          <h3 class="text-sm font-black text-primary">{{ $tv("Movimiento individual") }}</h3>
-          <p class="mt-0.5 text-[11px] text-muted">
-            {{ $tv("Registra una entrada o salida manual. El stock no puede quedar negativo.") }}
-          </p>
-        </div>
-        <AppSegmented
-          :model-value="direction"
-          :items="directionTabs"
-          size="sm"
-          :aria-label="$tv('Tipo')"
-          @update:model-value="direction = $event"
-        />
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
+      <div>
+        <h3 class="text-sm font-black text-primary">{{ $tv("Movimiento individual") }}</h3>
+        <p class="mt-0.5 text-[11px] text-muted">
+          {{ $tv("Registra una entrada o salida manual. El stock no puede quedar negativo.") }}
+        </p>
       </div>
+      <AppSegmented
+        :model-value="direction"
+        :items="directionTabs"
+        size="sm"
+        :aria-label="$tv('Tipo')"
+        @update:model-value="direction = $event"
+      />
+    </div>
 
+    <div class="overflow-visible rounded-xl border border-line bg-surface shadow-xs">
       <div class="grid gap-4 p-4 md:grid-cols-2">
         <div class="relative">
           <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ $tv("Producto") }}</label>
@@ -27,7 +27,7 @@
             data-testid="inventory-individual-product"
             type="text"
             :placeholder="$tv('Buscar producto por código o nombre')"
-            class="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm font-mono font-bold text-primary outline-none focus:border-accent"
+            class="h-[34px] w-full rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold text-primary placeholder:font-medium outline-none focus:border-accent"
             @input="handleSearch"
             @keydown="handleSearchKeydown"
           />
@@ -47,7 +47,7 @@
                 <span class="block truncate text-xs font-bold text-primary">{{ item.name }}</span>
                 <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
               </span>
-              <span class="shrink-0 font-mono text-[11px] text-muted">{{ $tv("Stock") }}: {{ item.stock }}</span>
+              <span class="shrink-0 font-mono text-[11px] text-muted">{{ $tv("Stock") }}: {{ formatQty(item.stock) }}</span>
             </button>
           </div>
           <p v-if="selected" class="mt-1 text-[11px] text-muted">
@@ -59,10 +59,10 @@
         <div class="rounded-xl border border-line bg-surface-raised/50 p-3">
           <p class="text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Stock actual") }}</p>
           <p class="mt-1 font-mono text-2xl font-black text-primary">
-            {{ selected ? selected.stock : "—" }}
+            {{ selected ? formatQty(selected.stock) : "—" }}
           </p>
           <p v-if="isInsufficient" class="mt-1 text-[11px] font-semibold text-danger">
-            {{ $tv("Stock insuficiente") }} ({{ selected?.stock ?? 0 }} < {{ quantity }})
+            {{ $tv("Stock insuficiente") }} ({{ formatQty(selected?.stock ?? 0) }} < {{ formatQty(quantity) }})
           </p>
           <p v-else-if="selected" class="mt-1 text-[11px] text-muted">
             {{ direction === "IN" ? $tv("Entrada de mercancía") : $tv("Salida de mercancía") }}
@@ -75,8 +75,11 @@
           v-model.number="quantity"
           data-testid="inventory-individual-quantity"
           type="number"
-          min="1"
+          :min="selected?.base_unit_allows_decimal ? '0.001' : '1'"
+          :step="qtyStep(Boolean(selected?.base_unit_allows_decimal))"
+          :inputmode="qtyInputMode(Boolean(selected?.base_unit_allows_decimal))"
           :label="$tv('Cantidad')"
+          @change="normalizeQuantity"
         />
         <BaseInput
           v-model.number="unitPrice"
@@ -120,6 +123,7 @@ import { useNotifications } from "../composables/useNotifications";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import BaseInput from "./ui/BaseInput.vue";
+import { formatQty, qtyStep, qtyInputMode, normalizeQty } from "../utils/quantity";
 
 const emit = defineEmits(["submitted"]);
 const { showToast } = useNotifications();
@@ -148,10 +152,20 @@ const isInsufficient = computed(
     Number(quantity.value) > Number(selected.value.stock),
 );
 
+const allowDecimal = computed(() =>
+  Boolean(selected.value?.base_unit_allows_decimal),
+);
+const normalizeQuantity = () => {
+  quantity.value = normalizeQty(quantity.value, {
+    allowDecimal: allowDecimal.value,
+    min: 0.001,
+  });
+};
 const canSubmit = computed(
   () =>
     !!selected.value &&
     Number(quantity.value) > 0 &&
+    (allowDecimal.value || Number.isInteger(Number(quantity.value))) &&
     Number(unitPrice.value) >= 0 &&
     !isInsufficient.value &&
     !isSubmitting.value,
@@ -222,7 +236,10 @@ const submit = async () => {
         type: direction.value,
         part_oem: selected.value.oem,
         part_name: selected.value.name,
-        quantity: Number(quantity.value),
+        quantity: normalizeQty(quantity.value, {
+          allowDecimal: Boolean(selected.value?.base_unit_allows_decimal),
+          min: 0.001,
+        }),
         unit_price: Number(unitPrice.value),
         customer_or_supplier: counterparty.value,
       }),

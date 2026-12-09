@@ -45,6 +45,31 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '商品不存在',
         "en": 'Product not found',
     },
+    'PART_ARCHIVED': {
+        "es": 'El producto {oem} está archivado y no admite movimientos de inventario',
+        "zh": '商品 {oem} 已归档，不能做库存变动',
+        "en": 'Product {oem} is archived and cannot be moved in inventory',
+    },
+    'INITIAL_STOCK_NOT_FOUND': {
+        "es": 'No se encontró una carga inicial para este producto',
+        "zh": '该商品没有期初入库记录',
+        "en": 'No initial stock entry was found for this product',
+    },
+    'INITIAL_STOCK_NEGATIVE': {
+        "es": 'La carga inicial no puede ser negativa',
+        "zh": '期初数量不能为负数',
+        "en": 'Initial stock cannot be negative',
+    },
+    'INITIAL_STOCK_REASON_REQUIRED': {
+        "es": 'Indique el motivo de la corrección',
+        "zh": '请填写期初修正原因',
+        "en": 'Enter the reason for the correction',
+    },
+    'INITIAL_STOCK_UNCHANGED': {
+        "es": 'La carga inicial ya coincide con la cantidad indicada',
+        "zh": '期初数量没有变化',
+        "en": 'Initial stock already matches the entered quantity',
+    },
     'OEM_AMBIGUOUS_BRAND': {
         "es": 'Código {oem} tiene múltiples marcas, especifique la marca correcta',
         "zh": '编码 {oem} 有多个品牌，请指定正确的品牌',
@@ -580,6 +605,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": 'RIF 格式无效：必须以 V/E/J/G 开头，后跟 8-9 位数字，连字符可选',
         "en": 'Invalid RIF format: must start with V/E/J/G, followed by 8-9 digits, hyphens optional',
     },
+    'CLIENT_TAX_AGENT_INVALID': {
+        "es": 'Condición fiscal inválida. Use NONE, SPE, STATE o PRECIOUS_METALS.',
+        "zh": '客户税务身份无效：请使用 NONE、SPE、STATE 或 PRECIOUS_METALS。',
+        "en": 'Invalid tax status. Use NONE, SPE, STATE or PRECIOUS_METALS.',
+    },
     'CLIENT_REPAY_EXCEEDED': {
         "es": 'El monto (${amount}) no puede exceder la deuda actual (${debt})',
         "zh": '金额 (${amount}) 不能超过当前欠款 (${debt})',
@@ -674,6 +704,36 @@ MESSAGES: dict[str, dict[str, str]] = {
         "es": 'Se excedió el límite de crédito: deuda actual ${debt:.2f}, este pedido ${total_usd:.2f}, límite ${credit_limit:.2f}',
         "zh": '超出客户信用额度：当前欠款 ${debt:.2f}，本次 ${total_usd:.2f}，上限 ${credit_limit:.2f}',
         "en": 'Exceeded credit limit: current debt ${debt:.2f}, this order ${total_usd:.2f}, limit ${credit_limit:.2f}',
+    },
+    'DEVICE_NOT_BOUND': {
+        "es": 'Este equipo aún no está vinculado a una caja. Pida al administrador que lo vincule en Configuración > Dispositivos.',
+        "zh": '本机还没有绑定收银台，请管理员在“设置 > 设备”里绑定。',
+        "en": 'This device is not bound to a register yet. Ask the administrator to bind it in Settings > Devices.',
+    },
+    'DEVICE_DISABLED': {
+        "es": 'Este equipo está deshabilitado. Pida al administrador que lo reactive o lo vuelva a vincular.',
+        "zh": '本机已被停用，请管理员重新启用或重新绑定。',
+        "en": 'This device is disabled. Ask the administrator to enable or rebind it.',
+    },
+    'DEVICE_UNKNOWN': {
+        "es": 'Equipo no registrado. Cierre y vuelva a abrir NOVA POS para registrarlo.',
+        "zh": '本机尚未注册，请关闭并重新打开 NOVA POS 完成注册。',
+        "en": 'Device not registered. Close and reopen NOVA POS to register it.',
+    },
+    'DEVICE_FINGERPRINT_MISMATCH': {
+        "es": 'La identidad de este equipo no coincide con la registrada. Vuelva a registrarlo.',
+        "zh": '本机身份与登记信息不一致，请重新注册。',
+        "en": 'This device identity does not match the registered one. Register it again.',
+    },
+    'DEVICE_REGISTER_TAKEN': {
+        "es": 'La caja {register_code} ya está en uso por {hostname} ({device_id}). Elija otro número.',
+        "zh": '收银台 {register_code} 已被 {hostname}（{device_id}）占用，请换一个号。',
+        "en": 'Register {register_code} is already used by {hostname} ({device_id}). Choose another number.',
+    },
+    'DEVICE_REGISTER_REQUIRED': {
+        "es": 'Indique el número de caja (ej. caja1).',
+        "zh": '请输入收银台编号（例如 caja1）。',
+        "en": 'Enter the register number (e.g. caja1).',
     },
     'BACKUP_PGDUMP_FAILED': {
         "es": 'Respaldo fallido, verifique que pg_dump esté disponible',

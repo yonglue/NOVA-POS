@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 const ADMIN_USER = process.env.PW_ADMIN_USER || 'admin';
 const ADMIN_PASS = process.env.PW_ADMIN_PASS;

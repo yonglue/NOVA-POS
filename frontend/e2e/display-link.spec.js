@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 /**
  * 主屏 → 副屏真实联动：POS 里点 Pantalla 真的开出第二个窗口，

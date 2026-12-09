@@ -230,7 +230,7 @@ def test_part_update_without_cost_permission_keeps_original(
         "name": part.name,
         "brand": part.brand,
         "category": part.category,
-        "stock": part.stock,
+        "stock": float(part.stock),
         "price": "12",
         "cost_price": "999",
         "tax_rate": "0.16",

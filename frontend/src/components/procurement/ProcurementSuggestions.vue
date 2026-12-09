@@ -43,7 +43,7 @@
           </template>
 
           <template #cell-current_stock="{ row: item }">
-            <span class="font-mono font-bold text-danger">{{ item.current_stock }}</span>
+            <span class="font-mono font-bold text-danger">{{ formatQty(item.current_stock) }}</span>
           </template>
 
           <template #cell-suggested_qty="{ row: item }">
@@ -86,6 +86,7 @@
 import BaseTable from "../ui/BaseTable.vue";
 import BasePagination from "../ui/BasePagination.vue";
 import { formatMoney } from "../../utils/money";
+import { formatQty } from "../../utils/quantity";
 import { computed } from "vue";
 import { PackageSearch } from "lucide-vue-next";
 import ActionButton from "../ui/ActionButton.vue";

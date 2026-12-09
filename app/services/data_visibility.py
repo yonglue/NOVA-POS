@@ -126,13 +126,22 @@ def sanitize_financial_payload(payload: Mapping[str, Any], actor: Actor) -> dict
     return result
 
 
-def serialize_product(product: Any, actor: Actor) -> dict[str, Any]:
+def serialize_product(
+    product: Any,
+    actor: Actor,
+    unit_allows_decimal: Mapping[str, bool] | None = None,
+) -> dict[str, Any]:
     """商品基础字段 + 仅在授权时保留 cost_price。
 
     只有利润权限、没有成本权限时，服务端计算单件毛利与成本加成后返回，
     避免为了显示利润而把 cost_price 下发。
     """
     payload = product.model_dump()
+    # 让前端按 Unit.allows_decimal 决定输入步进/格式，而不是硬编码 Litro/Metro。
+    base_unit = str(getattr(product, "base_unit", "") or "").strip().casefold()
+    payload["base_unit_allows_decimal"] = bool(
+        (unit_allows_decimal or {}).get(base_unit, False)
+    )
     if can_read_profit(actor):
         price = float(getattr(product, "price", 0) or 0)
         cost = float(getattr(product, "cost_price", 0) or 0)
@@ -144,8 +153,15 @@ def serialize_product(product: Any, actor: Actor) -> dict[str, Any]:
     return payload
 
 
-def serialize_products(products: list[Any], actor: Actor) -> list[dict[str, Any]]:
-    return [serialize_product(product, actor) for product in products]
+def serialize_products(
+    products: list[Any],
+    actor: Actor,
+    unit_allows_decimal: Mapping[str, bool] | None = None,
+) -> list[dict[str, Any]]:
+    return [
+        serialize_product(product, actor, unit_allows_decimal)
+        for product in products
+    ]
 
 
 def _sanitize_po_items(raw: str | None, actor: Actor) -> str | None:

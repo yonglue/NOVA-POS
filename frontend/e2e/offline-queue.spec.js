@@ -1,7 +1,7 @@
 // frontend/e2e/offline-queue.spec.js
 // 直接 page.evaluate 调 offline/db.js，验证 IndexedDB 底层语义。
 // 不登录、不动 UI，纯底层单测。
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 test.describe('离线队列 (IndexedDB 底层)', () => {
   test.beforeEach(async ({ page }) => {

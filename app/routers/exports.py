@@ -20,9 +20,11 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor, require_admin, require_super_admin, can_view_cost, can_view_profit
 from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord, SystemSettings
 from app.services.export_builder import build_export, summary_labels, normalize_lang
+from app.services.client_tax import effective_tax_agent_type
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.internal_codes import allocate_internal_code
 from app.services.inventory_kind import KIND_GROUPS
 from app.services.search import search_clauses
 
@@ -268,7 +270,8 @@ def export_parts_csv(
     parts = session.exec(stmt).all()
     rows = [
         {
-            "oem": p.oem, "name": p.name, "brand": p.brand, "category": p.category,
+            "oem": p.oem, "internal_code": p.internal_code,
+            "name": p.name, "brand": p.brand, "category": p.category,
             "stock": p.stock, "price": p.price, "cost_price": p.cost_price,
             "mayorista_price": p.mayorista_price, "taller_price": p.taller_price,
             "mayor3_price": p.mayor3_price,
@@ -293,9 +296,9 @@ def export_parts_csv(
     labels = summary_labels("parts", lang_n)
     summary = [
         (labels["rows"], "0", len(rows)),
-        (labels["units"], "0", sum((p.stock or 0) for p in parts)),
-        (labels["cost"], "#,##0.00", round(sum((p.stock or 0) * (p.cost_price or 0) for p in parts), 2)),
-        (labels["retail"], "#,##0.00", round(sum((p.stock or 0) * (p.price or 0) for p in parts), 2)),
+        (labels["units"], "0", sum(float(p.stock or 0) for p in parts)),
+        (labels["cost"], "#,##0.00", round(sum(float(p.stock or 0) * float(p.cost_price or 0) for p in parts), 2)),
+        (labels["retail"], "#,##0.00", round(sum(float(p.stock or 0) * float(p.price or 0) for p in parts), 2)),
     ]
     return build_export("parts", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
@@ -330,13 +333,9 @@ def export_low_stock(
 
     rows = []
     for p in parts:
-        reorder_point = max(int(p.min_stock or 0), 5)
-        stock = int(p.stock or 0)
-        max_stock = int(p.max_stock or 0)
-        if 0 < max_stock < 9999 and max_stock > stock:
-            target_stock = max_stock
-        else:
-            target_stock = max(reorder_point * 2, stock + 20)
+        reorder_point = max(float(p.min_stock or 0), 5.0)
+        stock = float(p.stock or 0)
+        target_stock = max(reorder_point * 2, stock + 20)
         suggested_qty = max(target_stock - stock, 0)
         cost_price = float(p.cost_price or 0)
         row = {
@@ -373,14 +372,29 @@ def export_low_stock(
     labels = summary_labels(entity, lang_n)
     summary = [
         (labels["rows"], "0", len(rows)),
-        (labels["units"], "0", sum(int(p.stock or 0) for p in parts)),
-        (labels["suggested"], "0", sum(int(r["suggested_qty"]) for r in rows)),
+        (labels["units"], "0", sum(float(p.stock or 0) for p in parts)),
+        (labels["suggested"], "0", sum(float(r["suggested_qty"] or 0) for r in rows)),
     ]
     if show_cost:
         summary.append(
             (labels["cost"], "#,##0.00", round(sum(float(r.get("estimated_cost") or 0) for r in rows), 2))
         )
     return build_export(entity, lang_n, fmt, rows, summary, company_name=_company_name(session))
+
+
+def _client_export_row(c: Client) -> dict:
+    tax_agent_type = effective_tax_agent_type(c)
+    return {
+        "client_code": c.client_code, "name": c.name, "store_name": c.store_name,
+        "phone": c.phone, "address": c.address, "rif_or_cedula": c.rif_or_cedula,
+        "client_type": c.client_type, "discount_percent": c.discount_percent,
+        "debt": c.debt, "credit_limit": c.credit_limit,
+        "is_special_taxpayer": tax_agent_type != "NONE",
+        "tax_agent_type": tax_agent_type,
+        "spe_valid_until": c.spe_valid_until if tax_agent_type == "SPE" else None,
+        "notes": c.notes,
+    }
+
 
 @router.get("/api/export/clients", dependencies=[Depends(RequirePermission("clients:pii"))])
 def export_clients_csv(
@@ -390,16 +404,7 @@ def export_clients_csv(
     session: Session = Depends(get_session),
 ):
     clients = session.exec(select(Client)).all()
-    rows = [
-        {
-            "client_code": c.client_code, "name": c.name, "store_name": c.store_name,
-            "phone": c.phone, "address": c.address, "rif_or_cedula": c.rif_or_cedula,
-            "client_type": c.client_type, "discount_percent": c.discount_percent,
-            "debt": c.debt, "credit_limit": c.credit_limit,
-            "is_special_taxpayer": c.is_special_taxpayer, "notes": c.notes,
-        }
-        for c in clients
-    ]
+    rows = [_client_export_row(c) for c in clients]
     lang_n = normalize_lang(lang)
     fmt = str(format).lower()
     if fmt not in {"xlsx", "csv", "pdf"}:
@@ -680,6 +685,13 @@ async def import_parts_csv(
             current_stock = existing.stock or 0
             target_stock = stock_val if (update_stock and stock_provided) else current_stock
             delta = target_stock - current_stock
+            if update_stock and stock_provided and delta > 0 and not existing.is_active:
+                add_error(
+                    f"Fila {idx}: {oem}/{brand} está archivado; "
+                    "no se aumenta el stock. Restaure el producto primero."
+                )
+                target_stock = current_stock
+                delta = 0
             if update_stock and stock_provided and delta != 0:
                 existing.stock = target_stock
                 tx_type = "IN" if delta > 0 else "OUT"
@@ -691,7 +703,7 @@ async def import_parts_csv(
                     quantity=abs(delta),
                     balance_after=target_stock,
                     unit_price=existing.cost_price or 0,
-                    total_amount=round(abs(delta) * (existing.cost_price or 0), 2),
+                    total_amount=round(float(abs(delta)) * float(existing.cost_price or 0), 2),
                     customer_or_supplier="Importación",
                     operator=actor.username,
                     reason="Ajuste por importación",
@@ -703,7 +715,13 @@ async def import_parts_csv(
                             "current_stock": current_stock, "target_stock": target_stock,
                             "stock_delta": delta if (update_stock and stock_provided) else 0})
         else:
-            product = Product(oem=oem, brand=brand, stock=stock_val, **data)
+            product = Product(
+                oem=oem,
+                brand=brand,
+                internal_code=allocate_internal_code(session),
+                stock=stock_val,
+                **data,
+            )
             session.add(product)
             if stock_val > 0:
                 try:
@@ -721,7 +739,7 @@ async def import_parts_csv(
                     quantity=stock_val,
                     balance_after=stock_val,
                     unit_price=product.cost_price or 0,
-                    total_amount=round(stock_val * (product.cost_price or 0), 2),
+                    total_amount=round(float(stock_val) * float(product.cost_price or 0), 2),
                     customer_or_supplier="Importación",
                     operator=actor.username,
                     reason="Carga inicial (importación)",

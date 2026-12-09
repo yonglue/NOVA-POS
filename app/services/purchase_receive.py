@@ -12,6 +12,8 @@ from app.models import Product, Supplier, PurchaseOrder, InventoryTransaction, A
 from app.deps import has_permission
 from app.i18n import t
 from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.internal_codes import allocate_internal_code
+from app.services.quantity import assert_qty_for_unit, qty_is_integral
 from app.security import verify_password
 from fastapi import HTTPException
 
@@ -38,12 +40,12 @@ def parse_po_items(items_json: str) -> Tuple[List[Dict], Decimal]:
         except (ArithmeticError, TypeError, ValueError):
             raise HTTPException(status_code=400, detail=t("PO_INVALID_NUMBER", oem=oem))
 
-        if d_qty <= 0 or d_qty != d_qty.to_integral_value():
+        if d_qty <= 0:
             raise HTTPException(status_code=400, detail=t("PO_QTY_POSITIVE_INT", oem=oem))
         if d_price <= 0:
             raise HTTPException(status_code=400, detail=t("PO_PRICE_POSITIVE", oem=oem))
 
-        quantity = int(d_qty)
+        quantity = d_qty.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
         unit_price = float(d_price)
         line_total = (d_price * d_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         total_order_amount_cents += int(line_total * 100)
@@ -195,29 +197,37 @@ def process_part_receive(
     oem = item["oem"]
     name = item["name"]
     brand = item["brand"]
-    quantity = item["quantity"]
+    quantity = Decimal(str(item["quantity"]))
     # 采购 IVA 不可抵扣时，router 会传入含税成本；旧调用保持原价。
-    unit_price = item.get("cost_unit_price", item["unit_price"])
-    line_total = item.get("cost_line_total", item["line_total"])
+    unit_price = Decimal(str(item.get("cost_unit_price", item["unit_price"])))
+    line_total = Decimal(str(item.get("cost_line_total", item["line_total"])))
 
     part = session.exec(
         select(Product).where(func.upper(func.trim(Product.oem)) == oem, func.upper(func.trim(Product.brand)) == brand)
     ).first()
 
     if part:
+        quantity = assert_qty_for_unit(
+            session, quantity, part.base_unit, field="quantity"
+        )
+        if not part.is_active:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=part.oem)},
+            )
         # 🌟 加权平均成本（原子更新，防止并发丢失）
         stock_expr = func.coalesce(Product.stock, 0)
         new_cost_expr = cast(func.round(cast(
             (
                 stock_expr * func.coalesce(Product.cost_price, 0.0)
-                + quantity * unit_price
-            ) * 1.0 / (stock_expr + quantity), Numeric), 4), Float)
+                + float(quantity * unit_price)
+            ) * 1.0 / (stock_expr + float(quantity)), Numeric), 4), Float)
             
         changed = session.exec(
             update(Product)
             .where(
                 Product.id == part.id,
-                func.coalesce(Product.stock, 0) + quantity > 0,
+                func.coalesce(Product.stock, 0) + float(quantity) > 0,
             )
             .values(
                 stock=Product.stock + quantity,
@@ -239,14 +249,29 @@ def process_part_receive(
                 detail=t("PO_OEM_BRAND_CONFLICT", oem=oem, brand=brand,
                          existing=", ".join(existing_brands)),
             )
+        # 新商品没有可继承的 base_unit，先要求整数；否则 2.5 会被
+        # 静默记成 2.5 Unidad，后续无法解释。先建 Litro 商品再采购。
+        if not qty_is_integral(quantity):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "QTY_DECIMAL_REQUIRES_UNIT",
+                    "message": (
+                        "Para recibir una cantidad decimal, cree primero el "
+                        "producto con la unidad de venta Litro/Metro."
+                    ),
+                    "quantity": str(quantity),
+                },
+            )
         # 🚫 新商品不直接用进价当售价，置 0 强制后台定价，避免毛利为 0
         session.add(Product(
             name=name,
             oem=oem,
+            internal_code=allocate_internal_code(session),
             brand=brand,
             stock=quantity,
             price=0.0,
-            cost_price=unit_price,
+            cost_price=float(unit_price),
             category="未分类（待定价）",
         ))
 
@@ -270,8 +295,8 @@ def process_part_receive(
         type="PURCHASE_RECEIVE",
         quantity=quantity,
         balance_after=balance,
-        unit_price=unit_price,
-        total_amount=line_total,
+        unit_price=float(unit_price),
+        total_amount=float(line_total),
         customer_or_supplier=supplier_name,
         operator=operator,
     ))

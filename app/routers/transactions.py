@@ -14,6 +14,7 @@ from sqlmodel import Session, select, update
 from app.database import get_session
 from app.deps import Actor, RequirePermission, can_view_cost # 🌟 引入细粒度权限
 from app.models import Product, InventoryTransaction
+from app.schemas import PositiveQuantity
 from app.services.audit import log_action
 from app.services.inventory_kind import classify_inventory_kind
 from app.services.stock import StockLine, apply_stock_lines
@@ -31,7 +32,7 @@ class ManualTransactionPayload(BaseModel):
     type: str
     part_oem: str
     part_name: str
-    quantity: int = Field(gt=0, le=10_000_000)
+    quantity: PositiveQuantity = Field(le=10_000_000)
     unit_price: float
     customer_or_supplier: Optional[str] = ""
     # 幂等键：一次手工调整生成一次；双击/网络重试不得产生第二条流水（审计批次2 G3）
@@ -50,6 +51,11 @@ def _resolve_part_by_oem(session: Session, oem: str) -> Product:
         raise HTTPException(
             status_code=400,
             detail=t("TX_OEM_AMBIGUOUS", oem=oem),
+        )
+    if not matches[0].is_active:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=oem)},
         )
     return matches[0]
 
@@ -201,6 +207,7 @@ def create_transaction(
                     audit_label="Movimiento manual",
                 )
             ],
+            require_active=True,
         )
         new_tx = applied.transactions[0]
 

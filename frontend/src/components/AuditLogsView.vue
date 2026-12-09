@@ -296,8 +296,10 @@ const actionOptions = [
   "SHIFT_HANDOVER",
   "UPDATE_STOCK",
   "STOCK_IN",
+  "INITIAL_STOCK_CORRECTED",
   "CREATE_PART",
   "UPDATE_PART",
+  "LOW_MARGIN_PRICE",
   "DELETE_PART",
   "CREATE_CLIENT",
   "UPDATE_CLIENT",
@@ -735,6 +737,16 @@ const getActionLabel = (code) => {
       es: "Actualizar producto",
       en: "Update Product",
     },
+    LOW_MARGIN_PRICE: {
+      zh: "低毛利保存",
+      es: "Guardado con margen bajo",
+      en: "Low-margin save",
+    },
+    INITIAL_STOCK_CORRECTED: {
+      zh: "修正期初库存",
+      es: "Corrección de carga inicial",
+      en: "Initial stock corrected",
+    },
     UPDATE_PAYROLL_CONCEPT: {
       zh: "修改薪资概念",
       es: "Actualizar concepto de nómina",
@@ -872,6 +884,12 @@ const getActionColorClass = (code) => {
     ].includes(code)
   ) {
     return "bg-danger/10 text-danger  border-transparent";
+  }
+  if (code === "LOW_MARGIN_PRICE") {
+    return "bg-warning/10 text-warning border-transparent";
+  }
+  if (code === "INITIAL_STOCK_CORRECTED") {
+    return "bg-accent/10 text-accent border-transparent";
   }
   if (
     [

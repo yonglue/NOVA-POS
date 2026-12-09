@@ -76,7 +76,7 @@
             </StatusBadge>
           </template>
           <template #cell-quantity="{ row: tx }">
-            <span class="font-mono font-bold">{{ tx.quantity }}</span>
+            <span class="font-mono font-bold">{{ formatQty(tx.quantity) }}</span>
             <span v-if="tx.reason" class="block text-[10px] font-normal text-muted">{{ tx.reason }}</span>
           </template>
           <template #cell-unit_price="{ row: tx }">
@@ -192,7 +192,7 @@
               >{{ tExt.colQty }} × {{ tExt.colPrice }}</span
             >
             <span class="font-mono text-primary"
-              >{{ currentTx.quantity }} × {{ formatMoney(currentTx.unit_price, { withSymbol: false }) }}</span
+              >{{ formatQty(currentTx.quantity) }} × {{ formatMoney(currentTx.unit_price, { withSymbol: false }) }}</span
             >
           </div>
           <div class="h-px w-full bg-surface-muted"></div>
@@ -243,6 +243,7 @@ import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import { formatMoney } from "../utils/money";
+import { formatQty } from "../utils/quantity";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import StatusBadge from "./ui/StatusBadge.vue";

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 /**
  * PR7 代扣凭证 UI 冒烟：不依赖真机税控，只验证 Contabilidad 页面能加载、

@@ -32,7 +32,7 @@ def test_product_barcode_column_dropped_and_restored_on_downgrade(tmp_path):
     engine.dispose()
     assert "barcode" not in columns
 
-    down = _alembic(url, "downgrade", "-1")
+    down = _alembic(url, "downgrade", "c7d8e9f0a1b2")
     assert down.returncode == 0, down.stderr[-3000:]
     engine = create_engine(url)
     with engine.connect() as conn:

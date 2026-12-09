@@ -12,20 +12,19 @@
     <table
       data-testid="cart-table"
       class="w-full text-left border-collapse table-fixed"
-      style="min-width: 1320px"
+      style="min-width: 1160px"
     >
       <thead class="sticky top-0 bg-surface-muted z-20">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider h-[40px]">
           <th class="w-[56px] px-2 text-center">#</th>
           <th class="w-[180px] px-2 text-left">{{ $tv('Código') }}</th>
           <th class="px-2 text-left">{{ $tv('Producto') }}</th>
-          <th class="w-[100px] px-2 text-center">{{ $tv('Stock') }}</th>
           <th class="w-[100px] px-2 text-center">{{ $tv('Cant.') }}</th>
           <th class="w-[200px] px-2 text-center">{{ $tv('Unidad') }}</th>
           <th class="w-[145px] px-2 text-center">
-            <span class="inline-flex items-center justify-center gap-1">{{ $tv('Precio') }}<span class="pos-keycap rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F4</span></span>
+            <span class="inline-flex items-center justify-center gap-1">{{ $tv('Precio') }}<span v-if="!isRetail" class="pos-keycap rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F4</span></span>
           </th>
-          <th class="w-[112px] px-2 text-center">{{ $tv('Tarifa') }}</th>
+          <th v-if="!isRetail" class="w-[112px] px-2 text-center">{{ $tv('Tarifa') }}</th>
           <th class="w-[175px] px-3 text-right">{{ $tv('Subtotal') }}</th>
           <th class="w-[48px] px-1 text-center">
             <span class="sr-only">{{ $tv('Acciones') }}</span>
@@ -111,13 +110,6 @@
           </td>
 
           <td class="px-2 text-center">
-            <span v-if="row.oem" class="font-mono text-[12px] font-bold" :class="isLowStock(row) ? 'text-danger' : 'text-secondary'">
-              {{ row.stock ?? 0 }}
-            </span>
-            <span v-else class="font-mono text-[12px] text-muted/60">–</span>
-          </td>
-
-          <td class="px-2 text-center">
             <input
               v-if="row.oem"
               :ref="(el) => setCellRef(`${row._key}:qty`, el)"
@@ -127,8 +119,9 @@
               @change="commitRow(row)"
               @keydown="handleCellKeydown($event, row, 'qty')"
               type="number"
-              min="1"
-              step="1"
+              :min="row.unit_code === 'base' && row.base_unit_allows_decimal ? '0.001' : '1'"
+              :step="qtyStep(row.unit_code === 'base' && row.base_unit_allows_decimal)"
+              :inputmode="row.unit_code === 'base' && row.base_unit_allows_decimal ? 'decimal' : 'numeric'"
               class="cell-input w-full bg-transparent text-center font-mono font-black text-primary outline-none border-0 p-0 text-sm no-spinner"
             />
             <span v-else class="font-mono text-sm text-muted/60">1</span>
@@ -160,8 +153,11 @@
           </td>
 
           <td class="px-2 text-center">
+            <span v-if="row.oem && isRetail" class="font-mono text-sm font-bold text-primary" :title="$tv('Precio fijado por la tarifa Detal')">
+              {{ formatMoney(row.price, { withSymbol: false }) }}
+            </span>
             <input
-              v-if="row.oem"
+              v-else-if="row.oem"
               :ref="(el) => setCellRef(`${row._key}:price`, el)"
               v-model.number="row.price"
               @focusin="emitSelect(row)"
@@ -176,7 +172,7 @@
             <span v-else class="font-mono text-sm text-muted/60">0</span>
           </td>
 
-          <td class="px-1 text-center">
+          <td v-if="!isRetail" class="px-1 text-center">
             <div v-if="row.oem" class="relative">
               <select
                 v-model="row.price_tier"
@@ -241,22 +237,22 @@
           v-for="(part, resultIndex) in searchResults"
           :key="part.id ?? `${part.oem}-${resultIndex}`"
           type="button"
-          class="search-item w-full px-3 py-2.5 text-left flex items-start justify-between gap-4 border-b border-line/40 last:border-b-0 transition-colors"
+          class="search-item min-h-[52px] w-full px-4 py-3 text-left flex items-start justify-between gap-4 border-b border-line/40 last:border-b-0 transition-colors"
           :class="resultIndex === activeSearchIndex ? 'bg-accent/10' : 'hover:bg-accent/5'"
           @mousedown.prevent
           @click="choosePart(part, 'qty')"
           @mouseenter="activeSearchIndex = resultIndex"
         >
           <span class="min-w-0">
-            <span class="block font-mono font-bold text-[13px] text-primary truncate">{{ part.oem }}</span>
-            <span class="block text-[11px] text-secondary truncate mt-0.5">{{ part.name }}</span>
+            <span class="block font-mono font-bold text-[12px] text-primary truncate">{{ part.oem }}</span>
+            <span class="block text-[14px] font-semibold text-secondary truncate mt-0.5">{{ part.name }}</span>
           </span>
           <span class="shrink-0 text-right">
-            <span class="block font-mono text-[11px] font-bold text-primary">
+            <span class="block font-mono text-[12px] font-bold text-primary">
               {{ formatBs(listPrice(part), props.bcvRate) }}
               <span v-if="Number(props.discountPercent) > 0" class="ml-1 text-[9px] text-accent">-{{ formatNumber(Number(props.discountPercent), 2) }}%</span>
             </span>
-            <span class="block text-[10px] font-semibold mt-0.5" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
+            <span class="block text-[11px] font-semibold mt-0.5" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
               Stock {{ part.stock ?? 0 }}
             </span>
           </span>
@@ -279,6 +275,7 @@ import { formatBs, formatMoney, formatNumber } from "../../utils/money";
 import { pickPrice, normalizeTier, PRICE_TIERS } from "../../utils/pricing";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { lineAmountCents } from "../../utils/pos/calc";
+import { qtyStep, normalizeQty } from "../../utils/quantity";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -291,6 +288,8 @@ const props = defineProps({
   // 主币种 Bs：行金额默认显示 Bs，USD 只作辅助小字。
   bcvRate: { type: Number, default: 0 },
 });
+
+const isRetail = computed(() => normalizeTier(props.clientType) === "Normal");
 
 const emit = defineEmits([
   "select-item",
@@ -346,6 +345,7 @@ const blankRow = (key = randomKey()) => ({
   image_url: "",
   tax_rate: 0.16,
   quantity: 1,
+  base_unit_allows_decimal: false,
   unit_code: "base",
   base_quantity: 1,
   base_unit: "Unidad",
@@ -362,7 +362,16 @@ const rowFromItem = (item) => ({
   _key: randomKey(),
   _codeQuery: "",
   _descQuery: "",
-  quantity: Math.max(1, Math.trunc(Number(item.quantity) || 1)),
+  quantity: normalizeQty(item.quantity, {
+    allowDecimal:
+      (item.unit_code || "base") === "base" &&
+      Boolean(item.base_unit_allows_decimal),
+    min:
+      (item.unit_code || "base") === "base" &&
+      Boolean(item.base_unit_allows_decimal)
+        ? 0.001
+        : 1,
+  }),
   price: Number(item.price) || 0,
   price_tier: normalizeTier(item.price_tier || props.clientType),
   discount_percent: Number(item.discount_percent) || 0,
@@ -636,6 +645,7 @@ const fillRowFromPart = (row, part) => {
     image_url: part.image_url || "",
     tax_rate: part.tax_rate ?? 0.16,
     quantity: 1,
+    base_unit_allows_decimal: Boolean(part.base_unit_allows_decimal),
     unit_code: "base",
     base_quantity: 1,
     base_unit: part.base_unit || "Unidad",
@@ -697,7 +707,16 @@ const choosePart = (part, focusMode = "next") => {
 
   const existing = displayRows.value.find((candidate) => partMatchesRow(candidate, part));
   if (existing && existing !== row) {
-    existing.quantity = Math.max(1, Number(existing.quantity || 1) + 1);
+    existing.quantity = normalizeQty(Number(existing.quantity || 1) + 1, {
+      allowDecimal:
+        (existing.unit_code || "base") === "base" &&
+        Boolean(existing.base_unit_allows_decimal),
+      min:
+        (existing.unit_code || "base") === "base" &&
+        Boolean(existing.base_unit_allows_decimal)
+          ? 0.001
+          : 1,
+    });
     commitRow(existing);
     closeSearch();
     emitSelect(existing);
@@ -942,8 +961,14 @@ const handleCellKeydown = (event, row, col) => {
   if (col === "qty" && (event.key === "-" || event.key === "+")) {
     event.preventDefault();
     event.stopPropagation();
+    const allowDecimal =
+      (row.unit_code || "base") === "base" &&
+      Boolean(row.base_unit_allows_decimal);
     const step = event.key === "+" ? 1 : -1;
-    row.quantity = Math.max(1, Number(row.quantity || 1) + step);
+    row.quantity = Math.max(
+      allowDecimal ? 0.001 : 1,
+      Number(row.quantity || 1) + step,
+    );
     commitRow(row);
     return;
   }
@@ -1012,7 +1037,13 @@ const handleFilledCodeKeydown = (event, row) => {
 
 const commitRow = (row) => {
   if (!row || !row.oem) return;
-  row.quantity = Math.max(1, Math.trunc(Number(row.quantity) || 1));
+  const allowDecimal =
+    (row.unit_code || "base") === "base" &&
+    Boolean(row.base_unit_allows_decimal);
+  row.quantity = normalizeQty(row.quantity, {
+    allowDecimal,
+    min: allowDecimal ? 0.001 : 1,
+  });
   row.price = Math.max(0, Number(row.price) || 0);
   const unitsPerLine =
     row.unit_code === "base" ? 1 : Math.max(1, Number(row.packaging_qty) || 1);
@@ -1022,6 +1053,9 @@ const commitRow = (row) => {
 
 const changeUnit = (row) => {
   if (!row || !row.oem) return;
+  if (row.unit_code !== "base") {
+    row.quantity = Math.max(1, Math.ceil(Number(row.quantity) || 1));
+  }
   row.price =
     row.unit_code === "base"
       ? Number(row.base_price || 0)
@@ -1080,7 +1114,13 @@ const clearRowByCartIndex = (cartIndex) => {
 const adjustQty = (cartIndex, delta) => {
   const row = actualRows.value[cartIndex];
   if (!row) return;
-  row.quantity = Math.max(1, Number(row.quantity || 1) + delta);
+  const allowDecimal =
+    (row.unit_code || "base") === "base" &&
+    Boolean(row.base_unit_allows_decimal);
+  row.quantity = normalizeQty(Number(row.quantity || 1) + delta, {
+    allowDecimal,
+    min: allowDecimal ? 0.001 : 1,
+  });
   commitRow(row);
 };
 
@@ -1154,6 +1194,8 @@ defineExpose({
   },
   /** 改价：直接把焦点放到指定行的单价格并全选，改完由现有审批流程接管。 */
   focusPrice: (index = 0) => {
+    // Detal 的价格由商品主档决定，不允许从收银台改价。
+    if (isRetail.value) return false;
     const rows = actualRows.value;
     if (!rows.length) return focusFirstEmptyCode();
     const clamped = Math.min(Math.max(Number(index) || 0, 0), rows.length - 1);

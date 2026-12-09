@@ -74,7 +74,7 @@
         <template #cell-quantity="{ row }">
           <span class="inline-flex items-center gap-0.5 font-mono font-bold" :class="isEntry(row) ? 'text-success' : 'text-danger'">
             <component :is="isEntry(row) ? ArrowDownLeft : ArrowUpRight" :size="13" />
-            {{ row.quantity }}
+            {{ formatQty(row.quantity) }}
           </span>
         </template>
 
@@ -145,7 +145,7 @@
           <p>
             <span class="text-muted">{{ $tv("Cantidad") }}:</span>
             <strong class="font-mono" :class="isEntry(currentRow) ? 'text-success' : 'text-danger'">
-              {{ isEntry(currentRow) ? "+" : "−" }}{{ currentRow.quantity }}
+              {{ isEntry(currentRow) ? "+" : "−" }}{{ formatQty(currentRow.quantity) }}
             </strong>
           </p>
           <p><span class="text-muted">{{ $tv("Saldo después") }}:</span> <strong class="font-mono text-primary">{{ currentRow.balance_after ?? "—" }}</strong></p>
@@ -206,6 +206,7 @@ import { ArrowDownLeft, ArrowUpRight, Download, History, Plus, Trash2 } from "lu
 import { getLanguage, localizeTemplate } from "../composables/useI18n";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
+import { formatQty } from "../utils/quantity";
 import { useExports } from "../composables/useExports";
 import { usePermissions } from "../composables/usePermissions";
 import AppButton from "./ui/AppButton.vue";

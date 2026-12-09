@@ -1,6 +1,10 @@
+import os from 'node:os';
+import path from 'node:path';
+
 import { defineConfig, devices } from '@playwright/test';
 
 process.env.PW_API_BASE = 'http://127.0.0.1:8011';
+process.env.PW_E2E_DEVICE_FILE = path.join(os.tmpdir(), 'tos-erp-playwright-main-local-device.json');
 process.env.PW_ADMIN_USER = 'admin';
 process.env.PW_ADMIN_PASS = 'E2eMainAdmin2026';
 const backendPython = process.env.PW_BACKEND_PYTHON || '.venv/bin/python';
@@ -8,7 +12,16 @@ const backendPython = process.env.PW_BACKEND_PYTHON || '.venv/bin/python';
 export default defineConfig({
   globalSetup: './e2e/global-setup.js',
   testDir: './e2e',
-  testIgnore: '**/reportes-cashier.spec.js',
+  // 这些用例有独立测试库/独立后端，必须走 smoke/reportes 配置。
+  testIgnore: [
+    '**/reportes-cashier.spec.js',
+    '**/batch4-data-layer-smoke.spec.js',
+    '**/display-link.spec.js',
+    '**/display-smoke.spec.js',
+    '**/fiscal-agent-form.spec.js',
+    '**/gastos-procurement-smoke.spec.js',
+    '**/reports-batch3-smoke.spec.js',
+  ],
   fullyParallel: false,
   workers: 1,
   retries: 1,

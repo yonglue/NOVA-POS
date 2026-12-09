@@ -24,6 +24,11 @@ const props = defineProps({
 });
 const emit = defineEmits(["update:modelValue", "enter", "blur", "focus"]);
 const attrs = useAttrs();
+const inputRef = ref(null);
+defineExpose({
+  focus: () => inputRef.value?.focus(),
+  select: () => inputRef.value?.select(),
+});
 
 const sizeClass = computed(
   () =>
@@ -174,6 +179,7 @@ function handleEnter(e) {
       </div>
 
       <input
+        ref="inputRef"
         :value="allowCalc ? internalValue : modelValue"
         :type="allowCalc ? 'text' : type"
         :inputmode="allowCalc ? 'decimal' : undefined"

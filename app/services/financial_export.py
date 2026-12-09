@@ -190,7 +190,7 @@ def collect_financial_report(
     for order in orders:
         revenue = float(order.base_amount_usd or 0.0)
         cost = sum(
-            float(item.cost_price_usd or 0.0) * int(item.quantity or 0)
+            float(item.cost_price_usd or 0.0) * float(item.quantity or 0)
             for item in (order.items or [])
         )
         total_revenue += revenue

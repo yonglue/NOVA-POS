@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 /**
  * 第 4 批冒烟：开支作废链路 + 审计详情显示变更前后。

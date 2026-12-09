@@ -1,4 +1,10 @@
+import os from 'node:os'
+import path from 'node:path'
+
 import { defineConfig, devices } from '@playwright/test'
+
+// global-setup 会把固定测试设备写入这个文件；fixtures.js 再把它注入每个页面。
+process.env.PW_E2E_DEVICE_FILE = path.join(os.tmpdir(), 'tos-erp-playwright-main-device.json')
 
 export default defineConfig({
   globalSetup: './e2e/global-setup.js',
@@ -34,7 +40,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
-  // 注意：本配置只负责启动前端。跑 E2E 前请确保后端已在 127.0.0.1:8001 运行。
+  // 注意：本配置只负责启动前端。跑 E2E 前请确保后端已在 127.0.0.1:8011 运行。
   webServer: {
     command: 'PW_HTTP=1 npm run dev -- --port 5175 --strictPort',
     url: 'http://localhost:5175',

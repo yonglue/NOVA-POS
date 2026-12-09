@@ -1,6 +1,7 @@
 // src/composables/usePosCart.js
 import { computed, ref } from "vue";
 import { toMoney } from "../utils/money";
+import { normalizeQty } from "../utils/quantity";
 
 const cartItems = ref([]);
 const quoteClientName = ref("Cliente general");
@@ -14,7 +15,11 @@ const paymentRecords = ref([]);
 export function usePosCart() {
   const addToCart = (part) => {
     const unitCode = part.unit_code || "base";
-    const qty = Math.max(1, Math.trunc(Number(part.quantity) || 1));
+    const allowDecimal = unitCode === "base" && Boolean(part.base_unit_allows_decimal);
+    const qty = normalizeQty(part.quantity, {
+      allowDecimal,
+      min: allowDecimal ? 0.001 : 1,
+    });
     const boxUnit = Array.isArray(part.units)
       ? part.units.find((unit) => !unit.is_base)
       : null;
@@ -30,7 +35,10 @@ export function usePosCart() {
       (i) => i.oem === part.oem && (i.unit_code || "base") === unitCode,
     );
     if (existing) {
-      existing.quantity += qty;
+      existing.quantity = normalizeQty(existing.quantity + qty, {
+        allowDecimal,
+        min: allowDecimal ? 0.001 : 1,
+      });
       existing.base_quantity = isPackaging
         ? existing.quantity * packagingQty
         : existing.quantity;
@@ -53,6 +61,7 @@ export function usePosCart() {
         cost_price: part.cost_price,
         image_url: part.image_url,
         stock: part.stock,
+        base_unit_allows_decimal: Boolean(part.base_unit_allows_decimal),
         units: Array.isArray(part.units) ? part.units : [],
         has_any_units:
           (Array.isArray(part.units) && part.units.length > 0) ||

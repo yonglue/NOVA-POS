@@ -28,6 +28,13 @@ from app.deps import Actor, get_current_actor, RequirePermission
 from app.models import Product, InventoryTransaction, OrderItem, PriceAdjustmentLog
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.idempotency import (
+    commit_idempotent,
+    operation_key,
+    replay_or_conflict,
+)
+from app.services.initial_stock import correct_initial_stock, get_initial_stock_info
+from app.services.internal_codes import allocate_internal_code
 from app.services.data_visibility import (
     can_read_cost,
     serialize_product,
@@ -35,9 +42,15 @@ from app.services.data_visibility import (
     serialize_procurement_suggestions,
 )
 from app.services.search import search_products
-from app.schemas import PartCreate, PartUpdate
+from app.services.quantity import (
+    assert_qty_for_unit,
+    format_qty,
+    qty,
+    unit_allows_decimal_map,
+)
+from app.schemas import PartCreate, PartUpdate, QuantityType
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from datetime import datetime, timezone
 
 router = APIRouter(tags=["配件"])
@@ -56,6 +69,36 @@ def _to_decimal(value, field: str, default: str = "0") -> Decimal:
             status_code=400,
             detail=t("PART_FIELD_INVALID", field=field, value=repr(value)),
         )
+
+
+def _log_low_margin(
+    session: Session,
+    actor: Actor,
+    *,
+    oem: str,
+    name: str,
+    price: float,
+    cost: float,
+) -> None:
+    """零售价低于成本时留专项审计；不阻止保存，前端负责二次确认。"""
+    if cost <= 0 or price >= cost:
+        return
+    margin_pct = (price - cost) / cost * 100
+    if can_read_cost(actor):
+        details = (
+            f"Precio regular bajo costo: {name} ({oem}) "
+            f"precio: ${price:.2f}, costo: ${cost:.2f}, margen: {margin_pct:.2f}%"
+        )
+    else:
+        details = f"Precio regular bajo costo: {name} ({oem})"
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="LOW_MARGIN_PRICE",
+        details=details,
+    )
+
 
 def _normalize_tax_rate(value: Decimal, source_label: str = "tax_rate") -> Decimal:
     """税率入口硬边界（审计批次1 F4 + 4.12 #17 用户拍板）：
@@ -177,7 +220,7 @@ def get_parts(
 ):
     # POS 与商品管理列表只展示未归档商品
     products = session.exec(select(Product).where(Product.is_active == True)).all()
-    return serialize_products(products, actor)
+    return serialize_products(products, actor, unit_allows_decimal_map(session))
 
 
 @router.get("/api/parts/units")
@@ -242,22 +285,38 @@ def _create_part_impl(
     bin_location = payload.bin_location
     min_stock = payload.min_stock
     max_stock = payload.max_stock
+    base_unit = (payload.base_unit or "Unidad").strip() or "Unidad"
 
-    if max_stock < min_stock:
+    # 9999 是历史“未设置”哨兵值，不参与补货线区间校验。
+    if max_stock != 9999 and max_stock < min_stock:
         raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
 
     _ensure_unique_oem_brand(session, oem, brand)
 
     if stock is not None and stock < 0:
         raise HTTPException(status_code=400, detail="stock no puede ser negativo")
+    stock = assert_qty_for_unit(
+        session, stock, base_unit, field="stock", allow_zero=True
+    )
+    min_stock = assert_qty_for_unit(
+        session, min_stock, base_unit, field="min_stock", allow_zero=True
+    )
+    max_stock = assert_qty_for_unit(
+        session, max_stock, base_unit, field="max_stock", allow_zero=True
+    )
     
     # 精度处理（非法输入 → 400，而不是未捕获的 InvalidOperation → 500）
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    # 商品主数据纪律：零售价是必填价，0 元商品不能进主档。
+    # POS 结账也有 0 价拦截，但只在开单时才发现会把脏数据留在商品库。
+    if d_price <= 0:
+        raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=oem))
     d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
     new_part = Product(
         oem=oem,
+        internal_code=allocate_internal_code(session),
         name=name,
         brand=brand,
         category=category,
@@ -274,7 +333,7 @@ def _create_part_impl(
         taller_price=float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         mayorista_price=float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         mayor3_price=float(_to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
-        base_unit=payload.base_unit.strip() or "Unidad",
+        base_unit=base_unit,
         packaging_unit=payload.packaging_unit.strip() or "Unidad",
         packaging_qty=payload.packaging_qty,
     )
@@ -293,7 +352,7 @@ def _create_part_impl(
                     quantity=stock,
                     balance_after=stock,
                     unit_price=float(d_cost_price),
-                    total_amount=float(d_cost_price) * stock,
+                    total_amount=float(d_cost_price * stock),
                     customer_or_supplier="Carga inicial",
                     operator=actor.username,
                     batch_no=f"INIT-{new_part.id:06d}",
@@ -305,7 +364,15 @@ def _create_part_impl(
             username=actor.username,
             role=actor.role,
             action="CREATE_PART",
-            details=f"Producto agregado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
+            details=f"Producto agregado: {name} (Código: {oem}, Código interno: {new_part.internal_code}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
+        )
+        _log_low_margin(
+            session,
+            actor,
+            oem=oem,
+            name=name,
+            price=float(d_price),
+            cost=float(d_cost_price),
         )
         if commit:
             session.commit()
@@ -411,16 +478,44 @@ def _update_part_impl(
     part = session.get(Product, part_id)
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+    if not part.is_active:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=part.oem)},
+        )
     old_stock = part.stock
 
-    new_min = payload.min_stock if payload.min_stock is not None else part.min_stock
-    new_max = payload.max_stock if payload.max_stock is not None else part.max_stock
-    if new_max < new_min:
-        raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
-    if payload.min_stock is not None:
-        part.min_stock = payload.min_stock
+    effective_base_unit = (
+        (payload.base_unit or part.base_unit or "Unidad").strip() or "Unidad"
+    )
+    stock = assert_qty_for_unit(
+        session, stock, effective_base_unit, field="stock", allow_zero=True
+    )
+    new_min = (
+        assert_qty_for_unit(
+            session,
+            payload.min_stock,
+            effective_base_unit,
+            field="min_stock",
+            allow_zero=True,
+        )
+        if payload.min_stock is not None
+        else qty(part.min_stock)
+    )
+    # 商品表单已不再提交 max_stock；只有显式传入时才校验，避免旧值挡住补货线修改。
     if payload.max_stock is not None:
-        part.max_stock = payload.max_stock
+        new_max = assert_qty_for_unit(
+            session,
+            payload.max_stock,
+            effective_base_unit,
+            field="max_stock",
+            allow_zero=True,
+        )
+        if new_max != 9999 and new_max < new_min:
+            raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
+        part.max_stock = new_max
+    if payload.min_stock is not None:
+        part.min_stock = new_min
 
     if new_image_paths is not None:
         part.image_url = json.dumps(new_image_paths) if new_image_paths else ""
@@ -428,6 +523,8 @@ def _update_part_impl(
     _ensure_unique_oem_brand(session, oem, brand, exclude_id=part_id)
 
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if d_price <= 0:
+        raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=oem))
     d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
     part.oem = oem
@@ -452,7 +549,7 @@ def _update_part_impl(
         part.mayor3_price = float(_to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     part.tax_rate = float(d_tax_rate)
     if payload.base_unit is not None:
-        part.base_unit = payload.base_unit.strip() or "Unidad"
+        part.base_unit = effective_base_unit
     if payload.packaging_unit is not None:
         part.packaging_unit = payload.packaging_unit.strip() or "Unidad"
     if payload.packaging_qty is not None:
@@ -511,7 +608,9 @@ def _update_part_impl(
                 quantity=abs(stock_change),
                 balance_after=updated_stock,
                 unit_price=part.cost_price or 0.0,
-                total_amount=abs(stock_change) * (part.cost_price or 0.0),
+                total_amount=float(
+                    abs(stock_change) * Decimal(str(part.cost_price or 0.0))
+                ),
                 customer_or_supplier=f"Edición de producto|{actor.username}",
                 operator=actor.username,
                 reason="Ajuste por edición de producto",
@@ -525,7 +624,15 @@ def _update_part_impl(
             username=actor.username,
             role=actor.role,
             action="UPDATE_PART",
-            details=f"Producto actualizado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
+            details=f"Producto actualizado: {name} (Código: {oem}, Código interno: {part.internal_code or '—'}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
+        )
+        _log_low_margin(
+            session,
+            actor,
+            oem=oem,
+            name=name,
+            price=float(d_price),
+            cost=float(part.cost_price or 0),
         )
         if commit:
             session.commit()
@@ -731,6 +838,109 @@ def delete_part(
     return {"status": "deleted", "message": "商品已彻底删除"}
 
 
+class InitialStockCorrectionPayload(BaseModel):
+    new_quantity: QuantityType = Field(le=10_000_000)
+    reason: str = Field(min_length=1, max_length=200)
+    request_id: Optional[str] = Field(default=None, max_length=64)
+
+
+@router.get("/api/parts/{part_id}/initial-stock")
+def get_part_initial_stock(
+    part_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    """商品详情用：返回建档期初和当前库存，不暴露修改入口权限。"""
+    part = session.get(Product, part_id)
+    if part is None:
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+    return get_initial_stock_info(session, part)
+
+
+@router.post("/api/parts/{part_id}/initial-stock/correction")
+def correct_part_initial_stock(
+    part_id: int,
+    payload: InitialStockCorrectionPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
+):
+    """独立期初修正单：原始 INIT 流水不动，账本只记净差额。"""
+    idem_key = operation_key("initial_stock_correction", payload.request_id)
+    replayed = replay_or_conflict(
+        session, idem_key, "initial_stock_correction", payload
+    )
+    if replayed is not None:
+        return replayed
+
+    part = session.get(Product, part_id)
+    if part is None:
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+
+    try:
+        result = correct_initial_stock(
+            session,
+            part=part,
+            new_quantity=payload.new_quantity,
+            reason=payload.reason,
+            actor=actor,
+        )
+        result, replayed = commit_idempotent(
+            session, idem_key, "initial_stock_correction", payload, result
+        )
+        if replayed:
+            return result
+        return result
+    except HTTPException:
+        session.rollback()
+        raise
+    except Exception:
+        session.rollback()
+        logger.exception("Initial stock correction failed; transaction rolled back")
+        raise
+
+
+@router.get("/api/parts/archived")
+def get_archived_parts(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    """主数据「已归档」视图：默认列表不混入归档商品，管理员可单独查看。"""
+    products = session.exec(
+        select(Product)
+        .where(Product.is_active == False)  # noqa: E712
+        .order_by(Product.id.desc())
+    ).all()
+    return serialize_products(products, actor, unit_allows_decimal_map(session))
+
+
+@router.post("/api/parts/{part_id}/restore")
+def restore_part(
+    part_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+):
+    """把归档商品恢复到有效列表；历史流水和库存原样保留。"""
+    part = session.get(Product, part_id)
+    if part is None:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    if part.is_active:
+        return {"status": "active", "message": "El producto ya está activo"}
+
+    part.is_active = True
+    session.add(part)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "PART_RESTORED",
+        f"Producto restaurado: {part.name} (ID: {part_id})",
+        before={"is_active": False},
+        after={"is_active": True},
+    )
+    session.commit()
+    return {"status": "restored", "message": "Producto restaurado"}
+
+
 @router.get("/api/parts/search")
 def search_parts(
     q: str = Query(...), 
@@ -740,7 +950,11 @@ def search_parts(
     if not q or not q.strip():
         return []
 
-    return serialize_products(search_products(session, q, limit=50), actor)
+    return serialize_products(
+        search_products(session, q, limit=50),
+        actor,
+        unit_allows_decimal_map(session),
+    )
 
 
 @router.get("/api/procurement/suggestions")
@@ -768,13 +982,9 @@ def get_procurement_suggestions(
         if p.stock > safe_stock:
             continue
 
-        # 2. 计算建议补货量
-        # 如果 max_stock >= 9999（系统默认值），或者小于当前库存，视为未设置
-        if p.max_stock and 0 < p.max_stock < 9999 and p.max_stock > p.stock:
-            target_stock = p.max_stock
-        else:
-            # 保底逻辑：补到安全库存的2倍，或者至少补20个
-            target_stock = max(safe_stock * 2, p.stock + 20)
+        # 2. 计算建议补货量：商品表单已不再维护 Stock máximo，
+        # 统一补到安全库存的 2 倍，或至少补 20 个。
+        target_stock = max(safe_stock * 2, p.stock + 20)
             
         suggested_qty = target_stock - p.stock
         if suggested_qty <= 0:

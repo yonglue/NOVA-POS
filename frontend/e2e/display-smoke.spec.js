@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 /**
  * 客户副屏：不登录、不加载主界面，靠 BroadcastChannel 收主屏推送。

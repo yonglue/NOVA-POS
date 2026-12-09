@@ -63,12 +63,18 @@
           {{ tExt.batchDelete }} ({{ selectedIds.length }})
         </AppButton>
 
-        <AppButton v-if="hasPermission('parts:stock_adjust')" variant="secondary" size="md" :icon="ArrowLeftRight" @click="$emit('open-tx-modal')">
-          {{ $tv("Nuevo movimiento") }}
-        </AppButton>
-
         <AppButton variant="secondary" size="md" :icon="Download" @click="openExportDialog()">
           {{ tExt.exportData }}
+        </AppButton>
+
+        <AppButton
+          v-if="hasPermission('parts:manage')"
+          variant="secondary"
+          size="md"
+          :icon="Archive"
+          @click="openArchived"
+        >
+          {{ $tv("Archivados") }}
         </AppButton>
 
         <div class="w-px h-6 bg-line mx-1"></div>
@@ -139,6 +145,7 @@
         <!-- OEM -->
         <template #cell-oem="{ row }">
           <span class="font-mono font-bold text-primary">{{ row.oem }}</span>
+          <span v-if="row.internal_code" class="block font-mono text-[10px] text-muted">{{ row.internal_code }}</span>
         </template>
 
         <!-- 名称 -->
@@ -162,7 +169,7 @@
               class="font-mono text-base font-black"
               :class="Number(row.stock) <= 5 ? 'text-danger' : 'text-primary'"
             >
-              {{ row.stock }}
+              {{ formatQty(row.stock) }}
             </span>
             <span
               class="text-[10px] text-muted font-bold uppercase bg-surface-raised px-1.5 py-0.5 rounded border border-line"
@@ -237,33 +244,21 @@
       :visible="detailDrawerVisible"
       :title="drawerMode === 'read' ? 'Detalles del Producto' : drawerMode === 'create' ? $tv('Nuevo producto') : 'Editar Producto'"
       size="2xl"
-      body-class="p-4 sm:p-5"
+      body-class="p-3 sm:p-4"
       panel-class="max-h-[96vh]"
       @close="closeDrawer"
     >
-      <!-- 弹窗顶部操作栏 (仅详情模式显示) -->
-      <div v-if="drawerMode === 'read'" class="flex justify-end gap-2 px-6 pt-4 pb-2 border-b border-line/50 bg-surface-raised/30">
-        <AppButton
-          v-if="hasPermission('parts:manage')"
-          variant="danger"
-          size="sm"
-          write-action
-          @click.stop="onDeleteFromDrawer()"
-        >{{ $tv("Eliminar") }}</AppButton>
-        <AppButton variant="secondary" size="sm" :icon="Printer" @click.stop="openLabelPrinter(editingPart)">
-          {{ $tv('Etiqueta') }}
-        </AppButton>
-        <AppButton
-          v-if="hasPermission('parts:manage')"
-          variant="secondary"
-          size="sm"
-          write-action
-          data-testid="part-edit-btn"
-          @click.stop="switchToEdit"
-        >{{ $tv("Editar") }}</AppButton>
-      </div>
+      <template v-if="drawerMode === 'read' && editingPart.internal_code" #header-actions>
+        <span
+          data-testid="part-internal-code-title"
+          class="max-w-[220px] truncate rounded-md border border-line bg-surface-muted px-2 py-1 font-mono text-[10px] font-bold text-secondary"
+          :title="editingPart.internal_code"
+        >
+          {{ $tv('Cód. interno') }}: {{ editingPart.internal_code }}
+        </span>
+      </template>
 
-      <div class="p-6 sm:p-8">
+      <div class="w-full">
         <Transition name="fade-slide" mode="out-in">
           <div :key="drawerMode + '-' + (editingPart.id || 'new')" class="w-full">
             <PartReadView
@@ -271,7 +266,9 @@
               :part="editingPart"
               :show-cost="hasPermission('data:cost_view')"
               :show-profit="hasPermission('data:profit_view')"
+              :can-adjust-stock="hasPermission('parts:stock_adjust')"
               @open-gallery="(imgs, idx) => emit('open-gallery', imgs, idx)"
+              @correct-initial-stock="openInitialStockCorrection"
             />
             <PartEditForm
               v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
@@ -292,9 +289,29 @@
         </Transition>
       </div>
 
-      <!-- 弹窗底部操作栏 (仅编辑/新建模式显示) -->
-      <template v-if="drawerMode === 'edit' || drawerMode === 'create'" #footer>
-        <div class="flex justify-end gap-3">
+      <!-- 弹窗底部操作栏：详情固定右下角；编辑/新建保留保存按钮 -->
+      <template #footer>
+        <div v-if="drawerMode === 'read'" class="flex justify-end gap-2">
+          <AppButton
+            v-if="hasPermission('parts:manage')"
+            variant="danger"
+            size="md"
+            write-action
+            @click.stop="onDeleteFromDrawer()"
+          >{{ $tv("Eliminar") }}</AppButton>
+          <AppButton variant="secondary" size="md" :icon="Printer" data-testid="part-label-btn" @click.stop="openLabelPrinter(editingPart)">
+            {{ $tv('Etiqueta') }}
+          </AppButton>
+          <AppButton
+            v-if="hasPermission('parts:manage')"
+            variant="primary"
+            size="md"
+            write-action
+            data-testid="part-edit-btn"
+            @click.stop="switchToEdit"
+          >{{ $tv("Editar") }}</AppButton>
+        </div>
+        <div v-else class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
           <AppButton variant="primary" size="md" write-action data-kb-submit data-testid="part-save-btn" :loading="savingPart" :disabled="savingPart" @click.stop="savePart">
             {{ drawerMode === "create" ? $tv("Crear Producto") : $tv("Guardar Cambios") }}
@@ -315,6 +332,19 @@
       @confirm="confirmBatchDelete"
     />
 
+    <!-- 零售价低于成本：保存前二次确认，后端同时留专项审计 -->
+    <ConfirmDialog
+      write-action
+      :visible="lowMarginModalVisible"
+      :title="$tv('Precio por debajo del costo')"
+      :message="lowMarginMessage"
+      :cancel-text="$tv('Revisar precio')"
+      :confirm-text="$tv('Guardar de todos modos')"
+      :is-danger="true"
+      @cancel="cancelLowMarginSave"
+      @confirm="confirmLowMarginSave"
+    />
+
     <!-- 防丢失温馨提示弹窗 -->
     <ConfirmDialog
       :visible="unsavedModalVisible"
@@ -328,6 +358,66 @@
       @confirm="executePendingAction"
     />
 
+    <!-- 已归档商品：默认列表不混入，管理员可查看并恢复 -->
+    <BaseModal
+      :visible="archivedVisible"
+      :title="$tv('Productos archivados')"
+      size="3xl"
+      body-class="p-0"
+      @update:visible="(value) => { if (!value) archivedVisible = false }"
+    >
+      <div class="border-b border-line/60 px-6 py-4">
+        <p class="text-sm text-secondary">
+          {{ $tv("Los productos archivados no aparecen en el catálogo ni en el POS. Restaurar no borra su historial.") }}
+        </p>
+      </div>
+      <div v-if="archivedLoading" class="p-10 text-center text-sm text-muted">
+        {{ $tv("Cargando...") }}
+      </div>
+      <div v-else-if="!archivedParts.length" class="p-10 text-center text-sm text-muted">
+        {{ $tv("No hay productos archivados.") }}
+      </div>
+      <div v-else class="max-h-[60vh] overflow-auto">
+        <table class="w-full min-w-[680px] text-left text-sm">
+          <thead class="sticky top-0 border-b border-line/60 bg-surface-raised text-[10px] uppercase tracking-wider text-muted">
+            <tr>
+              <th class="px-5 py-3 font-bold">OEM</th>
+              <th class="px-5 py-3 font-bold">{{ $tv("Producto") }}</th>
+              <th class="px-5 py-3 text-right font-bold">{{ $tv("Precio") }}</th>
+              <th class="px-5 py-3 text-right font-bold">{{ $tv("Stock") }}</th>
+              <th class="px-5 py-3 text-right font-bold">{{ $tv("Acciones") }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line/50">
+            <tr v-for="row in archivedParts" :key="row.id">
+              <td class="px-5 py-3 font-mono font-bold text-primary">{{ row.oem }}</td>
+              <td class="px-5 py-3 text-primary">{{ row.name }}</td>
+              <td class="px-5 py-3 text-right font-mono text-accent">{{ formatMoney(row.price) }}</td>
+              <td class="px-5 py-3 text-right font-mono">{{ formatQty(row.stock) }}</td>
+              <td class="px-5 py-3 text-right">
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  :icon="RotateCcw"
+                  :disabled="restoringId === row.id"
+                  @click="restoreArchived(row)"
+                >
+                  {{ restoringId === row.id ? $tv("Restaurando...") : $tv("Restaurar") }}
+                </AppButton>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <template #footer>
+        <div class="flex justify-end">
+          <AppButton variant="secondary" size="md" @click="archivedVisible = false">
+            {{ $tv("Cerrar") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
     <ExportDialog
       :visible="exportDialogVisible"
       :default-lang="exportLang"
@@ -337,6 +427,16 @@
       default-scope="all"
       @cancel="exportDialogVisible = false"
       @confirm="handleExportConfirm"
+    />
+
+    <!-- 期初修正单：独立入口，保留原始 INIT 流水 -->
+    <InitialStockCorrectionModal
+      :visible="initialCorrectionVisible"
+      :part="editingPart"
+      :info="initialCorrectionInfo"
+      :saving="initialCorrectionSaving"
+      @close="closeInitialStockCorrection"
+      @submit="submitInitialStockCorrection"
     />
 
     <!-- 打印标签弹窗 -->
@@ -350,12 +450,15 @@ import { usePermissions } from "../composables/usePermissions";
 import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
+import { formatQty, normalizeQty } from "../utils/quantity";
+import { getEffectiveBaseUnit } from "../utils/packaging";
 import { compressImage } from "../utils/image";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 
 import PartLabelModal from "./parts/PartLabelModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
 import PartEditForm from "./parts/PartEditForm.vue";
+import InitialStockCorrectionModal from "./parts/InitialStockCorrectionModal.vue";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
@@ -369,7 +472,7 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, ArrowLeftRight } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, Archive, RotateCcw } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -397,6 +500,46 @@ const exportScopeOptions = computed(() => [
 const openExportDialog = () => {
   exportDialogVisible.value = true;
 };
+const loadArchived = async () => {
+  archivedLoading.value = true;
+  try {
+    const res = await apiFetch("/api/parts/archived");
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    archivedParts.value = Array.isArray(data) ? data : [];
+  } catch (e) {
+    showToast(localize("No se pudo cargar la lista de archivados"), "error");
+  } finally {
+    archivedLoading.value = false;
+  }
+};
+
+const openArchived = async () => {
+  archivedVisible.value = true;
+  await loadArchived();
+};
+
+const restoreArchived = async (row) => {
+  restoringId.value = row.id;
+  try {
+    const res = await apiFetch(`/api/parts/${row.id}/restore`, { method: "POST" });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    archivedParts.value = archivedParts.value.filter((item) => item.id !== row.id);
+    showToast(localize("Producto restaurado"), "success");
+    emit("refresh-data");
+  } catch (e) {
+    showToast(localize("No se pudo restaurar el producto"), "error");
+  } finally {
+    restoringId.value = null;
+  }
+};
+
 const handleExportConfirm = ({ lang, format, scope }) => {
   exportDialogVisible.value = false;
   if (scope === "low") {
@@ -416,6 +559,17 @@ const UNIT_LABELS = {
   Kilo: { zh: "千克", en: "Kilogram", es: "Kilo" },
   Metro: { zh: "米", en: "Meter", es: "Metro" },
   Galón: { zh: "加仑", en: "Gallon", es: "Galón" },
+};
+
+const allowsDecimalForPart = (part) => {
+  const name = String(part?.base_unit || getEffectiveBaseUnit(part) || "")
+    .trim()
+    .toLowerCase();
+  const unit = managedUnits.value.find(
+    (row) => String(row?.name || "").trim().toLowerCase() === name,
+  );
+  if (unit) return Boolean(unit.allows_decimal);
+  return Boolean(part?.base_unit_allows_decimal);
 };
 
 const unitLabel = (unit) => {
@@ -541,10 +695,10 @@ const unsavedModalVisible = ref(false);
 let initFlag = false;
 
 const defaultPart = {
-  id: null, oem: "", name: "", brand: "", category: "General",
+  id: null, oem: "", internal_code: "", name: "", brand: "", category: "General",
   stock: 0, price: 0, cost_price: 0, mayorista_price: 0, taller_price: 0, mayor3_price: 0,
   tax_rate: 0.16, bin_location: "", cross_references: "",
-  min_stock: 0, max_stock: 9999,
+  min_stock: 0,
   image_url: "", base_unit: "Unidad", packaging_unit: "Unidad", packaging_qty: 1
 };
 const editingPart = ref({ ...defaultPart });
@@ -605,7 +759,34 @@ const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.oem });
 
 const isPartActive = (row) =>
   detailDrawerVisible.value && editingPart.value?.id === row.id;
-const fieldErrors = ref({ oem: "", name: "" });
+const fieldErrors = ref({ oem: "", name: "", price: "" });
+const initialCorrectionVisible = ref(false);
+const initialCorrectionInfo = ref(null);
+const initialCorrectionSaving = ref(false);
+const initialCorrectionPartId = ref(null);
+const lowMarginModalVisible = ref(false);
+const lowMarginConfirmed = ref(false);
+const lowMarginMessage = computed(() => {
+  const price = Number(editingPart.value?.price) || 0;
+  const cost = Number(editingPart.value?.cost_price) || 0;
+  return localizeTemplate(
+    "El precio regular ({price}) es menor que el costo ({cost}). ¿Desea guardar de todos modos?",
+    { price: formatMoney(price), cost: formatMoney(cost) },
+  );
+});
+const cancelLowMarginSave = () => {
+  lowMarginConfirmed.value = false;
+  lowMarginModalVisible.value = false;
+};
+const confirmLowMarginSave = () => {
+  lowMarginConfirmed.value = true;
+  lowMarginModalVisible.value = false;
+  savePart();
+};
+const archivedVisible = ref(false);
+const archivedLoading = ref(false);
+const archivedParts = ref([]);
+const restoringId = ref(null);
 const editFiles = ref([]);
 const editPreviews = ref([]);      // 新增图片的本地预览 URL
 const keptImages = ref([]);        // 编辑时保留的旧图路径
@@ -613,13 +794,15 @@ const MAX_IMAGES = 5;
 const savingPart = ref(false);
 
 const openCreateDrawer = () => {
+  lowMarginModalVisible.value = false;
+  lowMarginConfirmed.value = false;
   initFlag = true;
   isDirty.value = false;
   editingPart.value = { ...defaultPart };
   editFiles.value = [];
   editPreviews.value = [];
   keptImages.value = [];
-  fieldErrors.value = { oem: "", name: "" };
+  fieldErrors.value = { oem: "", name: "", price: "" };
   drawerMode.value = "create";
   detailDrawerVisible.value = true;
   nextTick(() => { initFlag = false; });
@@ -630,6 +813,8 @@ const openCreateDrawer = () => {
 const editLoadedStock = ref(null);
 
 const openDetailDrawer = (item, force = false) => {
+  lowMarginModalVisible.value = false;
+  lowMarginConfirmed.value = false;
   if (!force && detailDrawerVisible.value && isDirty.value) {
     pendingAction.value = () => { drawerMode.value = "read"; openDetailDrawer(item, true); };
     unsavedModalVisible.value = true;
@@ -649,7 +834,6 @@ const openDetailDrawer = (item, force = false) => {
     bin_location: item.bin_location || "",
     cross_references: item.cross_references || "",
     min_stock: item.min_stock ?? 0,
-    max_stock: item.max_stock ?? 9999,
     image_url: item.image_url || "",
     base_unit: normalizeUnit(item.base_unit),
     packaging_unit: normalizeUnit(item.packaging_unit),
@@ -663,8 +847,10 @@ const openDetailDrawer = (item, force = false) => {
 };
 
 const switchToEdit = () => {
+  lowMarginModalVisible.value = false;
+  lowMarginConfirmed.value = false;
   initFlag = true;
-  fieldErrors.value = { oem: "", name: "" };
+  fieldErrors.value = { oem: "", name: "", price: "" };
   drawerMode.value = "edit";
   nextTick(() => { initFlag = false; });
 };
@@ -794,18 +980,122 @@ const removeExistingImage = (idx) => {
   keptImages.value.splice(idx, 1);
 };
 
+const openInitialStockCorrection = async () => {
+  const partId = editingPart.value?.id;
+  if (!partId) return;
+  try {
+    const res = await apiFetch(`/api/parts/${partId}/initial-stock`);
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const info = await res.json();
+    if (info.initial_quantity == null) {
+      showToast(localize("No hay carga inicial registrada para este producto."), "error");
+      return;
+    }
+    if (!info.can_correct) {
+      showToast(localize("Restaure el producto antes de corregir la carga inicial."), "error");
+      return;
+    }
+    initialCorrectionInfo.value = info;
+    initialCorrectionPartId.value = partId;
+    initialCorrectionVisible.value = true;
+  } catch (e) {
+    console.error(e);
+    showToast("" + t.value.common.error, "error");
+  }
+};
+
+const closeInitialStockCorrection = () => {
+  if (initialCorrectionSaving.value) return;
+  initialCorrectionVisible.value = false;
+};
+
+const newInitialStockRequestId = () =>
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `init-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+const submitInitialStockCorrection = async (payload) => {
+  if (initialCorrectionSaving.value || !initialCorrectionPartId.value) return;
+  initialCorrectionSaving.value = true;
+  try {
+    const res = await apiFetch(
+      `/api/parts/${initialCorrectionPartId.value}/initial-stock/correction`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          ...payload,
+          request_id: newInitialStockRequestId(),
+        }),
+      },
+    );
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    initialCorrectionVisible.value = false;
+    if (editingPart.value?.id === initialCorrectionPartId.value) {
+      editingPart.value.stock = data.new_stock;
+      editLoadedStock.value = data.new_stock;
+    }
+    showToast(
+      localizeTemplate("Carga inicial corregida: {old} → {new}", {
+        old: data.original_quantity,
+        new: data.new_quantity,
+      }),
+      "success",
+    );
+    emit("refresh-data");
+  } catch (e) {
+    console.error(e);
+    showToast("" + t.value.common.error, "error");
+  } finally {
+    initialCorrectionSaving.value = false;
+  }
+};
+
 const savePart = async () => {
   if (savingPart.value) return;
 
   const missing = [];
   if (!String(editingPart.value.oem || "").trim()) missing.push("oem");
   if (!String(editingPart.value.name || "").trim()) missing.push("name");
-  if (missing.length) {
-    fieldErrors.value = { oem: missing.includes("oem") ? "Obligatorio" : "", name: missing.includes("name") ? "Obligatorio" : "" };
-    showToast(t.value.parts_extra?.requiredFields || "Campos requeridos" + missing.join(", "), "error");
+  const priceValue = Number(editingPart.value.price);
+  const roundedPrice = Math.round(priceValue * 100) / 100;
+  const priceInvalid = !Number.isFinite(priceValue) || roundedPrice <= 0;
+  if (missing.length || priceInvalid) {
+    fieldErrors.value = {
+      oem: missing.includes("oem") ? "Obligatorio" : "",
+      name: missing.includes("name") ? "Obligatorio" : "",
+      price: priceInvalid ? localize("El precio regular debe ser mayor que 0") : "",
+    };
+    showToast(
+      priceInvalid
+        ? localize("El precio regular debe ser mayor que 0")
+        : t.value.parts_extra?.requiredFields || "Campos requeridos" + missing.join(", "),
+      "error",
+    );
     return;
   }
-  fieldErrors.value = { oem: "", name: "" };
+  fieldErrors.value = { oem: "", name: "", price: "" };
+
+  // 低于成本不是非法价格，但必须让有成本权限的人明确确认一次；
+  // 后端会独立记一条 LOW_MARGIN_PRICE 审计，前端确认不是唯一防线。
+  const costValue = Number(editingPart.value.cost_price);
+  if (
+    !lowMarginConfirmed.value &&
+    hasPermission("data:cost_view") &&
+    Number.isFinite(costValue) &&
+    costValue > 0 &&
+    roundedPrice < costValue
+  ) {
+    lowMarginModalVisible.value = true;
+    return;
+  }
+
   savingPart.value = true;
 
   try {
@@ -816,9 +1106,10 @@ const savePart = async () => {
       brand: editingPart.value.brand || "GENERAL",
       category: editingPart.value.category || "General",
       // 新建可填初始数量（后端会同步写一条 IN「Carga inicial」流水）；编辑回传现值
-      stock: isCreate
-        ? Math.max(0, Number(editingPart.value.stock ?? 0))
-        : Number(editingPart.value.stock ?? 0),
+      stock: normalizeQty(
+        isCreate ? editingPart.value.stock : editingPart.value.stock,
+        { allowDecimal: allowsDecimalForPart(editingPart.value), min: 0 },
+      ),
       // 并发防线：编辑保存时回传表单加载时的库存快照（后端 CAS 校验）
       ...(isCreate ? {} : { expected_stock: editLoadedStock.value }),
       price: String(editingPart.value.price ?? 0.0),
@@ -827,13 +1118,19 @@ const savePart = async () => {
       taller_price: String(editingPart.value.taller_price ?? 0.0),
       mayor3_price: String(editingPart.value.mayor3_price ?? 0.0),
       base_unit: String(editingPart.value.base_unit || "Unidad").trim(),
-      packaging_unit: String(editingPart.value.packaging_unit || "Caja").trim(),
-      packaging_qty: Number(editingPart.value.packaging_qty ?? 1),
+      // Sin empaque = packaging_qty 1. No guardar "Caja" por defecto:
+      // el detalle y el POS deben seguir mostrando la unidad de venta.
+      packaging_unit: Number(editingPart.value.packaging_qty) > 1
+        ? String(editingPart.value.packaging_unit || "Caja").trim()
+        : String(editingPart.value.base_unit || "Unidad").trim(),
+      packaging_qty: Math.max(1, Math.trunc(Number(editingPart.value.packaging_qty ?? 1))),
       tax_rate: String(editingPart.value.tax_rate ?? 0.16),
       bin_location: editingPart.value.bin_location || "",
       cross_references: editingPart.value.cross_references || "",
-      min_stock: Number(editingPart.value.min_stock ?? 0),
-      max_stock: Number(editingPart.value.max_stock ?? 9999),
+      min_stock: normalizeQty(editingPart.value.min_stock, {
+        allowDecimal: allowsDecimalForPart(editingPart.value),
+        min: 0,
+      }),
     };
 
     if (!isCreate) {
@@ -880,6 +1177,7 @@ const savePart = async () => {
     showToast("" + t.value.common.error, "error");
   } finally {
     savingPart.value = false;
+    lowMarginConfirmed.value = false;
   }
 };
 

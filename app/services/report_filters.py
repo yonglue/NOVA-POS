@@ -381,8 +381,8 @@ def apply_row_filters(
         stock_status = _value(filters, "stock_status")
 
         def stock_matches(row: dict[str, Any]) -> bool:
-            stock = int(row.get("stock") or 0)
-            minimum = int(row.get("min_stock") or 0)
+            stock = float(row.get("stock") or 0)
+            minimum = float(row.get("min_stock") or 0)
             if stock_status == "out":
                 return stock <= 0
             if stock_status == "low":

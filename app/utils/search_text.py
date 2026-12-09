@@ -103,6 +103,7 @@ def product_search_words(
     brand: object = "",
     category: object = "",
     cross_references: object = "",
+    internal_code: object = "",
 ) -> str:
     """商品词串：默认品牌/占位分类不进索引，避免「general / sin」这类噪音词。"""
     brand_text = str(brand or "").strip()
@@ -111,7 +112,9 @@ def product_search_words(
     category_text = str(category or "").strip()
     if normalize_text(category_text).startswith(GENERIC_CATEGORY_PREFIXES):
         category_text = ""
-    return build_search_words(oem, name, brand_text, category_text, cross_references)
+    return build_search_words(
+        oem, internal_code, name, brand_text, category_text, cross_references
+    )
 
 def client_search_words(
     name: object = "",

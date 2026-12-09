@@ -3,8 +3,12 @@
     <div class="flex flex-wrap items-center bg-surface p-4 rounded-xl border border-line shadow-xs">
       
       
-      <div class="flex gap-2 items-center">
+      <div class="flex flex-wrap gap-2 items-center">
         <BaseInput v-model="newUnitName" :placeholder="$tv('Nueva unidad...')" class="w-72" @keyup.enter="handleCreate" />
+        <label class="inline-flex h-[34px] items-center gap-2 rounded-lg border border-line bg-surface-raised px-3 text-xs font-semibold text-secondary">
+          <input v-model="newUnitAllowsDecimal" type="checkbox" class="h-4 w-4 rounded border-line accent-accent" />
+          {{ $tv('Permite decimales') }}
+        </label>
         <AppButton variant="primary" write-action :loading="isProcessing" @click="handleCreate">{{ $tv('Agregar') }}</AppButton>
       </div>
     </div>
@@ -27,6 +31,22 @@
             />
 </template>
           <span v-else class="font-bold text-primary">{{ unit.name }}</span>
+        </template>
+
+        <template #cell-allows_decimal="{ row: unit }">
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-secondary">
+            <input
+              type="checkbox"
+              class="h-4 w-4 rounded border-line accent-accent"
+              :checked="Boolean(unit.allows_decimal)"
+              :disabled="isProcessing"
+              :data-testid="'unit-decimal-' + unit.id"
+              @change="toggleDecimal(unit, $event.target.checked)"
+            />
+            <span :class="unit.allows_decimal ? 'text-accent' : 'text-muted'">
+              {{ unit.allows_decimal ? $tv('Permite decimales') : $tv('Solo enteros') }}
+            </span>
+          </label>
         </template>
 
         <template #cell-actions="{ row: unit }">
@@ -93,6 +113,7 @@ const { showToast } = useNotifications();
 
 const units = ref([]);
 const newUnitName = ref("");
+const newUnitAllowsDecimal = ref(false);
 const editingId = ref(null);
 const editUnitName = ref("");
 const isProcessing = ref(false);
@@ -108,6 +129,7 @@ const runConfirm = async () => {
 
 const unitColumns = computed(() => [
   { key: "name", label: localizeTemplate("Nombre de Unidad") },
+  { key: "allows_decimal", label: localizeTemplate("Decimales"), align: "center" },
   { stickyRight: true, key: "actions", label: localizeTemplate("Acciones"), align: "right" },
 ]);
 
@@ -128,11 +150,15 @@ const handleCreate = async () => {
   try {
     const res = await apiFetch("/api/units", {
       method: "POST",
-      body: JSON.stringify({ name: newUnitName.value.trim() })
+      body: JSON.stringify({
+        name: newUnitName.value.trim(),
+        allows_decimal: newUnitAllowsDecimal.value,
+      })
     });
     if (res.ok) {
       showToast(localize("Unidad creada"), "success");
       newUnitName.value = "";
+      newUnitAllowsDecimal.value = false;
       fetchUnits();
     } else {
       showToast(await readApiError(res), "error");
@@ -155,7 +181,10 @@ const handleUpdate = async (id) => {
   try {
     const res = await apiFetch(`/api/units/${id}`, {
       method: "PUT",
-      body: JSON.stringify({ name: editUnitName.value.trim() })
+      body: JSON.stringify({
+        name: editUnitName.value.trim(),
+        allows_decimal: units.value.find((unit) => unit.id === id)?.allows_decimal,
+      })
     });
     if (res.ok) {
       showToast(localize("Unidad actualizada"), "success");
@@ -166,6 +195,31 @@ const handleUpdate = async (id) => {
     }
   } catch (e) {
     showToast(localize("Error de red"), "error");
+  } finally {
+    isProcessing.value = false;
+  }
+};
+
+const toggleDecimal = async (unit, value) => {
+  if (isProcessing.value) return;
+  isProcessing.value = true;
+  try {
+    const res = await apiFetch(`/api/units/${unit.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name: unit.name, allows_decimal: value }),
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      const index = units.value.findIndex((row) => row.id === unit.id);
+      if (index !== -1) units.value[index] = updated;
+      showToast(localize("Unidad actualizada"), "success");
+    } else {
+      showToast(await readApiError(res), "error");
+      fetchUnits();
+    }
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+    fetchUnits();
   } finally {
     isProcessing.value = false;
   }

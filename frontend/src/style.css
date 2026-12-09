@@ -105,6 +105,25 @@
   --color-info: #38bdf8;
 }
 
+/* 商品四卡表单：默认密度与低高度窗口的弹性密度。
+   1366×768 等低高度屏幕上压缩卡片内边距、区块间距和图片高度，
+   让图片区落在固定底栏之上，不靠遮住内容来“适配”。 */
+.product-form-draft {
+  --part-card-pad: 0.875rem;
+  --part-card-header-gap: 0.625rem;
+  --part-form-gap: 0.625rem;
+  --part-image-h: 4rem;
+}
+
+@media (max-height: 820px) {
+  .product-form-draft {
+    --part-card-pad: 0.625rem;
+    --part-card-header-gap: 0.5rem;
+    --part-form-gap: 0.5rem;
+    --part-image-h: 3rem;
+  }
+}
+
 /* ==========================================================================
    2. 基础层：页面底色、滚动条、表单与表格的密度基线
    --------------------------------------------------------------------------
@@ -158,6 +177,16 @@
   }
 
   /* ----- 表单控件：统一 34px 高 / 13px 字 ----- */
+  /* 数字输入不再显示上下微调箭头；数值只靠键盘输入，不用方向键加减。 */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
   /* 复选框/单选框跟随主题（原生控件在深色下会露白底，必须自绘外观） */
   input[type="checkbox"],
   input[type="radio"] {

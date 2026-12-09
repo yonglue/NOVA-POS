@@ -666,7 +666,7 @@ def collect_section(
             {
                 "oem": row.oem,
                 "name": row.name,
-                "qty": int(row.qty or 0),
+                "qty": float(row.qty or 0),
                 "amount": round(float(row.amount or 0.0), 2),
             }
             for row in top_rows
@@ -774,12 +774,12 @@ def collect_section(
                 "name": product.name,
                 "brand": product.brand,
                 "category": product.category,
-                "stock": int(product.stock or 0),
+                "stock": float(product.stock or 0),
                 "cost_price": round(float(product.cost_price or 0.0), 2),
                 "price": round(float(product.price or 0.0), 2),
                 "cost_value": round(float(product.stock or 0) * float(product.cost_price or 0.0), 2),
                 "retail_value": round(float(product.stock or 0) * float(product.price or 0.0), 2),
-                "min_stock": int(product.min_stock or 0),
+                "min_stock": float(product.min_stock or 0),
                 "is_active": bool(product.is_active),
             }
             if _search_match([row["oem"], row["name"], row["brand"], row["category"]], q):

@@ -117,7 +117,7 @@ onUnmounted(() => {
         :disabled="disabled"
         :class="[
           'w-full flex items-center justify-between gap-2 text-left',
-          'bg-surface-raised border border-line rounded-md px-3',
+          'bg-surface border border-line rounded-md px-2.5 min-h-[34px]',
           'text-primary outline-none transition-colors',
           'focus:border-accent disabled:opacity-50 cursor-pointer',
           sizeClass,

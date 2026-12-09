@@ -11,7 +11,10 @@
     </AppDisclosure>
 -->
 <template>
-  <div class="rounded-xl border border-line bg-surface-raised/60">
+  <div
+    class="rounded-xl border border-line"
+    :class="surface ? 'bg-surface shadow-sm' : 'bg-surface-raised/60'"
+  >
     <button
       type="button"
       class="flex w-full items-center gap-2 px-4 py-2.5 text-left"
@@ -42,6 +45,7 @@ import { ChevronDown, Info } from "lucide-vue-next";
 const props = defineProps({
   summary: { type: String, default: "" },
   defaultOpen: { type: Boolean, default: false },
+  surface: { type: Boolean, default: false },
 });
 
 const open = ref(props.defaultOpen);

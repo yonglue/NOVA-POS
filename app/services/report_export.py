@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 
 from app.models import SystemSettings, _VENEZUELA_TZ
 from app.services.quotation_pdf import FONT_FAMILY
+from app.services.quantity import format_qty
 from app.services.report_center import (
     COLUMNS,
     MONEY_KEYS,
@@ -1035,7 +1036,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
             for item in top_products:
                 prow.append([
                     Paragraph(str(item.get("name") or item.get("oem") or "-"), style_td),
-                    Paragraph(f"{int(item.get('qty') or 0):,}", style_td_r),
+                    Paragraph(format_qty(item.get("qty")), style_td_r),
                     Paragraph(_fmt_money(item.get("amount")), style_td_r),
                 ])
             ptable = Table(prow, colWidths=[108 * mm, 20 * mm, 50 * mm], repeatRows=1)
