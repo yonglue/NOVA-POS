@@ -681,6 +681,45 @@ class CashDailySettlement(SQLModel, table=True):
     created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
+# ══════════════════════════ 收银设备身份 ══════════════════════════
+class PosDevice(SQLModel, table=True):
+    """一台收银机在服务端的身份。
+
+    浏览器 localStorage 里的终端号会因清缓存/换源而漂移；这里把“设备”
+    做成服务端实体：安装实例用稳定 install_id 注册一次，管理员再把它绑定到
+    cajaN。请求带 X-Device-Id + X-Install-Id，服务端按指纹校验，避免只改
+    URL 参数就冒充别人的终端。
+    """
+
+    __tablename__ = "pos_device"
+    __table_args__ = (
+        Index("ux_pos_device_fingerprint", "fingerprint", unique=True),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    # 服务端签发的设备号（DEV-XXXXXXXXXXXX），不是终端号
+    device_id: str = Field(index=True, unique=True, max_length=64)
+    # sha256(install_id)，不存原始安装实例值
+    fingerprint: str = Field(max_length=128)
+    hostname: str = Field(default="", max_length=120)
+    os_name: str = Field(default="", max_length=80)
+    app_version: str = Field(default="", max_length=40)
+    store_id: Optional[int] = Field(default=None, index=True)
+    # 绑定后的收银终端号（caja1/caja2…）；PENDING 时为空
+    register_code: Optional[str] = Field(default=None, max_length=64)
+    status: str = Field(default="PENDING", max_length=20, index=True)
+    first_seen_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    )
+    last_seen_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    )
+    bound_by: str = Field(default="", max_length=100)
+    bound_at: Optional[str] = Field(default=None)
+    disabled_at: Optional[str] = Field(default=None)
+    notes: str = Field(default="", max_length=500)
+
+
 # ══════════════════════════ 日常开支 (Gastos) ══════════════════════════
 class Expense(SQLModel, table=True):
     __tablename__ = "expenses"

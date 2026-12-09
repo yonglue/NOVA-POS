@@ -253,6 +253,10 @@ def _create_part_impl(
     
     # 精度处理（非法输入 → 400，而不是未捕获的 InvalidOperation → 500）
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    # 商品主数据纪律：零售价是必填价，0 元商品不能进主档。
+    # POS 结账也有 0 价拦截，但只在开单时才发现会把脏数据留在商品库。
+    if d_price <= 0:
+        raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=oem))
     d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
@@ -428,6 +432,8 @@ def _update_part_impl(
     _ensure_unique_oem_brand(session, oem, brand, exclude_id=part_id)
 
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if d_price <= 0:
+        raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=oem))
     d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
     part.oem = oem

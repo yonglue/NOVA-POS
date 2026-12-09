@@ -26,9 +26,16 @@ from app.models import (
 )
 from app.services import fx
 from app.services.audit import log_action
+from app.services.devices import assert_device_ready
 from app.services.refund_math import refund_breakdown
 from app.services.shift_summary import compute_period_summary
-from app.terminal import current_terminal_id, current_terminal_label
+from app.terminal import (
+    current_device_id,
+    current_device_register_code,
+    current_terminal_id,
+    current_terminal_label,
+    terminal_is_override,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +127,7 @@ def _create_shift(
     counted: Optional[bool] = None,
     handover_from_id: Optional[int] = None,
 ) -> CashRegisterSession:
+    assert_device_ready()
     rate = float(fx.get_effective_rate(session=session).rate)
     opened = now_ve()
     pending = auto if pending_float is None else bool(pending_float)
@@ -143,6 +151,16 @@ def _create_shift(
     )
     session.add(shift)
     session.flush()
+
+    if current_device_id() and terminal_is_override():
+        log_action(
+            session,
+            operator_name or actor_name,
+            "system",
+            "TERMINAL_OVERRIDE",
+            f"Equipo {current_device_id()} vinculado a {current_device_register_code() or '-'} "
+            f"abrió caja con terminal explícito {tid}",
+        )
 
     # 审计批次4.12 #11：终端号来自客户端，无法强校验；退而求其次做检测——
     # 同一操作员一个营业日内在 ≥3 个不同终端开过班时留审计告警，
@@ -225,6 +243,7 @@ def open_shift(
     - 同一终端：原样返回已有班次（接口幂等，双击不会开两个）；
     - 不同终端：409 明确告知钱箱开在哪个终端，必须先关再开。
     """
+    assert_device_ready()
     existing = get_open_shift_for_operator(session, actor_name)
     if existing:
         tid = current_terminal_id() if terminal_id is None else terminal_id
@@ -347,6 +366,7 @@ def require_open_shift(session: Session, actor_name: str) -> CashRegisterSession
     顺带回收卡死的 CLOSING：上个关账进程被杀时班次停在 CLOSING，
     这里把超过两分钟的退回 OPEN，收银员不会因此用不了钱箱。
     """
+    assert_device_ready()
     release_stale_closing(session, actor_name)
     shift = get_open_shift(session, actor_name)
     if shift is None:

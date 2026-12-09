@@ -605,7 +605,7 @@ const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.oem });
 
 const isPartActive = (row) =>
   detailDrawerVisible.value && editingPart.value?.id === row.id;
-const fieldErrors = ref({ oem: "", name: "" });
+const fieldErrors = ref({ oem: "", name: "", price: "" });
 const editFiles = ref([]);
 const editPreviews = ref([]);      // 新增图片的本地预览 URL
 const keptImages = ref([]);        // 编辑时保留的旧图路径
@@ -619,7 +619,7 @@ const openCreateDrawer = () => {
   editFiles.value = [];
   editPreviews.value = [];
   keptImages.value = [];
-  fieldErrors.value = { oem: "", name: "" };
+  fieldErrors.value = { oem: "", name: "", price: "" };
   drawerMode.value = "create";
   detailDrawerVisible.value = true;
   nextTick(() => { initFlag = false; });
@@ -664,7 +664,7 @@ const openDetailDrawer = (item, force = false) => {
 
 const switchToEdit = () => {
   initFlag = true;
-  fieldErrors.value = { oem: "", name: "" };
+  fieldErrors.value = { oem: "", name: "", price: "" };
   drawerMode.value = "edit";
   nextTick(() => { initFlag = false; });
 };
@@ -800,12 +800,24 @@ const savePart = async () => {
   const missing = [];
   if (!String(editingPart.value.oem || "").trim()) missing.push("oem");
   if (!String(editingPart.value.name || "").trim()) missing.push("name");
-  if (missing.length) {
-    fieldErrors.value = { oem: missing.includes("oem") ? "Obligatorio" : "", name: missing.includes("name") ? "Obligatorio" : "" };
-    showToast(t.value.parts_extra?.requiredFields || "Campos requeridos" + missing.join(", "), "error");
+  const priceValue = Number(editingPart.value.price);
+  const roundedPrice = Math.round(priceValue * 100) / 100;
+  const priceInvalid = !Number.isFinite(priceValue) || roundedPrice <= 0;
+  if (missing.length || priceInvalid) {
+    fieldErrors.value = {
+      oem: missing.includes("oem") ? "Obligatorio" : "",
+      name: missing.includes("name") ? "Obligatorio" : "",
+      price: priceInvalid ? localize("El precio regular debe ser mayor que 0") : "",
+    };
+    showToast(
+      priceInvalid
+        ? localize("El precio regular debe ser mayor que 0")
+        : t.value.parts_extra?.requiredFields || "Campos requeridos" + missing.join(", "),
+      "error",
+    );
     return;
   }
-  fieldErrors.value = { oem: "", name: "" };
+  fieldErrors.value = { oem: "", name: "", price: "" };
   savingPart.value = true;
 
   try {

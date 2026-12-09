@@ -121,3 +121,32 @@ def test_invalid_decimal_returns_400_not_500(client):
     res = client.post("/api/parts/json", json=payload)
     assert res.status_code == 400, res.text
     assert "price" in res.json()["detail"]
+
+
+def test_create_rejects_zero_regular_price(client):
+    """零售价 0 不能进商品主档；POS 的 0 价拦截不能成为唯一防线。"""
+    payload = {**VALID_JSON, "oem": "OEM-ZERO-PRICE", "price": "0.00"}
+    res = client.post("/api/parts/json", json=payload)
+    assert res.status_code == 400, res.text
+    assert "precio" in res.json()["detail"].lower()
+
+
+def test_update_rejects_zero_regular_price_and_keeps_old_value(client):
+    created = client.post("/api/parts/json", json={**VALID_JSON, "oem": "OEM-KEEP-PRICE"})
+    assert created.status_code == 200, created.text
+    pid = created.json()["id"]
+
+    res = client.put(
+        f"/api/parts/{pid}/json",
+        json={
+            **VALID_JSON,
+            "oem": "OEM-KEEP-PRICE",
+            "name": "改名但价格非法",
+            "price": "0.00",
+        },
+    )
+    assert res.status_code == 400, res.text
+
+    part = next(item for item in client.get("/api/parts").json() if item["id"] == pid)
+    assert abs(float(part["price"]) - 10.0) < 0.01
+    assert part["name"] == "Producto JSON"

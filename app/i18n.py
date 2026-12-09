@@ -675,6 +675,36 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '超出客户信用额度：当前欠款 ${debt:.2f}，本次 ${total_usd:.2f}，上限 ${credit_limit:.2f}',
         "en": 'Exceeded credit limit: current debt ${debt:.2f}, this order ${total_usd:.2f}, limit ${credit_limit:.2f}',
     },
+    'DEVICE_NOT_BOUND': {
+        "es": 'Este equipo aún no está vinculado a una caja. Pida al administrador que lo vincule en Configuración > Dispositivos.',
+        "zh": '本机还没有绑定收银台，请管理员在“设置 > 设备”里绑定。',
+        "en": 'This device is not bound to a register yet. Ask the administrator to bind it in Settings > Devices.',
+    },
+    'DEVICE_DISABLED': {
+        "es": 'Este equipo está deshabilitado. Pida al administrador que lo reactive o lo vuelva a vincular.',
+        "zh": '本机已被停用，请管理员重新启用或重新绑定。',
+        "en": 'This device is disabled. Ask the administrator to enable or rebind it.',
+    },
+    'DEVICE_UNKNOWN': {
+        "es": 'Equipo no registrado. Cierre y vuelva a abrir NOVA POS para registrarlo.',
+        "zh": '本机尚未注册，请关闭并重新打开 NOVA POS 完成注册。',
+        "en": 'Device not registered. Close and reopen NOVA POS to register it.',
+    },
+    'DEVICE_FINGERPRINT_MISMATCH': {
+        "es": 'La identidad de este equipo no coincide con la registrada. Vuelva a registrarlo.',
+        "zh": '本机身份与登记信息不一致，请重新注册。',
+        "en": 'This device identity does not match the registered one. Register it again.',
+    },
+    'DEVICE_REGISTER_TAKEN': {
+        "es": 'La caja {register_code} ya está en uso por {hostname} ({device_id}). Elija otro número.',
+        "zh": '收银台 {register_code} 已被 {hostname}（{device_id}）占用，请换一个号。',
+        "en": 'Register {register_code} is already used by {hostname} ({device_id}). Choose another number.',
+    },
+    'DEVICE_REGISTER_REQUIRED': {
+        "es": 'Indique el número de caja (ej. caja1).',
+        "zh": '请输入收银台编号（例如 caja1）。',
+        "en": 'Enter the register number (e.g. caja1).',
+    },
     'BACKUP_PGDUMP_FAILED': {
         "es": 'Respaldo fallido, verifique que pg_dump esté disponible',
         "zh": '备份失败，请检查 pg_dump 是否可用',

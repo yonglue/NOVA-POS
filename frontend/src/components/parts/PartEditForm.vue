@@ -231,6 +231,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           type="number"
           :allow-calc="true"
           :label="$tv('Precio regular')"
+          :error="fieldErrors.price"
         />
         <div v-if="showCost && showProfit">
           <BaseLabel>{{ $tv('Margen s/ costo (%)') }}</BaseLabel>

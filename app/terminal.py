@@ -20,6 +20,10 @@ _UNSAFE = re.compile(r"[^A-Za-z0-9_.:-]")
 
 _TERMINAL_ID: ContextVar[str] = ContextVar("tk_terminal_id", default="")
 _TERMINAL_LABEL: ContextVar[str] = ContextVar("tk_terminal_label", default="")
+_DEVICE_ID: ContextVar[str] = ContextVar("tk_device_id", default="")
+_DEVICE_STATUS: ContextVar[str] = ContextVar("tk_device_status", default="")
+_DEVICE_REGISTER_CODE: ContextVar[str] = ContextVar("tk_device_register_code", default="")
+_TERMINAL_OVERRIDE: ContextVar[bool] = ContextVar("tk_terminal_override", default=False)
 
 
 def normalize_terminal_id(raw: str | None) -> str:
@@ -34,9 +38,27 @@ def normalize_terminal_label(raw: str | None) -> str:
     return value[:_MAX_LABEL]
 
 
-def set_terminal(terminal_id: str | None, label: str | None = None) -> None:
+def normalize_device_id(raw: str | None) -> str:
+    """设备号只允许服务端签发的字符集，避免头里塞入奇怪内容。"""
+    value = _UNSAFE.sub("", (raw or "").strip())
+    return value[:_MAX_ID]
+
+
+def set_terminal(
+    terminal_id: str | None,
+    label: str | None = None,
+    *,
+    device_id: str | None = None,
+    device_status: str | None = None,
+    device_register_code: str | None = None,
+    override: bool = False,
+) -> None:
     _TERMINAL_ID.set(normalize_terminal_id(terminal_id))
     _TERMINAL_LABEL.set(normalize_terminal_label(label))
+    _DEVICE_ID.set(normalize_device_id(device_id))
+    _DEVICE_STATUS.set((device_status or "").strip().upper()[:20])
+    _DEVICE_REGISTER_CODE.set(normalize_terminal_id(device_register_code))
+    _TERMINAL_OVERRIDE.set(bool(override))
 
 
 def current_terminal_id() -> str:
@@ -45,3 +67,19 @@ def current_terminal_id() -> str:
 
 def current_terminal_label() -> str:
     return _TERMINAL_LABEL.get()
+
+
+def current_device_id() -> str:
+    return _DEVICE_ID.get()
+
+
+def current_device_status() -> str:
+    return _DEVICE_STATUS.get()
+
+
+def current_device_register_code() -> str:
+    return _DEVICE_REGISTER_CODE.get()
+
+
+def terminal_is_override() -> bool:
+    return _TERMINAL_OVERRIDE.get()

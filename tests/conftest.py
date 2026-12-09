@@ -102,6 +102,9 @@ def client_fixture(session: Session):
 
     app.dependency_overrides[get_session] = get_session_override
     app.dependency_overrides[get_current_actor] = get_actor_override
+    # 终端中间件会用独立 session 解析 pos_device；测试里必须指向测试库，
+    # 不能用生产 engine，也不能复用请求线程里的同一个 Session。
+    app.state.device_session_factory = lambda: Session(session.get_bind())
 
     client = TestClient(app)
     try:
@@ -111,6 +114,7 @@ def client_fixture(session: Session):
         # idle-in-transaction 留在连接池里，PG 下会卡住下一次 TRUNCATE 清场。
         client.close()
         app.dependency_overrides.clear()
+        app.state.device_session_factory = None
 
 
 # ────────────────────────── 并发测试专用 fixture ──────────────────────────
@@ -167,6 +171,7 @@ def concurrent_client_fixture(concurrent_engine):
 
     app.dependency_overrides[get_session] = _per_request_session
     app.dependency_overrides[get_current_actor] = _actor
+    app.state.device_session_factory = lambda: Session(concurrent_engine)
 
     client = TestClient(app)
     try:
@@ -174,6 +179,7 @@ def concurrent_client_fixture(concurrent_engine):
     finally:
         client.close()
         app.dependency_overrides.clear()
+        app.state.device_session_factory = None
 
 
 # ────────────────────────── 真鉴权 fixture ──────────────────────────
@@ -187,6 +193,7 @@ def real_auth_client_fixture(session):
 
     app.dependency_overrides[get_session] = get_session_override
     app.dependency_overrides.pop(get_current_actor, None)
+    app.state.device_session_factory = lambda: Session(session.get_bind())
 
     client = TestClient(app)
     try:
@@ -194,3 +201,4 @@ def real_auth_client_fixture(session):
     finally:
         client.close()
         app.dependency_overrides.clear()
+        app.state.device_session_factory = None

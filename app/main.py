@@ -46,6 +46,7 @@ from app.routers import (
     fiscal,
     parts,
     pos,
+    devices as devices_router,
     purchase_orders,
     quotations,
     reports,
@@ -220,13 +221,65 @@ if not API_DOCS_ENABLED:
 
 @app.middleware("http")
 async def bind_terminal_identity(request: Request, call_next):
-    """把 X-Terminal-Id 绑定到请求上下文，班次服务据此按终端隔离钱箱。"""
+    """把设备号/终端号绑定到请求上下文，班次服务据此按终端隔离钱箱。
+
+    设备解析要查 pos_device，但中间件不能依赖 FastAPI 的 get_session；
+    这里用 app.state.device_session_factory（测试会替换成测试库引擎）。
+    没有 X-Device-Id 的旧客户端完全不查库，继续走 X-Terminal-Id。
+    """
     from app import terminal as terminal_ctx
+    from app.services import devices as device_service
+    from app.database import engine
+    from sqlmodel import Session
+
+    raw_device = request.headers.get("x-device-id")
+    raw_terminal = request.headers.get("x-terminal-id")
+    raw_label = request.headers.get("x-terminal-label")
+    resolution = None
+    if raw_device:
+        factory = getattr(request.app.state, "device_session_factory", None)
+        try:
+            session = factory() if factory else Session(engine)
+            try:
+                resolution = device_service.resolve_identity(
+                    session,
+                    device_id=raw_device,
+                    terminal_id=raw_terminal,
+                    label=raw_label,
+                    install_id=request.headers.get("x-install-id"),
+                    terminal_override=request.headers.get("x-terminal-override") == "1",
+                )
+            finally:
+                session.close()
+        except Exception:
+            # 迁移未完成/临时数据库错误时退回旧终端头，不能把整站打成 500。
+            resolution = None
+
+    if resolution is None:
+        terminal_ctx.set_terminal(raw_terminal, raw_label)
+        return await call_next(request)
 
     terminal_ctx.set_terminal(
-        request.headers.get("x-terminal-id"),
-        request.headers.get("x-terminal-label"),
+        resolution["terminal_id"],
+        resolution["label"],
+        device_id=resolution["device_id"],
+        device_status=resolution["status"],
+        device_register_code=resolution["register_code"],
+        override=resolution["override"],
     )
+
+    path = request.url.path
+    allowed = path == "/api/pos/device/enroll" or path.startswith("/api/pos/devices")
+    if resolution["block_code"] and path.startswith("/api/pos/") and not allowed:
+        return JSONResponse(
+            status_code=403,
+            content={
+                "detail": {
+                    "code": resolution["block_code"],
+                    "message": device_service.block_message(resolution["status"]),
+                }
+            },
+        )
     return await call_next(request)
 
 
@@ -397,6 +450,7 @@ app.include_router(master_data_import.router)
 app.include_router(auth.router)
 app.include_router(audit_logs.router)
 app.include_router(purchase_orders.router)
+app.include_router(devices_router.router)
 app.include_router(pos.router)
 app.include_router(fiscal.router)
 app.include_router(settings.router)

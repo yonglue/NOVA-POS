@@ -22,14 +22,64 @@ export const AUTH_TOKEN_KEY = "tostiyk_token";
 // 后端跑在门店服务器上，无法从请求推断是哪台机器，所以由前端生成一次、
 // 存在 localStorage，之后每个请求都带上，钱箱按「终端 + 收银员」隔离。
 export const TERMINAL_ID_KEY = "novapos_terminal_id";
+// 服务端签发的设备号 + 安装实例值（只在本机生成一次）。
+// 设备号可以通过 URL 由桌面壳注入；安装实例值用于服务端指纹校验，
+// 只改 URL 里的 device_id 不能冒充另一台机器。
+export const DEVICE_ID_KEY = "novapos_device_id";
+export const INSTALL_ID_KEY = "novapos_install_id";
 
-const randomTerminalId = () => {
+const randomToken = (prefix = "") => {
   const rand =
     typeof crypto !== "undefined" && crypto.randomUUID
-      ? crypto.randomUUID().replace(/-/g, "").slice(0, 10)
-      : Math.random().toString(36).slice(2, 12);
-  return `caja-${rand}`;
+      ? crypto.randomUUID().replace(/-/g, "")
+      : Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return `${prefix}${rand}`;
 };
+
+export const getInstallId = () => {
+  try {
+    // 桌面壳可以把 device.json 里的安装实例值通过 URL 注入，
+    // 这样清浏览器缓存也不会变成一台新设备。
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = (params.get("install_id") || "").trim();
+    if (fromUrl) {
+      localStorage.setItem(INSTALL_ID_KEY, fromUrl);
+      return fromUrl;
+    }
+    const saved = localStorage.getItem(INSTALL_ID_KEY);
+    if (saved) return saved;
+    const created = randomToken("inst-");
+    localStorage.setItem(INSTALL_ID_KEY, created);
+    return created;
+  } catch (e) {
+    return "inst-fallback";
+  }
+};
+
+export const getTerminalOverride = () => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return !!(params.get("t") || "").trim() || !!(params.get("caja") || "").trim();
+  } catch (e) {
+    return false;
+  }
+};
+
+export const getDeviceId = () => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = (params.get("device_id") || params.get("device") || "").trim();
+    if (fromUrl) {
+      localStorage.setItem(DEVICE_ID_KEY, fromUrl);
+      return fromUrl;
+    }
+    return localStorage.getItem(DEVICE_ID_KEY) || "";
+  } catch (e) {
+    return "";
+  }
+};
+
+const randomTerminalId = () => randomToken("caja-").slice(0, 15);
 
 export const getTerminalId = () => {
   try {
@@ -258,6 +308,12 @@ export const apiFetch = async (url, options = {}) => {
     "Accept-Language": getLanguage(),
     // 钱箱按终端隔离：告诉后端这台机器是哪台收银机
     "X-Terminal-Id": getTerminalId(),
+    // 只有 URL 显式带 ?t= 才算“临时覆盖”；localStorage 里的旧终端号
+    // 不能覆盖设备绑定，否则绑定到 caja1 的机器会被随机号带走。
+    "X-Terminal-Override": getTerminalOverride() ? "1" : "",
+    // 设备身份：设备号由服务端签发，安装实例值用于指纹校验
+    "X-Device-Id": getDeviceId(),
+    "X-Install-Id": getInstallId(),
     ...(options.headers || {}),
   };
 

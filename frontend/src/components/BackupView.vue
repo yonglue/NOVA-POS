@@ -465,6 +465,10 @@
     </div>
 
     <!-- ==================== TERMINAL FISCAL ==================== -->
+    <DeviceManagerView
+      v-if="activeTab === 'dispositivos' && canSettings"
+    />
+
     <div v-if="activeTab === 'fiscal_terminal' && canSettings" class="space-y-6">
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
         <!-- 左栏：操作 + 终端列表（同宽） -->
@@ -1294,6 +1298,7 @@ import { useFiscalMode } from "../composables/useFiscalMode";
 import { usePrintAgent } from "../composables/usePrintAgent";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import UsersView from "./UsersView.vue";
+import DeviceManagerView from "./DeviceManagerView.vue";
 
 const props = defineProps({
   initialTab: { type: String, default: "" },
@@ -1344,6 +1349,11 @@ const tabs = computed(() =>
       key: "exportar",
       label: localize("Exportación"),
       visible: canSettings || canDb,
+    },
+    {
+      key: "dispositivos",
+      label: localize("Dispositivos"),
+      visible: canSettings,
     },
     {
       key: "fiscal_terminal",
