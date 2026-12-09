@@ -12,7 +12,7 @@ import PosMoneyInput from './PosMoneyInput.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { Banknote, CreditCard, Fingerprint, Smartphone, Wallet, X } from 'lucide-vue-next';
 import { apiFetch, readApiError } from '../../utils/api';
-import { pickPrice } from '../../utils/pricing';
+import { normalizeTier, pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney, toMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
@@ -460,7 +460,8 @@ const addWholesaleProduct = (part, scanCode = '') => {
         : Math.max(1, Number(existing.packaging_qty) || 1);
     existing.base_quantity = existing.quantity * unitsPerLine;
     selectedIndex.value = existingIndex;
-  } else {    const basePrice = pickPrice(part, 'Mayorista');
+  } else {
+    const basePrice = pickPrice(part, clientPriceTier.value);
     const packagingQty = packagingQtyFor(part);
     cartItems.value.push({
       id: part.id,
@@ -469,6 +470,9 @@ const addWholesaleProduct = (part, scanCode = '') => {
       brand: part.brand || 'GENERAL',
       price: basePrice,
       base_price: basePrice,
+      // Mayor 默认 Normal；选客户后全单重算到客户档位。
+      price_tier: clientPriceTier.value,
+      tier_manual: false,
       packaging_price: basePrice * packagingQty,
       cost_price: part.cost_price || 0,
       image_url: part.image_url || '',
@@ -506,6 +510,32 @@ const clientsSource = computed(() =>
 );
 const clientPickerVisible = ref(false);
 const client = ref(null);
+const clientPriceTier = computed(() =>
+  normalizeTier(client.value?.client_type || 'Normal'),
+);
+
+// 选客户 / 清客户后整单重算：Mayor 默认 Normal，客户有档位就跟客户档位。
+// 手选过 Tarifa 的行保留手选值，避免改客户时把收银员刚选的档位冲掉。
+const repriceCartForClient = () => {
+  const tier = clientPriceTier.value;
+  (cartItems.value || []).forEach((item) => {
+    const part = props.partsList.find(
+      (candidate) =>
+        candidate.oem === item.oem &&
+        (candidate.brand || 'GENERAL') === (item.brand || 'GENERAL'),
+    );
+    if (!part) return;
+    const nextTier = item.tier_manual ? normalizeTier(item.price_tier) : tier;
+    const basePrice = pickPrice(part, nextTier);
+    const packagingQty = packagingQtyFor(part);
+    item.price_tier = nextTier;
+    item.base_price = basePrice;
+    item.packaging_qty = packagingQty;
+    item.packaging_price = basePrice * packagingQty;
+    item.price =
+      (item.unit_code || 'base') === 'base' ? basePrice : item.packaging_price;
+  });
+};
 
 const openClientPicker = () => {
   clientPickerVisible.value = true;
@@ -514,6 +544,7 @@ const openClientPicker = () => {
 const selectClient = (c) => {
   client.value = c;
   clientPickerVisible.value = false;
+  repriceCartForClient();
 };
 
 // 新建客户由父级统一走 /api/clients，建好后回填并立即选中，避免 Mayor 再手动找。
@@ -523,6 +554,7 @@ const addNewClient = (created) => {
   if (!exists) ownClients.value = [created, ...ownClients.value];
   client.value = created;
   clientPickerVisible.value = false;
+  repriceCartForClient();
   toastNotify(localize("Cliente creado y seleccionado"));
 };
 
@@ -530,6 +562,7 @@ defineExpose({ addNewClient });
 
 const clearClient = () => {
   client.value = null;
+  repriceCartForClient();
 };
 
 const editClientVisible = ref(false);
@@ -891,6 +924,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         quantity: r.quantity,
         price: r.price,
         unit_code: r.unit_code || 'base',
+        price_tier: r.price_tier || clientPriceTier.value,
         ...(r.base_quantity ? { base_quantity: Number(r.base_quantity) } : {}),
       })),
     };
@@ -1061,7 +1095,8 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
           :bcvRate="payRate"
           :cartItems="cartItems"
           :partsList="partsList"
-          :clientType="'Mayorista'"
+          :clientType="clientPriceTier"
+          :force-wholesale="true"
           :selectedCartIndex="selectedIndex"
           :showDiscount="true"
           @update-cart="handleUpdateCart"

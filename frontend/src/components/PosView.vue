@@ -131,7 +131,7 @@
           ref="cartTableRef"
           :cartItems="cartItems"
           :partsList="partsList"
-          :clientType="selectedClientDetails?.client_type || 'Normal'"
+          :clientType="'Normal'"
           :bcvRate="bcvRate"
           :discountPercent="effectiveDiscountPercent"
           :selectedCartIndex="selectedCartIndex"
@@ -689,7 +689,7 @@
 
 <script setup>
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils";
-import { normalizeTier, pickPrice } from "../utils/pricing";
+import { pickPrice } from "../utils/pricing";
 import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty, roundQty } from "../utils/quantity";
 import AppButton from "./ui/AppButton.vue";
@@ -1004,10 +1004,9 @@ const selectedClientDetails = computed(() => {
     list?.find((c) => String(c.id) === String(quoteClientId.value)) || null
   );
 });
-// Detal = Normal：价格和 Tarifa 都锁死，避免零售单被手改价。
-const isRetailSale = computed(
-  () => normalizeTier(selectedClientDetails.value?.client_type || "Normal") === "Normal",
-);
+// Detal / Facturación = Normal：价格和 Tarifa 都锁死，客户档位不参与。
+// 只有 Mayor（WholesaleOrderView）才按客户档位取价。
+const isRetailSale = computed(() => true);
 
 const canEditDiscount = computed(() => hasPermission("pos:discount"));
 const canEditClients = computed(
@@ -1039,10 +1038,9 @@ const manualPriceLines = computed(() =>
     .filter(Boolean),
 );
 const discountOverride = ref(null);
-const clientDiscountPercent = computed(() => {
-  const pct = Number(selectedClientDetails.value?.discount_percent || 0);
-  return Math.min(100, Math.max(0, pct));
-});
+// Detal / Facturación 默认 0 折扣；只有授权岗位可以手动加临时折扣。
+// 客户档案里的 discount_percent 不再自动带入这两个收银台。
+const clientDiscountPercent = computed(() => 0);
 const effectiveDiscountPercent = computed(() =>
   discountOverride.value == null
     ? clientDiscountPercent.value
@@ -1480,21 +1478,23 @@ const openClientSearchModal = async () => {
   }
 };
 
-const repriceCartForClient = (clientType) => {
+const repriceCartForClient = () => {
   (props.cartItems || []).forEach((item) => {
+    // 先锁定 Normal：即使商品已归档、partsList 里找不到，也不能把旧 Mayor 档位带进 Detal。
+    item.price_tier = "Normal";
+    item.tier_manual = false;
     const part = props.partsList?.find(
       (candidate) =>
         candidate.oem === item.oem &&
         (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
     );
-    if (!part) return;
-    // 手选过档位的行保持原档，只对跟随客户类型的行重定价
-    const tier = item.tier_manual
-      ? item.price_tier
-      : normalizeTier(clientType);
-    const basePrice = pickPrice(part, tier);
+    if (!part) {
+      item.base_price = Number(item.base_price) || 0;
+      return;
+    }
+    // Detal / Facturación 始终用 Normal；客户档位只在 Mayor 生效。
+    const basePrice = pickPrice(part, "Normal");
     const packagingQty = packagingQtyFor(part);
-    item.price_tier = tier;
     item.base_price = basePrice;
     item.packaging_qty = packagingQty;
     item.packaging_price = basePrice * packagingQty;
@@ -1953,7 +1953,7 @@ const selectAndAddToCart = (part, options = {}) => {
         : Math.max(1, Number(existing.packaging_qty) || 1);
     existing.base_quantity = existing.quantity * unitsPerLine;
   } else {
-    const basePrice = pickPrice(part, selectedClientDetails.value?.client_type);
+    const basePrice = pickPrice(part, "Normal");
     const packagingQty = packagingQtyFor(part);
     props.cartItems.push({
       id: part.id,
@@ -1962,8 +1962,8 @@ const selectAndAddToCart = (part, options = {}) => {
       brand: part.brand || "GENERAL",
       price: basePrice,
       base_price: basePrice,
-      // 行级价格档：默认跟随客户类型，收银可在明细里手改
-      price_tier: normalizeTier(selectedClientDetails.value?.client_type),
+      // Detal / Facturación 固定 Normal，不跟随客户档位。
+      price_tier: "Normal",
       tier_manual: false,
       // 整箱价 = 当前客户等级的基础单价 × 换算率；mayorista_price 是单价，不能直接当箱价
       packaging_price: basePrice * packagingQty,
@@ -2046,11 +2046,9 @@ const updateCartUnit = (index, unitCode) => {
   );
 
   if (part) {
-    // 切换单位时按当前价格档重新取基础价，再乘换算率得到箱价
-    item.base_price = pickPrice(
-      part,
-      item.price_tier || selectedClientDetails.value?.client_type,
-    );
+    // Detal / Facturación 固定 Normal，切单位也只用零售价。
+    item.price_tier = "Normal";
+    item.base_price = pickPrice(part, "Normal");
     item.packaging_qty = packagingQtyFor(part);
     item.base_unit = part.base_unit || "个";
     item.packaging_unit = part.packaging_unit || "箱";
@@ -2216,6 +2214,9 @@ const executeRecallOrder = (order) => {
       };
     });
     props.cartItems.splice(0, props.cartItems.length, ...parsedItems);
+    // 旧挂单可能保存了 Mayor 档位的 price_tier；Detal / Facturación 取回后必须按 Normal 重算，
+    // 否则前端显示旧价、后端按零售价，结算时会莫名触发价格审批。
+    repriceCartForClient();
     const matchedClient = props.clientsList?.find(
       (c) => c.name === order.client_name,
     );

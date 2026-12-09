@@ -65,14 +65,14 @@ test.describe('库存历史合并视图', () => {
     expect(backText).toBe(beforeText)
   })
 
-  test('Configuración 集中三个库存主数据页', async ({ page }) => {
+  test('Configuración 只留两个主数据页；Ajustes de precios 是一级 tab', async ({ page }) => {
     await page.locator('[data-testid="product-inventory-tab-configuracion"]').click()
 
     await expect(page.locator('[data-testid="inventory-config-tab-categories"]')).toBeVisible()
     await expect(page.locator('[data-testid="inventory-config-tab-units"]')).toBeVisible()
-    await expect(page.locator('[data-testid="inventory-config-tab-price-adjust"]')).toBeVisible()
+    await expect(page.locator('[data-testid="inventory-config-tab-price-adjust"]')).toHaveCount(0)
 
-    await page.locator('[data-testid="inventory-config-tab-price-adjust"]').click()
+    await page.locator('[data-testid="product-inventory-tab-price-adjust"]').click()
     await expect(page.getByText('Modificar Selección')).toBeVisible()
   })
 

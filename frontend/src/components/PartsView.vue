@@ -41,16 +41,61 @@
       </div>
 
       <!-- 右侧：操作按钮 -->
-      <div class="flex items-center gap-2 shrink-0">
-        <AppButton
-          v-if="selectedIds.length > 0"
-          variant="secondary"
-          size="md"
-          :icon="Tag"
-          @click="openBatchLabelPrinter"
-        >
-          {{ $tv("Etiquetas") }} ({{ selectedIds.length }})
-        </AppButton>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div ref="labelMenuRef" class="relative">
+          <AppButton
+            variant="secondary"
+            size="md"
+            :icon="Tag"
+            data-testid="parts-label-menu"
+            @click="labelMenuOpen = !labelMenuOpen"
+          >
+            {{ $tv("Etiquetas") }}<template v-if="selectedIds.length"> ({{ selectedIds.length }})</template>
+          </AppButton>
+          <div
+            v-if="labelMenuOpen"
+            class="absolute right-0 z-30 mt-2 w-72 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-xl"
+          >
+            <button
+              type="button"
+              data-testid="parts-label-select-all"
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="!filteredParts.length"
+              @click="selectAllFiltered"
+            >
+              <span>{{ $tv("Seleccionar todo") }}</span>
+              <span class="font-mono text-xs text-muted">{{ filteredParts.length }}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="parts-label-selected"
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="!selectedLabelParts.length"
+              @click="openBatchLabelPrinter"
+            >
+              <span>{{ $tv("Seleccionados") }}</span>
+              <span class="font-mono text-xs text-muted">{{ selectedIds.length }}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="parts-label-filtered"
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="!filteredParts.length"
+              @click="openFilteredLabelPrinter"
+            >
+              <span>{{ $tv("Filtrados") }}</span>
+              <span class="font-mono text-xs text-muted">{{ filteredParts.length }}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="parts-label-list"
+              class="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-raised"
+              @click="openLabelListModal"
+            >
+              {{ $tv("Por lista / Excel") }}
+            </button>
+          </div>
+        </div>
 
         <AppButton
           v-if="selectedIds.length > 0"
@@ -441,6 +486,11 @@
 
     <!-- 打印标签弹窗 -->
     <PartLabelModal ref="labelModalRef" />
+    <LabelListModal
+      v-model:visible="labelListVisible"
+      :parts-list="partsList"
+      @print="handleLabelListPrint"
+    />
   </div>
 </template>
 
@@ -456,6 +506,7 @@ import { compressImage } from "../utils/image";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 
 import PartLabelModal from "./parts/PartLabelModal.vue";
+import LabelListModal from "./parts/LabelListModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
 import PartEditForm from "./parts/PartEditForm.vue";
 import InitialStockCorrectionModal from "./parts/InitialStockCorrectionModal.vue";
@@ -681,13 +732,40 @@ watch([() => props.searchQuery, () => props.selectedBrand, selectedCategory], ()
 const detailDrawerVisible = ref(false);
 const drawerMode = ref("read");
 const labelModalRef = ref(null);
+const labelMenuRef = ref(null);
+const labelMenuOpen = ref(false);
+const labelListVisible = ref(false);
 const openLabelPrinter = (part, options = {}) => labelModalRef.value?.open(part, options);
 const selectedLabelParts = computed(() =>
   filteredParts.value.filter((part) => selectedIds.value.includes(part.id)),
 );
 const openBatchLabelPrinter = () => {
+  labelMenuOpen.value = false;
   if (!selectedLabelParts.value.length) return;
   labelModalRef.value?.open(selectedLabelParts.value, { mode: "thermal" });
+};
+const openFilteredLabelPrinter = () => {
+  labelMenuOpen.value = false;
+  if (!filteredParts.value.length) return;
+  labelModalRef.value?.open(filteredParts.value, { mode: "thermal" });
+};
+const openLabelListModal = () => {
+  labelMenuOpen.value = false;
+  labelListVisible.value = true;
+};
+const selectAllFiltered = () => {
+  selectedIds.value = filteredParts.value.map((part) => part.id);
+  labelMenuOpen.value = false;
+};
+const handleLabelListPrint = (parts) => {
+  labelListVisible.value = false;
+  if (parts.length) labelModalRef.value?.open(parts, { mode: "thermal" });
+};
+const closeLabelMenuOnOutside = (event) => {
+  if (!labelMenuOpen.value) return;
+  if (labelMenuRef.value && !labelMenuRef.value.contains(event.target)) {
+    labelMenuOpen.value = false;
+  }
 };
 const isDirty = ref(false);
 const pendingAction = ref(null);
@@ -1191,9 +1269,11 @@ const handleKeydown = (e) => {
 onMounted(() => {
   fetchManagedData();
   window.addEventListener("keydown", handleKeydown);
+  document.addEventListener("click", closeLabelMenuOnOutside);
 });
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
+  document.removeEventListener("click", closeLabelMenuOnOutside);
 });
 </script>

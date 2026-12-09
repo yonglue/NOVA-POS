@@ -105,6 +105,69 @@ test('挂单池纯键盘：↑↓ 选行、Enter 取回', async ({ page }) => {
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
 })
 
+test('Detal 取回旧 Mayor 档挂单后按 Normal 重算', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-pos"]').click()
+
+  // 清掉本测试库遗留的 Detal 挂单，避免干扰取回目标。
+  await page.evaluate(async () => {
+    const token = localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || ''
+    const res = await fetch('/api/held-orders?sale_mode=detal', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const rows = await res.json().catch(() => [])
+    for (const row of Array.isArray(rows) ? rows : []) {
+      await fetch(`/api/held-orders/${row.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    }
+  })
+
+  // 模拟旧版本挂单：Detal 池里存着 Mayor 1 的价格档和 6 美元旧价。
+  const holdNo = await page.evaluate(async () => {
+    const token = localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || ''
+    const res = await fetch('/api/held-orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        client_name: 'Cliente General',
+        payment_method: 'Cash_USD',
+        sale_mode: 'detal',
+        items: [
+          {
+            oem: 'TK-12345',
+            name: 'TEST PART',
+            brand: 'GENERAL',
+            quantity: 1,
+            price: 6,
+            price_tier: 'Mayor 1',
+          },
+        ],
+      }),
+    })
+    const data = await res.json()
+    return data.held_order.hold_no
+  })
+
+  await page.locator('[data-testid="pos-recall-btn"]').click()
+  await expect(page.getByRole('heading', { name: /Ventas pendientes \(\d+\)/ })).toBeVisible()
+  const card = page
+    .getByText(holdNo)
+    .locator('xpath=ancestor::div[contains(@class,"rounded-xl")]')
+    .first()
+  await card.getByRole('button', { name: 'Recuperar' }).click()
+
+  const row = page.locator('[data-testid="cart-table"] tbody tr').first()
+  await expect(row).toContainText(FIXTURE_OEM)
+  await expect(row).toContainText('77,00')
+  await expect(row).not.toContainText('6,00')
+  await expect(row.locator('input[step="0.01"]')).toHaveCount(0)
+})
+
 test('点 Pendientes 只打开列表，不会挂单', async ({ page }) => {
   await openPosWithOneLine(page)
   await page.locator('[data-testid="pos-recall-btn"]').click()

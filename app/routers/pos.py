@@ -219,6 +219,14 @@ def create_pos_order(
     if cached is not None:
         return cached
 
+    # 税票必须按零售 Normal 计价：document_kind 是比 sale_mode 更硬的口径，
+    # 即使旧客户端/接口把 sale_mode 传成 mayor，也不能让税票走批发档位和客户折扣。
+    sale_mode = (
+        "detal"
+        if payload.document_kind == DOCUMENT_KIND_FISCAL
+        else payload.sale_mode
+    )
+
     # 税控口径 v5：Detal / Mayor 只是内部销售，不再因 fiscal_mode_enabled 被拦截；
     # 税控票只在 Facturación（document_kind=FISCAL_INVOICE）出。
     try:
@@ -241,7 +249,10 @@ def create_pos_order(
 
         # 2.1 客户折扣：档案折扣为默认，临时覆盖仅授权岗位可用。
         discount_percent = pos_checkout.resolve_discount_percent(
-            actor, client, payload.discount_override_percent
+            actor,
+            client,
+            payload.discount_override_percent,
+            sale_mode=sale_mode,
         )
 
         # 2.2 手工改价：以服务端目录价为唯一真相，整单一次管理员确认。
@@ -253,7 +264,7 @@ def create_pos_order(
                 client_type,
                 payload.price_override_pin,
                 payload.price_override_reason,
-                payload.sale_mode,
+                sale_mode,
             )
         )
 
@@ -276,7 +287,7 @@ def create_pos_order(
                 actor.username,
                 discount_percent=discount_percent,
                 client_type=client_type,
-                sale_mode=payload.sale_mode,
+                sale_mode=sale_mode,
                 price_approver=manual_price_approver,
                 price_override_reason=manual_price_reason,
             )
@@ -398,18 +409,14 @@ def create_pos_order(
 
         # 6. 销售模式门禁：零售 Detal 不允许任何未结清余额；
         #    批发 Mayor 才能挂账，且必须有客户账期，避免绕过前端直接造欠条。
-        sale_mode = payload.sale_mode
         terms_days = payload.payment_terms_days
         if terms_days is None and client and client.payment_terms:
             terms_days = int(client.payment_terms)
 
-        if sale_mode == "detal" and debt_amount > Decimal("0.009"):
-            raise HTTPException(
-                status_code=400,
-                detail=t("POS_DETAL_PAYMENT_REQUIRED"),
-            )
         # 业务口径：税控正单必须全额收清。挂账部分留在内部单/待开票队列，
         # 客户还清后再补开；否则钱没到账票已开，IVA 等于店里先垫。
+        # 注意：税票已强制 sale_mode=detal，所以这条必须排在 Detal 未结清之前，
+        # 否则只会返回通用的 POS_DETAL_PAYMENT_REQUIRED，丢掉税票专属错误码。
         if payload.document_kind == DOCUMENT_KIND_FISCAL and debt_amount > Decimal("0.009"):
             raise HTTPException(
                 status_code=400,
@@ -421,6 +428,12 @@ def create_pos_order(
                         "cuando el saldo esté cobrado."
                     ),
                 },
+            )
+        # 零售 Detal 不允许任何未结清余额；批发 Mayor 才能挂账。
+        if sale_mode == "detal" and debt_amount > Decimal("0.009"):
+            raise HTTPException(
+                status_code=400,
+                detail=t("POS_DETAL_PAYMENT_REQUIRED"),
             )
         if sale_mode == "mayor" and debt_amount > Decimal("0.009"):
             if client is None:
@@ -460,7 +473,7 @@ def create_pos_order(
         # 关账会先把班次置 CLOSING；这里复检一次，别把单挂到已关的班次上。
         shift = shifts.current_shift_for_sale(session, actor.username)
         order_no = make_order_no(
-            payload.sale_mode,
+            sale_mode,
             payload.sales_channel,
             payload.document_kind == DOCUMENT_KIND_FISCAL,
         )

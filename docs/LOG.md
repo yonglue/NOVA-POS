@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-08
+最后核对：2026-12-09
 
 ## 当前版本
 - 后端 `4.12.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -9,6 +9,14 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-09 · 4.12.3 P1 收银价格口径、税票边界与批量标签闭环
+
+- **挂单取回不再带回旧档位**：`PosView.repriceCartForClient()` 先把每行强制为 `Normal`、清掉 `tier_manual`，再按商品重算；`executeRecallOrder()` 在恢复购物车后调用它。旧挂单即使存了 `Mayor 1` 和旧价，Detal/Facturación 取回也按零售价显示，避免结算时才触发手工改价审批。
+- **税票是比 `sale_mode` 更硬的口径**：`create_pos_order()` 对 `FISCAL_INVOICE` 强制局部 `sale_mode="detal"`，折扣、手工改价校验、明细快照、订单头、单号和渠道全部走零售口径；同时把 `FISCAL_CREDIT_NOT_ALLOWED` 门禁排到 Detal 未结清门禁之前，保留税票专属错误码。
+- **批量标签真正吃 Excel/CSV**：后端新增 `POST /api/parts/labels/parse`，支持 `.xlsx/.xlsm` 与 CSV，表头别名兼容 OEM/Código/Cantidad/Marca，无表头按前三列，限制 2MB/2000 行并逐行返回错误；前端 `LabelListModal` 增加文件上传、回填、错误列表，并按 OEM 建索引区分唯一匹配、歧义（同 OEM 多商品）和未找到，支持品牌列消歧。
+- **验证**：后端全量 `1036 passed / 11 skipped`（排除依赖 BCV 联网的 `test_bcv_rate_history`）；主 Playwright `100 passed`，独立报表套件 `4 passed`，独立 smoke 套件 `10 passed`；前端 `npm run build`、`ui:check`、`i18n:check`、`git diff --check` 通过。
+- **未提交**：本轮改动仍在 working tree，未 commit / push / 开 PR。
 
 ### 2026-12-08 · 4.12.3 清单收口：整单作废、去手动刷新、屏幕字号、删除商品条码
 
