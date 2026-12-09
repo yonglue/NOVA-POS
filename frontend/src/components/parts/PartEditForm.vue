@@ -185,6 +185,14 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         </div>
         <div class="col-span-2">
           <BaseInput
+            v-model="part.internal_code"
+            data-testid="part-input-internal-code"
+            :label="$tv('Código interno (opcional)')"
+            placeholder="NOVA-0001"
+          />
+        </div>
+        <div class="col-span-2">
+          <BaseInput
             v-model="part.name"
             :label="$tv('Descripción *')"
             :placeholder="$tv('Nombre del producto...')"
@@ -277,6 +285,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           :placeholder="$tv('Usa precio de lista')"
         />
       </div>
+      <p class="text-[11px] text-muted mt-2">{{ $tv('Todos los precios incluyen IVA.') }}</p>
       <p v-if="belowCostTiers.length" class="text-[11px] text-danger mt-2">
         {{ $tv('Precio por debajo del costo') }}:
         {{ belowCostTiers.map((tier) => $tv(tier)).join(' / ') }}

@@ -33,6 +33,7 @@ def normalize_lang(lang: str | None) -> str:
 SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
     "parts": [
         ("oem", "Código", "编码", "Code", "code", 20),
+        ("internal_code", "Código interno", "内部编码", "Internal Code", "code", 18),
         ("name", "Nombre", "商品名称", "Name", "text", 32),
         ("brand", "Marca", "品牌", "Brand", "text", 16),
         ("category", "Categoría", "分类", "Category", "text", 16),

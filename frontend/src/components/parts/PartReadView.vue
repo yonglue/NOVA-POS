@@ -1,9 +1,10 @@
 <script setup>
+import { computed } from "vue";
 import { useI18n } from "../../composables/useI18n";
 import { apiUrl } from "../../utils/api";
 import { formatMoney } from "../../utils/money";
 
-defineProps({
+const props = defineProps({
   part: { type: Object, required: true },
   showCost: { type: Boolean, default: false },
   showProfit: { type: Boolean, default: false },
@@ -12,6 +13,14 @@ defineProps({
 
 const emit = defineEmits(["open-gallery", "correct-initial-stock"]);
 const { t } = useI18n();
+
+// 价格口径：POS 结账按 line_total / (1 + tax_rate) 倒算税基，
+// 所以商品主档里的售价是含税价。这里只负责把口径明确显示出来。
+const taxPct = computed(() => {
+  const raw = Number(props.part?.tax_rate ?? 0.16);
+  if (!Number.isFinite(raw) || raw < 0) return 16;
+  return Math.round((raw > 1 ? raw : raw * 100) * 100) / 100;
+});
 
 // 单位防乱码与兜底
 const normalizeUnit = (unit) => {
@@ -38,8 +47,14 @@ const parseImages = (imageUrlStr) => {
     <!-- 商品主标题 -->
     <div>
       <h2 class="text-2xl font-black text-primary leading-tight">{{ part.name }}</h2>
-      <div class="flex items-center gap-2 mt-2">
+      <div class="flex flex-wrap items-center gap-2 mt-2">
         <span class="font-mono text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md">{{ part.oem }}</span>
+        <span
+          v-if="part.internal_code"
+          class="font-mono text-[10px] font-bold text-secondary bg-surface-muted border border-line px-2 py-1 rounded-md"
+        >
+          {{ $tv("Código interno") }}: {{ part.internal_code }}
+        </span>
         <span v-if="part.brand" class="text-xs font-bold text-muted uppercase tracking-wider">{{ part.brand }}</span>
         <span v-if="part.category" class="text-xs text-muted">| {{ part.category }}</span>
       </div>
@@ -50,6 +65,9 @@ const parseImages = (imageUrlStr) => {
       <div class="bg-accent/5 border border-accent/20 p-5 rounded-2xl">
         <p class="text-xs font-bold text-accent uppercase tracking-widest mb-1">{{ $tv("Precio Venta") }}</p>
         <p class="text-3xl font-black text-accent font-mono">{{ formatMoney(part.price) }}</p>
+        <p class="text-[10px] font-bold text-accent/80 mt-1">
+          {{ taxPct > 0 ? $tv("IVA incluido") : $tv("Exento de IVA") }}<span v-if="taxPct > 0"> ({{ taxPct }}%)</span>
+        </p>
       </div>
       <div class="bg-surface-raised border border-line p-5 rounded-2xl shadow-xs">
         <p class="text-xs font-bold text-muted uppercase tracking-widest mb-1">{{ $tv("Stock Actual") }}</p>

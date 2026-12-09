@@ -36,7 +36,7 @@ def test_template_keeps_first_nine_columns_and_appends_new_ones(client):
         "IVA (%)", "Unidad Base", "Unidad de Empaque",
         "Unidades por empaque", "Punto de reposición", "Stock máximo",
         "Precio Mayor 1 (USD)", "Precio Mayor 2 (USD)", "Precio Mayor 3 (USD)",
-        "Activo",
+        "Activo", "Código interno",
     ]
 
 

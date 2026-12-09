@@ -73,6 +73,10 @@ class Product(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     oem: str = Field(index=True)
+    # P2：内部编码与供应商 OEM 分离；OEM 继续做主业务键和外部对接。
+    internal_code: Optional[str] = Field(
+        default=None, max_length=64, index=True, unique=True
+    )
     name: str
     brand: str = Field(default="GENERAL")
     category: str = Field(default="General")
@@ -109,7 +113,12 @@ def _refresh_product_search_words(session, flush_context, instances):
     for obj in list(session.new) + list(session.dirty):
         if isinstance(obj, Product):
             obj.search_words = product_search_words(
-                obj.oem, obj.name, obj.brand, obj.category, obj.cross_references
+                obj.oem,
+                obj.name,
+                obj.brand,
+                obj.category,
+                obj.cross_references,
+                obj.internal_code,
             )
         elif isinstance(obj, Client):
             obj.search_words = client_search_words(

@@ -149,6 +149,7 @@
         <!-- OEM -->
         <template #cell-oem="{ row }">
           <span class="font-mono font-bold text-primary">{{ row.oem }}</span>
+          <span v-if="row.internal_code" class="block font-mono text-[10px] text-muted">{{ row.internal_code }}</span>
         </template>
 
         <!-- 名称 -->
@@ -677,7 +678,7 @@ const unsavedModalVisible = ref(false);
 let initFlag = false;
 
 const defaultPart = {
-  id: null, oem: "", name: "", brand: "", category: "General",
+  id: null, oem: "", internal_code: "", name: "", brand: "", category: "General",
   stock: 0, price: 0, cost_price: 0, mayorista_price: 0, taller_price: 0, mayor3_price: 0,
   tax_rate: 0.16, bin_location: "", cross_references: "",
   min_stock: 0, max_stock: 9999,
@@ -1085,6 +1086,7 @@ const savePart = async () => {
     const isCreate = drawerMode.value === "create";
     const payload = {
       oem: editingPart.value.oem,
+      internal_code: String(editingPart.value.internal_code || "").trim(),
       name: editingPart.value.name,
       brand: editingPart.value.brand || "GENERAL",
       category: editingPart.value.category || "General",

@@ -41,7 +41,12 @@ def _row_words(product: Product) -> list[str]:
     # 兜底：历史数据尚未回填时按字段现算，保证结果不丢
     return split_words(
         build_search_words(
-            product.oem, product.name, product.brand, product.category, product.cross_references
+            product.oem,
+            product.internal_code,
+            product.name,
+            product.brand,
+            product.category,
+            product.cross_references,
         )
     )
 
@@ -68,6 +73,8 @@ def _score(
     key = " ".join(words)
     score = 0.0
     if query_compact and query_compact == compact(product.oem):
+        score += 40.0
+    if query_compact and product.internal_code and query_compact == compact(product.internal_code):
         score += 40.0
     if phrase and f" {phrase} " in f" {key} ":
         score += 10.0

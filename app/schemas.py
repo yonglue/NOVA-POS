@@ -397,6 +397,7 @@ class PartCreate(BaseModel):
 
     """POST /api/parts/json 的入参。"""
     oem: str
+    internal_code: Optional[str] = Field(default=None, max_length=64)
     name: str
     brand: str
     category: str
@@ -419,6 +420,7 @@ class PartUpdate(BaseModel):
     * taller_price / mayorista_price：不传 = 保持原值
     """
     oem: str
+    internal_code: Optional[str] = Field(default=None, max_length=64)
     name: str
     brand: str
     category: str

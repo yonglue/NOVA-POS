@@ -620,6 +620,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '编码 {oem} + 品牌 {brand} 的商品已存在，请直接编辑',
         "en": 'Product code {oem} + brand {brand} already exists, edit it directly',
     },
+    'PART_INTERNAL_CODE_EXISTS': {
+        "es": 'El código interno {code} ya está en uso, elija otro',
+        "zh": '内部编码 {code} 已被使用，请换一个',
+        "en": 'Internal code {code} is already in use, choose another',
+    },
     'PO_OEM_BRAND_CONFLICT': {
         "es": 'El Código {oem} ya existe con otra marca ({existing}), la marca de esta orden es {brand}; confirme la marca antes de recibir o cree el producto manualmente',
         "zh": '编码 {oem} 已存在其他品牌 ({existing})，本单品牌为 {brand}；请确认品牌后再收货，或先手工建商品',
