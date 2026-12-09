@@ -140,7 +140,7 @@
         </div>
 
         <div class="grid gap-3 text-sm sm:grid-cols-2">
-          <p><span class="text-muted">{{ $tv("Fecha") }}:</span> <strong class="font-mono text-primary">{{ currentRow.timestamp || "—" }}</strong></p>
+          <p><span class="text-muted">{{ $tv("Fecha") }}:</span> <strong class="font-mono text-primary">{{ formatStamp(currentRow.timestamp) }}</strong></p>
           <p><span class="text-muted">{{ $tv("Operador") }}:</span> <strong class="text-primary">{{ currentRow.operator || "—" }}</strong></p>
           <p>
             <span class="text-muted">{{ $tv("Cantidad") }}:</span>
@@ -318,10 +318,26 @@ const historyColumns = computed(() => {
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)) || 1);
 
+const VE_TIME_ZONE = "America/Caracas";
 const formatStamp = (value) => {
   if (!value) return "—";
-  // 后端给的是 YYYY-MM-DD HH:MM:SS（UTC 落库）；只展示到分钟，避免误读秒级差异
-  return value.slice(0, 16);
+  // 后端给的是 UTC naive 时间；委内瑞拉营业日按 America/Caracas 展示。
+  const raw = String(value).trim();
+  const iso = raw.includes("T") ? raw : raw.replace(" ", "T");
+  const hasZone = /Z$|[+-]\d{2}:?\d{2}$/.test(iso);
+  const parsed = new Date(hasZone ? iso : `${iso}Z`);
+  if (Number.isNaN(parsed.getTime())) return raw.slice(0, 16);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: VE_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(parsed);
+  const pick = (type) => parts.find((part) => part.type === type)?.value || "";
+  return `${pick("year")}-${pick("month")}-${pick("day")} ${pick("hour")}:${pick("minute")}`;
 };
 
 const fetchRows = async () => {

@@ -26,6 +26,12 @@ from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.internal_codes import allocate_internal_code
 from app.services.inventory_kind import KIND_GROUPS
+from app.services.inventory_time import (
+    parse_ve_date,
+    utc_to_ve_naive,
+    ve_day_end_utc,
+    ve_day_start_utc,
+)
 from app.services.search import search_clauses
 
 router = APIRouter(tags=["导入导出"])
@@ -162,10 +168,24 @@ def export_transactions_excel(
         clean_cust = func.upper(func.replace(func.replace(InventoryTransaction.customer_or_supplier, "-", ""), " ", ""))
         base = base.where(clean_oem.like(search) | clean_name.like(search) | clean_cust.like(search))
 
+    start_day = end_day = None
     if start_date:
-        base = base.where(InventoryTransaction.timestamp >= start_date)
+        try:
+            start_day = parse_ve_date(start_date, "start_date")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="start_date must be YYYY-MM-DD")
     if end_date:
-        base = base.where(InventoryTransaction.timestamp <= f"{end_date} 23:59:59")
+        try:
+            end_day = parse_ve_date(end_date, "end_date")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="end_date must be YYYY-MM-DD")
+    if start_day and end_day and start_day > end_day:
+        raise HTTPException(status_code=400, detail="start_date must be <= end_date")
+    # 与库存历史一致：营业日按 America/Caracas 切日，落库是 UTC naive。
+    if start_day:
+        base = base.where(InventoryTransaction.timestamp >= ve_day_start_utc(start_day))
+    if end_day:
+        base = base.where(InventoryTransaction.timestamp < ve_day_end_utc(end_day))
     if min_amount is not None:
         base = base.where(InventoryTransaction.total_amount >= min_amount)
     if max_amount is not None:
@@ -174,7 +194,7 @@ def export_transactions_excel(
     txs = session.exec(base.order_by(InventoryTransaction.id.desc())).all()
     rows = [
         {
-            "id": t.id, "timestamp": t.timestamp, "part_oem": t.part_oem,
+            "id": t.id, "timestamp": utc_to_ve_naive(t.timestamp), "part_oem": t.part_oem,
             "part_name": t.part_name, "type": t.type, "quantity": t.quantity,
             "unit_price": t.unit_price, "total_amount": t.total_amount,
             "customer_or_supplier": t.customer_or_supplier, "reason": t.reason,

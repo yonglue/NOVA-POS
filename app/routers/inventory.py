@@ -23,6 +23,7 @@ from app.deps import Actor, RequirePermission
 from app.models import Product, InventoryTransaction
 from app.services.data_visibility import can_read_cost, serialize_products
 from app.services.inventory_kind import KIND_GROUPS, classify_inventory_kind
+from app.services.inventory_time import parse_ve_date, ve_day_start_utc, ve_day_end_utc
 from app.schemas import PositiveQuantity, QuantityType
 from app.services.quantity import assert_qty_for_unit, format_qty
 from app.services.quantity import unit_allows_decimal_map
@@ -550,22 +551,28 @@ def list_inventory_transactions(
     use_regexp = session.get_bind().dialect.name == "postgresql"
 
     clauses = []
+    start_day = end_day = None
     if start_date:
         try:
-            clauses.append(
-                InventoryTransaction.timestamp
-                >= datetime.strptime(start_date, "%Y-%m-%d")
-            )
+            start_day = parse_ve_date(start_date, "start_date")
         except ValueError:
             raise HTTPException(status_code=400, detail="start_date must be YYYY-MM-DD")
     if end_date:
         try:
-            end_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(
-                hour=23, minute=59, second=59
-            )
+            end_day = parse_ve_date(end_date, "end_date")
         except ValueError:
             raise HTTPException(status_code=400, detail="end_date must be YYYY-MM-DD")
-        clauses.append(InventoryTransaction.timestamp <= end_dt)
+    if start_day and end_day and start_day > end_day:
+        raise HTTPException(status_code=400, detail="start_date must be <= end_date")
+    # 营业日按 America/Caracas 切日，落库 timestamp 是 UTC naive。
+    if start_day:
+        clauses.append(
+            InventoryTransaction.timestamp >= ve_day_start_utc(start_day)
+        )
+    if end_day:
+        clauses.append(
+            InventoryTransaction.timestamp < ve_day_end_utc(end_day)
+        )
     if part_id:
         clauses.append(InventoryTransaction.part_id == part_id)
     if kind and kind != "all":

@@ -155,10 +155,11 @@ const isInsufficient = computed(
 const allowDecimal = computed(() =>
   Boolean(selected.value?.base_unit_allows_decimal),
 );
+const quantityMin = computed(() => (allowDecimal.value ? 0.001 : 1));
 const normalizeQuantity = () => {
   quantity.value = normalizeQty(quantity.value, {
     allowDecimal: allowDecimal.value,
-    min: 0.001,
+    min: quantityMin.value,
   });
 };
 const canSubmit = computed(
@@ -238,7 +239,7 @@ const submit = async () => {
         part_name: selected.value.name,
         quantity: normalizeQty(quantity.value, {
           allowDecimal: Boolean(selected.value?.base_unit_allows_decimal),
-          min: 0.001,
+          min: quantityMin.value,
         }),
         unit_price: Number(unitPrice.value),
         customer_or_supplier: counterparty.value,

@@ -142,3 +142,36 @@ def test_anular_rejects_batch_or_audit_movements(client: TestClient, session: Se
 
     response = client.delete(f"/api/transactions/{audit.id}")
     assert response.status_code == 400, response.text
+
+
+def test_date_range_uses_venezuela_business_day(client: TestClient, session: Session):
+    """UTC 落库，筛选按 Caracas 营业日：本地 11-01 22:00 不能被算到 11-02。"""
+    part = _make_part(session, "KDX-TZ", 10)
+    late_nov1 = _tx(
+        session,
+        part,
+        type="IN",
+        counterparty="本地11月1日晚上",
+        timestamp=datetime(2026, 11, 2, 2, 0, 0),  # 2026-11-01 22:00 Caracas
+    )
+    early_nov2 = _tx(
+        session,
+        part,
+        type="IN",
+        counterparty="本地11月2日零点",
+        timestamp=datetime(2026, 11, 2, 4, 0, 0),  # 2026-11-02 00:00 Caracas
+    )
+
+    november_1 = client.get(
+        "/api/inventory/transactions",
+        params={"start_date": "2026-11-01", "end_date": "2026-11-01"},
+    ).json()
+    assert november_1["total"] == 1
+    assert november_1["items"][0]["id"] == late_nov1.id
+
+    november_2 = client.get(
+        "/api/inventory/transactions",
+        params={"start_date": "2026-11-02", "end_date": "2026-11-02"},
+    ).json()
+    assert november_2["total"] == 1
+    assert november_2["items"][0]["id"] == early_nov2.id
