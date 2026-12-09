@@ -281,7 +281,9 @@
               :part="editingPart"
               :show-cost="hasPermission('data:cost_view')"
               :show-profit="hasPermission('data:profit_view')"
+              :can-adjust-stock="hasPermission('parts:stock_adjust')"
               @open-gallery="(imgs, idx) => emit('open-gallery', imgs, idx)"
+              @correct-initial-stock="openInitialStockCorrection"
             />
             <PartEditForm
               v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
@@ -422,6 +424,16 @@
       @confirm="handleExportConfirm"
     />
 
+    <!-- 期初修正单：独立入口，保留原始 INIT 流水 -->
+    <InitialStockCorrectionModal
+      :visible="initialCorrectionVisible"
+      :part="editingPart"
+      :info="initialCorrectionInfo"
+      :saving="initialCorrectionSaving"
+      @close="closeInitialStockCorrection"
+      @submit="submitInitialStockCorrection"
+    />
+
     <!-- 打印标签弹窗 -->
     <PartLabelModal ref="labelModalRef" />
   </div>
@@ -439,6 +451,7 @@ import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../util
 import PartLabelModal from "./parts/PartLabelModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
 import PartEditForm from "./parts/PartEditForm.vue";
+import InitialStockCorrectionModal from "./parts/InitialStockCorrectionModal.vue";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
@@ -729,6 +742,10 @@ const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.oem });
 const isPartActive = (row) =>
   detailDrawerVisible.value && editingPart.value?.id === row.id;
 const fieldErrors = ref({ oem: "", name: "", price: "" });
+const initialCorrectionVisible = ref(false);
+const initialCorrectionInfo = ref(null);
+const initialCorrectionSaving = ref(false);
+const initialCorrectionPartId = ref(null);
 const lowMarginModalVisible = ref(false);
 const lowMarginConfirmed = ref(false);
 const lowMarginMessage = computed(() => {
@@ -944,6 +961,83 @@ const removeNewImage = (idx) => {
 
 const removeExistingImage = (idx) => {
   keptImages.value.splice(idx, 1);
+};
+
+const openInitialStockCorrection = async () => {
+  const partId = editingPart.value?.id;
+  if (!partId) return;
+  try {
+    const res = await apiFetch(`/api/parts/${partId}/initial-stock`);
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const info = await res.json();
+    if (info.initial_quantity == null) {
+      showToast(localize("No hay carga inicial registrada para este producto."), "error");
+      return;
+    }
+    if (!info.can_correct) {
+      showToast(localize("Restaure el producto antes de corregir la carga inicial."), "error");
+      return;
+    }
+    initialCorrectionInfo.value = info;
+    initialCorrectionPartId.value = partId;
+    initialCorrectionVisible.value = true;
+  } catch (e) {
+    console.error(e);
+    showToast("" + t.value.common.error, "error");
+  }
+};
+
+const closeInitialStockCorrection = () => {
+  if (initialCorrectionSaving.value) return;
+  initialCorrectionVisible.value = false;
+};
+
+const newInitialStockRequestId = () =>
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `init-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+const submitInitialStockCorrection = async (payload) => {
+  if (initialCorrectionSaving.value || !initialCorrectionPartId.value) return;
+  initialCorrectionSaving.value = true;
+  try {
+    const res = await apiFetch(
+      `/api/parts/${initialCorrectionPartId.value}/initial-stock/correction`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          ...payload,
+          request_id: newInitialStockRequestId(),
+        }),
+      },
+    );
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    initialCorrectionVisible.value = false;
+    if (editingPart.value?.id === initialCorrectionPartId.value) {
+      editingPart.value.stock = data.new_stock;
+      editLoadedStock.value = data.new_stock;
+    }
+    showToast(
+      localizeTemplate("Carga inicial corregida: {old} → {new}", {
+        old: data.original_quantity,
+        new: data.new_quantity,
+      }),
+      "success",
+    );
+    emit("refresh-data");
+  } catch (e) {
+    console.error(e);
+    showToast("" + t.value.common.error, "error");
+  } finally {
+    initialCorrectionSaving.value = false;
+  }
 };
 
 const savePart = async () => {

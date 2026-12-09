@@ -160,6 +160,33 @@ def _fill_inventory_transaction_kind(mapper, connection, target):
         )
 
 
+class InitialStockCorrection(SQLModel, table=True):
+    """期初修正单。
+
+    不改原始 INIT-000xxx 流水，也不让库存先归零再重加；账本只记
+    “新期初 - 原期初”的净差额，修正单保留原值、新值、原因和操作人，
+    便于对账时解释库存为什么变了。
+    """
+
+    __tablename__ = "initial_stock_correction"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    part_id: int = Field(foreign_key="products.id", index=True)
+    original_transaction_id: Optional[int] = Field(
+        default=None, foreign_key="inventorytransaction.id", index=True
+    )
+    original_quantity: int
+    new_quantity: int
+    delta: int
+    new_stock_after: int
+    batch_no: str = Field(unique=True, max_length=64)
+    reason: str = Field(max_length=200)
+    operator: str = Field(max_length=100)
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    )
+
+
 # ══════════════════════════ 客户与挂账 ══════════════════════════
 class Client(SQLModel, table=True):
     __tablename__ = "client"

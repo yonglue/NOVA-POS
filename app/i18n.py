@@ -50,6 +50,26 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '商品 {oem} 已归档，不能做库存变动',
         "en": 'Product {oem} is archived and cannot be moved in inventory',
     },
+    'INITIAL_STOCK_NOT_FOUND': {
+        "es": 'No se encontró una carga inicial para este producto',
+        "zh": '该商品没有期初入库记录',
+        "en": 'No initial stock entry was found for this product',
+    },
+    'INITIAL_STOCK_NEGATIVE': {
+        "es": 'La carga inicial no puede ser negativa',
+        "zh": '期初数量不能为负数',
+        "en": 'Initial stock cannot be negative',
+    },
+    'INITIAL_STOCK_REASON_REQUIRED': {
+        "es": 'Indique el motivo de la corrección',
+        "zh": '请填写期初修正原因',
+        "en": 'Enter the reason for the correction',
+    },
+    'INITIAL_STOCK_UNCHANGED': {
+        "es": 'La carga inicial ya coincide con la cantidad indicada',
+        "zh": '期初数量没有变化',
+        "en": 'Initial stock already matches the entered quantity',
+    },
     'OEM_AMBIGUOUS_BRAND': {
         "es": 'Código {oem} tiene múltiples marcas, especifique la marca correcta',
         "zh": '编码 {oem} 有多个品牌，请指定正确的品牌',

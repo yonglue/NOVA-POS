@@ -7,9 +7,10 @@ defineProps({
   part: { type: Object, required: true },
   showCost: { type: Boolean, default: false },
   showProfit: { type: Boolean, default: false },
+  canAdjustStock: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["open-gallery"]);
+const emit = defineEmits(["open-gallery", "correct-initial-stock"]);
 const { t } = useI18n();
 
 // 单位防乱码与兜底
@@ -58,6 +59,14 @@ const parseImages = (imageUrlStr) => {
           </p>
           <span class="text-sm font-bold text-secondary">{{ normalizeUnit(part.base_unit) }}</span>
         </div>
+        <button
+          v-if="canAdjustStock"
+          type="button"
+          class="mt-3 text-[11px] font-bold text-accent hover:underline"
+          @click="emit('correct-initial-stock')"
+        >
+          {{ $tv("Corregir carga inicial") }}
+        </button>
       </div>
     </div>
 
