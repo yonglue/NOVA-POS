@@ -40,15 +40,17 @@ jobs:
           PGPASSWORD=ci_test_pw psql -h 127.0.0.1 -U tos -d tos_erp_ci -c "SELECT 1" >/dev/null
           echo "PostgreSQL and Redis ready"
 
-      - uses: actions/setup-python@v7
-        env:
-          # 自托管 macOS 默认会找 /Users/runner/hostedtoolcache；显式落到 runner 工作目录。
-          RUNNER_TOOL_CACHE: ${{ runner.workspace }}/../_tool
-          AGENT_TOOLSDIRECTORY: ${{ runner.workspace }}/../_tool
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: requirements.txt
+      # actions/setup-python 在 macOS 上硬编码 /Users/runner/hostedtoolcache，
+      # 自托管 runner 不是 runner 用户，必然 mkdir 失败。改用本机 Homebrew Python。
+      - name: Set up Python 3.12
+        run: |
+          set -euo pipefail
+          if ! command -v python3.12 >/dev/null 2>&1; then
+            brew install python@3.12
+          fi
+          python3.12 -m venv .venv
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          python -m pip install --upgrade pip
 
       - name: Install deps
         run: |
