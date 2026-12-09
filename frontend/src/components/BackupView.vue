@@ -93,7 +93,7 @@
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Guarde los cambios para aplicarlos en las próximas facturas y tickets.") }}</span></li>
           </ol>
         </div>
-        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
+        <div class="rounded-xl border border-line bg-surface p-5 text-xs leading-relaxed text-muted shadow-sm">
           <p class="font-bold text-primary">{{ $tv("Dónde se usa") }}</p>
           <ul class="mt-2 space-y-2">
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La razón social y el RIF salen en la factura fiscal.") }}</span></li>
@@ -240,7 +240,7 @@
       </div>
 
       <aside class="min-w-0 space-y-4">
-        <div class="rounded-xl border border-line bg-surface-raised p-5">
+        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
           <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Tasa vigente") }}</p>
           <p class="mt-1 font-mono text-3xl font-black text-primary">{{ formattedRate }}</p>
           <p class="text-xs font-bold text-muted">Bs / USD</p>
@@ -255,7 +255,7 @@
           </div>
         </div>
 
-        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
+        <div class="rounded-xl border border-line bg-surface p-5 text-xs leading-relaxed text-muted shadow-sm">
           <p class="font-bold text-primary">{{ $tv("Cómo se aplica") }}</p>
           <ul class="mt-2 space-y-2">
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La tasa se bloquea una vez al día; la actualización automática no la cambia.") }}</span></li>
@@ -363,7 +363,7 @@
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Tras restaurar, verifique caja, inventario y últimas ventas.") }}</span></li>
           </ol>
         </div>
-        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
+        <div class="rounded-xl border border-line bg-surface p-5 text-xs leading-relaxed text-muted shadow-sm">
           <p class="font-bold text-primary">{{ $tv("Qué hace la compactación") }}</p>
           <ul class="mt-2 space-y-2">
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Libera el espacio interno que la base de datos ya no usa.") }}</span></li>
@@ -450,7 +450,7 @@
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Ejecute Vista previa y confirme solo si los conteos son correctos.") }}</span></li>
           </ol>
         </div>
-        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
+        <div class="rounded-xl border border-line bg-surface p-5 text-xs leading-relaxed text-muted shadow-sm">
           <p class="font-bold text-primary">{{ $tv("Buenas prácticas") }}</p>
           <ul class="mt-2 space-y-2">
             <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Exportar productos y clientes no modifica datos.") }}</span></li>

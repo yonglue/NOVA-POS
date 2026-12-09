@@ -110,7 +110,7 @@
       </div>
 
       <aside class="min-w-0 space-y-4 lg:sticky lg:top-4" data-testid="devices-guide">
-        <AppDisclosure :summary="$tv('Guía rápida: registrar → vincular → operar')">
+        <AppDisclosure default-open surface :summary="$tv('Guía rápida: registrar → vincular → operar')">
           <ol class="space-y-3 text-xs leading-relaxed text-muted">
             <li class="flex gap-3">
               <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span>
@@ -136,7 +136,7 @@
           </div>
         </AppDisclosure>
 
-        <div class="rounded-xl border border-line bg-surface p-4 text-xs leading-relaxed text-muted">
+        <div class="rounded-xl border border-line bg-surface p-4 text-xs leading-relaxed text-muted shadow-sm">
           <p class="font-bold text-primary">{{ $tv("Cómo identificar el equipo") }}</p>
           <p class="mt-2">{{ $tv("Use el nombre del equipo y el código DEV-xxxx de la fila para saber qué máquina está vinculando.") }}</p>
         </div>
