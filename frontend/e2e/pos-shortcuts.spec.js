@@ -460,7 +460,7 @@ test('电子支付参考号选填，不填也能结账', async ({ page }) => {
   await expect(checkout).toBeEnabled()
 })
 
-test('挂单池全店互通：Mayor 挂单在 Detal 可见并标注来源', async ({ page, request }) => {
+test('挂单池按模式隔离：Detal 看不到 Mayor 挂单，仍标注来源', async ({ page, request }) => {
   await login(page)
   const token = await page.evaluate(
     () => localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || '',
@@ -492,7 +492,7 @@ test('挂单池全店互通：Mayor 挂单在 Detal 可见并标注来源', asyn
     await page.locator('[data-testid="pos-recall-btn"]').click()
     const mayorRow = page.locator('[data-active]').filter({ hasText: 'Mayor cross pool' })
     const fiscalRow = page.locator('[data-active]').filter({ hasText: 'Factura cross pool' })
-    await expect(mayorRow).toContainText('Mayor')
+    await expect(mayorRow).toHaveCount(0)
     await expect(fiscalRow).toContainText('Facturación')
   } finally {
     for (const id of createdIds) {
