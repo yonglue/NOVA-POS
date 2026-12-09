@@ -1774,6 +1774,21 @@ export const PHRASEBOOK = {
   "Primer inicio. Configure su super administrador.": { zh: "首次启动，请配置超级管理员。", en: "First start. Configure your super administrator." },
   "Emitiendo factura...": { zh: "正在开具发票...", en: "Issuing invoice..." },
   "Contribuyente Especial": { zh: "特殊纳税人", en: "Special Taxpayer", es: "Contribuyente especial" },
+  "Tipo de RIF": { zh: "RIF 类型", en: "RIF type" },
+  "Condición fiscal": { zh: "税务身份", en: "Tax status" },
+  "No agente / Consumidor final": { zh: "非代扣义务人 / 最终消费者", en: "Non-withholding agent / Final consumer" },
+  "La condición fiscal se usa para la retención de IVA y el IGTF. En presupuestos no es obligatoria.": {
+    zh: "税务身份用于 IVA 代扣和 IGTF；预算单不强制。",
+    en: "Tax status is used for VAT withholding and IGTF. It is not required for quotations.",
+  },
+  "Indique el RIF del cliente para facturación fiscal.": {
+    zh: "开税务发票时请填写客户 RIF。",
+    en: "Enter the client RIF for fiscal invoicing.",
+  },
+  "Formato de RIF inválido: 8-9 dígitos, con guion de verificación opcional.": {
+    zh: "RIF 格式无效：8-9 位数字，可选校验位。",
+    en: "Invalid RIF format: 8-9 digits, optional check digit.",
+  },
 
   "pedidos fallidos": { zh: "失败订单", en: "failed orders" },
   "Imagen": { zh: "图片", en: "Image" },

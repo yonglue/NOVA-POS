@@ -20,6 +20,7 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor, require_admin, require_super_admin, can_view_cost, can_view_profit
 from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord, SystemSettings
 from app.services.export_builder import build_export, summary_labels, normalize_lang
+from app.services.client_tax import effective_tax_agent_type
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
@@ -380,6 +381,21 @@ def export_low_stock(
         )
     return build_export(entity, lang_n, fmt, rows, summary, company_name=_company_name(session))
 
+
+def _client_export_row(c: Client) -> dict:
+    tax_agent_type = effective_tax_agent_type(c)
+    return {
+        "client_code": c.client_code, "name": c.name, "store_name": c.store_name,
+        "phone": c.phone, "address": c.address, "rif_or_cedula": c.rif_or_cedula,
+        "client_type": c.client_type, "discount_percent": c.discount_percent,
+        "debt": c.debt, "credit_limit": c.credit_limit,
+        "is_special_taxpayer": tax_agent_type != "NONE",
+        "tax_agent_type": tax_agent_type,
+        "spe_valid_until": c.spe_valid_until if tax_agent_type == "SPE" else None,
+        "notes": c.notes,
+    }
+
+
 @router.get("/api/export/clients", dependencies=[Depends(RequirePermission("clients:pii"))])
 def export_clients_csv(
     lang: str = Query("es"),
@@ -388,16 +404,7 @@ def export_clients_csv(
     session: Session = Depends(get_session),
 ):
     clients = session.exec(select(Client)).all()
-    rows = [
-        {
-            "client_code": c.client_code, "name": c.name, "store_name": c.store_name,
-            "phone": c.phone, "address": c.address, "rif_or_cedula": c.rif_or_cedula,
-            "client_type": c.client_type, "discount_percent": c.discount_percent,
-            "debt": c.debt, "credit_limit": c.credit_limit,
-            "is_special_taxpayer": c.is_special_taxpayer, "notes": c.notes,
-        }
-        for c in clients
-    ]
+    rows = [_client_export_row(c) for c in clients]
     lang_n = normalize_lang(lang)
     fmt = str(format).lower()
     if fmt not in {"xlsx", "csv", "pdf"}:

@@ -304,6 +304,7 @@
       mode="edit"
       :initial="editingClient"
       :saving="isSavingEditedClient"
+      :require-tax-identity="isFiscalCheckout"
       @close="editClientModalVisible = false"
       @request-close="editClientModalVisible = false"
       @save="saveEditedClient"
@@ -435,15 +436,26 @@
           <option value="Mayor 3">{{ tExt.clientTypeMayor3 }}</option>
         </select>
       </div>
-      <label for="specialTax" class="flex items-center gap-2.5 py-1 cursor-pointer select-none">
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Condición fiscal") }}</label>
+        <select
+          v-model="newClientForm.tax_agent_type"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
+        >
+          <option value="NONE">{{ $tv("No agente / Consumidor final") }}</option>
+          <option value="SPE">{{ $tv("Especial (SPE)") }}</option>
+          <option value="STATE">{{ $tv("Ente público") }}</option>
+          <option value="PRECIOUS_METALS">{{ $tv("Metales preciosos") }}</option>
+        </select>
+      </div>
+      <div v-if="newClientForm.tax_agent_type === 'SPE'">
+        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Vigencia SPE") }}</label>
         <input
-          id="specialTax"
-          type="checkbox"
-          v-model="newClientForm.is_special_taxpayer"
-          class="w-4 h-4 rounded border-line accent-[var(--color-accent)] cursor-pointer"
+          v-model="newClientForm.spe_valid_until"
+          type="date"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
         />
-        <span class="text-xs font-semibold text-secondary">{{ tExt.isSpecialTaxpayer }}</span>
-      </label>
+      </div>
 
       <template #footer>
         <div class="flex justify-end gap-3">
@@ -1687,7 +1699,8 @@ const newClientForm = ref({
   payment_terms: 30,
   client_type: "Normal",
   notes: "",
-  is_special_taxpayer: false,
+  tax_agent_type: "NONE",
+  spe_valid_until: "",
 });
 
 const formatPhoneNumber = (e) => {
@@ -1712,10 +1725,12 @@ const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
     rif_number: "",
     address: "",
     credit_limit: 500,
+    discount_percent: 0,
     payment_terms: 30,
     client_type: clientType,
     notes: "",
-    is_special_taxpayer: false,
+    tax_agent_type: "NONE",
+    spe_valid_until: "",
   };
   clientModalVisible.value = false;
   newClientModalVisible.value = true;
@@ -1735,6 +1750,14 @@ const saveNewClient = async () => {
   }
   if (newClientForm.value.phone && newClientForm.value.phone.length !== 10) {
     showToast(tExt.value.phoneFormatError, "error");
+    return;
+  }
+  if (
+    isFiscalCheckout.value &&
+    newClientForm.value.tax_agent_type !== "NONE" &&
+    !newClientForm.value.rif_number
+  ) {
+    showToast(localize("Indique el RIF del cliente para facturación fiscal."), "error");
     return;
   }
 
@@ -1760,7 +1783,12 @@ const saveNewClient = async () => {
     ),
     client_type: newClientForm.value.client_type,
     notes: newClientForm.value.notes,
-    is_special_taxpayer: newClientForm.value.is_special_taxpayer,
+    tax_agent_type: newClientForm.value.tax_agent_type,
+    spe_valid_until:
+      newClientForm.value.tax_agent_type === "SPE"
+        ? newClientForm.value.spe_valid_until || null
+        : null,
+    is_special_taxpayer: newClientForm.value.tax_agent_type !== "NONE",
   };
 
   isSavingClient.value = true;

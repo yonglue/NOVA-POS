@@ -137,7 +137,7 @@
         <template #cell-client_code="{ row: c }">{{ c.client_code || '-' }}</template>
 
         <template #cell-name="{ row: c }">
-          <div class="flex min-w-0 items-center gap-2">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
             <div class="min-w-0 break-words font-bold text-primary" :title="c.store_name || c.name">
               {{ c.store_name || c.name }}
             </div>
@@ -145,6 +145,10 @@
               class="inline-flex shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold"
               :class="normalizeTier(c.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-surface-muted text-secondary'"
             >{{ getClientTypeLabel(c.client_type) }}</span>
+            <span
+              v-if="taxAgentKey(c)"
+              class="inline-flex shrink-0 rounded border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning"
+            >{{ $tv(taxAgentKey(c)) }}</span>
           </div>
           <div v-if="c.store_name" class="mt-0.5 break-words text-xs text-muted" :title="c.name">
             {{ c.name }}
@@ -517,6 +521,15 @@ const cobroColumns = computed(() => [
 
 const getClientTypeLabel = (type) => proxy.$tv(normalizeTier(type));
 
+const taxAgentKey = (client) => {
+  const type = String(client?.tax_agent_type || "NONE").toUpperCase();
+  if (type === "SPE") return "Contribuyente Especial";
+  if (type === "STATE") return "Ente público";
+  if (type === "PRECIOUS_METALS") return "Metales preciosos";
+  // 旧接口只回布尔值时仍能显示 SPE 徽章。
+  return client?.is_special_taxpayer ? "Contribuyente Especial" : "";
+};
+
 watch(clientTypeFilter, () => {
   currentPage.value = 1;
 });
@@ -655,11 +668,25 @@ const openCreateForm = () => {
   formVisible.value = true;
 };
 
-const openEditForm = (client) => {
+const openEditForm = async (client) => {
   detailVisible.value = false;
-  formMode.value = "edit";
-  formInitial.value = { ...client };
-  formVisible.value = true;
+  const clientId = client?.id ?? currentClient.value?.id;
+  if (!clientId) return;
+  try {
+    // 列表/详情可能已脱敏；编辑必须取完整档案，避免保存时把
+    // 电话、地址、RIF、税务身份和备注清空。
+    const res = await apiFetch(`/api/clients/${clientId}/edit-profile`);
+    if (!res.ok) {
+      showToast(`${tExt.value.updateFailed}: ${await readApiError(res)}`);
+      return;
+    }
+    formInitial.value = await res.json();
+    formMode.value = "edit";
+    formVisible.value = true;
+  } catch (e) {
+    console.error(e);
+    showToast(t.value.common.error);
+  }
 };
 
 const requestCloseForm = (dirty) => {
@@ -683,7 +710,8 @@ const saveClient = async (form) => {
   isSavingEdit.value = true;
   try {
     const isCreate = formMode.value === "create";
-    const url = isCreate ? "/api/clients" : `/api/clients/${currentClient.value?.id}`;
+    const clientId = form.id || currentClient.value?.id || formInitial.value?.id;
+    const url = isCreate ? "/api/clients" : `/api/clients/${clientId}`;
     const res = await apiFetch(url, {
       method: isCreate ? "POST" : "PUT",
       body: JSON.stringify(form),

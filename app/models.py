@@ -245,7 +245,8 @@ class Client(SQLModel, table=True):
     credit_limit: float = Field(default=500.0)
     notes: Optional[str] = Field(default="")
     
-    # 🌟 新增：是否为 SENIAT 特殊纳税人（需代扣 IVA）
+    # 兼容镜像：真正来源是 tax_agent_type；旧导入/旧查询仍可读这个布尔值。
+    # 写入口统一由 app.services.client_tax.normalize_client_tax_identity() 同步。
     is_special_taxpayer: bool = Field(default=False)
     # NONE / SPE / STATE / PRECIOUS_METALS；销售侧代扣看客户身份，不再只看布尔值。
     tax_agent_type: str = Field(

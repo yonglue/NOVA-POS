@@ -8,7 +8,7 @@
     body-class="p-0"
     @close="requestClose"
   >
-    <div class="space-y-7 p-6 sm:p-8" @input="dirty = true">
+    <div class="space-y-7 p-6 sm:p-8" @input="dirty = true" @change="dirty = true">
       <section class="space-y-4">
         <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
           <User :size="16" class="text-accent" />
@@ -17,9 +17,46 @@
         <div class="grid gap-4 sm:grid-cols-2">
           <BaseInput v-model="form.name" :label="t.clients.colName + ' *'" :placeholder="$tv('Ej: María Pérez')" />
           <BaseInput v-model="form.client_code" :label="$tv('Código Cliente')" :placeholder="$tv('Ej: CLI-001')" />
-          <BaseInput v-model="form.store_name" :label="$tv('Tienda')" :placeholder="$tv('Ej: Abastos El Sol')" />
-          <BaseInput v-model="form.rif_or_cedula" :label="t.clients.colRif" placeholder="J-12345678-9" />
+          <div class="sm:col-span-2">
+            <BaseInput v-model="form.store_name" :label="$tv('Tienda')" :placeholder="$tv('Ej: Abastos El Sol')" />
+          </div>
         </div>
+      </section>
+
+      <section class="space-y-4 border-t border-line/60 pt-6">
+        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+          <ShieldCheck :size="16" class="text-accent" />
+          {{ $tv('Identidad fiscal') }}
+        </div>
+        <div class="grid gap-4 sm:grid-cols-[7rem_1fr]">
+          <BaseSelect
+            v-model="form.rif_type"
+            :label="$tv('Tipo de RIF')"
+            :options="rifTypeOptions"
+          />
+          <BaseInput
+            v-model="form.rif_number"
+            :label="t.clients.colRif"
+            placeholder="12345678-9"
+          />
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <BaseSelect
+            v-model="form.tax_agent_type"
+            :label="$tv('Condición fiscal')"
+            :options="taxAgentOptions"
+          />
+          <BaseInput
+            v-if="form.tax_agent_type === 'SPE'"
+            v-model="form.spe_valid_until"
+            type="date"
+            :label="$tv('Vigencia SPE')"
+          />
+        </div>
+        <p class="text-[11px] leading-relaxed text-muted">
+          {{ $tv('La condición fiscal se usa para la retención de IVA y el IGTF. En presupuestos no es obligatoria.') }}
+        </p>
+        <p v-if="formError" class="text-xs font-semibold text-danger">{{ formError }}</p>
       </section>
 
       <section class="space-y-4 border-t border-line/60 pt-6">
@@ -93,9 +130,9 @@
 </template>
 
 <script setup>
-import { ref, watch } from "vue";
-import { User, Phone, DollarSign } from "lucide-vue-next";
-import { useI18n } from "../../composables/useI18n";
+import { computed, ref, watch } from "vue";
+import { DollarSign, Phone, ShieldCheck, User } from "lucide-vue-next";
+import { localize, useI18n } from "../../composables/useI18n";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import BaseInput from "../ui/BaseInput.vue";
@@ -106,11 +143,25 @@ const props = defineProps({
   mode: { type: String, default: "create" },
   initial: { type: Object, default: () => ({}) },
   saving: Boolean,
+  requireTaxIdentity: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close", "request-close", "save"]);
 
 const { t } = useI18n();
 const dirty = ref(false);
+const formError = ref("");
+
+const TAX_AGENT_TYPES = new Set(["NONE", "SPE", "STATE", "PRECIOUS_METALS"]);
+const RIF_TYPES = ["V", "E", "J", "G"];
+
+const rifTypeOptions = RIF_TYPES.map((value) => ({ label: value, value }));
+
+const taxAgentOptions = computed(() => [
+  { value: "NONE", label: localize("No agente / Consumidor final") },
+  { value: "SPE", label: localize("Especial (SPE)") },
+  { value: "STATE", label: localize("Ente público") },
+  { value: "PRECIOUS_METALS", label: localize("Metales preciosos") },
+]);
 
 const blank = () => ({
   name: "",
@@ -119,21 +170,85 @@ const blank = () => ({
   client_type: "Normal",
   phone: "",
   address: "",
+  rif_type: "V",
+  rif_number: "",
   rif_or_cedula: "",
   notes: "",
   credit_limit: 500,
   discount_percent: 0,
   payment_terms: 30,
+  tax_agent_type: "NONE",
+  spe_valid_until: "",
   is_special_taxpayer: false,
 });
 
+const normalizeTaxAgentType = (value, legacySpecial = false) => {
+  const raw = String(value || "").trim().toUpperCase().replace(/ /g, "_");
+  if (TAX_AGENT_TYPES.has(raw)) return raw;
+  if (raw === "ORDINARY" || raw === "ORDINARIO") return "NONE";
+  return legacySpecial ? "SPE" : "NONE";
+};
+
+const splitRif = (value, initial = {}) => {
+  if (initial.rif_type || initial.rif_number) {
+    const initialType = String(initial.rif_type || "").toUpperCase();
+    return {
+      rif_type: RIF_TYPES.includes(initialType) ? initialType : "V",
+      rif_number: String(initial.rif_number || ""),
+    };
+  }
+  const raw = String(value || "").trim().toUpperCase();
+  const match = raw.match(/^([VEJG])-?(\d{8,9})(?:-(\d))?$/);
+  if (match) {
+    return {
+      rif_type: match[1],
+      rif_number: match[3] ? `${match[2]}-${match[3]}` : match[2],
+    };
+  }
+  return {
+    rif_type: "V",
+    rif_number: raw.replace(/^[VEJG]?[-\s]*/, "").replace(/[^\d-]/g, ""),
+  };
+};
+
+const normalizeRifNumber = () => {
+  const value = String(form.value.rif_number || "")
+    .toUpperCase()
+    .replace(/[^\d-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, 10);
+  form.value.rif_number = value;
+};
+
 const form = ref(blank());
+
+watch(() => form.value.rif_number, normalizeRifNumber);
+watch(
+  () => form.value.tax_agent_type,
+  (type) => {
+    if (type !== "SPE") form.value.spe_valid_until = "";
+  },
+);
 
 watch(
   () => props.visible,
   (open) => {
     if (open) {
-      form.value = { ...blank(), ...(props.initial || {}) };
+      const initial = props.initial || {};
+      const rif = splitRif(initial.rif_or_cedula || initial.rif || "", initial);
+      const taxAgentType = normalizeTaxAgentType(
+        initial.tax_agent_type,
+        Boolean(initial.is_special_taxpayer),
+      );
+      form.value = {
+        ...blank(),
+        ...initial,
+        ...rif,
+        tax_agent_type: taxAgentType,
+        spe_valid_until: initial.spe_valid_until || "",
+      };
+      formError.value = "";
       dirty.value = false;
     }
   },
@@ -143,7 +258,27 @@ watch(
 const requestClose = () => emit("request-close", dirty.value);
 
 const submit = () => {
-  emit("save", { ...form.value });
+  formError.value = "";
+  const rifNumber = String(form.value.rif_number || "").trim();
+  const rif = rifNumber ? `${form.value.rif_type}-${rifNumber}` : "";
+
+  if (props.requireTaxIdentity && form.value.tax_agent_type !== "NONE" && !rif) {
+    formError.value = localize("Indique el RIF del cliente para facturación fiscal.");
+    return;
+  }
+  if (rifNumber && !/^\d{8,9}(-\d)?$/.test(rifNumber)) {
+    formError.value = localize("Formato de RIF inválido: 8-9 dígitos, con guion de verificación opcional.");
+    return;
+  }
+
+  const { rif_type, rif_number, ...rest } = form.value;
+  emit("save", {
+    ...rest,
+    rif_or_cedula: rif,
+    is_special_taxpayer: form.value.tax_agent_type !== "NONE",
+    spe_valid_until:
+      form.value.tax_agent_type === "SPE" ? form.value.spe_valid_until || null : null,
+  });
   dirty.value = false;
 };
 </script>

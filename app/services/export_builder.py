@@ -87,6 +87,8 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("debt", "Deuda (USD)", "欠款 (USD)", "Debt (USD)", "money", 16),
         ("credit_limit", "Límite de crédito (USD)", "信用额度 (USD)", "Credit Limit (USD)", "money", 20),
         ("is_special_taxpayer", "Contribuyente especial", "特殊纳税人", "Special Taxpayer", "bool", 20),
+        ("tax_agent_type", "Condición fiscal", "税务身份", "Tax Status", "text", 20),
+        ("spe_valid_until", "Vigencia SPE", "SPE 有效期", "SPE Valid Until", "date", 16),
         ("notes", "Notas", "备注", "Notes", "text", 28),
     ],
     "transactions": [

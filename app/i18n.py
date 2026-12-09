@@ -605,6 +605,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": 'RIF 格式无效：必须以 V/E/J/G 开头，后跟 8-9 位数字，连字符可选',
         "en": 'Invalid RIF format: must start with V/E/J/G, followed by 8-9 digits, hyphens optional',
     },
+    'CLIENT_TAX_AGENT_INVALID': {
+        "es": 'Condición fiscal inválida. Use NONE, SPE, STATE o PRECIOUS_METALS.',
+        "zh": '客户税务身份无效：请使用 NONE、SPE、STATE 或 PRECIOUS_METALS。',
+        "en": 'Invalid tax status. Use NONE, SPE, STATE or PRECIOUS_METALS.',
+    },
     'CLIENT_REPAY_EXCEEDED': {
         "es": 'El monto (${amount}) no puede exceder la deuda actual (${debt})',
         "zh": '金额 (${amount}) 不能超过当前欠款 (${debt})',

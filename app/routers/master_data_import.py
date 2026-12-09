@@ -28,6 +28,7 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import Client, Order, PurchaseOrder, Supplier, VENEZUELA_TZ
 from app.services.audit import log_action
+from app.services.client_tax import ClientTaxIdentityError, normalize_client_tax_identity
 from app.services.fx import get_effective_rate
 from app.services.opening_balances import (
     build_client_opening_order,
@@ -52,6 +53,15 @@ _CLIENT_ALIASES = {
     "credit_limit": ["credit_limit", "limite credito", "límite de crédito", "limite", "信用额度"],
     "payment_terms": ["payment_terms", "dias credito", "días crédito", "plazo", "账期"],
     "is_special_taxpayer": ["is_special_taxpayer", "contribuyente especial", "especial", "特殊纳税人"],
+    "tax_agent_type": [
+        "tax_agent_type", "condicion fiscal", "condición fiscal",
+        "condicion_contribuyente", "condición contribuyente",
+        "税务身份", "纳税人类型",
+    ],
+    "spe_valid_until": [
+        "spe_valid_until", "vigencia spe", "vigencia_spe",
+        "spe有效期", "SPE有效期",
+    ],
     "notes": ["notes", "notas", "observaciones", "备注"],
     "opening_date": ["opening_date", "fecha_saldo_inicial", "fecha inicial", "fecha de corte", "期初日期"],
 }
@@ -70,7 +80,7 @@ _SUPPLIER_ALIASES = {
 _CLIENT_TEMPLATE = [
     "codigo_cliente", "nombre", "nombre_comercial", "rif", "telefono", "direccion",
     "tipo_cliente", "descuento_cliente", "limite_credito", "dias_credito", "deuda_inicial",
-    "fecha_saldo_inicial", "contribuyente_especial", "notas",
+    "fecha_saldo_inicial", "contribuyente_especial", "condicion_fiscal", "vigencia_spe", "notas",
 ]
 _SUPPLIER_TEMPLATE = [
     "nombre", "rif", "contacto", "telefono", "direccion", "dias_credito",
@@ -340,8 +350,16 @@ async def import_clients(
             values["discount_percent"] = discount_percent
         if row.get("notes") not in (None, ""):
             values["notes"] = _text(row.get("notes"))
+        if row.get("tax_agent_type") not in (None, ""):
+            values["tax_agent_type"] = _text(row.get("tax_agent_type")).upper()
+        if row.get("spe_valid_until") not in (None, ""):
+            values["spe_valid_until"] = _date(row.get("spe_valid_until"), date.today())
         if row.get("is_special_taxpayer") not in (None, ""):
             values["is_special_taxpayer"] = _boolean(row.get("is_special_taxpayer"))
+            # 旧模板只有布尔列：true 视为 SPE，false 视为 NONE；
+            # 新模板显式给出 condicion_fiscal 时以新列为准。
+            if row.get("tax_agent_type") in (None, ""):
+                values["tax_agent_type"] = "SPE" if values["is_special_taxpayer"] else "NONE"
 
         if existing:
             if not update_existing:
@@ -379,6 +397,16 @@ async def import_clients(
             for field, value in values.items():
                 if value not in (None, ""):
                     setattr(existing, field, value)
+            if values:
+                try:
+                    normalize_client_tax_identity(
+                        existing,
+                        legacy_boolean_fallback=("tax_agent_type" not in values),
+                    )
+                except ClientTaxIdentityError as exc:
+                    _add_error(errors, row_no, str(exc))
+                    skipped += 1
+                    continue
             if row.get("credit_limit") not in (None, ""):
                 existing.credit_limit = max(0.0, credit_limit)
             if row.get("payment_terms") not in (None, ""):
@@ -410,11 +438,22 @@ async def import_clients(
             client_type=values.get("client_type", "Normal"),
             notes=values.get("notes", ""),
             is_special_taxpayer=values.get("is_special_taxpayer", False),
+            tax_agent_type=values.get("tax_agent_type", "NONE"),
+            spe_valid_until=values.get("spe_valid_until"),
             discount_percent=values.get("discount_percent", 0.0),
             debt=opening_debt,
             credit_limit=max(0.0, credit_limit) if row.get("credit_limit") not in (None, "") else 500.0,
             payment_terms=payment_terms if row.get("payment_terms") not in (None, "") else 30,
         )
+        try:
+            normalize_client_tax_identity(
+                client,
+                legacy_boolean_fallback=("tax_agent_type" not in values),
+            )
+        except ClientTaxIdentityError as exc:
+            _add_error(errors, row_no, str(exc))
+            skipped += 1
+            continue
         if not dry_run:
             session.add(client)
         by_name[name.lower()] = client

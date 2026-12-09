@@ -69,6 +69,31 @@ def test_clients_dry_run_does_not_write_then_imports(client: TestClient, session
     assert [e["client_name"] for e in aging["entities"]] == ["Cliente Uno"]
 
 
+def test_clients_import_accepts_tax_agent_type_and_spe_validity(
+    client: TestClient, session: Session
+):
+    csv_text = (
+        "codigo_cliente;nombre;rif;condicion_fiscal;vigencia_spe;contribuyente_especial\n"
+        "CLI-TAX;Cliente Fiscal;J-99999999-9;STATE;2027-12-31;No\n"
+        "CLI-SPE;Cliente SPE;J-88888888-8;SPE;2028-06-30;Sí\n"
+    )
+    res = _upload(client, "/api/import/clients", "clients-tax.csv", csv_text)
+    assert res.status_code == 200, res.text
+    assert res.json()["created_count"] == 2
+
+    session.expire_all()
+    state = session.exec(
+        select(Client).where(Client.name == "Cliente Fiscal")
+    ).first()
+    spe = session.exec(select(Client).where(Client.name == "Cliente SPE")).first()
+    assert state.tax_agent_type == "STATE"
+    assert state.is_special_taxpayer is True
+    assert state.spe_valid_until is None
+    assert spe.tax_agent_type == "SPE"
+    assert spe.is_special_taxpayer is True
+    assert spe.spe_valid_until == date(2028, 6, 30)
+
+
 def test_clients_existing_is_skipped_unless_update_and_balance_overwrite(
     client: TestClient, session: Session
 ):

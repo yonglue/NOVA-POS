@@ -40,6 +40,15 @@ const hasSelection = computed(
 
 const rifOf = (c) => c?.rif_or_cedula || c?.rif || "";
 
+const taxAgentKey = (c) => {
+  const type = String(c?.tax_agent_type || "NONE").toUpperCase();
+  if (type === "SPE") return "Contribuyente Especial";
+  if (type === "STATE") return "Ente público";
+  if (type === "PRECIOUS_METALS") return "Metales preciosos";
+  // 兼容只返回旧布尔字段的旧接口。
+  return c?.is_special_taxpayer ? "Contribuyente Especial" : "";
+};
+
 watch(
   () => props.visible,
   (visible) => {
@@ -239,10 +248,10 @@ watch(query, (value) => {
                 {{ typeLabel(c.client_type) }}
               </span>
               <span
-                v-if="c.is_special_taxpayer"
+                v-if="taxAgentKey(c)"
                 class="rounded border border-warning/30 bg-warning/10 px-2 py-0.5 text-[10px] font-bold text-warning"
               >
-                {{ $tv("Contribuyente Especial") }}
+                {{ $tv(taxAgentKey(c)) }}
               </span>
             </div>
             <span class="truncate text-xs text-muted">{{ c.address || $tv("No hay dirección") }}</span>

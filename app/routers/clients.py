@@ -38,6 +38,12 @@ from app.models import (
 )
 from app.schemas import ClientPaymentPayload
 from app.services.audit import diff_fields, log_action
+from app.services.client_tax import (
+    ClientTaxIdentityError,
+    SPECIAL_TAX_AGENT_TYPES,
+    effective_tax_agent_type,
+    normalize_client_tax_identity,
+)
 import app.services.client_repayment as client_repay_service
 import app.services.shifts as shifts
 from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
@@ -52,6 +58,13 @@ CLIENT_PII_FIELDS = ("phone", "address", "rif_or_cedula", "notes")
 def _client_payload(client: Client, actor: Actor) -> dict:
     """clients:view 只返回基础档案；clients:pii 才返回电话/地址/RIF/备注。"""
     data = client.model_dump()
+    effective_type = effective_tax_agent_type(client)
+    # 列表/详情也按生效身份返回，避免旧布尔 true + tax_agent_type=NONE 的
+    # 历史客户在 UI 里被当成普通客户。税账本仍以 tax_agent_type 为准。
+    data["tax_agent_type"] = effective_type
+    data["is_special_taxpayer"] = effective_type in SPECIAL_TAX_AGENT_TYPES
+    if effective_type != "SPE":
+        data["spe_valid_until"] = None
     if not has_permission(actor, "clients:pii"):
         for field in CLIENT_PII_FIELDS:
             data[field] = ""
@@ -66,6 +79,7 @@ def _client_lookup_payload(client: Client, actor: Actor) -> dict:
     收银（pos:access）要区分同名客户，返回电话和 RIF；只有 clients:view
     的账号仍只拿到基础资料，避免把选客接口当成批量 PII 导出。
     """
+    effective_type = effective_tax_agent_type(client)
     data = {
         "id": client.id,
         "client_code": client.client_code,
@@ -75,7 +89,8 @@ def _client_lookup_payload(client: Client, actor: Actor) -> dict:
         "discount_percent": client.discount_percent,
         "payment_terms": client.payment_terms,
         "debt": client.debt,
-        "is_special_taxpayer": client.is_special_taxpayer,
+        "tax_agent_type": effective_type,
+        "is_special_taxpayer": effective_type in SPECIAL_TAX_AGENT_TYPES,
     }
     if has_permission(actor, "pos:access") or has_permission(actor, "clients:pii"):
         data["phone"] = client.phone or ""
@@ -128,6 +143,16 @@ def create_client(
         
         # 把整理好的干净 RIF 重新赋值给要存库的数据
         client.rif_or_cedula = rif_clean
+
+    try:
+        normalize_client_tax_identity(
+            client,
+            legacy_boolean_fallback=(
+                "tax_agent_type" not in getattr(client, "model_fields_set", set())
+            ),
+        )
+    except ClientTaxIdentityError as exc:
+        raise HTTPException(status_code=400, detail=t("CLIENT_TAX_AGENT_INVALID")) from exc
 
     session.add(client)
     session.flush()
@@ -621,6 +646,7 @@ def get_client_edit_profile(
     client = session.get(Client, client_id)
     if not client:
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    effective_type = effective_tax_agent_type(client)
     return {
         "id": client.id,
         "client_code": client.client_code,
@@ -634,7 +660,13 @@ def get_client_edit_profile(
         "credit_limit": client.credit_limit,
         "discount_percent": client.discount_percent,
         "payment_terms": client.payment_terms,
-        "is_special_taxpayer": client.is_special_taxpayer,
+        "tax_agent_type": effective_type,
+        "spe_valid_until": (
+            client.spe_valid_until.isoformat()
+            if effective_type == "SPE" and client.spe_valid_until
+            else None
+        ),
+        "is_special_taxpayer": effective_type in SPECIAL_TAX_AGENT_TYPES,
     }
 
 
@@ -662,10 +694,38 @@ def update_client(
             raise HTTPException(status_code=400, detail=t("CLIENT_RIF_FORMAT"))
         client_data.rif_or_cedula = rif_clean
 
-    # 4. 更新数据
+    # 4. 税务身份：旧前端只传 is_special_taxpayer，不能因为没传新字段
+    # 就把库里的细分身份清空；显式传了 tax_agent_type 时以新字段为准。
+    provided = set(getattr(client_data, "model_fields_set", set()))
+    if "tax_agent_type" not in provided:
+        if "is_special_taxpayer" in provided:
+            existing_type = effective_tax_agent_type(db_client)
+            if client_data.is_special_taxpayer:
+                client_data.tax_agent_type = (
+                    existing_type if existing_type in SPECIAL_TAX_AGENT_TYPES else "SPE"
+                )
+            else:
+                client_data.tax_agent_type = "NONE"
+        else:
+            client_data.tax_agent_type = db_client.tax_agent_type
+    if "is_special_taxpayer" not in provided:
+        client_data.is_special_taxpayer = db_client.is_special_taxpayer
+    if "spe_valid_until" not in provided:
+        client_data.spe_valid_until = db_client.spe_valid_until
+
+    try:
+        normalize_client_tax_identity(
+            client_data,
+            legacy_boolean_fallback=("tax_agent_type" not in provided),
+        )
+    except ClientTaxIdentityError as exc:
+        raise HTTPException(status_code=400, detail=t("CLIENT_TAX_AGENT_INVALID")) from exc
+
+    # 5. 更新数据
     # 审计要回答「改了什么」：先拍一份会变的字段，改完再 diff。
     tracked = ("name", "client_code", "store_name", "client_type", "discount_percent",
-               "phone", "address", "rif_or_cedula", "notes", "credit_limit", "payment_terms")
+               "phone", "address", "rif_or_cedula", "notes", "credit_limit", "payment_terms",
+               "is_special_taxpayer", "tax_agent_type", "spe_valid_until")
     before_snapshot = {k: getattr(db_client, k, None) for k in tracked}
 
     db_client.name = client_data.name
@@ -679,10 +739,13 @@ def update_client(
     db_client.notes = client_data.notes
     db_client.credit_limit = client_data.credit_limit
     db_client.payment_terms = client_data.payment_terms  # 🌟 补上账期天数更新
+    db_client.is_special_taxpayer = client_data.is_special_taxpayer
+    db_client.tax_agent_type = client_data.tax_agent_type
+    db_client.spe_valid_until = client_data.spe_valid_until
     
     # 注意：debt（欠款）不能直接让前端随意修改，所以这里不要更新 debt 字段
 
-    # 5. 保存并记录日志（同事务：审计失败则整个更新回滚）
+    # 6. 保存并记录日志（同事务：审计失败则整个更新回滚）
     session.add(db_client)
     session.flush()
     after_snapshot = {k: getattr(db_client, k, None) for k in tracked}

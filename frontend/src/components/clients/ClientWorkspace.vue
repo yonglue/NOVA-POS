@@ -23,6 +23,10 @@
             class="rounded-sm px-1.5 py-0.5 text-[10px] font-bold"
             :class="normalizeTier(client.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-accent/10 text-accent'"
           >{{ normalizeTier(client.client_type) }}</span>
+          <span
+            v-if="taxAgentKey(client)"
+            class="rounded-sm border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning"
+          >{{ $tv(taxAgentKey(client)) }}</span>
         </p>
       </div>
       <div class="hidden text-right sm:block">
@@ -204,6 +208,14 @@
                 <dt class="text-[10px] text-muted">{{ $tv('Descuento Cliente') }}</dt>
                 <dd class="mt-0.5 font-bold text-primary">{{ rateText(client.discount_percent || 0) }} %</dd>
               </div>
+              <div v-if="taxAgentKey(client)">
+                <dt class="text-[10px] text-muted">{{ $tv('Condición fiscal') }}</dt>
+                <dd class="mt-0.5 font-bold text-warning">{{ $tv(taxAgentKey(client)) }}</dd>
+              </div>
+              <div v-if="client.tax_agent_type === 'SPE' && client.spe_valid_until">
+                <dt class="text-[10px] text-muted">{{ $tv('Vigencia SPE') }}</dt>
+                <dd class="mt-0.5 font-mono font-bold text-primary">{{ formatDateOnly(client.spe_valid_until) }}</dd>
+              </div>
               <div>
                 <dt class="text-[10px] text-muted">{{ $tv('Tasa BCV') }}</dt>
                 <dd class="mt-0.5 font-mono font-bold text-primary">{{ rateText(bcvRate || 0) }}</dd>
@@ -268,7 +280,20 @@ const typeLabel = (type) =>
     ORDER_REFUND: "Devolución",
   }[type] || type);
 
+const taxAgentKey = (client) => {
+  const type = String(client?.tax_agent_type || "NONE").toUpperCase();
+  if (type === "SPE") return "Contribuyente Especial";
+  if (type === "STATE") return "Ente público";
+  if (type === "PRECIOUS_METALS") return "Metales preciosos";
+  return client?.is_special_taxpayer ? "Contribuyente Especial" : "";
+};
+
 // 一律按委内瑞拉业务日显示，不能跟浏览器的时区跑。
+const formatDateOnly = (value) => {
+  const [year, month, day] = String(value || "").slice(0, 10).split("-");
+  return year && month && day ? `${day}/${month}/${year}` : "—";
+};
+
 const shortDate = (iso) => {
   if (!iso) return "—";
   const [year, month, day] = new Date(iso)
