@@ -3617,4 +3617,15 @@ Object.assign(PHRASEBOOK, {
   "Producto restaurado": { zh: "商品已恢复", en: "Product restored" },
   "No se pudo restaurar el producto": { zh: "无法恢复商品", en: "Could not restore the product" },
   "No se pudo cargar la lista de archivados": { zh: "无法加载已归档列表", en: "Could not load the archived list" },
+
+  "Guía rápida: registrar → vincular → operar": { zh: "快速指南：登记 → 绑定 → 收银", en: "Quick guide: register → bind → operate" },
+  "Abra NOVA POS en la caja nueva; el equipo se registra solo y aparece como Pendiente.": { zh: "在新收银机打开 NOVA POS，设备会自动登记并显示为“待绑定”。", en: "Open NOVA POS on the new register; the device registers itself and appears as Pending." },
+  "Vincule el equipo a un número de caja libre (caja1, caja2...). El número no se puede repetir entre equipos activos.": { zh: "把设备绑定到一个空闲的收银台编号（caja1、caja2……）；启用设备之间编号不能重复。", en: "Bind the device to a free register number (caja1, caja2...). The number cannot be reused across active devices." },
+  "Vuelva al POS y pulse Reintentar; el equipo queda Vinculado y la caja se abre con ese número.": { zh: "回到 POS 点“重试”；设备变为“已绑定”，开班就用这个编号。", en: "Return to POS and press Retry; the device becomes Bound and shifts use that number." },
+  "Ver el estado de cada equipo: pendiente, vinculado o deshabilitado.": { zh: "查看每台设备的状态：待绑定、已绑定或已停用。", en: "See each device status: pending, bound, or disabled." },
+  "Cambiar de caja o liberar un equipo cuando se reemplaza una máquina.": { zh: "换机时更换收银台编号或释放设备。", en: "Change the register number or release a device when replacing a machine." },
+  "Deshabilitar un equipo perdido o fuera de servicio.": { zh: "停用丢失或报废的设备。", en: "Disable a lost or retired device." },
+  "Cómo identificar el equipo": { zh: "怎么认这台设备", en: "How to identify the device" },
+  "Use el nombre del equipo y el código DEV-xxxx de la fila para saber qué máquina está vinculando.": { zh: "用行里的设备名和 DEV-xxxx 编号确认自己正在绑定哪台机器。", en: "Use the device name and DEV-xxxx code in the row to confirm which machine you are binding." },
+  "Si libera una caja, el equipo deja de operar hasta que se vuelva a vincular. Si dos equipos usan el mismo número, el segundo será rechazado.": { zh: "释放收银台后，设备在重新绑定前不能操作；两台设备用同一个编号，第二台会被拒绝。", en: "Releasing a register stops the device until rebound. If two devices use the same number, the second is rejected." },
 });
