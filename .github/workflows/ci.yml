@@ -41,6 +41,10 @@ jobs:
           echo "PostgreSQL and Redis ready"
 
       - uses: actions/setup-python@v7
+        env:
+          # 自托管 macOS 默认会找 /Users/runner/hostedtoolcache；显式落到 runner 工作目录。
+          RUNNER_TOOL_CACHE: ${{ runner.workspace }}/../_tool
+          AGENT_TOOLSDIRECTORY: ${{ runner.workspace }}/../_tool
         with:
           python-version: '3.12'
           cache: pip
@@ -87,6 +91,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
+        env:
+          RUNNER_TOOL_CACHE: ${{ runner.workspace }}/../_tool
+          AGENT_TOOLSDIRECTORY: ${{ runner.workspace }}/../_tool
         with:
           node-version: '20'
           cache: npm
