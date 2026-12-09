@@ -174,7 +174,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
       </div>
 
       <div class="grid grid-cols-2 gap-x-4 gap-y-3">
-        <div class="col-span-2">
+        <div>
           <BaseInput
             v-model="part.oem"
             data-testid="part-input-oem"
@@ -182,11 +182,11 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             :error="fieldErrors.oem"
           />
         </div>
-        <div class="col-span-2">
+        <div>
           <BaseLabel>{{ $tv('Código interno') }}</BaseLabel>
           <div
             data-testid="part-internal-code-display"
-            class="flex h-[var(--erp-control-height)] items-center rounded-lg border border-line bg-surface-muted px-3 font-mono text-sm font-bold text-secondary"
+            class="flex h-[var(--erp-control-height)] items-center truncate rounded-lg border border-line bg-surface-muted px-3 font-mono text-sm font-bold text-secondary"
           >
             {{ part.internal_code || $tv('Se asigna automáticamente') }}
           </div>
