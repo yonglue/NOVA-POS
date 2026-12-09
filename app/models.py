@@ -197,6 +197,9 @@ class InitialStockCorrection(SQLModel, table=True):
     """
 
     __tablename__ = "initial_stock_correction"
+    __table_args__ = (
+        Index("ux_initial_stock_correction_batch_no", "batch_no", unique=True),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     part_id: int = Field(foreign_key="products.id", index=True)
@@ -207,7 +210,7 @@ class InitialStockCorrection(SQLModel, table=True):
     new_quantity: Decimal = Field(max_digits=14, decimal_places=4)
     delta: Decimal = Field(max_digits=14, decimal_places=4)
     new_stock_after: Decimal = Field(max_digits=14, decimal_places=4)
-    batch_no: str = Field(unique=True, max_length=64)
+    batch_no: str = Field(max_length=64)
     reason: str = Field(max_length=200)
     operator: str = Field(max_length=100)
     created_at: str = Field(
@@ -780,7 +783,7 @@ class PosDevice(SQLModel, table=True):
     app_version: str = Field(default="", max_length=40)
     store_id: Optional[int] = Field(default=None, index=True)
     # 绑定后的收银终端号（caja1/caja2…）；PENDING 时为空
-    register_code: Optional[str] = Field(default=None, max_length=64)
+    register_code: Optional[str] = Field(default=None, index=True, max_length=64)
     status: str = Field(default="PENDING", max_length=20, index=True)
     first_seen_at: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")

@@ -40,6 +40,15 @@ jobs:
           PGPASSWORD=ci_test_pw psql -h 127.0.0.1 -U tos -d tos_erp_ci -c "SELECT 1" >/dev/null
           echo "PostgreSQL and Redis ready"
 
+      # 自托管 runner 的 CI 库会跨 run 复用；alembic check 必须在全新库上跑，
+      # 否则旧 run 遗留的索引/约束会被误报成 schema drift。
+      - name: Reset CI database
+        run: |
+          set -euo pipefail
+          psql -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='tos_erp_ci' AND pid <> pg_backend_pid();" >/dev/null
+          dropdb --if-exists tos_erp_ci
+          createdb -O tos tos_erp_ci
+
       # actions/setup-python 在 macOS 上硬编码 /Users/runner/hostedtoolcache，
       # 自托管 runner 不是 runner 用户，必然 mkdir 失败。改用本机 Homebrew Python。
       - name: Set up Python 3.12
