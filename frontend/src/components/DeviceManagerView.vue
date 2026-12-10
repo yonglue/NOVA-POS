@@ -6,9 +6,14 @@
       :subtitle="$tv('Equipos registrados y su caja asignada.')"
     >
       <template #actions>
-        <AppButton variant="secondary" size="md" :disabled="loading" @click="load">
-          <RefreshCw :size="16" :class="{ 'animate-spin': loading }" />
-          <span class="ml-1">{{ $tv("Actualizar") }}</span>
+        <AppButton
+          variant="secondary"
+          size="md"
+          :icon="RefreshCw"
+          :loading="loading"
+          @click="load"
+        >
+          {{ $tv("Actualizar") }}
         </AppButton>
       </template>
     </PageHeader>
