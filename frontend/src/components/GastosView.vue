@@ -712,7 +712,7 @@ const exportExpenses = async () => {
   }
 };
 
-// ==================== 抽屉 ====================
+// ==================== 弹窗 ====================
 const detailModalVisible = ref(false);
 const modalMode = ref("read");
 const currentExpense = ref(null);
