@@ -1,5 +1,5 @@
 // 岗位模板：新建员工时自动带出，管理员仍可逐项微调。
-// 不把 procurement:manage / parts:manage 放进模板，避免新账号重新拿到“总括权限”。
+// 不把 procurement:manage 这类历史总括权限放进模板；parts:manage 是商品编辑的正式动作权限，保留给店长。
 export const ROLE_TEMPLATES = Object.freeze({
   staff: [
     "pos:access",
@@ -96,7 +96,7 @@ export const ROLE_TEMPLATES = Object.freeze({
 
 // 与 Usuarios 权限矩阵一一对应。用于识别“所有权限都勾满”的账号，
 // 让这类账号和 admin/super_admin 一样默认落到主页。
-// 后端 ALL_PERMISSIONS 还保留两个旧总括权限；这里按新界面可授予的动作权限判断。
+// 后端 ALL_PERMISSIONS 还保留旧总括权限与 audit:view 保留码；这里只算可授予动作权限。
 export const FULL_ACCESS_PERMISSION_KEYS = Object.freeze([
   "pos:access",
   "pos:checkout",
@@ -144,6 +144,15 @@ export const FULL_ACCESS_PERMISSION_KEYS = Object.freeze([
   "db:maintenance",
   "users:manage",
 ]);
+
+// 审计只由 super_admin 角色控制；audit:view 是历史保留码，不再出现在权限矩阵。
+// 旧账号保存时后端会清除它，前端展示/编辑也先过滤，避免出现“勾了但没用”。
+export const RESERVED_PERMISSION_KEYS = Object.freeze(["audit:view"]);
+
+export function filterReservedPermissions(permissions = []) {
+  const reserved = new Set(RESERVED_PERMISSION_KEYS);
+  return [...new Set(permissions)].filter((permission) => !reserved.has(permission));
+}
 
 // 旧账号可能仍带总括权限，编辑时展开成动作权限，避免界面看起来“没授权”。
 export const LEGACY_PERMISSION_EXPANSIONS = Object.freeze({

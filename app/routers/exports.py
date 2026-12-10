@@ -125,7 +125,13 @@ def export_financial_report(
 
 
 # 4.12 #18 用户拍板：流水导出同样恢复 transactions:history。
-@router.get("/api/export/transactions", dependencies=[Depends(RequirePermission("transactions:history"))])
+@router.get(
+    "/api/export/transactions",
+    dependencies=[
+        Depends(RequirePermission("transactions:history")),
+        Depends(RequirePermission("data:cost_view")),
+    ],
+)
 def export_transactions_excel(
     q: Optional[str] = None,
     tx_type: Optional[str] = None,
@@ -271,7 +277,13 @@ def export_audit_logs(
     summary = [(labels["rows"], "0", len(rows))]
     return build_export("audit_logs", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
-@router.get("/api/export/parts", dependencies=[Depends(RequirePermission("parts:view"))])
+@router.get(
+    "/api/export/parts",
+    dependencies=[
+        Depends(RequirePermission("parts:view")),
+        Depends(RequirePermission("data:cost_view")),
+    ],
+)
 def export_parts_csv(
     lang: str = Query("es"),
     format: str = Query("csv"),

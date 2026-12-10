@@ -55,7 +55,7 @@
         <AppButton variant="secondary" size="md" :icon="Download" @click="exportExpenses">
           {{ $tv("Exportar") }}
         </AppButton>
-        <AppButton variant="primary" size="md" :icon="Plus" write-action @click="openNewExpense">
+        <AppButton data-testid="new-expense" variant="primary" size="md" :icon="Plus" write-action @click="openNewExpense">
           {{ $tv("Registrar gasto") }}
         </AppButton>
       </div>
@@ -282,7 +282,7 @@
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Categoría") }}</label>
-            <select v-model="formData.category" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
+            <select data-testid="expense-category" v-model="formData.category" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
               <option value="Alquiler">{{ tExt.catRent }}</option>
               <option value="Servicios">{{ tExt.catUtilities }}</option>
               <option value="Flete">{{ tExt.catLogistics }}</option>
@@ -353,7 +353,7 @@
 
         <div>
           <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Método de Pago") }}</label>
-          <select v-model="formData.payment_method" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
+          <select data-testid="expense-payment-method" v-model="formData.payment_method" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
             <option value="Cash_USD">{{ tExt.pmCashUsd }}</option>
             <option value="Cash_BS">{{ tExt.pmCashBs }}</option>
             <option value="Pago_Movil">{{ tExt.pmPagoMovil }}</option>

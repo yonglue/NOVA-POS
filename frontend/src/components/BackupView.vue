@@ -32,7 +32,7 @@
         <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelCompanyName }}</label>
-            <input v-model="settings.company_name" type="text" :placeholder="$tv('Ej: Abastos El Sol, C.A.')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <input v-model="settings.company_name" data-testid="system-company-name" type="text" :placeholder="$tv('Ej: Abastos El Sol, C.A.')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelRif }}</label>
@@ -78,7 +78,7 @@
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
-          <AppButton variant="primary" size="md" :icon="Save" write-action @click="saveSettings">
+          <AppButton variant="primary" size="md" data-testid="system-save-company" :icon="Save" write-action @click="saveSettings">
             {{ tExt.btnSaveSettings }}
           </AppButton>
         </div>
@@ -127,6 +127,7 @@
               <h3 class="text-base font-bold text-primary">{{ $tv("Configuración de Tasa") }}</h3>
             </div>
             <span
+              data-testid="system-rate-lock"
               class="ml-auto shrink-0 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider"
               :class="rateMeta.locked ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
             >
@@ -142,6 +143,7 @@
                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-muted">Bs.</span>
                 <input
                   v-model.number="rateInput"
+                  data-testid="system-bcv-rate"
                   type="number"
                   step="0.0001"
                   :disabled="!canManageRate"
@@ -184,6 +186,7 @@
             <AppButton
               variant="primary"
               class="h-11 min-w-[150px]"
+              data-testid="system-save-rate"
               :icon="Save"
               write-action
               @click="saveRate"
@@ -1128,11 +1131,11 @@
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="bg-surface-raised p-5 rounded-xl border border-line">
             <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Versión Actual") }}</p>
-            <p class="font-mono text-2xl font-black text-primary">v{{ sysVersion.version || $tv('Desconocida') }}</p>
+            <p data-testid="system-version" class="font-mono text-2xl font-black text-primary">v{{ sysVersion.version || $tv('Desconocida') }}</p>
           </div>
           <div class="bg-surface-raised p-5 rounded-xl border border-line">
             <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Fecha de Compilación") }}</p>
-            <p class="font-mono text-base font-bold text-primary">{{ sysVersion.build_date || 'N/A' }}</p>
+            <p data-testid="system-build-date" class="font-mono text-base font-bold text-primary">{{ sysVersion.build_date || 'N/A' }}</p>
           </div>
         </div>
 
@@ -1168,11 +1171,11 @@
         <div class="bg-surface-raised p-5 rounded-xl border border-line">
           <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Dirección de esta computadora (servidor)") }}</p>
           <p class="font-mono text-xl font-black text-primary">{{ lanInfo.ip || '—' }}</p>
-          <p class="text-[11px] text-muted mt-2 break-all">{{ lanInfo.url }}</p>
+          <p data-testid="system-lan-url" class="text-[11px] text-muted mt-2 break-all">{{ lanInfo.url }}</p>
         </div>
         <div class="bg-surface-raised p-5 rounded-xl border border-line flex flex-col gap-3">
           <p class="text-xs text-muted font-bold uppercase">{{ $tv("Icono para las demás cajas") }}</p>
-          <AppButton variant="secondary" size="md" block :icon="Download" @click="downloadClientShortcut">
+          <AppButton variant="secondary" size="md" data-testid="system-download-shortcut" block :icon="Download" @click="downloadClientShortcut">
             {{ $tv("Descargar icono NOVA POS") }}
           </AppButton>
           <p class="text-[11px] text-muted leading-relaxed">{{ $tv("Archivo .bat: en la otra computadora se ejecuta con doble clic y crea el icono en el escritorio.") }}</p>

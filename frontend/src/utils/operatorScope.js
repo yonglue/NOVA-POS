@@ -9,7 +9,6 @@ const BACK_OFFICE_PERMS = [
   "procurement:view",
   "parts:manage",
   "payroll:view",
-  "audit:view",
 ];
 
 export function isPosOnlyOperator(user) {

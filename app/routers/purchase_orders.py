@@ -25,7 +25,13 @@ from app.services.idempotency import (
     replay_or_conflict,
 )
 from app.services.search import search_clauses
-from app.deps import Actor, RequirePermission, can_view_supplier_debt, can_view_cost
+from app.deps import (
+    Actor,
+    RequireAnyPermission,
+    RequirePermission,
+    can_view_supplier_debt,
+    can_view_cost,
+)
 from app.models import (
     Product,
     InventoryTransaction,
@@ -988,7 +994,10 @@ def get_purchase_order_pdf(
     )
 
 
-@router.get("/api/suppliers/{supplier_id}/statement")
+@router.get(
+    "/api/suppliers/{supplier_id}/statement",
+    dependencies=[Depends(RequireAnyPermission("financial:view", "procurement:pay"))],
+)
 def get_supplier_statement(
     supplier_id: int,
     lang: str = "zh",
@@ -1018,7 +1027,10 @@ def get_supplier_statement(
     )
 
 
-@router.get("/api/suppliers/aging-report")
+@router.get(
+    "/api/suppliers/aging-report",
+    dependencies=[Depends(RequireAnyPermission("financial:view", "procurement:pay"))],
+)
 def get_aging_report(
     as_of: Optional[str] = None,
     session: Session = Depends(get_session),
