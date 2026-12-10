@@ -261,146 +261,152 @@
       </div>
 
       <!-- 新建 / 编辑 -->
-      <div v-else class="p-6 space-y-4">
-        <div>
-          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Descripción") }} *</label>
-          <BaseInput
-            data-testid="expense-description"
-            v-model="formData.description"
-            :placeholder="tExt.phDesc"
-            maxlength="255"
-          />
-        </div>
+      <div v-else class="grid grid-cols-1 gap-3 p-3 sm:p-4 xl:grid-cols-[1.15fr_0.85fr]">
+        <FormSection :icon="Receipt" :title="$tv('Datos del gasto')">
+          <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+              <label :class="fieldLabelClass">{{ $tv("Descripción") }} *</label>
+              <BaseInput
+                data-testid="expense-description"
+                v-model="formData.description"
+                :placeholder="tExt.phDesc"
+                maxlength="255"
+              />
+            </div>
 
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Categoría") }}</label>
-            <select data-testid="expense-category" v-model="formData.category" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
-              <option value="Alquiler">{{ tExt.catRent }}</option>
-              <option value="Servicios">{{ tExt.catUtilities }}</option>
-              <option value="Flete">{{ tExt.catLogistics }}</option>
-              <option value="Impuestos">{{ tExt.catTaxes }}</option>
-              <option value="Varios">{{ tExt.catMisc }}</option>
-              <option v-if="isSalaryCategory(formData.category)" :value="formData.category">{{ tExt.catSalary }} · {{ $tv("Histórico") }}</option>
-            </select>
-          </div>
-          <div>
-            <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Fecha") }}</label>
-            <input
-              data-testid="expense-date"
-              v-model="formData.expense_date"
-              type="date"
-              class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm font-bold text-primary outline-none focus:border-accent"
-            />
-          </div>
-        </div>
+            <div>
+              <label :class="fieldLabelClass">{{ $tv("Categoría") }}</label>
+              <select data-testid="expense-category" v-model="formData.category" :class="fieldSelectClass">
+                <option value="Alquiler">{{ tExt.catRent }}</option>
+                <option value="Servicios">{{ tExt.catUtilities }}</option>
+                <option value="Flete">{{ tExt.catLogistics }}</option>
+                <option value="Impuestos">{{ tExt.catTaxes }}</option>
+                <option value="Varios">{{ tExt.catMisc }}</option>
+                <option v-if="isSalaryCategory(formData.category)" :value="formData.category">{{ tExt.catSalary }} · {{ $tv("Histórico") }}</option>
+              </select>
+            </div>
 
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Monto") }} *</label>
-            <input
-              data-testid="expense-amount"
-              v-model.number="formData.amount"
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="0.00"
-              class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm font-bold text-primary outline-none focus:border-accent"
-            />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Moneda") }}</label>
-            <select data-testid="expense-currency" v-model="formData.currency" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
-              <option value="USD">{{ tExt.curUsd }}</option>
-              <option value="VES">{{ tExt.curBs }}</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- X5：VES 才要汇率，默认 BCV，可改，实时预览折 USD -->
-        <div v-if="!isUsd(formData.currency)" class="rounded-xl border border-line bg-surface-raised/60 p-3">
-          <div class="flex items-end gap-3">
-            <div class="flex-1">
-              <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Tasa de Cambio (Bs/$)") }}</label>
+            <div>
+              <label :class="fieldLabelClass">{{ $tv("Fecha") }}</label>
               <input
-                data-testid="expense-rate"
-                v-model.number="formData.exchange_rate"
+                data-testid="expense-date"
+                v-model="formData.expense_date"
+                type="date"
+                :class="fieldControlClass"
+              />
+            </div>
+
+            <div>
+              <label :class="fieldLabelClass">{{ $tv("Monto") }} *</label>
+              <input
+                data-testid="expense-amount"
+                v-model.number="formData.amount"
                 type="number"
                 step="0.01"
                 min="0"
-                class="w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm font-bold text-primary outline-none focus:border-accent"
+                placeholder="0.00"
+                :class="[fieldControlClass, 'font-mono font-semibold tabular-nums']"
               />
             </div>
-            <div class="pb-2 text-right">
-              <div class="text-[11px] text-muted">{{ $tv("Equivale a") }}</div>
-              <div class="font-mono text-base font-bold text-success">{{ formatMoney(formPreviewUsd) }}</div>
+
+            <div>
+              <label :class="fieldLabelClass">{{ $tv("Moneda") }}</label>
+              <select data-testid="expense-currency" v-model="formData.currency" :class="fieldSelectClass">
+                <option value="USD">{{ tExt.curUsd }}</option>
+                <option value="VES">{{ tExt.curBs }}</option>
+              </select>
+            </div>
+
+            <!-- X5：VES 才要汇率，默认 BCV，可改，实时预览折 USD -->
+            <div v-if="!isUsd(formData.currency)" class="sm:col-span-2 rounded-lg border border-line bg-surface p-3">
+              <div class="flex items-end gap-3">
+                <div class="flex-1">
+                  <label :class="fieldLabelClass">{{ $tv("Tasa de Cambio (Bs/$)") }}</label>
+                  <input
+                    data-testid="expense-rate"
+                    v-model.number="formData.exchange_rate"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    :class="[fieldControlClass, 'font-mono font-semibold tabular-nums']"
+                  />
+                </div>
+                <div class="pb-2 text-right">
+                  <div class="text-[11px] text-muted">{{ $tv("Equivale a") }}</div>
+                  <div class="font-mono text-base font-bold text-success">{{ formatMoney(formPreviewUsd) }}</div>
+                </div>
+              </div>
+              <div v-if="bcvRate > 0" class="mt-1.5 flex items-center gap-2 text-[11px] text-muted">
+                <span>{{ localizeTemplate("BCV del día: {rate} Bs/$", { rate: bcvRate }) }}</span>
+                <button type="button" class="font-semibold text-accent underline" @click="formData.exchange_rate = bcvRate">
+                  {{ $tv("Usar BCV") }}
+                </button>
+              </div>
             </div>
           </div>
-          <div v-if="bcvRate > 0" class="mt-1.5 flex items-center gap-2 text-[11px] text-muted">
-            <span>{{ localizeTemplate("BCV del día: {rate} Bs/$", { rate: bcvRate }) }}</span>
-            <button type="button" class="font-semibold text-accent underline" @click="formData.exchange_rate = bcvRate">
-              {{ $tv("Usar BCV") }}
-            </button>
-          </div>
-        </div>
+        </FormSection>
 
-        <div>
-          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Método de Pago") }}</label>
-          <select data-testid="expense-payment-method" v-model="formData.payment_method" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
-            <option value="Cash_USD">{{ tExt.pmCashUsd }}</option>
-            <option value="Cash_BS">{{ tExt.pmCashBs }}</option>
-            <option value="Pago_Movil">{{ tExt.pmPagoMovil }}</option>
-            <option value="Card_POS">{{ tExt.pmCardPos }}</option>
-            <option value="Bank_Transfer">{{ tExt.pmTransfer }}</option>
-          </select>
-        </div>
-
-        <!-- X7：这笔钱从哪出，必须明确 -->
-        <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface-raised/60 p-3">
-          <input data-testid="expense-pay-from-shift" v-model="formData.pay_from_shift" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
-          <span class="min-w-0">
-            <span class="block text-sm font-semibold text-primary">{{ $tv("Pagado desde la caja del turno") }}</span>
-            <span class="mt-0.5 block text-[11px] leading-relaxed text-muted">
-              {{ $tv("Márcalo solo si el dinero salió del cajón del cajero. Si lo pagó el dueño o por banco, déjalo desmarcado y quedará como cuenta de la empresa.") }}
-            </span>
-          </span>
-        </label>
-
-        <!-- X8：凭证等次要信息默认收起 -->
-        <AppDisclosure :summary="$tv('Comprobante y datos de respaldo')">
+        <FormSection :icon="Wallet" :title="$tv('Pago')">
           <div class="space-y-3">
             <div>
-              <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Enlace del comprobante") }}</label>
-              <BaseInput
-                data-testid="expense-receipt"
-                v-model="formData.receipt_url"
-                placeholder="https://…"
-              />
-              <p class="mt-1 text-[11px] text-muted">
-                {{ $tv("Pega el enlace de la factura o foto del recibo. El archivo se guarda fuera del sistema.") }}
-              </p>
+              <label :class="fieldLabelClass">{{ $tv("Método de Pago") }}</label>
+              <select data-testid="expense-payment-method" v-model="formData.payment_method" :class="fieldSelectClass">
+                <option value="Cash_USD">{{ tExt.pmCashUsd }}</option>
+                <option value="Cash_BS">{{ tExt.pmCashBs }}</option>
+                <option value="Pago_Movil">{{ tExt.pmPagoMovil }}</option>
+                <option value="Card_POS">{{ tExt.pmCardPos }}</option>
+                <option value="Bank_Transfer">{{ tExt.pmTransfer }}</option>
+              </select>
             </div>
-            <div v-if="currentExpense?.id" class="text-[11px] text-muted">
-              {{ $tv("Registrado por") }}: <span class="font-semibold text-secondary">{{ currentExpense.created_by }}</span>
-            </div>
+
+            <!-- X7：这笔钱从哪出，必须明确 -->
+            <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-surface p-3">
+              <input data-testid="expense-pay-from-shift" v-model="formData.pay_from_shift" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
+              <span class="min-w-0">
+                <span class="block text-[13px] font-semibold text-primary">{{ $tv("Pagado desde la caja del turno") }}</span>
+                <span class="mt-0.5 block text-[11px] leading-relaxed text-muted">
+                  {{ $tv("Márcalo solo si el dinero salió del cajón del cajero. Si lo pagó el dueño o por banco, déjalo desmarcado y quedará como cuenta de la empresa.") }}
+                </span>
+              </span>
+            </label>
+
+            <!-- X8：凭证等次要信息默认收起 -->
+            <AppDisclosure :summary="$tv('Comprobante y datos de respaldo')">
+              <div class="space-y-3">
+                <div>
+                  <label :class="fieldLabelClass">{{ $tv("Enlace del comprobante") }}</label>
+                  <BaseInput
+                    data-testid="expense-receipt"
+                    v-model="formData.receipt_url"
+                    placeholder="https://…"
+                  />
+                  <p class="mt-1 text-[11px] leading-relaxed text-muted">
+                    {{ $tv("Pega el enlace de la factura o foto del recibo. El archivo se guarda fuera del sistema.") }}
+                  </p>
+                </div>
+                <div v-if="currentExpense?.id" class="text-[11px] text-muted">
+                  {{ $tv("Registrado por") }}: <span class="font-semibold text-secondary">{{ currentExpense.created_by }}</span>
+                </div>
+              </div>
+            </AppDisclosure>
           </div>
-        </AppDisclosure>
+        </FormSection>
       </div>
 
       <template #footer>
-        <div v-if="modalMode === 'read'" class="flex w-full gap-3">
-          <AppButton variant="secondary" size="lg" class="flex-1" @click="switchToEdit">
+        <div v-if="modalMode === 'read'" class="flex w-full items-center justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="switchToEdit">
             {{ $tv("Editar") }}
           </AppButton>
-          <AppButton variant="danger" size="lg" class="flex-1" write-action @click="confirmDelete(currentExpense)">
+          <AppButton variant="danger-soft" size="md" write-action @click="confirmDelete(currentExpense)">
             {{ $tv("Anular") }}
           </AppButton>
         </div>
-        <div v-else class="flex w-full gap-3">
-          <AppButton variant="secondary" size="lg" class="flex-1" @click="closeModal">
+        <div v-else class="flex w-full items-center justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="closeModal">
             {{ t.common.cancel || "Cancelar" }}
           </AppButton>
-          <AppButton variant="primary" size="lg" class="flex-1" write-action :loading="isSubmitting" data-testid="expense-save" @click="saveExpense">
+          <AppButton variant="primary" size="md" write-action :loading="isSubmitting" data-testid="expense-save" @click="saveExpense">
             {{ t.common.save || "Guardar" }}
           </AppButton>
         </div>
@@ -452,7 +458,7 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
-import { Download, Plus } from "lucide-vue-next";
+import { Download, Plus, Receipt, Wallet } from "lucide-vue-next";
 
 import AppButton from "./ui/AppButton.vue";
 import AppDisclosure from "./ui/AppDisclosure.vue";
@@ -463,6 +469,7 @@ import BasePagination from "./ui/BasePagination.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
+import FormSection from "./ui/FormSection.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 
 import { apiFetch, readApiError } from "../utils/api";
@@ -515,6 +522,10 @@ const tExt = computed(() =>
 );
 
 // ==================== 数据与筛选 ====================
+const fieldControlClass =
+  "h-[34px] w-full rounded-md border border-line bg-surface px-2.5 text-[13px] font-medium text-primary outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20";
+const fieldSelectClass = `${fieldControlClass} pr-8`;
+const fieldLabelClass = "mb-1.5 block text-xs font-semibold text-secondary";
 const expenses = ref([]);
 const searchQuery = ref("");
 const filterCategory = ref("");
