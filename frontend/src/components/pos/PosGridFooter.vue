@@ -46,42 +46,45 @@
         </div>
       </div>
 
-      <!-- 合计：在单行内拉开，避免挤在右侧 -->
-      <div class="hidden shrink-0 items-center gap-8 border-l border-line/80 pl-7 xl:flex">
-        <div class="text-right">
-          <div class="text-[13px] font-black uppercase tracking-wide text-primary min-[1360px]:text-[14px]">{{ $tv("Base Imponible") }}</div>
-          <div class="mt-1 font-mono text-[22px] font-black text-primary min-[1360px]:text-[24px]">{{ baseBs }}</div>
-          <div class="font-mono text-[14px] font-bold text-muted">{{ formatMoney(totalBase) }}</div>
+      <!-- 金额明细：卡片化；窄屏隐藏 Base/IVA，只保留合计卡 -->
+      <div class="hidden shrink-0 items-stretch gap-2 border-l border-line/80 pl-5 xl:flex">
+        <div class="flex w-[180px] flex-col justify-center rounded-lg border border-line bg-surface-raised px-2.5 py-1.5 text-right">
+          <div class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Base Imponible") }}</div>
+          <div class="mt-0.5 whitespace-nowrap font-mono text-[18px] font-black leading-tight text-primary min-[1360px]:text-[19px]">{{ baseBs }}</div>
+          <div class="font-mono text-[12px] font-bold text-muted">{{ formatMoney(totalBase) }}</div>
         </div>
-        <div class="text-right">
-          <div class="text-[13px] font-black uppercase tracking-wide text-primary min-[1360px]:text-[14px]">{{ $tv("IVA") }} 16%</div>
-          <div class="mt-1 font-mono text-[22px] font-black text-primary min-[1360px]:text-[24px]">{{ taxBs }}</div>
-          <div class="font-mono text-[14px] font-bold text-muted">{{ formatMoney(totalTax) }}</div>
+        <div class="flex w-[180px] flex-col justify-center rounded-lg border border-line bg-surface-raised px-2.5 py-1.5 text-right">
+          <div class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("IVA") }} 16%</div>
+          <div class="mt-0.5 whitespace-nowrap font-mono text-[18px] font-black leading-tight text-primary min-[1360px]:text-[19px]">{{ taxBs }}</div>
+          <div class="font-mono text-[12px] font-bold text-muted">{{ formatMoney(totalTax) }}</div>
         </div>
-        <div v-if="Number(discountAmountUsd) > 0" class="text-right">
-          <div class="text-[13px] font-black uppercase tracking-wide text-accent min-[1360px]:text-[14px]">
+        <div
+          v-if="Number(discountAmountUsd) > 0"
+          class="flex w-[150px] flex-col justify-center rounded-lg border border-accent/25 bg-accent/5 px-2.5 py-1.5 text-right"
+        >
+          <div class="text-[10px] font-black uppercase tracking-wide text-accent">
             {{ $tv("DTO") }} {{ formatNumber(Number(discountPercent), 2) }}%
           </div>
-          <div class="mt-1 whitespace-nowrap font-mono text-[22px] font-black text-accent min-[1360px]:text-[24px]">
+          <div class="mt-0.5 whitespace-nowrap font-mono text-[19px] font-black leading-tight text-accent min-[1360px]:text-[22px]">
             - {{ discountBs }}
           </div>
-          <div class="font-mono text-[14px] font-bold text-muted">- {{ formatMoney(discountAmountUsd) }}</div>
+          <div class="font-mono text-[12px] font-bold text-muted">- {{ formatMoney(discountAmountUsd) }}</div>
         </div>
       </div>
 
-      <!-- 收银确认：金额详情占主位，按钮收窄 -->
+      <!-- 合计 + 动作：合计卡固定宽度，动作按钮固定宽度，金额不会被挤走 -->
       <div class="ml-auto flex shrink-0 items-stretch gap-2">
-        <div class="text-right">
-          <div class="text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv("Total") }}</div>
-          <div class="whitespace-nowrap font-mono text-[26px] font-black leading-none text-success min-[1360px]:text-[30px]">{{ totalBs }}</div>
-          <div class="font-mono text-[14px] font-bold text-muted">{{ formatMoney(totalUsd) }}</div>
+        <div class="flex w-[218px] shrink-0 flex-col justify-center rounded-lg border border-success/30 bg-success/5 px-3.5 py-1.5 text-right">
+          <div class="text-[10px] font-black uppercase tracking-wide text-success">{{ $tv("Total a Pagar") }}</div>
+          <div class="whitespace-nowrap font-mono text-[22px] font-black leading-tight text-success min-[1360px]:text-[24px]">{{ totalBs }}</div>
+          <div class="font-mono text-[12px] font-bold text-muted">{{ formatMoney(totalUsd) }}</div>
         </div>
         <AppButton
           v-if="showQuoteAction"
           data-testid="pos-mayor-quote-btn"
           variant="secondary"
           size="lg"
-          class="min-w-[112px] shrink-0 self-stretch !h-auto text-[14px] font-bold"
+          class="w-[124px] shrink-0 self-stretch !h-auto text-[14px] font-bold"
           :icon="Printer"
           :loading="quoteLoading"
           :disabled="quoteDisabled || checkoutLoading || quoteLoading"
@@ -93,7 +96,7 @@
           data-testid="pos-open-checkout"
           :variant="checkoutVariant"
           size="lg"
-          class="min-w-[220px] shrink-0 self-stretch !h-auto text-[16px] font-black min-[1360px]:min-w-[240px]"
+          class="w-[216px] shrink-0 self-stretch !h-auto text-[16px] font-black min-[1360px]:w-[236px]"
           :loading="checkoutLoading"
           :disabled="!hasItems || checkoutLoading || quoteLoading"
           @click="$emit('checkout')"

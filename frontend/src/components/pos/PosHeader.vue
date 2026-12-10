@@ -343,7 +343,7 @@ defineEmits([
       <button
         type="button"
         data-testid="pos-client-btn"
-        class="group relative flex h-10 w-auto min-w-[176px] max-w-[240px] min-[1600px]:max-w-[340px] shrink-0 items-center gap-2 rounded-lg border pl-2.5 pr-7 text-left transition-colors"
+        class="group relative flex h-10 w-[240px] shrink-0 items-center gap-2 rounded-lg border pl-2.5 pr-7 text-left transition-colors"
         :class="
           quoteClientName
             ? 'border-accent/35 bg-accent/5 hover:bg-accent/10'
@@ -382,7 +382,7 @@ defineEmits([
 
       <div class="flex h-10 items-center gap-2 border-l border-line pl-2.5">
         <div
-          class="hidden min-[1360px]:flex h-10 items-center gap-2 bg-surface-raised border border-line pl-2 pr-3 rounded-lg shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
+          class="hidden min-[1500px]:flex h-10 items-center gap-2 bg-surface-raised border border-line pl-2 pr-3 rounded-lg shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
         >
           <div
             class="relative flex items-center justify-center w-7 h-7 rounded-md bg-accent text-white font-black text-xs uppercase shrink-0"

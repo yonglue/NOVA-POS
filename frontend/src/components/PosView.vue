@@ -272,11 +272,11 @@
 
     <PosHelpModal
       :visible="helpModalVisible"
-      :showOverdue="wholesaleVisible"
+      :showOverdue="false"
       :showModeSwitch="!isFiscalCheckout"
       :showHold="!isFiscalCheckout"
       :showQuickCash="!isFiscalCheckout"
-      :showCashClose="canViewCashClose"
+      :showCashClose="canViewCashClose && !isMayor"
       :show-price-edit="!isRetailSale"
       @close="helpModalVisible = false"
     />
@@ -310,164 +310,17 @@
       @save="saveEditedClient"
     />
 
-    <!-- 新建客户 Modal（统一 BaseModal 外壳） -->
-    <BaseModal
-      v-model:visible="newClientModalVisible"
-      size="md"
-      :title="tExt.createClientTitle"
-      body-class="p-5 space-y-4"
+    <!-- 新建客户：与主页 Clientes 共用同一套完整表单 -->
+    <ClientFormModal
+      :visible="newClientModalVisible"
+      mode="create"
+      :initial="newClientForm"
+      :saving="isSavingClient"
+      :require-tax-identity="isFiscalCheckout"
       @close="closeNewClientModal"
-    >
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colName }} *</label>
-        <input
-          v-model="newClientForm.name"
-          type="text"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary"
-          :placeholder="$tv('Ej: Empresa Ejemplo C.A.')"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Código Cliente") }}</label>
-        <input
-          v-model="newClientForm.client_code"
-          type="text"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-          :placeholder="$tv('Ej: CLI-001')"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Tienda") }}</label>
-        <input
-          v-model="newClientForm.store_name"
-          type="text"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
-          :placeholder="$tv('Ej: Sucursal Centro')"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colPhone }}</label>
-        <div class="flex">
-          <span class="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-line bg-surface-muted text-muted text-sm font-mono font-bold">+58</span>
-          <input
-            v-model="newClientForm.phone"
-            @input="formatPhoneNumber"
-            type="text"
-            maxlength="10"
-            class="flex-1 w-full bg-surface-raised border border-line rounded-r-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-            placeholder="4121234567"
-          />
-        </div>
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colRif }}</label>
-        <div class="flex gap-2">
-          <select
-            v-model="newClientForm.rif_type"
-            class="w-20 bg-surface-raised border border-line rounded-xl px-2 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary cursor-pointer"
-          >
-            <option value="V">V</option>
-            <option value="E">E</option>
-            <option value="J">J</option>
-            <option value="G">G</option>
-          </select>
-          <input
-            v-model="newClientForm.rif_number"
-            @input="formatRifNumber"
-            type="text"
-            maxlength="9"
-            class="flex-1 w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-            placeholder="12345678"
-          />
-        </div>
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colAddress }}</label>
-        <input
-          v-model="newClientForm.address"
-          type="text"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
-          :placeholder="$tv('Ej: Av. Principal, Valencia')"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Límite de Crédito ($)") }}</label>
-        <input
-          v-model.number="newClientForm.credit_limit"
-          type="number"
-          min="0"
-          step="0.01"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-          placeholder="500.00"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Descuento Cliente (%)") }}</label>
-        <input
-          v-model.number="newClientForm.discount_percent"
-          type="number"
-          min="0"
-          max="100"
-          step="0.01"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-          placeholder="0.00"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Plazo (Días)") }}</label>
-        <input
-          v-model.number="newClientForm.payment_terms"
-          type="number"
-          min="0"
-          step="1"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-          placeholder="30"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colType }}</label>
-        <select
-          v-model="newClientForm.client_type"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
-        >
-          <option value="Normal">{{ tExt.clientTypeRegular }}</option>
-          <option value="Mayor 1">{{ tExt.clientTypeMayor1 }}</option>
-          <option value="Mayor 2">{{ tExt.clientTypeMayor2 }}</option>
-          <option value="Mayor 3">{{ tExt.clientTypeMayor3 }}</option>
-        </select>
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Condición fiscal") }}</label>
-        <select
-          v-model="newClientForm.tax_agent_type"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
-        >
-          <option value="NONE">{{ $tv("No agente / Consumidor final") }}</option>
-          <option value="SPE">{{ $tv("Especial (SPE)") }}</option>
-          <option value="STATE">{{ $tv("Ente público") }}</option>
-          <option value="PRECIOUS_METALS">{{ $tv("Metales preciosos") }}</option>
-        </select>
-      </div>
-      <div v-if="newClientForm.tax_agent_type === 'SPE'">
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Vigencia SPE") }}</label>
-        <input
-          v-model="newClientForm.spe_valid_until"
-          type="date"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-        />
-      </div>
-
-      <template #footer>
-        <div class="flex justify-end gap-3">
-          <AppButton variant="secondary" size="md" @click="closeNewClientModal">
-            {{ t.common.cancel }}
-          </AppButton>
-          <AppButton variant="primary" size="md" :loading="isSavingClient" @click="saveNewClient">
-            {{ t.common.save }}
-          </AppButton>
-        </div>
-      </template>
-    </BaseModal>
+      @request-close="closeNewClientModal"
+      @save="saveNewClient"
+    />
 
     <ConfirmDialog
       :visible="exitConfirmVisible"
@@ -1703,19 +1556,9 @@ const newClientForm = ref({
   spe_valid_until: "",
 });
 
-const formatPhoneNumber = (e) => {
-  let val = e.target.value.replace(/\D/g, "");
-  if (val.length > 10) val = val.slice(0, 10);
-  newClientForm.value.phone = val;
-};
-
-const formatRifNumber = (e) => {
-  let val = e.target.value.replace(/\D/g, "");
-  if (val.length > 9) val = val.slice(0, 9);
-  newClientForm.value.rif_number = val;
-};
-
 const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
+  // WholesaleOrderView 传来的 "Mayorista" 对应价目表里的 "Mayor 1"。
+  const normalizedType = clientType === "Mayorista" ? "Mayor 1" : clientType;
   newClientForm.value = {
     name: nameToCreate || "",
     client_code: "",
@@ -1727,7 +1570,7 @@ const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
     credit_limit: 500,
     discount_percent: 0,
     payment_terms: 30,
-    client_type: clientType,
+    client_type: normalizedType,
     notes: "",
     tax_agent_type: "NONE",
     spe_valid_until: "",
@@ -1736,59 +1579,43 @@ const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
   newClientModalVisible.value = true;
 };
 
-const saveNewClient = async () => {
-  if (!newClientForm.value.name.trim()) {
+const saveNewClient = async (clientData = null) => {
+  const form = clientData && typeof clientData === "object" ? clientData : newClientForm.value;
+  const name = String(form.name || "").trim();
+  if (!name) {
     showToast(tExt.value.errorRequired, "error");
     return;
   }
-  if (
-    newClientForm.value.rif_number &&
-    !/^\d{8,9}$/.test(newClientForm.value.rif_number)
-  ) {
-    showToast(tExt.value.rifFormatError, "error");
-    return;
-  }
-  if (newClientForm.value.phone && newClientForm.value.phone.length !== 10) {
-    showToast(tExt.value.phoneFormatError, "error");
-    return;
-  }
-  if (
-    isFiscalCheckout.value &&
-    newClientForm.value.tax_agent_type !== "NONE" &&
-    !newClientForm.value.rif_number
-  ) {
-    showToast(localize("Indique el RIF del cliente para facturación fiscal."), "error");
-    return;
-  }
 
-  const finalRif = newClientForm.value.rif_number
-    ? `${newClientForm.value.rif_type}-${newClientForm.value.rif_number}`
-    : "";
-  const finalPhone = newClientForm.value.phone
-    ? `+58${newClientForm.value.phone}`
-    : "";
+  const rif = String(
+    form.rif_or_cedula ||
+      (form.rif_number ? `${form.rif_type || "V"}-${form.rif_number}` : ""),
+  ).trim();
+  const rawPhone = String(form.phone || "").trim();
+  const phoneDigits = rawPhone.replace(/\D/g, "");
+  const phone = rawPhone.startsWith("+")
+    ? rawPhone
+    : phoneDigits.length === 10
+      ? `+58${phoneDigits}`
+      : rawPhone;
 
   const payload = {
-    name: newClientForm.value.name.trim(),
-    client_code: (newClientForm.value.client_code || "").trim(),
-    store_name: (newClientForm.value.store_name || "").trim(),
-    rif_or_cedula: finalRif,
-    phone: finalPhone,
-    address: (newClientForm.value.address || "").trim(),
-    credit_limit: Math.max(0, Number(newClientForm.value.credit_limit) || 0),
-    discount_percent: Math.min(100, Math.max(0, Number(newClientForm.value.discount_percent) || 0)),
-    payment_terms: Math.max(
-      0,
-      Math.trunc(Number(newClientForm.value.payment_terms) || 0),
-    ),
-    client_type: newClientForm.value.client_type,
-    notes: newClientForm.value.notes,
-    tax_agent_type: newClientForm.value.tax_agent_type,
+    name,
+    client_code: String(form.client_code || "").trim(),
+    store_name: String(form.store_name || "").trim(),
+    rif_or_cedula: rif,
+    phone,
+    address: String(form.address || "").trim(),
+    credit_limit: Math.max(0, Number(form.credit_limit) || 0),
+    discount_percent: Math.min(100, Math.max(0, Number(form.discount_percent) || 0)),
+    payment_terms: Math.max(0, Math.trunc(Number(form.payment_terms) || 0)),
+    client_type: form.client_type || "Normal",
+    notes: String(form.notes || "").trim(),
+    tax_agent_type: form.tax_agent_type || "NONE",
     spe_valid_until:
-      newClientForm.value.tax_agent_type === "SPE"
-        ? newClientForm.value.spe_valid_until || null
-        : null,
-    is_special_taxpayer: newClientForm.value.tax_agent_type !== "NONE",
+      form.tax_agent_type === "SPE" ? form.spe_valid_until || null : null,
+    is_special_taxpayer:
+      form.is_special_taxpayer ?? form.tax_agent_type !== "NONE",
   };
 
   isSavingClient.value = true;
@@ -1798,14 +1625,14 @@ const saveNewClient = async () => {
       body: JSON.stringify(payload),
     });
     if (res.ok) {
-      const data = await res.json();
+      const created = await res.json();
       newClientModalVisible.value = false;
-      upsertLocalClient(data);
-      quoteClientName.value = data.name;
-      quoteClientId.value = data.id ?? null;
-      quoteClientRif.value = data.rif_or_cedula || data.rif || "";
-      repriceCartForClient(data.client_type || "Normal");
-      if (isMayor.value) wholesaleViewRef.value?.addNewClient?.(data);
+      upsertLocalClient(created);
+      quoteClientName.value = created.name;
+      quoteClientId.value = created.id ?? null;
+      quoteClientRif.value = created.rif_or_cedula || created.rif || "";
+      repriceCartForClient(created.client_type || "Normal");
+      if (isMayor.value) wholesaleViewRef.value?.addNewClient?.(created);
       clientModalVisible.value = false;
       showToast("" + tExt.value.toastClientCreated, "success");
       emit("refresh-clients");
@@ -3511,6 +3338,7 @@ const handleGlobalKeydown = (e) => {
     !e.shiftKey &&
     (e.key === "c" || e.key === "C") &&
     props.canViewCashClose &&
+    !isMayor.value &&
     !hasBlockingPosModal()
   ) {
     e.preventDefault();

@@ -304,12 +304,6 @@ const handleGlobalKeys = (e) => {
     return;
   }
 
-  if (e.key === 'F7') {
-    e.preventDefault();
-    emit('open-overdue');
-    return;
-  }
-
   // F8：车里有货就挂起，空车打开挂单池（与 Detal 同一套语义）
   if (e.key === 'F8') {
     e.preventDefault();
@@ -1185,9 +1179,10 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
       :overdueCount="overdueCount"
+      :showOverdue="false"
       :showHoldActions="canHoldOrders"
       :showHistory="showHistory"
-      :showCashClose="showCashClose"
+      :showCashClose="false"
       :showQuotations="canViewQuotations"
       :historyLabel="$tv('Facturas')"
       :allowModeSwitch="true"

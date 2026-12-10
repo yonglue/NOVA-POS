@@ -55,6 +55,16 @@ function clear(e) {
   emit("update:modelValue", null);
   emit("change", null);
 }
+function scrollHighlighted() {
+  const options = panelRef.value?.querySelectorAll('li[role="option"]');
+  options?.[hi.value]?.scrollIntoView({ block: "nearest" });
+}
+function moveHighlight(delta) {
+  const total = filtered.value.length;
+  if (!total) return;
+  hi.value = Math.max(0, Math.min(hi.value + delta, total - 1));
+  nextTick(scrollHighlighted);
+}
 function onKeydown(e) {
   if (!open.value) {
     if (["Enter", " ", "ArrowDown"].includes(e.key)) {
@@ -64,19 +74,41 @@ function onKeydown(e) {
     return;
   }
   if (e.key === "Escape") {
+    e.preventDefault();
+    open.value = false;
+    nextTick(() => triggerRef.value?.focus({ preventScroll: true }));
+    return;
+  }
+  if (e.key === "Tab") {
     open.value = false;
     return;
   }
   if (e.key === "ArrowDown") {
     e.preventDefault();
-    hi.value = Math.min(hi.value + 1, filtered.value.length - 1);
+    moveHighlight(1);
   } else if (e.key === "ArrowUp") {
     e.preventDefault();
-    hi.value = Math.max(hi.value - 1, 0);
+    moveHighlight(-1);
+  } else if (e.key === "Home") {
+    e.preventDefault();
+    hi.value = 0;
+    nextTick(scrollHighlighted);
+  } else if (e.key === "End") {
+    e.preventDefault();
+    hi.value = Math.max(0, filtered.value.length - 1);
+    nextTick(scrollHighlighted);
   } else if (e.key === "Enter") {
     e.preventDefault();
     const opt = filtered.value[hi.value];
     if (opt) select(opt);
+  }
+}
+// 焦点可能落在下拉面板或页面空白处（点击后按钮失焦），
+// 只靠 trigger 的 @keydown 会漏掉方向键；打开期间在 document 上兜底。
+function onDocumentKeydown(e) {
+  if (!open.value || e.defaultPrevented) return;
+  if (["ArrowDown", "ArrowUp", "Home", "End", "Enter", "Escape"].includes(e.key)) {
+    onKeydown(e);
   }
 }
 function onClickOutside(e) {
@@ -94,13 +126,24 @@ watch(open, async (v) => {
     await nextTick();
     if (props.searchable && searchRef.value) searchRef.value.focus();
     document.addEventListener("mousedown", onClickOutside);
+    document.addEventListener("keydown", onDocumentKeydown);
   } else {
     document.removeEventListener("mousedown", onClickOutside);
+    document.removeEventListener("keydown", onDocumentKeydown);
   }
 });
 
+watch(
+  () => filtered.value.length,
+  (length) => {
+    if (hi.value > length - 1) hi.value = Math.max(0, length - 1);
+    if (open.value) nextTick(scrollHighlighted);
+  },
+);
+
 onUnmounted(() => {
   document.removeEventListener("mousedown", onClickOutside);
+  document.removeEventListener("keydown", onDocumentKeydown);
 });
 </script>
 
@@ -167,6 +210,10 @@ onUnmounted(() => {
             v-model="query"
             type="text"
             :placeholder="$tv('Buscar...')"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
             class="w-full bg-surface-raised border border-line rounded px-2 py-1 text-xs outline-none focus:border-accent"
             @keydown="onKeydown"
           />

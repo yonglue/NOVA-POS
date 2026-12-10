@@ -230,7 +230,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             <BaseInput v-model="part.brand" size="sm" :label="$tv('Marca')" />
           </div>
           <div class="col-span-1">
-            <BaseSelect v-model="part.category" size="sm" :label="$tv('Categoría')" :options="categoryOptions" />
+            <BaseSelect v-model="part.category" data-testid="part-category-select" size="sm" :label="$tv('Categoría')" :options="categoryOptions" />
           </div>
           <div class="col-span-2">
             <BaseInput v-model="part.cross_references" data-kb-longtext size="sm" :label="$tv('Referencia')" />
@@ -406,6 +406,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           </BaseInput>
           <BaseSelect
             :model-value="normalizedTaxRate"
+            data-testid="part-iva-select"
             size="sm"
             :label="tExt.labelTaxRate"
             :options="[

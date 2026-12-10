@@ -95,6 +95,11 @@ test('Mayor 确认单默认只出 A4，历史两个入口都在', async ({ page 
   const view = page.locator('[data-testid="pos-wholesale-view"]')
   await expect(view).toBeVisible({ timeout: 10_000 })
   await expect(view.locator('[data-testid="pos-client-btn"]')).toBeVisible({ timeout: 10_000 })
+  // Mayor 不显示逾期应收和 Cierre；F7 也不应再弹出任何东西
+  await expect(view.locator('[data-testid="pos-overdue-btn"]')).toHaveCount(0)
+  await expect(view.locator('[data-testid="pos-shift-btn"]')).toHaveCount(0)
+  await page.keyboard.press('F7')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // 选择有账期的 Mayorista 客户
   await view.locator('[data-testid="pos-client-btn"]').click()
