@@ -2593,7 +2593,6 @@ Object.assign(PHRASEBOOK, {
   "Por facturar": { zh: "待开票", en: "To invoice" },
   "Facturas pendientes y emitidas": { zh: "待开票与已开发票", en: "Pending and issued invoices" },
   "Facturar": { zh: "开票", en: "Invoice" },
-  "Pendientes de facturar": { zh: "未出票单据", en: "Pending invoices" },
   "Pendiente de facturar": { zh: "待开票", en: "Pending invoice" },
   "Error al imprimir": { zh: "打印失败", en: "Print failed" },
   "Pendiente sin confirmar": { zh: "离线待补", en: "Unconfirmed" },

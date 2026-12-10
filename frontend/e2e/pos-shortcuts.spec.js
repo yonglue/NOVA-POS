@@ -411,16 +411,60 @@ test('F6 在 POS 打开销售历史', async ({ page }) => {
   await expect(page.locator('[data-testid="pos-history-modal"]').first()).toBeHidden()
 })
 
-test('F6 在 Facturación 打开开票队列，Esc 可关', async ({ page }) => {
+test('F6 在 Facturación 打开税票历史，Esc 可关', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-fiscal"]').click()
   await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
   await page.locator('[data-testid="cart-table"]').click()
   await page.keyboard.press('F6')
-  await expect(page.getByText('Pendientes de facturar')).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Facturas emitidas' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('Pendientes de facturar')).toHaveCount(0)
   await expect(page.locator('[data-testid="pos-history-modal"]')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await expect(page.getByText('Pendientes de facturar')).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Facturas emitidas' })).toHaveCount(0)
+})
+
+test('Facturación 挂单进入 Detal 共用挂单池，弹窗同款', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-fiscal"]').click()
+  const recallBtn = page.locator('[data-testid="pos-recall-btn"]')
+  await expect(recallBtn).toBeVisible()
+
+  const scan = page.locator('[data-testid="pos-scan-input"]')
+  await scan.fill(FIXTURE_OEM)
+  await scan.press('Enter')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+
+  await page.keyboard.press('F8')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
+  await expect(recallBtn.locator('..').locator('span.rounded-full')).toHaveText(/\d+/)
+
+  await recallBtn.click()
+  const recall = page.locator('[data-active="true"]')
+  await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toBeVisible()
+  await expect(recall).toHaveCount(1)
+  await expect(recall).toContainText('Facturación')
+  const holdNo = await recall.locator('span').first().innerText()
+  await page.keyboard.press('Escape')
+
+  // 挂单落的是 sale_mode=detal；Detal 的挂单池接口必须能看到同一张单。
+  const shared = await page.evaluate(async () => {
+    const token = localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || ''
+    const res = await fetch('/api/held-orders?sale_mode=detal', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    return res.ok ? res.json() : []
+  })
+  const held = shared.find((row) => row.hold_no === holdNo)
+  expect(held).toBeTruthy()
+  expect(held.sales_channel).toBe('fiscal')
+
+  // 同一张单在 Facturación 也能直接取回，证明挂单/取单是完整闭环。
+  await recallBtn.click()
+  await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Recuperar' }).first().click()
+  await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toHaveCount(0)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
 })
 
 test('Facturación 里 F12 不触发快结', async ({ page }) => {
@@ -441,13 +485,13 @@ test('Facturación 里 F12 不触发快结', async ({ page }) => {
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toBeVisible()
 })
 
-test('Facturación 里 Ctrl+M 与 F8 静默，帮助面板不列这两项', async ({ page }) => {
+test('Facturación Ctrl+M 静默，F8 打开与 Detal 相同的挂单池', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-fiscal"]').click()
   await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
-  // 顶栏本来就没有模式切换与挂单按钮
+  // 税控只有 Detal 口径：没有模式切换，但有和 Detal 一样的 Pendientes。
   await expect(page.locator('[data-testid="pos-mode-switch"]')).toHaveCount(0)
-  await expect(page.locator('[data-testid="pos-hold-btn"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="pos-recall-btn"]')).toBeVisible()
 
   await page.locator('[data-testid="cart-table"]').click()
   // Ctrl+M 不切模式：收银台还在原处
@@ -455,16 +499,15 @@ test('Facturación 里 Ctrl+M 与 F8 静默，帮助面板不列这两项', asyn
   await page.waitForTimeout(300)
   await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
 
-  // F8 静默：不挂单，也不弹挂单池
+  // F8 空车打开挂单池，而不是静默。
   await page.keyboard.press('F8')
-  await page.waitForTimeout(400)
-  await expect(page.getByText('Ventas en espera')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toBeVisible()
+  await page.keyboard.press('Escape')
 
-  // 帮助面板不再列 Ctrl+M 与挂单
+  // 帮助面板：没有 Ctrl+M 和快速现金，但有挂单 / 取单。
   await page.keyboard.press('F1')
-  const help = page.getByRole('dialog')
   await expect(page.getByText('Ctrl + M')).toHaveCount(0)
-  await expect(page.getByText('Pausar / recuperar venta')).toHaveCount(0)
+  await expect(page.getByText('Pausar / recuperar venta')).toBeVisible()
   await expect(page.getByText('Cobro rápido en efectivo')).toHaveCount(0)
   await expect(page.getByText('Historial de ventas')).toBeVisible()
 })

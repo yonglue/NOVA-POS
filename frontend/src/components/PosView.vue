@@ -97,18 +97,16 @@
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
       :showOverdue="false"
-      :showHoldActions="canHoldOrders && !isFiscalCheckout"
+      :showHoldActions="canHoldOrders"
       :showHistory="canViewSalesHistory"
       :showCashClose="canViewCashClose"
       :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
       :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
       :allowModeSwitch="!isFiscalCheckout"
-      :fiscalPendingCount="fiscalPendingCount"
       @switch-mode="requestSwitchSaleMode"
       @open-history="handleHistoryClick"
       @open-display="openCustomerDisplay"
-      @open-fiscal-queue="$emit('open-fiscal-queue')"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
       @confirm-exit="confirmExitPos"
@@ -274,7 +272,6 @@
       :visible="helpModalVisible"
       :showOverdue="false"
       :showModeSwitch="!isFiscalCheckout"
-      :showHold="!isFiscalCheckout"
       :showQuickCash="!isFiscalCheckout"
       :showCashClose="canViewCashClose && !isMayor"
       :show-price-edit="!isRetailSale"
@@ -2226,21 +2223,7 @@ const fetchCompletedOrders = async ({ append = false } = {}) => {
   }
 };
 
-const fiscalPendingCount = ref(0);
-const fetchFiscalPendingCount = async () => {
-  if (!isFiscalCheckout.value) return;
-  try {
-    const res = await apiFetch("/api/fiscal/pending-invoices?limit=1");
-    if (res.ok) {
-      const data = await res.json();
-      fiscalPendingCount.value = data.total || 0;
-    }
-  } catch (e) {
-    // 徽标只是提示，取不到就保持原值
-  }
-};
-
-// 税控收银下「Facturas」统一进开票台（含待开票与已开票两个 tab），不再另开历史弹窗。
+// 税控收银下 Facturas / F6 统一进税票历史；待处理单据走共享挂单池。
 const handleHistoryClick = async () => {
   if (isFiscalCheckout.value) {
     emit("open-fiscal-queue");
@@ -3558,8 +3541,6 @@ const handleGlobalKeydown = (e) => {
   // F8：挂单 / 取单双向键。车里有货就挂起，空车就打开挂单池。
   if (e.key === "F8") {
     e.preventDefault();
-    // 税控开票不挂单、不取单，按键静默
-    if (isFiscalCheckout.value) return;
     if (props.cartItems.length > 0) {
       if (!canHoldOrders.value) return;
       holdCurrentOrder();
@@ -3677,7 +3658,6 @@ onMounted(() => {
   // 登录进来就探测一次打印代理，换账号后状态灯也能反映真实连接。
   startPrintAgentMonitor();
   window.addEventListener("keydown", handleScannerKeydown, true);
-  window.addEventListener("erp:fiscal-pending-changed", fetchFiscalPendingCount);
   window.addEventListener("keydown", handleGlobalKeydown);
   document.addEventListener("erp:modal-closed", markModalClosed);
   document.addEventListener("keydown", captureEscState, true);
@@ -3686,7 +3666,6 @@ onMounted(() => {
   fetchCompletedOrders();
   fetchSystemSettings();
   fetchHeldOrders();
-  fetchFiscalPendingCount();
   refreshShiftStatus();
   // Detal 也要在顶栏显示逾期角标，进收银台就静默拉一次
   fetchOverdue({ silent: true });
@@ -3703,7 +3682,6 @@ watch(isMayor, (mayor) => {
 onUnmounted(() => {
   stopPrintAgentMonitor();
   window.removeEventListener("keydown", handleScannerKeydown, true);
-  window.removeEventListener("erp:fiscal-pending-changed", fetchFiscalPendingCount);
   window.removeEventListener("keydown", handleGlobalKeydown);
   document.removeEventListener("erp:modal-closed", markModalClosed);
   document.removeEventListener("keydown", captureEscState, true);

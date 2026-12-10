@@ -16,7 +16,6 @@ import {
   Lock,
   User,
   ChevronDown,
-  Receipt,
   Monitor,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
@@ -60,7 +59,6 @@ defineProps({
   showCashClose: { type: Boolean, default: true },
   shiftPendingFloat: { type: Boolean, default: false },
   allowModeSwitch: { type: Boolean, default: false },
-  fiscalPendingCount: { type: Number, default: 0 },
   // 客显按钮：只有收银台（detal/mayor/fiscal）需要，后台预览时关掉。
   showDisplay: { type: Boolean, default: true },
 });
@@ -260,17 +258,13 @@ defineEmits([
           size="sm"
           class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
           :icon="History"
-          :tooltip="mode === 'fiscal' ? $tv('Facturas pendientes y emitidas') : (historyLabel ? $tv('Historial de facturas') : $tv('Historial de ventas')) + ' (F6)'"
+          :tooltip="mode === 'fiscal' ? $tv('Facturas emitidas') : (historyLabel ? $tv('Historial de facturas') : $tv('Historial de ventas')) + ' (F6)'"
           data-testid="pos-history-btn"
           @click="$emit('open-history')"
         >
           {{ historyLabel || t.pos.salesHistory }}
         </AppButton>
         <span class="pointer-events-none pos-keycap absolute right-[2px] top-[1px] z-10 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F6</span>
-        <span
-          v-if="fiscalPendingCount > 0"
-          class="pointer-events-none absolute -left-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
-        >{{ fiscalPendingCount > 9 ? '9+' : fiscalPendingCount }}</span>
       </div>
 
       <div v-if="showOverdue" class="relative">

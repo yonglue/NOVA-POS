@@ -26,20 +26,9 @@ const { showToast } = useNotifications();
 // 正单收银台使用独立购物车，避免与 Presupuestos 的购物车串单。
 const cartItems = ref([]);
 const queueVisible = ref(false);
-const queueTab = ref("pending");
 
-// 唯一入口：有待开票就落在「Pendientes」，一张都不欠就直接看「Facturas emitidas」。
-const openFiscalQueue = async () => {
-  queueTab.value = "pending";
-  try {
-    const res = await apiFetch("/api/fiscal/pending-invoices?limit=1");
-    if (res.ok) {
-      const data = await res.json();
-      if (!(data.total > 0)) queueTab.value = "issued";
-    }
-  } catch (e) {
-    // 取不到就按 pending 打开，页面里再判一次
-  }
+// 待处理单据走与 Detal 共用的挂单池；这里只保留已开票税票历史。
+const openFiscalQueue = () => {
   queueVisible.value = true;
 };
 
@@ -119,7 +108,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
             <X :size="18" />
           </button>
         </div>
-        <FiscalInvoiceView :default-tab="queueTab" @toast="({ message, type }) => showToast(message, type)" />
+        <FiscalInvoiceView @toast="({ message, type }) => showToast(message, type)" />
       </div>
     </div>
   </Teleport>

@@ -5,7 +5,6 @@
       <AppSegmented
         v-model="activeTab"
         :items="[
-          { value: 'pending', label: $tv('Pendientes de facturar') },
           { value: 'issued', label: $tv('Facturas emitidas') },
           { value: 'credit_notes', label: $tv('Notas de crédito') },
           { value: 'reports', label: $tv('Reporte') },
@@ -15,10 +14,7 @@
     </div>
 
     <div class="rounded-xl border border-line/80 bg-surface shadow-xs">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
-        <div class="w-64">
-          <BaseSearchInput v-model="query" :placeholder="$tv('Buscar pedido o cliente...')" @search="loadPending" />
-        </div>
+      <div class="flex flex-wrap items-center justify-end gap-3 border-b border-line px-4 py-3">
         <div class="flex items-center gap-2 text-xs font-bold text-muted">
           <span
             v-if="terminalStatus === 'loading'"
@@ -48,106 +44,10 @@
             <Receipt :size="14" />
             {{ $tv("TERMINAL LISTO") }}
           </span>
-          <span>{{ pending.length }} {{ $tv("pendientes") }}</span>
         </div>
       </div>
 
-      <BaseTable
-        v-if="activeTab === 'pending'"
-        :columns="pendingColumns"
-        :data="pending"
-        row-key="order_id"
-        :empty-text="$tv('No hay pedidos pendientes de factura')"
-        min-width="min-w-[980px]"
-      >
-        <template #cell-order_no="{ row }">
-          <span class="font-mono font-bold text-primary">{{ row.order_no }}</span>
-        </template>
-        <template #cell-client_name="{ row }">
-          <span class="font-semibold text-primary">{{ row.client_name }}</span>
-        </template>
-        <template #cell-sale_mode="{ row }">
-          <span class="rounded-md bg-surface-raised px-2 py-0.5 text-[11px] font-bold uppercase text-secondary">
-            {{ row.sale_mode }}
-          </span>
-        </template>
-        <template #cell-total_bs="{ row }">
-          <span class="font-mono font-bold text-primary">{{ formatBsAmount(row.total_bs) }}</span>
-        </template>
-        <template #cell-balance_usd="{ row }">
-          <span
-            v-if="row.balance_usd > 0"
-            class="font-mono font-bold text-danger"
-            :title="$tv('Venta a crédito: cobre el saldo antes de facturar')"
-          >
-            {{ formatMoney(row.balance_usd) }}
-          </span>
-          <span v-else class="font-mono text-muted">$ 0.00</span>
-        </template>
-        <template #cell-fiscal_status="{ row }">
-          <div class="space-y-0.5">
-            <span
-              class="inline-block rounded-md px-2 py-0.5 text-[11px] font-black"
-              :class="statusClass(row.fiscal_status)"
-            >
-              {{ statusLabel(row.fiscal_status) }}
-            </span>
-            <p v-if="row.fiscal_status !== 'READY'" class="max-w-[240px] text-[10px] leading-snug text-danger">
-              {{ row.fiscal_error_message || row.fiscal_error_code || "-" }}
-            </p>
-            <p v-if="row.fiscal_last_attempt_at" class="text-[10px] text-muted">
-              {{ formatReportTime(row.fiscal_last_attempt_at) }}
-            </p>
-          </div>
-        </template>
-        <template #cell-actions="{ row }">
-          <div class="flex items-center justify-end gap-2">
-            <AppButton
-              v-if="canVoidOrders"
-              variant="danger"
-              size="xs"
-              :icon="Ban"
-              :data-testid="'fiscal-void-pending-' + row.order_id"
-              @click.stop="openVoid(row, 'pending')"
-            >
-              {{ $tv("Anular") }}
-            </AppButton>
-            <AppButton
-              v-if="row.fiscal_status === 'READY'"
-              variant="success"
-              size="xs"
-              :icon="Receipt"
-              write-action
-              :disabled="row.balance_usd > 0"
-              :loading="issuingId === row.order_id"
-              :title="row.balance_usd > 0 ? $tv('Venta a crédito: cobre el saldo antes de facturar') : ''"
-              @click.stop="openConfirm(row)"
-            >
-              {{ $tv("Facturar") }}
-            </AppButton>
-            <AppButton
-              v-if="row.fiscal_status === 'FAILED'"
-              variant="success"
-              size="xs"
-              :loading="retryingId === row.fiscal_document_id"
-              @click.stop="retryPending(row)"
-            >
-              {{ $tv("Reintentar") }}
-            </AppButton>
-            <AppButton
-              v-if="row.fiscal_status !== 'READY' && canManualFiscal"
-              variant="secondary"
-              size="xs"
-              :loading="manualSaving"
-              @click.stop="openManual({ id: row.fiscal_document_id })"
-            >
-              {{ $tv("Registrar número") }}
-            </AppButton>
-          </div>
-        </template>
-      </BaseTable>
-
-      <div v-else-if="activeTab === 'issued'" class="space-y-4 px-4 py-4">
+      <div v-if="activeTab === 'issued'" class="space-y-4 px-4 py-4">
         <BaseTable
           :columns="issuedColumns"
           :data="issuedDocuments"
@@ -707,100 +607,6 @@
       </template>
     </BaseModal>
 
-    <BaseModal
-      v-model:visible="manualVisible"
-      :title="$tv('Registrar número de factura')"
-      size="sm"
-    >
-      <div v-if="manualTarget" class="space-y-3">
-        <p class="text-xs text-secondary">
-          {{ $tv("Solo registre números que existan en la máquina fiscal.") }}
-        </p>
-        <input v-model="manualForm.invoice_no" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" :placeholder="$tv('N° de factura')" />
-        <input v-model="manualForm.control_no" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" :placeholder="$tv('N° de control')" />
-        <input v-model="manualForm.issued_at" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" :placeholder="$tv('Fecha ISO (opcional)')" />
-        <textarea v-model="manualForm.reason" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" rows="2" :placeholder="$tv('Motivo / observación')" />
-      </div>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <AppButton variant="secondary" size="md" @click="manualVisible = false">
-            {{ $tv("Cancelar") }}
-          </AppButton>
-          <AppButton variant="success" size="md" :loading="manualSaving" @click="submitManual">
-            {{ $tv("Guardar número") }}
-          </AppButton>
-        </div>
-      </template>
-    </BaseModal>
-
-    <BaseModal
-      v-model:visible="confirmVisible"
-      :title="isMockTerminal ? $tv('Emitir factura de prueba') : $tv('Emitir factura fiscal')"
-      size="sm"
-    >
-      <div v-if="selected" class="space-y-3">
-        <p class="text-sm text-secondary">
-          {{
-            isMockTerminal
-              ? $tv("Se generará una factura simulada para el pedido")
-              : $tv("Se emitirá la factura fiscal del pedido")
-          }}
-          <strong class="font-mono text-primary">{{ selected.order_no }}</strong>.
-        </p>
-        <div class="rounded-xl border border-line bg-surface-raised p-3 text-sm">
-          <div class="flex justify-between">
-            <span class="text-muted">{{ $tv("Cliente") }}</span>
-            <span class="font-semibold text-primary">{{ selected.client_name }}</span>
-          </div>
-          <div class="mt-1 flex justify-between">
-            <span class="text-muted">{{ $tv("Total") }}</span>
-            <span class="font-mono font-bold text-primary">{{ formatBsAmount(selected.total_bs) }}</span>
-          </div>
-        </div>
-        <p v-if="isMockTerminal" class="text-xs text-warning">
-          {{ $tv("Modo de prueba: no consume numeración SENIAT.") }}
-        </p>
-        <p v-else-if="terminalStatus === 'real'" class="text-xs text-danger">
-          {{ $tv("Esta operación consume numeración SENIAT. Verifique el RIF del cliente.") }}
-        </p>
-        <p v-else class="text-xs text-danger">
-          {{ $tv("No hay terminal fiscal configurado.") }}
-        </p>
-        <p
-          v-if="needsClient"
-          class="rounded-lg border border-danger/30 bg-danger/5 p-3 text-xs text-danger"
-        >
-          {{ $tv("Este pedido no tiene cliente registrado. La factura fiscal exige un cliente: asígnelo antes de facturar.") }}
-        </p>
-        <label
-          v-if="terminalStatus === 'real'"
-          class="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-3 text-xs text-danger"
-        >
-          <input v-model="realConfirmed" type="checkbox" class="mt-0.5 h-4 w-4" />
-          <span>{{ $tv("Confirmo que se consumirá numeración fiscal.") }}</span>
-        </label>
-      </div>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <AppButton variant="secondary" size="md" @click="confirmVisible = false">
-            {{ $tv("Cancelar") }}
-          </AppButton>
-          <AppButton
-            v-if="terminalStatus !== 'unknown'"
-            :variant="isMockTerminal ? 'success' : 'danger'"
-            size="xl"
-            class="min-w-[240px]"
-            :icon="Receipt"
-            :loading="Boolean(issuingId)"
-            :disabled="(!isMockTerminal && !realConfirmed) || needsClient"
-            write-action
-            @click="confirmIssue"
-          >
-            {{ isMockTerminal ? $tv("Confirmar factura de prueba") : $tv("Confirmar factura fiscal") }}
-          </AppButton>
-        </div>
-      </template>
-    </BaseModal>
   </div>
 </template>
 
@@ -808,39 +614,23 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Ban, Printer, Receipt } from "lucide-vue-next";
 import AppSegmented from "./ui/AppSegmented.vue";
-import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import { apiFetch, readApiError } from "../utils/api";
-import { formatBsAmount, formatMoney } from "../utils/money";
+import { formatBsAmount } from "../utils/money";
 import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 
-const props = defineProps({
-  defaultTab: { type: String, default: "pending" },
-});
 const emit = defineEmits(["toast"]);
 const { hasPermission } = usePermissions();
 
-const activeTab = ref(props.defaultTab === "issued" ? "issued" : "pending");
-const loading = ref(false);
-const query = ref("");
-const pending = ref([]);
+const activeTab = ref("issued");
 const documents = ref([]);
-const confirmVisible = ref(false);
-const selected = ref(null);
-const issuingId = ref(null);
-const retryingId = ref(null);
-const manualVisible = ref(false);
-const manualTarget = ref(null);
-const manualSaving = ref(false);
-const manualForm = ref({ invoice_no: "", control_no: "", issued_at: "", reason: "" });
 const terminals = ref([]);
 const terminalsLoaded = ref(false);
-const realConfirmed = ref(false);
 // 当前这台收银机绑的税控机（P1）。没绑就是 null，实际打票走默认终端。
 const myTerminal = ref(null);
 const bindings = ref([]);
@@ -908,7 +698,6 @@ const bindingColumns = computed(() => [
   { key: "actions", label: "", align: "right" },
 ]);
 const isMockTerminal = computed(() => terminalStatus.value === "mock");
-const canManualFiscal = computed(() => hasPermission("fiscal:manual"));
 const canIssueCreditNote = computed(() => hasPermission("fiscal:manage"));
 const canReprintFiscal = computed(() => hasPermission("pos:checkout"));
 const canVoidOrders = computed(() => hasPermission("pos:refund"));
@@ -1008,7 +797,6 @@ const submitVoid = async () => {
       "success",
     );
     await loadAll();
-    notifyPendingChanged();
   } catch (e) {
     if (creditNoteIssued) {
       await loadDocuments();
@@ -1141,30 +929,6 @@ const creditNotes = computed(() =>
         doc.status === "TEST_ISSUED"),
   ),
 );
-const pendingColumns = computed(() => [
-  { key: "order_no", label: localize("Pedido") },
-  { key: "created_at", label: localize("Fecha") },
-  { key: "client_name", label: localize("Cliente") },
-  { key: "sale_mode", label: localize("Modo"), align: "center" },
-  { key: "total_bs", label: localize("Total Bs"), align: "right" },
-  { key: "balance_usd", label: localize("Saldo"), align: "right" },
-  { key: "fiscal_status", label: localize("Estado") },
-  { key: "actions", label: "", align: "right", cellClass: "px-4 w-56" },
-]);
-
-// 一个列表看完所有未出票的单：待开票 / 打印失败 / 离线待补。
-const statusLabel = (status) => {
-  if (status === "FAILED") return localize("Error al imprimir");
-  if (status === "UNKNOWN") return localize("Pendiente sin confirmar");
-  return localize("Pendiente de facturar");
-};
-
-const statusClass = (status) => {
-  if (status === "FAILED") return "bg-danger/10 text-danger";
-  if (status === "UNKNOWN") return "bg-warning/10 text-warning";
-  return "bg-surface-raised text-secondary";
-};
-
 const issuedColumns = computed(() => [
   { key: "fiscal_invoice_no", label: localize("Factura") },
   { key: "fiscal_control_no", label: localize("Control") },
@@ -1190,30 +954,6 @@ const sanitizeBrand = (text) => String(text ?? "").replace(BRAND_PATTERN, "termi
 
 const toast = (message, type = "success") =>
   emit("toast", { message: sanitizeBrand(message), type });
-
-let autoTabDone = false;
-const notifyPendingChanged = () => {
-  window.dispatchEvent(new CustomEvent("erp:fiscal-pending-changed"));
-};
-
-const loadPending = async () => {
-  try {
-    const res = await apiFetch(
-      `/api/fiscal/pending-invoices?limit=200&q=${encodeURIComponent(query.value || "")}`,
-    );
-    if (res.ok) {
-      const data = await res.json();
-      pending.value = data.items || [];
-      // 打开时若一张都不欠，直接落到「已开票」，别让店员对着空列表。
-      if (!query.value && !pending.value.length && activeTab.value === "pending" && !autoTabDone) {
-        activeTab.value = "issued";
-      }
-      autoTabDone = true;
-    }
-  } catch (e) {
-    toast(e.message || "Error de red", "error");
-  }
-};
 
 const loadDocuments = async () => {
   try {
@@ -1355,20 +1095,14 @@ const removeBinding = async (row) => {
 };
 
 const loadAll = async () => {
-  loading.value = true;
-  try {
-    await Promise.all([
-      loadPending(),
-      loadDocuments(),
-      loadTerminals(),
-      loadMyTerminal(),
-      loadBindings(),
-      loadAgents(),
-    ]);
-    if (activeTab.value === "reports") await loadReportEvents();
-  } finally {
-    loading.value = false;
-  }
+  await Promise.all([
+    loadDocuments(),
+    loadTerminals(),
+    loadMyTerminal(),
+    loadBindings(),
+    loadAgents(),
+  ]);
+  if (activeTab.value === "reports") await loadReportEvents();
 };
 
 const openCreditNote = (row) => {
@@ -1403,128 +1137,10 @@ const submitCreditNote = async () => {
       "success",
     );
     await loadAll();
-    notifyPendingChanged();
   } catch (e) {
     toast(e.message || "No se pudo emitir la nota de crédito", "error");
   } finally {
     creditNoteSaving.value = false;
-  }
-};
-
-const openManual = (row) => {
-  manualTarget.value = row;
-  manualForm.value = { invoice_no: "", control_no: "", issued_at: "", reason: "" };
-  manualVisible.value = true;
-};
-
-const retryPending = async (row) => {
-  if (!row.fiscal_document_id) return;
-  await retryDocument({ id: row.fiscal_document_id });
-};
-
-const retryDocument = async (row) => {
-  retryingId.value = row.id;
-  try {
-    const res = await apiFetch(`/api/fiscal/documents/${row.id}/retry`, {
-      method: "POST",
-      body: JSON.stringify({}),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const detail = data?.detail;
-      throw new Error(
-        (typeof detail === "object" && detail?.message) || data?.message || `${res.status}`,
-      );
-    }
-    toast(`Factura emitida: ${data.document?.fiscal_invoice_no || ""}`, "success");
-    notifyPendingChanged();
-    await loadAll();
-  } catch (e) {
-    toast(e.message || "No se pudo reintentar", "error");
-  } finally {
-    retryingId.value = null;
-  }
-};
-
-const submitManual = async () => {
-  if (!manualTarget.value) return;
-  manualSaving.value = true;
-  try {
-    const res = await apiFetch(`/api/fiscal/documents/${manualTarget.value.id}/manual`, {
-      method: "POST",
-      body: JSON.stringify(manualForm.value),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const detail = data?.detail;
-      throw new Error(
-        (typeof detail === "object" && detail?.message) || data?.message || `${res.status}`,
-      );
-    }
-    manualVisible.value = false;
-    toast(`Factura registrada: ${data.document?.fiscal_invoice_no || ""}`, "success");
-    notifyPendingChanged();
-    await loadAll();
-  } catch (e) {
-    toast(e.message || "No se pudo registrar", "error");
-  } finally {
-    manualSaving.value = false;
-  }
-};
-
-// 税控正单必须落到建档客户：没有买家档案的单不能开票。
-const GENERIC_CLIENT_NAMES = new Set(["", "cliente general", "consumidor final"]);
-const needsClient = computed(() =>
-  GENERIC_CLIENT_NAMES.has(String(selected.value?.client_name || "").trim().toLowerCase()),
-);
-
-const openConfirm = (row) => {
-  // 赊销未收清不能开税控正单：这里兜一层，避免队列/快捷键绕过按钮的禁用。
-  if ((row?.balance_usd ?? 0) > 0) {
-    toast(
-      localize("Venta a crédito: cobre el saldo pendiente antes de facturar."),
-      "error",
-    );
-    return;
-  }
-  selected.value = row;
-  realConfirmed.value = false;
-  confirmVisible.value = true;
-};
-
-const confirmIssue = async () => {
-  if (!selected.value) return;
-  if (terminalStatus.value === "loading" || terminalStatus.value === "unknown") return;
-  if (needsClient.value) return;
-  if (terminalStatus.value === "real" && !realConfirmed.value) return;
-  issuingId.value = selected.value.order_id;
-  try {
-    const res = await apiFetch(`/api/fiscal/orders/${selected.value.order_id}/invoice`, {
-      method: "POST",
-      body: JSON.stringify({}),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const detail = data?.detail;
-      const message =
-        (typeof detail === "object" && detail?.message) ||
-        data?.message ||
-        `${res.status}`;
-      throw new Error(message);
-    }
-    confirmVisible.value = false;
-    toast(`Factura emitida: ${data.document?.fiscal_invoice_no || ""}`, "success");
-    selected.value = null;
-    notifyPendingChanged();
-    await loadAll();
-  } catch (e) {
-    toast(e.message || "No se pudo emitir la factura", "error");
-    confirmVisible.value = false;
-    selected.value = null;
-    notifyPendingChanged();
-    await loadAll();
-  } finally {
-    issuingId.value = null;
   }
 };
 
