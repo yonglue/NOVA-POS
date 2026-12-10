@@ -1,7 +1,7 @@
 <!-- src/components/SideDrawer.vue -->
 <!--
-  Use for long forms, record details and imports.
-  overlay=false keeps the page interactive (non-modal side panel); overlay=true blocks the page.
+  Legacy right-side wrapper. Do not use for new work: business details, forms and imports use BaseModal.
+  Kept only for UsersView and the old TransactionsView until those two entries migrate.
 -->
 <template>
   <DialogShell

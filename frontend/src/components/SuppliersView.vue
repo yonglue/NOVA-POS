@@ -596,7 +596,7 @@
       @confirm="executePendingAction"
     />
 
-    <BulkImportDrawer
+    <BulkImportModal
       :visible="bulkImportVisible"
       kind="suppliers"
       @close="bulkImportVisible = false"
@@ -638,7 +638,7 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { localeDate } from "../utils/date";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseModal from "./ui/BaseModal.vue";
-import BulkImportDrawer from "./BulkImportDrawer.vue";
+import BulkImportModal from "./BulkImportModal.vue";
 import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
 import PaymentSuccessModal from "./PaymentSuccessModal.vue";
 

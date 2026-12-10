@@ -1,5 +1,5 @@
 <!-- src/components/ui/BaseModal.vue -->
-<!-- Use for blocking flows: short decisions, previews, confirmations and wide two-column forms. Drawers stay for row-level side detail only. -->
+<!-- Use for business flows: decisions, previews, confirmations, record details and wide forms. Do not add new right-side drawers. -->
 <script setup>
 import DialogShell from "./DialogShell.vue";
 

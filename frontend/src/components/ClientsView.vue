@@ -291,7 +291,7 @@
       @confirm="confirmDiscardForm"
     />
 
-    <BulkImportDrawer
+    <BulkImportModal
       :visible="bulkImportVisible"
       kind="clients"
       @close="bulkImportVisible = false"
@@ -324,7 +324,7 @@ import BasePagination from "./ui/BasePagination.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import ActionButton from "./ui/ActionButton.vue";
-import BulkImportDrawer from "./BulkImportDrawer.vue";
+import BulkImportModal from "./BulkImportModal.vue";
 import ClientWorkspace from "./clients/ClientWorkspace.vue";
 import ClientFormModal from "./clients/ClientFormModal.vue";
 import ClientRepayModal from "./clients/ClientRepayModal.vue";

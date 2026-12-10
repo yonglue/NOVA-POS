@@ -401,62 +401,61 @@
       </div>
     </div>
 
-    <!-- 手工录入进销存单据抽屉 -->
-    <SideDrawer
-      :overlay="false"
+    <!-- 手工录入进销存单据 -->
+    <BaseModal
       :visible="txDialogVisible"
       :title="$tv('Registrar Movimiento')"
-      icon="Nota"
+      size="xl"
+      body-class="p-6"
+      panel-class="max-h-[92vh]"
       @close="txDialogVisible = false"
     >
-      <template #header-actions>
-        <div class="flex items-center gap-2 mr-2">
-          <AppButton variant="secondary" size="sm" @click.stop="txDialogVisible = false">{{ t.common.cancel }}</AppButton>
-          <AppButton variant="primary" size="sm" :loading="isSubmittingTx" write-action @click.stop="handleAddTx">{{ t.common.save }}</AppButton>
-        </div>
-      </template>
+      <form id="manual-movement-form" @submit.prevent="handleAddTx" class="grid gap-4 sm:grid-cols-2">
+        <BaseSelect
+          v-model="newTx.type"
+          :label="$tv('Tipo')"
+          :options="[
+            { value: 'OUT', label: $tv('Salida de mercancía') },
+            { value: 'IN', label: $tv('Entrada de mercancía') },
+          ]"
+        />
+        <BaseInput
+          v-model="newTx.part_oem"
+          :label="tExt.labelOemNo"
+          :placeholder="tExt.placeholderOem"
+        />
+        <BaseInput
+          v-model="newTx.part_name"
+          :label="tExt.labelPartName"
+          :placeholder="tExt.placeholderPartName"
+          class="sm:col-span-2"
+        />
+        <BaseInput
+          v-model.number="newTx.quantity"
+          type="number"
+          min="1"
+          :label="tExt.labelQuantity"
+        />
+        <BaseInput
+          v-model.number="newTx.unit_price"
+          type="number"
+          step="0.01"
+          min="0"
+          :label="tExt.labelUnitPrice"
+        />
+        <BaseInput
+          v-model="newTx.customer_or_supplier"
+          :label="tExt.labelCustomerSupplier"
+          :placeholder="tExt.placeholderCustomerSupplier"
+          class="sm:col-span-2"
+        />
+      </form>
 
-      <div class="p-6">
-        <form @submit.prevent="handleAddTx" class="space-y-4">
-          <BaseSelect
-            v-model="newTx.type"
-            :label="$tv('Tipo')"
-            :options="[
-              { value: 'OUT', label: $tv('Salida de mercancía') },
-              { value: 'IN', label: $tv('Entrada de mercancía') },
-            ]"
-          />
-          <BaseInput
-            v-model="newTx.part_oem"
-            :label="tExt.labelOemNo"
-            :placeholder="tExt.placeholderOem"
-          />
-          <BaseInput
-            v-model="newTx.part_name"
-            :label="tExt.labelPartName"
-            :placeholder="tExt.placeholderPartName"
-          />
-          <BaseInput
-            v-model.number="newTx.quantity"
-            type="number"
-            min="1"
-            :label="tExt.labelQuantity"
-          />
-          <BaseInput
-            v-model.number="newTx.unit_price"
-            type="number"
-            step="0.01"
-            min="0"
-            :label="tExt.labelUnitPrice"
-          />
-          <BaseInput
-            v-model="newTx.customer_or_supplier"
-            :label="tExt.labelCustomerSupplier"
-            :placeholder="tExt.placeholderCustomerSupplier"
-          />
-        </form>
-      </div>
-    </SideDrawer>
+      <template #footer>
+        <AppButton variant="secondary" size="md" @click="txDialogVisible = false">{{ t.common.cancel }}</AppButton>
+        <AppButton variant="primary" size="md" :loading="isSubmittingTx" write-action @click="handleAddTx">{{ t.common.save }}</AppButton>
+      </template>
+    </BaseModal>
 
     <!-- 新增客户弹窗 -->
     <BaseModal
@@ -741,7 +740,6 @@ setOfflineEnqueue(enqueueToOffline);
 import { useI18n, localize } from "./composables/useI18n";
 
 const Sidebar = defineAsyncComponent(() => import("./components/Sidebar.vue"));
-const SideDrawer = defineAsyncComponent(() => import("./components/SideDrawer.vue"));
 import ThemeSwitcher from "./components/ThemeSwitcher.vue";
 import LanguageSwitcher from "./components/LanguageSwitcher.vue";
 const LoginView = defineAsyncComponent(() => import("./components/LoginView.vue"));
@@ -1374,7 +1372,6 @@ const scrollToTop = () => {
 };
 
 onMounted(async () => {
-  window.addEventListener("keydown", handleGlobalKeydown);
   if (!isLoggedIn.value) return;
   if (await validateSession()) {
     await loadFiscalMode();
@@ -1382,35 +1379,7 @@ onMounted(async () => {
   }
 });
 
-onUnmounted(() => {
-  window.removeEventListener("keydown", handleGlobalKeydown);
-});
-
-// ================= 全局抽屉监听 (针对手工录入进销存) =================
-const handleGlobalClick = (e) => {
-  if (!txDialogVisible.value) return;
-  // 点击抽屉内部、按钮、输入框不关闭
-  if (e.target.closest("#side-drawer-panel")) return;
-  if (
-    e.target.closest("button") ||
-    e.target.closest("input") ||
-    e.target.closest("select")
-  )
-    return;
-
-  txDialogVisible.value = false;
-};
-
-const handleGlobalKeydown = (e) => {
-  if (e.key === "Escape" && txDialogVisible.value) {
-    txDialogVisible.value = false;
-  }
-};
-
-onMounted(() => {
-  document.addEventListener("mousedown", handleGlobalClick);
-  window.addEventListener("keydown", handleGlobalKeydown);
-});
+// ================= 手工录入进销存 =================
 
 // BCV 每天可能变动，收银机又常常整天不重开。登录后每 10 分钟拉一次
 // 权威汇率，避免界面按昨天的 rate 算 Bs 应收、后端按新 rate 记账。
@@ -1422,8 +1391,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  document.removeEventListener("mousedown", handleGlobalClick);
-  window.removeEventListener("keydown", handleGlobalKeydown);
   window.clearInterval(bcvRefreshTimer);
 });
 // ====================================================================

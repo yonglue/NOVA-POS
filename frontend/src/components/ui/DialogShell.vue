@@ -1,8 +1,8 @@
 <!-- src/components/ui/DialogShell.vue -->
 <!--
   UI contract:
-  - placement="center": blocking decisions, previews and short flows.
-  - placement="right": long forms, record details, imports that need vertical space.
+  - placement="center": all business record flows, forms and imports.
+  - placement="right": legacy only (Users and the old transaction detail); never use for new work.
   Both share the same DialogRoot base, header/footer, ESC, focus and close semantics.
 -->
 <template>
