@@ -11,4 +11,4 @@
     app.main        FastAPI 实例装配
 """
 
-__version__ = "4.12.3"
+__version__ = "4.12.4"

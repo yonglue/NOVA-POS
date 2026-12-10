@@ -510,6 +510,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '缺少 order_id',
         "en": 'Missing order_id',
     },
+    'QUOTE_ONLY_MAYOR': {
+        "es": 'La cotización solo puede convertirse en un pedido al mayor',
+        "zh": '报价单只能转为 Mayor 订单',
+        "en": 'Quotation can only be converted to a wholesale order',
+    },
+    'QUOTE_CLIENT_MISMATCH': {
+        "es": 'El cliente del pedido no coincide con el de la cotización',
+        "zh": '订单客户与报价单客户不一致',
+        "en": 'Order client does not match quotation client',
+    },
+    'QUOTE_TOTAL_MISMATCH': {
+        "es": 'El total del pedido (${order}) no coincide con la cotización (${quote})',
+        "zh": '订单金额（${order}）与报价单（${quote}）不一致',
+        "en": 'Order total (${order}) does not match quotation (${quote})',
+    },
     'EXPORT_NO_DATA': {
         "es": 'No se leyeron datos, verifique que el archivo tenga contenido',
         "zh": '未读取到数据，请确认文件有内容',

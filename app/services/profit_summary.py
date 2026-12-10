@@ -24,6 +24,7 @@ from app.models import (
 from app.services.margin import markup_pct
 from app.services.order_money import order_collected_expr
 from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
+from app.services.refund_math import refund_breakdown
 
 
 def compute_profit_summary(session: Session, start: date, end: date) -> dict:
@@ -110,48 +111,20 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
     refund_collected = Decimal("0.00")
     refund_cost = Decimal("0.00")
     if refund_records:
+        # 税拆统一交给 refund_math：按退款数量摊销 IGTF，再按 base/IVA 比例拆分。
+        # 这里曾经复制过一份“按整行商品金额摊 IGTF”的旧算法，导致同一行
+        # 只退部分数量时 IGTF 退多、base 退少，利润表和日汇总互相打架。
+        breakdown = refund_breakdown(session, refund_records)
+        refund_revenue = breakdown["base"]
+        refund_tax = breakdown["tax"]
+        refund_igtf = breakdown["igtf"]
         refund_ids = [record.id for record in refund_records]
         refund_lines = session.exec(
             select(OrderRefundLine, OrderItem)
             .join(OrderItem, OrderItem.id == OrderRefundLine.order_item_id)
             .where(OrderRefundLine.refund_id.in_(refund_ids))
         ).all()
-        order_ids = list({item.order_id for _, item in refund_lines})
-        goods_by_order: dict[int, Decimal] = {}
-        igtf_by_order: dict[int, Decimal] = {}
-        if order_ids:
-            for row in session.exec(
-                select(OrderItem).where(OrderItem.order_id.in_(order_ids))
-            ).all():
-                goods_by_order[row.order_id] = goods_by_order.get(
-                    row.order_id, Decimal("0.00")
-                ) + Decimal(
-                    str(max(0.0, float(row.base_subtotal_usd or row.subtotal_usd or 0))
-                        + max(0.0, float(row.tax_subtotal_usd or 0)))
-                )
-            for row in session.exec(select(Order).where(Order.id.in_(order_ids))).all():
-                igtf_by_order[row.id] = Decimal(str(row.igtf_amount_usd or 0))
         for line, item in refund_lines:
-            amount = Decimal(str(line.amount_usd or 0))
-            line_goods = Decimal(
-                str(max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
-                    + max(0.0, float(item.tax_subtotal_usd or 0)))
-            )
-            total_goods = goods_by_order.get(item.order_id, Decimal("0.00"))
-            igtf_share = (
-                igtf_by_order.get(item.order_id, Decimal("0.00"))
-                * (line_goods / total_goods)
-                if total_goods > 0
-                else Decimal("0.00")
-            )
-            rest = amount - igtf_share
-            base = Decimal(str(max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))))
-            tax = Decimal(str(max(0.0, float(item.tax_subtotal_usd or 0))))
-            denom = base + tax
-            base_share = rest * (base / denom) if denom > 0 else rest
-            refund_revenue += base_share
-            refund_tax += rest - base_share
-            refund_igtf += igtf_share
             refund_cost += Decimal(str(item.cost_price_usd or 0)) * Decimal(
                 str(line.quantity or 0)
             )

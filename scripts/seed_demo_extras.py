@@ -702,7 +702,7 @@ def seed_fiscal(session: Session) -> dict[str, int]:
         terminal_id="caja-demo",
         name="Agente Demo",
         base_url="http://127.0.0.1:8899",
-        version="4.12.3",
+        version="4.12.4",
         upstream_driver_key="mock",
         serial_ports=json.dumps(["/dev/cu.usbmodemDEMO"], ensure_ascii=False),
         status="ONLINE",

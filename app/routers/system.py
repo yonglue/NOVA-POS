@@ -16,7 +16,7 @@ from app import __version__
 router = APIRouter()
 
 # 发版时同步修改：与 app/__init__.py 的 __version__ 一起
-BUILD_DATE = "2026-11-23"
+BUILD_DATE = "2026-12-10"
 
 LAN_PORT_DEFAULT = 8000
 

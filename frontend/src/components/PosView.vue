@@ -97,18 +97,16 @@
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
       :showOverdue="false"
-      :showHoldActions="canHoldOrders && !isFiscalCheckout"
+      :showHoldActions="canHoldOrders"
       :showHistory="canViewSalesHistory"
       :showCashClose="canViewCashClose"
       :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
       :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
       :allowModeSwitch="!isFiscalCheckout"
-      :fiscalPendingCount="fiscalPendingCount"
       @switch-mode="requestSwitchSaleMode"
       @open-history="handleHistoryClick"
       @open-display="openCustomerDisplay"
-      @open-fiscal-queue="$emit('open-fiscal-queue')"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
       @confirm-exit="confirmExitPos"
@@ -127,24 +125,33 @@
         @adjust-qty="adjustSelectedQty"
       />
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
-        <PosCartTable
-          ref="cartTableRef"
-          :cartItems="cartItems"
-          :partsList="partsList"
-          :clientType="selectedClientDetails?.client_type || 'Normal'"
-          :bcvRate="bcvRate"
-          :discountPercent="effectiveDiscountPercent"
-          :selectedCartIndex="selectedCartIndex"
-          :showDiscount="true"
-          @select-item="(index) => (selectedCartIndex = index)"
-          @update-cart="updateCart"
-          @stock-error="handleStockError"
-          @request-search="focusSearch"
-          @request-checkout="openCheckoutPanel"
-          @line-added="handleLineAdded"
-          @duplicate-error="handleDuplicateError"
-          @scan-not-found="handleScanNotFound"
-        />
+        <div class="relative flex flex-1 min-h-0 flex-col">
+          <PosCartTable
+            ref="cartTableRef"
+            :cartItems="cartItems"
+            :partsList="partsList"
+            :clientType="'Normal'"
+            :bcvRate="bcvRate"
+            :discountPercent="effectiveDiscountPercent"
+            :selectedCartIndex="selectedCartIndex"
+            :showDiscount="true"
+            @select-item="(index) => (selectedCartIndex = index)"
+            @update-cart="updateCart"
+            @stock-error="handleStockError"
+            @request-search="focusSearch"
+            @request-checkout="openCheckoutPanel"
+            @line-added="handleLineAdded"
+            @duplicate-error="handleDuplicateError"
+            @scan-not-found="handleScanNotFound"
+          />
+          <PosEmptyBrand
+            v-if="cartItems.length === 0"
+            :logo-url="systemConfig.logo_url || ''"
+            :company-name="systemConfig.company_name || ''"
+            :rif="systemConfig.rif || ''"
+            :address="systemConfig.address || ''"
+          />
+        </div>
         <PosGridFooter
           mode="detal"
           :item="selectedCartItem"
@@ -272,11 +279,10 @@
 
     <PosHelpModal
       :visible="helpModalVisible"
-      :showOverdue="wholesaleVisible"
+      :showOverdue="false"
       :showModeSwitch="!isFiscalCheckout"
-      :showHold="!isFiscalCheckout"
       :showQuickCash="!isFiscalCheckout"
-      :showCashClose="canViewCashClose"
+      :showCashClose="canViewCashClose && !isMayor"
       :show-price-edit="!isRetailSale"
       @close="helpModalVisible = false"
     />
@@ -310,164 +316,17 @@
       @save="saveEditedClient"
     />
 
-    <!-- 新建客户 Modal（统一 BaseModal 外壳） -->
-    <BaseModal
-      v-model:visible="newClientModalVisible"
-      size="md"
-      :title="tExt.createClientTitle"
-      body-class="p-5 space-y-4"
+    <!-- 新建客户：与主页 Clientes 共用同一套完整表单 -->
+    <ClientFormModal
+      :visible="newClientModalVisible"
+      mode="create"
+      :initial="newClientForm"
+      :saving="isSavingClient"
+      :require-tax-identity="isFiscalCheckout"
       @close="closeNewClientModal"
-    >
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colName }} *</label>
-        <input
-          v-model="newClientForm.name"
-          type="text"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary"
-          :placeholder="$tv('Ej: Empresa Ejemplo C.A.')"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Código Cliente") }}</label>
-        <input
-          v-model="newClientForm.client_code"
-          type="text"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-          :placeholder="$tv('Ej: CLI-001')"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Tienda") }}</label>
-        <input
-          v-model="newClientForm.store_name"
-          type="text"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
-          :placeholder="$tv('Ej: Sucursal Centro')"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colPhone }}</label>
-        <div class="flex">
-          <span class="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-line bg-surface-muted text-muted text-sm font-mono font-bold">+58</span>
-          <input
-            v-model="newClientForm.phone"
-            @input="formatPhoneNumber"
-            type="text"
-            maxlength="10"
-            class="flex-1 w-full bg-surface-raised border border-line rounded-r-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-            placeholder="4121234567"
-          />
-        </div>
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colRif }}</label>
-        <div class="flex gap-2">
-          <select
-            v-model="newClientForm.rif_type"
-            class="w-20 bg-surface-raised border border-line rounded-xl px-2 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary cursor-pointer"
-          >
-            <option value="V">V</option>
-            <option value="E">E</option>
-            <option value="J">J</option>
-            <option value="G">G</option>
-          </select>
-          <input
-            v-model="newClientForm.rif_number"
-            @input="formatRifNumber"
-            type="text"
-            maxlength="9"
-            class="flex-1 w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-            placeholder="12345678"
-          />
-        </div>
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colAddress }}</label>
-        <input
-          v-model="newClientForm.address"
-          type="text"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
-          :placeholder="$tv('Ej: Av. Principal, Valencia')"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Límite de Crédito ($)") }}</label>
-        <input
-          v-model.number="newClientForm.credit_limit"
-          type="number"
-          min="0"
-          step="0.01"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-          placeholder="500.00"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Descuento Cliente (%)") }}</label>
-        <input
-          v-model.number="newClientForm.discount_percent"
-          type="number"
-          min="0"
-          max="100"
-          step="0.01"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-          placeholder="0.00"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Plazo (Días)") }}</label>
-        <input
-          v-model.number="newClientForm.payment_terms"
-          type="number"
-          min="0"
-          step="1"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-          placeholder="30"
-        />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colType }}</label>
-        <select
-          v-model="newClientForm.client_type"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
-        >
-          <option value="Normal">{{ tExt.clientTypeRegular }}</option>
-          <option value="Mayor 1">{{ tExt.clientTypeMayor1 }}</option>
-          <option value="Mayor 2">{{ tExt.clientTypeMayor2 }}</option>
-          <option value="Mayor 3">{{ tExt.clientTypeMayor3 }}</option>
-        </select>
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Condición fiscal") }}</label>
-        <select
-          v-model="newClientForm.tax_agent_type"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
-        >
-          <option value="NONE">{{ $tv("No agente / Consumidor final") }}</option>
-          <option value="SPE">{{ $tv("Especial (SPE)") }}</option>
-          <option value="STATE">{{ $tv("Ente público") }}</option>
-          <option value="PRECIOUS_METALS">{{ $tv("Metales preciosos") }}</option>
-        </select>
-      </div>
-      <div v-if="newClientForm.tax_agent_type === 'SPE'">
-        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Vigencia SPE") }}</label>
-        <input
-          v-model="newClientForm.spe_valid_until"
-          type="date"
-          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-        />
-      </div>
-
-      <template #footer>
-        <div class="flex justify-end gap-3">
-          <AppButton variant="secondary" size="md" @click="closeNewClientModal">
-            {{ t.common.cancel }}
-          </AppButton>
-          <AppButton variant="primary" size="md" :loading="isSavingClient" @click="saveNewClient">
-            {{ t.common.save }}
-          </AppButton>
-        </div>
-      </template>
-    </BaseModal>
+      @request-close="closeNewClientModal"
+      @save="saveNewClient"
+    />
 
     <ConfirmDialog
       :visible="exitConfirmVisible"
@@ -689,7 +548,7 @@
 
 <script setup>
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils";
-import { normalizeTier, pickPrice } from "../utils/pricing";
+import { pickPrice } from "../utils/pricing";
 import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty, roundQty } from "../utils/quantity";
 import AppButton from "./ui/AppButton.vue";
@@ -739,6 +598,7 @@ import { usePermissions } from "../composables/usePermissions";
 import { localeDateTime } from "../utils/date";
 import { playScanFeedback } from "../utils/scanFeedback";
 import PosCartTable from "./pos/PosCartTable.vue";
+import PosEmptyBrand from "./pos/PosEmptyBrand.vue";
 import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import { printOrPreviewOrderA4 } from "../utils/print/orderA4";
@@ -1004,10 +864,9 @@ const selectedClientDetails = computed(() => {
     list?.find((c) => String(c.id) === String(quoteClientId.value)) || null
   );
 });
-// Detal = Normal：价格和 Tarifa 都锁死，避免零售单被手改价。
-const isRetailSale = computed(
-  () => normalizeTier(selectedClientDetails.value?.client_type || "Normal") === "Normal",
-);
+// Detal / Facturación = Normal：价格和 Tarifa 都锁死，客户档位不参与。
+// 只有 Mayor（WholesaleOrderView）才按客户档位取价。
+const isRetailSale = computed(() => true);
 
 const canEditDiscount = computed(() => hasPermission("pos:discount"));
 const canEditClients = computed(
@@ -1039,10 +898,9 @@ const manualPriceLines = computed(() =>
     .filter(Boolean),
 );
 const discountOverride = ref(null);
-const clientDiscountPercent = computed(() => {
-  const pct = Number(selectedClientDetails.value?.discount_percent || 0);
-  return Math.min(100, Math.max(0, pct));
-});
+// Detal / Facturación 默认 0 折扣；只有授权岗位可以手动加临时折扣。
+// 客户档案里的 discount_percent 不再自动带入这两个收银台。
+const clientDiscountPercent = computed(() => 0);
 const effectiveDiscountPercent = computed(() =>
   discountOverride.value == null
     ? clientDiscountPercent.value
@@ -1480,21 +1338,23 @@ const openClientSearchModal = async () => {
   }
 };
 
-const repriceCartForClient = (clientType) => {
+const repriceCartForClient = () => {
   (props.cartItems || []).forEach((item) => {
+    // 先锁定 Normal：即使商品已归档、partsList 里找不到，也不能把旧 Mayor 档位带进 Detal。
+    item.price_tier = "Normal";
+    item.tier_manual = false;
     const part = props.partsList?.find(
       (candidate) =>
         candidate.oem === item.oem &&
         (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
     );
-    if (!part) return;
-    // 手选过档位的行保持原档，只对跟随客户类型的行重定价
-    const tier = item.tier_manual
-      ? item.price_tier
-      : normalizeTier(clientType);
-    const basePrice = pickPrice(part, tier);
+    if (!part) {
+      item.base_price = Number(item.base_price) || 0;
+      return;
+    }
+    // Detal / Facturación 始终用 Normal；客户档位只在 Mayor 生效。
+    const basePrice = pickPrice(part, "Normal");
     const packagingQty = packagingQtyFor(part);
-    item.price_tier = tier;
     item.base_price = basePrice;
     item.packaging_qty = packagingQty;
     item.packaging_price = basePrice * packagingQty;
@@ -1703,19 +1563,9 @@ const newClientForm = ref({
   spe_valid_until: "",
 });
 
-const formatPhoneNumber = (e) => {
-  let val = e.target.value.replace(/\D/g, "");
-  if (val.length > 10) val = val.slice(0, 10);
-  newClientForm.value.phone = val;
-};
-
-const formatRifNumber = (e) => {
-  let val = e.target.value.replace(/\D/g, "");
-  if (val.length > 9) val = val.slice(0, 9);
-  newClientForm.value.rif_number = val;
-};
-
 const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
+  // WholesaleOrderView 传来的 "Mayorista" 对应价目表里的 "Mayor 1"。
+  const normalizedType = clientType === "Mayorista" ? "Mayor 1" : clientType;
   newClientForm.value = {
     name: nameToCreate || "",
     client_code: "",
@@ -1727,7 +1577,7 @@ const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
     credit_limit: 500,
     discount_percent: 0,
     payment_terms: 30,
-    client_type: clientType,
+    client_type: normalizedType,
     notes: "",
     tax_agent_type: "NONE",
     spe_valid_until: "",
@@ -1736,59 +1586,43 @@ const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
   newClientModalVisible.value = true;
 };
 
-const saveNewClient = async () => {
-  if (!newClientForm.value.name.trim()) {
+const saveNewClient = async (clientData = null) => {
+  const form = clientData && typeof clientData === "object" ? clientData : newClientForm.value;
+  const name = String(form.name || "").trim();
+  if (!name) {
     showToast(tExt.value.errorRequired, "error");
     return;
   }
-  if (
-    newClientForm.value.rif_number &&
-    !/^\d{8,9}$/.test(newClientForm.value.rif_number)
-  ) {
-    showToast(tExt.value.rifFormatError, "error");
-    return;
-  }
-  if (newClientForm.value.phone && newClientForm.value.phone.length !== 10) {
-    showToast(tExt.value.phoneFormatError, "error");
-    return;
-  }
-  if (
-    isFiscalCheckout.value &&
-    newClientForm.value.tax_agent_type !== "NONE" &&
-    !newClientForm.value.rif_number
-  ) {
-    showToast(localize("Indique el RIF del cliente para facturación fiscal."), "error");
-    return;
-  }
 
-  const finalRif = newClientForm.value.rif_number
-    ? `${newClientForm.value.rif_type}-${newClientForm.value.rif_number}`
-    : "";
-  const finalPhone = newClientForm.value.phone
-    ? `+58${newClientForm.value.phone}`
-    : "";
+  const rif = String(
+    form.rif_or_cedula ||
+      (form.rif_number ? `${form.rif_type || "V"}-${form.rif_number}` : ""),
+  ).trim();
+  const rawPhone = String(form.phone || "").trim();
+  const phoneDigits = rawPhone.replace(/\D/g, "");
+  const phone = rawPhone.startsWith("+")
+    ? rawPhone
+    : phoneDigits.length === 10
+      ? `+58${phoneDigits}`
+      : rawPhone;
 
   const payload = {
-    name: newClientForm.value.name.trim(),
-    client_code: (newClientForm.value.client_code || "").trim(),
-    store_name: (newClientForm.value.store_name || "").trim(),
-    rif_or_cedula: finalRif,
-    phone: finalPhone,
-    address: (newClientForm.value.address || "").trim(),
-    credit_limit: Math.max(0, Number(newClientForm.value.credit_limit) || 0),
-    discount_percent: Math.min(100, Math.max(0, Number(newClientForm.value.discount_percent) || 0)),
-    payment_terms: Math.max(
-      0,
-      Math.trunc(Number(newClientForm.value.payment_terms) || 0),
-    ),
-    client_type: newClientForm.value.client_type,
-    notes: newClientForm.value.notes,
-    tax_agent_type: newClientForm.value.tax_agent_type,
+    name,
+    client_code: String(form.client_code || "").trim(),
+    store_name: String(form.store_name || "").trim(),
+    rif_or_cedula: rif,
+    phone,
+    address: String(form.address || "").trim(),
+    credit_limit: Math.max(0, Number(form.credit_limit) || 0),
+    discount_percent: Math.min(100, Math.max(0, Number(form.discount_percent) || 0)),
+    payment_terms: Math.max(0, Math.trunc(Number(form.payment_terms) || 0)),
+    client_type: form.client_type || "Normal",
+    notes: String(form.notes || "").trim(),
+    tax_agent_type: form.tax_agent_type || "NONE",
     spe_valid_until:
-      newClientForm.value.tax_agent_type === "SPE"
-        ? newClientForm.value.spe_valid_until || null
-        : null,
-    is_special_taxpayer: newClientForm.value.tax_agent_type !== "NONE",
+      form.tax_agent_type === "SPE" ? form.spe_valid_until || null : null,
+    is_special_taxpayer:
+      form.is_special_taxpayer ?? form.tax_agent_type !== "NONE",
   };
 
   isSavingClient.value = true;
@@ -1798,14 +1632,14 @@ const saveNewClient = async () => {
       body: JSON.stringify(payload),
     });
     if (res.ok) {
-      const data = await res.json();
+      const created = await res.json();
       newClientModalVisible.value = false;
-      upsertLocalClient(data);
-      quoteClientName.value = data.name;
-      quoteClientId.value = data.id ?? null;
-      quoteClientRif.value = data.rif_or_cedula || data.rif || "";
-      repriceCartForClient(data.client_type || "Normal");
-      if (isMayor.value) wholesaleViewRef.value?.addNewClient?.(data);
+      upsertLocalClient(created);
+      quoteClientName.value = created.name;
+      quoteClientId.value = created.id ?? null;
+      quoteClientRif.value = created.rif_or_cedula || created.rif || "";
+      repriceCartForClient(created.client_type || "Normal");
+      if (isMayor.value) wholesaleViewRef.value?.addNewClient?.(created);
       clientModalVisible.value = false;
       showToast("" + tExt.value.toastClientCreated, "success");
       emit("refresh-clients");
@@ -1953,7 +1787,7 @@ const selectAndAddToCart = (part, options = {}) => {
         : Math.max(1, Number(existing.packaging_qty) || 1);
     existing.base_quantity = existing.quantity * unitsPerLine;
   } else {
-    const basePrice = pickPrice(part, selectedClientDetails.value?.client_type);
+    const basePrice = pickPrice(part, "Normal");
     const packagingQty = packagingQtyFor(part);
     props.cartItems.push({
       id: part.id,
@@ -1962,8 +1796,8 @@ const selectAndAddToCart = (part, options = {}) => {
       brand: part.brand || "GENERAL",
       price: basePrice,
       base_price: basePrice,
-      // 行级价格档：默认跟随客户类型，收银可在明细里手改
-      price_tier: normalizeTier(selectedClientDetails.value?.client_type),
+      // Detal / Facturación 固定 Normal，不跟随客户档位。
+      price_tier: "Normal",
       tier_manual: false,
       // 整箱价 = 当前客户等级的基础单价 × 换算率；mayorista_price 是单价，不能直接当箱价
       packaging_price: basePrice * packagingQty,
@@ -2046,11 +1880,9 @@ const updateCartUnit = (index, unitCode) => {
   );
 
   if (part) {
-    // 切换单位时按当前价格档重新取基础价，再乘换算率得到箱价
-    item.base_price = pickPrice(
-      part,
-      item.price_tier || selectedClientDetails.value?.client_type,
-    );
+    // Detal / Facturación 固定 Normal，切单位也只用零售价。
+    item.price_tier = "Normal";
+    item.base_price = pickPrice(part, "Normal");
     item.packaging_qty = packagingQtyFor(part);
     item.base_unit = part.base_unit || "个";
     item.packaging_unit = part.packaging_unit || "箱";
@@ -2216,6 +2048,9 @@ const executeRecallOrder = (order) => {
       };
     });
     props.cartItems.splice(0, props.cartItems.length, ...parsedItems);
+    // 旧挂单可能保存了 Mayor 档位的 price_tier；Detal / Facturación 取回后必须按 Normal 重算，
+    // 否则前端显示旧价、后端按零售价，结算时会莫名触发价格审批。
+    repriceCartForClient();
     const matchedClient = props.clientsList?.find(
       (c) => c.name === order.client_name,
     );
@@ -2398,21 +2233,7 @@ const fetchCompletedOrders = async ({ append = false } = {}) => {
   }
 };
 
-const fiscalPendingCount = ref(0);
-const fetchFiscalPendingCount = async () => {
-  if (!isFiscalCheckout.value) return;
-  try {
-    const res = await apiFetch("/api/fiscal/pending-invoices?limit=1");
-    if (res.ok) {
-      const data = await res.json();
-      fiscalPendingCount.value = data.total || 0;
-    }
-  } catch (e) {
-    // 徽标只是提示，取不到就保持原值
-  }
-};
-
-// 税控收银下「Facturas」统一进开票台（含待开票与已开票两个 tab），不再另开历史弹窗。
+// 税控收银下 Facturas / F6 统一进税票历史；待处理单据走共享挂单池。
 const handleHistoryClick = async () => {
   if (isFiscalCheckout.value) {
     emit("open-fiscal-queue");
@@ -3510,6 +3331,7 @@ const handleGlobalKeydown = (e) => {
     !e.shiftKey &&
     (e.key === "c" || e.key === "C") &&
     props.canViewCashClose &&
+    !isMayor.value &&
     !hasBlockingPosModal()
   ) {
     e.preventDefault();
@@ -3729,8 +3551,6 @@ const handleGlobalKeydown = (e) => {
   // F8：挂单 / 取单双向键。车里有货就挂起，空车就打开挂单池。
   if (e.key === "F8") {
     e.preventDefault();
-    // 税控开票不挂单、不取单，按键静默
-    if (isFiscalCheckout.value) return;
     if (props.cartItems.length > 0) {
       if (!canHoldOrders.value) return;
       holdCurrentOrder();
@@ -3848,7 +3668,6 @@ onMounted(() => {
   // 登录进来就探测一次打印代理，换账号后状态灯也能反映真实连接。
   startPrintAgentMonitor();
   window.addEventListener("keydown", handleScannerKeydown, true);
-  window.addEventListener("erp:fiscal-pending-changed", fetchFiscalPendingCount);
   window.addEventListener("keydown", handleGlobalKeydown);
   document.addEventListener("erp:modal-closed", markModalClosed);
   document.addEventListener("keydown", captureEscState, true);
@@ -3857,7 +3676,6 @@ onMounted(() => {
   fetchCompletedOrders();
   fetchSystemSettings();
   fetchHeldOrders();
-  fetchFiscalPendingCount();
   refreshShiftStatus();
   // Detal 也要在顶栏显示逾期角标，进收银台就静默拉一次
   fetchOverdue({ silent: true });
@@ -3874,7 +3692,6 @@ watch(isMayor, (mayor) => {
 onUnmounted(() => {
   stopPrintAgentMonitor();
   window.removeEventListener("keydown", handleScannerKeydown, true);
-  window.removeEventListener("erp:fiscal-pending-changed", fetchFiscalPendingCount);
   window.removeEventListener("keydown", handleGlobalKeydown);
   document.removeEventListener("erp:modal-closed", markModalClosed);
   document.removeEventListener("keydown", captureEscState, true);

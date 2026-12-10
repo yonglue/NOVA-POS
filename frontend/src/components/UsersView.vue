@@ -317,12 +317,14 @@
               placeholder="••••••••"
               :hint="$tv('Debe coincidir con la contraseña de arriba.')"
               :error="passwordConfirmError"
+              data-testid="user-password-confirm"
               autocomplete="new-password"
               @keydown.enter.prevent
               @blur="validatePassword"
             />
             <BaseSelect
               v-model="draft.role"
+              data-testid="user-role-select"
               :label="t.staff.roleLabel"
               :options="roleOptions"
               @change="handleRoleChange"
@@ -372,7 +374,7 @@
               <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">
                 {{ $tv('Permisos') }}
               </h4>
-              <span class="text-[10px] font-mono font-bold text-accent">
+              <span data-testid="user-perm-count" class="text-[10px] font-mono font-bold text-accent">
                 {{ draft.permissions.length }} / {{ totalPermissionCount }}
               </span>
             </div>
@@ -436,6 +438,7 @@
                 >
                   <input
                     type="checkbox"
+                    :data-testid="`user-perm-${p.key.replace(':', '-')}`"
                     :checked="draft.permissions.includes(p.key)"
                     class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer"
                     @change="(e) => handleCheckboxChange(p.key, e.target.checked)"
@@ -538,7 +541,11 @@ import {
 
 import { ref, computed, onMounted } from "vue";
 import { useI18n, localize } from "../composables/useI18n";
-import { ROLE_TEMPLATES, expandLegacyPermissions } from "../utils/staffPermissions";
+import {
+  ROLE_TEMPLATES,
+  expandLegacyPermissions,
+  filterReservedPermissions,
+} from "../utils/staffPermissions";
 import { usePermissions } from "../composables/usePermissions";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
@@ -755,7 +762,7 @@ const visiblePermissionGroups = computed(() => {
 
 /** 详情只列已授予权限，按分组折叠；不在矩阵里的历史权限归到「Otros」 */
 const grantedGroups = computed(() => {
-  const granted = selectedStaff.value?.permissions || [];
+  const granted = filterReservedPermissions(selectedStaff.value?.permissions || []);
   const groups = permissionGroups.value
     .map((g) => ({
       title: g.title,
@@ -892,7 +899,9 @@ const openForm = (mode, staff = null) => {
       password: "",
       passwordConfirm: "",
       role: staff.role,
-      permissions: expandLegacyPermissions([...(staff.permissions || [])]),
+      permissions: filterReservedPermissions(
+        expandLegacyPermissions([...(staff.permissions || [])]),
+      ),
     };
   } else {
     draft.value = emptyDraft();

@@ -58,7 +58,12 @@ def test_pick_catalog_price_falls_back_to_retail_when_tier_is_zero():
     assert pick_catalog_price(part, "Mayor 3") == 100.0
 
 
-def _payload(oem: str, price: float, price_tier: str | None = None):
+def _payload(
+    oem: str,
+    price: float,
+    price_tier: str | None = None,
+    sale_mode: str = "detal",
+):
     item = {
         "oem": oem,
         "name": "Producto con tarifas",
@@ -70,6 +75,7 @@ def _payload(oem: str, price: float, price_tier: str | None = None):
         item["price_tier"] = price_tier
     return {
         "client_name": "Cliente General",
+        "sale_mode": sale_mode,
         "items": [item],
         "payment_method": "Cash_USD",
         "bcv_rate": 100.0,
@@ -84,7 +90,8 @@ def test_checkout_uses_manual_price_tier_and_records_it(concurrent_client, concu
         s.commit()
 
     res = concurrent_client.post(
-        "/api/pos/orders", json=_payload("TIER-M3", 70.0, "Mayor 3")
+        "/api/pos/orders",
+        json=_payload("TIER-M3", 70.0, "Mayor 3", sale_mode="mayor"),
     )
     assert res.status_code == 200, res.text
 
@@ -96,6 +103,27 @@ def test_checkout_uses_manual_price_tier_and_records_it(concurrent_client, concu
         assert abs(line.catalog_price_usd - 70.0) < 0.01
 
 
+def test_checkout_detal_ignores_manual_tier(concurrent_client, concurrent_engine):
+    """Detal 只能 Normal；即使客户端伪造 Mayor 3，也按零售价并记 Normal。"""
+    with Session(concurrent_engine) as s:
+        s.add(_part(oem="TIER-DETAL"))
+        s.commit()
+
+    res = concurrent_client.post(
+        "/api/pos/orders",
+        json=_payload("TIER-DETAL", 100.0, "Mayor 3", sale_mode="detal"),
+    )
+    assert res.status_code == 200, res.text
+
+    with Session(concurrent_engine) as s:
+        order_id = res.json()["order_id"]
+        line = s.exec(select(OrderItem).where(OrderItem.order_id == order_id)).first()
+        assert line is not None
+        assert line.price_tier == "Normal"
+        assert abs(line.catalog_price_usd - 100.0) < 0.01
+        assert abs(line.price_usd - 100.0) < 0.01
+
+
 def test_checkout_manual_tier_price_mismatch_requires_approval(
     concurrent_client, concurrent_engine
 ):
@@ -105,7 +133,8 @@ def test_checkout_manual_tier_price_mismatch_requires_approval(
 
     # 选 Mayor 3 却按 Normal 100 收款 = 手工改价，必须管理员授权
     res = concurrent_client.post(
-        "/api/pos/orders", json=_payload("TIER-MISMATCH", 100.0, "Mayor 3")
+        "/api/pos/orders",
+        json=_payload("TIER-MISMATCH", 100.0, "Mayor 3", sale_mode="mayor"),
     )
     assert res.status_code == 403, res.text
     assert res.json()["detail"]["code"] == "PRICE_APPROVAL_REQUIRED"

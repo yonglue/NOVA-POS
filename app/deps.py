@@ -28,8 +28,8 @@ PERMISSION_IMPLICATIONS = {
     "parts:manage": {"parts:stock_adjust"},
     "transactions:history": {"parts:view"},
     "settings:manage": {"settings:rate_manage"},
-    # 能编辑客户档案的人本来就能看到电话/RIF/地址，历史里不应反而被遮住。
-    "clients:manage": {"clients:pii"},
+    # 能管理客户的人本来就能编辑档案、看到电话/RIF/地址；历史里不应反而被遮住。
+    "clients:manage": {"clients:edit", "clients:pii"},
 }
 
 

@@ -52,8 +52,12 @@ def normalize_discount_percent(value) -> Decimal:
     return pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def resolve_discount_percent(actor, client, override=None) -> Decimal:
-    """客户档案折扣为默认；临时覆盖必须拥有 pos:discount 权限。"""
+def resolve_discount_percent(actor, client, override=None, sale_mode=None) -> Decimal:
+    """Detal/Facturación 默认 0 折扣；Mayor 沿用客户档案折扣。
+
+    临时覆盖必须拥有 pos:discount 权限。Detal/Facturación 的客户档案折扣
+    不再自动带入，避免零售单被历史客户折扣悄悄改价。
+    """
     if override is not None:
         from app.deps import has_permission
         if not has_permission(actor, "pos:discount"):
@@ -62,6 +66,9 @@ def resolve_discount_percent(actor, client, override=None) -> Decimal:
                 detail="Solo un usuario autorizado puede modificar el descuento del cliente.",
             )
         return normalize_discount_percent(override)
+    mode = (sale_mode or "").strip().lower()
+    if mode != "mayor":
+        return Decimal("0.00")
     return normalize_discount_percent(getattr(client, "discount_percent", 0) if client else 0)
 
 
@@ -97,12 +104,25 @@ def pick_catalog_price(
 ) -> Decimal:
     """与前端 pickPrice 同口径：档位价 <= 0 时回退零售价。
 
-    批发开单（sale_mode=mayor）固定取 Mayor 1 档价，不再看客户类型；
-    其他模式优先用明细行手选的 price_tier，没选则按客户类型。
+    Detal / Facturación 固定用 Normal，不再看客户类型或手选档位；
+    Mayor 按明细行档位（未选时回退客户类型）取价，档位价 <= 0 时回退零售价。
     """
     retail = Decimal(str(getattr(part, "price", 0) or 0))
-    if (sale_mode or "").strip().lower() == "mayor":
-        value = Decimal(str(getattr(part, "mayorista_price", 0) or 0))
+    mode = (sale_mode or "").strip().lower()
+    if mode in ("detal", "fiscal"):
+        return retail
+    if mode == "mayor":
+        # Mayor 默认 Normal；选了客户或手选档位后按对应档位取价。
+        tier = normalize_price_tier(price_tier or client_type)
+        field = {
+            "Normal": None,
+            "Mayor 1": "mayorista_price",
+            "Mayor 2": "taller_price",
+            "Mayor 3": "mayor3_price",
+        }.get(tier)
+        if not field:
+            return retail
+        value = Decimal(str(getattr(part, field, 0) or 0))
         return value if value > 0 else retail
     tier = normalize_price_tier(price_tier or client_type)
     field = {
@@ -619,8 +639,12 @@ def prepare_order_items(
             "tax_rate": float(item_tax_rate),
             "base_subtotal_usd": float(base_sub),
             "tax_subtotal_usd": float(tax_sub),
-            "price_tier": normalize_price_tier(
-                getattr(item, "price_tier", None) or client_type
+            "price_tier": (
+                "Normal"
+                if (sale_mode or "").strip().lower() in ("detal", "fiscal")
+                else normalize_price_tier(
+                    getattr(item, "price_tier", None) or client_type
+                )
             ),
         })
 

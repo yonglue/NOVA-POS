@@ -16,7 +16,6 @@ import {
   Lock,
   User,
   ChevronDown,
-  Receipt,
   Monitor,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
@@ -60,7 +59,6 @@ defineProps({
   showCashClose: { type: Boolean, default: true },
   shiftPendingFloat: { type: Boolean, default: false },
   allowModeSwitch: { type: Boolean, default: false },
-  fiscalPendingCount: { type: Number, default: 0 },
   // 客显按钮：只有收银台（detal/mayor/fiscal）需要，后台预览时关掉。
   showDisplay: { type: Boolean, default: true },
 });
@@ -260,17 +258,13 @@ defineEmits([
           size="sm"
           class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
           :icon="History"
-          :tooltip="mode === 'fiscal' ? $tv('Facturas pendientes y emitidas') : (historyLabel ? $tv('Historial de facturas') : $tv('Historial de ventas')) + ' (F6)'"
+          :tooltip="mode === 'fiscal' ? $tv('Facturas emitidas') : (historyLabel ? $tv('Historial de facturas') : $tv('Historial de ventas')) + ' (F6)'"
           data-testid="pos-history-btn"
           @click="$emit('open-history')"
         >
           {{ historyLabel || t.pos.salesHistory }}
         </AppButton>
         <span class="pointer-events-none pos-keycap absolute right-[2px] top-[1px] z-10 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F6</span>
-        <span
-          v-if="fiscalPendingCount > 0"
-          class="pointer-events-none absolute -left-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
-        >{{ fiscalPendingCount > 9 ? '9+' : fiscalPendingCount }}</span>
       </div>
 
       <div v-if="showOverdue" class="relative">
@@ -316,7 +310,7 @@ defineEmits([
           data-testid="pos-shift-btn"
           @click="$emit('open-shift')"
         >
-          {{ $tv('Cierre') }}<span
+          {{ $tv('Cierre Z') }}<span
             v-if="shiftPendingFloat"
             class="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-danger align-middle"
             data-testid="pos-shift-pending-dot"
@@ -343,7 +337,7 @@ defineEmits([
       <button
         type="button"
         data-testid="pos-client-btn"
-        class="group relative flex h-10 w-auto min-w-[176px] max-w-[240px] min-[1600px]:max-w-[340px] shrink-0 items-center gap-2 rounded-lg border pl-2.5 pr-7 text-left transition-colors"
+        class="group relative flex h-10 w-[240px] shrink-0 items-center gap-2 rounded-lg border pl-2.5 pr-7 text-left transition-colors"
         :class="
           quoteClientName
             ? 'border-accent/35 bg-accent/5 hover:bg-accent/10'
@@ -382,7 +376,7 @@ defineEmits([
 
       <div class="flex h-10 items-center gap-2 border-l border-line pl-2.5">
         <div
-          class="hidden min-[1360px]:flex h-10 items-center gap-2 bg-surface-raised border border-line pl-2 pr-3 rounded-lg shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
+          class="hidden min-[1500px]:flex h-10 items-center gap-2 bg-surface-raised border border-line pl-2 pr-3 rounded-lg shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
         >
           <div
             class="relative flex items-center justify-center w-7 h-7 rounded-md bg-accent text-white font-black text-xs uppercase shrink-0"

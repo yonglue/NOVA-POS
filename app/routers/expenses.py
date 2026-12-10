@@ -77,6 +77,8 @@ def get_expenses(
     start_date: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
     end_date: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD（含当天）"),
     include_voided: bool = Query(False, description="包含已作废（默认只看有效）"),
+    limit: int = Query(500, ge=1, le=5000, description="单页条数"),
+    offset: int = Query(0, ge=0, description="分页偏移"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("financial:view"))
 ):
@@ -96,7 +98,7 @@ def get_expenses(
     if end_date:
         query = query.where(Expense.expense_date <= end_date)
         
-    return session.exec(query.limit(500)).all()
+    return session.exec(query.offset(offset).limit(limit)).all()
 
 
 @router.post("/api/expenses")

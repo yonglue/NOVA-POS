@@ -1,7 +1,7 @@
 """A+ 权限矩阵回归：动作拆分、旧总括权限兼容、岗位边界。"""
 
 from app.deps import Actor, _has_permission
-from app.models import ALL_PERMISSIONS
+from app.models import ALL_PERMISSIONS, GRANTABLE_PERMISSIONS, RESERVED_PERMISSIONS
 
 
 def actor(permissions, role="staff"):
@@ -26,6 +26,11 @@ def test_new_codes_are_registered():
         "audit:view",
     ):
         assert code in ALL_PERMISSIONS
+
+    # 审计是 super_admin 专属；audit:view 只保留给历史档案，不再允许新授予。
+    assert RESERVED_PERMISSIONS == {"audit:view"}
+    assert "audit:view" not in GRANTABLE_PERMISSIONS
+    assert set(GRANTABLE_PERMISSIONS) == set(ALL_PERMISSIONS) - RESERVED_PERMISSIONS
 
 
 def test_warehouse_can_receive_but_not_create_cancel_or_pay():

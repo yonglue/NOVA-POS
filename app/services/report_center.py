@@ -65,6 +65,7 @@ SECTION_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "suppliers": ("procurement:view",),
     "cash": ("shift:report", "financial:view"),
     "expenses": ("financial:view",),
+    # 审计只认 super_admin；audit:view 仅用于历史权限错误信息，不再参与放行。
     "audit": ("audit:view",),
 }
 
@@ -478,7 +479,12 @@ def collect_section(
     actor_permissions = actor_permissions or []
     is_admin = actor_role in ("super_admin", "admin") or "*" in actor_permissions
     can_see_client_pii = has_permission_set(actor_role, actor_permissions, "clients:pii")
-    if section != "summary" and not is_admin:
+    # 审计是 super_admin 专属；即使旧员工档案还带着 audit:view，也不能在
+    # 数据层直接调用 collect_section 时绕过角色边界。
+    if section == "audit":
+        if actor_role != "super_admin":
+            raise PermissionError(section)
+    elif section != "summary" and not is_admin:
         perms = SECTION_PERMISSIONS[section]
         if not any(permission in actor_permissions for permission in perms):
             raise PermissionError(section)

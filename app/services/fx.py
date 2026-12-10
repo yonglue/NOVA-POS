@@ -259,6 +259,18 @@ def get_effective_rate(
         manual_rate = Decimal(str(getattr(settings, "bcv_rate", 0) or 0))
         updated_at = getattr(settings, "bcv_rate_updated_at", None)
         if manual_rate > 0:
+            # 手工保存会同时写当天 DailyExchangeRate；有锁定行时必须把
+            # locked/lock_date 一并返回，否则设置页刚保存完仍显示“Sin bloqueo”。
+            locked = _locked_snapshot(session, _today_key()) if session is not None else None
+            if locked is not None and locked.rate > 0:
+                locked = replace(
+                    locked,
+                    source="manual_override",
+                    updated_at=updated_at,
+                    stale=False,
+                )
+                _last_good = locked
+                return _remember(locked)
             snap = _snapshot(manual_rate, "manual_override", updated_at)
             # 管理员手工值不按 72h 自动判过期；但保留更新时间给前端展示。
             snap = RateSnapshot(rate=snap.rate, source=snap.source, updated_at=updated_at, stale=False)

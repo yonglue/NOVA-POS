@@ -291,7 +291,6 @@ const actionOptions = [
   "FISCAL_INVOICE_ISSUED",
   "FISCAL_INVOICE_FAILED",
   "FISCAL_INVOICE_UNKNOWN",
-  "FISCAL_INVOICE_RETRIED",
   "FISCAL_MANUAL_ENTERED",
   "SHIFT_HANDOVER",
   "UPDATE_STOCK",
@@ -556,11 +555,6 @@ const getActionLabel = (code) => {
       zh: "申请税控发票",
       es: "Solicitud de factura fiscal",
       en: "Fiscal invoice requested",
-    },
-    FISCAL_INVOICE_RETRIED: {
-      zh: "税控开票重试",
-      es: "Reintento de factura fiscal",
-      en: "Fiscal invoice retried",
     },
     FISCAL_INVOICE_UNKNOWN: {
       zh: "税控结果未知",

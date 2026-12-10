@@ -154,10 +154,6 @@ def test_real_driver_nak_becomes_unknown_and_blocks_retry(
     stored = session.get(FiscalDocument, doc["id"])
     assert stored.error_code == "MACHINE_NAK"
 
-    blocked = client.post(f"/api/fiscal/documents/{doc['id']}/retry", json={})
-    assert blocked.status_code == 409, blocked.text
-    assert blocked.json()["detail"]["code"] == "FISCAL_UNKNOWN_RECONCILIATION"
-
 
 
 def test_factory_builds_hka_driver_with_serial_port():

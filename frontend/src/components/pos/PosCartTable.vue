@@ -281,6 +281,9 @@ const props = defineProps({
   cartItems: { type: Array, required: true },
   partsList: { type: Array, required: true },
   clientType: { type: String, default: "Regular" },
+  // Mayor 收银台即使客户是 Normal，也要保留 Tarifa 手选列；
+  // 不能只靠 clientType 判断，否则 Normal 客户会被当成 Detal 锁死。
+  forceWholesale: { type: Boolean, default: false },
   discountPercent: { type: Number, default: 0 },
   selectedCartIndex: { type: Number, default: -1 },
   // 兼容旧调用；新版网格按图去掉折扣列，折扣值仍原样保留在购物车里。
@@ -289,7 +292,9 @@ const props = defineProps({
   bcvRate: { type: Number, default: 0 },
 });
 
-const isRetail = computed(() => normalizeTier(props.clientType) === "Normal");
+const isRetail = computed(
+  () => !props.forceWholesale && normalizeTier(props.clientType) === "Normal",
+);
 
 const emit = defineEmits([
   "select-item",

@@ -10,7 +10,7 @@ export function useTxActions({ activeTab }) {
   const { showToast } = useNotifications();
   const { t } = useI18n();
   const { fetchTransactions, fetchParts, fetchDashboardStats } = useInventory();
-  const { cartItems, quoteClientName, quoteClientId } = usePosCart();
+  const { setMayorQuoteDraft } = usePosCart();
 
   // 把 tExt 抽出为局部计算属性（只保留与 Tx 相关的）
   // 注意：App.vue 里原来有个庞大的 tExt，这里为了局部化，提取需要的部分
@@ -98,43 +98,36 @@ export function useTxActions({ activeTab }) {
   };
 
   const handleConvertToPos = (data) => {
-    if (data.id) {
-      localStorage.setItem("pending_quotation_id", String(data.id));
-    }
-    // 1. 清空当前购物车
-    cartItems.value = [];
-
-    // 2. 将报价单的明细映射到购物车格式
-    data.items.forEach((item) => {
-      // 🌟 容错处理：兼容老报价单里可能缺失的字段 (如 qty 替代 quantity)
+    // 兼容旧入口：报价单只交给 Mayor，不再写入 Detal 的共享购物车。
+    const items = (data.items || []).map((item) => {
       const safePrice = Number(item.price) || 0;
       const safeQty = Number(item.quantity || item.qty) || 1;
-      const safeCost = Number(item.cost_price) || 0;
-
-      cartItems.value.push({
+      return {
         oem: item.oem || "S/N",
         name: item.name || localize("Sin Nombre"),
         brand: item.brand || "GENERAL",
         price: safePrice,
-        cost_price: safeCost,
+        base_price: Number(item.base_price) || safePrice,
+        cost_price: Number(item.cost_price) || 0,
         image_url: item.image_url || "",
         quantity: safeQty,
+        unit_code: item.unit_code || "base",
+        base_quantity: Number(item.base_quantity) || safeQty,
         tax_rate: item.tax_rate ?? 0.16,
-      });
+        price_tier: item.price_tier || null,
+        tier_manual: Boolean(item.tier_manual),
+      };
     });
-
-    // 3. 带上客户名字和 ID
-    if (data.client_name && !["Cliente general", "Consumidor final"].includes(data.client_name)) {
-      quoteClientName.value = data.client_name;
-      quoteClientId.value = data.client_id || null;
-    } else {
-      quoteClientName.value = "";
-      quoteClientId.value = null;
-    }
-
-    // 4. 跳转到 POS 页面 (加一个极小的延迟，让报价页的 DOM 和插件通信先安全结束)
+    setMayorQuoteDraft({
+      quotationId: data.id ?? null,
+      quotationNo: data.quotation_no || "",
+      clientId: data.client_id ?? null,
+      clientName: data.client_name || "",
+      items,
+    });
+    // 报价页的 DOM 和插件通信先安全结束，再切到 Mayor。
     setTimeout(() => {
-      activeTab.value = "pos";
+      activeTab.value = "pos_mayor";
     }, 50);
   };
 

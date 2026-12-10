@@ -26,20 +26,9 @@ const { showToast } = useNotifications();
 // 正单收银台使用独立购物车，避免与 Presupuestos 的购物车串单。
 const cartItems = ref([]);
 const queueVisible = ref(false);
-const queueTab = ref("pending");
 
-// 唯一入口：有待开票就落在「Pendientes」，一张都不欠就直接看「Facturas emitidas」。
-const openFiscalQueue = async () => {
-  queueTab.value = "pending";
-  try {
-    const res = await apiFetch("/api/fiscal/pending-invoices?limit=1");
-    if (res.ok) {
-      const data = await res.json();
-      if (!(data.total > 0)) queueTab.value = "issued";
-    }
-  } catch (e) {
-    // 取不到就按 pending 打开，页面里再判一次
-  }
+// 待处理单据走与 Detal 共用的挂单池；这里只保留已开票税票历史。
+const openFiscalQueue = () => {
   queueVisible.value = true;
 };
 
@@ -106,11 +95,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
   <Teleport to="body">
     <div
       v-if="queueVisible"
-      class="fixed inset-0 z-[95] flex bg-black/40 p-2 backdrop-blur-[2px] md:p-6"
+      class="fixed inset-0 z-[95] flex items-center justify-center bg-black/40 p-2 backdrop-blur-[2px] md:p-6"
       @click.self="queueVisible = false"
     >
-      <div class="mx-auto h-full w-full max-w-6xl overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-2xl">
-        <div class="mb-3 flex items-center justify-end">
+      <div class="mx-auto flex max-h-full min-h-[420px] w-full max-w-[1280px] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+        <header class="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
+          <div>
+            <h2 class="text-lg font-black text-primary">{{ $tv("Facturas fiscales") }}</h2>
+            <p class="mt-0.5 text-xs text-muted">{{ $tv("Consulte facturas emitidas y notas de crédito.") }}</p>
+          </div>
           <button
             type="button"
             class="rounded-lg border border-line bg-surface-raised p-2 text-muted hover:text-primary"
@@ -118,8 +111,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
           >
             <X :size="18" />
           </button>
+        </header>
+        <div class="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+          <FiscalInvoiceView @toast="({ message, type }) => showToast(message, type)" />
         </div>
-        <FiscalInvoiceView :default-tab="queueTab" @toast="({ message, type }) => showToast(message, type)" />
       </div>
     </div>
   </Teleport>

@@ -645,7 +645,7 @@ class Hka80Driver(FiscalDriver):
         if after_no == before_no:
             raise FiscalProtocolError(
                 "HKA80: la máquina aceptó los comandos pero S1 no muestra una factura "
-                "nueva; revise el ticket antes de reintentar.",
+                "nueva; revise el ticket antes de continuar.",
                 code="INVOICE_NOT_CONFIRMED",
             )
 

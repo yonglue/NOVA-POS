@@ -5,12 +5,14 @@ from zoneinfo import ZoneInfo
 import logging
 logger = logging.getLogger(__name__)
 
+import csv
 import json
 import math
 import os
 import re
 import shutil
 import io
+import unicodedata
 from typing import List, Optional
 from uuid import uuid4
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -49,6 +51,7 @@ from app.services.quantity import (
     unit_allows_decimal_map,
 )
 from app.schemas import PartCreate, PartUpdate, QuantityType
+from openpyxl import load_workbook
 
 from pydantic import BaseModel, Field, ValidationError
 from datetime import datetime, timezone
@@ -1120,3 +1123,122 @@ def get_price_history(
     query = select(PriceAdjustmentLog).order_by(PriceAdjustmentLog.id.desc()).limit(limit)
     logs = session.exec(query).all()
     return logs
+
+# ==========================================
+# 批量标签：Excel / CSV 名单解析
+# ==========================================
+LABEL_LIST_MAX_BYTES = 2 * 1024 * 1024
+LABEL_LIST_MAX_ROWS = 2000
+_LABEL_CODE_HEADERS = {
+    "oem", "code", "codigo", "codigoproducto", "codigoparte", "codigointerno",
+    "internalcode", "sku", "part", "producto", "productcode", "referencia",
+}
+_LABEL_QTY_HEADERS = {
+    "qty", "quantity", "cantidad", "cant", "unidades", "piezas", "cantidadaimprimir",
+}
+_LABEL_BRAND_HEADERS = {"brand", "marca", "fabricante"}
+
+
+def _label_norm(value) -> str:
+    text = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
+def _label_cell_text(value) -> str:
+    return str(value if value is not None else "").strip()
+
+
+def _label_rows_from_file(contents: bytes, filename: str) -> tuple[list[dict], list[dict]]:
+    suffix = (filename or "").lower().rsplit(".", 1)[-1] if "." in (filename or "") else ""
+    if suffix in {"xlsx", "xlsm"}:
+        try:
+            workbook = load_workbook(io.BytesIO(contents), read_only=True, data_only=True)
+            sheet = workbook.active
+            raw_rows = [list(row) for row in sheet.iter_rows(values_only=True)]
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"No se pudo leer el Excel: {exc}")
+    elif suffix == "xls":
+        raise HTTPException(
+            status_code=400,
+            detail="El formato .xls antiguo no es compatible; guarde el archivo como .xlsx o CSV.",
+        )
+    else:
+        try:
+            text = contents.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = contents.decode("latin-1")
+        sample = text[:2048]
+        delimiter = ";" if sample.count(";") > sample.count(",") else ","
+        try:
+            raw_rows = [list(row) for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"No se pudo leer el CSV: {exc}")
+
+    raw_rows = [
+        row for row in raw_rows
+        if any(_label_cell_text(cell) for cell in row)
+    ]
+    if not raw_rows:
+        raise HTTPException(status_code=400, detail="El archivo no contiene filas de datos.")
+    if len(raw_rows) > LABEL_LIST_MAX_ROWS + 1:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El archivo supera el límite de {LABEL_LIST_MAX_ROWS} filas.",
+        )
+
+    header = [_label_norm(cell) for cell in raw_rows[0]]
+    code_idx = next((i for i, cell in enumerate(header) if cell in _LABEL_CODE_HEADERS), None)
+    qty_idx = next((i for i, cell in enumerate(header) if cell in _LABEL_QTY_HEADERS), None)
+    brand_idx = next((i for i, cell in enumerate(header) if cell in _LABEL_BRAND_HEADERS), None)
+    has_header = code_idx is not None
+    if not has_header:
+        code_idx, qty_idx, brand_idx = 0, 1, 2
+    start = 1 if has_header else 0
+
+    rows: list[dict] = []
+    errors: list[dict] = []
+    for line_no, row in enumerate(raw_rows[start:], start=start + 1):
+        def cell(index):
+            return row[index] if index is not None and index < len(row) else None
+
+        code = _label_cell_text(cell(code_idx))
+        if not code:
+            continue
+        brand = _label_cell_text(cell(brand_idx))
+        quantity = 1
+        raw_qty = _label_cell_text(cell(qty_idx))
+        if raw_qty:
+            try:
+                parsed_qty = int(float(raw_qty.replace(",", ".")))
+            except ValueError:
+                errors.append({"line": line_no, "message": f"Cantidad inválida: {raw_qty}"})
+                continue
+            if parsed_qty <= 0:
+                errors.append({"line": line_no, "message": f"Cantidad inválida: {raw_qty}"})
+                continue
+            quantity = min(parsed_qty, 99)
+        rows.append({
+            "code": code,
+            "quantity": quantity,
+            "brand": brand or None,
+            "line": line_no,
+        })
+
+    if not rows and not errors:
+        raise HTTPException(status_code=400, detail="El archivo no contiene filas válidas.")
+    return rows, errors
+
+
+@router.post("/api/parts/labels/parse")
+async def parse_label_list(
+    file: UploadFile = File(...),
+    actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    """读取标签名单（Excel/CSV），只解析，不写库；返回 OEM/数量/可选品牌。"""
+    contents = await file.read()
+    if not contents:
+        raise HTTPException(status_code=400, detail="El archivo está vacío.")
+    if len(contents) > LABEL_LIST_MAX_BYTES:
+        raise HTTPException(status_code=400, detail="El archivo supera el límite de 2 MB.")
+    rows, errors = _label_rows_from_file(contents, file.filename or "")
+    return {"rows": rows, "errors": errors, "count": len(rows)}

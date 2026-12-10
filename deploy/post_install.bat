@@ -53,6 +53,19 @@ if exist "%ENV_FILE%" (
     copy /y "%ENV_FILE%" "!BACKUP_DIR!\.env" >nul 2>&1
     if exist "%INSTALL_DIR%\license.json" copy /y "%INSTALL_DIR%\license.json" "!BACKUP_DIR!\license.json" >nul 2>&1
     if exist "%INSTALL_DIR%\.backup_key" copy /y "%INSTALL_DIR%\.backup_key" "!BACKUP_DIR!\.backup_key" >nul 2>&1
+    if not exist "%INSTALL_DIR%\deploy\backup_pre_upgrade.ps1" (
+        echo [ERROR] backup_pre_upgrade.ps1 missing; refusing to migrate without a DB snapshot.
+        >> "%LOG_FILE%" echo [ERROR] backup_pre_upgrade.ps1 missing; refusing to migrate without a DB snapshot.
+        exit /b 1
+    )
+    echo [INFO] Creating pre-upgrade database snapshot...
+    >> "%LOG_FILE%" echo [INFO] Creating pre-upgrade database snapshot...
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_DIR%\deploy\backup_pre_upgrade.ps1" -InstallDir "%INSTALL_DIR%" -BackupDir "!BACKUP_DIR!" -PgBin "%PG_BIN%" >> "%LOG_FILE%" 2>&1
+    if errorlevel 1 (
+        echo [ERROR] Pre-upgrade database snapshot failed; aborting before migration.
+        >> "%LOG_FILE%" echo [ERROR] Pre-upgrade database snapshot failed; aborting before migration.
+        exit /b 1
+    )
     icacls "!BACKUP_DIR!" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
     >> "%LOG_FILE%" echo [INFO] Pre-upgrade backup: !BACKUP_DIR!
 )

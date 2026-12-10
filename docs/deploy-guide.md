@@ -55,16 +55,16 @@ build_setup.bat
 输出：
 
 ```text
-build_setup\NovaPOS_Setup_4.12.2.exe
+build_setup\NovaPOS_Setup_4.12.4.exe
 ```
 
-同一构建还会产出 `NovaPOS_4.12.2_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务，仍需 PostgreSQL/.env/License；只用于测试、排障、应急，不是客户正式部署。4.12.2 已由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功。
+同一构建还会产出 `NovaPOS_4.12.4_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务，仍需 PostgreSQL/.env/License；只用于测试、排障、应急，不是客户正式部署。4.12.2 已由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功；4.12.4 产物待构建。
 
 安装器会：
 - 检测 PostgreSQL；没有则静默安装 PostgreSQL 16（安装包需放在 `deploy\redist\postgresql-16.x-windows-x64.exe`）
 - 已有 PostgreSQL 则先验证 `postgres` 密码，密码错立即停在向导，不复制文件
 - 生成随机数据库密码 / JWT / MASTER PIN
-- 写入 `C:\NovaPOS\.env`；覆盖升级会重写 `.env`，写前先备份旧 `.env`、`license.json`、`.backup_key`
+- 写入 `C:\NovaPOS\.env`；覆盖升级会重写 `.env`，写前先备份旧 `.env`、`license.json`、`.backup_key`，以及用旧库生成的 `database.sql` + `uploads/` 快照
 - 创建数据库和 `tos_erp` 用户
 - 注册 `NovaPOS-Backend` 服务
 - 注册每日 03:00 备份任务
@@ -312,7 +312,7 @@ C:\NovaPOS\logs\init_db.log
 - `post_install.bat` 会重新生成 `.env` 和 `tos_erp` 数据库密码，并执行 `--init-db` 的 `ALTER USER` 轮换。业务数据保留。
 - 写新 `.env` 之前，自动备份到：
   `C:\NovaPOS\backups\pre-upgrade-YYYYMMDD-HHMMSS\`
-  包含旧 `.env`、`license.json`、`.backup_key`，目录权限收紧到 Administrators/SYSTEM。
+  包含旧 `.env`、`license.json`、`.backup_key`、`database.sql` 和 `uploads/`，目录权限收紧到 Administrators/SYSTEM。数据库快照失败会中止安装，不执行迁移。
 - `license.json` 和 `.backup_key` 不会被覆盖。管理员密码取安装向导里输入的值：输入原密码即保留，输入新密码即修改。
 
 ### 6.2 覆盖升级验收
@@ -324,7 +324,7 @@ cd C:\NovaPOS
 powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
   -Phase Before -AdminPassword "当前管理员密码"
 
-# 运行 NovaPOS_Setup_4.12.2.exe 覆盖安装
+# 运行 NovaPOS_Setup_4.12.4.exe 覆盖安装
 
 powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
   -Phase After -AdminPassword "当前管理员密码"
@@ -332,11 +332,13 @@ powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
 
 脚本会检查：
 
-- `client` / `orders` / `adminuser` 行数没有减少
+- `client` / `orders` / `order_items` / `products` / `inventorytransaction` / `fiscal_document` / `adminuser` 行数没有减少
 - 管理员登录仍成功
 - `license.json` 的哈希和 License 状态没有变化
 - `.backup_key` 哈希没有变化
+- `uploads` 文件数没有减少
 - 最新 `pre-upgrade-*` 目录里的 `.env` 与升级前 `.env` 哈希一致
+- 最新 `pre-upgrade-*` 目录里的 `database.sql` 存在且非空，`uploads/` 存在
 
 全部通过时输出 `OK: upgrade conserva datos...`；否则列出具体失败项。
 
@@ -348,7 +350,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
 - 终端号：每台收银机快捷方式固定 `?t=caja1`（caja2、caja3…）；旧 OPEN 抽屉漂走时，在 `Cierre de Caja` 点 **«Reclamar esta caja para este terminal»**，不要重复开班。认领只允许同一操作员，门店必须一收银员一账号。
 - 打印配置：升级前备份、装完还原 `agent.config.json`；主机保留 `relayEnabled=true`/`relayPrinter`。客户端必须重填主机 IP，避免旧端口继续指旧主机。
 
-### 6.3 从 4.5.0 升级到 4.12.2
+### 6.3 从 4.5.0 升级到 4.12.4
 
 4.11.1 起的安装器会在复制文件前删除旧 `_internal`、`assets`、`scripts`、`deploy`、`print-agent` 和 `NovaPOS.exe`，保留 `.env`、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`。这是为了避免 4.5.0 的旧 numpy 等残留导致启动报 `module 'numpy' has no attribute 'short'`。4.12.x 沿用同一机制。
 
@@ -363,7 +365,7 @@ $env:PGPASSWORD="<postgres 密码>"
 Remove-Item Env:PGPASSWORD
 ```
 
-然后运行 `NovaPOS_Setup_4.12.2.exe` 覆盖安装。安装完成后核对：
+然后运行 `NovaPOS_Setup_4.12.4.exe` 覆盖安装。安装器会在轮换 `.env` 前自动生成 `database.sql` + `uploads/` 快照；如果快照失败，安装器停止，不会执行迁移。安装完成后核对：
 
 ```powershell
 Get-Service NovaPOS-Backend | Select-Object Status

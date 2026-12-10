@@ -1124,7 +1124,7 @@ class Pp9Driver(FiscalDriver):
         if after_no == before_no:
             raise FiscalProtocolError(
                 "PP9: la máquina aceptó los comandos pero S1 no muestra una factura "
-                "nueva; revise el ticket antes de reintentar.",
+                "nueva; revise el ticket antes de continuar.",
                 code="INVOICE_NOT_CONFIRMED",
             )
 
@@ -1219,7 +1219,7 @@ class Pp9Driver(FiscalDriver):
         ready = self.wait_until_ready() if wait else True
         warnings = ["Reimpresión del último documento enviada; revise el ticket."]
         if not ready:
-            warnings.append("La máquina no volvió a estado listo; revise antes de reintentar.")
+            warnings.append("La máquina no volvió a estado listo; revise antes de continuar.")
         return FiscalResult(
             success=True, raw_payload=b"RU", capability_warnings=tuple(warnings)
         )
@@ -1233,7 +1233,7 @@ class Pp9Driver(FiscalDriver):
         ready = self.wait_until_ready() if wait else True
         warnings = [f"Reimpresión enviada ({line}); revise el ticket."]
         if not ready:
-            warnings.append("La máquina no volvió a estado listo; revise antes de reintentar.")
+            warnings.append("La máquina no volvió a estado listo; revise antes de continuar.")
         return FiscalResult(
             success=True,
             raw_payload=line.encode("ascii"),

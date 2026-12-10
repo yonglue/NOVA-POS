@@ -1,6 +1,6 @@
 # 文档中心
 
-最后核对：2026-12-08（4.12.3，构建 `f5a3ce4`）
+最后核对：2026-12-10（4.12.4 发布准备，提交见 `git log -1`）
 
 ## 目录怎么分
 
@@ -42,6 +42,7 @@
 | `MANUAL_CLIENTE.md` | 给客户（西语为主，附中文对照）；同目录 PDF 为生成件 |
 | `MANUAL_INSTALADOR.md` | 给自己：打包、装机、升级、便携版、救场 |
 | `OPERATIONS.md` | 打包、装机、License、备份、服务运维 |
+| `RELEASE_NOTES_4.12.4.md` | 4.12.4 发布候选：变更、升级备份、已知限制、构建后待补项 |
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
 | `DATA_TOOLS.md` | `scripts/dev` 统一入口、GUI、`clear/seed/fresh`、Profile 规模 |
 | `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像（**待实施**，代码未落地） |

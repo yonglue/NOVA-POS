@@ -303,7 +303,7 @@
 
 ## 2026-12-07 契约变更（v4.12.0）
 
-- **税控 `UNKNOWN`**：Agent 连接错误、超时、机器拒绝等“可能已经出票”的异常统一归 `UNKNOWN`，`retryable=false`；只有 `FAILED + retryable=true` 才允许直接重试。`UNKNOWN` 必须先做状态查询或人工回填真实外部号，系统不得自动重发/切机重打。
+- **税控 `UNKNOWN`**：Agent 连接错误、超时、机器拒绝等“可能已经出票”的异常统一归 `UNKNOWN`，`retryable=false`；系统不提供发票重试接口，`UNKNOWN` 必须先做状态查询或人工回填真实外部号，不得自动重发/切机重打。
 - **税控 failover**：主终端失败切备用终端时新建第二张 `FiscalDocument`，主机 `FAILED` 记录保留并写 `FISCAL_FAILOVER` 事件；不得把两次尝试合并成一张单据。
 - **关班差异授权**：差异绝对值 `>0.01` 时，`POST /api/pos/shifts/current/close` 必须带 `auth_mode=password|barcode` + `authorization`，由后端验证管理员密码或员工条码并拥有 `shift:manage`；`authorized_by` 自由文本不再放行。无差异时 `authorized_by` 仅作为备注。
 - **流水读取/导出权限**：`GET /api/transactions`、`GET /api/inventory/transactions`、`GET /api/export/transactions` 统一要求 `transactions:history`；只有 `parts:view` 的账号返回 `403`。

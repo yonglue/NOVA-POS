@@ -18,8 +18,21 @@ async function login(page, user, pass) {
   await expect(page.locator('nav')).toBeVisible({ timeout: 15_000 });
 }
 
-test('Sistema：Usuarios / Exportación 右栏是教程，终端列表与主卡同宽', async ({ page }) => {
+test('Sistema：Usuarios / Exportación 右栏是教程，终端列表与主卡同宽', async ({ page, request }) => {
   await login(page, ADMIN_USER, ADMIN_PASS);
+  // 该用例只验证布局，先确保 Usuarios 至少有一行，避免依赖其他用例留下的数据。
+  const token = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'));
+  const created = await request.post('/api/staff', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      username: `layout_${Date.now()}`,
+      password: 'LayoutUser2026',
+      full_name: 'Layout User',
+      role: 'staff',
+      permissions: [],
+    },
+  });
+  expect(created.ok()).toBeTruthy();
   await page.locator('[data-testid="nav-backup"]').click();
 
   await page.getByRole('tab', { name: 'Usuarios', exact: true }).click();

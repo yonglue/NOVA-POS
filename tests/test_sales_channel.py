@@ -10,6 +10,7 @@ from app.models import (
     CashRegisterSession,
     Client,
     Order,
+    OrderItem,
     OrderRefundRecord,
     Product,
     _VENEZUELA_TZ,
@@ -50,6 +51,7 @@ def _payload(
     price: float = 10.0,
     cash_usd: float = 10.0,
     client_id: int | None = None,
+    price_tier: str | None = None,
 ):
     body = {
         "client_name": "Consumidor final" if client_id is None else "Cliente canal fiscal",
@@ -65,6 +67,7 @@ def _payload(
                 "brand": "GENERAL",
                 "quantity": 1,
                 "price": price,
+                "price_tier": price_tier,
                 "unit_code": "base",
             }
         ],
@@ -121,6 +124,58 @@ def test_channel_is_inferred_and_history_scopes_are_separate(
     assert mayor_order.order_no in numbers
     assert fiscal_order.order_no in numbers
     assert detal_order.order_no not in numbers
+
+
+def test_fiscal_invoice_forces_retail_even_if_payload_says_mayor(
+    client: TestClient, session: Session
+):
+    """税票是比 sale_mode 更硬的口径：传 mayor + Mayor 档位也必须按 Normal 收。"""
+    session.add(
+        Product(
+            oem="CH-FIS-NORM",
+            name="Factura Normal",
+            brand="GENERAL",
+            stock=10,
+            price=10.0,
+            mayorista_price=6.0,
+            cost_price=5.0,
+            tax_rate=0.0,
+        )
+    )
+    buyer = Client(
+        name="Cliente canal fiscal",
+        rif_or_cedula="J-12345678-9",
+        client_type="Mayorista",
+        discount_percent=20.0,
+    )
+    session.add(buyer)
+    session.commit()
+    session.refresh(buyer)
+
+    payload = _payload(
+        "CH-FIS-NORM",
+        sale_mode="mayor",
+        document_kind="FISCAL_INVOICE",
+        price=10.0,
+        cash_usd=10.0,
+        client_id=buyer.id,
+        price_tier="Mayor 1",
+    )
+    res = client.post("/api/pos/orders", json=payload)
+    assert res.status_code == 200, res.text
+
+    order = session.get(Order, res.json()["order_id"])
+    assert order.sale_mode == "detal"
+    assert order.sales_channel == "fiscal"
+    assert order.client_discount_percent == 0.0
+    assert order.discount_amount_usd == 0.0
+    assert order.total_usd == 10.0
+
+    item = session.exec(select(OrderItem).where(OrderItem.order_id == order.id)).one()
+    assert item.price_tier == "Normal"
+    assert item.list_price_usd == 10.0
+    assert item.price_usd == 10.0
+    assert item.discount_percent == 0.0
 
 
 def test_cierre_scope_subtotals_do_not_overlap(client: TestClient, session: Session):
@@ -236,6 +291,7 @@ def test_wholesale_uses_mayor_price_and_independent_number(
             sale_mode="mayor",
             price=8.0,
             cash_usd=8.0,
+            price_tier="Mayor 1",
         ),
     )
     assert res.status_code == 200, res.text

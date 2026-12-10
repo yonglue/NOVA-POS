@@ -360,7 +360,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
                 v-if="discountIsOverride"
                 type="button"
                 class="h-9 rounded-md border border-line px-2 text-[11px] font-bold text-muted hover:text-primary"
-                :title="$tv('Volver al descuento del cliente') + ' (F7)'"
+                :title="$tv('Restaurar 0%') + ' (F7)'"
                 @click="$emit('reset-discount')"
               >
                 {{ $tv("Restaurar") }}<span class="ml-1 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F7</span>
@@ -612,7 +612,9 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           <span class="text-muted">
             {{ $tv("Recibido") }}
             <span class="font-mono text-primary">{{ formatBs(totalPaidUsd, bcvRate) }}</span>
-            <span class="font-mono text-[11px] text-muted">/ {{ formatMoney(totalPaidUsd, { withSymbol: false }) }}</span>
+            <span v-if="totalPaidUsd > 0" class="font-mono text-[11px] text-muted">
+              · USD {{ formatMoney(totalPaidUsd, { withSymbol: false }) }}
+            </span>
           </span>
           <span v-if="balanceRemaining > 0" class="text-warning">
             {{ $tv("Falta") }}

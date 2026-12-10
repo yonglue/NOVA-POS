@@ -1,14 +1,76 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-08
+最后核对：2026-12-10
 
 ## 当前版本
-- 后端 `4.12.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.3`
-- Alembic HEAD `d8e9f0a1b2c3`，共 99 个迁移
+- 后端 `4.12.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json`、`sw.js`、`manifest.json` 与 Windows 安装器版本均为 `4.12.4`
+- `BUILD_DATE` 为 `2026-12-10`；4.12.4 安装包待构建验收
+- Alembic HEAD `e8b7c6d5a4f3`，共 105 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-10 · 4.12.4 发布准备：版本对齐与备份链路
+
+- **版本统一**：`app/__init__.py`、`frontend/package.json` / `package-lock.json`、`deploy/NovaPOS.iss`、`sw.js`、`manifest.json` 全部改为 `4.12.4`；`BUILD_DATE` 改为 `2026-12-10`，避免局域网 PWA 继续命中 `v4.12.3` 缓存。
+- **每日备份可恢复**：`deploy/backup_daily.bat` 从 `pg_dump -Fc` 改为 plain SQL，zip 内固定为 `database.sql` + `uploads/`，与 `app/services/db_restore.py` 的应用内恢复格式一致；旧 `.dump` zip 不再由每日任务生成。
+- **升级前快照**：新增 `deploy/backup_pre_upgrade.ps1`，在 `.env` 轮换和 `--init-db` 之前用旧库凭据执行 `pg_dump`，把 `database.sql`、`uploads/`、`.env`、`license.json`、`.backup_key` 放进 `backups/pre-upgrade-*`；快照失败则安装器停止，不跑迁移。
+- **覆盖升级验收**：`deploy/verify_upgrade.ps1` 增加订单明细、商品、库存流水、税票和 uploads 文件数检查，并校验 pre-upgrade 的 `database.sql` 存在且非空。
+- **文档**：README、`docs/OPERATIONS.md`、`docs/README.md` 的版本和发布说明同步到 4.12.4；4.12.2/4.12.3 的历史包说明保留。
+- **验证**：后端全量 `1356 passed / 11 skipped`（含新增备份归档测试）；`npm run build`、`i18n:check`、`ui:check`、`git diff --check` 通过。Windows 安装器、旧库实升和 PowerShell 脚本尚未在 Windows 实机执行。
+
+### 2026-12-10 · 4.12.3 POS / 库存 / 设置：执行 12 条反馈中的 4–12
+
+- **报价单结果提示**：Mayor `Cotizar` 成功后弹窗显示报价号、`No es una factura fiscal`、PDF/打印结果和 `Imprimir de nuevo`；打印失败也保留报价单并给出明确错误，避免误以为已经开了税票。
+- **店铺 Logo**：`SystemSettings` 新增 `logo_url` + Alembic `e8b7c6d5a4f3`；`Sistema → Empresa` 支持上传/替换/删除 PNG/JPG/WebP（2MB 上限），POS 空购物车显示 Logo，未设置时回退到店铺名 + RIF + 地址。
+- **盘点**：`Conteo físico` 的 Producto 列不再显示 `Esperando...`；初始 12 行、手动 `Agregar filas`，上限从 500 收到 50，移除触底自动补行。
+- **库存导航**：`Entradas y salidas` 改名 `Cargar y descargar`；`Historial de inventario` 改名 `Movimientos` 并放到 `Ajustes de precios` 之后；历史页移除重复的 `Nuevo movimiento` 跳转。
+- **收款面板**：底部 `Recibido` 只在 USD 金额大于 0 时追加 `· USD x,xx`，不再出现 `Bs 0,00 / 0,00` 的重复零。
+- **Cierre Z 历史**：Cierre → Fiscal 只保留 `Último cierre Z` 摘要（Z 号、日期、最后发票、操作员）；完整 X/Z 历史移到 `Sistema → Terminal Fiscal` 的 `Historial de reportes X/Z`。
+- **范围说明**：用户明确暂缓 1（挂单/直接结账模型）、2（单位小数选择）、3（设备绑定体验），本次未改。
+- **验证**：`npm run build`、`i18n:check`、`ui:check` 通过；Alembic 在临时 SQLite 上升级到 `e8b7c6d5a4f3`；后端 settings/logo 测试通过；Inventory/Sistema/POS 相关 E2E 批量通过。
+
+### 2026-12-10 · 4.12.3 Fiscal：终端配置收口到 Sistema
+
+- **单一入口**：`Cierre → Fiscal` 的 `Caja y terminal fiscal` 绑定卡移出，改为 `FiscalBindingsCard` 组件，只挂在 `Sistema → Terminal Fiscal`；Cierre 保留 X/Z、`Últimos reportes` 和 Agent 监控，并在状态旁显示当前终端代码。
+- **原因**：终端型号、端口、默认机和工位绑定属于安装/管理员配置，不应在收银员日结窗口里重复出现；避免两处配置不同步。
+- **接口不变**：仍使用 `GET/POST/DELETE /api/fiscal/bindings` 与 `GET /api/fiscal/my-terminal`。
+- **验证**：`npm run build`、`i18n:check`、`ui:check` 通过；POS/Facturación E2E **53 passed**；1366×768 截图确认 Cierre 无绑定卡、Sistema 的 Terminal fiscal 下有绑定卡。
+
+### 2026-12-10 · 4.12.3 Fiscal：删除 Por facturar 前端入口
+
+- **删除范围**：`FiscalInvoiceView` 移除第三个 `Por facturar` 页签、pending 加载/过滤/卡片、`Cierre → Fiscal` 的黄色 pending 提示和加载失败提示；`Facturas` 回到 `Facturas emitidas / Notas de crédito` 两个页签，标题副文案同步收口。
+- **保留后端**：`GET /api/fiscal/pending-invoices` 和底层数据保留，不在本次删除范围内；Z 只受 `canPrintReports`（终端状态）控制。
+- **文档与测试**：删除 pending 专用 E2E 用例与 phrasebook 文案；`MANUAL_CLIENTE`、`DATA_TOOLS` 移除 `Por facturar` 入口说明；历史日志中的旧入口说明保留为变更记录。
+- **验证**：`npm run build`、`i18n:check`、`ui:check` 通过；POS/Facturación E2E 批量通过（用例数从 54 降为 53）。
+
+### 2026-12-10 · 4.12.3 Fiscal：取消 pending 对 Z 的硬锁
+
+- **法规边界**：SENIAT 要求使用税控机时每个营业日打印 `Reporte Z`，并要求销售按规定开票；公开条文没有“存在待开票订单就禁止 Z”的规定。原先的硬锁改为内部控制提示，不再阻止收银员日结。
+- **Z 恢复终端状态控制**：`FiscalInvoiceView` 的 `Imprimir y cerrar el día` 只受 `canPrintReports` 控制，pending 不再参与禁用。
+- **提示保留**：`Cierre → Fiscal` 仍显示待开票订单数量和黄色提示，文案明确“可以打 Z，但这些销售仍未开票”；pending 加载失败也只提示，不阻止 Z。
+- **文案收口**：Z 确认弹窗不再要求“确认今天没有待开发票”，改为说明“Z 不会把 pending 变成已开票”；`Por facturar` 搜索框改为“pedido, cliente o RIF”。
+- **验证**：`npm run build`、`i18n:check`、`ui:check` 通过；POS/Facturación E2E 批量通过，pending 用例改为断言“只读清单 + 提示可继续”，不再断言 Z 被锁。
+
+### 2026-12-09 · 4.12.3 Facturación 历史化与 Cierre Z / Fiscal 页签
+
+- **Facturas 历史化**：`FiscalInvoiceView` 的 `Facturas emitidas` 从表格改为搜索 + 日期范围 + 卡片历史；支持按税票号、控制号、订单号、客户搜索，日期默认显示全部（`Hoy` / `Todo` 快捷筛选）；卡片保留 `Anular`、`Reimprimir`、`Nota de crédito` 和原测试 id，客户、开票时间、Bs 总额、状态（`PRUEBA` / `Registrada`）同卡展示。
+- **Por facturar 只读页签**：`Facturas emitidas / Notas de crédito` 同排增加第三个页签 `Por facturar`，读取 `GET /api/fiscal/pending-invoices`，列出 `PENDING / FAILED / UNKNOWN` 的税控订单；卡片显示订单号、客户、时间、Bs 总额、状态、失败原因与尝试次数，不提供 `Reintentar` 或开票按钮。
+- **Z 日结守住未开票单（已于 2026-12-10 取消硬锁）**：`Cierre → Fiscal` 在存在待开票订单时显示红色 `Reporte Z bloqueado` 提示，并禁用 `Imprimir y cerrar el día`；pending 加载失败同样阻止 Z，没有异常时不占空间。不恢复旧的顶层 `Pendientes de facturar` 入口，`Cierre de caja` 弹窗标题不变。
+- **Facturas 外壳**：`FiscalCashierView` 的 `Facturas` 弹层改为 1280px 历史式外壳，固定 header、可滚动 body，内容少时按内容高度居中，不再撑满整屏留大片空白。
+- **Reporte X/Z 移入 Cierre**：`Facturas` 不再有 `Reporte` 页签；`PosShiftModal` 在 Facturación（`fiscalMode`）增加 `Fiscal` 页签，内嵌 `FiscalInvoiceView reports-only`，承载原 X/Z、终端绑定、Agent 监控和最近 Z 报表；X/Z 密码与独立操作逻辑不变。
+- **顶栏改名**：`PosHeader` 的 `Cierre` 改为 `Cierre Z`，`Presupuestos` 与 `Facturación` 共用；弹窗标题和 tooltip 继续为 `Cierre de caja`，不随按钮改名。
+- **文档与 i18n**：`MANUAL_CLIENTE.md` 更新 4.7 与 8.2 的入口说明和 `Cierre Z` / `Reporte Z` 区分；`DATA_TOOLS.md` 更新演示数据落点；`phrasebook.js` 补 `Cierre Z`、`Fiscal`、历史搜索/空态等文案。
+- **验证**：`npm run build`、`i18n:check`、`ui:check`、`git diff --check` 通过；主 POS/Facturación E2E **54 passed**（新增 `Por facturar` 只读列表与 Z 禁用断言）；1366×768 截图检查 Facturas 历史卡、`Por facturar` 与 Cierre → Fiscal 的 Z 阻断提示。
+
+### 2026-12-09 · 4.12.3 P1 收银价格口径、税票边界与批量标签闭环
+
+- **挂单取回不再带回旧档位**：`PosView.repriceCartForClient()` 先把每行强制为 `Normal`、清掉 `tier_manual`，再按商品重算；`executeRecallOrder()` 在恢复购物车后调用它。旧挂单即使存了 `Mayor 1` 和旧价，Detal/Facturación 取回也按零售价显示，避免结算时才触发手工改价审批。
+- **税票是比 `sale_mode` 更硬的口径**：`create_pos_order()` 对 `FISCAL_INVOICE` 强制局部 `sale_mode="detal"`，折扣、手工改价校验、明细快照、订单头、单号和渠道全部走零售口径；同时把 `FISCAL_CREDIT_NOT_ALLOWED` 门禁排到 Detal 未结清门禁之前，保留税票专属错误码。
+- **批量标签真正吃 Excel/CSV**：后端新增 `POST /api/parts/labels/parse`，支持 `.xlsx/.xlsm` 与 CSV，表头别名兼容 OEM/Código/Cantidad/Marca，无表头按前三列，限制 2MB/2000 行并逐行返回错误；前端 `LabelListModal` 增加文件上传、回填、错误列表，并按 OEM 建索引区分唯一匹配、歧义（同 OEM 多商品）和未找到，支持品牌列消歧。
+- **验证**：后端全量 `1036 passed / 11 skipped`（排除依赖 BCV 联网的 `test_bcv_rate_history`）；主 Playwright `100 passed`，独立报表套件 `4 passed`，独立 smoke 套件 `10 passed`；前端 `npm run build`、`ui:check`、`i18n:check`、`git diff --check` 通过。
+- **未提交**：本轮改动仍在 working tree，未 commit / push / 开 PR。
 
 ### 2026-12-08 · 4.12.3 清单收口：整单作废、去手动刷新、屏幕字号、删除商品条码
 

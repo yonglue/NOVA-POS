@@ -131,7 +131,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         key: "audit_logs",
         labelKey: "auditLogs",
         iconName: "ShieldAlert",
-        requiredPerm: "audit:view",
+        // 审计只给 super_admin，由 Sidebar 的角色判断控制，不走员工权限。
       },
       {
         key: "backup",

@@ -27,12 +27,19 @@ ALL_PERMISSIONS = [
     "financial:view", "financial:manage", "shift:report", "shift:manage", "transactions:history",
     "data:cost_view", "data:profit_view", "sales:history_all", "clients:pii",
     "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage",
-    "audit:view",
+    "audit:view",  # 历史保留码；审计入口只认 super_admin，见 RESERVED_PERMISSIONS
     # fiscal:internal_sale 仅历史兼容：口径 v5 起结账不再拦截内部单，该权限已无判定点。
     # 保留在权限表里，避免既有员工档案与已签发角色丢权限。
     "fiscal:manage", "fiscal:manual", "fiscal:internal_sale",
     "accounting:view", "accounting:manage", "accounting:reissue", "accounting:export",
     "payroll:view", "payroll:manage", "payroll:approve", "payroll:pay"
+]
+
+# 审计只认 super_admin 角色，不参与员工授权。audit:view 仅保留给历史
+# 员工档案兼容；新授权拒绝，旧账号再次保存时由 API 自动清除。
+RESERVED_PERMISSIONS = frozenset({"audit:view"})
+GRANTABLE_PERMISSIONS = [
+    permission for permission in ALL_PERMISSIONS if permission not in RESERVED_PERMISSIONS
 ]
 
 
@@ -908,6 +915,8 @@ class SystemSettings(SQLModel, table=True):
     phone: str = Field(default="+58 412-0000000")
     issuer_phone: str = Field(default="")
     email: str = Field(default="")
+    # 店铺 logo：仅存站内 /uploads/ 路径；为空时 POS 空态回退到店铺名 + RIF。
+    logo_url: str = Field(default="", max_length=500)
     bcv_rate: float = Field(default=0.0)
     # 汇率模式：auto = 自动抓官方；manual = 管理员应急覆盖。
     bcv_rate_mode: str = Field(default="auto", max_length=16)
@@ -1537,6 +1546,8 @@ class PayrollPayment(SQLModel, table=True):
 
 __all__ = [
     "ALL_PERMISSIONS",
+    "RESERVED_PERMISSIONS",
+    "GRANTABLE_PERMISSIONS",
     "Product",
     "InventoryTransaction",
     "Client",
