@@ -3396,7 +3396,7 @@ Object.assign(PHRASEBOOK, {
   "Cómo gestionar cuentas sin romper accesos.": { zh: "如何管理账号而不打乱现有权限。", en: "How to manage accounts without breaking access." },
   "Cree la cuenta con usuario y contraseña; la ficha de empleado se genera sola.": { zh: "建账号只需用户名和密码；员工档案会自动生成。", en: "Create the account with a username and password; the employee record is generated automatically." },
   "Elija el puesto: la plantilla trae los permisos habituales y puede ajustarlos.": { zh: "选岗位：模板会带出常用权限，可以再调整。", en: "Choose the role: the template brings the usual permissions and you can adjust them." },
-  "Haga clic en una fila para ver identidad, perfil y permisos en el panel lateral.": { zh: "点一行可在侧栏查看身份、资料和权限。", en: "Click a row to see identity, profile and permissions in the side panel." },
+  "Haga clic en una fila para abrir el detalle de la cuenta.": { zh: "点一行可打开账号详情弹窗。", en: "Click a row to open the account detail modal." },
   "Qué puedes hacer": { zh: "可以做什么", en: "What you can do" },
   "Crear, editar y eliminar cuentas de usuario.": { zh: "新建、修改和删除用户账号。", en: "Create, edit and delete user accounts." },
   "Ajustar permisos por grupo y buscar por nombre de permiso.": { zh: "按分组调整权限，并可按权限名搜索。", en: "Adjust permissions by group and search by permission name." },

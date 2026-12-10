@@ -57,8 +57,8 @@
           :data="transactionsList"
           :emptyText="tExt.emptyData"
           :emptyDescription="$tv('Los movimientos aparecen aquí en cuanto haya ventas, compras o abonos')"
-          :isRowActive="(tx) => detailDrawerVisible && String(currentTx?.id) === String(tx.id)"
-          @row-click="openDetailDrawer"
+          :isRowActive="(tx) => detailModalVisible && String(currentTx?.id) === String(tx.id)"
+          @row-click="openDetailModal"
           minWidth="min-w-[900px]"
         >
           <template #cell-timestamp="{ row: tx }">
@@ -106,13 +106,14 @@
       />
     </div>
 
-    <!-- ==================== 通用右侧 Drawer（保持原样） ==================== -->
-    <SideDrawer
-      :overlay="false"
-      :visible="detailDrawerVisible"
+    <!-- ==================== 交易详情：居中弹窗 ==================== -->
+    <BaseModal
+      :visible="detailModalVisible"
       :title="tExt.detailTitle"
-      icon="Recibo"
-      @close="closeDrawer"
+      size="xl"
+      body-class="p-0"
+      panel-class="max-h-[92vh]"
+      @close="closeModal"
     >
       <div class="p-6 space-y-6" v-if="currentTx">
         <div
@@ -213,21 +214,24 @@
           </div>
         </div>
 
-        <div class="pt-6">
-          <AppButton
-            v-if="currentTx.type !== 'REFUND'"
-            variant="danger"
-            size="lg"
-            block
-            :icon="Trash2"
-            @click="handleDeleteFromDrawer"
-          >{{ tExt.btnDelete }} {{ tExt.docSuffix }}</AppButton>
-          <p v-else class="text-center text-xs text-muted">
-            * {{ tExt.refundNoDelete }}
-          </p>
-        </div>
+        <p v-if="currentTx.type === 'REFUND'" class="text-center text-xs text-muted">
+          * {{ tExt.refundNoDelete }}
+        </p>
       </div>
-    </SideDrawer>
+
+      <template #footer>
+        <div class="flex w-full items-center justify-between gap-3">
+          <AppButton variant="ghost" size="md" @click="closeModal">{{ $tv('Cerrar') }}</AppButton>
+          <AppButton
+            v-if="currentTx && currentTx.type !== 'REFUND'"
+            variant="danger-soft"
+            size="md"
+            :icon="Trash2"
+            @click="handleDeleteFromModal"
+          >{{ tExt.btnDelete }} {{ tExt.docSuffix }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
   <ExportDialog
     :visible="exportDialogVisible"
@@ -249,6 +253,7 @@ import BaseLabel from "./ui/BaseLabel.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import { usePermissions } from "../composables/usePermissions";
 const txSearchQuery = ref("");
 const selectedCategory = ref("ALL");
@@ -269,9 +274,8 @@ import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import PageHeader from "./ui/PageHeader.vue";
 
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch } from "vue";
 import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
-import SideDrawer from "./SideDrawer.vue";
 
 const props = defineProps({
   categoriesList: { type: Array, default: () => [] },
@@ -346,7 +350,7 @@ const txColumns = computed(() => [
   { stickyRight: true, key: 'action', label: tExt.value.colActions, headerClass: 'px-3 text-center', cellClass: 'px-3 text-center', align: 'center' },
 ])
 
-const detailDrawerVisible = ref(false);
+const detailModalVisible = ref(false);
 const currentTx = ref(null);
 const currentTxMetadata = computed(() => {
   const legacyParts = String(currentTx.value?.customer_or_supplier || "").split("|");
@@ -442,48 +446,20 @@ const gotoPage = (p) => {
   emit("change-page", p);
 };
 
-const openDetailDrawer = (tx) => {
+const openDetailModal = (tx) => {
   currentTx.value = tx;
-  detailDrawerVisible.value = true;
+  detailModalVisible.value = true;
 };
 
-const closeDrawer = () => {
-  detailDrawerVisible.value = false;
+const closeModal = () => {
+  detailModalVisible.value = false;
   currentTx.value = null;
 };
 
-const handleDeleteFromDrawer = () => {
+const handleDeleteFromModal = () => {
   if (!currentTx.value) return;
   emit("delete-tx", currentTx.value);
-  closeDrawer();
+  closeModal();
 };
 
-const handleDocumentClick = (e) => {
-  if (!detailDrawerVisible.value) return;
-  if (e.target.closest("#side-drawer-panel")) return;
-  if (
-    e.target.closest("tr") ||
-    e.target.closest("button") ||
-    e.target.closest("input") ||
-    e.target.closest("select")
-  )
-    return;
-  closeDrawer();
-};
-
-const handleKeydown = (e) => {
-  if (e.key === "Escape" && detailDrawerVisible.value) {
-    closeDrawer();
-  }
-};
-
-onMounted(() => {
-  document.addEventListener("mousedown", handleDocumentClick);
-  window.addEventListener("keydown", handleKeydown);
-});
-
-onUnmounted(() => {
-  document.removeEventListener("mousedown", handleDocumentClick);
-  window.removeEventListener("keydown", handleKeydown);
-});
 </script>

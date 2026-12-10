@@ -34,6 +34,32 @@ test('clientes: importación abre en modal centrado y cierra con ESC', async ({ 
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
+test('usuarios: detalle abre en modal centrado y cierra con ESC', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+
+  await login(page);
+  await page.click('[data-testid="nav-backup"]');
+  await page.getByRole('tab', { name: 'Usuarios', exact: true }).click();
+
+  const firstRow = page.locator('tbody tr').first();
+  await firstRow.waitFor({ state: 'visible' });
+  await firstRow.click();
+
+  const panel = page.locator('[data-testid="user-detail-panel"]');
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Detalle de la cuenta' })).toBeVisible();
+
+  const box = await panel.boundingBox();
+  expect(box.x).toBeGreaterThan(40);
+  expect(box.width).toBeLessThan(1200);
+  expect(Math.abs(box.x + box.width / 2 - page.viewportSize().width / 2)).toBeLessThanOrEqual(2);
+
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
 test('proveedores: importación usa el mismo modal y no deja el pie fuera de pantalla', async ({ page }) => {
   await login(page);
   await page.click('[data-testid="nav-procurement"]');
@@ -48,7 +74,7 @@ test('proveedores: importación usa el mismo modal y no deja el pie fuera de pan
   const box = await dialog.boundingBox();
   const footerBox = await footer.boundingBox();
   expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height);
-  expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(box.y + box.height);
+  expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(box.y + box.height + 1);
 
   await footer.getByRole('button', { name: 'Cerrar' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -1,7 +1,7 @@
 <!-- src/components/UsersView.vue -->
 <!--
   用户账号管理（原 Personal / 员工页）。
-  列表在左、账号详情在右；新建与编辑走居中的两栏弹窗（左账号+档案，右权限矩阵）。
+  列表与页内可折叠教程并列；账号详情、新建与编辑都走居中弹窗。
   内部 key 仍是 `staff`，权限码仍是 `users:manage`，接口仍是 /api/staff。
 -->
 <template>
@@ -115,7 +115,7 @@
           <ol class="space-y-3 text-xs leading-relaxed text-muted">
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Cree la cuenta con usuario y contraseña; la ficha de empleado se genera sola.") }}</span></li>
             <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Elija el puesto: la plantilla trae los permisos habituales y puede ajustarlos.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Haga clic en una fila para ver identidad, perfil y permisos en el panel lateral.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Haga clic en una fila para abrir el detalle de la cuenta.") }}</span></li>
           </ol>
 
           <div class="mt-4 border-t border-line/60 pt-3">
@@ -134,21 +134,22 @@
       </aside>
     </div>
 
-    <!-- 账号详情抽屉：点行打开，右栏固定留给教程 -->
-    <SideDrawer
-      :visible="detailDrawerVisible"
+    <!-- 账号详情：居中弹窗；页面右栏保留可折叠教程 -->
+    <BaseModal
+      :visible="detailModalVisible"
       :title="selectedStaff ? $tv('Detalle de la cuenta') : $tv('Cuenta de usuario')"
-      :icon="UserRound"
-      width-class="max-w-[560px]"
-      @close="detailDrawerVisible = false"
+      size="2xl"
+      body-class="p-0"
+      panel-class="max-h-[92vh]"
+      @close="detailModalVisible = false"
     >
       <div
         v-if="selectedStaff"
         data-testid="user-detail-panel"
-        class="flex min-h-full flex-col"
+        class="grid grid-cols-1 lg:grid-cols-[34rem_minmax(0,1fr)] lg:divide-x lg:divide-line"
       >
-        <div class="flex-1 divide-y divide-line">
-          <div class="px-5 py-5 flex items-start gap-3">
+        <div class="divide-y divide-line custom-scrollbar lg:max-h-[calc(92vh-9rem)] lg:overflow-y-auto">
+          <div class="px-5 py-3 flex items-start gap-3">
             <div class="w-11 h-11 shrink-0 rounded-full bg-accent/10 border border-accent/25 flex items-center justify-center text-base font-black text-accent uppercase">
               {{ initialOf(selectedStaff.full_name || selectedStaff.username) }}
             </div>
@@ -171,22 +172,22 @@
               {{ $tv("Información de la cuenta") }}
             </h4>
             <div>
-              <div class="flex items-baseline justify-between gap-3 py-1.5 border-b border-line/60">
+              <div class="flex items-baseline justify-between gap-3 py-1 border-b border-line/60">
                 <span class="text-[11px] font-semibold text-muted">{{ $tv("Rol") }}</span>
                 <span class="text-xs font-bold text-primary text-right">{{ getRoleLabel(selectedStaff.role) }}</span>
               </div>
-              <div class="flex items-baseline justify-between gap-3 py-1.5 border-b border-line/60">
+              <div class="flex items-baseline justify-between gap-3 py-1 border-b border-line/60">
                 <span class="text-[11px] font-semibold text-muted">{{ $tv("Creado") }}</span>
                 <span class="text-xs font-mono text-primary text-right">{{ selectedStaff.created_at || '—' }}</span>
               </div>
-              <div class="flex items-baseline justify-between gap-3 py-1.5 border-b border-line/60">
+              <div class="flex items-baseline justify-between gap-3 py-1 border-b border-line/60">
                 <span class="text-[11px] font-semibold text-muted">{{ $tv("Permisos") }}</span>
                 <span class="text-xs font-mono text-primary text-right">
                   {{ selectedStaff.permissions ? selectedStaff.permissions.length : 0 }}
                   {{ t.staff.permissionCount }}
                 </span>
               </div>
-              <div class="flex items-baseline justify-between gap-3 py-1.5">
+              <div class="flex items-baseline justify-between gap-3 py-1">
                 <span class="text-[11px] font-semibold text-muted">{{ $tv("Estado") }}</span>
                 <span class="inline-flex items-center gap-1 text-[11px] font-bold text-success">
                   <CheckCircle2 :size="12" />{{ $tv("Activo") }}
@@ -196,14 +197,14 @@
           </div>
 
           <div v-if="canSeeProfile" class="px-5 py-4">
-            <div class="flex items-center justify-between gap-3 pb-2">
+            <div class="flex items-center justify-between gap-3 pb-1.5">
               <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">
                 {{ $tv("Datos del empleado") }}
               </h4>
               <button
                 v-if="canManageEmployees"
                 type="button"
-                class="text-[10px] font-bold text-accent hover:underline"
+                class="shrink-0 whitespace-nowrap text-[10px] font-bold text-accent hover:underline"
                 data-testid="user-manage-employees-btn"
                 @click="goToEmployees"
               >{{ $tv("Gestionar en Empleados") }}</button>
@@ -215,44 +216,49 @@
               <div
                 v-for="row in profileRows"
                 :key="row.label"
-                class="flex items-baseline justify-between gap-3 py-1.5 border-b border-line/60 last:border-b-0"
+                class="flex items-baseline justify-between gap-3 py-0.5 border-b border-line/60 last:border-b-0"
               >
                 <span class="text-[11px] font-semibold text-muted shrink-0">{{ row.label }}</span>
                 <span class="text-xs text-primary text-right break-words">{{ row.value }}</span>
               </div>
             </div>
           </div>
+        </div>
 
-          <div class="px-5 py-4">
-            <h4 class="text-[10px] font-black text-primary uppercase tracking-wider pb-2">
-              {{ $tv("Permisos asignados") }}
-            </h4>
-            <p v-if="grantedGroups.length === 0" class="text-[11px] text-muted py-2">
-              {{ $tv("Sin permisos asignados") }}
-            </p>
-            <div v-else class="space-y-3">
-              <div v-for="g in grantedGroups" :key="g.title" class="space-y-1.5">
-                <p class="text-[10px] font-black text-secondary uppercase tracking-wider">{{ g.title }}</p>
-                <div class="flex flex-wrap gap-1">
-                  <span v-for="p in g.items" :key="p.key" class="px-1.5 py-0.5 rounded border border-accent/20 bg-accent/10 text-[10px] font-semibold text-accent">
-                    {{ p.label }}
-                  </span>
-                </div>
+        <div class="px-5 py-4 custom-scrollbar lg:max-h-[calc(92vh-9rem)] lg:overflow-y-auto">
+          <h4 class="text-[10px] font-black text-primary uppercase tracking-wider pb-2">
+            {{ $tv("Permisos asignados") }}
+          </h4>
+          <p v-if="grantedGroups.length === 0" class="text-[11px] text-muted py-2">
+            {{ $tv("Sin permisos asignados") }}
+          </p>
+          <div v-else class="space-y-3">
+            <div v-for="g in grantedGroups" :key="g.title" class="space-y-1.5">
+              <p class="text-[10px] font-black text-secondary uppercase tracking-wider">{{ g.title }}</p>
+              <div class="flex flex-wrap gap-1">
+                <span v-for="p in g.items" :key="p.key" class="px-1.5 py-0.5 rounded border border-accent/20 bg-accent/10 text-[10px] font-semibold text-accent">
+                  {{ p.label }}
+                </span>
               </div>
             </div>
           </div>
         </div>
-
-        <div class="shrink-0 border-t border-line bg-surface p-4 flex gap-2">
-          <AppButton variant="secondary" size="md" class="flex-1" :icon="Pencil" write-action data-testid="user-edit-btn" @click="startEdit">
-            {{ t.common.edit }}
-          </AppButton>
-          <AppButton variant="danger-soft" size="md" :icon="Trash2" write-action data-testid="user-delete-btn" @click="openDeleteStaffModal(selectedStaff)">
-            {{ t.common.delete }}
-          </AppButton>
-        </div>
       </div>
-    </SideDrawer>
+
+      <template #footer>
+        <div class="flex w-full items-center justify-between gap-3">
+          <AppButton variant="ghost" size="md" @click="detailModalVisible = false">{{ $tv('Cerrar') }}</AppButton>
+          <div class="flex items-center gap-2">
+            <AppButton variant="secondary" size="md" :icon="Pencil" write-action data-testid="user-edit-btn" @click="startEdit">
+              {{ t.common.edit }}
+            </AppButton>
+            <AppButton variant="danger-soft" size="md" :icon="Trash2" write-action data-testid="user-delete-btn" @click="openDeleteStaffModal(selectedStaff)">
+              {{ t.common.delete }}
+            </AppButton>
+          </div>
+        </div>
+      </template>
+    </BaseModal>
 
     <!-- 新建 / 编辑：居中两栏弹窗 -->
     <BaseModal
@@ -525,11 +531,9 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppDisclosure from "./ui/AppDisclosure.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import SideDrawer from "./SideDrawer.vue";
 
 import {
   Users,
-  UserRound,
   Plus,
   Pencil,
   Trash2,
@@ -578,7 +582,7 @@ const staffList = ref([]);
 const staffSearchQuery = ref("");
 const roleFilter = ref(null);
 const selectedId = ref(null);
-const detailDrawerVisible = ref(false);
+const detailModalVisible = ref(false);
 const isSubmitting = ref(false);
 
 const formVisible = ref(false);
@@ -846,7 +850,7 @@ const isActiveRow = (row) => row.id === selectedId.value;
 
 const selectStaff = (row) => {
   selectedId.value = row.id;
-  detailDrawerVisible.value = true;
+  detailModalVisible.value = true;
 };
 
 // 岗位预设以后端为准：前端本地那份只在前端先跑、接口没回来时兜底。
@@ -912,14 +916,14 @@ const openForm = (mode, staff = null) => {
 };
 
 const startCreate = () => {
-  detailDrawerVisible.value = false;
+  detailModalVisible.value = false;
   selectedId.value = null;
   openForm("create");
 };
 
 const startEdit = () => {
   if (!selectedStaff.value) return;
-  detailDrawerVisible.value = false;
+  detailModalVisible.value = false;
   openForm("edit", selectedStaff.value);
 };
 
@@ -1118,7 +1122,7 @@ const deleteStaffModalVisible = ref(false);
 const targetStaffForDelete = ref(null);
 
 const openDeleteStaffModal = (staff) => {
-  detailDrawerVisible.value = false;
+  detailModalVisible.value = false;
   targetStaffForDelete.value = staff;
   deleteStaffModalVisible.value = true;
 };
@@ -1134,7 +1138,7 @@ const confirmDeleteStaff = async () => {
       deleteStaffModalVisible.value = false;
       targetStaffForDelete.value = null;
       if (selectedId.value === deletedId) selectedId.value = null;
-      detailDrawerVisible.value = false;
+      detailModalVisible.value = false;
       showToast(t.value.common.success, "success");
       fetchStaff();
     } else {
