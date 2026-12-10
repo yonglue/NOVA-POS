@@ -102,7 +102,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
         <header class="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
           <div>
             <h2 class="text-lg font-black text-primary">{{ $tv("Facturas fiscales") }}</h2>
-            <p class="mt-0.5 text-xs text-muted">{{ $tv("Consulte facturas emitidas, notas de crédito y pedidos por facturar.") }}</p>
+            <p class="mt-0.5 text-xs text-muted">{{ $tv("Consulte facturas emitidas y notas de crédito.") }}</p>
           </div>
           <button
             type="button"

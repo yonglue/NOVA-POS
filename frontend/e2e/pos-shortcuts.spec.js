@@ -516,7 +516,6 @@ test('Cierre Z 打开 Cierre de caja；Facturación 有 Fiscal 页签，Presupue
   await dialog.getByRole('tab', { name: 'Fiscal' }).click()
   await expect(dialog.getByText('Reporte X · Lectura')).toBeVisible()
   await expect(dialog.getByText('Reporte Z · Cierre del día')).toBeVisible()
-  await expect(dialog.locator('[data-testid="fiscal-z-pending-warning"]')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Cerrar' }).last().click()
   await expect(dialog).toHaveCount(0)
 
@@ -529,40 +528,6 @@ test('Cierre Z 打开 Cierre de caja；Facturación 有 Fiscal 页签，Presupue
   await expect(shiftDialog.getByRole('heading', { name: 'Cierre de caja' })).toBeVisible()
   await expect(shiftDialog.getByRole('tab', { name: 'Fiscal' })).toHaveCount(0)
   await shiftDialog.getByRole('button', { name: 'Cerrar' }).last().click()
-})
-
-test('Por facturar 只读显示未开票订单，Cierre Z 只提示不再硬锁', async ({ page, request }) => {
-  await login(page)
-  const { order, headers } = await createFiscalOrder(page, request)
-  try {
-    await page.locator('[data-testid="nav-fiscal"]').click()
-    await page.locator('[data-testid="cart-table"]').click()
-    await page.keyboard.press('F6')
-    await expect(page.getByRole('heading', { name: 'Facturas fiscales' })).toBeVisible()
-
-    const pendingTab = page.getByRole('tab', { name: /Por facturar/ })
-    await expect(pendingTab).toBeVisible()
-    await pendingTab.click()
-
-    const row = page.locator(`[data-testid="fiscal-pending-row-${order.order_id}"]`)
-    await expect(row).toBeVisible()
-    await expect(row).toContainText(order.order_no)
-    await expect(row).toContainText('Pendiente')
-    // 只读：不恢复 Reintentar，也不提供开票按钮。
-    await expect(row.getByRole('button')).toHaveCount(0)
-    await page.keyboard.press('Escape')
-
-    await page.locator('[data-testid="pos-shift-btn"]').click()
-    await page.getByRole('tab', { name: 'Fiscal' }).click()
-    await expect(page.locator('[data-testid="fiscal-z-pending-warning"]')).toBeVisible()
-    await expect(page.locator('[data-testid="fiscal-z-pending-warning"]')).toContainText('Hay 1 pedido pendiente de factura')
-    await expect(page.locator('[data-testid="fiscal-z-pending-warning"]')).toContainText('Puede emitir el Reporte Z')
-    await expect(page.getByRole('button', { name: 'Imprimir y cerrar el día' })).toBeVisible()
-    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).last().click()
-  } finally {
-    // 清掉本用例的待开票单，避免影响后续用例的 Z 状态。
-    await request.post(`/api/fiscal/orders/${order.order_id}/invoice`, { headers })
-  }
 })
 
 test('Facturación 挂单进入 Detal 共用挂单池，弹窗同款', async ({ page }) => {

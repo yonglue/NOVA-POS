@@ -101,7 +101,6 @@ GUI 里在“演示数据”卡片底部输入统一密码，点“重置账号�
 税控文档对应页面：
 
 - `Facturación → Facturas`：2 张 `ISSUED` 正票；`F6` 打开历史卡片，可按日期/搜索筛选
-- `Facturación → Facturas → Por facturar`：只读列出 `sales_channel=fiscal` 且 `billing_status=PENDING` 的订单；演示数据的核心订单不是 fiscal 渠道，默认可能为空，E2E 用 `createFiscalOrder` 临时造待开票单
 - `Facturación → Notas de crédito`：1 张 `CREDIT_NOTE`，金额/行项目为负，引用原票
 - `Facturación → Cierre Z → Fiscal`：1 张 `CLOSED` Z 报表
 

@@ -16,7 +16,7 @@
           <input
             v-model="searchQuery"
             type="text"
-            :placeholder="searchPlaceholder"
+            :placeholder="$tv('Buscar factura, control, pedido o cliente...')"
             class="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-4 text-xs font-bold text-primary outline-none transition-colors focus:border-accent"
           />
         </div>
@@ -200,70 +200,8 @@
         </BaseTable>
       </div>
 
-      <div v-else-if="activeTab === 'pending'" class="space-y-3 px-4 py-4">
-        <div class="rounded-xl border border-warning/30 bg-warning/5 p-4">
-          <p class="text-sm font-black text-warning">{{ $tv("Pedidos pendientes de factura") }}</p>
-          <p class="mt-1 text-xs leading-relaxed text-secondary">
-            {{ $tv("Estos pedidos ya se cobraron pero no tienen factura fiscal. Revise el error y avise al proveedor; no repita la venta.") }}
-          </p>
-        </div>
-
-        <div v-if="pendingLoading" class="flex h-32 items-center justify-center text-xs font-bold text-muted">
-          {{ $tv("Cargando...") }}
-        </div>
-        <div v-else-if="pendingError" class="rounded-xl border border-danger/30 bg-danger/10 p-4 text-xs font-semibold text-danger">
-          {{ pendingError }}
-        </div>
-        <template v-else>
-          <div
-            v-for="row in filteredPending"
-            :key="row.order_id"
-            :data-testid="'fiscal-pending-row-' + row.order_id"
-            class="rounded-xl border border-line/80 bg-surface/90 p-4 shadow-2xs"
-          >
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="font-mono text-sm font-black text-accent">{{ row.order_no || "-" }}</span>
-              <span
-                class="rounded px-2 py-0.5 text-[10px] font-black"
-                :class="pendingStatusMeta(row.fiscal_status).class"
-              >
-                {{ pendingStatusMeta(row.fiscal_status).label }}
-              </span>
-            </div>
-            <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <span class="font-bold text-primary">{{ row.client_name || "-" }}</span>
-              <span class="text-[11px] text-muted">{{ formatIssuedAt(row.created_at) }}</span>
-              <span class="font-mono text-[11px] font-bold text-secondary">{{ formatBsAmount(row.total_bs) }}</span>
-            </div>
-            <p v-if="row.fiscal_error_message" class="mt-2 rounded-lg bg-danger/5 px-3 py-2 text-[11px] leading-relaxed text-danger">
-              {{ sanitizeBrand(row.fiscal_error_message) }}
-            </p>
-            <div v-if="row.fiscal_attempts || row.fiscal_last_attempt_at" class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted">
-              <span v-if="row.fiscal_attempts">{{ $tv("Intentos") }}: {{ row.fiscal_attempts }}</span>
-              <span v-if="row.fiscal_last_attempt_at">{{ $tv("Último intento") }}: {{ formatIssuedAt(row.fiscal_last_attempt_at) }}</span>
-            </div>
-          </div>
-
-          <AppEmptyState
-            v-if="filteredPending.length === 0"
-            :icon="History"
-            :title="searchQuery || startDate || endDate ? $tv('No hay pedidos pendientes con esos filtros') : $tv('No hay pedidos pendientes de factura')"
-            :description="$tv('Los pedidos cobrados sin factura aparecerán aquí.')"
-          />
-        </template>
-      </div>
-
-
       <!-- Reportes fiscales: X (lectura, no cierra) y Z (cierre del día) -->
       <div v-else class="space-y-4 px-4 py-4">
-        <div v-if="pendingLoaded && pendingOrders.length > 0" data-testid="fiscal-z-pending-warning" class="rounded-xl border border-warning/40 bg-warning/10 p-4">
-          <p class="text-sm font-black text-warning">{{ $tv("Pedidos pendientes de factura") }}</p>
-          <p class="mt-1 text-xs leading-relaxed text-secondary">{{ pendingWarningText }}</p>
-        </div>
-        <div v-else-if="pendingError" class="rounded-xl border border-warning/40 bg-warning/10 p-4 text-xs font-semibold text-warning">
-          {{ $tv("No se pudieron verificar los pedidos pendientes. Revise la conexión; el Reporte Z sigue disponible.") }}
-        </div>
-
         <div class="grid gap-3 md:grid-cols-2">
           <div class="rounded-xl border border-line bg-surface-raised p-4">
             <p class="text-sm font-black text-primary">{{ $tv("Reporte X · Lectura") }}</p>
@@ -704,7 +642,7 @@ import AppButton from "./ui/AppButton.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatBsAmount } from "../utils/money";
 import { localeDateTime } from "../utils/date";
-import { localize, localizeTemplate } from "../composables/useI18n";
+import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 
 const props = defineProps({
@@ -714,25 +652,9 @@ const emit = defineEmits(["toast"]);
 const { hasPermission } = usePermissions();
 
 const activeTab = ref(props.reportsOnly ? "reports" : "issued");
-const pendingOrders = ref([]);
-const pendingLoading = ref(true);
-const pendingLoaded = ref(false);
-const pendingError = ref("");
-const searchPlaceholder = computed(() =>
-  activeTab.value === "pending"
-    ? localize("Buscar pedido, cliente o RIF...")
-    : localize("Buscar factura, control, pedido o cliente..."),
-);
 const tabs = computed(() => [
   { value: "issued", label: localize("Facturas emitidas") },
   { value: "credit_notes", label: localize("Notas de crédito") },
-  {
-    value: "pending",
-    label:
-      pendingOrders.value.length > 0
-        ? `${localize("Por facturar")} (${pendingOrders.value.length})`
-        : localize("Por facturar"),
-  },
 ]);
 const _VE_DATE = { timeZone: "America/Caracas" };
 const _todayVE = () => new Date().toLocaleDateString("en-CA", _VE_DATE);
@@ -957,23 +879,6 @@ const reprintFiscal = async (row) => {
   }
 };
 const canPrintReports = computed(() => Boolean(effectiveTerminal.value) && !isMockTerminal.value);
-const pendingStatusMeta = (status) => {
-  if (status === "FAILED") {
-    return { label: localize("Falló"), class: "bg-danger/10 text-danger" };
-  }
-  if (status === "UNKNOWN") {
-    return { label: localize("Por confirmar"), class: "bg-warning/10 text-warning" };
-  }
-  return { label: localize("Pendiente"), class: "bg-warning/10 text-warning" };
-};
-const pendingWarningText = computed(() => {
-  const count = pendingOrders.value.length;
-  const template =
-    count === 1
-      ? "Hay {count} pedido pendiente de factura. Puede emitir el Reporte Z, pero la venta seguirá sin factura hasta que se resuelva. Revise Facturación → Facturas → Por facturar."
-      : "Hay {count} pedidos pendientes de factura. Puede emitir el Reporte Z, pero las ventas seguirán sin factura hasta que se resuelvan. Revise Facturación → Facturas → Por facturar.";
-  return localizeTemplate(template, { count });
-});
 
 const creditNoteVisible = ref(false);
 const creditNoteTarget = ref(null);
@@ -1095,21 +1000,6 @@ const historyMatches = (row) => {
 };
 const filteredIssued = computed(() => issuedDocuments.value.filter(historyMatches));
 const filteredCreditNotes = computed(() => creditNotes.value.filter(historyMatches));
-const pendingMatches = (row) => {
-  const q = searchQuery.value.trim().toUpperCase();
-  if (q) {
-    const haystack = [row.order_no, row.client_name, row.client_rif]
-      .filter(Boolean)
-      .join(" ")
-      .toUpperCase();
-    if (!haystack.includes(q)) return false;
-  }
-  const date = String(row.created_at || "").slice(0, 10);
-  if (startDate.value && (!date || date < startDate.value)) return false;
-  if (endDate.value && (!date || date > endDate.value)) return false;
-  return true;
-};
-const filteredPending = computed(() => pendingOrders.value.filter(pendingMatches));
 const creditNoteColumns = computed(() => [
   { key: "fiscal_invoice_no", label: localize("Nota") },
   { key: "parent_invoice_no", label: localize("Factura afectada") },
@@ -1135,24 +1025,6 @@ const loadDocuments = async () => {
     }
   } catch (e) {
     toast(e.message || "Error de red", "error");
-  }
-};
-
-const loadPending = async () => {
-  pendingLoading.value = true;
-  pendingError.value = "";
-  try {
-    const res = await apiFetch("/api/fiscal/pending-invoices?limit=200");
-    if (!res.ok) throw new Error(await readApiError(res));
-    const data = await res.json();
-    pendingOrders.value = data.items || [];
-    pendingLoaded.value = true;
-  } catch (e) {
-    pendingOrders.value = [];
-    pendingLoaded.value = false;
-    pendingError.value = e.message || "No se pudieron cargar los pedidos pendientes";
-  } finally {
-    pendingLoading.value = false;
   }
 };
 
@@ -1286,7 +1158,6 @@ const removeBinding = async (row) => {
 const loadAll = async () => {
   await Promise.all([
     loadDocuments(),
-    loadPending(),
     loadTerminals(),
     loadMyTerminal(),
     loadBindings(),

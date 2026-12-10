@@ -10,6 +10,13 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-10 · 4.12.3 Fiscal：删除 Por facturar 前端入口
+
+- **删除范围**：`FiscalInvoiceView` 移除第三个 `Por facturar` 页签、pending 加载/过滤/卡片、`Cierre → Fiscal` 的黄色 pending 提示和加载失败提示；`Facturas` 回到 `Facturas emitidas / Notas de crédito` 两个页签，标题副文案同步收口。
+- **保留后端**：`GET /api/fiscal/pending-invoices` 和底层数据保留，不在本次删除范围内；Z 只受 `canPrintReports`（终端状态）控制。
+- **文档与测试**：删除 pending 专用 E2E 用例与 phrasebook 文案；`MANUAL_CLIENTE`、`DATA_TOOLS` 移除 `Por facturar` 入口说明；历史日志中的旧入口说明保留为变更记录。
+- **验证**：`npm run build`、`i18n:check`、`ui:check` 通过；POS/Facturación E2E 批量通过（用例数从 54 降为 53）。
+
 ### 2026-12-10 · 4.12.3 Fiscal：取消 pending 对 Z 的硬锁
 
 - **法规边界**：SENIAT 要求使用税控机时每个营业日打印 `Reporte Z`，并要求销售按规定开票；公开条文没有“存在待开票订单就禁止 Z”的规定。原先的硬锁改为内部控制提示，不再阻止收银员日结。
