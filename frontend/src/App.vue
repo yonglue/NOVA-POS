@@ -840,10 +840,13 @@ const POS_DEEP_LINK = (() => {
     return false;
   }
 })();
-const wantsPosDeepLink = ref(POS_DEEP_LINK);
-const activeTab = ref(
-  POS_DEEP_LINK && hasPermission("pos:access") ? "pos" : getDefaultAllowedTab(),
-);
+// 深链只在登录落点兑现；不能依赖 currentUserObj 的 watcher，
+// 它与 isLoggedIn 的初始化落点会互相覆盖，导致登录后又掉回 Resumen。
+const getLoginLandingTab = () =>
+  POS_DEEP_LINK && hasPermission("pos:access")
+    ? "pos"
+    : getDefaultAllowedTab();
+const activeTab = ref(getLoginLandingTab());
 const isPosTab = computed(() => activeTab.value === "pos" || activeTab.value === "pos_mayor");
 const switchSaleMode = (mode) => {
   if (mode === "mayor") activeTab.value = "pos_mayor";
@@ -934,14 +937,6 @@ const canAccessTab = (tab) => {
 watch(
   currentUserObj,
   () => {
-    // 首次拿到登录用户后，兑现 /pos 深链；没有 pos:access 就回退默认页。
-    if (wantsPosDeepLink.value) {
-      wantsPosDeepLink.value = false;
-      if (hasPermission("pos:access")) {
-        activeTab.value = "pos";
-        return;
-      }
-    }
     if (!canAccessTab(activeTab.value)) {
       activeTab.value = getDefaultAllowedTab();
     }
@@ -1287,7 +1282,8 @@ watch(isLoggedIn, (newVal) => {
   if (newVal) {
     maximizeDesktopWindow();
     loadFiscalMode();
-    activeTab.value = getDefaultAllowedTab();
+    // /pos 深链优先于账号默认落点；没有收银权限才回退默认页。
+    activeTab.value = getLoginLandingTab();
     refreshAll();
   } else {
     activeTab.value = "dashboard";
