@@ -760,6 +760,41 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '只能在当前操作的这台设备上完成配置。',
         "en": 'You can only configure the device you are currently using.',
     },
+    'DEVICE_TRANSFER_SAME': {
+        "es": 'El equipo de origen y el de destino no pueden ser el mismo.',
+        "zh": '旧设备和新设备不能是同一台。',
+        "en": 'The source and target device cannot be the same.',
+    },
+    'DEVICE_TRANSFER_SOURCE_NOT_BOUND': {
+        "es": 'El equipo anterior ya no tiene una caja vinculada.',
+        "zh": '旧设备当前没有绑定收银台。',
+        "en": 'The previous device no longer has a register bound.',
+    },
+    'DEVICE_TRANSFER_TARGET_NOT_PENDING': {
+        "es": 'El equipo nuevo ya está vinculado o no está pendiente.',
+        "zh": '新设备已绑定，或当前不是待分配状态。',
+        "en": 'The new device is already bound or is not pending.',
+    },
+    'DEVICE_TRANSFER_NOT_FOUND': {
+        "es": 'No se encontró uno de los equipos. Actualice la lista e intente de nuevo.',
+        "zh": '找不到其中一台设备，请刷新列表后重试。',
+        "en": 'One of the devices was not found. Refresh the list and try again.',
+    },
+    'DEVICE_RECOVERY_NOT_PENDING': {
+        "es": 'Este equipo ya está vinculado; no necesita recuperar una caja.',
+        "zh": '本机已经绑定，不需要恢复收银台。',
+        "en": 'This device is already bound; it does not need to recover a register.',
+    },
+    'DEVICE_RECOVERY_NOT_BOUND': {
+        "es": 'La caja indicada ya no está vinculada a otro equipo. Elija una caja libre.',
+        "zh": '该收银台当前没有绑定到其它设备，请直接选择一个空闲编号。',
+        "en": 'The selected register is no longer bound to another device. Choose a free register.',
+    },
+    'DEVICE_RECOVERY_NOT_REQUESTED': {
+        "es": 'Este equipo no tiene una solicitud de recuperación pendiente.',
+        "zh": '这台设备没有待处理的恢复申请。',
+        "en": 'This device has no pending recovery request.',
+    },
     'BACKUP_PGDUMP_FAILED': {
         "es": 'Respaldo fallido, verifique que pg_dump esté disponible',
         "zh": '备份失败，请检查 pg_dump 是否可用',

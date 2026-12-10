@@ -13,6 +13,10 @@ const deviceId = ref(getDeviceId());
 const status = ref("");
 const registerCode = ref("");
 const hostname = ref("");
+const alias = ref("");
+const recoveryCode = ref("");
+const recoveryRequestedAt = ref("");
+const recoveryRequestedBy = ref("");
 const error = ref("");
 const lastCheckedAt = ref(0);
 let inflight = null;
@@ -49,6 +53,9 @@ export function useDeviceIdentity() {
     () => !!status.value && status.value !== "BOUND",
   );
   const deviceBound = computed(() => status.value === "BOUND");
+  const displayName = computed(
+    () => alias.value || hostname.value || deviceId.value,
+  );
 
   const ensureDevice = async ({ force = false } = {}) => {
     if (inflight) return inflight;
@@ -81,6 +88,10 @@ export function useDeviceIdentity() {
         status.value = data.status || "";
         registerCode.value = data.register_code || "";
         hostname.value = data.hostname || "";
+        alias.value = data.alias || "";
+        recoveryCode.value = data.recovery_code || "";
+        recoveryRequestedAt.value = data.recovery_requested_at || "";
+        recoveryRequestedBy.value = data.recovery_requested_by || "";
         lastCheckedAt.value = Date.now();
         return data;
       } catch (e) {
@@ -98,6 +109,11 @@ export function useDeviceIdentity() {
     status,
     registerCode,
     hostname,
+    alias,
+    displayName,
+    recoveryCode,
+    recoveryRequestedAt,
+    recoveryRequestedBy,
     error,
     devicePending,
     deviceBound,

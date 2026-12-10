@@ -786,6 +786,8 @@ class PosDevice(SQLModel, table=True):
     # sha256(install_id)，不存原始安装实例值
     fingerprint: str = Field(max_length=128)
     hostname: str = Field(default="", max_length=120)
+    # 现场可读名（如“Mostrador 1”）。为空时前端退回 hostname。
+    alias: str = Field(default="", max_length=80)
     os_name: str = Field(default="", max_length=80)
     app_version: str = Field(default="", max_length=40)
     store_id: Optional[int] = Field(default=None, index=True)
@@ -801,6 +803,11 @@ class PosDevice(SQLModel, table=True):
     bound_by: str = Field(default="", max_length=100)
     bound_at: Optional[str] = Field(default=None)
     disabled_at: Optional[str] = Field(default=None)
+    # 清缓存/重装后，新设备可申请接管旧设备占用的 caja；管理员批准前
+    # 旧设备保持 BOUND，避免任何人都能直接抢走正在使用的收银台。
+    recovery_code: Optional[str] = Field(default=None, max_length=64)
+    recovery_requested_at: Optional[str] = Field(default=None)
+    recovery_requested_by: str = Field(default="", max_length=100)
     notes: str = Field(default="", max_length=500)
 
 

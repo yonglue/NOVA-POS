@@ -28,6 +28,22 @@ class DeviceBindPayload(BaseModel):
     register_code: str = Field(min_length=1, max_length=64)
 
 
+class DeviceClaimPayload(DeviceBindPayload):
+    alias: str = Field(default="", max_length=80)
+
+
+class DeviceRenamePayload(BaseModel):
+    alias: str = Field(default="", max_length=80)
+
+
+class DeviceReplacePayload(BaseModel):
+    new_device_id: str = Field(min_length=1, max_length=64)
+
+
+class DeviceRecoveryRequestPayload(BaseModel):
+    register_code: str = Field(min_length=1, max_length=64)
+
+
 def _device_payload(row: PosDevice, *, created: bool | None = None) -> dict:
     data = devices.device_dict(row)
     if created is not None:
@@ -90,9 +106,15 @@ def device_options(
         if row.status == devices.DEVICE_PENDING
         else []
     )
+    bound_registers = (
+        devices.bound_register_details(session)
+        if row.status == devices.DEVICE_PENDING
+        else []
+    )
     return {
         "device": _device_payload(row),
         "available_codes": available,
+        "bound_registers": bound_registers,
     }
 
 
@@ -115,7 +137,7 @@ def list_devices(
 @router.post("/api/pos/devices/{device_id}/claim")
 def claim_device(
     device_id: str,
-    payload: DeviceBindPayload,
+    payload: DeviceClaimPayload,
     actor: Actor = Depends(RequirePermission("pos:access")),
     session: Session = Depends(get_session),
 ):
@@ -127,6 +149,126 @@ def claim_device(
         session,
         row,
         payload.register_code,
+        actor_name=actor.username,
+        actor_role=actor.role,
+        alias=payload.alias,
+    )
+    session.commit()
+    session.refresh(row)
+    return _device_payload(row)
+
+
+@router.patch("/api/pos/devices/{device_id}")
+def rename_device(
+    device_id: str,
+    payload: DeviceRenamePayload,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    row = _require_device(session, device_id)
+    devices.rename_device(
+        session,
+        row,
+        payload.alias,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(row)
+    return _device_payload(row)
+
+
+@router.post("/api/pos/devices/{device_id}/replace")
+def replace_device(
+    device_id: str,
+    payload: DeviceReplacePayload,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    """换机：把旧设备的 caja 转给一台待分配的新设备，旧设备停用。"""
+    old_row = _require_device(session, device_id)
+    new_row = _require_device(session, payload.new_device_id)
+    devices.replace_device(
+        session,
+        old_device_id=old_row.device_id,
+        new_device_id=new_row.device_id,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(old_row)
+    session.refresh(new_row)
+    return {
+        "old_device": _device_payload(old_row),
+        "new_device": _device_payload(new_row),
+    }
+
+
+@router.post("/api/pos/devices/{device_id}/recovery-request")
+def request_recovery(
+    device_id: str,
+    payload: DeviceRecoveryRequestPayload,
+    actor: Actor = Depends(RequirePermission("pos:access")),
+    session: Session = Depends(get_session),
+):
+    """新设备申请接管一个仍被旧设备占用的 caja；管理员批准后才生效。"""
+    if terminal_ctx.current_device_id() != device_id:
+        raise HTTPException(status_code=403, detail=t("DEVICE_CLAIM_WRONG_DEVICE"))
+    row = _require_device(session, device_id)
+    devices.request_recovery(
+        session,
+        row,
+        payload.register_code,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(row)
+    return _device_payload(row)
+
+
+@router.post("/api/pos/devices/{device_id}/recovery-approve")
+def approve_recovery(
+    device_id: str,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    target = _require_device(session, device_id)
+    old_code = target.recovery_code or ""
+    source = None
+    if old_code:
+        source = session.exec(
+            select(PosDevice).where(
+                PosDevice.register_code == old_code,
+                PosDevice.status == devices.DEVICE_BOUND,
+            )
+        ).first()
+    devices.approve_recovery(
+        session,
+        target,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(target)
+    if source is not None:
+        session.refresh(source)
+    return {
+        "old_device": _device_payload(source) if source is not None else None,
+        "new_device": _device_payload(target),
+    }
+
+
+@router.post("/api/pos/devices/{device_id}/recovery-cancel")
+def cancel_recovery(
+    device_id: str,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    row = _require_device(session, device_id)
+    devices.cancel_recovery(
+        session,
+        row,
         actor_name=actor.username,
         actor_role=actor.role,
     )
