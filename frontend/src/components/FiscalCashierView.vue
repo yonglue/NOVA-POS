@@ -80,6 +80,7 @@ const requestFiscalInvoice = async ({ orderId }) => {
     @exit-pos="$emit('exit-pos')"
     @refresh-clients="$emit('refresh-clients')"
     @generate-quote="$emit('refresh')"
+    @device-ready="$emit('refresh')"
   />
 
   <BaseModal

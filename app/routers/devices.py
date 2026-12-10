@@ -8,9 +8,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.database import get_session
-from app.deps import Actor, RequireAnyPermission, require_admin
+from app.deps import Actor, RequireAnyPermission, RequirePermission, require_admin
+from app.i18n import t
 from app.models import PosDevice
 from app.services import devices
+from app import terminal as terminal_ctx
 
 router = APIRouter(tags=["POS 设备"])
 
@@ -69,6 +71,31 @@ def enroll_device(
     return _device_payload(row, created=created)
 
 
+@router.get("/api/pos/devices/options")
+def device_options(
+    actor: Actor = Depends(RequirePermission("pos:access")),
+    session: Session = Depends(get_session),
+):
+    """当前设备的首次启用信息：状态 + 可领取的空闲 caja。
+
+    只返回“本机”身份，不暴露其它设备的 hostname / 指纹；caja 列表
+    是收银员完成首次分配所需的唯一共享信息。
+    """
+    current_id = terminal_ctx.current_device_id()
+    if not current_id:
+        raise HTTPException(status_code=409, detail=t("DEVICE_UNKNOWN"))
+    row = _require_device(session, current_id)
+    available = (
+        devices.available_register_codes(session)
+        if row.status == devices.DEVICE_PENDING
+        else []
+    )
+    return {
+        "device": _device_payload(row),
+        "available_codes": available,
+    }
+
+
 @router.get("/api/pos/devices")
 def list_devices(
     actor: Actor = Depends(RequireAnyPermission("settings:manage", "users:manage")),
@@ -83,6 +110,29 @@ def list_devices(
         "bound_codes": bound_codes,
         "pending_count": sum(1 for row in rows if row["status"] == devices.DEVICE_PENDING),
     }
+
+
+@router.post("/api/pos/devices/{device_id}/claim")
+def claim_device(
+    device_id: str,
+    payload: DeviceBindPayload,
+    actor: Actor = Depends(RequirePermission("pos:access")),
+    session: Session = Depends(get_session),
+):
+    """当前收银员给本机领取一个空闲 caja；不能操作其它设备。"""
+    if terminal_ctx.current_device_id() != device_id:
+        raise HTTPException(status_code=403, detail=t("DEVICE_CLAIM_WRONG_DEVICE"))
+    row = _require_device(session, device_id)
+    devices.claim_device(
+        session,
+        row,
+        payload.register_code,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(row)
+    return _device_payload(row)
 
 
 @router.post("/api/pos/devices/{device_id}/bind")

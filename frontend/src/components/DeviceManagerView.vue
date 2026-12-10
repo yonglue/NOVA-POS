@@ -118,11 +118,11 @@
             </li>
             <li class="flex gap-3">
               <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span>
-              <span>{{ $tv("Vincule el equipo a un número de caja libre (caja1, caja2...). El número no se puede repetir entre equipos activos.") }}</span>
+              <span>{{ $tv("Desde el POS, el cajero puede elegir una caja libre la primera vez. También puede vincularlo aquí.") }}</span>
             </li>
             <li class="flex gap-3">
               <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span>
-              <span>{{ $tv("Vuelva al POS y pulse Reintentar; el equipo queda Vinculado y la caja se abre con ese número.") }}</span>
+              <span>{{ $tv("Al elegir la caja, el POS se actualiza solo. Si no, pulse Reintentar.") }}</span>
             </li>
           </ol>
 

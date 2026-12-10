@@ -2,6 +2,8 @@
 
 from sqlmodel import select
 
+from app.deps import Actor, get_current_actor
+from app.main import app
 from app.models import AuditLog, CashRegisterSession, PosDevice
 
 INSTALL_A = "inst-aaaaaaaaaaaaaaaa"
@@ -73,6 +75,81 @@ def test_duplicate_register_code_is_rejected(client):
     assert res.status_code == 409, res.text
     assert "caja1" in res.json()["detail"]
     assert "PC A" in res.json()["detail"]
+
+
+def test_pending_device_options_lists_free_codes(client):
+    first = _enroll(client, INSTALL_A, "PC A")
+    _bind(client, first["device_id"], "caja1")
+    second = _enroll(client, INSTALL_B, "PC B")
+
+    res = client.get(
+        "/api/pos/devices/options",
+        headers=_headers(second["device_id"], INSTALL_B),
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["device"]["device_id"] == second["device_id"]
+    assert body["device"]["status"] == "PENDING"
+    assert "caja1" not in body["available_codes"]
+    assert "caja2" in body["available_codes"]
+
+
+def test_pending_device_can_claim_from_pos(client, session):
+    device = _enroll(client, INSTALL_A, "PC A")
+
+    res = client.post(
+        f"/api/pos/devices/{device['device_id']}/claim",
+        json={"register_code": "caja4"},
+        headers=_headers(device["device_id"]),
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["status"] == "BOUND"
+    assert body["register_code"] == "caja4"
+    assert body["bound_by"] == "test_bot"
+
+    logs = session.exec(
+        select(AuditLog).where(AuditLog.action == "DEVICE_CLAIMED")
+    ).all()
+    assert len(logs) == 1
+    assert "caja4" in logs[0].details
+
+
+def test_cashier_with_pos_access_can_claim(client):
+    device = _enroll(client, INSTALL_A, "PC A")
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="cajero", role="cashier", permissions=["pos:access"]
+    )
+
+    res = client.post(
+        f"/api/pos/devices/{device['device_id']}/claim",
+        json={"register_code": "caja2"},
+        headers=_headers(device["device_id"]),
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "BOUND"
+    assert res.json()["bound_by"] == "cajero"
+
+
+def test_claim_rejects_taken_code_and_other_device(client):
+    first = _enroll(client, INSTALL_A, "PC A")
+    _bind(client, first["device_id"], "caja1")
+    second = _enroll(client, INSTALL_B, "PC B")
+
+    taken = client.post(
+        f"/api/pos/devices/{second['device_id']}/claim",
+        json={"register_code": "caja1"},
+        headers=_headers(second["device_id"], INSTALL_B),
+    )
+    assert taken.status_code == 409, taken.text
+
+    wrong_device = client.post(
+        f"/api/pos/devices/{first['device_id']}/claim",
+        json={"register_code": "caja2"},
+        headers=_headers(second["device_id"], INSTALL_B),
+    )
+    assert wrong_device.status_code == 403, wrong_device.text
+    assert "Solo puede configurar" in wrong_device.json()["detail"]
 
 
 def test_bound_device_shift_uses_register_code(client, session):

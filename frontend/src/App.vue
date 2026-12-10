@@ -12,7 +12,6 @@
     class="h-screen w-screen overflow-hidden bg-surface-raised text-primary transition-colors duration-300 flex flex-col"
   >
     <LicenseStatusBar />
-    <DeviceStatusBanner />
     <div
       class="flex flex-col md:flex-row flex-1 min-h-0 w-full overflow-hidden bg-surface-raised text-primary"
     >
@@ -359,6 +358,7 @@
             @exit-pos="handleExitPos"
             @clear-cart="cartItems = []"
             @refresh-clients="fetchClients"
+            @device-ready="handleDeviceReady"
           />
 
 
@@ -655,7 +655,6 @@ const currentPageMeta = computed(() => {
 
 import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
-import DeviceStatusBanner from "./components/DeviceStatusBanner.vue";
 
 
 import { ArrowUp, FileText, Landmark, LogOut, MoreVertical, Plus, Power, ShieldAlert, XCircle } from "lucide-vue-next";
@@ -1245,6 +1244,11 @@ const handleImportParts = async (e) => {
     fetchParts();
     fetchDashboardStats();
   }
+};
+
+const handleDeviceReady = () => {
+  // 首次领号前 /api/pos/* 被设备闸门挡住，领号成功后补拉整套现场数据。
+  refreshAll();
 };
 
 const openDeleteModal = (q) => {

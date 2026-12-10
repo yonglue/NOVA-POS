@@ -32,6 +32,7 @@ _INSTALL_UNSAFE = re.compile(r"[^A-Za-z0-9_.:-]")
 _INSTALL_MIN = 8
 _INSTALL_MAX = 128
 _DEVICE_ID_MAX = 64
+DEFAULT_REGISTER_CAPACITY = 20
 
 
 def _now() -> str:
@@ -128,6 +129,51 @@ def list_devices(session: Session, *, limit: int = 200) -> list[dict]:
     return [device_dict(row) for row in rows]
 
 
+def bound_register_codes(session: Session) -> set[str]:
+    """当前被占用（BOUND）的 caja 号。"""
+    rows = session.exec(
+        select(PosDevice.register_code).where(PosDevice.status == DEVICE_BOUND)
+    ).all()
+    return {str(code) for code in rows if code}
+
+
+def available_register_codes(
+    session: Session, *, capacity: int = DEFAULT_REGISTER_CAPACITY
+) -> list[str]:
+    """返回 caja1…cajaN 中尚未被占用的号；用完后由前端允许手填新号。"""
+    used = bound_register_codes(session)
+    return [
+        f"caja{index}"
+        for index in range(1, max(1, int(capacity)) + 1)
+        if f"caja{index}" not in used
+    ]
+
+
+def claim_device(
+    session: Session,
+    device: PosDevice,
+    register_code: str,
+    *,
+    actor_name: str,
+    actor_role: str,
+) -> PosDevice:
+    """现场首次开机自助领号：只允许 PENDING 设备领取一个空闲 caja。
+
+    权限由路由层限制为当前设备的 pos:access 用户；管理员后台的 bind
+    仍保留，用于远程改绑、换机和例外处理。
+    """
+    if device.status != DEVICE_PENDING:
+        raise HTTPException(status_code=409, detail=t("DEVICE_CLAIM_NOT_PENDING"))
+    return bind_device(
+        session,
+        device,
+        register_code,
+        actor_name=actor_name,
+        actor_role=actor_role,
+        action="DEVICE_CLAIMED",
+    )
+
+
 def get_device(session: Session, device_id: str) -> Optional[PosDevice]:
     return session.exec(
         select(PosDevice).where(PosDevice.device_id == (device_id or "").strip())
@@ -141,6 +187,7 @@ def bind_device(
     *,
     actor_name: str,
     actor_role: str,
+    action: str = "DEVICE_BOUND",
 ) -> PosDevice:
     code = normalize_register_code(register_code)
     if not code:
@@ -176,7 +223,7 @@ def bind_device(
         session,
         actor_name,
         actor_role,
-        "DEVICE_BOUND",
+        action,
         f"Equipo {device.device_id} vinculado a {code}",
         before=before,
         after={"status": device.status, "register_code": code},

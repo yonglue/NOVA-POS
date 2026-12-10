@@ -721,9 +721,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Exceeded credit limit: current debt ${debt:.2f}, this order ${total_usd:.2f}, limit ${credit_limit:.2f}',
     },
     'DEVICE_NOT_BOUND': {
-        "es": 'Este equipo aún no está vinculado a una caja. Pida al administrador que lo vincule en Configuración > Dispositivos.',
-        "zh": '本机还没有绑定收银台，请管理员在“设置 > 设备”里绑定。',
-        "en": 'This device is not bound to a register yet. Ask the administrator to bind it in Settings > Devices.',
+        "es": 'Este equipo aún no tiene una caja asignada. Elija el número de caja para empezar.',
+        "zh": '本机还没有分配收银台，请选择一个收银台编号后开始。',
+        "en": 'This device has no register assigned yet. Choose a register number to start.',
     },
     'DEVICE_DISABLED': {
         "es": 'Este equipo está deshabilitado. Pida al administrador que lo reactive o lo vuelva a vincular.',
@@ -749,6 +749,16 @@ MESSAGES: dict[str, dict[str, str]] = {
         "es": 'Indique el número de caja (ej. caja1).',
         "zh": '请输入收银台编号（例如 caja1）。',
         "en": 'Enter the register number (e.g. caja1).',
+    },
+    'DEVICE_CLAIM_NOT_PENDING': {
+        "es": 'Este equipo ya está vinculado o no se puede reclamar desde el POS.',
+        "zh": '本机已绑定，或当前状态不能从收银台领取。',
+        "en": 'This device is already bound or cannot be claimed from the POS.',
+    },
+    'DEVICE_CLAIM_WRONG_DEVICE': {
+        "es": 'Solo puede configurar el equipo desde el que está operando.',
+        "zh": '只能在当前操作的这台设备上完成配置。',
+        "en": 'You can only configure the device you are currently using.',
     },
     'BACKUP_PGDUMP_FAILED': {
         "es": 'Respaldo fallido, verifique que pg_dump esté disponible',

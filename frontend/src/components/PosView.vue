@@ -79,6 +79,9 @@
       </transition>
     </Teleport>
 
+    <!-- 未分配收银台时，先让现场登录的人给本机领一个 caja。 -->
+    <DeviceSetupGate @claimed="handleDeviceClaimed" />
+
     <template v-if="!isMayor">
     <!-- 顶部状态栏 -->
     <PosHeader
@@ -611,13 +614,24 @@ import PosHelpModal from "./pos/PosHelpModal.vue";
 import PosHistoryModal from "./pos/PosHistoryModal.vue";
 import QuotationHistoryModal from "./pos/QuotationHistoryModal.vue";
 import PosShiftModal from "./pos/PosShiftModal.vue";
+import DeviceSetupGate from "./pos/DeviceSetupGate.vue";
+import { useDeviceIdentity } from "../composables/useDeviceIdentity";
 
 const { t } = useI18n();
 const { fetchBcvRate } = useInventory();
+const { deviceBound } = useDeviceIdentity();
 const { hasPermission } = usePermissions();
 const canApproveBelowCost = computed(() => hasPermission("pos:discount"));
 const canHoldOrders = computed(() => hasPermission("pos:hold"));
 const canRefundOrders = computed(() => hasPermission("pos:refund"));
+// 逾期看板只对能看应收/财务/全量销售历史的账号开放。
+// 收银员没有这些权限时不要请求，否则会被后端 403 并在屏幕右上角弹“权限不足”。
+const canViewOverdue = computed(
+  () =>
+    hasPermission("fiado:pay") ||
+    hasPermission("financial:view") ||
+    hasPermission("sales:history_all"),
+);
 
 const tExt = computed(() => {
   return localize({
@@ -727,6 +741,7 @@ const emit = defineEmits([
   "refresh-clients",
   "switch-sale-mode",
   "open-fiscal-queue",
+  "device-ready",
 ]);
 
 const deskSearchQuery = ref("");
@@ -2284,6 +2299,17 @@ const overdueSummary = ref({
 });
 
 const fetchOverdue = async ({ silent = false } = {}) => {
+  if (!canViewOverdue.value) {
+    overdueSummary.value = {
+      as_of: "",
+      clients: [],
+      clients_count: 0,
+      orders_count: 0,
+      total_overdue_usd: 0,
+    };
+    overdueLoading.value = false;
+    return;
+  }
   overdueLoading.value = true;
   try {
     const res = await apiFetch("/api/pos/receivables/overdue");
@@ -3659,6 +3685,26 @@ const handleGlobalKeydown = (e) => {
   }
 };
 
+let posDataLoaded = false;
+
+const loadPosData = () => {
+  if (posDataLoaded || !deviceBound.value) return;
+  posDataLoaded = true;
+  fetchCompletedOrders();
+  fetchHeldOrders();
+  refreshShiftStatus();
+  // Detal 也要在顶栏显示逾期角标，进收银台就静默拉一次
+  fetchOverdue({ silent: true });
+};
+
+const handleDeviceClaimed = () => {
+  // 设备未绑定时 /api/pos/* 会被闸门拦住，领号成功后补拉一次现场数据。
+  posDataLoaded = false;
+  loadPosData();
+  nextTick(() => scanBarRef.value?.focus?.());
+  emit("device-ready");
+};
+
 onMounted(() => {
   // 登录进来就探测一次打印代理，换账号后状态灯也能反映真实连接。
   startPrintAgentMonitor();
@@ -3668,17 +3714,22 @@ onMounted(() => {
   document.addEventListener("keydown", captureEscState, true);
 
   nextTick(() => scanBarRef.value?.focus?.());
-  fetchCompletedOrders();
+  // 即使设备还没领号，抬头配置也是所有登录账号可读的；
+  // 先拉一次，避免 Gate 背后的品牌信息停留在前端默认值。
   fetchSystemSettings();
-  fetchHeldOrders();
-  refreshShiftStatus();
-  // Detal 也要在顶栏显示逾期角标，进收银台就静默拉一次
-  fetchOverdue({ silent: true });
+  // 设备未登记或未领号时，/api/pos/* 会被设备闸门统一拦成 403。
+  // 等 deviceBound 变 true（首次领号成功 / 已有设备启动）后再拉现场数据。
+  loadPosData();
+});
+
+watch(deviceBound, (bound) => {
+  if (bound) loadPosData();
 });
 
 watch(isMayor, (mayor) => {
   historyModalVisible.value = false;
   overdueModalVisible.value = false;
+  if (!posDataLoaded) return;
   fetchCompletedOrders();
   fetchHeldOrders();
   if (mayor) fetchOverdue();
