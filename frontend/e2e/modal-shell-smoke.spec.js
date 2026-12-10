@@ -42,8 +42,8 @@ test('usuarios: detalle abre en modal centrado y cierra con ESC', async ({ page 
   await page.click('[data-testid="nav-backup"]');
   await page.getByRole('tab', { name: 'Usuarios', exact: true }).click();
 
-  const firstRow = page.locator('tbody tr').first();
-  await firstRow.waitFor({ state: 'visible' });
+  const firstRow = page.locator('[data-testid^="user-row-"]').first();
+  await expect(firstRow).toBeVisible();
   await firstRow.click();
 
   const panel = page.locator('[data-testid="user-detail-panel"]');
@@ -86,7 +86,22 @@ test('caja: autorización de cierre usa modal centrado, enfoca la clave y cierra
   page.on('pageerror', (err) => errors.push(String(err)));
   // Esta prueba valida el shell del modal, no el binding del equipo: el backend
   // de smoke no siembra un terminal y la caja rechazaría el GET por DEVICE_NOT_BOUND.
+  // El gate del POS también debe quedar cerrado para poder navegar a Caja.
   await page.route('**/api/**', async (route) => {
+    if (route.request().url().includes('/api/pos/device/enroll')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          device_id: 'DEV-E2E-CAJA-SHELL',
+          status: 'BOUND',
+          register_code: 'caja-e2e',
+          hostname: 'Playwright',
+          os_name: 'Linux',
+          app_version: 'e2e',
+        }),
+      });
+    }
     const headers = { ...route.request().headers() };
     delete headers['x-device-id'];
     delete headers['x-install-id'];
