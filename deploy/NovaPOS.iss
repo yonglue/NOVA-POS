@@ -2,7 +2,7 @@
 ; Compatible with Inno Setup 6.x and 7.x
 
 #define MyAppName "NOVA POS"
-#define MyAppVersion "4.12.3"
+#define MyAppVersion "4.12.4"
 #define MyAppPublisher "Elias Liang"
 #define MyAppContactEmail "l19928921314@gmail.com"
 #define MyAppExeName "NovaPOS.exe"
@@ -52,6 +52,7 @@ Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubd
 Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: dontcopy noencryption
 Source: "..\scripts\get_machine_id.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "post_install.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "backup_pre_upgrade.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "write_pgpass.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "get_lan_ip.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "verify_upgrade.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion

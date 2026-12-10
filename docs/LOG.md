@@ -3,12 +3,22 @@
 最后核对：2026-12-10
 
 ## 当前版本
-- 后端 `4.12.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.3`
+- 后端 `4.12.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json`、`sw.js`、`manifest.json` 与 Windows 安装器版本均为 `4.12.4`
+- `BUILD_DATE` 为 `2026-12-10`；4.12.4 安装包待构建验收
 - Alembic HEAD `e8b7c6d5a4f3`，共 105 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-10 · 4.12.4 发布准备：版本对齐与备份链路
+
+- **版本统一**：`app/__init__.py`、`frontend/package.json` / `package-lock.json`、`deploy/NovaPOS.iss`、`sw.js`、`manifest.json` 全部改为 `4.12.4`；`BUILD_DATE` 改为 `2026-12-10`，避免局域网 PWA 继续命中 `v4.12.3` 缓存。
+- **每日备份可恢复**：`deploy/backup_daily.bat` 从 `pg_dump -Fc` 改为 plain SQL，zip 内固定为 `database.sql` + `uploads/`，与 `app/services/db_restore.py` 的应用内恢复格式一致；旧 `.dump` zip 不再由每日任务生成。
+- **升级前快照**：新增 `deploy/backup_pre_upgrade.ps1`，在 `.env` 轮换和 `--init-db` 之前用旧库凭据执行 `pg_dump`，把 `database.sql`、`uploads/`、`.env`、`license.json`、`.backup_key` 放进 `backups/pre-upgrade-*`；快照失败则安装器停止，不跑迁移。
+- **覆盖升级验收**：`deploy/verify_upgrade.ps1` 增加订单明细、商品、库存流水、税票和 uploads 文件数检查，并校验 pre-upgrade 的 `database.sql` 存在且非空。
+- **文档**：README、`docs/OPERATIONS.md`、`docs/README.md` 的版本和发布说明同步到 4.12.4；4.12.2/4.12.3 的历史包说明保留。
+- **验证**：后端全量 `1356 passed / 11 skipped`（含新增备份归档测试）；`npm run build`、`i18n:check`、`ui:check`、`git diff --check` 通过。Windows 安装器、旧库实升和 PowerShell 脚本尚未在 Windows 实机执行。
 
 ### 2026-12-10 · 4.12.3 POS / 库存 / 设置：执行 12 条反馈中的 4–12
 

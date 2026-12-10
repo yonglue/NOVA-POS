@@ -1,6 +1,6 @@
 # OPERATIONS — 交付、装机、运维
 
-最后核对：2026-12-07（对照 `NovaPOS.spec`、`deploy/`、`app/config.py`、`docs/deploy-guide.md`；版本 4.12.2）
+最后核对：2026-12-10（对照 `NovaPOS.spec`、`deploy/`、`app/config.py`、`docs/deploy-guide.md`；版本 4.12.4，安装包待构建）
 
 ## 打包前检查
 
@@ -28,14 +28,14 @@ cd ..
 
 顺序不能反：先 PyInstaller，再 `deploy\build_setup.bat` 打 Inno。只跑 Inno 不会更新后端 exe。
 
-输出（示例为当前 4.12.2 包）：
+输出（示例为 4.12.4 包）：
 
 ```text
 dist\NovaPOS\NovaPOS.exe        # onedir
-deploy\build_setup\NovaPOS_Setup_4.12.2.exe
+deploy\build_setup\NovaPOS_Setup_4.12.4.exe
 ```
 
-也可以用 `scripts/build_windows.ps1` 串起来。4.12.2 由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功；CI `47905084198`、E2E `47905084190` 均成功。
+也可以用 `scripts/build_windows.ps1` 串起来。4.12.2 由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功；CI `47905084198`、E2E `47905084190` 均成功。4.12.4 的构建 run、哈希和验收记录在产物生成后补入本节。
 
 ## 安装后验收
 
@@ -55,14 +55,16 @@ deploy\build_setup\NovaPOS_Setup_4.12.2.exe
 
 4.12.2 客户交付至少带：`NovaPOS_Setup_4.12.2.exe`（SHA256 `64E57DF8BA90EF58CC980C40AF6F414E34559299BE60580A02D086EE29E41AA2`）、`SHA256SUMS.txt`；便携版 `NovaPOS_4.12.2_portable_x64.zip`（SHA256 `8B343A1BD0EF694219C1EE4CD63489568D064036F31D565ACEA09C35AA8246DC`）只在测试/排障/应急时给，不作为正式部署。4.12.1 的 `NovaPOS_Setup_4.12.1.exe`（SHA256 `98634AE3D71D7EDC575FD9D8D3C5EE4A060B6C0A93C485F5F387EC39EDA17D0E`）保留为历史包，不含打印角色安装器。
 
+4.12.4 构建完成后，至少交付 `NovaPOS_Setup_4.12.4.exe`、`SHA256SUMS.txt` 和 4.12.4 Release Notes；安装包和便携版哈希必须来自同一次构建，不能复用 4.12.3 的文件名或哈希。构建前先跑旧库升级演练和 Windows 实机验收。
+
 `license.json` 按客户机器码单独签发，不放进通用包。
 
 ## 装机
 
-1. 管理员权限运行 `NovaPOS_Setup_4.12.2.exe`
+1. 管理员权限运行 `NovaPOS_Setup_4.12.4.exe`
 2. 安装器检测不到 PostgreSQL 16 时静默安装；已有则复用
 3. 输入现有 `postgres` 超级用户密码；密码错会停在向导，不复制文件
-4. 打印角色（4.12.2）：插 USB 热敏机的主机勾 `Esta PC tiene la impresora térmica USB`；客户端不勾，向导强制填主机 IPv4。安装器随后跑 `configure-role → install-autostart → doctor`
+4. 打印角色（4.12.2 起）：插 USB 热敏机的主机勾 `Esta PC tiene la impresora térmica USB`；客户端不勾，向导强制填主机 IPv4。安装器随后跑 `configure-role → install-autostart → doctor`
 5. 自动生成随机数据库密码、JWT、MASTER PIN，写 `C:\NovaPOS\.env`
 6. 自动建库 / 建角色 / 跑 Alembic
 7. 注册 `NovaPOS-Backend` 服务、开放 8000 端口、注册每日 03:00 备份任务
@@ -75,7 +77,7 @@ deploy\build_setup\NovaPOS_Setup_4.12.2.exe
 
 **救场账号 `superadmin` 只能在服务器本机登录**（4.12.0 起）。密码在 `C:\NovaPOS\superadmin.txt`。所以在客户店里要重置密码或接管系统，必须走到主机那台电脑上操作；局域网其他电脑登录会被拒，返回“只能从服务器电脑进入”。客户自己的管理员账号不受这个限制。
 
-## 覆盖升级（旧版本 → 4.12.2）
+## 覆盖升级（旧版本 → 4.12.4）
 
 可以覆盖安装，但必须双击运行安装器完成替换；只把 `NovaPOS.exe` 或安装包文件复制到客户目录不算升级。安装器会先停 `NovaPOS-Backend`、结束 `NovaPOS.exe` 和旧打印代理，再替换文件。
 
@@ -83,13 +85,13 @@ deploy\build_setup\NovaPOS_Setup_4.12.2.exe
 
 - 保留：业务数据库、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`、管理员账号及密码。
 - 轮换：`.env`、`tos_erp` 数据库密码、JWT、`TK_MASTER_PIN`；同时生成新的 `superadmin` 随机密码写入 `.env`/`superadmin.txt`，但不会覆盖库中已存在 `superadmin` 的密码。
-- 备份：旧 `.env`、`license.json`、`.backup_key` 自动放到 `C:\NovaPOS\backups\pre-upgrade-YYYYMMDD-HHMMSS\`。
+- 备份：旧 `.env`、`license.json`、`.backup_key`，以及升级前 `pg_dump` 的 `database.sql` 和 `uploads/`，自动放到 `C:\NovaPOS\backups\pre-upgrade-YYYYMMDD-HHMMSS\`。数据库备份失败时安装器停止，不执行 Alembic 迁移。
 - 登录：JWT 轮换后旧 token 失效，客户端需重新登录；已有管理员账号时跳过 Setup。
 - 入口：升级必须输入现有 `postgres` 超级用户密码；密码错会停在向导，不产生半装状态。
 - 边界：`superadmin.txt` 会重写，但后端不覆盖已存在 `superadmin` 的密码；升级后以旧密码为准，必要时用 `reset-admin` + 新 `.env` 的 `TK_MASTER_PIN` 重置。
 - 打印配置：4.12.2 升级前备份、装完还原 `agent.config.json`；主机 `relayEnabled=true`/`relayPrinter` 保留。客户端升级必须重填主机 IP，避免旧 `NOVA_RELAY_9100` 继续指旧主机。
 
-升级后跑一次 `deploy\verify_upgrade.ps1 -Phase After -AdminPassword "当前管理员密码"`，核对数据行数、管理员登录、License、`.backup_key` 和 pre-upgrade 备份。
+升级后跑一次 `deploy\verify_upgrade.ps1 -Phase After -AdminPassword "当前管理员密码"`，核对核心业务表行数、管理员登录、License、`.backup_key`、`uploads` 文件数，以及 pre-upgrade 目录里的 `database.sql` 是否存在且非空。
 
 4.12.1 起还要处理终端号：
 
@@ -99,7 +101,7 @@ deploy\build_setup\NovaPOS_Setup_4.12.2.exe
 
 ## 便携版
 
-`NovaPOS_4.12.2_portable_x64.zip` 是 PyInstaller onedir 产物，解压后直接运行 `NovaPOS.exe`，不注册 Windows 服务、不改注册表。它仍需 PostgreSQL 16、`.env` 和 License，只用于测试、排障、应急，不是客户正式部署；正式交付用 `NovaPOS_Setup_4.12.2.exe`。
+`NovaPOS_4.12.2_portable_x64.zip` 是 PyInstaller onedir 产物，解压后直接运行 `NovaPOS.exe`，不注册 Windows 服务、不改注册表。它仍需 PostgreSQL 16、`.env` 和 License，只用于测试、排障、应急，不是客户正式部署；4.12.4 正式交付用 `NovaPOS_Setup_4.12.4.exe`，4.12.4 便携版构建后再补文件名和哈希。
 
 ## 客户机重置数据（只在没有真实业务数据时）
 
@@ -126,7 +128,7 @@ Get-Service postgresql-x64-16
 $env:PGPASSWORD="<postgres密码>"; & "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -h 127.0.0.1 -c "DROP DATABASE tos_erp WITH (FORCE);"
 ```
 
-看到 `DROP DATABASE` 才算成功。然后重新运行 `NovaPOS_Setup_4.12.2.exe`，安装器会重建库；装完进入首次 Setup。
+看到 `DROP DATABASE` 才算成功。然后重新运行 `NovaPOS_Setup_4.12.4.exe`，安装器会重建库；装完进入首次 Setup。
 
 4. 验证空库：
 
@@ -180,9 +182,10 @@ Restart-Service NovaPOS-Backend
 ```
 
 - 备份目录 `C:\NovaPOS\backups\`，保留 30 天
-- 备份文件 `backup_*.zip.enc`（数据库 + uploads，AES-256-GCM）
+- 每日 03:00 任务生成 `tos_erp_*.zip`（`database.sql` + `uploads/`，可直接在应用内恢复）；4.12.4 起不再生成 `.dump`
+- 应用内手动备份 `backup_*.zip.enc`（数据库 + uploads，AES-256-GCM）
 - 加密密钥 `C:\NovaPOS\.backup_key`（32 字节，权限 600），**不在备份包里**；丢失则 `.zip.enc` 无法恢复
-- 旧版 `.dump` / `.db` 启动时自动移到 `backups/_legacy\`，不删除
+- 旧版 `.dump` / `.db` 启动时自动移到 `backups/_legacy\`，不删除；旧 `.dump` zip 内没有 `database.sql`，应用内恢复不支持，需用 `pg_restore` 手工恢复
 - 备份/恢复审计：`BACKUP_CREATE` / `BACKUP_RESTORE` / `BACKUP_RESTORE_UPLOAD`
 - 日志：`logs/backend.log`、`logs/service-stdout.log`、`logs/service-stderr.log`、`logs/init_db.log`
 

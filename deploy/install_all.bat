@@ -109,7 +109,7 @@ if %errorLevel% neq 0 (
 )
 echo [OK] Files copied.
 if not exist "%INSTALL_DIR%\deploy" mkdir "%INSTALL_DIR%\deploy"
-for %%F in (backup_daily.bat install_service.bat uninstall_service.bat post_install.bat write_pgpass.ps1 verify_upgrade.ps1) do (
+for %%F in (backup_daily.bat backup_pre_upgrade.ps1 install_service.bat uninstall_service.bat post_install.bat write_pgpass.ps1 verify_upgrade.ps1) do (
     if exist "%SCRIPT_DIR%%%F" copy /Y "%SCRIPT_DIR%%%F" "%INSTALL_DIR%\deploy\%%F" >nul
 )
 
