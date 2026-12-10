@@ -261,9 +261,9 @@ Si su instalación tiene una máquina fiscal, el menú `Facturación` emite **fa
 1. Entre a `Facturación` y elija un **cliente registrado con RIF**. La factura fiscal no se emite a “consumidor final” sin RIF.
 2. Agregue los productos y cobre normalmente. Si la venta es a crédito, primero cobre el saldo: el botón `Facturar` queda bloqueado mientras haya saldo pendiente.
 3. Revise el estado del terminal arriba: `TERMINAL LISTO` es el único estado para emitir una factura real. Si dice `SIN TERMINAL FISCAL` o `MODO PRUEBA`, no emita una factura real: avise al proveedor.
-4. En la confirmación, marque **«Confirmo que se consumirá numeración fiscal»** y pulse **«Facturar»**. La factura sale por la máquina fiscal.
-5. Si la impresión falla, el pedido queda en `Pendientes de facturar`. Use **«Reintentar»** desde la misma caja; **no repita la venta ni emita otra factura a mano**. Si su instalación tiene un terminal de respaldo, el sistema lo administra.
-6. **«Registrar número»** solo se usa cuando la máquina ya imprimió un número real y la interfaz no lo recibió. No invente ni copie números de otra factura.
+4. Al cobrar, pulse **«Facturar»**. La factura sale por la máquina fiscal.
+5. Si necesita pausar una venta, use **F8** o el botón **`Pendientes`**. Es la misma bolsa de ventas pendientes que usa `Detal`: puede recuperarla desde cualquiera de las dos cajas. No existe una cola separada de `Pendientes de facturar`.
+6. Si la emisión falla, **no repita la venta ni emita otra factura a mano**: conserve el número de pedido y el mensaje de error y avise al proveedor.
 7. `Facturas emitidas` muestra número de factura, número de control y estado. `Reporte X` es una lectura del día y se puede repetir; `Reporte Z` cierra el día fiscal, **requiere contraseña de administrador y no se puede deshacer**. Hágalo solo al final del día, cuando no queden facturas pendientes.
 
 Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame al proveedor con el número de pedido y el mensaje de error.
@@ -274,8 +274,8 @@ Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame a
 - 税控发票必须选已建档、带 RIF 的客户；不能开给无 RIF 的“散客”。
 - 赊账单有余额时 `Facturar` 不可用，先收款。
 - 顶部 `TERMINAL LISTO` 才能开真票；`SIN TERMINAL FISCAL` / `MODO PRUEBA` 不要开真票，找交付方。
-- 确认框勾选“确认消耗税控号段”再 `Facturar`；失败的单留在 `Pendientes de facturar`，在同一台机器点 `Reintentar`，不要重复开单或手工换机开票；如果配置了备用税控机，由系统处理。
-- `Registrar número` 只在税控机已经打出真实号码、界面没收到时用；禁止编造或抄别的票号。
+- 收款时点 `Facturar`，税控发票由税控机打印；需要挂起销售时按 F8 或点 `Pendientes`，与 `Detal` 共用同一个挂单池，可以从任一收银台取回。
+- 不再有独立的 `Pendientes de facturar` 队列；开票失败不要重复开单或手工换机开票，保留订单号和错误信息找交付方。
 - `Facturas emitidas` 看票号/控制号/状态；`Reporte X` 可反复打，`Reporte Z` 是日结，需管理员密码且不可撤销，放在一天最后做。
 - 税控异常不要删单、不要改库；带上订单号和错误信息找交付方。
 
