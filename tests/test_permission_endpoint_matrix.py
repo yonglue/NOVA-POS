@@ -316,7 +316,7 @@ def test_role_templates_cover_all_readonly_guarded_routes(real_auth_client, sess
         for route, checks in _iter_guarded_routes()
         if set(route.methods or ()) == {"GET"}
     ]
-    assert len(routes) == 113, f"只读守卫路由数量变化: {len(routes)}"
+    assert len(routes) == 114, f"只读守卫路由数量变化: {len(routes)}"
 
     for route, checks in routes:
         path = re.sub(r"\{[^}]+\}", "1", route.path)
