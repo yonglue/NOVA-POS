@@ -1,5 +1,6 @@
 """Presupuestos 跨模块闭环：报价 → POS 销售 → 库存/应收/权限/PDF。"""
 
+import json
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
@@ -324,3 +325,157 @@ def test_quote_pdf_and_conversion_follow_operator_scope(
     assert image.headers["content-type"].startswith("image/png")
 
     _act_as(Actor("test_bot", "super_admin", ["*"]))
+
+
+def test_quotation_generation_rejects_detal_sale_mode(
+    client: TestClient, session: Session
+):
+    """报价只允许 Mayor 生成；旧 Detal 入口传 sale_mode=detal 必须被拒绝。"""
+    before = session.exec(select(QuotationRecord)).all()
+    response = client.post(
+        "/api/quotations/generate",
+        json={
+            "client_name": "Cliente Detal Rechazado",
+            "payment_method": "Cash_USD",
+            "sale_mode": "detal",
+            "items": [
+                {
+                    "oem": "PRESU-DETAL-BLOCK",
+                    "name": "Producto Detal",
+                    "brand": "GENERAL",
+                    "quantity": 1,
+                    "price": 10.0,
+                }
+            ],
+        },
+    )
+    assert response.status_code == 422, response.text
+    session.expire_all()
+    assert len(session.exec(select(QuotationRecord)).all()) == len(before)
+
+
+def test_quotation_cannot_be_converted_to_detal_order(
+    client: TestClient, session: Session
+):
+    """报价单不能被 Detal 订单核销，避免 180 报价被 200 零售单吃掉。"""
+    part = _product(session, "PRESU-DETAL-CONV", price=100.0)
+    customer = _client(session, "Cliente Detal Conversion")
+    quote = _quote(
+        client,
+        session,
+        client_row=customer,
+        oem=part.oem,
+        quantity=1,
+        price=100.0,
+    )
+
+    open_cash_shift(client)
+    response = client.post(
+        "/api/pos/orders",
+        json=_pos_payload(
+            client_row=customer,
+            oem=part.oem,
+            quantity=1,
+            price=100.0,
+            sale_mode="detal",
+            payment_method="Cash_USD",
+            payment_splits={"cashUsd": 100.0},
+        ),
+    )
+    assert response.status_code == 200, response.text
+    order = session.get(Order, response.json()["order_id"])
+    assert order.sale_mode == "detal"
+
+    converted = client.post(
+        f"/api/quotations/{quote.id}/mark-converted",
+        json={"order_id": order.id},
+    )
+    assert converted.status_code == 400, converted.text
+    assert "mayor" in converted.json()["detail"].lower()
+    session.expire_all()
+    assert session.get(QuotationRecord, quote.id).converted_order_id is None
+
+
+def test_quotation_conversion_rejects_amount_mismatch(
+    client: TestClient, session: Session
+):
+    """报价与订单金额不一致时不能标记转单，防止口径漂移被静默核销。"""
+    part = _product(session, "PRESU-AMOUNT-GUARD", price=100.0)
+    customer = _client(session, "Cliente Monto Guard")
+    quote = _quote(
+        client,
+        session,
+        client_row=customer,
+        oem=part.oem,
+        quantity=1,
+        price=100.0,
+    )
+    order = Order(
+        order_no="TEST-QUOTE-MISMATCH",
+        client_id=customer.id,
+        client_name=customer.name,
+        operator="test_bot",
+        total_usd=90.0,
+        total_bs=3285.0,
+        bcv_rate=36.5,
+        payment_method="Cash_USD",
+        sale_mode="mayor",
+    )
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+
+    converted = client.post(
+        f"/api/quotations/{quote.id}/mark-converted",
+        json={"order_id": order.id},
+    )
+    assert converted.status_code == 409, converted.text
+    assert "no coincide" in converted.json()["detail"].lower()
+    session.expire_all()
+    assert session.get(QuotationRecord, quote.id).converted_order_id is None
+
+
+def test_quotation_snapshot_keeps_mayor_unit_metadata(
+    client: TestClient, session: Session
+):
+    """报价快照保留销售单位/档位，转回 Mayor 时不会把箱按主单位重算。"""
+    part = _product(session, "PRESU-UNIT-SNAPSHOT", price=50.0)
+    customer = _client(session, "Cliente Unidad Snapshot")
+
+    response = client.post(
+        "/api/quotations/generate",
+        json={
+            "client_id": customer.id,
+            "client_name": customer.name,
+            "payment_method": "quotation",
+            "sale_mode": "mayor",
+            "items": [
+                {
+                    "oem": part.oem,
+                    "name": part.name,
+                    "brand": part.brand,
+                    "quantity": 1,
+                    "price": 100.0,
+                    "unit_code": "box",
+                    "base_quantity": 2,
+                    "base_price": 50.0,
+                    "packaging_price": 100.0,
+                    "packaging_qty": 2,
+                    "price_tier": "Mayor 1",
+                    "tier_manual": True,
+                }
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["quotation_id"] > 0
+    session.expire_all()
+    quote = session.get(QuotationRecord, response.json()["quotation_id"])
+    item = json.loads(quote.items_json)[0]
+    assert item["unit_code"] == "box"
+    assert item["base_quantity"] == 2
+    assert item["base_price"] == 50.0
+    assert item["packaging_price"] == 100.0
+    assert item["packaging_qty"] == 2
+    assert item["price_tier"] == "Mayor 1"
+    assert item["tier_manual"] is True

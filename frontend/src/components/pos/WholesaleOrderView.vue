@@ -17,11 +17,14 @@ import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney, toMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize } from '../../composables/useI18n';
+import { usePosCart } from '../../composables/usePosCart';
 import { usePosPrint } from '../../composables/usePosPrint';
 import { printOrPreviewOrderA4 } from '../../utils/print/orderA4';
 import { isDesktopShell } from '../../utils/print/pdf';
 
 const { hasPermission } = usePermissions();
+const { consumeMayorQuoteDraft } = usePosCart();
+const pendingQuoteId = ref(null);
 const toastText = ref('');
 const toastKind = ref('success');
 const toastNotify = (message, type = 'success') => {
@@ -356,8 +359,10 @@ const selectWholesaleItem = (index) => {
 watch(
   () => cartItems.value.length,
   (length) => {
-    if (!length) selectedIndex.value = -1;
-    else if (selectedIndex.value < 0 || selectedIndex.value >= length) selectedIndex.value = 0;
+    if (!length) {
+      selectedIndex.value = -1;
+      pendingQuoteId.value = null;
+    } else if (selectedIndex.value < 0 || selectedIndex.value >= length) selectedIndex.value = 0;
   },
 );
 
@@ -565,6 +570,51 @@ const clearClient = () => {
   repriceCartForClient();
 };
 
+// 报价列表点“Cargar a Mayor”后，由这里接管一次性草稿。
+// 报价快照已经带客户/档位/单位，不在 Mayor 再套一次折扣或重算价格。
+const applyMayorQuoteDraft = (draft) => {
+  if (!draft || !Array.isArray(draft.items) || !draft.items.length) return;
+  cartItems.value.splice(
+    0,
+    cartItems.value.length,
+    ...draft.items.map((row) => ({ ...row })),
+  );
+  selectedIndex.value = 0;
+  pendingQuoteId.value = draft.quotationId ?? null;
+
+  const wantedId = draft.clientId;
+  const wantedName = String(draft.clientName || '').trim();
+  const matched =
+    (wantedId != null &&
+      clientsSource.value.find((row) => String(row.id) === String(wantedId))) ||
+    (wantedName &&
+      clientsSource.value.find((row) => String(row.name) === wantedName)) ||
+    null;
+  client.value = matched;
+
+  if (client.value) {
+    cartItems.value.forEach((item) => {
+      if (!item.price_tier) item.price_tier = clientPriceTier.value;
+    });
+  }
+
+  if (!matched) {
+    const genericName =
+      !wantedName || /^cliente\s+general$/i.test(wantedName) || wantedName === 'Consumidor final';
+    toastNotify(
+      genericName
+        ? localize('Cotización cargada. Seleccione el cliente')
+        : `${localize('Cotización cargada. Seleccione el cliente')}: ${wantedName}`,
+      'error',
+    );
+  } else {
+    toastNotify(
+      `${localize('Cotización cargada a Mayor')}: ${draft.quotationNo || ''}`.trim(),
+      'success',
+    );
+  }
+};
+
 const editClientVisible = ref(false);
 const editingClient = ref({});
 const savingEditedClient = ref(false);
@@ -642,6 +692,8 @@ onMounted(async () => {
   } catch (e) {
     /* 取不到就用父组件传进来的列表 */
   }
+  // 报价列表只把草稿交给 Mayor，商品不会进入 Detal 的共享购物车。
+  applyMayorQuoteDraft(consumeMayorQuoteDraft());
 });
 
 /* ───────── 合计 ───────── */
@@ -820,7 +872,103 @@ const handlePriceApproval = ({ pin, reason }) => {
 
 /* ───────── 提交 ───────── */
 const submitting = ref(false);
+const isGeneratingQuote = ref(false);
 const notify = (msg) => toastNotify(msg, 'error');
+
+// 报价是付款前的动作：只生成快照并打印 A4，不扣库存、不产生订单/应收。
+const generateQuotation = async () => {
+  if (isGeneratingQuote.value || submitting.value) return;
+  if (!canViewQuotations.value) {
+    notify(localize('No tiene permiso para crear cotizaciones.'));
+    return;
+  }
+  if (!cartItems.value.length) {
+    notify(localize('El pedido está vacío.'));
+    return;
+  }
+
+  let pdfWindow = null;
+  if (!isDesktopShell() && !pdfPrinterReady.value) {
+    // 先占住用户手势，避免 await 后新窗口被浏览器拦截。
+    pdfWindow = window.open('about:blank', '_blank');
+    if (pdfWindow) {
+      try {
+        pdfWindow.document.title = 'Cargando PDF...';
+        pdfWindow.document.body.textContent = 'Cargando PDF...';
+      } catch (_) {
+        /* about:blank 在部分壳内不可写，交给 A4 helper 兜底 */
+      }
+    }
+  }
+
+  isGeneratingQuote.value = true;
+  let quotation = null;
+  try {
+    const response = await apiFetch('/api/quotations/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        client_id: client.value?.id ?? null,
+        client_name: client.value?.name || 'Cliente General',
+        lang: 'es',
+        payment_method: 'quotation',
+        sale_mode: 'mayor',
+        items: cartItems.value.map((item) => ({
+          oem: item.oem,
+          name: item.name,
+          brand: item.brand || 'GENERAL',
+          quantity: item.quantity,
+          price: item.price,
+          unit_code: item.unit_code || 'base',
+          base_quantity: item.base_quantity ?? null,
+          base_price: item.base_price ?? null,
+          packaging_price: item.packaging_price ?? null,
+          packaging_qty: item.packaging_qty ?? null,
+          price_tier: item.price_tier || (client.value ? clientPriceTier.value : null),
+          tier_manual: Boolean(item.tier_manual),
+        })),
+      }),
+    });
+    if (!response.ok) throw new Error(await readApiError(response));
+    quotation = await response.json();
+
+    const recordId = Number(quotation.quotation_id);
+    if (!Number.isInteger(recordId) || recordId <= 0) {
+      throw new Error(localize('No se pudo identificar la cotización generada.'));
+    }
+
+    await printOrPreviewOrderA4(recordId, {
+      win: pdfWindow,
+      source: 'quotation',
+      filename: `Cotizacion_${quotation.quotation_no || recordId}.pdf`,
+      printViaAgent: pdfPrinterReady.value ? printPdfViaAgent : null,
+    });
+    pdfWindow = null;
+
+    cartItems.value = [];
+    selectedIndex.value = -1;
+    pendingQuoteId.value = null;
+    resetPayment();
+    emit('refresh');
+    toastNotify(`${localize('Cotización generada')}: ${quotation.quotation_no}`, 'success');
+  } catch (err) {
+    if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
+    // 报价单已经落库时也清空，避免用户重试生成重复报价。
+    if (quotation) {
+      cartItems.value = [];
+      selectedIndex.value = -1;
+      pendingQuoteId.value = null;
+      resetPayment();
+      emit('refresh');
+      notify(
+        `${localize('Cotización generada')}: ${quotation.quotation_no}. ${localize('No se pudo imprimir el PDF.')}`,
+      );
+    } else {
+      notify(err?.message || localize('No se pudo generar la cotización.'));
+    }
+  } finally {
+    isGeneratingQuote.value = false;
+  }
+};
 
 const submit = () => {
   if (submitting.value) return;
@@ -964,6 +1112,8 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     }
     if (!data.order_id) throw new Error('No se pudo identificar el pedido creado.');
 
+    const quoteIdToConvert = pendingQuoteId.value;
+    pendingQuoteId.value = null;
     const saldo = Math.round((Number(data.total_usd || 0) - Number(data.paid_amount_usd || 0)) * 100) / 100;
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
 
@@ -975,6 +1125,23 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     priceApprovalItems.value = [];
     priceApprovalError.value = '';
     emit('refresh');
+
+    if (quoteIdToConvert) {
+      apiFetch(`/api/quotations/${quoteIdToConvert}/mark-converted`, {
+        method: 'POST',
+        body: JSON.stringify({ order_id: data.order_id }),
+      })
+        .then(async (markRes) => {
+          if (!markRes.ok) throw new Error(await readApiError(markRes));
+        })
+        .catch((err) => {
+          toastNotify(
+            `${localize('Pedido creado, pero no se pudo marcar la cotización.')}${err?.message ? ` ${err.message}` : ''}`,
+            'error',
+          );
+        });
+    }
+
     try {
       const a4Task = printOrPreviewOrderA4(data.order_id, {
         win: pdfWindow,
@@ -1121,6 +1288,10 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
           checkoutVariant="wholesale"
           :checkoutLoading="submitting"
           shortcutLabel="Ctrl+Enter"
+          :showQuoteAction="canViewQuotations"
+          :quoteLoading="isGeneratingQuote"
+          :quoteDisabled="cartItems.length === 0"
+          @quote="generateQuotation"
           @checkout="submit"
         />
       </div>

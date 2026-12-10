@@ -70,19 +70,32 @@
       </div>
 
       <!-- 收银确认：金额详情占主位，按钮收窄 -->
-      <div class="ml-auto flex shrink-0 items-stretch gap-4">
+      <div class="ml-auto flex shrink-0 items-stretch gap-2">
         <div class="text-right">
           <div class="text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv("Total") }}</div>
           <div class="whitespace-nowrap font-mono text-[26px] font-black leading-none text-success min-[1360px]:text-[30px]">{{ totalBs }}</div>
           <div class="font-mono text-[14px] font-bold text-muted">{{ formatMoney(totalUsd) }}</div>
         </div>
         <AppButton
+          v-if="showQuoteAction"
+          data-testid="pos-mayor-quote-btn"
+          variant="secondary"
+          size="lg"
+          class="min-w-[112px] shrink-0 self-stretch !h-auto text-[14px] font-bold"
+          :icon="Printer"
+          :loading="quoteLoading"
+          :disabled="quoteDisabled || checkoutLoading || quoteLoading"
+          @click="$emit('quote')"
+        >
+          {{ $tv(quoteLabel) }}
+        </AppButton>
+        <AppButton
           data-testid="pos-open-checkout"
           :variant="checkoutVariant"
           size="lg"
           class="min-w-[220px] shrink-0 self-stretch !h-auto text-[16px] font-black min-[1360px]:min-w-[240px]"
           :loading="checkoutLoading"
-          :disabled="!hasItems || checkoutLoading"
+          :disabled="!hasItems || checkoutLoading || quoteLoading"
           @click="$emit('checkout')"
         >
           {{ $tv(checkoutLabel) }}
@@ -161,7 +174,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { ChevronLeft, ChevronRight, Package, X, ZoomIn } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Package, Printer, X, ZoomIn } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { formatBs, formatMoney, formatNumber } from "../../utils/money";
 import { apiUrl } from "../../utils/api";
@@ -190,9 +203,13 @@ const props = defineProps({
   checkoutLoading: { type: Boolean, default: false },
   showCheckoutShortcut: { type: Boolean, default: true },
   shortcutLabel: { type: String, default: "F9" },
+  showQuoteAction: { type: Boolean, default: false },
+  quoteLabel: { type: String, default: "Cotizar" },
+  quoteLoading: { type: Boolean, default: false },
+  quoteDisabled: { type: Boolean, default: false },
 });
 
-defineEmits(["checkout"]);
+defineEmits(["checkout", "quote"]);
 
 const rate = computed(() => Number(props.bcvRate) || 0);
 const baseBs = computed(() => formatBs(props.totalBase, rate.value));

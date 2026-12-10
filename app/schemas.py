@@ -56,6 +56,15 @@ class QuotationItemPayload(BaseModel):
     # 负数/零由路由返回 400（历史契约），这里只限制精度与上限。
     quantity: QuotationQuantity
     price: MoneyType
+    # 报价快照保留销售单位/档位，转回 Mayor 时才能按原单位还原，
+    # 不会把一箱按一个主单位重新结算。
+    unit_code: Optional[str] = None
+    base_quantity: Optional[QuotationQuantity] = None
+    base_price: Optional[float] = None
+    packaging_price: Optional[float] = None
+    packaging_qty: Optional[int] = None
+    price_tier: Optional[str] = None
+    tier_manual: bool = False
 
 
 class CreateQuotationRequest(BaseModel):
@@ -64,6 +73,8 @@ class CreateQuotationRequest(BaseModel):
     lang: Optional[str] = "es"
     payment_method: Optional[str] = "Cash_USD"
     payment_reference: Optional[str] = ""
+    # 报价只允许从 Mayor 生成；Detal 入口已下线，旧客户端传 detal 会 422。
+    sale_mode: Literal["mayor"] = "mayor"
     items: List[QuotationItemPayload]
 
 

@@ -280,6 +280,7 @@ def generate_and_save_quotation(
 
     return {
         "status": "success",
+        "quotation_id": record.id,
         "quotation_no": quotation_no,
         "pdf_url": (PUBLIC_BASE_URL.rstrip("/") if PUBLIC_BASE_URL else str(request.base_url).rstrip("/"))
                    + f"/api/quotation/pdf/download?quotation_no={quotation_no}",
@@ -483,6 +484,25 @@ def mark_quotation_converted(
     order = session.get(Order, int(order_id))
     if order:
         _assert_order_access(order, actor)
+        # 报价单只能回 Mayor。Detal 的零售价/折扣口径不同，不能让 180 的
+        # 报价被 200 的 Detal 订单悄悄核销掉。
+        if (order.sale_mode or "").strip().lower() != "mayor":
+            raise HTTPException(status_code=400, detail=t("QUOTE_ONLY_MAYOR"))
+        if (
+            quote.client_id is not None
+            and order.client_id is not None
+            and int(quote.client_id) != int(order.client_id)
+        ):
+            raise HTTPException(status_code=400, detail=t("QUOTE_CLIENT_MISMATCH"))
+        if abs(float(order.total_usd) - float(quote.total_usd)) > 0.01:
+            raise HTTPException(
+                status_code=409,
+                detail=t(
+                    "QUOTE_TOTAL_MISMATCH",
+                    quote=float(quote.total_usd),
+                    order=float(order.total_usd),
+                ),
+            )
     quote.converted_order_id = int(order_id)
     quote.converted_at = datetime.now(timezone.utc).replace(tzinfo=None)
     session.add(quote)

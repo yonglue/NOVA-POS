@@ -870,6 +870,7 @@ const {
   selectedPaymentMethod,
   paymentReference,
   addToCart,
+  setMayorQuoteDraft,
 } = usePosCart();
 
 const {
@@ -1304,6 +1305,8 @@ watch(isLoggedIn, (newVal) => {
     refreshAll();
   } else {
     activeTab.value = "dashboard";
+    // 报价草稿带客户/商品快照，退出登录时必须清掉，不能泄给下一个账号。
+    setMayorQuoteDraft(null);
     restoreLoginWindow();
   }
 });
