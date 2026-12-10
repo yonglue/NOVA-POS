@@ -409,6 +409,7 @@ export const PHRASEBOOK = {
   "Precio Unit.": { zh: "单价", en: "Unit Price", es: "Precio unit." },
   "Precio Unitario": { zh: "单价", en: "Unit Price", es: "Precio unitario" },
   "Proveedor": { zh: "供应商", en: "Supplier" },
+  "Datos del proveedor": { zh: "供应商资料", en: "Supplier details" },
   "Proveedor creado": { zh: "供应商已创建", en: "Supplier created" },
   "Punto de Venta": { zh: "销售点", en: "Point of Sale", es: "Punto de venta" },
   "Página": { zh: "页", en: "Page" },

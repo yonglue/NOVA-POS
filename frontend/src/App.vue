@@ -297,7 +297,6 @@
             :clientsList="clientsList"
             v-model:clientSearchQuery="clientSearchQuery"
             @export-clients="exportClientsExcel"
-            @open-add-client="clientDialogVisible = true"
             @delete-client="openDeleteClientModal"
             @refresh-data="fetchClients"
           />
@@ -454,81 +453,6 @@
       <template #footer>
         <AppButton variant="secondary" size="md" @click="txDialogVisible = false">{{ t.common.cancel }}</AppButton>
         <AppButton variant="primary" size="md" :loading="isSubmittingTx" write-action @click="handleAddTx">{{ t.common.save }}</AppButton>
-      </template>
-    </BaseModal>
-
-    <!-- 新增客户弹窗 -->
-    <BaseModal
-      :visible="clientDialogVisible"
-      :title="t.clients.addBtn"
-      size="md"
-      body-class="p-6 space-y-4"
-      @update:visible="clientDialogVisible = $event"
-    >
-          <div class="grid grid-cols-2 gap-4">
-            <BaseInput
-              v-model="newClient.name"
-              :label="$tv('Nombre')"
-              :placeholder="$tv('Ej: Juan Pérez')"
-            />
-            <BaseInput
-              v-model="newClient.store_name"
-              :label="'Tienda'"
-              :placeholder="$tv('Ej: Empresa Ejemplo C.A.')"
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <BaseSelect
-              v-model="newClient.client_type"
-              :label="t.clients.colType"
-              :options="[
-                { label: 'Normal', value: 'Normal' },
-                { label: 'Mayor 1', value: 'Mayor 1' },
-                { label: 'Mayor 2', value: 'Mayor 2' },
-                { label: 'Mayor 3', value: 'Mayor 3' },
-              ]"
-            />
-            <BaseInput
-              v-model="newClient.phone"
-              :label="t.clients.colPhone"
-              placeholder="+58 412..."
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <BaseInput
-              v-model="newClient.address"
-              :label="t.clients.colAddress"
-              placeholder="Caracas / Valencia"
-            />
-            <BaseInput
-              v-model="newClient.rif_or_cedula"
-              :label="t.clients.colRif"
-              placeholder="J-31234567-8"
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <BaseInput
-              v-model.number="newClient.credit_limit"
-              type="number"
-              :label="$tv('Límite de Crédito (USD)')"
-              placeholder="500.00"
-            />
-            <BaseInput
-              v-model.number="newClient.payment_terms"
-              type="number"
-              :label="$tv('Plazo (Días)')"
-              placeholder="30"
-            />
-          </div>
-
-      <template #footer>
-        <div class="flex justify-end gap-3">
-          <AppButton variant="secondary" size="md" @click="clientDialogVisible = false">{{ t.common.cancel }}</AppButton>
-          <AppButton variant="primary" size="md" write-action @click="handleAddClient(tExt)">{{ t.common.save }}</AppButton>
-        </div>
       </template>
     </BaseModal>
 
@@ -1050,11 +974,8 @@ const {
 } = usePartActions();
 
 const {
-  clientDialogVisible,
   deleteClientModalVisible,
   targetClient,
-  newClient,
-  handleAddClient,
   openDeleteClientModal,
   confirmDeleteClient,
 } = useClientActions();

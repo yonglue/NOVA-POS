@@ -209,12 +209,12 @@
       :visible="detailModalVisible"
       :title="modalTitle"
       size="xl"
-      body-class="p-0"
+      body-class="p-3 sm:p-4"
       panel-class="max-h-[96vh]"
       @close="closeModal"
     >
       <!-- 内容区 -->
-      <div class="relative p-5">
+      <div class="relative">
         <!-- 只读态 -->
         <div v-if="modalMode === 'read'" class="space-y-5">
           <div
@@ -331,34 +331,8 @@
         </div>
 
         <!-- 新增/编辑态 -->
-        <div v-else-if="modalMode === 'edit'" class="space-y-4">
-          <BaseInput
-            v-model="formData.name"
-            :label="tExt.colName + ' *'"
-            :placeholder="tExt.phName"
-          />
-          <BaseInput
-            v-model="formData.rif_or_cedula"
-            :label="tExt.colRif"
-            :placeholder="'J-12345678-9'"
-          />
-          <div class="grid grid-cols-2 gap-4">
-            <BaseInput
-              v-model="formData.contact_person"
-              :label="tExt.colContact"
-              :placeholder="tExt.phContact"
-            />
-            <BaseInput
-              v-model="formData.phone"
-              :label="tExt.colPhone"
-              :placeholder="tExt.phPhone"
-            />
-          </div>
-          <BaseInput
-            v-model="formData.address"
-            :label="tExt.colAddress"
-            :placeholder="tExt.optional"
-          />
+        <div v-else-if="modalMode === 'edit'">
+          <SupplierFormFields v-model="formData" />
         </div>
 
         <!-- 付款态 -->
@@ -499,7 +473,7 @@
 
       <!-- 底部操作区 -->
       <template #footer>
-        <div class="flex w-full flex-wrap items-center justify-end gap-3">
+        <div class="flex w-full flex-wrap items-center justify-end gap-2">
           <template v-if="modalMode === 'read'">
             <AppButton variant="secondary" size="md" @click="closeModal()">{{ $tv("Cerrar") }}</AppButton>
             <AppButton
@@ -640,6 +614,7 @@ import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import BulkImportModal from "./BulkImportModal.vue";
 import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
+import SupplierFormFields from "./procurement/SupplierFormFields.vue";
 import PaymentSuccessModal from "./PaymentSuccessModal.vue";
 
 const { hasPermission } = usePermissions();

@@ -349,7 +349,6 @@ const { clientSearchQuery } = toRefs(props);
 
 const emit = defineEmits([
   "update:clientSearchQuery",
-  "open-add-client",
   "export-clients",
   "delete-client",
   "refresh-data",

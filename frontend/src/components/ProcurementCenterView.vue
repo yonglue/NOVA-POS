@@ -750,44 +750,17 @@
     <BaseModal
       :visible="isSupplierModalVisible"
       :title="tExt.newSupTitle"
-      size="md"
-      body-class="p-6 space-y-4"
+      size="xl"
+      body-class="p-3 sm:p-4"
+      panel-class="max-h-[96vh]"
       @update:visible="isSupplierModalVisible = $event"
     >
-          <div class="space-y-4">
-            <BaseInput
-              v-model="newSupplierForm.name"
-              :label="tExt.colSupplier + ' *'"
-              :placeholder="tExt.phSupplier"
-            />
-            <BaseInput
-              v-model="newSupplierForm.rif_or_cedula"
-              :label="tExt.rifLabel"
-              :placeholder="'J-12345678-9'"
-            />
-            <div class="grid grid-cols-2 gap-4">
-              <BaseInput
-                v-model="newSupplierForm.contact_person"
-                :label="tExt.contactLabel"
-                :placeholder="tExt.phContact"
-              />
-              <BaseInput
-                v-model="newSupplierForm.phone"
-                :label="tExt.phoneLabel"
-                :placeholder="tExt.phPhone"
-              />
-            </div>
-            <BaseInput
-              v-model="newSupplierForm.address"
-              :label="tExt.addressLabel"
-              :placeholder="tExt.optional"
-            />
-          </div>
+      <SupplierFormFields v-model="newSupplierForm" />
 
       <template #footer>
-        <div class="flex justify-end gap-3">
+        <div class="flex justify-end gap-2">
           <AppButton variant="secondary" size="md" @click="isSupplierModalVisible = false">
-            {{ t.value?.common?.cancel || "Cancel" }}
+            {{ t.common.cancel || "Cancelar" }}
           </AppButton>
           <AppButton variant="primary" size="md" write-action :loading="isSavingSupplier" @click="saveNewSupplier">
             {{ tExt.saveSupBtn }}
@@ -951,6 +924,7 @@ import { usePermissions } from "../composables/usePermissions";
 import { apiFetch, readApiError } from "../utils/api";
 import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
 import SuppliersView from "./SuppliersView.vue";
+import SupplierFormFields from "./procurement/SupplierFormFields.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
@@ -2085,6 +2059,7 @@ const openSupplierModal = () => {
 const saveNewSupplier = async () => {
   if (!newSupplierForm.value.name.trim())
     return showToast("" + tExt.value.toastNoName);
+  if (isSavingSupplier.value) return;
   isSavingSupplier.value = true;
   try {
     const res = await apiFetch("/api/suppliers", {
@@ -2097,9 +2072,11 @@ const saveNewSupplier = async () => {
       await fetchSuppliers();
       poForm.value.supplier_name = data.name;
       isSupplierModalVisible.value = false;
+    } else {
+      showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast(t.value?.common_extra?.updateError || "Error al actualizar");
+    showToast(t.value?.common_extra?.updateError || "Error al actualizar", "error");
   } finally {
     isSavingSupplier.value = false;
   }
