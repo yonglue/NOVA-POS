@@ -262,3 +262,34 @@ def test_system_device_backup_cleanup_version_and_export_closure(
     assert export.status_code == 200, export.text
     text = "\n".join(page.get_text() for page in fitz.open(stream=export.content, filetype="pdf"))
     assert "ABASTOS RESPALDO C.A." in text
+
+
+def test_store_logo_upload_replaces_and_deletes(client):
+    """Logo 上传只接受图片、替换时删旧文件，删除后 POS 回退到店铺信息。"""
+    _set_company(client)
+    png = b"\x89PNG\r\n\x1a\n" + b"logo-test"
+
+    first = client.post(
+        "/api/settings/logo",
+        files={"file": ("logo.png", png, "image/png")},
+    )
+    assert first.status_code == 200, first.text
+    first_url = first.json()["logo_url"]
+    assert first_url.startswith("/uploads/logo_")
+    assert client.get("/api/settings").json()["logo_url"] == first_url
+    assert client.get(first_url).status_code == 200
+
+    second = client.post(
+        "/api/settings/logo",
+        files={"file": ("logo.webp", png, "image/webp")},
+    )
+    assert second.status_code == 200, second.text
+    second_url = second.json()["logo_url"]
+    assert second_url != first_url
+    assert client.get(first_url).status_code == 404
+
+    removed = client.delete("/api/settings/logo")
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["logo_url"] == ""
+    assert client.get("/api/settings").json()["logo_url"] == ""
+    assert client.get(second_url).status_code == 404

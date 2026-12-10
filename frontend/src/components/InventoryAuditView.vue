@@ -6,7 +6,7 @@
     <div data-testid="inventory-audit-count-only" class="rounded-xl border border-line bg-surface px-4 py-3">
       <h3 class="text-sm font-black text-primary">{{ $tv("Solo conteo") }}</h3>
       <p class="mt-0.5 text-[11px] text-muted">
-        {{ $tv("El stock se ajusta al valor real contado. Para sumar o restar libremente, use Entradas y salidas > Individual.") }}
+        {{ $tv("El stock se ajusta al valor real contado. Para sumar o restar libremente, use Cargar y descargar > Individual.") }}
       </p>
     </div>
     
@@ -14,7 +14,6 @@
     <div
       class="bg-surface rounded-xl border border-line shadow-xs overflow-x-auto overflow-y-auto max-h-[65vh]"
       data-testid="audit-table-scroll"
-      @scroll.passive="onTableScroll"
     >
       <table class="w-full text-left border-collapse">
         <thead>
@@ -63,7 +62,7 @@
             <!-- 2. 产品名称 -->
             <td class=" px-4 text-secondary truncate max-w-[200px]">
               <span v-if="row.part">{{ row.part.name }}</span>
-              <span v-else class="text-muted italic text-xs">{{ $tv('Esperando...') }}</span>
+              <span v-else class="text-muted">—</span>
             </td>
             
             <!-- 3. 系统库存 -->
@@ -193,7 +192,7 @@ const emit = defineEmits(["refresh-data"]);
 // 审计 4.12 P1-3：默认 12 行，滚到底/按需自动补 5 行，可删除单行。
 const INITIAL_ROWS = 12;
 const ADD_ROWS = 5;
-const MAX_ROWS = 500;
+const MAX_ROWS = 50;
 const activeRowIndex = ref(0);
 const activeDropdownIndex = ref(-1);
 const isSubmitting = ref(false);
@@ -323,13 +322,6 @@ const removeRow = (index) => {
   oemRefs.value = [];
   qtyRefs.value = [];
   reasonRefs.value = [];
-};
-
-// 滚到底自动补行（审计 4.12 P1-3）
-const onTableScroll = (e) => {
-  const el = e.target;
-  if (!el) return;
-  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 80) addRows(ADD_ROWS);
 };
 
 // 提交流程

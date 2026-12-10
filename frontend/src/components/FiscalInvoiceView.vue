@@ -238,6 +238,23 @@
           </div>
         </div>
 
+        <div class="rounded-xl border border-line bg-surface-raised p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm font-black text-primary">{{ $tv("Último cierre Z") }}</p>
+            <span class="rounded-md bg-danger/10 px-2 py-0.5 text-[10px] font-black text-danger">Z</span>
+          </div>
+          <div v-if="lastZReport" class="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+            <p><span class="text-muted">{{ $tv("Z N°") }}:</span> <strong class="font-mono text-primary">{{ lastZReport.z_no || "-" }}</strong></p>
+            <p><span class="text-muted">{{ $tv("Fecha") }}:</span> <strong class="font-mono text-primary">{{ formatReportTime(lastZReport.printed_at) }}</strong></p>
+            <p><span class="text-muted">{{ $tv("Última factura") }}:</span> <strong class="font-mono text-primary">{{ lastZReport.last_invoice_no || "-" }}</strong></p>
+            <p><span class="text-muted">{{ $tv("Usuario") }}:</span> <strong class="text-primary">{{ lastZReport.printed_by || "-" }}</strong></p>
+          </div>
+          <p v-else class="mt-3 text-xs text-muted">{{ $tv("Todavía no se ha impreso ningún reporte") }}</p>
+          <p class="mt-3 text-[11px] leading-relaxed text-muted">
+            {{ $tv("El historial completo está en Sistema → Terminal Fiscal.") }}
+          </p>
+        </div>
+
         <!-- P3: 各台收银机的 Agent 与税控机状态 -->
         <div class="rounded-xl border border-line bg-surface-raised p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -308,37 +325,6 @@
           </p>
         </div>
 
-        <div class="flex items-center justify-between">
-          <p class="text-xs font-black uppercase tracking-wide text-muted">{{ $tv("Últimos reportes") }}</p>
-        </div>
-        <BaseTable
-          :columns="reportColumns"
-          :data="reportEvents"
-          row-key="id"
-          :empty-text="$tv('Todavía no se ha impreso ningún reporte')"
-          min-width="min-w-[720px]"
-        >
-          <template #cell-report_type="{ row }">
-            <span
-              class="rounded-md px-2 py-0.5 text-[11px] font-black"
-              :class="row.report_type === 'Z' ? 'bg-danger/10 text-danger' : 'bg-surface text-secondary'"
-            >
-              {{ row.report_type }}
-            </span>
-          </template>
-          <template #cell-printed_at="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ formatReportTime(row.printed_at) }}</span>
-          </template>
-          <template #cell-z_no="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ row.z_no || "-" }}</span>
-          </template>
-          <template #cell-last_invoice_no="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ row.last_invoice_no || "-" }}</span>
-          </template>
-          <template #cell-printed_by="{ row }">
-            <span class="text-xs text-secondary">{{ row.printed_by || "-" }}</span>
-          </template>
-        </BaseTable>
       </div>
     </div>
 
@@ -762,18 +748,13 @@ const creditNoteReason = ref("");
 const creditNoteSaving = ref(false);
 
 const reportEvents = ref([]);
-const reportColumns = computed(() => [
-  { key: "report_type", label: localize("Tipo"), align: "center" },
-  { key: "printed_at", label: localize("Fecha") },
-  { key: "z_no", label: localize("Z N°") },
-  { key: "last_invoice_no", label: localize("Última factura") },
-  { key: "printed_by", label: localize("Usuario") },
-]);
+const lastZReport = computed(
+  () => reportEvents.value.find((event) => event.report_type === "Z") || null,
+);
 const reportVisible = ref(false);
 const reportType = ref("X");
 const reportPassword = ref("");
 const reportBusy = ref("");
-const loadingReports = ref(false);
 
 const formatReportTime = (value) => {
   if (!value) return "-";
@@ -783,7 +764,6 @@ const formatReportTime = (value) => {
 };
 
 const loadReportEvents = async () => {
-  loadingReports.value = true;
   try {
     const res = await apiFetch("/api/fiscal/report-events?limit=50");
     if (res.ok) {
@@ -792,8 +772,6 @@ const loadReportEvents = async () => {
     }
   } catch (e) {
     toast(e.message || "Error de red", "error");
-  } finally {
-    loadingReports.value = false;
   }
 };
 

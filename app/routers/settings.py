@@ -1,6 +1,9 @@
 """系统设置：公司抬头配置 / 数据库压缩 / 汇率配置。"""
+import os
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from app.i18n import t
 from pydantic import BaseModel
 from sqlmodel import Session, text, select
@@ -11,7 +14,7 @@ from app.services.audit import log_action
 from app.services.config_service import get_system_settings
 from app.services.bcv import fetch_official_rate
 from app.services import fx
-from app.config import IGTF_RATE
+from app.config import IGTF_RATE, UPLOAD_DIR
 from app.models import SystemSettings, DailyExchangeRate
 
 router = APIRouter(tags=["系统设置"])
@@ -23,6 +26,7 @@ class SystemSettingsPayload(BaseModel):
     phone: str
     issuer_phone: Optional[str] = ""
     email: Optional[str] = ""
+    logo_url: Optional[str] = None
     # 安全阈值允许前端按需保存；不传则保留数据库原值。
     # 退款不再按金额/比例配置，统一走管理员密码红线。
     purchase_price_alert_pct: Optional[float] = None
@@ -48,6 +52,7 @@ def get_settings(
         "phone": settings.phone,
         "issuer_phone": settings.issuer_phone,
         "email": settings.email,
+        "logo_url": settings.logo_url or "",
         "bcv_rate": settings.bcv_rate,
         "purchase_price_alert_pct": settings.purchase_price_alert_pct,
         "purchase_price_admin_pct": settings.purchase_price_admin_pct,
@@ -69,6 +74,11 @@ def update_settings(
     settings.phone = payload.phone
     settings.issuer_phone = payload.issuer_phone or ""
     settings.email = payload.email
+    if payload.logo_url is not None:
+        logo_url = payload.logo_url.strip()
+        if logo_url and not logo_url.startswith("/uploads/"):
+            raise HTTPException(status_code=400, detail="Ruta de logo inválida")
+        settings.logo_url = logo_url
     if payload.purchase_price_alert_pct is not None:
         settings.purchase_price_alert_pct = max(0.0, min(1000.0, float(payload.purchase_price_alert_pct)))
     if payload.purchase_price_admin_pct is not None:
@@ -88,6 +98,84 @@ def update_settings(
                details=f"Actualizar configuración de empresa: {settings.company_name}")
     session.commit()
     return {"status": "success", "message": "Configuración de la empresa guardada"}
+
+LOGO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+LOGO_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _remove_logo_file(path: str) -> None:
+    if not path or not path.startswith("/uploads/"):
+        return
+    file_path = os.path.join(UPLOAD_DIR, os.path.basename(path))
+    try:
+        if os.path.isfile(file_path):
+            os.remove(file_path)
+    except OSError:
+        pass
+
+
+@router.post("/api/settings/logo")
+def upload_logo(
+    file: UploadFile = File(...),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    """上传店铺 logo。只接受 2MB 内的 PNG/JPG/WebP，文件名由服务端生成。"""
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in LOGO_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="El logo debe ser PNG, JPG o WebP")
+
+    stored_name = f"logo_{uuid4().hex}{ext}"
+    file_path = os.path.join(UPLOAD_DIR, stored_name)
+    size = 0
+    try:
+        with open(file_path, "wb") as buffer:
+            while chunk := file.file.read(512 * 1024):
+                size += len(chunk)
+                if size > LOGO_MAX_BYTES:
+                    raise HTTPException(status_code=400, detail="El logo supera 2MB")
+                buffer.write(chunk)
+    except Exception:
+        if os.path.isfile(file_path):
+            os.remove(file_path)
+        raise
+
+    settings = get_system_settings(session)
+    previous = settings.logo_url or ""
+    settings.logo_url = f"/uploads/{stored_name}"
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="UPDATE_SETTINGS",
+        details="Actualizar logo de la tienda",
+    )
+    session.add(settings)
+    session.commit()
+    _remove_logo_file(previous)
+    return {"status": "success", "logo_url": settings.logo_url}
+
+
+@router.delete("/api/settings/logo")
+def delete_logo(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    settings = get_system_settings(session)
+    previous = settings.logo_url or ""
+    settings.logo_url = ""
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="UPDATE_SETTINGS",
+        details="Eliminar logo de la tienda",
+    )
+    session.add(settings)
+    session.commit()
+    _remove_logo_file(previous)
+    return {"status": "success", "logo_url": ""}
+
 
 BCV_KIND = "bcv"
 

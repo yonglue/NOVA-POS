@@ -333,7 +333,7 @@ POST /api/fiscal/terminals/{id}/default
 
 把指定终端设为唯一默认；`MOCK-01` 也可以通过这个接口恢复为默认。
 
-管理员单页入口：`Sistema → Terminal Fiscal`。硬件配置、默认终端和工位绑定（`Caja y terminal fiscal`）都在这里；`Cierre → Fiscal` 只保留 X/Z、报表历史和 Agent 监控，不再重复终端配置。页面只给 `settings:manage` 可见，普通收银员不显示；普通小票机在独立入口 `Sistema → Impresora`。
+管理员单页入口：`Sistema → Terminal Fiscal`。硬件配置、默认终端和工位绑定（`Caja y terminal fiscal`）都在这里；`Cierre → Fiscal` 只保留 X/Z 操作、最近一次 Z 摘要和 Agent 监控，不再重复终端配置；完整 X/Z 历史在 `Sistema → Terminal Fiscal`。页面只给 `settings:manage` 可见，普通收银员不显示；普通小票机在独立入口 `Sistema → Impresora`。
 
 ## 7. 真机验收顺序
 

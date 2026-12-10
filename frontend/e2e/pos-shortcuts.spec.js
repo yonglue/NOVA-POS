@@ -516,6 +516,10 @@ test('Cierre Z 打开 Cierre de caja；Facturación 有 Fiscal 页签，Presupue
   await dialog.getByRole('tab', { name: 'Fiscal' }).click()
   await expect(dialog.getByText('Reporte X · Lectura')).toBeVisible()
   await expect(dialog.getByText('Reporte Z · Cierre del día')).toBeVisible()
+  // Cierre 只保留最近一次 Z；完整历史收口到 Sistema。
+  await expect(dialog.getByText('Último cierre Z')).toBeVisible()
+  await expect(dialog.getByText('El historial completo está en Sistema → Terminal Fiscal.')).toBeVisible()
+  await expect(dialog.getByText('Últimos reportes')).toHaveCount(0)
   // 终端配置只在 Sistema，Cierre 不再重复一张绑定卡。
   await expect(dialog.getByText('Caja y terminal fiscal')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Cerrar' }).last().click()
@@ -625,6 +629,7 @@ test('Sistema 的 Terminal Fiscal 里不再有 Reporte X 入口', async ({ page 
   await page.locator('[data-testid="nav-backup"]').click()
   await page.locator('button[aria-selected]').filter({ hasText: /Terminal fiscal/i }).first().click()
   await expect(page.getByText('Caja y terminal fiscal').first()).toBeVisible()
+  await expect(page.locator('[data-testid="fiscal-report-history"]')).toBeVisible()
   // 重印区在「Opciones avanzadas」折叠里
   await page.getByText('Opciones avanzadas').first().click()
   await expect(page.getByText('Reimpresión de documentos')).toBeVisible()

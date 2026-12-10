@@ -915,6 +915,8 @@ class SystemSettings(SQLModel, table=True):
     phone: str = Field(default="+58 412-0000000")
     issuer_phone: str = Field(default="")
     email: str = Field(default="")
+    # 店铺 logo：仅存站内 /uploads/ 路径；为空时 POS 空态回退到店铺名 + RIF。
+    logo_url: str = Field(default="", max_length=500)
     bcv_rate: float = Field(default=0.0)
     # 汇率模式：auto = 自动抓官方；manual = 管理员应急覆盖。
     bcv_rate_mode: str = Field(default="auto", max_length=16)

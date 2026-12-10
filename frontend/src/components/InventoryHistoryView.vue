@@ -36,9 +36,6 @@
           <AppButton v-if="canViewCost" variant="secondary" size="sm" :icon="Download" @click="exportDialogVisible = true">
             {{ $tv("Exportar Excel") }}
           </AppButton>
-          <AppButton v-if="canAdjustStock" variant="primary" size="sm" :icon="Plus" @click="emit('open-tx-modal')">
-            {{ $tv("Nuevo movimiento") }}
-          </AppButton>
         </div>
       </div>
 
@@ -201,7 +198,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowDownLeft, ArrowUpRight, Download, History, Plus, Trash2 } from "lucide-vue-next";
+import { ArrowDownLeft, ArrowUpRight, Download, History, Trash2 } from "lucide-vue-next";
 
 import { getLanguage, localizeTemplate } from "../composables/useI18n";
 import { apiFetch, readApiError } from "../utils/api";
@@ -220,7 +217,6 @@ import StatusBadge from "./ui/StatusBadge.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 
-const emit = defineEmits(["open-tx-modal"]);
 const { hasPermission } = usePermissions();
 const { exportTransactionsExcel } = useExports();
 const canAdjustStock = computed(() => hasPermission("parts:stock_adjust"));

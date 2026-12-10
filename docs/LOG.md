@@ -1,14 +1,25 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-09
+最后核对：2026-12-10
 
 ## 当前版本
 - 后端 `4.12.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 与 Windows 安装器版本均为 `4.12.3`
-- Alembic HEAD `d8e9f0a1b2c3`，共 99 个迁移
+- Alembic HEAD `e8b7c6d5a4f3`，共 105 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-10 · 4.12.3 POS / 库存 / 设置：执行 12 条反馈中的 4–12
+
+- **报价单结果提示**：Mayor `Cotizar` 成功后弹窗显示报价号、`No es una factura fiscal`、PDF/打印结果和 `Imprimir de nuevo`；打印失败也保留报价单并给出明确错误，避免误以为已经开了税票。
+- **店铺 Logo**：`SystemSettings` 新增 `logo_url` + Alembic `e8b7c6d5a4f3`；`Sistema → Empresa` 支持上传/替换/删除 PNG/JPG/WebP（2MB 上限），POS 空购物车显示 Logo，未设置时回退到店铺名 + RIF + 地址。
+- **盘点**：`Conteo físico` 的 Producto 列不再显示 `Esperando...`；初始 12 行、手动 `Agregar filas`，上限从 500 收到 50，移除触底自动补行。
+- **库存导航**：`Entradas y salidas` 改名 `Cargar y descargar`；`Historial de inventario` 改名 `Movimientos` 并放到 `Ajustes de precios` 之后；历史页移除重复的 `Nuevo movimiento` 跳转。
+- **收款面板**：底部 `Recibido` 只在 USD 金额大于 0 时追加 `· USD x,xx`，不再出现 `Bs 0,00 / 0,00` 的重复零。
+- **Cierre Z 历史**：Cierre → Fiscal 只保留 `Último cierre Z` 摘要（Z 号、日期、最后发票、操作员）；完整 X/Z 历史移到 `Sistema → Terminal Fiscal` 的 `Historial de reportes X/Z`。
+- **范围说明**：用户明确暂缓 1（挂单/直接结账模型）、2（单位小数选择）、3（设备绑定体验），本次未改。
+- **验证**：`npm run build`、`i18n:check`、`ui:check` 通过；Alembic 在临时 SQLite 上升级到 `e8b7c6d5a4f3`；后端 settings/logo 测试通过；Inventory/Sistema/POS 相关 E2E 批量通过。
 
 ### 2026-12-10 · 4.12.3 Fiscal：终端配置收口到 Sistema
 

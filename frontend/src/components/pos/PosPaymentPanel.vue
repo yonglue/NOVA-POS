@@ -612,7 +612,9 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           <span class="text-muted">
             {{ $tv("Recibido") }}
             <span class="font-mono text-primary">{{ formatBs(totalPaidUsd, bcvRate) }}</span>
-            <span class="font-mono text-[11px] text-muted">/ {{ formatMoney(totalPaidUsd, { withSymbol: false }) }}</span>
+            <span v-if="totalPaidUsd > 0" class="font-mono text-[11px] text-muted">
+              · USD {{ formatMoney(totalPaidUsd, { withSymbol: false }) }}
+            </span>
           </span>
           <span v-if="balanceRemaining > 0" class="text-warning">
             {{ $tv("Falta") }}

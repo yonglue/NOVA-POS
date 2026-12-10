@@ -24,7 +24,8 @@ test.describe('库存历史合并视图', () => {
 
   test('筛选、导出与分页入口渲染正确', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Exportar Excel' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Nuevo movimiento' })).toBeVisible()
+    // 历史页不再放“Nuevo movimiento”跳转，避免和 Cargar y descargar 重复。
+    await expect(page.getByRole('button', { name: 'Nuevo movimiento' })).toHaveCount(0)
     // 只有超过一页时才渲染翻页控件；一页数据时不应该强行要求存在。
     if (await page.locator('[data-testid="tx-page-next"]').count()) {
       await expect(page.locator('[data-testid="tx-page-next"]')).toBeVisible()
@@ -76,7 +77,7 @@ test.describe('库存历史合并视图', () => {
     await expect(page.getByText('Modificar Selección')).toBeVisible()
   })
 
-  test('Entradas y salidas 只有 Por lote / Individual，盘点页只做盘点', async ({ page }) => {
+  test('Cargar y descargar 只有 Por lote / Individual，盘点页只做盘点', async ({ page }) => {
     await page.locator('[data-testid="product-inventory-tab-ledger"]').click()
 
     await expect(page.locator('[data-testid="inventory-ledger-tab-batch"]')).toBeVisible()

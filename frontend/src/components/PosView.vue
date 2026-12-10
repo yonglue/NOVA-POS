@@ -125,24 +125,33 @@
         @adjust-qty="adjustSelectedQty"
       />
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
-        <PosCartTable
-          ref="cartTableRef"
-          :cartItems="cartItems"
-          :partsList="partsList"
-          :clientType="'Normal'"
-          :bcvRate="bcvRate"
-          :discountPercent="effectiveDiscountPercent"
-          :selectedCartIndex="selectedCartIndex"
-          :showDiscount="true"
-          @select-item="(index) => (selectedCartIndex = index)"
-          @update-cart="updateCart"
-          @stock-error="handleStockError"
-          @request-search="focusSearch"
-          @request-checkout="openCheckoutPanel"
-          @line-added="handleLineAdded"
-          @duplicate-error="handleDuplicateError"
-          @scan-not-found="handleScanNotFound"
-        />
+        <div class="relative flex flex-1 min-h-0 flex-col">
+          <PosCartTable
+            ref="cartTableRef"
+            :cartItems="cartItems"
+            :partsList="partsList"
+            :clientType="'Normal'"
+            :bcvRate="bcvRate"
+            :discountPercent="effectiveDiscountPercent"
+            :selectedCartIndex="selectedCartIndex"
+            :showDiscount="true"
+            @select-item="(index) => (selectedCartIndex = index)"
+            @update-cart="updateCart"
+            @stock-error="handleStockError"
+            @request-search="focusSearch"
+            @request-checkout="openCheckoutPanel"
+            @line-added="handleLineAdded"
+            @duplicate-error="handleDuplicateError"
+            @scan-not-found="handleScanNotFound"
+          />
+          <PosEmptyBrand
+            v-if="cartItems.length === 0"
+            :logo-url="systemConfig.logo_url || ''"
+            :company-name="systemConfig.company_name || ''"
+            :rif="systemConfig.rif || ''"
+            :address="systemConfig.address || ''"
+          />
+        </div>
         <PosGridFooter
           mode="detal"
           :item="selectedCartItem"
@@ -589,6 +598,7 @@ import { usePermissions } from "../composables/usePermissions";
 import { localeDateTime } from "../utils/date";
 import { playScanFeedback } from "../utils/scanFeedback";
 import PosCartTable from "./pos/PosCartTable.vue";
+import PosEmptyBrand from "./pos/PosEmptyBrand.vue";
 import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import { printOrPreviewOrderA4 } from "../utils/print/orderA4";

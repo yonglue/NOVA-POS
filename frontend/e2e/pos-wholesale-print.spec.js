@@ -194,6 +194,14 @@ test('Mayor Cotizar 生成报价单并清空当前批发单', async ({ page }) =
   await expect(view.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0, {
     timeout: 15_000,
   })
+
+  // 打印结果必须明确告知“这是报价，不是税票”，避免被误解为已开票。
+  const quoteDialog = page.getByRole('dialog')
+  await expect(
+    quoteDialog.getByText('No es una factura fiscal. No descuenta stock ni genera IVA.'),
+  ).toBeVisible({ timeout: 15_000 })
+  await quoteDialog.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+  await expect(quoteDialog).toHaveCount(0)
 })
 
 test('Mayor Cotizar 不选择客户也能生成报价', async ({ page, request }) => {

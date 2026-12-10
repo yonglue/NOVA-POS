@@ -34,6 +34,28 @@
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelCompanyName }}</label>
             <input v-model="settings.company_name" data-testid="system-company-name" type="text" :placeholder="$tv('Ej: Abastos El Sol, C.A.')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
+          <div class="md:col-span-6">
+            <label class="block text-xs font-bold text-muted mb-1.5">{{ $tv("Logo de la tienda") }}</label>
+            <div class="flex flex-wrap items-center gap-4 rounded-xl border border-line bg-surface-raised p-4">
+              <div class="flex h-20 w-40 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface">
+                <img v-if="settings.logo_url" :src="apiUrl(settings.logo_url)" :alt="$tv('Logo de la tienda')" class="h-full w-full object-contain p-2" />
+                <Building2 v-else :size="28" class="text-muted" />
+              </div>
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-semibold text-primary">{{ $tv("Se muestra en la pantalla de venta cuando el carrito está vacío.") }}</p>
+                <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ $tv("PNG, JPG o WebP · máximo 2 MB · se recomienda fondo transparente.") }}</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="uploadLogo" />
+                  <AppButton variant="secondary" size="sm" :loading="isUploadingLogo" @click="logoInput?.click()">
+                    {{ $tv("Subir logo") }}
+                  </AppButton>
+                  <AppButton v-if="settings.logo_url" variant="ghost" size="sm" @click="showLogoRemoveModal = true">
+                    {{ $tv("Eliminar logo") }}
+                  </AppButton>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelRif }}</label>
             <input v-model="settings.rif" type="text" placeholder="J-31234567-8" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
@@ -901,6 +923,7 @@
         </div>
 
         <FiscalBindingsCard />
+        <FiscalReportHistory class="mt-4" />
 
         <!-- 终端列表：与上方 Terminal fiscal 卡片同宽 -->
         <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-3" data-testid="terminal-list-card">
@@ -1195,6 +1218,17 @@
     <!-- ==================== 通用弹窗与提示 ==================== -->
     <ConfirmDialog
       write-action
+      :visible="showLogoRemoveModal"
+      :title="$tv('Eliminar logo')"
+      :message="$tv('El archivo del logo se borrará del servidor y la pantalla de venta volverá a mostrar el nombre de la tienda. Esta acción no se puede deshacer.')"
+      :cancel-text="t.common.cancel"
+      :confirm-text="$tv('Eliminar')"
+      @cancel="showLogoRemoveModal = false"
+      @confirm="executeRemoveLogo"
+    />
+
+    <ConfirmDialog
+      write-action
       :visible="showCleanupModal"
       :title="tExt.confirmCleanupTitle"
       :message="tExt.confirmCleanupMsg"
@@ -1305,6 +1339,7 @@ import ConfirmDialog from "./ConfirmDialog.vue";
 import UsersView from "./UsersView.vue";
 import DeviceManagerView from "./DeviceManagerView.vue";
 import FiscalBindingsCard from "./FiscalBindingsCard.vue";
+import FiscalReportHistory from "./FiscalReportHistory.vue";
 
 const props = defineProps({
   initialTab: { type: String, default: "" },
@@ -1422,10 +1457,14 @@ const settings = ref({
   phone: "",
   issuer_phone: "",
   email: "",
+  logo_url: "",
   purchase_price_alert_pct: 30,
   purchase_price_admin_pct: 50,
   fiscal_mode_enabled: true,
 });
+const logoInput = ref(null);
+const isUploadingLogo = ref(false);
+const showLogoRemoveModal = ref(false);
 const backupList = ref([]);
 const isBackingUp = ref(false);
 const showCleanupModal = ref(false);
@@ -2261,6 +2300,43 @@ const saveSettings = async () => {
       showToast(tExt.value.toastSettingsSaved, "success");
     } else showToast(tExt.value.toastSettingsFail, "error");
   } catch (e) { showToast(tExt.value.toastNetworkError, "error"); }
+};
+
+const uploadLogo = async (event) => {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) {
+    showToast(localize("El logo supera 2MB"), "error");
+    event.target.value = "";
+    return;
+  }
+  const form = new FormData();
+  form.append("file", file);
+  isUploadingLogo.value = true;
+  try {
+    const res = await apiFetch("/api/settings/logo", { method: "POST", body: form });
+    if (!res.ok) throw new Error(await readApiError(res));
+    const data = await res.json();
+    settings.value.logo_url = data.logo_url || "";
+    showToast(localize("Logo actualizado"), "success");
+  } catch (e) {
+    showToast(e.message || localize("No se pudo subir el logo"), "error");
+  } finally {
+    isUploadingLogo.value = false;
+    if (event?.target) event.target.value = "";
+  }
+};
+
+const executeRemoveLogo = async () => {
+  showLogoRemoveModal.value = false;
+  try {
+    const res = await apiFetch("/api/settings/logo", { method: "DELETE" });
+    if (!res.ok) throw new Error(await readApiError(res));
+    settings.value.logo_url = "";
+    showToast(localize("Logo eliminado"), "success");
+  } catch (e) {
+    showToast(e.message || localize("No se pudo eliminar el logo"), "error");
+  }
 };
 
 const saveRate = async () => {

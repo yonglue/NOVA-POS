@@ -55,7 +55,6 @@
 
     <InventoryHistoryView
       v-else-if="activeSection === 'history' && canViewParts"
-      @open-tx-modal="openIndividualMovement"
     />
 
     <TransactionsView
@@ -127,7 +126,7 @@ const inventoryTabs = computed(() => {
   const items = [];
   if (canViewParts) {
     items.push({ value: 'products', label: localize('Productos'), testId: 'product-inventory-tab-products' });
-    items.push({ value: 'ledger', label: localize('Entradas y salidas'), testId: 'product-inventory-tab-ledger' });
+    items.push({ value: 'ledger', label: localize('Cargar y descargar'), testId: 'product-inventory-tab-ledger' });
   }
   if (canManageAudit) {
     items.push({ value: 'audit', label: localize('Conteo físico'), testId: 'product-inventory-tab-audit' });
@@ -135,11 +134,11 @@ const inventoryTabs = computed(() => {
   if (!FEATURES.unifiedInventoryHistory && canViewTransactions) {
     items.push({ value: 'transactions', label: localize('Movimientos de inventario'), testId: 'nav-transactions' });
   }
-  if (canViewParts) {
-    items.push({ value: 'history', label: localize('Historial de inventario'), testId: 'product-inventory-tab-history' });
-  }
   if (canManageInventory) {
     items.push({ value: 'price-adjust', label: localize('Ajustes de Precios'), testId: 'product-inventory-tab-price-adjust' });
+  }
+  if (canViewParts) {
+    items.push({ value: 'history', label: localize('Movimientos'), testId: 'product-inventory-tab-history' });
   }
   if (canViewParts || canManageInventory) {
     items.push({ value: 'configuracion', label: localize('Configuración'), testId: 'product-inventory-tab-configuracion' });

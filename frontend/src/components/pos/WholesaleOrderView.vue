@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import PosCartTable from './PosCartTable.vue';
+import PosEmptyBrand from './PosEmptyBrand.vue';
 import PosScanBar from './PosScanBar.vue';
 import PosHeader from './PosHeader.vue';
 import PosGridFooter from './PosGridFooter.vue';
@@ -10,6 +11,8 @@ import PosRecallModal from './PosRecallModal.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import PosMoneyInput from './PosMoneyInput.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
+import BaseModal from '../ui/BaseModal.vue';
+import AppButton from '../ui/AppButton.vue';
 import { Banknote, CreditCard, Fingerprint, Smartphone, Wallet, X } from 'lucide-vue-next';
 import { apiFetch, readApiError } from '../../utils/api';
 import { normalizeTier, pickPrice } from '../../utils/pricing';
@@ -867,6 +870,9 @@ const handlePriceApproval = ({ pin, reason }) => {
 /* ───────── 提交 ───────── */
 const submitting = ref(false);
 const isGeneratingQuote = ref(false);
+const quoteResultVisible = ref(false);
+const quoteResult = ref(null);
+const quoteReprinting = ref(false);
 const notify = (msg) => toastNotify(msg, 'error');
 
 // 报价是付款前的动作：只生成快照并打印 A4，不扣库存、不产生订单/应收。
@@ -930,12 +936,19 @@ const generateQuotation = async () => {
       throw new Error(localize('No se pudo identificar la cotización generada.'));
     }
 
-    await printOrPreviewOrderA4(recordId, {
-      win: pdfWindow,
-      source: 'quotation',
-      filename: `Cotizacion_${quotation.quotation_no || recordId}.pdf`,
-      printViaAgent: pdfPrinterReady.value ? printPdfViaAgent : null,
-    });
+    let printHandled = false;
+    let printError = '';
+    try {
+      printHandled = await printOrPreviewOrderA4(recordId, {
+        win: pdfWindow,
+        source: 'quotation',
+        filename: `Cotizacion_${quotation.quotation_no || recordId}.pdf`,
+        printViaAgent: pdfPrinterReady.value ? printPdfViaAgent : null,
+      });
+    } catch (printErr) {
+      if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
+      printError = printErr?.message || localize('No se pudo imprimir el PDF.');
+    }
     pdfWindow = null;
 
     cartItems.value = [];
@@ -943,7 +956,17 @@ const generateQuotation = async () => {
     pendingQuoteId.value = null;
     resetPayment();
     emit('refresh');
-    toastNotify(`${localize('Cotización generada')}: ${quotation.quotation_no}`, 'success');
+    quoteResult.value = {
+      id: recordId,
+      no: quotation.quotation_no || String(recordId),
+      state: printError ? 'error' : (printHandled ? 'ready' : 'downloaded'),
+      message: printError
+        ? `${localize('La cotización se guardó, pero el PDF no se pudo imprimir.')} ${printError}`
+        : (printHandled
+          ? localize('PDF abierto o enviado a la impresora.')
+          : localize('PDF descargado')),
+    };
+    quoteResultVisible.value = true;
   } catch (err) {
     if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
     // 报价单已经落库时也清空，避免用户重试生成重复报价。
@@ -953,14 +976,47 @@ const generateQuotation = async () => {
       pendingQuoteId.value = null;
       resetPayment();
       emit('refresh');
-      notify(
-        `${localize('Cotización generada')}: ${quotation.quotation_no}. ${localize('No se pudo imprimir el PDF.')}`,
-      );
+      quoteResult.value = {
+        id: Number(quotation.quotation_id),
+        no: quotation.quotation_no || String(quotation.quotation_id),
+        state: 'error',
+        message: `${localize('La cotización se guardó, pero el PDF no se pudo imprimir.')} ${err?.message || ''}`.trim(),
+      };
+      quoteResultVisible.value = true;
     } else {
       notify(err?.message || localize('No se pudo generar la cotización.'));
     }
   } finally {
     isGeneratingQuote.value = false;
+  }
+};
+
+const reprintQuote = async () => {
+  const quote = quoteResult.value;
+  if (!quote?.id || quoteReprinting.value) return;
+  quoteReprinting.value = true;
+  let pdfWindow = null;
+  if (!isDesktopShell() && !pdfPrinterReady.value) {
+    pdfWindow = window.open('about:blank', '_blank');
+  }
+  try {
+    const handled = await printOrPreviewOrderA4(quote.id, {
+      win: pdfWindow,
+      source: 'quotation',
+      filename: `Cotizacion_${quote.no || quote.id}.pdf`,
+      printViaAgent: pdfPrinterReady.value ? printPdfViaAgent : null,
+    });
+    quote.state = handled ? 'ready' : 'downloaded';
+    quote.message = handled
+      ? localize('PDF abierto o enviado a la impresora.')
+      : localize('PDF descargado');
+  } catch (err) {
+    if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
+    quote.state = 'error';
+    quote.message = `${localize('No se pudo imprimir el PDF.')} ${err?.message || ''}`.trim();
+  } finally {
+    pdfWindow = null;
+    quoteReprinting.value = false;
   }
 };
 
@@ -1252,22 +1308,31 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         @adjust-qty="adjustSelectedQty"
       />
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
-        <PosCartTable
-          ref="cartTableRef"
-          :bcvRate="payRate"
-          :cartItems="cartItems"
-          :partsList="partsList"
-          :clientType="clientPriceTier"
-          :force-wholesale="true"
-          :selectedCartIndex="selectedIndex"
-          :showDiscount="true"
-          @update-cart="handleUpdateCart"
-          @select-item="selectWholesaleItem"
-          @stock-error="handleStockError"
-          @request-search="focusSearch"
-          @request-checkout="submit"
-          @duplicate-error="notify"
-        />
+        <div class="relative flex flex-1 min-h-0 flex-col">
+          <PosCartTable
+            ref="cartTableRef"
+            :bcvRate="payRate"
+            :cartItems="cartItems"
+            :partsList="partsList"
+            :clientType="clientPriceTier"
+            :force-wholesale="true"
+            :selectedCartIndex="selectedIndex"
+            :showDiscount="true"
+            @update-cart="handleUpdateCart"
+            @select-item="selectWholesaleItem"
+            @stock-error="handleStockError"
+            @request-search="focusSearch"
+            @request-checkout="submit"
+            @duplicate-error="notify"
+          />
+          <PosEmptyBrand
+            v-if="cartItems.length === 0"
+            :logo-url="systemConfig.logo_url || ''"
+            :company-name="systemConfig.company_name || ''"
+            :rif="systemConfig.rif || ''"
+            :address="systemConfig.address || ''"
+          />
+        </div>
         <PosGridFooter
           mode="mayor"
           :item="selectedItem"
@@ -1563,6 +1628,38 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     >
       {{ toastText }}
     </div>
+
+    <BaseModal
+      v-model:visible="quoteResultVisible"
+      :title="$tv('Cotización generada')"
+      size="sm"
+    >
+      <div v-if="quoteResult" class="space-y-3">
+        <div class="rounded-xl border border-line bg-surface-raised p-4">
+          <p class="text-xs font-black uppercase tracking-wide text-muted">{{ $tv('Cotización') }}</p>
+          <p class="mt-1 font-mono text-2xl font-black text-accent">{{ quoteResult.no }}</p>
+          <p class="mt-2 text-xs font-bold leading-relaxed text-warning">
+            {{ $tv('No es una factura fiscal. No descuenta stock ni genera IVA.') }}
+          </p>
+        </div>
+        <p
+          class="rounded-lg px-3 py-2 text-xs font-semibold leading-relaxed"
+          :class="quoteResult.state === 'error' ? 'border border-danger/30 bg-danger/10 text-danger' : 'border border-line bg-surface text-secondary'"
+        >
+          {{ quoteResult.message }}
+        </p>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="quoteResultVisible = false">
+            {{ $tv('Cerrar') }}
+          </AppButton>
+          <AppButton variant="primary" size="md" :loading="quoteReprinting" @click="reprintQuote">
+            {{ $tv('Imprimir de nuevo') }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
 
     <PosPriceApprovalModal
       :visible="priceApprovalVisible"

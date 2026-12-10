@@ -1,4 +1,4 @@
-<!-- 单笔出入库：自由加减入口归到 Entradas y salidas > Individual -->
+<!-- 单笔出入库：自由加减入口归到 Cargar y descargar > Individual -->
 <template>
   <section class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">

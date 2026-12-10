@@ -264,7 +264,7 @@ Si su instalación tiene una máquina fiscal, el menú `Facturación` emite **fa
 4. Al cobrar, pulse **«Facturar»**. La factura sale por la máquina fiscal.
 5. Si necesita pausar una venta, use **F8** o el botón **`Pendientes`**. Es la misma bolsa de ventas pendientes que usa `Detal`: puede recuperarla desde cualquiera de las dos cajas. No existe una cola separada de `Pendientes de facturar`.
 6. Si la emisión falla, **no repita la venta ni emita otra factura a mano**: conserve el número de pedido y el mensaje de error y avise al proveedor.
-7. `Facturas emitidas` muestra el historial de facturas con búsqueda y filtro por fecha. Los reportes fiscales ya no están dentro de `Facturas`: pulse **`Cierre Z`** arriba (abre **`Cierre de caja`**) y entre a la pestaña **`Fiscal`**. `Reporte X` es una lectura del día y se puede repetir; `Reporte Z` cierra el día fiscal, **requiere contraseña de administrador y no se puede deshacer**. Hágalo al final del día.
+7. `Facturas emitidas` muestra el historial de facturas con búsqueda y filtro por fecha. Los reportes fiscales ya no están dentro de `Facturas`: pulse **`Cierre Z`** arriba (abre **`Cierre de caja`**) y entre a la pestaña **`Fiscal`**. Allí verá el último Z; el historial completo X/Z está en **`Sistema → Terminal Fiscal`**. `Reporte X` es una lectura del día y se puede repetir; `Reporte Z` cierra el día fiscal, **requiere contraseña de administrador y no se puede deshacer**. Hágalo al final del día.
 
 Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame al proveedor con el número de pedido y el mensaje de error.
 
@@ -275,7 +275,7 @@ Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame a
 - 赊账单有余额时 `Facturar` 不可用，先收款。
 - 顶部 `TERMINAL LISTO` 才能开真票；`SIN TERMINAL FISCAL` / `MODO PRUEBA` 不要开真票，找交付方。
 - 收款时点 `Facturar`，税控发票由税控机打印；需要挂起销售时按 F8 或点 `Pendientes`，与 `Detal` 共用同一个挂单池，可以从任一收银台取回。
-- `Facturas emitidas` 是发票历史，支持搜索和日期筛选。税控报表已从这里移出：点顶栏 **`Cierre Z`** 打开 **`Cierre de caja`**，再进 **`Fiscal`** 页签。`Reporte X` 可反复打，`Reporte Z` 是日结，需管理员密码且不可撤销，放在一天最后做。
+- `Facturas emitidas` 是发票历史，支持搜索和日期筛选。税控报表已从这里移出：点顶栏 **`Cierre Z`** 打开 **`Cierre de caja`**，再进 **`Fiscal`** 页签；那里只看最近一次 Z，完整 X/Z 历史在 **`Sistema → Terminal Fiscal`**。`Reporte X` 可反复打，`Reporte Z` 是日结，需管理员密码且不可撤销，放在一天最后做。
 - 税控异常不要删单、不要改库；带上订单号和错误信息找交付方。
 
 ---
@@ -306,9 +306,9 @@ Después de guardar puede imprimir la etiqueta del producto. Si va a importar pr
 - 初始库存只能在新建时填，系统会记一笔入库流水。保存后可打印价签。
 - CSV 导入时 `IVA (%)` 列填 `16` / `8` / `0`，不要填 `0.16`。
 
-### 5.2 Entradas y salidas
+### 5.2 Cargar y descargar
 
-En `Movimientos` pulse **«Registrar Movimiento»**:
+En `Cargar y descargar` pulse **«Registrar Movimiento»**:
 
 - Elija entrada o salida
 - Busque o escanee productos (varias líneas a la vez)
@@ -319,7 +319,7 @@ Una salida **no puede superar la existencia actual**: el sistema la bloquea.
 
 ### 中文对照
 
-- `Movimientos` → `Registrar Movimiento`，可多行，填数量/单位/单价/原因，提交生成批次号，库存和流水同时更新。
+- `Cargar y descargar` → `Registrar Movimiento`，可多行，填数量/单位/单价/原因，提交生成批次号，库存和流水同时更新。
 - 出库超过现有库存会被直接拦截。
 
 ### 5.3 Toma física
@@ -633,7 +633,7 @@ Recomendación: al cajero **no** dé permisos de costos, ganancias ni gestión d
 
 | Pestaña | Contenido |
 |---|---|
-| `Empresa` | Nombre, RIF, teléfono, dirección y umbral de alerta de costo anormal (no autoriza devoluciones) |
+| `Empresa` | Nombre, RIF, teléfono, dirección, logo de la tienda y umbral de alerta de costo anormal (no autoriza devoluciones) |
 | `Tasas BCV` | Tasa del día: manual o descarga en línea |
 | `Usuarios` | Cuentas, roles y permisos |
 | `Respaldos` | Respaldo inmediato, descarga, restauración y limpieza |
