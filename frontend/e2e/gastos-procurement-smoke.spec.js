@@ -102,6 +102,76 @@ test('compra: detalle abre como modal centrado y cierra con ESC', async ({ page 
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
+test('proveedor: detalle, edición y aviso de cambios sin guardar', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+
+  await login(page);
+  await page.click('[data-testid="nav-procurement"]');
+  await page.getByRole('tab', { name: 'Proveedores' }).click();
+
+  const row = page.locator('tbody tr').filter({ hasText: 'E2E Proveedor Reportes' }).first();
+  await expect(row).toBeVisible();
+  await row.getByText('E2E Proveedor Reportes').click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('E2E Proveedor Reportes').first()).toBeVisible();
+  await expect(dialog.locator('footer').getByRole('button', { name: 'Cerrar' })).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Editar' }).click();
+  await expect(dialog.getByRole('heading', { name: /editar proveedor/i })).toBeVisible();
+  await dialog.locator('input').first().fill('E2E Proveedor Reportes Editado');
+  await page.keyboard.press('Escape');
+
+  await expect(page.getByRole('heading', { name: 'Cambios sin guardar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Salir sin guardar' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('proveedor: alta cierra el modal sin pedir descartar cambios', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+
+  await login(page);
+  await page.click('[data-testid="nav-procurement"]');
+  await page.getByRole('tab', { name: 'Proveedores' }).click();
+  await page.getByRole('button', { name: 'Nuevo Proveedor' }).click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: /nuevo proveedor/i })).toBeVisible();
+  await dialog.locator('input').first().fill('E2E Proveedor Alta Modal');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('E2E Proveedor Alta Modal').first()).toBeVisible();
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('proveedor: pago abre en modal y cancelar vuelve al detalle', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+
+  await login(page);
+  await page.click('[data-testid="nav-procurement"]');
+  await page.getByRole('tab', { name: 'Proveedores' }).click();
+
+  const row = page.locator('tbody tr').filter({ hasText: 'E2E Proveedor Reportes' }).first();
+  await row.getByText('E2E Proveedor Reportes').click();
+
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('footer').getByRole('button', { name: 'Pagar' }).click();
+  await expect(dialog.getByRole('heading', { name: /pago a proveedor/i })).toBeVisible();
+  await expect(dialog.getByText('E2E-PO-001')).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(dialog.getByRole('heading', { name: 'E2E Proveedor Reportes' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
 test('proveedores: resumen de deuda y filtro', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (err) => errors.push(String(err)));

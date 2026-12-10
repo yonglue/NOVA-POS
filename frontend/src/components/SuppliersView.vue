@@ -85,7 +85,7 @@
             size="md"
             :icon="Plus"
             write-action
-            @click="openDetailDrawer(null)"
+            @click="openDetailModal(null)"
           >{{ tExt.addBtn }}</AppButton>
         </div>
     </div>
@@ -127,7 +127,7 @@
         row-key="id"
         :empty-text="tExt.emptyData"
         :is-row-active="isSupplierActive"
-        @row-click="openDetailDrawer"
+        @row-click="openDetailModal"
       >
         <template #cell-contact_person="{ row }">
           <span class="text-secondary">{{ row.contact_person || "-" }}</span>
@@ -172,14 +172,14 @@
               icon="Banknote"
               color="emerald"
               :tooltip="tExt.payBtn"
-              @click.stop="openDrawerPayMode(row)"
+              @click.stop="openPayModal(row)"
             />
             <ActionButton
               v-if="hasPermission('procurement:suppliers')"
               icon="Pencil"
               color="blue"
               :tooltip="t.common.edit"
-              @click.stop="openDrawerEditMode(row)"
+              @click.stop="openEditModal(row)"
             />
             <ActionButton
               v-if="hasPermission('procurement:suppliers')"
@@ -204,22 +204,19 @@
       </div>
     </div>
 
-    <!-- 通用右侧 Drawer -->
-    <SideDrawer
-      :overlay="false"
-      :visible="detailDrawerVisible"
-      :title="drawerTitle"
-      :icon="drawerMode === 'read' ? 'Empresa' : drawerMode === 'edit' ? 'Edit3' : 'DollarSign'"
-      @close="closeDrawer"
+    <!-- 供应商详情 / 编辑 / 付款弹窗 -->
+    <BaseModal
+      :visible="detailModalVisible"
+      :title="modalTitle"
+      size="xl"
+      body-class="p-0"
+      panel-class="max-h-[96vh]"
+      @close="closeModal"
     >
-      <!-- 只读态：头部操作 -->
-      <template #header-actions>
-      </template>
-
       <!-- 内容区 -->
-      <div class="p-6 pb-24 relative">
+      <div class="relative p-5">
         <!-- 只读态 -->
-        <div v-if="drawerMode === 'read'" class="space-y-5">
+        <div v-if="modalMode === 'read'" class="space-y-5">
           <div
             v-if="canViewSupplierDebt && currentSupplier?.id"
             class="bg-danger/10 p-4 rounded-xl border border-danger space-y-1"
@@ -334,7 +331,7 @@
         </div>
 
         <!-- 新增/编辑态 -->
-        <div v-else-if="drawerMode === 'edit'" class="space-y-4">
+        <div v-else-if="modalMode === 'edit'" class="space-y-4">
           <BaseInput
             v-model="formData.name"
             :label="tExt.colName + ' *'"
@@ -365,7 +362,7 @@
         </div>
 
         <!-- 付款态 -->
-        <div v-else-if="drawerMode === 'pay'" class="space-y-4">
+        <div v-else-if="modalMode === 'pay'" class="space-y-4">
           <div class="bg-danger/10 p-3 rounded-xl border border-danger">
             <div class="text-xs text-danger font-bold">{{ tExt.colDebt }}:</div>
             <div class="text-lg font-black text-danger font-mono">
@@ -460,7 +457,7 @@
                 <div class="min-w-0">
                   <div class="font-bold text-primary">{{ po.po_no }}</div>
                   <div class="text-muted">
-                    {{ tExt.dueDate }}: {{ po.due_date || "-" }}
+                    {{ tExt.dueDate }}: {{ po.due_date ? localeDate(po.due_date) : "-" }}
                   </div>
                 </div>
                 <div class="font-mono font-bold text-danger">
@@ -481,7 +478,7 @@
                 <div class="min-w-0">
                   <div class="font-bold text-primary text-xs">{{ po.po_no }}</div>
                   <div class="text-muted text-[11px]">
-                    {{ tExt.dueDate }}: {{ po.due_date || "-" }} · {{ tExt.unpaid }}:
+                    {{ tExt.dueDate }}: {{ po.due_date ? localeDate(po.due_date) : "-" }} · {{ tExt.unpaid }}:
                     {{ formatMoney(po.unpaid_usd) }}
                   </div>
                 </div>
@@ -502,46 +499,46 @@
 
       <!-- 底部操作区 -->
       <template #footer>
-        <!-- Read 模式：展示「付款登记」快捷按钮 -->
-        <div
-          v-if="drawerMode === 'read' && canViewSupplierDebt && currentSupplier?.id && hasPermission('procurement:pay') && (currentSupplier?.debt_usd || 0) > 0"
-          class="flex items-center justify-end gap-3"
-        >
-          <AppButton
-            variant="ghost"
-            size="md"
-            class="text-success bg-success/10 ring-1 ring-success/25 hover:bg-success/15"
-            write-action
-            @click="switchToPay"
-          >{{ tExt.payBtn }}</AppButton>
-        </div>
-        <!-- Edit/Pay 模式：取消/保存 -->
-        <div
-          v-if="drawerMode !== 'read'"
-          class="flex items-center justify-end gap-3"
-        >
-          <AppButton variant="secondary" size="md" @click="switchToRead">{{ t.common.cancel }}</AppButton>
-          <AppButton
-            v-if="drawerMode === 'edit'"
-            variant="primary"
-            size="md"
-            write-action
-            :loading="isSubmitting"
-            @click="saveSupplier"
-          >{{ isSubmitting ? tExt.saving : t.common.save }}</AppButton>
-          <AppButton
-            v-if="drawerMode === 'pay'"
-            variant="success"
-            size="md"
-            write-action
-            :loading="isSubmittingPay"
-            @click="submitPay"
-          >{{ isSubmittingPay ? tExt.processing : tExt.confirmPay }}</AppButton>
+        <div class="flex w-full flex-wrap items-center justify-end gap-3">
+          <template v-if="modalMode === 'read'">
+            <AppButton variant="secondary" size="md" @click="closeModal()">{{ $tv("Cerrar") }}</AppButton>
+            <AppButton
+              v-if="currentSupplier?.id && hasPermission('procurement:suppliers')"
+              variant="secondary"
+              size="md"
+              @click="switchToEdit"
+            >{{ t.common.edit }}</AppButton>
+            <AppButton
+              v-if="canViewSupplierDebt && currentSupplier?.id && hasPermission('procurement:pay') && (currentSupplier?.debt_usd || 0) > 0"
+              variant="ghost"
+              size="md"
+              class="text-success bg-success/10 ring-1 ring-success/25 hover:bg-success/15"
+              write-action
+              @click="switchToPay"
+            >{{ tExt.payBtn }}</AppButton>
+          </template>
+          <template v-else>
+            <AppButton variant="secondary" size="md" @click="cancelEditOrPay">{{ t.common.cancel }}</AppButton>
+            <AppButton
+              v-if="modalMode === 'edit'"
+              variant="primary"
+              size="md"
+              write-action
+              :loading="isSubmitting"
+              @click="saveSupplier"
+            >{{ isSubmitting ? tExt.saving : t.common.save }}</AppButton>
+            <AppButton
+              v-if="modalMode === 'pay'"
+              variant="success"
+              size="md"
+              write-action
+              :loading="isSubmittingPay"
+              @click="submitPay"
+            >{{ isSubmittingPay ? tExt.processing : tExt.confirmPay }}</AppButton>
+          </template>
         </div>
       </template>
-
-      
-    </SideDrawer>
+    </BaseModal>
 
     <!-- 未付单据明细 Modal -->
     <SupplierUnpaidDocsModal
@@ -618,7 +615,7 @@ import BasePagination from "./ui/BasePagination.vue";
 import { formatMoney } from "../utils/money";
 
 import { usePermissions } from "../composables/usePermissions";
-import { ref, computed, onMounted, watch, onUnmounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import {
   Search,
   AlertTriangle,
@@ -640,7 +637,7 @@ import { useInventory } from "../composables/useInventory";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { localeDate } from "../utils/date";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import SideDrawer from "./SideDrawer.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import BulkImportDrawer from "./BulkImportDrawer.vue";
 import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
 import PaymentSuccessModal from "./PaymentSuccessModal.vue";
@@ -766,7 +763,7 @@ const pageSize = 10;
 const currentPage = ref(1);
 const jumpPageInput = ref(1);
 
-const detailDrawerVisible = ref(false);
+const detailModalVisible = ref(false);
 
 // === 未付单据 Modal ===
 const agingAsOf = ref(new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
@@ -809,7 +806,7 @@ const openUnpaidDocs = async (supplier) => {
     unpaidDocsLoading.value = false;
   }
 };
-const drawerMode = ref("read");
+const modalMode = ref("read");
 const currentSupplier = ref(null);
 
 // ---- 列表表格列定义（BaseTable） ----
@@ -852,11 +849,21 @@ const supplierColumns = computed(() => [
 ]);
 
 const isSupplierActive = (row) =>
-  detailDrawerVisible.value && currentSupplier.value?.id === row.id;
+  detailModalVisible.value && currentSupplier.value?.id === row.id;
 const isSubmitting = ref(false);
 const isSubmittingPay = ref(false);
 
 const formData = ref({ name: "", contact_person: "", phone: "", rif_or_cedula: "", address: "" });
+const formSnapshot = ref("");
+const paySnapshot = ref("");
+const manualSnapshot = ref("");
+const markFormClean = () => {
+  formSnapshot.value = JSON.stringify(formData.value);
+};
+const markPayClean = () => {
+  paySnapshot.value = JSON.stringify(payForm.value);
+  manualSnapshot.value = JSON.stringify(manualAllocations.value);
+};
 const payForm = ref({
   amount_paid: 0,
   payment_method: "Cash_USD",
@@ -900,12 +907,10 @@ const manualAllocatedTotal = computed(() =>
 const isSingleDeleteVisible = ref(false);
 const deleteTarget = ref(null);
 
-const drawerTitle = computed(() => {
-  if (drawerMode.value === "read")
-    return currentSupplier.value?.id
-      ? tExt.value.editTitle
-      : tExt.value.addTitle;
-  if (drawerMode.value === "edit")
+const modalTitle = computed(() => {
+  if (modalMode.value === "read")
+    return currentSupplier.value?.name || tExt.value.colName;
+  if (modalMode.value === "edit")
     return currentSupplier.value?.id
       ? tExt.value.editTitle
       : tExt.value.addTitle;
@@ -989,7 +994,7 @@ const saveSupplier = async () => {
         } catch (_) {}
         switchToRead();
       } else {
-        closeDrawer();
+        closeModal(true);
       }
     } else {
       let errMsg = localize("Error al guardar");
@@ -1097,7 +1102,7 @@ const executeSingleDelete = async () => {
     if (res.ok) {
       showToast("" + tExt.value.toastDeleted);
       fetchSuppliers();
-      if (currentSupplier.value?.id === deleteTarget.value.id) closeDrawer();
+      if (currentSupplier.value?.id === deleteTarget.value.id) closeModal(true);
     } else if (res.status !== 403) {
       showToast(`${t.common.error}: ${await readApiError(res)}`);
     }
@@ -1109,29 +1114,26 @@ const executeSingleDelete = async () => {
   }
 };
 
-// ================= Drawer 逻辑 =================
+// ================= 弹窗状态逻辑 =================
 
-const openDrawerEditMode = (sup) => {
+const openEditModal = (sup) => {
   currentSupplier.value = { ...sup };
   formData.value = { ...sup };
-  drawerMode.value = "edit";
-  detailDrawerVisible.value = true;
+  modalMode.value = "edit";
+  detailModalVisible.value = true;
+  markFormClean();
 };
 
-const openDrawerPayMode = (sup) => {
+const openPayModal = (sup) => {
   currentSupplier.value = { ...sup };
-  payForm.value = {
-    amount_paid: sup.debt_usd,
-    payment_method: "Cash_USD",
-    reference_no: "",
-  };
-  drawerMode.value = "pay";
-  detailDrawerVisible.value = true;
+  switchToPay();
+  detailModalVisible.value = true;
 };
 
 const switchToEdit = () => {
   formData.value = { ...currentSupplier.value };
-  drawerMode.value = "edit";
+  modalMode.value = "edit";
+  markFormClean();
 };
 
 const downloadStatement = async (supplier) => {
@@ -1199,7 +1201,8 @@ const switchToPay = () => {
         : Date.now().toString(36),
   };
   manualAllocations.value = {};
-  drawerMode.value = "pay";
+  modalMode.value = "pay";
+  markPayClean();
   loadOpenOrders();
 };
 
@@ -1245,7 +1248,7 @@ const uploadProof = async (event) => {
 };
 
 const switchToRead = () => {
-  drawerMode.value = "read";
+  modalMode.value = "read";
 };
 
 const confirmBatchDelete = async () => {
@@ -1334,7 +1337,7 @@ const submitPay = async () => {
       paySuccessVisible.value = true;
       if (currentSupplier.value)
         currentSupplier.value.debt_usd = data.remaining_debt || 0;
-      drawerMode.value = "read";
+      modalMode.value = "read";
       fetchSuppliers();
       loadPaymentHistory();
     } else if (res.status !== 403) {
@@ -1352,48 +1355,59 @@ onMounted(() => {
   fetchAgingRows();
 });
 
-const isDirty = ref(false);
+const isDirty = computed(() => {
+  if (!detailModalVisible.value) return false;
+  if (modalMode.value === "edit")
+    return JSON.stringify(formData.value) !== formSnapshot.value;
+  if (modalMode.value === "pay")
+    return (
+      JSON.stringify(payForm.value) !== paySnapshot.value ||
+      JSON.stringify(manualAllocations.value) !== manualSnapshot.value
+    );
+  return false;
+});
 const pendingAction = ref(null);
 const unsavedModalVisible = ref(false);
 
-const openDetailDrawer = (sup, force = false) => {
-  if (!force && detailDrawerVisible.value && isDirty.value) {
-    pendingAction.value = () => openDetailDrawer(sup, true);
+const openDetailModal = (sup, force = false) => {
+  if (!force && detailModalVisible.value && isDirty.value) {
+    pendingAction.value = () => openDetailModal(sup, true);
     unsavedModalVisible.value = true;
     return;
   }
-  isDirty.value = false;
   if (sup) {
     currentSupplier.value = { ...sup };
-    drawerMode.value = "read";
+    modalMode.value = "read";
     loadPaymentHistory();
   } else {
     paymentHistory.value = null;
     currentSupplier.value = {};
     formData.value = { name: "", contact_person: "", phone: "", rif_or_cedula: "", address: "" };
-    drawerMode.value = "edit";
+    modalMode.value = "edit";
+    markFormClean();
   }
-  detailDrawerVisible.value = true;
+  detailModalVisible.value = true;
 };
 
-const cancelEditOrCreate = () => {
-  if (!currentSupplier.value?.id) {
-    closeDrawer();
+const cancelEditOrPay = () => {
+  if (modalMode.value === "edit" && !currentSupplier.value?.id) {
+    closeModal(true);
   } else {
-    drawerMode.value = "read";
-    isDirty.value = false;
+    switchToRead();
   }
 };
 
-const closeDrawer = (force = false) => {
-  if (!force && detailDrawerVisible.value && isDirty.value) {
-    pendingAction.value = () => closeDrawer(true);
+const closeModal = (force = false) => {
+  if (!force && detailModalVisible.value && isDirty.value) {
+    pendingAction.value = () => closeModal(true);
     unsavedModalVisible.value = true;
     return;
   }
-  detailDrawerVisible.value = false;
-  drawerMode.value = "read";
-  isDirty.value = false;
+  detailModalVisible.value = false;
+  modalMode.value = "read";
+  formSnapshot.value = "";
+  paySnapshot.value = "";
+  manualSnapshot.value = "";
 };
 
 const executePendingAction = () => {
@@ -1403,31 +1417,4 @@ const executePendingAction = () => {
     pendingAction.value = null;
   }
 };
-
-const handleDocumentClick = (e) => {
-  if (!detailDrawerVisible.value) return;
-  if (e.target.closest("#side-drawer-panel")) return;
-  if (
-    e.target.closest("tr") ||
-    e.target.closest("button") ||
-    e.target.closest("input") ||
-    e.target.closest("select")
-  )
-    return;
-  closeDrawer();
-};
-
-const handleKeydown = (e) => {
-  if (e.key === "Escape" && detailDrawerVisible.value) closeDrawer();
-};
-
-onMounted(() => {
-  document.addEventListener("mousedown", handleDocumentClick);
-  window.addEventListener("keydown", handleKeydown);
-});
-
-onUnmounted(() => {
-  document.removeEventListener("mousedown", handleDocumentClick);
-  window.removeEventListener("keydown", handleKeydown);
-});
 </script>
