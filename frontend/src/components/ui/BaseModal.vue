@@ -12,6 +12,9 @@ const props = defineProps({
   bodyClass: { type: String, default: "p-6" }, // 内容区默认内边距，页面可覆盖
   panelClass: { type: String, default: "" }, // 面板额外类（宽度/结构例外时用）
   headerClass: { type: String, default: "" }, // 头部额外背景/颜色（如成功态 bg-success/10）
+  hideHeader: { type: Boolean, default: false }, // 面板自带头部时隐藏统一头部，仅保留无障碍标题
+  autoFocus: { type: Boolean, default: true }, // 面板自行管理初始焦点时关闭
+  escapeCloses: { type: Boolean, default: true }, // 面板自行接管 ESC 时关闭 Reka 默认关闭
 });
 const emit = defineEmits(["update:visible", "close"]);
 
@@ -38,6 +41,9 @@ function setOpen(v) {
     :body-class="bodyClass"
     :panel-class="panelClass"
     :header-class="headerClass"
+    :hide-header="hideHeader"
+    :auto-focus="autoFocus"
+    :escape-closes="escapeCloses"
     @update:visible="setOpen"
   >
     <template v-if="$slots.header" #header>

@@ -1,8 +1,10 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
-import { Printer, X, Tag, FileText, Rows3, Minus, Plus } from "lucide-vue-next";
+import { Printer, Tag, FileText, Rows3, Minus, Plus } from "lucide-vue-next";
 import JsBarcode from "jsbarcode";
+import { DialogTitle } from "reka-ui";
 import AppButton from "../ui/AppButton.vue";
+import BaseModal from "../ui/BaseModal.vue";
 import BarcodeSvg from "../ui/BarcodeSvg.vue";
 import { formatMoney, formatBs, formatNumber } from "../../utils/money";
 import { isValidEan13 } from "../../utils/barcode";
@@ -127,8 +129,8 @@ const close = () => {
   visible.value = false;
 };
 
-// 标签弹窗是 Teleport 的独立层，不在 BaseModal 的 Reka 栈里。
-// 捕获阶段先处理 Esc，确保只关闭最上层标签，不会把下面的商品详情一起关掉。
+// 标签弹窗和商品详情是两个并列的 Reka DialogRoot，默认都会响应 ESC。
+// 在捕获阶段只关标签并阻断事件，避免把下面的商品详情一起关掉。
 const onEscape = (event) => {
   if (!visible.value || event.key !== "Escape") return;
   event.preventDefault();
@@ -464,25 +466,28 @@ defineExpose({ open, close });
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      v-if="visible"
-      class="pointer-events-auto fixed inset-0 z-[9999] erp-modal-overlay flex items-center justify-center p-3 sm:p-6"
-      @click.self="close"
-    >
-      <div class="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
-        <div class="flex shrink-0 items-center justify-between border-b border-line bg-surface-raised/50 px-5 py-3">
-          <div class="flex items-center gap-3">
-            <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/10 text-accent"><Tag :size="18" /></span>
-            <div>
-              <h3 class="font-bold text-primary">{{ $tv("Etiquetas de precio") }}</h3>
-              <p class="text-[11px] font-medium text-muted">{{ $tv("Elija el formato y el precio antes de imprimir.") }}</p>
-            </div>
-          </div>
-          <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="close" />
+  <BaseModal
+    :visible="visible"
+    :title="$tv('Etiquetas de precio')"
+    size="2xl"
+    :escape-closes="false"
+    header-class="!px-5 !py-3 bg-surface-raised/50"
+    body-class="p-0 overflow-hidden"
+    panel-class="max-h-[94vh]"
+    @close="close"
+  >
+    <template #header>
+      <div class="flex items-center gap-3">
+        <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/10 text-accent"><Tag :size="18" /></span>
+        <div>
+          <DialogTitle as="h3" class="font-bold text-primary">{{ $tv("Etiquetas de precio") }}</DialogTitle>
+          <p class="text-[11px] font-medium text-muted">{{ $tv("Elija el formato y el precio antes de imprimir.") }}</p>
         </div>
+      </div>
+    </template>
 
-        <div class="grid min-h-0 flex-1 xl:grid-cols-[330px_minmax(0,1fr)]">
+    <div data-testid="part-label-modal" class="flex h-full min-h-0 flex-col">
+      <div class="grid min-h-0 flex-1 xl:grid-cols-[330px_minmax(0,1fr)]">
           <aside class="space-y-5 overflow-y-auto border-b border-line bg-surface px-5 py-4 xl:border-b-0 xl:border-r">
             <div>
               <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Formato de impresión") }}</p>
@@ -638,16 +643,15 @@ defineExpose({ open, close });
             </div>
           </main>
         </div>
-
-        <div class="flex shrink-0 items-center justify-between gap-3 border-t border-line bg-surface-raised/50 px-5 py-3">
-          <p v-if="labelError" class="text-[11px] font-bold text-danger">{{ labelError }}</p>
-          <p v-else class="hidden text-[11px] font-medium text-muted sm:block">{{ mode === "a4" ? $tv("Revise la hoja antes de imprimir.") : $tv("Revise la etiqueta antes de imprimir.") }}</p>
-          <div class="ml-auto flex gap-2">
-            <AppButton variant="ghost" size="md" @click="close">{{ $tv("Cancelar") }}</AppButton>
-            <AppButton variant="primary" size="md" :icon="Printer" :disabled="!parts.length || labelBusy" :loading="labelBusy" @click="printLabels">{{ $tv("Imprimir") }} {{ totalPages > 1 ? `(${totalPages})` : "" }}</AppButton>
-          </div>
-        </div>
-      </div>
     </div>
-  </Teleport>
+
+    <template #footer-meta>
+      <p v-if="labelError" class="text-[11px] font-bold text-danger">{{ labelError }}</p>
+      <p v-else class="hidden text-[11px] font-medium text-muted sm:block">{{ mode === "a4" ? $tv("Revise la hoja antes de imprimir.") : $tv("Revise la etiqueta antes de imprimir.") }}</p>
+    </template>
+    <template #footer>
+      <AppButton variant="ghost" size="md" @click="close">{{ $tv("Cancelar") }}</AppButton>
+      <AppButton variant="primary" size="md" :icon="Printer" :disabled="!parts.length || labelBusy" :loading="labelBusy" @click="printLabels">{{ $tv("Imprimir") }} {{ totalPages > 1 ? `(${totalPages})` : "" }}</AppButton>
+    </template>
+  </BaseModal>
 </template>

@@ -174,57 +174,53 @@
     </div>
 
     <!-- 收款弹窗：居中、双栏，1111×843 下不出现内部滚动 -->
-    <Teleport to="body">
-      <div
-        v-if="checkoutModalVisible"
-        class="erp-modal-overlay fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
-        @click.self="closeCheckoutPanel"
-      >
-        <div
-          ref="checkoutDialogRef"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Facturar"
-          class="max-h-[90vh] w-[95vw] max-w-[1280px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl animate-in fade-in zoom-in-95 duration-150"
-          @keydown="handlePaymentPanelKeydown"
-        >
-          <PosPaymentPanel
-            ref="paymentPanelRef"
-            :cartItems="cartItems"
-            :bcvRate="bcvRate"
-            :rateReady="rateReady"
-            :paymentSplit="paymentSplit"
-            :primaryCurrency="primaryCurrency"
-            :totalBaseUsd="totalBaseUsd"
-            :totalTaxUsd="totalTaxUsd"
-            :discountPercent="effectiveDiscountPercent"
-            :clientDiscountPercent="clientDiscountPercent"
-            :discountAmountUsd="discountAmountUsd"
-            :canEditDiscount="canEditDiscount"
-            :igtfAmountUsd="igtfAmountUsd"
-            :maxIgtfUsd="maxIgtfUsd"
-            :totalUsd="totalUsd"
-            :totalPaidUsd="totalPaidUsd"
-            :balanceRemaining="balanceRemaining"
-            :isSubmitting="isSubmitting"
-            :isProcessingCheckout="isProcessingCheckout"
-            :t="t"
-            :paymentReference="paymentReference"
-            :checkoutLabel="checkoutButtonLabel"
-            :fiscalCheckout="isFiscalCheckout"
-            :clientRif="quoteClientRif || selectedClientDetails?.rif_or_cedula || ''"
-            :checkoutError="checkoutError"
-            @update:primaryCurrency="primaryCurrency = $event"
-            @checkout="confirmAndPrint"
-            @update:reference="paymentReference = $event"
-            @update:discountPercent="setDiscountPercent"
-            @reset-discount="resetClientDiscount"
-            @focus-channel="focusPaymentChannel"
-            @close="closeCheckoutPanel"
-          />
-        </div>
+    <BaseModal
+      :visible="checkoutModalVisible"
+      :title="$tv('Facturar')"
+      size="3xl"
+      hide-header
+      :auto-focus="false"
+      body-class="p-0 overflow-hidden"
+      panel-class="!w-[95vw] !max-w-[1280px] !max-h-[90vh]"
+      @close="closeCheckoutPanel"
+    >
+      <div class="flex min-h-0 flex-col" @keydown="handlePaymentPanelKeydown">
+        <PosPaymentPanel
+          ref="paymentPanelRef"
+          :cartItems="cartItems"
+          :bcvRate="bcvRate"
+          :rateReady="rateReady"
+          :paymentSplit="paymentSplit"
+          :primaryCurrency="primaryCurrency"
+          :totalBaseUsd="totalBaseUsd"
+          :totalTaxUsd="totalTaxUsd"
+          :discountPercent="effectiveDiscountPercent"
+          :clientDiscountPercent="clientDiscountPercent"
+          :discountAmountUsd="discountAmountUsd"
+          :canEditDiscount="canEditDiscount"
+          :igtfAmountUsd="igtfAmountUsd"
+          :maxIgtfUsd="maxIgtfUsd"
+          :totalUsd="totalUsd"
+          :totalPaidUsd="totalPaidUsd"
+          :balanceRemaining="balanceRemaining"
+          :isSubmitting="isSubmitting"
+          :isProcessingCheckout="isProcessingCheckout"
+          :t="t"
+          :paymentReference="paymentReference"
+          :checkoutLabel="checkoutButtonLabel"
+          :fiscalCheckout="isFiscalCheckout"
+          :clientRif="quoteClientRif || selectedClientDetails?.rif_or_cedula || ''"
+          :checkoutError="checkoutError"
+          @update:primaryCurrency="primaryCurrency = $event"
+          @checkout="confirmAndPrint"
+          @update:reference="paymentReference = $event"
+          @update:discountPercent="setDiscountPercent"
+          @reset-discount="resetClientDiscount"
+          @focus-channel="focusPaymentChannel"
+          @close="closeCheckoutPanel"
+        />
       </div>
-    </Teleport>
+    </BaseModal>
     </template>
 
     <!-- 销售历史弹窗 -->
@@ -850,7 +846,6 @@ const paymentSplit = ref({
   cashUsd: 0,
 });
 const checkoutModalVisible = ref(false);
-const checkoutDialogRef = ref(null);
 const lastFocusBeforeCheckout = ref(null);
 
 const localClientsList = ref([]);
