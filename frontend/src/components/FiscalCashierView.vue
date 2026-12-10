@@ -101,8 +101,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
       <div class="mx-auto flex max-h-full min-h-[420px] w-full max-w-[1280px] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         <header class="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
           <div>
-            <h2 class="text-lg font-black text-primary">{{ $tv("Facturas emitidas") }}</h2>
-            <p class="mt-0.5 text-xs text-muted">{{ $tv("Consulte, reimprima o anule las facturas fiscales emitidas.") }}</p>
+            <h2 class="text-lg font-black text-primary">{{ $tv("Facturas fiscales") }}</h2>
+            <p class="mt-0.5 text-xs text-muted">{{ $tv("Consulte facturas emitidas, notas de crédito y pedidos por facturar.") }}</p>
           </div>
           <button
             type="button"

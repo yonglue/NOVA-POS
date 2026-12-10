@@ -262,9 +262,9 @@ Si su instalación tiene una máquina fiscal, el menú `Facturación` emite **fa
 2. Agregue los productos y cobre normalmente. Si la venta es a crédito, primero cobre el saldo: el botón `Facturar` queda bloqueado mientras haya saldo pendiente.
 3. Revise el estado del terminal arriba: `TERMINAL LISTO` es el único estado para emitir una factura real. Si dice `SIN TERMINAL FISCAL` o `MODO PRUEBA`, no emita una factura real: avise al proveedor.
 4. Al cobrar, pulse **«Facturar»**. La factura sale por la máquina fiscal.
-5. Si necesita pausar una venta, use **F8** o el botón **`Pendientes`**. Es la misma bolsa de ventas pendientes que usa `Detal`: puede recuperarla desde cualquiera de las dos cajas. No existe una cola separada de `Pendientes de facturar`.
+5. Si necesita pausar una venta, use **F8** o el botón **`Pendientes`**. Es la misma bolsa de ventas pendientes que usa `Detal`: puede recuperarla desde cualquiera de las dos cajas. No existe una cola separada de `Pendientes de facturar`; los pedidos cobrados que quedaron sin factura se consultan en `Facturas` → pestaña **`Por facturar`** (solo lectura).
 6. Si la emisión falla, **no repita la venta ni emita otra factura a mano**: conserve el número de pedido y el mensaje de error y avise al proveedor.
-7. `Facturas emitidas` muestra el historial de facturas con búsqueda y filtro por fecha. Los reportes fiscales ya no están dentro de `Facturas`: pulse **`Cierre Z`** arriba (abre **`Cierre de caja`**) y entre a la pestaña **`Fiscal`**. `Reporte X` es una lectura del día y se puede repetir; `Reporte Z` cierra el día fiscal, **requiere contraseña de administrador y no se puede deshacer**. Hágalo solo al final del día, cuando no queden facturas pendientes.
+7. `Facturas emitidas` muestra el historial de facturas con búsqueda y filtro por fecha. La pestaña **`Por facturar`** lista los pedidos cobrados sin factura y sus errores, sin botón `Reintentar`. Si hay pendientes, el **`Reporte Z`** queda bloqueado hasta resolverlos. Los reportes fiscales ya no están dentro de `Facturas`: pulse **`Cierre Z`** arriba (abre **`Cierre de caja`**) y entre a la pestaña **`Fiscal`**. `Reporte X` es una lectura del día y se puede repetir; `Reporte Z` cierra el día fiscal, **requiere contraseña de administrador y no se puede deshacer**. Hágalo solo al final del día, cuando no queden facturas pendientes.
 
 Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame al proveedor con el número de pedido y el mensaje de error.
 
@@ -275,8 +275,8 @@ Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame a
 - 赊账单有余额时 `Facturar` 不可用，先收款。
 - 顶部 `TERMINAL LISTO` 才能开真票；`SIN TERMINAL FISCAL` / `MODO PRUEBA` 不要开真票，找交付方。
 - 收款时点 `Facturar`，税控发票由税控机打印；需要挂起销售时按 F8 或点 `Pendientes`，与 `Detal` 共用同一个挂单池，可以从任一收银台取回。
-- 不再有独立的 `Pendientes de facturar` 队列；开票失败不要重复开单或手工换机开票，保留订单号和错误信息找交付方。
-- `Facturas emitidas` 是发票历史，支持搜索和日期筛选；税控报表已从这里移出：点顶栏 **`Cierre Z`** 打开 **`Cierre de caja`**，再进 **`Fiscal`** 页签。`Reporte X` 可反复打，`Reporte Z` 是日结，需管理员密码且不可撤销，放在一天最后做。
+- 不再有独立的 `Pendientes de facturar` 队列；已收款但未开票的订单在 `Facturas` → `Por facturar` 页签里只读查看，不能重试。
+- `Facturas emitidas` 是发票历史，支持搜索和日期筛选；`Por facturar` 显示未开票订单和失败原因。有未开票订单时 `Reporte Z` 会被锁住，必须先处理。税控报表已从这里移出：点顶栏 **`Cierre Z`** 打开 **`Cierre de caja`**，再进 **`Fiscal`** 页签。`Reporte X` 可反复打，`Reporte Z` 是日结，需管理员密码且不可撤销，放在一天最后做。
 - 税控异常不要删单、不要改库；带上订单号和错误信息找交付方。
 
 ---

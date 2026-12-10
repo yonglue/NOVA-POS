@@ -13,11 +13,13 @@
 ### 2026-12-09 · 4.12.3 Facturación 历史化与 Cierre Z / Fiscal 页签
 
 - **Facturas 历史化**：`FiscalInvoiceView` 的 `Facturas emitidas` 从表格改为搜索 + 日期范围 + 卡片历史；支持按税票号、控制号、订单号、客户搜索，日期默认显示全部（`Hoy` / `Todo` 快捷筛选）；卡片保留 `Anular`、`Reimprimir`、`Nota de crédito` 和原测试 id，客户、开票时间、Bs 总额、状态（`PRUEBA` / `Registrada`）同卡展示。
+- **Por facturar 只读页签**：`Facturas emitidas / Notas de crédito` 同排增加第三个页签 `Por facturar`，读取 `GET /api/fiscal/pending-invoices`，列出 `PENDING / FAILED / UNKNOWN` 的税控订单；卡片显示订单号、客户、时间、Bs 总额、状态、失败原因与尝试次数，不提供 `Reintentar` 或开票按钮。
+- **Z 日结守住未开票单**：`Cierre → Fiscal` 在存在待开票订单时显示红色 `Reporte Z bloqueado` 提示，并禁用 `Imprimir y cerrar el día`；pending 加载失败同样阻止 Z，没有异常时不占空间。不恢复旧的顶层 `Pendientes de facturar` 入口，`Cierre de caja` 弹窗标题不变。
 - **Facturas 外壳**：`FiscalCashierView` 的 `Facturas` 弹层改为 1280px 历史式外壳，固定 header、可滚动 body，内容少时按内容高度居中，不再撑满整屏留大片空白。
 - **Reporte X/Z 移入 Cierre**：`Facturas` 不再有 `Reporte` 页签；`PosShiftModal` 在 Facturación（`fiscalMode`）增加 `Fiscal` 页签，内嵌 `FiscalInvoiceView reports-only`，承载原 X/Z、终端绑定、Agent 监控和最近 Z 报表；X/Z 密码与独立操作逻辑不变。
 - **顶栏改名**：`PosHeader` 的 `Cierre` 改为 `Cierre Z`，`Presupuestos` 与 `Facturación` 共用；弹窗标题和 tooltip 继续为 `Cierre de caja`，不随按钮改名。
 - **文档与 i18n**：`MANUAL_CLIENTE.md` 更新 4.7 与 8.2 的入口说明和 `Cierre Z` / `Reporte Z` 区分；`DATA_TOOLS.md` 更新演示数据落点；`phrasebook.js` 补 `Cierre Z`、`Fiscal`、历史搜索/空态等文案。
-- **验证**：`npm run build`、`i18n:check`、`ui:check`、`git diff --check` 通过；主 POS/Facturación E2E **53 passed**（新增历史搜索/日期、`Cierre Z`/Fiscal 页签断言）；1366×768 截图检查 Facturas 历史卡与 Cierre → Fiscal 布局。
+- **验证**：`npm run build`、`i18n:check`、`ui:check`、`git diff --check` 通过；主 POS/Facturación E2E **54 passed**（新增 `Por facturar` 只读列表与 Z 禁用断言）；1366×768 截图检查 Facturas 历史卡、`Por facturar` 与 Cierre → Fiscal 的 Z 阻断提示。
 
 ### 2026-12-09 · 4.12.3 P1 收银价格口径、税票边界与批量标签闭环
 
