@@ -258,15 +258,6 @@
             <div class="font-bold text-primary">{{ currentExpense?.created_by || "-" }}</div>
           </div>
         </div>
-
-        <div class="mt-6 flex gap-3">
-          <AppButton variant="secondary" size="lg" class="flex-1" @click="switchToEdit">
-            {{ $tv("Editar") }}
-          </AppButton>
-          <AppButton variant="danger" size="lg" class="flex-1" write-action @click="confirmDelete(currentExpense)">
-            {{ $tv("Anular") }}
-          </AppButton>
-        </div>
       </div>
 
       <!-- 新建 / 编辑 -->
@@ -394,8 +385,18 @@
             </div>
           </div>
         </AppDisclosure>
+      </div>
 
-        <div class="mt-6 flex gap-3">
+      <template #footer>
+        <div v-if="modalMode === 'read'" class="flex w-full gap-3">
+          <AppButton variant="secondary" size="lg" class="flex-1" @click="switchToEdit">
+            {{ $tv("Editar") }}
+          </AppButton>
+          <AppButton variant="danger" size="lg" class="flex-1" write-action @click="confirmDelete(currentExpense)">
+            {{ $tv("Anular") }}
+          </AppButton>
+        </div>
+        <div v-else class="flex w-full gap-3">
           <AppButton variant="secondary" size="lg" class="flex-1" @click="closeModal">
             {{ t.common.cancel || "Cancelar" }}
           </AppButton>
@@ -403,7 +404,7 @@
             {{ t.common.save || "Guardar" }}
           </AppButton>
         </div>
-      </div>
+      </template>
     </BaseModal>
 
     <!-- 作废：必须写原因。记录留着，钱从汇总里回滚。 -->
