@@ -10,6 +10,13 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-10 · 4.12.3 Fiscal：终端配置收口到 Sistema
+
+- **单一入口**：`Cierre → Fiscal` 的 `Caja y terminal fiscal` 绑定卡移出，改为 `FiscalBindingsCard` 组件，只挂在 `Sistema → Terminal Fiscal`；Cierre 保留 X/Z、`Últimos reportes` 和 Agent 监控，并在状态旁显示当前终端代码。
+- **原因**：终端型号、端口、默认机和工位绑定属于安装/管理员配置，不应在收银员日结窗口里重复出现；避免两处配置不同步。
+- **接口不变**：仍使用 `GET/POST/DELETE /api/fiscal/bindings` 与 `GET /api/fiscal/my-terminal`。
+- **验证**：`npm run build`、`i18n:check`、`ui:check` 通过；POS/Facturación E2E **53 passed**；1366×768 截图确认 Cierre 无绑定卡、Sistema 的 Terminal fiscal 下有绑定卡。
+
 ### 2026-12-10 · 4.12.3 Fiscal：删除 Por facturar 前端入口
 
 - **删除范围**：`FiscalInvoiceView` 移除第三个 `Por facturar` 页签、pending 加载/过滤/卡片、`Cierre → Fiscal` 的黄色 pending 提示和加载失败提示；`Facturas` 回到 `Facturas emitidas / Notas de crédito` 两个页签，标题副文案同步收口。

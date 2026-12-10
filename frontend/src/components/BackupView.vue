@@ -900,6 +900,8 @@
           </div>
         </div>
 
+        <FiscalBindingsCard />
+
         <!-- 终端列表：与上方 Terminal fiscal 卡片同宽 -->
         <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-3" data-testid="terminal-list-card">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1302,6 +1304,7 @@ import { usePrintAgent } from "../composables/usePrintAgent";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import UsersView from "./UsersView.vue";
 import DeviceManagerView from "./DeviceManagerView.vue";
+import FiscalBindingsCard from "./FiscalBindingsCard.vue";
 
 const props = defineProps({
   initialTab: { type: String, default: "" },
