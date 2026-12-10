@@ -132,7 +132,7 @@
                 :data-testid="'fiscal-credit-note-' + row.id"
                 @click.stop="openCreditNote(row)"
               >
-                {{ row.credit_note_status === "FAILED" ? $tv("Reintentar NC") : $tv("Nota de crédito") }}
+                {{ $tv("Nota de crédito") }}
               </AppButton>
             </div>
           </template>
@@ -722,7 +722,7 @@ const voidBlockedReason = computed(() => {
     return localize("La Nota de crédito se está emitiendo; espere el resultado.");
   }
   if (target.credit_note_status === "UNKNOWN") {
-    return localize("La Nota de crédito quedó en UNKNOWN; confirme en la máquina antes de reintentar.");
+    return localize("La Nota de crédito quedó en UNKNOWN; confirme en la máquina.");
   }
   return "";
 });

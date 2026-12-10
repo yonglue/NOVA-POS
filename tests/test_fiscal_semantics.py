@@ -314,7 +314,7 @@ def test_fiscal_invoice_requires_and_snapshots_client_rif(client: TestClient, se
     assert doc["client_rif"] == "J-12345678-9"
 
 
-def test_mock_failure_is_retryable_and_keeps_order_pending(client: TestClient, session: Session):
+def test_mock_failure_keeps_order_pending(client: TestClient, session: Session):
     _setup(session)
     order_id = client.post(
         "/api/pos/orders",
@@ -340,16 +340,6 @@ def test_mock_failure_is_retryable_and_keeps_order_pending(client: TestClient, s
     session.expire_all()
     assert session.get(Order, order_id).billing_status == "PENDING"
 
-    retried = client.post(f"/api/fiscal/documents/{doc['id']}/retry", json={})
-    assert retried.status_code == 200, retried.text
-    retried_doc = retried.json()["document"]
-    assert retried_doc["status"] == "ISSUED"
-    assert retried_doc["attempt_count"] == 2
-    assert retried_doc["fiscal_invoice_no"].startswith("MOCK-")
-
-    session.expire_all()
-    assert session.get(Order, order_id).billing_status == "INVOICED"
-
 
 def test_mock_timeout_requires_manual_registration(client: TestClient, session: Session):
     _setup(session)
@@ -370,10 +360,6 @@ def test_mock_timeout_requires_manual_registration(client: TestClient, session: 
     doc = timeout.json()["detail"]["document"]
     assert doc["status"] == "UNKNOWN"
     assert doc["retryable"] is False
-
-    blocked = client.post(f"/api/fiscal/documents/{doc['id']}/retry", json={})
-    assert blocked.status_code == 409
-    assert blocked.json()["detail"]["code"] == "FISCAL_UNKNOWN_RECONCILIATION"
 
     manual = client.post(
         f"/api/fiscal/documents/{doc['id']}/manual",

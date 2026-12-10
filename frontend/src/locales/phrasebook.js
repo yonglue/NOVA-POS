@@ -3596,9 +3596,9 @@ Object.assign(PHRASEBOOK, {
     zh: "红字票正在开具，请等待结果。",
     en: "The credit note is being issued; wait for the result.",
   },
-  "La Nota de crédito quedó en UNKNOWN; confirme en la máquina antes de reintentar.": {
-    zh: "红字票状态为 UNKNOWN，请先在税控机上确认再重试。",
-    en: "The credit note is UNKNOWN; confirm on the machine before retrying.",
+  "La Nota de crédito quedó en UNKNOWN; confirme en la máquina.": {
+    zh: "红字票状态为 UNKNOWN，请先在税控机上确认。",
+    en: "The credit note is UNKNOWN; confirm on the machine.",
   },
   "Confirme la Nota de crédito en la máquina antes de anular.": {
     zh: "请先在税控机上确认红字票，再作废。",

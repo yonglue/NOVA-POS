@@ -977,7 +977,7 @@ def issue_real_invoice(
     if existing and existing.status == FISCAL_STATUS_UNKNOWN:
         raise FiscalDomainError(
             "FISCAL_UNKNOWN_RECONCILIATION",
-            "La factura quedó en UNKNOWN; confirme en la máquina o registre el número real antes de reintentar.",
+            "La factura quedó en UNKNOWN; confirme en la máquina o registre el número real antes de continuar.",
             409,
         )
     if existing and existing.status == FISCAL_STATUS_TEST_ISSUED:
@@ -1580,7 +1580,7 @@ def issue_credit_note(
     if existing and existing.status == FISCAL_STATUS_UNKNOWN:
         raise FiscalDomainError(
             "FISCAL_CREDIT_NOTE_UNKNOWN_RECONCILIATION",
-            "La nota de crédito quedó en UNKNOWN; confirme en la máquina antes de reintentar.",
+            "La nota de crédito quedó en UNKNOWN; confirme en la máquina antes de continuar.",
             409,
         )
     if existing and existing.status == FISCAL_STATUS_SENDING:
@@ -1870,7 +1870,7 @@ def issue_mock_credit_note(
     if existing and existing.status == FISCAL_STATUS_UNKNOWN:
         raise FiscalDomainError(
             "FISCAL_CREDIT_NOTE_UNKNOWN_RECONCILIATION",
-            "La nota de crédito quedó en UNKNOWN; confirme en la máquina antes de reintentar.",
+            "La nota de crédito quedó en UNKNOWN; confirme en la máquina antes de continuar.",
             409,
         )
 
@@ -2102,7 +2102,7 @@ def issue_mock_invoice(
     if existing and existing.status == FISCAL_STATUS_UNKNOWN:
         raise FiscalDomainError(
             "FISCAL_UNKNOWN_RECONCILIATION",
-            "La factura quedó en UNKNOWN; confirme en la máquina o registre el número real antes de reintentar.",
+            "La factura quedó en UNKNOWN; confirme en la máquina o registre el número real antes de continuar.",
             409,
         )
     if existing and existing.status not in {FISCAL_STATUS_FAILED, FISCAL_STATUS_DRAFT}:
@@ -2219,7 +2219,7 @@ def issue_mock_invoice(
         doc.retryable = True
     elif outcome == "timeout":
         doc.error_code = "MOCK_DRIVER_TIMEOUT"
-        doc.error_message = reason or "Timeout simulado: verifique la máquina antes de reintentar."
+        doc.error_message = reason or "Timeout simulado: verifique la máquina antes de continuar."
         doc.retryable = False
     else:
         doc.error_code = None
