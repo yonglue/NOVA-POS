@@ -77,6 +77,22 @@ def test_duplicate_register_code_is_rejected(client):
     assert "PC A" in res.json()["detail"]
 
 
+def test_disabled_device_can_be_bound_again(client):
+    device = _enroll(client, INSTALL_A, "PC A")
+    _bind(client, device["device_id"], "caja5")
+
+    res = client.post(f"/api/pos/devices/{device['device_id']}/disable")
+    assert res.status_code == 200, res.text
+    disabled = res.json()
+    assert disabled["status"] == "DISABLED"
+    assert disabled["register_code"] == ""
+
+    # 管理员从设备页“重新绑定”后，设备必须恢复可操作，不能永久卡死。
+    rebound = _bind(client, device["device_id"], "caja6")
+    assert rebound["status"] == "BOUND"
+    assert rebound["register_code"] == "caja6"
+
+
 def test_pending_device_options_lists_free_codes(client):
     first = _enroll(client, INSTALL_A, "PC A")
     _bind(client, first["device_id"], "caja1")

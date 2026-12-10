@@ -379,10 +379,14 @@ const stopPolling = () => {
   }
 };
 
+const shouldPoll = computed(
+  () => status.value === "DISABLED" || !!recoveryCode.value,
+);
+
 const startPolling = () => {
   if (pollTimer) return;
   pollTimer = setInterval(async () => {
-    if (!recoveryCode.value) {
+    if (!visible.value || !shouldPoll.value) {
       stopPolling();
       return;
     }
@@ -390,7 +394,9 @@ const startPolling = () => {
     if (status.value === "BOUND") {
       stopPolling();
       emit("claimed");
+      return;
     }
+    if (!shouldPoll.value) stopPolling();
   }, 5000);
 };
 
@@ -402,7 +408,16 @@ const retry = async () => {
     emit("claimed");
     return;
   }
-  if (isPending.value) await loadOptions();
+  if (isPending.value) {
+    await loadOptions();
+    return;
+  }
+  if (status.value === "DISABLED") {
+    errorText.value = localize(
+      "Este equipo sigue deshabilitado. Un administrador debe entrar en Sistema → Dispositivos y pulsar Volver a vincular.",
+    );
+    startPolling();
+  }
 };
 
 const submitClaim = async () => {
@@ -477,10 +492,13 @@ const submitRecovery = async () => {
 watch(
   () => [status.value, visible.value, recoveryCode.value],
   () => {
-    if (visible.value && isPending.value) loadOptions();
-    if (recoveryCode.value && isPending.value) startPolling();
-    if (!recoveryCode.value) stopPolling();
-    if (status.value === "BOUND") stopPolling();
+    if (!visible.value) {
+      stopPolling();
+      return;
+    }
+    if (isPending.value) loadOptions();
+    if (status.value === "DISABLED" || recoveryCode.value) startPolling();
+    else stopPolling();
   },
 );
 
@@ -488,7 +506,9 @@ onMounted(async () => {
   if (!status.value) await ensureDevice();
   if (alias.value && !aliasInput.value) aliasInput.value = alias.value;
   if (visible.value && isPending.value) await loadOptions();
-  if (recoveryCode.value && isPending.value) startPolling();
+  if (visible.value && (status.value === "DISABLED" || recoveryCode.value)) {
+    startPolling();
+  }
 });
 
 onUnmounted(stopPolling);

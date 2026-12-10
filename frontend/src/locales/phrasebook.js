@@ -3679,6 +3679,8 @@ Object.assign(PHRASEBOOK, {
   "Equipo vinculado": { zh: "设备已绑定", en: "Device bound" },
   "Equipo liberado": { zh: "设备已释放", en: "Device released" },
   "Equipo deshabilitado": { zh: "设备已停用", en: "Device disabled" },
+  "Volver a vincular": { zh: "重新绑定", en: "Bind again" },
+  "Este equipo sigue deshabilitado. Un administrador debe entrar en Sistema → Dispositivos y pulsar Volver a vincular.": { zh: "这台设备仍处于停用状态。管理员需进入“系统设置 → 设备”，点击“重新绑定”。", en: "This device is still disabled. An administrator must open System → Devices and press Bind again." },
   "No se pudo cargar la lista de equipos": { zh: "无法加载设备列表", en: "Could not load the device list" },
   "No se pudo vincular el equipo": { zh: "无法绑定设备", en: "Could not bind the device" },
   "No se pudo registrar este equipo": { zh: "无法注册这台设备", en: "Could not register this device" },

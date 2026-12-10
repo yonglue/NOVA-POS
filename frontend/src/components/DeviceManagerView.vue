@@ -125,6 +125,14 @@
                         {{ row.register_code ? $tv("Cambiar caja") : $tv("Vincular") }}
                       </button>
                       <button
+                        v-else
+                        type="button"
+                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-success hover:bg-success/10"
+                        @click="openBind(row)"
+                      >
+                        {{ $tv("Volver a vincular") }}
+                      </button>
+                      <button
                         v-if="row.status === 'BOUND'"
                         type="button"
                         class="rounded-md px-2.5 py-1.5 text-xs font-bold text-accent hover:bg-accent/10"
