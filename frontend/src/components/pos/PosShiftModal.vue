@@ -73,6 +73,10 @@
             <PosShiftHistory :active="tab === 'history'" :visible="visible" />
           </div>
 
+          <div v-else-if="tab === 'fiscal' && fiscalMode">
+            <FiscalInvoiceView reports-only @toast="(payload) => emit('toast', payload)" />
+          </div>
+
           <div v-else-if="loading" class="py-10 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
 
           <div v-else-if="current && !current.shift" class="mx-auto w-full max-w-[460px] space-y-4 py-4">
@@ -402,6 +406,7 @@ import BaseLabel from "../ui/BaseLabel.vue";
 import AppButton from "../ui/AppButton.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 import PosShiftHistory from "./PosShiftHistory.vue";
+import FiscalInvoiceView from "../FiscalInvoiceView.vue";
 import { Banknote, CreditCard, DollarSign, FileText, Fingerprint, Smartphone } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../../utils/money";
@@ -452,6 +457,7 @@ const actualCounts = ref(blankCounts());
 const tabs = computed(() => [
   { value: "current", label: localize("Caja del día") },
   { value: "history", label: localize("Historial") },
+  ...(props.fiscalMode ? [{ value: "fiscal", label: localize("Fiscal") }] : []),
 ]);
 const cash = computed(() => current.value?.cash || {});
 const channels = computed(() => current.value?.channels || {});

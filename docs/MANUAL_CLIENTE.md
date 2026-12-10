@@ -264,7 +264,7 @@ Si su instalación tiene una máquina fiscal, el menú `Facturación` emite **fa
 4. Al cobrar, pulse **«Facturar»**. La factura sale por la máquina fiscal.
 5. Si necesita pausar una venta, use **F8** o el botón **`Pendientes`**. Es la misma bolsa de ventas pendientes que usa `Detal`: puede recuperarla desde cualquiera de las dos cajas. No existe una cola separada de `Pendientes de facturar`.
 6. Si la emisión falla, **no repita la venta ni emita otra factura a mano**: conserve el número de pedido y el mensaje de error y avise al proveedor.
-7. `Facturas emitidas` muestra número de factura, número de control y estado. `Reporte X` es una lectura del día y se puede repetir; `Reporte Z` cierra el día fiscal, **requiere contraseña de administrador y no se puede deshacer**. Hágalo solo al final del día, cuando no queden facturas pendientes.
+7. `Facturas emitidas` muestra el historial de facturas con búsqueda y filtro por fecha. Los reportes fiscales ya no están dentro de `Facturas`: pulse **`Cierre Z`** arriba (abre **`Cierre de caja`**) y entre a la pestaña **`Fiscal`**. `Reporte X` es una lectura del día y se puede repetir; `Reporte Z` cierra el día fiscal, **requiere contraseña de administrador y no se puede deshacer**. Hágalo solo al final del día, cuando no queden facturas pendientes.
 
 Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame al proveedor con el número de pedido y el mensaje de error.
 
@@ -276,7 +276,7 @@ Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame a
 - 顶部 `TERMINAL LISTO` 才能开真票；`SIN TERMINAL FISCAL` / `MODO PRUEBA` 不要开真票，找交付方。
 - 收款时点 `Facturar`，税控发票由税控机打印；需要挂起销售时按 F8 或点 `Pendientes`，与 `Detal` 共用同一个挂单池，可以从任一收银台取回。
 - 不再有独立的 `Pendientes de facturar` 队列；开票失败不要重复开单或手工换机开票，保留订单号和错误信息找交付方。
-- `Facturas emitidas` 看票号/控制号/状态；`Reporte X` 可反复打，`Reporte Z` 是日结，需管理员密码且不可撤销，放在一天最后做。
+- `Facturas emitidas` 是发票历史，支持搜索和日期筛选；税控报表已从这里移出：点顶栏 **`Cierre Z`** 打开 **`Cierre de caja`**，再进 **`Fiscal`** 页签。`Reporte X` 可反复打，`Reporte Z` 是日结，需管理员密码且不可撤销，放在一天最后做。
 - 税控异常不要删单、不要改库；带上订单号和错误信息找交付方。
 
 ---
@@ -501,8 +501,8 @@ En el detalle del cliente puede descargar el estado de cuenta y enviarlo por Wha
   - 没有 `shift:manage`：按钮是 `Cerrar con autorización`，由管理员输入密码，或扫有权限员工的条码；**不能手填一个授权人名字**。
 - 确认后生成 `Cierre Z` 的 ACTA PDF，班次锁定不可改；`Imprimir resumen` 可打印汇总。
 
-> **No confundir:** el «Cierre Z» de esta sección es el **ACTA de caja** del turno. El «Reporte Z» de la sección 4.7 es el **cierre fiscal diario de la máquina fiscal**; son dos documentos distintos.
-> **不要混淆：** 本节的 `Cierre Z` 是钱箱交班 ACTA；4.7 的 `Reporte Z` 是税控机日结，两份不同文件。
+> **No confundir:** el «Cierre Z» de esta sección es el **ACTA de caja** del turno. El botón superior **`Cierre Z`** abre esta misma ventana **`Cierre de caja`**; el «Reporte Z» fiscal está en su pestaña **`Fiscal`**, no en `Facturas`. Son dos documentos distintos.
+> **不要混淆：** 本节的 `Cierre Z` 是钱箱交班 ACTA；顶栏的 `Cierre Z` 按钮打开的就是 `Cierre de caja` 弹窗，税控机日结在弹窗的 `Fiscal` 页签里，不在 `Facturas`。两者是不同文件。
 
 ### 8.3 Historial de cajas / 历史班次
 

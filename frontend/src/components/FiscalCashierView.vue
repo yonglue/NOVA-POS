@@ -95,11 +95,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
   <Teleport to="body">
     <div
       v-if="queueVisible"
-      class="fixed inset-0 z-[95] flex bg-black/40 p-2 backdrop-blur-[2px] md:p-6"
+      class="fixed inset-0 z-[95] flex items-center justify-center bg-black/40 p-2 backdrop-blur-[2px] md:p-6"
       @click.self="queueVisible = false"
     >
-      <div class="mx-auto h-full w-full max-w-6xl overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-2xl">
-        <div class="mb-3 flex items-center justify-end">
+      <div class="mx-auto flex max-h-full min-h-[420px] w-full max-w-[1280px] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+        <header class="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
+          <div>
+            <h2 class="text-lg font-black text-primary">{{ $tv("Facturas emitidas") }}</h2>
+            <p class="mt-0.5 text-xs text-muted">{{ $tv("Consulte, reimprima o anule las facturas fiscales emitidas.") }}</p>
+          </div>
           <button
             type="button"
             class="rounded-lg border border-line bg-surface-raised p-2 text-muted hover:text-primary"
@@ -107,8 +111,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
           >
             <X :size="18" />
           </button>
+        </header>
+        <div class="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+          <FiscalInvoiceView @toast="({ message, type }) => showToast(message, type)" />
         </div>
-        <FiscalInvoiceView @toast="({ message, type }) => showToast(message, type)" />
       </div>
     </div>
   </Teleport>

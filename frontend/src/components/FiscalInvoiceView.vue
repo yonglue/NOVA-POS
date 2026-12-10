@@ -1,19 +1,32 @@
 <!-- src/components/FiscalInvoiceView.vue -->
 <template>
   <div class="w-full min-w-0 space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div v-if="!reportsOnly" class="flex flex-wrap items-center justify-between gap-3">
       <AppSegmented
         v-model="activeTab"
-        :items="[
-          { value: 'issued', label: $tv('Facturas emitidas') },
-          { value: 'credit_notes', label: $tv('Notas de crédito') },
-          { value: 'reports', label: $tv('Reporte') },
-        ]"
+        :items="tabs"
         size="md"
       />
     </div>
 
     <div class="rounded-xl border border-line/80 bg-surface shadow-xs">
+      <div v-if="!reportsOnly" class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+        <div class="relative min-w-[220px] flex-1">
+          <Search class="pointer-events-none absolute left-3.5 top-3 text-muted" :size="16" />
+          <input
+            v-model="searchQuery"
+            type="text"
+            :placeholder="$tv('Buscar factura, control, pedido o cliente...')"
+            class="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-4 text-xs font-bold text-primary outline-none transition-colors focus:border-accent"
+          />
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <BaseDateRange v-model:start-date="startDate" v-model:end-date="endDate" />
+          <button type="button" class="h-9 rounded-lg border border-line bg-surface px-3 text-xs font-bold text-secondary transition-colors hover:border-accent hover:text-accent" @click="setDateToday">{{ $tv("Hoy") }}</button>
+          <button type="button" class="h-9 rounded-lg border border-line bg-surface px-3 text-xs font-bold text-secondary transition-colors hover:border-accent hover:text-accent" @click="setDateAll">{{ $tv("Todo") }}</button>
+        </div>
+      </div>
+
       <div class="flex flex-wrap items-center justify-end gap-3 border-b border-line px-4 py-3">
         <div class="flex items-center gap-2 text-xs font-bold text-muted">
           <span
@@ -47,43 +60,42 @@
         </div>
       </div>
 
-      <div v-if="activeTab === 'issued'" class="space-y-4 px-4 py-4">
-        <BaseTable
-          :columns="issuedColumns"
-          :data="issuedDocuments"
-          row-key="id"
-          :empty-text="$tv('Aún no hay facturas emitidas')"
-          min-width="min-w-[1180px]"
+      <div v-if="activeTab === 'issued'" class="space-y-3 px-4 py-4">
+        <div
+          v-for="row in filteredIssued"
+          :key="row.id"
+          :data-testid="'fiscal-invoice-card-' + row.id"
+          class="flex flex-col gap-3 rounded-xl border border-line/80 bg-surface/90 p-4 shadow-2xs transition-colors hover:bg-surface md:flex-row md:items-center"
         >
-          <template #cell-fiscal_invoice_no="{ row }">
-            <div class="flex items-center gap-2">
-              <span class="font-mono font-black text-primary">{{ row.fiscal_invoice_no || "-" }}</span>
-              <span v-if="row.mock" class="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-black text-accent">{{ $tv("PRUEBA") }}</span>
-              <span v-if="row.status === 'TEST_ISSUED'" class="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-black text-warning">TEST</span>
+          <div class="min-w-0 flex-1 space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-sm font-black text-accent">{{ row.fiscal_invoice_no || "-" }}</span>
+              <span
+                v-if="row.mock || row.status === 'TEST_ISSUED'"
+                class="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-black text-warning"
+              >
+                {{ $tv("PRUEBA") }}
+              </span>
+              <span
+                v-if="row.status === 'MANUAL_ENTERED'"
+                class="rounded bg-accent/10 px-2 py-0.5 text-[10px] font-black text-accent"
+              >
+                {{ $tv("Registrada") }}
+              </span>
             </div>
-          </template>
-          <template #cell-fiscal_control_no="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ row.fiscal_control_no || "-" }}</span>
-          </template>
-          <template #cell-order_no="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ row.order_no || "-" }}</span>
-          </template>
-          <template #cell-client_name="{ row }">
-            <span class="font-semibold text-primary">{{ row.client_name || "-" }}</span>
-          </template>
-          <template #cell-total_bs="{ row }">
-            <span class="font-mono font-bold text-primary">{{ formatBsAmount(row.total_bs) }}</span>
-          </template>
-          <template #cell-status="{ row }">
-            <span
-              class="rounded-md px-2 py-0.5 text-[11px] font-black"
-              :class="row.status === 'TEST_ISSUED' ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'"
-            >
-              {{ row.status === "TEST_ISSUED" ? "TEST" : row.status }}
-            </span>
-          </template>
-          <template #cell-actions="{ row }">
-            <div class="flex justify-end gap-2">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-muted">
+              <span>{{ $tv("Control") }}: <span class="font-bold text-secondary">{{ row.fiscal_control_no || "-" }}</span></span>
+              <span>{{ $tv("Pedido") }}: <span class="font-bold text-secondary">{{ row.order_no || "-" }}</span></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span class="font-bold text-primary">{{ row.client_name || "-" }}</span>
+              <span class="text-[11px] text-muted">{{ formatIssuedAt(row.fiscal_issued_at) }}</span>
+            </div>
+          </div>
+
+          <div class="flex shrink-0 flex-col items-start gap-2 md:items-end">
+            <div class="font-mono text-base font-black text-primary">{{ formatBsAmount(row.total_bs) }}</div>
+            <div class="flex flex-wrap items-center justify-end gap-2">
               <AppButton
                 v-if="canVoidIssued"
                 variant="danger"
@@ -109,19 +121,19 @@
               </AppButton>
               <span
                 v-if="['ISSUED', 'MANUAL_ENTERED', 'TEST_ISSUED'].includes(row.credit_note_status)"
-                class="rounded-md px-2 py-0.5 text-[10px] font-black bg-danger/10 text-danger"
+                class="rounded-md bg-danger/10 px-2 py-0.5 text-[10px] font-black text-danger"
               >
                 {{ $tv("NC emitida") }}
               </span>
               <span
                 v-else-if="row.credit_note_status === 'UNKNOWN'"
-                class="rounded-md px-2 py-0.5 text-[10px] font-black bg-warning/10 text-warning"
+                class="rounded-md bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning"
               >
                 {{ $tv("NC por confirmar") }}
               </span>
               <span
                 v-else-if="row.credit_note_status === 'SENDING'"
-                class="rounded-md px-2 py-0.5 text-[10px] font-black bg-surface-raised text-secondary"
+                class="rounded-md bg-surface-raised px-2 py-0.5 text-[10px] font-black text-secondary"
               >
                 {{ $tv("NC emitiendo") }}
               </span>
@@ -135,8 +147,15 @@
                 {{ $tv("Nota de crédito") }}
               </AppButton>
             </div>
-          </template>
-        </BaseTable>
+          </div>
+        </div>
+
+        <AppEmptyState
+          v-if="filteredIssued.length === 0"
+          :icon="History"
+          :title="startDate ? $tv('Aún no hay facturas emitidas en este período') : $tv('Aún no hay facturas emitidas')"
+          :description="$tv('Las facturas del período aparecerán aquí.')"
+        />
         <p class="text-[11px] leading-relaxed text-muted">
           {{ $tv("La nota de crédito revierte el total de la factura en la máquina fiscal. No devuelve inventario ni dinero: para eso use Devolver en Presupuestos.") }}
         </p>
@@ -151,7 +170,7 @@
         </div>
         <BaseTable
           :columns="creditNoteColumns"
-          :data="creditNotes"
+          :data="filteredCreditNotes"
           row-key="id"
           :empty-text="$tv('Todavía no hay notas de crédito')"
           min-width="min-w-[980px]"
@@ -612,8 +631,10 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Ban, Printer, Receipt } from "lucide-vue-next";
+import { Ban, History, Printer, Receipt, Search } from "lucide-vue-next";
 import AppSegmented from "./ui/AppSegmented.vue";
+import AppEmptyState from "./ui/AppEmptyState.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseTable from "./ui/BaseTable.vue";
@@ -621,13 +642,35 @@ import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatBsAmount } from "../utils/money";
+import { localeDateTime } from "../utils/date";
 import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 
+const props = defineProps({
+  reportsOnly: { type: Boolean, default: false },
+});
 const emit = defineEmits(["toast"]);
 const { hasPermission } = usePermissions();
 
-const activeTab = ref("issued");
+const activeTab = ref(props.reportsOnly ? "reports" : "issued");
+const tabs = computed(() => [
+  { value: "issued", label: localize("Facturas emitidas") },
+  { value: "credit_notes", label: localize("Notas de crédito") },
+]);
+const _VE_DATE = { timeZone: "America/Caracas" };
+const _todayVE = () => new Date().toLocaleDateString("en-CA", _VE_DATE);
+const searchQuery = ref("");
+const startDate = ref("");
+const endDate = ref("");
+const setDateToday = () => {
+  const today = _todayVE();
+  startDate.value = today;
+  endDate.value = today;
+};
+const setDateAll = () => {
+  startDate.value = "";
+  endDate.value = "";
+};
 const documents = ref([]);
 const terminals = ref([]);
 const terminalsLoaded = ref(false);
@@ -687,6 +730,14 @@ const formatAgo = (iso) => {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours} h`;
   return `${Math.round(hours / 24)} d`;
+};
+
+const formatIssuedAt = (value) => {
+  if (!value) return "-";
+  const normalized = String(value).replace(" ", "T");
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  return localeDateTime(parsed);
 };
 
 const bindingColumns = computed(() => [
@@ -929,16 +980,27 @@ const creditNotes = computed(() =>
         doc.status === "TEST_ISSUED"),
   ),
 );
-const issuedColumns = computed(() => [
-  { key: "fiscal_invoice_no", label: localize("Factura") },
-  { key: "fiscal_control_no", label: localize("Control") },
-  { key: "order_no", label: localize("Pedido") },
-  { key: "client_name", label: localize("Cliente") },
-  { key: "fiscal_issued_at", label: localize("Emitida") },
-  { key: "total_bs", label: localize("Total Bs"), align: "right" },
-  { key: "status", label: localize("Estado"), align: "center" },
-  { key: "actions", label: "", align: "right" },
-]);
+const historyMatches = (row) => {
+  const q = searchQuery.value.trim().toUpperCase();
+  if (q) {
+    const haystack = [
+      row.fiscal_invoice_no,
+      row.fiscal_control_no,
+      row.order_no,
+      row.client_name,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toUpperCase();
+    if (!haystack.includes(q)) return false;
+  }
+  const date = String(row.fiscal_issued_at || "").slice(0, 10);
+  if (startDate.value && (!date || date < startDate.value)) return false;
+  if (endDate.value && (!date || date > endDate.value)) return false;
+  return true;
+};
+const filteredIssued = computed(() => issuedDocuments.value.filter(historyMatches));
+const filteredCreditNotes = computed(() => creditNotes.value.filter(historyMatches));
 const creditNoteColumns = computed(() => [
   { key: "fiscal_invoice_no", label: localize("Nota") },
   { key: "parent_invoice_no", label: localize("Factura afectada") },
