@@ -1,9 +1,9 @@
 <!-- src/components/FiscalCashierView.vue -->
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from "vue";
-import { X } from "lucide-vue-next";
+import { ref } from "vue";
 import PosView from "./PosView.vue";
 import FiscalInvoiceView from "./FiscalInvoiceView.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import { useNotifications } from "../composables/useNotifications";
 import { localize } from "../composables/useI18n";
 import { apiFetch } from "../utils/api";
@@ -58,16 +58,6 @@ const requestFiscalInvoice = async ({ orderId }) => {
   }
 };
 
-// 开票队列弹层补 Esc：和 POS 其它弹窗一致，不必去找右上角关闭
-const onEsc = (e) => {
-  if (e.key === "Escape" && queueVisible.value) {
-    e.preventDefault();
-    e.stopPropagation();
-    queueVisible.value = false;
-  }
-};
-onMounted(() => window.addEventListener("keydown", onEsc, true));
-onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
 </script>
 
 <template>
@@ -92,30 +82,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
     @generate-quote="$emit('refresh')"
   />
 
-  <Teleport to="body">
-    <div
-      v-if="queueVisible"
-      class="fixed inset-0 z-[95] flex items-center justify-center bg-black/40 p-2 backdrop-blur-[2px] md:p-6"
-      @click.self="queueVisible = false"
-    >
-      <div class="mx-auto flex max-h-full min-h-[420px] w-full max-w-[1280px] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
-        <header class="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
-          <div>
-            <h2 class="text-lg font-black text-primary">{{ $tv("Facturas fiscales") }}</h2>
-            <p class="mt-0.5 text-xs text-muted">{{ $tv("Consulte facturas emitidas y notas de crédito.") }}</p>
-          </div>
-          <button
-            type="button"
-            class="rounded-lg border border-line bg-surface-raised p-2 text-muted hover:text-primary"
-            @click="queueVisible = false"
-          >
-            <X :size="18" />
-          </button>
-        </header>
-        <div class="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-          <FiscalInvoiceView @toast="({ message, type }) => showToast(message, type)" />
-        </div>
-      </div>
+  <BaseModal
+    :visible="queueVisible"
+    :title="$tv('Facturas fiscales')"
+    size="3xl"
+    body-class="p-0"
+    panel-class="max-h-[92vh]"
+    @close="queueVisible = false"
+  >
+    <div class="min-h-[420px] p-4 md:p-6">
+      <p class="mb-4 text-xs text-muted">{{ $tv("Consulte facturas emitidas y notas de crédito.") }}</p>
+      <FiscalInvoiceView @toast="({ message, type }) => showToast(message, type)" />
     </div>
-  </Teleport>
+  </BaseModal>
 </template>

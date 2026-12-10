@@ -734,40 +734,49 @@
       </div>
     </div>
 
-    <Teleport to="body">
-      <div
-        v-if="authOpen"
-        class="fixed inset-0 z-[400] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
-        @click.self="cancelAuth"
-      >
-        <div class="w-full max-w-[520px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
-          <div class="border-b border-line px-6 py-4">
-            <h3 class="text-lg font-black text-primary">{{ $tv("Autorización de cierre") }}</h3>
-            <p class="mt-1 text-sm font-semibold text-secondary">
-              {{ $tv("Ingrese la contraseña de administrador o escanee el código del empleado.") }}
-            </p>
-          </div>
-          <div class="space-y-4 px-6 py-5">
-            <label class="block">
-              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Contraseña de administrador") }}</span>
-              <input ref="authPasswordRef" v-model="authPassword" type="password" autocomplete="off" class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-base font-semibold outline-none focus:border-accent" @keydown.enter.prevent="submitAuth" />
-            </label>
-            <div class="flex items-center gap-3 text-[11px] font-black uppercase tracking-wide text-muted">
-              <span class="h-px flex-1 bg-line"></span>{{ $tv("o") }}<span class="h-px flex-1 bg-line"></span>
-            </div>
-            <label class="block">
-              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Código / barra del empleado") }}</span>
-              <input v-model="authBarcode" autocomplete="off" class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 font-mono text-base font-bold outline-none focus:border-accent" @keydown.enter.prevent="submitAuth" />
-            </label>
-            <p v-if="authError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ authError }}</p>
-          </div>
-          <div class="flex justify-end gap-3 border-t border-line px-6 py-4">
-            <AppButton variant="secondary" size="lg" :disabled="closing" @click="cancelAuth">{{ $tv("Cancelar") }}</AppButton>
-            <AppButton variant="primary" size="lg" :loading="closing" @click="submitAuth">{{ $tv("Autorizar y cerrar") }}</AppButton>
-          </div>
+    <BaseModal
+      :visible="authOpen"
+      :title="$tv('Autorización de cierre')"
+      size="md"
+      panel-class="max-h-[92vh]"
+      @close="cancelAuth"
+    >
+      <div data-testid="cash-auth-modal" class="space-y-4">
+        <p class="text-sm font-semibold text-secondary">
+          {{ $tv("Ingrese la contraseña de administrador o escanee el código del empleado.") }}
+        </p>
+        <label class="block">
+          <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Contraseña de administrador") }}</span>
+          <input
+            v-model="authPassword"
+            data-autofocus
+            data-testid="cash-auth-password"
+            type="password"
+            autocomplete="off"
+            class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-base font-semibold outline-none focus:border-accent"
+            @keydown.enter.prevent="submitAuth"
+          />
+        </label>
+        <div class="flex items-center gap-3 text-[11px] font-black uppercase tracking-wide text-muted">
+          <span class="h-px flex-1 bg-line"></span>{{ $tv("o") }}<span class="h-px flex-1 bg-line"></span>
         </div>
+        <label class="block">
+          <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Código / barra del empleado") }}</span>
+          <input
+            v-model="authBarcode"
+            data-testid="cash-auth-barcode"
+            autocomplete="off"
+            class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 font-mono text-base font-bold outline-none focus:border-accent"
+            @keydown.enter.prevent="submitAuth"
+          />
+        </label>
+        <p v-if="authError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ authError }}</p>
       </div>
-    </Teleport>
+      <template #footer>
+        <AppButton variant="secondary" size="lg" :disabled="closing" @click="cancelAuth">{{ $tv("Cancelar") }}</AppButton>
+        <AppButton variant="primary" size="lg" data-testid="cash-auth-submit" :loading="closing" @click="submitAuth">{{ $tv("Autorizar y cerrar") }}</AppButton>
+      </template>
+    </BaseModal>
 
     <ShiftAuditModal v-model:visible="auditVisible" :shift-id="auditShiftId" />
 
@@ -781,13 +790,14 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import ShiftAuditModal from "./pos/ShiftAuditModal.vue";
 import {
@@ -850,7 +860,6 @@ const authOpen = ref(false);
 const authPassword = ref("");
 const authBarcode = ref("");
 const authError = ref("");
-const authPasswordRef = ref(null);
 // 渠道定义与点钞口径统一放在 useShiftCount：后台页与收银台弹窗共用同一套公式。
 const actuals = ref(blankCounts());
 
@@ -1096,7 +1105,6 @@ async function closeCash() {
     authError.value = "";
     authPassword.value = "";
     authBarcode.value = "";
-    nextTick(() => authPasswordRef.value?.focus?.());
     return;
   }
   await performClose();

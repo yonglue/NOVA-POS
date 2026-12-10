@@ -79,3 +79,80 @@ test('proveedores: importación usa el mismo modal y no deja el pie fuera de pan
   await footer.getByRole('button', { name: 'Cerrar' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+
+test('caja: autorización de cierre usa modal centrado, enfoca la clave y cierra con ESC', async ({ page, request }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+  // Esta prueba valida el shell del modal, no el binding del equipo: el backend
+  // de smoke no siembra un terminal y la caja rechazaría el GET por DEVICE_NOT_BOUND.
+  await page.route('**/api/**', async (route) => {
+    const headers = { ...route.request().headers() };
+    delete headers['x-device-id'];
+    delete headers['x-install-id'];
+    await route.continue({ headers });
+  });
+
+  await login(page);
+  const adminToken = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'));
+  const username = `cash_auth_${Date.now()}`;
+  const password = 'CashAuth2026';
+  const staff = await request.post('/api/staff', {
+    headers: { Authorization: `Bearer ${adminToken}` },
+    data: {
+      username,
+      password,
+      full_name: 'Cash Auth Smoke',
+      role: 'staff',
+      permissions: ['pos:access', 'pos:checkout', 'shift:report'],
+    },
+  });
+  expect(staff.ok()).toBeTruthy();
+  const auth = await request.post('/api/auth/login', { data: { username, password } });
+  expect(auth.ok()).toBeTruthy();
+  const token = (await auth.json()).access_token;
+  const shift = await request.post('/api/pos/shifts/open', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { opening_float_usd: 0, opening_float_bs: 0, notes: 'Modal smoke' },
+  });
+  expect(shift.ok()).toBeTruthy();
+
+  await page.goto('/');
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.reload();
+  await page.locator('input[type="password"]').fill(password);
+  await page.locator('form input:not([type="password"])').first().fill(username);
+  await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
+  await page.waitForTimeout(800);
+  const exitPos = page.locator('[data-testid="pos-exit-btn"]');
+  if (await exitPos.count()) {
+    await exitPos.click();
+    await page.getByRole('button', { name: /Salir de detal/i }).click();
+  }
+  await page.locator('[data-testid="nav-cash_register"]').click();
+  await expect(page.locator('[data-testid="daily-cash-actual-usd"]')).toBeVisible();
+
+  for (const key of ['usd', 'bs', 'cardPos', 'biopago', 'pagoMovil', 'transfer', 'zelle', 'usdt']) {
+    const input = page.locator(`[data-testid="daily-cash-actual-${key}"]`);
+    if (await input.count()) await input.fill('0');
+  }
+  const reason = page.locator('[data-testid="daily-cash-difference-reason"]');
+  if (await reason.count()) await reason.fill('Modal smoke');
+  const close = page.locator('[data-testid="daily-cash-close-btn"]');
+  await expect(close).toHaveText('Cerrar con autorización');
+  await expect(close).toBeEnabled();
+  await close.click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Autorización de cierre' })).toBeVisible();
+  await expect(page.getByTestId('cash-auth-modal')).toBeVisible();
+  await expect(page.getByTestId('cash-auth-password')).toBeFocused();
+
+  const box = await dialog.boundingBox();
+  expect(box.width).toBeLessThan(700);
+  expect(Math.abs(box.x + box.width / 2 - page.viewportSize().width / 2)).toBeLessThanOrEqual(2);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('cash-auth-modal')).toBeHidden();
+  expect(errors, errors.join('\n')).toEqual([]);
+});
