@@ -32,6 +32,7 @@ from app.deps import (
     RequirePermission,
     data_scope,
     has_permission,
+    scope_matches_store,
 )
 from app.models import (
     Product,
@@ -1116,6 +1117,15 @@ def _staff_can_checkout(user: StaffUser) -> bool:
     return "*" in permissions or "pos:checkout" in permissions
 
 
+def _require_store_scope(actor: Actor) -> None:
+    """跨人/跨钱箱管理只允许 store/all 数据范围；收银员只能操作自己的班次。"""
+    if not scope_matches_store(actor):
+        raise HTTPException(
+            status_code=403,
+            detail="No autorizado para gestionar cajas de otros operadores",
+        )
+
+
 def _daily_close_records(
     session: Session, date_str: str
 ) -> tuple[str, list[CashRegisterSession]]:
@@ -1455,6 +1465,7 @@ def rebuild_terminal_day_settlement(
     actor: Actor = Depends(RequirePermission("shift:manage")),
 ):
     """管理员手动重算终端日结（历史数据补算用，幂等）。"""
+    _require_store_scope(actor)
     import app.services.daily_settlement as daily_settlement
 
     day = str(payload.get("business_date") or "").strip()
@@ -1490,11 +1501,11 @@ def get_daily_cash_close(
     收银员只能看自己的，传了也拒绝，避免越权。
     """
     if shift_id is not None:
-        if not has_permission(actor, "shift:manage"):
-            raise HTTPException(status_code=403, detail="No tiene permiso para ver otra caja")
         record = session.get(CashRegisterSession, shift_id)
         if not record:
             raise HTTPException(status_code=404, detail="Cierre no encontrado")
+        if not _can_read_shift(actor, record):
+            raise HTTPException(status_code=403, detail="No puede ver el turno de otro operador")
         day = business_today().strftime("%Y-%m-%d")
         stale = (record.opened_at or "")[:10] != day and record.status == "OPEN"
         return _daily_cash_payload(session, record, stale=stale)
@@ -1796,6 +1807,7 @@ def list_shift_cashiers(
     actor: Actor = Depends(RequirePermission("shift:manage")),
 ):
     """可被管理员代开钱箱的收银员名单，并标出谁已有 OPEN 班次。"""
+    _require_store_scope(actor)
     users = session.exec(select(StaffUser).order_by(StaffUser.username.asc())).all()
     rows = []
     for user in users:
@@ -1820,6 +1832,7 @@ def proxy_open_shift(
     actor: Actor = Depends(RequirePermission("shift:manage")),
 ):
     """管理员代指定收银员开钱箱；归属该收银员，期初由执行管理员录入。"""
+    _require_store_scope(actor)
     target = (payload.operator or "").strip()
     user = session.exec(select(StaffUser).where(StaffUser.username == target)).first()
     if not user:
@@ -1977,11 +1990,20 @@ def list_open_shifts(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
-    """后台查看所有进行中的收银钱箱，供管理员代管选择。"""
+    """后台查看进行中的收银钱箱；收银员只能看到本人在班。"""
+    query = select(CashRegisterSession).where(
+        CashRegisterSession.status == "OPEN"
+    )
+    if not scope_matches_store(actor):
+        query = query.where(
+            or_(
+                CashRegisterSession.opened_by == actor.username,
+                CashRegisterSession.closed_by == actor.username,
+                CashRegisterSession.operator == actor.username,
+            )
+        )
     records = session.exec(
-        select(CashRegisterSession)
-        .where(CashRegisterSession.status == "OPEN")
-        .order_by(CashRegisterSession.id.asc())
+        query.order_by(CashRegisterSession.id.asc())
     ).all()
     return {
         "shifts": [
@@ -2011,6 +2033,7 @@ def proxy_set_shift_opening_float(
     actor: Actor = Depends(RequirePermission("shift:manage")),
 ):
     """管理员代收银员补录/修改期初备用金，钱箱归属不变。"""
+    _require_store_scope(actor)
     shift = _open_shift_for_management(session, shift_id)
     owner = shift.operator or shift.opened_by
     shifts.update_opening_float(
@@ -2041,6 +2064,7 @@ def proxy_create_shift_movement(
     actor: Actor = Depends(RequirePermission("shift:manage")),
 ):
     """管理员代收银员登记现金流动，钱箱归属不变。"""
+    _require_store_scope(actor)
     shift = _open_shift_for_management(session, shift_id)
     owner = shift.operator or shift.opened_by
     movement = shifts.add_movement(
@@ -2075,6 +2099,7 @@ def proxy_close_shift(
     actor: Actor = Depends(RequirePermission("shift:manage")),
 ):
     """管理员代收银员关班；closed_by 记实际操作人，operator 保持原收银员。"""
+    _require_store_scope(actor)
     shift = _open_shift_for_management(session, shift_id)
     owner = shift.operator or shift.opened_by
     actuals = _validate_actual_channels(session, shift, _actual_map(payload))
@@ -2110,6 +2135,7 @@ def get_day_close(
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """按营业日读取班次汇总；有 OPEN 班次时只返回待处理状态。"""
+    _require_store_scope(actor)
     day = date or business_today().strftime("%Y-%m-%d")
     normalized, records = _daily_close_records(session, day)
     return _daily_close_payload(normalized, records)
@@ -2146,6 +2172,7 @@ def create_day_close(
     actor: Actor = Depends(RequirePermission("shift:manage")),
 ):
     """生成一张日汇总 ACTA；要求当天所有班次已关闭。"""
+    _require_store_scope(actor)
     day = date or business_today().strftime("%Y-%m-%d")
     normalized, records = _daily_close_records(session, day)
     pdf_path, payload = _daily_close_file(session, actor, normalized, records)
@@ -2169,6 +2196,7 @@ def get_day_close_pdf(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
+    _require_store_scope(actor)
     day = date or business_today().strftime("%Y-%m-%d")
     normalized, records = _daily_close_records(session, day)
     pdf_path, _ = _daily_close_file(session, actor, normalized, records)
@@ -2305,9 +2333,7 @@ def get_shift_summary(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
-    shift = session.get(CashRegisterSession, shift_id)
-    if not shift:
-        raise HTTPException(status_code=404, detail="Cierre no encontrado")
+    shift = _authorized_shift_flow(shift_id, session, actor)
     return _shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at))
 
 
@@ -2334,6 +2360,7 @@ def create_shift_handover(
     actor: Actor = Depends(RequirePermission("shift:manage"))
 ):
     """兼容旧客户端归档已关班记录；有 OPEN 班次时必须走新版关班接口。"""
+    _require_store_scope(actor)
     if shifts.get_open_shift(session):
         raise HTTPException(
             status_code=409,
@@ -2387,18 +2414,24 @@ def create_shift_handover(
     }
 
 
+def _can_read_shift(actor: Actor, record: CashRegisterSession) -> bool:
+    """全店数据范围可读任意班次；own 范围只能读本人经手的班次。"""
+    if scope_matches_store(actor):
+        return True
+    return actor.username in {
+        record.opened_by,
+        record.closed_by,
+        record.operator,
+    }
+
+
 def _authorized_shift_flow(
     shift_id: int, session: Session, actor: Actor
 ) -> CashRegisterSession:
     record = session.get(CashRegisterSession, shift_id)
     if not record:
         raise HTTPException(status_code=404, detail="Cierre no encontrado")
-    own_shift = actor.username in {
-        record.opened_by,
-        record.closed_by,
-        record.operator,
-    }
-    if not has_permission(actor, "shift:report") and not has_permission(actor, "shift:manage") and not own_shift:
+    if not _can_read_shift(actor, record):
         raise HTTPException(status_code=403, detail="No puede ver el turno de otro operador")
     return record
 
@@ -2488,9 +2521,7 @@ def get_shift_record_pdf(
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """Acta de cierre de caja (A4) —— 各渠道系统 vs 实盘 + 签字位。"""
-    record = session.get(CashRegisterSession, record_id)
-    if not record:
-        raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
+    record = _authorized_shift_flow(record_id, session, actor)
     pdf_path = os.path.join(UPLOAD_DIR, f"cierre_z_{record.id}.pdf")
     build_shift_close_pdf(
         pdf_path=pdf_path,
@@ -2535,6 +2566,19 @@ def _shift_records_query(
     return select(CashRegisterSession).where(*filters)
 
 
+def _scope_shift_records(actor: Actor, query):
+    """Cierre 历史：store/all 看全店，own 只看本人经手的班次。"""
+    if scope_matches_store(actor):
+        return query
+    return query.where(
+        or_(
+            CashRegisterSession.opened_by == actor.username,
+            CashRegisterSession.closed_by == actor.username,
+            CashRegisterSession.operator == actor.username,
+        )
+    )
+
+
 def _shift_record_diff(record: CashRegisterSession) -> float:
     record_rate = float(record.bcv_rate_snapshot or 0) or 1.0
     return round(
@@ -2571,8 +2615,11 @@ def get_shift_records(
 
     未传 status 时返回全部（含进行中的 OPEN），供管理员找到要代关的钱箱。
     """
-    query = _shift_records_query(
-        start_date=start_date, end_date=end_date, status=status, q=q
+    query = _scope_shift_records(
+        actor,
+        _shift_records_query(
+            start_date=start_date, end_date=end_date, status=status, q=q
+        ),
     )
     records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(5000)).all()
     total = len(records)
@@ -2599,8 +2646,11 @@ def export_shift_records(
     import csv
     import io
 
-    query = _shift_records_query(
-        start_date=start_date, end_date=end_date, status=status, q=q
+    query = _scope_shift_records(
+        actor,
+        _shift_records_query(
+            start_date=start_date, end_date=end_date, status=status, q=q
+        ),
     )
     records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(5000)).all()
     buffer = io.StringIO()
