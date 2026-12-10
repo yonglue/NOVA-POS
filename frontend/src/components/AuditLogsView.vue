@@ -157,11 +157,13 @@
     </BaseModal>
 
     <!-- 审计详情：变更前 / 变更后 -->
-    <SideDrawer
-      v-model:visible="detailVisible"
+    <BaseModal
+      :visible="detailVisible"
       :title="tExt.detailTitle"
-      :icon="ShieldAlert"
-      width-class="max-w-[620px]"
+      size="2xl"
+      body-class="p-0"
+      panel-class="max-h-[92vh]"
+      @close="detailVisible = false"
     >
       <div v-if="detailLog" class="space-y-4 p-5">
         <div class="grid grid-cols-2 gap-3 text-xs">
@@ -211,7 +213,7 @@
           {{ tExt.noSnapshot }}
         </div>
       </div>
-    </SideDrawer>
+    </BaseModal>
   </div>
 </template>
 
@@ -230,7 +232,6 @@ import {
   FileText,
   Wallet,
   Edit3,
-  ShieldAlert,
   ChevronRight,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
@@ -238,7 +239,6 @@ import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import PageHeader from "./ui/PageHeader.vue";
-import SideDrawer from "./SideDrawer.vue";
 
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";

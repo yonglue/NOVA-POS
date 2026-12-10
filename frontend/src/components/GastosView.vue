@@ -114,8 +114,8 @@
         :data="paginatedExpenses"
         :emptyText="tExt.empty"
         :emptyDescription="$tv('Registra el primer gasto del período')"
-        :isRowActive="(item) => detailDrawerVisible && currentExpense?.id === item.id"
-        @row-click="openDetailDrawer"
+        :isRowActive="(item) => detailModalVisible && currentExpense?.id === item.id"
+        @row-click="openDetailModal"
         minWidth="min-w-[1080px]"
       >
         <template #empty-action>
@@ -192,21 +192,23 @@
       </div>
     </div>
 
-    <!-- ==================== 抽屉：详情 / 新建 / 编辑 ==================== -->
-    <SideDrawer
-      :overlay="false"
-      :visible="detailDrawerVisible"
+    <!-- ==================== 弹窗：详情 / 新建 / 编辑 ==================== -->
+    <BaseModal
+      :visible="detailModalVisible"
       :title="
-        drawerMode === 'read'
+        modalMode === 'read'
           ? tExt.detailTitle
           : currentExpense?.id
             ? tExt.editTitle
             : tExt.addTitle
       "
-      @close="closeDrawer"
+      size="2xl"
+      body-class="p-0"
+      panel-class="max-h-[96vh]"
+      @close="closeModal"
     >
       <!-- 只读 -->
-      <div v-if="drawerMode === 'read'" class="p-6 space-y-5">
+      <div v-if="modalMode === 'read'" class="p-6 space-y-5">
         <div class="rounded-xl border border-line bg-surface-raised p-4">
           <div class="mb-1 text-xs font-medium text-muted">{{ $tv("Descripción") }}</div>
           <div class="text-base font-bold text-primary">{{ currentExpense?.description || "-" }}</div>
@@ -394,7 +396,7 @@
         </AppDisclosure>
 
         <div class="mt-6 flex gap-3">
-          <AppButton variant="secondary" size="lg" class="flex-1" @click="closeDrawer">
+          <AppButton variant="secondary" size="lg" class="flex-1" @click="closeModal">
             {{ t.common.cancel || "Cancelar" }}
           </AppButton>
           <AppButton variant="primary" size="lg" class="flex-1" write-action :loading="isSubmitting" data-testid="expense-save" @click="saveExpense">
@@ -402,7 +404,7 @@
           </AppButton>
         </div>
       </div>
-    </SideDrawer>
+    </BaseModal>
 
     <!-- 作废：必须写原因。记录留着，钱从汇总里回滚。 -->
     <BaseModal
@@ -448,7 +450,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { Download, Plus } from "lucide-vue-next";
 
 import AppButton from "./ui/AppButton.vue";
@@ -460,7 +462,6 @@ import BasePagination from "./ui/BasePagination.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
-import SideDrawer from "./SideDrawer.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 
 import { apiFetch, readApiError } from "../utils/api";
@@ -711,8 +712,8 @@ const exportExpenses = async () => {
 };
 
 // ==================== 抽屉 ====================
-const detailDrawerVisible = ref(false);
-const drawerMode = ref("read");
+const detailModalVisible = ref(false);
+const modalMode = ref("read");
 const currentExpense = ref(null);
 const isSubmitting = ref(false);
 const formData = ref({});
@@ -735,15 +736,15 @@ const blankForm = () => ({
 const openNewExpense = () => {
   currentExpense.value = null;
   formData.value = blankForm();
-  drawerMode.value = "edit";
-  detailDrawerVisible.value = true;
+  modalMode.value = "edit";
+  detailModalVisible.value = true;
 };
 
-const openDetailDrawer = (item) => {
+const openDetailModal = (item) => {
   if (!item) return openNewExpense();
   currentExpense.value = { ...item };
-  drawerMode.value = "read";
-  detailDrawerVisible.value = true;
+  modalMode.value = "read";
+  detailModalVisible.value = true;
 };
 
 const switchToEdit = () => {
@@ -758,12 +759,12 @@ const switchToEdit = () => {
     pay_from_shift: Boolean(source.shift_id),
     receipt_url: source.receipt_url || "",
   };
-  drawerMode.value = "edit";
+  modalMode.value = "edit";
 };
 
-const closeDrawer = () => {
-  detailDrawerVisible.value = false;
-  drawerMode.value = "read";
+const closeModal = () => {
+  detailModalVisible.value = false;
+  modalMode.value = "read";
 };
 
 // X5 的实时预览
@@ -802,9 +803,9 @@ const saveExpense = async () => {
       showToast(tExt.value.toastSaved, "success");
       if (isEdit) {
         currentExpense.value = { ...currentExpense.value, ...body.data };
-        drawerMode.value = "read";
+        modalMode.value = "read";
       } else {
-        closeDrawer();
+        closeModal();
       }
       fetchExpenses();
     } else {
@@ -851,7 +852,7 @@ const executeDelete = async () => {
         "success",
       );
       fetchExpenses();
-      if (currentExpense.value?.id === deleteTargetId.value) closeDrawer();
+      if (currentExpense.value?.id === deleteTargetId.value) closeModal();
     } else {
       showToast(await readApiError(res), "error");
     }
@@ -865,13 +866,8 @@ const executeDelete = async () => {
 };
 
 // ==================== 生命周期 ====================
-const handleKeydown = (e) => {
-  if (e.key === "Escape" && detailDrawerVisible.value) closeDrawer();
-};
 onMounted(() => {
-  window.addEventListener("keydown", handleKeydown);
   fetchExpenses();
   if (!bcvRate.value) fetchBcvRate();
 });
-onUnmounted(() => window.removeEventListener("keydown", handleKeydown));
 </script>
