@@ -1737,7 +1737,6 @@ export const PHRASEBOOK = {
   "Abonado": { zh: "已付款", en: "Paid" },
   "Vence": { zh: "到期", en: "Due" },
   "A cobrar": { zh: "待收款", en: "To collect" },
-  "Seleccione un cliente para fiar (Ctrl+F)": { zh: "选择赊账客户（Ctrl+F）", en: "Select a customer for credit (Ctrl+F)" },
   "Cupo": { zh: "额度", en: "Credit limit" },
   "Disponible": { zh: "可用", en: "Available" },
   "Total vencido": { zh: "逾期合计", en: "Total overdue" },

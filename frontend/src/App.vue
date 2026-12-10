@@ -1146,6 +1146,69 @@ const checkAndSwitchTab = (tab) => {
   activeTab.value = tab;
 };
 
+// 静默销售模块切换：Ctrl+Alt+P → Presupuestos，Ctrl+Alt+F → Facturación。
+// 不在界面或 F1 中提示；只在已登录、税控模式开启、无弹窗/其他输入焦点时生效。
+const lastPresupuestoTab = ref("pos");
+watch(
+  activeTab,
+  (tab) => {
+    if (tab === "pos" || tab === "pos_mayor") lastPresupuestoTab.value = tab;
+  },
+  { immediate: true },
+);
+
+const isShortcutTypingTarget = (target) => {
+  if (!(target instanceof Element)) return false;
+  // POS 扫码框默认自动聚焦；Ctrl+Alt 组合不会输入普通字符，不能因此让快捷键失效。
+  if (target.closest('[data-testid="pos-scan-input"]')) return false;
+  return Boolean(
+    target.closest(
+      'input, textarea, select, [contenteditable="true"], [contenteditable=""]',
+    ),
+  );
+};
+
+const hasOpenBlockingDialog = () =>
+  Boolean(
+    document.querySelector(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [aria-modal="true"]',
+    ),
+  );
+
+const handleSalesSurfaceShortcut = (event) => {
+  if (
+    event.repeat ||
+    event.isComposing ||
+    !isLoggedIn.value ||
+    !event.ctrlKey ||
+    !event.altKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) {
+    return;
+  }
+
+  const key =
+    event.code === "KeyP" ? "p" : event.code === "KeyF" ? "f" : "";
+  if (!key || !fiscalModeEnabled.value) return;
+  if (isShortcutTypingTarget(event.target) || hasOpenBlockingDialog()) return;
+
+  const targetTab = key === "p" ? lastPresupuestoTab.value : "fiscal";
+  if (!canAccessTab(targetTab)) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+  if (activeTab.value === targetTab) return;
+  checkAndSwitchTab(targetTab);
+};
+
+onMounted(() => {
+  window.addEventListener("keydown", handleSalesSurfaceShortcut, true);
+});
+onUnmounted(() => {
+  window.removeEventListener("keydown", handleSalesSurfaceShortcut, true);
+});
+
 const handlePayrollNavigate = ({ tab, sub } = {}) => {  if (!tab) return;
   backupInitialTab.value = tab === "backup" ? sub || "" : "";
   payrollInitialTab.value = tab === "payroll" ? sub || "" : "";
