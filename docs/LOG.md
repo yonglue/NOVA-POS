@@ -10,11 +10,19 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-10 · 4.12.3 Fiscal：取消 pending 对 Z 的硬锁
+
+- **法规边界**：SENIAT 要求使用税控机时每个营业日打印 `Reporte Z`，并要求销售按规定开票；公开条文没有“存在待开票订单就禁止 Z”的规定。原先的硬锁改为内部控制提示，不再阻止收银员日结。
+- **Z 恢复终端状态控制**：`FiscalInvoiceView` 的 `Imprimir y cerrar el día` 只受 `canPrintReports` 控制，pending 不再参与禁用。
+- **提示保留**：`Cierre → Fiscal` 仍显示待开票订单数量和黄色提示，文案明确“可以打 Z，但这些销售仍未开票”；pending 加载失败也只提示，不阻止 Z。
+- **文案收口**：Z 确认弹窗不再要求“确认今天没有待开发票”，改为说明“Z 不会把 pending 变成已开票”；`Por facturar` 搜索框改为“pedido, cliente o RIF”。
+- **验证**：`npm run build`、`i18n:check`、`ui:check` 通过；POS/Facturación E2E 批量通过，pending 用例改为断言“只读清单 + 提示可继续”，不再断言 Z 被锁。
+
 ### 2026-12-09 · 4.12.3 Facturación 历史化与 Cierre Z / Fiscal 页签
 
 - **Facturas 历史化**：`FiscalInvoiceView` 的 `Facturas emitidas` 从表格改为搜索 + 日期范围 + 卡片历史；支持按税票号、控制号、订单号、客户搜索，日期默认显示全部（`Hoy` / `Todo` 快捷筛选）；卡片保留 `Anular`、`Reimprimir`、`Nota de crédito` 和原测试 id，客户、开票时间、Bs 总额、状态（`PRUEBA` / `Registrada`）同卡展示。
 - **Por facturar 只读页签**：`Facturas emitidas / Notas de crédito` 同排增加第三个页签 `Por facturar`，读取 `GET /api/fiscal/pending-invoices`，列出 `PENDING / FAILED / UNKNOWN` 的税控订单；卡片显示订单号、客户、时间、Bs 总额、状态、失败原因与尝试次数，不提供 `Reintentar` 或开票按钮。
-- **Z 日结守住未开票单**：`Cierre → Fiscal` 在存在待开票订单时显示红色 `Reporte Z bloqueado` 提示，并禁用 `Imprimir y cerrar el día`；pending 加载失败同样阻止 Z，没有异常时不占空间。不恢复旧的顶层 `Pendientes de facturar` 入口，`Cierre de caja` 弹窗标题不变。
+- **Z 日结守住未开票单（已于 2026-12-10 取消硬锁）**：`Cierre → Fiscal` 在存在待开票订单时显示红色 `Reporte Z bloqueado` 提示，并禁用 `Imprimir y cerrar el día`；pending 加载失败同样阻止 Z，没有异常时不占空间。不恢复旧的顶层 `Pendientes de facturar` 入口，`Cierre de caja` 弹窗标题不变。
 - **Facturas 外壳**：`FiscalCashierView` 的 `Facturas` 弹层改为 1280px 历史式外壳，固定 header、可滚动 body，内容少时按内容高度居中，不再撑满整屏留大片空白。
 - **Reporte X/Z 移入 Cierre**：`Facturas` 不再有 `Reporte` 页签；`PosShiftModal` 在 Facturación（`fiscalMode`）增加 `Fiscal` 页签，内嵌 `FiscalInvoiceView reports-only`，承载原 X/Z、终端绑定、Agent 监控和最近 Z 报表；X/Z 密码与独立操作逻辑不变。
 - **顶栏改名**：`PosHeader` 的 `Cierre` 改为 `Cierre Z`，`Presupuestos` 与 `Facturación` 共用；弹窗标题和 tooltip 继续为 `Cierre de caja`，不随按钮改名。

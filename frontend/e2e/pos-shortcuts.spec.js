@@ -531,7 +531,7 @@ test('Cierre Z 打开 Cierre de caja；Facturación 有 Fiscal 页签，Presupue
   await shiftDialog.getByRole('button', { name: 'Cerrar' }).last().click()
 })
 
-test('Por facturar 只读显示未开票订单，并锁住 Cierre Z 的 Fiscal 日结', async ({ page, request }) => {
+test('Por facturar 只读显示未开票订单，Cierre Z 只提示不再硬锁', async ({ page, request }) => {
   await login(page)
   const { order, headers } = await createFiscalOrder(page, request)
   try {
@@ -556,7 +556,8 @@ test('Por facturar 只读显示未开票订单，并锁住 Cierre Z 的 Fiscal �
     await page.getByRole('tab', { name: 'Fiscal' }).click()
     await expect(page.locator('[data-testid="fiscal-z-pending-warning"]')).toBeVisible()
     await expect(page.locator('[data-testid="fiscal-z-pending-warning"]')).toContainText('Hay 1 pedido pendiente de factura')
-    await expect(page.getByRole('button', { name: 'Imprimir y cerrar el día' })).toBeDisabled()
+    await expect(page.locator('[data-testid="fiscal-z-pending-warning"]')).toContainText('Puede emitir el Reporte Z')
+    await expect(page.getByRole('button', { name: 'Imprimir y cerrar el día' })).toBeVisible()
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).last().click()
   } finally {
     // 清掉本用例的待开票单，避免影响后续用例的 Z 状态。

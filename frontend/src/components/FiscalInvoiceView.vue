@@ -16,7 +16,7 @@
           <input
             v-model="searchQuery"
             type="text"
-            :placeholder="$tv('Buscar factura, control, pedido o cliente...')"
+            :placeholder="searchPlaceholder"
             class="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-4 text-xs font-bold text-primary outline-none transition-colors focus:border-accent"
           />
         </div>
@@ -256,12 +256,12 @@
 
       <!-- Reportes fiscales: X (lectura, no cierra) y Z (cierre del día) -->
       <div v-else class="space-y-4 px-4 py-4">
-        <div v-if="pendingLoaded && pendingOrders.length > 0" data-testid="fiscal-z-pending-warning" class="rounded-xl border border-danger/40 bg-danger/10 p-4">
-          <p class="text-sm font-black text-danger">{{ $tv("Reporte Z bloqueado") }}</p>
+        <div v-if="pendingLoaded && pendingOrders.length > 0" data-testid="fiscal-z-pending-warning" class="rounded-xl border border-warning/40 bg-warning/10 p-4">
+          <p class="text-sm font-black text-warning">{{ $tv("Pedidos pendientes de factura") }}</p>
           <p class="mt-1 text-xs leading-relaxed text-secondary">{{ pendingWarningText }}</p>
         </div>
         <div v-else-if="pendingError" class="rounded-xl border border-warning/40 bg-warning/10 p-4 text-xs font-semibold text-warning">
-          {{ $tv("No se pudieron verificar los pedidos pendientes. No ejecute el Reporte Z.") }}
+          {{ $tv("No se pudieron verificar los pedidos pendientes. Revise la conexión; el Reporte Z sigue disponible.") }}
         </div>
 
         <div class="grid gap-3 md:grid-cols-2">
@@ -291,7 +291,7 @@
               variant="danger"
               size="md"
               :loading="reportBusy === 'Z'"
-              :disabled="!canPrintZ"
+              :disabled="!canPrintReports"
               @click="openReport('Z')"
             >
               {{ $tv("Imprimir y cerrar el día") }}
@@ -518,7 +518,7 @@
         >
           {{
             reportType === 'Z'
-              ? $tv("El Reporte Z cierra los acumulados del día en la máquina. Después de imprimirlo no se puede deshacer; verifique que ya no quedan facturas por emitir hoy.")
+              ? $tv("El Reporte Z cierra los acumulados del día en la máquina. Después de imprimirlo no se puede deshacer. Si hay pedidos pendientes, el Z no los convierte en facturados.")
               : $tv("El Reporte X no cierra nada: solo imprime el acumulado actual.")
           }}
         </p>
@@ -718,6 +718,11 @@ const pendingOrders = ref([]);
 const pendingLoading = ref(true);
 const pendingLoaded = ref(false);
 const pendingError = ref("");
+const searchPlaceholder = computed(() =>
+  activeTab.value === "pending"
+    ? localize("Buscar pedido, cliente o RIF...")
+    : localize("Buscar factura, control, pedido o cliente..."),
+);
 const tabs = computed(() => [
   { value: "issued", label: localize("Facturas emitidas") },
   { value: "credit_notes", label: localize("Notas de crédito") },
@@ -952,9 +957,6 @@ const reprintFiscal = async (row) => {
   }
 };
 const canPrintReports = computed(() => Boolean(effectiveTerminal.value) && !isMockTerminal.value);
-const canPrintZ = computed(
-  () => canPrintReports.value && pendingLoaded.value && pendingOrders.value.length === 0,
-);
 const pendingStatusMeta = (status) => {
   if (status === "FAILED") {
     return { label: localize("Falló"), class: "bg-danger/10 text-danger" };
@@ -968,8 +970,8 @@ const pendingWarningText = computed(() => {
   const count = pendingOrders.value.length;
   const template =
     count === 1
-      ? "Hay {count} pedido pendiente de factura. No ejecute el Reporte Z hasta resolverlo en Facturación → Facturas → Por facturar."
-      : "Hay {count} pedidos pendientes de factura. No ejecute el Reporte Z hasta resolverlos en Facturación → Facturas → Por facturar.";
+      ? "Hay {count} pedido pendiente de factura. Puede emitir el Reporte Z, pero la venta seguirá sin factura hasta que se resuelva. Revise Facturación → Facturas → Por facturar."
+      : "Hay {count} pedidos pendientes de factura. Puede emitir el Reporte Z, pero las ventas seguirán sin factura hasta que se resuelvan. Revise Facturación → Facturas → Por facturar.";
   return localizeTemplate(template, { count });
 });
 
