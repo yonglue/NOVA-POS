@@ -196,4 +196,4 @@ if claimed.rowcount == 0:
 2. 只在 head 后追加
 3. `alembic check` 必须干净
 4. 方言兼容用 `sa.inspect` 先探针
-5. 当前 HEAD `ab12cd34ef56`（95 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`
+5. 当前 HEAD `e8b7c6d5a4f3`（105 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`

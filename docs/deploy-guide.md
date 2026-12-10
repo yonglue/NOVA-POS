@@ -55,16 +55,16 @@ build_setup.bat
 输出：
 
 ```text
-build_setup\NovaPOS_Setup_4.12.2.exe
+build_setup\NovaPOS_Setup_4.12.4.exe
 ```
 
-同一构建还会产出 `NovaPOS_4.12.2_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务，仍需 PostgreSQL/.env/License；只用于测试、排障、应急，不是客户正式部署。4.12.2 已由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功。
+同一构建还会产出 `NovaPOS_4.12.4_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务，仍需 PostgreSQL/.env/License；只用于测试、排障、应急，不是客户正式部署。4.12.2 已由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功；4.12.4 产物待构建。
 
 安装器会：
 - 检测 PostgreSQL；没有则静默安装 PostgreSQL 16（安装包需放在 `deploy\redist\postgresql-16.x-windows-x64.exe`）
 - 已有 PostgreSQL 则先验证 `postgres` 密码，密码错立即停在向导，不复制文件
 - 生成随机数据库密码 / JWT / MASTER PIN
-- 写入 `C:\NovaPOS\.env`；覆盖升级会重写 `.env`，写前先备份旧 `.env`、`license.json`、`.backup_key`
+- 写入 `C:\NovaPOS\.env`；覆盖升级会重写 `.env`，写前先备份旧 `.env`、`license.json`、`.backup_key`，以及用旧库生成的 `database.sql` + `uploads/` 快照
 - 创建数据库和 `tos_erp` 用户
 - 注册 `NovaPOS-Backend` 服务
 - 注册每日 03:00 备份任务
