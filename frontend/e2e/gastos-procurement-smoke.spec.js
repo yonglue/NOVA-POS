@@ -77,6 +77,31 @@ test('gastos: resumen, origen, fecha, tasa y borrador', async ({ page }) => {
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
+test('compra: detalle abre como modal centrado y cierra con ESC', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+
+  await login(page);
+  await page.click('[data-testid="nav-procurement"]');
+  await page.getByRole('tab', { name: 'Historial' }).click();
+
+  const row = page.locator('tbody tr').filter({ hasText: 'E2E-PO-001' }).first();
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: 'Detalle' }).click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('E2E-PO-001').first()).toBeVisible();
+  await expect(dialog.getByText('Proveedor', { exact: true })).toBeVisible();
+
+  const box = await dialog.boundingBox();
+  expect(box.width).toBeLessThanOrEqual(1366 - 32);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
 test('proveedores: resumen de deuda y filtro', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (err) => errors.push(String(err)));

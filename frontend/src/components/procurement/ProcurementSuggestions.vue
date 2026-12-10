@@ -14,7 +14,7 @@
           :empty-text="tExt.emptySuggestion"
           :empty-icon="PackageSearch"
           :is-row-active="(item) => selectedSuggestionIds.includes(item.oem)"
-          @row-click="$emit('open-drawer', $event)"
+          @row-click="$emit('open-detail', $event)"
         >
           <template #header-select>
             <input
@@ -63,7 +63,7 @@
                 icon="Eye"
                 color="blue"
                 :tooltip="$tv('Detalle')"
-                @click="$emit('open-drawer', item)"
+                @click="$emit('open-detail', item)"
               />
             </div>
           </template>
@@ -120,7 +120,7 @@ const emit = defineEmits([
   'fetch-suggestions',
   'toggle-select-all',
   'toggle-select',
-  'open-drawer',
+  'open-detail',
 ]);
 
 </script>
