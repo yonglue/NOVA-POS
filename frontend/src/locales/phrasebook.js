@@ -3262,6 +3262,7 @@ Object.assign(PHRASEBOOK, {
   "Todos los métodos": { zh: "全部方式", en: "All methods" },
   "Todos los operadores": { zh: "全部经手人", en: "All cashiers", es: "Todos los cajeros" },
   "Abono": { zh: "贷方 / 还款", en: "Payment / credit" },
+  "Detalle del cliente": { zh: "客户详情", en: "Client detail", es: "Detalle del cliente" },
   "Datos del cliente": { zh: "客户资料", en: "Client details" },
   "Este cliente todavía no tiene cargos ni cobros.": { zh: "这个客户还没有赊账，也没有还款记录。", en: "This client has no charges or payments yet." },
   "Aplicación a facturas": { zh: "冲抵到哪些单据", en: "Applied to invoices" },

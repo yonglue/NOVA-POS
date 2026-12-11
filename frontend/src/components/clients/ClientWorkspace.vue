@@ -6,41 +6,9 @@
     body-class="p-0"
     panel-class="max-h-[90vh]"
     :closable="false"
-    :title="client.name"
+    :title="$tv('Detalle del cliente')"
     @close="$emit('back')"
   >
-    <template #header>
-      <div class="flex min-w-0 flex-1 items-center gap-3 pr-1">
-        <div class="min-w-0 flex-1">
-          <h2 class="truncate text-base font-black text-primary md:text-lg">{{ client.name }}</h2>
-          <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
-            <span v-if="client.client_code" class="font-mono">{{ client.client_code }}</span>
-            <span v-if="client.phone">{{ client.phone }}</span>
-            <span v-if="client.rif_or_cedula" class="font-mono">{{ client.rif_or_cedula }}</span>
-            <span
-              class="rounded-sm px-1.5 py-0.5 text-[10px] font-bold"
-              :class="normalizeTier(client.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-accent/10 text-accent'"
-            >{{ normalizeTier(client.client_type) }}</span>
-            <span
-              v-if="taxAgentKey(client)"
-              class="rounded-sm border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning"
-            >{{ $tv(taxAgentKey(client)) }}</span>
-          </p>
-        </div>
-        <div class="hidden shrink-0 text-right sm:block">
-          <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Deuda') }}</p>
-          <p
-            class="font-mono text-xl font-black leading-tight md:text-2xl"
-            :class="debt > 0 ? 'text-danger' : 'text-success'"
-          >{{ money(debt) }}</p>
-          <!-- 档案欠款与流水合计对不上时立刻暴露，不要让收银员自己去猜。 -->
-          <p v-if="debtDrift" class="text-[10px] font-bold text-warning">
-            {{ $tv('Difiere del estado de cuenta') }} {{ money(debtDriftAbs) }}
-          </p>
-        </div>
-      </div>
-    </template>
-
     <template #header-actions>
       <AppButton
         variant="ghost"
@@ -54,6 +22,38 @@
     </template>
 
     <div class="p-4 md:p-6">
+
+      <section class="mb-4 rounded-xl border border-line bg-surface px-4 py-3 shadow-xs">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="truncate text-lg font-black text-primary">{{ client.name }}</h2>
+            <p class="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+              <span v-if="client.client_code" class="font-mono">{{ client.client_code }}</span>
+              <span v-if="client.phone">{{ client.phone }}</span>
+              <span v-if="client.rif_or_cedula" class="font-mono">{{ client.rif_or_cedula }}</span>
+              <span
+                class="rounded-sm px-1.5 py-0.5 text-[10px] font-bold"
+                :class="normalizeTier(client.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-accent/10 text-accent'"
+              >{{ normalizeTier(client.client_type) }}</span>
+              <span
+                v-if="taxAgentKey(client)"
+                class="rounded-sm border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning"
+              >{{ $tv(taxAgentKey(client)) }}</span>
+            </p>
+          </div>
+          <div class="shrink-0 text-right">
+            <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Deuda') }}</p>
+            <p
+              class="font-mono text-2xl font-black leading-tight"
+              :class="debt > 0 ? 'text-danger' : 'text-success'"
+            >{{ money(debt) }}</p>
+            <!-- 档案欠款与流水合计对不上时立刻暴露，不要让收银员自己去猜。 -->
+            <p v-if="debtDrift" class="text-[10px] font-bold text-warning">
+              {{ $tv('Difiere del estado de cuenta') }} {{ money(debtDriftAbs) }}
+            </p>
+          </div>
+        </div>
+      </section>
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-5">
         <!-- 左：流水 -->
