@@ -1363,6 +1363,10 @@ def _daily_cash_payload(
             "expected": None if (blind and not closed) else expected,
             "actual": actual,
             "currency": currency,
+            # 只暴露“这个渠道本班有没有流水”，不暴露金额：前端据此把
+            # 没动过的渠道折起来一键记 0，减少每天固定 5 次抄数。
+            # 盲点模式下也只泄露 0/非 0，不泄露应收数。
+            "has_movement": abs(expected) >= 0.005 or bool(actual and abs(actual) >= 0.005),
         }
     difference = (
         round(

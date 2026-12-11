@@ -11,6 +11,26 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-10 · 4.12.4 关账弹窗可读性重做（第二轮）
+
+- **只留一个主按钮**：POS 弹窗内面板不再自带底栏（`show-footer=false`），`Cerrar con autorización` 只出现一次；`Historial` / `Fiscal` 页签底栏只留 `Cerrar`。
+- **汇总改内联**：四块等权 KPI 换成一行小字（`Ventas netas del día / Gastos / Devoluciones`），`Diferencia` 单独右对齐放大；盲点模式下 `Esperado / Diferencia` 两列整列隐藏，避免一排“—”。
+- **点钞表收紧**：`Diferencia` 独立列取消，差额改为输入框下方 11px 小字；行高压缩到 36px 输入框；空值占位改 `—`，不再用 `0,00` 冒充已填。
+- **无流水渠道彻底免操作**：`N Canales sin movimiento · se cuentan como 0` 只做说明，删掉 `Registrar 0` 按钮；没填的渠道直接按 0 参与差额计算，两个 E2E 里对应的点击步骤同步移除。
+- **页签与选择器同一行**：班次选择器移到页签右侧，省掉一整行 `CAJERO / CAJA` 容器。
+- **历史详情重排**：6 张大卡改为 6 列内联指标条；头部收成 `Turno #N + 状态 +  Cajero + 时间 + Tasa + Imprimir`，重复的 `Ocultar flujo` 改为图标 X；行内入口改成带箭头的文字按钮。
+- **验证**：`npm run build` / `i18n:check` / `ui:check` 通过，22 个关账后端测试仍 passed；1366×768 实测空态、平账态与历史详情。对比图 `docs/reports/2026-12-10-cierre/pos-v2-*.png`。
+
+### 2026-12-10 · 4.12.4 日结：关班瘦身、无流水渠道与日结页签
+
+- **关班页瘦身**：`Caja del día` 只留身份条、四个数（当日净销售 / 支出 / 退货 / 差额）、点钞表和固定底栏；删除右栏 `Resumen del cierre`（6 行 Bs/USD 与大字差额重复）、模块卡移入 `Ver detalle del día`，`Guía de cierre` 改为标题旁 `?`。
+- **无流水渠道**：后端 `cash-close` 每个渠道补 `has_movement`（只暴露 0/非 0，盲点模式下不泄露金额）；前端把没动过的渠道折成一行 `N Canales sin movimiento` + `Registrar 0` 一键补零，收银员不再固定抄 5 个数。
+- **备注条件化**：`Motivo` 只在有差额时出现；`Observaciones` 收进 `+ Agregar nota`；关账成功后不再自动弹 PDF，改由结果态手动打印。
+- **X/Z 移出 Caja**：删除 Caja 页常驻的 `Reportes fiscales` 表，完整 X/Z 历史统一在 `Sistema → Terminal Fiscal`（`BackupView` 挂载的 `FiscalReportHistory`）。
+- **日结页签**：新增 `Cierre del día`（仅 `shift:manage`），显示未关班次 / 已关班次数 / 当日销售 / 差额，列出当日班次，一键调用 `/api/pos/day-close` 生成合并 ACTA（`/pdf`）；有 OPEN 班次时按 409 文案提示。
+- **统一实现**：抽出 `ShiftClosePanel.vue`，钱箱页与 POS `Cierre Z` 弹窗共用点钞、差额、授权入口和底栏；POS 弹窗移除重复的右栏与底部按钮组，弹窗高度放宽到 94vh。
+- **验证**：`pytest tests/test_daily_cash_close.py tests/test_daily_close_financials.py tests/test_shift_terminal_and_counted_open.py` 22 passed；`npm run build` / `i18n:check` / `ui:check` 通过；1366×768 真实浏览器验证「一键记 0 → 数 3 个渠道 → Caja cuadrada → 按钮启用」。对比图见 `docs/reports/2026-12-10-cierre/`。
+
 ### 2026-12-10 · 4.12.4 UI 模态统一、设备恢复与 Saldos 逾期
 
 - **弹层统一**：审计、费用、采购、供应商、批量导入/手工出入库、现金授权、税控队列、POS 结账与标签等轻量弹层收口到 `BaseModal` / `DialogShell`；删除 `SideDrawer.vue`，全库零引用。

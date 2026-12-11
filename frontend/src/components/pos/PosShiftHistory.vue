@@ -61,40 +61,46 @@
           <span v-else class="text-muted">—</span>
         </template>
         <template #cell-flow="{ row }">
-          <AppButton variant="secondary" size="xs" @click.stop="openFlow(row)">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-bold text-accent transition hover:bg-accent/10"
+            @click.stop="openFlow(row)"
+          >
             {{ isRowActive(row) ? $tv("Ocultar flujo") : $tv("Ver flujo") }}
-          </AppButton>
+            <ChevronDown :size="13" :class="isRowActive(row) ? 'rotate-180' : ''" />
+          </button>
         </template>
       </BaseTable>
     </div>
 
-    <div v-if="selectedId" ref="detailRef" class="rounded-xl border border-line bg-surface-raised/40 p-4">
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <p class="text-base font-black text-primary">{{ $tv("Turno") }} #{{ selectedId }}</p>
-            <StatusBadge :type="selectedRow?.opening_float_pending ? 'warning' : selectedRow?.status === 'OPEN' ? 'success' : 'gray'">
-              {{ selectedRow?.opening_float_pending ? $tv("Fondo pendiente") : selectedRow?.status === "OPEN" ? $tv("Abierto") : selectedRow?.status === "CLOSING" ? $tv("Cerrando…") : $tv("Cerrado") }}
-            </StatusBadge>
-          </div>
-          <div class="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-muted">
-            <span>{{ $tv("Cajero") }}: <b class="font-semibold text-primary">{{ selectedCashier }}</b></span>
-            <span>{{ $tv("Apertura") }}: {{ shortDate(selectedRow?.opened_at) }}</span>
-            <span>{{ $tv("Cierre") }}: {{ selectedRow?.status === "OPEN" ? "—" : shortDate(selectedRow?.closed_at) }}</span>
-          </div>
+    <div v-if="selectedId" class="rounded-xl border border-line bg-surface p-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p class="text-[15px] font-black text-primary">{{ $tv("Turno") }} #{{ selectedId }}</p>
+          <StatusBadge :type="selectedRow?.opening_float_pending ? 'warning' : selectedRow?.status === 'OPEN' ? 'success' : 'gray'">
+            {{ selectedRow?.opening_float_pending ? $tv("Fondo pendiente") : selectedRow?.status === "OPEN" ? $tv("Abierto") : selectedRow?.status === "CLOSING" ? $tv("Cerrando…") : $tv("Cerrado") }}
+          </StatusBadge>
+          <span class="text-[11px] text-muted">
+            {{ selectedCashier }} · {{ shortDate(selectedRow?.opened_at) }}
+            <template v-if="selectedRow?.status !== 'OPEN'"> → {{ shortDate(selectedRow?.closed_at) }}</template>
+          </span>
         </div>
 
-        <div class="flex items-center gap-4">
-          <div class="text-right">
-            <p class="text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Tasa BCV") }}</p>
-            <p class="mt-0.5 font-mono text-sm font-bold text-primary">{{ flow ? formatNumber(flow.rate, 4) : "—" }}</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <AppButton variant="secondary" size="sm" :icon="Printer" :loading="printing" @click="printFlow(selectedId)">
-              {{ $tv("Imprimir flujo") }}
-            </AppButton>
-            <AppButton variant="ghost" size="sm" @click="selectedId = null">{{ $tv("Ocultar flujo") }}</AppButton>
-          </div>
+        <div class="flex items-center gap-2">
+          <span class="mr-1 text-[11px] text-muted">
+            {{ $tv("Tasa BCV") }} <b class="font-mono text-primary">{{ flow ? formatNumber(flow.rate, 4) : "—" }}</b>
+          </span>
+          <AppButton variant="secondary" size="sm" :icon="Printer" :loading="printing" @click="printFlow(selectedId)">
+            {{ $tv("Imprimir flujo") }}
+          </AppButton>
+          <AppButton
+            variant="ghost"
+            size="sm"
+            icon-only
+            :icon="X"
+            :tooltip="$tv('Ocultar flujo')"
+            @click="selectedId = null; flow = null"
+          />
         </div>
       </div>
 
@@ -103,17 +109,14 @@
         {{ flowError }}
       </div>
       <template v-else-if="flow">
-        <div class="mt-4">
-          <p class="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Resumen del turno") }}</p>
-          <div class="grid grid-cols-2 gap-2.5 md:grid-cols-3">
-            <div v-for="item in totalCards" :key="item.key" class="rounded-lg border border-line bg-surface px-4 py-2.5">
-              <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ item.label }}</p>
-              <p class="mt-1 font-mono text-base font-bold text-primary">{{ item.value }}</p>
-            </div>
+        <dl class="mt-3 grid grid-cols-3 gap-x-4 gap-y-2.5 border-y border-line py-3 md:grid-cols-6">
+          <div v-for="item in totalCards" :key="item.key" class="min-w-0">
+            <dt class="truncate text-[10px] font-semibold text-muted">{{ item.label }}</dt>
+            <dd class="mt-0.5 font-mono text-[13px] font-bold tabular-nums text-primary">{{ item.value }}</dd>
           </div>
-        </div>
+        </dl>
 
-        <div class="mt-4">
+        <div class="mt-3">
           <div class="mb-2 flex items-center justify-between">
             <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Movimientos") }}</p>
             <p class="text-[11px] text-muted">{{ flowRows.length }} {{ $tv("registros") }}</p>
@@ -124,7 +127,7 @@
               :columns="flowColumns"
               :data="flowRows"
               row-key="__row"
-              min-width="min-w-[860px]"
+              min-width="min-w-[820px]"
               :empty-text="$tv('No hay movimientos en este turno')"
             >
               <template #cell-type_label="{ row }">
@@ -153,12 +156,13 @@
         </div>
       </template>
     </div>
+
   </section>
 </template>
 
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
-import { Printer } from "lucide-vue-next";
+import { ChevronDown, Printer, X } from "lucide-vue-next";
 import BaseTable from "../ui/BaseTable.vue";
 import BaseDateRange from "../ui/BaseDateRange.vue";
 import StatusBadge from "../ui/StatusBadge.vue";

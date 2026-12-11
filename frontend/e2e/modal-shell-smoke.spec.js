@@ -145,7 +145,8 @@ test('caja: autorización de cierre usa modal centrado, enfoca la clave y cierra
     await page.getByRole('button', { name: /Salir de detal/i }).click();
   }
   await page.locator('[data-testid="nav-cash_register"]').click();
-  await expect(page.locator('[data-testid="daily-cash-actual-usd"]')).toBeVisible();
+  // 无流水的渠道默认折叠，且不填即按 0 计，直接数有流水的
+  await expect(page.locator('[data-testid="shift-close-panel"]')).toBeVisible();
 
   for (const key of ['usd', 'bs', 'cardPos', 'biopago', 'pagoMovil', 'transfer', 'zelle', 'usdt']) {
     const input = page.locator(`[data-testid="daily-cash-actual-${key}"]`);
