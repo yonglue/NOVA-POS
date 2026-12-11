@@ -166,6 +166,16 @@
                   <p class="mt-0.5 text-[11px] text-muted">
                     {{ order.date || '-' }} · {{ $tv('Tasa de la venta') }} {{ rateText(order.bcv_rate || 0) }}
                   </p>
+                  <p class="mt-0.5 flex flex-wrap items-center gap-x-1 text-[10px] text-muted">
+                    <template v-if="order.due_date">
+                      <span>{{ $tv('Vence') }} {{ formatDateOnly(order.due_date) }}</span>
+                      <span>·</span>
+                    </template>
+                    <span
+                      class="font-semibold"
+                      :class="orderOverdueDays(order) > 0 ? 'text-danger' : 'text-muted'"
+                    >{{ orderOverdueText(order) }}</span>
+                  </p>
                 </div>
                 <div class="flex items-center gap-2">
                   <span class="font-mono text-sm font-bold tabular-nums text-danger">
@@ -255,7 +265,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { X } from "lucide-vue-next";
-import { localize } from "../../composables/useI18n";
+import { localize, localizeTemplate } from "../../composables/useI18n";
 import { formatNumber, formatMoney } from "../../utils/money";
 import { normalizeTier } from "../../utils/pricing";
 import AppButton from "../ui/AppButton.vue";
@@ -309,6 +319,28 @@ const taxAgentKey = (client) => {
 const formatDateOnly = (value) => {
   const [year, month, day] = String(value || "").slice(0, 10).split("-");
   return year && month && day ? `${day}/${month}/${year}` : "—";
+};
+
+// 未付发票按当前账龄截止日算，和上面的账龄卡片、列表口径一致。
+const orderOverdueDays = (order) => {
+  const agingOrder = (props.aging?.orders || []).find(
+    (item) => Number(item.order_id) === Number(order.id),
+  );
+  if (agingOrder?.overdue_days != null) return Number(agingOrder.overdue_days);
+  const due = String(order.due_date || "").slice(0, 10);
+  if (!due) return null;
+  const asOf = String(props.aging?.as_of || new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
+  const days = Math.floor(
+    (new Date(`${asOf}T00:00:00`) - new Date(`${due}T00:00:00`)) / 86400000,
+  );
+  return days > 0 ? days : 0;
+};
+
+const orderOverdueText = (order) => {
+  const days = orderOverdueDays(order);
+  if (days == null) return localize("Sin fecha de vencimiento");
+  if (days > 0) return localizeTemplate("Vencida hace {days} días", { days });
+  return localize("Por vencer");
 };
 
 const shortDate = (iso) => {

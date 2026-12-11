@@ -166,6 +166,12 @@ def get_ar_aging(session: Session, as_of: date) -> dict:
     for entry in entities.values():
         for key in ("current", "overdue_1_30", "overdue_31_60", "overdue_60_plus", "total_debt"):
             entry[key] = round(entry[key], 2)
+        entry["total_overdue"] = round(
+            entry["overdue_1_30"] + entry["overdue_31_60"] + entry["overdue_60_plus"], 2
+        )
+        entry["max_overdue_days"] = max(
+            (int(order.get("overdue_days") or 0) for order in entry["orders"]), default=0
+        )
         entry["as_of"] = as_of.isoformat()
 
     total_debt = round(sum(totals.values()), 2)
@@ -214,7 +220,7 @@ def get_client_aging(session: Session, client_id: int, as_of: date) -> dict:
         "overdue_1_30": row["overdue_1_30"],
         "overdue_31_60": row["overdue_31_60"],
         "overdue_60_plus": row["overdue_60_plus"],
-        "total_overdue": round(row["overdue_1_30"] + row["overdue_31_60"] + row["overdue_60_plus"], 2),
+        "total_overdue": row["total_overdue"],
         "total_unpaid": row["total_debt"],
         "orders": sorted(
             orders,
@@ -223,7 +229,7 @@ def get_client_aging(session: Session, client_id: int, as_of: date) -> dict:
         "unpaid_order_count": len(orders),
         "nearest_due_date": nearest_due_date,
         "nearest_due_amount": nearest_due_amount,
-        "max_overdue_days": max((int(order.get("overdue_days") or 0) for order in orders), default=0),
+        "max_overdue_days": row["max_overdue_days"],
     }
 
 

@@ -81,9 +81,18 @@
           ]"
         />
       </div>
-      <p v-if="activeSection === 'cobros'" class="text-xs font-medium text-muted">
-        {{ $tv('Solo clientes con saldo pendiente') }}
-      </p>
+      <div v-if="activeSection === 'cobros'" class="flex flex-wrap items-center justify-end gap-2">
+        <AppSegmented
+          v-model="overdueFilter"
+          :items="[
+            { value: 'ALL', label: $tv('Todos') },
+            { value: 'D30', label: $tv('Más de 30 días') },
+            { value: 'D60', label: $tv('Más de 60 días') },
+          ]"
+          size="sm"
+        />
+        <p class="text-xs font-medium text-muted">{{ $tv('Solo clientes con saldo pendiente') }}</p>
+      </div>
     </div>
 
     <!-- 账龄：横向五张卡片，一眼看清欠款落在哪一档 -->
@@ -163,6 +172,22 @@
           <span class="font-mono text-sm font-bold" :class="(c.debt || 0) > 0 ? 'text-danger' : 'text-muted'">
             {{ formatMoney(c.debt) }}
           </span>
+        </template>
+
+        <template #cell-overdue_usd="{ row: c }">
+          <span v-if="Number(c.overdue_usd || 0) > 0" class="font-mono text-sm font-bold text-danger">
+            {{ formatMoney(c.overdue_usd) }}
+          </span>
+          <span v-else class="text-xs text-muted">—</span>
+        </template>
+
+        <template #cell-overdue_days="{ row: c }">
+          <span
+            v-if="Number(c.overdue_days || 0) > 0"
+            class="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold"
+            :class="overdueBadgeClass(c.overdue_days)"
+          >{{ c.overdue_days }} d</span>
+          <span v-else class="text-xs text-muted">—</span>
         </template>
 
         <template #cell-action="{ row: c }">
@@ -414,8 +439,13 @@ watch(
     }
   },
 );
+const overdueFilter = ref("ALL");
 watch(activeSection, () => {
   selectedIds.value = [];
+  overdueFilter.value = "ALL";
+});
+watch(overdueFilter, () => {
+  currentPage.value = 1;
 });
 const switchSection = (value) => {
   activeSection.value = value;
@@ -468,9 +498,21 @@ const filteredClients = computed(() => {
 const sectionClients = computed(() => {
   const base = filteredClients.value;
   if (activeSection.value === "cobros") {
-    return [...base]
+    let rows = base
       .filter((c) => Number(c.debt || 0) > 0.009)
-      .sort((a, b) => Number(b.debt) - Number(a.debt));
+      .map(withAging);
+    if (overdueFilter.value === "D30") {
+      rows = rows.filter((c) => Number(c.overdue_days || 0) > 30);
+    } else if (overdueFilter.value === "D60") {
+      rows = rows.filter((c) => Number(c.overdue_days || 0) > 60);
+    }
+    // 催收队列：先看最老的逾期，再看逾期金额，最后才看总欠款。
+    return rows.sort(
+      (a, b) =>
+        Number(b.overdue_days || 0) - Number(a.overdue_days || 0) ||
+        Number(b.overdue_usd || 0) - Number(a.overdue_usd || 0) ||
+        Number(b.debt || 0) - Number(a.debt || 0),
+    );
   }
   return base;
 });
@@ -511,10 +553,12 @@ const clientColumns = computed(() => [
 ]);
 
 const cobroColumns = computed(() => [
-  { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[38%]", cellClass: "px-3", sortable: true },
-  { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[20%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
-  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[22%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
-  { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[20%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
+  { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[28%]", cellClass: "px-3", sortable: true },
+  { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[15%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
+  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[18%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
+  { key: "overdue_usd", label: proxy.$tv("Vencido"), headerClass: "px-3 w-[14%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
+  { key: "overdue_days", label: proxy.$tv("Días vencidos"), headerClass: "px-3 w-[13%] text-center", cellClass: "px-3 text-center whitespace-nowrap", sortable: true },
+  { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[12%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
 ]);
 
 
@@ -570,6 +614,29 @@ const portfolioAging = ref({
   overdue_31_60: 0,
   overdue_60_plus: 0,
 });
+const portfolioEntities = ref([]);
+const agingByClient = computed(() => {
+  const map = new Map();
+  for (const item of portfolioEntities.value) {
+    if (item?.client_id == null) continue;
+    map.set(String(item.client_id), {
+      overdue_usd: Number(item.total_overdue || 0),
+      overdue_days: Number(item.max_overdue_days || 0),
+    });
+  }
+  return map;
+});
+const withAging = (client) => {
+  const aging = agingByClient.value.get(String(client.id));
+  return aging ? { ...client, ...aging } : client;
+};
+const overdueBadgeClass = (days) => {
+  const value = Number(days || 0);
+  if (value > 60) return "border-danger/40 bg-danger/10 text-danger";
+  if (value > 30) return "border-danger/30 bg-danger/10 text-danger";
+  if (value > 0) return "border-warning/30 bg-warning/10 text-warning";
+  return "border-line/60 bg-surface-muted text-muted";
+};
 const currentAging = ref(null);
 
 /** 账龄汇总：与客户列表同屏显示的一行指标。 */
@@ -594,8 +661,10 @@ const loadPortfolioAging = async () => {
       overdue_31_60: data.overdue_31_60 || 0,
       overdue_60_plus: data.overdue_60_plus || 0,
     };
+    portfolioEntities.value = Array.isArray(data.entities) ? data.entities : [];
   } catch (e) {
     console.error("获取应收账龄失败", e);
+    portfolioEntities.value = [];
   }
 };
 
@@ -894,4 +963,7 @@ const confirmBatchDelete = async () => {
 onMounted(() => {
   loadPortfolioAging();
 });
+
+// 收款或新增客户后父级会刷新 clientsList，账龄队列要同步刷新。
+watch(() => props.clientsList, () => loadPortfolioAging());
 </script>

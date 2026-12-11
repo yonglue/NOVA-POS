@@ -1557,6 +1557,9 @@ export const PHRASEBOOK = {
   "Monto recibido": { zh: "已收金额", en: "Received amount" },
   "Monto ordenado": { zh: "订购金额", en: "Ordered amount" },
   "Vencida": { zh: "已逾期", en: "Overdue" },
+  "Días vencidos": { zh: "逾期天数", en: "Days overdue" },
+  "Vencida hace {days} días": { zh: "已逾期 {days} 天", en: "Overdue by {days} days" },
+  "Sin fecha de vencimiento": { zh: "无到期日", en: "No due date" },
 
 
   "UNPAID": { zh: "未付款", en: "Unpaid" },
@@ -1738,6 +1741,8 @@ export const PHRASEBOOK = {
   "Vencidos": { zh: "已逾期", en: "Overdue" },
   "Abonado": { zh: "已付款", en: "Paid" },
   "Vence": { zh: "到期", en: "Due" },
+  "Más de 30 días": { zh: "超过 30 天", en: "Over 30 days" },
+  "Más de 60 días": { zh: "超过 60 天", en: "Over 60 days" },
   "A cobrar": { zh: "待收款", en: "To collect" },
   "Cupo": { zh: "额度", en: "Credit limit" },
   "Disponible": { zh: "可用", en: "Available" },
