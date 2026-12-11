@@ -116,7 +116,7 @@
         :emptyDescription="$tv('Registra el primer gasto del período')"
         :isRowActive="(item) => detailModalVisible && currentExpense?.id === item.id"
         @row-click="openDetailModal"
-        minWidth="min-w-[1080px]"
+        minWidth="min-w-[820px]"
       >
         <template #empty-action>
           <AppButton size="sm" :icon="Plus" write-action @click="openNewExpense">
@@ -125,41 +125,44 @@
         </template>
 
         <template #cell-expense_date="{ row: item }">
-          <span class="font-mono font-bold text-primary">{{ item.expense_date }}</span>
-        </template>
-
-        <template #cell-category="{ row: item }">
-          <span class="whitespace-nowrap rounded-md border border-line/60 bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-secondary">
-            {{ getCategoryLabel(item.category) }}<span v-if="item.is_payroll_legacy"> · {{ $tv('Histórico') }}</span>
-          </span>
+          <span class="font-mono text-xs font-bold text-primary">{{ item.expense_date }}</span>
         </template>
 
         <template #cell-description="{ row: item }">
-          <span class="block max-w-[200px] truncate font-medium text-primary" :title="item.description">{{ item.description || "-" }}</span>
+          <div class="min-w-0 max-w-[340px]">
+            <p class="truncate text-[13px] font-semibold text-primary" :title="item.description">
+              {{ item.description || "-" }}
+            </p>
+            <div class="mt-0.5 flex items-center gap-1.5">
+              <span class="whitespace-nowrap rounded border border-line/60 bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-secondary">
+                {{ getCategoryLabel(item.category) }}<span v-if="item.is_payroll_legacy"> · {{ $tv('Histórico') }}</span>
+              </span>
+            </div>
+          </div>
         </template>
 
         <template #cell-amount="{ row: item }">
-          <span class="font-mono font-bold" :class="isUsd(item.currency) ? 'text-success' : 'text-accent'">
-            {{ isUsd(item.currency) ? formatMoney(item.amount) : "Bs. " + formatNumber(item.amount) }}
-          </span>
-        </template>
-
-        <template #cell-amount_usd="{ row: item }">
-          <span class="font-mono font-bold text-muted">{{ formatMoney(toUsd(item)) }}</span>
+          <div class="leading-tight">
+            <p class="font-mono text-[13px] font-bold" :class="isUsd(item.currency) ? 'text-success' : 'text-accent'">
+              {{ isUsd(item.currency) ? formatMoney(item.amount) : "Bs. " + formatNumber(item.amount) }}
+            </p>
+            <p v-if="!isUsd(item.currency)" class="mt-0.5 font-mono text-[10px] font-medium text-muted">
+              ≈ {{ formatMoney(toUsd(item)) }}
+            </p>
+          </div>
         </template>
 
         <template #cell-payment_method="{ row: item }">
-          <span class="text-xs font-semibold text-muted">{{ getPaymentMethodLabel(item.payment_method) }}</span>
-        </template>
-
-        <template #cell-origin="{ row: item }">
-          <StatusBadge :type="item.shift_id ? 'info' : 'gray'" dot>
-            {{ item.shift_id ? $tv("Caja del turno") : $tv("Cuenta de la empresa") }}
-          </StatusBadge>
-        </template>
-
-        <template #cell-created_by="{ row: item }">
-          <span class="text-xs text-muted">{{ item.created_by }}</span>
+          <div class="leading-tight">
+            <p class="text-xs font-semibold text-secondary">{{ getPaymentMethodLabel(item.payment_method) }}</p>
+            <p class="mt-0.5 flex items-center gap-1 text-[10px] text-muted">
+              <span
+                class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :class="item.shift_id ? 'bg-info' : 'bg-line-strong'"
+              ></span>
+              {{ item.shift_id ? $tv("Caja del turno") : $tv("Cuenta de la empresa") }}
+            </p>
+          </div>
         </template>
 
         <template #cell-action="{ row: item }">
@@ -490,13 +493,9 @@ const tExt = computed(() =>
     addTitle: "Nuevo Gasto",
     editTitle: "Editar Gasto",
     colDate: "Fecha",
-    colCategory: "Categoría",
     colDesc: "Descripción",
     colAmount: "Monto",
-    colAmountUsd: "Equiv. USD",
     colMethod: "Método de Pago",
-    colOrigin: "Origen",
-    colUser: "Registrado por",
     empty: "No hay gastos registrados en este período",
     phDesc: "Ej: Alquiler de octubre",
     curUsd: "Dólar (USD)",
@@ -617,13 +616,9 @@ const summary = computed(() => {
 
 const expenseColumns = computed(() => [
   { key: "expense_date", label: tExt.value.colDate, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "category", label: tExt.value.colCategory, headerClass: "px-3", cellClass: "px-3" },
   { key: "description", label: tExt.value.colDesc, headerClass: "px-3", cellClass: "px-3" },
-  { key: "amount", label: tExt.value.colAmount, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "amount_usd", label: tExt.value.colAmountUsd, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "amount", label: tExt.value.colAmount, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap", align: "right" },
   { key: "payment_method", label: tExt.value.colMethod, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "origin", label: tExt.value.colOrigin, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "created_by", label: tExt.value.colUser, headerClass: "px-3", cellClass: "px-3" },
   { stickyRight: true, key: "action", label: t.value.common.actions, headerClass: "px-3 text-center", cellClass: "px-3 text-center whitespace-nowrap", align: "center" },
 ]);
 
