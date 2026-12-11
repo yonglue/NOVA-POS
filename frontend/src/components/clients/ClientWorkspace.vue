@@ -83,7 +83,7 @@
             <p class="text-sm font-semibold text-secondary">{{ $tv('Sin movimientos') }}</p>
             <p class="mt-1 text-xs text-muted">{{ $tv('Este cliente todavía no tiene cargos ni cobros.') }}</p>
           </div>
-          <div v-else class="max-h-[calc(100vh-260px)] overflow-y-auto">
+          <div v-else class="max-h-[calc(90vh-380px)] overflow-y-auto">
             <table class="w-full min-w-[520px] border-collapse text-left text-sm">
               <thead class="sticky top-0 z-10">
                 <tr class="border-b border-line bg-surface-raised text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -132,36 +132,15 @@
             <p class="font-mono text-2xl font-black text-danger">{{ money(debt) }}</p>
           </div>
 
-          <!-- 操作 -->
-          <div class="space-y-2 rounded-xl border border-line bg-surface p-4 shadow-xs">
+          <!-- 主操作：收款。其余操作固定在弹窗右下角。 -->
+          <div v-if="canPay && debt > 0" class="rounded-xl border border-line bg-surface p-4 shadow-xs">
             <AppButton
-              v-if="canPay && debt > 0"
               variant="primary"
               size="md"
               class="w-full"
               data-testid="btn-open-repay"
               @click="$emit('repay', client)"
             >{{ $tv('Cobrar') }}</AppButton>
-            <div class="grid grid-cols-2 gap-2">
-              <AppButton variant="secondary" size="sm" @click="$emit('statement', client)">
-                {{ $tv('Estado de cuenta') }}
-              </AppButton>
-              <AppButton variant="secondary" size="sm" @click="$emit('whatsapp', client)">
-                WhatsApp
-              </AppButton>
-              <AppButton
-                v-if="canManage"
-                variant="secondary"
-                size="sm"
-                @click="$emit('edit', client)"
-              >{{ $tv('Editar') }}</AppButton>
-              <AppButton
-                v-if="canManage"
-                variant="danger-soft"
-                size="sm"
-                @click="$emit('delete', client)"
-              >{{ $tv('Eliminar') }}</AppButton>
-            </div>
           </div>
 
           <!-- 未付单据 -->
@@ -245,6 +224,29 @@
         </aside>
       </div>
     </div>
+    <template #footer>
+      <div class="flex w-full flex-wrap items-center justify-end gap-2">
+        <AppButton variant="secondary" size="sm" @click="$emit('statement', client)">
+          {{ $tv('Estado de cuenta') }}
+        </AppButton>
+        <AppButton variant="secondary" size="sm" @click="$emit('whatsapp', client)">
+          WhatsApp
+        </AppButton>
+        <AppButton
+          v-if="canManage"
+          variant="secondary"
+          size="sm"
+          @click="$emit('edit', client)"
+        >{{ $tv('Editar') }}</AppButton>
+        <AppButton
+          v-if="canManage"
+          variant="danger-soft"
+          size="sm"
+          @click="$emit('delete', client)"
+        >{{ $tv('Eliminar') }}</AppButton>
+      </div>
+    </template>
+
   </DialogShell>
 </template>
 
