@@ -226,24 +226,26 @@
     </div>
     <template #footer>
       <div class="flex w-full flex-wrap items-center justify-end gap-2">
-        <AppButton variant="secondary" size="sm" @click="$emit('statement', client)">
+        <AppButton
+          v-if="canManage"
+          variant="danger"
+          size="md"
+          write-action
+          @click="$emit('delete', client)"
+        >{{ $tv('Eliminar') }}</AppButton>
+        <AppButton variant="secondary" size="md" @click="$emit('statement', client)">
           {{ $tv('Estado de cuenta') }}
         </AppButton>
-        <AppButton variant="secondary" size="sm" @click="$emit('whatsapp', client)">
+        <AppButton variant="secondary" size="md" @click="$emit('whatsapp', client)">
           WhatsApp
         </AppButton>
         <AppButton
           v-if="canManage"
-          variant="secondary"
-          size="sm"
+          variant="primary"
+          size="md"
+          write-action
           @click="$emit('edit', client)"
         >{{ $tv('Editar') }}</AppButton>
-        <AppButton
-          v-if="canManage"
-          variant="danger-soft"
-          size="sm"
-          @click="$emit('delete', client)"
-        >{{ $tv('Eliminar') }}</AppButton>
       </div>
     </template>
 
