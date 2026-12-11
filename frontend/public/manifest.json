@@ -2,7 +2,7 @@
   "id": "/",
   "name": "NOVA POS",
   "short_name": "NOVA POS",
-  "description": "Automotive Parts & Business Management System",
+  "description": "Sistema de gestión comercial para comercio minorista y mayorista",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

@@ -1,6 +1,6 @@
 # API — 接口分组与鉴权
 
-最后核对：2026-12-07（v4.12.0：主页今日口径、退款冲正、税控/关班审计红线、流水权限；v4.11.4：首装标记优先 + 随机 superadmin；v4.11.3：商品库存 CAS、流水幂等、IGTF 净现金税基、权限收口；其余条目沿用 2026-11-21 的 `include_router` 对照基线）
+最后核对：2026-12-10（补 POS 设备身份、别名/换机恢复与 Saldos 逾期字段；其余契约沿用 2026-12-07 的 v4.12.0 对照基线）
 
 ## 员工档案（`/api/staff`，`users:manage`）
 
@@ -81,6 +81,22 @@
 >
 > 日汇总 ACTA 只合并 `opened_at` 落在指定营业日、且已 CLOSED 的班次；不改变钱箱归属，不重新分配现金。每个班次仍保留自己的 Z 与差异授权。日汇总接口不建立全局锁日记录，生成后若当日再开新班次，应重新生成。代管操作写 `*_PROXY` 审计，审计中同时记录钱箱归属收银员和实际执行的管理员。
 
+## POS 设备身份
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/pos/device/enroll` | 首次启动公开注册；同一 `install_id` 幂等返回同一 `device_id` |
+| GET | `/api/pos/devices/options` | 当前设备状态 + 可领取的空闲 caja；`pos:access` |
+| GET | `/api/pos/devices` | 设备列表、已占用 caja、pending 数；`settings:manage` 或 `users:manage` |
+| POST | `/api/pos/devices/{device_id}/claim` | 当前收银员给本机领取空闲 caja；`pos:access`，只能操作本机 |
+| PATCH | `/api/pos/devices/{device_id}` | 修改设备别名；管理员 |
+| POST | `/api/pos/devices/{device_id}/replace` | 换机：旧设备 caja 转给新设备，旧设备停用；管理员 |
+| POST | `/api/pos/devices/{device_id}/recovery-request` | 新设备申请接管旧设备占用的 caja；`pos:access`，只能操作本机 |
+| POST | `/api/pos/devices/{device_id}/recovery-approve` / `recovery-cancel` | 管理员批准 / 取消恢复申请 |
+| POST | `/api/pos/devices/{device_id}/bind` / `release` / `disable` | 管理员绑定 caja / 释放 / 停用设备 |
+
+> 新客户端用 `X-Device-Id` + `X-Install-Id` 标识设备，服务端按注册指纹校验；未注册、待分配、已停用或指纹不匹配会被拦截。老客户端没有 `X-Device-Id` 时继续走原有 `X-Terminal-Id`，升级不阻断。`?t=caja1` / `?caja=caja1` 只用于固定终端号，不能替代设备身份。
+
 ## 商品 / 库存
 
 | 方法 | 路径 | 说明 |
@@ -127,7 +143,7 @@
 | GET | `/api/clients/{id}/statement-data` | 对账单数据 |
 | GET | `/api/clients/{id}/aging` | 客户账龄 |
 | GET | `/api/clients/movements` | 跨客户应收流水（开票赊账 / 下单已付 / 客户还款 / 退货冲欠）；支持客户名、编号、电话、单号、收款号模糊搜索，搜单号会带出冲过该单的还款；支持 `start`/`end`/`method`/`operator`；需 `clients:view` |
-| GET | `/api/finance/aging-summary` | 应收/应付账龄汇总 |
+| GET | `/api/finance/aging-summary` | 应收/应付账龄汇总；`side=ar` 的每个 entity 额外返回 `total_overdue` / `max_overdue_days`，`as_of` 可选，供 `Saldos` 的 `Vencido` / `Días vencidos` 使用 |
 
 ## 报价
 

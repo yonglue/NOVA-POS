@@ -4,16 +4,27 @@
 
 ## 当前版本
 - 后端 `4.12.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json`、`sw.js`、`manifest.json` 与 Windows 安装器版本均为 `4.12.4`
+- 前端 `frontend/package.json`、`sw.js` 与 Windows 安装器版本均为 `4.12.4`；`manifest.json` 无 `version` 字段，PWA 缓存版本以 `sw.js` 的 `CACHE_VERSION` 为准
 - `BUILD_DATE` 为 `2026-12-10`；4.12.4 安装包待构建验收
-- Alembic HEAD `e8b7c6d5a4f3`，共 105 个迁移
+- Alembic HEAD `f9e8d7c6b5a4`，共 106 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-10 · 4.12.4 UI 模态统一、设备恢复与 Saldos 逾期
+
+- **弹层统一**：审计、费用、采购、供应商、批量导入/手工出入库、现金授权、税控队列、POS 结账与标签等轻量弹层收口到 `BaseModal` / `DialogShell`；删除 `SideDrawer.vue`，全库零引用。
+- **表单结构**：统一并登记 `FormSection`；费用、员工、工资概念、供应商表单共用分组卡片；移除死代码客户弹窗。
+- **客户详情**：改为 `DialogShell` 居中弹窗，客户名/编码/电话/RIF/欠款移到内容区摘要卡；底部 `Estado de cuenta / WhatsApp / Editar / Eliminar` 对齐商品详情按钮；右上角 X 关闭。
+- **Gastos**：表格从 9 列压到 5 列（`Fecha / Descripción / Monto / Método de pago / Acciones`），分类、USD 等值、资金来源收进二级信息。
+- **设备与 POS**：首次启动可由收银员领取空闲 caja；设备别名、管理员换机、旧设备 caja 恢复申请/批准/取消；禁用终端恢复与重试说明；`/pos` 深链登录直达 POS；Presupuestos / Facturación 静默快捷键。
+- **Saldos 逾期**：客户列表新增 `Vencido` / `Días vencidos`，支持 `>30 días` / `>60 días` 筛选；默认按最老逾期、逾期金额、总欠款排序；客户详情的每张未付发票显示到期日与逾期天数。后端 `aging` entity 增加 `total_overdue` / `max_overdue_days`。
+- **i18n 与验证**：补齐 phrasebook；前端 build 通过；`tests/test_aging_asof.py` 6 passed；Saldos 与详情用 mock 账龄数据在 1366×768 验证。
+- **文档**：清理 55 个未引用设计稿/旧图/4.5.0 旧手册，归档完成计划与审计快照，补 `docs/README` / `docs/archive/README` 索引。
+
 ### 2026-12-10 · 4.12.4 发布准备：版本对齐与备份链路
 
-- **版本统一**：`app/__init__.py`、`frontend/package.json` / `package-lock.json`、`deploy/NovaPOS.iss`、`sw.js`、`manifest.json` 全部改为 `4.12.4`；`BUILD_DATE` 改为 `2026-12-10`，避免局域网 PWA 继续命中 `v4.12.3` 缓存。
+- **版本统一**：`app/__init__.py`、`frontend/package.json` / `package-lock.json`、`deploy/NovaPOS.iss`、`sw.js` 全部改为 `4.12.4`；`manifest.json` 不参与版本号，PWA 缓存由 `sw.js` 的 `CACHE_VERSION` 控制；`BUILD_DATE` 改为 `2026-12-10`，避免局域网 PWA 继续命中 `v4.12.3` 缓存。
 - **每日备份可恢复**：`deploy/backup_daily.bat` 从 `pg_dump -Fc` 改为 plain SQL，zip 内固定为 `database.sql` + `uploads/`，与 `app/services/db_restore.py` 的应用内恢复格式一致；旧 `.dump` zip 不再由每日任务生成。
 - **升级前快照**：新增 `deploy/backup_pre_upgrade.ps1`，在 `.env` 轮换和 `--init-db` 之前用旧库凭据执行 `pg_dump`，把 `database.sql`、`uploads/`、`.env`、`license.json`、`.backup_key` 放进 `backups/pre-upgrade-*`；快照失败则安装器停止，不跑迁移。
 - **覆盖升级验收**：`deploy/verify_upgrade.ps1` 增加订单明细、商品、库存流水、税票和 uploads 文件数检查，并校验 pre-upgrade 的 `database.sql` 存在且非空。

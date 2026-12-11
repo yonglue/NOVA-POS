@@ -1,13 +1,20 @@
 # 终端身份一次性改造 · 清单
 
 - 版本：v1，2026-12-08
-- 状态：P0 已落地（设备注册/绑定底座、`/pos` 深链、未绑定拦截）；F 班次接管、G 报告口径、H 安装器/CI 待排期
+- 状态：P0 已落地（设备注册/绑定底座、`/pos` 深链、未绑定拦截、别名/换机恢复）；C2 现网逐台、D8 装机冒烟、E 文档、F/G/H 待排期
 - 落地记录：`../archive/plans/DEVICE_IDENTITY_P0_2026-12-08.md`
 - 目标：彻底消除“终端号漂移 → 已开班却被要求开班”，不再依赖 URL 参数或人工规范
 - 估时：4.5–5 人日（含后台页、班次接管、安装器注册与 CI 出包验证）
 - v3 追加：H 组 CI 打包集成（Inno Setup + Actions），安装阶段完成注册
 - v2 追加：班次接管（traspaso）与“两份报告、一次清点”口径
 - 前提：不动安装器，改为“首次启动自动注册”
+
+## 2026-12-10 对照（以代码为准）
+
+- **已落地**：A1–A4（`pos_device` 表、`/enroll`、`/devices`、`/bind`、`DEVICE_*` 审计）与 A6（`?t=` / `X-Terminal-Override` 写 `TERMINAL_OVERRIDE`）；B1–B4（启动注册、`X-Device-Id` / `X-Install-Id`、PENDING 门禁、本机领取 caja）；C1/C3/C5（迁移、旧客户端走 `X-Terminal-Id`、历史不回写）；D1–D7 已有 `tests/test_pos_device_identity.py` 覆盖。
+- **本清单未列但已追加**：设备别名 `PATCH /api/pos/devices/{id}`、管理员换机 `/replace`、旧设备 caja 恢复 `/recovery-request` / `/recovery-approve` / `/recovery-cancel`、设备列表 `pending_count` 与已绑定 caja 详情。
+- **仍待**：C2 现网逐台注册、D8 全量装机冒烟、E 安装/客服文档、F 班次接管、G 分段报告、H CI/Inno 集成。
+- A–D 的 `[ ]` 保留为 2026-12-08 的计划原样，不再作为“是否已实现”的唯一判据；新窗口以代码、`docs/API.md` 的“POS 设备身份”和测试为准。
 
 ---
 

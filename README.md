@@ -6,7 +6,9 @@
 >
 > 当前版本：`4.12.4`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
-> 当前主分支：`main`，4.12.2 发布 tag `v4.12.2` → `5cc1091`（4.12.1 基线 `a95287e` + 打印角色安装器加固）
+> 当前开发分支：`feat/unify-record-modals`（2026-12-10 核对；未推送，本地 `main` 落后 172 个提交，仅作历史发布基线）
+>
+> 发布基线：`origin/main` → `e8a4bb7`（4.12.3 打印口径 PR #19）；4.12.2 tag `v4.12.2` → `5cc1091`（4.12.1 基线 `a95287e` + 打印角色安装器加固）
 >
 > 4.12.3 已发布 `v4.12.3-build.23` → `d77309b`（2026-12-08）；4.12.4 为当前发布候选，版本号已统一，安装包待构建验收。
 >
@@ -21,7 +23,7 @@
 - 前端：Vue 3 + Vite + Tailwind CSS v4 + reka-ui + ECharts + lucide-vue-next
 - 后端：FastAPI + SQLModel + Pydantic
 - 数据库：PostgreSQL 16（开发环境也支持 SQLite，SQL 必须跨方言）
-- 迁移：Alembic；当前 105 个版本，BASE `8d4738dec4d2`，HEAD `e8b7c6d5a4f3`
+- 迁移：Alembic；当前 106 个版本，BASE `8d4738dec4d2`，HEAD `f9e8d7c6b5a4`
 - 桌面端：pywebview + PyInstaller（onedir）
 - Windows 服务：NSSM 注册 `NovaPOS-Backend`
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）

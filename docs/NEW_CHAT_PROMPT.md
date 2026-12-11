@@ -13,9 +13,10 @@
 7. docs/BACKLOG.md（Windows 交付后待办、优先级与验收口径；代码/安装包 4.12.4 候选）
 
 项目位置：/Users/elias/tos-erp
-当前主分支：main（最新提交以 git log -1 为准）
+当前开发分支：feat/unify-record-modals（无 upstream、未推送；本地 main 仅作历史发布基线，落后 172 个提交）
+当前提交：以 git log -1 为准（2026-12-10 文档校准后）
 当前版本：4.12.4（发布候选，安装包待构建；4.12.3 已发布 v4.12.3-build.23 → d77309b）
-迁移：105 个版本，BASE 8d4738dec4d2，HEAD e8b7c6d5a4f3（2026-12-10 核对）
+迁移：106 个版本，BASE 8d4738dec4d2，HEAD f9e8d7c6b5a4（2026-12-10 核对）
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
 

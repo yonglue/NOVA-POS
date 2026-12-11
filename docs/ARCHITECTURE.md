@@ -1,6 +1,6 @@
 # ARCHITECTURE — 为什么这么设计
 
-最后核对：2026-12-02（对照 `app/`、`frontend/src/`、`alembic/versions/`）
+最后核对：2026-12-10（对照 `app/`、`frontend/src/`、`alembic/versions/`）
 
 ## 分层
 
@@ -50,12 +50,12 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ## 数据库迁移
 
-- 单链 **105 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `e8b7c6d5a4f3`
+- 单链 **106 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `f9e8d7c6b5a4`
 - 历史 revision 不得改名或改编号；只在 head 后追加
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
 - 4.12.0：`d9e0f1a2b3c4` 补 `cash_daily_settlements.created_at` 非空、`cashregistersession.handover_from_id` 外键和两个模型索引；`ab12cd34ef56` 只把旧 `INTERNAL_SALE + PENDING` 孤儿单重置为 `NOT_REQUIRED`，`downgrade` 不回写
-- 4.12.3 / 4.12.4：`a1b2c3d4e5f7` 设备身份、`a6b7c8d9e0f1` 内部编码、`c3a1f7b2d9e4` 计数器、`d5e6f7a8b9c0` 15 个数量字段转 `NUMERIC(14,4)`、`e4f5a6b7c8d9` 初始库存修正、`e8b7c6d5a4f3` 店铺 Logo；4.12.4 不新增迁移
+- 4.12.3 / 4.12.4：`a1b2c3d4e5f7` 设备身份、`a6b7c8d9e0f1` 内部编码、`c3a1f7b2d9e4` 计数器、`d5e6f7a8b9c0` 15 个数量字段转 `NUMERIC(14,4)`、`e4f5a6b7c8d9` 初始库存修正、`e8b7c6d5a4f3` 店铺 Logo、`c7d8e9f0a1b2` 代扣凭证外部来源幂等索引、`d8e9f0a1b2c3` 删除商品条码、`f9e8d7c6b5a4` 设备别名/换机恢复（当前 head）
 
 ## 授权
 
@@ -128,6 +128,9 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 `payment_status != PAID` 且仍有余额，且 `due_date < 业务日（America/Caracas）`；`REFUNDED` 排除。服务 `app/services/receivables.py`，接口 `GET /api/pos/receivables/overdue`（`as_of` 可选）。
 
 POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金额、最长逾期天数、最早到期、电话、额度，可展开订单明细并 WhatsApp 催款。
+
+- 客户页 `Saldos` 复用同一逾期口径，但按客户聚合：`Vencido` 为未付发票中 `overdue_days > 0` 的金额合计；`Días vencidos` 取该客户最老未付发票的最大逾期天数，不是平均值。`>30 días` / `>60 días` 快捷筛选是严格大于 30 / 60 天；默认按逾期天数降序 → 逾期金额降序 → 总欠款降序。聚合字段来自 `app/services/aging.py` 的 `total_overdue` / `max_overdue_days`，接口 `GET /api/finance/aging-summary?side=ar`（`as_of` 可选）。
+- 客户详情每张未付发票显示 `Vence dd/mm/yyyy · Vencida hace N días / Por vencer / Sin fecha de vencimiento`；逾期天数按业务日 `America/Caracas` 计算。
 
 ### 收款与翻账
 
