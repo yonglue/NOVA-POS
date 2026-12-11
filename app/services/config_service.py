@@ -1,5 +1,7 @@
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
+
+from app.config import IS_MIRROR
 from app.models import SystemSettings
 from app.database import engine
 
@@ -24,6 +26,9 @@ def get_system_settings(session: Session = None) -> SystemSettings:
     if session is not None:
         settings = session.get(SystemSettings, 1)
         if not settings:
+            if IS_MIRROR:
+                # 镜像库只读，绝不能为读配置而补默认行。
+                return SystemSettings(id=1)
             settings = SystemSettings(id=1)
             session.add(settings)
             try:

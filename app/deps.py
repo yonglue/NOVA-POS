@@ -11,6 +11,8 @@ from sqlmodel import Session, select
 
 from app.security import decode_access_token
 from app.database import get_session
+from app.auth_database import get_auth_session
+from app.config import IS_MIRROR
 from app.models import StaffUser, AdminUser
 
 logger = logging.getLogger(__name__)
@@ -70,7 +72,8 @@ class Actor:
 
 def get_current_actor(
     authorization: str = Header(default=""),
-    session: Session = Depends(get_session)
+    session: Session = Depends(get_session),
+    auth_session: Session = Depends(get_auth_session),
 ) -> Actor:
     """解析并校验访问令牌；无效则 401，并从数据库加载其最新细粒度权限。"""
     if not authorization.lower().startswith("bearer "):
@@ -91,14 +94,17 @@ def get_current_actor(
     if not username:
         raise HTTPException(status_code=401, detail=t("AUTH_TOKEN_BAD_PAYLOAD"))
 
+    # 镜像端从独立 auth 库查人；本地模式仍查业务库。
+    db = auth_session if IS_MIRROR else session
+
     # 🌟 核心修复：实时查库，不信任 Token 中的 role
     try:
-        admin = session.exec(select(AdminUser).where(AdminUser.username == username)).first()
+        admin = db.exec(select(AdminUser).where(AdminUser.username == username)).first()
     except Exception as e:
         # 捕获数据库正在恢复时的断连异常
         print(f"⚠️ [Auth] 数据库正在维护/恢复中: {e}")
         raise HTTPException(status_code=503, detail=t("MAINTENANCE_MODE"))
-    staff = session.exec(select(StaffUser).where(StaffUser.username == username)).first()
+    staff = db.exec(select(StaffUser).where(StaffUser.username == username)).first()
 
     # 🌟 修复幽灵账号：如果数据库里没这号人，说明被删了，直接拦截！
     if not admin and not staff:

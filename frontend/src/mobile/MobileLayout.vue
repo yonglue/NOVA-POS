@@ -5,6 +5,7 @@
   >
     <!-- License 状态：移动端与桌面端共用同一个顶部提示条 -->
     <LicenseStatusBar />
+    <ReadOnlyBanner />
 
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
@@ -66,7 +67,9 @@
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import GlobalToast from '../components/ui/GlobalToast.vue';
 import LicenseStatusBar from '../components/LicenseStatusBar.vue';
+import ReadOnlyBanner from '../components/ReadOnlyBanner.vue';
 import { useNotifications } from '../composables/useNotifications';
+import { useCapabilities } from '../composables/useCapabilities';
 
 const { toastMessage, toastType } = useNotifications();
 import {
@@ -220,6 +223,7 @@ const { currentLang } = useI18n();
 const { hasPermission, hasAnyPermission } = usePermissions();
 
 const { currentUserObj } = useAuth();
+const { readonly: mirrorReadonly } = useCapabilities();
 const posOnly = computed(() => isPosOnlyOperator(currentUserObj.value));
 
 const canAccessTab = (tab) => {
@@ -241,8 +245,12 @@ const allTabs = computed(() => {
     }));
 });
 
-// Mi Perfil 只作为头像入口，不占底部主 tab。
-const tabs = computed(() => allTabs.value.filter((t) => t.key !== "mine"));
+// Mi Perfil 只作为头像入口，不占底部主 tab；云端只读时连设置入口也隐藏。
+const tabs = computed(() => allTabs.value.filter((t) => {
+  if (t.key === "mine") return false;
+  if (mirrorReadonly.value && t.key === "settings") return false;
+  return true;
+}));
 
 watch(allTabs, (availableTabs) => {
   if (!availableTabs.some((tab) => tab.key === activeTab.value)) {

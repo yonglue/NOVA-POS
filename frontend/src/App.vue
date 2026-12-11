@@ -12,6 +12,7 @@
     class="h-screen w-screen overflow-hidden bg-surface-raised text-primary transition-colors duration-300 flex flex-col"
   >
     <LicenseStatusBar />
+    <ReadOnlyBanner />
     <div
       class="flex flex-col md:flex-row flex-1 min-h-0 w-full overflow-hidden bg-surface-raised text-primary"
     >
@@ -731,8 +732,22 @@ import { usePosCart } from "./composables/usePosCart";
 import { useClock } from "./composables/useClock";
 import { useGallery } from "./composables/useGallery";
 import UpdateBanner from "./components/UpdateBanner.vue";
+import ReadOnlyBanner from "./components/ReadOnlyBanner.vue";
+import { useCapabilities } from "./composables/useCapabilities";
 
 const { t, currentLang } = useI18n();
+const { readonly: mirrorReadonly } = useCapabilities();
+
+// 云端镜像只开放查看类页面；收银、采购、工资、备份等写入口直接不显示。
+const READONLY_ALLOWED_TABS = new Set([
+  "dashboard",
+  "financial",
+  "reports",
+  "parts",
+  "clients",
+  "transactions",
+  "receivables",
+]);
 
 
 const mobileMenuOpen = ref(false);
@@ -885,6 +900,7 @@ const canOpenSalesHistory = computed(() => hasPermission("pos:access"));
 
 // 权限被管理员收紧后，当前页面若已无权访问，立即回落到默认允许页。
 const canAccessTab = (tab) => {
+  if (mirrorReadonly.value && !READONLY_ALLOWED_TABS.has(tab)) return false;
   switch (tab) {
     case "dashboard":
       return hasPermission("financial:view");
@@ -943,6 +959,12 @@ watch(
   },
   { deep: true },
 );
+
+watch(mirrorReadonly, (isReadonly) => {
+  if (isReadonly && !canAccessTab(activeTab.value)) {
+    activeTab.value = getDefaultAllowedTab();
+  }
+});
 
 const {
   txDialogVisible,
@@ -1057,6 +1079,7 @@ const handleExitPos = () => {
 };
 
 const checkAndSwitchTab = (tab) => {
+  if (!canAccessTab(tab)) return;
   if (tab === "pos" || tab === "pos_mayor") fetchClients();
   if (tab === "dashboard") fetchDashboardStats();
   activeTab.value = tab;
@@ -1132,6 +1155,7 @@ const handlePayrollNavigate = ({ tab, sub } = {}) => {  if (!tab) return;
 };
 
 const handleTabChange = (newTab) => {
+  if (!canAccessTab(newTab)) return;
   // 兼容旧入口：Cobros 不再有独立页面，统一落到 Clientes → Cobros 页签。
   if (newTab === "receivables") {
     clientsInitialSection.value = "movements";
@@ -1149,6 +1173,7 @@ const handleTabChange = (newTab) => {
 };
 
 const handleMenuClick = (key) => {
+  if (!canAccessTab(key)) return;
   if (activeTab.value === "parts" && partsIsDirty.value && key !== "parts") {
     pendingTab.value = key;
     globalUnsavedModalVisible.value = true;

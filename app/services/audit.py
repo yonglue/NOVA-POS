@@ -43,14 +43,25 @@ def log_action(
     before/after 只传「被改动的字段」：编辑类接口用 diff_fields() 算好再传，
     列表类/动作类日志保持为空。
     """
-    session.add(
-        AuditLog(
-            username=username,
-            role=role,
-            action=action,
-            details=details,
-            before_json=_dump(before),
-            after_json=_dump(after),
-        )
+    entry = AuditLog(
+        username=username,
+        role=role,
+        action=action,
+        details=details,
+        before_json=_dump(before),
+        after_json=_dump(after),
     )
+
+    # 镜像端业务库是只读且会被整库替换，审计必须写独立 auth 库。
+    from app.config import IS_MIRROR
+
+    if IS_MIRROR:
+        from app.auth_database import auth_engine
+
+        with Session(auth_engine) as auth_session:
+            auth_session.add(entry)
+            auth_session.commit()
+        return
+
+    session.add(entry)
     session.flush()

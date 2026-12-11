@@ -11,6 +11,17 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-11 · 4.12.4 云端只读镜像（代码完成，待部署）
+
+- **镜像模式**：新增 `TK_DEPLOY_MODE=local|mirror`。镜像启动跳过 Alembic、建表、管理员初始化、回填、备份与 License；路由只注册 GET/HEAD/OPTIONS，额外只放行 `POST /api/auth/login` 与 `PUT /api/auth/password`，未注册写路径由中间件返回 `404 MIRROR_READ_ONLY`。
+- **能力接口**：新增 `GET /api/capabilities`，镜像返回 `readonly=true`、`data_as_of`、`stale`、`stale_after_minutes`、`last_error`、`can_export=false`；本地返回 `readonly=false`。
+- **独立认证/审计**：新增 `app/auth_database.py`，认证与审计改用独立 SQLite（`TK_AUTH_DATABASE_URL`），不放进每 5 分钟被覆盖的镜像库；镜像首次启动用 `TK_MIRROR_OWNER_USER/PASSWORD` 建老板账号，已有不覆盖密码。
+- **前端只读**：新增全局 `useCapabilities` 与 `ReadOnlyBanner`；只读时桌面/移动端都显示数据截止时间，过期标红；侧栏与底部 Tab 只保留看板/财务/报表/商品/客户/流水/应收，设置页签隐藏，写页面切换统一拦截。
+- **同步与切库**：新增 `deploy/cloud/receive_snapshot.sh`（SHA256 → 恢复 `tos_mirror_next` → Alembic/订单/表数校验 → 原子改名切库 → 重启 API → 保留 3 份 → 失败重试 3 次）与 Windows `sync_push.ps1`（`pg_dump -Fc` + manifest + scp 重试）。
+- **部署资料**：新增 `deploy/cloud/README.md`、`sync.env.example`、`mirror.env.example`、systemd 服务/定时器、Nginx HTTPS 反代与 Ubuntu 初始化脚本；目标为腾讯云香港 2C4G/70GB + 子域名 + Let's Encrypt。
+- **验证**：镜像路由 123 条全为读；`/api/capabilities` 200、老板登录/`/api/auth/me` 200、`POST /api/parts` 返回 404、导出 404、health 200；重启后 auth 库账号仍可登录；手机视口实测只读横幅与设置页签隐藏；`pytest tests/test_cloud_mirror.py` 4 passed，认证回归 32 passed，`npm run build` / `ui:check` / `i18n:check` 通过。
+- **未完成**：真实云服务器、域名 DNS、HTTPS 与真实 PostgreSQL 快照恢复演练需等服务器到位；告警按确认暂缓。
+
 ### 2026-12-10 · 4.12.4 Mayor 报价权限、客显与 Detal/Mayor 切换
 
 - **Cotizar 只有 admin 能看到**：前端把按钮挂在 `quotations:export` 上，而生成报价的后端接口只要求 `pos:access`；收银员/员工模板没有导出权限，所以整类账号都看不到按钮。改为创建用 `pos:access`（`canCreateQuotations`），历史/删除仍保留 `quotations:export`。

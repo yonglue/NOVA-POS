@@ -16,6 +16,7 @@ def _reset_fx_cache():
     fx.invalidate_rate_cache()
 
 
+@pytest.mark.no_drawer
 def test_bcv_rate_locks_one_row_per_day(
     concurrent_client, concurrent_engine, monkeypatch
 ):
@@ -42,6 +43,7 @@ def test_bcv_rate_locks_one_row_per_day(
         assert rows[0].source == "official"
 
 
+@pytest.mark.no_drawer
 def test_bcv_rate_history_lists_locked_days(
     concurrent_client, concurrent_engine, monkeypatch
 ):
@@ -67,6 +69,7 @@ def test_bcv_rate_history_lists_locked_days(
     assert body["items"][1]["operator"] == "qa"
 
 
+@pytest.mark.no_drawer
 def test_manual_bcv_rate_overrides_today_and_keeps_operator(
     concurrent_client, concurrent_engine, monkeypatch
 ):
@@ -89,6 +92,7 @@ def test_manual_bcv_rate_overrides_today_and_keeps_operator(
     assert body["source"] == "manual_override"
 
 
+@pytest.mark.no_drawer
 def test_bcv_rate_rejects_invalid_values(concurrent_client):
     assert (
         concurrent_client.post("/api/settings/bcv-rate", json={"rate": 0}).status_code

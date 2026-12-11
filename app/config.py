@@ -27,7 +27,7 @@ BASE_DIR: Path = TK_BASE_DIR
 # ──────────────────────────── 路径 ────────────────────────────
 # config.py 位于 <项目根>/app/config.py，因此上溯两级即项目根
 
-UPLOAD_DIR: Path = BASE_DIR / "uploads"
+UPLOAD_DIR: Path = Path(os.getenv("TK_UPLOAD_DIR", str(BASE_DIR / "uploads")))
 FONT_PATH: Path = TK_RESOURCE_DIR / "assets" / "fonts" / "NotoSans-Regular.ttf"
 FONT_PATH_BOLD: Path = TK_RESOURCE_DIR / "assets" / "fonts" / "NotoSans-Bold.ttf"
 BACKUP_DIR: Path = BASE_DIR / "backups"
@@ -68,6 +68,29 @@ if not DATABASE_URL:
         "必须设置环境变量 TK_DATABASE_URL（如 postgresql+psycopg://...）；"
         "SQLite 静默回退已移除，避免部署时误建空库"
     )
+
+# ─────────────────────── 部署形态 ───────────────────────
+# local  = 门店本地完整写入端（默认）
+# mirror = 云端只读镜像端：不跑迁移/初始化/备份/License，只注册读路由（认证接口除外）
+DEPLOY_MODE: str = os.getenv("TK_DEPLOY_MODE", "local").strip().lower()
+if DEPLOY_MODE not in {"local", "mirror"}:
+    raise ValueError("TK_DEPLOY_MODE 只能是 local 或 mirror")
+IS_MIRROR: bool = DEPLOY_MODE == "mirror"
+
+# 镜像端登录、会话、审计走独立库，绝不能被 5 分钟一次的快照覆盖。
+AUTH_DATABASE_URL: str = os.getenv("TK_AUTH_DATABASE_URL", "").strip()
+if not AUTH_DATABASE_URL:
+    AUTH_DATABASE_URL = f"sqlite:///{BASE_DIR / 'instance' / 'auth.db'}"
+
+# 同步状态文件由云端接收脚本原子写入；API 只读它，不从镜像库猜时间。
+SYNC_STATE_FILE: Path = Path(
+    os.getenv("TK_SYNC_STATE_FILE", str(BASE_DIR / "instance" / "sync_state.json"))
+)
+MIRROR_STALE_AFTER_MINUTES: int = int(
+    os.getenv("TK_MIRROR_STALE_MINUTES", "120")
+)
+if MIRROR_STALE_AFTER_MINUTES < 1:
+    raise ValueError("TK_MIRROR_STALE_MINUTES 必须大于 0")
 
 # ──────────────────────── 运行期常量 ────────────────────────
 DEFAULT_BCV_RATE: float = 876.7976
