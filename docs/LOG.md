@@ -11,6 +11,13 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-10 · 4.12.4 Mayor 报价权限、客显与 Detal/Mayor 切换
+
+- **Cotizar 只有 admin 能看到**：前端把按钮挂在 `quotations:export` 上，而生成报价的后端接口只要求 `pos:access`；收银员/员工模板没有导出权限，所以整类账号都看不到按钮。改为创建用 `pos:access`（`canCreateQuotations`），历史/删除仍保留 `quotations:export`。
+- **Mayor 的 Pantalla 无反应**：`WholesaleOrderView` 的头像按钮只 `$emit('open-display')`，既没有本地处理，父级 `PosView` 也只给 Detal 的头绑定了事件。现在由子组件上报 `display-state` 购物车快照并触发父级开窗，父级广播 `displayPayload()` 时优先使用 Mayor 的快照；切回 Detal 会清空该快照。
+- **Detal / Mayor 切换尺寸**：选中项改为 `h-9 / text-12 / px-3` 并加阴影，未选中收成 `h-7 / text-10 / px-2.5`，当前页面一眼可见更大。
+- **验证**：现金收银员账号（pos:access，无 quotations:export）在 Mayor 可见 `Cotizar`；点 `Pantalla` 成功打开 `/pos?display=1` 弹窗且无控制台错误；切换按钮实测选中 36px、未选中 28px，Detal/Mayor 双向一致；报价后端测试 10 passed。
+
 ### 2026-12-10 · 4.12.4 关账弹窗可读性重做（第二轮）
 
 - **只留一个主按钮**：POS 弹窗内面板不再自带底栏（`show-footer=false`），`Cerrar con autorización` 只出现一次；`Historial` / `Fiscal` 页签底栏只留 `Cerrar`。

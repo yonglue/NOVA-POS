@@ -542,6 +542,8 @@
       @open-help="helpModalVisible = true"
       @open-shift="openShiftReportModal"
       @create-client="(name) => prepareCreateClient(name, 'Mayorista')"
+      @open-display="openCustomerDisplay"
+      @display-state="wholesaleDisplayPayload = $event"
     />
 </template>
 
@@ -2108,8 +2110,11 @@ const displayChannel =
 let displayTimer = null;
 // 道谢期间（3.2s）不接受购物车推送，否则清空购物车会立刻把「谢谢」盖掉。
 let displayThanksUntil = 0;
+// Mayor 的购物车在子组件里，客显内容由它实时上报，父级只负责广播和开窗。
+const wholesaleDisplayPayload = ref(null);
 
 function displayPayload() {
+  if (isMayor.value && wholesaleDisplayPayload.value) return wholesaleDisplayPayload.value;
   const items = (props.cartItems || []).map((item) => ({
     name: item.name || "",
     quantity: Number(item.quantity || 0),
@@ -2128,6 +2133,18 @@ function displayPayload() {
     })(),
   };
 }
+
+// 切回 Detal 后不能继续广播 Mayor 的购物车。
+// 用 props.mode 而不是 isMayor：这个 watch 在 setup 前段注册，isMayor 此时还没初始化。
+watch(
+  () => props.mode,
+  (mode) => {
+    if (mode !== "mayor") {
+      wholesaleDisplayPayload.value = null;
+      publishCartToDisplay();
+    }
+  },
+);
 
 function pushDisplay(payload) {
   if (!displayChannel) return;
@@ -2153,6 +2170,7 @@ watch(
     totalUsd.value,
     Number(props.bcvRate || 0),
     selectedClientDetails.value?.name || "",
+    wholesaleDisplayPayload.value,
   ],
   publishCartToDisplay,
 );

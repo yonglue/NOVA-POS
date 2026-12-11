@@ -91,11 +91,11 @@ defineEmits([
       >
         <button
           type="button"
-          class="relative flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-black tracking-[0.06em] transition-colors"
+          class="relative flex items-center gap-1.5 rounded-md font-black tracking-[0.06em] transition-all"
           :class="
             mode === 'pos'
-              ? 'bg-accent text-white'
-              : 'text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
+              ? 'h-9 px-3 text-[12px] bg-accent text-white shadow-sm'
+              : 'h-7 px-2.5 text-[10px] text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
           "
           :style="mode === 'pos' ? null : 'padding-right: 58px'"
           :title="$tv('Cambiar de modo (Ctrl+M)')"
@@ -113,11 +113,11 @@ defineEmits([
         </button>
         <button
           type="button"
-          class="relative flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-black tracking-[0.06em] transition-colors"
+          class="relative flex items-center gap-1.5 rounded-md font-black tracking-[0.06em] transition-all"
           :class="
             mode !== 'pos'
-              ? 'bg-wholesale text-white'
-              : 'text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
+              ? 'h-9 px-3 text-[12px] bg-wholesale text-white shadow-sm'
+              : 'h-7 px-2.5 text-[10px] text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
           "
           :style="mode === 'pos' ? 'padding-right: 58px' : null"
           :title="$tv('Cambiar de modo (Ctrl+M)')"

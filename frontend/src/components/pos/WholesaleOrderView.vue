@@ -37,7 +37,10 @@ const toastNotify = (message, type = 'success') => {
   toastTimerRef.value = setTimeout(() => (toastText.value = ''), 4000);
 };
 const toastTimerRef = ref(null);
+// 报价的“看历史/删除”仍要 quotations:export；真正开报价单后端只要求 pos:access，
+// 所以按钮不能拿导出权限当门槛，否则收银员在 Mayor 里看不到 Cotizar。
 const canViewQuotations = computed(() => hasPermission('quotations:export'));
+const canCreateQuotations = computed(() => hasPermission('pos:access'));
 const canEditClients = computed(
   () => hasPermission('clients:manage') || hasPermission('clients:edit'),
 );
@@ -70,6 +73,8 @@ const emit = defineEmits([
   'switch-sale-mode',
   'open-shift',
   'create-client',
+  'open-display',
+  'display-state',
 ]);
 
 /* ───────── 挂单 / 取单（与 Detal 同一套接口，按 sale_mode=mayor 隔离）───────── */
@@ -701,6 +706,48 @@ const effectiveDiscountPercent = computed(() => {
   return Math.min(100, Math.max(0, pct));
 });
 const totalUsd = computed(() => goodsTotalUsd(cartItems.value, effectiveDiscountPercent.value));
+
+/* ───────── 客显（第二块屏）───────── */
+// 客显窗口由父级 PosView 统一打开；这里只把 Mayor 的购物车整理成 payload。
+function displayState() {
+  const items = cartItems.value.map((item) => ({
+    name: item.name || '',
+    quantity: Number(item.quantity || 0),
+    lineTotalUsd:
+      Math.round(
+        Number(item.price || 0) *
+          Number(item.quantity || 0) *
+          (1 - effectiveDiscountPercent.value / 100) *
+          100,
+      ) / 100,
+  }));
+  const customerName = client.value?.name || '';
+  return {
+    mode: 'cart',
+    items,
+    totalUsd: totalUsd.value,
+    totalBs: Math.round(totalUsd.value * Number(props.bcvRate || 0) * 100) / 100,
+    bcvRate: Number(props.bcvRate || 0),
+    customerName: ['Cliente general', 'Cliente General', 'Consumidor final'].includes(customerName)
+      ? ''
+      : customerName,
+  };
+}
+function handleOpenDisplay() {
+  emit('display-state', displayState());
+  emit('open-display');
+}
+watch(
+  () => [
+    cartItems.value.length,
+    cartItems.value.map((item) => `${item.name}:${item.quantity}:${item.price}`).join('|'),
+    totalUsd.value,
+    Number(props.bcvRate || 0),
+    client.value?.name || '',
+  ],
+  () => emit('display-state', displayState()),
+  { immediate: true },
+);
 const baseUsd = computed(() => baseTotalUsd(cartItems.value, effectiveDiscountPercent.value));
 const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
 
@@ -878,7 +925,7 @@ const notify = (msg) => toastNotify(msg, 'error');
 // 报价是付款前的动作：只生成快照并打印 A4，不扣库存、不产生订单/应收。
 const generateQuotation = async () => {
   if (isGeneratingQuote.value || submitting.value) return;
-  if (!canViewQuotations.value) {
+  if (!canCreateQuotations.value) {
     notify(localize('No tiene permiso para crear cotizaciones.'));
     return;
   }
@@ -1248,6 +1295,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       @open-quotations="$emit('open-quotations')"
       @open-help="$emit('open-help')"
       @open-shift="$emit('open-shift')"
+      @open-display="handleOpenDisplay"
       @confirm-exit="requestExit"
       @open-recall="openRecallModal"
     />
@@ -1348,7 +1396,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
           checkoutVariant="wholesale"
           :checkoutLoading="submitting"
           shortcutLabel="Ctrl+Enter"
-          :showQuoteAction="canViewQuotations"
+          :showQuoteAction="canCreateQuotations"
           :quoteLoading="isGeneratingQuote"
           :quoteDisabled="cartItems.length === 0"
           @quote="generateQuotation"
