@@ -49,9 +49,7 @@
 | `BACKLOG.md` | Windows 交付后待办与验收口径 |
 | `LOG.md` | 版本与变更流水（只追加，不复改历史） |
 | `NEW_CHAT_PROMPT.md` | 新对话启动提示词 |
-| `SECURITY_PERMISSIONS_AUDIT.md` | 账号权限颗粒度审计与 4.12.0 追加 |
 | `NOMINA_ISSUES.md` | 工资模块问题清单（**未全部闭环**，不做发薪依据） |
-| `AUDIT_2026-12-05_FINDINGS.md` | 2026-12-05 审计修复记录（v4.11.3 快照 + 4.12.0 注记） |
 | `WHOLESALE_LOGIC.md` | 批发（Mayor）与挂单池口径 |
 | `COPILOT_FULL_AUDIT.md` | 给 Copilot 的全量审计手册与验收清单 |
 | `VSCODE_COPILOT_WORKFLOW.md` | 上者的操作版 |
@@ -62,6 +60,8 @@
 |---|---|
 | `fiscal/LEGAL_COMPLIANCE_VE.md` | 委内瑞拉税务/票据法规对照底稿（参考，不代表全部已实现） |
 | `fiscal/SENIAT_LIBRO_改造报告_v3_2026-12-08.md` | Libro Compra Venta 改造：法规结论、现状核查、数据/服务/导出方案、决策记录（**当前为准**） |
+| `fiscal/SENIAT_LIBRO_交付说明_4.12.3.md` | 4.12.3 税务账本交付说明：升级、首次配置、日常操作、回填与验收 |
+| `fiscal/fiscal-rigazsa-brief.html` | RIGAZSA FD-TA55A 现场速查页（2026-11-29，实机未验证） |
 | `FISCAL_CONTRACT.md` | 税控接入契约：终端、单据、状态机、幂等、驱动接口；附录 A 为双打印机并存 |
 | `FISCAL_PROTOCOLS.md` | 多品牌协议基线、帧/状态解析、真机验收顺序 |
 | `FISCAL_RIGAZSA.md` | RIGAZSA FD-TA55A DLL 骨架、探测脚本、串口参数与命令表 |
@@ -73,7 +73,7 @@
 
 | 文件 | 状态 |
 |---|---|
-| `plans/DEVICE_IDENTITY_CHECKLIST_2026-12-08.md` | 未开工；设备身份 + 班次接管 + CI 打包集成 |
+| `plans/DEVICE_IDENTITY_CHECKLIST_2026-12-08.md` | P0 已落地；班次接管（F）、报告口径（G）、安装器/CI（H）待排期 |
 | `plans/NOVA_POS_优化排期_定稿_2026-12-06.md` | 已拍板，部分落地 |
 
 ## 报告与样本
@@ -98,6 +98,11 @@
 | `archive/SENIAT_LIBRO_改造报告_初稿_2026-12-08.md` | Libro 报告初稿，已被 fiscal 下 v3 取代 |
 | `archive/pendientes-proxima-version.md` | 2026-12-02 现场遗留问题原始记录 |
 | `archive/payroll/*.md` | 工资模块试跑报告与章节收尾（DEV COMPLETE / PROD PENDING） |
+| `archive/audits/AUDIT_2026-12-05_FINDINGS.md` | 2026-12-05 审计修复记录（v4.11.3 快照） |
+| `archive/audits/SECURITY_PERMISSIONS_AUDIT.md` | 2026-11-30 权限审计（含 4.12.0 追加） |
+| `archive/plans/DECIMAL_STOCK_2026-12-09.md` | 小数库存方案，已实施 |
+| `archive/plans/DEVICE_IDENTITY_P0_2026-12-08.md` | 设备身份 P0 落地记录 |
+| `archive/plans/P2_DATA_IMPACT_2026-12-08.md` | P2 数据影响分析（小数库存已实施） |
 
 ## 单一事实源
 

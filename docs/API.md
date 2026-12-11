@@ -282,7 +282,7 @@
 
 - 员工账号写入（`_validate_staff_grants`）**拒绝** `"*"` 与权限目录之外的字符串，返回 `400 Permiso inválido: *`；`"*"` 只存在于管理员账号（`admin` / `super_admin` 走角色直通）与角色模板内部，不能再发给具体员工。
 - 校验侧同样收口：`has_permission_set` 只在 `role in (super_admin, admin)` 或 `role in (manager, accountant)` 时认 `"*"`；cashier / warehouse 等员工角色即使数据库里被误写 `"*"`，也只按逐项权限判定。
-- 只读报表角色（`shift:report`）不再能触发任何写操作；详见 `docs/SECURITY_PERMISSIONS_AUDIT.md` 的 2026-12-05 一节。
+- 只读报表角色（`shift:report`）不再能触发任何写操作；详见 `docs/archive/audits/SECURITY_PERMISSIONS_AUDIT.md` 的 2026-12-05 一节。
 
 ## 2026-12-05 首装与救场账号（v4.11.4）
 

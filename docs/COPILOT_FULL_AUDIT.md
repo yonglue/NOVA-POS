@@ -341,7 +341,7 @@ npm run ui:check
 - docs/ARCHITECTURE.md
 - docs/HANDBOOK.md
 - docs/FRONTEND_GUIDELINES.md
-- docs/SECURITY_PERMISSIONS_AUDIT.md
+- docs/archive/audits/SECURITY_PERMISSIONS_AUDIT.md
 - app/main.py、app/deps.py、app/models.py、app/routers/auth.py、app/routers/pos.py、app/routers/clients.py、app/services/pos_checkout.py
 - frontend/src/App.vue、frontend/src/components/pos/PosPaymentPanel.vue、frontend/src/components/parts/PartLabelModal.vue、frontend/src/components/Sidebar.vue
 
