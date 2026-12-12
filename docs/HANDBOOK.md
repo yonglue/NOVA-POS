@@ -138,7 +138,14 @@ FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
 拆完至少跑 `pytest tests/test_permission_endpoint_matrix.py tests/test_cloud_mirror.py`，
 并确认只读守卫路由仍是 114 条。0.143 之前写的遍历代码不要直接复用。
 
-### 2. 子路由不回导主路由
+### 2. 按行号切路由时，先确认切点吃进了装饰器
+
+用行号区间搬函数很容易把 `@router.get(...)` 留在原文件——它不会报错，
+而是套到下一个处理器上。结果路径还在、签名却错了（例如 GET 变成要求 body 的 422），
+而“路径集合比对”完全看不出来。搬完至少跑：该模块的 HTTP 用例、OpenAPI 断言、
+以及一次真实 GET/POST 冒烟。2026-12-12 拆 fiscal 时就踩过这一条。
+
+### 3. 子路由不回导主路由
 
 主路由可以反向导入子路由里的处理器/序列化函数（会计、工资都是这个方向），
 子路由**不得** `from app.routers.payroll import ...` 之类的回导——那是循环导入。
