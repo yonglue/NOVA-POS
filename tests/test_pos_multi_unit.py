@@ -31,8 +31,8 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 from app.plugins.fmcg.models import ProductUnit
-from app.routers.pos import create_pos_order
 from app.routers.pos_order_history import get_pos_orders
+from app.routers.pos_orders import create_pos_order
 from app.schemas import POSItemPayload, POSOrderCreatePayload
 from app.services.pos_checkout import process_refund_transactions
 

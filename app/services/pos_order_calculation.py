@@ -1,0 +1,229 @@
+"""POS 下单的纯计算：付款拆分归一、IGTF、总额、欠款与销售模式门禁。
+
+这个模块不写库、不开班、不生成单号，只接收已解析的客户与目录价结果，
+返回一份 `OrderTotals`。路由负责落库和事务，测试可以直接覆盖边界条件。
+
+口径（与 HANDBOOK / ARCHITECTURE 一致）：
+- IGTF 只对外币**现金**计征，税基是扣掉找零后的净现金；
+- 税控正单必须全额收清；Detal 不允许挂账；Mayor 挂账必须有账期；
+- 分币残差（≤0.009）并进最大现金渠道，不留成永久欠款。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Optional
+
+from fastapi import HTTPException
+
+from app.fiscal.constants import DOCUMENT_KIND_FISCAL
+from app.i18n import t
+from app.models import Client
+from app.services import pos_checkout
+
+
+@dataclass(frozen=True)
+class OrderTotals:
+    goods_total: Decimal
+    igtf_amount: Decimal
+    total_usd: Decimal
+    total_bs: Decimal
+    collected_usd: Decimal
+    change_usd: Decimal
+    tendered_usd: Decimal
+    debt_amount: Decimal
+    normalized_splits: Optional[dict]
+    payment_status: str
+    terms_days: Optional[int]
+
+
+def compute_order_totals(
+    *,
+    sale_mode: str,
+    client: Optional[Client],
+    client_name: str,
+    bcv_rate: Decimal,
+    goods_total: Decimal,
+    payment_method: Optional[str],
+    payment_splits,
+    document_kind: Optional[str],
+    declared_igtf,
+    payment_terms_days: Optional[int],
+) -> OrderTotals:
+    is_fiscal = document_kind == DOCUMENT_KIND_FISCAL
+    is_legacy_debt_payment = pos_checkout.is_debt_payment(payment_method)
+
+    # 先用客户端拆分算一个临时总额，用于拆分校验（IGTF 会进入 total_usd）。
+    provisional_igtf = (
+        pos_checkout.calculate_igtf(goods_total, payment_method, payment_splits)
+        if is_fiscal
+        else Decimal("0.00")
+    )
+    provisional_total = pos_checkout.money(goods_total + provisional_igtf)
+
+    # 旧版 Fiado 请求即使携带默认支付拆分也必须按零实收处理。
+    if is_legacy_debt_payment:
+        collected_usd = Decimal("0.00")
+        change_usd = Decimal("0.00")
+        normalized_splits = {
+            "cashUsd": 0,
+            "cardPos": 0,
+            "biopago": 0,
+            "pagoMovil": 0,
+            "cashBs": 0,
+        }
+    else:
+        collected_usd, change_usd, normalized_splits = (
+            pos_checkout.validate_and_sum_payment_splits(
+                payment_splits, provisional_total, bcv_rate
+            )
+        )
+
+    # IGTF 以服务端归一化后的「净外币现金」（扣掉找零后真正入箱的部分）为税基，
+    # 不再信任客户端报的拆分毛值（审计批次1 F9）。
+    expected_igtf = (
+        pos_checkout.calculate_igtf(goods_total, payment_method, normalized_splits)
+        if is_fiscal
+        else Decimal("0.00")
+    )
+    if is_fiscal and normalized_splits is not None:
+        declared_method = (payment_method or "").strip().lower().replace("-", "_")
+        net_cash_usd = Decimal(str(normalized_splits.get("cashUsd", 0) or 0))
+        net_cash_bs = Decimal(str(normalized_splits.get("cashBs", 0) or 0))
+        declares_cash = (
+            "cash" in declared_method
+            or "efectivo" in declared_method
+            or "billete" in declared_method
+        )
+        # 通道一致性门禁只负责拦“声明了现金、拆分里却没有对应现金”，
+        # 不负责判断该不该计 IGTF——计税口径归 calculate_igtf（只认 Cash_USD）。
+        # 2026-12-05 修正：判据原来只看 "cash" 子串，把 Cash_Bs 也当成外币现金，
+        # 玻利瓦尔现金开税控票被误拦成 400。Bs 现金不计 IGTF，也不该被拒。
+        declares_usd_cash = any(
+            token in declared_method for token in ("usd", "divisa", "dolar", "dólar")
+        )
+        if declares_cash:
+            if declares_usd_cash and net_cash_usd <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "code": "IGTF_CASH_CHANNEL_MISMATCH",
+                        "message": (
+                            "Factura fiscal declara pago en efectivo en divisas "
+                            "pero el desglose no contiene efectivo en divisas."
+                        ),
+                    },
+                )
+            if not declares_usd_cash and net_cash_usd <= 0 and net_cash_bs <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "code": "IGTF_CASH_CHANNEL_MISMATCH",
+                        "message": (
+                            "Factura fiscal declara pago en efectivo pero el "
+                            "desglose no contiene efectivo."
+                        ),
+                    },
+                )
+    igtf_amount = pos_checkout.validate_igtf(declared_igtf, expected_igtf)
+    total_usd = pos_checkout.money(goods_total + igtf_amount)
+    total_bs = pos_checkout.money(total_usd * bcv_rate)
+    tendered_usd = pos_checkout.money(collected_usd + change_usd)
+    # 参考号统一改为选填：电子支付不再强制，收银员可按客户提供的凭证填写。
+    debt_amount = pos_checkout.money(total_usd - collected_usd)
+
+    # 分币舍入残差（≤0.009）不能留成欠款，否则客户档案里冒出 1 分钱永远清不掉。
+    # 直接并入最大现金渠道，票据、钱箱、收入三者对得上。
+    residual = debt_amount
+    if Decimal("0.00") < residual <= Decimal("0.009"):
+        debt_amount = Decimal("0.00")
+        collected_usd = total_usd
+        if normalized_splits:
+            bs_part = float(normalized_splits.get("cashBs", 0) or 0)
+            usd_part = float(normalized_splits.get("cashUsd", 0) or 0)
+            key = "cashBs" if bs_part >= usd_part else "cashUsd"
+            normalized_splits[key] = float(
+                pos_checkout.money(Decimal(str(normalized_splits[key] or 0)) + residual)
+            )
+
+    # 6. 销售模式门禁：零售 Detal 不允许任何未结清余额；
+    #    批发 Mayor 才能挂账，且必须有客户账期，避免绕过前端直接造欠条。
+    terms_days = payment_terms_days
+    if terms_days is None and client and client.payment_terms:
+        terms_days = int(client.payment_terms)
+
+    # 业务口径：税控正单必须全额收清。挂账部分留在内部单/待开票队列，
+    # 客户还清后再补开；否则钱没到账票已开，IVA 等于店里先垫。
+    # 注意：税票已强制 sale_mode=detal，所以这条必须排在 Detal 未结清之前，
+    # 否则只会返回通用的 POS_DETAL_PAYMENT_REQUIRED，丢掉税票专属错误码。
+    if is_fiscal and debt_amount > Decimal("0.009"):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "FISCAL_CREDIT_NOT_ALLOWED",
+                "message": (
+                    "Modo fiscal: la factura exige cobro total. "
+                    "Para venta a crédito use un recibo interno y facture "
+                    "cuando el saldo esté cobrado."
+                ),
+            },
+        )
+    # 零售 Detal 不允许任何未结清余额；批发 Mayor 才能挂账。
+    if sale_mode == "detal" and debt_amount > Decimal("0.009"):
+        raise HTTPException(
+            status_code=400,
+            detail=t("POS_DETAL_PAYMENT_REQUIRED"),
+        )
+    if sale_mode == "mayor" and debt_amount > Decimal("0.009"):
+        if client is None:
+            raise HTTPException(
+                status_code=400,
+                detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name),
+            )
+        if not terms_days or int(terms_days) <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail=t("POS_MAYOR_TERMS_REQUIRED", client_name=client_name),
+            )
+
+    # 6.1 挂账预校验（防并发超额度）
+    if debt_amount > 0:
+        if client is None:
+            raise HTTPException(
+                status_code=400,
+                detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name),
+            )
+        projected_debt = pos_checkout.money(Decimal(str(client.debt)) + debt_amount)
+        credit_limit = pos_checkout.money(client.credit_limit)
+        if projected_debt > credit_limit:
+            raise HTTPException(
+                status_code=400,
+                detail=t(
+                    "POS_CREDIT_LIMIT_EXCEEDED",
+                    debt=pos_checkout.money(client.debt),
+                    total_usd=debt_amount,
+                    credit_limit=credit_limit,
+                ),
+            )
+
+    if collected_usd == 0:
+        payment_status = "UNPAID"
+    elif debt_amount > 0:
+        payment_status = "PARTIAL"
+    else:
+        payment_status = "PAID"
+
+    return OrderTotals(
+        goods_total=goods_total,
+        igtf_amount=igtf_amount,
+        total_usd=total_usd,
+        total_bs=total_bs,
+        collected_usd=collected_usd,
+        change_usd=change_usd,
+        tendered_usd=tendered_usd,
+        debt_amount=debt_amount,
+        normalized_splits=normalized_splits,
+        payment_status=payment_status,
+        terms_days=int(terms_days) if terms_days else None,
+    )
