@@ -87,7 +87,7 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 ### 工资路由分域
 
 - `app/routers/payroll_master_data.py`：薪资档案、法定参数、工资概念（配置期主数据，不参与期间结算事务）。
-- `app/routers/payroll_periods.py`：期间列表、创建、明细、审批与重开。
+- `app/routers/payroll_periods.py`：期间列表、创建、明细、审批与重开，以及财务口径的工资成本列表（读模型与 `post_period_cost` 同域）。
 - `app/routers/payroll_payments.py`：按员工登记付款与逆转。行锁串行化同项付款、幂等键在锁后二次校验、现金付款必须绑定操作员自己的 OPEN 班次；逆转只改状态不删记录，全部逆转后期间回到 APPROVED。
 - `app/routers/payroll_payslips.py`：工资条 A4/80mm、发放历史、周期 PDF。
 - `app/services/payroll_periods.py`：期间与付款共用的领域逻辑（期间汇总、成本过账、明细序列化、汇率解析），

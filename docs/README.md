@@ -111,6 +111,7 @@
 | `reports/PHASE22_PAYROLL_MASTER_DATA_SPLIT_2026-12-11.md` | 工资档案/参数/概念路由拆分报告 |
 | `reports/PHASE23_PAYROLL_PERIODS_SPLIT_2026-12-11.md` | 工资期间/明细/审批路由拆分报告 |
 | `reports/PHASE24_PAYROLL_PAYMENTS_SPLIT_2026-12-11.md` | 工资付款与逆转路由拆分报告 |
+| `reports/PHASE25_PAYROLL_COSTS_MERGE_2026-12-11.md` | 工资成本列表并入期间域报告 |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）

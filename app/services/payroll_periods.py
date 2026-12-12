@@ -25,6 +25,31 @@ from app.services.fx import get_effective_rate
 from app.services.payroll_format import money_in_usd as _money_in_usd, now_label as _now
 
 
+def _serialize_cost(cost: PayrollCost, period: PayrollPeriod) -> dict:
+    return {
+        "id": cost.id,
+        "period_id": period.id,
+        "version": cost.version,
+        "status": cost.status,
+        "cost_date": period.period_end,
+        "period_start": period.period_start,
+        "period_end": period.period_end,
+        "gross_salary_usd": cost.gross_salary_usd,
+        "bonus_usd": cost.bonus_usd,
+        "employee_deductions_usd": cost.employee_deductions_usd,
+        "employer_contributions_usd": cost.employer_contributions_usd,
+        "net_payable_usd": cost.net_payable_usd,
+        "total_cost_usd": cost.total_cost_usd,
+        "total_cost_ves": cost.total_cost_ves,
+        "bcv_rate": cost.bcv_rate,
+        "posted_at": cost.posted_at,
+        "posted_by": cost.posted_by,
+        "reversed_at": cost.reversed_at,
+        "reversed_by": cost.reversed_by,
+        "reversal_reason": cost.reversal_reason,
+    }
+
+
 def _resolve_bcv_rate(value: Optional[float]) -> float:
     if value is not None and float(value) > 0:
         return float(value)

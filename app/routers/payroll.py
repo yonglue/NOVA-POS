@@ -29,7 +29,6 @@ from app.models import (
     PayrollAdvance,
     PayrollBankExport,
     PayrollBenefitLedger,
-    PayrollCost,
     PayrollItem,
     PayrollPeriod,
     PayrollSettlement,
@@ -57,7 +56,6 @@ from app.services.payroll_format import (
     optional_date as _optional_date,
     text as _text,
     validate_currency as _validate_currency,
-    validate_dates as _validate_dates,
 )
 from app.routers.payroll_master_data import _resolve_employee
 from app.routers.payroll_master_data import router as payroll_master_data_router
@@ -132,31 +130,6 @@ class SettlementReversalPayload(BaseModel):
 
 class VoidPayload(BaseModel):
     reason: str
-
-
-def _serialize_cost(cost: PayrollCost, period: PayrollPeriod) -> dict:
-    return {
-        "id": cost.id,
-        "period_id": period.id,
-        "version": cost.version,
-        "status": cost.status,
-        "cost_date": period.period_end,
-        "period_start": period.period_start,
-        "period_end": period.period_end,
-        "gross_salary_usd": cost.gross_salary_usd,
-        "bonus_usd": cost.bonus_usd,
-        "employee_deductions_usd": cost.employee_deductions_usd,
-        "employer_contributions_usd": cost.employer_contributions_usd,
-        "net_payable_usd": cost.net_payable_usd,
-        "total_cost_usd": cost.total_cost_usd,
-        "total_cost_ves": cost.total_cost_ves,
-        "bcv_rate": cost.bcv_rate,
-        "posted_at": cost.posted_at,
-        "posted_by": cost.posted_by,
-        "reversed_at": cost.reversed_at,
-        "reversed_by": cost.reversed_by,
-        "reversal_reason": cost.reversal_reason,
-    }
 
 
 @router.get("/api/payroll/advances")
@@ -808,34 +781,6 @@ def void_settlement(
     session.commit()
     session.refresh(row)
     return serialize_settlement(row)
-
-
-@router.get("/api/payroll/costs")
-def list_payroll_costs(
-    start_date: Optional[str] = Query(default=None),
-    end_date: Optional[str] = Query(default=None),
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("financial:view")),
-):
-    """财务口径：只返回当前有效的权责发生制工资成本，供 Finanzas 汇总。"""
-    if bool(start_date) != bool(end_date):
-        raise HTTPException(status_code=400, detail="Indique ambas fechas")
-    if start_date and end_date:
-        _validate_dates(start_date, end_date)
-    costs = session.exec(
-        select(PayrollCost)
-        .where(PayrollCost.status == "POSTED")
-        .order_by(PayrollCost.period_id.desc(), PayrollCost.version.desc())
-    ).all()
-    result = []
-    for cost in costs:
-        period = session.get(PayrollPeriod, cost.period_id)
-        if not period:
-            continue
-        if start_date and not (period.period_start <= end_date and period.period_end >= start_date):
-            continue
-        result.append(_serialize_cost(cost, period))
-    return result
 
 
 @router.get("/api/payroll/periods/{period_id}/summary-csv")

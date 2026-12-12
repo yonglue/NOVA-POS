@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
@@ -41,6 +41,7 @@ from app.services.payroll_periods import (
     _period_summary,
     _post_period_cost,
     _resolve_bcv_rate,
+    _serialize_cost,
     _serialize_item_full,
 )
 from app.services.payroll_seed import (
@@ -336,6 +337,34 @@ def create_period(
     session.commit()
 
     return _period_summary(session, period)
+
+
+@router.get("/api/payroll/costs")
+def list_payroll_costs(
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("financial:view")),
+):
+    """财务口径：只返回当前有效的权责发生制工资成本，供 Finanzas 汇总。"""
+    if bool(start_date) != bool(end_date):
+        raise HTTPException(status_code=400, detail="Indique ambas fechas")
+    if start_date and end_date:
+        _validate_dates(start_date, end_date)
+    costs = session.exec(
+        select(PayrollCost)
+        .where(PayrollCost.status == "POSTED")
+        .order_by(PayrollCost.period_id.desc(), PayrollCost.version.desc())
+    ).all()
+    result = []
+    for cost in costs:
+        period = session.get(PayrollPeriod, cost.period_id)
+        if not period:
+            continue
+        if start_date and not (period.period_start <= end_date and period.period_end >= start_date):
+            continue
+        result.append(_serialize_cost(cost, period))
+    return result
 
 
 @router.get("/api/payroll/periods/{period_id}")
