@@ -47,6 +47,30 @@ def test_mirror_include_router_only_adds_readonly_routes(monkeypatch):
     assert "/api/export/demo" not in paths
 
 
+def test_mirror_include_router_reaches_nested_subrouters(monkeypatch):
+    """拆到子路由的只读接口在镜像端也必须注册，写接口仍然被挡。"""
+    monkeypatch.setattr(mirror, "IS_MIRROR", True)
+    child = APIRouter()
+
+    @child.get("/api/demo/nested-read")
+    def nested_read():
+        return {"ok": True}
+
+    @child.post("/api/demo/nested-write")
+    def nested_write():
+        return {"ok": True}
+
+    parent = APIRouter()
+    parent.include_router(child)
+
+    app = FastAPI()
+    mirror.include_router(app, parent)
+
+    paths = {route.path for route in app.routes}
+    assert "/api/demo/nested-read" in paths
+    assert "/api/demo/nested-write" not in paths
+
+
 def test_sync_state_missing_is_stale(tmp_path):
     state = read_sync_state(tmp_path / "missing.json")
     assert state["stale"] is True

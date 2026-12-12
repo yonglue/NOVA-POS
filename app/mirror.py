@@ -60,13 +60,26 @@ def _route_allowed(route: APIRoute) -> bool:
     return all(is_mirror_path_allowed(route.path, method) for method in methods)
 
 
+def _iter_apiroutes(router):
+    """展开 router 树里的全部 APIRoute。
+
+    FastAPI 0.143 起 `include_router()` 只在父 router 放一个 `_IncludedRouter`
+    占位；不下钻的话，镜像端会整段丢掉拆到子路由的模块（会计、工资条）。
+    """
+    for route in getattr(router, "routes", []):
+        if isinstance(route, APIRoute):
+            yield route
+        elif type(route).__name__ == "_IncludedRouter":
+            yield from _iter_apiroutes(route.original_router)
+
+
 def include_router(app: FastAPI, router) -> None:
-    """本地模式照常 include；镜像模式逐条筛 APIRoute。"""
+    """本地模式照常 include；镜像模式逐条筛 APIRoute（含嵌套子路由）。"""
     if not IS_MIRROR:
         app.include_router(router)
         return
-    for route in router.routes:
-        if isinstance(route, APIRoute) and _route_allowed(route):
+    for route in _iter_apiroutes(router):
+        if _route_allowed(route):
             app.router.routes.append(route)
 
 

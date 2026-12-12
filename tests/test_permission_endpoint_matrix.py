@@ -59,25 +59,84 @@ HANDLER_INTERNAL_GET_PERMISSIONS = {
 }
 
 
-def _iter_route_guards():
-    """返回 (path, methods, dependency) —— 包括 router-level 和 endpoint-level。"""
+def _iter_router_routes(router, prefix="", inherited=()):
+    """递归展开 router 树。
+
+    FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
+    `_IncludedRouter` 占位，子路由不再扁平化。不显式下钻的话，任何拆到子路由
+    的接口都会静默退出权限矩阵——2026-12-11 的工资条子路由就是这么漏掉 4 条的。
+    """
+    for route in getattr(router, "routes", []):
+        if isinstance(route, APIRoute):
+            yield (
+                prefix + route.path,
+                tuple(sorted(route.methods or ())),
+                route,
+                inherited,
+            )
+            continue
+        if type(route).__name__ != "_IncludedRouter":
+            continue
+        context = route.include_context
+        yield from _iter_router_routes(
+            route.original_router,
+            prefix + getattr(context, "prefix", ""),
+            inherited + tuple(getattr(context, "dependencies", ()) or ()),
+        )
+
+
+def _iter_flat_app_routes():
+    """app 下所有 APIRoute（含直接挂在 app 上的），带上 include 前缀和 router 级依赖。"""
     for included in app.routes:
+        if isinstance(included, APIRoute):
+            yield (
+                included.path,
+                tuple(sorted(included.methods or ())),
+                included,
+                (),
+            )
+            continue
         router = getattr(included, "original_router", None)
         if router is None:
             continue
-        for route in getattr(router, "routes", []):
-            if not isinstance(route, APIRoute):
-                continue
-            deps = []
-            stack = list(route.dependant.dependencies)
-            while stack:
-                dependant = stack.pop()
-                call = getattr(dependant, "call", None)
-                if isinstance(call, (RequirePermission, RequireAnyPermission)):
-                    deps.append(call)
-                stack.extend(dependant.dependencies)
-            for dep in deps:
-                yield route.path, tuple(sorted(route.methods or ())), dep
+        context = getattr(included, "include_context", None)
+        prefix = getattr(context, "prefix", "") if context is not None else ""
+        inherited = (
+            tuple(getattr(context, "dependencies", ()) or ())
+            if context is not None
+            else ()
+        )
+        yield from _iter_router_routes(router, prefix, inherited)
+
+
+def _append_guard_check(call, checks):
+    if isinstance(call, RequirePermission):
+        checks.append(("permission", call.required_permission))
+    elif isinstance(call, RequireAnyPermission):
+        checks.append(("any", call.permissions))
+    elif call is require_admin:
+        checks.append(("role", {"super_admin", "admin"}))
+    elif call is require_super_admin:
+        checks.append(("role", {"super_admin"}))
+
+
+def _iter_route_guards():
+    """返回 (path, methods, dependency) —— 包括 router-level 和 endpoint-level。"""
+    for path, methods, route, inherited in _iter_flat_app_routes():
+        deps = []
+        stack = list(route.dependant.dependencies)
+        while stack:
+            dependant = stack.pop()
+            call = getattr(dependant, "call", None)
+            if isinstance(call, (RequirePermission, RequireAnyPermission)):
+                deps.append(call)
+            stack.extend(dependant.dependencies)
+        for dep in inherited:
+            call = getattr(dep, "dependency", None)
+            if isinstance(call, (RequirePermission, RequireAnyPermission)):
+                deps.append(call)
+        for dep in deps:
+            yield path, methods, dep
 
 
 ROUTE_GUARDS = list(_iter_route_guards())
@@ -118,6 +177,24 @@ def test_route_permission_codes_are_known_and_grantable():
     assert ROUTE_PERMISSIONS, "没有解析到任何路由权限守卫"
     assert ROUTE_PERMISSIONS <= set(ALL_PERMISSIONS)
     assert not (ROUTE_PERMISSIONS & RESERVED_PERMISSIONS)
+
+
+def test_flattened_route_tree_covers_every_openapi_path():
+    """OpenAPI 是“实际对外提供”的真相，扁平化结果必须覆盖它。
+
+    数量断言（114）只能发现“少了”，发现不了“少的是哪一类”；这条直接对齐
+    OpenAPI，任何嵌套子路由没被展开都会在这里点名。
+    """
+    # OpenAPI 会把 /{full_path:path} 归一成 /{full_path}，比较前先对齐写法。
+    def openapi_style(path: str) -> str:
+        return re.sub(r"\{([^}:]+):[^}]+\}", r"{\1}", path)
+
+    covered = {
+        openapi_style(path)
+        for path, _methods, _route, _inherited in _iter_flat_app_routes()
+    }
+    missing = set(app.openapi()["paths"]) - covered
+    assert not missing, f"权限矩阵没有覆盖的路由: {sorted(missing)}"
 
 
 def test_every_grantable_permission_is_classified():
@@ -221,34 +298,24 @@ def test_pos_price_override_permission_is_enforced_for_manager(session):
 
 
 def _iter_guarded_routes():
-    """按 route 聚合全部权限/角色检查，供角色矩阵使用。"""
-    for included in app.routes:
-        router = getattr(included, "original_router", None)
-        if router is None:
-            continue
-        for route in getattr(router, "routes", []):
-            if not isinstance(route, APIRoute):
-                continue
-            checks = []
-            stack = list(route.dependant.dependencies)
-            while stack:
-                dependant = stack.pop()
-                call = getattr(dependant, "call", None)
-                if isinstance(call, RequirePermission):
-                    checks.append(("permission", call.required_permission))
-                elif isinstance(call, RequireAnyPermission):
-                    checks.append(("any", call.permissions))
-                elif call is require_admin:
-                    checks.append(("role", {"super_admin", "admin"}))
-                elif call is require_super_admin:
-                    checks.append(("role", {"super_admin"}))
-                stack.extend(dependant.dependencies)
-            if checks:
-                for permission in HANDLER_INTERNAL_GET_PERMISSIONS.get(
-                    route.path, ()
-                ):
-                    checks.append(("permission", permission))
-                yield route, checks
+    """按 route 聚合全部权限/角色检查，供角色矩阵使用。
+
+    返回 (path, methods, checks)。path 已经拼好 include 前缀，调用方不必再碰
+    路由对象——子路由里的 route.path 不含父级 include 前缀。
+    """
+    for path, methods, route, inherited in _iter_flat_app_routes():
+        checks = []
+        stack = list(route.dependant.dependencies)
+        while stack:
+            dependant = stack.pop()
+            _append_guard_check(getattr(dependant, "call", None), checks)
+            stack.extend(dependant.dependencies)
+        for dep in inherited:
+            _append_guard_check(getattr(dep, "dependency", None), checks)
+        if checks:
+            for permission in HANDLER_INTERNAL_GET_PERMISSIONS.get(path, ()):
+                checks.append(("permission", permission))
+            yield path, methods, checks
 
 
 def _role_allowed(role: str, permissions: list[str], checks: list[tuple]) -> bool:
@@ -312,14 +379,14 @@ def test_role_templates_cover_all_readonly_guarded_routes(real_auth_client, sess
     failures = []
     checked = 0
     routes = [
-        (route, checks)
-        for route, checks in _iter_guarded_routes()
-        if set(route.methods or ()) == {"GET"}
+        (path, checks)
+        for path, methods, checks in _iter_guarded_routes()
+        if set(methods) == {"GET"}
     ]
     assert len(routes) == 114, f"只读守卫路由数量变化: {len(routes)}"
 
-    for route, checks in routes:
-        path = re.sub(r"\{[^}]+\}", "1", route.path)
+    for route_path, checks in routes:
+        path = re.sub(r"\{[^}]+\}", "1", route_path)
         for role, token in tokens.items():
             expected_allowed = _role_allowed(role, role_permissions[role], checks)
             response = real_auth_client.get(
@@ -374,14 +441,14 @@ def test_role_templates_deny_write_routes_without_permission(real_auth_client, s
     failures = []
     checked = 0
     routes = [
-        (route, checks)
-        for route, checks in _iter_guarded_routes()
-        if set(route.methods or ()) != {"GET"}
+        (path, methods, checks)
+        for path, methods, checks in _iter_guarded_routes()
+        if set(methods) != {"GET"}
     ]
 
-    for route, checks in routes:
-        path = re.sub(r"\{[^}]+\}", "1", route.path)
-        method = next(iter(route.methods))
+    for route_path, methods, checks in routes:
+        path = re.sub(r"\{[^}]+\}", "1", route_path)
+        method = next(iter(methods))
         for role, token in tokens.items():
             if _role_allowed(role, role_permissions[role], checks):
                 continue
