@@ -123,7 +123,28 @@ if claimed.rowcount == 0:
 
 `activeTab=receivables` 只做兼容重定向到 `Clientes → Cobros`；不要在 App.vue 重新挂独立 `ReceivablesView`。
 
-## 踩坑总表（25 条）
+## 2026-12-11 增补红线（拆路由 / 镜像）
+
+### 1. 拆子路由必须三处同时对齐
+
+FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
+`_IncludedRouter` 占位，不再把子路由扁平化。把接口搬进子路由后，凡是靠
+`router.routes` 遍历的地方都会静默漏掉它：
+
+- 权限矩阵 `tests/test_permission_endpoint_matrix.py`（已递归下钻，并加了 OpenAPI 覆盖守卫）
+- 云端只读镜像 `app/mirror.py`（漏掉就是整个模块在镜像端 404）
+- 以后新增的任何路由审计脚本
+
+拆完至少跑 `pytest tests/test_permission_endpoint_matrix.py tests/test_cloud_mirror.py`，
+并确认只读守卫路由仍是 114 条。0.143 之前写的遍历代码不要直接复用。
+
+### 2. 子路由不回导主路由
+
+主路由可以反向导入子路由里的处理器/序列化函数（会计、工资都是这个方向），
+子路由**不得** `from app.routers.payroll import ...` 之类的回导——那是循环导入。
+需要两边共用的纯函数放 `app/services/*_format.py`，别复制第二份。
+
+## 踩坑总表（26 条）
 
 ### A. 通用 12 条
 
@@ -164,6 +185,15 @@ if claimed.rowcount == 0:
 1. **Teleport 弹层与 Reka UI**：Teleport 到 body 的自定义弹层不是 Reka 的 DismissableLayer 分支，父 Dialog 会把它当外部点击；要加 `data-erp-floating-layer` 并在 `DialogShell` 里忽略。
 2. **改 POS 文案先分清入口和内部值**：入口 `Facturación`、页面 `Detal`、批发按钮 `Mayor` 是显示层；`Mayorista` 是客户类型/定价枚举。只改显示层。
 3. **日期弹层关闭顺序**：`pointerdown` capture 关闭日期，`keydown` capture 关闭 Esc，并 `preventDefault + stopPropagation`；否则同一次 Esc 会继续关父弹窗。
+
+### F. 2026-12-11（2 条）
+
+1. **拆完路由，monkeypatch 目标要跟着走**：测试里 `monkeypatch.setattr("app.routers.payroll.xxx", ...)`
+   打的是“导入该函数的模块”，不是函数原本所在的 service。函数搬到子路由后补丁静默失效，
+   用例会从“预期失败”变成“意外成功”。拆完先 `grep 旧模块路径` 一遍测试。
+2. **子路由 = 遍历盲区**：`include_router()` 在父 router 里只留 `_IncludedRouter` 占位。
+   任何 `for route in router.routes` 都拿不到子路由的 APIRoute；要么递归
+   `route.original_router`，要么别用这个遍历。拆完路由记得跑权限矩阵 + 镜像测试。
 
 ## 绝对保护点（禁止 i18n）
 

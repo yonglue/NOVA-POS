@@ -84,6 +84,33 @@
 |---|---|
 | `reports/FRONTEND_SMOKE_2026-12-06.md` | 装机当天 5 分钟前端冒烟清单 |
 | `reports/2026-12-05-heavy-smoke/` | 清库重度冒烟报告与证据 |
+| `reports/ARCHITECTURE_AUDIT_BASELINE_2026-12-11.md` | 全库架构审计可复核基线与源码统计 |
+| `reports/PHASE1_MONEY_AND_TESTNET_2026-12-11.md` | 公共金额工具、税务精度收敛与第一阶段验证报告 |
+| `reports/PHASE2_FISCAL_FIELD_CODEC_2026-12-11.md` | PP9/HKA80 共用字段编解码与第二阶段验证报告 |
+| `reports/PHASE3_TRANSACTION_BOUNDARY_2026-12-11.md` | 服务提交入口收敛与第三阶段验证报告 |
+| `reports/PHASE4_POS_PURCHASE_SPLIT_2026-12-11.md` | 收银定价与采购解析拆分与第四阶段验证报告 |
+| `reports/PHASE5_FRONTEND_UNIT_TESTS_2026-12-11.md` | 前端 Vitest 基线、组件和金额工具测试报告 |
+| `reports/PHASE6_FULL_VALIDATION_2026-12-11.md` | 全量 pytest、前端单元测试与 Playwright smoke 验证报告 |
+| `reports/REAL_MACHINE_REGRESSION_CHECKLIST_PP9_HKA80_2026-12-11.md` | PP9/HKA80 真机回归现场准备、矩阵、停止条件与证据模板 |
+| `reports/PHASE7_ACCOUNTING_PAYROLL_SPLIT_2026-12-11.md` | 会计与工资纯格式模块拆分与第七阶段验证报告 |
+| `reports/PHASE8_PAYROLL_SLIP_RENDER_SPLIT_2026-12-11.md` | A4/80mm 工资条共享格式拆分与第八阶段验证报告 |
+| `reports/PHASE9_ACCOUNTING_ROUTE_CONTRACT_SPLIT_2026-12-11.md` | 会计税务请求契约拆分与第九阶段验证报告 |
+| `reports/PHASE10_ACCOUNTING_Z_ROUTE_SPLIT_2026-12-11.md` | 会计 Z 报告端点拆分与第十阶段验证报告 |
+| `reports/PHASE11_ACCOUNTING_WITHHOLDING_ROUTE_SPLIT_2026-12-11.md` | 会计代扣端点拆分与第十一阶段验证报告 |
+| `reports/PHASE12_ACCOUNTING_TAX_BOOK_ROUTE_SPLIT_2026-12-11.md` | 代扣、税务账本与 Z 报告路由域拆分完成报告 |
+| `reports/PHASE13_FULL_VALIDATION_COMPLETE_2026-12-11.md` | 全量后端、前端单元、主套件与独立 smoke/reportes 最终验证报告 |
+| `reports/PHASE14_PAYROLL_PAYSIP_ROUTE_SPLIT_2026-12-11.md` | 工资条与周期 PDF 路由拆分与第十四阶段验证报告 |
+| `reports/PHASE15_REPORT_VIEW_FORMAT_SPLIT_2026-12-11.md` | 报表前端展示格式拆分与第十五阶段验证报告 |
+| `reports/PHASE16_PAYROLL_VIEW_MODAL_SPLIT_2026-12-11.md` | PayrollView 工资单发放历史弹窗拆分与第十六阶段验证报告 |
+| `reports/PHASE17_PAYROLL_PAYMENT_MODAL_SPLIT_2026-12-11.md` | PayrollView 支付弹窗与支付历史组件拆分与第十七阶段验证报告 |
+| `reports/PHASE18_PROCUREMENT_FORMAT_SPLIT_2026-12-11.md` | ProcurementCenter 采购口径拆分与第十八阶段验证报告 |
+| `reports/PHASE19_POS_RECEIPT_PREVIEW_SPLIT_2026-12-11.md` | 收银小票预览组件拆分及采购收货回归修复报告 |
+| `reports/PHASE20_POS_REFUND_MODAL_SPLIT_2026-12-11.md` | 收银退款授权弹窗组件拆分报告 |
+| `reports/OPTIMIZATION_STATUS_DETAILED_2026-12-11.md` | 已优化、部分优化、未优化和验证状态的准确总报告 |
+| `reports/PHASE21_PERMISSION_MATRIX_NESTED_ROUTER_2026-12-11.md` | 权限矩阵递归子路由、OpenAPI 覆盖守卫与镜像路由修复报告 |
+| `reports/PHASE22_PAYROLL_MASTER_DATA_SPLIT_2026-12-11.md` | 工资档案/参数/概念路由拆分报告 |
+| `reports/PHASE23_PAYROLL_PERIODS_SPLIT_2026-12-11.md` | 工资期间/明细/审批路由拆分报告 |
+| `reports/PHASE24_PAYROLL_PAYMENTS_SPLIT_2026-12-11.md` | 工资付款与逆转路由拆分报告 |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）

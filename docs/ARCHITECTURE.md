@@ -20,6 +20,16 @@ app/models.py + app/plugins/fmcg/models.py
 PostgreSQL 16（开发可用 SQLite；SQL 必须跨方言）/ Alembic
 ```
 
+### 事务提交边界
+
+- HTTP 路由负责提交只属于该请求的业务事务；收银、采购收货、客户回款应在路由完成并提交后统一落审计。
+- `app/services/pos_checkout.py`、`app/services/purchase_receive.py`、`app/services/client_repayment.py` 是纯业务事务参与者：不得调用 `session.commit()`。
+- 审计日志 `log_action()` 加入当前事务并 `flush()`；镜像只读模式例外：审计写入独立 auth 数据库。
+- 幂等记录、初始化配置、运维修复等仍需提交时，应使用清楚命名的入口，不得让普通领域函数隐式提交调用方未提交的改动。
+- 新增提交入口必须通过 `tests/test_operational_redlines.py` 的事务红线回归；提交前先确认异常分支是否调用 `rollback()`。
+- 其余允许提交的服务入口必须登记在 `EXPLICIT_COMMIT_SERVICE_FUNCTIONS`：
+  初始化配置、幂等提交、班次占坑/恢复、汇率独立事务、旧数据修复、工资种子属于明确基础设施入口；普通领域服务不得增加提交。
+
 ### 插件装配
 
 - 后端插件：`app/plugins/base.py` + `registry.py`；`app/plugins/__init__.py` 注册 `ProductsPlugin`（内部 code 为 `auto_parts`）和 `FmcgPlugin`。
@@ -35,6 +45,68 @@ PostgreSQL 16（开发可用 SQLite；SQL 必须跨方言）/ Alembic
 FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wallet_ledger`。钱包两表已下线但保留，见文末。
 
 金额一律 `Numeric/Decimal`，不用 `Float`。前端计算中间态用 `toMoney()` 归一，传给后端前截断到 4 位；后端金额累加 / 扣减在 SQL 层 `ROUND(..., 2)`。
+
+### 公共金额工具
+
+- 后端公共入口：`app/services/money.py`。
+- 两位金额使用 `CENT = Decimal("0.01")` 和 `quantize_cent()`。
+- 汇率及四位精度字段使用 `RATE_QUANT/MONEY_QUANT` 和对应量化函数。
+- 多语言千分位、美元和玻利瓦尔金额显示统一走 `frontend/src/utils/money.js`；报表页不得另建独立金额舍入公式。
+- 外部导入和可选字段必须保留“空值返回 None/0”的领域语义，不能让前端格式化工具决定后端有效性。
+
+### 会计与工资格式边界
+
+- `app/services/accounting_format.py` 负责税务 API 的金额、百分比、日期、时间和标志序列化。
+- `app/services/payroll_format.py` 负责工资枚举、日期、货币和金额校验；不承载数据库或 PDF。
+- 会计税务主流程仍在 `tax_book_service`、`tax_withholding_service` 和 Z 报告服务。
+- 工资计算主流程仍在 `payroll_ve`、`payroll_bridge`、`payroll_benefits` 和 `payroll_advances`。
+
+### 会计路由契约
+
+- `app/services/accounting_contract.py` 负责税务档案、账本、代扣和 Z 报告请求模型。
+- `app/routers/accounting.py` 保留权限、读取、提交、导入和导出路由。
+- 修改请求字段前先同步契约、服务校验和 API 测试。
+
+### 会计 Z 报告路由
+
+- Z 报告终端、列表、手工录入和导入端点位于 `app/routers/accounting_z_reports.py`。
+- 主会计路由挂载该子路由，URL 和 OpenAPI 路径保持不变。
+
+### 会计代扣与税务账本路由
+
+- `app/routers/accounting_withholdings.py` 承载代扣列表、录入、导入和外部接入。
+- `app/routers/accounting_tax_books.py` 承载税务档案、期间、账本生成/锁版/重出、VAT汇总和导出。
+- 主 [accounting.py](/Users/elias/tos-erp/app/routers/accounting.py) 只负责组合三个子路由。
+
+### 路由拆分与遍历约束
+
+- FastAPI 0.143 起 `include_router()` 不再扁平化子路由，父 router 只保留 `_IncludedRouter` 占位。
+- 权限矩阵、云端镜像白名单、路由审计脚本必须递归 `route.original_router`，不能只遍历一层；否则拆出去的接口会静默退出覆盖或在镜像端 404。
+- 新增子路由后跑 `tests/test_permission_endpoint_matrix.py` 和 `tests/test_cloud_mirror.py`；只读守卫路由数仍应为 114。
+
+### 工资路由分域
+
+- `app/routers/payroll_master_data.py`：薪资档案、法定参数、工资概念（配置期主数据，不参与期间结算事务）。
+- `app/routers/payroll_periods.py`：期间列表、创建、明细、审批与重开。
+- `app/routers/payroll_payments.py`：按员工登记付款与逆转。行锁串行化同项付款、幂等键在锁后二次校验、现金付款必须绑定操作员自己的 OPEN 班次；逆转只改状态不删记录，全部逆转后期间回到 APPROVED。
+- `app/routers/payroll_payslips.py`：工资条 A4/80mm、发放历史、周期 PDF。
+- `app/services/payroll_periods.py`：期间与付款共用的领域逻辑（期间汇总、成本过账、明细序列化、汇率解析），
+  路由只做权限和 HTTP 装配。
+- 主 `payroll.py` 保留预支、福利/结算、付款/逆转、成本列表、汇总 CSV 与银行导出。
+- 三个模块共用的 `now_label()` / `text()` 在 `app/services/payroll_format.py`；员工解析与档案序列化留在主数据模块，主路由反向导入（与会计子路由同一模式，禁止子路由回导主路由）。
+
+### 收银与采购模块边界
+
+- `app/services/pos_pricing.py` 只放折扣、档位和目录价纯规则，不持久化。
+- `app/services/purchase_receiving_math.py` 只放采购明细解析和行总额计算，不更新库存或应付。
+- `pos_checkout.py` 保留订单准备、库存和事务逻辑；`purchase_receive.py` 保留加权成本、库存和供应商应付流程。
+- 新拆分模块不得自行提交；数据库写入仍由原调用路由和原业务服务提交。
+
+### PP9/HKA80 字段协议
+
+- `app/fiscal/field_codec.py` 是 PP9 与 HKA80 共用的定长字段编码层：负数、有限值、分/毫、小数舍入和溢出。
+- 品牌前缀、最大值、税率标记、状态位、串口参数和命令码仍留在各驱动。
+- 两个驱动不得复制同一 `_fixed_digits` 实现；新增字段格式先进入共享编解码并补黄金测试。
 
 ## 时区三口径
 
