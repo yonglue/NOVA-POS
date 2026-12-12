@@ -282,7 +282,11 @@
 - 离职结算 → [payroll_settlements.py](/Users/elias/tos-erp/app/routers/payroll_settlements.py)（8 个端点）
 - 主路由 2833 → 276 行（只剩预支 + 装配）；拆分前后逐条比对，114 条只读守卫路由完全一致
 
-工资域拆分已完成，剩余仅「预支」留在主路由（3 个端点，约 200 行），可继续或按需保留。
+- 预支 → [payroll_advances.py](/Users/elias/tos-erp/app/routers/payroll_advances.py)（3 个端点）
+- 主路由 2833 → **38 行**，只做装配；每一步逐条比对，114 条只读守卫全程不变
+
+工资域拆分已完成并整体验收：后端 1404 passed，三套 Playwright 合计 143 passed。
+详见 `PHASE30_PAYROLL_REFACTOR_ACCEPTANCE_2026-12-11.md`。
 
 详见 `PHASE22_PAYROLL_MASTER_DATA_SPLIT_2026-12-11.md`、
 `PHASE23_PAYROLL_PERIODS_SPLIT_2026-12-11.md`。
