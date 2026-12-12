@@ -124,6 +124,7 @@
 | `reports/PHASE35_POS_SHIFT_REPORTS_2026-12-12.md` | POS 班次报表拆分报告 |
 | `reports/PHASE36_POS_SHIFTS_ASSEMBLY_2026-12-12.md` | POS 班次操作拆分与主路由装配化报告 |
 | `reports/PHASE37_LIST_PAGINATION_UNIFIED_2026-12-12.md` | 列表页统一分页（usePagedList）报告 |
+| `reports/PHASE38_LIST_PAGINATION_CLOSE_AND_PARTS_IMPORT_2026-12-12.md` | ReportsView 收口与商品导入解析下沉报告 |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）
