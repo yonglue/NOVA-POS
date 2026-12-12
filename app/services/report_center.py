@@ -380,7 +380,7 @@ def _payment_label(method: str, lang: str) -> str:
     return method or "-"
 
 
-def _value_label(kind: str, value: Any, lang: str) -> str:
+def value_label(kind: str, value: Any, lang: str) -> str:
     if value is None:
         return ""
     if kind == "order_status":
@@ -402,7 +402,7 @@ def _format_value(kind: str, value: Any, lang: str) -> Any:
     if kind == "bool":
         return {"es": "Sí", "zh": "是", "en": "Yes"}[lang] if value else {"es": "No", "zh": "否", "en": "No"}[lang]
     if kind in ("order_status", "po_status", "payment_status", "payment", "client_type"):
-        return _value_label(kind, value, lang)
+        return value_label(kind, value, lang)
     if kind == "date" and hasattr(value, "strftime"):
         return value.strftime("%Y-%m-%d %H:%M")
     return value
