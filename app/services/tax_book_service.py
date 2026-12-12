@@ -19,7 +19,7 @@ from typing import Iterable, Optional
 
 from sqlalchemy import or_
 from sqlmodel import Session, select
-from app.services.money import quantize_cent, quantize_rate
+from app.services.money import amount_or_zero as _money, quantize_rate
 
 from app.fiscal.constants import (
     FISCAL_DOC_CREDIT_NOTE,
@@ -78,10 +78,6 @@ class TaxBookError(ValueError):
 
 def _now_ve() -> datetime:
     return datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
-
-
-def _money(value) -> Decimal:
-    return quantize_cent(value, default=ZERO)
 
 
 def _rate(value) -> Decimal:

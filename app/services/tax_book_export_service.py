@@ -21,7 +21,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlmodel import Session, select
-from app.services.money import quantize_cent, quantize_rate
+from app.services.money import amount_or_zero as _money, quantize_rate
 
 from app.fiscal.models import FiscalDocument, TaxBookEntry, TaxBookRun, TaxProfile
 from app.models import PurchaseOrder
@@ -114,10 +114,6 @@ PURCHASE_COLUMNS: tuple[ExportColumn, ...] = (
     ExportColumn("retencion_pct", "Retención %", "pct", 17 * mm),
     ExportColumn("retencion_bs", "Retención Bs", "money", 18 * mm),
 )
-
-
-def _money(value) -> Decimal:
-    return quantize_cent(value, default=ZERO)
 
 
 def _rate(value) -> Decimal:

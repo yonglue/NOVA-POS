@@ -25,7 +25,7 @@ from sqlmodel import Session, select
 
 from app.fiscal.models import TaxWithholdingRecord
 from app.services.tax_book_service import TaxBookError, is_valid_rif
-from app.services.money import parse_decimal_amount
+from app.services.money import require_amount
 
 DIRECTION_SALES = "SALES"
 DIRECTION_PURCHASES = "PURCHASES"
@@ -282,13 +282,12 @@ def _date(value: Any, *, field_name: str, required: bool = True) -> Optional[dat
 
 
 def _money(value: Any, *, field_name: str) -> Optional[Decimal]:
-    try:
-        return parse_decimal_amount(value, default=None)
-    except ValueError as exc:
-        raise WithholdingError(
-            "WITHHOLDING_AMOUNT_INVALID",
-            f"{field_name} no es un monto válido: {value!r}.",
-        ) from exc
+    return require_amount(
+        value,
+        field_name=field_name,
+        error_type=WithholdingError,
+        code="WITHHOLDING_AMOUNT_INVALID",
+    )
 
 
 def _percent(value: Any) -> Optional[Decimal]:

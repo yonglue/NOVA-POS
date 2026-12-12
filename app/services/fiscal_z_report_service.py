@@ -18,7 +18,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
@@ -32,7 +32,7 @@ from app.fiscal.constants import (
 )
 from app.fiscal.models import FiscalDocument, FiscalTerminal, FiscalZReport
 from app.services.tax_book_service import TaxBookError
-from app.services.money import parse_decimal_amount
+from app.services.money import require_amount
 from app.utils.timezone import VENEZUELA_TZ
 
 Z_STATUS_CLOSED = "CLOSED"
@@ -164,13 +164,13 @@ def _now_ve() -> datetime:
 
 def _money(value: Any, *, field_name: str = "monto") -> Decimal:
     """解析 Bs 金额，兼容 1.234,56 / 1,234.56 / 1 234,56。"""
-    try:
-        return parse_decimal_amount(value, default=ZERO)
-    except ValueError as exc:
-        raise ZReportError(
-            "Z_AMOUNT_INVALID",
-            f"{field_name} no es un monto válido: {value!r}.",
-        ) from exc
+    return require_amount(
+        value,
+        field_name=field_name,
+        error_type=ZReportError,
+        code="Z_AMOUNT_INVALID",
+        default=ZERO,
+    )
 
 
 def _integer(value: Any, *, field_name: str) -> int:

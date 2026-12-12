@@ -79,6 +79,26 @@ def quantize_decimal(
         raise ValueError(f"invalid amount: {value!r}") from exc
 
 
+def amount_or_zero(value: object) -> Decimal:
+    """容忍空值/脏值的金额归一到分；默认 0.00，替代各服务自带的 `_money`。"""
+    return quantize_cent(value, default=ZERO)
+
+
+def require_amount(
+    value: Any,
+    *,
+    field_name: str,
+    error_type: type[Exception],
+    code: str,
+    default: Decimal | None = None,
+) -> Decimal | None:
+    """解析金额；失败时抛领域错误，消息口径统一为「字段 no es un monto válido: repr」。"""
+    try:
+        return parse_decimal_amount(value, default=default)
+    except ValueError as exc:
+        raise error_type(code, f"{field_name} no es un monto válido: {value!r}.") from exc
+
+
 def quantize_cent(value: object, *, default: Decimal | None = None) -> Decimal:
     return quantize_decimal(value, quantum=CENT, default=default)
 
