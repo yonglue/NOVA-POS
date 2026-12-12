@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from sqlmodel import select
 
 from app.models import Order, Product
-from app.routers import pos as pos_router
+from app.routers import pos_orders as pos_router
 
 
 def _payload(reference=""):

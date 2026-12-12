@@ -156,7 +156,7 @@ def test_failover_creates_second_document(client, session, monkeypatch):
 
 # ─────────── #4：关班差异必须真实授权 ───────────
 def test_close_authorization_gate_unit(session, monkeypatch):
-    from app.routers import pos as pos_router
+    from app.routers import pos_shifts as pos_router
 
     fake_shift = SimpleNamespace()
     monkeypatch.setattr(

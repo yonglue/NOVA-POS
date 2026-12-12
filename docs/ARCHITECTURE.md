@@ -101,6 +101,7 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 
 ### 收银与采购模块边界
 
+- `app/routers/pos_shifts.py`：开班/交接/点钞/日结/关账（关账先 CAS 占坑再汇总，失败退回 OPEN）。
 - `app/routers/pos_shift_reports.py`：班次历史/流水/审计/PDF/关账导出；共享读模型在 `app/services/pos_shift_view.py`（`shift_totals` / `can_read_shift` / `shift_payload`）。
 - `app/routers/pos_orders.py`：下单（扣库存、落单、挂账）；算钱在 `app/services/pos_order_calculation.py` 的纯函数 `compute_order_totals()`，路由只做装配与事务。
 - `app/routers/pos_refunds.py`：退款（岗位权限 + 管理员密码双红线、现金退款绑当班钱箱、汇率优先原单快照、与幂等同事务）。
