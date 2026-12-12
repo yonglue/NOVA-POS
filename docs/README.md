@@ -132,6 +132,7 @@
 | `reports/PHASE43_WHOLESALE_PAYMENT_CALC_2026-12-12.md` | 批发单付款口径统一（规则层）报告 |
 | `reports/PHASE44_CLIENT_REPAYMENT_LAYERED_2026-12-12.md` | 客户回款分层（计划/应用）报告 |
 | `reports/PHASE45_SUPPLIER_PAYMENT_RULES_2026-12-12.md` | 供应商付款规则出路由报告 |
+| `reports/ACCEPTANCE_2026-12-12_MORNING.md` | 2026-12-12 上午整体验收（后端 1444 / E2E 143） |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）
