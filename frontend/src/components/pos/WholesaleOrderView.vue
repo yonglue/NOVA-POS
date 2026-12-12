@@ -16,7 +16,13 @@ import AppButton from '../ui/AppButton.vue';
 import { Banknote, CreditCard, Fingerprint, Smartphone, Wallet, X } from 'lucide-vue-next';
 import { apiFetch, readApiError } from '../../utils/api';
 import { normalizeTier, pickPrice } from '../../utils/pricing';
-import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
+import {
+  balanceUsd,
+  baseTotalUsd,
+  goodsTotalUsd,
+  paidTotalUsd,
+  taxTotalUsd,
+} from '../../utils/pos/calc';
 import { formatMoney, toMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize } from '../../composables/useI18n';
@@ -768,22 +774,10 @@ const payRate = computed(() => livePayRate.value);
 const payTotal = computed(() => Math.round(Number(totalUsd.value || 0) * 100) / 100);
 const payTotalBs = computed(() => Math.round(payTotal.value * payRate.value * 100) / 100);
 const paidBs = computed(() => Math.round(paidUsd.value * payRate.value * 100) / 100);
-const paidUsd = computed(() => {
-  const s = paySplit.value;
-  const rate = payRate.value;
-  const bs =
-    (Number(s.cashBs) || 0) +
-    (Number(s.pagoMovil) || 0) +
-    (Number(s.biopago) || 0) +
-    (Number(s.cardPos) || 0);
-  // 汇率未就绪时不能拿 1 冒充；Bs 渠道一律视为 0，由支付校验拦住。
-  if (rate <= 0) {
-    return Math.round((Number(s.cashUsd) || 0) * 100) / 100;
-  }
-  return Math.round(((Number(s.cashUsd) || 0) + bs / rate) * 100) / 100;
-});
-const creditUsd = computed(() => Math.max(0, Math.round((payTotal.value - paidUsd.value) * 100) / 100));
-const payChangeUsd = computed(() => Math.max(0, Math.round((paidUsd.value - payTotal.value) * 100) / 100));
+// 与 Detal 共用同一份实收/余额口径（utils/pos/calc），不再各算一套。
+const paidUsd = computed(() => paidTotalUsd(paySplit.value, payRate.value));
+const creditUsd = computed(() => Math.max(0, balanceUsd(payTotal.value, paidUsd.value)));
+const payChangeUsd = computed(() => Math.max(0, balanceUsd(paidUsd.value, payTotal.value)));
 const cashCoverUsd = computed(() => {
   const rate = payRate.value;
   const cashBs = Number(paySplit.value.cashBs) || 0;
