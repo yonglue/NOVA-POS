@@ -101,6 +101,7 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 
 ### 收银与采购模块边界
 
+- `app/routers/pos_held_orders.py`：挂单池（Detal / Mayor 按 `sale_mode` 隔离），保留销售单位与换算数量快照。
 - `app/services/pos_pricing.py` 只放折扣、档位和目录价纯规则，不持久化。
 - `app/services/purchase_receiving_math.py` 只放采购明细解析和行总额计算，不更新库存或应付。
 - `pos_checkout.py` 保留订单准备、库存和事务逻辑；`purchase_receive.py` 保留加权成本、库存和供应商应付流程。

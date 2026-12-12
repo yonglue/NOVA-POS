@@ -117,6 +117,7 @@
 | `reports/PHASE28_PAYROLL_BENEFITS_SETTLEMENTS_SPLIT_2026-12-11.md` | 福利与离职结算路由拆分报告 |
 | `reports/PHASE29_PAYROLL_ADVANCES_ASSEMBLY_2026-12-11.md` | 工资预支拆分与主路由装配化报告 |
 | `reports/PHASE30_PAYROLL_REFACTOR_ACCEPTANCE_2026-12-11.md` | 工资域重构总验收（后端 1404 / E2E 143） |
+| `reports/PHASE31_POS_HELD_ORDERS_2026-12-11.md` | POS 挂单路由拆分报告 |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）
