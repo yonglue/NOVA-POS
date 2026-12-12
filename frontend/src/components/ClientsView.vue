@@ -357,6 +357,7 @@ import ClientStatementModal from "./ClientStatementModal.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
+import { usePagedList } from "../composables/usePagedList";
 import ReceivablesView from "./ReceivablesView.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { filterByFuzzySearch } from "../utils/searchUtils";
@@ -464,8 +465,6 @@ const confirmExport = ({ lang, format }) => {
 
 const sortKey = ref("");
 const sortOrder = ref(null);
-const currentPage = ref(1);
-const pageSize = 20;
 
 const clientTypeFilter = ref("ALL");
 const remoteClients = ref([]);
@@ -536,11 +535,12 @@ const sortedClients = computed(() => {
   });
 });
 
-const totalPages = computed(() => Math.ceil(sortedClients.value.length / pageSize) || 1);
-const paginatedClients = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return sortedClients.value.slice(start, start + pageSize);
-});
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedClients,
+} = usePagedList(sortedClients, { pageSize: 20 });
 
 const clientColumns = computed(() => [
   { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[24%]", cellClass: "px-3", sortable: true },

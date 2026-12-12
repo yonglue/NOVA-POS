@@ -247,6 +247,7 @@ import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 
 
 import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
+import { usePagedList } from "../composables/usePagedList";
 import { useTheme } from "../composables/useTheme"; // 引入主题
 import { useExports } from "../composables/useExports";
 import { apiFetch } from "../utils/api";
@@ -409,17 +410,6 @@ const defaultEnd = _toVEDate(now);
 const startDate = ref(defaultStart);
 const endDate = ref(defaultEnd);
 
-// === 分页逻辑 ===
-const currentPage = ref(1);
-const pageSize = 20;
-
-const paginatedAuditList = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return dailyAuditList.value.slice(start, start + pageSize);
-});
-
-const totalPages = computed(() => Math.ceil(dailyAuditList.value.length / pageSize) || 1);
-
 // 当筛选条件变化时，自动重置回第一页
 watch([startDate, endDate], () => {
   currentPage.value = 1;
@@ -483,6 +473,14 @@ const dailyAuditList = computed(() => {
 
   return list;
 });
+
+// === 分页逻辑 ===
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedAuditList,
+} = usePagedList(dailyAuditList, { pageSize: 20 });
 
 const fetchFinancialData = async () => {
   try {

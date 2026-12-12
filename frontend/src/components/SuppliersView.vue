@@ -588,6 +588,7 @@ import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import { formatMoney } from "../utils/money";
 
+import { usePagedList } from "../composables/usePagedList";
 import { usePermissions } from "../composables/usePermissions";
 import { ref, computed, onMounted, watch } from "vue";
 import {
@@ -734,8 +735,7 @@ const searchQuery = computed({
 const selectedIds = ref([]);
 const bulkImportVisible = ref(false);
 const batchDeleteModalVisible = ref(false);
-const pageSize = 10;
-const currentPage = ref(1);
+
 const jumpPageInput = ref(1);
 
 const detailModalVisible = ref(false);
@@ -1036,15 +1036,12 @@ const filteredSuppliers = computed(() => {
   );
 });
 
-const totalPages = computed(
-  () => Math.ceil(filteredSuppliers.value.length / pageSize) || 1,
-);
-const paginatedSuppliers = computed(() =>
-  filteredSuppliers.value.slice(
-    (currentPage.value - 1) * pageSize,
-    currentPage.value * pageSize,
-  ),
-);
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedSuppliers,
+} = usePagedList(filteredSuppliers, { pageSize: 10 });
 
 watch(searchQuery, () => {
   currentPage.value = 1;

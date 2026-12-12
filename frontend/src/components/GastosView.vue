@@ -479,6 +479,7 @@ import { apiFetch, readApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { formatMoney, formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
+import { usePagedList } from "../composables/usePagedList";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 
@@ -623,15 +624,15 @@ const expenseColumns = computed(() => [
 ]);
 
 // ==================== 分页 ====================
-const currentPage = ref(1);
-const pageSize = 20;
-const totalPages = computed(() => Math.ceil(filteredExpenses.value.length / pageSize) || 1);
-const paginatedExpenses = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return filteredExpenses.value.slice(start, start + pageSize);
-});
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedExpenses,
+  goToPage,
+} = usePagedList(filteredExpenses, { pageSize: 20 });
 const handlePageChange = (page) => {
-  if (page >= 1 && page <= totalPages.value) currentPage.value = page;
+  goToPage(page);
 };
 watch([searchQuery, filterCategory, filterMethod], () => {
   currentPage.value = 1;

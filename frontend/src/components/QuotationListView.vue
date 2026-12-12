@@ -146,6 +146,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
+import { usePagedList } from "../composables/usePagedList";
 
 import { Eye, FileText, Trash2, ShoppingCart } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
@@ -211,9 +212,6 @@ const columns = computed(() => [
   { stickyRight: true, key: "action", label: localize("Acción"), headerClass: "px-3 w-28 text-center", cellClass: "px-3 text-center", align: "center" }
 ]);
 
-const currentPage = ref(1);
-const pageSize = 20;
-
 const filteredQuotations = computed(() => {
   // 1. 先按 Tab 过滤（根据是否转单）
   let list = quotations.value;
@@ -231,19 +229,15 @@ const filteredQuotations = computed(() => {
   );
 });
 
-const totalPages = computed(
-  () => Math.ceil(filteredQuotations.value.length / pageSize) || 1,
-);
-const paginatedQuotations = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return filteredQuotations.value.slice(start, start + pageSize);
-});
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedQuotations,
+} = usePagedList(filteredQuotations, { pageSize: 20 });
 
 watch([activeTab, searchQuery, quoteStart, quoteEnd], () => {
   currentPage.value = 1;
-});
-watch(totalPages, (tp) => {
-  if (currentPage.value > tp) currentPage.value = tp;
 });
 
 const fetchQuotations = async () => {

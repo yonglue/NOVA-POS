@@ -496,6 +496,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { usePagedList } from "../composables/usePagedList";
 import { usePermissions } from "../composables/usePermissions";
 import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
@@ -637,8 +638,6 @@ const normalizeUnit = (unit) => {
 };
 
 // --- 状态数据 ---
-const pageSize = 20;
-const currentPage = ref(1);
 const jumpPageInput = ref(1);
 const selectedIds = ref([]);
 const batchDeleteModalVisible = ref(false);
@@ -707,19 +706,18 @@ const filteredParts = computed(() => {
     : result;
 });
 
-const totalPages = computed(() => Math.ceil(filteredParts.value.length / pageSize) || 1);
-const paginatedParts = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return filteredParts.value.slice(start, start + pageSize);
-});
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedParts,
+  goToPage,
+} = usePagedList(filteredParts, { pageSize: 20 });
 
 const handleJumpPage = () => {
-  let target = parseInt(jumpPageInput.value);
+  const target = parseInt(jumpPageInput.value);
   if (isNaN(target)) return;
-  if (target < 1) target = 1;
-  if (target > totalPages.value) target = totalPages.value;
-  currentPage.value = target;
-  jumpPageInput.value = target;
+  jumpPageInput.value = goToPage(target);
 };
 
 watch([() => props.searchQuery, () => props.selectedBrand, selectedCategory], () => {

@@ -205,6 +205,7 @@ import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import { formatQty } from "../utils/quantity";
 import { useExports } from "../composables/useExports";
+import { usePagedList } from "../composables/usePagedList";
 import { usePermissions } from "../composables/usePermissions";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
@@ -230,8 +231,7 @@ const selectedKind = ref("all");
 const searchQuery = ref("");
 const historyStart = ref("");
 const historyEnd = ref("");
-const currentPage = ref(1);
-const pageSize = 50;
+
 const detailVisible = ref(false);
 const currentRow = ref(null);
 const exportDialogVisible = ref(false);
@@ -312,7 +312,12 @@ const historyColumns = computed(() => {
   return cols;
 });
 
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)) || 1);
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  goToPage,
+} = usePagedList(rows, { pageSize: 50, total });
 
 const VE_TIME_ZONE = "America/Caracas";
 const formatStamp = (value) => {
@@ -370,7 +375,7 @@ const onFilterChange = () => {
 };
 
 const onPageChange = (page) => {
-  currentPage.value = page;
+  goToPage(page);
   fetchRows();
 };
 

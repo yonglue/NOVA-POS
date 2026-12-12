@@ -247,6 +247,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 
 import { ref, computed, onMounted, watch } from "vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
+import { usePagedList } from "../composables/usePagedList";
 import { apiFetch } from "../utils/api";
 
 const { t, currentLang } = useI18n();
@@ -270,8 +271,6 @@ const filterAction = ref("");
 const filterStart = ref("");
 const filterEnd = ref("");
 // 分页状态
-const currentPage = ref(1);
-const pageSize = 10; // 审计日志一般行高较小，可以一页显示15条
 const jumpPageInput = ref(1);
 
 // 现代提示弹窗状态
@@ -1001,10 +1000,7 @@ const filteredLogs = computed(() => {
   return result;
 });
 
-// 分页计算属性
-const totalPages = computed(() => {
-  return Math.ceil(filteredLogs.value.length / pageSize) || 1;
-});
+
 
 
 const logColumns = computed(() => [
@@ -1016,19 +1012,20 @@ const logColumns = computed(() => [
   { key: 'created_at', label: tExt.value.colTime, headerClass: 'px-3 text-right whitespace-nowrap', cellClass: 'px-3 min-w-[104px] text-right whitespace-nowrap', align: 'right' },
 ])
 
-const paginatedLogs = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return filteredLogs.value.slice(start, start + pageSize);
-});
+// 分页：审计日志行高较小，一页 10 条
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedLogs,
+  goToPage,
+} = usePagedList(filteredLogs, { pageSize: 10 });
 
 // 跳转处理
 const handleJumpPage = () => {
-  let target = parseInt(jumpPageInput.value);
+  const target = parseInt(jumpPageInput.value);
   if (isNaN(target)) return;
-  if (target < 1) target = 1;
-  if (target > totalPages.value) target = totalPages.value;
-  currentPage.value = target;
-  jumpPageInput.value = target;
+  jumpPageInput.value = goToPage(target);
 };
 
 // 监听筛选条件变化，重置页码
