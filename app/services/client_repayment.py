@@ -4,7 +4,7 @@
 """
 from decimal import Decimal, ROUND_HALF_UP
 import json
-from typing import Tuple, Optional
+from typing import Optional, Sequence, Tuple
 from sqlalchemy import func, cast, Numeric, Float
 from sqlmodel import Session, select, update
 from app.models import Client, Order, ClientPaymentRecord, ClientPaymentAllocation, OrderRefundRecord
@@ -97,89 +97,51 @@ def deduct_debt_atomic(session: Session, client: Client, amount_usd_eq: Decimal)
         raise HTTPException(status_code=400, detail=t("CLIENT_REPAY_FAILED"))
 
 
-def allocate_payment_to_orders(
-    session: Session,
-    client: Client,
-    amount_usd_eq: Decimal,
-    target_order_id: Optional[int],
-    payment_record: Optional[ClientPaymentRecord] = None,
-    manual_allocations: Optional[list] = None,
-) -> Decimal:
-    """将金额分配到未付清的订单上，并写入核销明细账。
+def _order_unpaid_usd(order: Order, refund_debt: dict[int, float]) -> Decimal:
+    return (
+        Decimal(str(order.total_usd))
+        - Decimal(str(order.paid_amount_usd))
+        - Decimal(str(refund_debt.get(order.id, 0.0)))
+    )
 
-    manual_allocations 为空时按 FIFO 自动冲；给了就严格按给定行冲，
-    返回实际核销掉的美元合计——超出部分由调用方作为找零退给客户。
+
+def _ordered_unpaid_orders(
+    unpaid_orders: Sequence[Order], target_order_id: Optional[int]
+) -> list[Order]:
+    """指定单优先，其余按到期日 FIFO（无到期日排最后）。
+
+    自动冲抵按到期日升序（审计批次1 F2）：锁内统一重排，不能按创建顺序冲，
+    否则先开的长账期单会吞掉后开的短账期单的回款。
     """
-    remaining_pay = amount_usd_eq
-
-    # 固定按订单 ID 顺序加锁，避免不同 target_order_id 的并发回款互相死锁；
-    # 拿到锁后再按到期日重排为 FIFO。
-    unpaid_orders = session.exec(
-        select(Order)
-        .where(Order.client_id == client.id)
-        .where(Order.payment_status != "PAID")
-        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
-        .order_by(Order.id.asc())
-        .with_for_update()
-    ).all()
-
     if target_order_id:
-        target_order = next((o for o in unpaid_orders if o.id == target_order_id), None)
+        target = next((o for o in unpaid_orders if o.id == target_order_id), None)
         others = [o for o in unpaid_orders if o.id != target_order_id]
         others.sort(key=lambda o: (o.due_date is None, o.due_date or "", o.id))
-        unpaid_orders = ([target_order] if target_order else []) + others
-    else:
-        # 自动 FIFO 按到期日升序（审计批次1 F2）：锁内统一重排，
-        # 不能按创建顺序冲，否则先开的长账期单会吞掉后开的短账期单的回款。
-        unpaid_orders.sort(key=lambda o: (o.due_date is None, o.due_date or "", o.id))
+        return ([target] if target else []) + others
+    return sorted(unpaid_orders, key=lambda o: (o.due_date is None, o.due_date or "", o.id))
 
-    refund_debt = {}
-    order_ids = [o.id for o in unpaid_orders]
-    if order_ids:
-        for record in session.exec(
-            select(OrderRefundRecord).where(OrderRefundRecord.order_id.in_(order_ids))
-        ).all():
-            refund_debt[record.order_id] = refund_debt.get(record.order_id, 0.0) + float(
-                record.reversed_debt_usd or 0
-            )
 
-    def _unpaid_of(order: Order) -> Decimal:
-        return (
-            Decimal(str(order.total_usd))
-            - Decimal(str(order.paid_amount_usd))
-            - Decimal(str(refund_debt.get(order.id, 0.0)))
-        )
+def plan_allocations(
+    orders: Sequence[Order],
+    refund_debt: dict[int, float],
+    amount_usd_eq: Decimal,
+    *,
+    target_order_id: Optional[int] = None,
+    manual_allocations: Optional[list] = None,
+) -> list[tuple[Order, Decimal, str]]:
+    """纯计划：决定这笔钱冲哪些单、各冲多少，不写库。
 
-    def _apply(order: Order, amount: Decimal, allocation_type: str) -> None:
-        o_total = Decimal(str(order.total_usd))
-        o_paid = Decimal(str(order.paid_amount_usd))
-        refunded = Decimal(str(refund_debt.get(order.id, 0.0)))
-        # 精确口径（审计批次1 F10）：不再豁免 1 分钱，实收多少记多少，
-        # 否则 paid_amount 与核销明细/钱箱三者各差 1 分，账龄出现幽灵余额。
-        order.paid_amount_usd = float(
-            (o_paid + amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        )
-        if o_paid + amount + refunded >= o_total:
-            order.payment_status = "PAID"
-        else:
-            order.payment_status = "PARTIAL"
-        session.add(order)
-        if payment_record is not None:
-            session.add(ClientPaymentAllocation(
-                payment_id=payment_record.id,
-                order_id=order.id,
-                amount_usd=float(amount),
-                effective_date=utc_to_ve_date(payment_record.timestamp),
-                allocation_type=allocation_type,
-                reconstructed=False,
-            ))
-
-    applied = Decimal("0.00")
+    手改核销必须原样落账，不做自动补位；自动模式按传入顺序（到期日 FIFO）冲抵。
+    金额/归属不合法直接抛 400，调用方负责事务回滚。
+    """
+    orders = _ordered_unpaid_orders(list(orders), target_order_id)
+    allocations: list[tuple[Order, Decimal, str]] = []
 
     # ── 手改核销：收银员指定的行必须原样落账，不做任何自动补位 ──
     if manual_allocations is not None:
-        by_id = {o.id: o for o in unpaid_orders}
-        seen = set()
+        by_id = {o.id: o for o in orders}
+        seen: set[int] = set()
+        applied = Decimal("0.00")
         for item in manual_allocations:
             order_id = int(item["order_id"])
             amount = Decimal(str(item["amount_usd"]))
@@ -197,7 +159,7 @@ def allocate_payment_to_orders(
                     status_code=400,
                     detail="Solo se puede aplicar a facturas pendientes de este cliente.",
                 )
-            unpaid_amt = _unpaid_of(order)
+            unpaid_amt = _order_unpaid_usd(order, refund_debt)
             if unpaid_amt <= Decimal("0.00"):
                 raise HTTPException(
                     status_code=400,
@@ -208,29 +170,117 @@ def allocate_payment_to_orders(
                     status_code=400,
                     detail=f"El monto aplicado a {order.order_no} supera su saldo pendiente.",
                 )
-            _apply(order, amount, "MANUAL")
+            allocations.append((order, amount, "MANUAL"))
             applied += amount
         if applied - amount_usd_eq > Decimal("0.005"):
             raise HTTPException(
                 status_code=400,
                 detail="La suma de las aplicaciones supera el monto recibido.",
             )
-        return applied
+        return allocations
 
     # ── FIFO 自动冲抵 ──
-    for o in unpaid_orders:
+    remaining_pay = amount_usd_eq
+    for order in orders:
         if remaining_pay <= Decimal("0.00"):
             break
-        unpaid_amt = _unpaid_of(o)
+        unpaid_amt = _order_unpaid_usd(order, refund_debt)
         if unpaid_amt <= Decimal("0.00"):
             continue
         pay_for_this = min(remaining_pay, unpaid_amt)
-        _apply(o, pay_for_this, "TARGET" if target_order_id == o.id else "FIFO")
+        allocations.append(
+            (
+                order,
+                pay_for_this,
+                "TARGET" if target_order_id == order.id else "FIFO",
+            )
+        )
         remaining_pay -= pay_for_this
-        applied += pay_for_this
 
+    return allocations
+
+
+def apply_allocations(
+    session: Session,
+    allocations: Sequence[tuple[Order, Decimal, str]],
+    refund_debt: dict[int, float],
+    payment_record: Optional[ClientPaymentRecord] = None,
+) -> Decimal:
+    """把计划写入订单与核销明细，返回实际核销掉的美元合计。"""
+    applied = Decimal("0.00")
+    for order, amount, allocation_type in allocations:
+        o_total = Decimal(str(order.total_usd))
+        o_paid = Decimal(str(order.paid_amount_usd))
+        refunded = Decimal(str(refund_debt.get(order.id, 0.0)))
+        # 精确口径（审计批次1 F10）：不再豁免 1 分钱，实收多少记多少，
+        # 否则 paid_amount 与核销明细/钱箱三者各差 1 分，账龄出现幽灵余额。
+        order.paid_amount_usd = float(
+            (o_paid + amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        )
+        if o_paid + amount + refunded >= o_total:
+            order.payment_status = "PAID"
+        else:
+            order.payment_status = "PARTIAL"
+        session.add(order)
+        if payment_record is not None:
+            session.add(
+                ClientPaymentAllocation(
+                    payment_id=payment_record.id,
+                    order_id=order.id,
+                    amount_usd=float(amount),
+                    effective_date=utc_to_ve_date(payment_record.timestamp),
+                    allocation_type=allocation_type,
+                    reconstructed=False,
+                )
+            )
+        applied += amount
     return applied
 
+
+def allocate_payment_to_orders(
+    session: Session,
+    client: Client,
+    amount_usd_eq: Decimal,
+    target_order_id: Optional[int],
+    payment_record: Optional[ClientPaymentRecord] = None,
+    manual_allocations: Optional[list] = None,
+) -> Decimal:
+    """将金额分配到未付清的订单上，并写入核销明细账。
+
+    manual_allocations 为空时按 FIFO 自动冲；给了就严格按给定行冲，
+    返回实际核销掉的美元合计——超出部分由调用方作为找零退给客户。
+    """
+    # 固定按订单 ID 顺序加锁，避免不同 target_order_id 的并发回款互相死锁；
+    # 拿到锁后再按到期日重排为 FIFO。
+    unpaid_orders = session.exec(
+        select(Order)
+        .where(Order.client_id == client.id)
+        .where(Order.payment_status != "PAID")
+        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
+        .order_by(Order.id.asc())
+        .with_for_update()
+    ).all()
+
+    orders = list(unpaid_orders)
+
+    refund_debt: dict[int, float] = {}
+    order_ids = [o.id for o in orders]
+    if order_ids:
+        for record in session.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id.in_(order_ids))
+        ).all():
+            refund_debt[record.order_id] = refund_debt.get(record.order_id, 0.0) + float(
+                record.reversed_debt_usd or 0
+            )
+
+    allocations = plan_allocations(
+        orders,
+        refund_debt,
+        amount_usd_eq,
+        target_order_id=target_order_id,
+        manual_allocations=manual_allocations,
+    )
+    return apply_allocations(session, allocations, refund_debt, payment_record)
 
 def build_payment_record_and_log(
     payload: ClientPaymentPayload,
