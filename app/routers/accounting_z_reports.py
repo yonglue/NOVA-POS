@@ -131,6 +131,7 @@ async def import_z_report_file(
     file: UploadFile = File(...),
     terminal_id: Optional[int] = Form(None),
     terminal_code: Optional[str] = Form(None),
+    dry_run: bool = Form(False),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
@@ -144,11 +145,15 @@ async def import_z_report_file(
             actor=actor.username,
             terminal_id=terminal_id,
             terminal_code=terminal_code,
+            dry_run=dry_run,
         )
     except ZReportError as exc:
         session.rollback()
         _raise_tax_error(exc)
     if result.get("status") == "error":
+        session.rollback()
+    elif result.get("status") == "preview":
+        # 预览不写库：清掉任何待提交状态，也不写审计。
         session.rollback()
     else:
         log_action(
@@ -170,6 +175,7 @@ async def import_z_report_file(
         "status": result.get("status"),
         "created": result.get("created", 0),
         "skipped": result.get("skipped", 0),
+        "would_create": result.get("would_create", 0),
         "reports": reports,
         "warnings": result.get("warnings", []),
         "errors": result.get("errors", []),

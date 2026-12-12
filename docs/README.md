@@ -128,6 +128,7 @@
 | `reports/PHASE39_REPORT_COLUMNS_2026-12-12.md` | 报表列定义收敛与私有接口公开化报告 |
 | `reports/PHASE40_MONEY_HELPERS_2026-12-12.md` | 金额助手收敛（多份 _money）报告 |
 | `reports/PHASE41_BACKUP_API_CONCENTRATION_2026-12-12.md` | 备份页接口集中（api/ 模块）报告 |
+| `reports/PHASE42_Z_IMPORT_PLAN_APPLY_2026-12-12.md` | Z 报告导入计划/应用分离与预览报告 |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）
