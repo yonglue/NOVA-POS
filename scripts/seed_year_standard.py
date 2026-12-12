@@ -25,7 +25,7 @@ from itertools import accumulate
 import sys
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from sqlmodel import Session, select, text
 
 from app.database import engine
+from scripts.seed_money import q2, q4
 from scripts.db_table_scope import (
     BUSINESS_TABLES,
     CONFIG_TABLES,
@@ -178,12 +179,7 @@ PRICE_ADJUSTMENTS = [
     (date(2026, 10, 15), "Accesorios", 0.05),
 ]
 
-def q2(value) -> float:
-    return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
-
-def q4(value) -> float:
-    return float(Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
 
 
 def utc_from_ve(ve_dt: datetime) -> datetime:

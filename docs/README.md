@@ -140,6 +140,7 @@
 | `reports/PHASE50_PARTS_STOCK_SUGGESTIONS_2026-12-12.md` | 配件路由拆分（期初库存 / 补货建议）报告 |
 | `reports/PHASE51_PARTS_CRUD_2026-12-12.md` | 配件 CRUD 拆分（parts 收口）报告 |
 | `reports/PHASE52_I18N_PHRASEBOOK_DEDUPE_2026-12-12.md` | i18n 词条表去重与死键清理报告 |
+| `reports/PHASE53_SEED_MONEY_RULES_2026-12-12.md` | seed 脚本金额规则收敛报告 |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）

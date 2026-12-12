@@ -26,12 +26,13 @@ import hashlib
 import json
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from typing import Iterable
 
 from sqlmodel import Session, select
 
 from app.database import engine
+from scripts.seed_money import q2 as _q2
 from app.fiscal.models import (
     FiscalAgent,
     FiscalDocument,
@@ -76,8 +77,7 @@ RATE_FALLBACK = 900.0
 PAYROLL_ACTOR = "admin"
 
 
-def _q2(value: float | Decimal) -> float:
-    return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
 
 
 def _now() -> datetime:

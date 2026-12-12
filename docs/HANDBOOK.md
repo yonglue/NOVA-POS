@@ -138,7 +138,13 @@ FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
 拆完至少跑 `pytest tests/test_permission_endpoint_matrix.py tests/test_cloud_mirror.py`，
 并确认只读守卫路由仍是 114 条。0.143 之前写的遍历代码不要直接复用。
 
-### 2. 按行号切路由时，先确认切点吃进了装饰器
+### 2. 没有 argparse 的脚本不能用 --help 探测
+
+`python -m scripts.xxx --help` 在无 argparse 的脚本上不会打印帮助，而是**直接执行**。
+2026-12-12 用这种方式验证 `seed_demo_extras` 时，脚本在开发库上跑到了 `cash_daily_settlements`
+唯一约束才失败。验证脚本前先看文件末尾有没有 `if __name__ == "__main__"` 和 argparse。
+
+### 3. 按行号切路由时，先确认切点吃进了装饰器
 
 用行号区间搬函数很容易把 `@router.get(...)` 留在原文件——它不会报错，
 而是套到下一个处理器上。结果路径还在、签名却错了（例如 GET 变成要求 body 的 422），
