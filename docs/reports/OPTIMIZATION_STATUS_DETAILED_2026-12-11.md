@@ -10,7 +10,8 @@
   会计子路由、权限矩阵递归修复、列表分页统一、报表列守卫、备份页接口集中、
   Z 报表导入预览、客户回款分层、供应商付款规则出路由、商品导入解析下沉。
 - 仍待完成：`fiscal.py`（1842 行）与 `parts.py`（1244 行）未拆、i18n 词条、seed 金额规则、
-  PostgreSQL 真实库 E2E、PP9/HKA80 驱动合并与真机验收。
+  PP9/HKA80 驱动合并与真机验收。
+- PostgreSQL 真实库 E2E 已完成：**1452 passed / 3 skipped**（`PHASE46_POSTGRES_E2E_2026-12-12.md`）。
 - 最新全量：**后端 1444 passed / 11 skipped**；前端单元 **43 passed**；Playwright **121 + 18 + 4 = 143 passed**；
   前端构建通过（见 `ACCEPTANCE_2026-12-12_MORNING.md`）。
 - 原先唯一失败（只读守卫路由 114 vs 110）已按根因修复：FastAPI 0.143 的
