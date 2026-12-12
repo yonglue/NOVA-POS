@@ -2,7 +2,7 @@
 
 状态：**发布候选，安装包待构建**。本文件用于 4.12.4 的 GitHub Release 和客户交付；在 Windows 实机验收、旧库升级演练和构建哈希补齐前，不得标记为正式发布。
 
-本地验证：后端 `1356 passed / 11 skipped`，前端 `npm run build`、`i18n:check`、`ui:check` 和 `git diff --check` 通过。Windows 脚本和安装包尚未在 Windows 实机验证。
+本地验证（2026-12-12 收口）：后端 `1453 passed / 11 skipped`；PostgreSQL 真实库 `1461 passed / 3 skipped`；前端 `vitest` 43 passed、`npm run build`、`i18n:check`、`ui:check` 通过；Playwright 主 121 / Smoke 18 / Reportes 4，合计 143 passed。Windows 脚本和安装包尚未在 Windows 实机验证。
 
 ## 这版包含什么
 
@@ -12,6 +12,21 @@
 - **库存导航收口**：`Cargar y descargar`、`Conteo físico`、`Ajustes de precios`、`Movimientos`、`Configuración` 顺序统一；`Historial de inventario` 改名 `Movimientos`，历史页去掉重复的新建入口。
 - **收款面板**：`Recibido` 只在美元金额大于 0 时显示 `· USD x,xx`，不再出现重复的 `Bs. 0,00 / 0,00`。
 - **Cierre Z 历史**：`Cierre → Fiscal` 只保留 `Último cierre Z` 摘要；完整最近 50 条 X/Z 历史移到 `Sistema → Terminal Fiscal` 的 `Historial de reportes X/Z`。
+
+## 内部质量与结构（不改变使用方式）
+
+这一阶段做了大规模内部重构，**前端界面、接口 URL、权限码和数据库结构都不变**：
+
+- **工资模块**：主路由 2833 → 38 行，拆为档案/期间/付款/结算/工资条/导出/预支/福利 8 个子路由 + 1 个共享 service；下单算钱、成本过账、导出留痕都有独立单测。
+- **收银模块**：主路由 2896 → 57 行，拆为下单/历史/退款/挂单/班次/班次报表 6 个子路由；下单算钱下沉为纯函数，原 492 行函数现在可脱库测试。
+- **税控模块**：主路由 1842 → 42 行，拆为终端/单据/报表三个子路由。
+- **商品模块**：主路由 1244 → 141 行，CRUD、图片、期初库存、批量调价、标签解析、补货建议分别独立。
+- **权限矩阵修复**：FastAPI 0.143 的 `_IncludedRouter` 曾让拆到子路由的接口静默退出权限矩阵；同时发现并修复了**云端只读镜像整段丢路由**的问题。只读守卫路由仍为 114 条。
+- **其他收敛**：报表列定义与 PDF 导出一致性守卫、税务 `_money` 统一、备份页接口集中到 `api/` 模块、Z 报表导入支持 `dry_run` 预览、客户回款拆分计划/应用两层、供应商付款规则出路由、商品导入解析下沉、列表分页统一到 `usePagedList`。
+- **i18n**：词条表去重（68 个重复 key / 73 条冗余定义）与 3 个中文死键清理，语义零变化。
+- **seed 脚本**：金额舍入收敛到 `scripts/seed_money.py`，与后端 `money.py` 同口径。
+
+本阶段**未新增数据库迁移**（总数仍为 106），也没有改任何 URL 或权限码。
 
 ## 升级与备份
 
