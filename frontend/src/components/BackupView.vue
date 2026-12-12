@@ -1328,7 +1328,10 @@ import PageHeader from "./ui/PageHeader.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { apiFetch, apiUrl, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
+import { backupApi } from "../api/backup";
+import { fiscalTerminalsApi } from "../api/fiscalTerminals";
+import { settingsApi, systemApi } from "../api/system";
+import { apiUrl, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
@@ -1622,7 +1625,7 @@ const fillFiscalForm = (terminal, preserveProbe = false) => {
 const loadFiscalPorts = async () => {
   isLoadingFiscalPorts.value = true;
   try {
-    const res = await apiFetch("/api/fiscal/serial-ports");
+    const res = await fiscalTerminalsApi.serialPorts();
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1650,7 +1653,7 @@ const loadFiscalPorts = async () => {
 
 const loadFiscalTerminals = async ({ preserveProbe = false } = {}) => {
   try {
-    const res = await apiFetch("/api/fiscal/terminals");
+    const res = await fiscalTerminalsApi.terminals();
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1683,15 +1686,12 @@ const probeFiscal = async () => {
   fiscalProbe.value = null;
   fiscalProbeError.value = "";
   try {
-    const res = await apiFetch("/api/fiscal/terminals/probe", {
-      method: "POST",
-      body: JSON.stringify({
-        port: fiscalForm.value.port,
-        driver_key: fiscalForm.value.driver_key,
-        mode: fiscalForm.value.mode,
-        cashier_secret: fiscalForm.value.cashier_secret || null,
-        fiscal_serial: fiscalForm.value.fiscal_serial || null,
-      }),
+    const res = await fiscalTerminalsApi.probe({
+      port: fiscalForm.value.port,
+      driver_key: fiscalForm.value.driver_key,
+      mode: fiscalForm.value.mode,
+      cashier_secret: fiscalForm.value.cashier_secret || null,
+      fiscal_serial: fiscalForm.value.fiscal_serial || null,
     });
     if (!res.ok) {
       fiscalProbeError.value = await readApiError(res);
@@ -1718,14 +1718,11 @@ const probeFiscalAgent = async () => {
   fiscalProbe.value = null;
   fiscalProbeError.value = "";
   try {
-    const res = await apiFetch("/api/fiscal/agents/test", {
-      method: "POST",
-      body: JSON.stringify({
-        base_url: baseUrl,
-        // 留空则后端用该终端已存的 key 试连，避免把明文 key 反复送到浏览器
-        agent_key: fiscalForm.value.agent_key || null,
-        terminal_code: fiscalForm.value.code.trim() || null,
-      }),
+    const res = await fiscalTerminalsApi.testAgent({
+      base_url: baseUrl,
+      // 留空则后端用该终端已存的 key 试连，避免把明文 key 反复送到浏览器
+      agent_key: fiscalForm.value.agent_key || null,
+      terminal_code: fiscalForm.value.code.trim() || null,
     });
     if (!res.ok) {
       fiscalProbeError.value = await readApiError(res);
@@ -1777,10 +1774,7 @@ const saveFiscalTerminal = async () => {
     if (fiscalForm.value.cashier_secret) {
       payload.cashier_secret = fiscalForm.value.cashier_secret;
     }
-    const res = await apiFetch("/api/fiscal/terminals", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+    const res = await fiscalTerminalsApi.saveTerminal(payload);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1801,10 +1795,7 @@ const generatePairingKey = async () => {
   }
   isGeneratingKey.value = true;
   try {
-    const res = await apiFetch("/api/fiscal/agents/pairing-key", {
-      method: "POST",
-      body: JSON.stringify({ fiscal_terminal_id: terminal.id }),
-    });
+    const res = await fiscalTerminalsApi.pairingKey(terminal.id);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1848,10 +1839,7 @@ const programFiscalMethods = async () => {
   }
   isProgrammingMethods.value = true;
   try {
-    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/payment-methods`, {
-      method: "POST",
-      body: JSON.stringify({ methods, print_report: true }),
-    });
+    const res = await fiscalTerminalsApi.programPaymentMethods(terminal.id, methods);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1881,10 +1869,10 @@ const printFiscalProgramReport = async () => {
   try {
     // 打印编程报告不需要改名称，发送一条同名覆盖即可触发报告。
     const methods = fiscalMethodsPayload();
-    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/payment-methods`, {
-      method: "POST",
-      body: JSON.stringify({ methods: methods.length ? methods : [], print_report: true }),
-    });
+    const res = await fiscalTerminalsApi.programPaymentMethods(
+      terminal.id,
+      methods.length ? methods : [],
+    );
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1915,10 +1903,7 @@ const reprintFiscal = async ({ withNumber }) => {
   const flag = withNumber ? isReprintingNumber : isReprintingLast;
   flag.value = true;
   try {
-    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/reprint`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
+    const res = await fiscalTerminalsApi.reprint(terminal.id, body);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1938,9 +1923,7 @@ const makeFiscalDefault = async (terminal) => {
   if (!terminal || terminal.is_default) return;
   isSettingFiscalDefault.value = true;
   try {
-    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/default`, {
-      method: "POST",
-    });
+    const res = await fiscalTerminalsApi.setDefault(terminal.id);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1978,7 +1961,7 @@ const restoreMockTerminal = async () => {
 
 const fetchBackupStatus = async () => {
   try {
-    const res = await apiFetch("/api/backup/status");
+    const res = await backupApi.status();
     if (res.ok) autoStatus.value = await res.json();
   } catch (e) { console.error(e); }
 };
@@ -1990,7 +1973,7 @@ const formatDateTime = (iso) => {
 
 const fetchBackups = async () => {
   try {
-    const res = await apiFetch("/api/backup/list");
+    const res = await backupApi.list();
     if (res.ok) backupList.value = await res.json();
   } catch (e) { console.error(e); }
 };
@@ -1998,7 +1981,7 @@ const fetchBackups = async () => {
 const triggerBackup = async () => {
   isBackingUp.value = true;
   try {
-    const res = await apiFetch("/api/backup/trigger", { method: "POST" });
+    const res = await backupApi.trigger();
     if (res.ok) {
       showToast(tExt.value.backupSuccess, "success");
       await Promise.all([fetchBackups(), fetchBackupStatus()]);
@@ -2023,7 +2006,7 @@ const handleDbFileSelect = (e) => {
 
 const pollRestore = async () => {
   try {
-    const res = await apiFetch("/api/backup/restore-status");
+    const res = await backupApi.restoreStatus();
     if (!res.ok) {
       restoreStage.value = tExt.value.restoreWaiting;
       setTimeout(pollRestore, 3000);
@@ -2061,14 +2044,8 @@ const executeUploadRestore = async () => {
   if (!uploadFile.value) return;
   showUploadModal.value = false;
   isUploading.value = true;
-  const formData = new FormData();
-  formData.append("file", uploadFile.value);
-
   try {
-    const res = await apiFetch("/api/backup/upload-restore", {
-      method: "POST",
-      body: formData,
-    });
+    const res = await backupApi.uploadRestore(uploadFile.value);
     if (res.ok) {
       beginRestorePolling();
     } else {
@@ -2091,7 +2068,7 @@ const promptRestore = (filename) => {
 const executeRestore = async () => {
   showRestoreModal.value = false;
   try {
-    const res = await apiFetch(`/api/backup/restore/${targetRestoreFile.value}`, { method: "POST" });
+    const res = await backupApi.restore(targetRestoreFile.value);
     if (res.ok) {
       beginRestorePolling();
     } else {
@@ -2152,14 +2129,14 @@ const testPrint = async () => {
 // Sistema
 const fetchSystemVersion = async () => {
   try {
-    const res = await apiFetch("/api/system/version");
+    const res = await systemApi.version();
     if (res.ok) sysVersion.value = await res.json();
   } catch (e) {}
 };
 
 const fetchLanInfo = async () => {
   try {
-    const res = await apiFetch("/api/system/lan-info");
+    const res = await systemApi.lanInfo();
     if (res.ok) lanInfo.value = await res.json();
   } catch (e) {}
 };
@@ -2184,10 +2161,10 @@ const changePassword = async () => {
 
   isChangingPwd.value = true;
   try {
-    const res = await apiFetch("/api/auth/password", {
-      method: "PUT",
-      body: JSON.stringify({ old_password: pwdForm.value.old_password, new_password: pwdForm.value.new_password }),
-    });
+    const res = await systemApi.changePassword(
+      pwdForm.value.old_password,
+      pwdForm.value.new_password,
+    );
     if (res.ok) {
       showToast(localize("Contraseña actualizada. Iniciando sesión de nuevo..."), "success");
       setTimeout(() => {
@@ -2287,14 +2264,14 @@ watch(activeTab, (tab) => {
 
 const fetchSettings = async () => {
   try {
-    const res = await apiFetch("/api/settings");
+    const res = await settingsApi.load();
     if (res.ok) settings.value = await res.json();
   } catch (e) {}
 };
 
 const saveSettings = async () => {
   try {
-    const res = await apiFetch("/api/settings", { method: "POST", body: JSON.stringify(settings.value) });
+    const res = await settingsApi.save(settings.value);
     if (res.ok) {
       setFiscalMode(settings.value.fiscal_mode_enabled);
       showToast(tExt.value.toastSettingsSaved, "success");
@@ -2314,7 +2291,7 @@ const uploadLogo = async (event) => {
   form.append("file", file);
   isUploadingLogo.value = true;
   try {
-    const res = await apiFetch("/api/settings/logo", { method: "POST", body: form });
+    const res = await settingsApi.uploadLogo(file);
     if (!res.ok) throw new Error(await readApiError(res));
     const data = await res.json();
     settings.value.logo_url = data.logo_url || "";
@@ -2330,7 +2307,7 @@ const uploadLogo = async (event) => {
 const executeRemoveLogo = async () => {
   showLogoRemoveModal.value = false;
   try {
-    const res = await apiFetch("/api/settings/logo", { method: "DELETE" });
+    const res = await settingsApi.removeLogo();
     if (!res.ok) throw new Error(await readApiError(res));
     settings.value.logo_url = "";
     showToast(localize("Logo eliminado"), "success");
@@ -2351,7 +2328,7 @@ const autoFetchRate = async () => {
   isFetchingRate.value = true;
   try {
     // 切回官方自动模式并立即抓一次；不再把在线价写死成手工汇率。
-    const res = await apiFetch("/api/settings/bcv-rate/auto", { method: "POST" });
+    const res = await systemApi.bcvAuto();
     if (!res.ok) {
       showToast(tExt.value.toastFetchFail, "error");
       return;
@@ -2374,7 +2351,7 @@ const autoFetchRate = async () => {
 const loadRateHistory = async () => {
   isLoadingRateHistory.value = true;
   try {
-    const res = await apiFetch("/api/settings/bcv-rate/history?days=60");
+    const res = await systemApi.bcvHistory(60);
     if (res.ok) {
       const data = await res.json();
       rateHistory.value = Array.isArray(data.items) ? data.items : [];
@@ -2389,7 +2366,7 @@ const loadRateHistory = async () => {
 const runCleanup = async () => {
   showCleanupModal.value = false;
   try {
-    const res = await apiFetch("/api/settings/cleanup", { method: "POST" });
+    const res = await systemApi.cleanup();
     if (res.ok) {
       const data = await res.json();
       showToast(data.message || tExt.value.toastCleanupSuccess, "success");
