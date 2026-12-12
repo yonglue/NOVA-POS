@@ -16,7 +16,6 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
@@ -25,16 +24,12 @@ from app.deps import Actor, RequirePermission
 from app.models import (
     Employee,
     PayrollAdvance,
-    PayrollBankExport,
     PayrollBenefitLedger,
-    PayrollPeriod,
     PayrollSettlement,
     PayrollSettlementPayment,
 )
 from app.services import shifts
 from app.services.audit import log_action
-from app.services.doc_pdf import ve_now
-from app.services.payroll_bank import build_payroll_bank_txt
 from app.services.payroll_advances import serialize_advance
 from app.services.payroll_benefits import (
     SETTLEMENT_REASONS,
@@ -780,57 +775,5 @@ def void_settlement(
     session.commit()
     session.refresh(row)
     return serialize_settlement(row)
-
-
-@router.get("/api/payroll/periods/{period_id}/bank-txt")
-def export_period_bank_txt(
-    period_id: int,
-    currency: str = Query("VES"),
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("payroll:view")),
-):
-    period = session.get(PayrollPeriod, period_id)
-    if not period:
-        raise HTTPException(status_code=404, detail="Período no encontrado")
-    if period.status not in {"APPROVED", "PAID"}:
-        raise HTTPException(
-            status_code=400,
-            detail="Aprueba el período antes de exportar el archivo bancario",
-        )
-    try:
-        data = build_payroll_bank_txt(session, period, currency=currency)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    if data["row_count"] == 0:
-        raise HTTPException(
-            status_code=400,
-            detail=f"No hay pagos transferibles en {data['currency']} para exportar; revise banco/cuenta y forma de pago",
-        )
-
-    session.add(
-        PayrollBankExport(
-            period_id=period.id,
-            currency=data["currency"],
-            filename=data["filename"],
-            sha256=data["sha256"],
-            row_count=data["row_count"],
-            total_amount=float(data["total"]),
-            exported_at=ve_now(),
-            exported_by=actor.username,
-        )
-    )
-    session.commit()
-    return Response(
-        content=data["content"],
-        media_type="text/plain; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{data["filename"]}"',
-            "X-Bank-Txt-SHA256": data["sha256"],
-            "X-Bank-Txt-Count": str(data["row_count"]),
-            "X-Bank-Txt-Skipped": str(data["skipped"]),
-            "X-Bank-Txt-Total": f"{data['total']:.2f}",
-            "X-Bank-Txt-Version": data["version"],
-        },
-    )
 
 

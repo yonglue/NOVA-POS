@@ -276,14 +276,14 @@
   （5 个端点；共享逻辑下沉 [services/payroll_periods.py](/Users/elias/tos-erp/app/services/payroll_periods.py)）
 - 付款 + 逆转 → [payroll_payments.py](/Users/elias/tos-erp/app/routers/payroll_payments.py)（2 个端点）
 - 成本列表并入期间域（读模型与过账写入同模块）
-- 主路由 2833 → 986 行；拆分前后逐条比对，114 条只读守卫路由完全一致
+- 汇总 CSV、bank-exports 列表与 `bank-txt` → [payroll_exports.py](/Users/elias/tos-erp/app/routers/payroll_exports.py)
+  （`bank-txt` 为 GET 但写留痕，已补“两次导出两条留痕 / 400 不留痕”回归）
+- 主路由 2833 → 779 行；拆分前后逐条比对，114 条只读守卫路由完全一致
 
 剩余（按建议顺序）：
 
-1. 汇总 CSV + bank-exports 列表（纯读）
-2. bank-txt（GET 但写 `PayrollBankExport`，单独验证）
-3. 福利与结算
-4. 预支收尾
+1. 福利 + 结算（最后一块大域）
+2. 预支收尾
 
 详见 `PHASE22_PAYROLL_MASTER_DATA_SPLIT_2026-12-11.md`、
 `PHASE23_PAYROLL_PERIODS_SPLIT_2026-12-11.md`。
