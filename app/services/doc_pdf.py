@@ -34,8 +34,13 @@ from reportlab.platypus import (
 )
 
 from app.services.quotation_pdf import FONT_FAMILY, register_fonts
+from app.services.payroll_slips import slip_amount, slip_fit, slip_wrap
 
 register_fonts()
+
+_slip_amount = slip_amount
+_slip_fit = slip_fit
+_slip_wrap = slip_wrap
 
 PAGE_W, PAGE_H = A4
 MARGIN = 16 * mm
@@ -1276,42 +1281,6 @@ def build_payroll_pdf(
         signatures=["Preparado por", "Revisado por", "Recibido por"],
         footer_note="Documento de control interno",
     )
-
-
-def _slip_amount(value, symbol: str) -> str:
-    value = float(value or 0)
-    if abs(value) < 0.005:
-        return "—"
-    return f"{symbol} {value:,.2f}"
-
-
-def _slip_fit(c, text, font: str, size: float, width: float) -> str:
-    text = "" if text is None else str(text)
-    if c.stringWidth(text, font, size) <= width:
-        return text
-    suffix = "…"
-    while text and c.stringWidth(text + suffix, font, size) > width:
-        text = text[:-1]
-    return text + suffix
-
-
-def _slip_wrap(c, text, font: str, size: float, width: float, max_lines: int = 2):
-    words = ("" if text is None else str(text)).split()
-    lines, current = [], ""
-    for word in words:
-        candidate = f"{current} {word}".strip()
-        if c.stringWidth(candidate, font, size) <= width:
-            current = candidate
-        else:
-            if current:
-                lines.append(current)
-            current = word
-    if current:
-        lines.append(current)
-    if len(lines) > max_lines:
-        lines = lines[:max_lines]
-        lines[-1] = _slip_fit(c, lines[-1] + "…", font, size, width)
-    return lines
 
 
 def build_payroll_slip_pdf(

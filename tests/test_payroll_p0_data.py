@@ -257,7 +257,8 @@ def test_period_creation_rolls_back_period_and_items_on_engine_error(client, ses
     def boom(*args, **kwargs):
         raise ValueError("Tasa BCV requerida")
 
-    monkeypatch.setattr("app.routers.payroll.apply_ve_calculation", boom)
+    # 期间创建已拆到 payroll_periods 子路由，补丁要打在真正调用它的模块上。
+    monkeypatch.setattr("app.routers.payroll_periods.apply_ve_calculation", boom)
     response = client.post(
         "/api/payroll/periods",
         json={
