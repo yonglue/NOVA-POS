@@ -343,6 +343,7 @@ import {
 } from "../utils/reportFormat";
 import { apiDownload } from "../utils/download";
 import { useI18n } from "../composables/useI18n";
+import { usePagedList } from "../composables/usePagedList";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -698,8 +699,7 @@ const supplierDocsVisible = ref(false);
 const supplierDocsLoading = ref(false);
 const supplierDocsData = ref(null);
 const supplierDocsSupplier = ref(null);
-const page = ref(1);
-const pageSize = 50;
+
 const isLoading = ref(false);
 const hasLoaded = ref(false);
 const loadError = ref("");
@@ -821,7 +821,14 @@ const tableColumns = computed(() =>
 );
 const dataRows = computed(() => data.value.rows || []);
 const total = computed(() => Number(data.value.total || 0));
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
+const {
+  currentPage: page,
+  pageSize,
+  totalPages,
+  rangeStart,
+  rangeEnd,
+  goToPage,
+} = usePagedList(null, { pageSize: 50, total });
 const scopeNote = computed(() => data.value.scope_note || "");
 
 const currentExportFormats = computed(() =>
@@ -954,7 +961,7 @@ function handleDateChange() {
 
 function changePage(next) {
   if (next < 1 || next > totalPages.value) return;
-  page.value = next;
+  page.value = goToPage(next);
   loadReport(false);
 }
 
@@ -1215,14 +1222,12 @@ function cellClass(col) {
   return reportCellClass(col);
 }
 
-const pageInfo = computed(() => {
-  const start = total.value ? (page.value - 1) * pageSize + 1 : 0;
-  const end = Math.min(page.value * pageSize, total.value);
-  return text.value.pageInfo
-    .replace("{start}", String(start))
-    .replace("{end}", String(end))
-    .replace("{total}", String(total.value));
-});
+const pageInfo = computed(() =>
+  text.value.pageInfo
+    .replace("{start}", String(rangeStart.value))
+    .replace("{end}", String(rangeEnd.value))
+    .replace("{total}", String(total.value))
+);
 
 const totalItems = computed(() => {
   const totals = data.value.totals || {};
