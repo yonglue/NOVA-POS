@@ -6,7 +6,7 @@ logger = logging.getLogger(__name__)
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from app.i18n import t
@@ -15,11 +15,9 @@ from sqlmodel import Session, select
 
 from app.database import get_session
 from app.deps import (
-    DATA_SCOPE_OWN,
     Actor,
     RequireAnyPermission,
     RequirePermission,
-    data_scope,
     has_permission,
     scope_matches_store,
 )
@@ -28,7 +26,6 @@ from app.models import (
     Client,
     AdminUser,
     Employee,
-    Order,
     StaffUser,
     _VENEZUELA_TZ,
 )
@@ -44,7 +41,6 @@ from app.schemas import (
 import app.services.fx as fx
 import app.services.shifts as shifts
 from app.services.shift_summary import compute_period_summary
-import app.services.shift_audit as shift_audit
 from app.services.audit import log_action
 from app.terminal import current_terminal_id, current_terminal_label
 from app.security import verify_password
@@ -55,15 +51,17 @@ from app.services.config_service import read_system_settings
 from app.services.doc_pdf import (
     build_cash_close_summary_pdf,
     build_daily_close_pdf,
-    build_shift_close_pdf,
-    build_shift_flow_pdf,
 )
-from app.services.shift_flow import build_shift_flow
 from app.services.receivables import overdue_summary, business_today
+
 
 from app.routers.pos_held_orders import router as pos_held_orders_router
 from app.routers.pos_order_history import router as pos_order_history_router
 from app.routers.pos_orders import router as pos_orders_router
+from app.routers.pos_shift_reports import router as pos_shift_reports_router
+from app.services.pos_shift_view import can_read_shift as _can_read_shift
+from app.services.pos_shift_view import shift_payload as _shift_payload
+from app.services.pos_shift_view import shift_totals as _shift_totals
 from app.routers.pos_refunds import router as pos_refunds_router
 
 router = APIRouter(tags=["POS 收银"])
@@ -71,35 +69,37 @@ router.include_router(pos_orders_router)
 router.include_router(pos_held_orders_router)
 router.include_router(pos_order_history_router)
 router.include_router(pos_refunds_router)
+router.include_router(pos_shift_reports_router)
 
 
-def _shift_totals(shift: CashRegisterSession) -> tuple[float, float, float]:
-    rate = float(shift.bcv_rate_snapshot or 0.0) or 1.0
-    system = (
-        float(shift.system_cash_usd or 0.0)
-        + float(shift.system_zelle or 0.0)
-        + float(shift.system_usdt or 0.0)
-        + (
-            float(shift.system_pago_movil or 0.0)
-            + float(shift.system_transfer_bs or 0.0)
-            + float(shift.system_card_pos or 0.0)
-            + float(shift.system_biopago or 0.0)
-            + float(shift.system_cash_bs or 0.0)
-        ) / rate
+@router.get("/api/pos/cash-close/summary.pdf")
+def get_cash_close_summary_pdf(
+    shift_id: Optional[int] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage", "pos:checkout")),
+):
+    """Resumen de caja imprimible: sirve con el turno abierto o cerrado."""
+    payload = get_daily_cash_close(shift_id=shift_id, session=session, actor=actor)
+    record = payload.get("shift") if isinstance(payload, dict) else None
+    if not record:
+        raise HTTPException(status_code=404, detail="No hay caja abierta para imprimir")
+    summary = payload.get("summary") or {}
+    pdf_path = os.path.join(UPLOAD_DIR, f"resumen_caja_{record.id}.pdf")
+    build_cash_close_summary_pdf(
+        pdf_path=pdf_path,
+        record=record,
+        summary=summary,
+        scope_summary=payload.get("scope_summary") or [],
+        settings=read_system_settings(session),
+        operator_label=actor.username,
     )
-    actual = (
-        float(shift.actual_cash_usd or 0.0)
-        + float(shift.actual_zelle or 0.0)
-        + float(shift.actual_usdt or 0.0)
-        + (
-            float(shift.actual_pago_movil or 0.0)
-            + float(shift.actual_transfer_bs or 0.0)
-            + float(shift.actual_card_pos or 0.0)
-            + float(shift.actual_biopago or 0.0)
-            + float(shift.actual_cash_bs or 0.0)
-        ) / rate
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=500, detail="PDF generation failed")
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=f"resumen_caja_{record.id}.pdf",
     )
-    return round(system, 2), round(actual, 2), round(actual - system, 2)
 
 
 def _staff_can_checkout(user: StaffUser) -> bool:
@@ -199,13 +199,6 @@ def _daily_close_payload(date_str: str, records: list[CashRegisterSession]) -> d
         "shifts": rows,
     }
 
-
-def _shift_payload(session: Session, shift: CashRegisterSession, end_ve=None) -> dict:
-    return {
-        "shift": shift,
-        "summary": shifts.build_shift_summary(session, shift, end_ve=end_ve),
-        "movements": shifts.list_movements(session, shift),
-    }
 
 
 def _empty_daily_cash_payload() -> dict:
@@ -1204,150 +1197,6 @@ def get_day_close_pdf(
     )
 
 
-@router.get("/api/pos/shifts")
-def list_shifts(
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
-    status: Optional[str] = Query(None),
-    limit: int = Query(500, ge=1, le=1000, description="返回条数限制"),
-    offset: int = Query(0, ge=0, description="跳过条数，用于翻页"),
-    response: Response = None,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
-):
-    query = select(CashRegisterSession).order_by(CashRegisterSession.id.desc())
-    if start_date:
-        try:
-            start_dt = datetime.strptime(start_date, "%Y-%m-%d")
-        except ValueError:
-            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
-        query = query.where(
-            CashRegisterSession.closed_at >= start_dt.strftime("%Y-%m-%d 00:00:00")
-        )
-    if end_date:
-        try:
-            end_dt = datetime.strptime(end_date, "%Y-%m-%d")
-        except ValueError:
-            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
-        query = query.where(
-            CashRegisterSession.closed_at
-            < (end_dt + timedelta(days=1)).strftime("%Y-%m-%d 00:00:00")
-        )
-    if status:
-        query = query.where(CashRegisterSession.status == status.upper())
-
-    # 收银员有 shift:manage（能开关自己的班）但没有 shift:report（不该看别人点钞）。
-    # 以前这个判断漏了：只要有 shift:manage 就能翻全店班次和每班现金差异。
-    if not has_permission(actor, "shift:report") and data_scope(actor) == DATA_SCOPE_OWN:
-        query = query.where(
-            or_(
-                CashRegisterSession.opened_by == actor.username,
-                CashRegisterSession.closed_by == actor.username,
-            )
-        )
-
-    total = session.exec(
-        select(func.count()).select_from(query.order_by(None).subquery())
-    ).one()
-    page_offset = offset if isinstance(offset, int) else 0
-    if response is not None and hasattr(response, "headers"):
-        response.headers["X-Total-Count"] = str(int(total or 0))
-    return session.exec(query.offset(page_offset).limit(limit)).all()
-
-
-@router.get("/api/pos/shifts/mine")
-def list_my_shifts(
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
-    status: Optional[str] = Query(None),
-    limit: int = Query(100, ge=1, le=200),
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:checkout")),
-):
-    """收银员本人班次历史；只按当前登录账号过滤，不暴露其他收银员。"""
-    query = select(CashRegisterSession).where(
-        or_(
-            CashRegisterSession.operator == actor.username,
-            CashRegisterSession.opened_by == actor.username,
-            CashRegisterSession.closed_by == actor.username,
-        )
-    )
-    if start_date:
-        query = query.where(CashRegisterSession.opened_at >= start_date)
-    if end_date:
-        try:
-            end_exclusive = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
-        # opened_at 既可能是 "YYYY-MM-DD HH:MM:SS"，也可能是 ISO 的 "T" 分隔；
-        # 用次日零点做开区间比较，避免当天开着的班次被字符串比较漏掉。
-        query = query.where(
-            CashRegisterSession.opened_at < end_exclusive.strftime("%Y-%m-%d 00:00:00")
-        )
-    if status:
-        query = query.where(CashRegisterSession.status == status.upper())
-    records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(limit)).all()
-    rows = []
-    for record in records:
-        system_total, actual_total, difference = _shift_totals(record)
-        # 开着的班次还没写 total_revenue_usd，列表不能一直显示 $0.00；
-        # 直接按该班次订单合计算，与点开后的流水合计对齐。
-        revenue = float(record.total_revenue_usd or 0)
-        if record.status == "OPEN":
-            revenue = float(
-                session.exec(
-                    select(func.coalesce(func.sum(Order.total_usd), 0))
-                    .where(Order.shift_id == record.id)
-                    .where(Order.status != "OPENING")
-                ).one()
-                or 0
-            )
-        rows.append(
-            {
-                "id": record.id,
-                "status": record.status,
-                "opened_at": record.opened_at,
-                "closed_at": record.closed_at,
-                "opened_by": record.opened_by,
-                "closed_by": record.closed_by,
-                "operator": record.operator,
-                "opening_float_usd": round(float(record.opening_float_usd or 0), 2),
-                "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
-                "opened_automatically": bool(record.opened_automatically),
-                "opening_float_pending": bool(record.opening_float_pending),
-                "total_revenue_usd": round(revenue, 2),
-                "system_total_usd": system_total,
-                "actual_total_usd": actual_total if record.status == "CLOSED" else None,
-                "difference_usd": difference if record.status == "CLOSED" else None,
-            }
-        )
-    return rows
-
-
-@router.get("/api/pos/shifts/{shift_id}/summary")
-def get_shift_summary(
-    shift_id: int,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
-):
-    shift = _authorized_shift_flow(shift_id, session, actor)
-    return _shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at))
-
-
-@router.get("/api/pos/shifts/{shift_id}/audit")
-def get_shift_audit(
-    shift_id: int,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
-):
-    """班次只读审计：签账值、重算值、实盘值并排，并标出归属异常的单据。
-
-    回答的是「差的钱从哪来」，不改任何数据。收银员只能看本人班次。
-    """
-    record = _authorized_shift_flow(shift_id, session, actor)
-    return shift_audit.build_shift_audit(session, record)
-
-
 @router.post("/api/pos/shift-handover", deprecated=True)
 def create_shift_handover(
     payload: ShiftHandoverPayload,
@@ -1420,272 +1269,6 @@ def _can_read_shift(actor: Actor, record: CashRegisterSession) -> bool:
         record.closed_by,
         record.operator,
     }
-
-
-def _authorized_shift_flow(
-    shift_id: int, session: Session, actor: Actor
-) -> CashRegisterSession:
-    record = session.get(CashRegisterSession, shift_id)
-    if not record:
-        raise HTTPException(status_code=404, detail="Cierre no encontrado")
-    if not _can_read_shift(actor, record):
-        raise HTTPException(status_code=403, detail="No puede ver el turno de otro operador")
-    return record
-
-
-@router.get("/api/pos/shifts/{shift_id}/flow")
-def get_shift_flow(
-    shift_id: int,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
-):
-    """班次逐笔流水 JSON，供后台报表钻取。收银员只能看本人班次。"""
-    record = _authorized_shift_flow(shift_id, session, actor)
-    return {
-        "shift": {
-            "id": record.id,
-            "status": record.status,
-            "opened_at": record.opened_at,
-            "closed_at": record.closed_at,
-            "opened_by": record.opened_by,
-            "closed_by": record.closed_by,
-            "operator": record.operator,
-            "opening_float_usd": float(record.opening_float_usd or 0),
-            "opening_float_bs": float(record.opening_float_bs or 0),
-            "opened_automatically": bool(record.opened_automatically),
-            "opening_float_pending": bool(record.opening_float_pending),
-        },
-        "flow": build_shift_flow(session, record),
-    }
-
-
-@router.get("/api/pos/cash-close/summary.pdf")
-def get_cash_close_summary_pdf(
-    shift_id: Optional[int] = Query(None),
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage", "pos:checkout")),
-):
-    """Resumen de caja imprimible: sirve con el turno abierto o cerrado."""
-    payload = get_daily_cash_close(shift_id=shift_id, session=session, actor=actor)
-    record = payload.get("shift") if isinstance(payload, dict) else None
-    if not record:
-        raise HTTPException(status_code=404, detail="No hay caja abierta para imprimir")
-    summary = payload.get("summary") or {}
-    pdf_path = os.path.join(UPLOAD_DIR, f"resumen_caja_{record.id}.pdf")
-    build_cash_close_summary_pdf(
-        pdf_path=pdf_path,
-        record=record,
-        summary=summary,
-        scope_summary=payload.get("scope_summary") or [],
-        settings=read_system_settings(session),
-        operator_label=actor.username,
-    )
-    if not os.path.exists(pdf_path):
-        raise HTTPException(status_code=500, detail="PDF generation failed")
-    return FileResponse(
-        pdf_path,
-        media_type="application/pdf",
-        filename=f"resumen_caja_{record.id}.pdf",
-    )
-
-
-@router.get("/api/pos/shifts/{shift_id}/flow.pdf")
-def get_shift_flow_pdf(
-    shift_id: int,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
-):
-    """班次流水 A4：销售、退款、回款、开支、现金存取。收银员只能看本人班次。"""
-    record = _authorized_shift_flow(shift_id, session, actor)
-    flow = build_shift_flow(session, record)
-    pdf_path = os.path.join(UPLOAD_DIR, f"flujo_z_{record.id}.pdf")
-    build_shift_flow_pdf(
-        pdf_path=pdf_path,
-        record=record,
-        flow=flow,
-        settings=read_system_settings(session),
-        operator_label=actor.username,
-    )
-    if not os.path.exists(pdf_path):
-        raise HTTPException(status_code=500, detail="PDF generation failed")
-    return FileResponse(pdf_path, media_type="application/pdf", filename=f"flujo_z_{record.id}.pdf")
-
-
-@router.get("/api/pos/shift-records/{record_id}/pdf")
-def get_shift_record_pdf(
-    record_id: int,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
-):
-    """Acta de cierre de caja (A4) —— 各渠道系统 vs 实盘 + 签字位。"""
-    record = _authorized_shift_flow(record_id, session, actor)
-    pdf_path = os.path.join(UPLOAD_DIR, f"cierre_z_{record.id}.pdf")
-    build_shift_close_pdf(
-        pdf_path=pdf_path,
-        record=record,
-        settings=read_system_settings(session),
-        operator_label=actor.username,
-        movements=shifts.list_movements(session, record),
-    )
-    if not os.path.exists(pdf_path):
-        raise HTTPException(status_code=500, detail="PDF generation failed")
-    return FileResponse(pdf_path, media_type="application/pdf")
-
-
-def _shift_records_query(
-    *,
-    start_date: Optional[str],
-    end_date: Optional[str],
-    status: Optional[str],
-    q: Optional[str],
-):
-    """后台 Cierre 历史/导出的共用过滤条件。"""
-    filters = []
-    # OPEN 记录没有 closed_at，日期筛选按 opened_at 计入，避免选了日期就看不到进行中的钱箱。
-    date_col = func.coalesce(CashRegisterSession.closed_at, CashRegisterSession.opened_at)
-    if start_date:
-        filters.append(date_col >= start_date)
-    if end_date:
-        filters.append(date_col <= f"{end_date} 23:59:59")
-    if status:
-        filters.append(CashRegisterSession.status == status.upper())
-    if q and q.strip():
-        needle = f"%{q.strip()}%"
-        filters.append(
-            or_(
-                CashRegisterSession.operator.ilike(needle),
-                CashRegisterSession.opened_by.ilike(needle),
-                CashRegisterSession.closed_by.ilike(needle),
-                CashRegisterSession.notes.ilike(needle),
-                CashRegisterSession.difference_reason.ilike(needle),
-            )
-        )
-    return select(CashRegisterSession).where(*filters)
-
-
-def _scope_shift_records(actor: Actor, query):
-    """Cierre 历史：store/all 看全店，own 只看本人经手的班次。"""
-    if scope_matches_store(actor):
-        return query
-    return query.where(
-        or_(
-            CashRegisterSession.opened_by == actor.username,
-            CashRegisterSession.closed_by == actor.username,
-            CashRegisterSession.operator == actor.username,
-        )
-    )
-
-
-def _shift_record_diff(record: CashRegisterSession) -> float:
-    record_rate = float(record.bcv_rate_snapshot or 0) or 1.0
-    return round(
-        float(record.actual_cash_usd or 0)
-        - float(record.system_cash_usd or 0)
-        + (float(record.actual_cash_bs or 0) - float(record.system_cash_bs or 0)) / record_rate,
-        2,
-    )
-
-
-def _shift_records_summary(records: list[CashRegisterSession]) -> dict:
-    closed = [r for r in records if r.status == "CLOSED"]
-    return {
-        "count": len(records),
-        "closed_count": len(closed),
-        "expected_usd": round(sum(float(r.system_cash_usd or 0) for r in closed), 2),
-        "actual_usd": round(sum(float(r.actual_cash_usd or 0) for r in closed), 2),
-        "difference_usd": round(sum(_shift_record_diff(r) for r in closed), 2),
-    }
-
-
-@router.get("/api/pos/shift-records")
-def get_shift_records(
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
-    status: Optional[str] = Query(None),
-    q: Optional[str] = Query(None),
-    page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=200),
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
-):
-    """后台 Cierre 历史：日期、状态、收银员/备注搜索 + 分页 + 合计。
-
-    未传 status 时返回全部（含进行中的 OPEN），供管理员找到要代关的钱箱。
-    """
-    query = _scope_shift_records(
-        actor,
-        _shift_records_query(
-            start_date=start_date, end_date=end_date, status=status, q=q
-        ),
-    )
-    records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(5000)).all()
-    total = len(records)
-    start = (page - 1) * page_size
-    return {
-        "items": records[start : start + page_size],
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-        "summary": _shift_records_summary(records),
-    }
-
-
-@router.get("/api/pos/shift-records/export")
-def export_shift_records(
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
-    status: Optional[str] = Query(None),
-    q: Optional[str] = Query(None),
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
-):
-    """按当前筛选导出 Cierre CSV；用分号分隔，Excel 西语环境直接打开。"""
-    import csv
-    import io
-
-    query = _scope_shift_records(
-        actor,
-        _shift_records_query(
-            start_date=start_date, end_date=end_date, status=status, q=q
-        ),
-    )
-    records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(5000)).all()
-    buffer = io.StringIO()
-    buffer.write("\ufeff")
-    writer = csv.writer(buffer, delimiter=";")
-    writer.writerow(
-        [
-            "ID",
-            "Estado",
-            "Operador",
-            "Abierto",
-            "Cerrado",
-            "Esperado USD",
-            "Real USD",
-            "Diferencia USD",
-            "Notas",
-        ]
-    )
-    for record in records:
-        writer.writerow(
-            [
-                record.id,
-                record.status,
-                record.operator,
-                record.opened_at or "",
-                record.closed_at or "",
-                f"{float(record.system_cash_usd or 0):.2f}",
-                f"{float(record.actual_cash_usd or 0):.2f}",
-                f"{_shift_record_diff(record):.2f}",
-                record.difference_reason or record.notes or "",
-            ]
-        )
-    filename = f"cierres_{start_date or 'inicio'}_{end_date or 'hoy'}.csv"
-    return Response(
-        content=buffer.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
 
 
 # ══════════════════════════ 移动端流水分页接口 ══════════════════════════
