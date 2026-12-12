@@ -3,7 +3,6 @@
 import csv
 import io
 import re
-import unicodedata
 
 from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -13,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import case, func
 from sqlmodel import Session, select
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 from app.database import get_session
@@ -24,6 +23,12 @@ from app.services.client_tax import effective_tax_agent_type
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.parts_import import (
+    PART_CODE_HEADERS,
+    PART_NAME_HEADERS,
+    norm_key as _norm_key,
+    parse_parts_file,
+)
 from app.services.internal_codes import allocate_internal_code
 from app.services.inventory_kind import KIND_GROUPS
 from app.services.inventory_time import (
@@ -42,24 +47,6 @@ def _company_name(session: Session) -> str:
     row = session.exec(select(SystemSettings)).first()
     return (getattr(row, "company_name", "") or "").strip()
 
-# 新版导出统一使用“Código”；同时保留旧 OEM 表头别名，避免历史 Excel/CSV 模板失效。
-PART_CODE_HEADERS = (
-    "Código", "Codigo", "Código Producto", "Codigo Producto", "Referencia",
-    "Código Artículo", "Codigo Articulo", "SKU",
-    "N° OEM", "OEM编号", "oem", "OEM", "OEM 编码",
-)
-PART_NAME_HEADERS = ("Nombre", "商品名称", "name", "Name", "Producto", "Descripción", "Descripcion")
-
-
-def _norm_key(value) -> str:
-    """表头/字段归一化：去重音、大小写、空格和符号，中文保留。"""
-    text = unicodedata.normalize("NFKD", str(value or ""))
-    text = "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
-    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", text)
-
-
-_PART_CODE_KEYS = {_norm_key(h) for h in PART_CODE_HEADERS}
-_PART_NAME_KEYS = {_norm_key(h) for h in PART_NAME_HEADERS}
 
 
 def _csv_response(rows, header, filename: str) -> StreamingResponse:
@@ -469,46 +456,7 @@ async def import_parts_csv(
     新建商品允许带初始库存，并写一条 IN / Carga inicial (importación)。
     """
     contents = await file.read()
-    filename = (file.filename or "").lower()
-
-    rows: list[dict] = []
-    try:
-        if filename.endswith(".xls") and not filename.endswith(".xlsx"):
-            raise HTTPException(status_code=400, detail=t("EXPORT_XLS_UNSUPPORTED"))
-        if filename.endswith(".xlsx"):
-            wb = load_workbook(io.BytesIO(contents), data_only=True)
-            ws = wb.active
-            headers = [str(cell.value).strip() if cell.value else "" for cell in ws[1]]
-            header_keys = {_norm_key(h) for h in headers}
-            if not (_PART_CODE_KEYS & header_keys):
-                raise HTTPException(status_code=400, detail=t("EXPORT_EXCEL_HEADER"))
-            if not (_PART_NAME_KEYS & header_keys):
-                raise HTTPException(status_code=400, detail=t("EXPORT_NAME_HEADER"))
-            for row in ws.iter_rows(min_row=2, values_only=True):
-                if not any(row):
-                    continue
-                rows.append(dict(zip(headers, row)))
-        else:
-            decoded = contents.decode("utf-8-sig", errors="ignore")
-            sample = decoded[:2048]
-            comma_count = sample.count(",")
-            semicolon_count = sample.count(";")
-            tab_count = sample.count("\t")
-            delimiter = "\t" if tab_count > max(comma_count, semicolon_count) else (";" if semicolon_count > comma_count else ",")
-            reader = csv.DictReader(io.StringIO(decoded), delimiter=delimiter)
-            fieldnames = [f.strip() for f in reader.fieldnames] if reader.fieldnames else []
-            header_keys = {_norm_key(h) for h in fieldnames}
-            if not (_PART_CODE_KEYS & header_keys):
-                raise HTTPException(status_code=400, detail=t("EXPORT_CSV_HEADER"))
-            if not (_PART_NAME_KEYS & header_keys):
-                raise HTTPException(status_code=400, detail=t("EXPORT_NAME_HEADER"))
-            for r in reader:
-                if any(r.values()):
-                    rows.append(r)
-    except Exception as e:
-        if isinstance(e, HTTPException):
-            raise e
-        raise HTTPException(status_code=400, detail=t("EXPORT_PARSE_FAILED", error=str(e)))
+    rows = parse_parts_file(contents, file.filename or "")
 
     if not rows:
         raise HTTPException(status_code=400, detail=t("EXPORT_NO_ROWS"))
