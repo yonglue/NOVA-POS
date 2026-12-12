@@ -1,33 +1,24 @@
 """配件主数据：列表 / 新增 / 删除 / 模糊搜索 / 补货建议。"""
 
-from zoneinfo import ZoneInfo
-
 import logging
 logger = logging.getLogger(__name__)
 
-import csv
 import json
-import math
 import os
-import re
-import shutil
-import io
-import unicodedata
 from typing import List, Optional
 from uuid import uuid4
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from app.i18n import t
-from sqlalchemy import and_, or_, func
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
 from app.config import UPLOAD_DIR
 from app.database import get_session
-from app.services.search import search_clauses
-from app.deps import Actor, get_current_actor, RequirePermission
-from app.models import Product, InventoryTransaction, OrderItem, PriceAdjustmentLog
+from app.deps import Actor, RequirePermission
+from app.models import Product, InventoryTransaction, OrderItem
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.idempotency import (
@@ -39,24 +30,25 @@ from app.services.initial_stock import correct_initial_stock, get_initial_stock_
 from app.services.internal_codes import allocate_internal_code
 from app.services.data_visibility import (
     can_read_cost,
-    serialize_product,
     serialize_products,
     serialize_procurement_suggestions,
 )
 from app.services.search import search_products
 from app.services.quantity import (
     assert_qty_for_unit,
-    format_qty,
     qty,
     unit_allows_decimal_map,
 )
 from app.schemas import PartCreate, PartUpdate, QuantityType
-from openpyxl import load_workbook
 
 from pydantic import BaseModel, Field, ValidationError
-from datetime import datetime, timezone
+
+from app.routers.parts_batch import router as parts_batch_router
+from app.routers.parts_labels import router as parts_labels_router
 
 router = APIRouter(tags=["配件"])
+router.include_router(parts_batch_router)
+router.include_router(parts_labels_router)
 
 # 🌟 防护：限制允许上传的图片后缀
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
@@ -1017,228 +1009,12 @@ def get_procurement_suggestions(
 
 
 
-class BatchPricePayload(BaseModel):
-    custom_prices: Optional[dict[str, float]] = None
-    part_ids: Optional[List[int]] = None
-    category: Optional[str] = None
-    brand: Optional[str] = None
-    search: Optional[str] = None
-    type: Optional[str] = None # 已改为可选
-    value: Optional[float] = 0.0 # 已改为可选
-
-@router.post("/api/parts/batch-price")
-def update_batch_price(
-    payload: BatchPricePayload,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("parts:manage")),
-):
-
-    # 防呆校验：如果没有传 custom_prices，且没有传调价类型/数值，直接拦截
-    if not payload.custom_prices and (not payload.type or payload.value == 0):
-        raise HTTPException(status_code=400, detail="Faltan parámetros: debe enviar custom_prices o un ajuste de type/value")
-    if not payload.custom_prices and payload.type not in ("percent", "fixed"):
-        raise HTTPException(status_code=400, detail="type must be percent or fixed")
-    
-    query = select(Product)
-    if payload.part_ids:
-        query = query.where(Product.id.in_(payload.part_ids))
-    elif payload.category and payload.category != "ALL":
-        query = query.where(Product.category == payload.category)
-    if payload.brand and payload.brand != "ALL":
-        query = query.where(Product.brand == payload.brand)
-    if payload.search:
-        clauses = search_clauses(Product, payload.search)
-        if clauses:
-            query = query.where(and_(*clauses))
-    
-    parts = session.exec(query).all()
-    if not parts:
-        return {"status": "success", "updated": 0}
-
-    details_arr = []
-    custom_prices = payload.custom_prices or {}
-    for part in parts:
-        old_price = part.price  # 必须在修改前保存老价格
-
-        if custom_prices:
-            # 选择调价：JSON key 是字符串，按商品 id 精确匹配，不能把所有商品都算进来。
-            raw_price = custom_prices.get(str(part.id))
-            if raw_price is None:
-                continue
-            new_price = round(max(0.0, float(raw_price)), 2)
-        elif payload.type == "percent":
-            new_price = round(max(0.0, part.price * (1 + (payload.value or 0) / 100)), 2)
-        else:
-            new_price = round(max(0.0, part.price + (payload.value or 0)), 2)
-
-        if abs(new_price - old_price) < 0.000001:
-            continue
-
-        part.price = new_price
-        session.add(part)
-        details_arr.append({
-            "oem": part.oem,
-            "name": part.name,
-            "old_price": old_price,
-            "new_price": part.price
-        })
-
-    if not details_arr:
-        return {"status": "success", "updated": 0}
-    
-    # 记录专门的价格调整日志
-    log = PriceAdjustmentLog(
-        operator=actor.username,
-        adjustment_type=payload.type,
-        adjustment_value=payload.value,
-        affected_count=len(details_arr),
-        filter_summary=f"Cat: {payload.category or 'ALL'} | Brand: {payload.brand or 'ALL'} | Search: {payload.search or 'None'}",
-        details=json.dumps(details_arr)
-    )
-    session.add(log)
-    log_action(
-        session=session,
-        username=actor.username,
-        role=actor.role,
-        action="BATCH_PRICE_UPDATE",
-        details=f"Ajuste masivo de precios: {len(details_arr)} productos actualizados (Tipo: {payload.type}, Valor: {payload.value})"
-    )
-    session.commit()
-
-    return {"status": "success", "updated": len(details_arr)}
 
 # ==========================================
 # 新增：分类管理 (Category / Departamento)
 # ==========================================
-from app.models import Category
 class CategoryPayload(BaseModel):
     name: str
 
-@router.get("/api/parts/price-history")
-def get_price_history(
-    limit: int = 50,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("parts:view"))
-):
-    query = select(PriceAdjustmentLog).order_by(PriceAdjustmentLog.id.desc()).limit(limit)
-    logs = session.exec(query).all()
-    return logs
 
 # ==========================================
-# 批量标签：Excel / CSV 名单解析
-# ==========================================
-LABEL_LIST_MAX_BYTES = 2 * 1024 * 1024
-LABEL_LIST_MAX_ROWS = 2000
-_LABEL_CODE_HEADERS = {
-    "oem", "code", "codigo", "codigoproducto", "codigoparte", "codigointerno",
-    "internalcode", "sku", "part", "producto", "productcode", "referencia",
-}
-_LABEL_QTY_HEADERS = {
-    "qty", "quantity", "cantidad", "cant", "unidades", "piezas", "cantidadaimprimir",
-}
-_LABEL_BRAND_HEADERS = {"brand", "marca", "fabricante"}
-
-
-def _label_norm(value) -> str:
-    text = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9]+", "", text.lower())
-
-
-def _label_cell_text(value) -> str:
-    return str(value if value is not None else "").strip()
-
-
-def _label_rows_from_file(contents: bytes, filename: str) -> tuple[list[dict], list[dict]]:
-    suffix = (filename or "").lower().rsplit(".", 1)[-1] if "." in (filename or "") else ""
-    if suffix in {"xlsx", "xlsm"}:
-        try:
-            workbook = load_workbook(io.BytesIO(contents), read_only=True, data_only=True)
-            sheet = workbook.active
-            raw_rows = [list(row) for row in sheet.iter_rows(values_only=True)]
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"No se pudo leer el Excel: {exc}")
-    elif suffix == "xls":
-        raise HTTPException(
-            status_code=400,
-            detail="El formato .xls antiguo no es compatible; guarde el archivo como .xlsx o CSV.",
-        )
-    else:
-        try:
-            text = contents.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = contents.decode("latin-1")
-        sample = text[:2048]
-        delimiter = ";" if sample.count(";") > sample.count(",") else ","
-        try:
-            raw_rows = [list(row) for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"No se pudo leer el CSV: {exc}")
-
-    raw_rows = [
-        row for row in raw_rows
-        if any(_label_cell_text(cell) for cell in row)
-    ]
-    if not raw_rows:
-        raise HTTPException(status_code=400, detail="El archivo no contiene filas de datos.")
-    if len(raw_rows) > LABEL_LIST_MAX_ROWS + 1:
-        raise HTTPException(
-            status_code=400,
-            detail=f"El archivo supera el límite de {LABEL_LIST_MAX_ROWS} filas.",
-        )
-
-    header = [_label_norm(cell) for cell in raw_rows[0]]
-    code_idx = next((i for i, cell in enumerate(header) if cell in _LABEL_CODE_HEADERS), None)
-    qty_idx = next((i for i, cell in enumerate(header) if cell in _LABEL_QTY_HEADERS), None)
-    brand_idx = next((i for i, cell in enumerate(header) if cell in _LABEL_BRAND_HEADERS), None)
-    has_header = code_idx is not None
-    if not has_header:
-        code_idx, qty_idx, brand_idx = 0, 1, 2
-    start = 1 if has_header else 0
-
-    rows: list[dict] = []
-    errors: list[dict] = []
-    for line_no, row in enumerate(raw_rows[start:], start=start + 1):
-        def cell(index):
-            return row[index] if index is not None and index < len(row) else None
-
-        code = _label_cell_text(cell(code_idx))
-        if not code:
-            continue
-        brand = _label_cell_text(cell(brand_idx))
-        quantity = 1
-        raw_qty = _label_cell_text(cell(qty_idx))
-        if raw_qty:
-            try:
-                parsed_qty = int(float(raw_qty.replace(",", ".")))
-            except ValueError:
-                errors.append({"line": line_no, "message": f"Cantidad inválida: {raw_qty}"})
-                continue
-            if parsed_qty <= 0:
-                errors.append({"line": line_no, "message": f"Cantidad inválida: {raw_qty}"})
-                continue
-            quantity = min(parsed_qty, 99)
-        rows.append({
-            "code": code,
-            "quantity": quantity,
-            "brand": brand or None,
-            "line": line_no,
-        })
-
-    if not rows and not errors:
-        raise HTTPException(status_code=400, detail="El archivo no contiene filas válidas.")
-    return rows, errors
-
-
-@router.post("/api/parts/labels/parse")
-async def parse_label_list(
-    file: UploadFile = File(...),
-    actor: Actor = Depends(RequirePermission("parts:view")),
-):
-    """读取标签名单（Excel/CSV），只解析，不写库；返回 OEM/数量/可选品牌。"""
-    contents = await file.read()
-    if not contents:
-        raise HTTPException(status_code=400, detail="El archivo está vacío.")
-    if len(contents) > LABEL_LIST_MAX_BYTES:
-        raise HTTPException(status_code=400, detail="El archivo supera el límite de 2 MB.")
-    rows, errors = _label_rows_from_file(contents, file.filename or "")
-    return {"rows": rows, "errors": errors, "count": len(rows)}

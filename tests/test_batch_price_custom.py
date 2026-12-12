@@ -1,6 +1,6 @@
 from app.deps import Actor
 from app.models import Product
-from app.routers.parts import BatchPricePayload, update_batch_price
+from app.routers.parts_batch import BatchPricePayload, update_batch_price
 
 
 def test_custom_prices_only_update_selected_products(session):
