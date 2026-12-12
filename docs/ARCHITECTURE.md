@@ -86,6 +86,7 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 
 ### 工资路由分域
 
+- `app/routers/payroll_advances.py`：预支登记与作废（现金预支绑 OPEN 班次并写流水）。
 - `app/routers/payroll_master_data.py`：薪资档案、法定参数、工资概念（配置期主数据，不参与期间结算事务）。
 - `app/routers/payroll_periods.py`：期间列表、创建、明细、审批与重开，以及财务口径的工资成本列表（读模型与 `post_period_cost` 同域）。
 - `app/routers/payroll_exports.py`：期间汇总 CSV、银行导出留痕列表与 `bank-txt`。`bank-txt` 是 GET 但写 `PayrollBankExport`，400 分支必须在写留痕之前返回；镜像端按 `/api/payroll/periods/*/bank-txt` 排除。
@@ -95,7 +96,7 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 - `app/routers/payroll_payslips.py`：工资条 A4/80mm、发放历史、周期 PDF。
 - `app/services/payroll_periods.py`：期间与付款共用的领域逻辑（期间汇总、成本过账、明细序列化、汇率解析），
   路由只做权限和 HTTP 装配。
-- 主 `payroll.py` 保留预支、福利/结算、付款/逆转、成本列表、汇总 CSV 与银行导出。
+- 主 `payroll.py` 只做装配：导入 9 个子路由并 `include_router`，不含业务代码。
 - 三个模块共用的 `now_label()` / `text()` 在 `app/services/payroll_format.py`；员工解析与档案序列化留在主数据模块，主路由反向导入（与会计子路由同一模式，禁止子路由回导主路由）。
 
 ### 收银与采购模块边界
