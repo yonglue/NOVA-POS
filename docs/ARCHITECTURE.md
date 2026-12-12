@@ -101,6 +101,7 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 
 ### 收银与采购模块边界
 
+- `app/routers/pos_order_history.py`：订单历史（收银全量 + 移动端分页）与明细序列化；数据范围纪律：无 `sales:history_all` 只看本人单，`client_id` 不自动扩大范围，PII 要 `clients:pii`。
 - `app/routers/pos_held_orders.py`：挂单池（Detal / Mayor 按 `sale_mode` 隔离），保留销售单位与换算数量快照。
 - `app/services/pos_pricing.py` 只放折扣、档位和目录价纯规则，不持久化。
 - `app/services/purchase_receiving_math.py` 只放采购明细解析和行总额计算，不更新库存或应付。

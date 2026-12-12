@@ -13,8 +13,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload
-from sqlalchemy import and_, func, cast, Numeric, Float, or_
+from sqlalchemy import cast, func, Numeric, Float, or_
 from sqlmodel import Session, select, update
 
 from app.database import get_session
@@ -24,7 +23,6 @@ from app.services.idempotency import (
     payload_fingerprint,
     replay_or_conflict,
 )
-from app.services.search import order_search_clauses
 from app.deps import (
     DATA_SCOPE_OWN,
     Actor,
@@ -35,7 +33,6 @@ from app.deps import (
     scope_matches_store,
 )
 from app.models import (
-    Product,
     CashRegisterSession,
     Client,
     AdminUser,
@@ -65,7 +62,6 @@ import app.services.shift_audit as shift_audit
 from app.services.audit import log_action
 from app.terminal import current_terminal_id, current_terminal_label
 from app.security import verify_password
-from app.services.data_visibility import can_read_cost
 from app.fiscal.constants import (
     BILLING_NOT_REQUIRED,
     BILLING_PENDING,
@@ -76,7 +72,6 @@ import os
 
 from app.config import UPLOAD_DIR
 from app.services.config_service import read_system_settings
-from app.services.quantity import unit_allows_decimal_map
 from app.services.doc_pdf import (
     build_cash_close_summary_pdf,
     build_daily_close_pdf,
@@ -87,83 +82,12 @@ from app.services.shift_flow import build_shift_flow
 from app.services.receivables import overdue_summary, business_today
 
 from app.routers.pos_held_orders import router as pos_held_orders_router
+from app.routers.pos_order_history import router as pos_order_history_router
 
 router = APIRouter(tags=["POS 收银"])
 router.include_router(pos_held_orders_router)
+router.include_router(pos_order_history_router)
 
-
-def _serialize_order_items(
-    session: Session, orders: list[Order], actor: Actor
-) -> dict[int, list[dict]]:
-    part_ids = {
-        item.part_id
-        for order in orders
-        for item in order.items
-        if item.part_id is not None
-    }
-    parts_by_id = {}
-    if part_ids:
-        parts_by_id = {
-            part.id: part
-            for part in session.exec(
-                select(Product).where(Product.id.in_(part_ids))
-            ).all()
-        }
-
-    unit_decimal_map = unit_allows_decimal_map(session)
-    serialized = {}
-    for order in orders:
-        serialized[order.id] = []
-        # 审计批次5 W6：IGTF 分摊按「行商品金额 base+tax」占比，
-        # 与 process_refund_transactions 的实退公式一致，多税率混单下
-        # 弹窗显示的待退金额才不会和实退金额对不上。
-        total_goods = sum(
-            max(0.0, float(row.base_subtotal_usd or row.subtotal_usd or 0))
-            + max(0.0, float(row.tax_subtotal_usd or 0))
-            for row in order.items
-        ) or sum(max(0.0, float(row.subtotal_usd or 0)) for row in order.items)
-        for item in order.items:
-            part = parts_by_id.get(item.part_id)
-            unit_code = (item.unit_code or "").strip().casefold()
-            base_unit = (part.base_unit if part else "个") or "个"
-            packaging_unit = (part.packaging_unit if part else "Unidad") or "Unidad"
-            is_packaging = unit_code in {"box", "packaging"} or (
-                unit_code
-                and unit_code == packaging_unit.strip().casefold()
-                and unit_code != base_unit.strip().casefold()
-            )
-            line_base = max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
-            line_goods = line_base + max(0.0, float(item.tax_subtotal_usd or 0))
-            igtf_share = (
-                float(order.igtf_amount_usd or 0) * line_goods / total_goods
-                if total_goods > 0 else 0.0
-            )
-            serialized[order.id].append({
-                "item_id": item.id,
-                "oem": item.oem,
-                "name": item.name,
-                "quantity": item.quantity,
-                "base_quantity": item.base_quantity or item.quantity,
-                "unit_code": item.unit_code,
-                "unit_label": packaging_unit if is_packaging else base_unit,
-                "base_unit_allows_decimal": bool(
-                    unit_decimal_map.get(str(base_unit).strip().casefold(), False)
-                ),
-                "price": item.price_usd,
-                "subtotal_usd": item.subtotal_usd,
-                "refundable_amount_usd": (
-                    line_base
-                    + max(0.0, float(item.tax_subtotal_usd or 0))
-                    + igtf_share
-                    - float(item.refunded_amount_usd or 0)
-                ),
-                "refunded_quantity": item.refunded_quantity or 0,
-                "refundable_quantity": max(
-                    0, item.quantity - (item.refunded_quantity or 0)
-                ),
-                **({"cost_price": item.cost_price_usd} if can_read_cost(actor) else {}),
-            })
-    return serialized
 
 def _idempotent_response(
     session: Session,
@@ -700,140 +624,6 @@ def create_pos_order(
         session.rollback()
         logger.exception(f"❌ Error en cobro: {e}")
         raise HTTPException(status_code=500, detail=t("PAYMENT_INTERNAL_ERROR"))
-
-
-def _can_view_all_sales(actor: Actor) -> bool:
-    """全店销售历史权限；没有它只能看本人开的单。"""
-    return has_permission(actor, "sales:history_all")
-
-
-def _can_view_client_pii(actor: Actor) -> bool:
-    """销售历史里的客户电话/RIF/地址等 PII 字段。"""
-    return has_permission(actor, "clients:pii")
-
-
-def _scope_pos_orders(stmt, actor: Actor):
-    if _can_view_all_sales(actor):
-        return stmt
-    return stmt.where(Order.operator == actor.username)
-
-
-def _scope_condition(actor: Actor):
-    """给聚合查询用的 WHERE 条件；None = 全店。"""
-    return None if _can_view_all_sales(actor) else Order.operator == actor.username
-
-
-@router.get("/api/pos/orders")
-def get_pos_orders(
-    date: Optional[str] = Query(None, description="可选筛选日期，格式 YYYY-MM-DD"),
-    q: Optional[str] = Query(None, description="搜索单号或客户名"),
-    sale_mode: Optional[str] = None,
-    sales_channel: Optional[str] = None,
-    include_fiscal: bool = False,
-    limit: int = Query(200, description="返回条数限制"),
-    offset: int = Query(0, ge=0, description="跳过条数，用于翻页"),
-    response: Response = None,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access"))
-):
-    stmt = (
-        select(Order)
-        .where(Order.status != "OPENING")
-        .options(selectinload(Order.items))
-        .order_by(Order.id.desc())
-    )
-    # 没有 sales:history_all 时只返回本人开的单，避免收银员看到全店销售。
-    stmt = _scope_pos_orders(stmt, actor)
-    if sales_channel:
-        channels = [sales_channel]
-        if include_fiscal and sales_channel != "fiscal":
-            channels.append("fiscal")
-        stmt = stmt.where(Order.sales_channel.in_(channels))
-    elif sale_mode:
-        # 兼容旧客户端；新前端统一按 sales_channel 过滤。
-        stmt = stmt.where(Order.sale_mode == sale_mode)
-    
-    # 统一搜索：单号 / 客户名 / 明细商品（词序无关、去重音、忽略横杠）
-    if q:
-        from app.models import OrderItem
-
-        clauses = order_search_clauses(
-            Order, OrderItem, q, regexp=session.get_bind().dialect.name == "postgresql"
-        )
-        if clauses:
-            stmt = stmt.where(and_(*clauses))
-    else:
-        # 无搜索词时才分页：搜索走「返回全部匹配」，避免结果被页边界截断。
-        # X-Total-Count 让前端知道还有多少页，不用靠「返回不足 limit 条」猜。
-        total = session.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
-        # 兜底：有的内部调用/测试直接以函数方式调用本路由，不经过 FastAPI 参数解析，
-        # offset 会保持默认的 Query 对象。类型不对就按第一页处理。
-        page_offset = offset if isinstance(offset, int) else 0
-        if response is not None and hasattr(response, "headers"):
-            response.headers["X-Total-Count"] = str(int(total or 0))
-        stmt = stmt.offset(page_offset).limit(limit)
-
-    if date:
-        try:
-            start = datetime.strptime(date, "%Y-%m-%d")
-        except ValueError:
-            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
-        stmt = stmt.where(
-            Order.created_at >= start,
-            Order.created_at < start + timedelta(days=1),
-        )
-
-    orders = session.exec(stmt).all()
-
-    items_by_order = _serialize_order_items(session, orders, actor)
-    can_view_pii = _can_view_client_pii(actor)
-    result = []
-    for o in orders:
-        time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
-
-        result.append({
-            "orderId": o.order_no,
-            "dbId": o.id,
-            "clientId": o.client_id,
-            "clientName": o.client_name,
-            "baseAmountUsd": o.base_amount_usd,
-            "taxAmountUsd": o.tax_amount_usd,
-            "igtfAmountUsd": o.igtf_amount_usd,
-            "totalUsd": o.total_usd,
-            "paymentMethod": o.payment_method,
-            "sale_mode": o.sale_mode,
-            "sales_channel": o.sales_channel,
-            "document_kind": o.document_kind,
-            "billing_status": o.billing_status,
-            "paymentReference": o.payment_reference,
-            "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
-            "bcvRate": o.bcv_rate,
-            "status": o.status,
-            "payment_status": o.payment_status,
-            "paid_amount_usd": o.paid_amount_usd,
-            "due_date": o.due_date.strftime("%Y-%m-%d") if o.due_date else None,
-            "client_id": o.client_id,
-            "payment_terms_days": o.payment_terms_days,
-            "delivery_date": o.delivery_date.isoformat() if o.delivery_date else None,
-            "delivery_address": o.delivery_address if can_view_pii else None,
-            "client_ref": o.client_ref if can_view_pii else None,
-            "client_rif": o.client_rif if can_view_pii else None,
-            "change_usd": o.change_usd,
-            "total_usd": o.total_usd,
-            "refundedAmountUsd": round(
-                sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
-            ),
-            "refund_status": (
-                "FULL" if o.status == "REFUNDED"
-                else "PARTIAL" if any(float(item.refunded_amount_usd or 0) > 0 for item in o.items)
-                else None
-            ),
-            "time": time_str,
-            "created_at": time_str,
-            "operator": o.operator,
-            "items": items_by_order[o.id],
-        })
-    return result
 
 
 def _refund_may_pay_cash(order: Order) -> bool:
@@ -2599,186 +2389,6 @@ def export_shift_records(
 
 
 # ══════════════════════════ 移动端流水分页接口 ══════════════════════════
-@router.get("/api/pos/orders/paginated")
-def get_pos_orders_paginated(
-    page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
-    q: Optional[str] = None,
-    status: str = "ALL",
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    sale_mode: Optional[str] = None,
-    client_id: Optional[int] = Query(None, description="客户账单：只返回该客户全部单据"),
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access")),
-):
-    """移动端流水列表分页：服务端过滤 + 今日聚合 + 内联 client_phone。"""
-    import re
-    from sqlalchemy import func
-
-    base = select(Order).where(Order.status != "OPENING")
-
-    if sale_mode:
-        base = base.where(Order.sale_mode == sale_mode)
-
-    if status == "PARTIAL":
-        base = base.where(Order.payment_status == "PARTIAL")
-    elif status == "UNPAID":
-        base = base.where(Order.payment_status != "PAID")
-    elif status == "PAID":
-        base = base.where(Order.payment_status == "PAID")
-
-    if start_date:
-        try:
-            sd = datetime.strptime(start_date, "%Y-%m-%d")
-        except ValueError:
-            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
-        base = base.where(Order.created_at >= sd)
-
-    if end_date:
-        try:
-            ed = datetime.strptime(end_date, "%Y-%m-%d")
-        except ValueError:
-            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
-        base = base.where(Order.created_at < ed + timedelta(days=1))
-
-    if q:
-        clauses = order_search_clauses(
-            Order, OrderItem, q, regexp=session.get_bind().dialect.name == "postgresql"
-        )
-        if clauses:
-            base = base.where(and_(*clauses))
-
-    # 没有 sales:history_all 时只返回本人开的单；客户账单例外，需展示该客户全部单据。
-    # 审计批次3 P3：例外仅限有 fiado:pay / 全店历史的岗位；
-    # 普通收银员带 client_id 也要叠加本人范围，否则可以按客户 ID 枚举全店流水。
-    if client_id is not None:
-        base = base.where(Order.client_id == client_id)
-        if not (
-            has_permission(actor, "fiado:pay")
-            or has_permission(actor, "financial:view")
-            or _can_view_all_sales(actor)
-        ):
-            base = base.where(_scope_condition(actor))
-    else:
-        base = _scope_pos_orders(base, actor)
-    scope = _scope_condition(actor)
-
-    total = session.exec(select(func.count()).select_from(base.subquery())).one()
-
-    now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
-    today_start = now_ve.replace(hour=0, minute=0, second=0, microsecond=0)
-    today_where = [Order.created_at >= today_start]
-    pending_where = [Order.payment_status != "PAID"]
-    unpaid_where = [
-        Order.created_at >= today_start,
-        Order.payment_status != "PAID",
-        Order.status != "REFUNDED",
-    ]
-    if scope is not None:
-        today_where.append(scope)
-        pending_where.append(scope)
-        unpaid_where.append(scope)
-
-    today_count, today_sales = session.exec(select(
-        func.count(Order.id),
-        func.coalesce(func.sum(Order.total_usd), 0.0),
-    ).where(*today_where)).one()
-    pending_count = session.exec(
-        select(func.count(Order.id)).where(*pending_where)
-    ).one()
-    today_unpaid = session.exec(
-        select(Order.total_usd, Order.paid_amount_usd).where(*unpaid_where)
-    ).all()
-    today_receivable = round(
-        sum(max(0.0, float(total or 0.0) - float(paid or 0.0)) for total, paid in today_unpaid),
-        2,
-    )
-
-    orders = session.exec(
-        base.options(selectinload(Order.items))
-        .order_by(Order.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    ).all()
-
-    # 批量补 client_phone（一次 IN 查询，不做 N+1）；无 clients:pii 不下发。
-    can_view_pii = _can_view_client_pii(actor)
-    client_ids = list({o.client_id for o in orders if o.client_id})
-    client_phones: dict[int, Optional[str]] = {}
-    if client_ids and can_view_pii:
-        rows = session.exec(
-            select(Client.id, Client.phone).where(Client.id.in_(client_ids))
-        ).all()
-        client_phones = {cid: phone for cid, phone in rows}
-
-    items_by_order = _serialize_order_items(session, orders, actor)
-    today_ve = business_today()
-    result = []
-    for o in orders:
-        time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
-        unpaid_usd = round(
-            max(0.0, float(o.total_usd or 0.0) - float(o.paid_amount_usd or 0.0)), 2
-        )
-        due_date_str = o.due_date.strftime("%Y-%m-%d") if o.due_date else None
-        overdue_days = (
-            max(0, (today_ve - o.due_date.date()).days)
-            if o.due_date and unpaid_usd > 0.009
-            else 0
-        )
-        result.append({
-            "orderId": o.order_no,
-            "dbId": o.id,
-            "clientId": o.client_id,
-            "clientName": o.client_name,
-            "client_phone": client_phones.get(o.client_id) if o.client_id and can_view_pii else None,
-            "client_rif": o.client_rif if can_view_pii else None,
-            "operator": o.operator,
-            "totalBs": o.total_bs,
-            "baseAmountUsd": o.base_amount_usd,
-            "taxAmountUsd": o.tax_amount_usd,
-            "igtfAmountUsd": o.igtf_amount_usd,
-            "totalUsd": o.total_usd,
-            "paymentMethod": o.payment_method,
-            "sale_mode": o.sale_mode,
-            "sales_channel": o.sales_channel,
-            "document_kind": o.document_kind,
-            "billing_status": o.billing_status,
-            "paymentReference": o.payment_reference,
-            "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
-            "bcvRate": o.bcv_rate,
-            "status": o.status,
-            "payment_status": o.payment_status,
-            "paid_amount_usd": o.paid_amount_usd,
-            "unpaid_usd": unpaid_usd,
-            "due_date": due_date_str,
-            "overdue_days": overdue_days,
-            "change_usd": o.change_usd,
-            "total_usd": o.total_usd,
-            "refundedAmountUsd": round(
-                sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
-            ),
-            "refund_status": (
-                "FULL" if o.status == "REFUNDED"
-                else "PARTIAL" if any(float(item.refunded_amount_usd or 0) > 0 for item in o.items)
-                else None
-            ),
-            "time": time_str,
-            "created_at": time_str,
-            "operator": o.operator,
-            "items": items_by_order[o.id],
-        })
-
-    return {
-        "items": result,
-        "total": int(total),
-        "today_stats": {
-            "sales": float(today_sales),
-            "count": int(today_count),
-            "pending": int(pending_count),
-            "receivable": float(today_receivable),
-        },
-    }
 
 
 @router.get("/api/pos/receivables/overdue")
