@@ -21,34 +21,28 @@ from app.deps import Actor, RequirePermission
 from app.models import Product, InventoryTransaction, OrderItem
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
-from app.services.idempotency import (
-    commit_idempotent,
-    operation_key,
-    replay_or_conflict,
-)
-from app.services.initial_stock import correct_initial_stock, get_initial_stock_info
 from app.services.internal_codes import allocate_internal_code
-from app.services.data_visibility import (
-    can_read_cost,
-    serialize_products,
-    serialize_procurement_suggestions,
-)
+from app.services.data_visibility import can_read_cost, serialize_products
 from app.services.search import search_products
 from app.services.quantity import (
     assert_qty_for_unit,
     qty,
     unit_allows_decimal_map,
 )
-from app.schemas import PartCreate, PartUpdate, QuantityType
+from app.schemas import PartCreate, PartUpdate
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.routers.parts_batch import router as parts_batch_router
+from app.routers.parts_initial_stock import router as parts_initial_stock_router
 from app.routers.parts_labels import router as parts_labels_router
+from app.routers.procurement_suggestions import router as procurement_suggestions_router
 
 router = APIRouter(tags=["配件"])
 router.include_router(parts_batch_router)
+router.include_router(parts_initial_stock_router)
 router.include_router(parts_labels_router)
+router.include_router(procurement_suggestions_router)
 
 # 🌟 防护：限制允许上传的图片后缀
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
@@ -833,65 +827,6 @@ def delete_part(
     return {"status": "deleted", "message": "商品已彻底删除"}
 
 
-class InitialStockCorrectionPayload(BaseModel):
-    new_quantity: QuantityType = Field(le=10_000_000)
-    reason: str = Field(min_length=1, max_length=200)
-    request_id: Optional[str] = Field(default=None, max_length=64)
-
-
-@router.get("/api/parts/{part_id}/initial-stock")
-def get_part_initial_stock(
-    part_id: int,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("parts:view")),
-):
-    """商品详情用：返回建档期初和当前库存，不暴露修改入口权限。"""
-    part = session.get(Product, part_id)
-    if part is None:
-        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
-    return get_initial_stock_info(session, part)
-
-
-@router.post("/api/parts/{part_id}/initial-stock/correction")
-def correct_part_initial_stock(
-    part_id: int,
-    payload: InitialStockCorrectionPayload,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
-):
-    """独立期初修正单：原始 INIT 流水不动，账本只记净差额。"""
-    idem_key = operation_key("initial_stock_correction", payload.request_id)
-    replayed = replay_or_conflict(
-        session, idem_key, "initial_stock_correction", payload
-    )
-    if replayed is not None:
-        return replayed
-
-    part = session.get(Product, part_id)
-    if part is None:
-        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
-
-    try:
-        result = correct_initial_stock(
-            session,
-            part=part,
-            new_quantity=payload.new_quantity,
-            reason=payload.reason,
-            actor=actor,
-        )
-        result, replayed = commit_idempotent(
-            session, idem_key, "initial_stock_correction", payload, result
-        )
-        if replayed:
-            return result
-        return result
-    except HTTPException:
-        session.rollback()
-        raise
-    except Exception:
-        session.rollback()
-        logger.exception("Initial stock correction failed; transaction rolled back")
-        raise
 
 
 @router.get("/api/parts/archived")
@@ -952,60 +887,6 @@ def search_parts(
     )
 
 
-@router.get("/api/procurement/suggestions")
-def get_procurement_suggestions(
-    brand: Optional[str] = None,
-    category: Optional[str] = None,
-    threshold: int = 5,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("procurement:view"))
-):
-    # 如果显式传入了 threshold，则使用；否则默认使用商品自身的安全库存 min_stock
-    # 这里为了兼容性，依然保留 query 级过滤，但真正的判断在下面
-    query = select(Product).where(Product.is_active == True)
-    if brand and brand != "ALL":
-        query = query.where(Product.brand == brand)
-    if category and category != "ALL":
-        query = query.where(Product.category == category)
-
-    parts = session.exec(query).all()
-    suggestions = []
-    
-    for p in parts:
-        # 1. 判断是否需要补货：优先读取 min_stock，如果没有设置则用 threshold 兜底
-        safe_stock = p.min_stock if p.min_stock > 0 else threshold
-        if p.stock > safe_stock:
-            continue
-
-        # 2. 计算建议补货量：商品表单已不再维护 Stock máximo，
-        # 统一补到安全库存的 2 倍，或至少补 20 个。
-        target_stock = max(safe_stock * 2, p.stock + 20)
-            
-        suggested_qty = target_stock - p.stock
-        if suggested_qty <= 0:
-            suggested_qty = 20
-
-        # 3. 精度保护：必须用成本价 (cost_price) 计算预估金额，绝不能用售价 (price)
-        d_cost_price = Decimal(str(p.cost_price or 0.0))
-        d_est_cost = d_cost_price * suggested_qty
-
-        suggestions.append({
-            "id": p.id,
-            "oem": p.oem,
-            "name": p.name,
-            "brand": p.brand,
-            "category": p.category,
-            "current_stock": p.stock,
-            "suggested_qty": suggested_qty,
-            "unit_price": float(Decimal(str(p.price))),
-            "cost_price": float(d_cost_price),
-            "estimated_cost": float(d_est_cost),
-        })
-
-    # 按当前库存从低到高排序，最缺的排最前面
-    suggestions.sort(key=lambda x: x["current_stock"])
-
-    return serialize_procurement_suggestions(suggestions, actor)
 
 
 

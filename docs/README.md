@@ -137,6 +137,7 @@
 | `reports/PHASE47_FISCAL_TERMINALS_SPLIT_2026-12-12.md` | 税控终端与代理拆出子路由报告 |
 | `reports/PHASE48_FISCAL_DOCUMENTS_REPORTS_2026-12-12.md` | 税控单据与报表拆分（fiscal 收口）报告 |
 | `reports/PHASE49_PARTS_LABELS_BATCH_2026-12-12.md` | 配件路由拆分（标签解析 / 批量调价）报告 |
+| `reports/PHASE50_PARTS_STOCK_SUGGESTIONS_2026-12-12.md` | 配件路由拆分（期初库存 / 补货建议）报告 |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）
