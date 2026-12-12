@@ -329,8 +329,18 @@ import {
   Layers,
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
-import { formatNumber, formatPercent } from "../utils/money";
+import { formatPercent } from "../utils/money";
 import { formatQty } from "../utils/quantity";
+import {
+  formatReportInt,
+  formatReportMoney,
+  formatReportPct,
+  formatReportText,
+  isReportStatusColumn,
+  reportBadgeType,
+  reportDifferenceClass,
+  reportCellClass,
+} from "../utils/reportFormat";
 import { apiDownload } from "../utils/download";
 import { useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -1161,38 +1171,19 @@ async function loadReport(resetPage = false) {
 }
 
 function formatInt(value) {
-  if (value === null || value === undefined) return "—";
-  return Number(value || 0).toLocaleString(locale.value, { maximumFractionDigits: 0 });
+  return formatReportInt(value, lang.value);
 }
 
 function formatMoney(value, key = "") {
-  if (value === null || value === undefined) return "—";
-  const number = Number(value || 0);
-  const formatted = number.toLocaleString(locale.value, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  if (key === "bcv_rate_snapshot" || key === "bcv_rate" || key === "exchange_rate") {
-    return formatted;
-  }
-  if (key === "amount") return formatted;
-  if (key === "total_bs" || key.endsWith("_bs")) return `Bs. ${formatted}`;
-  return `$${formatted}`;
+  return formatReportMoney(value, key);
 }
 
 function formatText(col, value) {
-  if (value === null || value === undefined || value === "") return "—";
-  if (col.value_labels?.[value]) return col.value_labels[value];
-  if (col.kind === "date") {
-    return String(value).replace("T", " ").replace("Z", "").slice(0, 16);
-  }
-  return String(value);
+  return formatReportText(col, value);
 }
 
 function formatPct(value) {
-  if (value === null || value === undefined || value === "") return "—";
-  const rendered = formatNumber(value, 2);
-  return `${currentLang.value === "es" ? rendered.replace(".", ",") : rendered}%`;
+  return formatReportPct(value);
 }
 
 
@@ -1204,8 +1195,7 @@ function boolLabel(col, value) {
 }
 
 function isStatusColumn(col) {
-  return ["order_status", "po_status", "payment_status"].includes(col.kind) ||
-    (col.kind === "bool" && ["over_limit", "is_active"].includes(col.key));
+  return isReportStatusColumn(col);
 }
 
 function statusLabel(col, value) {
@@ -1214,36 +1204,15 @@ function statusLabel(col, value) {
 }
 
 function badgeType(col, value) {
-  if (col.kind === "order_status") {
-    return { COMPLETED: "success", REFUNDED: "danger", PENDING: "warning", CANCELLED: "gray" }[value] || "gray";
-  }
-  if (col.kind === "po_status") {
-    return { PENDING: "warning", PARTIALLY_RECEIVED: "warning", RECEIVED: "success", CANCELLED: "gray" }[value] || "gray";
-  }
-  if (col.kind === "payment_status") {
-    return { PAID: "success", PARTIAL: "warning", UNPAID: "danger" }[value] || "gray";
-  }
-  if (col.kind === "bool") {
-    if (col.key === "over_limit") return value ? "danger" : "gray";
-    if (col.key === "is_active") return value ? "success" : "gray";
-    return value ? "success" : "gray";
-  }
-  return "gray";
+  return reportBadgeType(col, value);
 }
 
 function differenceClass(value) {
-  const number = Number(value || 0);
-  if (number < 0) return "text-danger";
-  if (number > 0) return "text-success";
-  return "text-muted";
+  return reportDifferenceClass(value);
 }
 
 function cellClass(col) {
-  if (col.key === "phone") return "font-mono text-xs whitespace-nowrap";
-  if (col.kind === "code") return "font-mono text-xs";
-  if (col.kind === "date") return "font-mono text-xs text-muted whitespace-nowrap";
-  if (col.key === "details") return "max-w-[360px] truncate";
-  return "";
+  return reportCellClass(col);
 }
 
 const pageInfo = computed(() => {

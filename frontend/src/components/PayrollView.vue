@@ -545,199 +545,47 @@
     </BaseModal>
 
     <!-- 登记付款 -->
-    <BaseModal
+    <PayrollPaymentModal
       :visible="paymentVisible"
-      :title="$tv('Registrar pago')"
-      size="sm"
+      :row="paymentRow"
+      :is-legal-period="isLegalPeriod"
+      :currency="paymentCurrency"
+      :currency-options="paymentCurrencyOptions"
+      :amount="paymentAmount"
+      :method="paymentMethod"
+      :method-options="paymentMethodOptions"
+      :reference="paymentReference"
+      :busy="paymentBusy"
+      :method-is-cash="paymentMethodIsCash"
+      :net="paymentNet"
+      :paid="paymentPaid"
+      :remaining="paymentRemaining"
+      :cancel-label="t.common.cancel"
       @close="paymentVisible = false"
-    >
-      <div v-if="paymentRow" class="space-y-3">
-        <div class="rounded-lg border border-line bg-surface-raised/50 px-4 py-3">
-          <p class="text-sm font-bold text-primary">{{ paymentRow.employee_name || paymentRow.staff_full_name || paymentRow.staff_username }}</p>
-          <div class="grid grid-cols-3 gap-2 mt-2 text-[11px] font-mono">
-            <div>
-              <p class="text-muted">{{ $tv('Neto') }}</p>
-              <p class="font-bold text-primary">{{ money(paymentNet, paymentCurrency) }}</p>
-            </div>
-            <div>
-              <p class="text-muted">{{ $tv('Pagado') }}</p>
-              <p class="font-bold text-success">{{ money(paymentPaid, paymentCurrency) }}</p>
-            </div>
-            <div>
-              <p class="text-muted">{{ $tv('Saldo') }}</p>
-              <p class="font-bold text-warning">{{ money(paymentRemaining, paymentCurrency) }}</p>
-            </div>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <BaseSelect
-            v-if="isLegalPeriod"
-            v-model="paymentCurrency"
-            :options="paymentCurrencyOptions"
-            :label="$tv('Moneda del pago')"
-            data-testid="payroll-payment-currency"
-            @update:modelValue="onPaymentCurrencyChange"
-          />
-          <BaseInput
-            v-model="paymentAmount"
-            type="number"
-            :label="$tv('Monto a pagar')"
-            data-testid="payroll-payment-amount"
-          />
-          <div :class="isLegalPeriod ? 'col-span-2' : ''" data-testid="payroll-payment-method">
-            <BaseSelect
-              v-model="paymentMethod"
-              :options="paymentMethodOptions"
-              :label="$tv('Forma de pago')"
-              :placeholder="$tv('Selecciona...')"
-            />
-          </div>
-        </div>
-        <div>
-          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Referencia de pago (opcional)') }}</label>
-          <BaseInput v-model="paymentReference" :placeholder="$tv('Ej: TRF-001, recibo 123')" />
-        </div>
-        <p v-if="paymentMethodIsCash" class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] text-warning">
-          {{ $tv('El pago en efectivo requiere una caja abierta y descuenta el canal de efectivo.') }}
-        </p>
-        <p class="text-[11px] text-muted">
-          {{ $tv('El pago queda asociado al empleado. Cuando todos estén pagados, el período se cierra automáticamente.') }}
-        </p>
-      </div>
-      <template #footer>
-        <div class="flex items-center justify-end gap-3 w-full">
-          <AppButton variant="secondary" size="md" @click="paymentVisible = false">{{ t.common.cancel }}</AppButton>
-          <AppButton
-            variant="success"
-            size="md"
-            write-action
-            :loading="paymentBusy"
-            data-testid="payroll-payment-confirm"
-            @click="submitPayment"
-          >{{ $tv('Registrar pago') }}</AppButton>
-        </div>
-      </template>
-    </BaseModal>
+      @submit="submitPayment"
+      @update:currency="paymentCurrency = $event; onPaymentCurrencyChange()"
+      @update:amount="paymentAmount = $event"
+      @update:method="paymentMethod = $event"
+      @update:reference="paymentReference = $event"
+    />
 
-    <BaseModal
+    <PayrollPaymentHistoryModal
       :visible="historyVisible"
-      :title="$tv('Pagos del empleado')"
-      size="md"
+      :row="historyRow"
+      :can-pay="canPay"
+      :net="historyRow ? netOf(historyRow) : 0"
+      :net-currency="isLegalPeriod ? 'VES' : (historyRow?.currency || 'VES')"
       @close="historyVisible = false"
-    >
-      <div v-if="historyRow" class="space-y-3">
-        <p class="text-xs text-muted">
-          {{ historyRow.employee_name || historyRow.staff_full_name || historyRow.staff_username }} ·
-          {{ money(netOf(historyRow), isLegalPeriod ? 'VES' : historyRow.currency) }}
-        </p>
-        <div class="overflow-x-auto">
-          <table class="w-full text-[11px] min-w-[520px]">
-            <thead>
-              <tr class="border-b border-line text-[10px] uppercase tracking-wider text-muted">
-                <th class="text-left py-2 pr-2 font-black">{{ $tv('Fecha') }}</th>
-                <th class="text-right py-2 px-2 font-black">{{ $tv('Monto') }}</th>
-                <th class="text-left py-2 px-2 font-black">{{ $tv('Forma') }}</th>
-                <th class="text-left py-2 px-2 font-black">{{ $tv('Estado') }}</th>
-                <th class="text-right py-2 pl-2 font-black"></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="payment in historyRow.payments || []"
-                :key="payment.id"
-                class="border-b border-line/60 align-top"
-              >
-                <td class="py-2 pr-2 font-mono text-muted">{{ payment.paid_at || '—' }}</td>
-                <td class="py-2 px-2 text-right font-mono font-bold text-primary">
-                  {{ money(payment.amount, payment.currency) }}
-                </td>
-                <td class="py-2 px-2">
-                  <p class="font-bold text-secondary">{{ paymentMethodLabel(payment.payment_method) }}</p>
-                  <p class="text-[10px] font-mono text-muted">{{ payment.reference || '—' }}</p>
-                </td>
-                <td class="py-2 px-2">
-                  <span
-                    class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
-                    :class="payment.status === 'ACTIVE' ? 'bg-success/10 text-success border-success/40' : 'bg-surface-muted text-muted border-line'"
-                  >{{ payment.status === 'ACTIVE' ? $tv('Activo') : $tv('Reversado') }}</span>
-                  <p v-if="payment.status !== 'ACTIVE'" class="text-[10px] text-muted mt-1 max-w-[180px]">
-                    {{ payment.reversal_reason }}
-                  </p>
-                </td>
-                <td class="py-2 pl-2 text-right">
-                  <button
-                    v-if="canPay && payment.status === 'ACTIVE'"
-                    type="button"
-                    class="text-[10px] font-bold text-danger hover:underline"
-                    @click="openPaymentReversal(payment)"
-                  >{{ $tv('Reversar') }}</button>
-                </td>
-              </tr>
-              <tr v-if="!(historyRow.payments || []).length">
-                <td colspan="5" class="py-6 text-center text-muted">{{ $tv('Sin pagos registrados') }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <template #footer>
-        <div class="flex items-center justify-end w-full">
-          <AppButton variant="secondary" size="sm" @click="historyVisible = false">{{ $tv('Cerrar') }}</AppButton>
-        </div>
-      </template>
-    </BaseModal>
+      @reverse="openPaymentReversal"
+    />
 
-    <BaseModal
+    <PayslipHistoryModal
       :visible="payslipHistoryVisible"
-      :title="$tv('Recibos emitidos')"
-      size="md"
+      :row="payslipHistoryRow"
+      :issues="payslipIssues"
+      :busy="payslipHistoryBusy"
       @close="payslipHistoryVisible = false"
-    >
-      <div v-if="payslipHistoryRow" class="space-y-3" data-testid="payslip-issues-modal">
-        <p class="text-xs text-muted">
-          {{ payslipHistoryRow.employee_name || payslipHistoryRow.staff_full_name || payslipHistoryRow.staff_username }} ·
-          {{ payslipHistoryRow.employee_code || '—' }} · {{ $tv('A4 original + copia') }}
-        </p>
-        <div class="overflow-x-auto">
-          <table class="w-full text-[11px] min-w-[560px]">
-            <thead>
-              <tr class="border-b border-line text-[10px] uppercase tracking-wider text-muted">
-                <th class="text-right py-2 pr-2 font-black">#</th>
-                <th class="text-left py-2 px-2 font-black">{{ $tv('Fecha') }}</th>
-                <th class="text-left py-2 px-2 font-black">{{ $tv('Documento') }}</th>
-                <th class="text-left py-2 px-2 font-black">{{ $tv('Operador') }}</th>
-                <th class="text-left py-2 pl-2 font-black">SHA256</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="issue in payslipIssues" :key="issue.id" class="border-b border-line/60">
-                <td class="py-2 pr-2 text-right font-mono font-bold text-primary">{{ issue.copy_no }}</td>
-                <td class="py-2 px-2 font-mono text-muted">{{ issue.issued_at }}</td>
-                <td class="py-2 px-2 font-mono text-secondary">{{ issue.doc_no }}</td>
-                <td class="py-2 px-2">{{ issue.issued_by || '—' }}</td>
-                <td class="py-2 pl-2 font-mono text-[10px] text-muted" :title="issue.pdf_sha256">
-                  {{ (issue.pdf_sha256 || '').slice(0, 12) }}…
-                </td>
-              </tr>
-              <tr v-if="!payslipHistoryBusy && !payslipIssues.length">
-                <td colspan="5" class="py-6 text-center text-muted">{{ $tv('Sin recibos emitidos') }}</td>
-              </tr>
-              <tr v-if="payslipHistoryBusy">
-                <td colspan="5" class="py-6 text-center text-muted">{{ $tv('Cargando...') }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="text-[10px] text-muted">
-          {{ $tv('Cada descarga genera un recibo completo: ORIGINAL del trabajador y COPIA de la empresa. El SHA256 permite verificar el archivo entregado.') }}
-        </p>
-      </div>
-      <template #footer>
-        <div class="flex items-center justify-end w-full">
-          <AppButton variant="secondary" size="sm" @click="payslipHistoryVisible = false">{{ $tv('Cerrar') }}</AppButton>
-        </div>
-      </template>
-    </BaseModal>
+    />
 
     <BaseModal
       :visible="reverseVisible"
@@ -788,6 +636,9 @@ import PayrollSettlementsView from "./PayrollSettlementsView.vue";
 import EmployeesView from "./EmployeesView.vue";
 import PayrollConceptsView from "./PayrollConceptsView.vue";
 import PayrollParametersView from "./PayrollParametersView.vue";
+import PayslipHistoryModal from "./payroll/PayslipHistoryModal.vue";
+import PayrollPaymentModal from "./payroll/PayrollPaymentModal.vue";
+import PayrollPaymentHistoryModal from "./payroll/PayrollPaymentHistoryModal.vue";
 import {
   Wallet,
   Plus,

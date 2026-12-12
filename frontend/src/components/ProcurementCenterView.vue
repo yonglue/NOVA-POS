@@ -940,6 +940,18 @@ import { formatMoney, formatPercent } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty } from "../utils/quantity";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
 import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
+import {
+  parsePurchaseItems,
+  purchaseItemKey,
+  receivedPurchaseQty,
+  pendingPurchaseQty,
+  purchaseReceivedAmount,
+  purchasePendingAmount,
+  purchaseUnpaidAmount,
+  purchaseProgressPercent,
+  purchaseItemsCount,
+  formatProcurementDate,
+} from "../utils/procurementFormat";
 
 const packageCheckIcon = PackageCheck;
 
@@ -1453,15 +1465,7 @@ const addSuggestionToCart = () => {
 
 const parsedDetailItems = computed(() => parseItems(currentOrderDetail.value));
 
-const parseItems = (order) => {
-  if (!order?.items_json) return [];
-  try {
-    const parsed = JSON.parse(order.items_json);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    return [];
-  }
-};
+const parseItems = (order) => parsePurchaseItems(order);
 
 const isReceiveModalVisible = ref(false);
 const receiveOrderRef = ref(null);
@@ -1478,46 +1482,17 @@ const makeReceiveRequestId = () => {
   return `receive-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 };
 
-const orderItemKey = (oem, brand) =>
-  `${String(oem || "").trim().toUpperCase()}::${String(brand || "GENERAL").trim().toUpperCase() || "GENERAL"}`;
-
-const parseReceivedMap = (order) => {
-  if (!order?.received_items_json) return {};
-  try {
-    return JSON.parse(order.received_items_json).reduce((map, item) => {
-      if (item.received_quantity === undefined || item.received_quantity === null) {
-        return map;
-      }
-      map[orderItemKey(item.oem, item.brand)] = Number(item.received_quantity || 0);
-      return map;
-    }, {});
-  } catch {
-    return {};
-  }
-};
-
-const receivedQtyForItem = (order, item) => {
-  const key = orderItemKey(item.oem, item.brand);
-  const map = parseReceivedMap(order);
-  if (key in map) return map[key];
-  if (order?.status === "RECEIVED") return Number(item.quantity || 0);
-  return 0;
-};
+const receivedQtyForItem = (order, item) =>
+  receivedPurchaseQty(order, item);
 
 const pendingQtyForItem = (order, item) =>
-  Math.max(0, Number(item.quantity || 0) - receivedQtyForItem(order, item));
+  pendingPurchaseQty(order, item);
 
-const orderReceivedAmount = (order) => {
-  if (Number(order?.received_amount_usd) > 0) return Number(order.received_amount_usd);
-  if (order?.status === "RECEIVED") return Number(order.total_amount_usd || 0);
-  return 0;
-};
+const orderReceivedAmount = (order) => purchaseReceivedAmount(order);
 
-const orderPendingAmount = (order) =>
-  Math.max(0, Number(order?.total_amount_usd || 0) - orderReceivedAmount(order));
+const orderPendingAmount = (order) => purchasePendingAmount(order);
 
-const orderUnpaidAmount = (order) =>
-  Math.max(0, orderReceivedAmount(order) - Number(order?.paid_amount_usd || 0));
+const orderUnpaidAmount = (order) => purchaseUnpaidAmount(order);
 
 const orderPaymentStatusLabel = (status) => {
   if (status === "PAID") return tExt.value.payPaid;
@@ -1525,16 +1500,7 @@ const orderPaymentStatusLabel = (status) => {
   return tExt.value.payUnpaid;
 };
 
-const orderProgressPercent = (order) => {
-  const items = parseItems(order);
-  const total = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-  if (total <= 0) return order?.status === "RECEIVED" ? 100 : 0;
-  const received = items.reduce(
-    (sum, item) => sum + Number(receivedQtyForItem(order, item) || 0),
-    0,
-  );
-  return Math.min(100, Math.round((received / total) * 100));
-};
+const orderProgressPercent = (order) => purchaseProgressPercent(order);
 
 const canReceiveOrder = (order) =>
   order && ["PENDING", "PARTIALLY_RECEIVED"].includes(order.status);
@@ -1686,7 +1652,7 @@ const openReceiveModal = (order) => {
     const received = receivedQtyForItem(order, item);
     const pending = Math.max(0, Number(item.quantity || 0) - received);
     return {
-      key: orderItemKey(item.oem, item.brand),
+      key: purchaseItemKey(item.oem, item.brand),
       oem: item.oem,
       name: item.name,
       brand: item.brand || "GENERAL",
@@ -1835,23 +1801,14 @@ watch(activeTab, (newVal) => {
   else if (newVal === "orders") fetchOrders();
 });
 
-const formatDate = (dateStr) => {
-  if (!dateStr) return "-";
-  return dateStr.replace("T", " ").substring(0, 16);
-};
+const formatDate = (dateStr) => formatProcurementDate(dateStr);
 
 const getSupplierName = (id) => {
   const sup = suppliersList.value.find((s) => s.id === id);
   return sup ? sup.name : `Supplier #${id}`;
 };
 
-const getItemsCount = (jsonStr) => {
-  try {
-    return JSON.parse(jsonStr).length;
-  } catch (e) {
-    return 0;
-  }
-};
+const getItemsCount = (jsonStr) => purchaseItemsCount(jsonStr);
 
 const fetchOrders = async () => {
   try {
