@@ -19,6 +19,7 @@ from typing import Iterable, Optional
 
 from sqlalchemy import or_
 from sqlmodel import Session, select
+from app.services.money import quantize_cent, quantize_rate
 
 from app.fiscal.constants import (
     FISCAL_DOC_CREDIT_NOTE,
@@ -80,11 +81,11 @@ def _now_ve() -> datetime:
 
 
 def _money(value) -> Decimal:
-    return Decimal(str(value or 0)).quantize(CENT, rounding=ROUND_HALF_UP)
+    return quantize_cent(value, default=ZERO)
 
 
 def _rate(value) -> Decimal:
-    return Decimal(str(value or 0)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    return quantize_rate(value, default=ZERO)
 
 
 def today_ve() -> date:

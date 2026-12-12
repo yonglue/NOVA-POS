@@ -23,10 +23,11 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping, Sequence
 
 from app.fiscal.constants import DRIVER_PP9
+from app.fiscal.field_codec import fixed_digits
 from app.fiscal.drivers.base import (
     DriverCapabilities,
     FiscalDriver,
@@ -206,22 +207,14 @@ def _fixed_digits(
     label: str,
     max_value: Decimal | None = None,
 ) -> str:
-    try:
-        amount = Decimal(str(value)).quantize(
-            Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP
-        )
-    except (InvalidOperation, ValueError, TypeError) as exc:
-        raise ValueError(f"PP9: {label} inválido: {value!r}") from exc
-    if amount < 0:
-        raise ValueError(f"PP9: {label} no puede ser negativo: {amount}")
-    if max_value is not None and amount > max_value:
-        raise ValueError(
-            f"PP9: {label} excede el máximo permitido ({max_value}): {amount}"
-        )
-    scaled = int(amount * (10**decimals))
-    if scaled >= 10**width:
-        raise ValueError(f"PP9: {label} no cabe en {width} dígitos: {amount}")
-    return f"{scaled:0{width}d}"
+    return fixed_digits(
+        value,
+        width=width,
+        decimals=decimals,
+        label=label,
+        brand="PP9",
+        max_value=max_value,
+    )
 
 
 def _money_10(value: Any, *, label: str = "precio") -> str:

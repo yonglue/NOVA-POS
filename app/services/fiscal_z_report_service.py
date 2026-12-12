@@ -32,6 +32,7 @@ from app.fiscal.constants import (
 )
 from app.fiscal.models import FiscalDocument, FiscalTerminal, FiscalZReport
 from app.services.tax_book_service import TaxBookError
+from app.services.money import parse_decimal_amount
 from app.utils.timezone import VENEZUELA_TZ
 
 Z_STATUS_CLOSED = "CLOSED"
@@ -163,57 +164,13 @@ def _now_ve() -> datetime:
 
 def _money(value: Any, *, field_name: str = "monto") -> Decimal:
     """解析 Bs 金额，兼容 1.234,56 / 1,234.56 / 1 234,56。"""
-    if value is None or value == "":
-        return ZERO
-    if isinstance(value, Decimal):
-        return value.quantize(CENT, rounding=ROUND_HALF_UP)
-    if isinstance(value, (int, float)):
-        return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
-
-    raw = str(value).strip().replace("\u00a0", " ")
-    if raw.lower() in {"-", "—", "n/a", "na", "null", "none"}:
-        return ZERO
-
-    negative = raw.startswith("(") and raw.endswith(")")
-    if negative:
-        raw = raw[1:-1]
-    raw = re.sub(r"[^\d,.\-+]", "", raw)
-    if raw in {"", "-", "+", ".", ","}:
-        return ZERO
-
-    if "," in raw and "." in raw:
-        if raw.rfind(",") > raw.rfind("."):
-            raw = raw.replace(".", "").replace(",", ".")
-        else:
-            raw = raw.replace(",", "")
-    elif "," in raw:
-        parts = raw.split(",")
-        if len(parts) == 2 and 0 < len(parts[1]) <= 2:
-            raw = raw.replace(",", ".")
-        else:
-            raw = raw.replace(",", "")
-    elif raw.count(".") == 1:
-        left, right = raw.split(".", 1)
-        # 1.234 视为千分位；1.23 视为小数。金额列固定两位。
-        if len(right) == 3 and 1 <= len(left) <= 3 and left.isdigit():
-            raw = left + right
-    elif raw.count(".") > 1:
-        parts = raw.split(".")
-        if all(len(part) == 3 for part in parts[1:]):
-            raw = "".join(parts)
-        else:
-            raw = "".join(parts[:-1]) + "." + parts[-1]
-
     try:
-        result = Decimal(raw)
-    except InvalidOperation as exc:
+        return parse_decimal_amount(value, default=ZERO)
+    except ValueError as exc:
         raise ZReportError(
             "Z_AMOUNT_INVALID",
             f"{field_name} no es un monto válido: {value!r}.",
         ) from exc
-    if negative:
-        result = -result
-    return result.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def _integer(value: Any, *, field_name: str) -> int:

@@ -6,7 +6,18 @@ import pytest
 
 from app.fiscal.drivers.base import FiscalNotImplementedError, FiscalProtocolError
 from app.fiscal.drivers.frame import ENQ, ETX, STX, build_frame, lrc, parse_frame, read_frame
-from app.fiscal.drivers.hka80 import HKA80_SERIAL_DEFAULTS, Hka80Codec, Hka80Driver
+from app.fiscal.drivers.hka80 import (
+    HKA80_SERIAL_DEFAULTS,
+    Hka80Codec,
+    Hka80Driver,
+    _fixed_digits as hka80_fixed_digits,
+)
+from app.fiscal.drivers.pp9 import (
+    PP9_SERIAL_DEFAULTS,
+    Pp9Codec,
+    Pp9Driver,
+    _fixed_digits as pp9_fixed_digits,
+)
 from app.fiscal.drivers.registry import (
     UnknownDriverError,
     get_driver_capabilities,
@@ -68,6 +79,37 @@ def test_frame_rejects_bad_lrc():
     frame[-1] ^= 0xFF
     with pytest.raises(FiscalProtocolError, match="LRC"):
         parse_frame(bytes(frame))
+
+
+@pytest.mark.parametrize(
+    ("codec_name", "fixed_digits"),
+    [
+        ("PP9", pp9_fixed_digits),
+        ("HKA80", hka80_fixed_digits),
+    ],
+)
+def test_fixed_digits_golden_values(codec_name, fixed_digits):
+    assert fixed_digits("1.005", width=10, decimals=2, label="precio") == "0000000101"
+    assert fixed_digits("1.250", width=8, decimals=3, label="cantidad") == "00001250"
+    assert fixed_digits("0", width=12, decimals=2, label="monto") == "000000000000"
+
+
+@pytest.mark.parametrize(
+    ("codec_name", "fixed_digits"),
+    [
+        ("PP9", pp9_fixed_digits),
+        ("HKA80", hka80_fixed_digits),
+    ],
+)
+def test_fixed_digits_reject_negative_nonfinite_and_overflow(codec_name, fixed_digits):
+    with pytest.raises(ValueError, match=f"{codec_name}.*negativo"):
+        fixed_digits("-0.01", width=10, decimals=2, label="precio")
+
+    with pytest.raises(ValueError, match=f"{codec_name}.*inválido"):
+        fixed_digits("NaN", width=10, decimals=2, label="precio")
+
+    with pytest.raises(ValueError, match=f"{codec_name}.*dígitos"):
+        fixed_digits("999999999", width=10, decimals=2, label="precio")
 
 
 def test_hka80_status_request_is_enq():

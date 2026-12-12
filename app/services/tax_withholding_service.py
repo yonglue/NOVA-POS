@@ -25,6 +25,7 @@ from sqlmodel import Session, select
 
 from app.fiscal.models import TaxWithholdingRecord
 from app.services.tax_book_service import TaxBookError, is_valid_rif
+from app.services.money import parse_decimal_amount
 
 DIRECTION_SALES = "SALES"
 DIRECTION_PURCHASES = "PURCHASES"
@@ -281,52 +282,13 @@ def _date(value: Any, *, field_name: str, required: bool = True) -> Optional[dat
 
 
 def _money(value: Any, *, field_name: str) -> Optional[Decimal]:
-    if value is None or _text(value) == "":
-        return None
-    if isinstance(value, Decimal):
-        return value.quantize(CENT, rounding=ROUND_HALF_UP)
-    if isinstance(value, (int, float)):
-        return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
-    raw = _text(value).replace("\u00a0", " ")
-    if raw.lower() in {"-", "—", "n/a", "na", "null", "none"}:
-        return None
-    negative = raw.startswith("(") and raw.endswith(")")
-    if negative:
-        raw = raw[1:-1]
-    raw = re.sub(r"[^\d,.\-+]", "", raw)
-    if raw in {"", "-", "+", ".", ","}:
-        return None
-    if "," in raw and "." in raw:
-        if raw.rfind(",") > raw.rfind("."):
-            raw = raw.replace(".", "").replace(",", ".")
-        else:
-            raw = raw.replace(",", "")
-    elif "," in raw:
-        parts = raw.split(",")
-        if len(parts) == 2 and 0 < len(parts[1]) <= 2:
-            raw = raw.replace(",", ".")
-        else:
-            raw = raw.replace(",", "")
-    elif raw.count(".") == 1:
-        left, right = raw.split(".", 1)
-        if len(right) == 3 and 1 <= len(left) <= 3 and left.isdigit():
-            raw = left + right
-    elif raw.count(".") > 1:
-        parts = raw.split(".")
-        if all(len(part) == 3 for part in parts[1:]):
-            raw = "".join(parts)
-        else:
-            raw = "".join(parts[:-1]) + "." + parts[-1]
     try:
-        result = Decimal(raw)
-    except InvalidOperation as exc:
+        return parse_decimal_amount(value, default=None)
+    except ValueError as exc:
         raise WithholdingError(
             "WITHHOLDING_AMOUNT_INVALID",
             f"{field_name} no es un monto válido: {value!r}.",
         ) from exc
-    if negative:
-        result = -result
-    return result.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def _percent(value: Any) -> Optional[Decimal]:
