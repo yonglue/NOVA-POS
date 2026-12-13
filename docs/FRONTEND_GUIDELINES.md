@@ -85,7 +85,7 @@
 
 ### 3.3 配置型页签统一两栏
 
-`Sistema` 下 `Empresa / Tasas / Respaldos / Terminal fiscal / Impresora / Seguridad / Sistema` 统一左操作、右快速指南：外层 `grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]`，左栏配置卡，右栏说明卡。`Usuarios` 沿用 3.2 的左列表 + 右详情，不再套第二层指南。新增配置页签按此结构落地。
+`Sistema` 下的配置型页签统一左操作、右快速指南：`Empresa` / `Tasas BCV` / `Respaldos` / `Exportación` / `Dispositivos` / `Terminal Fiscal` / `Impresora` / `Seguridad` / `Versión`，外层 `grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]`，左栏配置卡，右栏说明卡。`Usuarios` 沿用 3.2 的左列表 + 右详情，不再套第二层指南。页签顺序与可见性以 `BackupView.vue` 的 `tabs` 计算属性为准；新增配置页签按此结构落地。
 
 ## 4. 日期与金额
 
@@ -162,8 +162,9 @@
 - 新商品：`PartEditForm.vue` 允许填写初始库存，提交后生成 `IN` 流水（`Se registra como carga inicial (IN).`）
 - 编辑商品：库存只读，调整走“库存变动”/盘点，不直接改 `Product.stock`
 - 负库存、负价格、低于成本价都必须由后端拒绝；前端只做提示
-- 收款四渠道：`cardPos`、`pagoMovil`、`cashBs`、`cashUsd`
-- 渠道字符串（`payment_method` 与 `splits[].method`）只有一套规范值：`CASH_USD` / `CASH_BS` / `PAGO_MOVIL` / `CARD_POS` / `TRANSFER_BS` / `ZELLE`；单笔与混合支付必须同源，经 `ClientRepayModal` 的 `normalizeChannel()` 出站。币种由 `currency` 字段表达，不靠 method 后缀区分
+- POS 收款面板五个渠道：`cardPos`、`biopago`、`pagoMovil`、`cashBs`、`cashUsd`；与 `useShiftCount.js` 的 `SHIFT_CHANNELS` 同序，关账点钞也按这五个
+- 客户回款弹窗 `ClientRepayModal` 七个渠道：上面五个 + `TRANSFER_BS`、`ZELLE`；后端 `payment_splits` 另接受 `USDT`（共八键）
+- 渠道字符串（`payment_method` 与 `splits[].method`）只有一套规范值：`CASH_USD` / `CASH_BS` / `PAGO_MOVIL` / `CARD_POS` / `BIOPAGO` / `TRANSFER_BS` / `ZELLE` / `USDT`；单笔与混合支付必须同源，经 `ClientRepayModal` 的 `normalizeChannel()` 出站。币种由 `currency` 字段表达，不靠 method 后缀区分
 - 金额变化默认把整单写入 `cardPos`，用户可再拆分
 - 赊账必须有客户；额度/到期日由后端校验和计算
 

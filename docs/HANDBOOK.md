@@ -76,7 +76,7 @@ if claimed.rowcount == 0:
 
 ### 3. `seed` 的 profile 名字会骗人
 
-`python -m scripts.db_data seed --profile standard` 默认是 45 万销售 / 3.2 万采购 / 600 SKU / 6 万客户；`huge` 是 3 万销售 / 2.2 万采购 / 1200 SKU / 4.5 万客户。做 UI/接口 smoke 不要直接跑默认规模，显式覆盖：
+`standard` 现在是 `demo` 的别名：约 4,500 销售 / 150 采购 / 600 SKU / 80 客户；`huge` 是 30,000 销售 / 600 采购 / 1,200 SKU / 200 客户；`small` 是 120 / 30 / 60 / 60。旧文档里的“45 万销售 / 6 万客户”规模已废弃，不要按那个估时间。做 UI/接口 smoke 直接覆盖显式参数：
 
 ```bash
 .venv/bin/python -m scripts.db_data seed \
@@ -157,7 +157,7 @@ FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
 子路由**不得** `from app.routers.payroll import ...` 之类的回导——那是循环导入。
 需要两边共用的纯函数放 `app/services/*_format.py`，别复制第二份。
 
-## 踩坑总表（26 条）
+## 踩坑总表（27 条）
 
 ### A. 通用 12 条
 
@@ -239,4 +239,4 @@ FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
 2. 只在 head 后追加
 3. `alembic check` 必须干净
 4. 方言兼容用 `sa.inspect` 先探针
-5. 当前 HEAD `f9e8d7c6b5a4`（106 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`
+5. 当前 HEAD `e1d2c3b4a596`（107 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`

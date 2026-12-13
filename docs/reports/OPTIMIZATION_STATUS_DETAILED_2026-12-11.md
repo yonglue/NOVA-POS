@@ -11,8 +11,8 @@
   Z 报表导入预览、客户回款分层、供应商付款规则出路由、商品导入解析下沉。
 - 代码层候选已全部收口（i18n 词条去重、seed 金额规则收敛均已完成）。
 - 仅剩：PP9/HKA80 驱动合并与**真机验收**（只能现场做）。
-- PostgreSQL 真实库 E2E：**1461 passed / 3 skipped**（`PHASE46_POSTGRES_E2E_2026-12-12.md`）。
-- 最新全量：**后端 1453 passed / 11 skipped**；前端单元 **43 passed**；Playwright **121 + 18 + 4 = 143 passed**；
+- PostgreSQL 真实库 E2E：**1465 passed / 3 skipped**（2026-12-13 最终复核；PHASE46 当时为 1461/3）。
+- 最新全量：**后端 1457 passed / 11 skipped**；前端单元 **43 passed**；Playwright **121 + 18 + 4 = 143 passed**；
   前端构建通过（见 `ACCEPTANCE_2026-12-12_MORNING.md`）。
 - 原先唯一失败（只读守卫路由 114 vs 110）已按根因修复：FastAPI 0.143 的
   `_IncludedRouter` 让拆到子路由的接口退出权限矩阵；同时发现并修复了云端镜像整段丢路由的问题。
@@ -63,7 +63,7 @@
 - `app/services/purchase_receive.py` 不提交回归
 - `app/services/client_repayment.py` 不提交回归
 - `EXPLICIT_COMMIT_SERVICE_FUNCTIONS` 提交入口 allowlist
-- [ARCHITECTURE.md](/Users/elias/tos-erp/docs/ARCHITECTURE.md) 补充提交边界
+- [ARCHITECTURE.md](/Users/elias/NOVA-POS/docs/ARCHITECTURE.md) 补充提交边界
 
 验证：
 
@@ -146,7 +146,7 @@
   - `accounting_tax_books.py`
   - `accounting_withholdings.py`
   - `accounting_z_reports.py`
-- 主 [accounting.py](/Users/elias/tos-erp/app/routers/accounting.py) 已收敛为装配器
+- 主 [accounting.py](/Users/elias/NOVA-POS/app/routers/accounting.py) 已收敛为装配器
 - Z、代扣、税务账本旧 URL 保留
 
 验证：
@@ -179,7 +179,7 @@
 - `frontend/src/components/payroll/PayslipHistoryModal.vue`
 - `frontend/src/components/payroll/PayrollPaymentModal.vue`
 - `frontend/src/components/payroll/PayrollPaymentHistoryModal.vue`
-- [PayrollView.vue](/Users/elias/tos-erp/frontend/src/components/PayrollView.vue) 从中移除对应弹窗模板
+- [PayrollView.vue](/Users/elias/NOVA-POS/frontend/src/components/PayrollView.vue) 从中移除对应弹窗模板
 
 验证：
 
@@ -195,7 +195,7 @@
 
 - `frontend/src/components/pos/PosReceiptPreviewModal.vue`
 - `frontend/src/components/pos/PosRefundApprovalModal.vue`
-- [PosView.vue](/Users/elias/tos-erp/frontend/src/components/PosView.vue) 已移除对应模板，保留提交逻辑
+- [PosView.vue](/Users/elias/NOVA-POS/frontend/src/components/PosView.vue) 已移除对应模板，保留提交逻辑
 
 验证：
 
@@ -274,20 +274,20 @@
 
 已完成：
 
-- 工资条 / 周期 PDF → [payroll_payslips.py](/Users/elias/tos-erp/app/routers/payroll_payslips.py)
-- 档案 + 参数 + 概念 → [payroll_master_data.py](/Users/elias/tos-erp/app/routers/payroll_master_data.py)
+- 工资条 / 周期 PDF → [payroll_payslips.py](/Users/elias/NOVA-POS/app/routers/payroll_payslips.py)
+- 档案 + 参数 + 概念 → [payroll_master_data.py](/Users/elias/NOVA-POS/app/routers/payroll_master_data.py)
   （9 个端点，URL 与权限码不变）
-- 期间 + 明细 + 审批/重开 → [payroll_periods.py](/Users/elias/tos-erp/app/routers/payroll_periods.py)
-  （5 个端点；共享逻辑下沉 [services/payroll_periods.py](/Users/elias/tos-erp/app/services/payroll_periods.py)）
-- 付款 + 逆转 → [payroll_payments.py](/Users/elias/tos-erp/app/routers/payroll_payments.py)（2 个端点）
+- 期间 + 明细 + 审批/重开 → [payroll_periods.py](/Users/elias/NOVA-POS/app/routers/payroll_periods.py)
+  （5 个端点；共享逻辑下沉 [services/payroll_periods.py](/Users/elias/NOVA-POS/app/services/payroll_periods.py)）
+- 付款 + 逆转 → [payroll_payments.py](/Users/elias/NOVA-POS/app/routers/payroll_payments.py)（2 个端点）
 - 成本列表并入期间域（读模型与过账写入同模块）
-- 汇总 CSV、bank-exports 列表与 `bank-txt` → [payroll_exports.py](/Users/elias/tos-erp/app/routers/payroll_exports.py)
+- 汇总 CSV、bank-exports 列表与 `bank-txt` → [payroll_exports.py](/Users/elias/NOVA-POS/app/routers/payroll_exports.py)
   （`bank-txt` 为 GET 但写留痕，已补“两次导出两条留痕 / 400 不留痕”回归）
-- 福利 → [payroll_benefits.py](/Users/elias/tos-erp/app/routers/payroll_benefits.py)（3 个端点）
-- 离职结算 → [payroll_settlements.py](/Users/elias/tos-erp/app/routers/payroll_settlements.py)（8 个端点）
+- 福利 → [payroll_benefits.py](/Users/elias/NOVA-POS/app/routers/payroll_benefits.py)（3 个端点）
+- 离职结算 → [payroll_settlements.py](/Users/elias/NOVA-POS/app/routers/payroll_settlements.py)（8 个端点）
 - 主路由 2833 → 276 行（只剩预支 + 装配）；拆分前后逐条比对，114 条只读守卫路由完全一致
 
-- 预支 → [payroll_advances.py](/Users/elias/tos-erp/app/routers/payroll_advances.py)（3 个端点）
+- 预支 → [payroll_advances.py](/Users/elias/NOVA-POS/app/routers/payroll_advances.py)（3 个端点）
 - 主路由 2833 → **38 行**，只做装配；每一步逐条比对，114 条只读守卫全程不变
 
 工资域拆分已完成并整体验收：后端 1404 passed，三套 Playwright 合计 143 passed。
@@ -302,8 +302,8 @@
 
 剩余：
 
-- [pos.py](/Users/elias/tos-erp/app/routers/pos.py)约2896行
-- [pos_checkout.py](/Users/elias/tos-erp/app/services/pos_checkout.py)约1035行
+- [pos.py](/Users/elias/NOVA-POS/app/routers/pos.py)约2896行
+- [pos_checkout.py](/Users/elias/NOVA-POS/app/services/pos_checkout.py)约1035行
 - 收银、挂单、退款、收款、班次、打印等仍集中
 
 建议拆分：
@@ -326,10 +326,10 @@
 
 剩余当前行数：
 
-- [PosView.vue](/Users/elias/tos-erp/frontend/src/components/PosView.vue)：约3728行
-- [PayrollView.vue](/Users/elias/tos-erp/frontend/src/components/PayrollView.vue)：约1426行
-- [ProcurementCenterView.vue](/Users/elias/tos-erp/frontend/src/components/ProcurementCenterView.vue)：约2144行
-- [ReportsView.vue](/Users/elias/tos-erp/frontend/src/components/ReportsView.vue)：约1416行
+- [PosView.vue](/Users/elias/NOVA-POS/frontend/src/components/PosView.vue)：约3728行
+- [PayrollView.vue](/Users/elias/NOVA-POS/frontend/src/components/PayrollView.vue)：约1426行
+- [ProcurementCenterView.vue](/Users/elias/NOVA-POS/frontend/src/components/ProcurementCenterView.vue)：约2144行
+- [ReportsView.vue](/Users/elias/NOVA-POS/frontend/src/components/ReportsView.vue)：约1416行
 
 建议拆分：
 
@@ -448,7 +448,7 @@
 
 - 代码层的结构性优化已经收尾：工资与收银两个最大路由域完全拆分，
   会计/报表/导入/回款/采购的规则层全部下沉，权限矩阵与镜像路由的漏洞已修。
-- 全量后端 1444 passed、前端单元 43 passed、三套 Playwright 143 passed，均在最终代码上重跑。
+- 全量后端 1457 passed、前端单元 43 passed、三套 Playwright 143 passed，均在最终代码上重跑（2026-12-13 复核）。
 - 原审计候选表里的**代码层项目已全部完成**：
   `fiscal.py`（1842→42）、`parts.py`（1244→141）、i18n 词条去重、seed 金额收敛、
   PostgreSQL 真实库 E2E 均已完成。

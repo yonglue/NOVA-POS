@@ -1,15 +1,34 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-10
+最后核对：2026-12-13
 
 ## 当前版本
 - 后端 `4.12.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json`、`sw.js` 与 Windows 安装器版本均为 `4.12.4`；`manifest.json` 无 `version` 字段，PWA 缓存版本以 `sw.js` 的 `CACHE_VERSION` 为准
 - `BUILD_DATE` 为 `2026-12-10`；4.12.4 安装包待构建验收
-- Alembic HEAD `f9e8d7c6b5a4`，共 106 个迁移
+- Alembic HEAD `e1d2c3b4a596`，共 107 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-13 · 去汽配化收口（PHASE54–58）与仓库改名
+
+- **A 用户可见文案**：词条与表头去掉 OEM，统一为 `Código` / `编码`；`Código/OEM`、`Buscar OEM...` 等旧 key 仅保留翻译映射。
+- **B API 兼容**：入参同时接受 `code` 与 `oem`，响应同时返回 `code` / `oem`；`/api/products` 成为正式路径，`/api/parts` 由中间件保留为别名（路由表不变）。
+- **C 数据库**：新增迁移 `e1d2c3b4a596`，`products.oem` 改名 `code`，索引同步改名；旧库可升级/降级。迁移总数 106 → **107**。
+- **D 命名约定**：`Product.oem` 属性、`part_oem` 审计列、`taller_price`、`/api/parts`、授权密钥 `TOS-ERP-*` 与 SW 旧缓存前缀有意保留，已写入 `ARCHITECTURE.md`。
+- **E 仓库/目录**：GitHub `yonglue/TOS-ERP` → `yonglue/NOVA-POS`（旧地址重定向）；本地 `/Users/elias/tos-erp` → `/Users/elias/NOVA-POS`，`.venv` 按 Python 3.12.12 重建。
+- **F 插件码**：`auto_parts` → `products`，插件码不落库，无迁移。
+- **验收**：SQLite `1457 passed / 11 skipped`；PostgreSQL `1465 passed / 3 skipped`；前端 43 passed；Playwright 121 + 18 + 4。详见 `reports/HANDOFF_2026-12-12.md` §4.1 与 PHASE54–58。
+
+### 2026-12-12 · 4.12.4 重构收口（PHASE22–53）
+
+- **路由拆分**：工资 2833 → 38 行（8 子路由 + 1 service）、收银 2896 → 57 行（6 子路由）、税控 1842 → 42 行（3 子路由）、商品 1244 → 141 行（CRUD/期初/调价/标签/建议）。
+- **规则下沉**：下单算钱纯函数化；Z 报表导入 `plan/apply + dry_run`；客户回款 `plan/apply`；供应商付款规则出路由；商品导入解析下沉。
+- **权限与镜像**：修复 FastAPI 0.143 `_IncludedRouter` 导致子路由退出权限矩阵；修复云端镜像整段丢路由（会计 API 曾 404）。只读守卫 114 条不变。
+- **前端**：9 个列表页分页统一到 `usePagedList`；i18n 清理 68 重复 key / 73 冗余定义 / 3 中文死键；报表列守卫与 PDF 导出一致性守卫。
+- **seed**：金额舍入收敛到 `scripts/seed_money.py`。
+- **验收**：PostgreSQL 真实库全量通过（PHASE46）；验收矩阵见 `reports/ACCEPTANCE_2026-12-12_MORNING.md`。
 
 ### 2026-12-11 · 4.12.4 云端只读镜像（代码完成，待部署）
 

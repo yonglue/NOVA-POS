@@ -1,14 +1,14 @@
 # NOVA POS — Manual del usuario
 
-**Versión 4.12.2 · Edición 2026-12-07** · Sistema de punto de venta e inventario para comercios en Venezuela
+**Versión 4.12.4 · Edición 2026-12-13** · Sistema de punto de venta e inventario para comercios en Venezuela
 
-**NOVA POS — 用户手册** · 4.12.2 版 · 2026-12-07 · 委内瑞拉零售与库存管理系统
+**NOVA POS — 用户手册** · 4.12.4 版 · 2026-12-13 · 委内瑞拉零售与库存管理系统
 
 > Esta guía está pensada para el personal de la tienda. Cada sección trae primero el texto en español para el usuario final y después un bloque **中文对照** para el proveedor.
 > 本手册给门店一线使用；每节先西语，后接中文对照，方便交付方培训。
 
-> **Novedades de esta edición / 本版更新：** el `Resumen` muestra solo el día de hoy; la caja debe abrirse antes de vender; las diferencias de cierre y las devoluciones requieren una autorización real; se documentan los cinco canales de pago y la facturación fiscal opcional.
-> 本版补充：总览只看今日、先开班再销售、关班差异与退货必须真实授权、五种收款渠道，以及可选的税控开票流程。
+> **Novedades de esta edición / 本版更新：** el `Resumen` muestra solo el día de hoy; la caja debe abrirse antes de vender; las diferencias de cierre y las devoluciones requieren una autorización real; se documentan los cinco canales de pago; el inventario queda en seis pestañas; y el cierre diario (ACTA del día) está en `Cierre de Caja → Cierre del día`.
+> 本版补充：总览只看今日、先开班再销售、关班差异与退货必须真实授权、五个收款渠道、库存六个页签，以及 `Cierre de Caja → Cierre del día` 的全天汇总 ACTA。
 
 ---
 
@@ -152,7 +152,7 @@ Si hay una caja abierta de un día anterior, el sistema bloquea la venta de hoy:
 
 1. Entre a `Facturación` si el modo fiscal está apagado, o a `Presupuestos` si el modo fiscal está encendido. La pantalla de venta se titula `Detal`.
 2. Confirme que su caja está abierta (sección 8.1). Si no hay caja abierta, el sistema bloquea el cobro.
-3. Escanee el código OEM o escriba código, nombre o referencia del producto.
+3. Escanee el código de barras o escriba código, nombre o referencia del producto.
 4. Pulse el producto en la lista para agregarlo al carrito.
 5. Ajuste cantidad, precio o descuento directamente en la línea del carrito.
 6. Pulse **«Cobrar»** para abrir el panel de pago.
@@ -282,7 +282,7 @@ Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame a
 
 ## 5. Inventario / 商品与库存
 
-Ocho pestañas: `Productos`, `Existencias`, `Ajustes de Cantidad`, `Ajustes de Precios`, `Categoría`, `Unidades`, `Movimientos`, `Historial`.
+Seis pestañas por defecto: `Productos`, `Cargar y descargar`, `Conteo físico`, `Ajustes de Precios`, `Movimientos`, `Configuración`. Las antiguas `Existencias`, `Ajustes de Cantidad`, `Categoría` y `Unidades` se integraron: la existencia se ve en `Productos`, el ajuste se hace en `Conteo físico`, y categorías/unidades están en `Configuración`. Si el build habilita el historial antiguo, aparece una séptima pestaña `Movimientos de inventario`.
 
 ### 5.1 Producto nuevo
 
@@ -308,10 +308,10 @@ Después de guardar puede imprimir la etiqueta del producto. Si va a importar pr
 
 ### 5.2 Cargar y descargar
 
-En `Cargar y descargar` pulse **«Registrar Movimiento»**:
+En `Cargar y descargar` elija `Por lote` (varias líneas: `Confirmar entrada` / `Confirmar salida`) o `Individual` (**«Registrar Movimiento»** para una sola línea):
 
 - Elija entrada o salida
-- Busque o escanee productos (varias líneas a la vez)
+- Busque o escanee productos
 - Indique cantidad, unidad, costo y motivo
 - Al confirmar se genera un lote y se actualizan existencia y kardex
 
@@ -319,12 +319,12 @@ Una salida **no puede superar la existencia actual**: el sistema la bloquea.
 
 ### 中文对照
 
-- `Cargar y descargar` → `Registrar Movimiento`，可多行，填数量/单位/单价/原因，提交生成批次号，库存和流水同时更新。
+- `Cargar y descargar` 分 `Por lote`（批量，按钮 `Confirmar entrada` / `Confirmar salida`）和 `Individual`（单笔，按钮 `Registrar Movimiento`），提交后生成批次号，库存和流水同时更新。
 - 出库超过现有库存会被直接拦截。
 
 ### 5.3 Toma física
 
-En `Ajustes de Cantidad`:
+En `Conteo físico`:
 
 1. Escanee o escriba el código.
 2. Escriba la **cantidad real**.
@@ -508,13 +508,13 @@ En el detalle del cliente puede descargar el estado de cuenta y enviarlo por Wha
 1. Entre a `Cierre de Caja` → `Historial`.
 2. Filtre por fecha, estado, operador o texto.
 3. Abra una fila para ver el detalle, descargar el PDF del cierre y abrir la auditoría del turno.
-4. Cada turno conserva su propia Z / ACTA, aunque el mismo día tenga varios turnos. En esta pantalla **no hay un botón separado de ACTA diaria**; si necesita un consolidado del día, expórtelo desde `Reportes` o consulte al proveedor.
+4. Cada turno conserva su propia Z / ACTA, aunque el mismo día tenga varios turnos. El consolidado del día se genera en `Cierre de Caja` → `Cierre del día` (solo `shift:manage`): la pestaña muestra el día en curso y el botón **«Generar ACTA del día»** se habilita cuando no queda ninguna caja abierta.
 
 ### 中文对照
 
 - `Cierre de Caja` → `Historial`，可按日期、状态、收银员或关键字筛选。
 - 点开一行看明细、下载关班 PDF、打开班次审计。
-- 一天多个班次时，每个班次保留自己的 Z / ACTA；当前界面**没有单独的“日结 ACTA”按钮**，需要全天汇总就从 `Reportes` 导出或找交付方。
+- 一天多个班次时，每个班次保留自己的 Z / ACTA；全天汇总到 `Cierre de Caja` → `Cierre del día` 页签生成（仅 `shift:manage` 可见）：页签固定显示当天，所有班次关完后 **`Generar ACTA del día`** 才可用。
 - 历史班次只读，不能改数；发现差异先看审计，再按流程处理。
 
 ### 8.4 Supervisión / 管理员代管
@@ -536,7 +536,9 @@ La caja sigue perteneciendo al cajero; el administrador queda registrado como qu
 
 ## 9. Reportes / 报表
 
-Pestañas principales: `Resumen`, `Ventas`, `Libro de Ventas`, `Libro de Compras`, `Resumen IVA`, `Compras`, `Cartera`.
+Cuatro pestañas principales: `Resumen`, `Ventas`, `Compras`, `Cartera`.
+
+Los libros fiscales (`Libro de Ventas` / `Libro de Compras`) y el `Resumen de IVA` están en el módulo **`Contabilidad`** (requiere `accounting:view`): configure la `Identidad fiscal`, elija el período, pulse `Generar libro`, revise el `Resumen de IVA` y luego `Bloquear` / `Exportar`. Las `Retenciones de IVA` también están allí.
 
 Para cualquier reporte:
 
@@ -548,7 +550,8 @@ Para cualquier reporte:
 
 ### 中文对照
 
-- 七个一级页签：汇总 / 销售 / 销售台账 / 采购台账 / IVA 汇总 / 采购 / 往来账（应收 + 应付）。
+- 四个一级页签：汇总 / 销售 / 采购 / 往来账（应收 + 应付）。
+- 税务台账（销售台账 / 采购台账）和 IVA 汇总在独立模块 **`Contabilidad`**（需 `accounting:view`）：配税号身份 → 选期间 → `Generar libro` → 核对 `Resumen de IVA` → `Bloquear` / `Exportar`；IVA 预扣也在那里。
 - 通用操作：选子报表 → 选日期 → 刷新 → 导出当前或批量导出；支持 Excel / CSV / PDF，导出前可选文件语言。
 
 ### 9.1 Libro de Ventas
@@ -638,7 +641,9 @@ Recomendación: al cajero **no** dé permisos de costos, ganancias ni gestión d
 | `Usuarios` | Cuentas, roles y permisos |
 | `Respaldos` | Respaldo inmediato, descarga, restauración y limpieza |
 | `Exportación` | Exportar productos y clientes a CSV |
-| `Hardware` | Información del equipo, estado del agente de impresión y descarga del icono para otras cajas |
+| `Dispositivos` | Terminales POS registradas, vinculación, cambio de equipo y equipos pendientes de reclamar (requiere `settings:manage`) |
+| `Terminal Fiscal` | Modelo, puerto y modo de la máquina fiscal, prueba de conexión y estado (requiere `settings:manage`) |
+| `Impresora` | Diagnóstico del agente: conexión, colas de 80 mm y A4, autoprueba |
 | `Seguridad` | Cambiar la contraseña propia |
 | `Versión` | Versión instalada, fecha de compilación y búsqueda de actualizaciones |
 
@@ -793,7 +798,7 @@ Sirve para consultar existencias, escanear y recibir mercancía, ver pedidos y c
 
 **El cliente no puede comprar a crédito.** Falta `Plazo` o se agotó el `Límite de Crédito`.
 
-**La existencia no coincide.** Haga una toma física en `Ajustes de Cantidad` con motivo; no edite la base de datos.
+**La existencia no coincide.** Haga una toma física en `Conteo físico` con motivo; no edite la base de datos.
 
 **No veo costos, ganancias o finanzas.** Su cuenta no tiene esos permisos; pídalos al administrador.
 

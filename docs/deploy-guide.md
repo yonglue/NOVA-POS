@@ -1,6 +1,6 @@
 # NOVA POS — Windows 打包与装机指南
 
-最后更新：2026-11-29
+最后更新：2026-12-13
 
 ## 0. 先明确
 - **Windows 安装包必须在 Windows 机器上构建**。PyInstaller 不支持从 macOS 交叉编译 Windows exe。
@@ -342,7 +342,9 @@ powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
 
 全部通过时输出 `OK: upgrade conserva datos...`；否则列出具体失败项。
 
-4.12.2 覆盖升级额外注意：
+4.12.2 起的覆盖升级额外注意：
+
+- 4.12.4 会执行迁移 `e1d2c3b4a596`（`products.oem` → `code`，索引改名）。升级后先抽查商品编码、条码搜索、价签打印和挂单取回，再开始收款。
 
 - 安装器会重写 `.env`，并轮换 `tos_erp` 数据库密码、JWT、`TK_MASTER_PIN`；同时生成新的 `superadmin` 随机密码写入 `.env`/`superadmin.txt`，但不会覆盖库中已存在 `superadmin` 的密码。旧登录 token 失效，客户端需要重新登录。
 - 业务数据库、`license.json`、`.backup_key`、`logs`、`backups`、`uploads` 和管理员账号保留；旧 `.env`/License/`.backup_key` 备份到 `pre-upgrade-*`。
@@ -433,7 +435,7 @@ netstat -ano | findstr :8000
 ### 备份任务没跑
 任务计划程序里手动运行 `NovaPOS-Backup`，查看 `C:\NovaPOS\logs\backup.log`。
 
-## 8. 多电脑接入（同店多收银台）
+## 9. 多电脑接入（同店多收银台）
 
 主机是唯一装 NOVA POS 的机器，其他电脑只用浏览器。
 

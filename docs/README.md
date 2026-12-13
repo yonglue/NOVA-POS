@@ -1,6 +1,6 @@
 # 文档中心
 
-最后核对：2026-12-10（4.12.4 发布准备，提交见 `git log -1`）
+最后核对：2026-12-13（去汽配化 C 阶段后，提交见 `git log -1`）
 
 > 当前开发分支：`feat/unify-record-modals`（2026-12-10；以 `git branch --show-current` 为准）。`main` 仅作历史发布基线，不要直接在其上开工。
 
@@ -47,7 +47,7 @@
 | `RELEASE_NOTES_4.12.4.md` | 4.12.4 发布候选：变更、升级备份、已知限制、构建后待补项 |
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
 | `DATA_TOOLS.md` | `scripts/dev` 统一入口、GUI、`clear/seed/fresh`、Profile 规模 |
-| `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像（**待实施**，代码未落地） |
+| `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像（**代码已完成，待部署验证**） |
 | `BACKLOG.md` | Windows 交付后待办与验收口径 |
 | `LOG.md` | 版本与变更流水（只追加，不复改历史） |
 | `NEW_CHAT_PROMPT.md` | 新对话启动提示词 |
@@ -132,7 +132,7 @@
 | `reports/PHASE43_WHOLESALE_PAYMENT_CALC_2026-12-12.md` | 批发单付款口径统一（规则层）报告 |
 | `reports/PHASE44_CLIENT_REPAYMENT_LAYERED_2026-12-12.md` | 客户回款分层（计划/应用）报告 |
 | `reports/PHASE45_SUPPLIER_PAYMENT_RULES_2026-12-12.md` | 供应商付款规则出路由报告 |
-| `reports/ACCEPTANCE_2026-12-12_MORNING.md` | 2026-12-12 上午整体验收（后端 1444 / E2E 143） |
+| `reports/ACCEPTANCE_2026-12-12_MORNING.md` | 2026-12-12 上午整体验收（当时 1444 / E2E 143；最终 1457，见 HANDOFF） |
 | `reports/PHASE46_POSTGRES_E2E_2026-12-12.md` | PostgreSQL 真实库全量 E2E（1452 passed） |
 | `reports/PHASE47_FISCAL_TERMINALS_SPLIT_2026-12-12.md` | 税控终端与代理拆出子路由报告 |
 | `reports/PHASE48_FISCAL_DOCUMENTS_REPORTS_2026-12-12.md` | 税控单据与报表拆分（fiscal 收口）报告 |

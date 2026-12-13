@@ -151,12 +151,12 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ## 数据库迁移
 
-- 单链 **106 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `f9e8d7c6b5a4`
+- 单链 **107 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `e1d2c3b4a596`
 - 历史 revision 不得改名或改编号；只在 head 后追加
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
 - 4.12.0：`d9e0f1a2b3c4` 补 `cash_daily_settlements.created_at` 非空、`cashregistersession.handover_from_id` 外键和两个模型索引；`ab12cd34ef56` 只把旧 `INTERNAL_SALE + PENDING` 孤儿单重置为 `NOT_REQUIRED`，`downgrade` 不回写
-- 4.12.3 / 4.12.4：`a1b2c3d4e5f7` 设备身份、`a6b7c8d9e0f1` 内部编码、`c3a1f7b2d9e4` 计数器、`d5e6f7a8b9c0` 15 个数量字段转 `NUMERIC(14,4)`、`e4f5a6b7c8d9` 初始库存修正、`e8b7c6d5a4f3` 店铺 Logo、`c7d8e9f0a1b2` 代扣凭证外部来源幂等索引、`d8e9f0a1b2c3` 删除商品条码、`f9e8d7c6b5a4` 设备别名/换机恢复（当前 head）
+- 4.12.3 / 4.12.4：`a1b2c3d4e5f7` 设备身份、`a6b7c8d9e0f1` 内部编码、`c3a1f7b2d9e4` 计数器、`d5e6f7a8b9c0` 15 个数量字段转 `NUMERIC(14,4)`、`e4f5a6b7c8d9` 初始库存修正、`e8b7c6d5a4f3` 店铺 Logo、`c7d8e9f0a1b2` 代扣凭证外部来源幂等索引、`d8e9f0a1b2c3` 删除商品条码、`f9e8d7c6b5a4` 设备别名/换机恢复、`e1d2c3b4a596` 去汽配化 C 阶段 `products.oem` → `code`（含索引改名，可升级/降级，当前 head）
 
 ## 授权
 

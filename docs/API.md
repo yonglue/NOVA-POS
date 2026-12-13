@@ -67,7 +67,7 @@
 | POST | `/api/pos/shift-handover` | **已废弃**：有 OPEN 班次时返回 409 |
 | GET | `/api/pos/shift-records` | 旧关账历史；支持日期/状态筛选；`shift:report` 或 `shift:manage` |
 | GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF（含期初、现金流动、授权）；`shift:report` 或 `shift:manage` |
-| GET/POST/DELETE | `/api/held-orders...` | 全店共享挂单池：Detal / Mayor / Facturación 互通；新单记录 `sales_channel` 与 `created_by`，`sale_mode` 参数仅为旧客户端兼容 |
+| GET/POST/DELETE | `/api/held-orders...` | 按 `sale_mode` 隔离挂单池：Detal / Mayor / Facturación 各自独立，取单必须带相同 `sale_mode`；只有旧客户端不传 `sale_mode` 时才回退到“全店可见”的兼容行为。新单记录 `sales_channel` 与 `created_by` |
 
 > 收银员固定自己的钱箱：`pos:checkout` 即可开班、改期初、登记现金流动、查看本人当前班次理论账和关班，并可通过 `/api/pos/shifts/mine` 查看本人历史班次与逐笔流水；不同收银员可同时存在 OPEN 班次，`current` 只返回本人班次。后台 `/api/pos/shifts` 与指定班次汇总可由 `shift:report` 或 `shift:manage` 读取；只有 `shift:manage` 的账号也能独立进入 Caja。关班差异 >0.01 时必须通过 `auth_mode` + `authorization` 输入管理员密码或员工条码，由后端验证并落 `authorized_by`；自由文本 `authorized_by` 不再作为授权凭据，无差异时仅作备注。
 >
@@ -263,7 +263,9 @@
 
 ### 挂单池
 
-`GET/POST /api/held-orders` 的 `items_json` 每行新增快照字段，用于取回时正确还原购物车：
+`GET/POST/DELETE /api/held-orders` 按 `sale_mode` 分池：Detal、Mayor、Facturación 互相看不到对方的挂单；前端每次列表、取单、删除都要带同一个 `sale_mode`。不传 `sale_mode` 只为旧客户端保留“全店可见”，新代码不得依赖。
+
+`items_json` 每行带快照字段，用于取回时正确还原购物车：
 
 - `unit_code`：下单时选的销售单位（`base` = 主单位）
 - `base_quantity`：折算到主单位的数量，取回后库存与改单校验以它为准

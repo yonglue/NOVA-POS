@@ -1,21 +1,21 @@
 # NOVA POS 交付手册（给自己用）
 
-版本 4.12.2 起适用。只记必须做的事，细节查 `docs/deploy-guide.md`。
+适用于 4.12.2 起的交付流程；安装包具体版本以本次构建为准（当前源码为 `4.12.4`）。只记必须做的事，细节查 `docs/deploy-guide.md`。
 
 ## 1. 打包前（Windows 构建机）
 
-1. 拉最新 `main`，确认 `app/__init__.py`、`frontend/package.json` 和 `deploy/NovaPOS.iss` 都是 `4.12.2`。
+1. 拉最新 `main`，确认 `app/__init__.py`、`frontend/package.json` 和 `deploy/NovaPOS.iss` 三处版本号**彼此一致**（当前为 `4.12.4`）；不要照抄下文的 4.12.2。
 2. 先构建前端和 `dist\NovaPOS`，再跑 `deploy\build_setup.bat` 出安装器；只跑 Inno 不会更新后端 exe。
 3. 构建产物至少保留安装器、`SHA256SUMS.txt` 和便携版；打包后**不要**手动改安装目录里的任何文件。
 
-4.12.2 参考产物（tag `v4.12.2` / `5cc1091`，build run `47904956089`）：
+上次实机验证的 4.12.2 参考产物（tag `v4.12.2` / `5cc1091`，build run `47904956089`；4.12.4 产物待构建后替换本节）：
 
 - `NovaPOS_Setup_4.12.2.exe`：正式安装包，注册 `NovaPOS-Backend` 服务；新增打印主机/客户端角色选择与安装后自检。SHA256 `64E57DF8BA90EF58CC980C40AF6F414E34559299BE60580A02D086EE29E41AA2`。
 - `NovaPOS_4.12.2_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务；仍需 PostgreSQL、`.env` 和 License，只用于测试、排障、应急，不作为客户正式部署。SHA256 `8B343A1BD0EF694219C1EE4CD63489568D064036F31D565ACEA09C35AA8246DC`。
 
 ## 2. 全新装机
 
-1. 右键“以管理员身份运行” `NovaPOS_Setup_4.12.2.exe`。
+1. 右键“以管理员身份运行”本次构建出的 `NovaPOS_Setup_<版本>.exe`（4.12.2 基线为 `NovaPOS_Setup_4.12.2.exe`）。
 2. 只输入现有 PostgreSQL 的 `postgres` 超级用户密码；没有 PostgreSQL 时安装器会先静默安装 PostgreSQL 16。
 3. 打印角色（4.12.2 新增）：
    - 这台机器插着 USB 热敏机：保留 `Impresión de tickets`，再勾 `Esta PC tiene la impresora térmica USB (servidor de impresión)`。安装器写 `relayEnabled=true`、探测 `PrinterPOS-80`、放行 TCP 9100。
@@ -28,7 +28,7 @@
 6. 浏览器打开 `http://localhost:8000`，客户在 Setup 页自己填用户名和密码（≥8 位）。
 7. 提醒客户：`superadmin.txt` 要收好，删了找不回；日常不要用 `superadmin`，只在救场时用。
 
-## 3. 覆盖升级（旧版本 → 4.12.2）
+## 3. 覆盖升级（旧版本 → 当前版本）
 
 **可以覆盖安装，但必须双击运行安装器完成替换；只把 `NovaPOS.exe` 或安装包文件复制到客户目录不算升级。**
 
@@ -95,7 +95,7 @@ Get-Service postgresql-x64-16
 $env:PGPASSWORD="<postgres密码>"; & "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -h 127.0.0.1 -c "DROP DATABASE tos_erp WITH (FORCE);"
 ```
 
-看到 `DROP DATABASE` 才算成功。然后重新运行 `NovaPOS_Setup_4.12.2.exe`，安装器会重建库；装完进首次 Setup。
+看到 `DROP DATABASE` 才算成功。然后重新运行本次构建的 `NovaPOS_Setup_<版本>.exe`，安装器会重建库；装完进首次 Setup。
 
 4. 验证空库：
 
