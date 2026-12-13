@@ -33,7 +33,7 @@
 推荐用统一入口启动前后端、打开图形控制台或重置 demo 数据：
 
 ```bash
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 cp .env.example .env          # 首次使用，按实际数据库修改 TK_DATABASE_URL
 ./scripts/dev start           # API 8000 + Vite 5173
 ./scripts/dev status          # 端口 / health / PID
@@ -51,7 +51,7 @@ cp .env.example .env          # 首次使用，按实际数据库修改 TK_DATAB
 手动启动：
 
 ```bash
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -60,7 +60,7 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 ```bash
-cd /Users/elias/tos-erp/frontend
+cd /Users/elias/NOVA-POS/frontend
 npm install
 npm run dev
 ```
@@ -71,16 +71,16 @@ npm run dev
 
 ```bash
 # 后端测试
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 .venv/bin/python -m pytest
 
 # 前端静态自查 + 构建（ui:check 当前有历史 toFixed 告警，非零不代表新问题）
-cd /Users/elias/tos-erp/frontend
+cd /Users/elias/NOVA-POS/frontend
 npm run ui:check
 npm run build
 
 # 数据库状态 / 重置 demo
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 ./scripts/dev status
 .venv/bin/python scripts/dev_data.py status
 ./scripts/dev fresh demo

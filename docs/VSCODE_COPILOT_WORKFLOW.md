@@ -4,7 +4,7 @@
 
 ## 1. 打开工程
 
-1. VS Code 打开 `/Users/elias/tos-erp`（必须打开仓库根目录，不要只打开 `app/` 或 `frontend/`）。
+1. VS Code 打开 `/Users/elias/NOVA-POS`（必须打开仓库根目录，不要只打开 `app/` 或 `frontend/`）。
 2. 信任工作区；确认左下角已登录 GitHub Copilot。
 3. Copilot Chat 里先确认当前是 **Ask（只读）**，不要一上来用 Agent 自动改文件。
 
@@ -68,7 +68,7 @@
 在 VS Code 终端执行：
 
 ```bash
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 .venv/bin/python -m pytest -q
 cd frontend
 npm run build

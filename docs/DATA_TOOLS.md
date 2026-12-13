@@ -22,7 +22,7 @@
 ## 2. 命令总表
 
 ```bash
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 
 ./scripts/dev start          # 检查 PostgreSQL，启动 API 8000 + Vite 5173
 ./scripts/dev stop           # 只停本仓库的 API / Vite

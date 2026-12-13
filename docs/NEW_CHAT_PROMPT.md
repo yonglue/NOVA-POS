@@ -12,7 +12,7 @@
 6. docs/LOG.md 顶部最新条目（最近改了什么、验收到哪一步）
 7. docs/BACKLOG.md（Windows 交付后待办、优先级与验收口径；代码/安装包 4.12.4 候选）
 
-项目位置：/Users/elias/tos-erp
+项目位置：/Users/elias/NOVA-POS
 当前开发分支：feat/unify-record-modals（无 upstream、未推送；本地 main 仅作历史发布基线，落后 172 个提交）
 当前提交：以 git log -1 为准（2026-12-10 文档校准后）
 当前版本：4.12.4（发布候选，安装包待构建；4.12.3 已发布 v4.12.3-build.23 → d77309b）

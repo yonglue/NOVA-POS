@@ -95,7 +95,7 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 
 - `app/routers/accounting_withholdings.py` 承载代扣列表、录入、导入和外部接入。
 - `app/routers/accounting_tax_books.py` 承载税务档案、期间、账本生成/锁版/重出、VAT汇总和导出。
-- 主 [accounting.py](/Users/elias/tos-erp/app/routers/accounting.py) 只负责组合三个子路由。
+- 主 [accounting.py](/Users/elias/NOVA-POS/app/routers/accounting.py) 只负责组合三个子路由。
 
 ### 路由拆分与遍历约束
 
