@@ -145,6 +145,7 @@
 | `reports/PHASE54_DEGENERIC_PHASE_A_LABELS_2026-12-13.md` | 去汽配化 A 阶段：用户可见文案 |
 | `reports/PHASE55_DEGENERIC_PHASE_B_API_2026-12-13.md` | 去汽配化 B 阶段：API 兼容层（code/oem 双写） |
 | `reports/PHASE56_DEGENERIC_PHASE_C_DB_2026-12-13.md` | 去汽配化 C 阶段：数据库列 oem→code |
+| `reports/PHASE57_DEGENERIC_PHASE_D_CONVENTIONS_2026-12-13.md` | 去汽配化 D 阶段：命名约定与遗留项收口 |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）

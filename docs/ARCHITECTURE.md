@@ -46,6 +46,25 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 
 金额一律 `Numeric/Decimal`，不用 `Float`。前端计算中间态用 `toMoney()` 归一，传给后端前截断到 4 位；后端金额累加 / 扣减在 SQL 层 `ROUND(..., 2)`。
 
+### 商品编码命名约定（2026-12 去汽配化）
+
+项目已从汽配专用转向行业通用，商品编码在**数据库、API、界面**三层统一叫 `code`（中文「编码」）：
+
+- 物理列：`products.code`，唯一索引 `uq_product_code_brand`，普通索引 `ix_products_code`。
+- API：响应同时输出 `code` 与历史字段 `oem`（同值）；入参两个 key 都接受（`AliasChoices`）。
+- 导入模板：同时接受 `Código / SKU / OEM` 表头，历史 Excel 不会失效。
+- **Python 属性仍叫 `Product.oem`**：它已映射到物理列 `code`，改名会波及大量测试与序列化，
+  收益低于风险；新代码请优先读写 `code`（API 层）而不是新增 `oem` 依赖。
+
+历史遗留、**有意保留**的汽配痕迹：
+
+- `Product.taller_price`（四档价格中的 `mayor 2`）：客户类型 `Taller` 仍作为历史客户类型兼容，
+  内部字段名不动，界面显示「Precio Mayorista 2」。
+- `InventoryTransaction.part_oem`：历史审计列，保留。
+- 插件 code `auto_parts`：内部标识，不面向用户，改名需处理持久化与前端 registry。
+- API 路径仍为 `/api/parts`：改名会破坏外部集成与 114 条只读守卫路由的兼容窗口，
+  计划在下个主版本以 `/api/products` 别名 + 弃用期推进。
+
 ### 公共金额工具
 
 - 后端公共入口：`app/services/money.py`。
