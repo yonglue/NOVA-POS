@@ -42,7 +42,7 @@ test.describe('POS 离线缓存', () => {
 
     // 2. 模拟断网
     await context.route(
-      (url) => url.pathname === '/api/parts',
+      (url) => url.pathname === '/api/products',
       (route) => route.abort('failed'),
     )
     await context.route(

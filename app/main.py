@@ -404,6 +404,21 @@ async def license_read_only_guard(request: Request, call_next):
 
 
 @app.middleware("http")
+async def generic_products_path_alias(request: Request, call_next):
+    """通用命名别名：/api/products 与历史路径 /api/parts 等价。
+
+    只改 ASGI 的 path/raw_path，路由表、权限矩阵与 OpenAPI 完全不变；
+    旧路径继续可用，外部集成迁移期间不会断。
+    """
+    path = request.scope.get("path", "")
+    if path == "/api/products" or path.startswith("/api/products/"):
+        rewritten = "/api/parts" + path[len("/api/products"):]
+        request.scope["path"] = rewritten
+        request.scope["raw_path"] = rewritten.encode()
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def sensitive_api_no_store(request: Request, call_next):
     """所有 API 响应禁止浏览器缓存，避免共享设备/离线缓存跨账号残留敏感数据。"""
     response = await call_next(request)

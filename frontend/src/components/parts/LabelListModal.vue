@@ -255,7 +255,7 @@ const handleFile = async (event) => {
   try {
     const form = new FormData();
     form.append("file", file);
-    const res = await apiFetch("/api/parts/labels/parse", {
+    const res = await apiFetch("/api/products/labels/parse", {
       method: "POST",
       body: form,
     });

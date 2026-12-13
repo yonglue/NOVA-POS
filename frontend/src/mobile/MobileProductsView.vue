@@ -326,7 +326,7 @@ const fetchParts = async (reset = false, silent = false) => {
     if (stockFilter.value === "low") params.set("low_stock", "true");
     if (stockFilter.value === "out") params.set("out_of_stock", "true");
 
-    const res = await apiFetch(`/api/parts/paginated?${params.toString()}`);
+    const res = await apiFetch(`/api/products/paginated?${params.toString()}`);
     if (res.ok) {
       const data = await res.json();
       parts.value = reset ? data.items : [...parts.value, ...data.items];

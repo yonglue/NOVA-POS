@@ -61,8 +61,9 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 - `Product.taller_price`（四档价格中的 `mayor 2`）：客户类型 `Taller` 仍作为历史客户类型兼容，
   内部字段名不动，界面显示「Precio Mayorista 2」。
 - `InventoryTransaction.part_oem`：历史审计列，保留。
-- API 路径仍为 `/api/parts`：改名会破坏外部集成与 114 条只读守卫路由的兼容窗口，
-  计划在下个主版本以 `/api/products` 别名 + 弃用期推进。
+- API 路径：`/api/products` 为对外正式路径，`/api/parts` 作为历史别名继续可用。
+  别名由 `app/main.py::generic_products_path_alias` 中间件在 ASGI 层把 `/api/products*` 改写为 `/api/parts*`，
+  路由表、权限矩阵、OpenAPI 与 114 条只读守卫路由不变量均不变；新代码统一写 `/api/products`。
 
 ### 公共金额工具
 

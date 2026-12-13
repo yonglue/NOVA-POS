@@ -180,7 +180,7 @@ const handleSearch = () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(async () => {
     try {
-      const res = await apiFetch(`/api/parts/search?q=${encodeURIComponent(q)}`);
+      const res = await apiFetch(`/api/products/search?q=${encodeURIComponent(q)}`);
       if (res.ok) {
         const data = await res.json();
         searchResults.value = (Array.isArray(data) ? data : []).slice(0, 6);

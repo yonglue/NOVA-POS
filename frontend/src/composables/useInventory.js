@@ -101,7 +101,7 @@ export function useInventory() {
     }
     // 网络刷新：成功 → 覆盖 + 写缓存；失败 → 保留缓存（离线可用）
     try {
-      const res = await apiFetch("/api/parts");
+      const res = await apiFetch("/api/products");
       if (!res.ok) return;
       const data = await res.json();
       // 请求期间账号已切换：不能把上一个账号的商品写进当前账号的列表/缓存。
@@ -114,7 +114,7 @@ export function useInventory() {
         // 再把 FMCG 多包装单位合并进商品对象，单位下拉框才能拿到 units 数组。
         // 老部署没有该接口时静默回退到 Product.base_unit / packaging_unit。
         try {
-          const unitsRes = await apiFetch("/api/parts/units");
+          const unitsRes = await apiFetch("/api/products/units");
           if (unitsRes.ok) {
             const units = await unitsRes.json();
             if (scope !== getOfflineScope()) return;

@@ -245,7 +245,7 @@ const handleInput = (index) => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(async () => {
     try {
-      const res = await apiFetch(`/api/parts/search?q=${encodeURIComponent(q)}`);
+      const res = await apiFetch(`/api/products/search?q=${encodeURIComponent(q)}`);
       if (res.ok) {
         const data = await res.json();
         rows.value[index].searchResults = (Array.isArray(data) ? data : []).slice(0, 5);

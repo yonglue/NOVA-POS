@@ -54,7 +54,7 @@ export function usePartActions() {
     selectedFiles.value.forEach((f) => formData.append("files", f));
 
     try {
-      const res = await apiFetch("/api/parts", {
+      const res = await apiFetch("/api/products", {
         method: "POST",
         body: formData,
       });
@@ -93,7 +93,7 @@ export function usePartActions() {
   const confirmDeletePart = async () => {
     if (!targetPartForDelete.value) return;
     try {
-      const res = await apiFetch(`/api/parts/${targetPartForDelete.value.id}`, {
+      const res = await apiFetch(`/api/products/${targetPartForDelete.value.id}`, {
         method: "DELETE",
       });
       if (res.ok) {

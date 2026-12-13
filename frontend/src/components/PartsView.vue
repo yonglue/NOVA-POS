@@ -555,7 +555,7 @@ const openExportDialog = () => {
 const loadArchived = async () => {
   archivedLoading.value = true;
   try {
-    const res = await apiFetch("/api/parts/archived");
+    const res = await apiFetch("/api/products/archived");
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -577,7 +577,7 @@ const openArchived = async () => {
 const restoreArchived = async (row) => {
   restoringId.value = row.id;
   try {
-    const res = await apiFetch(`/api/parts/${row.id}/restore`, { method: "POST" });
+    const res = await apiFetch(`/api/products/${row.id}/restore`, { method: "POST" });
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -995,7 +995,7 @@ const confirmBatchDelete = async () => {
     let deleted = 0;
     let failed = 0;
     for (const id of selectedIds.value) {
-      const res = await apiFetch(`/api/parts/${id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/products/${id}`, { method: "DELETE" });
       if (!res.ok) {
         failed += 1;
         continue;
@@ -1060,7 +1060,7 @@ const openInitialStockCorrection = async () => {
   const partId = editingPart.value?.id;
   if (!partId) return;
   try {
-    const res = await apiFetch(`/api/parts/${partId}/initial-stock`);
+    const res = await apiFetch(`/api/products/${partId}/initial-stock`);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1098,7 +1098,7 @@ const submitInitialStockCorrection = async (payload) => {
   initialCorrectionSaving.value = true;
   try {
     const res = await apiFetch(
-      `/api/parts/${initialCorrectionPartId.value}/initial-stock/correction`,
+      `/api/products/${initialCorrectionPartId.value}/initial-stock/correction`,
       {
         method: "POST",
         body: JSON.stringify({
@@ -1225,8 +1225,8 @@ const savePart = async () => {
     editFiles.value.forEach((f) => fd.append("files", f));
 
     const url = isCreate
-      ? "/api/parts/with-images"
-      : `/api/parts/${editingPart.value.id}/with-images`;
+      ? "/api/products/with-images"
+      : `/api/products/${editingPart.value.id}/with-images`;
     const method = isCreate ? "POST" : "PUT";
 
     const res = await apiFetch(url, { method, body: fd });
