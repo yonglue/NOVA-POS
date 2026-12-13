@@ -426,7 +426,7 @@
         <table class="w-full min-w-[680px] text-left text-sm">
           <thead class="sticky top-0 border-b border-line/60 bg-surface-raised text-[10px] uppercase tracking-wider text-muted">
             <tr>
-              <th class="px-5 py-3 font-bold">OEM</th>
+              <th class="px-5 py-3 font-bold">Código</th>
               <th class="px-5 py-3 font-bold">{{ $tv("Producto") }}</th>
               <th class="px-5 py-3 text-right font-bold">{{ $tv("Precio") }}</th>
               <th class="px-5 py-3 text-right font-bold">{{ $tv("Stock") }}</th>
