@@ -7,7 +7,7 @@ import io
 import json
 import os
 from decimal import Decimal, ROUND_HALF_UP
-from typing import List, Optional
+from typing import Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -25,10 +25,14 @@ from app.services.idempotency import (
     replay_or_conflict,
 )
 from app.services.search import search_clauses
-from app.deps import Actor, RequirePermission, can_view_supplier_debt, can_view_cost
+from app.deps import (
+    Actor,
+    RequireAnyPermission,
+    RequirePermission,
+    can_view_supplier_debt,
+    can_view_cost,
+)
 from app.models import (
-    Product,
-    InventoryTransaction,
     PurchaseOrder,
     Supplier,
     SupplierPaymentRecord,
@@ -44,7 +48,13 @@ from app.services.config_service import read_system_settings
 from app.services.audit import diff_fields, log_action
 from app.services.data_visibility import serialize_purchase_order, serialize_purchase_orders
 import app.services.purchase_receive as purchase_receive
-from app.services.fx import to_usd
+from app.services.supplier_payment import (
+    normalize_allocation_mode,
+    require_attachment,
+    resolve_payment_amount,
+    validate_payment_amount,
+    validate_request_id,
+)
 from datetime import datetime, timezone, timedelta
 
 
@@ -335,15 +345,8 @@ def pay_supplier(
     actor: Actor = Depends(RequirePermission("procurement:pay")),
 ):
     """供应商付款：默认按到期日自动核销，可切手动；凭证必传。"""
-    attachment_url = (payload.attachment_url or "").strip()
-    if not attachment_url:
-        raise HTTPException(status_code=400, detail="El comprobante de pago es obligatorio")
-    if not attachment_url.startswith("/uploads/"):
-        raise HTTPException(status_code=400, detail="Comprobante inválido")
-
-    request_id = (payload.request_id or "").strip() or None
-    if request_id and (len(request_id) > 64 or not request_id.replace("-", "").replace("_", "").isalnum()):
-        raise HTTPException(status_code=400, detail="INVALID_REQUEST_ID")
+    attachment_url = require_attachment(payload.attachment_url)
+    request_id = validate_request_id(payload.request_id)
     if request_id:
         existing = session.exec(
             select(SupplierPaymentRecord).where(
@@ -380,40 +383,21 @@ def pay_supplier(
     if not sup:
         raise HTTPException(status_code=404, detail=t("SUPPLIER_NOT_FOUND"))
 
-    currency = (payload.currency or "USD").strip().upper()
-    original_amount = Decimal(str(payload.amount_paid))
-    rate_snapshot = None
-    effective_rate: Optional[Decimal] = Decimal(str(payload.exchange_rate)) if payload.exchange_rate else None
+    resolved = resolve_payment_amount(
+        currency=payload.currency,
+        amount_paid=payload.amount_paid,
+        exchange_rate=payload.exchange_rate,
+    )
+    amount_usd = resolved.amount_usd
+    original_amount = resolved.original_amount
+    currency = resolved.currency
+    effective_rate = resolved.effective_rate
+    rate_snapshot = resolved.rate_snapshot
 
-    if currency == "CNY":
-        if effective_rate is None or effective_rate <= 0:
-            raise HTTPException(status_code=400, detail="La tasa CNY/USD es obligatoria")
-        amount_usd = (original_amount / effective_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    elif effective_rate is not None and currency in {"BS", "VES"}:
-        amount_usd = (original_amount / effective_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    else:
-        try:
-            amount_usd, rate_snapshot = to_usd(original_amount, currency)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
-        effective_rate = Decimal(str(rate_snapshot.rate)) if rate_snapshot else Decimal("1")
+    current_debt = validate_payment_amount(amount_usd, sup.debt_usd)
 
-    if amount_usd <= 0:
-        raise HTTPException(status_code=400, detail=t("PO_PAYMENT_POSITIVE"))
-
-    current_debt = Decimal(str(sup.debt_usd or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    if amount_usd > current_debt:
-        raise HTTPException(
-            status_code=400,
-            detail=t("PO_PAYMENT_EXCEEDED", amount=f"{amount_usd:.2f}", debt=f"{current_debt:.2f}"),
-        )
-
-    mode = (payload.allocation_mode or "AUTO").strip().upper()
-    if mode not in {"AUTO", "MANUAL"}:
-        raise HTTPException(status_code=400, detail="allocation_mode must be AUTO or MANUAL")
     manual = payload.allocations or []
-    if mode == "MANUAL" and not manual:
-        raise HTTPException(status_code=400, detail="Seleccione al menos una orden de compra")
+    mode = normalize_allocation_mode(payload.allocation_mode, manual)
 
     record = SupplierPaymentRecord(
         supplier_id=sup.id,
@@ -988,7 +972,10 @@ def get_purchase_order_pdf(
     )
 
 
-@router.get("/api/suppliers/{supplier_id}/statement")
+@router.get(
+    "/api/suppliers/{supplier_id}/statement",
+    dependencies=[Depends(RequireAnyPermission("financial:view", "procurement:pay"))],
+)
 def get_supplier_statement(
     supplier_id: int,
     lang: str = "zh",
@@ -1018,7 +1005,10 @@ def get_supplier_statement(
     )
 
 
-@router.get("/api/suppliers/aging-report")
+@router.get(
+    "/api/suppliers/aging-report",
+    dependencies=[Depends(RequireAnyPermission("financial:view", "procurement:pay"))],
+)
 def get_aging_report(
     as_of: Optional[str] = None,
     session: Session = Depends(get_session),

@@ -1,4 +1,4 @@
-"""TOS ERP —— 后端应用包。
+"""NOVA POS —— 后端应用包。
 
 模块划分::
 
@@ -11,4 +11,4 @@
     app.main        FastAPI 实例装配
 """
 
-__version__ = "4.12.3"
+__version__ = "4.12.4"

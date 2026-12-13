@@ -1,14 +1,14 @@
 # NOVA POS — Manual del usuario
 
-**Versión 4.12.2 · Edición 2026-12-07** · Sistema de punto de venta e inventario para comercios en Venezuela
+**Versión 4.12.4 · Edición 2026-12-13** · Sistema de punto de venta e inventario para comercios en Venezuela
 
-**NOVA POS — 用户手册** · 4.12.2 版 · 2026-12-07 · 委内瑞拉零售与库存管理系统
+**NOVA POS — 用户手册** · 4.12.4 版 · 2026-12-13 · 委内瑞拉零售与库存管理系统
 
 > Esta guía está pensada para el personal de la tienda. Cada sección trae primero el texto en español para el usuario final y después un bloque **中文对照** para el proveedor.
 > 本手册给门店一线使用；每节先西语，后接中文对照，方便交付方培训。
 
-> **Novedades de esta edición / 本版更新：** el `Resumen` muestra solo el día de hoy; la caja debe abrirse antes de vender; las diferencias de cierre y las devoluciones requieren una autorización real; se documentan los cinco canales de pago y la facturación fiscal opcional.
-> 本版补充：总览只看今日、先开班再销售、关班差异与退货必须真实授权、五种收款渠道，以及可选的税控开票流程。
+> **Novedades de esta edición / 本版更新：** el `Resumen` muestra solo el día de hoy; la caja debe abrirse antes de vender; las diferencias de cierre y las devoluciones requieren una autorización real; se documentan los cinco canales de pago; el inventario queda en seis pestañas; y el cierre diario (ACTA del día) está en `Cierre de Caja → Cierre del día`.
+> 本版补充：总览只看今日、先开班再销售、关班差异与退货必须真实授权、五个收款渠道、库存六个页签，以及 `Cierre de Caja → Cierre del día` 的全天汇总 ACTA。
 
 ---
 
@@ -152,7 +152,7 @@ Si hay una caja abierta de un día anterior, el sistema bloquea la venta de hoy:
 
 1. Entre a `Facturación` si el modo fiscal está apagado, o a `Presupuestos` si el modo fiscal está encendido. La pantalla de venta se titula `Detal`.
 2. Confirme que su caja está abierta (sección 8.1). Si no hay caja abierta, el sistema bloquea el cobro.
-3. Escanee el código OEM o escriba código, nombre o referencia del producto.
+3. Escanee el código de barras o escriba código, nombre o referencia del producto.
 4. Pulse el producto en la lista para agregarlo al carrito.
 5. Ajuste cantidad, precio o descuento directamente en la línea del carrito.
 6. Pulse **«Cobrar»** para abrir el panel de pago.
@@ -261,10 +261,10 @@ Si su instalación tiene una máquina fiscal, el menú `Facturación` emite **fa
 1. Entre a `Facturación` y elija un **cliente registrado con RIF**. La factura fiscal no se emite a “consumidor final” sin RIF.
 2. Agregue los productos y cobre normalmente. Si la venta es a crédito, primero cobre el saldo: el botón `Facturar` queda bloqueado mientras haya saldo pendiente.
 3. Revise el estado del terminal arriba: `TERMINAL LISTO` es el único estado para emitir una factura real. Si dice `SIN TERMINAL FISCAL` o `MODO PRUEBA`, no emita una factura real: avise al proveedor.
-4. En la confirmación, marque **«Confirmo que se consumirá numeración fiscal»** y pulse **«Facturar»**. La factura sale por la máquina fiscal.
-5. Si la impresión falla, el pedido queda en `Pendientes de facturar`. Use **«Reintentar»** desde la misma caja; **no repita la venta ni emita otra factura a mano**. Si su instalación tiene un terminal de respaldo, el sistema lo administra.
-6. **«Registrar número»** solo se usa cuando la máquina ya imprimió un número real y la interfaz no lo recibió. No invente ni copie números de otra factura.
-7. `Facturas emitidas` muestra número de factura, número de control y estado. `Reporte X` es una lectura del día y se puede repetir; `Reporte Z` cierra el día fiscal, **requiere contraseña de administrador y no se puede deshacer**. Hágalo solo al final del día, cuando no queden facturas pendientes.
+4. Al cobrar, pulse **«Facturar»**. La factura sale por la máquina fiscal.
+5. Si necesita pausar una venta, use **F8** o el botón **`Pendientes`**. Es la misma bolsa de ventas pendientes que usa `Detal`: puede recuperarla desde cualquiera de las dos cajas. No existe una cola separada de `Pendientes de facturar`.
+6. Si la emisión falla, **no repita la venta ni emita otra factura a mano**: conserve el número de pedido y el mensaje de error y avise al proveedor.
+7. `Facturas emitidas` muestra el historial de facturas con búsqueda y filtro por fecha. Los reportes fiscales ya no están dentro de `Facturas`: pulse **`Cierre Z`** arriba (abre **`Cierre de caja`**) y entre a la pestaña **`Fiscal`**. Allí verá el último Z; el historial completo X/Z está en **`Sistema → Terminal Fiscal`**. `Reporte X` es una lectura del día y se puede repetir; `Reporte Z` cierra el día fiscal, **requiere contraseña de administrador y no se puede deshacer**. Hágalo al final del día.
 
 Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame al proveedor con el número de pedido y el mensaje de error.
 
@@ -274,16 +274,15 @@ Si tiene dudas sobre una factura fallida, no borre ni altere documentos: llame a
 - 税控发票必须选已建档、带 RIF 的客户；不能开给无 RIF 的“散客”。
 - 赊账单有余额时 `Facturar` 不可用，先收款。
 - 顶部 `TERMINAL LISTO` 才能开真票；`SIN TERMINAL FISCAL` / `MODO PRUEBA` 不要开真票，找交付方。
-- 确认框勾选“确认消耗税控号段”再 `Facturar`；失败的单留在 `Pendientes de facturar`，在同一台机器点 `Reintentar`，不要重复开单或手工换机开票；如果配置了备用税控机，由系统处理。
-- `Registrar número` 只在税控机已经打出真实号码、界面没收到时用；禁止编造或抄别的票号。
-- `Facturas emitidas` 看票号/控制号/状态；`Reporte X` 可反复打，`Reporte Z` 是日结，需管理员密码且不可撤销，放在一天最后做。
+- 收款时点 `Facturar`，税控发票由税控机打印；需要挂起销售时按 F8 或点 `Pendientes`，与 `Detal` 共用同一个挂单池，可以从任一收银台取回。
+- `Facturas emitidas` 是发票历史，支持搜索和日期筛选。税控报表已从这里移出：点顶栏 **`Cierre Z`** 打开 **`Cierre de caja`**，再进 **`Fiscal`** 页签；那里只看最近一次 Z，完整 X/Z 历史在 **`Sistema → Terminal Fiscal`**。`Reporte X` 可反复打，`Reporte Z` 是日结，需管理员密码且不可撤销，放在一天最后做。
 - 税控异常不要删单、不要改库；带上订单号和错误信息找交付方。
 
 ---
 
 ## 5. Inventario / 商品与库存
 
-Ocho pestañas: `Productos`, `Existencias`, `Ajustes de Cantidad`, `Ajustes de Precios`, `Categoría`, `Unidades`, `Movimientos`, `Historial`.
+Seis pestañas por defecto: `Productos`, `Cargar y descargar`, `Conteo físico`, `Ajustes de Precios`, `Movimientos`, `Configuración`. Las antiguas `Existencias`, `Ajustes de Cantidad`, `Categoría` y `Unidades` se integraron: la existencia se ve en `Productos`, el ajuste se hace en `Conteo físico`, y categorías/unidades están en `Configuración`. Si el build habilita el historial antiguo, aparece una séptima pestaña `Movimientos de inventario`.
 
 ### 5.1 Producto nuevo
 
@@ -307,12 +306,12 @@ Después de guardar puede imprimir la etiqueta del producto. Si va a importar pr
 - 初始库存只能在新建时填，系统会记一笔入库流水。保存后可打印价签。
 - CSV 导入时 `IVA (%)` 列填 `16` / `8` / `0`，不要填 `0.16`。
 
-### 5.2 Entradas y salidas
+### 5.2 Cargar y descargar
 
-En `Movimientos` pulse **«Registrar Movimiento»**:
+En `Cargar y descargar` elija `Por lote` (varias líneas: `Confirmar entrada` / `Confirmar salida`) o `Individual` (**«Registrar Movimiento»** para una sola línea):
 
 - Elija entrada o salida
-- Busque o escanee productos (varias líneas a la vez)
+- Busque o escanee productos
 - Indique cantidad, unidad, costo y motivo
 - Al confirmar se genera un lote y se actualizan existencia y kardex
 
@@ -320,12 +319,12 @@ Una salida **no puede superar la existencia actual**: el sistema la bloquea.
 
 ### 中文对照
 
-- `Movimientos` → `Registrar Movimiento`，可多行，填数量/单位/单价/原因，提交生成批次号，库存和流水同时更新。
+- `Cargar y descargar` 分 `Por lote`（批量，按钮 `Confirmar entrada` / `Confirmar salida`）和 `Individual`（单笔，按钮 `Registrar Movimiento`），提交后生成批次号，库存和流水同时更新。
 - 出库超过现有库存会被直接拦截。
 
 ### 5.3 Toma física
 
-En `Ajustes de Cantidad`:
+En `Conteo físico`:
 
 1. Escanee o escriba el código.
 2. Escriba la **cantidad real**.
@@ -501,21 +500,21 @@ En el detalle del cliente puede descargar el estado de cuenta y enviarlo por Wha
   - 没有 `shift:manage`：按钮是 `Cerrar con autorización`，由管理员输入密码，或扫有权限员工的条码；**不能手填一个授权人名字**。
 - 确认后生成 `Cierre Z` 的 ACTA PDF，班次锁定不可改；`Imprimir resumen` 可打印汇总。
 
-> **No confundir:** el «Cierre Z» de esta sección es el **ACTA de caja** del turno. El «Reporte Z» de la sección 4.7 es el **cierre fiscal diario de la máquina fiscal**; son dos documentos distintos.
-> **不要混淆：** 本节的 `Cierre Z` 是钱箱交班 ACTA；4.7 的 `Reporte Z` 是税控机日结，两份不同文件。
+> **No confundir:** el «Cierre Z» de esta sección es el **ACTA de caja** del turno. El botón superior **`Cierre Z`** abre esta misma ventana **`Cierre de caja`**; el «Reporte Z» fiscal está en su pestaña **`Fiscal`**, no en `Facturas`. Son dos documentos distintos.
+> **不要混淆：** 本节的 `Cierre Z` 是钱箱交班 ACTA；顶栏的 `Cierre Z` 按钮打开的就是 `Cierre de caja` 弹窗，税控机日结在弹窗的 `Fiscal` 页签里，不在 `Facturas`。两者是不同文件。
 
 ### 8.3 Historial de cajas / 历史班次
 
 1. Entre a `Cierre de Caja` → `Historial`.
 2. Filtre por fecha, estado, operador o texto.
 3. Abra una fila para ver el detalle, descargar el PDF del cierre y abrir la auditoría del turno.
-4. Cada turno conserva su propia Z / ACTA, aunque el mismo día tenga varios turnos. En esta pantalla **no hay un botón separado de ACTA diaria**; si necesita un consolidado del día, expórtelo desde `Reportes` o consulte al proveedor.
+4. Cada turno conserva su propia Z / ACTA, aunque el mismo día tenga varios turnos. El consolidado del día se genera en `Cierre de Caja` → `Cierre del día` (solo `shift:manage`): la pestaña muestra el día en curso y el botón **«Generar ACTA del día»** se habilita cuando no queda ninguna caja abierta.
 
 ### 中文对照
 
 - `Cierre de Caja` → `Historial`，可按日期、状态、收银员或关键字筛选。
 - 点开一行看明细、下载关班 PDF、打开班次审计。
-- 一天多个班次时，每个班次保留自己的 Z / ACTA；当前界面**没有单独的“日结 ACTA”按钮**，需要全天汇总就从 `Reportes` 导出或找交付方。
+- 一天多个班次时，每个班次保留自己的 Z / ACTA；全天汇总到 `Cierre de Caja` → `Cierre del día` 页签生成（仅 `shift:manage` 可见）：页签固定显示当天，所有班次关完后 **`Generar ACTA del día`** 才可用。
 - 历史班次只读，不能改数；发现差异先看审计，再按流程处理。
 
 ### 8.4 Supervisión / 管理员代管
@@ -537,7 +536,9 @@ La caja sigue perteneciendo al cajero; el administrador queda registrado como qu
 
 ## 9. Reportes / 报表
 
-Pestañas principales: `Resumen`, `Ventas`, `Libro de Ventas`, `Libro de Compras`, `Resumen IVA`, `Compras`, `Cartera`.
+Cuatro pestañas principales: `Resumen`, `Ventas`, `Compras`, `Cartera`.
+
+Los libros fiscales (`Libro de Ventas` / `Libro de Compras`) y el `Resumen de IVA` están en el módulo **`Contabilidad`** (requiere `accounting:view`): configure la `Identidad fiscal`, elija el período, pulse `Generar libro`, revise el `Resumen de IVA` y luego `Bloquear` / `Exportar`. Las `Retenciones de IVA` también están allí.
 
 Para cualquier reporte:
 
@@ -549,7 +550,8 @@ Para cualquier reporte:
 
 ### 中文对照
 
-- 七个一级页签：汇总 / 销售 / 销售台账 / 采购台账 / IVA 汇总 / 采购 / 往来账（应收 + 应付）。
+- 四个一级页签：汇总 / 销售 / 采购 / 往来账（应收 + 应付）。
+- 税务台账（销售台账 / 采购台账）和 IVA 汇总在独立模块 **`Contabilidad`**（需 `accounting:view`）：配税号身份 → 选期间 → `Generar libro` → 核对 `Resumen de IVA` → `Bloquear` / `Exportar`；IVA 预扣也在那里。
 - 通用操作：选子报表 → 选日期 → 刷新 → 导出当前或批量导出；支持 Excel / CSV / PDF，导出前可选文件语言。
 
 ### 9.1 Libro de Ventas
@@ -634,12 +636,14 @@ Recomendación: al cajero **no** dé permisos de costos, ganancias ni gestión d
 
 | Pestaña | Contenido |
 |---|---|
-| `Empresa` | Nombre, RIF, teléfono, dirección y umbral de alerta de costo anormal (no autoriza devoluciones) |
+| `Empresa` | Nombre, RIF, teléfono, dirección, logo de la tienda y umbral de alerta de costo anormal (no autoriza devoluciones) |
 | `Tasas BCV` | Tasa del día: manual o descarga en línea |
 | `Usuarios` | Cuentas, roles y permisos |
 | `Respaldos` | Respaldo inmediato, descarga, restauración y limpieza |
 | `Exportación` | Exportar productos y clientes a CSV |
-| `Hardware` | Información del equipo, estado del agente de impresión y descarga del icono para otras cajas |
+| `Dispositivos` | Terminales POS registradas, vinculación, cambio de equipo y equipos pendientes de reclamar (requiere `settings:manage`) |
+| `Terminal Fiscal` | Modelo, puerto y modo de la máquina fiscal, prueba de conexión y estado (requiere `settings:manage`) |
+| `Impresora` | Diagnóstico del agente: conexión, colas de 80 mm y A4, autoprueba |
 | `Seguridad` | Cambiar la contraseña propia |
 | `Versión` | Versión instalada, fecha de compilación y búsqueda de actualizaciones |
 
@@ -759,7 +763,7 @@ Sirve para consultar existencias, escanear y recibir mercancía, ver pedidos y c
 - [ ] Cuentas por cobrar y por pagar revisadas
 - [ ] Respaldo del día generado y descargado
 - [ ] Productos bajo mínimo agregados al reabastecimiento
-- [ ] Si usa facturación fiscal: no quedan facturas pendientes y el Reporte Z del día está impreso
+- [ ] Si usa facturación fiscal: el Reporte Z del día está impreso
 
 ### 中文对照
 
@@ -768,7 +772,7 @@ Sirve para consultar existencias, escanear y recibir mercancía, ver pedidos y c
 - 当天退货都有管理员授权。
 - 采购收货已录、库存对得上；应收应付无异常。
 - 当天备份已生成并下载；低库存已进补货建议。
-- 如果使用税控：没有待开发票，当天 `Reporte Z` 已打印。
+- 如果使用税控：当天 `Reporte Z` 已打印。
 
 ---
 
@@ -794,7 +798,7 @@ Sirve para consultar existencias, escanear y recibir mercancía, ver pedidos y c
 
 **El cliente no puede comprar a crédito.** Falta `Plazo` o se agotó el `Límite de Crédito`.
 
-**La existencia no coincide.** Haga una toma física en `Ajustes de Cantidad` con motivo; no edite la base de datos.
+**La existencia no coincide.** Haga una toma física en `Conteo físico` con motivo; no edite la base de datos.
 
 **No veo costos, ganancias o finanzas.** Su cuenta no tiene esos permisos; pídalos al administrador.
 

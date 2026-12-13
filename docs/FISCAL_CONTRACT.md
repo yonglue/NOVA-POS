@@ -59,7 +59,7 @@
 目标：让 NOVA POS 在不依赖具体税控机品牌的前提下，具备“税控单据”的完整生命周期：
 
 - 税控终端配置与状态
-- 发票开具、失败重试、重打
+- 发票开具、重打
 - 贷项单（Nota de Crédito）
 - Reporte X / Reporte Z
 - 人工回填与降级模式
@@ -79,7 +79,7 @@
 2. **税控合法金额以 Bs 为准。** USD 是参考金额，`bcv_rate` 使用订单成交时快照。
 3. **税控单号以机器回传为准。** ERP 不预生成发票号、控制号，不伪造税控号。
 4. **人工回填只录入真实外部税控单号。** 不允许系统自行生成一个“看起来像税控号”的编号。
-5. **一张订单可以有多次开票尝试，但只能有一张有效税控发票。** 重试是同一税控单据的状态流转，不是新建单据。
+5. **一张订单只能有一张有效税控发票。** 失败记录保留用于诊断，不提供手动重开接口。
 6. **金额差异必须显性化。** 税控机返回值与 ERP 标准单据不一致时，记录差异并阻断日结，不静默覆盖。
 
 ## 2.1 产品结构
@@ -105,7 +105,7 @@
             ├── 收款
             └── 税控机开票
                   ├── 成功 → 发票号 / 控制号 + 可选 80mm 副本
-                  └── 失败 → 重试 / 待开票 / 管理员回填
+                  └── 失败 → FAILED / UNKNOWN → 管理员回填或停止
 ```
 
 命名规则：
@@ -149,7 +149,7 @@
 选客户/RIF → 选商品 → 税控终端预检 → 税基/IVA/IGTF 预览 → 收款 → 税控机
     ├── 成功 → Order(FISCAL_INVOICE) + FiscalDocument(ISSUED)
     │           └── 可选 80mm「COPIA NO FISCAL」
-    └── 失败 → FAILED / UNKNOWN → 重试 / 待开票 / 管理员回填
+    └── 失败 → FAILED / UNKNOWN → 管理员回填或停止
 
 Detal 结账不含上面的分支：收款 → 扣库存 → 80mm 小票，结束；A4 只能从历史补发。
 Mayor 结账不含上面的分支：收款 → 扣库存 → A4 送货单/订单 PDF，结束；80mm 只能从历史补发。
@@ -262,7 +262,7 @@ FiscalDriver 契约
 | `request_payload` | 不可变的标准单据快照 |
 | `response_payload` | 机器原始响应，敏感字段脱敏 |
 | `error_code` / `error_message` | 失败分类与可读原因 |
-| `retryable` | 是否允许直接重试 |
+| `retryable` | 驱动层错误分类（内部诊断；当前不提供重试接口） |
 | `attempt_count` | 尝试次数 |
 | `manual_entered_by` / `manual_reason` | 人工回填人与原因 |
 | `print_count` / `last_printed_at` | 重打次数 |
@@ -309,7 +309,7 @@ FiscalDriver 契约
 
 ### 4.5 FiscalEvent
 
-记录所有关键动作：连接、状态查询、开票请求、机器响应、失败、重试、重打、人工回填、作废、X、Z。用于审计和问题复盘，不替代 `AuditLog`。
+记录所有关键动作：连接、状态查询、开票请求、机器响应、失败、重打、人工回填、作废、X、Z。用于审计和问题复盘，不替代 `AuditLog`。
 
 ## 5. 标准税控单据
 
@@ -351,8 +351,8 @@ ISSUED → VOIDED
 
 约束：
 
-- `UNKNOWN` 是防重复开票的关键状态，不能当成普通失败直接重试。
-- 重试只允许 `FAILED + retryable=true`；`UNKNOWN` 必须先做状态查询或人工确认。
+- `UNKNOWN` 是防重复开票的关键状态，不能当成普通失败直接重发。
+- 当前不提供发票重开接口；`FAILED` 只保留诊断状态，`UNKNOWN` 必须先做状态查询或人工登记。
 - 重打不改变状态，只增加 `print_count` 并写 `FiscalEvent`。
 - 作废必须保留原单据，不删除记录。
 - 贷项单是独立 `FiscalDocument`，不是把原发票状态改成退款。
@@ -516,7 +516,7 @@ close() -> void
 - 只做 **单终端**
 - 只做 **一个税控税率档位**
 - 只做 **现金 Bs / 现金 USD / 卡 / Pago Móvil**
-- 只做 **发票 + 重打 + 失败重试 + X/Z**
+- 只做 **发票 + 重打 + X/Z**
 - 贷项单放 P2；Mayor 赊销、报价单、送货单在 P1A 后逐步并入，不在第一切片同时重构
 
 实施顺序建议：
@@ -556,7 +556,7 @@ close() -> void
 - 当日销售 = 内部销售 + 正单销售，税控单据不产生第二笔收入。
 - 退款只冲减一次；贷项单不重复冲减。
 - `Order.created_at` 与 `FiscalDocument.fiscal_issued_at` 分别归档，Libro Fiscal 按开票日归集。
-- Mock 驱动下发票、失败、超时、重试、重打、贷项、X/Z 全部可跑通。
+- Mock 驱动下发票、失败、超时、重打、贷项、X/Z 全部可跑通。
 - 标准单据金额与订单金额差异 `0.00`。
 - 机器返回差异超过 `0.01 Bs` 时，必须产生 `RECONCILIATION_REQUIRED`，不得静默通过。
 - 所有税控动作可在 `FiscalEvent` + `AuditLog` 追溯。
@@ -578,7 +578,7 @@ close() -> void
 
 ## 17. P1B 正单收银台进度（2026-11-28）
 
-> 本节是 2026-11-28 的实现记录，**开票触发方式已被 §0.1 取代**：当时“结账后自动调用 Mock / 真实驱动开票”的做法要在改造中摘掉，改成只在 Facturación 页面内发起。其余条目（RIF 校验、状态机、retry/manual 接口、待开票队列）仍然有效。
+> 本节是 2026-11-28 的实现记录，**开票触发方式已被 §0.1 取代**：当时“结账后自动调用 Mock / 真实驱动开票”的做法要在改造中摘掉，改成只在 Facturación 页面内发起。其余条目（RIF 校验、状态机、manual 接口、共享挂单池）仍然有效。
 
 已落地：
 
@@ -586,9 +586,9 @@ close() -> void
 - 客户 RIF：`Order.client_rif`、`FiscalDocument.client_name/client_rif` 快照；已有客户无 RIF 时后端 400，格式按 `J/V/G/E/P-12345678-9` 校验。
 - 支付面板显示客户 RIF、税基、IVA、IGTF 的 Bs 预览。
 - 结账后自动调用 Mock 税控开票；成功才把发票号/控制号/机器号写入 80mm 副本，并更新 `billing_status`。
-- Mock `failed`：单据 `FAILED`、订单保持 `PENDING`，可重试；Mock `timeout`：单据 `UNKNOWN`，禁止自动重发，必须人工核对。
-- `POST /api/fiscal/documents/{id}/retry` 仅重试 `FAILED`；`POST /api/fiscal/documents/{id}/manual` 仅管理员回填真实外部发票号/控制号，状态变 `MANUAL_ENTERED`。
-- `Facturación` 内“Facturas”抽屉增加 `Incidencias` 页签，可重试/人工登记。
+- Mock `failed`：单据 `FAILED`、订单保持 `PENDING`；Mock `timeout`：单据 `UNKNOWN`，禁止自动重发，必须人工核对。
+- `POST /api/fiscal/documents/{id}/manual` 仅管理员回填真实外部发票号/控制号，状态变 `MANUAL_ENTERED`；不提供重试接口。
+- `Facturación` 内 `Facturas` 抽屉只保留已开票、贷项和报表；待处理单据走与 `Detal` 共用的 F8 挂单池。
 - 迁移 `b7c8d9e0f1a2` 已执行；后端 `428 passed, 4 skipped`，前端 build 与 `ui:check` 通过。
 
 尚未落地：

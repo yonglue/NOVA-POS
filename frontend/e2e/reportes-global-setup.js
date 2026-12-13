@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 const API = process.env.PW_API_BASE || 'http://127.0.0.1:8010';
 const ADMIN = 'e2e_report_admin';
 const ADMIN_PASS = 'E2eReportAdmin2026';
@@ -57,6 +60,45 @@ export default async function globalSetup() {
     if (!String(e.message).includes('400')) throw e;
   }
   const adminToken = await login(ADMIN, ADMIN_PASS);
+  const deviceFile = process.env.PW_E2E_DEVICE_FILE;
+  if (!deviceFile) throw new Error('缺少 PW_E2E_DEVICE_FILE');
+
+  const installId = 'inst-e2e-reportes-000000000001';
+  const enroll = await jsonFetch('/api/pos/device/enroll', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      install_id: installId,
+      hostname: 'Playwright Reportes',
+      os_name: 'Linux',
+      app_version: 'e2e',
+    },
+  });
+  const registerCode = `caja-e2e-${String(enroll.device_id).slice(-6).toLowerCase()}`;
+  await jsonFetch(`/api/pos/devices/${encodeURIComponent(enroll.device_id)}/bind`, {
+    method: 'POST',
+    token: adminToken,
+    body: { register_code: registerCode.trim() },
+  });
+  await fs.promises.mkdir(path.dirname(deviceFile), { recursive: true });
+  await fs.promises.writeFile(
+    deviceFile,
+    JSON.stringify({
+      install_id: installId,
+      device_id: enroll.device_id,
+      register_code: registerCode.trim(),
+    }),
+  );
+
+  try {
+    await jsonFetch('/api/pos/shifts/open', {
+      method: 'POST',
+      token: adminToken,
+      body: { opening_float_usd: 0, opening_float_bs: 0, notes: 'E2E report admin shift' },
+    });
+  } catch (e) {
+    if (!String(e.message).includes('400') && !String(e.message).includes('409')) throw e;
+  }
 
   // 本套用例走普通 POS 报表账，不测税控开票；新建库默认开启税控模式，
   // 会拒绝非 fiscal 的 POS 单。先显式关闭，保证 fixture 可落单。

@@ -192,6 +192,9 @@ def test_aging_summary_api_uses_as_of(client, session):
     assert body["as_of"] == "2026-02-28"
     assert body["total_debt"] == 70
     assert body["overdue_1_30"] == 70
+    entity = next(item for item in body["entities"] if item["client_id"] == client_record.id)
+    assert entity["total_overdue"] == 70
+    assert entity["max_overdue_days"] == 27
 
 
 def test_supplier_aging_report_api_uses_as_of(client, session):
@@ -248,4 +251,5 @@ def test_client_aging_exposes_order_due_dates(session):
     assert aging["orders"][0]["unpaid"] == 100
     assert aging["nearest_due_date"] == "2026-02-01"
     assert aging["nearest_due_amount"] == 100
+    assert aging["total_overdue"] == 100
     assert aging["max_overdue_days"] == 4

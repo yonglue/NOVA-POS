@@ -18,7 +18,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
 from sqlmodel import Session, select
 
-from app.models import SystemSettings, _VENEZUELA_TZ
+from app.models import SystemSettings
 from app.services.quotation_pdf import FONT_FAMILY
 from app.services.quantity import format_qty
 from app.services.report_center import (
@@ -283,9 +283,9 @@ def _analysis_value(col: dict, value, lang: str):
     if value is None:
         return ""
     if col.get("kind") in ("payment", "order_status", "po_status", "payment_status", "client_type"):
-        from app.services.report_center import _value_label
+        from app.services.report_center import value_label
 
-        return _value_label(col["kind"], value, lang)
+        return value_label(col["kind"], value, lang)
     if col.get("kind") == "date" and hasattr(value, "strftime"):
         return value.strftime("%Y-%m-%d %H:%M")
     return value

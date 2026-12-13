@@ -108,6 +108,50 @@ def test_bank_txt_ves_is_reconcilable_and_audited(client, session):
     assert audit.sha256 == res.headers["x-bank-txt-sha256"]
 
 
+def test_bank_txt_each_export_leaves_its_own_audit_row(client, session):
+    """导出是留痕动作：同一期间导两次就有两条记录，内容哈希一致。"""
+    pid, _period = _seed(client, session, count=2)
+    _set_bank_data(session, ["DEMO-001", "DEMO-002"])
+
+    first = client.get(f"/api/payroll/periods/{pid}/bank-txt?currency=VES")
+    second = client.get(f"/api/payroll/periods/{pid}/bank-txt?currency=VES")
+    assert first.status_code == second.status_code == 200
+
+    session.expire_all()
+    rows = session.exec(
+        select(PayrollBankExport)
+        .where(PayrollBankExport.period_id == pid)
+        .order_by(PayrollBankExport.id)
+    ).all()
+    assert len(rows) == 2
+    assert {row.sha256 for row in rows} == {first.headers["x-bank-txt-sha256"]}
+
+    listing = client.get(f"/api/payroll/periods/{pid}/bank-exports")
+    assert listing.status_code == 200
+    body = listing.json()
+    assert [row["id"] for row in body] == [row.id for row in reversed(rows)]
+    assert body[0]["row_count"] == int(first.headers["x-bank-txt-count"])
+    assert body[0]["sha256"] == first.headers["x-bank-txt-sha256"]
+
+
+def test_bank_txt_draft_rejection_leaves_no_audit_row(client, session):
+    """未审批直接拒绝，且不能在拒绝路径上写留痕。"""
+    pid, _period = _seed(client, session, count=1, approve=False)
+    res = client.get(f"/api/payroll/periods/{pid}/bank-txt?currency=VES")
+    assert res.status_code == 400
+    session.expire_all()
+    assert session.exec(select(PayrollBankExport)).all() == []
+
+
+def test_bank_txt_empty_rejection_leaves_no_audit_row(client, session):
+    """没有可转账行时返回 400，同样不留痕。"""
+    pid, _period = _seed(client, session, count=1)
+    res = client.get(f"/api/payroll/periods/{pid}/bank-txt?currency=VES")
+    assert res.status_code == 400
+    session.expire_all()
+    assert session.exec(select(PayrollBankExport)).all() == []
+
+
 def test_bank_txt_usd_only_includes_usd_net(client, session):
     pid, _period = _seed(client, session, count=10, start="2026-10-01", end="2026-10-21")
     _set_bank_data(session, [f"DEMO-{index:03d}" for index in range(1, 11)])

@@ -1,6 +1,6 @@
 # HANDBOOK — 改代码前必读
 
-最后核对：2026-12-02
+最后核对：2026-12-10
 
 ## 数据一致性（PG/SQLite 通用）
 
@@ -76,7 +76,7 @@ if claimed.rowcount == 0:
 
 ### 3. `seed` 的 profile 名字会骗人
 
-`python -m scripts.db_data seed --profile standard` 默认是 45 万销售 / 3.2 万采购 / 600 SKU / 6 万客户；`huge` 是 3 万销售 / 2.2 万采购 / 1200 SKU / 4.5 万客户。做 UI/接口 smoke 不要直接跑默认规模，显式覆盖：
+`standard` 现在是 `demo` 的别名：约 4,500 销售 / 150 采购 / 600 SKU / 80 客户；`huge` 是 30,000 销售 / 600 采购 / 1,200 SKU / 200 客户；`small` 是 120 / 30 / 60 / 60。旧文档里的“45 万销售 / 6 万客户”规模已废弃，不要按那个估时间。做 UI/接口 smoke 直接覆盖显式参数：
 
 ```bash
 .venv/bin/python -m scripts.db_data seed \
@@ -123,7 +123,41 @@ if claimed.rowcount == 0:
 
 `activeTab=receivables` 只做兼容重定向到 `Clientes → Cobros`；不要在 App.vue 重新挂独立 `ReceivablesView`。
 
-## 踩坑总表（25 条）
+## 2026-12-11 增补红线（拆路由 / 镜像）
+
+### 1. 拆子路由必须三处同时对齐
+
+FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
+`_IncludedRouter` 占位，不再把子路由扁平化。把接口搬进子路由后，凡是靠
+`router.routes` 遍历的地方都会静默漏掉它：
+
+- 权限矩阵 `tests/test_permission_endpoint_matrix.py`（已递归下钻，并加了 OpenAPI 覆盖守卫）
+- 云端只读镜像 `app/mirror.py`（漏掉就是整个模块在镜像端 404）
+- 以后新增的任何路由审计脚本
+
+拆完至少跑 `pytest tests/test_permission_endpoint_matrix.py tests/test_cloud_mirror.py`，
+并确认只读守卫路由仍是 114 条。0.143 之前写的遍历代码不要直接复用。
+
+### 2. 没有 argparse 的脚本不能用 --help 探测
+
+`python -m scripts.xxx --help` 在无 argparse 的脚本上不会打印帮助，而是**直接执行**。
+2026-12-12 用这种方式验证 `seed_demo_extras` 时，脚本在开发库上跑到了 `cash_daily_settlements`
+唯一约束才失败。验证脚本前先看文件末尾有没有 `if __name__ == "__main__"` 和 argparse。
+
+### 3. 按行号切路由时，先确认切点吃进了装饰器
+
+用行号区间搬函数很容易把 `@router.get(...)` 留在原文件——它不会报错，
+而是套到下一个处理器上。结果路径还在、签名却错了（例如 GET 变成要求 body 的 422），
+而“路径集合比对”完全看不出来。搬完至少跑：该模块的 HTTP 用例、OpenAPI 断言、
+以及一次真实 GET/POST 冒烟。2026-12-12 拆 fiscal 时就踩过这一条。
+
+### 3. 子路由不回导主路由
+
+主路由可以反向导入子路由里的处理器/序列化函数（会计、工资都是这个方向），
+子路由**不得** `from app.routers.payroll import ...` 之类的回导——那是循环导入。
+需要两边共用的纯函数放 `app/services/*_format.py`，别复制第二份。
+
+## 踩坑总表（27 条）
 
 ### A. 通用 12 条
 
@@ -165,6 +199,15 @@ if claimed.rowcount == 0:
 2. **改 POS 文案先分清入口和内部值**：入口 `Facturación`、页面 `Detal`、批发按钮 `Mayor` 是显示层；`Mayorista` 是客户类型/定价枚举。只改显示层。
 3. **日期弹层关闭顺序**：`pointerdown` capture 关闭日期，`keydown` capture 关闭 Esc，并 `preventDefault + stopPropagation`；否则同一次 Esc 会继续关父弹窗。
 
+### F. 2026-12-11（2 条）
+
+1. **拆完路由，monkeypatch 目标要跟着走**：测试里 `monkeypatch.setattr("app.routers.payroll.xxx", ...)`
+   打的是“导入该函数的模块”，不是函数原本所在的 service。函数搬到子路由后补丁静默失效，
+   用例会从“预期失败”变成“意外成功”。拆完先 `grep 旧模块路径` 一遍测试。
+2. **子路由 = 遍历盲区**：`include_router()` 在父 router 里只留 `_IncludedRouter` 占位。
+   任何 `for route in router.routes` 都拿不到子路由的 APIRoute；要么递归
+   `route.original_router`，要么别用这个遍历。拆完路由记得跑权限矩阵 + 镜像测试。
+
 ## 绝对保护点（禁止 i18n）
 
 1. `InventoryAuditView` “库存盘点调整”（DB 过滤词）
@@ -196,4 +239,4 @@ if claimed.rowcount == 0:
 2. 只在 head 后追加
 3. `alembic check` 必须干净
 4. 方言兼容用 `sa.inspect` 先探针
-5. 当前 HEAD `ab12cd34ef56`（95 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`
+5. 当前 HEAD `e1d2c3b4a596`（107 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`

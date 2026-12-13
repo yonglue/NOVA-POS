@@ -82,59 +82,60 @@
     <BaseModal
       :visible="formVisible"
       :title="editing ? $tv('Editar concepto') : $tv('Nuevo concepto')"
-      size="md"
+      size="xl"
+      body-class="p-3 sm:p-4"
+      panel-class="max-h-[96vh]"
       @close="formVisible = false"
     >
-      <div class="space-y-4">
-        <div class="grid grid-cols-2 gap-4">
-          <BaseInput v-model="form.code" :label="$tv('Código')" placeholder="IVSS" data-testid="payroll-concept-code" />
-          <BaseInput v-model="form.name" :label="$tv('Nombre')" :placeholder="$tv('Seguro social')" data-testid="payroll-concept-name" />
-        </div>
-        <div class="grid grid-cols-2 gap-4">
-          <BaseSelect v-model="form.kind" :options="kindOptions" :label="$tv('Tipo')" />
-          <BaseSelect v-model="form.calculation" :options="calculationOptions" :label="$tv('Cálculo')" />
-        </div>
-        <div class="grid grid-cols-2 gap-4">
-          <BaseSelect
-            v-model="form.base_type"
-            :options="baseOptions"
-            :label="$tv('Base de cálculo')"
-            :disabled="form.calculation === 'FIXED'"
-          />
-          <BaseInput
-            v-model="form.value"
-            type="number"
-            :label="form.calculation === 'PERCENT' ? $tv('Porcentaje') : $tv('Monto fijo')"
-            data-testid="payroll-concept-value"
-          />
-        </div>
-        <div class="grid grid-cols-2 gap-4">
-          <BaseInput v-model="form.cap_amount" type="number" :label="$tv('Tope de base (0 = sin tope)')" />
-          <div class="flex items-end pb-2">
-            <label class="flex items-center gap-2 text-xs font-bold text-secondary">
-              <input v-model="form.is_active" type="checkbox" class="h-4 w-4 rounded border-line text-accent" />
-              {{ $tv('Activo para nómina') }}
-            </label>
+      <div class="grid grid-cols-1 gap-3">
+        <FormSection :icon="Calculator" :title="$tv('Definición')">
+          <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
+            <BaseInput v-model="form.code" :label="$tv('Código')" placeholder="IVSS" data-testid="payroll-concept-code" />
+            <BaseInput v-model="form.name" :label="$tv('Nombre')" :placeholder="$tv('Seguro social')" data-testid="payroll-concept-name" />
+            <BaseSelect v-model="form.kind" :options="kindOptions" :label="$tv('Tipo')" />
+            <BaseSelect v-model="form.calculation" :options="calculationOptions" :label="$tv('Cálculo')" />
+            <BaseSelect
+              v-model="form.base_type"
+              :options="baseOptions"
+              :label="$tv('Base de cálculo')"
+              :disabled="form.calculation === 'FIXED'"
+            />
+            <BaseInput
+              v-model="form.value"
+              type="number"
+              :label="form.calculation === 'PERCENT' ? $tv('Porcentaje') : $tv('Monto fijo')"
+              data-testid="payroll-concept-value"
+            />
+            <BaseInput v-model="form.cap_amount" type="number" :label="$tv('Tope de base (0 = sin tope)')" />
+            <div class="flex items-end pb-2">
+              <label class="flex items-center gap-2 text-xs font-semibold text-secondary">
+                <input v-model="form.is_active" type="checkbox" class="h-4 w-4 rounded border-line text-accent" />
+                {{ $tv('Activo para nómina') }}
+              </label>
+            </div>
           </div>
-        </div>
-        <div class="grid grid-cols-2 gap-4">
-          <BaseInput v-model="form.effective_from" type="date" :label="$tv('Vigencia desde')" />
-          <BaseInput v-model="form.effective_to" type="date" :label="$tv('Vigencia hasta')" />
-        </div>
-        <div>
-          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Notas (opcional)') }}</label>
-          <textarea
-            v-model="form.notes"
-            rows="2"
-            class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary resize-y focus:outline-none focus:ring-2 focus:ring-accent/30"
-          ></textarea>
-        </div>
-        <p class="text-[11px] text-muted">
-          {{ $tv('Las tarifas legales cambian; este sistema no trae valores por defecto. Confirma cada tasa con tu contador.') }}
-        </p>
+        </FormSection>
+
+        <FormSection :icon="Calendar" :title="$tv('Vigencia')">
+          <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
+            <BaseInput v-model="form.effective_from" type="date" :label="$tv('Vigencia desde')" />
+            <BaseInput v-model="form.effective_to" type="date" :label="$tv('Vigencia hasta')" />
+            <div class="sm:col-span-2">
+              <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ $tv('Notas (opcional)') }}</label>
+              <textarea
+                v-model="form.notes"
+                rows="2"
+                class="w-full resize-y rounded-md border border-line bg-surface px-2.5 py-2 text-[13px] leading-relaxed text-primary outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20"
+              ></textarea>
+            </div>
+          </div>
+          <p class="mt-2.5 text-[11px] leading-relaxed text-muted">
+            {{ $tv('Las tarifas legales cambian; este sistema no trae valores por defecto. Confirma cada tasa con tu contador.') }}
+          </p>
+        </FormSection>
       </div>
       <template #footer>
-        <div class="flex items-center justify-end gap-3 w-full">
+        <div class="flex w-full items-center justify-end gap-2">
           <AppButton variant="secondary" size="md" @click="formVisible = false">{{ t.common.cancel }}</AppButton>
           <AppButton
             variant="primary"
@@ -158,7 +159,8 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
-import { Plus, Pencil, Trash2, Scale } from "lucide-vue-next";
+import FormSection from "./ui/FormSection.vue";
+import { Calendar, Calculator, Plus, Pencil, Trash2, Scale } from "lucide-vue-next";
 import { useI18n, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, readApiError } from "../utils/api";

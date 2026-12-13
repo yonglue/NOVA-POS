@@ -8,8 +8,8 @@
 #     powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
 #       -Phase After -AdminPassword "la-clave-admin"
 #
-# Verifica: datos de negocio, login admin, license, .backup_key y el backup
-# automatico de .env creado por post_install.bat.
+# Verifica: datos de negocio, uploads, login admin, license, .backup_key y el
+# snapshot SQL + uploads creado por post_install.bat antes de migrar.
 
 param(
     [Parameter(Mandatory = $true)]
@@ -74,6 +74,11 @@ function Get-RowCount([string]$Psql, [hashtable]$Cred, [string]$Table) {
     return [int]($value.Trim())
 }
 
+function Get-FileCount([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return 0 }
+    return @(Get-ChildItem -LiteralPath $Path -File -Recurse -Force).Count
+}
+
 function Get-ApiState {
     $loginBody = @{ username = $AdminUser; password = $AdminPassword } | ConvertTo-Json
     $login = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/auth/login" `
@@ -98,12 +103,17 @@ $cred = Get-DbCredentials
 $counts = [ordered]@{
     client = Get-RowCount $psql $cred "client"
     orders = Get-RowCount $psql $cred "orders"
+    order_items = Get-RowCount $psql $cred "order_items"
+    products = Get-RowCount $psql $cred "products"
+    inventorytransaction = Get-RowCount $psql $cred "inventorytransaction"
+    fiscal_document = Get-RowCount $psql $cred "fiscal_document"
     adminuser = Get-RowCount $psql $cred "adminuser"
 }
 $api = Get-ApiState
 $envHash = Get-FileHashOrNull (Join-Path $InstallDir ".env")
 $licenseHash = Get-FileHashOrNull (Join-Path $InstallDir "license.json")
 $backupKeyHash = Get-FileHashOrNull (Join-Path $InstallDir ".backup_key")
+$uploadsCount = Get-FileCount (Join-Path $InstallDir "uploads")
 
 if ($Phase -eq "Before") {
     $snapshot = [ordered]@{
@@ -113,12 +123,13 @@ if ($Phase -eq "Before") {
         env_sha256 = $envHash
         license_sha256 = $licenseHash
         backup_key_sha256 = $backupKeyHash
+        uploads_files = $uploadsCount
         counts = $counts
         api = $api
     }
     $snapshot | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $SnapshotFile -Encoding UTF8
     Write-Host "OK: snapshot guardado en $SnapshotFile" -ForegroundColor Green
-    Write-Host ("  client={0} orders={1} adminuser={2}" -f $counts.client, $counts.orders, $counts.adminuser)
+    Write-Host ("  client={0} orders={1} order_items={2} products={3} inventory={4} fiscal={5} adminuser={6} uploads={7}" -f $counts.client, $counts.orders, $counts.order_items, $counts.products, $counts.inventorytransaction, $counts.fiscal_document, $counts.adminuser, $uploadsCount)
     exit 0
 }
 
@@ -135,10 +146,13 @@ if ($before.license_sha256 -and ($before.license_sha256 -ne $licenseHash)) {
 if ($before.backup_key_sha256 -and ($before.backup_key_sha256 -ne $backupKeyHash)) {
     $failures.Add(".backup_key cambio de contenido; los backups cifrados quedarian ilegibles.")
 }
-foreach ($table in @("client", "orders", "adminuser")) {
+foreach ($table in @("client", "orders", "order_items", "products", "inventorytransaction", "fiscal_document", "adminuser")) {
     if ([int]$before.counts.$table -gt [int]$counts[$table]) {
         $failures.Add("La tabla $table perdio filas: antes $($before.counts.$table), ahora $($counts[$table]).")
     }
+}
+if ([int]$before.uploads_files -gt $uploadsCount) {
+    $failures.Add("uploads perdio archivos: antes $($before.uploads_files), ahora $uploadsCount.")
 }
 if ($before.api.login_status -ne "success" -or $api.login_status -ne "success") {
     $failures.Add("El login admin no funciona despues del upgrade.")
@@ -159,6 +173,18 @@ if (-not $latestBackup) {
     } elseif ($before.env_sha256 -and ((Get-FileHashOrNull $backupEnv) -ne $before.env_sha256)) {
         $failures.Add("El .env respaldado no coincide con el .env anterior al upgrade.")
     }
+    $backupSql = Join-Path $latestBackup.FullName "database.sql"
+    if (-not (Test-Path -LiteralPath $backupSql)) {
+        $failures.Add("El backup $($latestBackup.Name) no contiene database.sql; no hay rollback de base de datos.")
+    } elseif ((Get-Item -LiteralPath $backupSql).Length -le 0) {
+        $failures.Add("El database.sql del backup $($latestBackup.Name) esta vacio.")
+    }
+    $backupUploads = Join-Path $latestBackup.FullName "uploads"
+    if (Test-Path -LiteralPath (Join-Path $InstallDir "uploads")) {
+        if (-not (Test-Path -LiteralPath $backupUploads)) {
+            $failures.Add("El backup $($latestBackup.Name) no contiene uploads/.")
+        }
+    }
 }
 
 if ($failures.Count -gt 0) {
@@ -167,6 +193,6 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 
-Write-Host "OK: upgrade conserva datos, License, .backup_key y login admin." -ForegroundColor Green
-Write-Host ("  backup .env: {0}" -f $latestBackup.FullName)
+Write-Host "OK: upgrade conserva datos, uploads, License, .backup_key, login admin y snapshot SQL." -ForegroundColor Green
+Write-Host ("  backup: {0}" -f $latestBackup.FullName)
 exit 0

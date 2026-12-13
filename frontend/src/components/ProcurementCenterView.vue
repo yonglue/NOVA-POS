@@ -86,7 +86,7 @@
           min-width="min-w-[900px]"
           :empty-text="orderSubTab === 'current' ? tExt.emptyCurrent : tExt.emptyHistory"
           :empty-icon="ClipboardList"
-          @row-click="openOrderDrawer"
+          @row-click="openOrderModal"
         >
           <template #cell-po_no="{ row: order }">
             <span class="font-mono font-bold text-accent">{{ order.po_no }}</span>
@@ -140,7 +140,7 @@
                 icon="Eye"
                 color="blue"
                 :tooltip="tExt.btnDetail"
-                @click="openOrderDrawer(order)"
+                @click="openOrderModal(order)"
               />
               <ActionButton
                 v-if="order.status === 'PENDING' && canCancelPurchase"
@@ -235,7 +235,7 @@
       @fetch-suggestions="fetchSuggestions"
       @toggle-select-all="toggleSelectAllSuggestions"
       @toggle-select="toggleSuggestionSelect"
-      @open-drawer="openSuggestionDrawer"
+      @open-detail="openSuggestionModal"
     />
 
     <!-- ================= 模块三：供应商管理 ================= -->
@@ -253,15 +253,16 @@
       @paid="onOrderPaid"
     />
 
-    <!-- 订单详情 Drawer -->
-    <SideDrawer
-      :visible="isOrderDrawerVisible"
+    <!-- 订单详情弹窗 -->
+    <BaseModal
+      :visible="isOrderModalVisible"
       :title="currentOrderDetail?.po_no || tExt.orderDetailTitle"
-      :icon="ClipboardList"
-      width-class="max-w-[720px]"
-      @close="isOrderDrawerVisible = false"
+      size="xl"
+      body-class="p-0"
+      panel-class="max-h-[96vh]"
+      @close="isOrderModalVisible = false"
     >
-      <div v-if="currentOrderDetail" class="space-y-5 p-6">
+      <div v-if="currentOrderDetail" class="space-y-4 p-5">
         <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
           <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
             <div>
@@ -392,12 +393,12 @@
         </section>
       </div>
       <template #footer>
-        <div class="flex items-center justify-between gap-3 border-t border-line bg-surface px-6 py-4">
+        <div class="flex w-full items-center justify-between gap-3">
           <AppButton variant="secondary" size="md" :icon="Printer" @click="printA4PurchaseOrder(currentOrderDetail)">
             {{ tExt.btnPrintA4 }}
           </AppButton>
           <div class="flex items-center gap-3">
-            <AppButton variant="secondary" size="md" @click="isOrderDrawerVisible = false">{{ $tv('Cerrar') }}</AppButton>
+            <AppButton variant="secondary" size="md" @click="isOrderModalVisible = false">{{ $tv('Cerrar') }}</AppButton>
             <AppButton
               v-if="canReceiveOrder(currentOrderDetail) && canReceivePurchase"
               variant="primary"
@@ -411,15 +412,16 @@
           </div>
         </div>
       </template>
-    </SideDrawer>
+    </BaseModal>
 
-    <!-- 补货详情 Drawer -->
-    <SideDrawer
-      :visible="isSuggestionDrawerVisible"
+    <!-- 补货详情弹窗 -->
+    <BaseModal
+      :visible="isSuggestionModalVisible"
       :title="currentSuggestion?.name || tExt.suggestionDetailTitle"
-      :icon="Package"
-      width-class="max-w-[560px]"
-      @close="isSuggestionDrawerVisible = false"
+      size="lg"
+      body-class="p-0"
+      panel-class="max-h-[92vh]"
+      @close="isSuggestionModalVisible = false"
     >
       <div v-if="currentSuggestion" class="space-y-5 p-6">
         <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
@@ -466,14 +468,14 @@
         <p class="text-[11px] leading-5 text-muted">{{ tExt.suggestionSubtitle }}</p>
       </div>
       <template #footer>
-        <div class="flex items-center justify-end gap-3 border-t border-line bg-surface px-6 py-4">
-          <AppButton variant="secondary" size="md" @click="isSuggestionDrawerVisible = false">{{ $tv('Cerrar') }}</AppButton>
+        <div class="flex w-full items-center justify-end gap-3">
+          <AppButton variant="secondary" size="md" @click="isSuggestionModalVisible = false">{{ $tv('Cerrar') }}</AppButton>
           <AppButton variant="primary" size="md" :icon="Plus" write-action @click="addSuggestionToCart">
             {{ tExt.addToPo }}
           </AppButton>
         </div>
       </template>
-    </SideDrawer>
+    </BaseModal>
 
     <!-- 新建采购单弹窗 -->
     <BaseModal
@@ -748,44 +750,17 @@
     <BaseModal
       :visible="isSupplierModalVisible"
       :title="tExt.newSupTitle"
-      size="md"
-      body-class="p-6 space-y-4"
+      size="xl"
+      body-class="p-3 sm:p-4"
+      panel-class="max-h-[96vh]"
       @update:visible="isSupplierModalVisible = $event"
     >
-          <div class="space-y-4">
-            <BaseInput
-              v-model="newSupplierForm.name"
-              :label="tExt.colSupplier + ' *'"
-              :placeholder="tExt.phSupplier"
-            />
-            <BaseInput
-              v-model="newSupplierForm.rif_or_cedula"
-              :label="tExt.rifLabel"
-              :placeholder="'J-12345678-9'"
-            />
-            <div class="grid grid-cols-2 gap-4">
-              <BaseInput
-                v-model="newSupplierForm.contact_person"
-                :label="tExt.contactLabel"
-                :placeholder="tExt.phContact"
-              />
-              <BaseInput
-                v-model="newSupplierForm.phone"
-                :label="tExt.phoneLabel"
-                :placeholder="tExt.phPhone"
-              />
-            </div>
-            <BaseInput
-              v-model="newSupplierForm.address"
-              :label="tExt.addressLabel"
-              :placeholder="tExt.optional"
-            />
-          </div>
+      <SupplierFormFields v-model="newSupplierForm" />
 
       <template #footer>
-        <div class="flex justify-end gap-3">
+        <div class="flex justify-end gap-2">
           <AppButton variant="secondary" size="md" @click="isSupplierModalVisible = false">
-            {{ t.value?.common?.cancel || "Cancel" }}
+            {{ t.common.cancel || "Cancelar" }}
           </AppButton>
           <AppButton variant="primary" size="md" write-action :loading="isSavingSupplier" @click="saveNewSupplier">
             {{ tExt.saveSupBtn }}
@@ -949,8 +924,8 @@ import { usePermissions } from "../composables/usePermissions";
 import { apiFetch, readApiError } from "../utils/api";
 import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
 import SuppliersView from "./SuppliersView.vue";
+import SupplierFormFields from "./procurement/SupplierFormFields.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import SideDrawer from "./SideDrawer.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -965,6 +940,18 @@ import { formatMoney, formatPercent } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty } from "../utils/quantity";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
 import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
+import {
+  parsePurchaseItems,
+  purchaseItemKey,
+  receivedPurchaseQty,
+  pendingPurchaseQty,
+  purchaseReceivedAmount,
+  purchasePendingAmount,
+  purchaseUnpaidAmount,
+  purchaseProgressPercent,
+  purchaseItemsCount,
+  formatProcurementDate,
+} from "../utils/procurementFormat";
 
 const packageCheckIcon = PackageCheck;
 
@@ -1378,11 +1365,11 @@ const toggleSuggestionSelect = (oem) => {
   else selectedSuggestionIds.value.push(oem);
 };
 
-// 抽屉与弹窗状态
-const isOrderDrawerVisible = ref(false);
+// 详情弹窗与表单弹窗状态
+const isOrderModalVisible = ref(false);
 const currentOrderDetail = ref(null);
 
-const isSuggestionDrawerVisible = ref(false);
+const isSuggestionModalVisible = ref(false);
 const currentSuggestion = ref(null);
 
 const isCreateModalVisible = ref(false);
@@ -1454,20 +1441,17 @@ const handleKeydown = (e) => {
     if (isConfirmVisible.value) isConfirmVisible.value = false;
     else if (isSupplierModalVisible.value) isSupplierModalVisible.value = false;
     else if (isCreateModalVisible.value) isCreateModalVisible.value = false;
-    else if (isOrderDrawerVisible.value) isOrderDrawerVisible.value = false;
-    else if (isSuggestionDrawerVisible.value)
-      isSuggestionDrawerVisible.value = false;
   }
 };
 
-const openOrderDrawer = (order) => {
+const openOrderModal = (order) => {
   currentOrderDetail.value = order;
-  isOrderDrawerVisible.value = true;
+  isOrderModalVisible.value = true;
 };
 
-const openSuggestionDrawer = (item) => {
+const openSuggestionModal = (item) => {
   currentSuggestion.value = item;
-  isSuggestionDrawerVisible.value = true;
+  isSuggestionModalVisible.value = true;
 };
 
 const addSuggestionToCart = () => {
@@ -1475,21 +1459,13 @@ const addSuggestionToCart = () => {
   if (!selectedSuggestionIds.value.includes(currentSuggestion.value.oem)) {
     selectedSuggestionIds.value.push(currentSuggestion.value.oem);
   }
-  isSuggestionDrawerVisible.value = false;
+  isSuggestionModalVisible.value = false;
   showToast("" + tExt.value.addToPo);
 };
 
 const parsedDetailItems = computed(() => parseItems(currentOrderDetail.value));
 
-const parseItems = (order) => {
-  if (!order?.items_json) return [];
-  try {
-    const parsed = JSON.parse(order.items_json);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    return [];
-  }
-};
+const parseItems = (order) => parsePurchaseItems(order);
 
 const isReceiveModalVisible = ref(false);
 const receiveOrderRef = ref(null);
@@ -1506,46 +1482,17 @@ const makeReceiveRequestId = () => {
   return `receive-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 };
 
-const orderItemKey = (oem, brand) =>
-  `${String(oem || "").trim().toUpperCase()}::${String(brand || "GENERAL").trim().toUpperCase() || "GENERAL"}`;
-
-const parseReceivedMap = (order) => {
-  if (!order?.received_items_json) return {};
-  try {
-    return JSON.parse(order.received_items_json).reduce((map, item) => {
-      if (item.received_quantity === undefined || item.received_quantity === null) {
-        return map;
-      }
-      map[orderItemKey(item.oem, item.brand)] = Number(item.received_quantity || 0);
-      return map;
-    }, {});
-  } catch {
-    return {};
-  }
-};
-
-const receivedQtyForItem = (order, item) => {
-  const key = orderItemKey(item.oem, item.brand);
-  const map = parseReceivedMap(order);
-  if (key in map) return map[key];
-  if (order?.status === "RECEIVED") return Number(item.quantity || 0);
-  return 0;
-};
+const receivedQtyForItem = (order, item) =>
+  receivedPurchaseQty(order, item);
 
 const pendingQtyForItem = (order, item) =>
-  Math.max(0, Number(item.quantity || 0) - receivedQtyForItem(order, item));
+  pendingPurchaseQty(order, item);
 
-const orderReceivedAmount = (order) => {
-  if (Number(order?.received_amount_usd) > 0) return Number(order.received_amount_usd);
-  if (order?.status === "RECEIVED") return Number(order.total_amount_usd || 0);
-  return 0;
-};
+const orderReceivedAmount = (order) => purchaseReceivedAmount(order);
 
-const orderPendingAmount = (order) =>
-  Math.max(0, Number(order?.total_amount_usd || 0) - orderReceivedAmount(order));
+const orderPendingAmount = (order) => purchasePendingAmount(order);
 
-const orderUnpaidAmount = (order) =>
-  Math.max(0, orderReceivedAmount(order) - Number(order?.paid_amount_usd || 0));
+const orderUnpaidAmount = (order) => purchaseUnpaidAmount(order);
 
 const orderPaymentStatusLabel = (status) => {
   if (status === "PAID") return tExt.value.payPaid;
@@ -1553,16 +1500,7 @@ const orderPaymentStatusLabel = (status) => {
   return tExt.value.payUnpaid;
 };
 
-const orderProgressPercent = (order) => {
-  const items = parseDetailItems(order);
-  const total = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-  if (total <= 0) return order?.status === "RECEIVED" ? 100 : 0;
-  const received = items.reduce(
-    (sum, item) => sum + Number(receivedQtyForItem(order, item) || 0),
-    0,
-  );
-  return Math.min(100, Math.round((received / total) * 100));
-};
+const orderProgressPercent = (order) => purchaseProgressPercent(order);
 
 const canReceiveOrder = (order) =>
   order && ["PENDING", "PARTIALLY_RECEIVED"].includes(order.status);
@@ -1714,7 +1652,7 @@ const openReceiveModal = (order) => {
     const received = receivedQtyForItem(order, item);
     const pending = Math.max(0, Number(item.quantity || 0) - received);
     return {
-      key: orderItemKey(item.oem, item.brand),
+      key: purchaseItemKey(item.oem, item.brand),
       oem: item.oem,
       name: item.name,
       brand: item.brand || "GENERAL",
@@ -1812,7 +1750,7 @@ const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
       receiveOrderRef.value = refreshed;
     }
     if (refreshed?.status === "RECEIVED") {
-      isOrderDrawerVisible.value = false;
+      isOrderModalVisible.value = false;
     }
   } catch (e) {
     showToast(t.value?.common_extra?.updateError || "Error al actualizar", "error");
@@ -1834,7 +1772,7 @@ const cancelOrder = (id) => {
           showToast("" + tExt.value.toastOrderVoided);
           fetchOrders();
           if (currentOrderDetail.value?.id === id)
-            isOrderDrawerVisible.value = false;
+            isOrderModalVisible.value = false;
         }
       } catch (e) {
         showToast(t.value?.common_extra?.updateError || "Error al actualizar");
@@ -1863,23 +1801,14 @@ watch(activeTab, (newVal) => {
   else if (newVal === "orders") fetchOrders();
 });
 
-const formatDate = (dateStr) => {
-  if (!dateStr) return "-";
-  return dateStr.replace("T", " ").substring(0, 16);
-};
+const formatDate = (dateStr) => formatProcurementDate(dateStr);
 
 const getSupplierName = (id) => {
   const sup = suppliersList.value.find((s) => s.id === id);
   return sup ? sup.name : `Supplier #${id}`;
 };
 
-const getItemsCount = (jsonStr) => {
-  try {
-    return JSON.parse(jsonStr).length;
-  } catch (e) {
-    return 0;
-  }
-};
+const getItemsCount = (jsonStr) => purchaseItemsCount(jsonStr);
 
 const fetchOrders = async () => {
   try {
@@ -2087,6 +2016,7 @@ const openSupplierModal = () => {
 const saveNewSupplier = async () => {
   if (!newSupplierForm.value.name.trim())
     return showToast("" + tExt.value.toastNoName);
+  if (isSavingSupplier.value) return;
   isSavingSupplier.value = true;
   try {
     const res = await apiFetch("/api/suppliers", {
@@ -2099,9 +2029,11 @@ const saveNewSupplier = async () => {
       await fetchSuppliers();
       poForm.value.supplier_name = data.name;
       isSupplierModalVisible.value = false;
+    } else {
+      showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast(t.value?.common_extra?.updateError || "Error al actualizar");
+    showToast(t.value?.common_extra?.updateError || "Error al actualizar", "error");
   } finally {
     isSavingSupplier.value = false;
   }

@@ -33,6 +33,10 @@
 
     <ConfiguracionView
       v-else-if="activeSection === 'configuracion' && (canViewParts || canManageInventory)"
+    />
+
+    <PriceAdjustView
+      v-else-if="activeSection === 'price-adjust' && canManageInventory"
       :parts-list="partsList"
       :search-query="searchQuery"
       :selected-brand="selectedBrand"
@@ -51,7 +55,6 @@
 
     <InventoryHistoryView
       v-else-if="activeSection === 'history' && canViewParts"
-      @open-tx-modal="openIndividualMovement"
     />
 
     <TransactionsView
@@ -80,6 +83,7 @@ import InventoryAuditView from './InventoryAuditView.vue';
 import InventoryHistoryView from './InventoryHistoryView.vue';
 import InventoryStockLedger from './InventoryStockLedger.vue';
 import PartsView from './PartsView.vue';
+import PriceAdjustView from './parts/PriceAdjustView.vue';
 import TransactionsView from './TransactionsView.vue';
 import AppSegmented from './ui/AppSegmented.vue';
 
@@ -122,7 +126,7 @@ const inventoryTabs = computed(() => {
   const items = [];
   if (canViewParts) {
     items.push({ value: 'products', label: localize('Productos'), testId: 'product-inventory-tab-products' });
-    items.push({ value: 'ledger', label: localize('Entradas y salidas'), testId: 'product-inventory-tab-ledger' });
+    items.push({ value: 'ledger', label: localize('Cargar y descargar'), testId: 'product-inventory-tab-ledger' });
   }
   if (canManageAudit) {
     items.push({ value: 'audit', label: localize('Conteo físico'), testId: 'product-inventory-tab-audit' });
@@ -130,8 +134,11 @@ const inventoryTabs = computed(() => {
   if (!FEATURES.unifiedInventoryHistory && canViewTransactions) {
     items.push({ value: 'transactions', label: localize('Movimientos de inventario'), testId: 'nav-transactions' });
   }
+  if (canManageInventory) {
+    items.push({ value: 'price-adjust', label: localize('Ajustes de Precios'), testId: 'product-inventory-tab-price-adjust' });
+  }
   if (canViewParts) {
-    items.push({ value: 'history', label: localize('Historial de inventario'), testId: 'product-inventory-tab-history' });
+    items.push({ value: 'history', label: localize('Movimientos'), testId: 'product-inventory-tab-history' });
   }
   if (canViewParts || canManageInventory) {
     items.push({ value: 'configuracion', label: localize('Configuración'), testId: 'product-inventory-tab-configuracion' });
@@ -159,14 +166,19 @@ const activeSection = ref(
       : canManageAudit
         ? 'audit'
         : canManageInventory
-          ? 'configuracion'
+          ? 'price-adjust'
           : 'products',
 );
 
-// C3：旧深链/旧跳转如果还写着 categories / units / price-adjust，统一落到 Configuración。
+// C3：旧深链 categories / units 仍落到 Configuración；
+// price-adjust 现在是一级 tab，不再重定向。
 watch(activeSection, (section) => {
-  if (['categories', 'units', 'price-adjust'].includes(section)) {
+  if (['categories', 'units'].includes(section)) {
     activeSection.value = 'configuracion';
+    return;
+  }
+  if (section === 'price-adjust' && !canManageInventory) {
+    activeSection.value = 'products';
   }
 });
 const inventoryLedgerRef = ref(null);

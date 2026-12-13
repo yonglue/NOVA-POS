@@ -10,70 +10,16 @@ export function useClientActions(onRefresh) {
   const { fetchClients } = useInventory();
   const { t } = useI18n();
 
-  const clientDialogVisible = ref(false);
   const deleteClientModalVisible = ref(false);
   const targetClient = ref(null);
 
-  const newClient = ref({
-    name: "",
-    store_name: "",
-    phone: "",
-    address: "",
-    rif_or_cedula: "",
-    client_type: "Normal",
-    notes: "",
-    credit_limit: 500, // 🌟 确保有这个默认值
-    discount_percent: 0,
-  });
-
   const getToastMsg = (key) => {
     const msgs = {
-      toastClientAdded: "¡Cliente creado con éxito!",
       toastClientDeleted: "¡Cliente eliminado con éxito!",
       toastErrorUnknown: "Error desconocido",
       toastServerError: "¡Error de conexión al servidor!",
     };
     return localize(msgs[key] || key);
-  };
-
-  const handleAddClient = async () => {
-    if (!newClient.value.name?.trim()) {
-      return showToast("" + t.value.clients_extra.enterName);
-    }
-
-    try {
-      const res = await apiFetch("/api/clients", {
-        method: "POST",
-        body: JSON.stringify(newClient.value),
-      });
-
-      if (res.ok) {
-        clientDialogVisible.value = false;
-        // 重置表单
-        newClient.value = {
-          name: "",
-          store_name: "",
-          phone: "",
-          address: "",
-          rif_or_cedula: "",
-          client_type: "Normal",
-          notes: "",
-          credit_limit: 500,
-          discount_percent: 0,
-        };
-        fetchClients();
-
-        // 🌟 关键修复：通知 App.vue 刷新全局客户列表
-        if (onRefresh) onRefresh();
-
-        showToast("✨ " + getToastMsg("toastClientAdded"));
-      } else {
-        showToast(`${"Error"}: ${await readApiError(res)}`);
-      }
-    } catch (e) {
-      console.error(e);
-      showToast("" + t.value.common_extra.networkError);
-    }
   };
 
   const openDeleteClientModal = (c) => {
@@ -110,11 +56,8 @@ export function useClientActions(onRefresh) {
   };
 
   return {
-    clientDialogVisible,
     deleteClientModalVisible,
     targetClient,
-    newClient,
-    handleAddClient,
     openDeleteClientModal,
     confirmDeleteClient,
   };

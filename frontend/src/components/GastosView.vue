@@ -55,7 +55,7 @@
         <AppButton variant="secondary" size="md" :icon="Download" @click="exportExpenses">
           {{ $tv("Exportar") }}
         </AppButton>
-        <AppButton variant="primary" size="md" :icon="Plus" write-action @click="openNewExpense">
+        <AppButton data-testid="new-expense" variant="primary" size="md" :icon="Plus" write-action @click="openNewExpense">
           {{ $tv("Registrar gasto") }}
         </AppButton>
       </div>
@@ -114,9 +114,9 @@
         :data="paginatedExpenses"
         :emptyText="tExt.empty"
         :emptyDescription="$tv('Registra el primer gasto del período')"
-        :isRowActive="(item) => detailDrawerVisible && currentExpense?.id === item.id"
-        @row-click="openDetailDrawer"
-        minWidth="min-w-[1080px]"
+        :isRowActive="(item) => detailModalVisible && currentExpense?.id === item.id"
+        @row-click="openDetailModal"
+        minWidth="min-w-[820px]"
       >
         <template #empty-action>
           <AppButton size="sm" :icon="Plus" write-action @click="openNewExpense">
@@ -125,41 +125,44 @@
         </template>
 
         <template #cell-expense_date="{ row: item }">
-          <span class="font-mono font-bold text-primary">{{ item.expense_date }}</span>
-        </template>
-
-        <template #cell-category="{ row: item }">
-          <span class="whitespace-nowrap rounded-md border border-line/60 bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-secondary">
-            {{ getCategoryLabel(item.category) }}<span v-if="item.is_payroll_legacy"> · {{ $tv('Histórico') }}</span>
-          </span>
+          <span class="font-mono text-xs font-bold text-primary">{{ item.expense_date }}</span>
         </template>
 
         <template #cell-description="{ row: item }">
-          <span class="block max-w-[200px] truncate font-medium text-primary" :title="item.description">{{ item.description || "-" }}</span>
+          <div class="min-w-0 max-w-[340px]">
+            <p class="truncate text-[13px] font-semibold text-primary" :title="item.description">
+              {{ item.description || "-" }}
+            </p>
+            <div class="mt-0.5 flex items-center gap-1.5">
+              <span class="whitespace-nowrap rounded border border-line/60 bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-secondary">
+                {{ getCategoryLabel(item.category) }}<span v-if="item.is_payroll_legacy"> · {{ $tv('Histórico') }}</span>
+              </span>
+            </div>
+          </div>
         </template>
 
         <template #cell-amount="{ row: item }">
-          <span class="font-mono font-bold" :class="isUsd(item.currency) ? 'text-success' : 'text-accent'">
-            {{ isUsd(item.currency) ? formatMoney(item.amount) : "Bs. " + formatNumber(item.amount) }}
-          </span>
-        </template>
-
-        <template #cell-amount_usd="{ row: item }">
-          <span class="font-mono font-bold text-muted">{{ formatMoney(toUsd(item)) }}</span>
+          <div class="leading-tight">
+            <p class="font-mono text-[13px] font-bold" :class="isUsd(item.currency) ? 'text-success' : 'text-accent'">
+              {{ isUsd(item.currency) ? formatMoney(item.amount) : "Bs. " + formatNumber(item.amount) }}
+            </p>
+            <p v-if="!isUsd(item.currency)" class="mt-0.5 font-mono text-[10px] font-medium text-muted">
+              ≈ {{ formatMoney(toUsd(item)) }}
+            </p>
+          </div>
         </template>
 
         <template #cell-payment_method="{ row: item }">
-          <span class="text-xs font-semibold text-muted">{{ getPaymentMethodLabel(item.payment_method) }}</span>
-        </template>
-
-        <template #cell-origin="{ row: item }">
-          <StatusBadge :type="item.shift_id ? 'info' : 'gray'" dot>
-            {{ item.shift_id ? $tv("Caja del turno") : $tv("Cuenta de la empresa") }}
-          </StatusBadge>
-        </template>
-
-        <template #cell-created_by="{ row: item }">
-          <span class="text-xs text-muted">{{ item.created_by }}</span>
+          <div class="leading-tight">
+            <p class="text-xs font-semibold text-secondary">{{ getPaymentMethodLabel(item.payment_method) }}</p>
+            <p class="mt-0.5 flex items-center gap-1 text-[10px] text-muted">
+              <span
+                class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :class="item.shift_id ? 'bg-info' : 'bg-line-strong'"
+              ></span>
+              {{ item.shift_id ? $tv("Caja del turno") : $tv("Cuenta de la empresa") }}
+            </p>
+          </div>
         </template>
 
         <template #cell-action="{ row: item }">
@@ -192,21 +195,23 @@
       </div>
     </div>
 
-    <!-- ==================== 抽屉：详情 / 新建 / 编辑 ==================== -->
-    <SideDrawer
-      :overlay="false"
-      :visible="detailDrawerVisible"
+    <!-- ==================== 弹窗：详情 / 新建 / 编辑 ==================== -->
+    <BaseModal
+      :visible="detailModalVisible"
       :title="
-        drawerMode === 'read'
+        modalMode === 'read'
           ? tExt.detailTitle
           : currentExpense?.id
             ? tExt.editTitle
             : tExt.addTitle
       "
-      @close="closeDrawer"
+      size="2xl"
+      body-class="p-0"
+      panel-class="max-h-[96vh]"
+      @close="closeModal"
     >
       <!-- 只读 -->
-      <div v-if="drawerMode === 'read'" class="p-6 space-y-5">
+      <div v-if="modalMode === 'read'" class="p-6 space-y-5">
         <div class="rounded-xl border border-line bg-surface-raised p-4">
           <div class="mb-1 text-xs font-medium text-muted">{{ $tv("Descripción") }}</div>
           <div class="text-base font-bold text-primary">{{ currentExpense?.description || "-" }}</div>
@@ -256,153 +261,160 @@
             <div class="font-bold text-primary">{{ currentExpense?.created_by || "-" }}</div>
           </div>
         </div>
-
-        <div class="mt-6 flex gap-3">
-          <AppButton variant="secondary" size="lg" class="flex-1" @click="switchToEdit">
-            {{ $tv("Editar") }}
-          </AppButton>
-          <AppButton variant="danger" size="lg" class="flex-1" write-action @click="confirmDelete(currentExpense)">
-            {{ $tv("Anular") }}
-          </AppButton>
-        </div>
       </div>
 
       <!-- 新建 / 编辑 -->
-      <div v-else class="p-6 space-y-4">
-        <div>
-          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Descripción") }} *</label>
-          <BaseInput
-            data-testid="expense-description"
-            v-model="formData.description"
-            :placeholder="tExt.phDesc"
-            maxlength="255"
-          />
-        </div>
+      <div v-else class="grid grid-cols-1 gap-3 p-3 sm:p-4 xl:grid-cols-[1.15fr_0.85fr]">
+        <FormSection :icon="Receipt" :title="$tv('Datos del gasto')">
+          <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+              <label :class="fieldLabelClass">{{ $tv("Descripción") }} *</label>
+              <BaseInput
+                data-testid="expense-description"
+                v-model="formData.description"
+                :placeholder="tExt.phDesc"
+                maxlength="255"
+              />
+            </div>
 
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Categoría") }}</label>
-            <select v-model="formData.category" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
-              <option value="Alquiler">{{ tExt.catRent }}</option>
-              <option value="Servicios">{{ tExt.catUtilities }}</option>
-              <option value="Flete">{{ tExt.catLogistics }}</option>
-              <option value="Impuestos">{{ tExt.catTaxes }}</option>
-              <option value="Varios">{{ tExt.catMisc }}</option>
-              <option v-if="isSalaryCategory(formData.category)" :value="formData.category">{{ tExt.catSalary }} · {{ $tv("Histórico") }}</option>
-            </select>
-          </div>
-          <div>
-            <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Fecha") }}</label>
-            <input
-              data-testid="expense-date"
-              v-model="formData.expense_date"
-              type="date"
-              class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm font-bold text-primary outline-none focus:border-accent"
-            />
-          </div>
-        </div>
+            <div>
+              <label :class="fieldLabelClass">{{ $tv("Categoría") }}</label>
+              <select data-testid="expense-category" v-model="formData.category" :class="fieldSelectClass">
+                <option value="Alquiler">{{ tExt.catRent }}</option>
+                <option value="Servicios">{{ tExt.catUtilities }}</option>
+                <option value="Flete">{{ tExt.catLogistics }}</option>
+                <option value="Impuestos">{{ tExt.catTaxes }}</option>
+                <option value="Varios">{{ tExt.catMisc }}</option>
+                <option v-if="isSalaryCategory(formData.category)" :value="formData.category">{{ tExt.catSalary }} · {{ $tv("Histórico") }}</option>
+              </select>
+            </div>
 
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Monto") }} *</label>
-            <input
-              data-testid="expense-amount"
-              v-model.number="formData.amount"
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="0.00"
-              class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm font-bold text-primary outline-none focus:border-accent"
-            />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Moneda") }}</label>
-            <select data-testid="expense-currency" v-model="formData.currency" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
-              <option value="USD">{{ tExt.curUsd }}</option>
-              <option value="VES">{{ tExt.curBs }}</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- X5：VES 才要汇率，默认 BCV，可改，实时预览折 USD -->
-        <div v-if="!isUsd(formData.currency)" class="rounded-xl border border-line bg-surface-raised/60 p-3">
-          <div class="flex items-end gap-3">
-            <div class="flex-1">
-              <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Tasa de Cambio (Bs/$)") }}</label>
+            <div>
+              <label :class="fieldLabelClass">{{ $tv("Fecha") }}</label>
               <input
-                data-testid="expense-rate"
-                v-model.number="formData.exchange_rate"
+                data-testid="expense-date"
+                v-model="formData.expense_date"
+                type="date"
+                :class="fieldControlClass"
+              />
+            </div>
+
+            <div>
+              <label :class="fieldLabelClass">{{ $tv("Monto") }} *</label>
+              <input
+                data-testid="expense-amount"
+                v-model.number="formData.amount"
                 type="number"
                 step="0.01"
                 min="0"
-                class="w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm font-bold text-primary outline-none focus:border-accent"
+                placeholder="0.00"
+                :class="[fieldControlClass, 'font-mono font-semibold tabular-nums']"
               />
             </div>
-            <div class="pb-2 text-right">
-              <div class="text-[11px] text-muted">{{ $tv("Equivale a") }}</div>
-              <div class="font-mono text-base font-bold text-success">{{ formatMoney(formPreviewUsd) }}</div>
+
+            <div>
+              <label :class="fieldLabelClass">{{ $tv("Moneda") }}</label>
+              <select data-testid="expense-currency" v-model="formData.currency" :class="fieldSelectClass">
+                <option value="USD">{{ tExt.curUsd }}</option>
+                <option value="VES">{{ tExt.curBs }}</option>
+              </select>
+            </div>
+
+            <!-- X5：VES 才要汇率，默认 BCV，可改，实时预览折 USD -->
+            <div v-if="!isUsd(formData.currency)" class="sm:col-span-2 rounded-lg border border-line bg-surface p-3">
+              <div class="flex items-end gap-3">
+                <div class="flex-1">
+                  <label :class="fieldLabelClass">{{ $tv("Tasa de Cambio (Bs/$)") }}</label>
+                  <input
+                    data-testid="expense-rate"
+                    v-model.number="formData.exchange_rate"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    :class="[fieldControlClass, 'font-mono font-semibold tabular-nums']"
+                  />
+                </div>
+                <div class="pb-2 text-right">
+                  <div class="text-[11px] text-muted">{{ $tv("Equivale a") }}</div>
+                  <div class="font-mono text-base font-bold text-success">{{ formatMoney(formPreviewUsd) }}</div>
+                </div>
+              </div>
+              <div v-if="bcvRate > 0" class="mt-1.5 flex items-center gap-2 text-[11px] text-muted">
+                <span>{{ localizeTemplate("BCV del día: {rate} Bs/$", { rate: bcvRate }) }}</span>
+                <button type="button" class="font-semibold text-accent underline" @click="formData.exchange_rate = bcvRate">
+                  {{ $tv("Usar BCV") }}
+                </button>
+              </div>
             </div>
           </div>
-          <div v-if="bcvRate > 0" class="mt-1.5 flex items-center gap-2 text-[11px] text-muted">
-            <span>{{ localizeTemplate("BCV del día: {rate} Bs/$", { rate: bcvRate }) }}</span>
-            <button type="button" class="font-semibold text-accent underline" @click="formData.exchange_rate = bcvRate">
-              {{ $tv("Usar BCV") }}
-            </button>
-          </div>
-        </div>
+        </FormSection>
 
-        <div>
-          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Método de Pago") }}</label>
-          <select v-model="formData.payment_method" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-primary outline-none focus:border-accent">
-            <option value="Cash_USD">{{ tExt.pmCashUsd }}</option>
-            <option value="Cash_BS">{{ tExt.pmCashBs }}</option>
-            <option value="Pago_Movil">{{ tExt.pmPagoMovil }}</option>
-            <option value="Card_POS">{{ tExt.pmCardPos }}</option>
-            <option value="Bank_Transfer">{{ tExt.pmTransfer }}</option>
-          </select>
-        </div>
-
-        <!-- X7：这笔钱从哪出，必须明确 -->
-        <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface-raised/60 p-3">
-          <input data-testid="expense-pay-from-shift" v-model="formData.pay_from_shift" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
-          <span class="min-w-0">
-            <span class="block text-sm font-semibold text-primary">{{ $tv("Pagado desde la caja del turno") }}</span>
-            <span class="mt-0.5 block text-[11px] leading-relaxed text-muted">
-              {{ $tv("Márcalo solo si el dinero salió del cajón del cajero. Si lo pagó el dueño o por banco, déjalo desmarcado y quedará como cuenta de la empresa.") }}
-            </span>
-          </span>
-        </label>
-
-        <!-- X8：凭证等次要信息默认收起 -->
-        <AppDisclosure :summary="$tv('Comprobante y datos de respaldo')">
+        <FormSection :icon="Wallet" :title="$tv('Pago')">
           <div class="space-y-3">
             <div>
-              <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Enlace del comprobante") }}</label>
-              <BaseInput
-                data-testid="expense-receipt"
-                v-model="formData.receipt_url"
-                placeholder="https://…"
-              />
-              <p class="mt-1 text-[11px] text-muted">
-                {{ $tv("Pega el enlace de la factura o foto del recibo. El archivo se guarda fuera del sistema.") }}
-              </p>
+              <label :class="fieldLabelClass">{{ $tv("Método de Pago") }}</label>
+              <select data-testid="expense-payment-method" v-model="formData.payment_method" :class="fieldSelectClass">
+                <option value="Cash_USD">{{ tExt.pmCashUsd }}</option>
+                <option value="Cash_BS">{{ tExt.pmCashBs }}</option>
+                <option value="Pago_Movil">{{ tExt.pmPagoMovil }}</option>
+                <option value="Card_POS">{{ tExt.pmCardPos }}</option>
+                <option value="Bank_Transfer">{{ tExt.pmTransfer }}</option>
+              </select>
             </div>
-            <div v-if="currentExpense?.id" class="text-[11px] text-muted">
-              {{ $tv("Registrado por") }}: <span class="font-semibold text-secondary">{{ currentExpense.created_by }}</span>
-            </div>
-          </div>
-        </AppDisclosure>
 
-        <div class="mt-6 flex gap-3">
-          <AppButton variant="secondary" size="lg" class="flex-1" @click="closeDrawer">
+            <!-- X7：这笔钱从哪出，必须明确 -->
+            <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-surface p-3">
+              <input data-testid="expense-pay-from-shift" v-model="formData.pay_from_shift" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
+              <span class="min-w-0">
+                <span class="block text-[13px] font-semibold text-primary">{{ $tv("Pagado desde la caja del turno") }}</span>
+                <span class="mt-0.5 block text-[11px] leading-relaxed text-muted">
+                  {{ $tv("Márcalo solo si el dinero salió del cajón del cajero. Si lo pagó el dueño o por banco, déjalo desmarcado y quedará como cuenta de la empresa.") }}
+                </span>
+              </span>
+            </label>
+
+            <!-- X8：凭证等次要信息默认收起 -->
+            <AppDisclosure :summary="$tv('Comprobante y datos de respaldo')">
+              <div class="space-y-3">
+                <div>
+                  <label :class="fieldLabelClass">{{ $tv("Enlace del comprobante") }}</label>
+                  <BaseInput
+                    data-testid="expense-receipt"
+                    v-model="formData.receipt_url"
+                    placeholder="https://…"
+                  />
+                  <p class="mt-1 text-[11px] leading-relaxed text-muted">
+                    {{ $tv("Pega el enlace de la factura o foto del recibo. El archivo se guarda fuera del sistema.") }}
+                  </p>
+                </div>
+                <div v-if="currentExpense?.id" class="text-[11px] text-muted">
+                  {{ $tv("Registrado por") }}: <span class="font-semibold text-secondary">{{ currentExpense.created_by }}</span>
+                </div>
+              </div>
+            </AppDisclosure>
+          </div>
+        </FormSection>
+      </div>
+
+      <template #footer>
+        <div v-if="modalMode === 'read'" class="flex w-full items-center justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="switchToEdit">
+            {{ $tv("Editar") }}
+          </AppButton>
+          <AppButton variant="danger-soft" size="md" write-action @click="confirmDelete(currentExpense)">
+            {{ $tv("Anular") }}
+          </AppButton>
+        </div>
+        <div v-else class="flex w-full items-center justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="closeModal">
             {{ t.common.cancel || "Cancelar" }}
           </AppButton>
-          <AppButton variant="primary" size="lg" class="flex-1" write-action :loading="isSubmitting" data-testid="expense-save" @click="saveExpense">
+          <AppButton variant="primary" size="md" write-action :loading="isSubmitting" data-testid="expense-save" @click="saveExpense">
             {{ t.common.save || "Guardar" }}
           </AppButton>
         </div>
-      </div>
-    </SideDrawer>
+      </template>
+    </BaseModal>
 
     <!-- 作废：必须写原因。记录留着，钱从汇总里回滚。 -->
     <BaseModal
@@ -448,8 +460,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Download, Plus } from "lucide-vue-next";
+import { computed, onMounted, ref, watch } from "vue";
+import { Download, Plus, Receipt, Wallet } from "lucide-vue-next";
 
 import AppButton from "./ui/AppButton.vue";
 import AppDisclosure from "./ui/AppDisclosure.vue";
@@ -460,13 +472,14 @@ import BasePagination from "./ui/BasePagination.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
-import SideDrawer from "./SideDrawer.vue";
+import FormSection from "./ui/FormSection.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 
 import { apiFetch, readApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { formatMoney, formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
+import { usePagedList } from "../composables/usePagedList";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 
@@ -481,13 +494,9 @@ const tExt = computed(() =>
     addTitle: "Nuevo Gasto",
     editTitle: "Editar Gasto",
     colDate: "Fecha",
-    colCategory: "Categoría",
     colDesc: "Descripción",
     colAmount: "Monto",
-    colAmountUsd: "Equiv. USD",
     colMethod: "Método de Pago",
-    colOrigin: "Origen",
-    colUser: "Registrado por",
     empty: "No hay gastos registrados en este período",
     phDesc: "Ej: Alquiler de octubre",
     curUsd: "Dólar (USD)",
@@ -513,6 +522,10 @@ const tExt = computed(() =>
 );
 
 // ==================== 数据与筛选 ====================
+const fieldControlClass =
+  "h-[34px] w-full rounded-md border border-line bg-surface px-2.5 text-[13px] font-medium text-primary outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20";
+const fieldSelectClass = `${fieldControlClass} pr-8`;
+const fieldLabelClass = "mb-1.5 block text-xs font-semibold text-secondary";
 const expenses = ref([]);
 const searchQuery = ref("");
 const filterCategory = ref("");
@@ -604,26 +617,22 @@ const summary = computed(() => {
 
 const expenseColumns = computed(() => [
   { key: "expense_date", label: tExt.value.colDate, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "category", label: tExt.value.colCategory, headerClass: "px-3", cellClass: "px-3" },
   { key: "description", label: tExt.value.colDesc, headerClass: "px-3", cellClass: "px-3" },
-  { key: "amount", label: tExt.value.colAmount, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "amount_usd", label: tExt.value.colAmountUsd, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "amount", label: tExt.value.colAmount, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap", align: "right" },
   { key: "payment_method", label: tExt.value.colMethod, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "origin", label: tExt.value.colOrigin, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "created_by", label: tExt.value.colUser, headerClass: "px-3", cellClass: "px-3" },
   { stickyRight: true, key: "action", label: t.value.common.actions, headerClass: "px-3 text-center", cellClass: "px-3 text-center whitespace-nowrap", align: "center" },
 ]);
 
 // ==================== 分页 ====================
-const currentPage = ref(1);
-const pageSize = 20;
-const totalPages = computed(() => Math.ceil(filteredExpenses.value.length / pageSize) || 1);
-const paginatedExpenses = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return filteredExpenses.value.slice(start, start + pageSize);
-});
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedExpenses,
+  goToPage,
+} = usePagedList(filteredExpenses, { pageSize: 20 });
 const handlePageChange = (page) => {
-  if (page >= 1 && page <= totalPages.value) currentPage.value = page;
+  goToPage(page);
 };
 watch([searchQuery, filterCategory, filterMethod], () => {
   currentPage.value = 1;
@@ -710,9 +719,9 @@ const exportExpenses = async () => {
   }
 };
 
-// ==================== 抽屉 ====================
-const detailDrawerVisible = ref(false);
-const drawerMode = ref("read");
+// ==================== 弹窗 ====================
+const detailModalVisible = ref(false);
+const modalMode = ref("read");
 const currentExpense = ref(null);
 const isSubmitting = ref(false);
 const formData = ref({});
@@ -735,15 +744,15 @@ const blankForm = () => ({
 const openNewExpense = () => {
   currentExpense.value = null;
   formData.value = blankForm();
-  drawerMode.value = "edit";
-  detailDrawerVisible.value = true;
+  modalMode.value = "edit";
+  detailModalVisible.value = true;
 };
 
-const openDetailDrawer = (item) => {
+const openDetailModal = (item) => {
   if (!item) return openNewExpense();
   currentExpense.value = { ...item };
-  drawerMode.value = "read";
-  detailDrawerVisible.value = true;
+  modalMode.value = "read";
+  detailModalVisible.value = true;
 };
 
 const switchToEdit = () => {
@@ -758,12 +767,12 @@ const switchToEdit = () => {
     pay_from_shift: Boolean(source.shift_id),
     receipt_url: source.receipt_url || "",
   };
-  drawerMode.value = "edit";
+  modalMode.value = "edit";
 };
 
-const closeDrawer = () => {
-  detailDrawerVisible.value = false;
-  drawerMode.value = "read";
+const closeModal = () => {
+  detailModalVisible.value = false;
+  modalMode.value = "read";
 };
 
 // X5 的实时预览
@@ -802,9 +811,9 @@ const saveExpense = async () => {
       showToast(tExt.value.toastSaved, "success");
       if (isEdit) {
         currentExpense.value = { ...currentExpense.value, ...body.data };
-        drawerMode.value = "read";
+        modalMode.value = "read";
       } else {
-        closeDrawer();
+        closeModal();
       }
       fetchExpenses();
     } else {
@@ -851,7 +860,7 @@ const executeDelete = async () => {
         "success",
       );
       fetchExpenses();
-      if (currentExpense.value?.id === deleteTargetId.value) closeDrawer();
+      if (currentExpense.value?.id === deleteTargetId.value) closeModal();
     } else {
       showToast(await readApiError(res), "error");
     }
@@ -865,13 +874,8 @@ const executeDelete = async () => {
 };
 
 // ==================== 生命周期 ====================
-const handleKeydown = (e) => {
-  if (e.key === "Escape" && detailDrawerVisible.value) closeDrawer();
-};
 onMounted(() => {
-  window.addEventListener("keydown", handleKeydown);
   fetchExpenses();
   if (!bcvRate.value) fetchBcvRate();
 });
-onUnmounted(() => window.removeEventListener("keydown", handleKeydown));
 </script>

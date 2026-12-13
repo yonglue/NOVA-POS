@@ -8,9 +8,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.database import get_session
-from app.deps import Actor, RequireAnyPermission, require_admin
+from app.deps import Actor, RequireAnyPermission, RequirePermission, require_admin
+from app.i18n import t
 from app.models import PosDevice
 from app.services import devices
+from app import terminal as terminal_ctx
 
 router = APIRouter(tags=["POS 设备"])
 
@@ -23,6 +25,22 @@ class DeviceEnrollPayload(BaseModel):
 
 
 class DeviceBindPayload(BaseModel):
+    register_code: str = Field(min_length=1, max_length=64)
+
+
+class DeviceClaimPayload(DeviceBindPayload):
+    alias: str = Field(default="", max_length=80)
+
+
+class DeviceRenamePayload(BaseModel):
+    alias: str = Field(default="", max_length=80)
+
+
+class DeviceReplacePayload(BaseModel):
+    new_device_id: str = Field(min_length=1, max_length=64)
+
+
+class DeviceRecoveryRequestPayload(BaseModel):
     register_code: str = Field(min_length=1, max_length=64)
 
 
@@ -69,6 +87,37 @@ def enroll_device(
     return _device_payload(row, created=created)
 
 
+@router.get("/api/pos/devices/options")
+def device_options(
+    actor: Actor = Depends(RequirePermission("pos:access")),
+    session: Session = Depends(get_session),
+):
+    """当前设备的首次启用信息：状态 + 可领取的空闲 caja。
+
+    只返回“本机”身份，不暴露其它设备的 hostname / 指纹；caja 列表
+    是收银员完成首次分配所需的唯一共享信息。
+    """
+    current_id = terminal_ctx.current_device_id()
+    if not current_id:
+        raise HTTPException(status_code=409, detail=t("DEVICE_UNKNOWN"))
+    row = _require_device(session, current_id)
+    available = (
+        devices.available_register_codes(session)
+        if row.status == devices.DEVICE_PENDING
+        else []
+    )
+    bound_registers = (
+        devices.bound_register_details(session)
+        if row.status == devices.DEVICE_PENDING
+        else []
+    )
+    return {
+        "device": _device_payload(row),
+        "available_codes": available,
+        "bound_registers": bound_registers,
+    }
+
+
 @router.get("/api/pos/devices")
 def list_devices(
     actor: Actor = Depends(RequireAnyPermission("settings:manage", "users:manage")),
@@ -83,6 +132,149 @@ def list_devices(
         "bound_codes": bound_codes,
         "pending_count": sum(1 for row in rows if row["status"] == devices.DEVICE_PENDING),
     }
+
+
+@router.post("/api/pos/devices/{device_id}/claim")
+def claim_device(
+    device_id: str,
+    payload: DeviceClaimPayload,
+    actor: Actor = Depends(RequirePermission("pos:access")),
+    session: Session = Depends(get_session),
+):
+    """当前收银员给本机领取一个空闲 caja；不能操作其它设备。"""
+    if terminal_ctx.current_device_id() != device_id:
+        raise HTTPException(status_code=403, detail=t("DEVICE_CLAIM_WRONG_DEVICE"))
+    row = _require_device(session, device_id)
+    devices.claim_device(
+        session,
+        row,
+        payload.register_code,
+        actor_name=actor.username,
+        actor_role=actor.role,
+        alias=payload.alias,
+    )
+    session.commit()
+    session.refresh(row)
+    return _device_payload(row)
+
+
+@router.patch("/api/pos/devices/{device_id}")
+def rename_device(
+    device_id: str,
+    payload: DeviceRenamePayload,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    row = _require_device(session, device_id)
+    devices.rename_device(
+        session,
+        row,
+        payload.alias,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(row)
+    return _device_payload(row)
+
+
+@router.post("/api/pos/devices/{device_id}/replace")
+def replace_device(
+    device_id: str,
+    payload: DeviceReplacePayload,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    """换机：把旧设备的 caja 转给一台待分配的新设备，旧设备停用。"""
+    old_row = _require_device(session, device_id)
+    new_row = _require_device(session, payload.new_device_id)
+    devices.replace_device(
+        session,
+        old_device_id=old_row.device_id,
+        new_device_id=new_row.device_id,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(old_row)
+    session.refresh(new_row)
+    return {
+        "old_device": _device_payload(old_row),
+        "new_device": _device_payload(new_row),
+    }
+
+
+@router.post("/api/pos/devices/{device_id}/recovery-request")
+def request_recovery(
+    device_id: str,
+    payload: DeviceRecoveryRequestPayload,
+    actor: Actor = Depends(RequirePermission("pos:access")),
+    session: Session = Depends(get_session),
+):
+    """新设备申请接管一个仍被旧设备占用的 caja；管理员批准后才生效。"""
+    if terminal_ctx.current_device_id() != device_id:
+        raise HTTPException(status_code=403, detail=t("DEVICE_CLAIM_WRONG_DEVICE"))
+    row = _require_device(session, device_id)
+    devices.request_recovery(
+        session,
+        row,
+        payload.register_code,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(row)
+    return _device_payload(row)
+
+
+@router.post("/api/pos/devices/{device_id}/recovery-approve")
+def approve_recovery(
+    device_id: str,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    target = _require_device(session, device_id)
+    old_code = target.recovery_code or ""
+    source = None
+    if old_code:
+        source = session.exec(
+            select(PosDevice).where(
+                PosDevice.register_code == old_code,
+                PosDevice.status == devices.DEVICE_BOUND,
+            )
+        ).first()
+    devices.approve_recovery(
+        session,
+        target,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(target)
+    if source is not None:
+        session.refresh(source)
+    return {
+        "old_device": _device_payload(source) if source is not None else None,
+        "new_device": _device_payload(target),
+    }
+
+
+@router.post("/api/pos/devices/{device_id}/recovery-cancel")
+def cancel_recovery(
+    device_id: str,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    row = _require_device(session, device_id)
+    devices.cancel_recovery(
+        session,
+        row,
+        actor_name=actor.username,
+        actor_role=actor.role,
+    )
+    session.commit()
+    session.refresh(row)
+    return _device_payload(row)
 
 
 @router.post("/api/pos/devices/{device_id}/bind")

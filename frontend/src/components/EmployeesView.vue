@@ -79,49 +79,59 @@
     <BaseModal
       :visible="editVisible"
       :title="editing ? $tv('Editar empleado') : $tv('Nuevo empleado')"
-      size="lg"
+      size="xl"
+      body-class="p-3 sm:p-4"
+      panel-class="max-h-[96vh]"
       @close="editVisible = false"
     >
-      <div class="space-y-4">
-        <div class="grid grid-cols-2 gap-4">
-          <BaseInput v-model="form.employee_code" :label="$tv('Código de empleado')" :placeholder="$tv('Se genera automáticamente si se deja vacío')" />
-          <BaseInput v-model="form.full_name" :label="$tv('Nombre completo')" />
-          <BaseInput v-model="form.id_number" :label="$tv('Cédula / RIF')" placeholder="V-12345678" />
-          <BaseInput v-model="form.hire_date" type="date" :label="$tv('Fecha de ingreso')" />
-          <BaseInput v-model="form.position" :label="$tv('Cargo')" />
-          <BaseInput v-model="form.department" :label="$tv('Departamento')" />
-          <BaseSelect v-model="form.status" :options="statusOptions" :label="$tv('Estado')" />
-          <BaseSelect v-model="form.user_id" :options="userOptions" :label="$tv('Cuenta de sistema (opcional)')" />
-        </div>
+      <div class="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
+        <FormSection :icon="User" :title="$tv('Identificación')" class="xl:col-span-2">
+          <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2 xl:grid-cols-3">
+            <BaseInput v-model="form.employee_code" :label="$tv('Código de empleado')" :placeholder="$tv('Se genera automáticamente si se deja vacío')" />
+            <BaseInput v-model="form.full_name" :label="$tv('Nombre completo')" />
+            <BaseInput v-model="form.id_number" :label="$tv('Cédula / RIF')" placeholder="V-12345678" />
+          </div>
+        </FormSection>
 
-        <div class="grid grid-cols-2 gap-4">
-          <BaseInput v-model="form.phone" :label="$tv('Teléfono')" placeholder="+58 412-0000000" />
-          <BaseInput v-model="form.email" :label="$tv('Correo')" placeholder="nombre@correo.com" />
-          <BaseInput v-model="form.emergency_contact_name" :label="$tv('Contacto de emergencia')" />
-          <BaseInput v-model="form.emergency_contact_phone" :label="$tv('Teléfono de emergencia')" />
-        </div>
+        <FormSection :icon="Briefcase" :title="$tv('Datos laborales')">
+          <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
+            <BaseInput v-model="form.hire_date" type="date" :label="$tv('Fecha de ingreso')" />
+            <BaseInput v-model="form.position" :label="$tv('Cargo')" />
+            <BaseInput v-model="form.department" :label="$tv('Departamento')" />
+            <BaseSelect v-model="form.status" :options="statusOptions" :label="$tv('Estado')" />
+            <div class="sm:col-span-2">
+              <BaseSelect v-model="form.user_id" :options="userOptions" :label="$tv('Cuenta de sistema (opcional)')" />
+            </div>
+          </div>
+        </FormSection>
 
-        <div>
-          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Dirección') }}</label>
-          <textarea
-            v-model="form.address"
-            rows="2"
-            class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary resize-y focus:outline-none focus:ring-2 focus:ring-accent/30"
-          ></textarea>
-        </div>
-
-        <div>
-          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Nota (opcional)') }}</label>
-          <textarea
-            v-model="form.notes"
-            rows="2"
-            class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary resize-y focus:outline-none focus:ring-2 focus:ring-accent/30"
-          ></textarea>
-        </div>
-
-        <p class="text-[11px] text-muted">
-          {{ $tv('La cuenta de sistema es opcional: puede vincularse después o quedar solo como ficha de nómina.') }}
-        </p>
+        <FormSection :icon="Phone" :title="$tv('Contacto')">
+          <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
+            <BaseInput v-model="form.phone" :label="$tv('Teléfono')" placeholder="+58 412-0000000" />
+            <BaseInput v-model="form.email" :label="$tv('Correo')" placeholder="nombre@correo.com" />
+            <BaseInput v-model="form.emergency_contact_name" :label="$tv('Contacto de emergencia')" />
+            <BaseInput v-model="form.emergency_contact_phone" :label="$tv('Teléfono de emergencia')" />
+            <div class="sm:col-span-2">
+              <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ $tv('Dirección') }}</label>
+              <textarea
+                v-model="form.address"
+                rows="2"
+                class="w-full resize-y rounded-md border border-line bg-surface px-2.5 py-2 text-[13px] leading-relaxed text-primary outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20"
+              ></textarea>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ $tv('Nota (opcional)') }}</label>
+              <textarea
+                v-model="form.notes"
+                rows="2"
+                class="w-full resize-y rounded-md border border-line bg-surface px-2.5 py-2 text-[13px] leading-relaxed text-primary outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20"
+              ></textarea>
+            </div>
+          </div>
+          <p class="mt-2.5 text-[11px] leading-relaxed text-muted">
+            {{ $tv('La cuenta de sistema es opcional: puede vincularse después o quedar solo como ficha de nómina.') }}
+          </p>
+        </FormSection>
       </div>
 
       <template #footer>
@@ -157,7 +167,8 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
-import { Pencil, Users, UserPlus } from "lucide-vue-next";
+import FormSection from "./ui/FormSection.vue";
+import { Briefcase, Pencil, Phone, User, Users, UserPlus } from "lucide-vue-next";
 import { useI18n, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, readApiError } from "../utils/api";

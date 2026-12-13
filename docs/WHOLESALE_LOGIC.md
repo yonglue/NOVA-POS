@@ -1,8 +1,8 @@
 # 批发（Mayor）与挂单池逻辑
 
-最后核对：2026-12-03　基线提交：`e3f4408`
+最后核对：2026-12-13　基线：`feat/unify-record-modals`
 
-本文分两部分：**一、当前代码已实现的口径**（读代码得出的事实）；**二、本轮讨论确定的变更**（尚未落地）。两者不要混读。
+本文分两部分：**一、当前代码已实现的口径**（读代码得出的事实）；**二、本轮讨论确定的变更**（2026-12-10 已全部落地，保留为验收口径）。两者不要混读。
 
 ---
 
@@ -18,16 +18,15 @@
 
 | 场景 | 取哪一档 |
 |---|---|
-| `sale_mode=mayor` | 商品 `mayorista_price`；≤0 回退 `price`。忽略客户类型 |
-| Detal + 客户 `Mayorista` | `mayorista_price`；≤0 回退 `price` |
-| Detal + 客户 `Especial` / `Taller` | `taller_price`；≤0 回退 `price` |
-| Detal + 普通客户 | `price` |
+| `sale_mode=mayor` + 客户档位 / 手选 `price_tier` | 按档位取 `mayorista_price` / `taller_price` / `mayor3_price`；≤0 回退 `price` |
+| `sale_mode=mayor` + 无档位（默认 Normal） | `price` |
+| `sale_mode=detal` / `fiscal` | 固定 `price`；不看客户类型，也不接受手选档位 |
 
-所以同一客户在 Detal 和 Mayor 下可能拿到不同价格，**这是设计意图**，不是 bug。
+Mayor 默认 Normal，选客户后前端按客户档位整单重算；Detal / Facturación 永远 Normal。同一客户在 Detal 和 Mayor 下可能拿到不同价格，**这是设计意图**，不是 bug。
 
 ### 3. 折扣与改价
 
-- 默认取客户档案 `discount_percent`；临时覆盖需 `pos:discount` 权限（`resolve_discount_percent`）。
+- Detal / Facturación 默认 0 折扣；Mayor 默认取客户档案 `discount_percent`。临时覆盖需 `pos:discount` 权限（`resolve_discount_percent`）。
 - 手工改价：以服务端目录价为唯一真相，整单一次管理员确认（`assert_manual_price_approval`，需 `price_override_pin`）。
 - 折后低于成本：必须有授权岗位或店长/管理员密码（`assert_price_redlines`）。
 
@@ -62,7 +61,9 @@
 
 ---
 
-## 二、本轮确定的变更（未实现）
+## 二、本轮确定的变更（2026-12-10 已实现）
+
+> 2026-12-13 复核：税控只在 `Facturación` 出票、结账默认 `NOT_REQUIRED`、挂单按 `sale_mode` 分池均已在代码中确认；下面保留为验收口径。
 
 ### 1. 税控机只在 Facturación 出票
 
@@ -106,7 +107,7 @@
 
 ---
 
-## 三、落地顺序建议
+## 三、落地顺序（已完成）
 
 1. 挂单池查询：确认现有查询是否带操作员过滤，去掉，改为按 `sale_mode` 分池。
 2. 加状态位与原子占位，堵住双收。

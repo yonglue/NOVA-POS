@@ -1,0 +1,201 @@
+# 云端只读镜像部署手册
+
+这套脚本实现的是**门店本地唯一写入 + 云端只读副本**，不是全云部署。
+云端每 5 分钟接收一次 PostgreSQL 全量快照，恢复到备用库、校验、原子切库；
+登录/会话/审计放在独立 auth 库，不会被切库覆盖。
+
+## 目录内容
+
+- `sync_push.ps1`：门店 Windows 任务计划调用，导出并上传快照。
+- `sync.env.example.ps1`：门店端配置模板。
+- `receive_snapshot.sh`：云端接收、恢复、校验、原子切库、轮换。
+- `sync.env.example`：云端接收配置模板。
+- `tos-sync-receive.service` / `.timer`：每分钟扫描 incoming。
+- `tos-mirror-api.service`：只读 API（127.0.0.1:8001）。
+- `mirror.env.example`：API 环境变量模板。
+- `nginx-nova-pos.conf`：HTTPS 反代与前端静态托管。
+- `install_mirror_server.sh`：Ubuntu 24.04 基础环境（可选，按需改）。
+
+## 0. 前置
+
+- 腾讯云轻量香港 2C4G / 70GB / Ubuntu 24.04。
+- 一个子域名，例如 `pos.example.com`，A 记录指向服务器公网 IP。
+- 门店 PostgreSQL 16 客户端（`pg_dump` 版本不能低于服务器）。
+- 门店能出站访问服务器 22 端口；服务器只开 22/80/443。
+
+## 1. 门店端
+
+1. 复制 `sync.env.example.ps1` 为 `sync.env.ps1`，填数据库、服务器、SSH key。
+2. 生成专用密钥（不要用个人 key）：
+
+   ```powershell
+   ssh-keygen -t ed25519 -f C:\NovaPOS\sync_id_ed25519 -N ""
+   ```
+
+   公钥交给服务器 `tos-sync` 用户。
+3. 手工跑一次：
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File C:\NovaPOS\deploy\cloud\sync_push.ps1
+   ```
+
+4. 成功后在任务计划里建每 5 分钟任务，运行账号要有 PostgreSQL 客户端和密钥读权限。
+5. 商品图片：装 rclone，配置 SFTP remote 指向 `/srv/tos-sync/uploads`，把
+   `$RcloneRemote` 填成 `nova-sync:/srv/tos-sync/uploads`。不装则只同步数据库。
+
+## 2. 服务器基础环境
+
+```bash
+sudo apt update
+sudo apt install -y postgresql postgresql-client python3.12-venv nginx \
+  certbot python3-certbot-nginx rsync jq
+sudo useradd --system --create-home --shell /bin/bash tos
+sudo useradd --system --create-home --shell /bin/bash tos-sync
+sudo mkdir -p /opt/nova-pos /opt/nova-pos/uploads /srv/tos-sync/{incoming,archive,failed,uploads} \
+  /var/lib/tos /var/log/nova-pos /etc/nova-pos
+sudo chown -R tos:tos /opt/nova-pos /var/lib/tos /var/log/nova-pos
+sudo chown -R tos-sync:tos-sync /srv/tos-sync
+sudo chmod 770 /srv/tos-sync/incoming /srv/tos-sync/uploads \
+  /srv/tos-sync/archive /srv/tos-sync/failed
+sudo usermod -aG tos-sync tos
+```
+
+PostgreSQL 角色与库（把密码换成随机值）：
+
+```bash
+sudo -u postgres psql <<'SQL'
+CREATE ROLE tos_admin LOGIN PASSWORD 'CHANGE_ADMIN_PASSWORD' CREATEDB;
+GRANT pg_signal_backend TO tos_admin;
+CREATE ROLE tos_ro LOGIN PASSWORD 'CHANGE_RO_PASSWORD' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+CREATE DATABASE tos_mirror OWNER tos_admin;
+GRANT CONNECT ON DATABASE tos_mirror TO tos_ro;
+\c tos_mirror
+GRANT USAGE ON SCHEMA public TO tos_ro;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO tos_ro;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO tos_ro;
+ALTER DEFAULT PRIVILEGES FOR ROLE tos_admin IN SCHEMA public
+  GRANT SELECT ON TABLES TO tos_ro;
+ALTER DEFAULT PRIVILEGES FOR ROLE tos_admin IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO tos_ro;
+SQL
+```
+
+## 3. 部署 API 与前端
+
+在开发机构建前端，然后把代码同步到服务器（不要带 `.git`、`.venv`、`node_modules`）：
+
+```bash
+rsync -a --delete \
+  --exclude .git --exclude .venv --exclude node_modules \
+  --exclude .env --exclude '.env.*' --exclude instance \
+  --exclude uploads --exclude backups \
+  --exclude deploy/cloud/sync.env.ps1 \
+  --exclude deploy/cloud/sync.env \
+  --exclude deploy/cloud/mirror.env \
+  ./ user@server:/tmp/nova-pos/
+```
+
+然后在服务器上：
+
+```bash
+sudo rsync -a --delete /tmp/nova-pos/ /opt/nova-pos/
+sudo -u tos python3 -m venv /opt/nova-pos/.venv
+sudo -u tos /opt/nova-pos/.venv/bin/pip install -r /opt/nova-pos/requirements-prod.txt
+```
+
+把构建好的 `frontend/dist` 放到 `/opt/nova-pos/frontend/dist`，属主 `tos`。
+
+配置环境（以下命令都在服务器 `/opt/nova-pos` 下执行）：
+
+```bash
+cd /opt/nova-pos
+sudo cp deploy/cloud/mirror.env.example /etc/nova-pos/mirror.env
+sudo chmod 600 /etc/nova-pos/mirror.env
+sudo editor /etc/nova-pos/mirror.env
+```
+
+必须改：`TK_DATABASE_URL` 的只读密码、`TK_MIRROR_OWNER_PASSWORD`、
+`TK_JWT_SECRET`、`TK_CORS_ORIGINS`。`TK_JWT_SECRET` 用
+`openssl rand -base64 48` 生成。`TK_UPLOAD_DIR` 保持模板里的
+`/srv/tos-sync/uploads`，否则商品图会 404。
+
+启动：
+
+```bash
+sudo cp deploy/cloud/tos-mirror-api.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now tos-mirror-api
+curl -s http://127.0.0.1:8001/api/health
+curl -s http://127.0.0.1:8001/api/capabilities
+```
+
+## 4. Nginx 与 HTTPS
+
+```bash
+cd /opt/nova-pos
+sudo cp deploy/cloud/nginx-nova-pos.conf /etc/nginx/sites-available/nova-pos
+sudo ln -s /etc/nginx/sites-available/nova-pos /etc/nginx/sites-enabled/nova-pos
+sudo nginx -t
+sudo systemctl reload nginx
+sudo certbot --nginx -d pos.example.com
+```
+
+证书签发前把 DNS 解析好；Cloudflare 代理先关（灰云），签完再按需打开。
+
+## 5. 同步接收
+
+```bash
+cd /opt/nova-pos
+sudo cp deploy/cloud/sync.env.example /etc/nova-pos/sync.env
+sudo chown root:tos /etc/nova-pos/sync.env
+sudo chmod 640 /etc/nova-pos/sync.env
+sudo editor /etc/nova-pos/sync.env   # 确认库名、目录、DB_OWNER、PG 账号
+
+sudo cp deploy/cloud/tos-sync-receive.service /etc/systemd/system/
+sudo cp deploy/cloud/tos-sync-receive.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now tos-sync-receive.timer
+```
+
+`tos-sync` 用户的 `~/.ssh/authorized_keys` 放门店公钥，权限 600/700。
+第一次手工放一份快照到 `/srv/tos-sync/incoming/`，然后：
+
+```bash
+sudo systemctl start tos-sync-receive.service
+sudo tail -f /var/log/nova-pos/sync.log
+```
+
+成功标志：日志出现“切库成功”，`/var/lib/tos/sync_state.json` 有 `data_as_of`，
+`/api/capabilities` 返回 `readonly: true` 且时间正确。
+
+## 6. 验收
+
+- `curl https://pos.example.com/api/health` 200。
+- `curl https://pos.example.com/api/capabilities` 的 `readonly=true`、`data_as_of` 正确。
+- 手机登录，页面顶部显示“只读 · 数据截至……”。
+- 任选一天，云端订单数、销售额、库存、应收与店内一致。
+- 写接口返回 404（例如 `POST /api/parts`）。
+- 停掉门店同步，超过 120 分钟页面标红。
+- `systemctl restart tos-mirror-api` 后能自动恢复。
+- `systemctl restart postgresql` 后 API 能恢复。
+
+## 7. 回滚
+
+切库保留 `tos_mirror_prev`。如果新库有问题：
+
+```bash
+sudo systemctl stop tos-mirror-api
+sudo -u postgres psql -c 'ALTER DATABASE "tos_mirror" RENAME TO "tos_mirror_bad";'
+sudo -u postgres psql -c 'ALTER DATABASE "tos_mirror_prev" RENAME TO "tos_mirror";'
+sudo systemctl start tos-mirror-api
+```
+
+确认无误后再删除 `tos_mirror_bad`。
+
+## 安全注意
+
+- 不要提交 `sync.env.ps1`、`mirror.env`、SSH 私钥。
+- `tos_ro` 只能 SELECT；不要在 API 环境里用 `tos_admin`。
+- `/api/capabilities` 是公开只读状态接口，不返回业务数据。
+- 云端不跑 Alembic；镜像库结构必须与门店快照一致，版本不一致会拒绝切库。
+- 单台 2C4G 无高可用；这是只读镜像，接受 2–5 秒切库中断。

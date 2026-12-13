@@ -510,6 +510,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '缺少 order_id',
         "en": 'Missing order_id',
     },
+    'QUOTE_ONLY_MAYOR': {
+        "es": 'La cotización solo puede convertirse en un pedido al mayor',
+        "zh": '报价单只能转为 Mayor 订单',
+        "en": 'Quotation can only be converted to a wholesale order',
+    },
+    'QUOTE_CLIENT_MISMATCH': {
+        "es": 'El cliente del pedido no coincide con el de la cotización',
+        "zh": '订单客户与报价单客户不一致',
+        "en": 'Order client does not match quotation client',
+    },
+    'QUOTE_TOTAL_MISMATCH': {
+        "es": 'El total del pedido (${order}) no coincide con la cotización (${quote})',
+        "zh": '订单金额（${order}）与报价单（${quote}）不一致',
+        "en": 'Order total (${order}) does not match quotation (${quote})',
+    },
     'EXPORT_NO_DATA': {
         "es": 'No se leyeron datos, verifique que el archivo tenga contenido',
         "zh": '未读取到数据，请确认文件有内容',
@@ -706,9 +721,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Exceeded credit limit: current debt ${debt:.2f}, this order ${total_usd:.2f}, limit ${credit_limit:.2f}',
     },
     'DEVICE_NOT_BOUND': {
-        "es": 'Este equipo aún no está vinculado a una caja. Pida al administrador que lo vincule en Configuración > Dispositivos.',
-        "zh": '本机还没有绑定收银台，请管理员在“设置 > 设备”里绑定。',
-        "en": 'This device is not bound to a register yet. Ask the administrator to bind it in Settings > Devices.',
+        "es": 'Este equipo aún no tiene una caja asignada. Elija el número de caja para empezar.',
+        "zh": '本机还没有分配收银台，请选择一个收银台编号后开始。',
+        "en": 'This device has no register assigned yet. Choose a register number to start.',
     },
     'DEVICE_DISABLED': {
         "es": 'Este equipo está deshabilitado. Pida al administrador que lo reactive o lo vuelva a vincular.',
@@ -734,6 +749,51 @@ MESSAGES: dict[str, dict[str, str]] = {
         "es": 'Indique el número de caja (ej. caja1).',
         "zh": '请输入收银台编号（例如 caja1）。',
         "en": 'Enter the register number (e.g. caja1).',
+    },
+    'DEVICE_CLAIM_NOT_PENDING': {
+        "es": 'Este equipo ya está vinculado o no se puede reclamar desde el POS.',
+        "zh": '本机已绑定，或当前状态不能从收银台领取。',
+        "en": 'This device is already bound or cannot be claimed from the POS.',
+    },
+    'DEVICE_CLAIM_WRONG_DEVICE': {
+        "es": 'Solo puede configurar el equipo desde el que está operando.',
+        "zh": '只能在当前操作的这台设备上完成配置。',
+        "en": 'You can only configure the device you are currently using.',
+    },
+    'DEVICE_TRANSFER_SAME': {
+        "es": 'El equipo de origen y el de destino no pueden ser el mismo.',
+        "zh": '旧设备和新设备不能是同一台。',
+        "en": 'The source and target device cannot be the same.',
+    },
+    'DEVICE_TRANSFER_SOURCE_NOT_BOUND': {
+        "es": 'El equipo anterior ya no tiene una caja vinculada.',
+        "zh": '旧设备当前没有绑定收银台。',
+        "en": 'The previous device no longer has a register bound.',
+    },
+    'DEVICE_TRANSFER_TARGET_NOT_PENDING': {
+        "es": 'El equipo nuevo ya está vinculado o no está pendiente.',
+        "zh": '新设备已绑定，或当前不是待分配状态。',
+        "en": 'The new device is already bound or is not pending.',
+    },
+    'DEVICE_TRANSFER_NOT_FOUND': {
+        "es": 'No se encontró uno de los equipos. Actualice la lista e intente de nuevo.',
+        "zh": '找不到其中一台设备，请刷新列表后重试。',
+        "en": 'One of the devices was not found. Refresh the list and try again.',
+    },
+    'DEVICE_RECOVERY_NOT_PENDING': {
+        "es": 'Este equipo ya está vinculado; no necesita recuperar una caja.',
+        "zh": '本机已经绑定，不需要恢复收银台。',
+        "en": 'This device is already bound; it does not need to recover a register.',
+    },
+    'DEVICE_RECOVERY_NOT_BOUND': {
+        "es": 'La caja indicada ya no está vinculada a otro equipo. Elija una caja libre.',
+        "zh": '该收银台当前没有绑定到其它设备，请直接选择一个空闲编号。',
+        "en": 'The selected register is no longer bound to another device. Choose a free register.',
+    },
+    'DEVICE_RECOVERY_NOT_REQUESTED': {
+        "es": 'Este equipo no tiene una solicitud de recuperación pendiente.',
+        "zh": '这台设备没有待处理的恢复申请。',
+        "en": 'This device has no pending recovery request.',
     },
     'BACKUP_PGDUMP_FAILED': {
         "es": 'Respaldo fallido, verifique que pg_dump esté disponible',

@@ -1,7 +1,7 @@
 """插件自动注册入口：import 本模块即完成所有行业插件注册。"""
 from app.plugins import registry
 from app.plugins.registry import register
-from app.plugins.auto_parts.plugin import ProductsPlugin
+from app.plugins.products.plugin import ProductsPlugin
 from app.plugins.fmcg.plugin import FmcgPlugin
 
 register(ProductsPlugin())

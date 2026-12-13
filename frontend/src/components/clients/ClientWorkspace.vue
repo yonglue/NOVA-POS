@@ -1,48 +1,60 @@
-<!-- 客户工作台：整页左右布局，左边对账流水，右边操作与未付单据。 -->
+<!-- 客户工作台：与其他业务弹窗共用 DialogShell，左侧流水，右侧操作与未付单据。 -->
 <template>
-  <div class="fixed inset-0 z-[90] flex flex-col bg-surface-raised">
-    <!-- 顶部：客户身份 + 欠款 -->
-    <header
-      class="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-4 py-3 md:px-6"
-    >
+  <DialogShell
+    :visible="true"
+    size="2xl"
+    body-class="p-0"
+    panel-class="max-h-[90vh]"
+    :closable="false"
+    :title="$tv('Detalle del cliente')"
+    @close="$emit('back')"
+  >
+    <template #header-actions>
       <AppButton
         variant="ghost"
+        size="sm"
         icon-only
-        :icon="ArrowLeft"
-        :tooltip="$tv('Volver')"
+        :icon="X"
+        :tooltip="$tv('Cerrar')"
         data-testid="workspace-back"
         @click="$emit('back')"
       />
-      <div class="min-w-0 flex-1">
-        <h2 class="truncate text-base font-black text-primary md:text-lg">{{ client.name }}</h2>
-        <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
-          <span v-if="client.client_code" class="font-mono">{{ client.client_code }}</span>
-          <span v-if="client.phone">{{ client.phone }}</span>
-          <span v-if="client.rif_or_cedula" class="font-mono">{{ client.rif_or_cedula }}</span>
-          <span
-            class="rounded-sm px-1.5 py-0.5 text-[10px] font-bold"
-            :class="normalizeTier(client.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-accent/10 text-accent'"
-          >{{ normalizeTier(client.client_type) }}</span>
-          <span
-            v-if="taxAgentKey(client)"
-            class="rounded-sm border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning"
-          >{{ $tv(taxAgentKey(client)) }}</span>
-        </p>
-      </div>
-      <div class="hidden text-right sm:block">
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Deuda') }}</p>
-        <p
-          class="font-mono text-xl font-black leading-tight md:text-2xl"
-          :class="debt > 0 ? 'text-danger' : 'text-success'"
-        >{{ money(debt) }}</p>
-        <!-- 档案欠款与流水合计对不上时立刻暴露，不要让收银员自己去猜。 -->
-        <p v-if="debtDrift" class="text-[10px] font-bold text-warning">
-          {{ $tv('Difiere del estado de cuenta') }} {{ money(debtDriftAbs) }}
-        </p>
-      </div>
-    </header>
+    </template>
 
-    <div class="flex-1 overflow-y-auto p-4 md:p-6">
+    <div class="p-4 md:p-6">
+
+      <section class="mb-4 rounded-xl border border-line bg-surface px-4 py-3 shadow-xs">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="truncate text-lg font-black text-primary">{{ client.name }}</h2>
+            <p class="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+              <span v-if="client.client_code" class="font-mono">{{ client.client_code }}</span>
+              <span v-if="client.phone">{{ client.phone }}</span>
+              <span v-if="client.rif_or_cedula" class="font-mono">{{ client.rif_or_cedula }}</span>
+              <span
+                class="rounded-sm px-1.5 py-0.5 text-[10px] font-bold"
+                :class="normalizeTier(client.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-accent/10 text-accent'"
+              >{{ normalizeTier(client.client_type) }}</span>
+              <span
+                v-if="taxAgentKey(client)"
+                class="rounded-sm border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning"
+              >{{ $tv(taxAgentKey(client)) }}</span>
+            </p>
+          </div>
+          <div class="shrink-0 text-right">
+            <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Deuda') }}</p>
+            <p
+              class="font-mono text-2xl font-black leading-tight"
+              :class="debt > 0 ? 'text-danger' : 'text-success'"
+            >{{ money(debt) }}</p>
+            <!-- 档案欠款与流水合计对不上时立刻暴露，不要让收银员自己去猜。 -->
+            <p v-if="debtDrift" class="text-[10px] font-bold text-warning">
+              {{ $tv('Difiere del estado de cuenta') }} {{ money(debtDriftAbs) }}
+            </p>
+          </div>
+        </div>
+      </section>
+
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-5">
         <!-- 左：流水 -->
         <section class="self-start overflow-hidden rounded-xl border border-line bg-surface shadow-xs xl:col-span-3">
@@ -71,7 +83,7 @@
             <p class="text-sm font-semibold text-secondary">{{ $tv('Sin movimientos') }}</p>
             <p class="mt-1 text-xs text-muted">{{ $tv('Este cliente todavía no tiene cargos ni cobros.') }}</p>
           </div>
-          <div v-else class="max-h-[calc(100vh-260px)] overflow-y-auto">
+          <div v-else class="max-h-[calc(90vh-380px)] overflow-y-auto">
             <table class="w-full min-w-[520px] border-collapse text-left text-sm">
               <thead class="sticky top-0 z-10">
                 <tr class="border-b border-line bg-surface-raised text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -120,36 +132,15 @@
             <p class="font-mono text-2xl font-black text-danger">{{ money(debt) }}</p>
           </div>
 
-          <!-- 操作 -->
-          <div class="space-y-2 rounded-xl border border-line bg-surface p-4 shadow-xs">
+          <!-- 主操作：收款。其余操作固定在弹窗右下角。 -->
+          <div v-if="canPay && debt > 0" class="rounded-xl border border-line bg-surface p-4 shadow-xs">
             <AppButton
-              v-if="canPay && debt > 0"
               variant="primary"
               size="md"
               class="w-full"
               data-testid="btn-open-repay"
               @click="$emit('repay', client)"
             >{{ $tv('Cobrar') }}</AppButton>
-            <div class="grid grid-cols-2 gap-2">
-              <AppButton variant="secondary" size="sm" @click="$emit('statement', client)">
-                {{ $tv('Estado de cuenta') }}
-              </AppButton>
-              <AppButton variant="secondary" size="sm" @click="$emit('whatsapp', client)">
-                WhatsApp
-              </AppButton>
-              <AppButton
-                v-if="canManage"
-                variant="secondary"
-                size="sm"
-                @click="$emit('edit', client)"
-              >{{ $tv('Editar') }}</AppButton>
-              <AppButton
-                v-if="canManage"
-                variant="danger-soft"
-                size="sm"
-                @click="$emit('delete', client)"
-              >{{ $tv('Eliminar') }}</AppButton>
-            </div>
           </div>
 
           <!-- 未付单据 -->
@@ -174,6 +165,16 @@
                   <p class="truncate font-mono text-xs font-bold text-primary">{{ order.order_no }}</p>
                   <p class="mt-0.5 text-[11px] text-muted">
                     {{ order.date || '-' }} · {{ $tv('Tasa de la venta') }} {{ rateText(order.bcv_rate || 0) }}
+                  </p>
+                  <p class="mt-0.5 flex flex-wrap items-center gap-x-1 text-[10px] text-muted">
+                    <template v-if="order.due_date">
+                      <span>{{ $tv('Vence') }} {{ formatDateOnly(order.due_date) }}</span>
+                      <span>·</span>
+                    </template>
+                    <span
+                      class="font-semibold"
+                      :class="orderOverdueDays(order) > 0 ? 'text-danger' : 'text-muted'"
+                    >{{ orderOverdueText(order) }}</span>
                   </p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -233,16 +234,42 @@
         </aside>
       </div>
     </div>
-  </div>
+    <template #footer>
+      <div class="flex w-full flex-wrap items-center justify-end gap-2">
+        <AppButton
+          v-if="canManage"
+          variant="danger"
+          size="md"
+          write-action
+          @click="$emit('delete', client)"
+        >{{ $tv('Eliminar') }}</AppButton>
+        <AppButton variant="secondary" size="md" @click="$emit('statement', client)">
+          {{ $tv('Estado de cuenta') }}
+        </AppButton>
+        <AppButton variant="secondary" size="md" @click="$emit('whatsapp', client)">
+          WhatsApp
+        </AppButton>
+        <AppButton
+          v-if="canManage"
+          variant="primary"
+          size="md"
+          write-action
+          @click="$emit('edit', client)"
+        >{{ $tv('Editar') }}</AppButton>
+      </div>
+    </template>
+
+  </DialogShell>
 </template>
 
 <script setup>
 import { computed, ref } from "vue";
-import { ArrowLeft } from "lucide-vue-next";
-import { localize } from "../../composables/useI18n";
+import { X } from "lucide-vue-next";
+import { localize, localizeTemplate } from "../../composables/useI18n";
 import { formatNumber, formatMoney } from "../../utils/money";
 import { normalizeTier } from "../../utils/pricing";
 import AppButton from "../ui/AppButton.vue";
+import DialogShell from "../ui/DialogShell.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 
 const props = defineProps({
@@ -292,6 +319,28 @@ const taxAgentKey = (client) => {
 const formatDateOnly = (value) => {
   const [year, month, day] = String(value || "").slice(0, 10).split("-");
   return year && month && day ? `${day}/${month}/${year}` : "—";
+};
+
+// 未付发票按当前账龄截止日算，和上面的账龄卡片、列表口径一致。
+const orderOverdueDays = (order) => {
+  const agingOrder = (props.aging?.orders || []).find(
+    (item) => Number(item.order_id) === Number(order.id),
+  );
+  if (agingOrder?.overdue_days != null) return Number(agingOrder.overdue_days);
+  const due = String(order.due_date || "").slice(0, 10);
+  if (!due) return null;
+  const asOf = String(props.aging?.as_of || new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
+  const days = Math.floor(
+    (new Date(`${asOf}T00:00:00`) - new Date(`${due}T00:00:00`)) / 86400000,
+  );
+  return days > 0 ? days : 0;
+};
+
+const orderOverdueText = (order) => {
+  const days = orderOverdueDays(order);
+  if (days == null) return localize("Sin fecha de vencimiento");
+  if (days > 0) return localizeTemplate("Vencida hace {days} días", { days });
+  return localize("Por vencer");
 };
 
 const shortDate = (iso) => {

@@ -2,10 +2,16 @@
 
 import pytest
 from sqlalchemy.exc import IntegrityError
+from decimal import Decimal
 
 from app.models import PayrollPeriod, Product
 from app.services.idempotency import operation_key
-from app.services.money import quantize_money
+from app.services.money import (
+    parse_decimal_amount,
+    quantize_cent,
+    quantize_money,
+    quantize_rate,
+)
 
 
 def test_money_writes_are_quantized_to_four_decimals(session):
@@ -15,6 +21,26 @@ def test_money_writes_are_quantized_to_four_decimals(session):
     session.refresh(product)
     assert product.price == 12.3457
     assert quantize_money(1.00005) == 1.0001
+
+
+def test_public_money_helpers_use_explicit_quantum():
+    assert quantize_cent("1.005") == Decimal("1.01")
+    assert quantize_cent("NaN", default=Decimal("0.00")) == Decimal("0.00")
+    assert quantize_rate("16.12345") == Decimal("16.1235")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("1.234,56", Decimal("1234.56")),
+        ("1,234.56", Decimal("1234.56")),
+        ("1 234,56", Decimal("1234.56")),
+        ("(12.50)", Decimal("-12.50")),
+        ("-0.005", Decimal("-0.01")),
+    ],
+)
+def test_parse_decimal_amount_locale_variants(raw, expected):
+    assert parse_decimal_amount(raw) == expected
 
 
 def test_operation_key_stays_within_column_limit():

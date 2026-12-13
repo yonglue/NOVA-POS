@@ -52,7 +52,7 @@ test('客户选择数量跟随勾选状态并在切换页签后清空', async ({
   await expect(batchDelete).toHaveCount(0)
 })
 
-test('工作台内对账单按 Escape 关闭且不关闭工作台', async ({ page, request }) => {
+test('工作台内对账单按 Escape 先关对账单，再关工作台', async ({ page, request }) => {
   await login(page)
   const token = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'))
   const clientName = `T3_STATEMENT_${Date.now()}`
@@ -66,7 +66,7 @@ test('工作台内对账单按 Escape 关闭且不关闭工作台', async ({ pag
   await expect(page.locator('tbody')).toBeVisible({ timeout: 10000 })
   await page.getByTestId('search-clients').fill(clientName)
   await page.locator('tbody tr').filter({ hasText: clientName }).click()
-  const workspace = page.locator('div.fixed.inset-0').filter({
+  const workspace = page.getByRole('dialog').filter({
     has: page.getByTestId('workspace-back'),
   })
   await workspace.getByRole('button', { name: 'Estado de cuenta' }).click()
@@ -77,7 +77,7 @@ test('工作台内对账单按 Escape 关闭且不关闭工作台', async ({ pag
   await expect(statementTitle).toHaveCount(0)
   await expect(page.getByTestId('workspace-back')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('workspace-back')).toBeVisible()
+  await expect(page.getByTestId('workspace-back')).toHaveCount(0)
 })
 
 test('客户还款后欠款正确扣减', async ({ page, request }) => {

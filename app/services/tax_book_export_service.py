@@ -21,6 +21,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlmodel import Session, select
+from app.services.money import amount_or_zero as _money, quantize_rate
 
 from app.fiscal.models import FiscalDocument, TaxBookEntry, TaxBookRun, TaxProfile
 from app.models import PurchaseOrder
@@ -115,12 +116,8 @@ PURCHASE_COLUMNS: tuple[ExportColumn, ...] = (
 )
 
 
-def _money(value) -> Decimal:
-    return Decimal(str(value or 0)).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
 def _rate(value) -> Decimal:
-    return Decimal(str(value or 0)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    return quantize_rate(value, default=ZERO)
 
 
 def _fmt_money(value) -> str:

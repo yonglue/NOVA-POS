@@ -97,3 +97,36 @@ def test_export_transactions_filters_type_and_includes_operator(
     rows = list(csv.reader(io.StringIO(response.text.lstrip("\ufeff"))))
     assert len(rows) == 2
     assert rows[1][4] == "Purchase Receipt"
+
+
+def test_export_transactions_uses_venezuela_day_and_local_timestamp(
+    concurrent_client, concurrent_engine
+):
+    with Session(concurrent_engine) as session:
+        session.add(
+            InventoryTransaction(
+                type="IN",
+                part_oem="TZ-1",
+                part_name="Zona horaria",
+                quantity=1,
+                unit_price=1.0,
+                total_amount=1.0,
+                customer_or_supplier="Proveedor",
+                timestamp=datetime(2026, 11, 2, 2, 0, 0),  # 2026-11-01 22:00 Caracas
+            )
+        )
+        session.commit()
+
+    res = concurrent_client.get(
+        "/api/export/transactions",
+        params={
+            "start_date": "2026-11-01",
+            "end_date": "2026-11-01",
+            "format": "csv",
+            "lang": "en",
+        },
+    )
+    assert res.status_code == 200, res.text
+    rows = list(csv.reader(io.StringIO(res.text.lstrip("\ufeff"))))
+    assert len(rows) >= 2
+    assert rows[1][1] == "2026-11-01 22:00"

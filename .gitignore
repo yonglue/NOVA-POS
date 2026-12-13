@@ -97,6 +97,9 @@ _refactor_*/
 deploy/.env
 deploy/.env.*
 !deploy/.env.production.example
+deploy/cloud/sync.env
+deploy/cloud/sync.env.ps1
+deploy/cloud/mirror.env
 keys/*.enc
 build/
 dist/

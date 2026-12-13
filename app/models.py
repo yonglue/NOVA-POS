@@ -7,7 +7,7 @@ from typing import List, Optional
 import json
 
 from pydantic import NaiveDatetime, field_serializer
-from sqlalchemy import event, Index, Numeric, text, UniqueConstraint, DateTime
+from sqlalchemy import Column, DateTime, Index, Numeric, String, UniqueConstraint, event, text
 from sqlalchemy.orm import Session as SASession
 from sqlmodel import Field, Relationship, SQLModel, Column, Text
 
@@ -27,12 +27,19 @@ ALL_PERMISSIONS = [
     "financial:view", "financial:manage", "shift:report", "shift:manage", "transactions:history",
     "data:cost_view", "data:profit_view", "sales:history_all", "clients:pii",
     "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage",
-    "audit:view",
+    "audit:view",  # 历史保留码；审计入口只认 super_admin，见 RESERVED_PERMISSIONS
     # fiscal:internal_sale 仅历史兼容：口径 v5 起结账不再拦截内部单，该权限已无判定点。
     # 保留在权限表里，避免既有员工档案与已签发角色丢权限。
     "fiscal:manage", "fiscal:manual", "fiscal:internal_sale",
     "accounting:view", "accounting:manage", "accounting:reissue", "accounting:export",
     "payroll:view", "payroll:manage", "payroll:approve", "payroll:pay"
+]
+
+# 审计只认 super_admin 角色，不参与员工授权。audit:view 仅保留给历史
+# 员工档案兼容；新授权拒绝，旧账号再次保存时由 API 自动清除。
+RESERVED_PERMISSIONS = frozenset({"audit:view"})
+GRANTABLE_PERMISSIONS = [
+    permission for permission in ALL_PERMISSIONS if permission not in RESERVED_PERMISSIONS
 ]
 
 
@@ -77,13 +84,14 @@ class InternalCodeCounter(SQLModel, table=True):
 
 class Product(SQLModel, table=True):
     __tablename__ = "products"
-    # 同一 OEM 允许存在多个品牌，但 (oem, brand) 必须唯一
+    # 同一商品编码允许存在多个品牌，但 (code, brand) 必须唯一。
+    # 物理列名为 code；Python 属性暂保留 oem 以免破坏既有调用与 API 契约。
     __table_args__ = (
-        Index("uq_product_oem_brand", "oem", "brand", unique=True),
+        Index("uq_product_code_brand", "code", "brand", unique=True),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    oem: str = Field(index=True)
+    oem: str = Field(sa_column=Column("code", String, index=True, nullable=False))
     # P2：内部编码与供应商 OEM 分离；OEM 继续做主业务键和外部对接。
     internal_code: Optional[str] = Field(
         default=None, max_length=64, index=True, unique=True
@@ -779,6 +787,8 @@ class PosDevice(SQLModel, table=True):
     # sha256(install_id)，不存原始安装实例值
     fingerprint: str = Field(max_length=128)
     hostname: str = Field(default="", max_length=120)
+    # 现场可读名（如“Mostrador 1”）。为空时前端退回 hostname。
+    alias: str = Field(default="", max_length=80)
     os_name: str = Field(default="", max_length=80)
     app_version: str = Field(default="", max_length=40)
     store_id: Optional[int] = Field(default=None, index=True)
@@ -794,6 +804,11 @@ class PosDevice(SQLModel, table=True):
     bound_by: str = Field(default="", max_length=100)
     bound_at: Optional[str] = Field(default=None)
     disabled_at: Optional[str] = Field(default=None)
+    # 清缓存/重装后，新设备可申请接管旧设备占用的 caja；管理员批准前
+    # 旧设备保持 BOUND，避免任何人都能直接抢走正在使用的收银台。
+    recovery_code: Optional[str] = Field(default=None, max_length=64)
+    recovery_requested_at: Optional[str] = Field(default=None)
+    recovery_requested_by: str = Field(default="", max_length=100)
     notes: str = Field(default="", max_length=500)
 
 
@@ -908,6 +923,8 @@ class SystemSettings(SQLModel, table=True):
     phone: str = Field(default="+58 412-0000000")
     issuer_phone: str = Field(default="")
     email: str = Field(default="")
+    # 店铺 logo：仅存站内 /uploads/ 路径；为空时 POS 空态回退到店铺名 + RIF。
+    logo_url: str = Field(default="", max_length=500)
     bcv_rate: float = Field(default=0.0)
     # 汇率模式：auto = 自动抓官方；manual = 管理员应急覆盖。
     bcv_rate_mode: str = Field(default="auto", max_length=16)
@@ -1537,6 +1554,8 @@ class PayrollPayment(SQLModel, table=True):
 
 __all__ = [
     "ALL_PERMISSIONS",
+    "RESERVED_PERMISSIONS",
+    "GRANTABLE_PERMISSIONS",
     "Product",
     "InventoryTransaction",
     "Client",

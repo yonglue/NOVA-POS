@@ -231,18 +231,19 @@ const submitLabel = computed(() => props.direction === "IN" ? localize("Confirma
 
 const allowDecimalForRow = (row) =>
   row?.unit === "base" && Boolean(row?.part?.base_unit_allows_decimal);
+const rowQtyMin = (row) => (allowDecimalForRow(row) ? 0.001 : 1);
 const normalizeRowQty = (row) => {
   if (!row?.part) return;
   row.quantity = normalizeQty(row.quantity, {
     allowDecimal: allowDecimalForRow(row),
-    min: 1,
+    min: rowQtyMin(row),
   });
 };
 const baseQuantity = (row) => {
   if (!row.part) return 0;
   const qty = normalizeQty(row.quantity, {
     allowDecimal: allowDecimalForRow(row),
-    min: 1,
+    min: rowQtyMin(row),
   });
   return qty * (row.unit === "packaging" ? Number(row.part.packaging_qty) || 1 : 1);
 };
@@ -291,7 +292,7 @@ const handleInput = (index) => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(async () => {
     try {
-      const res = await apiFetch(`/api/parts/search?q=${encodeURIComponent(q)}`);
+      const res = await apiFetch(`/api/products/search?q=${encodeURIComponent(q)}`);
       if (res.ok) {
         const data = await res.json();
         rows.value[index].searchResults = (Array.isArray(data) ? data : []).slice(0, 5);
@@ -432,7 +433,7 @@ const submit = async () => {
     part_id: r.part.id,
     quantity: normalizeQty(r.quantity, {
       allowDecimal: allowDecimalForRow(r),
-      min: 1,
+      min: rowQtyMin(r),
     }),
     unit: r.unit,
     unit_price: Number(r.unit_price)

@@ -110,3 +110,23 @@ test('编辑配件：上下键跳格 + 最后一格回车自动保存', async ({
   })
   await expect(page.locator('body')).toContainText(newOem, { timeout: 5000 })
 })
+
+test('新建商品：下拉打开后方向键可在面板内移动并回车选择', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-parts"]').click()
+  await page.getByRole('button', { name: 'Nuevo producto' }).click()
+
+  const iva = page.getByTestId('part-iva-select')
+  await iva.locator('button').first().click()
+  const options = iva.locator('li[role="option"]')
+  await expect(options.first()).toBeVisible()
+  const targetLabel = (await options.nth(1).innerText()).trim()
+
+  // 模拟焦点不在 trigger/search 上：面板打开期间仍应响应方向键。
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('ArrowDown')
+  await expect(options.nth(1)).toHaveClass(/bg-surface-muted/)
+  await page.keyboard.press('Enter')
+
+  await expect(iva.locator('button').first()).toContainText(targetLabel)
+})

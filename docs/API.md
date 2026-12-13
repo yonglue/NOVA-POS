@@ -1,6 +1,6 @@
 # API — 接口分组与鉴权
 
-最后核对：2026-12-07（v4.12.0：主页今日口径、退款冲正、税控/关班审计红线、流水权限；v4.11.4：首装标记优先 + 随机 superadmin；v4.11.3：商品库存 CAS、流水幂等、IGTF 净现金税基、权限收口；其余条目沿用 2026-11-21 的 `include_router` 对照基线）
+最后核对：2026-12-10（补 POS 设备身份、别名/换机恢复与 Saldos 逾期字段；其余契约沿用 2026-12-07 的 v4.12.0 对照基线）
 
 ## 员工档案（`/api/staff`，`users:manage`）
 
@@ -67,7 +67,7 @@
 | POST | `/api/pos/shift-handover` | **已废弃**：有 OPEN 班次时返回 409 |
 | GET | `/api/pos/shift-records` | 旧关账历史；支持日期/状态筛选；`shift:report` 或 `shift:manage` |
 | GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF（含期初、现金流动、授权）；`shift:report` 或 `shift:manage` |
-| GET/POST/DELETE | `/api/held-orders...` | 全店共享挂单池：Detal / Mayor / Facturación 互通；新单记录 `sales_channel` 与 `created_by`，`sale_mode` 参数仅为旧客户端兼容 |
+| GET/POST/DELETE | `/api/held-orders...` | 按 `sale_mode` 隔离挂单池：Detal / Mayor / Facturación 各自独立，取单必须带相同 `sale_mode`；只有旧客户端不传 `sale_mode` 时才回退到“全店可见”的兼容行为。新单记录 `sales_channel` 与 `created_by` |
 
 > 收银员固定自己的钱箱：`pos:checkout` 即可开班、改期初、登记现金流动、查看本人当前班次理论账和关班，并可通过 `/api/pos/shifts/mine` 查看本人历史班次与逐笔流水；不同收银员可同时存在 OPEN 班次，`current` 只返回本人班次。后台 `/api/pos/shifts` 与指定班次汇总可由 `shift:report` 或 `shift:manage` 读取；只有 `shift:manage` 的账号也能独立进入 Caja。关班差异 >0.01 时必须通过 `auth_mode` + `authorization` 输入管理员密码或员工条码，由后端验证并落 `authorized_by`；自由文本 `authorized_by` 不再作为授权凭据，无差异时仅作备注。
 >
@@ -80,6 +80,22 @@
 > 代开班也需 `shift:manage`：目标必须是具备 `pos:checkout` 的账号；钱箱 `operator` 仍是该收银员，`opened_by` 记录实际执行管理员，期初备用金由代开管理员录入并视为已确认。目标已有 OPEN 班次时返回 409。
 >
 > 日汇总 ACTA 只合并 `opened_at` 落在指定营业日、且已 CLOSED 的班次；不改变钱箱归属，不重新分配现金。每个班次仍保留自己的 Z 与差异授权。日汇总接口不建立全局锁日记录，生成后若当日再开新班次，应重新生成。代管操作写 `*_PROXY` 审计，审计中同时记录钱箱归属收银员和实际执行的管理员。
+
+## POS 设备身份
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/pos/device/enroll` | 首次启动公开注册；同一 `install_id` 幂等返回同一 `device_id` |
+| GET | `/api/pos/devices/options` | 当前设备状态 + 可领取的空闲 caja；`pos:access` |
+| GET | `/api/pos/devices` | 设备列表、已占用 caja、pending 数；`settings:manage` 或 `users:manage` |
+| POST | `/api/pos/devices/{device_id}/claim` | 当前收银员给本机领取空闲 caja；`pos:access`，只能操作本机 |
+| PATCH | `/api/pos/devices/{device_id}` | 修改设备别名；管理员 |
+| POST | `/api/pos/devices/{device_id}/replace` | 换机：旧设备 caja 转给新设备，旧设备停用；管理员 |
+| POST | `/api/pos/devices/{device_id}/recovery-request` | 新设备申请接管旧设备占用的 caja；`pos:access`，只能操作本机 |
+| POST | `/api/pos/devices/{device_id}/recovery-approve` / `recovery-cancel` | 管理员批准 / 取消恢复申请 |
+| POST | `/api/pos/devices/{device_id}/bind` / `release` / `disable` | 管理员绑定 caja / 释放 / 停用设备 |
+
+> 新客户端用 `X-Device-Id` + `X-Install-Id` 标识设备，服务端按注册指纹校验；未注册、待分配、已停用或指纹不匹配会被拦截。老客户端没有 `X-Device-Id` 时继续走原有 `X-Terminal-Id`，升级不阻断。`?t=caja1` / `?caja=caja1` 只用于固定终端号，不能替代设备身份。
 
 ## 商品 / 库存
 
@@ -127,7 +143,7 @@
 | GET | `/api/clients/{id}/statement-data` | 对账单数据 |
 | GET | `/api/clients/{id}/aging` | 客户账龄 |
 | GET | `/api/clients/movements` | 跨客户应收流水（开票赊账 / 下单已付 / 客户还款 / 退货冲欠）；支持客户名、编号、电话、单号、收款号模糊搜索，搜单号会带出冲过该单的还款；支持 `start`/`end`/`method`/`operator`；需 `clients:view` |
-| GET | `/api/finance/aging-summary` | 应收/应付账龄汇总 |
+| GET | `/api/finance/aging-summary` | 应收/应付账龄汇总；`side=ar` 的每个 entity 额外返回 `total_overdue` / `max_overdue_days`，`as_of` 可选，供 `Saldos` 的 `Vencido` / `Días vencidos` 使用 |
 
 ## 报价
 
@@ -247,7 +263,9 @@
 
 ### 挂单池
 
-`GET/POST /api/held-orders` 的 `items_json` 每行新增快照字段，用于取回时正确还原购物车：
+`GET/POST/DELETE /api/held-orders` 按 `sale_mode` 分池：Detal、Mayor、Facturación 互相看不到对方的挂单；前端每次列表、取单、删除都要带同一个 `sale_mode`。不传 `sale_mode` 只为旧客户端保留“全店可见”，新代码不得依赖。
+
+`items_json` 每行带快照字段，用于取回时正确还原购物车：
 
 - `unit_code`：下单时选的销售单位（`base` = 主单位）
 - `base_quantity`：折算到主单位的数量，取回后库存与改单校验以它为准
@@ -282,7 +300,7 @@
 
 - 员工账号写入（`_validate_staff_grants`）**拒绝** `"*"` 与权限目录之外的字符串，返回 `400 Permiso inválido: *`；`"*"` 只存在于管理员账号（`admin` / `super_admin` 走角色直通）与角色模板内部，不能再发给具体员工。
 - 校验侧同样收口：`has_permission_set` 只在 `role in (super_admin, admin)` 或 `role in (manager, accountant)` 时认 `"*"`；cashier / warehouse 等员工角色即使数据库里被误写 `"*"`，也只按逐项权限判定。
-- 只读报表角色（`shift:report`）不再能触发任何写操作；详见 `docs/SECURITY_PERMISSIONS_AUDIT.md` 的 2026-12-05 一节。
+- 只读报表角色（`shift:report`）不再能触发任何写操作；详见 `docs/archive/audits/SECURITY_PERMISSIONS_AUDIT.md` 的 2026-12-05 一节。
 
 ## 2026-12-05 首装与救场账号（v4.11.4）
 
@@ -303,7 +321,7 @@
 
 ## 2026-12-07 契约变更（v4.12.0）
 
-- **税控 `UNKNOWN`**：Agent 连接错误、超时、机器拒绝等“可能已经出票”的异常统一归 `UNKNOWN`，`retryable=false`；只有 `FAILED + retryable=true` 才允许直接重试。`UNKNOWN` 必须先做状态查询或人工回填真实外部号，系统不得自动重发/切机重打。
+- **税控 `UNKNOWN`**：Agent 连接错误、超时、机器拒绝等“可能已经出票”的异常统一归 `UNKNOWN`，`retryable=false`；系统不提供发票重试接口，`UNKNOWN` 必须先做状态查询或人工回填真实外部号，不得自动重发/切机重打。
 - **税控 failover**：主终端失败切备用终端时新建第二张 `FiscalDocument`，主机 `FAILED` 记录保留并写 `FISCAL_FAILOVER` 事件；不得把两次尝试合并成一张单据。
 - **关班差异授权**：差异绝对值 `>0.01` 时，`POST /api/pos/shifts/current/close` 必须带 `auth_mode=password|barcode` + `authorization`，由后端验证管理员密码或员工条码并拥有 `shift:manage`；`authorized_by` 自由文本不再放行。无差异时 `authorized_by` 仅作为备注。
 - **流水读取/导出权限**：`GET /api/transactions`、`GET /api/inventory/transactions`、`GET /api/export/transactions` 统一要求 `transactions:history`；只有 `parts:view` 的账号返回 `403`。

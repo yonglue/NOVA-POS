@@ -1,6 +1,6 @@
 # 前端规范
 
-最后核对：2026-12-02（对照 `frontend/src/`）
+最后核对：2026-12-10（对照 `frontend/src/`）
 
 ## 1. 技术栈与目录
 
@@ -52,13 +52,14 @@
 
 优先复用：
 
-- `BaseButton` / `AppButton`
-- `BaseInput` / `BaseSelect` / `BaseTextarea`
+- `AppButton` / `ActionButton`
+- `BaseInput` / `BaseSelect`
 - `BaseSearchInput`
-- `BaseModal` / `DialogShell` / `SideDrawer`
+- `BaseModal` / `DialogShell`
 - `BaseTable`
 - `BaseDateRange`
-- `BaseBadge`
+- `StatusBadge`
+- `FormSection`
 - `ConfirmDialog`
 - `GlobalToast`
 
@@ -67,23 +68,24 @@
 ### 3.1 弹层
 
 - 居中弹窗走 `DialogShell`：遮罩 `z-[200]`、面板 `z-[201]`
-- 右侧抽屉走 `SideDrawer`：`z-[100]`
+- 详情/编辑统一用 `BaseModal` 或 `DialogShell`；不再新增右侧抽屉（`SideDrawer` 已删除）
+- 表单分组用 `FormSection`，不要重复写 section 标题和边框
 - 日期等 Teleport 浮动层必须高于父弹窗：`BaseDateRange` 默认 `panelZ = 1000`
 - 自定义 Teleport 面板要带 `data-erp-floating-layer`，否则父 `DialogContent` 的 Reka UI 外部点击会把它当成“弹窗外”，导致点日期面板 `X` 时连父弹窗一起关闭
 - 禁止在页面里直接写 `fixed inset-0 z-*` 造第二套遮罩
 
-### 3.2 详情型页面不用抽屉
+### 3.2 详情型页面用右侧常驻面板
 
 `Usuarios`（原 `Personal`，现为 `Sistema` 页签）用「左列表 + 右详情面板」：选中行在右侧常驻展示账号详情，新建/编辑也在该面板内完成。
 
-- 详情与编辑不塞进 `SideDrawer`，避免抽屉遮住列表、来回切换成本高。
+- 详情与编辑不再使用已删除的 `SideDrawer`；主数据页面用右栏常驻面板，轻量详情/编辑用 `DialogShell` 居中弹窗。
 - 右栏 `lg:sticky lg:top-4`，固定高度：独立页 `lg:h-[calc(100vh-14rem)]`，作为页签嵌入时传 `embedded` 改为 `lg:h-[calc(100vh-18rem)]`（多一排页签栏）；内容区 `flex-1 min-h-0 overflow-y-auto`，页脚按钮 `shrink-0` 常驻。
 - 关键 testid：`user-detail-panel`、`user-row-{id}`、`user-create-btn`、`user-edit-btn`、`user-delete-btn`、`user-save-btn`。
 - 同类「主数据 + 账号/档案详情」页面优先复用这一结构。
 
 ### 3.3 配置型页签统一两栏
 
-`Sistema` 下 `Empresa / Tasas / Respaldos / Terminal fiscal / Impresora / Seguridad / Sistema` 统一左操作、右快速指南：外层 `grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]`，左栏配置卡，右栏说明卡。`Usuarios` 沿用 3.2 的左列表 + 右详情，不再套第二层指南。新增配置页签按此结构落地。
+`Sistema` 下的配置型页签统一左操作、右快速指南：`Empresa` / `Tasas BCV` / `Respaldos` / `Exportación` / `Dispositivos` / `Terminal Fiscal` / `Impresora` / `Seguridad` / `Versión`，外层 `grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]`，左栏配置卡，右栏说明卡。`Usuarios` 沿用 3.2 的左列表 + 右详情，不再套第二层指南。页签顺序与可见性以 `BackupView.vue` 的 `tabs` 计算属性为准；新增配置页签按此结构落地。
 
 ## 4. 日期与金额
 
@@ -160,8 +162,9 @@
 - 新商品：`PartEditForm.vue` 允许填写初始库存，提交后生成 `IN` 流水（`Se registra como carga inicial (IN).`）
 - 编辑商品：库存只读，调整走“库存变动”/盘点，不直接改 `Product.stock`
 - 负库存、负价格、低于成本价都必须由后端拒绝；前端只做提示
-- 收款四渠道：`cardPos`、`pagoMovil`、`cashBs`、`cashUsd`
-- 渠道字符串（`payment_method` 与 `splits[].method`）只有一套规范值：`CASH_USD` / `CASH_BS` / `PAGO_MOVIL` / `CARD_POS` / `TRANSFER_BS` / `ZELLE`；单笔与混合支付必须同源，经 `ClientRepayModal` 的 `normalizeChannel()` 出站。币种由 `currency` 字段表达，不靠 method 后缀区分
+- POS 收款面板五个渠道：`cardPos`、`biopago`、`pagoMovil`、`cashBs`、`cashUsd`；与 `useShiftCount.js` 的 `SHIFT_CHANNELS` 同序，关账点钞也按这五个
+- 客户回款弹窗 `ClientRepayModal` 七个渠道：上面五个 + `TRANSFER_BS`、`ZELLE`；后端 `payment_splits` 另接受 `USDT`（共八键）
+- 渠道字符串（`payment_method` 与 `splits[].method`）只有一套规范值：`CASH_USD` / `CASH_BS` / `PAGO_MOVIL` / `CARD_POS` / `BIOPAGO` / `TRANSFER_BS` / `ZELLE` / `USDT`；单笔与混合支付必须同源，经 `ClientRepayModal` 的 `normalizeChannel()` 出站。币种由 `currency` 字段表达，不靠 method 后缀区分
 - 金额变化默认把整单写入 `cardPos`，用户可再拆分
 - 赊账必须有客户；额度/到期日由后端校验和计算
 

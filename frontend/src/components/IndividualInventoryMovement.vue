@@ -1,4 +1,4 @@
-<!-- 单笔出入库：自由加减入口归到 Entradas y salidas > Individual -->
+<!-- 单笔出入库：自由加减入口归到 Cargar y descargar > Individual -->
 <template>
   <section class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
@@ -155,10 +155,11 @@ const isInsufficient = computed(
 const allowDecimal = computed(() =>
   Boolean(selected.value?.base_unit_allows_decimal),
 );
+const quantityMin = computed(() => (allowDecimal.value ? 0.001 : 1));
 const normalizeQuantity = () => {
   quantity.value = normalizeQty(quantity.value, {
     allowDecimal: allowDecimal.value,
-    min: 0.001,
+    min: quantityMin.value,
   });
 };
 const canSubmit = computed(
@@ -179,7 +180,7 @@ const handleSearch = () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(async () => {
     try {
-      const res = await apiFetch(`/api/parts/search?q=${encodeURIComponent(q)}`);
+      const res = await apiFetch(`/api/products/search?q=${encodeURIComponent(q)}`);
       if (res.ok) {
         const data = await res.json();
         searchResults.value = (Array.isArray(data) ? data : []).slice(0, 6);
@@ -238,7 +239,7 @@ const submit = async () => {
         part_name: selected.value.name,
         quantity: normalizeQty(quantity.value, {
           allowDecimal: Boolean(selected.value?.base_unit_allows_decimal),
-          min: 0.001,
+          min: quantityMin.value,
         }),
         unit_price: Number(unitPrice.value),
         customer_or_supplier: counterparty.value,

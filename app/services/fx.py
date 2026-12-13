@@ -18,6 +18,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from app.config import IS_MIRROR
 from app.i18n import t
 from app.models import DailyExchangeRate, SystemSettings
 from app.services.bcv import fetch_official_rate
@@ -249,7 +250,7 @@ def get_effective_rate(
     # 未锁定的进程内快照（不带 session 的调用方抓出来的官方值）不能顶替「当日锁定行」：
     # 业务 session 的调用必须走锁定逻辑并落库，否则当天汇率可能从未被锁定、
     # 一天之内各单汇率漂移（审计批次1 F8）。
-    if cached is not None and not cached.locked and session is not None:
+    if cached is not None and not cached.locked and session is not None and not IS_MIRROR:
         cached = None
     if cached is not None:
         return cached
@@ -259,6 +260,18 @@ def get_effective_rate(
         manual_rate = Decimal(str(getattr(settings, "bcv_rate", 0) or 0))
         updated_at = getattr(settings, "bcv_rate_updated_at", None)
         if manual_rate > 0:
+            # 手工保存会同时写当天 DailyExchangeRate；有锁定行时必须把
+            # locked/lock_date 一并返回，否则设置页刚保存完仍显示“Sin bloqueo”。
+            locked = _locked_snapshot(session, _today_key()) if session is not None else None
+            if locked is not None and locked.rate > 0:
+                locked = replace(
+                    locked,
+                    source="manual_override",
+                    updated_at=updated_at,
+                    stale=False,
+                )
+                _last_good = locked
+                return _remember(locked)
             snap = _snapshot(manual_rate, "manual_override", updated_at)
             # 管理员手工值不按 72h 自动判过期；但保留更新时间给前端展示。
             snap = RateSnapshot(rate=snap.rate, source=snap.source, updated_at=updated_at, stale=False)
@@ -285,8 +298,9 @@ def get_effective_rate(
     official = fetch_official_rate()
     if official is not None and float(official) > 0:
         snap = _snapshot(official, "official", now_ve())
-        snap = replace(snap, locked=session is not None, lock_date=day if session is not None else None)
-        if session is not None:
+        can_lock = session is not None and not IS_MIRROR
+        snap = replace(snap, locked=can_lock, lock_date=day if can_lock else None)
+        if can_lock:
             _persist_daily_row(session, day, snap.rate, "official", "sistema")
             _remember_daily(snap)
         _last_good = snap

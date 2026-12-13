@@ -10,7 +10,7 @@
 
 ## 0. 在 VS Code 里怎么用
 
-1. 用 VS Code 打开仓库根目录 `/Users/elias/tos-erp`。
+1. 用 VS Code 打开仓库根目录 `/Users/elias/NOVA-POS`。
 2. 打开 Copilot Chat，把本文件加入上下文（`#file:docs/COPILOT_FULL_AUDIT.md`）。
 3. 先粘贴第 9 节“主提示词”，让 Copilot 按模块输出完整审计报告。
 4. 再按第 10 节的分模块提示词逐块深挖。
@@ -249,12 +249,12 @@ print-agent/         Print Agent
 
 ```bash
 # 后端
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 .venv/bin/python -m pytest
 .venv/bin/python -m pytest tests/test_pos_history_scope.py -q
 
 # 前端
-cd /Users/elias/tos-erp/frontend
+cd /Users/elias/NOVA-POS/frontend
 npm run build
 npm run ui:check
 ```
@@ -334,14 +334,14 @@ npm run ui:check
 ## 9. 主提示词（直接粘贴给 Copilot）
 
 ```text
-你是 TOS ERP 的高级审计工程师。请在只读审查模式下，对 /Users/elias/tos-erp 做一次全量代码审查。
+你是 TOS ERP 的高级审计工程师。请在只读审查模式下，对 /Users/elias/NOVA-POS 做一次全量代码审查。
 
 先读：
 - docs/COPILOT_FULL_AUDIT.md
 - docs/ARCHITECTURE.md
 - docs/HANDBOOK.md
 - docs/FRONTEND_GUIDELINES.md
-- docs/SECURITY_PERMISSIONS_AUDIT.md
+- docs/archive/audits/SECURITY_PERMISSIONS_AUDIT.md
 - app/main.py、app/deps.py、app/models.py、app/routers/auth.py、app/routers/pos.py、app/routers/clients.py、app/services/pos_checkout.py
 - frontend/src/App.vue、frontend/src/components/pos/PosPaymentPanel.vue、frontend/src/components/parts/PartLabelModal.vue、frontend/src/components/Sidebar.vue
 

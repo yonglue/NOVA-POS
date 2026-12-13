@@ -8,6 +8,10 @@ const quoteClientName = ref("Cliente general");
 const quoteClientId = ref(null);
 const paymentReference = ref("");
 
+// 报价单 → Mayor 的一次性交接。报价列表不再把商品塞进 Detal 的购物车，
+// 而是把已核验的明细交给 Mayor 自己接管，避免两套收银口径混用。
+const mayorQuoteDraft = ref(null);
+
 // 🌟 支付流水列表（替换掉原来的单一对象）
 // 结构: { id, method: 'Cash_USD', amount: 20, currency: 'USD' | 'BS' }
 const paymentRecords = ref([]);
@@ -78,6 +82,16 @@ export function usePosCart() {
     paymentReference.value = "";
   };
 
+  const setMayorQuoteDraft = (draft) => {
+    mayorQuoteDraft.value = draft || null;
+  };
+
+  const consumeMayorQuoteDraft = () => {
+    const draft = mayorQuoteDraft.value;
+    mayorQuoteDraft.value = null;
+    return draft;
+  };
+
   // 添加一笔支付流水
   const addPaymentRecord = (method, amount, currency, bcvRate) => {
     const numAmount = Number(amount) || 0;
@@ -142,6 +156,8 @@ export function usePosCart() {
     totalPaidUsd,
     addToCart,
     clearCart,
+    setMayorQuoteDraft,
+    consumeMayorQuoteDraft,
     addPaymentRecord,
     removePaymentRecord,
   };

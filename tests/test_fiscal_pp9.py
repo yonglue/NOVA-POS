@@ -855,7 +855,7 @@ def test_reprint_endpoint_prints_last_document(
     client: TestClient, session: Session, monkeypatch
 ):
     driver = _ReprintDriver()
-    monkeypatch.setattr("app.routers.fiscal.build_driver", lambda terminal: driver)
+    monkeypatch.setattr("app.routers.fiscal_documents.build_driver", lambda terminal: driver)
     terminal = _register_pp9(client)
 
     res = client.post(f"/api/fiscal/terminals/{terminal['id']}/reprint", json={"doc_type": "F"})
@@ -869,7 +869,7 @@ def test_reprint_endpoint_resolves_z_number_instead_of_last_document(
     client: TestClient, session: Session, monkeypatch
 ):
     driver = _ReprintDriver()
-    monkeypatch.setattr("app.routers.fiscal.build_driver", lambda terminal: driver)
+    monkeypatch.setattr("app.routers.fiscal_documents.build_driver", lambda terminal: driver)
     terminal = _register_pp9(client)
 
     res = client.post(f"/api/fiscal/terminals/{terminal['id']}/reprint", json={"doc_type": "Z"})
@@ -881,7 +881,7 @@ def test_reprint_endpoint_honours_number_and_range(
     client: TestClient, session: Session, monkeypatch
 ):
     driver = _ReprintDriver()
-    monkeypatch.setattr("app.routers.fiscal.build_driver", lambda terminal: driver)
+    monkeypatch.setattr("app.routers.fiscal_documents.build_driver", lambda terminal: driver)
     terminal = _register_pp9(client)
 
     res = client.post(
@@ -896,7 +896,7 @@ def test_reprint_document_endpoint_uses_document_terminal_and_number(
     client: TestClient, session: Session, monkeypatch
 ):
     driver = _ReprintDriver()
-    monkeypatch.setattr("app.routers.fiscal.build_driver", lambda terminal: driver)
+    monkeypatch.setattr("app.routers.fiscal_documents.build_driver", lambda terminal: driver)
     terminal = _register_pp9(client)
     doc = FiscalDocument(
         terminal_id=terminal["id"],
@@ -945,7 +945,7 @@ def test_reprint_document_endpoint_missing_terminal_returns_404(
             404,
         )
 
-    monkeypatch.setattr("app.routers.fiscal.get_terminal", _missing_terminal)
+    monkeypatch.setattr("app.routers.fiscal_documents.get_terminal", _missing_terminal)
 
     res = client.post(f"/api/fiscal/documents/{doc.id}/reprint", json={})
     assert res.status_code == 404, res.text
@@ -966,7 +966,7 @@ def test_report_x_endpoint_prints_without_closing_day(
             calls.append("wait")
             return True
 
-    monkeypatch.setattr("app.routers.fiscal.build_driver", lambda terminal: _XDriver())
+    monkeypatch.setattr("app.routers.fiscal_reports.build_driver", lambda terminal: _XDriver())
     terminal = _register_pp9(client)
 
     res = client.post(f"/api/fiscal/terminals/{terminal['id']}/report-x")

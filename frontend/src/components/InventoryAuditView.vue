@@ -6,7 +6,7 @@
     <div data-testid="inventory-audit-count-only" class="rounded-xl border border-line bg-surface px-4 py-3">
       <h3 class="text-sm font-black text-primary">{{ $tv("Solo conteo") }}</h3>
       <p class="mt-0.5 text-[11px] text-muted">
-        {{ $tv("El stock se ajusta al valor real contado. Para sumar o restar libremente, use Entradas y salidas > Individual.") }}
+        {{ $tv("El stock se ajusta al valor real contado. Para sumar o restar libremente, use Cargar y descargar > Individual.") }}
       </p>
     </div>
     
@@ -14,7 +14,6 @@
     <div
       class="bg-surface rounded-xl border border-line shadow-xs overflow-x-auto overflow-y-auto max-h-[65vh]"
       data-testid="audit-table-scroll"
-      @scroll.passive="onTableScroll"
     >
       <table class="w-full text-left border-collapse">
         <thead>
@@ -63,7 +62,7 @@
             <!-- 2. 产品名称 -->
             <td class=" px-4 text-secondary truncate max-w-[200px]">
               <span v-if="row.part">{{ row.part.name }}</span>
-              <span v-else class="text-muted italic text-xs">{{ $tv('Esperando...') }}</span>
+              <span v-else class="text-muted">—</span>
             </td>
             
             <!-- 3. 系统库存 -->
@@ -193,7 +192,7 @@ const emit = defineEmits(["refresh-data"]);
 // 审计 4.12 P1-3：默认 12 行，滚到底/按需自动补 5 行，可删除单行。
 const INITIAL_ROWS = 12;
 const ADD_ROWS = 5;
-const MAX_ROWS = 500;
+const MAX_ROWS = 50;
 const activeRowIndex = ref(0);
 const activeDropdownIndex = ref(-1);
 const isSubmitting = ref(false);
@@ -246,7 +245,7 @@ const handleInput = (index) => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(async () => {
     try {
-      const res = await apiFetch(`/api/parts/search?q=${encodeURIComponent(q)}`);
+      const res = await apiFetch(`/api/products/search?q=${encodeURIComponent(q)}`);
       if (res.ok) {
         const data = await res.json();
         rows.value[index].searchResults = (Array.isArray(data) ? data : []).slice(0, 5);
@@ -325,42 +324,6 @@ const removeRow = (index) => {
   reasonRefs.value = [];
 };
 
-// 滚到底自动补行（审计 4.12 P1-3）
-const onTableScroll = (e) => {
-  const el = e.target;
-  if (!el) return;
-  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 80) addRows(ADD_ROWS);
-};
-
-// 审计 4.12 P1-1：提交前按 part_id 拉一次最新库存当 expected_stock，
-// 避免「选商品时的旧快照」在营业中盘点必然撞 409。
-const refreshExpectedStocks = async () => {
-  const filled = rows.value.filter(isFilled);
-  const oems = [...new Set(filled.map((r) => String(r.part.oem || "").trim()).filter(Boolean))];
-  await Promise.all(
-    oems.map(async (oem) => {
-      try {
-        const res = await apiFetch(
-          `/api/parts/search?q=${encodeURIComponent(oem)}`,
-        );
-        if (!res.ok) return;
-        const list = await res.json();
-        for (const row of filled) {
-          if (!row.part || String(row.part.oem || "").trim() !== oem) continue;
-          const fresh = (Array.isArray(list) ? list : []).find(
-            (p) => p.id === row.part.id,
-          );
-          if (fresh && Number.isFinite(Number(fresh.stock))) {
-            row.part.stock = Number(fresh.stock);
-          }
-        }
-      } catch (e) {
-        /* 拉不到就沿用旧快照，后端 409 会兜底 */
-      }
-    }),
-  );
-};
-
 // 提交流程
 const submitAudit = async () => {
   if (!hasChanges.value || isSubmitting.value) return;
@@ -375,8 +338,6 @@ const submitAudit = async () => {
     return;
   }
   isSubmitting.value = true;
-
-  await refreshExpectedStocks();
 
   const payload = rows.value
     .filter(isFilled)
@@ -419,13 +380,26 @@ const submitAudit = async () => {
       const errorPayload = await res.json().catch(() => null);
       const detail = errorPayload?.detail;
       if (res.status === 409 && detail?.code === "AUDIT_STOCK_CONFLICT") {
-        // 把行内系统库存更新到最新值，用户能看到冲突后重新确认再提交。
+        // 并发销售/收货已经改过库存：只更新系统库存，清空实际数与原因，
+        // 强制重新盘点受影响的行，避免把旧的实际数拿去覆盖新库存。
+        let firstAffected = null;
         for (const conflict of detail.conflicts || []) {
           const row = rows.value.find((item) => item.part?.id === conflict.part_id);
-          if (row?.part) row.part.stock = conflict.current_stock;
+          if (!row?.part) continue;
+          row.part.stock = Number(conflict.current_stock);
+          row.actual_qty = null;
+          row.reason = "";
+          if (!firstAffected) firstAffected = row;
         }
         submissionId.value = "";
-        showToast(detail.message || localize("El stock cambió durante el conteo"), "error");
+        if (firstAffected) {
+          const index = rows.value.indexOf(firstAffected);
+          nextTick(() => focusCell("qty", index));
+        }
+        showToast(
+          detail.message || localize("El stock cambió durante el conteo; vuelva a contar los productos marcados."),
+          "error",
+        );
       } else {
         showToast(formatApiError(errorPayload, res.status), "error");
       }

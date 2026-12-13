@@ -3,12 +3,13 @@ import { defineConfig, devices } from '@playwright/test';
 process.env.PW_API_BASE = 'http://127.0.0.1:8010';
 process.env.PW_ADMIN_USER = 'e2e_report_admin';
 process.env.PW_ADMIN_PASS = 'E2eReportAdmin2026';
+process.env.PW_E2E_DEVICE_FILE = '/tmp/tos-erp-reportes-e2e-device.json';
 const backendPython = process.env.PW_BACKEND_PYTHON || '.venv/bin/python';
 
 export default defineConfig({
   globalSetup: './e2e/reportes-global-setup.js',
   testDir: './e2e',
-  testMatch: ["gastos-procurement-smoke.spec.js", "reports-batch3-smoke.spec.js", "batch4-data-layer-smoke.spec.js", "display-smoke.spec.js", "display-link.spec.js", "fiscal-agent-form.spec.js", "contabilidad-withholdings.spec.js"],
+  testMatch: ["gastos-procurement-smoke.spec.js", "modal-shell-smoke.spec.js", "reports-batch3-smoke.spec.js", "batch4-data-layer-smoke.spec.js", "display-smoke.spec.js", "display-link.spec.js", "fiscal-agent-form.spec.js", "contabilidad-withholdings.spec.js"],
   fullyParallel: false,
   workers: 1,
   retries: 0,

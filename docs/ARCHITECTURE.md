@@ -1,6 +1,6 @@
 # ARCHITECTURE — 为什么这么设计
 
-最后核对：2026-12-02（对照 `app/`、`frontend/src/`、`alembic/versions/`）
+最后核对：2026-12-10（对照 `app/`、`frontend/src/`、`alembic/versions/`）
 
 ## 分层
 
@@ -20,12 +20,22 @@ app/models.py + app/plugins/fmcg/models.py
 PostgreSQL 16（开发可用 SQLite；SQL 必须跨方言）/ Alembic
 ```
 
+### 事务提交边界
+
+- HTTP 路由负责提交只属于该请求的业务事务；收银、采购收货、客户回款应在路由完成并提交后统一落审计。
+- `app/services/pos_checkout.py`、`app/services/purchase_receive.py`、`app/services/client_repayment.py` 是纯业务事务参与者：不得调用 `session.commit()`。
+- 审计日志 `log_action()` 加入当前事务并 `flush()`；镜像只读模式例外：审计写入独立 auth 数据库。
+- 幂等记录、初始化配置、运维修复等仍需提交时，应使用清楚命名的入口，不得让普通领域函数隐式提交调用方未提交的改动。
+- 新增提交入口必须通过 `tests/test_operational_redlines.py` 的事务红线回归；提交前先确认异常分支是否调用 `rollback()`。
+- 其余允许提交的服务入口必须登记在 `EXPLICIT_COMMIT_SERVICE_FUNCTIONS`：
+  初始化配置、幂等提交、班次占坑/恢复、汇率独立事务、旧数据修复、工资种子属于明确基础设施入口；普通领域服务不得增加提交。
+
 ### 插件装配
 
-- 后端插件：`app/plugins/base.py` + `registry.py`；`app/plugins/__init__.py` 注册 `ProductsPlugin`（内部 code 为 `auto_parts`）和 `FmcgPlugin`。
+- 后端插件：`app/plugins/base.py` + `registry.py`；`app/plugins/__init__.py` 注册 `ProductsPlugin`（内部 code 为 `products`）和 `FmcgPlugin`。
 - `app/main.py::bootstrap()` 调用 `plugins.install_models()`，确保 FMCG 模型进入 `SQLModel.metadata`，Alembic autogenerate 不会误判。
 - `app/main.py` 末尾调用 `plugins.install_routes(app)`；当前两个插件的 `register_routes()` 都是空实现 / `pass`，实际路由仍由 `app/main.py` 直接 `include_router`。
-- 前端清单：`frontend/src/plugins/registry.js`。`core`、`auto_parts`（界面名“通用商品”）、`fmcg` 均 `enabled: true`；`auto_parts` 是历史内部 code，不代表产品绑定具体行业。
+- 前端清单：`frontend/src/plugins/registry.js`。`core`、`products`（界面名“通用商品”）、`fmcg` 均 `enabled: true`；插件 code 只作内部标识，不代表产品绑定具体行业。
 - 产品定位：行业通用零售 / 批发 ERP。界面、示例、导出模板不得出现限定行业的字眼；`Taller` 只作为历史客户类型兼容。
 
 ## 数据模型
@@ -35,6 +45,97 @@ PostgreSQL 16（开发可用 SQLite；SQL 必须跨方言）/ Alembic
 FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wallet_ledger`。钱包两表已下线但保留，见文末。
 
 金额一律 `Numeric/Decimal`，不用 `Float`。前端计算中间态用 `toMoney()` 归一，传给后端前截断到 4 位；后端金额累加 / 扣减在 SQL 层 `ROUND(..., 2)`。
+
+### 商品编码命名约定（2026-12 去汽配化）
+
+项目已从汽配专用转向行业通用，商品编码在**数据库、API、界面**三层统一叫 `code`（中文「编码」）：
+
+- 物理列：`products.code`，唯一索引 `uq_product_code_brand`，普通索引 `ix_products_code`。
+- API：响应同时输出 `code` 与历史字段 `oem`（同值）；入参两个 key 都接受（`AliasChoices`）。
+- 导入模板：同时接受 `Código / SKU / OEM` 表头，历史 Excel 不会失效。
+- **Python 属性仍叫 `Product.oem`**：它已映射到物理列 `code`，改名会波及大量测试与序列化，
+  收益低于风险；新代码请优先读写 `code`（API 层）而不是新增 `oem` 依赖。
+
+历史遗留、**有意保留**的汽配痕迹：
+
+- `Product.taller_price`（四档价格中的 `mayor 2`）：客户类型 `Taller` 仍作为历史客户类型兼容，
+  内部字段名不动，界面显示「Precio Mayorista 2」。
+- `InventoryTransaction.part_oem`：历史审计列，保留。
+- API 路径：`/api/products` 为对外正式路径，`/api/parts` 作为历史别名继续可用。
+  别名由 `app/main.py::generic_products_path_alias` 中间件在 ASGI 层把 `/api/products*` 改写为 `/api/parts*`，
+  路由表、权限矩阵、OpenAPI 与 114 条只读守卫路由不变量均不变；新代码统一写 `/api/products`。
+
+### 公共金额工具
+
+- 后端公共入口：`app/services/money.py`。
+- 两位金额使用 `CENT = Decimal("0.01")` 和 `quantize_cent()`。
+- 汇率及四位精度字段使用 `RATE_QUANT/MONEY_QUANT` 和对应量化函数。
+- 多语言千分位、美元和玻利瓦尔金额显示统一走 `frontend/src/utils/money.js`；报表页不得另建独立金额舍入公式。
+- 外部导入和可选字段必须保留“空值返回 None/0”的领域语义，不能让前端格式化工具决定后端有效性。
+
+### 会计与工资格式边界
+
+- `app/services/accounting_format.py` 负责税务 API 的金额、百分比、日期、时间和标志序列化。
+- `app/services/payroll_format.py` 负责工资枚举、日期、货币和金额校验；不承载数据库或 PDF。
+- 会计税务主流程仍在 `tax_book_service`、`tax_withholding_service` 和 Z 报告服务。
+- 工资计算主流程仍在 `payroll_ve`、`payroll_bridge`、`payroll_benefits` 和 `payroll_advances`。
+
+### 会计路由契约
+
+- `app/services/accounting_contract.py` 负责税务档案、账本、代扣和 Z 报告请求模型。
+- `app/routers/accounting.py` 保留权限、读取、提交、导入和导出路由。
+- 修改请求字段前先同步契约、服务校验和 API 测试。
+
+### 会计 Z 报告路由
+
+- Z 报告终端、列表、手工录入和导入端点位于 `app/routers/accounting_z_reports.py`。
+- 主会计路由挂载该子路由，URL 和 OpenAPI 路径保持不变。
+
+### 会计代扣与税务账本路由
+
+- `app/routers/accounting_withholdings.py` 承载代扣列表、录入、导入和外部接入。
+- `app/routers/accounting_tax_books.py` 承载税务档案、期间、账本生成/锁版/重出、VAT汇总和导出。
+- 主 [accounting.py](/Users/elias/NOVA-POS/app/routers/accounting.py) 只负责组合三个子路由。
+
+### 路由拆分与遍历约束
+
+- FastAPI 0.143 起 `include_router()` 不再扁平化子路由，父 router 只保留 `_IncludedRouter` 占位。
+- 权限矩阵、云端镜像白名单、路由审计脚本必须递归 `route.original_router`，不能只遍历一层；否则拆出去的接口会静默退出覆盖或在镜像端 404。
+- 新增子路由后跑 `tests/test_permission_endpoint_matrix.py` 和 `tests/test_cloud_mirror.py`；只读守卫路由数仍应为 114。
+
+### 工资路由分域
+
+- `app/routers/payroll_advances.py`：预支登记与作废（现金预支绑 OPEN 班次并写流水）。
+- `app/routers/payroll_master_data.py`：薪资档案、法定参数、工资概念（配置期主数据，不参与期间结算事务）。
+- `app/routers/payroll_periods.py`：期间列表、创建、明细、审批与重开，以及财务口径的工资成本列表（读模型与 `post_period_cost` 同域）。
+- `app/routers/payroll_exports.py`：期间汇总 CSV、银行导出留痕列表与 `bank-txt`。`bank-txt` 是 GET 但写 `PayrollBankExport`，400 分支必须在写留痕之前返回；镜像端按 `/api/payroll/periods/*/bank-txt` 排除。
+- `app/routers/payroll_benefits.py`：福利汇总、福利台账与季度 prestaciones。
+- `app/routers/payroll_settlements.py`：离职结算预览/创建/确认/付款/逆转/作废；现金付款必须绑定本人 OPEN 班次并写班次流水，确认只改状态。
+- `app/routers/payroll_payments.py`：按员工登记付款与逆转。行锁串行化同项付款、幂等键在锁后二次校验、现金付款必须绑定操作员自己的 OPEN 班次；逆转只改状态不删记录，全部逆转后期间回到 APPROVED。
+- `app/routers/payroll_payslips.py`：工资条 A4/80mm、发放历史、周期 PDF。
+- `app/services/payroll_periods.py`：期间与付款共用的领域逻辑（期间汇总、成本过账、明细序列化、汇率解析），
+  路由只做权限和 HTTP 装配。
+- 主 `payroll.py` 只做装配：导入 9 个子路由并 `include_router`，不含业务代码。
+- 三个模块共用的 `now_label()` / `text()` 在 `app/services/payroll_format.py`；员工解析与档案序列化留在主数据模块，主路由反向导入（与会计子路由同一模式，禁止子路由回导主路由）。
+
+### 收银与采购模块边界
+
+- `app/routers/pos_shifts.py`：开班/交接/点钞/日结/关账（关账先 CAS 占坑再汇总，失败退回 OPEN）。
+- `app/routers/pos_shift_reports.py`：班次历史/流水/审计/PDF/关账导出；共享读模型在 `app/services/pos_shift_view.py`（`shift_totals` / `can_read_shift` / `shift_payload`）。
+- `app/routers/pos_orders.py`：下单（扣库存、落单、挂账）；算钱在 `app/services/pos_order_calculation.py` 的纯函数 `compute_order_totals()`，路由只做装配与事务。
+- `app/routers/pos_refunds.py`：退款（岗位权限 + 管理员密码双红线、现金退款绑当班钱箱、汇率优先原单快照、与幂等同事务）。
+- `app/routers/pos_order_history.py`：订单历史（收银全量 + 移动端分页）与明细序列化；数据范围纪律：无 `sales:history_all` 只看本人单，`client_id` 不自动扩大范围，PII 要 `clients:pii`。
+- `app/routers/pos_held_orders.py`：挂单池（Detal / Mayor 按 `sale_mode` 隔离），保留销售单位与换算数量快照。
+- `app/services/pos_pricing.py` 只放折扣、档位和目录价纯规则，不持久化。
+- `app/services/purchase_receiving_math.py` 只放采购明细解析和行总额计算，不更新库存或应付。
+- `pos_checkout.py` 保留订单准备、库存和事务逻辑；`purchase_receive.py` 保留加权成本、库存和供应商应付流程。
+- 新拆分模块不得自行提交；数据库写入仍由原调用路由和原业务服务提交。
+
+### PP9/HKA80 字段协议
+
+- `app/fiscal/field_codec.py` 是 PP9 与 HKA80 共用的定长字段编码层：负数、有限值、分/毫、小数舍入和溢出。
+- 品牌前缀、最大值、税率标记、状态位、串口参数和命令码仍留在各驱动。
+- 两个驱动不得复制同一 `_fixed_digits` 实现；新增字段格式先进入共享编解码并补黄金测试。
 
 ## 时区三口径
 
@@ -50,11 +151,12 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ## 数据库迁移
 
-- 单链 **95 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `ab12cd34ef56`
+- 单链 **107 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `e1d2c3b4a596`
 - 历史 revision 不得改名或改编号；只在 head 后追加
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
 - 4.12.0：`d9e0f1a2b3c4` 补 `cash_daily_settlements.created_at` 非空、`cashregistersession.handover_from_id` 外键和两个模型索引；`ab12cd34ef56` 只把旧 `INTERNAL_SALE + PENDING` 孤儿单重置为 `NOT_REQUIRED`，`downgrade` 不回写
+- 4.12.3 / 4.12.4：`a1b2c3d4e5f7` 设备身份、`a6b7c8d9e0f1` 内部编码、`c3a1f7b2d9e4` 计数器、`d5e6f7a8b9c0` 15 个数量字段转 `NUMERIC(14,4)`、`e4f5a6b7c8d9` 初始库存修正、`e8b7c6d5a4f3` 店铺 Logo、`c7d8e9f0a1b2` 代扣凭证外部来源幂等索引、`d8e9f0a1b2c3` 删除商品条码、`f9e8d7c6b5a4` 设备别名/换机恢复、`e1d2c3b4a596` 去汽配化 C 阶段 `products.oem` → `code`（含索引改名，可升级/降级，当前 head）
 
 ## 授权
 
@@ -127,6 +229,9 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 `payment_status != PAID` 且仍有余额，且 `due_date < 业务日（America/Caracas）`；`REFUNDED` 排除。服务 `app/services/receivables.py`，接口 `GET /api/pos/receivables/overdue`（`as_of` 可选）。
 
 POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金额、最长逾期天数、最早到期、电话、额度，可展开订单明细并 WhatsApp 催款。
+
+- 客户页 `Saldos` 复用同一逾期口径，但按客户聚合：`Vencido` 为未付发票中 `overdue_days > 0` 的金额合计；`Días vencidos` 取该客户最老未付发票的最大逾期天数，不是平均值。`>30 días` / `>60 días` 快捷筛选是严格大于 30 / 60 天；默认按逾期天数降序 → 逾期金额降序 → 总欠款降序。聚合字段来自 `app/services/aging.py` 的 `total_overdue` / `max_overdue_days`，接口 `GET /api/finance/aging-summary?side=ar`（`as_of` 可选）。
+- 客户详情每张未付发票显示 `Vence dd/mm/yyyy · Vencida hace N días / Por vencer / Sin fecha de vencimiento`；逾期天数按业务日 `America/Caracas` 计算。
 
 ### 收款与翻账
 

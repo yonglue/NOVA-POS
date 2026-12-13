@@ -6,14 +6,19 @@
       :subtitle="$tv('Equipos registrados y su caja asignada.')"
     >
       <template #actions>
-        <AppButton variant="secondary" size="md" :disabled="loading" @click="load">
-          <RefreshCw :size="16" :class="{ 'animate-spin': loading }" />
-          <span class="ml-1">{{ $tv("Actualizar") }}</span>
+        <AppButton
+          variant="secondary"
+          size="md"
+          :icon="RefreshCw"
+          :loading="loading"
+          @click="load"
+        >
+          {{ $tv("Actualizar") }}
         </AppButton>
       </template>
     </PageHeader>
 
-    <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
+    <div class="grid grid-cols-1 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div class="min-w-0 space-y-6">
         <div
           v-if="pendingCount > 0"
@@ -45,7 +50,7 @@
             {{ $tv("Todavía no hay equipos registrados.") }}
           </div>
           <div v-else class="overflow-x-auto">
-            <table class="w-full min-w-[760px] text-left text-sm">
+            <table class="w-full min-w-[920px] text-left text-sm">
               <thead class="border-b border-line/60 bg-surface-raised/50 text-[10px] uppercase tracking-wider text-muted">
                 <tr>
                   <th class="px-5 py-3 font-bold">{{ $tv("Equipo") }}</th>
@@ -58,7 +63,21 @@
               <tbody class="divide-y divide-line/50">
                 <tr v-for="row in devices" :key="row.device_id" class="hover:bg-surface-raised/30">
                   <td class="px-5 py-3">
-                    <p class="font-bold text-primary">{{ row.hostname || $tv("Sin nombre") }}</p>
+                    <div class="flex items-center gap-1.5">
+                      <p class="font-bold text-primary">{{ displayName(row) }}</p>
+                      <button
+                        type="button"
+                        class="rounded p-1 text-muted transition hover:bg-accent/10 hover:text-accent"
+                        :title="$tv('Renombrar')"
+                        :aria-label="$tv('Renombrar')"
+                        @click="openRename(row)"
+                      >
+                        <Pencil :size="13" />
+                      </button>
+                    </div>
+                    <p v-if="row.alias && row.hostname" class="mt-0.5 text-[11px] text-secondary">
+                      {{ row.hostname }}
+                    </p>
                     <p class="mt-0.5 font-mono text-[11px] text-muted">{{ row.device_id }}</p>
                   </td>
                   <td class="px-5 py-3">
@@ -68,6 +87,9 @@
                     >
                       {{ statusLabel(row.status) }}
                     </span>
+                    <p v-if="row.recovery_code" class="mt-1.5 text-[11px] font-bold text-warning">
+                      {{ $tv("Solicita recuperar") }} {{ row.recovery_code }}
+                    </p>
                   </td>
                   <td class="px-5 py-3">
                     <span v-if="row.register_code" class="font-mono font-bold text-primary">
@@ -76,31 +98,65 @@
                     <span v-else class="text-muted">—</span>
                   </td>
                   <td class="px-5 py-3 text-xs text-secondary">{{ row.last_seen_at || "—" }}</td>
-                  <td class="px-5 py-3 text-right">
-                    <button
-                      v-if="row.status !== 'DISABLED'"
-                      type="button"
-                      class="rounded-md px-2.5 py-1.5 text-xs font-bold text-accent hover:bg-accent/10"
-                      @click="openBind(row)"
-                    >
-                      {{ row.register_code ? $tv("Cambiar caja") : $tv("Vincular") }}
-                    </button>
-                    <button
-                      v-if="row.status === 'BOUND'"
-                      type="button"
-                      class="ml-1 rounded-md px-2.5 py-1.5 text-xs font-bold text-secondary hover:bg-surface-raised"
-                      @click="release(row)"
-                    >
-                      {{ $tv("Liberar") }}
-                    </button>
-                    <button
-                      v-if="row.status !== 'DISABLED'"
-                      type="button"
-                      class="ml-1 rounded-md px-2.5 py-1.5 text-xs font-bold text-danger hover:bg-danger/10"
-                      @click="disable(row)"
-                    >
-                      {{ $tv("Deshabilitar") }}
-                    </button>
+                  <td class="px-5 py-3">
+                    <div class="flex flex-wrap items-center justify-end gap-1">
+                      <button
+                        v-if="row.status === 'PENDING' && row.recovery_code"
+                        type="button"
+                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-success hover:bg-success/10"
+                        @click="approveRecovery(row)"
+                      >
+                        {{ $tv("Aprobar recuperación") }}
+                      </button>
+                      <button
+                        v-if="row.status === 'PENDING' && row.recovery_code"
+                        type="button"
+                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-secondary hover:bg-surface-raised"
+                        @click="cancelRecovery(row)"
+                      >
+                        {{ $tv("Rechazar") }}
+                      </button>
+                      <button
+                        v-if="row.status !== 'DISABLED'"
+                        type="button"
+                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-accent hover:bg-accent/10"
+                        @click="openBind(row)"
+                      >
+                        {{ row.register_code ? $tv("Cambiar caja") : $tv("Vincular") }}
+                      </button>
+                      <button
+                        v-else
+                        type="button"
+                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-success hover:bg-success/10"
+                        @click="openBind(row)"
+                      >
+                        {{ $tv("Volver a vincular") }}
+                      </button>
+                      <button
+                        v-if="row.status === 'BOUND'"
+                        type="button"
+                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-accent hover:bg-accent/10"
+                        @click="openReplace(row)"
+                      >
+                        {{ $tv("Reemplazar") }}
+                      </button>
+                      <button
+                        v-if="row.status === 'BOUND'"
+                        type="button"
+                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-secondary hover:bg-surface-raised"
+                        @click="release(row)"
+                      >
+                        {{ $tv("Liberar") }}
+                      </button>
+                      <button
+                        v-if="row.status !== 'DISABLED'"
+                        type="button"
+                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-danger hover:bg-danger/10"
+                        @click="disable(row)"
+                      >
+                        {{ $tv("Deshabilitar") }}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -109,7 +165,7 @@
         </div>
       </div>
 
-      <aside class="min-w-0 space-y-4 lg:sticky lg:top-4" data-testid="devices-guide">
+      <aside class="min-w-0 space-y-4 2xl:sticky 2xl:top-4" data-testid="devices-guide">
         <AppDisclosure default-open surface :summary="$tv('Guía rápida: registrar → vincular → operar')">
           <ol class="space-y-3 text-xs leading-relaxed text-muted">
             <li class="flex gap-3">
@@ -118,19 +174,21 @@
             </li>
             <li class="flex gap-3">
               <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span>
-              <span>{{ $tv("Vincule el equipo a un número de caja libre (caja1, caja2...). El número no se puede repetir entre equipos activos.") }}</span>
+              <span>{{ $tv("Desde el POS, el cajero puede elegir una caja libre y ponerle un nombre al equipo la primera vez.") }}</span>
             </li>
             <li class="flex gap-3">
               <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span>
-              <span>{{ $tv("Vuelva al POS y pulse Reintentar; el equipo queda Vinculado y la caja se abre con ese número.") }}</span>
+              <span>{{ $tv("Al elegir la caja, el POS se actualiza solo. Si no, pulse Reintentar.") }}</span>
             </li>
           </ol>
 
           <div class="mt-4 border-t border-line/60 pt-3">
             <p class="text-xs font-bold text-primary">{{ $tv("Qué puedes hacer") }}</p>
             <ul class="mt-2 space-y-2 text-xs leading-relaxed text-muted">
-              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Ver el estado de cada equipo: pendiente, vinculado o deshabilitado.") }}</span></li>
+              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Poner un nombre legible a cada equipo para no confundir dos computadoras iguales.") }}</span></li>
               <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Cambiar de caja o liberar un equipo cuando se reemplaza una máquina.") }}</span></li>
+              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Reemplazar un equipo y pasar su caja al nuevo en un solo paso.") }}</span></li>
+              <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Aprobar la recuperación cuando alguien borró el caché o reinstaló NOVA POS.") }}</span></li>
               <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Deshabilitar un equipo perdido o fuera de servicio.") }}</span></li>
             </ul>
           </div>
@@ -142,7 +200,7 @@
         </div>
 
         <div class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs leading-relaxed text-warning">
-          {{ $tv("Si libera una caja, el equipo deja de operar hasta que se vuelva a vincular. Si dos equipos usan el mismo número, el segundo será rechazado.") }}
+          {{ $tv("Si libera o reemplaza una caja, el equipo anterior deja de operar. Si dos equipos usan el mismo número, el segundo será rechazado.") }}
         </div>
       </aside>
     </div>
@@ -188,12 +246,110 @@
         </div>
       </template>
     </BaseModal>
+
+    <BaseModal
+      :visible="renameModalVisible"
+      :title="$tv('Renombrar equipo')"
+      size="sm"
+      body-class="p-6 space-y-4"
+      @update:visible="(value) => { if (!value) closeRename() }"
+    >
+      <p class="text-sm text-secondary">
+        {{ $tv("Ponga un nombre que el personal reconozca en el mostrador.") }}
+      </p>
+      <label class="block">
+        <span class="mb-1.5 block text-xs font-bold text-secondary">{{ $tv("Nombre del equipo") }}</span>
+        <input
+          v-model="renameAlias"
+          type="text"
+          maxlength="80"
+          data-testid="device-rename-input"
+          class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary outline-none focus:border-accent"
+          :placeholder="renameTarget?.hostname || $tv('Ej. Mostrador principal')"
+          @keyup.enter="submitRename"
+        />
+      </label>
+      <p class="text-[11px] leading-relaxed text-muted">
+        {{ $tv("Si lo deja vacío, se usará el nombre del navegador.") }}
+      </p>
+      <p v-if="renameError" class="text-xs font-bold text-danger">{{ renameError }}</p>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="closeRename">{{ $tv("Cancelar") }}</AppButton>
+          <AppButton variant="primary" size="md" :disabled="renaming" @click="submitRename">
+            {{ renaming ? $tv("Guardando...") : $tv("Guardar nombre") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <BaseModal
+      :visible="replaceModalVisible"
+      :title="$tv('Reemplazar equipo')"
+      size="md"
+      body-class="p-6 space-y-4"
+      @update:visible="(value) => { if (!value) closeReplace() }"
+    >
+      <p v-if="replaceSource" class="text-sm leading-relaxed text-secondary">
+        {{ $tv("La caja") }}
+        <span class="font-mono font-black text-primary">{{ replaceSource.register_code }}</span>
+        {{ $tv("pasará al equipo nuevo. El equipo anterior quedará deshabilitado y no podrá operar.") }}
+      </p>
+
+      <div>
+        <p class="mb-2 text-[11px] font-black uppercase tracking-wide text-muted">
+          {{ $tv("Equipo nuevo") }}
+        </p>
+        <div v-if="pendingDevices.length" class="max-h-64 space-y-2 overflow-y-auto pr-1">
+          <button
+            v-for="row in pendingDevices"
+            :key="row.device_id"
+            type="button"
+            class="w-full rounded-lg border px-3 py-2.5 text-left transition"
+            :class="
+              replaceTargetId === row.device_id
+                ? 'border-accent bg-accent/10'
+                : 'border-line bg-surface hover:border-accent/60'
+            "
+            @click="replaceTargetId = row.device_id"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <p class="truncate text-sm font-bold text-primary">{{ displayName(row) }}</p>
+              <span
+                v-if="row.recovery_code"
+                class="shrink-0 rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-bold text-warning"
+              >
+                {{ $tv("Solicita") }} {{ row.recovery_code }}
+              </span>
+            </div>
+            <p class="mt-0.5 font-mono text-[11px] text-muted">{{ row.device_id }}</p>
+          </button>
+        </div>
+        <p v-else class="rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs text-muted">
+          {{ $tv("No hay equipos pendientes para recibir esta caja.") }}
+        </p>
+      </div>
+      <p v-if="replaceError" class="text-xs font-bold text-danger">{{ replaceError }}</p>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="closeReplace">{{ $tv("Cancelar") }}</AppButton>
+          <AppButton
+            variant="primary"
+            size="md"
+            :disabled="replacing || !replaceTargetId"
+            @click="submitReplace"
+          >
+            {{ replacing ? $tv("Guardando...") : $tv("Transferir caja") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { AlertTriangle, Monitor, RefreshCw } from "lucide-vue-next";
+import { AlertTriangle, Monitor, Pencil, RefreshCw } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppDisclosure from "./ui/AppDisclosure.vue";
 import BaseModal from "./ui/BaseModal.vue";
@@ -213,8 +369,23 @@ const bindTarget = ref(null);
 const bindCode = ref("");
 const bindError = ref("");
 
+const renameModalVisible = ref(false);
+const renameTarget = ref(null);
+const renameAlias = ref("");
+const renameError = ref("");
+const renaming = ref(false);
+
+const replaceModalVisible = ref(false);
+const replaceSource = ref(null);
+const replaceTargetId = ref("");
+const replaceError = ref("");
+const replacing = ref(false);
+
 const pendingCount = computed(
   () => devices.value.filter((row) => row.status === "PENDING").length,
+);
+const pendingDevices = computed(() =>
+  devices.value.filter((row) => row.status === "PENDING" && !row.recovery_code),
 );
 const suggestedCodes = computed(() => {
   const used = new Set(boundCodes.value);
@@ -222,6 +393,9 @@ const suggestedCodes = computed(() => {
     (code) => !used.has(code) && code !== bindCode.value,
   );
 });
+
+const displayName = (row) =>
+  row.display_name || row.alias || row.hostname || row.device_id;
 
 const statusLabel = (status) => {
   if (status === "BOUND") return localize("Vinculado");
@@ -292,6 +466,125 @@ const submitBind = async () => {
   } finally {
     saving.value = false;
   }
+};
+
+const openRename = (row) => {
+  renameTarget.value = row;
+  renameAlias.value = row.alias || "";
+  renameError.value = "";
+  renameModalVisible.value = true;
+};
+
+const closeRename = () => {
+  renameModalVisible.value = false;
+  renameTarget.value = null;
+  renameAlias.value = "";
+  renameError.value = "";
+};
+
+const submitRename = async () => {
+  if (!renameTarget.value) return;
+  renaming.value = true;
+  renameError.value = "";
+  try {
+    const res = await apiFetch(
+      `/api/pos/devices/${encodeURIComponent(renameTarget.value.device_id)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ alias: String(renameAlias.value || "").trim() }),
+      },
+    );
+    if (!res.ok) {
+      renameError.value = await readApiError(res);
+      return;
+    }
+    closeRename();
+    await load();
+    showToast(localize("Nombre del equipo actualizado"), "success");
+  } catch (e) {
+    renameError.value = localize("No se pudo guardar el nombre del equipo");
+  } finally {
+    renaming.value = false;
+  }
+};
+
+const openReplace = (row) => {
+  if (row.status !== "BOUND" || !row.register_code) return;
+  replaceSource.value = row;
+  replaceTargetId.value = pendingDevices.value[0]?.device_id || "";
+  replaceError.value = "";
+  replaceModalVisible.value = true;
+};
+
+const closeReplace = () => {
+  replaceModalVisible.value = false;
+  replaceSource.value = null;
+  replaceTargetId.value = "";
+  replaceError.value = "";
+};
+
+const submitReplace = async () => {
+  if (!replaceSource.value || !replaceTargetId.value) return;
+  replacing.value = true;
+  replaceError.value = "";
+  try {
+    const res = await apiFetch(
+      `/api/pos/devices/${encodeURIComponent(replaceSource.value.device_id)}/replace`,
+      {
+        method: "POST",
+        body: JSON.stringify({ new_device_id: replaceTargetId.value }),
+      },
+    );
+    if (!res.ok) {
+      replaceError.value = await readApiError(res);
+      return;
+    }
+    closeReplace();
+    await load();
+    showToast(localize("Equipo reemplazado"), "success");
+  } catch (e) {
+    replaceError.value = localize("No se pudo reemplazar el equipo");
+  } finally {
+    replacing.value = false;
+  }
+};
+
+const approveRecovery = async (row) => {
+  if (
+    !window.confirm(
+      localize(
+        "¿Aprobar la recuperación? El equipo anterior quedará deshabilitado.",
+      ),
+    )
+  ) {
+    return;
+  }
+  const res = await apiFetch(
+    `/api/pos/devices/${encodeURIComponent(row.device_id)}/recovery-approve`,
+    { method: "POST" },
+  );
+  if (!res.ok) {
+    showToast(await readApiError(res), "error");
+    return;
+  }
+  await load();
+  showToast(localize("Recuperación aprobada"), "success");
+};
+
+const cancelRecovery = async (row) => {
+  if (!window.confirm(localize("¿Rechazar esta solicitud de recuperación?"))) {
+    return;
+  }
+  const res = await apiFetch(
+    `/api/pos/devices/${encodeURIComponent(row.device_id)}/recovery-cancel`,
+    { method: "POST" },
+  );
+  if (!res.ok) {
+    showToast(await readApiError(res), "error");
+    return;
+  }
+  await load();
+  showToast(localize("Solicitud rechazada"), "success");
 };
 
 const release = async (row) => {

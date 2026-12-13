@@ -7,7 +7,7 @@
         <div class="min-w-0">
           <h2 class="text-base font-bold text-primary">{{ $tv("Configuración de inventario") }}</h2>
           <p class="mt-1 text-xs leading-relaxed text-muted">
-            {{ $tv("Catálogos y precios que no cambian en la operación diaria. El catálogo de productos y los movimientos siguen en Inventario.") }}
+            {{ $tv("Catálogos que no cambian en la operación diaria. El catálogo de productos y los movimientos siguen en Inventario.") }}
           </p>
         </div>
         <span class="shrink-0 rounded-md bg-surface-raised px-2.5 py-1 text-[10px] font-bold text-muted">
@@ -32,12 +32,6 @@
 
     <CategoriesView v-if="activeSection === 'categories' && canViewParts" />
     <UnitsView v-else-if="activeSection === 'units' && canViewParts" />
-    <PriceAdjustView
-      v-else-if="activeSection === 'price-adjust' && canManageInventory"
-      :parts-list="partsList"
-      :search-query="searchQuery"
-      :selected-brand="selectedBrand"
-    />
   </div>
 </template>
 
@@ -49,17 +43,9 @@ import { usePermissions } from "../composables/usePermissions";
 import AppSegmented from "./ui/AppSegmented.vue";
 import CategoriesView from "./parts/CategoriesView.vue";
 import UnitsView from "./parts/UnitsView.vue";
-import PriceAdjustView from "./parts/PriceAdjustView.vue";
-
-defineProps({
-  partsList: { type: Array, default: () => [] },
-  searchQuery: { type: String, default: "" },
-  selectedBrand: { type: String, default: "ALL" },
-});
 
 const { hasPermission } = usePermissions();
 const canViewParts = computed(() => hasPermission("parts:view"));
-const canManageInventory = computed(() => hasPermission("parts:manage"));
 
 const sections = computed(() => {
   const items = [];
@@ -67,17 +53,8 @@ const sections = computed(() => {
     items.push({ value: "categories", label: localize("Categoría"), testId: "inventory-config-tab-categories" });
     items.push({ value: "units", label: localize("Unidades"), testId: "inventory-config-tab-units" });
   }
-  if (canManageInventory.value) {
-    items.push({ value: "price-adjust", label: localize("Ajustes de Precios"), testId: "inventory-config-tab-price-adjust" });
-  }
   return items;
 });
 
-const activeSection = ref(
-  canViewParts.value
-    ? "categories"
-    : canManageInventory.value
-      ? "price-adjust"
-      : "",
-);
+const activeSection = ref(canViewParts.value ? "categories" : "");
 </script>

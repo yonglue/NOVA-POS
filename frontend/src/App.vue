@@ -12,7 +12,7 @@
     class="h-screen w-screen overflow-hidden bg-surface-raised text-primary transition-colors duration-300 flex flex-col"
   >
     <LicenseStatusBar />
-    <DeviceStatusBanner />
+    <ReadOnlyBanner />
     <div
       class="flex flex-col md:flex-row flex-1 min-h-0 w-full overflow-hidden bg-surface-raised text-primary"
     >
@@ -265,7 +265,7 @@
             @update:dirty="partsIsDirty = $event"
             v-else-if="
               activeTab === 'parts' &&
-              isPluginEnabled('auto_parts') &&
+              isPluginEnabled('products') &&
               (hasPermission('parts:view') ||
                 hasPermission('transactions:history'))
             "
@@ -298,7 +298,6 @@
             :clientsList="clientsList"
             v-model:clientSearchQuery="clientSearchQuery"
             @export-clients="exportClientsExcel"
-            @open-add-client="clientDialogVisible = true"
             @delete-client="openDeleteClientModal"
             @refresh-data="fetchClients"
           />
@@ -359,6 +358,7 @@
             @exit-pos="handleExitPos"
             @clear-cart="cartItems = []"
             @refresh-clients="fetchClients"
+            @device-ready="handleDeviceReady"
           />
 
 
@@ -401,135 +401,59 @@
       </div>
     </div>
 
-    <!-- 手工录入进销存单据抽屉 -->
-    <SideDrawer
-      :overlay="false"
+    <!-- 手工录入进销存单据 -->
+    <BaseModal
       :visible="txDialogVisible"
       :title="$tv('Registrar Movimiento')"
-      icon="Nota"
+      size="xl"
+      body-class="p-6"
+      panel-class="max-h-[92vh]"
       @close="txDialogVisible = false"
     >
-      <template #header-actions>
-        <div class="flex items-center gap-2 mr-2">
-          <AppButton variant="secondary" size="sm" @click.stop="txDialogVisible = false">{{ t.common.cancel }}</AppButton>
-          <AppButton variant="primary" size="sm" :loading="isSubmittingTx" write-action @click.stop="handleAddTx">{{ t.common.save }}</AppButton>
-        </div>
-      </template>
-
-      <div class="p-6">
-        <form @submit.prevent="handleAddTx" class="space-y-4">
-          <BaseSelect
-            v-model="newTx.type"
-            :label="$tv('Tipo')"
-            :options="[
-              { value: 'OUT', label: $tv('Salida de mercancía') },
-              { value: 'IN', label: $tv('Entrada de mercancía') },
-            ]"
-          />
-          <BaseInput
-            v-model="newTx.part_oem"
-            :label="tExt.labelOemNo"
-            :placeholder="tExt.placeholderOem"
-          />
-          <BaseInput
-            v-model="newTx.part_name"
-            :label="tExt.labelPartName"
-            :placeholder="tExt.placeholderPartName"
-          />
-          <BaseInput
-            v-model.number="newTx.quantity"
-            type="number"
-            min="1"
-            :label="tExt.labelQuantity"
-          />
-          <BaseInput
-            v-model.number="newTx.unit_price"
-            type="number"
-            step="0.01"
-            min="0"
-            :label="tExt.labelUnitPrice"
-          />
-          <BaseInput
-            v-model="newTx.customer_or_supplier"
-            :label="tExt.labelCustomerSupplier"
-            :placeholder="tExt.placeholderCustomerSupplier"
-          />
-        </form>
-      </div>
-    </SideDrawer>
-
-    <!-- 新增客户弹窗 -->
-    <BaseModal
-      :visible="clientDialogVisible"
-      :title="t.clients.addBtn"
-      size="md"
-      body-class="p-6 space-y-4"
-      @update:visible="clientDialogVisible = $event"
-    >
-          <div class="grid grid-cols-2 gap-4">
-            <BaseInput
-              v-model="newClient.name"
-              :label="$tv('Nombre')"
-              :placeholder="$tv('Ej: Juan Pérez')"
-            />
-            <BaseInput
-              v-model="newClient.store_name"
-              :label="'Tienda'"
-              :placeholder="$tv('Ej: Empresa Ejemplo C.A.')"
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <BaseSelect
-              v-model="newClient.client_type"
-              :label="t.clients.colType"
-              :options="[
-                { label: 'Normal', value: 'Normal' },
-                { label: 'Mayor 1', value: 'Mayor 1' },
-                { label: 'Mayor 2', value: 'Mayor 2' },
-                { label: 'Mayor 3', value: 'Mayor 3' },
-              ]"
-            />
-            <BaseInput
-              v-model="newClient.phone"
-              :label="t.clients.colPhone"
-              placeholder="+58 412..."
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <BaseInput
-              v-model="newClient.address"
-              :label="t.clients.colAddress"
-              placeholder="Caracas / Valencia"
-            />
-            <BaseInput
-              v-model="newClient.rif_or_cedula"
-              :label="t.clients.colRif"
-              placeholder="J-31234567-8"
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <BaseInput
-              v-model.number="newClient.credit_limit"
-              type="number"
-              :label="$tv('Límite de Crédito (USD)')"
-              placeholder="500.00"
-            />
-            <BaseInput
-              v-model.number="newClient.payment_terms"
-              type="number"
-              :label="$tv('Plazo (Días)')"
-              placeholder="30"
-            />
-          </div>
+      <form id="manual-movement-form" @submit.prevent="handleAddTx" class="grid gap-4 sm:grid-cols-2">
+        <BaseSelect
+          v-model="newTx.type"
+          :label="$tv('Tipo')"
+          :options="[
+            { value: 'OUT', label: $tv('Salida de mercancía') },
+            { value: 'IN', label: $tv('Entrada de mercancía') },
+          ]"
+        />
+        <BaseInput
+          v-model="newTx.part_oem"
+          :label="tExt.labelOemNo"
+          :placeholder="tExt.placeholderOem"
+        />
+        <BaseInput
+          v-model="newTx.part_name"
+          :label="tExt.labelPartName"
+          :placeholder="tExt.placeholderPartName"
+          class="sm:col-span-2"
+        />
+        <BaseInput
+          v-model.number="newTx.quantity"
+          type="number"
+          min="1"
+          :label="tExt.labelQuantity"
+        />
+        <BaseInput
+          v-model.number="newTx.unit_price"
+          type="number"
+          step="0.01"
+          min="0"
+          :label="tExt.labelUnitPrice"
+        />
+        <BaseInput
+          v-model="newTx.customer_or_supplier"
+          :label="tExt.labelCustomerSupplier"
+          :placeholder="tExt.placeholderCustomerSupplier"
+          class="sm:col-span-2"
+        />
+      </form>
 
       <template #footer>
-        <div class="flex justify-end gap-3">
-          <AppButton variant="secondary" size="md" @click="clientDialogVisible = false">{{ t.common.cancel }}</AppButton>
-          <AppButton variant="primary" size="md" write-action @click="handleAddClient(tExt)">{{ t.common.save }}</AppButton>
-        </div>
+        <AppButton variant="secondary" size="md" @click="txDialogVisible = false">{{ t.common.cancel }}</AppButton>
+        <AppButton variant="primary" size="md" :loading="isSubmittingTx" write-action @click="handleAddTx">{{ t.common.save }}</AppButton>
       </template>
     </BaseModal>
 
@@ -656,7 +580,6 @@ const currentPageMeta = computed(() => {
 
 import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
-import DeviceStatusBanner from "./components/DeviceStatusBanner.vue";
 
 
 import { ArrowUp, FileText, Landmark, LogOut, MoreVertical, Plus, Power, ShieldAlert, XCircle } from "lucide-vue-next";
@@ -741,7 +664,6 @@ setOfflineEnqueue(enqueueToOffline);
 import { useI18n, localize } from "./composables/useI18n";
 
 const Sidebar = defineAsyncComponent(() => import("./components/Sidebar.vue"));
-const SideDrawer = defineAsyncComponent(() => import("./components/SideDrawer.vue"));
 import ThemeSwitcher from "./components/ThemeSwitcher.vue";
 import LanguageSwitcher from "./components/LanguageSwitcher.vue";
 const LoginView = defineAsyncComponent(() => import("./components/LoginView.vue"));
@@ -810,8 +732,22 @@ import { usePosCart } from "./composables/usePosCart";
 import { useClock } from "./composables/useClock";
 import { useGallery } from "./composables/useGallery";
 import UpdateBanner from "./components/UpdateBanner.vue";
+import ReadOnlyBanner from "./components/ReadOnlyBanner.vue";
+import { useCapabilities } from "./composables/useCapabilities";
 
 const { t, currentLang } = useI18n();
+const { readonly: mirrorReadonly } = useCapabilities();
+
+// 云端镜像只开放查看类页面；收银、采购、工资、备份等写入口直接不显示。
+const READONLY_ALLOWED_TABS = new Set([
+  "dashboard",
+  "financial",
+  "reports",
+  "parts",
+  "clients",
+  "transactions",
+  "receivables",
+]);
 
 
 const mobileMenuOpen = ref(false);
@@ -870,6 +806,7 @@ const {
   selectedPaymentMethod,
   paymentReference,
   addToCart,
+  setMayorQuoteDraft,
 } = usePosCart();
 
 const {
@@ -918,10 +855,13 @@ const POS_DEEP_LINK = (() => {
     return false;
   }
 })();
-const wantsPosDeepLink = ref(POS_DEEP_LINK);
-const activeTab = ref(
-  POS_DEEP_LINK && hasPermission("pos:access") ? "pos" : getDefaultAllowedTab(),
-);
+// 深链只在登录落点兑现；不能依赖 currentUserObj 的 watcher，
+// 它与 isLoggedIn 的初始化落点会互相覆盖，导致登录后又掉回 Resumen。
+const getLoginLandingTab = () =>
+  POS_DEEP_LINK && hasPermission("pos:access")
+    ? "pos"
+    : getDefaultAllowedTab();
+const activeTab = ref(getLoginLandingTab());
 const isPosTab = computed(() => activeTab.value === "pos" || activeTab.value === "pos_mayor");
 const switchSaleMode = (mode) => {
   if (mode === "mayor") activeTab.value = "pos_mayor";
@@ -960,6 +900,7 @@ const canOpenSalesHistory = computed(() => hasPermission("pos:access"));
 
 // 权限被管理员收紧后，当前页面若已无权访问，立即回落到默认允许页。
 const canAccessTab = (tab) => {
+  if (mirrorReadonly.value && !READONLY_ALLOWED_TABS.has(tab)) return false;
   switch (tab) {
     case "dashboard":
       return hasPermission("financial:view");
@@ -1012,20 +953,18 @@ const canAccessTab = (tab) => {
 watch(
   currentUserObj,
   () => {
-    // 首次拿到登录用户后，兑现 /pos 深链；没有 pos:access 就回退默认页。
-    if (wantsPosDeepLink.value) {
-      wantsPosDeepLink.value = false;
-      if (hasPermission("pos:access")) {
-        activeTab.value = "pos";
-        return;
-      }
-    }
     if (!canAccessTab(activeTab.value)) {
       activeTab.value = getDefaultAllowedTab();
     }
   },
   { deep: true },
 );
+
+watch(mirrorReadonly, (isReadonly) => {
+  if (isReadonly && !canAccessTab(activeTab.value)) {
+    activeTab.value = getDefaultAllowedTab();
+  }
+});
 
 const {
   txDialogVisible,
@@ -1052,11 +991,8 @@ const {
 } = usePartActions();
 
 const {
-  clientDialogVisible,
   deleteClientModalVisible,
   targetClient,
-  newClient,
-  handleAddClient,
   openDeleteClientModal,
   confirmDeleteClient,
 } = useClientActions();
@@ -1143,10 +1079,74 @@ const handleExitPos = () => {
 };
 
 const checkAndSwitchTab = (tab) => {
+  if (!canAccessTab(tab)) return;
   if (tab === "pos" || tab === "pos_mayor") fetchClients();
   if (tab === "dashboard") fetchDashboardStats();
   activeTab.value = tab;
 };
+
+// 静默销售模块切换：Ctrl+Alt+P → Presupuestos，Ctrl+Alt+F → Facturación。
+// 不在界面或 F1 中提示；只在已登录、税控模式开启、无弹窗/其他输入焦点时生效。
+const lastPresupuestoTab = ref("pos");
+watch(
+  activeTab,
+  (tab) => {
+    if (tab === "pos" || tab === "pos_mayor") lastPresupuestoTab.value = tab;
+  },
+  { immediate: true },
+);
+
+const isShortcutTypingTarget = (target) => {
+  if (!(target instanceof Element)) return false;
+  // POS 扫码框默认自动聚焦；Ctrl+Alt 组合不会输入普通字符，不能因此让快捷键失效。
+  if (target.closest('[data-testid="pos-scan-input"]')) return false;
+  return Boolean(
+    target.closest(
+      'input, textarea, select, [contenteditable="true"], [contenteditable=""]',
+    ),
+  );
+};
+
+const hasOpenBlockingDialog = () =>
+  Boolean(
+    document.querySelector(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [aria-modal="true"]',
+    ),
+  );
+
+const handleSalesSurfaceShortcut = (event) => {
+  if (
+    event.repeat ||
+    event.isComposing ||
+    !isLoggedIn.value ||
+    !event.ctrlKey ||
+    !event.altKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) {
+    return;
+  }
+
+  const key =
+    event.code === "KeyP" ? "p" : event.code === "KeyF" ? "f" : "";
+  if (!key || !fiscalModeEnabled.value) return;
+  if (isShortcutTypingTarget(event.target) || hasOpenBlockingDialog()) return;
+
+  const targetTab = key === "p" ? lastPresupuestoTab.value : "fiscal";
+  if (!canAccessTab(targetTab)) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+  if (activeTab.value === targetTab) return;
+  checkAndSwitchTab(targetTab);
+};
+
+onMounted(() => {
+  window.addEventListener("keydown", handleSalesSurfaceShortcut, true);
+});
+onUnmounted(() => {
+  window.removeEventListener("keydown", handleSalesSurfaceShortcut, true);
+});
 
 const handlePayrollNavigate = ({ tab, sub } = {}) => {  if (!tab) return;
   backupInitialTab.value = tab === "backup" ? sub || "" : "";
@@ -1155,6 +1155,7 @@ const handlePayrollNavigate = ({ tab, sub } = {}) => {  if (!tab) return;
 };
 
 const handleTabChange = (newTab) => {
+  if (!canAccessTab(newTab)) return;
   // 兼容旧入口：Cobros 不再有独立页面，统一落到 Clientes → Cobros 页签。
   if (newTab === "receivables") {
     clientsInitialSection.value = "movements";
@@ -1172,6 +1173,7 @@ const handleTabChange = (newTab) => {
 };
 
 const handleMenuClick = (key) => {
+  if (!canAccessTab(key)) return;
   if (activeTab.value === "parts" && partsIsDirty.value && key !== "parts") {
     pendingTab.value = key;
     globalUnsavedModalVisible.value = true;
@@ -1248,6 +1250,11 @@ const handleImportParts = async (e) => {
   }
 };
 
+const handleDeviceReady = () => {
+  // 首次领号前 /api/pos/* 被设备闸门挡住，领号成功后补拉整套现场数据。
+  refreshAll();
+};
+
 const openDeleteModal = (q) => {
   targetQuote.value = q;
   deleteModalVisible.value = true;
@@ -1300,10 +1307,13 @@ watch(isLoggedIn, (newVal) => {
   if (newVal) {
     maximizeDesktopWindow();
     loadFiscalMode();
-    activeTab.value = getDefaultAllowedTab();
+    // /pos 深链优先于账号默认落点；没有收银权限才回退默认页。
+    activeTab.value = getLoginLandingTab();
     refreshAll();
   } else {
     activeTab.value = "dashboard";
+    // 报价草稿带客户/商品快照，退出登录时必须清掉，不能泄给下一个账号。
+    setMayorQuoteDraft(null);
     restoreLoginWindow();
   }
 });
@@ -1371,7 +1381,6 @@ const scrollToTop = () => {
 };
 
 onMounted(async () => {
-  window.addEventListener("keydown", handleGlobalKeydown);
   if (!isLoggedIn.value) return;
   if (await validateSession()) {
     await loadFiscalMode();
@@ -1379,35 +1388,7 @@ onMounted(async () => {
   }
 });
 
-onUnmounted(() => {
-  window.removeEventListener("keydown", handleGlobalKeydown);
-});
-
-// ================= 全局抽屉监听 (针对手工录入进销存) =================
-const handleGlobalClick = (e) => {
-  if (!txDialogVisible.value) return;
-  // 点击抽屉内部、按钮、输入框不关闭
-  if (e.target.closest("#side-drawer-panel")) return;
-  if (
-    e.target.closest("button") ||
-    e.target.closest("input") ||
-    e.target.closest("select")
-  )
-    return;
-
-  txDialogVisible.value = false;
-};
-
-const handleGlobalKeydown = (e) => {
-  if (e.key === "Escape" && txDialogVisible.value) {
-    txDialogVisible.value = false;
-  }
-};
-
-onMounted(() => {
-  document.addEventListener("mousedown", handleGlobalClick);
-  window.addEventListener("keydown", handleGlobalKeydown);
-});
+// ================= 手工录入进销存 =================
 
 // BCV 每天可能变动，收银机又常常整天不重开。登录后每 10 分钟拉一次
 // 权威汇率，避免界面按昨天的 rate 算 Bs 应收、后端按新 rate 记账。
@@ -1419,8 +1400,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  document.removeEventListener("mousedown", handleGlobalClick);
-  window.removeEventListener("keydown", handleGlobalKeydown);
   window.clearInterval(bcvRefreshTimer);
 });
 // ====================================================================

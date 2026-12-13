@@ -53,6 +53,51 @@ test('商品详情：四卡 50/50、固定底部操作、标签弹窗只退最�
   await expect(identification).toBeVisible()
 })
 
+test('商品列表：标签菜单支持全选筛选和按名单打印', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-parts"]').click()
+  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.waitForTimeout(400)
+
+  await page.getByTestId('parts-label-menu').click()
+  await expect(page.getByTestId('parts-label-select-all')).toBeVisible()
+  await page.getByTestId('parts-label-select-all').click()
+  await expect(page.getByTestId('parts-label-menu')).toContainText('(1)')
+
+  await page.getByTestId('parts-label-menu').click()
+  await page.getByTestId('parts-label-selected').click()
+  await expect(page.getByText('Etiquetas de precio').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Etiquetas de precio').first()).toHaveCount(0)
+
+  await page.getByTestId('parts-label-menu').click()
+  await page.getByTestId('parts-label-list').click()
+  await expect(page.getByText('Etiquetas por lista').first()).toBeVisible()
+  await page.locator('textarea').fill('TK-12345, 3')
+  await expect(page.getByRole('button', { name: /Abrir etiquetas \(3\)/ })).toBeVisible()
+  await page.getByRole('button', { name: /Abrir etiquetas \(3\)/ }).click()
+  await expect(page.getByText('Etiquetas de precio').first()).toBeVisible()
+})
+
+test('商品列表：标签名单可上传 CSV 并回填数量', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-parts"]').click()
+  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.waitForTimeout(400)
+
+  await page.getByTestId('parts-label-menu').click()
+  await page.getByTestId('parts-label-list').click()
+  await expect(page.getByText('Etiquetas por lista').first()).toBeVisible()
+
+  await page.getByTestId('label-file-input').setInputFiles({
+    name: 'labels.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('OEM,Cantidad,Marca\nTK-12345,2,GENERAL\n'),
+  })
+  await expect(page.getByRole('button', { name: /Abrir etiquetas \(2\)/ })).toBeVisible()
+  await expect(page.locator('textarea')).toHaveValue(/TK-12345, 2/)
+})
+
 test('商品编辑：四档价格显示销售毛利率，库存三列等宽', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()

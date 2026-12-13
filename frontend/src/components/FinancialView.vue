@@ -34,7 +34,7 @@
           <span class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0"><TrendingUp :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="erp-kpi font-mono text-accent">{{ formatMoney(analytics.total_revenue_usd) }}</div>
+          <div data-testid="total-revenue" class="erp-kpi font-mono text-accent">{{ formatMoney(analytics.total_revenue_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_revenue_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
@@ -45,7 +45,7 @@
           <span class="w-9 h-9 rounded-lg bg-surface-muted text-secondary flex items-center justify-center shrink-0"><Boxes :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="erp-kpi font-mono text-primary">{{ formatMoney(analytics.total_cost_usd) }}</div>
+          <div data-testid="total-cost" class="erp-kpi font-mono text-primary">{{ formatMoney(analytics.total_cost_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_cost_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
@@ -78,7 +78,7 @@
           <span class="w-9 h-9 rounded-lg bg-warning/10 text-warning flex items-center justify-center shrink-0"><CreditCard :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="erp-kpi font-mono text-warning">{{ formatMoney(analytics.total_debt_usd) }}</div>
+          <div data-testid="total-debt" class="erp-kpi font-mono text-warning">{{ formatMoney(analytics.total_debt_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_debt_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
@@ -89,7 +89,7 @@
           <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" :class="analytics.net_profit_usd >= 0 ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'"><Wallet :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="erp-kpi font-mono" :class="analytics.net_profit_usd >= 0 ? 'text-success' : 'text-danger'">{{ formatMoney(analytics.net_profit_usd) }}</div>
+          <div data-testid="total-net-profit" class="erp-kpi font-mono" :class="analytics.net_profit_usd >= 0 ? 'text-success' : 'text-danger'">{{ formatMoney(analytics.net_profit_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.net_profit_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
@@ -114,6 +114,7 @@
 
       <!-- 支付渠道占比图 -->
       <div
+        data-testid="payment-breakdown"
         class="bg-surface/75 backdrop-blur-xl rounded-xl border border-line/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
       >
         <div class="flex items-center justify-between mb-4">
@@ -130,6 +131,7 @@
 
     <!-- 每日利润对账流水 -->
     <div
+      data-testid="daily-audit"
       class="bg-surface rounded-xl border border-line shadow-sm overflow-hidden"
     >
       <div
@@ -245,6 +247,7 @@ import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 
 
 import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
+import { usePagedList } from "../composables/usePagedList";
 import { useTheme } from "../composables/useTheme"; // 引入主题
 import { useExports } from "../composables/useExports";
 import { apiFetch } from "../utils/api";
@@ -407,17 +410,6 @@ const defaultEnd = _toVEDate(now);
 const startDate = ref(defaultStart);
 const endDate = ref(defaultEnd);
 
-// === 分页逻辑 ===
-const currentPage = ref(1);
-const pageSize = 20;
-
-const paginatedAuditList = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return dailyAuditList.value.slice(start, start + pageSize);
-});
-
-const totalPages = computed(() => Math.ceil(dailyAuditList.value.length / pageSize) || 1);
-
 // 当筛选条件变化时，自动重置回第一页
 watch([startDate, endDate], () => {
   currentPage.value = 1;
@@ -482,6 +474,14 @@ const dailyAuditList = computed(() => {
   return list;
 });
 
+// === 分页逻辑 ===
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedAuditList,
+} = usePagedList(dailyAuditList, { pageSize: 20 });
+
 const fetchFinancialData = async () => {
   try {
     const rateRes = await apiFetch("/api/settings/bcv-rate");
@@ -502,10 +502,23 @@ const fetchFinancialData = async () => {
       paymentBreakdown.value = [];
     }
 
-    const expRes = await apiFetch("/api/expenses");
-    if (expRes.ok) {
-      rawExpenses.value = await expRes.json();
+    // 兜底聚合必须按当前区间取全量；接口单页最多 500 条，逐页拉取避免少算。
+    const allExpenses = [];
+    let expenseOffset = 0;
+    const expensePageSize = 500;
+    while (true) {
+      const expRes = await apiFetch(
+        `/api/expenses?start_date=${startDate.value}&end_date=${endDate.value}` +
+        `&limit=${expensePageSize}&offset=${expenseOffset}`,
+      );
+      if (!expRes.ok) break;
+      const page = await expRes.json();
+      const rows = Array.isArray(page) ? page : [];
+      allExpenses.push(...rows);
+      if (rows.length < expensePageSize) break;
+      expenseOffset += expensePageSize;
     }
+    rawExpenses.value = allExpenses;
 
     const payrollRes = await apiFetch(
       `/api/payroll/costs?start_date=${startDate.value}&end_date=${endDate.value}`,

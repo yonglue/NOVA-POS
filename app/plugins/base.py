@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 
 class BasePlugin(ABC):
-    code: ClassVar[str]                    # 例如 "auto_parts" / "fmcg"
+    code: ClassVar[str]                    # 例如 "products" / "fmcg"
     name: ClassVar[str]                    # 人类可读名
     permissions: ClassVar[list[str]] = []  # 该插件贡献的权限位
 

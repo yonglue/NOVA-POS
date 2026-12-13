@@ -1,8 +1,13 @@
 @echo off
 REM ============================================================
-REM  NOVA POS - Daily Backup (PostgreSQL dump + zip)
+REM  NOVA POS - Daily Backup (PostgreSQL dump + uploads + zip)
 REM  Called by Windows Task Scheduler at 03:00 daily.
 REM  No admin required.
+REM
+REM  The zip MUST stay compatible with the in-app restore:
+REM    database.sql   (plain SQL, NOT pg_dump -Fc)
+REM    uploads/...    (store logo, product images, etc.)
+REM  app/services/db_restore.py rejects .dump archives.
 REM ============================================================
 chcp 65001 >nul 2>&1
 setlocal enabledelayedexpansion
@@ -21,6 +26,15 @@ if not exist "%PG_BIN%\pg_dump.exe" (
 )
 set "RETENTION_DAYS=30"
 
+REM Path guard: all deletes below are confined to BACKUP_DIR or its .stage_* child.
+if not defined BACKUP_DIR (
+    echo [%DATE% %TIME%] ERROR: BACKUP_DIR is empty >> "%LOG_FILE%"
+    exit /b 1
+)
+if /I "%BACKUP_DIR%"=="C:\" (
+    echo [%DATE% %TIME%] ERROR: unsafe BACKUP_DIR >> "%LOG_FILE%"
+    exit /b 1
+)
 if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
 if not exist "%LOG_DIR%" mkdir "%LOG_DIR%"
 
@@ -48,39 +62,81 @@ if not exist "%PG_DUMP%" (
 
 REM ---------- Timestamp ----------
 for /f %%I in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss"') do set "TS=%%I"
-set "DUMP_FILE=%BACKUP_DIR%\tos_erp_%TS%.dump"
-set "ZIP_FILE=%BACKUP_DIR%\tos_erp_%TS%.zip"
-
-REM ---------- Run pg_dump ----------
-echo [%DATE% %TIME%] Starting backup: %DUMP_FILE% >> "%LOG_FILE%"
-"%PG_DUMP%" -h %PGHOST% -p %PGPORT% -U %PGUSER% -d %PGDATABASE% -Fc -f "%DUMP_FILE%" 2>> "%LOG_FILE%"
-if %errorLevel% neq 0 (
-    echo [%DATE% %TIME%] ERROR: pg_dump failed (exit %errorLevel%) >> "%LOG_FILE%"
-    if exist "%DUMP_FILE%" del /q "%DUMP_FILE%"
+if not defined TS (
+    echo [%DATE% %TIME%] ERROR: cannot generate backup timestamp >> "%LOG_FILE%"
     exit /b 1
 )
-if not exist "%DUMP_FILE%" (
+set "SQL_FILE=%BACKUP_DIR%\tos_erp_%TS%.sql"
+set "ZIP_FILE=%BACKUP_DIR%\tos_erp_%TS%.zip"
+set "STAGE_DIR=%BACKUP_DIR%\.stage_%TS%"
+if not defined SQL_FILE (
+    echo [%DATE% %TIME%] ERROR: SQL_FILE is empty >> "%LOG_FILE%"
+    exit /b 1
+)
+if not defined STAGE_DIR (
+    echo [%DATE% %TIME%] ERROR: STAGE_DIR is empty >> "%LOG_FILE%"
+    exit /b 1
+)
+if /I not "%STAGE_DIR%"=="%BACKUP_DIR%\.stage_%TS%" (
+    echo [%DATE% %TIME%] ERROR: unsafe STAGE_DIR >> "%LOG_FILE%"
+    exit /b 1
+)
+
+REM ---------- Run pg_dump as plain SQL ----------
+echo [%DATE% %TIME%] Starting backup: %SQL_FILE% >> "%LOG_FILE%"
+"%PG_DUMP%" -h %PGHOST% -p %PGPORT% -U %PGUSER% -d %PGDATABASE% -Fp --no-owner --no-privileges -f "%SQL_FILE%" 2>> "%LOG_FILE%"
+if %errorLevel% neq 0 (
+    echo [%DATE% %TIME%] ERROR: pg_dump failed (exit %errorLevel%) >> "%LOG_FILE%"
+    if exist "%SQL_FILE%" del /q "%SQL_FILE%"
+    exit /b 1
+)
+if not exist "%SQL_FILE%" (
     echo [%DATE% %TIME%] ERROR: dump file not created >> "%LOG_FILE%"
     exit /b 1
 )
 
-for %%A in ("%DUMP_FILE%") do set "DUMP_SIZE=%%~zA"
-echo [%DATE% %TIME%] Dump OK: %DUMP_SIZE% bytes >> "%LOG_FILE%"
+for %%A in ("%SQL_FILE%") do set "SQL_SIZE=%%~zA"
+echo [%DATE% %TIME%] Dump OK: %SQL_SIZE% bytes >> "%LOG_FILE%"
 
-REM ---------- Compress to zip ----------
-echo [%DATE% %TIME%] Compressing to %ZIP_FILE% >> "%LOG_FILE%"
-powershell -NoProfile -Command "Compress-Archive -Path '%DUMP_FILE%' -DestinationPath '%ZIP_FILE%' -Force" 2>> "%LOG_FILE%"
-if %errorLevel% neq 0 (
-    echo [%DATE% %TIME%] WARN: zip failed, keeping raw dump >> "%LOG_FILE%"
-) else (
-    del /q "%DUMP_FILE%"
-    echo [%DATE% %TIME%] Zip OK >> "%LOG_FILE%"
+REM ---------- Stage database.sql + uploads, then zip ----------
+if exist "%STAGE_DIR%" rmdir /s /q "%STAGE_DIR%"
+mkdir "%STAGE_DIR%" >nul 2>&1
+if not exist "%STAGE_DIR%" (
+    echo [%DATE% %TIME%] ERROR: cannot create staging dir %STAGE_DIR% >> "%LOG_FILE%"
+    exit /b 1
 )
+
+copy /y "%SQL_FILE%" "%STAGE_DIR%\database.sql" >nul 2>&1
+if errorlevel 1 (
+    echo [%DATE% %TIME%] ERROR: cannot stage database.sql >> "%LOG_FILE%"
+    rmdir /s /q "%STAGE_DIR%" >nul 2>&1
+    exit /b 1
+)
+
+if exist "%INSTALL_DIR%\uploads" (
+    xcopy "%INSTALL_DIR%\uploads" "%STAGE_DIR%\uploads\" /E /I /H /Y >nul 2>&1
+    if errorlevel 2 (
+        echo [%DATE% %TIME%] ERROR: cannot copy uploads into backup >> "%LOG_FILE%"
+        rmdir /s /q "%STAGE_DIR%" >nul 2>&1
+        exit /b 1
+    )
+)
+
+echo [%DATE% %TIME%] Compressing to %ZIP_FILE% >> "%LOG_FILE%"
+powershell -NoProfile -Command "Compress-Archive -Path '%STAGE_DIR%\*' -DestinationPath '%ZIP_FILE%' -Force" 2>> "%LOG_FILE%"
+if %errorLevel% neq 0 (
+    echo [%DATE% %TIME%] WARN: zip failed, keeping raw SQL backup: %SQL_FILE% >> "%LOG_FILE%"
+) else (
+    del /q "%SQL_FILE%"
+    echo [%DATE% %TIME%] Zip OK (database.sql + uploads) >> "%LOG_FILE%"
+)
+rmdir /s /q "%STAGE_DIR%" >nul 2>&1
 
 REM ---------- Clean old backups (retention) ----------
 echo [%DATE% %TIME%] Cleaning backups older than %RETENTION_DAYS% days >> "%LOG_FILE%"
-set /a DELETED=0
 forfiles /P "%BACKUP_DIR%" /M tos_erp_*.zip /D -%RETENTION_DAYS% /C "cmd /c del @path && echo deleted: @file" 2>nul | findstr deleted >nul
+forfiles /P "%BACKUP_DIR%" /M tos_erp_*.dump /D -%RETENTION_DAYS% /C "cmd /c del @path && echo deleted: @file" 2>nul | findstr deleted >nul
+forfiles /P "%BACKUP_DIR%" /M tos_erp_*.sql /D -%RETENTION_DAYS% /C "cmd /c del @path && echo deleted: @file" 2>nul | findstr deleted >nul
 for /f %%C in ('dir /b "%BACKUP_DIR%\tos_erp_*.zip" 2^>nul ^| find /c /v ""') do set "REMAINING=%%C"
 echo [%DATE% %TIME%] Backup complete. Remaining zips: %REMAINING% >> "%LOG_FILE%"
 exit /b 0

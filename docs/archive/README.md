@@ -5,7 +5,7 @@
 | 文件 | 记录日期 | 为什么归档 |
 |---|---|---|
 | `PROJECT_HANDOFF_2026-11-20.md` | 2026-11-20 | 4.5.0 时期交接快照，版本与命名（TOS ERP）均已过时 |
-| `AUDIT_10_5_10_6_FINDINGS.md` | 2026-12-01 | 补充审计结论，已被 `../AUDIT_2026-12-05_FINDINGS.md` 覆盖 |
+| `AUDIT_10_5_10_6_FINDINGS.md` | 2026-12-01 | 补充审计结论，已被 `audits/AUDIT_2026-12-05_FINDINGS.md` 覆盖 |
 | `ui-audit-2026-11-24.md` | 2026-11-24 | 布局/重复性核查，建议均已落地 |
 | `ui-audit-2026-11-30.md` | 2026-11-30 | 768–1023px UI 审计，P0/P1 已修复 |
 | `FISCAL_HANDOFF.md` | 2026-11-29 | 税控交接单，“没有真机、未实现开票”的描述已不成立 |
@@ -14,6 +14,11 @@
 | `SENIAT_LIBRO_改造报告_初稿_2026-12-08.md` | 2026-12-08 | Libro 报告初稿，被 `../fiscal/SENIAT_LIBRO_改造报告_v3_2026-12-08.md` 取代 |
 | `pendientes-proxima-version.md` | 2026-12-02 | 现场遗留问题原始记录，4.12.0 已发布 |
 | `payroll/*.md` | 2026-11-29 ~ 12-01 | 工资模块试跑报告与章节收尾（DEV COMPLETE / PROD PENDING） |
+| `audits/AUDIT_2026-12-05_FINDINGS.md` | 2026-12-05 | 4.11.3 审计修复记录，保留每项修复与回滚追溯 |
+| `audits/SECURITY_PERMISSIONS_AUDIT.md` | 2026-11-30 | 权限颗粒审计快照，含 4.12.0 追加 |
+| `plans/DECIMAL_STOCK_2026-12-09.md` | 2026-12-09 | 小数库存方案已实施，保留设计与迁移决策 |
+| `plans/DEVICE_IDENTITY_P0_2026-12-08.md` | 2026-12-08 | 设备身份 P0 落地记录；F/G/H 仍见活清单 |
+| `plans/P2_DATA_IMPACT_2026-12-08.md` | 2026-12-08 | 当时 P2 数据影响分析；小数库存已实施 |
 
 ## 规则
 

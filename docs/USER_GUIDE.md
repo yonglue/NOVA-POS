@@ -1,6 +1,6 @@
 # USER GUIDE — 日常使用手册
 
-最后核对：2026-12-02（对照 `frontend/src/App.vue`、`plugins/registry.js`、`components/` 与 `useI18n.js`）
+最后核对：2026-12-13（对应版本 `4.12.4`；对照 `frontend/src/App.vue`、`plugins/registry.js`、`components/` 与 `useI18n.js`）
 
 > 界面默认是西班牙语。本手册用中文说明，括号里是界面上的西语按钮/菜单名。
 > 这份是**业务用户手册**；清库、注入演示数据请看 `DATA_TOOLS.md`。
@@ -13,7 +13,7 @@
 | 收银员 | 开单、收款、挂单、`Historial`、退出登录 |
 | 仓管 | 商品库存、入库/出库、盘点、采购收货 |
 | 采购 | 供应商、采购订单、补货建议、付款 |
-| 会计 | 财务、费用、报表、客户/供应商对账 |
+| 会计 | 财务、费用、`Contabilidad` 台账/IVA、报表、客户/供应商对账 |
 
 角色只是权限模板，创建员工后仍可逐项勾选权限。没有 `data:cost_view` / `data:profit_view` 的账号看不到成本、进价和利润。
 
@@ -53,7 +53,7 @@
 ## 4. 每天开店先做 3 件事
 
 1. **看总览**：有没有低库存预警，昨天销售是否正常。
-2. **确认 BCV 汇率**：右上角显示当前汇率；需要修改去 `Respaldos` → `Tasas BCV`。
+2. **确认 BCV 汇率**：右上角显示当前汇率；需要修改去 `Sistema` → `Tasas BCV`。
 3. **确认打印和网络**：`Presupuestos` 的 Detal 结账默认只出 80mm 内部小票，Mayor 结账默认只出 A4 订单/送货单；另一种纸型可从历史补发。小票由本机 `print-agent` 静默打印；A4 在代理报告 A4 打印机就绪时静默打印，否则浏览器预览/下载。`Facturación` 税控入口只由税控机出票。离线时仍可出 80mm 小票。
 
 > 每张销售单会保存成交时的 BCV 汇率。以后改汇率不会改历史单据，重打也按原汇率。
@@ -63,12 +63,13 @@
 ### 5.1 标准现金销售
 
 1. 从侧边栏进入 `Facturación`；打开后页面标题显示 `Detal`。
-2. 在搜索框扫 OEM 条码，或输入编码 / 商品名 / 参考号。
+2. 在搜索框扫商品条码，或输入编码 / 商品名 / 参考号。
 3. 从下拉结果点商品，加入购物车。
 4. 需要改数量、单价、折扣，直接在购物车行内修改。
 5. 点右侧 **“Cobrar”** 打开收款面板。
-6. 选支付方式，输入金额：
+6. 选支付方式，输入金额（POS 收款面板五个渠道）：
    - `Punto de venta` 刷卡机
+   - `Biopago` 指纹/生物识别支付
    - `Pago Móvil` 手机支付
    - `Efectivo Bs` 玻利瓦尔现金
    - `Efectivo USD` 美元现金
@@ -118,18 +119,18 @@ POS 收款面板用于现结。需要挂账时：
 
 ## 6. 商品与库存（Inventario）
 
-`Inventario` 有 8 个页签：
+`Inventario` 默认 6 个页签（`VITE_UNIFIED_INVENTORY_HISTORY=false` 回退时会多出旧流水入口 `Movimientos de inventario`，共 7 个）：
 
 | 页签 | 用途 |
 |---|---|
 | `Productos` 商品 | 新增/编辑商品、看库存和价格、打印标签 |
-| `Existencias` 库存 | 按商品看当前库存分布 |
-| `Ajustes de Cantidad` 数量调整 | 盘点：输入实际数量，系统算差异并生成调整 |
+| `Cargar y descargar` 出入库 | 按批（`Por lote`）或单个（`Individual`）登记入库/出库 |
+| `Conteo físico` 实盘 | 盘点：输入实际数量，系统算差异并生成调整 |
 | `Ajustes de Precios` 调价 | 按分类/商品批量调零售价 |
-| `Categoría` 分类 | 商品分类维护 |
-| `Unidades` 单位 | 销售单位、包装单位维护 |
-| `Movimientos` 流水 | 入库/出库/盘点/销售/采购流水 |
-| `Historial` 历史 | 盘点与调整历史 |
+| `Movimientos` 流水 | 入库/出库/盘点/销售/采购流水，可按商品与日期筛选 |
+| `Configuración` 配置 | 商品分类、销售单位、包装单位维护 |
+
+> 旧的 `Existencias`、`Ajustes de Cantidad`、`Categoría`、`Unidades` 页签已合并：库存分布看 `Productos`，数量调整走 `Conteo físico`，分类和单位都在 `Configuración`。
 
 ### 6.1 新增商品
 
@@ -139,7 +140,7 @@ POS 收款面板用于现结。需要挂账时：
 - `商品名称`（必填）
 - 品牌、分类
 - 销售单位；如果也按箱/包卖，在 `Empaque` 选择包装单位并填每包数量（`Sin empaque` 表示只按基础单位卖）
-- 销售单位若在“Unidades”里勾选“Permite decimales”（如 Litro / Metro），库存、销售、盘点、采购可填最多 3 位小数；包装数量始终为整数
+- 销售单位若在 `Configuración` 里勾选“Permite decimales”（如 Litro / Metro），库存、销售、盘点、采购可填最多 3 位小数；包装数量始终是整数
 - 零售价；有权限时填进价、批发价、特殊价
 - 初始库存（只在新建时可填，系统记一笔入库）
 - 库位、IVA 税率（16% / 8% / 0%）
@@ -149,10 +150,11 @@ POS 收款面板用于现结。需要挂账时：
 
 ### 6.2 入库 / 出库
 
-`Movimientos` 页点 **“Registrar Movimiento”**：
+`Cargar y descargar` 页分 `Por lote`（批量）和 `Individual`（单笔）：
 
-- 选入库或出库
-- 扫码/搜索商品，支持一次多行
+- `Por lote` 选 `Entrada de mercancía`（入库）或 `Salida de mercancía`（出库），一次录多行
+- `Individual` 单笔登记一笔出入库
+- 扫码/搜索商品
 - 填数量、单位、单价、原因
 - 提交后生成批次号，库存和流水同时更新
 
@@ -160,7 +162,7 @@ POS 收款面板用于现结。需要挂账时：
 
 ### 6.3 盘点
 
-`Ajustes de Cantidad`：
+`Conteo físico`：
 
 1. 扫码或输入编码。
 2. 填“实际数量”（`Cant. Real`）。
@@ -255,10 +257,10 @@ POS 收款面板用于现结。需要挂账时：
 1. 在 POS 顶栏打开 **Caja**；没有 OPEN 班次时，填写 **Fondo USD / Fondo Bs** 期初备用金（可为 0），点 **“Abrir caja”** 开班。
 2. 第一笔销售仍会自动开本人班次作为兜底，但顶栏出现红点、弹窗提示 **Fondo pendiente**。关班前必须先补录期初备用金；未补录时后端返回 409，关班按钮不可用。
 3. 关班时左列显示 **从本班次开班到当前** 的系统理论账：销售额、退款、客户回款、费用、IVA、IGTF，以及现金流动。
-4. 右列按渠道填实际清点金额：USD 现金、Bs 现金、Pago Móvil、Card POS、Transferencia、Zelle、USDT。点 **“Usar sistema”** 可带入系统金额，再按实物修改。
+4. 右列按渠道填实际清点金额（与收款面板一致，五个渠道）：USD 现金、Bs 现金、Pago Móvil、Biopago、Card POS。点 **“Usar sistema”** 可带入系统金额，再按实物修改。
 5. 系统实时计算差异：`Cuadrado` 平账、`Sobrante` 长款、`Faltante` 短款；有差异必须填写授权人/参考。
 6. 点 **“Confirmar y Cerrar Caja”** 后生成 **Cierre Z（ACTA de Cierre de Caja）** PDF，班次锁定。
-7. 一个收银员同一时间只能有一个 OPEN 钱箱。一天可以有多个 turno，每个 turno 各自一张 ACTA；当前没有单独的“每日汇总关账”动作，跨班汇总请看报表 **Caja**。
+7. 一个收银员同一时间只能有一个 OPEN 钱箱。一天可以有多个 turno，每个 turno 各自一张 ACTA；全天汇总在 `Cierre de Caja` → `Cierre del día` 页签生成（需 `shift:manage`），见 9.5。
 
 > 旧接口 `GET /api/reports/daily-close?date=` 仅保留为按自然日的兼容查询，不是关账动作，也不会生成 Z。
 
@@ -287,20 +289,22 @@ POS 收款面板用于现结。需要挂账时：
 
 ### 9.5 日汇总 ACTA
 
-后台 **Cierre Diario** 页用于财务每天留一张汇总单：
+后台 `Cierre de Caja` → **`Cierre del día`** 页签（仅 `shift:manage` 可见）用于财务每天留一张汇总单：
 
-1. 选 **Fecha de operación**（按班次开班日期归日）。
-2. 点 **“Consultar”** 查看当天班次数、销售额、系统/实盘合计与差额。
-3. 如果还有 OPEN 班次，页面提示先关班，**“Generar ACTA diaria”** 不可用。
+1. 页签固定显示**当天营业日**（`America/Caracas`），打开即自动查询，没有单独的日期选择或“Consultar”按钮。
+2. 页面顶部四个卡片：`Turnos abiertos`（未关班数）、`Cierres`（已关班数）、`Ventas`、`Diferencia`；下方 `Turnos del día` 列出当天每个班次的系统/实盘/差额。
+3. 如果还有 OPEN 班次，页面提示先关班，**“Generar ACTA del día”** 不可用。
 4. 全部班次关闭后，点生成，得到 **ACTA DE CIERRE DIARIO（D-YYYYMMDD）**，列出每个 Z-班次的收银员、系统、实盘与差额，以及全天合计。
 5. 日汇总不改变各班次归属，也不重新分配现金；每个班次的原 Z 和差异授权仍然有效。
-6. 如果生成后当天又开了新班次，需要重新查询并重新生成日汇总。
+6. 如果生成后当天又开了新班次，需要先关班，再重新生成日汇总。
 
 ## 10. 报表（Reportes）
 
-报表页按权限显示 7 个一级页签：
+报表页按权限显示 4 个一级页签：
 
-`Resumen` 汇总、`Ventas` 销售、`Libro de Ventas` 销售台账、`Libro de Compras` 采购台账、`Resumen IVA` IVA 汇总、`Compras` 采购、`Cartera` 往来账。
+`Resumen` 汇总、`Ventas` 销售、`Compras` 采购、`Cartera` 往来账。
+
+税务台账（`Libro de Ventas` / `Libro de Compras`）和 `Resumen de IVA` 已移到独立模块 **`Contabilidad`**（侧栏财务组，需 `accounting:view`）：先配 `Identidad fiscal`，选期间后 `Generar libro`，核对 `Resumen de IVA`，再 `Bloquear` / `Exportar`；`Retenciones de IVA` 也在同一页。下面 10.1–10.3 说的都是这个模块。
 
 `Cartera` 下分 `Cuentas por Cobrar`（客户应收账款）和 `Cuentas por Pagar`（供应商应付账款）。库存流水、收银班次、费用明细和操作日志的日常查询分别在 `Inventario`、`Cierre de Caja`、`Gastos`、`Auditoría` 模块完成；费用页保留按日期和搜索词直接导出 Excel 的入口。
 
@@ -319,7 +323,7 @@ POS 收款面板用于现结。需要挂账时：
 会计/报税用：按营业日列出已开发票与红字贷项，含单据号、客户、RIF/C.I.、底税、IVA、IGTF、BCV 汇率和 USD/Bs 双币金额。
 
 - 红字按原单退款比例冲减底税、IVA、IGTF，保证每行 `底税 + IVA + IGTF = 总额`。
-- 选日期范围后点 **“Exportar actual”**，可导出 XLSX、CSV 或 PDF 交会计。
+- 在 `Contabilidad` 选期间，点 **“Generar libro”** 生成销售台账；核对后点 **“Exportar”** 导出 XLSX、CSV 或 PDF 交会计。
 - 采购台账见下方 `Libro de Compras`。
 
 ### 10.2 Libro de Compras（采购台账）
@@ -340,7 +344,7 @@ POS 收款面板用于现结。需要挂账时：
 - 销售 IVA 来自 `Libro de Ventas`，含红字贷项冲减。
 - 采购 IVA 来自 `Libro de Compras`。本账套采购 IVA **不可抵扣**，所以只并列展示，不冲减销售 IVA，也不计入“应缴税额”计算。
 - Bs 金额按每张单据成交时的 BCV 汇率折算后汇总，不按当前汇率重算历史单据。
-- 选月份范围后点 **“Exportar actual”**，可导出 XLSX、CSV 或 PDF。
+- 在 `Contabilidad` 顶部切到 `Resumen de IVA` 查看；两个台账都生成后点 **“Exportar”** 导出 XLSX、CSV 或 PDF。台账确认无误后点 **“Bloquear”**，锁账后不能改，只能 `Reemitir` 新版本。
 
 ## 11. 财务与费用
 
@@ -408,16 +412,18 @@ POS 收款面板用于现结。需要挂账时：
 
 ## 13. 系统设置与备份（Sistema）
 
-侧边栏 `Sistema` 是系统设置中心（原 `Respaldos`），页签有：
+侧边栏 `Sistema` 是系统设置中心（原 `Respaldos`），页签按权限显示，最多 10 个：
 
 | 页签 | 用途 |
 |---|---|
-| `Empresa` 公司 | 公司名、RIF、电话、地址、退款审批阈值、采购价异常阈值 |
-| `Tasas BCV` 汇率 | 手动改 BCV，或在线获取 |
+| `Empresa` 公司 | 公司名、RIF、电话、地址、Logo、退款审批阈值、采购价异常阈值 |
+| `Tasas BCV` 汇率 | 手动改 BCV，或在线获取；可查历史锁定表 |
 | `Usuarios` 用户 | 账号列表、账号详情、角色与权限、新建/编辑/删除（需 `users:manage`） |
 | `Respaldos` 备份 | 立即备份、下载、恢复、清理旧备份 |
 | `Exportación` 导出 | 导出商品/客户 CSV、下载数据库备份 |
-| `Hardware` 硬件 | 查看系统/硬件信息；POS 打印走本地 `print-agent`（`ws://127.0.0.1:8899`），代理未启动时自动降级浏览器打印 |
+| `Dispositivos` 设备 | POS 终端注册、绑定/换机、待认领设备（需 `settings:manage`） |
+| `Terminal Fiscal` 税控机 | 选机型、端口、运行模式，试连与状态探测（需 `settings:manage`） |
+| `Impresora` 打印机 | 打印代理诊断：连接状态、80mm/A4 队列、自检（需 `settings:manage` 或 `db:maintenance`） |
 | `Seguridad` 安全 | 修改自己的密码 |
 | `Versión` 版本 | 检查更新、查看版本号与编译日期 |
 
@@ -463,7 +469,7 @@ Windows 用 Winspool RAW 队列打印（`print-agent/windows/raw-print.ps1`）�
 5. 点周期行打开明细，逐人调整基本工资、奖金、其他扣款、币种（USD/VES）、付款方式。系统自动算：`工资总额 = 基本工资 + 奖金`；`员工扣款 = 法定扣款 + 其他扣款`；`实发 = 工资总额 − 员工扣款`；`企业总成本 = 工资总额 + 雇主缴费`。只有 `Borrador` 可改。
 6. **Guardar detalle** 一次提交整批明细；实发为负会整批拒绝。
 7. **Aprobar y costear** 后金额锁定，记录审批人和时间，并在 Finanzas 确认工资成本（含雇主缴费）。需要改金额时由有 `payroll:approve` 的账号 **Reabrir período**，必须填写原因；已有付款记录时禁止重开。重开会冲销当前成本，再次审批生成新版本。
-8. 审批后按员工逐人 **Pagar saldo**：可修改本次金额、选择付款方式、填参考号；支持部分付款，明细显示 `Neto / Pagado / Saldo`。现金付款必须本人已开班，扣现金渠道；转账、Pago Móvil、刷卡、Zelle、USDT 扣对应渠道。付款不会生成第二笔费用。全部员工付完后周期自动变为 `Pagada`。
+8. 审批后按员工逐人 **Pagar saldo**：可修改本次金额、选择付款方式、填参考号；支持部分付款，明细显示 `Neto / Pagado / Saldo`。现金付款要求本人已开班；该笔现金目前不会自动写入班次现金流水，关账时需手工核对（见 `NOMINA_ISSUES.md` P0-1）。转账、Pago Móvil、刷卡、Zelle、USDT 按实际方式记录。付款不会生成第二笔费用。全部员工付完后周期自动变为 `Pagada`。
 9. **PDF** 导出 A4 工资单（含公司抬头、期间、审批人、员工明细、法定扣款、雇主缴费、企业总成本、付款状态与签字位）。
 
 > 口径：工资成本只在审批时进 Finanzas 利润表，实际付款只影响 Caja/银行和应付，不写 `Expense`。因此 `Gastos` 里的日常费用不含工资，`Caja` 会单独显示 **Nómina pagada (-)** 行。旧账号只有 `payroll:manage` 时，迁移会一次性补上 `payroll:approve` / `payroll:pay`；之后可单独撤销，实现制单、审批、付款分权。
@@ -492,7 +498,7 @@ Windows 用 Winspool RAW 队列打印（`print-agent/windows/raw-print.ps1`）�
 ## 17. 常见问题
 
 **扫码没反应？**
-先确认光标在搜索框；扫码枪相当于键盘输入，扫完通常自动回车。仍不行就手动输入 OEM 编码。
+先确认光标在搜索框；扫码枪相当于键盘输入，扫完通常自动回车。仍不行就手动输入编码。
 
 **打印不出来？**
 `Presupuestos` 的 Detal 默认只出 80mm、Mayor 默认只出 A4，历史里两种补打入口都在。小票由本机 `print-agent` 静默打印，代理异常时退回浏览器打印；A4 在 `pdfPrinterReady=true` 时由代理静默打印，否则浏览器预览/下载。先检查代理是否运行、`Printer_POS_80` 是否启用、A4 打印机是否在 `pdfPrinterName` 或系统默认队列里，再检查浏览器打印权限。`Facturación` 的税控发票不要在本机补打，回 `Facturación → Facturas emitidas → Reimprimir`。
@@ -504,7 +510,7 @@ Windows 用 Winspool RAW 队列打印（`print-agent/windows/raw-print.ps1`）�
 检查客户是否设置了账期（`Plazo`）和信用额度；批发订单必须有账期。
 
 **库存和实际不符？**
-用 `Ajustes de Cantidad` 盘点，不要直接改数据库；差异填原因后提交。
+用 `Conteo físico` 盘点，不要直接改数据库；差异填原因后提交。
 
 **看不到成本/利润/财务？**
 账号缺少 `data:cost_view` / `data:profit_view` 或 `financial:view`，让管理员在 `Usuarios` 里勾选。

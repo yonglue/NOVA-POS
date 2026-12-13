@@ -67,14 +67,15 @@
         <template #cell-action="{ row }">
           <div class="flex items-center justify-center gap-1" @click.stop>
             <AppButton
-              v-if="activeTab === 'pending'"
+              v-if="activeTab === 'pending' && canLoadToMayor"
               variant="ghost"
               size="xs"
               icon-only
               class="text-success hover:bg-success/10"
               :icon="ShoppingCart"
-              :tooltip="$tv('Cargar a Caja')"
-              @click="loadToPos(row)"
+              :tooltip="$tv('Cargar a Mayor')"
+              data-testid="quotation-load-mayor-btn"
+              @click="loadToMayor(row)"
             />
             <AppButton
               variant="ghost"
@@ -145,6 +146,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
+import { usePagedList } from "../composables/usePagedList";
 
 import { Eye, FileText, Trash2, ShoppingCart } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
@@ -152,6 +154,7 @@ import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatBsAmount } from "../utils/money";
 import { useNotifications } from "../composables/useNotifications";
 import { usePosCart } from "../composables/usePosCart";
+import { usePermissions } from "../composables/usePermissions";
 import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
@@ -164,6 +167,8 @@ const { currentLang } = useI18n();
 
 const emit = defineEmits(["change-tab"]);
 const { showToast } = useNotifications();
+const { hasPermission } = usePermissions();
+const canLoadToMayor = computed(() => hasPermission("pos:access"));
 
 const confirmState = ref({ visible: false, title: "", message: "", onConfirm: null });
 const askConfirm = (title, message, onConfirm) => {
@@ -174,7 +179,7 @@ const runConfirm = async () => {
   confirmState.value.visible = false;
   if (action) await action();
 };
-const { cartItems, clearCart, quoteClientName, quoteClientId, quoteClientRif } = usePosCart();
+const { setMayorQuoteDraft } = usePosCart();
 
 
 const activeTab = ref("pending"); // 默认展示待处理
@@ -207,9 +212,6 @@ const columns = computed(() => [
   { stickyRight: true, key: "action", label: localize("Acción"), headerClass: "px-3 w-28 text-center", cellClass: "px-3 text-center", align: "center" }
 ]);
 
-const currentPage = ref(1);
-const pageSize = 20;
-
 const filteredQuotations = computed(() => {
   // 1. 先按 Tab 过滤（根据是否转单）
   let list = quotations.value;
@@ -227,19 +229,15 @@ const filteredQuotations = computed(() => {
   );
 });
 
-const totalPages = computed(
-  () => Math.ceil(filteredQuotations.value.length / pageSize) || 1,
-);
-const paginatedQuotations = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return filteredQuotations.value.slice(start, start + pageSize);
-});
+const {
+  currentPage,
+  pageSize,
+  totalPages,
+  items: paginatedQuotations,
+} = usePagedList(filteredQuotations, { pageSize: 20 });
 
 watch([activeTab, searchQuery, quoteStart, quoteEnd], () => {
   currentPage.value = 1;
-});
-watch(totalPages, (tp) => {
-  if (currentPage.value > tp) currentPage.value = tp;
 });
 
 const fetchQuotations = async () => {
@@ -262,41 +260,92 @@ const onDateChange = () => {
   fetchQuotations();
 };
 
-// 一键转入收银台
-const loadToPos = async (row) => {
+// 一键转入 Mayor：报价单只回批发收银台，不再落到 Detal。
+const loadToMayor = async (row) => {
   try {
     // 1. 强制从后端拉取最新商品列表，绕过本地缓存
-    const partsRes = await apiFetch("/api/parts");
+    const partsRes = await apiFetch("/api/products");
     if (!partsRes.ok) throw new Error("No se pudo cargar el inventario");
     const latestParts = await partsRes.json();
 
-    const parsedItems = JSON.parse(row.items_json);
+    const parsedItems = JSON.parse(row.items_json || "[]");
     if (!parsedItems || !Array.isArray(parsedItems)) throw new Error("Formato inválido");
 
     const validItems = [];
     let invalidCount = 0;
 
-    // 2. 用最新的商品库进行校验
+    // 2. 用最新的商品库校验，并把报价快照还原成 Mayor 的购物车行。
     parsedItems.forEach(item => {
-      const exists = latestParts.find(p => p.oem === item.oem);
-      if (exists) {
-        // 新报价带客户 id 时，快照 price 是折后价，载入收银台必须回到原价，
-        // 由 POS 按客户当前折扣重新计算；旧报价无客户 id，直接沿用快照净价，避免二次打折。
-        const hasClient = row.client_id != null;
-        const listPrice = Number(item.list_price);
-        validItems.push({
-          oem: item.oem,
-          name: item.name || exists.name,
-          brand: exists.brand || "GENERAL",
-          price: hasClient
-            ? (Number.isFinite(listPrice) && listPrice > 0 ? listPrice : Number(item.price) || exists.price)
-            : Number(item.price) || exists.price,
-          quantity: Number(item.quantity),
-          tax_rate: exists.tax_rate ?? 0.16 
-        });
-      } else {
+      const exists =
+        latestParts.find(
+          (p) =>
+            p.oem === item.oem &&
+            (!item.brand || (p.brand || "GENERAL") === item.brand),
+        ) || latestParts.find((p) => p.oem === item.oem);
+      if (!exists) {
         invalidCount++;
+        return;
       }
+
+      const quantity = Number(item.quantity) || 1;
+      const unitCode = item.unit_code || "base";
+      const boxUnit = Array.isArray(exists.units)
+        ? exists.units.find((unit) => !unit.is_base)
+        : null;
+      const packagingQty = Math.max(
+        1,
+        Math.trunc(
+          Number(item.packaging_qty || boxUnit?.qty_per_base || exists.packaging_qty) ||
+            1,
+        ),
+      );
+
+      // 报价快照里 list_price 是折扣前单价；老报价没有该字段时从
+      // gross_subtotal 反推，避免把折后价再打一次客户折扣。
+      const grossUnit = Number(item.gross_subtotal) / quantity;
+      const quoteUnitPrice =
+        Number(item.list_price) ||
+        (Number.isFinite(grossUnit) && grossUnit > 0 ? grossUnit : 0) ||
+        Number(item.price) ||
+        Number(exists.price) ||
+        0;
+      const rawBasePrice = Number(item.base_price);
+      const basePrice =
+        Number.isFinite(rawBasePrice) && rawBasePrice > 0
+          ? rawBasePrice
+          : unitCode === "base"
+            ? quoteUnitPrice
+            : quoteUnitPrice / packagingQty;
+
+      validItems.push({
+        id: exists.id,
+        oem: item.oem,
+        name: item.name || exists.name,
+        brand: item.brand || exists.brand || "GENERAL",
+        price: quoteUnitPrice,
+        base_price: basePrice,
+        price_tier: item.price_tier || null,
+        tier_manual: Boolean(item.tier_manual),
+        packaging_price:
+          Number(item.packaging_price) || basePrice * packagingQty,
+        packaging_qty: packagingQty,
+        cost_price: exists.cost_price || 0,
+        image_url: exists.image_url || "",
+        stock: exists.stock,
+        tax_rate: exists.tax_rate ?? 0.16,
+        quantity,
+        unit_code: unitCode,
+        base_quantity:
+          Number(item.base_quantity) ||
+          (unitCode === "base" ? quantity : quantity * packagingQty),
+        base_unit: exists.base_unit || "个",
+        packaging_unit: exists.packaging_unit || "箱",
+        units: Array.isArray(exists.units) ? exists.units : [],
+        base_unit_allows_decimal: Boolean(exists.base_unit_allows_decimal),
+        has_any_units:
+          (Array.isArray(exists.units) && exists.units.length > 0) ||
+          Boolean(exists.has_any_units),
+      });
     });
 
     if (validItems.length === 0) {
@@ -304,23 +353,22 @@ const loadToPos = async (row) => {
       return;
     }
 
-    // 3. 清空并载入有效数据
-    clearCart();
-    cartItems.value = validItems;
-
-    quoteClientId.value = row.client_id ?? null;
-    quoteClientRif.value = row.client_rif || "";
-    if (row.client_name && !["Cliente general", "Consumidor final"].includes(row.client_name)) {
-      quoteClientName.value = row.client_name;
-    }
+    // 3. 交给 Mayor 接管；不写 Detal 的共享购物车，也不跳 pos。
+    setMayorQuoteDraft({
+      quotationId: row.id,
+      quotationNo: row.quotation_no,
+      clientId: row.client_id ?? null,
+      clientName: row.client_name || "",
+      items: validItems,
+    });
 
     if (invalidCount > 0) {
       showToast(localizeTemplate("Cotización cargada. {n} producto(s) ya no existen.", { n: invalidCount }), "warning");
     } else {
-      showToast(localize("Cotización cargada a la caja"), "success");
+      showToast(localize("Cotización cargada a Mayor"), "success");
     }
-    
-    emit("change-tab", "pos");
+
+    emit("change-tab", "pos_mayor");
   } catch (e) {
     console.error(e);
     showToast(localize("Error al cargar la cotización"), "error");

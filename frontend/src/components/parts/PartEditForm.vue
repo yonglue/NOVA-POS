@@ -230,7 +230,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             <BaseInput v-model="part.brand" size="sm" :label="$tv('Marca')" />
           </div>
           <div class="col-span-1">
-            <BaseSelect v-model="part.category" size="sm" :label="$tv('Categoría')" :options="categoryOptions" />
+            <BaseSelect v-model="part.category" data-testid="part-category-select" size="sm" :label="$tv('Categoría')" :options="categoryOptions" />
           </div>
           <div class="col-span-2">
             <BaseInput v-model="part.cross_references" data-kb-longtext size="sm" :label="$tv('Referencia')" />
@@ -365,7 +365,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
                 />
                 <div
                   v-else
-                  class="flex h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3 font-mono text-xs font-bold text-secondary tabular-nums"
+                  class="flex h-[34px] items-center rounded-lg border border-accent/25 bg-accent/5 px-3 font-mono text-sm font-black text-primary tabular-nums shadow-xs"
                 >
                   {{ formatQty(stockQty) }}
                   <span class="ml-auto pl-2 font-sans text-[10px] font-bold text-muted">{{ baseUnitLabel }}</span>
@@ -406,6 +406,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           </BaseInput>
           <BaseSelect
             :model-value="normalizedTaxRate"
+            data-testid="part-iva-select"
             size="sm"
             :label="tExt.labelTaxRate"
             :options="[

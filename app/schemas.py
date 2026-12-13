@@ -5,7 +5,7 @@
 
 from typing import List, Literal, Optional
 from datetime import date
-from pydantic import BaseModel, Field, condecimal
+from pydantic import AliasChoices, BaseModel, Field, condecimal
 from decimal import Decimal
 
 # 🌟 定义通用金额与汇率精度类型
@@ -50,12 +50,21 @@ class CreateStaffPayload(BaseModel):
 
 # ──────────────────────────── 报价 / 开单 ────────────────────────────
 class QuotationItemPayload(BaseModel):
-    oem: str
+    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
     name: str
     brand: str
     # 负数/零由路由返回 400（历史契约），这里只限制精度与上限。
     quantity: QuotationQuantity
     price: MoneyType
+    # 报价快照保留销售单位/档位，转回 Mayor 时才能按原单位还原，
+    # 不会把一箱按一个主单位重新结算。
+    unit_code: Optional[str] = None
+    base_quantity: Optional[QuotationQuantity] = None
+    base_price: Optional[float] = None
+    packaging_price: Optional[float] = None
+    packaging_qty: Optional[int] = None
+    price_tier: Optional[str] = None
+    tier_manual: bool = False
 
 
 class CreateQuotationRequest(BaseModel):
@@ -64,6 +73,8 @@ class CreateQuotationRequest(BaseModel):
     lang: Optional[str] = "es"
     payment_method: Optional[str] = "Cash_USD"
     payment_reference: Optional[str] = ""
+    # 报价只允许从 Mayor 生成；Detal 入口已下线，旧客户端传 detal 会 422。
+    sale_mode: Literal["mayor"] = "mayor"
     items: List[QuotationItemPayload]
 
 
@@ -105,7 +116,9 @@ class ClientPaymentPayload(BaseModel):
 
 # ──────────────────────────── 采购收货 ────────────────────────────
 class PurchaseItemPayload(BaseModel):
-    oem: str = Field(min_length=1, max_length=100)
+    oem: str = Field(
+        min_length=1, max_length=100, validation_alias=AliasChoices("oem", "code")
+    )
     name: str = Field(min_length=1, max_length=150)
     brand: Optional[str] = Field(default=None, max_length=50)
     # 数量必须为正数；是否允许小数由商品基础单位决定。
@@ -127,7 +140,9 @@ class CreatePurchaseOrderRequest(BaseModel):
 
 
 class ReceivePurchaseOrderItem(BaseModel):
-    oem: str = Field(min_length=1, max_length=100)
+    oem: str = Field(
+        min_length=1, max_length=100, validation_alias=AliasChoices("oem", "code")
+    )
     brand: Optional[str] = Field(default=None, max_length=50)
     quantity: PositiveQuantity = Field(le=1_000_000)
 
@@ -166,7 +181,7 @@ class SupplierPaymentPayload(BaseModel):
 
 # ──────────────────────────── POS 收银 ────────────────────────────
 class POSItemPayload(BaseModel):
-    oem: str
+    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
     name: str
     brand: Optional[str] = "GENERAL"
     quantity: PositiveQuantity  # 0 / 负数直接 422
@@ -404,7 +419,7 @@ class PartCreate(BaseModel):
     max_stock: QuantityType = Field(default=Decimal("9999"))
 
     """POST /api/parts/json 的入参。"""
-    oem: str
+    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
     name: str
     brand: str
     category: str
@@ -426,7 +441,7 @@ class PartUpdate(BaseModel):
     * cost_price：不传 = 保持原值（不是 0）
     * taller_price / mayorista_price：不传 = 保持原值
     """
-    oem: str
+    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
     name: str
     brand: str
     category: str

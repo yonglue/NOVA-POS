@@ -19,6 +19,7 @@ export default defineConfig({
     '**/fiscal-agent-form.spec.js',
     '**/gastos-procurement-smoke.spec.js',
     '**/reports-batch3-smoke.spec.js',
+    '**/modal-shell-smoke.spec.js',
   ],
   fullyParallel: false,
   workers: 1,

@@ -110,7 +110,7 @@ def test_part_update_preserves_concurrent_stock_movement(
 ):
     from sqlmodel import update
     from app.models import Product
-    from app.routers import parts as parts_router
+    from app.routers import parts_crud as parts_router
 
     part = Product(
         oem="PART-RACE",
@@ -201,7 +201,7 @@ def test_backfill_balance_after_reconciles_with_stock(tmp_path):
         rows = conn.execute(
             text("SELECT type, balance_after FROM inventorytransaction ORDER BY id")
         ).fetchall()
-        stock = conn.execute(text("SELECT stock FROM products WHERE oem='BF-1'")).scalar()
+        stock = conn.execute(text("SELECT stock FROM products WHERE code='BF-1'")).scalar()
     engine.dispose()
 
     balances = [row[1] for row in rows]

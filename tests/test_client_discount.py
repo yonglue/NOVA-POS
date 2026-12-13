@@ -49,7 +49,8 @@ def _payload(client_id=None, client_name="Consumidor final", oem="DISC-PART", qt
     }
 
 
-def test_pos_order_snapshots_customer_discount(concurrent_client, concurrent_engine):
+def test_pos_order_ignores_customer_discount_for_retail(concurrent_client, concurrent_engine):
+    """Detal/Facturación 默认 0 折扣；客户档案折扣不再自动带入。"""
     _create_part(concurrent_engine)
     cid = _create_client(concurrent_engine, percent=10.0)
 
@@ -60,31 +61,31 @@ def test_pos_order_snapshots_customer_discount(concurrent_client, concurrent_eng
     assert res.status_code == 200, res.text
     data = res.json()
     assert data["gross_amount_usd"] == 100.0
-    assert data["discount_amount_usd"] == 10.0
-    assert data["client_discount_percent"] == 10.0
-    assert data["total_usd"] == 90.0
-    assert abs(data["base_amount_usd"] + data["tax_amount_usd"] - 90.0) < 0.01
+    assert data["discount_amount_usd"] == 0.0
+    assert data["client_discount_percent"] == 0.0
+    assert data["total_usd"] == 100.0
+    assert abs(data["base_amount_usd"] + data["tax_amount_usd"] - 100.0) < 0.01
 
     with Session(concurrent_engine) as s:
         order = s.get(Order, data["order_id"])
         item = s.exec(select(OrderItem).where(OrderItem.order_id == order.id)).first()
-        assert order.client_discount_percent == 10.0
+        assert order.client_discount_percent == 0.0
         assert order.gross_amount_usd == 100.0
-        assert order.discount_amount_usd == 10.0
-        assert order.total_usd == 90.0
+        assert order.discount_amount_usd == 0.0
+        assert order.total_usd == 100.0
         assert item.list_price_usd == 100.0
         assert item.gross_subtotal_usd == 100.0
-        assert item.price_usd == 90.0
-        assert item.subtotal_usd == 90.0
-        assert item.discount_percent == 10.0
-        assert item.discount_amount_usd == 10.0
+        assert item.price_usd == 100.0
+        assert item.subtotal_usd == 100.0
+        assert item.discount_percent == 0.0
+        assert item.discount_amount_usd == 0.0
 
         tx = s.exec(
             select(InventoryTransaction)
             .where(InventoryTransaction.part_oem == "DISC-PART")
             .order_by(InventoryTransaction.id.desc())
         ).first()
-        assert tx.total_amount == 90.0
+        assert tx.total_amount == 100.0
 
     # 订单 A4 必须能带折扣行正常生成
     pdf = concurrent_client.get(

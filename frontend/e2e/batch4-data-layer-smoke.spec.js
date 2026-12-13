@@ -73,11 +73,11 @@ test('auditoria: la fila de anulación abre detalle con antes/después', async (
   await expect(page.locator('[data-testid^="audit-open-"]').first()).toBeVisible();
   await page.locator('[data-testid^="audit-open-"]').first().click();
 
-  const drawer = page.getByRole('dialog');
-  await expect(drawer.getByRole('heading', { name: 'Detalle de auditoría' })).toBeVisible();
+  const detail = page.getByRole('dialog');
+  await expect(detail.getByRole('heading', { name: 'Detalle de auditoría' })).toBeVisible();
   // 变更前后表头与字段
-  await expect(drawer.getByText('Antes', { exact: true })).toBeVisible();
-  await expect(drawer.getByText('Después', { exact: true })).toBeVisible();
-  await expect(drawer.getByText('voided', { exact: true })).toBeVisible();
-  await expect(drawer.getByText('true', { exact: true })).toBeVisible();
+  await expect(detail.getByText('Antes', { exact: true })).toBeVisible();
+  await expect(detail.getByText('Después', { exact: true })).toBeVisible();
+  await expect(detail.getByText('voided', { exact: true })).toBeVisible();
+  await expect(detail.getByText('true', { exact: true })).toBeVisible();
 });

@@ -3,7 +3,6 @@
 import csv
 import io
 import re
-import unicodedata
 
 from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -13,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import case, func
 from sqlmodel import Session, select
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 from app.database import get_session
@@ -24,8 +23,20 @@ from app.services.client_tax import effective_tax_agent_type
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.parts_import import (
+    PART_CODE_HEADERS,
+    PART_NAME_HEADERS,
+    norm_key as _norm_key,
+    parse_parts_file,
+)
 from app.services.internal_codes import allocate_internal_code
 from app.services.inventory_kind import KIND_GROUPS
+from app.services.inventory_time import (
+    parse_ve_date,
+    utc_to_ve_naive,
+    ve_day_end_utc,
+    ve_day_start_utc,
+)
 from app.services.search import search_clauses
 
 router = APIRouter(tags=["导入导出"])
@@ -36,24 +47,6 @@ def _company_name(session: Session) -> str:
     row = session.exec(select(SystemSettings)).first()
     return (getattr(row, "company_name", "") or "").strip()
 
-# 新版导出统一使用“Código”；同时保留旧 OEM 表头别名，避免历史 Excel/CSV 模板失效。
-PART_CODE_HEADERS = (
-    "Código", "Codigo", "Código Producto", "Codigo Producto", "Referencia",
-    "Código Artículo", "Codigo Articulo", "SKU",
-    "N° OEM", "OEM编号", "oem", "OEM", "OEM 编码",
-)
-PART_NAME_HEADERS = ("Nombre", "商品名称", "name", "Name", "Producto", "Descripción", "Descripcion")
-
-
-def _norm_key(value) -> str:
-    """表头/字段归一化：去重音、大小写、空格和符号，中文保留。"""
-    text = unicodedata.normalize("NFKD", str(value or ""))
-    text = "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
-    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", text)
-
-
-_PART_CODE_KEYS = {_norm_key(h) for h in PART_CODE_HEADERS}
-_PART_NAME_KEYS = {_norm_key(h) for h in PART_NAME_HEADERS}
 
 
 def _csv_response(rows, header, filename: str) -> StreamingResponse:
@@ -119,7 +112,13 @@ def export_financial_report(
 
 
 # 4.12 #18 用户拍板：流水导出同样恢复 transactions:history。
-@router.get("/api/export/transactions", dependencies=[Depends(RequirePermission("transactions:history"))])
+@router.get(
+    "/api/export/transactions",
+    dependencies=[
+        Depends(RequirePermission("transactions:history")),
+        Depends(RequirePermission("data:cost_view")),
+    ],
+)
 def export_transactions_excel(
     q: Optional[str] = None,
     tx_type: Optional[str] = None,
@@ -162,10 +161,24 @@ def export_transactions_excel(
         clean_cust = func.upper(func.replace(func.replace(InventoryTransaction.customer_or_supplier, "-", ""), " ", ""))
         base = base.where(clean_oem.like(search) | clean_name.like(search) | clean_cust.like(search))
 
+    start_day = end_day = None
     if start_date:
-        base = base.where(InventoryTransaction.timestamp >= start_date)
+        try:
+            start_day = parse_ve_date(start_date, "start_date")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="start_date must be YYYY-MM-DD")
     if end_date:
-        base = base.where(InventoryTransaction.timestamp <= f"{end_date} 23:59:59")
+        try:
+            end_day = parse_ve_date(end_date, "end_date")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="end_date must be YYYY-MM-DD")
+    if start_day and end_day and start_day > end_day:
+        raise HTTPException(status_code=400, detail="start_date must be <= end_date")
+    # 与库存历史一致：营业日按 America/Caracas 切日，落库是 UTC naive。
+    if start_day:
+        base = base.where(InventoryTransaction.timestamp >= ve_day_start_utc(start_day))
+    if end_day:
+        base = base.where(InventoryTransaction.timestamp < ve_day_end_utc(end_day))
     if min_amount is not None:
         base = base.where(InventoryTransaction.total_amount >= min_amount)
     if max_amount is not None:
@@ -174,7 +187,7 @@ def export_transactions_excel(
     txs = session.exec(base.order_by(InventoryTransaction.id.desc())).all()
     rows = [
         {
-            "id": t.id, "timestamp": t.timestamp, "part_oem": t.part_oem,
+            "id": t.id, "timestamp": utc_to_ve_naive(t.timestamp), "part_oem": t.part_oem,
             "part_name": t.part_name, "type": t.type, "quantity": t.quantity,
             "unit_price": t.unit_price, "total_amount": t.total_amount,
             "customer_or_supplier": t.customer_or_supplier, "reason": t.reason,
@@ -251,7 +264,13 @@ def export_audit_logs(
     summary = [(labels["rows"], "0", len(rows))]
     return build_export("audit_logs", lang_n, fmt, rows, summary, company_name=_company_name(session))
 
-@router.get("/api/export/parts", dependencies=[Depends(RequirePermission("parts:view"))])
+@router.get(
+    "/api/export/parts",
+    dependencies=[
+        Depends(RequirePermission("parts:view")),
+        Depends(RequirePermission("data:cost_view")),
+    ],
+)
 def export_parts_csv(
     lang: str = Query("es"),
     format: str = Query("csv"),
@@ -437,46 +456,7 @@ async def import_parts_csv(
     新建商品允许带初始库存，并写一条 IN / Carga inicial (importación)。
     """
     contents = await file.read()
-    filename = (file.filename or "").lower()
-
-    rows: list[dict] = []
-    try:
-        if filename.endswith(".xls") and not filename.endswith(".xlsx"):
-            raise HTTPException(status_code=400, detail=t("EXPORT_XLS_UNSUPPORTED"))
-        if filename.endswith(".xlsx"):
-            wb = load_workbook(io.BytesIO(contents), data_only=True)
-            ws = wb.active
-            headers = [str(cell.value).strip() if cell.value else "" for cell in ws[1]]
-            header_keys = {_norm_key(h) for h in headers}
-            if not (_PART_CODE_KEYS & header_keys):
-                raise HTTPException(status_code=400, detail=t("EXPORT_EXCEL_HEADER"))
-            if not (_PART_NAME_KEYS & header_keys):
-                raise HTTPException(status_code=400, detail=t("EXPORT_NAME_HEADER"))
-            for row in ws.iter_rows(min_row=2, values_only=True):
-                if not any(row):
-                    continue
-                rows.append(dict(zip(headers, row)))
-        else:
-            decoded = contents.decode("utf-8-sig", errors="ignore")
-            sample = decoded[:2048]
-            comma_count = sample.count(",")
-            semicolon_count = sample.count(";")
-            tab_count = sample.count("\t")
-            delimiter = "\t" if tab_count > max(comma_count, semicolon_count) else (";" if semicolon_count > comma_count else ",")
-            reader = csv.DictReader(io.StringIO(decoded), delimiter=delimiter)
-            fieldnames = [f.strip() for f in reader.fieldnames] if reader.fieldnames else []
-            header_keys = {_norm_key(h) for h in fieldnames}
-            if not (_PART_CODE_KEYS & header_keys):
-                raise HTTPException(status_code=400, detail=t("EXPORT_CSV_HEADER"))
-            if not (_PART_NAME_KEYS & header_keys):
-                raise HTTPException(status_code=400, detail=t("EXPORT_NAME_HEADER"))
-            for r in reader:
-                if any(r.values()):
-                    rows.append(r)
-    except Exception as e:
-        if isinstance(e, HTTPException):
-            raise e
-        raise HTTPException(status_code=400, detail=t("EXPORT_PARSE_FAILED", error=str(e)))
+    rows = parse_parts_file(contents, file.filename or "")
 
     if not rows:
         raise HTTPException(status_code=400, detail=t("EXPORT_NO_ROWS"))

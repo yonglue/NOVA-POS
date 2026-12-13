@@ -24,7 +24,8 @@ test.describe('库存历史合并视图', () => {
 
   test('筛选、导出与分页入口渲染正确', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Exportar Excel' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Nuevo movimiento' })).toBeVisible()
+    // 历史页不再放“Nuevo movimiento”跳转，避免和 Cargar y descargar 重复。
+    await expect(page.getByRole('button', { name: 'Nuevo movimiento' })).toHaveCount(0)
     // 只有超过一页时才渲染翻页控件；一页数据时不应该强行要求存在。
     if (await page.locator('[data-testid="tx-page-next"]').count()) {
       await expect(page.locator('[data-testid="tx-page-next"]')).toBeVisible()
@@ -65,18 +66,18 @@ test.describe('库存历史合并视图', () => {
     expect(backText).toBe(beforeText)
   })
 
-  test('Configuración 集中三个库存主数据页', async ({ page }) => {
+  test('Configuración 只留两个主数据页；Ajustes de precios 是一级 tab', async ({ page }) => {
     await page.locator('[data-testid="product-inventory-tab-configuracion"]').click()
 
     await expect(page.locator('[data-testid="inventory-config-tab-categories"]')).toBeVisible()
     await expect(page.locator('[data-testid="inventory-config-tab-units"]')).toBeVisible()
-    await expect(page.locator('[data-testid="inventory-config-tab-price-adjust"]')).toBeVisible()
+    await expect(page.locator('[data-testid="inventory-config-tab-price-adjust"]')).toHaveCount(0)
 
-    await page.locator('[data-testid="inventory-config-tab-price-adjust"]').click()
+    await page.locator('[data-testid="product-inventory-tab-price-adjust"]').click()
     await expect(page.getByText('Modificar Selección')).toBeVisible()
   })
 
-  test('Entradas y salidas 只有 Por lote / Individual，盘点页只做盘点', async ({ page }) => {
+  test('Cargar y descargar 只有 Por lote / Individual，盘点页只做盘点', async ({ page }) => {
     await page.locator('[data-testid="product-inventory-tab-ledger"]').click()
 
     await expect(page.locator('[data-testid="inventory-ledger-tab-batch"]')).toBeVisible()

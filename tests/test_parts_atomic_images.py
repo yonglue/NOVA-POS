@@ -12,7 +12,7 @@ from pathlib import Path
 from sqlmodel import select
 
 from app.models import Product
-from app.routers import parts as parts_router
+from app.routers import parts_crud as parts_router
 
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n"

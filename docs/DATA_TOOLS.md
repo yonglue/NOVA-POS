@@ -22,7 +22,7 @@
 ## 2. 命令总表
 
 ```bash
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 
 ./scripts/dev start          # 检查 PostgreSQL，启动 API 8000 + Vite 5173
 ./scripts/dev stop           # 只停本仓库的 API / Vite
@@ -100,9 +100,9 @@ GUI 里在“演示数据”卡片底部输入统一密码，点“重置账号�
 
 税控文档对应页面：
 
-- `Facturación → Facturas emitidas`：2 张 `ISSUED` 正票 + 1 张 `FAILED`
+- `Facturación → Facturas`：2 张 `ISSUED` 正票；`F6` 打开历史卡片，可按日期/搜索筛选
 - `Facturación → Notas de crédito`：1 张 `CREDIT_NOTE`，金额/行项目为负，引用原票
-- `Reporte` / `Reporte Z`：1 张 `CLOSED` Z 报表
+- `Facturación → Cierre Z → Fiscal`：1 张 `CLOSED` Z 报表
 
 所有 Mock 文档都写了 `request_payload/response_payload`，并带 `mock=true` 语义。
 

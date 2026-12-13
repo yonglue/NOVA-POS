@@ -401,7 +401,7 @@ const executeAdjustment = async () => {
       payload = { custom_prices: finalCustomPrices, type: "custom", value: 0 };
     }
 
-    const res = await apiFetch("/api/parts/batch-price", {
+    const res = await apiFetch("/api/products/batch-price", {
       method: "POST",
       body: JSON.stringify(payload)
     });

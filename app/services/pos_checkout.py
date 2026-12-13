@@ -27,6 +27,11 @@ from app.services.numbering import make_order_no
 from app.plugins.fmcg.services import unit as unit_service
 from app.plugins.fmcg.services.exceptions import FmcgError
 from app.services.quantity import assert_qty_for_unit, format_qty, qty, qty_is_integral
+from app.services.pos_pricing import (
+    normalize_discount_percent,
+    normalize_price_tier,
+    pick_catalog_price,
+)
 from app.i18n import t
 from fastapi import HTTPException
 
@@ -41,19 +46,12 @@ def money(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def normalize_discount_percent(value) -> Decimal:
-    """折扣率固定为 0-100、两位小数；空值按 0 处理。"""
-    try:
-        pct = Decimal(str(value or 0))
-    except (InvalidOperation, TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="Descuento inválido")
-    if not pct.is_finite() or pct < 0 or pct > 100:
-        raise HTTPException(status_code=400, detail="El descuento debe estar entre 0 y 100")
-    return pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+def resolve_discount_percent(actor, client, override=None, sale_mode=None) -> Decimal:
+    """Detal/Facturación 默认 0 折扣；Mayor 沿用客户档案折扣。
 
-
-def resolve_discount_percent(actor, client, override=None) -> Decimal:
-    """客户档案折扣为默认；临时覆盖必须拥有 pos:discount 权限。"""
+    临时覆盖必须拥有 pos:discount 权限。Detal/Facturación 的客户档案折扣
+    不再自动带入，避免零售单被历史客户折扣悄悄改价。
+    """
     if override is not None:
         from app.deps import has_permission
         if not has_permission(actor, "pos:discount"):
@@ -62,59 +60,10 @@ def resolve_discount_percent(actor, client, override=None) -> Decimal:
                 detail="Solo un usuario autorizado puede modificar el descuento del cliente.",
             )
         return normalize_discount_percent(override)
+    mode = (sale_mode or "").strip().lower()
+    if mode != "mayor":
+        return Decimal("0.00")
     return normalize_discount_percent(getattr(client, "discount_percent", 0) if client else 0)
-
-
-_PRICE_TIER_ALIASES = {
-    "normal": "Normal",
-    "regular": "Normal",
-    "mayor 1": "Mayor 1",
-    "mayorista": "Mayor 1",
-    "mayorista 1": "Mayor 1",
-    "mayor1": "Mayor 1",
-    "mayor 2": "Mayor 2",
-    "mayor2": "Mayor 2",
-    "mayorista 2": "Mayor 2",
-    "especial": "Mayor 2",
-    "taller": "Mayor 2",
-    "mayor 3": "Mayor 3",
-    "mayor3": "Mayor 3",
-    "mayorista 3": "Mayor 3",
-}
-
-
-def normalize_price_tier(tier: Optional[str]) -> str:
-    """把历史客户类型/手选档位归一到四档；未知值按 Normal。"""
-    key = str(tier or "").strip().lower()
-    return _PRICE_TIER_ALIASES.get(key, "Normal")
-
-
-def pick_catalog_price(
-    part: Product,
-    client_type: Optional[str],
-    sale_mode: Optional[str] = None,
-    price_tier: Optional[str] = None,
-) -> Decimal:
-    """与前端 pickPrice 同口径：档位价 <= 0 时回退零售价。
-
-    批发开单（sale_mode=mayor）固定取 Mayor 1 档价，不再看客户类型；
-    其他模式优先用明细行手选的 price_tier，没选则按客户类型。
-    """
-    retail = Decimal(str(getattr(part, "price", 0) or 0))
-    if (sale_mode or "").strip().lower() == "mayor":
-        value = Decimal(str(getattr(part, "mayorista_price", 0) or 0))
-        return value if value > 0 else retail
-    tier = normalize_price_tier(price_tier or client_type)
-    field = {
-        "Normal": None,
-        "Mayor 1": "mayorista_price",
-        "Mayor 2": "taller_price",
-        "Mayor 3": "mayor3_price",
-    }.get(tier)
-    if not field:
-        return retail
-    value = Decimal(str(getattr(part, field, 0) or 0))
-    return value if value > 0 else retail
 
 
 def resolve_catalog_unit_price(
@@ -619,8 +568,12 @@ def prepare_order_items(
             "tax_rate": float(item_tax_rate),
             "base_subtotal_usd": float(base_sub),
             "tax_subtotal_usd": float(tax_sub),
-            "price_tier": normalize_price_tier(
-                getattr(item, "price_tier", None) or client_type
+            "price_tier": (
+                "Normal"
+                if (sale_mode or "").strip().lower() in ("detal", "fiscal")
+                else normalize_price_tier(
+                    getattr(item, "price_tier", None) or client_type
+                )
             ),
         })
 

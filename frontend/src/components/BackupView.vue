@@ -32,7 +32,29 @@
         <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelCompanyName }}</label>
-            <input v-model="settings.company_name" type="text" :placeholder="$tv('Ej: Abastos El Sol, C.A.')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <input v-model="settings.company_name" data-testid="system-company-name" type="text" :placeholder="$tv('Ej: Abastos El Sol, C.A.')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+          </div>
+          <div class="md:col-span-6">
+            <label class="block text-xs font-bold text-muted mb-1.5">{{ $tv("Logo de la tienda") }}</label>
+            <div class="flex flex-wrap items-center gap-4 rounded-xl border border-line bg-surface-raised p-4">
+              <div class="flex h-20 w-40 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface">
+                <img v-if="settings.logo_url" :src="apiUrl(settings.logo_url)" :alt="$tv('Logo de la tienda')" class="h-full w-full object-contain p-2" />
+                <Building2 v-else :size="28" class="text-muted" />
+              </div>
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-semibold text-primary">{{ $tv("Se muestra en la pantalla de venta cuando el carrito está vacío.") }}</p>
+                <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ $tv("PNG, JPG o WebP · máximo 2 MB · se recomienda fondo transparente.") }}</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="uploadLogo" />
+                  <AppButton variant="secondary" size="sm" :loading="isUploadingLogo" @click="logoInput?.click()">
+                    {{ $tv("Subir logo") }}
+                  </AppButton>
+                  <AppButton v-if="settings.logo_url" variant="ghost" size="sm" @click="showLogoRemoveModal = true">
+                    {{ $tv("Eliminar logo") }}
+                  </AppButton>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelRif }}</label>
@@ -78,7 +100,7 @@
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
-          <AppButton variant="primary" size="md" :icon="Save" write-action @click="saveSettings">
+          <AppButton variant="primary" size="md" data-testid="system-save-company" :icon="Save" write-action @click="saveSettings">
             {{ tExt.btnSaveSettings }}
           </AppButton>
         </div>
@@ -127,6 +149,7 @@
               <h3 class="text-base font-bold text-primary">{{ $tv("Configuración de Tasa") }}</h3>
             </div>
             <span
+              data-testid="system-rate-lock"
               class="ml-auto shrink-0 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider"
               :class="rateMeta.locked ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
             >
@@ -142,6 +165,7 @@
                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-muted">Bs.</span>
                 <input
                   v-model.number="rateInput"
+                  data-testid="system-bcv-rate"
                   type="number"
                   step="0.0001"
                   :disabled="!canManageRate"
@@ -184,6 +208,7 @@
             <AppButton
               variant="primary"
               class="h-11 min-w-[150px]"
+              data-testid="system-save-rate"
               :icon="Save"
               write-action
               @click="saveRate"
@@ -897,6 +922,9 @@
           </div>
         </div>
 
+        <FiscalBindingsCard />
+        <FiscalReportHistory class="mt-4" />
+
         <!-- 终端列表：与上方 Terminal fiscal 卡片同宽 -->
         <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-3" data-testid="terminal-list-card">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1128,11 +1156,11 @@
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="bg-surface-raised p-5 rounded-xl border border-line">
             <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Versión Actual") }}</p>
-            <p class="font-mono text-2xl font-black text-primary">v{{ sysVersion.version || $tv('Desconocida') }}</p>
+            <p data-testid="system-version" class="font-mono text-2xl font-black text-primary">v{{ sysVersion.version || $tv('Desconocida') }}</p>
           </div>
           <div class="bg-surface-raised p-5 rounded-xl border border-line">
             <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Fecha de Compilación") }}</p>
-            <p class="font-mono text-base font-bold text-primary">{{ sysVersion.build_date || 'N/A' }}</p>
+            <p data-testid="system-build-date" class="font-mono text-base font-bold text-primary">{{ sysVersion.build_date || 'N/A' }}</p>
           </div>
         </div>
 
@@ -1168,11 +1196,11 @@
         <div class="bg-surface-raised p-5 rounded-xl border border-line">
           <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Dirección de esta computadora (servidor)") }}</p>
           <p class="font-mono text-xl font-black text-primary">{{ lanInfo.ip || '—' }}</p>
-          <p class="text-[11px] text-muted mt-2 break-all">{{ lanInfo.url }}</p>
+          <p data-testid="system-lan-url" class="text-[11px] text-muted mt-2 break-all">{{ lanInfo.url }}</p>
         </div>
         <div class="bg-surface-raised p-5 rounded-xl border border-line flex flex-col gap-3">
           <p class="text-xs text-muted font-bold uppercase">{{ $tv("Icono para las demás cajas") }}</p>
-          <AppButton variant="secondary" size="md" block :icon="Download" @click="downloadClientShortcut">
+          <AppButton variant="secondary" size="md" data-testid="system-download-shortcut" block :icon="Download" @click="downloadClientShortcut">
             {{ $tv("Descargar icono NOVA POS") }}
           </AppButton>
           <p class="text-[11px] text-muted leading-relaxed">{{ $tv("Archivo .bat: en la otra computadora se ejecuta con doble clic y crea el icono en el escritorio.") }}</p>
@@ -1188,6 +1216,17 @@
   </div>
 
     <!-- ==================== 通用弹窗与提示 ==================== -->
+    <ConfirmDialog
+      write-action
+      :visible="showLogoRemoveModal"
+      :title="$tv('Eliminar logo')"
+      :message="$tv('El archivo del logo se borrará del servidor y la pantalla de venta volverá a mostrar el nombre de la tienda. Esta acción no se puede deshacer.')"
+      :cancel-text="t.common.cancel"
+      :confirm-text="$tv('Eliminar')"
+      @cancel="showLogoRemoveModal = false"
+      @confirm="executeRemoveLogo"
+    />
+
     <ConfirmDialog
       write-action
       :visible="showCleanupModal"
@@ -1289,7 +1328,10 @@ import PageHeader from "./ui/PageHeader.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { apiFetch, apiUrl, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
+import { backupApi } from "../api/backup";
+import { fiscalTerminalsApi } from "../api/fiscalTerminals";
+import { settingsApi, systemApi } from "../api/system";
+import { apiUrl, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
@@ -1299,6 +1341,8 @@ import { usePrintAgent } from "../composables/usePrintAgent";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import UsersView from "./UsersView.vue";
 import DeviceManagerView from "./DeviceManagerView.vue";
+import FiscalBindingsCard from "./FiscalBindingsCard.vue";
+import FiscalReportHistory from "./FiscalReportHistory.vue";
 
 const props = defineProps({
   initialTab: { type: String, default: "" },
@@ -1416,10 +1460,14 @@ const settings = ref({
   phone: "",
   issuer_phone: "",
   email: "",
+  logo_url: "",
   purchase_price_alert_pct: 30,
   purchase_price_admin_pct: 50,
   fiscal_mode_enabled: true,
 });
+const logoInput = ref(null);
+const isUploadingLogo = ref(false);
+const showLogoRemoveModal = ref(false);
 const backupList = ref([]);
 const isBackingUp = ref(false);
 const showCleanupModal = ref(false);
@@ -1577,7 +1625,7 @@ const fillFiscalForm = (terminal, preserveProbe = false) => {
 const loadFiscalPorts = async () => {
   isLoadingFiscalPorts.value = true;
   try {
-    const res = await apiFetch("/api/fiscal/serial-ports");
+    const res = await fiscalTerminalsApi.serialPorts();
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1605,7 +1653,7 @@ const loadFiscalPorts = async () => {
 
 const loadFiscalTerminals = async ({ preserveProbe = false } = {}) => {
   try {
-    const res = await apiFetch("/api/fiscal/terminals");
+    const res = await fiscalTerminalsApi.terminals();
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1638,15 +1686,12 @@ const probeFiscal = async () => {
   fiscalProbe.value = null;
   fiscalProbeError.value = "";
   try {
-    const res = await apiFetch("/api/fiscal/terminals/probe", {
-      method: "POST",
-      body: JSON.stringify({
-        port: fiscalForm.value.port,
-        driver_key: fiscalForm.value.driver_key,
-        mode: fiscalForm.value.mode,
-        cashier_secret: fiscalForm.value.cashier_secret || null,
-        fiscal_serial: fiscalForm.value.fiscal_serial || null,
-      }),
+    const res = await fiscalTerminalsApi.probe({
+      port: fiscalForm.value.port,
+      driver_key: fiscalForm.value.driver_key,
+      mode: fiscalForm.value.mode,
+      cashier_secret: fiscalForm.value.cashier_secret || null,
+      fiscal_serial: fiscalForm.value.fiscal_serial || null,
     });
     if (!res.ok) {
       fiscalProbeError.value = await readApiError(res);
@@ -1673,14 +1718,11 @@ const probeFiscalAgent = async () => {
   fiscalProbe.value = null;
   fiscalProbeError.value = "";
   try {
-    const res = await apiFetch("/api/fiscal/agents/test", {
-      method: "POST",
-      body: JSON.stringify({
-        base_url: baseUrl,
-        // 留空则后端用该终端已存的 key 试连，避免把明文 key 反复送到浏览器
-        agent_key: fiscalForm.value.agent_key || null,
-        terminal_code: fiscalForm.value.code.trim() || null,
-      }),
+    const res = await fiscalTerminalsApi.testAgent({
+      base_url: baseUrl,
+      // 留空则后端用该终端已存的 key 试连，避免把明文 key 反复送到浏览器
+      agent_key: fiscalForm.value.agent_key || null,
+      terminal_code: fiscalForm.value.code.trim() || null,
     });
     if (!res.ok) {
       fiscalProbeError.value = await readApiError(res);
@@ -1732,10 +1774,7 @@ const saveFiscalTerminal = async () => {
     if (fiscalForm.value.cashier_secret) {
       payload.cashier_secret = fiscalForm.value.cashier_secret;
     }
-    const res = await apiFetch("/api/fiscal/terminals", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+    const res = await fiscalTerminalsApi.saveTerminal(payload);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1756,10 +1795,7 @@ const generatePairingKey = async () => {
   }
   isGeneratingKey.value = true;
   try {
-    const res = await apiFetch("/api/fiscal/agents/pairing-key", {
-      method: "POST",
-      body: JSON.stringify({ fiscal_terminal_id: terminal.id }),
-    });
+    const res = await fiscalTerminalsApi.pairingKey(terminal.id);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1803,10 +1839,7 @@ const programFiscalMethods = async () => {
   }
   isProgrammingMethods.value = true;
   try {
-    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/payment-methods`, {
-      method: "POST",
-      body: JSON.stringify({ methods, print_report: true }),
-    });
+    const res = await fiscalTerminalsApi.programPaymentMethods(terminal.id, methods);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1836,10 +1869,10 @@ const printFiscalProgramReport = async () => {
   try {
     // 打印编程报告不需要改名称，发送一条同名覆盖即可触发报告。
     const methods = fiscalMethodsPayload();
-    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/payment-methods`, {
-      method: "POST",
-      body: JSON.stringify({ methods: methods.length ? methods : [], print_report: true }),
-    });
+    const res = await fiscalTerminalsApi.programPaymentMethods(
+      terminal.id,
+      methods.length ? methods : [],
+    );
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1870,10 +1903,7 @@ const reprintFiscal = async ({ withNumber }) => {
   const flag = withNumber ? isReprintingNumber : isReprintingLast;
   flag.value = true;
   try {
-    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/reprint`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
+    const res = await fiscalTerminalsApi.reprint(terminal.id, body);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1893,9 +1923,7 @@ const makeFiscalDefault = async (terminal) => {
   if (!terminal || terminal.is_default) return;
   isSettingFiscalDefault.value = true;
   try {
-    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/default`, {
-      method: "POST",
-    });
+    const res = await fiscalTerminalsApi.setDefault(terminal.id);
     if (!res.ok) {
       showToast(await readApiError(res), "error");
       return;
@@ -1933,7 +1961,7 @@ const restoreMockTerminal = async () => {
 
 const fetchBackupStatus = async () => {
   try {
-    const res = await apiFetch("/api/backup/status");
+    const res = await backupApi.status();
     if (res.ok) autoStatus.value = await res.json();
   } catch (e) { console.error(e); }
 };
@@ -1945,7 +1973,7 @@ const formatDateTime = (iso) => {
 
 const fetchBackups = async () => {
   try {
-    const res = await apiFetch("/api/backup/list");
+    const res = await backupApi.list();
     if (res.ok) backupList.value = await res.json();
   } catch (e) { console.error(e); }
 };
@@ -1953,7 +1981,7 @@ const fetchBackups = async () => {
 const triggerBackup = async () => {
   isBackingUp.value = true;
   try {
-    const res = await apiFetch("/api/backup/trigger", { method: "POST" });
+    const res = await backupApi.trigger();
     if (res.ok) {
       showToast(tExt.value.backupSuccess, "success");
       await Promise.all([fetchBackups(), fetchBackupStatus()]);
@@ -1978,7 +2006,7 @@ const handleDbFileSelect = (e) => {
 
 const pollRestore = async () => {
   try {
-    const res = await apiFetch("/api/backup/restore-status");
+    const res = await backupApi.restoreStatus();
     if (!res.ok) {
       restoreStage.value = tExt.value.restoreWaiting;
       setTimeout(pollRestore, 3000);
@@ -2016,14 +2044,8 @@ const executeUploadRestore = async () => {
   if (!uploadFile.value) return;
   showUploadModal.value = false;
   isUploading.value = true;
-  const formData = new FormData();
-  formData.append("file", uploadFile.value);
-
   try {
-    const res = await apiFetch("/api/backup/upload-restore", {
-      method: "POST",
-      body: formData,
-    });
+    const res = await backupApi.uploadRestore(uploadFile.value);
     if (res.ok) {
       beginRestorePolling();
     } else {
@@ -2046,7 +2068,7 @@ const promptRestore = (filename) => {
 const executeRestore = async () => {
   showRestoreModal.value = false;
   try {
-    const res = await apiFetch(`/api/backup/restore/${targetRestoreFile.value}`, { method: "POST" });
+    const res = await backupApi.restore(targetRestoreFile.value);
     if (res.ok) {
       beginRestorePolling();
     } else {
@@ -2107,14 +2129,14 @@ const testPrint = async () => {
 // Sistema
 const fetchSystemVersion = async () => {
   try {
-    const res = await apiFetch("/api/system/version");
+    const res = await systemApi.version();
     if (res.ok) sysVersion.value = await res.json();
   } catch (e) {}
 };
 
 const fetchLanInfo = async () => {
   try {
-    const res = await apiFetch("/api/system/lan-info");
+    const res = await systemApi.lanInfo();
     if (res.ok) lanInfo.value = await res.json();
   } catch (e) {}
 };
@@ -2139,10 +2161,10 @@ const changePassword = async () => {
 
   isChangingPwd.value = true;
   try {
-    const res = await apiFetch("/api/auth/password", {
-      method: "PUT",
-      body: JSON.stringify({ old_password: pwdForm.value.old_password, new_password: pwdForm.value.new_password }),
-    });
+    const res = await systemApi.changePassword(
+      pwdForm.value.old_password,
+      pwdForm.value.new_password,
+    );
     if (res.ok) {
       showToast(localize("Contraseña actualizada. Iniciando sesión de nuevo..."), "success");
       setTimeout(() => {
@@ -2242,19 +2264,56 @@ watch(activeTab, (tab) => {
 
 const fetchSettings = async () => {
   try {
-    const res = await apiFetch("/api/settings");
+    const res = await settingsApi.load();
     if (res.ok) settings.value = await res.json();
   } catch (e) {}
 };
 
 const saveSettings = async () => {
   try {
-    const res = await apiFetch("/api/settings", { method: "POST", body: JSON.stringify(settings.value) });
+    const res = await settingsApi.save(settings.value);
     if (res.ok) {
       setFiscalMode(settings.value.fiscal_mode_enabled);
       showToast(tExt.value.toastSettingsSaved, "success");
     } else showToast(tExt.value.toastSettingsFail, "error");
   } catch (e) { showToast(tExt.value.toastNetworkError, "error"); }
+};
+
+const uploadLogo = async (event) => {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) {
+    showToast(localize("El logo supera 2MB"), "error");
+    event.target.value = "";
+    return;
+  }
+  const form = new FormData();
+  form.append("file", file);
+  isUploadingLogo.value = true;
+  try {
+    const res = await settingsApi.uploadLogo(file);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const data = await res.json();
+    settings.value.logo_url = data.logo_url || "";
+    showToast(localize("Logo actualizado"), "success");
+  } catch (e) {
+    showToast(e.message || localize("No se pudo subir el logo"), "error");
+  } finally {
+    isUploadingLogo.value = false;
+    if (event?.target) event.target.value = "";
+  }
+};
+
+const executeRemoveLogo = async () => {
+  showLogoRemoveModal.value = false;
+  try {
+    const res = await settingsApi.removeLogo();
+    if (!res.ok) throw new Error(await readApiError(res));
+    settings.value.logo_url = "";
+    showToast(localize("Logo eliminado"), "success");
+  } catch (e) {
+    showToast(e.message || localize("No se pudo eliminar el logo"), "error");
+  }
 };
 
 const saveRate = async () => {
@@ -2269,7 +2328,7 @@ const autoFetchRate = async () => {
   isFetchingRate.value = true;
   try {
     // 切回官方自动模式并立即抓一次；不再把在线价写死成手工汇率。
-    const res = await apiFetch("/api/settings/bcv-rate/auto", { method: "POST" });
+    const res = await systemApi.bcvAuto();
     if (!res.ok) {
       showToast(tExt.value.toastFetchFail, "error");
       return;
@@ -2292,7 +2351,7 @@ const autoFetchRate = async () => {
 const loadRateHistory = async () => {
   isLoadingRateHistory.value = true;
   try {
-    const res = await apiFetch("/api/settings/bcv-rate/history?days=60");
+    const res = await systemApi.bcvHistory(60);
     if (res.ok) {
       const data = await res.json();
       rateHistory.value = Array.isArray(data.items) ? data.items : [];
@@ -2307,7 +2366,7 @@ const loadRateHistory = async () => {
 const runCleanup = async () => {
   showCleanupModal.value = false;
   try {
-    const res = await apiFetch("/api/settings/cleanup", { method: "POST" });
+    const res = await systemApi.cleanup();
     if (res.ok) {
       const data = await res.json();
       showToast(data.message || tExt.value.toastCleanupSuccess, "success");

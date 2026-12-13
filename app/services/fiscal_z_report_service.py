@@ -18,7 +18,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
@@ -32,6 +32,7 @@ from app.fiscal.constants import (
 )
 from app.fiscal.models import FiscalDocument, FiscalTerminal, FiscalZReport
 from app.services.tax_book_service import TaxBookError
+from app.services.money import require_amount
 from app.utils.timezone import VENEZUELA_TZ
 
 Z_STATUS_CLOSED = "CLOSED"
@@ -163,57 +164,13 @@ def _now_ve() -> datetime:
 
 def _money(value: Any, *, field_name: str = "monto") -> Decimal:
     """解析 Bs 金额，兼容 1.234,56 / 1,234.56 / 1 234,56。"""
-    if value is None or value == "":
-        return ZERO
-    if isinstance(value, Decimal):
-        return value.quantize(CENT, rounding=ROUND_HALF_UP)
-    if isinstance(value, (int, float)):
-        return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
-
-    raw = str(value).strip().replace("\u00a0", " ")
-    if raw.lower() in {"-", "—", "n/a", "na", "null", "none"}:
-        return ZERO
-
-    negative = raw.startswith("(") and raw.endswith(")")
-    if negative:
-        raw = raw[1:-1]
-    raw = re.sub(r"[^\d,.\-+]", "", raw)
-    if raw in {"", "-", "+", ".", ","}:
-        return ZERO
-
-    if "," in raw and "." in raw:
-        if raw.rfind(",") > raw.rfind("."):
-            raw = raw.replace(".", "").replace(",", ".")
-        else:
-            raw = raw.replace(",", "")
-    elif "," in raw:
-        parts = raw.split(",")
-        if len(parts) == 2 and 0 < len(parts[1]) <= 2:
-            raw = raw.replace(",", ".")
-        else:
-            raw = raw.replace(",", "")
-    elif raw.count(".") == 1:
-        left, right = raw.split(".", 1)
-        # 1.234 视为千分位；1.23 视为小数。金额列固定两位。
-        if len(right) == 3 and 1 <= len(left) <= 3 and left.isdigit():
-            raw = left + right
-    elif raw.count(".") > 1:
-        parts = raw.split(".")
-        if all(len(part) == 3 for part in parts[1:]):
-            raw = "".join(parts)
-        else:
-            raw = "".join(parts[:-1]) + "." + parts[-1]
-
-    try:
-        result = Decimal(raw)
-    except InvalidOperation as exc:
-        raise ZReportError(
-            "Z_AMOUNT_INVALID",
-            f"{field_name} no es un monto válido: {value!r}.",
-        ) from exc
-    if negative:
-        result = -result
-    return result.quantize(CENT, rounding=ROUND_HALF_UP)
+    return require_amount(
+        value,
+        field_name=field_name,
+        error_type=ZReportError,
+        code="Z_AMOUNT_INVALID",
+        default=ZERO,
+    )
 
 
 def _integer(value: Any, *, field_name: str) -> int:
@@ -784,18 +741,17 @@ def parse_z_report_file(content: bytes, filename: str) -> list[dict[str, Any]]:
     return _rows_from_matrix(matrix)
 
 
-def import_z_reports(
+def plan_z_report_import(
     session: Session,
     rows: Sequence[Mapping[str, Any]],
     *,
-    actor: str,
     terminal_id: Optional[int] = None,
     terminal_code: Optional[str] = None,
 ) -> dict[str, Any]:
-    """批量导入 Z 报告。
+    """校验全部行并生成导入计划；不写库。
 
-    先校验全部行；任何一行失败都不写入，返回 `status="error"` 和逐行错误。
-    全部通过后按终端 + 业务时间升序写入，确保 ERP 汇总使用正确的上一份 Z 边界。
+    计划结构：`to_create`（按终端/业务时间升序的待建行）、`skipped`（已存在且一致）、
+    `errors`（逐行错误）。任何一行有错都不会返回可执行计划。
     """
     if not rows:
         raise ZReportError("Z_IMPORT_EMPTY", "No hay filas para importar.")
@@ -822,14 +778,7 @@ def import_z_reports(
             )
 
     if errors:
-        return {
-            "status": "error",
-            "created": 0,
-            "skipped": 0,
-            "reports": [],
-            "warnings": [],
-            "errors": errors,
-        }
+        return {"to_create": [], "skipped": 0, "errors": errors}
 
     existing_by_key: dict[tuple[int, str], FiscalZReport] = {}
     for _, payload, terminal in prepared:
@@ -893,17 +842,24 @@ def import_z_reports(
         to_create.append((index, payload, terminal))
 
     if errors:
-        return {
-            "status": "error",
-            "created": 0,
-            "skipped": 0,
-            "reports": [],
-            "warnings": [],
-            "errors": errors,
-        }
+        return {"to_create": [], "skipped": 0, "errors": errors}
 
+    return {"to_create": to_create, "skipped": skipped, "errors": []}
+
+
+def apply_z_import_plan(
+    session: Session,
+    plan: Mapping[str, Any],
+    *,
+    actor: str,
+) -> dict[str, Any]:
+    """执行计划：按终端 + 业务时间升序建单，整批失败时返回逐行错误（不提交）。"""
+    to_create = list(plan.get("to_create") or [])
+    skipped = int(plan.get("skipped") or 0)
+    errors: list[dict[str, Any]] = []
     created: list[FiscalZReport] = []
     warnings: list[str] = []
+
     to_create.sort(
         key=lambda item: (
             item[2].id,
@@ -953,3 +909,44 @@ def import_z_reports(
         "warnings": warnings,
         "errors": [],
     }
+
+
+def import_z_reports(
+    session: Session,
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    actor: str,
+    terminal_id: Optional[int] = None,
+    terminal_code: Optional[str] = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """批量导入 Z 报告：先计划、后应用。
+
+    `dry_run=True` 只做校验与冲突检查，返回 `status="preview"` 与 `would_create`，
+    不写库；财务可以先用它核对文件再真正导入。
+    """
+    plan = plan_z_report_import(
+        session, rows, terminal_id=terminal_id, terminal_code=terminal_code
+    )
+    if plan["errors"]:
+        return {
+            "status": "error",
+            "created": 0,
+            "skipped": 0,
+            "reports": [],
+            "warnings": [],
+            "errors": plan["errors"],
+        }
+
+    if dry_run:
+        return {
+            "status": "preview",
+            "created": 0,
+            "skipped": plan["skipped"],
+            "would_create": len(plan["to_create"]),
+            "reports": [],
+            "warnings": [],
+            "errors": [],
+        }
+
+    return apply_z_import_plan(session, plan, actor=actor)

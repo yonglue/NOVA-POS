@@ -137,6 +137,8 @@ def serialize_product(
     避免为了显示利润而把 cost_price 下发。
     """
     payload = product.model_dump()
+    # 通用命名：code 与历史字段 oem 同值并存，外部集成可只依赖 code。
+    payload["code"] = payload.get("oem")
     # 让前端按 Unit.allows_decimal 决定输入步进/格式，而不是硬编码 Litro/Metro。
     base_unit = str(getattr(product, "base_unit", "") or "").strip().casefold()
     payload["base_unit_allows_decimal"] = bool(

@@ -28,10 +28,13 @@ from app.config import (
     CORS_ORIGINS,
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_ADMIN_USERNAME,
+    IS_MIRROR,
     SUPERADMIN_PASSWORD,
     SUPERADMIN_USERNAME,
     UPLOAD_DIR,
 )
+from app.mirror import include_router as include_mirror_router
+from app.mirror import is_mirror_path_allowed
 from app.paths import setup_marker
 from app.database import get_session, init_db
 from app.db_migrate import make_alembic_config, upgrade_to_head
@@ -41,6 +44,7 @@ from app.routers import (
     accounting,
     audit_logs,
     auth,
+    capabilities as capabilities_router,
     clients,
     exports,
     fiscal,
@@ -191,6 +195,17 @@ def bootstrap() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # 镜像端：不跑迁移、不建表、不初始化管理员、不启动备份、不校验 License。
+    # 业务库由同步脚本整库替换，启动阶段绝不能被本地初始化逻辑写入。
+    if IS_MIRROR:
+        from app.auth_database import ensure_mirror_owner, init_auth_db
+
+        init_auth_db()
+        owner = ensure_mirror_owner()
+        print(f"☁️ 云端镜像模式启动：readonly=true，老板账号={owner}")
+        yield
+        return
+
     # 有 License：过期可启动为只读；缺失则自动进入 30 天试用；签名错误/机器码不符仍 fail-fast。
     license_state.initialize()
     bootstrap()
@@ -338,6 +353,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ====== 镜像端只读闸门 ======
+@app.middleware("http")
+async def mirror_read_only_guard(request: Request, call_next):
+    """镜像端连未注册的写路径也返回 JSON 404，避免落到 SPA 首页。"""
+    if not IS_MIRROR:
+        return await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/") and not is_mirror_path_allowed(path, request.method):
+        return JSONResponse(
+            status_code=404,
+            content={
+                "detail": "Not Found",
+                "code": "MIRROR_READ_ONLY",
+                "message": "El espejo en la nube es de solo lectura.",
+            },
+        )
+    return await call_next(request)
+
+
 # ====== License 到期只读闸门 ======
 READ_ONLY_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 READ_ONLY_ALLOWLIST = {
@@ -366,6 +400,21 @@ async def license_read_only_guard(request: Request, call_next):
                 "message": "La licencia venció. El sistema está en modo de solo lectura.",
             },
         )
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def generic_products_path_alias(request: Request, call_next):
+    """通用命名别名：/api/products 与历史路径 /api/parts 等价。
+
+    只改 ASGI 的 path/raw_path，路由表、权限矩阵与 OpenAPI 完全不变；
+    旧路径继续可用，外部集成迁移期间不会断。
+    """
+    path = request.scope.get("path", "")
+    if path == "/api/products" or path.startswith("/api/products/"):
+        rewritten = "/api/parts" + path[len("/api/products"):]
+        request.scope["path"] = rewritten
+        request.scope["raw_path"] = rewritten.encode()
     return await call_next(request)
 
 
@@ -434,38 +483,40 @@ def serve_upload(
     return response
 
 # 路由注册
-app.include_router(parts.router)
-app.include_router(inventory.router)
-app.include_router(categories.router)
-app.include_router(units.router)
-app.include_router(clients.router)
-app.include_router(transactions.router)
-app.include_router(quotations.router)
-app.include_router(reports.router)
-app.include_router(report_center.router)
-app.include_router(report_exports.router)
-app.include_router(accounting.router)
-app.include_router(exports.router)
-app.include_router(master_data_import.router)
-app.include_router(auth.router)
-app.include_router(audit_logs.router)
-app.include_router(purchase_orders.router)
-app.include_router(devices_router.router)
-app.include_router(pos.router)
-app.include_router(fiscal.router)
-app.include_router(settings.router)
-app.include_router(employees.router)
-app.include_router(expenses.router)
-app.include_router(payroll.router)
-app.include_router(backup.router)
-app.include_router(printer.router)
-app.include_router(system_router.router)
-app.include_router(aging.router)
-app.include_router(license_router.router)
+include_mirror_router(app, parts.router)
+include_mirror_router(app, inventory.router)
+include_mirror_router(app, categories.router)
+include_mirror_router(app, units.router)
+include_mirror_router(app, clients.router)
+include_mirror_router(app, transactions.router)
+include_mirror_router(app, quotations.router)
+include_mirror_router(app, reports.router)
+include_mirror_router(app, report_center.router)
+include_mirror_router(app, report_exports.router)
+include_mirror_router(app, accounting.router)
+include_mirror_router(app, exports.router)
+include_mirror_router(app, master_data_import.router)
+include_mirror_router(app, auth.router)
+include_mirror_router(app, audit_logs.router)
+include_mirror_router(app, purchase_orders.router)
+include_mirror_router(app, devices_router.router)
+include_mirror_router(app, pos.router)
+include_mirror_router(app, fiscal.router)
+include_mirror_router(app, settings.router)
+include_mirror_router(app, employees.router)
+include_mirror_router(app, expenses.router)
+include_mirror_router(app, payroll.router)
+include_mirror_router(app, backup.router)
+include_mirror_router(app, printer.router)
+include_mirror_router(app, system_router.router)
+include_mirror_router(app, aging.router)
+include_mirror_router(app, license_router.router)
+include_mirror_router(app, capabilities_router.router)
 
 # 🌟 插件路由挂载（放在核心路由之后）
 from app import plugins as _plugin_registry
-_plugin_registry.install_routes(app)
+if not IS_MIRROR:
+    _plugin_registry.install_routes(app)
 
 
 @app.get("/api/health")

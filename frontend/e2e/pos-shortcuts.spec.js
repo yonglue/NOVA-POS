@@ -25,6 +25,52 @@ async function openPosWithOneLine(page) {
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
 }
 
+async function createFiscalOrder(page, request) {
+  const token = await page.evaluate(
+    () => localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || '',
+  )
+  const headers = { Authorization: `Bearer ${token}` }
+  const clientsRes = await request.get('/api/clients', { headers })
+  expect(clientsRes.ok()).toBeTruthy()
+  const clients = await clientsRes.json()
+  const client = clients.find((row) => row.name === 'elias') || clients[0]
+  expect(client).toBeTruthy()
+
+  const orderRes = await request.post('/api/pos/orders', {
+    headers,
+    data: {
+      client_name: client.name,
+      client_id: client.id,
+      document_kind: 'FISCAL_INVOICE',
+      client_rif: client.rif_or_cedula,
+      payment_method: 'Cash_USD',
+      sale_mode: 'detal',
+      payment_splits: { cashUsd: 79.31 },
+      igtf_amount: 2.31,
+      items: [
+        {
+          oem: FIXTURE_OEM,
+          name: 'TEST PART',
+          brand: 'GENERAL',
+          quantity: 1,
+          price: 77,
+          unit_code: 'base',
+        },
+      ],
+    },
+  })
+  expect(orderRes.ok()).toBeTruthy()
+  const order = await orderRes.json()
+  return { order, headers }
+}
+
+async function seedFiscalInvoice(page, request) {
+  const { order, headers } = await createFiscalOrder(page, request)
+  const invoiceRes = await request.post(`/api/fiscal/orders/${order.order_id}/invoice`, { headers })
+  expect(invoiceRes.ok()).toBeTruthy()
+  return invoiceRes.json()
+}
+
 test('Detal 单价只读，F4 不会出现改价输入', async ({ page }) => {
   await openPosWithOneLine(page)
   // P3 简化后 Detal 只有 Normal 价，单价列不可编辑；F4 是 Mayor 的改价键。
@@ -103,6 +149,69 @@ test('挂单池纯键盘：↑↓ 选行、Enter 取回', async ({ page }) => {
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+})
+
+test('Detal 取回旧 Mayor 档挂单后按 Normal 重算', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-pos"]').click()
+
+  // 清掉本测试库遗留的 Detal 挂单，避免干扰取回目标。
+  await page.evaluate(async () => {
+    const token = localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || ''
+    const res = await fetch('/api/held-orders?sale_mode=detal', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const rows = await res.json().catch(() => [])
+    for (const row of Array.isArray(rows) ? rows : []) {
+      await fetch(`/api/held-orders/${row.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    }
+  })
+
+  // 模拟旧版本挂单：Detal 池里存着 Mayor 1 的价格档和 6 美元旧价。
+  const holdNo = await page.evaluate(async () => {
+    const token = localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || ''
+    const res = await fetch('/api/held-orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        client_name: 'Cliente General',
+        payment_method: 'Cash_USD',
+        sale_mode: 'detal',
+        items: [
+          {
+            oem: 'TK-12345',
+            name: 'TEST PART',
+            brand: 'GENERAL',
+            quantity: 1,
+            price: 6,
+            price_tier: 'Mayor 1',
+          },
+        ],
+      }),
+    })
+    const data = await res.json()
+    return data.held_order.hold_no
+  })
+
+  await page.locator('[data-testid="pos-recall-btn"]').click()
+  await expect(page.getByRole('heading', { name: /Ventas pendientes \(\d+\)/ })).toBeVisible()
+  const card = page
+    .getByText(holdNo)
+    .locator('xpath=ancestor::div[contains(@class,"rounded-xl")]')
+    .first()
+  await card.getByRole('button', { name: 'Recuperar' }).click()
+
+  const row = page.locator('[data-testid="cart-table"] tbody tr').first()
+  await expect(row).toContainText(FIXTURE_OEM)
+  await expect(row).toContainText('77,00')
+  await expect(row).not.toContainText('6,00')
+  await expect(row.locator('input[step="0.01"]')).toHaveCount(0)
 })
 
 test('点 Pendientes 只打开列表，不会挂单', async ({ page }) => {
@@ -348,16 +457,126 @@ test('F6 在 POS 打开销售历史', async ({ page }) => {
   await expect(page.locator('[data-testid="pos-history-modal"]').first()).toBeHidden()
 })
 
-test('F6 在 Facturación 打开开票队列，Esc 可关', async ({ page }) => {
+test('F6 在 Facturación 打开税票历史，Esc 可关', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-fiscal"]').click()
   await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
   await page.locator('[data-testid="cart-table"]').click()
   await page.keyboard.press('F6')
-  await expect(page.getByText('Pendientes de facturar')).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Facturas emitidas' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Reporte' })).toHaveCount(0)
+  await expect(page.getByPlaceholder('Buscar factura, control, pedido o cliente...')).toBeVisible()
+  await expect(page.getByText('Pendientes de facturar')).toHaveCount(0)
   await expect(page.locator('[data-testid="pos-history-modal"]')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await expect(page.getByText('Pendientes de facturar')).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Facturas emitidas' })).toHaveCount(0)
+})
+
+test('Facturación 的历史卡支持搜索和日期，Reporte 不再出现在 Facturas', async ({ page, request }) => {
+  await login(page)
+  const invoice = await seedFiscalInvoice(page, request)
+  const doc = invoice.document
+
+  await page.locator('[data-testid="nav-fiscal"]').click()
+  await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
+  await page.locator('[data-testid="cart-table"]').click()
+  await page.keyboard.press('F6')
+  const card = page.locator(`[data-testid="fiscal-invoice-card-${doc.id}"]`)
+  await expect(card).toBeVisible({ timeout: 10_000 })
+  await expect(card).toContainText(doc.fiscal_invoice_no)
+  await expect(card).toContainText(doc.fiscal_control_no)
+  await expect(card).toContainText(doc.order_no)
+
+  const search = page.getByPlaceholder('Buscar factura, control, pedido o cliente...')
+  await search.fill('NO-EXISTE')
+  await expect(card).toHaveCount(0)
+  await expect(page.getByText('Aún no hay facturas emitidas')).toBeVisible()
+  await search.fill(doc.fiscal_invoice_no)
+  await expect(card).toBeVisible()
+  await search.fill('elias')
+  await expect(card).toBeVisible()
+
+  await page.getByRole('button', { name: 'Hoy', exact: true }).click()
+  await expect(card).toBeVisible()
+  await page.getByRole('button', { name: 'Todo', exact: true }).click()
+  await expect(card).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('tab', { name: 'Facturas emitidas' })).toHaveCount(0)
+})
+
+test('Cierre Z 打开 Cierre de caja；Facturación 有 Fiscal 页签，Presupuestos 没有', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-fiscal"]').click()
+  const shiftButton = page.locator('[data-testid="pos-shift-btn"]')
+  await expect(shiftButton).toContainText('Cierre Z')
+  await shiftButton.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Cierre de caja' })).toBeVisible()
+  await expect(dialog.getByRole('tab', { name: 'Fiscal' })).toBeVisible()
+  await dialog.getByRole('tab', { name: 'Fiscal' }).click()
+  await expect(dialog.getByText('Reporte X · Lectura')).toBeVisible()
+  await expect(dialog.getByText('Reporte Z · Cierre del día')).toBeVisible()
+  // Cierre 只保留最近一次 Z；完整历史收口到 Sistema。
+  await expect(dialog.getByText('Último cierre Z')).toBeVisible()
+  await expect(dialog.getByText('El historial completo está en Sistema → Terminal Fiscal.')).toBeVisible()
+  await expect(dialog.getByText('Últimos reportes')).toHaveCount(0)
+  // 终端配置只在 Sistema，Cierre 不再重复一张绑定卡。
+  await expect(dialog.getByText('Caja y terminal fiscal')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Cerrar' }).last().click()
+  await expect(dialog).toHaveCount(0)
+
+  // 重新进桌面壳，确保侧栏回到正常展开状态后再验证 Presupuestos 的 Cierre Z。
+  await login(page)
+  await page.locator('[data-testid="nav-pos"]').click()
+  await expect(shiftButton).toContainText('Cierre Z')
+  await shiftButton.click()
+  const shiftDialog = page.getByRole('dialog')
+  await expect(shiftDialog.getByRole('heading', { name: 'Cierre de caja' })).toBeVisible()
+  await expect(shiftDialog.getByRole('tab', { name: 'Fiscal' })).toHaveCount(0)
+  await shiftDialog.getByRole('button', { name: 'Cerrar' }).last().click()
+})
+
+test('Facturación 挂单进入 Detal 共用挂单池，弹窗同款', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-fiscal"]').click()
+  const recallBtn = page.locator('[data-testid="pos-recall-btn"]')
+  await expect(recallBtn).toBeVisible()
+
+  const scan = page.locator('[data-testid="pos-scan-input"]')
+  await scan.fill(FIXTURE_OEM)
+  await scan.press('Enter')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+
+  await page.keyboard.press('F8')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
+  await expect(recallBtn.locator('..').locator('span.rounded-full')).toHaveText(/\d+/)
+
+  await recallBtn.click()
+  const recall = page.locator('[data-active="true"]')
+  await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toBeVisible()
+  await expect(recall).toHaveCount(1)
+  await expect(recall).toContainText('Facturación')
+  const holdNo = await recall.locator('span').first().innerText()
+  await page.keyboard.press('Escape')
+
+  // 挂单落的是 sale_mode=detal；Detal 的挂单池接口必须能看到同一张单。
+  const shared = await page.evaluate(async () => {
+    const token = localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || ''
+    const res = await fetch('/api/held-orders?sale_mode=detal', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    return res.ok ? res.json() : []
+  })
+  const held = shared.find((row) => row.hold_no === holdNo)
+  expect(held).toBeTruthy()
+  expect(held.sales_channel).toBe('fiscal')
+
+  // 同一张单在 Facturación 也能直接取回，证明挂单/取单是完整闭环。
+  await recallBtn.click()
+  await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Recuperar' }).first().click()
+  await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toHaveCount(0)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
 })
 
 test('Facturación 里 F12 不触发快结', async ({ page }) => {
@@ -378,13 +597,13 @@ test('Facturación 里 F12 不触发快结', async ({ page }) => {
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toBeVisible()
 })
 
-test('Facturación 里 Ctrl+M 与 F8 静默，帮助面板不列这两项', async ({ page }) => {
+test('Facturación Ctrl+M 静默，F8 打开与 Detal 相同的挂单池', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-fiscal"]').click()
   await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
-  // 顶栏本来就没有模式切换与挂单按钮
+  // 税控只有 Detal 口径：没有模式切换，但有和 Detal 一样的 Pendientes。
   await expect(page.locator('[data-testid="pos-mode-switch"]')).toHaveCount(0)
-  await expect(page.locator('[data-testid="pos-hold-btn"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="pos-recall-btn"]')).toBeVisible()
 
   await page.locator('[data-testid="cart-table"]').click()
   // Ctrl+M 不切模式：收银台还在原处
@@ -392,16 +611,15 @@ test('Facturación 里 Ctrl+M 与 F8 静默，帮助面板不列这两项', asyn
   await page.waitForTimeout(300)
   await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
 
-  // F8 静默：不挂单，也不弹挂单池
+  // F8 空车打开挂单池，而不是静默。
   await page.keyboard.press('F8')
-  await page.waitForTimeout(400)
-  await expect(page.getByText('Ventas en espera')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toBeVisible()
+  await page.keyboard.press('Escape')
 
-  // 帮助面板不再列 Ctrl+M 与挂单
+  // 帮助面板：没有 Ctrl+M 和快速现金，但有挂单 / 取单。
   await page.keyboard.press('F1')
-  const help = page.getByRole('dialog')
   await expect(page.getByText('Ctrl + M')).toHaveCount(0)
-  await expect(page.getByText('Pausar / recuperar venta')).toHaveCount(0)
+  await expect(page.getByText('Pausar / recuperar venta')).toBeVisible()
   await expect(page.getByText('Cobro rápido en efectivo')).toHaveCount(0)
   await expect(page.getByText('Historial de ventas')).toBeVisible()
 })
@@ -410,6 +628,8 @@ test('Sistema 的 Terminal Fiscal 里不再有 Reporte X 入口', async ({ page 
   await login(page)
   await page.locator('[data-testid="nav-backup"]').click()
   await page.locator('button[aria-selected]').filter({ hasText: /Terminal fiscal/i }).first().click()
+  await expect(page.getByText('Caja y terminal fiscal').first()).toBeVisible()
+  await expect(page.locator('[data-testid="fiscal-report-history"]')).toBeVisible()
   // 重印区在「Opciones avanzadas」折叠里
   await page.getByText('Opciones avanzadas').first().click()
   await expect(page.getByText('Reimpresión de documentos')).toBeVisible()

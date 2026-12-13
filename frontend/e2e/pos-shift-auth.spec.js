@@ -37,7 +37,8 @@ test('收银员用管理员密码授权关账', async ({ page, request }) => {
   await expect(page.locator('[data-testid="pos-shift-btn"]')).toBeVisible();
   await page.locator('[data-testid="pos-shift-btn"]').click();
   for (const key of ['usd', 'bs', 'cardPos', 'biopago', 'pagoMovil']) {
-    await page.locator(`[data-testid="daily-cash-actual-${key}"]`).fill('0');
+    const input = page.locator(`[data-testid="daily-cash-actual-${key}"]`);
+    if (await input.count()) await input.fill('0');
   }
   await page.getByText('Cerrar con autorización', { exact: true }).click();
   const input = page.locator('[data-testid="shift-auth-password"]');

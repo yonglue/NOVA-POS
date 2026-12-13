@@ -329,10 +329,21 @@ import {
   Layers,
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
-import { formatNumber, formatPercent } from "../utils/money";
+import { formatPercent } from "../utils/money";
 import { formatQty } from "../utils/quantity";
+import {
+  formatReportInt,
+  formatReportMoney,
+  formatReportPct,
+  formatReportText,
+  isReportStatusColumn,
+  reportBadgeType,
+  reportDifferenceClass,
+  reportCellClass,
+} from "../utils/reportFormat";
 import { apiDownload } from "../utils/download";
 import { useI18n } from "../composables/useI18n";
+import { usePagedList } from "../composables/usePagedList";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -688,8 +699,7 @@ const supplierDocsVisible = ref(false);
 const supplierDocsLoading = ref(false);
 const supplierDocsData = ref(null);
 const supplierDocsSupplier = ref(null);
-const page = ref(1);
-const pageSize = 50;
+
 const isLoading = ref(false);
 const hasLoaded = ref(false);
 const loadError = ref("");
@@ -811,7 +821,14 @@ const tableColumns = computed(() =>
 );
 const dataRows = computed(() => data.value.rows || []);
 const total = computed(() => Number(data.value.total || 0));
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
+const {
+  currentPage: page,
+  pageSize,
+  totalPages,
+  rangeStart,
+  rangeEnd,
+  goToPage,
+} = usePagedList(null, { pageSize: 50, total });
 const scopeNote = computed(() => data.value.scope_note || "");
 
 const currentExportFormats = computed(() =>
@@ -944,7 +961,7 @@ function handleDateChange() {
 
 function changePage(next) {
   if (next < 1 || next > totalPages.value) return;
-  page.value = next;
+  page.value = goToPage(next);
   loadReport(false);
 }
 
@@ -1161,38 +1178,19 @@ async function loadReport(resetPage = false) {
 }
 
 function formatInt(value) {
-  if (value === null || value === undefined) return "—";
-  return Number(value || 0).toLocaleString(locale.value, { maximumFractionDigits: 0 });
+  return formatReportInt(value, lang.value);
 }
 
 function formatMoney(value, key = "") {
-  if (value === null || value === undefined) return "—";
-  const number = Number(value || 0);
-  const formatted = number.toLocaleString(locale.value, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  if (key === "bcv_rate_snapshot" || key === "bcv_rate" || key === "exchange_rate") {
-    return formatted;
-  }
-  if (key === "amount") return formatted;
-  if (key === "total_bs" || key.endsWith("_bs")) return `Bs. ${formatted}`;
-  return `$${formatted}`;
+  return formatReportMoney(value, key);
 }
 
 function formatText(col, value) {
-  if (value === null || value === undefined || value === "") return "—";
-  if (col.value_labels?.[value]) return col.value_labels[value];
-  if (col.kind === "date") {
-    return String(value).replace("T", " ").replace("Z", "").slice(0, 16);
-  }
-  return String(value);
+  return formatReportText(col, value);
 }
 
 function formatPct(value) {
-  if (value === null || value === undefined || value === "") return "—";
-  const rendered = formatNumber(value, 2);
-  return `${currentLang.value === "es" ? rendered.replace(".", ",") : rendered}%`;
+  return formatReportPct(value);
 }
 
 
@@ -1204,8 +1202,7 @@ function boolLabel(col, value) {
 }
 
 function isStatusColumn(col) {
-  return ["order_status", "po_status", "payment_status"].includes(col.kind) ||
-    (col.kind === "bool" && ["over_limit", "is_active"].includes(col.key));
+  return isReportStatusColumn(col);
 }
 
 function statusLabel(col, value) {
@@ -1214,46 +1211,23 @@ function statusLabel(col, value) {
 }
 
 function badgeType(col, value) {
-  if (col.kind === "order_status") {
-    return { COMPLETED: "success", REFUNDED: "danger", PENDING: "warning", CANCELLED: "gray" }[value] || "gray";
-  }
-  if (col.kind === "po_status") {
-    return { PENDING: "warning", PARTIALLY_RECEIVED: "warning", RECEIVED: "success", CANCELLED: "gray" }[value] || "gray";
-  }
-  if (col.kind === "payment_status") {
-    return { PAID: "success", PARTIAL: "warning", UNPAID: "danger" }[value] || "gray";
-  }
-  if (col.kind === "bool") {
-    if (col.key === "over_limit") return value ? "danger" : "gray";
-    if (col.key === "is_active") return value ? "success" : "gray";
-    return value ? "success" : "gray";
-  }
-  return "gray";
+  return reportBadgeType(col, value);
 }
 
 function differenceClass(value) {
-  const number = Number(value || 0);
-  if (number < 0) return "text-danger";
-  if (number > 0) return "text-success";
-  return "text-muted";
+  return reportDifferenceClass(value);
 }
 
 function cellClass(col) {
-  if (col.key === "phone") return "font-mono text-xs whitespace-nowrap";
-  if (col.kind === "code") return "font-mono text-xs";
-  if (col.kind === "date") return "font-mono text-xs text-muted whitespace-nowrap";
-  if (col.key === "details") return "max-w-[360px] truncate";
-  return "";
+  return reportCellClass(col);
 }
 
-const pageInfo = computed(() => {
-  const start = total.value ? (page.value - 1) * pageSize + 1 : 0;
-  const end = Math.min(page.value * pageSize, total.value);
-  return text.value.pageInfo
-    .replace("{start}", String(start))
-    .replace("{end}", String(end))
-    .replace("{total}", String(total.value));
-});
+const pageInfo = computed(() =>
+  text.value.pageInfo
+    .replace("{start}", String(rangeStart.value))
+    .replace("{end}", String(rangeEnd.value))
+    .replace("{total}", String(total.value))
+);
 
 const totalItems = computed(() => {
   const totals = data.value.totals || {};

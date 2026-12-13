@@ -86,7 +86,7 @@ def igtf_on(monkeypatch):
 def test_f9_igtf_base_uses_net_cash_after_change(client, session, igtf_on, monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(
-        "app.routers.pos.fx.get_effective_rate",
+        "app.routers.pos_orders.fx.get_effective_rate",
         lambda session=None, force_refresh=False: SimpleNamespace(
             rate=Decimal("100"), stale=False
         ),
@@ -158,7 +158,7 @@ def test_f9_fiscal_bs_cash_invoice_is_not_blocked(client, session, igtf_on, monk
     """Cash_Bs 是 Bs 现金：不计 IGTF，也不该被“声明现金无现金”门禁打回。"""
     from types import SimpleNamespace
     monkeypatch.setattr(
-        "app.routers.pos.fx.get_effective_rate",
+        "app.routers.pos_orders.fx.get_effective_rate",
         lambda session=None, force_refresh=False: SimpleNamespace(
             rate=Decimal("100"), stale=False
         ),
@@ -187,7 +187,7 @@ def test_f9_fiscal_usd_cash_declared_without_usd_cash_still_rejected(
     """门禁不能因为放宽 Bs 现金就失灵：声明 USD 现金却只有 Bs 现金，仍是矛盾。"""
     from types import SimpleNamespace
     monkeypatch.setattr(
-        "app.routers.pos.fx.get_effective_rate",
+        "app.routers.pos_orders.fx.get_effective_rate",
         lambda session=None, force_refresh=False: SimpleNamespace(
             rate=Decimal("100"), stale=False
         ),
@@ -211,7 +211,7 @@ def test_f9_fiscal_generic_cash_declared_with_only_card_rejected(
     """通用“现金”声明 + 全卡支付：仍按通道矛盾拒绝。"""
     from types import SimpleNamespace
     monkeypatch.setattr(
-        "app.routers.pos.fx.get_effective_rate",
+        "app.routers.pos_orders.fx.get_effective_rate",
         lambda session=None, force_refresh=False: SimpleNamespace(
             rate=Decimal("100"), stale=False
         ),

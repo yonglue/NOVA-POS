@@ -2,11 +2,15 @@
 
 面向委内瑞拉市场的**行业通用**零售与批发 ERP。桌面端、移动端 Web、POS 开单/收款、库存、采购、客户欠款、财务、报表、权限和 License 授权共用一套代码。
 
-> 文档最后核对：2026-12-08
+> 文档最后核对：2026-12-10
 >
-> 当前版本：`4.12.3`（`app/__init__.py`，也是 `/api/health` 返回值）
+> 当前版本：`4.12.4`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
-> 当前主分支：`main`，4.12.2 发布 tag `v4.12.2` → `5cc1091`（4.12.1 基线 `a95287e` + 打印角色安装器加固）
+> 当前开发分支：`feat/unify-record-modals`（2026-12-10 核对；未推送，本地 `main` 落后 172 个提交，仅作历史发布基线）
+>
+> 发布基线：`origin/main` → `e8a4bb7`（4.12.3 打印口径 PR #19）；4.12.2 tag `v4.12.2` → `5cc1091`（4.12.1 基线 `a95287e` + 打印角色安装器加固）
+>
+> 4.12.3 已发布 `v4.12.3-build.23` → `d77309b`（2026-12-08）；4.12.4 为当前发布候选，版本号已统一，安装包待构建验收。
 >
 > 4.12.0 发布 PR：[#18](https://github.com/yonglue/TOS-ERP/pull/18)，合并提交 `9973471`；后续审计修复 `e664abe`、`b4ce752`
 >
@@ -19,7 +23,7 @@
 - 前端：Vue 3 + Vite + Tailwind CSS v4 + reka-ui + ECharts + lucide-vue-next
 - 后端：FastAPI + SQLModel + Pydantic
 - 数据库：PostgreSQL 16（开发环境也支持 SQLite，SQL 必须跨方言）
-- 迁移：Alembic；当前 95 个版本，BASE `8d4738dec4d2`，HEAD `ab12cd34ef56`
+- 迁移：Alembic；当前 107 个版本，BASE `8d4738dec4d2`，HEAD `e1d2c3b4a596`
 - 桌面端：pywebview + PyInstaller（onedir）
 - Windows 服务：NSSM 注册 `NovaPOS-Backend`
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）
@@ -29,7 +33,7 @@
 推荐用统一入口启动前后端、打开图形控制台或重置 demo 数据：
 
 ```bash
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 cp .env.example .env          # 首次使用，按实际数据库修改 TK_DATABASE_URL
 ./scripts/dev start           # API 8000 + Vite 5173
 ./scripts/dev status          # 端口 / health / PID
@@ -47,7 +51,7 @@ cp .env.example .env          # 首次使用，按实际数据库修改 TK_DATAB
 手动启动：
 
 ```bash
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -56,7 +60,7 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 ```bash
-cd /Users/elias/tos-erp/frontend
+cd /Users/elias/NOVA-POS/frontend
 npm install
 npm run dev
 ```
@@ -67,16 +71,16 @@ npm run dev
 
 ```bash
 # 后端测试
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 .venv/bin/python -m pytest
 
 # 前端静态自查 + 构建（ui:check 当前有历史 toFixed 告警，非零不代表新问题）
-cd /Users/elias/tos-erp/frontend
+cd /Users/elias/NOVA-POS/frontend
 npm run ui:check
 npm run build
 
 # 数据库状态 / 重置 demo
-cd /Users/elias/tos-erp
+cd /Users/elias/NOVA-POS
 ./scripts/dev status
 .venv/bin/python scripts/dev_data.py status
 ./scripts/dev fresh demo
@@ -96,6 +100,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 ```
 
 输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
+
+4.12.4 安装包尚未构建。4.12.4 发布准备提交通过旧库升级演练和 Windows 实机验收后，由 `windows-build.yml` 构建；在产物、SHA256 和验收记录补齐前，不得把 4.12.3 安装包当作 4.12.4 交付。
 
 4.12.2 Windows 产物（`v4.12.2` / `5cc1091`，构建 run [47904956089](https://github.com/yonglue/TOS-ERP/actions/runs/47904956089)，CI `47905084198`、E2E `47905084190`）：
 

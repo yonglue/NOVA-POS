@@ -13,14 +13,22 @@ from sqlmodel import Session, select
 from app.config import (
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_ADMIN_USERNAME,
+    IS_MIRROR,
     MASTER_SECURITY_PIN,
     SUPERADMIN_USERNAME,
     TRUST_PROXY,
 )
+from app.auth_database import get_auth_session
 from app.paths import setup_marker
 from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission, PERMISSION_IMPLICATIONS
-from app.models import AdminUser, Employee, StaffUser, ALL_PERMISSIONS
+from app.models import (
+    AdminUser,
+    Employee,
+    StaffUser,
+    ALL_PERMISSIONS,
+    RESERVED_PERMISSIONS,
+)
 from app.schemas import CreateStaffPayload, LoginPayload, ResetPasswordPayload
 from app.security import (
     create_access_token,
@@ -56,8 +64,13 @@ STAFF_PROFILE_FIELDS = (
 )
 
 
-def _validate_staff_grants(actor: Actor, role: str, permissions: list[str]) -> None:
-    """管理员与普通管理者都只能发放合法权限；通配符 "*" 一律禁止写进员工档案。"""
+def _validate_staff_grants(
+    actor: Actor,
+    role: str,
+    permissions: list[str],
+    existing_permissions: tuple[str, ...] | list[str] = (),
+) -> None:
+    """管理员与普通管理者都只能发放可授权限；审计等保留权限不允许新授予。"""
     if role not in STAFF_ROLES:
         raise HTTPException(status_code=400, detail="Rol de empleado inválido")
 
@@ -65,11 +78,17 @@ def _validate_staff_grants(actor: Actor, role: str, permissions: list[str]) -> N
     for permission in permissions:
         if permission == "*" or permission not in ALL_PERMISSIONS:
             raise HTTPException(status_code=400, detail=f"Permiso inválido: {permission}")
+        # 旧账号可能仍带 audit:view；允许原样保存以便下一次写入时清理，
+        # 但不能把它新授予任何员工。
+        if permission in RESERVED_PERMISSIONS and permission not in existing_permissions:
+            raise HTTPException(status_code=400, detail=f"Permiso reservado: {permission}")
 
     if actor.role in ("super_admin", "admin"):
         return
 
     for permission in permissions:
+        if permission in RESERVED_PERMISSIONS:
+            continue
         if has_permission(actor, permission):
             continue
         implied = PERMISSION_IMPLICATIONS.get(permission)
@@ -132,19 +151,22 @@ def login_user(
     payload: LoginPayload,
     request: Request,
     session: Session = Depends(get_session),
+    auth_session: Session = Depends(get_auth_session),
 ):
     rate_key = f"{_client_ip(request)}|{payload.username.strip().lower()}"
     _reject_if_locked(login_limiter, rate_key)
 
+    # 镜像端的账号在独立 auth 库；业务库每 5 分钟被覆盖，不能从那里查人。
+    db = auth_session if IS_MIRROR else session
     for model in (AdminUser, StaffUser):
-        user = session.exec(select(model).where(model.username == payload.username)).first()
+        user = db.exec(select(model).where(model.username == payload.username)).first()
         if not user or not verify_password(payload.password, user.password_hash):
             continue
 
         if needs_rehash(user.password_hash):
             user.password_hash = hash_password(payload.password)
-            session.add(user)
-            session.commit()
+            db.add(user)
+            db.commit()
 
         # 救场账号只允许在主机本机登录：它能绕过所有业务限制，
         # 一旦局域网内任何一台电脑都能用，等于把最高权限放到整张网上。
@@ -369,21 +391,32 @@ def update_staff(
         raise HTTPException(status_code=404, detail=t("AUTH_STAFF_NOT_FOUND"))
 
     next_role = payload.get("role", staff.role)
-    next_permissions = payload.get("permissions", None)
-    if next_permissions is None:
-        try:
-            next_permissions = json.loads(staff.permissions_json or "[]")
-        except Exception:
-            next_permissions = []
-
-    _validate_staff_grants(actor, next_role, next_permissions)
-
-    # 权限/角色变更必须留痕：审计里只说「修改了员工」等于没说。
-    before_role = staff.role
     try:
         before_permissions = json.loads(staff.permissions_json or "[]")
     except Exception:
         before_permissions = []
+
+    next_permissions = payload.get("permissions", None)
+    if next_permissions is None:
+        next_permissions = before_permissions
+
+    _validate_staff_grants(
+        actor,
+        next_role,
+        next_permissions,
+        existing_permissions=before_permissions,
+    )
+
+    # audit:view 已降级为保留码；旧账号下一次保存时顺手清掉，避免界面继续显示
+    # 一个实际不生效的“审计权限”。
+    next_permissions = [
+        permission
+        for permission in next_permissions
+        if permission not in RESERVED_PERMISSIONS
+    ]
+
+    # 权限/角色变更必须留痕：审计里只说「修改了员工」等于没说。
+    before_role = staff.role
 
     if "role" in payload:
         staff.role = next_role
@@ -432,14 +465,16 @@ def update_staff(
 def change_password(
     payload: ChangePasswordPayload,
     session: Session = Depends(get_session),
+    auth_session: Session = Depends(get_auth_session),
     actor: Actor = Depends(get_current_actor),
 ):
     # 查找当前用户（正确导入 AdminUser 和 StaffUser）
     from app.models import AdminUser, StaffUser, ALL_PERMISSIONS
     
-    user = session.exec(select(AdminUser).where(AdminUser.username == actor.username)).first()
+    db = auth_session if IS_MIRROR else session
+    user = db.exec(select(AdminUser).where(AdminUser.username == actor.username)).first()
     if not user:
-        user = session.exec(select(StaffUser).where(StaffUser.username == actor.username)).first()
+        user = db.exec(select(StaffUser).where(StaffUser.username == actor.username)).first()
         
     if not user:
         raise HTTPException(status_code=404, detail=t("USER_NOT_FOUND"))
@@ -452,8 +487,8 @@ def change_password(
         
     user.password_hash = hash_password(payload.new_password)
     user.token_version = (getattr(user, "token_version", 0) or 0) + 1
-    session.add(user)
-    session.commit()
+    db.add(user)
+    db.commit()
     
     return {"ok": True}
 
@@ -471,6 +506,9 @@ def check_setup_status(session: Session = Depends(get_session)):
     已经预置了 superadmin 救场账号）；标记不存在时才回退到「库里没账号」。
     """
     from app.models import AdminUser
+    if IS_MIRROR:
+        # 镜像端没有本地 Setup 流程，账号由启动时的 TK_MIRROR_OWNER_* 创建。
+        return {"setup_needed": False}
     if SETUP_MARKER.exists():
         return {"setup_needed": True}
     admin = session.exec(select(AdminUser)).first()

@@ -2,6 +2,23 @@
 from sqlmodel import select
 
 from app.models import Employee
+from app.services.payroll_slips import slip_amount, slip_fit, slip_wrap
+
+
+class _Canvas:
+    def stringWidth(self, text, font, size):
+        return len(str(text)) * float(size) * 0.01
+
+
+def test_shared_slip_format_helpers():
+    canvas = _Canvas()
+    assert slip_amount(0, "$") == "—"
+    assert slip_amount(135.48, "$") == "$ 135.48"
+    assert slip_fit(canvas, "A", "Helvetica", 8, 100) == "A"
+    assert isinstance(
+        slip_wrap(canvas, "one two three", "Helvetica", 8, 100, max_lines=2),
+        list,
+    )
 
 
 def _seed_item(client, session):

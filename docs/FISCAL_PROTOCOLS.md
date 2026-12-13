@@ -286,7 +286,7 @@ close()
 - `mock`：保留原有 `issue_mock_invoice`，用于开发和失败演练。
 - `hka80` / `rigazsa_serial` / `rigazsa_dll`：走 `drivers/factory.py` 构造真实驱动，调用 `driver.issue_invoice()`。
 - 真实开票先把 `FiscalDocument` 落为 `SENDING` 并提交，再发串口命令；成功后回填 `ISSUED`，失败按驱动异常落 `FAILED` / `UNKNOWN`。
-- `MACHINE_NAK`、`TIMEOUT_*`、`INVOICE_NOT_CONFIRMED` 一律进入 `UNKNOWN`，不自动重发；`NOT_READY`、`FISCAL_TRANSACTION_OPEN`、串口/PnP 连接类错误才 `FAILED + retryable`。**4.12.0 起 Agent 驱动的连接失败改判 `UNKNOWN + retryable=false`**——Agent 可能先出票后应答，不能假定没发出去。
+- `MACHINE_NAK`、`TIMEOUT_*`、`INVOICE_NOT_CONFIRMED` 一律进入 `UNKNOWN`，不自动重发；`NOT_READY`、`FISCAL_TRANSACTION_OPEN`、串口/PnP 连接类错误才 `FAILED`。**4.12.0 起 Agent 驱动的连接失败改判 `UNKNOWN`**——Agent 可能先出票后应答，不能假定没发出去。当前不提供发票重试接口，`FAILED` 仅保留诊断。
 - `HKA80` 的 IGTF 尚未实现；带 IGTF 的订单会以 `FISCAL_IGTF_NOT_SUPPORTED` 拒绝，避免发出与 ERP 总额不一致的票据。按 `FISCAL_CONTRACT.md` §0.3，Detal / Mayor 已不计 IGTF，这条拒绝只可能在 Facturación 的特定支付组合下触发。
 
 终端配置 API：
@@ -333,7 +333,7 @@ POST /api/fiscal/terminals/{id}/default
 
 把指定终端设为唯一默认；`MOCK-01` 也可以通过这个接口恢复为默认。
 
-管理员单页入口：`Sistema → Terminal Fiscal`。页面只给 `settings:manage` 可见，普通收银员不显示；普通小票机在独立入口 `Sistema → Impresora`。
+管理员单页入口：`Sistema → Terminal Fiscal`。硬件配置、默认终端和工位绑定（`Caja y terminal fiscal`）都在这里；`Cierre → Fiscal` 只保留 X/Z 操作、最近一次 Z 摘要和 Agent 监控，不再重复终端配置；完整 X/Z 历史在 `Sistema → Terminal Fiscal`。页面只给 `settings:manage` 可见，普通收银员不显示；普通小票机在独立入口 `Sistema → Impresora`。
 
 ## 7. 真机验收顺序
 

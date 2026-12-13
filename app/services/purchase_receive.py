@@ -3,7 +3,6 @@
 负责解析明细、计算加权平均成本、更新库存与应付。
 ⚠️ 注意：此模块内部绝对不能调用 session.commit()。
 """
-import json
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Dict, Tuple, Optional
 from sqlmodel import Session, select, update, func, cast, Numeric, Float
@@ -11,56 +10,12 @@ from sqlmodel import Session, select, update, func, cast, Numeric, Float
 from app.models import Product, Supplier, PurchaseOrder, InventoryTransaction, AdminUser
 from app.deps import has_permission
 from app.i18n import t
-from app.services.code_normalize import normalize_brand, normalize_product_code
+from app.services.code_normalize import normalize_brand
 from app.services.internal_codes import allocate_internal_code
 from app.services.quantity import assert_qty_for_unit, qty_is_integral
 from app.security import verify_password
 from fastapi import HTTPException
-
-
-def parse_po_items(items_json: str) -> Tuple[List[Dict], Decimal]:
-    """解析并校验采购单明细，返回明细列表和总金额"""
-    try:
-        items_data = json.loads(items_json) if items_json else []
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=t("PO_PARSE_FAILED", error=str(e)))
-
-    parsed_items = []
-    total_order_amount_cents = 0
-
-    for item_dict in items_data:
-        oem = normalize_product_code(item_dict.get("oem"))
-        name = (item_dict.get("name") or "").strip() or oem
-        if not oem:
-            raise HTTPException(status_code=400, detail=t("PO_MISSING_OEM"))
-
-        try:
-            d_qty = Decimal(str(item_dict.get("quantity")))
-            d_price = Decimal(str(item_dict.get("unit_price")))
-        except (ArithmeticError, TypeError, ValueError):
-            raise HTTPException(status_code=400, detail=t("PO_INVALID_NUMBER", oem=oem))
-
-        if d_qty <= 0:
-            raise HTTPException(status_code=400, detail=t("PO_QTY_POSITIVE_INT", oem=oem))
-        if d_price <= 0:
-            raise HTTPException(status_code=400, detail=t("PO_PRICE_POSITIVE", oem=oem))
-
-        quantity = d_qty.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
-        unit_price = float(d_price)
-        line_total = (d_price * d_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        total_order_amount_cents += int(line_total * 100)
-
-        parsed_items.append({
-            "oem": oem,
-            "name": name,
-            "brand": normalize_brand(item_dict.get("brand")),
-            "quantity": quantity,
-            "unit_price": unit_price,
-            "line_total": float(line_total)
-        })
-
-    total_order_amount = Decimal(total_order_amount_cents) / Decimal("100")
-    return parsed_items, total_order_amount
+from app.services.purchase_receiving_math import parse_po_items
 
 
 def _find_admin_approver(session: Session, password: Optional[str]) -> Optional[str]:

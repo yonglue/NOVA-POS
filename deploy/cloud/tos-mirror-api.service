@@ -1,0 +1,23 @@
+[Unit]
+Description=NOVA POS cloud mirror API
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=tos
+Group=tos
+WorkingDirectory=/opt/nova-pos
+EnvironmentFile=/etc/nova-pos/mirror.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/nova-pos/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8001 --workers 1 --proxy-headers
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/tos /opt/nova-pos/uploads
+
+[Install]
+WantedBy=multi-user.target

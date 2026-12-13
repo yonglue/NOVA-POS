@@ -156,7 +156,7 @@ def test_failover_creates_second_document(client, session, monkeypatch):
 
 # ─────────── #4：关班差异必须真实授权 ───────────
 def test_close_authorization_gate_unit(session, monkeypatch):
-    from app.routers import pos as pos_router
+    from app.routers import pos_shifts as pos_router
 
     fake_shift = SimpleNamespace()
     monkeypatch.setattr(
@@ -251,7 +251,8 @@ def test_probe_records_sequence_gap_before_sync(client, session, monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr("app.routers.fiscal.build_driver", lambda t: _ProbeDriver())
+    # 终端探测已拆到 fiscal_terminals 子路由，补丁要打在真正调用它的模块上。
+    monkeypatch.setattr("app.routers.fiscal_terminals.build_driver", lambda t: _ProbeDriver())
     r = client.post(f"/api/fiscal/terminals/{terminal.id}/probe", json={})
     assert r.status_code == 200, r.text
     events = session.exec(select(FiscalEvent).where(

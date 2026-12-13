@@ -1,8 +1,8 @@
 <!-- src/components/ui/DialogShell.vue -->
 <!--
   UI contract:
-  - placement="center": blocking decisions, previews and short flows.
-  - placement="right": long forms, record details, imports that need vertical space.
+  - placement="center": all business record flows, forms and imports.
+  - placement="right": legacy branch with no production callers; do not use for new work.
   Both share the same DialogRoot base, header/footer, ESC, focus and close semantics.
 -->
 <template>
@@ -33,10 +33,15 @@
         ]"
         tabindex="-1"
         @open-auto-focus="handleOpenAutoFocus"
+        @escape-key-down="handleEscapeKeyDown"
         @interact-outside="handleInteractOutside"
       >
+        <DialogTitle v-if="hideHeader && title" class="sr-only">
+          {{ title }}
+        </DialogTitle>
+
         <header
-          v-if="title || $slots.header"
+          v-if="!hideHeader && (title || $slots.header)"
           :class="[
             'flex items-center justify-between gap-4 px-6 py-4 border-b border-line shrink-0',
             headerClass,
@@ -128,6 +133,9 @@ const props = defineProps({
   },
   panelClass: { type: String, default: "" },
   headerClass: { type: String, default: "" },
+  hideHeader: { type: Boolean, default: false },
+  autoFocus: { type: Boolean, default: true },
+  escapeCloses: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(["update:visible", "close"]);
@@ -150,6 +158,11 @@ const sizeClass = computed(
 );
 
 function handleOpenAutoFocus(event) {
+  // 面板自带头部/焦点逻辑时（如 POS 收款面板），不抢它的初始焦点。
+  if (!props.autoFocus) {
+    event.preventDefault();
+    return;
+  }
   // Reka would focus the first tabbable element (the header X button).
   // Focus the panel instead so the close icon never looks like the primary action.
   event.preventDefault();
@@ -158,6 +171,15 @@ function handleOpenAutoFocus(event) {
     const target = panel?.querySelector?.("[data-autofocus]") || panel;
     target?.focus?.({ preventScroll: true });
   });
+}
+
+function handleEscapeKeyDown(event) {
+  // 只关闭最上层弹窗；阻止同一 ESC 继续冒泡到页面级 window 监听。
+  event.stopPropagation();
+  if (!props.escapeCloses) {
+    // 面板自己接管 ESC（如标签弹窗要压住下面的商品详情）时，不让 Reka 先关。
+    event.preventDefault();
+  }
 }
 
 function requestClose() {

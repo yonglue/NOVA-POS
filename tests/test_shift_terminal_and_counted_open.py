@@ -202,6 +202,9 @@ def test_cashier_close_is_blind_but_manager_sees_expected(client, session):
     assert blind["blind"] is True
     assert blind["cash"]["expected_usd"] is None
     assert blind["channels"]["cashUsd"]["expected"] is None
+    # 只泄露“有没有走过账”，不泄露金额：前端据此折叠并一键记 0
+    assert blind["channels"]["cashUsd"]["has_movement"] is True
+    assert blind["channels"]["cardPos"]["has_movement"] is False
 
     # 主管：能看到应收，用于核对与授权
     app.dependency_overrides[get_current_actor] = lambda: Actor(

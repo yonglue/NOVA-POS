@@ -6,7 +6,7 @@
         :model-value="activeTab"
         :items="stockTabs"
         size="sm"
-        :aria-label="$tv('Entradas y salidas')"
+        :aria-label="$tv('Cargar y descargar')"
         @update:model-value="activeTab = $event"
       />
     </div>

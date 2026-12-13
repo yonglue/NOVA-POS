@@ -36,6 +36,20 @@ const sizeClass = computed(
     "text-sm",
 );
 
+// 收银台大量输入框会被 Chrome 当成地址/身份字段弹出自动填充。
+// 统一关闭浏览器自动填充，但允许调用方显式覆盖（例如密码框）。
+const inputAutocomplete = computed(
+  () => attrs.autocomplete ?? (props.type === "password" ? "current-password" : "off"),
+);
+const inputAutocorrect = computed(() => attrs.autocorrect ?? "off");
+const inputAutocapitalize = computed(() => attrs.autocapitalize ?? "off");
+const inputSpellcheck = computed(() => attrs.spellcheck ?? "false");
+const inputInputmode = computed(
+  () =>
+    attrs.inputmode ??
+    (props.allowCalc || props.type === "number" ? "decimal" : undefined),
+);
+
 const internalValue = ref(props.modelValue);
 watch(
   () => props.modelValue,
@@ -182,10 +196,15 @@ function handleEnter(e) {
         ref="inputRef"
         :value="allowCalc ? internalValue : modelValue"
         :type="allowCalc ? 'text' : type"
-        :inputmode="allowCalc ? 'decimal' : undefined"
         :disabled="disabled"
         :readonly="readonly"
         v-bind="attrs"
+        :inputmode="inputInputmode"
+        :autocomplete="inputAutocomplete"
+        :autocorrect="inputAutocorrect"
+        :autocapitalize="inputAutocapitalize"
+        :spellcheck="inputSpellcheck"
+        data-form-type="other"
         :class="[
           'w-full transition-colors',
           sizeClass,

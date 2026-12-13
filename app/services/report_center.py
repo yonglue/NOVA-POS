@@ -65,6 +65,7 @@ SECTION_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "suppliers": ("procurement:view",),
     "cash": ("shift:report", "financial:view"),
     "expenses": ("financial:view",),
+    # 审计只认 super_admin；audit:view 仅用于历史权限错误信息，不再参与放行。
     "audit": ("audit:view",),
 }
 
@@ -379,7 +380,7 @@ def _payment_label(method: str, lang: str) -> str:
     return method or "-"
 
 
-def _value_label(kind: str, value: Any, lang: str) -> str:
+def value_label(kind: str, value: Any, lang: str) -> str:
     if value is None:
         return ""
     if kind == "order_status":
@@ -401,7 +402,7 @@ def _format_value(kind: str, value: Any, lang: str) -> Any:
     if kind == "bool":
         return {"es": "Sí", "zh": "是", "en": "Yes"}[lang] if value else {"es": "No", "zh": "否", "en": "No"}[lang]
     if kind in ("order_status", "po_status", "payment_status", "payment", "client_type"):
-        return _value_label(kind, value, lang)
+        return value_label(kind, value, lang)
     if kind == "date" and hasattr(value, "strftime"):
         return value.strftime("%Y-%m-%d %H:%M")
     return value
@@ -478,7 +479,12 @@ def collect_section(
     actor_permissions = actor_permissions or []
     is_admin = actor_role in ("super_admin", "admin") or "*" in actor_permissions
     can_see_client_pii = has_permission_set(actor_role, actor_permissions, "clients:pii")
-    if section != "summary" and not is_admin:
+    # 审计是 super_admin 专属；即使旧员工档案还带着 audit:view，也不能在
+    # 数据层直接调用 collect_section 时绕过角色边界。
+    if section == "audit":
+        if actor_role != "super_admin":
+            raise PermissionError(section)
+    elif section != "summary" and not is_admin:
         perms = SECTION_PERMISSIONS[section]
         if not any(permission in actor_permissions for permission in perms):
             raise PermissionError(section)

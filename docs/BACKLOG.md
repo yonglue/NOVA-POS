@@ -1,10 +1,12 @@
 # BACKLOG — Windows 交付后待办
 
-最后更新：2026-12-07
+最后更新：2026-12-10
 
-代码与 Windows 安装包已到 `4.12.2`（`5cc1091`，build run `47904956089`）；4.12.1 安装包由 `a95287e`（含 `00388dc`）构建，4.12.2 新增打印主机/客户端角色配置与安装后自检。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
+代码当前为 `4.12.4` 发布候选（Alembic 107 / `e1d2c3b4a596`，Windows 安装包待构建）；Windows 最近实机验收包仍为 `4.12.2`（`5cc1091`，build run `47904956089`）。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
 
 本清单来自 2026-11-24 在 Windows 11（UTM / ARM64 guest + x64 模拟）上的真实构建、安装、License 激活与局域网访问验收。源码基线 `main @ dcd074b`，当时安装包 `TOSERP_Setup_4.11.1.exe`（SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。
+
+> 命名说明（2026-12-13）：文中 `TOS-ERP` / `TOSERP.exe` / `TOS-ERP-Backend` / `TOSERP.iss` 是当时的目录、程序、服务与安装器名；现分别为 `C:\NovaPOS` / `NovaPOS.exe` / `NovaPOS-Backend` / `deploy\NovaPOS.iss`。历史验收记录保留原名，不再逐条改写。
 
 优先级：**P0** 影响交付/POS 核心可用；**P1** 高概率返工或现场卡住；**P2** 体验与运维；**P3** 可选优化。
 
@@ -39,7 +41,7 @@
 
 - **D-01 字体资源路径不一致**：frozen 模式原先只认 `_MEIPASS/assets`，安装器却把 assets 放在 `{app}\assets`，导致 `quotation_pdf.register_fonts()` 在 import 阶段抛 `FileNotFoundError`，服务进程活着但 8000 不监听。已在 `dcd074b` 改为“优先 exe 同级 assets，缺失回退 `_MEIPASS`”；干净安装验证 `APP_FONT=True`、`INTERNAL_ASSETS=False`、`/api/health` 返回 4.11.1。
 - **D-02 License 签发/激活文档**：`docs/deploy-guide.md` §5 已扩成 5.1–5.7，覆盖取码、Sources 三种形态、交互向导、批量参数、两种激活方式、状态验证、失败排查、运维注意。提交 `7b2a56e`。
-- **D-03 安装包全链路**：PostgreSQL 16 静默安装、建库/建角色、Alembic 48 个迁移（2026-11-24 验收时点数；当前 95 个，HEAD `ab12cd34ef56`）、NSSM 服务、防火墙 8000、每日备份任务均已在干净机验证；30 天试用与 365 天正式 License 均激活成功。
+- **D-03 安装包全链路**：PostgreSQL 16 静默安装、建库/建角色、Alembic 48 个迁移（2026-11-24 验收时点数；2026-12-07 核对 95 个，HEAD `ab12cd34ef56`；2026-12-10 时为 106 个，HEAD `f9e8d7c6b5a4`；2026-12-13 为 107 个，HEAD `e1d2c3b4a596`）、NSSM 服务、防火墙 8000、每日备份任务均已在干净机验证；30 天试用与 365 天正式 License 均激活成功。
 - **D-04 机器码取码**：`scripts/get_machine_id.ps1` 与后端指纹算法一致；实测输出 `A981BF80FC4C0AAA` / `machine_guid,cpu`，并落盘 `machine_id.txt`。
 
 ## P0

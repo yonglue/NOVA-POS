@@ -22,7 +22,13 @@ from app.services.order_money import order_collected_expr
 from app.services.report_analysis import collect_analysis, get_catalog, list_report_operators
 from app.services.report_drill import get_product_movements
 from app.services.report_filters import build_filter_dict, get_filter_definitions
-from app.models import Order, OrderItem
+from app.models import (
+    Order,
+    OrderItem,
+    OrderRefundLine,
+    OrderRefundRecord,
+)
+from app.services.refund_math import refund_breakdown
 
 router = APIRouter(tags=["报表中心"])
 
@@ -90,6 +96,8 @@ def get_financial_daily(
             func.count(Order.id),
             func.coalesce(func.sum(Order.base_amount_usd), 0.0),
             func.coalesce(func.sum(order_collected_expr()), 0.0),
+            func.coalesce(func.sum(Order.tax_amount_usd), 0.0),
+            func.coalesce(func.sum(Order.igtf_amount_usd), 0.0),
         )
         .where(Order.status == "COMPLETED")
         .where(Order.created_at >= start, Order.created_at < end_exclusive)
@@ -100,8 +108,10 @@ def get_financial_daily(
             "orders": int(count or 0),
             "revenue_net": float(revenue or 0.0),
             "collected": float(collected or 0.0),
+            "tax": float(tax or 0.0),
+            "igtf": float(igtf or 0.0),
         }
-        for day, count, revenue, collected in revenue_rows
+        for day, count, revenue, collected, tax, igtf in revenue_rows
     }
 
     cost_rows = session.exec(
@@ -126,19 +136,94 @@ def get_financial_daily(
         .where(Order.created_at >= start, Order.created_at < end_exclusive)
         .group_by(Order.payment_method)
     ).all()
+    payment_by_method = {
+        (method or "CASH_USD"): {
+            "count": int(count or 0),
+            "amount_usd": float(amount or 0.0),
+        }
+        for method, count, amount in payment_rows
+    }
+
+    # 部分退款订单仍是 COMPLETED，只聚合订单会把已退的钱继续算成营收。
+    # 退款按“退款发生日”冲减：base/IVA/IGTF 与成本都从当天扣，
+    # 和 compute_profit_summary 的退货归属保持一致。
+    refund_rows = session.exec(
+        select(OrderRefundRecord, Order)
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(Order.status == "COMPLETED")
+        .where(OrderRefundRecord.created_at >= start)
+        .where(OrderRefundRecord.created_at < end_exclusive)
+    ).all()
+    refunds_by_day: dict[str, list[OrderRefundRecord]] = {}
+    order_by_refund: dict[int, Order] = {}
+    for record, order in refund_rows:
+        if record.created_at is None:
+            continue
+        key = record.created_at.strftime("%Y-%m-%d")
+        refunds_by_day.setdefault(key, []).append(record)
+        order_by_refund[record.id] = order
+
+    refund_cost_by_day: dict[str, float] = {}
+    refund_ids = [record.id for records in refunds_by_day.values() for record in records]
+    if refund_ids:
+        refund_line_rows = session.exec(
+            select(OrderRefundLine, OrderItem, OrderRefundRecord)
+            .join(OrderItem, OrderItem.id == OrderRefundLine.order_item_id)
+            .join(OrderRefundRecord, OrderRefundRecord.id == OrderRefundLine.refund_id)
+            .where(OrderRefundRecord.id.in_(refund_ids))
+        ).all()
+        for line, item, record in refund_line_rows:
+            if record.created_at is None:
+                continue
+            key = record.created_at.strftime("%Y-%m-%d")
+            refund_cost_by_day[key] = refund_cost_by_day.get(key, 0.0) + (
+                float(item.cost_price_usd or 0.0) * float(line.quantity or 0.0)
+            )
+
+    for key, records in refunds_by_day.items():
+        breakdown = refund_breakdown(session, records)
+        bucket = revenue_by_day.setdefault(
+            key,
+            {
+                "orders": 0,
+                "revenue_net": 0.0,
+                "collected": 0.0,
+                "tax": 0.0,
+                "igtf": 0.0,
+            },
+        )
+        bucket["revenue_net"] = float(bucket.get("revenue_net", 0.0)) - float(breakdown["base"])
+        bucket["tax"] = float(bucket.get("tax", 0.0)) - float(breakdown["tax"])
+        bucket["igtf"] = float(bucket.get("igtf", 0.0)) - float(breakdown["igtf"])
+        bucket["collected"] = float(bucket.get("collected", 0.0)) - sum(
+            float(record.returned_paid_usd or 0.0) for record in records
+        )
+
+        # 支付方式占比是“净销售按原收款渠道”看，不把退款另立一个负渠道：
+        # 否则 ECharts 饼图会把负数过滤掉，渠道合计看起来仍然偏高。
+        for record in records:
+            paid_back = float(record.returned_paid_usd or 0.0)
+            if paid_back <= 0:
+                continue
+            order = order_by_refund.get(record.id)
+            method = (order.payment_method if order else None) or "CASH_USD"
+            payment_by_method.setdefault(method, {"count": 0, "amount_usd": 0.0})
+            payment_by_method[method]["amount_usd"] -= paid_back
 
     days = []
     cursor = start.date()
     while cursor <= end.date():
         key = cursor.isoformat()
         revenue = revenue_by_day.get(key, {})
-        cost = cost_by_day.get(key, 0.0)
+        cost = float(cost_by_day.get(key, 0.0)) - float(refund_cost_by_day.get(key, 0.0))
         net = float(revenue.get("revenue_net", 0.0))
         gross = net - cost
         days.append({
             "date": key,
             "orders": int(revenue.get("orders", 0)),
             "revenue_net": round(net, 2),
+            "tax": round(float(revenue.get("tax", 0.0)), 2),
+            "igtf": round(float(revenue.get("igtf", 0.0)), 2),
             "collected": round(float(revenue.get("collected", 0.0)), 2),
             "cost": round(cost, 2),
             "gross_profit": round(gross, 2),
@@ -152,11 +237,11 @@ def get_financial_daily(
         "days": days,
         "payments": [
             {
-                "method": method or "CASH_USD",
-                "count": int(count or 0),
-                "amount_usd": round(float(amount or 0.0), 2),
+                "method": method,
+                "count": int(values["count"]),
+                "amount_usd": round(float(values["amount_usd"]), 2),
             }
-            for method, count, amount in payment_rows
+            for method, values in payment_by_method.items()
         ],
     }
 
