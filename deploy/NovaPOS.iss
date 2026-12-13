@@ -2,7 +2,7 @@
 ; Compatible with Inno Setup 6.x and 7.x
 
 #define MyAppName "NOVA POS"
-#define MyAppVersion "4.12.4"
+#define MyAppVersion "4.12.5"
 #define MyAppPublisher "Elias Liang"
 #define MyAppContactEmail "l19928921314@gmail.com"
 #define MyAppExeName "NovaPOS.exe"
@@ -110,6 +110,22 @@ var
   PgServiceName: String;
   HadAgentConfig: Boolean;
   AgentConfigBackup: String;
+  PgPasswordParam: String;
+
+{ 静默安装时没有任何页面可填，支持 /PGPASSWORD=xxx 直接带入 postgres 超级用户密码。 }
+function InitializeSetup(): Boolean;
+var
+  I: Integer;
+  S: String;
+begin
+  Result := True;
+  PgPasswordParam := '';
+  for I := 1 to ParamCount do begin
+    S := ParamStr(I);
+    if CompareText(Copy(S, 1, 12), '/PGPASSWORD=') = 0 then
+      PgPasswordParam := Copy(S, 13, Length(S));
+  end;
+end;
 
 function FindPostgreSQL(var BinDir, ServiceName: String): Boolean;
 var
@@ -246,6 +262,8 @@ begin
     'If PostgreSQL already exists, enter its existing postgres password.' + #13#10 + #13#10 +
     'NOVA POS will use it to create a dedicated database. The business DB password is generated randomly.');
   PgPasswordPage.Add('postgres password:', True);
+  if PgPasswordParam <> '' then
+    PgPasswordPage.Values[0] := PgPasswordParam;
 
   PrintHostPage := CreateInputQueryPage(wpSelectTasks,
     'Impresión de tickets',

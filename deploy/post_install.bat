@@ -10,6 +10,11 @@ set "INSTALL_DIR=%~3"
 set "PG_BIN=%~4"
 set "PG_SERVICE=%~5"
 
+REM Password may legitimately contain '!' (e.g. "MyStrong!Pass"). Assign it while
+REM delayed expansion is still OFF, otherwise cmd eats everything from '!' on and
+REM PostgreSQL init fails with "password authentication failed for user postgres".
+set "PG_SUPER_PASS=%PG_PASS%"
+
 if "%INSTALL_DIR%"=="" exit /b 1
 if "%PG_BIN%"=="" set "PG_BIN=C:\Program Files\PostgreSQL\16\bin"
 if "%PG_SERVICE%"=="" set "PG_SERVICE=postgresql-x64-16"
@@ -102,7 +107,6 @@ set "SUPER_FILE=%INSTALL_DIR%\superadmin.txt"
 icacls "%SUPER_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
 
 echo [INFO] Initializing PostgreSQL via built-in Python...
-set "PG_SUPER_PASS=%PG_PASS%"
 start /wait "" "%INSTALL_DIR%\NovaPOS.exe" --init-db
 if errorlevel 1 (
     echo [ERROR] Failed to initialize PG database.

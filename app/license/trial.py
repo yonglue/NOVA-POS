@@ -30,6 +30,9 @@ logger = logging.getLogger("tos.license.trial")
 TRIAL_DAYS = 30
 CLOCK_ROLLBACK_TOLERANCE = timedelta(hours=24)
 LAST_SEEN_WRITE_INTERVAL = timedelta(minutes=15)
+# 状态格式版本。老版本（没有这个字段）签出来的状态无法用当前密钥校验，
+# 不能当成“被篡改”锁死客户，只能当成旧格式按首次安装重新开始试用。
+TRIAL_SCHEMA = 2
 # 离线 HMAC 密钥。它只能提高篡改门槛，不能替代在线授权。
 _TRIAL_SECRET = "TOS-ERP-TRIAL-2026-7f3c1d9a4b8e6f2c5a0d7e9b1c3f5a8d"
 
@@ -189,6 +192,36 @@ def _load_all() -> tuple[list[dict], bool, bool]:
     return docs, had_state, invalid
 
 
+def _payload_machine_ok(payload: dict) -> bool:
+    """判断这份状态是不是本机签的。
+
+    不能只比当前的 machine_id：采集源会随运行环境变化（GUI 用户 vs 服务
+    LocalSystem、powershell 是否在 PATH 里），同一台机器可能算出不同的
+    machine_id。这里先用状态里记录的采集源重算一次，能对上也认。
+    """
+    mid = str(payload.get("machine_id") or "")
+    if mid and mid == _machine_id:
+        return True
+    sources = [s for s in (payload.get("fingerprint_sources") or []) if isinstance(s, str)]
+    if not mid or not sources:
+        return False
+    try:
+        from app.license import fingerprint as fp
+
+        subset = {n: fp._DEFAULT_COLLECTORS[n] for n in sources if n in fp._DEFAULT_COLLECTORS}
+        if not subset:
+            return False
+        alt, _ = fp.compute_machine_id(subset)
+    except Exception:
+        return False
+    return bool(alt) and alt == mid
+
+
+def _is_legacy_doc(doc: dict) -> bool:
+    payload = doc.get("payload") if isinstance(doc, dict) else None
+    return isinstance(payload, dict) and "schema" not in payload
+
+
 def _valid_payload(doc: dict) -> dict | None:
     if not isinstance(doc, dict):
         return None
@@ -196,9 +229,7 @@ def _valid_payload(doc: dict) -> dict | None:
     signature = doc.get("signature")
     if not isinstance(payload, dict) or not isinstance(signature, str):
         return None
-    if payload.get("machine_id") != _machine_id:
-        return None
-    if list(payload.get("fingerprint_sources") or []) != _fingerprint_sources:
+    if not _payload_machine_ok(payload):
         return None
     expected = _sign(payload, _machine_id)
     if not hmac.compare_digest(signature, expected):
@@ -218,6 +249,7 @@ def _normalize(payload: dict) -> dict:
     last_seen = _parse(payload.get("last_seen_at")) or start
 
     return {
+        "schema": TRIAL_SCHEMA,
         "license_id": str(payload.get("license_id") or _trial_id(_machine_id, start)),
         "machine_id": _machine_id,
         "fingerprint_sources": list(_fingerprint_sources),
@@ -241,6 +273,7 @@ def _trial_id(machine_id: str, started: datetime) -> str:
 def _tampered_payload(message: str) -> dict:
     now = _now()
     return {
+        "schema": TRIAL_SCHEMA,
         "license_id": _trial_id(_machine_id, now),
         "machine_id": _machine_id,
         "fingerprint_sources": list(_fingerprint_sources),
@@ -269,6 +302,7 @@ def _write_all(payload: dict) -> None:
 def _new_payload() -> dict:
     now = _now()
     return {
+        "schema": TRIAL_SCHEMA,
         "license_id": _trial_id(_machine_id, now),
         "machine_id": _machine_id,
         "fingerprint_sources": list(_fingerprint_sources),
@@ -354,12 +388,18 @@ def ensure_trial() -> dict:
             return _evaluate(payload)
 
         if had_state:
-            # 有状态但全部无效：不重新开始，按已失效处理。
-            _payload = _tampered_payload("试用状态无效或已被篡改，请联系供应商激活正式 License。")
-            _loaded = True
-            _tampered = True
-            _write_all(_payload)
-            return _payload
+            # 旧版本签出的状态（没有 schema 字段）用当前密钥解不开，这是升级
+            # 残留，不是客户篡改：按首次安装重新开始 30 天，避免老客户一升级
+            # 就被打成只读。带 schema 却校验不过的，仍然按篡改处理。
+            legacy_only = bool(docs) and not invalid and all(_is_legacy_doc(d) for d in docs)
+            if not legacy_only:
+                # 有状态但全部无效：不重新开始，按已失效处理。
+                _payload = _tampered_payload("试用状态无效或已被篡改，请联系供应商激活正式 License。")
+                _loaded = True
+                _tampered = True
+                _write_all(_payload)
+                return _payload
+            logger.warning("发现旧版试用状态，按首次安装重新开始 30 天试用")
 
         payload = _new_payload()
         _payload = payload

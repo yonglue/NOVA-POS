@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 import hashlib
+import os
+import shutil
 import subprocess
 import sys
 import platform
@@ -22,13 +24,31 @@ INVALID_VALUES = {
 class FingerprintError(RuntimeError):
     """指纹采集失败。"""
 
+def _powershell_exe() -> str:
+    """固定用 System32 下的 powershell.exe。
+
+    直接用 "powershell" 会走 PATH：GUI（用户登录）和服务（LocalSystem）
+    的 PATH 不同，采不到的源就不同，machine_id 跟着变，同一台机器会被
+    判成换了机器。所以这里必须写死绝对路径，拿不到才退回 PATH 查找。
+    """
+    if sys.platform == "win32":
+        system_root = os.environ.get("SystemRoot") or r"C:\Windows"
+        candidate = Path(system_root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+        if candidate.is_file():
+            return str(candidate)
+        found = shutil.which("powershell")
+        if found:
+            return found
+    return "powershell"
+
+
 def _run_ps(script: str, timeout: int = 10) -> str:
     if sys.platform != "win32":
         raise FingerprintError(f"当前平台不支持：{sys.platform}")
     full = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script
     try:
         out = subprocess.check_output(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", full],
+            [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", full],
             stderr=subprocess.STDOUT, timeout=timeout,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )

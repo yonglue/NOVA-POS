@@ -117,3 +117,60 @@ def test_license_state_starts_trial_without_license_file(tmp_path, monkeypatch):
     assert state["edition"] == "trial"
     assert state["trial"] is True
     assert license_state.is_read_only() is False
+
+
+def test_legacy_state_without_schema_restarts_trial(tmp_path, monkeypatch):
+    """4.5.x 签出的老状态（没有 schema 字段）不能把升级后的客户锁成只读。"""
+    _setup(tmp_path, monkeypatch)
+    legacy = {
+        "license_id": "legacy123",
+        "machine_id": "TESTMACHINE00001",
+        "fingerprint_sources": ["machine_guid"],
+        "customer": "Cliente Trial",
+        "issued_at": "2025-01-01T00:00:00Z",
+        "expires_at": "2025-01-31T00:00:00Z",
+        "edition": "trial",
+        "trial": True,
+        "trial_id": "legacy123",
+        "started_at": "2025-01-01T00:00:00Z",
+        "last_seen_at": "2025-01-01T00:00:00Z",
+        "consumed": False,
+    }
+    (tmp_path / ".license_trial").write_text(
+        json.dumps({"payload": legacy, "signature": "0" * 64}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    payload = trial.ensure_trial()
+
+    assert payload.get("tampered") is not True
+    assert trial.is_read_only() is False
+    assert trial.status()["days_left"] == 30
+
+
+def test_machine_id_drift_keeps_trial_alive(tmp_path, monkeypatch):
+    """同一台机器换运行环境（采集源变多/变少）不应被判成换了机器。"""
+    _setup(tmp_path, monkeypatch)
+    trial.ensure_trial()
+
+    doc = _read_state(tmp_path)
+    drifted = dict(doc["payload"])
+    drifted["machine_id"] = "DRIFTEDMACHINE01"
+    drifted["fingerprint_sources"] = ["machine_guid", "cpu"]
+    (tmp_path / ".license_trial").write_text(
+        json.dumps(
+            {"payload": drifted, "signature": trial._sign(drifted, "TESTMACHINE00001")},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "app.license.fingerprint.compute_machine_id",
+        lambda collectors=None: ("DRIFTEDMACHINE01", ["machine_guid", "cpu"]),
+    )
+    trial._reset_for_tests()
+
+    payload = trial.ensure_trial()
+
+    assert payload.get("tampered") is not True
+    assert trial.is_read_only() is False
