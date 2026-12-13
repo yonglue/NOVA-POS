@@ -143,6 +143,7 @@
 | `reports/PHASE53_SEED_MONEY_RULES_2026-12-12.md` | seed 脚本金额规则收敛报告 |
 | `reports/HANDOFF_2026-12-12.md` | 交接说明：仓库状态、验证命令、剩余人工项、已知债务与坑 |
 | `reports/PHASE54_DEGENERIC_PHASE_A_LABELS_2026-12-13.md` | 去汽配化 A 阶段：用户可见文案 |
+| `reports/PHASE55_DEGENERIC_PHASE_B_API_2026-12-13.md` | 去汽配化 B 阶段：API 兼容层（code/oem 双写） |
 | `samples/iva-2026-10-11/` | 独立演示库的 IVA/台账导出，不写入正式账套 |
 
 ## 归档（只读，不代表当前状态）

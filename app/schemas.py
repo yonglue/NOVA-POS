@@ -5,7 +5,7 @@
 
 from typing import List, Literal, Optional
 from datetime import date
-from pydantic import BaseModel, Field, condecimal
+from pydantic import AliasChoices, BaseModel, Field, condecimal
 from decimal import Decimal
 
 # 🌟 定义通用金额与汇率精度类型
@@ -50,7 +50,7 @@ class CreateStaffPayload(BaseModel):
 
 # ──────────────────────────── 报价 / 开单 ────────────────────────────
 class QuotationItemPayload(BaseModel):
-    oem: str
+    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
     name: str
     brand: str
     # 负数/零由路由返回 400（历史契约），这里只限制精度与上限。
@@ -116,7 +116,9 @@ class ClientPaymentPayload(BaseModel):
 
 # ──────────────────────────── 采购收货 ────────────────────────────
 class PurchaseItemPayload(BaseModel):
-    oem: str = Field(min_length=1, max_length=100)
+    oem: str = Field(
+        min_length=1, max_length=100, validation_alias=AliasChoices("oem", "code")
+    )
     name: str = Field(min_length=1, max_length=150)
     brand: Optional[str] = Field(default=None, max_length=50)
     # 数量必须为正数；是否允许小数由商品基础单位决定。
@@ -138,7 +140,9 @@ class CreatePurchaseOrderRequest(BaseModel):
 
 
 class ReceivePurchaseOrderItem(BaseModel):
-    oem: str = Field(min_length=1, max_length=100)
+    oem: str = Field(
+        min_length=1, max_length=100, validation_alias=AliasChoices("oem", "code")
+    )
     brand: Optional[str] = Field(default=None, max_length=50)
     quantity: PositiveQuantity = Field(le=1_000_000)
 
@@ -177,7 +181,7 @@ class SupplierPaymentPayload(BaseModel):
 
 # ──────────────────────────── POS 收银 ────────────────────────────
 class POSItemPayload(BaseModel):
-    oem: str
+    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
     name: str
     brand: Optional[str] = "GENERAL"
     quantity: PositiveQuantity  # 0 / 负数直接 422
@@ -415,7 +419,7 @@ class PartCreate(BaseModel):
     max_stock: QuantityType = Field(default=Decimal("9999"))
 
     """POST /api/parts/json 的入参。"""
-    oem: str
+    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
     name: str
     brand: str
     category: str
@@ -437,7 +441,7 @@ class PartUpdate(BaseModel):
     * cost_price：不传 = 保持原值（不是 0）
     * taller_price / mayorista_price：不传 = 保持原值
     """
-    oem: str
+    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
     name: str
     brand: str
     category: str

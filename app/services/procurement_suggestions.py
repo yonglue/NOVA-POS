@@ -35,6 +35,7 @@ def build_suggestions(products, threshold: int = 5) -> list[dict]:
         suggestions.append({
             "id": product.id,
             "oem": product.oem,
+            "code": product.oem,
             "name": product.name,
             "brand": product.brand,
             "category": product.category,
