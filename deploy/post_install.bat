@@ -204,7 +204,7 @@ if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
 if defined UPGRADE_MODE (
     REM Upgrade over an existing install: never force Setup again.
     del /q "%INSTALL_DIR%\instance\setup_required" 2>nul
-    >> "%LOG_FILE%" echo [INFO] upgrade detected (accounts=!ADMIN_COUNT!) - normal login, no Setup
+    >> "%LOG_FILE%" echo [INFO] upgrade detected accounts=!ADMIN_COUNT! - normal login, no Setup
 ) else if "!ADMIN_COUNT!"=="0" (
     type nul > "%INSTALL_DIR%\instance\setup_required"
     >> "%LOG_FILE%" echo [INFO] fresh install: setup_required marker written
