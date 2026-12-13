@@ -7,7 +7,7 @@ from typing import List, Optional
 import json
 
 from pydantic import NaiveDatetime, field_serializer
-from sqlalchemy import event, Index, Numeric, text, UniqueConstraint, DateTime
+from sqlalchemy import Column, DateTime, Index, Numeric, String, UniqueConstraint, event, text
 from sqlalchemy.orm import Session as SASession
 from sqlmodel import Field, Relationship, SQLModel, Column, Text
 
@@ -84,13 +84,14 @@ class InternalCodeCounter(SQLModel, table=True):
 
 class Product(SQLModel, table=True):
     __tablename__ = "products"
-    # 同一 OEM 允许存在多个品牌，但 (oem, brand) 必须唯一
+    # 同一商品编码允许存在多个品牌，但 (code, brand) 必须唯一。
+    # 物理列名为 code；Python 属性暂保留 oem 以免破坏既有调用与 API 契约。
     __table_args__ = (
-        Index("uq_product_oem_brand", "oem", "brand", unique=True),
+        Index("uq_product_code_brand", "code", "brand", unique=True),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    oem: str = Field(index=True)
+    oem: str = Field(sa_column=Column("code", String, index=True, nullable=False))
     # P2：内部编码与供应商 OEM 分离；OEM 继续做主业务键和外部对接。
     internal_code: Optional[str] = Field(
         default=None, max_length=64, index=True, unique=True

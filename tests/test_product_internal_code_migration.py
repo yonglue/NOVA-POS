@@ -5,9 +5,6 @@ import sys
 from pathlib import Path
 
 from sqlalchemy import create_engine, inspect
-from sqlmodel import Session
-
-from app.models import Product
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,18 +27,15 @@ def test_internal_code_counter_backfills_existing_products(tmp_path):
     # 先停在只有 internal_code 列、没有计数器的版本，插入一条老商品。
     up = _alembic(url, "upgrade", "a6b7c8d9e0f1")
     assert up.returncode == 0, up.stderr[-3000:]
+    # 该版本列名仍为 oem，不能用当前 ORM 模型插入（模型已映射到 code）。
     engine = create_engine(url)
-    with Session(engine) as session:
-        session.add(
-            Product(
-                oem="MIG-1",
-                name="Producto existente",
-                brand="GENERAL",
-                price=10.0,
-                cost_price=5.0,
-            )
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO products (oem, name, brand, category, stock, price, cost_price, "
+            "bin_location, image_url, cross_references, tax_rate, min_stock, max_stock, "
+            "taller_price, mayorista_price) VALUES ('MIG-1', 'Producto existente', "
+            "'GENERAL', 'General', 0, 10.0, 5.0, '', '', '', 0.16, 0, 9999, 0, 0)"
         )
-        session.commit()
     engine.dispose()
 
     up = _alembic(url, "upgrade", "head")
@@ -49,7 +43,7 @@ def test_internal_code_counter_backfills_existing_products(tmp_path):
     engine = create_engine(url)
     with engine.connect() as conn:
         code = conn.exec_driver_sql(
-            "SELECT internal_code FROM products WHERE oem = 'MIG-1'"
+            "SELECT internal_code FROM products WHERE code = 'MIG-1'"
         ).scalar_one()
         next_value = conn.exec_driver_sql(
             "SELECT next_value FROM internal_code_counter WHERE id = 1"
