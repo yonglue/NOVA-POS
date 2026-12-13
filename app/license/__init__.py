@@ -1,4 +1,4 @@
-"""TOS ERP License 授权子系统。
+"""NOVA POS License 授权子系统。
 
 设计要点：
 - 非打包环境（Mac 开发 / CI / pytest）静默跳过，不干扰 173+ 测试；
