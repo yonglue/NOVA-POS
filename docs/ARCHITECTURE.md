@@ -32,10 +32,10 @@ PostgreSQL 16（开发可用 SQLite；SQL 必须跨方言）/ Alembic
 
 ### 插件装配
 
-- 后端插件：`app/plugins/base.py` + `registry.py`；`app/plugins/__init__.py` 注册 `ProductsPlugin`（内部 code 为 `auto_parts`）和 `FmcgPlugin`。
+- 后端插件：`app/plugins/base.py` + `registry.py`；`app/plugins/__init__.py` 注册 `ProductsPlugin`（内部 code 为 `products`）和 `FmcgPlugin`。
 - `app/main.py::bootstrap()` 调用 `plugins.install_models()`，确保 FMCG 模型进入 `SQLModel.metadata`，Alembic autogenerate 不会误判。
 - `app/main.py` 末尾调用 `plugins.install_routes(app)`；当前两个插件的 `register_routes()` 都是空实现 / `pass`，实际路由仍由 `app/main.py` 直接 `include_router`。
-- 前端清单：`frontend/src/plugins/registry.js`。`core`、`auto_parts`（界面名“通用商品”）、`fmcg` 均 `enabled: true`；`auto_parts` 是历史内部 code，不代表产品绑定具体行业。
+- 前端清单：`frontend/src/plugins/registry.js`。`core`、`products`（界面名“通用商品”）、`fmcg` 均 `enabled: true`；插件 code 只作内部标识，不代表产品绑定具体行业。
 - 产品定位：行业通用零售 / 批发 ERP。界面、示例、导出模板不得出现限定行业的字眼；`Taller` 只作为历史客户类型兼容。
 
 ## 数据模型
@@ -61,7 +61,6 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 - `Product.taller_price`（四档价格中的 `mayor 2`）：客户类型 `Taller` 仍作为历史客户类型兼容，
   内部字段名不动，界面显示「Precio Mayorista 2」。
 - `InventoryTransaction.part_oem`：历史审计列，保留。
-- 插件 code `auto_parts`：内部标识，不面向用户，改名需处理持久化与前端 registry。
 - API 路径仍为 `/api/parts`：改名会破坏外部集成与 114 条只读守卫路由的兼容窗口，
   计划在下个主版本以 `/api/products` 别名 + 弃用期推进。
 

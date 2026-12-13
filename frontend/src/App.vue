@@ -265,7 +265,7 @@
             @update:dirty="partsIsDirty = $event"
             v-else-if="
               activeTab === 'parts' &&
-              isPluginEnabled('auto_parts') &&
+              isPluginEnabled('products') &&
               (hasPermission('parts:view') ||
                 hasPermission('transactions:history'))
             "

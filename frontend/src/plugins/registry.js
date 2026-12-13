@@ -16,8 +16,8 @@ export const PLUGINS = Object.freeze({
       "通用 POS/ERP 核心：汇率、双币、多通道支付、SENAT 小票、Cierre",
     enabled: true,
   },
-  auto_parts: {
-    code: "auto_parts",
+  products: {
+    code: "products",
     label: "通用商品",
     description: "Búsqueda cruzada de códigos, compatibilidad de productos y crédito de clientes",
     enabled: true,
@@ -90,7 +90,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     ],
   },
   {
-    plugin: "auto_parts",
+    plugin: "products",
     titleKey: "groupWarehouse",
     items: [
       {
@@ -170,7 +170,7 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
     componentKey: "MobileDashboardView",
   },
   {
-    plugin: "auto_parts",
+    plugin: "products",
     key: "products",
     labelKey: "products",
     iconName: "Package",

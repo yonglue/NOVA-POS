@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 
 class ProductsPlugin(BasePlugin):
-    code = "auto_parts"
+    code = "products"
     name = "汽配行业插件"
     permissions = [
         "parts:view",
