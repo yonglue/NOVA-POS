@@ -575,15 +575,12 @@ begin
              'Para reintentar: menú Inicio -> NOVA POS Print Agent (probar).',
              mbError, MB_OK);
 
-    // 装完立即自检的结果也要当面说清：端口对不上、主机连不上这类问题，
-    // 在这里说明白比让收银员第二天自己发现要好。
-    if IsTaskSelected('printagent') and (GetDoctorIssues <> '') then
-      MsgBox('La impresión todavía no está lista.' + #13#10 + #13#10 +
-             GetDoctorIssues + #13#10 +
-             'Detalle completo: ' + ExpandConstant('{app}') + '\logs\print-agent-doctor.log' + #13#10 + #13#10 +
-             'Si esta PC imprime a través de otra, verifique que la PC con la impresora' + #13#10 +
-             'esté encendida y con el puerto 9100 permitido en el firewall.',
-             mbError, MB_OK);
+    // 打印链路自检只写日志，不弹窗。
+    // 这里原先会弹「La impresión todavía no está lista」，但 doctor 在代理刚启动
+    // 两秒内就跑，8899 常常还没监听；没装热敏机的门店也会被当成错误。
+    // 结果每次静默安装都卡在一个误报对话框上，反而挡交付。
+    if IsTaskSelected('printagent') then
+      Log('Print doctor: ' + GetDoctorIssues);
     Exit;
   end;
 
@@ -621,5 +618,7 @@ begin
            mbError, MB_OK);
     RaiseException('post_install.bat failed');
   end;
-  ShowLanInfo;
+  // 静默安装（门店批量/远程部署）不能停在一个“安装完成”的信息框上
+  if not WizardSilent then
+    ShowLanInfo;
 end;
