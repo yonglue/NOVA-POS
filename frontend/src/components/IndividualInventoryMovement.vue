@@ -32,23 +32,31 @@
             @keydown="handleSearchKeydown"
           />
           <div
-            v-if="searchResults.length"
+            v-if="searchResults.length || searching || searchError || searchTouched"
             class="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-xl"
             style="top: 100%"
           >
-            <button
-              v-for="item in searchResults"
-              :key="item.id"
-              type="button"
-              class="flex w-full items-center justify-between border-b border-line px-3 py-2 text-left last:border-0 hover:bg-surface-raised"
-              @mousedown.prevent="selectPart(item)"
-            >
-              <span class="min-w-0">
-                <span class="block truncate text-xs font-bold text-primary">{{ item.name }}</span>
-                <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
-              </span>
-              <span class="shrink-0 font-mono text-[11px] text-muted">{{ $tv("Stock") }}: {{ formatQty(item.stock) }}</span>
-            </button>
+            <div v-if="searchResults.length" class="max-h-[320px] overflow-y-auto">
+              <button
+                v-for="item in searchResults"
+                :key="item.id"
+                type="button"
+                class="flex w-full items-center justify-between border-b border-line px-3 py-2 text-left last:border-0 hover:bg-surface-raised"
+                @mousedown.prevent="selectPart(item)"
+              >
+                <span class="min-w-0">
+                  <span class="block truncate text-xs font-bold text-primary">{{ item.name }}</span>
+                  <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
+                </span>
+                <span class="shrink-0 font-mono text-[11px] text-muted">{{ $tv("Stock") }}: {{ formatQty(item.stock) }}</span>
+              </button>
+            </div>
+            <p v-else-if="searching" class="px-3 py-3 text-xs text-muted">{{ $tv("Buscando...") }}</p>
+            <p v-else-if="searchError" class="px-3 py-3 text-xs text-danger">{{ $tv("No se pudo buscar. Intente de nuevo.") }}</p>
+            <p v-else class="px-3 py-3 text-xs text-muted">{{ $tv("Sin resultados") }}</p>
+            <p v-if="searchResults.length" class="border-t border-line px-3 py-1.5 text-[10px] text-muted">
+              {{ $tv("Mostrando") }} {{ searchResults.length }} / {{ searchTotal }} {{ $tv("resultados") }}
+            </p>
           </div>
           <p v-if="selected" class="mt-1 text-[11px] text-muted">
             <span class="font-mono font-bold text-secondary">{{ selected.oem }}</span>
@@ -135,6 +143,10 @@ const quantity = ref(1);
 const unitPrice = ref(0);
 const counterparty = ref("");
 const searchResults = ref([]);
+const searching = ref(false);
+const searchError = ref(false);
+const searchTouched = ref(false);
+const searchTotal = ref(0);
 const isSubmitting = ref(false);
 const searchRef = ref(null);
 let searchTimer;
@@ -175,18 +187,30 @@ const canSubmit = computed(
 const handleSearch = () => {
   selected.value = null;
   searchResults.value = [];
+  searchError.value = false;
+  searchTouched.value = true;
+  searchTotal.value = 0;
   const q = query.value.trim();
-  if (!q) return;
   clearTimeout(searchTimer);
+  if (!q) {
+    searching.value = false;
+    return;
+  }
+  searching.value = true;
   searchTimer = setTimeout(async () => {
     try {
       const res = await apiFetch(`/api/products/search?q=${encodeURIComponent(q)}`);
-      if (res.ok) {
-        const data = await res.json();
-        searchResults.value = (Array.isArray(data) ? data : []).slice(0, 6);
-      }
+      if (!res.ok) throw new Error(await readApiError(res));
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : [];
+      searchTotal.value = list.length;
+      searchResults.value = list.slice(0, 12);
     } catch (e) {
       console.error(e);
+      searchResults.value = [];
+      searchError.value = true;
+    } finally {
+      searching.value = false;
     }
   }, 250);
 };
@@ -204,6 +228,10 @@ const selectPart = (part) => {
   selected.value = part;
   query.value = `${part.oem} · ${part.name}`;
   searchResults.value = [];
+  searching.value = false;
+  searchError.value = false;
+  searchTouched.value = false;
+  searchTotal.value = 0;
   unitPrice.value = Number(part.cost_price) || 0;
   quantity.value = 1;
   nextTick(() => searchRef.value?.focus());
@@ -216,6 +244,10 @@ const reset = () => {
   unitPrice.value = 0;
   counterparty.value = "";
   searchResults.value = [];
+  searching.value = false;
+  searchError.value = false;
+  searchTouched.value = false;
+  searchTotal.value = 0;
   submissionId = "";
   nextTick(() => searchRef.value?.focus());
 };
@@ -265,6 +297,7 @@ const submit = async () => {
         : `${localize("Registro guardado")} · ${localize("Stock")}: ${formatQty(stockAfter)}`;
     showToast(okText, "success");
     reset();
+    window.dispatchEvent(new Event("erp:inventory-changed"));
     emit("submitted", { oem: payloadOem, direction: direction.value });
   } catch (e) {
     console.error(e);
