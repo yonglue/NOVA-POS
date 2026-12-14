@@ -600,7 +600,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
       data-testid="pos-checkout-error"
       role="alert"
       aria-live="polite"
-      class="shrink-0 border-t border-danger/30 bg-danger/10 px-6 py-2.5 text-xs font-bold leading-snug text-danger"
+      class="shrink-0 whitespace-pre-line border-t border-danger/30 bg-danger/10 px-6 py-2.5 text-xs font-bold leading-snug text-danger"
     >
       {{ checkoutError }}
     </div>

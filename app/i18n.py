@@ -101,9 +101,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Quantity of product {oem} must be greater than 0',
     },
     'INSUFFICIENT_STOCK': {
-        "es": 'Stock insuficiente de {part_name} (actual: {available})',
-        "zh": '{part_name} 库存不足（现有: {available}）',
-        "en": 'Insufficient stock for {part_name} (current: {available})',
+        "es": 'Stock insuficiente: {part_name} · disponible {available}',
+        "zh": '库存不足：{part_name} · 可用 {available}',
+        "en": 'Insufficient stock: {part_name} · available {available}',
     },
     'ITEM_PRICE_POSITIVE': {
         "es": 'El precio del producto {oem} debe ser mayor que 0',
@@ -346,9 +346,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Code [{oem}] has multiple brands, cannot determine which row to rollback; split product file',
     },
     'TX_ROLLBACK_INSUFFICIENT_STOCK': {
-        "es": 'No se puede eliminar esta entrada: stock actual ${stock}, movimiento ${qty}. El stock quedaría negativo.',
-        "zh": '无法删除该入库流水：当前库存 ${stock}，流水数量 ${qty}，删除后库存会变负。',
-        "en": 'Cannot delete this inbound movement: current stock ${stock}, movement ${qty}; stock would go negative.',
+        "es": 'No se puede eliminar esta entrada: stock actual {stock}, movimiento {qty}. El stock quedaría negativo.',
+        "zh": '无法删除该入库流水：当前库存 {stock}，流水数量 {qty}，删除后库存会变成负数。',
+        "en": 'Cannot delete this inbound movement: current stock {stock}, movement {qty}; stock would go negative.',
     },
     'SUPPLIER_NAME_EXISTS': {
         "es": 'El nombre del proveedor ya existe',
@@ -481,14 +481,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Quotation not found',
     },
     'QUOTE_QTY_POSITIVE': {
-        "es": '❌ Operación inválida: la cantidad de {oem} debe ser mayor que 0',
-        "zh": '❌ 操作无效: {oem} 的数量必须大于 0',
-        "en": '❌ Invalid operation: quantity of {oem} must be greater than 0',
-    },
-    'QUOTE_CREDIT_LIMIT_EXCEEDED': {
-        "es": '⚠️ ¡Alerta de límite de crédito! Deuda actual ${debt}, cargo actual ${total}, total ${projected} excede el límite (${limit}), fiado rechazado',
-        "zh": '⚠️ 信用额度告警！当前欠款 ${debt}，本次 ${total}，合计 ${projected} 超出上限（${limit}），挂账被拒',
-        "en": '⚠️ Credit limit alert! Current debt ${debt}, this charge ${total}, total ${projected} exceeds limit (${limit}), credit sale rejected',
+        "es": 'Operación inválida: la cantidad de {oem} debe ser mayor que 0',
+        "zh": '操作无效：{oem} 的数量必须大于 0',
+        "en": 'Invalid operation: quantity of {oem} must be greater than 0',
     },
     'QUOTE_CREDIT_CONFLICT': {
         "es": 'Límite de crédito excedido, conflicto de concurrencia',
@@ -716,9 +711,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Mayor credit requires payment terms for the client: {client_name}',
     },
     'POS_CREDIT_LIMIT_EXCEEDED': {
-        "es": 'Se excedió el límite de crédito: deuda actual ${debt:.2f}, este pedido ${total_usd:.2f}, límite ${credit_limit:.2f}',
-        "zh": '超出客户信用额度：当前欠款 ${debt:.2f}，本次 ${total_usd:.2f}，上限 ${credit_limit:.2f}',
-        "en": 'Exceeded credit limit: current debt ${debt:.2f}, this order ${total_usd:.2f}, limit ${credit_limit:.2f}',
+        "es": 'Límite de crédito excedido\nDeuda actual ${debt:.2f} · Este pedido ${total_usd:.2f} · Límite ${credit_limit:.2f}',
+        "zh": '超出客户信用额度\n当前欠款 ${debt:.2f} · 本次 ${total_usd:.2f} · 上限 ${credit_limit:.2f}',
+        "en": 'Credit limit exceeded\nCurrent debt ${debt:.2f} · This order ${total_usd:.2f} · Limit ${credit_limit:.2f}',
     },
     'DEVICE_NOT_BOUND': {
         "es": 'Este equipo aún no tiene una caja asignada. Elija el número de caja para empezar.',
