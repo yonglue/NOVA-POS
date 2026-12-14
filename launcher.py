@@ -502,6 +502,40 @@ def main():
         except Exception as exc:
             logger.warning("桌面锁定脚本注入失败: %s", exc)
 
+    def _hide_window_border(*_args):
+        """关掉 DWM 给无边框窗口画的那一圈 1px 边框。
+
+        Windows 10/11 即使 FormBorderStyle=None，DWM 仍会在客户区外描一条
+        1px 的边框（浅色主题下就是白线），登录窗小、底色浅，看起来像
+        "卡片外面又套了一个框"。pywebview 只在全屏时关它，这里提前关掉。
+        DWMWA_BORDER_COLOR (34) = DWMWA_COLOR_NONE (0xFFFFFFFE)。
+        """
+        if os.name != "nt":
+            return
+        win = _holders.get("window")
+        native = getattr(win, "native", None) if win is not None else None
+        if native is None:
+            return
+
+        def _apply():
+            try:
+                import ctypes
+
+                hwnd = native.FindForm().Handle.ToInt32()
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, 34, ctypes.byref(ctypes.c_uint32(0xFFFFFFFE)), 4
+                )
+                logger.info("已隐藏登录窗边框")
+            except Exception as exc:  # 老系统不支持这个属性，忽略即可
+                logger.debug("隐藏窗口边框失败: %s", exc)
+
+        try:
+            from System import Action
+
+            native.Invoke(Action(_apply))
+        except Exception:
+            _apply()
+
     def _boot():
         # 如果端口已经有后台服务在跑（比如安装器注册的 Windows 服务），直接跳过启动
         started_local = False
@@ -549,6 +583,7 @@ def main():
         _holders["window"] = window
         if splash is not None:
             window.events.loaded += _on_main_loaded
+        window.events.loaded += _hide_window_border
         if lock_js:
             window.events.loaded += _apply_lock
 

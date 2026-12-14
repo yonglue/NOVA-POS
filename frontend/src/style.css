@@ -140,6 +140,14 @@
     --foreground: #f1f5f9;
   }
 
+  /* 桌面壳（pywebview）里 100dvh 偶尔算不准，根元素补满高度，
+     否则登录页下面会露出一块窗口底色，看着像"卡片外面还有个框"。 */
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
   html {
     background-color: var(--background);
   }

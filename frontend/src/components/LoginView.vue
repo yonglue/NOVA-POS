@@ -1,6 +1,6 @@
 <template>
   <div
-    class="min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto flex items-start md:items-center justify-center bg-[#F7F9FC] p-4 py-8 md:py-4"
+    class="min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto flex items-start justify-center bg-[#F7F9FC] p-4 py-8 md:py-4"
   >
     <!-- 无边框窗口的拖动把手：只在登录页存在，进系统后自动消失 -->
     <div
@@ -8,7 +8,9 @@
       data-testid="login-drag-bar"
       @mousedown="startWindowDrag"
     ></div>
-    <div class="w-full max-w-[420px] z-10 relative">
+    <!-- my-auto：空间够时上下居中（桌面 520 宽的登录窗），空间不够时
+         自动边距归零、从顶部开始并可滚动，键盘弹起不会把卡片顶出视野。 -->
+    <div class="w-full max-w-[420px] z-10 relative my-auto">
       <div
         class="w-full bg-surface border border-[#EAECF0] rounded-2xl px-7 py-9 sm:px-9 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_18px_40px_-18px_rgba(16,24,40,0.18)]"
       >
