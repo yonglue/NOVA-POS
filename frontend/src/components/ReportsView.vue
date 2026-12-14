@@ -664,6 +664,19 @@ const reportTabItems = computed(() =>
 );
 
 const currentSection = ref("summary");
+// 每个分节对应的权限（cartera 下分 clients / suppliers 两个后端分节）
+const SECTION_TAB_KEY = {
+  summary: "summary",
+  sales: "sales",
+  purchases: "purchases",
+  clients: "cartera",
+  suppliers: "cartera",
+};
+const canViewSection = (section) => {
+  const tabKey = SECTION_TAB_KEY[section];
+  const tab = TABS.find((item) => item.key === tabKey);
+  return Boolean(tab) && tab.perms.some((permission) => hasPermission(permission));
+};
 const currentReport = ref("");
 const currentMode = ref("");
 const dataSection = computed(() => {
@@ -1077,6 +1090,12 @@ let filterSeq = 0;
 async function loadFilters() {
   const section = dataSection.value;
   if (!section) return;
+  // 无该分节权限时不要发请求：后端 403 会触发全局“权限不足”提示
+  if (!canViewSection(section)) {
+    filterDefs.value = [];
+    activeFilters.value = {};
+    return;
+  }
   const seq = ++filterSeq;
   try {
     const params = new URLSearchParams({ lang: lang.value });
@@ -1126,6 +1145,12 @@ async function loadReport(resetPage = false) {
   if (resetPage) page.value = 1;
   const section = dataSection.value;
   if (!section) return;
+  if (!canViewSection(section)) {
+    data.value = { columns: [], rows: [], totals: {}, summary: {}, top_products: [], kpis: [], report: "", mode: "", total: 0, scope_note: "" };
+    isLoading.value = false;
+    hasLoaded.value = true;
+    return;
+  }
   const seq = ++requestSeq;
   isLoading.value = true;
   loadError.value = "";
