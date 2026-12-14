@@ -373,13 +373,24 @@ export const apiFetch = async (url, options = {}) => {
   }
 
   // 登录/重置接口的 401 属于“凭证错误”，不能影响现有登录态
-  // 403 权限不足：广播全局事件，由 App.vue 统一弹窗
+  // 403：权限不足才弹“权限不足”。设备未绑定（DEVICE_*）由 DeviceSetupGate 接管，
+  // 这里再弹一条红色提示只会把“去分配收银台”淹没掉。
   if (response.status === 403) {
-    window.dispatchEvent(
-      new CustomEvent("auth:forbidden", {
-        detail: { url, message: t("common_ext.permissionDenied") },
-      }),
-    );
+    let deviceCode = "";
+    try {
+      const detail = (await response.clone().json())?.detail;
+      const code = typeof detail === "object" ? detail?.code : "";
+      if (typeof code === "string" && code.startsWith("DEVICE_")) deviceCode = code;
+    } catch (_) {
+      // 非 JSON 响应按普通 403 处理
+    }
+    if (!deviceCode) {
+      window.dispatchEvent(
+        new CustomEvent("auth:forbidden", {
+          detail: { url, message: t("common_ext.permissionDenied") },
+        }),
+      );
+    }
   }
 
   // License 到期：后端统一返回 423。广播给全局 License 状态条处理。
