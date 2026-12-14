@@ -2101,9 +2101,9 @@ const testPrint = async () => {
   try {
     await printReceipt({
       company_name: "",
-      rif: "J-00000000-0",
+      rif: "",
       address: "Prueba de impresión",
-      phone: "000-0000000",
+      phone: "",
       order_no: "TEST-001",
       date: new Date().toLocaleString("es-VE"),
       client_name: "Consumidor final",

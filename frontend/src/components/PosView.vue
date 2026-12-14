@@ -842,8 +842,8 @@ const totalTaxUsd = computed(() =>
 );
 const systemConfig = ref({
   company_name: "",
-  rif: "J-00000000-0",
-  address: "Valencia, Carabobo",
+  rif: "",
+  address: "",
 });
 
 const igtfAmountUsd = ref(0);

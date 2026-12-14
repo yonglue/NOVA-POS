@@ -110,8 +110,8 @@ def generate_client_statement(
         with Session(engine) as _s:
             settings = _s.get(SystemSettings, 1)
     
-    company_name = settings.company_name if settings else "MI EMPRESA C.A"
-    company_rif = _clean(settings.rif) if settings else "J-00000000-0"
+    company_name = settings.company_name if settings else ""
+    company_rif = _clean(settings.rif) if settings else ""
     company_address = _clean(settings.address) if settings else "Valera, Estado Trujillo"
     company_phone = _clean(settings.phone) if settings else "+58 271-0000000"
     
