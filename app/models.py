@@ -82,6 +82,15 @@ class InternalCodeCounter(SQLModel, table=True):
     next_value: int = Field(default=1, ge=0)
 
 
+class OrderNumberCounter(SQLModel, table=True):
+    """订单号分前缀计数器（D=Detal / M=Mayor），递增不回收。"""
+
+    __tablename__ = "order_number_counter"
+
+    prefix: str = Field(primary_key=True, max_length=4)
+    next_value: int = Field(default=1, ge=0)
+
+
 class Product(SQLModel, table=True):
     __tablename__ = "products"
     # 同一商品编码允许存在多个品牌，但 (code, brand) 必须唯一。

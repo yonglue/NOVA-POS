@@ -217,6 +217,7 @@ def create_pos_order(
         # 关账会先把班次置 CLOSING；这里复检一次，别把单挂到已关的班次上。
         shift = shifts.current_shift_for_sale(session, actor.username)
         order_no = make_order_no(
+            session,
             sale_mode,
             payload.sales_channel,
             payload.document_kind == DOCUMENT_KIND_FISCAL,
