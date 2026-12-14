@@ -152,6 +152,7 @@ class _NumberedCanvas(_canvas.Canvas):
         footer_band: Optional[tuple] = None,
         footer_totals: Optional[Sequence[tuple]] = None,
         footer_payments: Optional[Sequence[tuple]] = None,
+        footer_summary_every_page: bool = False,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
@@ -160,6 +161,7 @@ class _NumberedCanvas(_canvas.Canvas):
         self._footer_band = footer_band
         self._footer_totals = footer_totals
         self._footer_payments = footer_payments
+        self._footer_summary_every_page = footer_summary_every_page
         self._pages = []
 
     def showPage(self):
@@ -171,7 +173,9 @@ class _NumberedCanvas(_canvas.Canvas):
         for index, state in enumerate(self._pages, start=1):
             self.__dict__.update(state)
             self._draw_footer(total)
-            if (self._footer_band or self._footer_totals) and index == total:
+            if (self._footer_band or self._footer_totals) and (
+                self._footer_summary_every_page or index == total
+            ):
                 self._draw_footer_summary()
             super().showPage()
         super().save()
@@ -223,7 +227,8 @@ class _NumberedCanvas(_canvas.Canvas):
             self.line(MARGIN, y0, PAGE_W - MARGIN, y0)
             self.setFillColor(MUTED)
             self.setFont(f"{FONT_FAMILY}-Bold", 9)
-            self.drawString(MARGIN + inset, y0 + 13 * mm, left[0])
+            if left[0]:
+                self.drawString(MARGIN + inset, y0 + 13 * mm, left[0])
             self.drawRightString(PAGE_W - MARGIN - inset, y0 + 13 * mm, right[0])
             self.setFillColor(INK)
             self.setFont(f"{FONT_FAMILY}-Bold", 15)
@@ -275,10 +280,17 @@ def _p(text, style) -> Paragraph:
     return Paragraph(text, style)
 
 
-def _header_block(title, doc_no, meta_lines, company, st):
+def _header_block(title, doc_no, meta_lines, company, st, title_color=None):
     """左公司抬头 / 右单据类型+编号，页眉之外的第二层信息。"""
     left = [_p(esc(company.get("name") or ""), st["company"])]
-    right = [_p(esc(title), st["doc_title"]), _p(esc(doc_no), st["doc_meta"])]
+    title_style = st["doc_title"]
+    if title_color:
+        title_style = ParagraphStyle(
+            "DocTitleColored",
+            parent=st["doc_title"],
+            textColor=colors.HexColor(title_color),
+        )
+    right = [_p(esc(title), title_style), _p(esc(doc_no), st["doc_meta"])]
     for line in meta_lines:
         right.append(_p(esc(line), st["doc_meta"]))
     table = Table([[left, right]], colWidths=[CONTENT_W * 0.55, CONTENT_W * 0.45])
@@ -468,8 +480,10 @@ def build_a4_document(
     footer_note: str = "",
     show_page_numbers: bool = True,
     pin_currency_totals: bool = False,
+    pin_totals_every_page: bool = False,
     pinned_payments: Optional[Sequence[tuple]] = None,
     rows_per_page: int = 0,
+    title_color: Optional[str] = None,
 ) -> None:
     st = _styles()
     page_size = rows_per_page if rows_per_page and rows_per_page > 0 else max(1, len(rows))
@@ -479,13 +493,13 @@ def build_a4_document(
     for page_index, chunk in enumerate(chunks):
         if page_index == 0:
             story += [
-                _header_block(title, doc_no, meta_lines, company, st),
+                _header_block(title, doc_no, meta_lines, company, st, title_color=title_color),
                 Spacer(1, 5),
                 _parties(left_title, left_lines, right_title, right_lines, st),
                 Spacer(1, 5),
             ]
         else:
-            if pin_currency_totals and page_index == len(chunks) - 1:
+            if pin_currency_totals and not pin_totals_every_page and page_index == len(chunks) - 1:
                 story.append(NextPageTemplate("last"))
             story.append(PageBreak())
         story.append(_items_table(columns, chunk, st))
@@ -527,7 +541,7 @@ def build_a4_document(
     last_frame = Frame(MARGIN, last_bottom, CONTENT_W, PAGE_H - MARGIN - last_bottom, id="last")
     if pin_currency_totals:
         templates = [PageTemplate(id="last", frames=[last_frame])]
-        if len(chunks) > 1:
+        if not pin_totals_every_page and len(chunks) > 1:
             templates.insert(0, PageTemplate(id="full", frames=[full_frame]))
     else:
         templates = [PageTemplate(id="a4", frames=[full_frame])]
@@ -541,6 +555,7 @@ def build_a4_document(
             footer_band=currency_totals if pin_currency_totals and currency_totals else None,
             footer_totals=totals if pin_currency_totals else None,
             footer_payments=pinned or None,
+            footer_summary_every_page=pin_totals_every_page,
             **kw,
         ),
     )
@@ -730,15 +745,17 @@ def build_order_pdf(
         rows=_item_rows(items),
         totals=totals,
         currency_totals=(
-            ("TOTAL USD:", money(total_usd)),
+            ("", f"{total_usd:,.2f}"),
             ("TOTAL BS:", money(total_bs, "Bs.")),
         ),
         notes=None,
         footer_note="",
         show_page_numbers=False,
         pin_currency_totals=True,
+        pin_totals_every_page=True,
         pinned_payments=payments or None,
         rows_per_page=12,
+        title_color="#c00000",
     )
 
 
