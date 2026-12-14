@@ -644,8 +644,9 @@ def build_order_pdf(
     total_usd = float(getattr(order, "total_usd", 0) or 0)
     total_bs = float(getattr(order, "total_bs", 0) or 0)
     payment_status = str(getattr(order, "payment_status", "") or "").upper()
-    # 赊账/未结清走送货签收单；POS 现结走销售凭证。版式相同，只切标题。
-    doc_title = "NOTA DE ENTREGA" if payment_status in {"UNPAID", "PARTIAL"} else "COMPROBANTE DE VENTA"
+    # 赊账/未结清走「FORMA LIBRE」（委内瑞拉对非税控自由格式单据的叫法，
+    # 客户也按这个名字认单）；POS 现结仍叫销售凭证。
+    doc_title = "FORMA LIBRE" if payment_status in {"UNPAID", "PARTIAL"} else "COMPROBANTE DE VENTA"
 
     client_lines = [
         f"Código: {getattr(client_obj, 'client_code', '') or '-'}",

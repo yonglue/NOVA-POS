@@ -25,6 +25,7 @@ const emit = defineEmits(["update:visible", "select", "clear", "create", "edit"]
 const query = ref("");
 const selectedIndex = ref(0);
 const inputRef = ref(null);
+const listRef = ref(null);
 const remoteResults = ref([]);
 let remoteSearchTimer = null;
 let remoteSearchSeq = 0;
@@ -128,6 +129,30 @@ const handleKeydown = (e) => {
   }
 };
 
+/**
+ * 键盘上下移动时，高亮行必须跟着滚进可视区。
+ * 以前只改 selectedIndex，列表不动，看起来就像「方向键没反应」。
+ */
+const scrollSelectedIntoView = () => {
+  const container = listRef.value;
+  if (!container) return;
+  const row = container.querySelector(`[data-client-index="${selectedIndex.value}"]`);
+  if (!row) return;
+  row.scrollIntoView({ block: "nearest" });
+};
+
+watch(selectedIndex, () => {
+  nextTick(scrollSelectedIntoView);
+});
+
+watch(
+  () => filteredClients.value.length,
+  () => {
+    if (selectedIndex.value >= filteredClients.value.length) selectedIndex.value = 0;
+    nextTick(scrollSelectedIntoView);
+  },
+);
+
 watch(query, (value) => {
   selectedIndex.value = 0;
   if (!props.searchClients) return;
@@ -214,11 +239,12 @@ watch(query, (value) => {
         </div>
       </div>
 
-      <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
+      <div ref="listRef" class="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
         <div
           v-for="(c, idx) in filteredClients"
           :key="c.id"
           :data-testid="'pos-client-item-' + c.id"
+          :data-client-index="idx"
           :class="[
             selectedIndex === idx
               ? 'border-accent bg-accent/5 ring-2 ring-accent/20'

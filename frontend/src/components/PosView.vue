@@ -250,6 +250,7 @@
       :visible="quotationHistoryModalVisible"
       @close="quotationHistoryModalVisible = false"
       @print="printA4Pdf"
+      @preview="previewA4Pdf"
     />
 
     <!-- 挂单池 -->
@@ -3305,6 +3306,9 @@ const handleGlobalKeydown = (e) => {
 
   // 新增：处理收银台各类弹窗的 ESC 关闭逻辑
   if (e.key === "Escape") {
+    // 有弹窗/遮罩层时，ESC 只归最上层弹窗（Reka 的 DismissableLayer）处理。
+    // 这里若再跑一遍关闭链，就会把「小票预览」下面的 Historial 一起关掉。
+    if (modalOpenAtEsc || anyOverlayOpen()) return;
     let handled = false;
     if (shiftReportModalVisible.value) {
       shiftReportModalVisible.value = false;

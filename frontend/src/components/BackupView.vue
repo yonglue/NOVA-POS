@@ -1040,8 +1040,14 @@
               <p class="text-xs text-muted mt-1">{{ $tv("Envía un ticket de prueba a la impresora") }}</p>
             </div>
             <AppButton variant="primary" size="md" block :loading="isTestingPrint" @click="testPrint">
-              {{ isTestingPrint ? $tv('Imprimiendo...') : $tv('Test de Impresión') }}
+              {{ isTestingPrint ? $tv('Imprimiendo...') : $tv('Test de Impresión (80mm)') }}
             </AppButton>
+            <AppButton variant="secondary" size="md" block :loading="isTestingA4" @click="testPrintA4">
+              {{ isTestingA4 ? $tv('Imprimiendo...') : $tv('Test de Impresión A4') }}
+            </AppButton>
+            <p class="text-[11px] leading-relaxed text-muted">
+              {{ $tv("El test A4 usa la misma plantilla que las facturas: revise que el pie y los totales salgan completos.") }}
+            </p>
           </div>
         </div>
 
@@ -1331,7 +1337,8 @@ import { useNotifications } from "../composables/useNotifications";
 import { backupApi } from "../api/backup";
 import { fiscalTerminalsApi } from "../api/fiscalTerminals";
 import { settingsApi, systemApi } from "../api/system";
-import { apiUrl, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
+import { apiUrl, apiFetch, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
+import { presentPdf } from "../utils/print/pdf";
 import { apiDownload } from "../utils/download";
 import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
@@ -1368,6 +1375,7 @@ const {
   pdfPrinterName,
   refreshStatus,
   printReceipt,
+  printPdfBlob,
 } = usePrintAgent();
 const printerBadge = computed(() => {
   if (!printAgentConnected.value) return "OFFLINE";
@@ -1486,6 +1494,7 @@ const lanInfo = ref({ ip: "", port: 8000, url: "" });
 const isCheckingUpdates = ref(false);
 const isCheckingPrinter = ref(false);
 const isTestingPrint = ref(false);
+const isTestingA4 = ref(false);
 
 // Terminal fiscal
 const fiscalPorts = ref([]);
@@ -2124,6 +2133,32 @@ const testPrint = async () => {
   } catch (e) {
     showToast(e?.message || localize("No se pudo imprimir el ticket de prueba"), "error");
   } finally { isTestingPrint.value = false; }
+};
+
+/**
+ * A4 测试：后端用真实订单模板生成样张，前端走和订单相同的代理打印。
+ * 只测 80mm 会漏掉纸型/页底安全区/合计色带这些只有 A4 才暴露的问题。
+ */
+const testPrintA4 = async () => {
+  isTestingA4.value = true;
+  try {
+    const res = await apiFetch("/api/system/print-test-a4");
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    if (pdfPrinterReady.value) {
+      await printPdfBlob(blob, "prueba_a4.pdf");
+      showToast(localize("Prueba A4 enviada"), "success");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    presentPdf(url, { filename: "prueba_a4.pdf" });
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    showToast(localize("No hay cola A4 configurada: se abrió la vista previa"), "error");
+  } catch (e) {
+    showToast(e?.message || localize("No se pudo imprimir la prueba A4"), "error");
+  } finally {
+    isTestingA4.value = false;
+  }
 };
 
 // Sistema

@@ -130,6 +130,39 @@ def _resolve_unit_labels(session: Session, part, unit_code):
     return base_label, base_label, False, Decimal("1")
 
 
+def _quotation_pdf_items(session: Session, items_data) -> list[_PdfItemAdapter]:
+    """报价单 JSON 行 → PDF 行，补齐单位名（和订单共用一套规则）。"""
+    oems = {str(d.get("oem") or "") for d in items_data if d.get("oem")}
+    parts_by_oem = {}
+    if oems:
+        for part in session.exec(select(Product).where(Product.oem.in_(oems))).all():
+            parts_by_oem.setdefault(part.oem, part)
+    items = []
+    for d in items_data:
+        part = parts_by_oem.get(str(d.get("oem") or ""))
+        unit_label, base_label, is_pkg, per_pack = _resolve_unit_labels(
+            session, part, d.get("unit_code")
+        )
+        qty = Decimal(str(d.get("quantity") or 0))
+        base_qty = d.get("base_quantity") or 0
+        if not base_qty:
+            base_qty = qty * per_pack if is_pkg else qty
+        items.append(
+            _PdfItemAdapter(
+                d.get("oem", ""),
+                d.get("name", ""),
+                d.get("quantity", 1),
+                d.get("price", 0.0),
+                unit_code=d.get("unit_code"),
+                base_quantity=base_qty,
+                unit_label=unit_label,
+                base_unit_label=base_label,
+                is_packaging=is_pkg,
+            )
+        )
+    return items
+
+
 def _order_pdf_items(session: Session, order: Order) -> list[_PdfItemAdapter]:
     """订单行 → PDF 行，补齐单位名与折算后的主单位数量。"""
     part_ids = {i.part_id for i in order.items if i.part_id}
@@ -403,27 +436,12 @@ def download_existing_pdf(
         raise HTTPException(status_code=400, detail=t("QUOTE_INVALID_NO"))
 
     if target_no:
-        class PdfItemAdapter:
-            def __init__(self, oem, name, quantity, price):
-                self.oem = oem
-                self.name = name
-                self.quantity = quantity
-                self.price = price
-                self.brand = ""
-
         record = session.exec(select(QuotationRecord).where(QuotationRecord.quotation_no == target_no)).first()
         if record:
             _assert_quotation_access(record, actor)
             pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{target_no}.pdf")
             items_data = json.loads(record.items_json)
-            items = [
-                PdfItemAdapter(
-                    oem=i.get("oem", ""),
-                    name=i.get("name", ""),
-                    quantity=i.get("quantity", 1),
-                    price=i.get("price", 0.0)
-                ) for i in items_data
-            ]
+            items = _quotation_pdf_items(session, items_data)
             client_obj = session.exec(select(Client).where(Client.name == record.client_name)).first()
 
             build_quotation_pdf(
@@ -448,14 +466,7 @@ def download_existing_pdf(
         if order:
             _assert_order_access(order, actor)
             pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{target_no}.pdf")
-            items = [
-                PdfItemAdapter(
-                    oem=i.oem,
-                    name=i.name,
-                    quantity=i.quantity,
-                    price=i.price_usd
-                ) for i in order.items
-            ]
+            items = _order_pdf_items(session, order)
             client_obj = session.exec(select(Client).where(Client.name == order.client_name)).first()
             
             build_quotation_pdf(
@@ -522,34 +533,7 @@ def download_a4_pdf(
         if record:
             _assert_quotation_access(record, actor)
             items_data = json.loads(record.items_json or "[]")
-            oems = {str(d.get("oem") or "") for d in items_data if d.get("oem")}
-            parts_by_oem = {}
-            if oems:
-                for part in session.exec(select(Product).where(Product.oem.in_(oems))).all():
-                    parts_by_oem.setdefault(part.oem, part)
-            items = []
-            for d in items_data:
-                part = parts_by_oem.get(str(d.get("oem") or ""))
-                unit_label, base_label, is_pkg, per_pack = _resolve_unit_labels(
-                    session, part, d.get("unit_code")
-                )
-                qty = Decimal(str(d.get("quantity") or 0))
-                base_qty = d.get("base_quantity") or 0
-                if not base_qty:
-                    base_qty = qty * per_pack if is_pkg else qty
-                items.append(
-                    _PdfItemAdapter(
-                        d.get("oem", ""),
-                        d.get("name", ""),
-                        d.get("quantity", 1),
-                        d.get("price", 0.0),
-                        unit_code=d.get("unit_code"),
-                        base_quantity=base_qty,
-                        unit_label=unit_label,
-                        base_unit_label=base_label,
-                        is_packaging=is_pkg,
-                    )
-                )
+            items = _quotation_pdf_items(session, items_data)
             client_obj = session.exec(
                 select(Client).where(Client.name == record.client_name)
             ).first()

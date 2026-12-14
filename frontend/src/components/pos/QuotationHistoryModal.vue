@@ -137,12 +137,23 @@
 
             <div class="flex items-center gap-2">
               <AppButton
+                variant="ghost"
+                size="sm"
+                :icon="Eye"
+                :tooltip="$tv('Ver A4')"
+                :disabled="loading"
+                data-testid="pos-quotation-preview-btn"
+                @click.stop="$emit('preview', q)"
+              >
+                {{ $tv("Ver") }}
+              </AppButton>
+              <AppButton
                 variant="secondary"
                 size="sm"
                 :icon="FileText"
-                :tooltip="$tv('Ver e imprimir A4')"
+                :tooltip="$tv('Imprimir A4')"
                 :disabled="loading"
-                data-testid="pos-quotation-preview-btn"
+                data-testid="pos-quotation-print-btn"
                 @click.stop="$emit('print', q)"
               >
                 A4
@@ -173,6 +184,7 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import {
+  Eye,
   FileText,
   RefreshCw,
   Search,
@@ -190,7 +202,7 @@ const props = defineProps({
   visible: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["close", "print"]);
+const emit = defineEmits(["close", "print", "preview"]);
 
 const quotations = ref([]);
 const loading = ref(false);

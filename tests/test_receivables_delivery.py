@@ -107,7 +107,7 @@ def test_order_note_pdf_has_prices(client: TestClient, session: Session):
 
     pdf = pymupdf.open(stream=res.content, filetype="pdf")
     text = pdf[0].get_text()
-    assert "NOTA DE ENTREGA" in text
+    assert "FORMA LIBRE" in text
     assert "A-000030" in text
     assert "Cliente Entrega" in text
     assert "$ 120.00" in text
