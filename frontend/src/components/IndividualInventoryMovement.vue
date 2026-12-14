@@ -229,6 +229,7 @@ const submit = async () => {
         ? crypto.randomUUID()
         : Date.now().toString(36) + Math.random().toString(36).slice(2);
   }
+  const payloadOem = selected.value.oem;
   try {
     const res = await apiFetch("/api/transactions", {
       method: "POST",
@@ -249,9 +250,22 @@ const submit = async () => {
       showToast(await readApiError(res), "error");
       return;
     }
-    showToast(localize("Registro guardado"), "success");
+    // 入库/出库成功后，直接把新的库存结余写进提示里：
+    // 这张表单保存后会清空，不写出来收银员看不出库存已经动了。
+    let stockAfter = null;
+    try {
+      const saved = await res.json();
+      stockAfter = saved?.balance_after ?? null;
+    } catch (_) {
+      stockAfter = null;
+    }
+    const okText =
+      stockAfter === null
+        ? localize("Registro guardado")
+        : `${localize("Registro guardado")} · ${localize("Stock")}: ${formatQty(stockAfter)}`;
+    showToast(okText, "success");
     reset();
-    emit("submitted");
+    emit("submitted", { oem: payloadOem, direction: direction.value });
   } catch (e) {
     console.error(e);
     showToast(localize("No se pudo guardar el movimiento de inventario."), "error");

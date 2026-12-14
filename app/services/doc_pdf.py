@@ -46,6 +46,15 @@ PAGE_W, PAGE_H = A4
 MARGIN = 16 * mm
 CONTENT_W = PAGE_W - 2 * MARGIN
 
+# 页底安全区：A4 打印机在纸尾一圈的不可打印区，驱动普遍报 3～5mm，
+# 但走 SumatraPDF/驱动链时实测会把纸条底部 10mm 以上一起吃掉（纸型或
+# 缩放对不上时更狠）。所有页底元素一律画在 24mm 以上，任何纸张损耗都
+# 不会切到金额和页码。
+FOOTER_SAFE_Y = 24 * mm      # 合计色带下沿
+FOOTER_BAND_H = 20 * mm      # 合计色带高度
+FOOTER_NOTE_Y = 20 * mm      # 页码/内部单据说明（色带下方）
+TOTALS_BASE_Y = 47 * mm      # 合计明细第一行
+
 INK = colors.HexColor("#0f172a")
 INK_SOFT = colors.HexColor("#475569")
 MUTED = colors.HexColor("#64748b")
@@ -161,8 +170,8 @@ class _NumberedCanvas(_canvas.Canvas):
     def _draw_footer_summary(self):
         """Subtotal/IVA/Tasa + USD/BS 汇总固定在最后一页页底。"""
         self.saveState()
-        y0 = MARGIN
-        band_height = 22 * mm
+        y0 = FOOTER_SAFE_Y
+        band_height = FOOTER_BAND_H
         inset = 4 * mm
         value_x = PAGE_W - MARGIN - 4 * mm
 
@@ -170,14 +179,14 @@ class _NumberedCanvas(_canvas.Canvas):
             row_count = len(self._footer_totals)
             spacing = 4.5 * mm
             label_x = PAGE_W - MARGIN - 40 * mm
-            line_y = 40 * mm + (row_count - 1) * spacing + 5 * mm
+            line_y = TOTALS_BASE_Y + (row_count - 1) * spacing + 5 * mm
             self.setStrokeColor(LINE)
             self.setLineWidth(0.6)
             self.line(MARGIN, line_y, PAGE_W - MARGIN, line_y)
             self.setFont(FONT_FAMILY, 9)
             self.setFillColor(INK_SOFT)
             for index, (label, value, *_rest) in enumerate(reversed(self._footer_totals)):
-                y = 40 * mm + index * spacing
+                y = TOTALS_BASE_Y + index * spacing
                 self.drawRightString(label_x, y, str(label))
                 self.drawRightString(value_x, y, str(value))
 
@@ -205,10 +214,12 @@ class _NumberedCanvas(_canvas.Canvas):
         if not self._footer_note and not self._show_page_numbers:
             return
         self.saveState()
-        y = 9 * mm
-        self.setStrokeColor(LINE)
-        self.setLineWidth(0.6)
-        self.line(MARGIN, y + 6, PAGE_W - MARGIN, y + 6)
+        y = FOOTER_NOTE_Y
+        # 有合计色带的页面不再画这条细线，否则会压在色带下沿上。
+        if not self._footer_band:
+            self.setStrokeColor(LINE)
+            self.setLineWidth(0.6)
+            self.line(MARGIN, y + 4, PAGE_W - MARGIN, y + 4)
         self.setFont(FONT_FAMILY, 7.5)
         self.setFillColor(MUTED)
         if self._footer_note:
@@ -445,8 +456,9 @@ def build_a4_document(
     story.append(Spacer(1, 10))
 
     # 固定页底时：普通页尽量多放内容，最后一页为金额区预留空间。
-    full_bottom = 18 * mm
-    last_bottom = (64 + max(0, len(totals) - 5) * 5) * mm
+    # 正文帧下沿也要让开页底安全区：普通页 28mm，最后一页按合计行数再加高。
+    full_bottom = 28 * mm
+    last_bottom = (70 + max(0, len(totals) - 5) * 5) * mm
     doc = BaseDocTemplate(
         pdf_path,
         pagesize=A4,

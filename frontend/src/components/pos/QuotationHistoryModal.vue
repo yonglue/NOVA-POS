@@ -182,7 +182,7 @@ import BaseModal from "../ui/BaseModal.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { localize } from "../../composables/useI18n";
 import { localeDateTime } from "../../utils/date";
-import { formatMoney } from "../../utils/money";
+import { formatMoney, formatBsAmount } from "../../utils/money";
 import BaseDateRange from "../ui/BaseDateRange.vue";
 import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
