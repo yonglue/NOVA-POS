@@ -546,7 +546,15 @@ async function printPdfBuffer(buffer, filename) {
     } else if (process.platform === "win32") {
       // 延迟加载：Windows-only 依赖不应影响 macOS 代理启动。
       const { print } = require("pdf-to-printer");
-      await print(tmp, { printer, silent: true, printDialog: false });
+      // 显式锁定 A4 并按可打印区缩放：不依赖驱动默认纸型/边距，
+      // 否则纸型是 Letter 或驱动边距偏大时，单据底部会被切掉。
+      await print(tmp, {
+        printer,
+        silent: true,
+        printDialog: false,
+        paperSize: "A4",
+        scale: "fit",
+      });
     } else {
       throw new Error(`Plataforma ${process.platform} aún no soportada para PDF`);
     }

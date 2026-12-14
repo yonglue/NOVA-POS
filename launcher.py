@@ -46,6 +46,32 @@ def _setup_logging(base_dir: Path) -> Path:
     return log_file
 
 
+def _stable_install_id(base_dir: Path) -> str:
+    """每台机器一个稳定的安装实例 ID，落盘持久化。
+
+    pywebview 默认 private_mode=True，WebView2 不持久化 localStorage；
+    不注入固定 install_id 的话，每次重开窗口都会被服务端当成一台新设备，
+    收银员就得反复做「绑定设备」。写盘后由启动器通过 ?install_id= 注入，
+    退出登录、重开程序都还是同一台设备。
+    """
+    import uuid
+
+    path = base_dir / "instance" / "install_id"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            saved = path.read_text(encoding="utf-8").strip()
+            if 8 <= len(saved) <= 128:
+                return saved
+        value = "inst-" + uuid.uuid4().hex
+        path.write_text(value, encoding="utf-8")
+        return value
+    except OSError as exc:
+        # 写盘失败不能阻断启动：退回随机值（这台机器会重新注册一次设备）
+        logging.getLogger("tos.launcher").warning("写入 install_id 失败: %s", exc)
+        return "inst-" + uuid.uuid4().hex
+
+
 def _start_uvicorn(host: str, port: int, log_file: Path):
     import uvicorn
     from app.main import app as fastapi_app
@@ -231,6 +257,9 @@ def main():
     _base_dir, log_file, logger = _bootstrap(service_mode=False)
 
     HOST, PORT = "127.0.0.1", 8000
+    # 固定安装实例 ID：注入到 URL，前端会存进 localStorage 并随请求带上，
+    # 服务端据此识别「还是这台机器」，避免每次重开都要重新绑定设备。
+    install_id = _stable_install_id(_base_dir)
     import webview
 
     lock = _load_lock_config(_base_dir)
@@ -465,6 +494,37 @@ def main():
                 logger.warning("关闭窗口失败: %s", exc)
             return True
 
+        def save_file(self, filename: str, data_base64: str):
+            """把前端生成的 PDF 落盘。
+
+            桌面壳（WebView2）不支持浏览器下载，<a download> 点了毫无反应；
+            所以单据的「下载」必须走系统另存为对话框。
+            """
+            import base64
+
+            win = _holders.get("window")
+            if win is None:
+                return False
+            safe = "".join(
+                ch for ch in (filename or "documento.pdf") if ch.isalnum() or ch in "._-"
+            ) or "documento.pdf"
+            try:
+                target = win.create_file_dialog(
+                    webview.SAVE_DIALOG,
+                    save_filename=safe,
+                    file_types=("Documento PDF (*.pdf)",),
+                )
+                if not target:
+                    return False
+                path = target[0] if isinstance(target, (list, tuple)) else target
+                with open(path, "wb") as fh:
+                    fh.write(base64.b64decode(data_base64 or ""))
+                logger.info("PDF 已保存: %s", path)
+                return True
+            except Exception as exc:
+                logger.warning("保存 PDF 失败: %s", exc)
+                return False
+
     lock_js = _build_lock_js(lock)
 
     def _reveal_main():
@@ -565,7 +625,7 @@ def main():
         try:
             window = webview.create_window(
                 WINDOW_TITLE,
-                f"http://{HOST}:{PORT}",
+                f"http://{HOST}:{PORT}/?install_id={install_id}",
                 # 登录页只有一张卡片那么大，且无边框：没有标题栏和 X，
                 # 按 ESC 退出（前端 LoginView 绑定）。建好先藏着，等
                 # _reveal_main() 把启动页换下去，避免先白屏后出内容。

@@ -9,13 +9,15 @@ import { Printer, Download } from "lucide-vue-next";
 import BaseModal from "./BaseModal.vue";
 import AppButton from "./AppButton.vue";
 import { localize } from "../../composables/useI18n";
-import { printPdfInDesktop } from "../../utils/print/pdf";
+import { printPdfInDesktop, saveBlob } from "../../utils/print/pdf";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
   src: { type: String, default: "" },
   title: { type: String, default: "" },
   filename: { type: String, default: "documento.pdf" },
+  // 可选：由调用方接管打印（报价单等走本地打印代理）；不传则沿用旧逻辑。
+  printHandler: { type: Function, default: null },
 });
 const emit = defineEmits(["update:visible"]);
 
@@ -33,6 +35,10 @@ const isEmbeddedShell = computed(() => {
 const close = () => emit("update:visible", false);
 
 const print = () => {
+  if (typeof props.printHandler === "function") {
+    props.printHandler({ src: props.src, filename: props.filename });
+    return;
+  }
   const frame = frameRef.value;
   try {
     frame?.contentWindow?.focus();
@@ -44,14 +50,15 @@ const print = () => {
   }
 };
 
-const download = () => {
+const download = async () => {
   if (!props.src) return;
-  const a = document.createElement("a");
-  a.href = props.src;
-  a.download = props.filename || "documento.pdf";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  try {
+    const res = await fetch(props.src);
+    if (!res.ok) return;
+    await saveBlob(await res.blob(), props.filename || "documento.pdf");
+  } catch (_) {
+    /* 用户取消或保存失败：保持弹窗不打断 */
+  }
 };
 
 watch(
