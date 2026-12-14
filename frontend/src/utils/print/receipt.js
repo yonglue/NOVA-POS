@@ -88,7 +88,7 @@ export function buildReceiptModel(data = {}) {
 
   return {
     company: {
-      name: data.company_name || "NOVA POS",
+      name: data.company_name || "",
       rif: data.rif || "",
       address: data.address || "",
       phone: data.phone || "",
@@ -221,7 +221,7 @@ export function renderThermalHtml(data = {}) {
 </head>
 <body>
   <div class="center">
-    <div class="company">${esc(company.name)}</div>
+    ${company.name ? `<div class="company">${esc(company.name)}</div>` : ""}
     ${company.rif ? `<div class="meta">RIF: ${esc(company.rif)}</div>` : ""}
     ${company.address ? `<div class="meta">${esc(company.address)}</div>` : ""}
     ${company.phone ? `<div class="meta">Tel: ${esc(company.phone)}</div>` : ""}

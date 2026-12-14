@@ -2100,7 +2100,7 @@ const testPrint = async () => {
   isTestingPrint.value = true;
   try {
     await printReceipt({
-      company_name: "NOVA POS",
+      company_name: "",
       rif: "J-00000000-0",
       address: "Prueba de impresión",
       phone: "000-0000000",

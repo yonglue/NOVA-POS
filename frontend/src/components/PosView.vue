@@ -841,7 +841,7 @@ const totalTaxUsd = computed(() =>
   calcTaxTotal(goodsTotalUsd.value, totalBaseUsd.value),
 );
 const systemConfig = ref({
-  company_name: "TOSTIYK (TK) - VENEZUELA",
+  company_name: "",
   rif: "J-00000000-0",
   address: "Valencia, Carabobo",
 });
@@ -3005,7 +3005,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
 
     const fiscalRate = Number(fiscalDoc?.bcv_rate || data.bcv_rate || props.bcvRate || 0);
     printData.value = {
-      company_name: systemConfig.value?.company_name || "TOSTIYK (TK)",
+      company_name: systemConfig.value?.company_name || "",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",

@@ -68,7 +68,7 @@ import { apiFetch } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import MobileReportsView from "./MobileReportsView.vue";
 
-const storeName = ref("NOVA POS");
+const storeName = ref("");
 const userInitial = ref("A");
 const recentOrders = ref([]);
 const ordersLoading = ref(true);
@@ -97,7 +97,7 @@ const loadHeader = async () => {
     const res = await apiFetch("/api/settings");
     if (!res.ok) return;
     const settings = await res.json();
-    storeName.value = settings.company_name || "NOVA POS";
+    storeName.value = settings.company_name || "";
   } catch (error) {
     console.error(error);
   }

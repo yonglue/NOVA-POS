@@ -224,7 +224,7 @@ def _p(text, style) -> Paragraph:
 
 def _header_block(title, doc_no, meta_lines, company, st):
     """左公司抬头 / 右单据类型+编号，页眉之外的第二层信息。"""
-    left = [_p(esc(company.get("name") or "NOVA POS"), st["company"])]
+    left = [_p(esc(company.get("name") or ""), st["company"])]
     right = [_p(esc(title), st["doc_title"]), _p(esc(doc_no), st["doc_meta"])]
     for line in meta_lines:
         right.append(_p(esc(line), st["doc_meta"]))
@@ -455,7 +455,7 @@ def build_a4_document(
         topMargin=MARGIN,
         bottomMargin=full_bottom,
         title=f"{title} {doc_no}",
-        author=company.get("name") or "NOVA POS",
+        author=company.get("name") or "",
     )
     full_frame = Frame(MARGIN, full_bottom, CONTENT_W, PAGE_H - MARGIN - full_bottom, id="body")
     last_frame = Frame(MARGIN, last_bottom, CONTENT_W, PAGE_H - MARGIN - last_bottom, id="last")
@@ -482,7 +482,7 @@ def build_a4_document(
 # ───────────────────────── 单据构建器 ─────────────────────────
 
 def company_from_settings(settings) -> dict:
-    name = (getattr(settings, "company_name", "") or "NOVA POS").strip()
+    name = (getattr(settings, "company_name", "") or "").strip()
     rif = (getattr(settings, "rif", "") or "").strip()
     address = (getattr(settings, "address", "") or "").strip()
     phone = (getattr(settings, "phone", "") or "").strip()
@@ -1413,14 +1413,14 @@ def build_payroll_slip_pdf(
 
     c = _canvas.Canvas(pdf_path, pagesize=A4)
     c.setTitle(f"Recibo de pago {worker} {period_label}")
-    c.setAuthor(company.get("name") or "NOVA POS")
+    c.setAuthor(company.get("name") or "")
     c.setSubject("Recibo de pago A4 — original y copia")
     c.setFont(FONT_FAMILY, 7)
 
     def draw_copy(base_y: float, top: float, copy_label: str, rows, full_page: bool):
         left = 10 * mm
         content_w = PAGE_W - 20 * mm
-        company_name = company.get("name") or "NOVA POS"
+        company_name = company.get("name") or ""
         c.setFont(f"{FONT_FAMILY}-Bold", 12)
         c.setFillColor(INK)
         c.drawString(left, top - 7 * mm, _slip_fit(c, company_name, f"{FONT_FAMILY}-Bold", 12, 105 * mm))
@@ -1655,7 +1655,7 @@ def build_payroll_slip_80mm_pdf(
     page_w = 80 * mm
     c = _canvas.Canvas(pdf_path, pagesize=(page_w, page_h))
     c.setTitle(f"Recibo 80mm {getattr(item, 'employee_code', '-')} {getattr(period, 'period_start', '-')}")
-    c.setAuthor(company.get("name") or "NOVA POS")
+    c.setAuthor(company.get("name") or "")
 
     left = 4 * mm
     right = page_w - 4 * mm
@@ -1679,7 +1679,7 @@ def build_payroll_slip_80mm_pdf(
         c.line(left, y, right, y)
         y -= gap
 
-    company_name = company.get("name") or "NOVA POS"
+    company_name = company.get("name") or ""
     for line in _slip_wrap(c, company_name, f"{FONT_FAMILY}-Bold", 8.5, width, max_lines=2):
         text(line, size=8.5, bold=True, gap=4.8 * mm)
     text(f"RIF: {company.get('rif') or '-'}", size=6, color=INK_SOFT, gap=4.6 * mm)

@@ -120,7 +120,7 @@ export function usePosPrint(showToast, systemConfig) {
   const previewOrderTicket = (order) => {
     const html = renderThermalHtml({
       ...fiscalDocMeta(order),
-      company_name: systemConfig.value?.company_name || "NOVA POS",
+      company_name: systemConfig.value?.company_name || "",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
@@ -190,7 +190,7 @@ export function usePosPrint(showToast, systemConfig) {
   const reprintOrderTicket = (order) => {
     const receiptData = {
       ...fiscalDocMeta(order),
-      company_name: systemConfig.value?.company_name || "NOVA POS",
+      company_name: systemConfig.value?.company_name || "",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
