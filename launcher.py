@@ -72,6 +72,75 @@ def _stable_install_id(base_dir: Path) -> str:
         return "inst-" + uuid.uuid4().hex
 
 
+def _windows_save_dialog(default_name: str) -> str:
+    """Win32 另存为对话框。
+
+    不用 pywebview 的 create_file_dialog：JS API 跑在普通工作线程上，
+    WinForms 的 SaveFileDialog 需要 STA，容易抛跨线程异常。
+    这里直接调 comdlg32，任何线程都能弹。
+    返回路径；用户取消返回空串；对话框不可用返回 None。
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class OPENFILENAMEW(ctypes.Structure):
+        _fields_ = [
+            ("lStructSize", wintypes.DWORD),
+            ("hwndOwner", wintypes.HWND),
+            ("hInstance", wintypes.HINSTANCE),
+            ("lpstrFilter", wintypes.LPCWSTR),
+            ("lpstrCustomFilter", wintypes.LPWSTR),
+            ("nMaxCustFilter", wintypes.DWORD),
+            ("nFilterIndex", wintypes.DWORD),
+            ("lpstrFile", wintypes.LPWSTR),
+            ("nMaxFile", wintypes.DWORD),
+            ("lpstrFileTitle", wintypes.LPWSTR),
+            ("nMaxFileTitle", wintypes.DWORD),
+            ("lpstrInitialDir", wintypes.LPCWSTR),
+            ("lpstrTitle", wintypes.LPCWSTR),
+            ("Flags", wintypes.DWORD),
+            ("nFileOffset", wintypes.WORD),
+            ("nFileExtension", wintypes.WORD),
+            ("lpstrDefExt", wintypes.LPCWSTR),
+            ("lCustData", wintypes.LPARAM),
+            ("lpfnHook", wintypes.LPVOID),
+            ("lpTemplateName", wintypes.LPCWSTR),
+            ("pvReserved", wintypes.LPVOID),
+            ("dwReserved", wintypes.DWORD),
+            ("FlagsEx", wintypes.DWORD),
+        ]
+
+    ofn = OPENFILENAMEW()
+    ofn.lStructSize = ctypes.sizeof(OPENFILENAMEW)
+    try:
+        ofn.hwndOwner = ctypes.windll.user32.FindWindowW(None, WINDOW_TITLE)
+    except Exception:
+        ofn.hwndOwner = None
+    ofn.lpstrFilter = ctypes.cast(
+        ctypes.create_unicode_buffer(
+            "Documento PDF (*.pdf)\0*.pdf\0Todos los archivos (*.*)\0*.*\0\0", 256
+        ),
+        wintypes.LPCWSTR,
+    )
+    buffer = ctypes.create_unicode_buffer(default_name, 1024)
+    ofn.lpstrFile = ctypes.cast(buffer, wintypes.LPWSTR)
+    ofn.nMaxFile = 1024
+    ofn.lpstrTitle = "Guardar documento"
+    ofn.lpstrDefExt = "pdf"
+    # OVERWRITEPROMPT | PATHMUSTEXIST | NOCHANGEDIR | EXPLORER
+    ofn.Flags = 0x00000002 | 0x00000800 | 0x00000008 | 0x00080000
+    ok = ctypes.windll.comdlg32.GetSaveFileNameW(ctypes.byref(ofn))
+    if ok:
+        return buffer.value
+    # 取消时 CommDlgExtendedError 返回 0；非 0 才是对话框本身失败
+    try:
+        if ctypes.windll.comdlg32.CommDlgExtendedError():
+            return None
+    except Exception:
+        return None
+    return ""
+
+
 def _start_uvicorn(host: str, port: int, log_file: Path):
     import uvicorn
     from app.main import app as fastapi_app
@@ -502,21 +571,20 @@ def main():
             """
             import base64
 
-            win = _holders.get("window")
-            if win is None:
+            if _holders.get("window") is None:
                 return False
             safe = "".join(
                 ch for ch in (filename or "documento.pdf") if ch.isalnum() or ch in "._-"
             ) or "documento.pdf"
             try:
-                target = win.create_file_dialog(
-                    webview.SAVE_DIALOG,
-                    save_filename=safe,
-                    file_types=("Documento PDF (*.pdf)",),
-                )
-                if not target:
-                    return False
-                path = target[0] if isinstance(target, (list, tuple)) else target
+                path = _windows_save_dialog(safe)
+                if path is None:
+                    # 对话框不可用：退回 Downloads，保证单据一定能存下来
+                    downloads = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Downloads"
+                    downloads.mkdir(parents=True, exist_ok=True)
+                    path = str(downloads / safe)
+                elif path == "":
+                    return False  # 用户取消
                 with open(path, "wb") as fh:
                     fh.write(base64.b64decode(data_base64 or ""))
                 logger.info("PDF 已保存: %s", path)
