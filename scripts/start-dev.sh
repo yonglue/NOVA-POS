@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TOS ERP 本地开发启动器：后端 + Vite 前端 + 局域网/手机访问地址。
+# NOVA POS 本地开发启动器：后端 + Vite 前端 + 局域网/手机访问地址。
 #
 # 默认：
 #   backend  0.0.0.0:8000
@@ -33,7 +33,7 @@ CLEANED=0
 
 usage() {
   cat <<'EOF'
-TOS ERP 开发启动器
+NOVA POS 开发启动器
 
 Options:
   --backend-port PORT   后端端口，默认 8000
@@ -299,7 +299,7 @@ fi
 cat <<EOF
 
 ============================================================
-✅ TOS ERP 已启动
+✅ NOVA POS 已启动
 
 电脑访问 : http://127.0.0.1:$FRONTEND_PORT
 手机访问 : http://$LAN_IP:$FRONTEND_PORT

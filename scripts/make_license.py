@@ -1,4 +1,4 @@
-"""TOS ERP License 签发工具。
+"""NOVA POS License 签发工具。
 
 两种用法：
 1. 交互向导（推荐，日常签发）：
@@ -85,7 +85,7 @@ def _print_summary(payload, out_path):
     print(f"文件：      {out_path}")
     print("=" * 56)
     print("\n发给客户后，二选一：")
-    print("  1. 复制到 C:\\TOS-ERP\\license.json，然后重启服务")
+    print("  1. 复制到 C:\\NovaPOS\\license.json，然后重启服务")
     print("  2. 打开软件里的“激活许可证”，粘贴 JSON 内容")
     print()
 
@@ -144,7 +144,7 @@ def _safe_filename(value):
 
 def interactive():
     print("=" * 56)
-    print(" TOS ERP License 签发向导")
+    print(" NOVA POS License 签发向导")
     print("=" * 56)
     print("直接回车使用方括号里的默认值。\n")
 
@@ -264,7 +264,7 @@ def main():
     if len(sys.argv) == 1:
         return interactive()
 
-    parser = argparse.ArgumentParser(description="TOS ERP 授权文件生成工具")
+    parser = argparse.ArgumentParser(description="NOVA POS 授权文件生成工具")
     parser.add_argument("--machine-id", help="客户机器码")
     parser.add_argument("--customer", help="客户名称/备注")
     parser.add_argument("--sources", help="指纹源，逗号分隔；必须与客户 Sources 完全一致")
