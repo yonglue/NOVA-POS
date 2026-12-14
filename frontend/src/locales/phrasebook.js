@@ -2172,9 +2172,9 @@ export const PHRASEBOOK = {
   "Gestionar empleados": { zh: "管理员工", en: "Manage employees" },
   "Gestionar en Empleados": { zh: "在员工页管理", en: "Manage in Employees", es: "Gestionar en empleados" },
   "Abrir ficha en Empleados": { zh: "打开员工档案", en: "Open employee record", es: "Abrir ficha en empleados" },
-  "Nómina → Empleados": { zh: "Nómina → 员工", en: "Payroll → Employees", es: "Nómina → empleados" },
-  "Al crear la cuenta se genera automáticamente su ficha de empleado. Los datos personales se completan en Nómina → Empleados.": { zh: "创建账号时会自动生成员工档案，个人资料请到 Nómina → Empleados 填写。", en: "Creating the account also creates the employee record. Complete personal details in Payroll → Employees.", es: "Al crear la cuenta se genera automáticamente su ficha de empleado. Los datos personales se completan en nómina → empleados." },
-  "Sin datos personales registrados. Complétalos en Nómina → Empleados.": { zh: "尚未登记个人资料，请到 Nómina → Empleados 补充。", en: "No personal details yet. Complete them in Payroll → Employees.", es: "Sin datos personales registrados. Complételos en nómina → empleados." },
+  "Nómina → Empleados": { zh: "薪资台账 → 员工", en: "Payroll → Employees", es: "Nómina → empleados" },
+  "Al crear la cuenta se genera automáticamente su ficha de empleado. Los datos personales se completan en Nómina → Empleados.": { zh: "创建账号时会自动生成员工档案，个人资料请到“薪资台账 → 员工”填写。", en: "Creating the account also creates the employee record. Complete personal details in Payroll → Employees.", es: "Al crear la cuenta se genera automáticamente su ficha de empleado. Los datos personales se completan en nómina → empleados." },
+  "Sin datos personales registrados. Complétalos en Nómina → Empleados.": { zh: "尚未登记个人资料，请到“薪资台账 → 员工”补充。", en: "No personal details yet. Complete them in Payroll → Employees.", es: "Sin datos personales registrados. Complételos en nómina → empleados." },
   "Los cambios de cuenta y permisos se aplican al guardar.": { zh: "账号和权限的修改会在保存后生效。", en: "Account and permission changes take effect on save." },
   "El empleado es la ficha de nómina; el usuario del sistema es solo para iniciar sesión.": { zh: "员工是工资档案主体；系统用户只用于登录。", en: "The employee is the payroll record; the system user is only for signing in." },
   "El empleado es la ficha de nómina; no necesita cuenta de sistema para recibir salario.": { zh: "员工是工资档案主体，没有系统账号也能发薪。", en: "The employee is the payroll record and can be paid without a system account." },
@@ -3344,7 +3344,7 @@ Object.assign(PHRASEBOOK, {
   "Qué puedes hacer": { zh: "可以做什么", en: "What you can do" },
   "Crear, editar y eliminar cuentas de usuario.": { zh: "新建、修改和删除用户账号。", en: "Create, edit and delete user accounts." },
   "Ajustar permisos por grupo y buscar por nombre de permiso.": { zh: "按分组调整权限，并可按权限名搜索。", en: "Adjust permissions by group and search by permission name." },
-  "Abrir la ficha de empleado en Nómina para completar datos personales.": { zh: "到“工资”里打开员工档案补全个人信息。", en: "Open the employee record in Payroll to complete personal data." },
+  "Abrir la ficha de empleado en Nómina para completar datos personales.": { zh: "到“薪资台账 → 员工”打开档案补全个人信息。", en: "Open the employee record in Payroll to complete personal data." },
   "Los cambios de cuenta y permisos se aplican al guardar. Si el usuario está en línea, deberá volver a iniciar sesión para refrescar el menú.": { zh: "账号和权限改动保存后生效。该用户若在线，需要重新登录才能刷新菜单。", en: "Account and permission changes apply on save. If the user is online, they must sign in again to refresh the menu." },
   "Mínimo 8 caracteres. Debe repetirse abajo para confirmar.": { zh: "至少 8 个字符。需在下方重复一次确认。", en: "At least 8 characters. Repeat it below to confirm." },
   "Mínimo 8 caracteres. Debe coincidir con la contraseña de arriba.": { zh: "至少 8 个字符。必须与上面的密码一致。", en: "At least 8 characters. Must match the password above." },
@@ -3771,4 +3771,40 @@ Object.assign(PHRASEBOOK, {
   "con diferencia": { zh: "有差异", en: "with difference" },
   "Punto de reposición": { zh: "补货点", en: "Reorder point" },
   "Editar datos del cliente": { zh: "编辑客户资料", en: "Edit customer details" },
+  "Iniciar devoluciones (requiere aprobación admin)": {
+    zh: "发起退货（需管理员批准）",
+    en: "Start refunds (admin approval required)",
+  },
+  "Ver historial de ventas de toda la tienda": {
+    zh: "查看全店销售历史",
+    en: "View sales history of the whole store",
+  },
+  "Gestionar clientes (crear, eliminar, crédito)": {
+    zh: "管理客户（新建、删除、信用额度）",
+    en: "Manage customers (create, delete, credit)",
+  },
+  "Editar datos del cliente en caja": {
+    zh: "在收银台修改客户资料",
+    en: "Edit customer data at checkout",
+  },
+  "Ver teléfono, RIF y dirección del cliente en ventas": {
+    zh: "在销售中查看客户电话、税号和地址",
+    en: "View customer phone, RIF and address in sales",
+  },
+  "Ver libros de IVA y retenciones": {
+    zh: "查看增值税账簿和代扣账簿",
+    en: "View VAT and withholding books",
+  },
+  "Generar borradores y bloquear libros": {
+    zh: "生成草稿并锁定账簿",
+    en: "Generate drafts and lock books",
+  },
+  "Reemitir un libro bloqueado": {
+    zh: "重新出具已锁定的账簿",
+    en: "Reissue a locked book",
+  },
+  "Exportar libros en PDF, TXT o XML": {
+    zh: "导出账簿为 PDF、TXT 或 XML",
+    en: "Export books as PDF, TXT or XML",
+  },
 });
