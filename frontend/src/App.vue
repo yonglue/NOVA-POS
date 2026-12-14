@@ -887,7 +887,9 @@ const canAccessAudit = computed(
 
 // 代管钱箱也需要进入 Caja；不能要求账号同时拥有只读报表权限。
 const canAccessCashRegister = computed(
-  () => hasPermission("shift:report") || hasPermission("shift:manage"),
+  () =>
+    hasPermission("pos:access") &&
+    (hasPermission("shift:report") || hasPermission("shift:manage")),
 );
 // 收银台内的 Cierre 弹窗对收银员开放，但只能看/关自己的钱箱；关账仍需管理员授权。
 const canOpenCashClose = computed(

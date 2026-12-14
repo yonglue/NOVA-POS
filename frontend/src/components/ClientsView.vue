@@ -425,12 +425,33 @@ const tExt = computed(() =>
 );
 
 /* ==================== 页签 ==================== */
-const sectionItems = computed(() => [
-  { value: "clients", label: localize("Clientes") },
-  { value: "cobros", label: localize("Saldos") },
-  { value: "movements", label: localize("Cobros") },
-]);
+const canViewMovements = computed(
+  () =>
+    hasPermission("sales:history_all") ||
+    hasPermission("financial:view") ||
+    hasPermission("clients:manage"),
+);
+const sectionItems = computed(() => {
+  const items = [
+    { value: "clients", label: localize("Clientes") },
+    { value: "cobros", label: localize("Saldos") },
+  ];
+  // 「Cobros」读 /api/clients/movements，需要上面三项之一；只给 clients:view 时隐藏，避免 403 红字。
+  if (canViewMovements.value) {
+    items.push({ value: "movements", label: localize("Cobros") });
+  }
+  return items;
+});
 const activeSection = ref(props.initialSection || "clients");
+watch(
+  sectionItems,
+  (items) => {
+    if (!items.some((item) => item.value === activeSection.value)) {
+      activeSection.value = items[0]?.value || "clients";
+    }
+  },
+  { immediate: true },
+);
 watch(
   () => props.initialSection,
   (value) => {

@@ -137,7 +137,9 @@ const inventoryTabs = computed(() => {
   if (canManageInventory) {
     items.push({ value: 'price-adjust', label: localize('Ajustes de Precios'), testId: 'product-inventory-tab-price-adjust' });
   }
-  if (canViewParts) {
+  // 流水页签读的是 /api/inventory/transactions，必须有 transactions:history；
+  // 否则只有 parts:view 的只读账号点进来会被 403 弹“权限不足”。
+  if (canViewParts && canViewTransactions) {
     items.push({ value: 'history', label: localize('Movimientos'), testId: 'product-inventory-tab-history' });
   }
   if (canViewParts || canManageInventory) {

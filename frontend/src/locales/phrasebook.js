@@ -3807,4 +3807,8 @@ Object.assign(PHRASEBOOK, {
     zh: "导出账簿为 PDF、TXT 或 XML",
     en: "Export books as PDF, TXT or XML",
   },
+  "Se requiere permiso de clientes": {
+    zh: "需要客户权限",
+    en: "Requires customer permission",
+  },
 });

@@ -78,8 +78,9 @@
           <span class="w-9 h-9 rounded-lg bg-warning/10 text-warning flex items-center justify-center shrink-0"><CreditCard :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-debt" class="erp-kpi font-mono text-warning">{{ formatMoney(analytics.total_debt_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_debt_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
+          <div data-testid="total-debt" class="erp-kpi font-mono text-warning">{{ canReadDebt ? formatMoney(analytics.total_debt_usd) : '—' }}</div>
+          <p v-if="canReadDebt" class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_debt_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
+          <p v-else class="text-[11px] text-muted font-mono mt-1">{{ tExt.debtNoPerm }}</p>
         </div>
       </div>
 
@@ -250,6 +251,7 @@ import { useI18n, localize, localizeTemplate, getLanguage } from "../composables
 import { usePagedList } from "../composables/usePagedList";
 import { useTheme } from "../composables/useTheme"; // 引入主题
 import { useExports } from "../composables/useExports";
+import { usePermissions } from "../composables/usePermissions";
 import { apiFetch } from "../utils/api";
 import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
@@ -286,6 +288,7 @@ const tExt = computed(() => {
     expenses: "Gastos Diarios",
     payroll: "Costo de Nómina",
     debt: "Cuentas por Cobrar",
+    debtNoPerm: "Se requiere permiso de clientes",
     netProfit: "Utilidad Neta",
     paymentBreakdown: "Distribución de Pagos",
     chartTrendTitle: "Tendencia de Ingresos y Ganancias",
@@ -375,6 +378,9 @@ const getPaymentMethodLabel = (methodCode, lang = getLanguage()) => {
   return methodCode;
 };
 
+const { hasPermission } = usePermissions();
+// 欠款汇总接口要 clients:view；没有就不请求，卡片显「—」。
+const canReadDebt = computed(() => hasPermission("clients:view"));
 const bcvRate = ref(0);
 const analyticsFallback = ref({
   total_revenue_usd: 0,
@@ -530,10 +536,15 @@ const fetchFinancialData = async () => {
       rawPayrollCosts.value = [];
     }
 
-    const debtRes = await apiFetch("/api/clients/analytics/debt-summary");
-    if (debtRes.ok) {
-      const debtData = await debtRes.json();
-      fixedDebt.value = debtData.total_debt_usd || 0;
+    // 欠款汇总要 clients:view；只有 financial:view 的会计不该因此吃 403 红字。
+    if (hasPermission("clients:view")) {
+      const debtRes = await apiFetch("/api/clients/analytics/debt-summary");
+      if (debtRes.ok) {
+        const debtData = await debtRes.json();
+        fixedDebt.value = debtData.total_debt_usd || 0;
+      }
+    } else {
+      fixedDebt.value = null;
     }
 
     // 后端 summary 是 Resumen / Finanzas / Reportes 的唯一口径来源。
