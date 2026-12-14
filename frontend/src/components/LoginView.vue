@@ -1,6 +1,6 @@
 <template>
   <div
-    class="min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto flex items-start justify-center bg-[#F7F9FC] p-4 py-8 md:py-4"
+    class="force-light min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto flex items-start justify-center bg-[#F7F9FC] p-4 py-8 md:py-4"
   >
     <!-- 无边框窗口的拖动把手：只在登录页存在，进系统后自动消失 -->
     <div

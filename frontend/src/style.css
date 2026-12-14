@@ -75,6 +75,27 @@
   --erp-caption-size: 11px;     /* 辅助说明 */
 }
 
+/* 登录页强制浅色作用域：登录窗只有浅色设计稿。
+   否则用户停在深色主题时退出登录，卡片走 bg-surface 变深，
+   而 Logo/标题是写死的深色资源 → 深底深字几乎看不见。 */
+.force-light {
+  --color-surface: #ffffff;
+  --color-surface-raised: #F7F9FC;
+  --color-surface-muted: #F2F4F7;
+  --color-surface-sunken: #F2F4F7;
+  --color-primary: #101828;
+  --color-secondary: #475467;
+  --color-muted: #667085;
+  --color-line: #EAECF0;
+  --color-line-strong: #D0D5DD;
+  --color-accent: #24406E;
+  --color-accent-hover: #1D3559;
+  --color-wholesale: #b45309;
+  --color-wholesale-hover: #92400e;
+  --color-wholesale-soft: #fffbeb;
+  --color-scrim: rgba(8, 20, 46, 0.55);
+}
+
 /* 深色模式：只覆盖值，不改类名 */
 .dark {
   --color-scrim: rgba(3, 10, 24, 0.72);
