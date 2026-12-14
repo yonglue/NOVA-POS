@@ -268,7 +268,7 @@ async function load() {
     if (!res.ok) throw new Error(await readApiError(res));
     audit.value = await res.json();
   } catch (e) {
-    error.value = e.message || "No se pudo cargar la auditoría";
+    error.value = e.message || localize("No se pudo cargar la auditoría");
   } finally {
     loading.value = false;
   }

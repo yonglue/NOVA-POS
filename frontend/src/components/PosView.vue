@@ -1404,7 +1404,7 @@ const openEditClient = async (client) => {
     clientModalVisible.value = false;
     editClientModalVisible.value = true;
   } catch (e) {
-    showToast(tExt.value.error || "No se pudo abrir el cliente", "error");
+    showToast(tExt.value.error || localize("No se pudo abrir el cliente"), "error");
   }
 };
 

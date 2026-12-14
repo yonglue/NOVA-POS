@@ -64,8 +64,8 @@
           <span class="text-sm font-bold">
             {{
               searchQuery || startDate || endDate
-                ? "No hay cotizaciones con esos datos"
-                : "Aún no hay cotizaciones"
+                ? $tv("No hay cotizaciones con esos datos")
+                : $tv("Aún no hay cotizaciones")
             }}
           </span>
           <span class="text-[11px] text-muted">

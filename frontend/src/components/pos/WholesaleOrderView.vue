@@ -1084,7 +1084,7 @@ const refreshBcvRate = async () => {
       if (rate > 0 && !data.stale) {
         if (Math.abs(rate - payRate.value) > 0.0001) {
           livePayRate.value = rate;
-          notify('La tasa BCV se actualizó. Verifique el cobro antes de confirmar.');
+          notify(localize('La tasa BCV se actualizó. Verifique el cobro antes de confirmar.'));
           return false;
         }
       }
@@ -1098,7 +1098,7 @@ const refreshBcvRate = async () => {
 const confirmPayment = async () => {
   if (submitting.value) return;
   if (!(payRate.value > 0)) {
-    notify('La tasa BCV no está disponible. Actualice antes de cobrar.');
+    notify(localize('La tasa BCV no está disponible. Actualice antes de cobrar.'));
     return;
   }
   if (!(await refreshBcvRate())) return;
@@ -1198,7 +1198,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       throw new Error(
         typeof detail === 'string'
           ? detail
-          : detail?.message || data?.message || 'No se pudo crear el pedido.',
+          : detail?.message || data?.message || localize('No se pudo crear el pedido.'),
       );
     }
     if (!data.order_id) throw new Error('No se pudo identificar el pedido creado.');
@@ -1249,7 +1249,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     }
   } catch (err) {
     if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
-    notify(err?.message || 'No se pudo crear el pedido.');
+    notify(err?.message || localize('No se pudo crear el pedido.'));
   } finally {
     submitting.value = false;
   }
@@ -1386,7 +1386,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
           :totalUsd="totalUsd"
           :bcvRate="payRate"
           :hasItems="cartItems.length > 0 && Boolean(client)"
-          :checkoutLabel="submitting ? 'Creando…' : (client ? 'Facturar' : 'Seleccione cliente')"
+          :checkoutLabel="submitting ? localize('Creando…') : (client ? localize('Facturar') : localize('Seleccione cliente'))"
           checkoutVariant="wholesale"
           :checkoutLoading="submitting"
           shortcutLabel="Ctrl+Enter"

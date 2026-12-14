@@ -265,7 +265,7 @@ const loadToMayor = async (row) => {
   try {
     // 1. 强制从后端拉取最新商品列表，绕过本地缓存
     const partsRes = await apiFetch("/api/products");
-    if (!partsRes.ok) throw new Error("No se pudo cargar el inventario");
+    if (!partsRes.ok) throw new Error(localize("No se pudo cargar el inventario"));
     const latestParts = await partsRes.json();
 
     const parsedItems = JSON.parse(row.items_json || "[]");

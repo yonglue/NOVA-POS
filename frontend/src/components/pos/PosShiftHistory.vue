@@ -319,7 +319,7 @@ async function loadHistory() {
       flow.value = null;
     }
   } catch (e) {
-    errorText.value = e.message || "No se pudo cargar el historial";
+    errorText.value = e.message || localize("No se pudo cargar el historial");
   } finally {
     loading.value = false;
   }
@@ -343,7 +343,7 @@ async function openFlow(row) {
     const payload = await res.json();
     flow.value = payload.flow;
   } catch (e) {
-    flowError.value = e.message || "No se pudo cargar el flujo";
+    flowError.value = e.message || localize("No se pudo cargar el flujo");
   } finally {
     flowLoading.value = false;
     await nextTick();
