@@ -59,13 +59,111 @@ def _assert_quotation_access(record: QuotationRecord, actor: Actor) -> None:
 class _PdfItemAdapter:
     """把 OrderItem / quotation JSON 适配成 build_quotation_pdf 需要的 item。"""
 
-    def __init__(self, oem, name, quantity, price, subtotal=None):
+    def __init__(
+        self,
+        oem,
+        name,
+        quantity,
+        price,
+        subtotal=None,
+        *,
+        unit_code=None,
+        base_quantity=None,
+        unit_label=None,
+        base_unit_label=None,
+        is_packaging=False,
+    ):
         self.oem = oem or ""
         self.name = name or ""
         self.quantity = quantity
         self.price = price
         self.subtotal = subtotal if subtotal is not None else price * quantity
         self.brand = ""
+        # A4 明细要写清「1 Caja · 12 Unidad」，不能只印一个裸数字。
+        self.unit_code = unit_code
+        self.base_quantity = base_quantity
+        self.unit_label = unit_label
+        self.base_unit_label = base_unit_label
+        self.is_packaging = bool(is_packaging)
+
+
+def _resolve_unit_labels(session: Session, part, unit_code):
+    """返回 (销售单位名, 主单位名, 是否按箱卖, 每箱含主单位数)。
+
+    优先读 FMCG 单位表（支持自定义名称），老数据回退 Product.packaging_*。
+    """
+    base_label = (getattr(part, "base_unit", "") or "Unidad").strip() or "Unidad"
+    pack_label = (getattr(part, "packaging_unit", "") or "Unidad").strip() or "Unidad"
+    try:
+        pack_qty = Decimal(str(getattr(part, "packaging_qty", 1) or 1))
+    except Exception:
+        pack_qty = Decimal("1")
+    code = (unit_code or "").strip()
+    if not code or part is None:
+        return base_label, base_label, False, Decimal("1")
+
+    try:
+        from app.plugins.fmcg.services import unit as unit_service
+
+        if unit_service.has_any_units(session, part.id):
+            unit = unit_service.get_unit_by_code(session, part.id, code)
+            if unit is not None:
+                name = (unit.name or "").strip()
+                if unit.is_base:
+                    base_label = name or base_label
+                    return base_label, base_label, False, Decimal("1")
+                return (
+                    name or pack_label,
+                    base_label,
+                    True,
+                    Decimal(str(unit.qty_per_base or 1)),
+                )
+    except Exception:
+        pass
+
+    folded = code.casefold()
+    is_packaging = folded in {"box", "packaging"} or (
+        folded == pack_label.casefold() and folded != base_label.casefold()
+    )
+    if is_packaging and pack_qty > 1:
+        return pack_label, base_label, True, pack_qty
+    return base_label, base_label, False, Decimal("1")
+
+
+def _order_pdf_items(session: Session, order: Order) -> list[_PdfItemAdapter]:
+    """订单行 → PDF 行，补齐单位名与折算后的主单位数量。"""
+    part_ids = {i.part_id for i in order.items if i.part_id}
+    parts = {}
+    if part_ids:
+        parts = {
+            p.id: p
+            for p in session.exec(select(Product).where(Product.id.in_(part_ids))).all()
+        }
+    items = []
+    for row in order.items:
+        part = parts.get(row.part_id)
+        unit_label, base_label, is_pkg, per_pack = _resolve_unit_labels(
+            session, part, row.unit_code
+        )
+        qty = Decimal(str(row.quantity or 0))
+        base_qty = row.base_quantity or Decimal("0")
+        if base_qty <= 0:
+            base_qty = qty * per_pack if is_pkg else qty
+        items.append(
+            _PdfItemAdapter(
+                row.oem,
+                row.name,
+                row.quantity,
+                row.price_usd,
+                row.subtotal_usd,
+                unit_code=row.unit_code,
+                base_quantity=base_qty,
+                unit_label=unit_label,
+                base_unit_label=base_label,
+                is_packaging=is_pkg,
+            )
+        )
+    return items
 
 
 @router.get("/api/quotations")
@@ -398,10 +496,7 @@ def download_a4_pdf(
         order = session.get(Order, record_id)
         if order:
             _assert_order_access(order, actor)
-            items = [
-                _PdfItemAdapter(i.oem, i.name, i.quantity, i.price_usd, i.subtotal_usd)
-                for i in order.items
-            ]
+            items = _order_pdf_items(session, order)
             client_obj = (
                 session.get(Client, order.client_id)
                 if getattr(order, "client_id", None)
@@ -427,15 +522,34 @@ def download_a4_pdf(
         if record:
             _assert_quotation_access(record, actor)
             items_data = json.loads(record.items_json or "[]")
-            items = [
-                _PdfItemAdapter(
-                    i.get("oem", ""),
-                    i.get("name", ""),
-                    i.get("quantity", 1),
-                    i.get("price", 0.0),
+            oems = {str(d.get("oem") or "") for d in items_data if d.get("oem")}
+            parts_by_oem = {}
+            if oems:
+                for part in session.exec(select(Product).where(Product.oem.in_(oems))).all():
+                    parts_by_oem.setdefault(part.oem, part)
+            items = []
+            for d in items_data:
+                part = parts_by_oem.get(str(d.get("oem") or ""))
+                unit_label, base_label, is_pkg, per_pack = _resolve_unit_labels(
+                    session, part, d.get("unit_code")
                 )
-                for i in items_data
-            ]
+                qty = Decimal(str(d.get("quantity") or 0))
+                base_qty = d.get("base_quantity") or 0
+                if not base_qty:
+                    base_qty = qty * per_pack if is_pkg else qty
+                items.append(
+                    _PdfItemAdapter(
+                        d.get("oem", ""),
+                        d.get("name", ""),
+                        d.get("quantity", 1),
+                        d.get("price", 0.0),
+                        unit_code=d.get("unit_code"),
+                        base_quantity=base_qty,
+                        unit_label=unit_label,
+                        base_unit_label=base_label,
+                        is_packaging=is_pkg,
+                    )
+                )
             client_obj = session.exec(
                 select(Client).where(Client.name == record.client_name)
             ).first()

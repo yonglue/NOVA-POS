@@ -100,6 +100,7 @@ def build_quotation_pdf(
     # 局部导入，避免 doc_pdf 反向依赖本模块的字体注册时形成循环
     from app.services.doc_pdf import (
         ITEM_COLUMNS,
+        _qty_label,
         build_a4_document,
         company_from_settings,
         money,
@@ -162,7 +163,7 @@ def build_quotation_pdf(
                 getattr(item, "oem", "") or "",
                 (getattr(item, "name", "") or "").strip(),
                 money(getattr(item, "price", 0) or 0),
-                f"{float(getattr(item, 'quantity', 0) or 0):g}",
+                _qty_label(item, Decimal(str(getattr(item, "quantity", 0) or 0))),
                 money((float(getattr(item, "price", 0) or 0)) * float(getattr(item, "quantity", 0) or 0)),
             ]
             for item in items
