@@ -1043,6 +1043,7 @@ export const PHRASEBOOK = {
   "Exportación": { zh: "导出", en: "Export" },
   "Ingresa tu contraseña actual": { zh: "请输入当前密码", en: "Enter your current password", es: "Ingrese su contraseña actual" },
   "La nueva contraseña debe tener al menos 8 caracteres": { zh: "新密码至少需要 8 个字符", en: "New password must be at least 8 characters" },
+  "La contraseña debe tener al menos 8 caracteres.": { zh: "密码至少需要 8 个字符。", en: "Password must be at least 8 characters." },
   "Contraseña actualizada. Iniciando sesión de nuevo...": { zh: "密码已更新，正在重新登录...", en: "Password updated. Logging in again..." },
   "Cliente creado con éxito": { zh: "客户创建成功", en: "Client created successfully" },
   "Creado con éxito": { zh: "创建成功", en: "Created successfully" },

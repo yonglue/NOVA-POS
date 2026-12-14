@@ -93,6 +93,12 @@
                 "
               />
             </div>
+            <p
+              v-if="setupError"
+              class="text-xs font-semibold text-danger leading-relaxed whitespace-pre-line"
+            >
+              {{ setupError }}
+            </p>
             <AppButton
               type="submit"
               variant="primary"
@@ -279,7 +285,7 @@ import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { appVersion, loadAppVersion } from "../utils/appVersion";
 
 const {
@@ -398,8 +404,9 @@ const handleSetupWrapper = async () => {
       if (setupUsernameRef.value) setupUsernameRef.value.focus();
       return;
     }
-    if (setupForm.value?.password?.length < 4) {
+    if (setupForm.value?.password?.length < 8) {
       hasSetupPasswordError.value = true;
+      setupError.value = localize("La contraseña debe tener al menos 8 caracteres.");
       if (setupPasswordRef.value) setupPasswordRef.value.focus();
       return;
     }
