@@ -173,12 +173,8 @@
               <h2 class="mt-0.5 font-mono text-2xl font-black tabular-nums text-white">{{ formatMoney(selectedClient.debt) }}</h2>
             </div>
             <div class="border-l border-white/20 pl-4 text-right">
-              <p class="text-[10px] font-bold uppercase tracking-widest text-white/80">{{ labels.creditLimit }}</p>
-              <p class="mt-0.5 font-mono text-base font-bold text-white">{{ formatMoney(selectedClient.credit_limit) }}</p>
-              <p class="mt-1 text-[10px] font-semibold text-white/70">
-                {{ localize("Descuento") }}:
-                <span class="font-mono text-white">{{ formatNumber(Number(selectedClient.discount_percent || 0), 2) }}%</span>
-              </p>
+              <p class="text-[10px] font-bold uppercase tracking-widest text-white/80">{{ localize("Descuento") }}</p>
+              <p class="mt-0.5 font-mono text-base font-bold text-white">{{ formatNumber(Number(selectedClient.discount_percent || 0), 2) }}%</p>
             </div>
           </div>
 

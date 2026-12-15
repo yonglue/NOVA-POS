@@ -129,7 +129,7 @@
             <div class="text-right shrink-0">
               <div class="bg-surface-raised border border-line/50 px-3 py-1.5 rounded-xl inline-block">
                 <p class="text-[10px] font-bold text-muted uppercase">{{ labels.stock }}</p>
-                <p class="text-xl font-black font-mono leading-none mt-0.5" :class="getStockClass(part.stock)">{{ part.stock }}</p>
+                <p class="mt-0.5 font-mono text-base font-black leading-tight" :class="getStockClass(part.stock)">{{ formatStockBreakdown(part) }}</p>
               </div>
             </div>
           </div>
@@ -193,7 +193,7 @@
             <div class="bg-surface p-4 rounded-xl border border-line">
               <p class="text-[10px] font-bold text-muted uppercase">{{ labels.stock }}</p>
               <div class="flex items-center justify-between mt-1">
-                <p class="text-2xl font-black font-mono" :class="getStockClass(selectedPart.stock)">{{ selectedPart.stock }}</p>
+                <p class="text-xl font-black font-mono leading-tight" :class="getStockClass(selectedPart.stock)">{{ formatStockBreakdown(selectedPart) }}</p>
               </div>
             </div>
             <div class="rounded-xl border border-line bg-surface p-4">
@@ -245,6 +245,7 @@
 
 <script setup>
 import { formatMoney } from "../utils/money";
+import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Search, Package, ArrowLeft, X, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
