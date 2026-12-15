@@ -13,7 +13,7 @@
 import { computed } from "vue";
 
 const props = defineProps({
-  // primary 主操作 / secondary 描边 / danger 危险 / ghost 纯文字
+  // primary 主操作 / secondary 描边 / danger 危险 / success 成功淡底 / ghost 纯文字
   variant: { type: String, default: "primary" },
   // md = 44px 主按钮，sm = 36px 次要按钮
   size: { type: String, default: "md" },
@@ -32,6 +32,8 @@ const variantClass = computed(() => {
       return "border border-line bg-surface text-primary shadow-sm";
     case "danger":
       return "bg-danger text-white shadow-sm";
+    case "success":
+      return "bg-success/10 text-success";
     case "ghost":
       return "text-accent";
     default:

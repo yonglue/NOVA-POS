@@ -61,7 +61,7 @@
 | 组件 | 用途 | 关键接口 |
 |---|---|---|
 | `MobilePageHeader` | 顶栏：图标 + 标题 + 副标题 + 右侧操作 | `title`、`icon`、`subtitle`、`#right` |
-| `MobileButton` | 按钮：主操作 / 描边 / 危险 / 文字 | `variant`（primary / secondary / danger / ghost）、`size`（md / sm）、`block`、`disabled` |
+| `MobileButton` | 按钮：主操作 / 描边 / 危险 / 成功淡底 / 文字 | `variant`（primary / secondary / danger / success / ghost）、`size`（md / sm）、`block`、`disabled` |
 | `MobileIconButton` | 40×40 图标按钮，也可以当链接 | `tag`（button / a）、`aria-label` 必填、`tone`（plain / accent / success / solid）、`disabled` |
 | `MobileSegment` | 分段切换（Todos / Con deuda、订单状态） | `v-model`、`options: [{ key, label, tone }]` |
 | `MobileChip` | 筛选 / 周期预设胶囊 | `active`、默认插槽、`@click` |
@@ -81,5 +81,5 @@
 
 ## 8. 迁移状态
 
-- 已迁移：Ventas（`MobileOrderHistoryView.vue`）
-- 待迁移：Clientes、Inventario、Inicio（`MobileDashboardView` + `MobileReportsView`）、Mi Perfil / `MobilePaymentSheet`
+- 已迁移：Ventas（`MobileOrderHistoryView.vue`）、Clientes（`MobileClientsView.vue`）
+- 待迁移：Inventario、Inicio（`MobileDashboardView` + `MobileReportsView`）、Mi Perfil / `MobilePaymentSheet`
