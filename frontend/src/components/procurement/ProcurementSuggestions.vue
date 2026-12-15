@@ -4,13 +4,13 @@
       
       class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col"
     >
-      <div class="overflow-x-auto flex-1">
         <BaseTable
           :columns="suggestionColumns"
           :data="paginatedSuggestions"
           row-key="oem"
           embedded
           min-width="min-w-[900px]"
+          max-height="calc(100vh - 330px)"
           :empty-text="tExt.emptySuggestion"
           :empty-icon="PackageSearch"
           :is-row-active="(item) => selectedSuggestionIds.includes(item.oem)"
@@ -38,8 +38,8 @@
           </template>
 
           <template #cell-product="{ row: item }">
-            <div class="font-bold text-primary truncate">{{ item.name }}</div>
-            <div class="text-[11px] text-accent font-mono truncate">{{ item.oem }}</div>
+            <div class="max-w-[480px] truncate font-bold text-primary">{{ item.name }}</div>
+            <div class="max-w-[480px] truncate font-mono text-[11px] text-accent">{{ item.oem }}</div>
           </template>
 
           <template #cell-current_stock="{ row: item }">
@@ -68,7 +68,6 @@
             </div>
           </template>
         </BaseTable>
-      </div>
 
       <!-- 分页 -->
       <BasePagination
@@ -107,12 +106,12 @@ const props = defineProps({
 
 const suggestionColumns = computed(() => [
   { key: "select", label: "", headerClass: "px-3 w-12", cellClass: "px-3", align: "center" },
-  { key: "product", label: localize("Producto") },
-  { key: "current_stock", label: localize("Stock Actual"), align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
-  { key: "suggested_qty", label: localize("Cant. Sugerida"), align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
-  { key: "unit_price", label: localize("Último Costo"), align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
-  { key: "estimated_cost", label: localize("Costo Estimado"), align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
-  { stickyRight: true, key: "actions", label: localize("Acciones"), align: "right", headerClass: "px-3 w-24 text-right", cellClass: "px-3 text-right" },
+  { key: "product", label: localize("Producto"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "current_stock", label: localize("Stock Actual"), align: "center", headerClass: "px-3 w-[128px]", cellClass: "px-3 whitespace-nowrap" },
+  { key: "suggested_qty", label: localize("Cant. Sugerida"), align: "center", headerClass: "px-3 w-[140px]", cellClass: "px-3 whitespace-nowrap" },
+  { key: "unit_price", label: localize("Último Costo"), align: "right", headerClass: "px-3 w-[128px] text-right", cellClass: "px-3 whitespace-nowrap" },
+  { key: "estimated_cost", label: localize("Costo Estimado"), align: "right", headerClass: "px-3 w-[140px] text-right", cellClass: "px-3 whitespace-nowrap" },
+  { stickyRight: true, key: "actions", label: localize("Acciones"), align: "right", headerClass: "px-3 w-[96px] text-right", cellClass: "px-3 text-right whitespace-nowrap" },
 ].filter((column) => props.showCost || !["unit_price", "estimated_cost"].includes(column.key)));
 
 const emit = defineEmits([

@@ -1,12 +1,12 @@
 <!-- src/components/SuppliersView.vue -->
 <template>
   <div class="w-full min-w-0 space-y-5">
-    <!-- 顶部操作栏（与 Clientes / Gastos 一致：独立卡片） -->
+    <!-- 顶部操作栏（与 Clientes / Gastos 一致：独立卡片，紧凑内边距保证 1440 宽一行排开） -->
     <div
-      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"
+      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5"
     >
-        <div class="flex items-center gap-3 w-full md:w-auto flex-wrap">
-          <div class="w-full md:w-72">
+        <div class="flex items-center gap-1.5 w-full md:w-auto flex-wrap">
+          <div class="w-full md:w-[228px]">
             <BaseSearchInput
               v-model="searchQuery"
               :placeholder="tExt.searchPlaceholder"
@@ -29,7 +29,7 @@
           </button>
         </div>
 
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-1.5 shrink-0 flex-nowrap">
           <BaseDateRange
             v-model:start-date="agingAsOf"
             mode="single"
@@ -123,6 +123,7 @@
         :columns="supplierColumns"
         :data="paginatedSuppliers"
         min-width="min-w-[900px]"
+        max-height="calc(100vh - 430px)"
         selectable
         row-key="id"
         :empty-text="tExt.emptyData"
@@ -785,32 +786,39 @@ const modalMode = ref("read");
 const currentSupplier = ref(null);
 
 // ---- 列表表格列定义（BaseTable） ----
+// 列宽按内容给：名称列吃剩余空间并单行省略，其余列一行排开不折行。
 const supplierColumns = computed(() => [
   {
     key: "name",
     label: tExt.value.colName,
-    cellClass: "px-3 font-bold text-primary",
+    headerClass: "px-3",
+    cellClass: "px-3 font-bold text-primary whitespace-nowrap",
   },
   {
     key: "rif_or_cedula",
     label: tExt.value.colRif,
+    headerClass: "px-3 w-[148px]",
     cellClass: "px-3 whitespace-nowrap font-mono",
   },
   {
     key: "contact_person",
     label: tExt.value.colContact,
+    headerClass: "px-3 w-[160px]",
     cellClass: "px-3 whitespace-nowrap",
   },
   {
     key: "phone",
     label: tExt.value.colPhone,
+    headerClass: "px-3 w-[140px]",
     cellClass: "px-3 whitespace-nowrap",
   },
   ...(canViewSupplierDebt.value
     ? [{
         key: "debt",
         label: tExt.value.colDebt,
-        cellClass: "px-3",
+        align: "right",
+        headerClass: "px-3 text-right w-[150px]",
+        cellClass: "px-3 whitespace-nowrap text-right",
       }]
     : []),
   {
@@ -818,8 +826,8 @@ const supplierColumns = computed(() => [
     stickyRight: true,
     label: t.value.common.actions,
     align: "left",
-    headerClass: "px-3 text-left",
-    cellClass: "px-3 text-left",
+    headerClass: "px-3 text-left w-[236px]",
+    cellClass: "px-3 text-left whitespace-nowrap",
   },
 ]);
 
