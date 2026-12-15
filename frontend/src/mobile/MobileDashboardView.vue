@@ -1,15 +1,8 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-6">
-    <header class="border-b border-line px-5 pb-3 pt-5">
-      <div class="flex h-11 items-center justify-between gap-3">
-        <div class="min-w-0 flex-1">
-          <h1 class="flex items-center gap-1.5 text-lg font-bold leading-tight text-primary">
-            <Home :size="18" class="shrink-0 text-accent" />
-            <span class="truncate">{{ $tv('Inicio') }}</span>
-          </h1>
-          <p v-if="storeName" class="mt-0.5 truncate pl-[24px] text-[11px] font-bold text-muted">{{ storeName }}</p>
-        </div>
-        <div class="flex shrink-0 items-center gap-1.5">
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-6 backdrop-blur-xl">
+      <MobilePageHeader :title="$tv('Inicio')" :icon="Home" :subtitle="storeName">
+        <template #right>
           <button
             type="button"
             @click="switchTab('mine')"
@@ -23,44 +16,41 @@
             </span>
             <ChevronRight :size="13" class="shrink-0 text-muted/70" />
           </button>
-        </div>
-      </div>
+        </template>
+      </MobilePageHeader>
     </header>
 
     <!-- 报表就是首页本身：周期选择、销售、利润、库存与应收都在这里 -->
     <MobileReportsView ref="reportRef" />
 
     <section class="mb-6 pt-5">
-      <div class="mb-2 flex items-center justify-between px-5">
-        <h2 class="flex items-center gap-2 text-[13px] font-black tracking-wide text-primary">
-          {{ $tv('Últimas ventas') }}
-        </h2>
-        <button
-          type="button"
-          class="text-[10px] font-bold text-accent active:scale-95"
-          @click="switchTab('transactions')"
-        >
-          {{ $tv('Ver todas') }}
-        </button>
+      <div class="px-4">
+        <MobileSectionTitle :title="$tv('Últimas ventas')" class="mb-2">
+          <template #right>
+            <MobileButton variant="ghost" size="sm" class="-mr-2" @click="switchTab('transactions')">
+              {{ $tv('Ver todas') }}
+            </MobileButton>
+          </template>
+        </MobileSectionTitle>
       </div>
 
-      <div class="mx-5 overflow-hidden rounded-xl border border-line bg-surface">
-        <div v-if="ordersLoading" class="space-y-3 p-4">
+      <div class="mx-4 overflow-hidden rounded-xl border border-line bg-surface">
+        <div v-if="ordersLoading" class="space-y-3 p-3">
           <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
           <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
         </div>
-        <div v-else-if="recentOrders.length === 0" class="py-8 text-center text-xs text-muted">{{ $tv('Sin pedidos') }}</div>
+        <MobileEmpty v-else-if="recentOrders.length === 0" :text="$tv('Sin pedidos')" class="!py-8" />
         <div
           v-for="order in visibleRecentOrders"
           :key="order.orderId"
           @click="switchTab('transactions')"
-          class="flex items-center justify-between border-b border-line/50 p-4 last:border-0 active:bg-surface-muted cursor-pointer"
+          class="flex items-center justify-between border-b border-line/50 p-3 last:border-0 active:bg-surface-muted cursor-pointer"
         >
           <div class="min-w-0">
             <p class="max-w-[180px] truncate text-xs font-bold text-primary">{{ order.clientName }}</p>
             <p class="font-mono text-[10px] text-muted">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
           </div>
-          <p class="shrink-0 font-mono text-sm font-black text-accent">{{ formatMoney(order.totalUsd) }}</p>
+          <p class="shrink-0 font-mono text-sm font-black tabular-nums text-accent">{{ formatMoney(order.totalUsd) }}</p>
         </div>
       </div>
     </section>
@@ -73,6 +63,10 @@ import { ChevronRight, Home } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import MobileReportsView from "./MobileReportsView.vue";
+import MobileButton from "./ui/MobileButton.vue";
+import MobileEmpty from "./ui/MobileEmpty.vue";
+import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 
 const storeName = ref("");
 const userInitial = ref("A");

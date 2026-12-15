@@ -66,7 +66,7 @@
 | `MobileSegment` | 分段切换（Todos / Con deuda、订单状态） | `v-model`、`options: [{ key, label, tone }]` |
 | `MobileChip` | 筛选 / 周期预设胶囊 | `active`、`tone`（default / warning / danger）、`block`（等宽左右分布）、默认插槽、`@click` |
 | `MobileBadge` | 状态徽章 | `tone`（neutral / success / danger / warning / accent / info） |
-| `MobileStatCard` | 统计卡（标签 + 数字 + 提示） | `label`、`value`、`hint`、`tone`、`clickable`、`@click` |
+| `MobileStatCard` | 统计卡（标签 + 数字 + 提示） | `label`、`value`、`hint`、`tone`、`clickable`、`@click`、`#hint`、`#extra`（底部细分行） |
 | `MobileSearchInput` | 搜索框（带清除按钮） | `v-model`、`placeholder`、`@input`、`@clear` |
 | `MobileSectionTitle` | 区块标题 + 右侧操作 | `title`、`#right` |
 | `MobileEmpty` | 空状态 | `text` |
@@ -81,5 +81,5 @@
 
 ## 8. 迁移状态
 
-- 已迁移：Ventas（`MobileOrderHistoryView.vue`）、Clientes（`MobileClientsView.vue`）、Inventario（`MobileProductsView.vue`）
-- 待迁移：Inicio（`MobileDashboardView` + `MobileReportsView`）、Mi Perfil / `MobilePaymentSheet`
+- 已迁移：Ventas（`MobileOrderHistoryView.vue`）、Clientes（`MobileClientsView.vue`）、Inventario（`MobileProductsView.vue`）、Inicio（`MobileDashboardView` + `MobileReportsView`）
+- 待迁移：Mi Perfil / `MobilePaymentSheet`

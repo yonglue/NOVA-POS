@@ -16,6 +16,9 @@
     <span v-if="hint || $slots.hint" class="mt-0.5 block truncate text-[10px] text-muted">
       <slot name="hint">{{ hint }}</slot>
     </span>
+    <span v-if="$slots.extra" class="mt-1.5 block border-t border-line/60 pt-1.5">
+      <slot name="extra" />
+    </span>
   </component>
 </template>
 

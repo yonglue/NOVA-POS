@@ -1,22 +1,20 @@
 <template>
   <div class="pb-2">
-    <section v-if="canViewFinancial" class="px-5 pt-4">
+    <section v-if="canViewFinancial" class="px-4 pt-4">
       <div class="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-        <button
+        <MobileChip
           v-for="preset in presets"
           :key="preset.key"
-          type="button"
-          class="shrink-0 rounded-lg border px-3 py-1.5 text-[10px] font-bold transition-colors active:scale-95"
-          :class="activePreset === preset.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
+          :active="activePreset === preset.key"
           @click="applyPreset(preset.key)"
         >
           {{ preset.label }}
-        </button>
+        </MobileChip>
       </div>
       <p v-if="activePreset !== 'today' && rangeLabel" class="mt-1.5 font-mono text-[10px] text-muted">{{ rangeLabel }}</p>
     </section>
 
-    <div v-if="isLoading" class="space-y-3 px-5 py-4">
+    <div v-if="isLoading" class="space-y-3 px-4 py-4">
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
       <div class="grid grid-cols-2 gap-3">
@@ -26,29 +24,29 @@
     </div>
 
     <template v-else>
-      <section class="px-5 pt-4">
-        <div class="relative overflow-hidden rounded-xl bg-hero p-4 shadow-lg border border-white/10">
+      <section class="px-4 pt-4">
+        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero p-3 shadow-lg">
           <div class="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-accent/20 blur-3xl"></div>
-          <div v-if="summary.bcv_rate" class="absolute right-4 top-4 z-10 rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/75 backdrop-blur">
-            BCV <span class="ml-1 font-mono font-bold text-white">{{ formatNumber(summary.bcv_rate) }}</span>
+          <div v-if="summary.bcv_rate" class="absolute right-3 top-3 z-10 rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/75 backdrop-blur">
+            BCV <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(summary.bcv_rate) }}</span>
           </div>
           <div class="relative">
-            <p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">{{ labels.netSales }}</p>
-            <p class="mt-1 font-mono text-[32px] font-black leading-none tracking-tight text-white" :title="formatMoney(summary.revenue_net)">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.netSales }}</p>
+            <p class="mt-1 font-mono text-[32px] font-black leading-none tracking-tight tabular-nums text-white" :title="formatMoney(summary.revenue_net)">
               {{ compactMoney(summary.revenue_net) }}
             </p>
             <div class="mt-3 grid gap-2 border-t border-white/10 pt-2" :class="canViewFinancial ? 'grid-cols-3' : 'grid-cols-2'">
               <div v-if="canViewFinancial" class="min-w-0">
-                <p class="text-[10px] text-white/60">{{ labels.collected }}</p>
-                <p class="truncate font-mono text-sm font-bold text-white" :title="formatMoney(summary.collected)">{{ compactMoney(summary.collected) }}</p>
+                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ labels.collected }}</p>
+                <p class="truncate font-mono text-[13px] font-black tabular-nums text-white" :title="formatMoney(summary.collected)">{{ compactMoney(summary.collected) }}</p>
               </div>
               <div class="min-w-0">
-                <p class="text-[10px] text-white/60">{{ labels.orders }}</p>
-                <p class="truncate font-mono text-sm font-bold text-white">{{ formatNumber(summary.orders, 0) }}</p>
+                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ labels.orders }}</p>
+                <p class="truncate font-mono text-[13px] font-black tabular-nums text-white">{{ formatNumber(summary.orders, 0) }}</p>
               </div>
               <div class="min-w-0">
-                <p class="text-[10px] text-white/60">{{ labels.avgTicket }}</p>
-                <p class="truncate font-mono text-sm font-bold text-white">{{ formatMoney(summary.avg_ticket) }}</p>
+                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ labels.avgTicket }}</p>
+                <p class="truncate font-mono text-[13px] font-black tabular-nums text-white">{{ formatMoney(summary.avg_ticket) }}</p>
               </div>
             </div>
           </div>
@@ -56,96 +54,82 @@
       </section>
 
       <!-- 快捷卡 2×2：应收、低库存、净利、库存价值，一眼看完老板最关心的 4 个数字 -->
-      <section class="grid gap-3 px-5 pt-3" :class="canViewFinancial ? 'grid-cols-2' : 'grid-cols-1'">
-        <div
+      <section class="grid gap-3 px-4 pt-3" :class="canViewFinancial ? 'grid-cols-2' : 'grid-cols-1'">
+        <MobileStatCard
           v-if="canViewFinancial"
+          :label="labels.receivable"
+          :value="compactMoney(summary.ar)"
+          :hint="labels.receivableHint"
+          :title="formatMoney(summary.ar)"
+          tone="danger"
+          :clickable="hasPermission('clients:view')"
           @click="openClients"
-          role="button"
-          class="rounded-xl border border-line bg-surface p-3 text-left transition-transform"
-          :class="hasPermission('clients:view') ? 'cursor-pointer active:scale-95' : ''"
-        >
-          <p class="flex items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider text-muted">
-            <span class="truncate">{{ labels.receivable }}</span>
-            <ChevronRight v-if="hasPermission('clients:view')" :size="12" class="shrink-0 text-muted" />
-          </p>
-          <p class="mt-1 truncate font-mono text-xl font-black leading-tight text-danger" :title="formatMoney(summary.ar)">
-            {{ compactMoney(summary.ar) }}
-          </p>
-          <p class="mt-0.5 truncate text-[10px] text-muted">{{ labels.receivableHint }}</p>
-        </div>
+        />
 
-        <div
+        <MobileStatCard
+          :label="labels.lowStock"
+          :value="formatNumber(summary.low_stock, 0)"
+          :hint="labels.lowStockHint"
+          tone="warning"
+          :clickable="canViewInventory"
           @click="openInventory"
-          role="button"
-          class="rounded-xl border border-warning/30 bg-warning/5 p-3 text-left transition-transform"
-          :class="canViewInventory ? 'cursor-pointer active:scale-95' : ''"
-        >
-          <p class="flex items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider text-warning">
-            <span class="truncate">{{ labels.lowStock }}</span>
-            <ChevronRight v-if="canViewInventory" :size="12" class="shrink-0 text-warning/80" />
-          </p>
-          <p class="mt-1 font-mono text-xl font-black leading-tight text-warning">{{ formatNumber(summary.low_stock, 0) }}</p>
-          <p class="mt-0.5 truncate text-[10px] text-muted">{{ labels.lowStockHint }}</p>
-        </div>
+        />
 
-        <div v-if="canViewFinancial && hasPermission('data:profit_view')" class="rounded-xl border border-line bg-surface p-3">
-          <p class="truncate text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.netProfit }}</p>
-          <p class="mt-1 flex items-center gap-1.5">
-            <span class="truncate font-mono text-xl font-black leading-tight" :class="netProfitTone" :title="formatMoney(summary.net_profit)">{{ compactMoney(summary.net_profit) }}</span>
+        <MobileStatCard
+          v-if="canViewFinancial && hasPermission('data:profit_view')"
+          :label="labels.netProfit"
+        >
+          <span class="flex min-w-0 items-center gap-1.5" :title="formatMoney(summary.net_profit)">
+            <span class="truncate font-mono text-xl font-black leading-tight tabular-nums" :class="netProfitTone">{{ compactMoney(summary.net_profit) }}</span>
             <span
               v-if="hasPermission('data:cost_view')"
               :title="labels.margin"
               class="shrink-0 rounded bg-info/10 px-1.5 py-0.5 font-mono text-[9px] font-black leading-none text-info"
             >{{ formatMarkupPct(summary.margin) }}</span>
-          </p>
-          <div class="mt-1.5 grid grid-cols-2 gap-2 border-t border-line/60 pt-1.5">
-            <div class="min-w-0">
-              <p class="truncate text-[9px] text-muted">{{ labels.grossProfit }}</p>
-              <p class="truncate font-mono text-[10px] font-bold" :class="netProfitTone" :title="formatMoney(summary.gross_profit)">{{ compactMoney(summary.gross_profit) }}</p>
+          </span>
+          <template #extra>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="min-w-0">
+                <p class="truncate text-[9px] text-muted">{{ labels.grossProfit }}</p>
+                <p class="truncate font-mono text-[10px] font-bold tabular-nums" :class="netProfitTone" :title="formatMoney(summary.gross_profit)">{{ compactMoney(summary.gross_profit) }}</p>
+              </div>
+              <div class="min-w-0">
+                <p class="truncate text-[9px] text-muted">{{ labels.expenses }}</p>
+                <p class="truncate font-mono text-[10px] font-bold tabular-nums text-warning" :title="formatMoney(summary.expenses)">{{ compactMoney(summary.expenses) }}</p>
+              </div>
             </div>
-            <div class="min-w-0">
-              <p class="truncate text-[9px] text-muted">{{ labels.expenses }}</p>
-              <p class="truncate font-mono text-[10px] font-bold text-warning" :title="formatMoney(summary.expenses)">{{ compactMoney(summary.expenses) }}</p>
-            </div>
-          </div>
-        </div>
+          </template>
+        </MobileStatCard>
 
-        <button
+        <MobileStatCard
           v-if="canViewFinancial && hasPermission('data:cost_view')"
-          type="button"
+          :label="labels.inventory"
+          :value="compactMoney(summary.inventory_cost)"
+          :hint="labels.currentValue"
+          :title="formatMoney(summary.inventory_cost)"
+          tone="success"
+          :clickable="canViewInventory"
           @click="openInventory"
-          class="rounded-xl border border-success/30 bg-success/5 p-3 text-left transition-transform"
-          :class="canViewInventory ? 'active:scale-95' : 'cursor-default'"
-        >
-          <span class="flex items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider text-success">
-            <span class="truncate">{{ labels.inventory }}</span>
-            <ChevronRight v-if="canViewInventory" :size="12" class="shrink-0 text-success" />
-          </span>
-          <span class="mt-1 block truncate font-mono text-xl font-black leading-tight text-success" :title="formatMoney(summary.inventory_cost)">
-            {{ compactMoney(summary.inventory_cost) }}
-          </span>
-          <span class="mt-0.5 block truncate text-[10px] text-muted">{{ labels.currentValue }}</span>
-        </button>
+        />
       </section>
 
-      <div v-if="canViewFinancial && summary.cost_missing_count > 0" class="mx-5 mt-2 flex items-center gap-1.5 rounded-lg border border-warning/30 bg-warning/5 px-3 py-1.5 text-[10px] leading-snug text-warning">
+      <div v-if="canViewFinancial && summary.cost_missing_count > 0" class="mx-4 mt-2 flex items-center gap-1.5 rounded-lg border border-warning/30 bg-warning/5 px-3 py-1.5 text-[10px] leading-snug text-warning">
         <AlertTriangle :size="12" class="shrink-0" />
         <span class="leading-snug">{{ labels.costMissing.replace("{n}", String(summary.cost_missing_count)) }}</span>
       </div>
 
-      <section v-if="canViewFinancial" class="px-5 pt-4">
-        <div class="mb-2 flex items-center justify-between">
-          <h2 class="text-sm font-black text-primary">{{ labels.topProducts }}</h2>
-          <span class="text-[10px] text-muted">{{ labels.topProductsHint }}</span>
-        </div>
+      <section v-if="canViewFinancial" class="px-4 pt-4">
+        <MobileSectionTitle :title="labels.topProducts" class="mb-2">
+          <template #right>
+            <span class="text-[10px] text-muted">{{ labels.topProductsHint }}</span>
+          </template>
+        </MobileSectionTitle>
         <div class="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
-          <div v-if="!topProducts.length" class="px-4 py-5 text-center text-xs text-muted">
-            {{ labels.noSales }}
-          </div>
+          <MobileEmpty v-if="!topProducts.length" :text="labels.noSales" class="!py-8" />
           <div
             v-for="(row, index) in visibleTopProducts"
             :key="row.oem || row.name || index"
-            class="flex items-center gap-3 border-b border-line/60 px-4 py-2.5 last:border-0"
+            class="flex items-center gap-3 border-b border-line/60 px-3 py-2.5 last:border-0"
           >
             <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 font-mono text-[10px] font-black text-accent">
               {{ index + 1 }}
@@ -156,34 +140,36 @@
                 <p class="truncate font-mono text-[10px] text-muted">
                   {{ row.oem || "—" }} · {{ formatNumber(row.qty, 0) }} {{ labels.units }}
                 </p>
-                <p class="shrink-0 font-mono text-[11px] font-black text-primary">{{ formatMoney(row.amount) }}</p>
+                <p class="shrink-0 font-mono text-[11px] font-black tabular-nums text-primary">{{ formatMoney(row.amount) }}</p>
               </div>
             </div>
           </div>
-          <button
-            v-if="hasMoreTopProducts"
-            type="button"
-            @click="showAllTop = !showAllTop"
-            class="w-full border-t border-line/60 px-4 py-2.5 text-[10px] font-bold text-accent active:bg-surface-muted"
-          >
-            {{ showAllTop ? labels.viewLess : labels.viewAll }}
-          </button>
+          <div v-if="hasMoreTopProducts" class="border-t border-line/60 p-1.5">
+            <MobileButton variant="ghost" size="sm" block @click="showAllTop = !showAllTop">
+              {{ showAllTop ? labels.viewLess : labels.viewAll }}
+            </MobileButton>
+          </div>
         </div>
       </section>
 
-      <p v-if="loadError" class="px-5 pt-4 text-center text-[11px] text-danger">{{ loadError }}</p>
+      <p v-if="loadError" class="px-4 pt-4 text-center text-[11px] text-danger">{{ loadError }}</p>
     </template>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { AlertTriangle, ChevronRight } from "lucide-vue-next";
+import { AlertTriangle } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";
 import { localizeReactive, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
+import MobileButton from "./ui/MobileButton.vue";
+import MobileChip from "./ui/MobileChip.vue";
+import MobileEmpty from "./ui/MobileEmpty.vue";
+import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
+import MobileStatCard from "./ui/MobileStatCard.vue";
 import {
   veAddDays,
   veDateKey,
