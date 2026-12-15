@@ -45,22 +45,22 @@
                   @focus="handleFocus(index)"
                   type="text"
                   :placeholder="$tv('Buscar código...')"
-                  class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
+                  class="erp-cell-input font-bold"
                 />
                 
-                <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="absolute z-50 left-0 right-0 mt-1 bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
-                  <ul class="max-h-[200px] overflow-y-auto">
+                <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="absolute z-50 left-0 mt-1 w-[420px] max-w-[70vw] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
+                  <ul class="max-h-[320px] overflow-y-auto">
                     <li 
                       v-for="(item, i) in row.searchResults" 
                       :key="item.id"
                       @mousedown.prevent="selectPart(index, item)"
                       :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex justify-between', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']"
                     >
-                      <div>
-                        <span class="font-bold text-primary block truncate max-w-[150px]">{{ item.name }}</span>
+                      <div class="min-w-0">
+                        <span class="font-bold text-primary block truncate">{{ item.name }}</span>
                         <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
                       </div>
-                      <span class="text-accent font-mono">${{ formatMoney(item.price, { withSymbol: false }) }}</span>
+                      <span class="shrink-0 text-accent font-mono">${{ formatMoney(item.price, { withSymbol: false }) }}</span>
                     </li>
                   </ul>
                 </div>
@@ -99,7 +99,7 @@
                   @focus="handleFocus(index)"
                   type="number"
                   placeholder="0.00"
-                  class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-success placeholder-muted placeholder:font-normal"
+                  class="erp-cell-input text-right font-bold text-success"
                   :disabled="!row.part"
                 />
               </td>
@@ -135,13 +135,13 @@
               <td class=" px-4 text-center font-mono text-muted">1</td>
               
               <td class=" px-2">
-                <select v-model="masivoForm.category" class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-primary">
+                <select v-model="masivoForm.category" class="erp-cell-input font-bold">
                   <option v-for="opt in categoryOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
                 </select>
               </td>
               
               <td class=" px-2">
-                <select v-model="masivoForm.type" class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-secondary">
+                <select v-model="masivoForm.type" class="erp-cell-input font-bold text-secondary">
                   <option value="percent">{{ $tv('% Porcentaje') }}</option>
                   <option value="fixed">{{ $tv('$ Monto Fijo') }}</option>
                 </select>
@@ -152,7 +152,7 @@
                   v-model.number="masivoForm.value"
                   type="number"
                   placeholder="0"
-                  class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-success placeholder-muted placeholder:font-normal"
+                  class="erp-cell-input text-right font-bold text-success"
                   style="-moz-appearance: textfield;"
                   @keydown.enter.prevent="askConfirm('masivo')"
                 />

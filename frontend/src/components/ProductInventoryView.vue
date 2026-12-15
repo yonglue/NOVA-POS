@@ -1,6 +1,5 @@
 <template>
-  <div class="w-full min-w-0 space-y-5">
-
+  <div ref="rootRef" class="w-full min-w-0 space-y-5">
 
     <div class="pb-2">
       <div class="w-full min-w-0 overflow-x-auto">
@@ -184,6 +183,24 @@ watch(activeSection, (section) => {
   }
 });
 const inventoryLedgerRef = ref(null);
+const rootRef = ref(null);
+
+// 切换 tab 后把光标放到该页第一个可输入的框里：
+// 商品→搜索、出入库→编码、盘点/调价→第一行编码、配置→新建分类。
+// 目的是省掉"点一下输入框"这一步，键盘流可以直接开打。
+const focusFirstField = () => {
+  const host = rootRef.value;
+  if (!host) return;
+  const el = host.querySelector(
+    'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([disabled]):not([readonly]), textarea, select',
+  );
+  if (!el) return;
+  el.focus({ preventScroll: true });
+};
+
+watch(activeSection, () => {
+  nextTick(() => focusFirstField());
+});
 
 const handleInventoryRefresh = () => {
   emit('refresh-data');
@@ -203,5 +220,6 @@ const openTransactions = () => {
 onMounted(() => {
   fetchCategories();
   if (activeSection.value === 'transactions') emit('load-transactions');
+  nextTick(() => focusFirstField());
 });
 </script>

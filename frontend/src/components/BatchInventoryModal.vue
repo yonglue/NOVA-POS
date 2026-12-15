@@ -41,10 +41,10 @@
                     @focus="handleOemFocus(index)"
                     type="text"
                     :placeholder="$tv('Buscar código o nombre')"
-                    class="w-full h-[34px] bg-transparent border-none outline-none focus:ring-0 text-[13px] font-semibold text-primary placeholder-muted placeholder:font-medium"
+                    class="erp-cell-input font-semibold"
                   />
                   
-                  <div v-if="activeDropdownIndex === index && (row.searchResults.length > 0 || row.searching || row.searchError || row.searchTouched)" class="absolute z-50 left-0 right-0 mt-1 bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
+                  <div v-if="activeDropdownIndex === index && (row.searchResults.length > 0 || row.searching || row.searchError || row.searchTouched)" class="absolute z-50 left-0 mt-1 w-[420px] max-w-[70vw] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
                     <ul v-if="row.searchResults.length > 0" class="max-h-[320px] overflow-y-auto">
                       <li v-for="(item, i) in row.searchResults" :key="item.id" @mousedown.prevent="selectPart(index, item)" :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex items-center justify-between gap-3', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']"
                         :data-batch-row="index"
@@ -89,7 +89,7 @@
                     :step="qtyStep(allowDecimalForRow(row))"
                     :inputmode="allowDecimalForRow(row) ? 'decimal' : 'numeric'"
                     placeholder="0"
-                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
+                    class="erp-cell-input text-center font-bold"
                     :disabled="!row.part"
                     @change="normalizeRowQty(row)"
                   />
@@ -103,7 +103,7 @@
                     @change="normalizeRowQty(row)"
                     @keydown="handleUnitKeydown($event, index)"
                     @focus="handleFocus(index)"
-                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-secondary"
+                    class="erp-cell-input font-bold text-secondary"
                     :disabled="!row.part"
                   >
                     <option value="base">{{ $tv('Unidad') }}</option>
@@ -119,7 +119,7 @@
                     @keydown="handlePriceKeydown($event, index)"
                     @focus="handleFocus(index)"
                     type="number" step="0.01" placeholder="0.00"
-                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-secondary placeholder-muted placeholder:font-normal"
+                    class="erp-cell-input text-right font-bold text-secondary"
                     :disabled="!row.part"
                   />
                 </td>
@@ -590,6 +590,8 @@ onMounted(() => {
       console.error("Failed to parse draft", e);
     }
   }
+  // 光标直接落在第一行编码框：扫码枪/键盘不用先点一下输入框。
+  nextTick(() => oemRefs.value[0]?.focus());
 });
 
 onBeforeUnmount(() => {

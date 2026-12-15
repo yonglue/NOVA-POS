@@ -124,7 +124,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
@@ -149,6 +149,9 @@ const searchTouched = ref(false);
 const searchTotal = ref(0);
 const isSubmitting = ref(false);
 const searchRef = ref(null);
+
+// 进入"单笔"页签就把光标放到搜索框。
+onMounted(() => nextTick(() => searchRef.value?.focus()));
 let searchTimer;
 let submissionId = "";
 

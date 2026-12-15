@@ -30,6 +30,12 @@ const props = defineProps({
   stickyFirstColumn: { type: Boolean, default: true },
   // 额外的行属性（如 data-testid），返回对象会被 v-bind 到 <tr>
   rowAttrs: { type: Function, default: null },
+  // 卡片内滚动：给一个 max-height（如 calc(100vh - 340px)），表体自己滚，
+  // 表头吸顶、分页条留在卡片底部——长列表不用一路滚到底找翻页。
+  maxHeight: { type: String, default: "" },
+  // 固定列宽布局：列宽按 headerClass 里的 w-[..] 生效，长文案走 truncate，
+  // 适合列多、需要一次排开的表（流水/日志）。
+  fixed: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["update:selectedIds", "sort", "row-click"]);
@@ -142,8 +148,17 @@ function rowClass(row) {
 
 <template>
   <div :class="[wrapperClass, 'relative']">
-    <div ref="scrollRef" class="overflow-x-auto" @scroll="updateScrollState">
-      <table class="w-full text-left border-collapse" :class="minWidth">
+    <div
+      ref="scrollRef"
+      class="overflow-x-auto"
+      :class="maxHeight ? 'erp-table-scroll overflow-y-auto' : ''"
+      :style="maxHeight ? { maxHeight } : undefined"
+      @scroll="updateScrollState"
+    >
+      <table
+        class="w-full text-left border-collapse"
+        :class="[minWidth, maxHeight ? 'erp-table-sticky' : '', fixed ? 'table-fixed' : '']"
+      >
         <thead>
           <tr class="font-semibold text-secondary">
             <th

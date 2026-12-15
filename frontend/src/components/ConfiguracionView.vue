@@ -1,8 +1,9 @@
 <!-- src/components/ConfiguracionView.vue -->
 <!-- 库存主数据：从 Inventario 一级 tab 降级到这里，避免日常作业页被主数据设置挤满。 -->
 <template>
-  <div class="w-full min-w-0 space-y-5">
-    <section class="rounded-xl border border-line bg-surface p-4 shadow-xs">
+  <div ref="rootRef" class="w-full min-w-0">
+    <section class="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+      <div class="p-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
           <h2 class="text-base font-bold text-primary">{{ $tv("Configuración de inventario") }}</h2>
@@ -24,19 +25,16 @@
           @update:model-value="activeSection = $event"
         />
       </div>
+      </div>
 
-      <p class="mt-3 text-[11px] text-muted">
-        {{ $tv("Estos catálogos se movieron desde Inventario.") }}
-      </p>
+      <CategoriesView v-if="activeSection === 'categories' && canViewParts" embedded />
+      <UnitsView v-else-if="activeSection === 'units' && canViewParts" embedded />
     </section>
-
-    <CategoriesView v-if="activeSection === 'categories' && canViewParts" />
-    <UnitsView v-else-if="activeSection === 'units' && canViewParts" />
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 
 import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -57,4 +55,16 @@ const sections = computed(() => {
 });
 
 const activeSection = ref(canViewParts.value ? "categories" : "");
+const rootRef = ref(null);
+
+// 切 Categoría / Unidades 之后光标直接进"新建"输入框。
+const focusFirstField = () => {
+  const el = rootRef.value?.querySelector(
+    'input:not([type="checkbox"]):not([type="radio"]):not([disabled]):not([readonly])',
+  );
+  el?.focus({ preventScroll: true });
+};
+
+watch(activeSection, () => nextTick(focusFirstField));
+onMounted(() => nextTick(focusFirstField));
 </script>

@@ -15,7 +15,7 @@
       class="bg-surface rounded-xl border border-line shadow-xs overflow-x-auto overflow-y-auto max-h-[65vh]"
       data-testid="audit-table-scroll"
     >
-      <table class="w-full text-left border-collapse">
+      <table class="w-full text-left border-collapse erp-table-sticky">
         <thead>
           <tr class="bg-surface-raised text-xs text-muted uppercase">
             <th class=" px-4 w-12 text-center">#</th>
@@ -42,18 +42,18 @@
                 @focus="handleFocus(index)"
                 type="text"
                 :placeholder="$tv('Buscar código...')"
-                class="w-full h-[34px] bg-transparent border-none outline-none focus:ring-0 text-[13px] font-semibold text-primary placeholder-muted placeholder:font-medium"
+                class="erp-cell-input font-semibold"
               />
               
               <!-- 下拉搜索结果 -->
-              <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="absolute z-50 left-0 right-0 mt-1 bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
-                <ul class="max-h-[200px] overflow-y-auto">
+              <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="absolute z-50 left-0 mt-1 w-[420px] max-w-[70vw] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
+                <ul class="max-h-[320px] overflow-y-auto">
                   <li v-for="(item, i) in row.searchResults" :key="item.id" @mousedown.prevent="selectPart(index, item)" :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex justify-between', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']">
-                    <div>
-                      <span class="font-bold text-primary block truncate max-w-[150px]">{{ item.name }}</span>
+                    <div class="min-w-0">
+                      <span class="font-bold text-primary block truncate">{{ item.name }}</span>
                       <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
                     </div>
-                    <span class="text-muted font-mono">Stock: {{ formatQty(item.stock) }}</span>
+                    <span class="shrink-0 text-muted font-mono">Stock: {{ formatQty(item.stock) }}</span>
                   </li>
                 </ul>
               </div>
@@ -84,7 +84,7 @@
                 :step="qtyStep(Boolean(row.part?.base_unit_allows_decimal))"
                 :inputmode="qtyInputMode(Boolean(row.part?.base_unit_allows_decimal))"
                 placeholder="0"
-                class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
+                class="erp-cell-input text-center font-bold"
                 :disabled="!row.part"
               />
             </td>
@@ -110,7 +110,7 @@
                 @focus="handleFocus(index)"
                 type="text"
                 :placeholder="$tv('Ej: Producto dañado...')"
-                class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-xs text-secondary placeholder-muted placeholder:font-normal"
+                class="erp-cell-input text-secondary"
                 :disabled="!row.part || row.actual_qty === null || row.actual_qty === ''"
               />
             </td>

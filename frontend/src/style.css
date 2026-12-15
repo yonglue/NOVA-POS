@@ -62,6 +62,14 @@
   --radius-2xl: 10px; /* 归并到 card 档，避免出现第三档 */
   --radius-3xl: 10px;
 
+  /* ----- 字体：全站单一字族 -----
+     代码/金额/数量一律用同一字族，靠 tabular-nums 对齐数字列；
+     不再用等宽字体，避免同一张表里出现两套字形。 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
   /* ----- ERP 高密度基线（组件与全局样式共用） ----- */
   --erp-row-height: 34px;      /* 表格行高：比旧 32px 多 2px，用留白替代分割线 */
   --erp-control-height: 34px;  /* 输入框/下拉框/中号按钮基线 */
@@ -272,20 +280,25 @@
     cursor: not-allowed;
   }
 
+  /* 输入框必须"看得见"：描边用 strong 档 + 极浅内阴影，
+     否则白底白框在长表格里几乎找不到可填的地方。 */
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   select,
   textarea {
     min-height: var(--erp-control-height);
     padding-block: 4px;
     padding-inline: 10px;
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--color-line-strong);
     border-radius: var(--radius-md);
     font-size: var(--erp-font-size);
+    font-family: inherit;
     color: var(--color-primary);
     background-color: var(--color-surface);
+    box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.05);
     transition:
       border-color 0.15s ease,
-      box-shadow 0.15s ease;
+      box-shadow 0.15s ease,
+      background-color 0.15s ease;
   }
 
   input::placeholder,
@@ -298,7 +311,7 @@
   textarea:focus {
     outline: none;
     border-color: var(--color-accent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
 
   input:disabled,
@@ -914,4 +927,59 @@ html:not(.dark) .pos-soft {
   .text-\[12px\] { font-size: 13px; }
   .text-\[13px\] { font-size: 14px; }
   .text-xs { font-size: 13px; }
+}
+
+/* ==========================================================================
+   表格内联输入框（盘点 / 调价 / 批量出入库）
+   --------------------------------------------------------------------------
+   这几处输入框原来写成 bg-transparent + border-none，白底白框几乎看不见
+   哪里可以打字。统一给一个浅底 + 描边的"格子"外观，聚焦时再亮起。
+   ========================================================================== */
+.erp-cell-input {
+  width: 100%;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+  font-family: inherit;
+  font-size: var(--erp-font-size);
+  box-shadow: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+.erp-cell-input::placeholder {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.erp-cell-input:hover {
+  background: var(--color-surface);
+}
+.erp-cell-input:focus {
+  outline: none;
+  background: var(--color-surface);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
+}
+
+/* 表头吸顶：给"卡片内滚动"的表用，滚动时列名不跟着跑掉。 */
+.erp-table-sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: var(--color-surface);
+  box-shadow: inset 0 -1px 0 var(--color-line);
+}
+
+/* 两行单元格的表（流水：商品名 + 编码）：行高交给内容，避免上下行文字压在一起。 */
+.erp-table-2line tbody tr {
+  height: auto;
+}
+.erp-table-2line tbody td {
+  padding-block: 7px;
+  vertical-align: middle;
 }
