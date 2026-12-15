@@ -7,6 +7,7 @@
 ## 目录内容
 
 - `sync_push.ps1`：门店 Windows 任务计划调用，导出并上传快照。
+- `mobile_sync.ps1`：门店拉取手机回款、入账、回写云端状态。
 - `sync.env.example.ps1`：门店端配置模板。
 - `receive_snapshot.sh`：云端接收、恢复、校验、原子切库、轮换。
 - `sync.env.example`：云端接收配置模板。
@@ -42,6 +43,13 @@
 4. 成功后在任务计划里建每 5 分钟任务，运行账号要有 PostgreSQL 客户端和密钥读权限。
 5. 商品图片：装 rclone，配置 SFTP remote 指向 `/srv/tos-sync/uploads`，把
    `$RcloneRemote` 填成 `nova-sync:/srv/tos-sync/uploads`。不装则只同步数据库。
+6. 手机回款：在 `sync.env.ps1` 填 `$CloudBaseUrl`、`$LocalBaseUrl`、
+   `$MobileSyncToken`（与云端 `TK_MOBILE_SYNC_TOKEN` 一致）。`sync_push.ps1`
+   每次上传后会顺手跑 `mobile_sync.ps1`；也可以单独建每分钟任务：
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File C:\NovaPOS\deploy\cloud\mobile_sync.ps1
+   ```
 
 ## 2. 服务器基础环境
 
@@ -115,9 +123,11 @@ sudo editor /etc/nova-pos/mirror.env
 ```
 
 必须改：`TK_DATABASE_URL` 的只读密码、`TK_MIRROR_OWNER_PASSWORD`、
-`TK_JWT_SECRET`、`TK_CORS_ORIGINS`。`TK_JWT_SECRET` 用
-`openssl rand -base64 48` 生成。`TK_UPLOAD_DIR` 保持模板里的
-`/srv/tos-sync/uploads`，否则商品图会 404。
+`TK_JWT_SECRET`、`TK_CORS_ORIGINS`、`TK_MOBILE_SYNC_TOKEN`。`TK_JWT_SECRET` 用
+`openssl rand -base64 48` 生成，`TK_MOBILE_SYNC_TOKEN` 用
+`openssl rand -hex 32` 生成。`TK_UPLOAD_DIR` 保持模板里的
+`/srv/tos-sync/uploads`，否则商品图会 404。手机回款收件箱默认在
+`/var/lib/tos/mobile_payments.db`，不会被镜像切库覆盖。
 
 启动：
 

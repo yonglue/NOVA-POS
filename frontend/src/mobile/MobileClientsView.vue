@@ -178,6 +178,28 @@
             </div>
           </div>
 
+          <button
+            v-if="canPay && Number(selectedClient.debt) > 0"
+            @click="showPaymentSheet = true"
+            class="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-black text-white shadow-sm transition-transform active:scale-[0.98]"
+          >
+            <HandCoins :size="17" />
+            {{ labels.registerPayment }}
+          </button>
+
+          <div v-if="clientPendingPayments.length" class="rounded-xl border border-warning/30 bg-warning/10 p-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-warning">{{ labels.paymentPending }}</p>
+            <div v-for="pay in clientPendingPayments" :key="pay.request_id" class="mt-2 flex items-center justify-between gap-2 border-t border-warning/20 pt-2 first:border-0 first:pt-0">
+              <div class="min-w-0">
+                <p class="font-mono text-sm font-black text-primary">
+                  {{ pay.currency === 'BS' ? 'Bs ' : '$' }}{{ formatNumber(pay.amount, 2) }}
+                </p>
+                <p class="text-[10px] text-muted">{{ paymentMethodLabel(pay.payment_method) }}</p>
+              </div>
+              <span class="shrink-0 rounded bg-warning/20 px-2 py-1 text-[10px] font-bold text-warning">{{ labels.paymentPending }}</span>
+            </div>
+          </div>
+
           <div v-if="isDetailLoading" class="space-y-3 animate-pulse">
             <div class="h-24 rounded-xl border border-line bg-surface"></div>
             <div class="h-32 rounded-xl border border-line bg-surface"></div>
@@ -299,16 +321,26 @@
               <div v-else v-for="pay in clientPayments" :key="pay.id" class="flex items-center justify-between rounded-xl border border-success/30 bg-success/10 p-4">
                 <div>
                   <p class="font-mono text-lg font-bold tabular-nums text-success">+ {{ formatMoney(pay.amount_usd) }}</p>
+                  <p v-if="pay.original_currency && pay.original_currency !== 'USD'" class="mt-0.5 font-mono text-[10px] font-bold text-muted">
+                    {{ formatNumber(Number(pay.original_amount || 0), 2) }} {{ pay.original_currency }}
+                  </p>
                   <p class="mt-1 font-mono text-[11px] text-muted">{{ pay.timestamp }}</p>
                   <p v-if="pay.notes" class="mt-1 text-[10px] text-muted opacity-70">{{ pay.notes }}</p>
                 </div>
-                <span class="rounded bg-success/20 px-2.5 py-1 text-[11px] font-bold text-success">{{ localize(pay.payment_method) }}</span>
+                <span class="rounded bg-success/20 px-2.5 py-1 text-[11px] font-bold text-success">{{ paymentMethodLabel(pay.payment_method) }}</span>
               </div>
             </div>
           </div>
         </div>
       </Transition>
     </Teleport>
+
+    <MobilePaymentSheet
+      :open="showPaymentSheet"
+      :client="selectedClient"
+      @close="showPaymentSheet = false"
+      @saved="handlePaymentSaved"
+    />
   </div>
 </template>
 
@@ -320,6 +352,7 @@ import { formatMoney, formatNumber } from "../utils/money";
 import { localize, localizeReactive } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
+import MobilePaymentSheet from "./MobilePaymentSheet.vue";
 
 const labels = localizeReactive({
   title: "Clientes",
@@ -360,7 +393,9 @@ const labels = localizeReactive({
   paid: "Pagado",
   balance: "Saldo",
   paymentHistory: "Historial de Pagos",
-  noPayments: "Sin pagos registrados."
+  noPayments: "Sin pagos registrados.",
+  registerPayment: "Registrar cobro",
+  paymentPending: "Pendiente de sincronizar"
 });
 
 const { showToast } = useNotifications();
@@ -382,7 +417,10 @@ const selectedClient = ref(null);
 const currentAging = ref(null);
 const clientOrders = ref([]);
 const clientPayments = ref([]);
+const clientPendingPayments = ref([]);
 const showHistoryModal = ref(false);
+const showPaymentSheet = ref(false);
+const canPay = ref(false);
 const isDetailLoading = ref(false);
 const swipeX = ref(0);
 const isSwiping = ref(false);
@@ -468,9 +506,15 @@ const openDetail = async (client) => {
   currentAging.value = null;
   clientOrders.value = [];
   clientPayments.value = [];
+  clientPendingPayments.value = [];
   isDetailLoading.value = true;
   swipeX.value = 0;
+  await loadDetailData(client);
+  isDetailLoading.value = false;
+};
 
+const loadDetailData = async (client) => {
+  if (!client?.id) return;
   await Promise.allSettled([
     (async () => {
       const res = await apiFetch(`/api/clients/${client.id}/aging`);
@@ -483,10 +527,51 @@ const openDetail = async (client) => {
     (async () => {
       const res = await apiFetch(`/api/clients/${encodeURIComponent(client.name)}/payments`);
       if (res.ok) clientPayments.value = await res.json();
+    })(),
+    (async () => {
+      if (!canPay.value) return;
+      const res = await apiFetch(`/api/mobile/payments?client_id=${client.id}&status=PENDING&limit=20`, { silent: true });
+      if (res.ok) clientPendingPayments.value = (await res.json()).items || [];
     })()
   ]);
+};
 
-  isDetailLoading.value = false;
+const fetchPaymentAccess = async () => {
+  try {
+    const res = await apiFetch("/api/mobile/payments/access", { silent: true });
+    if (!res.ok) {
+      canPay.value = false;
+      return;
+    }
+    canPay.value = Boolean((await res.json()).can_write);
+  } catch (error) {
+    canPay.value = false;
+  }
+};
+
+const handlePaymentSaved = async () => {
+  showPaymentSheet.value = false;
+  if (!selectedClient.value) return;
+  const res = await apiFetch(`/api/clients/${selectedClient.value.id}`);
+  if (res.ok) {
+    selectedClient.value = { ...selectedClient.value, ...(await res.json()) };
+  }
+  await loadDetailData(selectedClient.value);
+  fetchClients(true, true);
+  fetchAgingSummary();
+};
+
+const paymentMethodLabel = (method) => {
+  const map = {
+    CASH_OWNER_USD: "Efectivo USD · propietario",
+    CASH_OWNER_BS: "Efectivo Bs · propietario",
+    PAGO_MOVIL: "Pago Móvil",
+    TRANSFER_BS: "Transferencia Bs",
+    CARD_BS: "Tarjeta Bs",
+    ZELLE: "Zelle",
+    USDT: "USDT",
+  };
+  return map[method] || localize(method || "");
 };
 
 const jumpToOrder = (orderId) => {
@@ -563,6 +648,7 @@ onMounted(() => {
   window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
   fetchClients(true);
   fetchAgingSummary();
+  fetchPaymentAccess();
   observer = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value) {
       fetchClients(false);

@@ -48,6 +48,7 @@ from app.routers import (
     clients,
     exports,
     fiscal,
+    mobile_payments,
     parts,
     pos,
     devices as devices_router,
@@ -488,6 +489,7 @@ include_mirror_router(app, inventory.router)
 include_mirror_router(app, categories.router)
 include_mirror_router(app, units.router)
 include_mirror_router(app, clients.router)
+include_mirror_router(app, mobile_payments.router)
 include_mirror_router(app, transactions.router)
 include_mirror_router(app, quotations.router)
 include_mirror_router(app, reports.router)

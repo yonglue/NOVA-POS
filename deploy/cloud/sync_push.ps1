@@ -114,6 +114,16 @@ try {
         }
     }
 
+    # 顺手拉取手机回款；失败不影响本次数据库快照。
+    $mobileScript = Join-Path $PSScriptRoot "mobile_sync.ps1"
+    if (Test-Path $mobileScript) {
+        try {
+            & $mobileScript -ConfigPath $ConfigPath
+        } catch {
+            Write-SyncLog "手机回款同步失败：$($_.Exception.Message)"
+        }
+    }
+
     Write-SyncLog "完成：$($manifest.sha256.Substring(0, 12))… / $([math]::Round($size / 1MB, 2)) MB"
     exit 0
 } catch {

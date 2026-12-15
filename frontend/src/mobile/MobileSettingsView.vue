@@ -93,6 +93,29 @@
       </div>
     </section>
 
+    <!-- 手机现金台账：只统计老板本人收的现金，不含钱箱 -->
+    <section v-if="canPay" class="px-5 mb-6">
+      <div class="mb-2 flex items-center justify-between">
+        <h3 class="ml-1 text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.myCash }}</h3>
+        <button @click="showCashLedger = true" class="rounded-lg bg-accent/10 px-2 py-1 text-[10px] font-bold text-accent active:scale-95">
+          {{ labels.viewDetail }}
+        </button>
+      </div>
+      <div class="rounded-xl border border-line bg-surface p-4 shadow-sm">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">USD</p>
+            <p class="mt-1 font-mono text-xl font-black tabular-nums text-success">{{ formatMoney(cashLedger.usd_total || 0) }}</p>
+          </div>
+          <div class="border-l border-line pl-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Bs</p>
+            <p class="mt-1 font-mono text-xl font-black tabular-nums text-primary">Bs {{ formatNumber(cashLedger.bs_total || 0) }}</p>
+          </div>
+        </div>
+        <p class="mt-2 text-[10px] text-muted">{{ labels.cashHint }}</p>
+      </div>
+    </section>
+
     <!-- 退出登录 -->
     <section class="px-5 mt-4">
       <button
@@ -114,16 +137,57 @@
 
     <!-- 修改密码弹窗 -->
     <ChangePasswordModal v-model="showChangePwd" />
+
+    <Teleport to="body">
+      <Transition name="slide-up">
+        <div v-if="showCashLedger" class="fixed inset-0 z-[9999] flex flex-col justify-end bg-black/50" @click.self="showCashLedger = false">
+          <div class="flex h-[80vh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl">
+            <div class="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
+              <div>
+                <h2 class="text-lg font-bold text-primary">{{ labels.myCash }}</h2>
+                <p class="mt-0.5 text-[10px] text-muted">{{ labels.cashHint }}</p>
+              </div>
+              <button @click="showCashLedger = false" class="rounded-full bg-surface-raised p-2 text-muted active:scale-90">
+                <X :size="20" />
+              </button>
+            </div>
+            <div class="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+              <div v-if="cashLoading" class="py-10 text-center text-xs text-muted">...</div>
+              <div v-else-if="cashLedger.entries.length === 0" class="py-10 text-center text-xs text-muted">{{ labels.noCash }}</div>
+              <div
+                v-for="entry in cashLedger.entries"
+                :key="entry.id"
+                class="flex items-center justify-between rounded-xl border border-line bg-surface-raised p-3"
+              >
+                <div class="min-w-0">
+                  <p class="truncate text-xs font-bold text-primary">{{ entry.client_name }}</p>
+                  <p class="mt-1 font-mono text-[10px] text-muted">{{ entry.timestamp?.substring(0, 16).replace('T', ' ') }}</p>
+                  <p v-if="entry.receipt_no" class="mt-0.5 font-mono text-[10px] font-bold text-accent">{{ entry.receipt_no }}</p>
+                </div>
+                <div class="shrink-0 text-right">
+                  <p class="font-mono text-sm font-black" :class="entry.currency === 'BS' ? 'text-primary' : 'text-success'">
+                    {{ entry.currency === 'BS' ? 'Bs ' : '$' }}{{ formatNumber(entry.amount, 2) }}
+                  </p>
+                  <p class="text-[10px] text-muted">{{ formatMoney(entry.amount_usd) }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, defineAsyncComponent } from "vue";
-import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
+import { computed, ref, defineAsyncComponent, onMounted } from "vue";
+import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe, X } from "lucide-vue-next";
 import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
 import { useAuth } from "../composables/useAuth";
+import { apiFetch } from "../utils/api";
+import { formatMoney, formatNumber } from "../utils/money";
 const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
 
 // 临时硬编码文案（下一步接入 useI18n 后统一替换为 t.xxx）
@@ -140,6 +204,10 @@ const labels = localizeReactive({
   cashier: "Cajero",
   warehouse: "Almacén",
   accountant: "Contador",
+  myCash: "Mis cobros en efectivo",
+  viewDetail: "Ver detalle",
+  cashHint: "Solo efectivo recibido por el propietario; no entra a la caja.",
+  noCash: "Todavía no hay cobros en efectivo.",
 })
 
 const { isDark, setTheme } = useTheme();
@@ -171,8 +239,55 @@ const langs = [
 
 const { serverVersion, buildDate, check } = useAppVersion();
 
-const refresh = () => check();
+const canPay = ref(false);
+const showCashLedger = ref(false);
+const cashLoading = ref(false);
+const cashLedger = ref({ usd_total: 0, bs_total: 0, entries: [] });
+
+const fetchAccess = async () => {
+  try {
+    const res = await apiFetch("/api/mobile/payments/access", { silent: true });
+    canPay.value = res.ok ? Boolean((await res.json()).can_write) : false;
+  } catch (error) {
+    canPay.value = false;
+  }
+};
+
+const loadCashLedger = async () => {
+  if (!canPay.value) return;
+  cashLoading.value = true;
+  try {
+    const res = await apiFetch("/api/mobile/payments/cash-ledger?days=90", { silent: true });
+    if (res.ok) {
+      const data = await res.json();
+      cashLedger.value = {
+        usd_total: Number(data.usd_total || 0),
+        bs_total: Number(data.bs_total || 0),
+        entries: Array.isArray(data.entries) ? data.entries : [],
+      };
+    }
+  } catch (error) {
+    console.error(error);
+  } finally {
+    cashLoading.value = false;
+  }
+};
+
+const refresh = async () => {
+  await check();
+  await fetchAccess();
+  await loadCashLedger();
+};
 defineExpose({ refresh });
+
+onMounted(refresh);
 
 const showChangePwd = ref(false);
 </script>
+
+<style scoped>
+.slide-up-enter-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.slide-up-leave-active { transition: all 0.25s cubic-bezier(0.4, 0, 1, 1); }
+.slide-up-enter-from { opacity: 0; transform: translateY(100%); }
+.slide-up-leave-to { opacity: 0; transform: translateY(100%); }
+</style>
