@@ -58,7 +58,7 @@ build_setup.bat
 build_setup\NovaPOS_Setup_4.12.4.exe
 ```
 
-同一构建还会产出 `NovaPOS_4.12.4_portable_x64.zip`：PyInstaller onedir 便携版，免安装、不注册服务，仍需 PostgreSQL/.env/License；只用于测试、排障、应急，不是客户正式部署。4.12.2 已由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功；4.12.4 产物待构建。
+GitHub Actions `windows-build.yml` 只发布正式安装包和 `SHA256SUMS.txt`，不再生成便携版 zip。4.12.2 历史产物由该工作流在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功；当前版本产物以最新 Draft Release 为准。
 
 安装器会：
 - 检测 PostgreSQL；没有则静默安装 PostgreSQL 16（安装包需放在 `deploy\redist\postgresql-16.x-windows-x64.exe`）
