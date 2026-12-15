@@ -341,6 +341,20 @@ def _find_admin_approver(session: Session, password: Optional[str]) -> Optional[
     return None
 
 
+def _find_refund_approver(session: Session, password: Optional[str]) -> Optional[str]:
+    """退款授权：管理员或店长密码都可以放行，返回授权人用户名。"""
+    if not password or not password.strip():
+        return None
+    clean_password = password.strip()
+    for admin in session.exec(select(AdminUser)).all():
+        if verify_password(clean_password, admin.password_hash):
+            return admin.username
+    for staff in session.exec(select(StaffUser).where(StaffUser.role == "manager")).all():
+        if verify_password(clean_password, staff.password_hash):
+            return staff.username
+    return None
+
+
 def assert_refund_redline(
     session: Session,
     order: Order,
@@ -349,14 +363,12 @@ def assert_refund_redline(
 ) -> Optional[str]:
     """退款授权红线。
 
-    当前退款为全单退款；所有非管理员退款都必须输入管理员密码，
-    管理员本人可直接操作。这样收银员/店长都无法单独完成退单。
+    管理员本人可直接操作；收银员和其他岗位必须输入管理员或店长密码。
     """
     if getattr(actor, "role", "") in {"admin", "super_admin"}:
         return None
 
-    # 所有退款都必须由管理员密码放行，收银员/店长不能单独退单。
-    approver = _find_admin_approver(session, approval_pin)
+    approver = _find_refund_approver(session, approval_pin)
     if not approver:
         raise HTTPException(
             status_code=403,

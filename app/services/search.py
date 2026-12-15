@@ -3,7 +3,7 @@
 约定（见 docs/ARCHITECTURE.md「搜索」）：
 - 索引：`Product.search_words` 保存「小写 / 去重音 / 数字字母分离」的词串
 - 查询：切词后每个词只要求是某个词的前缀，顺序不限，全部命中
-- 排序：OEM 精确 > 整串短语 > 前缀 > 包含；同分时有库存优先
+- 排序：OEM 精确 > 内部编码精确 > 整串短语 > 前缀 > 包含；同分时有库存优先
 - 兜底：主查询无结果时才放宽为「词内包含 + 允许 1 个字符误差」
 """
 
@@ -13,7 +13,7 @@ import unicodedata
 from difflib import SequenceMatcher
 from typing import Iterable, Optional, Sequence
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, func, literal, or_
 from sqlmodel import Session, select
 
 from app.models import Order, OrderItem, Product, Client, Supplier  # noqa: F401
@@ -24,7 +24,9 @@ MAX_CANDIDATES = 200
 
 def _words_column():
     """给词串前后补空格，`LIKE '% tok%'` 才能稳定命中首词。"""
-    return func.coalesce(Product.search_words, "").concat(" ")
+    # 只补尾部时，搜索词串的第一个词（通常是 OEM）永远匹配不到 "% 318%"。
+    # 318 被 442 顶掉就是这个原因：442 的内部编码 318 在词串中间。
+    return literal(" ").concat(func.coalesce(Product.search_words, "")).concat(" ")
 
 
 def _prefix_clause(token: str):
@@ -72,8 +74,10 @@ def _score(
     words = _row_words(product)
     key = " ".join(words)
     score = 0.0
+    # OEM 是收银员实际扫描/输入的编码，必须压过内部编码：
+    # 例如 OEM 318 与内部编码 318 同时存在时，318 必须排在 442 前面。
     if query_compact and query_compact == compact(product.oem):
-        score += 40.0
+        score += 80.0
     if query_compact and product.internal_code and query_compact == compact(product.internal_code):
         score += 40.0
     if phrase and f" {phrase} " in f" {key} ":

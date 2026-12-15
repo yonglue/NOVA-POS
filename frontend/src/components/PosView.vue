@@ -243,6 +243,7 @@
       @thermal-preview="previewOrderTicket"
       @thermal="reprintOrderTicket"
       @return="confirmReturnOrder"
+      @reorder="reorderHistoryOrder"
     />
 
     <!-- 历史报价单（A4） -->
@@ -272,6 +273,17 @@
       :cancel-text="$tv('Cancelar')"
       @cancel="cancelRecallOrder"
       @confirm="confirmRecallOrder"
+    />
+
+    <ConfirmDialog
+      :visible="reorderConfirmVisible"
+      icon="⚠"
+      :title="$tv('¿Reemplazar la venta actual?')"
+      :message="$tv('Se cargarán los productos del pedido seleccionado y se reemplazará el carrito actual.')"
+      :confirm-text="$tv('Sí, cargar')"
+      :cancel-text="$tv('Cancelar')"
+      @cancel="cancelReorderHistory"
+      @confirm="applyReorderHistory"
     />
 
     <!-- 交接班 Modal -->
@@ -459,6 +471,7 @@ import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils
 import { pickPrice } from "../utils/pricing";
 import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty, roundQty } from "../utils/quantity";
+import { buildReorderRow } from "../utils/pos/reorder";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
@@ -2212,6 +2225,82 @@ const openHistoryModal = async () => {
     /* 税控服务不可用时仍允许查看普通历史 */
   }
   historyModalVisible.value = true;
+};
+
+// ── 历史订单重新加入购物车 ────────────────────────────────────
+const reorderConfirmVisible = ref(false);
+const pendingReorderOrder = ref(null);
+
+const cartCountForReorder = () =>
+  isMayor
+    ? Number(wholesaleViewRef.value?.cartCount?.() || 0)
+    : props.cartItems.length;
+
+const reorderHistoryOrder = (order) => {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  if (!items.length) {
+    showToast(localize("Este pedido no tiene productos para cargar"), "error");
+    return;
+  }
+  if (cartCountForReorder() > 0) {
+    pendingReorderOrder.value = order;
+    reorderConfirmVisible.value = true;
+    return;
+  }
+  applyReorderOrder(order);
+};
+
+const applyReorderOrder = (order) => {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  if (isMayor) {
+    const result = wholesaleViewRef.value?.loadHistoryOrder(items) || {
+      count: 0,
+      skipped: items.length,
+    };
+    if (!result.count) {
+      showToast(localize("No se pudieron cargar los productos de este pedido"), "error");
+      return;
+    }
+    showToast(localizeTemplate("Se cargaron {count} productos al carrito", { count: result.count }), "success");
+    if (result.skipped) {
+      showToast(localizeTemplate("{count} productos no están disponibles", { count: result.skipped }), "error");
+    }
+  } else {
+    const byOem = new Map(
+      (props.partsList || []).map((part) => [String(part?.oem || "").trim(), part]),
+    );
+    const rows = [];
+    let skipped = 0;
+    for (const item of items) {
+      const part = byOem.get(String(item?.oem || "").trim());
+      const row = buildReorderRow(part, item, "Normal");
+      if (row) rows.push(row);
+      else skipped += 1;
+    }
+    if (!rows.length) {
+      showToast(localize("No se pudieron cargar los productos de este pedido"), "error");
+      return;
+    }
+    props.cartItems.splice(0, props.cartItems.length, ...rows);
+    selectedCartIndex.value = 0;
+    showToast(localizeTemplate("Se cargaron {count} productos al carrito", { count: rows.length }), "success");
+    if (skipped) {
+      showToast(localizeTemplate("{count} productos no están disponibles", { count: skipped }), "error");
+    }
+  }
+  historyModalVisible.value = false;
+  reorderConfirmVisible.value = false;
+  pendingReorderOrder.value = null;
+};
+
+const cancelReorderHistory = () => {
+  reorderConfirmVisible.value = false;
+  pendingReorderOrder.value = null;
+};
+
+const applyReorderHistory = () => {
+  const order = pendingReorderOrder.value;
+  if (order) applyReorderOrder(order);
 };
 
 // ── 逾期应收看板 ──────────────────────────────────────────────

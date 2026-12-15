@@ -84,7 +84,7 @@
                     step="0.1"
                     placeholder="0"
                     :disabled="!row.part"
-                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-accent placeholder-muted placeholder:font-normal disabled:opacity-40"
+                    class="h-8 w-full appearance-none border-none bg-transparent pr-5 text-right font-mono text-sm font-bold text-accent outline-none placeholder:font-normal placeholder:text-muted focus:ring-0 disabled:opacity-40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                     @input="applyRowPercent(row)"
                   />
                   <span class="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">%</span>

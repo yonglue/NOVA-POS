@@ -91,7 +91,10 @@ const clearSelection = () => {
 };
 
 const requestCreate = () => {
-  emit("create", query.value.trim());
+  // 弹窗打开时若已有选中客户，输入框里是客户名；此时点“新建”不能拿它当新客户名。
+  const raw = query.value.trim();
+  const draftName = hasSelection.value && raw === selectedLabel.value ? "" : raw;
+  emit("create", draftName);
   close();
 };
 
@@ -193,19 +196,32 @@ watch(query, (value) => {
 
     <div class="flex h-full min-h-0 flex-col">
       <div class="shrink-0 space-y-3 border-b border-line px-5 py-4">
-        <div class="relative">
-          <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-            <Search class="h-5 w-5 text-muted" />
+        <div class="flex items-center gap-2">
+          <div class="relative min-w-0 flex-1">
+            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
+              <Search class="h-5 w-5 text-muted" />
+            </div>
+            <input
+              ref="inputRef"
+              v-model="query"
+              type="text"
+              data-autofocus
+              :placeholder="$tv('Buscar por nombre, código o tienda…')"
+              class="h-12 w-full rounded-xl border border-line bg-surface pl-11 pr-4 text-sm font-bold text-primary shadow-sm outline-none transition-all placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
+              @keydown="handleKeydown"
+            />
           </div>
-          <input
-            ref="inputRef"
-            v-model="query"
-            type="text"
-            data-autofocus
-            :placeholder="$tv('Buscar por nombre, código o tienda…')"
-            class="h-12 w-full rounded-xl border border-line bg-surface pl-11 pr-4 text-sm font-bold text-primary shadow-sm outline-none transition-all placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
-            @keydown="handleKeydown"
-          />
+          <AppButton
+            v-if="allowCreate"
+            variant="secondary"
+            size="md"
+            :icon="Plus"
+            class="h-12 shrink-0"
+            data-testid="pos-client-create"
+            @click="requestCreate"
+          >
+            {{ $tv("Nuevo cliente") }}
+          </AppButton>
         </div>
 
         <div class="flex items-center justify-between px-1">

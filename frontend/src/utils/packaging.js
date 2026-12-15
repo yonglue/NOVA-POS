@@ -5,6 +5,8 @@
  * 这里只做展示口径，不修改任何保存字段。
  */
 
+import { formatQty } from "./quantity";
+
 export function getFmcgPackUnit(part) {
   const units = Array.isArray(part?.units) ? part.units : [];
   return (
@@ -30,4 +32,29 @@ export function getEffectiveBaseUnit(part) {
   const units = Array.isArray(part?.units) ? part.units : [];
   const base = units.find((unit) => unit?.is_base);
   return base?.name || base?.code || part?.base_unit || "Unidad";
+}
+
+/**
+ * 库存展示口径：按包装拆成「N Caja · M Unidad」。
+ * 没有包装（packaging_qty <= 1）时只显示基础单位，避免出现「1 Unidad · 5 Unidad」。
+ */
+export function formatStockBreakdown(part) {
+  const stock = Number(part?.stock);
+  const baseUnit = getEffectiveBaseUnit(part);
+  if (!Number.isFinite(stock)) return `0 ${baseUnit}`;
+
+  const packQty = getEffectivePackQty(part);
+  const packUnit = getEffectivePackUnit(part);
+  if (packQty <= 1 || !packUnit || packUnit === baseUnit) {
+    return `${formatQty(stock)} ${baseUnit}`;
+  }
+
+  const sign = stock < 0 ? "-" : "";
+  const abs = Math.abs(stock);
+  const packs = Math.floor(abs / packQty);
+  const remainder = Number((abs - packs * packQty).toFixed(3));
+  const parts = [];
+  if (packs > 0) parts.push(`${formatQty(packs)} ${packUnit}`);
+  if (remainder > 0 || packs === 0) parts.push(`${formatQty(remainder)} ${baseUnit}`);
+  return `${sign}${parts.join(" · ")}`;
 }

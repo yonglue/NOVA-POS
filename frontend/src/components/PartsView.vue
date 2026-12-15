@@ -211,15 +211,11 @@
         <template #cell-stock="{ row }">
           <div class="flex items-center justify-end gap-1.5">
             <span
-              class="font-mono text-base font-black"
+              class="font-mono text-sm font-black leading-tight"
               :class="Number(row.stock) <= 5 ? 'text-danger' : 'text-primary'"
+              :title="`${formatQty(row.stock)} ${unitLabel(row.base_unit)}`"
             >
-              {{ formatQty(row.stock) }}
-            </span>
-            <span
-              class="text-[10px] text-muted font-bold uppercase bg-surface-raised px-1.5 py-0.5 rounded border border-line"
-            >
-              {{ unitLabel(row.base_unit) }}
+              {{ formatStockBreakdown(row) }}
             </span>
           </div>
         </template>
@@ -502,7 +498,7 @@ import { useI18n, localize, localizeTemplate, getLanguage } from "../composables
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { formatQty, normalizeQty } from "../utils/quantity";
-import { getEffectiveBaseUnit } from "../utils/packaging";
+import { getEffectiveBaseUnit, formatStockBreakdown } from "../utils/packaging";
 import { compressImage } from "../utils/image";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 

@@ -6,6 +6,7 @@ import { formatMoney } from "../../utils/money";
 import { formatGrossMarginPct, grossMarginPct } from "../../utils/margin";
 import { formatQty } from "../../utils/quantity";
 import {
+  formatStockBreakdown,
   getEffectiveBaseUnit,
   getEffectivePackQty,
   getEffectivePackUnit,
@@ -177,8 +178,7 @@ const images = computed(() => parseImages(props.part?.image_url));
           <div>
             <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Stock Actual') }}</p>
             <div class="flex h-[34px] items-center rounded-lg border border-line bg-surface-muted px-3">
-              <span class="font-mono text-sm font-black" :class="stockQty <= 5 ? 'text-danger' : 'text-primary'">{{ formatQty(stockQty) }}</span>
-              <span class="ml-1.5 text-[10px] font-bold text-muted">{{ baseUnitLabel }}</span>
+              <span class="font-mono text-sm font-black" :class="stockQty <= 5 ? 'text-danger' : 'text-primary'">{{ formatStockBreakdown(part) }}</span>
               <button v-if="canAdjustStock" type="button" class="ml-auto text-[10px] font-bold text-accent hover:underline" @click="emit('correct-initial-stock')">
                 {{ $tv('Corregir carga inicial') }}
               </button>

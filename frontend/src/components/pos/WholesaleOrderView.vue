@@ -30,6 +30,7 @@ import { usePosCart } from '../../composables/usePosCart';
 import { usePosPrint } from '../../composables/usePosPrint';
 import { printOrPreviewOrderA4 } from '../../utils/print/orderA4';
 import { isDesktopShell } from '../../utils/print/pdf';
+import { buildReorderRow } from '../../utils/pos/reorder';
 
 const { hasPermission } = usePermissions();
 const { consumeMayorQuoteDraft } = usePosCart();
@@ -239,6 +240,12 @@ const handleEsc = (e) => {
   }
   if (exitConfirmVisible.value) {
     exitConfirmVisible.value = false;
+    e.preventDefault();
+    return;
+  }
+  // 收款面板也是普通浮层，不能被下面的 .erp-modal-overlay 兜底逻辑吃掉 ESC。
+  if (payVisible.value) {
+    payVisible.value = false;
     e.preventDefault();
     return;
   }
@@ -571,7 +578,32 @@ const addNewClient = (created) => {
   toastNotify(localize("Cliente creado y seleccionado"));
 };
 
-defineExpose({ addNewClient });
+// 历史订单重新加入购物车：替换当前 Mayor 购物车，数量/单位沿用原单，价格按当前客户档位重算。
+const loadHistoryOrder = (items = []) => {
+  const byOem = new Map(
+    (props.partsList || []).map((part) => [String(part?.oem || '').trim(), part]),
+  );
+  const rows = [];
+  let skipped = 0;
+  for (const item of items) {
+    const part = byOem.get(String(item?.oem || '').trim());
+    const row = buildReorderRow(part, item, clientPriceTier.value);
+    if (row) rows.push(row);
+    else skipped += 1;
+  }
+  if (!rows.length) return { count: 0, skipped };
+  cartItems.value = rows;
+  selectedIndex.value = 0;
+  lastScan.value = { status: 'ok', code: '', name: '', quantity: rows.length };
+  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(0));
+  return { count: rows.length, skipped };
+};
+
+defineExpose({
+  addNewClient,
+  loadHistoryOrder,
+  cartCount: () => cartItems.value.length,
+});
 
 const clearClient = () => {
   client.value = null;
@@ -760,6 +792,29 @@ const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
 /* ───────── 当场收款 ───────── */
 // Mayor 允许当场收款，余额才挂账；没有收款入口时大额单会被信用额度直接挡住。
 const payVisible = ref(false);
+const payAmountRef = ref(null);
+const payAmountStyle = ref({});
+let payAmountFrame = 0;
+
+// 与 Detal 收款面板同一口径：金额位数超长时逐级缩小，不能穿出左栏。
+const fitPayAmount = () => {
+  if (payAmountFrame) cancelAnimationFrame(payAmountFrame);
+  payAmountFrame = requestAnimationFrame(() => {
+    const el = payAmountRef.value;
+    if (!el) return;
+    el.style.fontSize = '';
+    const baseSize = Number.parseFloat(window.getComputedStyle(el).fontSize) || 60;
+    let size = baseSize;
+    const available = el.clientWidth;
+    if (available > 0) {
+      while (size > 18 && el.scrollWidth > available + 1) {
+        size -= 2;
+        el.style.fontSize = `${size}px`;
+      }
+    }
+    payAmountStyle.value = { fontSize: `${size}px` };
+  });
+};
 const paySplit = ref({ cashUsd: 0, cashBs: 0, pagoMovil: 0, biopago: 0, cardPos: 0 });
 // 审计批次5 W7：收款用可刷新汇率；提交前重新拉取权威值，
 // 避免页面打开期间 BCV 变价导致欠款/找零与收银员所见不一致。
@@ -800,6 +855,13 @@ const fillPayRemaining = (channel) => {
 };
 // 币种切换与参考号：与 Detal 的 PosPaymentPanel 口径一致（只改展示币种，不改记账口径）。
 const payCurrency = ref('BS');
+watch([payTotal, payRate, payCurrency, payVisible], () => nextTick(fitPayAmount));
+onMounted(() => {
+  if (payVisible.value) nextTick(fitPayAmount);
+});
+onBeforeUnmount(() => {
+  if (payAmountFrame) cancelAnimationFrame(payAmountFrame);
+});
 const payReference = ref('');
 const cardPosRef = ref(null);
 const biopagoRef = ref(null);
@@ -1472,7 +1534,11 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
                     {{ payCurrency === 'USD' ? 'USD' : 'Bs' }}
                   </span>
                 </div>
-                <div class="flex min-h-[92px] max-w-full items-center overflow-hidden whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary sm:text-7xl">
+                <div
+                  ref="payAmountRef"
+                  :style="payAmountStyle"
+                  class="flex min-h-[92px] max-w-full items-center overflow-hidden whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary sm:text-7xl"
+                >
                   {{ payAmountText(payTotal) }}
                 </div>
                 <div class="mt-2 flex max-w-full items-baseline gap-3 truncate whitespace-nowrap font-mono text-xs font-bold text-muted">

@@ -566,7 +566,7 @@ const pageTitles = {
   audit_logs: { title: 'Auditoría' },
   backup: { title: 'Sistema' },
   payroll: { title: 'Nómina' },
-  quotations: { title: 'Presupuestos' }
+  quotations: { title: 'Historial de presupuestos' }
 }
 const currentPageMeta = computed(() => {
   if (activeTab.value === "fiscal") {

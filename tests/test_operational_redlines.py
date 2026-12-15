@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlmodel import Session
 
 from app.deps import Actor
-from app.models import AdminUser, Order, Product
+from app.models import AdminUser, Order, Product, StaffUser
 from app.security import hash_password
 from app.services.pos_checkout import assert_refund_redline
 from app.services.purchase_receive import assert_price_anomalies, detect_price_anomalies
@@ -134,6 +134,23 @@ def test_small_refund_also_requires_admin_password(session: Session):
     assert exc.value.status_code == 403
 
     assert assert_refund_redline(session, _order(50.0), _manager(), "AdminPass1!") == "qa_admin"
+
+
+def test_manager_password_can_authorize_refund(session: Session):
+    session.add(
+        StaffUser(
+            username="qa_manager",
+            password_hash=hash_password("ManagerPass1!"),
+            role="manager",
+            permissions_json='["pos:refund"]',
+        )
+    )
+    session.commit()
+
+    assert (
+        assert_refund_redline(session, _order(50.0), _manager(), "ManagerPass1!")
+        == "qa_manager"
+    )
 
 
 def test_admin_can_refund_high_value_without_second_password(session: Session):

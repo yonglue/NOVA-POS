@@ -19,6 +19,7 @@ from app.services.idempotency import (
     replay_or_conflict as _replay_or_conflict,
 )
 from app.services.search import search_clauses
+from app.utils.search_text import compact
 from app.deps import Actor, RequirePermission
 from app.models import Product, InventoryTransaction
 from app.services.data_visibility import can_read_cost, serialize_products
@@ -99,8 +100,30 @@ def get_parts_paginated(
         )), 0),
     ).where(active_only)).one()
 
+    # 列表分页也要把“精确编码”排在最前：
+    # 只按 id desc 时，内部编码同为 318 的 442 会压在 OEM 318 前面。
+    order_by = [Product.id.desc()]
+    if q:
+        q_text = q.strip()
+        q_compact = compact(q_text)
+        if q_compact:
+            exact_oem = func.lower(Product.oem) == q_text.lower()
+            exact_internal = func.lower(func.coalesce(Product.internal_code, "")) == q_text.lower()
+            prefix_oem = Product.oem.ilike(f"{q_text}%")
+            prefix_internal = func.coalesce(Product.internal_code, "").ilike(f"{q_text}%")
+            order_by = [
+                sa_case(
+                    (exact_oem, 0),
+                    (exact_internal, 1),
+                    (prefix_oem, 2),
+                    (prefix_internal, 3),
+                    else_=4,
+                ),
+                Product.id.desc(),
+            ]
+
     items = session.exec(
-        base.order_by(Product.id.desc())
+        base.order_by(*order_by)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()

@@ -896,9 +896,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Purchase price exceeds the allowed range. Administrator password required.',
     },
     'POS_REFUND_REQUIRES_ADMIN': {
-        "es": 'Toda devolución requiere la contraseña de un administrador.',
-        "zh": '所有退单都需要管理员密码授权。',
-        "en": 'Every refund requires an administrator password.',
+        "es": 'Toda devolución requiere la contraseña de un administrador o gerente.',
+        "zh": '所有退单都需要管理员或店长密码授权。',
+        "en": 'Every refund requires an administrator or manager password.',
     },
     'POS_BELOW_COST_REQUIRES_APPROVAL': {
         "es": 'Hay productos vendidos por debajo del costo. Se requiere autorización de un gerente o administrador.',

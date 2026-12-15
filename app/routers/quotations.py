@@ -457,6 +457,7 @@ def download_existing_pdf(
                 discount_amount_usd=record.discount_amount_usd,
                 client_discount_percent=record.client_discount_percent,
                 settings=read_system_settings(session) or SystemSettings(),
+                vendor_name=record.operator or actor.username,
             )
             if os.path.exists(pdf_path):
                 return FileResponse(pdf_path, media_type="application/pdf", filename=f"Quotation_{target_no}.pdf")
@@ -482,6 +483,7 @@ def download_existing_pdf(
                 discount_amount_usd=order.discount_amount_usd,
                 client_discount_percent=order.client_discount_percent,
                 settings=read_system_settings(session) or SystemSettings(),
+                vendor_name=order.operator or actor.username,
             )
             if os.path.exists(pdf_path):
                 return FileResponse(pdf_path, media_type="application/pdf", filename=f"Order_{target_no}.pdf")
@@ -522,7 +524,7 @@ def download_a4_pdf(
                 items=items,
                 client_obj=client_obj,
                 settings=read_system_settings(session) or SystemSettings(),
-                vendor_name=actor.username,
+                vendor_name=order.operator or actor.username,
             )
             if os.path.exists(pdf_path):
                 # 不设置 filename，避免浏览器直接下载；新标签页内联预览后可直接打印
@@ -553,7 +555,7 @@ def download_a4_pdf(
                 discount_amount_usd=record.discount_amount_usd,
                 client_discount_percent=record.client_discount_percent,
                 settings=read_system_settings(session) or SystemSettings(),
-                vendor_name=actor.username,
+                vendor_name=record.operator or actor.username,
             )
             if os.path.exists(pdf_path):
                 # 不设置 filename，避免浏览器直接下载；新标签页内联预览后可直接打印
