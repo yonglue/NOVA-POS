@@ -1,8 +1,14 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-6">
-    <header class="border-b border-line px-5 pb-2.5 pt-5">
-      <div class="flex h-9 items-center justify-between gap-3">
-        <h1 class="min-w-0 flex-1 truncate text-xl font-black leading-tight text-primary">{{ storeName }}</h1>
+    <header class="border-b border-line px-5 pb-3 pt-5">
+      <div class="flex h-11 items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <h1 class="flex items-center gap-1.5 text-lg font-bold leading-tight text-primary">
+            <Home :size="18" class="shrink-0 text-accent" />
+            <span class="truncate">{{ $tv('Inicio') }}</span>
+          </h1>
+          <p v-if="storeName" class="mt-0.5 truncate pl-[24px] text-[11px] font-bold text-muted">{{ storeName }}</p>
+        </div>
         <div class="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
@@ -45,7 +51,7 @@
         </div>
         <div v-else-if="recentOrders.length === 0" class="py-8 text-center text-xs text-muted">{{ $tv('Sin pedidos') }}</div>
         <div
-          v-for="order in recentOrders"
+          v-for="order in visibleRecentOrders"
           :key="order.orderId"
           @click="switchTab('transactions')"
           class="flex items-center justify-between border-b border-line/50 p-4 last:border-0 active:bg-surface-muted cursor-pointer"
@@ -62,8 +68,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
-import { ChevronRight } from "lucide-vue-next";
+import { computed, ref, onMounted } from "vue";
+import { ChevronRight, Home } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import MobileReportsView from "./MobileReportsView.vue";
@@ -73,6 +79,8 @@ const userInitial = ref("A");
 const recentOrders = ref([]);
 const ordersLoading = ref(true);
 const reportRef = ref(null);
+// 首页只看最近 3 单，其余进 "Ver todas"
+const visibleRecentOrders = computed(() => recentOrders.value.slice(0, 3));
 
 const switchTab = (tabName) => {
   window.dispatchEvent(new CustomEvent('switch-mobile-tab', { detail: tabName }));

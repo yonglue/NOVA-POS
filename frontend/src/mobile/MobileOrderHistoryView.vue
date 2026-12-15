@@ -15,27 +15,22 @@
         </h1>
       </div>
 
-      <!-- 今日看板 -->
-      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm">
+      <!-- 今日看板：一行三个数字（今日销售 / 单数 / 应收） -->
+      <div class="rounded-xl bg-gradient-to-r from-accent to-accent-hover px-4 py-2.5 shadow-sm">
         <div class="flex items-center justify-between gap-3">
-          <div>
-            <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
-            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ formatMoney(todayStats.sales, { withSymbol: false }) }}</h2>
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.todaySales }}</p>
+            <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
           </div>
-          <div class="w-11 h-11 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="22" stroke-width="2.5" class="text-white" /></div>
-        </div>
-        <div class="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.ordersToday }}</p>
-            <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ todayStats.count }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.avgTicket }}</p>
-            <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ formatMoney(averageTicket) }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
-            <p class="mt-0.5 font-mono text-lg font-black" :class="todayStats.receivable ? 'text-warning' : 'text-white/90'">{{ formatMoney(todayStats.receivable || 0) }}</p>
+          <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
+            <div class="text-right">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.orders }}</p>
+              <p class="mt-0.5 font-mono text-base font-black leading-tight text-white/95">{{ todayStats.count }}</p>
+            </div>
+            <div class="text-right">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
+              <p class="mt-0.5 font-mono text-base font-black leading-tight" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
+            </div>
           </div>
         </div>
       </div>
@@ -57,36 +52,42 @@
         </button>
       </div>
 
-      <div class="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-        <button
-          v-for="preset in datePresets"
-          :key="preset.key"
-          type="button"
-          class="shrink-0 rounded-lg border px-3 py-1.5 text-[10px] font-bold transition-colors active:scale-95"
-          :class="activePreset === preset.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
-          @click="applyDatePreset(preset.key)"
-        >
-          {{ preset.label }}
-        </button>
+      <!-- 日期筛选折叠进 "Período" 按钮，选中预设后自动收起 -->
+      <div class="flex flex-col gap-2">
         <button
           type="button"
-          class="ml-auto flex h-8 shrink-0 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-[10px] font-bold text-secondary active:scale-95"
-          :class="showDateRange ? 'border-accent text-accent' : ''"
+          class="flex h-9 w-full items-center justify-between gap-2 rounded-xl border bg-surface px-3 text-[11px] font-bold transition-colors active:scale-[0.99]"
+          :class="showDateRange ? 'border-accent text-accent' : 'border-line text-primary'"
           @click="showDateRange = !showDateRange"
         >
-          <CalendarDays :size="13" />
-          {{ labels.period }}
+          <span class="flex min-w-0 items-center gap-1.5">
+            <CalendarDays :size="14" class="shrink-0 text-accent" />
+            <span class="text-muted">{{ labels.period }}:</span>
+            <span class="truncate">{{ activeDateLabel }}</span>
+          </span>
+          <ChevronDown :size="15" class="shrink-0 text-muted transition-transform" :class="showDateRange ? 'rotate-180' : ''" />
         </button>
-      </div>
-
-      <div v-if="showDateRange" class="flex items-center gap-2">
-        <BaseDateRange
-          v-model:start-date="historyStart"
-          v-model:end-date="historyEnd"
-          test-id="mobile-history-date"
-          fluid
-          @change="onCustomDateChange"
-        />
+        <div v-if="showDateRange" class="space-y-2 rounded-xl border border-line bg-surface p-2.5">
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="preset in datePresets"
+              :key="preset.key"
+              type="button"
+              class="shrink-0 rounded-lg border px-3 py-1.5 text-[10px] font-bold transition-colors active:scale-95"
+              :class="activePreset === preset.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
+              @click="applyDatePreset(preset.key)"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
+          <BaseDateRange
+            v-model:start-date="historyStart"
+            v-model:end-date="historyEnd"
+            test-id="mobile-history-date"
+            fluid
+            @change="onCustomDateChange"
+          />
+        </div>
       </div>
     </div>
 
@@ -120,29 +121,31 @@
             @click="openDetail(order)"
             class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
           >
-            <div class="flex justify-between items-start mb-2">
-              <div class="flex-1 min-w-0 pr-3">
-                <h3 class="font-bold text-sm text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
-                <div class="flex items-center gap-2 mt-0.5">
-                  <p class="text-[10px] text-muted font-mono">{{ order.time }}</p>
-                  <span class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase" :class="{
+            <div class="flex justify-between items-start gap-3">
+              <div class="flex-1 min-w-0">
+                <h3 class="font-black text-[15px] leading-tight text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
+                <div class="flex items-center gap-2 mt-1">
+                  <span class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase shrink-0" :class="{
                       'bg-success/10 text-success': (order.payment_status || order.paymentStatus) === 'PAID',
                       'bg-danger/10 text-danger': (order.payment_status || order.paymentStatus) === 'UNPAID',
                       'bg-warning/10 text-warning': (order.payment_status || order.paymentStatus) === 'PARTIAL',
                     }">
                     {{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}
                   </span>
+                  <p class="text-[10px] text-muted font-mono truncate">{{ order.time }}</p>
                 </div>
+                <p class="mt-1 truncate text-[10px] text-muted">{{ order.paymentMethod }}</p>
               </div>
               <div class="text-right shrink-0">
-                <p class="font-black text-base font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-accent'">${{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order), { withSymbol: false }) }}</p>
+                <template v-if="orderUnpaid(order) > 0">
+                  <p class="text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ labels.owed }}</p>
+                  <p class="font-black text-lg leading-tight font-mono tabular-nums text-danger">${{ formatMoney(orderUnpaid(order), { withSymbol: false }) }}</p>
+                  <p class="mt-0.5 text-[10px] text-muted font-mono">{{ $tv("Total") }} ${{ formatMoney(netOrderTotal(order), { withSymbol: false }) }}</p>
+                </template>
+                <p v-else class="font-bold text-sm font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-secondary'">${{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order), { withSymbol: false }) }}</p>
                 <p v-if="refundedAmount(order) > 0" class="text-[10px] text-warning font-bold mt-0.5">
                   {{ $tv("Devuelto") }}: ${{ formatMoney(refundedAmount(order), { withSymbol: false }) }}
                 </p>
-                <p v-if="(order.payment_status || order.paymentStatus) !== 'PAID'" class="text-[10px] text-danger font-bold mt-0.5">
-                  {{ labels.owed }}: ${{ formatMoney(Math.max(0, order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0) - refundedAmount(order)), { withSymbol: false }) }}
-                </p>
-                <span class="text-[10px] text-muted mt-1 inline-block">{{ order.paymentMethod }}</span>
               </div>
             </div>
             <div class="flex items-center gap-2 pt-2 border-t border-line/50 mt-2">
@@ -287,10 +290,10 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, TrendingUp, CalendarDays } from "lucide-vue-next";
+import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, CalendarDays, ChevronDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
-import { formatMoney, formatBsAmount } from "../utils/money";
+import { formatMoney, formatBsAmount, formatCompactMoney } from "../utils/money";
 import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
@@ -302,7 +305,7 @@ const { lang } = useI18n();
 const { t } = useI18n();
 
 const labels = localizeReactive({
-  title: "Ventas", todaySales: "Ventas de Hoy", ordersToday: "Ventas hoy", pending: "por cobrar",
+  title: "Ventas", todaySales: "Ventas de Hoy", ordersToday: "Ventas hoy", orders: "Pedidos", pending: "por cobrar",
   avgTicket: "Ticket prom.", receivable: "Por cobrar",
   searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPartial: "Parcial", tabPaid: "Pagados",
   period: "Período", presetToday: "Hoy", presetYesterday: "Ayer", preset7Days: "7 días", presetMonth: "Este mes", presetAll: "Todos",
@@ -334,6 +337,9 @@ const refundedAmount = (order) =>
   Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
 const netOrderTotal = (order) =>
   Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - refundedAmount(order));
+const orderUnpaid = (order) =>
+  Math.max(0, Number(order?.totalUsd || 0) - Number(order?.paid_amount_usd || order?.paidAmountUsd || 0) - refundedAmount(order));
+const compactMoney = (value) => formatCompactMoney(value);
 
 const totalBs = computed(() => {
   const o = selectedOrder.value;
@@ -382,9 +388,11 @@ const datePresets = computed(() => [
   { key: "month", label: labels.presetMonth },
   { key: "all", label: labels.presetAll },
 ]);
-const averageTicket = computed(() => {
-  const count = Number(todayStats.value.count || 0);
-  return count > 0 ? Number(todayStats.value.sales || 0) / count : 0;
+const activeDateLabel = computed(() => {
+  if (activePreset.value === "custom") {
+    return historyStart.value && historyEnd.value ? `${historyStart.value} → ${historyEnd.value}` : labels.period;
+  }
+  return datePresets.value.find((p) => p.key === activePreset.value)?.label || labels.period;
 });
 const applyDatePreset = (key) => {
   const range = presetRange(key);

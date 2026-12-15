@@ -90,25 +90,30 @@
           data-testid="client-card"
           class="cursor-pointer rounded-xl border border-line bg-surface p-4 shadow-sm transition-transform active:scale-[0.98]"
         >
-          <div class="flex items-center justify-between gap-3">
-            <h3 class="truncate text-[15px] font-bold text-primary">{{ client.name }}</h3>
-            <ChevronRight :size="18" class="shrink-0 text-muted" />
-          </div>
-          <div class="mt-3 flex items-end justify-between gap-3">
-            <div class="min-w-0">
-              <span class="rounded-md border border-line bg-surface-muted px-2.5 py-1 font-mono text-xs font-black text-primary">
-                {{ client.client_code || 'S/N' }}
-              </span>
-              <p class="mt-1 truncate text-[10px] text-muted">
-                {{ labels.lastPayment }}:
-                <span class="font-mono font-bold" :class="client.last_payment_date ? 'text-secondary' : 'text-muted'">
-                  {{ client.last_payment_date || labels.noPayment }}
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1">
+                <h3 class="truncate text-[15px] font-bold" :class="Number(client.debt) > 0 ? 'text-primary' : 'text-secondary'">{{ client.name }}</h3>
+                <ChevronRight :size="15" class="shrink-0 text-muted" />
+              </div>
+              <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <span class="rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[11px] font-black text-primary">
+                  {{ client.client_code || 'S/N' }}
                 </span>
+                <span class="truncate text-[10px] text-muted">
+                  {{ labels.lastPayment }}:
+                  <span class="font-mono font-bold" :class="client.last_payment_date ? 'text-secondary' : 'text-muted'">
+                    {{ client.last_payment_date || labels.noPayment }}
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="shrink-0 text-right">
+              <p v-if="Number(client.debt) > 0" class="text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ labels.debt }}</p>
+              <p class="font-mono font-black leading-none tabular-nums" :class="Number(client.debt) > 0 ? 'text-2xl text-danger' : 'text-base text-muted'">
+                {{ formatMoney(client.debt) }}
               </p>
             </div>
-            <span class="shrink-0 font-mono text-xl font-black leading-none tabular-nums" :class="Number(client.debt) > 0 ? 'text-danger' : 'text-muted'">
-              {{ formatMoney(client.debt) }}
-            </span>
           </div>
         </div>
       </template>
@@ -152,17 +157,6 @@
             </div>
           </div>
 
-          <div v-if="selectedClient.phone" class="grid grid-cols-2 gap-2">
-            <a :href="`tel:${selectedClient.phone}`" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface py-2.5 text-accent active:scale-95">
-              <Phone :size="17" />
-              <span class="text-[10px] font-bold">{{ labels.call }}</span>
-            </a>
-            <button @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 py-2.5 text-[#25D366] active:scale-95">
-              <MessageCircle :size="17" />
-              <span class="text-[10px] font-bold">WhatsApp</span>
-            </button>
-          </div>
-
           <div class="flex items-center justify-between rounded-xl bg-gradient-to-br from-danger to-danger/80 p-4 shadow-sm">
             <div>
               <p class="text-[10px] font-bold uppercase tracking-widest text-white/80">{{ labels.currentDebt }}</p>
@@ -173,15 +167,6 @@
               <p class="mt-0.5 font-mono text-base font-bold text-white">{{ formatNumber(Number(selectedClient.discount_percent || 0), 2) }}%</p>
             </div>
           </div>
-
-          <button
-            v-if="canPay && Number(selectedClient.debt) > 0"
-            @click="showPaymentSheet = true"
-            class="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-black text-white shadow-sm transition-transform active:scale-[0.98]"
-          >
-            <HandCoins :size="17" />
-            {{ labels.registerPayment }}
-          </button>
 
           <div v-if="clientPendingPayments.length" class="rounded-xl border border-warning/30 bg-warning/10 p-3">
             <p class="text-[10px] font-bold uppercase tracking-wider text-warning">{{ labels.paymentPending }}</p>
@@ -249,7 +234,7 @@
 
               <div
                 v-else
-                v-for="order in clientOrders"
+                v-for="order in sortedClientOrders"
                 :key="order.orderId || order.id"
                 @click="jumpToOrder(order.orderId)"
                 class="flex cursor-pointer items-center justify-between rounded-xl border border-line bg-surface p-3 transition-transform active:scale-[0.98]"
@@ -277,8 +262,18 @@
               </div>
             </div>
 
-            <div class="space-y-2 rounded-xl border border-line bg-surface p-3">
+            <div class="space-y-3 rounded-xl border border-line bg-surface p-3">
               <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.clientData }}</h3>
+              <div v-if="selectedClient.phone" class="grid grid-cols-2 gap-2">
+                <a :href="`tel:${selectedClient.phone}`" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface-raised py-2.5 text-accent active:scale-95">
+                  <Phone :size="17" />
+                  <span class="text-[10px] font-bold">{{ labels.call }}</span>
+                </a>
+                <button @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 py-2.5 text-[#25D366] active:scale-95">
+                  <MessageCircle :size="17" />
+                  <span class="text-[10px] font-bold">WhatsApp</span>
+                </button>
+              </div>
               <div class="grid grid-cols-2 gap-2 text-xs">
                 <div @click="copyToClipboard(selectedClient.phone)" class="cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted">
                   <p class="text-[10px] uppercase text-muted">{{ labels.phone }}</p>
@@ -295,6 +290,20 @@
               </div>
             </div>
           </template>
+        </div>
+
+        <!-- 底部固定收款按钮：滚动到订单历史也能随时登记回款 -->
+        <div
+          v-if="canPay && Number(selectedClient.debt) > 0"
+          class="shrink-0 border-t border-line bg-surface px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]"
+        >
+          <button
+            @click="showPaymentSheet = true"
+            class="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-black text-white shadow-sm transition-transform active:scale-[0.98]"
+          >
+            <HandCoins :size="17" />
+            {{ labels.registerPayment }}
+          </button>
         </div>
       </div>
     </Teleport>
@@ -341,7 +350,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from "vue";
+import { computed, ref, onMounted, onUnmounted, watch } from "vue";
 import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Clock, X, Users } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber } from "../utils/money";
@@ -368,6 +377,7 @@ const labels = localizeReactive({
   noStore: "Sin tienda",
   regularClient: "Normal",
   currentDebt: "Deuda actual",
+  debt: "Deuda",
   creditLimit: "Límite de crédito",
   clientData: "Datos del Cliente",
   phone: "Teléfono",
@@ -415,6 +425,14 @@ const currentAging = ref(null);
 const clientOrders = ref([]);
 const clientPayments = ref([]);
 const clientPendingPayments = ref([]);
+// 客户详情里的订单：未付/部分付款的排前面，已付清的排后面，同组按时间倒序
+const sortedClientOrders = computed(() => {
+  const hasBalance = (order) => (Number(order.unpaid_usd || 0) > 0 ? 1 : 0);
+  return [...clientOrders.value].sort((a, b) => {
+    if (hasBalance(a) !== hasBalance(b)) return hasBalance(b) - hasBalance(a);
+    return String(b.time || "").localeCompare(String(a.time || ""));
+  });
+});
 const showHistoryModal = ref(false);
 const showPaymentSheet = ref(false);
 const canPay = ref(false);

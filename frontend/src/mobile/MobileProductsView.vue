@@ -8,41 +8,57 @@
     >
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
-        <div class="flex items-center justify-between gap-3">
-          <h1 class="text-xl font-black text-primary flex items-center gap-2">
-            <Package :size="22" class="text-accent" />
-            {{ labels.inventory }}
+        <div class="flex items-start justify-between gap-3">
+          <h1 class="flex min-w-0 items-center gap-1.5 text-lg font-bold text-primary">
+            <Package :size="18" class="shrink-0 text-accent" />
+            <span class="truncate">{{ labels.inventory }}</span>
           </h1>
-          <div class="flex shrink-0 items-center gap-2">
-            <span class="rounded-full bg-surface px-2.5 py-1 text-[10px] font-black text-muted border border-line">
-              {{ inventoryStats.total }} SKUs
-            </span>
-          </div>
+          <button
+            v-if="stockFilter === 'low'"
+            type="button"
+            @click="downloadLowStock"
+            :disabled="isDownloadingLowStock"
+            :aria-label="$tv('Lista de bajo stock')"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-accent active:scale-95 disabled:opacity-40"
+          >
+            <Download :size="14" />
+          </button>
         </div>
 
-        <!-- 老板首屏：库存资本与风险数字，固定两行避免横向裁切 -->
-        <div class="grid grid-cols-3 gap-2">
-          <div v-if="hasPermission('data:cost_view')" class="col-span-3 flex items-center justify-between gap-4 rounded-xl bg-gradient-to-br from-success to-success/80 px-4 py-3 text-white shadow-sm">
-            <div class="min-w-0">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
-              <p class="mt-0.5 text-[10px] text-white/75">{{ labels.inventoryValueHint }}</p>
-            </div>
-            <p class="shrink-0 font-mono text-[clamp(20px,6vw,26px)] font-black leading-none tabular-nums">{{ formatMoney(inventoryStats.value) }}</p>
-          </div>
-          <div class="min-w-0 rounded-xl border border-line bg-surface p-3 shadow-xs">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.totalSkus }}</p>
-            <p class="mt-1 font-mono text-2xl font-black tabular-nums text-primary">{{ inventoryStats.total }}</p>
-            <p class="mt-0.5 text-[10px] text-muted">{{ labels.productsCount }}</p>
-          </div>
-          <button type="button" @click="setStockFilter('low')" class="min-w-0 rounded-xl border border-warning/30 bg-warning/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-warning">{{ labels.lowStockFilter }}</p>
-            <p class="mt-1 font-mono text-2xl font-black tabular-nums text-warning">{{ inventoryStats.lowStock }}</p>
-            <p class="mt-0.5 text-[10px] text-muted">{{ labels.alerts }}</p>
+        <!-- 库存价值：一行横条 -->
+        <div v-if="hasPermission('data:cost_view')" class="flex items-center justify-between gap-3 rounded-xl border border-success/30 bg-success/10 px-3.5 py-2">
+          <p class="min-w-0 truncate text-[11px] font-bold text-success">{{ labels.inventoryValue }}</p>
+          <p class="shrink-0 font-mono text-lg font-black leading-none tabular-nums text-success">{{ formatMoney(inventoryStats.value) }}</p>
+        </div>
+
+        <!-- 胶囊统计：同时作为库存筛选（全部 SKU / 低库存 / 缺货） -->
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            @click="setStockFilter('all')"
+            class="flex min-w-0 flex-1 items-center justify-between gap-1 rounded-full border px-2.5 py-1.5 transition-colors active:scale-95"
+            :class="stockFilter === 'all' ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
+          >
+            <span class="truncate text-[11px] font-bold">SKUs</span>
+            <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.total }}</span>
           </button>
-          <button type="button" @click="setStockFilter('out')" class="min-w-0 rounded-xl border border-danger/30 bg-danger/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-danger">{{ labels.outOfStock }}</p>
-            <p class="mt-1 font-mono text-2xl font-black tabular-nums text-danger">{{ inventoryStats.outOfStock }}</p>
-            <p class="mt-0.5 text-[10px] text-muted">{{ labels.needRestock }}</p>
+          <button
+            type="button"
+            @click="setStockFilter('low')"
+            class="flex min-w-0 flex-1 items-center justify-between gap-1 rounded-full border px-2.5 py-1.5 transition-colors active:scale-95"
+            :class="stockFilter === 'low' ? 'border-accent bg-accent text-white' : 'border-warning/30 bg-warning/5 text-warning'"
+          >
+            <span class="truncate text-[11px] font-bold">{{ labels.lowStockFilter }}</span>
+            <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.lowStock }}</span>
+          </button>
+          <button
+            type="button"
+            @click="setStockFilter('out')"
+            class="flex min-w-0 flex-1 items-center justify-between gap-1 rounded-full border px-2.5 py-1.5 transition-colors active:scale-95"
+            :class="stockFilter === 'out' ? 'border-accent bg-accent text-white' : 'border-danger/30 bg-danger/5 text-danger'"
+          >
+            <span class="truncate text-[11px] font-bold">{{ labels.outOfStock }}</span>
+            <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.outOfStock }}</span>
           </button>
         </div>
 
@@ -60,31 +76,8 @@
 
       <!-- ========== 1. 商品列表 Tab ========== -->
       <div class="px-5 mt-4 space-y-3">
-        <div class="mb-3 mt-2 space-y-2 px-1">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-muted">{{ partTotal }} {{ labels.productsCount }}</span>
-            <button
-              v-if="stockFilter === 'low'"
-              @click="downloadLowStock"
-              :disabled="isDownloadingLowStock"
-              :aria-label="$tv('Lista de bajo stock')"
-              class="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-accent active:scale-95 disabled:opacity-40"
-            >
-              <Download :size="14" />
-            </button>
-          </div>
-          <div class="flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-            <button
-              v-for="filter in stockFilters"
-              :key="filter.key"
-              type="button"
-              class="shrink-0 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition-colors active:scale-95"
-              :class="stockFilter === filter.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
-              @click="setStockFilter(filter.key)"
-            >
-              {{ filter.label }}
-            </button>
-          </div>
+        <div class="mb-3 mt-2 flex items-center justify-between px-1">
+          <span class="text-xs font-bold text-muted">{{ partTotal }} {{ labels.productsCount }}</span>
         </div>
 
         <!-- 骨架屏 (Skeleton) -->
@@ -113,27 +106,23 @@
         <template v-else>
           <div v-for="part in parts" :key="part.id" @click="openDetail(part)" data-testid="part-card" class="relative mb-3 flex cursor-pointer flex-col rounded-2xl border border-line bg-surface p-4 shadow-sm transition-all active:scale-[0.98]">
 
-          <div class="flex justify-between items-start mb-2">
-            <div class="flex-1 min-w-0 pr-3">
-              <div class="flex flex-wrap items-center gap-1.5 mb-1">
-                <span class="text-[10px] font-black uppercase tracking-wider text-accent bg-accent/10 px-2 py-0.5 rounded">{{ part.brand || labels.general }}</span>
-                <span v-if="part.stock <= (part.min_stock || 5)" class="text-[10px] font-black text-danger bg-danger/10 px-2 py-0.5 rounded flex items-center gap-1">
-                  <AlertTriangle :size="10" /> {{ labels.lowStockBadge }}
-                </span>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="shrink-0 rounded bg-accent/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-accent">{{ part.brand || labels.general }}</span>
+                <span class="truncate font-mono text-[11px] text-muted">{{ part.oem }}</span>
               </div>
-              <div class="flex items-start gap-1.5 mt-1">
-              <h3 class="font-bold text-sm text-primary leading-tight line-clamp-2">{{ part.name }}</h3>
+              <h3 class="mt-1.5 font-bold text-sm leading-tight text-primary line-clamp-2">{{ part.name }}</h3>
             </div>
-              <p class="text-xs font-mono text-muted mt-1">{{ part.oem }}</p>
-            </div>
-            <div class="text-right shrink-0">
-              <div class="bg-surface-raised border border-line/50 px-3 py-1.5 rounded-xl inline-block">
-                <p class="text-[10px] font-bold text-muted uppercase">{{ labels.stock }}</p>
-                <p class="mt-0.5 font-mono text-base font-black leading-tight" :class="getStockClass(part.stock)">{{ formatStockBreakdown(part) }}</p>
-              </div>
+            <div class="max-w-[55%] shrink-0 rounded-xl border border-line/50 bg-surface-raised px-2.5 py-1.5 text-right">
+              <p class="text-[9px] font-bold uppercase leading-none text-muted">{{ labels.stock }}</p>
+              <p class="mt-1 font-mono text-[13px] font-black leading-tight" :class="getStockClass(part.stock)">{{ formatStockBreakdown(part) }}</p>
+              <p v-if="part.stock <= (part.min_stock || 5)" class="mt-1 flex items-center justify-end gap-0.5 text-[9px] font-black leading-none text-danger">
+                <AlertTriangle :size="9" /> {{ labels.lowStockBadge }}
+              </p>
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-2 border-t border-line/60 pt-3 mt-auto">
+          <div class="mt-3 grid grid-cols-3 gap-2 border-t border-line/60 pt-3">
             <div>
               <p class="text-[10px] text-muted font-bold uppercase">{{ labels.regular }}</p>
               <p class="text-sm font-black font-mono text-primary mt-0.5">{{ formatMoney(part.price) }}</p>
@@ -177,17 +166,17 @@
           <h2 class="font-bold text-sm text-primary">{{ labels.detailTitle }}</h2>
           <div class="h-9 w-9"></div>
         </header>
-        <div class="flex-1 overflow-y-auto p-5 space-y-6 pb-24">
-          <div class="w-full aspect-[4/3] bg-surface-muted rounded-xl border border-line flex items-center justify-center overflow-hidden cursor-pointer active:opacity-90" @click="showImageZoom = true">
+        <div class="flex-1 overflow-y-auto p-4 space-y-4 pb-20">
+          <div class="flex w-full aspect-[16/9] max-h-48 bg-surface-muted rounded-xl border border-line items-center justify-center overflow-hidden cursor-pointer active:opacity-90" @click="showImageZoom = true">
             <img v-if="firstImage" :src="firstImage" :alt="labels.productImage" class="w-full h-full object-contain" />
-            <Package v-else :size="64" class="text-muted" />
+            <Package v-else :size="48" class="text-muted" />
           </div>
           <div>
-            <div class="flex items-center gap-2 mb-2">
+            <div class="flex items-center gap-2 mb-1.5">
               <span class="text-xs font-bold text-accent bg-accent/10 px-2 py-0.5 rounded">{{ selectedPart.brand || labels.general }}</span>
             </div>
-            <h1 class="text-xl font-black text-primary">{{ selectedPart.name }}</h1>
-            <p class="text-sm font-mono text-muted mt-1">{{ selectedPart.oem }}</p>
+            <h1 class="text-lg font-black leading-tight text-primary">{{ selectedPart.name }}</h1>
+            <p class="text-sm font-mono text-muted mt-0.5">{{ selectedPart.oem }}</p>
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div class="bg-surface p-4 rounded-xl border border-line">
@@ -290,11 +279,6 @@ const partTotal = ref(0);
 const partStats = ref({ total_skus: 0, total_value: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
 const stockFilter = ref("all");
-const stockFilters = computed(() => [
-  { key: "all", label: labels.tabAll },
-  { key: "low", label: labels.lowStockFilter },
-  { key: "out", label: labels.outOfStock },
-]);
 const isDownloadingLowStock = ref(false);
 
 const selectedPart = ref(null);
