@@ -7,13 +7,8 @@
       class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
     >
       <!-- 顶部固定区 -->
-      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
-      <div class="flex items-center justify-between gap-3">
-        <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
-          <FileText :size="18" class="text-accent shrink-0" />
-          <span>{{ labels.title }}</span>
-        </h1>
-      </div>
+      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-6 pb-3 border-b border-line flex flex-col gap-3">
+      <MobilePageHeader :title="labels.title" :icon="FileText" />
 
       <!-- 今日看板：一行三个数字（今日销售 / 单数 / 应收） -->
       <div class="rounded-xl bg-gradient-to-r from-accent to-accent-hover px-4 py-2.5 shadow-sm">
@@ -36,49 +31,39 @@
       </div>
 
       <!-- 状态过滤 (移到上方) -->
-      <div class="flex bg-surface-muted p-1 rounded-xl">
-        <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface text-accent shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabAll }}</button>
-        <button @click="statusFilter = 'UNPAID'" :class="statusFilter === 'UNPAID' ? 'bg-surface text-danger shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabUnpaid }}</button>
-        <button @click="statusFilter = 'PARTIAL'" :class="statusFilter === 'PARTIAL' ? 'bg-surface text-warning shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPartial }}</button>
-        <button @click="statusFilter = 'PAID'" :class="statusFilter === 'PAID' ? 'bg-surface text-success shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPaid }}</button>
-      </div>
+      <MobileSegment v-model="statusFilter" :options="statusOptions" />
 
       <!-- 搜索框 (移到下方) -->
-      <div class="relative">
-        <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input v-model="searchQuery" @input="handleSearchInput" type="text" :placeholder="labels.searchPlaceholder" class="w-full pl-9 pr-10 py-2 bg-surface border border-line rounded-xl text-sm shadow-sm" />
-        <button v-if="searchQuery" @click="searchQuery = ''; fetchOrders(true)" class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 bg-surface-muted rounded-full text-muted hover:text-primary active:scale-90 transition-transform">
-          <X :size="14" />
-        </button>
-      </div>
+      <MobileSearchInput
+        v-model="searchQuery"
+        :placeholder="labels.searchPlaceholder"
+        :clear-label="$tv('Limpiar')"
+        @input="handleSearchInput"
+        @clear="fetchOrders(true)"
+      />
 
       <!-- 日期筛选折叠进 "Período" 按钮，选中预设后自动收起 -->
       <div class="flex flex-col gap-2">
-        <button
-          type="button"
-          class="flex h-9 w-full items-center justify-between gap-2 rounded-xl border bg-surface px-3 text-[11px] font-bold transition-colors active:scale-[0.99]"
-          :class="showDateRange ? 'border-accent text-accent' : 'border-line text-primary'"
+        <MobileButton
+          variant="secondary"
+          block
+          :class="showDateRange ? 'border-accent text-accent' : ''"
           @click="showDateRange = !showDateRange"
         >
-          <span class="flex min-w-0 items-center gap-1.5">
-            <CalendarDays :size="14" class="shrink-0 text-accent" />
-            <span class="text-muted">{{ labels.period }}:</span>
-            <span class="truncate">{{ activeDateLabel }}</span>
-          </span>
+          <CalendarDays :size="15" class="shrink-0 text-accent" />
+          <span class="min-w-0 truncate">{{ labels.period }}: {{ activeDateLabel }}</span>
           <ChevronDown :size="15" class="shrink-0 text-muted transition-transform" :class="showDateRange ? 'rotate-180' : ''" />
-        </button>
+        </MobileButton>
         <div v-if="showDateRange" class="space-y-2 rounded-xl border border-line bg-surface p-2.5">
           <div class="flex flex-wrap gap-1.5">
-            <button
+            <MobileChip
               v-for="preset in datePresets"
               :key="preset.key"
-              type="button"
-              class="shrink-0 rounded-lg border px-3 py-1.5 text-[10px] font-bold transition-colors active:scale-95"
-              :class="activePreset === preset.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
+              :active="activePreset === preset.key"
               @click="applyDatePreset(preset.key)"
             >
               {{ preset.label }}
-            </button>
+            </MobileChip>
           </div>
           <BaseDateRange
             v-model:start-date="historyStart"
@@ -110,28 +95,20 @@
 
       <!-- 订单列表 -->
       <div v-else class="px-4 mt-4 space-y-3">
-        <div v-if="orders.length === 0" class="text-center py-20 text-xs text-muted">
-          {{ labels.empty }}
-        </div>
+        <MobileEmpty v-if="orders.length === 0" :text="labels.empty" />
 
         <template v-else>
           <div
             v-for="order in orders"
             :key="order.orderId"
             @click="openDetail(order)"
-            class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
+            class="bg-surface rounded-xl p-3 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
           >
             <div class="flex justify-between items-start gap-3">
               <div class="flex-1 min-w-0">
                 <h3 class="font-black text-[15px] leading-tight text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
                 <div class="flex items-center gap-2 mt-1">
-                  <span class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase shrink-0" :class="{
-                      'bg-success/10 text-success': (order.payment_status || order.paymentStatus) === 'PAID',
-                      'bg-danger/10 text-danger': (order.payment_status || order.paymentStatus) === 'UNPAID',
-                      'bg-warning/10 text-warning': (order.payment_status || order.paymentStatus) === 'PARTIAL',
-                    }">
-                    {{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}
-                  </span>
+                  <MobileBadge :tone="paymentTone(order)">{{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}</MobileBadge>
                   <p class="text-[10px] text-muted font-mono truncate">{{ order.time }}</p>
                 </div>
                 <p class="mt-1 truncate text-[10px] text-muted">{{ order.paymentMethod }}</p>
@@ -139,12 +116,12 @@
               <div class="text-right shrink-0">
                 <template v-if="orderUnpaid(order) > 0">
                   <p class="text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ labels.owed }}</p>
-                  <p class="font-black text-lg leading-tight font-mono tabular-nums text-danger">${{ formatMoney(orderUnpaid(order), { withSymbol: false }) }}</p>
-                  <p class="mt-0.5 text-[10px] text-muted font-mono">{{ $tv("Total") }} ${{ formatMoney(netOrderTotal(order), { withSymbol: false }) }}</p>
+                  <p class="font-black text-lg leading-tight font-mono tabular-nums text-danger">{{ formatMoney(orderUnpaid(order)) }}</p>
+                  <p class="mt-0.5 text-[10px] text-muted font-mono">{{ $tv("Total") }} {{ formatMoney(netOrderTotal(order)) }}</p>
                 </template>
-                <p v-else class="font-bold text-sm font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-secondary'">${{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order), { withSymbol: false }) }}</p>
+                <p v-else class="font-bold text-sm font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-secondary'">{{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order)) }}</p>
                 <p v-if="refundedAmount(order) > 0" class="text-[10px] text-warning font-bold mt-0.5">
-                  {{ $tv("Devuelto") }}: ${{ formatMoney(refundedAmount(order), { withSymbol: false }) }}
+                  {{ $tv("Devuelto") }}: {{ formatMoney(refundedAmount(order)) }}
                 </p>
               </div>
             </div>
@@ -166,34 +143,28 @@
     </div>
 
     <!-- 详情弹窗 -->
-    <Teleport to="body">
-      <Teleport to="body">
-      <Transition name="slide-up">
-        <div 
-          v-if="selectedOrder" 
-          class="fixed inset-0 z-[100] flex flex-col bg-surface-raised"
-          :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' }"
-        >
-          
-          <!-- 全屏页头部 -->
-          <header class="relative px-5 py-4 flex items-center justify-center border-b border-line shrink-0 bg-surface">
-            <button @click="selectedOrder = null" class="absolute left-4 top-1/2 -translate-y-1/2 p-2 -ml-2 rounded-full hover:bg-surface-muted transition-colors active:scale-90">
-              <ArrowLeft :size="20" class="text-primary" />
-            </button>
-            <h2 class="font-bold text-sm text-primary">{{ labels.detailTitle }}</h2>
-            <div class="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
-              <template v-if="selectedOrder.client_phone">
-                <a :href="`tel:${selectedOrder.client_phone}`" class="p-2 bg-accent/10 text-accent rounded-full active:scale-90 transition-transform"><Phone :size="18" /></a>
-                <a :href="`https://wa.me/${selectedOrder.client_phone.replace(/\D/g, '')}`" target="_blank" class="p-2 bg-success/10 text-success rounded-full active:scale-90 transition-transform"><MessageCircle :size="18" /></a>
-              </template>
-              <button @click="downloadReceipt" :disabled="isDownloading" class="p-2 bg-accent text-white rounded-full active:scale-90 transition-transform disabled:opacity-50"><Download :size="18" /></button>
-            </div>
-          </header>
+    <MobileDetailSheet
+      :open="!!selectedOrder"
+      :title="labels.detailTitle"
+      body-class="p-4"
+      @close="selectedOrder = null"
+    >
+      <template #actions>
+        <template v-if="selectedOrder?.client_phone">
+          <MobileIconButton tag="a" tone="accent" :aria-label="$tv('Llamar')" :href="`tel:${selectedOrder.client_phone}`">
+            <Phone :size="18" />
+          </MobileIconButton>
+          <MobileIconButton tag="a" tone="success" aria-label="WhatsApp" :href="`https://wa.me/${selectedOrder.client_phone.replace(/\D/g, '')}`" target="_blank" rel="noopener">
+            <MessageCircle :size="18" />
+          </MobileIconButton>
+        </template>
+        <MobileIconButton tone="solid" :aria-label="$tv('Descargar')" :disabled="isDownloading" @click="downloadReceipt">
+          <Download :size="18" />
+        </MobileIconButton>
+      </template>
 
-          <!-- 滚动内容区 -->
-          <div class="flex-1 overflow-y-auto bg-surface-raised p-4 flex flex-col justify-center">
-            <!-- 收据区 -->
-            <div ref="receiptRef" class="receipt-paper bg-surface p-5 rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
+      <!-- 收据区 -->
+      <div ref="receiptRef" class="receipt-paper bg-surface p-5 my-auto rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
               <div class="text-center border-b-2 border-line-strong pb-3 mb-3 relative">
                 <!-- 已退款水印印章 -->
                 <div v-if="selectedOrder.status === 'REFUNDED'" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10 opacity-30 transform -rotate-12">
@@ -264,33 +235,25 @@
               </div>
 
               <div class="mt-6 text-center text-[10px] text-muted font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
-            </div>
-          </div>
+      </div>
 
-          <div class="px-4 pb-4">
-            <button
-              type="button"
-              @click="downloadOrderPdf"
-              :disabled="isDownloadingPdf"
-              class="mx-auto flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-bold text-primary shadow-sm active:scale-95 disabled:opacity-50"
-            >
-              <FileDown :size="16" />
-              {{ isDownloadingPdf ? labels.processing : "PDF" }}
-            </button>
-          </div>
-
-          <!-- 移动端只读查看，不提供收款/退款操作 -->
+      <template #footer>
+        <!-- 移动端只读查看，不提供收款/退款操作 -->
+        <div class="flex justify-center">
+          <MobileButton variant="secondary" :disabled="isDownloadingPdf" @click="downloadOrderPdf">
+            <FileDown :size="16" />
+            {{ isDownloadingPdf ? labels.processing : "PDF" }}
+          </MobileButton>
         </div>
-      </Transition>
-    </Teleport>
-    </Teleport>
+      </template>
+    </MobileDetailSheet>
   </div>
 
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, CalendarDays, ChevronDown } from "lucide-vue-next";
+import { FileText, Phone, MessageCircle, Download, FileDown, CalendarDays, ChevronDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatBsAmount, formatCompactMoney } from "../utils/money";
@@ -299,6 +262,15 @@ import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import { veAddDays, veDateKey, veMonthStart } from "../utils/veDate";
+import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import MobileButton from "./ui/MobileButton.vue";
+import MobileIconButton from "./ui/MobileIconButton.vue";
+import MobileSegment from "./ui/MobileSegment.vue";
+import MobileChip from "./ui/MobileChip.vue";
+import MobileBadge from "./ui/MobileBadge.vue";
+import MobileSearchInput from "./ui/MobileSearchInput.vue";
+import MobileEmpty from "./ui/MobileEmpty.vue";
+import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 
 const { showToast } = useNotifications();
 const { lang } = useI18n();
@@ -328,6 +300,20 @@ const todayStats = ref({ sales: 0, count: 0, pending: 0, receivable: 0 });
 const searchQuery = ref("");
 const statusFilter = ref("ALL");
 const selectedOrder = ref(null);
+
+const statusOptions = computed(() => [
+  { key: "ALL", label: labels.tabAll, tone: "accent" },
+  { key: "UNPAID", label: labels.tabUnpaid, tone: "danger" },
+  { key: "PARTIAL", label: labels.tabPartial, tone: "warning" },
+  { key: "PAID", label: labels.tabPaid, tone: "success" },
+]);
+const paymentTone = (order) => {
+  const status = order.payment_status || order.paymentStatus;
+  if (status === "PAID") return "success";
+  if (status === "UNPAID") return "danger";
+  if (status === "PARTIAL") return "warning";
+  return "neutral";
+};
 
 const receiptRef = ref(null);
 const company = ref({ name: "", rif: "", address: "", phone: "", email: "" });
@@ -509,50 +495,10 @@ const downloadOrderPdf = async () => {
 };
 
 
-// ====== 滚动锁定与拖拽关闭逻辑 ======
-const dragOffset = ref(0);
-const isDragging = ref(false);
-let dragStartY = 0;
-
-// 监听弹窗打开/关闭，锁死底层滚动
+// ====== 弹窗打开/关闭时锁死底层滚动（返回/右滑手势由 MobileDetailSheet 处理） ======
 watch(selectedOrder, (newVal) => {
-  if (newVal) {
-    document.body.style.overflow = 'hidden';
-    dragOffset.value = 0;
-  } else {
-    document.body.style.overflow = '';
-  }
+  document.body.style.overflow = newVal ? 'hidden' : '';
 });
-
-const onDragStart = (e) => {
-  dragStartY = e.touches[0].clientY;
-  isDragging.value = true;
-  dragOffset.value = 0;
-};
-
-const onDragMove = (e) => {
-  if (!isDragging.value) return;
-  const currentY = e.touches[0].clientY;
-  const diff = currentY - dragStartY;
-  
-  // 只允许向下拖，不让往上拖
-  if (diff > 0) {
-    e.preventDefault(); // 阻止浏览器默认的橡皮筋
-    dragOffset.value = Math.pow(diff, 1.1); // 加点阻尼感
-  }
-};
-
-const onDragEnd = () => {
-  if (!isDragging.value) return;
-  isDragging.value = false;
-  
-  // 如果拖拽超过 100px，触发关闭
-  if (dragOffset.value > 100) {
-    selectedOrder.value = null;
-  } else {
-    dragOffset.value = 0; // 弹回
-  }
-};
 
 // ====== initialOrderId ======
 watch(() => props.initialOrderId, async (newId) => {
@@ -574,41 +520,6 @@ watch(() => props.initialOrderId, async (newId) => {
 const ordersSentinel = ref(null);
 let ordersObserver = null;
 
-
-// ====== 全局左滑手势 ======
-const swipeX = ref(0);
-const isSwiping = ref(false);
-let touchStartX = 0, touchStartY = 0;
-
-const onGlobalTouchStart = (e) => {
-  if (selectedOrder.value) {
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
-    isSwiping.value = true;
-  }
-};
-const onGlobalTouchMove = (e) => {
-  if (!isSwiping.value) return;
-  const currentX = e.touches[0].clientX;
-  const currentY = e.touches[0].clientY;
-  const deltaX = currentX - touchStartX;
-  const deltaY = currentY - touchStartY;
-  
-  if (deltaX > 0 && Math.abs(deltaX) > Math.abs(deltaY) && touchStartX < 50) {
-    swipeX.value = Math.pow(deltaX, 1.05);
-  }
-};
-const onGlobalTouchEnd = () => {
-  if (!isSwiping.value) return;
-  isSwiping.value = false;
-  if (swipeX.value > 100) {
-    selectedOrder.value = null;
-    swipeX.value = 0;
-  } else {
-    swipeX.value = 0;
-  }
-};
-
 onMounted(() => {
   fetchOrders(true);
   apiFetch("/api/settings")
@@ -624,10 +535,7 @@ onMounted(() => {
       };
     })
     .catch(() => {});
-  window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
-  window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
-  window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
-  
+
   ordersObserver = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && orderHasMore.value && !isLoading.value && !isLoadingMore.value) {
       fetchOrders(false);
@@ -640,9 +548,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener('touchstart', onGlobalTouchStart);
-  window.removeEventListener('touchmove', onGlobalTouchMove);
-  window.removeEventListener('touchend', onGlobalTouchEnd);
   if (ordersObserver) ordersObserver.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
 });
@@ -654,11 +559,3 @@ watch(ordersSentinel, (el) => {
   if (el) ordersObserver.observe(el);
 });
 </script>
-
-<style scoped>
-.slide-up-enter-active, .slide-up-leave-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
-.slide-up-enter-from, .slide-up-leave-to { opacity: 0; transform: translateY(100%); }
-.slide-down-enter-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
-.slide-down-leave-active { transition: all 0.2s ease-in; }
-.slide-down-enter-from, .slide-down-leave-to { opacity: 0; transform: translate(-50%, -30px); }
-</style>
