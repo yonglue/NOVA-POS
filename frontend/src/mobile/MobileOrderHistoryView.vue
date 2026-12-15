@@ -1,6 +1,6 @@
 <template>
   <div 
-    class="min-h-full bg-surface-raised pb-24 relative overflow-hidden"
+    class="min-h-full bg-surface-raised pb-24 relative"
   >
     <!-- 内容包裹层 -->
     <div 
