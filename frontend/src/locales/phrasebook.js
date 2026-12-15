@@ -4003,4 +4003,6 @@ Object.assign(PHRASEBOOK, {
   "Prueba A4 enviada": { zh: "A4 测试已发送", en: "A4 test sent" },
   "No se pudo imprimir la prueba A4": { zh: "无法打印 A4 测试", en: "Could not print the A4 test" },
   "No hay cola A4 configurada: se abrió la vista previa": { zh: "未配置 A4 打印队列，已打开预览", en: "No A4 print queue configured; preview opened" },
+  "Mínimo 8 caracteres. Debe coincidir con la confirmación.": { zh: "至少 8 个字符，且必须与确认密码一致。", en: "At least 8 characters; must match the confirmation." },
+  "Debe coincidir con la nueva contraseña.": { zh: "必须与新密码一致。", en: "Must match the new password." },
 });

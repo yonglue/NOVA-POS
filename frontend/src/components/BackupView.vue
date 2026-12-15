@@ -1081,23 +1081,79 @@
           </div>
         </div>
 
-        <div class="grid gap-4 md:grid-cols-2">
+        <div class="grid items-start gap-4 md:grid-cols-2">
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Contraseña Actual") }}</label>
-            <input v-model="pwdForm.old_password" type="password" autocomplete="current-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <div class="relative">
+              <input
+                v-model="pwdForm.old_password"
+                :type="showPwd.old ? 'text' : 'password'"
+                autocomplete="current-password"
+                class="w-full bg-surface-raised border border-line rounded-xl px-4 pr-11 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors"
+              />
+              <button
+                type="button"
+                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted hover:text-primary"
+                :aria-label="showPwd.old ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
+                @click="showPwd.old = !showPwd.old"
+              >
+                <EyeOff v-if="showPwd.old" :size="16" />
+                <Eye v-else :size="16" />
+              </button>
+            </div>
           </div>
           <div>
             <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Nueva Contraseña") }}</label>
-            <input v-model="pwdForm.new_password" type="password" autocomplete="new-password" :placeholder="$tv('Mínimo 8 caracteres')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <div class="relative">
+              <input
+                v-model="pwdForm.new_password"
+                :type="showPwd.new ? 'text' : 'password'"
+                autocomplete="new-password"
+                :placeholder="$tv('Mínimo 8 caracteres')"
+                class="w-full bg-surface-raised border border-line rounded-xl px-4 pr-11 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors"
+              />
+              <button
+                type="button"
+                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted hover:text-primary"
+                :aria-label="showPwd.new ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
+                @click="showPwd.new = !showPwd.new"
+              >
+                <EyeOff v-if="showPwd.new" :size="16" />
+                <Eye v-else :size="16" />
+              </button>
+            </div>
+            <p class="mt-1.5 text-[11px] text-muted">{{ $tv("Mínimo 8 caracteres. Debe coincidir con la confirmación.") }}</p>
           </div>
           <div>
             <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar nueva contraseña") }}</label>
-            <input v-model="pwdForm.confirm_password" type="password" autocomplete="new-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <div class="relative">
+              <input
+                v-model="pwdForm.confirm_password"
+                :type="showPwd.confirm ? 'text' : 'password'"
+                autocomplete="new-password"
+                :placeholder="$tv('Repite la nueva contraseña')"
+                class="w-full bg-surface-raised border rounded-xl px-4 pr-11 py-3 text-sm outline-none font-semibold transition-colors"
+                :class="pwdConfirmError ? 'border-danger focus:border-danger' : 'border-line focus:border-accent'"
+                @blur="pwdConfirmTouched = true"
+              />
+              <button
+                type="button"
+                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted hover:text-primary"
+                :aria-label="showPwd.confirm ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
+                @click="showPwd.confirm = !showPwd.confirm"
+              >
+                <EyeOff v-if="showPwd.confirm" :size="16" />
+                <Eye v-else :size="16" />
+              </button>
+            </div>
+            <p class="mt-1.5 min-h-[16px] text-[11px] font-semibold" :class="pwdConfirmError ? 'text-danger' : 'text-muted'">
+              {{ pwdConfirmError || $tv('Debe coincidir con la nueva contraseña.') }}
+            </p>
           </div>
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
-          <AppButton variant="primary" size="md" :loading="isChangingPwd" :icon="Save" @click="changePassword">
+          <AppButton variant="primary" size="md" :loading="isChangingPwd" :disabled="!canChangePassword" :icon="Save" @click="changePassword">
             {{ isChangingPwd ? $tv('Guardando...') : $tv('Guardar Contraseña') }}
           </AppButton>
         </div>
@@ -1295,7 +1351,7 @@ import { ref, onMounted, computed, watch } from "vue";
 import {
   Database, Building2, TrendingUp, ShieldCheck, Eraser, FileSpreadsheet,
   UploadCloud,
-  Eye, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
+  Eye, EyeOff, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown,
   FileText, Network, Copy
 } from "lucide-vue-next";
@@ -1460,6 +1516,20 @@ const autoStatus = ref(null);
 const showUploadModal = ref(false);
 const pwdForm = ref({ old_password: "", new_password: "", confirm_password: "" });
 const isChangingPwd = ref(false);
+const showPwd = ref({ old: false, new: false, confirm: false });
+const pwdConfirmTouched = ref(false);
+const pwdConfirmError = computed(() => {
+  if (!pwdConfirmTouched.value || !pwdForm.value.confirm_password) return "";
+  return pwdForm.value.new_password === pwdForm.value.confirm_password
+    ? ""
+    : localize("Las contraseñas no coinciden");
+});
+const canChangePassword = computed(
+  () =>
+    Boolean(pwdForm.value.old_password) &&
+    pwdForm.value.new_password.length >= 8 &&
+    pwdForm.value.new_password === pwdForm.value.confirm_password,
+);
 const sysVersion = ref({ version: "", build_date: "" });
 const lanInfo = ref({ ip: "", port: 8000, url: "" });
 const isCheckingUpdates = ref(false);
