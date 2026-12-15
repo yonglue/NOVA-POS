@@ -3,55 +3,54 @@
     <Transition name="pay-sheet">
       <div v-if="open" class="fixed inset-0 z-[10050] flex flex-col justify-end bg-black/50" @click.self="close">
         <div class="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl">
-          <header class="flex shrink-0 items-start justify-between border-b border-line px-5 py-4">
+          <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
             <div class="min-w-0">
-              <h2 class="text-lg font-black text-primary">{{ labels.title }}</h2>
+              <h2 class="text-base font-bold text-primary">{{ labels.title }}</h2>
               <p class="mt-0.5 truncate text-xs font-semibold text-secondary">{{ client?.name }}</p>
-              <p class="mt-1 text-[11px] text-muted">
+              <p class="mt-1 text-[10px] text-muted">
                 {{ labels.debt }}:
-                <span class="font-mono font-black text-danger">{{ formatMoney(client?.debt || 0) }}</span>
+                <span class="font-mono font-black tabular-nums text-danger">{{ formatMoney(client?.debt || 0) }}</span>
               </p>
             </div>
-            <button @click="close" class="rounded-full bg-surface-raised p-2 text-muted active:scale-90" :aria-label="labels.close">
+            <MobileIconButton :aria-label="labels.close" @click="close">
               <X :size="20" />
-            </button>
+            </MobileIconButton>
           </header>
 
-          <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 pb-[calc(20px+env(safe-area-inset-bottom))]">
-            <div class="rounded-2xl border border-line bg-surface-raised p-4">
-              <label class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.amount }}</label>
-              <div class="mt-2 flex items-center gap-2">
+          <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+            <div class="rounded-xl border border-line bg-surface-raised p-3">
+              <label class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.amount }}</label>
+              <div class="mt-1.5 flex items-center gap-2">
                 <input
                   v-model.number="form.amount"
                   type="number"
                   inputmode="decimal"
                   min="0"
                   step="0.01"
-                  class="min-w-0 flex-1 bg-transparent font-mono text-3xl font-black tabular-nums text-primary outline-none"
+                  class="min-w-0 flex-1 bg-transparent font-mono text-2xl font-black tabular-nums text-primary outline-none"
                   placeholder="0,00"
                   @focus="$event.target.select()"
                 />
-                <div class="flex shrink-0 rounded-xl bg-surface-muted p-1">
-                  <button
-                    v-for="cur in ['USD', 'BS']"
-                    :key="cur"
-                    @click="setCurrency(cur)"
-                    class="rounded-lg px-3 py-1.5 text-xs font-black transition-colors"
-                    :class="form.currency === cur ? 'bg-surface text-primary shadow-sm' : 'text-muted'"
-                  >{{ cur }}</button>
-                </div>
+                <MobileSegment
+                  class="w-28 shrink-0"
+                  :model-value="form.currency"
+                  :options="currencyOptions"
+                  @update:model-value="setCurrency"
+                />
               </div>
-              <p v-if="form.currency === 'BS'" class="mt-2 font-mono text-[11px] font-semibold text-accent">
+              <p v-if="form.currency === 'BS'" class="mt-2 font-mono text-[11px] font-semibold tabular-nums text-accent">
                 ≈ {{ formatMoney(amountUsd) }} USD
               </p>
             </div>
 
             <div>
-              <label class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.method }}</label>
+              <label class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.method }}</label>
               <div class="mt-2 grid grid-cols-2 gap-2">
                 <button
                   v-for="method in methods"
                   :key="method.value"
+                  type="button"
+                  :aria-pressed="form.payment_method === method.value"
                   @click="form.payment_method = method.value"
                   class="rounded-xl border px-3 py-2.5 text-left transition-colors active:scale-[0.98]"
                   :class="form.payment_method === method.value
@@ -65,24 +64,24 @@
             </div>
 
             <div v-if="form.currency === 'BS'" class="rounded-xl border border-line bg-surface p-3">
-              <label class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.rate }}</label>
+              <label class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.rate }}</label>
               <input
                 v-model.number="form.bcv_rate"
                 type="number"
                 inputmode="decimal"
                 min="0"
                 step="0.0001"
-                class="mt-1 w-full bg-transparent font-mono text-lg font-bold text-primary outline-none"
+                class="mt-1 h-11 w-full bg-transparent font-mono text-lg font-bold tabular-nums text-primary outline-none"
                 placeholder="0,00"
               />
               <p class="mt-1 text-[10px] text-muted">{{ labels.rateHint }}</p>
             </div>
 
             <div>
-              <label class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.applyTo }}</label>
+              <label class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.applyTo }}</label>
               <select
                 v-model="form.target_order_id"
-                class="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-3 text-sm font-semibold text-primary outline-none"
+                class="mt-2 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-primary outline-none"
               >
                 <option :value="null">{{ labels.general }}</option>
                 <option v-for="order in openOrders" :key="order.id" :value="order.id">
@@ -94,17 +93,17 @@
 
             <div class="grid grid-cols-1 gap-3">
               <div>
-                <label class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.reference }}</label>
+                <label class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.reference }}</label>
                 <input
                   v-model="form.reference_no"
                   type="text"
                   maxlength="120"
-                  class="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-3 text-sm text-primary outline-none"
+                  class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-primary outline-none"
                   :placeholder="labels.referencePlaceholder"
                 />
               </div>
               <div>
-                <label class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.notes }}</label>
+                <label class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.notes }}</label>
                 <textarea
                   v-model="form.notes"
                   rows="2"
@@ -124,16 +123,12 @@
             </p>
           </div>
 
-          <div class="shrink-0 border-t border-line bg-surface px-5 py-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
-            <button
-              @click="submit"
-              :disabled="submitting"
-              class="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3.5 text-sm font-black text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-50"
-            >
+          <div class="shrink-0 border-t border-line bg-surface px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
+            <MobileButton block :disabled="submitting" @click="submit">
               <Loader2 v-if="submitting" :size="17" class="animate-spin" />
               <HandCoins v-else :size="17" />
               {{ submitting ? labels.saving : labels.save }}
-            </button>
+            </MobileButton>
           </div>
         </div>
       </div>
@@ -148,6 +143,9 @@ import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
+import MobileButton from "./ui/MobileButton.vue";
+import MobileIconButton from "./ui/MobileIconButton.vue";
+import MobileSegment from "./ui/MobileSegment.vue";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -174,6 +172,11 @@ const labels = localizeReactive({
   save: "Registrar cobro",
   saving: "Guardando...",
 });
+
+const currencyOptions = [
+  { key: "USD", label: "USD", tone: "primary" },
+  { key: "BS", label: "BS", tone: "primary" },
+];
 
 const USD_METHODS = [
   { value: "EFECTIVO_USD", label: "Efectivo USD", hint: "Propietario" },
