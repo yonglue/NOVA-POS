@@ -232,13 +232,17 @@ function readQueueState(name) {
     return { state: "unknown", ready: true, detail: "" };
   }
   try {
-    const raw = execFileSync("/usr/bin/lpstat", ["-p", name], {
+    // -l 才会输出 "警报/alert"；只看 lpstat -p 会把 offline 误判成 printing。
+    const raw = execFileSync("/usr/bin/lpstat", ["-l", "-p", name], {
       encoding: "utf8",
       timeout: 5000,
     }).trim();
-    if (/offline|离线|desconectad|no conectad/i.test(raw))
+    // 先看警报/停用，再看 printing/idle，否则 "正在打印 + offline-report" 会误报成功。
+    if (
+      /offline|离线|desconectad|no conectad|offline-report|connecting-to-device/i.test(raw)
+    )
       return { state: "offline", ready: false, detail: raw };
-    if (/disabled|禁用|停用|deshabilitad/i.test(raw))
+    if (/paused|暂停|已停用|disabled|禁用|停用|deshabilitad/i.test(raw))
       return { state: "disabled", ready: false, detail: raw };
     if (/printing|正在打印|imprimiendo/i.test(raw))
       return { state: "printing", ready: true, detail: raw };

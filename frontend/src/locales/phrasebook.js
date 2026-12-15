@@ -3997,4 +3997,10 @@ Object.assign(PHRASEBOOK, {
   "Cliente no válido.": { zh: "客户无效。", en: "Invalid client." },
   "No se pudo registrar el cobro.": { zh: "无法登记收款。", en: "Could not record the payment." },
   "Cobro enviado. Se aplicará en la próxima sincronización.": { zh: "收款已发送，将在下次同步时入账。", en: "Payment sent. It will be applied on the next sync." },
+  "Recomendado: 400 × 200 px (2:1) · PNG/WebP con fondo transparente · máximo 2 MB": { zh: "建议 400 × 200 px（2:1）· PNG/WebP 透明背景 · 最大 2 MB", en: "Recommended: 400 × 200 px (2:1) · PNG/WebP with transparent background · max 2 MB" },
+  "Repite la nueva contraseña": { zh: "再次输入新密码", en: "Repeat the new password" },
+  "La impresora A4 no está disponible: {state}": { zh: "A4 打印机不可用：{state}", en: "A4 printer is not available: {state}" },
+  "Prueba A4 enviada": { zh: "A4 测试已发送", en: "A4 test sent" },
+  "No se pudo imprimir la prueba A4": { zh: "无法打印 A4 测试", en: "Could not print the A4 test" },
+  "No hay cola A4 configurada: se abrió la vista previa": { zh: "未配置 A4 打印队列，已打开预览", en: "No A4 print queue configured; preview opened" },
 });

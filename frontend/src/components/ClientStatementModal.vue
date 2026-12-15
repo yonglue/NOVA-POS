@@ -1,6 +1,7 @@
 <template>
   <BaseModal
     :visible="visible"
+    :z-index="300"
     size="3xl"
     body-class="p-0"
     :title="$tv('Estado de cuenta histórico')"

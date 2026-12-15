@@ -16,7 +16,7 @@
     <!-- ==================== EMPRESA ==================== -->
     <div
       v-if="activeTab === 'empresa'"
-      class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
+      class="grid grid-cols-1 items-start gap-4"
     >
       <div class="min-w-0 bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
@@ -25,7 +25,6 @@
           </div>
           <div>
             <h3 class="font-bold text-primary text-base">{{ tExt.settingsTitle }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ tExt.settingsSub }}</p>
           </div>
         </div>
 
@@ -42,8 +41,7 @@
                 <Building2 v-else :size="28" class="text-muted" />
               </div>
               <div class="min-w-0 flex-1">
-                <p class="text-xs font-semibold text-primary">{{ $tv("Se muestra en la pantalla de venta cuando el carrito está vacío.") }}</p>
-                <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ $tv("PNG, JPG o WebP · máximo 2 MB · se recomienda fondo transparente.") }}</p>
+                <p class="text-[11px] leading-relaxed text-muted">{{ $tv("Recomendado: 400 × 200 px (2:1) · PNG/WebP con fondo transparente · máximo 2 MB") }}</p>
                 <div class="mt-3 flex flex-wrap gap-2">
                   <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="uploadLogo" />
                   <AppButton variant="secondary" size="sm" :loading="isUploadingLogo" @click="logoInput?.click()">
@@ -71,7 +69,6 @@
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ $tv("Correo de la empresa") }}</label>
             <input v-model="settings.email" type="email" placeholder="ventas@empresa.com" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
-            <p class="mt-1 text-[11px] text-muted">{{ $tv("Se usa como correo de contacto en documentos y respaldos.") }}</p>
           </div>
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelAddress }}</label>
@@ -82,7 +79,6 @@
         <div class="border-t border-line pt-5 space-y-4">
           <div>
             <h4 class="text-sm font-black text-primary">{{ $tv("Seguridad operativa") }}</h4>
-            <p class="mt-1 text-xs text-muted">{{ $tv("Estos límites controlan las alertas de precio al recibir compras.") }}</p>
           </div>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
@@ -94,9 +90,6 @@
               <input v-model.number="settings.purchase_price_admin_pct" type="number" min="0" step="1" placeholder="25" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
             </div>
           </div>
-          <p class="text-[11px] leading-relaxed text-muted">
-            {{ $tv("Superar el primer límite solo avisa; superar el segundo pide contraseña de administrador.") }}
-          </p>
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
@@ -105,28 +98,6 @@
           </AppButton>
         </div>
       </div>
-
-      <aside class="min-w-0 space-y-4">
-        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <h3 class="text-base font-bold text-primary">{{ $tv("Guía rápida") }}</h3>
-          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Complete la razón social y el RIF tal como aparecen en el registro fiscal.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Ajuste las alertas de precio de compra; las devoluciones siempre piden autorización admin.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Guarde los cambios para aplicarlos en las próximas facturas y tickets.") }}</span></li>
-          </ol>
-        </div>
-        <div class="rounded-xl border border-line bg-surface p-5 text-xs leading-relaxed text-muted shadow-sm">
-          <p class="font-bold text-primary">{{ $tv("Dónde se usa") }}</p>
-          <ul class="mt-2 space-y-2">
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La razón social y el RIF salen en la factura fiscal.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("El correo de la empresa se usa como contacto en documentos y respaldos.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Las alertas de precio se validan al recibir mercancía.") }}</span></li>
-          </ul>
-        </div>
-        <div class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs leading-relaxed text-warning">
-          {{ $tv("Cambiar estos datos no altera las facturas ya emitidas; solo aplica a documentos nuevos.") }}
-        </div>
-      </aside>
     </div>
 
     <!-- ==================== USUARIOS ==================== -->
@@ -2145,6 +2116,19 @@ const testPrintA4 = async () => {
     const res = await apiFetch("/api/system/print-test-a4");
     if (!res.ok) throw new Error(await readApiError(res));
     const blob = await res.blob();
+    if (!printAgentConnected.value) {
+      showToast(localize("El servicio de impresión no está en ejecución"), "error");
+      return;
+    }
+    if (pdfPrinterName.value && !pdfPrinterReady.value) {
+      showToast(
+        localizeTemplate("La impresora A4 no está disponible: {state}", {
+          state: pdfPrinterState.value || "unknown",
+        }),
+        "error",
+      );
+      return;
+    }
     if (pdfPrinterReady.value) {
       await printPdfBlob(blob, "prueba_a4.pdf");
       showToast(localize("Prueba A4 enviada"), "success");

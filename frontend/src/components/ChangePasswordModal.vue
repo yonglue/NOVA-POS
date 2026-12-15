@@ -20,10 +20,19 @@
           <Lock :size="14" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
             v-model="form.old_password"
-            type="password"
+            :type="showOld ? 'text' : 'password'"
             autocomplete="current-password"
-            class="w-full h-[34px] pl-9 pr-4 bg-surface-raised border border-line rounded-md text-sm outline-none focus:border-accent"
+            class="w-full h-[34px] pl-9 pr-10 bg-surface-raised border border-line rounded-md text-sm outline-none focus:border-accent"
           />
+          <button
+            type="button"
+            class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-primary"
+            :aria-label="showOld ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
+            @click="showOld = !showOld"
+          >
+            <EyeOff v-if="showOld" :size="15" />
+            <Eye v-else :size="15" />
+          </button>
         </div>
       </div>
 
@@ -33,11 +42,20 @@
           <KeyRound :size="14" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
             v-model="form.new_password"
-            type="password"
+            :type="showNew ? 'text' : 'password'"
             autocomplete="new-password"
             :placeholder="$tv('Mínimo 8 caracteres')"
-            class="w-full h-[34px] pl-9 pr-4 bg-surface-raised border border-line rounded-md text-sm outline-none focus:border-accent"
+            class="w-full h-[34px] pl-9 pr-10 bg-surface-raised border border-line rounded-md text-sm outline-none focus:border-accent"
           />
+          <button
+            type="button"
+            class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-primary"
+            :aria-label="showNew ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
+            @click="showNew = !showNew"
+          >
+            <EyeOff v-if="showNew" :size="15" />
+            <Eye v-else :size="15" />
+          </button>
         </div>
       </div>
 
@@ -47,10 +65,20 @@
           <KeyRound :size="14" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
             v-model="form.confirm_password"
-            type="password"
+            :type="showConfirm ? 'text' : 'password'"
             autocomplete="new-password"
-            class="w-full h-[34px] pl-9 pr-4 bg-surface-raised border border-line rounded-md text-sm outline-none focus:border-accent"
+            :placeholder="$tv('Repite la nueva contraseña')"
+            class="w-full h-[34px] pl-9 pr-10 bg-surface-raised border border-line rounded-md text-sm outline-none focus:border-accent"
           />
+          <button
+            type="button"
+            class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-primary"
+            :aria-label="showConfirm ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
+            @click="showConfirm = !showConfirm"
+          >
+            <EyeOff v-if="showConfirm" :size="15" />
+            <Eye v-else :size="15" />
+          </button>
         </div>
       </div>
     </form>
@@ -70,7 +98,7 @@ import BaseModal from "./ui/BaseModal.vue";
 import { useI18n } from "../composables/useI18n";
 const { t } = useI18n();
 import { ref, computed } from 'vue'
-import { X, Lock, KeyRound } from 'lucide-vue-next'
+import { Lock, KeyRound, Eye, EyeOff } from 'lucide-vue-next'
 import { apiFetch, readApiError, clearAuthStorage } from '../utils/api'
 import { useNotifications } from '../composables/useNotifications'
 
@@ -84,10 +112,16 @@ const visible = computed({
 
 const { showToast } = useNotifications()
 const isSubmitting = ref(false)
+const showOld = ref(false)
+const showNew = ref(false)
+const showConfirm = ref(false)
 const form = ref({ old_password: '', new_password: '', confirm_password: '' })
 
 const close = () => {
   visible.value = false
+  showOld.value = false
+  showNew.value = false
+  showConfirm.value = false
   setTimeout(() => { form.value = { old_password: '', new_password: '', confirm_password: '' } }, 300)
 }
 
