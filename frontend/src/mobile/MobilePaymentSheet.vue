@@ -12,7 +12,7 @@
                 <span class="font-mono font-black text-danger">{{ formatMoney(client?.debt || 0) }}</span>
               </p>
             </div>
-            <button @click="close" class="rounded-full bg-surface-raised p-2 text-muted active:scale-90" aria-label="Cerrar">
+            <button @click="close" class="rounded-full bg-surface-raised p-2 text-muted active:scale-90" :aria-label="labels.close">
               <X :size="20" />
             </button>
           </header>
@@ -146,7 +146,7 @@ import { computed, ref, watch } from "vue";
 import { X, HandCoins, Loader2 } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
-import { localizeReactive } from "../composables/useI18n";
+import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 
 const props = defineProps({
@@ -157,6 +157,7 @@ const emit = defineEmits(["close", "saved"]);
 
 const labels = localizeReactive({
   title: "Registrar cobro",
+  close: "Cerrar",
   debt: "Deuda actual",
   amount: "Monto recibido",
   method: "Forma de pago",
@@ -205,7 +206,13 @@ function emptyForm() {
   };
 }
 
-const methods = computed(() => (form.value.currency === "BS" ? BS_METHODS : USD_METHODS));
+const methods = computed(() =>
+  (form.value.currency === "BS" ? BS_METHODS : USD_METHODS).map((method) => ({
+    ...method,
+    label: localize(method.label),
+    hint: localize(method.hint),
+  }))
+);
 const amountUsd = computed(() => {
   const amount = Number(form.value.amount || 0);
   if (!amount) return 0;
@@ -264,19 +271,21 @@ async function submit() {
   errorMessage.value = "";
   const amount = Number(form.value.amount || 0);
   if (amount <= 0) {
-    errorMessage.value = "Indique un monto mayor a cero.";
+    errorMessage.value = localize("Indique un monto mayor a cero.");
     return;
   }
   if (form.value.currency === "BS" && Number(form.value.bcv_rate || 0) <= 0) {
-    errorMessage.value = "Indique la tasa aplicada para el pago en bolívares.";
+    errorMessage.value = localize("Indique la tasa aplicada para el pago en bolívares.");
     return;
   }
   if (selectedOrder.value && amountUsd.value > Number(selectedOrder.value.unpaid_usd || 0) + 0.01) {
-    errorMessage.value = `El monto supera el saldo de ${selectedOrder.value.order_no}.`;
+    errorMessage.value = localizeTemplate("El monto supera el saldo de {order}.", {
+      order: selectedOrder.value.order_no,
+    });
     return;
   }
   if (!props.client?.id) {
-    errorMessage.value = "Cliente no válido.";
+    errorMessage.value = localize("Cliente no válido.");
     return;
   }
 
@@ -302,15 +311,15 @@ async function submit() {
     }
     const data = await res.json();
     if (data.status === "PENDING") {
-      showToast("Cobro enviado. Se aplicará en la próxima sincronización.", "success");
+      showToast(localize("Cobro enviado. Se aplicará en la próxima sincronización."), "success");
     } else {
-      showToast(`Cobro registrado · ${data.receipt_no || "MOV"}`, "success");
+      showToast(`${localize("Cobro registrado")} · ${data.receipt_no || "MOV"}`, "success");
     }
     emit("saved", data);
     form.value = emptyForm();
     emit("close");
   } catch (error) {
-    errorMessage.value = error?.message || "No se pudo registrar el cobro.";
+    errorMessage.value = error?.message || localize("No se pudo registrar el cobro.");
   } finally {
     submitting.value = false;
   }

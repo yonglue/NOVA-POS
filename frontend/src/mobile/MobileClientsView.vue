@@ -13,7 +13,7 @@
           <div>
             <p class="text-[11px] font-bold uppercase tracking-wider text-white/80">{{ labels.totalReceivable }}</p>
             <h2 class="mt-1 font-mono text-2xl font-black tabular-nums text-white">{{ formatMoney(totalDebt) }}</h2>
-            <p class="mt-1 text-[10px] font-medium text-white/80">{{ labels.debtOf }} {{ debtClientCount }} {{ debtClientCount === 1 ? 'cliente' : 'clientes' }}</p>
+            <p class="mt-1 text-[10px] font-medium text-white/80">{{ labels.debtOf }} {{ debtClientCount }} {{ debtClientCount === 1 ? labels.clientSingular : labels.clientsPlural }}</p>
           </div>
           <div class="ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/20 backdrop-blur-md">
             <HandCoins :size="22" stroke-width="2.5" class="text-white" />
@@ -145,25 +145,21 @@
             <div class="min-w-0 flex-1 pt-0.5">
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="truncate font-mono text-lg font-bold text-primary">{{ selectedClient.client_code || 'S/N' }}</h1>
-                <span class="max-w-[120px] truncate rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-bold text-secondary">{{ selectedClient.client_type === 'Mayorista' ? 'Mayorista' : labels.regularClient }}</span>
+                <span class="max-w-[120px] truncate rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-bold text-secondary">{{ selectedClient.client_type === 'Mayorista' ? localize('Mayorista') : labels.regularClient }}</span>
               </div>
               <p class="mt-0.5 truncate text-sm font-bold text-primary">{{ selectedClient.name }}</p>
               <p class="mt-0.5 truncate text-[11px] text-muted">{{ selectedClient.store_name || labels.noStore }}</p>
             </div>
           </div>
 
-          <div class="grid grid-cols-3 gap-2">
-            <a v-if="selectedClient.phone" :href="`tel:${selectedClient.phone}`" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface py-2.5 text-accent active:scale-95">
+          <div v-if="selectedClient.phone" class="grid grid-cols-2 gap-2">
+            <a :href="`tel:${selectedClient.phone}`" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface py-2.5 text-accent active:scale-95">
               <Phone :size="17" />
               <span class="text-[10px] font-bold">{{ labels.call }}</span>
             </a>
-            <button v-if="selectedClient.phone" @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 py-2.5 text-[#25D366] active:scale-95">
+            <button @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 py-2.5 text-[#25D366] active:scale-95">
               <MessageCircle :size="17" />
               <span class="text-[10px] font-bold">WhatsApp</span>
-            </button>
-            <button v-if="selectedClient.address" @click="openMap(selectedClient.address)" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface py-2.5 text-secondary active:scale-95">
-              <MapPin :size="17" />
-              <span class="text-[10px] font-bold">{{ labels.goBtn }}</span>
             </button>
           </div>
 
@@ -346,7 +342,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from "vue";
-import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, MapPin, Clock, X, Users } from "lucide-vue-next";
+import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Clock, X, Users } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber } from "../utils/money";
 import { localize, localizeReactive } from "../composables/useI18n";
@@ -359,6 +355,8 @@ const labels = localizeReactive({
   totalReceivable: "Total por cobrar",
   debtOf: "Deuda de",
   clients: "clientes",
+  clientSingular: "cliente",
+  clientsPlural: "clientes",
   searchPlaceholder: "Buscar cliente, teléfono...",
   lastPayment: "Último pago",
   noPayment: "sin registro",
@@ -374,7 +372,6 @@ const labels = localizeReactive({
   clientData: "Datos del Cliente",
   phone: "Teléfono",
   address: "Dirección",
-  goBtn: "Ir",
   call: "Llamar",
   agingTitle: "Resumen de Antigüedad",
   agingCurrent: "Por Vencer",
@@ -571,7 +568,7 @@ const paymentMethodLabel = (method) => {
     ZELLE: "Zelle",
     USDT: "USDT",
   };
-  return map[method] || localize(method || "");
+  return localize(map[method] || method || "");
 };
 
 const jumpToOrder = (orderId) => {
@@ -600,13 +597,6 @@ const copyToClipboard = (text) => {
   try { document.execCommand('copy'); } catch (error) { /* clipboard unavailable */ }
   textArea.remove();
   showToast(localize("Copiado con éxito"), "success");
-};
-
-const openMap = (address) => {
-  if (!address) return;
-  const query = encodeURIComponent(address);
-  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) window.location.href = `maps://maps.apple.com/?q=${query}`;
-  else window.location.href = `geo:0,0?q=${query}`;
 };
 
 const sendMobileWhatsApp = () => {

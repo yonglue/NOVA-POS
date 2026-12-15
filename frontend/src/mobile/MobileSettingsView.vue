@@ -190,7 +190,7 @@ import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber } from "../utils/money";
 const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
 
-// 临时硬编码文案（下一步接入 useI18n 后统一替换为 t.xxx）
+// 视图级文案：localizeReactive 按当前语言翻译，未收录的 key 回退原文
 const labels = localizeReactive({
   title: "Mi Perfil",
   preferences: "Preferencias",
