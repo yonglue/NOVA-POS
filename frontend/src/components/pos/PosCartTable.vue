@@ -16,16 +16,16 @@
     >
       <thead class="sticky top-0 bg-surface-muted z-20">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider h-[40px]">
-          <th class="w-[56px] px-2 text-center">#</th>
-          <th class="w-[180px] px-2 text-left">{{ $tv('Código') }}</th>
+          <th class="w-[48px] px-1 text-center">#</th>
+          <th class="w-[156px] px-2 text-left">{{ $tv('Código') }}</th>
           <th class="px-2 text-left">{{ $tv('Producto') }}</th>
           <th class="w-[100px] px-2 text-center">{{ $tv('Cant.') }}</th>
-          <th class="w-[200px] px-2 text-center">{{ $tv('Unidad') }}</th>
-          <th class="w-[145px] px-2 text-center">
+          <th class="w-[152px] px-2 text-center">{{ $tv('Unidad') }}</th>
+          <th class="w-[140px] px-2 text-center">
             <span class="inline-flex items-center justify-center gap-1">{{ $tv('Precio') }}<span v-if="!isRetail" class="pos-keycap rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F4</span></span>
           </th>
-          <th v-if="!isRetail" class="w-[112px] px-2 text-center">{{ $tv('Tarifa') }}</th>
-          <th class="w-[175px] px-3 text-right">{{ $tv('Subtotal') }}</th>
+          <th v-if="!isRetail" class="w-[104px] px-1 text-center">{{ $tv('Tarifa') }}</th>
+          <th class="w-[176px] px-3 text-right">{{ $tv('Subtotal') }}</th>
           <th class="w-[48px] px-1 text-center">
             <span class="sr-only">{{ $tv('Acciones') }}</span>
           </th>
@@ -85,7 +85,7 @@
             <div v-if="row.oem" class="group relative">
               <button
                 type="button"
-                class="field-box h-[34px] w-full text-left outline-none px-2 flex items-center text-[12px] leading-[14px] tracking-tight text-primary"
+                class="field-box h-[34px] w-full text-left outline-none px-2 flex items-center text-[13px] font-semibold leading-[16px] text-primary"
                 :title="row.name"
                 @click.stop="selectFilledRow(row)"
                 @keydown="handleFilledCodeKeydown($event, row)"
@@ -122,7 +122,7 @@
               :min="row.unit_code === 'base' && row.base_unit_allows_decimal ? '0.001' : '1'"
               :step="qtyStep(row.unit_code === 'base' && row.base_unit_allows_decimal)"
               :inputmode="row.unit_code === 'base' && row.base_unit_allows_decimal ? 'decimal' : 'numeric'"
-              class="cell-input w-full bg-transparent text-center font-mono font-black text-primary outline-none border-0 p-0 text-sm no-spinner"
+              class="cell-input h-[34px] w-full px-1 text-center font-mono font-black text-primary outline-none text-sm no-spinner"
             />
             <span v-else class="font-mono text-sm text-muted/60">1</span>
           </td>
@@ -135,14 +135,14 @@
                 @focusin="emitSelect(row)"
                 @change="changeUnit(row)"
                 @keydown="handleCellKeydown($event, row, 'unit')"
-                class="cell-input w-full bg-transparent border-0 text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none pr-5"
+                class="cell-input h-[34px] w-full pl-2 pr-5 text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none"
               >
                 <option value="base" class="bg-surface text-primary">{{ baseUnitLabel(row) }}</option>
                 <option :value="boxUnitCode(row)" class="bg-surface text-primary">{{ packagingUnitLabel(row) }}</option>
               </select>
-              <ChevronDown :size="13" class="absolute right-1 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+              <ChevronDown :size="13" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
             </div>
-            <span v-else-if="row.oem" class="inline-flex items-center justify-center gap-1 text-xs font-bold text-primary">
+            <span v-else-if="row.oem" class="cell-readonly gap-1 text-xs font-bold text-primary">
               {{ baseUnitLabel(row) }}
               <ChevronDown :size="12" class="text-muted/50" />
             </span>
@@ -153,7 +153,11 @@
           </td>
 
           <td class="px-2 text-center">
-            <span v-if="row.oem && isRetail" class="font-mono text-sm font-bold text-primary" :title="$tv('Precio fijado por la tarifa Detal')">
+            <span
+              v-if="row.oem && isRetail"
+              class="cell-readonly font-mono text-sm font-bold text-primary"
+              :title="$tv('Precio fijado por la tarifa Detal')"
+            >
               {{ formatMoney(row.price, { withSymbol: false }) }}
             </span>
             <input
@@ -167,7 +171,7 @@
               type="number"
               min="0"
               step="0.01"
-              class="cell-input w-full bg-transparent text-center font-mono font-bold text-primary outline-none border-0 p-0 text-sm no-spinner"
+              class="cell-input h-[34px] w-full px-1 text-center font-mono font-bold text-primary outline-none text-sm no-spinner"
             />
             <span v-else class="font-mono text-sm text-muted/60">0</span>
           </td>
@@ -179,13 +183,13 @@
                 :data-testid="`pos-line-tier-${index}`"
                 @focusin="emitSelect(row)"
                 @change="applyRowTier(row)"
-                class="cell-input w-full bg-transparent border-0 text-center font-bold text-[11px] text-primary outline-none cursor-pointer appearance-none pr-4"
+                class="cell-input h-[34px] w-full pl-1 pr-4 text-center font-bold text-[11px] text-primary outline-none cursor-pointer appearance-none"
               >
                 <option v-for="tier in PRICE_TIERS" :key="tier" :value="tier" class="bg-surface text-primary">
                   {{ tier }}
                 </option>
               </select>
-              <ChevronDown :size="12" class="absolute right-0 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+              <ChevronDown :size="12" class="absolute right-1 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
             </div>
             <span v-else class="text-xs text-muted/50">–</span>
           </td>
@@ -1218,44 +1222,55 @@ defineExpose({
   min-height: 52px;
 }
 
+.pos-line-even {
+  background: color-mix(in srgb, var(--color-primary) 2.5%, transparent);
+}
+
 .pos-line-selected {
   background: color-mix(in srgb, var(--color-accent) 11%, transparent);
   box-shadow: inset 3px 0 0 var(--color-accent);
 }
 
-.pos-line-even {
-  background: color-mix(in srgb, var(--color-primary) 2.5%, transparent);
-}
-
-.field-box {
-  background: color-mix(in srgb, var(--color-surface-raised) 55%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-line) 62%, transparent);
+.field-box,
+.cell-input {
+  border: 1px solid var(--color-line-strong);
   border-radius: 6px;
+  background: var(--color-surface-raised);
   transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
-.field-box:hover {
-  border-color: color-mix(in srgb, var(--color-accent) 32%, var(--color-line));
+.field-box:hover,
+.cell-input:hover {
+  border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-line-strong));
+  background: var(--color-surface);
 }
 .field-box:focus,
-.field-box:focus-within {
+.field-box:focus-within,
+.cell-input:focus {
   background: var(--color-surface);
-  border-color: color-mix(in srgb, var(--color-accent) 72%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
 
 .cell-input {
+  padding-top: 0;
+  padding-bottom: 0;
   border-radius: 6px;
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-.cell-input:hover {
-  background: color-mix(in srgb, var(--color-accent) 5%, transparent);
-}
-.cell-input:focus {
-  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-accent) 65%, transparent);
 }
 
+.cell-readonly {
+  display: inline-flex;
+  height: 34px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--color-surface-muted);
+}
+
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.38) transparent;
+}
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -1264,12 +1279,15 @@ defineExpose({
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: transparent;
+  background: rgba(148, 163, 184, 0.38);
   border-radius: 4px;
   transition: background-color 0.5s ease;
 }
+.custom-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.55);
+}
 .custom-scrollbar.is-scrolling::-webkit-scrollbar-thumb {
-  background: rgba(156, 163, 175, 0.5);
+  background: rgba(100, 116, 139, 0.68);
   transition: background-color 0s;
 }
 .no-spinner::-webkit-inner-spin-button,

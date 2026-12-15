@@ -82,8 +82,8 @@
           @mouseenter="activeIndex = index"
         >
           <span class="min-w-0">
-            <span class="block truncate font-mono text-[12px] font-bold leading-tight text-primary">{{ part.oem }}</span>
-            <span class="mt-0.5 block truncate text-[14px] font-semibold leading-tight text-secondary">{{ part.name }}</span>
+            <span class="block font-mono font-bold text-[12px] text-primary">{{ part.oem }}</span>
+            <span class="mt-0.5 block text-[14px] font-semibold leading-snug text-secondary line-clamp-2">{{ part.name }}</span>
           </span>
           <span class="shrink-0 text-right">
             <span class="block font-mono text-[12px] font-bold text-primary tabular-nums">{{ formatMoney(part.price) }}</span>
@@ -127,7 +127,7 @@ const dropdownRef = ref(null);
 const query = ref("");
 const activeIndex = ref(0);
 const open = ref(false);
-const dropdownPos = ref({ top: "0px", left: "0px", width: "640px" });
+const dropdownPos = ref({ top: "0px", left: "0px", width: "680px" });
 
 const normalizeCode = (value) => String(value || "").trim().toUpperCase();
 
@@ -182,7 +182,7 @@ watch(activeIndex, () => {
 const updateDropdownPosition = () => {
   const rect = inputRef.value?.getBoundingClientRect?.();
   if (!rect) return;
-  const width = Math.min(Math.max(rect.width, 520), 760, window.innerWidth - 24);
+  const width = Math.min(Math.max(rect.width, 680), 880, window.innerWidth - 24);
   const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
   let top = rect.bottom + 6;
   if (top + 320 > window.innerHeight) top = Math.max(12, rect.top - 326);
