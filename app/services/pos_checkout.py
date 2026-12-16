@@ -657,8 +657,10 @@ def _normalize_splits_after_change(
     会把客户实付（含找零）当成收入，钱箱虚增。
     """
     net = {key: float(money(value)) for key, value in amounts.items()}
-    remaining = money(change_usd)
-    if remaining <= 0:
+    # change_usd 可能保留 6 位小数以保住 Bs 找零原币精度（如 3.036603 USD
+    # 对应正好 2.853,06 Bs），这里不能再把它舍回分，否则会凭空多找几 Bs。
+    remaining = Decimal(str(change_usd))
+    if remaining <= Decimal("0.0000005"):
         return net, Decimal("0.00")
 
     # 先扣现金 Bs：店里用 Bs 给美元单找零是常态，美元现金要留着。
@@ -667,12 +669,15 @@ def _normalize_splits_after_change(
     if remaining > 0 and cash_bs > 0:
         deduct_bs = min(cash_bs, money(remaining * bcv_rate))
         net["cashBs"] = float(money(cash_bs - deduct_bs))
-        remaining = money(remaining - (deduct_bs / bcv_rate))
+        remaining = remaining - (deduct_bs / bcv_rate)
+        # 原币除汇率产生的亚分噪声不能留成未覆盖找零。
+        if remaining <= Decimal("0.005"):
+            remaining = Decimal("0.00")
 
     # 再用美元现金补足剩余找零
     if remaining > 0:
         cash_usd = Decimal(str(net["cashUsd"]))
-        deduct_usd = min(cash_usd, remaining)
+        deduct_usd = min(cash_usd, money(remaining))
         net["cashUsd"] = float(money(cash_usd - deduct_usd))
         remaining = money(remaining - deduct_usd)
 
@@ -748,18 +753,22 @@ def validate_and_sum_payment_splits(
             detail=t("PAYMENT_MISMATCH", paid="invalid", total=total_usd),
         )
 
-    tendered_usd = money(
-        amounts["cashUsd"]
-        + (
-            amounts["cardPos"]
-            + amounts["biopago"]
-            + amounts["pagoMovil"]
-            + amounts["cashBs"]
-        )
-        / bcv_rate
+    bs_tendered = (
+        amounts["cardPos"]
+        + amounts["biopago"]
+        + amounts["pagoMovil"]
+        + amounts["cashBs"]
     )
-    collected_usd = min(tendered_usd, total_usd)
-    change_usd = money(max(Decimal("0.00"), tendered_usd - total_usd))
+    tendered_exact = amounts["cashUsd"] + bs_tendered / bcv_rate
+    tendered_usd = money(tendered_exact)
+    collected_usd = money(min(tendered_exact, total_usd))
+    raw_change = max(Decimal("0.00"), tendered_exact - total_usd)
+    # 亚分残差不算找零；有实际找零时保留 6 位小数，
+    # 这样 Bs 渠道的找零乘回原汇率正好是整分玻利瓦尔（不再差几 Bs）。
+    if raw_change <= Decimal("0.005"):
+        change_usd = Decimal("0.00")
+    else:
+        change_usd = raw_change.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
 
     net_splits, uncovered_change = _normalize_splits_after_change(
         amounts, change_usd, bcv_rate

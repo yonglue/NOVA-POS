@@ -68,6 +68,19 @@ export function paidTotalUsd(split, rate) {
   return Math.round(totalUsd * 100) / 100;
 }
 
+/** 已收玻利瓦尔原币合计：Bs 渠道直接相加，美元现金按汇率折算，不先经过 USD 分舍入反乘。 */
+export function paidTotalBs(split, rate) {
+  const r = Number(rate) || 0;
+  const s = split || {};
+  const bsPart =
+    (Number(s.cardPos) || 0) +
+    (Number(s.biopago) || 0) +
+    (Number(s.pagoMovil) || 0) +
+    (Number(s.cashBs) || 0);
+  const totalBs = bsPart + (r > 0 ? (Number(s.cashUsd) || 0) * r : 0);
+  return Math.round((totalBs + Number.EPSILON) * 100) / 100;
+}
+
 /** 余额（USD） */
 export function balanceUsd(total, paid) {
   const balanceCents = Math.round(total * 100) - Math.round(paid * 100);

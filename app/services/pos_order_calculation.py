@@ -129,7 +129,7 @@ def compute_order_totals(
     igtf_amount = pos_checkout.validate_igtf(declared_igtf, expected_igtf)
     total_usd = pos_checkout.money(goods_total + igtf_amount)
     total_bs = pos_checkout.money(total_usd * bcv_rate)
-    tendered_usd = pos_checkout.money(collected_usd + change_usd)
+    tendered_usd = collected_usd + change_usd
     # 参考号统一改为选填：电子支付不再强制，收银员可按客户提供的凭证填写。
     debt_amount = pos_checkout.money(total_usd - collected_usd)
 

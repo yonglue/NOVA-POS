@@ -20,6 +20,7 @@ import {
   balanceUsd,
   baseTotalUsd,
   goodsTotalUsd,
+  paidTotalBs,
   paidTotalUsd,
   taxTotalUsd,
 } from '../../utils/pos/calc';
@@ -828,11 +829,18 @@ watch(
 const payRate = computed(() => livePayRate.value);
 const payTotal = computed(() => Math.round(Number(totalUsd.value || 0) * 100) / 100);
 const payTotalBs = computed(() => Math.round(payTotal.value * payRate.value * 100) / 100);
-const paidBs = computed(() => Math.round(paidUsd.value * payRate.value * 100) / 100);
 // 与 Detal 共用同一份实收/余额口径（utils/pos/calc），不再各算一套。
 const paidUsd = computed(() => paidTotalUsd(paySplit.value, payRate.value));
+// Bs 原币实收不经过 USD 分舍入反乘，避免 100 Bs 显示成 103,35 Bs。
+const paidBs = computed(() => paidTotalBs(paySplit.value, payRate.value));
 const creditUsd = computed(() => Math.max(0, balanceUsd(payTotal.value, paidUsd.value)));
 const payChangeUsd = computed(() => Math.max(0, balanceUsd(paidUsd.value, payTotal.value)));
+const creditBs = computed(() =>
+  creditUsd.value > 0 ? Math.max(0, toMoney(payTotalBs.value - paidBs.value)) : 0,
+);
+const payChangeBs = computed(() =>
+  payChangeUsd.value > 0 ? Math.max(0, toMoney(paidBs.value - payTotalBs.value)) : 0,
+);
 const cashCoverUsd = computed(() => {
   const rate = payRate.value;
   const cashBs = Number(paySplit.value.cashBs) || 0;
@@ -885,10 +893,10 @@ const focusPayChannel = (channel) => {
   nextTick(() => map[channel]?.value?.focus());
 };
 // 与 Detal 的 money() 一致：Bs 用 "Bs 1.234,56"，USD 用 "$ 1,234.56"。
-const payMoney = (usd) =>
+const payMoney = (usd, bsValue = null) =>
   payCurrency.value === 'USD'
     ? formatMoney(usd)
-    : `Bs ${formatMoney(Number(usd || 0) * payRate.value, { withSymbol: false })}`;
+    : `Bs ${formatMoney(bsValue ?? Number(usd || 0) * payRate.value, { withSymbol: false })}`;
 // 超大字号只放数字，币种由右上角标签标注（Detal 同款）。
 const payAmountText = (usd) =>
   payCurrency.value === 'USD'
@@ -903,6 +911,12 @@ const handlePayEnter = () => {
   confirmPayment();
 };
 const handlePayKeydown = (event) => {
+  // Shift+F2 = Biopago，和 Detal/Facturación 面板保持同一快捷键。
+  if (event.key === 'F2' && event.shiftKey) {
+    event.preventDefault();
+    focusPayChannel('biopago');
+    return;
+  }
   const keyMap = { F1: 'cardPos', F2: 'pagoMovil', F3: 'cashBs', F4: 'cashUsd' };
   if (keyMap[event.key]) {
     event.preventDefault();
@@ -919,13 +933,27 @@ const handlePayKeydown = (event) => {
     nextTick(() => referenceRef.value?.focus());
   }
 };
+const payError = ref('');
+const focusFirstPayInput = () => {
+  const order = ['cardPos', 'biopago', 'pagoMovil', 'cashBs', 'cashUsd'];
+  focusPayChannel(order.find((channel) => Number(paySplit.value[channel]) > 0) || 'cashBs');
+};
+watch(
+  [paySplit, payReference],
+  () => {
+    if (payError.value) payError.value = '';
+  },
+  { deep: true },
+);
 const openPayment = () => {
+  payError.value = '';
   payVisible.value = true;
   nextTick(() => focusPayChannel('cashBs'));
 };
 const resetPayment = () => {
   paySplit.value = { cashUsd: 0, cashBs: 0, pagoMovil: 0, biopago: 0, cardPos: 0 };
   payReference.value = '';
+  payError.value = '';
 };
 
 /* ───────── 手工改价审批 ───────── */
@@ -1146,7 +1174,6 @@ const refreshBcvRate = async () => {
       if (rate > 0 && !data.stale) {
         if (Math.abs(rate - payRate.value) > 0.0001) {
           livePayRate.value = rate;
-          notify(localize('La tasa BCV se actualizó. Verifique el cobro antes de confirmar.'));
           return false;
         }
       }
@@ -1159,17 +1186,21 @@ const refreshBcvRate = async () => {
 
 const confirmPayment = async () => {
   if (submitting.value) return;
+  payError.value = '';
   if (!(payRate.value > 0)) {
-    notify(localize('La tasa BCV no está disponible. Actualice antes de cobrar.'));
+    payError.value = localize('La tasa BCV no está disponible. Actualice antes de cobrar.');
     return;
   }
-  if (!(await refreshBcvRate())) return;
+  if (!(await refreshBcvRate())) {
+    payError.value = localize('La tasa BCV se actualizó. Verifique el cobro antes de confirmar.');
+    return;
+  }
   if (!payValid.value) {
-    notify('El vuelto solo puede salir del efectivo.');
+    payError.value = localize('El vuelto solo puede salir del efectivo.');
     return;
   }
   if (creditUsd.value > 0 && !Number(client.value?.payment_terms || 0)) {
-    notify('El saldo queda a crédito y el cliente no tiene plazo configurado.');
+    payError.value = localize('El saldo queda a crédito y el cliente no tiene plazo configurado.');
     return;
   }
   payVisible.value = false;
@@ -1311,7 +1342,12 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     }
   } catch (err) {
     if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
-    notify(err?.message || localize('No se pudo crear el pedido.'));
+    // 提交失败时保留已录的收款拆分，重新打开收款面板并就地显示错误，
+    // 不再只弹 4 秒 toast 后让收银员从头重录。
+    const message = err?.message || localize('No se pudo crear el pedido.');
+    payError.value = message;
+    payVisible.value = true;
+    nextTick(focusFirstPayInput);
   } finally {
     submitting.value = false;
   }
@@ -1557,7 +1593,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
               <div class="flex items-center justify-between gap-3 text-xs">
                 <span class="font-bold uppercase tracking-wider text-muted">{{ $tv('Recibido') }}</span>
                 <span class="whitespace-nowrap font-mono font-black" :class="payProgress >= 100 ? 'text-success' : 'text-primary'">
-                  {{ payMoney(paidUsd) }}
+                  {{ payMoney(paidUsd, paidBs) }}
                 </span>
               </div>
 
@@ -1567,7 +1603,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
                     {{ $tv('Saldo a crédito') }}
                   </div>
                   <div class="mt-1 font-mono text-xl font-black" :class="creditUsd > 0 ? 'text-warning' : 'text-success'">
-                    {{ payMoney(creditUsd) }}
+                    {{ payMoney(creditUsd, creditBs) }}
                   </div>
                 </div>
                 <div class="rounded-lg border border-line bg-surface-raised px-4 py-3">
@@ -1575,7 +1611,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
                     {{ $tv('Vuelto') }}
                   </div>
                   <div class="mt-1 font-mono text-xl font-black" :class="payChangeUsd > 0 ? 'text-success' : 'text-muted'">
-                    {{ payMoney(payChangeUsd) }}
+                    {{ payMoney(payChangeUsd, payChangeBs) }}
                   </div>
                 </div>
               </div>
@@ -1604,10 +1640,10 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
               <div class="flex flex-col">
                 <!-- Punto de venta -->
                 <div
-                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
                   @click="focusPayChannel('cardPos')"
                 >
-                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                  <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
                     <div class="flex min-w-0 items-center gap-2">
                       <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><CreditCard :size="17" /></span>
                       <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv('Punto de venta') }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F1</span>
@@ -1621,13 +1657,17 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
                 <!-- Biopago -->
                 <div
-                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
                   @click="focusPayChannel('biopago')"
                 >
-                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                  <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
                     <div class="flex min-w-0 items-center gap-2">
                       <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Fingerprint :size="17" /></span>
                       <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv('Biopago') }}</span>
+                      <span class="ml-1.5 flex shrink-0 items-center gap-0.5">
+                        <kbd class="pos-keycap inline-flex h-[18px] items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted shadow-sm">Shift</kbd>
+                        <kbd class="pos-keycap inline-flex h-[18px] items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted shadow-sm">F2</kbd>
+                      </span>
                     </div>
                     <div class="flex items-baseline justify-end gap-1">
                       <span class="text-xs font-bold text-muted">Bs</span>
@@ -1638,10 +1678,10 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
                 <!-- Pago Móvil -->
                 <div
-                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
                   @click="focusPayChannel('pagoMovil')"
                 >
-                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                  <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
                     <div class="flex min-w-0 items-center gap-2">
                       <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Smartphone :size="17" /></span>
                       <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv('Pago Móvil') }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F2</span>
@@ -1655,10 +1695,10 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
                 <!-- Efectivo Bs -->
                 <div
-                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
                   @click="focusPayChannel('cashBs')"
                 >
-                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                  <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
                     <div class="flex min-w-0 items-center gap-2">
                       <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Wallet :size="17" /></span>
                       <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv('Efectivo Bs') }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F3</span>
@@ -1672,10 +1712,10 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
                 <!-- Efectivo USD -->
                 <div
-                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-success/5"
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-success/5 focus-within:bg-accent/[0.06]"
                   @click="focusPayChannel('cashUsd')"
                 >
-                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                  <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
                     <div class="flex min-w-0 items-center gap-2">
                       <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-success/10 text-success"><Banknote :size="17" /></span>
                       <span class="truncate text-[15px] font-bold text-success">{{ $tv('Efectivo USD') }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F4</span>
@@ -1704,6 +1744,16 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
                 </div>
               </div>
             </section>
+          </div>
+
+          <div
+            v-if="payError"
+            data-testid="mayor-checkout-error"
+            role="alert"
+            aria-live="polite"
+            class="shrink-0 whitespace-pre-line border-t border-danger/30 bg-danger/10 px-6 py-2.5 text-xs font-bold leading-snug text-danger"
+          >
+            {{ payError }}
           </div>
 
           <!-- 底部确认：金额已在左栏，这里只留操作 -->

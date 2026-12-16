@@ -1,7 +1,7 @@
 import { ref, nextTick } from "vue";
 import { localeDateTime } from "../utils/date";
 import { toMoney } from "../utils/money";
-import { renderThermalHtml } from "../utils/print/receipt";
+import { renderThermalHtml, restoreTenderedPayment } from "../utils/print/receipt";
 import { usePrintAgent } from "./usePrintAgent";
 import { localize } from "./useI18n";
 
@@ -118,6 +118,14 @@ export function usePosPrint(showToast, systemConfig) {
   };
 
   const previewOrderTicket = (order) => {
+    // 审计批次5 W5：/api/pos/orders 返回 camelCase（totalUsd/totalBs/paymentSplits），
+    // 旧字段名兼容保留，但优先级颠倒后历史单预览 TOTAL 不再恒为 0。
+    const rate = Number(order.bcvRate ?? order.bcv_rate ?? systemConfig.value?.bcv_rate ?? 0);
+    const changeUsd = Number(order.change_usd ?? order.changeUsd ?? 0);
+    const rawPayment =
+      order.paymentSplits ?? order.payment ?? order.paymentSplit ?? {
+        cashUsd: order.totalUsd ?? order.total_usd ?? order.total ?? 0,
+      };
     const html = renderThermalHtml({
       ...fiscalDocMeta(order),
       company_name: systemConfig.value?.company_name || "",
@@ -127,20 +135,22 @@ export function usePosPrint(showToast, systemConfig) {
       order_no: order.fiscal_invoice_no || order.orderId || order.order_no || "-",
       fiscal_control_no: order.fiscal_control_no || "",
       fiscal_serial: order.fiscal_serial || "",
-      date: order.date || localeDateTime(new Date()),
+      date: order.time || order.created_at || order.date || localeDateTime(new Date()),
       print_time: localeDateTime(new Date()),
       client_name: order.clientName || order.client_name || "Cliente general",
       client_rif: order.client_rif || "",
-      cashier: order.operator || "Admin",
-      exchange_rate: Number(order.bcvRate ?? order.bcv_rate ?? systemConfig.value?.bcv_rate ?? 0),
+      cashier: order.operator || order.cashier || "Admin",
+      exchange_rate: rate,
       items: order.items || [],
       base_usd: order.baseAmountUsd ?? order.base_usd ?? 0,
       tax_usd: order.taxAmountUsd ?? order.tax_usd ?? 0,
-      // 审计批次5 W5：/api/pos/orders 返回 camelCase（totalUsd/totalBs/paymentSplits），
-      // 旧字段名兼容保留，但优先级颠倒后历史单预览 TOTAL 不再恒为 0。
+      igtf_amount_usd: order.igtfAmountUsd ?? order.igtf_amount_usd ?? 0,
       total_usd: Number(order.totalUsd ?? order.total_usd ?? order.totalAmountUsd ?? order.total ?? 0),
       total_bs: Number(order.totalBs ?? order.total_bs ?? order.totalAmountBs ?? 0),
-      payment: order.paymentSplits ?? order.payment ?? order.paymentSplit ?? { cashUsd: order.totalUsd || order.total || 0 },
+      paid_amount_usd: Number(order.paid_amount_usd ?? order.paidAmountUsd ?? 0),
+      change_usd: changeUsd,
+      payment: restoreTenderedPayment(rawPayment, changeUsd, rate),
+      reference: order.paymentReference || order.reference || "",
     });
 
     receiptPreviewVisible.value = true;
@@ -188,6 +198,8 @@ export function usePosPrint(showToast, systemConfig) {
 
   /** 历史订单补打：走同一 80mm 渲染器，并打上 COPIA 标记。 */
   const reprintOrderTicket = (order) => {
+    const rate = Number(order.bcvRate ?? order.bcv_rate ?? systemConfig.value?.bcv_rate ?? 0);
+    const changeUsd = Number(order.change_usd ?? order.changeUsd ?? 0);
     const receiptData = {
       ...fiscalDocMeta(order),
       company_name: systemConfig.value?.company_name || "",
@@ -203,17 +215,17 @@ export function usePosPrint(showToast, systemConfig) {
       client_name: order.clientName || order.client_name || "Cliente general",
       client_rif: order.client_rif || "",
       cashier: order.operator || order.cashier || "Admin",
-      exchange_rate: order.bcvRate || systemConfig.value?.bcv_rate || 0,
+      exchange_rate: rate,
       items: order.items || [],
       base_usd: order.baseAmountUsd ?? order.base_usd ?? 0,
       tax_usd: order.taxAmountUsd ?? order.tax_usd ?? 0,
-      igtf_amount_usd: order.igtfAmountUsd ?? 0,
+      igtf_amount_usd: order.igtfAmountUsd ?? order.igtf_amount_usd ?? 0,
       total_usd: order.totalUsd ?? order.total_usd ?? 0,
       total_bs: order.totalBs ?? order.total_bs ?? 0,
       paid_amount_usd: order.paid_amount_usd ?? 0,
       due_date: order.due_date || "",
-      change_usd: order.change_usd ?? 0,
-      payment: order.paymentSplits || order.payment || {},
+      change_usd: changeUsd,
+      payment: restoreTenderedPayment(order.paymentSplits || order.payment || {}, changeUsd, rate),
       reference: order.paymentReference || "",
     };
     // total_bs 在历史接口里没有单独字段时，用汇率兜底

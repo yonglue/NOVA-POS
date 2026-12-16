@@ -4,11 +4,12 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from decimal import Decimal
 
-from app.models import PayrollPeriod, Product
+from app.models import Order, PayrollPeriod, Product
 from app.services.idempotency import operation_key
 from app.services.money import (
     parse_decimal_amount,
     quantize_cent,
+    quantize_change_usd,
     quantize_money,
     quantize_rate,
 )
@@ -21,6 +22,15 @@ def test_money_writes_are_quantized_to_four_decimals(session):
     session.refresh(product)
     assert product.price == 12.3457
     assert quantize_money(1.00005) == 1.0001
+
+
+def test_change_usd_keeps_six_decimals_in_db(session):
+    order = Order(order_no="T-CHANGE-6DP", client_name="Prueba", operator="admin", total_usd=18.25, total_bs=17146.94, bcv_rate=939.5581, payment_method="Cash_BS", change_usd=3.036603)
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+    assert order.change_usd == 3.036603
+    assert quantize_change_usd(3.036603) == 3.036603
 
 
 def test_public_money_helpers_use_explicit_quantum():

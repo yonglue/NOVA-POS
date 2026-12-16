@@ -45,6 +45,22 @@ const qtyText = (value) => {
   return Number.isInteger(n) ? String(n) : formatNumber(n, 2);
 };
 
+/** 历史订单只存净渠道金额；补打/预览时把找零加回现金渠道，恢复客户当时实付。 */
+export function restoreTenderedPayment(payment, changeUsd, bcvRate) {
+  const raw = payment && typeof payment === "object" ? { ...payment } : {};
+  const change = num(changeUsd);
+  const rate = num(bcvRate);
+  if (!(change > 0) || !(rate > 0)) return raw;
+  const cashBs = num(raw.cashBs);
+  if (cashBs > 0) {
+    raw.cashBs = Math.round((cashBs + change * rate) * 100) / 100;
+  } else {
+    const cashUsd = num(raw.cashUsd);
+    if (cashUsd > 0) raw.cashUsd = Math.round((cashUsd + change) * 100) / 100;
+  }
+  return raw;
+}
+
 /** 把各入口（结账 / 历史补打 / 预览）的数据统一成一种结构。 */
 export function buildReceiptModel(data = {}) {
   const rate = num(data.exchange_rate ?? data.bcv_rate);

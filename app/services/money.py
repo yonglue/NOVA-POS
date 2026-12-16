@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 MONEY_QUANT = Decimal("0.0001")
+CHANGE_USD_QUANT = Decimal("0.000001")
 CENT = Decimal("0.01")
 RATE_QUANT = Decimal("0.0001")
 ZERO = Decimal("0.00")
@@ -46,6 +47,11 @@ def is_money_column(name: str) -> bool:
 def quantize_money(value: object) -> float:
     """Decimal 四舍五入到 4 位，再转 float 写回 Float 列。"""
     return float(Decimal(str(value)).quantize(MONEY_QUANT, rounding=ROUND_HALF_UP))
+
+
+def quantize_change_usd(value: object) -> float:
+    """找零 USD 保留 6 位，避免 Bs 找零乘回汇率时出现分位偏差。"""
+    return float(Decimal(str(value)).quantize(CHANGE_USD_QUANT, rounding=ROUND_HALF_UP))
 
 
 def quantize_decimal(

@@ -9,7 +9,7 @@
     inputmode="decimal"
     autocomplete="off"
     :placeholder="placeholder"
-    class="w-full min-w-0 bg-transparent text-right font-mono font-black text-primary outline-none ring-0 border-0 focus:ring-0 focus:outline-none text-2xl p-0 placeholder-muted/50"
+    class="h-10 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-2.5 text-right font-mono font-black text-[22px] leading-none text-primary shadow-[inset_0_1px_2px_0_rgba(15,23,42,0.06)] outline-none ring-0 transition-all placeholder:text-muted/60 focus:border-accent focus:shadow-none focus:outline-none focus:ring-2 focus:ring-accent/25"
     @keydown.space.prevent="$emit('space')"
     @keydown.up.prevent="$emit('up')"
     @keydown.down.prevent="$emit('down')"
@@ -79,6 +79,11 @@ watch(
 );
 
 defineExpose({
-  focus: () => inputEl.value?.focus(),
+  focus: (options = {}) => {
+    const el = inputEl.value;
+    if (!el) return;
+    el.focus();
+    if (options?.select) el.select();
+  },
 });
 </script>
