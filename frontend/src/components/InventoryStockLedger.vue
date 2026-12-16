@@ -1,41 +1,54 @@
 <template>
-  <section class="space-y-4">
-    <!-- 二级 Tab：按批次 / 单笔 -->
-    <div class="mb-4 flex flex-wrap items-center gap-3">
+  <section
+    data-testid="inventory-ledger"
+    class="w-full min-w-0"
+    :class="
+      activeTab === 'batch'
+        ? 'flex min-h-0 flex-col gap-5 h-[calc(100vh-180px)] min-h-[460px]'
+        : 'space-y-5'
+    "
+  >
+    <!-- 顶部工具栏：与 Productos 的操作栏卡片一致 -->
+    <div class="shrink-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
+      <div class="flex min-w-0 flex-wrap items-center gap-3">
+        <AppSegmented
+          :model-value="activeTab"
+          :items="stockTabs"
+          size="sm"
+          :aria-label="$tv('Cargar y descargar')"
+          @update:model-value="activeTab = $event"
+        />
+        <span class="hidden h-7 w-px bg-line sm:block"></span>
+        <div class="min-w-0">
+          <h3 class="text-sm font-black text-primary">
+            {{ activeTab === 'batch' ? $tv('Por lote') : $tv('Movimiento individual') }}
+          </h3>
+          <p class="mt-0.5 text-[11px] text-muted">
+            {{
+              activeTab === 'batch'
+                ? $tv('Registra varias líneas en una sola operación.')
+                : $tv('Registra una entrada o salida manual. El stock no puede quedar negativo.')
+            }}
+          </p>
+        </div>
+      </div>
       <AppSegmented
-        :model-value="activeTab"
-        :items="stockTabs"
+        v-if="activeTab === 'batch'"
+        :model-value="batchDirection"
+        :items="directionTabs"
         size="sm"
-        :aria-label="$tv('Cargar y descargar')"
-        @update:model-value="activeTab = $event"
+        :aria-label="$tv('Tipo')"
+        @update:model-value="batchDirection = $event"
       />
     </div>
 
-    <template v-if="activeTab === 'batch'">
-      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
-        <div>
-          <h3 class="text-sm font-black text-primary">{{ $tv("Por lote") }}</h3>
-          <p class="mt-0.5 text-[11px] text-muted">
-            {{ $tv("Registra varias líneas en una sola operación.") }}
-          </p>
-        </div>
-        <AppSegmented
-          :model-value="batchDirection"
-          :items="directionTabs"
-          size="sm"
-          :aria-label="$tv('Tipo')"
-          @update:model-value="batchDirection = $event"
-        />
-      </div>
-
-      <!-- 内嵌的批量操作表单 (保留所有业务逻辑) -->
-      <BatchInventoryModal
-        :direction="batchDirection"
-        :embedded="true"
-        @close="activeTab = 'batch'"
-        @submitted="handleBatchSubmitted"
-      />
-    </template>
+    <BatchInventoryModal
+      v-if="activeTab === 'batch'"
+      :direction="batchDirection"
+      :embedded="true"
+      @close="activeTab = 'batch'"
+      @submitted="handleBatchSubmitted"
+    />
 
     <IndividualInventoryMovement
       v-else

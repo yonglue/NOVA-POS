@@ -1,6 +1,6 @@
 <template>
-  <div data-kb-ignore :class="embedded ? '' : 'fixed inset-0 z-[80] flex items-center justify-center erp-modal-overlay p-3 md:p-6'" @click.self="!embedded && close()">
-    <section :class="embedded ? 'w-full flex flex-col' : 'flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl'">
+  <div data-kb-ignore :class="embedded ? 'flex min-h-0 w-full flex-1 flex-col' : 'fixed inset-0 z-[80] flex items-center justify-center erp-modal-overlay p-3 md:p-6'" @click.self="!embedded && close()">
+    <section :class="embedded ? 'flex min-h-0 w-full flex-1 flex-col' : 'flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl'">
       
       <header v-if="!embedded" class="flex items-center justify-between border-b border-line bg-surface-raised/50 px-6 py-4">
         <div>
@@ -10,25 +10,25 @@
         <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="close" />
       </header>
 
-      <div :class="embedded ? 'space-y-6' : 'min-h-0 flex-1 space-y-6 overflow-y-auto p-5 md:p-7'">
-        
-        <div class="bg-surface rounded-xl border border-line shadow-xs overflow-visible">
-          <table class="w-full text-left border-collapse">
+      <div :class="embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs' : 'flex min-h-0 flex-1 flex-col overflow-hidden'">
+
+        <div :class="embedded ? 'min-h-0 flex-1 overflow-auto' : 'min-h-0 flex-1 overflow-auto p-4 md:p-5'">
+          <table class="w-full min-w-[1040px] text-left border-collapse erp-table-sticky">
             <thead>
-              <tr class="bg-surface-raised text-xs text-muted uppercase">
-                <th class=" px-4 w-12 text-center">#</th>
-                <th class=" px-4 w-56">{{ $tv('Código') }}</th>
-                <th class=" px-4 min-w-[220px]">{{ $tv('Descripción') }}</th>
-                <th class=" px-4 text-center w-24">{{ $tv('Stock') }}</th>
-                <th class=" px-4 w-28 text-center">{{ $tv('Cant.') }}</th>
-                <th class=" px-4 w-32">{{ $tv('Unidad') }}</th>
-                <th class=" px-4 w-32 text-right">{{ $tv('Precio') }}</th>
-                <th class=" px-4 w-32 text-right">{{ $tv('Subtotal') }}</th>
-                <th class=" px-4 w-12 text-center"></th>
+              <tr class="font-semibold text-secondary">
+                <th class="px-4 w-12 text-center">#</th>
+                <th class="px-4 w-56">{{ $tv('Código') }}</th>
+                <th class="px-4 min-w-[220px]">{{ $tv('Descripción') }}</th>
+                <th class="px-4 text-center w-24">{{ $tv('Stock') }}</th>
+                <th class="px-4 w-28 text-center">{{ $tv('Cant.') }}</th>
+                <th class="px-4 w-32">{{ $tv('Unidad') }}</th>
+                <th class="px-4 w-32 text-right">{{ $tv('Precio') }}</th>
+                <th class="px-4 w-32 text-right">{{ $tv('Subtotal') }}</th>
+                <th class="px-4 w-12 text-center"></th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-line text-sm">
-              <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : ''">
+            <tbody class="divide-y divide-line/60 text-sm">
+              <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : 'transition-colors hover:bg-surface-raised/40'">
                 <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
                 
                 <!-- 1. OEM 列 -->
@@ -44,8 +44,8 @@
                     class="erp-cell-input font-semibold"
                   />
                   
-                  <div v-if="activeDropdownIndex === index && (row.searchResults.length > 0 || row.searching || row.searchError || row.searchTouched)" class="absolute z-50 left-0 mt-1 w-[420px] max-w-[70vw] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
-                    <ul v-if="row.searchResults.length > 0" class="max-h-[320px] overflow-y-auto">
+                  <div v-if="activeDropdownIndex === index && (row.searchResults.length > 0 || row.searching || row.searchError || row.searchTouched)" class="fixed z-[70] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" :style="dropdownStyle">
+                    <ul v-if="row.searchResults.length > 0" class="overflow-y-auto" :style="dropdownListStyle">
                       <li v-for="(item, i) in row.searchResults" :key="item.id" @mousedown.prevent="selectPart(index, item)" :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex items-center justify-between gap-3', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']"
                         :data-batch-row="index"
                         :data-idx="i">
@@ -147,38 +147,38 @@
           </table>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-surface-raised/50 p-4 rounded-xl border border-line">
+        <div class="grid shrink-0 grid-cols-1 gap-3 border-t border-line bg-surface-raised/30 px-4 py-3 md:grid-cols-3">
           <div>
-            <label class="block text-xs font-bold uppercase text-secondary mb-1">{{ $tv('Motivo') }}</label>
-            <select v-model="reason" class="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm font-bold text-primary outline-none focus:border-accent">
+            <label class="mb-1 block text-[11px] font-bold uppercase text-secondary">{{ $tv('Motivo') }}</label>
+            <select v-model="reason" class="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm font-bold text-primary outline-none focus:border-accent">
               <option v-for="opt in reasonOptions" :key="opt.value" :value="opt.value">{{ $tv(opt.label) }}</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-secondary mb-1">{{ $tv('Proveedor / Nota') }}</label>
-            <input v-model="reference" type="text" :placeholder="$tv('Referencia o comentario')" class="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-primary outline-none focus:border-accent" />
+            <label class="mb-1 block text-[11px] font-bold uppercase text-secondary">{{ $tv('Proveedor / Nota') }}</label>
+            <input v-model="reference" type="text" :placeholder="$tv('Referencia o comentario')" class="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-primary outline-none focus:border-accent" />
           </div>
           <div>
-            <label class="block text-xs font-bold uppercase text-secondary mb-1">{{ $tv('Autorizado por') }}</label>
-            <input v-model="authorizedBy" type="text" :placeholder="$tv('Ej: Gerente')" class="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-primary outline-none focus:border-accent" />
+            <label class="mb-1 block text-[11px] font-bold uppercase text-secondary">{{ $tv('Autorizado por') }}</label>
+            <input v-model="authorizedBy" type="text" :placeholder="$tv('Ej: Gerente')" class="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-primary outline-none focus:border-accent" />
           </div>
         </div>
-      </div>
 
-      <footer :class="embedded ? 'flex items-center justify-between gap-4 mt-6 pt-4 border-t border-line' : 'flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface-raised/50 px-6 py-4'">
-        <div class="flex items-center">
-          <span class="text-sm font-bold text-secondary mr-3">{{ $tv('Total del movimiento') }}</span>
-          <strong class="font-mono text-xl text-primary">${{ formatMoney(totalAmount, { withSymbol: false }) }}</strong>
-        </div>
-        <div class="flex gap-2">
-          <AppButton v-if="!embedded" variant="secondary" size="lg" :disabled="isSubmitting" @click="close">
-            {{ $tv("Cancelar") }}
-          </AppButton>
-          <AppButton variant="primary" size="lg" write-action :loading="isSubmitting" :disabled="!canSubmit" @click="submit">
-            {{ isSubmitting ? 'Procesando...' : submitLabel }}
-          </AppButton>
-        </div>
-      </footer>
+        <footer class="flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-line bg-surface px-4 py-3">
+          <div class="flex items-center">
+            <span class="mr-3 text-sm font-bold text-secondary">{{ $tv('Total del movimiento') }}</span>
+            <strong class="font-mono text-xl text-primary">${{ formatMoney(totalAmount, { withSymbol: false }) }}</strong>
+          </div>
+          <div class="flex gap-2">
+            <AppButton v-if="!embedded" variant="secondary" size="lg" :disabled="isSubmitting" @click="close">
+              {{ $tv("Cancelar") }}
+            </AppButton>
+            <AppButton variant="primary" size="lg" write-action :loading="isSubmitting" :disabled="!canSubmit" @click="submit">
+              {{ isSubmitting ? 'Procesando...' : submitLabel }}
+            </AppButton>
+          </div>
+        </footer>
+      </div>
     </section>
   </div>
 </template>
@@ -192,6 +192,7 @@ import { useNotifications } from "../composables/useNotifications";
 import AppButton from "./ui/AppButton.vue";
 import { formatMoney } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty } from "../utils/quantity";
+import { useFixedDropdown } from "../composables/useFixedDropdown";
 
 const props = defineProps({
   embedded: { type: Boolean, default: false },
@@ -236,6 +237,23 @@ const setOemRef = (el, index) => { if (el) oemRefs.value[index] = el; };
 const setQtyRef = (el, index) => { if (el) qtyRefs.value[index] = el; };
 const setUnitRef = (el, index) => { if (el) unitRefs.value[index] = el; };
 const setPriceRef = (el, index) => { if (el) priceRefs.value[index] = el; };
+
+const {
+  panelStyle: dropdownStyle,
+  listStyle: dropdownListStyle,
+  update: updateDropdownPosition,
+} = useFixedDropdown(() => {
+  const idx = activeDropdownIndex.value;
+  return idx >= 0 ? oemRefs.value[idx] || null : null;
+});
+
+const syncDropdownPosition = (index) => {
+  nextTick(() => updateDropdownPosition(oemRefs.value[index] || null));
+};
+
+watch(activeDropdownIndex, (idx) => {
+  if (idx >= 0) syncDropdownPosition(idx);
+});
 
 const authorizedBy = ref("");
 const reason = ref("");
@@ -311,6 +329,7 @@ const focusCell = (col, row) => {
 
 const handleInput = (index) => {
   activeDropdownIndex.value = index;
+  syncDropdownPosition(index);
   const row = rows.value[index];
   row.highlightedIndex = 0;
   row.searchTouched = true;

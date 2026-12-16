@@ -1,23 +1,20 @@
 <!-- 单笔出入库：自由加减入口归到 Cargar y descargar > Individual -->
 <template>
-  <section class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
-      <div>
-        <h3 class="text-sm font-black text-primary">{{ $tv("Movimiento individual") }}</h3>
-        <p class="mt-0.5 text-[11px] text-muted">
-          {{ $tv("Registra una entrada o salida manual. El stock no puede quedar negativo.") }}
+  <section class="w-full min-w-0">
+    <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line/60 px-4 py-3">
+        <AppSegmented
+          :model-value="direction"
+          :items="directionTabs"
+          size="sm"
+          :aria-label="$tv('Tipo')"
+          @update:model-value="direction = $event"
+        />
+        <p class="text-[11px] text-muted">
+          {{ $tv("La validación final de stock la hace el servidor al confirmar.") }}
         </p>
       </div>
-      <AppSegmented
-        :model-value="direction"
-        :items="directionTabs"
-        size="sm"
-        :aria-label="$tv('Tipo')"
-        @update:model-value="direction = $event"
-      />
-    </div>
 
-    <div class="overflow-visible rounded-xl border border-line bg-surface shadow-xs">
       <div class="grid gap-4 p-4 md:grid-cols-2">
         <div class="relative">
           <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ $tv("Producto") }}</label>
@@ -33,10 +30,10 @@
           />
           <div
             v-if="searchResults.length || searching || searchError || searchTouched"
-            class="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-xl"
-            style="top: 100%"
+            class="fixed z-[70] overflow-hidden rounded-lg border border-line bg-surface shadow-xl"
+            :style="dropdownStyle"
           >
-            <div v-if="searchResults.length" class="max-h-[320px] overflow-y-auto">
+            <div v-if="searchResults.length" class="overflow-y-auto" :style="dropdownListStyle">
               <button
                 v-for="item in searchResults"
                 :key="item.id"
@@ -103,10 +100,7 @@
         />
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
-        <p class="text-[11px] text-muted">
-          {{ $tv("La validación final de stock la hace el servidor al confirmar.") }}
-        </p>
+      <div class="flex items-center justify-end border-t border-line px-4 py-3">
         <AppButton
           variant="primary"
           size="md"
@@ -132,6 +126,7 @@ import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import { formatQty, qtyStep, qtyInputMode, normalizeQty } from "../utils/quantity";
+import { useFixedDropdown } from "../composables/useFixedDropdown";
 
 const emit = defineEmits(["submitted"]);
 const { showToast } = useNotifications();
@@ -149,6 +144,11 @@ const searchTouched = ref(false);
 const searchTotal = ref(0);
 const isSubmitting = ref(false);
 const searchRef = ref(null);
+const {
+  panelStyle: dropdownStyle,
+  listStyle: dropdownListStyle,
+  update: updateDropdownPosition,
+} = useFixedDropdown(() => searchRef.value);
 
 // 进入"单笔"页签就把光标放到搜索框。
 onMounted(() => nextTick(() => searchRef.value?.focus()));
@@ -193,6 +193,7 @@ const handleSearch = () => {
   searchError.value = false;
   searchTouched.value = true;
   searchTotal.value = 0;
+  nextTick(() => updateDropdownPosition(searchRef.value));
   const q = query.value.trim();
   clearTimeout(searchTimer);
   if (!q) {
