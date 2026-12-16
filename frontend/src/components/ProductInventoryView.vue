@@ -2,14 +2,27 @@
   <div ref="rootRef" class="w-full min-w-0 space-y-5">
 
     <div class="pb-2">
-      <div class="w-full min-w-0 overflow-x-auto">
-        <AppSegmented
-          :model-value="activeSection"
-          :items="inventoryTabs"
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0 flex-1 overflow-x-auto">
+          <AppSegmented
+            :model-value="activeSection"
+            :items="inventoryTabs"
+            size="md"
+            :aria-label="$tv('Product and inventory sections')"
+            @update:model-value="activeSection = $event"
+          />
+        </div>
+        <AppButton
+          v-if="activeSection === 'products' && canViewParts && canManageInventory"
+          variant="secondary"
           size="md"
-          :aria-label="$tv('Product and inventory sections')"
-          @update:model-value="activeSection = $event"
-        />
+          :icon="Layers"
+          class="shrink-0"
+          data-testid="inventory-bulk-create-btn"
+          @click="bulkModalVisible = true"
+        >
+          {{ $tv("Crear productos en lote") }}
+        </AppButton>
       </div>
     </div>
 
@@ -68,11 +81,19 @@
       @change-page="emit('change-page', $event)"
       @search-change="emit('search-change', $event)"
     />
+
+    <BulkCreateProductsModal
+      v-model:visible="bulkModalVisible"
+      :existing-parts="partsList"
+      :categories="categoriesList"
+      @created="handleBulkCreated"
+    />
   </div>
 </template>
 
 <script setup>
 import { apiFetch } from "../utils/api";
+import { Layers } from "lucide-vue-next";
 import { FEATURES } from "../config/features";
 import ConfiguracionView from "./ConfiguracionView.vue";
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -85,6 +106,8 @@ import PartsView from './PartsView.vue';
 import PriceAdjustView from './parts/PriceAdjustView.vue';
 import TransactionsView from './TransactionsView.vue';
 import AppSegmented from './ui/AppSegmented.vue';
+import AppButton from './ui/AppButton.vue';
+import BulkCreateProductsModal from './parts/BulkCreateProductsModal.vue';
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -182,6 +205,10 @@ watch(activeSection, (section) => {
     activeSection.value = 'products';
   }
 });
+const bulkModalVisible = ref(false);
+const handleBulkCreated = () => {
+  emit('refresh-data');
+};
 const inventoryLedgerRef = ref(null);
 const rootRef = ref(null);
 

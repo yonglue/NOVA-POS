@@ -95,19 +95,46 @@
         <div v-if="!results.length" class="px-3 py-3 text-xs font-semibold text-muted">
           {{ $tv("Sin resultados") }}
         </div>
+        <div class="border-t border-line/40 p-1.5">
+          <button
+            type="button"
+            data-testid="pos-open-bulk-create"
+            class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold text-accent transition-colors hover:bg-accent/10"
+            @mousedown.prevent
+            @click="openBulkCreate"
+          >
+            <PackagePlus :size="15" class="shrink-0" />
+            <span class="min-w-0 flex-1 truncate">
+              {{ $tv("¿No está en la lista? Crear producto en lote") }}
+              <span v-if="query.trim()" class="font-mono text-[10px] font-semibold text-muted">“{{ query.trim() }}”</span>
+            </span>
+          </button>
+        </div>
         <div class="border-t border-line/40 bg-surface-raised/60 px-3 py-1.5 text-[10px] font-semibold text-muted">
           ↑↓ {{ $tv("Seleccionar") }} · Enter {{ $tv("Agregar") }}
         </div>
       </div>
     </Teleport>
+
+    <BulkCreateProductsModal
+      v-model:visible="bulkCreateVisible"
+      :existing-parts="partsList"
+      :initial-rows="bulkCreateInitialRows"
+      :context="bulkCreateContext"
+      source-name="Producto faltante de la venta"
+      @created="handleBulkCreated"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { ScanBarcode } from "lucide-vue-next";
+import { PackagePlus, ScanBarcode } from "lucide-vue-next";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { formatMoney } from "../../utils/money";
+import BulkCreateProductsModal from "../parts/BulkCreateProductsModal.vue";
+import { useInventory } from "../../composables/useInventory";
+import { localize } from "../../composables/useI18n";
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -120,7 +147,42 @@ const emit = defineEmits([
   "not-found",
   "move-selection",
   "adjust-qty",
+  "products-created",
 ]);
+
+const { fetchParts } = useInventory();
+const bulkCreateVisible = ref(false);
+const bulkCreateInitialRows = ref([]);
+const bulkCreateContext = ref(null);
+
+const openBulkCreate = () => {
+  const text = query.value.trim();
+  const looksLikeCode = text.length >= 3 && !text.includes(" ");
+  bulkCreateInitialRows.value = text
+    ? [looksLikeCode ? { oem: text, name: "", brand: "GENERAL" } : { oem: "", name: text, brand: "GENERAL" }]
+    : [];
+  bulkCreateContext.value = {
+    title: localize("Crear producto desde la venta"),
+    subtitle: localize("El producto se guarda en Inventario con stock 0. Podrás comprarlo o recibirlo antes de venderlo."),
+    badge: text ? localize("Búsqueda actual") : null,
+  };
+  open.value = false;
+  bulkCreateVisible.value = true;
+};
+
+const handleBulkCreated = async (created = []) => {
+  emit("products-created", created);
+  const list = (created || []).filter(Boolean);
+  if (!list.length) return;
+  try {
+    await fetchParts();
+  } catch (_) {}
+  const first = list[0];
+  query.value = first.oem || query.value;
+  updateDropdownPosition();
+  open.value = true;
+  nextTick(() => inputRef.value?.focus?.());
+};
 
 const inputRef = ref(null);
 const dropdownRef = ref(null);

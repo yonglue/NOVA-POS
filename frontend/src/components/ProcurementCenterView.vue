@@ -696,6 +696,20 @@
                         {{ tExt.noPartFound }}
                       </div>
                     </div>
+                    <div class="border-t border-line/60 pt-1">
+                      <button
+                        type="button"
+                        data-testid="po-open-bulk-create"
+                        class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-bold text-accent transition-colors hover:bg-accent/10"
+                        @click.stop="openBulkFromLine(item, index)"
+                      >
+                        <PackagePlus :size="14" class="shrink-0" />
+                        <span class="min-w-0 flex-1 truncate">
+                          {{ $tv("Crear producto en lote") }}
+                          <span v-if="item.searchQuery" class="font-mono text-[10px] font-semibold text-muted">“{{ item.searchQuery }}”</span>
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -910,6 +924,15 @@
     :title="pdfPreviewTitle"
     :filename="pdfPreviewName"
   />
+
+  <BulkCreateProductsModal
+    v-model:visible="bulkCreateVisible"
+    :existing-parts="partsList"
+    :initial-rows="bulkCreateInitialRows"
+    :context="bulkCreateContext"
+    source-name="Productos faltantes de la orden"
+    @created="handleBulkCreated"
+  />
 </template>
 
 <script setup>
@@ -927,12 +950,13 @@ import {
   Building2,
   ClipboardList,
   PackageCheck,
+  PackagePlus,
   ChevronDown,
   X,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
-import { useI18n, localize } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useInventory } from "../composables/useInventory";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
@@ -954,6 +978,7 @@ import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney, formatPercent } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty } from "../utils/quantity";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
+import BulkCreateProductsModal from "./parts/BulkCreateProductsModal.vue";
 import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
 import {
   parsePurchaseItems,
@@ -2040,6 +2065,75 @@ const selectPartForItem = (item, part) => {
   item.unit_price = part.cost_price || part.price || 0;
   item.base_unit_allows_decimal = Boolean(part.base_unit_allows_decimal);
   item.showDropdown = false;
+};
+
+/* ───── 缺失商品：复用商品批量建档弹窗并回填采购行 ───── */
+const bulkCreateVisible = ref(false);
+const bulkCreateInitialRows = ref([]);
+const bulkCreateContext = ref(null);
+const bulkTargetLineIndex = ref(-1);
+
+const openBulkFromLine = (item, index) => {
+  item.showDropdown = false;
+  bulkTargetLineIndex.value = index;
+  const query = String(item.searchQuery || "").trim();
+  if (query) {
+    const looksLikeCode = query.length >= 3 && !query.includes(" ");
+    bulkCreateInitialRows.value = [
+      looksLikeCode ? { oem: query, name: "", brand: "GENERAL" } : { oem: "", name: query, brand: "GENERAL" },
+    ];
+  } else {
+    bulkCreateInitialRows.value = [];
+  }
+  bulkCreateContext.value = {
+    title: localize("Crear producto desde Orden de Compra"),
+    subtitle: localize("Los productos creados en Inventario se vincularán automáticamente a las líneas de esta orden."),
+    badge: query ? localizeTemplate("Buscando: {q}", { q: query }) : localize("Nueva orden"),
+  };
+  bulkCreateVisible.value = true;
+};
+
+const fillPOLineFromCreatedPart = (line, part) => {
+  line.oem = part.oem;
+  line.name = part.name;
+  line.brand = part.brand || "GENERAL";
+  line.unit_price = Number(part.cost_price || part.price || 0);
+  line.base_unit_allows_decimal = Boolean(part.base_unit_allows_decimal ?? partForLine(part)?.base_unit_allows_decimal);
+  line.searchQuery = "";
+  line.showDropdown = false;
+};
+
+const handleBulkCreated = async (created = []) => {
+  const products = (created || []).filter(Boolean);
+  if (!products.length) return;
+  await fetchParts();
+  let queue = [...products];
+  const targetIndex = bulkTargetLineIndex.value;
+  const target = poForm.value.items[targetIndex];
+  const targetQuery = String(target?.searchQuery || "").trim().toUpperCase();
+  const canFillTarget =
+    target &&
+    (!target.oem || String(target.oem).trim().toUpperCase() === targetQuery);
+  if (canFillTarget) {
+    fillPOLineFromCreatedPart(target, queue[0]);
+    queue = queue.slice(1);
+  }
+  for (const product of queue) {
+    const line = {
+      oem: "",
+      name: "",
+      brand: "",
+      quantity: 1,
+      unit_price: 0,
+      base_unit_allows_decimal: false,
+      searchQuery: "",
+      showDropdown: false,
+    };
+    fillPOLineFromCreatedPart(line, product);
+    poForm.value.items.push(line);
+  }
+  poForm.value.items.forEach((line) => { line.showDropdown = false; });
+  bulkTargetLineIndex.value = -1;
 };
 
 const poSubtotalAmount = computed(() => {

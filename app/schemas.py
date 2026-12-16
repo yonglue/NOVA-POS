@@ -3,7 +3,7 @@
 只放"入参"，出参结构化由各路由内联字典负责，与重构前保持一致。
 """
 
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Union
 from datetime import date
 from pydantic import AliasChoices, BaseModel, Field, condecimal
 from decimal import Decimal
@@ -432,6 +432,34 @@ class PartCreate(BaseModel):
     tax_rate: str
     cross_references: str = ""
     bin_location: str = ""
+
+
+class BulkPartCreateItem(BaseModel):
+    """批量建档单行入参。
+
+    数值字段接受字符串或数字，逐行校验与跳过由端点处理，
+    避免单行错误导致整批 422。
+    """
+
+    oem: Union[str, int, float] = ""
+    name: str = ""
+    brand: str = "GENERAL"
+    category: str = "Sin categoría"
+    base_unit: str = "Unidad"
+    packaging_unit: str = ""
+    packaging_qty: Union[int, float, str] = 1
+    price: Union[str, int, float] = "0"
+    cost_price: Union[str, int, float] = "0"
+    tax_rate: Union[str, int, float] = "0.16"
+    mayorista_price: Union[str, int, float] = "0"
+    taller_price: Union[str, int, float] = "0"
+    mayor3_price: Union[str, int, float] = "0"
+    min_stock: Union[str, int, float] = "0"
+    max_stock: Union[str, int, float] = "9999"
+
+
+class BulkPartCreateRequest(BaseModel):
+    items: List[BulkPartCreateItem] = Field(default_factory=list, max_length=500)
 
 
 class PartUpdate(BaseModel):
