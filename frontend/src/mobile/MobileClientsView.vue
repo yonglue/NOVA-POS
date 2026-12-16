@@ -1,35 +1,46 @@
 <template>
-  <div class="min-h-full bg-surface-raised pb-8">
+  <div ref="rootRef" class="min-h-full bg-surface-raised pb-8">
     <div class="sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-6 backdrop-blur-xl">
-      <MobilePageHeader :title="labels.title" :icon="Users" />
+      <MobilePageHeader
+        :title="labels.title"
+        :icon="Users"
+        :subtitle="headerCondensed ? `${labels.totalReceivable}: ${formatMoney(totalDebt)}` : ''"
+      />
 
-      <div class="rounded-xl bg-gradient-to-r from-danger to-danger/80 p-3 shadow-sm">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/80">{{ labels.totalReceivable }}</p>
-            <h2 class="mt-1 font-mono text-2xl font-black tabular-nums text-white">{{ formatMoney(totalDebt) }}</h2>
-            <p class="mt-1 text-[10px] font-medium text-white/80">{{ labels.debtOf }} {{ debtClientCount }} {{ debtClientCount === 1 ? labels.clientSingular : labels.clientsPlural }}</p>
-          </div>
-          <div class="ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/20 backdrop-blur-md">
-            <HandCoins :size="22" stroke-width="2.5" class="text-white" />
-          </div>
-        </div>
-        <div class="mt-3 grid grid-cols-4 gap-2 border-t border-white/15 pt-3">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.agingCurrent }}</p>
-            <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.current || 0) }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging1_30 }}</p>
-            <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_1_30 || 0) }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging31_60 }}</p>
-            <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_31_60 || 0) }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging60Plus }}</p>
-            <p class="mt-0.5 font-mono text-[11px] font-black" :class="Number(agingSummary.overdue_60_plus) > 0 ? 'text-warning' : 'text-white/90'">{{ formatMoney(agingSummary.overdue_60_plus || 0) }}</p>
+      <div
+        class="grid transition-[grid-template-rows] duration-200"
+        :class="headerCondensed ? '-mt-3 grid-rows-[0fr]' : 'grid-rows-[1fr]'"
+      >
+        <div class="overflow-hidden">
+          <div class="rounded-xl bg-gradient-to-r from-danger to-danger/80 p-3 shadow-sm">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-white/80">{{ labels.totalReceivable }}</p>
+                <h2 class="mt-1 font-mono text-2xl font-black tabular-nums text-white">{{ formatMoney(totalDebt) }}</h2>
+                <p class="mt-1 text-[10px] font-medium text-white/80">{{ labels.debtOf }} {{ debtClientCount }} {{ debtClientCount === 1 ? labels.clientSingular : labels.clientsPlural }}</p>
+              </div>
+              <div class="ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/20 backdrop-blur-md">
+                <HandCoins :size="22" stroke-width="2.5" class="text-white" />
+              </div>
+            </div>
+            <div class="mt-3 grid grid-cols-4 gap-2 border-t border-white/15 pt-3">
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.agingCurrent }}</p>
+                <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.current || 0) }}</p>
+              </div>
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging1_30 }}</p>
+                <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_1_30 || 0) }}</p>
+              </div>
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging31_60 }}</p>
+                <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_31_60 || 0) }}</p>
+              </div>
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging60Plus }}</p>
+                <p class="mt-0.5 font-mono text-[11px] font-black" :class="Number(agingSummary.overdue_60_plus) > 0 ? 'text-warning' : 'text-white/90'">{{ formatMoney(agingSummary.overdue_60_plus || 0) }}</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -76,18 +87,17 @@
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1">
-                <h3 class="truncate text-[15px] font-bold" :class="Number(client.debt) > 0 ? 'text-primary' : 'text-secondary'">{{ client.name }}</h3>
+                <h3 class="truncate text-[15px] font-bold" :class="Number(client.debt) > 0 ? 'text-primary' : 'text-secondary'" :title="clientDisplayName(client)">{{ clientDisplayName(client) }}</h3>
                 <ChevronRight :size="15" class="shrink-0 text-muted" />
               </div>
+              <p v-if="clientSecondaryName(client)" class="mt-0.5 truncate text-[10px] text-muted">{{ clientSecondaryName(client) }}</p>
               <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
                 <span class="rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[11px] font-black text-primary">
                   {{ client.client_code || 'S/N' }}
                 </span>
-                <span class="truncate text-[10px] text-muted">
+                <span v-if="client.last_payment_date" class="truncate text-[10px] text-muted">
                   {{ labels.lastPayment }}:
-                  <span class="font-mono font-bold" :class="client.last_payment_date ? 'text-secondary' : 'text-muted'">
-                    {{ client.last_payment_date || labels.noPayment }}
-                  </span>
+                  <span class="font-mono font-bold text-secondary">{{ client.last_payment_date }}</span>
                 </span>
               </div>
             </div>
@@ -117,15 +127,15 @@
     >
       <div class="flex items-start gap-3">
         <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-2xl font-black text-white shadow-sm">
-          {{ (selectedClient?.name || '?').charAt(0).toUpperCase() }}
+          {{ (clientDisplayName(selectedClient) || '?').charAt(0).toUpperCase() }}
         </div>
         <div class="min-w-0 flex-1 pt-0.5">
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="truncate font-mono text-lg font-bold text-primary">{{ selectedClient.client_code || 'S/N' }}</h1>
             <MobileBadge tone="neutral" class="max-w-[120px] truncate">{{ selectedClient.client_type === 'Mayorista' ? localize('Mayorista') : labels.regularClient }}</MobileBadge>
           </div>
-          <p class="mt-0.5 truncate text-sm font-bold text-primary">{{ selectedClient.name }}</p>
-          <p class="mt-0.5 truncate text-[11px] text-muted">{{ selectedClient.store_name || labels.noStore }}</p>
+          <p class="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-primary">{{ clientDisplayName(selectedClient) }}</p>
+          <p v-if="clientSecondaryName(selectedClient)" class="mt-0.5 truncate text-[11px] text-muted">{{ clientSecondaryName(selectedClient) }}</p>
         </div>
       </div>
 
@@ -136,7 +146,7 @@
         </div>
         <div class="border-l border-white/20 pl-4 text-right">
           <p class="text-[10px] font-bold uppercase tracking-widest text-white/80">{{ localize("Descuento") }}</p>
-          <p class="mt-0.5 font-mono text-base font-bold text-white">{{ formatNumber(Number(selectedClient.discount_percent || 0), 2) }}%</p>
+          <p class="mt-0.5 font-mono text-base font-bold text-white">{{ formatDiscountPercent(selectedClient.discount_percent || 0) }}</p>
         </div>
       </div>
 
@@ -152,6 +162,46 @@
           <MobileBadge tone="warning">{{ labels.paymentPending }}</MobileBadge>
         </div>
       </div>
+
+          <div class="space-y-3 rounded-xl border border-line bg-surface p-3">
+            <MobileSectionTitle :title="labels.clientData" />
+            <div v-if="selectedClient.phone" class="grid grid-cols-2 gap-2">
+              <a :href="`tel:${selectedClient.phone}`" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface-raised py-2.5 text-accent active:scale-95">
+                <Phone :size="17" />
+                <span class="text-[10px] font-bold">{{ labels.call }}</span>
+              </a>
+              <button @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 py-2.5 text-[#25D366] active:scale-95">
+                <MessageCircle :size="17" />
+                <span class="text-[10px] font-bold">WhatsApp</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div @click="copyToClipboard(selectedClient.phone)" class="min-w-0 cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted">
+                <p class="text-[10px] uppercase text-muted">{{ labels.phone }}</p>
+                <p data-testid="client-phone-display" class="mt-0.5 truncate font-mono font-bold text-primary">{{ selectedClient.phone || '-' }}</p>
+              </div>
+              <div @click="copyToClipboard(selectedClient.rif_or_cedula)" class="min-w-0 cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted">
+                <p class="text-[10px] uppercase text-muted">RIF</p>
+                <p class="mt-0.5 truncate font-mono font-bold text-primary">{{ selectedClient.rif_or_cedula || '-' }}</p>
+              </div>
+              <div class="rounded-lg p-1.5">
+                <p class="text-[10px] uppercase text-muted">{{ labels.creditLimit }}</p>
+                <p class="mt-0.5 truncate font-mono font-bold text-primary">{{ formatMoney(selectedClient.credit_limit || 0) }}</p>
+              </div>
+              <div class="rounded-lg p-1.5">
+                <p class="text-[10px] uppercase text-muted">{{ labels.paymentTerms }}</p>
+                <p class="mt-0.5 font-bold text-primary">{{ selectedClient.payment_terms ?? 30 }} {{ labels.days }}</p>
+              </div>
+              <div class="col-span-2 p-1.5">
+                <p class="text-[10px] uppercase text-muted">{{ labels.address }}</p>
+                <p class="mt-0.5 text-[11px] font-bold leading-relaxed text-primary">{{ selectedClient.address || '-' }}</p>
+              </div>
+              <div v-if="selectedClient.notes" class="col-span-2 p-1.5">
+                <p class="text-[10px] uppercase text-muted">{{ labels.notes }}</p>
+                <p class="mt-0.5 text-[11px] font-semibold leading-relaxed text-secondary">{{ selectedClient.notes }}</p>
+              </div>
+            </div>
+          </div>
 
           <div v-if="isDetailLoading" class="space-y-3 animate-pulse">
             <div class="h-24 rounded-xl border border-line bg-surface"></div>
@@ -176,7 +226,7 @@
             <div class="min-w-0">
               <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.nearestDue }}</p>
               <p class="mt-0.5 font-mono text-sm font-black" :class="currentAging.nearest_due_date ? 'text-primary' : 'text-muted'">
-                {{ currentAging.nearest_due_date || labels.noDueDate }}
+                {{ currentAging.nearest_due_date ? formatDateOnly(currentAging.nearest_due_date) : labels.noDueDate }}
               </p>
               <p v-if="Number(currentAging.nearest_due_amount || 0) > 0" class="mt-0.5 font-mono text-[10px] text-muted">
                 {{ formatMoney(currentAging.nearest_due_amount) }}
@@ -215,13 +265,13 @@
                   <span class="font-mono text-xs font-bold text-primary">{{ order.orderId }}</span>
                   <MobileBadge :tone="statusTone(order.payment_status)">{{ translatePaymentStatus(order.payment_status) }}</MobileBadge>
                 </div>
-                  <p class="mt-1 font-mono text-[10px] text-muted">{{ (order.time || '').substring(0, 10) }} · {{ order.paymentMethod || '—' }}</p>
+                  <p class="mt-1 font-mono text-[10px] text-muted">{{ formatDateOnly(order.time) || '—' }} · {{ paymentMethodLabel(order.paymentMethod) }}</p>
                   <p
                     v-if="order.due_date"
                     class="mt-0.5 font-mono text-[10px]"
                     :class="Number(order.overdue_days || 0) > 0 ? 'text-danger font-bold' : 'text-muted'"
                   >
-                    {{ labels.dueDate }}: {{ order.due_date }}
+                    {{ labels.dueDate }}: {{ formatDateOnly(order.due_date) }}
                     <span v-if="Number(order.overdue_days || 0) > 0"> · {{ order.overdue_days }} {{ labels.overdueDays }}</span>
                   </p>
                 </div>
@@ -233,33 +283,6 @@
               </div>
             </div>
 
-            <div class="space-y-3 rounded-xl border border-line bg-surface p-3">
-              <MobileSectionTitle :title="labels.clientData" />
-              <div v-if="selectedClient.phone" class="grid grid-cols-2 gap-2">
-                <a :href="`tel:${selectedClient.phone}`" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface-raised py-2.5 text-accent active:scale-95">
-                  <Phone :size="17" />
-                  <span class="text-[10px] font-bold">{{ labels.call }}</span>
-                </a>
-                <button @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 py-2.5 text-[#25D366] active:scale-95">
-                  <MessageCircle :size="17" />
-                  <span class="text-[10px] font-bold">WhatsApp</span>
-                </button>
-              </div>
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <div @click="copyToClipboard(selectedClient.phone)" class="cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted">
-                  <p class="text-[10px] uppercase text-muted">{{ labels.phone }}</p>
-                  <p data-testid="client-phone-display" class="mt-0.5 font-mono font-bold text-primary">{{ selectedClient.phone || '-' }}</p>
-                </div>
-                <div @click="copyToClipboard(selectedClient.rif_or_cedula)" class="cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted">
-                  <p class="text-[10px] uppercase text-muted">RIF</p>
-                  <p class="mt-0.5 font-mono font-bold text-primary">{{ selectedClient.rif_or_cedula || '-' }}</p>
-                </div>
-                <div class="col-span-2">
-                  <p class="text-[10px] uppercase text-muted">{{ labels.address }}</p>
-                  <p class="mt-0.5 flex-1 pr-2 text-[11px] font-bold text-primary">{{ selectedClient.address || '-' }}</p>
-                </div>
-              </div>
-            </div>
           </template>
 
       <template v-if="canPay && Number(selectedClient?.debt) > 0" #footer>
@@ -278,7 +301,7 @@
             <div class="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
               <div>
                 <h2 class="text-lg font-bold text-primary">{{ labels.paymentHistory }}</h2>
-                <p class="mt-0.5 text-[10px] text-muted">{{ selectedClient?.name }}</p>
+                <p class="mt-0.5 text-[10px] text-muted">{{ selectedClient ? clientDisplayName(selectedClient) : '' }}</p>
               </div>
               <MobileIconButton :aria-label="$tv('Cerrar')" @click="showHistoryModal = false">
                 <X :size="20" />
@@ -313,10 +336,11 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted, watch } from "vue";
+import { computed, ref, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, X, Users } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
+import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from "../utils/clientDisplay";
 import { localize, localizeReactive } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
@@ -351,6 +375,9 @@ const labels = localizeReactive({
   currentDebt: "Deuda actual",
   debt: "Deuda",
   creditLimit: "Límite de crédito",
+  paymentTerms: "Plazo de pago",
+  days: "días",
+  notes: "Notas",
   clientData: "Datos del Cliente",
   phone: "Teléfono",
   address: "Dirección",
@@ -389,6 +416,12 @@ const isLoading = ref(true);
 const isLoadingMore = ref(false);
 const totalDebt = ref(0);
 const debtClientCount = ref(0);
+const rootRef = ref(null);
+const headerCondensed = ref(false);
+let scrollParent = null;
+const handleHeaderScroll = () => {
+  headerCondensed.value = Number(scrollParent?.scrollTop || 0) > 24;
+};
 const agingSummary = ref({ current: 0, overdue_1_30: 0, overdue_31_60: 0, overdue_60_plus: 0 });
 let searchTimeout = null;
 
@@ -550,16 +583,30 @@ const handlePaymentSaved = async () => {
 };
 
 const paymentMethodLabel = (method) => {
+  const raw = String(method || "").trim();
+  const key = raw.toUpperCase().replace(/[\s-]+/g, "_");
   const map = {
+    CASH_USD: "Efectivo USD",
+    CASH_BS: "Efectivo Bs",
     CASH_OWNER_USD: "Efectivo USD · propietario",
     CASH_OWNER_BS: "Efectivo Bs · propietario",
+    PAGO_MIXTO: "Pago mixto",
     PAGO_MOVIL: "Pago Móvil",
     TRANSFER_BS: "Transferencia Bs",
+    TRANSFERENCIA_BS: "Transferencia Bs",
     CARD_BS: "Tarjeta Bs",
+    CARD_POS_BS: "Tarjeta Bs",
+    TARJETA_BS: "Tarjeta Bs",
+    BIOPAGO: "Biopago",
     ZELLE: "Zelle",
     USDT: "USDT",
   };
-  return localize(map[method] || method || "");
+  return localize(map[key] || raw || "");
+};
+
+const formatDateOnly = (value) => {
+  const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : (value ? String(value) : "");
 };
 
 const jumpToOrder = (orderId) => {
@@ -585,14 +632,14 @@ const copyToClipboard = (text) => {
 const sendMobileWhatsApp = () => {
   if (!selectedClient.value?.phone) return;
   const phone = selectedClient.value.phone.replace(/\D/g, '');
-  const text = encodeURIComponent(`Hola ${selectedClient.value.name}, le saludamos de NOVA POS.`);
+  const text = encodeURIComponent(`Hola ${clientDisplayName(selectedClient.value)}, le saludamos de NOVA POS.`);
   window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
 };
 
 const loadMoreTrigger = ref(null);
 let observer = null;
 
-onMounted(() => {
+onMounted(async () => {
   fetchClients(true);
   fetchAgingSummary();
   fetchPaymentAccess();
@@ -601,11 +648,16 @@ onMounted(() => {
       fetchClients(false);
     }
   }, { rootMargin: "200px" });
+  await nextTick();
+  scrollParent = rootRef.value?.closest(".overflow-y-auto") || null;
+  scrollParent?.addEventListener("scroll", handleHeaderScroll, { passive: true });
+  handleHeaderScroll();
 });
 
 onUnmounted(() => {
   if (observer) observer.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
+  scrollParent?.removeEventListener("scroll", handleHeaderScroll);
 });
 
 watch(loadMoreTrigger, (element) => {

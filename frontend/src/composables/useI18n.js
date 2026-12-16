@@ -408,7 +408,7 @@ const translations = {
       pos_mayor: "Mayor",
       presupuestos: "Presupuestos",
       fiscal: "Facturación",
-      quotations: "Historial de presupuestos",
+      quotations: "Historial",
       cashRegister: "Cierre de caja",
       staff: "Usuarios",
       auditLogs: "Auditoría",

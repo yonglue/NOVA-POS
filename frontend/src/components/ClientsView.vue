@@ -119,6 +119,8 @@
     >
       <BaseTable
         embedded
+        fixed
+        :max-height="'max(280px, calc(100dvh - 445px))'"
         :columns="activeSection === 'cobros' ? cobroColumns : clientColumns"
         :data="paginatedClients"
         :selectable="activeSection === 'clients'"
@@ -132,7 +134,7 @@
         :sort-order="sortOrder"
         :is-row-active="(c) => detailVisible && currentClient?.id === c.id"
         @row-click="openDetail"
-        min-width="min-w-[900px]"
+        min-width="min-w-[960px]"
         @sort="({ key, order }) => { sortKey = key; sortOrder = order; }"
       >
         <template #empty-action>
@@ -146,27 +148,31 @@
         <template #cell-client_code="{ row: c }">{{ c.client_code || '-' }}</template>
 
         <template #cell-name="{ row: c }">
-          <div class="flex min-w-0 flex-wrap items-center gap-2">
-            <div class="min-w-0 break-words font-bold text-primary" :title="c.store_name || c.name">
-              {{ c.store_name || c.name }}
+          <div class="min-w-0">
+            <div class="truncate font-bold text-primary" :title="clientDisplayName(c)">
+              {{ clientDisplayName(c) }}
             </div>
-            <span
-              class="inline-flex shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold"
-              :class="normalizeTier(c.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-surface-muted text-secondary'"
-            >{{ getClientTypeLabel(c.client_type) }}</span>
-            <span
-              v-if="taxAgentKey(c)"
-              class="inline-flex shrink-0 rounded border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning"
-            >{{ $tv(taxAgentKey(c)) }}</span>
-          </div>
-          <div v-if="c.store_name" class="mt-0.5 break-words text-xs text-muted" :title="c.name">
-            {{ c.name }}
+            <div class="mt-1 flex min-w-0 items-center gap-1.5">
+              <span
+                class="inline-flex shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold"
+                :class="normalizeTier(c.client_type) !== 'Normal' ? 'bg-wholesale-soft text-wholesale' : 'bg-surface-muted text-secondary'"
+              >{{ getClientTypeLabel(c.client_type) }}</span>
+              <span
+                v-if="taxAgentKey(c)"
+                class="inline-flex shrink-0 rounded border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning"
+              >{{ $tv(taxAgentKey(c)) }}</span>
+              <span
+                v-if="clientSecondaryName(c)"
+                class="min-w-0 truncate text-[11px] text-muted"
+                :title="clientSecondaryName(c)"
+              >{{ clientSecondaryName(c) }}</span>
+            </div>
           </div>
         </template>
 
-        <template #cell-phone="{ row: c }">{{ c.phone || '-' }}</template>
-        <template #cell-address="{ row: c }">{{ c.address || '-' }}</template>
-        <template #cell-rif="{ row: c }">{{ c.rif_or_cedula || '-' }}</template>
+        <template #cell-phone="{ row: c }"><span class="block truncate" :title="c.phone || ''">{{ c.phone || '-' }}</span></template>
+        <template #cell-address="{ row: c }"><span class="block truncate" :title="c.address || ''">{{ c.address || '-' }}</span></template>
+        <template #cell-rif="{ row: c }"><span class="block truncate" :title="c.rif_or_cedula || ''">{{ c.rif_or_cedula || '-' }}</span></template>
 
         <template #cell-debt="{ row: c }">
           <span class="font-mono text-sm font-bold" :class="(c.debt || 0) > 0 ? 'text-danger' : 'text-muted'">
@@ -362,6 +368,7 @@ import ReceivablesView from "./ReceivablesView.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { filterByFuzzySearch } from "../utils/searchUtils";
 import { formatMoney } from "../utils/money";
+import { clientDisplayName, clientSecondaryName } from "../utils/clientDisplay";
 import { useInventory } from "../composables/useInventory";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
@@ -564,22 +571,22 @@ const {
 } = usePagedList(sortedClients, { pageSize: 20 });
 
 const clientColumns = computed(() => [
-  { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[24%]", cellClass: "px-3", sortable: true },
+  { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[25%]", cellClass: "px-3", sortable: true },
   { key: "client_code", label: proxy.$tv("Código"), headerClass: "px-3 w-[8%]", cellClass: "px-3 font-mono text-xs text-secondary truncate", sortable: true },
-  { key: "address", label: proxy.$tv("Dirección"), headerClass: "px-3 w-[22%]", cellClass: "px-3 text-xs text-secondary truncate", sortable: true },
-  { key: "rif", label: "RIF", headerClass: "px-3 w-[12%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
-  { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[12%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
-  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[12%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
-  { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[10%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
+  { key: "address", label: proxy.$tv("Dirección"), headerClass: "px-3 w-[19%]", cellClass: "px-3 text-xs text-secondary truncate", sortable: true },
+  { key: "rif", label: "RIF", headerClass: "px-3 w-[10%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
+  { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[9%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
+  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[11%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
+  { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[12%] text-center", cellClass: "px-2 text-center whitespace-nowrap" },
 ]);
 
 const cobroColumns = computed(() => [
-  { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[28%]", cellClass: "px-3", sortable: true },
-  { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[15%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
+  { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[30%]", cellClass: "px-3", sortable: true },
+  { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[14%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
   { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[18%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
-  { key: "overdue_usd", label: proxy.$tv("Vencido"), headerClass: "px-3 w-[14%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
-  { key: "overdue_days", label: proxy.$tv("Días vencidos"), headerClass: "px-3 w-[13%] text-center", cellClass: "px-3 text-center whitespace-nowrap", sortable: true },
-  { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[12%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
+  { key: "overdue_usd", label: proxy.$tv("Vencido"), headerClass: "px-3 w-[15%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
+  { key: "overdue_days", label: proxy.$tv("Días vencidos"), headerClass: "px-3 w-[12%] text-center", cellClass: "px-3 text-center whitespace-nowrap", sortable: true },
+  { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[11%] text-center", cellClass: "px-2 text-center whitespace-nowrap" },
 ]);
 
 
