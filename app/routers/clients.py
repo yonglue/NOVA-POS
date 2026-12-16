@@ -1249,6 +1249,30 @@ def get_client_statement_data(
         "balance_difference_usd": round(balance - stored_debt, 2),
     }
 
+@router.get("/api/clients/{client_id}/payments")
+def get_client_payments(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view")),
+):
+    """客户历史收款记录（移动端客户详情使用）。"""
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    payments = session.exec(
+        select(ClientPaymentRecord)
+        .where(
+            (ClientPaymentRecord.client_id == client_id)
+            | (
+                (ClientPaymentRecord.client_id.is_(None))
+                & (ClientPaymentRecord.client_name == client.name)
+            )
+        )
+        .order_by(ClientPaymentRecord.id.desc())
+    ).all()
+    return payments
+
+
 # 🌟 新增：获取客户账龄统计（未到期 / 逾期1-30天 / 逾期31-60天 / 逾期60天以上）
 @router.get("/api/clients/{client_id}/aging")
 def get_client_aging(

@@ -312,9 +312,15 @@ export const apiFetch = async (url, options = {}) => {
     // 只有 URL 显式带 ?t= 才算“临时覆盖”；localStorage 里的旧终端号
     // 不能覆盖设备绑定，否则绑定到 caja1 的机器会被随机号带走。
     "X-Terminal-Override": getTerminalOverride() ? "1" : "",
-    // 设备身份：设备号由服务端签发，安装实例值用于指纹校验
-    "X-Device-Id": getDeviceId(),
-    "X-Install-Id": getInstallId(),
+    // 设备身份：设备号由服务端签发，安装实例值用于指纹校验。
+    // 移动端只读壳不参与收银机设备绑定，否则 /api/pos/* 会被
+    // DEVICE_NOT_BOUND 拦截，导致首页/流水/客户账单加载失败。
+    ...(isMobileLayout()
+      ? {}
+      : {
+          "X-Device-Id": getDeviceId(),
+          "X-Install-Id": getInstallId(),
+        }),
     ...(options.headers || {}),
   };
 

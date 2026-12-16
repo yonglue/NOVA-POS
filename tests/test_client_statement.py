@@ -2,7 +2,7 @@ from datetime import datetime
 from sqlmodel import Session
 from app.deps import Actor, get_current_actor
 from app.main import app
-from app.models import Client, Order
+from app.models import Client, ClientPaymentRecord, Order
 
 def test_download_client_statement_pdf(concurrent_client, concurrent_engine):
     with Session(concurrent_engine) as s:
@@ -50,6 +50,50 @@ def test_client_statement_requires_pii(concurrent_client, concurrent_engine):
         assert data.status_code == 200
         assert "0414-9999999" not in data.text
         assert "J-99999999-9" not in data.text
+    finally:
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="test_bot", role="super_admin", permissions=["*"]
+        )
+
+
+def test_client_payments_endpoint(concurrent_client, concurrent_engine):
+    with Session(concurrent_engine) as s:
+        c = Client(name="Payments Client")
+        s.add(c)
+        s.commit()
+        s.refresh(c)
+        s.add(
+            ClientPaymentRecord(
+                client_id=c.id,
+                client_name=c.name,
+                amount_usd=12.5,
+                payment_method="Cash_USD",
+                notes="new",
+            )
+        )
+        # 旧数据可能只按名字关联，也要返回。
+        s.add(
+            ClientPaymentRecord(
+                client_id=None,
+                client_name=c.name,
+                amount_usd=7.5,
+                payment_method="Cash_BS",
+                notes="legacy",
+            )
+        )
+        s.commit()
+        cid = c.id
+
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="cajero", role="cashier", permissions=["clients:view"]
+    )
+    try:
+        res = concurrent_client.get(f"/api/clients/{cid}/payments")
+        assert res.status_code == 200
+        rows = res.json()
+        assert len(rows) == 2
+        assert {row["notes"] for row in rows} == {"new", "legacy"}
+        assert concurrent_client.get("/api/clients/99999/payments").status_code == 404
     finally:
         app.dependency_overrides[get_current_actor] = lambda: Actor(
             username="test_bot", role="super_admin", permissions=["*"]

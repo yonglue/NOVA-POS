@@ -837,7 +837,8 @@ const { ensureDevice } = useDeviceIdentity();
 watch(
   isLoggedIn,
   (loggedIn) => {
-    if (loggedIn) ensureDevice();
+    // 移动端只读壳不注册成收银机设备；设备绑定只属于桌面收银台。
+    if (loggedIn && !isMobile.value) ensureDevice();
   },
   { immediate: true },
 );

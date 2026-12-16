@@ -1,45 +1,21 @@
 <template>
-  <div ref="rootRef" class="min-h-full bg-surface-raised pb-8">
-    <div class="sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-6 backdrop-blur-xl">
-      <MobilePageHeader
-        :title="labels.title"
-        :icon="Users"
-        :subtitle="headerCondensed ? `${labels.totalReceivable}: ${formatMoney(totalDebt)}` : ''"
-      />
+  <div class="min-h-full bg-surface-raised pb-8">
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-6 backdrop-blur-xl">
+      <MobilePageHeader :title="labels.title" :icon="Users" />
 
-      <div
-        class="grid transition-[grid-template-rows] duration-200"
-        :class="headerCondensed ? '-mt-3 grid-rows-[0fr]' : 'grid-rows-[1fr]'"
-      >
-        <div class="overflow-hidden">
-          <div class="rounded-xl bg-gradient-to-r from-danger to-danger/80 p-3 shadow-sm">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-white/80">{{ labels.totalReceivable }}</p>
-                <h2 class="mt-1 font-mono text-2xl font-black tabular-nums text-white">{{ formatMoney(totalDebt) }}</h2>
-                <p class="mt-1 text-[10px] font-medium text-white/80">{{ labels.debtOf }} {{ debtClientCount }} {{ debtClientCount === 1 ? labels.clientSingular : labels.clientsPlural }}</p>
-              </div>
-              <div class="ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/20 backdrop-blur-md">
-                <HandCoins :size="22" stroke-width="2.5" class="text-white" />
-              </div>
+      <div class="rounded-xl bg-gradient-to-r from-danger to-danger/80 px-4 py-2.5 shadow-sm">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.totalReceivable }}</p>
+            <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(totalDebt)">{{ formatMoney(totalDebt) }}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
+            <div class="text-right">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.debtOf }}</p>
+              <p class="mt-0.5 text-base font-bold leading-tight text-white/95">{{ debtClientCount }} {{ debtClientCount === 1 ? labels.clientSingular : labels.clientsPlural }}</p>
             </div>
-            <div class="mt-3 grid grid-cols-4 gap-2 border-t border-white/15 pt-3">
-              <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.agingCurrent }}</p>
-                <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.current || 0) }}</p>
-              </div>
-              <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging1_30 }}</p>
-                <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_1_30 || 0) }}</p>
-              </div>
-              <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging31_60 }}</p>
-                <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_31_60 || 0) }}</p>
-              </div>
-              <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging60Plus }}</p>
-                <p class="mt-0.5 font-mono text-[11px] font-black" :class="Number(agingSummary.overdue_60_plus) > 0 ? 'text-warning' : 'text-white/90'">{{ formatMoney(agingSummary.overdue_60_plus || 0) }}</p>
-              </div>
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/20 backdrop-blur-md">
+              <HandCoins :size="18" stroke-width="2.5" class="text-white" />
             </div>
           </div>
         </div>
@@ -58,7 +34,7 @@
         @input="handleSearchInput"
         @clear="fetchClients(true)"
       />
-    </div>
+    </header>
 
     <div v-if="isLoading" class="mt-4 space-y-3 px-4">
       <div v-for="i in 4" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-3 shadow-sm">
@@ -336,7 +312,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { computed, ref, onMounted, onUnmounted, watch } from "vue";
 import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, X, Users } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
@@ -416,13 +392,6 @@ const isLoading = ref(true);
 const isLoadingMore = ref(false);
 const totalDebt = ref(0);
 const debtClientCount = ref(0);
-const rootRef = ref(null);
-const headerCondensed = ref(false);
-let scrollParent = null;
-const handleHeaderScroll = () => {
-  headerCondensed.value = Number(scrollParent?.scrollTop || 0) > 24;
-};
-const agingSummary = ref({ current: 0, overdue_1_30: 0, overdue_31_60: 0, overdue_60_plus: 0 });
 let searchTimeout = null;
 
 const selectedClient = ref(null);
@@ -498,18 +467,8 @@ const fetchClients = async (reset = false, silent = false) => {
   }
 };
 
-const fetchAgingSummary = async () => {
-  try {
-    const res = await apiFetch("/api/finance/aging-summary?side=ar");
-    if (!res.ok) return;
-    agingSummary.value = { ...agingSummary.value, ...(await res.json()) };
-  } catch (error) {
-    console.error(error);
-  }
-};
-
 const refresh = async () => {
-  await Promise.all([fetchClients(true, true), fetchAgingSummary()]);
+  await fetchClients(true, true);
 };
 defineExpose({ refresh });
 
@@ -546,7 +505,7 @@ const loadDetailData = async (client) => {
       if (res.ok) clientOrders.value = (await res.json()).items || [];
     })(),
     (async () => {
-      const res = await apiFetch(`/api/clients/${encodeURIComponent(client.name)}/payments`);
+      const res = await apiFetch(`/api/clients/${client.id}/payments`);
       if (res.ok) clientPayments.value = await res.json();
     })(),
     (async () => {
@@ -579,7 +538,6 @@ const handlePaymentSaved = async () => {
   }
   await loadDetailData(selectedClient.value);
   fetchClients(true, true);
-  fetchAgingSummary();
 };
 
 const paymentMethodLabel = (method) => {
@@ -641,23 +599,17 @@ let observer = null;
 
 onMounted(async () => {
   fetchClients(true);
-  fetchAgingSummary();
   fetchPaymentAccess();
   observer = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value) {
       fetchClients(false);
     }
   }, { rootMargin: "200px" });
-  await nextTick();
-  scrollParent = rootRef.value?.closest(".overflow-y-auto") || null;
-  scrollParent?.addEventListener("scroll", handleHeaderScroll, { passive: true });
-  handleHeaderScroll();
 });
 
 onUnmounted(() => {
   if (observer) observer.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
-  scrollParent?.removeEventListener("scroll", handleHeaderScroll);
 });
 
 watch(loadMoreTrigger, (element) => {
