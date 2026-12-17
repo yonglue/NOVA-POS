@@ -38,11 +38,15 @@
           </div>
         </div>
 
-        <!-- 胶囊统计：同时作为库存筛选（全部 SKU / 低库存 / 缺货） -->
-        <div class="flex items-center gap-2">
+        <!-- 胶囊统计：同时作为库存筛选（SKUs / 有库存 / 低库存 / 已售罄） -->
+        <div class="flex items-center gap-1.5">
           <MobileChip block :active="stockFilter === 'all'" @click="setStockFilter('all')">
-            <span class="truncate">{{ $tv("Productos") }}</span>
+            <span class="truncate">{{ labels.skus }}</span>
             <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.total }}</span>
+          </MobileChip>
+          <MobileChip block :active="stockFilter === 'in'" @click="setStockFilter('in')">
+            <span class="truncate">{{ labels.inStock }}</span>
+            <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.inStock }}</span>
           </MobileChip>
           <MobileChip block tone="warning" :active="stockFilter === 'low'" @click="setStockFilter('low')">
             <span class="truncate">{{ labels.lowStockFilter }}</span>
@@ -255,7 +259,7 @@ import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
   inventory: "Inventario", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
-  totalSkus: "SKUs totales", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
+  totalSkus: "SKUs totales", skus: "SKUs", inStock: "En stock", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
   tabAll: "Todos",
   searchPlaceholder: "Buscar código, nombre o referencia...",
   lowStockFilter: "Bajo Stock", lowStockBadge: "Bajo Stock", noProducts: "No hay productos registrados.",
@@ -288,7 +292,7 @@ const partIsLoading = ref(true);
 const partIsLoadingMore = ref(false);
 const partError = ref(false);
 let partsRequestId = 0;
-const partStats = ref({ total_skus: 0, total_value: 0, low_stock_count: 0, out_of_stock_count: 0 });
+const partStats = ref({ total_skus: 0, total_value: 0, in_stock_count: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
 const stockFilter = ref("all");
 const isDownloadingLowStock = ref(false);
@@ -308,6 +312,7 @@ const selectedPartTotalValue = computed(() => {
 const inventoryStats = computed(() => ({
   value: partStats.value.total_value || 0,
   total: partStats.value.total_skus || 0,
+  inStock: partStats.value.in_stock_count || 0,
   lowStock: partStats.value.low_stock_count || 0,
   outOfStock: partStats.value.out_of_stock_count || 0,
 }));
@@ -341,6 +346,7 @@ const fetchParts = async (reset = false, silent = false) => {
   try {
     const params = new URLSearchParams({ page: String(partPage.value), page_size: "20" });
     if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
+    if (stockFilter.value === "in") params.set("in_stock", "true");
     if (stockFilter.value === "low") params.set("low_stock", "true");
     if (stockFilter.value === "out") params.set("out_of_stock", "true");
 

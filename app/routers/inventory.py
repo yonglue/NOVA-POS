@@ -57,6 +57,7 @@ def get_parts_paginated(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     q: Optional[str] = None,
+    in_stock: bool = False,
     low_stock: bool = False,
     out_of_stock: bool = False,
     session: Session = Depends(get_session),
@@ -75,6 +76,8 @@ def get_parts_paginated(
         if clauses:
             base = base.where(and_(*clauses))
 
+    if in_stock:
+        base = base.where(Product.stock > 0)
     if low_stock:
         base = base.where(Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5))
     if out_of_stock:
@@ -87,9 +90,13 @@ def get_parts_paginated(
         (Product.cost_price > 0, Product.cost_price),
         else_=Product.price * 0.7,
     )
-    total_skus, total_value, low_stock_count, out_of_stock_count = session.exec(select(
+    total_skus, total_value, in_stock_count, low_stock_count, out_of_stock_count = session.exec(select(
         func.count(Product.id),
         func.coalesce(func.sum(Product.stock * cost_expr), 0.0),
+        func.coalesce(func.sum(sa_case(
+            (Product.stock > 0, 1),
+            else_=0,
+        )), 0),
         func.coalesce(func.sum(sa_case(
             (Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5), 1),
             else_=0,
@@ -131,6 +138,7 @@ def get_parts_paginated(
     stats = {
         "total_skus": int(total_skus),
         "total_value": float(total_value),
+        "in_stock_count": int(in_stock_count),
         "low_stock_count": int(low_stock_count),
         "out_of_stock_count": int(out_of_stock_count),
     }

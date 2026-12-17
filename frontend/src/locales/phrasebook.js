@@ -1910,6 +1910,7 @@ export const PHRASEBOOK = {
   "capital en stock": { zh: "库存占用资金", en: "capital in stock", es: "capital en stock" },
   "SKUs totales": { zh: "SKU 总数", en: "Total SKUs", es: "SKUs totales" },
   "Agotados": { zh: "已售罄", en: "Out of stock", es: "Agotados" },
+  "En stock": { zh: "有库存", en: "In stock", es: "En stock" },
   "Pedidos hoy": { zh: "今日订单", en: "Orders today", es: "Pedidos hoy" },
   "Ticket prom.": { zh: "平均客单价", en: "Avg. ticket", es: "Venta prom." },
   "Por cobrar": { zh: "应收", en: "Receivable", es: "Por cobrar" },
