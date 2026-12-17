@@ -69,10 +69,6 @@
 
       <!-- ========== 1. 商品列表 Tab ========== -->
       <div class="px-4 mt-4 space-y-3">
-        <div class="mb-3 mt-2 flex items-center justify-between px-1">
-          <span class="text-xs font-bold text-muted">{{ partTotal }} {{ labels.productsCount }}</span>
-        </div>
-
         <!-- 骨架屏 (Skeleton) -->
         <div v-if="partIsLoading" class="space-y-3">
           <div v-for="i in 5" :key="i" class="bg-surface rounded-xl p-3 border border-line shadow-sm animate-pulse">
@@ -237,7 +233,7 @@ const labels = localizeReactive({
   inventory: "Inventario", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
   totalSkus: "SKUs totales", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
   tabAll: "Todos",
-  searchPlaceholder: "Buscar código, nombre o referencia...", productsCount: "productos",
+  searchPlaceholder: "Buscar código, nombre o referencia...",
   lowStockFilter: "Bajo Stock", lowStockBadge: "Bajo Stock", noProducts: "No hay productos registrados.",
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
   newProduct: "Nuevo producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
@@ -264,7 +260,6 @@ const partPage = ref(1);
 const partHasMore = ref(true);
 const partIsLoading = ref(true);
 const partIsLoadingMore = ref(false);
-const partTotal = ref(0);
 const partStats = ref({ total_skus: 0, total_value: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
 const stockFilter = ref("all");
@@ -304,8 +299,7 @@ const fetchParts = async (reset = false, silent = false) => {
     if (res.ok) {
       const data = await res.json();
       parts.value = reset ? data.items : [...parts.value, ...data.items];
-      partTotal.value = data.total;
-      partStats.value = data.stats || partStats.value;
+            partStats.value = data.stats || partStats.value;
       if (parts.value.length >= data.total) {
         partHasMore.value = false;
       } else {
