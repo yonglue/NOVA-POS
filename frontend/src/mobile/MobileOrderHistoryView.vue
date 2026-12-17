@@ -30,8 +30,19 @@
         </div>
       </div>
 
-      <!-- 状态过滤 (移到上方) -->
-      <MobileSegment v-model="statusFilter" :options="statusOptions" />
+      <!-- 状态过滤：与 Inventario 一致的胶囊按钮 -->
+      <div class="flex items-center gap-2">
+        <MobileChip
+          v-for="option in statusOptions"
+          :key="option.key"
+          block
+          :active="statusFilter === option.key"
+          :tone="option.tone"
+          @click="statusFilter = option.key"
+        >
+          <span class="w-full truncate text-center">{{ option.label }}</span>
+        </MobileChip>
+      </div>
 
       <!-- 搜索框 (移到下方) -->
       <MobileSearchInput
@@ -265,7 +276,6 @@ import { veAddDays, veDateKey, veMonthStart } from "../utils/veDate";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
-import MobileSegment from "./ui/MobileSegment.vue";
 import MobileChip from "./ui/MobileChip.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
@@ -302,10 +312,10 @@ const statusFilter = ref("ALL");
 const selectedOrder = ref(null);
 
 const statusOptions = computed(() => [
-  { key: "ALL", label: labels.tabAll, tone: "accent" },
+  { key: "ALL", label: labels.tabAll, tone: "default" },
   { key: "UNPAID", label: labels.tabUnpaid, tone: "danger" },
   { key: "PARTIAL", label: labels.tabPartial, tone: "warning" },
-  { key: "PAID", label: labels.tabPaid, tone: "success" },
+  { key: "PAID", label: labels.tabPaid, tone: "default" },
 ]);
 const paymentTone = (order) => {
   const status = order.payment_status || order.paymentStatus;

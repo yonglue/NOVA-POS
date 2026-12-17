@@ -21,11 +21,18 @@
         </div>
       </div>
 
-      <MobileSegment
-        :model-value="statusFilter"
-        :options="statusOptions"
-        @update:model-value="handleTabChange"
-      />
+      <div class="flex items-center gap-2">
+        <MobileChip
+          v-for="option in statusOptions"
+          :key="option.key"
+          block
+          :active="statusFilter === option.key"
+          :tone="option.tone"
+          @click="handleTabChange(option.key)"
+        >
+          <span class="flex-1 truncate text-center">{{ option.label }}</span>
+        </MobileChip>
+      </div>
 
       <MobileSearchInput
         v-model="searchQuery"
@@ -324,7 +331,7 @@ import MobilePaymentSheet from "./MobilePaymentSheet.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
-import MobileSegment from "./ui/MobileSegment.vue";
+import MobileChip from "./ui/MobileChip.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
@@ -413,9 +420,9 @@ const canPay = ref(false);
 const isDetailLoading = ref(false);
 
 const statusOptions = computed(() => [
-  { key: "ALL", label: labels.tabAll, tone: "primary" },
+  { key: "ALL", label: labels.tabAll, tone: "default" },
   { key: "DEBT", label: labels.tabDebt, tone: "danger" },
-  { key: "CLEAN", label: labels.tabClean, tone: "success" },
+  { key: "CLEAN", label: labels.tabClean, tone: "default" },
 ]);
 
 const translatePaymentStatus = (status) => {
