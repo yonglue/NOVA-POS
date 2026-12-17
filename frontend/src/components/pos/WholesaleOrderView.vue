@@ -483,28 +483,40 @@ const addWholesaleProduct = (part, scanCode = '') => {
     selectedIndex.value = existingIndex;
   } else {
     const basePrice = pickPrice(part, clientPriceTier.value);
+    const boxUnit = Array.isArray(part.units)
+      ? part.units.find((unit) => !unit.is_base)
+      : null;
     const packagingQty = packagingQtyFor(part);
+    const packagingLabel =
+      part.packaging_unit && part.packaging_unit !== '↑'
+        ? part.packaging_unit
+        : boxUnit?.name;
+    // Mayor 开单台默认按 Bulto 录入；没有包装单位的商品仍按基本单位。
+    const hasPackaging =
+      packagingQty > 1 && Boolean(boxUnit?.code || packagingLabel);
+    const unitCode = hasPackaging ? (boxUnit?.code || 'box') : 'base';
+    const packagingPrice = toMoney(basePrice * packagingQty);
     cartItems.value.push({
       id: part.id,
       oem: part.oem,
       name: part.name,
       brand: part.brand || 'GENERAL',
-      price: basePrice,
+      price: hasPackaging ? packagingPrice : basePrice,
       base_price: basePrice,
       // Mayor 默认 Normal；选客户后全单重算到客户档位。
       price_tier: clientPriceTier.value,
       tier_manual: false,
-      packaging_price: toMoney(basePrice * packagingQty),
+      packaging_price: packagingPrice,
       cost_price: part.cost_price || 0,
       image_url: part.image_url || '',
       stock: part.stock,
       tax_rate: part.tax_rate ?? 0.16,
       quantity: 1,
       base_unit_allows_decimal: Boolean(part.base_unit_allows_decimal),
-      unit_code: 'base',
-      base_quantity: 1,
+      unit_code: unitCode,
+      base_quantity: hasPackaging ? packagingQty : 1,
       base_unit: part.base_unit || '个',
-      packaging_unit: part.packaging_unit || '箱',
+      packaging_unit: packagingLabel || '箱',
       packaging_qty: packagingQty,
       units: Array.isArray(part.units) ? part.units : [],
       has_any_units:
