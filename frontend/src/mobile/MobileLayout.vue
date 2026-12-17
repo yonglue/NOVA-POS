@@ -5,7 +5,6 @@
   >
     <!-- License 状态：移动端与桌面端共用同一个顶部提示条 -->
     <LicenseStatusBar />
-    <ReadOnlyBanner />
 
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
@@ -73,7 +72,6 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import GlobalToast from '../components/ui/GlobalToast.vue';
 import LicenseStatusBar from '../components/LicenseStatusBar.vue';
-import ReadOnlyBanner from '../components/ReadOnlyBanner.vue';
 import { useNotifications } from '../composables/useNotifications';
 import { useCapabilities } from '../composables/useCapabilities';
 

@@ -12,7 +12,6 @@
     class="h-screen w-screen overflow-hidden bg-surface-raised text-primary transition-colors duration-300 flex flex-col"
   >
     <LicenseStatusBar />
-    <ReadOnlyBanner />
     <div
       class="flex flex-col md:flex-row flex-1 min-h-0 w-full overflow-hidden bg-surface-raised text-primary"
     >
@@ -732,7 +731,7 @@ import { usePosCart } from "./composables/usePosCart";
 import { useClock } from "./composables/useClock";
 import { useGallery } from "./composables/useGallery";
 import UpdateBanner from "./components/UpdateBanner.vue";
-import ReadOnlyBanner from "./components/ReadOnlyBanner.vue";
+
 import { useCapabilities } from "./composables/useCapabilities";
 
 const { t, currentLang } = useI18n();
