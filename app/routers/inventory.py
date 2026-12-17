@@ -85,14 +85,18 @@ def get_parts_paginated(
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
-    # 全局 stats（不受分页/搜索影响；cost_price 为 0 时回退 price*0.7）
-    cost_expr = sa_case(
-        (Product.cost_price > 0, Product.cost_price),
-        else_=Product.price * 0.7,
-    )
-    total_skus, total_value, in_stock_count, low_stock_count, out_of_stock_count = session.exec(select(
+    # 全局 stats（不受分页/搜索影响）
+    # total_value = 库存 × 售价（真实货值，不含税）。
+    # 2026-12-17: 取消 "cost_price 为 0 时回退 price*0.7" 的估值兜底——
+    # 那是伪造的成本，会让「库存价值」显示成既不是成本也不是货值的假数字。
+    # 真实成本只能来自采购单（cost_price > 0），成本缺失时成本类指标显示为无数据。
+    total_skus, total_value, total_cost_value, in_stock_count, low_stock_count, out_of_stock_count = session.exec(select(
         func.count(Product.id),
-        func.coalesce(func.sum(Product.stock * cost_expr), 0.0),
+        func.coalesce(func.sum(Product.stock * Product.price), 0.0),
+        func.coalesce(func.sum(sa_case(
+            (Product.cost_price > 0, Product.stock * Product.cost_price),
+            else_=0.0,
+        )), 0.0),
         func.coalesce(func.sum(sa_case(
             (Product.stock > 0, 1),
             else_=0,
@@ -137,13 +141,15 @@ def get_parts_paginated(
 
     stats = {
         "total_skus": int(total_skus),
+        # total_value = 真实货值（库存 × 售价，不含税），与库存报表 retail_value 同口径
         "total_value": float(total_value),
         "in_stock_count": int(in_stock_count),
         "low_stock_count": int(low_stock_count),
         "out_of_stock_count": int(out_of_stock_count),
     }
-    if not can_read_cost(actor):
-        stats.pop("total_value", None)
+    if can_read_cost(actor):
+        # 真实成本金额：仅统计维护过成本价的商品；成本缺失时不返回，前端显示"—"
+        stats["total_cost_value"] = float(total_cost_value)
 
     return {
         "items": serialize_products(items, actor, unit_allows_decimal_map(session)),
