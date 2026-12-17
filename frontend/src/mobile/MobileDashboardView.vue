@@ -4,7 +4,6 @@
       <MobilePageHeader :title="$tv('Inicio')" :icon="Home" :subtitle="storeName">
         <template #right>
           <button
-            v-if="!isReadonly"
             type="button"
             @click="switchTab('mine')"
             :aria-label="$tv('Mi Perfil')"
@@ -73,7 +72,6 @@ import { computed, ref, onMounted } from "vue";
 import { ChevronRight, Home } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney } from "../utils/money";
-import { useCapabilities } from "../composables/useCapabilities";
 import MobileReportsView from "./MobileReportsView.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
@@ -86,7 +84,6 @@ const recentOrders = ref([]);
 const ordersLoading = ref(true);
 const ordersError = ref(false);
 const reportRef = ref(null);
-const { readonly: isReadonly } = useCapabilities();
 // 首页只看最近 3 单，其余进 "Ver todas"
 const visibleRecentOrders = computed(() => recentOrders.value.slice(0, 3));
 const netOrderTotal = (order) => {

@@ -73,7 +73,6 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import GlobalToast from '../components/ui/GlobalToast.vue';
 import LicenseStatusBar from '../components/LicenseStatusBar.vue';
 import { useNotifications } from '../composables/useNotifications';
-import { useCapabilities } from '../composables/useCapabilities';
 
 const { toastMessage, toastType } = useNotifications();
 import {
@@ -273,13 +272,11 @@ const { currentLang } = useI18n();
 const { hasPermission, hasAnyPermission } = usePermissions();
 
 const { currentUserObj } = useAuth();
-const { readonly: mirrorReadonly } = useCapabilities();
 const posOnly = computed(() => isPosOnlyOperator(currentUserObj.value));
 
 const canAccessTab = (tab) => {
   // 与桌面侧栏同一条规则：只做收银的账号看不到库存/客户这些后台入口
   if (tab.backOffice && posOnly.value) return false;
-  if (mirrorReadonly.value && tab.key === "mine") return false;
   if (tab.requiredPerm && !hasPermission(tab.requiredPerm)) return false;
   if (tab.requiredPermsAny?.length && !hasAnyPermission(tab.requiredPermsAny)) return false;
   return true;

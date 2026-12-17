@@ -77,6 +77,7 @@
 
           <!-- 修改密码 -->
           <button
+            v-if="!isReadonly"
             type="button"
             @click="showChangePwd = true"
             class="flex w-full items-center justify-between p-3 text-left transition-colors active:bg-surface-muted"
@@ -93,7 +94,7 @@
       </section>
 
       <!-- 手机现金台账：只统计老板本人收的现金，不含钱箱 -->
-      <section v-if="canPay">
+      <section v-if="canPay && !isReadonly">
         <MobileSectionTitle :title="labels.myCash" class="mb-2">
           <template #right>
             <MobileButton variant="ghost" size="sm" class="-mr-2" @click="openCashLedger">
@@ -183,6 +184,7 @@ import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
 import { useAuth } from "../composables/useAuth";
+import { useCapabilities } from "../composables/useCapabilities";
 import { apiFetch } from "../utils/api";
 import { formatBsAmount, formatMoney } from "../utils/money";
 import MobileButton from "./ui/MobileButton.vue";
@@ -217,6 +219,7 @@ const labels = localizeReactive({
 
 const { isDark, setTheme } = useTheme();
 const { currentUserObj, handleLogout } = useAuth();
+const { readonly: isReadonly } = useCapabilities();
 const userInitial = computed(() =>
   (currentUserObj.value?.username || "?").trim().slice(0, 1).toUpperCase() || "?",
 );
