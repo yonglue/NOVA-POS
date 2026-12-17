@@ -67,8 +67,11 @@ sudo mkdir -p /opt/nova-pos /opt/nova-pos/uploads /srv/tos-sync/{incoming,archiv
   /var/lib/tos /var/log/nova-pos /etc/nova-pos
 sudo chown -R tos:tos /opt/nova-pos /var/lib/tos /var/log/nova-pos
 sudo chown -R tos-sync:tos-sync /srv/tos-sync
+sudo chmod 750 /srv/tos-sync
 sudo chmod 770 /srv/tos-sync/incoming /srv/tos-sync/uploads \
   /srv/tos-sync/archive /srv/tos-sync/failed
+sudo chown root:tos /etc/nova-pos
+sudo chmod 750 /etc/nova-pos
 sudo usermod -aG tos-sync tos
 ```
 

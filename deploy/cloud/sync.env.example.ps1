@@ -14,6 +14,7 @@ $DbPassword = "CHANGE_ME"
 $RemoteHost = "203.0.113.10"
 $RemoteUser = "tos-sync"
 $RemoteDir  = "/srv/tos-sync/incoming"
+$Scp        = "C:\Windows\System32\OpenSSH\scp.exe"
 $SshKey     = "C:\NovaPOS\sync_id_ed25519"
 $SshPort    = 22
 
