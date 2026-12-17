@@ -7,7 +7,7 @@ from sqlmodel import Session
 
 from app.deps import Actor, get_current_actor
 from app.main import app
-from app.models import Client, Order, _VENEZUELA_TZ
+from app.models import Client, Order, OrderItem, _VENEZUELA_TZ
 
 
 def _act_as(actor: Actor) -> None:
@@ -187,3 +187,68 @@ def test_sales_history_exposes_due_date_and_overdue_days(
     assert row["due_date"] == due.strftime("%Y-%m-%d")
     assert row["unpaid_usd"] == 30.0
     assert row["overdue_days"] >= 1
+
+
+def test_paginated_status_filters_are_exact_and_refunds_reduce_balance(
+    client: TestClient, session: Session
+):
+    customer = Client(name="Cliente Filtros")
+    session.add(customer)
+    session.commit()
+    session.refresh(customer)
+
+    unpaid = _order(
+        session, "QA-FILTER-UNPAID", "gerente", customer.id, 50.0,
+        payment_status="UNPAID", paid_amount=0.0,
+    )
+    partial = _order(
+        session, "QA-FILTER-PARTIAL", "gerente", customer.id, 100.0,
+        payment_status="PARTIAL", paid_amount=40.0,
+    )
+    paid = _order(
+        session, "QA-FILTER-PAID", "gerente", customer.id, 30.0,
+        payment_status="PAID", paid_amount=30.0,
+    )
+    partial_refund = _order(
+        session, "QA-FILTER-PARTIAL-REFUND", "gerente", customer.id, 100.0,
+        payment_status="PARTIAL", paid_amount=60.0,
+    )
+    full_refund = _order(
+        session, "QA-FILTER-FULL-REFUND", "gerente", customer.id, 80.0,
+        payment_status="UNPAID", paid_amount=0.0,
+    )
+    session.add(OrderItem(
+        order_id=partial_refund.id, oem="QA-PR-1", name="Pieza parcial",
+        quantity=1, price_usd=100.0, subtotal_usd=100.0, refunded_amount_usd=20.0,
+    ))
+    full_refund.status = "REFUNDED"
+    session.add(OrderItem(
+        order_id=full_refund.id, oem="QA-FR-1", name="Pieza devuelta",
+        quantity=1, price_usd=80.0, subtotal_usd=80.0, refunded_amount_usd=80.0,
+    ))
+    session.add(partial_refund)
+    session.add(full_refund)
+    session.commit()
+
+    _act_as(Actor("gerente", "manager", ["pos:access", "sales:history_all"]))
+
+    def listed(status: str) -> list[str]:
+        response = client.get(
+            f"/api/pos/orders/paginated?status={status}&page=1&page_size=50"
+        )
+        assert response.status_code == 200
+        return [row["orderId"] for row in response.json()["items"]]
+
+    assert listed("UNPAID") == ["QA-FILTER-UNPAID"]
+    assert set(listed("PARTIAL")) == {"QA-FILTER-PARTIAL", "QA-FILTER-PARTIAL-REFUND"}
+    assert listed("PAID") == ["QA-FILTER-PAID"]
+
+    page = client.get("/api/pos/orders/paginated?page=1&page_size=50").json()
+    by_no = {row["orderId"]: row for row in page["items"]}
+    assert by_no["QA-FILTER-PARTIAL-REFUND"]["unpaid_usd"] == 20.0
+    assert by_no["QA-FILTER-PARTIAL-REFUND"]["refundedAmountUsd"] == 20.0
+    assert by_no["QA-FILTER-PARTIAL-REFUND"]["refund_status"] == "PARTIAL"
+    assert by_no["QA-FILTER-FULL-REFUND"]["unpaid_usd"] == 0.0
+    assert by_no["QA-FILTER-FULL-REFUND"]["refund_status"] == "FULL"
+    assert by_no["QA-FILTER-FULL-REFUND"]["overdue_days"] == 0
+    assert page["today_stats"]["pending"] == 3

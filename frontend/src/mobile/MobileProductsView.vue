@@ -234,7 +234,7 @@
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, onDeactivated, watch } from 'vue';
 import { Package, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
 import { apiFetch, apiUrl } from "../utils/api";
 import { apiDownload } from "../utils/download";
@@ -250,6 +250,7 @@ import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
+import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
   inventory: "Inventario", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
@@ -406,6 +407,12 @@ const closeDetail = () => {
 watch(selectedPart, () => {
   showImageZoom.value = false;
 });
+useMobileBack(
+  () => showImageZoom.value,
+  () => {
+    showImageZoom.value = false;
+  },
+);
 
 const parseImages = (value) => {
   if (!value) return [];
@@ -439,6 +446,11 @@ onMounted(() => {
 onUnmounted(() => {
   if (partsObserver) partsObserver.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
+});
+
+onDeactivated(() => {
+  showImageZoom.value = false;
+  selectedPart.value = null;
 });
 
 watch(partsSentinel, (el) => {

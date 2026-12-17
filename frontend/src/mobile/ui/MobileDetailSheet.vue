@@ -48,10 +48,10 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick, onUnmounted } from "vue";
+import { ref, watch, nextTick, onUnmounted, onDeactivated } from "vue";
 import { ArrowLeft } from "lucide-vue-next";
 import MobileIconButton from "./MobileIconButton.vue";
-import { lockMobileScroll } from "./overlay";
+import { lockMobileScroll, useMobileBack } from "./overlay";
 
 // 移动端全屏详情壳：统一返回头、右滑返回手势、头部操作插槽和固定底栏
 const props = defineProps({
@@ -115,6 +115,12 @@ watch(
   },
   { immediate: true },
 );
+
+useMobileBack(() => props.open, () => emit("close"));
+
+onDeactivated(() => {
+  if (props.open) emit("close");
+});
 
 onUnmounted(() => {
   if (releaseScrollLock) {

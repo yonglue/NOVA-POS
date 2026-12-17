@@ -280,9 +280,11 @@
               class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3 transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <div class="min-w-0 flex-1 pr-0">
-                <div class="flex items-center gap-2 min-w-0">
+                <div class="flex items-center gap-2 min-w-0 flex-wrap">
                   <span class="truncate font-mono text-xs font-bold text-primary">{{ order.orderId }}</span>
-                  <MobileBadge :tone="statusTone(order.payment_status)">{{ translatePaymentStatus(order.payment_status) }}</MobileBadge>
+                  <MobileBadge v-if="isFullRefund(order)" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
+                  <MobileBadge v-else :tone="statusTone(order.payment_status)">{{ translatePaymentStatus(order.payment_status) }}</MobileBadge>
+                  <MobileBadge v-if="hasPartialRefund(order)" tone="warning">{{ $tv("Devuelto") }}</MobileBadge>
                 </div>
                   <p class="mt-1 truncate font-mono text-[10px] text-muted">{{ formatDateOnly(order.time) || '—' }} · {{ paymentMethodLabel(order.paymentMethod) }}</p>
                   <p
@@ -295,7 +297,8 @@
                   </p>
                 </div>
                 <div class="min-w-0 max-w-[48%] shrink-0 text-right">
-                  <p class="truncate font-mono text-sm font-black tabular-nums text-primary" :title="formatMoney(order.totalUsd)">{{ formatMoney(order.totalUsd) }}</p>
+                  <p class="truncate font-mono text-sm font-black tabular-nums text-primary" :title="formatMoney(netOrderTotal(order))">{{ formatMoney(netOrderTotal(order)) }}</p>
+                  <p v-if="orderRefundedAmount(order) > 0" class="truncate text-[10px] font-bold text-warning" :title="formatMoney(orderRefundedAmount(order))">{{ $tv("Devuelto") }}: {{ formatMoney(orderRefundedAmount(order)) }}</p>
                   <p v-if="Number(order.paid_amount_usd || 0) > 0" class="truncate text-[10px] text-muted" :title="formatMoney(order.paid_amount_usd)">{{ labels.paid }}: {{ formatMoney(order.paid_amount_usd) }}</p>
                   <p v-if="Number(order.unpaid_usd || 0) > 0" class="truncate text-[10px] font-bold text-danger" :title="formatMoney(order.unpaid_usd)">{{ labels.balance }}: {{ formatMoney(order.unpaid_usd) }}</p>
                 </div>
@@ -365,7 +368,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { computed, ref, onMounted, onUnmounted, onDeactivated, watch, nextTick } from "vue";
 import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, X, Users } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
@@ -383,7 +386,7 @@ import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
-import { lockMobileScroll } from "./ui/overlay";
+import { lockMobileScroll, useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
   title: "Clientes",
@@ -505,6 +508,15 @@ const statusTone = (status) => {
   if (status === 'PARTIAL') return 'warning';
   return 'neutral';
 };
+
+const orderRefundedAmount = (order) =>
+  Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
+const isFullRefund = (order) =>
+  order?.status === 'REFUNDED' || order?.refund_status === 'FULL';
+const hasPartialRefund = (order) =>
+  !isFullRefund(order) && (order?.refund_status === 'PARTIAL' || orderRefundedAmount(order) > 0);
+const netOrderTotal = (order) =>
+  Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - orderRefundedAmount(order));
 
 const fetchClients = async (reset = false, silent = false) => {
   let requestId = listRequestId;
@@ -746,6 +758,12 @@ onUnmounted(() => {
   }
 });
 
+onDeactivated(() => {
+  showHistoryModal.value = false;
+  showPaymentSheet.value = false;
+  selectedClient.value = null;
+});
+
 watch(loadMoreTrigger, (element) => {
   if (!observer) return;
   observer.disconnect();
@@ -761,6 +779,13 @@ watch(showHistoryModal, (open) => {
     releaseHistoryScroll = null;
   }
 });
+
+useMobileBack(
+  () => showHistoryModal.value,
+  () => {
+    showHistoryModal.value = false;
+  },
+);
 
 watch(selectedClient, (client) => {
   if (client) return;

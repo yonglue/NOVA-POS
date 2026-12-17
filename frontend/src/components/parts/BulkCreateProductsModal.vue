@@ -454,6 +454,7 @@ import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { apiDownload } from "../../utils/download";
 import { apiFetch, readApiError } from "../../utils/api";
+import { formatPlainNumber } from "../../utils/money";
 import { localize, localizeTemplate } from "../../composables/useI18n";
 import { useNotifications } from "../../composables/useNotifications";
 
@@ -551,9 +552,9 @@ const mapRow = (data = {}) => {
     packaging_unit: pack,
     packaging_qty: String(pack && qty && qty >= 1 ? Math.trunc(qty) : 1),
     iva_pct: String(Math.max(0, Math.min(100, ivaPct))),
-    cost_price: cost.toFixed(2),
+    cost_price: formatPlainNumber(cost, 2),
     margin_pct: margin === null || margin === undefined ? "35" : String(margin),
-    price: (price ?? 0).toFixed(2),
+    price: formatPlainNumber(price ?? 0, 2),
   };
 };
 
@@ -1016,8 +1017,8 @@ const submit = async () => {
       base_unit: row.base_unit || "Unidad",
       packaging_unit: normalizePack(row.packaging_unit),
       packaging_qty: Math.max(1, Math.trunc(parseNum(row.packaging_qty) || 1)),
-      price: (parseNum(row.price) ?? 0).toFixed(2),
-      cost_price: (parseNum(row.cost_price) ?? 0).toFixed(2),
+      price: formatPlainNumber(parseNum(row.price) ?? 0, 2),
+      cost_price: formatPlainNumber(parseNum(row.cost_price) ?? 0, 2),
       tax_rate: String((parseNum(row.iva_pct) ?? 16) / 100),
     }));
     const res = await apiFetch("/api/parts/bulk", {

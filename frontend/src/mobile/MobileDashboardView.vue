@@ -61,7 +61,7 @@
             <p class="truncate text-xs font-bold text-primary">{{ order.clientName }}</p>
             <p class="truncate font-mono text-[10px] text-muted">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
           </div>
-          <p class="shrink-0 font-mono text-sm font-black tabular-nums text-accent">{{ formatMoney(order.totalUsd) }}</p>
+          <p class="shrink-0 font-mono text-sm font-black tabular-nums" :class="order.status === 'REFUNDED' ? 'text-muted line-through' : 'text-accent'">{{ formatMoney(netOrderTotal(order)) }}</p>
         </div>
       </div>
     </section>
@@ -89,6 +89,10 @@ const reportRef = ref(null);
 const { readonly: isReadonly } = useCapabilities();
 // 首页只看最近 3 单，其余进 "Ver todas"
 const visibleRecentOrders = computed(() => recentOrders.value.slice(0, 3));
+const netOrderTotal = (order) => {
+  const refunded = Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
+  return Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - refunded);
+};
 
 const switchTab = (tabName) => {
   window.dispatchEvent(new CustomEvent('switch-mobile-tab', { detail: tabName }));

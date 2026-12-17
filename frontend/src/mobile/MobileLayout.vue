@@ -14,14 +14,18 @@
         ref="scrollContainer"
         data-mobile-scroll
         class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))]"
+        @scroll.passive="handleScroll"
       >
         <!-- 页面容器必须是单根元素；子页面可能含 Teleport 多根节点，因此加一层壳 -->
-        <div v-if="currentView" :key="activeTab" class="min-h-full">
-          <component
-            :is="currentView"
-            ref="currentViewRef"
-            :initialOrderId="targetOrderId"
-          />
+        <div v-if="currentView" class="min-h-full">
+          <KeepAlive :max="6">
+            <component
+              :is="currentView"
+              :key="activeTab"
+              ref="currentViewRef"
+              :initialOrderId="activeTab === 'transactions' ? targetOrderId : null"
+            />
+          </KeepAlive>
         </div>
       </div>
     </main>
@@ -66,7 +70,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import GlobalToast from '../components/ui/GlobalToast.vue';
 import LicenseStatusBar from '../components/LicenseStatusBar.vue';
 import ReadOnlyBanner from '../components/ReadOnlyBanner.vue';
@@ -99,8 +103,16 @@ useTheme();
 
 const scrollContainer = ref(null);
 const currentViewRef = ref(null);
+const tabScrollPositions = new Map();
+let restoringScroll = false;
+let scrollRestoreFrame = null;
 const isKeyboardOpen = ref(false);
 let blurTimer = null;
+
+const handleScroll = () => {
+  if (restoringScroll || !scrollContainer.value) return;
+  tabScrollPositions.set(activeTab.value, scrollContainer.value.scrollTop);
+};
 
 const syncKeyboardState = () => {
   isKeyboardOpen.value = isTextEntryTarget(document.activeElement);
@@ -130,6 +142,7 @@ onUnmounted(() => {
   document.removeEventListener("focusout", handleFocusOut, true);
   viewport?.removeEventListener("resize", syncKeyboardState);
   if (blurTimer) clearTimeout(blurTimer);
+  if (scrollRestoreFrame) cancelAnimationFrame(scrollRestoreFrame);
 });
 
 const refreshCurrentView = async () => {
@@ -209,6 +222,7 @@ const handleNavigateToOrder = (e) => {
 const handleSwitchTab = (e) => {
   if (!e.detail) return;
   if (!allTabs.value.some((tab) => tab.key === e.detail)) return;
+  targetOrderId.value = null;
   activeTab.value = e.detail;
 };
 onMounted(() => {
@@ -298,11 +312,24 @@ const currentView = computed(() => {
   return tab ? VIEW_MAP[tab.componentKey] : null;
 });
 
-watch(activeTab, (tab) => {
+watch(activeTab, (tab, oldTab) => {
+  if (oldTab && oldTab !== tab && allTabs.value.some((t) => t.key === oldTab)) {
+    tabScrollPositions.set(oldTab, scrollContainer.value?.scrollTop || 0);
+  }
   if (tab && !allTabs.value.some((t) => t.key === tab)) {
     activeTab.value = allTabs.value[0]?.key || "home";
     return;
   }
-  if (scrollContainer.value) scrollContainer.value.scrollTop = 0;
+  nextTick(() => {
+    const container = scrollContainer.value;
+    if (!container) return;
+    restoringScroll = true;
+    if (scrollRestoreFrame) cancelAnimationFrame(scrollRestoreFrame);
+    container.scrollTop = tabScrollPositions.get(tab) || 0;
+    scrollRestoreFrame = requestAnimationFrame(() => {
+      restoringScroll = false;
+      scrollRestoreFrame = null;
+    });
+  });
 });
 </script>

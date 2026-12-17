@@ -156,7 +156,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, nextTick, onUnmounted } from "vue";
+import { computed, ref, watch, nextTick, onUnmounted, onDeactivated } from "vue";
 import { X, HandCoins, Loader2 } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, parseMoneyInput } from "../utils/money";
@@ -165,7 +165,7 @@ import { useNotifications } from "../composables/useNotifications";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
-import { lockMobileScroll } from "./ui/overlay";
+import { lockMobileScroll, useMobileBack } from "./ui/overlay";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -392,6 +392,19 @@ watch(
   },
   { immediate: true },
 );
+
+useMobileBack(
+  () => props.open,
+  () => {
+    if (submitting.value) return false;
+    close();
+    return true;
+  },
+);
+
+onDeactivated(() => {
+  if (props.open) emit("close");
+});
 
 onUnmounted(() => {
   contextRequestId += 1;

@@ -111,6 +111,8 @@ import {
 } from "reka-ui";
 import { X } from "lucide-vue-next";
 import AppButton from "./AppButton.vue";
+import { useMobileBack } from "../../mobile/ui/overlay";
+import { isMobileLayout } from "../../utils/layout";
 
 const contentRef = ref(null);
 
@@ -204,6 +206,12 @@ function handleOpenChange(value) {
   }
   requestClose();
 }
+
+// 移动端按系统返回键先关闭当前弹窗，而不是离开页面。
+useMobileBack(
+  () => props.visible && isMobileLayout(),
+  () => requestClose(),
+);
 
 function handleInteractOutside(event) {
   // The date picker is teleported to body, so Reka sees its panel as "outside".

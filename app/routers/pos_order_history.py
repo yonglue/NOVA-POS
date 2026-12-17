@@ -262,11 +262,11 @@ def get_pos_orders_paginated(
         base = base.where(Order.sale_mode == sale_mode)
 
     if status == "PARTIAL":
-        base = base.where(Order.payment_status == "PARTIAL")
+        base = base.where(Order.payment_status == "PARTIAL", Order.status != "REFUNDED")
     elif status == "UNPAID":
-        base = base.where(Order.payment_status != "PAID")
+        base = base.where(Order.payment_status == "UNPAID", Order.status != "REFUNDED")
     elif status == "PAID":
-        base = base.where(Order.payment_status == "PAID")
+        base = base.where(Order.payment_status == "PAID", Order.status != "REFUNDED")
 
     if start_date:
         try:
@@ -309,7 +309,7 @@ def get_pos_orders_paginated(
     now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     today_start = now_ve.replace(hour=0, minute=0, second=0, microsecond=0)
     today_where = [Order.created_at >= today_start]
-    pending_where = [Order.payment_status != "PAID"]
+    pending_where = [Order.payment_status != "PAID", Order.status != "REFUNDED"]
     unpaid_where = [
         Order.created_at >= today_start,
         Order.payment_status != "PAID",
@@ -357,9 +357,22 @@ def get_pos_orders_paginated(
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
-        unpaid_usd = round(
-            max(0.0, float(o.total_usd or 0.0) - float(o.paid_amount_usd or 0.0)), 2
+        refunded_usd = round(
+            sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
         )
+        # 未付金额要扣掉已退款部分；整单全退后不再有任何应收。
+        if o.status == "REFUNDED":
+            unpaid_usd = 0.0
+        else:
+            unpaid_usd = round(
+                max(
+                    0.0,
+                    float(o.total_usd or 0.0)
+                    - float(o.paid_amount_usd or 0.0)
+                    - refunded_usd,
+                ),
+                2,
+            )
         due_date_str = o.due_date.strftime("%Y-%m-%d") if o.due_date else None
         overdue_days = (
             max(0, (today_ve - o.due_date.date()).days)
@@ -395,12 +408,10 @@ def get_pos_orders_paginated(
             "overdue_days": overdue_days,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
-            "refundedAmountUsd": round(
-                sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
-            ),
+            "refundedAmountUsd": refunded_usd,
             "refund_status": (
                 "FULL" if o.status == "REFUNDED"
-                else "PARTIAL" if any(float(item.refunded_amount_usd or 0) > 0 for item in o.items)
+                else "PARTIAL" if refunded_usd > 0
                 else None
             ),
             "time": time_str,

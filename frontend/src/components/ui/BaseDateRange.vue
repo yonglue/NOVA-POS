@@ -243,6 +243,7 @@ import {
   X,
 } from "lucide-vue-next";
 import { localize, useI18n } from "../../composables/useI18n";
+import { useMobileBack } from "../../mobile/ui/overlay";
 
 const props = defineProps({
   startDate: { type: String, default: "" },
@@ -519,6 +520,12 @@ function closePanel() {
   panelOpen.value = false;
   hoverIso.value = "";
 }
+
+// 移动端日历面板打开时，系统返回键先收起日历面板。
+useMobileBack(
+  () => panelOpen.value && isMobile.value,
+  () => closePanel(),
+);
 
 function updatePosition() {
   if (!triggerRef.value || isMobile.value) return;

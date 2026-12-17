@@ -177,7 +177,7 @@
 </template>
 
 <script setup>
-import { computed, ref, defineAsyncComponent, onMounted } from "vue";
+import { computed, ref, defineAsyncComponent, onMounted, onDeactivated } from "vue";
 import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
 import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
@@ -302,4 +302,10 @@ defineExpose({ refresh });
 onMounted(refresh);
 
 const showChangePwd = ref(false);
+
+onDeactivated(() => {
+  showCashLedger.value = false;
+  showLogoutConfirm.value = false;
+  showChangePwd.value = false;
+});
 </script>

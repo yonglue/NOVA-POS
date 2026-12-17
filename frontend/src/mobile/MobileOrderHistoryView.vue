@@ -130,20 +130,29 @@
             <div class="flex justify-between items-start gap-3">
               <div class="flex-1 min-w-0">
                 <h3 class="font-black text-[15px] leading-tight text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
-                <div class="flex items-center gap-2 mt-1 min-w-0">
-                  <MobileBadge :tone="paymentTone(order)">{{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}</MobileBadge>
+                <div class="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
+                  <MobileBadge v-if="isFullRefund(order)" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
+                  <MobileBadge v-else :tone="paymentTone(order)">{{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}</MobileBadge>
+                  <MobileBadge v-if="hasPartialRefund(order)" tone="warning">{{ $tv("Devuelto") }}</MobileBadge>
                   <p class="text-[10px] text-muted font-mono truncate">{{ formatCardTime(order.time) }}</p>
                 </div>
                 <p class="mt-1 truncate text-[10px] text-muted">{{ order.paymentMethod }}</p>
               </div>
               <div class="text-right shrink-0 min-w-0 max-w-[48%]">
-                <template v-if="orderUnpaid(order) > 0">
+                <template v-if="isFullRefund(order)">
+                  <p class="text-[9px] font-bold uppercase tracking-wider text-warning/80">{{ $tv("Devuelto") }}</p>
+                  <p class="font-black text-lg leading-tight font-mono tabular-nums text-warning truncate" :title="formatMoney(refundedAmount(order))">{{ formatMoney(refundedAmount(order)) }}</p>
+                  <p class="mt-0.5 text-[10px] text-muted font-mono truncate line-through">{{ $tv("Total") }} {{ formatMoney(order.totalUsd) }}</p>
+                </template>
+                <template v-else-if="orderUnpaid(order) > 0">
                   <p class="text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ labels.owed }}</p>
                   <p class="font-black text-lg leading-tight font-mono tabular-nums text-danger truncate" :title="formatMoney(orderUnpaid(order))">{{ formatMoney(orderUnpaid(order)) }}</p>
                   <p class="mt-0.5 text-[10px] text-muted font-mono truncate">{{ $tv("Total") }} {{ formatMoney(netOrderTotal(order)) }}</p>
                 </template>
-                <p v-else class="font-bold text-sm font-mono tabular-nums truncate" :title="formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order))" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-secondary'">{{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order)) }}</p>
-                <p v-if="refundedAmount(order) > 0" class="text-[10px] text-warning font-bold mt-0.5 truncate">
+                <template v-else>
+                  <p class="font-bold text-sm font-mono tabular-nums truncate text-secondary" :title="formatMoney(netOrderTotal(order))">{{ formatMoney(netOrderTotal(order)) }}</p>
+                </template>
+                <p v-if="hasPartialRefund(order)" class="text-[10px] text-warning font-bold mt-0.5 truncate">
                   {{ $tv("Devuelto") }}: {{ formatMoney(refundedAmount(order)) }}
                 </p>
               </div>
@@ -236,9 +245,9 @@
                 <div class="flex justify-between gap-2 text-muted"><span class="shrink-0">{{ $tv("Total Bs:") }}</span> <span class="min-w-0 break-all text-right">{{ formatBsAmount(totalBs) }}</span></div>
 
                 <div class="flex justify-between gap-2 font-bold mt-2 text-success"><span class="shrink-0">{{ $tv("Pagado") }}:</span> <span class="min-w-0 break-all text-right">{{ formatMoney(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) }}</span></div>
-                <div class="flex justify-between gap-2 font-bold text-danger" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
+                <div class="flex justify-between gap-2 font-bold text-danger" v-if="orderPendingBalance(selectedOrder) > 0.009">
                   <span class="shrink-0">{{ $tv("Deuda pendiente:") }}</span>
-                  <span class="min-w-0 break-all text-right">{{ formatMoney(Math.max(0, selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) - refundedAmount(selectedOrder))) }}</span>
+                  <span class="min-w-0 break-all text-right">{{ formatMoney(orderPendingBalance(selectedOrder)) }}</span>
                 </div>
               </div>
               <!-- 底部附加信息，填满视觉空白 -->
@@ -275,7 +284,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { ref, computed, onMounted, onUnmounted, onDeactivated, watch, nextTick } from "vue";
 import { FileText, Phone, MessageCircle, Download, FileDown, CalendarDays, ChevronDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
@@ -293,6 +302,7 @@ import MobileBadge from "./ui/MobileBadge.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
+import { useMobileBack } from "./ui/overlay";
 
 const { showToast } = useNotifications();
 const { currentLang } = useI18n();
@@ -300,7 +310,7 @@ const { currentLang } = useI18n();
 const labels = localizeReactive({
   title: "Ventas", todaySales: "Ventas de Hoy", ordersToday: "Ventas hoy", orders: "Pedidos", pending: "por cobrar",
   avgTicket: "Ticket prom.", receivable: "Por cobrar",
-  searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPartial: "Parcial", tabPaid: "Pagados",
+  searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Sin pago", tabPartial: "Parcial", tabPaid: "Pagados",
   period: "Período", presetToday: "Hoy", presetYesterday: "Ayer", preset7Days: "7 días", presetMonth: "Este mes", presetAll: "Todos",
   from: "Desde", to: "Hasta", empty: "No se encontraron ventas", generalClient: "Cliente general",
   owed: "Debe", items: "artículos", detailTitle: "Detalle de la Venta", collectBtn: "Cobrar Pedido",
@@ -344,14 +354,29 @@ const companyLine = computed(() => [company.value.rif ? `RIF: ${company.value.ri
 const contactLine = computed(() => [company.value.phone, company.value.email].filter(Boolean).join(" · "));
 const refundedAmount = (order) =>
   Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
+const isFullRefund = (order) =>
+  order?.status === "REFUNDED" || order?.refund_status === "FULL";
+const hasPartialRefund = (order) =>
+  !isFullRefund(order) &&
+  (order?.refund_status === "PARTIAL" || refundedAmount(order) > 0);
 const netOrderTotal = (order) =>
   Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - refundedAmount(order));
+const orderPendingBalance = (order) => {
+  if (!order || isFullRefund(order)) return 0;
+  return Math.max(
+    0,
+    Number(order.totalUsd || order.total_usd || 0) -
+      Number(order.paid_amount_usd || order.paidAmountUsd || 0) -
+      refundedAmount(order),
+  );
+};
 const orderUnpaid = (order) => {
+  if (isFullRefund(order)) return 0;
   const explicit = order?.unpaid_usd ?? order?.unpaidUsd;
   if (explicit !== undefined && explicit !== null) return Math.max(0, Number(explicit));
   const status = order?.payment_status || order?.paymentStatus;
   if (status === "PAID") return 0;
-  return Math.max(0, Number(order?.totalUsd || 0) - Number(order?.paid_amount_usd || order?.paidAmountUsd || 0) - refundedAmount(order));
+  return orderPendingBalance(order);
 };
 
 const formatCardTime = (value) => {
@@ -460,6 +485,13 @@ const onCustomDateChange = () => {
   showDateRange.value = false;
   fetchOrders(true);
 };
+
+useMobileBack(
+  () => showDateRange.value,
+  () => {
+    showDateRange.value = false;
+  },
+);
 
 const fetchOrders = async (reset = false, silent = false) => {
   let requestId = ordersRequestId;
@@ -647,6 +679,11 @@ onMounted(() => {
 onUnmounted(() => {
   if (ordersObserver) ordersObserver.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
+});
+
+onDeactivated(() => {
+  showDateRange.value = false;
+  selectedOrder.value = null;
 });
 
 
