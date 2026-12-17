@@ -1,13 +1,13 @@
 <template>
   <div 
-    class="min-h-full bg-surface-raised pb-28 relative"
+    class="min-h-full bg-surface-raised relative"
   >
     <!-- 内容包裹层 -->
     <div 
-      class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
+      class="relative z-10 bg-surface-raised flex flex-col min-h-full"
     >
       <!-- 顶部固定区 -->
-      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-6 pb-3 border-b border-line flex flex-col gap-3">
+      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
         <MobilePageHeader :title="labels.inventory" :icon="Package">
           <template #right>
             <MobileIconButton
@@ -88,10 +88,27 @@
           </div>
         </div>
 
-        <MobileEmpty v-else-if="parts.length === 0" :text="labels.noProducts" />
+        <div v-else-if="partError" class="rounded-xl border border-line bg-surface px-4 py-10 text-center">
+          <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
+          <MobileButton variant="secondary" size="sm" class="mt-3" @click="fetchParts(true)">
+            {{ $tv("Reintentar") }}
+          </MobileButton>
+        </div>
+
+        <MobileEmpty v-else-if="parts.length === 0" :text="hasActiveProductFilters ? $tv('No hay productos en este filtro.') : labels.noProducts" />
 
         <template v-else>
-          <div v-for="part in parts" :key="part.id" @click="openDetail(part)" data-testid="part-card" class="relative mb-3 flex cursor-pointer flex-col rounded-xl border border-line bg-surface p-3 shadow-sm transition-all active:scale-[0.98]">
+          <div
+            v-for="part in parts"
+            :key="part.id"
+            role="button"
+            tabindex="0"
+            @click="openDetail(part)"
+            @keydown.enter.prevent="openDetail(part)"
+            @keydown.space.prevent="openDetail(part)"
+            data-testid="part-card"
+            class="relative mb-3 flex cursor-pointer flex-col rounded-xl border border-line bg-surface p-3 shadow-sm transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
 
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 flex-1">
@@ -110,17 +127,17 @@
             </div>
           </div>
           <div class="mt-3 grid grid-cols-3 gap-2 border-t border-line/60 pt-3">
-            <div>
-              <p class="text-[10px] text-muted font-bold uppercase">{{ labels.regular }}</p>
-              <p class="text-sm font-black font-mono text-primary mt-0.5 tabular-nums">{{ formatMoney(part.price) }}</p>
+            <div class="min-w-0">
+              <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.regular }}</p>
+              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</p>
             </div>
-            <div>
-              <p class="text-[10px] text-muted font-bold uppercase">{{ labels.taller }}</p>
-              <p class="text-sm font-black font-mono text-info mt-0.5 tabular-nums" :class="{'opacity-40': !part.taller_price}">{{ formatMoney(part.taller_price || part.price) }}</p>
+            <div class="min-w-0">
+              <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.taller }}</p>
+              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-info" :class="{'opacity-40': !part.taller_price}" :title="formatMoney(part.taller_price || part.price)">{{ formatMoney(part.taller_price || part.price) }}</p>
             </div>
-            <div>
-              <p class="text-[10px] text-muted font-bold uppercase">{{ labels.mayor }}</p>
-              <p class="text-sm font-black font-mono text-success mt-0.5 tabular-nums" :class="{'opacity-40': !part.mayorista_price}">{{ formatMoney(part.mayorista_price || part.price) }}</p>
+            <div class="min-w-0">
+              <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.mayor }}</p>
+              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-success" :class="{'opacity-40': !part.mayorista_price}" :title="formatMoney(part.mayorista_price || part.price)">{{ formatMoney(part.mayorista_price || part.price) }}</p>
             </div>
           </div>
           </div>
@@ -142,9 +159,13 @@
       :open="!!selectedPart"
       :title="labels.detailTitle"
       body-class="p-4 space-y-4"
-      @close="selectedPart = null"
+      @close="closeDetail"
     >
-      <div class="flex w-full aspect-[16/9] max-h-48 bg-surface-muted rounded-xl border border-line items-center justify-center overflow-hidden cursor-pointer active:opacity-90" @click="showImageZoom = true">
+      <div
+        class="flex w-full aspect-[16/9] max-h-48 bg-surface-muted rounded-xl border border-line items-center justify-center overflow-hidden"
+        :class="firstImage ? 'cursor-pointer active:opacity-90' : ''"
+        @click="firstImage && (showImageZoom = true)"
+      >
         <img v-if="firstImage" :src="firstImage" :alt="labels.productImage" class="w-full h-full object-contain" />
         <Package v-else :size="48" class="text-muted" />
       </div>
@@ -166,7 +187,7 @@
           <div class="flex items-center justify-between">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.salePrice }}</p>
           </div>
-          <p class="mt-1 font-mono text-xl font-black tabular-nums text-success">{{ formatMoney(selectedPart.price) }}</p>
+          <p class="mt-1 truncate font-mono text-xl font-black tabular-nums text-success" :title="formatMoney(selectedPart.price)">{{ formatMoney(selectedPart.price) }}</p>
         </div>
       </div>
       <div class="bg-surface rounded-xl border border-line overflow-hidden">
@@ -174,24 +195,24 @@
           <MobileSectionTitle :title="labels.specialPrices" />
         </div>
         <div class="divide-y divide-line">
-          <div class="p-3 flex justify-between text-xs">
-            <span class="font-bold text-primary">{{ labels.mayor }}</span>
-            <span class="text-right">
-              <span class="font-mono font-bold tabular-nums" :class="selectedPart.mayorista_price > 0 ? 'text-success' : 'text-muted'">{{ formatMoney(selectedPart.mayorista_price || selectedPart.price) }}</span>
+          <div class="p-3 flex justify-between gap-2 text-xs">
+            <span class="shrink-0 font-bold text-primary">{{ labels.mayor }}</span>
+            <span class="min-w-0 text-right">
+              <span class="block truncate font-mono font-bold tabular-nums" :title="formatMoney(selectedPart.mayorista_price || selectedPart.price)" :class="selectedPart.mayorista_price > 0 ? 'text-success' : 'text-muted'">{{ formatMoney(selectedPart.mayorista_price || selectedPart.price) }}</span>
               <span v-if="!selectedPart.mayorista_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
             </span>
           </div>
-          <div class="p-3 flex justify-between text-xs">
-            <span class="font-bold text-primary">{{ labels.taller }}</span>
-            <span class="text-right">
-              <span class="font-mono font-bold tabular-nums" :class="selectedPart.taller_price > 0 ? 'text-info' : 'text-muted'">{{ formatMoney(selectedPart.taller_price || selectedPart.price) }}</span>
+          <div class="p-3 flex justify-between gap-2 text-xs">
+            <span class="shrink-0 font-bold text-primary">{{ labels.taller }}</span>
+            <span class="min-w-0 text-right">
+              <span class="block truncate font-mono font-bold tabular-nums" :title="formatMoney(selectedPart.taller_price || selectedPart.price)" :class="selectedPart.taller_price > 0 ? 'text-info' : 'text-muted'">{{ formatMoney(selectedPart.taller_price || selectedPart.price) }}</span>
               <span v-if="!selectedPart.taller_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
             </span>
           </div>
-          <div class="p-3 flex justify-between text-xs">
-            <span class="font-bold text-primary">{{ labels.mayor3 }}</span>
-            <span class="text-right">
-              <span class="font-mono font-bold tabular-nums" :class="selectedPart.mayor3_price > 0 ? 'text-warning' : 'text-muted'">{{ formatMoney(selectedPart.mayor3_price || selectedPart.price) }}</span>
+          <div class="p-3 flex justify-between gap-2 text-xs">
+            <span class="shrink-0 font-bold text-primary">{{ labels.mayor3 }}</span>
+            <span class="min-w-0 text-right">
+              <span class="block truncate font-mono font-bold tabular-nums" :title="formatMoney(selectedPart.mayor3_price || selectedPart.price)" :class="selectedPart.mayor3_price > 0 ? 'text-warning' : 'text-muted'">{{ formatMoney(selectedPart.mayor3_price || selectedPart.price) }}</span>
               <span v-if="!selectedPart.mayor3_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
             </span>
           </div>
@@ -203,7 +224,7 @@
     <Teleport to="body">
       <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
         <img :src="firstImage" :alt="labels.productImage" class="max-w-full max-h-full object-contain rounded-lg" />
-        <button type="button" :aria-label="$tv('Cerrar')" class="absolute top-10 right-5 p-3 text-white bg-white/10 rounded-full active:scale-90"><XCircle :size="24" /></button>
+        <button type="button" :aria-label="$tv('Cerrar')" @click.stop="showImageZoom = false" class="absolute top-[calc(1.5rem+env(safe-area-inset-top))] right-5 p-3 text-white bg-white/10 rounded-full active:scale-90"><XCircle :size="24" /></button>
       </div>
     </Teleport>
   </div>
@@ -212,7 +233,7 @@
 <script setup>
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
-import { localizeReactive, localize } from "../composables/useI18n";
+import { localizeReactive, localize, useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Package, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
 import { apiFetch, apiUrl } from "../utils/api";
@@ -228,6 +249,7 @@ import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
+import MobileButton from "./ui/MobileButton.vue";
 
 const labels = localizeReactive({
   inventory: "Inventario", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
@@ -253,6 +275,7 @@ const labels = localizeReactive({
 
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
+const { currentLang } = useI18n();
 
 // ====== 分页与 UI 状态 ======
 const parts = ref([]);
@@ -260,10 +283,15 @@ const partPage = ref(1);
 const partHasMore = ref(true);
 const partIsLoading = ref(true);
 const partIsLoadingMore = ref(false);
+const partError = ref(false);
+let partsRequestId = 0;
 const partStats = ref({ total_skus: 0, total_value: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
 const stockFilter = ref("all");
 const isDownloadingLowStock = ref(false);
+const hasActiveProductFilters = computed(
+  () => Boolean(searchQuery.value.trim()) || stockFilter.value !== "all",
+);
 
 const selectedPart = ref(null);
 const showImageZoom = ref(false);
@@ -280,13 +308,17 @@ const getStockClass = (stock) => Number(stock) <= 0 ? "text-danger" : Number(sto
 
 // ====== 分页加载 ======
 const fetchParts = async (reset = false, silent = false) => {
+  let requestId = partsRequestId;
   if (reset) {
+    requestId = ++partsRequestId;
     partPage.value = 1;
     partHasMore.value = true;
+    partError.value = false;
+    partIsLoadingMore.value = false;
     parts.value = [];
     if (!silent) partIsLoading.value = true;
   } else {
-    if (!partHasMore.value || partIsLoadingMore.value) return;
+    if (!partHasMore.value || partIsLoadingMore.value || partIsLoading.value) return;
     partIsLoadingMore.value = true;
   }
   try {
@@ -295,21 +327,33 @@ const fetchParts = async (reset = false, silent = false) => {
     if (stockFilter.value === "low") params.set("low_stock", "true");
     if (stockFilter.value === "out") params.set("out_of_stock", "true");
 
-    const res = await apiFetch(`/api/products/paginated?${params.toString()}`);
-    if (res.ok) {
-      const data = await res.json();
-      parts.value = reset ? data.items : [...parts.value, ...data.items];
-            partStats.value = data.stats || partStats.value;
-      if (parts.value.length >= data.total) {
-        partHasMore.value = false;
-      } else {
-        partHasMore.value = true;
-        partPage.value++;
-      }
+    const res = await apiFetch(`/api/products/paginated?${params.toString()}`, { silent: true });
+    if (!res.ok) throw new Error("products_load_failed");
+    const data = await res.json();
+    if (requestId !== partsRequestId) return;
+    const items = Array.isArray(data.items) ? data.items : [];
+    parts.value = reset ? items : [...parts.value, ...items];
+    partStats.value = data.stats || partStats.value;
+    if (parts.value.length >= Number(data.total || 0)) {
+      partHasMore.value = false;
+    } else {
+      partHasMore.value = true;
+      partPage.value++;
+    }
+    partError.value = false;
+  } catch (error) {
+    if (requestId !== partsRequestId) return;
+    console.error(error);
+    if (reset) {
+      partError.value = true;
+    } else {
+      showToast(localize("No se pudieron cargar los datos."), "error");
     }
   } finally {
-    partIsLoading.value = false;
-    partIsLoadingMore.value = false;
+    if (requestId === partsRequestId) {
+      partIsLoading.value = false;
+      partIsLoadingMore.value = false;
+    }
   }
 };
 
@@ -327,6 +371,9 @@ const downloadLowStock = async () => {
       "TOS_LowStock.xlsx",
     );
     if (ok) showToast(localize("Lista descargada"), "success");
+  } catch (error) {
+    console.error(error);
+    showToast(localize("Error de descarga"), "error");
   } finally {
     isDownloadingLowStock.value = false;
   }
@@ -348,7 +395,17 @@ const setStockFilter = (key) => {
 watch(stockFilter, () => fetchParts(true));
 
 // ====== 详情 ======
-const openDetail = (part) => { selectedPart.value = part; };
+const openDetail = (part) => {
+  showImageZoom.value = false;
+  selectedPart.value = part;
+};
+const closeDetail = () => {
+  showImageZoom.value = false;
+  selectedPart.value = null;
+};
+watch(selectedPart, () => {
+  showImageZoom.value = false;
+});
 
 const parseImages = (value) => {
   if (!value) return [];

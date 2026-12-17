@@ -3,7 +3,7 @@
     <Transition name="global-toast">
       <div 
         v-if="visible" 
-        class="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-[999999] text-white text-sm font-bold shadow-lg flex transition-colors max-w-[92vw] md:max-w-[420px] md:top-6 md:left-auto md:right-6 md:translate-x-0"
+        class="pointer-events-none fixed top-[calc(16px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[999999] text-white text-sm font-bold shadow-lg flex transition-colors max-w-[92vw] md:max-w-[420px] md:top-6 md:left-auto md:right-6 md:translate-x-0"
         :class="[
           isError ? 'bg-danger' : 'bg-success',
           isLong ? 'items-start gap-2.5 rounded-xl px-4 py-3 text-left' : 'items-center gap-2 rounded-full px-6 py-2.5',

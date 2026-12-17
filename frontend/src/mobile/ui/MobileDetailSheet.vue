@@ -2,14 +2,24 @@
   <Teleport to="body">
     <div
       v-if="open"
-      class="fixed inset-0 z-[100] flex flex-col bg-surface-raised"
+      ref="sheetEl"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="title"
+      tabindex="-1"
+      class="fixed inset-0 z-[100] flex touch-pan-y flex-col bg-surface-raised outline-none"
       :style="{
         transform: `translateX(${swipeX}px)`,
         transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
         boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0, 0, 0, 0.1)' : 'none',
       }"
+      @touchstart.passive="onTouchStart"
+      @touchmove="onTouchMove"
+      @touchend.passive="onTouchEnd"
+      @touchcancel.passive="onTouchEnd"
+      @keydown.esc.stop.prevent="$emit('close')"
     >
-      <header class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 py-3">
+      <header class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
         <MobileIconButton :aria-label="$tv('Volver')" @click="$emit('close')">
           <ArrowLeft :size="20" />
         </MobileIconButton>
@@ -19,7 +29,11 @@
         </div>
       </header>
 
-      <div class="flex flex-1 flex-col overflow-y-auto bg-surface-raised" :class="bodyClass">
+      <div
+        class="flex flex-1 flex-col overflow-y-auto overscroll-contain bg-surface-raised"
+        :class="bodyClass"
+        :style="!$slots.footer ? { paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' } : null"
+      >
         <slot />
       </div>
 
@@ -34,9 +48,10 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from "vue";
+import { ref, watch, nextTick, onUnmounted } from "vue";
 import { ArrowLeft } from "lucide-vue-next";
 import MobileIconButton from "./MobileIconButton.vue";
+import { lockMobileScroll } from "./overlay";
 
 // 移动端全屏详情壳：统一返回头、右滑返回手势、头部操作插槽和固定底栏
 const props = defineProps({
@@ -46,13 +61,15 @@ const props = defineProps({
 });
 const emit = defineEmits(["close"]);
 
+const sheetEl = ref(null);
 const swipeX = ref(0);
 const isSwiping = ref(false);
 let startX = 0;
 let startY = 0;
+let releaseScrollLock = null;
 
 const onTouchStart = (event) => {
-  if (!props.open) return;
+  if (!props.open || event.touches.length !== 1) return;
   startX = event.touches[0].clientX;
   startY = event.touches[0].clientY;
   isSwiping.value = true;
@@ -87,19 +104,22 @@ watch(
     if (open) {
       swipeX.value = 0;
       isSwiping.value = false;
+      if (!releaseScrollLock) releaseScrollLock = lockMobileScroll();
+      nextTick(() => sheetEl.value?.focus({ preventScroll: true }));
+    } else {
+      if (releaseScrollLock) {
+        releaseScrollLock();
+        releaseScrollLock = null;
+      }
     }
   },
+  { immediate: true },
 );
 
-onMounted(() => {
-  window.addEventListener("touchstart", onTouchStart, { passive: true });
-  window.addEventListener("touchmove", onTouchMove, { passive: false });
-  window.addEventListener("touchend", onTouchEnd, { passive: true });
-});
-
 onUnmounted(() => {
-  window.removeEventListener("touchstart", onTouchStart);
-  window.removeEventListener("touchmove", onTouchMove);
-  window.removeEventListener("touchend", onTouchEnd);
+  if (releaseScrollLock) {
+    releaseScrollLock();
+    releaseScrollLock = null;
+  }
 });
 </script>

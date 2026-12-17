@@ -1,9 +1,10 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-6">
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-6 backdrop-blur-xl">
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
       <MobilePageHeader :title="$tv('Inicio')" :icon="Home" :subtitle="storeName">
         <template #right>
           <button
+            v-if="!isReadonly"
             type="button"
             @click="switchTab('mine')"
             :aria-label="$tv('Mi Perfil')"
@@ -39,16 +40,26 @@
           <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
           <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
         </div>
+        <div v-else-if="ordersError" class="px-3 py-6 text-center">
+          <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
+          <MobileButton variant="ghost" size="sm" class="mt-1" @click="loadRecentOrders()">
+            {{ $tv("Reintentar") }}
+          </MobileButton>
+        </div>
         <MobileEmpty v-else-if="recentOrders.length === 0" :text="$tv('Sin pedidos')" class="!py-8" />
         <div
           v-for="order in visibleRecentOrders"
           :key="order.orderId"
-          @click="switchTab('transactions')"
-          class="flex items-center justify-between border-b border-line/50 p-3 last:border-0 active:bg-surface-muted cursor-pointer"
+          role="button"
+          tabindex="0"
+          @click="openOrder(order)"
+          @keydown.enter.prevent="openOrder(order)"
+          @keydown.space.prevent="openOrder(order)"
+          class="flex items-center justify-between gap-2 border-b border-line/50 p-3 last:border-0 active:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:bg-surface-muted"
         >
-          <div class="min-w-0">
-            <p class="max-w-[180px] truncate text-xs font-bold text-primary">{{ order.clientName }}</p>
-            <p class="font-mono text-[10px] text-muted">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-xs font-bold text-primary">{{ order.clientName }}</p>
+            <p class="truncate font-mono text-[10px] text-muted">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
           </div>
           <p class="shrink-0 font-mono text-sm font-black tabular-nums text-accent">{{ formatMoney(order.totalUsd) }}</p>
         </div>
@@ -62,6 +73,7 @@ import { computed, ref, onMounted } from "vue";
 import { ChevronRight, Home } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney } from "../utils/money";
+import { useCapabilities } from "../composables/useCapabilities";
 import MobileReportsView from "./MobileReportsView.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
@@ -72,7 +84,9 @@ const storeName = ref("");
 const userInitial = ref("A");
 const recentOrders = ref([]);
 const ordersLoading = ref(true);
+const ordersError = ref(false);
 const reportRef = ref(null);
+const { readonly: isReadonly } = useCapabilities();
 // 首页只看最近 3 单，其余进 "Ver todas"
 const visibleRecentOrders = computed(() => recentOrders.value.slice(0, 3));
 
@@ -80,15 +94,25 @@ const switchTab = (tabName) => {
   window.dispatchEvent(new CustomEvent('switch-mobile-tab', { detail: tabName }));
 };
 
+const openOrder = (order) => {
+  if (!order?.orderId) return;
+  window.dispatchEvent(new CustomEvent("navigate-to-order", { detail: order.orderId }));
+};
+
 const loadRecentOrders = async (silent = false) => {
-  if (!silent) ordersLoading.value = true;
+  if (!silent) {
+    ordersLoading.value = true;
+    ordersError.value = false;
+  }
   try {
-    const res = await apiFetch("/api/pos/orders/paginated?page=1&page_size=20");
+    const res = await apiFetch("/api/pos/orders/paginated?page=1&page_size=20", { silent: true });
     if (!res.ok) throw new Error("orders_load_failed");
     const data = await res.json();
     recentOrders.value = Array.isArray(data) ? data : (data.items || []);
+    ordersError.value = false;
   } catch (error) {
     console.error(error);
+    if (!silent) ordersError.value = true;
   } finally {
     ordersLoading.value = false;
   }
@@ -106,7 +130,7 @@ const loadHeader = async () => {
 };
 
 const refresh = async () => {
-  await Promise.allSettled([reportRef.value?.refresh(), loadRecentOrders(true)]);
+  await Promise.allSettled([reportRef.value?.refresh(), loadRecentOrders(true), loadHeader()]);
 };
 defineExpose({ refresh });
 

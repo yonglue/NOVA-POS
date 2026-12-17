@@ -23,6 +23,13 @@
       </div>
     </div>
 
+    <div v-else-if="loadError" class="px-4 py-10 text-center">
+      <p class="text-xs font-semibold text-danger">{{ loadError }}</p>
+      <MobileButton variant="secondary" size="sm" class="mt-3" @click="loadReport">
+        {{ $tv("Reintentar") }}
+      </MobileButton>
+    </div>
+
     <template v-else>
       <section class="px-4 pt-4">
         <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero p-3 shadow-lg">
@@ -30,9 +37,9 @@
           <div v-if="summary.bcv_rate" class="absolute right-3 top-3 z-10 rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/75 backdrop-blur">
             BCV <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(summary.bcv_rate) }}</span>
           </div>
-          <div class="relative">
-            <p class="text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.netSales }}</p>
-            <p class="mt-1 font-mono text-[32px] font-black leading-none tracking-tight tabular-nums text-white" :title="formatMoney(summary.revenue_net)">
+          <div class="relative pr-20">
+            <p class="truncate text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.netSales }}</p>
+            <p class="mt-1 truncate font-mono text-[32px] font-black leading-none tracking-tight tabular-nums text-white" :title="formatMoney(summary.revenue_net)">
               {{ compactMoney(summary.revenue_net) }}
             </p>
             <div class="mt-3 grid gap-2 border-t border-white/10 pt-2" :class="canViewFinancial ? 'grid-cols-3' : 'grid-cols-2'">
@@ -151,8 +158,6 @@
           </div>
         </div>
       </section>
-
-      <p v-if="loadError" class="px-4 pt-4 text-center text-[11px] text-danger">{{ loadError }}</p>
     </template>
   </div>
 </template>
@@ -163,7 +168,7 @@ import { AlertTriangle } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";
-import { localizeReactive, useI18n } from "../composables/useI18n";
+import { localize, localizeReactive, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileChip from "./ui/MobileChip.vue";
@@ -221,6 +226,23 @@ const activePreset = ref("today");
 const startDate = ref("");
 const endDate = ref("");
 const showAllTop = ref(false);
+let reportRequestId = 0;
+
+const localeMap = { es: "es-VE", zh: "zh-CN", en: "en-US" };
+const formatRangeDate = (iso) => {
+  if (!iso) return "";
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return iso;
+  try {
+    return new Date(year, month - 1, day).toLocaleDateString(localeMap[currentLang.value] || "es-VE", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return iso;
+  }
+};
 
 const compactMoney = (value) => formatCompactMoney(value);
 const netProfitTone = computed(() =>
@@ -254,11 +276,13 @@ const presets = computed(() => [
 ]);
 
 const rangeLabel = computed(() =>
-  startDate.value && endDate.value ? `${startDate.value} → ${endDate.value}` : "",
+  startDate.value && endDate.value
+    ? `${formatRangeDate(startDate.value)} → ${formatRangeDate(endDate.value)}`
+    : "",
 );
 
 const loadFallback = async () => {
-  const res = await apiFetch("/api/dashboard/stats");
+  const res = await apiFetch("/api/dashboard/stats", { silent: true });
   if (!res.ok) throw new Error("dashboard_load_failed");
   const raw = await res.json();
   summary.value = {
@@ -272,6 +296,7 @@ const loadFallback = async () => {
 };
 
 const loadReport = async () => {
+  const requestId = ++reportRequestId;
   isLoading.value = true;
   loadError.value = "";
   try {
@@ -284,17 +309,19 @@ const loadReport = async () => {
       end_date: endDate.value,
       lang: currentLang.value || "es",
     });
-    const res = await apiFetch(`/api/reports/center/summary?${params.toString()}`);
+    const res = await apiFetch(`/api/reports/center/summary?${params.toString()}`, { silent: true });
     if (!res.ok) throw new Error("report_load_failed");
     const data = await res.json();
+    if (requestId !== reportRequestId) return;
     summary.value = data.summary || {};
     topProducts.value = Array.isArray(data.top_products) ? data.top_products : [];
   } catch (error) {
-    loadError.value = labels.loadFailed;
+    if (requestId !== reportRequestId) return;
+    loadError.value = localize("No se pudo cargar el resumen.");
     summary.value = {};
     topProducts.value = [];
   } finally {
-    isLoading.value = false;
+    if (requestId === reportRequestId) isLoading.value = false;
   }
 };
 

@@ -1,13 +1,23 @@
 <template>
   <Teleport to="body">
     <Transition name="pay-sheet">
-      <div v-if="open" class="fixed inset-0 z-[10050] flex flex-col justify-end bg-black/50" @click.self="close">
+      <div
+        v-if="open"
+        ref="sheetEl"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="labels.title"
+        tabindex="-1"
+        class="fixed inset-0 z-[10050] flex flex-col justify-end bg-black/50 outline-none"
+        @click.self="close"
+        @keydown.esc.stop.prevent="close"
+      >
         <div class="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl">
           <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
             <div class="min-w-0">
-              <h2 class="text-base font-bold text-primary">{{ labels.title }}</h2>
+              <h2 class="truncate text-base font-bold text-primary">{{ labels.title }}</h2>
               <p class="mt-0.5 truncate text-xs font-semibold text-secondary">{{ client?.name }}</p>
-              <p class="mt-1 text-[10px] text-muted">
+              <p class="mt-1 truncate text-[10px] text-muted">
                 {{ labels.debt }}:
                 <span class="font-mono font-black tabular-nums text-danger">{{ formatMoney(client?.debt || 0) }}</span>
               </p>
@@ -17,16 +27,24 @@
             </MobileIconButton>
           </header>
 
-          <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          <div class="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
+            <div
+              v-if="contextError"
+              class="flex items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-bold text-danger"
+            >
+              <span class="min-w-0">{{ contextError }}</span>
+              <button type="button" class="shrink-0 underline" @click="loadContext">{{ $tv("Reintentar") }}</button>
+            </div>
             <div class="rounded-xl border border-line bg-surface-raised p-3">
-              <label class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.amount }}</label>
+              <label for="mobile-payment-amount" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.amount }}</label>
               <div class="mt-1.5 flex items-center gap-2">
                 <input
-                  v-model.number="form.amount"
-                  type="number"
+                  id="mobile-payment-amount"
+                  v-model="form.amount"
+                  type="text"
                   inputmode="decimal"
-                  min="0"
-                  step="0.01"
+                  autocomplete="off"
+                  enterkeyhint="done"
                   class="min-w-0 flex-1 bg-transparent font-mono text-2xl font-black tabular-nums text-primary outline-none"
                   placeholder="0,00"
                   @focus="$event.target.select()"
@@ -38,7 +56,7 @@
                   @update:model-value="setCurrency"
                 />
               </div>
-              <p v-if="form.currency === 'BS'" class="mt-2 font-mono text-[11px] font-semibold tabular-nums text-accent">
+              <p v-if="form.currency === 'BS'" class="mt-2 truncate font-mono text-[11px] font-semibold tabular-nums text-accent">
                 ≈ {{ formatMoney(amountUsd) }} USD
               </p>
             </div>
@@ -52,7 +70,7 @@
                   type="button"
                   :aria-pressed="form.payment_method === method.value"
                   @click="form.payment_method = method.value"
-                  class="rounded-xl border px-3 py-2.5 text-left transition-colors active:scale-[0.98]"
+                  class="min-h-11 rounded-xl border px-3 py-2.5 text-left transition-colors active:scale-[0.98]"
                   :class="form.payment_method === method.value
                     ? 'border-accent bg-accent/10 text-accent'
                     : 'border-line bg-surface text-secondary'"
@@ -64,13 +82,14 @@
             </div>
 
             <div v-if="form.currency === 'BS'" class="rounded-xl border border-line bg-surface p-3">
-              <label class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.rate }}</label>
+              <label for="mobile-payment-rate" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.rate }}</label>
               <input
-                v-model.number="form.bcv_rate"
-                type="number"
+                id="mobile-payment-rate"
+                v-model="form.bcv_rate"
+                type="text"
                 inputmode="decimal"
-                min="0"
-                step="0.0001"
+                autocomplete="off"
+                enterkeyhint="done"
                 class="mt-1 h-11 w-full bg-transparent font-mono text-lg font-bold tabular-nums text-primary outline-none"
                 placeholder="0,00"
               />
@@ -137,15 +156,16 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, nextTick, onUnmounted } from "vue";
 import { X, HandCoins, Loader2 } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
-import { formatMoney } from "../utils/money";
-import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
+import { formatMoney, parseMoneyInput } from "../utils/money";
+import { localize, localizeReactive } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
+import { lockMobileScroll } from "./ui/overlay";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -191,18 +211,22 @@ const BS_METHODS = [
 ];
 
 const { showToast } = useNotifications();
+const sheetEl = ref(null);
 const submitting = ref(false);
 const errorMessage = ref("");
+const contextError = ref("");
 const openOrders = ref([]);
 const rateDefault = ref(0);
 const form = ref(emptyForm());
+let contextRequestId = 0;
+let releaseScrollLock = null;
 
 function emptyForm() {
   return {
-    amount: null,
+    amount: "",
     currency: "USD",
     payment_method: "EFECTIVO_USD",
-    bcv_rate: null,
+    bcv_rate: "",
     reference_no: "",
     notes: "",
     target_order_id: null,
@@ -216,22 +240,28 @@ const methods = computed(() =>
     hint: localize(method.hint),
   }))
 );
+const parsedAmount = computed(() => parseMoneyInput(form.value.amount));
+const parsedRate = computed(() => parseMoneyInput(form.value.bcv_rate));
 const amountUsd = computed(() => {
-  const amount = Number(form.value.amount || 0);
+  const amount = parsedAmount.value;
   if (!amount) return 0;
   if (form.value.currency === "USD") return amount;
-  const rate = Number(form.value.bcv_rate || 0);
+  const rate = parsedRate.value;
   return rate > 0 ? amount / rate : 0;
 });
 const selectedOrder = computed(
   () => openOrders.value.find((o) => o.id === form.value.target_order_id) || null
 );
 
+function formatRateInput(rate) {
+  return String(rate ?? "").replace(".", ",");
+}
+
 function setCurrency(currency) {
   form.value.currency = currency;
   form.value.payment_method = currency === "BS" ? "EFECTIVO_BS" : "EFECTIVO_USD";
-  if (currency === "BS" && !Number(form.value.bcv_rate || 0) && rateDefault.value > 0) {
-    form.value.bcv_rate = rateDefault.value;
+  if (currency === "BS" && !parsedRate.value && rateDefault.value > 0) {
+    form.value.bcv_rate = formatRateInput(rateDefault.value);
   }
 }
 
@@ -248,36 +278,45 @@ function newRequestId() {
 }
 
 async function loadContext() {
+  const requestId = ++contextRequestId;
   openOrders.value = [];
   rateDefault.value = 0;
+  contextError.value = "";
   if (!props.client?.id) return;
   const tasks = [
     (async () => {
-      const res = await apiFetch(`/api/clients/${props.client.id}/open-orders`);
-      if (res.ok) openOrders.value = (await res.json()).orders || [];
+      const res = await apiFetch(`/api/clients/${props.client.id}/open-orders`, { silent: true });
+      if (!res.ok) throw new Error("open-orders");
+      return (await res.json()).orders || [];
     })(),
     (async () => {
-      const res = await apiFetch("/api/settings/bcv-rate");
-      if (res.ok) {
-        const data = await res.json();
-        rateDefault.value = Number(data.rate || 0);
-      }
+      const res = await apiFetch("/api/settings/bcv-rate", { silent: true });
+      if (!res.ok) throw new Error("bcv-rate");
+      const data = await res.json();
+      return Number(data.rate || 0);
     })(),
   ];
-  await Promise.allSettled(tasks);
-  if (form.value.currency === "BS" && !Number(form.value.bcv_rate || 0) && rateDefault.value > 0) {
-    form.value.bcv_rate = rateDefault.value;
+  const [ordersResult, rateResult] = await Promise.allSettled(tasks);
+  if (requestId !== contextRequestId) return;
+  if (ordersResult.status === "fulfilled") openOrders.value = ordersResult.value;
+  if (rateResult.status === "fulfilled") rateDefault.value = rateResult.value;
+  if (ordersResult.status === "rejected" || rateResult.status === "rejected") {
+    contextError.value = localize("No se pudieron cargar los datos.");
+  }
+  if (form.value.currency === "BS" && !parsedRate.value && rateDefault.value > 0) {
+    form.value.bcv_rate = formatRateInput(rateDefault.value);
   }
 }
 
 async function submit() {
   errorMessage.value = "";
-  const amount = Number(form.value.amount || 0);
+  const amount = parsedAmount.value;
   if (amount <= 0) {
     errorMessage.value = localize("Indique un monto mayor a cero.");
     return;
   }
-  if (form.value.currency === "BS" && Number(form.value.bcv_rate || 0) <= 0) {
+  const rate = parsedRate.value;
+  if (form.value.currency === "BS" && rate <= 0) {
     errorMessage.value = localize("Indique la tasa aplicada para el pago en bolívares.");
     return;
   }
@@ -301,7 +340,7 @@ async function submit() {
         amount,
         currency: form.value.currency,
         payment_method: form.value.payment_method,
-        bcv_rate: form.value.currency === "BS" ? Number(form.value.bcv_rate) : null,
+        bcv_rate: form.value.currency === "BS" ? rate : null,
         reference_no: form.value.reference_no.trim(),
         notes: form.value.notes.trim(),
         target_order_id: form.value.target_order_id || null,
@@ -322,7 +361,8 @@ async function submit() {
     form.value = emptyForm();
     emit("close");
   } catch (error) {
-    errorMessage.value = error?.message || localize("No se pudo registrar el cobro.");
+    console.error(error);
+    errorMessage.value = localize("No se pudo registrar el cobro.");
   } finally {
     submitting.value = false;
   }
@@ -331,12 +371,35 @@ async function submit() {
 watch(
   () => props.open,
   (open) => {
-    if (!open) return;
+    if (!open) {
+      contextRequestId += 1;
+      const root = sheetEl.value;
+      if (root && root.contains(document.activeElement)) {
+        document.activeElement.blur?.();
+      }
+      if (releaseScrollLock) {
+        releaseScrollLock();
+        releaseScrollLock = null;
+      }
+      return;
+    }
     errorMessage.value = "";
+    contextError.value = "";
     form.value = emptyForm();
+    if (!releaseScrollLock) releaseScrollLock = lockMobileScroll();
+    nextTick(() => sheetEl.value?.focus({ preventScroll: true }));
     loadContext();
-  }
+  },
+  { immediate: true },
 );
+
+onUnmounted(() => {
+  contextRequestId += 1;
+  if (releaseScrollLock) {
+    releaseScrollLock();
+    releaseScrollLock = null;
+  }
+});
 </script>
 
 <style scoped>

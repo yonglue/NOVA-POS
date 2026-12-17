@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-8">
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-6 backdrop-blur-xl">
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
       <MobilePageHeader :title="labels.title" :icon="Settings">
         <template #leading>
           <MobileIconButton :aria-label="$tv('Volver')" @click="backHome">
@@ -46,13 +46,17 @@
               :aria-label="labels.darkMode"
               @click="setTheme(isDark ? 'light' : 'dark')"
               data-testid="mobile-theme-toggle"
-              class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none"
-              :class="isDark ? 'bg-accent' : 'bg-surface-muted'"
+              class="relative -m-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <span
-                class="inline-block h-5 w-5 transform rounded-full bg-surface shadow-sm transition-transform duration-200"
-                :class="isDark ? 'translate-x-[22px]' : 'translate-x-[2px]'"
-              />
+                class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200"
+                :class="isDark ? 'bg-accent' : 'bg-surface-muted'"
+              >
+                <span
+                  class="inline-block h-5 w-5 transform rounded-full bg-surface shadow-sm transition-transform duration-200"
+                  :class="isDark ? 'translate-x-[22px]' : 'translate-x-[2px]'"
+                />
+              </span>
             </button>
           </div>
 
@@ -92,7 +96,7 @@
       <section v-if="canPay">
         <MobileSectionTitle :title="labels.myCash" class="mb-2">
           <template #right>
-            <MobileButton variant="ghost" size="sm" class="-mr-2" @click="showCashLedger = true">
+            <MobileButton variant="ghost" size="sm" class="-mr-2" @click="openCashLedger">
               {{ labels.viewDetail }}
             </MobileButton>
           </template>
@@ -114,7 +118,7 @@
 
       <!-- 退出登录 -->
       <div class="pt-1">
-        <MobileButton variant="danger" block @click="handleLogout">
+        <MobileButton variant="danger" block @click="showLogoutConfirm = true">
           <LogOut :size="18" />
           {{ labels.logout }}
         </MobileButton>
@@ -129,6 +133,17 @@
 
     <!-- 修改密码弹窗 -->
     <ChangePasswordModal v-model="showChangePwd" />
+
+    <ConfirmDialog
+      :visible="showLogoutConfirm"
+      title="¿Cerrar sesión?"
+      message="Se cerrará la sesión en este dispositivo."
+      cancel-text="Cancelar"
+      confirm-text="Cerrar Sesión"
+      is-danger
+      @cancel="showLogoutConfirm = false"
+      @confirm="confirmLogout"
+    />
 
     <!-- 我的现金收款明细 -->
     <MobileDetailSheet
@@ -177,6 +192,7 @@ import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
 
 // 视图级文案：localizeReactive 按当前语言翻译，未收录的 key 回退原文
@@ -233,6 +249,7 @@ const { serverVersion, buildDate, check } = useAppVersion();
 
 const canPay = ref(false);
 const showCashLedger = ref(false);
+const showLogoutConfirm = ref(false);
 const cashLoading = ref(false);
 const cashLedger = ref({ usd_total: 0, bs_total: 0, entries: [] });
 
@@ -263,6 +280,16 @@ const loadCashLedger = async () => {
   } finally {
     cashLoading.value = false;
   }
+};
+
+const openCashLedger = () => {
+  showCashLedger.value = true;
+  loadCashLedger();
+};
+
+const confirmLogout = async () => {
+  showLogoutConfirm.value = false;
+  await handleLogout();
 };
 
 const refresh = async () => {
