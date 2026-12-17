@@ -1291,7 +1291,7 @@ const repriceCartForClient = () => {
     const packagingQty = packagingQtyFor(part);
     item.base_price = basePrice;
     item.packaging_qty = packagingQty;
-    item.packaging_price = basePrice * packagingQty;
+    item.packaging_price = toMoney(basePrice * packagingQty);
     item.price =
       (item.unit_code || "base") === "base" ? basePrice : item.packaging_price;
   });
@@ -1734,7 +1734,7 @@ const selectAndAddToCart = (part, options = {}) => {
       price_tier: "Normal",
       tier_manual: false,
       // 整箱价 = 当前客户等级的基础单价 × 换算率；mayorista_price 是单价，不能直接当箱价
-      packaging_price: basePrice * packagingQty,
+      packaging_price: toMoney(basePrice * packagingQty),
       cost_price: part.cost_price || 0, // 核心修复：把进货价带入购物车，供红线与拦截使用
       image_url: part.image_url || "",
       stock: part.stock,
@@ -1824,11 +1824,11 @@ const updateCartUnit = (index, unitCode) => {
     item.has_any_units =
       (Array.isArray(part.units) && part.units.length > 0) ||
       Boolean(part.has_any_units);
-    item.packaging_price = item.base_price * item.packaging_qty;
+    item.packaging_price = toMoney(item.base_price * item.packaging_qty);
   } else {
     if (item.base_price == null) item.base_price = Number(item.price) || 0;
     const packagingQty = Math.max(1, Number(item.packaging_qty) || 1);
-    item.packaging_price = item.base_price * packagingQty;
+    item.packaging_price = toMoney(item.base_price * packagingQty);
   }
 
   item.unit_code = unitCode;

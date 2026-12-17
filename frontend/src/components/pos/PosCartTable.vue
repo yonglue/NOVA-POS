@@ -275,7 +275,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronDown, Search, Trash2 } from "lucide-vue-next";
-import { formatBs, formatMoney, formatNumber } from "../../utils/money";
+import { formatBs, formatMoney, formatNumber, toMoney } from "../../utils/money";
 import { pickPrice, normalizeTier, PRICE_TIERS } from "../../utils/pricing";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { lineAmountCents } from "../../utils/pos/calc";
@@ -649,7 +649,7 @@ const fillRowFromPart = (row, part) => {
     stock: Number(part.stock) || 0,
     price: basePrice,
     base_price: basePrice,
-    packaging_price: basePrice * packageQty,
+    packaging_price: toMoney(basePrice * packageQty),
     cost_price: Number(part.cost_price) || 0,
     image_url: part.image_url || "",
     tax_rate: part.tax_rate ?? 0.16,
@@ -1087,7 +1087,7 @@ const applyRowTier = (row) => {
     const packagingQty = Math.max(1, Number(row.packaging_qty) || 1);
     row.base_price = basePrice;
     row.packaging_qty = packagingQty;
-    row.packaging_price = basePrice * packagingQty;
+    row.packaging_price = toMoney(basePrice * packagingQty);
     row.price =
       (row.unit_code || "base") === "base" ? basePrice : row.packaging_price;
   }

@@ -2,6 +2,7 @@
 // 不复用历史单价，避免把过期价格带进新单；sku 已下架或找不到时跳过。
 import { getEffectivePackQty, getFmcgPackUnit } from "../packaging";
 import { pickPrice } from "../pricing";
+import { toMoney } from "../money";
 
 export function buildReorderRow(part, item, priceTier = "Normal") {
   if (!part) return null;
@@ -22,7 +23,7 @@ export function buildReorderRow(part, item, priceTier = "Normal") {
     : Math.max(1, Math.trunc(rawQty));
   const unitCode = isBase ? "base" : (packUnit?.code || "box");
   const basePrice = Number(pickPrice(part, priceTier) || 0);
-  const packagingPrice = basePrice * packagingQty;
+  const packagingPrice = toMoney(basePrice * packagingQty);
 
   return {
     id: part.id,

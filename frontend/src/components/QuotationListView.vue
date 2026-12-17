@@ -163,7 +163,7 @@ import AppButton from "./ui/AppButton.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { saveBlob } from "../utils/print/pdf";
 import { usePrintAgent } from "../composables/usePrintAgent";
-import { formatMoney, formatBsAmount } from "../utils/money";
+import { formatMoney, formatBsAmount, toMoney } from "../utils/money";
 import { useNotifications } from "../composables/useNotifications";
 import { usePosCart } from "../composables/usePosCart";
 import { usePermissions } from "../composables/usePermissions";
@@ -339,8 +339,9 @@ const loadToMayor = async (row) => {
         base_price: basePrice,
         price_tier: item.price_tier || null,
         tier_manual: Boolean(item.tier_manual),
-        packaging_price:
+        packaging_price: toMoney(
           Number(item.packaging_price) || basePrice * packagingQty,
+        ),
         packaging_qty: packagingQty,
         cost_price: exists.cost_price || 0,
         image_url: exists.image_url || "",

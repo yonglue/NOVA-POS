@@ -494,7 +494,7 @@ const addWholesaleProduct = (part, scanCode = '') => {
       // Mayor 默认 Normal；选客户后全单重算到客户档位。
       price_tier: clientPriceTier.value,
       tier_manual: false,
-      packaging_price: basePrice * packagingQty,
+      packaging_price: toMoney(basePrice * packagingQty),
       cost_price: part.cost_price || 0,
       image_url: part.image_url || '',
       stock: part.stock,
@@ -552,7 +552,7 @@ const repriceCartForClient = () => {
     item.price_tier = nextTier;
     item.base_price = basePrice;
     item.packaging_qty = packagingQty;
-    item.packaging_price = basePrice * packagingQty;
+    item.packaging_price = toMoney(basePrice * packagingQty);
     item.price =
       (item.unit_code || 'base') === 'base' ? basePrice : item.packaging_price;
   });
