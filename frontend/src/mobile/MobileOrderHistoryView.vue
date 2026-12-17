@@ -40,7 +40,8 @@
           :tone="option.tone"
           @click="statusFilter = option.key"
         >
-          <span class="w-full truncate text-center">{{ option.label }}</span>
+          <span class="truncate text-[10px]">{{ option.label }}</span>
+          <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ option.count }}</span>
         </MobileChip>
       </div>
 
@@ -329,16 +330,17 @@ const isLoadingMore = ref(false);
 const loadError = ref(false);
 let ordersRequestId = 0;
 const todayStats = ref({ sales: 0, count: 0, pending: 0, receivable: 0 });
+const statusCounts = ref({ ALL: 0, UNPAID: 0, PARTIAL: 0, PAID: 0 });
 
 const searchQuery = ref("");
 const statusFilter = ref("ALL");
 const selectedOrder = ref(null);
 
 const statusOptions = computed(() => [
-  { key: "ALL", label: labels.tabAll, tone: "default" },
-  { key: "UNPAID", label: labels.tabUnpaid, tone: "danger" },
-  { key: "PARTIAL", label: labels.tabPartial, tone: "warning" },
-  { key: "PAID", label: labels.tabPaid, tone: "default" },
+  { key: "ALL", label: labels.tabAll, tone: "default", count: statusCounts.value.ALL || 0 },
+  { key: "UNPAID", label: labels.tabUnpaid, tone: "danger", count: statusCounts.value.UNPAID || 0 },
+  { key: "PARTIAL", label: labels.tabPartial, tone: "warning", count: statusCounts.value.PARTIAL || 0 },
+  { key: "PAID", label: labels.tabPaid, tone: "default", count: statusCounts.value.PAID || 0 },
 ]);
 const paymentTone = (order) => {
   const status = order.payment_status || order.paymentStatus;
@@ -521,6 +523,7 @@ const fetchOrders = async (reset = false, silent = false) => {
     const items = Array.isArray(data.items) ? data.items : [];
     orders.value = reset ? items : [...orders.value, ...items];
     todayStats.value = data.today_stats || todayStats.value;
+    statusCounts.value = data.status_counts || statusCounts.value;
     if (orders.value.length >= Number(data.total || 0)) {
       orderHasMore.value = false;
     } else {

@@ -29,3 +29,10 @@ def test_clients_paginated_sorts_debt_and_returns_last_payment(client, session):
     assert [item["client_code"] for item in items[:3]] == ["C-HIGH", "C-LOW", "C-CLEAN"]
     assert items[0]["last_payment_date"] == "2026-02-10"
     assert items[1]["last_payment_date"] is None
+    assert body["client_count"] == 3
+    assert body["debt_client_count"] == 2
+    assert body["clean_client_count"] == 1
+
+    filtered = client.get("/api/clients/paginated?page=1&page_size=20&status=DEBT")
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.json()["client_count"] == 3

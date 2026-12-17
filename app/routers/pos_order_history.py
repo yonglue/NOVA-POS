@@ -261,13 +261,6 @@ def get_pos_orders_paginated(
     if sale_mode:
         base = base.where(Order.sale_mode == sale_mode)
 
-    if status == "PARTIAL":
-        base = base.where(Order.payment_status == "PARTIAL", Order.status != "REFUNDED")
-    elif status == "UNPAID":
-        base = base.where(Order.payment_status == "UNPAID", Order.status != "REFUNDED")
-    elif status == "PAID":
-        base = base.where(Order.payment_status == "PAID", Order.status != "REFUNDED")
-
     if start_date:
         try:
             sd = datetime.strptime(start_date, "%Y-%m-%d")
@@ -303,6 +296,35 @@ def get_pos_orders_paginated(
     else:
         base = _scope_pos_orders(base, actor)
     scope = _scope_condition(actor)
+
+    # 状态胶囊计数：基于当前日期/搜索/权限范围，但不受当前状态筛选影响。
+    def _count_orders(*conditions) -> int:
+        query = base
+        if conditions:
+            query = query.where(*conditions)
+        return int(session.exec(
+            select(func.count()).select_from(query.subquery())
+        ).one() or 0)
+
+    status_counts = {
+        "ALL": _count_orders(),
+        "UNPAID": _count_orders(
+            Order.payment_status == "UNPAID", Order.status != "REFUNDED"
+        ),
+        "PARTIAL": _count_orders(
+            Order.payment_status == "PARTIAL", Order.status != "REFUNDED"
+        ),
+        "PAID": _count_orders(
+            Order.payment_status == "PAID", Order.status != "REFUNDED"
+        ),
+    }
+
+    if status == "PARTIAL":
+        base = base.where(Order.payment_status == "PARTIAL", Order.status != "REFUNDED")
+    elif status == "UNPAID":
+        base = base.where(Order.payment_status == "UNPAID", Order.status != "REFUNDED")
+    elif status == "PAID":
+        base = base.where(Order.payment_status == "PAID", Order.status != "REFUNDED")
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
@@ -423,6 +445,7 @@ def get_pos_orders_paginated(
     return {
         "items": result,
         "total": int(total),
+        "status_counts": status_counts,
         "today_stats": {
             "sales": float(today_sales),
             "count": int(today_count),

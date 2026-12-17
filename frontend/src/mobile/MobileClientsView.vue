@@ -11,8 +11,8 @@
           </div>
           <div class="flex shrink-0 items-center border-l border-white/20 pl-3">
             <div class="min-w-0 text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.debtOf }}</p>
-              <p class="mt-0.5 truncate text-base font-bold leading-tight text-white/95">{{ debtClientCount }} {{ debtClientCount === 1 ? labels.clientSingular : labels.clientsPlural }}</p>
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.totalClients }}</p>
+              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight tabular-nums text-white/95">{{ totalClients }}</p>
             </div>
           </div>
         </div>
@@ -27,7 +27,8 @@
           :tone="option.tone"
           @click="handleTabChange(option.key)"
         >
-          <span class="flex-1 truncate text-center">{{ option.label }}</span>
+          <span class="truncate">{{ option.label }}</span>
+          <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ option.count }}</span>
         </MobileChip>
       </div>
 
@@ -388,10 +389,7 @@ import { lockMobileScroll, useMobileBack } from "./ui/overlay";
 const labels = localizeReactive({
   title: "Clientes",
   totalReceivable: "Total por cobrar",
-  debtOf: "Deuda de",
-  clients: "clientes",
-  clientSingular: "cliente",
-  clientsPlural: "clientes",
+  totalClients: "Clientes totales",
   searchPlaceholder: "Buscar cliente, teléfono...",
   lastPayment: "Último pago",
   noPayment: "sin registro",
@@ -448,7 +446,9 @@ const isLoadingMore = ref(false);
 const listError = ref(false);
 let listRequestId = 0;
 const totalDebt = ref(0);
-const debtClientCount = ref(0);
+const totalClients = ref(0);
+const debtClients = ref(0);
+const cleanClients = ref(0);
 let searchTimeout = null;
 
 const selectedClient = ref(null);
@@ -474,9 +474,9 @@ const canPay = ref(false);
 const isDetailLoading = ref(false);
 
 const statusOptions = computed(() => [
-  { key: "ALL", label: labels.tabAll, tone: "default" },
-  { key: "DEBT", label: labels.tabDebt, tone: "danger" },
-  { key: "CLEAN", label: labels.tabClean, tone: "default" },
+  { key: "ALL", label: labels.tabAll, tone: "default", count: totalClients.value },
+  { key: "DEBT", label: labels.tabDebt, tone: "danger", count: debtClients.value },
+  { key: "CLEAN", label: labels.tabClean, tone: "default", count: cleanClients.value },
 ]);
 
 const hasActiveClientFilters = computed(
@@ -539,7 +539,9 @@ const fetchClients = async (reset = false, silent = false) => {
     const items = Array.isArray(data.items) ? data.items : [];
     clients.value = reset ? items : [...clients.value, ...items];
     totalDebt.value = Number(data.total_debt || 0);
-    debtClientCount.value = Number(data.debt_client_count || 0);
+    totalClients.value = Number(data.client_count || 0);
+    debtClients.value = Number(data.debt_client_count || 0);
+    cleanClients.value = Number(data.clean_client_count || 0);
     if (clients.value.length >= Number(data.total || 0)) {
       hasMore.value = false;
     } else {

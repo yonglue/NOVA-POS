@@ -244,6 +244,7 @@ def test_paginated_status_filters_are_exact_and_refunds_reduce_balance(
     assert listed("PAID") == ["QA-FILTER-PAID"]
 
     page = client.get("/api/pos/orders/paginated?page=1&page_size=50").json()
+    assert page["status_counts"] == {"ALL": 5, "UNPAID": 1, "PARTIAL": 2, "PAID": 1}
     by_no = {row["orderId"]: row for row in page["items"]}
     assert by_no["QA-FILTER-PARTIAL-REFUND"]["unpaid_usd"] == 20.0
     assert by_no["QA-FILTER-PARTIAL-REFUND"]["refundedAmountUsd"] == 20.0

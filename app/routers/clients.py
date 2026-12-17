@@ -206,8 +206,14 @@ def get_clients_paginated(
     total_debt_query = select(func.sum(Client.debt)).where(Client.debt > 0)
     total_debt = session.exec(total_debt_query).one() or 0.0
 
-    debt_count_query = select(func.count(Client.id)).where(Client.debt > 0)
+    debt_count_query = select(func.count(Client.id)).where(Client.debt >= 0.01)
     debt_client_count = session.exec(debt_count_query).one()
+
+    clean_client_count = session.exec(
+        select(func.count(Client.id)).where(Client.debt <= 0)
+    ).one()
+
+    client_count = session.exec(select(func.count(Client.id))).one()
 
     # 5. 分页查询：老板视图优先把欠款最多的客户排在最前
     query = (
@@ -249,8 +255,10 @@ def get_clients_paginated(
     return {
         "items": items,
         "total": total_items,
+        "client_count": int(client_count),
         "total_debt": float(total_debt),
-        "debt_client_count": debt_client_count
+        "debt_client_count": int(debt_client_count),
+        "clean_client_count": int(clean_client_count)
     }
 
 @router.get("/api/clients/lookup")

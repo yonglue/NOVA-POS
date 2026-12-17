@@ -32,28 +32,30 @@
 
     <template v-else>
       <section class="px-4 pt-4">
-        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero p-3 shadow-lg">
-          <div class="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-accent/20 blur-3xl"></div>
-          <div v-if="summary.bcv_rate" class="absolute right-3 top-3 z-10 rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/75 backdrop-blur">
-            BCV <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(summary.bcv_rate) }}</span>
-          </div>
-          <div class="relative pr-20">
-            <p class="truncate text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.netSales }}</p>
-            <p class="mt-1 truncate font-mono text-[32px] font-black leading-none tracking-tight tabular-nums text-white" :title="formatMoney(summary.revenue_net)">
+        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-3.5 py-3 shadow-lg">
+          <div class="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-accent/20 blur-3xl"></div>
+          <div class="relative">
+            <div class="flex items-center justify-between gap-3">
+              <p class="min-w-0 truncate text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.netSales }}</p>
+              <div v-if="summary.bcv_rate" class="inline-flex shrink-0 items-center rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/70 backdrop-blur">
+                BCV <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(summary.bcv_rate) }}</span>
+              </div>
+            </div>
+            <p class="mt-1.5 truncate font-mono text-[34px] font-black leading-none tracking-tight tabular-nums text-white" :title="formatMoney(summary.revenue_net)">
               {{ compactMoney(summary.revenue_net) }}
             </p>
-            <div class="mt-3 grid gap-2 border-t border-white/10 pt-2" :class="canViewFinancial ? 'grid-cols-3' : 'grid-cols-2'">
-              <div v-if="canViewFinancial" class="min-w-0">
-                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ labels.collected }}</p>
-                <p class="truncate font-mono text-[13px] font-black tabular-nums text-white" :title="formatMoney(summary.collected)">{{ compactMoney(summary.collected) }}</p>
+            <div class="mt-2.5 grid divide-x divide-white/10 rounded-lg bg-white/[0.06] px-2 py-1.5" :class="canViewFinancial ? 'grid-cols-3' : 'grid-cols-2'">
+              <div v-if="canViewFinancial" class="min-w-0 px-2 first:pl-0">
+                <p class="truncate text-[9px] font-bold uppercase tracking-wide text-white/55">{{ labels.collected }}</p>
+                <p class="mt-1 truncate font-mono text-[13px] font-black tabular-nums text-white" :title="formatMoney(summary.collected)">{{ compactMoney(summary.collected) }}</p>
               </div>
-              <div class="min-w-0">
-                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ labels.orders }}</p>
-                <p class="truncate font-mono text-[13px] font-black tabular-nums text-white">{{ formatNumber(summary.orders, 0) }}</p>
+              <div class="min-w-0 px-2 last:pr-0" :class="!canViewFinancial ? 'first:pl-0' : ''">
+                <p class="truncate text-[9px] font-bold uppercase tracking-wide text-white/55">{{ labels.orders }}</p>
+                <p class="mt-1 truncate font-mono text-[13px] font-black tabular-nums text-white">{{ formatNumber(summary.orders, 0) }}</p>
               </div>
-              <div class="min-w-0">
-                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ labels.avgTicket }}</p>
-                <p class="truncate font-mono text-[13px] font-black tabular-nums text-white">{{ formatMoney(summary.avg_ticket) }}</p>
+              <div class="min-w-0 px-2 last:pr-0">
+                <p class="truncate text-[9px] font-bold uppercase tracking-wide text-white/55">{{ labels.avgTicket }}</p>
+                <p class="mt-1 truncate font-mono text-[13px] font-black tabular-nums text-white" :title="formatMoney(summary.avg_ticket)">{{ formatMoney(summary.avg_ticket) }}</p>
               </div>
             </div>
           </div>
