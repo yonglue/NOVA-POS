@@ -9,13 +9,10 @@
             <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.totalReceivable }}</p>
             <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(totalDebt)">{{ formatMoney(totalDebt) }}</p>
           </div>
-          <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
+          <div class="flex shrink-0 items-center border-l border-white/20 pl-3">
             <div class="min-w-0 text-right">
               <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.debtOf }}</p>
               <p class="mt-0.5 truncate text-base font-bold leading-tight text-white/95">{{ debtClientCount }} {{ debtClientCount === 1 ? labels.clientSingular : labels.clientsPlural }}</p>
-            </div>
-            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/20 backdrop-blur-md">
-              <HandCoins :size="18" stroke-width="2.5" class="text-white" />
             </div>
           </div>
         </div>

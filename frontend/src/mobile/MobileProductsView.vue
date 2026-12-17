@@ -29,13 +29,10 @@
               <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
               <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(inventoryStats.value)">{{ formatMoney(inventoryStats.value) }}</p>
             </div>
-            <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
+            <div class="flex shrink-0 items-center border-l border-white/20 pl-3">
               <div class="text-right">
                 <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.totalSkus }}</p>
                 <p class="mt-0.5 font-mono text-base font-black leading-tight text-white/95">{{ inventoryStats.total }}</p>
-              </div>
-              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/20 backdrop-blur-md">
-                <Package :size="18" stroke-width="2.5" class="text-white" />
               </div>
             </div>
           </div>
