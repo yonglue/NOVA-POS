@@ -115,7 +115,7 @@
 
       <!-- 订单列表 -->
       <div v-else class="px-4 mt-4 space-y-3">
-        <MobileEmpty v-if="orders.length === 0" :text="hasActiveFilters ? $tv('No hay ventas en este filtro.') : labels.empty" />
+        <MobileEmpty v-if="orders.length === 0" :text="hasActiveFilters ? $tv('No hay pedidos en este filtro.') : labels.empty" />
 
         <template v-else>
           <div
@@ -309,12 +309,12 @@ const { showToast } = useNotifications();
 const { currentLang } = useI18n();
 
 const labels = localizeReactive({
-  title: "Ventas", todaySales: "Ventas de Hoy", ordersToday: "Ventas hoy", orders: "Pedidos", pending: "por cobrar",
+  title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "Ventas hoy", orders: "Pedidos", pending: "por cobrar",
   avgTicket: "Ticket prom.", receivable: "Por cobrar",
   searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Sin pago", tabPartial: "Parcial", tabPaid: "Pagados",
   period: "Período", presetToday: "Hoy", presetYesterday: "Ayer", preset7Days: "7 días", presetMonth: "Este mes", presetAll: "Todos",
-  from: "Desde", to: "Hasta", empty: "No se encontraron ventas", generalClient: "Cliente general",
-  owed: "Debe", items: "artículos", detailTitle: "Detalle de la Venta", collectBtn: "Cobrar Pedido",
+  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Cliente general",
+  owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
 })

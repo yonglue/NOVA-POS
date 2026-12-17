@@ -123,18 +123,18 @@
               </p>
             </div>
           </div>
-          <div class="mt-3 grid grid-cols-3 gap-2 border-t border-line/60 pt-3">
+          <div class="mt-3 grid gap-2 border-t border-line/60 pt-3" :class="cardPriceGridClass(part)">
             <div class="min-w-0">
               <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.regular }}</p>
               <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</p>
             </div>
-            <div class="min-w-0">
+            <div v-if="hasPositivePrice(part.taller_price)" class="min-w-0">
               <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.taller }}</p>
-              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-info" :class="{'opacity-40': !part.taller_price}" :title="formatMoney(part.taller_price || part.price)">{{ formatMoney(part.taller_price || part.price) }}</p>
+              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.taller_price)">{{ formatMoney(part.taller_price) }}</p>
             </div>
-            <div class="min-w-0">
+            <div v-if="hasPositivePrice(part.mayorista_price)" class="min-w-0">
               <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.mayor }}</p>
-              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-success" :class="{'opacity-40': !part.mayorista_price}" :title="formatMoney(part.mayorista_price || part.price)">{{ formatMoney(part.mayorista_price || part.price) }}</p>
+              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-success" :title="formatMoney(part.mayorista_price)">{{ formatMoney(part.mayorista_price) }}</p>
             </div>
           </div>
           </div>
@@ -187,30 +187,27 @@
           <p class="mt-1 truncate font-mono text-xl font-black tabular-nums text-success" :title="formatMoney(selectedPart.price)">{{ formatMoney(selectedPart.price) }}</p>
         </div>
       </div>
-      <div class="bg-surface rounded-xl border border-line overflow-hidden">
+      <div v-if="hasSpecialPrices(selectedPart)" class="bg-surface rounded-xl border border-line overflow-hidden">
         <div class="border-b border-line bg-surface-raised px-3 py-2.5">
           <MobileSectionTitle :title="labels.specialPrices" />
         </div>
         <div class="divide-y divide-line">
-          <div class="p-3 flex justify-between gap-2 text-xs">
+          <div v-if="hasPositivePrice(selectedPart.mayorista_price)" class="p-3 flex justify-between gap-2 text-xs">
             <span class="shrink-0 font-bold text-primary">{{ labels.mayor }}</span>
             <span class="min-w-0 text-right">
-              <span class="block truncate font-mono font-bold tabular-nums" :title="formatMoney(selectedPart.mayorista_price || selectedPart.price)" :class="selectedPart.mayorista_price > 0 ? 'text-success' : 'text-muted'">{{ formatMoney(selectedPart.mayorista_price || selectedPart.price) }}</span>
-              <span v-if="!selectedPart.mayorista_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
+              <span class="block truncate font-mono font-bold tabular-nums text-success" :title="formatMoney(selectedPart.mayorista_price)">{{ formatMoney(selectedPart.mayorista_price) }}</span>
             </span>
           </div>
-          <div class="p-3 flex justify-between gap-2 text-xs">
+          <div v-if="hasPositivePrice(selectedPart.taller_price)" class="p-3 flex justify-between gap-2 text-xs">
             <span class="shrink-0 font-bold text-primary">{{ labels.taller }}</span>
             <span class="min-w-0 text-right">
-              <span class="block truncate font-mono font-bold tabular-nums" :title="formatMoney(selectedPart.taller_price || selectedPart.price)" :class="selectedPart.taller_price > 0 ? 'text-info' : 'text-muted'">{{ formatMoney(selectedPart.taller_price || selectedPart.price) }}</span>
-              <span v-if="!selectedPart.taller_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
+              <span class="block truncate font-mono font-bold tabular-nums text-info" :title="formatMoney(selectedPart.taller_price)">{{ formatMoney(selectedPart.taller_price) }}</span>
             </span>
           </div>
-          <div class="p-3 flex justify-between gap-2 text-xs">
+          <div v-if="hasPositivePrice(selectedPart.mayor3_price)" class="p-3 flex justify-between gap-2 text-xs">
             <span class="shrink-0 font-bold text-primary">{{ labels.mayor3 }}</span>
             <span class="min-w-0 text-right">
-              <span class="block truncate font-mono font-bold tabular-nums" :title="formatMoney(selectedPart.mayor3_price || selectedPart.price)" :class="selectedPart.mayor3_price > 0 ? 'text-warning' : 'text-muted'">{{ formatMoney(selectedPart.mayor3_price || selectedPart.price) }}</span>
-              <span v-if="!selectedPart.mayor3_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
+              <span class="block truncate font-mono font-bold tabular-nums text-warning" :title="formatMoney(selectedPart.mayor3_price)">{{ formatMoney(selectedPart.mayor3_price) }}</span>
             </span>
           </div>
         </div>
@@ -258,7 +255,7 @@ const labels = localizeReactive({
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
   newProduct: "Nuevo producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
   photoUpload: "Tomar Foto / Subir", oem: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
-  marginLabel: "Margen s/ costo", belowCost: "Precio por debajo del costo", usesList: "Usa precio de lista",
+  marginLabel: "Margen s/ costo", belowCost: "Precio por debajo del costo",
   binLocation: "Ubicación", priceLabel: "Precio Venta", costLabel: "Costo", tallerLabel: "Precio Mayor 2", mayorLabel: "Precio Mayor 1",
   regular: "Normal", taller: "Precio Mayor 2", mayor: "Precio Mayor 1", mayor3: "Precio Mayor 3", general: "GENERAL",
   images: "Imágenes", productImage: "Imagen del producto", newImage: "Nueva", addImage: "Añadir",
@@ -303,6 +300,15 @@ const inventoryStats = computed(() => ({
 }));
 
 const getStockClass = (stock) => Number(stock) <= 0 ? "text-danger" : Number(stock) < 10 ? "text-warning" : "text-success";
+const hasPositivePrice = (value) => Number(value) > 0;
+const cardPriceGridClass = (part) => {
+  const tiers = Number(hasPositivePrice(part.mayorista_price)) + Number(hasPositivePrice(part.taller_price));
+  return tiers === 0 ? "grid-cols-1" : tiers === 1 ? "grid-cols-2" : "grid-cols-3";
+};
+const hasSpecialPrices = (part) =>
+  hasPositivePrice(part?.mayorista_price) ||
+  hasPositivePrice(part?.taller_price) ||
+  hasPositivePrice(part?.mayor3_price);
 
 // ====== 分页加载 ======
 const fetchParts = async (reset = false, silent = false) => {

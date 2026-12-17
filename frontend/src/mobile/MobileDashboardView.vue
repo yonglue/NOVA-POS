@@ -26,7 +26,7 @@
 
     <section class="mb-6 pt-5">
       <div class="px-4">
-        <MobileSectionTitle :title="$tv('Últimas ventas')" class="mb-2">
+        <MobileSectionTitle :title="$tv('Últimos pedidos')" class="mb-2">
           <template #right>
             <MobileButton variant="ghost" size="sm" class="-mr-2" @click="switchTab('transactions')">
               {{ $tv('Ver todas') }}

@@ -266,7 +266,7 @@ const VIEW_MAP = {
 const MOBILE_LABELS = {
   home: { zh: "首页", es: "Inicio", en: "Home" },
   products: { zh: "库存", es: "Inventario", en: "Inventory" },
-  orders: { zh: "销售", es: "Ventas", en: "Sales" },
+  orders: { zh: "订单", es: "Pedidos", en: "Orders" },
   clients: { zh: "客户", es: "Clientes", en: "Customers" },
   mine: { zh: "我的", es: "Mi Perfil", en: "Me" },
 };
