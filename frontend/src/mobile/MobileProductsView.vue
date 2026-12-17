@@ -22,10 +22,23 @@
           </template>
         </MobilePageHeader>
 
-        <!-- 库存价值：一行横条 -->
-        <div v-if="hasPermission('data:cost_view')" class="flex items-center justify-between gap-3 rounded-xl border border-success/30 bg-success/10 px-3 py-2.5">
-          <p class="min-w-0 truncate text-[10px] font-bold uppercase tracking-wider text-success">{{ labels.inventoryValue }}</p>
-          <p class="shrink-0 font-mono text-xl font-black leading-none tabular-nums text-success">{{ formatMoney(inventoryStats.value) }}</p>
+        <!-- 库存看板：与 Ventas / Clientes 同款渐变横幅 -->
+        <div v-if="hasPermission('data:cost_view')" class="rounded-xl bg-gradient-to-r from-success to-success/80 px-4 py-2.5 shadow-sm">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
+              <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(inventoryStats.value)">{{ formatMoney(inventoryStats.value) }}</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
+              <div class="text-right">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.totalSkus }}</p>
+                <p class="mt-0.5 font-mono text-base font-black leading-tight text-white/95">{{ inventoryStats.total }}</p>
+              </div>
+              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/20 backdrop-blur-md">
+                <Package :size="18" stroke-width="2.5" class="text-white" />
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- 胶囊统计：同时作为库存筛选（全部 SKU / 低库存 / 缺货） -->
