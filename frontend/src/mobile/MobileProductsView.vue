@@ -309,13 +309,21 @@ const selectedPartTotalValue = computed(() => {
 });
 
 
-const inventoryStats = computed(() => ({
-  value: partStats.value.total_value || 0,
-  total: partStats.value.total_skus || 0,
-  inStock: partStats.value.in_stock_count || 0,
-  lowStock: partStats.value.low_stock_count || 0,
-  outOfStock: partStats.value.out_of_stock_count || 0,
-}));
+const inventoryStats = computed(() => {
+  const stats = partStats.value || {};
+  const total = Number(stats.total_skus || 0);
+  const outOfStock = Number(stats.out_of_stock_count || 0);
+  return {
+    value: stats.total_value || 0,
+    total,
+    // 兼容旧版 Windows 打包后端：旧接口没有 in_stock_count，用总数-已售罄兜底，避免显示 0
+    inStock: stats.in_stock_count != null
+      ? Number(stats.in_stock_count || 0)
+      : Math.max(total - outOfStock, 0),
+    lowStock: stats.low_stock_count || 0,
+    outOfStock,
+  };
+});
 
 const getStockClass = (stock) => Number(stock) <= 0 ? "text-danger" : Number(stock) < 10 ? "text-warning" : "text-success";
 const hasPositivePrice = (value) => Number(value) > 0;
