@@ -203,7 +203,16 @@ async def lifespan(app: FastAPI):
 
         init_auth_db()
         owner = ensure_mirror_owner()
-        print(f"☁️ 云端镜像模式启动：readonly=true，老板账号={owner}")
+        # 业务库刚随快照切库；把门店新建/改密的员工同步到独立 auth 库。
+        # 同步失败不能阻止只读服务启动，但必须留下明确日志。
+        try:
+            from app.mirror_auth_sync import sync_accounts_from_business_db
+
+            stats = sync_accounts_from_business_db(owner_username=owner)
+            print(f"☁️ 云端镜像模式启动：readonly=true，老板账号={owner}，账号同步={stats}")
+        except Exception as exc:
+            print(f"⚠️ 云端镜像账号同步失败（服务继续启动）：{exc}")
+            traceback.print_exc()
         yield
         return
 
