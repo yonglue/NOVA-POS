@@ -1,6 +1,6 @@
 # OPERATIONS — 交付、装机、运维
 
-最后核对：2026-12-10（对照 `NovaPOS.spec`、`deploy/`、`app/config.py`、`docs/deploy-guide.md`；版本 4.12.4，安装包待构建）
+最后核对：2026-12-17（当前版本 4.12.8；云端只读镜像上线见 `CLOUD_DEPLOY_CHECKLIST.md`；Windows 4.12.8 安装包待重新构建）
 
 ## 打包前检查
 

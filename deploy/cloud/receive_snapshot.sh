@@ -18,9 +18,10 @@ log() {
 }
 
 API_STOPPED=0
+SYSTEMCTL=/usr/bin/systemctl
 restore_api_on_exit() {
     if [ "$API_STOPPED" = "1" ]; then
-        systemctl start tos-mirror-api || log "恢复 tos-mirror-api 失败，请手动检查"
+        sudo -n "$SYSTEMCTL" start tos-mirror-api || log "恢复 tos-mirror-api 失败，请手动检查"
         API_STOPPED=0
     fi
 }
@@ -195,8 +196,8 @@ fi
 log "恢复校验通过，准备原子切库"
 # 先停 API，确保没有连接占着当前库；EXIT trap 会在任何失败路径把 API 拉起来。
 if [ "${RESTART_API:-1}" = "1" ]; then
-    if ! systemctl stop tos-mirror-api; then
-        log "停止 tos-mirror-api 失败，取消切库"
+    if ! sudo -n "$SYSTEMCTL" stop tos-mirror-api; then
+        log "停止 tos-mirror-api 失败，取消切库（检查 /etc/sudoers.d/nova-pos-sync）"
         exit 1
     fi
     API_STOPPED=1
@@ -209,7 +210,7 @@ psql -d postgres -v ON_ERROR_STOP=1 -c "ALTER DATABASE \"$NEXT_DB\" RENAME TO \"
 
 # 切库会断开旧连接，重启 API 让连接池重新指向新库；短暂 2–5 秒只读中断。
 if [ "$API_STOPPED" = "1" ]; then
-    if systemctl start tos-mirror-api; then
+    if sudo -n "$SYSTEMCTL" start tos-mirror-api; then
         API_STOPPED=0
     else
         log "重启 tos-mirror-api 失败，请检查 systemd"

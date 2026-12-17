@@ -1,8 +1,8 @@
 # 云端只读镜像方案
 
-最后核对：2026-12-14
+最后核对：2026-12-17
 
-> **状态：第一版核心代码已实现，待部署验证。** `DEPLOY_MODE`、`GET /api/capabilities`、独立认证/审计库、同步与原子切库脚本已进入仓库；历史账号搬迁、会话强踢、Caracas 日界、告警和真实 PostgreSQL 恢复演练尚未完成。部署步骤以 `deploy/cloud/README.md` 为准。
+> **状态：第一版核心代码已实现，待部署验证。** `DEPLOY_MODE`、`GET /api/capabilities`、独立认证/审计库、同步与原子切库脚本已进入仓库；历史账号搬迁、会话强踢、Caracas 日界、告警和真实 PostgreSQL 恢复演练尚未完成。部署步骤以 `deploy/cloud/README.md` 为准，上线逐项核对用 `docs/CLOUD_DEPLOY_CHECKLIST.md`。
 
 ## 1. 结论
 

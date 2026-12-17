@@ -14,8 +14,12 @@
 - `tos-sync-receive.service` / `.timer`：每分钟扫描 incoming。
 - `tos-mirror-api.service`：只读 API（127.0.0.1:8001）。
 - `mirror.env.example`：API 环境变量模板。
-- `nginx-nova-pos.conf`：HTTPS 反代与前端静态托管。
+- `nginx-nova-pos.conf`：HTTPS 反代与前端静态托管（证书签发后使用）。
+- `nginx-nova-pos-bootstrap.conf`：首次签发证书用的 HTTP-only 配置。
+- `nova-pos-sync.sudoers`：允许同步接收器以 `tos` 身份重启镜像 API。
 - `install_mirror_server.sh`：Ubuntu 24.04 基础环境（可选，按需改）。
+
+> 上线前逐项核对使用 `docs/CLOUD_DEPLOY_CHECKLIST.md`。
 
 ## 0. 前置
 
@@ -90,28 +94,28 @@ SQL
 
 ## 3. 部署 API 与前端
 
-在开发机构建前端，然后把代码同步到服务器（不要带 `.git`、`.venv`、`node_modules`）：
+在开发机构建前端（`cd frontend && npm run build`），然后把代码和 `frontend/dist` 一起同步到服务器（不要带 `.git`、`.venv`、`node_modules`）：
 
 ```bash
 rsync -a --delete \
   --exclude .git --exclude .venv --exclude node_modules \
   --exclude .env --exclude '.env.*' --exclude instance \
-  --exclude uploads --exclude backups \
+  --exclude uploads --exclude backups --exclude __pycache__ --exclude '*.pyc' \
   --exclude deploy/cloud/sync.env.ps1 \
   --exclude deploy/cloud/sync.env \
   --exclude deploy/cloud/mirror.env \
   ./ user@server:/tmp/nova-pos/
 ```
 
-然后在服务器上：
+然后在服务器上（保留已有 `.venv`，并确保代码/静态包属主是 `tos`）：
 
 ```bash
-sudo rsync -a --delete /tmp/nova-pos/ /opt/nova-pos/
+sudo rsync -a --delete --chown=tos:tos --exclude .venv /tmp/nova-pos/ /opt/nova-pos/
 sudo -u tos python3 -m venv /opt/nova-pos/.venv
 sudo -u tos /opt/nova-pos/.venv/bin/pip install -r /opt/nova-pos/requirements-prod.txt
 ```
 
-把构建好的 `frontend/dist` 放到 `/opt/nova-pos/frontend/dist`，属主 `tos`。
+确认 `/opt/nova-pos/frontend/dist/index.html` 存在且属主为 `tos`。
 
 配置环境（以下命令都在服务器 `/opt/nova-pos` 下执行）：
 
@@ -125,9 +129,10 @@ sudo editor /etc/nova-pos/mirror.env
 必须改：`TK_DATABASE_URL` 的只读密码、`TK_MIRROR_OWNER_PASSWORD`、
 `TK_JWT_SECRET`、`TK_CORS_ORIGINS`、`TK_MOBILE_SYNC_TOKEN`。`TK_JWT_SECRET` 用
 `openssl rand -base64 48` 生成，`TK_MOBILE_SYNC_TOKEN` 用
-`openssl rand -hex 32` 生成。`TK_UPLOAD_DIR` 保持模板里的
-`/srv/tos-sync/uploads`，否则商品图会 404。手机回款收件箱默认在
-`/var/lib/tos/mobile_payments.db`，不会被镜像切库覆盖。
+`openssl rand -hex 32` 生成。数据库/账号密码建议用 `openssl rand -hex 24` 生成，
+避免 `@ : / #` 等字符破坏 `TK_DATABASE_URL`；如果必须用特殊字符，要 URL 编码。
+`TK_UPLOAD_DIR` 保持模板里的 `/srv/tos-sync/uploads`，否则商品图会 404。
+手机回款收件箱默认在 `/var/lib/tos/mobile_payments.db`，不会被镜像切库覆盖。
 
 启动：
 
@@ -141,16 +146,26 @@ curl -s http://127.0.0.1:8001/api/capabilities
 
 ## 4. Nginx 与 HTTPS
 
+先把两个文件里的 `pos.example.com` 换成真实子域名。证书签发前 DNS 要解析到本机，Cloudflare 代理先关（灰云）。
+
+第一次启动 Nginx 时还没有证书，不能直接加载 TLS 配置；先启 HTTP-only 配置，用 webroot 签发证书，再切到 HTTPS 配置：
+
 ```bash
 cd /opt/nova-pos
-sudo cp deploy/cloud/nginx-nova-pos.conf /etc/nginx/sites-available/nova-pos
-sudo ln -s /etc/nginx/sites-available/nova-pos /etc/nginx/sites-enabled/nova-pos
+sudo mkdir -p /var/www/html
+sudo cp deploy/cloud/nginx-nova-pos-bootstrap.conf /etc/nginx/sites-available/nova-pos
+sudo ln -sf /etc/nginx/sites-available/nova-pos /etc/nginx/sites-enabled/nova-pos
 sudo nginx -t
 sudo systemctl reload nginx
-sudo certbot --nginx -d pos.example.com
+sudo certbot certonly --webroot -w /var/www/html -d pos.example.com
+
+# 证书签发成功后换成正式 HTTPS 配置
+sudo cp deploy/cloud/nginx-nova-pos.conf /etc/nginx/sites-available/nova-pos
+sudo nginx -t
+sudo systemctl reload nginx
 ```
 
-证书签发前把 DNS 解析好；Cloudflare 代理先关（灰云），签完再按需打开。
+两份配置的 80 端口都保留 `/.well-known/acme-challenge/`，`certbot.timer` 之后自动续期不会因 301 跳到 HTTPS 而失败。
 
 ## 5. 同步接收
 
@@ -161,14 +176,18 @@ sudo chown root:tos /etc/nova-pos/sync.env
 sudo chmod 640 /etc/nova-pos/sync.env
 sudo editor /etc/nova-pos/sync.env   # 确认库名、目录、DB_OWNER、PG 账号
 
+# 切库时需要停/启 tos-mirror-api；同步脚本以 tos 身份运行，必须安装这条 sudoers 规则
+sudo install -o root -g root -m 440 deploy/cloud/nova-pos-sync.sudoers /etc/sudoers.d/nova-pos-sync
+sudo visudo -cf /etc/sudoers.d/nova-pos-sync
+sudo -l -U tos | grep -q 'tos-mirror-api'
+
 sudo cp deploy/cloud/tos-sync-receive.service /etc/systemd/system/
 sudo cp deploy/cloud/tos-sync-receive.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now tos-sync-receive.timer
 ```
 
-`tos-sync` 用户的 `~/.ssh/authorized_keys` 放门店公钥，权限 600/700。
-第一次手工放一份快照到 `/srv/tos-sync/incoming/`，然后：
+`tos-sync` 用户的 `~/.ssh/authorized_keys` 放门店公钥，权限 600/700。第一次由门店跑一次 `sync_push.ps1` 把快照送到 `/srv/tos-sync/incoming/`（或手工放一份快照），然后：
 
 ```bash
 sudo systemctl start tos-sync-receive.service
