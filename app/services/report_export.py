@@ -1104,15 +1104,15 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         leftMargin=16 * mm,
         rightMargin=16 * mm,
         topMargin=16 * mm,
-        bottomMargin=18 * mm,
+        bottomMargin=30 * mm,
         title=title,
         author=company_name,
     )
-    frame_height = 176 * mm if is_landscape else 263 * mm
+    frame_height = 164 * mm if is_landscape else 251 * mm
     doc.addPageTemplates([
         PageTemplate(
             id="report",
-            frames=[Frame(16 * mm, 18 * mm, content_width, frame_height, id="body")],
+            frames=[Frame(16 * mm, 30 * mm, content_width, frame_height, id="body")],
         )
     ])
     doc.build(

@@ -27,6 +27,11 @@ export function veMonthStart(key) {
   return `${key.slice(0, 7)}-01`;
 }
 
+export function veMonthEnd(key) {
+  const [year, month] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
+
 export function vePreviousMonthRange(key) {
   const [year, month] = key.split("-").map(Number);
   const start = new Date(Date.UTC(year, month - 2, 1))

@@ -1086,7 +1086,7 @@ const generateQuotation = async () => {
         win: pdfWindow,
         source: 'quotation',
         filename: `Cotizacion_${quotation.quotation_no || recordId}.pdf`,
-        printViaAgent: pdfPrinterReady.value ? printPdfViaAgent : null,
+        printViaAgent: printPdfViaAgent,
       });
     } catch (printErr) {
       if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
@@ -1147,7 +1147,7 @@ const reprintQuote = async () => {
       win: pdfWindow,
       source: 'quotation',
       filename: `Cotizacion_${quote.no || quote.id}.pdf`,
-      printViaAgent: pdfPrinterReady.value ? printPdfViaAgent : null,
+      printViaAgent: printPdfViaAgent,
     });
     quote.state = handled ? 'ready' : 'downloaded';
     quote.message = handled
@@ -1343,7 +1343,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         win: pdfWindow,
         source: 'order',
         filename: `Pedido_${data.order_no || data.order_id}.pdf`,
-        printViaAgent: pdfPrinterReady.value ? printPdfViaAgent : null,
+        printViaAgent: printPdfViaAgent,
       });
       pdfWindow = null;
       await a4Task;

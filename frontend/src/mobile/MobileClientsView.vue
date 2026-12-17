@@ -305,14 +305,30 @@
 
           </template>
 
-      <template v-if="canPay && Number(selectedClient?.debt) > 0" #footer>
-        <!-- 底部固定收款按钮：滚动到订单历史也能随时登记回款 -->
-        <MobileButton block @click="showPaymentSheet = true">
-          <HandCoins :size="17" />
-          {{ labels.registerPayment }}
-        </MobileButton>
+      <template #footer>
+        <div class="flex gap-2">
+          <div class="min-w-0 flex-1">
+            <MobileButton variant="secondary" block @click="showStatementSheet = true">
+              <FileText :size="16" />
+              {{ labels.statement }}
+            </MobileButton>
+          </div>
+          <div v-if="canPay && Number(selectedClient?.debt) > 0" class="min-w-0 flex-1">
+            <!-- 底部固定收款按钮：滚动到订单历史也能随时登记回款 -->
+            <MobileButton block @click="showPaymentSheet = true">
+              <HandCoins :size="17" />
+              {{ labels.registerPayment }}
+            </MobileButton>
+          </div>
+        </div>
       </template>
     </MobileDetailSheet>
+
+    <MobileClientStatementSheet
+      :open="showStatementSheet"
+      :client="selectedClient"
+      @close="showStatementSheet = false"
+    />
 
     <Teleport to="body">
       <Transition name="slide-up">
@@ -367,7 +383,7 @@
 
 <script setup>
 import { computed, ref, onMounted, onUnmounted, onDeactivated, watch, nextTick } from "vue";
-import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, X, Users } from "lucide-vue-next";
+import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, X, Users, FileText } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from "../utils/clientDisplay";
@@ -376,6 +392,7 @@ import { localize, localizeReactive, useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import MobilePaymentSheet from "./MobilePaymentSheet.vue";
+import MobileClientStatementSheet from "./MobileClientStatementSheet.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
@@ -430,6 +447,7 @@ const labels = localizeReactive({
   paymentHistory: "Historial de Pagos",
   noPayments: "Sin pagos registrados.",
   registerPayment: "Registrar cobro",
+  statement: "Estado de cuenta",
   paymentPending: "Pendiente de sincronizar"
 });
 
@@ -471,6 +489,7 @@ const sortedClientOrders = computed(() => {
 });
 const showHistoryModal = ref(false);
 const showPaymentSheet = ref(false);
+const showStatementSheet = ref(false);
 const canPay = ref(false);
 const isDetailLoading = ref(false);
 
@@ -756,6 +775,7 @@ onUnmounted(() => {
 onDeactivated(() => {
   showHistoryModal.value = false;
   showPaymentSheet.value = false;
+  showStatementSheet.value = false;
   selectedClient.value = null;
 });
 
@@ -786,6 +806,7 @@ watch(selectedClient, (client) => {
   if (client) return;
   showHistoryModal.value = false;
   showPaymentSheet.value = false;
+  showStatementSheet.value = false;
   detailRequestId += 1;
   isDetailLoading.value = false;
 });

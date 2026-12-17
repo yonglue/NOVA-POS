@@ -180,6 +180,7 @@ import MobileStatCard from "./ui/MobileStatCard.vue";
 import {
   veAddDays,
   veDateKey,
+  veMonthEnd,
   veMonthStart,
   vePreviousMonthRange,
 } from "../utils/veDate";
@@ -212,6 +213,7 @@ const labels = localizeReactive({
   today: "Hoy",
   sevenDays: "7 días",
   month: "Este mes",
+  fullMonth: "Mes completo",
   previousMonth: "Mes anterior",
 });
 
@@ -267,6 +269,12 @@ const presetRange = (key) => {
       end: today,
     };
   }
+  if (key === "fullMonth") {
+    return {
+      start: veMonthStart(today),
+      end: veMonthEnd(today),
+    };
+  }
   return vePreviousMonthRange(today);
 };
 
@@ -274,6 +282,7 @@ const presets = computed(() => [
   { key: "today", label: labels.today },
   { key: "7d", label: labels.sevenDays },
   { key: "month", label: labels.month },
+  { key: "fullMonth", label: labels.fullMonth },
   { key: "previous", label: labels.previousMonth },
 ]);
 

@@ -48,12 +48,12 @@ CONTENT_W = PAGE_W - 2 * MARGIN
 
 # 页底安全区：A4 打印机在纸尾一圈的不可打印区，驱动普遍报 3～5mm，
 # 但走 SumatraPDF/驱动链时实测会把纸条底部 10mm 以上一起吃掉（纸型或
-# 缩放对不上时更狠）。所有页底元素一律画在 24mm 以上，任何纸张损耗都
-# 不会切到金额和页码。
-FOOTER_SAFE_Y = 24 * mm      # 合计色带下沿
+# 缩放对不上时更狠）。所有页底元素整体上移 6mm，画在 30mm/26mm 以上，
+# 打印后底部留白更稳，也不会切到金额和页码。
+FOOTER_SAFE_Y = 30 * mm      # 合计色带下沿
 FOOTER_BAND_H = 20 * mm      # 合计色带高度
-FOOTER_NOTE_Y = 20 * mm      # 页码/内部单据说明（色带下方）
-TOTALS_BASE_Y = 47 * mm      # 合计明细第一行
+FOOTER_NOTE_Y = 26 * mm      # 页码/内部单据说明（色带下方）
+TOTALS_BASE_Y = 53 * mm      # 合计明细第一行
 PAY_ROW_H = 4.6 * mm         # PAGOS 每行行高
 
 
@@ -334,8 +334,21 @@ def _parties(left_title, left_lines, right_title, right_lines, st):
     return table
 
 
-def _items_table(columns, rows, st):
-    """columns: [(label, width_ratio, align)]；表头跨页重复。"""
+def _items_table(columns, rows, st, compact: bool = False):
+    """columns: [(label, width_ratio, align)]；表头跨页重复。
+
+    compact 用于订单/批发单的 18 行/页版式：轻微收紧行距与上下内边距，
+    确保 18 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
+    """
+    def cell_style(key: str):
+        style = st[key]
+        if not compact:
+            return style
+        leading = {"td": 10.5, "td_right": 10.5, "td_center": 10.5, "td_desc": 9.2}.get(key)
+        if not leading:
+            return style
+        return ParagraphStyle(f"{style.name}Compact", parent=style, leading=leading)
+
     head = []
     for label, ratio, align in columns:
         style = st["th_left"] if align == "left" else st["th_right"] if align == "right" else st["th_center"]
@@ -345,28 +358,32 @@ def _items_table(columns, rows, st):
         cells = []
         for (label, _, align), value in zip(columns, row):
             if label in ("Código", "代码", "Code"):
-                style = st["td_code"]
+                style = cell_style("td_code")
             elif label in ("Descripción", "描述", "Description"):
-                style = st["td_desc"]
+                style = cell_style("td_desc")
             elif label in ("Cant.", "数量", "Qty", "Qty."):
-                style = st["td_qty"]
+                style = cell_style("td_qty")
             else:
-                style = st["td"] if align == "left" else st["td_right"] if align == "right" else st["td_center"]
+                style = cell_style(
+                    "td" if align == "left" else "td_right" if align == "right" else "td_center"
+                )
             cells.append(_p(esc(value), style))
         body.append(cells)
 
     widths = [CONTENT_W * ratio for _, ratio, _ in columns]
     table = Table(body, colWidths=widths, repeatRows=1)
+    row_pad = 1.5 if compact else 3
+    head_pad = 3 if compact else 5
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
         ("TEXTCOLOR", (0, 0), (-1, 0), INK),
         ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
         ("GRID", (0, 0), (-1, -1), 0.35, LINE),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ("TOPPADDING", (0, 0), (-1, 0), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), row_pad),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), row_pad),
+        ("TOPPADDING", (0, 0), (-1, 0), head_pad),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), head_pad),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
@@ -493,6 +510,7 @@ def build_a4_document(
     payments_title: str = "PAGOS",
     rows_per_page: int = 0,
     title_color: Optional[str] = None,
+    compact_rows: bool = False,
 ) -> None:
     st = _styles()
     page_size = rows_per_page if rows_per_page and rows_per_page > 0 else max(1, len(rows))
@@ -511,7 +529,7 @@ def build_a4_document(
             if pin_currency_totals and not pin_totals_every_page and page_index == len(chunks) - 1:
                 story.append(NextPageTemplate("last"))
             story.append(PageBreak())
-        story.append(_items_table(columns, chunk, st))
+        story.append(_items_table(columns, chunk, st, compact=compact_rows))
 
     if not pin_currency_totals:
         story += [Spacer(1, 6), _totals_table(totals, st)]
@@ -521,20 +539,24 @@ def build_a4_document(
         story += [Spacer(1, 10), _notes_block(notes[0], notes[1], st)]
     if signatures:
         story += [Spacer(1, 14), _signatures(signatures, st)]
-    story.append(Spacer(1, 10))
+    # 固定页底的订单/批发单汇总画在 canvas 页脚里，正文末尾不再塞 Spacer：
+    # 18 行刚好填满时，多一个 spacer 也会把整页挤出一个只有页脚的空白页。
+    if not (compact_rows and pin_currency_totals):
+        story.append(Spacer(1, 10))
 
     # 固定页底时：普通页尽量多放内容，最后一页为金额区预留空间。
-    # 正文帧下沿也要让开页底安全区：普通页 28mm，最后一页按合计行数再加高。
-    full_bottom = 28 * mm
-    last_bottom = (70 + max(0, len(totals) - 5) * 5) * mm
+    # 正文帧下沿也要让开页底安全区：普通页 34mm，最后一页按合计行数再加高。
+    full_bottom = 34 * mm
+    last_bottom = (76 + max(0, len(totals) - 5) * 5) * mm
     pinned = list(pinned_payments or []) if pin_currency_totals else []
     if pinned:
         # 预留区必须盖住 PAGOS 方框顶边，否则正文会压到付款行上。
         totals_rows = len(totals)
         line_y = TOTALS_BASE_Y + max(0, totals_rows - 1) * 4.5 * mm + 5 * mm
+        body_gap = 1 * mm if compact_rows else 4 * mm
         last_bottom = max(
             last_bottom,
-            line_y + 5 * mm + payments_block_height(len(pinned)) + 4 * mm,
+            line_y + 5 * mm + payments_block_height(len(pinned)) + body_gap,
         )
     doc = BaseDocTemplate(
         pdf_path,
@@ -819,8 +841,9 @@ def build_order_pdf(
         pin_totals_every_page=True,
         pinned_payments=payments or None,
         payments_title=tr("PAGOS", "付款明细", "PAYMENTS"),
-        rows_per_page=12,
+        rows_per_page=18,
         title_color="#c00000",
+        compact_rows=True,
     )
 
 def build_purchase_order_pdf(
@@ -1729,12 +1752,12 @@ def build_payroll_slip_pdf(
 
         c.setStrokeColor(INK_SOFT)
         c.setLineWidth(0.5)
-        c.line(left + 8 * mm, base_y + 20 * mm, left + 76 * mm, base_y + 20 * mm)
-        c.line(left + 112 * mm, base_y + 20 * mm, left + content_w - 8 * mm, base_y + 20 * mm)
+        c.line(left + 8 * mm, base_y + 26 * mm, left + 76 * mm, base_y + 26 * mm)
+        c.line(left + 112 * mm, base_y + 26 * mm, left + content_w - 8 * mm, base_y + 26 * mm)
         c.setFont(FONT_FAMILY, 6.5)
         c.setFillColor(MUTED)
-        c.drawCentredString(left + 42 * mm, base_y + 16.5 * mm, "Firma del trabajador")
-        c.drawCentredString(left + 137 * mm, base_y + 16.5 * mm, "Firma / sello de la empresa")
+        c.drawCentredString(left + 42 * mm, base_y + 22.5 * mm, "Firma del trabajador")
+        c.drawCentredString(left + 137 * mm, base_y + 22.5 * mm, "Firma / sello de la empresa")
 
         if is_ve:
             note = (
@@ -1746,8 +1769,8 @@ def build_payroll_slip_pdf(
             note = "Documento de control interno."
         c.setFont(FONT_FAMILY, 6)
         c.setFillColor(MUTED)
-        c.drawString(left, base_y + 9 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
-        c.drawString(left, base_y + 5.5 * mm, f"Operador: {operator_label} · Tasa BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else f"Operador: {operator_label}")
+        c.drawString(left, base_y + 15 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
+        c.drawString(left, base_y + 11.5 * mm, f"Operador: {operator_label} · Tasa BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else f"Operador: {operator_label}")
 
     if len(entries) <= 14:
         draw_copy(0, 143 * mm, "COPIA — EMPRESA", entries, False)

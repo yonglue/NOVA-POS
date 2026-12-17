@@ -367,7 +367,7 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=pagesize, leftMargin=margin, rightMargin=margin,
-        topMargin=11 * mm, bottomMargin=12 * mm, title=title,
+        topMargin=11 * mm, bottomMargin=20 * mm, title=title,
     )
     story = [
         Paragraph(xml_escape(title), style_title),
@@ -397,8 +397,8 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
         canvas.setFillColor(colors.HexColor("#94A3B8"))
         # 页脚只放客户自己的店铺名，不印产品名；没填就留空。
         if company_name:
-            canvas.drawString(margin, 7 * mm, company_name)
-        canvas.drawRightString(page_w - margin, 7 * mm, str(canvas.getPageNumber()))
+            canvas.drawString(margin, 13 * mm, company_name)
+        canvas.drawRightString(page_w - margin, 13 * mm, str(canvas.getPageNumber()))
         canvas.restoreState()
 
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)

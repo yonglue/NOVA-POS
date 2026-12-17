@@ -372,6 +372,16 @@
       @iframe-ref="previewIframe = $event"
     />
 
+    <!-- A4 预览：浏览器内嵌展示；桌面壳显示说明并可下载，打印统一走本地静默代理 -->
+    <PdfPreviewModal
+      :visible="a4PreviewVisible"
+      :src="a4PreviewUrl"
+      :title="a4PreviewTitle"
+      :filename="a4PreviewName"
+      :print-handler="desktopShell ? printPreviewA4 : null"
+      @update:visible="onA4PreviewVisible"
+    />
+
   </div>
   <!-- 退款授权弹窗：选择实际出款渠道；非管理员必须管理员密码 -->
   <PosRefundApprovalModal
@@ -523,6 +533,7 @@ import PosEmptyBrand from "./pos/PosEmptyBrand.vue";
 import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import { printOrPreviewOrderA4 } from "../utils/print/orderA4";
+import { isDesktopShell } from "../utils/print/pdf";
 import { useInventory } from "../composables/useInventory";
 import {
   startPrintAgentMonitor,
@@ -540,6 +551,7 @@ import DeviceSetupGate from "./pos/DeviceSetupGate.vue";
 import { useDeviceIdentity } from "../composables/useDeviceIdentity";
 import PosReceiptPreviewModal from "./pos/PosReceiptPreviewModal.vue";
 import PosRefundApprovalModal from "./pos/PosRefundApprovalModal.vue";
+import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 
 const { t } = useI18n();
 const { fetchBcvRate } = useInventory();
@@ -1230,7 +1242,6 @@ const showToast = (msg, type = "error") => {
 const {
   isConnected,
   printerReady,
-  pdfPrinterReady,
   printPdfViaAgent,
   receiptPreviewVisible,
   previewIframe,
@@ -2391,6 +2402,38 @@ const openOverdueModal = () => {
 
 const isPrintingA4 = ref(false);
 
+const desktopShell = isDesktopShell();
+const a4PreviewVisible = ref(false);
+const a4PreviewUrl = ref("");
+const a4PreviewTitle = ref("");
+const a4PreviewName = ref("documento.pdf");
+const a4PreviewBlob = ref(null);
+let a4PreviewObjectUrl = "";
+
+const clearA4Preview = () => {
+  if (a4PreviewObjectUrl) {
+    URL.revokeObjectURL(a4PreviewObjectUrl);
+    a4PreviewObjectUrl = "";
+  }
+  a4PreviewUrl.value = "";
+  a4PreviewBlob.value = null;
+};
+
+const onA4PreviewVisible = (visible) => {
+  a4PreviewVisible.value = visible;
+  if (!visible) clearA4Preview();
+};
+
+const printPreviewA4 = async () => {
+  const blob = a4PreviewBlob.value;
+  if (!blob) return;
+  try {
+    await printPdfViaAgent(blob, a4PreviewName.value || "documento.pdf");
+  } catch (e) {
+    showToast(e?.message || localize("No se pudo imprimir el PDF."), "error");
+  }
+};
+
 const openA4Pdf = async (record, { previewOnly = false } = {}) => {
   const rawId = record?.dbId ?? record?.order_id ?? record?.id;
   const id = Number(rawId);
@@ -2407,15 +2450,28 @@ const openA4Pdf = async (record, { previewOnly = false } = {}) => {
     record?.orderId == null;
   const source = isQuotation ? "quotation" : "order";
   const label = record?.order_no || record?.quotation_no || id;
+  const filename = `${source === "quotation" ? "Cotizacion" : "Pedido"}_${label}.pdf`;
 
   isPrintingA4.value = true;
   try {
+    if (previewOnly) {
+      const res = await apiFetch(`/api/quotations/download/${id}?source=${source}`);
+      if (!res.ok) throw new Error(await readApiError(res));
+      const blob = await res.blob();
+      clearA4Preview();
+      a4PreviewObjectUrl = URL.createObjectURL(blob);
+      a4PreviewBlob.value = blob;
+      a4PreviewUrl.value = a4PreviewObjectUrl;
+      a4PreviewName.value = filename;
+      a4PreviewTitle.value = label ? `${isQuotation ? localize("Cotización") : localize("Pedido")} ${label}` : filename;
+      a4PreviewVisible.value = true;
+      return;
+    }
     await printOrPreviewOrderA4(id, {
       source,
-      filename: `${source === "quotation" ? "Cotizacion" : "Pedido"}_${label}.pdf`,
-      printViaAgent:
-        !previewOnly && pdfPrinterReady.value ? printPdfViaAgent : null,
-      previewOnly,
+      filename,
+      // 不依赖缓存的 pdfPrinterReady：让打印代理先尝试自动重连；桌面壳失败只提示，绝不弹系统打印框。
+      printViaAgent: printPdfViaAgent,
     });
   } catch (e) {
     showToast(
@@ -3765,6 +3821,7 @@ watch(isMayor, (mayor) => {
 });
 
 onUnmounted(() => {
+  clearA4Preview();
   stopPrintAgentMonitor();
   window.removeEventListener("keydown", handleScannerKeydown, true);
   window.removeEventListener("keydown", handleGlobalKeydown);

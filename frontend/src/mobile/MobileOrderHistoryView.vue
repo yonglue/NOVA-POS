@@ -14,7 +14,7 @@
       <div class="rounded-xl bg-gradient-to-r from-accent to-accent-hover px-4 py-2.5 shadow-sm">
         <div class="flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.todaySales }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ bannerSalesLabel }}</p>
             <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
           </div>
           <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
@@ -310,7 +310,7 @@ const { showToast } = useNotifications();
 const { currentLang } = useI18n();
 
 const labels = localizeReactive({
-  title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "Ventas hoy", orders: "Pedidos", pending: "por cobrar",
+  title: "Pedidos", todaySales: "Ventas de Hoy", periodSales: "Ventas del período", totalSales: "Ventas totales", ordersToday: "Ventas hoy", orders: "Pedidos", pending: "por cobrar",
   avgTicket: "Ticket prom.", receivable: "Por cobrar",
   searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Sin pago", tabPartial: "Parcial", tabPaid: "Pagados",
   period: "Período", presetToday: "Hoy", presetYesterday: "Ayer", preset7Days: "7 días", presetMonth: "Este mes", presetAll: "Todos",
@@ -465,6 +465,11 @@ const datePresets = computed(() => [
   { key: "month", label: labels.presetMonth },
   { key: "all", label: labels.presetAll },
 ]);
+const bannerSalesLabel = computed(() => {
+  if (activePreset.value === "today") return labels.todaySales;
+  if (activePreset.value === "all") return labels.totalSales;
+  return labels.periodSales;
+});
 const activeDateLabel = computed(() => {
   if (activePreset.value === "custom") {
     return historyStart.value && historyEnd.value

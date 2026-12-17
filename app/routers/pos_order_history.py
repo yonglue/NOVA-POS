@@ -21,7 +21,7 @@ from sqlmodel import Session, select
 from app.database import get_session
 from app.deps import Actor, RequirePermission, has_permission
 from app.i18n import t
-from app.models import Client, Order, OrderItem, Product, _VENEZUELA_TZ
+from app.models import Client, Order, OrderItem, Product
 from app.services.data_visibility import can_read_cost
 from app.services.quantity import unit_allows_decimal_map
 from app.services.receivables import business_today
@@ -295,7 +295,9 @@ def get_pos_orders_paginated(
             base = base.where(_scope_condition(actor))
     else:
         base = _scope_pos_orders(base, actor)
-    scope = _scope_condition(actor)
+    # 顶部横幅统计跟随当前日期/搜索范围（不受状态胶囊影响）。
+    # 以前这里固定从今天 00:00 开始算，移动端切换日期后横幅金额不会变。
+    period_rows = base.order_by(None).subquery()
 
     # 状态胶囊计数：基于当前日期/搜索/权限范围，但不受当前状态筛选影响。
     def _count_orders(*conditions) -> int:
@@ -328,32 +330,26 @@ def get_pos_orders_paginated(
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
-    now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
-    today_start = now_ve.replace(hour=0, minute=0, second=0, microsecond=0)
-    today_where = [Order.created_at >= today_start]
-    pending_where = [Order.payment_status != "PAID", Order.status != "REFUNDED"]
-    unpaid_where = [
-        Order.created_at >= today_start,
-        Order.payment_status != "PAID",
-        Order.status != "REFUNDED",
-    ]
-    if scope is not None:
-        today_where.append(scope)
-        pending_where.append(scope)
-        unpaid_where.append(scope)
-
-    today_count, today_sales = session.exec(select(
-        func.count(Order.id),
-        func.coalesce(func.sum(Order.total_usd), 0.0),
-    ).where(*today_where)).one()
-    pending_count = session.exec(
-        select(func.count(Order.id)).where(*pending_where)
+    period_count, period_sales = session.exec(
+        select(
+            func.count(period_rows.c.id),
+            func.coalesce(func.sum(period_rows.c.total_usd), 0.0),
+        )
     ).one()
-    today_unpaid = session.exec(
-        select(Order.total_usd, Order.paid_amount_usd).where(*unpaid_where)
+    pending_count = session.exec(
+        select(func.count(period_rows.c.id)).where(
+            period_rows.c.payment_status != "PAID",
+            period_rows.c.status != "REFUNDED",
+        )
+    ).one()
+    period_unpaid = session.exec(
+        select(period_rows.c.total_usd, period_rows.c.paid_amount_usd).where(
+            period_rows.c.payment_status != "PAID",
+            period_rows.c.status != "REFUNDED",
+        )
     ).all()
-    today_receivable = round(
-        sum(max(0.0, float(total or 0.0) - float(paid or 0.0)) for total, paid in today_unpaid),
+    period_receivable = round(
+        sum(max(0.0, float(total_usd or 0.0) - float(paid or 0.0)) for total_usd, paid in period_unpaid),
         2,
     )
 
@@ -447,9 +443,9 @@ def get_pos_orders_paginated(
         "total": int(total),
         "status_counts": status_counts,
         "today_stats": {
-            "sales": float(today_sales),
-            "count": int(today_count),
+            "sales": float(period_sales),
+            "count": int(period_count),
             "pending": int(pending_count),
-            "receivable": float(today_receivable),
+            "receivable": float(period_receivable),
         },
     }

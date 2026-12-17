@@ -173,7 +173,7 @@ import { isDesktopShell, presentPdf } from "../../utils/print/pdf";
 import { localize, useI18n } from "../../composables/useI18n";
 import { usePrintAgent } from "../../composables/usePrintAgent";
 
-const { pdfPrinterReady, printPdfBlob } = usePrintAgent();
+const { printPdfBlob } = usePrintAgent();
 
 const props = defineProps({
   active: { type: Boolean, default: false },
@@ -365,14 +365,14 @@ async function printFlow(shiftId) {
     if (!res.ok) throw new Error(await readApiError(res));
     const blob = await res.blob();
     const filename = `flujo_z_${shiftId}.pdf`;
-    // 和订单 A4 同一条路：先让本地代理静默出纸，不弹系统打印框。
-    if (pdfPrinterReady.value) {
-      try {
-        await printPdfBlob(blob, filename);
-        return;
-      } catch (agentErr) {
-        console.warn("Impresión A4 por agente falló, se abre vista previa:", agentErr);
-      }
+    // 和订单 A4 同一条路：每次都先让本地代理尝试连接并静默出纸；
+    // 桌面壳失败只报错，不再回退去弹系统打印框。
+    try {
+      await printPdfBlob(blob, filename);
+      return;
+    } catch (agentErr) {
+      if (isDesktopShell()) throw agentErr;
+      console.warn("Impresión A4 por agente falló, se abre vista previa:", agentErr);
     }
     const url = URL.createObjectURL(blob);
     presentPdf(url, { filename, win });

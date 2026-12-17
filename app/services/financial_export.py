@@ -438,7 +438,7 @@ def _pdf_bytes(report: dict) -> bytes:
     detail_table.setStyle(table_style())
 
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=margin, rightMargin=margin, topMargin=11 * mm, bottomMargin=12 * mm, title=labels["title"])
+    doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=margin, rightMargin=margin, topMargin=11 * mm, bottomMargin=20 * mm, title=labels["title"])
     story = [
         Paragraph(xml_escape(labels["title"]), style_title),
         Paragraph(f"{labels['period']}: {report['start']} — {report['end']}  ·  {labels['rate']}: {report['bcv']:,.2f} Bs/$", style_meta),
@@ -454,7 +454,7 @@ def _pdf_bytes(report: dict) -> bytes:
         canvas.saveState()
         canvas.setFont(FONT_FAMILY, 7)
         canvas.setFillColor(colors.HexColor("#94A3B8"))
-        canvas.drawRightString(page[0] - margin, 7 * mm, str(canvas.getPageNumber()))
+        canvas.drawRightString(page[0] - margin, 13 * mm, str(canvas.getPageNumber()))
         canvas.restoreState()
 
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)

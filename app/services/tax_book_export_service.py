@@ -292,7 +292,7 @@ def _pdf_bytes(
         leftMargin=8 * mm,
         rightMargin=8 * mm,
         topMargin=10 * mm,
-        bottomMargin=14 * mm,
+        bottomMargin=20 * mm,
         title=f"{title} {run.period_start} / {run.period_end}",
         author="NOVA POS",
     )
@@ -423,13 +423,13 @@ def _pdf_bytes(
         canvas.setFillColor(colors.HexColor("#6B7280"))
         canvas.drawString(
             8 * mm,
-            7 * mm,
+            13 * mm,
             f"{title} · {_fmt_date(run.period_start)} - {_fmt_date(run.period_end)} · "
             f"v{run.version} · BORRADOR",
         )
         canvas.drawRightString(
             page_width - 8 * mm,
-            7 * mm,
+            13 * mm,
             f"Página {canvas.getPageNumber()}",
         )
         canvas.setFillColor(colors.Color(0.85, 0.85, 0.85, alpha=0.25))

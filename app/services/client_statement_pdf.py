@@ -40,7 +40,7 @@ class _PagedCanvas(_canvas.Canvas):
     def _draw_page_no(self, total: int):
         self.saveState()
         self.setFont(FONT_FAMILY, 9)
-        self.drawRightString(self._pagesize[0] - 30, 25, f"Página {self._pageNumber} de {total}")
+        self.drawRightString(self._pagesize[0] - 30, 42, f"Página {self._pageNumber} de {total}")
         self.restoreState()
 
 
@@ -235,13 +235,13 @@ def generate_client_statement(
     _, h_money = t_money.wrapOn(None, 782, 200)
     header_height = h_info + h_money + 30 # 加上间隔
 
-    doc = BaseDocTemplate(buffer, pagesize=landscape(A4), rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=40)
+    doc = BaseDocTemplate(buffer, pagesize=landscape(A4), rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=58)
     
     def draw_header_footer(canvas, doc):
         canvas.saveState()
         canvas.setFillColor(colors.gray)
         canvas.setFont(FONT_FAMILY, 9)
-        canvas.drawCentredString(page_width / 2.0, 25, t["footer"])
+        canvas.drawCentredString(page_width / 2.0, 42, t["footer"])
         # 页码放在右下角
         
         if doc.page > 1:
@@ -254,8 +254,8 @@ def generate_client_statement(
 
         canvas.restoreState()
 
-    frame_first = Frame(30, 40, page_width - 60, page_height - 70, id='first')
-    frame_later = Frame(30, 40, page_width - 60, page_height - 70 - header_height - 20, id='later')
+    frame_first = Frame(30, 58, page_width - 60, page_height - 88, id='first')
+    frame_later = Frame(30, 58, page_width - 60, page_height - 88 - header_height - 20, id='later')
 
     doc.addPageTemplates([
         PageTemplate(id='First', frames=[frame_first], onPage=draw_header_footer),

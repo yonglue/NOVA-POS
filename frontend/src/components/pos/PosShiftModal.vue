@@ -205,17 +205,16 @@ import { isDesktopShell, presentPdf } from "../../utils/print/pdf";
 import { usePrintAgent } from "../../composables/usePrintAgent";
 import { getLanguage, localize } from "../../composables/useI18n";
 
-const { pdfPrinterReady, printPdfBlob } = usePrintAgent();
+const { printPdfBlob } = usePrintAgent();
 
-/** 有 A4 队列就走代理静默出纸；失败再退回系统预览，至少不会白点。 */
+/** 每次都先让代理尝试自动重连并静默出纸；桌面壳失败只报错，不弹系统打印框。 */
 async function sendA4(blob, filename) {
-  if (pdfPrinterReady.value) {
-    try {
-      await printPdfBlob(blob, filename);
-      return true;
-    } catch (agentErr) {
-      console.warn("Impresión A4 por agente falló, se abre vista previa:", agentErr);
-    }
+  try {
+    await printPdfBlob(blob, filename);
+    return true;
+  } catch (agentErr) {
+    if (isDesktopShell()) throw agentErr;
+    console.warn("Impresión A4 por agente falló, se abre vista previa:", agentErr);
   }
   return false;
 }
