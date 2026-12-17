@@ -89,7 +89,7 @@ def print_test_a4(
     company = company_from_settings(settings)
     rate = 939.56
     items = [
-        ["10000", "Producto de prueba A", money(10), "1 Caja · 12 Unidad", money(10)],
+        ["10000", "Producto de prueba A", money(10), "1 Caja", money(10)],
         ["20001", "Producto de prueba B", money(5), "2 Unidad", money(10)],
     ]
     totals = [

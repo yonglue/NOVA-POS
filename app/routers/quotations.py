@@ -79,7 +79,7 @@ class _PdfItemAdapter:
         self.price = price
         self.subtotal = subtotal if subtotal is not None else price * quantity
         self.brand = ""
-        # A4 明细要写清「1 Caja · 12 Unidad」，不能只印一个裸数字。
+        # A4 明细的 Cant. 只显示实际销售数量和销售单位，如「1 Caja」。
         self.unit_code = unit_code
         self.base_quantity = base_quantity
         self.unit_label = unit_label

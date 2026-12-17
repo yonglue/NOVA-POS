@@ -675,16 +675,9 @@ def _pdf_unit_label(label, lang: str = "es") -> str:
 
 
 def _qty_label(item, qty: Decimal, lang: str = "es") -> str:
-    """Cant. 单元格：按主单位卖写「12 Unidad」，按箱卖写「1 Caja · 12 Unidad」。"""
+    """Cant. 单元格：只显示实际销售数量和销售单位，如「1 Bulto」「12 Unidad」。"""
     qty_text = format_qty(qty)
     unit_label = _pdf_unit_label(_field(item, "unit_label", "") or "", lang)
-    base_label = _pdf_unit_label(_field(item, "base_unit_label", "") or "", lang)
-    base_qty = _field(item, "base_quantity", None)
-    is_packaging = bool(_field(item, "is_packaging", False))
-    if is_packaging and base_qty not in (None, "", 0):
-        tail = f"{format_qty(base_qty)} {base_label}".strip()
-        head = f"{qty_text} {unit_label}".strip()
-        return f"{head} · {tail}" if tail else head
     if unit_label:
         return f"{qty_text} {unit_label}"
     return qty_text
