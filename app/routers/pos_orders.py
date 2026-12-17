@@ -331,18 +331,14 @@ def create_pos_order(
 
         # 9. 原子更新客户欠款
         if debt_amount > 0:
-            # 先在 SQL 层把新欠款 round 到 2 位再比较，避免 0.1 + 0.2 <= 0.3
-            # 因 float 表示成 0.30000000000000004 被误判超额度。
+            # 先在 SQL 层把新欠款 round 到 2 位，避免浮点尾差写进客户欠款。
             rounded_debt = cast(
                 func.round(cast(Client.debt + float(debt_amount), Numeric), 2),
                 Float,
             )
             debt_updated = session.exec(
                 update(Client)
-                .where(
-                    Client.id == client.id,
-                    rounded_debt <= Client.credit_limit,
-                )
+                .where(Client.id == client.id)
                 .values(debt=rounded_debt)
             )
             if debt_updated.rowcount != 1:

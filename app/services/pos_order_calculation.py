@@ -187,25 +187,12 @@ def compute_order_totals(
                 detail=t("POS_MAYOR_TERMS_REQUIRED", client_name=client_name),
             )
 
-    # 6.1 挂账预校验（防并发超额度）
-    if debt_amount > 0:
-        if client is None:
-            raise HTTPException(
-                status_code=400,
-                detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name),
-            )
-        projected_debt = pos_checkout.money(Decimal(str(client.debt)) + debt_amount)
-        credit_limit = pos_checkout.money(client.credit_limit)
-        if projected_debt > credit_limit:
-            raise HTTPException(
-                status_code=400,
-                detail=t(
-                    "POS_CREDIT_LIMIT_EXCEEDED",
-                    debt=pos_checkout.money(client.debt),
-                    total_usd=debt_amount,
-                    credit_limit=credit_limit,
-                ),
-            )
+    # 6.1 挂账只要求有关联客户；开单不再校验信用额度（所有客户均不限额）。
+    if debt_amount > 0 and client is None:
+        raise HTTPException(
+            status_code=400,
+            detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name),
+        )
 
     if collected_usd == 0:
         payment_status = "UNPAID"
