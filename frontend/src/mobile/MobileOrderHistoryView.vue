@@ -137,7 +137,7 @@
                   <MobileBadge v-if="hasPartialRefund(order)" tone="warning">{{ $tv("Devuelto") }}</MobileBadge>
                   <p class="text-[10px] text-muted font-mono truncate">{{ formatCardTime(order.time) }}</p>
                 </div>
-                <p class="mt-1 truncate text-[10px] text-muted">{{ order.paymentMethod }}</p>
+                <p class="mt-1 truncate text-[10px] text-muted">{{ paymentMethodLabel(order.paymentMethod) || $tv("Sin pago") }}</p>
               </div>
               <div class="text-right shrink-0 min-w-0 max-w-[48%]">
                 <template v-if="isFullRefund(order)">
@@ -259,7 +259,7 @@
                 </div>
                 <div class="flex justify-between">
                   <span>{{ $tv("Método de pago:") }}</span>
-                  <span class="font-bold text-secondary">{{ selectedOrder.paymentMethod || 'N/A' }}</span>
+                  <span class="font-bold text-secondary">{{ paymentMethodLabel(selectedOrder.paymentMethod) || '—' }}</span>
                 </div>
                 <div class="flex justify-between" v-if="selectedOrder.paymentReference">
                   <span>{{ $tv("Nro. Referencia") }}:</span>
@@ -290,6 +290,7 @@ import { FileText, Phone, MessageCircle, Download, FileDown, CalendarDays, Chevr
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatBsAmount, formatCompactMoney } from "../utils/money";
+import { paymentMethodLabel } from "../utils/paymentMethods";
 import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
@@ -383,7 +384,11 @@ const orderUnpaid = (order) => {
 
 const formatCardTime = (value) => {
   const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  return match ? `${match[3]}/${match[2]} ${match[4]}:${match[5]}` : (value || "");
+  if (!match) return value || "";
+  const lang = currentLang.value;
+  if (lang === "zh") return `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}`;
+  if (lang === "en") return `${match[2]}/${match[3]}/${match[1]} ${match[4]}:${match[5]}`;
+  return `${match[3]}/${match[2]} ${match[4]}:${match[5]}`;
 };
 const compactMoney = (value) => formatCompactMoney(value);
 
@@ -603,7 +608,8 @@ const downloadOrderPdf = async () => {
   }
   isDownloadingPdf.value = true;
   try {
-    const res = await apiFetch(`/api/quotations/download/${order.dbId}?source=order`);
+    void currentLang.value;
+    const res = await apiFetch(`/api/quotations/download/${order.dbId}?source=order&lang=${encodeURIComponent(currentLang.value || "es")}`);
     if (!res.ok) throw new Error(await readApiError(res));
     const blob = await res.blob();
     const filename = `Pedido_${order.orderId || order.dbId}.pdf`;

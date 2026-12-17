@@ -10,7 +10,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from app.i18n import t
+from app.i18n import normalize_lang as normalize_api_lang, t
 from fastapi.responses import FileResponse
 from sqlmodel import Session, select
 
@@ -497,11 +497,15 @@ def download_a4_pdf(
     source: Optional[str] = Query(
         None, description="order / quotation；不传则先按订单再按报价单查找"
     ),
+    lang: Optional[str] = Query(
+        None, description="单据语言：es / zh / en；不传默认 es"
+    ),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """按数据库 ID 生成/返回 A4 PDF（历史订单与历史报价单共用）。"""
     source = (source or "").strip().lower()
+    doc_lang = normalize_api_lang(lang or "")
     if source not in {"", "order", "quotation"}:
         raise HTTPException(status_code=400, detail="Invalid source")
 
@@ -525,6 +529,7 @@ def download_a4_pdf(
                 client_obj=client_obj,
                 settings=read_system_settings(session) or SystemSettings(),
                 vendor_name=order.operator or actor.username,
+                lang=doc_lang,
             )
             if os.path.exists(pdf_path):
                 # 不设置 filename，避免浏览器直接下载；新标签页内联预览后可直接打印

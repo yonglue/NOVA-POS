@@ -100,7 +100,7 @@ def _field(item, name: str, default=None):
 
 def _styles():
     base = dict(fontName=FONT_FAMILY, textColor=INK)
-    return {
+    styles = {
         "company": ParagraphStyle("Company", fontSize=17, leading=21, fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "company_meta": ParagraphStyle("CompanyMeta", fontSize=8.5, leading=11.5, textColor=MUTED),
         "doc_title": ParagraphStyle("DocTitle", fontSize=13, leading=17, alignment=TA_RIGHT,
@@ -139,6 +139,12 @@ def _styles():
         "sign": ParagraphStyle("Sign", fontSize=8, leading=11, textColor=MUTED),
         "foot": ParagraphStyle("Foot", fontSize=7.5, leading=10, textColor=MUTED),
     }
+    # ParagraphStyle 未显式指定 fontName 时默认 Helvetica，中文会变成方块；
+    # 这里统一回退到已注册的 Noto Sans，保持西班牙语/中文/英文共用同一套样式。
+    for style in styles.values():
+        if getattr(style, "fontName", None) in (None, "Helvetica"):
+            style.fontName = FONT_FAMILY
+    return styles
 
 
 class _NumberedCanvas(_canvas.Canvas):
@@ -152,6 +158,7 @@ class _NumberedCanvas(_canvas.Canvas):
         footer_band: Optional[tuple] = None,
         footer_totals: Optional[Sequence[tuple]] = None,
         footer_payments: Optional[Sequence[tuple]] = None,
+        footer_payments_title: str = "PAGOS",
         footer_summary_every_page: bool = False,
         **kwargs,
     ):
@@ -161,6 +168,7 @@ class _NumberedCanvas(_canvas.Canvas):
         self._footer_band = footer_band
         self._footer_totals = footer_totals
         self._footer_payments = footer_payments
+        self._footer_payments_title = footer_payments_title or "PAGOS"
         self._footer_summary_every_page = footer_summary_every_page
         self._pages = []
 
@@ -247,7 +255,7 @@ class _NumberedCanvas(_canvas.Canvas):
         self.rect(MARGIN, bottom, CONTENT_W, box_h, fill=0, stroke=1)
         self.setFillColor(MUTED)
         self.setFont(f"{FONT_FAMILY}-Bold", 8)
-        self.drawString(MARGIN + inset, bottom + box_h - 5 * mm, "PAGOS")
+        self.drawString(MARGIN + inset, bottom + box_h - 5 * mm, self._footer_payments_title)
         self.setFont(FONT_FAMILY, 9)
         self.setFillColor(INK_SOFT)
         y = bottom + box_h - 5 * mm - PAY_ROW_H
@@ -336,11 +344,11 @@ def _items_table(columns, rows, st):
     for row in rows:
         cells = []
         for (label, _, align), value in zip(columns, row):
-            if label == "Código":
+            if label in ("Código", "代码", "Code"):
                 style = st["td_code"]
-            elif label == "Descripción":
+            elif label in ("Descripción", "描述", "Description"):
                 style = st["td_desc"]
-            elif label == "Cant.":
+            elif label in ("Cant.", "数量", "Qty", "Qty."):
                 style = st["td_qty"]
             else:
                 style = st["td"] if align == "left" else st["td_right"] if align == "right" else st["td_center"]
@@ -482,6 +490,7 @@ def build_a4_document(
     pin_currency_totals: bool = False,
     pin_totals_every_page: bool = False,
     pinned_payments: Optional[Sequence[tuple]] = None,
+    payments_title: str = "PAGOS",
     rows_per_page: int = 0,
     title_color: Optional[str] = None,
 ) -> None:
@@ -555,6 +564,7 @@ def build_a4_document(
             footer_band=currency_totals if pin_currency_totals and currency_totals else None,
             footer_totals=totals if pin_currency_totals else None,
             footer_payments=pinned or None,
+            footer_payments_title=payments_title,
             footer_summary_every_page=pin_totals_every_page,
             **kw,
         ),
@@ -606,11 +616,47 @@ def format_qty(value) -> str:
     return text or "0"
 
 
-def _qty_label(item, qty: Decimal) -> str:
+_PDF_UNIT_LABELS = {
+    "zh": {
+        "UNIDAD": "件", "UNIDADES": "件", "UNIT": "件", "UNITS": "件",
+        "CAJA": "箱", "CAJAS": "箱", "BOX": "箱", "BOXES": "箱",
+        "BULTO": "包", "BULTOS": "包", "PACK": "包", "PACKS": "包",
+        "PAQUETE": "包", "PAQUETES": "包", "BUNDLE": "包", "BUNDLES": "包",
+        "DOCENA": "打", "DOCENAS": "打", "DOZEN": "打",
+        "PAR": "双", "PARES": "双", "PAIR": "双", "PAIRS": "双",
+        "KILO": "公斤", "KILOGRAMO": "公斤", "KG": "公斤",
+        "LITRO": "升", "LITROS": "升", "L": "升",
+        "GRAMO": "克", "GRAMOS": "克", "G": "克",
+    },
+    "en": {
+        "UNIDAD": "Unit", "UNIDADES": "Units",
+        "CAJA": "Box", "CAJAS": "Boxes",
+        "BULTO": "Pack", "BULTOS": "Packs",
+        "PAQUETE": "Pack", "PAQUETES": "Packs",
+        "DOCENA": "Dozen", "DOCENAS": "Dozen",
+        "PAR": "Pair", "PARES": "Pairs",
+        "KILO": "kg", "KILOGRAMO": "kg", "KG": "kg",
+        "LITRO": "L", "LITROS": "L", "L": "L",
+        "GRAMO": "g", "GRAMOS": "g", "G": "g",
+    },
+}
+
+
+def _pdf_unit_label(label, lang: str = "es") -> str:
+    text = str(label or "").strip()
+    if not text or lang not in _PDF_UNIT_LABELS:
+        return text
+    key = text.upper()
+    for src, dst in (("Á", "A"), ("É", "E"), ("Í", "I"), ("Ó", "O"), ("Ú", "U"), ("Ü", "U")):
+        key = key.replace(src, dst)
+    return _PDF_UNIT_LABELS[lang].get(key, text)
+
+
+def _qty_label(item, qty: Decimal, lang: str = "es") -> str:
     """Cant. 单元格：按主单位卖写「12 Unidad」，按箱卖写「1 Caja · 12 Unidad」。"""
     qty_text = format_qty(qty)
-    unit_label = str(_field(item, "unit_label", "") or "").strip()
-    base_label = str(_field(item, "base_unit_label", "") or "").strip()
+    unit_label = _pdf_unit_label(_field(item, "unit_label", "") or "", lang)
+    base_label = _pdf_unit_label(_field(item, "base_unit_label", "") or "", lang)
     base_qty = _field(item, "base_quantity", None)
     is_packaging = bool(_field(item, "is_packaging", False))
     if is_packaging and base_qty not in (None, "", 0):
@@ -622,11 +668,12 @@ def _qty_label(item, qty: Decimal) -> str:
     return qty_text
 
 
-def _item_rows(items, use_tax_col: bool = False):
+def _item_rows(items, use_tax_col: bool = False, lang: str = "es"):
     rows = []
+    product_word = {"zh": "商品", "en": "Product"}.get(lang, "Producto")
     for item in items:
         oem = _field(item, "oem", "") or ""
-        name = (_field(item, "name", "") or "").strip() or f"Producto {oem}".strip()
+        name = (_field(item, "name", "") or "").strip() or f"{product_word} {oem}".strip()
         qty = Decimal(str(_field(item, "quantity", 0) or 0))
         price = Decimal(str(_field(item, "price", _field(item, "unit_price", _field(item, "price_usd", 0))) or 0)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -638,7 +685,7 @@ def _item_rows(items, use_tax_col: bool = False):
             amount = (price * qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         else:
             amount = Decimal(str(stored_subtotal or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        rows.append([oem, name, money(price), _qty_label(item, qty), money(amount)])
+        rows.append([oem, name, money(price), _qty_label(item, qty, lang=lang), money(amount)])
     return rows
 
 
@@ -650,32 +697,39 @@ def build_order_pdf(
     client_obj=None,
     settings=None,
     vendor_name: Optional[str] = None,
+    lang: str = "es",
 ) -> None:
-    """销售订单 / 收据的 A4 正式单据。"""
+    """销售订单 / 收据的 A4 正式单据（支持 es / zh / en）。"""
     import json
+
+    lang = str(lang or "es").strip().lower().split("-")[0]
+    if lang not in ("es", "zh", "en"):
+        lang = "es"
+
+    def tr(es: str, zh: str, en: str) -> str:
+        return {"es": es, "zh": zh, "en": en}[lang]
 
     company_dict = company_from_settings(settings)
     rate = float(getattr(order, "bcv_rate", 0) or 0)
     total_usd = float(getattr(order, "total_usd", 0) or 0)
     total_bs = float(getattr(order, "total_bs", 0) or 0)
-    payment_status = str(getattr(order, "payment_status", "") or "").upper()
     # 内部销售单据统一叫 FORMA LIBRE（委内瑞拉对非税控自由格式单据的叫法）；
     # 税控发票是另一条链路（Factura），不在这里。
-    doc_title = "FORMA LIBRE"
+    doc_title = tr("FORMA LIBRE", "自由格式销售单（FORMA LIBRE）", "FORMA LIBRE")
 
     client_lines = [
-        f"Código: {getattr(client_obj, 'client_code', '') or '-'}",
-        f"Nombre: {getattr(order, 'client_name', '') or getattr(client_obj, 'name', '') or 'Cliente General'}",
-        f"RIF: {getattr(client_obj, 'rif_or_cedula', '') or '-'}",
-        f"Dirección: {getattr(client_obj, 'address', '') or '-'}",
-        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}",
+        f"{tr('Código', '代码', 'Code')}: {getattr(client_obj, 'client_code', '') or '-'}",
+        f"{tr('Nombre', '名称', 'Name')}: {getattr(order, 'client_name', '') or getattr(client_obj, 'name', '') or tr('Cliente General', '散客', 'General Customer')}",
+        f"{tr('RIF', '税号 (RIF)', 'Tax ID (RIF)')}: {getattr(client_obj, 'rif_or_cedula', '') or '-'}",
+        f"{tr('Dirección', '地址', 'Address')}: {getattr(client_obj, 'address', '') or '-'}",
+        f"{tr('Teléfono', '电话', 'Phone')}: {getattr(client_obj, 'phone', '') or '-'}",
     ]
     company_lines = [
-        f"RIF: {company_dict['rif'] or '-'}",
-        f"Dirección: {company_dict['address'] or '-'}",
-        f"Vendedor: {vendor_name or '-'}",
-        f"Tel. vendedor: {company_dict['issuer_phone'] or '-'}",
-        f"Tel. empresa: {company_dict['phone'] or '-'}",
+        f"{tr('RIF', '税号 (RIF)', 'Tax ID (RIF)')}: {company_dict['rif'] or '-'}",
+        f"{tr('Dirección', '地址', 'Address')}: {company_dict['address'] or '-'}",
+        f"{tr('Vendedor', '销售员', 'Seller')}: {vendor_name or '-'}",
+        f"{tr('Tel. vendedor', '销售员电话', 'Seller phone')}: {company_dict['issuer_phone'] or '-'}",
+        f"{tr('Tel. empresa', '公司电话', 'Company phone')}: {company_dict['phone'] or '-'}",
     ]
 
     base_usd = float(getattr(order, "base_amount_usd", 0) or 0)
@@ -688,19 +742,19 @@ def build_order_pdf(
     totals = []
     if discount_usd > 0.009:
         totals.extend([
-            ("Importe bruto USD", money(gross_usd), False),
-            (f"Descuento cliente ({discount_pct:g}%)", f"- {money(discount_usd)}", False),
+            (tr("Importe bruto USD", "原总额 USD", "Gross amount USD"), money(gross_usd), False),
+            (tr(f"Descuento cliente ({discount_pct:g}%)", f"客户折扣 ({discount_pct:g}%)", f"Customer discount ({discount_pct:g}%)"), f"- {money(discount_usd)}", False),
         ])
     totals.extend([
-        ("Subtotal USD", money(base_usd), False),
-        ("Subtotal Bs", money(base_usd * rate, "Bs."), False),
-        ("IVA USD", money(tax_usd), False),
-        ("IVA Bs", money(tax_usd * rate, "Bs."), False),
+        (tr("Subtotal USD", "小计 USD", "Subtotal USD"), money(base_usd), False),
+        (tr("Subtotal Bs", "小计 Bs", "Subtotal Bs"), money(base_usd * rate, "Bs."), False),
+        (tr("IVA USD", "增值税 (IVA) USD", "VAT (IVA) USD"), money(tax_usd), False),
+        (tr("IVA Bs", "增值税 (IVA) Bs", "VAT (IVA) Bs"), money(tax_usd * rate, "Bs."), False),
     ])
     if igtf_usd > 0:
         totals.append(("IGTF USD", money(igtf_usd), False))
         totals.append(("IGTF Bs", money(igtf_usd * rate, "Bs."), False))
-    totals.append(("Tasa BCV", f"{rate:,.2f} Bs/$" if rate else "-", False))
+    totals.append((tr("Tasa BCV", "BCV 汇率", "BCV rate"), f"{rate:,.2f} Bs/$" if rate else "-", False))
 
     payments = []
     raw_splits = getattr(order, "payment_splits", None)
@@ -710,12 +764,12 @@ def build_order_pdf(
         except Exception:
             splits = {}
         labels = {
-            "cashUsd": ("Efectivo USD", "$"),
-            "cashBs": ("Efectivo Bs", "Bs."),
-            "cardPos": ("Punto de Venta", "Bs."),
+            "cashUsd": (tr("Efectivo USD", "美元现金", "Cash USD"), "$"),
+            "cashBs": (tr("Efectivo Bs", "玻利瓦尔现金", "Cash Bs"), "Bs."),
+            "cardPos": (tr("Punto de Venta", "刷卡机", "POS terminal"), "Bs."),
             "biopago": ("Biopago", "Bs."),
-            "pagoMovil": ("Pago Móvil", "Bs."),
-            "transferBs": ("Transferencia Bs", "Bs."),
+            "pagoMovil": (tr("Pago Móvil", "移动支付（Pago Móvil）", "Mobile payment (Pago Móvil)"), "Bs."),
+            "transferBs": (tr("Transferencia Bs", "玻利瓦尔转账", "Transfer Bs"), "Bs."),
             "zelle": ("Zelle", "$"),
             "usdt": ("USDT", "$"),
         }
@@ -725,28 +779,38 @@ def build_order_pdf(
             label, sym = labels.get(key, (key, "$"))
             payments.append((label, money(value, sym)))
     if getattr(order, "payment_reference", None):
-        payments.append(("Referencia", str(order.payment_reference)))
+        payments.append((tr("Referencia", "参考号", "Reference"), str(order.payment_reference)))
     if float(getattr(order, "change_usd", 0) or 0) > 0:
-        payments.append(("Vuelto", money(order.change_usd)))
+        payments.append((tr("Vuelto", "找零", "Change"), money(order.change_usd)))
+
+    columns = (
+        (tr("Código", "代码", "Code"), 0.12, "left"),
+        (tr("Descripción", "描述", "Description"), 0.40, "left"),
+        (tr("P. Unit.", "单价", "Unit Price"), 0.14, "right"),
+        (tr("Cant.", "数量", "Qty"), 0.19, "center"),
+        (tr("Total", "金额", "Total"), 0.15, "right"),
+    )
+    created = getattr(order, "created_at", None)
+    created_text = created.strftime("%Y/%m/%d %H:%M") if hasattr(created, "strftime") else ve_now()
 
     build_a4_document(
         pdf_path=pdf_path,
         title=doc_title,
-        doc_no=f"Nro: {getattr(order, 'order_no', '-')}",
+        doc_no=f"{tr('Nro:', '单号：', 'No.:')} {getattr(order, 'order_no', '-')}",
         meta_lines=[
-            f"Fecha: {getattr(order, 'created_at', None).strftime('%Y/%m/%d %H:%M') if hasattr(getattr(order, 'created_at', None), 'strftime') else ve_now()}",
+            f"{tr('Fecha:', '日期：', 'Date:')} {created_text}",
         ],
         company=company_dict,
-        left_title="EMPRESA",
+        left_title=tr("EMPRESA", "公司", "COMPANY"),
         left_lines=company_lines,
-        right_title="CLIENTE",
+        right_title=tr("CLIENTE", "客户", "CUSTOMER"),
         right_lines=client_lines,
-        columns=ITEM_COLUMNS,
-        rows=_item_rows(items),
+        columns=columns,
+        rows=_item_rows(items, lang=lang),
         totals=totals,
         currency_totals=(
-            ("", f"{total_usd:,.2f}"),
-            ("TOTAL BS:", money(total_bs, "Bs.")),
+            (tr("", "总计 USD：", "TOTAL USD:"), f"{total_usd:,.2f}"),
+            (tr("TOTAL BS:", "总计 Bs：", "TOTAL BS:"), money(total_bs, "Bs.")),
         ),
         notes=None,
         footer_note="",
@@ -754,10 +818,10 @@ def build_order_pdf(
         pin_currency_totals=True,
         pin_totals_every_page=True,
         pinned_payments=payments or None,
+        payments_title=tr("PAGOS", "付款明细", "PAYMENTS"),
         rows_per_page=12,
         title_color="#c00000",
     )
-
 
 def build_purchase_order_pdf(
     *,

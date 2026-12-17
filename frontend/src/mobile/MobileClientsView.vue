@@ -187,7 +187,7 @@
                 @keydown.space.prevent="copyToClipboard(selectedClient.rif_or_cedula)"
                 class="min-w-0 cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
-                <p class="text-[10px] uppercase text-muted">RIF</p>
+                <p class="text-[10px] uppercase text-muted">{{ $tv("RIF") }}</p>
                 <p class="mt-0.5 truncate font-mono font-bold text-primary">{{ selectedClient.rif_or_cedula || '-' }}</p>
               </div>
               <div class="rounded-lg p-1.5">
@@ -371,6 +371,7 @@ import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, X, Users } from "
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from "../utils/clientDisplay";
+import { paymentMethodLabel } from "../utils/paymentMethods";
 import { localize, localizeReactive, useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
@@ -654,38 +655,26 @@ const handlePaymentSaved = async () => {
   fetchClients(true, true);
 };
 
-const paymentMethodLabel = (method) => {
-  const raw = String(method || "").trim();
-  const key = raw.toUpperCase().replace(/[\s-]+/g, "_");
-  const map = {
-    CASH_USD: "Efectivo USD",
-    CASH_BS: "Efectivo Bs",
-    CASH_OWNER_USD: "Efectivo USD · propietario",
-    CASH_OWNER_BS: "Efectivo Bs · propietario",
-    PAGO_MIXTO: "Pago mixto",
-    PAGO_MOVIL: "Pago Móvil",
-    TRANSFER_BS: "Transferencia Bs",
-    TRANSFERENCIA_BS: "Transferencia Bs",
-    CARD_BS: "Tarjeta Bs",
-    CARD_POS_BS: "Tarjeta Bs",
-    TARJETA_BS: "Tarjeta Bs",
-    BIOPAGO: "Biopago",
-    ZELLE: "Zelle",
-    USDT: "USDT",
-  };
-  return localize(map[key] || raw || "");
-};
-
 const formatDateOnly = (value) => {
   const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : (value ? String(value) : "");
+  if (!match) return value ? String(value) : "";
+  const lang = currentLang.value;
+  if (lang === "zh") return `${match[1]}-${match[2]}-${match[3]}`;
+  if (lang === "en") return `${match[2]}/${match[3]}/${match[1]}`;
+  return `${match[3]}/${match[2]}/${match[1]}`;
 };
 
 const formatPaymentTimestamp = (value) => {
   const raw = String(value || "");
   const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (match) return `${match[3]}/${match[2]}/${match[1]} ${match[4]}:${match[5]}`;
-  return formatDateOnly(raw);
+  if (!match) return formatDateOnly(raw);
+  const lang = currentLang.value;
+  const datePart = lang === "zh"
+    ? `${match[1]}-${match[2]}-${match[3]}`
+    : lang === "en"
+      ? `${match[2]}/${match[3]}/${match[1]}`
+      : `${match[3]}/${match[2]}/${match[1]}`;
+  return `${datePart} ${match[4]}:${match[5]}`;
 };
 
 const jumpToOrder = (orderId) => {
@@ -731,7 +720,14 @@ const sendMobileWhatsApp = () => {
   if (!selectedClient.value?.phone) return;
   const phone = normalizeWhatsApp(selectedClient.value.phone);
   if (!phone) return;
-  const text = encodeURIComponent(`Hola ${clientDisplayName(selectedClient.value)}, le saludamos de NOVA POS.`);
+  const name = clientDisplayName(selectedClient.value);
+  const lang = currentLang.value;
+  const greeting = lang === "zh"
+    ? `您好 ${name}，我们是 NOVA POS。`
+    : lang === "en"
+      ? `Hello ${name}, greetings from NOVA POS.`
+      : `Hola ${name}, le saludamos de NOVA POS.`;
+  const text = encodeURIComponent(greeting);
   window.open(`https://wa.me/${phone}?text=${text}`, '_blank', 'noopener');
 };
 

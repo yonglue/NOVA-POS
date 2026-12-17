@@ -15,7 +15,7 @@ from typing import Any
 
 _current_lang: ContextVar[str] = ContextVar("current_lang", default="es")
 
-SUPPORTED_LANGS = ("es",)
+SUPPORTED_LANGS = ("es", "zh", "en")
 DEFAULT_LANG = "es"
 
 # 消息字典：key -> 西班牙语模板（str.format 占位符语法）
@@ -914,8 +914,32 @@ MESSAGES: dict[str, dict[str, str]] = {
 
 
 def normalize_lang(raw: str) -> str:
-    """生产环境固定返回西语，不按客户端 Accept-Language 切换。"""
-    return DEFAULT_LANG
+    """按 Accept-Language 解析支持的语言；无法识别或为空时回退西语。
+
+    前端会把当前界面语言放进 Accept-Language，因此西语界面仍得到西语，
+    中文/英文界面会拿到对应文案。按 q 值排序，避免浏览器默认语言盖过用户选择。
+    """
+    if not raw:
+        return DEFAULT_LANG
+    candidates = []
+    for index, part in enumerate(str(raw).split(",")):
+        bits = [bit.strip() for bit in part.split(";") if bit.strip()]
+        if not bits:
+            continue
+        tag = bits[0]
+        q = 1.0
+        for param in bits[1:]:
+            if param.lower().startswith("q="):
+                try:
+                    q = float(param[2:])
+                except ValueError:
+                    q = 0.0
+        if q <= 0:
+            continue
+        base = tag.split("-")[0].lower()
+        if base in SUPPORTED_LANGS:
+            candidates.append((-q, index, base))
+    return min(candidates)[2] if candidates else DEFAULT_LANG
 
 
 def set_lang(lang: str) -> Any:

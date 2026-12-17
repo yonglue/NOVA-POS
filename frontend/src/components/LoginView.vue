@@ -11,6 +11,9 @@
     <!-- my-auto：空间够时上下居中（桌面 520 宽的登录窗），空间不够时
          自动边距归零、从顶部开始并可滚动，键盘弹起不会把卡片顶出视野。 -->
     <div class="w-full max-w-[420px] z-10 relative my-auto">
+      <div class="mb-3 flex justify-end">
+        <LanguageSwitcher />
+      </div>
       <div
         class="w-full bg-surface border border-[#EAECF0] rounded-2xl px-7 py-9 sm:px-9 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_18px_40px_-18px_rgba(16,24,40,0.18)]"
       >
@@ -189,7 +192,7 @@
               block
               :loading="isLoggingIn"
             >
-              {{ isLoggingIn ? "Iniciando..." : $tv('Iniciar Sesión') }}
+              {{ isLoggingIn ? $tv("Iniciando...") : $tv('Iniciar Sesión') }}
             </AppButton>
             <div class="mt-6 pt-5 border-t border-[#EAECF0] text-center">
               <p class="text-[10px] text-[#98A2B3] tracking-wider">
@@ -269,7 +272,7 @@
         <div class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click="resetModalVisible = false">{{ $tv('Cancelar') }}</AppButton>
           <AppButton variant="danger" size="md" :loading="isSubmittingReset" @click="submitResetPassword">
-            {{ isSubmittingReset ? "Procesando..." : "Restablecer" }}
+            {{ isSubmittingReset ? $tv("Procesando...") : $tv("Restablecer") }}
           </AppButton>
         </div>
       </template>
@@ -282,6 +285,7 @@ import { readApiError } from "../utils/api";
 import { ref, onMounted, onBeforeUnmount, computed } from "vue";
 import { Rocket, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe, X } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
+import LanguageSwitcher from "./LanguageSwitcher.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";

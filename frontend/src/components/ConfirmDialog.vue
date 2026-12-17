@@ -39,7 +39,7 @@ onBeforeUnmount(() =>
 <template>
   <BaseModal
     :visible="visible"
-    :title="title"
+    :title="$tv(title)"
     size="sm"
     :closable="false"
     :overlay-class="overlayClass"

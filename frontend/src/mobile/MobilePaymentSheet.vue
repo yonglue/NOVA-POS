@@ -160,7 +160,7 @@ import { computed, ref, watch, nextTick, onUnmounted, onDeactivated } from "vue"
 import { X, HandCoins, Loader2 } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, parseMoneyInput } from "../utils/money";
-import { localize, localizeReactive } from "../composables/useI18n";
+import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";

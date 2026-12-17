@@ -41,7 +41,7 @@
         <!-- 胶囊统计：同时作为库存筛选（全部 SKU / 低库存 / 缺货） -->
         <div class="flex items-center gap-2">
           <MobileChip block :active="stockFilter === 'all'" @click="setStockFilter('all')">
-            <span class="truncate">SKUs</span>
+            <span class="truncate">{{ $tv("Productos") }}</span>
             <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.total }}</span>
           </MobileChip>
           <MobileChip block tone="warning" :active="stockFilter === 'low'" @click="setStockFilter('low')">
@@ -187,6 +187,13 @@
           <p class="mt-1 truncate font-mono text-xl font-black tabular-nums text-success" :title="formatMoney(selectedPart.price)">{{ formatMoney(selectedPart.price) }}</p>
         </div>
       </div>
+      <div class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3">
+        <div class="min-w-0">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.totalValue }}</p>
+          <p class="mt-0.5 text-[10px] text-muted">{{ labels.totalValueHint }}</p>
+        </div>
+        <p class="shrink-0 truncate font-mono text-xl font-black tabular-nums text-primary" :title="formatMoney(selectedPartTotalValue)">{{ formatMoney(selectedPartTotalValue) }}</p>
+      </div>
       <div v-if="hasSpecialPrices(selectedPart)" class="bg-surface rounded-xl border border-line overflow-hidden">
         <div class="border-b border-line bg-surface-raised px-3 py-2.5">
           <MobileSectionTitle :title="labels.specialPrices" />
@@ -253,6 +260,7 @@ const labels = localizeReactive({
   searchPlaceholder: "Buscar código, nombre o referencia...",
   lowStockFilter: "Bajo Stock", lowStockBadge: "Bajo Stock", noProducts: "No hay productos registrados.",
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
+  totalValue: "Valor total", totalValueHint: "Stock × precio venta",
   newProduct: "Nuevo producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
   photoUpload: "Tomar Foto / Subir", oem: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
   marginLabel: "Margen s/ costo", belowCost: "Precio por debajo del costo",
@@ -290,6 +298,11 @@ const hasActiveProductFilters = computed(
 
 const selectedPart = ref(null);
 const showImageZoom = ref(false);
+const selectedPartTotalValue = computed(() => {
+  const part = selectedPart.value;
+  if (!part) return 0;
+  return Number(part.stock || 0) * Number(part.price || 0);
+});
 
 
 const inventoryStats = computed(() => ({

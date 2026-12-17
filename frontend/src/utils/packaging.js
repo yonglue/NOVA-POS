@@ -6,6 +6,7 @@
  */
 
 import { formatQty } from "./quantity";
+import { getLanguage } from "../composables/useI18n";
 
 export function getFmcgPackUnit(part) {
   const units = Array.isArray(part?.units) ? part.units : [];
@@ -34,19 +35,61 @@ export function getEffectiveBaseUnit(part) {
   return base?.name || base?.code || part?.base_unit || "Unidad";
 }
 
+const UNIT_LABELS = {
+  zh: {
+    UNIDAD: "件", UNIDADES: "件", UNIT: "件", UNITS: "件",
+    CAJA: "箱", CAJAS: "箱", BOX: "箱", BOXES: "箱",
+    BULTO: "包", BULTOS: "包", PACK: "包", PACKS: "包",
+    PAQUETE: "包", PAQUETES: "包", BUNDLE: "包", BUNDLES: "包",
+    DOCENA: "打", DOCENAS: "打", DOZEN: "打",
+    PAR: "双", PARES: "双", PAIR: "双", PAIRS: "双",
+    KILO: "公斤", KILOGRAMO: "公斤", KG: "公斤",
+    LITRO: "升", LITROS: "升", L: "升",
+    GRAMO: "克", GRAMOS: "克", G: "克",
+  },
+  en: {
+    UNIDAD: "Unit", UNIDADES: "Units",
+    CAJA: "Box", CAJAS: "Boxes",
+    BULTO: "Pack", BULTOS: "Packs",
+    PAQUETE: "Pack", PAQUETES: "Packs",
+    DOCENA: "Dozen", DOCENAS: "Dozen",
+    PAR: "Pair", PARES: "Pairs",
+    KILO: "kg", KILOGRAMO: "kg", KG: "kg",
+    LITRO: "L", LITROS: "L", L: "L",
+    GRAMO: "g", GRAMOS: "g", G: "g",
+  },
+};
+
+/** 库存单位展示名；只映射通用单位，商品自定义单位保持原文。 */
+export function formatStockUnit(unitName) {
+  const text = String(unitName || "").trim();
+  if (!text) return "";
+  const lang = getLanguage();
+  const map = UNIT_LABELS[lang];
+  if (!map) return text;
+  const key = text
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return map[key] || text;
+}
+
 /**
  * 库存展示口径：按包装拆成「N Caja · M Unidad」。
  * 没有包装（packaging_qty <= 1）时只显示基础单位，避免出现「1 Unidad · 5 Unidad」。
+ * 单位展示名按当前语言映射（Caja → 箱 / Caja，不套用词库里的“收银台”）。
  */
 export function formatStockBreakdown(part) {
   const stock = Number(part?.stock);
   const baseUnit = getEffectiveBaseUnit(part);
-  if (!Number.isFinite(stock)) return `0 ${baseUnit}`;
+  const baseUnitText = formatStockUnit(baseUnit) || baseUnit;
+  if (!Number.isFinite(stock)) return `0 ${baseUnitText}`;
 
   const packQty = getEffectivePackQty(part);
   const packUnit = getEffectivePackUnit(part);
+  const packUnitText = formatStockUnit(packUnit) || packUnit;
   if (packQty <= 1 || !packUnit || packUnit === baseUnit) {
-    return `${formatQty(stock)} ${baseUnit}`;
+    return `${formatQty(stock)} ${baseUnitText}`;
   }
 
   const sign = stock < 0 ? "-" : "";
@@ -54,7 +97,7 @@ export function formatStockBreakdown(part) {
   const packs = Math.floor(abs / packQty);
   const remainder = Number((abs - packs * packQty).toFixed(3));
   const parts = [];
-  if (packs > 0) parts.push(`${formatQty(packs)} ${packUnit}`);
-  if (remainder > 0 || packs === 0) parts.push(`${formatQty(remainder)} ${baseUnit}`);
+  if (packs > 0) parts.push(`${formatQty(packs)} ${packUnitText}`);
+  if (remainder > 0 || packs === 0) parts.push(`${formatQty(remainder)} ${baseUnitText}`);
   return `${sign}${parts.join(" · ")}`;
 }
