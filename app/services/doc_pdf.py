@@ -317,11 +317,13 @@ class _NumberedCanvas(_canvas.Canvas):
     def _draw_footer(self, total: int):
         self.saveState()
         if self._page_border:
-            # 整页外框：四周留出 4mm 内边距，底边避开打印机不可打印区。
+            # 外框贴合主体：左右/顶部仅留 2mm，底边与 TOTAL 色带下沿相接，
+            # 让外框成为正文的边界，而不是悬空套在页面上的第二层框。
+            pad = 2 * mm
             self.setStrokeColor(LINE)
             self.setLineWidth(0.45)
-            self.rect(MARGIN - 4 * mm, 22 * mm, CONTENT_W + 8 * mm, PAGE_H - 12 * mm - 22 * mm,
-                      fill=0, stroke=1)
+            self.rect(MARGIN - pad, FOOTER_SAFE_Y, CONTENT_W + 2 * pad,
+                      PAGE_H - MARGIN + pad - FOOTER_SAFE_Y, fill=0, stroke=1)
         if self._footer_note or self._show_page_numbers:
             y = FOOTER_NOTE_Y
             # 有合计色带的页面不再画这条细线，否则会压在色带下沿上。
