@@ -15,7 +15,7 @@ describe("stock unit display localization", () => {
         packaging_unit: "Bulto",
         packaging_qty: 12,
       }),
-    ).toBe("1 包 · 2 个");
+    ).toBe("1 包 + 2 个");
     expect(
       formatStockBreakdown({ stock: 3, base_unit: "Caja" }),
     ).toBe("3 箱");

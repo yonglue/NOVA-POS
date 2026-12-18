@@ -75,7 +75,7 @@ export function formatStockUnit(unitName) {
 }
 
 /**
- * 库存展示口径：按包装拆成「N Caja · M Unidad」。
+ * 库存展示口径：按包装拆成「N Caja + M Unidad」。
  * 没有包装（packaging_qty <= 1）时只显示基础单位，避免出现「1 Unidad · 5 Unidad」。
  * 单位展示名按当前语言映射（Caja → 箱 / Caja，不套用词库里的“收银台”）。
  */
@@ -99,5 +99,5 @@ export function formatStockBreakdown(part) {
   const parts = [];
   if (packs > 0) parts.push(`${formatQty(packs)} ${packUnitText}`);
   if (remainder > 0 || packs === 0) parts.push(`${formatQty(remainder)} ${baseUnitText}`);
-  return `${sign}${parts.join(" · ")}`;
+  return `${sign}${parts.join(" + ")}`;
 }
