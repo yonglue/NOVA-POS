@@ -368,22 +368,27 @@ def _pdf_bytes(report: dict) -> bytes:
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     from xml.sax.saxutils import escape as xml_escape
     from app.services.quotation_pdf import FONT_FAMILY
+    from app.services.pdf_theme import (
+        HEAD_BG, INK, INK_SOFT, LINE, MUTED, ZEBRA,
+        GRID_WIDTH, HEAD_UNDERLINE_WIDTH,
+    )
 
     labels = report["labels"]
     page = landscape(A4)
     margin = 10 * mm
     available = page[0] - margin * 2
-    style_title = ParagraphStyle("FinTitle", fontName=f"{FONT_FAMILY}-Bold", fontSize=15, leading=19, textColor=colors.HexColor("#0F172A"))
-    style_meta = ParagraphStyle("FinMeta", fontName=FONT_FAMILY, fontSize=8, leading=11, textColor=colors.HexColor("#64748B"))
-    style_head = ParagraphStyle("FinHead", fontName=f"{FONT_FAMILY}-Bold", fontSize=8, leading=10, textColor=colors.white, alignment=1)
-    style_cell = ParagraphStyle("FinCell", fontName=FONT_FAMILY, fontSize=7.5, leading=10, textColor=colors.HexColor("#1F2937"))
+    style_title = ParagraphStyle("FinTitle", fontName=f"{FONT_FAMILY}-Bold", fontSize=15, leading=19, textColor=INK)
+    style_meta = ParagraphStyle("FinMeta", fontName=FONT_FAMILY, fontSize=8, leading=11, textColor=MUTED)
+    style_head = ParagraphStyle("FinHead", fontName=f"{FONT_FAMILY}-Bold", fontSize=8, leading=10, textColor=INK, alignment=1)
+    style_cell = ParagraphStyle("FinCell", fontName=FONT_FAMILY, fontSize=7.5, leading=10, textColor=INK_SOFT)
     style_right = ParagraphStyle("FinRight", parent=style_cell, alignment=2)
 
     def table_style():
         return TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
-            ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")),
+            ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
+            ("LINEBELOW", (0, 0), (-1, 0), HEAD_UNDERLINE_WIDTH, INK_SOFT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
+            ("GRID", (0, 0), (-1, -1), GRID_WIDTH, LINE),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("LEFTPADDING", (0, 0), (-1, -1), 3),
             ("RIGHTPADDING", (0, 0), (-1, -1), 3),
@@ -438,14 +443,14 @@ def _pdf_bytes(report: dict) -> bytes:
     detail_table.setStyle(table_style())
 
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=margin, rightMargin=margin, topMargin=11 * mm, bottomMargin=12 * mm, title=labels["title"])
+    doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=margin, rightMargin=margin, topMargin=11 * mm, bottomMargin=20 * mm, title=labels["title"])
     story = [
         Paragraph(xml_escape(labels["title"]), style_title),
         Paragraph(f"{labels['period']}: {report['start']} — {report['end']}  ·  {labels['rate']}: {report['bcv']:,.2f} Bs/$", style_meta),
         Spacer(1, 7),
         summary_table,
         Spacer(1, 10),
-        Paragraph(xml_escape(labels["detailSheet"]), ParagraphStyle("FinH2", fontName=f"{FONT_FAMILY}-Bold", fontSize=10, leading=13, textColor=colors.HexColor("#0F172A"))),
+        Paragraph(xml_escape(labels["detailSheet"]), ParagraphStyle("FinH2", fontName=f"{FONT_FAMILY}-Bold", fontSize=10, leading=13, textColor=INK)),
         Spacer(1, 4),
         detail_table,
     ]
@@ -453,8 +458,8 @@ def _pdf_bytes(report: dict) -> bytes:
     def _footer(canvas: pdf_canvas.Canvas, _doc):
         canvas.saveState()
         canvas.setFont(FONT_FAMILY, 7)
-        canvas.setFillColor(colors.HexColor("#94A3B8"))
-        canvas.drawRightString(page[0] - margin, 7 * mm, str(canvas.getPageNumber()))
+        canvas.setFillColor(MUTED)
+        canvas.drawRightString(page[0] - margin, 13 * mm, str(canvas.getPageNumber()))
         canvas.restoreState()
 
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)

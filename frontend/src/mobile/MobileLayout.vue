@@ -1,26 +1,30 @@
 <template>
   <!-- 修复：把 h-screen 换成 h-[100dvh]，解决地址栏伸缩导致的溢出 -->
   <div
-    class="h-[100dvh] w-screen flex flex-col bg-surface-raised text-primary overflow-hidden"
+    class="h-[100dvh] w-screen flex flex-col bg-surface-raised text-primary overflow-hidden pt-[env(safe-area-inset-top)]"
   >
     <!-- License 状态：移动端与桌面端共用同一个顶部提示条 -->
     <LicenseStatusBar />
-    <ReadOnlyBanner />
 
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
       <!-- 数据由页面进入/回到前台时自动加载，不提供手动刷新按钮 -->
       <div
         ref="scrollContainer"
-        class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
+        data-mobile-scroll
+        class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))]"
+        @scroll.passive="handleScroll"
       >
         <!-- 页面容器必须是单根元素；子页面可能含 Teleport 多根节点，因此加一层壳 -->
-        <div v-if="currentView" :key="activeTab" class="min-h-full">
-          <component
-            :is="currentView"
-            ref="currentViewRef"
-            :initialOrderId="targetOrderId"
-          />
+        <div v-if="currentView" class="min-h-full">
+          <KeepAlive :max="6">
+            <component
+              :is="currentView"
+              :key="activeTab"
+              ref="currentViewRef"
+              :initialOrderId="activeTab === 'transactions' ? targetOrderId : null"
+            />
+          </KeepAlive>
         </div>
       </div>
     </main>
@@ -28,7 +32,8 @@
     <!-- 底部导航 (4 个业务 Tab；Mi Perfil 移入右上角头像入口) -->
     <!-- 修复：给底部加上 pb-safe，避免被 iOS 的底部横条遮挡 -->
     <nav
-      class="fixed bottom-0 left-0 right-0 bg-surface border-t border-line flex items-center justify-around z-40 shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))]"
+      class="fixed bottom-0 left-0 right-0 bg-surface border-t border-line flex items-center justify-around z-40 shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))] transition-transform duration-200"
+      :class="isKeyboardOpen ? 'translate-y-full opacity-0 pointer-events-none' : ''"
     >
       <button
         v-for="tab in tabs"
@@ -64,12 +69,10 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import GlobalToast from '../components/ui/GlobalToast.vue';
 import LicenseStatusBar from '../components/LicenseStatusBar.vue';
-import ReadOnlyBanner from '../components/ReadOnlyBanner.vue';
 import { useNotifications } from '../composables/useNotifications';
-import { useCapabilities } from '../composables/useCapabilities';
 
 const { toastMessage, toastType } = useNotifications();
 import {
@@ -91,11 +94,53 @@ import MobileClientsView from "./MobileClientsView.vue";
 import MobileSettingsView from "./MobileSettingsView.vue";
 import { useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
+import { isTextEntryTarget } from "./ui/overlay";
 
 useTheme();
 
 const scrollContainer = ref(null);
 const currentViewRef = ref(null);
+const tabScrollPositions = new Map();
+let restoringScroll = false;
+let scrollRestoreFrame = null;
+const isKeyboardOpen = ref(false);
+let blurTimer = null;
+
+const handleScroll = () => {
+  if (restoringScroll || !scrollContainer.value) return;
+  tabScrollPositions.set(activeTab.value, scrollContainer.value.scrollTop);
+};
+
+const syncKeyboardState = () => {
+  isKeyboardOpen.value = isTextEntryTarget(document.activeElement);
+};
+
+const handleFocusIn = (event) => {
+  if (!isTextEntryTarget(event.target)) return;
+  if (blurTimer) clearTimeout(blurTimer);
+  isKeyboardOpen.value = true;
+};
+
+const handleFocusOut = (event) => {
+  if (!isTextEntryTarget(event.target)) return;
+  if (blurTimer) clearTimeout(blurTimer);
+  blurTimer = setTimeout(syncKeyboardState, 80);
+};
+
+const viewport = typeof window !== "undefined" ? window.visualViewport : null;
+
+onMounted(() => {
+  document.addEventListener("focusin", handleFocusIn, true);
+  document.addEventListener("focusout", handleFocusOut, true);
+  viewport?.addEventListener("resize", syncKeyboardState);
+});
+onUnmounted(() => {
+  document.removeEventListener("focusin", handleFocusIn, true);
+  document.removeEventListener("focusout", handleFocusOut, true);
+  viewport?.removeEventListener("resize", syncKeyboardState);
+  if (blurTimer) clearTimeout(blurTimer);
+  if (scrollRestoreFrame) cancelAnimationFrame(scrollRestoreFrame);
+});
 
 const refreshCurrentView = async () => {
   try {
@@ -164,6 +209,7 @@ const handleTabChange = (key) => {
 };
 
 const handleNavigateToOrder = (e) => {
+  if (!e.detail || !allTabs.value.some((tab) => tab.key === "transactions")) return;
   targetOrderId.value = e.detail;
   activeTab.value = 'transactions'; // 注意：底层 key 是 transactions (对应 Pedidos)
 };
@@ -171,7 +217,10 @@ const handleNavigateToOrder = (e) => {
 
 // 允许子页面通过触发事件来切换底部 Tab
 const handleSwitchTab = (e) => {
-  if (e.detail) activeTab.value = e.detail;
+  if (!e.detail) return;
+  if (!allTabs.value.some((tab) => tab.key === e.detail)) return;
+  targetOrderId.value = null;
+  activeTab.value = e.detail;
 };
 onMounted(() => {
   window.addEventListener('switch-mobile-tab', handleSwitchTab);
@@ -214,7 +263,7 @@ const VIEW_MAP = {
 const MOBILE_LABELS = {
   home: { zh: "首页", es: "Inicio", en: "Home" },
   products: { zh: "库存", es: "Inventario", en: "Inventory" },
-  orders: { zh: "销售", es: "Ventas", en: "Sales" },
+  orders: { zh: "订单", es: "Pedidos", en: "Orders" },
   clients: { zh: "客户", es: "Clientes", en: "Customers" },
   mine: { zh: "我的", es: "Mi Perfil", en: "Me" },
 };
@@ -223,7 +272,6 @@ const { currentLang } = useI18n();
 const { hasPermission, hasAnyPermission } = usePermissions();
 
 const { currentUserObj } = useAuth();
-const { readonly: mirrorReadonly } = useCapabilities();
 const posOnly = computed(() => isPosOnlyOperator(currentUserObj.value));
 
 const canAccessTab = (tab) => {
@@ -245,12 +293,8 @@ const allTabs = computed(() => {
     }));
 });
 
-// Mi Perfil 只作为头像入口，不占底部主 tab；云端只读时连设置入口也隐藏。
-const tabs = computed(() => allTabs.value.filter((t) => {
-  if (t.key === "mine") return false;
-  if (mirrorReadonly.value && t.key === "settings") return false;
-  return true;
-}));
+// Mi Perfil 只作为头像入口，不占底部主 tab。
+const tabs = computed(() => allTabs.value.filter((t) => t.key !== "mine"));
 
 watch(allTabs, (availableTabs) => {
   if (!availableTabs.some((tab) => tab.key === activeTab.value)) {
@@ -263,7 +307,24 @@ const currentView = computed(() => {
   return tab ? VIEW_MAP[tab.componentKey] : null;
 });
 
-watch(activeTab, () => {
-  if (scrollContainer.value) scrollContainer.value.scrollTop = 0;
+watch(activeTab, (tab, oldTab) => {
+  if (oldTab && oldTab !== tab && allTabs.value.some((t) => t.key === oldTab)) {
+    tabScrollPositions.set(oldTab, scrollContainer.value?.scrollTop || 0);
+  }
+  if (tab && !allTabs.value.some((t) => t.key === tab)) {
+    activeTab.value = allTabs.value[0]?.key || "home";
+    return;
+  }
+  nextTick(() => {
+    const container = scrollContainer.value;
+    if (!container) return;
+    restoringScroll = true;
+    if (scrollRestoreFrame) cancelAnimationFrame(scrollRestoreFrame);
+    container.scrollTop = tabScrollPositions.get(tab) || 0;
+    scrollRestoreFrame = requestAnimationFrame(() => {
+      restoringScroll = false;
+      scrollRestoreFrame = null;
+    });
+  });
 });
 </script>

@@ -19,6 +19,7 @@ from app.services.idempotency import (
     replay_or_conflict as _replay_or_conflict,
 )
 from app.services.search import search_clauses
+from app.utils.search_text import compact
 from app.deps import Actor, RequirePermission
 from app.models import Product, InventoryTransaction
 from app.services.data_visibility import can_read_cost, serialize_products
@@ -56,6 +57,7 @@ def get_parts_paginated(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     q: Optional[str] = None,
+    in_stock: bool = False,
     low_stock: bool = False,
     out_of_stock: bool = False,
     session: Session = Depends(get_session),
@@ -74,23 +76,43 @@ def get_parts_paginated(
         if clauses:
             base = base.where(and_(*clauses))
 
+    if in_stock:
+        base = base.where(Product.stock > 0)
     if low_stock:
-        base = base.where(Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5))
+        # 低库存 = 有库存但已到补货线；售罄（stock <= 0）归入 Agotados，不重复纳入。
+        base = base.where(
+            Product.stock > 0,
+            Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5),
+        )
     if out_of_stock:
         base = base.where(Product.stock <= 0)
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
-    # 全局 stats（不受分页/搜索影响；cost_price 为 0 时回退 price*0.7）
-    cost_expr = sa_case(
-        (Product.cost_price > 0, Product.cost_price),
-        else_=Product.price * 0.7,
-    )
-    total_skus, total_value, low_stock_count, out_of_stock_count = session.exec(select(
+    # 全局 stats（不受分页/搜索影响）
+    # total_value = 库存 × 售价（真实货值，不含税）。
+    # 2026-12-17: 取消 "cost_price 为 0 时回退 price*0.7" 的估值兜底——
+    # 那是伪造的成本，会让「库存价值」显示成既不是成本也不是货值的假数字。
+    # 真实成本只能来自采购单（cost_price > 0），成本缺失时成本类指标显示为无数据。
+    total_skus, total_value, total_cost_value, in_stock_count, low_stock_count, out_of_stock_count = session.exec(select(
         func.count(Product.id),
-        func.coalesce(func.sum(Product.stock * cost_expr), 0.0),
+        func.coalesce(func.sum(Product.stock * Product.price), 0.0),
         func.coalesce(func.sum(sa_case(
-            (Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5), 1),
+            (Product.cost_price > 0, Product.stock * Product.cost_price),
+            else_=0.0,
+        )), 0.0),
+        func.coalesce(func.sum(sa_case(
+            (Product.stock > 0, 1),
+            else_=0,
+        )), 0),
+        func.coalesce(func.sum(sa_case(
+            (
+                and_(
+                    Product.stock > 0,
+                    Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5),
+                ),
+                1,
+            ),
             else_=0,
         )), 0),
         func.coalesce(func.sum(sa_case(
@@ -99,20 +121,45 @@ def get_parts_paginated(
         )), 0),
     ).where(active_only)).one()
 
+    # 列表分页也要把“精确编码”排在最前：
+    # 只按 id desc 时，内部编码同为 318 的 442 会压在 OEM 318 前面。
+    order_by = [Product.id.desc()]
+    if q:
+        q_text = q.strip()
+        q_compact = compact(q_text)
+        if q_compact:
+            exact_oem = func.lower(Product.oem) == q_text.lower()
+            exact_internal = func.lower(func.coalesce(Product.internal_code, "")) == q_text.lower()
+            prefix_oem = Product.oem.ilike(f"{q_text}%")
+            prefix_internal = func.coalesce(Product.internal_code, "").ilike(f"{q_text}%")
+            order_by = [
+                sa_case(
+                    (exact_oem, 0),
+                    (exact_internal, 1),
+                    (prefix_oem, 2),
+                    (prefix_internal, 3),
+                    else_=4,
+                ),
+                Product.id.desc(),
+            ]
+
     items = session.exec(
-        base.order_by(Product.id.desc())
+        base.order_by(*order_by)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
 
     stats = {
         "total_skus": int(total_skus),
+        # total_value = 真实货值（库存 × 售价，不含税），与库存报表 retail_value 同口径
         "total_value": float(total_value),
+        "in_stock_count": int(in_stock_count),
         "low_stock_count": int(low_stock_count),
         "out_of_stock_count": int(out_of_stock_count),
     }
-    if not can_read_cost(actor):
-        stats.pop("total_value", None)
+    if can_read_cost(actor):
+        # 真实成本金额：仅统计维护过成本价的商品；成本缺失时不返回，前端显示"—"
+        stats["total_cost_value"] = float(total_cost_value)
 
     return {
         "items": serialize_products(items, actor, unit_allows_decimal_map(session)),

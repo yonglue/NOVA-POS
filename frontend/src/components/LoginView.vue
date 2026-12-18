@@ -1,6 +1,6 @@
 <template>
   <div
-    class="min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto flex items-start md:items-center justify-center bg-[#F7F9FC] p-4 py-8 md:py-4"
+    class="force-light min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto flex items-start justify-center bg-[#F7F9FC] p-4 py-8 md:py-4"
   >
     <!-- 无边框窗口的拖动把手：只在登录页存在，进系统后自动消失 -->
     <div
@@ -8,7 +8,12 @@
       data-testid="login-drag-bar"
       @mousedown="startWindowDrag"
     ></div>
-    <div class="w-full max-w-[420px] z-10 relative">
+    <!-- my-auto：空间够时上下居中（桌面 520 宽的登录窗），空间不够时
+         自动边距归零、从顶部开始并可滚动，键盘弹起不会把卡片顶出视野。 -->
+    <div class="w-full max-w-[420px] z-10 relative my-auto">
+      <div class="mb-3 flex justify-end">
+        <LanguageSwitcher />
+      </div>
       <div
         class="w-full bg-surface border border-[#EAECF0] rounded-2xl px-7 py-9 sm:px-9 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_18px_40px_-18px_rgba(16,24,40,0.18)]"
       >
@@ -91,6 +96,12 @@
                 "
               />
             </div>
+            <p
+              v-if="setupError"
+              class="text-xs font-semibold text-danger leading-relaxed whitespace-pre-line"
+            >
+              {{ setupError }}
+            </p>
             <AppButton
               type="submit"
               variant="primary"
@@ -181,7 +192,7 @@
               block
               :loading="isLoggingIn"
             >
-              {{ isLoggingIn ? "Iniciando..." : $tv('Iniciar Sesión') }}
+              {{ isLoggingIn ? $tv("Iniciando...") : $tv('Iniciar Sesión') }}
             </AppButton>
             <div class="mt-6 pt-5 border-t border-[#EAECF0] text-center">
               <p class="text-[10px] text-[#98A2B3] tracking-wider">
@@ -261,7 +272,7 @@
         <div class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click="resetModalVisible = false">{{ $tv('Cancelar') }}</AppButton>
           <AppButton variant="danger" size="md" :loading="isSubmittingReset" @click="submitResetPassword">
-            {{ isSubmittingReset ? "Procesando..." : "Restablecer" }}
+            {{ isSubmittingReset ? $tv("Procesando...") : $tv("Restablecer") }}
           </AppButton>
         </div>
       </template>
@@ -274,10 +285,11 @@ import { readApiError } from "../utils/api";
 import { ref, onMounted, onBeforeUnmount, computed } from "vue";
 import { Rocket, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe, X } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
+import LanguageSwitcher from "./LanguageSwitcher.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { appVersion, loadAppVersion } from "../utils/appVersion";
 
 const {
@@ -396,8 +408,9 @@ const handleSetupWrapper = async () => {
       if (setupUsernameRef.value) setupUsernameRef.value.focus();
       return;
     }
-    if (setupForm.value?.password?.length < 4) {
+    if (setupForm.value?.password?.length < 8) {
       hasSetupPasswordError.value = true;
+      setupError.value = localize("La contraseña debe tener al menos 8 caracteres.");
       if (setupPasswordRef.value) setupPasswordRef.value.focus();
       return;
     }

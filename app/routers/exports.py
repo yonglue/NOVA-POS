@@ -333,13 +333,14 @@ def export_low_stock(
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
-    """低库存清单：补货线取 max(min_stock, 5)，与商品页/移动端口径一致。
+    """低库存清单：有库存且 <= max(min_stock, 5)；售罄单独归类，与移动端库存页口径一致。
 
     成本字段只在具备 data:cost_view 时出现；仓管可导出不含成本的收货/订货清单。
     """
     safe_stock = case((Product.min_stock > 5, Product.min_stock), else_=5)
     stmt = select(Product).where(
         Product.is_active == True,  # noqa: E712
+        Product.stock > 0,
         Product.stock <= safe_stock,
     )
     if q and q.strip():

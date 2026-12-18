@@ -77,3 +77,41 @@ def test_expenses_filter_by_range_and_paginate(client):
     )
     assert outside.status_code == 200
     assert [row["expense_date"] for row in outside.json()] == ["2026-01-02"]
+
+
+def test_expense_receipt_upload_and_permissions(client):
+    from io import BytesIO
+    from app.config import UPLOAD_DIR
+
+    viewer = Actor(username="viewer", role="staff", permissions=["financial:view"])
+    client.app.dependency_overrides[get_current_actor] = lambda: viewer
+    denied = client.post(
+        "/api/expenses/receipt",
+        files={"file": ("comprobante.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+    )
+    assert denied.status_code == 403
+
+    manager = Actor(username="manager", role="manager", permissions=["financial:manage"])
+    client.app.dependency_overrides[get_current_actor] = lambda: manager
+    bad = client.post(
+        "/api/expenses/receipt",
+        files={"file": ("nota.txt", b"hello", "text/plain")},
+    )
+    assert bad.status_code == 400
+
+    ok = client.post(
+        "/api/expenses/receipt",
+        files={"file": ("comprobante.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+    )
+    assert ok.status_code == 200, ok.text
+    url = ok.json()["url"]
+    assert url.startswith("/uploads/expense_") and url.endswith(".png")
+    stored = UPLOAD_DIR / url.rsplit("/", 1)[-1]
+    assert stored.is_file()
+    stored.unlink(missing_ok=True)
+
+    too_big = client.post(
+        "/api/expenses/receipt",
+        files={"file": ("grande.jpg", b"x" * (5 * 1024 * 1024 + 1), "image/jpeg")},
+    )
+    assert too_big.status_code == 400

@@ -171,6 +171,9 @@ import { apiFetch, readApiError } from "../../utils/api";
 import { formatBsAmount, formatMoney, formatNumber } from "../../utils/money";
 import { isDesktopShell, presentPdf } from "../../utils/print/pdf";
 import { localize, useI18n } from "../../composables/useI18n";
+import { usePrintAgent } from "../../composables/usePrintAgent";
+
+const { printPdfBlob } = usePrintAgent();
 
 const props = defineProps({
   active: { type: Boolean, default: false },
@@ -319,7 +322,7 @@ async function loadHistory() {
       flow.value = null;
     }
   } catch (e) {
-    errorText.value = e.message || "No se pudo cargar el historial";
+    errorText.value = e.message || localize("No se pudo cargar el historial");
   } finally {
     loading.value = false;
   }
@@ -343,7 +346,7 @@ async function openFlow(row) {
     const payload = await res.json();
     flow.value = payload.flow;
   } catch (e) {
-    flowError.value = e.message || "No se pudo cargar el flujo";
+    flowError.value = e.message || localize("No se pudo cargar el flujo");
   } finally {
     flowLoading.value = false;
     await nextTick();
@@ -360,8 +363,19 @@ async function printFlow(shiftId) {
   try {
     const res = await apiFetch(`/api/pos/shifts/${shiftId}/flow.pdf`);
     if (!res.ok) throw new Error(await readApiError(res));
-    const url = URL.createObjectURL(await res.blob());
-    presentPdf(url, { filename: `flujo_z_${shiftId}.pdf`, win });
+    const blob = await res.blob();
+    const filename = `flujo_z_${shiftId}.pdf`;
+    // 和订单 A4 同一条路：每次都先让本地代理尝试连接并静默出纸；
+    // 桌面壳失败只报错，不再回退去弹系统打印框。
+    try {
+      await printPdfBlob(blob, filename);
+      return;
+    } catch (agentErr) {
+      if (isDesktopShell()) throw agentErr;
+      console.warn("Impresión A4 por agente falló, se abre vista previa:", agentErr);
+    }
+    const url = URL.createObjectURL(blob);
+    presentPdf(url, { filename, win });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (e) {
     if (win) win.close();

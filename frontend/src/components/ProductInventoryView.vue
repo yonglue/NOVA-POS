@@ -1,16 +1,28 @@
 <template>
-  <div class="w-full min-w-0 space-y-5">
-
+  <div ref="rootRef" class="w-full min-w-0 space-y-5">
 
     <div class="pb-2">
-      <div class="w-full min-w-0 overflow-x-auto">
-        <AppSegmented
-          :model-value="activeSection"
-          :items="inventoryTabs"
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0 flex-1 overflow-x-auto">
+          <AppSegmented
+            :model-value="activeSection"
+            :items="inventoryTabs"
+            size="md"
+            :aria-label="$tv('Product and inventory sections')"
+            @update:model-value="activeSection = $event"
+          />
+        </div>
+        <AppButton
+          v-if="activeSection === 'products' && canViewParts && canManageInventory"
+          variant="secondary"
           size="md"
-          :aria-label="$tv('Product and inventory sections')"
-          @update:model-value="activeSection = $event"
-        />
+          :icon="Layers"
+          class="shrink-0"
+          data-testid="inventory-bulk-create-btn"
+          @click="bulkModalVisible = true"
+        >
+          {{ $tv("Crear productos en lote") }}
+        </AppButton>
       </div>
     </div>
 
@@ -69,11 +81,19 @@
       @change-page="emit('change-page', $event)"
       @search-change="emit('search-change', $event)"
     />
+
+    <BulkCreateProductsModal
+      v-model:visible="bulkModalVisible"
+      :existing-parts="partsList"
+      :categories="categoriesList"
+      @created="handleBulkCreated"
+    />
   </div>
 </template>
 
 <script setup>
 import { apiFetch } from "../utils/api";
+import { Layers } from "lucide-vue-next";
 import { FEATURES } from "../config/features";
 import ConfiguracionView from "./ConfiguracionView.vue";
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -86,6 +106,8 @@ import PartsView from './PartsView.vue';
 import PriceAdjustView from './parts/PriceAdjustView.vue';
 import TransactionsView from './TransactionsView.vue';
 import AppSegmented from './ui/AppSegmented.vue';
+import AppButton from './ui/AppButton.vue';
+import BulkCreateProductsModal from './parts/BulkCreateProductsModal.vue';
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -137,7 +159,9 @@ const inventoryTabs = computed(() => {
   if (canManageInventory) {
     items.push({ value: 'price-adjust', label: localize('Ajustes de Precios'), testId: 'product-inventory-tab-price-adjust' });
   }
-  if (canViewParts) {
+  // 流水页签读的是 /api/inventory/transactions，必须有 transactions:history；
+  // 否则只有 parts:view 的只读账号点进来会被 403 弹“权限不足”。
+  if (canViewParts && canViewTransactions) {
     items.push({ value: 'history', label: localize('Movimientos'), testId: 'product-inventory-tab-history' });
   }
   if (canViewParts || canManageInventory) {
@@ -181,7 +205,29 @@ watch(activeSection, (section) => {
     activeSection.value = 'products';
   }
 });
+const bulkModalVisible = ref(false);
+const handleBulkCreated = () => {
+  emit('refresh-data');
+};
 const inventoryLedgerRef = ref(null);
+const rootRef = ref(null);
+
+// 切换 tab 后把光标放到该页第一个可输入的框里：
+// 商品→搜索、出入库→编码、盘点/调价→第一行编码、配置→新建分类。
+// 目的是省掉"点一下输入框"这一步，键盘流可以直接开打。
+const focusFirstField = () => {
+  const host = rootRef.value;
+  if (!host) return;
+  const el = host.querySelector(
+    'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([disabled]):not([readonly]), textarea, select',
+  );
+  if (!el) return;
+  el.focus({ preventScroll: true });
+};
+
+watch(activeSection, () => {
+  nextTick(() => focusFirstField());
+});
 
 const handleInventoryRefresh = () => {
   emit('refresh-data');
@@ -201,5 +247,6 @@ const openTransactions = () => {
 onMounted(() => {
   fetchCategories();
   if (activeSection.value === 'transactions') emit('load-transactions');
+  nextTick(() => focusFirstField());
 });
 </script>

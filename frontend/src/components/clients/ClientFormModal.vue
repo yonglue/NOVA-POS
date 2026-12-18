@@ -3,6 +3,7 @@
 <template>
   <BaseModal
     :visible="visible"
+    :z-index="300"
     :title="mode === 'create' ? $tv('Nuevo cliente') : $tv('Editar Cliente')"
     size="2xl"
     body-class="p-0"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safe database data operations for TOS ERP.
+"""Safe database data operations for NOVA POS.
 
 Usage:
     .venv/bin/python -m scripts.db_data status
@@ -321,7 +321,7 @@ def print_status() -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="TOS ERP 数据清理与注入；不加 --yes 只做 dry-run。"
+        description="NOVA POS 数据清理与注入；不加 --yes 只做 dry-run。"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 

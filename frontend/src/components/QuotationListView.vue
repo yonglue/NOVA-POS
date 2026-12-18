@@ -89,6 +89,15 @@
               variant="ghost"
               size="xs"
               icon-only
+              :icon="Printer"
+              :tooltip="$tv('Imprimir')"
+              data-testid="quotation-print-btn"
+              @click="printPdf(row)"
+            />
+            <AppButton
+              variant="ghost"
+              size="xs"
+              icon-only
               :icon="FileText"
               :tooltip="$tv('Descargar PDF')"
               @click="downloadPdf(row)"
@@ -140,6 +149,7 @@
     :src="pdfPreviewUrl"
     :title="pdfPreviewTitle"
     :filename="pdfPreviewName"
+    :print-handler="printPreview"
   />
 </template>
 
@@ -148,10 +158,12 @@ import { ref, computed, onMounted, watch } from "vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePagedList } from "../composables/usePagedList";
 
-import { Eye, FileText, Trash2, ShoppingCart } from "lucide-vue-next";
+import { Eye, FileText, Trash2, ShoppingCart, Printer } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import { apiFetch, readApiError } from "../utils/api";
-import { formatMoney, formatBsAmount } from "../utils/money";
+import { saveBlob } from "../utils/print/pdf";
+import { usePrintAgent } from "../composables/usePrintAgent";
+import { formatMoney, formatBsAmount, toMoney } from "../utils/money";
 import { useNotifications } from "../composables/useNotifications";
 import { usePosCart } from "../composables/usePosCart";
 import { usePermissions } from "../composables/usePermissions";
@@ -167,6 +179,7 @@ const { currentLang } = useI18n();
 
 const emit = defineEmits(["change-tab"]);
 const { showToast } = useNotifications();
+const { pdfPrinterReady, printPdfBlob } = usePrintAgent();
 const { hasPermission } = usePermissions();
 const canLoadToMayor = computed(() => hasPermission("pos:access"));
 
@@ -265,7 +278,7 @@ const loadToMayor = async (row) => {
   try {
     // 1. 强制从后端拉取最新商品列表，绕过本地缓存
     const partsRes = await apiFetch("/api/products");
-    if (!partsRes.ok) throw new Error("No se pudo cargar el inventario");
+    if (!partsRes.ok) throw new Error(localize("No se pudo cargar el inventario"));
     const latestParts = await partsRes.json();
 
     const parsedItems = JSON.parse(row.items_json || "[]");
@@ -326,8 +339,9 @@ const loadToMayor = async (row) => {
         base_price: basePrice,
         price_tier: item.price_tier || null,
         tier_manual: Boolean(item.tier_manual),
-        packaging_price:
+        packaging_price: toMoney(
           Number(item.packaging_price) || basePrice * packagingQty,
+        ),
         packaging_qty: packagingQty,
         cost_price: exists.cost_price || 0,
         image_url: exists.image_url || "",
@@ -422,17 +436,37 @@ const downloadPdf = async (row) => {
   try {
     const res = await apiFetch(`/api/quotation/pdf/download?quotation_no=${row.quotation_no}`);
     if (!res.ok) throw new Error("Error al descargar PDF");
-    const blob = await res.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${row.quotation_no}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(url);
+    await saveBlob(await res.blob(), `${row.quotation_no}.pdf`);
   } catch (e) {
     showToast(localize("Error al descargar PDF"), "error");
+  }
+};
+
+/** 打印报价单：桌面壳没有浏览器打印，统一交给本地打印代理出 A4。 */
+const printPdf = async (row) => {
+  try {
+    const res = await apiFetch(`/api/quotation/pdf/download?quotation_no=${row.quotation_no}`);
+    if (!res.ok) throw new Error("Error al generar PDF");
+    await printPdfBlob(await res.blob(), `${row.quotation_no}.pdf`);
+  } catch (e) {
+    showToast(
+      pdfPrinterReady.value
+        ? localize("No se pudo imprimir la cotización")
+        : localize("Agente de impresión no disponible. Inicie NOVA POS Print Agent."),
+      "error",
+    );
+  }
+};
+
+/** 预览弹窗里的「Imprimir」：桌面壳同样交给打印代理，别再走隐藏 iframe。 */
+const printPreview = async ({ src, filename } = {}) => {
+  try {
+    if (!src) return;
+    const res = await fetch(src);
+    if (!res.ok) throw new Error("No se pudo leer el PDF");
+    await printPdfBlob(await res.blob(), filename || "cotizacion.pdf");
+  } catch (e) {
+    showToast(localize("No se pudo imprimir la cotización"), "error");
   }
 };
 

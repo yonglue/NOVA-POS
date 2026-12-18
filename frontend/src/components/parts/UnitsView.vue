@@ -1,10 +1,15 @@
 <template>
-  <div class="w-full min-w-0 space-y-5">
-    <div class="flex flex-wrap items-center bg-surface p-4 rounded-xl border border-line shadow-xs">
+  <div class="w-full min-w-0" :class="embedded ? '' : 'space-y-5'">
+    <div
+      class="flex flex-wrap items-center"
+      :class="embedded ? 'border-b border-line px-4 py-3' : 'bg-surface p-4 rounded-xl border border-line shadow-xs'"
+    >
       
       
       <div class="flex flex-wrap gap-2 items-center">
-        <BaseInput v-model="newUnitName" :placeholder="$tv('Nueva unidad...')" class="w-72" @keyup.enter="handleCreate" />
+        <div class="w-72 shrink-0">
+          <BaseInput v-model="newUnitName" :placeholder="$tv('Nueva unidad...')" @keyup.enter="handleCreate" />
+        </div>
         <label class="inline-flex h-[34px] items-center gap-2 rounded-lg border border-line bg-surface-raised px-3 text-xs font-semibold text-secondary">
           <input v-model="newUnitAllowsDecimal" type="checkbox" class="h-4 w-4 rounded border-line accent-accent" />
           {{ $tv('Permite decimales') }}
@@ -13,7 +18,7 @@
       </div>
     </div>
 
-    <div class="bg-surface rounded-xl border border-line shadow-xs overflow-hidden">
+    <div :class="embedded ? '' : 'bg-surface rounded-xl border border-line shadow-xs overflow-hidden'">
       <BaseTable
         :columns="unitColumns"
         :data="units"
@@ -98,6 +103,8 @@
 </template>
 
 <script setup>
+
+defineProps({ embedded: { type: Boolean, default: false } });
 import { computed, ref, onMounted } from "vue";
 import { localize, localizeTemplate } from "../../composables/useI18n";
 

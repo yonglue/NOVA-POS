@@ -87,11 +87,19 @@ def cleanup_legacy_backup_files():
 
 
 def _pg_dump_bin():
-    import shutil
-    pg18_path = "/opt/homebrew/opt/postgresql@18/bin/pg_dump"
-    if os.path.exists(pg18_path):
-        return pg18_path
-    return shutil.which("pg_dump") or "pg_dump"
+    """和恢复流程共用同一套探测：Windows 装在 Program Files 时 PATH 里没有
+    PostgreSQL\\bin，只靠 shutil.which 会直接 FileNotFoundError。"""
+    try:
+        from app.services.db_restore import _find_pg_bin
+
+        return _find_pg_bin("pg_dump")
+    except Exception:
+        import shutil
+
+        pg18_path = "/opt/homebrew/opt/postgresql@18/bin/pg_dump"
+        if os.path.exists(pg18_path):
+            return pg18_path
+        return shutil.which("pg_dump") or "pg_dump"
 
 
 def _zip_backup(sql_path, zip_path):

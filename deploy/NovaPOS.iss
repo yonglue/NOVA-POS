@@ -2,7 +2,7 @@
 ; Compatible with Inno Setup 6.x and 7.x
 
 #define MyAppName "NOVA POS"
-#define MyAppVersion "4.12.4"
+#define MyAppVersion "4.12.8"
 #define MyAppPublisher "Elias Liang"
 #define MyAppContactEmail "l19928921314@gmail.com"
 #define MyAppExeName "NovaPOS.exe"
@@ -110,6 +110,22 @@ var
   PgServiceName: String;
   HadAgentConfig: Boolean;
   AgentConfigBackup: String;
+  PgPasswordParam: String;
+
+{ 静默安装时没有任何页面可填，支持 /PGPASSWORD=xxx 直接带入 postgres 超级用户密码。 }
+function InitializeSetup(): Boolean;
+var
+  I: Integer;
+  S: String;
+begin
+  Result := True;
+  PgPasswordParam := '';
+  for I := 1 to ParamCount do begin
+    S := ParamStr(I);
+    if CompareText(Copy(S, 1, 12), '/PGPASSWORD=') = 0 then
+      PgPasswordParam := Copy(S, 13, Length(S));
+  end;
+end;
 
 function FindPostgreSQL(var BinDir, ServiceName: String): Boolean;
 var
@@ -246,6 +262,8 @@ begin
     'If PostgreSQL already exists, enter its existing postgres password.' + #13#10 + #13#10 +
     'NOVA POS will use it to create a dedicated database. The business DB password is generated randomly.');
   PgPasswordPage.Add('postgres password:', True);
+  if PgPasswordParam <> '' then
+    PgPasswordPage.Values[0] := PgPasswordParam;
 
   PrintHostPage := CreateInputQueryPage(wpSelectTasks,
     'Impresión de tickets',
@@ -557,15 +575,12 @@ begin
              'Para reintentar: menú Inicio -> NOVA POS Print Agent (probar).',
              mbError, MB_OK);
 
-    // 装完立即自检的结果也要当面说清：端口对不上、主机连不上这类问题，
-    // 在这里说明白比让收银员第二天自己发现要好。
-    if IsTaskSelected('printagent') and (GetDoctorIssues <> '') then
-      MsgBox('La impresión todavía no está lista.' + #13#10 + #13#10 +
-             GetDoctorIssues + #13#10 +
-             'Detalle completo: ' + ExpandConstant('{app}') + '\logs\print-agent-doctor.log' + #13#10 + #13#10 +
-             'Si esta PC imprime a través de otra, verifique que la PC con la impresora' + #13#10 +
-             'esté encendida y con el puerto 9100 permitido en el firewall.',
-             mbError, MB_OK);
+    // 打印链路自检只写日志，不弹窗。
+    // 这里原先会弹「La impresión todavía no está lista」，但 doctor 在代理刚启动
+    // 两秒内就跑，8899 常常还没监听；没装热敏机的门店也会被当成错误。
+    // 结果每次静默安装都卡在一个误报对话框上，反而挡交付。
+    if IsTaskSelected('printagent') then
+      Log('Print doctor: ' + GetDoctorIssues);
     Exit;
   end;
 
@@ -603,5 +618,7 @@ begin
            mbError, MB_OK);
     RaiseException('post_install.bat failed');
   end;
-  ShowLanInfo;
+  // 静默安装（门店批量/远程部署）不能停在一个“安装完成”的信息框上
+  if not WizardSilent then
+    ShowLanInfo;
 end;

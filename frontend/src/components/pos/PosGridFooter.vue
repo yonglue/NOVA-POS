@@ -75,9 +75,20 @@
       <!-- 合计 + 动作：合计卡固定宽度，动作按钮固定宽度，金额不会被挤走 -->
       <div class="ml-auto flex shrink-0 items-stretch gap-2">
         <div class="flex w-[218px] shrink-0 flex-col justify-center rounded-lg border border-success/30 bg-success/5 px-3.5 py-1.5 text-right">
-          <div class="text-[10px] font-black uppercase tracking-wide text-success">{{ $tv("Total a Pagar") }}</div>
-          <div class="whitespace-nowrap font-mono text-[22px] font-black leading-tight text-success min-[1360px]:text-[24px]">{{ totalBs }}</div>
-          <div class="font-mono text-[12px] font-bold text-muted">{{ formatMoney(totalUsd) }}</div>
+          <div class="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              class="rounded-md border border-success/30 bg-surface px-1.5 py-0.5 font-mono text-[10px] font-black leading-none text-success transition hover:border-success hover:bg-success/10"
+              data-testid="pos-currency-symbol"
+              :title="$tv('Cambiar símbolo (Bs. / $ / ¥)')"
+              @click="cycleSymbol"
+            >
+              {{ currencySymbol }}
+            </button>
+            <div class="text-[10px] font-black uppercase tracking-wide text-success">{{ $tv("Total a Pagar") }}</div>
+          </div>
+          <div class="mt-0.5 whitespace-nowrap font-mono text-[22px] font-black leading-tight text-success min-[1360px]:text-[24px]">{{ primaryTotal }}</div>
+          <div class="font-mono text-[12px] font-bold text-muted">{{ secondaryTotal }}</div>
         </div>
         <AppButton
           v-if="showQuoteAction"
@@ -182,6 +193,7 @@ import AppButton from "../ui/AppButton.vue";
 import { formatBs, formatMoney, formatNumber } from "../../utils/money";
 import { apiUrl } from "../../utils/api";
 import { parseImages } from "../../utils/image";
+import { useCurrencySymbol } from "../../composables/useCurrencySymbol";
 
 const props = defineProps({
   mode: {
@@ -219,6 +231,18 @@ const baseBs = computed(() => formatBs(props.totalBase, rate.value));
 const taxBs = computed(() => formatBs(props.totalTax, rate.value));
 const discountBs = computed(() => formatBs(props.discountAmountUsd, rate.value));
 const totalBs = computed(() => formatBs(props.totalUsd, rate.value));
+
+// 符号开关：只换符号不换数字，避免收银员看到的总数与实际收款口径打架。
+const { currencySymbol, cycleSymbol } = useCurrencySymbol();
+const primaryTotal = computed(() => {
+  if (currencySymbol.value === "Bs.") return totalBs.value;
+  if (currencySymbol.value === "$") return formatMoney(props.totalUsd);
+  return `¥ ${formatNumber(props.totalUsd, 2)}`;
+});
+const secondaryTotal = computed(() => {
+  if (currencySymbol.value === "Bs.") return formatMoney(props.totalUsd);
+  return totalBs.value;
+});
 
 const selectedImages = computed(() =>
   parseImages(props.item?.image_url)

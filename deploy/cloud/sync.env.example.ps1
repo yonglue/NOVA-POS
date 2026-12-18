@@ -14,6 +14,7 @@ $DbPassword = "CHANGE_ME"
 $RemoteHost = "203.0.113.10"
 $RemoteUser = "tos-sync"
 $RemoteDir  = "/srv/tos-sync/incoming"
+$Scp        = "C:\Windows\System32\OpenSSH\scp.exe"
 $SshKey     = "C:\NovaPOS\sync_id_ed25519"
 $SshPort    = 22
 
@@ -24,3 +25,8 @@ $RcloneRemote = ""
 $UploadsDir   = "C:\NovaPOS\uploads"
 
 $LogPath = "C:\NovaPOS\logs\sync_push.log"
+
+# 手机回款同步（mobile_sync.ps1）
+$CloudBaseUrl    = "https://pos.example.com"
+$LocalBaseUrl    = "http://127.0.0.1:8000"
+$MobileSyncToken = "CHANGE_ME_TO_A_LONG_RANDOM_TOKEN"

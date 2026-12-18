@@ -10,6 +10,11 @@ set "INSTALL_DIR=%~3"
 set "PG_BIN=%~4"
 set "PG_SERVICE=%~5"
 
+REM Password may legitimately contain '!' (e.g. "MyStrong!Pass"). Assign it while
+REM delayed expansion is still OFF, otherwise cmd eats everything from '!' on and
+REM PostgreSQL init fails with "password authentication failed for user postgres".
+set "PG_SUPER_PASS=%PG_PASS%"
+
 if "%INSTALL_DIR%"=="" exit /b 1
 if "%PG_BIN%"=="" set "PG_BIN=C:\Program Files\PostgreSQL\16\bin"
 if "%PG_SERVICE%"=="" set "PG_SERVICE=postgresql-x64-16"
@@ -31,6 +36,18 @@ for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptogra
 REM Rescue account (superadmin): random per install, never hard-coded in the package.
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 18;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "SUPER_PASS=%%P"
 
+REM Upgrade: keep the existing rescue password. superadmin.txt is rewritten below, so
+REM rotating the value would leave the customer with a password that no longer logs in
+REM (the account already exists and is never re-hashed).
+if exist "%INSTALL_DIR%\.env" (
+    > "%TEMP%\nova_old_super.txt" powershell -NoProfile -Command "(Get-Content -LiteralPath '%INSTALL_DIR%\.env' | Where-Object {$_ -like 'TK_SUPERADMIN_PASSWORD=*'} | Select-Object -First 1) -replace '^TK_SUPERADMIN_PASSWORD=','' | ForEach-Object { $_.Trim() }"
+    set "OLD_SUPER="
+    set /p OLD_SUPER=<"%TEMP%\nova_old_super.txt"
+    del /q "%TEMP%\nova_old_super.txt" >nul 2>&1
+    if defined OLD_SUPER set "SUPER_PASS=!OLD_SUPER!"
+    >> "%LOG_FILE%" echo [INFO] upgrade: rescue password preserved
+)
+
 REM Use a pgpass file to avoid PGPASSWORD quoting issues.
 set "PGPASS_FILE=%TEMP%\tos_pgpass_%RANDOM%.conf"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_DIR%\deploy\write_pgpass.ps1"
@@ -46,6 +63,7 @@ set "ENV_FILE=%INSTALL_DIR%\.env"
 
 REM ---------- Preserve existing install before rotating DB credentials ----------
 if exist "%ENV_FILE%" (
+    set "UPGRADE_MODE=1"
     for /f "delims=" %%T in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "STAMP=%%T"
     set "BACKUP_DIR=%INSTALL_DIR%\backups\pre-upgrade-!STAMP!"
     if not exist "%INSTALL_DIR%\backups" mkdir "%INSTALL_DIR%\backups"
@@ -102,7 +120,6 @@ set "SUPER_FILE=%INSTALL_DIR%\superadmin.txt"
 icacls "%SUPER_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
 
 echo [INFO] Initializing PostgreSQL via built-in Python...
-set "PG_SUPER_PASS=%PG_PASS%"
 start /wait "" "%INSTALL_DIR%\NovaPOS.exe" --init-db
 if errorlevel 1 (
     echo [ERROR] Failed to initialize PG database.
@@ -132,8 +149,15 @@ if errorlevel 1 (
     exit /b 1
 )
 REM Existing accounts mean this is an upgrade: do NOT force Setup again.
+REM NOTE: run psql with a quoted path into a temp file; inside `for /f` the unquoted
+REM "C:\Program Files\..." path is parsed as C:\Program and the query silently fails,
+REM which used to make every upgrade look like a fresh install.
 set "ADMIN_COUNT="
-for /f "delims=" %%c in ('"%PG_BIN%\psql.exe" -h %PGHOST% -p %PGPORT% -U %PGUSER% -d %PGDATABASE% -tAc "select count(*) from adminuser" 2^>nul') do set "ADMIN_COUNT=%%c"
+>"%TEMP%\nova_admin_count.txt" (
+    "%PG_BIN%\psql.exe" -h %PGHOST% -p %PGPORT% -U %PGUSER% -d %PGDATABASE% -tAc "select count(*) from adminuser" 2>nul
+)
+if exist "%TEMP%\nova_admin_count.txt" set /p ADMIN_COUNT=<"%TEMP%\nova_admin_count.txt"
+del /q "%TEMP%\nova_admin_count.txt" >nul 2>&1
 if not defined ADMIN_COUNT set "ADMIN_COUNT=0"
 set "PGPASSWORD="
 
@@ -177,7 +201,11 @@ if exist "%INSTALL_DIR%\deploy\backup_daily.bat" (
 
 REM ---------- First-run Setup only on a fresh install ----------
 if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
-if "!ADMIN_COUNT!"=="0" (
+if defined UPGRADE_MODE (
+    REM Upgrade over an existing install: never force Setup again.
+    del /q "%INSTALL_DIR%\instance\setup_required" 2>nul
+    >> "%LOG_FILE%" echo [INFO] upgrade detected accounts=!ADMIN_COUNT! - normal login, no Setup
+) else if "!ADMIN_COUNT!"=="0" (
     type nul > "%INSTALL_DIR%\instance\setup_required"
     >> "%LOG_FILE%" echo [INFO] fresh install: setup_required marker written
 ) else (

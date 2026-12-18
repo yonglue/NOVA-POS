@@ -11,7 +11,8 @@ const downloadBlob = (url, filename) => {
 /**
  * 打开/打印销售 A4（订单或报价单）。
  *
- * - 桌面壳：隐藏 iframe 直接调打印，不经过系统壳。
+ * - 桌面壳：只走本地 Print Agent 静默打印；代理失败直接报错，绝不回退到
+ *   `window.print()` 弹系统打印框。
  * - 浏览器：优先使用调用方提前打开的窗口，避免 await 后被弹窗拦截；
  *   没有窗口时再尝试打开，失败则下载 PDF。
  *
@@ -56,6 +57,7 @@ export async function printOrPreviewOrderA4(
     const blob = await res.blob();
 
     // 优先走本地 Print Agent：A4 由系统 PDF 打印机静默出纸，不打开浏览器标签。
+    let agentError = null;
     if (!previewOnly && printViaAgent) {
       try {
         const printed = await printViaAgent(blob, filename);
@@ -64,33 +66,22 @@ export async function printOrPreviewOrderA4(
           return true;
         }
       } catch (err) {
-        console.warn("A4 静默打印失败，降级为浏览器预览:", err);
+        agentError = err;
+        console.warn("A4 静默打印失败:", err);
       }
     }
 
-    const url = URL.createObjectURL(blob);
-
-    // 桌面壳没有 window.open；预览仍走隐藏 iframe 打印，避免打开系统浏览器。
+    // 桌面壳没有浏览器打印：静默打印失败只把错误抛给页面提示，
+    // 不再用隐藏 iframe 调 window.print() 弹系统打印框。
     if (desktop) {
-      const frame = document.createElement("iframe");
-      frame.style.cssText =
-        "position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;border:0";
-      frame.src = url;
-      document.body.appendChild(frame);
-      setTimeout(() => {
-        try {
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
-        } catch (_) {
-          /* 打印被拒时保留 iframe 让用户手动处理 */
-        }
-        setTimeout(() => {
-          frame.remove();
-          URL.revokeObjectURL(url);
-        }, 120000);
-      }, 1200);
-      return true;
+      throw new Error(
+        previewOnly
+          ? "La vista previa A4 no está disponible en esta ventana."
+          : agentError?.message || "Agente de impresión no disponible.",
+      );
     }
+
+    const url = URL.createObjectURL(blob);
 
     if (!target || target.closed) {
       // Agent 失败或调用方没预开窗口时，最后再尝试一次；被拦截就下载 PDF。

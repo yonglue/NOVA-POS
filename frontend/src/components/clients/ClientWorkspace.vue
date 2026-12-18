@@ -26,7 +26,10 @@
       <section class="mb-4 rounded-xl border border-line bg-surface px-4 py-3 shadow-xs">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
-            <h2 class="truncate text-lg font-black text-primary">{{ client.name }}</h2>
+            <h2 class="truncate text-lg font-black text-primary" :title="clientDisplayName(client)">{{ clientDisplayName(client) }}</h2>
+            <p v-if="clientSecondaryName(client)" class="mt-0.5 truncate text-[11px] font-semibold text-secondary" :title="clientSecondaryName(client)">
+              {{ clientSecondaryName(client) }}
+            </p>
             <p class="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
               <span v-if="client.client_code" class="font-mono">{{ client.client_code }}</span>
               <span v-if="client.phone">{{ client.phone }}</span>
@@ -207,7 +210,7 @@
               </div>
               <div>
                 <dt class="text-[10px] text-muted">{{ $tv('Descuento Cliente') }}</dt>
-                <dd class="mt-0.5 font-bold text-primary">{{ rateText(client.discount_percent || 0) }} %</dd>
+                <dd class="mt-0.5 font-bold text-primary">{{ formatDiscountPercent(client.discount_percent || 0) }}</dd>
               </div>
               <div v-if="taxAgentKey(client)">
                 <dt class="text-[10px] text-muted">{{ $tv('Condición fiscal') }}</dt>
@@ -267,6 +270,7 @@ import { computed, ref } from "vue";
 import { X } from "lucide-vue-next";
 import { localize, localizeTemplate } from "../../composables/useI18n";
 import { formatNumber, formatMoney } from "../../utils/money";
+import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from "../../utils/clientDisplay";
 import { normalizeTier } from "../../utils/pricing";
 import AppButton from "../ui/AppButton.vue";
 import DialogShell from "../ui/DialogShell.vue";

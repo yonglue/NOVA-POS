@@ -39,7 +39,7 @@ onBeforeUnmount(() =>
 <template>
   <BaseModal
     :visible="visible"
-    :title="title"
+    :title="$tv(title)"
     size="sm"
     :closable="false"
     :overlay-class="overlayClass"
@@ -50,14 +50,14 @@ onBeforeUnmount(() =>
       <p
         class="text-primary font-medium text-sm leading-relaxed whitespace-pre-wrap"
       >
-        {{ message }}
+        {{ $tv(message) }}
       </p>
     </div>
 
     <template #footer>
       <div class="flex justify-end gap-3 w-full">
-        <AppButton variant="secondary" size="md" @click="$emit('cancel')">{{ cancelText }}</AppButton>
-        <AppButton :variant="isDanger ? 'danger' : 'primary'" size="md" :write-action="writeAction" @click="$emit('confirm')">{{ confirmText }}</AppButton>
+        <AppButton variant="secondary" size="md" @click="$emit('cancel')">{{ $tv(cancelText) }}</AppButton>
+        <AppButton :variant="isDanger ? 'danger' : 'primary'" size="md" :write-action="writeAction" @click="$emit('confirm')">{{ $tv(confirmText) }}</AppButton>
       </div>
     </template>
   </BaseModal>

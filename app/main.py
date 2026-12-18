@@ -48,6 +48,7 @@ from app.routers import (
     clients,
     exports,
     fiscal,
+    mobile_payments,
     parts,
     pos,
     devices as devices_router,
@@ -202,7 +203,16 @@ async def lifespan(app: FastAPI):
 
         init_auth_db()
         owner = ensure_mirror_owner()
-        print(f"☁️ 云端镜像模式启动：readonly=true，老板账号={owner}")
+        # 业务库刚随快照切库；把门店新建/改密的员工同步到独立 auth 库。
+        # 同步失败不能阻止只读服务启动，但必须留下明确日志。
+        try:
+            from app.mirror_auth_sync import sync_accounts_from_business_db
+
+            stats = sync_accounts_from_business_db(owner_username=owner)
+            print(f"☁️ 云端镜像模式启动：readonly=true，老板账号={owner}，账号同步={stats}")
+        except Exception as exc:
+            print(f"⚠️ 云端镜像账号同步失败（服务继续启动）：{exc}")
+            traceback.print_exc()
         yield
         return
 
@@ -488,6 +498,7 @@ include_mirror_router(app, inventory.router)
 include_mirror_router(app, categories.router)
 include_mirror_router(app, units.router)
 include_mirror_router(app, clients.router)
+include_mirror_router(app, mobile_payments.router)
 include_mirror_router(app, transactions.router)
 include_mirror_router(app, quotations.router)
 include_mirror_router(app, reports.router)
@@ -585,6 +596,6 @@ if os.path.exists(os.path.join(frontend_dist, "assets")):
 import uvicorn
 import multiprocessing
 
-if __name__ == '__main__' or getattr(sys, 'frozen', False):
+if __name__ == '__main__':
     multiprocessing.freeze_support()
     uvicorn.run(app, host="0.0.0.0", port=8000)

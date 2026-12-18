@@ -18,6 +18,13 @@ from app.config import IS_MIRROR
 MIRROR_ALLOWED_WRITES = {
     ("POST", "/api/auth/login"),
     ("PUT", "/api/auth/password"),
+    # 手机回款只写独立 SQLite 收件箱，不写会被快照替换的业务库。
+    ("POST", "/api/mobile/payments"),
+}
+# 带路径参数的写路由：必须逐条精确匹配，不能把 /apply 一起放进来。
+MIRROR_ALLOWED_WRITE_PATTERNS = {
+    ("POST", "/api/mobile/payments/*/ack"),
+    ("POST", "/api/mobile/payments/*/reject"),
 }
 # 兼容旧导出名
 MIRROR_ALLOWED_POST = {path for method, path in MIRROR_ALLOWED_WRITES if method == "POST"}
@@ -48,6 +55,11 @@ def is_mirror_path_allowed(path: str, method: str) -> bool:
     if method in {"GET", "HEAD", "OPTIONS"}:
         return not any(fnmatchcase(path, pattern) for pattern in MIRROR_DENY_PATTERNS)
     if (method, path) in MIRROR_ALLOWED_WRITES:
+        return True
+    if any(
+        method == allowed_method and fnmatchcase(path, pattern)
+        for allowed_method, pattern in MIRROR_ALLOWED_WRITE_PATTERNS
+    ):
         return True
     return False
 
@@ -86,6 +98,7 @@ def include_router(app: FastAPI, router) -> None:
 __all__ = [
     "MIRROR_ALLOWED_POST",
     "MIRROR_ALLOWED_WRITES",
+    "MIRROR_ALLOWED_WRITE_PATTERNS",
     "MIRROR_DENY_PATTERNS",
     "include_router",
     "is_mirror_path_allowed",

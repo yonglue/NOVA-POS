@@ -133,7 +133,7 @@ def test_wholesale_order_note_pdf(client: TestClient, session: Session):
 
     pdf = pymupdf.open(stream=note.content, filetype="pdf")
     text = pdf[0].get_text()
-    assert "NOTA DE ENTREGA" in text
+    assert "FORMA LIBRE" in text
     assert payload["order_no"] in text
     assert "Mayorista Test" in text
 

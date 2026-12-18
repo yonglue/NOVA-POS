@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { balanceUsd, paidTotalUsd } from "./calc"
+import { balanceUsd, paidTotalBs, paidTotalUsd } from "./calc"
 
 describe("paidTotalUsd", () => {
   it("汇率未就绪时只认美元现金，不拿 1 冒充", () => {
@@ -18,6 +18,18 @@ describe("paidTotalUsd", () => {
 
   it("支持分币精度", () => {
     expect(paidTotalUsd({ cashUsd: 0.1, cashBs: 0, pagoMovil: 0, biopago: 0, cardPos: 0 }, 36.5)).toBe(0.1)
+  })
+})
+
+describe("paidTotalBs", () => {
+  it("Bs 渠道按原币直接汇总，不再用四舍五入后的 USD 反乘汇率", () => {
+    expect(paidTotalBs({ cashBs: 20000, cashUsd: 0 }, 939.5581)).toBe(20000)
+    expect(paidTotalBs({ cashBs: 100, cardPos: 50 }, 939.5581)).toBe(150)
+  })
+
+  it("美元现金按当前汇率折算成 Bs", () => {
+    expect(paidTotalBs({ cashUsd: 2 }, 36.5)).toBe(73)
+    expect(paidTotalBs({ cashUsd: 2, cashBs: 10 }, 0)).toBe(10)
   })
 })
 

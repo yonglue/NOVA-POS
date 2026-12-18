@@ -10,6 +10,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas as _canvas
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, BaseDocTemplate, PageTemplate, Frame, NextPageTemplate, PageBreak
+from app.services.pdf_theme import BLOCK_BG, BOX_WIDTH, GRID_WIDTH, HEAD_BG, INK, INK_SOFT, LINE, MUTED, ZEBRA
 from app.models import Supplier, SystemSettings, PurchaseOrder, SupplierPaymentRecord
 from app.services.quotation_pdf import register_fonts, FONT_FAMILY
 
@@ -39,7 +40,7 @@ class _PagedCanvas(_canvas.Canvas):
     def _draw_page_no(self, total: int):
         self.saveState()
         self.setFont(FONT_FAMILY, 9)
-        self.drawRightString(self._pagesize[0] - 30, 25, f"Página {self._pageNumber} de {total}")
+        self.drawRightString(self._pagesize[0] - 30, 42, f"Página {self._pageNumber} de {total}")
         self.restoreState()
 
 
@@ -127,8 +128,8 @@ def generate_supplier_statement(
         with Session(engine) as _s:
             settings = _s.get(SystemSettings, 1)
     
-    company_name = settings.company_name if settings else "MI EMPRESA C.A"
-    company_rif = _clean(settings.rif) if settings else "J-00000000-0"
+    company_name = settings.company_name if settings else ""
+    company_rif = _clean(settings.rif) if settings else ""
     company_address = _clean(settings.address) if settings else "Valera, Estado Trujillo"
     company_phone = _clean(settings.phone) if settings else "+58 271-0000000"
     
@@ -139,7 +140,7 @@ def generate_supplier_statement(
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle('Title', parent=styles['Heading1'], fontName=FONT_NAME, fontSize=18, alignment=1, spaceAfter=5)
     normal_style = ParagraphStyle('Normal', parent=styles['Normal'], fontName=FONT_NAME, fontSize=9, leading=13)
-    box_style = ParagraphStyle('BoxText', parent=normal_style, fontSize=9.5, leading=15, textColor=colors.HexColor("#334155"))
+    box_style = ParagraphStyle('BoxText', parent=normal_style, fontSize=9.5, leading=15, textColor=INK_SOFT)
     
     # 账期比较统一用日期，避免数据库 datetime 的 aware/naive 差异影响逾期判断。
     today_ve = datetime.now(ZoneInfo('America/Caracas')).date()
@@ -152,7 +153,7 @@ def generate_supplier_statement(
                 total_overdue += (o.payable_amount_usd - o.paid_amount_usd)
                 
     company_info_content = [
-        Paragraph(f"<b>{company_name}</b>", ParagraphStyle('CName', parent=box_style, fontSize=11, textColor=colors.HexColor("#0f172a"))),
+        Paragraph(f"<b>{company_name}</b>", ParagraphStyle('CName', parent=box_style, fontSize=11, textColor=INK)),
     ]
     if company_rif:
         company_info_content.append(Paragraph(f"RIF: {company_rif}", box_style))
@@ -162,7 +163,7 @@ def generate_supplier_statement(
         company_info_content.append(Paragraph(f"Tel: {company_phone}", box_style))
     
     client_info_content = [
-        Paragraph("<b>Datos del Proveedor</b>", ParagraphStyle('CTitle', parent=box_style, fontSize=10, textColor=colors.HexColor("#1e40af"))),
+        Paragraph("<b>Datos del Proveedor</b>", ParagraphStyle('CTitle', parent=box_style, fontSize=10, textColor=INK)),
         Paragraph(f"<b>{supplier.name}</b>", box_style),
         Paragraph(f"<b>Contacto:</b> {supplier.contact_person or '-'}", box_style),
         Paragraph(f"<b>Teléfono:</b> {supplier.phone or '-'}", box_style),
@@ -170,8 +171,8 @@ def generate_supplier_statement(
     
     t_info = Table([[company_info_content, client_info_content]], colWidths=[391, 391])
     t_info.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
-        ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#cbd5e1")),
+        ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
+        ("BOX", (0, 0), (-1, -1), BOX_WIDTH, LINE),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 12),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
@@ -186,8 +187,8 @@ def generate_supplier_statement(
     ]
     t_money = Table(money_data, colWidths=[391, 391])
     t_money.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fef2f2")),
-        ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#fecaca")),
+        ("BACKGROUND", (0, 0), (-1, -1), BLOCK_BG),
+        ("BOX", (0, 0), (-1, -1), BOX_WIDTH, LINE),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 12),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
@@ -197,7 +198,7 @@ def generate_supplier_statement(
     _, h_money = t_money.wrapOn(None, 782, 200)
     header_height = h_info + h_money + 30
     
-    th_style = ParagraphStyle('TH', parent=normal_style, textColor=colors.HexColor("#1e40af"), fontSize=9.5, leading=13)
+    th_style = ParagraphStyle('TH', parent=normal_style, textColor=INK, fontSize=9.5, leading=13)
     table_data = [[
         Paragraph("Nro. Orden", th_style),
         Paragraph("Fecha Emisión", th_style),
@@ -240,34 +241,34 @@ def generate_supplier_statement(
         
     t_items = Table(table_data, colWidths=[106, 95, 95, 100, 73, 95, 95, 123], repeatRows=1)
     t_items.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
+        ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
         ("TOPPADDING", (0, 0), (-1, -1), 8),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+        ("GRID", (0, 0), (-1, -1), GRID_WIDTH, LINE),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
         ("ALIGN", (4, 0), (7, -1), "RIGHT"),
         ("ALIGN", (4, 1), (4, -1), "CENTER"),
     ]))
 
-    doc = BaseDocTemplate(buffer, pagesize=landscape(A4), rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=40)
+    doc = BaseDocTemplate(buffer, pagesize=landscape(A4), rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=58)
     
     def draw_header_footer(canvas, doc):
         canvas.saveState()
-        canvas.setFillColor(colors.gray)
+        canvas.setFillColor(MUTED)
         canvas.setFont(FONT_FAMILY, 9)
-        canvas.drawCentredString(page_width / 2.0, 25, t["footer"])
+        canvas.drawCentredString(page_width / 2.0, 42, t["footer"])
         
         if doc.page > 1:
-            canvas.setStrokeColor(colors.HexColor("#cbd5e1"))
+            canvas.setStrokeColor(LINE)
             canvas.setLineWidth(0.5)
             canvas.line(30, page_height - 30, page_width - 30, page_height - 30)
             t_info.drawOn(canvas, 30, page_height - 30 - h_info - 10)
             t_money.drawOn(canvas, 30, page_height - 30 - h_info - h_money - 20)
         canvas.restoreState()
 
-    frame_first = Frame(30, 40, page_width - 60, page_height - 70, id='first')
-    frame_later = Frame(30, 40, page_width - 60, page_height - 70 - header_height - 20, id='later')
+    frame_first = Frame(30, 58, page_width - 60, page_height - 88, id='first')
+    frame_later = Frame(30, 58, page_width - 60, page_height - 88 - header_height - 20, id='later')
 
     doc.addPageTemplates([
         PageTemplate(id='First', frames=[frame_first], onPage=draw_header_footer),
@@ -276,7 +277,7 @@ def generate_supplier_statement(
     
     elements = []
     elements.append(Paragraph("Estado de Cuenta de Proveedor", title_style))
-    elements.append(Paragraph(f"Fecha de Emisión: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y-%m-%d %H:%M')}", ParagraphStyle('Center', parent=normal_style, alignment=1, textColor=colors.gray)))
+    elements.append(Paragraph(f"Fecha de Emisión: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y-%m-%d %H:%M')}", ParagraphStyle('Center', parent=normal_style, alignment=1, textColor=MUTED)))
     elements.append(Spacer(1, 15))
     elements.append(t_info)
     elements.append(Spacer(1, 10))

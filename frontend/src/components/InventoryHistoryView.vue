@@ -16,7 +16,7 @@
             test-id="inventory-history-date"
             @change="onFilterChange"
           />
-          <div class="w-56 shrink-0">
+          <div class="w-72 shrink-0">
             <BaseSearchInput
               v-model="searchQuery"
               :placeholder="$tv('Buscar producto u operación')"
@@ -47,7 +47,9 @@
         :columns="historyColumns"
         :data="rows"
         embedded
-        min-width="min-w-[1100px]"
+        min-width="min-w-[980px]"
+        max-height="calc(100vh - 400px)"
+        fixed
         :empty-text="loading ? 'Cargando movimientos...' : $tv('No hay movimientos en este período')"
         :empty-icon="History"
         :is-row-active="(row) => detailVisible && currentRow?.id === row.id"
@@ -58,10 +60,9 @@
         </template>
 
         <template #cell-product="{ row }">
-          <div class="min-w-0">
-            <p class="truncate font-semibold text-primary" :title="row.name">{{ row.name || "—" }}</p>
-            <p class="font-mono text-[11px] text-muted">{{ row.oem || "—" }}</p>
-          </div>
+          <span class="block truncate font-semibold text-primary" :title="(row.name || '—') + ' · ' + (row.oem || '')">
+            {{ row.name || "—" }}
+          </span>
         </template>
 
         <template #cell-kind="{ row }">
@@ -92,7 +93,7 @@
         </template>
 
         <template #cell-counterparty="{ row }">
-          <span class="block max-w-[180px] truncate text-xs text-secondary" :title="row.counterparty">{{ row.counterparty || "—" }}</span>
+          <span class="block max-w-[124px] truncate text-xs text-secondary" :title="row.counterparty">{{ row.counterparty || "—" }}</span>
         </template>
 
         <template #cell-operator="{ row }">
@@ -290,24 +291,26 @@ const kindTone = (kind) => {
 };
 
 const historyColumns = computed(() => {
+  // 列多，内边距压到 px-2：1440 宽下 11 列能一次排开，不用横向拖。
+  const pad = "px-2";
   const cols = [
-    { key: "timestamp", label: localizeTemplate("Fecha") },
-    { key: "product", label: localizeTemplate("Producto") },
-    { key: "kind", label: localizeTemplate("Movimiento") },
-    { key: "quantity", label: localizeTemplate("Cantidad"), align: "right" },
-    { key: "balance_after", label: localizeTemplate("Saldo"), align: "right" },
+    { key: "timestamp", label: localizeTemplate("Fecha"), headerClass: pad + " w-[150px]", cellClass: pad + " whitespace-nowrap" },
+    { key: "product", label: localizeTemplate("Producto"), headerClass: pad, cellClass: pad + " min-w-0" },
+    { key: "kind", label: localizeTemplate("Movimiento"), headerClass: pad + " w-[104px]", cellClass: pad },
+    { key: "quantity", label: localizeTemplate("Cantidad"), align: "right", headerClass: pad + " text-right w-[74px]", cellClass: pad },
+    { key: "balance_after", label: localizeTemplate("Saldo"), align: "right", headerClass: pad + " text-right w-[66px]", cellClass: pad },
   ];
   if (canViewCost.value) {
     cols.push(
-      { key: "unit_price", label: localizeTemplate("Costo unit."), align: "right" },
-      { key: "total_amount", label: localizeTemplate("Total"), align: "right" },
+      { key: "unit_price", label: localizeTemplate("Costo unit."), align: "right", headerClass: pad + " text-right w-[86px]", cellClass: pad },
+      { key: "total_amount", label: localizeTemplate("Total"), align: "right", headerClass: pad + " text-right w-[84px]", cellClass: pad },
     );
   }
   cols.push(
-    { key: "batch_no", label: localizeTemplate("Lote") },
-    { key: "counterparty", label: localizeTemplate("Contraparte") },
-    { key: "operator", label: localizeTemplate("Operador") },
-    { key: "detail", label: "", align: "right" },
+    { key: "batch_no", label: localizeTemplate("Lote"), headerClass: pad + " w-[44px]", cellClass: pad },
+    { key: "counterparty", label: localizeTemplate("Contraparte"), headerClass: pad + " w-[120px]", cellClass: pad },
+    { key: "operator", label: localizeTemplate("Operador"), headerClass: pad + " w-[76px]", cellClass: pad },
+    { key: "detail", label: "", align: "right", headerClass: pad + " text-right w-[44px]", cellClass: pad },
   );
   return cols;
 });

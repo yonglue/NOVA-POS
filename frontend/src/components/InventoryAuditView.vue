@@ -1,35 +1,38 @@
 <!-- src/components/InventoryAuditView.vue -->
 <template>
-  <!-- 复刻 Ajustes de Precios 的外层容器 -->
-  <div data-kb-ignore class="w-full min-w-0 space-y-6 relative">
+  <div data-kb-ignore class="flex h-[calc(100vh-180px)] min-h-[460px] w-full min-w-0 flex-col gap-5">
 
-    <div data-testid="inventory-audit-count-only" class="rounded-xl border border-line bg-surface px-4 py-3">
+    <div data-testid="inventory-audit-count-only" class="shrink-0 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
       <h3 class="text-sm font-black text-primary">{{ $tv("Solo conteo") }}</h3>
       <p class="mt-0.5 text-[11px] text-muted">
         {{ $tv("El stock se ajusta al valor real contado. Para sumar o restar libremente, use Cargar y descargar > Individual.") }}
       </p>
+      <p class="mt-0.5 text-[11px] text-muted">
+        {{ $tv("Confirmar y enviar ajusta el stock al valor real. El motivo es obligatorio cuando hay diferencia.") }}
+      </p>
     </div>
     
     <!-- 纯表格区域：滚到底自动补行（审计 4.12 P1-3） -->
-    <div
-      class="bg-surface rounded-xl border border-line shadow-xs overflow-x-auto overflow-y-auto max-h-[65vh]"
-      data-testid="audit-table-scroll"
-    >
-      <table class="w-full text-left border-collapse">
-        <thead>
-          <tr class="bg-surface-raised text-xs text-muted uppercase">
-            <th class=" px-4 w-12 text-center">#</th>
-            <th class=" px-4 w-56">{{ $tv('Código') }}</th>
-            <th class=" px-4">{{ $tv('Producto') }}</th>
-            <th class=" px-4 text-center w-32">{{ $tv('Stock Sistema') }}</th>
-            <th class=" px-4 text-center w-32">{{ $tv('Cant. Real') }}</th>
-            <th class=" px-4 text-center w-32">{{ $tv('Diferencia') }}</th>
-            <th class=" px-4 w-56">{{ $tv('Motivo (si hay diferencia)') }}</th>
-            <th class=" w-10" aria-label="remove"></th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-line text-sm">
-          <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : ''">
+    <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
+      <div
+        class="min-h-0 flex-1 overflow-auto"
+        data-testid="audit-table-scroll"
+      >
+        <table class="w-full min-w-[1040px] text-left border-collapse erp-table-sticky">
+          <thead>
+            <tr class="font-semibold text-secondary">
+              <th class="px-4 w-12 text-center">#</th>
+              <th class="px-4 w-56">{{ $tv('Código') }}</th>
+              <th class="px-4">{{ $tv('Producto') }}</th>
+              <th class="px-4 text-center w-32">{{ $tv('Stock Sistema') }}</th>
+              <th class="px-4 text-center w-32">{{ $tv('Cant. Real') }}</th>
+              <th class="px-4 text-center w-32">{{ $tv('Diferencia') }}</th>
+              <th class="px-4 w-56">{{ $tv('Motivo (si hay diferencia)') }}</th>
+              <th class="w-10" aria-label="remove"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line/60 text-sm">
+            <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : 'transition-colors hover:bg-surface-raised/40'">
             <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
             
             <!-- 1. OEM 搜索输入框 -->
@@ -42,18 +45,18 @@
                 @focus="handleFocus(index)"
                 type="text"
                 :placeholder="$tv('Buscar código...')"
-                class="w-full h-[34px] bg-transparent border-none outline-none focus:ring-0 text-[13px] font-semibold text-primary placeholder-muted placeholder:font-medium"
+                class="erp-cell-input font-semibold"
               />
               
               <!-- 下拉搜索结果 -->
-              <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="absolute z-50 left-0 right-0 mt-1 bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
-                <ul class="max-h-[200px] overflow-y-auto">
+              <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="fixed z-[70] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" :style="dropdownStyle">
+                <ul class="overflow-y-auto" :style="dropdownListStyle">
                   <li v-for="(item, i) in row.searchResults" :key="item.id" @mousedown.prevent="selectPart(index, item)" :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex justify-between', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']">
-                    <div>
-                      <span class="font-bold text-primary block truncate max-w-[150px]">{{ item.name }}</span>
+                    <div class="min-w-0">
+                      <span class="font-bold text-primary block truncate">{{ item.name }}</span>
                       <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
                     </div>
-                    <span class="text-muted font-mono">Stock: {{ formatQty(item.stock) }}</span>
+                    <span class="shrink-0 text-muted font-mono">Stock: {{ formatQty(item.stock) }}</span>
                   </li>
                 </ul>
               </div>
@@ -84,7 +87,7 @@
                 :step="qtyStep(Boolean(row.part?.base_unit_allows_decimal))"
                 :inputmode="qtyInputMode(Boolean(row.part?.base_unit_allows_decimal))"
                 placeholder="0"
-                class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
+                class="erp-cell-input text-center font-bold"
                 :disabled="!row.part"
               />
             </td>
@@ -110,7 +113,7 @@
                 @focus="handleFocus(index)"
                 type="text"
                 :placeholder="$tv('Ej: Producto dañado...')"
-                class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-xs text-secondary placeholder-muted placeholder:font-normal"
+                class="erp-cell-input text-secondary"
                 :disabled="!row.part || row.actual_qty === null || row.actual_qty === ''"
               />
             </td>
@@ -127,44 +130,44 @@
             </td>
           </tr>
         </tbody>
-      </table>
-    </div>
-
-    <!-- 上一笔盘点结果：batch_no 可追溯（审计 4.12 P2） -->
-    <div
-      v-if="lastResult"
-      class="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm"
-      data-testid="audit-last-result"
-    >
-      <span class="font-black text-primary">{{ $tv('Conteo enviado') }}</span>
-      <span class="ml-2 font-mono text-primary">{{ lastResult.batchNo }}</span>
-      <span class="ml-2 text-secondary">
-        {{ localizeTemplate('{changed} ajustados, {unchanged} sin diferencia', { changed: lastResult.changed, unchanged: lastResult.unchanged }) }}
-      </span>
-    </div>
-
-    <!-- 底部：补行 + 计数 + 确认（审计 4.12 P1-3 / P0-2） -->
-    <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2 text-[11px] leading-relaxed text-muted">
-        <button
-          type="button"
-          class="h-8 rounded-lg border border-line bg-surface px-3 text-[12px] font-black text-secondary transition hover:bg-surface-raised"
-          data-testid="audit-add-rows"
-          @click="addRows(5)"
-        >＋ {{ $tv('Agregar filas') }}</button>
-        <span>{{ $tv("Confirmar y enviar ajusta el stock al valor real. El motivo es obligatorio cuando hay diferencia.") }}</span>
-        <span class="font-mono">{{ filledRowCount }} {{ $tv('contados') }} · {{ diffRowCount }} {{ $tv('con diferencia') }}</span>
+        </table>
       </div>
-      <AppButton
-        variant="primary"
-        size="lg"
-        write-action
-        :loading="isSubmitting"
-        :disabled="!hasChanges"
-        @click="submitAudit"
+
+      <!-- 上一笔盘点结果：batch_no 可追溯（审计 4.12 P2） -->
+      <div
+        v-if="lastResult"
+        class="shrink-0 border-t border-success/30 bg-success/10 px-4 py-2.5 text-sm"
+        data-testid="audit-last-result"
       >
-        {{ isSubmitting ? $tv('Enviando...') : localizeTemplate('Confirmar y Enviar Resultados ({count})', { count: filledRowCount }) }}
-      </AppButton>
+        <span class="font-black text-primary">{{ $tv('Conteo enviado') }}</span>
+        <span class="ml-2 font-mono text-primary">{{ lastResult.batchNo }}</span>
+        <span class="ml-2 text-secondary">
+          {{ localizeTemplate('{changed} ajustados, {unchanged} sin diferencia', { changed: lastResult.changed, unchanged: lastResult.unchanged }) }}
+        </span>
+      </div>
+
+      <!-- 底部：补行 + 计数 + 确认（审计 4.12 P1-3 / P0-2） -->
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-3">
+        <div class="flex flex-wrap items-center gap-3 text-[11px] leading-relaxed text-muted">
+          <button
+            type="button"
+            class="h-8 rounded-lg border border-line bg-surface px-3 text-[12px] font-black text-secondary transition hover:bg-surface-raised"
+            data-testid="audit-add-rows"
+            @click="addRows(5)"
+          >＋ {{ $tv('Agregar filas') }}</button>
+          <span class="font-mono">{{ filledRowCount }} {{ $tv('contados') }} · {{ diffRowCount }} {{ $tv('con diferencia') }}</span>
+        </div>
+        <AppButton
+          variant="primary"
+          size="lg"
+          write-action
+          :loading="isSubmitting"
+          :disabled="!hasChanges"
+          @click="submitAudit"
+        >
+          {{ isSubmitting ? $tv('Enviando...') : localizeTemplate('Confirmar y Enviar Resultados ({count})', { count: filledRowCount }) }}
+        </AppButton>
+      </div>
     </div>
   </div>
 </template>
@@ -179,10 +182,11 @@ input[type=number]::-webkit-outer-spin-button {
 
 <script setup>
 import { localize, localizeTemplate } from "../composables/useI18n";
-import { ref, computed, onMounted, nextTick } from "vue";
+import { ref, computed, onMounted, nextTick, watch } from "vue";
 import { apiFetch, formatApiError } from "../utils/api";
 import { formatQty, qtyStep, qtyInputMode, roundQty } from "../utils/quantity";
 import { useNotifications } from "../composables/useNotifications";
+import { useFixedDropdown } from "../composables/useFixedDropdown";
 import AppButton from "./ui/AppButton.vue";
 
 const { showToast } = useNotifications();
@@ -219,11 +223,29 @@ const setOemRef = (el, index) => { if (el) oemRefs.value[index] = el; };
 const setQtyRef = (el, index) => { if (el) qtyRefs.value[index] = el; };
 const setReasonRef = (el, index) => { if (el) reasonRefs.value[index] = el; };
 
+const {
+  panelStyle: dropdownStyle,
+  listStyle: dropdownListStyle,
+  update: updateDropdownPosition,
+} = useFixedDropdown(() => {
+  const idx = activeDropdownIndex.value;
+  return idx >= 0 ? oemRefs.value[idx] || null : null;
+});
+
+const syncDropdownPosition = (index) => {
+  nextTick(() => updateDropdownPosition(oemRefs.value[index] || null));
+};
+
+watch(activeDropdownIndex, (idx) => {
+  if (idx >= 0) syncDropdownPosition(idx);
+});
+
 const handleFocus = (index) => { activeRowIndex.value = index; };
 
 // 搜索逻辑
 const handleInput = (index) => {
   activeDropdownIndex.value = index;
+  syncDropdownPosition(index);
   rows.value[index].highlightedIndex = 0;
 
   // 审计 4.12 P1-2：编码框内容与已选商品不一致时清空选中，

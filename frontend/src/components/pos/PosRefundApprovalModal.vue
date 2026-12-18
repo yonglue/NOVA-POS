@@ -2,7 +2,7 @@
   <ApprovalPasswordModal
     :visible="visible"
     :title="$tv('Autorización de devolución')"
-    :message="error || $tv('Toda devolución requiere la contraseña de administrador para continuar.')"
+    :message="error || $tv('Toda devolución requiere la contraseña de un administrador o gerente para continuar.')"
     :require-password="requirePassword"
     :confirm-text="$tv('Autorizar devolución')"
     :cancel-text="$tv('Cancelar')"

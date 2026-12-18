@@ -1103,3 +1103,16 @@ def test_report_center_audit_export_is_super_admin_only(client, session):
         app.dependency_overrides[get_current_actor] = lambda: Actor(
             username="test_bot", role="super_admin", permissions=["*"]
         )
+
+
+def test_report_center_low_stock_excludes_sold_out(client, session):
+    session.add_all([
+        Product(oem="LS-1", name="Bajo stock", stock=2, min_stock=5, price=10, cost_price=5),
+        Product(oem="LS-2", name="Sobre linea propia", stock=8, min_stock=10, price=10, cost_price=5),
+        Product(oem="LS-3", name="Agotado", stock=0, min_stock=10, price=10, cost_price=5),
+        Product(oem="LS-4", name="Normal", stock=20, min_stock=5, price=10, cost_price=5),
+    ])
+    session.commit()
+    res = client.get("/api/reports/center/summary?start_date=2026-11-01&end_date=2026-11-30&lang=es")
+    assert res.status_code == 200
+    assert res.json()["summary"]["low_stock"] == 2

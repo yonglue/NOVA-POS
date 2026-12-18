@@ -15,6 +15,7 @@ const props = defineProps({
   hideHeader: { type: Boolean, default: false }, // 面板自带头部时隐藏统一头部，仅保留无障碍标题
   autoFocus: { type: Boolean, default: true }, // 面板自行管理初始焦点时关闭
   escapeCloses: { type: Boolean, default: true }, // 面板自行接管 ESC 时关闭 Reka 默认关闭
+  zIndex: { type: Number, default: 200 }, // 嵌套弹窗抬高整层
 });
 const emit = defineEmits(["update:visible", "close"]);
 
@@ -44,6 +45,7 @@ function setOpen(v) {
     :hide-header="hideHeader"
     :auto-focus="autoFocus"
     :escape-closes="escapeCloses"
+    :z-index="zIndex"
     @update:visible="setOpen"
   >
     <template v-if="$slots.header" #header>

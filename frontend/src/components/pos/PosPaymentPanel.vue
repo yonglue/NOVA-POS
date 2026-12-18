@@ -11,8 +11,8 @@ import {
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
-import { formatBs, formatBsAmount, formatMoney, formatNumber, formatPlainNumber, toMoney } from "../../utils/money";
-import { cashUsdToSettle } from "../../utils/pos/calc";
+import { formatBsAmount, formatMoney, formatNumber, formatPlainNumber, toMoney } from "../../utils/money";
+import { cashUsdToSettle, paidTotalBs } from "../../utils/pos/calc";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -64,6 +64,18 @@ const cashCoverUsd = computed(() => {
 });
 const overpayCovered = computed(() => changeUsd.value <= cashCoverUsd.value + 0.009);
 const isFullyPaid = computed(() => totalCents.value > 0 && owedUsd.value <= 0.009);
+// Bs 侧直接按原币展示，不能先折 USD 四舍五入到分再乘回汇率，
+// 否则输入 100 Bs 会显示成 103,35 Bs，现金找零也会多出几玻利瓦尔。
+const totalBs = computed(
+  () => toMoney(Number(props.totalUsd || 0) * (Number(props.bcvRate) || 0)),
+);
+const paidBs = computed(() => paidTotalBs(props.paymentSplit, props.bcvRate));
+const owedBs = computed(() =>
+  isFullyPaid.value ? 0 : Math.max(0, toMoney(totalBs.value - paidBs.value)),
+);
+const changeBs = computed(() =>
+  changeUsd.value > 0 ? Math.max(0, toMoney(paidBs.value - totalBs.value)) : 0,
+);
 const effectiveRateReady = computed(
   () => props.rateReady && Number(props.bcvRate) > 0,
 );
@@ -131,9 +143,13 @@ const cardEdited = ref(false);
 
 onMounted(() => {
   nextTick(() => {
-    // Supermarket default is cash; card/transfer stay one Alt+number away.
-    // 主币种是 Bs 时，光标落在现金 Bs 上，收银员不用先切换。
-    (props.primaryCurrency === "BS" ? cashBsInputRef : cashUsdInputRef).value?.focus();
+    // 默认已把全款填在 Punto de venta，光标应与已填金额对齐并全选，
+    // 直接输入即可替换；按 F3 或点击其他渠道即可切到现金 Bs。
+    if (Number(props.paymentSplit.cardPos) > 0) {
+      cardPosInputRef.value?.focus?.({ select: true });
+    } else {
+      (props.primaryCurrency === "BS" ? cashBsInputRef : cashUsdInputRef).value?.focus();
+    }
     fitTotalAmount();
     if (totalAmountRef.value && typeof ResizeObserver !== "undefined") {
       totalAmountObserver = new ResizeObserver(() => fitTotalAmount());
@@ -265,10 +281,13 @@ const handlePaymentEnter = () => {
   if (canCheckout.value) handleCheckout();
 };
 
-const money = (usd, opts = {}) =>
+const money = (usd, opts = {}, bsValue = null) =>
   props.primaryCurrency === "USD"
     ? formatMoney(usd, opts)
-    : `Bs ${formatMoney(Number(usd) * (Number(props.bcvRate) || 0), { withSymbol: false })}`;
+    : `Bs ${formatMoney(
+        bsValue ?? Number(usd) * (Number(props.bcvRate) || 0),
+        { withSymbol: false },
+      )}`;
 
 const totalBaseBs = computed(() => Number(props.totalBaseUsd || 0) * (Number(props.bcvRate) || 0));
 const totalTaxBs = computed(() => Number(props.totalTaxUsd || 0) * (Number(props.bcvRate) || 0));
@@ -325,7 +344,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
 
     <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] max-[900px]:grid-cols-1">
       <!-- 左栏：总额、折扣、IGTF、进度、Falta/Vuelto -->
-      <section class="flex min-h-0 flex-col gap-4 overflow-y-auto border-r border-line/60 px-6 py-5 max-[900px]:border-r-0 max-[900px]:border-b">
+      <section class="flex min-h-0 flex-col overflow-y-auto border-r border-line/60 px-6 max-[900px]:border-r-0 max-[900px]:border-b" :class="fiscalCheckout ? 'gap-2.5 py-3' : 'gap-4 py-5'">
         <div
           v-if="!effectiveRateReady"
           class="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[11px] font-bold leading-snug text-danger"
@@ -384,7 +403,8 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           <div
             ref="totalAmountRef"
             :style="totalAmountStyle"
-            class="flex min-h-[92px] max-w-full items-center overflow-hidden whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary sm:text-7xl xl:text-8xl"
+            class="flex max-w-full items-center overflow-hidden whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary sm:text-7xl xl:text-8xl"
+            :class="fiscalCheckout ? 'min-h-[72px]' : 'min-h-[92px]'"
           >
             {{ totalAmountText }}
           </div>
@@ -398,41 +418,35 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         <div
           v-if="fiscalCheckout"
           data-testid="pos-fiscal-summary"
-          class="space-y-2 rounded-xl border border-success/25 bg-success/5 px-4 py-3.5 text-[14px] font-bold"
+          class="rounded-xl border border-success/25 bg-success/5 px-4 py-3 text-[13px] font-bold"
         >
           <div class="flex items-center justify-between gap-3">
             <span class="text-[13px] font-black uppercase tracking-wide text-muted">{{ $tv("RIF") }}</span>
             <span class="truncate font-mono text-[17px] font-black text-primary">{{ clientRif || $tv("Cliente general") }}</span>
           </div>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-[13px] font-black uppercase tracking-wide text-muted">{{ $tv("Base imponible") }}</span>
-            <span class="font-mono text-[17px] font-black text-primary">{{ formatBsAmount(totalBaseBs, { withSymbol: false }) }}</span>
-          </div>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-[13px] font-black uppercase tracking-wide text-muted">{{ $tv("IVA") }}</span>
-            <span class="font-mono text-[17px] font-black text-primary">{{ formatBsAmount(totalTaxBs, { withSymbol: false }) }}</span>
-          </div>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-[13px] font-black uppercase tracking-wide text-muted">{{ $tv("IGTF") }}</span>
-            <span class="font-mono text-[17px] font-black text-primary">{{ formatBsAmount(igtfBs, { withSymbol: false }) }}</span>
-          </div>
-        </div>
-
-        <div
-          v-if="fiscalCheckout"
-          class="grid grid-cols-[minmax(0,1fr)_150px] items-center gap-2 rounded-lg border border-line bg-surface-raised px-4 py-3"
-        >
-          <div class="min-w-0">
-            <div class="text-xs font-black uppercase tracking-[0.14em] text-muted">
-              {{ $tv("IGTF (USD)") }}
+          <div class="mt-2 grid grid-cols-3 gap-x-3 border-t border-success/15 pt-2">
+            <div class="min-w-0">
+              <div class="truncate text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv("Base imponible") }}</div>
+              <div class="truncate font-mono text-[17px] font-black text-primary">{{ formatBsAmount(totalBaseBs, { withSymbol: false }) }}</div>
+            </div>
+            <div class="min-w-0">
+              <div class="truncate text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv("IVA") }}</div>
+              <div class="truncate font-mono text-[17px] font-black text-primary">{{ formatBsAmount(totalTaxBs, { withSymbol: false }) }}</div>
+            </div>
+            <div class="min-w-0">
+              <div class="truncate text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv("IGTF") }}</div>
+              <div class="truncate font-mono text-[17px] font-black text-primary">{{ formatBsAmount(igtfBs, { withSymbol: false }) }}</div>
             </div>
           </div>
-          <div class="flex items-baseline justify-end gap-1">
-            <span class="text-[11px] font-bold text-muted">$</span>
-            <span
-              class="font-mono font-black text-2xl text-primary"
-              data-testid="pos-igtf-input"
-            >{{ formatMoney(igtfAmountUsd, { withSymbol: false }) }}</span>
+          <div class="mt-2 flex items-center justify-between gap-3 border-t border-success/15 pt-2">
+            <span class="text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("IGTF (USD)") }}</span>
+            <div class="flex items-baseline justify-end gap-1">
+              <span class="text-[11px] font-bold text-muted">$</span>
+              <span
+                class="font-mono text-xl font-black text-primary"
+                data-testid="pos-igtf-input"
+              >{{ formatMoney(igtfAmountUsd, { withSymbol: false }) }}</span>
+            </div>
           </div>
         </div>
 
@@ -446,7 +460,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         <div class="flex items-center justify-between gap-3 text-xs">
           <span class="font-bold uppercase tracking-wider text-muted">{{ $tv("Recibido") }}</span>
           <span class="whitespace-nowrap font-mono font-black" :class="isFullyPaid ? 'text-success' : 'text-primary'">
-            {{ money(totalPaidUsd) }}
+            {{ money(totalPaidUsd, {}, paidBs) }}
           </span>
         </div>
 
@@ -456,7 +470,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               {{ $tv("Falta") }}
             </div>
             <div class="mt-1 font-mono text-xl font-black" :class="owedUsd > 0 ? 'text-danger' : 'text-success'">
-              {{ money(owedUsd) }}
+              {{ money(owedUsd, {}, owedBs) }}
             </div>
           </div>
           <div class="rounded-lg border border-line bg-surface-raised px-4 py-3">
@@ -464,7 +478,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               {{ $tv("Vuelto") }}
             </div>
             <div class="mt-1 font-mono text-xl font-black" :class="changeUsd > 0 ? 'text-success' : 'text-muted'">
-              {{ money(changeUsd) }}
+              {{ money(changeUsd, {}, changeBs) }}
             </div>
           </div>
         </div>
@@ -487,10 +501,10 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         <div class="flex flex-col">
           <!-- Card POS -->
           <div
-            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
             @click="$emit('focus-channel', 'cardPos')"
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><CreditCard :size="17" /></span>
                 <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCardPos }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F1</span>
@@ -504,10 +518,10 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
 
           <!-- Biopago -->
           <div
-            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
             @click="$emit('focus-channel', 'biopago')"
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Fingerprint :size="17" /></span>
                 <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv("Biopago") }}</span>
@@ -525,10 +539,10 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
 
           <!-- Pago Móvil -->
           <div
-            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
             @click="$emit('focus-channel', 'pagoMovil')"
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Smartphone :size="17" /></span>
                 <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payPagoMovil }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F2</span>
@@ -542,10 +556,10 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
 
           <!-- Efectivo Bs -->
           <div
-            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
             @click="$emit('focus-channel', 'cashBs')"
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Wallet :size="17" /></span>
                 <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCashBs }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F3</span>
@@ -559,10 +573,10 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
 
           <!-- Efectivo USD -->
           <div
-            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-success/5"
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-success/5 focus-within:bg-accent/[0.06]"
             @click="$emit('focus-channel', 'cashUsd')"
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-success/10 text-success"><Banknote :size="17" /></span>
                 <span class="truncate text-[15px] font-bold text-success">{{ t.pos.payCashUsd }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F4</span>
@@ -600,7 +614,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
       data-testid="pos-checkout-error"
       role="alert"
       aria-live="polite"
-      class="shrink-0 border-t border-danger/30 bg-danger/10 px-6 py-2.5 text-xs font-bold leading-snug text-danger"
+      class="shrink-0 whitespace-pre-line border-t border-danger/30 bg-danger/10 px-6 py-2.5 text-xs font-bold leading-snug text-danger"
     >
       {{ checkoutError }}
     </div>
@@ -611,33 +625,45 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm font-bold">
           <span class="text-muted">
             {{ $tv("Recibido") }}
-            <span class="font-mono text-primary">{{ formatBs(totalPaidUsd, bcvRate) }}</span>
+            <span class="font-mono text-primary">{{ formatBsAmount(paidBs) }}</span>
             <span v-if="totalPaidUsd > 0" class="font-mono text-[11px] text-muted">
               · USD {{ formatMoney(totalPaidUsd, { withSymbol: false }) }}
             </span>
           </span>
           <span v-if="balanceRemaining > 0" class="text-warning">
             {{ $tv("Falta") }}
-            <span class="font-mono">{{ formatBs(balanceRemaining, bcvRate) }}</span>
+            <span class="font-mono">{{ formatBsAmount(owedBs) }}</span>
           </span>
           <span v-else-if="balanceRemaining < 0" class="text-success">
             {{ $tv("Vuelto") }}
-            <span class="font-mono">{{ formatBs(Math.abs(balanceRemaining), bcvRate) }}</span>
+            <span class="font-mono">{{ formatBsAmount(changeBs) }}</span>
           </span>
         </div>
       </div>
-      <AppButton
-        data-testid="pos-checkout-btn"
-        variant="success"
-        size="xl"
-        write-action
-        class="shrink-0 min-w-[240px] self-stretch !h-auto"
-        :loading="isProcessingCheckout"
-        :disabled="!canCheckout"
-        @click="handleCheckout"
-      >
-        {{ isProcessingCheckout ? $tv("Procesando...") : $tv(checkoutLabel || "Facturar") }}
-      </AppButton>
+      <div class="flex shrink-0 items-center gap-2">
+        <AppButton
+          data-testid="pos-checkout-cancel"
+          variant="secondary"
+          size="xl"
+          class="shrink-0 !h-auto min-h-[52px] px-5"
+          :disabled="isProcessingCheckout"
+          @click="$emit('close')"
+        >
+          {{ $tv("Cancelar") }}
+        </AppButton>
+        <AppButton
+          data-testid="pos-checkout-btn"
+          variant="success"
+          size="xl"
+          write-action
+          class="shrink-0 min-w-[240px] !h-auto min-h-[52px]"
+          :loading="isProcessingCheckout"
+          :disabled="!canCheckout"
+          @click="handleCheckout"
+        >
+          {{ isProcessingCheckout ? $tv("Procesando...") : $tv(checkoutLabel || "Facturar") }}
+        </AppButton>
+      </div>
     </div>
   </div>
 </template>

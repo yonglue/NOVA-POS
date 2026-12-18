@@ -358,6 +358,7 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import ReportExportCenter from "./ReportExportCenter.vue";
 import PurchaseOrderModal from "./reports/PurchaseOrderModal.vue";
 import RecordDetailModal from "./reports/RecordDetailModal.vue";
+import { printStatement as printStatementDoc } from "../utils/print/statement";
 import ClientStatementModal from "./ClientStatementModal.vue";
 import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
 
@@ -465,7 +466,7 @@ const TEXT = {
       ar: "Saldo actual de clientes",
       ap: "Saldo actual de proveedores",
       inventory_retail: "Valor a venta",
-      low_stock: "Productos con stock ≤ 5",
+      low_stock: "Productos con stock bajo (sin agotados)",
     },
     topProduct: "Producto",
     qty: "Cant.",
@@ -546,7 +547,7 @@ const TEXT = {
       ar: "客户当前欠款",
       ap: "供应商当前欠款",
       inventory_retail: "零售价值",
-      low_stock: "库存 ≤ 5 的商品",
+      low_stock: "低库存商品（不含已售罄）",
     },
     topProduct: "商品",
     qty: "数量",
@@ -627,7 +628,7 @@ const TEXT = {
       ar: "Current client balance",
       ap: "Current supplier balance",
       inventory_retail: "Retail value",
-      low_stock: "Items with stock ≤ 5",
+      low_stock: "Low stock items (excluding sold out)",
     },
     topProduct: "Product",
     qty: "Qty.",
@@ -664,6 +665,19 @@ const reportTabItems = computed(() =>
 );
 
 const currentSection = ref("summary");
+// 每个分节对应的权限（cartera 下分 clients / suppliers 两个后端分节）
+const SECTION_TAB_KEY = {
+  summary: "summary",
+  sales: "sales",
+  purchases: "purchases",
+  clients: "cartera",
+  suppliers: "cartera",
+};
+const canViewSection = (section) => {
+  const tabKey = SECTION_TAB_KEY[section];
+  const tab = TABS.find((item) => item.key === tabKey);
+  return Boolean(tab) && tab.perms.some((permission) => hasPermission(permission));
+};
 const currentReport = ref("");
 const currentMode = ref("");
 const dataSection = computed(() => {
@@ -1038,7 +1052,7 @@ async function downloadClientStatement() {
 }
 
 function printClientStatement() {
-  window.print();
+  printStatementDoc();
 }
 
 async function openSupplierDocs(row) {
@@ -1077,6 +1091,12 @@ let filterSeq = 0;
 async function loadFilters() {
   const section = dataSection.value;
   if (!section) return;
+  // 无该分节权限时不要发请求：后端 403 会触发全局“权限不足”提示
+  if (!canViewSection(section)) {
+    filterDefs.value = [];
+    activeFilters.value = {};
+    return;
+  }
   const seq = ++filterSeq;
   try {
     const params = new URLSearchParams({ lang: lang.value });
@@ -1126,6 +1146,12 @@ async function loadReport(resetPage = false) {
   if (resetPage) page.value = 1;
   const section = dataSection.value;
   if (!section) return;
+  if (!canViewSection(section)) {
+    data.value = { columns: [], rows: [], totals: {}, summary: {}, top_products: [], kpis: [], report: "", mode: "", total: 0, scope_note: "" };
+    isLoading.value = false;
+    hasLoaded.value = true;
+    return;
+  }
   const seq = ++requestSeq;
   isLoading.value = true;
   loadError.value = "";
@@ -1399,23 +1425,3 @@ async function downloadReport(section, exportLang, format) {
 }
 </script>
 
-
-<style>
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  #statement-print-area,
-  #statement-print-area * {
-    visibility: visible;
-  }
-  #statement-print-area {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    padding: 20px;
-    background: white;
-  }
-}
-</style>

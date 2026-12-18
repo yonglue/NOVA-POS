@@ -12,7 +12,6 @@
     class="h-screen w-screen overflow-hidden bg-surface-raised text-primary transition-colors duration-300 flex flex-col"
   >
     <LicenseStatusBar />
-    <ReadOnlyBanner />
     <div
       class="flex flex-col md:flex-row flex-1 min-h-0 w-full overflow-hidden bg-surface-raised text-primary"
     >
@@ -566,7 +565,7 @@ const pageTitles = {
   audit_logs: { title: 'Auditoría' },
   backup: { title: 'Sistema' },
   payroll: { title: 'Nómina' },
-  quotations: { title: 'Presupuestos' }
+  quotations: { title: 'Historial' }
 }
 const currentPageMeta = computed(() => {
   if (activeTab.value === "fiscal") {
@@ -732,7 +731,7 @@ import { usePosCart } from "./composables/usePosCart";
 import { useClock } from "./composables/useClock";
 import { useGallery } from "./composables/useGallery";
 import UpdateBanner from "./components/UpdateBanner.vue";
-import ReadOnlyBanner from "./components/ReadOnlyBanner.vue";
+
 import { useCapabilities } from "./composables/useCapabilities";
 
 const { t, currentLang } = useI18n();
@@ -837,7 +836,8 @@ const { ensureDevice } = useDeviceIdentity();
 watch(
   isLoggedIn,
   (loggedIn) => {
-    if (loggedIn) ensureDevice();
+    // 移动端只读壳不注册成收银机设备；设备绑定只属于桌面收银台。
+    if (loggedIn && !isMobile.value) ensureDevice();
   },
   { immediate: true },
 );
@@ -887,7 +887,9 @@ const canAccessAudit = computed(
 
 // 代管钱箱也需要进入 Caja；不能要求账号同时拥有只读报表权限。
 const canAccessCashRegister = computed(
-  () => hasPermission("shift:report") || hasPermission("shift:manage"),
+  () =>
+    hasPermission("pos:access") &&
+    (hasPermission("shift:report") || hasPermission("shift:manage")),
 );
 // 收银台内的 Cierre 弹窗对收银员开放，但只能看/关自己的钱箱；关账仍需管理员授权。
 const canOpenCashClose = computed(
@@ -1407,8 +1409,21 @@ onUnmounted(() => {
 
 <style>
 @media print {
-  body,
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
   html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body,
   #app,
   .fixed,
   main,
@@ -1421,9 +1436,147 @@ onUnmounted(() => {
     overflow: visible !important;
   }
 
-  @page {
-    size: auto;
-    margin: 0mm;
+  /* 客户对账单：打印时只保留复制到 body 顶层的 #statement-print-root */
+  body.statement-printing > *:not(#statement-print-root) {
+    display: none !important;
+  }
+
+  #statement-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #0f172a !important;
+    font-family: "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    font-size: 8.5pt;
+    line-height: 1.35;
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #statement-print-root * {
+    box-sizing: border-box;
+    visibility: visible !important;
+  }
+
+  #statement-print-root .sp-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1.2pt solid #0f172a;
+  }
+
+  #statement-print-root .sp-title {
+    font-size: 18pt;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+  }
+
+  #statement-print-root .sp-client {
+    margin-top: 3px;
+    font-size: 11pt;
+    font-weight: 700;
+  }
+
+  #statement-print-root .sp-meta {
+    margin-top: 2px;
+    font-size: 8pt;
+    color: #475569;
+  }
+
+  #statement-print-root .sp-head-side {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  #statement-print-root .sp-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  #statement-print-root .sp-table thead {
+    display: table-header-group;
+  }
+
+  #statement-print-root .sp-table th {
+    padding: 6px 5px;
+    background: #f8fafc;
+    border-bottom: 0.75pt solid #94a3b8;
+    color: #475569;
+    font-size: 7.5pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    text-align: left;
+    text-transform: uppercase;
+    vertical-align: bottom;
+  }
+
+  #statement-print-root .sp-table td {
+    padding: 5px 5px;
+    border-bottom: 0.35pt solid #e2e8f0;
+    font-size: 8.8pt;
+    vertical-align: top;
+  }
+
+  #statement-print-root .sp-table tr {
+    break-inside: avoid;
+  }
+
+  #statement-print-root .sp-right {
+    text-align: right;
+  }
+
+  #statement-print-root .sp-nowrap {
+    white-space: nowrap;
+  }
+
+  #statement-print-root .sp-mono {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #statement-print-root .sp-strong {
+    font-weight: 700;
+  }
+
+  #statement-print-root .sp-type-ORDER_CHARGE {
+    color: #b91c1c;
+    font-weight: 600;
+  }
+
+  #statement-print-root .sp-type-POS_PAYMENT,
+  #statement-print-root .sp-type-CLIENT_REPAYMENT {
+    color: #047857;
+    font-weight: 600;
+  }
+
+  #statement-print-root .sp-type-ORDER_REFUND {
+    color: #b45309;
+    font-weight: 600;
+  }
+
+  #statement-print-root .sp-debt-up {
+    color: #b91c1c;
+    font-weight: 600;
+  }
+
+  #statement-print-root .sp-debt-down {
+    color: #047857;
+  }
+
+  #statement-print-root .sp-empty {
+    padding: 18px 4px;
+    text-align: center;
+    color: #64748b;
   }
 }
 </style>

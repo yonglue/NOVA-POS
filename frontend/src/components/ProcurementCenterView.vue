@@ -1,6 +1,6 @@
 <!-- src/components/ProcurementCenterView.vue -->
 <template>
-  <div class="w-full min-w-0 space-y-5">
+  <div ref="rootRef" class="w-full min-w-0 space-y-5">
 
     <!-- 一级导航：统一使用 AppSegmented，与 Inventarios / Clientes 的二级 tab 对齐 -->
     <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -10,11 +10,11 @@
     <!-- 第二层：统一操作栏（订单） -->
     <div
       v-if="activeTab === 'orders'"
-      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4"
+      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
     >
       <!-- 左侧：筛选、搜索、日期 -->
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-        <div class="w-full md:w-72 shrink-0">
+        <div class="w-full md:w-64 shrink-0">
           <BaseSearchInput
             data-testid="search-procurement"
             v-model="orderSearchQuery"
@@ -84,6 +84,8 @@
           row-key="id"
           v-model:selected-ids="selectedOrderIds"
           min-width="min-w-[900px]"
+          max-height="calc(100vh - 332px)"
+          fixed
           :empty-text="orderSubTab === 'current' ? tExt.emptyCurrent : tExt.emptyHistory"
           :empty-icon="ClipboardList"
           @row-click="openOrderModal"
@@ -92,7 +94,10 @@
             <span class="font-mono font-bold text-accent">{{ order.po_no }}</span>
           </template>
           <template #cell-supplier="{ row: order }">
-            <span class="font-bold text-primary">{{ getSupplierName(order.supplier_id) }}</span>
+            <span
+              class="block whitespace-normal leading-snug font-bold text-primary"
+              :title="getSupplierName(order.supplier_id)"
+            >{{ getSupplierName(order.supplier_id) }}</span>
           </template>
           <template #cell-debt="{ row: order }">
             <span class="font-mono font-bold text-danger">
@@ -132,10 +137,13 @@
             </div>
           </template>
           <template #cell-time="{ row: order }">
-            <span class="text-muted font-mono text-xs">{{ formatDate(order.created_at) }}</span>
+            <div class="flex flex-col leading-tight">
+              <span class="font-mono text-[13px] text-primary">{{ orderDateParts(order.created_at).date }}</span>
+              <span v-if="orderDateParts(order.created_at).time" class="font-mono text-[11px] text-muted">{{ orderDateParts(order.created_at).time }}</span>
+            </div>
           </template>
           <template #cell-actions="{ row: order }">
-            <div class="flex items-center justify-start gap-2" @click.stop>
+            <div class="flex items-center justify-start gap-1.5" @click.stop>
               <ActionButton
                 icon="Eye"
                 color="blue"
@@ -184,10 +192,10 @@
     <!-- 第二层：统一操作栏（补货） -->
     <div
       v-if="activeTab === 'suggestions'"
-      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4"
+      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
     >
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-        <div class="w-full md:w-72 shrink-0">
+        <div class="w-full md:w-64 shrink-0">
           <BaseSearchInput
             data-testid="search-suggestions"
             v-model="orderSearchQuery"
@@ -482,6 +490,7 @@
       :visible="isCreateModalVisible"
       :title="tExt.createPoTitle"
       size="xl"
+      :auto-focus="false"
       panel-class="w-[90vw] max-w-[1000px] h-[85vh] max-h-[850px] overflow-visible"
       body-class="p-6 flex flex-col min-h-0"
       @update:visible="isCreateModalVisible = $event"
@@ -497,6 +506,7 @@
                 >
                   <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ tExt.colSupplier }}</label>
                   <button
+                    ref="supplierPickerBtnRef"
                     type="button"
                     class="flex h-10 w-full items-center justify-between rounded-lg border border-line bg-surface px-3 text-left text-sm outline-none transition-colors hover:border-accent focus:border-accent"
                     :aria-expanded="showSupplierDropdown"
@@ -512,26 +522,28 @@
 
                   <div
                     v-if="showSupplierDropdown"
-                    class="absolute left-0 top-full z-[120] mt-1 w-full min-w-[320px] space-y-2 rounded-xl border border-line bg-surface p-2 shadow-2xl"
+                    class="absolute left-0 top-full z-[120] mt-1 w-full min-w-[420px] space-y-2 rounded-xl border border-line bg-surface p-2 shadow-2xl"
                   >
-                    <BaseSearchInput
-                      v-model="supplierSearchQuery"
-                      :placeholder="tExt.phSupplier"
-                      autocomplete="off"
-                    />
-                    <div class="max-h-56 overflow-y-auto">
+                    <div data-supplier-search>
+                      <BaseSearchInput
+                        v-model="supplierSearchQuery"
+                        :placeholder="tExt.phSupplier"
+                        autocomplete="off"
+                      />
+                    </div>
+                    <div class="max-h-[320px] overflow-y-auto">
                       <button
                         v-for="sup in filteredSuppliers"
                         :key="sup.id"
                         type="button"
-                        class="flex w-full items-center justify-between rounded-lg border-b border-line px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-surface-raised"
+                        class="flex w-full flex-col items-start gap-0.5 rounded-lg border-b border-line px-3 py-2 text-left transition-colors last:border-0 hover:bg-surface-raised"
                         @mousedown.prevent
                         @click="selectSupplier(sup)"
                       >
-                        <span class="truncate text-sm font-bold text-primary">{{ sup.name }}</span>
+                        <span class="w-full truncate text-sm font-bold text-primary">{{ sup.name }}</span>
                         <span
                           v-if="canViewSupplierDebt"
-                          class="shrink-0 font-mono text-[10px] text-muted"
+                          class="font-mono text-[11px] text-muted"
                         >
                           {{ tExt.colSupplierDebt }}: ${{ sup.debt_usd || 0 }}
                         </span>
@@ -654,13 +666,15 @@
                   </div>
                   <div
                     v-if="item.showDropdown"
-                    class="absolute top-full left-0 mt-1 w-[500px] bg-surface border border-line rounded-xl shadow-2xl z-[100] p-2 space-y-2"
+                    class="absolute top-full left-0 mt-1 w-[560px] max-w-[78vw] bg-surface border border-line rounded-xl shadow-2xl z-[100] p-2 space-y-2"
                   >
-                    <BaseSearchInput
-                      v-model="item.searchQuery"
-                      :placeholder="tExt.searchPartDropdown"
-                    />
-                    <div class="max-h-64 overflow-y-auto space-y-1">
+                    <div data-part-search>
+                      <BaseSearchInput
+                        v-model="item.searchQuery"
+                        :placeholder="tExt.searchPartDropdown"
+                      />
+                    </div>
+                    <div class="max-h-[320px] overflow-y-auto space-y-1">
                       <div
                         v-for="p in getFilteredParts(item.searchQuery)"
                         :key="p.id"
@@ -681,6 +695,20 @@
                       >
                         {{ tExt.noPartFound }}
                       </div>
+                    </div>
+                    <div class="border-t border-line/60 pt-1">
+                      <button
+                        type="button"
+                        data-testid="po-open-bulk-create"
+                        class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-bold text-accent transition-colors hover:bg-accent/10"
+                        @click.stop="openBulkFromLine(item, index)"
+                      >
+                        <PackagePlus :size="14" class="shrink-0" />
+                        <span class="min-w-0 flex-1 truncate">
+                          {{ $tv("Crear producto en lote") }}
+                          <span v-if="item.searchQuery" class="font-mono text-[10px] font-semibold text-muted">“{{ item.searchQuery }}”</span>
+                        </span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -774,6 +802,7 @@
       :visible="isReceiveModalVisible"
       :title="tExt.receiveTitle"
       size="xl"
+      :auto-focus="false"
       panel-class="w-[90vw] max-w-[820px] h-[80vh] max-h-[780px]"
       body-class="p-6 flex flex-col min-h-0"
       @update:visible="isReceiveModalVisible = $event"
@@ -812,7 +841,7 @@
               <td class="px-3 py-2.5 text-center font-mono font-bold text-success">{{ formatQty(line.received) }}</td>
               <td class="px-3 py-2.5 text-center font-mono font-bold text-warning">{{ formatQty(line.pending) }}</td>
               <td class="px-3 py-2.5">
-                <div class="mx-auto w-24">
+                <div class="mx-auto w-24" data-receive-qty>
                   <BaseInput
                     v-model.number="line.receive_qty"
                     type="number"
@@ -895,10 +924,19 @@
     :title="pdfPreviewTitle"
     :filename="pdfPreviewName"
   />
+
+  <BulkCreateProductsModal
+    v-model:visible="bulkCreateVisible"
+    :existing-parts="partsList"
+    :initial-rows="bulkCreateInitialRows"
+    :context="bulkCreateContext"
+    source-name="Productos faltantes de la orden"
+    @created="handleBulkCreated"
+  />
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed, watch } from "vue";
+import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 import {
   Package,
   XCircle,
@@ -912,12 +950,13 @@ import {
   Building2,
   ClipboardList,
   PackageCheck,
+  PackagePlus,
   ChevronDown,
   X,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
-import { useI18n, localize } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useInventory } from "../composables/useInventory";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
@@ -939,6 +978,7 @@ import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney, formatPercent } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty } from "../utils/quantity";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
+import BulkCreateProductsModal from "./parts/BulkCreateProductsModal.vue";
 import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
 import {
   parsePurchaseItems,
@@ -1114,6 +1154,17 @@ const tExt = computed(() => {
   });
 });
 
+const rootRef = ref(null);
+
+// 切换一级页签 / 二级页签后把光标落到该页第一个输入框（与 Inventario 各页一致）：
+// 订单→搜索订单、供应商→搜索供应商、补货→搜索补货商品。
+const focusFirstField = () => {
+  const el = rootRef.value?.querySelector(
+    'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([disabled]):not([readonly]), textarea, select',
+  );
+  el?.focus({ preventScroll: true });
+};
+
 const activeTab = ref("orders");
 const orderSearchQuery = ref("");
 const orderStartDate = ref("");
@@ -1133,6 +1184,7 @@ const onOrderSubTabChange = (v) => {
   orderSubTab.value = v;
   resetOrderPagination();
   clearOrderSelection();
+  nextTick(() => focusFirstField());
 };
 const selectedOrderIds = ref([]);
 const ordersCurrentPage = ref(1);
@@ -1200,28 +1252,30 @@ const paginatedOrders = computed(() => {
   return displayedOrders.value.slice(start, start + ordersPageSize);
 });
 
+// 列宽已按实际内容测过：订单号/日期/状态/按钮一列一行，不再折成两三行。
+// 供应商列不设固定宽，吃掉剩余空间；超长时表格横向滚动而不是把字挤碎。
 const poColumns = computed(() => [
-  { key: "po_no", label: tExt.value.colPoNo, headerClass: "px-3", cellClass: "px-3" },
-  { key: "supplier", label: tExt.value.colSupplier, headerClass: "px-3", cellClass: "px-3" },
+  { key: "po_no", label: tExt.value.colPoNo, headerClass: "px-2.5 w-[136px]", cellClass: "px-2.5 whitespace-nowrap" },
+  { key: "supplier", label: tExt.value.colSupplier, headerClass: "px-2.5", cellClass: "px-2.5 min-w-0" },
   ...(canViewSupplierDebt.value
     ? [{
         key: "debt",
         label: tExt.value.colSupplierDebt,
         align: "right",
-        headerClass: "px-3",
-        cellClass: "px-3 text-danger font-semibold",
+        headerClass: "px-2.5 text-right w-[110px] leading-tight whitespace-normal",
+        cellClass: "px-2.5 whitespace-nowrap text-danger font-semibold",
       }]
     : []),
-  { key: "items", label: tExt.value.colItems, headerClass: "px-3", cellClass: "px-3" },
-  { key: "status", label: tExt.value.colDelivery, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "payment", label: tExt.value.colPayment, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "time", label: tExt.value.colTime, headerClass: "px-3", cellClass: "px-3" },
+  { key: "items", label: tExt.value.colItems, headerClass: "px-2.5 w-[68px]", cellClass: "px-2.5 whitespace-nowrap" },
+  { key: "status", label: tExt.value.colDelivery, headerClass: "px-2.5 w-[164px]", cellClass: "px-2.5 whitespace-nowrap" },
+  { key: "payment", label: tExt.value.colPayment, headerClass: "px-2.5 w-[120px]", cellClass: "px-2.5 whitespace-nowrap" },
+  { key: "time", label: tExt.value.colTime, headerClass: "px-2.5 w-[102px]", cellClass: "px-2.5 whitespace-nowrap" },
   {
     key: "actions",
     label: tExt.value.actions,
     align: "left",
-    headerClass: "px-3 text-left",
-    cellClass: "px-3 whitespace-nowrap",
+    headerClass: "px-2.5 text-left w-[150px]",
+    cellClass: "px-2.5 whitespace-nowrap",
   },
 ]);
 
@@ -1388,6 +1442,7 @@ const poForm = ref({
 const showSupplierDropdown = ref(false);
 const supplierSearchQuery = ref("");
 const supplierPickerRef = ref(null);
+const supplierPickerBtnRef = ref(null);
 
 const procurementTabs = computed(() => [
   { value: "orders", label: tExt.value.tabOrders, testId: "tab-orders" },
@@ -1403,6 +1458,7 @@ const onTabChange = (value) => {
   orderSearchQuery.value = "";
   if (value === "orders") resetOrderPagination();
   if (value === "suggestions") resetSuggestionPagination();
+  nextTick(() => focusFirstField());
 };
 
 const isSupplierModalVisible = ref(false);
@@ -1667,6 +1723,11 @@ const openReceiveModal = (order) => {
     };
   });
   isReceiveModalVisible.value = true;
+  nextTick(() => {
+    const el = document.querySelector("[data-receive-qty] input:not([disabled])");
+    el?.focus({ preventScroll: true });
+    el?.select?.();
+  });
 };
 
 const parsedItemsFromOrder = (order) => {
@@ -1803,6 +1864,12 @@ watch(activeTab, (newVal) => {
 
 const formatDate = (dateStr) => formatProcurementDate(dateStr);
 
+// 列表里的日期拆成"日期一行 + 时间一行"，列更窄、行高更矮。
+const orderDateParts = (dateStr) => {
+  const [date = "", time = ""] = String(formatDate(dateStr) || "").split(" ");
+  return { date, time };
+};
+
 const getSupplierName = (id) => {
   const sup = suppliersList.value.find((s) => s.id === id);
   return sup ? sup.name : `Supplier #${id}`;
@@ -1889,6 +1956,8 @@ const openCreateModal = () => {
   showSupplierDropdown.value = false;
   supplierSearchQuery.value = "";
   isCreateModalVisible.value = true;
+  // 打开弹窗后焦点落到"Proveedor"选择按钮（第一步就是选供应商）
+  nextTick(() => supplierPickerBtnRef.value?.focus({ preventScroll: true }));
 };
 
 // P4：供应商行内直接开单。不切 tab，直接弹建单框预填供应商与账期。
@@ -1941,6 +2010,7 @@ const selectSupplier = (sup) => {
   }
   supplierSearchQuery.value = "";
   showSupplierDropdown.value = false;
+  nextTick(() => supplierPickerBtnRef.value?.focus({ preventScroll: true }));
 };
 
 const toggleSupplierPicker = () => {
@@ -1951,6 +2021,10 @@ const toggleSupplierPicker = () => {
   supplierSearchQuery.value = "";
   showSupplierDropdown.value = true;
   fetchSuppliers();
+  // 展开后光标直接进下拉里的搜索框，不用再点一下
+  nextTick(() => {
+    document.querySelector("[data-supplier-search] input")?.focus({ preventScroll: true });
+  });
 };
 
 const onSupplierOutsideClick = (event) => {
@@ -1965,6 +2039,12 @@ const openPartDropdown = (item) => {
   });
   item.showDropdown = !item.showDropdown;
   item.searchQuery = "";
+  if (item.showDropdown) {
+    // 展开商品下拉后光标直接进下拉搜索框
+    nextTick(() => {
+      document.querySelector("[data-part-search] input")?.focus({ preventScroll: true });
+    });
+  }
 };
 
 const getFilteredParts = (query) => {
@@ -1985,6 +2065,75 @@ const selectPartForItem = (item, part) => {
   item.unit_price = part.cost_price || part.price || 0;
   item.base_unit_allows_decimal = Boolean(part.base_unit_allows_decimal);
   item.showDropdown = false;
+};
+
+/* ───── 缺失商品：复用商品批量建档弹窗并回填采购行 ───── */
+const bulkCreateVisible = ref(false);
+const bulkCreateInitialRows = ref([]);
+const bulkCreateContext = ref(null);
+const bulkTargetLineIndex = ref(-1);
+
+const openBulkFromLine = (item, index) => {
+  item.showDropdown = false;
+  bulkTargetLineIndex.value = index;
+  const query = String(item.searchQuery || "").trim();
+  if (query) {
+    const looksLikeCode = query.length >= 3 && !query.includes(" ");
+    bulkCreateInitialRows.value = [
+      looksLikeCode ? { oem: query, name: "", brand: "GENERAL" } : { oem: "", name: query, brand: "GENERAL" },
+    ];
+  } else {
+    bulkCreateInitialRows.value = [];
+  }
+  bulkCreateContext.value = {
+    title: localize("Crear producto desde Orden de Compra"),
+    subtitle: localize("Los productos creados en Inventario se vincularán automáticamente a las líneas de esta orden."),
+    badge: query ? localizeTemplate("Buscando: {q}", { q: query }) : localize("Nueva orden"),
+  };
+  bulkCreateVisible.value = true;
+};
+
+const fillPOLineFromCreatedPart = (line, part) => {
+  line.oem = part.oem;
+  line.name = part.name;
+  line.brand = part.brand || "GENERAL";
+  line.unit_price = Number(part.cost_price || part.price || 0);
+  line.base_unit_allows_decimal = Boolean(part.base_unit_allows_decimal ?? partForLine(part)?.base_unit_allows_decimal);
+  line.searchQuery = "";
+  line.showDropdown = false;
+};
+
+const handleBulkCreated = async (created = []) => {
+  const products = (created || []).filter(Boolean);
+  if (!products.length) return;
+  await fetchParts();
+  let queue = [...products];
+  const targetIndex = bulkTargetLineIndex.value;
+  const target = poForm.value.items[targetIndex];
+  const targetQuery = String(target?.searchQuery || "").trim().toUpperCase();
+  const canFillTarget =
+    target &&
+    (!target.oem || String(target.oem).trim().toUpperCase() === targetQuery);
+  if (canFillTarget) {
+    fillPOLineFromCreatedPart(target, queue[0]);
+    queue = queue.slice(1);
+  }
+  for (const product of queue) {
+    const line = {
+      oem: "",
+      name: "",
+      brand: "",
+      quantity: 1,
+      unit_price: 0,
+      base_unit_allows_decimal: false,
+      searchQuery: "",
+      showDropdown: false,
+    };
+    fillPOLineFromCreatedPart(line, product);
+    poForm.value.items.push(line);
+  }
+  poForm.value.items.forEach((line) => { line.showDropdown = false; });
+  bulkTargetLineIndex.value = -1;
 };
 
 const poSubtotalAmount = computed(() => {
@@ -2131,6 +2280,7 @@ onMounted(() => {
   fetchSuppliers();
   window.addEventListener("keydown", handleKeydown);
   document.addEventListener("mousedown", onSupplierOutsideClick);
+  nextTick(() => focusFirstField());
 });
 
 onUnmounted(() => {

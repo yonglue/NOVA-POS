@@ -8,6 +8,7 @@ import { isMobileLayout } from "./layout";
 //  * 401 不再“一票否决”直接清 Token：先调用 /api/auth/me 复核，
 //    只有确认 Token 失效才清理登录态并通知 UI 回到登录页。
 import { getLanguage } from "../composables/useI18n.js";
+import { formatMoney, parseMoneyInput } from "./money";
 
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -311,9 +312,15 @@ export const apiFetch = async (url, options = {}) => {
     // 只有 URL 显式带 ?t= 才算“临时覆盖”；localStorage 里的旧终端号
     // 不能覆盖设备绑定，否则绑定到 caja1 的机器会被随机号带走。
     "X-Terminal-Override": getTerminalOverride() ? "1" : "",
-    // 设备身份：设备号由服务端签发，安装实例值用于指纹校验
-    "X-Device-Id": getDeviceId(),
-    "X-Install-Id": getInstallId(),
+    // 设备身份：设备号由服务端签发，安装实例值用于指纹校验。
+    // 移动端只读壳不参与收银机设备绑定，否则 /api/pos/* 会被
+    // DEVICE_NOT_BOUND 拦截，导致首页/流水/客户账单加载失败。
+    ...(isMobileLayout()
+      ? {}
+      : {
+          "X-Device-Id": getDeviceId(),
+          "X-Install-Id": getInstallId(),
+        }),
     ...(options.headers || {}),
   };
 
@@ -373,13 +380,24 @@ export const apiFetch = async (url, options = {}) => {
   }
 
   // 登录/重置接口的 401 属于“凭证错误”，不能影响现有登录态
-  // 403 权限不足：广播全局事件，由 App.vue 统一弹窗
+  // 403：权限不足才弹“权限不足”。设备未绑定（DEVICE_*）由 DeviceSetupGate 接管，
+  // 这里再弹一条红色提示只会把“去分配收银台”淹没掉。
   if (response.status === 403) {
-    window.dispatchEvent(
-      new CustomEvent("auth:forbidden", {
-        detail: { url, message: t("common_ext.permissionDenied") },
-      }),
-    );
+    let deviceCode = "";
+    try {
+      const detail = (await response.clone().json())?.detail;
+      const code = typeof detail === "object" ? detail?.code : "";
+      if (typeof code === "string" && code.startsWith("DEVICE_")) deviceCode = code;
+    } catch (_) {
+      // 非 JSON 响应按普通 403 处理
+    }
+    if (!deviceCode) {
+      window.dispatchEvent(
+        new CustomEvent("auth:forbidden", {
+          detail: { url, message: t("common_ext.permissionDenied") },
+        }),
+      );
+    }
   }
 
   // License 到期：后端统一返回 423。广播给全局 License 状态条处理。
@@ -429,6 +447,24 @@ export const apiFetch = async (url, options = {}) => {
  * FastAPI 的 422 是 { detail: [ { loc, msg, type } ] }，400 是 { detail: "..." }。
  * 之前组件里直接 String(err.detail) 会把数组渲染成 "[object Object]"。
  */
+// 后端文案里的金额是 Python 直出的 "$600.00"（美式），与界面 es-VE 的
+// "$600,00" 不一致；另外部分文案带 ⚠️/❌ 前缀，和全站提示风格不统一。
+// 统一在错误文案出口做一次归一：去前缀符号、金额按当前语言重排。
+const LEADING_SYMBOLS = /^[\s\u26A0\u274C\u2705\u2757\u{1F300}-\u{1FAFF}\uFE0F]+/u;
+// 必须以数字收尾，避免把句末的逗号一起吞掉（"$600.00, este pedido"）
+const AMOUNT_TOKEN = /\$\s?(-?\d[\d.,]*\d|-?\d)/g;
+
+export function normalizeMessageText(text) {
+  if (typeof text !== "string" || !text) return text;
+  // 只压缩空格/制表，保留后端有意给出的换行（"标题\n明细" 两段式提示）
+  const stripped = text
+    .replace(LEADING_SYMBOLS, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .trim();
+  return stripped.replace(AMOUNT_TOKEN, (_m, raw) => formatMoney(parseMoneyInput(raw)));
+}
+
 export function formatApiError(payload, status = 0) {
   const detail =
     payload && typeof payload === "object" && "detail" in payload
@@ -448,9 +484,9 @@ export function formatApiError(payload, status = 0) {
     });
     return lines.filter(Boolean).join("；") || "HTTP " + status;
   }
-  if (typeof detail === "string") return detail || "HTTP " + status;
+  if (typeof detail === "string") return detail ? normalizeMessageText(detail) : "HTTP " + status;
   if (detail && typeof detail === "object") {
-    return detail.message || detail.error || JSON.stringify(detail);
+    return normalizeMessageText(detail.message || detail.error) || JSON.stringify(detail);
   }
   return "HTTP " + status;
 }

@@ -1,18 +1,23 @@
 <template>
-  <div class="w-full min-w-0 space-y-5">
+  <div class="w-full min-w-0" :class="embedded ? '' : 'space-y-5'">
     <!-- 顶部操作栏 -->
-    <div class="flex flex-wrap items-center bg-surface p-4 rounded-xl border border-line shadow-xs">
+    <div
+      class="flex flex-wrap items-center"
+      :class="embedded ? 'border-b border-line px-4 py-3' : 'bg-surface p-4 rounded-xl border border-line shadow-xs'"
+    >
       
       
       <!-- 新增分类 -->
       <div class="flex gap-2 items-center">
-        <BaseInput v-model="newCategoryName" :placeholder="$tv('Nueva categoría...')" class="w-72" @keyup.enter="handleCreate" />
+        <div class="w-72 shrink-0">
+          <BaseInput v-model="newCategoryName" :placeholder="$tv('Nueva categoría...')" @keyup.enter="handleCreate" />
+        </div>
         <AppButton variant="primary" write-action :loading="isProcessing" @click="handleCreate">{{ $tv('Agregar') }}</AppButton>
       </div>
     </div>
 
     <!-- 数据表格 -->
-    <div class="bg-surface rounded-xl border border-line shadow-xs overflow-hidden">
+    <div :class="embedded ? '' : 'bg-surface rounded-xl border border-line shadow-xs overflow-hidden'">
       <BaseTable
         :columns="categoryColumns"
         :data="categories"
@@ -96,6 +101,8 @@
 </template>
 
 <script setup>
+
+defineProps({ embedded: { type: Boolean, default: false } });
 import { computed, ref, onMounted } from "vue";
 import { localize, localizeTemplate } from "../../composables/useI18n";
 

@@ -101,8 +101,8 @@ def test_channel_is_inferred_and_history_scopes_are_separate(
     assert fiscal_order.sales_channel == "fiscal"
     assert fiscal_order.sale_mode == "detal"  # pricing/stock semantics stay retail
     assert fiscal_order.order_no.startswith("FAC-")
-    assert detal_order.order_no.startswith("TK-")
-    assert mayor_order.order_no.startswith("MY-")
+    assert detal_order.order_no.startswith("D-")
+    assert mayor_order.order_no.startswith("M-")
     assert detal_order.sales_channel == "detal"
     assert mayor_order.sales_channel == "mayor"
 
@@ -296,7 +296,7 @@ def test_wholesale_uses_mayor_price_and_independent_number(
     )
     assert res.status_code == 200, res.text
     order = session.get(Order, res.json()["order_id"])
-    assert order.order_no.startswith("MY-")
+    assert order.order_no.startswith("M-")
     assert order.total_usd == 8.0
     assert order.paid_amount_usd == 8.0
     assert order.payment_status == "PAID"

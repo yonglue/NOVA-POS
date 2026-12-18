@@ -130,7 +130,7 @@ try {
         "database=$dbName",
         "database_sql_bytes=$sqlSize",
         "uploads_files=$uploadsCount",
-        "version=4.12.4"
+        "version=4.12.8"
     )
     Set-Content -LiteralPath (Join-Path $BackupDir "backup-info.txt") -Value $info -Encoding UTF8
 

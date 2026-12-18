@@ -13,6 +13,36 @@ const downloadUrl = (url, filename) => {
   link.click();
 };
 
+const blobToBase64 = (blob) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
+    reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
+    reader.readAsDataURL(blob);
+  });
+
+/**
+ * 保存 PDF 到本地。
+ *
+ * 桌面壳（WebView2）不支持浏览器下载，<a download> 点了没有任何反应；
+ * 所以桌面环境走启动器桥的「另存为」对话框（api.save_file）。
+ * 返回 false 表示用户取消或保存失败。
+ */
+export const saveBlob = async (blob, filename = "documento.pdf") => {
+  const api = typeof window !== "undefined" ? window.pywebview?.api : null;
+  if (api?.save_file) {
+    try {
+      return Boolean(await api.save_file(filename, await blobToBase64(blob)));
+    } catch (_) {
+      return false;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  downloadUrl(url, filename);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
+};
+
 /** 桌面壳：隐藏 iframe 渲染并调打印，不经过系统壳。 */
 export const printPdfInDesktop = (url) => {
   const frame = document.createElement("iframe");

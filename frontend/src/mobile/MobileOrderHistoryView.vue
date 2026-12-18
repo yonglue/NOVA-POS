@@ -1,93 +1,66 @@
 <template>
   <div 
-    class="min-h-full bg-surface-raised pb-24 relative overflow-hidden"
+    class="min-h-full bg-surface-raised relative"
   >
     <!-- 内容包裹层 -->
     <div 
-      class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
+      class="relative z-10 bg-surface-raised flex flex-col min-h-full"
     >
       <!-- 顶部固定区 -->
-      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
-      <div class="flex items-center justify-between gap-3">
-        <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
-          <FileText :size="18" class="text-accent shrink-0" />
-          <span>{{ labels.title }}</span>
-        </h1>
-      </div>
+      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
+      <MobilePageHeader :title="labels.title" :icon="FileText" />
 
-      <!-- 今日看板 -->
-      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm">
+      <!-- 今日看板：一行三个数字（今日销售 / 单数 / 应收） -->
+      <div class="rounded-xl bg-gradient-to-r from-accent to-accent-hover px-4 py-2.5 shadow-sm">
         <div class="flex items-center justify-between gap-3">
-          <div>
-            <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
-            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ formatMoney(todayStats.sales, { withSymbol: false }) }}</h2>
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ bannerSalesLabel }}</p>
+            <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
           </div>
-          <div class="w-11 h-11 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="22" stroke-width="2.5" class="text-white" /></div>
-        </div>
-        <div class="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.ordersToday }}</p>
-            <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ todayStats.count }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.avgTicket }}</p>
-            <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ formatMoney(averageTicket) }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
-            <p class="mt-0.5 font-mono text-lg font-black" :class="todayStats.receivable ? 'text-warning' : 'text-white/90'">{{ formatMoney(todayStats.receivable || 0) }}</p>
+          <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
+            <div class="max-w-[96px] text-right">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.orders }}</p>
+              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight text-white/95">{{ todayStats.count }}</p>
+            </div>
+            <div class="max-w-[96px] text-right">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
+              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- 状态过滤 (移到上方) -->
-      <div class="flex bg-surface-muted p-1 rounded-xl">
-        <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface text-accent shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabAll }}</button>
-        <button @click="statusFilter = 'UNPAID'" :class="statusFilter === 'UNPAID' ? 'bg-surface text-danger shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabUnpaid }}</button>
-        <button @click="statusFilter = 'PARTIAL'" :class="statusFilter === 'PARTIAL' ? 'bg-surface text-warning shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPartial }}</button>
-        <button @click="statusFilter = 'PAID'" :class="statusFilter === 'PAID' ? 'bg-surface text-success shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPaid }}</button>
+      <!-- 状态过滤：与 Inventario 一致的胶囊按钮 -->
+      <div class="flex items-center gap-2">
+        <MobileChip
+          v-for="option in statusOptions"
+          :key="option.key"
+          block
+          :active="statusFilter === option.key"
+          :tone="option.tone"
+          @click="statusFilter = option.key"
+        >
+          <span class="truncate text-[10px]">{{ option.label }}</span>
+          <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ option.count }}</span>
+        </MobileChip>
       </div>
 
       <!-- 搜索框 (移到下方) -->
-      <div class="relative">
-        <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input v-model="searchQuery" @input="handleSearchInput" type="text" :placeholder="labels.searchPlaceholder" class="w-full pl-9 pr-10 py-2 bg-surface border border-line rounded-xl text-sm shadow-sm" />
-        <button v-if="searchQuery" @click="searchQuery = ''; fetchOrders(true)" class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 bg-surface-muted rounded-full text-muted hover:text-primary active:scale-90 transition-transform">
-          <X :size="14" />
-        </button>
-      </div>
+      <MobileSearchInput
+        v-model="searchQuery"
+        :placeholder="labels.searchPlaceholder"
+        :clear-label="$tv('Limpiar')"
+        @input="handleSearchInput"
+        @clear="fetchOrders(true)"
+      />
 
-      <div class="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-        <button
-          v-for="preset in datePresets"
-          :key="preset.key"
-          type="button"
-          class="shrink-0 rounded-lg border px-3 py-1.5 text-[10px] font-bold transition-colors active:scale-95"
-          :class="activePreset === preset.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
-          @click="applyDatePreset(preset.key)"
-        >
-          {{ preset.label }}
-        </button>
-        <button
-          type="button"
-          class="ml-auto flex h-8 shrink-0 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-[10px] font-bold text-secondary active:scale-95"
-          :class="showDateRange ? 'border-accent text-accent' : ''"
-          @click="showDateRange = !showDateRange"
-        >
-          <CalendarDays :size="13" />
-          {{ labels.period }}
-        </button>
-      </div>
-
-      <div v-if="showDateRange" class="flex items-center gap-2">
-        <BaseDateRange
-          v-model:start-date="historyStart"
-          v-model:end-date="historyEnd"
-          test-id="mobile-history-date"
-          fluid
-          @change="onCustomDateChange"
-        />
-      </div>
+      <!-- 与首页一致：Hoy / 7 días / Mes / Mes anterior / Personalizado -->
+      <MobilePeriodPicker
+        :preset="activePreset"
+        :start-date="historyStart"
+        :end-date="historyEnd"
+        @change="onPeriodChange"
+      />
     </div>
 
     <!-- 骨架屏 (Skeleton) -->
@@ -107,42 +80,56 @@
         </div>
       </div>
 
+      <div v-else-if="loadError" class="mx-4 mt-4 rounded-xl border border-line bg-surface px-4 py-10 text-center">
+        <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
+        <MobileButton variant="secondary" size="sm" class="mt-3" @click="fetchOrders(true)">
+          {{ $tv("Reintentar") }}
+        </MobileButton>
+      </div>
+
       <!-- 订单列表 -->
       <div v-else class="px-4 mt-4 space-y-3">
-        <div v-if="orders.length === 0" class="text-center py-20 text-xs text-muted">
-          {{ labels.empty }}
-        </div>
+        <MobileEmpty v-if="orders.length === 0" :text="hasActiveFilters ? $tv('No hay pedidos en este filtro.') : labels.empty" />
 
         <template v-else>
           <div
             v-for="order in orders"
             :key="order.orderId"
+            role="button"
+            tabindex="0"
             @click="openDetail(order)"
-            class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
+            @keydown.enter.prevent="openDetail(order)"
+            @keydown.space.prevent="openDetail(order)"
+            class="bg-surface rounded-xl p-3 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
-            <div class="flex justify-between items-start mb-2">
-              <div class="flex-1 min-w-0 pr-3">
-                <h3 class="font-bold text-sm text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
-                <div class="flex items-center gap-2 mt-0.5">
-                  <p class="text-[10px] text-muted font-mono">{{ order.time }}</p>
-                  <span class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase" :class="{
-                      'bg-success/10 text-success': (order.payment_status || order.paymentStatus) === 'PAID',
-                      'bg-danger/10 text-danger': (order.payment_status || order.paymentStatus) === 'UNPAID',
-                      'bg-warning/10 text-warning': (order.payment_status || order.paymentStatus) === 'PARTIAL',
-                    }">
-                    {{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}
-                  </span>
+            <div class="flex justify-between items-start gap-3">
+              <div class="flex-1 min-w-0">
+                <h3 class="font-black text-[15px] leading-tight text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
+                <div class="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
+                  <MobileBadge v-if="isFullRefund(order)" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
+                  <MobileBadge v-else :tone="paymentTone(order)">{{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}</MobileBadge>
+                  <MobileBadge v-if="hasPartialRefund(order)" tone="warning">{{ $tv("Devuelto") }}</MobileBadge>
+                  <p class="text-[10px] text-muted font-mono truncate">{{ formatCardTime(order.time) }}</p>
                 </div>
+                <p class="mt-1 truncate text-[10px] text-muted">{{ paymentMethodLabel(order.paymentMethod) || $tv("Sin pago") }}</p>
               </div>
-              <div class="text-right shrink-0">
-                <p class="font-black text-base font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-accent'">${{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order), { withSymbol: false }) }}</p>
-                <p v-if="refundedAmount(order) > 0" class="text-[10px] text-warning font-bold mt-0.5">
-                  {{ $tv("Devuelto") }}: ${{ formatMoney(refundedAmount(order), { withSymbol: false }) }}
+              <div class="text-right shrink-0 min-w-0 max-w-[48%]">
+                <template v-if="isFullRefund(order)">
+                  <p class="text-[9px] font-bold uppercase tracking-wider text-warning/80">{{ $tv("Devuelto") }}</p>
+                  <p class="font-black text-lg leading-tight font-mono tabular-nums text-warning truncate" :title="formatMoney(refundedAmount(order))">{{ formatMoney(refundedAmount(order)) }}</p>
+                  <p class="mt-0.5 text-[10px] text-muted font-mono truncate line-through">{{ $tv("Total") }} {{ formatMoney(order.totalUsd) }}</p>
+                </template>
+                <template v-else-if="orderUnpaid(order) > 0">
+                  <p class="text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ labels.owed }}</p>
+                  <p class="font-black text-lg leading-tight font-mono tabular-nums text-danger truncate" :title="formatMoney(orderUnpaid(order))">{{ formatMoney(orderUnpaid(order)) }}</p>
+                  <p class="mt-0.5 text-[10px] text-muted font-mono truncate">{{ $tv("Total") }} {{ formatMoney(netOrderTotal(order)) }}</p>
+                </template>
+                <template v-else>
+                  <p class="font-bold text-sm font-mono tabular-nums truncate text-secondary" :title="formatMoney(netOrderTotal(order))">{{ formatMoney(netOrderTotal(order)) }}</p>
+                </template>
+                <p v-if="hasPartialRefund(order)" class="text-[10px] text-warning font-bold mt-0.5 truncate">
+                  {{ $tv("Devuelto") }}: {{ formatMoney(refundedAmount(order)) }}
                 </p>
-                <p v-if="(order.payment_status || order.paymentStatus) !== 'PAID'" class="text-[10px] text-danger font-bold mt-0.5">
-                  {{ labels.owed }}: ${{ formatMoney(Math.max(0, order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0) - refundedAmount(order)), { withSymbol: false }) }}
-                </p>
-                <span class="text-[10px] text-muted mt-1 inline-block">{{ order.paymentMethod }}</span>
               </div>
             </div>
             <div class="flex items-center gap-2 pt-2 border-t border-line/50 mt-2">
@@ -163,34 +150,28 @@
     </div>
 
     <!-- 详情弹窗 -->
-    <Teleport to="body">
-      <Teleport to="body">
-      <Transition name="slide-up">
-        <div 
-          v-if="selectedOrder" 
-          class="fixed inset-0 z-[100] flex flex-col bg-surface-raised"
-          :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' }"
-        >
-          
-          <!-- 全屏页头部 -->
-          <header class="relative px-5 py-4 flex items-center justify-center border-b border-line shrink-0 bg-surface">
-            <button @click="selectedOrder = null" class="absolute left-4 top-1/2 -translate-y-1/2 p-2 -ml-2 rounded-full hover:bg-surface-muted transition-colors active:scale-90">
-              <ArrowLeft :size="20" class="text-primary" />
-            </button>
-            <h2 class="font-bold text-sm text-primary">{{ labels.detailTitle }}</h2>
-            <div class="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
-              <template v-if="selectedOrder.client_phone">
-                <a :href="`tel:${selectedOrder.client_phone}`" class="p-2 bg-accent/10 text-accent rounded-full active:scale-90 transition-transform"><Phone :size="18" /></a>
-                <a :href="`https://wa.me/${selectedOrder.client_phone.replace(/\D/g, '')}`" target="_blank" class="p-2 bg-success/10 text-success rounded-full active:scale-90 transition-transform"><MessageCircle :size="18" /></a>
-              </template>
-              <button @click="downloadReceipt" :disabled="isDownloading" class="p-2 bg-accent text-white rounded-full active:scale-90 transition-transform disabled:opacity-50"><Download :size="18" /></button>
-            </div>
-          </header>
+    <MobileDetailSheet
+      :open="!!selectedOrder"
+      :title="labels.detailTitle"
+      body-class="p-4"
+      @close="selectedOrder = null"
+    >
+      <template #actions>
+        <template v-if="selectedOrder?.client_phone">
+          <MobileIconButton tag="a" tone="accent" :aria-label="$tv('Llamar')" :href="telHref(selectedOrder.client_phone)">
+            <Phone :size="18" />
+          </MobileIconButton>
+          <MobileIconButton tag="a" tone="success" aria-label="WhatsApp" :href="`https://wa.me/${normalizeWhatsApp(selectedOrder.client_phone)}`" target="_blank" rel="noopener">
+            <MessageCircle :size="18" />
+          </MobileIconButton>
+        </template>
+        <MobileIconButton tone="solid" :aria-label="$tv('Descargar')" :disabled="isDownloading" @click="downloadReceipt">
+          <Download :size="18" />
+        </MobileIconButton>
+      </template>
 
-          <!-- 滚动内容区 -->
-          <div class="flex-1 overflow-y-auto bg-surface-raised p-4 flex flex-col justify-center">
-            <!-- 收据区 -->
-            <div ref="receiptRef" class="receipt-paper bg-surface p-5 rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
+      <!-- 收据区 -->
+      <div ref="receiptRef" class="receipt-paper bg-surface p-5 my-auto rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
               <div class="text-center border-b-2 border-line-strong pb-3 mb-3 relative">
                 <!-- 已退款水印印章 -->
                 <div v-if="selectedOrder.status === 'REFUNDED'" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10 opacity-30 transform -rotate-12">
@@ -231,17 +212,17 @@
                 </table>
               </div>
               <div class="border-t border-line-strong pt-2 text-xs space-y-1">
-                <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>{{ formatMoney(selectedOrder.baseAmountUsd) }}</span></div>
-                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>{{ formatMoney(selectedOrder.taxAmountUsd) }}</span></div>
-                <div v-if="refundedAmount(selectedOrder) > 0" class="flex justify-between text-muted"><span>{{ $tv("Bruto") }}:</span> <span>{{ formatMoney(selectedOrder.totalUsd) }}</span></div>
-                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>{{ formatMoney(netOrderTotal(selectedOrder)) }}</span></div>
-                <div v-if="refundedAmount(selectedOrder) > 0" class="flex justify-between font-bold text-warning"><span>{{ $tv("Devuelto") }}:</span> <span>-{{ formatMoney(refundedAmount(selectedOrder)) }}</span></div>
-                <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ formatBsAmount(totalBs) }}</span></div>
+                <div class="flex justify-between gap-2 text-secondary"><span class="shrink-0">{{ $tv("Base") }}:</span> <span class="min-w-0 break-all text-right">{{ formatMoney(selectedOrder.baseAmountUsd) }}</span></div>
+                <div class="flex justify-between gap-2 text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span class="shrink-0">{{ $tv("IVA") }}:</span> <span class="min-w-0 break-all text-right">{{ formatMoney(selectedOrder.taxAmountUsd) }}</span></div>
+                <div v-if="refundedAmount(selectedOrder) > 0" class="flex justify-between gap-2 text-muted"><span class="shrink-0">{{ $tv("Bruto") }}:</span> <span class="min-w-0 break-all text-right">{{ formatMoney(selectedOrder.totalUsd) }}</span></div>
+                <div class="flex justify-between gap-2 font-black text-base mt-2 pt-2 border-t border-line-strong"><span class="shrink-0">{{ $tv("Total USD:") }}</span> <span class="min-w-0 break-all text-right">{{ formatMoney(netOrderTotal(selectedOrder)) }}</span></div>
+                <div v-if="refundedAmount(selectedOrder) > 0" class="flex justify-between gap-2 font-bold text-warning"><span class="shrink-0">{{ $tv("Devuelto") }}:</span> <span class="min-w-0 break-all text-right">-{{ formatMoney(refundedAmount(selectedOrder)) }}</span></div>
+                <div class="flex justify-between gap-2 text-muted"><span class="shrink-0">{{ $tv("Total Bs:") }}</span> <span class="min-w-0 break-all text-right">{{ formatBsAmount(totalBs) }}</span></div>
 
-                <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>{{ formatMoney(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) }}</span></div>
-                <div class="flex justify-between font-bold text-danger" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
-                  <span>{{ $tv("Deuda pendiente:") }}</span>
-                  <span>{{ formatMoney(Math.max(0, selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) - refundedAmount(selectedOrder))) }}</span>
+                <div class="flex justify-between gap-2 font-bold mt-2 text-success"><span class="shrink-0">{{ $tv("Pagado") }}:</span> <span class="min-w-0 break-all text-right">{{ formatMoney(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) }}</span></div>
+                <div class="flex justify-between gap-2 font-bold text-danger" v-if="orderPendingBalance(selectedOrder) > 0.009">
+                  <span class="shrink-0">{{ $tv("Deuda pendiente:") }}</span>
+                  <span class="min-w-0 break-all text-right">{{ formatMoney(orderPendingBalance(selectedOrder)) }}</span>
                 </div>
               </div>
               <!-- 底部附加信息，填满视觉空白 -->
@@ -252,7 +233,7 @@
                 </div>
                 <div class="flex justify-between">
                   <span>{{ $tv("Método de pago:") }}</span>
-                  <span class="font-bold text-secondary">{{ selectedOrder.paymentMethod || 'N/A' }}</span>
+                  <span class="font-bold text-secondary">{{ paymentMethodLabel(selectedOrder.paymentMethod) || '—' }}</span>
                 </div>
                 <div class="flex justify-between" v-if="selectedOrder.paymentReference">
                   <span>{{ $tv("Nro. Referencia") }}:</span>
@@ -261,53 +242,54 @@
               </div>
 
               <div class="mt-6 text-center text-[10px] text-muted font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
-            </div>
-          </div>
+      </div>
 
-          <div class="px-4 pb-4">
-            <button
-              type="button"
-              @click="downloadOrderPdf"
-              :disabled="isDownloadingPdf"
-              class="mx-auto flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-bold text-primary shadow-sm active:scale-95 disabled:opacity-50"
-            >
-              <FileDown :size="16" />
-              {{ isDownloadingPdf ? labels.processing : "PDF" }}
-            </button>
-          </div>
-
-          <!-- 移动端只读查看，不提供收款/退款操作 -->
+      <template #footer>
+        <!-- 移动端只读查看，不提供收款/退款操作 -->
+        <div class="flex justify-center">
+          <MobileButton variant="secondary" :disabled="isDownloadingPdf" @click="downloadOrderPdf">
+            <FileDown :size="16" />
+            {{ isDownloadingPdf ? labels.processing : "PDF" }}
+          </MobileButton>
         </div>
-      </Transition>
-    </Teleport>
-    </Teleport>
+      </template>
+    </MobileDetailSheet>
   </div>
 
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, TrendingUp, CalendarDays } from "lucide-vue-next";
+import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
+import { FileText, Phone, MessageCircle, Download, FileDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
-import { formatMoney, formatBsAmount } from "../utils/money";
-import BaseDateRange from "../components/ui/BaseDateRange.vue";
+import { formatMoney, formatBsAmount, formatCompactMoney } from "../utils/money";
+import { paymentMethodLabel } from "../utils/paymentMethods";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import { veAddDays, veDateKey, veMonthStart } from "../utils/veDate";
+import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import MobileButton from "./ui/MobileButton.vue";
+import MobileIconButton from "./ui/MobileIconButton.vue";
+import MobileChip from "./ui/MobileChip.vue";
+import MobileBadge from "./ui/MobileBadge.vue";
+import MobileSearchInput from "./ui/MobileSearchInput.vue";
+import MobileEmpty from "./ui/MobileEmpty.vue";
+import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
+import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
+import { useMobileBack } from "./ui/overlay";
 
 const { showToast } = useNotifications();
-const { lang } = useI18n();
-const { t } = useI18n();
+const { currentLang } = useI18n();
 
 const labels = localizeReactive({
-  title: "Ventas", todaySales: "Ventas de Hoy", ordersToday: "Ventas hoy", pending: "por cobrar",
+  title: "Pedidos", todaySales: "Ventas de Hoy", periodSales: "Ventas del período", totalSales: "Ventas totales", ordersToday: "Ventas hoy", orders: "Pedidos", pending: "por cobrar",
   avgTicket: "Ticket prom.", receivable: "Por cobrar",
-  searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPartial: "Parcial", tabPaid: "Pagados",
+  searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Sin pago", tabPartial: "Parcial", tabPaid: "Pagados",
   period: "Período", presetToday: "Hoy", presetYesterday: "Ayer", preset7Days: "7 días", presetMonth: "Este mes", presetAll: "Todos",
-  from: "Desde", to: "Hasta", empty: "No se encontraron ventas", generalClient: "Cliente general",
-  owed: "Debe", items: "artículos", detailTitle: "Detalle de la Venta", collectBtn: "Cobrar Pedido",
+  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Cliente general",
+  owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
 })
@@ -320,20 +302,69 @@ const orderPage = ref(1);
 const orderHasMore = ref(true);
 const isLoading = ref(true);
 const isLoadingMore = ref(false);
+const loadError = ref(false);
+let ordersRequestId = 0;
 const todayStats = ref({ sales: 0, count: 0, pending: 0, receivable: 0 });
+const statusCounts = ref({ ALL: 0, UNPAID: 0, PARTIAL: 0, PAID: 0 });
 
 const searchQuery = ref("");
 const statusFilter = ref("ALL");
 const selectedOrder = ref(null);
 
+const statusOptions = computed(() => [
+  { key: "ALL", label: labels.tabAll, tone: "default", count: statusCounts.value.ALL || 0 },
+  { key: "UNPAID", label: labels.tabUnpaid, tone: "danger", count: statusCounts.value.UNPAID || 0 },
+  { key: "PARTIAL", label: labels.tabPartial, tone: "warning", count: statusCounts.value.PARTIAL || 0 },
+  { key: "PAID", label: labels.tabPaid, tone: "default", count: statusCounts.value.PAID || 0 },
+]);
+const paymentTone = (order) => {
+  const status = order.payment_status || order.paymentStatus;
+  if (status === "PAID") return "success";
+  if (status === "UNPAID") return "danger";
+  if (status === "PARTIAL") return "warning";
+  return "neutral";
+};
+
 const receiptRef = ref(null);
-const company = ref({ name: "NOVA POS", rif: "", address: "", phone: "", email: "" });
+const company = ref({ name: "", rif: "", address: "", phone: "", email: "" });
 const companyLine = computed(() => [company.value.rif ? `RIF: ${company.value.rif}` : "", company.value.address].filter(Boolean).join(" · "));
 const contactLine = computed(() => [company.value.phone, company.value.email].filter(Boolean).join(" · "));
 const refundedAmount = (order) =>
   Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
+const isFullRefund = (order) =>
+  order?.status === "REFUNDED" || order?.refund_status === "FULL";
+const hasPartialRefund = (order) =>
+  !isFullRefund(order) &&
+  (order?.refund_status === "PARTIAL" || refundedAmount(order) > 0);
 const netOrderTotal = (order) =>
   Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - refundedAmount(order));
+const orderPendingBalance = (order) => {
+  if (!order || isFullRefund(order)) return 0;
+  return Math.max(
+    0,
+    Number(order.totalUsd || order.total_usd || 0) -
+      Number(order.paid_amount_usd || order.paidAmountUsd || 0) -
+      refundedAmount(order),
+  );
+};
+const orderUnpaid = (order) => {
+  if (isFullRefund(order)) return 0;
+  const explicit = order?.unpaid_usd ?? order?.unpaidUsd;
+  if (explicit !== undefined && explicit !== null) return Math.max(0, Number(explicit));
+  const status = order?.payment_status || order?.paymentStatus;
+  if (status === "PAID") return 0;
+  return orderPendingBalance(order);
+};
+
+const formatCardTime = (value) => {
+  const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (!match) return value || "";
+  const lang = currentLang.value;
+  if (lang === "zh") return `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}`;
+  if (lang === "en") return `${match[2]}/${match[3]}/${match[1]} ${match[4]}:${match[5]}`;
+  return `${match[3]}/${match[2]} ${match[4]}:${match[5]}`;
+};
+const compactMoney = (value) => formatCompactMoney(value);
 
 const totalBs = computed(() => {
   const o = selectedOrder.value;
@@ -348,25 +379,37 @@ const isDownloading = ref(false);
 const isDownloadingPdf = ref(false);
 
 const translatePaymentStatus = (status) => {
-  if (status === 'PAID') return 'PAGADO';
-  if (status === 'PARTIAL') return 'ABONADO';
-  if (status === 'UNPAID') return 'PENDIENTE';
-  return status || 'PENDIENTE';
+  // 读取 currentLang 让模板跟随语言切换重新渲染
+  void currentLang.value;
+  if (status === "PAID") return localize("PAGADO");
+  if (status === "PARTIAL") return localize("ABONADO");
+  if (status === "UNPAID") return localize("PENDIENTE");
+  return status || localize("PENDIENTE");
 };
+
+const normalizeWhatsApp = (phone) => {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.startsWith("58") ? digits : `58${digits.replace(/^0/, "")}`;
+};
+
+const telHref = (phone) => `tel:${String(phone || "").replace(/[^\d+]/g, "")}`;
+
+const localeMap = { es: "es-VE", zh: "zh-CN", en: "en-US" };
+
 
 // ====== 分页加载 ======
 const presetRange = (key) => {
   const today = veDateKey();
   if (key === "today") return { start: today, end: today };
-  if (key === "yesterday") {
-    const yesterday = veAddDays(today, -1);
-    return { start: yesterday, end: yesterday };
-  }
-  if (key === "7d") {
-    return { start: veAddDays(today, -6), end: today };
-  }
-  if (key === "month") {
-    return { start: veMonthStart(today), end: today };
+  if (key === "7d") return { start: veAddDays(today, -6), end: today };
+  if (key === "month") return { start: veMonthStart(today), end: today };
+  if (key === "previous") {
+    const [year, month] = today.split("-").map(Number);
+    return {
+      start: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10),
+      end: new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10),
+    };
   }
   return { start: "", end: "" };
 };
@@ -374,39 +417,35 @@ const initialRange = presetRange("7d");
 const historyStart = ref(initialRange.start);
 const historyEnd = ref(initialRange.end);
 const activePreset = ref("7d");
-const showDateRange = ref(false);
-const datePresets = computed(() => [
-  { key: "today", label: labels.presetToday },
-  { key: "yesterday", label: labels.presetYesterday },
-  { key: "7d", label: labels.preset7Days },
-  { key: "month", label: labels.presetMonth },
-  { key: "all", label: labels.presetAll },
-]);
-const averageTicket = computed(() => {
-  const count = Number(todayStats.value.count || 0);
-  return count > 0 ? Number(todayStats.value.sales || 0) / count : 0;
+const bannerSalesLabel = computed(() => {
+  if (activePreset.value === "today") return labels.todaySales;
+  return labels.periodSales;
 });
-const applyDatePreset = (key) => {
-  const range = presetRange(key);
-  historyStart.value = range.start;
-  historyEnd.value = range.end;
-  activePreset.value = key;
-  showDateRange.value = false;
-  fetchOrders(true);
-};
-const onCustomDateChange = () => {
-  activePreset.value = "custom";
+const hasActiveFilters = computed(
+  () =>
+    statusFilter.value !== "ALL" ||
+    Boolean(searchQuery.value.trim()) ||
+    activePreset.value !== "7d",
+);
+const onPeriodChange = ({ preset, start, end }) => {
+  activePreset.value = preset;
+  historyStart.value = start;
+  historyEnd.value = end;
   fetchOrders(true);
 };
 
 const fetchOrders = async (reset = false, silent = false) => {
+  let requestId = ordersRequestId;
   if (reset) {
+    requestId = ++ordersRequestId;
     orderPage.value = 1;
     orderHasMore.value = true;
+    loadError.value = false;
+    isLoadingMore.value = false;
     orders.value = [];
     if (!silent) isLoading.value = true;
   } else {
-    if (!orderHasMore.value || isLoadingMore.value) return;
+    if (!orderHasMore.value || isLoadingMore.value || isLoading.value) return;
     isLoadingMore.value = true;
   }
   try {
@@ -416,22 +455,34 @@ const fetchOrders = async (reset = false, silent = false) => {
     if (historyStart.value) params.set("start_date", historyStart.value);
     if (historyEnd.value) params.set("end_date", historyEnd.value);
 
-
-    const res = await apiFetch(`/api/pos/orders/paginated?${params.toString()}`);
-    if (res.ok) {
-      const data = await res.json();
-      orders.value = reset ? data.items : [...orders.value, ...data.items];
-      todayStats.value = data.today_stats;
-      if (orders.value.length >= data.total) {
-        orderHasMore.value = false;
-      } else {
-        orderHasMore.value = true;
-        orderPage.value++;
-      }
+    const res = await apiFetch(`/api/pos/orders/paginated?${params.toString()}`, { silent: true });
+    if (!res.ok) throw new Error("orders_load_failed");
+    const data = await res.json();
+    if (requestId !== ordersRequestId) return;
+    const items = Array.isArray(data.items) ? data.items : [];
+    orders.value = reset ? items : [...orders.value, ...items];
+    todayStats.value = data.today_stats || todayStats.value;
+    statusCounts.value = data.status_counts || statusCounts.value;
+    if (orders.value.length >= Number(data.total || 0)) {
+      orderHasMore.value = false;
+    } else {
+      orderHasMore.value = true;
+      orderPage.value++;
+    }
+    loadError.value = false;
+  } catch (error) {
+    if (requestId !== ordersRequestId) return;
+    console.error(error);
+    if (reset) {
+      loadError.value = true;
+    } else {
+      showToast(localize("No se pudieron cargar los datos."), "error");
     }
   } finally {
-    isLoading.value = false;
-    isLoadingMore.value = false;
+    if (requestId === ordersRequestId) {
+      isLoading.value = false;
+      isLoadingMore.value = false;
+    }
   }
 };
 
@@ -450,18 +501,33 @@ watch(statusFilter, () => fetchOrders(true));
 const openDetail = (order) => { selectedOrder.value = order; };
 
 const downloadReceipt = async () => {
-  if (!receiptRef.value || isDownloading.value) return;
+  if (!receiptRef.value || !selectedOrder.value || isDownloading.value) return;
   isDownloading.value = true;
   try {
-    await new Promise(r => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 100));
     const dataUrl = await toPng(receiptRef.value, { pixelRatio: 2, backgroundColor: "#ffffff" });
+    const filename = `Pedido_${selectedOrder.value.orderId}.png`;
+    const blob = await (await fetch(dataUrl)).blob();
+    const file = new File([blob], filename, { type: "image/png" });
+
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+
+    const href = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.download = `Pedido_${selectedOrder.value.orderId}.png`;
-    link.href = dataUrl;
+    link.download = filename;
+    link.href = href;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
   } catch (e) {
-    console.error("生成图片失败", e);
-    alert(t.common_extra.imageError);
+    if (e?.name !== "AbortError") {
+      console.error("生成图片失败", e);
+      showToast(localize("No se pudo generar"), "error");
+    }
   } finally {
     isDownloading.value = false;
   }
@@ -469,10 +535,15 @@ const downloadReceipt = async () => {
 
 const downloadOrderPdf = async () => {
   const order = selectedOrder.value;
-  if (!order?.dbId || isDownloadingPdf.value) return;
+  if (!order || isDownloadingPdf.value) return;
+  if (!order.dbId) {
+    showToast(localize("No se pudo generar el PDF."), "error");
+    return;
+  }
   isDownloadingPdf.value = true;
   try {
-    const res = await apiFetch(`/api/quotations/download/${order.dbId}?source=order`);
+    void currentLang.value;
+    const res = await apiFetch(`/api/quotations/download/${order.dbId}?source=order&lang=${encodeURIComponent(currentLang.value || "es")}`);
     if (!res.ok) throw new Error(await readApiError(res));
     const blob = await res.blob();
     const filename = `Pedido_${order.orderId || order.dbId}.pdf`;
@@ -501,105 +572,31 @@ const downloadOrderPdf = async () => {
 };
 
 
-// ====== 滚动锁定与拖拽关闭逻辑 ======
-const dragOffset = ref(0);
-const isDragging = ref(false);
-let dragStartY = 0;
-
-// 监听弹窗打开/关闭，锁死底层滚动
-watch(selectedOrder, (newVal) => {
-  if (newVal) {
-    document.body.style.overflow = 'hidden';
-    dragOffset.value = 0;
-  } else {
-    document.body.style.overflow = '';
-  }
-});
-
-const onDragStart = (e) => {
-  dragStartY = e.touches[0].clientY;
-  isDragging.value = true;
-  dragOffset.value = 0;
-};
-
-const onDragMove = (e) => {
-  if (!isDragging.value) return;
-  const currentY = e.touches[0].clientY;
-  const diff = currentY - dragStartY;
-  
-  // 只允许向下拖，不让往上拖
-  if (diff > 0) {
-    e.preventDefault(); // 阻止浏览器默认的橡皮筋
-    dragOffset.value = Math.pow(diff, 1.1); // 加点阻尼感
-  }
-};
-
-const onDragEnd = () => {
-  if (!isDragging.value) return;
-  isDragging.value = false;
-  
-  // 如果拖拽超过 100px，触发关闭
-  if (dragOffset.value > 100) {
-    selectedOrder.value = null;
-  } else {
-    dragOffset.value = 0; // 弹回
-  }
-};
-
 // ====== initialOrderId ======
+const isViewActive = ref(true);
+let initialOrderRequestId = 0;
+
 watch(() => props.initialOrderId, async (newId) => {
-  if (!newId) return;
+  const requestId = ++initialOrderRequestId;
+  if (!newId || !isViewActive.value) return;
   try {
-    const res = await apiFetch(`/api/pos/orders/paginated?q=${encodeURIComponent(newId)}&page=1&page_size=20`);
-    if (res.ok) {
-      const data = await res.json();
-      const target = data.items.find(o => o.orderId === newId);
-      if (target) openDetail(target);
-      else showToast(localize("Pedido no encontrado"), "error");
-    }
+    const res = await apiFetch(`/api/pos/orders/paginated?q=${encodeURIComponent(newId)}&page=1&page_size=20`, { silent: true });
+    if (!res.ok) throw new Error("order_lookup_failed");
+    const data = await res.json();
+    if (requestId !== initialOrderRequestId || !isViewActive.value) return;
+    const target = (Array.isArray(data.items) ? data.items : []).find((o) => o.orderId === newId);
+    if (target) openDetail(target);
+    else showToast(localize("Pedido no encontrado"), "error");
   } catch (e) {
+    if (requestId !== initialOrderRequestId || !isViewActive.value) return;
     console.error(e);
+    showToast(localize("No se pudieron cargar los datos."), "error");
   }
 }, { immediate: true });
 
 // ====== IntersectionObserver ======
 const ordersSentinel = ref(null);
 let ordersObserver = null;
-
-
-// ====== 全局左滑手势 ======
-const swipeX = ref(0);
-const isSwiping = ref(false);
-let touchStartX = 0, touchStartY = 0;
-
-const onGlobalTouchStart = (e) => {
-  if (selectedOrder.value) {
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
-    isSwiping.value = true;
-  }
-};
-const onGlobalTouchMove = (e) => {
-  if (!isSwiping.value) return;
-  const currentX = e.touches[0].clientX;
-  const currentY = e.touches[0].clientY;
-  const deltaX = currentX - touchStartX;
-  const deltaY = currentY - touchStartY;
-  
-  if (deltaX > 0 && Math.abs(deltaX) > Math.abs(deltaY) && touchStartX < 50) {
-    swipeX.value = Math.pow(deltaX, 1.05);
-  }
-};
-const onGlobalTouchEnd = () => {
-  if (!isSwiping.value) return;
-  isSwiping.value = false;
-  if (swipeX.value > 100) {
-    selectedOrder.value = null;
-    swipeX.value = 0;
-  } else {
-    swipeX.value = 0;
-  }
-};
 
 onMounted(() => {
   fetchOrders(true);
@@ -608,7 +605,7 @@ onMounted(() => {
     .then((data) => {
       if (!data) return;
       company.value = {
-        name: data.company_name || "NOVA POS",
+        name: data.company_name || "",
         rif: data.rif || "",
         address: data.address || "",
         phone: data.phone || "",
@@ -616,10 +613,7 @@ onMounted(() => {
       };
     })
     .catch(() => {});
-  window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
-  window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
-  window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
-  
+
   ordersObserver = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && orderHasMore.value && !isLoading.value && !isLoadingMore.value) {
       fetchOrders(false);
@@ -632,11 +626,18 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener('touchstart', onGlobalTouchStart);
-  window.removeEventListener('touchmove', onGlobalTouchMove);
-  window.removeEventListener('touchend', onGlobalTouchEnd);
   if (ordersObserver) ordersObserver.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
+});
+
+onActivated(() => {
+  isViewActive.value = true;
+});
+
+onDeactivated(() => {
+  isViewActive.value = false;
+  initialOrderRequestId += 1;
+  selectedOrder.value = null;
 });
 
 
@@ -646,11 +647,3 @@ watch(ordersSentinel, (el) => {
   if (el) ordersObserver.observe(el);
 });
 </script>
-
-<style scoped>
-.slide-up-enter-active, .slide-up-leave-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
-.slide-up-enter-from, .slide-up-leave-to { opacity: 0; transform: translateY(100%); }
-.slide-down-enter-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
-.slide-down-leave-active { transition: all 0.2s ease-in; }
-.slide-down-enter-from, .slide-down-leave-to { opacity: 0; transform: translate(-50%, -30px); }
-</style>

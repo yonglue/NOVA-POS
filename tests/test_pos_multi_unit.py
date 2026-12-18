@@ -44,7 +44,7 @@ def engine(tmp_path):
         "products", "units", "client", "orders", "order_items",
         "inventorytransaction", "auditlog", "fmcg_product_unit",
         "cashregistersession", "cash_movements", "system_settings",
-        "order_refund_records", "order_refund_lines",
+        "order_refund_records", "order_refund_lines", "order_number_counter",
     )
     tables = [
         t for name, t in SQLModel.metadata.tables.items()

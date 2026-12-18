@@ -37,6 +37,17 @@ def test_low_stock_export_warehouse_without_cost(client: TestClient, session: Se
             is_active=True,
         )
     )
+    session.add(
+        Product(
+            oem="OUT-1",
+            name="Producto agotado",
+            stock=0,
+            min_stock=8,
+            cost_price=4,
+            price=8,
+            is_active=True,
+        )
+    )
     session.commit()
 
     _act_as(Actor(username="warehouse", role="warehouse", permissions=["parts:view"]))
@@ -46,6 +57,7 @@ def test_low_stock_export_warehouse_without_cost(client: TestClient, session: Se
     body = response.content.decode("utf-8-sig")
     assert "LOW-1" in body
     assert "OK-1" not in body
+    assert "OUT-1" not in body
     assert "建议补货量" in body
     assert "预估采购成本" not in body
 

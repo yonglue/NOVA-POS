@@ -228,3 +228,28 @@ def test_unknown_export_format_is_rejected(session: Session):
     with pytest.raises(TaxBookExportError) as exc:
         export_tax_book(session, run, fmt="xlsx")
     assert exc.value.code == "FORMAT_NOT_SUPPORTED"
+
+
+def test_locked_export_is_not_marked_as_draft(session: Session):
+    run = _sales_run(
+        session, period_start=date(2026, 6, 1), period_end=date(2026, 6, 30)
+    )
+    run.status = "LOCKED"
+    session.add(run)
+    session.commit()
+    session.refresh(run)
+
+    pdf = export_tax_book(session, run, fmt="pdf")
+    assert pdf.filename.endswith("_v1.pdf")
+    assert "BORRADOR" not in pdf.filename
+
+    txt = export_tax_book(session, run, fmt="txt")
+    text = txt.content.decode("utf-8")
+    assert "CERRADO" in text
+    assert "BORRADOR" not in text
+
+    xml = export_tax_book(session, run, fmt="xml")
+    root = ET.fromstring(xml.content)
+    assert root.attrib["estado"] == "CERRADO"
+    aviso = root.findtext("Aviso") or ""
+    assert "BORRADOR" not in aviso

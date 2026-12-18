@@ -6,12 +6,17 @@
 - /api/system/lan-info        主机内网 IP（界面上显示，供客户在路由器绑固定 IP）
 - /api/system/client-shortcut 生成"本店桌面图标"脚本，客户端双击即装出 Edge 应用模式快捷方式
 """
+import os
 import socket
+import tempfile
 
-from fastapi import APIRouter, Request
-from fastapi.responses import Response
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import FileResponse, Response
+from sqlmodel import Session
 
 from app import __version__
+from app.database import get_session
+from app.deps import Actor, RequirePermission
 
 router = APIRouter()
 
@@ -65,6 +70,77 @@ def get_lan_info(request: Request):
         "url": _public_base_url(request),
         "version": __version__,
     }
+
+
+@router.get("/api/system/print-test-a4")
+def print_test_a4(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """生成一张样例 A4，用来验证 A4 队列（和订单走同一个渲染器）。
+
+    热敏测试票只覆盖 80mm；这张纸能一次看出纸型、页底安全区、PAGOS 位置、
+    单位列和合计色带是否正常，避免装完机才发现 A4 打不全。
+    """
+    from app.services.config_service import read_system_settings
+    from app.services.doc_pdf import build_a4_document, company_from_settings, money
+
+    settings = read_system_settings(session)
+    company = company_from_settings(settings)
+    rate = 939.56
+    items = [
+        ["10000", "Producto de prueba A", money(10), "1 Caja", money(10)],
+        ["20001", "Producto de prueba B", money(5), "2 Unidad", money(10)],
+    ]
+    totals = [
+        ("Subtotal USD", money(17.24), False),
+        ("Subtotal Bs", money(17.24 * rate, "Bs."), False),
+        ("IVA USD", money(2.76), False),
+        ("IVA Bs", money(2.76 * rate, "Bs."), False),
+        ("Tasa BCV", f"{rate:,.2f} Bs/$", False),
+    ]
+    path = os.path.join(tempfile.gettempdir(), "nova_print_test_a4.pdf")
+    build_a4_document(
+        pdf_path=path,
+        title="PRUEBA DE IMPRESIÓN A4",
+        doc_no="Nro: TEST-A4-001",
+        meta_lines=["Fecha: prueba de configuración"],
+        company=company,
+        left_title="EMPRESA",
+        left_lines=[
+            f"RIF: {company['rif'] or '-'}",
+            f"Dirección: {company['address'] or '-'}",
+            f"Teléfono: {company['phone'] or '-'}",
+            "Vendedor: Agente",
+        ],
+        right_title="CLIENTE",
+        right_lines=[
+            "Código: 00000",
+            "Nombre: Cliente de prueba",
+            "RIF: V-00000000",
+            "Dirección: -",
+            "Teléfono: -",
+        ],
+        columns=(
+            ("Código", 0.12, "left"),
+            ("Descripción", 0.40, "left"),
+            ("P. Unit.", 0.14, "right"),
+            ("Cant.", 0.19, "center"),
+            ("Total", 0.15, "right"),
+        ),
+        rows=items,
+        totals=totals,
+        currency_totals=(
+            ("TOTAL USD:", money(20)),
+            ("TOTAL BS:", money(20 * rate, "Bs.")),
+        ),
+        footer_note="Si lee esta línea completa, el área imprimible de A4 está bien.",
+        show_page_numbers=True,
+        pin_currency_totals=True,
+        pinned_payments=[("Punto de Venta", money(20 * rate, "Bs."))],
+        rows_per_page=12,
+    )
+    return FileResponse(path, media_type="application/pdf", filename="prueba_a4.pdf")
 
 
 _CLIENT_SHORTCUT_BAT = r"""@echo off

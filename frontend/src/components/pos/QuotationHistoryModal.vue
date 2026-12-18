@@ -64,8 +64,8 @@
           <span class="text-sm font-bold">
             {{
               searchQuery || startDate || endDate
-                ? "No hay cotizaciones con esos datos"
-                : "Aún no hay cotizaciones"
+                ? $tv("No hay cotizaciones con esos datos")
+                : $tv("Aún no hay cotizaciones")
             }}
           </span>
           <span class="text-[11px] text-muted">
@@ -137,12 +137,23 @@
 
             <div class="flex items-center gap-2">
               <AppButton
+                variant="ghost"
+                size="sm"
+                :icon="Eye"
+                :tooltip="$tv('Ver A4')"
+                :disabled="loading"
+                data-testid="pos-quotation-preview-btn"
+                @click.stop="$emit('preview', q)"
+              >
+                {{ $tv("Ver") }}
+              </AppButton>
+              <AppButton
                 variant="secondary"
                 size="sm"
                 :icon="FileText"
-                :tooltip="$tv('Ver e imprimir A4')"
+                :tooltip="$tv('Imprimir A4')"
                 :disabled="loading"
-                data-testid="pos-quotation-preview-btn"
+                data-testid="pos-quotation-print-btn"
                 @click.stop="$emit('print', q)"
               >
                 A4
@@ -173,6 +184,7 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import {
+  Eye,
   FileText,
   RefreshCw,
   Search,
@@ -182,7 +194,7 @@ import BaseModal from "../ui/BaseModal.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { localize } from "../../composables/useI18n";
 import { localeDateTime } from "../../utils/date";
-import { formatMoney } from "../../utils/money";
+import { formatMoney, formatBsAmount } from "../../utils/money";
 import BaseDateRange from "../ui/BaseDateRange.vue";
 import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
@@ -190,7 +202,7 @@ const props = defineProps({
   visible: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["close", "print"]);
+const emit = defineEmits(["close", "print", "preview"]);
 
 const quotations = ref([]);
 const loading = ref(false);

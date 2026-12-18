@@ -3,6 +3,7 @@
 <template>
   <BaseModal
     :visible="visible"
+    :z-index="300"
     :title="$tv('Cobro de Deuda')"
     size="xl"
     body-class="p-4 sm:p-5"

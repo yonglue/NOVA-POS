@@ -306,6 +306,10 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 
     from app.services.quotation_pdf import FONT_FAMILY
+    from app.services.pdf_theme import (
+        HEAD_BG, INK, INK_SOFT, LINE, LINE_SOFT, MUTED, ZEBRA,
+        GRID_WIDTH, HEAD_UNDERLINE_WIDTH,
+    )
 
     title = TITLE[entity][lang]
     kinds = _kinds(entity)
@@ -320,22 +324,22 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
     head_size = font_size + 0.4
     style_head = ParagraphStyle(
         "ExportHead", fontName=f"{FONT_FAMILY}-Bold", fontSize=head_size,
-        leading=head_size + 1.6, textColor=colors.white, alignment=1,
+        leading=head_size + 1.6, textColor=INK, alignment=1,
     )
     style_cell = ParagraphStyle(
         "ExportCell", fontName=FONT_FAMILY, fontSize=font_size,
-        leading=font_size + 1.6, textColor=colors.HexColor("#1F2937"), wordWrap="CJK",
+        leading=font_size + 1.6, textColor=INK_SOFT, wordWrap="CJK",
     )
     style_cell_right = ParagraphStyle(
         "ExportCellR", parent=style_cell, alignment=2,
     )
     style_title = ParagraphStyle(
         "ExportTitle", fontName=f"{FONT_FAMILY}-Bold", fontSize=14,
-        leading=18, textColor=colors.HexColor("#0F172A"),
+        leading=18, textColor=INK,
     )
     style_meta = ParagraphStyle(
         "ExportMeta", fontName=FONT_FAMILY, fontSize=7,
-        leading=10, textColor=colors.HexColor("#64748B"),
+        leading=10, textColor=MUTED,
     )
 
     raw_widths = [c[5] for c in SPEC[entity]]
@@ -354,9 +358,10 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
 
     table = Table(data, colWidths=col_widths, repeatRows=1)
     table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#CBD5E1")),
+        ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
+        ("LINEBELOW", (0, 0), (-1, 0), HEAD_UNDERLINE_WIDTH, INK_SOFT),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
+        ("GRID", (0, 0), (-1, -1), GRID_WIDTH, LINE),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 2.5),
         ("RIGHTPADDING", (0, 0), (-1, -1), 2.5),
@@ -367,7 +372,7 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=pagesize, leftMargin=margin, rightMargin=margin,
-        topMargin=11 * mm, bottomMargin=12 * mm, title=title,
+        topMargin=11 * mm, bottomMargin=20 * mm, title=title,
     )
     story = [
         Paragraph(xml_escape(title), style_title),
@@ -394,11 +399,11 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
     def _footer(canvas: pdf_canvas.Canvas, _doc):
         canvas.saveState()
         canvas.setFont(FONT_FAMILY, 7)
-        canvas.setFillColor(colors.HexColor("#94A3B8"))
+        canvas.setFillColor(MUTED)
         # 页脚只放客户自己的店铺名，不印产品名；没填就留空。
         if company_name:
-            canvas.drawString(margin, 7 * mm, company_name)
-        canvas.drawRightString(page_w - margin, 7 * mm, str(canvas.getPageNumber()))
+            canvas.drawString(margin, 13 * mm, company_name)
+        canvas.drawRightString(page_w - margin, 13 * mm, str(canvas.getPageNumber()))
         canvas.restoreState()
 
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)

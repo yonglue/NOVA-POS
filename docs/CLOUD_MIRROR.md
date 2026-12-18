@@ -1,8 +1,8 @@
 # 云端只读镜像方案
 
-最后核对：2026-12-11
+最后核对：2026-12-17
 
-> **状态：第一版核心代码已实现，待部署验证。** `DEPLOY_MODE`、`GET /api/capabilities`、独立认证/审计库、同步与原子切库脚本已进入仓库；历史账号搬迁、会话强踢、Caracas 日界、告警和真实 PostgreSQL 恢复演练尚未完成。部署步骤以 `deploy/cloud/README.md` 为准。
+> **状态：第一版核心代码已实现，待部署验证。** `DEPLOY_MODE`、`GET /api/capabilities`、独立认证/审计库、同步与原子切库脚本已进入仓库；历史账号搬迁、会话强踢、Caracas 日界、告警和真实 PostgreSQL 恢复演练尚未完成。部署步骤以 `deploy/cloud/README.md` 为准，上线逐项核对用 `docs/CLOUD_DEPLOY_CHECKLIST.md`。
 
 ## 1. 结论
 
@@ -38,11 +38,23 @@
 - `data_as_of` 取本地 dump 开始时间，不取云端恢复完成时间。
 - `uploads/` 不属于 `pg_dump`，需要单独做单向文件同步；否则云端商品图/单据图会 404。
 
+## 4.1 手机回款（老板专属写入口）
+
+云端镜像整体只读，但老板在手机上录回款是一条单独的受控写路径：
+
+1. 手机 `POST /api/mobile/payments` → 云端独立 SQLite `mobile_payments.db`，状态 `PENDING`；不写镜像业务库。
+2. 门店 `mobile_sync.ps1` 用 `TK_MOBILE_SYNC_TOKEN` 拉取 `GET /api/mobile/payments/pending`。
+3. 门店 `POST /api/mobile/payments/apply` 按 `request_id` 幂等写入正式 `clientpaymentrecord`：FIFO 冲最早到期单，或按手机选的单冲；`shift_id=None`，不生成 `CashMovement`。
+4. 成功后 `POST /api/mobile/payments/{request_id}/ack` 把云端状态改为 `APPLIED` 并回传 `MOV-xxxxxx`；业务拒绝则 `reject`，避免无限重试。
+5. 手机端只允许老板账号（`admin/super_admin` 或 `TK_MOBILE_PAYMENT_USERS` 指定用户名）；其他账号仍只读。
+6. 手机不支持超额回款/找零：金额超过当前欠款直接 400。门店入账时会再次校验，防止云端快照过期。
+
 ## 5. 只读隔离三层
 
 1. **数据库**：云端 API 使用独立账号 `tos_ro`，只给 `CONNECT`、`USAGE`、`SELECT`。
 2. **API**：`DEPLOY_MODE=mirror` 时只注册读路由；写路由不注册。
    - 额外只允许 `POST /api/auth/login` 与 `PUT /api/auth/password`，它们只写独立 auth 库。
+   - 手机回款是唯一例外：`POST /api/mobile/payments` 只写独立 SQLite 收件箱，不写镜像业务库；`ack/reject` 也只改收件箱状态。门店端的 `/api/mobile/payments/apply` 不在云端注册。
    - 不能简单按 `GET` 全部放开：`GET /api/payroll/profiles`、工资条/银行 TXT、各类导出等 GET 会写库，必须排除。
 3. **UI**：前端读取 `GET /api/capabilities`，只读时显示顶部横幅、隐藏写入口与设置页签，并拦截写页面切换。
 
@@ -97,6 +109,8 @@ mirror 不连本地业务库，连云端只读镜像库；认证与审计连独�
 3. 移动端首屏补“欠款 Top”和“库存预警”；现有首页已有今日汇总和最近订单。
 4. 第一版全部禁用导出（`can_export=false`）；后续再按老板账号单独开。
 5. 发布时更新 Service Worker 缓存版本，避免旧前端壳长期缓存。
+6. 手机回款：客户详情出现“Registrar cobro”，仅老板账号可见；现金归老板本人，`shift_id=None`，不进钱箱与 cierre；云端先显示 PENDING，门店同步后变 APPLIED。
+7. `Mi Perfil` 增加“Mis cobros en efectivo”，USD/Bs 分开统计老板本人收的现金。
 
 电脑端只读页面复用现有页面，但必须隐藏 POS、Caja、采购、工资、商品编辑、客户编辑、打印、开钱箱等写入口。
 

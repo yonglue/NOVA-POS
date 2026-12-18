@@ -16,7 +16,7 @@
     <!-- ==================== EMPRESA ==================== -->
     <div
       v-if="activeTab === 'empresa'"
-      class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
+      class="grid grid-cols-1 items-start gap-4"
     >
       <div class="min-w-0 bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
@@ -25,7 +25,6 @@
           </div>
           <div>
             <h3 class="font-bold text-primary text-base">{{ tExt.settingsTitle }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ tExt.settingsSub }}</p>
           </div>
         </div>
 
@@ -42,8 +41,7 @@
                 <Building2 v-else :size="28" class="text-muted" />
               </div>
               <div class="min-w-0 flex-1">
-                <p class="text-xs font-semibold text-primary">{{ $tv("Se muestra en la pantalla de venta cuando el carrito está vacío.") }}</p>
-                <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ $tv("PNG, JPG o WebP · máximo 2 MB · se recomienda fondo transparente.") }}</p>
+                <p class="text-[11px] leading-relaxed text-muted">{{ $tv("Recomendado: 400 × 200 px (2:1) · PNG/WebP con fondo transparente · máximo 2 MB") }}</p>
                 <div class="mt-3 flex flex-wrap gap-2">
                   <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="uploadLogo" />
                   <AppButton variant="secondary" size="sm" :loading="isUploadingLogo" @click="logoInput?.click()">
@@ -71,7 +69,6 @@
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ $tv("Correo de la empresa") }}</label>
             <input v-model="settings.email" type="email" placeholder="ventas@empresa.com" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
-            <p class="mt-1 text-[11px] text-muted">{{ $tv("Se usa como correo de contacto en documentos y respaldos.") }}</p>
           </div>
           <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelAddress }}</label>
@@ -82,7 +79,6 @@
         <div class="border-t border-line pt-5 space-y-4">
           <div>
             <h4 class="text-sm font-black text-primary">{{ $tv("Seguridad operativa") }}</h4>
-            <p class="mt-1 text-xs text-muted">{{ $tv("Estos límites controlan las alertas de precio al recibir compras.") }}</p>
           </div>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
@@ -94,9 +90,6 @@
               <input v-model.number="settings.purchase_price_admin_pct" type="number" min="0" step="1" placeholder="25" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
             </div>
           </div>
-          <p class="text-[11px] leading-relaxed text-muted">
-            {{ $tv("Superar el primer límite solo avisa; superar el segundo pide contraseña de administrador.") }}
-          </p>
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
@@ -105,28 +98,6 @@
           </AppButton>
         </div>
       </div>
-
-      <aside class="min-w-0 space-y-4">
-        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <h3 class="text-base font-bold text-primary">{{ $tv("Guía rápida") }}</h3>
-          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Complete la razón social y el RIF tal como aparecen en el registro fiscal.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Ajuste las alertas de precio de compra; las devoluciones siempre piden autorización admin.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Guarde los cambios para aplicarlos en las próximas facturas y tickets.") }}</span></li>
-          </ol>
-        </div>
-        <div class="rounded-xl border border-line bg-surface p-5 text-xs leading-relaxed text-muted shadow-sm">
-          <p class="font-bold text-primary">{{ $tv("Dónde se usa") }}</p>
-          <ul class="mt-2 space-y-2">
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La razón social y el RIF salen en la factura fiscal.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("El correo de la empresa se usa como contacto en documentos y respaldos.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Las alertas de precio se validan al recibir mercancía.") }}</span></li>
-          </ul>
-        </div>
-        <div class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs leading-relaxed text-warning">
-          {{ $tv("Cambiar estos datos no altera las facturas ya emitidas; solo aplica a documentos nuevos.") }}
-        </div>
-      </aside>
     </div>
 
     <!-- ==================== USUARIOS ==================== -->
@@ -1040,8 +1011,14 @@
               <p class="text-xs text-muted mt-1">{{ $tv("Envía un ticket de prueba a la impresora") }}</p>
             </div>
             <AppButton variant="primary" size="md" block :loading="isTestingPrint" @click="testPrint">
-              {{ isTestingPrint ? $tv('Imprimiendo...') : $tv('Test de Impresión') }}
+              {{ isTestingPrint ? $tv('Imprimiendo...') : $tv('Test de Impresión (80mm)') }}
             </AppButton>
+            <AppButton variant="secondary" size="md" block :loading="isTestingA4" @click="testPrintA4">
+              {{ isTestingA4 ? $tv('Imprimiendo...') : $tv('Test de Impresión A4') }}
+            </AppButton>
+            <p class="text-[11px] leading-relaxed text-muted">
+              {{ $tv("El test A4 usa la misma plantilla que las facturas: revise que el pie y los totales salgan completos.") }}
+            </p>
           </div>
         </div>
 
@@ -1104,23 +1081,79 @@
           </div>
         </div>
 
-        <div class="grid gap-4 md:grid-cols-2">
+        <div class="grid items-start gap-4 md:grid-cols-2">
           <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Contraseña Actual") }}</label>
-            <input v-model="pwdForm.old_password" type="password" autocomplete="current-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <div class="relative">
+              <input
+                v-model="pwdForm.old_password"
+                :type="showPwd.old ? 'text' : 'password'"
+                autocomplete="current-password"
+                class="w-full bg-surface-raised border border-line rounded-xl px-4 pr-11 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors"
+              />
+              <button
+                type="button"
+                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted hover:text-primary"
+                :aria-label="showPwd.old ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
+                @click="showPwd.old = !showPwd.old"
+              >
+                <EyeOff v-if="showPwd.old" :size="16" />
+                <Eye v-else :size="16" />
+              </button>
+            </div>
           </div>
           <div>
             <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Nueva Contraseña") }}</label>
-            <input v-model="pwdForm.new_password" type="password" autocomplete="new-password" :placeholder="$tv('Mínimo 8 caracteres')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <div class="relative">
+              <input
+                v-model="pwdForm.new_password"
+                :type="showPwd.new ? 'text' : 'password'"
+                autocomplete="new-password"
+                :placeholder="$tv('Mínimo 8 caracteres')"
+                class="w-full bg-surface-raised border border-line rounded-xl px-4 pr-11 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors"
+              />
+              <button
+                type="button"
+                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted hover:text-primary"
+                :aria-label="showPwd.new ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
+                @click="showPwd.new = !showPwd.new"
+              >
+                <EyeOff v-if="showPwd.new" :size="16" />
+                <Eye v-else :size="16" />
+              </button>
+            </div>
+            <p class="mt-1.5 text-[11px] text-muted">{{ $tv("Mínimo 8 caracteres. Debe coincidir con la confirmación.") }}</p>
           </div>
           <div>
             <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar nueva contraseña") }}</label>
-            <input v-model="pwdForm.confirm_password" type="password" autocomplete="new-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <div class="relative">
+              <input
+                v-model="pwdForm.confirm_password"
+                :type="showPwd.confirm ? 'text' : 'password'"
+                autocomplete="new-password"
+                :placeholder="$tv('Repite la nueva contraseña')"
+                class="w-full bg-surface-raised border rounded-xl px-4 pr-11 py-3 text-sm outline-none font-semibold transition-colors"
+                :class="pwdConfirmError ? 'border-danger focus:border-danger' : 'border-line focus:border-accent'"
+                @blur="pwdConfirmTouched = true"
+              />
+              <button
+                type="button"
+                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted hover:text-primary"
+                :aria-label="showPwd.confirm ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
+                @click="showPwd.confirm = !showPwd.confirm"
+              >
+                <EyeOff v-if="showPwd.confirm" :size="16" />
+                <Eye v-else :size="16" />
+              </button>
+            </div>
+            <p class="mt-1.5 min-h-[16px] text-[11px] font-semibold" :class="pwdConfirmError ? 'text-danger' : 'text-muted'">
+              {{ pwdConfirmError || $tv('Debe coincidir con la nueva contraseña.') }}
+            </p>
           </div>
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
-          <AppButton variant="primary" size="md" :loading="isChangingPwd" :icon="Save" @click="changePassword">
+          <AppButton variant="primary" size="md" :loading="isChangingPwd" :disabled="!canChangePassword" :icon="Save" @click="changePassword">
             {{ isChangingPwd ? $tv('Guardando...') : $tv('Guardar Contraseña') }}
           </AppButton>
         </div>
@@ -1318,7 +1351,7 @@ import { ref, onMounted, computed, watch } from "vue";
 import {
   Database, Building2, TrendingUp, ShieldCheck, Eraser, FileSpreadsheet,
   UploadCloud,
-  Eye, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
+  Eye, EyeOff, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown,
   FileText, Network, Copy
 } from "lucide-vue-next";
@@ -1331,7 +1364,8 @@ import { useNotifications } from "../composables/useNotifications";
 import { backupApi } from "../api/backup";
 import { fiscalTerminalsApi } from "../api/fiscalTerminals";
 import { settingsApi, systemApi } from "../api/system";
-import { apiUrl, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
+import { apiUrl, apiFetch, readApiError, formatApiError, clearAuthStorage, getToken, getTerminalId } from "../utils/api";
+import { presentPdf } from "../utils/print/pdf";
 import { apiDownload } from "../utils/download";
 import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
@@ -1368,6 +1402,7 @@ const {
   pdfPrinterName,
   refreshStatus,
   printReceipt,
+  printPdfBlob,
 } = usePrintAgent();
 const printerBadge = computed(() => {
   if (!printAgentConnected.value) return "OFFLINE";
@@ -1481,11 +1516,26 @@ const autoStatus = ref(null);
 const showUploadModal = ref(false);
 const pwdForm = ref({ old_password: "", new_password: "", confirm_password: "" });
 const isChangingPwd = ref(false);
+const showPwd = ref({ old: false, new: false, confirm: false });
+const pwdConfirmTouched = ref(false);
+const pwdConfirmError = computed(() => {
+  if (!pwdConfirmTouched.value || !pwdForm.value.confirm_password) return "";
+  return pwdForm.value.new_password === pwdForm.value.confirm_password
+    ? ""
+    : localize("Las contraseñas no coinciden");
+});
+const canChangePassword = computed(
+  () =>
+    Boolean(pwdForm.value.old_password) &&
+    pwdForm.value.new_password.length >= 8 &&
+    pwdForm.value.new_password === pwdForm.value.confirm_password,
+);
 const sysVersion = ref({ version: "", build_date: "" });
 const lanInfo = ref({ ip: "", port: 8000, url: "" });
 const isCheckingUpdates = ref(false);
 const isCheckingPrinter = ref(false);
 const isTestingPrint = ref(false);
+const isTestingA4 = ref(false);
 
 // Terminal fiscal
 const fiscalPorts = ref([]);
@@ -2100,10 +2150,10 @@ const testPrint = async () => {
   isTestingPrint.value = true;
   try {
     await printReceipt({
-      company_name: "NOVA POS",
-      rif: "J-00000000-0",
+      company_name: "",
+      rif: "",
       address: "Prueba de impresión",
-      phone: "000-0000000",
+      phone: "",
       order_no: "TEST-001",
       date: new Date().toLocaleString("es-VE"),
       client_name: "Consumidor final",
@@ -2124,6 +2174,45 @@ const testPrint = async () => {
   } catch (e) {
     showToast(e?.message || localize("No se pudo imprimir el ticket de prueba"), "error");
   } finally { isTestingPrint.value = false; }
+};
+
+/**
+ * A4 测试：后端用真实订单模板生成样张，前端走和订单相同的代理打印。
+ * 只测 80mm 会漏掉纸型/页底安全区/合计色带这些只有 A4 才暴露的问题。
+ */
+const testPrintA4 = async () => {
+  isTestingA4.value = true;
+  try {
+    const res = await apiFetch("/api/system/print-test-a4");
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    if (!printAgentConnected.value) {
+      showToast(localize("El servicio de impresión no está en ejecución"), "error");
+      return;
+    }
+    if (pdfPrinterName.value && !pdfPrinterReady.value) {
+      showToast(
+        localizeTemplate("La impresora A4 no está disponible: {state}", {
+          state: pdfPrinterState.value || "unknown",
+        }),
+        "error",
+      );
+      return;
+    }
+    if (pdfPrinterReady.value) {
+      await printPdfBlob(blob, "prueba_a4.pdf");
+      showToast(localize("Prueba A4 enviada"), "success");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    presentPdf(url, { filename: "prueba_a4.pdf" });
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    showToast(localize("No hay cola A4 configurada: se abrió la vista previa"), "error");
+  } catch (e) {
+    showToast(e?.message || localize("No se pudo imprimir la prueba A4"), "error");
+  } finally {
+    isTestingA4.value = false;
+  }
 };
 
 // Sistema

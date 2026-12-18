@@ -137,7 +137,4 @@ jobs:
           }
           gh release upload $tag build_setup/*.exe build_setup/SHA256SUMS.txt --clobber
           if ($LASTEXITCODE -ne 0) { throw "gh release upload installer failed" }
-          Compress-Archive -Path dist/NovaPOS/* -DestinationPath dist/NovaPOS-portable-x64.zip -Force
-          gh release upload $tag dist/NovaPOS-portable-x64.zip --clobber
-          if ($LASTEXITCODE -ne 0) { throw "gh release upload portable failed" }
           "Release draft: https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$tag" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

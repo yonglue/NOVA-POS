@@ -1,132 +1,203 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-8">
-    <header class="px-5 pt-6 pb-6">
-      <div class="flex items-start gap-2">
-        <button @click="backHome" class="-ml-2 shrink-0 rounded-full p-2 text-muted active:scale-90" :aria-label="$tv('Volver')">
-          <ArrowLeft :size="20" />
-        </button>
-        <div class="min-w-0 flex-1">
-          <h1 class="flex items-center gap-2 text-2xl font-black text-primary">
-            <Settings :size="22" class="shrink-0 text-accent" />
-            <span>{{ labels.title }}</span>
-          </h1>
-        </div>
-      </div>
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
+      <MobilePageHeader :title="labels.title" :icon="Settings">
+        <template #leading>
+          <MobileIconButton :aria-label="$tv('Volver')" @click="backHome">
+            <ArrowLeft :size="20" />
+          </MobileIconButton>
+        </template>
+      </MobilePageHeader>
     </header>
 
-    <!-- 用户信息卡片 -->
-    <section class="px-5 mb-6">
-      <div class="bg-surface rounded-xl p-4 border border-line flex items-center gap-4 shadow-sm">
-        <div class="w-14 h-14 rounded-xl bg-gradient-to-tr from-accent to-accent-hover flex items-center justify-center text-white font-black text-xl shadow-sm">
+    <div class="space-y-3 px-4 pt-4">
+      <!-- 用户信息卡片 -->
+      <section class="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 shadow-sm">
+        <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-accent to-accent-hover text-lg font-black text-white shadow-sm">
           {{ userInitial }}
         </div>
-        <div>
-          <h2 class="text-base font-bold text-primary">
+        <div class="min-w-0">
+          <h2 class="truncate text-base font-bold text-primary">
             {{ currentUserObj?.username || labels.unknown }}
           </h2>
-          <p class="text-[11px] font-bold text-accent uppercase tracking-wider mt-0.5">
+          <p class="mt-0.5 truncate text-[11px] font-bold uppercase tracking-wide text-accent">
             {{ roleLabel }}
           </p>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- 偏好设置 -->
-    <section class="px-5 mb-6">
-      <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider mb-2 ml-1">
-        {{ labels.preferences }}
-      </h3>
-      <div class="bg-surface rounded-xl border border-line overflow-hidden">
-        <!-- 深色模式开关 -->
-        <div class="flex items-center justify-between p-4 border-b border-line">
-          <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center text-accent">
-              <Moon v-if="isDark" :size="16" />
-              <Sun v-else :size="16" />
+      <!-- 偏好设置 -->
+      <section>
+        <MobileSectionTitle :title="labels.preferences" class="mb-2" />
+        <div class="overflow-hidden rounded-xl border border-line bg-surface">
+          <!-- 深色模式开关 -->
+          <div class="flex items-center justify-between border-b border-line/60 p-3">
+            <div class="flex items-center gap-3">
+              <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10 text-accent">
+                <Moon v-if="isDark" :size="16" />
+                <Sun v-else :size="16" />
+              </div>
+              <span class="text-sm font-semibold text-primary">{{ labels.darkMode }}</span>
             </div>
-            <span class="text-sm font-semibold text-primary">{{ labels.darkMode }}</span>
-          </div>
-          <button
-            @click="setTheme(isDark ? 'light' : 'dark')"
-            data-testid="mobile-theme-toggle"
-            class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 focus:outline-none"
-            :class="isDark ? 'bg-accent' : 'bg-surface-muted'"
-          >
-            <span
-              class="inline-block h-5 w-5 transform rounded-full bg-surface transition-transform duration-200 shadow-sm"
-              :class="isDark ? 'translate-x-[22px]' : 'translate-x-[2px]'"
-            />
-          </button>
-        </div>
-
-        <!-- 语言 -->
-        <div class="p-4 border-b border-line">
-          <div class="flex items-center gap-3 mb-2">
-            <div class="w-8 h-8 rounded-lg bg-surface-muted flex items-center justify-center text-secondary">
-              <Globe :size="16" />
-            </div>
-            <span class="text-sm font-semibold text-primary">{{ $tv("Idioma") }}</span>
-          </div>
-          <div class="grid grid-cols-3 gap-2">
             <button
-              v-for="l in langs"
-              :key="l.value"
-              @click="setLanguage(l.value)"
-              class="py-2 rounded-lg text-xs font-bold transition-colors"
-              :class="currentLang === l.value ? 'bg-accent text-white' : 'bg-surface-muted text-secondary'"
+              type="button"
+              role="switch"
+              :aria-checked="isDark"
+              :aria-label="labels.darkMode"
+              @click="setTheme(isDark ? 'light' : 'dark')"
+              data-testid="mobile-theme-toggle"
+              class="relative -m-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
-              {{ l.label }}
+              <span
+                class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200"
+                :class="isDark ? 'bg-accent' : 'bg-surface-muted'"
+              >
+                <span
+                  class="inline-block h-5 w-5 shrink-0 transform rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-transform duration-200"
+                  :class="isDark ? 'translate-x-[22px]' : 'translate-x-[2px]'"
+                />
+              </span>
             </button>
           </div>
-        </div>
 
-        <!-- 修改密码 -->
-        <div @click="showChangePwd = true" class="flex items-center justify-between p-4 active:bg-surface-muted transition-colors cursor-pointer">
-          <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-lg bg-surface-muted flex items-center justify-center text-secondary">
-              <KeyRound :size="16" />
+          <!-- 语言 -->
+          <div class="border-b border-line/60 p-3">
+            <div class="mb-2 flex items-center gap-3">
+              <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-muted text-secondary">
+                <Globe :size="16" />
+              </div>
+              <span class="text-sm font-semibold text-primary">{{ $tv("Idioma") }}</span>
             </div>
-            <span class="text-sm font-semibold text-primary">{{ $tv("Cambiar Contraseña") }}</span>
+            <MobileSegment
+              :model-value="currentLang"
+              :options="langOptions"
+              @update:model-value="setLanguage"
+            />
           </div>
-          <ChevronRight :size="16" class="text-muted" />
+
+          <!-- 修改密码 -->
+          <button
+            v-if="!isReadonly"
+            type="button"
+            @click="showChangePwd = true"
+            class="flex w-full items-center justify-between p-3 text-left transition-colors active:bg-surface-muted"
+          >
+            <span class="flex items-center gap-3">
+              <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-muted text-secondary">
+                <KeyRound :size="16" />
+              </span>
+              <span class="text-sm font-semibold text-primary">{{ $tv("Cambiar Contraseña") }}</span>
+            </span>
+            <ChevronRight :size="16" class="shrink-0 text-muted" />
+          </button>
         </div>
+      </section>
+
+      <!-- 手机现金台账：只统计老板本人收的现金，不含钱箱 -->
+      <section v-if="canPay && !isReadonly">
+        <MobileSectionTitle :title="labels.myCash" class="mb-2">
+          <template #right>
+            <MobileButton variant="ghost" size="sm" class="-mr-2" @click="openCashLedger">
+              {{ labels.viewDetail }}
+            </MobileButton>
+          </template>
+        </MobileSectionTitle>
+        <div class="rounded-xl border border-line bg-surface p-3 shadow-xs">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-muted">USD</p>
+              <p class="mt-1 truncate font-mono text-xl font-black tabular-nums text-success">{{ formatMoney(cashLedger.usd_total || 0) }}</p>
+            </div>
+            <div class="min-w-0 border-l border-line pl-3">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Bs</p>
+              <p class="mt-1 truncate font-mono text-xl font-black tabular-nums text-primary">{{ formatBsAmount(cashLedger.bs_total || 0) }}</p>
+            </div>
+          </div>
+          <p class="mt-2 text-[10px] text-muted">{{ labels.cashHint }}</p>
+        </div>
+      </section>
+
+      <!-- 退出登录 -->
+      <div class="pt-1">
+        <MobileButton variant="danger" block @click="showLogoutConfirm = true">
+          <LogOut :size="18" />
+          {{ labels.logout }}
+        </MobileButton>
       </div>
-    </section>
 
-    <!-- 退出登录 -->
-    <section class="px-5 mt-4">
-      <button
-        @click="handleLogout"
-        class="w-full py-4 bg-danger rounded-xl border border-danger flex items-center justify-center gap-2 text-white font-bold text-sm shadow-sm active:scale-[0.98] transition-transform"
-      >
-        <LogOut :size="18" />
-        {{ labels.logout }}
-      </button>
-    </section>
-
-    <!-- 系统版本（移入根 div 内，避免多根节点） -->
-    <div class="px-5 mt-8 text-center">
-      <p class="text-[10px] text-muted font-mono">
+      <!-- 系统版本（移入根 div 内，避免多根节点） -->
+      <p class="pb-2 pt-4 text-center font-mono text-[10px] text-muted">
         NOVA POS · v{{ serverVersion }}
-        <span v-if="buildDate"> · {{ buildDate }}</span>
       </p>
     </div>
 
     <!-- 修改密码弹窗 -->
     <ChangePasswordModal v-model="showChangePwd" />
+
+    <ConfirmDialog
+      :visible="showLogoutConfirm"
+      title="¿Cerrar sesión?"
+      message="Se cerrará la sesión en este dispositivo."
+      cancel-text="Cancelar"
+      confirm-text="Cerrar Sesión"
+      is-danger
+      @cancel="showLogoutConfirm = false"
+      @confirm="confirmLogout"
+    />
+
+    <!-- 我的现金收款明细 -->
+    <MobileDetailSheet
+      :open="showCashLedger"
+      :title="labels.myCash"
+      body-class="space-y-3 px-4 py-4"
+      @close="showCashLedger = false"
+    >
+      <p class="text-[10px] leading-snug text-muted">{{ labels.cashHint }}</p>
+      <div v-if="cashLoading" class="py-10 text-center text-xs text-muted">...</div>
+      <MobileEmpty v-else-if="cashLedger.entries.length === 0" :text="labels.noCash" />
+      <div
+        v-for="entry in cashLedger.entries"
+        :key="entry.id"
+        class="flex items-center justify-between rounded-xl border border-line bg-surface p-3"
+      >
+        <div class="min-w-0">
+          <p class="truncate text-xs font-bold text-primary">{{ entry.client_name }}</p>
+          <p class="mt-1 font-mono text-[10px] text-muted">{{ entry.timestamp?.substring(0, 16).replace('T', ' ') }}</p>
+          <p v-if="entry.receipt_no" class="mt-0.5 font-mono text-[10px] font-bold text-accent">{{ entry.receipt_no }}</p>
+        </div>
+        <div class="shrink-0 text-right">
+          <p class="font-mono text-sm font-black tabular-nums" :class="entry.currency === 'BS' ? 'text-primary' : 'text-success'">
+            {{ entry.currency === 'BS' ? formatBsAmount(entry.amount) : formatMoney(entry.amount) }}
+          </p>
+          <p class="text-[10px] text-muted">{{ formatMoney(entry.amount_usd) }}</p>
+        </div>
+      </div>
+    </MobileDetailSheet>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, defineAsyncComponent } from "vue";
+import { computed, ref, defineAsyncComponent, onMounted, onActivated, onDeactivated } from "vue";
 import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
 import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
 import { useAuth } from "../composables/useAuth";
+import { useCapabilities } from "../composables/useCapabilities";
+import { apiFetch } from "../utils/api";
+import { formatBsAmount, formatMoney } from "../utils/money";
+import MobileButton from "./ui/MobileButton.vue";
+import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
+import MobileEmpty from "./ui/MobileEmpty.vue";
+import { useMobileBack } from "./ui/overlay";
+import MobileIconButton from "./ui/MobileIconButton.vue";
+import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
+import MobileSegment from "./ui/MobileSegment.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
 
-// 临时硬编码文案（下一步接入 useI18n 后统一替换为 t.xxx）
+// 视图级文案：localizeReactive 按当前语言翻译，未收录的 key 回退原文
 const labels = localizeReactive({
   title: "Mi Perfil",
   preferences: "Preferencias",
@@ -140,13 +211,30 @@ const labels = localizeReactive({
   cashier: "Cajero",
   warehouse: "Almacén",
   accountant: "Contador",
+  myCash: "Mis cobros en efectivo",
+  viewDetail: "Ver detalle",
+  cashHint: "Solo efectivo recibido por el propietario; no entra a la caja.",
+  noCash: "Todavía no hay cobros en efectivo.",
 })
 
 const { isDark, setTheme } = useTheme();
 const { currentUserObj, handleLogout } = useAuth();
+const { readonly: isReadonly } = useCapabilities();
+const userInitial = computed(() =>
+  (currentUserObj.value?.username || "?").trim().slice(0, 1).toUpperCase() || "?",
+);
 const backHome = () => {
   window.dispatchEvent(new CustomEvent("switch-mobile-tab", { detail: "home" }));
 };
+
+// Mi Perfil 不是底部 Tab，给它一条历史标记，系统返回手势/返回键先回首页而不是退出应用。
+const isViewActive = ref(true);
+useMobileBack(
+  () => isViewActive.value,
+  () => {
+    backHome();
+  },
+);
 
 const roleLabel = computed(() => {
   const role = currentUserObj.value?.role;
@@ -163,16 +251,78 @@ const roleLabel = computed(() => {
 
 const { currentLang, setLanguage } = useI18n();
 
-const langs = [
-  { value: "es", label: "Español" },
-  { value: "zh", label: "中文" },
-  { value: "en", label: "English" },
+const langOptions = [
+  { key: "es", label: "Español" },
+  { key: "zh", label: "中文" },
+  { key: "en", label: "English" },
 ];
 
-const { serverVersion, buildDate, check } = useAppVersion();
+const { serverVersion, check } = useAppVersion();
 
-const refresh = () => check();
+const canPay = ref(false);
+const showCashLedger = ref(false);
+const showLogoutConfirm = ref(false);
+const cashLoading = ref(false);
+const cashLedger = ref({ usd_total: 0, bs_total: 0, entries: [] });
+
+const fetchAccess = async () => {
+  try {
+    const res = await apiFetch("/api/mobile/payments/access", { silent: true });
+    canPay.value = res.ok ? Boolean((await res.json()).can_write) : false;
+  } catch (error) {
+    canPay.value = false;
+  }
+};
+
+const loadCashLedger = async () => {
+  if (!canPay.value) return;
+  cashLoading.value = true;
+  try {
+    const res = await apiFetch("/api/mobile/payments/cash-ledger?days=90", { silent: true });
+    if (res.ok) {
+      const data = await res.json();
+      cashLedger.value = {
+        usd_total: Number(data.usd_total || 0),
+        bs_total: Number(data.bs_total || 0),
+        entries: Array.isArray(data.entries) ? data.entries : [],
+      };
+    }
+  } catch (error) {
+    console.error(error);
+  } finally {
+    cashLoading.value = false;
+  }
+};
+
+const openCashLedger = () => {
+  showCashLedger.value = true;
+  loadCashLedger();
+};
+
+const confirmLogout = async () => {
+  showLogoutConfirm.value = false;
+  await handleLogout();
+};
+
+const refresh = async () => {
+  await check();
+  await fetchAccess();
+  await loadCashLedger();
+};
 defineExpose({ refresh });
 
+onMounted(refresh);
+
+onActivated(() => {
+  isViewActive.value = true;
+});
+
 const showChangePwd = ref(false);
+
+onDeactivated(() => {
+  isViewActive.value = false;
+  showCashLedger.value = false;
+  showLogoutConfirm.value = false;
+  showChangePwd.value = false;
+});
 </script>

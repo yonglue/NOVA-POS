@@ -1,13 +1,16 @@
 """日常开支管理 (Gastos)"""
 
 from typing import List, Optional
+import os
+from uuid import uuid4
 from datetime import datetime, timezone
 import unicodedata
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from app.i18n import t
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select, desc
 
+from app.config import UPLOAD_DIR
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import Expense, _VENEZUELA_TZ
@@ -67,6 +70,41 @@ def _reject_salary_category(category: str) -> None:
             status_code=400,
             detail="La nómina se registra en Nómina; Gastos no acepta categorías de salario",
         )
+
+
+EXPENSE_RECEIPT_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+EXPENSE_RECEIPT_MAX_BYTES = 5 * 1024 * 1024
+
+
+@router.post("/api/expenses/receipt")
+async def upload_expense_receipt(
+    file: UploadFile = File(...),
+    actor: Actor = Depends(RequirePermission("financial:manage")),
+):
+    """上传支出凭证图片（JPG/PNG/WebP，最大 5MB），返回站内可访问 URL。"""
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in EXPENSE_RECEIPT_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="El comprobante debe ser JPG, PNG o WebP")
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    stored_name = f"expense_{uuid4().hex}{ext}"
+    path = UPLOAD_DIR / stored_name
+    size = 0
+    try:
+        with open(path, "wb") as buffer:
+            while chunk := await file.read(512 * 1024):
+                size += len(chunk)
+                if size > EXPENSE_RECEIPT_MAX_BYTES:
+                    raise HTTPException(status_code=400, detail="El comprobante supera 5MB")
+                buffer.write(chunk)
+        if size == 0:
+            raise HTTPException(status_code=400, detail="El comprobante está vacío")
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    return {
+        "url": f"/uploads/{stored_name}",
+        "name": file.filename or stored_name,
+    }
 
 
 # ──────────────────────────── 接口列表 ────────────────────────────

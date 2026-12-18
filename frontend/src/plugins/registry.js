@@ -119,6 +119,9 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         key: "cash_register",
         labelKey: "cashRegister",
         iconName: "FileText",
+        // 收银结算要绑本机收银台，而设备分配接口要 pos:access；
+        // 只给 shift:report 的纯记账账号进来只会吃 403，干脆不给入口。
+        requiredPerm: "pos:access",
         requiredPermsAny: ["shift:report", "shift:manage"],
       },
     ],

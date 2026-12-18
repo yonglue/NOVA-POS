@@ -206,8 +206,14 @@ def get_clients_paginated(
     total_debt_query = select(func.sum(Client.debt)).where(Client.debt > 0)
     total_debt = session.exec(total_debt_query).one() or 0.0
 
-    debt_count_query = select(func.count(Client.id)).where(Client.debt > 0)
+    debt_count_query = select(func.count(Client.id)).where(Client.debt >= 0.01)
     debt_client_count = session.exec(debt_count_query).one()
+
+    clean_client_count = session.exec(
+        select(func.count(Client.id)).where(Client.debt <= 0)
+    ).one()
+
+    client_count = session.exec(select(func.count(Client.id))).one()
 
     # 5. 分页查询：老板视图优先把欠款最多的客户排在最前
     query = (
@@ -249,8 +255,10 @@ def get_clients_paginated(
     return {
         "items": items,
         "total": total_items,
+        "client_count": int(client_count),
         "total_debt": float(total_debt),
-        "debt_client_count": debt_client_count
+        "debt_client_count": int(debt_client_count),
+        "clean_client_count": int(clean_client_count)
     }
 
 @router.get("/api/clients/lookup")
@@ -941,21 +949,24 @@ def client_repayment(
 
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(
+    limit: int = Query(20, ge=1, le=100),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("clients:view"))
 ):
     total_debt = session.exec(select(func.sum(Client.debt)).where(Client.debt > 0)).one() or 0.0
+    payments_total = int(session.exec(select(func.count()).select_from(ClientPaymentRecord)).one() or 0)
     
-    # 获取最近还款记录流水
+    # 获取最近还款记录流水（最多 100 条，首页默认展示 20 条、查看更多每次 +20）
     recent_payments = session.exec(
-        select(ClientPaymentRecord).order_by(ClientPaymentRecord.id.desc()).limit(50)
+        select(ClientPaymentRecord).order_by(ClientPaymentRecord.id.desc()).limit(100)
     ).all()
     
-    total_repaid_usd = sum(p.amount_usd for p in recent_payments)
+    total_repaid_usd = sum(p.amount_usd for p in recent_payments[:50])
 
     return {
         "total_debt_usd": float(total_debt),
         "recent_repaid_usd": float(total_repaid_usd),
+        "recent_payments_total": payments_total,
         "recent_payments": [
             {
                 "id": p.id,
@@ -965,7 +976,7 @@ def get_debt_summary(
                 "reference_no": p.reference_no or "",
                 "timestamp": p.timestamp,
             }
-            for p in recent_payments[:20]
+            for p in recent_payments[:limit]
         ]
     }
 
@@ -1248,6 +1259,30 @@ def get_client_statement_data(
         "stored_debt_usd": stored_debt,
         "balance_difference_usd": round(balance - stored_debt, 2),
     }
+
+@router.get("/api/clients/{client_id}/payments")
+def get_client_payments(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view")),
+):
+    """客户历史收款记录（移动端客户详情使用）。"""
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    payments = session.exec(
+        select(ClientPaymentRecord)
+        .where(
+            (ClientPaymentRecord.client_id == client_id)
+            | (
+                (ClientPaymentRecord.client_id.is_(None))
+                & (ClientPaymentRecord.client_name == client.name)
+            )
+        )
+        .order_by(ClientPaymentRecord.id.desc())
+    ).all()
+    return payments
+
 
 # 🌟 新增：获取客户账龄统计（未到期 / 逾期1-30天 / 逾期31-60天 / 逾期60天以上）
 @router.get("/api/clients/{client_id}/aging")

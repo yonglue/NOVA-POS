@@ -96,7 +96,11 @@ const line = (text) => `${LEFT_PAD}${String(text ?? "")}\n`;
 
 function money(value) {
   const n = Number(value);
-  return Number.isFinite(n) ? n.toFixed(2) : "0.00";
+  if (!Number.isFinite(n)) return "0,00";
+  return n.toLocaleString("es-VE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 // ───────────────────────── 打印机发现 ─────────────────────────
@@ -232,13 +236,17 @@ function readQueueState(name) {
     return { state: "unknown", ready: true, detail: "" };
   }
   try {
-    const raw = execFileSync("/usr/bin/lpstat", ["-p", name], {
+    // -l 才会输出 "警报/alert"；只看 lpstat -p 会把 offline 误判成 printing。
+    const raw = execFileSync("/usr/bin/lpstat", ["-l", "-p", name], {
       encoding: "utf8",
       timeout: 5000,
     }).trim();
-    if (/offline|离线|desconectad|no conectad/i.test(raw))
+    // 先看警报/停用，再看 printing/idle，否则 "正在打印 + offline-report" 会误报成功。
+    if (
+      /offline|离线|desconectad|no conectad|offline-report|connecting-to-device/i.test(raw)
+    )
       return { state: "offline", ready: false, detail: raw };
-    if (/disabled|禁用|停用|deshabilitad/i.test(raw))
+    if (/paused|暂停|已停用|disabled|禁用|停用|deshabilitad/i.test(raw))
       return { state: "disabled", ready: false, detail: raw };
     if (/printing|正在打印|imprimiendo/i.test(raw))
       return { state: "printing", ready: true, detail: raw };
@@ -278,6 +286,11 @@ function assertPrinterReady(printer) {
 
 // ───────────────────────── ESC/POS 渲染 ─────────────────────────
 function renderReceipt(data) {
+  const n = (value) => {
+    const x = Number(value);
+    return Number.isFinite(x) ? x : 0;
+  };
+  const pick = (...values) => values.find((v) => v !== undefined && v !== null && v !== "");
   let s = "";
   s += "\x1B\x40"; // init
   s += "\x1B\x74\x02"; // CP850
@@ -286,57 +299,73 @@ function renderReceipt(data) {
   s += "\x1B\x4A\x20"; // feed before print
   s += "\x1B\x61\x00"; // left align
 
-  s += center(data.company_name || data.companyName || "NOVA POS");
-  if (data.rif || data.companyRif) s += center(`RIF: ${data.rif || data.companyRif}`);
-  if (data.address || data.companyAddress) s += center(data.address || data.companyAddress);
-  if (data.phone || data.companyPhone) s += center(`TEL: ${data.phone || data.companyPhone}`);
+  const companyName = pick(data.company_name, data.companyName, "NOVA POS");
+  const companyRif = pick(data.rif, data.companyRif, "");
+  const companyAddress = pick(data.address, data.companyAddress, "");
+  const companyPhone = pick(data.phone, data.companyPhone, "");
+
+  s += center(companyName);
+  if (companyRif) s += center(`RIF: ${companyRif}`);
+  if (companyAddress) s += center(companyAddress);
+  if (companyPhone) s += center(`Tel: ${companyPhone}`);
+
+  const copyLabel = pick(data.copy_label, "");
+  if (copyLabel) s += center(copyLabel);
+
+  const docTitle = pick(data.document_title, "");
+  if (docTitle) s += center(docTitle);
+
+  // 与浏览器预览保持一致：三种作废提示只取最优先的一种。
+  const isMock = Boolean(data.is_mock || data.mock);
+  const isTest = Boolean(data.is_test);
+  const nonFiscal = Boolean(data.non_fiscal || data.nonFiscal);
+  const fiscalWarning = isMock
+    ? "MOCK · NO VÁLIDO COMO FACTURA"
+    : isTest
+      ? "PRUEBA · NO VÁLIDO COMO FACTURA"
+      : nonFiscal
+        ? "NO VÁLIDO COMO FACTURA"
+        : "";
+  if (fiscalWarning) s += center(fiscalWarning);
   s += divider("=");
 
-  const isMock = Boolean(data.is_mock || data.mock);
-  if (isMock) s += center("*** MOCK - NO VALIDO COMO FACTURA ***");
-  if (Boolean(data.is_test)) s += center("*** PRUEBA - NO VALIDO COMO FACTURA ***");
-  // 税控模式下的内部单：不是税务凭证，票面必须写清楚，避免被当成发票使用。
-  if (Boolean(data.non_fiscal || data.nonFiscal)) {
-    s += center("*** RECIBO INTERNO - NO VALIDO COMO FACTURA ***");
-  }
-  s += line(`${data.document_title || "Factura"}: ${data.order_no || "-"}`);
-  s += line(`Fecha:    ${data.date || "-"}`);
-  s += line(`Cliente:  ${data.client_name || "Consumidor final"}`);
-  s += line(`CI/RIF:   ${data.client_rif || "-"}`);
-  s += line(`Cajero:   ${data.cashier || data.operator || "Admin"}`);
+  const noLabel = pick(
+    data.document_no_label,
+    data.document_kind === "FISCAL_INVOICE"
+      ? "Factura N°:"
+      : docTitle
+        ? "Recibo N°:"
+        : "Pedido:",
+  );
+  const docNo = pick(data.fiscal_invoice_no, data.order_no, "-");
+
+  s += row(noLabel, docNo);
+  if (data.fiscal_control_no) s += row("Control N°:", data.fiscal_control_no);
+  if (data.fiscal_serial) s += row("Máquina:", data.fiscal_serial);
+  if (data.date) s += row("Fecha:", data.date);
+  if (data.print_time) s += row("Impreso:", data.print_time);
+  s += row("Cliente:", pick(data.client_name, "Cliente general"));
+  if (data.client_rif) s += row("RIF:", data.client_rif);
+  if (data.cashier || data.operator) s += row("Cajero:", pick(data.cashier, data.operator));
   s += divider("-");
 
-  const rate = Number(data.exchange_rate || data.bcv_rate || 0);
+  const rate = n(pick(data.exchange_rate, data.bcv_rate, 0));
+  const scale = rate > 0 ? rate : 1;
   const items = Array.isArray(data.items) ? data.items : [];
-  let totalItems = 0;
-  let exentoBase = 0;
-  let base8 = 0;
-  let tax8 = 0;
-  let base16 = 0;
-  let tax16 = 0;
 
   for (const item of items) {
-    const qty = Number(item.quantity ?? item.qty ?? 1);
-    const priceUsd = Number(item.price ?? item.price_usd ?? 0);
-    // 商品单价和行金额统一折算成 Bs；没有汇率时保留原值，避免整张票变 0。
-    const price = rate > 0 ? priceUsd * rate : priceUsd;
-    const lineTotalUsd = Number(item.total ?? qty * priceUsd);
-    const lineTotal = rate > 0 ? lineTotalUsd * rate : lineTotalUsd;
-    totalItems += qty;
+    const qty = n(pick(item.quantity, item.qty, 1));
+    const priceUsd = n(pick(item.price, item.unit_price, item.price_usd, 0));
+    const lineTotalUsd = n(
+      pick(item.amount, item.subtotal_usd, item.total, priceUsd * qty),
+    );
+    const priceBs = priceUsd * scale;
+    const lineTotalBs = lineTotalUsd * scale;
+    const qtyLabel = Number.isInteger(qty) ? String(qty) : money(qty);
+    const unit = pick(item.unit_label, item.unit, "");
+    const calcLeft = `  ${qtyLabel}${unit ? " " + unit : ""} x Bs.${money(priceBs)}`;
 
-    const taxRate = Number(item.tax_rate ?? item.taxRate ?? 0.16);
-    if (taxRate === 0) exentoBase += lineTotal;
-    else if (taxRate === 0.08) {
-      const base = lineTotal / 1.08;
-      base8 += base;
-      tax8 += lineTotal - base;
-    } else {
-      const base = lineTotal / 1.16;
-      base16 += base;
-      tax16 += lineTotal - base;
-    }
-
-    let name = String(item.name || "Producto").trim();
+    let name = String(item.name || item.oem || "Producto").trim();
     if (name.length <= LINE_WIDTH) s += line(name);
     else {
       s += line(name.slice(0, LINE_WIDTH));
@@ -346,48 +375,106 @@ function renderReceipt(data) {
         name = name.slice(LINE_WIDTH - 2);
       }
     }
-    s += row(`  ${qty} x Bs.${money(price)}`, `Bs.${money(lineTotal)}`);
+    s += row(calcLeft, `Bs.${money(lineTotalBs)}`);
   }
+  if (!items.length) s += center("Sin artículos");
 
   s += divider("-");
-  s += row("CANT. PRODUCTOS:", String(totalItems));
 
-  const subtotal =
-    Number(exentoBase + base8 + base16 + tax8 + tax16).toFixed(2);
-  s += row("SUBTOTAL:", `Bs.${money(subtotal)}`);
-  if (base8 > 0) {
-    s += row("BIG 8,00%", `Bs.${money(base8)}`);
-    s += row("IVA (8%)", `Bs.${money(tax8)}`);
-  }
-  if (base16 > 0) {
-    s += row("BIG 16,00%", `Bs.${money(base16)}`);
-    s += row("IVA (16%)", `Bs.${money(tax16)}`);
-  }
-  s += divider("-");
+  const grossUsd = n(pick(data.gross_amount_usd, data.grossAmountUsd, 0));
+  const discountUsd = n(pick(data.discount_amount_usd, data.discountAmountUsd, 0));
+  const discountPct = n(pick(data.client_discount_percent, data.clientDiscountPercent, 0));
+  const baseUsd = n(pick(data.base_usd, data.baseAmountUsd, 0));
+  const taxUsd = n(pick(data.tax_usd, data.taxAmountUsd, 0));
+  const igtfUsd = n(pick(data.igtf_amount_usd, data.igtfAmountUsd, data.igtf_usd, 0));
+  const totalUsd = n(pick(data.total_usd, data.totalUsd, data.total, 0));
+  const totalBs = n(pick(data.total_bs, data.totalBs, totalUsd * (rate || 0)));
+  const paidUsd = n(pick(data.paid_amount_usd, data.paidAmountUsd, data.paid, totalUsd));
+  const debtUsd = Math.max(0, Math.round((totalUsd - paidUsd) * 100) / 100);
+  const changeUsd = n(pick(data.change, data.change_usd, 0));
+  const terms = Math.trunc(n(pick(data.payment_terms, data.paymentTerms, 0)));
+  const dueDate = pick(data.due_date, "");
+  const clientDebtUsd = n(pick(data.client_debt_after, data.clientDebt, 0));
 
-  const totalUsd = Number(data.total_usd ?? subtotal);
-  const totalBs = Number(data.total_bs || 0) || (rate > 0 ? totalUsd * rate : 0);
+  const grossBs = grossUsd * scale;
+  const discountBs = discountUsd * scale;
+  const baseBs = baseUsd * scale;
+  const taxBs = taxUsd * scale;
+  const igtfBs = igtfUsd * scale;
+
+  if (grossBs > 0 && discountBs > 0) s += row("Importe bruto:", `Bs. ${money(grossBs)}`);
+  if (discountBs > 0) {
+    s += row(`Descuento cliente (${money(discountPct)}%):`, `-Bs. ${money(discountBs)}`);
+  }
+  if (baseBs > 0) s += row("Subtotal:", `Bs. ${money(baseBs)}`);
+  if (taxBs > 0) s += row("IVA:", `Bs. ${money(taxBs)}`);
+  if (igtfBs > 0) s += row("IGTF:", `Bs. ${money(igtfBs)}`);
+
   s += "\x1B\x45\x01"; // bold
-  s += row("TOTAL BS", `Bs. ${money(totalBs)}`);
+  s += row("TOTAL BS:", `Bs. ${money(totalBs)}`);
   s += "\x1B\x45\x00"; // bold off
-  if (rate > 0) s += row("TASA BCV", `${money(rate)} Bs/USD`);
-  s += divider("=");
+  if (rate > 0) s += row("Tasa BCV:", `${money(rate)} Bs/$`);
 
-  s += center("Forma de Pago:");
-  const payment = data.payment;
-  if (payment && typeof payment === "object") {
-    if (Number(payment.cardPos) > 0) s += center(`Tarjeta: Bs. ${money(payment.cardPos)}`);
-    if (Number(payment.pagoMovil) > 0) s += center(`Pago Movil: Bs. ${money(payment.pagoMovil)}`);
-    if (Number(payment.cashUsd) > 0) {
-      const cashUsdBs = rate > 0 ? Number(payment.cashUsd) * rate : Number(payment.cashUsd);
-      s += center(`Efectivo: Bs. ${money(cashUsdBs)}`);
+  if (debtUsd > 0.01) {
+    s += row("Abonado:", `Bs. ${money(paidUsd * scale)}`);
+    s += "\x1B\x45\x01";
+    s += row("Saldo:", `Bs. ${money(debtUsd * scale)}`);
+    s += "\x1B\x45\x00";
+    if (terms > 0) s += row("Plazo:", `${terms} días`);
+    if (dueDate) s += row("Vence:", dueDate);
+    if (clientDebtUsd > 0.001) {
+      s += "\x1B\x45\x01";
+      s += row("Deuda total:", `Bs. ${money(clientDebtUsd * scale)}`);
+      s += "\x1B\x45\x00";
     }
-    if (Number(payment.cashBs) > 0) s += center(`Efectivo Bs: Bs. ${money(payment.cashBs)}`);
-  } else {
-    s += center(data.payment_method || "Contado");
   }
-  s += "\n";
-  s += center(data.copy_label || "Gracias por su compra!");
+
+  // 支付拆分：与前端 PAY_META 保持同一套渠道、标签和折算口径。
+  const payment = (data.payment && typeof data.payment === "object" && data.payment)
+    || (data.payment_splits && typeof data.payment_splits === "object" && data.payment_splits)
+    || (data.paymentSplits && typeof data.paymentSplits === "object" && data.paymentSplits)
+    || null;
+  const paymentMeta = {
+    cashUsd: { label: "Efectivo", usd: true },
+    cashBs: { label: "Efectivo Bs" },
+    cardPos: { label: "Punto de Venta" },
+    biopago: { label: "Biopago" },
+    pagoMovil: { label: "Pago Móvil" },
+    transferBs: { label: "Transferencia Bs" },
+    zelle: { label: "Zelle", usd: true },
+    usdt: { label: "USDT", usd: true },
+    mixto: { label: "Pago Mixto", usd: true },
+  };
+  const paymentRows = [];
+  if (payment) {
+    for (const [key, meta] of Object.entries(paymentMeta)) {
+      const raw = n(payment[key]);
+      if (raw === 0) continue;
+      paymentRows.push({
+        label: meta.label,
+        amountBs: (meta.usd ? raw * scale : raw),
+      });
+    }
+  }
+  const reference = pick(data.reference, "");
+
+  if (paymentRows.length) {
+    s += divider("-");
+    s += line("Métodos de Pago:");
+    for (const pay of paymentRows) {
+      s += row(pay.label, `Bs. ${money(pay.amountBs)}`);
+    }
+    if (reference) s += row("Referencia:", reference);
+    if (changeUsd > 0.01) s += row("Vuelto:", `Bs. ${money(changeUsd * scale)}`);
+  } else if (data.payment_method) {
+    s += divider("-");
+    s += line("Métodos de Pago:");
+    s += row(String(data.payment_method), "");
+    if (reference) s += row("Referencia:", reference);
+  }
+
+  s += divider("=");
+  s += center("¡Gracias por su compra!");
   s += "\n\n\n\n";
   s += "\x1D\x56\x41\x00"; // cut
   return s;
@@ -546,7 +633,15 @@ async function printPdfBuffer(buffer, filename) {
     } else if (process.platform === "win32") {
       // 延迟加载：Windows-only 依赖不应影响 macOS 代理启动。
       const { print } = require("pdf-to-printer");
-      await print(tmp, { printer, silent: true, printDialog: false });
+      // 显式锁定 A4 并按可打印区缩放：不依赖驱动默认纸型/边距，
+      // 否则纸型是 Letter 或驱动边距偏大时，单据底部会被切掉。
+      await print(tmp, {
+        printer,
+        silent: true,
+        printDialog: false,
+        paperSize: "A4",
+        scale: "fit",
+      });
     } else {
       throw new Error(`Plataforma ${process.platform} aún no soportada para PDF`);
     }

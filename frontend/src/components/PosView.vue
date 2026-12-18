@@ -243,6 +243,7 @@
       @thermal-preview="previewOrderTicket"
       @thermal="reprintOrderTicket"
       @return="confirmReturnOrder"
+      @reorder="reorderHistoryOrder"
     />
 
     <!-- 历史报价单（A4） -->
@@ -250,6 +251,7 @@
       :visible="quotationHistoryModalVisible"
       @close="quotationHistoryModalVisible = false"
       @print="printA4Pdf"
+      @preview="previewA4Pdf"
     />
 
     <!-- 挂单池 -->
@@ -271,6 +273,17 @@
       :cancel-text="$tv('Cancelar')"
       @cancel="cancelRecallOrder"
       @confirm="confirmRecallOrder"
+    />
+
+    <ConfirmDialog
+      :visible="reorderConfirmVisible"
+      icon="⚠"
+      :title="$tv('¿Reemplazar la venta actual?')"
+      :message="$tv('Se cargarán los productos del pedido seleccionado y se reemplazará el carrito actual.')"
+      :confirm-text="$tv('Sí, cargar')"
+      :cancel-text="$tv('Cancelar')"
+      @cancel="cancelReorderHistory"
+      @confirm="applyReorderHistory"
     />
 
     <!-- 交接班 Modal -->
@@ -357,6 +370,16 @@
       @close="receiptPreviewVisible = false"
       @print="printFromPreview"
       @iframe-ref="previewIframe = $event"
+    />
+
+    <!-- A4 预览：浏览器内嵌展示；桌面壳显示说明并可下载，打印统一走本地静默代理 -->
+    <PdfPreviewModal
+      :visible="a4PreviewVisible"
+      :src="a4PreviewUrl"
+      :title="a4PreviewTitle"
+      :filename="a4PreviewName"
+      :print-handler="desktopShell ? printPreviewA4 : null"
+      @update:visible="onA4PreviewVisible"
     />
 
   </div>
@@ -458,6 +481,7 @@ import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils
 import { pickPrice } from "../utils/pricing";
 import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty, roundQty } from "../utils/quantity";
+import { buildReorderRow } from "../utils/pos/reorder";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
@@ -509,6 +533,7 @@ import PosEmptyBrand from "./pos/PosEmptyBrand.vue";
 import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import { printOrPreviewOrderA4 } from "../utils/print/orderA4";
+import { isDesktopShell } from "../utils/print/pdf";
 import { useInventory } from "../composables/useInventory";
 import {
   startPrintAgentMonitor,
@@ -526,6 +551,7 @@ import DeviceSetupGate from "./pos/DeviceSetupGate.vue";
 import { useDeviceIdentity } from "../composables/useDeviceIdentity";
 import PosReceiptPreviewModal from "./pos/PosReceiptPreviewModal.vue";
 import PosRefundApprovalModal from "./pos/PosRefundApprovalModal.vue";
+import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 
 const { t } = useI18n();
 const { fetchBcvRate } = useInventory();
@@ -841,9 +867,9 @@ const totalTaxUsd = computed(() =>
   calcTaxTotal(goodsTotalUsd.value, totalBaseUsd.value),
 );
 const systemConfig = ref({
-  company_name: "TOSTIYK (TK) - VENEZUELA",
-  rif: "J-00000000-0",
-  address: "Valencia, Carabobo",
+  company_name: "",
+  rif: "",
+  address: "",
 });
 
 const igtfAmountUsd = ref(0);
@@ -1216,7 +1242,6 @@ const showToast = (msg, type = "error") => {
 const {
   isConnected,
   printerReady,
-  pdfPrinterReady,
   printPdfViaAgent,
   receiptPreviewVisible,
   previewIframe,
@@ -1277,7 +1302,7 @@ const repriceCartForClient = () => {
     const packagingQty = packagingQtyFor(part);
     item.base_price = basePrice;
     item.packaging_qty = packagingQty;
-    item.packaging_price = basePrice * packagingQty;
+    item.packaging_price = toMoney(basePrice * packagingQty);
     item.price =
       (item.unit_code || "base") === "base" ? basePrice : item.packaging_price;
   });
@@ -1404,7 +1429,7 @@ const openEditClient = async (client) => {
     clientModalVisible.value = false;
     editClientModalVisible.value = true;
   } catch (e) {
-    showToast(tExt.value.error || "No se pudo abrir el cliente", "error");
+    showToast(tExt.value.error || localize("No se pudo abrir el cliente"), "error");
   }
 };
 
@@ -1720,7 +1745,7 @@ const selectAndAddToCart = (part, options = {}) => {
       price_tier: "Normal",
       tier_manual: false,
       // 整箱价 = 当前客户等级的基础单价 × 换算率；mayorista_price 是单价，不能直接当箱价
-      packaging_price: basePrice * packagingQty,
+      packaging_price: toMoney(basePrice * packagingQty),
       cost_price: part.cost_price || 0, // 核心修复：把进货价带入购物车，供红线与拦截使用
       image_url: part.image_url || "",
       stock: part.stock,
@@ -1810,11 +1835,11 @@ const updateCartUnit = (index, unitCode) => {
     item.has_any_units =
       (Array.isArray(part.units) && part.units.length > 0) ||
       Boolean(part.has_any_units);
-    item.packaging_price = item.base_price * item.packaging_qty;
+    item.packaging_price = toMoney(item.base_price * item.packaging_qty);
   } else {
     if (item.base_price == null) item.base_price = Number(item.price) || 0;
     const packagingQty = Math.max(1, Number(item.packaging_qty) || 1);
-    item.packaging_price = item.base_price * packagingQty;
+    item.packaging_price = toMoney(item.base_price * packagingQty);
   }
 
   item.unit_code = unitCode;
@@ -2213,6 +2238,82 @@ const openHistoryModal = async () => {
   historyModalVisible.value = true;
 };
 
+// ── 历史订单重新加入购物车 ────────────────────────────────────
+const reorderConfirmVisible = ref(false);
+const pendingReorderOrder = ref(null);
+
+const cartCountForReorder = () =>
+  isMayor
+    ? Number(wholesaleViewRef.value?.cartCount?.() || 0)
+    : props.cartItems.length;
+
+const reorderHistoryOrder = (order) => {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  if (!items.length) {
+    showToast(localize("Este pedido no tiene productos para cargar"), "error");
+    return;
+  }
+  if (cartCountForReorder() > 0) {
+    pendingReorderOrder.value = order;
+    reorderConfirmVisible.value = true;
+    return;
+  }
+  applyReorderOrder(order);
+};
+
+const applyReorderOrder = (order) => {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  if (isMayor) {
+    const result = wholesaleViewRef.value?.loadHistoryOrder(items) || {
+      count: 0,
+      skipped: items.length,
+    };
+    if (!result.count) {
+      showToast(localize("No se pudieron cargar los productos de este pedido"), "error");
+      return;
+    }
+    showToast(localizeTemplate("Se cargaron {count} productos al carrito", { count: result.count }), "success");
+    if (result.skipped) {
+      showToast(localizeTemplate("{count} productos no están disponibles", { count: result.skipped }), "error");
+    }
+  } else {
+    const byOem = new Map(
+      (props.partsList || []).map((part) => [String(part?.oem || "").trim(), part]),
+    );
+    const rows = [];
+    let skipped = 0;
+    for (const item of items) {
+      const part = byOem.get(String(item?.oem || "").trim());
+      const row = buildReorderRow(part, item, "Normal");
+      if (row) rows.push(row);
+      else skipped += 1;
+    }
+    if (!rows.length) {
+      showToast(localize("No se pudieron cargar los productos de este pedido"), "error");
+      return;
+    }
+    props.cartItems.splice(0, props.cartItems.length, ...rows);
+    selectedCartIndex.value = 0;
+    showToast(localizeTemplate("Se cargaron {count} productos al carrito", { count: rows.length }), "success");
+    if (skipped) {
+      showToast(localizeTemplate("{count} productos no están disponibles", { count: skipped }), "error");
+    }
+  }
+  historyModalVisible.value = false;
+  reorderConfirmVisible.value = false;
+  pendingReorderOrder.value = null;
+};
+
+const cancelReorderHistory = () => {
+  reorderConfirmVisible.value = false;
+  pendingReorderOrder.value = null;
+};
+
+const applyReorderHistory = () => {
+  const order = pendingReorderOrder.value;
+  if (order) applyReorderOrder(order);
+};
+
 // ── 逾期应收看板 ──────────────────────────────────────────────
 const overdueModalVisible = ref(false);
 const overdueLoading = ref(false);
@@ -2301,6 +2402,38 @@ const openOverdueModal = () => {
 
 const isPrintingA4 = ref(false);
 
+const desktopShell = isDesktopShell();
+const a4PreviewVisible = ref(false);
+const a4PreviewUrl = ref("");
+const a4PreviewTitle = ref("");
+const a4PreviewName = ref("documento.pdf");
+const a4PreviewBlob = ref(null);
+let a4PreviewObjectUrl = "";
+
+const clearA4Preview = () => {
+  if (a4PreviewObjectUrl) {
+    URL.revokeObjectURL(a4PreviewObjectUrl);
+    a4PreviewObjectUrl = "";
+  }
+  a4PreviewUrl.value = "";
+  a4PreviewBlob.value = null;
+};
+
+const onA4PreviewVisible = (visible) => {
+  a4PreviewVisible.value = visible;
+  if (!visible) clearA4Preview();
+};
+
+const printPreviewA4 = async () => {
+  const blob = a4PreviewBlob.value;
+  if (!blob) return;
+  try {
+    await printPdfViaAgent(blob, a4PreviewName.value || "documento.pdf");
+  } catch (e) {
+    showToast(e?.message || localize("No se pudo imprimir el PDF."), "error");
+  }
+};
+
 const openA4Pdf = async (record, { previewOnly = false } = {}) => {
   const rawId = record?.dbId ?? record?.order_id ?? record?.id;
   const id = Number(rawId);
@@ -2317,15 +2450,28 @@ const openA4Pdf = async (record, { previewOnly = false } = {}) => {
     record?.orderId == null;
   const source = isQuotation ? "quotation" : "order";
   const label = record?.order_no || record?.quotation_no || id;
+  const filename = `${source === "quotation" ? "Cotizacion" : "Pedido"}_${label}.pdf`;
 
   isPrintingA4.value = true;
   try {
+    if (previewOnly) {
+      const res = await apiFetch(`/api/quotations/download/${id}?source=${source}`);
+      if (!res.ok) throw new Error(await readApiError(res));
+      const blob = await res.blob();
+      clearA4Preview();
+      a4PreviewObjectUrl = URL.createObjectURL(blob);
+      a4PreviewBlob.value = blob;
+      a4PreviewUrl.value = a4PreviewObjectUrl;
+      a4PreviewName.value = filename;
+      a4PreviewTitle.value = label ? `${isQuotation ? localize("Cotización") : localize("Pedido")} ${label}` : filename;
+      a4PreviewVisible.value = true;
+      return;
+    }
     await printOrPreviewOrderA4(id, {
       source,
-      filename: `${source === "quotation" ? "Cotizacion" : "Pedido"}_${label}.pdf`,
-      printViaAgent:
-        !previewOnly && pdfPrinterReady.value ? printPdfViaAgent : null,
-      previewOnly,
+      filename,
+      // 不依赖缓存的 pdfPrinterReady：让打印代理先尝试自动重连；桌面壳失败只提示，绝不弹系统打印框。
+      printViaAgent: printPdfViaAgent,
     });
   } catch (e) {
     showToast(
@@ -3005,7 +3151,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
 
     const fiscalRate = Number(fiscalDoc?.bcv_rate || data.bcv_rate || props.bcvRate || 0);
     printData.value = {
-      company_name: systemConfig.value?.company_name || "TOSTIYK (TK)",
+      company_name: systemConfig.value?.company_name || "",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
@@ -3305,6 +3451,9 @@ const handleGlobalKeydown = (e) => {
 
   // 新增：处理收银台各类弹窗的 ESC 关闭逻辑
   if (e.key === "Escape") {
+    // 有弹窗/遮罩层时，ESC 只归最上层弹窗（Reka 的 DismissableLayer）处理。
+    // 这里若再跑一遍关闭链，就会把「小票预览」下面的 Historial 一起关掉。
+    if (modalOpenAtEsc || anyOverlayOpen()) return;
     let handled = false;
     if (shiftReportModalVisible.value) {
       shiftReportModalVisible.value = false;
@@ -3672,6 +3821,7 @@ watch(isMayor, (mayor) => {
 });
 
 onUnmounted(() => {
+  clearA4Preview();
   stopPrintAgentMonitor();
   window.removeEventListener("keydown", handleScannerKeydown, true);
   window.removeEventListener("keydown", handleGlobalKeydown);

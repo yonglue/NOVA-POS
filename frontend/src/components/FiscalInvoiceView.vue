@@ -966,7 +966,7 @@ const submitCreditNote = async () => {
   if (!creditNoteTarget.value) return;
   const reason = creditNoteReason.value.trim();
   if (reason.length < 3) {
-    toast("Indique el motivo de la nota de crédito", "error");
+    toast(localize("Indique el motivo de la nota de crédito"), "error");
     return;
   }
   creditNoteSaving.value = true;

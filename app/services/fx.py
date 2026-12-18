@@ -245,8 +245,12 @@ def get_effective_rate(
     管理员要改当日值请走 POST /api/settings/bcv-rate（manual）或 /auto。
     """
     global _last_good
+    day = _today_key()
 
     cached = _cached_value(force_refresh)
+    # 跨日后旧的当日锁定快照立即失效，次日第一次取价重新锁定，不能沿用昨天的汇率。
+    if cached is not None and cached.locked and cached.lock_date != day:
+        cached = None
     # 未锁定的进程内快照（不带 session 的调用方抓出来的官方值）不能顶替「当日锁定行」：
     # 业务 session 的调用必须走锁定逻辑并落库，否则当天汇率可能从未被锁定、
     # 一天之内各单汇率漂移（审计批次1 F8）。
@@ -262,7 +266,7 @@ def get_effective_rate(
         if manual_rate > 0:
             # 手工保存会同时写当天 DailyExchangeRate；有锁定行时必须把
             # locked/lock_date 一并返回，否则设置页刚保存完仍显示“Sin bloqueo”。
-            locked = _locked_snapshot(session, _today_key()) if session is not None else None
+            locked = _locked_snapshot(session, day) if session is not None else None
             if locked is not None and locked.rate > 0:
                 locked = replace(
                     locked,
@@ -279,7 +283,6 @@ def get_effective_rate(
             return _remember(snap)
         return _remember(RateSnapshot(Decimal("0.0000"), "manual_unavailable", updated_at, True))
 
-    day = _today_key()
     locked = _locked_snapshot(session, day)
     if locked is not None:
         snap = locked

@@ -68,7 +68,13 @@
     </button>
 
     <Teleport to="body">
-      <div v-if="panelOpen" class="fixed inset-0 pointer-events-none" :style="{ zIndex: panelZ }">
+      <div
+        v-if="panelOpen"
+        class="fixed inset-0"
+        :class="isMobile ? 'pointer-events-auto bg-black/40' : 'pointer-events-none'"
+        :style="{ zIndex: panelZ }"
+        @click.self="closePanel"
+      >
         <div
           ref="panelRef"
           role="dialog"
@@ -77,10 +83,11 @@
           class="pointer-events-auto bg-surface border border-line shadow-2xl overflow-hidden"
           :class="
             isMobile
-              ? 'absolute inset-x-0 bottom-0 rounded-t-2xl border-b-0 max-h-[88vh] overflow-y-auto'
+              ? 'absolute inset-x-0 bottom-0 rounded-t-2xl border-b-0 max-h-[88dvh] overflow-y-auto overscroll-contain'
               : 'absolute rounded-xl'
           "
           :style="isMobile ? {} : panelStyle"
+          @click.stop
         >
           <div class="flex items-center justify-between px-4 pt-3 pb-2 border-b border-line/60">
             <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
@@ -102,7 +109,7 @@
                 v-for="preset in presets"
                 :key="preset.key"
                 type="button"
-                class="h-7 rounded-md border px-2 text-[11px] font-semibold transition-colors"
+                class="h-8 rounded-md border px-2 text-[11px] font-semibold transition-colors"
                 :class="
                   isPresetActive(preset)
                     ? 'border-accent/40 bg-accent/10 text-accent'
@@ -119,7 +126,8 @@
             <div class="flex items-center justify-between mb-1.5">
               <button
                 type="button"
-                class="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-primary"
+                class="flex items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-primary"
+                :class="isMobile ? 'h-10 w-10' : 'h-7 w-7'"
                 :aria-label="labels.prevMonth"
                 @click="shiftMonth(-1)"
               >
@@ -138,7 +146,8 @@
 
               <button
                 type="button"
-                class="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-primary"
+                class="flex items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-primary"
+                :class="isMobile ? 'h-10 w-10' : 'h-7 w-7'"
                 :aria-label="labels.nextMonth"
                 @click="shiftMonth(1)"
               >
@@ -163,8 +172,8 @@
                     v-for="day in m.days"
                     :key="day.iso"
                     type="button"
-                    class="relative flex h-8 items-center justify-center rounded-md font-mono text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-                    :class="dayClass(day.iso)"
+                    class="relative flex items-center justify-center rounded-md font-mono text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                    :class="[isMobile ? 'h-10' : 'h-9', dayClass(day.iso)]"
                     :aria-label="day.iso"
                     :aria-pressed="isSelected(day.iso)"
                     @mouseenter="hoverIso = day.iso"
@@ -183,7 +192,10 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between gap-2 border-t border-line/60 px-4 py-2.5">
+          <div
+            class="flex items-center justify-between gap-2 border-t border-line/60 px-4 pt-2.5"
+            :class="isMobile ? 'pb-[calc(10px+env(safe-area-inset-bottom))]' : 'pb-2.5'"
+          >
             <div class="min-w-0 text-[11px] text-muted font-mono truncate">
               <template v-if="mode === 'single'">
                 {{ displayStart || labels.noDate }}
@@ -201,14 +213,14 @@
               <button
                 v-if="clearable"
                 type="button"
-                class="h-7 rounded-md px-2 text-[11px] font-semibold text-muted hover:bg-surface-raised hover:text-primary"
+                class="h-8 rounded-md px-2 text-[11px] font-semibold text-muted hover:bg-surface-raised hover:text-primary"
                 @click="clear"
               >
                 {{ labels.clear }}
               </button>
               <button
                 type="button"
-                class="h-7 rounded-md border border-line px-2.5 text-[11px] font-semibold text-secondary hover:bg-surface-raised"
+                class="h-8 rounded-md border border-line px-2.5 text-[11px] font-semibold text-secondary hover:bg-surface-raised"
                 @click="closePanel"
               >
                 {{ labels.cancel }}
@@ -231,6 +243,7 @@ import {
   X,
 } from "lucide-vue-next";
 import { localize, useI18n } from "../../composables/useI18n";
+import { useMobileBack } from "../../mobile/ui/overlay";
 
 const props = defineProps({
   startDate: { type: String, default: "" },
@@ -380,7 +393,7 @@ function applyPreset(preset) {
   closePanel();
 }
 
-function emitValue(start, end) {
+function emitValue(start, end, { notify = true } = {}) {
   if (props.mode === "single") {
     emit("update:startDate", start);
     emit("update:endDate", start);
@@ -388,7 +401,9 @@ function emitValue(start, end) {
     emit("update:startDate", start);
     emit("update:endDate", end);
   }
-  emit("change", { start, end: props.mode === "single" ? start : end });
+  if (notify) {
+    emit("change", { start, end: props.mode === "single" ? start : end });
+  }
 }
 
 const weekDays = computed(() => {
@@ -467,7 +482,8 @@ function selectDate(iso) {
     return;
   }
   if (!props.startDate || (props.startDate && props.endDate)) {
-    emitValue(iso, "");
+    // 第一次点选只更新起始日期，不触发查询；等用户选中结束日期再一次性通知。
+    emitValue(iso, "", { notify: false });
     return;
   }
   // 只有开始日期，选择结束日期
@@ -505,6 +521,12 @@ function closePanel() {
   hoverIso.value = "";
 }
 
+// 移动端日历面板打开时，系统返回键先收起日历面板。
+useMobileBack(
+  () => panelOpen.value && isMobile.value,
+  () => closePanel(),
+);
+
 function updatePosition() {
   if (!triggerRef.value || isMobile.value) return;
   const rect = triggerRef.value.getBoundingClientRect();
@@ -537,7 +559,7 @@ function onKeydown(e) {
 }
 
 function onDocumentPointerDown(e) {
-  if (!panelOpen.value) return;
+  if (!panelOpen.value || isMobile.value) return;
   const target = e.target;
   if (rootRef.value?.contains(target) || panelRef.value?.contains(target)) return;
   // 外层是 pointer-events-none，点击会继续落到下面的按钮，所以点退出/返回时

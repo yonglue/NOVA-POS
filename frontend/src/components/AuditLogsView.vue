@@ -360,6 +360,21 @@ const getActionLabel = (code) => {
   if (!code) return "-";
 
   const dict = {
+    DEVICE_ENROLLED: {
+      zh: "设备注册",
+      es: "Equipo registrado",
+      en: "Device enrolled",
+    },
+    DEVICE_CLAIMED: {
+      zh: "设备绑定收银台",
+      es: "Equipo vinculado a caja",
+      en: "Device claimed",
+    },
+    DEVICE_RELEASED: {
+      zh: "设备解除绑定",
+      es: "Equipo liberado",
+      en: "Device released",
+    },
     ACTIVATE_PAYROLL_PARAMETER: {
       zh: "启用薪资参数",
       es: "Activar parámetro de nómina",

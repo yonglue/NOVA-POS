@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import os
@@ -24,11 +25,12 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.i18n import t
 from app.models import InventoryTransaction, OrderItem, Product
-from app.schemas import PartCreate, PartUpdate
+from app.schemas import BulkPartCreateRequest, PartCreate, PartUpdate
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.data_visibility import can_read_cost
 from app.services.internal_codes import allocate_internal_code
+from app.services.parts_import import PART_CODE_HEADERS, PART_NAME_HEADERS, norm_key, parse_parts_file
 from app.services.quantity import assert_qty_for_unit, qty
 
 
@@ -334,6 +336,294 @@ def _create_part_impl(
         "message": "Part created successfully",
         "id": new_part.id,
         "image_url": json.dumps(image_paths) if image_paths else "",
+    }
+
+
+# ──────────────────────────── 批量新建商品 ────────────────────────────
+_BULK_FIELDS = {
+    "brand": ("Marca", "Brand", "品牌", "brand"),
+    "category": ("Categoría", "Categoria", "Category", "分类", "category"),
+    "base_unit": ("Unidad", "Unidad de venta", "Unidad Base", "Unidad / Empaque", "base_unit", "销售单位"),
+    "packaging_unit": ("Empaque", "Unidad de Empaque", "Packaging", "包装", "packaging_unit"),
+    "packaging_qty": ("Uds. por empaque", "Uds./Emp.", "Uds por empaque", "Uds/Emp", "Unidades por empaque", "packaging_qty", "每包装数量"),
+    "tax_rate": ("IVA (%)", "IVA %", "IVA", "tax_rate", "税率 (%)"),
+    "cost_price": ("Costo", "Costo (USD)", "Costo USD", "Precio Compra (USD)", "cost_price", "成本价 (USD)"),
+    "margin_pct": ("Margen", "Margen (%)", "Margen %", "margin", "毛利"),
+    "price": ("Precio reg.", "Precio regular", "Precio Venta (USD)", "Precio Venta", "Precio", "price", "售价"),
+}
+
+
+def _bulk_pick(row, aliases):
+    keys = {norm_key(a) for a in aliases}
+    for key, value in row.items():
+        if key is not None and norm_key(key) in keys and value is not None and str(value).strip() != "":
+            return value
+    return None
+
+
+def _bulk_num(raw):
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float, Decimal)):
+        value = float(raw)
+        return value if value == value else None
+    text = str(raw).strip()
+    if not text:
+        return None
+    text = text.replace("US$", "").replace("$", "").replace("USD", "").replace("%", "").replace(" ", "")
+    if "," in text and "." in text:
+        if text.rfind(",") > text.rfind("."):
+            text = text.replace(".", "").replace(",", ".")
+        else:
+            text = text.replace(",", "")
+    elif "," in text:
+        text = text.replace(",", ".")
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+@router.get("/api/parts/bulk/template")
+def download_bulk_parts_template(
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+):
+    """下载“批量创建商品”专用 Excel 模板。"""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from fastapi.responses import StreamingResponse
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Productos"
+    headers = [
+        "Código", "Descripción", "Marca", "Categoría", "Unidad",
+        "Empaque", "Uds. por empaque", "IVA (%)", "Costo", "Margen (%)", "Precio regular",
+    ]
+    ws.append(headers)
+    for cell in ws[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="1E3A5F")
+    widths = [18, 34, 14, 18, 14, 14, 16, 10, 12, 13, 15]
+    for idx, width in enumerate(widths, start=1):
+        ws.column_dimensions[ws.cell(row=1, column=idx).column_letter].width = width
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=plantilla_creacion_masiva_productos.xlsx"},
+    )
+
+
+@router.post("/api/parts/bulk/parse")
+async def parse_bulk_parts_file(
+    file: UploadFile = File(...),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+):
+    """解析批量建档 Excel/CSV，只返回归一化行，不写数据库。"""
+    contents = await file.read()
+    if len(contents) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="El archivo supera 5 MB")
+    rows = parse_parts_file(contents, file.filename or "")
+    if not rows:
+        raise HTTPException(status_code=400, detail=t("EXPORT_NO_ROWS"))
+
+    result = []
+    for idx, row in enumerate(rows, start=1):
+        oem = normalize_product_code(str(_bulk_pick(row, PART_CODE_HEADERS) or ""))
+        name = str(_bulk_pick(row, PART_NAME_HEADERS) or "").strip()
+        brand = normalize_brand(str(_bulk_pick(row, _BULK_FIELDS["brand"]) or "GENERAL"))
+        category = str(_bulk_pick(row, _BULK_FIELDS["category"]) or "Sin categoría").strip() or "Sin categoría"
+        base_unit = str(_bulk_pick(row, _BULK_FIELDS["base_unit"]) or "Unidad").strip() or "Unidad"
+        packaging_unit = str(_bulk_pick(row, _BULK_FIELDS["packaging_unit"]) or "").strip()
+        if packaging_unit.lower() in {"sin empaque", "ninguno", "none", "-", "—"}:
+            packaging_unit = ""
+        qty_raw = _bulk_num(_bulk_pick(row, _BULK_FIELDS["packaging_qty"]))
+        packaging_qty = int(qty_raw) if qty_raw is not None and qty_raw >= 1 else 1
+        tax_raw = _bulk_num(_bulk_pick(row, _BULK_FIELDS["tax_rate"]))
+        tax_rate = 0.16 if tax_raw is None else (tax_raw / 100 if tax_raw > 1 else tax_raw)
+        cost = _bulk_num(_bulk_pick(row, _BULK_FIELDS["cost_price"]))
+        cost = round(cost, 2) if cost is not None and cost >= 0 else 0.0
+        price = _bulk_num(_bulk_pick(row, _BULK_FIELDS["price"]))
+        margin = _bulk_num(_bulk_pick(row, _BULK_FIELDS["margin_pct"]))
+        if price is None and cost > 0:
+            price = round(cost * (1 + (margin if margin is not None else 35) / 100), 2)
+        price = round(price, 2) if price is not None and price >= 0 else 0.0
+        result.append({
+            "row": idx,
+            "oem": oem,
+            "name": name,
+            "brand": brand,
+            "category": category,
+            "base_unit": base_unit,
+            "packaging_unit": packaging_unit,
+            "packaging_qty": packaging_qty,
+            "tax_rate": round(max(0.0, min(1.0, tax_rate)), 4),
+            "cost_price": cost,
+            "price": price,
+            "margin_pct": round(margin, 2) if margin is not None else 0,
+        })
+    return {"file_name": file.filename or "", "rows": result}
+
+
+def _bulk_decimal(raw, field: str) -> Decimal:
+    try:
+        value = Decimal(str(raw).strip() or "0")
+    except (InvalidOperation, ValueError):
+        raise ValueError(f"{field} inválido")
+    if not value.is_finite():
+        raise ValueError(f"{field} inválido")
+    return value
+
+
+def _part_bulk_payload(product: Product) -> dict:
+    return {
+        "id": product.id,
+        "oem": product.oem,
+        "internal_code": product.internal_code,
+        "name": product.name,
+        "brand": product.brand,
+        "category": product.category,
+        "base_unit": product.base_unit,
+        "packaging_unit": product.packaging_unit,
+        "packaging_qty": product.packaging_qty,
+        "price": float(product.price or 0),
+        "cost_price": float(product.cost_price or 0),
+        "tax_rate": float(product.tax_rate or 0),
+        "stock": float(product.stock or 0),
+        "is_active": bool(product.is_active),
+    }
+
+
+@router.post("/api/parts/bulk")
+def create_parts_bulk(
+    payload: BulkPartCreateRequest,
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """批量新建商品：库存固定为 0、不写库存流水；已存在 Código+Marca 跳过且不覆盖。"""
+    if not payload.items:
+        raise HTTPException(status_code=400, detail="Agrega al menos un producto")
+
+    incoming_codes = {
+        normalize_product_code(str(item.oem or ""))
+        for item in payload.items
+        if str(item.oem or "").strip()
+    }
+    existing_keys: set[tuple[str, str]] = set()
+    if incoming_codes:
+        rows = session.exec(
+            select(Product.oem, Product.brand).where(
+                func.upper(func.trim(Product.oem)).in_(incoming_codes)
+            )
+        ).all()
+        for oem_value, brand_value in rows:
+            existing_keys.add(
+                (str(oem_value or "").strip().upper(), normalize_brand(str(brand_value or "")))
+            )
+
+    skipped: list[dict] = []
+    pending: list[tuple[int, dict, Product]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+
+    for idx, item in enumerate(payload.items, start=1):
+        oem = normalize_product_code(str(item.oem or ""))
+        name = str(item.name or "").strip()
+        brand = normalize_brand(str(item.brand or "GENERAL"))
+        if not oem or not name:
+            skipped.append({"row": idx, "oem": oem, "name": name, "brand": brand, "reason": "missing_required"})
+            continue
+        pair = (oem, brand)
+        if pair in seen_pairs:
+            skipped.append({"row": idx, "oem": oem, "name": name, "brand": brand, "reason": "duplicate"})
+            continue
+        seen_pairs.add(pair)
+        if pair in existing_keys:
+            skipped.append({"row": idx, "oem": oem, "name": name, "brand": brand, "reason": "existing"})
+            continue
+
+        try:
+            price = _bulk_decimal(item.price, "Precio").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if price <= 0:
+                raise ValueError("El precio regular debe ser mayor a 0")
+            cost = _bulk_decimal(item.cost_price, "Costo").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if cost < 0:
+                raise ValueError("El costo no puede ser negativo")
+            tax = _bulk_decimal(item.tax_rate, "IVA")
+            if tax < 0 or tax > 1:
+                raise ValueError("IVA fuera de rango (0 a 1)")
+            qty_dec = _bulk_decimal(item.packaging_qty, "Uds. por empaque")
+            if qty_dec != int(qty_dec) or int(qty_dec) < 1:
+                raise ValueError("Uds. por empaque debe ser un entero mayor a 0")
+            packaging_qty = int(qty_dec)
+            mayor = _bulk_decimal(item.mayorista_price, "Precio Mayor 1").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            taller = _bulk_decimal(item.taller_price, "Precio Mayor 2").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            mayor3 = _bulk_decimal(item.mayor3_price, "Precio Mayor 3").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            min_stock = _bulk_decimal(item.min_stock, "Stock mínimo")
+            max_stock = _bulk_decimal(item.max_stock, "Stock máximo")
+            if min_stock < 0 or max_stock < 0:
+                raise ValueError("Límites de stock inválidos")
+        except ValueError as exc:
+            skipped.append({"row": idx, "oem": oem, "name": name, "brand": brand, "reason": "invalid", "message": str(exc)})
+            continue
+
+        base_unit = str(item.base_unit or "Unidad").strip() or "Unidad"
+        packaging_unit = str(item.packaging_unit or "").strip() or "Unidad"
+        category = str(item.category or "Sin categoría").strip() or "Sin categoría"
+        product = Product(
+            oem=oem,
+            brand=brand,
+            internal_code=allocate_internal_code(session),
+            name=name,
+            category=category,
+            stock=Decimal("0"),
+            base_unit=base_unit,
+            packaging_unit=packaging_unit,
+            packaging_qty=packaging_qty,
+            price=float(price),
+            cost_price=float(cost),
+            tax_rate=float(tax.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)),
+            mayorista_price=float(mayor),
+            taller_price=float(taller),
+            mayor3_price=float(mayor3),
+            min_stock=min_stock,
+            max_stock=max_stock if max_stock > 0 else Decimal("9999"),
+            is_active=True,
+        )
+        session.add(product)
+        pending.append((idx, {"oem": oem, "name": name, "brand": brand, "category": category}, product))
+
+    if pending:
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="BULK_CREATE_PARTS",
+            details=f"Creó {len(pending)} productos en lote; omitió {len(skipped)} filas (stock inicial 0)",
+        )
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=t("EXPORT_DUPLICATE_PAIR"))
+
+    created = []
+    for _, meta, product in pending:
+        session.refresh(product)
+        row = _part_bulk_payload(product)
+        row.update(meta)
+        created.append(row)
+
+    return {
+        "status": "success",
+        "created_count": len(created),
+        "skipped_count": len(skipped),
+        "created": created,
+        "skipped": skipped,
     }
 
 

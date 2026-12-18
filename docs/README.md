@@ -48,6 +48,7 @@
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
 | `DATA_TOOLS.md` | `scripts/dev` 统一入口、GUI、`clear/seed/fresh`、Profile 规模 |
 | `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像（**代码已完成，待部署验证**） |
+| `CLOUD_DEPLOY_CHECKLIST.md` | 云端只读镜像上线前检查清单：资源、部署顺序、验收、回滚 |
 | `BACKLOG.md` | Windows 交付后待办与验收口径 |
 | `LOG.md` | 版本与变更流水（只追加，不复改历史） |
 | `NEW_CHAT_PROMPT.md` | 新对话启动提示词 |

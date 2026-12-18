@@ -21,15 +21,27 @@ def test_parts_paginated(concurrent_client, concurrent_engine):
     data = res.json()
     assert data["total"] >= 3
 
-    # 2. low_stock=true：只剩 stock <= 5 的（p2）
+    # 1b. in_stock=true：只留有库存的（stock > 0）
+    res = concurrent_client.get("/api/parts/paginated?in_stock=true")
+    assert res.status_code == 200
+    data = res.json()
+    oems = {item["oem"] for item in data["items"]}
+    assert {"PAG-001", "PAG-002", "PAG-003"} <= oems
+    assert "PAG-004" not in oems
+    assert data["stats"]["in_stock_count"] >= 3
+
+    # 2. low_stock=true：有库存但 <= 5 的（仅 p2）；售罄的 p4 只在 Agotados
     res = concurrent_client.get("/api/parts/paginated?low_stock=true")
     assert res.status_code == 200
     data = res.json()
     oems = {item["oem"] for item in data["items"]}
     assert "PAG-002" in oems
-    assert "PAG-004" in oems
+    assert "PAG-004" not in oems
     assert "PAG-001" not in oems
     assert "PAG-003" not in oems
+    assert data["stats"]["low_stock_count"] == 1
+    assert data["stats"]["out_of_stock_count"] == 1
+    assert data["stats"]["in_stock_count"] == 3
 
     # 2b. out_of_stock=true：只留 stock <= 0 的
     res = concurrent_client.get("/api/parts/paginated?out_of_stock=true")

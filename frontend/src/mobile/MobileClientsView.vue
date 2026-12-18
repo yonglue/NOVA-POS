@@ -1,71 +1,48 @@
 <template>
-  <div class="min-h-full bg-surface-raised pb-8">
-    <div class="sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-5 pb-3 pt-6 backdrop-blur-xl">
-      <div class="flex items-center justify-between gap-3">
-        <h1 class="flex items-center gap-1.5 text-lg font-bold text-primary">
-          <Users :size="18" class="shrink-0 text-accent" />
-          <span>{{ labels.title }}</span>
-        </h1>
-      </div>
+  <div class="min-h-full bg-surface-raised">
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
+      <MobilePageHeader :title="labels.title" :icon="Users" />
 
-      <div class="rounded-xl bg-gradient-to-r from-danger to-danger/80 p-4 shadow-sm">
+      <div class="rounded-xl bg-gradient-to-r from-danger to-danger/80 px-4 py-2.5 shadow-sm">
         <div class="flex items-center justify-between gap-3">
-          <div>
-            <p class="text-[11px] font-bold uppercase tracking-wider text-white/80">{{ labels.totalReceivable }}</p>
-            <h2 class="mt-1 font-mono text-2xl font-black tabular-nums text-white">{{ formatMoney(totalDebt) }}</h2>
-            <p class="mt-1 text-[10px] font-medium text-white/80">{{ labels.debtOf }} {{ debtClientCount }} {{ debtClientCount === 1 ? 'cliente' : 'clientes' }}</p>
+          <div class="min-w-0">
+            <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.totalReceivable }}</p>
+            <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(totalDebt)">{{ formatMoney(totalDebt) }}</p>
           </div>
-          <div class="ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/20 backdrop-blur-md">
-            <HandCoins :size="22" stroke-width="2.5" class="text-white" />
-          </div>
-        </div>
-        <div class="mt-3 grid grid-cols-4 gap-2 border-t border-white/15 pt-3">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.agingCurrent }}</p>
-            <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.current || 0) }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging1_30 }}</p>
-            <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_1_30 || 0) }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging31_60 }}</p>
-            <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_31_60 || 0) }}</p>
-          </div>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging60Plus }}</p>
-            <p class="mt-0.5 font-mono text-[11px] font-black" :class="Number(agingSummary.overdue_60_plus) > 0 ? 'text-warning' : 'text-white/90'">{{ formatMoney(agingSummary.overdue_60_plus || 0) }}</p>
+          <div class="flex shrink-0 items-center border-l border-white/20 pl-3">
+            <div class="min-w-0 text-right">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.totalClients }}</p>
+              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight tabular-nums text-white/95">{{ totalClients }}</p>
+            </div>
           </div>
         </div>
       </div>
 
-      <div class="flex w-full rounded-xl bg-surface-muted p-1">
-        <button @click="handleTabChange('ALL')" :class="statusFilter === 'ALL' ? 'bg-surface shadow-sm text-primary' : 'text-muted'" class="flex-1 rounded-lg py-1.5 text-xs font-bold transition-all active:scale-95">{{ labels.tabAll }}</button>
-        <button @click="handleTabChange('DEBT')" :class="statusFilter === 'DEBT' ? 'bg-surface shadow-sm text-danger' : 'text-muted'" class="flex-1 rounded-lg py-1.5 text-xs font-bold transition-all active:scale-95">{{ labels.tabDebt }}</button>
-        <button @click="handleTabChange('CLEAN')" :class="statusFilter === 'CLEAN' ? 'bg-surface shadow-sm text-success' : 'text-muted'" class="flex-1 rounded-lg py-1.5 text-xs font-bold transition-all active:scale-95">{{ labels.tabClean }}</button>
-      </div>
-
-      <div class="relative w-full">
-        <Search :size="18" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input
-          v-model="searchQuery"
-          @input="handleSearchInput"
-          type="text"
-          :placeholder="labels.searchPlaceholder"
-          class="w-full rounded-xl border border-line bg-surface py-3 pl-10 pr-10 text-sm shadow-sm outline-none"
-        />
-        <button
-          v-if="searchQuery"
-          @click="searchQuery = ''; fetchClients(true)"
-          class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-surface-muted p-1.5 text-muted active:scale-90"
+      <div class="flex items-center gap-2">
+        <MobileChip
+          v-for="option in statusOptions"
+          :key="option.key"
+          block
+          :active="statusFilter === option.key"
+          :tone="option.tone"
+          @click="handleTabChange(option.key)"
         >
-          <X :size="14" />
-        </button>
+          <span class="truncate">{{ option.label }}</span>
+          <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ option.count }}</span>
+        </MobileChip>
       </div>
-    </div>
 
-    <div v-if="isLoading" class="mt-4 space-y-3 px-5">
-      <div v-for="i in 4" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-4 shadow-sm">
+      <MobileSearchInput
+        v-model="searchQuery"
+        :placeholder="labels.searchPlaceholder"
+        :clear-label="$tv('Limpiar')"
+        @input="handleSearchInput"
+        @clear="fetchClients(true)"
+      />
+    </header>
+
+    <div v-if="isLoading" class="mt-4 space-y-3 px-4">
+      <div v-for="i in 4" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-3 shadow-sm">
         <div class="mb-3 flex items-center justify-between">
           <div class="h-5 w-1/2 rounded bg-surface-muted"></div>
           <div class="h-6 w-6 rounded-full bg-surface-muted"></div>
@@ -77,38 +54,51 @@
       </div>
     </div>
 
-    <div v-else class="mt-4 space-y-3 px-5">
-      <div v-if="clients.length === 0" class="py-20 text-center text-xs text-muted">
-        {{ searchQuery ? $tv('Aquí no hay nada :(') : labels.noClients }}
-      </div>
+    <div v-else-if="listError" class="mx-4 mt-4 rounded-xl border border-line bg-surface px-4 py-10 text-center">
+      <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
+      <MobileButton variant="secondary" size="sm" class="mt-3" @click="fetchClients(true)">
+        {{ $tv("Reintentar") }}
+      </MobileButton>
+    </div>
+
+    <div v-else class="mt-4 space-y-3 px-4">
+      <MobileEmpty v-if="clients.length === 0" :text="hasActiveClientFilters ? $tv('No hay clientes en este filtro.') : labels.noClients" />
 
       <template v-else>
         <div
           v-for="client in clients"
           :key="client.id"
+          role="button"
+          tabindex="0"
           @click="openDetail(client)"
+          @keydown.enter.prevent="openDetail(client)"
+          @keydown.space.prevent="openDetail(client)"
           data-testid="client-card"
-          class="cursor-pointer rounded-xl border border-line bg-surface p-4 shadow-sm transition-transform active:scale-[0.98]"
+          class="cursor-pointer rounded-xl border border-line bg-surface p-3 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         >
-          <div class="flex items-center justify-between gap-3">
-            <h3 class="truncate text-[15px] font-bold text-primary">{{ client.name }}</h3>
-            <ChevronRight :size="18" class="shrink-0 text-muted" />
-          </div>
-          <div class="mt-3 flex items-end justify-between gap-3">
-            <div class="min-w-0">
-              <span class="rounded-md border border-line bg-surface-muted px-2.5 py-1 font-mono text-xs font-black text-primary">
-                {{ client.client_code || 'S/N' }}
-              </span>
-              <p class="mt-1 truncate text-[10px] text-muted">
-                {{ labels.lastPayment }}:
-                <span class="font-mono font-bold" :class="client.last_payment_date ? 'text-secondary' : 'text-muted'">
-                  {{ client.last_payment_date || labels.noPayment }}
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1">
+                <h3 class="truncate text-[15px] font-bold" :class="Number(client.debt) > 0 ? 'text-primary' : 'text-secondary'" :title="clientDisplayName(client)">{{ clientDisplayName(client) }}</h3>
+                <ChevronRight :size="15" class="shrink-0 text-muted" />
+              </div>
+              <p v-if="clientSecondaryName(client)" class="mt-0.5 truncate text-[10px] text-muted">{{ clientSecondaryName(client) }}</p>
+              <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <span class="max-w-full truncate rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[11px] font-black text-primary">
+                  {{ client.client_code || 'S/N' }}
                 </span>
+                <span v-if="client.last_payment_date" class="truncate text-[10px] text-muted">
+                  {{ labels.lastPayment }}:
+                  <span class="font-mono font-bold text-secondary">{{ client.last_payment_date }}</span>
+                </span>
+              </div>
+            </div>
+            <div class="min-w-0 max-w-[54%] shrink-0 text-right">
+              <p v-if="Number(client.debt) > 0" class="truncate text-[10px] font-bold uppercase tracking-wider text-danger/80">{{ labels.debt }}</p>
+              <p class="truncate font-mono font-black leading-none tabular-nums" :title="formatMoney(client.debt)" :class="Number(client.debt) > 0 ? 'text-lg text-danger' : 'text-base text-muted'">
+                {{ formatMoney(client.debt) }}
               </p>
             </div>
-            <span class="shrink-0 font-mono text-xl font-black leading-none tabular-nums" :class="Number(client.debt) > 0 ? 'text-danger' : 'text-muted'">
-              {{ formatMoney(client.debt) }}
-            </span>
           </div>
         </div>
       </template>
@@ -121,65 +111,109 @@
       <ListEndHint v-if="clients.length > 0" :has-data="true" />
     </div>
 
-    <Teleport to="body">
-      <div
-        v-if="selectedClient"
-        class="fixed inset-0 z-[100] flex flex-col bg-surface-raised"
-        :style="{
-          transform: `translateX(${swipeX}px)`,
-          transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
-        }"
-      >
-        <header class="relative flex shrink-0 items-center justify-center border-b border-line bg-surface px-5 py-4">
-          <button @click="closeDetail" class="absolute left-4 top-1/2 -translate-y-1/2 rounded-full p-2 active:scale-90" :aria-label="$tv('Volver')">
-            <ArrowLeft :size="20" class="text-primary" />
-          </button>
-          <h2 class="text-sm font-bold text-primary">{{ labels.detailTitle }}</h2>
-        </header>
+    <MobileDetailSheet
+      :open="!!selectedClient"
+      :title="labels.detailTitle"
+      body-class="p-4 space-y-4"
+      @close="closeDetail"
+    >
+      <div class="flex items-start gap-3">
+        <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-2xl font-black text-white shadow-sm">
+          {{ (clientDisplayName(selectedClient) || '?').charAt(0).toUpperCase() }}
+        </div>
+        <div class="min-w-0 flex-1 pt-0.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="truncate font-mono text-lg font-bold text-primary">{{ selectedClient.client_code || 'S/N' }}</h1>
+            <MobileBadge tone="neutral" class="max-w-[120px] truncate">{{ selectedClient.client_type === 'Mayorista' ? localize('Mayorista') : labels.regularClient }}</MobileBadge>
+          </div>
+          <p class="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-primary">{{ clientDisplayName(selectedClient) }}</p>
+          <p v-if="clientSecondaryName(selectedClient)" class="mt-0.5 truncate text-[11px] text-muted">{{ clientSecondaryName(selectedClient) }}</p>
+        </div>
+      </div>
 
-        <div class="flex-1 space-y-4 overflow-y-auto p-4 pb-10">
-          <div class="flex items-start gap-3">
-            <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-2xl font-black text-white shadow-sm">
-              {{ (selectedClient?.name || '?').charAt(0).toUpperCase() }}
+      <div class="flex items-center justify-between gap-3 rounded-xl bg-gradient-to-br from-danger to-danger/80 p-3 shadow-sm">
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-[10px] font-bold uppercase tracking-widest text-white/80">{{ labels.currentDebt }}</p>
+          <h2 class="mt-0.5 truncate font-mono text-2xl font-black tabular-nums text-white" :title="formatMoney(selectedClient.debt)">{{ formatMoney(selectedClient.debt) }}</h2>
+        </div>
+        <div class="shrink-0 border-l border-white/20 pl-4 text-right">
+          <p class="truncate text-[10px] font-bold uppercase tracking-widest text-white/80">{{ localize("Descuento") }}</p>
+          <p class="mt-0.5 font-mono text-base font-bold text-white">{{ formatDiscountPercent(selectedClient.discount_percent || 0) }}</p>
+        </div>
+      </div>
+
+      <div v-if="clientPendingPayments.length" class="rounded-xl border border-warning/30 bg-warning/10 p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-warning">{{ labels.paymentPending }}</p>
+        <div v-for="pay in clientPendingPayments" :key="pay.request_id" class="mt-2 flex items-center justify-between gap-2 border-t border-warning/20 pt-2 first:border-0 first:pt-0">
+          <div class="min-w-0">
+            <p class="font-mono text-sm font-black text-primary">
+              {{ pay.currency === 'BS' ? formatBsAmount(pay.amount) : formatMoney(pay.amount) }}
+            </p>
+            <p class="text-[10px] text-muted">{{ paymentMethodLabel(pay.payment_method) }}</p>
+          </div>
+          <MobileBadge tone="warning">{{ labels.paymentPending }}</MobileBadge>
+        </div>
+      </div>
+
+          <div class="space-y-3 rounded-xl border border-line bg-surface p-3">
+            <MobileSectionTitle :title="labels.clientData" />
+            <div v-if="selectedClient.phone" class="grid grid-cols-2 gap-2">
+              <a :href="telHref(selectedClient.phone)" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface-raised py-2.5 text-accent active:scale-95">
+                <Phone :size="17" />
+                <span class="text-[10px] font-bold">{{ labels.call }}</span>
+              </a>
+              <button @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 py-2.5 text-[#25D366] active:scale-95">
+                <MessageCircle :size="17" />
+                <span class="text-[10px] font-bold">WhatsApp</span>
+              </button>
             </div>
-            <div class="min-w-0 flex-1 pt-0.5">
-              <div class="flex flex-wrap items-center gap-2">
-                <h1 class="truncate font-mono text-lg font-bold text-primary">{{ selectedClient.client_code || 'S/N' }}</h1>
-                <span class="max-w-[120px] truncate rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-bold text-secondary">{{ selectedClient.client_type === 'Mayorista' ? 'Mayorista' : labels.regularClient }}</span>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div
+                role="button"
+                tabindex="0"
+                @click="copyToClipboard(selectedClient.phone)"
+                @keydown.enter.prevent="copyToClipboard(selectedClient.phone)"
+                @keydown.space.prevent="copyToClipboard(selectedClient.phone)"
+                class="min-w-0 cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              >
+                <p class="text-[10px] uppercase text-muted">{{ labels.phone }}</p>
+                <p data-testid="client-phone-display" class="mt-0.5 truncate font-mono font-bold text-primary">{{ selectedClient.phone || '-' }}</p>
               </div>
-              <p class="mt-0.5 truncate text-sm font-bold text-primary">{{ selectedClient.name }}</p>
-              <p class="mt-0.5 truncate text-[11px] text-muted">{{ selectedClient.store_name || labels.noStore }}</p>
+              <div
+                role="button"
+                tabindex="0"
+                @click="copyToClipboard(selectedClient.rif_or_cedula)"
+                @keydown.enter.prevent="copyToClipboard(selectedClient.rif_or_cedula)"
+                @keydown.space.prevent="copyToClipboard(selectedClient.rif_or_cedula)"
+                class="min-w-0 cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              >
+                <p class="text-[10px] uppercase text-muted">{{ $tv("RIF") }}</p>
+                <p class="mt-0.5 truncate font-mono font-bold text-primary">{{ selectedClient.rif_or_cedula || '-' }}</p>
+              </div>
+              <div class="rounded-lg p-1.5">
+                <p class="text-[10px] uppercase text-muted">{{ labels.creditLimit }}</p>
+                <p class="mt-0.5 truncate font-mono font-bold text-primary">{{ formatMoney(selectedClient.credit_limit || 0) }}</p>
+              </div>
+              <div class="rounded-lg p-1.5">
+                <p class="text-[10px] uppercase text-muted">{{ labels.paymentTerms }}</p>
+                <p class="mt-0.5 font-bold text-primary">{{ selectedClient.payment_terms ?? 30 }} {{ labels.days }}</p>
+              </div>
+              <div class="col-span-2 p-1.5">
+                <p class="text-[10px] uppercase text-muted">{{ labels.address }}</p>
+                <p class="mt-0.5 text-[11px] font-bold leading-relaxed text-primary">{{ selectedClient.address || '-' }}</p>
+              </div>
+              <div v-if="selectedClient.notes" class="col-span-2 p-1.5">
+                <p class="text-[10px] uppercase text-muted">{{ labels.notes }}</p>
+                <p class="mt-0.5 text-[11px] font-semibold leading-relaxed text-secondary">{{ selectedClient.notes }}</p>
+              </div>
             </div>
           </div>
 
-          <div class="grid grid-cols-3 gap-2">
-            <a v-if="selectedClient.phone" :href="`tel:${selectedClient.phone}`" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface py-2.5 text-accent active:scale-95">
-              <Phone :size="17" />
-              <span class="text-[10px] font-bold">{{ labels.call }}</span>
-            </a>
-            <button v-if="selectedClient.phone" @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 py-2.5 text-[#25D366] active:scale-95">
-              <MessageCircle :size="17" />
-              <span class="text-[10px] font-bold">WhatsApp</span>
-            </button>
-            <button v-if="selectedClient.address" @click="openMap(selectedClient.address)" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface py-2.5 text-secondary active:scale-95">
-              <MapPin :size="17" />
-              <span class="text-[10px] font-bold">{{ labels.goBtn }}</span>
-            </button>
-          </div>
-
-          <div class="flex items-center justify-between rounded-xl bg-gradient-to-br from-danger to-danger/80 p-4 shadow-sm">
-            <div>
-              <p class="text-[10px] font-bold uppercase tracking-widest text-white/80">{{ labels.currentDebt }}</p>
-              <h2 class="mt-0.5 font-mono text-2xl font-black tabular-nums text-white">{{ formatMoney(selectedClient.debt) }}</h2>
-            </div>
-            <div class="border-l border-white/20 pl-4 text-right">
-              <p class="text-[10px] font-bold uppercase tracking-widest text-white/80">{{ labels.creditLimit }}</p>
-              <p class="mt-0.5 font-mono text-base font-bold text-white">{{ formatMoney(selectedClient.credit_limit) }}</p>
-              <p class="mt-1 text-[10px] font-semibold text-white/70">
-                {{ localize("Descuento") }}:
-                <span class="font-mono text-white">{{ formatNumber(Number(selectedClient.discount_percent || 0), 2) }}%</span>
-              </p>
-            </div>
+          <div v-if="detailError" class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-3 text-center">
+            <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
+            <MobileButton variant="secondary" size="sm" class="mt-2" @click="loadDetailData(selectedClient)">
+              {{ $tv("Reintentar") }}
+            </MobileButton>
           </div>
 
           <div v-if="isDetailLoading" class="space-y-3 animate-pulse">
@@ -188,148 +222,192 @@
           </div>
 
           <template v-else>
-            <div v-if="currentAging" class="rounded-xl border border-line bg-surface p-3">
-              <h3 class="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.agingTitle }}</h3>
-              <div class="grid grid-cols-4 gap-1 text-center text-xs">
-                <div><p class="text-[10px] text-muted">{{ labels.agingCurrent }}</p><p class="mt-0.5 font-mono font-bold text-primary">{{ formatMoney(currentAging.current) }}</p></div>
-                <div><p class="text-[10px] text-muted">{{ labels.aging1_30 }}</p><p class="mt-0.5 font-mono font-bold text-warning">{{ formatMoney(currentAging.overdue_1_30) }}</p></div>
-                <div><p class="text-[10px] text-muted">{{ labels.aging31_60 }}</p><p class="mt-0.5 font-mono font-bold text-danger">{{ formatMoney(currentAging.overdue_31_60) }}</p></div>
-                <div><p class="text-[10px] text-muted">{{ labels.aging60Plus }}</p><p class="mt-0.5 font-mono font-bold text-danger">{{ formatMoney(currentAging.overdue_60_plus) }}</p></div>
-              </div>
+          <div v-if="currentAging" class="rounded-xl border border-line bg-surface p-3">
+            <MobileSectionTitle :title="labels.agingTitle" class="mb-2" />
+            <div class="grid grid-cols-4 gap-1 text-center">
+              <div class="min-w-0"><p class="truncate text-[10px] font-bold uppercase tracking-wide text-muted">{{ labels.agingCurrent }}</p><p class="mt-0.5 truncate font-mono text-[11px] font-bold tabular-nums text-primary" :title="formatMoney(currentAging.current)">{{ formatMoney(currentAging.current) }}</p></div>
+              <div class="min-w-0"><p class="truncate text-[10px] font-bold uppercase tracking-wide text-muted">{{ labels.aging1_30 }}</p><p class="mt-0.5 truncate font-mono text-[11px] font-bold tabular-nums text-warning" :title="formatMoney(currentAging.overdue_1_30)">{{ formatMoney(currentAging.overdue_1_30) }}</p></div>
+              <div class="min-w-0"><p class="truncate text-[10px] font-bold uppercase tracking-wide text-muted">{{ labels.aging31_60 }}</p><p class="mt-0.5 truncate font-mono text-[11px] font-bold tabular-nums text-danger" :title="formatMoney(currentAging.overdue_31_60)">{{ formatMoney(currentAging.overdue_31_60) }}</p></div>
+              <div class="min-w-0"><p class="truncate text-[10px] font-bold uppercase tracking-wide text-muted">{{ labels.aging60Plus }}</p><p class="mt-0.5 truncate font-mono text-[11px] font-bold tabular-nums text-danger" :title="formatMoney(currentAging.overdue_60_plus)">{{ formatMoney(currentAging.overdue_60_plus) }}</p></div>
             </div>
+          </div>
 
-            <div
-              v-if="currentAging && currentAging.unpaid_order_count > 0"
-              class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3"
-            >
-              <div class="min-w-0">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.nearestDue }}</p>
-                <p class="mt-0.5 font-mono text-sm font-black" :class="currentAging.nearest_due_date ? 'text-primary' : 'text-muted'">
-                  {{ currentAging.nearest_due_date || labels.noDueDate }}
-                </p>
-                <p v-if="Number(currentAging.nearest_due_amount || 0) > 0" class="mt-0.5 font-mono text-[10px] text-muted">
-                  {{ formatMoney(currentAging.nearest_due_amount) }}
-                </p>
-              </div>
-              <div class="shrink-0 text-right">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.overdueStatus }}</p>
-                <p v-if="Number(currentAging.max_overdue_days || 0) > 0" class="mt-0.5 font-mono text-sm font-black text-danger">
-                  {{ currentAging.max_overdue_days }} {{ labels.overdueDays }}
-                </p>
-                <p v-else class="mt-0.5 text-xs font-bold text-success">{{ labels.upToDate }}</p>
-              </div>
+          <div
+            v-if="currentAging && currentAging.unpaid_order_count > 0"
+            class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3"
+          >
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.nearestDue }}</p>
+              <p class="mt-0.5 font-mono text-sm font-black" :class="currentAging.nearest_due_date ? 'text-primary' : 'text-muted'">
+                {{ currentAging.nearest_due_date ? formatDateOnly(currentAging.nearest_due_date) : labels.noDueDate }}
+              </p>
+              <p v-if="Number(currentAging.nearest_due_amount || 0) > 0" class="mt-0.5 font-mono text-[10px] text-muted">
+                {{ formatMoney(currentAging.nearest_due_amount) }}
+              </p>
             </div>
+            <div class="shrink-0 text-right">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.overdueStatus }}</p>
+              <p v-if="Number(currentAging.max_overdue_days || 0) > 0" class="mt-0.5 font-mono text-sm font-black text-danger">
+                {{ currentAging.max_overdue_days }} {{ labels.overdueDays }}
+              </p>
+              <p v-else class="mt-0.5 text-xs font-bold text-success">{{ labels.upToDate }}</p>
+            </div>
+          </div>
 
-            <div class="space-y-2">
-              <div class="mb-1 flex items-center justify-between">
-                <h3 class="ml-1 text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.orderHistory }}</h3>
-                <button @click="showHistoryModal = true" class="flex items-center gap-1 rounded-lg bg-success/10 px-2 py-1 text-[10px] font-bold text-success active:scale-95">
+          <div class="space-y-2">
+            <MobileSectionTitle :title="labels.orderHistory">
+              <template #right>
+                <MobileButton variant="success" size="sm" @click="showHistoryModal = true">
                   <Clock :size="12" />
                   {{ labels.viewPayments }} ({{ clientPayments.length }})
-                </button>
-              </div>
+                </MobileButton>
+              </template>
+            </MobileSectionTitle>
 
-              <div v-if="clientOrders.length === 0" class="rounded-xl border border-line bg-surface py-6 text-center text-xs text-muted">
-                {{ labels.noOrders }}
-              </div>
+            <MobileEmpty v-if="clientOrders.length === 0" :text="labels.noOrders" class="rounded-xl border border-line bg-surface !py-6" />
 
-              <div
-                v-else
-                v-for="order in clientOrders"
-                :key="order.orderId || order.id"
-                @click="jumpToOrder(order.orderId)"
-                class="flex cursor-pointer items-center justify-between rounded-xl border border-line bg-surface p-3 transition-transform active:scale-[0.98]"
-              >
-                <div class="min-w-0 flex-1 pr-3">
-                  <div class="flex items-center gap-2">
-                    <span class="font-mono text-xs font-bold text-primary">{{ order.orderId }}</span>
-                    <span class="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase" :class="statusClass(order.payment_status)">{{ translatePaymentStatus(order.payment_status) }}</span>
-                  </div>
-                  <p class="mt-1 font-mono text-[10px] text-muted">{{ (order.time || '').substring(0, 10) }} · {{ order.paymentMethod || '—' }}</p>
+            <div
+              v-else
+              v-for="order in sortedClientOrders"
+              :key="order.orderId || order.id"
+              role="button"
+              tabindex="0"
+              @click="jumpToOrder(order.orderId)"
+              @keydown.enter.prevent="jumpToOrder(order.orderId)"
+              @keydown.space.prevent="jumpToOrder(order.orderId)"
+              class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3 transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            >
+              <div class="min-w-0 flex-1 pr-0">
+                <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                  <span class="truncate font-mono text-xs font-bold text-primary">{{ order.orderId }}</span>
+                  <MobileBadge v-if="isFullRefund(order)" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
+                  <MobileBadge v-else :tone="statusTone(order.payment_status)">{{ translatePaymentStatus(order.payment_status) }}</MobileBadge>
+                  <MobileBadge v-if="hasPartialRefund(order)" tone="warning">{{ $tv("Devuelto") }}</MobileBadge>
+                </div>
+                  <p class="mt-1 truncate font-mono text-[10px] text-muted">{{ formatDateOnly(order.time) || '—' }} · {{ paymentMethodLabel(order.paymentMethod) }}</p>
                   <p
                     v-if="order.due_date"
-                    class="mt-0.5 font-mono text-[10px]"
+                    class="mt-0.5 truncate font-mono text-[10px]"
                     :class="Number(order.overdue_days || 0) > 0 ? 'text-danger font-bold' : 'text-muted'"
                   >
-                    {{ labels.dueDate }}: {{ order.due_date }}
+                    {{ labels.dueDate }}: {{ formatDateOnly(order.due_date) }}
                     <span v-if="Number(order.overdue_days || 0) > 0"> · {{ order.overdue_days }} {{ labels.overdueDays }}</span>
                   </p>
                 </div>
-                <div class="shrink-0 text-right">
-                  <p class="font-mono text-sm font-black tabular-nums text-primary">{{ formatMoney(order.totalUsd) }}</p>
-                  <p v-if="Number(order.paid_amount_usd || 0) > 0" class="text-[10px] text-muted">{{ labels.paid }}: {{ formatMoney(order.paid_amount_usd) }}</p>
-                  <p v-if="Number(order.unpaid_usd || 0) > 0" class="text-[10px] font-bold text-danger">{{ labels.balance }}: {{ formatMoney(order.unpaid_usd) }}</p>
+                <div class="min-w-0 max-w-[48%] shrink-0 text-right">
+                  <p class="truncate font-mono text-sm font-black tabular-nums text-primary" :title="formatMoney(netOrderTotal(order))">{{ formatMoney(netOrderTotal(order)) }}</p>
+                  <p v-if="orderRefundedAmount(order) > 0" class="truncate text-[10px] font-bold text-warning" :title="formatMoney(orderRefundedAmount(order))">{{ $tv("Devuelto") }}: {{ formatMoney(orderRefundedAmount(order)) }}</p>
+                  <p v-if="Number(order.paid_amount_usd || 0) > 0" class="truncate text-[10px] text-muted" :title="formatMoney(order.paid_amount_usd)">{{ labels.paid }}: {{ formatMoney(order.paid_amount_usd) }}</p>
+                  <p v-if="Number(order.unpaid_usd || 0) > 0" class="truncate text-[10px] font-bold text-danger" :title="formatMoney(order.unpaid_usd)">{{ labels.balance }}: {{ formatMoney(order.unpaid_usd) }}</p>
                 </div>
               </div>
             </div>
 
-            <div class="space-y-2 rounded-xl border border-line bg-surface p-3">
-              <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.clientData }}</h3>
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <div @click="copyToClipboard(selectedClient.phone)" class="cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted">
-                  <p class="text-[10px] uppercase text-muted">{{ labels.phone }}</p>
-                  <p data-testid="client-phone-display" class="mt-0.5 font-mono font-bold text-primary">{{ selectedClient.phone || '-' }}</p>
-                </div>
-                <div @click="copyToClipboard(selectedClient.rif_or_cedula)" class="cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted">
-                  <p class="text-[10px] uppercase text-muted">RIF</p>
-                  <p class="mt-0.5 font-mono font-bold text-primary">{{ selectedClient.rif_or_cedula || '-' }}</p>
-                </div>
-                <div class="col-span-2">
-                  <p class="text-[10px] uppercase text-muted">{{ labels.address }}</p>
-                  <p class="mt-0.5 flex-1 pr-2 text-[11px] font-bold text-primary">{{ selectedClient.address || '-' }}</p>
-                </div>
-              </div>
-            </div>
           </template>
+
+      <template #footer>
+        <div class="flex gap-2">
+          <div class="min-w-0 flex-1">
+            <MobileButton variant="secondary" block @click="showStatementSheet = true">
+              <FileText :size="16" />
+              {{ labels.statement }}
+            </MobileButton>
+          </div>
+          <div v-if="canPay && Number(selectedClient?.debt) > 0" class="min-w-0 flex-1">
+            <!-- 底部固定收款按钮：滚动到订单历史也能随时登记回款 -->
+            <MobileButton block @click="showPaymentSheet = true">
+              <HandCoins :size="17" />
+              {{ labels.registerPayment }}
+            </MobileButton>
+          </div>
         </div>
-      </div>
-    </Teleport>
+      </template>
+    </MobileDetailSheet>
+
+    <MobileClientStatementSheet
+      :open="showStatementSheet"
+      :client="selectedClient"
+      @close="showStatementSheet = false"
+    />
 
     <Teleport to="body">
       <Transition name="slide-up">
-        <div v-if="showHistoryModal" class="fixed inset-0 z-[9999] flex flex-col justify-end bg-black/50" @click.self="showHistoryModal = false">
-          <div class="flex h-[85vh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl">
+        <div
+          v-if="showHistoryModal"
+          ref="historySheetEl"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="labels.paymentHistory"
+          tabindex="-1"
+          class="fixed inset-0 z-[9999] flex flex-col justify-end bg-black/50 outline-none"
+          @click.self="showHistoryModal = false"
+          @keydown.esc.stop.prevent="showHistoryModal = false"
+        >
+          <div class="flex h-[85dvh] max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl">
             <div class="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
-              <div>
-                <h2 class="text-lg font-bold text-primary">{{ labels.paymentHistory }}</h2>
-                <p class="mt-0.5 text-[10px] text-muted">{{ selectedClient?.name }}</p>
+              <div class="min-w-0 pr-2">
+                <h2 class="truncate text-lg font-bold text-primary">{{ labels.paymentHistory }}</h2>
+                <p class="mt-0.5 truncate text-[10px] text-muted">{{ selectedClient ? clientDisplayName(selectedClient) : '' }}</p>
               </div>
-              <button @click="showHistoryModal = false" class="rounded-full bg-surface-raised p-2 text-muted active:scale-90">
+              <MobileIconButton :aria-label="$tv('Cerrar')" @click="showHistoryModal = false">
                 <X :size="20" />
-              </button>
+              </MobileIconButton>
             </div>
-            <div class="flex-1 space-y-3 overflow-y-auto bg-surface px-4 py-3">
-              <div v-if="clientPayments.length === 0" class="py-10 text-center text-xs text-muted">{{ labels.noPayments }}</div>
-              <div v-else v-for="pay in clientPayments" :key="pay.id" class="flex items-center justify-between rounded-xl border border-success/30 bg-success/10 p-4">
-                <div>
-                  <p class="font-mono text-lg font-bold tabular-nums text-success">+ {{ formatMoney(pay.amount_usd) }}</p>
-                  <p class="mt-1 font-mono text-[11px] text-muted">{{ pay.timestamp }}</p>
-                  <p v-if="pay.notes" class="mt-1 text-[10px] text-muted opacity-70">{{ pay.notes }}</p>
+            <div class="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-surface px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
+              <MobileEmpty v-if="clientPayments.length === 0" :text="labels.noPayments" />
+              <div v-else v-for="pay in clientPayments" :key="pay.id" class="flex items-center justify-between gap-3 rounded-xl border border-success/30 bg-success/10 p-4">
+                <div class="min-w-0 flex-1">
+                  <p class="truncate font-mono text-lg font-bold tabular-nums text-success" :title="formatMoney(pay.amount_usd)">+ {{ formatMoney(pay.amount_usd) }}</p>
+                  <p v-if="pay.original_currency && pay.original_currency !== 'USD'" class="mt-0.5 truncate font-mono text-[10px] font-bold text-muted">
+                    {{ formatNumber(Number(pay.original_amount || 0), 2) }} {{ pay.original_currency }}
+                  </p>
+                  <p class="mt-1 truncate font-mono text-[11px] text-muted">{{ formatPaymentTimestamp(pay.timestamp) }}</p>
+                  <p v-if="pay.notes" class="mt-1 break-words text-[10px] text-muted opacity-70">{{ pay.notes }}</p>
                 </div>
-                <span class="rounded bg-success/20 px-2.5 py-1 text-[11px] font-bold text-success">{{ localize(pay.payment_method) }}</span>
+                <span class="shrink-0 rounded bg-success/20 px-2.5 py-1 text-[11px] font-bold text-success">{{ paymentMethodLabel(pay.payment_method) }}</span>
               </div>
             </div>
           </div>
         </div>
       </Transition>
     </Teleport>
+
+    <MobilePaymentSheet
+      :open="showPaymentSheet"
+      :client="selectedClient"
+      @close="showPaymentSheet = false"
+      @saved="handlePaymentSaved"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from "vue";
-import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, MapPin, Clock, X, Users } from "lucide-vue-next";
+import { computed, ref, onMounted, onUnmounted, onDeactivated, watch, nextTick } from "vue";
+import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, X, Users, FileText } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
-import { formatMoney, formatNumber } from "../utils/money";
-import { localize, localizeReactive } from "../composables/useI18n";
+import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
+import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from "../utils/clientDisplay";
+import { paymentMethodLabel } from "../utils/paymentMethods";
+import { localize, localizeReactive, useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
+import MobilePaymentSheet from "./MobilePaymentSheet.vue";
+import MobileClientStatementSheet from "./MobileClientStatementSheet.vue";
+import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import MobileButton from "./ui/MobileButton.vue";
+import MobileIconButton from "./ui/MobileIconButton.vue";
+import MobileChip from "./ui/MobileChip.vue";
+import MobileBadge from "./ui/MobileBadge.vue";
+import MobileSearchInput from "./ui/MobileSearchInput.vue";
+import MobileEmpty from "./ui/MobileEmpty.vue";
+import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
+import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
+import { lockMobileScroll, useMobileBack, whenMobileBackSettled } from "./ui/overlay";
 
 const labels = localizeReactive({
   title: "Clientes",
   totalReceivable: "Total por cobrar",
-  debtOf: "Deuda de",
-  clients: "clientes",
+  totalClients: "Clientes totales",
   searchPlaceholder: "Buscar cliente, teléfono...",
   lastPayment: "Último pago",
   noPayment: "sin registro",
@@ -341,11 +419,14 @@ const labels = localizeReactive({
   noStore: "Sin tienda",
   regularClient: "Normal",
   currentDebt: "Deuda actual",
+  debt: "Deuda",
   creditLimit: "Límite de crédito",
+  paymentTerms: "Plazo de pago",
+  days: "días",
+  notes: "Notas",
   clientData: "Datos del Cliente",
   phone: "Teléfono",
   address: "Dirección",
-  goBtn: "Ir",
   call: "Llamar",
   agingTitle: "Resumen de Antigüedad",
   agingCurrent: "Por Vencer",
@@ -364,10 +445,14 @@ const labels = localizeReactive({
   paid: "Pagado",
   balance: "Saldo",
   paymentHistory: "Historial de Pagos",
-  noPayments: "Sin pagos registrados."
+  noPayments: "Sin pagos registrados.",
+  registerPayment: "Registrar cobro",
+  statement: "Estado de cuenta",
+  paymentPending: "Pendiente de sincronizar"
 });
 
 const { showToast } = useNotifications();
+const { currentLang } = useI18n();
 
 const clients = ref([]);
 const searchQuery = ref("");
@@ -377,83 +462,131 @@ const pageSize = 20;
 const hasMore = ref(true);
 const isLoading = ref(true);
 const isLoadingMore = ref(false);
+const listError = ref(false);
+let listRequestId = 0;
 const totalDebt = ref(0);
-const debtClientCount = ref(0);
-const agingSummary = ref({ current: 0, overdue_1_30: 0, overdue_31_60: 0, overdue_60_plus: 0 });
+const totalClients = ref(0);
+const debtClients = ref(0);
+const cleanClients = ref(0);
 let searchTimeout = null;
 
 const selectedClient = ref(null);
 const currentAging = ref(null);
 const clientOrders = ref([]);
 const clientPayments = ref([]);
+const clientPendingPayments = ref([]);
+const detailError = ref(false);
+let detailRequestId = 0;
+const historySheetEl = ref(null);
+let releaseHistoryScroll = null;
+// 客户详情里的订单：未付/部分付款的排前面，已付清的排后面，同组按时间倒序
+const sortedClientOrders = computed(() => {
+  const hasBalance = (order) => (Number(order.unpaid_usd || 0) > 0 ? 1 : 0);
+  return [...clientOrders.value].sort((a, b) => {
+    if (hasBalance(a) !== hasBalance(b)) return hasBalance(b) - hasBalance(a);
+    return String(b.time || "").localeCompare(String(a.time || ""));
+  });
+});
 const showHistoryModal = ref(false);
+const showPaymentSheet = ref(false);
+const showStatementSheet = ref(false);
+const canPay = ref(false);
 const isDetailLoading = ref(false);
-const swipeX = ref(0);
-const isSwiping = ref(false);
-let touchStartX = 0;
-let touchStartY = 0;
+
+const statusOptions = computed(() => [
+  { key: "ALL", label: labels.tabAll, tone: "default", count: totalClients.value },
+  { key: "DEBT", label: labels.tabDebt, tone: "danger", count: debtClients.value },
+  { key: "CLEAN", label: labels.tabClean, tone: "default", count: cleanClients.value },
+]);
+
+const hasActiveClientFilters = computed(
+  () => Boolean(searchQuery.value.trim()) || statusFilter.value !== "ALL",
+);
 
 const translatePaymentStatus = (status) => {
-  if (status === 'PAID') return 'PAGADO';
-  if (status === 'PARTIAL') return 'ABONADO';
-  if (status === 'UNPAID') return 'PENDIENTE';
-  return status || 'PENDIENTE';
+  void currentLang.value;
+  if (status === 'PAID') return localize("PAGADO");
+  if (status === 'PARTIAL') return localize("ABONADO");
+  if (status === 'UNPAID') return localize("PENDIENTE");
+  return status || localize("PENDIENTE");
 };
 
-const statusClass = (status) => {
-  if (status === 'PAID') return 'bg-success/10 text-success';
-  if (status === 'UNPAID') return 'bg-danger/10 text-danger';
-  if (status === 'PARTIAL') return 'bg-warning/10 text-warning';
-  return 'bg-surface-muted text-secondary';
+const normalizeWhatsApp = (phone) => {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.startsWith("58") ? digits : `58${digits.replace(/^0/, "")}`;
 };
+
+const telHref = (phone) => `tel:${String(phone || "").replace(/[^\d+]/g, "")}`;
+
+const statusTone = (status) => {
+  if (status === 'PAID') return 'success';
+  if (status === 'UNPAID') return 'danger';
+  if (status === 'PARTIAL') return 'warning';
+  return 'neutral';
+};
+
+const orderRefundedAmount = (order) =>
+  Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
+const isFullRefund = (order) =>
+  order?.status === 'REFUNDED' || order?.refund_status === 'FULL';
+const hasPartialRefund = (order) =>
+  !isFullRefund(order) && (order?.refund_status === 'PARTIAL' || orderRefundedAmount(order) > 0);
+const netOrderTotal = (order) =>
+  Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - orderRefundedAmount(order));
 
 const fetchClients = async (reset = false, silent = false) => {
+  let requestId = listRequestId;
   if (reset) {
+    requestId = ++listRequestId;
     page.value = 1;
     hasMore.value = true;
+    listError.value = false;
+    isLoadingMore.value = false;
     clients.value = [];
     if (!silent) isLoading.value = true;
   } else {
-    if (!hasMore.value || isLoadingMore.value) return;
+    if (!hasMore.value || isLoadingMore.value || isLoading.value) return;
     isLoadingMore.value = true;
   }
 
   try {
     const q = encodeURIComponent(searchQuery.value.trim());
-    const res = await apiFetch(`/api/clients/paginated?page=${page.value}&page_size=${pageSize}&q=${q}&status=${statusFilter.value}`);
+    const res = await apiFetch(`/api/clients/paginated?page=${page.value}&page_size=${pageSize}&q=${q}&status=${statusFilter.value}`, { silent: true });
     if (!res.ok) throw new Error("clients_load_failed");
     const data = await res.json();
+    if (requestId !== listRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
     clients.value = reset ? items : [...clients.value, ...items];
     totalDebt.value = Number(data.total_debt || 0);
-    debtClientCount.value = Number(data.debt_client_count || 0);
+    totalClients.value = Number(data.client_count || 0);
+    debtClients.value = Number(data.debt_client_count || 0);
+    cleanClients.value = Number(data.clean_client_count || 0);
     if (clients.value.length >= Number(data.total || 0)) {
       hasMore.value = false;
     } else {
       hasMore.value = true;
       page.value += 1;
     }
+    listError.value = false;
   } catch (error) {
+    if (requestId !== listRequestId) return;
     console.error(error);
-    showToast(labels.noClients, "error");
+    if (reset) {
+      listError.value = true;
+    } else {
+      showToast(localize("No se pudieron cargar los datos."), "error");
+    }
   } finally {
-    isLoading.value = false;
-    isLoadingMore.value = false;
-  }
-};
-
-const fetchAgingSummary = async () => {
-  try {
-    const res = await apiFetch("/api/finance/aging-summary?side=ar");
-    if (!res.ok) return;
-    agingSummary.value = { ...agingSummary.value, ...(await res.json()) };
-  } catch (error) {
-    console.error(error);
+    if (requestId === listRequestId) {
+      isLoading.value = false;
+      isLoadingMore.value = false;
+    }
   }
 };
 
 const refresh = async () => {
-  await Promise.all([fetchClients(true, true), fetchAgingSummary()]);
+  await fetchClients(true, true);
 };
 defineExpose({ refresh });
 
@@ -467,106 +600,164 @@ const handleTabChange = (tab) => {
   fetchClients(true);
 };
 
-const openDetail = async (client) => {
+const openDetail = (client) => {
   selectedClient.value = client;
   currentAging.value = null;
   clientOrders.value = [];
   clientPayments.value = [];
-  isDetailLoading.value = true;
-  swipeX.value = 0;
-
-  await Promise.allSettled([
-    (async () => {
-      const res = await apiFetch(`/api/clients/${client.id}/aging`);
-      if (res.ok) currentAging.value = await res.json();
-    })(),
-    (async () => {
-      const res = await apiFetch(`/api/pos/orders/paginated?client_id=${client.id}&page=1&page_size=100`);
-      if (res.ok) clientOrders.value = (await res.json()).items || [];
-    })(),
-    (async () => {
-      const res = await apiFetch(`/api/clients/${encodeURIComponent(client.name)}/payments`);
-      if (res.ok) clientPayments.value = await res.json();
-    })()
-  ]);
-
-  isDetailLoading.value = false;
-};
-
-const jumpToOrder = (orderId) => {
-  selectedClient.value = null;
-  setTimeout(() => {
-    window.dispatchEvent(new CustomEvent('navigate-to-order', { detail: orderId }));
-  }, 250);
+  clientPendingPayments.value = [];
+  detailError.value = false;
+  loadDetailData(client);
 };
 
 const closeDetail = () => {
-  swipeX.value = window.innerWidth;
-  setTimeout(() => {
-    selectedClient.value = null;
-    swipeX.value = 0;
-  }, 250);
+  selectedClient.value = null;
 };
 
-const copyToClipboard = (text) => {
+const loadDetailData = async (client) => {
+  if (!client?.id) return;
+  const requestId = ++detailRequestId;
+  detailError.value = false;
+  isDetailLoading.value = true;
+  try {
+    const [agingRes, ordersRes, paymentsRes, pendingRes] = await Promise.all([
+      apiFetch(`/api/clients/${client.id}/aging`, { silent: true }),
+      apiFetch(`/api/pos/orders/paginated?client_id=${client.id}&page=1&page_size=100`, { silent: true }),
+      apiFetch(`/api/clients/${client.id}/payments`, { silent: true }),
+      canPay.value
+        ? apiFetch(`/api/mobile/payments?client_id=${client.id}&status=PENDING&limit=20`, { silent: true })
+        : Promise.resolve(null),
+    ]);
+    if (requestId !== detailRequestId || selectedClient.value?.id !== client.id) return;
+
+    const failed = !agingRes.ok || !ordersRes.ok || !paymentsRes.ok || (pendingRes && !pendingRes.ok);
+    detailError.value = Boolean(failed);
+
+    if (agingRes.ok) currentAging.value = await agingRes.json();
+    if (ordersRes.ok) clientOrders.value = (await ordersRes.json()).items || [];
+    if (paymentsRes.ok) clientPayments.value = await paymentsRes.json();
+    if (pendingRes?.ok) clientPendingPayments.value = (await pendingRes.json()).items || [];
+  } catch (error) {
+    if (requestId !== detailRequestId || selectedClient.value?.id !== client.id) return;
+    console.error(error);
+    detailError.value = true;
+  } finally {
+    if (requestId === detailRequestId) isDetailLoading.value = false;
+  }
+};
+
+const fetchPaymentAccess = async () => {
+  try {
+    const res = await apiFetch("/api/mobile/payments/access", { silent: true });
+    if (!res.ok) {
+      canPay.value = false;
+      return;
+    }
+    canPay.value = Boolean((await res.json()).can_write);
+  } catch (error) {
+    canPay.value = false;
+  }
+};
+
+const handlePaymentSaved = async () => {
+  showPaymentSheet.value = false;
+  if (!selectedClient.value) return;
+  try {
+    const res = await apiFetch(`/api/clients/${selectedClient.value.id}`, { silent: true });
+    if (res.ok) {
+      selectedClient.value = { ...selectedClient.value, ...(await res.json()) };
+    }
+  } catch (error) {
+    console.error(error);
+  }
+  if (selectedClient.value) await loadDetailData(selectedClient.value);
+  fetchClients(true, true);
+};
+
+const formatDateOnly = (value) => {
+  const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return value ? String(value) : "";
+  const lang = currentLang.value;
+  if (lang === "zh") return `${match[1]}-${match[2]}-${match[3]}`;
+  if (lang === "en") return `${match[2]}/${match[3]}/${match[1]}`;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+};
+
+const formatPaymentTimestamp = (value) => {
+  const raw = String(value || "");
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (!match) return formatDateOnly(raw);
+  const lang = currentLang.value;
+  const datePart = lang === "zh"
+    ? `${match[1]}-${match[2]}-${match[3]}`
+    : lang === "en"
+      ? `${match[2]}/${match[3]}/${match[1]}`
+      : `${match[3]}/${match[2]}/${match[1]}`;
+  return `${datePart} ${match[4]}:${match[5]}`;
+};
+
+const jumpToOrder = async (orderId) => {
+  selectedClient.value = null;
+  await nextTick();
+  // 等详情弹层的 history marker 回退完成，再切到订单页打开目标订单，
+  // 避免固定 250ms 定时器和浏览器 popstate 抢栈。
+  await whenMobileBackSettled();
+  window.dispatchEvent(new CustomEvent('navigate-to-order', { detail: orderId }));
+};
+
+const copyToClipboard = async (text) => {
   if (!text) return;
-  const textArea = document.createElement("textarea");
-  textArea.value = text;
-  textArea.style.position = "fixed";
-  textArea.style.opacity = "0";
-  document.body.appendChild(textArea);
-  textArea.select();
-  try { document.execCommand('copy'); } catch (error) { /* clipboard unavailable */ }
-  textArea.remove();
-  showToast(localize("Copiado con éxito"), "success");
-};
-
-const openMap = (address) => {
-  if (!address) return;
-  const query = encodeURIComponent(address);
-  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) window.location.href = `maps://maps.apple.com/?q=${query}`;
-  else window.location.href = `geo:0,0?q=${query}`;
+  let copied = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(String(text));
+      copied = true;
+    }
+  } catch (error) {
+    copied = false;
+  }
+  if (!copied) {
+    const textArea = document.createElement("textarea");
+    textArea.value = String(text);
+    textArea.style.position = "fixed";
+    textArea.style.opacity = "0";
+    textArea.setAttribute("readonly", "");
+    document.body.appendChild(textArea);
+    textArea.select();
+    try {
+      copied = document.execCommand("copy");
+    } catch (error) {
+      copied = false;
+    }
+    textArea.remove();
+  }
+  showToast(
+    copied ? localize("Copiado con éxito") : localize("No se pudo copiar"),
+    copied ? "success" : "error",
+  );
 };
 
 const sendMobileWhatsApp = () => {
   if (!selectedClient.value?.phone) return;
-  const phone = selectedClient.value.phone.replace(/\D/g, '');
-  const text = encodeURIComponent(`Hola ${selectedClient.value.name}, le saludamos de NOVA POS.`);
-  window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
+  const phone = normalizeWhatsApp(selectedClient.value.phone);
+  if (!phone) return;
+  const name = clientDisplayName(selectedClient.value);
+  const lang = currentLang.value;
+  const greeting = lang === "zh"
+    ? `您好 ${name}，我们是 NOVA POS。`
+    : lang === "en"
+      ? `Hello ${name}, greetings from NOVA POS.`
+      : `Hola ${name}, le saludamos de NOVA POS.`;
+  const text = encodeURIComponent(greeting);
+  window.open(`https://wa.me/${phone}?text=${text}`, '_blank', 'noopener');
 };
 
 const loadMoreTrigger = ref(null);
 let observer = null;
 
-const onGlobalTouchStart = (event) => {
-  if (!selectedClient.value) return;
-  touchStartX = event.touches[0].clientX;
-  touchStartY = event.touches[0].clientY;
-  isSwiping.value = true;
-};
-
-const onGlobalTouchMove = (event) => {
-  if (!isSwiping.value) return;
-  const deltaX = event.touches[0].clientX - touchStartX;
-  const deltaY = event.touches[0].clientY - touchStartY;
-  if (deltaX > 0 && Math.abs(deltaX) > Math.abs(deltaY) && touchStartX < 50) {
-    swipeX.value = Math.pow(deltaX, 1.05);
-  }
-};
-
-const onGlobalTouchEnd = () => {
-  if (!isSwiping.value) return;
-  isSwiping.value = false;
-  if (swipeX.value > 100) closeDetail();
-  else swipeX.value = 0;
-};
-
-onMounted(() => {
-  window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
-  window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
-  window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
+onMounted(async () => {
   fetchClients(true);
-  fetchAgingSummary();
+  fetchPaymentAccess();
   observer = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value) {
       fetchClients(false);
@@ -575,17 +766,51 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener('touchstart', onGlobalTouchStart);
-  window.removeEventListener('touchmove', onGlobalTouchMove);
-  window.removeEventListener('touchend', onGlobalTouchEnd);
   if (observer) observer.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
+  if (releaseHistoryScroll) {
+    releaseHistoryScroll();
+    releaseHistoryScroll = null;
+  }
+});
+
+onDeactivated(() => {
+  showHistoryModal.value = false;
+  showPaymentSheet.value = false;
+  showStatementSheet.value = false;
+  selectedClient.value = null;
 });
 
 watch(loadMoreTrigger, (element) => {
   if (!observer) return;
   observer.disconnect();
   if (element) observer.observe(element);
+});
+
+watch(showHistoryModal, (open) => {
+  if (open) {
+    if (!releaseHistoryScroll) releaseHistoryScroll = lockMobileScroll();
+    nextTick(() => historySheetEl.value?.focus({ preventScroll: true }));
+  } else if (releaseHistoryScroll) {
+    releaseHistoryScroll();
+    releaseHistoryScroll = null;
+  }
+});
+
+useMobileBack(
+  () => showHistoryModal.value,
+  () => {
+    showHistoryModal.value = false;
+  },
+);
+
+watch(selectedClient, (client) => {
+  if (client) return;
+  showHistoryModal.value = false;
+  showPaymentSheet.value = false;
+  showStatementSheet.value = false;
+  detailRequestId += 1;
+  isDetailLoading.value = false;
 });
 </script>
 

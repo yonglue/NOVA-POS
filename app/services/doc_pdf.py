@@ -46,12 +46,49 @@ PAGE_W, PAGE_H = A4
 MARGIN = 16 * mm
 CONTENT_W = PAGE_W - 2 * MARGIN
 
-INK = colors.HexColor("#0f172a")
-INK_SOFT = colors.HexColor("#475569")
-MUTED = colors.HexColor("#64748b")
-LINE = colors.HexColor("#cbd5e1")
-HEAD_BG = colors.HexColor("#f1f5f9")
-ZEBRA = colors.HexColor("#f8fafc")
+# 页底安全区：A4 打印机在纸尾一圈的不可打印区，驱动普遍报 3～5mm，
+# 但走 SumatraPDF/驱动链时实测会把纸条底部 10mm 以上一起吃掉（纸型或
+# 缩放对不上时更狠）。所有页底元素整体上移 6mm，画在 30mm/26mm 以上，
+# 打印后底部留白更稳，也不会切到金额和页码。
+FOOTER_SAFE_Y = 30 * mm      # 页底整块汇总区下沿
+FOOTER_BAND_H = 20 * mm      # TOTAL 大金额区高度（汇总区底部）
+FOOTER_NOTE_Y = 26 * mm      # 页码/内部单据说明（色带下方）
+TOTALS_BASE_Y = 53 * mm      # 兼容旧常量；页底合计框按下方统一定位
+PAY_ROW_H = 4.6 * mm         # PAGOS 每行行高
+SUMMARY_GAP = 0 * mm         # 已合并为同一块，上下不再留缝
+TOTALS_ROW_H = 4.6 * mm
+TOTALS_BOTTOM_PAD = 4.4 * mm
+
+
+def payments_block_height(row_count: int) -> float:
+    """PAGOS 方框内容高：标题 6mm + 每行 4.6mm。"""
+    return 6 * mm + max(1, int(row_count or 1)) * PAY_ROW_H
+
+
+def totals_block_height(row_count: int) -> float:
+    """右侧金额合计框内容高：首行顶部留白 + 每行 4.6mm。"""
+    return TOTALS_BOTTOM_PAD + max(1, int(row_count or 1)) * TOTALS_ROW_H
+
+
+def summary_top(totals_count: int, payment_count: int) -> float:
+    """页底整块汇总区顶边：PAGOS / 合计 / TOTAL 共用一个外框，正文让开此高度。"""
+    heights = []
+    if totals_count:
+        heights.append(totals_block_height(totals_count))
+    if payment_count:
+        heights.append(payments_block_height(payment_count))
+    return FOOTER_SAFE_Y + FOOTER_BAND_H + (max(heights) if heights else 0)
+
+from app.services.pdf_theme import (
+    BAND_BG,
+    BLOCK_BG,
+    HEAD_BG,
+    INK,
+    INK_SOFT,
+    LINE,
+    MUTED,
+    ZEBRA,
+)
 
 MONEY_ALIGN = TA_RIGHT
 VE_TZ = ZoneInfo("America/Caracas")
@@ -85,15 +122,15 @@ def _field(item, name: str, default=None):
 
 def _styles():
     base = dict(fontName=FONT_FAMILY, textColor=INK)
-    return {
-        "company": ParagraphStyle("Company", fontSize=17, leading=21, fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
+    styles = {
+        "company": ParagraphStyle("Company", fontSize=21, leading=25, fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "company_meta": ParagraphStyle("CompanyMeta", fontSize=8.5, leading=11.5, textColor=MUTED),
         "doc_title": ParagraphStyle("DocTitle", fontSize=13, leading=17, alignment=TA_RIGHT,
                                     fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "doc_meta": ParagraphStyle("DocMeta", fontSize=8.5, leading=12, alignment=TA_RIGHT, textColor=INK_SOFT),
-        "block_title": ParagraphStyle("BlockTitle", fontSize=7.5, leading=10, textColor=MUTED,
+        "block_title": ParagraphStyle("BlockTitle", fontSize=9.5, leading=12, textColor=INK,
                                       fontName=f"{FONT_FAMILY}-Bold"),
-        "block_line": ParagraphStyle("BlockLine", fontSize=8.5, leading=12.5, textColor=INK_SOFT),
+        "block_line": ParagraphStyle("BlockLine", fontSize=9.0, leading=13.0, textColor=INK_SOFT),
         "th_left": ParagraphStyle("ThLeft", fontSize=8, leading=11, fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "th_right": ParagraphStyle("ThRight", fontSize=8, leading=11, fontName=f"{FONT_FAMILY}-Bold",
                                    alignment=TA_RIGHT, textColor=INK),
@@ -105,6 +142,7 @@ def _styles():
         "td_small": ParagraphStyle("TdSmall", fontSize=7.5, leading=10, textColor=MUTED),
         "td_right": ParagraphStyle("TdRight", fontSize=8.5, leading=12, alignment=TA_RIGHT, textColor=INK_SOFT),
         "td_center": ParagraphStyle("TdCenter", fontSize=8.5, leading=12, alignment=TA_CENTER, textColor=INK_SOFT),
+        "td_qty": ParagraphStyle("TdQty", fontSize=7.5, leading=9.5, alignment=TA_CENTER, textColor=INK_SOFT),
         "total_label": ParagraphStyle("TotalLabel", fontSize=9, leading=13, alignment=TA_RIGHT, textColor=INK_SOFT),
         "total_value": ParagraphStyle("TotalValue", fontSize=9, leading=13, alignment=TA_RIGHT, textColor=INK_SOFT),
         "total_label_em": ParagraphStyle("TotalLabelEm", fontSize=10.5, leading=15, alignment=TA_RIGHT,
@@ -123,6 +161,12 @@ def _styles():
         "sign": ParagraphStyle("Sign", fontSize=8, leading=11, textColor=MUTED),
         "foot": ParagraphStyle("Foot", fontSize=7.5, leading=10, textColor=MUTED),
     }
+    # ParagraphStyle 未显式指定 fontName 时默认 Helvetica，中文会变成方块；
+    # 这里统一回退到已注册的 Noto Sans，保持西班牙语/中文/英文共用同一套样式。
+    for style in styles.values():
+        if getattr(style, "fontName", None) in (None, "Helvetica"):
+            style.fontName = FONT_FAMILY
+    return styles
 
 
 class _NumberedCanvas(_canvas.Canvas):
@@ -135,6 +179,10 @@ class _NumberedCanvas(_canvas.Canvas):
         show_page_numbers: bool = True,
         footer_band: Optional[tuple] = None,
         footer_totals: Optional[Sequence[tuple]] = None,
+        footer_payments: Optional[Sequence[tuple]] = None,
+        footer_payments_title: str = "PAGOS",
+        footer_summary_every_page: bool = False,
+        page_border: bool = False,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
@@ -142,6 +190,10 @@ class _NumberedCanvas(_canvas.Canvas):
         self._show_page_numbers = show_page_numbers
         self._footer_band = footer_band
         self._footer_totals = footer_totals
+        self._footer_payments = footer_payments
+        self._footer_payments_title = footer_payments_title or "PAGOS"
+        self._footer_summary_every_page = footer_summary_every_page
+        self._page_border = page_border
         self._pages = []
 
     def showPage(self):
@@ -153,47 +205,70 @@ class _NumberedCanvas(_canvas.Canvas):
         for index, state in enumerate(self._pages, start=1):
             self.__dict__.update(state)
             self._draw_footer(total)
-            if (self._footer_band or self._footer_totals) and index == total:
+            if (self._footer_band or self._footer_totals) and (
+                self._footer_summary_every_page or index == total
+            ):
                 self._draw_footer_summary()
             super().showPage()
         super().save()
 
     def _draw_footer_summary(self):
-        """Subtotal/IVA/Tasa + USD/BS 汇总固定在最后一页页底。"""
-        self.saveState()
-        y0 = MARGIN
-        band_height = 22 * mm
-        inset = 4 * mm
-        value_x = PAGE_W - MARGIN - 4 * mm
+        """页底汇总合并为一块整体：上方左 PAGOS / 右金额合计，下方 TOTAL 大金额区。
 
-        if self._footer_totals:
-            row_count = len(self._footer_totals)
-            spacing = 4.5 * mm
-            label_x = PAGE_W - MARGIN - 40 * mm
-            line_y = 40 * mm + (row_count - 1) * spacing + 5 * mm
+        三块共用同一个浅底外框，内部只用细线分隔，不再各自套小框。
+        """
+        self.saveState()
+        y0 = FOOTER_SAFE_Y
+        band_height = FOOTER_BAND_H
+        band_top = y0 + band_height
+        inset = 4 * mm
+        half = CONTENT_W / 2
+        totals_rows = list(self._footer_totals or [])
+        payment_rows = list(self._footer_payments or [])
+        totals_h = totals_block_height(len(totals_rows)) if totals_rows else 0
+        pay_h = payments_block_height(len(payment_rows)) if payment_rows else 0
+        card_h = max(totals_h, pay_h)
+        top = band_top + card_h
+        has_upper = bool(totals_rows or payment_rows)
+        block_top = top if has_upper else band_top
+
+        # 一整块底部汇总区：浅底 + 细外框
+        self.setFillColor(BLOCK_BG)
+        self.setStrokeColor(LINE)
+        self.setLineWidth(0.45)
+        self.rect(MARGIN, y0, CONTENT_W, block_top - y0, fill=1, stroke=1)
+
+        # 内部分隔：上方左右两栏之间一条竖线，上方汇总与 TOTAL 之间一条横线
+        if has_upper:
             self.setStrokeColor(LINE)
-            self.setLineWidth(0.6)
-            self.line(MARGIN, line_y, PAGE_W - MARGIN, line_y)
-            self.setFont(FONT_FAMILY, 9)
-            self.setFillColor(INK_SOFT)
-            for index, (label, value, *_rest) in enumerate(reversed(self._footer_totals)):
-                y = 40 * mm + index * spacing
-                self.drawRightString(label_x, y, str(label))
-                self.drawRightString(value_x, y, str(value))
+            self.setLineWidth(0.4)
+            self.line(MARGIN, band_top, PAGE_W - MARGIN, band_top)
+            if totals_rows and payment_rows:
+                self.line(MARGIN + half, band_top, MARGIN + half, top)
+
+        if totals_rows:
+            self._draw_totals_block(
+                top=top,
+                bottom=band_top,
+                content_height=totals_h,
+                rows=totals_rows,
+                value_x=PAGE_W - MARGIN - inset,
+                inset=inset,
+            )
+
+        if payment_rows:
+            self._draw_payments_block(
+                top=top,
+                value_x=MARGIN + half - inset,
+                inset=inset,
+            )
 
         if self._footer_band:
             left, right = self._footer_band
-            self.setFillColor(HEAD_BG)
-            self.rect(MARGIN, y0, CONTENT_W, band_height, fill=1, stroke=0)
-            self.setStrokeColor(INK)
-            self.setLineWidth(1.0)
-            self.line(MARGIN, y0 + band_height, PAGE_W - MARGIN, y0 + band_height)
-            self.setStrokeColor(LINE)
-            self.setLineWidth(0.6)
-            self.line(MARGIN, y0, PAGE_W - MARGIN, y0)
             self.setFillColor(MUTED)
             self.setFont(f"{FONT_FAMILY}-Bold", 9)
-            self.drawString(MARGIN + inset, y0 + 13 * mm, left[0])
+            if left[0]:
+                self.drawString(MARGIN + inset, y0 + 13 * mm, left[0])
             self.drawRightString(PAGE_W - MARGIN - inset, y0 + 13 * mm, right[0])
             self.setFillColor(INK)
             self.setFont(f"{FONT_FAMILY}-Bold", 15)
@@ -201,34 +276,79 @@ class _NumberedCanvas(_canvas.Canvas):
             self.drawRightString(PAGE_W - MARGIN - inset, y0 + 4 * mm, right[1])
         self.restoreState()
 
-    def _draw_footer(self, total: int):
-        if not self._footer_note and not self._show_page_numbers:
-            return
-        self.saveState()
-        y = 9 * mm
-        self.setStrokeColor(LINE)
-        self.setLineWidth(0.6)
-        self.line(MARGIN, y + 6, PAGE_W - MARGIN, y + 6)
-        self.setFont(FONT_FAMILY, 7.5)
-        self.setFillColor(MUTED)
-        if self._footer_note:
-            self.drawString(MARGIN, y, self._footer_note)
-        if self._show_page_numbers:
-            self.drawRightString(PAGE_W - MARGIN, y, f"Página {self._pageNumber} de {total}")
-        self.restoreState()
+    def _draw_totals_block(self, *, top: float, bottom: float, content_height: float,
+                           rows, value_x: float, inset: float):
+        """右上金额明细：合并在整块汇总区内，只画文字，不再单独画框。"""
+        label_x = value_x - 36 * mm
+        shift = (top - bottom) - content_height
+        base_y = bottom + TOTALS_BOTTOM_PAD + shift
+        count = len(rows)
+        for index, (label, value, *_rest) in enumerate(reversed(rows)):
+            y = base_y + index * TOTALS_ROW_H
+            is_top = index == count - 1
+            self.setFillColor(INK if is_top else INK_SOFT)
+            self.setFont(f"{FONT_FAMILY}-Bold" if is_top else FONT_FAMILY, 9)
+            self.drawRightString(label_x, y, str(label))
+            self.drawRightString(value_x, y, str(value))
 
+    def _draw_payments_block(self, *, top: float, value_x: float, inset: float):
+        """左上 PAGOS：合并在整块汇总区内，只画文字，不再单独画框。"""
+        rows = self._footer_payments or []
+        self.setFillColor(MUTED)
+        self.setFont(f"{FONT_FAMILY}-Bold", 8)
+        self.drawString(MARGIN + inset, top - 5 * mm, self._footer_payments_title)
+        self.setFont(FONT_FAMILY, 9)
+        self.setFillColor(INK_SOFT)
+        y = top - 5 * mm - PAY_ROW_H
+        for label, amount in rows:
+            self.drawString(MARGIN + inset, y, str(label))
+            if amount:
+                self.drawRightString(value_x, y, str(amount))
+            y -= PAY_ROW_H
+
+    def _draw_footer(self, total: int):
+        self.saveState()
+        if self._page_border:
+            # 外框贴合主体：左右/顶部仅留 2mm，底边与 TOTAL 色带下沿相接，
+            # 让外框成为正文的边界，而不是悬空套在页面上的第二层框。
+            pad = 2 * mm
+            self.setStrokeColor(LINE)
+            self.setLineWidth(0.45)
+            self.rect(MARGIN - pad, FOOTER_SAFE_Y, CONTENT_W + 2 * pad,
+                      PAGE_H - MARGIN + pad - FOOTER_SAFE_Y, fill=0, stroke=1)
+        if self._footer_note or self._show_page_numbers:
+            y = FOOTER_NOTE_Y
+            # 有合计色带的页面不再画这条细线，否则会压在色带下沿上。
+            if not self._footer_band:
+                self.setStrokeColor(LINE)
+                self.setLineWidth(0.6)
+                self.line(MARGIN, y + 4, PAGE_W - MARGIN, y + 4)
+            self.setFont(FONT_FAMILY, 7.5)
+            self.setFillColor(MUTED)
+            if self._footer_note:
+                self.drawString(MARGIN, y, self._footer_note)
+            if self._show_page_numbers:
+                self.drawRightString(PAGE_W - MARGIN, y, f"Página {self._pageNumber} de {total}")
+        self.restoreState()
 
 def _p(text, style) -> Paragraph:
     return Paragraph(text, style)
 
 
-def _header_block(title, doc_no, meta_lines, company, st):
+def _header_block(title, doc_no, meta_lines, company, st, title_color=None):
     """左公司抬头 / 右单据类型+编号，页眉之外的第二层信息。"""
-    left = [_p(esc(company.get("name") or "NOVA POS"), st["company"])]
-    right = [_p(esc(title), st["doc_title"]), _p(esc(doc_no), st["doc_meta"])]
+    left = [_p(esc(company.get("name") or ""), st["company"])]
+    title_style = st["doc_title"]
+    if title_color:
+        title_style = ParagraphStyle(
+            "DocTitleColored",
+            parent=st["doc_title"],
+            textColor=colors.HexColor(title_color),
+        )
+    right = [_p(esc(title), title_style), _p(esc(doc_no), st["doc_meta"])]
     for line in meta_lines:
         right.append(_p(esc(line), st["doc_meta"]))
-    table = Table([[left, right]], colWidths=[CONTENT_W * 0.55, CONTENT_W * 0.45])
+    table = Table([[left, right]], colWidths=[CONTENT_W * 0.60, CONTENT_W * 0.40])
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -238,31 +358,54 @@ def _header_block(title, doc_no, meta_lines, company, st):
     return table
 
 
+def _party_line(line: str, style):
+    """双方信息里的固定字段（RIF / Dirección / Teléfono 等）加粗加深，
+    与填写内容区分开，避免信息多时糊成一片。"""
+    raw = str(line or "")
+    if ":" in raw:
+        label, value = raw.split(":", 1)
+        return _p(f'<font color="#0f172a"><b>{esc(label)}</b></font>:{esc(value)}', style)
+    return _p(esc(raw), style)
+
+
 def _parties(left_title, left_lines, right_title, right_lines, st):
     def cell(title, lines):
         content = [_p(esc(title), st["block_title"])]
         for line in lines:
             if line:
-                content.append(_p(esc(line), st["block_line"]))
+                content.append(_party_line(line, st["block_line"]))
         return content
 
     table = Table([[cell(left_title, left_lines), cell(right_title, right_lines)]],
                   colWidths=[CONTENT_W / 2, CONTENT_W / 2])
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
-        ("BOX", (0, 0), (0, 0), 0.6, LINE),
-        ("BOX", (1, 0), (1, 0), 0.6, LINE),
+        ("BOX", (0, 0), (0, 0), 0.45, LINE),
+        ("BOX", (1, 0), (1, 0), 0.45, LINE),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
         ("LEFTPADDING", (0, 0), (-1, -1), 9),
         ("RIGHTPADDING", (0, 0), (-1, -1), 9),
     ]))
     return table
 
 
-def _items_table(columns, rows, st):
-    """columns: [(label, width_ratio, align)]；表头跨页重复。"""
+def _items_table(columns, rows, st, compact: bool = False):
+    """columns: [(label, width_ratio, align)]；表头跨页重复。
+
+    compact 用于订单/批发单的 25 行/页版式：轻微收紧行距与上下内边距，
+    确保 25 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
+    """
+    def cell_style(key: str):
+        style = st[key]
+        if not compact:
+            return style
+        leading = {"td": 10.0, "td_right": 10.0, "td_center": 10.0, "td_desc": 9.2}.get(key)
+        if not leading:
+            return style
+        return ParagraphStyle(f"{style.name}Compact", parent=style, leading=leading)
+
     head = []
     for label, ratio, align in columns:
         style = st["th_left"] if align == "left" else st["th_right"] if align == "right" else st["th_center"]
@@ -271,27 +414,33 @@ def _items_table(columns, rows, st):
     for row in rows:
         cells = []
         for (label, _, align), value in zip(columns, row):
-            if label == "Código":
-                style = st["td_code"]
-            elif label == "Descripción":
-                style = st["td_desc"]
+            if label in ("Código", "代码", "Code"):
+                style = cell_style("td_code")
+            elif label in ("Descripción", "描述", "Description"):
+                style = cell_style("td_desc")
+            elif label in ("Cant.", "数量", "Qty", "Qty."):
+                style = cell_style("td_qty")
             else:
-                style = st["td"] if align == "left" else st["td_right"] if align == "right" else st["td_center"]
+                style = cell_style(
+                    "td" if align == "left" else "td_right" if align == "right" else "td_center"
+                )
             cells.append(_p(esc(value), style))
         body.append(cells)
 
     widths = [CONTENT_W * ratio for _, ratio, _ in columns]
     table = Table(body, colWidths=widths, repeatRows=1)
+    row_pad = 1.0 if compact else 3
+    head_pad = 2.0 if compact else 5
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
         ("TEXTCOLOR", (0, 0), (-1, 0), INK),
-        ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
-        ("GRID", (0, 0), (-1, -1), 0.35, LINE),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.45, INK_SOFT),
+        ("GRID", (0, 0), (-1, -1), 0.3, LINE),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ("TOPPADDING", (0, 0), (-1, 0), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), row_pad),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), row_pad),
+        ("TOPPADDING", (0, 0), (-1, 0), head_pad),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), head_pad),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
@@ -413,7 +562,13 @@ def build_a4_document(
     footer_note: str = "",
     show_page_numbers: bool = True,
     pin_currency_totals: bool = False,
+    pin_totals_every_page: bool = False,
+    pinned_payments: Optional[Sequence[tuple]] = None,
+    payments_title: str = "PAGOS",
     rows_per_page: int = 0,
+    title_color: Optional[str] = None,
+    compact_rows: bool = False,
+    page_border: bool = True,
 ) -> None:
     st = _styles()
     page_size = rows_per_page if rows_per_page and rows_per_page > 0 else max(1, len(rows))
@@ -423,16 +578,16 @@ def build_a4_document(
     for page_index, chunk in enumerate(chunks):
         if page_index == 0:
             story += [
-                _header_block(title, doc_no, meta_lines, company, st),
+                _header_block(title, doc_no, meta_lines, company, st, title_color=title_color),
                 Spacer(1, 5),
                 _parties(left_title, left_lines, right_title, right_lines, st),
                 Spacer(1, 5),
             ]
         else:
-            if pin_currency_totals and page_index == len(chunks) - 1:
+            if pin_currency_totals and not pin_totals_every_page and page_index == len(chunks) - 1:
                 story.append(NextPageTemplate("last"))
             story.append(PageBreak())
-        story.append(_items_table(columns, chunk, st))
+        story.append(_items_table(columns, chunk, st, compact=compact_rows))
 
     if not pin_currency_totals:
         story += [Spacer(1, 6), _totals_table(totals, st)]
@@ -442,11 +597,18 @@ def build_a4_document(
         story += [Spacer(1, 10), _notes_block(notes[0], notes[1], st)]
     if signatures:
         story += [Spacer(1, 14), _signatures(signatures, st)]
-    story.append(Spacer(1, 10))
+    # 固定页底的订单/批发单汇总画在 canvas 页脚里，正文末尾不再塞 Spacer：
+    # 18 行刚好填满时，多一个 spacer 也会把整页挤出一个只有页脚的空白页。
+    if not (compact_rows and pin_currency_totals):
+        story.append(Spacer(1, 10))
 
     # 固定页底时：普通页尽量多放内容，最后一页为金额区预留空间。
-    full_bottom = 18 * mm
-    last_bottom = (64 + max(0, len(totals) - 5) * 5) * mm
+    # PAGOS 与合计左右并排后，页底高度取两者较高的一侧；正文让开该高度即可。
+    full_bottom = 34 * mm
+    pinned = list(pinned_payments or []) if pin_currency_totals else []
+    footer_top = summary_top(len(totals), len(pinned)) if pin_currency_totals else full_bottom
+    body_gap = 1 * mm if compact_rows else 4 * mm
+    last_bottom = footer_top + body_gap if pin_currency_totals else full_bottom
     doc = BaseDocTemplate(
         pdf_path,
         pagesize=A4,
@@ -455,13 +617,13 @@ def build_a4_document(
         topMargin=MARGIN,
         bottomMargin=full_bottom,
         title=f"{title} {doc_no}",
-        author=company.get("name") or "NOVA POS",
+        author=company.get("name") or "",
     )
     full_frame = Frame(MARGIN, full_bottom, CONTENT_W, PAGE_H - MARGIN - full_bottom, id="body")
     last_frame = Frame(MARGIN, last_bottom, CONTENT_W, PAGE_H - MARGIN - last_bottom, id="last")
     if pin_currency_totals:
         templates = [PageTemplate(id="last", frames=[last_frame])]
-        if len(chunks) > 1:
+        if not pin_totals_every_page and len(chunks) > 1:
             templates.insert(0, PageTemplate(id="full", frames=[full_frame]))
     else:
         templates = [PageTemplate(id="a4", frames=[full_frame])]
@@ -474,6 +636,10 @@ def build_a4_document(
             show_page_numbers=show_page_numbers,
             footer_band=currency_totals if pin_currency_totals and currency_totals else None,
             footer_totals=totals if pin_currency_totals else None,
+            footer_payments=pinned or None,
+            footer_payments_title=payments_title,
+            footer_summary_every_page=pin_totals_every_page,
+            page_border=page_border,
             **kw,
         ),
     )
@@ -482,7 +648,7 @@ def build_a4_document(
 # ───────────────────────── 单据构建器 ─────────────────────────
 
 def company_from_settings(settings) -> dict:
-    name = (getattr(settings, "company_name", "") or "NOVA POS").strip()
+    name = (getattr(settings, "company_name", "") or "").strip()
     rif = (getattr(settings, "rif", "") or "").strip()
     address = (getattr(settings, "address", "") or "").strip()
     phone = (getattr(settings, "phone", "") or "").strip()
@@ -501,19 +667,80 @@ def company_from_settings(settings) -> dict:
 
 
 ITEM_COLUMNS = (
-    ("Código", 0.13, "left"),
-    ("Descripción", 0.49, "left"),
-    ("P. Unidad", 0.14, "right"),
-    ("Cant.", 0.08, "center"),
-    ("Total", 0.16, "right"),
+    ("Código", 0.12, "left"),
+    ("Descripción", 0.40, "left"),
+    ("P. Unit.", 0.14, "right"),
+    ("Cant.", 0.19, "center"),
+    ("Total", 0.15, "right"),
 )
 
 
-def _item_rows(items, use_tax_col: bool = False):
+def format_qty(value) -> str:
+    """全系统单据统一的数量写法：整数不拖小数（1 而不是 1.0000），
+    带小数则去尾零（1.5 / 2.25），最多 4 位。"""
+    try:
+        d = Decimal(str(value if value is not None else 0))
+    except Exception:
+        return str(value or "")
+    if d == d.to_integral_value():
+        return f"{int(d)}"
+    text = format(d.normalize(), "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
+_PDF_UNIT_LABELS = {
+    "zh": {
+        "UNIDAD": "件", "UNIDADES": "件", "UNIT": "件", "UNITS": "件",
+        "CAJA": "箱", "CAJAS": "箱", "BOX": "箱", "BOXES": "箱",
+        "BULTO": "包", "BULTOS": "包", "PACK": "包", "PACKS": "包",
+        "PAQUETE": "包", "PAQUETES": "包", "BUNDLE": "包", "BUNDLES": "包",
+        "DOCENA": "打", "DOCENAS": "打", "DOZEN": "打",
+        "PAR": "双", "PARES": "双", "PAIR": "双", "PAIRS": "双",
+        "KILO": "公斤", "KILOGRAMO": "公斤", "KG": "公斤",
+        "LITRO": "升", "LITROS": "升", "L": "升",
+        "GRAMO": "克", "GRAMOS": "克", "G": "克",
+    },
+    "en": {
+        "UNIDAD": "Unit", "UNIDADES": "Units",
+        "CAJA": "Box", "CAJAS": "Boxes",
+        "BULTO": "Pack", "BULTOS": "Packs",
+        "PAQUETE": "Pack", "PAQUETES": "Packs",
+        "DOCENA": "Dozen", "DOCENAS": "Dozen",
+        "PAR": "Pair", "PARES": "Pairs",
+        "KILO": "kg", "KILOGRAMO": "kg", "KG": "kg",
+        "LITRO": "L", "LITROS": "L", "L": "L",
+        "GRAMO": "g", "GRAMOS": "g", "G": "g",
+    },
+}
+
+
+def _pdf_unit_label(label, lang: str = "es") -> str:
+    text = str(label or "").strip()
+    if not text or lang not in _PDF_UNIT_LABELS:
+        return text
+    key = text.upper()
+    for src, dst in (("Á", "A"), ("É", "E"), ("Í", "I"), ("Ó", "O"), ("Ú", "U"), ("Ü", "U")):
+        key = key.replace(src, dst)
+    return _PDF_UNIT_LABELS[lang].get(key, text)
+
+
+def _qty_label(item, qty: Decimal, lang: str = "es") -> str:
+    """Cant. 单元格：只显示实际销售数量和销售单位，如「1 Bulto」「12 Unidad」。"""
+    qty_text = format_qty(qty)
+    unit_label = _pdf_unit_label(_field(item, "unit_label", "") or "", lang)
+    if unit_label:
+        return f"{qty_text} {unit_label}"
+    return qty_text
+
+
+def _item_rows(items, use_tax_col: bool = False, lang: str = "es"):
     rows = []
+    product_word = {"zh": "商品", "en": "Product"}.get(lang, "Producto")
     for item in items:
         oem = _field(item, "oem", "") or ""
-        name = (_field(item, "name", "") or "").strip() or f"Producto {oem}".strip()
+        name = (_field(item, "name", "") or "").strip() or f"{product_word} {oem}".strip()
         qty = Decimal(str(_field(item, "quantity", 0) or 0))
         price = Decimal(str(_field(item, "price", _field(item, "unit_price", _field(item, "price_usd", 0))) or 0)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -525,7 +752,7 @@ def _item_rows(items, use_tax_col: bool = False):
             amount = (price * qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         else:
             amount = Decimal(str(stored_subtotal or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        rows.append([oem, name, money(price), f"{qty:g}", money(amount)])
+        rows.append([oem, name, money(price), _qty_label(item, qty, lang=lang), money(amount)])
     return rows
 
 
@@ -537,31 +764,39 @@ def build_order_pdf(
     client_obj=None,
     settings=None,
     vendor_name: Optional[str] = None,
+    lang: str = "es",
 ) -> None:
-    """销售订单 / 收据的 A4 正式单据。"""
+    """销售订单 / 收据的 A4 正式单据（支持 es / zh / en）。"""
     import json
+
+    lang = str(lang or "es").strip().lower().split("-")[0]
+    if lang not in ("es", "zh", "en"):
+        lang = "es"
+
+    def tr(es: str, zh: str, en: str) -> str:
+        return {"es": es, "zh": zh, "en": en}[lang]
 
     company_dict = company_from_settings(settings)
     rate = float(getattr(order, "bcv_rate", 0) or 0)
     total_usd = float(getattr(order, "total_usd", 0) or 0)
     total_bs = float(getattr(order, "total_bs", 0) or 0)
-    payment_status = str(getattr(order, "payment_status", "") or "").upper()
-    # 赊账/未结清走送货签收单；POS 现结走销售凭证。版式相同，只切标题。
-    doc_title = "NOTA DE ENTREGA" if payment_status in {"UNPAID", "PARTIAL"} else "COMPROBANTE DE VENTA"
+    # 内部销售单据统一叫 FORMA LIBRE（委内瑞拉对非税控自由格式单据的叫法）；
+    # 税控发票是另一条链路（Factura），不在这里。
+    doc_title = tr("FORMA LIBRE", "自由格式销售单（FORMA LIBRE）", "FORMA LIBRE")
 
     client_lines = [
-        f"Código: {getattr(client_obj, 'client_code', '') or '-'}",
-        f"Nombre: {getattr(order, 'client_name', '') or getattr(client_obj, 'name', '') or 'Cliente General'}",
-        f"RIF: {getattr(client_obj, 'rif_or_cedula', '') or '-'}",
-        f"Dirección: {getattr(client_obj, 'address', '') or '-'}",
-        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}",
+        f"{tr('Código', '代码', 'Code')}: {getattr(client_obj, 'client_code', '') or '-'}",
+        f"{tr('Nombre', '名称', 'Name')}: {getattr(order, 'client_name', '') or getattr(client_obj, 'name', '') or tr('Cliente General', '散客', 'General Customer')}",
+        f"{tr('RIF', '税号 (RIF)', 'Tax ID (RIF)')}: {getattr(client_obj, 'rif_or_cedula', '') or '-'}",
+        f"{tr('Dirección', '地址', 'Address')}: {getattr(client_obj, 'address', '') or '-'}",
+        f"{tr('Teléfono', '电话', 'Phone')}: {getattr(client_obj, 'phone', '') or '-'}",
     ]
     company_lines = [
-        f"RIF: {company_dict['rif'] or '-'}",
-        f"Dirección: {company_dict['address'] or '-'}",
-        f"Vendedor: {vendor_name or '-'}",
-        f"Tel. vendedor: {company_dict['issuer_phone'] or '-'}",
-        f"Tel. empresa: {company_dict['phone'] or '-'}",
+        f"{tr('RIF', '税号 (RIF)', 'Tax ID (RIF)')}: {company_dict['rif'] or '-'}",
+        f"{tr('Dirección', '地址', 'Address')}: {company_dict['address'] or '-'}",
+        f"{tr('Vendedor', '销售员', 'Seller')}: {vendor_name or '-'}",
+        f"{tr('Tel. vendedor', '销售员电话', 'Seller phone')}: {company_dict['issuer_phone'] or '-'}",
+        f"{tr('Tel. empresa', '公司电话', 'Company phone')}: {company_dict['phone'] or '-'}",
     ]
 
     base_usd = float(getattr(order, "base_amount_usd", 0) or 0)
@@ -574,19 +809,19 @@ def build_order_pdf(
     totals = []
     if discount_usd > 0.009:
         totals.extend([
-            ("Importe bruto USD", money(gross_usd), False),
-            (f"Descuento cliente ({discount_pct:g}%)", f"- {money(discount_usd)}", False),
+            (tr("Importe bruto USD", "原总额 USD", "Gross amount USD"), money(gross_usd), False),
+            (tr(f"Descuento cliente ({discount_pct:g}%)", f"客户折扣 ({discount_pct:g}%)", f"Customer discount ({discount_pct:g}%)"), f"- {money(discount_usd)}", False),
         ])
     totals.extend([
-        ("Subtotal USD", money(base_usd), False),
-        ("Subtotal Bs", money(base_usd * rate, "Bs."), False),
-        ("IVA USD", money(tax_usd), False),
-        ("IVA Bs", money(tax_usd * rate, "Bs."), False),
+        (tr("Subtotal USD", "小计 USD", "Subtotal USD"), money(base_usd), False),
+        (tr("Subtotal Bs", "小计 Bs", "Subtotal Bs"), money(base_usd * rate, "Bs."), False),
+        (tr("IVA USD", "增值税 (IVA) USD", "VAT (IVA) USD"), money(tax_usd), False),
+        (tr("IVA Bs", "增值税 (IVA) Bs", "VAT (IVA) Bs"), money(tax_usd * rate, "Bs."), False),
     ])
     if igtf_usd > 0:
         totals.append(("IGTF USD", money(igtf_usd), False))
         totals.append(("IGTF Bs", money(igtf_usd * rate, "Bs."), False))
-    totals.append(("Tasa BCV", f"{rate:,.2f} Bs/$" if rate else "-", False))
+    totals.append((tr("Tasa BCV", "BCV 汇率", "BCV rate"), f"{rate:,.2f} Bs/$" if rate else "-", False))
 
     payments = []
     raw_splits = getattr(order, "payment_splits", None)
@@ -596,12 +831,12 @@ def build_order_pdf(
         except Exception:
             splits = {}
         labels = {
-            "cashUsd": ("Efectivo USD", "$"),
-            "cashBs": ("Efectivo Bs", "Bs."),
-            "cardPos": ("Punto de Venta", "Bs."),
+            "cashUsd": (tr("Efectivo USD", "美元现金", "Cash USD"), "$"),
+            "cashBs": (tr("Efectivo Bs", "玻利瓦尔现金", "Cash Bs"), "Bs."),
+            "cardPos": (tr("Punto de Venta", "刷卡机", "POS terminal"), "Bs."),
             "biopago": ("Biopago", "Bs."),
-            "pagoMovil": ("Pago Móvil", "Bs."),
-            "transferBs": ("Transferencia Bs", "Bs."),
+            "pagoMovil": (tr("Pago Móvil", "移动支付（Pago Móvil）", "Mobile payment (Pago Móvil)"), "Bs."),
+            "transferBs": (tr("Transferencia Bs", "玻利瓦尔转账", "Transfer Bs"), "Bs."),
             "zelle": ("Zelle", "$"),
             "usdt": ("USDT", "$"),
         }
@@ -609,38 +844,58 @@ def build_order_pdf(
             if not value:
                 continue
             label, sym = labels.get(key, (key, "$"))
-            payments.append(f"{label}: {money(value, sym)}")
+            payments.append((label, money(value, sym)))
     if getattr(order, "payment_reference", None):
-        payments.append(f"Referencia: {order.payment_reference}")
+        payments.append((tr("Referencia", "参考号", "Reference"), str(order.payment_reference)))
     if float(getattr(order, "change_usd", 0) or 0) > 0:
-        payments.append(f"Vuelto: {money(order.change_usd)}")
+        payments.append((tr("Vuelto", "找零", "Change"), money(order.change_usd)))
+
+    columns = (
+        (tr("Item", "序号", "Item"), 0.06, "center"),
+        (tr("Código", "代码", "Code"), 0.11, "left"),
+        (tr("Descripción", "描述", "Description"), 0.37, "left"),
+        (tr("P. Unit.", "单价", "Unit Price"), 0.14, "center"),
+        (tr("Cant.", "数量", "Qty"), 0.17, "center"),
+        (tr("Total", "金额", "Total"), 0.15, "center"),
+    )
+    numbered_rows = [
+        [str(index)] + list(row)
+        for index, row in enumerate(_item_rows(items, lang=lang), start=1)
+    ]
+    created = getattr(order, "created_at", None)
+    created_text = created.strftime("%Y/%m/%d %H:%M") if hasattr(created, "strftime") else ve_now()
 
     build_a4_document(
         pdf_path=pdf_path,
         title=doc_title,
-        doc_no=f"Nro: {getattr(order, 'order_no', '-')}",
+        doc_no=f"{tr('Nro:', '单号：', 'No.:')} {getattr(order, 'order_no', '-')}",
         meta_lines=[
-            f"Fecha: {getattr(order, 'created_at', None).strftime('%Y/%m/%d %H:%M') if hasattr(getattr(order, 'created_at', None), 'strftime') else ve_now()}",
+            f"{tr('Fecha:', '日期：', 'Date:')} {created_text}",
         ],
         company=company_dict,
-        left_title="EMPRESA",
+        left_title=tr("EMPRESA", "公司", "COMPANY"),
         left_lines=company_lines,
-        right_title="CLIENTE",
+        right_title=tr("CLIENTE", "客户", "CUSTOMER"),
         right_lines=client_lines,
-        columns=ITEM_COLUMNS,
-        rows=_item_rows(items),
+        columns=columns,
+        rows=numbered_rows,
         totals=totals,
         currency_totals=(
-            ("TOTAL USD:", money(total_usd)),
-            ("TOTAL BS:", money(total_bs, "Bs.")),
+            (tr("", "总计 USD：", "TOTAL USD:"), f"{total_usd:,.2f}"),
+            (tr("TOTAL BS:", "总计 Bs：", "TOTAL BS:"), money(total_bs, "Bs.")),
         ),
-        notes=("PAGOS", payments) if payments else None,
+        notes=None,
         footer_note="",
         show_page_numbers=False,
         pin_currency_totals=True,
-        rows_per_page=12,
+        pin_totals_every_page=True,
+        pinned_payments=payments or None,
+        payments_title=tr("PAGOS", "付款明细", "PAYMENTS"),
+        rows_per_page=25,
+        title_color="#c00000",
+        compact_rows=True,
+        page_border=True,
     )
-
 
 def build_purchase_order_pdf(
     *,
@@ -1413,14 +1668,14 @@ def build_payroll_slip_pdf(
 
     c = _canvas.Canvas(pdf_path, pagesize=A4)
     c.setTitle(f"Recibo de pago {worker} {period_label}")
-    c.setAuthor(company.get("name") or "NOVA POS")
+    c.setAuthor(company.get("name") or "")
     c.setSubject("Recibo de pago A4 — original y copia")
     c.setFont(FONT_FAMILY, 7)
 
     def draw_copy(base_y: float, top: float, copy_label: str, rows, full_page: bool):
         left = 10 * mm
         content_w = PAGE_W - 20 * mm
-        company_name = company.get("name") or "NOVA POS"
+        company_name = company.get("name") or ""
         c.setFont(f"{FONT_FAMILY}-Bold", 12)
         c.setFillColor(INK)
         c.drawString(left, top - 7 * mm, _slip_fit(c, company_name, f"{FONT_FAMILY}-Bold", 12, 105 * mm))
@@ -1548,12 +1803,12 @@ def build_payroll_slip_pdf(
 
         c.setStrokeColor(INK_SOFT)
         c.setLineWidth(0.5)
-        c.line(left + 8 * mm, base_y + 20 * mm, left + 76 * mm, base_y + 20 * mm)
-        c.line(left + 112 * mm, base_y + 20 * mm, left + content_w - 8 * mm, base_y + 20 * mm)
+        c.line(left + 8 * mm, base_y + 26 * mm, left + 76 * mm, base_y + 26 * mm)
+        c.line(left + 112 * mm, base_y + 26 * mm, left + content_w - 8 * mm, base_y + 26 * mm)
         c.setFont(FONT_FAMILY, 6.5)
         c.setFillColor(MUTED)
-        c.drawCentredString(left + 42 * mm, base_y + 16.5 * mm, "Firma del trabajador")
-        c.drawCentredString(left + 137 * mm, base_y + 16.5 * mm, "Firma / sello de la empresa")
+        c.drawCentredString(left + 42 * mm, base_y + 22.5 * mm, "Firma del trabajador")
+        c.drawCentredString(left + 137 * mm, base_y + 22.5 * mm, "Firma / sello de la empresa")
 
         if is_ve:
             note = (
@@ -1565,8 +1820,8 @@ def build_payroll_slip_pdf(
             note = "Documento de control interno."
         c.setFont(FONT_FAMILY, 6)
         c.setFillColor(MUTED)
-        c.drawString(left, base_y + 9 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
-        c.drawString(left, base_y + 5.5 * mm, f"Operador: {operator_label} · Tasa BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else f"Operador: {operator_label}")
+        c.drawString(left, base_y + 15 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
+        c.drawString(left, base_y + 11.5 * mm, f"Operador: {operator_label} · Tasa BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else f"Operador: {operator_label}")
 
     if len(entries) <= 14:
         draw_copy(0, 143 * mm, "COPIA — EMPRESA", entries, False)
@@ -1655,7 +1910,7 @@ def build_payroll_slip_80mm_pdf(
     page_w = 80 * mm
     c = _canvas.Canvas(pdf_path, pagesize=(page_w, page_h))
     c.setTitle(f"Recibo 80mm {getattr(item, 'employee_code', '-')} {getattr(period, 'period_start', '-')}")
-    c.setAuthor(company.get("name") or "NOVA POS")
+    c.setAuthor(company.get("name") or "")
 
     left = 4 * mm
     right = page_w - 4 * mm
@@ -1679,7 +1934,7 @@ def build_payroll_slip_80mm_pdf(
         c.line(left, y, right, y)
         y -= gap
 
-    company_name = company.get("name") or "NOVA POS"
+    company_name = company.get("name") or ""
     for line in _slip_wrap(c, company_name, f"{FONT_FAMILY}-Bold", 8.5, width, max_lines=2):
         text(line, size=8.5, bold=True, gap=4.8 * mm)
     text(f"RIF: {company.get('rif') or '-'}", size=6, color=INK_SOFT, gap=4.6 * mm)

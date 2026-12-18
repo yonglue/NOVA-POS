@@ -1,0 +1,5 @@
+# Allow the cloud snapshot receiver (running as tos) to restart the mirror API
+# during atomic database cutover.
+# Install: sudo install -o root -g root -m 440 deploy/cloud/nova-pos-sync.sudoers /etc/sudoers.d/nova-pos-sync
+# Verify:  sudo visudo -cf /etc/sudoers.d/nova-pos-sync
+tos ALL=(root) NOPASSWD: /usr/bin/systemctl stop tos-mirror-api, /usr/bin/systemctl start tos-mirror-api

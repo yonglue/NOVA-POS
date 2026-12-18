@@ -21,7 +21,7 @@ from sqlmodel import Session, select
 from app.database import get_session
 from app.deps import Actor, RequirePermission, has_permission
 from app.i18n import t
-from app.models import Client, Order, OrderItem, Product, _VENEZUELA_TZ
+from app.models import Client, Order, OrderItem, Product
 from app.services.data_visibility import can_read_cost
 from app.services.quantity import unit_allows_decimal_map
 from app.services.receivables import business_today
@@ -199,6 +199,9 @@ def get_pos_orders(
             "dbId": o.id,
             "clientId": o.client_id,
             "clientName": o.client_name,
+            "grossAmountUsd": o.gross_amount_usd,
+            "discountAmountUsd": o.discount_amount_usd,
+            "clientDiscountPercent": o.client_discount_percent,
             "baseAmountUsd": o.base_amount_usd,
             "taxAmountUsd": o.tax_amount_usd,
             "igtfAmountUsd": o.igtf_amount_usd,
@@ -215,6 +218,7 @@ def get_pos_orders(
             "payment_status": o.payment_status,
             "paid_amount_usd": o.paid_amount_usd,
             "due_date": o.due_date.strftime("%Y-%m-%d") if o.due_date else None,
+            "paymentTermsDays": o.payment_terms_days,
             "client_id": o.client_id,
             "payment_terms_days": o.payment_terms_days,
             "delivery_date": o.delivery_date.isoformat() if o.delivery_date else None,
@@ -261,13 +265,6 @@ def get_pos_orders_paginated(
     if sale_mode:
         base = base.where(Order.sale_mode == sale_mode)
 
-    if status == "PARTIAL":
-        base = base.where(Order.payment_status == "PARTIAL")
-    elif status == "UNPAID":
-        base = base.where(Order.payment_status != "PAID")
-    elif status == "PAID":
-        base = base.where(Order.payment_status == "PAID")
-
     if start_date:
         try:
             sd = datetime.strptime(start_date, "%Y-%m-%d")
@@ -302,36 +299,77 @@ def get_pos_orders_paginated(
             base = base.where(_scope_condition(actor))
     else:
         base = _scope_pos_orders(base, actor)
-    scope = _scope_condition(actor)
+    # 顶部横幅统计跟随当前日期/搜索范围（不受状态胶囊影响）。
+    # 以前这里固定从今天 00:00 开始算，移动端切换日期后横幅金额不会变。
+    period_rows = base.order_by(None).subquery()
+
+    # 状态胶囊计数：基于当前日期/搜索/权限范围，但不受当前状态筛选影响。
+    def _count_orders(*conditions) -> int:
+        query = base
+        if conditions:
+            query = query.where(*conditions)
+        return int(session.exec(
+            select(func.count()).select_from(query.subquery())
+        ).one() or 0)
+
+    status_counts = {
+        "ALL": _count_orders(),
+        "UNPAID": _count_orders(
+            Order.payment_status == "UNPAID", Order.status != "REFUNDED"
+        ),
+        "PARTIAL": _count_orders(
+            Order.payment_status == "PARTIAL", Order.status != "REFUNDED"
+        ),
+        "PAID": _count_orders(
+            Order.payment_status == "PAID", Order.status != "REFUNDED"
+        ),
+    }
+
+    if status == "PARTIAL":
+        base = base.where(Order.payment_status == "PARTIAL", Order.status != "REFUNDED")
+    elif status == "UNPAID":
+        base = base.where(Order.payment_status == "UNPAID", Order.status != "REFUNDED")
+    elif status == "PAID":
+        base = base.where(Order.payment_status == "PAID", Order.status != "REFUNDED")
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
-    now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
-    today_start = now_ve.replace(hour=0, minute=0, second=0, microsecond=0)
-    today_where = [Order.created_at >= today_start]
-    pending_where = [Order.payment_status != "PAID"]
-    unpaid_where = [
-        Order.created_at >= today_start,
-        Order.payment_status != "PAID",
-        Order.status != "REFUNDED",
-    ]
-    if scope is not None:
-        today_where.append(scope)
-        pending_where.append(scope)
-        unpaid_where.append(scope)
-
-    today_count, today_sales = session.exec(select(
-        func.count(Order.id),
-        func.coalesce(func.sum(Order.total_usd), 0.0),
-    ).where(*today_where)).one()
-    pending_count = session.exec(
-        select(func.count(Order.id)).where(*pending_where)
+    # 顶部销售金额：整单已退款的订单不计入；部分退款的订单按扣除退款后的净额计入。
+    refunded_subq = (
+        select(
+            OrderItem.order_id.label("order_id"),
+            func.coalesce(func.sum(OrderItem.refunded_amount_usd), 0.0).label("refunded_usd"),
+        )
+        .group_by(OrderItem.order_id)
+        .subquery()
+    )
+    period_count, period_sales = session.exec(
+        select(
+            func.count(period_rows.c.id),
+            func.coalesce(
+                func.sum(
+                    period_rows.c.total_usd - func.coalesce(refunded_subq.c.refunded_usd, 0.0)
+                ),
+                0.0,
+            ),
+        )
+        .select_from(period_rows.outerjoin(refunded_subq, refunded_subq.c.order_id == period_rows.c.id))
+        .where(period_rows.c.status != "REFUNDED")
     ).one()
-    today_unpaid = session.exec(
-        select(Order.total_usd, Order.paid_amount_usd).where(*unpaid_where)
+    pending_count = session.exec(
+        select(func.count(period_rows.c.id)).where(
+            period_rows.c.payment_status != "PAID",
+            period_rows.c.status != "REFUNDED",
+        )
+    ).one()
+    period_unpaid = session.exec(
+        select(period_rows.c.total_usd, period_rows.c.paid_amount_usd).where(
+            period_rows.c.payment_status != "PAID",
+            period_rows.c.status != "REFUNDED",
+        )
     ).all()
-    today_receivable = round(
-        sum(max(0.0, float(total or 0.0) - float(paid or 0.0)) for total, paid in today_unpaid),
+    period_receivable = round(
+        sum(max(0.0, float(total_usd or 0.0) - float(paid or 0.0)) for total_usd, paid in period_unpaid),
         2,
     )
 
@@ -357,9 +395,22 @@ def get_pos_orders_paginated(
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
-        unpaid_usd = round(
-            max(0.0, float(o.total_usd or 0.0) - float(o.paid_amount_usd or 0.0)), 2
+        refunded_usd = round(
+            sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
         )
+        # 未付金额要扣掉已退款部分；整单全退后不再有任何应收。
+        if o.status == "REFUNDED":
+            unpaid_usd = 0.0
+        else:
+            unpaid_usd = round(
+                max(
+                    0.0,
+                    float(o.total_usd or 0.0)
+                    - float(o.paid_amount_usd or 0.0)
+                    - refunded_usd,
+                ),
+                2,
+            )
         due_date_str = o.due_date.strftime("%Y-%m-%d") if o.due_date else None
         overdue_days = (
             max(0, (today_ve - o.due_date.date()).days)
@@ -375,6 +426,9 @@ def get_pos_orders_paginated(
             "client_rif": o.client_rif if can_view_pii else None,
             "operator": o.operator,
             "totalBs": o.total_bs,
+            "grossAmountUsd": o.gross_amount_usd,
+            "discountAmountUsd": o.discount_amount_usd,
+            "clientDiscountPercent": o.client_discount_percent,
             "baseAmountUsd": o.base_amount_usd,
             "taxAmountUsd": o.tax_amount_usd,
             "igtfAmountUsd": o.igtf_amount_usd,
@@ -392,15 +446,14 @@ def get_pos_orders_paginated(
             "paid_amount_usd": o.paid_amount_usd,
             "unpaid_usd": unpaid_usd,
             "due_date": due_date_str,
+            "paymentTermsDays": o.payment_terms_days,
             "overdue_days": overdue_days,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
-            "refundedAmountUsd": round(
-                sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
-            ),
+            "refundedAmountUsd": refunded_usd,
             "refund_status": (
                 "FULL" if o.status == "REFUNDED"
-                else "PARTIAL" if any(float(item.refunded_amount_usd or 0) > 0 for item in o.items)
+                else "PARTIAL" if refunded_usd > 0
                 else None
             ),
             "time": time_str,
@@ -412,10 +465,11 @@ def get_pos_orders_paginated(
     return {
         "items": result,
         "total": int(total),
+        "status_counts": status_counts,
         "today_stats": {
-            "sales": float(today_sales),
-            "count": int(today_count),
+            "sales": float(period_sales),
+            "count": int(period_count),
             "pending": int(pending_count),
-            "receivable": float(today_receivable),
+            "receivable": float(period_receivable),
         },
     }

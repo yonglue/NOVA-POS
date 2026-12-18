@@ -1,6 +1,7 @@
 <template>
   <BaseModal
     :visible="visible"
+    :z-index="300"
     size="3xl"
     body-class="p-0"
     :title="$tv('Estado de cuenta histórico')"
@@ -158,6 +159,82 @@
             </tbody>
           </table>
         </div>
+    </div>
+
+    <!-- 打印专用：只输出报表头 + 9 列完整表格，不打印弹窗按钮/汇总卡/筛选 tab -->
+    <div id="statement-print-template" class="hidden" aria-hidden="true">
+      <div class="sp-head">
+        <div class="sp-head-main">
+          <div class="sp-title">{{ $tv("Estado de Cuenta") }}</div>
+          <div class="sp-client">{{ client?.store_name || client?.name || "—" }}</div>
+          <div class="sp-meta">
+            {{ $tv("RIF / Cédula") }}: {{ client?.rif_or_cedula || "Ninguno" }}
+          </div>
+        </div>
+        <div class="sp-head-side">
+          <div class="sp-meta">{{ tExt?.generatedTime }} {{ localeDateTime(new Date()) }}</div>
+        </div>
+      </div>
+
+      <table class="sp-table">
+        <colgroup>
+          <col style="width: 15%" />
+          <col style="width: 10%" />
+          <col style="width: 17%" />
+          <col style="width: 9%" />
+          <col style="width: 7%" />
+          <col style="width: 11%" />
+          <col style="width: 11%" />
+          <col style="width: 9%" />
+          <col style="width: 11%" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>{{ $tv("Fecha") }}</th>
+            <th>{{ $tv("Tipo") }}</th>
+            <th>{{ $tv("Nro. Referencia") }}</th>
+            <th class="sp-right">{{ $tv("Monto") }}</th>
+            <th class="sp-right">{{ $tv("Tasa") }}</th>
+            <th class="sp-right">{{ $tv("Efectivo devuelto") }}</th>
+            <th class="sp-right">{{ $tv("Deuda cancelada") }}</th>
+            <th class="sp-right">{{ $tv("Variación del saldo") }}</th>
+            <th class="sp-right">{{ $tv("Saldo después del movimiento") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="tx in transactions" :key="`print-${tx.type}-${tx.reference}-${tx.timestamp}`">
+            <td class="sp-nowrap sp-mono">{{ localeDateTime(tx.timestamp) }}</td>
+            <td class="sp-nowrap" :class="`sp-type-${tx.type || 'OTHER'}`">{{ $tv(typeLabel(tx.type)) }}</td>
+            <td class="sp-mono">{{ tx.reference || "—" }}</td>
+            <td class="sp-right sp-nowrap sp-mono">{{ formatUsd(tx.amount_usd) }}</td>
+            <td class="sp-right sp-nowrap sp-mono">
+              {{
+                tx.type === "CLIENT_REPAYMENT" && Number(tx.bcv_rate) > 0
+                  ? formatMoney(tx.bcv_rate, { withSymbol: false })
+                  : "—"
+              }}
+            </td>
+            <td class="sp-right sp-nowrap sp-mono">
+              {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.returned_paid_usd) : "—" }}
+            </td>
+            <td class="sp-right sp-nowrap sp-mono">
+              {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.reversed_debt_usd) : "—" }}
+            </td>
+            <td
+              class="sp-right sp-nowrap sp-mono"
+              :class="Number(tx.balance_change_usd) > 0 ? 'sp-debt-up' : 'sp-debt-down'"
+            >
+              {{ formatUsd(tx.balance_change_usd, true) }}
+            </td>
+            <td class="sp-right sp-nowrap sp-mono sp-strong">
+              {{ formatUsd(tx.balance_after_usd) }}
+            </td>
+          </tr>
+          <tr v-if="!loading && transactions.length === 0">
+            <td colspan="9" class="sp-empty">{{ $tv("No hay movimientos") }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </BaseModal>
 </template>

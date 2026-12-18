@@ -75,15 +75,26 @@ def test_mayor_credit_requires_terms():
     assert exc.value.status_code == 400
 
 
-def test_credit_limit_is_checked_against_projected_debt():
-    with pytest.raises(HTTPException) as exc:
-        _compute(
-            sale_mode="mayor",
-            client=_client(debt=96, credit_limit=100, payment_terms=30),
-            payment_splits={"cashUsd": 5},
-        )
+def test_credit_limit_zero_means_unlimited():
+    totals = _compute(
+        sale_mode="mayor",
+        client=_client(debt=5000, credit_limit=0, payment_terms=30),
+        payment_splits={"cashUsd": 5},
+    )
 
-    assert exc.value.status_code == 400
+    assert totals.debt_amount == Decimal("5.00")
+    assert totals.payment_status == "PARTIAL"
+
+
+def test_credit_limit_does_not_block_orders():
+    totals = _compute(
+        sale_mode="mayor",
+        client=_client(debt=96, credit_limit=100, payment_terms=30),
+        payment_splits={"cashUsd": 5},
+    )
+
+    assert totals.debt_amount == Decimal("5.00")
+    assert totals.payment_status == "PARTIAL"
 
 
 def test_legacy_fiado_is_zero_collected_and_unpaid():

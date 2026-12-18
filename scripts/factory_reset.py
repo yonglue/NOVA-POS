@@ -66,7 +66,7 @@ def factory_reset(*, yes: bool = False, keep_files: bool = False, hard: bool = F
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="出厂重置 TOS ERP。")
+    parser = argparse.ArgumentParser(description="出厂重置 NOVA POS。")
     parser.add_argument("--yes", action="store_true", help="跳过 RESET 交互确认。")
     parser.add_argument(
         "--keep-files",

@@ -23,8 +23,11 @@ mkdir -p /opt/nova-pos /opt/nova-pos/uploads /srv/tos-sync/{incoming,archive,fai
     /var/lib/tos /var/log/nova-pos /etc/nova-pos
 chown -R tos:tos /opt/nova-pos /var/lib/tos /var/log/nova-pos
 chown -R tos-sync:tos-sync /srv/tos-sync
+chmod 750 /srv/tos-sync
 chmod 770 /srv/tos-sync/incoming /srv/tos-sync/uploads \
     /srv/tos-sync/archive /srv/tos-sync/failed
+chown root:tos /etc/nova-pos
+chmod 750 /etc/nova-pos
 usermod -aG tos-sync tos
 
 if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='tos_admin'" | grep -q 1; then

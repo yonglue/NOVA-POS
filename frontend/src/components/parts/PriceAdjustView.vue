@@ -1,7 +1,7 @@
 <template>
-  <div data-kb-ignore class="w-full min-w-0 space-y-6 relative">
-    <!-- 二级 Tab：与全站二级导航共用 AppSegmented -->
-    <div class="mb-6 flex flex-wrap items-center gap-3">
+  <div data-kb-ignore class="flex h-[calc(100vh-180px)] min-h-[460px] w-full min-w-0 flex-col gap-5">
+    <!-- 顶部工具栏：与 Productos、库存其他页签统一 -->
+    <div class="shrink-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
       <AppSegmented
         :model-value="activeTab"
         :items="adjustTabs"
@@ -9,30 +9,29 @@
         :aria-label="$tv('Ajustes de precios')"
         @update:model-value="activeTab = $event"
       />
+      <p class="max-w-[620px] text-[11px] leading-relaxed text-muted">
+        {{ $tv('Los ajustes de precio solo modifican el precio de lista; mayorista y especial no se recalculan.') }}
+      </p>
     </div>
-
-    <p class="text-[11px] text-muted -mt-3 mb-3">
-      {{ $tv('Los ajustes de precio solo modifican el precio de lista; mayorista y especial no se recalculan.') }}
-    </p>
 
     <!-- ========================================== -->
     <!-- Tab 1: Excel 极速录入 -->
     <!-- ========================================== -->
-    <div v-if="activeTab === 'seleccion'" class="space-y-4">
-      <div class="bg-surface rounded-xl border border-line shadow-xs overflow-visible">
-        <table class="w-full text-left border-collapse">
+    <div v-if="activeTab === 'seleccion'" class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
+      <div class="min-h-0 flex-1 overflow-auto">
+        <table class="w-full min-w-[900px] text-left border-collapse erp-table-sticky">
           <thead>
-            <tr class="text-xs text-muted uppercase">
-              <th class=" px-4 w-12 text-center">#</th>
-              <th class=" px-4 w-56">{{ $tv('Código') }}</th>
-              <th class=" px-4">{{ $tv('Producto') }}</th>
-              <th class=" px-4 text-right w-32">{{ $tv('Precio de lista actual') }}</th>
-              <th class=" px-4 text-right w-28">{{ $tv('% Ajuste') }}</th>
-              <th class=" px-4 text-right w-40 text-accent">{{ $tv('Nuevo precio de lista') }}</th>
+            <tr class="font-semibold text-secondary">
+              <th class="px-4 w-12 text-center">#</th>
+              <th class="px-4 w-56">{{ $tv('Código') }}</th>
+              <th class="px-4">{{ $tv('Producto') }}</th>
+              <th class="px-4 text-right w-32">{{ $tv('Precio de lista actual') }}</th>
+              <th class="px-4 text-right w-28">{{ $tv('% Ajuste') }}</th>
+              <th class="px-4 text-right w-40 text-accent">{{ $tv('Nuevo precio de lista') }}</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-line text-sm">
-            <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : ''">
+          <tbody class="divide-y divide-line/60 text-sm">
+            <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : 'transition-colors hover:bg-surface-raised/40'">
               <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
               
               <!-- OEM 输入框（带下拉预览） -->
@@ -45,22 +44,22 @@
                   @focus="handleFocus(index)"
                   type="text"
                   :placeholder="$tv('Buscar código...')"
-                  class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
+                  class="erp-cell-input font-bold"
                 />
                 
-                <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="absolute z-50 left-0 right-0 mt-1 bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
-                  <ul class="max-h-[200px] overflow-y-auto">
+                <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="fixed z-[70] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" :style="dropdownStyle">
+                  <ul class="overflow-y-auto" :style="dropdownListStyle">
                     <li 
                       v-for="(item, i) in row.searchResults" 
                       :key="item.id"
                       @mousedown.prevent="selectPart(index, item)"
                       :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex justify-between', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']"
                     >
-                      <div>
-                        <span class="font-bold text-primary block truncate max-w-[150px]">{{ item.name }}</span>
+                      <div class="min-w-0">
+                        <span class="font-bold text-primary block truncate">{{ item.name }}</span>
                         <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
                       </div>
-                      <span class="text-accent font-mono">${{ formatMoney(item.price, { withSymbol: false }) }}</span>
+                      <span class="shrink-0 text-accent font-mono">${{ formatMoney(item.price, { withSymbol: false }) }}</span>
                     </li>
                   </ul>
                 </div>
@@ -84,10 +83,11 @@
                     step="0.1"
                     placeholder="0"
                     :disabled="!row.part"
-                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-accent placeholder-muted placeholder:font-normal disabled:opacity-40"
+                    class="erp-cell-input text-right font-bold text-accent"
+                    style="padding-right: 20px; -moz-appearance: textfield;"
                     @input="applyRowPercent(row)"
                   />
-                  <span class="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">%</span>
+                  <span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">%</span>
                 </div>
               </td>
 
@@ -99,7 +99,7 @@
                   @focus="handleFocus(index)"
                   type="number"
                   placeholder="0.00"
-                  class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-success placeholder-muted placeholder:font-normal"
+                  class="erp-cell-input text-right font-bold text-success"
                   :disabled="!row.part"
                 />
               </td>
@@ -108,7 +108,7 @@
         </table>
       </div>
 
-      <div class="flex justify-end mt-4">
+      <div class="flex shrink-0 justify-end border-t border-line bg-surface px-4 py-3">
         <AppButton variant="primary" size="lg" write-action :loading="isProcessing" :disabled="validRowCount === 0" @click="askConfirm('seleccion')">
           {{ isProcessing ? $tv('Aplicando...') : localizeTemplate('Confirmar y Aplicar Precios ({count})', { count: validRowCount }) }}
         </AppButton>
@@ -118,30 +118,30 @@
     <!-- ========================================== -->
     <!-- Tab 2: 批量分类调价 -->
     <!-- ========================================== -->
-    <div v-if="activeTab === 'masivo'" class="space-y-4">
-      <div class="bg-surface rounded-xl border border-line shadow-xs overflow-visible">
-        <table class="w-full text-left border-collapse">
+    <div v-if="activeTab === 'masivo'" class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[760px] text-left border-collapse erp-table-sticky">
           <thead>
-            <tr class="bg-surface-raised text-xs text-muted uppercase">
-              <th class=" px-4 w-12 text-center">#</th>
-              <th class=" px-4 w-64">{{ $tv('Categoría') }}</th>
-              <th class=" px-4 w-48">{{ $tv('Tipo de Ajuste') }}</th>
-              <th class=" px-4 w-40 text-accent">{{ $tv('Valor') }}</th>
-              <th class=" px-4 text-center">{{ $tv('Afectados') }}</th>
+            <tr class="font-semibold text-secondary">
+              <th class="px-4 w-12 text-center">#</th>
+              <th class="px-4 w-64">{{ $tv('Categoría') }}</th>
+              <th class="px-4 w-48">{{ $tv('Tipo de Ajuste') }}</th>
+              <th class="px-4 w-40 text-accent">{{ $tv('Valor') }}</th>
+              <th class="px-4 text-center">{{ $tv('Afectados') }}</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-line text-sm">
-            <tr class="hover:bg-surface-raised/50 transition-colors h-16">
+          <tbody class="divide-y divide-line/60 text-sm">
+            <tr class="h-16 transition-colors hover:bg-surface-raised/40">
               <td class=" px-4 text-center font-mono text-muted">1</td>
               
               <td class=" px-2">
-                <select v-model="masivoForm.category" class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-primary">
+                <select v-model="masivoForm.category" class="erp-cell-input font-bold">
                   <option v-for="opt in categoryOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
                 </select>
               </td>
               
               <td class=" px-2">
-                <select v-model="masivoForm.type" class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-secondary">
+                <select v-model="masivoForm.type" class="erp-cell-input font-bold text-secondary">
                   <option value="percent">{{ $tv('% Porcentaje') }}</option>
                   <option value="fixed">{{ $tv('$ Monto Fijo') }}</option>
                 </select>
@@ -152,7 +152,7 @@
                   v-model.number="masivoForm.value"
                   type="number"
                   placeholder="0"
-                  class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-success placeholder-muted placeholder:font-normal"
+                  class="erp-cell-input text-right font-bold text-success"
                   style="-moz-appearance: textfield;"
                   @keydown.enter.prevent="askConfirm('masivo')"
                 />
@@ -166,7 +166,7 @@
         </table>
       </div>
 
-      <div class="flex justify-end mt-4">
+      <div class="flex shrink-0 justify-end border-t border-line bg-surface px-4 py-3">
         <AppButton variant="primary" size="lg" write-action :loading="isProcessing" :disabled="masivoAffectedCount === 0 || masivoForm.value === 0" @click="askConfirm('masivo')">
           {{ isProcessing ? $tv('Aplicando...') : $tv('Aplicar a toda la Categoría') + ' (' + masivoAffectedCount + ')' }}
         </AppButton>
@@ -191,7 +191,7 @@
 <script setup>
 import AppButton from "../ui/AppButton.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
-import { ref, computed, onMounted, nextTick } from "vue";
+import { ref, computed, onMounted, nextTick, watch } from "vue";
 import BaseLabel from "../ui/BaseLabel.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
 import BaseInput from "../ui/BaseInput.vue";
@@ -203,6 +203,7 @@ import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUt
 import { List, Settings } from "lucide-vue-next";
 import { useNotifications } from "../../composables/useNotifications";
 import { localize, localizeTemplate } from "../../composables/useI18n";
+import { useFixedDropdown } from "../../composables/useFixedDropdown";
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -238,6 +239,23 @@ const priceRefs = ref([]);
 const setOemRef = (el, index) => { if (el) oemRefs.value[index] = el; };
 const setPriceRef = (el, index) => { if (el) priceRefs.value[index] = el; };
 
+const {
+  panelStyle: dropdownStyle,
+  listStyle: dropdownListStyle,
+  update: updateDropdownPosition,
+} = useFixedDropdown(() => {
+  const idx = activeDropdownIndex.value;
+  return idx >= 0 ? oemRefs.value[idx] || null : null;
+});
+
+const syncDropdownPosition = (index) => {
+  nextTick(() => updateDropdownPosition(oemRefs.value[index] || null));
+};
+
+watch(activeDropdownIndex, (idx) => {
+  if (idx >= 0) syncDropdownPosition(idx);
+});
+
 const applyRowPercent = (row) => {
   if (!row.part || row.percent === "" || row.percent === null) return;
   const pct = Number(row.percent);
@@ -247,6 +265,7 @@ const applyRowPercent = (row) => {
 
 const handleInput = (index) => {
   activeDropdownIndex.value = index;
+  syncDropdownPosition(index);
   rows.value[index].highlightedIndex = 0;
   
   const q = rows.value[index].oemQuery.trim().toLowerCase();

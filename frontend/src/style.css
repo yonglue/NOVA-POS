@@ -62,6 +62,14 @@
   --radius-2xl: 10px; /* 归并到 card 档，避免出现第三档 */
   --radius-3xl: 10px;
 
+  /* ----- 字体：全站单一字族 -----
+     代码/金额/数量一律用同一字族，靠 tabular-nums 对齐数字列；
+     不再用等宽字体，避免同一张表里出现两套字形。 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
   /* ----- ERP 高密度基线（组件与全局样式共用） ----- */
   --erp-row-height: 34px;      /* 表格行高：比旧 32px 多 2px，用留白替代分割线 */
   --erp-control-height: 34px;  /* 输入框/下拉框/中号按钮基线 */
@@ -73,6 +81,27 @@
   --erp-kpi-size: 24px;         /* KPI 主数字 */
   --erp-label-size: 11px;       /* 标签/表头 */
   --erp-caption-size: 11px;     /* 辅助说明 */
+}
+
+/* 登录页强制浅色作用域：登录窗只有浅色设计稿。
+   否则用户停在深色主题时退出登录，卡片走 bg-surface 变深，
+   而 Logo/标题是写死的深色资源 → 深底深字几乎看不见。 */
+.force-light {
+  --color-surface: #ffffff;
+  --color-surface-raised: #F7F9FC;
+  --color-surface-muted: #F2F4F7;
+  --color-surface-sunken: #F2F4F7;
+  --color-primary: #101828;
+  --color-secondary: #475467;
+  --color-muted: #667085;
+  --color-line: #EAECF0;
+  --color-line-strong: #D0D5DD;
+  --color-accent: #24406E;
+  --color-accent-hover: #1D3559;
+  --color-wholesale: #b45309;
+  --color-wholesale-hover: #92400e;
+  --color-wholesale-soft: #fffbeb;
+  --color-scrim: rgba(8, 20, 46, 0.55);
 }
 
 /* 深色模式：只覆盖值，不改类名 */
@@ -138,6 +167,14 @@
   .dark {
     --background: #0f172a;
     --foreground: #f1f5f9;
+  }
+
+  /* 桌面壳（pywebview）里 100dvh 偶尔算不准，根元素补满高度，
+     否则登录页下面会露出一块窗口底色，看着像"卡片外面还有个框"。 */
+  html,
+  body,
+  #app {
+    height: 100%;
   }
 
   html {
@@ -243,20 +280,25 @@
     cursor: not-allowed;
   }
 
+  /* 输入框必须"看得见"：描边用 strong 档 + 极浅内阴影，
+     否则白底白框在长表格里几乎找不到可填的地方。 */
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   select,
   textarea {
     min-height: var(--erp-control-height);
     padding-block: 4px;
     padding-inline: 10px;
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--color-line-strong);
     border-radius: var(--radius-md);
     font-size: var(--erp-font-size);
+    font-family: inherit;
     color: var(--color-primary);
     background-color: var(--color-surface);
+    box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.05);
     transition:
       border-color 0.15s ease,
-      box-shadow 0.15s ease;
+      box-shadow 0.15s ease,
+      background-color 0.15s ease;
   }
 
   input::placeholder,
@@ -269,7 +311,7 @@
   textarea:focus {
     outline: none;
     border-color: var(--color-accent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
 
   input:disabled,
@@ -885,4 +927,59 @@ html:not(.dark) .pos-soft {
   .text-\[12px\] { font-size: 13px; }
   .text-\[13px\] { font-size: 14px; }
   .text-xs { font-size: 13px; }
+}
+
+/* ==========================================================================
+   表格内联输入框（盘点 / 调价 / 批量出入库）
+   --------------------------------------------------------------------------
+   这几处输入框原来写成 bg-transparent + border-none，白底白框几乎看不见
+   哪里可以打字。统一给一个浅底 + 描边的"格子"外观，聚焦时再亮起。
+   ========================================================================== */
+.erp-cell-input {
+  width: 100%;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+  font-family: inherit;
+  font-size: var(--erp-font-size);
+  box-shadow: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+.erp-cell-input::placeholder {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.erp-cell-input:hover {
+  background: var(--color-surface);
+}
+.erp-cell-input:focus {
+  outline: none;
+  background: var(--color-surface);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
+}
+
+/* 表头吸顶：给"卡片内滚动"的表用，滚动时列名不跟着跑掉。 */
+.erp-table-sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: var(--color-surface);
+  box-shadow: inset 0 -1px 0 var(--color-line);
+}
+
+/* 两行单元格的表（流水：商品名 + 编码）：行高交给内容，避免上下行文字压在一起。 */
+.erp-table-2line tbody tr {
+  height: auto;
+}
+.erp-table-2line tbody td {
+  padding-block: 7px;
+  vertical-align: middle;
 }

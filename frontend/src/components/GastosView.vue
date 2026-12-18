@@ -251,8 +251,22 @@
             <div class="font-mono font-bold text-primary">{{ currentExpense?.exchange_rate }} Bs/$</div>
           </div>
           <div v-if="currentExpense?.receipt_url" class="col-span-2 rounded-xl border border-line bg-surface-raised p-4">
-            <div class="mb-1 text-xs font-medium text-muted">{{ $tv("Comprobante") }}</div>
-            <a :href="currentExpense.receipt_url" target="_blank" rel="noopener" class="break-all text-sm font-semibold text-accent underline">
+            <div class="mb-2 text-xs font-medium text-muted">{{ $tv("Comprobante") }}</div>
+            <a
+              v-if="isImageReceiptUrl(currentExpense.receipt_url)"
+              :href="currentExpense.receipt_url"
+              target="_blank"
+              rel="noopener"
+              class="inline-block overflow-hidden rounded-lg border border-line bg-white"
+              :title="$tv('Ver comprobante')"
+            >
+              <img
+                :src="currentExpense.receipt_url"
+                :alt="$tv('Comprobante')"
+                class="max-h-52 max-w-full object-contain"
+              />
+            </a>
+            <a v-else :href="currentExpense.receipt_url" target="_blank" rel="noopener" class="break-all text-sm font-semibold text-accent underline">
               {{ currentExpense.receipt_url }}
             </a>
           </div>
@@ -280,13 +294,19 @@
             <div>
               <label :class="fieldLabelClass">{{ $tv("Categoría") }}</label>
               <select data-testid="expense-category" v-model="formData.category" :class="fieldSelectClass">
-                <option value="Alquiler">{{ tExt.catRent }}</option>
-                <option value="Servicios">{{ tExt.catUtilities }}</option>
-                <option value="Flete">{{ tExt.catLogistics }}</option>
-                <option value="Impuestos">{{ tExt.catTaxes }}</option>
-                <option value="Varios">{{ tExt.catMisc }}</option>
+                <option v-for="opt in EXPENSE_CATEGORY_OPTIONS" :key="opt.value" :value="opt.value">
+                  {{ categoryOptionLabel(opt) }}
+                </option>
                 <option v-if="isSalaryCategory(formData.category)" :value="formData.category">{{ tExt.catSalary }} · {{ $tv("Histórico") }}</option>
               </select>
+              <BaseInput
+                v-if="formData.category === EXPENSE_CUSTOM_CATEGORY"
+                data-testid="expense-category-custom"
+                v-model="formData.custom_category"
+                class="mt-2"
+                :placeholder="$tv('Escribe la categoría')"
+                maxlength="50"
+              />
             </div>
 
             <div>
@@ -377,15 +397,53 @@
             <AppDisclosure :summary="$tv('Comprobante y datos de respaldo')">
               <div class="space-y-3">
                 <div>
-                  <label :class="fieldLabelClass">{{ $tv("Enlace del comprobante") }}</label>
-                  <BaseInput
-                    data-testid="expense-receipt"
-                    v-model="formData.receipt_url"
-                    placeholder="https://…"
+                  <label :class="fieldLabelClass">{{ $tv("Comprobante") }}</label>
+                  <input
+                    ref="receiptInput"
+                    data-testid="expense-receipt-file"
+                    type="file"
+                    accept="image/*"
+                    class="hidden"
+                    @change="onReceiptSelected"
                   />
+                  <div v-if="formData.receipt_url" class="flex flex-wrap items-center gap-3">
+                    <a
+                      v-if="isImageReceiptUrl(formData.receipt_url)"
+                      :href="formData.receipt_url"
+                      target="_blank"
+                      rel="noopener"
+                      class="inline-block overflow-hidden rounded-lg border border-line bg-white"
+                      :title="$tv('Ver comprobante')"
+                    >
+                      <img :src="formData.receipt_url" :alt="$tv('Comprobante')" class="h-24 w-24 object-cover" />
+                    </a>
+                    <a
+                      v-else
+                      :href="formData.receipt_url"
+                      target="_blank"
+                      rel="noopener"
+                      class="max-w-[220px] truncate text-xs font-semibold text-accent underline"
+                    >
+                      {{ formData.receipt_url }}
+                    </a>
+                    <div class="flex flex-wrap gap-2">
+                      <AppButton variant="secondary" size="sm" :icon="Upload" :loading="receiptUploading" @click="pickReceipt">
+                        {{ $tv("Cambiar imagen") }}
+                      </AppButton>
+                      <AppButton variant="ghost" size="sm" @click="removeReceipt">
+                        {{ $tv("Quitar") }}
+                      </AppButton>
+                    </div>
+                  </div>
+                  <div v-else>
+                    <AppButton variant="secondary" size="sm" :icon="Upload" :loading="receiptUploading" data-testid="expense-receipt-upload" @click="pickReceipt">
+                      {{ receiptUploading ? $tv("Subiendo…") : $tv("Subir imagen") }}
+                    </AppButton>
+                  </div>
                   <p class="mt-1 text-[11px] leading-relaxed text-muted">
-                    {{ $tv("Pega el enlace de la factura o foto del recibo. El archivo se guarda fuera del sistema.") }}
+                    {{ $tv("JPG, PNG o WebP, máximo 5MB. La imagen se comprime automáticamente.") }}
                   </p>
+                  <p v-if="receiptError" class="mt-1 text-[11px] font-semibold text-danger">{{ receiptError }}</p>
                 </div>
                 <div v-if="currentExpense?.id" class="text-[11px] text-muted">
                   {{ $tv("Registrado por") }}: <span class="font-semibold text-secondary">{{ currentExpense.created_by }}</span>
@@ -461,7 +519,7 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
-import { Download, Plus, Receipt, Wallet } from "lucide-vue-next";
+import { Download, Plus, Receipt, Upload, Wallet } from "lucide-vue-next";
 
 import AppButton from "./ui/AppButton.vue";
 import AppDisclosure from "./ui/AppDisclosure.vue";
@@ -478,6 +536,13 @@ import StatusBadge from "./ui/StatusBadge.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { formatMoney, formatNumber } from "../utils/money";
+import {
+  EXPENSE_CATEGORY_OPTIONS,
+  EXPENSE_CATEGORY_VALUES,
+  EXPENSE_CUSTOM_CATEGORY,
+  resolveExpenseCategory,
+} from "../utils/expenseCategories";
+import { isImageReceiptUrl, uploadExpenseReceipt } from "../utils/expenseReceipt";
 import { useInventory } from "../composables/useInventory";
 import { usePagedList } from "../composables/usePagedList";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
@@ -662,7 +727,13 @@ const getCategoryLabel = (cat) => {
     Mantenimiento: localize("Mantenimiento"),
   };
   if (isSalaryCategory(cat)) return tExt.value.catSalary;
+  if (EXPENSE_CATEGORY_VALUES.includes(cat)) return map[cat] || localize(cat);
   return map[cat] || cat;
+};
+
+const categoryOptionLabel = (opt) => {
+  if (opt.value === EXPENSE_CUSTOM_CATEGORY) return localize("Otros (personalizado)");
+  return getCategoryLabel(opt.value);
 };
 
 const getPaymentMethodLabel = (pm) => {
@@ -729,8 +800,43 @@ const formData = ref({});
 const todayVe = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
 
+const receiptInput = ref(null);
+const receiptUploading = ref(false);
+const receiptError = ref("");
+
+const pickReceipt = () => {
+  if (receiptUploading.value) return;
+  receiptInput.value?.click();
+};
+
+const onReceiptSelected = async (event) => {
+  const file = event.target?.files?.[0];
+  if (event.target) event.target.value = "";
+  if (!file) return;
+  receiptError.value = "";
+  receiptUploading.value = true;
+  try {
+    formData.value.receipt_url = await uploadExpenseReceipt(file);
+    showToast(localize("Comprobante subido"), "success");
+  } catch (error) {
+    const code = String(error?.message || "");
+    if (code === "IMAGE_TOO_LARGE") receiptError.value = localize("La imagen supera 5MB");
+    else if (code === "IMAGE_UNSUPPORTED") receiptError.value = localize("Formato no admitido. Use JPG, PNG o WebP");
+    else receiptError.value = code || localize("No se pudo subir el comprobante");
+    showToast(receiptError.value, "error");
+  } finally {
+    receiptUploading.value = false;
+  }
+};
+
+const removeReceipt = () => {
+  formData.value.receipt_url = "";
+  receiptError.value = "";
+};
+
 const blankForm = () => ({
   category: "Alquiler",
+  custom_category: "",
   description: "",
   amount: null,
   currency: "USD",
@@ -744,6 +850,8 @@ const blankForm = () => ({
 const openNewExpense = () => {
   currentExpense.value = null;
   formData.value = blankForm();
+  receiptError.value = "";
+  receiptUploading.value = false;
   modalMode.value = "edit";
   detailModalVisible.value = true;
 };
@@ -757,8 +865,14 @@ const openDetailModal = (item) => {
 
 const switchToEdit = () => {
   const source = currentExpense.value || {};
+  const sourceCategory = String(source.category || "").trim();
+  const isLegacySalary = isSalaryCategory(sourceCategory);
+  const isKnown = EXPENSE_CATEGORY_VALUES.includes(sourceCategory);
+  const useCustom = Boolean(sourceCategory) && !isKnown && !isLegacySalary;
   formData.value = {
     ...source,
+    category: useCustom ? EXPENSE_CUSTOM_CATEGORY : sourceCategory || "Alquiler",
+    custom_category: useCustom ? sourceCategory : "",
     // 老数据可能没有 expense_date，兜底当天，避免 date 控件空白
     expense_date: source.expense_date || todayVe(),
     // 库里 currency 可能是 "BS"，统一成下拉里的 "VES"
@@ -767,6 +881,8 @@ const switchToEdit = () => {
     pay_from_shift: Boolean(source.shift_id),
     receipt_url: source.receipt_url || "",
   };
+  receiptError.value = "";
+  receiptUploading.value = false;
   modalMode.value = "edit";
 };
 
@@ -793,9 +909,14 @@ const saveExpense = async () => {
   if (!isUsd(formData.value.currency) && !(Number(formData.value.exchange_rate) > 0)) {
     return showToast(localize("Indique la tasa de cambio"), "warning");
   }
+  const resolvedCategory = resolveExpenseCategory(formData.value.category, formData.value.custom_category);
+  if (!resolvedCategory) {
+    return showToast(localize("Escriba la categoría"), "warning");
+  }
 
   const isEdit = Boolean(currentExpense.value?.id);
-  const payload = { ...formData.value };
+  const payload = { ...formData.value, category: resolvedCategory };
+  delete payload.custom_category;
   // 后端只认这两类；货币统一成 USD / VES
   payload.currency = isUsd(payload.currency) ? "USD" : "VES";
   if (isUsd(payload.currency)) payload.exchange_rate = 1;

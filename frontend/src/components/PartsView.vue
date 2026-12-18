@@ -2,11 +2,10 @@
 <template>
   <div class="w-full min-w-0 space-y-5">
     <!-- 操作工具栏 -->
-    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4">
-      <!-- 左侧：搜索与筛选 -->
-      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-        <!-- 搜索框 (加宽) -->
-        <div class="w-full md:w-64 shrink-0">
+    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-nowrap items-center justify-between gap-3">
+      <!-- 左侧：搜索与筛选（桌面端固定一行，不换行） -->
+      <div class="flex flex-nowrap items-center gap-2 flex-1 min-w-0">
+        <div class="w-[228px] shrink-0">
           <BaseSearchInput
             data-testid="parts-search"
             :model-value="searchQuery"
@@ -16,7 +15,7 @@
         </div>
 
         <!-- 分类下拉 -->
-        <div class="w-52 shrink-0">
+        <div class="w-[188px] shrink-0">
           <BaseSelect
             v-model="selectedCategory"
             :options="[
@@ -27,7 +26,7 @@
         </div>
 
         <!-- 品牌下拉 -->
-        <div class="w-44 shrink-0">
+        <div class="w-[166px] shrink-0">
           <BaseSelect
             :model-value="selectedBrand"
             @update:model-value="$emit('update:selectedBrand', $event)"
@@ -41,7 +40,7 @@
       </div>
 
       <!-- 右侧：操作按钮 -->
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <div class="flex flex-nowrap items-center gap-2 shrink-0">
         <div ref="labelMenuRef" class="relative">
           <AppButton
             variant="secondary"
@@ -145,6 +144,7 @@
         :columns="partColumns"
         :data="paginatedParts"
         min-width="min-w-[1000px]"
+        max-height="calc(100vh - 342px)"
         selectable
         sticky-first-column
         row-key="id"
@@ -211,15 +211,11 @@
         <template #cell-stock="{ row }">
           <div class="flex items-center justify-end gap-1.5">
             <span
-              class="font-mono text-base font-black"
+              class="font-mono text-sm font-black leading-tight"
               :class="Number(row.stock) <= 5 ? 'text-danger' : 'text-primary'"
+              :title="`${formatQty(row.stock)} ${unitLabel(row.base_unit)}`"
             >
-              {{ formatQty(row.stock) }}
-            </span>
-            <span
-              class="text-[10px] text-muted font-bold uppercase bg-surface-raised px-1.5 py-0.5 rounded border border-line"
-            >
-              {{ unitLabel(row.base_unit) }}
+              {{ formatStockBreakdown(row) }}
             </span>
           </div>
         </template>
@@ -502,7 +498,7 @@ import { useI18n, localize, localizeTemplate, getLanguage } from "../composables
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { formatQty, normalizeQty } from "../utils/quantity";
-import { getEffectiveBaseUnit } from "../utils/packaging";
+import { getEffectiveBaseUnit, formatStockBreakdown } from "../utils/packaging";
 import { compressImage } from "../utils/image";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 
@@ -783,42 +779,42 @@ const editingPart = ref({ ...defaultPart });
 const partColumns = computed(() => {
   const columns = [
   { key: "image", label: t.value.inventory.colImage, cellClass: "px-3 whitespace-nowrap" },
-  { key: "oem", label: t.value.inventory.colOem, cellClass: "px-3" },
+  { key: "oem", label: t.value.inventory.colOem, cellClass: "px-3", headerClass: "px-3 w-[110px]" },
   { key: "name", label: t.value.inventory.colName, cellClass: "px-3" },
-  { key: "bin_location", label: t.value.inventory.colBin, cellClass: "px-3" },
+  { key: "bin_location", label: t.value.inventory.colBin, cellClass: "px-3", headerClass: "px-3 w-[92px]" },
   {
     key: "stock",
     label: t.value.inventory.colStock,
     align: "right",
-    headerClass: "px-3 text-right",
-    cellClass: "px-3",
+    headerClass: "px-3 text-right w-[150px]",
+    cellClass: "px-3 whitespace-nowrap",
   },
   {
     key: "price",
     label: t.value.inventory.colPriceUsd,
     align: "right",
-    headerClass: "px-3 text-right",
-    cellClass: "px-3",
+    headerClass: "px-3 text-right w-[92px]",
+    cellClass: "px-3 whitespace-nowrap",
   },
   {
     key: "cost_price",
     label: localize("Costo"),
     align: "right",
-    headerClass: "px-3 text-right text-warning",
-    cellClass: "px-3",
+    headerClass: "px-3 text-right text-warning w-[88px]",
+    cellClass: "px-3 whitespace-nowrap",
   },
   {
     key: "profit",
     label: localize("Ganancia"),
     align: "right",
-    headerClass: "px-3 text-right text-success",
-    cellClass: "px-3",
+    headerClass: "px-3 text-right text-success w-[84px]",
+    cellClass: "px-3 whitespace-nowrap",
   },
   {
     key: "actions",
     label: t.value.common.actions,
     align: "center",
-    headerClass: "px-3 text-center",
+    headerClass: "px-3 text-center w-[56px]",
     cellClass: "px-3 text-center",
   },
   ];

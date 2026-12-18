@@ -9,7 +9,7 @@ from app.config import DATABASE_URL, AUTO_CREATE_TABLES
 
 from sqlmodel import Session, SQLModel, create_engine
 from app.config import DATABASE_URL, SQLITE_ENFORCE_FK
-from app.services.money import is_money_column, quantize_money
+from app.services.money import is_money_column, quantize_change_usd, quantize_money
 
 # 全项目唯一引擎。SQLite 默认禁止跨线程复用连接，FastAPI 的线程池需要放开该限制。
 engine = create_engine(
@@ -49,7 +49,8 @@ def _quantize_money_fields(session, flush_context, instances):
             value = getattr(obj, column.name, None)
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 continue
-            setattr(obj, column.name, quantize_money(value))
+            quantizer = quantize_change_usd if column.name == "change_usd" else quantize_money
+            setattr(obj, column.name, quantizer(value))
 
 
 def get_session() -> Iterator[Session]:

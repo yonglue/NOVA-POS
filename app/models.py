@@ -82,6 +82,15 @@ class InternalCodeCounter(SQLModel, table=True):
     next_value: int = Field(default=1, ge=0)
 
 
+class OrderNumberCounter(SQLModel, table=True):
+    """订单号分前缀计数器（D=Detal / M=Mayor），递增不回收。"""
+
+    __tablename__ = "order_number_counter"
+
+    prefix: str = Field(primary_key=True, max_length=4)
+    next_value: int = Field(default=1, ge=0)
+
+
 class Product(SQLModel, table=True):
     __tablename__ = "products"
     # 同一商品编码允许存在多个品牌，但 (code, brand) 必须唯一。
@@ -917,10 +926,10 @@ class SystemSettings(SQLModel, table=True):
     __tablename__ = "system_settings"
     
     id: int = Field(default=1, primary_key=True) # 强制单行表
-    company_name: str = Field(default="MI EMPRESA C.A")
-    rif: str = Field(default="J-00000000-0")
-    address: str = Field(default="Valera, Estado Trujillo, Venezuela")
-    phone: str = Field(default="+58 412-0000000")
+    company_name: str = Field(default="")
+    rif: str = Field(default="")
+    address: str = Field(default="")
+    phone: str = Field(default="")
     issuer_phone: str = Field(default="")
     email: str = Field(default="")
     # 店铺 logo：仅存站内 /uploads/ 路径；为空时 POS 空态回退到店铺名 + RIF。

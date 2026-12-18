@@ -84,7 +84,9 @@ const connect = ({ reconnect = false } = {}) => {
       if (msg.type === "print_result") {
         isPrinting.value = false;
         if (currentResolve && currentReject) {
-          if (msg.success) currentResolve();
+          // 成功必须回传 true：调用方用 `if (printed)` 判断是否已出纸，
+          // 返回 undefined 会让它误判失败并再走一次 iframe 打印（同一单出两张）。
+          if (msg.success) currentResolve(true);
           else currentReject(new Error(msg.error || t.value.common_ext.printFailed));
           currentResolve = null;
           currentReject = null;
@@ -214,6 +216,25 @@ export function usePrintAgent() {
   /** A4 PDF 静默打印：data: { data: base64, filename }，由本地代理送系统 PDF 队列。 */
   const printPdf = (pdf) => sendJob("print_pdf", pdf, 120000);
 
+  /** PDF blob → base64 → 打印代理；报价单/报表等所有 A4 共用这一条路。 */
+  const printPdfBlob = (blob, filename = "documento.pdf") =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("No se pudo leer el PDF."));
+      reader.onload = async () => {
+        try {
+          const data = String(reader.result || "").split(",")[1] || "";
+          if (!data) throw new Error("PDF vacío.");
+          const result = await printPdf({ data, filename });
+          if (result?.disabled) throw new Error("PRINT_ENABLED=false");
+          resolve(true);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.readAsDataURL(blob);
+    });
+
   /** 开钱箱：让打印代理发 ESC/POS 脉冲，不打印任何内容。 */
   const openDrawer = () => sendJob("drawer", {}, 6000);
 
@@ -253,6 +274,7 @@ export function usePrintAgent() {
     refreshStatus,
     printReceipt,
     printPdf,
+    printPdfBlob,
     printBitmap,
     openDrawer,
   };

@@ -46,6 +46,101 @@ def _setup_logging(base_dir: Path) -> Path:
     return log_file
 
 
+def _stable_install_id(base_dir: Path) -> str:
+    """每台机器一个稳定的安装实例 ID，落盘持久化。
+
+    pywebview 默认 private_mode=True，WebView2 不持久化 localStorage；
+    不注入固定 install_id 的话，每次重开窗口都会被服务端当成一台新设备，
+    收银员就得反复做「绑定设备」。写盘后由启动器通过 ?install_id= 注入，
+    退出登录、重开程序都还是同一台设备。
+    """
+    import uuid
+
+    path = base_dir / "instance" / "install_id"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            saved = path.read_text(encoding="utf-8").strip()
+            if 8 <= len(saved) <= 128:
+                return saved
+        value = "inst-" + uuid.uuid4().hex
+        path.write_text(value, encoding="utf-8")
+        return value
+    except OSError as exc:
+        # 写盘失败不能阻断启动：退回随机值（这台机器会重新注册一次设备）
+        logging.getLogger("tos.launcher").warning("写入 install_id 失败: %s", exc)
+        return "inst-" + uuid.uuid4().hex
+
+
+def _windows_save_dialog(default_name: str) -> str:
+    """Win32 另存为对话框。
+
+    不用 pywebview 的 create_file_dialog：JS API 跑在普通工作线程上，
+    WinForms 的 SaveFileDialog 需要 STA，容易抛跨线程异常。
+    这里直接调 comdlg32，任何线程都能弹。
+    返回路径；用户取消返回空串；对话框不可用返回 None。
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class OPENFILENAMEW(ctypes.Structure):
+        _fields_ = [
+            ("lStructSize", wintypes.DWORD),
+            ("hwndOwner", wintypes.HWND),
+            ("hInstance", wintypes.HINSTANCE),
+            ("lpstrFilter", wintypes.LPCWSTR),
+            ("lpstrCustomFilter", wintypes.LPWSTR),
+            ("nMaxCustFilter", wintypes.DWORD),
+            ("nFilterIndex", wintypes.DWORD),
+            ("lpstrFile", wintypes.LPWSTR),
+            ("nMaxFile", wintypes.DWORD),
+            ("lpstrFileTitle", wintypes.LPWSTR),
+            ("nMaxFileTitle", wintypes.DWORD),
+            ("lpstrInitialDir", wintypes.LPCWSTR),
+            ("lpstrTitle", wintypes.LPCWSTR),
+            ("Flags", wintypes.DWORD),
+            ("nFileOffset", wintypes.WORD),
+            ("nFileExtension", wintypes.WORD),
+            ("lpstrDefExt", wintypes.LPCWSTR),
+            ("lCustData", wintypes.LPARAM),
+            ("lpfnHook", wintypes.LPVOID),
+            ("lpTemplateName", wintypes.LPCWSTR),
+            ("pvReserved", wintypes.LPVOID),
+            ("dwReserved", wintypes.DWORD),
+            ("FlagsEx", wintypes.DWORD),
+        ]
+
+    ofn = OPENFILENAMEW()
+    ofn.lStructSize = ctypes.sizeof(OPENFILENAMEW)
+    try:
+        ofn.hwndOwner = ctypes.windll.user32.FindWindowW(None, WINDOW_TITLE)
+    except Exception:
+        ofn.hwndOwner = None
+    ofn.lpstrFilter = ctypes.cast(
+        ctypes.create_unicode_buffer(
+            "Documento PDF (*.pdf)\0*.pdf\0Todos los archivos (*.*)\0*.*\0\0", 256
+        ),
+        wintypes.LPCWSTR,
+    )
+    buffer = ctypes.create_unicode_buffer(default_name, 1024)
+    ofn.lpstrFile = ctypes.cast(buffer, wintypes.LPWSTR)
+    ofn.nMaxFile = 1024
+    ofn.lpstrTitle = "Guardar documento"
+    ofn.lpstrDefExt = "pdf"
+    # OVERWRITEPROMPT | PATHMUSTEXIST | NOCHANGEDIR | EXPLORER
+    ofn.Flags = 0x00000002 | 0x00000800 | 0x00000008 | 0x00080000
+    ok = ctypes.windll.comdlg32.GetSaveFileNameW(ctypes.byref(ofn))
+    if ok:
+        return buffer.value
+    # 取消时 CommDlgExtendedError 返回 0；非 0 才是对话框本身失败
+    try:
+        if ctypes.windll.comdlg32.CommDlgExtendedError():
+            return None
+    except Exception:
+        return None
+    return ""
+
+
 def _start_uvicorn(host: str, port: int, log_file: Path):
     import uvicorn
     from app.main import app as fastapi_app
@@ -231,6 +326,9 @@ def main():
     _base_dir, log_file, logger = _bootstrap(service_mode=False)
 
     HOST, PORT = "127.0.0.1", 8000
+    # 固定安装实例 ID：注入到 URL，前端会存进 localStorage 并随请求带上，
+    # 服务端据此识别「还是这台机器」，避免每次重开都要重新绑定设备。
+    install_id = _stable_install_id(_base_dir)
     import webview
 
     lock = _load_lock_config(_base_dir)
@@ -465,6 +563,36 @@ def main():
                 logger.warning("关闭窗口失败: %s", exc)
             return True
 
+        def save_file(self, filename: str, data_base64: str):
+            """把前端生成的 PDF 落盘。
+
+            桌面壳（WebView2）不支持浏览器下载，<a download> 点了毫无反应；
+            所以单据的「下载」必须走系统另存为对话框。
+            """
+            import base64
+
+            if _holders.get("window") is None:
+                return False
+            safe = "".join(
+                ch for ch in (filename or "documento.pdf") if ch.isalnum() or ch in "._-"
+            ) or "documento.pdf"
+            try:
+                path = _windows_save_dialog(safe)
+                if path is None:
+                    # 对话框不可用：退回 Downloads，保证单据一定能存下来
+                    downloads = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Downloads"
+                    downloads.mkdir(parents=True, exist_ok=True)
+                    path = str(downloads / safe)
+                elif path == "":
+                    return False  # 用户取消
+                with open(path, "wb") as fh:
+                    fh.write(base64.b64decode(data_base64 or ""))
+                logger.info("PDF 已保存: %s", path)
+                return True
+            except Exception as exc:
+                logger.warning("保存 PDF 失败: %s", exc)
+                return False
+
     lock_js = _build_lock_js(lock)
 
     def _reveal_main():
@@ -502,6 +630,40 @@ def main():
         except Exception as exc:
             logger.warning("桌面锁定脚本注入失败: %s", exc)
 
+    def _hide_window_border(*_args):
+        """关掉 DWM 给无边框窗口画的那一圈 1px 边框。
+
+        Windows 10/11 即使 FormBorderStyle=None，DWM 仍会在客户区外描一条
+        1px 的边框（浅色主题下就是白线），登录窗小、底色浅，看起来像
+        "卡片外面又套了一个框"。pywebview 只在全屏时关它，这里提前关掉。
+        DWMWA_BORDER_COLOR (34) = DWMWA_COLOR_NONE (0xFFFFFFFE)。
+        """
+        if os.name != "nt":
+            return
+        win = _holders.get("window")
+        native = getattr(win, "native", None) if win is not None else None
+        if native is None:
+            return
+
+        def _apply():
+            try:
+                import ctypes
+
+                hwnd = native.FindForm().Handle.ToInt32()
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, 34, ctypes.byref(ctypes.c_uint32(0xFFFFFFFE)), 4
+                )
+                logger.info("已隐藏登录窗边框")
+            except Exception as exc:  # 老系统不支持这个属性，忽略即可
+                logger.debug("隐藏窗口边框失败: %s", exc)
+
+        try:
+            from System import Action
+
+            native.Invoke(Action(_apply))
+        except Exception:
+            _apply()
+
     def _boot():
         # 如果端口已经有后台服务在跑（比如安装器注册的 Windows 服务），直接跳过启动
         started_local = False
@@ -531,7 +693,7 @@ def main():
         try:
             window = webview.create_window(
                 WINDOW_TITLE,
-                f"http://{HOST}:{PORT}",
+                f"http://{HOST}:{PORT}/?install_id={install_id}",
                 # 登录页只有一张卡片那么大，且无边框：没有标题栏和 X，
                 # 按 ESC 退出（前端 LoginView 绑定）。建好先藏着，等
                 # _reveal_main() 把启动页换下去，避免先白屏后出内容。
@@ -549,6 +711,7 @@ def main():
         _holders["window"] = window
         if splash is not None:
             window.events.loaded += _on_main_loaded
+        window.events.loaded += _hide_window_border
         if lock_js:
             window.events.loaded += _apply_lock
 

@@ -32,6 +32,32 @@ def test_change_falls_back_to_usd_when_no_bs():
     assert net["cashUsd"] == 10.0
 
 
+def test_bs_change_keeps_exact_bolivar_amount():
+    """Bs 现金超收按原币找零：20000 - 17146.94 = 2853.06，不因 USD 分舍入多出 3.20 Bs。"""
+    rate = Decimal("939.5581")
+    collected, change, net = pos_checkout.validate_and_sum_payment_splits(
+        {"cashUsd": 0, "cashBs": 20000, "cardPos": 0, "biopago": 0, "pagoMovil": 0},
+        Decimal("18.25"),
+        rate,
+    )
+    assert collected == Decimal("18.25")
+    assert (change * rate).quantize(Decimal("0.01")) == Decimal("2853.06")
+    assert net["cashBs"] == 17146.94
+    assert net["cashUsd"] == 0.0
+
+
+def test_exact_bs_payment_has_no_ghost_change():
+    rate = Decimal("939.5581")
+    collected, change, net = pos_checkout.validate_and_sum_payment_splits(
+        {"cashUsd": 0, "cashBs": 17146.94, "cardPos": 0, "biopago": 0, "pagoMovil": 0},
+        Decimal("18.25"),
+        rate,
+    )
+    assert collected == Decimal("18.25")
+    assert change == Decimal("0.00")
+    assert net["cashBs"] == 17146.94
+
+
 def test_derive_payment_method_from_splits():
     """付款方式按实际净拆分推导，不信客户端标签。"""
     rate = Decimal("3650")

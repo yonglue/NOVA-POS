@@ -1,5 +1,7 @@
 <template>
   <div class="w-full min-w-0 space-y-5">
+    <DeviceSetupGate @claimed="handleDeviceClaimed" />
+
     <AppSegmented
       :model-value="activeTab"
       :items="cashTabs"
@@ -488,6 +490,7 @@ import BaseModal from "./ui/BaseModal.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import ShiftAuditModal from "./pos/ShiftAuditModal.vue";
 import ShiftClosePanel from "./pos/ShiftClosePanel.vue";
+import DeviceSetupGate from "./pos/DeviceSetupGate.vue";
 import {
   ChevronLeft,
   ChevronRight,
@@ -503,6 +506,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { localize, getLanguage } from "../composables/useI18n";
 import { SHIFT_CHANNELS as CHANNEL_DEFS, round2, signedMoney } from "../composables/useShiftCount";
 import { usePermissions } from "../composables/usePermissions";
+import { useDeviceIdentity } from "../composables/useDeviceIdentity";
 
 const { showToast } = useNotifications();
 
@@ -513,6 +517,9 @@ const props = defineProps({
 });
 
 const { hasAnyPermission } = usePermissions();
+// 本机尚未绑定 Caja 时，/api/pos/* 会返回 DEVICE_NOT_BOUND；弹窗已由 DeviceSetupGate 负责，
+// 再弹红色 toast 只会重复同一条信息。
+const { deviceBound } = useDeviceIdentity();
 const canViewShiftReports = hasAnyPermission(["shift:report", "shift:manage"]);
 const canManageDay = hasAnyPermission(["shift:manage"]);
 const openFormVisible = ref(!canViewShiftReports);
@@ -721,6 +728,13 @@ async function reclaimTerminal() {
   }
 }
 
+function handleDeviceClaimed() {
+  // 设备刚领到 caja：之前的 /api/pos/* 都被 DEVICE_NOT_BOUND 拦住了，补拉一次。
+  fetchCurrent();
+  fetchHistory();
+  if (activeTab.value === "day") fetchDayClose();
+}
+
 async function fetchCurrent() {
   loading.value = true;
   try {
@@ -729,7 +743,7 @@ async function fetchCurrent() {
     current.value = await res.json();
   } catch (e) {
     current.value = null;
-    showToast(e.message || "No se pudo cargar la caja del día", "error");
+    if (deviceBound.value) showToast(e.message || "No se pudo cargar la caja del día", "error");
   } finally {
     loading.value = false;
   }
@@ -814,7 +828,7 @@ async function fetchHistory() {
     historyRecords.value = [];
     historyTotal.value = 0;
     historySummary.value = null;
-    showToast(e.message || "No se pudo cargar el historial", "error");
+    if (deviceBound.value) showToast(e.message || "No se pudo cargar el historial", "error");
   }
 }
 

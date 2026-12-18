@@ -14,6 +14,7 @@
     <DialogPortal>
       <DialogOverlay
         v-if="showOverlay"
+        :style="{ zIndex: overlayZ }"
         :class="[
           'dialog-overlay fixed inset-0',
           placement === 'center' ? 'z-[200]' : 'z-[99]',
@@ -23,6 +24,7 @@
 
       <DialogContent
         ref="contentRef"
+        :style="{ zIndex: panelZ }"
         :class="[
           'dialog-panel erp-modal-content fixed flex flex-col overflow-hidden bg-surface text-primary border-line shadow-2xl focus:outline-none',
           placement === 'center'
@@ -109,6 +111,8 @@ import {
 } from "reka-ui";
 import { X } from "lucide-vue-next";
 import AppButton from "./AppButton.vue";
+import { useMobileBack } from "../../mobile/ui/overlay";
+import { isMobileLayout } from "../../utils/layout";
 
 const contentRef = ref(null);
 
@@ -136,12 +140,19 @@ const props = defineProps({
   hideHeader: { type: Boolean, default: false },
   autoFocus: { type: Boolean, default: true },
   escapeCloses: { type: Boolean, default: true },
+  zIndex: { type: Number, default: 200 }, // 嵌套弹窗抬高整层，避免盖在父弹窗后面
 });
 
 const emit = defineEmits(["update:visible", "close"]);
 
 const isModal = computed(() => props.placement === "center" || props.overlay);
 const showOverlay = computed(() => isModal.value);
+const overlayZ = computed(() =>
+  props.placement === "center" ? props.zIndex : props.zIndex - 101,
+);
+const panelZ = computed(() =>
+  props.placement === "center" ? props.zIndex + 1 : props.zIndex - 100,
+);
 
 const sizeClass = computed(
   () =>
@@ -195,6 +206,12 @@ function handleOpenChange(value) {
   }
   requestClose();
 }
+
+// 移动端按系统返回键先关闭当前弹窗，而不是离开页面。
+useMobileBack(
+  () => props.visible && isMobileLayout(),
+  () => requestClose(),
+);
 
 function handleInteractOutside(event) {
   // The date picker is teleported to body, so Reka sees its panel as "outside".

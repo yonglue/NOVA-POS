@@ -46,8 +46,15 @@ def register_fonts() -> bool:
             "Asegúrese de que assets/fonts/NotoSans-Bold.ttf exista."
         )
 
-    pdfmetrics.registerFont(TTFont(FONT_FAMILY, regular_path))
-    pdfmetrics.registerFont(TTFont(f"{FONT_FAMILY}-Bold", bold_path))
+    # 两个字体文件内部的 PostScript 名都写着 NotoSansSC-Thin：
+    # ReportLab 按 face.name 写入 PDF，结果 Regular/Bold 被当成同一字体，
+    # 所有“加粗”实际都渲染成细体。注册前改成唯一名字，粗体才会真正生效。
+    regular_font = TTFont(FONT_FAMILY, regular_path)
+    bold_font = TTFont(f"{FONT_FAMILY}-Bold", bold_path)
+    regular_font.face.name = FONT_FAMILY.encode("ascii")
+    bold_font.face.name = f"{FONT_FAMILY}-Bold".encode("ascii")
+    pdfmetrics.registerFont(regular_font)
+    pdfmetrics.registerFont(bold_font)
     pdfmetrics.registerFontFamily(
         FONT_FAMILY,
         normal=FONT_FAMILY,
@@ -100,6 +107,7 @@ def build_quotation_pdf(
     # 局部导入，避免 doc_pdf 反向依赖本模块的字体注册时形成循环
     from app.services.doc_pdf import (
         ITEM_COLUMNS,
+        _qty_label,
         build_a4_document,
         company_from_settings,
         money,
@@ -162,7 +170,7 @@ def build_quotation_pdf(
                 getattr(item, "oem", "") or "",
                 (getattr(item, "name", "") or "").strip(),
                 money(getattr(item, "price", 0) or 0),
-                f"{float(getattr(item, 'quantity', 0) or 0):g}",
+                _qty_label(item, Decimal(str(getattr(item, "quantity", 0) or 0))),
                 money((float(getattr(item, "price", 0) or 0)) * float(getattr(item, "quantity", 0) or 0)),
             ]
             for item in items

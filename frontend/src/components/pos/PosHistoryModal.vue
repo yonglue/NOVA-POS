@@ -207,6 +207,16 @@
                 </AppButton>
               </template>
               <AppButton
+                v-if="order.status !== 'REFUNDED'"
+                variant="secondary"
+                size="lg"
+                data-testid="pos-reorder-btn"
+                :icon="RotateCcw"
+                @click.stop="$emit('reorder', order)"
+              >
+                {{ $tv("Agregar al carrito") }}
+              </AppButton>
+              <AppButton
                 v-if="canRefund && order.status !== 'REFUNDED'"
                 variant="danger-soft"
                 size="lg"
@@ -278,7 +288,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { History, Search, FileText, Printer, Receipt, Eye, Undo2, CheckCircle2 } from "lucide-vue-next";
+import { History, Search, FileText, Printer, Receipt, Eye, Undo2, CheckCircle2, RotateCcw } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
@@ -307,7 +317,7 @@ const props = defineProps({
   fiscalCheckout: { type: Boolean, default: false },
   onlyFiscalDocuments: { type: Boolean, default: false },
 });
-const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "thermal-preview", "load-more"]);
+const emit = defineEmits(["close", "reprint", "return", "reorder", "preview", "thermal", "thermal-preview", "load-more"]);
 
 const hasMoreOrders = computed(
   () => props.total > 0 && (props.orders?.length || 0) < props.total,

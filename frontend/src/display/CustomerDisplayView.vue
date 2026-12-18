@@ -126,7 +126,7 @@ const state = ref({
 });
 const linked = ref(false);
 const clock = ref("");
-const companyName = ref("NOVA POS");
+const companyName = ref("");
 
 let channel = null;
 let tick = null;

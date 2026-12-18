@@ -14,6 +14,9 @@
         <p class="mt-0.5 font-medium opacity-90">
           {{ dataAsOf ? `Datos al ${caracas} (Venezuela) / ${beijing} (Beijing)` : "Esperando la primera sincronización" }}
         </p>
+        <p v-if="!stale" class="mt-0.5 text-[10px] font-medium opacity-75">
+          Los cobros del propietario se registran aparte y se sincronizan con la tienda.
+        </p>
       </div>
     </div>
   </div>

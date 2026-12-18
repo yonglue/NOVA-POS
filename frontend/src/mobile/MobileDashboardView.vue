@@ -1,9 +1,18 @@
 <template>
-  <div class="min-h-full bg-surface-raised pb-6">
-    <header class="border-b border-line px-5 pb-2.5 pt-5">
-      <div class="flex h-9 items-center justify-between gap-3">
-        <h1 class="min-w-0 flex-1 truncate text-xl font-black leading-tight text-primary">{{ storeName }}</h1>
-        <div class="flex shrink-0 items-center gap-1.5">
+  <div class="min-h-full bg-surface-raised pb-24">
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
+      <MobilePageHeader :title="$tv('Inicio')" :icon="Home" center-max-width="100%">
+        <template #center>
+          <p
+            v-if="storeName"
+            class="truncate text-center text-base font-black leading-tight text-primary"
+            :title="storeName"
+            data-testid="mobile-header-company"
+          >
+            {{ storeName }}
+          </p>
+        </template>
+        <template #right>
           <button
             type="button"
             @click="switchTab('mine')"
@@ -17,44 +26,122 @@
             </span>
             <ChevronRight :size="13" class="shrink-0 text-muted/70" />
           </button>
-        </div>
-      </div>
+        </template>
+      </MobilePageHeader>
     </header>
 
     <!-- 报表就是首页本身：周期选择、销售、利润、库存与应收都在这里 -->
-    <MobileReportsView ref="reportRef" />
+    <MobileReportsView ref="reportRef" @top-products="onTopProducts" />
 
-    <section class="mb-6 pt-5">
-      <div class="mb-2 flex items-center justify-between px-5">
-        <h2 class="flex items-center gap-2 text-[13px] font-black tracking-wide text-primary">
-          {{ $tv('Últimas ventas') }}
-        </h2>
-        <button
-          type="button"
-          class="text-[10px] font-bold text-accent active:scale-95"
-          @click="switchTab('transactions')"
-        >
-          {{ $tv('Ver todas') }}
-        </button>
-      </div>
+    <MobileQuickActions @saved="handleQuickSaved" />
 
-      <div class="mx-5 overflow-hidden rounded-xl border border-line bg-surface">
-        <div v-if="ordersLoading" class="space-y-3 p-4">
-          <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
-          <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
-        </div>
-        <div v-else-if="recentOrders.length === 0" class="py-8 text-center text-xs text-muted">{{ $tv('Sin pedidos') }}</div>
+    <section class="mb-6 px-4 pt-5">
+      <div class="rounded-xl border border-line bg-surface shadow-xs">
+        <!-- 流水标题 + 切换标签：滑到流水区后吸顶在顶栏下方 -->
         <div
-          v-for="order in recentOrders"
-          :key="order.orderId"
-          @click="switchTab('transactions')"
-          class="flex items-center justify-between border-b border-line/50 p-4 last:border-0 active:bg-surface-muted cursor-pointer"
+          class="sticky top-[65px] z-10 rounded-t-xl bg-surface/95 backdrop-blur-xl"
+          :class="feedTabs.length > 1 ? '' : 'border-b border-line/60'"
+          data-testid="home-feed-sticky"
         >
-          <div class="min-w-0">
-            <p class="max-w-[180px] truncate text-xs font-bold text-primary">{{ order.clientName }}</p>
-            <p class="font-mono text-[10px] text-muted">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
+          <div class="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
+            <h2 class="text-[13px] font-black tracking-wide text-primary">{{ $tv('Movimientos recientes') }}</h2>
           </div>
-          <p class="shrink-0 font-mono text-sm font-black text-accent">{{ formatMoney(order.totalUsd) }}</p>
+          <div v-if="feedTabs.length > 1" class="border-b border-line/60 p-2">
+            <MobileSegment v-model="feedTab" :options="feedTabs" />
+          </div>
+        </div>
+
+        <!-- 回款记录 -->
+        <template v-if="feedTab === 'payments'">
+          <div v-if="paymentsLoading" class="space-y-3 p-3">
+            <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
+            <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
+          </div>
+          <div v-else-if="paymentsError" class="px-3 py-6 text-center">
+            <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
+            <MobileButton variant="ghost" size="sm" class="mt-1" @click="loadRecentPayments()">
+              {{ $tv("Reintentar") }}
+            </MobileButton>
+          </div>
+          <MobileEmpty v-else-if="recentPayments.length === 0" :text="$tv('Sin cobros registrados.')" class="!py-8" />
+          <div
+            v-for="payment in visiblePayments"
+            :key="payment.id"
+            class="flex items-center justify-between gap-2 border-b border-line/50 p-3 last:border-0"
+          >
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-xs font-bold text-primary">{{ payment.client_name || "—" }}</p>
+              <p class="truncate font-mono text-[10px] text-muted">
+                {{ paymentMethodLabel(payment.payment_method) || "—" }}<template v-if="payment.reference_no"> · {{ payment.reference_no }}</template>
+              </p>
+              <p class="truncate font-mono text-[10px] text-muted/80">{{ formatFeedTime(payment.timestamp) }}</p>
+            </div>
+            <p class="shrink-0 font-mono text-sm font-black tabular-nums text-success">+{{ formatMoney(payment.amount_usd) }}</p>
+          </div>
+        </template>
+
+        <!-- 最近订单 -->
+        <template v-else-if="feedTab === 'orders'">
+          <div v-if="ordersLoading" class="space-y-3 p-3">
+            <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
+            <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
+          </div>
+          <div v-else-if="ordersError" class="px-3 py-6 text-center">
+            <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
+            <MobileButton variant="ghost" size="sm" class="mt-1" @click="loadRecentOrders()">
+              {{ $tv("Reintentar") }}
+            </MobileButton>
+          </div>
+          <MobileEmpty v-else-if="recentOrders.length === 0" :text="$tv('Sin pedidos')" class="!py-8" />
+          <div
+            v-for="order in visibleRecentOrders"
+            :key="order.orderId"
+            role="button"
+            tabindex="0"
+            @click="openOrder(order)"
+            @keydown.enter.prevent="openOrder(order)"
+            @keydown.space.prevent="openOrder(order)"
+            class="flex items-center justify-between gap-2 border-b border-line/50 p-3 last:border-0 active:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:bg-surface-muted"
+          >
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-xs font-bold text-primary">{{ order.clientName }}</p>
+              <p class="truncate font-mono text-[10px] text-muted">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
+            </div>
+            <p class="shrink-0 font-mono text-sm font-black tabular-nums" :class="order.status === 'REFUNDED' ? 'text-muted line-through' : 'text-accent'">{{ formatMoney(netOrderTotal(order)) }}</p>
+          </div>
+        </template>
+
+        <!-- 热销商品 -->
+        <template v-else>
+          <div v-if="topProductsLoading" class="space-y-3 p-3">
+            <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
+            <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
+          </div>
+          <MobileEmpty v-else-if="!reportTopProducts.length" :text="$tv('No hay ventas en este período')" class="!py-8" />
+          <div
+            v-for="(row, index) in visibleTopProducts"
+            :key="row.oem || row.name || index"
+            class="flex items-center gap-3 border-b border-line/60 px-3 py-2.5 last:border-0"
+          >
+            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 font-mono text-[10px] font-black text-accent">
+              {{ index + 1 }}
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-[11px] font-bold text-primary">{{ row.name || row.oem || "—" }}</p>
+              <div class="mt-0.5 flex items-center justify-between gap-2">
+                <p class="truncate font-mono text-[10px] text-muted">
+                  {{ row.oem || "—" }} · {{ formatNumber(row.qty, 0) }} {{ $tv("unidades") }}
+                </p>
+                <p class="shrink-0 font-mono text-[11px] font-black tabular-nums text-primary">{{ formatMoney(row.amount) }}</p>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <div v-if="canOpenFeedPage" class="border-t border-line/60 p-1.5">
+          <MobileButton variant="ghost" size="sm" block data-testid="home-feed-view-all" @click="openFeedPage">
+            {{ $tv("Ver todos") }}
+          </MobileButton>
         </div>
       </div>
     </section>
@@ -62,31 +149,143 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
-import { ChevronRight } from "lucide-vue-next";
+import { computed, ref, watch, onMounted } from "vue";
+import { ChevronRight, Home } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
-import { formatMoney } from "../utils/money";
+import { useAuth } from "../composables/useAuth";
+import { formatMoney, formatNumber } from "../utils/money";
+import { paymentMethodLabel } from "../utils/paymentMethods";
+import { localize, useI18n } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
 import MobileReportsView from "./MobileReportsView.vue";
+import MobileQuickActions from "./MobileQuickActions.vue";
+import MobileButton from "./ui/MobileButton.vue";
+import MobileEmpty from "./ui/MobileEmpty.vue";
+import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import MobileSegment from "./ui/MobileSegment.vue";
 
-const storeName = ref("NOVA POS");
-const userInitial = ref("A");
+const storeName = ref("");
+const { currentUserObj } = useAuth();
+const userInitial = computed(() =>
+  (currentUserObj.value?.username || "?").trim().slice(0, 1).toUpperCase() || "?",
+);
 const recentOrders = ref([]);
 const ordersLoading = ref(true);
+const ordersError = ref(false);
 const reportRef = ref(null);
+const { currentLang } = useI18n();
+const { hasPermission } = usePermissions();
+const canViewPayments = computed(() => hasPermission("clients:view"));
+const canViewFinancial = computed(() => hasPermission("financial:view"));
+
+// ====== 首页流水框：回款记录 / 订单 / 热销 共用一个框切换 ======
+const feedTab = ref("payments");
+const recentPayments = ref([]);
+const paymentsLoading = ref(true);
+const paymentsError = ref(false);
+const reportTopProducts = ref([]);
+const topProductsLoading = ref(true);
+
+const feedTabs = computed(() => {
+  void currentLang.value;
+  const tabs = [];
+  if (canViewPayments.value) tabs.push({ key: "payments", label: localize("Cobros"), tone: "success" });
+  tabs.push({ key: "orders", label: localize("Pedidos"), tone: "primary" });
+  if (canViewFinancial.value) tabs.push({ key: "top", label: localize("Más vendidos"), tone: "warning" });
+  return tabs;
+});
+
+watch(
+  () => feedTabs.value.map((tab) => tab.key).join(","),
+  () => {
+    if (!feedTabs.value.some((tab) => tab.key === feedTab.value)) {
+      feedTab.value = feedTabs.value[0]?.key || "orders";
+    }
+  },
+  { immediate: true },
+);
+const visibleRecentOrders = computed(() => recentOrders.value.slice(0, 20));
+const visiblePayments = computed(() => recentPayments.value.slice(0, 20));
+const visibleTopProducts = computed(() => reportTopProducts.value.slice(0, 20));
+
+// 流水框底部 “Ver todos”：按当前标签跳到对应页面（与之前首页“Ver todas”一致）
+const feedTargetTab = computed(() => {
+  if (feedTab.value === "payments") return "clients";
+  if (feedTab.value === "orders") return "transactions";
+  return "products";
+});
+const canOpenFeedPage = computed(() => {
+  if (feedTab.value === "payments") return hasPermission("clients:view");
+  if (feedTab.value === "orders") return hasPermission("pos:access") || hasPermission("transactions:history");
+  return hasPermission("parts:view");
+});
+const openFeedPage = () => {
+  if (!canOpenFeedPage.value) return;
+  switchTab(feedTargetTab.value);
+};
+
+const netOrderTotal = (order) => {
+  const refunded = Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
+  return Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - refunded);
+};
+
+const formatFeedTime = (value) => {
+  const text = String(value || "").replace("T", " ");
+  return text.length >= 16 ? text.slice(0, 16) : text;
+};
+
+const onTopProducts = (payload) => {
+  reportTopProducts.value = Array.isArray(payload?.items) ? payload.items : [];
+  topProductsLoading.value = Boolean(payload?.loading);
+};
+
+const loadRecentPayments = async (silent = false) => {
+  if (!canViewPayments.value) {
+    recentPayments.value = [];
+    paymentsLoading.value = false;
+    return;
+  }
+  if (!silent) {
+    paymentsLoading.value = true;
+    paymentsError.value = false;
+  }
+  try {
+    const res = await apiFetch("/api/clients/analytics/debt-summary?limit=20", { silent: true });
+    if (!res.ok) throw new Error("payments_load_failed");
+    const data = await res.json();
+    recentPayments.value = Array.isArray(data.recent_payments) ? data.recent_payments : [];
+    paymentsError.value = false;
+  } catch (error) {
+    console.error(error);
+    if (!silent) paymentsError.value = true;
+  } finally {
+    paymentsLoading.value = false;
+  }
+};
 
 const switchTab = (tabName) => {
   window.dispatchEvent(new CustomEvent('switch-mobile-tab', { detail: tabName }));
 };
 
+const openOrder = (order) => {
+  if (!order?.orderId) return;
+  window.dispatchEvent(new CustomEvent("navigate-to-order", { detail: order.orderId }));
+};
+
 const loadRecentOrders = async (silent = false) => {
-  if (!silent) ordersLoading.value = true;
+  if (!silent) {
+    ordersLoading.value = true;
+    ordersError.value = false;
+  }
   try {
-    const res = await apiFetch("/api/pos/orders/paginated?page=1&page_size=20");
+    const res = await apiFetch("/api/pos/orders/paginated?page=1&page_size=20", { silent: true });
     if (!res.ok) throw new Error("orders_load_failed");
     const data = await res.json();
     recentOrders.value = Array.isArray(data) ? data : (data.items || []);
+    ordersError.value = false;
   } catch (error) {
     console.error(error);
+    if (!silent) ordersError.value = true;
   } finally {
     ordersLoading.value = false;
   }
@@ -97,19 +296,24 @@ const loadHeader = async () => {
     const res = await apiFetch("/api/settings");
     if (!res.ok) return;
     const settings = await res.json();
-    storeName.value = settings.company_name || "NOVA POS";
+    storeName.value = settings.company_name || "";
   } catch (error) {
     console.error(error);
   }
 };
 
+const handleQuickSaved = () => {
+  refresh();
+};
+
 const refresh = async () => {
-  await Promise.allSettled([reportRef.value?.refresh(), loadRecentOrders(true)]);
+  await Promise.allSettled([reportRef.value?.refresh(), loadRecentOrders(true), loadRecentPayments(true), loadHeader()]);
 };
 defineExpose({ refresh });
 
 onMounted(() => {
   loadHeader();
   loadRecentOrders();
+  loadRecentPayments();
 });
 </script>

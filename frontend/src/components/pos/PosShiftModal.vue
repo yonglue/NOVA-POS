@@ -202,7 +202,22 @@ import { FileText } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../../utils/api";
 import { parseMoneyInput } from "../../utils/money";
 import { isDesktopShell, presentPdf } from "../../utils/print/pdf";
+import { usePrintAgent } from "../../composables/usePrintAgent";
 import { getLanguage, localize } from "../../composables/useI18n";
+
+const { printPdfBlob } = usePrintAgent();
+
+/** 每次都先让代理尝试自动重连并静默出纸；桌面壳失败只报错，不弹系统打印框。 */
+async function sendA4(blob, filename) {
+  try {
+    await printPdfBlob(blob, filename);
+    return true;
+  } catch (agentErr) {
+    if (isDesktopShell()) throw agentErr;
+    console.warn("Impresión A4 por agente falló, se abre vista previa:", agentErr);
+  }
+  return false;
+}
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -423,8 +438,11 @@ async function printSummary(shiftId) {
   try {
     const res = await apiFetch(`/api/pos/cash-close/summary.pdf?shift_id=${shiftId}`);
     if (!res.ok) throw new Error(await readApiError(res));
-    const url = URL.createObjectURL(await res.blob());
-    presentPdf(url, { filename: `resumen_caja_${shiftId}.pdf`, win });
+    const blob = await res.blob();
+    const filename = `resumen_caja_${shiftId}.pdf`;
+    if (await sendA4(blob, filename)) return;
+    const url = URL.createObjectURL(blob);
+    presentPdf(url, { filename, win });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (e) {
     if (win) win.close();
@@ -442,8 +460,11 @@ async function printPdf(shiftId) {
   try {
     const res = await apiFetch(`/api/pos/shift-records/${shiftId}/pdf`);
     if (!res.ok) throw new Error(await readApiError(res));
-    const url = URL.createObjectURL(await res.blob());
-    presentPdf(url, { filename: `cierre_caja_${shiftId}.pdf`, win });
+    const blob = await res.blob();
+    const filename = `cierre_caja_${shiftId}.pdf`;
+    if (await sendA4(blob, filename)) return;
+    const url = URL.createObjectURL(blob);
+    presentPdf(url, { filename, win });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (e) {
     if (win) win.close();
