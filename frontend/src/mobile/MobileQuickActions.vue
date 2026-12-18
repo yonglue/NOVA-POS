@@ -6,69 +6,57 @@
     data-testid="mobile-quick-add"
     :aria-label="$tv('Registro rápido')"
     class="fixed right-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-accent/30 transition-transform active:scale-90"
-    @click="openActions"
+    :class="sheetMode === 'actions' ? 'rotate-45' : ''"
+    :aria-expanded="sheetMode === 'actions'"
+    @click="sheetMode === 'actions' ? closeActions() : openActions()"
   >
     <Plus :size="26" :stroke-width="2.4" />
   </button>
 
-  <!-- 动作面板 -->
-  <Teleport to="body">
-    <Transition name="qa-sheet">
-      <div
-        v-if="sheetMode === 'actions'"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="$tv('Registro rápido')"
-        class="fixed inset-0 z-[10040] flex flex-col justify-end"
-        @click.self="closeActions"
-        @keydown.esc.stop.prevent="closeActions"
-      >
-        <div class="w-full rounded-t-3xl bg-surface shadow-2xl">
-          <div class="flex items-center justify-between px-4 pb-2 pt-3">
-            <h2 class="text-base font-bold text-primary">{{ $tv("Registro rápido") }}</h2>
-            <MobileIconButton :aria-label="$tv('Cerrar')" @click="closeActions">
-              <X :size="20" />
-            </MobileIconButton>
-          </div>
-          <div class="space-y-2 px-4 pb-[calc(14px+env(safe-area-inset-bottom))]">
-            <button
-              v-if="canExpense"
-              type="button"
-              data-testid="quick-action-expense"
-              class="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-raised p-3 text-left transition-transform active:scale-[0.98]"
-              @click="goFromActions('expense')"
-            >
-              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warning/10 text-warning">
-                <Receipt :size="20" />
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-bold text-primary">{{ $tv("Registrar gasto") }}</span>
-                <span class="mt-0.5 block text-[11px] text-muted">{{ $tv("Salida de caja o de la empresa") }}</span>
-              </span>
-              <ChevronRight :size="17" class="shrink-0 text-muted" />
-            </button>
+  <!-- 点击空白关闭 -->
+  <div
+    v-if="sheetMode === 'actions'"
+    class="fixed inset-0 z-20"
+    aria-hidden="true"
+    @click="closeActions"
+  ></div>
 
-            <button
-              v-if="canCollect"
-              type="button"
-              data-testid="quick-action-payment"
-              class="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-raised p-3 text-left transition-transform active:scale-[0.98]"
-              @click="goFromActions('payment')"
-            >
-              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
-                <HandCoins :size="20" />
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-bold text-primary">{{ $tv("Registrar cobro") }}</span>
-                <span class="mt-0.5 block text-[11px] text-muted">{{ $tv("Registrar pago de cliente") }}</span>
-              </span>
-              <ChevronRight :size="17" class="shrink-0 text-muted" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+  <!-- 从 + 上方弹出的快捷胶囊按钮 -->
+  <Transition name="qa-pop">
+    <div
+      v-if="sheetMode === 'actions'"
+      role="dialog"
+      :aria-label="$tv('Registro rápido')"
+      class="fixed right-4 bottom-[calc(152px+env(safe-area-inset-bottom))] z-40 flex flex-col items-end gap-2"
+      @keydown.esc.stop.prevent="closeActions"
+    >
+      <button
+        v-if="canCollect"
+        type="button"
+        data-testid="quick-action-payment"
+        class="flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 shadow-lg shadow-black/10 transition-transform active:scale-95"
+        @click="goFromActions('payment')"
+      >
+        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
+          <HandCoins :size="16" />
+        </span>
+        <span class="whitespace-nowrap text-sm font-bold text-primary">{{ $tv("Registrar cobro") }}</span>
+      </button>
+
+      <button
+        v-if="canExpense"
+        type="button"
+        data-testid="quick-action-expense"
+        class="flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 shadow-lg shadow-black/10 transition-transform active:scale-95"
+        @click="goFromActions('expense')"
+      >
+        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-warning/10 text-warning">
+          <Receipt :size="16" />
+        </span>
+        <span class="whitespace-nowrap text-sm font-bold text-primary">{{ $tv("Registrar gasto") }}</span>
+      </button>
+    </div>
+  </Transition>
 
   <!-- 登记费用：移动端全屏表单 -->
   <MobileDetailSheet
@@ -298,7 +286,7 @@
 
 <script setup>
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
-import { ChevronRight, HandCoins, Loader2, Plus, Receipt, Upload, X } from "lucide-vue-next";
+import { ChevronRight, HandCoins, Loader2, Plus, Receipt, Upload } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatNumber, parseMoneyInput } from "../utils/money";
 import { clientDisplayName } from "../utils/clientDisplay";
@@ -336,7 +324,7 @@ const isActive = ref(true);
 const canExpense = computed(() => hasPermission("financial:manage"));
 const canCollect = computed(() => canWritePayment.value && hasPermission("clients:view"));
 const showFab = computed(
-  () => isActive.value && !sheetMode.value && !paymentOpen.value && !paymentReturning.value && (canExpense.value || canCollect.value),
+  () => isActive.value && (!sheetMode.value || sheetMode.value === "actions") && !paymentOpen.value && !paymentReturning.value && (canExpense.value || canCollect.value),
 );
 
 let actionScrollRelease = null;
@@ -680,4 +668,8 @@ onUnmounted(() => {
 .qa-sheet-leave-active { transition: all 0.22s cubic-bezier(0.4, 0, 1, 1); }
 .qa-sheet-enter-from,
 .qa-sheet-leave-to { opacity: 0; transform: translateY(100%); }
+.qa-pop-enter-active { transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+.qa-pop-leave-active { transition: all 0.16s ease-in; }
+.qa-pop-enter-from,
+.qa-pop-leave-to { opacity: 0; transform: translateY(10px) scale(0.92); }
 </style>
