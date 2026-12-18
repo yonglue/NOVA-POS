@@ -501,6 +501,7 @@ import {
   balanceUsd as calcBalance,
   lineAmountCents,
   cashUsdToSettle,
+  settledIgtfUsd,
 } from "../utils/pos/calc";
 import { fmtPrimary, fmtBsChannel, fmtUsdChannel } from "../utils/pos/format";
 import {
@@ -889,9 +890,14 @@ const autoIgtfUsd = computed(() => {
   // IGTF 只在税控财政发票（Facturación）计征；内部销售/送货单为 0。
   if (!props.fiscalCheckout) return 0;
   if (igtfRate.value == null) return 0;
-  const cashUsd = Number(paymentSplit.value?.cashUsd) || 0;
-  const taxable = Math.min(Math.max(0, cashUsd), goodsTotalUsd.value);
-  return toMoney(taxable * igtfRate.value);
+  // 必须与服务端同一个“扣找零后净现金 USD”的不动点：混合渠道+找零时
+  // 用现金毛额算 IGTF 会让提交的 igtf_amount 与服务端期望不等（400）。
+  return settledIgtfUsd(
+    goodsTotalUsd.value,
+    paymentSplit.value,
+    props.bcvRate,
+    igtfRate.value,
+  );
 });
 watch(
   [goodsTotalUsd, () => paymentSplit.value?.cashUsd, igtfRate, () => props.fiscalCheckout],

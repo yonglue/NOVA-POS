@@ -89,6 +89,15 @@ def resolve_catalog_unit_price(
     )
 
 
+def line_price_gap(submitted_price: Decimal, catalog_price: Decimal, quantity) -> Decimal:
+    """整行与目录价的绝对差（USD）。
+
+    0.01 的容差必须按「整行总额」比较，不能按单位价相减后就放过：
+    每件少 0.01 × 100000 件 = 1,000 USD，却不需要 pos:price_override 密码。
+    """
+    return abs(submitted_price - catalog_price) * Decimal(str(quantity))
+
+
 def collect_manual_price_overrides(
     session: Session,
     items: List,
@@ -96,16 +105,24 @@ def collect_manual_price_overrides(
     tolerance: Decimal = Decimal("0.01"),
     sale_mode: Optional[str] = None,
 ) -> List[dict]:
-    """列出提交价与目录价不一致的行，供服务端拦截和前端审批弹窗展示。"""
+    """列出需要手工改价授权的行，供服务端拦截和前端审批弹窗展示。
+
+    按整行总额差判断，并累加整单差：既防止「单位差 0.01 × 大数量」绕过，
+    也防止把同一笔价差拆成多条低于阈值的小行再合并。容差是整单的
+    0.01 USD 舍入容差，不是每一行各送一次。
+    """
     overrides: List[dict] = []
+    total_gap = Decimal("0.00")
     for item in items:
         part = resolve_part(session, item.oem, item.brand)
         catalog_price = resolve_catalog_unit_price(
             session, part, item, client_type, sale_mode
         )
         submitted_price = Decimal(str(item.price))
-        if abs(submitted_price - catalog_price) <= tolerance:
+        gap = line_price_gap(submitted_price, catalog_price, item.quantity)
+        if gap == Decimal("0.00"):
             continue
+        total_gap += gap
         overrides.append(
             {
                 "oem": item.oem,
@@ -117,6 +134,8 @@ def collect_manual_price_overrides(
                 "difference": float(submitted_price - catalog_price),
             }
         )
+    if total_gap <= tolerance:
+        return []
     return overrides
 
 
@@ -442,6 +461,21 @@ def prepare_order_items(
     disc = normalize_discount_percent(discount_percent)
     order_items_to_create = []
 
+    # 手工改价授权在扣库存之前判：与路由 collect 用同一套「整行/整单总额差」
+    # 口径。即使调用方绕过路由直接调本函数，也不能用 0.01/单位的容差逃过。
+    manual_price_overrides = collect_manual_price_overrides(
+        session, deduped_items, client_type, sale_mode=sale_mode
+    )
+    if manual_price_overrides and not price_approver:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "PRICE_APPROVAL_REQUIRED",
+                "message": "Cambio de precio manual sin autorización.",
+                "overrides": manual_price_overrides,
+            },
+        )
+
     # 先解析全部商品并按 part_id 统一锁序（审计批次2 G8）：
     # 两笔订单购物车商品顺序相反时，各自按顺序拿行锁会互相等待形成死锁，
     # 全局按 part_id 排序后锁序一致，PG 下不会再互相卡死。
@@ -479,26 +513,9 @@ def prepare_order_items(
         catalog_price = resolve_catalog_unit_price(
             session, part, item, client_type, sale_mode
         )
-        is_price_override = abs(d_price - catalog_price) > Decimal("0.01")
-        if is_price_override and not price_approver:
-            raise HTTPException(
-                status_code=403,
-                detail={
-                    "code": "PRICE_APPROVAL_REQUIRED",
-                    "message": "Cambio de precio manual sin autorización.",
-                    "overrides": [
-                        {
-                            "oem": item.oem,
-                            "name": item.name or part_name,
-                            "brand": item.brand or part.brand,
-                            "unit_code": item.unit_code or "base",
-                            "catalog_price": float(catalog_price),
-                            "submitted_price": float(d_price),
-                            "difference": float(d_price - catalog_price),
-                        }
-                    ],
-                },
-            )
+        is_price_override = bool(manual_price_overrides) and (
+            d_price != catalog_price
+        )
         d_quantity = Decimal(str(item.quantity))
         gross_line_total = money(d_price * d_quantity)
         discount_amount = money(gross_line_total * disc / Decimal("100"))

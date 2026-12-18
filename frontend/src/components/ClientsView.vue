@@ -838,6 +838,15 @@ const saveClient = async (form) => {
 /* ==================== 收款 ==================== */
 const repayVisible = ref(false);
 const isRepaying = ref(false);
+// 一次收款表单（从打开到成功）只生成一次 request_id：
+// 网络超时后用户重点提交必须复用同一个键，服务端才有机会幂等回放。
+const repayRequestId = ref("");
+const createRepayRequestId = () =>
+  globalThis.crypto?.randomUUID?.() ||
+  `repay-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const resetRepayRequestId = () => {
+  repayRequestId.value = createRepayRequestId();
+};
 // 从哪张欠单发起收款；null 表示按客户整笔收（默认今日 BCV）。
 const targetOrder = ref(null);
 
@@ -849,6 +858,7 @@ const refreshRates = () => {
 const openRepay = (client) => {
   currentClient.value = { ...client };
   targetOrder.value = null;
+  resetRepayRequestId();
   repayVisible.value = true;
   refreshRates();
   // 收款弹窗要显示冲抵预览，先确保这个客户的未付单已加载。
@@ -858,6 +868,7 @@ const openRepay = (client) => {
 const openRepayForOrder = (order) => {
   if (!order) return;
   targetOrder.value = { ...order };
+  resetRepayRequestId();
   repayVisible.value = true;
   refreshRates();
   const clientId = currentClient.value?.id;
@@ -867,13 +878,14 @@ const openRepayForOrder = (order) => {
 const submitRepayment = async (payload) => {
   isRepaying.value = true;
   try {
+    if (!repayRequestId.value) resetRepayRequestId();
     const res = await apiFetch("/api/clients/repay", {
       method: "POST",
+      // 头与 body 用同一个键：并发失败后服务端还能按旧记录回放成功结果。
+      requestId: repayRequestId.value,
       body: JSON.stringify({
         ...payload,
-        request_id:
-          globalThis.crypto?.randomUUID?.() ||
-          `repay-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        request_id: repayRequestId.value,
       }),
     });
     if (!res.ok) {
@@ -886,6 +898,7 @@ const submitRepayment = async (payload) => {
       "success",
     );
     if (currentClient.value) currentClient.value.debt = data.remaining_debt;
+    repayRequestId.value = "";
     repayVisible.value = false;
     targetOrder.value = null;
     // 工作台开着就地刷新，不要求用户退出去再进来

@@ -144,9 +144,11 @@ def _daily_close_payload(date_str: str, records: list[CashRegisterSession]) -> d
     for record in records:
         system, actual, difference = _shift_totals(record)
         is_closed = record.status == "CLOSED"
-        if record.status == "OPEN":
+        if not is_closed:
+            # OPEN / CLOSING（正在关）都不能出日结：把 CLOSING 当“既非
+            # open 也非 closed”会让 can_close=True，ACTA 漏掉整个班次。
             open_count += 1
-        elif is_closed:
+        else:
             closed_count += 1
             total_revenue += float(record.total_revenue_usd or 0)
             total_base += float(record.total_base_amount_usd or 0)

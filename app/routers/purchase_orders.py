@@ -47,6 +47,7 @@ from app.services.numbering import make_po_no
 from app.services.config_service import read_system_settings
 from app.services.audit import diff_fields, log_action
 from app.services.data_visibility import serialize_purchase_order, serialize_purchase_orders
+from app.services.code_normalize import normalize_brand, normalize_product_code
 import app.services.purchase_receive as purchase_receive
 from app.services.supplier_payment import (
     normalize_allocation_mode,
@@ -347,6 +348,15 @@ def pay_supplier(
     """供应商付款：默认按到期日自动核销，可切手动；凭证必传。"""
     attachment_url = require_attachment(payload.attachment_url)
     request_id = validate_request_id(payload.request_id)
+    idem_key = operation_key("supplier_payment", request_id)
+    idem_payload = {
+        "supplier_id": supplier_id,
+        **payload.model_dump(exclude={"request_id"}, mode="json"),
+    }
+    replayed = replay_or_conflict(session, idem_key, "supplier_payment", idem_payload)
+    if replayed is not None:
+        return replayed
+
     if request_id:
         existing = session.exec(
             select(SupplierPaymentRecord).where(
@@ -354,6 +364,17 @@ def pay_supplier(
             )
         ).first()
         if existing:
+            # 新付款会先命中上面的 OperationRequest（含 supplier + 完整 payload
+            # 指纹）。这里只兜底本修复前遗留、没有幂等记录的付款：至少校验
+            # supplier，绝不能把别人的付款结果回放到当前供应商上。
+            if existing.supplier_id != supplier_id:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "IDEMPOTENCY_CONFLICT",
+                        "message": "请求号已被其他供应商使用",
+                    },
+                )
             existing_allocations = session.exec(
                 select(SupplierPaymentAllocation, PurchaseOrder)
                 .join(PurchaseOrder, PurchaseOrder.id == SupplierPaymentAllocation.purchase_order_id)
@@ -382,6 +403,12 @@ def pay_supplier(
     ).first()
     if not sup:
         raise HTTPException(status_code=404, detail=t("SUPPLIER_NOT_FOUND"))
+
+    # 等供应商行锁期间，同 request_id 的首个请求可能已经提交；锁后必须
+    # 再检一次幂等记录，否则第二个请求会走到 flush 的 unique 约束而 500。
+    replayed = replay_or_conflict(session, idem_key, "supplier_payment", idem_payload)
+    if replayed is not None:
+        return replayed
 
     resolved = resolve_payment_amount(
         currency=payload.currency,
@@ -416,7 +443,19 @@ def pay_supplier(
         request_id=request_id,
     )
     session.add(record)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError:
+        session.rollback()
+        replayed = replay_or_conflict(
+            session, idem_key, "supplier_payment", idem_payload
+        )
+        if replayed is not None:
+            return replayed
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "IDEMPOTENCY_CONFLICT", "message": "请求号并发冲突，请重试"},
+        )
 
     target_ids = [item.purchase_order_id for item in manual]
     if mode == "MANUAL":
@@ -524,9 +563,7 @@ def pay_supplier(
         f"(moneda original {payload.amount_paid} {currency}{rate_desc}, "
         f"modo {mode}, comprobante {attachment_url})",
     )
-    session.commit()
-
-    return {
+    result = {
         "status": "success",
         "message": "Pago registrado con éxito",
         "payment_id": record.id,
@@ -535,6 +572,12 @@ def pay_supplier(
         "allocations": allocations,
         "remaining_debt": round(float(current_debt) - float(amount_usd), 2),
     }
+    result, replayed = commit_idempotent(
+        session, idem_key, "supplier_payment", idem_payload, result
+    )
+    if replayed:
+        return result
+    return result
 
 
 # ──────────────────────────── 采购订单接口 ────────────────────────────
@@ -545,6 +588,23 @@ def create_purchase_order(
     _cost_actor: Actor = Depends(RequirePermission("data:cost_view")),
     session: Session = Depends(get_session),
 ):
+    # 同 (oem, brand) 行在收货时按 key 归一，创建时若不拦，金额会按两行算、
+    # 数量却只按后一行收（dict 覆盖），100 的订单会只收 50 还标 RECEIVED。
+    seen_item_keys: set[tuple[str, str]] = set()
+    for item in payload.items:
+        duplicate_key = (normalize_product_code(item.oem), normalize_brand(item.brand))
+        if duplicate_key in seen_item_keys:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "PO_DUPLICATE_ITEM",
+                    "message": f"Artículo duplicado en la orden: {item.oem} / {item.brand or 'GENERAL'}",
+                    "oem": item.oem,
+                    "brand": item.brand or "GENERAL",
+                },
+            )
+        seen_item_keys.add(duplicate_key)
+
     supplier_name = payload.supplier_name.strip()
     if not supplier_name:
         supplier_name = "Proveedor general / Cliente ocasional"
@@ -670,6 +730,11 @@ def receive_purchase_order(
         ).first()
         if not po:
             raise HTTPException(status_code=404, detail="Orden de compra no encontrada")
+        # 等锁期间同 request_id 的首个请求可能已提交：先回放，再判状态。
+        # 否则并发重试会落到 PO_ALREADY_RECEIVED（400），而不是幂等结果。
+        replayed = replay_or_conflict(session, idem_key, "purchase_receive", idem_payload)
+        if replayed is not None:
+            return replayed
         if po.status == "RECEIVED":
             raise HTTPException(status_code=400, detail=t("PO_ALREADY_RECEIVED"))
         if po.status not in ("PENDING", "PARTIALLY_RECEIVED"):
@@ -698,14 +763,38 @@ def receive_purchase_order(
 
         ordered = {}
         for item in parsed_items:
-            ordered[item_key(item["oem"], item["brand"])] = item
+            key = item_key(item["oem"], item["brand"])
+            previous = ordered.get(key)
+            if previous is None:
+                ordered[key] = item
+                continue
+            # 兼容修复前已存在、items_json 里同一 (oem,brand) 出现多行的订单：
+            # 必须合并数量与金额，不能静默丢掉前一行。
+            merged_qty = qty(previous["quantity"]) + qty(item["quantity"])
+            merged_line_total = (
+                Decimal(str(previous["line_total"]))
+                + Decimal(str(item["line_total"]))
+            )
+            ordered[key] = {
+                **previous,
+                "quantity": merged_qty,
+                "line_total": float(merged_line_total),
+                "unit_price": float(
+                    (merged_line_total / merged_qty).quantize(
+                        Decimal("0.0001"), rounding=ROUND_HALF_UP
+                    )
+                ),
+            }
 
         received_map = {}
         if po.received_items_json:
             try:
                 for item in json.loads(po.received_items_json):
                     key = item_key(item.get("oem"), item.get("brand"))
-                    received_map[key] = qty(item.get("received_quantity") or 0)
+                    received_map[key] = (
+                        received_map.get(key, Decimal("0"))
+                        + qty(item.get("received_quantity") or 0)
+                    )
             except Exception:
                 received_map = {}
 
@@ -885,6 +974,11 @@ def receive_purchase_order(
         raise
     except IntegrityError:
         session.rollback()
+        # SQLite 没有 FOR UPDATE 行锁时，同 request_id 的并发请求可能先撞上
+        # 唯一约束；回滚后再看幂等记录，有则回放，不能把成功回执变成 409。
+        replayed = replay_or_conflict(session, idem_key, "purchase_receive", idem_payload)
+        if replayed is not None:
+            return replayed
         raise HTTPException(status_code=409, detail=t("PO_PART_CONFLICT"))
     except Exception as e:
         session.rollback()

@@ -8,12 +8,13 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from decimal import Decimal
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from sqlmodel import Session, select
 
 from app.services.margin import markup_pct
+from app.services.order_money import effective_collected_usd
 from app.models import (
     CashRegisterSession,
     Order,
@@ -216,6 +217,7 @@ KPI_LABELS = {
     "abs_difference": _l("Diferencia absoluta", "绝对差异", "Absolute Difference"),
     "cashiers": _l("Cajeros", "收银员数", "Cashiers"),
     "refund_count": _l("Devoluciones", "退款笔数", "Refunds"),
+    "collected": _l("Cobrado (USD)", "实收 (USD)", "Collected (USD)"),
 }
 
 
@@ -274,11 +276,18 @@ def _line_revenue(item: OrderItem) -> float:
 
 
 def _line_cost(item: OrderItem) -> float:
-    return float(item.cost_price_usd or 0.0) * float(_base_qty(item))
+    # cost_price_usd se guarda por unidad de venta (part.cost * base_qty / quantity);
+    # multiplicar por base_quantity ampliaba el costo 12–480x en cajas.
+    return float(item.cost_price_usd or 0.0) * float(item.quantity or 0.0)
 
 
 def _margin(revenue: float, cost: float) -> Optional[float]:
     return markup_pct(revenue, cost)
+
+
+def _cost_incomplete(items: list[OrderItem], revenue: float, cost: float) -> bool:
+    """与 compute_profit_summary 相同的缺成本守卫：成本未录全时不产出利润。"""
+    return any(float(item.cost_price_usd or 0.0) <= 0 for item in items) or (revenue > 0 and cost <= 0)
 
 
 def _kpi(key: str, lang: str, value: Any, kind: str = "money") -> dict[str, Any]:
@@ -316,8 +325,9 @@ def _response(
     *,
     top_products: Optional[list[dict]] = None,
     scope_note: str = "",
+    cost_incomplete: Optional[bool] = None,
 ) -> dict[str, Any]:
-    return {
+    payload = {
         "section": section,
         "report": report,
         "mode": mode,
@@ -341,6 +351,9 @@ def _response(
         "summary": {},
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
+    if cost_incomplete is not None:
+        payload["cost_incomplete"] = bool(cost_incomplete)
+    return payload
 
 
 def list_report_operators(
@@ -363,7 +376,9 @@ def list_report_operators(
             .distinct()
         ).all()
     elif section == "cash":
-        query = select(CashRegisterSession.operator)
+        query = select(CashRegisterSession.operator).where(
+            CashRegisterSession.status == "CLOSED"
+        )
         if start_date:
             query = query.where(CashRegisterSession.closed_at >= start_date)
         if end_date:
@@ -428,18 +443,19 @@ def _collect_sales(
     total_units = sum(_base_qty(item) for item in items)
     refund_total = sum(float(refund.refund_amount_usd or 0.0) for refund in refunds)
     margin = _margin(total_revenue, total_cost)
+    cost_incomplete = _cost_incomplete(items, total_revenue, total_cost)
 
     base_kpis = [
         _kpi("revenue", lang, round(total_revenue, 2)),
         _kpi("orders", lang, len(orders), "int"),
         _kpi("units", lang, float(total_units), "qty"),
         _kpi("avg_ticket", lang, round(sum(float(o.total_usd or 0.0) for o in orders) / len(orders), 2) if orders else 0),
-        _kpi("profit", lang, round(total_revenue - total_cost, 2)),
-        _kpi("margin", lang, margin, "pct"),
+        _kpi("profit", lang, None if cost_incomplete else round(total_revenue - total_cost, 2)),
+        _kpi("margin", lang, None if cost_incomplete else margin, "pct"),
     ]
 
     if report == "overview":
-        products = _product_rows(items, session, q="", order_map=order_map)
+        products = _product_rows(items, session, q="", order_map=order_map, cost_incomplete=cost_incomplete)
         rows, total = [], 0
         return _response(
             "sales",
@@ -465,70 +481,87 @@ def _collect_sales(
                 for row in products[:5]
             ],
             scope_note=ANALYSIS_SCOPE["sales"][lang],
+            cost_incomplete=cost_incomplete,
         )
 
     if report == "products":
         effective_mode = "detallado" if mode == "detallado" else "resumido"
-        rows = _product_rows(items, session, q=q, order_map=order_map)
+        rows = _product_rows(items, session, q=q, order_map=order_map, cost_incomplete=cost_incomplete)
         columns = _localized_columns(COLUMNS["sales"][f"products_{effective_mode}"], lang)
         total = len(rows)
         totals = _totals(rows, MONEY_KEYS[f"products_{effective_mode}"])
+        if cost_incomplete and "profit" in totals:
+            totals["profit"] = None
         kpis = [
             _kpi("products", lang, total, "int"),
             _kpi("units", lang, sum(row["units"] for row in rows), "int"),
             _kpi("revenue", lang, round(sum(row["revenue"] for row in rows), 2)),
-            _kpi("profit", lang, round(sum(row["profit"] for row in rows), 2)),
-            _kpi("margin", lang, _margin(sum(row["revenue"] for row in rows), sum(row["cost"] for row in rows)), "pct"),
+            _kpi("profit", lang, None if cost_incomplete else round(sum(row["profit"] for row in rows), 2)),
+            _kpi("margin", lang, None if cost_incomplete else _margin(sum(row["revenue"] for row in rows), sum(row["cost"] for row in rows)), "pct"),
         ]
         rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         return _response(
             "sales", report, effective_mode, lang, start.isoformat(), end.isoformat(),
             columns, rows, total, totals, kpis, scope_note=ANALYSIS_SCOPE["sales"][lang],
+            cost_incomplete=cost_incomplete,
         )
 
     if report == "daily":
-        rows = _daily_rows(orders, items, refunds, order_map)
+        rows = _daily_rows(orders, items, refunds, order_map, cost_incomplete=cost_incomplete)
         columns = _localized_columns(COLUMNS["sales"]["daily"], lang)
         total = len(rows)
         totals = _totals(rows, MONEY_KEYS["daily"])
+        if cost_incomplete:
+            totals["profit"] = None
         return _response(
             "sales", report, "", lang, start.isoformat(), end.isoformat(),
             columns, rows, total, totals, base_kpis, scope_note=ANALYSIS_SCOPE["sales"][lang],
+            cost_incomplete=cost_incomplete,
         )
 
     if report == "sellers":
-        rows = _seller_rows(orders, items)
+        rows = _seller_rows(orders, items, cost_incomplete=cost_incomplete)
         columns = _localized_columns(COLUMNS["sales"]["sellers"], lang)
         total = len(rows)
         totals = _totals(rows, MONEY_KEYS["sellers"])
+        if cost_incomplete:
+            totals["profit"] = None
+        # avg_ticket 不可相加：用整期订单重算加权值，避免 totals 变成各销售员平均值之和。
+        totals["avg_ticket"] = (
+            round(sum(float(order.total_usd or 0.0) for order in orders) / len(orders), 2)
+            if orders else 0.0
+        )
         rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         return _response(
             "sales", report, "", lang, start.isoformat(), end.isoformat(),
             columns, rows, total, totals,
             base_kpis + [_kpi("sellers", lang, total, "int")],
             scope_note=ANALYSIS_SCOPE["sales"][lang],
+            cost_incomplete=cost_incomplete,
         )
 
     if report == "payments":
-        rows = _payment_rows(orders)
+        rows = _payment_rows(orders, refunds)
         columns = _localized_columns(COLUMNS["sales"]["payments"], lang)
         total = len(rows)
         totals = _totals(rows, MONEY_KEYS["payments"])
         return _response(
             "sales", report, "", lang, start.isoformat(), end.isoformat(),
             columns, rows, total, totals,
-            [_kpi("revenue", lang, round(totals.get("amount", 0), 2)), _kpi("payment_methods", lang, total, "int")],
+            [_kpi("collected", lang, round(totals.get("amount", 0), 2)), _kpi("payment_methods", lang, total, "int")],
             scope_note=ANALYSIS_SCOPE["sales"][lang],
         )
 
     if report == "items":
-        rows = _item_rows(orders, items, q)
+        rows = _item_rows(orders, items, q, cost_incomplete=cost_incomplete)
         columns = _localized_columns(COLUMNS["sales"]["items"], lang)
         total = len(rows)
         totals = _totals(rows, MONEY_KEYS["items"])
+        if cost_incomplete:
+            totals["profit"] = None
         units = sum(row["base_quantity"] for row in rows)
         revenue = round(sum(row["revenue"] for row in rows), 2)
-        profit = round(sum(row["profit"] for row in rows), 2)
+        profit = None if cost_incomplete else round(sum(row["profit"] for row in rows), 2)
         rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         return _response(
             "sales", report, "", lang, start.isoformat(), end.isoformat(),
@@ -537,6 +570,7 @@ def _collect_sales(
              _kpi("revenue", lang, revenue),
              _kpi("profit", lang, profit)],
             scope_note=ANALYSIS_SCOPE["sales"][lang],
+            cost_incomplete=cost_incomplete,
         )
 
     if report == "refunds":
@@ -561,6 +595,7 @@ def _product_rows(
     session: Session,
     q: str = "",
     order_map: Optional[dict[int, Order]] = None,
+    cost_incomplete: bool = False,
 ) -> list[dict]:
     product_map = _product_index(session)
     order_map = order_map or {}
@@ -611,8 +646,8 @@ def _product_rows(
                 "orders": len(bucket["orders"]),
                 "revenue": revenue,
                 "cost": cost,
-                "profit": round(revenue - cost, 2),
-                "margin": _margin(revenue, cost),
+                "profit": None if cost_incomplete else round(revenue - cost, 2),
+                "margin": None if cost_incomplete else _margin(revenue, cost),
                 "share": round(revenue / total_revenue * 100, 2) if total_revenue else 0.0,
                 "last_sale": bucket["last_sale"],
             }
@@ -627,6 +662,7 @@ def _daily_rows(
     items: list[OrderItem],
     refunds: list[OrderRefundRecord],
     order_map: dict[int, Order],
+    cost_incomplete: bool = False,
 ) -> list[dict]:
     grouped: dict[str, dict[str, Any]] = defaultdict(
         lambda: {"orders": 0, "units": 0, "revenue_net": 0.0, "tax": 0.0, "igtf": 0.0, "total": 0.0, "cost": 0.0, "refunds": 0.0}
@@ -666,15 +702,17 @@ def _daily_rows(
                 "igtf": round(bucket["igtf"], 2),
                 "total": round(bucket["total"], 2),
                 "cost": cost,
-                "profit": round(revenue - cost, 2),
-                "margin": _margin(revenue, cost),
+                "profit": None if cost_incomplete else round(revenue - cost, 2),
+                "margin": None if cost_incomplete else _margin(revenue, cost),
                 "refunds": round(bucket["refunds"], 2),
             }
         )
     return rows
 
 
-def _seller_rows(orders: list[Order], items: list[OrderItem]) -> list[dict]:
+def _seller_rows(
+    orders: list[Order], items: list[OrderItem], *, cost_incomplete: bool = False
+) -> list[dict]:
     grouped: dict[str, dict[str, Any]] = {}
     order_operator = {order.id: (order.operator or "—") for order in orders}
     for order in orders:
@@ -705,17 +743,33 @@ def _seller_rows(orders: list[Order], items: list[OrderItem]) -> list[dict]:
                 "units": bucket["units"],
                 "revenue": revenue,
                 "avg_ticket": round(bucket["ticket"] / bucket["orders"], 2) if bucket["orders"] else 0.0,
-                "profit": round(revenue - cost, 2),
-                "margin": _margin(revenue, cost),
+                "profit": None if cost_incomplete else round(revenue - cost, 2),
+                "margin": None if cost_incomplete else _margin(revenue, cost),
                 "share": round(revenue / total_revenue * 100, 2) if total_revenue else 0.0,
             }
         )
     return rows
 
 
-def _payment_rows(orders: list[Order]) -> list[dict]:
+def _payment_rows(
+    orders: list[Order], refunds: Optional[list[OrderRefundRecord]] = None
+) -> list[dict]:
+    # 部分退款的订单仍是 COMPLETED、paid_amount_usd 也不改；已实际退给客户
+    # 的 returned_paid_usd 必须从“已收”中扣掉（整单退款已不在 COMPLETED 里）。
+    refunded_paid: dict[int, float] = {}
+    for refund in refunds or []:
+        refunded_paid[refund.order_id] = refunded_paid.get(refund.order_id, 0.0) + float(
+            refund.returned_paid_usd or 0.0
+        )
     grouped: dict[str, dict[str, Any]] = {}
     for order in orders:
+        # 只按实际收到的钱统计：整单退款不在 COMPLETED 里，UNPAID 的实收为 0。
+        if order.status != "COMPLETED":
+            continue
+        collected = float(effective_collected_usd(order) or 0.0)
+        collected = round(collected - refunded_paid.get(order.id, 0.0), 2)
+        if collected <= 0:
+            continue
         splits = None
         if order.payment_splits:
             try:
@@ -724,10 +778,11 @@ def _payment_rows(orders: list[Order]) -> list[dict]:
                     splits = parsed
             except (TypeError, ValueError):
                 splits = None
-        if splits and any(
+        has_splits = bool(splits) and any(
             float(splits.get(key) or 0) > 0
             for key in ("cashUsd", "cashBs", "cardPos", "biopago", "pagoMovil", "zelle", "usdt")
-        ):
+        )
+        if has_splits:
             rate = float(order.bcv_rate or 1.0) or 1.0
             channels = {
                 "CASH_USD": float(splits.get("cashUsd") or 0),
@@ -738,7 +793,12 @@ def _payment_rows(orders: list[Order]) -> list[dict]:
                 "ZELLE": float(splits.get("zelle") or 0),
                 "USDT": float(splits.get("usdt") or 0),
             }
+            split_total = sum(channels.values())
+            # 部分收款/找零后 payment_splits 不一定整单等于 total；按实收占比缩放，
+            # 否则仍会虚增实收。
+            ratio = (collected / split_total) if split_total > 0 else 0.0
             for method, amount in channels.items():
+                amount = amount * ratio
                 if amount <= 0:
                     continue
                 bucket = grouped.setdefault(method, {"method": method, "orders": 0, "amount": 0.0})
@@ -748,7 +808,7 @@ def _payment_rows(orders: list[Order]) -> list[dict]:
             method = (order.payment_method or "OTRO").upper()
             bucket = grouped.setdefault(method, {"method": method, "orders": 0, "amount": 0.0})
             bucket["orders"] += 1
-            bucket["amount"] += float(order.total_usd or 0.0)
+            bucket["amount"] += collected
 
     total_amount = sum(bucket["amount"] for bucket in grouped.values())
     return [
@@ -763,7 +823,9 @@ def _payment_rows(orders: list[Order]) -> list[dict]:
     ]
 
 
-def _item_rows(orders: list[Order], items: list[OrderItem], q: str) -> list[dict]:
+def _item_rows(
+    orders: list[Order], items: list[OrderItem], q: str, *, cost_incomplete: bool = False
+) -> list[dict]:
     order_map = {order.id: order for order in orders}
     rows = []
     for item in items:
@@ -789,8 +851,8 @@ def _item_rows(orders: list[Order], items: list[OrderItem], q: str) -> list[dict
                 "unit_code": item.unit_code or "—",
                 "revenue": revenue,
                 "cost": cost,
-                "profit": round(revenue - cost, 2),
-                "margin": _margin(revenue, cost),
+                "profit": None if cost_incomplete else round(revenue - cost, 2),
+                "margin": None if cost_incomplete else _margin(revenue, cost),
             }
         )
     rows.sort(key=lambda row: row["created_at"] or datetime.min, reverse=True)
@@ -839,7 +901,8 @@ def _collect_cash(
 ) -> dict[str, Any]:
     cash_query = select(CashRegisterSession).where(
         CashRegisterSession.closed_at >= start.isoformat(),
-        CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
+        CashRegisterSession.closed_at < (end + timedelta(days=1)).isoformat(),
+        CashRegisterSession.status == "CLOSED",
     )
     if operator:
         cash_query = cash_query.where(CashRegisterSession.operator == operator)

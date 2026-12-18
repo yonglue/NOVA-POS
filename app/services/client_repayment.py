@@ -14,6 +14,10 @@ from app.i18n import t
 from fastapi import HTTPException
 
 
+# 单笔与混合支付共用的玻利瓦尔币种/渠道名（旧版单笔曾把 CASH_BS 漏掉）。
+_BS_CODES = {"BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"}
+
+
 def resolve_client(session: Session, payload: ClientPaymentPayload) -> Client:
     """双键兼容查找客户：优先用 ID，否则用名字"""
     if getattr(payload, 'client_id', None):
@@ -46,7 +50,7 @@ def calculate_amount_usd_eq(payload: ClientPaymentPayload, bcv_rate: Decimal) ->
             method = str(split.method or "").strip().upper()
             # 渠道硬校验：玻利瓦尔渠道（Pago Móvil / 转账 / Bs 现金）不允许声明成
             # USD/USDT 面值入账，否则一笔 Bs 转账按 1:1 冲成美元，欠款被 36 倍核销。
-            if declared in ("USD", "USDT") and method in {"BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"}:
+            if declared in ("USD", "USDT") and method in _BS_CODES:
                 raise HTTPException(
                     status_code=400,
                     detail=(
@@ -59,7 +63,7 @@ def calculate_amount_usd_eq(payload: ClientPaymentPayload, bcv_rate: Decimal) ->
             elif declared in ("USD", "USDT"):
                 is_bs = False
             else:
-                is_bs = method in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"]
+                is_bs = method in _BS_CODES
             if is_bs:
                 total += d_amt / d_bcv_rate
             else:
@@ -71,7 +75,7 @@ def calculate_amount_usd_eq(payload: ClientPaymentPayload, bcv_rate: Decimal) ->
             raise HTTPException(status_code=400, detail=t("REPAYMENT_AMOUNT_POSITIVE"))
         d_amount_paid = Decimal(str(payload.amount_paid))
         curr = (payload.currency or "USD").upper()
-        if curr in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS"]:
+        if curr in _BS_CODES:
             amount_usd_eq = (d_amount_paid / d_bcv_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         else:
             amount_usd_eq = d_amount_paid.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)

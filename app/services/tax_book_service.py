@@ -56,7 +56,8 @@ RUN_STATUSES = {RUN_DRAFT, RUN_LOCKED, RUN_REISSUED}
 RUN_FLAG_OK = "OK"
 RUN_FLAG_NO_ACTIVITY = "NO_HUBO_ACTIVIDAD"
 RUN_FLAG_Z_DIFF_EXCEPTION = "Z_DIFF_EXCEPTION"
-Z_REPORT_STATUSES = {"CLOSED", "ISSUED", "RECONCILED"}
+Z_REPORT_STATUSES = {"CLOSED", "ISSUED", "RECONCILED", "DIFF"}
+Z_DIFF_STATUS = "DIFF"
 
 SPECIAL_WITHHOLDING_TYPES = {"SPE", "STATE", "PRECIOUS_METALS"}
 SALES_WITHHOLDING_STANDARD = Decimal("75.0000")
@@ -765,7 +766,11 @@ def collect_z_reports(
     period_start: date,
     period_end: date,
 ) -> list[FiscalZReport]:
-    """取期间内有效且未标记差异的 Z 报告；排除 FAILED/VOID/DIFF。"""
+    """取期间内 Z 报告（含 DIFF）；DIFF 由 reconcile_z 显式阻断锁版。
+
+    以前把 DIFF 直接过滤掉，导致导入时支持的 CON_DIFERENCIA 既不在列表里
+    出现、也不参与 can_lock；锁定可被静默绕过。
+    """
     start_dt, end_dt = _fiscal_bounds(period_start, period_end)
     return session.exec(
         select(FiscalZReport)
@@ -799,8 +804,11 @@ def reconcile_z(session: Session, run: TaxBookRun) -> dict:
     )
     z_total = sum((_money(report.total_bs) for report in reports), ZERO)
     diff = (libro_total - z_total).quantize(CENT)
+    diff_reports = [report for report in reports if report.status == Z_DIFF_STATUS]
     if not reports:
         status = "NO_Z_REPORT"
+    elif diff_reports:
+        status = "Z_DIFF_PRESENT" if diff == 0 else "MISMATCH"
     elif diff == 0:
         status = "MATCH"
     else:
@@ -814,8 +822,16 @@ def reconcile_z(session: Session, run: TaxBookRun) -> dict:
         "z_diff_bs": diff,
         "z_report_count": len(reports),
         "z_report_ids": [report.id for report in reports],
+        "z_diff_report_ids": [report.id for report in diff_reports],
         "status": status,
-        "can_lock": diff == 0,
+        # Un período con movimientos no puede quedar sin Z (aunque el neto sea
+        # 0). Un Z marcado DIFF tampoco puede quedar oculto: exige la excepción
+        # explícita de lock_tax_book_run (allow_z_exception + motivo).
+        "can_lock": (
+            diff == 0
+            and not diff_reports
+            and (bool(reports) or run.is_empty)
+        ),
     }
 
 
@@ -869,6 +885,39 @@ def _canonical_entry(entry: TaxBookEntry) -> dict:
     return {
         "source_type": entry.source_type,
         "source_id": entry.source_id,
+        "source_order_id": entry.source_order_id or 0,
+        "doc_no": entry.doc_no or "",
+        "control_no": entry.control_no or "",
+        "party_rif": entry.party_rif or "",
+        "party_name": entry.party_name or "",
+        "party_rif_source": entry.party_rif_source or "",
+        "base_bs": str(entry.base_bs),
+        "exempt_bs": str(entry.exempt_bs),
+        "iva_bs": str(entry.iva_bs),
+        "igtf_bs": str(entry.igtf_bs),
+        "total_bs": str(entry.total_bs),
+        "aliquot": str(entry.aliquot),
+        "retencion_pct": str(entry.retencion_pct),
+        "retencion_bs": str(entry.retencion_bs),
+        "retencion_role": entry.retencion_role or "",
+        "additional_iva_pct": str(entry.additional_iva_pct),
+        "additional_iva_bs": str(entry.additional_iva_bs),
+        "bcv_rate_audit": str(entry.bcv_rate_audit),
+        "row_flags": entry.row_flags or "",
+    }
+
+
+def _legacy_canonical_entry(entry: TaxBookEntry) -> dict:
+    """Hash v1 (pre-audit) payload: only fields the old canonicalizer covered.
+
+    Los libros LOCKED anteriores al auditor tienen run_hash calculado con este
+    payload. No se pueden invalidar al actualizar: se acepta también este hash
+    (el nuevo sigue detectando cambios de los campos extra). Un run nuevo siempre
+    usa _canonical_entry v2.
+    """
+    return {
+        "source_type": entry.source_type,
+        "source_id": entry.source_id,
         "doc_no": entry.doc_no or "",
         "control_no": entry.control_no or "",
         "party_rif": entry.party_rif or "",
@@ -883,7 +932,7 @@ def _canonical_entry(entry: TaxBookEntry) -> dict:
     }
 
 
-def compute_run_hash(session: Session, run: TaxBookRun) -> str:
+def _run_hash_with_canonical(session: Session, run: TaxBookRun, canonical) -> str:
     entries = session.exec(
         select(TaxBookEntry)
         .where(TaxBookEntry.run_id == run.id)
@@ -896,10 +945,28 @@ def compute_run_hash(session: Session, run: TaxBookRun) -> str:
         "version": run.version,
         "status_flag": run.status_flag or "",
         "notes": run.notes or "",
-        "entries": [_canonical_entry(entry) for entry in entries],
+        "entries": [canonical(entry) for entry in entries],
     }
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def compute_run_hash(session: Session, run: TaxBookRun) -> str:
+    return _run_hash_with_canonical(session, run, _canonical_entry)
+
+
+def compute_legacy_run_hash(session: Session, run: TaxBookRun) -> str:
+    return _run_hash_with_canonical(session, run, _legacy_canonical_entry)
+
+
+def run_hash_matches(session: Session, run: TaxBookRun) -> bool:
+    """Acepta v2 y el v1 de libros ya bloqueados antes de esta auditoría."""
+    if not run.run_hash:
+        return True
+    return run.run_hash in (
+        compute_run_hash(session, run),
+        compute_legacy_run_hash(session, run),
+    )
 
 
 def validate_run_balances(session: Session, run: TaxBookRun) -> None:

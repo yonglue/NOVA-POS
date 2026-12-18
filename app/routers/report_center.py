@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlmodel import Session
 
 from app.database import get_session
@@ -118,13 +118,20 @@ def get_financial_daily(
         select(
             func.date(Order.created_at),
             func.coalesce(func.sum(OrderItem.cost_price_usd * OrderItem.quantity), 0.0),
+            func.coalesce(
+                func.sum(
+                    case((func.coalesce(OrderItem.cost_price_usd, 0.0) <= 0, 1), else_=0)
+                ),
+                0,
+            ),
         )
         .join(OrderItem, OrderItem.order_id == Order.id)
         .where(Order.status == "COMPLETED")
         .where(Order.created_at >= start, Order.created_at < end_exclusive)
         .group_by(func.date(Order.created_at))
     ).all()
-    cost_by_day = {str(day)[:10]: float(cost or 0.0) for day, cost in cost_rows}
+    cost_by_day = {str(day)[:10]: float(cost or 0.0) for day, cost, _missing in cost_rows}
+    cost_missing_count = sum(int(missing or 0) for _day, _cost, missing in cost_rows)
 
     payment_rows = session.exec(
         select(
@@ -231,10 +238,21 @@ def get_financial_daily(
         })
         cursor += timedelta(days=1)
 
-    return {
+    # 与 compute_profit_summary 相同：有销售而成本未录全（含 cost=0）时不产出利润。
+    period_revenue = sum(float(day["revenue_net"] or 0.0) for day in days)
+    period_cost = sum(float(day["cost"] or 0.0) for day in days)
+    cost_incomplete = cost_missing_count > 0 or (period_revenue > 0 and period_cost <= 0)
+    if cost_incomplete:
+        for day in days:
+            day["gross_profit"] = None
+            day["margin"] = None
+
+    payload = {
         "start_date": start.date().isoformat(),
         "end_date": end.date().isoformat(),
         "days": days,
+        "cost_incomplete": cost_incomplete,
+        "cost_missing_count": cost_missing_count,
         "payments": [
             {
                 "method": method,
@@ -244,6 +262,11 @@ def get_financial_daily(
             for method, values in payment_by_method.items()
         ],
     }
+    # days / payments 是自定义结构；用同一套字段级裁剪逻辑按 summary 权限集处理。
+    sanitize_report_payload(
+        {"rows": [*payload["days"], *payload["payments"]]}, actor, "summary"
+    )
+    return payload
 
 
 @router.get("/api/reports/available")

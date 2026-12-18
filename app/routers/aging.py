@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session
 
 from app.database import get_session
-from app.deps import Actor, get_current_actor
+from app.deps import Actor, can_view_supplier_debt, get_current_actor, has_permission_set
 from app.i18n import t
 from app.services.aging import get_aging_summary, parse_as_of
 
@@ -22,13 +22,22 @@ def get_aging_summary_api(
     """按截至日返回应收/应付账龄汇总；side=ar|ap。"""
     if side not in ("ar", "ap"):
         raise HTTPException(status_code=400, detail="side must be ar or ap")
-    required = "clients:view" if side == "ar" else "procurement:view"
-    if actor.role not in ("super_admin", "admin") and "*" not in actor.permissions:
-        if required not in actor.permissions and "financial:view" not in actor.permissions:
+    if side == "ap":
+        # 与供应商对账单/应付账龄同权限：财务或具备付款职责的采购人员。
+        # procurement:view 只够读供应商档案，不能绕过这层看应付账龄。
+        if not can_view_supplier_debt(actor):
             raise HTTPException(
                 status_code=403,
-                detail=t("AUTH_PERMISSION_MISSING", permission=required),
+                detail=t("AUTH_PERMISSION_MISSING", permission="financial:view | procurement:pay"),
             )
+    elif not (
+        has_permission_set(actor.role, actor.permissions, "clients:view")
+        or has_permission_set(actor.role, actor.permissions, "financial:view")
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission="clients:view"),
+        )
     try:
         as_of_date = parse_as_of(as_of)
     except ValueError:

@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import io
 from app.models import SystemSettings
 from app.database import engine
-from sqlmodel import Session
+from sqlmodel import Session, select
 from datetime import datetime
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -13,7 +13,7 @@ from reportlab.platypus import BaseDocTemplate, PageTemplate, Frame, NextPageTem
 from app.services.pdf_theme import BLOCK_BG, BOX_WIDTH, GRID_WIDTH, HEAD_BG, INK, INK_SOFT, LINE, MUTED, ZEBRA
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-from app.models import Client, SystemSettings, Order, ClientPaymentRecord
+from app.models import Client, SystemSettings, Order, ClientPaymentRecord, OrderRefundRecord
 from app.services.quotation_pdf import register_fonts, FONT_FAMILY
 
 register_fonts()
@@ -51,6 +51,22 @@ def _clean(value) -> str:
     """把占位符（-/N/A/None）当空值，避免单据上打印无意义的短横线。"""
     text = str(value or "").strip()
     return "" if text in ("-", "N/A", "None") else text
+
+
+def _refund_debt_by_order(session: Session, orders: list[Order]) -> dict[int, float]:
+    """已退款冲减的欠款额（按订单汇总 reversed_debt_usd）。"""
+    order_ids = [o.id for o in orders if o.id is not None]
+    if not order_ids:
+        return {}
+    result: dict[int, float] = {}
+    for record in session.exec(
+        select(OrderRefundRecord).where(OrderRefundRecord.order_id.in_(order_ids))
+    ).all():
+        result[record.order_id] = result.get(record.order_id, 0.0) + float(
+            record.reversed_debt_usd or 0.0
+        )
+    return result
+
 
 I18N = {
     "en": {
@@ -107,9 +123,11 @@ def generate_client_statement(
     # 优先复用调用方的 session（避免同事务内开新连接读到不一致的数据）
     if db_session is not None:
         settings = db_session.get(SystemSettings, 1)
+        refund_debt = _refund_debt_by_order(db_session, orders)
     else:
         with Session(engine) as _s:
             settings = _s.get(SystemSettings, 1)
+            refund_debt = _refund_debt_by_order(_s, orders)
     
     company_name = settings.company_name if settings else ""
     company_rif = _clean(settings.rif) if settings else ""
@@ -130,10 +148,22 @@ def generate_client_statement(
     total_overdue = 0.0
     unpaid_orders = []
     for o in orders:
-        if o.payment_status != "PAID":
-            unpaid_orders.append(o)
-            if o.due_date and o.due_date.date() < today_ve:
-                total_overdue += (o.total_usd - o.paid_amount_usd)
+        # 与账龄/未付单接口同口径：整单退款单关闭，部分退款先冲欠款。
+        if (o.status or "").upper() in ("REFUNDED", "CANCELLED"):
+            continue
+        if (o.payment_status or "").upper() == "PAID":
+            continue
+        unpaid_amt = round(
+            float(o.total_usd or 0.0)
+            - float(o.paid_amount_usd or 0.0)
+            - float(refund_debt.get(o.id, 0.0)),
+            2,
+        )
+        if unpaid_amt <= 0.009:
+            continue
+        unpaid_orders.append((o, unpaid_amt))
+        if o.due_date and o.due_date.date() < today_ve:
+            total_overdue += unpaid_amt
                 
     company_info_content = [
         Paragraph(f"<b>{company_name}</b>", ParagraphStyle('CName', parent=box_style, fontSize=11, textColor=INK)),
@@ -195,8 +225,7 @@ def generate_client_statement(
     
     row_style = ParagraphStyle('RowStyle', parent=normal_style, fontSize=9, leading=12)
     
-    for o in unpaid_orders:
-        unpaid_amt = o.total_usd - o.paid_amount_usd
+    for o, unpaid_amt in unpaid_orders:
         due_date_str = o.due_date.strftime("%Y-%m-%d") if o.due_date else "-"
         created_str = o.created_at.strftime("%Y-%m-%d")
         dias_vencidos_str = "0"

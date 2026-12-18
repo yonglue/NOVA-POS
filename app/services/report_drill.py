@@ -43,11 +43,15 @@ def get_product_movements(
             item["total_amount"] = round(float(row.total_amount or 0), 2)
         payload_rows.append(item)
 
-    if include_costs:
-        total_in = sum(row["quantity"] for row in payload_rows if row["type"] in ("IN", "PURCHASE_RECEIVE"))
-        total_out = sum(-row["quantity"] for row in payload_rows if row["type"] not in ("IN", "PURCHASE_RECEIVE"))
-    else:
-        total_in = total_out = 0
+    # 数量汇总与成本权限无关；REFUND 是退货回库（入），不能当负流出。
+    # 按当前 type 语义：IN / PURCHASE_RECEIVE / REFUND 为入，其余（OUT 等）为出。
+    inbound_types = ("IN", "PURCHASE_RECEIVE", "REFUND")
+    total_in = sum(
+        row["quantity"] for row in payload_rows if row["type"] in inbound_types
+    )
+    total_out = sum(
+        row["quantity"] for row in payload_rows if row["type"] not in inbound_types
+    )
 
     return {
         "product": {

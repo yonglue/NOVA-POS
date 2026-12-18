@@ -782,6 +782,7 @@ def _update_part_impl(
     part.cross_references = cross_references
 
     expected_stock = payload.expected_stock
+    before_stock = old_stock
     if expected_stock is not None:
         # CAS 语义（审计批次2 G1）：表单加载时看到的库存必须与库内一致，
         # 否则说明保存期间发生了销售/收货/盘点，绝对覆盖会冲掉这些变动。
@@ -803,8 +804,17 @@ def _update_part_impl(
                     "Recargue el formulario e intente de nuevo."
                 ),
             )
+        # CAS 成功时库内原值就是 expected_stock，不能用请求开始时可能已过时的 old_stock。
+        before_stock = qty(expected_stock)
     else:
         # 兼容旧客户端：保持差值语义（expected_stock 未提供时）。
+        # 先锁行再读当前库存；delta 仍按用户页面看到的 old_stock 计算，
+        # 但流水必须记这次 UPDATE 的“实际前后差”（并发销售后 old_stock 已过时）。
+        before_stock = session.exec(
+            select(Product.stock)
+            .where(Product.id == part_id)
+            .with_for_update()
+        ).one()
         stock_delta = stock - old_stock
         stock_updated = session.exec(
             update(Product)
@@ -819,7 +829,7 @@ def _update_part_impl(
             raise HTTPException(status_code=400, detail=t("TX_STOCK_INSUFFICIENT"))
     session.refresh(part)
     updated_stock = part.stock
-    stock_change = updated_stock - old_stock
+    stock_change = updated_stock - before_stock
     if stock_change != 0:
         # 硬不变量 3：任何库存变动都必须留下 InventoryTransaction，
         # 否则 kardex 与库存脱钩（审计批次2 G1 的另一半）。

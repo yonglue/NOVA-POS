@@ -47,11 +47,11 @@ from app.services.refund_math import refund_breakdown
 from app.services.order_money import effective_collected_usd, order_collected_expr
 from app.services.shift_summary import compute_period_summary
 from app.services.receivables import overdue_summary
+from app.services.report_filters import LOW_STOCK_THRESHOLD
 
 router = APIRouter(tags=["看板与财务"])
 
 _COMPLETED = "COMPLETED"
-LOW_STOCK_THRESHOLD = 5
 
 
 def _range_for_date(target_date: str) -> tuple[datetime, datetime]:
@@ -244,6 +244,8 @@ def get_dashboard_stats(
     today_sales = sum(float(o.base_amount_usd or 0.0) for o in today_orders)
     today_order_count = len(today_orders)
     today_profit = 0.0
+    today_cost = 0.0
+    today_cost_missing = _missing_cost_count(session, today_start, today_end)
 
     # 今日净销售同样按“销售 − 退货（不含税）”口径；这里按退款发生日归属，
     # 与 cierre 的净额卡保持一致，避免手机报表把退货款算成收入。
@@ -266,9 +268,13 @@ def get_dashboard_stats(
         items = session.exec(select(OrderItem).where(OrderItem.order_id.in_(order_ids))).all()
         for item in items:
             # 折扣已经落在 subtotal_usd（折后净额）；不能再用 price×qty 重复计算。
-            today_profit += float(item.subtotal_usd) - (
-                float(item.cost_price_usd) * float(item.quantity)
-            )
+            item_cost = float(item.cost_price_usd or 0.0) * float(item.quantity or 0)
+            today_cost += item_cost
+            today_profit += float(item.subtotal_usd) - item_cost
+
+    today_cost_incomplete = today_cost_missing > 0 or (
+        today_sales > 0 and today_cost <= 0
+    )
 
     today_avg_ticket = today_sales / today_order_count if today_order_count > 0 else 0.0
 
@@ -277,7 +283,9 @@ def get_dashboard_stats(
         "todaySalesUSD": round(today_sales_gross, 2),
         "todayNetSalesUSD": round(today_sales, 2),
         "todayCollectedUSD": round(today_collected, 2),
-        "todayProfitUSD": round(today_profit, 2),
+        "todayProfitUSD": None if today_cost_incomplete else round(today_profit, 2),
+        "today_cost_incomplete": today_cost_incomplete,
+        "today_cost_missing_count": today_cost_missing,
         "todayOrderCount": today_order_count,
         "todayAvgTicketUSD": round(today_avg_ticket, 2),
         "totalAssetUSD": round(float(inventory_cost), 2),
@@ -390,12 +398,20 @@ def get_financial_analytics(
 
     expenses_usd = float(session.execute(
         select(func.coalesce(func.sum(Expense.amount), 0.0))
-        .where(Expense.currency == "USD", Expense.is_payroll_legacy == False)
+        .where(
+            Expense.currency == "USD",
+            Expense.is_payroll_legacy == False,  # noqa: E712
+            Expense.voided_at.is_(None),
+        )
     ).scalar_one())
     expenses_bs = float(session.execute(
         select(func.coalesce(
             func.sum(Expense.amount / func.nullif(Expense.exchange_rate, 0)), 0.0
-        )).where(Expense.currency != "USD", Expense.is_payroll_legacy == False)
+        )).where(
+            Expense.currency != "USD",
+            Expense.is_payroll_legacy == False,  # noqa: E712
+            Expense.voided_at.is_(None),
+        )
     ).scalar_one())
     expenses = expenses_usd + expenses_bs
     legacy_payroll = 0.0
@@ -418,13 +434,20 @@ def get_financial_analytics(
         .where(PayrollCost.status == "POSTED")
     ).scalar_one())
 
-    gross = base - cost
-    net = gross - expenses - payroll_cost - legacy_payroll
+    # 有销售而成本未录全时，和 compute_profit_summary 一样不产出利润数字。
+    # 无销售但有费用（base=0/cost=0）仍应显示 -费用，不能当作“缺成本”。
+    cost_incomplete = cost_missing_count > 0 or (base > 0 and cost <= 0)
+    gross = None if cost_incomplete else base - cost
+    net = (
+        None
+        if cost_incomplete
+        else gross - expenses - payroll_cost - legacy_payroll
+    )
     margin = (
         0.0
         if base <= 0
         else None
-        if cost_missing_count > 0 or cost <= 0
+        if cost_incomplete
         else markup_pct(base, cost)
     )
 
@@ -436,9 +459,10 @@ def get_financial_analytics(
         "total_igtf_usd": round(igtf, 2),
         "total_collected_usd": round(collected_total, 2),
         "total_cost_usd": round(cost, 2),
-        "gross_profit_usd": round(gross, 2),
+        "gross_profit_usd": round(gross, 2) if gross is not None else None,
         "profit_margin": round(margin, 2) if margin is not None else None,
         "cost_missing_count": cost_missing_count,
+        "cost_incomplete": cost_incomplete,
         "total_inventory_usd": round(inventory_cost, 2),
         "total_inventory_bs": round(inventory_cost * bcv, 2),
         "total_debt_usd": round(debt, 2),
@@ -446,7 +470,7 @@ def get_financial_analytics(
         "total_expenses_usd": round(expenses, 2),
         "total_payroll_cost_usd": round(payroll_cost + legacy_payroll, 2),
         "total_legacy_payroll_usd": round(legacy_payroll, 2),
-        "net_profit_usd": round(net, 2),
+        "net_profit_usd": round(net, 2) if net is not None else None,
         "order_count": int(order_count),
         "bcv_rate": bcv,
     }
@@ -468,6 +492,8 @@ def get_sales_overview(
     base, tax, igtf, total, count = _order_totals(session, start, end)
     hist_base, hist_tax, _, hist_total, hist_count = _order_totals(session)
     day_cost = _sales_cost(session, start, end)
+    day_cost_missing = _missing_cost_count(session, start, end)
+    day_cost_incomplete = day_cost_missing > 0 or (base > 0 and day_cost <= 0)
 
     pay_stmt = (
         select(Order.payment_method, func.coalesce(func.sum(Order.total_usd), 0.0))
@@ -490,7 +516,9 @@ def get_sales_overview(
             OrderItem.oem,
             func.min(OrderItem.name),
             func.coalesce(func.sum(OrderItem.quantity), 0),
-            func.coalesce(func.sum(OrderItem.subtotal_usd), 0.0),
+            func.coalesce(func.sum(
+                func.coalesce(func.nullif(OrderItem.base_subtotal_usd, 0), OrderItem.subtotal_usd)
+            ), 0.0),
         )
         .join(Order, Order.id == OrderItem.order_id)
         .where(Order.status == _COMPLETED)
@@ -530,7 +558,7 @@ def get_sales_overview(
             "name": order_item.name,
             "quantity": order_item.quantity,
             "unit_price": order_item.price_usd,
-            "total_amount": order_item.subtotal_usd,
+            "total_amount": order_item.base_subtotal_usd or order_item.subtotal_usd,
             "type": "OUT",
             "customer": order.client_name,
             "timestamp": (
@@ -546,7 +574,9 @@ def get_sales_overview(
         "daily_net_usd": round(base, 2),
         "daily_tax_usd": round(tax, 2),
         "daily_cost_usd": round(day_cost, 2),
-        "daily_gross_profit_usd": round(base - day_cost, 2),
+        "daily_gross_profit_usd": None if day_cost_incomplete else round(base - day_cost, 2),
+        "daily_cost_incomplete": day_cost_incomplete,
+        "daily_cost_missing_count": day_cost_missing,
         "daily_total_bs": round((base + tax) * bcv, 2),
         "history_total_usd": round(hist_base + hist_tax, 2),
         "history_net_usd": round(hist_base, 2),

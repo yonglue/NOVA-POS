@@ -612,8 +612,10 @@ def test_z_reports_are_summed_and_voided_excluded(session: Session):
     reports = collect_z_reports(
         session, period_start=date(2026, 9, 1), period_end=date(2026, 9, 30)
     )
-    assert [report.z_no for report in reports] == ["Z-A", "Z-B"]
-    assert sum((report.total_bs for report in reports), Decimal("0.00")) == Decimal("58.00")
+    # DIFF no se puede ocultar: queda en la lista para que reconcile_z bloquee
+    # el lock (antes se filtraba y el período podía cuadrar sin verlo).
+    assert [report.z_no for report in reports] == ["Z-A", "Z-B", "Z-D"]
+    assert sum((report.total_bs for report in reports), Decimal("0.00")) == Decimal("946.00")
 
 
 def test_empty_period_locks_with_flag(session: Session):

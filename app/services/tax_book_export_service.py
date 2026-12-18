@@ -22,6 +22,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlmodel import Session, select
 from app.services.money import amount_or_zero as _money, quantize_rate
+from app.services.tax_book_service import run_hash_matches
 
 from app.fiscal.models import FiscalDocument, TaxBookEntry, TaxBookRun, TaxProfile
 from app.models import PurchaseOrder
@@ -606,6 +607,11 @@ def export_tax_book(
         raise TaxBookExportError("FORMAT_NOT_SUPPORTED", f"Formato no soportado: {fmt}")
     if run.book not in {"SALES", "PURCHASES"}:
         raise TaxBookExportError("BOOK_NOT_EXPORTABLE", f"Libro no exportable: {run.book}")
+    if not run_hash_matches(session, run):
+        raise TaxBookExportError(
+            "RUN_HASH_MISMATCH",
+            "El libro bloqueado no coincide con su huella; reemita antes de exportar.",
+        )
     profile = session.get(TaxProfile, run.tax_profile_id)
     if profile is None:
         raise TaxBookExportError("TAX_PROFILE_MISSING", "No existe la identidad fiscal del run.")

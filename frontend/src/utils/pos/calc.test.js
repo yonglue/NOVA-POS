@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { balanceUsd, paidTotalBs, paidTotalUsd } from "./calc"
+import { balanceUsd, paidTotalBs, paidTotalUsd, settledIgtfUsd } from "./calc"
 
 describe("paidTotalUsd", () => {
   it("汇率未就绪时只认美元现金，不拿 1 冒充", () => {
@@ -41,5 +41,25 @@ describe("balanceUsd", () => {
 
   it("付多了返回负数，由调用方决定是否夹到 0", () => {
     expect(balanceUsd(10, 12)).toBe(-2)
+  })
+})
+
+
+describe("settledIgtfUsd", () => {
+  it("混合渠道+找零按扣找零后的净 USD 现金算 IGTF，和服务端同一点", () => {
+    // 100 货款 + 100 USD cash + 5000 Bs(cardPos) @100；找零后净 USD 现金 51.55
+    expect(settledIgtfUsd(100, { cashUsd: 100, cardPos: 5000 }, 100, 0.03)).toBe(1.55)
+  })
+
+  it("纯美元现金刚好覆盖货款+IGTF", () => {
+    expect(settledIgtfUsd(100, { cashUsd: 103 }, 100, 0.03)).toBe(3)
+  })
+
+  it("只收玻利瓦尔不收 IGTF", () => {
+    expect(settledIgtfUsd(100, { cashUsd: 0, cashBs: 10000 }, 100, 0.03)).toBe(0)
+  })
+
+  it("多付美元金额超过货款时 IGTF 上限仍是货款", () => {
+    expect(settledIgtfUsd(100, { cashUsd: 200 }, 100, 0.03)).toBe(3)
   })
 })

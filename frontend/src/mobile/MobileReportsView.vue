@@ -9,6 +9,10 @@
       />
     </section>
 
+    <div v-if="costIncomplete" data-testid="cost-incomplete-banner" class="mx-4 mt-3 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2 text-[11px] leading-relaxed text-warning">
+      {{ labels.costMissing.replace("{n}", String(summary.cost_missing_count || 0)) }}
+    </div>
+
     <div v-if="isLoading" class="space-y-3 px-4 py-4">
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
@@ -74,8 +78,8 @@
           v-if="canViewFinancial && hasPermission('data:profit_view')"
           :label="labels.netProfit"
         >
-          <span class="flex min-w-0 items-center gap-1.5" :title="formatMoney(summary.net_profit)">
-            <span class="truncate font-mono text-xl font-black leading-tight tabular-nums" :class="netProfitTone">{{ compactMoney(summary.net_profit) }}</span>
+          <span class="flex min-w-0 items-center gap-1.5" :title="summary.net_profit == null ? 'N/D' : formatMoney(summary.net_profit)">
+            <span class="truncate font-mono text-xl font-black leading-tight tabular-nums" :class="netProfitTone">{{ summary.net_profit == null ? 'N/D' : compactMoney(summary.net_profit) }}</span>
             <span
               v-if="hasPermission('data:cost_view')"
               :title="labels.margin"
@@ -141,7 +145,7 @@ const labels = localizeReactive({
   noSales: "No hay ventas en este período",
   viewAll: "Ver todos",
   viewLess: "Ver menos",
-  costMissing: "Hay {n} líneas sin costo registrado; la utilidad puede estar sobreestimada.",
+  costMissing: "Hay {n} línea(s) sin costo registrado; la ganancia se muestra N/D hasta registrar el costo.",
   loadFailed: "No se pudo cargar el resumen.",
   today: "Hoy",
   sevenDays: "7 días",
@@ -178,7 +182,14 @@ const billingRate = computed(() => Number(rates.value.billing) || Number(summary
 const referenceRate = computed(() => Number(rates.value.reference) || billingRate.value);
 const compactMoney = (value) => formatCompactMoney(value);
 const netProfitTone = computed(() =>
-  Number(summary.value.net_profit) < 0 ? "text-danger" : "text-success",
+  summary.value.net_profit == null
+    ? "text-muted"
+    : Number(summary.value.net_profit) < 0
+      ? "text-danger"
+      : "text-success",
+);
+const costIncomplete = computed(
+  () => summary.value.cost_incomplete === true || Number(summary.value.cost_missing_count || 0) > 0,
 );
 const presetRange = (key) => {
   const today = veDateKey();
@@ -201,7 +212,9 @@ const loadFallback = async () => {
   const raw = await res.json();
   summary.value = {
     revenue_net: raw.todayNetSalesUSD ?? raw.todaySalesUSD ?? raw.today_sales_usd ?? 0,
-    gross_profit: raw.todayProfitUSD ?? raw.today_profit_usd ?? 0,
+    gross_profit: raw.todayProfitUSD ?? raw.today_profit_usd ?? null,
+    cost_incomplete: Boolean(raw.today_cost_incomplete),
+    cost_missing_count: Number(raw.today_cost_missing_count || 0),
     orders: raw.todayOrderCount ?? raw.today_order_count ?? 0,
     avg_ticket: raw.todayAvgTicketUSD ?? raw.today_avg_ticket_usd ?? 0,
     low_stock: raw.lowStockCount ?? raw.low_stock_count ?? 0,

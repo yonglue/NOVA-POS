@@ -207,6 +207,13 @@ def collect_financial_report(
         })
 
     profit = compute_profit_summary(session, start, end)
+    cost_incomplete = bool(profit.get("cost_incomplete"))
+    if cost_incomplete:
+        # compute_profit_summary 已经在缺成本时把汇总利润置 N/D，明细行也一起置空，
+        # 不能继续用 revenue - 0 显示“利润=营收”。
+        for row in rows:
+            row["profit_usd"] = None
+            row["profit_ves"] = None
 
     total_debt = float(session.exec(
         select(func.coalesce(func.sum(Client.debt), 0.0))
@@ -225,6 +232,8 @@ def collect_financial_report(
         "total_legacy_payroll_usd": profit["legacy_payroll"],
         "total_debt_usd": round(total_debt, 2),
         "net_profit_usd": profit["net_profit"],
+        "cost_incomplete": cost_incomplete,
+        "cost_missing_count": profit["cost_missing_count"],
         "order_count": len(rows),
         "rows": rows,
     }
@@ -267,7 +276,8 @@ def _csv_bytes(report: dict) -> bytes:
         lines.append(_csv_row(
             row["order_no"], row["date"], row["payment"], f"{row['revenue_usd']:.2f}",
             f"{row['revenue_ves']:.2f}", f"{row['cost_usd']:.2f}",
-            f"{row['profit_usd']:.2f}", f"{row['profit_ves']:.2f}",
+            f"{row['profit_usd']:.2f}" if row["profit_usd"] is not None else "N/D",
+            f"{row['profit_ves']:.2f}" if row["profit_ves"] is not None else "N/D",
         ))
     if not report["rows"]:
         lines.append(labels["empty"])
@@ -428,7 +438,9 @@ def _pdf_bytes(report: dict) -> bytes:
         cells = []
         for idx, (key, _) in enumerate(keys):
             value = row.get(key, "")
-            if idx >= 3:
+            if idx >= 3 and value is None:
+                value = "N/D"
+            elif idx >= 3:
                 try:
                     value = f"{float(value):,.2f}"
                 except (TypeError, ValueError):

@@ -483,7 +483,11 @@ def _find_existing(
 
 def _apply_metadata(record: TaxWithholdingRecord, payload: Mapping[str, Any]) -> list[str]:
     warnings: list[str] = []
-    if record.status != payload["status"]:
+    # VOID es terminal: un reintento idempotente del payload original (mismo
+    # core, status RECEIVED) no puede "resucitar" un comprobante anulado.
+    if record.status == STATUS_VOID and payload["status"] != STATUS_VOID:
+        warnings.append("WITHHOLDING_VOID_IMMUTABLE")
+    elif record.status != payload["status"]:
         record.status = payload["status"]
     if payload["attachment_path"] and not record.attachment_path:
         record.attachment_path = payload["attachment_path"]

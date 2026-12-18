@@ -10,6 +10,7 @@ import json
 import logging
 import re
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -25,7 +26,7 @@ from app.fiscal.constants import (
     DOCUMENT_KIND_FISCAL,
 )
 from app.i18n import t
-from app.models import Client, Order, OrderItem, _VENEZUELA_TZ
+from app.models import CashRegisterSession, Client, Order, OrderItem, _VENEZUELA_TZ
 from app.schemas import POSOrderCreatePayload
 from app.services.audit import log_action
 from app.services.idempotency import payload_fingerprint
@@ -41,6 +42,71 @@ import app.services.shifts as shifts
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["POS 收银"])
+
+
+def _order_success_response(
+    session: Session,
+    order: Order,
+    *,
+    idempotent: bool = False,
+) -> dict:
+    """POS 下单成功响应统一装配：首次响应与幂等回放必须同构。
+
+    回放以前只返回 16 个字段，缺 gross/discount/client_debt_after/
+    payment_terms/shift 等，前端用 `|| 0` 兜底会把挂账余额显示成 0。
+    """
+    client_debt_after = None
+    if order.client_id is not None:
+        client_debt_after = session.exec(
+            select(Client.debt).where(Client.id == order.client_id)
+        ).first()
+    shift = (
+        session.get(CashRegisterSession, order.shift_id)
+        if order.shift_id
+        else None
+    )
+    tendered_usd = Decimal(str(order.paid_amount_usd or 0)) + Decimal(
+        str(order.change_usd or 0)
+    )
+    response = {
+        "status": "success",
+        "order_no": order.order_no,
+        "order_id": order.id,
+        "total_usd": order.total_usd,
+        "total_bs": order.total_bs,
+        "bcv_rate": order.bcv_rate,
+        "gross_amount_usd": order.gross_amount_usd,
+        "discount_amount_usd": order.discount_amount_usd,
+        "client_discount_percent": order.client_discount_percent,
+        "has_manual_price": bool(order.has_manual_price),
+        "manual_price_approved_by": order.manual_price_approved_by,
+        "manual_price_reason": order.manual_price_reason,
+        "base_amount_usd": order.base_amount_usd,
+        "tax_amount_usd": order.tax_amount_usd,
+        "igtf_amount_usd": order.igtf_amount_usd,
+        "paid_amount_usd": order.paid_amount_usd,
+        "tendered_usd": float(tendered_usd),
+        "change_usd": order.change_usd,
+        "payment_status": order.payment_status,
+        "sale_mode": order.sale_mode,
+        "document_kind": order.document_kind,
+        "billing_status": order.billing_status,
+        "due_date": order.due_date.strftime("%Y-%m-%d") if order.due_date else None,
+        "payment_terms": int(order.payment_terms_days or 0),
+        "client_debt_after": float(client_debt_after or 0),
+        "delivery_date": (
+            order.delivery_date.isoformat() if order.delivery_date else None
+        ),
+        "delivery_address": order.delivery_address,
+        "client_ref": order.client_ref,
+        "client_rif": order.client_rif,
+        "shift_id": order.shift_id,
+        "shift_opened_automatically": bool(shift.opened_automatically) if shift else False,
+        "shift_opening_float_pending": bool(shift.opening_float_pending) if shift else False,
+    }
+    if idempotent:
+        response["idempotent"] = True
+    return response
 
 
 def _idempotent_response(
@@ -64,25 +130,7 @@ def _idempotent_response(
                 "message": "请求号已被使用，且购物车/金额与首次提交不同",
             },
         )
-    return {
-        "status": "success",
-        "order_no": existing.order_no,
-        "order_id": existing.id,
-        "idempotent": True,
-        "total_usd": existing.total_usd,
-        "total_bs": existing.total_bs,
-        "bcv_rate": existing.bcv_rate,
-        "base_amount_usd": existing.base_amount_usd,
-        "tax_amount_usd": existing.tax_amount_usd,
-        "igtf_amount_usd": existing.igtf_amount_usd,
-        "paid_amount_usd": existing.paid_amount_usd,
-        "change_usd": existing.change_usd,
-        "payment_status": existing.payment_status,
-        "sale_mode": existing.sale_mode,
-        "document_kind": existing.document_kind,
-        "billing_status": existing.billing_status,
-        "due_date": existing.due_date.strftime("%Y-%m-%d") if existing.due_date else None,
-    }
+    return _order_success_response(session, existing, idempotent=True)
 
 
 @router.post("/api/pos/orders")
@@ -216,6 +264,13 @@ def create_pos_order(
         auto_opening = False
         # 关账会先把班次置 CLOSING；这里复检一次，别把单挂到已关的班次上。
         shift = shifts.current_shift_for_sale(session, actor.username)
+        # release_stale_closing 可能在此刻刚把上一营业日的 CLOSING 退回 OPEN；
+        # 释放前读到的 open_shift 是 None，旧日禁售校验必须对复检后的班次再做一次。
+        if (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+            raise HTTPException(
+                status_code=409,
+                detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
+            )
         order_no = make_order_no(
             session,
             sale_mode,
@@ -380,47 +435,7 @@ def create_pos_order(
 
         session.commit()
 
-        # 赊账信息：到期日、账期与挂账后的客户累计欠款（小票/前端要显示）
-        client_debt_after = None
-        if client is not None:
-            client_debt_after = session.exec(
-                select(Client.debt).where(Client.id == client.id)
-            ).one()
-
-        return {
-            "status": "success",
-            "order_no": order_no,
-            "order_id": order_id,
-            "total_usd": float(total_usd),
-            "total_bs": float(total_bs),
-            "bcv_rate": float(d_bcv_rate),
-            "gross_amount_usd": float(total_gross),
-            "discount_amount_usd": float(total_discount),
-            "client_discount_percent": float(discount_percent),
-            "has_manual_price": bool(manual_price_overrides),
-            "manual_price_approved_by": manual_price_approver,
-            "manual_price_reason": manual_price_reason,
-            "base_amount_usd": float(total_base),
-            "tax_amount_usd": float(total_tax),
-            "igtf_amount_usd": float(igtf_amount),
-            "paid_amount_usd": float(collected_usd),
-            "tendered_usd": float(tendered_usd),
-            "change_usd": float(change_usd),
-            "payment_status": payment_status,
-            "sale_mode": sale_mode,
-            "document_kind": document_kind,
-            "billing_status": billing_status,
-            "due_date": due_date.strftime("%Y-%m-%d") if due_date else None,
-            "payment_terms": int(terms_days) if terms_days else 0,
-            "client_debt_after": float(client_debt_after or 0),
-            "delivery_date": delivery_day.isoformat() if delivery_day else None,
-            "delivery_address": (payload.delivery_address or "").strip() or None,
-            "client_ref": (payload.client_ref or "").strip() or None,
-            "client_rif": client_rif or None,
-            "shift_id": shift.id,
-            "shift_opened_automatically": bool(shift.opened_automatically),
-            "shift_opening_float_pending": bool(shift.opening_float_pending),
-        }
+        return _order_success_response(session, new_order)
 
     except IntegrityError:
         session.rollback()

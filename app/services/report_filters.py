@@ -19,6 +19,9 @@ from app.models import (
     Supplier,
 )
 
+# 与 report_center.summary / dashboard 的低库存口径一致：有库存且 <= max(min_stock, 5)。
+LOW_STOCK_THRESHOLD = 5
+
 
 def _label(es: str, zh: str, en: str) -> dict[str, str]:
     return {"es": es, "zh": zh, "en": en}
@@ -386,7 +389,7 @@ def apply_row_filters(
             if stock_status == "out":
                 return stock <= 0
             if stock_status == "low":
-                return stock <= minimum
+                return stock > 0 and stock <= max(minimum, LOW_STOCK_THRESHOLD)
             if stock_status == "inactive":
                 return not bool(row.get("is_active"))
             return True

@@ -123,7 +123,7 @@
         </div>
       </div>
       <div
-        v-if="Number(summary.cost_missing_count || 0) > 0"
+        v-if="summary.cost_incomplete === true || Number(summary.cost_missing_count || 0) > 0"
         class="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 px-4 py-2.5 text-[11px] leading-relaxed text-warning"
       >
         <Info :size="13" class="mt-0.5 shrink-0" />
@@ -431,8 +431,8 @@ const TEXT = {
     retry: "Reintentar",
     noData: "Sin registros para este filtro.",
     noTopProducts: "Sin ventas en el período seleccionado.",
-    costIncomplete: "Costo incompleto: {n} línea(s) sin costo; el margen s/ costo no se calcula.",
-    marginMissing: "Este reporte contiene filas sin costo; el margen s/ costo no se calcula.",
+    costIncomplete: "Costo no ingresado: {n} línea(s) sin costo; la ganancia se muestra N/D hasta registrar el costo.",
+    marginMissing: "Este reporte contiene filas sin costo: costo no ingresado; la ganancia se muestra N/D.",
     topProducts: "Top 5 productos por ventas",
     topProductsHint: "Ordenado por monto vendido",
     updatedAt: "Actualizado",
@@ -512,8 +512,8 @@ const TEXT = {
     retry: "重试",
     noData: "当前筛选条件下没有记录。",
     noTopProducts: "所选期间没有销售数据。",
-    costIncomplete: "成本不完整：{n} 行未录入成本，成本加成率不计算。",
-    marginMissing: "本报表包含未录成本的行，成本加成率不计算。",
+    costIncomplete: "成本未录入：{n} 行没有成本，利润暂显示 N/D；补录采购发票或成本后会自动重算。",
+    marginMissing: "本报表有未录入成本的行：成本未录入，利润暂显示 N/D。",
     topProducts: "销量前 5 商品",
     topProductsHint: "按销售金额排序",
     updatedAt: "更新时间",
@@ -593,8 +593,8 @@ const TEXT = {
     retry: "Retry",
     noData: "No records for this filter.",
     noTopProducts: "No sales in the selected period.",
-    costIncomplete: "Incomplete cost: {n} line(s) without cost; markup is not calculated.",
-    marginMissing: "This report contains rows without cost; markup is not calculated.",
+    costIncomplete: "Cost not entered: {n} line(s) have no cost; profit is shown as N/D until cost is recorded.",
+    marginMissing: "This report has rows without cost: cost not entered; profit is shown as N/D.",
     topProducts: "Top 5 Products by Sales",
     topProductsHint: "Sorted by sold amount",
     updatedAt: "Updated",

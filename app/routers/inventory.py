@@ -314,6 +314,12 @@ def audit_inventory(
             detail=f"Producto no encontrado: {sorted(missing_ids)[0]}",
         )
 
+    # 等锁期间同 request_id 的首个盘点可能已提交：锁后先回放，避免再判
+    # expected_stock 冲突时把幂等重试误报成 409。
+    replayed = _replay_or_conflict(session, idem_key, "audit", payload)
+    if replayed is not None:
+        return replayed
+
     # 盘点值不能直接盖掉盘点期间发生的 POS/采购/入库变更。
     # expected_stock 是用户开始盘点时看到的系统库存；与锁内读到的当前库存不一致即拒绝整批。
     conflicts = []
@@ -456,7 +462,10 @@ def mobile_stock_in(
     try:
         part_ids = {item.part_id for item in payload.items if item.quantity > 0}
         parts = session.exec(
-            select(Product).where(Product.id.in_(part_ids)).with_for_update()
+            select(Product)
+            .where(Product.id.in_(part_ids))
+            .order_by(Product.id)
+            .with_for_update()
         ).all()
         parts_by_id = {part.id: part for part in parts}
         missing_ids = part_ids - set(parts_by_id)
@@ -510,6 +519,7 @@ def mobile_stock_in(
                 total_amount=total_amount,
                 customer_or_supplier=f"Ingreso rápido móvil|{batch_no}|{operator}",
                 operator=operator,
+                batch_no=batch_no,
                 timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             session.add(tx)

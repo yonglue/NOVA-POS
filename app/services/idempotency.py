@@ -91,6 +91,22 @@ def _remember(
     )
 
 
+def _is_operation_request_key_conflict(exc: IntegrityError) -> bool:
+    """只有 operation_requests 主键（同 key）冲突才是幂等并发竞态。
+
+    调用方在同一个 commit 里还会写入业务数据；若它们的其它 UNIQUE/FK/CHECK
+    约束失败，必须原样把 IntegrityError 抛出，不能伪装成可重试的幂等冲突。
+    """
+    orig = getattr(exc, "orig", None) or exc
+    diag = getattr(orig, "diag", None)
+    if getattr(diag, "constraint_name", None) == "operation_requests_pkey":
+        return True
+    message = str(orig).lower()
+    # SQLite 的报错没有 constraint_name，形如 UNIQUE constraint failed:
+    # operation_requests.key；PostgreSQL 报错文本也含约束名。
+    return "operation_requests_pkey" in message or "operation_requests.key" in message
+
+
 def commit_idempotent(
     session: Session,
     key: Optional[str],
@@ -109,8 +125,12 @@ def commit_idempotent(
     try:
         session.commit()
         return result, False
-    except IntegrityError:
+    except IntegrityError as exc:
+        is_key_conflict = _is_operation_request_key_conflict(exc)
         session.rollback()
+        if not is_key_conflict:
+            # 业务约束冲突：原样重抛，让调用方按自身语义处理。
+            raise
         replayed = replay_or_conflict(session, key, operation, payload)
         if replayed is not None:
             return replayed, True

@@ -20,7 +20,7 @@ def test_pdf_detail_columns_match_shared_schema():
             key = column["key"]
             source = by_key.get(key)
             assert source is not None, f"{section}.{key} 不在 report_center.COLUMNS"
-            expected_money = source["kind"] == "money" and key != "bcv_rate"
+            expected_money = source["kind"] == "money" and key not in ("bcv_rate", "bcv_rate_audit")
             assert bool(column.get("money")) is expected_money, f"{section}.{key} 金额口径不一致"
             assert {"es", "zh", "en"} <= set(column), f"{section}.{key} 缺少语言标签"
             assert column["w"] > 0

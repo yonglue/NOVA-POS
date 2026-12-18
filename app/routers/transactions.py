@@ -9,14 +9,16 @@ from app.i18n import t
 from pydantic import BaseModel, Field
 import re
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, can_view_cost # 🌟 引入细粒度权限
-from app.models import Product, InventoryTransaction
+from app.models import Product, InventoryTransaction, OperationRequest
 from app.schemas import PositiveQuantity
 from app.services.audit import log_action
 from app.services.inventory_kind import classify_inventory_kind
+from app.services.inventory_time import parse_ve_date, ve_day_start_utc, ve_day_end_utc
 from app.services.stock import StockLine, apply_stock_lines
 from app.services.idempotency import (
     commit_idempotent,
@@ -111,15 +113,24 @@ def get_transactions(
             clean_cust.like(search)
         )
 
-    # 3) 日期范围过滤
+    # 3) 日期范围过滤：落库 timestamp 是 UTC naive，按 Caracas 营业日切日
+    start_day = end_day = None
     if start_date:
         try:
-            start_dt = datetime.strptime(start_date, "%Y-%m-%d")
-            base = base.where(InventoryTransaction.timestamp >= start_dt)
+            start_day = parse_ve_date(start_date, "start_date")
         except ValueError:
-            pass
+            raise HTTPException(status_code=400, detail="start_date must be YYYY-MM-DD")
     if end_date:
-        base = base.where(InventoryTransaction.timestamp <= f"{end_date} 23:59:59")
+        try:
+            end_day = parse_ve_date(end_date, "end_date")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="end_date must be YYYY-MM-DD")
+    if start_day and end_day and start_day > end_day:
+        raise HTTPException(status_code=400, detail="start_date must be <= end_date")
+    if start_day:
+        base = base.where(InventoryTransaction.timestamp >= ve_day_start_utc(start_day))
+    if end_day:
+        base = base.where(InventoryTransaction.timestamp < ve_day_end_utc(end_day))
 
     # 4) 金额区间过滤
     if min_amount is not None:
@@ -231,15 +242,46 @@ def create_transaction(
 
 
 # 🌟 加锁：必须拥有管理库存的权限（流水删除是非常敏感的操作）
+def _transaction_reversal_exists(session: Session, tx_id: int) -> bool:
+    """是否已经为这条流水写过反向行。不允许对同一原流水重复撤销。"""
+    return session.exec(
+        select(InventoryTransaction.id).where(
+            InventoryTransaction.customer_or_supplier == f"REVERSAL de transacción #{tx_id}",
+            InventoryTransaction.reason == f"Anulación de transacción #{tx_id}",
+        )
+    ).first() is not None
+
+
 @router.delete("/api/transactions/{tx_id}")
 def delete_transaction(
     tx_id: int,
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
     session: Session = Depends(get_session),
+    x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
 ):
-    tx = session.get(InventoryTransaction, tx_id)
+    idem_key = operation_key("transaction_reversal", x_request_id)
+    idem_payload = {"tx_id": tx_id}
+    replayed = replay_or_conflict(
+        session, idem_key, "transaction_reversal", idem_payload
+    )
+    if replayed is not None:
+        return replayed
+
+    # 锁原流水：同一 tx 的并发撤销必须串行，不能都读到“尚无反向行”。
+    tx = session.exec(
+        select(InventoryTransaction)
+        .where(InventoryTransaction.id == tx_id)
+        .with_for_update()
+    ).first()
     if not tx:
         raise HTTPException(status_code=404, detail=t("TX_NOT_FOUND"))
+
+    # 等锁期间首个请求可能已经提交：锁后复检，同 request_id 回放，不重复记账。
+    replayed = replay_or_conflict(
+        session, idem_key, "transaction_reversal", idem_payload
+    )
+    if replayed is not None:
+        return replayed
 
     if tx.type not in ("IN", "OUT"):
         raise HTTPException(
@@ -273,17 +315,70 @@ def delete_transaction(
             detail=t("TX_DELETE_ONLY_MANUAL"),
         )
 
+    if _transaction_reversal_exists(session, tx.id):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TX_ALREADY_REVERSED",
+                "message": f"El movimiento #{tx.id} ya fue revertido",
+            },
+        )
+
+    # 数据库级单次标记：即使 SQLite 忽略 FOR UPDATE，唯一键竞争也只允许
+    # 一个撤销事务成功；失败方回滚后按同 request_id 回放或返回 409。
+    try:
+        session.add(
+            OperationRequest(
+                key=f"inventory_reversal_guard:{tx.id}",
+                operation="transaction_reversal_guard",
+                payload_hash=str(tx.id),
+                result_json="{}",
+            )
+        )
+        session.flush()
+    except IntegrityError:
+        session.rollback()
+        replayed = replay_or_conflict(
+            session, idem_key, "transaction_reversal", idem_payload
+        )
+        if replayed is not None:
+            return replayed
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TX_ALREADY_REVERSED",
+                "message": f"El movimiento #{tx.id} ya fue revertido",
+            },
+        )
+
     # 审计批次4.12 #15：先锁行再读 stock，反冲流水的 balance_after
     # 才不会被并发销售/收货夹在读取与更新之间造成结余漂移。
-    matches = session.exec(
-        select(Product).where(Product.oem == tx.part_oem).with_for_update()
-    ).all()
-    if len(matches) > 1:
-        raise HTTPException(
-            status_code=400,
-            detail=t("TX_ROLLBACK_AMBIGUOUS", oem=tx.part_oem),
-        )
-    part = matches[0] if matches else None
+    # 优先用不可变的 part_id；商品改过 OEM 也不能按旧快照 part_oem 找错商品。
+    if tx.part_id is not None:
+        part = session.exec(
+            select(Product).where(Product.id == tx.part_id).with_for_update()
+        ).first()
+        if part is None:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "TX_PART_NOT_FOUND", "message": t("TX_PART_CHANGED")},
+            )
+    else:
+        # 兼容 part_id 为空的历史流水：只有这种情况才按 OEM 回退。
+        matches = session.exec(
+            select(Product).where(Product.oem == tx.part_oem).with_for_update()
+        ).all()
+        if len(matches) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=t("TX_ROLLBACK_AMBIGUOUS", oem=tx.part_oem),
+            )
+        if not matches:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "TX_PART_NOT_FOUND", "message": t("TX_PART_CHANGED")},
+            )
+        part = matches[0]
     old_stock = new_stock = None
 
     if part:
@@ -319,22 +414,22 @@ def delete_transaction(
 
         # 审计批次2 G4：不再物理删除流水（kardex 出现空洞、审计链断裂），
         # 而是保留原行并写一条等额反向流水，账本连续且可追责。
-        session.add(
-            InventoryTransaction(
-                part_id=part.id,
-                part_oem=tx.part_oem,
-                part_name=tx.part_name,
-                type="OUT" if tx.type == "IN" else "IN",
-                quantity=tx.quantity,
-                balance_after=new_stock,
-                unit_price=tx.unit_price,
-                total_amount=tx.total_amount,
-                customer_or_supplier=f"REVERSAL de transacción #{tx.id}",
-                operator=actor.username,
-                reason=f"Anulación de transacción #{tx.id}",
-                timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
-            )
+        reversal = InventoryTransaction(
+            part_id=part.id,
+            part_oem=tx.part_oem,
+            part_name=tx.part_name,
+            type="OUT" if tx.type == "IN" else "IN",
+            quantity=tx.quantity,
+            balance_after=new_stock,
+            unit_price=tx.unit_price,
+            total_amount=tx.total_amount,
+            customer_or_supplier=f"REVERSAL de transacción #{tx.id}",
+            operator=actor.username,
+            reason=f"Anulación de transacción #{tx.id}",
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
+        session.add(reversal)
+        session.flush()
         log_action(
             session=session,
             username=actor.username,
@@ -346,5 +441,14 @@ def delete_transaction(
                 f"(transacción #{tx.id} anulada con contrapartida)"
             ),
         )
-    session.commit()
-    return {"status": "success", "message": "Transaction reversed and stock rolled back."}
+    result = {
+        "status": "success",
+        "message": "Transaction reversed and stock rolled back.",
+        "reversal_id": reversal.id if part else None,
+    }
+    result, replayed = commit_idempotent(
+        session, idem_key, "transaction_reversal", idem_payload, result
+    )
+    if replayed:
+        return result
+    return result
