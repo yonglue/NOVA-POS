@@ -3510,8 +3510,6 @@ Object.assign(PHRASEBOOK, {
   "Cargar más": { zh: "加载更多", en: "Load more" },
   "Mes completo": { zh: "整月", en: "Full month" },
   "Mes": { zh: "本月", en: "Month" },
-  "Tasa aplicada": { zh: "开单汇率", en: "Billing rate" },
-  "BCV ref.": { zh: "BCV 参考", en: "BCV ref." },
   "Se usa para facturar hoy.": { zh: "今日开单使用", en: "Used for billing today." },
   "Solo referencia; entra en vigor mañana.": { zh: "仅作参考，明天生效", en: "Reference only; takes effect tomorrow." },
   "Del 1 del mes al último día": { zh: "从本月 1 日到月末", en: "From the 1st to the last day of the month" },

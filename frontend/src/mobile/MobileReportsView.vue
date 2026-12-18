@@ -39,11 +39,11 @@
               <p class="min-w-0 truncate text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.netSales }}</p>
               <div v-if="canViewFinancial && billingRate" class="flex shrink-0 flex-col items-end gap-1">
                 <div :title="labels.appliedRateHint" class="inline-flex items-center rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[9px] font-semibold text-white/70 backdrop-blur">
-                  {{ labels.appliedRate }}
+                  {{ billingRateDate }}
                   <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(billingRate) }}</span>
                 </div>
                 <div v-if="referenceRate" :title="labels.referenceRateHint" class="inline-flex items-center rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[9px] font-semibold text-white/70 backdrop-blur">
-                  {{ labels.bcvReference }}
+                  {{ referenceRateDate }}
                   <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(referenceRate) }}</span>
                 </div>
               </div>
@@ -220,9 +220,7 @@ const labels = localizeReactive({
   sevenDays: "7 días",
   month: "Mes",
   previousMonth: "Mes anterior",
-  appliedRate: "Tasa aplicada",
   appliedRateHint: "Se usa para facturar hoy.",
-  bcvReference: "BCV ref.",
   referenceRateHint: "Solo referencia; entra en vigor mañana.",
 });
 
@@ -235,7 +233,7 @@ const isLoading = ref(true);
 const loadError = ref("");
 const summary = ref({});
 const topProducts = ref([]);
-const rates = ref({ billing: 0, reference: 0 });
+const rates = ref({ billing: 0, reference: 0, lockDate: "" });
 const activePreset = ref("today");
 const startDate = ref("");
 const endDate = ref("");
@@ -258,6 +256,12 @@ const formatRangeDate = (iso) => {
   }
 };
 
+const formatRateDate = (iso) => {
+  const [, month, day] = String(iso || "").split("-");
+  return month && day ? `${day}/${month}` : iso;
+};
+const billingRateDate = computed(() => formatRateDate(rates.value.lockDate || veDateKey()));
+const referenceRateDate = computed(() => formatRateDate(veAddDays(rates.value.lockDate || veDateKey(), 1)));
 const billingRate = computed(() => Number(rates.value.billing) || Number(summary.value.bcv_rate) || 0);
 const referenceRate = computed(() => Number(rates.value.reference) || billingRate.value);
 const compactMoney = (value) => formatCompactMoney(value);
@@ -369,6 +373,7 @@ const loadRates = async () => {
     rates.value = {
       billing: Number(data.rate) || 0,
       reference: Number(data.reference_rate) || 0,
+      lockDate: data.lock_date || "",
     };
   } catch {
     // 汇率参考不影响报表加载；失败时沿用已有值
