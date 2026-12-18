@@ -30,21 +30,25 @@
 
 ## 1. 门店端
 
-1. 复制 `sync.env.example.ps1` 为 `sync.env.ps1`，填数据库、服务器、SSH key。
+> **重要（升级保留）**：`NovaPOS` 升级安装器会删除整个 `C:\NovaPOS\deploy` 目录。
+> 云端同步脚本、`sync.env.ps1` 和 SSH key 必须放在安装器不会清理的独立目录
+> `C:\NovaPOS-CloudSync\`，并把任务计划指向该目录；否则每次覆盖升级都会同步中断。
+
+1. 把 `sync_push.ps1`、`mobile_sync.ps1` 复制到 `C:\NovaPOS-CloudSync\`，再把 `sync.env.example.ps1` 复制为该目录下的 `sync.env.ps1`，填数据库、服务器、SSH key。
 2. 生成专用密钥（不要用个人 key）：
 
    ```powershell
-   ssh-keygen -t ed25519 -f C:\NovaPOS\sync_id_ed25519 -N ""
+   ssh-keygen -t ed25519 -f C:\NovaPOS-CloudSync\sync_id_ed25519 -N ""
    ```
 
    公钥交给服务器 `tos-sync` 用户。
 3. 手工跑一次：
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File C:\NovaPOS\deploy\cloud\sync_push.ps1
+   powershell -ExecutionPolicy Bypass -File C:\NovaPOS-CloudSync\sync_push.ps1
    ```
 
-4. 成功后在任务计划里建每 5 分钟任务，运行账号要有 PostgreSQL 客户端和密钥读权限。
+4. 成功后在任务计划里建每 5 分钟任务（动作指向 `C:\NovaPOS-CloudSync\sync_push.ps1`），运行账号要有 PostgreSQL 客户端和密钥读权限。
 5. 商品图片：装 rclone，配置 SFTP remote 指向 `/srv/tos-sync/uploads`，把
    `$RcloneRemote` 填成 `nova-sync:/srv/tos-sync/uploads`。不装则只同步数据库。
 6. 手机回款：在 `sync.env.ps1` 填 `$CloudBaseUrl`、`$LocalBaseUrl`、
@@ -52,7 +56,7 @@
    每次上传后会顺手跑 `mobile_sync.ps1`；也可以单独建每分钟任务：
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File C:\NovaPOS\deploy\cloud\mobile_sync.ps1
+   powershell -ExecutionPolicy Bypass -File C:\NovaPOS-CloudSync\mobile_sync.ps1
    ```
 
 ## 2. 服务器基础环境

@@ -150,25 +150,28 @@
 
 ## 3. 门店 Windows 端配置与首次同步
 
+> **注意**：升级安装器会删除 `C:\NovaPOS\deploy` 整个目录。门店同步文件统一放
+> `C:\NovaPOS-CloudSync\`（复制 `sync_push.ps1`、`mobile_sync.ps1` 进去），避免升级后同步中断。
+
 - [ ] 在门店主机生成专用密钥（不要用个人 key）：
 
   ```powershell
-  ssh-keygen -t ed25519 -f C:\NovaPOS\sync_id_ed25519 -N ""
+  ssh-keygen -t ed25519 -f C:\NovaPOS-CloudSync\sync_id_ed25519 -N ""
   ```
 
   把 `sync_id_ed25519.pub` 内容交给服务器 `tos-sync` 用户。
 
-- [ ] 复制 `deploy/cloud/sync.env.example.ps1` 为 `C:\NovaPOS\deploy\cloud\sync.env.ps1`（或脚本同目录），填写：
+- [ ] 复制 `deploy/cloud/sync.env.example.ps1` 为 `C:\NovaPOS-CloudSync\sync.env.ps1`，填写：
   - `$PgDump` / `$Psql` 指向 PostgreSQL 16 的 `bin`
   - `$DbHost/$DbPort/$DbName/$DbUser/$DbPassword`（`tos_erp` 实际连接）
-  - `$RemoteHost=<server-ip>`、`$RemoteUser=tos-sync`、`$RemoteDir=/srv/tos-sync/incoming`、`$SshKey=C:\NovaPOS\sync_id_ed25519`
+  - `$RemoteHost=<server-ip>`、`$RemoteUser=tos-sync`、`$RemoteDir=/srv/tos-sync/incoming`、`$SshKey=C:\NovaPOS-CloudSync\sync_id_ed25519`
   - `$CloudBaseUrl=https://<domain>`、`$LocalBaseUrl=http://127.0.0.1:8000`
   - `$MobileSyncToken` 与云端 `TK_MOBILE_SYNC_TOKEN` 一致
   - 如需同步商品图片：装 rclone，配置 SFTP remote，填 `$Rclone` 和 `$RcloneRemote`
 - [ ] 先手工执行一次并确认成功：
 
   ```powershell
-  powershell -ExecutionPolicy Bypass -File C:\NovaPOS\deploy\cloud\sync_push.ps1
+  powershell -ExecutionPolicy Bypass -File C:\NovaPOS-CloudSync\sync_push.ps1
   ```
 
 - [ ] 服务器接收并切库成功：
