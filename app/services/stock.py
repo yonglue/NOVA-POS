@@ -173,12 +173,14 @@ def apply_stock_lines(
                     unit_map=unit_map,
                 )
             if line.expected_stock is not None and old_stock != qty(line.expected_stock):
+                # 409 的 detail 会直接进 JSON 响应：Decimal 无法序列化，
+                # 必须转 float，否则并发冲突会被吞成 500。
                 conflicts.append({
                     "part_id": part.id,
                     "oem": part.oem,
                     "name": part.name,
-                    "expected_stock": line.expected_stock,
-                    "current_stock": old_stock,
+                    "expected_stock": float(line.expected_stock),
+                    "current_stock": float(old_stock),
                 })
                 continue
             new_stock = qty(line.target_stock)

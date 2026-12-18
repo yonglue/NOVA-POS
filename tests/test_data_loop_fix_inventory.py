@@ -1,9 +1,11 @@
 """数据闭环审计修复的回归测试（库存链 + 供应商付款幂等）。"""
 
 import json
+import os
 from datetime import datetime
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import update
 from sqlmodel import Session, select
 
@@ -451,6 +453,10 @@ def test_purchase_receive_same_request_id_concurrent_replays_once(
         assert len(txs) == 1 and txs[0].quantity == Decimal("4.0000")
 
 
+@pytest.mark.skipif(
+    os.getenv("TEST_DB_URL") is None,
+    reason="同 request_id 并发回放依赖行锁；SQLite 下 FOR UPDATE 失效，第二个请求会正确报 409 需重盘",
+)
 def test_stock_audit_same_request_id_concurrent_replays_once(
     concurrent_client, concurrent_engine
 ):
@@ -482,3 +488,39 @@ def test_stock_audit_same_request_id_concurrent_replays_once(
         ).all()
         assert len(rows) == 1
         assert rows[0].type == "OUT" and rows[0].quantity == Decimal("3.0000")
+
+
+def test_stock_audit_conflict_detail_is_json_serializable(session):
+    """锁内复核冲突要能以 409 返回：Decimal 直接进 detail 会变成 500。"""
+    from fastapi import HTTPException
+    from app.deps import Actor
+    from app.services.stock import StockLine, apply_stock_lines
+
+    part = Product(
+        oem="FIX-AUDIT-JSON", name="Conflicto serializable", brand="GENERAL",
+        stock=7, price=10.0, cost_price=1.0, tax_rate=0.16,
+    )
+    session.add(part)
+    session.commit()
+    session.refresh(part)
+
+    with pytest.raises(HTTPException) as excinfo:
+        apply_stock_lines(
+            session,
+            actor=Actor(username="tester", role="super_admin", permissions=["*"]),
+            lines=[
+                StockLine(
+                    part_id=part.id,
+                    target_stock=Decimal("5"),
+                    expected_stock=Decimal("10"),
+                    unit_price=1.0,
+                    reason="x",
+                )
+            ],
+        )
+    assert excinfo.value.status_code == 409
+    payload = excinfo.value.detail
+    assert payload["code"] == "AUDIT_STOCK_CONFLICT"
+    # 必须能原样序列化进响应体
+    json.dumps(payload)
+    assert isinstance(payload["conflicts"][0]["expected_stock"], float)
