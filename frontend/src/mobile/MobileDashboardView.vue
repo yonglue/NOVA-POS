@@ -83,6 +83,7 @@
 import { computed, ref, onMounted } from "vue";
 import { ChevronRight, Home } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
+import { useAuth } from "../composables/useAuth";
 import { formatMoney } from "../utils/money";
 import MobileReportsView from "./MobileReportsView.vue";
 import MobileQuickActions from "./MobileQuickActions.vue";
@@ -92,7 +93,10 @@ import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 
 const storeName = ref("");
-const userInitial = ref("A");
+const { currentUserObj } = useAuth();
+const userInitial = computed(() =>
+  (currentUserObj.value?.username || "?").trim().slice(0, 1).toUpperCase() || "?",
+);
 const recentOrders = ref([]);
 const ordersLoading = ref(true);
 const ordersError = ref(false);

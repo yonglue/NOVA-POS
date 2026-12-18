@@ -16,11 +16,7 @@
           <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
             <div class="min-w-0">
               <h2 class="truncate text-base font-bold text-primary">{{ labels.title }}</h2>
-              <p class="mt-0.5 truncate text-xs font-semibold text-secondary">{{ client?.name }}</p>
-              <p class="mt-1 truncate text-[10px] text-muted">
-                {{ labels.debt }}:
-                <span class="font-mono font-black tabular-nums text-danger">{{ formatMoney(client?.debt || 0) }}</span>
-              </p>
+              <p class="mt-0.5 truncate text-sm font-bold text-primary">{{ client?.name }}</p>
             </div>
             <MobileIconButton :aria-label="labels.close" @click="close">
               <X :size="20" />
@@ -28,6 +24,10 @@
           </header>
 
           <div class="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
+            <div class="flex items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger/10 px-3 py-3">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-danger/80">{{ labels.debt }}</span>
+              <span class="font-mono text-2xl font-black leading-none tabular-nums text-danger">{{ formatMoney(client?.debt || 0) }}</span>
+            </div>
             <div
               v-if="contextError"
               class="flex items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-bold text-danger"
@@ -76,7 +76,6 @@
                     : 'border-line bg-surface text-secondary'"
                 >
                   <span class="block text-xs font-bold">{{ method.label }}</span>
-                  <span class="mt-0.5 block text-[10px] opacity-70">{{ method.hint }}</span>
                 </button>
               </div>
             </div>
@@ -137,9 +136,6 @@
               {{ errorMessage }}
             </p>
 
-            <p class="rounded-xl bg-surface-muted px-3 py-2 text-[10px] leading-relaxed text-muted">
-              {{ labels.cashHint }}
-            </p>
           </div>
 
           <div class="shrink-0 border-t border-line bg-surface px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
@@ -199,15 +195,15 @@ const currencyOptions = [
 ];
 
 const USD_METHODS = [
-  { value: "EFECTIVO_USD", label: "Efectivo USD", hint: "Propietario" },
-  { value: "ZELLE", label: "Zelle", hint: "USD" },
-  { value: "USDT", label: "USDT", hint: "Cripto" },
+  { value: "EFECTIVO_USD", label: "Efectivo USD" },
+  { value: "ZELLE", label: "Zelle" },
+  { value: "USDT", label: "USDT" },
 ];
 const BS_METHODS = [
-  { value: "EFECTIVO_BS", label: "Efectivo Bs", hint: "Propietario" },
-  { value: "PAGO_MOVIL", label: "Pago Móvil", hint: "Bs" },
-  { value: "TRANSFERENCIA_BS", label: "Transferencia", hint: "Bs" },
-  { value: "TARJETA_BS", label: "Tarjeta", hint: "Bs" },
+  { value: "EFECTIVO_BS", label: "Efectivo Bs" },
+  { value: "PAGO_MOVIL", label: "Pago Móvil" },
+  { value: "TRANSFERENCIA_BS", label: "Transferencia" },
+  { value: "TARJETA_BS", label: "Tarjeta" },
 ];
 
 const { showToast } = useNotifications();
