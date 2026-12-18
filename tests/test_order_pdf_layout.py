@@ -1,4 +1,4 @@
-"""Detal/Mayor A4：25 行/页、序号列、左右并排 PAGOS 与页脚安全区。"""
+"""Detal/Mayor A4：25 行/页、Item 序号列、左右并排 PAGOS 与页脚安全区。"""
 import json
 import types
 
@@ -152,7 +152,7 @@ def test_order_a4_has_sequential_row_numbers_left_of_code(tmp_path):
     assert len(doc) == 2
     first = [line.strip() for line in doc[0].get_text().splitlines()]
     second = [line.strip() for line in doc[1].get_text().splitlines()]
-    num_header = "序号" if "序号" in first else "N°"
+    num_header = "序号" if "序号" in first else "Item"
     code_header = "代码" if "代码" in first else "Código"
     header_idx = first.index(num_header)
     code_idx = first.index(code_header)

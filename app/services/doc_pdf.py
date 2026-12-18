@@ -83,10 +83,10 @@ INK = colors.HexColor("#0f172a")
 INK_SOFT = colors.HexColor("#475569")
 MUTED = colors.HexColor("#64748b")
 LINE = colors.HexColor("#cbd5e1")
-HEAD_BG = colors.HexColor("#f1f5f9")
-ZEBRA = colors.HexColor("#f8fafc")
-BLOCK_BG = colors.HexColor("#e8edf4")
-BAND_BG = colors.HexColor("#e2e8f0")
+HEAD_BG = colors.HexColor("#f7f9fc")
+ZEBRA = colors.HexColor("#fbfdff")
+BLOCK_BG = colors.HexColor("#f3f6fa")
+BAND_BG = colors.HexColor("#edf2f7")
 
 MONEY_ALIGN = TA_RIGHT
 VE_TZ = ZoneInfo("America/Caracas")
@@ -857,12 +857,12 @@ def build_order_pdf(
         payments.append((tr("Vuelto", "找零", "Change"), money(order.change_usd)))
 
     columns = (
-        (tr("N°", "序号", "No."), 0.06, "center"),
+        (tr("Item", "序号", "Item"), 0.06, "center"),
         (tr("Código", "代码", "Code"), 0.11, "left"),
         (tr("Descripción", "描述", "Description"), 0.37, "left"),
-        (tr("P. Unit.", "单价", "Unit Price"), 0.14, "right"),
+        (tr("P. Unit.", "单价", "Unit Price"), 0.14, "center"),
         (tr("Cant.", "数量", "Qty"), 0.17, "center"),
-        (tr("Total", "金额", "Total"), 0.15, "right"),
+        (tr("Total", "金额", "Total"), 0.15, "center"),
     )
     numbered_rows = [
         [str(index)] + list(row)
