@@ -1,4 +1,4 @@
-"""Detal/Mayor A4：18 行/页与页脚安全区。"""
+"""Detal/Mayor A4：22 行/页、左右并排 PAGOS 与页脚安全区。"""
 import json
 import types
 
@@ -83,20 +83,20 @@ def _render(tmp_path, item_count, *, discount=0.0, igtf=0.0, splits=None):
     return fitz.open(path)
 
 
-def test_order_a4_18_rows_per_page_without_blank_pages(tmp_path):
-    doc = _render(tmp_path, 36)
+def test_order_a4_22_rows_per_page_without_blank_pages(tmp_path):
+    doc = _render(tmp_path, 44)
     assert len(doc) == 2
-    assert [p.get_text().count("Producto de prueba") for p in doc] == [18, 18]
+    assert [p.get_text().count("Producto de prueba") for p in doc] == [22, 22]
 
-    doc_18 = _render(tmp_path, 18)
-    assert len(doc_18) == 1
-    assert doc_18[0].get_text().count("Producto de prueba") == 18
+    doc_22 = _render(tmp_path, 22)
+    assert len(doc_22) == 1
+    assert doc_22[0].get_text().count("Producto de prueba") == 22
 
 
-def test_order_a4_discount_igtf_multi_payments_keep_18_rows_on_one_page(tmp_path):
+def test_order_a4_discount_igtf_multi_payments_keep_22_rows_on_one_page(tmp_path):
     doc = _render(
         tmp_path,
-        18,
+        22,
         discount=18.0,
         igtf=10.0,
         splits={
@@ -107,13 +107,34 @@ def test_order_a4_discount_igtf_multi_payments_keep_18_rows_on_one_page(tmp_path
             "biopago": 10,
         },
     )
-    # 9 行合计 + 付款方式 + 参考号：18 个商品仍应在第一页完整放下，且没有空白尾页。
+    # 9 行合计 + 付款方式 + 参考号左右并排：22 个商品仍应完整放下，且没有空白尾页。
     assert len(doc) == 1
-    assert doc[0].get_text().count("Producto de prueba") == 18
+    assert doc[0].get_text().count("Producto de prueba") == 22
+
+
+def test_order_a4_many_payments_still_fit_22_rows_on_one_page(tmp_path):
+    doc = _render(
+        tmp_path,
+        22,
+        discount=18.0,
+        igtf=10.0,
+        splits={
+            "cashUsd": 20,
+            "cashBs": 20,
+            "cardPos": 20,
+            "pagoMovil": 20,
+            "biopago": 10,
+            "transferBs": 10,
+            "zelle": 10,
+            "usdt": 10,
+        },
+    )
+    assert len(doc) == 1
+    assert doc[0].get_text().count("Producto de prueba") == 22
 
 
 def test_order_a4_footer_band_at_least_30mm_from_bottom(tmp_path):
-    doc = _render(tmp_path, 18)
+    doc = _render(tmp_path, 22)
     page = doc[0]
     page_h = page.rect.height
     bands = [

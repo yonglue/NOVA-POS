@@ -217,9 +217,18 @@ class _NumberedCanvas(_canvas.Canvas):
                 self.drawRightString(value_x, y, str(value))
 
         if self._footer_payments:
+            # 付款方式固定放左侧，和右侧 “Importe bruto / 合计” 同一水平线；
+            # 不再按付款方式多少切换上下排，避免页底高度随支付渠道跳动。
+            pay_box_w = CONTENT_W * 0.50
+            pay_h = payments_block_height(len(self._footer_payments))
+            pay_top = max(
+                line_y or TOTALS_BASE_Y,
+                FOOTER_SAFE_Y + FOOTER_BAND_H + pay_h,
+            )
             self._draw_payments_block(
-                bottom=(line_y or TOTALS_BASE_Y) + 5 * mm,
-                value_x=value_x,
+                top=pay_top,
+                box_w=pay_box_w,
+                value_x=MARGIN + pay_box_w - inset,
                 inset=inset,
             )
 
@@ -244,21 +253,22 @@ class _NumberedCanvas(_canvas.Canvas):
             self.drawRightString(PAGE_W - MARGIN - inset, y0 + 4 * mm, right[1])
         self.restoreState()
 
-    def _draw_payments_block(self, *, bottom: float, value_x: float, inset: float):
-        """PAGOS 小表：浅底方框，左写方式、右对齐金额。"""
+    def _draw_payments_block(self, *, top: float, box_w: float, value_x: float, inset: float):
+        """PAGOS 小表：浅底方框，固定放页底左侧，与右侧合计并排。"""
         rows = self._footer_payments or []
         box_h = payments_block_height(len(rows))
+        bottom = top - box_h
         self.setFillColor(ZEBRA)
-        self.rect(MARGIN, bottom, CONTENT_W, box_h, fill=1, stroke=0)
+        self.rect(MARGIN, bottom, box_w, box_h, fill=1, stroke=0)
         self.setStrokeColor(LINE)
         self.setLineWidth(0.6)
-        self.rect(MARGIN, bottom, CONTENT_W, box_h, fill=0, stroke=1)
+        self.rect(MARGIN, bottom, box_w, box_h, fill=0, stroke=1)
         self.setFillColor(MUTED)
         self.setFont(f"{FONT_FAMILY}-Bold", 8)
-        self.drawString(MARGIN + inset, bottom + box_h - 5 * mm, self._footer_payments_title)
+        self.drawString(MARGIN + inset, top - 5 * mm, self._footer_payments_title)
         self.setFont(FONT_FAMILY, 9)
         self.setFillColor(INK_SOFT)
-        y = bottom + box_h - 5 * mm - PAY_ROW_H
+        y = top - 5 * mm - PAY_ROW_H
         for label, amount in rows:
             self.drawString(MARGIN + inset, y, str(label))
             if amount:
@@ -337,8 +347,8 @@ def _parties(left_title, left_lines, right_title, right_lines, st):
 def _items_table(columns, rows, st, compact: bool = False):
     """columns: [(label, width_ratio, align)]；表头跨页重复。
 
-    compact 用于订单/批发单的 18 行/页版式：轻微收紧行距与上下内边距，
-    确保 18 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
+    compact 用于订单/批发单的 22 行/页版式：轻微收紧行距与上下内边距，
+    确保 22 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
     """
     def cell_style(key: str):
         style = st[key]
@@ -545,19 +555,19 @@ def build_a4_document(
         story.append(Spacer(1, 10))
 
     # 固定页底时：普通页尽量多放内容，最后一页为金额区预留空间。
-    # 正文帧下沿也要让开页底安全区：普通页 34mm，最后一页按合计行数再加高。
+    # PAGOS 与合计左右并排后，页底高度取两者较高的一侧；正文让开该高度即可。
     full_bottom = 34 * mm
-    last_bottom = (76 + max(0, len(totals) - 5) * 5) * mm
     pinned = list(pinned_payments or []) if pin_currency_totals else []
+    totals_rows = len(totals)
+    line_y = TOTALS_BASE_Y + max(0, totals_rows - 1) * 4.5 * mm + 5 * mm
+    footer_top = line_y
     if pinned:
-        # 预留区必须盖住 PAGOS 方框顶边，否则正文会压到付款行上。
-        totals_rows = len(totals)
-        line_y = TOTALS_BASE_Y + max(0, totals_rows - 1) * 4.5 * mm + 5 * mm
-        body_gap = 1 * mm if compact_rows else 4 * mm
-        last_bottom = max(
-            last_bottom,
-            line_y + 5 * mm + payments_block_height(len(pinned)) + body_gap,
+        footer_top = max(
+            footer_top,
+            FOOTER_SAFE_Y + FOOTER_BAND_H + payments_block_height(len(pinned)),
         )
+    body_gap = 1 * mm if compact_rows else 4 * mm
+    last_bottom = footer_top + body_gap
     doc = BaseDocTemplate(
         pdf_path,
         pagesize=A4,
@@ -834,7 +844,7 @@ def build_order_pdf(
         pin_totals_every_page=True,
         pinned_payments=payments or None,
         payments_title=tr("PAGOS", "付款明细", "PAYMENTS"),
-        rows_per_page=18,
+        rows_per_page=22,
         title_color="#c00000",
         compact_rows=True,
     )
