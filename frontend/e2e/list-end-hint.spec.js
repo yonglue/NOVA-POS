@@ -25,5 +25,5 @@ test('移动端库存空态展示', async ({ page }) => {
   await page.getByPlaceholder(/Buscar código/i).fill('__no_such_product_xyz__')
   await page.waitForTimeout(1000)
 
-  await expect(page.getByText(/No hay productos registrados/i).first()).toBeVisible()
+  await expect(page.getByText(/No hay productos en este filtro/i).first()).toBeVisible()
 })

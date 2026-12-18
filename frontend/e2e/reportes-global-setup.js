@@ -218,7 +218,8 @@ export default async function globalSetup() {
     body: {
       actual_cash_usd: 9, actual_cash_bs: 0, actual_card_pos_bs: 0,
       actual_pago_movil_bs: 0, actual_transfer_bs: 0, actual_zelle_usd: 0,
-      actual_usdt_usd: 0, authorized_by: ADMIN, difference_reason: 'E2E caja difference', notes: 'E2E close',
+      actual_usdt_usd: 0, authorized_by: ADMIN, auth_mode: 'password', authorization: ADMIN_PASS,
+      difference_reason: 'E2E caja difference', notes: 'E2E close',
     },
   });
 

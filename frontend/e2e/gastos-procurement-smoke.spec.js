@@ -62,9 +62,9 @@ test('gastos: resumen, origen, fecha, tasa y borrador', async ({ page }) => {
 
   // X8：凭证区默认折叠，展开后能填
   await expect(page.getByText('Comprobante y datos de respaldo')).toBeVisible();
-  await expect(page.locator('[data-testid="expense-receipt"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="expense-receipt-upload"]')).toHaveCount(0);
   await page.getByText('Comprobante y datos de respaldo').click();
-  await expect(page.locator('[data-testid="expense-receipt"]')).toBeVisible();
+  await expect(page.locator('[data-testid="expense-receipt-upload"]')).toBeVisible();
 
   await page.locator('[data-testid="expense-save"]').click();
 

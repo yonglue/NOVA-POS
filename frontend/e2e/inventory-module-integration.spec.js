@@ -276,7 +276,10 @@ test('Historial: timestamp se muestra en hora de Caracas', async ({ page }) => {
 
   await openInventory(page)
   await page.locator('[data-testid="product-inventory-tab-history"]').click()
-  const row = page.locator('tbody tr').filter({ hasText: OEM }).first()
+  const search = page.getByPlaceholder('Buscar producto u operación')
+  await search.fill(OEM)
+  await search.press('Enter')
+  const row = page.locator('tbody tr').first()
   await expect(row).toBeVisible({ timeout: 10000 })
   await expect(row).toContainText(expectedLocal)
 })

@@ -36,7 +36,10 @@ test('移动端客户模块保留但只读', async ({ page }) => {
   await expect(page.locator('[data-testid="btn-edit-client"]')).toHaveCount(0)
   await expect(page.locator('[data-license-write]')).toHaveCount(0)
 
-  await page.locator('header button').first().click()
+  await page
+    .getByRole('dialog', { name: 'Detalles del cliente' })
+    .getByRole('button', { name: 'Volver' })
+    .click()
   await expect(page.getByText(/Total por cobrar/i).first()).toBeVisible()
   await page.locator('[data-testid="mobile-tab-products"]').click()
   await expect(page.getByPlaceholder(/Buscar código/i)).toBeVisible()
@@ -45,7 +48,7 @@ test('移动端客户模块保留但只读', async ({ page }) => {
   await expect(page.locator('[data-testid="btn-edit-price"]')).toHaveCount(0)
 
   await page.locator('[data-testid="mobile-tab-transactions"]').click()
-  await expect(page.getByText(/Ventas de Hoy/i).first()).toBeVisible()
+  await expect(page.getByText(/Ventas del período/i).first()).toBeVisible()
   await expect(page.locator('[data-license-write]')).toHaveCount(0)
   await expect(page.getByText(/Cobrar Pedido/i)).toHaveCount(0)
 
