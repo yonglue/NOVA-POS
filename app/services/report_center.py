@@ -593,10 +593,12 @@ def collect_section(
                 func.coalesce(func.sum(Product.stock * Product.price), 0.0),
             ).where(Product.is_active == True)  # noqa: E712
         ).one()
+        # 与移动端库存页一致：有库存且 <= max(min_stock, 5)，售罄归入 Agotados。
         low_stock = int(
             session.exec(
                 select(func.count(Product.id)).where(
-                    Product.stock <= 5,
+                    Product.stock > 0,
+                    Product.stock <= case((Product.min_stock > 5, Product.min_stock), else_=5),
                     Product.is_active == True,  # noqa: E712
                 )
             ).one()

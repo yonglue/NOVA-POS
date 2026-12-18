@@ -16,7 +16,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from app.i18n import t
 from sqlmodel import Session, select
-from sqlalchemy import func
+from sqlalchemy import case as sa_case, func
 
 from app.database import get_session
 from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
@@ -213,9 +213,15 @@ def get_dashboard_stats(
     sku_count = session.execute(
         select(func.count(Product.id)).where(active_only)
     ).scalar_one()
+    # 低库存 = 有库存且 <= max(min_stock, 5)；售罄（stock <= 0）单独归类，不重复计入。
     low_stock_count = session.execute(
         select(func.count(Product.id)).where(
-            Product.stock <= LOW_STOCK_THRESHOLD, active_only
+            Product.stock > 0,
+            Product.stock <= sa_case(
+                (Product.min_stock > LOW_STOCK_THRESHOLD, Product.min_stock),
+                else_=LOW_STOCK_THRESHOLD,
+            ),
+            active_only,
         )
     ).scalar_one()
 

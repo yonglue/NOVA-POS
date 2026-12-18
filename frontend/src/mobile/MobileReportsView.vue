@@ -132,7 +132,7 @@ const labels = localizeReactive({
   inventoryCost: "Inventario a costo",
   currentValue: "Valor actual",
   lowStock: "Bajo stock",
-  lowStockHint: "productos ≤ 5",
+  lowStockHint: "bajo stock (sin agotados)",
   receivable: "Por cobrar",
   receivableHint: "saldo actual",
   topProducts: "Productos con más venta",
