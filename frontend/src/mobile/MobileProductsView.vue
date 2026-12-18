@@ -10,15 +10,18 @@
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
         <MobilePageHeader :title="labels.inventory" :icon="Package">
           <template #right>
-            <MobileIconButton
-              v-if="stockFilter === 'low'"
-              tone="accent"
-              :aria-label="$tv('Lista de bajo stock')"
-              :disabled="isDownloadingLowStock"
-              @click="downloadLowStock"
-            >
-              <Download :size="18" />
-            </MobileIconButton>
+            <!-- 固定占位槽：仅低库存时显示下载按钮，切换筛选时顶栏宽度不变、不抖动 -->
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
+              <MobileIconButton
+                v-if="stockFilter === 'low'"
+                tone="accent"
+                :aria-label="$tv('Lista de bajo stock')"
+                :disabled="isDownloadingLowStock"
+                @click="downloadLowStock"
+              >
+                <Download :size="18" />
+              </MobileIconButton>
+            </span>
           </template>
         </MobilePageHeader>
 
