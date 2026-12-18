@@ -1,13 +1,21 @@
 <template>
   <div>
-    <div class="flex flex-wrap items-center gap-1.5">
+    <div class="grid grid-cols-4 gap-1.5">
       <MobileChip
-        v-for="preset in presetButtons"
+        v-for="preset in mainPresets"
         :key="preset.key"
         :active="currentPreset === preset.key"
+        class="!w-full !justify-center !whitespace-nowrap !px-1 !text-[10px]"
         @click="choosePreset(preset.key)"
       >
         {{ preset.label }}
+      </MobileChip>
+      <MobileChip
+        :active="currentPreset === 'custom'"
+        class="col-span-4 !w-full !justify-center !px-1.5"
+        @click="choosePreset('custom')"
+      >
+        {{ customPresetLabel }}
       </MobileChip>
     </div>
 
@@ -36,9 +44,9 @@
         </label>
       </div>
       <p v-if="customError" class="mt-1.5 text-[11px] font-semibold text-danger">{{ customError }}</p>
-      <div class="mt-2 flex justify-end gap-2">
-        <MobileButton variant="ghost" size="sm" @click="closeCustom">{{ $tv("Cancelar") }}</MobileButton>
-        <MobileButton size="sm" data-testid="period-custom-apply" @click="applyCustom">{{ $tv("Aplicar") }}</MobileButton>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        <MobileButton variant="ghost" size="sm" block @click="closeCustom">{{ $tv("Cancelar") }}</MobileButton>
+        <MobileButton size="sm" block data-testid="period-custom-apply" @click="applyCustom">{{ $tv("Aplicar") }}</MobileButton>
       </div>
     </div>
 
@@ -72,15 +80,18 @@ const customError = ref("");
 
 const currentPreset = computed(() => props.preset || "today");
 
-const presetButtons = computed(() => {
+const mainPresets = computed(() => {
   void currentLang.value;
   return [
     { key: "today", label: localize("Hoy") },
     { key: "7d", label: localize("7 días") },
     { key: "month", label: localize("Mes") },
     { key: "previous", label: localize("Mes anterior") },
-    { key: "custom", label: localize("Personalizado") },
   ];
+});
+const customPresetLabel = computed(() => {
+  void currentLang.value;
+  return localize("Personalizado");
 });
 
 const presetRange = (key) => {

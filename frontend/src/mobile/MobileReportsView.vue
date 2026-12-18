@@ -27,39 +27,25 @@
 
     <template v-else>
       <section class="px-4 pt-4">
-        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-3.5 py-3 shadow-lg">
+        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-3.5 py-2.5 shadow-lg">
           <div class="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-accent/20 blur-3xl"></div>
           <div class="relative">
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center justify-between gap-2">
               <p class="min-w-0 truncate text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.netSales }}</p>
-              <div v-if="canViewFinancial && billingRate" class="flex shrink-0 flex-col items-end gap-1">
-                <div :title="labels.appliedRateHint" class="inline-flex items-center rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[9px] font-semibold text-white/70 backdrop-blur">
+              <div v-if="canViewFinancial && billingRate" class="flex shrink-0 flex-row items-center gap-1">
+                <div :title="labels.appliedRateHint" class="inline-flex items-center rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/70 backdrop-blur">
                   {{ billingRateDate }}
                   <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(billingRate) }}</span>
                 </div>
-                <div v-if="referenceRate" :title="labels.referenceRateHint" class="inline-flex items-center rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[9px] font-semibold text-white/70 backdrop-blur">
+                <div v-if="referenceRate" :title="labels.referenceRateHint" class="inline-flex items-center rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/70 backdrop-blur">
                   {{ referenceRateDate }}
                   <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(referenceRate) }}</span>
                 </div>
               </div>
             </div>
-            <p class="mt-1.5 truncate font-mono text-[34px] font-black leading-none tracking-tight tabular-nums text-white" :title="formatMoney(summary.revenue_net)">
+            <p class="mt-1 truncate font-mono text-[30px] font-black leading-none tracking-tight tabular-nums text-white" :title="formatMoney(summary.revenue_net)">
               {{ compactMoney(summary.revenue_net) }}
             </p>
-            <div class="mt-2.5 grid divide-x divide-white/10 rounded-lg bg-white/[0.06] px-2 py-1.5" :class="canViewFinancial ? 'grid-cols-3' : 'grid-cols-2'">
-              <div v-if="canViewFinancial" class="min-w-0 px-2 first:pl-0">
-                <p class="truncate text-[9px] font-bold uppercase tracking-wide text-white/55">{{ labels.collected }}</p>
-                <p class="mt-1 truncate font-mono text-[13px] font-black tabular-nums text-white" :title="formatMoney(summary.collected)">{{ compactMoney(summary.collected) }}</p>
-              </div>
-              <div class="min-w-0 px-2 last:pr-0" :class="!canViewFinancial ? 'first:pl-0' : ''">
-                <p class="truncate text-[9px] font-bold uppercase tracking-wide text-white/55">{{ labels.orders }}</p>
-                <p class="mt-1 truncate font-mono text-[13px] font-black tabular-nums text-white">{{ formatNumber(summary.orders, 0) }}</p>
-              </div>
-              <div class="min-w-0 px-2 last:pr-0">
-                <p class="truncate text-[9px] font-bold uppercase tracking-wide text-white/55">{{ labels.avgTicket }}</p>
-                <p class="mt-1 truncate font-mono text-[13px] font-black tabular-nums text-white" :title="formatMoney(summary.avg_ticket)">{{ formatMoney(summary.avg_ticket) }}</p>
-              </div>
-            </div>
           </div>
         </div>
       </section>
@@ -70,7 +56,6 @@
           v-if="canViewFinancial"
           :label="labels.receivable"
           :value="compactMoney(summary.ar)"
-          :hint="labels.receivableHint"
           :title="formatMoney(summary.ar)"
           tone="danger"
           :clickable="hasPermission('clients:view')"
@@ -80,7 +65,6 @@
         <MobileStatCard
           :label="labels.lowStock"
           :value="formatNumber(summary.low_stock, 0)"
-          :hint="labels.lowStockHint"
           tone="warning"
           :clickable="canViewInventory"
           @click="openInventory"
@@ -98,25 +82,12 @@
               class="shrink-0 rounded bg-info/10 px-1.5 py-0.5 font-mono text-[9px] font-black leading-none text-info"
             >{{ formatMarkupPct(summary.margin) }}</span>
           </span>
-          <template #extra>
-            <div class="grid grid-cols-2 gap-2">
-              <div class="min-w-0">
-                <p class="truncate text-[9px] text-muted">{{ labels.grossProfit }}</p>
-                <p class="truncate font-mono text-[10px] font-bold tabular-nums" :class="netProfitTone" :title="formatMoney(summary.gross_profit)">{{ compactMoney(summary.gross_profit) }}</p>
-              </div>
-              <div class="min-w-0">
-                <p class="truncate text-[9px] text-muted">{{ labels.expenses }}</p>
-                <p class="truncate font-mono text-[10px] font-bold tabular-nums text-warning" :title="formatMoney(summary.expenses)">{{ compactMoney(summary.expenses) }}</p>
-              </div>
-            </div>
-          </template>
         </MobileStatCard>
 
         <MobileStatCard
           v-if="canViewFinancial && hasPermission('data:cost_view')"
           :label="labels.inventory"
           :value="compactMoney(summary.inventory_cost)"
-          :hint="labels.currentValue"
           :title="formatMoney(summary.inventory_cost)"
           tone="success"
           :clickable="canViewInventory"
@@ -124,10 +95,6 @@
         />
       </section>
 
-      <div v-if="canViewFinancial && summary.cost_missing_count > 0" class="mx-4 mt-2 flex items-center gap-1.5 rounded-lg border border-warning/30 bg-warning/5 px-3 py-1.5 text-[10px] leading-snug text-warning">
-        <AlertTriangle :size="12" class="shrink-0" />
-        <span class="leading-snug">{{ labels.costMissing.replace("{n}", String(summary.cost_missing_count)) }}</span>
-      </div>
 
     </template>
   </div>
@@ -135,7 +102,6 @@
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { AlertTriangle } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";

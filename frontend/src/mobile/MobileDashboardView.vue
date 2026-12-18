@@ -1,11 +1,11 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24">
     <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
-      <MobilePageHeader :title="$tv('Inicio')" :icon="Home">
+      <MobilePageHeader :title="$tv('Inicio')" :icon="Home" center-max-width="100%">
         <template #center>
           <p
             v-if="storeName"
-            class="truncate text-center text-sm font-bold text-primary"
+            class="truncate text-center text-base font-black leading-tight text-primary"
             :title="storeName"
             data-testid="mobile-header-company"
           >
@@ -129,11 +129,6 @@
           </div>
         </template>
 
-        <div v-if="feedHasMore" class="border-t border-line/60 p-1.5">
-          <MobileButton variant="ghost" size="sm" block @click="feedShowAll = !feedShowAll">
-            {{ feedShowAll ? $tv("Ver menos") : $tv("Ver todos") }}
-          </MobileButton>
-        </div>
       </div>
     </section>
   </div>
@@ -171,8 +166,7 @@ const canViewPayments = computed(() => hasPermission("clients:view"));
 const canViewFinancial = computed(() => hasPermission("financial:view"));
 
 // ====== 首页流水框：回款记录 / 订单 / 热销 共用一个框切换 ======
-const feedTab = ref("orders");
-const feedShowAll = ref(false);
+const feedTab = ref("payments");
 const recentPayments = ref([]);
 const paymentsLoading = ref(true);
 const paymentsError = ref(false);
@@ -197,24 +191,9 @@ watch(
   },
   { immediate: true },
 );
-watch(feedTab, () => {
-  feedShowAll.value = false;
-});
-
-const visibleRecentOrders = computed(() =>
-  feedShowAll.value ? recentOrders.value.slice(0, 20) : recentOrders.value.slice(0, 3),
-);
-const visiblePayments = computed(() =>
-  feedShowAll.value ? recentPayments.value.slice(0, 20) : recentPayments.value.slice(0, 3),
-);
-const visibleTopProducts = computed(() =>
-  feedShowAll.value ? reportTopProducts.value : reportTopProducts.value.slice(0, 3),
-);
-const feedHasMore = computed(() => {
-  if (feedTab.value === "payments") return recentPayments.value.length > 3;
-  if (feedTab.value === "orders") return recentOrders.value.length > 3;
-  return reportTopProducts.value.length > 3;
-});
+const visibleRecentOrders = computed(() => recentOrders.value.slice(0, 20));
+const visiblePayments = computed(() => recentPayments.value.slice(0, 20));
+const visibleTopProducts = computed(() => reportTopProducts.value.slice(0, 20));
 
 const netOrderTotal = (order) => {
   const refunded = Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));

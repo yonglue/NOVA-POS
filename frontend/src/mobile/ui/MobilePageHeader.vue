@@ -1,12 +1,12 @@
 <template>
   <div
-    class="relative flex min-w-0 justify-between gap-3"
+    class="relative flex min-w-0 justify-between gap-2"
     :class="$slots.center && !subtitle ? 'items-center' : 'items-start'"
   >
     <div v-if="$slots.leading" class="-ml-2 shrink-0 self-center">
       <slot name="leading" />
     </div>
-    <div class="min-w-0 flex-1">
+    <div class="min-w-0" :class="$slots.center ? 'shrink-0' : 'flex-1'">
       <h1 class="flex min-w-0 items-center gap-1.5 text-lg font-bold leading-tight text-primary">
         <component :is="icon" v-if="icon" :size="18" class="shrink-0 text-accent" />
         <span class="truncate">{{ title }}</span>
@@ -17,7 +17,8 @@
     </div>
     <div
       v-if="$slots.center"
-      class="pointer-events-none absolute left-1/2 top-1/2 w-max max-w-[48%] -translate-x-1/2 -translate-y-1/2 px-1 text-center"
+      class="flex min-w-0 flex-1 items-center justify-center px-1 text-center"
+      :style="{ maxWidth: centerMaxWidth }"
     >
       <slot name="center" />
     </div>
@@ -33,5 +34,7 @@ defineProps({
   title: { type: String, required: true },
   icon: { type: [Object, Function], default: null },
   subtitle: { type: String, default: "" },
+  // 中间标题（如首页店名）可占的最大宽度；左右两侧按钮仍保留空间。
+  centerMaxWidth: { type: String, default: "48%" },
 });
 </script>
