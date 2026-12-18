@@ -917,7 +917,7 @@ def _fmt_payment(value) -> str:
 
 
 def _fmt_money(value) -> str:
-    return f"$ {float(value or 0):,.2f}"
+    return f"{float(value or 0):,.2f}"
 
 
 def _fmt_bs(value) -> str:
@@ -1031,7 +1031,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         Paragraph(title, style_title),
         Paragraph(f"{labels['period']}: {data.get('start_date') or '-'} — {data.get('end_date') or '-'}", style_meta),
         Paragraph(f"{labels['generated']}: {data.get('generated_at') or ''}", style_meta),
-        Paragraph(f"{labels['rate']}: {rate:,.2f} Bs/$", style_meta),
+        Paragraph(f"{labels['rate']}: {rate:,.2f} Bs/USD", style_meta),
     ]
     header = Table([[left, right]], colWidths=[content_width * 0.62, content_width * 0.38])
     header.setStyle(TableStyle([

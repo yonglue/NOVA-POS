@@ -25,7 +25,7 @@ import re
 
 from app.database import get_session
 from app.services.search import search_clauses
-from app.deps import Actor, get_current_actor, RequirePermission, RequireAnyPermission, has_permission
+from app.deps import Actor, get_current_actor, RequirePermission, RequirePermissionOrRole, RequireAnyPermission, has_permission
 from app.models import (
     CashMovement,
     Client,
@@ -176,9 +176,9 @@ def get_clients_paginated(
     q: Optional[str] = None,
     status: str = "ALL",
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view"))
+    actor: Actor = Depends(RequirePermissionOrRole("clients:view", roles=("manager",)))
 ):
-    """移动端专用分页接口，自带全局欠款统计"""
+    """移动端专用分页接口，自带全局欠款统计；店长账户可用于手机回款选客户。"""
     from sqlalchemy import or_, func
     from app.models import Client
     

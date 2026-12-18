@@ -299,6 +299,7 @@ import { isImageReceiptUrl, uploadExpenseReceipt } from "../utils/expenseReceipt
 import { localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
+import { useAuth } from "../composables/useAuth";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
@@ -312,6 +313,7 @@ const emit = defineEmits(["saved"]);
 
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
+const { currentUserObj } = useAuth();
 const { currentLang } = useI18n();
 
 const sheetMode = ref(null); // actions | expense | payment
@@ -321,8 +323,9 @@ const selectedClient = ref(null);
 const canWritePayment = ref(false);
 const isActive = ref(true);
 
-const canExpense = computed(() => hasPermission("financial:manage"));
-const canCollect = computed(() => canWritePayment.value && hasPermission("clients:view"));
+const isManager = computed(() => currentUserObj.value?.role === "manager");
+const canExpense = computed(() => isManager.value || hasPermission("financial:manage"));
+const canCollect = computed(() => canWritePayment.value && (isManager.value || hasPermission("clients:view")));
 const showFab = computed(
   () => isActive.value && (!sheetMode.value || sheetMode.value === "actions") && !paymentOpen.value && !paymentReturning.value && (canExpense.value || canCollect.value),
 );

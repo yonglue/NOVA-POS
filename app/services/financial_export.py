@@ -458,7 +458,7 @@ def _pdf_bytes(report: dict) -> bytes:
     doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=margin, rightMargin=margin, topMargin=11 * mm, bottomMargin=20 * mm, title=labels["title"])
     story = [
         Paragraph(xml_escape(labels["title"]), style_title),
-        Paragraph(f"{labels['period']}: {report['start']} — {report['end']}  ·  {labels['rate']}: {report['bcv']:,.2f} Bs/$", style_meta),
+        Paragraph(f"{labels['period']}: {report['start']} — {report['end']}  ·  {labels['rate']}: {report['bcv']:,.2f} Bs/USD", style_meta),
         Spacer(1, 7),
         summary_table,
         Spacer(1, 10),

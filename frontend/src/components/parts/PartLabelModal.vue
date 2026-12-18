@@ -181,13 +181,15 @@ const typeLabel = computed(
 
 const displayPrice = (part) => {
   const usd = priceFor(part);
+  // A4 标签打印不带美元 $ 符号；80mm 热敏标签保持原样。
+  const usdText = formatMoney(usd, { withSymbol: mode.value !== "a4" });
   if (currency.value === "BS") {
     return { primary: formatBs(usd, bcvRate.value), secondary: "" };
   }
   if (currency.value === "BOTH") {
-    return { primary: formatMoney(usd), secondary: formatBs(usd, bcvRate.value) };
+    return { primary: usdText, secondary: formatBs(usd, bcvRate.value) };
   }
-  return { primary: formatMoney(usd), secondary: "" };
+  return { primary: usdText, secondary: "" };
 };
 
 

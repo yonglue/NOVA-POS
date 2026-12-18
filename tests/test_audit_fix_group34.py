@@ -160,7 +160,7 @@ def test_f6_pdf_line_total_uses_stored_subtotal():
     rows = doc_pdf._item_rows([{
         "oem": "X", "name": "X", "quantity": 3, "price": 9.9433, "subtotal_usd": 29.83,
     }])
-    assert rows[0][4] == "$ 29.83", rows
+    assert rows[0][4] == "29.83", rows
 
 
 # ─────────── F7：NULL 状态/无到期日欠单不再隐身 ───────────

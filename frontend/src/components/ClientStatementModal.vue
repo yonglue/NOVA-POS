@@ -206,7 +206,7 @@
             <td class="sp-nowrap sp-mono">{{ localeDateTime(tx.timestamp) }}</td>
             <td class="sp-nowrap" :class="`sp-type-${tx.type || 'OTHER'}`">{{ $tv(typeLabel(tx.type)) }}</td>
             <td class="sp-mono">{{ tx.reference || "—" }}</td>
-            <td class="sp-right sp-nowrap sp-mono">{{ formatUsd(tx.amount_usd) }}</td>
+            <td class="sp-right sp-nowrap sp-mono">{{ formatPrintUsd(tx.amount_usd) }}</td>
             <td class="sp-right sp-nowrap sp-mono">
               {{
                 tx.type === "CLIENT_REPAYMENT" && Number(tx.bcv_rate) > 0
@@ -215,19 +215,19 @@
               }}
             </td>
             <td class="sp-right sp-nowrap sp-mono">
-              {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.returned_paid_usd) : "—" }}
+              {{ tx.type === "ORDER_REFUND" ? formatPrintUsd(tx.returned_paid_usd) : "—" }}
             </td>
             <td class="sp-right sp-nowrap sp-mono">
-              {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.reversed_debt_usd) : "—" }}
+              {{ tx.type === "ORDER_REFUND" ? formatPrintUsd(tx.reversed_debt_usd) : "—" }}
             </td>
             <td
               class="sp-right sp-nowrap sp-mono"
               :class="Number(tx.balance_change_usd) > 0 ? 'sp-debt-up' : 'sp-debt-down'"
             >
-              {{ formatUsd(tx.balance_change_usd, true) }}
+              {{ formatPrintUsd(tx.balance_change_usd, true) }}
             </td>
             <td class="sp-right sp-nowrap sp-mono sp-strong">
-              {{ formatUsd(tx.balance_after_usd) }}
+              {{ formatPrintUsd(tx.balance_after_usd) }}
             </td>
           </tr>
           <tr v-if="!loading && transactions.length === 0">
@@ -273,6 +273,14 @@ const hasBalanceDifference = computed(
 const formatUsd = (value, includeSign = false) => {
   const amount = Number(value || 0);
   const formatted = `$ ${formatMoney(Math.abs(amount), { withSymbol: false })}`;
+  if (!includeSign || amount === 0) return amount < 0 ? `-${formatted}` : formatted;
+  return `${amount > 0 ? "+" : "-"}${formatted}`;
+};
+
+// A4 打印专用：美元金额不带 $ 符号，界面弹窗仍沿用 formatUsd。
+const formatPrintUsd = (value, includeSign = false) => {
+  const amount = Number(value || 0);
+  const formatted = formatMoney(Math.abs(amount), { withSymbol: false });
   if (!includeSign || amount === 0) return amount < 0 ? `-${formatted}` : formatted;
   return `${amount > 0 ? "+" : "-"}${formatted}`;
 };

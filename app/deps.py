@@ -172,6 +172,22 @@ class RequirePermission:
         return actor
 
 
+class RequirePermissionOrRole(RequirePermission):
+    """满足权限码或指定岗位角色即可通过；用于对店长单独开放的入口。"""
+
+    def __init__(self, required_permission: str, roles: tuple[str, ...]):
+        super().__init__(required_permission)
+        self.roles = tuple(roles)
+
+    def __call__(self, actor: Actor = Depends(get_current_actor)) -> Actor:
+        if actor.role in self.roles or _has_permission(actor, self.required_permission):
+            return actor
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=t("AUTH_PERMISSION_MISSING", permission=self.required_permission),
+        )
+
+
 class RequireAnyPermission:
     """满足任意一个权限即可通过；用于财务/利润这类可互相替代的入口。"""
 

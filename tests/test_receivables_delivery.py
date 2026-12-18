@@ -110,7 +110,9 @@ def test_order_note_pdf_has_prices(client: TestClient, session: Session):
     assert "FORMA LIBRE" in text
     assert "A-000030" in text
     assert "Cliente Entrega" in text
-    assert "$ 120.00" in text
+    assert "$ 120.00" not in text
+    assert "120.00" in text
+    assert "$" not in text
     # FORMA LIBRE 按要求移除 “TOTAL USD:” 标签，只保留合计数字。
     assert "TOTAL BS:" in text
     assert "240.00" in text

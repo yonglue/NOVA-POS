@@ -12,12 +12,15 @@ from sqlmodel import Session, select, desc
 
 from app.config import UPLOAD_DIR
 from app.database import get_session
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequirePermission, RequirePermissionOrRole
 from app.models import Expense, _VENEZUELA_TZ
 from app.services.audit import diff_fields, log_action
 import app.services.shifts as shifts
 
 router = APIRouter(tags=["日常开支"])
+
+# 开支登记：店长账户直接放行；其他账号仍需 financial:manage。
+expense_write_guard = RequirePermissionOrRole("financial:manage", roles=("manager",))
 
 # ──────────────────────────── 入参模型 ────────────────────────────
 class ExpenseCreatePayload(BaseModel):
@@ -79,7 +82,7 @@ EXPENSE_RECEIPT_MAX_BYTES = 5 * 1024 * 1024
 @router.post("/api/expenses/receipt")
 async def upload_expense_receipt(
     file: UploadFile = File(...),
-    actor: Actor = Depends(RequirePermission("financial:manage")),
+    actor: Actor = Depends(expense_write_guard),
 ):
     """上传支出凭证图片（JPG/PNG/WebP，最大 5MB），返回站内可访问 URL。"""
     ext = os.path.splitext(file.filename or "")[1].lower()
@@ -143,7 +146,7 @@ def get_expenses(
 def create_expense(
     payload: ExpenseCreatePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("financial:manage"))
+    actor: Actor = Depends(expense_write_guard)
 ):
     """新增一条日常开支"""
     _reject_salary_category(payload.category)
@@ -178,7 +181,7 @@ def update_expense(
     expense_id: int,
     payload: ExpenseUpdatePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("financial:manage"))
+    actor: Actor = Depends(expense_write_guard)
 ):
     """修改日常开支"""
     expense = session.get(Expense, expense_id)
@@ -284,7 +287,7 @@ def void_expense(
     expense_id: int,
     payload: ExpenseVoidPayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("financial:manage"))
+    actor: Actor = Depends(expense_write_guard)
 ):
     """作废开支（保留记录，汇总口径回滚）。"""
     expense = session.get(Expense, expense_id)
@@ -297,7 +300,7 @@ def void_expense(
 def delete_expense(
     expense_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("financial:manage"))
+    actor: Actor = Depends(expense_write_guard)
 ):
     """删除日常开支（保留旧接口：改为作废，不再物理删除）。
 

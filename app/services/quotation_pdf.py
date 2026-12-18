@@ -151,7 +151,7 @@ def build_quotation_pdf(
     totals.extend([
         ("TOTAL USD", money(total_usd), True),
         ("Total Bs", money(total_bs, "Bs."), False),
-        ("Tasa BCV", f"{rate:,.2f} Bs/$" if rate else "-", False),
+        ("Tasa BCV", f"{rate:,.2f} Bs/USD" if rate else "-", False),
     ])
 
     build_a4_document(

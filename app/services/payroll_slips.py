@@ -7,7 +7,7 @@ def slip_amount(value, symbol: str) -> str:
     value = float(value or 0)
     if abs(value) < 0.005:
         return "—"
-    return f"{symbol} {value:,.2f}"
+    return f"{symbol} {value:,.2f}" if symbol else f"{value:,.2f}"
 
 
 def slip_fit(canvas, text, font: str, size: float, width: float) -> str:

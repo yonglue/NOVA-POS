@@ -97,7 +97,7 @@ def print_test_a4(
         ("Subtotal Bs", money(17.24 * rate, "Bs."), False),
         ("IVA USD", money(2.76), False),
         ("IVA Bs", money(2.76 * rate, "Bs."), False),
-        ("Tasa BCV", f"{rate:,.2f} Bs/$", False),
+        ("Tasa BCV", f"{rate:,.2f} Bs/USD", False),
     ]
     path = os.path.join(tempfile.gettempdir(), "nova_print_test_a4.pdf")
     build_a4_document(

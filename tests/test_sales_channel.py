@@ -388,3 +388,7 @@ def test_cash_close_summary_pdf_is_available_while_shift_open(client: TestClient
     assert res.status_code == 200, res.text
     assert res.headers["content-type"].startswith("application/pdf")
     assert res.content.startswith(b"%PDF")
+    import fitz
+
+    text = "".join(page.get_text() for page in fitz.open(stream=res.content, filetype="pdf"))
+    assert "$" not in text

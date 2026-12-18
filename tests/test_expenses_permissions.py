@@ -19,6 +19,21 @@ def test_financial_viewer_cannot_create_expense(client):
     assert response.status_code == 403
 
 
+def test_manager_role_can_create_expense_without_granular_permission(client):
+    """店长账户即使权限 JSON 未单独勾选 financial:manage，也可在手机登记开支。"""
+    client.app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="gerente",
+        role="manager",
+        permissions=[],
+    )
+    response = client.post(
+        "/api/expenses",
+        json={"category": "Servicios", "amount": 12.5, "description": "Gasto gerente"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["created_by"] == "gerente"
+
+
 def test_salary_category_is_rejected_in_daily_expenses(client):
     def get_financial_manager():
         return Actor(

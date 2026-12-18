@@ -44,6 +44,7 @@ def test_shift_close_pdf_is_a4_acta(client: TestClient, session: Session):
     assert "ACTA DE CIERRE DE CAJA" in text
     assert "Diferencia" in text
     assert "Faltante autorizado por gerente" in text
+    assert "$" not in text
 
 
 def test_shift_close_pdf_unknown_id_404(client: TestClient):

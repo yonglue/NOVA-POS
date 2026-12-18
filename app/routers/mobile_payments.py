@@ -105,8 +105,8 @@ def _mobile_users() -> set[str]:
 
 
 def can_write_mobile_payment(actor: Actor) -> bool:
-    """老板账号可写；其他账号只能看。环境变量可额外指定用户名。"""
-    if actor.role in ("admin", "super_admin"):
+    """老板和管理员可写；店长账户也开放手机回款；环境变量可额外指定用户名。"""
+    if actor.role in ("admin", "super_admin", "manager"):
         return True
     return actor.username in _mobile_users()
 
@@ -115,7 +115,7 @@ def _require_writer(actor: Actor) -> Actor:
     if not can_write_mobile_payment(actor):
         raise HTTPException(
             status_code=403,
-            detail="Solo el propietario puede registrar cobros desde el móvil.",
+            detail="Solo el propietario o el gerente puede registrar cobros desde el móvil.",
         )
     return actor
 

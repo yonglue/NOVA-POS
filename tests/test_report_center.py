@@ -354,9 +354,10 @@ def test_report_summary_pdf(client, session):
     assert res.status_code == 200
     assert res.headers["content-type"] == "application/pdf"
     assert res.content.startswith(b"%PDF")
+    import fitz
 
-
-def test_sales_subreport_catalog(client, session):
+    text = "".join(page.get_text() for page in fitz.open(stream=res.content, filetype="pdf"))
+    assert "$" not in text
     res = client.get("/api/reports/center/sales/reports?lang=es")
     assert res.status_code == 200
     body = res.json()

@@ -741,6 +741,10 @@ def test_daily_close_blocks_open_shifts_and_builds_pdf(client: TestClient, sessi
     pdf = client.get(f"/api/pos/day-close/pdf?date={day}")
     assert pdf.status_code == 200, pdf.text
     assert "pdf" in pdf.headers.get("content-type", "")
+    import fitz
+
+    pdf_text = "".join(page.get_text() for page in fitz.open(stream=pdf.content, filetype="pdf"))
+    assert "$" not in pdf_text
 
     action = session.exec(
         select(AuditLog.action).where(AuditLog.action == "DAILY_CLOSE")

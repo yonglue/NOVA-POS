@@ -190,7 +190,7 @@ def test_mobile_cash_ledger_separates_usd_and_bs(client, session, tmp_path, monk
     assert len(data["entries"]) == 2
 
 
-def test_mobile_payment_access_is_owner_only(client, monkeypatch):
+def test_mobile_payment_access_allows_owner_and_manager(client, monkeypatch):
     # 默认测试主账号是 super_admin，可以写。
     resp = client.get("/api/mobile/payments/access")
     assert resp.status_code == 200
@@ -198,15 +198,40 @@ def test_mobile_payment_access_is_owner_only(client, monkeypatch):
 
     from app.routers import mobile_payments
 
-    monkeypatch.setenv("TK_MOBILE_PAYMENT_USERS", "elias")
+    # 店长账户不再依赖环境变量白名单，直接开放手机回款。
+    monkeypatch.delenv("TK_MOBILE_PAYMENT_USERS", raising=False)
     from app.deps import Actor
 
     assert mobile_payments.can_write_mobile_payment(
-        Actor(username="elias", role="manager", permissions=[])
+        Actor(username="gerente", role="manager", permissions=[])
     ) is True
     assert mobile_payments.can_write_mobile_payment(
         Actor(username="cajero", role="cashier", permissions=[])
     ) is False
+
+    # 环境变量仍可作为额外白名单指定非管理员账号。
+    monkeypatch.setenv("TK_MOBILE_PAYMENT_USERS", "elias")
+    assert mobile_payments.can_write_mobile_payment(
+        Actor(username="elias", role="cashier", permissions=[])
+    ) is True
+
+
+def test_manager_without_granular_permissions_can_use_mobile_collection(client):
+    from app.deps import Actor, get_current_actor
+    from app.main import app
+
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="gerente",
+        role="manager",
+        permissions=[],
+    )
+    access = client.get("/api/mobile/payments/access")
+    assert access.status_code == 200, access.text
+    assert access.json()["can_write"] is True
+
+    # 手机回款选客户走移动端专用分页接口，店长同样放行。
+    clients = client.get("/api/clients/paginated?page=1&page_size=5&status=DEBT")
+    assert clients.status_code == 200, clients.text
 
 
 def test_cloud_inbox_pending_then_store_applies(client, session, tmp_path, monkeypatch):

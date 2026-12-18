@@ -102,12 +102,12 @@ def esc(value) -> str:
     return escape(text).replace("\n", "<br/>")
 
 
-def money(value, symbol: str = "$") -> str:
+def money(value, symbol: str = "") -> str:
     try:
         amount = Decimal(str(value or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except Exception:
         amount = Decimal("0.00")
-    return f"{symbol} {amount:,.2f}"
+    return f"{symbol} {amount:,.2f}" if symbol else f"{amount:,.2f}"
 
 
 def ve_now() -> str:
@@ -821,7 +821,7 @@ def build_order_pdf(
     if igtf_usd > 0:
         totals.append(("IGTF USD", money(igtf_usd), False))
         totals.append(("IGTF Bs", money(igtf_usd * rate, "Bs."), False))
-    totals.append((tr("Tasa BCV", "BCV 汇率", "BCV rate"), f"{rate:,.2f} Bs/$" if rate else "-", False))
+    totals.append((tr("Tasa BCV", "BCV 汇率", "BCV rate"), f"{rate:,.2f} Bs/USD" if rate else "-", False))
 
     payments = []
     raw_splits = getattr(order, "payment_splits", None)
@@ -831,19 +831,19 @@ def build_order_pdf(
         except Exception:
             splits = {}
         labels = {
-            "cashUsd": (tr("Efectivo USD", "美元现金", "Cash USD"), "$"),
+            "cashUsd": (tr("Efectivo USD", "美元现金", "Cash USD"), ""),
             "cashBs": (tr("Efectivo Bs", "玻利瓦尔现金", "Cash Bs"), "Bs."),
             "cardPos": (tr("Punto de Venta", "刷卡机", "POS terminal"), "Bs."),
             "biopago": ("Biopago", "Bs."),
             "pagoMovil": (tr("Pago Móvil", "移动支付（Pago Móvil）", "Mobile payment (Pago Móvil)"), "Bs."),
             "transferBs": (tr("Transferencia Bs", "玻利瓦尔转账", "Transfer Bs"), "Bs."),
-            "zelle": ("Zelle", "$"),
-            "usdt": ("USDT", "$"),
+            "zelle": ("Zelle", ""),
+            "usdt": ("USDT", ""),
         }
         for key, value in splits.items():
             if not value:
                 continue
-            label, sym = labels.get(key, (key, "$"))
+            label, sym = labels.get(key, (key, ""))
             payments.append((label, money(value, sym)))
     if getattr(order, "payment_reference", None):
         payments.append((tr("Referencia", "参考号", "Reference"), str(order.payment_reference)))
@@ -984,7 +984,7 @@ def build_purchase_order_pdf(
             ("IGTF USD", money(igtf_usd), False),
             ("TOTAL USD", money(total_usd), True),
             ("Total Bs", money(total_bs, "Bs.") if use_rate else "-", False),
-            ("Tasa aplicada", f"{use_rate:,.2f} Bs/$" if use_rate else "No registrada", False),
+            ("Tasa aplicada", f"{use_rate:,.2f} Bs/USD" if use_rate else "No registrada", False),
         ]
         title = "ORDEN DE COMPRA"
     else:
@@ -1086,14 +1086,14 @@ def build_shift_close_pdf(
     rate = float(getattr(record, "bcv_rate_snapshot", 0) or 0)
 
     channels = [
-        ("Efectivo USD", "$", record.system_cash_usd, record.actual_cash_usd),
+        ("Efectivo USD", "", record.system_cash_usd, record.actual_cash_usd),
         ("Efectivo Bs", "Bs ", record.system_cash_bs, record.actual_cash_bs),
         ("Pago Móvil", "Bs ", record.system_pago_movil, record.actual_pago_movil),
         ("Card POS", "Bs ", record.system_card_pos, record.actual_card_pos),
         ("Biopago", "Bs ", record.system_biopago, record.actual_biopago),
         ("Transferencia", "Bs ", record.system_transfer_bs, record.actual_transfer_bs),
-        ("Zelle", "$", record.system_zelle, record.actual_zelle),
-        ("USDT", "$", record.system_usdt, record.actual_usdt),
+        ("Zelle", "", record.system_zelle, record.actual_zelle),
+        ("USDT", "", record.system_usdt, record.actual_usdt),
     ]
 
     rows = []
@@ -1119,9 +1119,9 @@ def build_shift_close_pdf(
     opening_bs = float(getattr(record, "opening_float_bs", 0) or 0)
     totals = [
         ("Tasa BCV", f"{rate:,.2f}", False),
-        ("Ventas del día (USD)", f"${float(getattr(record, 'total_revenue_usd', 0) or 0):,.2f}", True),
-        ("Fondo inicial", f"${opening_usd:,.2f} / Bs {opening_bs:,.2f}", False),
-        ("Diferencia total (USD equiv.)", f"${total_diff_usd:+,.2f}", True),
+        ("Ventas del día (USD)", f"{float(getattr(record, 'total_revenue_usd', 0) or 0):,.2f}", True),
+        ("Fondo inicial", f"{opening_usd:,.2f} / Bs {opening_bs:,.2f}", False),
+        ("Diferencia total (USD equiv.)", f"{total_diff_usd:+,.2f}", True),
     ]
 
     build_a4_document(
@@ -1144,9 +1144,9 @@ def build_shift_close_pdf(
         ],
         right_title="RESUMEN FISCAL",
         right_lines=[
-            f"Base imponible: ${float(getattr(record, 'total_base_amount_usd', 0) or 0):,.2f}",
-            f"IVA: ${float(getattr(record, 'total_iva_amount_usd', 0) or 0):,.2f}",
-            f"IGTF: ${float(getattr(record, 'total_igtf_amount_usd', 0) or 0):,.2f}",
+            f"Base imponible: {float(getattr(record, 'total_base_amount_usd', 0) or 0):,.2f}",
+            f"IVA: {float(getattr(record, 'total_iva_amount_usd', 0) or 0):,.2f}",
+            f"IGTF: {float(getattr(record, 'total_igtf_amount_usd', 0) or 0):,.2f}",
         ],
         columns=SHIFT_CLOSE_COLUMNS,
         rows=rows,
@@ -1154,7 +1154,7 @@ def build_shift_close_pdf(
         notes=(
             "OBSERVACIONES",
             [
-                f"Fondo inicial: ${opening_usd:,.2f} + Bs {opening_bs:,.2f}",
+                f"Fondo inicial: {opening_usd:,.2f} + Bs {opening_bs:,.2f}",
                 *[
                     f"{m.movement_type} {float(m.amount):,.2f} {m.currency}"
                     + (f" · {m.reference}" if getattr(m, "reference", "") else "")
@@ -1197,14 +1197,14 @@ def build_cash_close_summary_pdf(
     rate = float(summary.get("bcv_rate") or 0)
 
     channel_rows = [
-        ("Efectivo USD", "$", channels.get("cashUsd")),
+        ("Efectivo USD", "", channels.get("cashUsd")),
         ("Efectivo Bs", "Bs ", channels.get("cashBs")),
         ("Pago Móvil", "Bs ", channels.get("pagoMovil")),
         ("Card POS", "Bs ", channels.get("cardPos")),
         ("Biopago", "Bs ", channels.get("biopago")),
         ("Transferencia", "Bs ", channels.get("transfer")),
-        ("Zelle", "$", channels.get("zelle")),
-        ("USDT", "$", channels.get("usdt")),
+        ("Zelle", "", channels.get("zelle")),
+        ("USDT", "", channels.get("usdt")),
     ]
     rows = [
         [label, f"{unit}{float(value or 0):,.2f}"]
@@ -1215,12 +1215,12 @@ def build_cash_close_summary_pdf(
     refunds = float(totals.get("total_refund_usd", 0) or 0)
     collected = float(totals.get("total_repaid_usd", 0) or 0)
     totals_rows = [
-        ("Ventas netas (USD)", f"${net_sales:,.2f}", True),
-        ("Devoluciones (USD)", f"${refunds:,.2f}", False),
-        ("Cobros de crédito (USD)", f"${collected:,.2f}", False),
-        ("Base imponible (USD)", f"${float(totals.get('total_sales_usd', 0) or 0) - float(totals.get('total_iva_usd', 0) or 0) - float(totals.get('total_igtf_usd', 0) or 0):,.2f}", False),
-        ("IVA (USD)", f"${float(totals.get('total_iva_usd', 0) or 0):,.2f}", False),
-        ("IGTF (USD)", f"${float(totals.get('total_igtf_usd', 0) or 0):,.2f}", False),
+        ("Ventas netas (USD)", f"{net_sales:,.2f}", True),
+        ("Devoluciones (USD)", f"{refunds:,.2f}", False),
+        ("Cobros de crédito (USD)", f"{collected:,.2f}", False),
+        ("Base imponible (USD)", f"{float(totals.get('total_sales_usd', 0) or 0) - float(totals.get('total_iva_usd', 0) or 0) - float(totals.get('total_igtf_usd', 0) or 0):,.2f}", False),
+        ("IVA (USD)", f"{float(totals.get('total_iva_usd', 0) or 0):,.2f}", False),
+        ("IGTF (USD)", f"{float(totals.get('total_igtf_usd', 0) or 0):,.2f}", False),
         ("Tickets", str(int(totals.get("ticket_count", 0) or 0)), False),
         ("Tasa BCV", f"{rate:,.2f}", False),
     ]
@@ -1229,7 +1229,7 @@ def build_cash_close_summary_pdf(
     for row in scope_summary or []:
         scope_lines.append(
             f"{row.get('label', row.get('key', ''))}: "
-            f"${float(row.get('net_sales_usd', 0) or 0):,.2f} "
+            f"{float(row.get('net_sales_usd', 0) or 0):,.2f} "
             f"({int(row.get('tickets', 0) or 0)} fact.)"
         )
 
@@ -1253,8 +1253,8 @@ def build_cash_close_summary_pdf(
         ],
         right_title="TOTALES",
         right_lines=[
-            f"Ventas netas: ${net_sales:,.2f}",
-            f"Devoluciones: ${refunds:,.2f}",
+            f"Ventas netas: {net_sales:,.2f}",
+            f"Devoluciones: {refunds:,.2f}",
             f"Tickets: {int(totals.get('ticket_count', 0) or 0)}",
             f"Tasa BCV: {rate:,.2f}",
         ],
@@ -1301,9 +1301,9 @@ def build_daily_close_pdf(
                 f"Z-{row.get('id', '-')}",
                 row.get("operator") or "-",
                 (row.get("closed_at") or "-")[:16],
-                f"${system:,.2f}",
-                f"${actual:,.2f}",
-                f"${diff:+,.2f}" if abs(diff) >= 0.005 else "$0.00",
+                f"{system:,.2f}",
+                f"{actual:,.2f}",
+                f"{diff:+,.2f}" if abs(diff) >= 0.005 else "0.00",
             ]
         )
 
@@ -1327,18 +1327,18 @@ def build_daily_close_pdf(
         ],
         right_title="RESUMEN DEL DÍA",
         right_lines=[
-            f"Ventas del día: ${float(totals.get('total_revenue_usd', 0) or 0):,.2f}",
-            f"Base imponible: ${float(totals.get('total_base_amount_usd', 0) or 0):,.2f}",
-            f"IVA: ${float(totals.get('total_iva_amount_usd', 0) or 0):,.2f}",
-            f"IGTF: ${float(totals.get('total_igtf_amount_usd', 0) or 0):,.2f}",
+            f"Ventas del día: {float(totals.get('total_revenue_usd', 0) or 0):,.2f}",
+            f"Base imponible: {float(totals.get('total_base_amount_usd', 0) or 0):,.2f}",
+            f"IVA: {float(totals.get('total_iva_amount_usd', 0) or 0):,.2f}",
+            f"IGTF: {float(totals.get('total_igtf_amount_usd', 0) or 0):,.2f}",
         ],
         columns=DAILY_CLOSE_COLUMNS,
         rows=table_rows,
         totals=[
             ("Turnos consolidados", str(totals.get("closed_shift_count", len(table_rows))), False),
-            ("Sistema total (USD equiv.)", f"${float(totals.get('system_total_usd', 0) or 0):,.2f}", False),
-            ("Real total (USD equiv.)", f"${float(totals.get('actual_total_usd', 0) or 0):,.2f}", False),
-            ("Diferencia total (USD equiv.)", f"${float(totals.get('difference_usd', 0) or 0):+,.2f}", True),
+            ("Sistema total (USD equiv.)", f"{float(totals.get('system_total_usd', 0) or 0):,.2f}", False),
+            ("Real total (USD equiv.)", f"{float(totals.get('actual_total_usd', 0) or 0):,.2f}", False),
+            ("Diferencia total (USD equiv.)", f"{float(totals.get('difference_usd', 0) or 0):+,.2f}", True),
         ],
         notes=(
             "OBSERVACIONES",
@@ -1423,7 +1423,7 @@ def build_payroll_pdf(
             if advance_ves > 0:
                 advance_label.append(f"Bs {advance_ves:,.2f}")
             if advance_usd > 0:
-                advance_label.append(f"$ {advance_usd:,.2f}")
+                advance_label.append(f"{advance_usd:,.2f}")
             rows.append(
                 [
                     getattr(item, "employee_name", None)
@@ -1435,7 +1435,7 @@ def build_payroll_pdf(
                     f"Bs {float(getattr(item, 'deductions', 0) or 0):,.2f}",
                     " / ".join(advance_label) or "—",
                     f"Bs {net_ves:,.2f}",
-                    f"$ {net_usd:,.2f}" if net_usd > 0 else "—",
+                    f"{net_usd:,.2f}" if net_usd > 0 else "—",
                     f"Bs {employer_cost:,.2f}",
                     "PAGADO" if payment_status == "PAID" else ("PARCIAL" if payment_status == "PARTIAL" else "PENDIENTE"),
                 ]
@@ -1443,7 +1443,7 @@ def build_payroll_pdf(
             continue
 
         currency = (getattr(item, "currency", "USD") or "USD").upper()
-        symbol = "Bs " if currency == "VES" else "$"
+        symbol = "Bs " if currency == "VES" else ""
         net = float(getattr(item, "net_salary", 0) or 0)
         employer = float(getattr(item, "employer_contributions", 0) or 0)
         total_cost = float(getattr(item, "total_cost", 0) or (net + float(getattr(item, "deductions", 0) or 0) + employer))
@@ -1471,16 +1471,16 @@ def build_payroll_pdf(
         )
 
     totals = [
-        ("Total neto USD", f"${total_usd:,.2f}", True),
+        ("Total neto USD", f"{total_usd:,.2f}", True),
         ("Total neto Bs", f"Bs {total_ves:,.2f}", False),
-        ("Costo total USD", f"${total_cost_usd:,.2f}", True),
+        ("Costo total USD", f"{total_cost_usd:,.2f}", True),
         ("Costo total Bs", f"Bs {total_cost_ves:,.2f}", False),
         ("Empleados", str(len(rows)), False),
         ("Pagados", f"{paid_count}/{len(rows)}", False),
     ]
     if is_ve:
         totals.insert(2, ("Anticipos Bs", f"Bs {total_advance_ves:,.2f}", False))
-        totals.insert(3, ("Anticipos USD", f"${total_advance_usd:,.2f}", True))
+        totals.insert(3, ("Anticipos USD", f"{total_advance_usd:,.2f}", True))
 
     meta_lines = [
         f"Período: {getattr(period, 'period_start', '-')} → {getattr(period, 'period_end', '-')}",
@@ -1519,8 +1519,8 @@ def build_payroll_pdf(
         right_lines=[
             f"Empleados: {len(rows)}",
             f"Pagados: {paid_count}/{len(rows)}",
-            f"Total neto USD: ${total_usd:,.2f}",
-            f"Costo total USD: ${total_cost_usd:,.2f}",
+            f"Total neto USD: {total_usd:,.2f}",
+            f"Costo total USD: {total_cost_usd:,.2f}",
         ],
         columns=PAYROLL_COLUMNS_VE if is_ve else PAYROLL_COLUMNS,
         rows=rows,
@@ -1569,7 +1569,7 @@ def build_payroll_slip_pdf(
         if kind == "EARNING":
             seen_earning = True
             if (getattr(component, "currency", "VES") or "VES").upper() == "USD":
-                entries.append((name, "", _slip_amount(amount_usd, "$"), "", ""))
+                entries.append((name, "", _slip_amount(amount_usd, ""), "", ""))
                 total_income_usd += amount_usd
             else:
                 entries.append((name, _slip_amount(amount_ves, "Bs"), "", "", ""))
@@ -1577,7 +1577,7 @@ def build_payroll_slip_pdf(
         elif "DEDUCTION" in kind:
             seen_deduction = True
             if (getattr(component, "currency", "VES") or "VES").upper() == "USD":
-                entries.append((name, "", "", "", _slip_amount(amount_usd, "$")))
+                entries.append((name, "", "", "", _slip_amount(amount_usd, "")))
                 total_deduct_usd += amount_usd
             else:
                 entries.append((name, "", "", _slip_amount(amount_ves, "Bs"), ""))
@@ -1596,10 +1596,10 @@ def build_payroll_slip_pdf(
                 total_income_ves += bonus
             net_usd = float(getattr(item, "net_usd", 0) or 0)
             if net_usd:
-                entries.append(("Asignación USD", "", _slip_amount(net_usd, "$"), "", ""))
+                entries.append(("Asignación USD", "", _slip_amount(net_usd, ""), "", ""))
                 total_income_usd += net_usd
         else:
-            symbol = "$" if currency == "USD" else "Bs"
+            symbol = "" if currency == "USD" else "Bs"
             if base:
                 entries.insert(0, ("Sueldo base", _slip_amount(base, symbol), "", "", ""))
                 if currency == "USD":
@@ -1629,7 +1629,7 @@ def build_payroll_slip_pdf(
             entries.append(("Anticipo", "", "", _slip_amount(advance_ves, "Bs"), ""))
             total_deduct_ves += advance_ves
         if advance_usd:
-            entries.append(("Anticipo USD", "", "", "", _slip_amount(advance_usd, "$")))
+            entries.append(("Anticipo USD", "", "", "", _slip_amount(advance_usd, "")))
             total_deduct_usd += advance_usd
 
     if is_ve:
@@ -1787,7 +1787,7 @@ def build_payroll_slip_pdf(
         if net_ves > 0:
             net_text.append(f"Bs {net_ves:,.2f}")
         if net_usd > 0:
-            net_text.append(f"$ {net_usd:,.2f}")
+            net_text.append(f"{net_usd:,.2f}")
         c.setFont(f"{FONT_FAMILY}-Bold", 12)
         c.drawRightString(left + content_w - 2 * mm, base_y + 42.8 * mm, " · ".join(net_text) or "Bs 0,00")
 
@@ -2076,7 +2076,7 @@ def build_shift_flow_pdf(
             row["type"],
             row["reference"],
             row["detail"],
-            amount(row["usd"], "$"),
+            amount(row["usd"], ""),
             amount(row["bs"], "Bs "),
         ]
         for row in flow.get("rows", [])
@@ -2084,12 +2084,12 @@ def build_shift_flow_pdf(
     totals_data = flow.get("totals", {})
     totals = [
         ("Tasa BCV", f"{float(flow.get('rate', 0) or 0):,.2f}", False),
-        ("Ventas", f"${float(totals_data.get('sales_usd', 0) or 0):,.2f}", True),
-        ("Cobros", f"${float(totals_data.get('payments_usd', 0) or 0):,.2f}", False),
-        ("Gastos", f"${float(totals_data.get('expenses_usd', 0) or 0):,.2f}", False),
-        ("Devoluciones", f"${float(totals_data.get('refunds_usd', 0) or 0):,.2f}", False),
-        ("Entradas de caja", f"${float(totals_data.get('cash_in_usd', 0) or 0):,.2f}", False),
-        ("Salidas de caja", f"${float(totals_data.get('cash_out_usd', 0) or 0):,.2f}", False),
+        ("Ventas", f"{float(totals_data.get('sales_usd', 0) or 0):,.2f}", True),
+        ("Cobros", f"{float(totals_data.get('payments_usd', 0) or 0):,.2f}", False),
+        ("Gastos", f"{float(totals_data.get('expenses_usd', 0) or 0):,.2f}", False),
+        ("Devoluciones", f"{float(totals_data.get('refunds_usd', 0) or 0):,.2f}", False),
+        ("Entradas de caja", f"{float(totals_data.get('cash_in_usd', 0) or 0):,.2f}", False),
+        ("Salidas de caja", f"{float(totals_data.get('cash_out_usd', 0) or 0):,.2f}", False),
     ]
 
     build_a4_document(
@@ -2112,7 +2112,7 @@ def build_shift_flow_pdf(
         ],
         right_title="RESUMEN DEL TURNO",
         right_lines=[
-            f"Fondo inicial: ${float(getattr(record, 'opening_float_usd', 0) or 0):,.2f}",
+            f"Fondo inicial: {float(getattr(record, 'opening_float_usd', 0) or 0):,.2f}",
             f"Fondo inicial Bs: {float(getattr(record, 'opening_float_bs', 0) or 0):,.2f}",
             f"Movimientos: {len(rows)}",
         ],

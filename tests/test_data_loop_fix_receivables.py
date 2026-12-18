@@ -102,7 +102,8 @@ def test_statement_pdf_subtracts_partial_refund_and_hides_refunded_order(client,
     text = _pdf_text(res)
     assert "STMT-REF-PARTIAL" in text
     assert "STMT-REF-FULL" not in text
-    assert "MontoVencido:$50.00" in text
+    assert "MontoVencido:50.00" in text
+    assert "$" not in text
 
 
 def test_statement_scope_is_client_id_with_null_name_fallback(client, session, monkeypatch):

@@ -14,6 +14,7 @@ def test_shared_slip_format_helpers():
     canvas = _Canvas()
     assert slip_amount(0, "$") == "—"
     assert slip_amount(135.48, "$") == "$ 135.48"
+    assert slip_amount(135.48, "") == "135.48"
     assert slip_fit(canvas, "A", "Helvetica", 8, 100) == "A"
     assert isinstance(
         slip_wrap(canvas, "one two three", "Helvetica", 8, 100, max_lines=2),
@@ -59,6 +60,7 @@ def test_individual_payslip_is_one_page_a4_two_copies(client, session):
     assert "COPIA — EMPRESA" in text
     assert "LÍNEA DE CORTE" in text
     assert "NETO A PAGAR" in text
+    assert "$" not in text
 
 
 def test_individual_payslip_rejects_unknown_item(client, session):

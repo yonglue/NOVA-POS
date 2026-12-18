@@ -64,6 +64,11 @@ def test_purchase_order_pdf_and_rate_snapshot(client: TestClient, session: Sessi
     assert pdf.headers["content-type"].startswith("application/pdf")
     assert pdf.content.startswith(b"%PDF")
     assert len(pdf.content) > 2000
+    import fitz
+
+    text = "".join(page.get_text() for page in fitz.open(stream=pdf.content, filetype="pdf"))
+    assert "$" not in text
+    assert "12.50" in text
 
     session.expire_all()
     po = session.get(PurchaseOrder, po_id)

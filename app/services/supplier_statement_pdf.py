@@ -182,8 +182,8 @@ def generate_supplier_statement(
     
     money_style = ParagraphStyle('Money', parent=normal_style, alignment=1, fontSize=14, leading=18)
     money_data = [
-        [Paragraph(f"<b>Deuda Total:</b> <font color='#dc2626'><b>${supplier.debt_usd:,.2f}</b></font>", money_style),
-         Paragraph(f"<b>Monto Vencido:</b> <font color='#dc2626'><b>${total_overdue:,.2f}</b></font>", money_style)]
+        [Paragraph(f"<b>Deuda Total:</b> <font color='#dc2626'><b>{supplier.debt_usd:,.2f}</b></font>", money_style),
+         Paragraph(f"<b>Monto Vencido:</b> <font color='#dc2626'><b>{total_overdue:,.2f}</b></font>", money_style)]
     ]
     t_money = Table(money_data, colWidths=[391, 391])
     t_money.setStyle(TableStyle([
@@ -231,9 +231,9 @@ def generate_supplier_statement(
             Paragraph(received_str, row_style), 
             Paragraph(due_date_str, row_style),
             Paragraph(dias_vencidos_str, row_style),
-            Paragraph(f"${payable_amt:,.2f}", row_style),
-            Paragraph(f"${o.paid_amount_usd:,.2f}", row_style),
-            Paragraph(f"<font color='red'><b>${unpaid_amt:,.2f}</b></font>", row_style)
+            Paragraph(f"{payable_amt:,.2f}", row_style),
+            Paragraph(f"{o.paid_amount_usd:,.2f}", row_style),
+            Paragraph(f"<font color='red'><b>{unpaid_amt:,.2f}</b></font>", row_style)
         ])
         
     if not unpaid_pos:

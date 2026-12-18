@@ -234,6 +234,7 @@ def test_ve_payroll_pdf_shows_dual_net_advance_and_uncalculated_taxes(client, se
     assert "VE_LEGAL" in text
     assert "Anticipos descontados" in text
     assert "ISLR" in text and "LOPCYMAT" in text
+    assert "$" not in text
 
 
 def test_void_manual_advance_marks_void_and_keeps_reason(client, session):

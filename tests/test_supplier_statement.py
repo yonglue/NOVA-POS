@@ -29,6 +29,11 @@ def test_supplier_statement_pdf(concurrent_client, concurrent_engine):
     assert res.status_code == 200
     assert "application/pdf" in res.headers["content-type"]
     assert res.content.startswith(b"%PDF")
+    import fitz
+
+    text = "".join(page.get_text() for page in fitz.open(stream=res.content, filetype="pdf"))
+    assert "$" not in text
+    assert "500.00" in text
 
     # 2. 供应商不存在 → 404
     res = concurrent_client.get("/api/suppliers/999999/statement")
