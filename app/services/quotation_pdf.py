@@ -46,8 +46,15 @@ def register_fonts() -> bool:
             "Asegúrese de que assets/fonts/NotoSans-Bold.ttf exista."
         )
 
-    pdfmetrics.registerFont(TTFont(FONT_FAMILY, regular_path))
-    pdfmetrics.registerFont(TTFont(f"{FONT_FAMILY}-Bold", bold_path))
+    # 两个字体文件内部的 PostScript 名都写着 NotoSansSC-Thin：
+    # ReportLab 按 face.name 写入 PDF，结果 Regular/Bold 被当成同一字体，
+    # 所有“加粗”实际都渲染成细体。注册前改成唯一名字，粗体才会真正生效。
+    regular_font = TTFont(FONT_FAMILY, regular_path)
+    bold_font = TTFont(f"{FONT_FAMILY}-Bold", bold_path)
+    regular_font.face.name = FONT_FAMILY.encode("ascii")
+    bold_font.face.name = f"{FONT_FAMILY}-Bold".encode("ascii")
+    pdfmetrics.registerFont(regular_font)
+    pdfmetrics.registerFont(bold_font)
     pdfmetrics.registerFontFamily(
         FONT_FAMILY,
         normal=FONT_FAMILY,

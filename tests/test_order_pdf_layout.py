@@ -145,3 +145,27 @@ def test_order_a4_footer_band_at_least_30mm_from_bottom(tmp_path):
     assert bands, "TOTAL USD/BS 色带未绘制"
     lowest = max(rect.y1 for rect in bands)
     assert lowest <= page_h - 30 * MM + 1.5
+
+
+def test_order_a4_visual_hierarchy_page_border_and_real_bold(tmp_path):
+    doc = _render(tmp_path, 22)
+    page = doc[0]
+    # 字体修复：NotoSans / NotoSans-Bold 必须是两份独立字体，粗体才会生效。
+    embedded = {f[3] for f in page.get_fonts(full=True)}
+    assert any("NotoSans-Bold" in f for f in embedded), embedded
+    assert any(f.endswith("+NotoSans") for f in embedded), embedded
+
+    spans = [s for b in page.get_text("dict")["blocks"] for l in b.get("lines", []) for s in l["spans"]]
+    company = [s for s in spans if "VALERY" in s["text"]]
+    assert company and max(s["size"] for s in company) >= 20 and "Bold" in company[0]["font"]
+    titles = {s["text"].strip(): s["size"] for s in spans}
+    assert max(titles.get("公司", 0), titles.get("EMPRESA", 0)) >= 9
+    assert max(titles.get("客户", 0), titles.get("CLIENTE", 0)) >= 9
+    assert any("RIF" in s["text"] and "Bold" in s["font"] for s in spans)
+
+    # 整页外框（仅描边、贯穿正文高度）
+    borders = [
+        d for d in page.get_drawings()
+        if d.get("fill") is None and d["rect"].width > 500 and d["rect"].height > 700
+    ]
+    assert borders, "整页外框未绘制"

@@ -53,13 +53,31 @@ CONTENT_W = PAGE_W - 2 * MARGIN
 FOOTER_SAFE_Y = 30 * mm      # 合计色带下沿
 FOOTER_BAND_H = 20 * mm      # 合计色带高度
 FOOTER_NOTE_Y = 26 * mm      # 页码/内部单据说明（色带下方）
-TOTALS_BASE_Y = 53 * mm      # 合计明细第一行
+TOTALS_BASE_Y = 53 * mm      # 兼容旧常量；页底合计框按下方统一定位
 PAY_ROW_H = 4.6 * mm         # PAGOS 每行行高
+SUMMARY_GAP = 1.5 * mm       # 金额汇总框与下方 TOTAL 色带的间距
+TOTALS_ROW_H = 4.6 * mm
+TOTALS_BOTTOM_PAD = 4.4 * mm
 
 
 def payments_block_height(row_count: int) -> float:
-    """PAGOS 方框总高：标题 6mm + 每行 4.6mm。"""
+    """PAGOS 方框内容高：标题 6mm + 每行 4.6mm。"""
     return 6 * mm + max(1, int(row_count or 1)) * PAY_ROW_H
+
+
+def totals_block_height(row_count: int) -> float:
+    """右侧金额合计框内容高：首行顶部留白 + 每行 4.6mm。"""
+    return TOTALS_BOTTOM_PAD + max(1, int(row_count or 1)) * TOTALS_ROW_H
+
+
+def summary_top(totals_count: int, payment_count: int) -> float:
+    """页底金额汇总区顶边：左右两块对齐同一顶边，正文需让开此高度。"""
+    heights = []
+    if totals_count:
+        heights.append(totals_block_height(totals_count))
+    if payment_count:
+        heights.append(payments_block_height(payment_count))
+    return FOOTER_SAFE_Y + FOOTER_BAND_H + SUMMARY_GAP + (max(heights) if heights else 0)
 
 INK = colors.HexColor("#0f172a")
 INK_SOFT = colors.HexColor("#475569")
@@ -67,6 +85,8 @@ MUTED = colors.HexColor("#64748b")
 LINE = colors.HexColor("#cbd5e1")
 HEAD_BG = colors.HexColor("#f1f5f9")
 ZEBRA = colors.HexColor("#f8fafc")
+BLOCK_BG = colors.HexColor("#e8edf4")
+BAND_BG = colors.HexColor("#e2e8f0")
 
 MONEY_ALIGN = TA_RIGHT
 VE_TZ = ZoneInfo("America/Caracas")
@@ -101,14 +121,14 @@ def _field(item, name: str, default=None):
 def _styles():
     base = dict(fontName=FONT_FAMILY, textColor=INK)
     styles = {
-        "company": ParagraphStyle("Company", fontSize=17, leading=21, fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
+        "company": ParagraphStyle("Company", fontSize=21, leading=25, fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "company_meta": ParagraphStyle("CompanyMeta", fontSize=8.5, leading=11.5, textColor=MUTED),
         "doc_title": ParagraphStyle("DocTitle", fontSize=13, leading=17, alignment=TA_RIGHT,
                                     fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "doc_meta": ParagraphStyle("DocMeta", fontSize=8.5, leading=12, alignment=TA_RIGHT, textColor=INK_SOFT),
-        "block_title": ParagraphStyle("BlockTitle", fontSize=7.5, leading=10, textColor=MUTED,
+        "block_title": ParagraphStyle("BlockTitle", fontSize=9.5, leading=12, textColor=INK,
                                       fontName=f"{FONT_FAMILY}-Bold"),
-        "block_line": ParagraphStyle("BlockLine", fontSize=8.5, leading=12.5, textColor=INK_SOFT),
+        "block_line": ParagraphStyle("BlockLine", fontSize=9.0, leading=13.0, textColor=INK_SOFT),
         "th_left": ParagraphStyle("ThLeft", fontSize=8, leading=11, fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "th_right": ParagraphStyle("ThRight", fontSize=8, leading=11, fontName=f"{FONT_FAMILY}-Bold",
                                    alignment=TA_RIGHT, textColor=INK),
@@ -160,6 +180,7 @@ class _NumberedCanvas(_canvas.Canvas):
         footer_payments: Optional[Sequence[tuple]] = None,
         footer_payments_title: str = "PAGOS",
         footer_summary_every_page: bool = False,
+        page_border: bool = False,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
@@ -170,6 +191,7 @@ class _NumberedCanvas(_canvas.Canvas):
         self._footer_payments = footer_payments
         self._footer_payments_title = footer_payments_title or "PAGOS"
         self._footer_summary_every_page = footer_summary_every_page
+        self._page_border = page_border
         self._pages = []
 
     def showPage(self):
@@ -191,57 +213,56 @@ class _NumberedCanvas(_canvas.Canvas):
     def _draw_footer_summary(self):
         """PAGOS + Subtotal/IVA/Tasa + USD/BS 汇总固定在最后一页页底。
 
-        顺序（自下而上）：TOTAL USD/BS 色带 → 合计明细 → PAGOS 块。
-        付款方式紧挨总额，客人核对时不用在两张纸上找。
+        顺序（自下而上）：TOTAL USD/BS 色带 → 左右并排的金额汇总框。
+        左侧 PAGOS、右侧金额合计统一浅灰底 + 深色边框，顶底对齐。
         """
         self.saveState()
         y0 = FOOTER_SAFE_Y
         band_height = FOOTER_BAND_H
         inset = 4 * mm
-        value_x = PAGE_W - MARGIN - 4 * mm
-        line_y = None
+        gap = 4 * mm
+        card_w = (CONTENT_W - gap) / 2
+        card_bottom = y0 + band_height + SUMMARY_GAP
+        totals_rows = list(self._footer_totals or [])
+        payment_rows = list(self._footer_payments or [])
+        totals_h = totals_block_height(len(totals_rows)) if totals_rows else 0
+        pay_h = payments_block_height(len(payment_rows)) if payment_rows else 0
+        card_h = max(totals_h, pay_h)
+        top = card_bottom + card_h
 
-        if self._footer_totals:
-            row_count = len(self._footer_totals)
-            spacing = 4.5 * mm
-            label_x = PAGE_W - MARGIN - 40 * mm
-            line_y = TOTALS_BASE_Y + (row_count - 1) * spacing + 5 * mm
-            self.setStrokeColor(LINE)
-            self.setLineWidth(0.6)
-            self.line(MARGIN, line_y, PAGE_W - MARGIN, line_y)
-            self.setFont(FONT_FAMILY, 9)
-            self.setFillColor(INK_SOFT)
-            for index, (label, value, *_rest) in enumerate(reversed(self._footer_totals)):
-                y = TOTALS_BASE_Y + index * spacing
-                self.drawRightString(label_x, y, str(label))
-                self.drawRightString(value_x, y, str(value))
-
-        if self._footer_payments:
-            # 付款方式固定放左侧，和右侧 “Importe bruto / 合计” 同一水平线；
-            # 不再按付款方式多少切换上下排，避免页底高度随支付渠道跳动。
-            pay_box_w = CONTENT_W * 0.50
-            pay_h = payments_block_height(len(self._footer_payments))
-            pay_top = max(
-                line_y or TOTALS_BASE_Y,
-                FOOTER_SAFE_Y + FOOTER_BAND_H + pay_h,
+        if totals_rows:
+            totals_x = MARGIN + card_w + gap
+            value_x = totals_x + card_w - inset
+            self._draw_totals_block(
+                x=totals_x,
+                bottom=card_bottom,
+                width=card_w,
+                height=card_h,
+                content_height=totals_h,
+                rows=totals_rows,
+                value_x=value_x,
+                inset=inset,
             )
+
+        if payment_rows:
+            pay_box_w = card_w
             self._draw_payments_block(
-                top=pay_top,
+                top=top,
+                bottom=card_bottom,
                 box_w=pay_box_w,
+                box_h=card_h,
                 value_x=MARGIN + pay_box_w - inset,
                 inset=inset,
             )
 
         if self._footer_band:
             left, right = self._footer_band
-            self.setFillColor(HEAD_BG)
-            self.rect(MARGIN, y0, CONTENT_W, band_height, fill=1, stroke=0)
+            self.setFillColor(BAND_BG)
             self.setStrokeColor(INK)
             self.setLineWidth(1.0)
+            self.rect(MARGIN, y0, CONTENT_W, band_height, fill=1, stroke=1)
+            self.setLineWidth(1.2)
             self.line(MARGIN, y0 + band_height, PAGE_W - MARGIN, y0 + band_height)
-            self.setStrokeColor(LINE)
-            self.setLineWidth(0.6)
-            self.line(MARGIN, y0, PAGE_W - MARGIN, y0)
             self.setFillColor(MUTED)
             self.setFont(f"{FONT_FAMILY}-Bold", 9)
             if left[0]:
@@ -253,16 +274,34 @@ class _NumberedCanvas(_canvas.Canvas):
             self.drawRightString(PAGE_W - MARGIN - inset, y0 + 4 * mm, right[1])
         self.restoreState()
 
-    def _draw_payments_block(self, *, top: float, box_w: float, value_x: float, inset: float):
-        """PAGOS 小表：浅底方框，固定放页底左侧，与右侧合计并排。"""
+    def _draw_totals_block(self, *, x: float, bottom: float, width: float, height: float,
+                           content_height: float, rows, value_x: float, inset: float):
+        """右侧金额合计框：与 PAGOS 同底色同边框，顶底对齐。"""
+        self.setFillColor(BLOCK_BG)
+        self.setStrokeColor(INK)
+        self.setLineWidth(0.9)
+        self.rect(x, bottom, width, height, fill=1, stroke=1)
+        label_x = value_x - 36 * mm
+        # 内容按顶边对齐；只有付款方式特别多把左侧卡片撑高时才会产生位移。
+        shift = height - content_height
+        base_y = bottom + TOTALS_BOTTOM_PAD + shift
+        count = len(rows)
+        for index, (label, value, *_rest) in enumerate(reversed(rows)):
+            y = base_y + index * TOTALS_ROW_H
+            is_top = index == count - 1
+            self.setFillColor(INK if is_top else INK_SOFT)
+            self.setFont(f"{FONT_FAMILY}-Bold" if is_top else FONT_FAMILY, 9)
+            self.drawRightString(label_x, y, str(label))
+            self.drawRightString(value_x - inset, y, str(value))
+
+    def _draw_payments_block(self, *, top: float, bottom: float, box_w: float, box_h: float,
+                             value_x: float, inset: float):
+        """PAGOS 小表：浅底深框，固定放页底左侧，与右侧合计同顶同底。"""
         rows = self._footer_payments or []
-        box_h = payments_block_height(len(rows))
-        bottom = top - box_h
-        self.setFillColor(ZEBRA)
-        self.rect(MARGIN, bottom, box_w, box_h, fill=1, stroke=0)
-        self.setStrokeColor(LINE)
-        self.setLineWidth(0.6)
-        self.rect(MARGIN, bottom, box_w, box_h, fill=0, stroke=1)
+        self.setFillColor(BLOCK_BG)
+        self.setStrokeColor(INK)
+        self.setLineWidth(0.9)
+        self.rect(MARGIN, bottom, box_w, box_h, fill=1, stroke=1)
         self.setFillColor(MUTED)
         self.setFont(f"{FONT_FAMILY}-Bold", 8)
         self.drawString(MARGIN + inset, top - 5 * mm, self._footer_payments_title)
@@ -276,23 +315,27 @@ class _NumberedCanvas(_canvas.Canvas):
             y -= PAY_ROW_H
 
     def _draw_footer(self, total: int):
-        if not self._footer_note and not self._show_page_numbers:
-            return
         self.saveState()
-        y = FOOTER_NOTE_Y
-        # 有合计色带的页面不再画这条细线，否则会压在色带下沿上。
-        if not self._footer_band:
-            self.setStrokeColor(LINE)
-            self.setLineWidth(0.6)
-            self.line(MARGIN, y + 4, PAGE_W - MARGIN, y + 4)
-        self.setFont(FONT_FAMILY, 7.5)
-        self.setFillColor(MUTED)
-        if self._footer_note:
-            self.drawString(MARGIN, y, self._footer_note)
-        if self._show_page_numbers:
-            self.drawRightString(PAGE_W - MARGIN, y, f"Página {self._pageNumber} de {total}")
+        if self._page_border:
+            # 整页外框：四周留出 4mm 内边距，底边避开打印机不可打印区。
+            self.setStrokeColor(INK)
+            self.setLineWidth(0.9)
+            self.rect(MARGIN - 4 * mm, 22 * mm, CONTENT_W + 8 * mm, PAGE_H - 12 * mm - 22 * mm,
+                      fill=0, stroke=1)
+        if self._footer_note or self._show_page_numbers:
+            y = FOOTER_NOTE_Y
+            # 有合计色带的页面不再画这条细线，否则会压在色带下沿上。
+            if not self._footer_band:
+                self.setStrokeColor(LINE)
+                self.setLineWidth(0.6)
+                self.line(MARGIN, y + 4, PAGE_W - MARGIN, y + 4)
+            self.setFont(FONT_FAMILY, 7.5)
+            self.setFillColor(MUTED)
+            if self._footer_note:
+                self.drawString(MARGIN, y, self._footer_note)
+            if self._show_page_numbers:
+                self.drawRightString(PAGE_W - MARGIN, y, f"Página {self._pageNumber} de {total}")
         self.restoreState()
-
 
 def _p(text, style) -> Paragraph:
     return Paragraph(text, style)
@@ -311,7 +354,7 @@ def _header_block(title, doc_no, meta_lines, company, st, title_color=None):
     right = [_p(esc(title), title_style), _p(esc(doc_no), st["doc_meta"])]
     for line in meta_lines:
         right.append(_p(esc(line), st["doc_meta"]))
-    table = Table([[left, right]], colWidths=[CONTENT_W * 0.55, CONTENT_W * 0.45])
+    table = Table([[left, right]], colWidths=[CONTENT_W * 0.60, CONTENT_W * 0.40])
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -321,23 +364,33 @@ def _header_block(title, doc_no, meta_lines, company, st, title_color=None):
     return table
 
 
+def _party_line(line: str, style):
+    """双方信息里的固定字段（RIF / Dirección / Teléfono 等）加粗加深，
+    与填写内容区分开，避免信息多时糊成一片。"""
+    raw = str(line or "")
+    if ":" in raw:
+        label, value = raw.split(":", 1)
+        return _p(f'<font color="#0f172a"><b>{esc(label)}</b></font>:{esc(value)}', style)
+    return _p(esc(raw), style)
+
+
 def _parties(left_title, left_lines, right_title, right_lines, st):
     def cell(title, lines):
         content = [_p(esc(title), st["block_title"])]
         for line in lines:
             if line:
-                content.append(_p(esc(line), st["block_line"]))
+                content.append(_party_line(line, st["block_line"]))
         return content
 
     table = Table([[cell(left_title, left_lines), cell(right_title, right_lines)]],
                   colWidths=[CONTENT_W / 2, CONTENT_W / 2])
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
-        ("BOX", (0, 0), (0, 0), 0.6, LINE),
-        ("BOX", (1, 0), (1, 0), 0.6, LINE),
+        ("BOX", (0, 0), (0, 0), 0.8, INK_SOFT),
+        ("BOX", (1, 0), (1, 0), 0.8, INK_SOFT),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
         ("LEFTPADDING", (0, 0), (-1, -1), 9),
         ("RIGHTPADDING", (0, 0), (-1, -1), 9),
     ]))
@@ -521,6 +574,7 @@ def build_a4_document(
     rows_per_page: int = 0,
     title_color: Optional[str] = None,
     compact_rows: bool = False,
+    page_border: bool = False,
 ) -> None:
     st = _styles()
     page_size = rows_per_page if rows_per_page and rows_per_page > 0 else max(1, len(rows))
@@ -558,16 +612,9 @@ def build_a4_document(
     # PAGOS 与合计左右并排后，页底高度取两者较高的一侧；正文让开该高度即可。
     full_bottom = 34 * mm
     pinned = list(pinned_payments or []) if pin_currency_totals else []
-    totals_rows = len(totals)
-    line_y = TOTALS_BASE_Y + max(0, totals_rows - 1) * 4.5 * mm + 5 * mm
-    footer_top = line_y
-    if pinned:
-        footer_top = max(
-            footer_top,
-            FOOTER_SAFE_Y + FOOTER_BAND_H + payments_block_height(len(pinned)),
-        )
+    footer_top = summary_top(len(totals), len(pinned)) if pin_currency_totals else full_bottom
     body_gap = 1 * mm if compact_rows else 4 * mm
-    last_bottom = footer_top + body_gap
+    last_bottom = footer_top + body_gap if pin_currency_totals else full_bottom
     doc = BaseDocTemplate(
         pdf_path,
         pagesize=A4,
@@ -598,6 +645,7 @@ def build_a4_document(
             footer_payments=pinned or None,
             footer_payments_title=payments_title,
             footer_summary_every_page=pin_totals_every_page,
+            page_border=page_border,
             **kw,
         ),
     )
@@ -847,6 +895,7 @@ def build_order_pdf(
         rows_per_page=22,
         title_color="#c00000",
         compact_rows=True,
+        page_border=True,
     )
 
 def build_purchase_order_pdf(
