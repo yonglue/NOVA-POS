@@ -129,9 +129,9 @@
           </div>
         </template>
 
-        <div v-if="feedHasMore" class="border-t border-line/60 p-1.5">
-          <MobileButton variant="ghost" size="sm" block :disabled="feedLoadingMore" @click="loadMoreFeed">
-            {{ feedLoadingMore ? $tv("Cargando...") : $tv("Ver más") }}
+        <div v-if="canOpenFeedPage" class="border-t border-line/60 p-1.5">
+          <MobileButton variant="ghost" size="sm" block data-testid="home-feed-view-all" @click="openFeedPage">
+            {{ $tv("Ver todos") }}
           </MobileButton>
         </div>
       </div>
@@ -175,11 +175,6 @@ const feedTab = ref("payments");
 const recentPayments = ref([]);
 const paymentsLoading = ref(true);
 const paymentsError = ref(false);
-const paymentsLimit = ref(20);
-const paymentsTotal = ref(0);
-const ordersPageSize = ref(20);
-const ordersTotal = ref(0);
-const feedLoadingMore = ref(false);
 const reportTopProducts = ref([]);
 const topProductsLoading = ref(true);
 
@@ -201,18 +196,25 @@ watch(
   },
   { immediate: true },
 );
-const visibleRecentOrders = computed(() => recentOrders.value.slice(0, ordersPageSize.value));
-const visiblePayments = computed(() => recentPayments.value.slice(0, paymentsLimit.value));
+const visibleRecentOrders = computed(() => recentOrders.value.slice(0, 20));
+const visiblePayments = computed(() => recentPayments.value.slice(0, 20));
 const visibleTopProducts = computed(() => reportTopProducts.value.slice(0, 20));
-const feedHasMore = computed(() => {
-  if (feedTab.value === "payments") {
-    return recentPayments.value.length >= paymentsLimit.value && paymentsLimit.value < Math.min(paymentsTotal.value, 100);
-  }
-  if (feedTab.value === "orders") {
-    return recentOrders.value.length >= ordersPageSize.value && ordersPageSize.value < Math.min(ordersTotal.value, 100);
-  }
-  return false;
+
+// 流水框底部 “Ver todos”：按当前标签跳到对应页面（与之前首页“Ver todas”一致）
+const feedTargetTab = computed(() => {
+  if (feedTab.value === "payments") return "clients";
+  if (feedTab.value === "orders") return "transactions";
+  return "products";
 });
+const canOpenFeedPage = computed(() => {
+  if (feedTab.value === "payments") return hasPermission("clients:view");
+  if (feedTab.value === "orders") return hasPermission("pos:access") || hasPermission("transactions:history");
+  return hasPermission("parts:view");
+});
+const openFeedPage = () => {
+  if (!canOpenFeedPage.value) return;
+  switchTab(feedTargetTab.value);
+};
 
 const netOrderTotal = (order) => {
   const refunded = Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
@@ -240,34 +242,16 @@ const loadRecentPayments = async (silent = false) => {
     paymentsError.value = false;
   }
   try {
-    const res = await apiFetch(`/api/clients/analytics/debt-summary?limit=${paymentsLimit.value}`, { silent: true });
+    const res = await apiFetch("/api/clients/analytics/debt-summary?limit=20", { silent: true });
     if (!res.ok) throw new Error("payments_load_failed");
     const data = await res.json();
-    const list = Array.isArray(data.recent_payments) ? data.recent_payments : [];
-    recentPayments.value = list;
-    paymentsTotal.value = Number(data.recent_payments_total ?? list.length) || 0;
+    recentPayments.value = Array.isArray(data.recent_payments) ? data.recent_payments : [];
     paymentsError.value = false;
   } catch (error) {
     console.error(error);
     if (!silent) paymentsError.value = true;
   } finally {
     paymentsLoading.value = false;
-  }
-};
-
-const loadMoreFeed = async () => {
-  if (feedLoadingMore.value || !feedHasMore.value) return;
-  feedLoadingMore.value = true;
-  try {
-    if (feedTab.value === "payments") {
-      paymentsLimit.value = Math.min(100, paymentsLimit.value + 20);
-      await loadRecentPayments(true);
-    } else if (feedTab.value === "orders") {
-      ordersPageSize.value = Math.min(100, ordersPageSize.value + 20);
-      await loadRecentOrders(true);
-    }
-  } finally {
-    feedLoadingMore.value = false;
   }
 };
 
@@ -286,12 +270,10 @@ const loadRecentOrders = async (silent = false) => {
     ordersError.value = false;
   }
   try {
-    const res = await apiFetch(`/api/pos/orders/paginated?page=1&page_size=${ordersPageSize.value}`, { silent: true });
+    const res = await apiFetch("/api/pos/orders/paginated?page=1&page_size=20", { silent: true });
     if (!res.ok) throw new Error("orders_load_failed");
     const data = await res.json();
-    const list = Array.isArray(data) ? data : (data.items || []);
-    recentOrders.value = list;
-    ordersTotal.value = Number(data?.total ?? list.length) || 0;
+    recentOrders.value = Array.isArray(data) ? data : (data.items || []);
     ordersError.value = false;
   } catch (error) {
     console.error(error);
