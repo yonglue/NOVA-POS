@@ -1,17 +1,12 @@
 <template>
   <div class="pb-2">
     <section v-if="canViewFinancial" class="px-4 pt-4">
-      <div class="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-        <MobileChip
-          v-for="preset in presets"
-          :key="preset.key"
-          :active="activePreset === preset.key"
-          @click="applyPreset(preset.key)"
-        >
-          {{ preset.label }}
-        </MobileChip>
-      </div>
-      <p v-if="activePreset !== 'today' && rangeLabel" class="mt-1.5 font-mono text-[10px] text-muted">{{ rangeLabel }}</p>
+      <MobilePeriodPicker
+        :preset="activePreset"
+        :start-date="startDate"
+        :end-date="endDate"
+        @change="onPeriodChange"
+      />
     </section>
 
     <div v-if="isLoading" class="space-y-3 px-4 py-4">
@@ -134,39 +129,6 @@
         <span class="leading-snug">{{ labels.costMissing.replace("{n}", String(summary.cost_missing_count)) }}</span>
       </div>
 
-      <section v-if="canViewFinancial" class="px-4 pt-4">
-        <MobileSectionTitle :title="labels.topProducts" class="mb-2">
-          <template #right>
-            <span class="text-[10px] text-muted">{{ labels.topProductsHint }}</span>
-          </template>
-        </MobileSectionTitle>
-        <div class="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
-          <MobileEmpty v-if="!topProducts.length" :text="labels.noSales" class="!py-8" />
-          <div
-            v-for="(row, index) in visibleTopProducts"
-            :key="row.oem || row.name || index"
-            class="flex items-center gap-3 border-b border-line/60 px-3 py-2.5 last:border-0"
-          >
-            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 font-mono text-[10px] font-black text-accent">
-              {{ index + 1 }}
-            </span>
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-[11px] font-bold text-primary">{{ row.name || row.oem || "—" }}</p>
-              <div class="mt-0.5 flex items-center justify-between gap-2">
-                <p class="truncate font-mono text-[10px] text-muted">
-                  {{ row.oem || "—" }} · {{ formatNumber(row.qty, 0) }} {{ labels.units }}
-                </p>
-                <p class="shrink-0 font-mono text-[11px] font-black tabular-nums text-primary">{{ formatMoney(row.amount) }}</p>
-              </div>
-            </div>
-          </div>
-          <div v-if="hasMoreTopProducts" class="border-t border-line/60 p-1.5">
-            <MobileButton variant="ghost" size="sm" block @click="showAllTop = !showAllTop">
-              {{ showAllTop ? labels.viewLess : labels.viewAll }}
-            </MobileButton>
-          </div>
-        </div>
-      </section>
     </template>
   </div>
 </template>
@@ -180,9 +142,8 @@ import { formatMarkupPct } from "../utils/margin";
 import { localize, localizeReactive, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import MobileButton from "./ui/MobileButton.vue";
-import MobileChip from "./ui/MobileChip.vue";
+import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
-import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileStatCard from "./ui/MobileStatCard.vue";
 import {
   veAddDays,
@@ -224,6 +185,8 @@ const labels = localizeReactive({
   referenceRateHint: "Solo referencia; entra en vigor mañana.",
 });
 
+const emit = defineEmits(["top-products"]);
+
 const { currentLang } = useI18n();
 const { hasPermission } = usePermissions();
 const canViewFinancial = computed(() => hasPermission("financial:view"));
@@ -237,24 +200,7 @@ const rates = ref({ billing: 0, reference: 0, lockDate: "" });
 const activePreset = ref("today");
 const startDate = ref("");
 const endDate = ref("");
-const showAllTop = ref(false);
 let reportRequestId = 0;
-
-const localeMap = { es: "es-VE", zh: "zh-CN", en: "en-US" };
-const formatRangeDate = (iso) => {
-  if (!iso) return "";
-  const [year, month, day] = iso.split("-").map(Number);
-  if (!year || !month || !day) return iso;
-  try {
-    return new Date(year, month - 1, day).toLocaleDateString(localeMap[currentLang.value] || "es-VE", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return iso;
-  }
-};
 
 const formatRateDate = (iso) => {
   const [, month, day] = String(iso || "").split("-");
@@ -268,11 +214,6 @@ const compactMoney = (value) => formatCompactMoney(value);
 const netProfitTone = computed(() =>
   Number(summary.value.net_profit) < 0 ? "text-danger" : "text-success",
 );
-const visibleTopProducts = computed(() =>
-  showAllTop.value ? topProducts.value : topProducts.value.slice(0, 3),
-);
-const hasMoreTopProducts = computed(() => topProducts.value.length > 3);
-
 const presetRange = (key) => {
   const today = veDateKey();
   if (key === "today") return { start: today, end: today };
@@ -288,19 +229,6 @@ const presetRange = (key) => {
   return vePreviousMonthRange(today);
 };
 
-const presets = computed(() => [
-  { key: "today", label: labels.today },
-  { key: "7d", label: labels.sevenDays },
-  { key: "month", label: labels.month },
-  { key: "previous", label: labels.previousMonth },
-]);
-
-const rangeLabel = computed(() =>
-  startDate.value && endDate.value
-    ? `${formatRangeDate(startDate.value)} → ${formatRangeDate(endDate.value)}`
-    : "",
-);
-
 const loadFallback = async () => {
   const res = await apiFetch("/api/dashboard/stats", { silent: true });
   if (!res.ok) throw new Error("dashboard_load_failed");
@@ -313,12 +241,14 @@ const loadFallback = async () => {
     low_stock: raw.lowStockCount ?? raw.low_stock_count ?? 0,
   };
   topProducts.value = [];
+  emit("top-products", { items: [], loading: false });
 };
 
 const loadReport = async () => {
   const requestId = ++reportRequestId;
   isLoading.value = true;
   loadError.value = "";
+  emit("top-products", { items: topProducts.value, loading: true });
   try {
     if (!canViewFinancial.value) {
       await loadFallback();
@@ -335,11 +265,13 @@ const loadReport = async () => {
     if (requestId !== reportRequestId) return;
     summary.value = data.summary || {};
     topProducts.value = Array.isArray(data.top_products) ? data.top_products : [];
+    emit("top-products", { items: topProducts.value, loading: false });
   } catch (error) {
     if (requestId !== reportRequestId) return;
     loadError.value = localize("No se pudo cargar el resumen.");
     summary.value = {};
     topProducts.value = [];
+    emit("top-products", { items: [], loading: false });
   } finally {
     if (requestId === reportRequestId) isLoading.value = false;
   }
@@ -355,12 +287,10 @@ const openInventory = () => {
   window.dispatchEvent(new CustomEvent("switch-mobile-tab", { detail: "products" }));
 };
 
-const applyPreset = (key) => {
-  activePreset.value = key;
-  showAllTop.value = false;
-  const range = presetRange(key);
-  startDate.value = range.start;
-  endDate.value = range.end;
+const onPeriodChange = ({ preset, start, end }) => {
+  activePreset.value = preset;
+  startDate.value = start;
+  endDate.value = end;
   loadReport();
 };
 

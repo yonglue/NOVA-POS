@@ -54,39 +54,13 @@
         @clear="fetchOrders(true)"
       />
 
-      <!-- 日期筛选折叠进 "Período" 按钮，选中预设后自动收起 -->
-      <div class="flex flex-col gap-2">
-        <MobileButton
-          variant="secondary"
-          block
-          :class="showDateRange ? 'border-accent text-accent' : ''"
-          @click="showDateRange = !showDateRange"
-        >
-          <CalendarDays :size="15" class="shrink-0 text-accent" />
-          <span class="min-w-0 truncate">{{ labels.period }}: {{ activeDateLabel }}</span>
-          <ChevronDown :size="15" class="shrink-0 text-muted transition-transform" :class="showDateRange ? 'rotate-180' : ''" />
-        </MobileButton>
-        <div v-if="showDateRange" class="space-y-2 rounded-xl border border-line bg-surface p-2.5">
-          <div class="flex flex-wrap gap-1.5">
-            <MobileChip
-              v-for="preset in datePresets"
-              :key="preset.key"
-              :active="activePreset === preset.key"
-              @click="applyDatePreset(preset.key)"
-            >
-              {{ preset.label }}
-            </MobileChip>
-          </div>
-          <BaseDateRange
-            v-model:start-date="historyStart"
-            v-model:end-date="historyEnd"
-            test-id="mobile-history-date"
-            :show-presets="false"
-            fluid
-            @change="onCustomDateChange"
-          />
-        </div>
-      </div>
+      <!-- 与首页一致：Hoy / 7 días / Mes / Mes anterior / Personalizado -->
+      <MobilePeriodPicker
+        :preset="activePreset"
+        :start-date="historyStart"
+        :end-date="historyEnd"
+        @change="onPeriodChange"
+      />
     </div>
 
     <!-- 骨架屏 (Skeleton) -->
@@ -286,12 +260,11 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
-import { FileText, Phone, MessageCircle, Download, FileDown, CalendarDays, ChevronDown } from "lucide-vue-next";
+import { FileText, Phone, MessageCircle, Download, FileDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatBsAmount, formatCompactMoney } from "../utils/money";
 import { paymentMethodLabel } from "../utils/paymentMethods";
-import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
@@ -304,6 +277,7 @@ import MobileBadge from "./ui/MobileBadge.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
+import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const { showToast } = useNotifications();
@@ -422,34 +396,20 @@ const normalizeWhatsApp = (phone) => {
 const telHref = (phone) => `tel:${String(phone || "").replace(/[^\d+]/g, "")}`;
 
 const localeMap = { es: "es-VE", zh: "zh-CN", en: "en-US" };
-const formatRangeDate = (iso) => {
-  if (!iso) return "";
-  const [year, month, day] = iso.split("-").map(Number);
-  if (!year || !month || !day) return iso;
-  try {
-    return new Date(year, month - 1, day).toLocaleDateString(localeMap[currentLang.value] || "es-VE", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return iso;
-  }
-};
+
 
 // ====== 分页加载 ======
 const presetRange = (key) => {
   const today = veDateKey();
   if (key === "today") return { start: today, end: today };
-  if (key === "yesterday") {
-    const yesterday = veAddDays(today, -1);
-    return { start: yesterday, end: yesterday };
-  }
-  if (key === "7d") {
-    return { start: veAddDays(today, -6), end: today };
-  }
-  if (key === "month") {
-    return { start: veMonthStart(today), end: today };
+  if (key === "7d") return { start: veAddDays(today, -6), end: today };
+  if (key === "month") return { start: veMonthStart(today), end: today };
+  if (key === "previous") {
+    const [year, month] = today.split("-").map(Number);
+    return {
+      start: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10),
+      end: new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10),
+    };
   }
   return { start: "", end: "" };
 };
@@ -457,53 +417,22 @@ const initialRange = presetRange("7d");
 const historyStart = ref(initialRange.start);
 const historyEnd = ref(initialRange.end);
 const activePreset = ref("7d");
-const showDateRange = ref(false);
-const datePresets = computed(() => [
-  { key: "today", label: labels.presetToday },
-  { key: "yesterday", label: labels.presetYesterday },
-  { key: "7d", label: labels.preset7Days },
-  { key: "month", label: labels.presetMonth },
-  { key: "all", label: labels.presetAll },
-]);
 const bannerSalesLabel = computed(() => {
   if (activePreset.value === "today") return labels.todaySales;
-  if (activePreset.value === "all") return labels.totalSales;
   return labels.periodSales;
-});
-const activeDateLabel = computed(() => {
-  if (activePreset.value === "custom") {
-    return historyStart.value && historyEnd.value
-      ? `${formatRangeDate(historyStart.value)} → ${formatRangeDate(historyEnd.value)}`
-      : labels.period;
-  }
-  return datePresets.value.find((p) => p.key === activePreset.value)?.label || labels.period;
 });
 const hasActiveFilters = computed(
   () =>
     statusFilter.value !== "ALL" ||
     Boolean(searchQuery.value.trim()) ||
-    activePreset.value !== "all",
+    activePreset.value !== "7d",
 );
-const applyDatePreset = (key) => {
-  const range = presetRange(key);
-  historyStart.value = range.start;
-  historyEnd.value = range.end;
-  activePreset.value = key;
-  showDateRange.value = false;
+const onPeriodChange = ({ preset, start, end }) => {
+  activePreset.value = preset;
+  historyStart.value = start;
+  historyEnd.value = end;
   fetchOrders(true);
 };
-const onCustomDateChange = () => {
-  activePreset.value = "custom";
-  showDateRange.value = false;
-  fetchOrders(true);
-};
-
-useMobileBack(
-  () => showDateRange.value,
-  () => {
-    showDateRange.value = false;
-  },
-);
 
 const fetchOrders = async (reset = false, silent = false) => {
   let requestId = ordersRequestId;
@@ -708,7 +637,6 @@ onActivated(() => {
 onDeactivated(() => {
   isViewActive.value = false;
   initialOrderRequestId += 1;
-  showDateRange.value = false;
   selectedOrder.value = null;
 });
 

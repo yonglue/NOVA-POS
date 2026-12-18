@@ -4071,4 +4071,10 @@ Object.assign(PHRASEBOOK, {
   "La imagen supera 5MB": { zh: "图片超过 5MB", en: "Image exceeds 5MB", es: "La imagen supera 5MB" },
   "Formato no admitido. Use JPG, PNG o WebP": { zh: "不支持该格式，请使用 JPG、PNG 或 WebP", en: "Format not supported. Use JPG, PNG or WebP", es: "Formato no admitido. Use JPG, PNG o WebP" },
   "No se pudo subir el comprobante": { zh: "凭证上传失败", en: "Could not upload receipt", es: "No se pudo subir el comprobante" },
+  "Personalizado": { zh: "自定义", en: "Custom", es: "Personalizado" },
+  "Seleccione un rango de fechas válido": { zh: "请选择有效的日期范围", en: "Select a valid date range", es: "Seleccione un rango de fechas válido" },
+  "La fecha inicial no puede ser mayor que la final": { zh: "开始日期不能晚于结束日期", en: "Start date cannot be after end date", es: "La fecha inicial no puede ser mayor que la final" },
+  "Movimientos recientes": { zh: "最近流水", en: "Recent activity", es: "Movimientos recientes" },
+  "Más vendidos": { zh: "热销", en: "Top sellers", es: "Más vendidos" },
+  "Sin cobros registrados.": { zh: "暂无回款记录。", en: "No payments recorded.", es: "Sin cobros registrados." },
 });
