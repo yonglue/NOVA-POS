@@ -949,21 +949,24 @@ def client_repayment(
 
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(
+    limit: int = Query(20, ge=1, le=100),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("clients:view"))
 ):
     total_debt = session.exec(select(func.sum(Client.debt)).where(Client.debt > 0)).one() or 0.0
+    payments_total = int(session.exec(select(func.count()).select_from(ClientPaymentRecord)).one() or 0)
     
-    # 获取最近还款记录流水
+    # 获取最近还款记录流水（最多 100 条，首页默认展示 20 条、查看更多每次 +20）
     recent_payments = session.exec(
-        select(ClientPaymentRecord).order_by(ClientPaymentRecord.id.desc()).limit(50)
+        select(ClientPaymentRecord).order_by(ClientPaymentRecord.id.desc()).limit(100)
     ).all()
     
-    total_repaid_usd = sum(p.amount_usd for p in recent_payments)
+    total_repaid_usd = sum(p.amount_usd for p in recent_payments[:50])
 
     return {
         "total_debt_usd": float(total_debt),
         "recent_repaid_usd": float(total_repaid_usd),
+        "recent_payments_total": payments_total,
         "recent_payments": [
             {
                 "id": p.id,
@@ -973,7 +976,7 @@ def get_debt_summary(
                 "reference_no": p.reference_no or "",
                 "timestamp": p.timestamp,
             }
-            for p in recent_payments[:20]
+            for p in recent_payments[:limit]
         ]
     }
 

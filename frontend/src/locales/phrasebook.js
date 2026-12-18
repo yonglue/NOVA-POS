@@ -4077,4 +4077,6 @@ Object.assign(PHRASEBOOK, {
   "Movimientos recientes": { zh: "最近流水", en: "Recent activity", es: "Movimientos recientes" },
   "Más vendidos": { zh: "热销", en: "Top sellers", es: "Más vendidos" },
   "Sin cobros registrados.": { zh: "暂无回款记录。", en: "No payments recorded.", es: "Sin cobros registrados." },
+  "Ver más": { zh: "查看更多", en: "View more", es: "Ver más" },
+  "Personalizar": { zh: "自定义", en: "Custom", es: "Personalizar" },
 });

@@ -1,21 +1,14 @@
 <template>
   <div>
-    <div class="grid grid-cols-4 gap-1.5">
+    <div class="grid grid-cols-5 gap-0.5">
       <MobileChip
-        v-for="preset in mainPresets"
+        v-for="preset in presetButtons"
         :key="preset.key"
         :active="currentPreset === preset.key"
-        class="!w-full !justify-center !whitespace-nowrap !px-1 !text-[10px]"
+        class="!w-full !justify-center !whitespace-nowrap !px-0.5 !text-[9px] !tracking-tight"
         @click="choosePreset(preset.key)"
       >
-        {{ preset.label }}
-      </MobileChip>
-      <MobileChip
-        :active="currentPreset === 'custom'"
-        class="col-span-4 !w-full !justify-center !px-1.5"
-        @click="choosePreset('custom')"
-      >
-        {{ customPresetLabel }}
+        {{ preset.key === "custom" ? customPresetLabel : preset.label }}
       </MobileChip>
     </div>
 
@@ -80,18 +73,19 @@ const customError = ref("");
 
 const currentPreset = computed(() => props.preset || "today");
 
-const mainPresets = computed(() => {
+const presetButtons = computed(() => {
   void currentLang.value;
   return [
     { key: "today", label: localize("Hoy") },
     { key: "7d", label: localize("7 días") },
     { key: "month", label: localize("Mes") },
     { key: "previous", label: localize("Mes anterior") },
+    { key: "custom", label: localize("Personalizado") },
   ];
 });
 const customPresetLabel = computed(() => {
   void currentLang.value;
-  return localize("Personalizado");
+  return localize("Personalizar");
 });
 
 const presetRange = (key) => {
