@@ -19,7 +19,7 @@
         role="dialog"
         aria-modal="true"
         :aria-label="$tv('Registro rápido')"
-        class="fixed inset-0 z-[10040] flex flex-col justify-end bg-black/50"
+        class="fixed inset-0 z-[10040] flex flex-col justify-end"
         @click.self="closeActions"
         @keydown.esc.stop.prevent="closeActions"
       >
@@ -328,6 +328,7 @@ const { currentLang } = useI18n();
 
 const sheetMode = ref(null); // actions | expense | payment
 const paymentOpen = ref(false);
+const paymentReturning = ref(false);
 const selectedClient = ref(null);
 const canWritePayment = ref(false);
 const isActive = ref(true);
@@ -335,7 +336,7 @@ const isActive = ref(true);
 const canExpense = computed(() => hasPermission("financial:manage"));
 const canCollect = computed(() => canWritePayment.value && hasPermission("clients:view"));
 const showFab = computed(
-  () => isActive.value && !sheetMode.value && !paymentOpen.value && (canExpense.value || canCollect.value),
+  () => isActive.value && !sheetMode.value && !paymentOpen.value && !paymentReturning.value && (canExpense.value || canCollect.value),
 );
 
 let actionScrollRelease = null;
@@ -611,14 +612,26 @@ async function chooseClient(client) {
   paymentOpen.value = true;
 }
 
-function closePayment() {
+async function closePayment() {
   if (!paymentOpen.value) return;
+  paymentReturning.value = true;
   paymentOpen.value = false;
   selectedClient.value = null;
+  await nextTick();
+  await whenMobileBackSettled();
+  if (!isActive.value || sheetMode.value || paymentOpen.value) {
+    paymentReturning.value = false;
+    return;
+  }
+  // 取消或返回时回到客户选择页，保留刚才的搜索词与列表。
+  sheetMode.value = "payment";
+  paymentReturning.value = false;
+  if (clients.value.length === 0 && !clientsLoading.value && !clientsError.value) loadClients();
 }
 
 function onPaymentSaved() {
   paymentOpen.value = false;
+  paymentReturning.value = false;
   selectedClient.value = null;
   emit("saved", "payment");
 }
@@ -645,6 +658,7 @@ onDeactivated(() => {
   isActive.value = false;
   sheetMode.value = null;
   paymentOpen.value = false;
+  paymentReturning.value = false;
   selectedClient.value = null;
 });
 

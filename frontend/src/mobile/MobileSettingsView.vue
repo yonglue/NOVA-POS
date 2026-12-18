@@ -53,7 +53,7 @@
                 :class="isDark ? 'bg-accent' : 'bg-surface-muted'"
               >
                 <span
-                  class="inline-block h-5 w-5 transform rounded-full bg-surface shadow-sm transition-transform duration-200"
+                  class="inline-block h-5 w-5 shrink-0 transform rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-transform duration-200"
                   :class="isDark ? 'translate-x-[22px]' : 'translate-x-[2px]'"
                 />
               </span>
@@ -128,7 +128,6 @@
       <!-- 系统版本（移入根 div 内，避免多根节点） -->
       <p class="pb-2 pt-4 text-center font-mono text-[10px] text-muted">
         NOVA POS · v{{ serverVersion }}
-        <span v-if="buildDate"> · {{ buildDate }}</span>
       </p>
     </div>
 
@@ -258,7 +257,7 @@ const langOptions = [
   { key: "en", label: "English" },
 ];
 
-const { serverVersion, buildDate, check } = useAppVersion();
+const { serverVersion, check } = useAppVersion();
 
 const canPay = ref(false);
 const showCashLedger = ref(false);
