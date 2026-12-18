@@ -334,11 +334,27 @@ def get_pos_orders_paginated(
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
+    # 顶部销售金额：整单已退款的订单不计入；部分退款的订单按扣除退款后的净额计入。
+    refunded_subq = (
+        select(
+            OrderItem.order_id.label("order_id"),
+            func.coalesce(func.sum(OrderItem.refunded_amount_usd), 0.0).label("refunded_usd"),
+        )
+        .group_by(OrderItem.order_id)
+        .subquery()
+    )
     period_count, period_sales = session.exec(
         select(
             func.count(period_rows.c.id),
-            func.coalesce(func.sum(period_rows.c.total_usd), 0.0),
+            func.coalesce(
+                func.sum(
+                    period_rows.c.total_usd - func.coalesce(refunded_subq.c.refunded_usd, 0.0)
+                ),
+                0.0,
+            ),
         )
+        .select_from(period_rows.outerjoin(refunded_subq, refunded_subq.c.order_id == period_rows.c.id))
+        .where(period_rows.c.status != "REFUNDED")
     ).one()
     pending_count = session.exec(
         select(func.count(period_rows.c.id)).where(

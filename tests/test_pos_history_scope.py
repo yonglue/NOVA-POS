@@ -253,3 +253,35 @@ def test_paginated_status_filters_are_exact_and_refunds_reduce_balance(
     assert by_no["QA-FILTER-FULL-REFUND"]["refund_status"] == "FULL"
     assert by_no["QA-FILTER-FULL-REFUND"]["overdue_days"] == 0
     assert page["today_stats"]["pending"] == 3
+
+
+def test_paginated_period_sales_excludes_refunded_and_partial_refunds(
+    client: TestClient, session: Session
+):
+    """顶部销售额：整单退款不计入，部分退款按退款后的净额计入。"""
+    own_id, _ = _seed(session)
+    _act_as(Actor("cajero1", "cashier", ["pos:access", "pos:checkout", "sales:history_all"]))
+
+    own = session.get(Order, own_id)
+    own.status = "REFUNDED"
+    session.add(own)
+
+    partial = _order(session, "QA-PARTIAL-1", "cajero1", own.client_id, 30.0)
+    session.add(OrderItem(
+        order_id=partial.id,
+        oem="QA-PARTIAL-OEM",
+        name="Producto parcial",
+        quantity=1,
+        base_quantity=1,
+        price_usd=30.0,
+        subtotal_usd=30.0,
+        refunded_quantity=1,
+        refunded_base_quantity=1,
+        refunded_amount_usd=12.5,
+    ))
+    session.commit()
+
+    page = client.get("/api/pos/orders/paginated?page=1&page_size=20").json()
+    # 10 元整单退款排除；另一单 20 元照常计入；30 元部分退款扣 12.5 后为 17.5。
+    assert page["today_stats"]["sales"] == 37.5
+    assert page["today_stats"]["count"] == 2
