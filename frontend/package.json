@@ -4,7 +4,9 @@
   "version": "4.12.8",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/build-phrasebook-json.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/build-phrasebook-json.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "ui:check": "node scripts/ui-check.mjs",

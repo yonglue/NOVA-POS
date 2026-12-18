@@ -1,7 +1,7 @@
 import { createApp } from "vue";
 import "./style.css";
 import App from "./App.vue";
-import { localize } from "./composables/useI18n";
+import { localize, getLanguage, loadPhrasebook } from "./composables/useI18n";
 import { useLicense } from "./composables/useLicense";
 
 // 客显窗口：不加载主界面、不要求登录，只跑一个只读大屏。
@@ -9,14 +9,19 @@ import { useLicense } from "./composables/useLicense";
 // （侧栏、许可证轮询、Service Worker 注册都不需要）。
 const isDisplay = new URLSearchParams(window.location.search).get("display") === "1";
 
+// 当前语言的词库 JSON 先加载完再挂载，避免首屏先闪一下西语原文。
+// loadPhrasebook 内部会吞掉加载失败并回退原文，不会阻塞启动。
 if (isDisplay) {
-  import("./display/CustomerDisplayView.vue").then(({ default: CustomerDisplayView }) => {
+  Promise.all([
+    import("./display/CustomerDisplayView.vue"),
+    loadPhrasebook(getLanguage()),
+  ]).then(([{ default: CustomerDisplayView }]) => {
     const displayApp = createApp(CustomerDisplayView);
     displayApp.config.globalProperties.$tv = (text) => localize(text);
     displayApp.mount("#app");
   });
 } else {
-  mountMainApp();
+  loadPhrasebook(getLanguage()).then(() => mountMainApp());
 }
 
 function mountMainApp() {

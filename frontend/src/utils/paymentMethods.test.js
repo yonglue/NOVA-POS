@@ -1,8 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { setLanguage } from "../composables/useI18n";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { primePhrasebook, setLanguage } from "../composables/useI18n";
 import { paymentMethodLabel } from "./paymentMethods";
 
 describe("payment method display localization", () => {
+  beforeAll(() => {
+    const zh = JSON.parse(
+      readFileSync(resolve(process.cwd(), "public/locales/phrasebook-zh.json"), "utf8"),
+    );
+    primePhrasebook("zh", zh);
+  });
+
   it("maps mobile and legacy payment codes in Chinese", () => {
     setLanguage("zh");
     expect(paymentMethodLabel("EFECTIVO_USD")).toBe("现金 (USD)");

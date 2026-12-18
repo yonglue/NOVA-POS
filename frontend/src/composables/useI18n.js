@@ -1,6 +1,5 @@
 // src/composables/useI18n.js
-import { ref, computed, watch } from 'vue'
-import { PHRASEBOOK } from '../locales/phrasebook.js'
+import { ref, computed, watch, shallowRef } from 'vue'
 
 const SUPPORTED_LANGS = ["es", "zh", "en"]
 const DEFAULT_LANG = "es"
@@ -923,9 +922,54 @@ function toBrand(text) {
   return String(text).split(BRAND_OLD).join(BRAND_NEW).split(BRAND_OLD_TIGHT).join(BRAND_NEW);
 }
 
+// 词库按语言拆成 public/locales/phrasebook-*.json，运行时只加载当前语言。
+// 西语基础文案就是 key，只额外加载少量大小写/措辞修正；中/英文按需 fetch 后响应式触发界面重绘。
+const phrasebooks = shallowRef({})
+const phrasebookRequests = new Map()
+
+function getPhrasebook(lang) {
+  return phrasebooks.value[lang] || null
+}
+
+/** 直接注入词典（单元测试用，避免依赖网络/静态文件服务） */
+export function primePhrasebook(lang, data) {
+  const target = _normalizeLang(lang)
+  phrasebooks.value = { ...phrasebooks.value, [target]: data || {} }
+}
+
+export function loadPhrasebook(lang) {
+  const target = _normalizeLang(lang)
+  const cached = getPhrasebook(target)
+  if (cached) return Promise.resolve(cached)
+  if (phrasebookRequests.has(target)) return phrasebookRequests.get(target)
+
+  const request = (async () => {
+    try {
+      const base = typeof document !== 'undefined' && document.baseURI
+        ? document.baseURI
+        : (typeof location !== 'undefined' ? location.href : 'http://localhost/')
+      const url = new URL(`locales/phrasebook-${target}.json`, base).href
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const data = await response.json()
+      primePhrasebook(target, data)
+      return data
+    } catch (err) {
+      console.warn(`[i18n] phrasebook-${target} 加载失败，回退原文`, err)
+      return {}
+    } finally {
+      phrasebookRequests.delete(target)
+    }
+  })()
+  phrasebookRequests.set(target, request)
+  return request
+}
+
 export function setLanguage(lang) {
-  currentLang.value = _normalizeLang(lang)
-  return currentLang.value
+  const next = _normalizeLang(lang)
+  currentLang.value = next
+  loadPhrasebook(next)
+  return next
 }
 
 /** 读取当前语言（供 api.js 设置 Accept-Language 头） */
@@ -956,11 +1000,16 @@ export function t(key) {
  * 按当前语言映射为 zh/en；无对应词条时保留原文（安全回退）。
  * 用法：const tExt = computed(() => localize({ title: "...", ... }))
  */
+function lookupPhrase(esText, lang) {
+  const dict = getPhrasebook(lang)
+  if (!dict) return undefined
+  return dict[esText] ?? dict[toLegacyKey(esText)]
+}
+
 export function localize(value, lang = currentLang.value) {
   if (typeof value === "string") {
-    const entry = PHRASEBOOK[value] || PHRASEBOOK[toLegacyKey(value)]
-    if (!entry) return toBrand(value)
-    return toBrand(entry[lang] ?? entry.es ?? value)
+    const translated = lookupPhrase(value, lang)
+    return toBrand(translated ?? value)
   }
   if (Array.isArray(value)) return value.map((v) => localize(v, lang))
   if (value && typeof value === "object") {
@@ -986,9 +1035,8 @@ export function localizeReactive(source) {
 
 /** 带占位符的模板本地化，占位符用 {name} 形式，如 {n} */
 export function localizeTemplate(esText, params = {}, lang = currentLang.value) {
-  const entry = PHRASEBOOK[esText] || PHRASEBOOK[toLegacyKey(esText)]
-  const text = entry?.[lang] ?? (lang === "es" ? entry?.es ?? esText : esText)
-  return toBrand(String(text)).replace(/\{(\w+)\}/g, (_, k) => (params[k] ?? ""))
+  const translated = lookupPhrase(esText, lang) ?? esText
+  return toBrand(String(translated)).replace(/\{(\w+)\}/g, (_, k) => (params[k] ?? ""))
 }
 
 export function useI18n() {
