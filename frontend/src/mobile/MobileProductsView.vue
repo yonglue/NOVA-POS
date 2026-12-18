@@ -122,24 +122,29 @@
             <div class="max-w-[55%] shrink-0 rounded-xl border border-line/50 bg-surface-raised px-2.5 py-1.5 text-right">
               <p class="text-[10px] font-bold uppercase leading-none text-muted">{{ labels.stock }}</p>
               <p class="mt-1 font-mono text-[13px] font-black leading-tight tabular-nums" :class="getStockClass(part.stock)">{{ formatStockBreakdown(part) }}</p>
-              <p v-if="part.stock <= (part.min_stock || 5)" class="mt-1 flex items-center justify-end gap-0.5 text-[10px] font-black leading-none text-danger">
-                <AlertTriangle :size="9" /> {{ labels.lowStockBadge }}
-              </p>
             </div>
           </div>
-          <div class="mt-3 grid gap-2 border-t border-line/60 pt-3" :class="cardPriceGridClass(part)">
-            <div class="min-w-0">
-              <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.regular }}</p>
-              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</p>
+          <div class="mt-3 flex items-end gap-2 border-t border-line/60 pt-3">
+            <div class="grid min-w-0 flex-1 gap-2" :class="cardPriceGridClass(part)">
+              <div class="min-w-0">
+                <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.regular }}</p>
+                <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</p>
+              </div>
+              <div v-if="hasPositivePrice(part.taller_price)" class="min-w-0">
+                <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.taller }}</p>
+                <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.taller_price)">{{ formatMoney(part.taller_price) }}</p>
+              </div>
+              <div v-if="hasPositivePrice(part.mayorista_price)" class="min-w-0">
+                <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.mayor }}</p>
+                <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-success" :title="formatMoney(part.mayorista_price)">{{ formatMoney(part.mayorista_price) }}</p>
+              </div>
             </div>
-            <div v-if="hasPositivePrice(part.taller_price)" class="min-w-0">
-              <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.taller }}</p>
-              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.taller_price)">{{ formatMoney(part.taller_price) }}</p>
-            </div>
-            <div v-if="hasPositivePrice(part.mayorista_price)" class="min-w-0">
-              <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.mayor }}</p>
-              <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-success" :title="formatMoney(part.mayorista_price)">{{ formatMoney(part.mayorista_price) }}</p>
-            </div>
+            <span
+              v-if="isLowStock(part)"
+              class="mb-0.5 inline-flex shrink-0 items-center gap-0.5 rounded-md bg-danger/10 px-1.5 py-1 text-[10px] font-black leading-none text-danger"
+            >
+              <AlertTriangle :size="9" /> {{ labels.lowStockBadge }}
+            </span>
           </div>
           </div>
         </template>
@@ -326,6 +331,12 @@ const inventoryStats = computed(() => {
 });
 
 const getStockClass = (stock) => Number(stock) <= 0 ? "text-danger" : Number(stock) < 10 ? "text-warning" : "text-success";
+// 已售罄（stock <= 0）归入 Agotados，不再重复标记“Bajo Stock”。
+const isLowStock = (part) => {
+  const stock = Number(part?.stock || 0);
+  if (stock <= 0) return false;
+  return stock <= (Number(part?.min_stock) || 5);
+};
 const hasPositivePrice = (value) => Number(value) > 0;
 const cardPriceGridClass = (part) => {
   const tiers = Number(hasPositivePrice(part.mayorista_price)) + Number(hasPositivePrice(part.taller_price));
