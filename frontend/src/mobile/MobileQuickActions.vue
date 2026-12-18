@@ -145,6 +145,19 @@
       </div>
     </div>
 
+    <div v-if="expense.category === EXPENSE_CUSTOM_CATEGORY" class="rounded-xl border border-line bg-surface p-3">
+      <label for="quick-expense-category-custom" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Categoría personalizada") }}</label>
+      <input
+        id="quick-expense-category-custom"
+        v-model="expense.custom_category"
+        type="text"
+        maxlength="50"
+        autocomplete="off"
+        :placeholder="$tv('Escribe la categoría')"
+        class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-primary outline-none focus:border-accent"
+      />
+    </div>
+
     <div class="rounded-xl border border-line bg-surface p-3">
       <label for="quick-expense-method" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Método de Pago") }}</label>
       <select id="quick-expense-method" v-model="expense.payment_method" class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-primary outline-none">
@@ -161,8 +174,57 @@
     </label>
 
     <div class="rounded-xl border border-line bg-surface p-3">
-      <label for="quick-expense-receipt" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Comprobante (opcional)") }}</label>
-      <input id="quick-expense-receipt" v-model="expense.receipt_url" type="url" inputmode="url" placeholder="https://…" class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-primary outline-none focus:border-accent" />
+      <label class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Comprobante (opcional)") }}</label>
+      <input
+        ref="receiptInput"
+        id="quick-expense-receipt-file"
+        type="file"
+        accept="image/*"
+        class="hidden"
+        @change="onReceiptSelected"
+      />
+      <template v-if="expense.receipt_url">
+        <a
+          v-if="isImageReceiptUrl(expense.receipt_url)"
+          :href="expense.receipt_url"
+          target="_blank"
+          rel="noopener"
+          class="mt-2 block overflow-hidden rounded-xl border border-line bg-white"
+          :title="$tv('Ver comprobante')"
+        >
+          <img :src="expense.receipt_url" :alt="$tv('Comprobante')" class="max-h-48 w-full object-contain" />
+        </a>
+        <a
+          v-else
+          :href="expense.receipt_url"
+          target="_blank"
+          rel="noopener"
+          class="mt-2 block truncate text-xs font-semibold text-accent underline"
+        >
+          {{ expense.receipt_url }}
+        </a>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <MobileButton size="sm" variant="secondary" :disabled="receiptUploading" @click="pickReceipt">
+            <Loader2 v-if="receiptUploading" :size="15" class="animate-spin" />
+            <Upload v-else :size="15" />
+            {{ receiptUploading ? $tv("Subiendo...") : $tv("Cambiar imagen") }}
+          </MobileButton>
+          <MobileButton size="sm" variant="ghost" :disabled="receiptUploading" @click="removeReceipt">
+            {{ $tv("Quitar") }}
+          </MobileButton>
+        </div>
+      </template>
+      <div v-else class="mt-2">
+        <MobileButton size="sm" variant="secondary" :disabled="receiptUploading" @click="pickReceipt">
+          <Loader2 v-if="receiptUploading" :size="15" class="animate-spin" />
+          <Upload v-else :size="15" />
+          {{ receiptUploading ? $tv("Subiendo...") : $tv("Subir imagen") }}
+        </MobileButton>
+      </div>
+      <p class="mt-1.5 text-[10px] leading-relaxed text-muted">
+        {{ $tv("JPG, PNG o WebP, máximo 5MB. La imagen se comprime automáticamente.") }}
+      </p>
+      <p v-if="receiptError" class="mt-1 text-[11px] font-semibold text-danger">{{ receiptError }}</p>
     </div>
 
     <p v-if="expenseError" class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-bold text-danger">{{ expenseError }}</p>
@@ -236,10 +298,16 @@
 
 <script setup>
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
-import { ChevronRight, HandCoins, Loader2, Plus, Receipt, X } from "lucide-vue-next";
+import { ChevronRight, HandCoins, Loader2, Plus, Receipt, Upload, X } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatNumber, parseMoneyInput } from "../utils/money";
 import { clientDisplayName } from "../utils/clientDisplay";
+import {
+  EXPENSE_CATEGORY_OPTIONS,
+  EXPENSE_CUSTOM_CATEGORY,
+  resolveExpenseCategory,
+} from "../utils/expenseCategories";
+import { isImageReceiptUrl, uploadExpenseReceipt } from "../utils/expenseReceipt";
 import { localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
@@ -315,16 +383,47 @@ const currencyOptions = [
   { key: "USD", label: "USD", tone: "primary" },
   { key: "VES", label: "Bs", tone: "primary" },
 ];
+const receiptInput = ref(null);
+const receiptUploading = ref(false);
+const receiptError = ref("");
+
 const categories = computed(() => {
   void currentLang.value;
-  return [
-    { value: "Alquiler", label: localize("Alquiler") },
-    { value: "Servicios", label: localize("Servicios") },
-    { value: "Flete", label: localize("Flete") },
-    { value: "Impuestos", label: localize("Impuestos") },
-    { value: "Varios", label: localize("Varios") },
-  ];
+  return EXPENSE_CATEGORY_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label: opt.value === EXPENSE_CUSTOM_CATEGORY ? localize("Otros…") : localize(opt.labelKey),
+  }));
 });
+
+function pickReceipt() {
+  if (receiptUploading.value) return;
+  receiptInput.value?.click();
+}
+
+async function onReceiptSelected(event) {
+  const file = event.target?.files?.[0];
+  if (event.target) event.target.value = "";
+  if (!file) return;
+  receiptError.value = "";
+  receiptUploading.value = true;
+  try {
+    expense.value.receipt_url = await uploadExpenseReceipt(file);
+    showToast(localize("Comprobante subido"), "success");
+  } catch (error) {
+    const code = String(error?.message || "");
+    if (code === "IMAGE_TOO_LARGE") receiptError.value = localize("La imagen supera 5MB");
+    else if (code === "IMAGE_UNSUPPORTED") receiptError.value = localize("Formato no admitido. Use JPG, PNG o WebP");
+    else receiptError.value = code || localize("No se pudo subir el comprobante");
+    showToast(receiptError.value, "error");
+  } finally {
+    receiptUploading.value = false;
+  }
+}
+
+function removeReceipt() {
+  expense.value.receipt_url = "";
+  receiptError.value = "";
+}
 const paymentMethods = computed(() => {
   void currentLang.value;
   return [
@@ -347,6 +446,7 @@ function blankExpense() {
   return {
     description: "",
     category: "Alquiler",
+    custom_category: "",
     amount: "",
     currency: "USD",
     exchange_rate: formatRateInput(bcvRate.value),
@@ -387,6 +487,8 @@ async function loadBcvRate() {
 
 function openExpense() {
   expenseError.value = "";
+  receiptError.value = "";
+  receiptUploading.value = false;
   expenseSubmitting.value = false;
   expense.value = blankExpense();
   sheetMode.value = "expense";
@@ -414,6 +516,11 @@ async function saveExpense() {
     expenseError.value = localize("Indique la tasa de cambio");
     return;
   }
+  const category = resolveExpenseCategory(expense.value.category, expense.value.custom_category);
+  if (!category) {
+    expenseError.value = localize("Escriba la categoría");
+    return;
+  }
 
   expenseSubmitting.value = true;
   try {
@@ -421,7 +528,7 @@ async function saveExpense() {
       method: "POST",
       body: JSON.stringify({
         description: expense.value.description.trim(),
-        category: expense.value.category,
+        category,
         amount,
         currency: expense.value.currency,
         exchange_rate: expense.value.currency === "USD" ? 1 : rate,
