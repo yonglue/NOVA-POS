@@ -79,7 +79,11 @@ def get_parts_paginated(
     if in_stock:
         base = base.where(Product.stock > 0)
     if low_stock:
-        base = base.where(Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5))
+        # 低库存 = 有库存但已到补货线；售罄（stock <= 0）归入 Agotados，不重复纳入。
+        base = base.where(
+            Product.stock > 0,
+            Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5),
+        )
     if out_of_stock:
         base = base.where(Product.stock <= 0)
 
@@ -102,7 +106,13 @@ def get_parts_paginated(
             else_=0,
         )), 0),
         func.coalesce(func.sum(sa_case(
-            (Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5), 1),
+            (
+                and_(
+                    Product.stock > 0,
+                    Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5),
+                ),
+                1,
+            ),
             else_=0,
         )), 0),
         func.coalesce(func.sum(sa_case(

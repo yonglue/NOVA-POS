@@ -121,7 +121,7 @@
             </div>
             <div class="max-w-[55%] shrink-0 rounded-xl border border-line/50 bg-surface-raised px-2.5 py-1.5 text-right">
               <p class="text-[10px] font-bold uppercase leading-none text-muted">{{ labels.stock }}</p>
-              <p class="mt-1 font-mono text-[13px] font-black leading-tight tabular-nums" :class="getStockClass(part.stock)">{{ formatStockBreakdown(part) }}</p>
+              <p class="mt-1 font-mono text-[13px] font-black leading-tight tabular-nums" :class="getStockClass(part)">{{ formatStockBreakdown(part) }}</p>
             </div>
           </div>
           <div class="mt-3 flex items-end gap-2 border-t border-line/60 pt-3">
@@ -186,7 +186,7 @@
         <div class="bg-surface p-3 rounded-xl border border-line">
           <p class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ labels.stock }}</p>
           <div class="flex items-center justify-between mt-1">
-            <p class="text-xl font-black font-mono leading-tight tabular-nums" :class="getStockClass(selectedPart.stock)">{{ formatStockBreakdown(selectedPart) }}</p>
+            <p class="text-xl font-black font-mono leading-tight tabular-nums" :class="getStockClass(selectedPart)">{{ formatStockBreakdown(selectedPart) }}</p>
           </div>
         </div>
         <div class="rounded-xl border border-line bg-surface p-3">
@@ -330,12 +330,17 @@ const inventoryStats = computed(() => {
   };
 });
 
-const getStockClass = (stock) => Number(stock) <= 0 ? "text-danger" : Number(stock) < 10 ? "text-warning" : "text-success";
+const reorderPoint = (part) => Math.max(Number(part?.min_stock) || 0, 5);
 // 已售罄（stock <= 0）归入 Agotados，不再重复标记“Bajo Stock”。
 const isLowStock = (part) => {
   const stock = Number(part?.stock || 0);
-  if (stock <= 0) return false;
-  return stock <= (Number(part?.min_stock) || 5);
+  return stock > 0 && stock <= reorderPoint(part);
+};
+// 库存数字颜色与低库存判定同口径：售罄红 / 低库存橙 / 正常绿。
+const getStockClass = (part) => {
+  const stock = Number(part?.stock || 0);
+  if (stock <= 0) return "text-danger";
+  return isLowStock(part) ? "text-warning" : "text-success";
 };
 const hasPositivePrice = (value) => Number(value) > 0;
 const cardPriceGridClass = (part) => {
