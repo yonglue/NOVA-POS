@@ -258,10 +258,10 @@ class _NumberedCanvas(_canvas.Canvas):
         if self._footer_band:
             left, right = self._footer_band
             self.setFillColor(BAND_BG)
-            self.setStrokeColor(INK)
-            self.setLineWidth(1.0)
+            self.setStrokeColor(LINE)
+            self.setLineWidth(0.45)
             self.rect(MARGIN, y0, CONTENT_W, band_height, fill=1, stroke=1)
-            self.setLineWidth(1.2)
+            self.setLineWidth(0.5)
             self.line(MARGIN, y0 + band_height, PAGE_W - MARGIN, y0 + band_height)
             self.setFillColor(MUTED)
             self.setFont(f"{FONT_FAMILY}-Bold", 9)
@@ -278,8 +278,8 @@ class _NumberedCanvas(_canvas.Canvas):
                            content_height: float, rows, value_x: float, inset: float):
         """右侧金额合计框：与 PAGOS 同底色同边框，顶底对齐。"""
         self.setFillColor(BLOCK_BG)
-        self.setStrokeColor(INK)
-        self.setLineWidth(0.9)
+        self.setStrokeColor(LINE)
+        self.setLineWidth(0.45)
         self.rect(x, bottom, width, height, fill=1, stroke=1)
         label_x = value_x - 36 * mm
         # 内容按顶边对齐；只有付款方式特别多把左侧卡片撑高时才会产生位移。
@@ -299,8 +299,8 @@ class _NumberedCanvas(_canvas.Canvas):
         """PAGOS 小表：浅底深框，固定放页底左侧，与右侧合计同顶同底。"""
         rows = self._footer_payments or []
         self.setFillColor(BLOCK_BG)
-        self.setStrokeColor(INK)
-        self.setLineWidth(0.9)
+        self.setStrokeColor(LINE)
+        self.setLineWidth(0.45)
         self.rect(MARGIN, bottom, box_w, box_h, fill=1, stroke=1)
         self.setFillColor(MUTED)
         self.setFont(f"{FONT_FAMILY}-Bold", 8)
@@ -318,8 +318,8 @@ class _NumberedCanvas(_canvas.Canvas):
         self.saveState()
         if self._page_border:
             # 整页外框：四周留出 4mm 内边距，底边避开打印机不可打印区。
-            self.setStrokeColor(INK)
-            self.setLineWidth(0.9)
+            self.setStrokeColor(LINE)
+            self.setLineWidth(0.45)
             self.rect(MARGIN - 4 * mm, 22 * mm, CONTENT_W + 8 * mm, PAGE_H - 12 * mm - 22 * mm,
                       fill=0, stroke=1)
         if self._footer_note or self._show_page_numbers:
@@ -386,8 +386,8 @@ def _parties(left_title, left_lines, right_title, right_lines, st):
                   colWidths=[CONTENT_W / 2, CONTENT_W / 2])
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
-        ("BOX", (0, 0), (0, 0), 0.8, INK_SOFT),
-        ("BOX", (1, 0), (1, 0), 0.8, INK_SOFT),
+        ("BOX", (0, 0), (0, 0), 0.45, LINE),
+        ("BOX", (1, 0), (1, 0), 0.45, LINE),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 7),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
@@ -400,14 +400,14 @@ def _parties(left_title, left_lines, right_title, right_lines, st):
 def _items_table(columns, rows, st, compact: bool = False):
     """columns: [(label, width_ratio, align)]；表头跨页重复。
 
-    compact 用于订单/批发单的 22 行/页版式：轻微收紧行距与上下内边距，
-    确保 22 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
+    compact 用于订单/批发单的 26 行/页版式：轻微收紧行距与上下内边距，
+    确保 26 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
     """
     def cell_style(key: str):
         style = st[key]
         if not compact:
             return style
-        leading = {"td": 10.5, "td_right": 10.5, "td_center": 10.5, "td_desc": 9.2}.get(key)
+        leading = {"td": 10.0, "td_right": 10.0, "td_center": 10.0, "td_desc": 9.2}.get(key)
         if not leading:
             return style
         return ParagraphStyle(f"{style.name}Compact", parent=style, leading=leading)
@@ -435,13 +435,13 @@ def _items_table(columns, rows, st, compact: bool = False):
 
     widths = [CONTENT_W * ratio for _, ratio, _ in columns]
     table = Table(body, colWidths=widths, repeatRows=1)
-    row_pad = 1.5 if compact else 3
-    head_pad = 3 if compact else 5
+    row_pad = 1.0 if compact else 3
+    head_pad = 2.0 if compact else 5
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
         ("TEXTCOLOR", (0, 0), (-1, 0), INK),
-        ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
-        ("GRID", (0, 0), (-1, -1), 0.35, LINE),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.45, INK_SOFT),
+        ("GRID", (0, 0), (-1, -1), 0.3, LINE),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), row_pad),
         ("BOTTOMPADDING", (0, 0), (-1, -1), row_pad),
@@ -892,7 +892,7 @@ def build_order_pdf(
         pin_totals_every_page=True,
         pinned_payments=payments or None,
         payments_title=tr("PAGOS", "付款明细", "PAYMENTS"),
-        rows_per_page=22,
+        rows_per_page=26,
         title_color="#c00000",
         compact_rows=True,
         page_border=True,

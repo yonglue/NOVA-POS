@@ -1,4 +1,4 @@
-"""Detal/Mayor A4：22 行/页、左右并排 PAGOS 与页脚安全区。"""
+"""Detal/Mayor A4：26 行/页、左右并排 PAGOS 与页脚安全区。"""
 import json
 import types
 
@@ -83,20 +83,20 @@ def _render(tmp_path, item_count, *, discount=0.0, igtf=0.0, splits=None):
     return fitz.open(path)
 
 
-def test_order_a4_22_rows_per_page_without_blank_pages(tmp_path):
-    doc = _render(tmp_path, 44)
+def test_order_a4_26_rows_per_page_without_blank_pages(tmp_path):
+    doc = _render(tmp_path, 52)
     assert len(doc) == 2
-    assert [p.get_text().count("Producto de prueba") for p in doc] == [22, 22]
+    assert [p.get_text().count("Producto de prueba") for p in doc] == [26, 26]
 
-    doc_22 = _render(tmp_path, 22)
-    assert len(doc_22) == 1
-    assert doc_22[0].get_text().count("Producto de prueba") == 22
+    doc_26 = _render(tmp_path, 26)
+    assert len(doc_26) == 1
+    assert doc_26[0].get_text().count("Producto de prueba") == 26
 
 
-def test_order_a4_discount_igtf_multi_payments_keep_22_rows_on_one_page(tmp_path):
+def test_order_a4_discount_igtf_multi_payments_keep_26_rows_on_one_page(tmp_path):
     doc = _render(
         tmp_path,
-        22,
+        26,
         discount=18.0,
         igtf=10.0,
         splits={
@@ -107,15 +107,15 @@ def test_order_a4_discount_igtf_multi_payments_keep_22_rows_on_one_page(tmp_path
             "biopago": 10,
         },
     )
-    # 9 行合计 + 付款方式 + 参考号左右并排：22 个商品仍应完整放下，且没有空白尾页。
+    # 9 行合计 + 付款方式 + 参考号左右并排：26 个商品仍应完整放下，且没有空白尾页。
     assert len(doc) == 1
-    assert doc[0].get_text().count("Producto de prueba") == 22
+    assert doc[0].get_text().count("Producto de prueba") == 26
 
 
-def test_order_a4_many_payments_still_fit_22_rows_on_one_page(tmp_path):
+def test_order_a4_many_payments_still_fit_26_rows_on_one_page(tmp_path):
     doc = _render(
         tmp_path,
-        22,
+        26,
         discount=18.0,
         igtf=10.0,
         splits={
@@ -130,11 +130,11 @@ def test_order_a4_many_payments_still_fit_22_rows_on_one_page(tmp_path):
         },
     )
     assert len(doc) == 1
-    assert doc[0].get_text().count("Producto de prueba") == 22
+    assert doc[0].get_text().count("Producto de prueba") == 26
 
 
 def test_order_a4_footer_band_at_least_30mm_from_bottom(tmp_path):
-    doc = _render(tmp_path, 22)
+    doc = _render(tmp_path, 26)
     page = doc[0]
     page_h = page.rect.height
     bands = [
@@ -148,7 +148,7 @@ def test_order_a4_footer_band_at_least_30mm_from_bottom(tmp_path):
 
 
 def test_order_a4_visual_hierarchy_page_border_and_real_bold(tmp_path):
-    doc = _render(tmp_path, 22)
+    doc = _render(tmp_path, 26)
     page = doc[0]
     # 字体修复：NotoSans / NotoSans-Bold 必须是两份独立字体，粗体才会生效。
     embedded = {f[3] for f in page.get_fonts(full=True)}
