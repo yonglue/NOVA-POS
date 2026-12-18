@@ -641,6 +641,10 @@ async function printPdfBuffer(buffer, filename) {
         printDialog: false,
         paperSize: "A4",
         scale: "fit",
+        // 强制单份、单面：避免驱动/队列默认的份数或“手动双面”残留
+        // 导致一次打印多出空白页。
+        copies: 1,
+        side: "simplex",
       });
     } else {
       throw new Error(`Plataforma ${process.platform} aún no soportada para PDF`);
