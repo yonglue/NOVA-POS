@@ -471,16 +471,23 @@ def build_shift_summary(
 ) -> dict:
     start = parse_ve(shift.opened_at) or parse_ve(shift.closed_at) or now_ve()
     # 开着的班次不能把 closed_at（历史脏数据/自动默认值）当成截止时间，
-    # 否则当天的销售、收款会全部落在窗口之外，汇总恒为 0。
+    # 否则当天的销售、收款会全部落在窗口之外，汇总恒为 0。调用方传来的
+    # end_ve 也不能截断 OPEN：开着的班次一直算到此刻。
     if shift.status == "OPEN":
-        end = end_ve or now_ve()
+        end = now_ve()
+        if end <= start:
+            end = start + timedelta(minutes=1)
     else:
         end = end_ve or parse_ve(shift.closed_at) or now_ve()
-    if end <= start:
-        end = end_ve or now_ve()
-    if end <= start:
-        end = start + timedelta(minutes=1)
-    rate = float(fx.get_effective_rate(session=session).rate)
+        if end <= start:
+            end = now_ve()
+        if end <= start:
+            end = start + timedelta(minutes=1)
+    # 已关班次的 USD 折算必须用关班时锁定的快照，不能用今天的汇率回算历史。
+    if shift.status == "CLOSED" and float(shift.bcv_rate_snapshot or 0) > 0:
+        rate = float(shift.bcv_rate_snapshot)
+    else:
+        rate = float(fx.get_effective_rate(session=session).rate)
     summary = compute_period_summary(
         session,
         start_ve=start,
@@ -530,7 +537,7 @@ def build_scope_summary(
     """
     start = parse_ve(shift.opened_at) or parse_ve(shift.closed_at) or now_ve()
     if shift.status == "OPEN":
-        end = end_ve or now_ve()
+        end = now_ve()
     else:
         end = end_ve or parse_ve(shift.closed_at) or now_ve()
     if end <= start:
@@ -765,7 +772,10 @@ def release_stale_closing(session: Session, operator: Optional[str] = None) -> i
             session.add(row)
             fixed += 1
     if fixed:
-        session.commit()
+        # 共享事务里绝不能 commit：POS 结账已在 prepare_order_items 里扣过
+        # 库存/写流水，这里的 commit 会把半张订单永久提交。改由调用方
+        # 在事务末尾统一 commit / 失败 rollback。
+        session.flush()
     return fixed
 
 

@@ -165,7 +165,8 @@ def build_shift_audit(session: Session, shift: CashRegisterSession) -> dict:
                 "delta_booked_actual": round(actual - booked, 2) if actual is not None else None,
             }
         )
-        if abs(delta_booked) > 0.01:
+        # system_* 只在关班时写入；OPEN 时 booked=0 不是差异，不能报假告警。
+        if closed and abs(delta_booked) > 0.01:
             checks.append(
                 {
                     "code": "channel_mismatch",
@@ -270,13 +271,16 @@ def build_shift_audit(session: Session, shift: CashRegisterSession) -> dict:
             )
 
     booked_revenue = round(float(shift.total_revenue_usd or 0), 2)
+    # total_revenue_usd 是毛销售额（total_sales_usd），不是扣掉退款/开支/
+    # 回款/工资后的净现金流；两者是不同指标，只能同口径比较。
+    recomputed_sales = round(float(totals.get("total_sales_usd") or 0), 2)
     recomputed_net = round(float(totals.get("net_cash_flow_usd") or 0), 2)
-    if closed and abs(booked_revenue - recomputed_net) > 0.01:
+    if closed and abs(booked_revenue - recomputed_sales) > 0.01:
         checks.append(
             {
                 "code": "revenue_mismatch",
                 "severity": "danger",
-                "params": {"booked": booked_revenue, "recomputed": recomputed_net},
+                "params": {"booked": booked_revenue, "recomputed": recomputed_sales},
             }
         )
 

@@ -208,6 +208,10 @@ def _write_data_sheet(
     widths = [max(12, min(48, len(header) + 6)) for header in headers]
     _apply_header(ws, headers, widths)
 
+    summary = data.get("summary") or {}
+    no_locked = summary.get("tax_book_state") in ("NO_LOCKED_RUN", "PARTIAL_LOCKED")
+    if no_locked:
+        ws.append([summary.get("message") or ""])
     for row in format_rows(section, data["rows"], lang):
         ws.append(row)
 
@@ -224,7 +228,8 @@ def _write_data_sheet(
 
     totals = data.get("totals") or {}
     money_keys = MONEY_KEYS.get(section, ())
-    if any(key in totals for key in money_keys):
+    has_totals = not no_locked and any(key in totals for key in money_keys)
+    if has_totals:
         total_row = [""] * len(columns)
         if columns:
             total_row[0] = TOTAL_LABEL[lang]
@@ -237,7 +242,7 @@ def _write_data_sheet(
             cell.fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
 
     ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"A1:{get_column_letter(max(len(headers), 1))}{max(ws.max_row - (1 if any(key in totals for key in money_keys) else 0), 1)}"
+    ws.auto_filter.ref = f"A1:{get_column_letter(max(len(headers), 1))}{max(ws.max_row - (1 if has_totals else 0), 1)}"
 
 
 def _write_summary_sheet(wb: Workbook, data: dict, lang: str, sheet_name: Optional[str] = None):
@@ -472,7 +477,7 @@ def build_multi_report_export(
         if not actor_allowed(role, permissions, section):
             raise PermissionError(section)
         require_export_data_permissions(section, role, permissions)
-        if report and section in ("sales", "cash"):
+        if report and report not in ("orders", "sessions") and section in ("sales", "cash"):
             data = collect_analysis(
                 session,
                 section,
@@ -737,7 +742,13 @@ def build_report_export(
         rows = format_rows(section, data["rows"], lang)
         totals = data.get("totals") or {}
         money_keys = MONEY_KEYS.get(section, ())
-        if any(key in totals for key in money_keys):
+        no_locked = (data.get("summary") or {}).get("tax_book_state") in (
+            "NO_LOCKED_RUN", "PARTIAL_LOCKED"
+        )
+        if no_locked:
+            message = (data.get("summary") or {}).get("message") or ""
+            rows = [[message] + [""] * max(len(headers) - 1, 0)]
+        elif any(key in totals for key in money_keys):
             total_row = [""] * len(headers)
             if headers:
                 total_row[0] = TOTAL_LABEL[lang]
@@ -771,8 +782,8 @@ PDF_SECTION_TITLES = {
 
 PDF_SECTION_METRICS = {
     "summary": list(SUMMARY_LABELS.keys()),
-    "sales_book": ["base_amount_usd", "tax_amount_usd", "igtf_amount_usd", "total_usd", "base_amount_bs", "tax_amount_bs", "igtf_amount_bs", "total_bs"],
-    "purchases_book": ["base_amount_usd", "iva_amount_usd", "igtf_amount_usd", "total_amount_usd", "base_amount_bs", "iva_amount_bs", "igtf_amount_bs", "total_amount_bs"],
+    "sales_book": ["base_bs", "exempt_bs", "iva_bs", "igtf_bs", "total_bs", "retencion_bs", "base_usd", "exempt_usd", "iva_usd", "igtf_usd", "total_usd"],
+    "purchases_book": ["base_bs", "exempt_bs", "iva_bs", "igtf_bs", "total_bs", "retencion_bs", "base_usd", "exempt_usd", "iva_usd", "igtf_usd", "total_usd"],
     "vat_summary": [],
     "sales": [
         "revenue_net", "revenue_total", "tax", "igtf", "collected",
@@ -804,41 +815,51 @@ PDF_DETAIL_COLUMNS = {
         {"key": "status", "es": "Estado", "zh": "状态", "en": "Status", "w": 26},
     ],
     "sales_book": [
-        {"key": "date", "es": "Fecha", "zh": "日期", "en": "Date", "w": 20},
-        {"key": "order_no", "es": "Documento", "zh": "单据号", "en": "Document", "w": 26},
-        {"key": "client_name", "es": "Cliente", "zh": "客户", "en": "Client", "w": 28},
-        {"key": "client_rif", "es": "RIF / C.I.", "zh": "税号", "en": "RIF / ID", "w": 22},
-        {"key": "base_amount_usd", "es": "Base USD", "zh": "底税 USD", "en": "Base USD", "w": 21, "money": True},
-        {"key": "tax_amount_usd", "es": "IVA USD", "zh": "IVA USD", "en": "VAT USD", "w": 18, "money": True},
-        {"key": "igtf_amount_usd", "es": "IGTF USD", "zh": "IGTF USD", "en": "IGTF USD", "w": 16, "money": True},
-        {"key": "total_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 21, "money": True},
+        {"key": "date", "es": "Fecha", "zh": "日期", "en": "Date", "w": 17},
+        {"key": "doc_no", "es": "Documento", "zh": "单据号", "en": "Document", "w": 24},
+        {"key": "party_name", "es": "Razón social", "zh": "客户/供应商", "en": "Party", "w": 30},
+        {"key": "party_rif", "es": "RIF / C.I.", "zh": "税号", "en": "RIF / ID", "w": 18},
+        {"key": "bcv_rate_audit", "es": "Tasa BCV", "zh": "BCV 汇率", "en": "BCV Rate", "w": 15},
+        {"key": "base_bs", "es": "Base Bs.", "zh": "底税 Bs.", "en": "Base Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "exempt_bs", "es": "Exento Bs.", "zh": "免税 Bs.", "en": "Exempt Bs.", "w": 17, "money": True, "bs": True},
+        {"key": "iva_bs", "es": "IVA Bs.", "zh": "IVA Bs.", "en": "VAT Bs.", "w": 16, "money": True, "bs": True},
+        {"key": "igtf_bs", "es": "IGTF Bs.", "zh": "IGTF Bs.", "en": "IGTF Bs.", "w": 16, "money": True, "bs": True},
+        {"key": "total_bs", "es": "Total Bs.", "zh": "总额 Bs.", "en": "Total Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "retencion_bs", "es": "Retención Bs.", "zh": "代扣 Bs.", "en": "Withholding Bs.", "w": 19, "money": True, "bs": True},
+        {"key": "total_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 20, "money": True},
+        {"key": "row_flags", "es": "Alertas", "zh": "告警", "en": "Flags", "w": 24},
     ],
     "purchases_book": [
-        {"key": "date", "es": "Fecha", "zh": "日期", "en": "Date", "w": 18},
-        {"key": "invoice_no", "es": "Factura", "zh": "发票号", "en": "Invoice", "w": 24},
-        {"key": "supplier_name", "es": "Proveedor", "zh": "供应商", "en": "Supplier", "w": 34},
-        {"key": "supplier_rif", "es": "RIF / C.I.", "zh": "税号", "en": "RIF / ID", "w": 22},
-        {"key": "base_amount_usd", "es": "Base USD", "zh": "底税 USD", "en": "Base USD", "w": 17, "money": True},
-        {"key": "iva_amount_usd", "es": "IVA USD", "zh": "IVA USD", "en": "VAT USD", "w": 14, "money": True},
-        {"key": "igtf_amount_usd", "es": "IGTF USD", "zh": "IGTF USD", "en": "IGTF USD", "w": 14, "money": True},
-        {"key": "total_amount_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 18, "money": True},
-        {"key": "bcv_rate", "es": "Tasa BCV", "zh": "BCV 汇率", "en": "BCV Rate", "w": 14},
-        {"key": "base_amount_bs", "es": "Base Bs.", "zh": "底税 Bs.", "en": "Base Bs.", "w": 22, "money": True},
-        {"key": "iva_amount_bs", "es": "IVA Bs.", "zh": "IVA Bs.", "en": "VAT Bs.", "w": 20, "money": True},
-        {"key": "igtf_amount_bs", "es": "IGTF Bs.", "zh": "IGTF Bs.", "en": "IGTF Bs.", "w": 20, "money": True},
-        {"key": "total_amount_bs", "es": "Total Bs.", "zh": "总额 Bs.", "en": "Total Bs.", "w": 22, "money": True},
+        {"key": "date", "es": "Fecha", "zh": "日期", "en": "Date", "w": 17},
+        {"key": "doc_no", "es": "Factura", "zh": "发票号", "en": "Invoice", "w": 24},
+        {"key": "party_name", "es": "Proveedor", "zh": "供应商", "en": "Supplier", "w": 30},
+        {"key": "party_rif", "es": "RIF / C.I.", "zh": "税号", "en": "RIF / ID", "w": 18},
+        {"key": "bcv_rate_audit", "es": "Tasa BCV", "zh": "BCV 汇率", "en": "BCV Rate", "w": 15},
+        {"key": "base_bs", "es": "Base Bs.", "zh": "底税 Bs.", "en": "Base Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "exempt_bs", "es": "Exento Bs.", "zh": "免税 Bs.", "en": "Exempt Bs.", "w": 17, "money": True, "bs": True},
+        {"key": "iva_bs", "es": "IVA Bs.", "zh": "IVA Bs.", "en": "VAT Bs.", "w": 16, "money": True, "bs": True},
+        {"key": "igtf_bs", "es": "IGTF Bs.", "zh": "IGTF Bs.", "en": "IGTF Bs.", "w": 16, "money": True, "bs": True},
+        {"key": "total_bs", "es": "Total Bs.", "zh": "总额 Bs.", "en": "Total Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "retencion_bs", "es": "Retención Bs.", "zh": "代扣 Bs.", "en": "Withholding Bs.", "w": 19, "money": True, "bs": True},
+        {"key": "total_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 20, "money": True},
+        {"key": "row_flags", "es": "Alertas", "zh": "告警", "en": "Flags", "w": 24},
     ],
     "vat_summary": [
         {"key": "month", "es": "Mes", "zh": "月份", "en": "Month", "w": 16},
-        {"key": "sales_base_usd", "es": "Base Ventas", "zh": "销售底税", "en": "Sales Base", "w": 19, "money": True},
-        {"key": "sales_iva_usd", "es": "IVA Ventas", "zh": "销售 IVA", "en": "Sales VAT", "w": 18, "money": True},
-        {"key": "sales_igtf_usd", "es": "IGTF Ventas", "zh": "销售 IGTF", "en": "Sales IGTF", "w": 16, "money": True},
-        {"key": "purchases_base_usd", "es": "Base Compras", "zh": "采购底税", "en": "Purch. Base", "w": 20, "money": True},
-        {"key": "purchases_iva_usd", "es": "IVA Compras", "zh": "采购 IVA", "en": "Purch. VAT", "w": 18, "money": True},
-        {"key": "purchases_igtf_usd", "es": "IGTF Compras", "zh": "采购 IGTF", "en": "Purch. IGTF", "w": 16, "money": True},
-        {"key": "sales_iva_bs", "es": "IVA Ventas Bs.", "zh": "销售 IVA Bs.", "en": "Sales VAT Bs.", "w": 20, "money": True},
-        {"key": "purchases_iva_bs", "es": "IVA Compras Bs.", "zh": "采购 IVA Bs.", "en": "Purch. VAT Bs.", "w": 20, "money": True},
+        {"key": "sales_base_bs", "es": "Base Ventas Bs.", "zh": "销售基数 Bs.", "en": "Sales Base Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "sales_exempt_bs", "es": "Exento Ventas Bs.", "zh": "销售免税 Bs.", "en": "Sales Exempt Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "sales_iva_bs", "es": "IVA Ventas Bs.", "zh": "销售 IVA Bs.", "en": "Sales VAT Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "sales_igtf_bs", "es": "IGTF Ventas Bs.", "zh": "销售 IGTF Bs.", "en": "Sales IGTF Bs.", "w": 19, "money": True, "bs": True},
+        {"key": "sales_total_bs", "es": "Total Ventas Bs.", "zh": "销售总额 Bs.", "en": "Sales Total Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "sales_retencion_bs", "es": "Retención Ventas Bs.", "zh": "销售代扣 Bs.", "en": "Sales Withh. Bs.", "w": 21, "money": True, "bs": True},
+        {"key": "purchases_base_bs", "es": "Base Compras Bs.", "zh": "采购基数 Bs.", "en": "Purch. Base Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "purchases_exempt_bs", "es": "Exento Compras Bs.", "zh": "采购免税 Bs.", "en": "Purch. Exempt Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "purchases_iva_bs", "es": "IVA Compras Bs.", "zh": "采购 IVA Bs.", "en": "Purch. VAT Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "purchases_igtf_bs", "es": "IGTF Compras Bs.", "zh": "采购 IGTF Bs.", "en": "Purch. IGTF Bs.", "w": 19, "money": True, "bs": True},
+        {"key": "purchases_total_bs", "es": "Total Compras Bs.", "zh": "采购总额 Bs.", "en": "Purch. Total Bs.", "w": 20, "money": True, "bs": True},
+        {"key": "purchases_retencion_bs", "es": "Retención Compras Bs.", "zh": "采购代扣 Bs.", "en": "Purch. Withh. Bs.", "w": 21, "money": True, "bs": True},
     ],
+
     "purchases": [
         {"key": "po_no", "es": "Nro. Orden", "zh": "采购单号", "en": "PO No.", "w": 30},
         {"key": "created_at", "es": "Fecha", "zh": "日期", "en": "Date", "w": 21},
@@ -856,19 +877,19 @@ PDF_KPI_LABELS = {
         "en": ["Sales in Period", "Orders", "Average Ticket", "Tax Total"],
     },
     "sales_book": {
-        "es": ["Ventas del período", "IVA", "IGTF", "Documentos"],
-        "zh": ["本期销售额", "IVA", "IGTF", "单据数"],
-        "en": ["Sales in Period", "VAT", "IGTF", "Documents"],
+        "es": ["Ventas del período (Bs.)", "IVA (Bs.)", "IGTF (Bs.)", "Documentos"],
+        "zh": ["本期销售额 (Bs.)", "IVA (Bs.)", "IGTF (Bs.)", "单据数"],
+        "en": ["Sales in Period (Bs.)", "VAT (Bs.)", "IGTF (Bs.)", "Documents"],
     },
     "purchases_book": {
-        "es": ["Compras del período", "IVA", "IGTF", "Documentos"],
-        "zh": ["本期采购额", "IVA", "IGTF", "单据数"],
-        "en": ["Purchases in Period", "VAT", "IGTF", "Documents"],
+        "es": ["Compras del período (Bs.)", "IVA (Bs.)", "IGTF (Bs.)", "Documentos"],
+        "zh": ["本期采购额 (Bs.)", "IVA (Bs.)", "IGTF (Bs.)", "单据数"],
+        "en": ["Purchases in Period (Bs.)", "VAT (Bs.)", "IGTF (Bs.)", "Documents"],
     },
     "vat_summary": {
-        "es": ["IVA Ventas", "IVA Compras (no deducible)", "IGTF", "Meses"],
-        "zh": ["销售 IVA", "采购 IVA（不可抵扣）", "IGTF", "月份数"],
-        "en": ["Sales VAT", "Purchase VAT (non-creditable)", "IGTF", "Months"],
+        "es": ["IVA Ventas (Bs.)", "IVA Compras (Bs.)", "IGTF (Bs.)", "Meses"],
+        "zh": ["销售 IVA (Bs.)", "采购 IVA (Bs.)", "IGTF (Bs.)", "月份数"],
+        "en": ["Sales VAT (Bs.)", "Purchase VAT (Bs.)", "IGTF (Bs.)", "Months"],
     },
     "purchases": {
         "es": ["Compras del período", "Órdenes", "Recibido", "Por pagar"],
@@ -899,6 +920,10 @@ def _fmt_money(value) -> str:
     return f"$ {float(value or 0):,.2f}"
 
 
+def _fmt_bs(value) -> str:
+    return f"Bs {float(value or 0):,.2f}"
+
+
 def _fmt_date(value) -> str:
     if isinstance(value, str):
         return value[:10]
@@ -909,20 +934,22 @@ def _fmt_date(value) -> str:
 
 def _kpi_values(section: str, rows: list[dict]) -> list[str]:
     if section == "vat_summary":
-        sales_iva = sum(float(r.get("sales_iva_usd") or 0) for r in rows)
-        purchases_iva = sum(float(r.get("purchases_iva_usd") or 0) for r in rows)
-        igtf = sum(float(r.get("sales_igtf_usd") or 0) for r in rows) + sum(float(r.get("purchases_igtf_usd") or 0) for r in rows)
-        return [_fmt_money(sales_iva), _fmt_money(purchases_iva), _fmt_money(igtf), f"{len(rows):,}"]
+        sales_iva = sum(float(r.get("sales_iva_bs") or 0) for r in rows)
+        purchases_iva = sum(float(r.get("purchases_iva_bs") or 0) for r in rows)
+        igtf = sum(float(r.get("sales_igtf_bs") or 0) for r in rows) + sum(
+            float(r.get("purchases_igtf_bs") or 0) for r in rows
+        )
+        return [_fmt_bs(sales_iva), _fmt_bs(purchases_iva), _fmt_bs(igtf), f"{len(rows):,}"]
     if section == "purchases_book":
-        total = sum(float(r.get("total_amount_usd") or 0) for r in rows)
-        iva = sum(float(r.get("iva_amount_usd") or 0) for r in rows)
-        igtf = sum(float(r.get("igtf_amount_usd") or 0) for r in rows)
-        return [_fmt_money(total), _fmt_money(iva), _fmt_money(igtf), f"{len(rows):,}"]
+        total = sum(float(r.get("total_bs") or 0) for r in rows)
+        iva = sum(float(r.get("iva_bs") or 0) for r in rows)
+        igtf = sum(float(r.get("igtf_bs") or 0) for r in rows)
+        return [_fmt_bs(total), _fmt_bs(iva), _fmt_bs(igtf), f"{len(rows):,}"]
     if section == "sales_book":
-        total = sum(float(r.get("total_usd") or 0) for r in rows)
-        tax = sum(float(r.get("tax_amount_usd") or 0) for r in rows)
-        igtf = sum(float(r.get("igtf_amount_usd") or 0) for r in rows)
-        return [_fmt_money(total), _fmt_money(tax), _fmt_money(igtf), f"{len(rows):,}"]
+        total = sum(float(r.get("total_bs") or 0) for r in rows)
+        iva = sum(float(r.get("iva_bs") or 0) for r in rows)
+        igtf = sum(float(r.get("igtf_bs") or 0) for r in rows)
+        return [_fmt_bs(total), _fmt_bs(iva), _fmt_bs(igtf), f"{len(rows):,}"]
     if section == "sales":
         total = sum(float(r.get("total_usd") or 0) for r in rows)
         tax = sum(float(r.get("tax_amount_usd") or 0) for r in rows) + sum(float(r.get("igtf_amount_usd") or 0) for r in rows)
@@ -955,7 +982,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
     email = _clean(getattr(settings, "email", ""))
     rate = float(summary.get("bcv_rate") or getattr(settings, "bcv_rate", 0) or 0)
     title = PDF_SECTION_TITLES[section][lang]
-    is_landscape = section == "purchases_book"
+    is_landscape = section in ("sales_book", "purchases_book", "vat_summary")
     content_width = 265 * mm if is_landscape else 178 * mm
 
     buffer = io.BytesIO()
@@ -1083,9 +1110,11 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
             for col in cols:
                 raw = row.get(col["key"])
                 key = col["key"]
-                if col.get("money"):
-                    text = _fmt_money(raw)
-                elif key == "bcv_rate":
+                if isinstance(raw, (list, tuple)):
+                    text = ", ".join(str(item) for item in raw) or "-"
+                elif col.get("money"):
+                    text = _fmt_bs(raw) if col.get("bs") else _fmt_money(raw)
+                elif key in ("bcv_rate", "bcv_rate_audit"):
                     text = f"{float(raw or 0):,.2f}"
                 elif key.endswith("_at") or key.endswith("_date"):
                     text = _fmt_date(raw)
@@ -1095,10 +1124,11 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
                     text = _fmt_status(raw)
                 else:
                     text = str(raw or "-")
-                cells.append(Paragraph(text, cell_style_r if col.get("money") or key == "bcv_rate" else cell_style))
+                cells.append(Paragraph(text, cell_style_r if col.get("money") or key in ("bcv_rate", "bcv_rate_audit") else cell_style))
             table_data.append(cells)
         if not data_rows:
-            table_data.append([Paragraph(labels["empty"], style_body)] + ["" for _ in cols[1:]])
+            empty_text = (data.get("summary") or {}).get("message") or labels["empty"]
+            table_data.append([Paragraph(empty_text, style_body)] + ["" for _ in cols[1:]])
         detail = Table(table_data, colWidths=[col["w"] * mm for col in cols], repeatRows=1)
         detail.setStyle(table_style(compact=is_landscape))
         story.append(detail)

@@ -58,7 +58,7 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
     orders = session.exec(
         select(Order)
         .where(Order.shift_id == shift.id)
-        .where(Order.status != "OPENING")
+        .where(Order.status.notin_(["CANCELLED", "OPENING"]))
     ).all()
     for order in orders:
         time_text, sort_key = _display(order.created_at)
@@ -93,8 +93,11 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
                 "reference": getattr(order, "order_no", f"#{refund.order_id}"),
                 "detail": "Reembolso al cliente",
                 "operator": getattr(order, "operator", "") or shift.operator,
-                "usd": -_num(refund.returned_paid_usd),
-                "bs": -_num(refund.returned_paid_usd) * order_rate,
+                # 流水/退款合计按退货金额（refund_amount_usd）展示，与
+                # compute_period_summary.total_refund_usd 同口径；不能只看
+                # returned_paid_usd——赊销冲欠款的退款它恒为 0。
+                "usd": -_num(refund.refund_amount_usd),
+                "bs": -_num(refund.refund_amount_usd) * order_rate,
             }
         )
 

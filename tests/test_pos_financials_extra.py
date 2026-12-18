@@ -501,15 +501,16 @@ def test_cash_refund_blocked_by_stale_open_shift(
         datetime.now(_VENEZUELA_TZ).replace(tzinfo=None) - timedelta(days=1)
     ).strftime("%Y-%m-%d %H:%M:%S")
     with Session(concurrent_engine) as s:
-        s.add(
-            CashRegisterSession(
-                opened_at=opened_at,
-                status="OPEN",
-                opened_by="test_bot",
-                operator="test_bot",
-            )
+        stale = CashRegisterSession(
+            opened_at=opened_at,
+            status="OPEN",
+            opened_by="test_bot",
+            operator="test_bot",
         )
+        s.add(stale)
         s.commit()
+        s.refresh(stale)
+        stale_id = stale.id
 
     res = concurrent_client.post(
         f"/api/pos/orders/{oid}/refund",
@@ -572,15 +573,16 @@ def test_non_cash_refund_allowed_with_stale_open_shift(
         datetime.now(_VENEZUELA_TZ).replace(tzinfo=None) - timedelta(days=1)
     ).strftime("%Y-%m-%d %H:%M:%S")
     with Session(concurrent_engine) as s:
-        s.add(
-            CashRegisterSession(
-                opened_at=opened_at,
-                status="OPEN",
-                opened_by="test_bot",
-                operator="test_bot",
-            )
+        stale = CashRegisterSession(
+            opened_at=opened_at,
+            status="OPEN",
+            opened_by="test_bot",
+            operator="test_bot",
         )
+        s.add(stale)
         s.commit()
+        s.refresh(stale)
+        stale_id = stale.id
 
     res = concurrent_client.post(
         f"/api/pos/orders/{oid}/refund",
@@ -595,7 +597,9 @@ def test_non_cash_refund_allowed_with_stale_open_shift(
         record = s.exec(
             select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
         ).one()
-        assert record.shift_id is None
+        # 旧班次仍开着：非现金退款不阻塞，但退款要挂到该班次，否则班次
+        # summary 永远看不到这笔退款（H3）。
+        assert record.shift_id == stale_id
 
 
 @pytest.fixture(autouse=True)

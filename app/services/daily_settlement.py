@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlmodel import Session, select
 
 from app.models import CashDailySettlement, CashRegisterSession
@@ -129,16 +129,26 @@ def order_totals_for_terminal_day(
     """按订单归属字段算当日该终端的成交汇总，用于和班次口径交叉校验。
 
     这里只统计真实销售：排除 CANCELLED 与 OPENING（期初不是收银动作）。
+    挂了班次的单跟随班次的 terminal_id（reclaim 会改它，订单自己的
+    terminal_id 是历史值）；没有班次的历史单才用 Order.terminal_id。
     """
     from app.models import Order
 
-    stmt = select(
-        func.count(Order.id),
-        func.coalesce(func.sum(Order.total_usd), 0.0),
-    ).where(
-        Order.business_date == business_date,
-        Order.terminal_id == (terminal_id or ""),
-        Order.status.notin_(["CANCELLED", "OPENING"]),
+    target_terminal = terminal_id or ""
+    stmt = (
+        select(
+            func.count(Order.id),
+            func.coalesce(func.sum(Order.total_usd), 0.0),
+        )
+        .outerjoin(CashRegisterSession, CashRegisterSession.id == Order.shift_id)
+        .where(
+            Order.business_date == business_date,
+            Order.status.notin_(["CANCELLED", "OPENING"]),
+            or_(
+                CashRegisterSession.terminal_id == target_terminal,
+                and_(Order.shift_id.is_(None), Order.terminal_id == target_terminal),
+            ),
+        )
     )
     count, total = session.exec(stmt).one()
     return {"order_count": int(count or 0), "total_usd": round(float(total or 0.0), 2)}

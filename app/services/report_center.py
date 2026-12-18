@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Optional
 
 from sqlalchemy import case, func
@@ -32,9 +33,15 @@ from app.models import (
 )
 
 from app.services.profit_summary import compute_profit_summary
-from app.services.report_filters import apply_row_filters
-from app.services.tax_books import collect_purchases_book, collect_sales_book, collect_vat_summary
+from app.services.report_filters import (
+    LOW_STOCK_THRESHOLD,
+    apply_row_filters,
+)
+from app.services.inventory_time import utc_to_ve_naive
 from app.deps import has_permission_set
+from app.fiscal.models import FiscalDocument, TaxBookEntry, TaxBookRun
+from app.services.accounting_format import flags as _decode_flags
+from app.services.tax_book_export_service import entry_dates
 
 
 REPORT_SECTIONS = (
@@ -89,9 +96,12 @@ def actor_allowed(role: str, permissions: list[str], section: str) -> bool:
     # Auditoría 是唯一例外：只看角色，不看 audit:view，也不让普通 admin 旁路。
     if section == "audit":
         return role == "super_admin"
-    if role in ("super_admin", "admin") or "*" in (permissions or []):
-        return True
-    return any(permission in (permissions or []) for permission in SECTION_PERMISSIONS[section])
+    # Usar el helper central: el '*' solo es comodín para manager/accountant.
+    # Un staff/cashier con '*' mal escrito en su JSON NO puede volverse admin.
+    return any(
+        has_permission_set(role, permissions, permission)
+        for permission in SECTION_PERMISSIONS[section]
+    )
 
 SCOPE_NOTES = {
     "inventory": {
@@ -165,6 +175,77 @@ def _col(key: str, label: dict[str, str], kind: str, align: str = "left") -> dic
     return {"key": key, "label": label, "kind": kind, "align": align}
 
 
+TAX_BOOK_SECTION_BOOK = {"sales_book": "SALES", "purchases_book": "PURCHASES"}
+TAX_BOOK_STATE_LOCKED = "LOCKED"
+TAX_BOOK_STATE_NO_LOCKED = "NO_LOCKED_RUN"
+TAX_BOOK_STATE_PARTIAL = "PARTIAL_LOCKED"
+
+TAX_DOC_TYPE_LABELS = {
+    "INVOICE": _labels("Factura", "发票", "Invoice"),
+    "CREDIT_NOTE": _labels("Nota de crédito", "贷项单", "Credit note"),
+    "PURCHASE": _labels("Compra", "采购", "Purchase"),
+    "MANUAL": _labels("Manual", "手工", "Manual"),
+}
+
+
+def _tax_book_columns() -> list[dict[str, Any]]:
+    return [
+        _col("date", _labels("Fecha", "日期", "Date"), "date"),
+        _col("doc_no", _labels("N° documento", "单据号", "Document No."), "code"),
+        _col("control_no", _labels("N° control", "控制号", "Control No."), "code"),
+        _col("doc_type", _labels("Tipo", "类型", "Type"), "doc_type"),
+        _col("party_name", _labels("Razón social", "客户 / 供应商", "Party"), "text"),
+        _col("party_rif", _labels("RIF / C.I.", "税号 / 身份证", "RIF / ID"), "code"),
+        _col("party_rif_source", _labels("Origen RIF", "税号来源", "RIF Source"), "text"),
+        _col("base_bs", _labels("Base imponible (Bs.)", "应税基数 (Bs.)", "Base (Bs.)"), "money", "right"),
+        _col("exempt_bs", _labels("Exento (Bs.)", "免税 (Bs.)", "Exempt (Bs.)"), "money", "right"),
+        _col("iva_bs", _labels("IVA (Bs.)", "IVA (Bs.)", "VAT (Bs.)"), "money", "right"),
+        _col("igtf_bs", _labels("IGTF (Bs.)", "IGTF (Bs.)", "IGTF (Bs.)"), "money", "right"),
+        _col("total_bs", _labels("Total (Bs.)", "总额 (Bs.)", "Total (Bs.)"), "money", "right"),
+        _col("aliquot", _labels("Alícuota %", "税率 %", "Rate %"), "pct", "right"),
+        _col("retencion_pct", _labels("Retención %", "代扣 %", "Withholding %"), "pct", "right"),
+        _col("retencion_bs", _labels("Retención (Bs.)", "代扣 (Bs.)", "Withholding (Bs.)"), "money", "right"),
+        _col("retencion_role", _labels("Rol retención", "代扣角色", "Withholding Role"), "text"),
+        _col("additional_iva_pct", _labels("IVA adicional %", "附加 IVA %", "Additional VAT %"), "pct", "right"),
+        _col("additional_iva_bs", _labels("IVA adicional (Bs.)", "附加 IVA (Bs.)", "Additional VAT (Bs.)"), "money", "right"),
+        _col("bcv_rate_audit", _labels("Tasa BCV auditoría", "BCV 审计汇率", "BCV Audit Rate"), "money", "right"),
+        _col("base_usd", _labels("Base (USD)", "应税基数 (USD)", "Base (USD)"), "money", "right"),
+        _col("exempt_usd", _labels("Exento (USD)", "免税 (USD)", "Exempt (USD)"), "money", "right"),
+        _col("iva_usd", _labels("IVA (USD)", "IVA (USD)", "VAT (USD)"), "money", "right"),
+        _col("igtf_usd", _labels("IGTF (USD)", "IGTF (USD)", "IGTF (USD)"), "money", "right"),
+        _col("total_usd", _labels("Total (USD)", "总额 (USD)", "Total (USD)"), "money", "right"),
+        _col("row_flags", _labels("Alertas", "告警", "Flags"), "flags"),
+    ]
+
+
+def _vat_summary_columns() -> list[dict[str, Any]]:
+    return [
+        _col("month", _labels("Mes", "月份", "Month"), "code"),
+        _col("sales_base_bs", _labels("Base Ventas (Bs.)", "销售基数 (Bs.)", "Sales Base (Bs.)"), "money", "right"),
+        _col("sales_exempt_bs", _labels("Exento Ventas (Bs.)", "销售免税 (Bs.)", "Sales Exempt (Bs.)"), "money", "right"),
+        _col("sales_iva_bs", _labels("IVA Ventas (Bs.)", "销售 IVA (Bs.)", "Sales VAT (Bs.)"), "money", "right"),
+        _col("sales_igtf_bs", _labels("IGTF Ventas (Bs.)", "销售 IGTF (Bs.)", "Sales IGTF (Bs.)"), "money", "right"),
+        _col("sales_total_bs", _labels("Total Ventas (Bs.)", "销售总额 (Bs.)", "Sales Total (Bs.)"), "money", "right"),
+        _col("sales_retencion_bs", _labels("Retención Ventas (Bs.)", "销售代扣 (Bs.)", "Sales Withholding (Bs.)"), "money", "right"),
+        _col("sales_base_usd", _labels("Base Ventas (USD)", "销售基数 (USD)", "Sales Base (USD)"), "money", "right"),
+        _col("sales_exempt_usd", _labels("Exento Ventas (USD)", "销售免税 (USD)", "Sales Exempt (USD)"), "money", "right"),
+        _col("sales_iva_usd", _labels("IVA Ventas (USD)", "销售 IVA (USD)", "Sales VAT (USD)"), "money", "right"),
+        _col("sales_igtf_usd", _labels("IGTF Ventas (USD)", "销售 IGTF (USD)", "Sales IGTF (USD)"), "money", "right"),
+        _col("sales_total_usd", _labels("Total Ventas (USD)", "销售总额 (USD)", "Sales Total (USD)"), "money", "right"),
+        _col("purchases_base_bs", _labels("Base Compras (Bs.)", "采购基数 (Bs.)", "Purchases Base (Bs.)"), "money", "right"),
+        _col("purchases_exempt_bs", _labels("Exento Compras (Bs.)", "采购免税 (Bs.)", "Purchases Exempt (Bs.)"), "money", "right"),
+        _col("purchases_iva_bs", _labels("IVA Compras (Bs.)", "采购 IVA (Bs.)", "Purchases VAT (Bs.)"), "money", "right"),
+        _col("purchases_igtf_bs", _labels("IGTF Compras (Bs.)", "采购 IGTF (Bs.)", "Purchases IGTF (Bs.)"), "money", "right"),
+        _col("purchases_total_bs", _labels("Total Compras (Bs.)", "采购总额 (Bs.)", "Purchases Total (Bs.)"), "money", "right"),
+        _col("purchases_retencion_bs", _labels("Retención Compras (Bs.)", "采购代扣 (Bs.)", "Purchases Withholding (Bs.)"), "money", "right"),
+        _col("purchases_base_usd", _labels("Base Compras (USD)", "采购基数 (USD)", "Purchases Base (USD)"), "money", "right"),
+        _col("purchases_exempt_usd", _labels("Exento Compras (USD)", "采购免税 (USD)", "Purchases Exempt (USD)"), "money", "right"),
+        _col("purchases_iva_usd", _labels("IVA Compras (USD)", "采购 IVA (USD)", "Purchases VAT (USD)"), "money", "right"),
+        _col("purchases_igtf_usd", _labels("IGTF Compras (USD)", "采购 IGTF (USD)", "Purchases IGTF (USD)"), "money", "right"),
+        _col("purchases_total_usd", _labels("Total Compras (USD)", "采购总额 (USD)", "Purchases Total (USD)"), "money", "right"),
+    ]
+
+
 # 列定义同时供接口表头和导出复用，避免两边字段漂移。
 COLUMNS: dict[str, list[dict[str, Any]]] = {
     "sales": [
@@ -181,49 +262,10 @@ COLUMNS: dict[str, list[dict[str, Any]]] = {
         _col("status", _labels("Estado", "状态", "Status"), "order_status"),
         _col("payment_status", _labels("Pago", "付款", "Payment"), "payment_status"),
     ],
-    "sales_book": [
-        _col("date", _labels("Fecha", "日期", "Date"), "date"),
-        _col("order_no", _labels("Documento", "单据号", "Document"), "code"),
-        _col("client_name", _labels("Cliente", "客户", "Client"), "text"),
-        _col("client_rif", _labels("RIF / C.I.", "税号 / 身份证", "RIF / ID"), "code"),
-        _col("doc_type", _labels("Tipo", "类型", "Type"), "text"),
-        _col("base_amount_usd", _labels("Base (USD)", "底税 (USD)", "Base (USD)"), "money", "right"),
-        _col("tax_amount_usd", _labels("IVA (USD)", "IVA (USD)", "VAT (USD)"), "money", "right"),
-        _col("igtf_amount_usd", _labels("IGTF (USD)", "IGTF (USD)", "IGTF (USD)"), "money", "right"),
-        _col("total_usd", _labels("Total (USD)", "总额 (USD)", "Total (USD)"), "money", "right"),
-        _col("bcv_rate", _labels("Tasa BCV", "BCV 汇率", "BCV Rate"), "money", "right"),
-        _col("base_amount_bs", _labels("Base (Bs.)", "底税 (Bs.)", "Base (Bs.)"), "money", "right"),
-        _col("tax_amount_bs", _labels("IVA (Bs.)", "IVA (Bs.)", "VAT (Bs.)"), "money", "right"),
-        _col("igtf_amount_bs", _labels("IGTF (Bs.)", "IGTF (Bs.)", "IGTF (Bs.)"), "money", "right"),
-        _col("total_bs", _labels("Total (Bs.)", "总额 (Bs.)", "Total (Bs.)"), "money", "right"),
-    ],
-    "purchases_book": [
-        _col("date", _labels("Fecha", "日期", "Date"), "date"),
-        _col("invoice_no", _labels("Factura", "供应商发票号", "Supplier Invoice"), "code"),
-        _col("po_no", _labels("Orden", "采购单号", "PO"), "code"),
-        _col("supplier_name", _labels("Proveedor", "供应商", "Supplier"), "text"),
-        _col("supplier_rif", _labels("RIF / C.I.", "税号", "RIF / ID"), "code"),
-        _col("base_amount_usd", _labels("Base (USD)", "底税 (USD)", "Base (USD)"), "money", "right"),
-        _col("iva_amount_usd", _labels("IVA (USD)", "IVA (USD)", "VAT (USD)"), "money", "right"),
-        _col("igtf_amount_usd", _labels("IGTF (USD)", "IGTF (USD)", "IGTF (USD)"), "money", "right"),
-        _col("total_amount_usd", _labels("Total (USD)", "总额 (USD)", "Total (USD)"), "money", "right"),
-        _col("bcv_rate", _labels("Tasa BCV", "BCV 汇率", "BCV Rate"), "money", "right"),
-        _col("base_amount_bs", _labels("Base (Bs.)", "底税 (Bs.)", "Base (Bs.)"), "money", "right"),
-        _col("iva_amount_bs", _labels("IVA (Bs.)", "IVA (Bs.)", "VAT (Bs.)"), "money", "right"),
-        _col("igtf_amount_bs", _labels("IGTF (Bs.)", "IGTF (Bs.)", "IGTF (Bs.)"), "money", "right"),
-        _col("total_amount_bs", _labels("Total (Bs.)", "总额 (Bs.)", "Total (Bs.)"), "money", "right"),
-    ],
-    "vat_summary": [
-        _col("month", _labels("Mes", "月份", "Month"), "code"),
-        _col("sales_base_usd", _labels("Base Ventas (USD)", "销售底税 (USD)", "Sales Base (USD)"), "money", "right"),
-        _col("sales_iva_usd", _labels("IVA Ventas (USD)", "销售 IVA (USD)", "Sales VAT (USD)"), "money", "right"),
-        _col("sales_igtf_usd", _labels("IGTF Ventas (USD)", "销售 IGTF (USD)", "Sales IGTF (USD)"), "money", "right"),
-        _col("purchases_base_usd", _labels("Base Compras (USD)", "采购底税 (USD)", "Purchases Base (USD)"), "money", "right"),
-        _col("purchases_iva_usd", _labels("IVA Compras (USD)", "采购 IVA (USD)", "Purchases VAT (USD)"), "money", "right"),
-        _col("purchases_igtf_usd", _labels("IGTF Compras (USD)", "采购 IGTF (USD)", "Purchases IGTF (USD)"), "money", "right"),
-        _col("sales_iva_bs", _labels("IVA Ventas (Bs.)", "销售 IVA (Bs.)", "Sales VAT (Bs.)"), "money", "right"),
-        _col("purchases_iva_bs", _labels("IVA Compras (Bs.)", "采购 IVA (Bs.)", "Purchases VAT (Bs.)"), "money", "right"),
-    ],
+    "sales_book": _tax_book_columns(),
+    "purchases_book": _tax_book_columns(),
+    "vat_summary": _vat_summary_columns(),
+
     "purchases": [
         _col("po_no", _labels("Nro. Orden", "采购单号", "PO No."), "code"),
         _col("created_at", _labels("Fecha", "日期", "Date"), "date"),
@@ -306,9 +348,9 @@ COLUMNS: dict[str, list[dict[str, Any]]] = {
 MONEY_KEYS = {
     "summary": (),
     "sales": ("base_amount_usd", "tax_amount_usd", "igtf_amount_usd", "total_usd", "total_bs"),
-    "sales_book": ("base_amount_usd", "tax_amount_usd", "igtf_amount_usd", "total_usd", "base_amount_bs", "tax_amount_bs", "igtf_amount_bs", "total_bs"),
-    "purchases_book": ("base_amount_usd", "iva_amount_usd", "igtf_amount_usd", "total_amount_usd", "base_amount_bs", "iva_amount_bs", "igtf_amount_bs", "total_amount_bs"),
-    "vat_summary": ("sales_base_usd", "sales_iva_usd", "sales_igtf_usd", "purchases_base_usd", "purchases_iva_usd", "purchases_igtf_usd", "sales_iva_bs", "purchases_iva_bs"),
+    "sales_book": ("base_bs", "exempt_bs", "iva_bs", "igtf_bs", "total_bs", "retencion_bs", "base_usd", "exempt_usd", "iva_usd", "igtf_usd", "total_usd"),
+    "purchases_book": ("base_bs", "exempt_bs", "iva_bs", "igtf_bs", "total_bs", "retencion_bs", "base_usd", "exempt_usd", "iva_usd", "igtf_usd", "total_usd"),
+    "vat_summary": ("sales_base_bs", "sales_exempt_bs", "sales_iva_bs", "sales_igtf_bs", "sales_total_bs", "sales_retencion_bs", "sales_base_usd", "sales_exempt_usd", "sales_iva_usd", "sales_igtf_usd", "sales_total_usd", "purchases_base_bs", "purchases_exempt_bs", "purchases_iva_bs", "purchases_igtf_bs", "purchases_total_bs", "purchases_retencion_bs", "purchases_base_usd", "purchases_exempt_usd", "purchases_iva_usd", "purchases_igtf_usd", "purchases_total_usd"),
     "purchases": ("total_amount_usd", "received_amount_usd", "paid_amount_usd", "payable_amount_usd"),
     "inventory": ("cost_value", "retail_value", "stock"),
     "clients": ("debt", "credit_limit"),
@@ -393,15 +435,21 @@ def value_label(kind: str, value: Any, lang: str) -> str:
         return _payment_label(str(value), lang)
     if kind == "client_type":
         return CLIENT_TYPE.get(str(value), {}).get(lang, str(value))
+    if kind == "doc_type":
+        return TAX_DOC_TYPE_LABELS.get(str(value), {}).get(lang, str(value))
     return str(value)
 
 
 def _format_value(kind: str, value: Any, lang: str) -> Any:
     if value is None:
         return ""
+    if kind == "flags":
+        if isinstance(value, (list, tuple)):
+            return ", ".join(str(item) for item in value if item)
+        return str(value)
     if kind == "bool":
         return {"es": "Sí", "zh": "是", "en": "Yes"}[lang] if value else {"es": "No", "zh": "否", "en": "No"}[lang]
-    if kind in ("order_status", "po_status", "payment_status", "payment", "client_type"):
+    if kind in ("order_status", "po_status", "payment_status", "payment", "client_type", "doc_type"):
         return value_label(kind, value, lang)
     if kind == "date" and hasattr(value, "strftime"):
         return value.strftime("%Y-%m-%d %H:%M")
@@ -418,6 +466,7 @@ def _columns_for(section: str, lang: str) -> list[dict[str, Any]]:
             "payment_status": PAYMENT_STATUS,
             "payment": PAYMENT_METHOD,
             "client_type": CLIENT_TYPE,
+            "doc_type": TAX_DOC_TYPE_LABELS,
         }.get(col["kind"])
         if mapping:
             col["value_labels"] = {
@@ -455,6 +504,406 @@ def _cash_total(session_obj: CashRegisterSession) -> tuple[float, float, float]:
     return round(system, 2), round(actual, 2), round(actual - system, 2)
 
 
+
+
+def _tax_book_usd(amount_bs: Any, rate: Any) -> float:
+    """USD de referencia derivado del importe Bs y la tasa de auditoría."""
+    try:
+        bs = Decimal(str(amount_bs or 0))
+        r = Decimal(str(rate or 0))
+        if r <= 0:
+            return 0.0
+        usd = bs / r
+    except (ArithmeticError, ValueError):
+        return 0.0
+    return float(usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _latest_locked_tax_book_runs(
+    session: Session, book: str, start: date, end: date
+) -> list[TaxBookRun]:
+    """TaxBookRun LOCKED cuya vigencia solapa el rango; última versión por período."""
+    runs = session.exec(
+        select(TaxBookRun).where(
+            TaxBookRun.book == book,
+            TaxBookRun.status == "LOCKED",
+            TaxBookRun.period_start <= end,
+            TaxBookRun.period_end >= start,
+        )
+    ).all()
+    latest: dict[tuple[int, str, date, date], TaxBookRun] = {}
+    for run in runs:
+        key = (run.tax_profile_id, run.book, run.period_start, run.period_end)
+        current = latest.get(key)
+        if current is None or (run.version, run.id or 0) > (
+            current.version, current.id or 0
+        ):
+            latest[key] = run
+    return sorted(
+        latest.values(),
+        key=lambda item: (
+            item.period_start,
+            item.period_end,
+            item.tax_profile_id,
+            item.version,
+            item.id or 0,
+        ),
+    )
+
+
+def _tax_book_document_types(
+    session: Session, entries: list[TaxBookEntry]
+) -> dict[int, str]:
+    """Tipo de documento de cada asiento sin volver a mirar pedidos."""
+    doc_ids = {
+        entry.source_id
+        for entry in entries
+        if entry.source_type == "FISCAL_DOCUMENT" and entry.source_id
+    }
+    docs = {}
+    if doc_ids:
+        docs = {
+            doc.id: doc
+            for doc in session.exec(
+                select(FiscalDocument).where(FiscalDocument.id.in_(doc_ids))
+            ).all()
+        }
+    types: dict[int, str] = {}
+    for entry in entries:
+        if entry.source_type == "FISCAL_DOCUMENT":
+            doc = docs.get(entry.source_id)
+            raw = (doc.document_type if doc is not None else "") or ""
+            if not raw:
+                raw = (
+                    "CREDIT_NOTE"
+                    if "CREDIT_NOTE" in _decode_flags(entry.row_flags)
+                    else "INVOICE"
+                )
+        elif entry.source_type == "PURCHASE_ORDER":
+            raw = "PURCHASE"
+        elif entry.source_type == "MANUAL":
+            raw = "MANUAL"
+        else:
+            raw = entry.source_type or ""
+        types[entry.id] = raw.upper()
+    return types
+
+
+def _tax_book_rows(
+    session: Session, runs: list[TaxBookRun], lang: str
+) -> list[dict[str, Any]]:
+    if not runs:
+        return []
+    run_ids = [run.id for run in runs]
+    entries = list(
+        session.exec(
+            select(TaxBookEntry)
+            .where(TaxBookEntry.run_id.in_(run_ids))
+            .order_by(TaxBookEntry.id.asc())
+        ).all()
+    )
+    if not entries:
+        return []
+    dates = entry_dates(session, entries)
+    types = _tax_book_document_types(session, entries)
+    runs_by_id = {run.id: run for run in runs}
+    rows: list[dict[str, Any]] = []
+    for entry in entries:
+        run = runs_by_id.get(entry.run_id)
+        rate = entry.bcv_rate_audit
+        day = dates.get(entry.id)
+        row_flags = _decode_flags(entry.row_flags)
+        rows.append(
+            {
+                "date": day.isoformat() if day else None,
+                "doc_no": entry.doc_no or "",
+                "control_no": entry.control_no or "",
+                "doc_type": types.get(entry.id, ""),
+                "party_name": entry.party_name or "",
+                "party_rif": entry.party_rif or "",
+                "party_rif_source": entry.party_rif_source or "",
+                "source_type": entry.source_type,
+                "source_id": entry.source_id,
+                "source_order_id": entry.source_order_id,
+                "run_id": entry.run_id,
+                "run_version": run.version if run else None,
+                "period_start": run.period_start.isoformat() if run else "",
+                "period_end": run.period_end.isoformat() if run else "",
+                "base_bs": float(entry.base_bs or 0),
+                "exempt_bs": float(entry.exempt_bs or 0),
+                "iva_bs": float(entry.iva_bs or 0),
+                "igtf_bs": float(entry.igtf_bs or 0),
+                "total_bs": float(entry.total_bs or 0),
+                "aliquot": float(entry.aliquot or 0),
+                "retencion_pct": float(entry.retencion_pct or 0),
+                "retencion_bs": float(entry.retencion_bs or 0),
+                "retencion_role": entry.retencion_role or "NONE",
+                "additional_iva_pct": float(entry.additional_iva_pct or 0),
+                "additional_iva_bs": float(entry.additional_iva_bs or 0),
+                "bcv_rate_audit": float(rate or 0),
+                "base_usd": _tax_book_usd(entry.base_bs, rate),
+                "exempt_usd": _tax_book_usd(entry.exempt_bs, rate),
+                "iva_usd": _tax_book_usd(entry.iva_bs, rate),
+                "igtf_usd": _tax_book_usd(entry.igtf_bs, rate),
+                "total_usd": _tax_book_usd(entry.total_bs, rate),
+                "row_flags": row_flags,
+                "doc_type_label": TAX_DOC_TYPE_LABELS.get(
+                    types.get(entry.id, ""), {}
+                ).get(lang, types.get(entry.id, "")),
+            }
+        )
+    rows.sort(
+        key=lambda row: (
+            row.get("date") or "",
+            row.get("doc_no") or "",
+            row.get("run_id") or 0,
+            row.get("source_id") or 0,
+        )
+    )
+    return rows
+
+
+_NO_LOCKED_TAX_BOOK = {
+    "zh": "无已锁版税簿，请先在会计税簿生成并锁版；未锁版数据不能当作零销售。",
+    "es": "No hay un libro de TaxBook en estado LOCKED: genere y bloquee primero el libro en Contabilidad; los datos sin bloquear no se muestran como venta cero.",
+    "en": "No LOCKED TaxBook exists: generate and lock the book in Accounting first; unlocked data is not shown as zero sales.",
+}
+
+
+def _tax_book_scope_note(
+    section: str, lang: str, state: str, missing_books: Optional[list[str]] = None
+) -> str:
+    es = (
+        "Libro oficial TaxBook: solo TaxBookRun en estado LOCKED (última versión bloqueada por perfil/libro/período). "
+        "Importes en Bs; USD = Bs ÷ bcv_rate_audit (tasa 0 = USD 0). "
+        "No se usan pedidos ni reembolsos como libro legal."
+    )
+    zh = (
+        "官方税簿 TaxBook：只读取已锁版（LOCKED）的 TaxBookRun（每个税档/账簿/期间取最高锁版版本）。"
+        "金额以 Bs 为准；USD = Bs ÷ 行 bcv_rate_audit（汇率 0 时 USD 0）；不再用订单或退款推断法定税簿。"
+    )
+    en = (
+        "Official TaxBook: only LOCKED TaxBookRun rows (highest locked version per profile/book/period). "
+        "Amounts are Bs; USD = Bs × bcv_rate_audit (rate 0 = USD 0). Orders and refunds are not used as a legal book."
+    )
+    if section == "vat_summary":
+        es = (
+            "Resumen de IVA con los Libros de Ventas y Compras TaxBook en estado LOCKED; "
+            "no usa pedidos. Importes en Bs y USD derivado por bcv_rate_audit (tasa 0 = USD 0)."
+        )
+        zh = (
+            "IVA 汇总只使用已锁版的 TaxBook Libro de Ventas 与 Libro de Compras（TaxBookRun + TaxBookEntry），不使用订单。"
+            "金额以 Bs 为准；USD = Bs ÷ 行 bcv_rate_audit（汇率 0 时 USD 0）。"
+        )
+        en = (
+            "VAT summary from LOCKED TaxBook Sales and Purchases books only (no orders). "
+            "Amounts in Bs; USD derived by bcv_rate_audit (rate 0 = USD 0)."
+        )
+    base = {"es": es, "zh": zh, "en": en}[lang]
+    if state != TAX_BOOK_STATE_LOCKED:
+        missing = ", ".join(missing_books or [])
+        suffix = f" ({missing})" if missing else ""
+        base = f"{base} {_NO_LOCKED_TAX_BOOK[lang]}{suffix}"
+    return base
+
+
+def _tax_book_state_summary(
+    state: str,
+    runs: list[TaxBookRun],
+    lang: str,
+    missing_books: Optional[list[str]] = None,
+) -> dict[str, Any]:
+    summary: dict[str, Any] = {
+        "tax_book_state": state,
+        "locked_run_count": len(runs),
+        "locked_run_ids": [run.id for run in runs],
+    }
+    if state != TAX_BOOK_STATE_LOCKED:
+        summary["missing_books"] = list(missing_books or [])
+        summary["message"] = _NO_LOCKED_TAX_BOOK[lang]
+    return summary
+
+
+def _collect_tax_book_section(
+    session: Session,
+    section: str,
+    *,
+    lang: str,
+    start: date,
+    end: date,
+    q: str,
+) -> dict[str, Any]:
+    if section == "vat_summary":
+        return _collect_vat_summary_tax_book(
+            session, lang=lang, start=start, end=end, q=q
+        )
+    book = TAX_BOOK_SECTION_BOOK[section]
+    runs = _latest_locked_tax_book_runs(session, book, start, end)
+    state = TAX_BOOK_STATE_LOCKED if runs else TAX_BOOK_STATE_NO_LOCKED
+    rows = _tax_book_rows(session, runs, lang)
+    if q:
+        rows = [
+            row
+            for row in rows
+            if _search_match(
+                [
+                    row.get("doc_no"),
+                    row.get("control_no"),
+                    row.get("party_name"),
+                    row.get("party_rif"),
+                    row.get("doc_type"),
+                ],
+                q,
+            )
+        ]
+    totals = _money_sum(rows, MONEY_KEYS[section])
+    summary: dict[str, Any] = {
+        **totals,
+        **_tax_book_state_summary(state, runs, lang, [book] if not runs else None),
+        "document_count": len(rows),
+        "invoice_count": sum(1 for row in rows if row.get("doc_type") == "INVOICE"),
+        "credit_note_count": sum(
+            1 for row in rows if row.get("doc_type") == "CREDIT_NOTE"
+        ),
+    }
+    return {
+        "section": section,
+        "title": TITLES[section][lang],
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "scope_note": _tax_book_scope_note(section, lang, state),
+        "columns": _columns_for(section, lang),
+        "rows": rows,
+        "total": len(rows),
+        "totals": totals,
+        "summary": summary,
+        "top_products": [],
+        "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def _vat_summary_rows_from_tax_book(
+    session: Session,
+    sales_runs: list[TaxBookRun],
+    purchase_runs: list[TaxBookRun],
+) -> list[dict[str, Any]]:
+    buckets: dict[str, dict[str, Any]] = {}
+
+    def bucket_for(month: str) -> dict[str, Any]:
+        bucket = buckets.get(month)
+        if bucket is None:
+            bucket = {"month": month}
+            for key in MONEY_KEYS["vat_summary"]:
+                bucket[key] = 0.0
+            bucket["sales_document_count"] = 0
+            bucket["purchase_document_count"] = 0
+            buckets[month] = bucket
+        return bucket
+
+    for prefix, runs in (("sales", sales_runs), ("purchases", purchase_runs)):
+        run_month = {run.id: run.period_start.strftime("%Y-%m") for run in runs}
+        for run in runs:
+            bucket_for(run_month[run.id])
+        if not runs:
+            continue
+        entries = session.exec(
+            select(TaxBookEntry).where(
+                TaxBookEntry.run_id.in_([run.id for run in runs])
+            )
+        ).all()
+        for entry in entries:
+            bucket = bucket_for(run_month[entry.run_id])
+            rate = entry.bcv_rate_audit
+            bucket[f"{prefix}_base_bs"] += float(entry.base_bs or 0)
+            bucket[f"{prefix}_exempt_bs"] += float(entry.exempt_bs or 0)
+            bucket[f"{prefix}_iva_bs"] += float(entry.iva_bs or 0)
+            bucket[f"{prefix}_igtf_bs"] += float(entry.igtf_bs or 0)
+            bucket[f"{prefix}_total_bs"] += float(entry.total_bs or 0)
+            bucket[f"{prefix}_retencion_bs"] += float(entry.retencion_bs or 0)
+            bucket[f"{prefix}_base_usd"] += _tax_book_usd(entry.base_bs, rate)
+            bucket[f"{prefix}_exempt_usd"] += _tax_book_usd(entry.exempt_bs, rate)
+            bucket[f"{prefix}_iva_usd"] += _tax_book_usd(entry.iva_bs, rate)
+            bucket[f"{prefix}_igtf_usd"] += _tax_book_usd(entry.igtf_bs, rate)
+            bucket[f"{prefix}_total_usd"] += _tax_book_usd(entry.total_bs, rate)
+            count_key = (
+                "sales_document_count" if prefix == "sales" else "purchase_document_count"
+            )
+            bucket[count_key] += 1
+    rows = sorted(buckets.values(), key=lambda row: row["month"])
+    for row in rows:
+        for key in MONEY_KEYS["vat_summary"]:
+            row[key] = round(float(row.get(key) or 0.0), 2)
+    return rows
+
+
+def _collect_vat_summary_tax_book(
+    session: Session,
+    *,
+    lang: str,
+    start: date,
+    end: date,
+    q: str,
+) -> dict[str, Any]:
+    sales_runs = _latest_locked_tax_book_runs(session, "SALES", start, end)
+    purchase_runs = _latest_locked_tax_book_runs(session, "PURCHASES", start, end)
+    missing_books = []
+    if not sales_runs:
+        missing_books.append("SALES")
+    if not purchase_runs:
+        missing_books.append("PURCHASES")
+    if missing_books:
+        if not sales_runs and not purchase_runs:
+            state = TAX_BOOK_STATE_NO_LOCKED
+        else:
+            state = TAX_BOOK_STATE_PARTIAL
+        rows: list[dict[str, Any]] = []
+        totals = {key: 0.0 for key in MONEY_KEYS["vat_summary"]}
+        summary: dict[str, Any] = {
+            **totals,
+            **_tax_book_state_summary(
+                state, sales_runs + purchase_runs, lang, missing_books
+            ),
+            "month_count": 0,
+            "sales_document_count": 0,
+            "purchase_document_count": 0,
+        }
+    else:
+        state = TAX_BOOK_STATE_LOCKED
+        rows = _vat_summary_rows_from_tax_book(session, sales_runs, purchase_runs)
+        if q:
+            rows = [row for row in rows if q in row["month"].lower()]
+        totals = _money_sum(rows, MONEY_KEYS["vat_summary"])
+        summary = {
+            **totals,
+            **_tax_book_state_summary(
+                state, sales_runs + purchase_runs, lang
+            ),
+            "month_count": len(rows),
+            "sales_document_count": sum(
+                int(row.get("sales_document_count") or 0) for row in rows
+            ),
+            "purchase_document_count": sum(
+                int(row.get("purchase_document_count") or 0) for row in rows
+            ),
+        }
+    return {
+        "section": "vat_summary",
+        "title": TITLES["vat_summary"][lang],
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "scope_note": _tax_book_scope_note(
+            "vat_summary", lang, state, missing_books
+        ),
+        "columns": _columns_for("vat_summary", lang),
+        "rows": rows,
+        "total": len(rows),
+        "totals": totals,
+        "summary": summary,
+        "top_products": [],
+        "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
 def collect_section(
     session: Session,
     section: str,
@@ -477,7 +926,9 @@ def collect_section(
     operator = (operator or "").strip()
     filters = filters or {}
     actor_permissions = actor_permissions or []
-    is_admin = actor_role in ("super_admin", "admin") or "*" in actor_permissions
+    is_admin = actor_role in ("super_admin", "admin") or (
+        actor_role in ("manager", "accountant") and "*" in actor_permissions
+    )
     can_see_client_pii = has_permission_set(actor_role, actor_permissions, "clients:pii")
     # 审计是 super_admin 专属；即使旧员工档案还带着 audit:view，也不能在
     # 数据层直接调用 collect_section 时绕过角色边界。
@@ -486,104 +937,21 @@ def collect_section(
             raise PermissionError(section)
     elif section != "summary" and not is_admin:
         perms = SECTION_PERMISSIONS[section]
-        if not any(permission in actor_permissions for permission in perms):
+        if not any(
+            has_permission_set(actor_role, actor_permissions, permission)
+            for permission in perms
+        ):
             raise PermissionError(section)
 
     rows: list[dict[str, Any]] = []
     summary: dict[str, Any] = {}
     top_products: list[dict[str, Any]] = []
 
-    if section == "sales_book":
-        book = collect_sales_book(
-            session,
-            start_dt=start_dt,
-            end_dt=end_dt,
-            lang=lang,
-            q=q,
+    if section in ("sales_book", "purchases_book", "vat_summary"):
+        return _collect_tax_book_section(
+            session, section, lang=lang, start=start, end=end, q=q
         )
-        return {
-            "section": section,
-            "title": TITLES[section][lang],
-            "start_date": start.isoformat(),
-            "end_date": end.isoformat(),
-            "scope_note": (
-                "Facturas emitidas y notas de crédito del período. "
-                "La nota de crédito revierte base, IVA e IGTF en la proporción del reembolso."
-                if lang == "es"
-                else "本期已开发票与红字发票；红字按退款比例冲减底税、IVA 和 IGTF。"
-                if lang == "zh"
-                else "Invoices issued and credit notes in the period. Credit notes reverse base, VAT and IGTF in the refund proportion."
-            ),
-            "columns": _columns_for(section, lang),
-            "rows": book["rows"],
-            "total": book["total"],
-            "totals": book["totals"],
-            "summary": book["summary"],
-            "top_products": [],
-            "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
-        }
 
-    if section == "purchases_book":
-        book = collect_purchases_book(
-            session,
-            start_dt=purchase_start,
-            end_dt=purchase_end,
-            lang=lang,
-            q=q,
-        )
-        return {
-            "section": section,
-            "title": TITLES[section][lang],
-            "start_date": start.isoformat(),
-            "end_date": end.isoformat(),
-            "scope_note": (
-                "Facturas de compra recibidas y registradas en el período. "
-                "No se incluyen órdenes pendientes de recepción ni recepciones sin número de factura del proveedor. "
-                "El IVA y el IGTF no son acreditables: ya están incluidos en el costo de inventario y en la cuenta por pagar."
-                if lang == "es"
-                else "本期已收货且登记供应商发票号的采购发票。未收货采购单和无发票号的收货单不计入。采购 IVA、IGTF 均不可抵扣，已计入库存成本和应付。"
-                if lang == "zh"
-                else "Received supplier purchase invoices with an invoice number in the period. Pending orders and receipts without a supplier invoice number are excluded. Purchase VAT and IGTF are non-creditable and already included in inventory cost and payables."
-            ),
-            "columns": _columns_for(section, lang),
-            "rows": book["rows"],
-            "total": book["total"],
-            "totals": book["totals"],
-            "summary": book["summary"],
-            "top_products": [],
-            "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
-        }
-
-    if section == "vat_summary":
-        data = collect_vat_summary(
-            session,
-            start_dt=start_dt,
-            end_dt=end_dt,
-            purchase_start=purchase_start,
-            purchase_end=purchase_end,
-            lang=lang,
-        )
-        return {
-            "section": section,
-            "title": TITLES[section][lang],
-            "start_date": start.isoformat(),
-            "end_date": end.isoformat(),
-            "scope_note": (
-                "IVA e IGTF de ventas y compras por mes. El IVA y el IGTF de compras no son acreditables "
-                "en este régimen: se muestran aparte y no se restan del IVA de ventas."
-                if lang == "es"
-                else "按月汇总销售与采购的 IVA、IGTF。本账套采购 IVA/IGTF 不可抵扣，因此单列，不冲减销售 IVA。"
-                if lang == "zh"
-                else "Monthly sales and purchase VAT/IGTF. Purchase VAT and IGTF are non-creditable in this regime: they are shown separately and not netted against sales VAT."
-            ),
-            "columns": _columns_for(section, lang),
-            "rows": data["rows"],
-            "total": data["total"],
-            "totals": data["totals"],
-            "summary": data["summary"],
-            "top_products": [],
-            "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
-        }
 
     if section == "summary":
         profit = compute_profit_summary(session, start, end)
@@ -598,7 +966,7 @@ def collect_section(
             session.exec(
                 select(func.count(Product.id)).where(
                     Product.stock > 0,
-                    Product.stock <= case((Product.min_stock > 5, Product.min_stock), else_=5),
+                    Product.stock <= case((Product.min_stock > LOW_STOCK_THRESHOLD, Product.min_stock), else_=LOW_STOCK_THRESHOLD),
                     Product.is_active == True,  # noqa: E712
                 )
             ).one()
@@ -640,7 +1008,8 @@ def collect_section(
             session.exec(
                 select(func.count(CashRegisterSession.id)).where(
                     CashRegisterSession.closed_at >= start.isoformat(),
-                    CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
+                    CashRegisterSession.closed_at < (end + timedelta(days=1)).isoformat(),
+                    CashRegisterSession.status == "CLOSED",
                 )
             ).one()
             or 0
@@ -651,7 +1020,10 @@ def collect_section(
             func.nullif(OrderItem.name, ""),
             "-",
         )
-        product_amount = func.coalesce(func.sum(OrderItem.subtotal_usd), 0.0)
+        # 旧 MIGRACION 的 subtotal_usd 是税前；统一用 base_subtotal（缺失回退）
+        # 取不含税收入，避免同榜新单含税、旧单不含税。
+        price_base = func.coalesce(func.nullif(OrderItem.base_subtotal_usd, 0), OrderItem.subtotal_usd)
+        product_amount = func.coalesce(func.sum(price_base), 0.0)
         top_rows = session.exec(
             select(
                 product_key.label("key"),
@@ -695,6 +1067,7 @@ def collect_section(
             "margin": profit["margin"],
             "cost_missing_count": profit["cost_missing_count"],
             "cost_coverage_pct": profit["cost_coverage_pct"],
+            "cost_incomplete": bool(profit.get("cost_incomplete")),
             "orders": profit["orders"],
             "avg_ticket": profit["avg_ticket"],
             "inventory_cost": round(inventory_cost, 2),
@@ -757,7 +1130,9 @@ def collect_section(
             row = {
                 "id": order.id,
                 "po_no": order.po_no,
-                "created_at": order.created_at,
+                # PurchaseOrder.created_at 落库是 UTC naive，但筛选用的是本地营业日边界；
+                # 行内展示也必须转成委内瑞拉本地时间，否则深夜单据显示成次日。
+                "created_at": utc_to_ve_naive(order.created_at),
                 "supplier_id": order.supplier_id,
                 "supplier_name": suppliers.get(order.supplier_id, "-"),
                 "status": order.status,
@@ -837,7 +1212,8 @@ def collect_section(
     elif section == "cash":
         cash_query = select(CashRegisterSession).where(
             CashRegisterSession.closed_at >= start.isoformat(),
-            CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
+            CashRegisterSession.closed_at < (end + timedelta(days=1)).isoformat(),
+            CashRegisterSession.status == "CLOSED",
         )
         if operator:
             cash_query = cash_query.where(CashRegisterSession.operator == operator)

@@ -356,12 +356,9 @@ def backfill_allocations(session: Session) -> dict:
     supplier_allocated_ids = set(
         session.exec(select(SupplierPaymentAllocation.payment_id)).all()
     )
-    if (
-        client_payment_ids
-        and client_allocated_ids >= client_payment_ids
-        and supplier_payment_ids
-        and supplier_allocated_ids >= supplier_payment_ids
-    ):
+    client_done = not client_payment_ids or client_allocated_ids >= client_payment_ids
+    supplier_done = (not supplier_payment_ids) or supplier_allocated_ids >= supplier_payment_ids
+    if client_done and supplier_done:
         return {"created": 0, "skipped": "all_payments_allocated"}
 
     # 客户：按客户逐笔重放付款
@@ -376,18 +373,30 @@ def backfill_allocations(session: Session) -> dict:
         }
         orders = session.exec(
             select(Order)
-            .where(Order.client_id == client.id, Order.status.notin_(["CANCELLED"]))
+            .where(Order.client_id == client.id, Order.status.notin_(["CANCELLED", "REFUNDED"]))
             .order_by(Order.due_date.asc(), Order.id.asc())
         ).all()
         if not orders:
             continue
+        # 重建与实时核销同口径：已退款冲减的欠款不能再被核销。
+        refunds_by_order: dict[int, list[OrderRefundRecord]] = {}
+        for refund in session.exec(
+            select(OrderRefundRecord).where(
+                OrderRefundRecord.order_id.in_([o.id for o in orders])
+            )
+        ).all():
+            refunds_by_order.setdefault(refund.order_id, []).append(refund)
         for payment in _client_payment_rows(session):
             if payment.client_id != client.id or payment.id in payment_ids:
                 continue
             pay_date = utc_to_ve_date(payment.timestamp)
             if not pay_date:
                 continue
-            remaining = float(payment.amount_usd or 0.0)
+            # 多收找零不是核销款：只重放实际冲掉的净额。
+            remaining = round(
+                max(0.0, float(payment.amount_usd or 0.0) - float(payment.change_usd or 0.0)),
+                2,
+            )
             for order in orders:
                 if remaining <= 0.009:
                     break
@@ -400,8 +409,13 @@ def backfill_allocations(session: Session) -> dict:
                         ClientPaymentAllocation.effective_date <= pay_date,
                     )
                 ).one() or 0.0)
+                refunded_before = 0.0
+                for refund in refunds_by_order.get(order.id, []):
+                    if refund.created_at is not None and refund.created_at.date() > pay_date:
+                        continue
+                    refunded_before += float(refund.reversed_debt_usd or 0.0)
                 paid = float(order.paid_at_sale_usd or 0.0) + existing
-                unpaid = round(float(order.total_usd or 0.0) - paid, 2)
+                unpaid = round(float(order.total_usd or 0.0) - paid - refunded_before, 2)
                 if unpaid <= 0.009:
                     continue
                 amount = round(min(remaining, unpaid), 2)

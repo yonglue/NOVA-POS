@@ -453,6 +453,7 @@ SENSITIVE_UPLOAD_PERMISSIONS = (
     ("cierre_diario", ("shift:report", "shift:manage")),
     ("cierre_z", ("shift:report", "shift:manage")),
     ("flujo_z", ("shift:report", "shift:manage")),
+    ("resumen_caja", ("shift:report", "shift:manage")),
 )
 
 
@@ -479,6 +480,21 @@ def serve_upload(
         required = _required_upload_permissions(filename)
         if required and not any(has_permission(actor, permission) for permission in required):
             raise HTTPException(status_code=403, detail="FORBIDDEN_UPLOAD")
+        # resumen_caja_<shift_id>.pdf 还包含收银班次的现金汇总；仅有功能权限
+        # 不够，必须按 can_read_shift 的 owner/数据范围规则再校验一次。
+        stem = Path(filename).stem.lower()
+        if stem.startswith("resumen_caja_"):
+            raw_shift_id = stem[len("resumen_caja_"):]
+            if not raw_shift_id.isdigit():
+                raise HTTPException(status_code=404, detail="Not Found")
+            from app.models import CashRegisterSession
+            from app.services.pos_shift_view import can_read_shift
+
+            record = session.get(CashRegisterSession, int(raw_shift_id))
+            if record is None:
+                raise HTTPException(status_code=404, detail="Not Found")
+            if not can_read_shift(actor, record):
+                raise HTTPException(status_code=403, detail="FORBIDDEN_UPLOAD")
 
     upload_root = Path(UPLOAD_DIR).resolve()
     file_path = (upload_root / filename).resolve()

@@ -211,8 +211,8 @@ def test_system_device_backup_cleanup_version_and_export_closure(
 
     backup_dir = tmp_path / "backups"
     backup_dir.mkdir()
-    fake_backup = backup_dir / "backup_20261209_120000.sql"
-    fake_backup.write_bytes(b"-- fake sql\n")
+    fake_backup = backup_dir / "backup_20261209_120000.zip.enc"
+    fake_backup.write_bytes(b"-- fake encrypted backup\n")
     monkeypatch.setattr(backup_router, "BACKUP_DIR", str(backup_dir))
     monkeypatch.setattr(backup_router, "perform_backup", lambda: True)
 
@@ -221,8 +221,8 @@ def test_system_device_backup_cleanup_version_and_export_closure(
     backups = client.get("/api/backup/list")
     assert backups.status_code == 200, backups.text
     row = next(item for item in backups.json() if item["filename"] == fake_backup.name)
-    assert row["kind"] == "database"
-    assert client.get(f"/api/backup/download/{fake_backup.name}").content == b"-- fake sql\n"
+    assert row["kind"] == "full"
+    assert client.get(f"/api/backup/download/{fake_backup.name}").content == b"-- fake encrypted backup\n"
     assert "backup" in client.get("/api/backup/status").json()
 
     bad_upload = client.post(

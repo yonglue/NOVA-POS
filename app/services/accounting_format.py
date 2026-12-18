@@ -1,5 +1,6 @@
 """会计税务 API 的纯格式化规则。"""
 
+import json
 from datetime import date, datetime
 from typing import Optional
 
@@ -25,7 +26,15 @@ def datetime_text(value: Optional[datetime]) -> Optional[str]:
 def flags(value: Optional[str]) -> list[str]:
     if not value:
         return []
-    return [item for item in value.split(",") if item]
+    # TaxBookEntry.row_flags se guarda como JSON ("[\"EXEMPT\", ...]"):
+    # split(",") devolvía fragmentos con corchetes/comillas y rompía la UI.
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return [item.strip() for item in str(value).split(",") if item.strip()]
+    if isinstance(parsed, list):
+        return [str(item) for item in parsed if item]
+    return [str(parsed)] if parsed else []
 
 
 def z_payload(report) -> dict:

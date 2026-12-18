@@ -22,6 +22,8 @@ from app.i18n import t
 from app.models import Client
 from app.services import pos_checkout
 
+_IGTF_SETTLE_MAX_STEPS = 32
+
 
 @dataclass(frozen=True)
 class OrderTotals:
@@ -54,16 +56,8 @@ def compute_order_totals(
     is_fiscal = document_kind == DOCUMENT_KIND_FISCAL
     is_legacy_debt_payment = pos_checkout.is_debt_payment(payment_method)
 
-    # 先用客户端拆分算一个临时总额，用于拆分校验（IGTF 会进入 total_usd）。
-    provisional_igtf = (
-        pos_checkout.calculate_igtf(goods_total, payment_method, payment_splits)
-        if is_fiscal
-        else Decimal("0.00")
-    )
-    provisional_total = pos_checkout.money(goods_total + provisional_igtf)
-
-    # 旧版 Fiado 请求即使携带默认支付拆分也必须按零实收处理。
     if is_legacy_debt_payment:
+        # 旧版 Fiado 请求即使携带默认支付拆分也必须按零实收处理。
         collected_usd = Decimal("0.00")
         change_usd = Decimal("0.00")
         normalized_splits = {
@@ -73,20 +67,52 @@ def compute_order_totals(
             "pagoMovil": 0,
             "cashBs": 0,
         }
+        expected_igtf = (
+            pos_checkout.calculate_igtf(goods_total, payment_method, normalized_splits)
+            if is_fiscal
+            else Decimal("0.00")
+        )
+        total_usd = pos_checkout.money(goods_total + expected_igtf)
+    elif is_fiscal:
+        # IGTF 以服务端归一化后的「净外币现金」（扣掉找零后真正入箱的部分）为税基，
+        # 而找零又取决于最终 total_usd，是一个不动点。先把基于客户毛拆分算出的
+        # 临时 total 做一次 validate，再用归一化后的拆分重算 IGTF/total，循环到
+        # total 与拆分校验自洽（否则旧的 collected/change 会落在新 total 上，
+        # 出现 paid_amount > total_usd / 负欠款）。
+        expected_igtf = pos_checkout.calculate_igtf(
+            goods_total, payment_method, payment_splits
+        )
+        total_usd = pos_checkout.money(goods_total + expected_igtf)
+        for _ in range(_IGTF_SETTLE_MAX_STEPS):
+            collected_usd, change_usd, normalized_splits = (
+                pos_checkout.validate_and_sum_payment_splits(
+                    payment_splits, total_usd, bcv_rate
+                )
+            )
+            expected_igtf = pos_checkout.calculate_igtf(
+                goods_total, payment_method, normalized_splits
+            )
+            settled_total = pos_checkout.money(goods_total + expected_igtf)
+            if settled_total == total_usd:
+                break
+            total_usd = settled_total
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "IGTF_SETTLEMENT_NOT_CONVERGED",
+                    "message": "No se pudo cuadrar el IGTF con el desglose de pago.",
+                },
+            )
     else:
+        expected_igtf = Decimal("0.00")
+        total_usd = pos_checkout.money(goods_total)
         collected_usd, change_usd, normalized_splits = (
             pos_checkout.validate_and_sum_payment_splits(
-                payment_splits, provisional_total, bcv_rate
+                payment_splits, total_usd, bcv_rate
             )
         )
 
-    # IGTF 以服务端归一化后的「净外币现金」（扣掉找零后真正入箱的部分）为税基，
-    # 不再信任客户端报的拆分毛值（审计批次1 F9）。
-    expected_igtf = (
-        pos_checkout.calculate_igtf(goods_total, payment_method, normalized_splits)
-        if is_fiscal
-        else Decimal("0.00")
-    )
     if is_fiscal and normalized_splits is not None:
         declared_method = (payment_method or "").strip().lower().replace("-", "_")
         net_cash_usd = Decimal(str(normalized_splits.get("cashUsd", 0) or 0))
@@ -132,6 +158,12 @@ def compute_order_totals(
     tendered_usd = collected_usd + change_usd
     # 参考号统一改为选填：电子支付不再强制，收银员可按客户提供的凭证填写。
     debt_amount = pos_checkout.money(total_usd - collected_usd)
+    # 不动点必须保证实收不超过应收；否则会落成 PAID 但 paid_amount > total_usd。
+    if debt_amount < Decimal("0.00"):
+        raise HTTPException(
+            status_code=400,
+            detail=t("PAYMENT_MISMATCH", paid=collected_usd, total=total_usd),
+        )
 
     # 分币舍入残差（≤0.009）不能留成欠款，否则客户档案里冒出 1 分钱永远清不掉。
     # 直接并入最大现金渠道，票据、钱箱、收入三者对得上。

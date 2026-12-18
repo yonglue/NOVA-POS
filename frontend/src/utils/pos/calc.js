@@ -107,3 +107,55 @@ export function cashUsdToSettle(goodsTotal, otherPaidUsd, igtfRate) {
   if (other <= maxIgtf + 0.009) return needed + maxIgtf;
   return needed / (1 - rate);
 }
+
+/**
+ * IGTF resultante del MISMO punto fijo que aplica compute_order_totals:
+ * normaliza el desglose tras el cambio y recalcula el IGTF sobre el efectivo
+ * USD que realmente queda en caja. Usar cashUsd bruto para el IGTF (como
+ * hacía la pantalla) hace que el monto declarado no coincida con el servidor
+ * cuando hay cambio y el checkout fiscal se rechaza con IGTF_MISMATCH.
+ *
+ * El redondeo imita money() del backend (2 decimales; cambio a 6) para que
+ * el importe declarado y el esperado coincidan al centavo.
+ */
+export function settledIgtfUsd(goodsTotal, split, bcvRate, igtfRate) {
+  const goods = Math.max(0, Number(goodsTotal) || 0);
+  const rate = Math.max(0, Number(igtfRate) || 0);
+  const bcv = Number(bcvRate) || 0;
+  if (goods <= 0 || rate <= 0 || bcv <= 0) return 0;
+  const cents = (value) =>
+    Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+  const s = split || {};
+  let cashUsd = cents(s.cashUsd || 0);
+  const cashBs = cents(s.cashBs || 0);
+  const card = cents(s.cardPos || 0);
+  const biopago = cents(s.biopago || 0);
+  const movil = cents(s.pagoMovil || 0);
+  const bsTotal = cashBs + card + biopago + movil;
+  const rawIgtf = cents(Math.min(cashUsd, goods) * rate);
+  let total = cents(goods + rawIgtf);
+  for (let step = 0; step < 32; step += 1) {
+    const tendered = cashUsd + bsTotal / bcv;
+    const rawChange = Math.max(0, tendered - total);
+    const change = rawChange <= 0.005 ? 0 : Math.round(rawChange * 1e6) / 1e6;
+    let remaining = change;
+    let netCashBs = cashBs;
+    let netCashUsd = cashUsd;
+    if (remaining > 0 && netCashBs > 0) {
+      const deductBs = Math.min(netCashBs, cents(remaining * bcv));
+      netCashBs = cents(netCashBs - deductBs);
+      remaining -= deductBs / bcv;
+      if (remaining <= 0.005) remaining = 0;
+    }
+    if (remaining > 0) {
+      const deductUsd = Math.min(netCashUsd, cents(remaining));
+      netCashUsd = cents(netCashUsd - deductUsd);
+      remaining = cents(remaining - deductUsd);
+    }
+    const expected = cents(Math.min(netCashUsd, goods) * rate);
+    const nextTotal = cents(goods + expected);
+    if (Math.abs(nextTotal - total) < 1e-9) return expected;
+    total = nextTotal;
+  }
+  return cents(Math.min(cashUsd, goods) * rate);
+}

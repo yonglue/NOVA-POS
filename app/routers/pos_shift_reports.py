@@ -60,7 +60,8 @@ def list_shifts(
         except ValueError:
             raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
         query = query.where(
-            CashRegisterSession.closed_at >= start_dt.strftime("%Y-%m-%d 00:00:00")
+            func.coalesce(CashRegisterSession.closed_at, CashRegisterSession.opened_at)
+            >= start_dt.strftime("%Y-%m-%d 00:00:00")
         )
     if end_date:
         try:
@@ -68,7 +69,7 @@ def list_shifts(
         except ValueError:
             raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
         query = query.where(
-            CashRegisterSession.closed_at
+            func.coalesce(CashRegisterSession.closed_at, CashRegisterSession.opened_at)
             < (end_dt + timedelta(days=1)).strftime("%Y-%m-%d 00:00:00")
         )
     if status:
@@ -169,7 +170,8 @@ def get_shift_summary(
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     shift = _authorized_shift_flow(shift_id, session, actor)
-    return _shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at))
+    end_ve = shifts.parse_ve(shift.closed_at) if shift.status == "CLOSED" else None
+    return _shift_payload(session, shift, end_ve=end_ve)
 
 
 @router.get("/api/pos/shifts/{shift_id}/audit")

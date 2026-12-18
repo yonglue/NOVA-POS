@@ -33,8 +33,8 @@
           </div>
           <div>
             <p class="text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Recalculado") }}</p>
-            <p class="font-mono text-sm font-bold" :class="Math.abs(audit.recomputed.net_cash_flow_usd - audit.booked.total_revenue_usd) > 0.01 ? 'text-danger' : 'text-primary'">
-              {{ formatMoney(audit.recomputed.net_cash_flow_usd) }}
+            <p class="font-mono text-sm font-bold" :class="Math.abs(audit.recomputed.total_sales_usd - audit.booked.total_revenue_usd) > 0.01 ? 'text-danger' : 'text-primary'">
+              {{ formatMoney(audit.recomputed.total_sales_usd) }}
             </p>
           </div>
         </div>

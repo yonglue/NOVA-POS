@@ -388,6 +388,8 @@ export const PHRASEBOOK = {
   "Costo incompleto: {n} líneas; margen s/ costo no calculado.": { zh: "成本不完整：{n} 行未录入，成本加成率不计算。", en: "Incomplete cost: {n} lines; markup not calculated." },
   "Costo incompleto: {n} línea(s) sin costo; el margen s/ costo no se calcula.": { zh: "成本不完整：{n} 行未录入成本，成本加成率不计算。", en: "Incomplete cost: {n} line(s) without cost; markup on cost is not calculated.", es: "Costo incompleto: {n} línea(s) sin costo; el margen sobre costo no se calcula." },
   "Este reporte contiene filas sin costo; el margen s/ costo no se calcula.": { zh: "该报表含未录入成本的行，成本加成率不计算。", en: "This report has rows without cost; markup on cost is not calculated.", es: "Este reporte contiene filas sin costo; el margen sobre costo no se calcula." },
+  "Costo no ingresado: la ganancia se muestra N/D hasta registrar el costo.": { zh: "成本未录入：利润暂显示 N/D，补录成本后会自动重算。", en: "Cost not entered: profit is shown as N/D until cost is recorded.", es: "Costo no ingresado: la ganancia se muestra N/D hasta registrar el costo." },
+  "Hay {n} línea(s) sin costo registrado; la ganancia se muestra N/D hasta registrar el costo.": { zh: "成本未录入：{n} 行没有成本，利润暂显示 N/D，补录成本后会自动重算。", en: "Cost not entered: {n} line(s) have no cost; profit is shown as N/D until cost is recorded.", es: "Hay {n} línea(s) sin costo registrado; la ganancia se muestra N/D hasta registrar el costo." },
   "Precio Especial": { zh: "特价", en: "Special Price", es: "Costo incompleto: {n} líneas; margen sobre costo no calculado." },
   "Usa precio de lista": { zh: "使用标价", en: "Uses list price", es: "Use precio de lista" },
   "Precio por debajo del costo": { zh: "价格低于成本", en: "Price below cost" },

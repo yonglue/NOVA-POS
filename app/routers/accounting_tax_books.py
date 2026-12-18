@@ -20,6 +20,7 @@ from app.services.accounting_contract import (
 from app.services.accounting_format import (
     date_text,
     datetime_text,
+    flags,
     money,
     percent,
 )
@@ -156,11 +157,7 @@ def _entry_payload(entry: TaxBookEntry, source_date: Optional[date]) -> dict:
         "additional_iva_pct": percent(entry.additional_iva_pct),
         "additional_iva_bs": money(entry.additional_iva_bs),
         "bcv_rate_audit": percent(entry.bcv_rate_audit),
-        "row_flags": (
-            [item for item in entry.row_flags.split(",") if item]
-            if entry.row_flags
-            else []
-        ),
+        "row_flags": flags(entry.row_flags),
     }
 
 

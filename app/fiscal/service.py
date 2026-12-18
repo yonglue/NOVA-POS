@@ -630,15 +630,87 @@ def _order_invoice_lines(order: Order, session: Session) -> tuple[list[FiscalDoc
                 source_line_id=item.id,
             )
         )
-        base_total += base_bs
-        tax_total += tax_bs
+        # La base imponible y las ventas exentas son columnas excluyentes del
+        # Libro de Ventas: no se puede sumar dos veces la misma línea exenta.
         if is_exempt:
             exempt_total += base_bs
+        else:
+            base_total += base_bs
+        tax_total += tax_bs
     return lines, {
         "base_total": base_total,
         "tax_total": tax_total,
         "exempt_total": exempt_total,
     }
+
+
+def _allocate_line_rounding(
+    lines: list[FiscalDocumentLine],
+    totals: dict[str, Decimal],
+    *,
+    total_bs: Decimal,
+    igtf_total_bs: Decimal,
+) -> Decimal:
+    """Absorbe el redondeo del documento en una línea (normalmente ±0.01).
+
+    Cada línea se cuantifica a Bs antes de sumar; el total del documento se
+    cuantifica aparte desde el total USD. Sin esta asignación, el Libro de
+    Ventas rechaza la línea con TOTAL_MISMATCH y no deja bloquear el período.
+    El residuo se absorbe en el IVA de las líneas gravadas (de mayor base
+    primero) y, si no alcanza, en la base; en un documento totalmente exento
+    va a la base exenta.
+    """
+    diff = (
+        total_bs
+        - (
+            totals["base_total"]
+            + totals["tax_total"]
+            + totals["exempt_total"]
+            + igtf_total_bs
+        )
+    ).quantize(Decimal("0.01"))
+    if diff == 0 or not lines:
+        return diff
+    taxable = sorted(
+        (
+            line
+            for line in lines
+            if not line.is_exempt and (line.base_bs or 0) > 0
+        ),
+        key=lambda item: item.base_bs or Decimal("0"),
+        reverse=True,
+    )
+    remaining = diff
+    for line in taxable:
+        if remaining == 0:
+            break
+        current = line.tax_bs or Decimal("0")
+        take = remaining if remaining > 0 else max(remaining, -current)
+        if take == 0:
+            continue
+        line.tax_bs = (current + take).quantize(Decimal("0.01"))
+        line.total_bs = ((line.total_bs or 0) + take).quantize(Decimal("0.01"))
+        totals["tax_total"] = (totals["tax_total"] + take).quantize(Decimal("0.01"))
+        remaining = (remaining - take).quantize(Decimal("0.01"))
+    if remaining != 0:
+        # Residuo extremo (muchas líneas diminutas): se absorbe en la base.
+        for line in sorted(
+            lines,
+            key=lambda item: item.base_bs or Decimal("0"),
+            reverse=True,
+        ):
+            if remaining == 0:
+                break
+            current = line.base_bs or Decimal("0")
+            if current <= 0:
+                continue
+            take = remaining if remaining > 0 else max(remaining, -current)
+            line.base_bs = (current + take).quantize(Decimal("0.01"))
+            line.total_bs = ((line.total_bs or 0) + take).quantize(Decimal("0.01"))
+            key = "exempt_total" if line.is_exempt else "base_total"
+            totals[key] = (totals[key] + take).quantize(Decimal("0.01"))
+            remaining = (remaining - take).quantize(Decimal("0.01"))
+    return diff
 
 
 # 美元收款必须落在 20–24：只有这些槽位机器才会算 IGTF（3%）。
@@ -994,7 +1066,6 @@ def issue_real_invoice(
     lines, totals = _order_invoice_lines(order, session)
     if not lines:
         raise FiscalDomainError("FISCAL_ORDER_EMPTY", "La orden no tiene líneas para facturar.", 409)
-    payload = build_hka_invoice_payload(session, order, lines, terminal)
     rate = Decimal(str(order.bcv_rate or 0))
     # 审计批次4 T1：部分退款后补开正单，单据头必须与发给机器的 payload 同口径
     #（退后净额），否则 doc.base+tax+igtf ≠ doc.total_bs，税务台账自相矛盾。
@@ -1007,6 +1078,10 @@ def issue_real_invoice(
         igtf_usd = igtf_usd * net_usd / gross_usd
     igtf_total_bs = _dec(igtf_usd * rate)
     discount_total_bs = _dec((order.discount_amount_usd or 0) * float(rate))
+    _allocate_line_rounding(
+        lines, totals, total_bs=total_bs, igtf_total_bs=igtf_total_bs
+    )
+    payload = build_hka_invoice_payload(session, order, lines, terminal)
 
     if existing:
         doc = existing
@@ -2124,6 +2199,12 @@ def issue_mock_invoice(
     if gross_total_usd > 0 and refunded_usd > 0:
         igtf_usd = igtf_usd * net_total_usd / gross_total_usd
     igtf_total_bs = _dec(igtf_usd * rate)
+    _allocate_line_rounding(
+        lines, totals, total_bs=total_bs, igtf_total_bs=igtf_total_bs
+    )
+    base_total = totals["base_total"]
+    tax_total = totals["tax_total"]
+    exempt_total = totals["exempt_total"]
     discount_total_bs = _dec((order.discount_amount_usd or 0) * float(rate))
     issued_at = _now_ve() if outcome == "success" else None
     invoice_no = control_no = None

@@ -14,7 +14,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission
@@ -77,9 +77,17 @@ def refund_pos_order(
     if replayed is not None:
         return replayed
 
-    order = session.get(Order, order_id)
+    # Toma el lock de la orden antes de leer el estado sensible (status, saldo,
+    # refunds previos). Si otra solicitud con el mismo request_id ya terminó
+    # mientras esperábamos, hay que devolver su resultado, no 400/409.
+    order = session.exec(
+        select(Order).where(Order.id == order_id).with_for_update()
+    ).first()
     if not order:
         raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
+    replayed = replay_or_conflict(session, idem_key, "pos_refund", idem_payload)
+    if replayed is not None:
+        return replayed
     order_no = order.order_no
 
     try:
@@ -101,8 +109,11 @@ def refund_pos_order(
         cash_refund = refund_method in {"Cash_USD", "Cash_BS"} or (
             refund_method is None and _refund_may_pay_cash(order)
         )
-        shift = shifts.get_open_shift(session, actor.username) if cash_refund else None
-        if shift is not None and (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+        # 不管现金还是非现金，退款记录都要挂发生时的班次。只给现金退款传
+        # shift_id 会让 Card_POS/Pago_Movil 退款从班次 summary 里彻底消失。
+        # 是否要求有开箱、是否拦“上一营业日的旧箱”只对现金退款生效。
+        shift = shifts.get_open_shift(session, actor.username)
+        if cash_refund and shift is not None and (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
             raise HTTPException(
                 status_code=409,
                 detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de devolver hoy.",

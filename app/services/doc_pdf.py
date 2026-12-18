@@ -1374,9 +1374,9 @@ PAYROLL_COLUMNS_VE = (
     ("Ded. Bs", 0.09, "right"),
     ("Anticipo", 0.11, "right"),
     ("Neto Bs", 0.11, "right"),
-    ("Neto USD", 0.09, "right"),
+    ("Neto USD", 0.10, "right"),
     ("Costo Bs", 0.13, "right"),
-    ("Pago", 0.12, "center"),
+    ("Pago", 0.11, "center"),
 )
 
 

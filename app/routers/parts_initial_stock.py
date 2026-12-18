@@ -50,9 +50,15 @@ def correct_part_initial_stock(
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
 ):
     """独立期初修正单：原始 INIT 流水不动，账本只记净差额。"""
+    # part_id 是路径参数，不在 payload 里；必须一起进入幂等指纹，否则在
+    # 另一个商品上复用同一 request_id（同数量同原因）会假回放上一个商品的结果。
+    idem_payload = {
+        "part_id": part_id,
+        **payload.model_dump(exclude={"request_id"}, mode="json"),
+    }
     idem_key = operation_key("initial_stock_correction", payload.request_id)
     replayed = replay_or_conflict(
-        session, idem_key, "initial_stock_correction", payload
+        session, idem_key, "initial_stock_correction", idem_payload
     )
     if replayed is not None:
         return replayed
@@ -70,7 +76,7 @@ def correct_part_initial_stock(
             actor=actor,
         )
         result, replayed = commit_idempotent(
-            session, idem_key, "initial_stock_correction", payload, result
+            session, idem_key, "initial_stock_correction", idem_payload, result
         )
         if replayed:
             return result

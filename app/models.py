@@ -677,7 +677,9 @@ class CashRegisterSession(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     opened_at: Optional[str] = Field(default=None)
-    closed_at: Optional[str] = Field(default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"))
+    # 不能用 default_factory：SQLAlchemy 在 INSERT 时把显式 None 当成未赋值，
+    # 会回填默认时间，导致 OPEN 班次一出生就带 closed_at（汇总窗口被截断）。
+    closed_at: Optional[str] = Field(default=None)
     status: str = Field(default="CLOSED", max_length=20)
     opened_by: str = Field(default="", max_length=100)
     closed_by: str = Field(default="", max_length=100)

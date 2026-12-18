@@ -38,7 +38,8 @@ def list_backups():
         return []
     files = []
     for f in os.listdir(BACKUP_DIR):
-        if not f.startswith("backup_") or not f.lower().endswith((".sql", ".zip", ".zip.enc")):
+        # 明文 .sql 备份不再作为候选（含 password_hash / 客户 PII）。
+        if not f.startswith("backup_") or not f.lower().endswith((".zip", ".zip.enc")):
             continue
         filepath = os.path.join(BACKUP_DIR, f)
         if not os.path.isfile(filepath):
@@ -48,7 +49,7 @@ def list_backups():
             "filename": f,
             "size_mb": round(stat.st_size / (1024 * 1024), 2),
             "created_at": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
-            "kind": "full" if f.lower().endswith((".zip", ".zip.enc")) else "database",
+            "kind": "full",
         })
     return sorted(files, key=lambda x: x["created_at"], reverse=True)
 
@@ -63,8 +64,14 @@ def backup_status():
 def download_backup(filename: str):
     if "/" in filename or "\\" in filename or ".." in filename:
         raise HTTPException(status_code=400, detail=t("BACKUP_INVALID_FILENAME"))
+    # 只允许下载加密/全量归档；明文 .sql（含 pre_restore 快照、遗留 dump）
+    # 即使仍在磁盘上也不通过下载接口暴露。
+    if not filename.lower().startswith("backup_") or not filename.lower().endswith(
+        (".zip", ".zip.enc")
+    ):
+        raise HTTPException(status_code=400, detail=t("BACKUP_INVALID_FILENAME"))
     filepath = os.path.join(BACKUP_DIR, filename)
-    if not os.path.exists(filepath):
+    if not os.path.isfile(filepath):
         raise HTTPException(status_code=404, detail=t("BACKUP_NOT_FOUND"))
     return FileResponse(filepath, media_type="application/octet-stream", filename=filename)
 

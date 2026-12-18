@@ -110,12 +110,11 @@ def _apply_order_channels(channels: dict[str, float], order, sign: int, fallback
     if "FIADO" in method or "CREDIT" in method or "ABONO" in method:
         return
 
-    if order.status == "REFUNDED":
-        paid_usd = float(order.total_usd or 0)
-    else:
-        paid_usd = float(getattr(order, "paid_at_sale_usd", 0) or 0)
-        if abs(paid_usd) < 0.005 and (order.payment_status or "").upper() == "PAID":
-            paid_usd = float(getattr(order, "paid_amount_usd", 0) or order.total_usd or 0)
+    # 不能因为 status == REFUNDED 就当整单已付款：赊销单退款只是冲欠款
+    # (returned_paid_usd=0)，从来没有钱进过渠道。这里只看真实收过的钱。
+    paid_usd = float(getattr(order, "paid_at_sale_usd", 0) or 0)
+    if abs(paid_usd) < 0.005 and (order.payment_status or "").upper() == "PAID":
+        paid_usd = float(getattr(order, "paid_amount_usd", 0) or order.total_usd or 0)
     if abs(paid_usd) < 0.005:
         return
     rate = float(order.bcv_rate or 0) or fallback_rate
@@ -274,7 +273,8 @@ def compute_period_summary(
     total_sales_usd = 0.0
     total_retail_sales_usd = 0.0
     total_wholesale_sales_usd = 0.0
-    total_wholesale_credit_usd = 0.0
+    # 批发信用销售：先按每单挂账额累计，再按本班退款里的 reversed_debt 冲回。
+    wholesale_credit_by_order: dict[int, float] = {}
     total_iva_usd = 0.0
     total_igtf_usd = 0.0
     ticket_count = 0
@@ -284,10 +284,11 @@ def compute_period_summary(
         is_wholesale = (order.sale_mode or "detal").strip().lower() == "mayor"
         if is_wholesale:
             total_wholesale_sales_usd += sale_total
-            paid_at_sale = float(getattr(order, "paid_at_sale_usd", 0) or 0)
-            credit = max(0.0, sale_total - paid_at_sale)
-            if credit > 0.005:
-                total_wholesale_credit_usd += credit
+            if order.status != "REFUNDED":
+                paid_at_sale = float(getattr(order, "paid_at_sale_usd", 0) or 0)
+                credit = max(0.0, sale_total - paid_at_sale)
+                if credit > 0.005:
+                    wholesale_credit_by_order[order.id] = credit
         else:
             total_retail_sales_usd += sale_total
         total_iva_usd += float(order.tax_amount_usd or 0)
@@ -316,6 +317,13 @@ def compute_period_summary(
             total_refund_usd += float(refund.refund_amount_usd or 0)
             order = session.get(Order, refund.order_id)
             if order is not None:
+                if (order.sale_mode or "detal").strip().lower() == "mayor":
+                    reversed_debt = float(getattr(refund, "reversed_debt_usd", 0) or 0)
+                    if reversed_debt > 0:
+                        wholesale_credit_by_order[order.id] = max(
+                            0.0,
+                            wholesale_credit_by_order.get(order.id, 0.0) - reversed_debt,
+                        )
                 _apply_refund_channels(
                     channels,
                     order,
@@ -337,6 +345,7 @@ def compute_period_summary(
 
     if refund_records:
         total_refund_base_usd = float(refund_breakdown(session, refund_records)["base"])
+    total_wholesale_credit_usd = round(sum(wholesale_credit_by_order.values()), 2)
     total_net_sales_usd = round(
         total_sales_usd - total_iva_usd - total_igtf_usd - total_refund_base_usd,
         2,
@@ -384,15 +393,10 @@ def compute_period_summary(
             Expense.voided_at.is_(None),
         )
         if shift_id is not None:
-            expense_stmt = expense_stmt.where(
-                or_(
-                    Expense.shift_id == shift_id,
-                    and_(
-                        Expense.shift_id.is_(None),
-                        Expense.created_at >= start_utc,
-                    ),
-                )
-            )
+            # 只认挂在本班次的支出。shift_id IS NULL 的公司账户支出
+            # （Gastos 默认 pay_from_shift=False）绝不能按时间窗落进每个班次，
+            # 否则同时在班的两个收银员会把同一笔开支各扣一次。
+            expense_stmt = expense_stmt.where(Expense.shift_id == shift_id)
         else:
             expense_stmt = expense_stmt.where(Expense.created_at >= start_utc)
     else:

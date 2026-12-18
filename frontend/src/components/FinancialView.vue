@@ -26,6 +26,10 @@
 
 
 
+    <div v-if="costIncomplete" data-testid="cost-incomplete-banner" class="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 px-4 py-2.5 text-[11px] leading-relaxed text-warning">
+      <span>{{ tExt.costNotEntered }}</span>
+    </div>
+
     <!-- 顶部核心指标卡片 -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 items-stretch">
       <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-accent">
@@ -87,11 +91,12 @@
       <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-success/40">
         <div class="flex items-start justify-between gap-2">
           <p class="erp-label">{{ tExt.netProfit }}</p>
-          <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" :class="analytics.net_profit_usd >= 0 ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'"><Wallet :size="18" /></span>
+          <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" :class="netProfitBg"><Wallet :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-net-profit" class="erp-kpi font-mono" :class="analytics.net_profit_usd >= 0 ? 'text-success' : 'text-danger'">{{ formatMoney(analytics.net_profit_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.net_profit_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
+          <div data-testid="total-net-profit" class="erp-kpi font-mono" :class="netProfitTone">{{ netProfitDisplay }}</div>
+          <p v-if="analytics.net_profit_usd != null" class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.net_profit_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
+          <p v-else class="text-[11px] text-muted mt-1">N/D</p>
         </div>
       </div>
     </div>
@@ -171,13 +176,18 @@
           <span class="font-mono font-bold text-muted">{{ formatMoney(row.cost_usd) }}</span>
         </template>
         <template #cell-profit="{ row }">
-          <span class="font-mono font-bold text-success">{{ formatMoney(row.profit_usd) }}</span>
-          <span class="ml-1.5 text-[11px] text-success/75 font-normal">
-            {{ formatBsAmount(row.profit_usd * bcvRate) }}
-          </span>
+          <template v-if="row.profit_usd == null">
+            <span class="font-mono font-bold text-muted">N/D</span>
+          </template>
+          <template v-else>
+            <span class="font-mono font-bold text-success">{{ formatMoney(row.profit_usd) }}</span>
+            <span class="ml-1.5 text-[11px] text-success/75 font-normal">
+              {{ formatBsAmount(row.profit_usd * bcvRate) }}
+            </span>
+          </template>
         </template>
         <template #cell-margin="{ row }">
-          <span class="font-mono font-bold text-primary">{{ row.margin.toFixed(1) }}%</span>
+          <span class="font-mono font-bold text-primary">{{ row.margin == null ? 'N/D' : row.margin.toFixed(1) + '%' }}</span>
         </template>
       </BaseTable>
       <!-- 分页器 -->
@@ -290,6 +300,7 @@ const tExt = computed(() => {
     debt: "Cuentas por Cobrar",
     debtNoPerm: "Se requiere permiso de clientes",
     netProfit: "Utilidad Neta",
+    costNotEntered: "Costo no ingresado: la ganancia se muestra N/D hasta registrar el costo.",
     paymentBreakdown: "Distribución de Pagos",
     chartTrendTitle: "Tendencia de Ingresos y Ganancias",
     dailyAuditTitle: "Resumen Diario de Ganancias",
@@ -393,6 +404,26 @@ const analyticsFallback = ref({
 // 财务页的权威数字来自后端 summary；请求失败时才退回本地聚合。
 const serverAnalytics = ref(null);
 const analytics = computed(() => serverAnalytics.value || analyticsFallback.value);
+const costIncomplete = computed(
+  () => analytics.value.cost_incomplete === true || Number(analytics.value.cost_missing_count || 0) > 0,
+);
+const netProfitDisplay = computed(() =>
+  analytics.value.net_profit_usd == null ? "N/D" : formatMoney(analytics.value.net_profit_usd),
+);
+const netProfitTone = computed(() =>
+  analytics.value.net_profit_usd == null
+    ? "text-muted"
+    : analytics.value.net_profit_usd >= 0
+      ? "text-success"
+      : "text-danger",
+);
+const netProfitBg = computed(() =>
+  analytics.value.net_profit_usd == null
+    ? "bg-surface-muted text-muted"
+    : analytics.value.net_profit_usd >= 0
+      ? "bg-success/10 text-success"
+      : "bg-danger/10 text-danger",
+);
 
 // 支付方式由后端按期间聚合，避免前端只认 5 种旧分类而漏掉 ZELLE / USDT / FIADO。
 const paymentBreakdown = ref([]);
@@ -434,8 +465,8 @@ const dailyAuditList = computed(() => {
     revenue_usd: Number(day.revenue_net || 0),
     collected_usd: Number(day.collected || 0),
     cost_usd: Number(day.cost || 0),
-    profit_usd: Number(day.gross_profit || 0),
-    margin: Number(day.margin || 0),
+    profit_usd: day.gross_profit == null ? null : Number(day.gross_profit),
+    margin: day.margin == null ? null : Number(day.margin),
   }));
 
   const totalRev = list.reduce((sum, row) => sum + row.revenue_usd, 0);
@@ -468,13 +499,18 @@ const dailyAuditList = computed(() => {
     }
   });
 
+  const profitIncomplete = list.some((row) => row.profit_usd == null);
   analyticsFallback.value = {
     total_revenue_usd: totalRev,
     total_cost_usd: totalCost,
     total_expenses_usd: totalExpenses,
     total_payroll_cost_usd: totalPayroll,
     total_debt_usd: fixedDebt.value,
-    net_profit_usd: totalRev - totalCost - totalExpenses - totalPayroll,
+    net_profit_usd: profitIncomplete
+      ? null
+      : totalRev - totalCost - totalExpenses - totalPayroll,
+    cost_incomplete: profitIncomplete,
+    cost_missing_count: 0,
   };
 
   return list;
@@ -560,7 +596,9 @@ const fetchFinancialData = async () => {
         total_expenses_usd: Number(s.operating_expenses ?? s.expenses ?? 0),
         total_payroll_cost_usd: Number(s.payroll || 0),
         total_debt_usd: Number(s.ar ?? fixedDebt.value ?? 0),
-        net_profit_usd: Number(s.net_profit || 0),
+        net_profit_usd: s.net_profit == null ? null : Number(s.net_profit),
+        cost_incomplete: Boolean(s.cost_incomplete),
+        cost_missing_count: Number(s.cost_missing_count || 0),
       };
     } else {
       serverAnalytics.value = null;
@@ -616,7 +654,9 @@ const renderTrendChart = () => {
 
   const sortedDates = Object.keys(dateMap).sort().slice(-15);
   const revData = sortedDates.map((d) => dateMap[d].rev);
-  const profitData = sortedDates.map((d) => dateMap[d].profit);
+  const profitData = costIncomplete.value
+    ? sortedDates.map(() => null)
+    : sortedDates.map((d) => dateMap[d].profit);
   const colors = getChartColors();
 
   const option = {

@@ -574,6 +574,8 @@ def list_client_debt_drift(
         )
         .join(Order, Order.id == OrderRefundRecord.order_id)
         .where(Order.client_id.is_not(None))
+        # 与 order_rows 同口径：已整单退款的订单不再计退款，否则会虚报差额。
+        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
         .group_by(Order.client_id)
     ).all()
 
@@ -932,6 +934,10 @@ def client_repayment(
 
     except IntegrityError:
         session.rollback()
+        # Concurrent same-request_id retry: first commit may now be visible.
+        replayed = replay_or_conflict(session, idem_key, "client_repayment", payload)
+        if replayed is not None:
+            return replayed
         if header_req_id:
             cached = _idempotent_repayment_response(session, header_req_id)
             if cached is not None:
@@ -939,6 +945,12 @@ def client_repayment(
         raise HTTPException(status_code=409, detail=t("CLIENT_REPAY_FAILED"))
     except HTTPException:
         session.rollback()
+        # Waiting on the order row locks can leave the second request seeing the
+        # debt already paid (400 debt exceeded / 409). If it was the same
+        # request_id, return the first response instead of an idempotency error.
+        replayed = replay_or_conflict(session, idem_key, "client_repayment", payload)
+        if replayed is not None:
+            return replayed
         raise
     except Exception as e:
         session.rollback()
@@ -1118,14 +1130,17 @@ def get_client_statement(
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
         
     orders = session.exec(
-        select(Order).where((Order.client_id == client_id) | (Order.client_name == client.name))
+        select(Order).where(
+            (Order.client_id == client_id)
+            | ((Order.client_id.is_(None)) & (Order.client_name == client.name))
+        )
     ).all()
-    from sqlalchemy import or_
     payments = session.exec(
         select(ClientPaymentRecord).where(
-            or_(
-                ClientPaymentRecord.client_id == client_id,
-                ClientPaymentRecord.client_name == client.name
+            (ClientPaymentRecord.client_id == client_id)
+            | (
+                (ClientPaymentRecord.client_id.is_(None))
+                & (ClientPaymentRecord.client_name == client.name)
             )
         )
     ).all()
@@ -1318,7 +1333,15 @@ def get_client_statement_image(
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
         
     orders = session.exec(select(Order).where(Order.client_id == client.id)).all()
-    payments = session.exec(select(ClientPaymentRecord).where(ClientPaymentRecord.client_name == client.name)).all()
+    payments = session.exec(
+        select(ClientPaymentRecord).where(
+            (ClientPaymentRecord.client_id == client.id)
+            | (
+                (ClientPaymentRecord.client_id.is_(None))
+                & (ClientPaymentRecord.client_name == client.name)
+            )
+        )
+    ).all()
     
     # 1. 生成 PDF 流
     pdf_bytes = generate_client_statement(client, orders, payments, lang="es", db_session=session)

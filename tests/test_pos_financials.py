@@ -3,8 +3,8 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 from app.models import Product, Client, Order
 
-def test_pos_credit_limit_exceeded(client: TestClient, session: Session):
-    """测试信用额度拦截：尝试挂账超过信用额度，必须返回 400 且欠款不增加"""
+def test_pos_credit_limit_temporarily_not_enforced(client: TestClient, session: Session):
+    """业务决定（暂时取消）：超信用额度仍可挂账，欠款/库存如实记录。"""
     # 1. 准备数据：一个只有 5 库存、售价 $10 的商品（税费设为0，方便断言）
     part = Product(oem="TEST-POS-001", name="POS测试件", brand="GENERAL", stock=5, price=10.0, cost_price=5.0, tax_rate=0.0)
     session.add(part)
@@ -28,28 +28,21 @@ def test_pos_credit_limit_exceeded(client: TestClient, session: Session):
     
     res = client.post("/api/pos/orders", json=payload)
     
-    # 4. 断言：必须拦截成功（返回 400），且提示里包含三个金额
-    # 语言无关：i18n 后默认 es，测试不应依赖文案措辞
-    assert res.status_code == 400
-    detail = res.json()["detail"]
-    assert "$90.00" in detail, f"缺当前欠款: {detail}"
-    assert "$20.00" in detail, f"缺本次金额: {detail}"
-    assert "$100.00" in detail, f"缺信用上限: {detail}"
-    
-    # 5. 断言：数据库里的客户欠款依然停留在 90，没被脏写
+    # 4. 断言：业务已暂时取消额度拦截；订单成功，欠款和库存必须如实落账
+    assert res.status_code == 200, res.text
+    assert res.json()["client_debt_after"] == 110.0
+
     session.expire_all()
     updated_client = session.get(Client, client_obj.id)
-    assert updated_client.debt == 90.0
-    
-    # 6. 断言：商品库存没被扣减
-    updated_part = session.exec(select(Product).where(Product.oem == "TEST-POS-001")).first()
-    assert updated_part.stock == 5
-    print(f"\n✅ 信用额度拦截测试通过：欠款保持 ${updated_client.debt}，库存保持 {updated_part.stock}")
+    assert updated_client.debt == 110.0
 
-def test_pos_credit_limit_exact_float_boundary(
+    updated_part = session.exec(select(Product).where(Product.oem == "TEST-POS-001")).first()
+    assert updated_part.stock == 3
+
+def test_pos_credit_limit_temporarily_not_enforced_past_boundary(
     client: TestClient, session: Session
 ):
-    """0.1 + 0.2 <= 0.3 必须被当作额度内，不能被 float 误判成超限。"""
+    """额度暂时取消后，原本的 0.1+0.2 边界再超 0.01 也继续可挂账。"""
     part = Product(
         oem="TEST-POS-BOUND",
         name="额度边界件",
@@ -92,7 +85,7 @@ def test_pos_credit_limit_exact_float_boundary(
     updated = session.get(Client, client_obj.id)
     assert abs(updated.debt - 0.3) < 0.001, f"debt={updated.debt}"
 
-    # 再挂 0.01 必须拒绝，且欠款保持 0.30
+    # 再挂 0.01：额度拦截暂时取消，应成功且欠款变为 0.31。
     part2 = Product(
         oem="TEST-POS-BOUND-2",
         name="额度边界件2",
@@ -114,9 +107,9 @@ def test_pos_credit_limit_exact_float_boundary(
         }
     ]
     res2 = client.post("/api/pos/orders", json=payload)
-    assert res2.status_code == 400, res2.text
+    assert res2.status_code == 200, res2.text
     session.expire_all()
-    assert abs(session.get(Client, client_obj.id).debt - 0.3) < 0.001
+    assert abs(session.get(Client, client_obj.id).debt - 0.31) < 0.001
 
 
 def test_pos_normal_checkout(client: TestClient, session: Session):
@@ -287,10 +280,10 @@ def test_pos_request_id_replays_same_cart_and_rejects_changed_cart(
     assert session.get(Product, part.id).stock == 9
 
 
-def test_pos_mayor_partial_payment_counts_against_credit_limit(
+def test_pos_mayor_partial_payment_with_credit_limit_temporarily_disabled(
     client: TestClient, session: Session
 ):
-    """Mayor 当场收款后只把余额挂账：收款部分必须抵扣本次欠款并突破额度拦截。"""
+    """额度暂时取消：当场部分收款仍按实收拆分，余额挂账如实累计。"""
     part = Product(
         oem="TEST-POS-PARTIAL",
         name="部分收款件",
@@ -331,8 +324,9 @@ def test_pos_mayor_partial_payment_counts_against_credit_limit(
     full_credit = dict(payload)
     full_credit["payment_splits"] = {"cashUsd": 0, "cashBs": 0, "pagoMovil": 0, "cardPos": 0}
     full_credit["request_id"] = "partial-credit-only"
-    blocked = client.post("/api/pos/orders", json=full_credit)
-    assert blocked.status_code == 400, blocked.text
+    full_credit_res = client.post("/api/pos/orders", json=full_credit)
+    assert full_credit_res.status_code == 200, full_credit_res.text
+    assert full_credit_res.json()["payment_status"] == "UNPAID"
 
     payload["request_id"] = "partial-with-cash"
     res = client.post("/api/pos/orders", json=payload)
@@ -342,7 +336,7 @@ def test_pos_mayor_partial_payment_counts_against_credit_limit(
     assert data["payment_status"] == "PARTIAL"
 
     session.expire_all()
-    assert session.get(Client, client_obj.id).debt == 10.0
+    assert session.get(Client, client_obj.id).debt == 30.0
 
 
 @pytest.fixture(autouse=True)

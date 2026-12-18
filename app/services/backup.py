@@ -2,6 +2,7 @@ import os
 import asyncio
 import subprocess
 import shutil
+import tempfile
 import threading
 import zipfile
 from datetime import datetime, timedelta
@@ -37,11 +38,40 @@ def _set_state(**kwargs):
         _STATE.update(kwargs)
 
 
+def _remove_quietly(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def _purge_plaintext_sql_backups() -> int:
+    """删除遗留的明文 `backup_*.sql`（含异常退出留下的 pg_dump 原件）。
+
+    加密备份落地后合法备份只有 .zip / .zip.enc；明文 SQL 含 password_hash
+    与客户 PII，不能再被列表/下载，也不应留在 backup 目录里。
+    """
+    removed = 0
+    try:
+        names = os.listdir(BACKUP_DIR)
+    except OSError:
+        return 0
+    for name in names:
+        if name.startswith("backup_") and name.lower().endswith(".sql"):
+            path = os.path.join(BACKUP_DIR, name)
+            try:
+                os.remove(path)
+                removed += 1
+            except OSError:
+                pass
+    return removed
+
+
 def _cleanup_old_backups(keep: int = 30):
     """只清理 backup_*，保留最近 N 个；pre_restore 快照单独保留最近 10 个。"""
     backups = [
         os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR)
-        if f.startswith("backup_") and f.lower().endswith((".sql", ".zip", ".zip.enc"))
+        if f.startswith("backup_") and f.lower().endswith((".zip", ".zip.enc"))
     ]
     backups.sort(key=os.path.getmtime, reverse=True)
     for old_file in backups[keep:]:
@@ -61,11 +91,16 @@ def _cleanup_old_backups(keep: int = 30):
         except OSError:
             pass
 
+    # 明文 PostgreSQL SQL 一律不保留：历史遗留或异常路径遗留都要清除。
+    _purge_plaintext_sql_backups()
+
 
 def cleanup_legacy_backup_files():
     """把旧版 .dump / .db 备份移到 backups/_legacy，不直接删除用户文件。"""
     legacy_dir = os.path.join(BACKUP_DIR, "_legacy")
     moved = 0
+    # 明文全库 dump 不属于“用户文件”，启动时主动清掉，避免继续可下载。
+    _purge_plaintext_sql_backups()
     for name in os.listdir(BACKUP_DIR):
         if not name.lower().endswith((".dump", ".db")):
             continue
@@ -136,10 +171,22 @@ def _perform_backup_locked():
         print(f"❌ 不支持的数据库类型: {db_url}")
         return False
 
-    sql_name = f"backup_{timestamp}.sql"
-    sql_path = os.path.join(BACKUP_DIR, sql_name)
+    # 先清掉历史/上一次异常留下的明文全库 dump，避免即使本次失败也继续留盘。
+    _purge_plaintext_sql_backups()
+
     zip_name = f"backup_{timestamp}.zip"
     zip_path = os.path.join(BACKUP_DIR, zip_name)
+    enc_path = f"{zip_path}.enc"
+    # pg_dump 的 SQL 含全库（password_hash、客户 PII），必须只以 0600 的
+    # 临时文件存在、并且无论成功或异常都在 finally 清掉。
+    sql_fd, sql_path = tempfile.mkstemp(
+        prefix=f"backup_{timestamp}_", suffix=".sql", dir=BACKUP_DIR
+    )
+    os.close(sql_fd)
+    try:
+        os.chmod(sql_path, 0o600)
+    except OSError:
+        pass
 
     env = os.environ.copy()
     if engine.url.password:
@@ -165,7 +212,6 @@ def _perform_backup_locked():
             raise RuntimeError("备份压缩包校验失败")
 
         encrypted = False
-        enc_path = f"{zip_path}.enc"
         try:
             encrypt_file(zip_path, enc_path)
             os.remove(zip_path)
@@ -195,7 +241,7 @@ def _perform_backup_locked():
             os.chmod(local_file, 0o600)
         except OSError:
             pass
-        os.remove(sql_path)  # SQL 已进入 zip，不再单独保留
+        _remove_quietly(sql_path)  # SQL 已进入 zip，不再单独保留
         _cleanup_old_backups()
         _set_state(
             running=False, last_run=datetime.now().isoformat(timespec="seconds"),
@@ -205,38 +251,34 @@ def _perform_backup_locked():
         print(f"✅ PostgreSQL 备份成功: {zip_name} (encrypted={encrypted})")
         return True
     except FileNotFoundError:
-        try:
-            if os.path.exists(zip_path):
-                os.remove(zip_path)
-        except OSError:
-            pass
+        _remove_quietly(zip_path)
+        _remove_quietly(enc_path)
+        _remove_quietly(sql_path)
         msg = "pg_dump no encontrado. Verifique PostgreSQL y PATH."
         _set_state(running=False, last_run=datetime.now().isoformat(timespec="seconds"),
                    last_success=False, last_error=msg)
         print(f"❌ Respaldo PG fallido: {msg}")
         return False
     except subprocess.CalledProcessError as e:
-        try:
-            if os.path.exists(zip_path):
-                os.remove(zip_path)
-        except OSError:
-            pass
+        _remove_quietly(zip_path)
+        _remove_quietly(enc_path)
+        _remove_quietly(sql_path)
         err = (e.stderr or b"").decode("utf-8", errors="ignore")[:400] if e.stderr else str(e)
         _set_state(running=False, last_run=datetime.now().isoformat(timespec="seconds"),
                    last_success=False, last_error=err)
         print(f"❌ PG 备份失败: {err}")
         return False
     except Exception as e:
-        try:
-            if os.path.exists(zip_path):
-                os.remove(zip_path)
-        except OSError:
-            pass
+        _remove_quietly(zip_path)
+        _remove_quietly(enc_path)
+        _remove_quietly(sql_path)
         _set_state(running=False, last_run=datetime.now().isoformat(timespec="seconds"),
                    last_success=False, last_error=str(e)[:400])
         print(f"❌ 备份失败: {e}")
         return False
     finally:
+        # 兜底：任何路径（含异常/返回）都不留下明文 SQL。
+        _remove_quietly(sql_path)
         _set_state(running=False)
 
 
