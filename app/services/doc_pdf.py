@@ -400,8 +400,8 @@ def _parties(left_title, left_lines, right_title, right_lines, st):
 def _items_table(columns, rows, st, compact: bool = False):
     """columns: [(label, width_ratio, align)]；表头跨页重复。
 
-    compact 用于订单/批发单的 26 行/页版式：轻微收紧行距与上下内边距，
-    确保 26 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
+    compact 用于订单/批发单的 25 行/页版式：轻微收紧行距与上下内边距，
+    确保 25 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
     """
     def cell_style(key: str):
         style = st[key]
@@ -857,12 +857,17 @@ def build_order_pdf(
         payments.append((tr("Vuelto", "找零", "Change"), money(order.change_usd)))
 
     columns = (
-        (tr("Código", "代码", "Code"), 0.12, "left"),
-        (tr("Descripción", "描述", "Description"), 0.40, "left"),
+        (tr("N°", "序号", "No."), 0.06, "center"),
+        (tr("Código", "代码", "Code"), 0.11, "left"),
+        (tr("Descripción", "描述", "Description"), 0.37, "left"),
         (tr("P. Unit.", "单价", "Unit Price"), 0.14, "right"),
-        (tr("Cant.", "数量", "Qty"), 0.19, "center"),
+        (tr("Cant.", "数量", "Qty"), 0.17, "center"),
         (tr("Total", "金额", "Total"), 0.15, "right"),
     )
+    numbered_rows = [
+        [str(index)] + list(row)
+        for index, row in enumerate(_item_rows(items, lang=lang), start=1)
+    ]
     created = getattr(order, "created_at", None)
     created_text = created.strftime("%Y/%m/%d %H:%M") if hasattr(created, "strftime") else ve_now()
 
@@ -879,7 +884,7 @@ def build_order_pdf(
         right_title=tr("CLIENTE", "客户", "CUSTOMER"),
         right_lines=client_lines,
         columns=columns,
-        rows=_item_rows(items, lang=lang),
+        rows=numbered_rows,
         totals=totals,
         currency_totals=(
             (tr("", "总计 USD：", "TOTAL USD:"), f"{total_usd:,.2f}"),
@@ -892,7 +897,7 @@ def build_order_pdf(
         pin_totals_every_page=True,
         pinned_payments=payments or None,
         payments_title=tr("PAGOS", "付款明细", "PAYMENTS"),
-        rows_per_page=26,
+        rows_per_page=25,
         title_color="#c00000",
         compact_rows=True,
         page_border=True,
