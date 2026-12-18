@@ -86,7 +86,11 @@ def _bucket_supplier(due_date: Optional[datetime], as_of: date) -> tuple[str, in
 def _allocated_by_order(session: Session, as_of: date) -> Dict[int, float]:
     rows = session.exec(
         select(ClientPaymentAllocation.order_id, func.sum(ClientPaymentAllocation.amount_usd))
-        .where(ClientPaymentAllocation.effective_date <= as_of)
+        .join(ClientPaymentRecord, ClientPaymentRecord.id == ClientPaymentAllocation.payment_id)
+        .where(
+            ClientPaymentAllocation.effective_date <= as_of,
+            ClientPaymentRecord.voided_at.is_(None),
+        )
         .group_by(ClientPaymentAllocation.order_id)
     ).all()
     return {int(order_id): float(amount or 0.0) for order_id, amount in rows}
@@ -328,7 +332,9 @@ def get_aging_summary(session: Session, as_of: date, side: str) -> dict:
 
 def _client_payment_rows(session: Session) -> list[ClientPaymentRecord]:
     return session.exec(
-        select(ClientPaymentRecord).order_by(ClientPaymentRecord.timestamp.asc(), ClientPaymentRecord.id.asc())
+        select(ClientPaymentRecord)
+        .where(ClientPaymentRecord.voided_at.is_(None))
+        .order_by(ClientPaymentRecord.timestamp.asc(), ClientPaymentRecord.id.asc())
     ).all()
 
 
@@ -348,7 +354,11 @@ def backfill_allocations(session: Session) -> dict:
 
     # 全量库的启动保护：如果所有历史付款都已经有核销明细，就没有任何东西
     # 需要重建。此时直接返回，避免 6 万客户 × 4 万付款的 O(N²) 启动卡死。
-    client_payment_ids = set(session.exec(select(ClientPaymentRecord.id)).all())
+    client_payment_ids = set(
+        session.exec(
+            select(ClientPaymentRecord.id).where(ClientPaymentRecord.voided_at.is_(None))
+        ).all()
+    )
     client_allocated_ids = set(
         session.exec(select(ClientPaymentAllocation.payment_id)).all()
     )

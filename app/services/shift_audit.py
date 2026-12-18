@@ -198,8 +198,9 @@ def build_shift_audit(session: Session, shift: CashRegisterSession) -> dict:
 
     payments = session.exec(
         select(ClientPaymentRecord).where(
+            ClientPaymentRecord.voided_at.is_(None),
             (ClientPaymentRecord.shift_id == shift.id)
-            | (ClientPaymentRecord.timestamp.between(lower_utc, upper_utc))
+            | (ClientPaymentRecord.timestamp.between(lower_utc, upper_utc)),
         )
     ).all()
     payment_b = _bucket(payments, shift.id, lambda r: r.timestamp, start, end, _UTC)

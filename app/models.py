@@ -310,6 +310,11 @@ class ClientPaymentRecord(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         index=True,
     )
+    # 作废/红冲：保留原记录不物理删除，汇总与余额统一按 voided_at IS NULL 过滤。
+    # 作废时同一事务内恢复客户欠款并冲回订单核销；已关班的历史快照不篡改。
+    voided_at: Optional[NaiveDatetime] = Field(default=None, index=True)
+    voided_by: Optional[str] = Field(default=None, max_length=50)
+    void_reason: Optional[str] = Field(default=None, max_length=255)
 
 
 class ClientPaymentAllocation(SQLModel, table=True):

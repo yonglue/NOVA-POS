@@ -283,6 +283,7 @@ const actionOptions = [
   "UPDATE_QUOTATION",
   "DELETE_QUOTATION",
   "CLIENT_REPAYMENT",
+  "VOID_CLIENT_PAYMENT",
   "DEBT_COLLECTION",
   "POS_ORDER",
   "POS_REFUND",
@@ -729,6 +730,11 @@ const getActionLabel = (code) => {
       zh: "作废开支",
       es: "Anular gasto",
       en: "Void expense",
+    },
+    VOID_CLIENT_PAYMENT: {
+      zh: "作废客户回款",
+      es: "Anular cobro de cliente",
+      en: "Void client payment",
     },
     UPDATE_SUPPLIER: {
       zh: "修改供应商",

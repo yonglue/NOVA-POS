@@ -80,6 +80,7 @@
             <template v-for="row in movements" :key="row.id">
               <tr
                 class="cursor-pointer transition-colors hover:bg-surface-raised/70"
+                :class="row.voided ? 'opacity-70' : ''"
                 :data-testid="`movement-${row.id}`"
                 @click="toggle(row)"
               >
@@ -90,10 +91,16 @@
                   {{ row.client_name || '—' }}
                 </td>
                 <td class="px-3 py-2">
-                  <span
-                    class="inline-flex whitespace-nowrap rounded-sm px-2 py-0.5 text-[11px] font-bold"
-                    :class="typeClass(row.type)"
-                  >{{ typeLabel(row.type) }}</span>
+                  <div class="flex flex-wrap items-center gap-1">
+                    <span
+                      class="inline-flex whitespace-nowrap rounded-sm px-2 py-0.5 text-[11px] font-bold"
+                      :class="typeClass(row.type)"
+                    >{{ typeLabel(row.type) }}</span>
+                    <span
+                      v-if="row.voided"
+                      class="inline-flex whitespace-nowrap rounded-sm bg-danger/15 px-2 py-0.5 text-[11px] font-bold text-danger"
+                    >{{ $tv('Anulado') }}</span>
+                  </div>
                 </td>
                 <td class="whitespace-nowrap px-3 py-2 font-mono text-xs text-secondary">
                   {{ row.reference || '—' }}
@@ -103,9 +110,9 @@
                 </td>
                 <td
                   class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold"
-                  :class="row.balance_change_usd > 0 ? 'text-danger' : 'text-success'"
+                  :class="row.voided ? 'text-muted line-through' : rowAmount(row) > 0 ? 'text-danger' : 'text-success'"
                 >
-                  {{ fmtSigned(row.balance_change_usd) }}
+                  {{ fmtSigned(rowAmount(row)) }}
                 </td>
                 <td class="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-muted">
                   {{ row.bcv_rate ? fmtRate(row.bcv_rate) : '—' }}
@@ -129,6 +136,19 @@
                       <span class="font-mono font-bold text-danger">{{ fmt(row.unpaid_usd) }}</span>
                     </div>
                     <div v-if="row.type === 'CLIENT_REPAYMENT'">
+                      <div
+                        v-if="row.voided"
+                        class="mb-2 rounded-lg border border-danger/25 bg-danger/5 px-3 py-2 text-danger"
+                      >
+                        <p class="font-bold">
+                          {{ $tv('Cobro anulado') }}
+                          <span v-if="row.voided_by" class="font-normal"> · {{ row.voided_by }}</span>
+                          <span v-if="row.voided_at" class="font-normal"> · {{ formatDateTime(row.voided_at) }}</span>
+                        </p>
+                        <p v-if="row.void_reason" class="mt-0.5">
+                          {{ $tv('Motivo de anulación') }}: {{ row.void_reason }}
+                        </p>
+                      </div>
                       <p class="mb-1.5 font-semibold text-secondary">{{ $tv('Aplicado a facturas') }}</p>
                       <ul v-if="row.allocations?.length" class="space-y-1">
                         <li
@@ -162,13 +182,20 @@
                       <span class="font-mono">{{ fmt(row.reversed_debt_usd) }}</span>
                     </div>
                     <div v-if="row.notes" class="text-muted">Notas: {{ row.notes }}</div>
-                    <div class="flex gap-2 pt-1">
+                    <div class="flex flex-wrap gap-2 pt-1">
                       <AppButton
                         v-if="row.client_id"
                         variant="ghost"
                         size="sm"
                         @click.stop="openClient(row)"
                       >{{ $tv('Ver cliente') }}</AppButton>
+                      <AppButton
+                        v-if="isAdmin && row.type === 'CLIENT_REPAYMENT' && row.payment_id && !row.voided"
+                        variant="danger-soft"
+                        size="sm"
+                        :data-testid="`void-payment-${row.payment_id}`"
+                        @click.stop="openVoidModal(row)"
+                      >{{ $tv('Anular cobro') }}</AppButton>
                     </div>
                   </div>
                 </td>
@@ -191,22 +218,75 @@
         {{ total }} {{ total === 1 ? $tv('movimiento') : $tv('movimientos') }}
       </div>
     </div>
+
+    <BaseModal
+      :visible="voidModalVisible"
+      :title="$tv('Anular cobro')"
+      size="standard"
+      @update:visible="voidModalVisible = $event"
+      @close="closeVoidModal"
+    >
+      <div class="space-y-4 p-6">
+        <p class="text-xs leading-relaxed text-secondary">
+          {{ $tv("El cobro no se borra: queda registrado como anulado. Se restaurará la deuda del cliente, se revertirán las facturas aplicadas y se recalcularán la caja y los reportes.") }}
+        </p>
+        <div v-if="voidTarget" class="rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs">
+          <p class="font-semibold text-primary">{{ voidTarget.client_name || '—' }} · {{ voidTarget.reference || '—' }}</p>
+          <p class="mt-1 font-mono text-secondary">{{ fmt(voidTarget.amount_usd) }}</p>
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv('Motivo de anulación') }} *</label>
+          <BaseInput
+            v-model="voidReason"
+            data-testid="payment-void-reason"
+            :placeholder="$tv('Ej.: cobro duplicado')"
+            maxlength="255"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" :disabled="isVoiding" @click="closeVoidModal">
+            {{ $tv('Cancelar') }}
+          </AppButton>
+          <AppButton
+            variant="danger"
+            size="md"
+            data-testid="payment-void-confirm"
+            :disabled="voidReason.trim().length < 3 || isVoiding"
+            :loading="isVoiding"
+            @click="executeVoid"
+          >
+            {{ isVoiding ? $tv('Anulando…') : $tv('Anular') }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
 import { FileSpreadsheet } from "lucide-vue-next";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { formatNumber, formatPlainNumber, formatMoney, formatBsAmount } from "../utils/money";
 import { localize, useI18n } from "../composables/useI18n";
+import { useAuth } from "../composables/useAuth";
+import { useNotifications } from "../composables/useNotifications";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 
 const emit = defineEmits(["open-client"]);
 const { currentLang } = useI18n();
+const { currentUserObj } = useAuth();
+const { showToast } = useNotifications();
+const isAdmin = computed(() =>
+  ["admin", "super_admin"].includes(String(currentUserObj.value?.role || "").toLowerCase())
+);
 
 const query = ref("");
 const dateFrom = ref("");
@@ -230,6 +310,21 @@ const fmtSigned = (value) => {
   const num = Number(value || 0);
   const sign = num > 0 ? "+" : num < 0 ? "−" : "";
   return `${sign}${formatMoney(Math.abs(num))}`;
+};
+// 作废回款保留原金额展示（划线），但不再影响余额。
+const rowAmount = (row) => {
+  if (row.type === "CLIENT_REPAYMENT" && row.voided) {
+    return -(Number(row.amount_usd || 0) - Number(row.change_usd || 0));
+  }
+  return Number(row.balance_change_usd || 0);
+};
+const formatDateTime = (iso) => {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("es-VE", {
+    timeZone: "America/Caracas",
+    dateStyle: "short",
+    timeStyle: "short",
+  });
 };
 const fmtRate = (value) => formatNumber(value, 4);
 const fmtOriginal = (row) => {
@@ -335,6 +430,58 @@ const load = async () => {
   }
 };
 
+const voidModalVisible = ref(false);
+const voidTarget = ref(null);
+const voidReason = ref("");
+const isVoiding = ref(false);
+
+const openVoidModal = (row) => {
+  voidTarget.value = row;
+  voidReason.value = "";
+  voidModalVisible.value = true;
+};
+
+const closeVoidModal = () => {
+  if (isVoiding.value) return;
+  voidModalVisible.value = false;
+  voidTarget.value = null;
+  voidReason.value = "";
+};
+
+const executeVoid = async () => {
+  const target = voidTarget.value;
+  const reason = voidReason.value.trim();
+  if (!target?.payment_id || reason.length < 3 || isVoiding.value) return;
+  isVoiding.value = true;
+  try {
+    const res = await apiFetch(`/api/clients/payments/${target.payment_id}/void`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const payload = await res.json();
+    showToast(
+      payload.shift_open
+        ? localize("Cobro anulado; la caja del turno se actualizó")
+        : localize("Cobro anulado; el cierre histórico no se modifica"),
+      "success",
+    );
+    voidModalVisible.value = false;
+    voidTarget.value = null;
+    voidReason.value = "";
+    await load();
+  } catch (error) {
+    console.error("[void-payment]", error);
+    showToast(localize("No se pudo anular el cobro."), "error");
+  } finally {
+    isVoiding.value = false;
+  }
+};
+
 const toggle = (row) => {
   expandedId.value = expandedId.value === row.id ? "" : row.id;
 };
@@ -343,14 +490,15 @@ const openClient = (row) => emit("open-client", { id: row.client_id, name: row.c
 
 const exportCsv = () => {
   const header = [
-    "Fecha", "Cliente", "Tipo", "Documento", "Monto USD", "Tasa", "Método", "Operador", "Notas",
+    "Fecha", "Cliente", "Tipo", "Estado", "Documento", "Monto USD", "Tasa", "Método", "Operador", "Notas",
   ];
   const rows = movements.value.map((row) => [
     row.date,
     row.client_name || "",
     typeLabel(row.type),
+    row.voided ? "Anulado" : "Activo",
     row.reference || "",
-    formatPlainNumber(row.balance_change_usd || 0),
+    formatPlainNumber(rowAmount(row)),
     row.bcv_rate ? formatPlainNumber(row.bcv_rate, 4) : "",
     row.method || "",
     row.operator || "",

@@ -355,16 +355,38 @@
             </div>
             <div class="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-surface px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
               <MobileEmpty v-if="clientPayments.length === 0" :text="labels.noPayments" />
-              <div v-else v-for="pay in clientPayments" :key="pay.id" class="flex items-center justify-between gap-3 rounded-xl border border-success/30 bg-success/10 p-4">
+              <div
+                v-else
+                v-for="pay in clientPayments"
+                :key="pay.id"
+                class="flex items-center justify-between gap-3 rounded-xl border p-4"
+                :class="pay.voided_at ? 'border-danger/25 bg-danger/5 opacity-80' : 'border-success/30 bg-success/10'"
+              >
                 <div class="min-w-0 flex-1">
-                  <p class="truncate font-mono text-lg font-bold tabular-nums text-success" :title="formatMoney(pay.amount_usd)">+ {{ formatMoney(pay.amount_usd) }}</p>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <p
+                      class="truncate font-mono text-lg font-bold tabular-nums"
+                      :class="pay.voided_at ? 'text-muted line-through' : 'text-success'"
+                      :title="formatMoney(pay.amount_usd)"
+                    >+ {{ formatMoney(pay.amount_usd) }}</p>
+                    <MobileBadge v-if="pay.voided_at" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
+                  </div>
                   <p v-if="pay.original_currency && pay.original_currency !== 'USD'" class="mt-0.5 truncate font-mono text-[10px] font-bold text-muted">
                     {{ formatNumber(Number(pay.original_amount || 0), 2) }} {{ pay.original_currency }}
                   </p>
                   <p class="mt-1 truncate font-mono text-[11px] text-muted">{{ formatPaymentTimestamp(pay.timestamp) }}</p>
+                  <p v-if="pay.voided_at" class="mt-1 text-[10px] font-bold text-danger">
+                    {{ $tv("Anulado por") }} {{ pay.voided_by || '—' }}
+                  </p>
+                  <p v-if="pay.void_reason" class="mt-0.5 break-words text-[10px] text-danger">
+                    {{ $tv("Motivo") }}: {{ pay.void_reason }}
+                  </p>
                   <p v-if="pay.notes" class="mt-1 break-words text-[10px] text-muted opacity-70">{{ pay.notes }}</p>
                 </div>
-                <span class="shrink-0 rounded bg-success/20 px-2.5 py-1 text-[11px] font-bold text-success">{{ paymentMethodLabel(pay.payment_method) }}</span>
+                <span
+                  class="shrink-0 rounded px-2.5 py-1 text-[11px] font-bold"
+                  :class="pay.voided_at ? 'bg-danger/10 text-danger' : 'bg-success/20 text-success'"
+                >{{ paymentMethodLabel(pay.payment_method) }}</span>
               </div>
             </div>
           </div>

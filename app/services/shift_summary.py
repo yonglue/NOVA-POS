@@ -354,6 +354,7 @@ def compute_period_summary(
     # 3. 客户回款
     repayment_stmt = select(ClientPaymentRecord).where(
         ClientPaymentRecord.timestamp < end_utc,
+        ClientPaymentRecord.voided_at.is_(None),
     )
     if shift_id is not None:
         shift_row = session.get(CashRegisterSession, shift_id)

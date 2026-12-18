@@ -11,6 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from app.i18n import t
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 import io
 from app.services.client_statement_pdf import generate_client_statement
 from app.services.idempotency import (
@@ -25,9 +26,10 @@ import re
 
 from app.database import get_session
 from app.services.search import search_clauses
-from app.deps import Actor, get_current_actor, RequirePermission, RequirePermissionOrRole, RequireAnyPermission, has_permission
+from app.deps import Actor, get_current_actor, RequirePermission, RequirePermissionOrRole, RequireAnyPermission, has_permission, require_admin
 from app.models import (
     CashMovement,
+    CashRegisterSession,
     Client,
     ClientPaymentRecord,
     ClientPaymentAllocation,
@@ -232,6 +234,7 @@ def get_clients_paginated(
         rows = session.exec(
             select(ClientPaymentRecord.client_id, func.max(ClientPaymentRecord.timestamp))
             .where(ClientPaymentRecord.client_id.in_(client_ids))
+            .where(ClientPaymentRecord.voided_at.is_(None))
             .group_by(ClientPaymentRecord.client_id)
         ).all()
         last_payment_by_id = {int(cid): ts for cid, ts in rows if cid is not None}
@@ -239,6 +242,7 @@ def get_clients_paginated(
         rows = session.exec(
             select(ClientPaymentRecord.client_name, func.max(ClientPaymentRecord.timestamp))
             .where(ClientPaymentRecord.client_name.in_(client_names))
+            .where(ClientPaymentRecord.voided_at.is_(None))
             .group_by(ClientPaymentRecord.client_name)
         ).all()
         last_payment_by_name = {name: ts for name, ts in rows if name}
@@ -456,6 +460,7 @@ def list_client_movements(
 
     for payment in payments:
         ts = to_utc(payment.timestamp, timezone.utc)
+        is_voided = payment.voided_at is not None
         push({
             "id": f"payment-{payment.id}",
             "type": "CLIENT_REPAYMENT",
@@ -467,13 +472,19 @@ def list_client_movements(
             "amount_usd": round(payment.amount_usd, 2),
             "change_usd": round(float(payment.change_usd or 0), 2),
             "change_method": payment.change_method or "",
-            "balance_change_usd": -round(payment.amount_usd - float(payment.change_usd or 0), 2),
+            # 作废回款不再影响余额/合计，但保留原行供审计查看。
+            "balance_change_usd": 0.0 if is_voided else -round(payment.amount_usd - float(payment.change_usd or 0), 2),
             "bcv_rate": payment.bcv_rate,
             "original_currency": payment.original_currency,
             "original_amount": payment.original_amount,
             "method": payment.payment_method,
             "operator": payment.operator,
             "notes": payment.notes,
+            "voided": is_voided,
+            "status": "VOIDED" if is_voided else "ACTIVE",
+            "voided_at": payment.voided_at.isoformat() if payment.voided_at else None,
+            "voided_by": payment.voided_by,
+            "void_reason": payment.void_reason,
             "allocations": allocations_by_payment.get(payment.id, []),
         })
 
@@ -959,6 +970,228 @@ def client_repayment(
 
     return result
 
+
+class ClientPaymentVoidPayload(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=255)
+
+
+@router.post("/api/clients/payments/{payment_id}/void")
+def void_client_payment(
+    payment_id: int,
+    payload: ClientPaymentVoidPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(require_admin),
+):
+    """作废/红冲一笔客户回款（仅管理员；保留记录，不物理删除）。
+
+    同一事务内：标记作废 + 恢复客户欠款 + 冲回订单核销与付款状态 +
+    删除该笔回款派生的找零现金流水 + 写审计日志。已关班的历史快照不重写，
+    但实时汇总、账龄、报表都会按 voided_at IS NULL 自动排除这笔回款。
+    """
+    reason = (payload.reason or "").strip()
+    if len(reason) < 3:
+        raise HTTPException(status_code=400, detail="Indique el motivo de anulación (mínimo 3 caracteres).")
+
+    payment = session.exec(
+        select(ClientPaymentRecord)
+        .where(ClientPaymentRecord.id == payment_id)
+        .with_for_update()
+    ).first()
+    if not payment:
+        raise HTTPException(status_code=404, detail="Cobro no encontrado.")
+    if payment.voided_at is not None:
+        raise HTTPException(status_code=409, detail="Este cobro ya fue anulado.")
+
+    allocations = session.exec(
+        select(ClientPaymentAllocation)
+        .where(ClientPaymentAllocation.payment_id == payment.id)
+        .order_by(ClientPaymentAllocation.order_id.asc(), ClientPaymentAllocation.id.asc())
+    ).all()
+
+    order_map: dict[int, Order] = {}
+    if allocations:
+        order_ids = sorted({int(a.order_id) for a in allocations})
+        orders = session.exec(
+            select(Order)
+            .where(Order.id.in_(order_ids))
+            .order_by(Order.id.asc())
+            .with_for_update()
+        ).all()
+        order_map = {int(o.id): o for o in orders}
+        if any(oid not in order_map for oid in order_ids):
+            raise HTTPException(
+                status_code=409,
+                detail="No se encontraron todas las facturas aplicadas; no se puede anular con seguridad.",
+            )
+        refund_count = int(
+            session.exec(
+                select(func.count())
+                .select_from(OrderRefundRecord)
+                .where(OrderRefundRecord.order_id.in_(order_ids))
+            ).one()
+            or 0
+        )
+        if refund_count or any(
+            (order.status or "").upper() in ("REFUNDED", "CANCELLED")
+            for order in order_map.values()
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="No se puede anular un cobro aplicado a una factura con devolución registrada.",
+            )
+
+    if payment.client_id is not None:
+        client = session.exec(
+            select(Client).where(Client.id == payment.client_id).with_for_update()
+        ).first()
+        if not client:
+            raise HTTPException(status_code=409, detail="No se encontró el cliente de este cobro.")
+    else:
+        candidates = session.exec(
+            select(Client).where(Client.name == payment.client_name).with_for_update()
+        ).all()
+        if len(candidates) != 1:
+            raise HTTPException(
+                status_code=409,
+                detail="No se pudo identificar de forma única al cliente de este cobro.",
+            )
+        client = candidates[0]
+
+    debt_before = round(float(client.debt or 0.0), 2)
+    allocated_sum = Decimal("0.00")
+    reverted_orders = []
+    allocation_snapshot = []
+    for allocation in allocations:
+        amount = Decimal(str(allocation.amount_usd or 0)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if amount <= Decimal("0.00"):
+            continue
+        order = order_map[int(allocation.order_id)]
+        paid_before = round(float(order.paid_amount_usd or 0.0), 2)
+        new_paid = Decimal(str(paid_before)) - amount
+        if new_paid < Decimal("0.00"):
+            new_paid = Decimal("0.00")
+        new_paid = new_paid.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total = Decimal(str(order.total_usd or 0.0)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if (order.status or "").upper() not in ("REFUNDED", "CANCELLED"):
+            if new_paid + Decimal("0.005") >= total:
+                order.payment_status = "PAID"
+            elif new_paid > Decimal("0.005"):
+                order.payment_status = "PARTIAL"
+            else:
+                order.payment_status = "UNPAID"
+        order.paid_amount_usd = float(new_paid)
+        session.add(order)
+        allocated_sum += amount
+        allocation_snapshot.append({
+            "order_id": order.id,
+            "order_no": order.order_no,
+            "amount_usd": float(amount),
+        })
+        reverted_orders.append({
+            "order_id": order.id,
+            "order_no": order.order_no,
+            "amount_reverted_usd": float(amount),
+            "paid_before_usd": paid_before,
+            "paid_after_usd": float(new_paid),
+            "payment_status": order.payment_status,
+        })
+
+    if allocated_sum > Decimal("0.00"):
+        restored_usd = allocated_sum
+    else:
+        # 没有核销明细（例如早期直接冲客户级欠款的回款）：按实际冲欠金额恢复。
+        restored_usd = Decimal(str(payment.amount_usd or 0)) - Decimal(str(payment.change_usd or 0))
+        if restored_usd < Decimal("0.00"):
+            restored_usd = Decimal("0.00")
+        restored_usd = restored_usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    new_debt = (Decimal(str(client.debt or 0)) + restored_usd).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    client.debt = float(new_debt)
+    session.add(client)
+
+    voided_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    payment.voided_at = voided_at
+    payment.voided_by = actor.username
+    payment.void_reason = reason
+    session.add(payment)
+
+    # 回款多收找零会在班次里留一条 CASH_OUT（VUELTO PAGO <id>）；作废时同步撤销，
+    # 否则实时班次汇总会出现「回款没了、找零还在出账」的单边残差。
+    change_ref = f"VUELTO PAGO {payment.id}"
+    change_stmt = select(CashMovement).where(
+        CashMovement.movement_type == "CASH_OUT",
+        CashMovement.reference == change_ref,
+    )
+    if payment.shift_id is not None:
+        change_stmt = change_stmt.where(CashMovement.shift_id == payment.shift_id)
+    change_movements = session.exec(change_stmt).all()
+    removed_change_movements = [
+        {
+            "id": movement.id,
+            "shift_id": movement.shift_id,
+            "amount": float(movement.amount or 0),
+            "currency": movement.currency,
+            "reference": movement.reference,
+        }
+        for movement in change_movements
+    ]
+    for movement in change_movements:
+        session.delete(movement)
+
+    session.flush()
+
+    shift = session.get(CashRegisterSession, payment.shift_id) if payment.shift_id else None
+    shift_open = bool(shift and shift.status == "OPEN")
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="VOID_CLIENT_PAYMENT",
+        details=(
+            f"Cobro anulado (ID:{payment.id}) cliente {payment.client_name}: "
+            f"${float(payment.amount_usd or 0):.2f}; motivo: {reason}"
+        ),
+        before={
+            "voided": False,
+            "amount_usd": float(payment.amount_usd or 0),
+            "change_usd": float(payment.change_usd or 0),
+            "client_id": client.id,
+            "client_debt_usd": debt_before,
+            "allocations": allocation_snapshot,
+            "shift_id": payment.shift_id,
+        },
+        after={
+            "voided": True,
+            "voided_by": actor.username,
+            "void_reason": reason,
+            "voided_at": voided_at.isoformat(),
+            "restored_debt_usd": float(restored_usd),
+            "client_debt_usd": client.debt,
+            "reverted_orders": reverted_orders,
+            "removed_change_movements": removed_change_movements,
+            "shift_id": payment.shift_id,
+            "shift_open": shift_open,
+        },
+    )
+    session.commit()
+
+    return {
+        "status": "success",
+        "payment_id": payment.id,
+        "restored_debt_usd": float(restored_usd),
+        "remaining_debt": client.debt,
+        "shift_id": payment.shift_id,
+        "shift_open": shift_open,
+        "voided_at": voided_at.isoformat(),
+    }
+
+
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(
     limit: int = Query(20, ge=1, le=100),
@@ -966,11 +1199,21 @@ def get_debt_summary(
     actor: Actor = Depends(RequirePermission("clients:view"))
 ):
     total_debt = session.exec(select(func.sum(Client.debt)).where(Client.debt > 0)).one() or 0.0
-    payments_total = int(session.exec(select(func.count()).select_from(ClientPaymentRecord)).one() or 0)
+    payments_total = int(
+        session.exec(
+            select(func.count())
+            .select_from(ClientPaymentRecord)
+            .where(ClientPaymentRecord.voided_at.is_(None))
+        ).one()
+        or 0
+    )
     
     # 获取最近还款记录流水（最多 100 条，首页默认展示 20 条、查看更多每次 +20）
     recent_payments = session.exec(
-        select(ClientPaymentRecord).order_by(ClientPaymentRecord.id.desc()).limit(100)
+        select(ClientPaymentRecord)
+        .where(ClientPaymentRecord.voided_at.is_(None))
+        .order_by(ClientPaymentRecord.id.desc())
+        .limit(100)
     ).all()
     
     total_repaid_usd = sum(p.amount_usd for p in recent_payments[:50])
@@ -1216,10 +1459,12 @@ def get_client_statement_data(
 
     for payment in payments:
         timestamp = utc_timestamp(payment.timestamp, timezone.utc)
+        is_voided = payment.voided_at is not None
         transactions.append({
             "timestamp": timestamp.isoformat(),
             "type": "CLIENT_REPAYMENT",
             "reference": payment.reference_no or f"PAY-{payment.id}",
+            "payment_id": payment.id,
             "amount_usd": round(payment.amount_usd, 2),
             "change_usd": round(float(payment.change_usd or 0), 2),
             "change_method": payment.change_method or "",
@@ -1229,8 +1474,13 @@ def get_client_statement_data(
             "bcv_rate": payment.bcv_rate,
             "original_currency": payment.original_currency,
             "original_amount": payment.original_amount,
-            # 找零没有冲欠款：余额只减实收净额。
-            "balance_change_usd": -round(payment.amount_usd - float(payment.change_usd or 0), 2),
+            # 找零没有冲欠款：余额只减实收净额；作废回款不再影响余额。
+            "balance_change_usd": 0.0 if is_voided else -round(payment.amount_usd - float(payment.change_usd or 0), 2),
+            "voided": is_voided,
+            "status": "VOIDED" if is_voided else "ACTIVE",
+            "voided_at": payment.voided_at.isoformat() if payment.voided_at else None,
+            "voided_by": payment.voided_by,
+            "void_reason": payment.void_reason,
             "_sort_timestamp": timestamp,
             "_sort_order": 2,
         })

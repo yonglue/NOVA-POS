@@ -102,7 +102,10 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
         )
 
     payments = session.exec(
-        select(ClientPaymentRecord).where(ClientPaymentRecord.shift_id == shift.id)
+        select(ClientPaymentRecord).where(
+            ClientPaymentRecord.shift_id == shift.id,
+            ClientPaymentRecord.voided_at.is_(None),
+        )
     ).all()
     for payment in payments:
         time_text, sort_key = _display(payment.timestamp, utc=True)

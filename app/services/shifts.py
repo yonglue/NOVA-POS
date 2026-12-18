@@ -546,6 +546,7 @@ def build_scope_summary(
     # 回款按归属取：挂在本班的回款不看时间窗下边界，未绑定班次的老数据才用窗口兜底。
     pay_stmt = select(ClientPaymentRecord).where(
         ClientPaymentRecord.timestamp < end + timedelta(hours=4),
+        ClientPaymentRecord.voided_at.is_(None),
     )
     if shift.id is not None:
         pay_stmt = pay_stmt.where(

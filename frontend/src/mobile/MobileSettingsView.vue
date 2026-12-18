@@ -158,18 +158,31 @@
       <div
         v-for="entry in cashLedger.entries"
         :key="entry.id"
-        class="flex items-center justify-between rounded-xl border border-line bg-surface p-3"
+        class="flex items-center justify-between rounded-xl border p-3"
+        :class="entry.voided ? 'border-danger/25 bg-danger/5 opacity-80' : 'border-line bg-surface'"
       >
         <div class="min-w-0">
-          <p class="truncate text-xs font-bold text-primary">{{ entry.client_name }}</p>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <p
+              class="truncate text-xs font-bold"
+              :class="entry.voided ? 'text-muted line-through' : 'text-primary'"
+            >{{ entry.client_name }}</p>
+            <MobileBadge v-if="entry.voided" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
+          </div>
           <p class="mt-1 font-mono text-[10px] text-muted">{{ entry.timestamp?.substring(0, 16).replace('T', ' ') }}</p>
           <p v-if="entry.receipt_no" class="mt-0.5 font-mono text-[10px] font-bold text-accent">{{ entry.receipt_no }}</p>
+          <p v-if="entry.void_reason" class="mt-0.5 break-words text-[10px] text-danger">
+            {{ $tv("Motivo") }}: {{ entry.void_reason }}
+          </p>
         </div>
         <div class="shrink-0 text-right">
-          <p class="font-mono text-sm font-black tabular-nums" :class="entry.currency === 'BS' ? 'text-primary' : 'text-success'">
+          <p
+            class="font-mono text-sm font-black tabular-nums"
+            :class="entry.voided ? 'text-muted line-through' : entry.currency === 'BS' ? 'text-primary' : 'text-success'"
+          >
             {{ entry.currency === 'BS' ? formatBsAmount(entry.amount) : formatMoney(entry.amount) }}
           </p>
-          <p class="text-[10px] text-muted">{{ formatMoney(entry.amount_usd) }}</p>
+          <p class="text-[10px] text-muted" :class="entry.voided ? 'line-through' : ''">{{ formatMoney(entry.amount_usd) }}</p>
         </div>
       </div>
     </MobileDetailSheet>
@@ -194,6 +207,7 @@ import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
+import MobileBadge from "./ui/MobileBadge.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
 

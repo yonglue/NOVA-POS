@@ -547,10 +547,12 @@ def mobile_cash_ledger(
     for record in rows:
         currency = (record.original_currency or "USD").upper()
         amount = Decimal(str(record.original_amount or 0))
-        if currency == "BS":
-            bs_total += amount
-        else:
-            usd_total += amount
+        is_voided = record.voided_at is not None
+        if not is_voided:
+            if currency == "BS":
+                bs_total += amount
+            else:
+                usd_total += amount
         entries.append(
             {
                 "id": record.id,
@@ -565,6 +567,11 @@ def mobile_cash_ledger(
                     if (record.request_id or "").startswith("mobile:")
                     else ""
                 ),
+                "voided": is_voided,
+                "status": "VOIDED" if is_voided else "ACTIVE",
+                "voided_at": record.voided_at.isoformat() if record.voided_at else None,
+                "voided_by": record.voided_by,
+                "void_reason": record.void_reason,
             }
         )
     return {

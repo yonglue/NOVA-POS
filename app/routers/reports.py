@@ -339,6 +339,7 @@ def get_recent_collections(
     ).all()
     payments = session.exec(
         select(ClientPaymentRecord)
+        .where(ClientPaymentRecord.voided_at.is_(None))
         .order_by(ClientPaymentRecord.timestamp.desc())
         .limit(limit)
     ).all()

@@ -4081,4 +4081,24 @@ Object.assign(PHRASEBOOK, {
   "Sin cobros registrados.": { zh: "暂无回款记录。", en: "No payments recorded.", es: "Sin cobros registrados." },
   "Ver más": { zh: "查看更多", en: "View more", es: "Ver más" },
   "Personalizar": { zh: "自定义", en: "Custom", es: "Personalizar" },
+  "Anular cobro": { zh: "作废回款", en: "Void payment", es: "Anular cobro" },
+  "Cobro anulado": { zh: "回款已作废", en: "Payment voided", es: "Cobro anulado" },
+  "Anulado por": { zh: "作废人：", en: "Voided by", es: "Anulado por" },
+  "El cobro no se borra: queda registrado como anulado. Se restaurará la deuda del cliente, se revertirán las facturas aplicadas y se recalcularán la caja y los reportes.": {
+    zh: "回款记录不会删除，会保留并标记为已作废。系统将恢复客户欠款、冲回已核销的订单，并重新计算钱箱和报表。",
+    en: "The payment is not deleted: it stays recorded as voided. The client's debt will be restored, applied invoices reverted, and cash drawer and reports recalculated.",
+    es: "El cobro no se borra: queda registrado como anulado. Se restaurará la deuda del cliente, se revertirán las facturas aplicadas y se recalcularán la caja y los reportes.",
+  },
+  "Ej.: cobro duplicado": { zh: "例如：重复收款", en: "E.g.: duplicate payment", es: "Ej.: cobro duplicado" },
+  "Cobro anulado; la caja del turno se actualizó": {
+    zh: "回款已作废，当前班次钱箱已同步更新",
+    en: "Payment voided; the current shift cash drawer was updated",
+    es: "Cobro anulado; la caja del turno se actualizó",
+  },
+  "Cobro anulado; el cierre histórico no se modifica": {
+    zh: "回款已作废；已关班的历史快照不修改",
+    en: "Payment voided; the historical closed shift snapshot is unchanged",
+    es: "Cobro anulado; el cierre histórico no se modifica",
+  },
+  "No se pudo anular el cobro.": { zh: "无法作废该回款。", en: "Could not void the payment.", es: "No se pudo anular el cobro." },
 });
