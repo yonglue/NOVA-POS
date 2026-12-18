@@ -63,9 +63,9 @@ export function restoreTenderedPayment(payment, changeUsd, bcvRate) {
 
 /** 把各入口（结账 / 历史补打 / 预览）的数据统一成一种结构。 */
 export function buildReceiptModel(data = {}) {
-  const rate = num(data.exchange_rate ?? data.bcv_rate);
-  const totalUsd = num(data.total_usd ?? data.total);
-  const totalBs = num(data.total_bs ?? data.totalAmountBs) || totalUsd * rate;
+  const rate = num(data.exchange_rate ?? data.bcv_rate ?? data.bcvRate);
+  const totalUsd = num(data.total_usd ?? data.totalUsd ?? data.total);
+  const totalBs = num(data.total_bs ?? data.totalBs ?? data.totalAmountBs) || totalUsd * rate;
   // 商品行按 BCV 折成 Bs；如果缺少汇率，保持原始数值避免出现全 0 小票。
   const scale = rate > 0 ? rate : 1;
 
@@ -86,7 +86,9 @@ export function buildReceiptModel(data = {}) {
     };
   });
 
-  const payments = Object.entries(data.payment || {})
+  const rawPayment =
+    data.payment || data.payment_splits || data.paymentSplits || {};
+  const payments = Object.entries(rawPayment)
     .filter(([, value]) => num(value) !== 0)
     .map(([key, value]) => {
       const meta = PAY_META[key] || { label: key, symbol: "Bs." };
@@ -99,7 +101,7 @@ export function buildReceiptModel(data = {}) {
       };
     });
 
-  const paid = num(data.paid_amount_usd ?? data.paid ?? totalUsd);
+  const paid = num(data.paid_amount_usd ?? data.paidAmountUsd ?? data.paid ?? totalUsd);
   const debt = Math.max(0, Math.round((totalUsd - paid) * 100) / 100);
 
   return {
@@ -142,26 +144,26 @@ export function buildReceiptModel(data = {}) {
       discountPct: num(data.client_discount_percent ?? data.clientDiscountPercent),
       base: num(data.base_usd ?? data.baseAmountUsd),
       tax: num(data.tax_usd ?? data.taxAmountUsd),
-      igtf: num(data.igtf_amount_usd ?? data.igtfAmountUsd),
+      igtf: num(data.igtf_amount_usd ?? data.igtfAmountUsd ?? data.igtf_usd),
       totalUsd,
       totalBs,
       rate,
       paid,
       debt,
-      change: num(data.change ?? data.change_usd),
+      change: num(data.change ?? data.change_usd ?? data.changeUsd),
       grossBs: num(data.gross_amount_usd ?? data.grossAmountUsd) * scale,
       discountBs: num(data.discount_amount_usd ?? data.discountAmountUsd) * scale,
       baseBs: num(data.base_usd ?? data.baseAmountUsd) * scale,
       taxBs: num(data.tax_usd ?? data.taxAmountUsd) * scale,
-      igtfBs: num(data.igtf_amount_usd ?? data.igtfAmountUsd) * scale,
+      igtfBs: num(data.igtf_amount_usd ?? data.igtfAmountUsd ?? data.igtf_usd) * scale,
       paidBs: paid * scale,
       debtBs: debt * scale,
-      changeBs: num(data.change ?? data.change_usd) * scale,
+      changeBs: num(data.change ?? data.change_usd ?? data.changeUsd) * scale,
       clientDebtBs: num(data.client_debt_after ?? data.clientDebt) * scale,
     },
     payments,
     dueDate: data.due_date || "",
-    terms: num(data.payment_terms ?? data.paymentTerms),
+    terms: num(data.payment_terms ?? data.paymentTerms ?? data.payment_terms_days ?? data.paymentTermsDays),
     clientDebt: num(data.client_debt_after ?? data.clientDebt),
   };
 }
@@ -279,7 +281,7 @@ export function renderThermalHtml(data = {}) {
       <div class="row b"><span>${esc("Saldo:")}</span><span>${money(totals.debtBs, "Bs.")}</span></div>
       ${model.terms > 0 ? `<div class="row"><span>${esc("Plazo:")}</span><span>${model.terms} ${esc("días")}</span></div>` : ""}
       ${model.dueDate ? `<div class="row"><span>${esc("Vence:")}</span><span>${esc(model.dueDate)}</span></div>` : ""}
-      ${model.clientDebtBs > 0.001 ? `<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(model.clientDebtBs, "Bs.")}</span></div>` : ""}
+      ${totals.clientDebtBs > 0.001 ? `<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(totals.clientDebtBs, "Bs.")}</span></div>` : ""}
     ` : ""}
   </div>
 

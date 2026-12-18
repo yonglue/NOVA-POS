@@ -26,4 +26,55 @@ describe("receipt Bs change rendering", () => {
     expect(html).toContain("2.853,06");
     expect(html).not.toContain("2.856,26");
   });
+
+  it("renders discount, IGTF, credit and every payment channel from the shared payload", () => {
+    const html = renderThermalHtml({
+      order_no: "FL-TEST",
+      exchange_rate: 100,
+      items: [{ name: "Producto", quantity: 2, unit_label: "Unidad", price: 50 }],
+      gross_amount_usd: 120,
+      discount_amount_usd: 20,
+      client_discount_percent: 10,
+      base_usd: 86.21,
+      tax_usd: 13.79,
+      igtf_amount_usd: 3,
+      total_usd: 103,
+      total_bs: 10300,
+      paid_amount_usd: 60,
+      client_debt_after: 300,
+      payment_terms: 30,
+      due_date: "2027-01-16",
+      change_usd: 2,
+      reference: "PM-884421 / ZL-99120",
+      payment_splits: {
+        cardPos: 1000,
+        biopago: 200,
+        pagoMovil: 300,
+        cashBs: 500,
+        cashUsd: 20,
+        transferBs: 100,
+        zelle: 10,
+        usdt: 5,
+      },
+    });
+    for (const text of [
+      "Importe bruto:",
+      "Descuento cliente (10,00%):",
+      "IGTF:",
+      "Abonado:",
+      "Saldo:",
+      "Plazo:",
+      "Vence:",
+      "Deuda total:",
+      "Biopago",
+      "Pago Móvil",
+      "Transferencia Bs",
+      "Zelle",
+      "USDT",
+      "Referencia:",
+      "Vuelto:",
+    ]) {
+      expect(html).toContain(text);
+    }
+  });
 });

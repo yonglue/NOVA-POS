@@ -367,6 +367,7 @@ import { usePagedList } from "../composables/usePagedList";
 import ReceivablesView from "./ReceivablesView.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { filterByFuzzySearch } from "../utils/searchUtils";
+import { printStatement as printStatementDoc } from "../utils/print/statement";
 import { formatMoney } from "../utils/money";
 import { clientDisplayName, clientSecondaryName } from "../utils/clientDisplay";
 import { useInventory } from "../composables/useInventory";
@@ -947,7 +948,7 @@ const downloadStatementPdf = async () => {
   }
 };
 
-const printStatement = () => window.print();
+const printStatement = () => printStatementDoc();
 
 const sendWhatsApp = (client) => {
   if (!client) return;

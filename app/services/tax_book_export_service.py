@@ -1,7 +1,7 @@
 """SENIAT 税务账本官方导出（工作版）。
 
 官方 PDF / TXT / XML 的列序和字段名仍等 D2/D3 样例；本模块先把三件套
-做成同一数据源，并在所有输出上明确标注“BORRADOR / plantilla provisional”。
+做成同一数据源：草稿（DRAFT）输出标注 BORRADOR 水印，锁定/重出版输出正式件。
 样例到位后只改列定义和序列化映射，不重新计算金额。
 """
 
@@ -30,11 +30,12 @@ from app.utils.timezone import VENEZUELA_TZ
 
 EXPORT_FORMATS = {"pdf", "txt", "xml"}
 TEMPLATE_VERSION = "PROVISIONAL-2026-12-08"
-PROVISIONAL_NOTE = (
-    "BORRADOR: plantilla provisional. La secuencia y los nombres de columnas "
+TEMPLATE_NOTE = (
+    "Plantilla provisional. La secuencia y los nombres de columnas "
     "deben validarse contra el modelo oficial de SENIAT antes de declarar. "
     "Total = base + exento + IVA + IGTF."
 )
+PROVISIONAL_NOTE = f"BORRADOR: {TEMPLATE_NOTE}"
 
 BOOK_LABELS = {
     "SALES": "Libro de Ventas",
@@ -256,12 +257,30 @@ def _totals_for(columns: tuple[ExportColumn, ...], rows: list[dict]) -> dict:
     return totals
 
 
+def _is_draft(run: TaxBookRun) -> bool:
+    return (run.status or "DRAFT").upper() == "DRAFT"
+
+
+def _status_label(run: TaxBookRun) -> str:
+    status = (run.status or "DRAFT").upper()
+    return {
+        "DRAFT": "BORRADOR",
+        "LOCKED": "CERRADO",
+        "REISSUED": "REEMITIDO",
+    }.get(status, status)
+
+
+def _template_note(run: TaxBookRun) -> str:
+    return PROVISIONAL_NOTE if _is_draft(run) else TEMPLATE_NOTE
+
+
 def _filename(run: TaxBookRun, fmt: str) -> str:
     book = "Ventas" if run.book == "SALES" else "Compras"
     start = run.period_start.strftime("%Y%m%d")
     end = run.period_end.strftime("%Y%m%d")
+    suffix = "_BORRADOR" if _is_draft(run) else ""
     return (
-        f"Libro_{book}_{start}_{end}_v{run.version}_BORRADOR."
+        f"Libro_{book}_{start}_{end}_v{run.version}{suffix}."
         f"{EXTENSIONS[fmt]}"
     )
 
@@ -342,7 +361,7 @@ def _pdf_bytes(
         f"<b>Período:</b> {_fmt_date(run.period_start)} al {_fmt_date(run.period_end)} "
         f"({run.period_kind}) &nbsp;&nbsp; "
         f"<b>Versión:</b> {run.version} &nbsp;&nbsp; "
-        f"<b>Estado:</b> {run.status} &nbsp;&nbsp; "
+        f"<b>Estado:</b> {_status_label(run)} &nbsp;&nbsp; "
         f"<b>Bandera:</b> {escape(run.status_flag or '-')}"
     )
     story = [
@@ -351,7 +370,7 @@ def _pdf_bytes(
         Paragraph(meta, styles["meta"]),
         Spacer(1, 2 * mm),
         Paragraph(
-            f"<b>{escape(PROVISIONAL_NOTE)}</b>",
+            f"<b>{escape(_template_note(run))}</b>",
             ParagraphStyle(
                 "LibroWarn",
                 parent=styles["meta"],
@@ -425,20 +444,22 @@ def _pdf_bytes(
             8 * mm,
             13 * mm,
             f"{title} · {_fmt_date(run.period_start)} - {_fmt_date(run.period_end)} · "
-            f"v{run.version} · BORRADOR",
+            f"v{run.version} · {_status_label(run)}",
         )
         canvas.drawRightString(
             page_width - 8 * mm,
             13 * mm,
             f"Página {canvas.getPageNumber()}",
         )
-        canvas.setFillColor(colors.Color(0.85, 0.85, 0.85, alpha=0.25))
-        canvas.setFont(f"{FONT_FAMILY}-Bold", 38)
-        canvas.saveState()
-        canvas.translate(page_width / 2, 115 * mm)
-        canvas.rotate(28)
-        canvas.drawCentredString(0, 0, "BORRADOR")
-        canvas.restoreState()
+        # 只有草稿版才盖 BORRADOR 水印；锁定/重出版是正式导出件。
+        if _is_draft(run):
+            canvas.setFillColor(colors.Color(0.85, 0.85, 0.85, alpha=0.25))
+            canvas.setFont(f"{FONT_FAMILY}-Bold", 38)
+            canvas.saveState()
+            canvas.translate(page_width / 2, 115 * mm)
+            canvas.rotate(28)
+            canvas.drawCentredString(0, 0, "BORRADOR")
+            canvas.restoreState()
         canvas.restoreState()
 
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
@@ -454,13 +475,13 @@ def _txt_bytes(
 ) -> bytes:
     title = BOOK_LABELS[run.book]
     lines = [
-        f"# {PROVISIONAL_NOTE}",
+        f"# {_template_note(run)}",
         f"# {title}",
         f"# RIF\t{profile.rif}",
         f"# Razón social\t{profile.legal_name}",
         f"# Período\t{_fmt_date(run.period_start)}\t{_fmt_date(run.period_end)}",
         f"# Versión\t{run.version}",
-        f"# Estado\t{run.status}",
+        f"# Estado\t{_status_label(run)}",
         f"# Bandera\t{run.status_flag or '-'}",
         f"# Plantilla\t{TEMPLATE_VERSION}",
         "\t".join(column.label for column in columns),
@@ -506,7 +527,7 @@ def _xml_bytes(
         {
             "libro": run.book,
             "plantilla": TEMPLATE_VERSION,
-            "estado": "BORRADOR",
+            "estado": _status_label(run),
             "version": str(run.version),
         },
     )
@@ -524,7 +545,7 @@ def _xml_bytes(
         },
     )
     period.text = f"{run.period_start.isoformat()} / {run.period_end.isoformat()}"
-    ET.SubElement(root, "Aviso").text = PROVISIONAL_NOTE
+    ET.SubElement(root, "Aviso").text = _template_note(run)
     ET.SubElement(
         root,
         "Resumen",

@@ -1409,8 +1409,21 @@ onUnmounted(() => {
 
 <style>
 @media print {
-  body,
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
   html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body,
   #app,
   .fixed,
   main,
@@ -1423,9 +1436,147 @@ onUnmounted(() => {
     overflow: visible !important;
   }
 
-  @page {
-    size: auto;
-    margin: 0mm;
+  /* 客户对账单：打印时只保留复制到 body 顶层的 #statement-print-root */
+  body.statement-printing > *:not(#statement-print-root) {
+    display: none !important;
+  }
+
+  #statement-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #0f172a !important;
+    font-family: "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    font-size: 8.5pt;
+    line-height: 1.35;
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #statement-print-root * {
+    box-sizing: border-box;
+    visibility: visible !important;
+  }
+
+  #statement-print-root .sp-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1.2pt solid #0f172a;
+  }
+
+  #statement-print-root .sp-title {
+    font-size: 18pt;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+  }
+
+  #statement-print-root .sp-client {
+    margin-top: 3px;
+    font-size: 11pt;
+    font-weight: 700;
+  }
+
+  #statement-print-root .sp-meta {
+    margin-top: 2px;
+    font-size: 8pt;
+    color: #475569;
+  }
+
+  #statement-print-root .sp-head-side {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  #statement-print-root .sp-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  #statement-print-root .sp-table thead {
+    display: table-header-group;
+  }
+
+  #statement-print-root .sp-table th {
+    padding: 6px 5px;
+    background: #f8fafc;
+    border-bottom: 0.75pt solid #94a3b8;
+    color: #475569;
+    font-size: 7.5pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    text-align: left;
+    text-transform: uppercase;
+    vertical-align: bottom;
+  }
+
+  #statement-print-root .sp-table td {
+    padding: 5px 5px;
+    border-bottom: 0.35pt solid #e2e8f0;
+    font-size: 8.8pt;
+    vertical-align: top;
+  }
+
+  #statement-print-root .sp-table tr {
+    break-inside: avoid;
+  }
+
+  #statement-print-root .sp-right {
+    text-align: right;
+  }
+
+  #statement-print-root .sp-nowrap {
+    white-space: nowrap;
+  }
+
+  #statement-print-root .sp-mono {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #statement-print-root .sp-strong {
+    font-weight: 700;
+  }
+
+  #statement-print-root .sp-type-ORDER_CHARGE {
+    color: #b91c1c;
+    font-weight: 600;
+  }
+
+  #statement-print-root .sp-type-POS_PAYMENT,
+  #statement-print-root .sp-type-CLIENT_REPAYMENT {
+    color: #047857;
+    font-weight: 600;
+  }
+
+  #statement-print-root .sp-type-ORDER_REFUND {
+    color: #b45309;
+    font-weight: 600;
+  }
+
+  #statement-print-root .sp-debt-up {
+    color: #b91c1c;
+    font-weight: 600;
+  }
+
+  #statement-print-root .sp-debt-down {
+    color: #047857;
+  }
+
+  #statement-print-root .sp-empty {
+    padding: 18px 4px;
+    text-align: center;
+    color: #64748b;
   }
 }
 </style>

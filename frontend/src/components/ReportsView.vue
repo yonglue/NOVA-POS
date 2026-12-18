@@ -358,6 +358,7 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import ReportExportCenter from "./ReportExportCenter.vue";
 import PurchaseOrderModal from "./reports/PurchaseOrderModal.vue";
 import RecordDetailModal from "./reports/RecordDetailModal.vue";
+import { printStatement as printStatementDoc } from "../utils/print/statement";
 import ClientStatementModal from "./ClientStatementModal.vue";
 import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
 
@@ -1051,7 +1052,7 @@ async function downloadClientStatement() {
 }
 
 function printClientStatement() {
-  window.print();
+  printStatementDoc();
 }
 
 async function openSupplierDocs(row) {
@@ -1424,23 +1425,3 @@ async function downloadReport(section, exportLang, format) {
 }
 </script>
 
-
-<style>
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  #statement-print-area,
-  #statement-print-area * {
-    visibility: visible;
-  }
-  #statement-print-area {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    padding: 20px;
-    background: white;
-  }
-}
-</style>
