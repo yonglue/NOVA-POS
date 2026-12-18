@@ -100,6 +100,18 @@ if defined ADMIN_PASS >> "%ENV_FILE%" echo TK_ADMIN_PASSWORD=!ADMIN_PASS!
 >> "%ENV_FILE%" echo TK_AUTO_CREATE_TABLES=1
 >> "%ENV_FILE%" echo TK_STRICT_MIGRATION=0
 
+REM Upgrade: keep deployment-specific keys from the previous .env (for example
+REM TK_MOBILE_SYNC_TOKEN) instead of silently dropping them when .env is rewritten.
+if not defined UPGRADE_MODE goto :env_merge_done
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$old='!BACKUP_DIR!\.env'; $new='%ENV_FILE%'; $cur=Get-Content -LiteralPath $new; $keys=@{}; foreach($l in $cur){ if($l -match '^([^#=]+)='){ $keys[$Matches[1].Trim()]=$true } }; $add=@(); foreach($l in (Get-Content -LiteralPath $old)){ if($l -match '^([^#=]+)=' -and -not $keys.ContainsKey($Matches[1].Trim())){ $add += $l; $keys[$Matches[1].Trim()]=$true } }; if($add.Count -gt 0){ Add-Content -LiteralPath $new -Value $add -Encoding UTF8 }"
+if errorlevel 1 (
+    echo [ERROR] Could not preserve custom .env settings.
+    >> "%LOG_FILE%" echo [ERROR] Could not preserve custom .env settings.
+    exit /b 1
+)
+>> "%LOG_FILE%" echo [INFO] upgrade: custom .env settings preserved
+:env_merge_done
+
 set "CRED_FILE=%INSTALL_DIR%\deploy\db_credentials.bat"
 > "%CRED_FILE%" echo @echo off
 >> "%CRED_FILE%" echo set "PGHOST=localhost"
