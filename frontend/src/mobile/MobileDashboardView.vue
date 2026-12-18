@@ -36,10 +36,19 @@
     <MobileQuickActions @saved="handleQuickSaved" />
 
     <section class="mb-6 px-4 pt-5">
-      <MobileSectionTitle :title="$tv('Movimientos recientes')" class="mb-2" />
-      <div class="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
-        <div v-if="feedTabs.length > 1" class="border-b border-line/60 p-2">
-          <MobileSegment v-model="feedTab" :options="feedTabs" />
+      <div class="rounded-xl border border-line bg-surface shadow-xs">
+        <!-- 流水标题 + 切换标签：滑到流水区后吸顶在顶栏下方 -->
+        <div
+          class="sticky top-[65px] z-10 rounded-t-xl bg-surface/95 backdrop-blur-xl"
+          :class="feedTabs.length > 1 ? '' : 'border-b border-line/60'"
+          data-testid="home-feed-sticky"
+        >
+          <div class="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
+            <h2 class="text-[13px] font-black tracking-wide text-primary">{{ $tv('Movimientos recientes') }}</h2>
+          </div>
+          <div v-if="feedTabs.length > 1" class="border-b border-line/60 p-2">
+            <MobileSegment v-model="feedTab" :options="feedTabs" />
+          </div>
         </div>
 
         <!-- 回款记录 -->
@@ -153,7 +162,6 @@ import MobileQuickActions from "./MobileQuickActions.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
-import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
 
 const storeName = ref("");
