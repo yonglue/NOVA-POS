@@ -50,12 +50,12 @@ CONTENT_W = PAGE_W - 2 * MARGIN
 # 但走 SumatraPDF/驱动链时实测会把纸条底部 10mm 以上一起吃掉（纸型或
 # 缩放对不上时更狠）。所有页底元素整体上移 6mm，画在 30mm/26mm 以上，
 # 打印后底部留白更稳，也不会切到金额和页码。
-FOOTER_SAFE_Y = 30 * mm      # 合计色带下沿
-FOOTER_BAND_H = 20 * mm      # 合计色带高度
+FOOTER_SAFE_Y = 30 * mm      # 页底整块汇总区下沿
+FOOTER_BAND_H = 20 * mm      # TOTAL 大金额区高度（汇总区底部）
 FOOTER_NOTE_Y = 26 * mm      # 页码/内部单据说明（色带下方）
 TOTALS_BASE_Y = 53 * mm      # 兼容旧常量；页底合计框按下方统一定位
 PAY_ROW_H = 4.6 * mm         # PAGOS 每行行高
-SUMMARY_GAP = 1.5 * mm       # 金额汇总框与下方 TOTAL 色带的间距
+SUMMARY_GAP = 0 * mm         # 已合并为同一块，上下不再留缝
 TOTALS_ROW_H = 4.6 * mm
 TOTALS_BOTTOM_PAD = 4.4 * mm
 
@@ -71,13 +71,13 @@ def totals_block_height(row_count: int) -> float:
 
 
 def summary_top(totals_count: int, payment_count: int) -> float:
-    """页底金额汇总区顶边：左右两块对齐同一顶边，正文需让开此高度。"""
+    """页底整块汇总区顶边：PAGOS / 合计 / TOTAL 共用一个外框，正文让开此高度。"""
     heights = []
     if totals_count:
         heights.append(totals_block_height(totals_count))
     if payment_count:
         heights.append(payments_block_height(payment_count))
-    return FOOTER_SAFE_Y + FOOTER_BAND_H + SUMMARY_GAP + (max(heights) if heights else 0)
+    return FOOTER_SAFE_Y + FOOTER_BAND_H + (max(heights) if heights else 0)
 
 INK = colors.HexColor("#0f172a")
 INK_SOFT = colors.HexColor("#475569")
@@ -211,58 +211,58 @@ class _NumberedCanvas(_canvas.Canvas):
         super().save()
 
     def _draw_footer_summary(self):
-        """PAGOS + Subtotal/IVA/Tasa + USD/BS 汇总固定在最后一页页底。
+        """页底汇总合并为一块整体：上方左 PAGOS / 右金额合计，下方 TOTAL 大金额区。
 
-        顺序（自下而上）：TOTAL USD/BS 色带 → 左右并排的金额汇总框。
-        左侧 PAGOS、右侧金额合计统一浅灰底 + 深色边框，顶底对齐。
+        三块共用同一个浅底外框，内部只用细线分隔，不再各自套小框。
         """
         self.saveState()
         y0 = FOOTER_SAFE_Y
         band_height = FOOTER_BAND_H
+        band_top = y0 + band_height
         inset = 4 * mm
-        gap = 4 * mm
-        card_w = (CONTENT_W - gap) / 2
-        card_bottom = y0 + band_height + SUMMARY_GAP
+        half = CONTENT_W / 2
         totals_rows = list(self._footer_totals or [])
         payment_rows = list(self._footer_payments or [])
         totals_h = totals_block_height(len(totals_rows)) if totals_rows else 0
         pay_h = payments_block_height(len(payment_rows)) if payment_rows else 0
         card_h = max(totals_h, pay_h)
-        top = card_bottom + card_h
+        top = band_top + card_h
+        has_upper = bool(totals_rows or payment_rows)
+        block_top = top if has_upper else band_top
+
+        # 一整块底部汇总区：浅底 + 细外框
+        self.setFillColor(BLOCK_BG)
+        self.setStrokeColor(LINE)
+        self.setLineWidth(0.45)
+        self.rect(MARGIN, y0, CONTENT_W, block_top - y0, fill=1, stroke=1)
+
+        # 内部分隔：上方左右两栏之间一条竖线，上方汇总与 TOTAL 之间一条横线
+        if has_upper:
+            self.setStrokeColor(LINE)
+            self.setLineWidth(0.4)
+            self.line(MARGIN, band_top, PAGE_W - MARGIN, band_top)
+            if totals_rows and payment_rows:
+                self.line(MARGIN + half, band_top, MARGIN + half, top)
 
         if totals_rows:
-            totals_x = MARGIN + card_w + gap
-            value_x = totals_x + card_w - inset
             self._draw_totals_block(
-                x=totals_x,
-                bottom=card_bottom,
-                width=card_w,
-                height=card_h,
+                top=top,
+                bottom=band_top,
                 content_height=totals_h,
                 rows=totals_rows,
-                value_x=value_x,
+                value_x=PAGE_W - MARGIN - inset,
                 inset=inset,
             )
 
         if payment_rows:
-            pay_box_w = card_w
             self._draw_payments_block(
                 top=top,
-                bottom=card_bottom,
-                box_w=pay_box_w,
-                box_h=card_h,
-                value_x=MARGIN + pay_box_w - inset,
+                value_x=MARGIN + half - inset,
                 inset=inset,
             )
 
         if self._footer_band:
             left, right = self._footer_band
-            self.setFillColor(BAND_BG)
-            self.setStrokeColor(LINE)
-            self.setLineWidth(0.45)
-            self.rect(MARGIN, y0, CONTENT_W, band_height, fill=1, stroke=1)
-            self.setLineWidth(0.5)
-            self.line(MARGIN, y0 + band_height, PAGE_W - MARGIN, y0 + band_height)
             self.setFillColor(MUTED)
             self.setFont(f"{FONT_FAMILY}-Bold", 9)
             if left[0]:
@@ -274,16 +274,11 @@ class _NumberedCanvas(_canvas.Canvas):
             self.drawRightString(PAGE_W - MARGIN - inset, y0 + 4 * mm, right[1])
         self.restoreState()
 
-    def _draw_totals_block(self, *, x: float, bottom: float, width: float, height: float,
-                           content_height: float, rows, value_x: float, inset: float):
-        """右侧金额合计框：与 PAGOS 同底色同边框，顶底对齐。"""
-        self.setFillColor(BLOCK_BG)
-        self.setStrokeColor(LINE)
-        self.setLineWidth(0.45)
-        self.rect(x, bottom, width, height, fill=1, stroke=1)
+    def _draw_totals_block(self, *, top: float, bottom: float, content_height: float,
+                           rows, value_x: float, inset: float):
+        """右上金额明细：合并在整块汇总区内，只画文字，不再单独画框。"""
         label_x = value_x - 36 * mm
-        # 内容按顶边对齐；只有付款方式特别多把左侧卡片撑高时才会产生位移。
-        shift = height - content_height
+        shift = (top - bottom) - content_height
         base_y = bottom + TOTALS_BOTTOM_PAD + shift
         count = len(rows)
         for index, (label, value, *_rest) in enumerate(reversed(rows)):
@@ -292,16 +287,11 @@ class _NumberedCanvas(_canvas.Canvas):
             self.setFillColor(INK if is_top else INK_SOFT)
             self.setFont(f"{FONT_FAMILY}-Bold" if is_top else FONT_FAMILY, 9)
             self.drawRightString(label_x, y, str(label))
-            self.drawRightString(value_x - inset, y, str(value))
+            self.drawRightString(value_x, y, str(value))
 
-    def _draw_payments_block(self, *, top: float, bottom: float, box_w: float, box_h: float,
-                             value_x: float, inset: float):
-        """PAGOS 小表：浅底深框，固定放页底左侧，与右侧合计同顶同底。"""
+    def _draw_payments_block(self, *, top: float, value_x: float, inset: float):
+        """左上 PAGOS：合并在整块汇总区内，只画文字，不再单独画框。"""
         rows = self._footer_payments or []
-        self.setFillColor(BLOCK_BG)
-        self.setStrokeColor(LINE)
-        self.setLineWidth(0.45)
-        self.rect(MARGIN, bottom, box_w, box_h, fill=1, stroke=1)
         self.setFillColor(MUTED)
         self.setFont(f"{FONT_FAMILY}-Bold", 8)
         self.drawString(MARGIN + inset, top - 5 * mm, self._footer_payments_title)
