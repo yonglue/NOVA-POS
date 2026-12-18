@@ -37,7 +37,7 @@ export function getEffectiveBaseUnit(part) {
 
 const UNIT_LABELS = {
   zh: {
-    UNIDAD: "件", UNIDADES: "件", UNIT: "件", UNITS: "件",
+    UNIDAD: "个", UNIDADES: "个", UNIT: "个", UNITS: "个",
     CAJA: "箱", CAJAS: "箱", BOX: "箱", BOXES: "箱",
     BULTO: "包", BULTOS: "包", PACK: "包", PACKS: "包",
     PAQUETE: "包", PAQUETES: "包", BUNDLE: "包", BUNDLES: "包",

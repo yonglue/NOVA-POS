@@ -5,7 +5,7 @@ import { formatStockBreakdown, formatStockUnit } from "./packaging";
 describe("stock unit display localization", () => {
   it("translates common stock units instead of showing Spanish in Chinese mode", () => {
     setLanguage("zh");
-    expect(formatStockUnit("Unidad")).toBe("件");
+    expect(formatStockUnit("Unidad")).toBe("个");
     expect(formatStockUnit("Bulto")).toBe("包");
     expect(formatStockUnit("Caja")).toBe("箱");
     expect(
@@ -15,7 +15,7 @@ describe("stock unit display localization", () => {
         packaging_unit: "Bulto",
         packaging_qty: 12,
       }),
-    ).toBe("1 包 · 2 件");
+    ).toBe("1 包 · 2 个");
     expect(
       formatStockBreakdown({ stock: 3, base_unit: "Caja" }),
     ).toBe("3 箱");

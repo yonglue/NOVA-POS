@@ -230,10 +230,14 @@ def _rate_payload(snapshot: fx.RateSnapshot) -> dict:
 
 
 @router.get("/api/settings/bcv-rate")
-def get_bcv_rate(session: Session = Depends(get_session)):
+def get_bcv_rate(
+    force_refresh: bool = Query(False),
+    session: Session = Depends(get_session),
+):
     # 这里返回的是服务端实际用于计价的权威快照，而不是数据库裸值。
     # 传入 session 才能读取/建立当日的锁定行。
-    snapshot = fx.get_effective_rate(session=session)
+    # force_refresh 只刷新参考值，不覆盖当日锁定汇率。
+    snapshot = fx.get_effective_rate(force_refresh=force_refresh, session=session)
     return _rate_payload(snapshot)
 
 

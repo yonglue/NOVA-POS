@@ -37,8 +37,15 @@
           <div class="relative">
             <div class="flex items-center justify-between gap-3">
               <p class="min-w-0 truncate text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.netSales }}</p>
-              <div v-if="summary.bcv_rate" class="inline-flex shrink-0 items-center rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/70 backdrop-blur">
-                BCV <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(summary.bcv_rate) }}</span>
+              <div v-if="canViewFinancial && billingRate" class="flex shrink-0 flex-col items-end gap-1">
+                <div :title="labels.appliedRateHint" class="inline-flex items-center rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[9px] font-semibold text-white/70 backdrop-blur">
+                  {{ labels.appliedRate }}
+                  <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(billingRate) }}</span>
+                </div>
+                <div v-if="referenceRate" :title="labels.referenceRateHint" class="inline-flex items-center rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[9px] font-semibold text-white/70 backdrop-blur">
+                  {{ labels.bcvReference }}
+                  <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(referenceRate) }}</span>
+                </div>
               </div>
             </div>
             <p class="mt-1.5 truncate font-mono text-[34px] font-black leading-none tracking-tight tabular-nums text-white" :title="formatMoney(summary.revenue_net)">
@@ -180,7 +187,6 @@ import MobileStatCard from "./ui/MobileStatCard.vue";
 import {
   veAddDays,
   veDateKey,
-  veMonthEnd,
   veMonthStart,
   vePreviousMonthRange,
 } from "../utils/veDate";
@@ -212,9 +218,12 @@ const labels = localizeReactive({
   loadFailed: "No se pudo cargar el resumen.",
   today: "Hoy",
   sevenDays: "7 días",
-  month: "Este mes",
-  fullMonth: "Mes completo",
+  month: "Mes",
   previousMonth: "Mes anterior",
+  appliedRate: "Tasa aplicada",
+  appliedRateHint: "Se usa para facturar hoy.",
+  bcvReference: "BCV ref.",
+  referenceRateHint: "Solo referencia; entra en vigor mañana.",
 });
 
 const { currentLang } = useI18n();
@@ -226,6 +235,7 @@ const isLoading = ref(true);
 const loadError = ref("");
 const summary = ref({});
 const topProducts = ref([]);
+const rates = ref({ billing: 0, reference: 0 });
 const activePreset = ref("today");
 const startDate = ref("");
 const endDate = ref("");
@@ -248,6 +258,8 @@ const formatRangeDate = (iso) => {
   }
 };
 
+const billingRate = computed(() => Number(rates.value.billing) || Number(summary.value.bcv_rate) || 0);
+const referenceRate = computed(() => Number(rates.value.reference) || billingRate.value);
 const compactMoney = (value) => formatCompactMoney(value);
 const netProfitTone = computed(() =>
   Number(summary.value.net_profit) < 0 ? "text-danger" : "text-success",
@@ -269,12 +281,6 @@ const presetRange = (key) => {
       end: today,
     };
   }
-  if (key === "fullMonth") {
-    return {
-      start: veMonthStart(today),
-      end: veMonthEnd(today),
-    };
-  }
   return vePreviousMonthRange(today);
 };
 
@@ -282,7 +288,6 @@ const presets = computed(() => [
   { key: "today", label: labels.today },
   { key: "7d", label: labels.sevenDays },
   { key: "month", label: labels.month },
-  { key: "fullMonth", label: labels.fullMonth },
   { key: "previous", label: labels.previousMonth },
 ]);
 
@@ -355,7 +360,22 @@ const applyPreset = (key) => {
   loadReport();
 };
 
-const refresh = () => loadReport();
+const loadRates = async () => {
+  if (!canViewFinancial.value) return;
+  try {
+    const res = await apiFetch("/api/settings/bcv-rate?force_refresh=true", { silent: true });
+    if (!res.ok) return;
+    const data = await res.json();
+    rates.value = {
+      billing: Number(data.rate) || 0,
+      reference: Number(data.reference_rate) || 0,
+    };
+  } catch {
+    // 汇率参考不影响报表加载；失败时沿用已有值
+  }
+};
+
+const refresh = () => Promise.allSettled([loadReport(), loadRates()]);
 defineExpose({ refresh });
 
 onMounted(() => {
@@ -363,5 +383,6 @@ onMounted(() => {
   startDate.value = range.start;
   endDate.value = range.end;
   loadReport();
+  loadRates();
 });
 </script>

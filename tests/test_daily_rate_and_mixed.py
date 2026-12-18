@@ -44,6 +44,42 @@ def test_bcv_rate_locks_one_row_per_day(
 
 
 @pytest.mark.no_drawer
+def test_bcv_reference_rate_is_display_only_until_next_day(
+    concurrent_client, concurrent_engine, monkeypatch
+):
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 100.0)
+    first = concurrent_client.get("/api/settings/bcv-rate").json()
+    assert first["rate"] == 100.0
+    assert first["locked"] is True
+    assert first["reference_rate"] is None
+
+    # 同一天官网更新到 120：只刷新参考值，当日开单与锁定行保持 100。
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 120.0)
+    refreshed = concurrent_client.get(
+        "/api/settings/bcv-rate?force_refresh=true"
+    ).json()
+    assert refreshed["rate"] == 100.0
+    assert refreshed["locked"] is True
+    assert refreshed["reference_rate"] == 120.0
+
+    amount, snapshot = fx.to_usd(1200, "BS")
+    assert amount == Decimal("12.00")
+    assert snapshot.rate == Decimal("100.0000")
+
+    with Session(concurrent_engine) as session:
+        rows = session.exec(select(DailyExchangeRate)).all()
+        assert len(rows) == 1
+        assert rows[0].rate == 100.0
+
+    # 次日：旧日缓存失效，第一次取价锁定新一天的 120，参考值转为正式汇率。
+    monkeypatch.setattr(fx, "_today_key", lambda: "2099-01-02")
+    next_day = concurrent_client.get("/api/settings/bcv-rate").json()
+    assert next_day["rate"] == 120.0
+    assert next_day["locked"] is True
+    assert next_day["lock_date"] == "2099-01-02"
+
+
+@pytest.mark.no_drawer
 def test_bcv_rate_history_lists_locked_days(
     concurrent_client, concurrent_engine, monkeypatch
 ):

@@ -1,7 +1,17 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-6">
     <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
-      <MobilePageHeader :title="$tv('Inicio')" :icon="Home" :subtitle="storeName">
+      <MobilePageHeader :title="$tv('Inicio')" :icon="Home">
+        <template #center>
+          <p
+            v-if="storeName"
+            class="truncate text-center text-sm font-bold text-primary"
+            :title="storeName"
+            data-testid="mobile-header-company"
+          >
+            {{ storeName }}
+          </p>
+        </template>
         <template #right>
           <button
             type="button"
