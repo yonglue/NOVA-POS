@@ -26,6 +26,10 @@ from app.services.money import amount_or_zero as _money, quantize_rate
 from app.fiscal.models import FiscalDocument, TaxBookEntry, TaxBookRun, TaxProfile
 from app.models import PurchaseOrder
 from app.services.quotation_pdf import FONT_FAMILY
+from app.services.pdf_theme import (
+    BAND_BG, HEAD_BG, INK, INK_SOFT, LINE, MUTED, ZEBRA,
+    GRID_WIDTH, HEAD_UNDERLINE_WIDTH,
+)
 from app.utils.timezone import VENEZUELA_TZ
 
 EXPORT_FORMATS = {"pdf", "txt", "xml"}
@@ -321,21 +325,21 @@ def _pdf_bytes(
             fontName=f"{FONT_FAMILY}-Bold",
             fontSize=15,
             leading=19,
-            textColor=colors.HexColor("#111827"),
+            textColor=INK,
         ),
         "meta": ParagraphStyle(
             "LibroMeta",
             fontName=FONT_FAMILY,
             fontSize=7.5,
             leading=10,
-            textColor=colors.HexColor("#374151"),
+            textColor=INK_SOFT,
         ),
         "th": ParagraphStyle(
             "LibroTH",
             fontName=f"{FONT_FAMILY}-Bold",
             fontSize=6.1,
             leading=7.2,
-            textColor=colors.white,
+            textColor=INK,
             alignment=0,
         ),
         "td": ParagraphStyle(
@@ -343,14 +347,14 @@ def _pdf_bytes(
             fontName=FONT_FAMILY,
             fontSize=6.1,
             leading=7.4,
-            textColor=colors.HexColor("#111827"),
+            textColor=INK,
         ),
         "td_r": ParagraphStyle(
             "LibroTDR",
             fontName=FONT_FAMILY,
             fontSize=6.1,
             leading=7.4,
-            textColor=colors.HexColor("#111827"),
+            textColor=INK,
             alignment=2,
         ),
     }
@@ -415,12 +419,13 @@ def _pdf_bytes(
 
     table = Table(table_data, colWidths=[column.width for column in columns], repeatRows=1)
     style = [
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F2937")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#D1D5DB")),
+        ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
+        ("TEXTCOLOR", (0, 0), (-1, 0), INK),
+        ("LINEBELOW", (0, 0), (-1, 0), HEAD_UNDERLINE_WIDTH, INK_SOFT),
+        ("GRID", (0, 0), (-1, -1), GRID_WIDTH, LINE),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, colors.HexColor("#F9FAFB")]),
-        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#E5E7EB")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, ZEBRA]),
+        ("BACKGROUND", (0, -1), (-1, -1), BAND_BG),
         ("FONTNAME", (0, -1), (-1, -1), f"{FONT_FAMILY}-Bold"),
     ]
     if not rows:
@@ -439,7 +444,7 @@ def _pdf_bytes(
     def _footer(canvas, document):
         canvas.saveState()
         canvas.setFont(FONT_FAMILY, 6.5)
-        canvas.setFillColor(colors.HexColor("#6B7280"))
+        canvas.setFillColor(MUTED)
         canvas.drawString(
             8 * mm,
             13 * mm,

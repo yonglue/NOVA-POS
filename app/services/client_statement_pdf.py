@@ -10,6 +10,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas as _canvas
 from reportlab.platypus import BaseDocTemplate, PageTemplate, Frame, NextPageTemplate, PageBreak
+from app.services.pdf_theme import BLOCK_BG, BOX_WIDTH, GRID_WIDTH, HEAD_BG, INK, INK_SOFT, LINE, MUTED, ZEBRA
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from app.models import Client, SystemSettings, Order, ClientPaymentRecord
@@ -123,7 +124,7 @@ def generate_client_statement(
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle('Title', parent=styles['Heading1'], fontName=FONT_FAMILY, fontSize=18, alignment=1, spaceAfter=5)
     normal_style = ParagraphStyle('Normal', parent=styles['Normal'], fontName=FONT_FAMILY, fontSize=9, leading=13)
-    box_style = ParagraphStyle('BoxText', parent=normal_style, fontSize=9.5, leading=15, textColor=colors.HexColor("#334155"))
+    box_style = ParagraphStyle('BoxText', parent=normal_style, fontSize=9.5, leading=15, textColor=INK_SOFT)
     
     today_ve = datetime.now(ZoneInfo('America/Caracas')).date()
     total_overdue = 0.0
@@ -135,7 +136,7 @@ def generate_client_statement(
                 total_overdue += (o.total_usd - o.paid_amount_usd)
                 
     company_info_content = [
-        Paragraph(f"<b>{company_name}</b>", ParagraphStyle('CName', parent=box_style, fontSize=11, textColor=colors.HexColor("#0f172a"))),
+        Paragraph(f"<b>{company_name}</b>", ParagraphStyle('CName', parent=box_style, fontSize=11, textColor=INK)),
     ]
     if company_rif:
         company_info_content.append(Paragraph(f"RIF: {company_rif}", box_style))
@@ -145,7 +146,7 @@ def generate_client_statement(
         company_info_content.append(Paragraph(f"Tel: {company_phone}", box_style))
     
     client_info_content = [
-        Paragraph("<b>Datos del Cliente</b>", ParagraphStyle('CTitle', parent=box_style, fontSize=10, textColor=colors.HexColor("#1e40af"))),
+        Paragraph("<b>Datos del Cliente</b>", ParagraphStyle('CTitle', parent=box_style, fontSize=10, textColor=INK)),
         Paragraph(f"<b>Código:</b> {client.client_code or '-'}", box_style),
         Paragraph(f"<b>Cliente/Tienda:</b> {client.store_name or client.name}", box_style),
         Paragraph(f"<b>RIF:</b> {client.rif_or_cedula or '-'}", box_style),
@@ -155,8 +156,8 @@ def generate_client_statement(
     
     t_info = Table([[company_info_content, client_info_content]], colWidths=[391, 391])
     t_info.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
-        ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#cbd5e1")),
+        ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
+        ("BOX", (0, 0), (-1, -1), BOX_WIDTH, LINE),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 12),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
@@ -171,8 +172,8 @@ def generate_client_statement(
     ]
     t_money = Table(money_data, colWidths=[391, 391])
     t_money.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fef2f2")),
-        ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#fecaca")),
+        ("BACKGROUND", (0, 0), (-1, -1), BLOCK_BG),
+        ("BOX", (0, 0), (-1, -1), BOX_WIDTH, LINE),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 12),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
@@ -181,7 +182,7 @@ def generate_client_statement(
     _, h_info = t_info.wrapOn(None, 782, 200)
     _, h_money = t_money.wrapOn(None, 782, 200)
     
-    th_style = ParagraphStyle('TH', parent=normal_style, textColor=colors.HexColor("#1e40af"), fontSize=9.5, leading=13)
+    th_style = ParagraphStyle('TH', parent=normal_style, textColor=INK, fontSize=9.5, leading=13)
     table_data = [[
         Paragraph("Nro.<br/>Orden", th_style),
         Paragraph("Fecha<br/>Emisión", th_style),
@@ -219,12 +220,12 @@ def generate_client_statement(
         
     t_items = Table(table_data, colWidths=[115, 100, 100, 80, 120, 120, 147], repeatRows=1)
     t_items.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
+        ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
         ("TOPPADDING", (0, 0), (-1, -1), 8),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+        ("GRID", (0, 0), (-1, -1), GRID_WIDTH, LINE),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
         ("ALIGN", (4, 0), (7, -1), "RIGHT"),
         ("ALIGN", (4, 1), (4, -1), "CENTER"),
     ]))
@@ -239,13 +240,13 @@ def generate_client_statement(
     
     def draw_header_footer(canvas, doc):
         canvas.saveState()
-        canvas.setFillColor(colors.gray)
+        canvas.setFillColor(MUTED)
         canvas.setFont(FONT_FAMILY, 9)
         canvas.drawCentredString(page_width / 2.0, 42, t["footer"])
         # 页码放在右下角
         
         if doc.page > 1:
-            canvas.setStrokeColor(colors.HexColor("#cbd5e1"))
+            canvas.setStrokeColor(LINE)
             canvas.setLineWidth(0.5)
             canvas.line(30, page_height - 30, page_width - 30, page_height - 30)
 
@@ -265,7 +266,7 @@ def generate_client_statement(
     elements = []
     
     elements.append(Paragraph("Estado de Cuenta de Cobro", title_style))
-    elements.append(Paragraph(f"Fecha de Emisión: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y-%m-%d %H:%M')}", ParagraphStyle('Center', parent=normal_style, alignment=1, textColor=colors.gray)))
+    elements.append(Paragraph(f"Fecha de Emisión: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y-%m-%d %H:%M')}", ParagraphStyle('Center', parent=normal_style, alignment=1, textColor=MUTED)))
     elements.append(Spacer(1, 15))
     
     elements.append(t_info)

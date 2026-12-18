@@ -937,6 +937,10 @@ def _kpi_values(section: str, rows: list[dict]) -> list[str]:
 def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "summary") -> bytes:
     """A4 报表：经营汇总（KPI + Top 商品）/ 销售汇总 / 采购汇总（KPI + 明细）。"""
     from app.services.doc_pdf import _NumberedCanvas
+    from app.services.pdf_theme import (
+        HEAD_BG, INK, INK_SOFT, LINE, LINE_SOFT, MUTED, ZEBRA,
+        GRID_WIDTH, HEAD_UNDERLINE_WIDTH,
+    )
 
     lang = lang if lang in PDF_LABELS else "es"
     if section not in PDF_SECTION_METRICS:
@@ -957,20 +961,20 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
     buffer = io.BytesIO()
     styles = getSampleStyleSheet()
     style_company = ParagraphStyle("RepCompany", parent=styles["Normal"], fontName=f"{FONT_FAMILY}-Bold",
-                                   fontSize=15, leading=19, textColor=colors.HexColor("#0F172A"))
+                                   fontSize=15, leading=19, textColor=INK)
     style_company_meta = ParagraphStyle("RepCompanyMeta", parent=styles["Normal"], fontName=FONT_FAMILY,
-                                        fontSize=7.5, leading=10, textColor=colors.HexColor("#64748B"))
+                                        fontSize=7.5, leading=10, textColor=MUTED)
     style_title = ParagraphStyle("RepTitle", parent=styles["Normal"], fontName=f"{FONT_FAMILY}-Bold",
-                                 fontSize=14, leading=18, alignment=2, textColor=colors.HexColor("#0F172A"))
+                                 fontSize=14, leading=18, alignment=2, textColor=INK)
     style_meta = ParagraphStyle("RepMeta", parent=styles["Normal"], fontName=FONT_FAMILY,
-                                fontSize=7.5, leading=10.5, alignment=2, textColor=colors.HexColor("#475569"))
+                                fontSize=7.5, leading=10.5, alignment=2, textColor=INK_SOFT)
     style_h2 = ParagraphStyle("RepH2", parent=styles["Normal"], fontName=f"{FONT_FAMILY}-Bold",
-                              fontSize=10, leading=13, textColor=colors.HexColor("#0F172A"),
+                              fontSize=10, leading=13, textColor=INK,
                               spaceBefore=8, spaceAfter=5)
     style_body = ParagraphStyle("RepBody", parent=styles["Normal"], fontName=FONT_FAMILY,
-                                fontSize=8.5, leading=12, textColor=colors.HexColor("#334155"))
+                                fontSize=8.5, leading=12, textColor=INK_SOFT)
     style_th = ParagraphStyle("RepTH", parent=styles["Normal"], fontName=f"{FONT_FAMILY}-Bold",
-                              fontSize=8, leading=10.5, textColor=colors.white)
+                              fontSize=8, leading=10.5, textColor=INK)
     style_td = ParagraphStyle("RepTD", parent=styles["Normal"], fontName=FONT_FAMILY, fontSize=8, leading=10.5)
     style_td_r = ParagraphStyle("RepTDR", parent=style_td, alignment=2)
     # 横向台账列多，字号和内边距单独压缩，避免 13 列挤成不可读。
@@ -981,9 +985,10 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
     def table_style(header_rows: int = 1, compact: bool = False):
         pad = 3 if compact else 5
         return TableStyle([
-            ("BACKGROUND", (0, 0), (-1, header_rows - 1), colors.HexColor("#0F172A")),
-            ("ROWBACKGROUNDS", (0, header_rows), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+            ("BACKGROUND", (0, 0), (-1, header_rows - 1), HEAD_BG),
+            ("LINEBELOW", (0, header_rows - 1), (-1, header_rows - 1), HEAD_UNDERLINE_WIDTH, INK_SOFT),
+            ("ROWBACKGROUNDS", (0, header_rows), (-1, -1), [colors.white, ZEBRA]),
+            ("GRID", (0, 0), (-1, -1), GRID_WIDTH, LINE),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("TOPPADDING", (0, 0), (-1, -1), pad),
             ("BOTTOMPADDING", (0, 0), (-1, -1), pad),
@@ -1050,7 +1055,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         data_rows = data.get("rows") or []
         kpi_labels = PDF_KPI_LABELS[section][lang]
         kpi_values = _kpi_values(section, data_rows)
-        kpi_label_style = ParagraphStyle("RepKpiLabel", parent=style_td, fontSize=7.5, textColor=colors.HexColor("#64748B"))
+        kpi_label_style = ParagraphStyle("RepKpiLabel", parent=style_td, fontSize=7.5, textColor=MUTED)
         kpi_value_style = ParagraphStyle("RepKpiValue", parent=style_td, fontName=f"{FONT_FAMILY}-Bold", fontSize=9)
         kpi_cells = [[
             [Paragraph(kpi_labels[i], kpi_label_style), Paragraph(kpi_values[i], kpi_value_style)]
@@ -1058,9 +1063,9 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         ]]
         kpi_table = Table(kpi_cells, colWidths=[content_width / len(kpi_labels)] * len(kpi_labels))
         kpi_table.setStyle(TableStyle([
-            ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
-            ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
-            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ("BOX", (0, 0), (-1, -1), HEAD_UNDERLINE_WIDTH, LINE),
+            ("INNERGRID", (0, 0), (-1, -1), 0.3, LINE_SOFT),
+            ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("TOPPADDING", (0, 0), (-1, -1), 6),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 6),

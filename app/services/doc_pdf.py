@@ -79,14 +79,16 @@ def summary_top(totals_count: int, payment_count: int) -> float:
         heights.append(payments_block_height(payment_count))
     return FOOTER_SAFE_Y + FOOTER_BAND_H + (max(heights) if heights else 0)
 
-INK = colors.HexColor("#0f172a")
-INK_SOFT = colors.HexColor("#475569")
-MUTED = colors.HexColor("#64748b")
-LINE = colors.HexColor("#cbd5e1")
-HEAD_BG = colors.HexColor("#fafbfd")
-ZEBRA = colors.HexColor("#fcfdfe")
-BLOCK_BG = colors.HexColor("#f7f9fc")
-BAND_BG = colors.HexColor("#f2f5f9")
+from app.services.pdf_theme import (
+    BAND_BG,
+    BLOCK_BG,
+    HEAD_BG,
+    INK,
+    INK_SOFT,
+    LINE,
+    MUTED,
+    ZEBRA,
+)
 
 MONEY_ALIGN = TA_RIGHT
 VE_TZ = ZoneInfo("America/Caracas")
@@ -566,7 +568,7 @@ def build_a4_document(
     rows_per_page: int = 0,
     title_color: Optional[str] = None,
     compact_rows: bool = False,
-    page_border: bool = False,
+    page_border: bool = True,
 ) -> None:
     st = _styles()
     page_size = rows_per_page if rows_per_page and rows_per_page > 0 else max(1, len(rows))
