@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-full bg-surface-raised pb-6">
+  <div class="min-h-full bg-surface-raised pb-24">
     <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
       <MobilePageHeader :title="$tv('Inicio')" :icon="Home">
         <template #center>
@@ -32,6 +32,8 @@
 
     <!-- 报表就是首页本身：周期选择、销售、利润、库存与应收都在这里 -->
     <MobileReportsView ref="reportRef" />
+
+    <MobileQuickActions @saved="handleQuickSaved" />
 
     <section class="mb-6 pt-5">
       <div class="px-4">
@@ -83,6 +85,7 @@ import { ChevronRight, Home } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import MobileReportsView from "./MobileReportsView.vue";
+import MobileQuickActions from "./MobileQuickActions.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
@@ -138,6 +141,10 @@ const loadHeader = async () => {
   } catch (error) {
     console.error(error);
   }
+};
+
+const handleQuickSaved = () => {
+  refresh();
 };
 
 const refresh = async () => {

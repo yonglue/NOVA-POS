@@ -1,0 +1,562 @@
+<template>
+  <!-- 首页右下角 + 快速登记 -->
+  <button
+    v-if="showFab"
+    type="button"
+    data-testid="mobile-quick-add"
+    :aria-label="$tv('Registro rápido')"
+    class="fixed right-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-accent/30 transition-transform active:scale-90"
+    @click="openActions"
+  >
+    <Plus :size="26" :stroke-width="2.4" />
+  </button>
+
+  <!-- 动作面板 -->
+  <Teleport to="body">
+    <Transition name="qa-sheet">
+      <div
+        v-if="sheetMode === 'actions'"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="$tv('Registro rápido')"
+        class="fixed inset-0 z-[10040] flex flex-col justify-end bg-black/50"
+        @click.self="closeActions"
+        @keydown.esc.stop.prevent="closeActions"
+      >
+        <div class="w-full rounded-t-3xl bg-surface shadow-2xl">
+          <div class="flex items-center justify-between px-4 pb-2 pt-3">
+            <h2 class="text-base font-bold text-primary">{{ $tv("Registro rápido") }}</h2>
+            <MobileIconButton :aria-label="$tv('Cerrar')" @click="closeActions">
+              <X :size="20" />
+            </MobileIconButton>
+          </div>
+          <div class="space-y-2 px-4 pb-[calc(14px+env(safe-area-inset-bottom))]">
+            <button
+              v-if="canExpense"
+              type="button"
+              data-testid="quick-action-expense"
+              class="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-raised p-3 text-left transition-transform active:scale-[0.98]"
+              @click="goFromActions('expense')"
+            >
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warning/10 text-warning">
+                <Receipt :size="20" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-bold text-primary">{{ $tv("Registrar gasto") }}</span>
+                <span class="mt-0.5 block text-[11px] text-muted">{{ $tv("Salida de caja o de la empresa") }}</span>
+              </span>
+              <ChevronRight :size="17" class="shrink-0 text-muted" />
+            </button>
+
+            <button
+              v-if="canCollect"
+              type="button"
+              data-testid="quick-action-payment"
+              class="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-raised p-3 text-left transition-transform active:scale-[0.98]"
+              @click="goFromActions('payment')"
+            >
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
+                <HandCoins :size="20" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-bold text-primary">{{ $tv("Registrar cobro") }}</span>
+                <span class="mt-0.5 block text-[11px] text-muted">{{ $tv("Registrar pago de cliente") }}</span>
+              </span>
+              <ChevronRight :size="17" class="shrink-0 text-muted" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+
+  <!-- 登记费用：移动端全屏表单 -->
+  <MobileDetailSheet
+    :open="sheetMode === 'expense'"
+    :title="$tv('Registrar gasto')"
+    body-class="space-y-3 p-4"
+    @close="closeExpense"
+  >
+    <div class="rounded-xl border border-line bg-surface p-3">
+      <label for="quick-expense-desc" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Descripción") }} *</label>
+      <input
+        id="quick-expense-desc"
+        v-model="expense.description"
+        type="text"
+        maxlength="255"
+        :placeholder="$tv('Ej.: Alquiler del local')"
+        class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-primary outline-none focus:border-accent"
+      />
+    </div>
+
+    <div class="rounded-xl border border-line bg-surface p-3">
+      <label for="quick-expense-amount" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Monto") }} *</label>
+      <div class="mt-1.5 flex items-center gap-2">
+        <input
+          id="quick-expense-amount"
+          v-model="expense.amount"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          enterkeyhint="done"
+          placeholder="0,00"
+          class="min-w-0 flex-1 bg-transparent font-mono text-2xl font-black tabular-nums text-primary outline-none"
+          @focus="$event.target.select()"
+        />
+        <MobileSegment
+          class="w-28 shrink-0"
+          :model-value="expense.currency"
+          :options="currencyOptions"
+          @update:model-value="setExpenseCurrency"
+        />
+      </div>
+      <div v-if="expense.currency === 'VES'" class="mt-3 border-t border-line pt-3">
+        <label for="quick-expense-rate" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Tasa de Cambio (Bs/$)") }} *</label>
+        <input
+          id="quick-expense-rate"
+          v-model="expense.exchange_rate"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          enterkeyhint="done"
+          placeholder="0,00"
+          class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 font-mono text-base font-bold tabular-nums text-primary outline-none focus:border-accent"
+        />
+        <div class="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-muted">
+          <span v-if="bcvRate > 0">{{ $tv("BCV del día") }}: <span class="font-mono font-bold text-secondary">{{ formatNumber(bcvRate) }}</span></span>
+          <button v-if="bcvRate > 0" type="button" class="shrink-0 font-semibold text-accent underline" @click="expense.exchange_rate = formatRateInput(bcvRate)">
+            {{ $tv("Usar BCV") }}
+          </button>
+        </div>
+        <p class="mt-1.5 font-mono text-[11px] font-semibold tabular-nums text-accent">≈ {{ formatMoney(expensePreviewUsd) }}</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div class="rounded-xl border border-line bg-surface p-3">
+        <label for="quick-expense-category" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Categoría") }}</label>
+        <select id="quick-expense-category" v-model="expense.category" class="mt-1.5 h-10 w-full rounded-xl border border-line bg-surface px-2 text-sm font-semibold text-primary outline-none">
+          <option v-for="cat in categories" :key="cat.value" :value="cat.value">{{ cat.label }}</option>
+        </select>
+      </div>
+      <div class="rounded-xl border border-line bg-surface p-3">
+        <label for="quick-expense-date" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Fecha") }}</label>
+        <input id="quick-expense-date" v-model="expense.expense_date" type="date" class="mt-1.5 h-10 w-full rounded-xl border border-line bg-surface px-2 font-mono text-sm font-semibold text-primary outline-none" />
+      </div>
+    </div>
+
+    <div class="rounded-xl border border-line bg-surface p-3">
+      <label for="quick-expense-method" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Método de Pago") }}</label>
+      <select id="quick-expense-method" v-model="expense.payment_method" class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-primary outline-none">
+        <option v-for="method in paymentMethods" :key="method.value" :value="method.value">{{ method.label }}</option>
+      </select>
+    </div>
+
+    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface p-3">
+      <input v-model="expense.pay_from_shift" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
+      <span class="min-w-0">
+        <span class="block text-xs font-bold text-primary">{{ $tv("Pagado desde la caja del turno") }}</span>
+        <span class="mt-0.5 block text-[10px] leading-relaxed text-muted">{{ $tv("Márcalo solo si el dinero salió del cajón del cajero. Si lo pagó el dueño o por banco, déjalo desmarcado y quedará como cuenta de la empresa.") }}</span>
+      </span>
+    </label>
+
+    <div class="rounded-xl border border-line bg-surface p-3">
+      <label for="quick-expense-receipt" class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Comprobante (opcional)") }}</label>
+      <input id="quick-expense-receipt" v-model="expense.receipt_url" type="url" inputmode="url" placeholder="https://…" class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-primary outline-none focus:border-accent" />
+    </div>
+
+    <p v-if="expenseError" class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-bold text-danger">{{ expenseError }}</p>
+
+    <template #footer>
+      <MobileButton block :disabled="expenseSubmitting" @click="saveExpense">
+        <Loader2 v-if="expenseSubmitting" :size="17" class="animate-spin" />
+        <Receipt v-else :size="17" />
+        {{ expenseSubmitting ? $tv("Guardando...") : $tv("Guardar") }}
+      </MobileButton>
+    </template>
+  </MobileDetailSheet>
+
+  <!-- 客户回款：先选客户 -->
+  <MobileDetailSheet
+    :open="sheetMode === 'payment'"
+    :title="$tv('Registrar cobro')"
+    body-class="space-y-3 p-4"
+    @close="closeClientPicker"
+  >
+    <MobileSearchInput
+      v-model="clientQuery"
+      :placeholder="$tv('Buscar cliente con deuda...')"
+      :clear-label="$tv('Limpiar')"
+      @input="onClientSearchInput"
+      @clear="loadClients()"
+    />
+
+    <div v-if="clientsLoading" class="space-y-2">
+      <div v-for="i in 4" :key="i" class="h-16 animate-pulse rounded-xl border border-line bg-surface"></div>
+    </div>
+
+    <div v-else-if="clientsError" class="rounded-xl border border-line bg-surface px-4 py-8 text-center">
+      <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
+      <MobileButton variant="secondary" size="sm" class="mt-3" @click="loadClients()">{{ $tv("Reintentar") }}</MobileButton>
+    </div>
+
+    <MobileEmpty v-else-if="clients.length === 0" :text="$tv('No hay clientes con deuda.')" />
+
+    <div v-else class="space-y-2">
+      <button
+        v-for="client in clients"
+        :key="client.id"
+        type="button"
+        class="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3 text-left transition-transform active:scale-[0.98]"
+        @click="chooseClient(client)"
+      >
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-bold text-primary">{{ clientDisplayName(client) }}</span>
+          <span class="mt-0.5 block truncate text-[10px] text-muted">
+            {{ client.client_code || "S/N" }}<template v-if="client.rif_or_cedula"> · {{ client.rif_or_cedula }}</template>
+          </span>
+        </span>
+        <span class="shrink-0 text-right">
+          <span class="block text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ $tv("Deuda") }}</span>
+          <span class="mt-0.5 block font-mono text-sm font-black tabular-nums text-danger">{{ formatMoney(client.debt) }}</span>
+        </span>
+        <ChevronRight :size="16" class="shrink-0 text-muted" />
+      </button>
+    </div>
+  </MobileDetailSheet>
+
+  <!-- 复用现有回款面板 -->
+  <MobilePaymentSheet
+    :open="paymentOpen"
+    :client="selectedClient"
+    @close="closePayment"
+    @saved="onPaymentSaved"
+  />
+</template>
+
+<script setup>
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
+import { ChevronRight, HandCoins, Loader2, Plus, Receipt, X } from "lucide-vue-next";
+import { apiFetch, readApiError } from "../utils/api";
+import { formatMoney, formatNumber, parseMoneyInput } from "../utils/money";
+import { clientDisplayName } from "../utils/clientDisplay";
+import { localize, localizeTemplate, useI18n } from "../composables/useI18n";
+import { useNotifications } from "../composables/useNotifications";
+import { usePermissions } from "../composables/usePermissions";
+import MobileButton from "./ui/MobileButton.vue";
+import MobileIconButton from "./ui/MobileIconButton.vue";
+import MobileSegment from "./ui/MobileSegment.vue";
+import MobileSearchInput from "./ui/MobileSearchInput.vue";
+import MobileEmpty from "./ui/MobileEmpty.vue";
+import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
+import MobilePaymentSheet from "./MobilePaymentSheet.vue";
+import { lockMobileScroll, useMobileBack, whenMobileBackSettled } from "./ui/overlay";
+
+const emit = defineEmits(["saved"]);
+
+const { showToast } = useNotifications();
+const { hasPermission } = usePermissions();
+const { currentLang } = useI18n();
+
+const sheetMode = ref(null); // actions | expense | payment
+const paymentOpen = ref(false);
+const selectedClient = ref(null);
+const canWritePayment = ref(false);
+const isActive = ref(true);
+
+const canExpense = computed(() => hasPermission("financial:manage"));
+const canCollect = computed(() => canWritePayment.value && hasPermission("clients:view"));
+const showFab = computed(
+  () => isActive.value && !sheetMode.value && !paymentOpen.value && (canExpense.value || canCollect.value),
+);
+
+let actionScrollRelease = null;
+watch(
+  () => sheetMode.value === "actions",
+  (open) => {
+    if (open) {
+      if (!actionScrollRelease) actionScrollRelease = lockMobileScroll();
+    } else if (actionScrollRelease) {
+      actionScrollRelease();
+      actionScrollRelease = null;
+    }
+  },
+);
+
+useMobileBack(() => sheetMode.value === "actions", () => {
+  sheetMode.value = null;
+  return true;
+});
+
+function openActions() {
+  if (sheetMode.value || paymentOpen.value) return;
+  sheetMode.value = "actions";
+}
+
+function closeActions() {
+  sheetMode.value = null;
+}
+
+async function goFromActions(mode) {
+  sheetMode.value = null;
+  await nextTick();
+  await whenMobileBackSettled();
+  if (mode === "expense") openExpense();
+  else openClientPicker();
+}
+
+// ==================== 登记费用 ====================
+const bcvRate = ref(0);
+const expenseSubmitting = ref(false);
+const expenseError = ref("");
+const expense = ref(blankExpense());
+
+const currencyOptions = [
+  { key: "USD", label: "USD", tone: "primary" },
+  { key: "VES", label: "Bs", tone: "primary" },
+];
+const categories = computed(() => {
+  void currentLang.value;
+  return [
+    { value: "Alquiler", label: localize("Alquiler") },
+    { value: "Servicios", label: localize("Servicios") },
+    { value: "Flete", label: localize("Flete") },
+    { value: "Impuestos", label: localize("Impuestos") },
+    { value: "Varios", label: localize("Varios") },
+  ];
+});
+const paymentMethods = computed(() => {
+  void currentLang.value;
+  return [
+    { value: "Cash_USD", label: localize("Efectivo USD") },
+    { value: "Cash_BS", label: localize("Efectivo Bs") },
+    { value: "Pago_Movil", label: localize("Pago Móvil") },
+    { value: "Card_POS", label: localize("Punto de venta") },
+    { value: "Bank_Transfer", label: localize("Transferencia") },
+  ];
+});
+
+function todayVe() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
+}
+function formatRateInput(rate) {
+  return String(rate ?? "").replace(".", ",");
+}
+
+function blankExpense() {
+  return {
+    description: "",
+    category: "Alquiler",
+    amount: "",
+    currency: "USD",
+    exchange_rate: formatRateInput(bcvRate.value),
+    payment_method: "Cash_USD",
+    expense_date: todayVe(),
+    pay_from_shift: false,
+    receipt_url: "",
+  };
+}
+
+const expensePreviewUsd = computed(() => {
+  const amount = parseMoneyInput(expense.value.amount);
+  if (expense.value.currency === "USD") return amount;
+  const rate = parseMoneyInput(expense.value.exchange_rate);
+  return rate > 0 ? amount / rate : 0;
+});
+
+function setExpenseCurrency(currency) {
+  expense.value.currency = currency;
+  if (currency === "VES" && !parseMoneyInput(expense.value.exchange_rate) && bcvRate.value > 0) {
+    expense.value.exchange_rate = formatRateInput(bcvRate.value);
+  }
+}
+
+async function loadBcvRate() {
+  try {
+    const res = await apiFetch("/api/settings/bcv-rate", { silent: true });
+    if (!res.ok) return;
+    const data = await res.json();
+    bcvRate.value = Number(data.rate || 0);
+    if (expense.value.currency === "VES" && !parseMoneyInput(expense.value.exchange_rate) && bcvRate.value > 0) {
+      expense.value.exchange_rate = formatRateInput(bcvRate.value);
+    }
+  } catch (error) {
+    // 汇率只用于默认值，失败不影响手填。
+  }
+}
+
+function openExpense() {
+  expenseError.value = "";
+  expenseSubmitting.value = false;
+  expense.value = blankExpense();
+  sheetMode.value = "expense";
+  loadBcvRate();
+}
+
+function closeExpense() {
+  if (expenseSubmitting.value) return;
+  sheetMode.value = null;
+}
+
+async function saveExpense() {
+  const amount = parseMoneyInput(expense.value.amount);
+  const rate = parseMoneyInput(expense.value.exchange_rate);
+  expenseError.value = "";
+  if (!expense.value.description.trim()) {
+    expenseError.value = localizeTemplate("{field} es obligatorio", { field: localize("Descripción") });
+    return;
+  }
+  if (!(amount > 0)) {
+    expenseError.value = localize("Indique un monto mayor a cero.");
+    return;
+  }
+  if (expense.value.currency === "VES" && !(rate > 0)) {
+    expenseError.value = localize("Indique la tasa de cambio");
+    return;
+  }
+
+  expenseSubmitting.value = true;
+  try {
+    const res = await apiFetch("/api/expenses", {
+      method: "POST",
+      body: JSON.stringify({
+        description: expense.value.description.trim(),
+        category: expense.value.category,
+        amount,
+        currency: expense.value.currency,
+        exchange_rate: expense.value.currency === "USD" ? 1 : rate,
+        payment_method: expense.value.payment_method,
+        expense_date: expense.value.expense_date || todayVe(),
+        pay_from_shift: Boolean(expense.value.pay_from_shift),
+        receipt_url: expense.value.receipt_url.trim(),
+      }),
+    });
+    if (!res.ok) {
+      expenseError.value = await readApiError(res);
+      return;
+    }
+    showToast(localize("Gasto registrado"), "success");
+    sheetMode.value = null;
+    emit("saved", "expense");
+  } catch (error) {
+    console.error(error);
+    expenseError.value = localize("No se pudo guardar.");
+  } finally {
+    expenseSubmitting.value = false;
+  }
+}
+
+// ==================== 客户回款（先选客户） ====================
+const clients = ref([]);
+const clientsLoading = ref(false);
+const clientsError = ref(false);
+const clientQuery = ref("");
+let clientSearchTimer = null;
+let clientRequestId = 0;
+
+function openClientPicker() {
+  clientQuery.value = "";
+  clients.value = [];
+  clientsError.value = false;
+  sheetMode.value = "payment";
+  loadClients();
+}
+
+function closeClientPicker() {
+  sheetMode.value = null;
+}
+
+function onClientSearchInput() {
+  if (clientSearchTimer) clearTimeout(clientSearchTimer);
+  clientSearchTimer = setTimeout(() => loadClients(), 350);
+}
+
+async function loadClients() {
+  const requestId = ++clientRequestId;
+  clientsLoading.value = true;
+  clientsError.value = false;
+  try {
+    const q = encodeURIComponent(clientQuery.value.trim());
+    const res = await apiFetch(
+      `/api/clients/paginated?page=1&page_size=50&q=${q}&status=DEBT`,
+      { silent: true },
+    );
+    if (!res.ok) throw new Error("clients_load_failed");
+    const data = await res.json();
+    if (requestId !== clientRequestId) return;
+    const items = Array.isArray(data.items) ? data.items : [];
+    clients.value = items.filter((client) => Number(client.debt) > 0);
+  } catch (error) {
+    if (requestId !== clientRequestId) return;
+    clients.value = [];
+    clientsError.value = true;
+  } finally {
+    if (requestId === clientRequestId) clientsLoading.value = false;
+  }
+}
+
+async function chooseClient(client) {
+  if (!client?.id) return;
+  sheetMode.value = null;
+  selectedClient.value = client;
+  await nextTick();
+  await whenMobileBackSettled();
+  paymentOpen.value = true;
+}
+
+function closePayment() {
+  if (!paymentOpen.value) return;
+  paymentOpen.value = false;
+  selectedClient.value = null;
+}
+
+function onPaymentSaved() {
+  paymentOpen.value = false;
+  selectedClient.value = null;
+  emit("saved", "payment");
+}
+
+// ==================== 权限 ====================
+async function fetchPaymentAccess() {
+  try {
+    const res = await apiFetch("/api/mobile/payments/access", { silent: true });
+    if (!res.ok) {
+      canWritePayment.value = false;
+      return;
+    }
+    canWritePayment.value = Boolean((await res.json()).can_write);
+  } catch (error) {
+    canWritePayment.value = false;
+  }
+}
+
+onMounted(() => {
+  fetchPaymentAccess();
+});
+
+onDeactivated(() => {
+  isActive.value = false;
+  sheetMode.value = null;
+  paymentOpen.value = false;
+  selectedClient.value = null;
+});
+
+onActivated(() => {
+  isActive.value = true;
+});
+
+onUnmounted(() => {
+  if (clientSearchTimer) clearTimeout(clientSearchTimer);
+  if (actionScrollRelease) {
+    actionScrollRelease();
+    actionScrollRelease = null;
+  }
+});
+</script>
+
+<style scoped>
+.qa-sheet-enter-active { transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+.qa-sheet-leave-active { transition: all 0.22s cubic-bezier(0.4, 0, 1, 1); }
+.qa-sheet-enter-from,
+.qa-sheet-leave-to { opacity: 0; transform: translateY(100%); }
+</style>
