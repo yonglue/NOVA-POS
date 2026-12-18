@@ -285,7 +285,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, onDeactivated, watch, nextTick } from "vue";
+import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
 import { FileText, Phone, MessageCircle, Download, FileDown, CalendarDays, ChevronDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
@@ -644,16 +644,22 @@ const downloadOrderPdf = async () => {
 
 
 // ====== initialOrderId ======
+const isViewActive = ref(true);
+let initialOrderRequestId = 0;
+
 watch(() => props.initialOrderId, async (newId) => {
-  if (!newId) return;
+  const requestId = ++initialOrderRequestId;
+  if (!newId || !isViewActive.value) return;
   try {
     const res = await apiFetch(`/api/pos/orders/paginated?q=${encodeURIComponent(newId)}&page=1&page_size=20`, { silent: true });
     if (!res.ok) throw new Error("order_lookup_failed");
     const data = await res.json();
+    if (requestId !== initialOrderRequestId || !isViewActive.value) return;
     const target = (Array.isArray(data.items) ? data.items : []).find((o) => o.orderId === newId);
     if (target) openDetail(target);
     else showToast(localize("Pedido no encontrado"), "error");
   } catch (e) {
+    if (requestId !== initialOrderRequestId || !isViewActive.value) return;
     console.error(e);
     showToast(localize("No se pudieron cargar los datos."), "error");
   }
@@ -695,7 +701,13 @@ onUnmounted(() => {
   if (searchTimeout) clearTimeout(searchTimeout);
 });
 
+onActivated(() => {
+  isViewActive.value = true;
+});
+
 onDeactivated(() => {
+  isViewActive.value = false;
+  initialOrderRequestId += 1;
   showDateRange.value = false;
   selectedOrder.value = null;
 });

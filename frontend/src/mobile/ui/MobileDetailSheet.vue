@@ -16,7 +16,7 @@
       @touchstart.passive="onTouchStart"
       @touchmove="onTouchMove"
       @touchend.passive="onTouchEnd"
-      @touchcancel.passive="onTouchEnd"
+      @touchcancel.passive="onTouchCancel"
       @keydown.esc.stop.prevent="$emit('close')"
     >
       <header class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
@@ -54,6 +54,10 @@ import MobileIconButton from "./MobileIconButton.vue";
 import { lockMobileScroll, useMobileBack } from "./overlay";
 
 // 移动端全屏详情壳：统一返回头、右滑返回手势、头部操作插槽和固定底栏
+// 左边缘区域留给 iOS/Android 系统返回手势，自定义右滑只响应该区域之外的拖动，
+// 避免原生返回动画和 translateX 同时执行。
+const NATIVE_EDGE_GUARD = 56;
+const SWIPE_CLOSE_DELAY = 220;
 const props = defineProps({
   open: { type: Boolean, default: false },
   title: { type: String, default: "" },
@@ -64,53 +68,82 @@ const emit = defineEmits(["close"]);
 const sheetEl = ref(null);
 const swipeX = ref(0);
 const isSwiping = ref(false);
+let tracking = false;
 let startX = 0;
 let startY = 0;
 let releaseScrollLock = null;
+let closeTimer = null;
+
+function clearCloseTimer() {
+  if (closeTimer) {
+    clearTimeout(closeTimer);
+    closeTimer = null;
+  }
+}
+
+function resetSwipe() {
+  tracking = false;
+  isSwiping.value = false;
+  swipeX.value = 0;
+  clearCloseTimer();
+}
+
+const isFormTarget = (target) =>
+  target instanceof Element &&
+  Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
 
 const onTouchStart = (event) => {
   if (!props.open || event.touches.length !== 1) return;
-  startX = event.touches[0].clientX;
-  startY = event.touches[0].clientY;
+  const touch = event.touches[0];
+  // 系统返回手势优先：左边缘 56px 内不使用自定义手势。
+  if (touch.clientX < NATIVE_EDGE_GUARD || isFormTarget(event.target)) return;
+  startX = touch.clientX;
+  startY = touch.clientY;
+  tracking = true;
   isSwiping.value = true;
+  clearCloseTimer();
 };
 
 const onTouchMove = (event) => {
-  if (!isSwiping.value) return;
+  if (!tracking || event.touches.length !== 1) return;
   const deltaX = event.touches[0].clientX - startX;
   const deltaY = event.touches[0].clientY - startY;
-  if (deltaX > 0 && Math.abs(deltaX) > Math.abs(deltaY) && startX < 50) {
+  if (deltaX > 0 && Math.abs(deltaX) > Math.abs(deltaY)) {
+    if (event.cancelable) event.preventDefault();
     swipeX.value = Math.pow(deltaX, 1.05);
   }
 };
 
 const onTouchEnd = () => {
-  if (!isSwiping.value) return;
+  if (!tracking) return;
+  tracking = false;
   isSwiping.value = false;
   if (swipeX.value > 100) {
     swipeX.value = window.innerWidth;
-    setTimeout(() => {
+    closeTimer = setTimeout(() => {
+      closeTimer = null;
       emit("close");
       swipeX.value = 0;
-    }, 250);
+    }, SWIPE_CLOSE_DELAY);
   } else {
     swipeX.value = 0;
   }
 };
 
+const onTouchCancel = () => {
+  resetSwipe();
+};
+
 watch(
   () => props.open,
   (open) => {
+    resetSwipe();
     if (open) {
-      swipeX.value = 0;
-      isSwiping.value = false;
       if (!releaseScrollLock) releaseScrollLock = lockMobileScroll();
       nextTick(() => sheetEl.value?.focus({ preventScroll: true }));
-    } else {
-      if (releaseScrollLock) {
-        releaseScrollLock();
-        releaseScrollLock = null;
-      }
+    } else if (releaseScrollLock) {
+      releaseScrollLock();
+      releaseScrollLock = null;
     }
   },
   { immediate: true },
@@ -123,6 +156,7 @@ onDeactivated(() => {
 });
 
 onUnmounted(() => {
+  resetSwipe();
   if (releaseScrollLock) {
     releaseScrollLock();
     releaseScrollLock = null;

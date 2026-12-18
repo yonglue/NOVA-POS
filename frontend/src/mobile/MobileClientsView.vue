@@ -402,7 +402,7 @@ import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
-import { lockMobileScroll, useMobileBack } from "./ui/overlay";
+import { lockMobileScroll, useMobileBack, whenMobileBackSettled } from "./ui/overlay";
 
 const labels = localizeReactive({
   title: "Clientes",
@@ -696,11 +696,13 @@ const formatPaymentTimestamp = (value) => {
   return `${datePart} ${match[4]}:${match[5]}`;
 };
 
-const jumpToOrder = (orderId) => {
+const jumpToOrder = async (orderId) => {
   selectedClient.value = null;
-  setTimeout(() => {
-    window.dispatchEvent(new CustomEvent('navigate-to-order', { detail: orderId }));
-  }, 250);
+  await nextTick();
+  // 等详情弹层的 history marker 回退完成，再切到订单页打开目标订单，
+  // 避免固定 250ms 定时器和浏览器 popstate 抢栈。
+  await whenMobileBackSettled();
+  window.dispatchEvent(new CustomEvent('navigate-to-order', { detail: orderId }));
 };
 
 const copyToClipboard = async (text) => {

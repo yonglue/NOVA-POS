@@ -178,7 +178,7 @@
 </template>
 
 <script setup>
-import { computed, ref, defineAsyncComponent, onMounted, onDeactivated } from "vue";
+import { computed, ref, defineAsyncComponent, onMounted, onActivated, onDeactivated } from "vue";
 import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
 import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
@@ -190,6 +190,7 @@ import { formatBsAmount, formatMoney } from "../utils/money";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
+import { useMobileBack } from "./ui/overlay";
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
@@ -226,6 +227,15 @@ const userInitial = computed(() =>
 const backHome = () => {
   window.dispatchEvent(new CustomEvent("switch-mobile-tab", { detail: "home" }));
 };
+
+// Mi Perfil 不是底部 Tab，给它一条历史标记，系统返回手势/返回键先回首页而不是退出应用。
+const isViewActive = ref(true);
+useMobileBack(
+  () => isViewActive.value,
+  () => {
+    backHome();
+  },
+);
 
 const roleLabel = computed(() => {
   const role = currentUserObj.value?.role;
@@ -304,9 +314,14 @@ defineExpose({ refresh });
 
 onMounted(refresh);
 
+onActivated(() => {
+  isViewActive.value = true;
+});
+
 const showChangePwd = ref(false);
 
 onDeactivated(() => {
+  isViewActive.value = false;
   showCashLedger.value = false;
   showLogoutConfirm.value = false;
   showChangePwd.value = false;

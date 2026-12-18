@@ -47,13 +47,13 @@ export function isTextEntryTarget(target) {
   return !["button", "submit", "reset", "checkbox", "radio", "file", "range", "color", "hidden"].includes(type);
 }
 
-// ===== 移动端返回键：弹层打开时压入一条 history 标记 =====
-// 多个弹层共用同一条标记；按一次返回只关闭最上层弹层，标记还在则
-// 重新压入，保证不会误退出页面。全部弹层关闭时自动把标记退掉。
+// ===== 移动端返回键：每个弹层一条 history 标记 =====
+// 嵌套弹层按打开顺序各自占一条历史记录，系统返回/原生右滑每次只关闭最上层，
+// 不会在关闭上层时露出底层页面或误退出应用。
 const backStack = [];
-let markerInHistory = false;
-let closingMarker = false;
-let popListenerBound = false;
+const settleWaiters = [];
+let reconcileScheduled = false;
+let pendingPop = 0;
 
 function isLayerMarker(state) {
   return Boolean(state && state.__novaMobileLayer === true);
@@ -65,6 +65,10 @@ function stripLayerMarker(state) {
   return rest;
 }
 
+// 页面刷新后可能残留一条旧标记；沿用当前 history.state，避免打开弹层时多压一条。
+let markerCount =
+  typeof window !== "undefined" && isLayerMarker(window.history.state) ? 1 : 0;
+
 function pushLayerMarker() {
   if (typeof window === "undefined") return;
   window.history.pushState(
@@ -72,24 +76,73 @@ function pushLayerMarker() {
     "",
     window.location.href,
   );
-  markerInHistory = true;
+  markerCount += 1;
+}
+
+function flushSettleWaiters() {
+  while (settleWaiters.length > 0) {
+    settleWaiters.shift()();
+  }
+}
+
+function maybeFlushSettled() {
+  if (reconcileScheduled || pendingPop > 0) return;
+  if (markerCount !== backStack.length) return;
+  flushSettleWaiters();
+}
+
+function reconcileHistory() {
+  if (typeof window === "undefined" || reconcileScheduled) return;
+  reconcileScheduled = true;
+  Promise.resolve().then(() => {
+    reconcileScheduled = false;
+    if (typeof window === "undefined" || pendingPop > 0) return;
+
+    if (markerCount > 0 && !isLayerMarker(window.history.state)) {
+      markerCount = 0;
+    }
+    const desired = backStack.length;
+    while (markerCount < desired) pushLayerMarker();
+    if (markerCount > desired) {
+      const delta = markerCount - desired;
+      pendingPop = delta;
+      window.history.go(-delta);
+      return;
+    }
+    maybeFlushSettled();
+  });
 }
 
 function handlePopState() {
-  if (isLayerMarker(window.history.state)) return;
+  if (typeof window === "undefined") return;
 
-  if (closingMarker) {
-    closingMarker = false;
-    markerInHistory = false;
-    if (backStack.length > 0) pushLayerMarker();
+  if (pendingPop > 0) {
+    markerCount = Math.max(0, markerCount - pendingPop);
+    pendingPop = 0;
+    reconcileHistory();
     return;
   }
 
-  if (!markerInHistory) return;
-  markerInHistory = false;
+  if (backStack.length === 0) {
+    markerCount = 0;
+    // 桌面端前进到遗留 marker 时顺手清掉标记，保持状态干净。
+    if (isLayerMarker(window.history.state)) {
+      window.history.replaceState(
+        stripLayerMarker(window.history.state),
+        "",
+        window.location.href,
+      );
+    }
+    maybeFlushSettled();
+    return;
+  }
 
+  markerCount = Math.max(0, markerCount - 1);
   const top = backStack[backStack.length - 1];
-  if (!top || !top.active) return;
+  if (!top || !top.active) {
+    reconcileHistory();
+    return;
+  }
 
   let shouldClose = true;
   try {
@@ -97,17 +150,41 @@ function handlePopState() {
   } catch (error) {
     console.error("Mobile back handler failed", error);
   }
+
   if (shouldClose) {
     top.active = false;
     backStack.pop();
+    if (markerCount === backStack.length) {
+      maybeFlushSettled();
+    } else {
+      reconcileHistory();
+    }
+  } else {
+    // onBack 拦截了返回（例如收款正在提交），把刚消耗的标记补回来。
+    while (markerCount < backStack.length) pushLayerMarker();
+    maybeFlushSettled();
   }
-  if (backStack.length > 0) pushLayerMarker();
 }
+
+let popListenerBound = false;
 
 function ensurePopListener() {
   if (popListenerBound || typeof window === "undefined") return;
   window.addEventListener("popstate", handlePopState);
   popListenerBound = true;
+}
+
+/**
+ * 等待程序化关闭弹层触发的 history.go() 处理完毕。
+ * 用于「关闭当前详情后立刻打开另一个详情」的接力场景，避免两次返回事件互相抢栈。
+ */
+export function whenMobileBackSettled() {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (!reconcileScheduled && pendingPop === 0) {
+    if (markerCount === backStack.length) return Promise.resolve();
+    reconcileHistory();
+  }
+  return new Promise((resolve) => settleWaiters.push(resolve));
 }
 
 /**
@@ -120,12 +197,11 @@ export function pushMobileBack(onBack) {
 
   const entry = { onBack, active: true };
   backStack.push(entry);
-  if (!markerInHistory && !closingMarker) {
-    if (isLayerMarker(window.history.state)) {
-      markerInHistory = true;
-    } else {
-      pushLayerMarker();
-    }
+  if (pendingPop === 0 && !reconcileScheduled) {
+    while (markerCount < backStack.length) pushLayerMarker();
+    if (markerCount > backStack.length) reconcileHistory();
+  } else {
+    reconcileHistory();
   }
 
   return () => {
@@ -133,15 +209,7 @@ export function pushMobileBack(onBack) {
     entry.active = false;
     const index = backStack.indexOf(entry);
     if (index >= 0) backStack.splice(index, 1);
-
-    if (backStack.length > 0 || !markerInHistory) return;
-    if (isLayerMarker(window.history.state)) {
-      markerInHistory = false;
-      closingMarker = true;
-      window.history.back();
-    } else {
-      markerInHistory = false;
-    }
+    reconcileHistory();
   };
 }
 
@@ -157,7 +225,9 @@ export function useMobileBack(isOpen, onBack) {
       current();
     }
   };
-  watch(isOpen, sync, { immediate: true });
+  // DOM 渲染完成后再压标记：Safari 原生返回动画使用历史条目快照，
+  // 等弹层出现在屏幕上再压栈，能避免关闭嵌套上层时露出旧页面快照。
+  watch(isOpen, sync, { immediate: true, flush: "post" });
   onScopeDispose(() => {
     if (!release) return;
     const current = release;
