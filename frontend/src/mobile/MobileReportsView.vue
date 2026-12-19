@@ -1,5 +1,29 @@
 <template>
   <div class="pb-2">
+    <Transition name="cost-toast">
+      <div
+        v-if="showCostToast && costIncomplete"
+        data-testid="cost-incomplete-banner"
+        role="status"
+        aria-live="polite"
+        class="fixed left-4 right-4 z-[60] flex items-start gap-2 rounded-xl border-2 border-warning/40 bg-warning/10 px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-warning shadow-2xl backdrop-blur-xl"
+        :style="{ top: 'calc(env(safe-area-inset-top) + 10px)' }"
+      >
+        <TriangleAlert :size="15" class="mt-0.5 shrink-0" />
+        <span class="min-w-0 flex-1">
+          {{ labels.costMissing.replace("{n}", String(summary.cost_missing_count || 0)) }}
+        </span>
+        <button
+          type="button"
+          :aria-label="$tv('Cerrar')"
+          class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-warning/80 transition-colors active:bg-warning/15"
+          @click="hideCostToast"
+        >
+          <X :size="14" />
+        </button>
+      </div>
+    </Transition>
+
     <section v-if="canViewFinancial" class="px-4 pt-4">
       <MobilePeriodPicker
         :preset="activePreset"
@@ -8,10 +32,6 @@
         @change="onPeriodChange"
       />
     </section>
-
-    <div v-if="costIncomplete" data-testid="cost-incomplete-banner" class="mx-4 mt-3 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2 text-[11px] leading-relaxed text-warning">
-      {{ labels.costMissing.replace("{n}", String(summary.cost_missing_count || 0)) }}
-    </div>
 
     <div v-if="isLoading" class="space-y-3 px-4 py-4">
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
@@ -105,7 +125,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { TriangleAlert, X } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";
@@ -190,6 +211,35 @@ const netProfitTone = computed(() =>
 const costIncomplete = computed(
   () => summary.value.cost_incomplete === true || Number(summary.value.cost_missing_count || 0) > 0,
 );
+
+// 黄色成本提醒：用户打开首页后从顶部滑入，展示 4 秒后自动收起。
+const COST_TOAST_VISIBLE_MS = 4000;
+const showCostToast = ref(false);
+let costToastTimer = null;
+let costToastShown = false;
+
+function clearCostToastTimer() {
+  if (costToastTimer) {
+    clearTimeout(costToastTimer);
+    costToastTimer = null;
+  }
+}
+
+function hideCostToast() {
+  showCostToast.value = false;
+  clearCostToastTimer();
+}
+
+function maybeShowCostToast() {
+  if (costToastShown || !costIncomplete.value) return;
+  costToastShown = true;
+  showCostToast.value = true;
+  clearCostToastTimer();
+  costToastTimer = setTimeout(() => {
+    showCostToast.value = false;
+    costToastTimer = null;
+  }, COST_TOAST_VISIBLE_MS);
+}
 const presetRange = (key) => {
   const today = veDateKey();
   if (key === "today") return { start: today, end: today };
@@ -221,6 +271,7 @@ const loadFallback = async () => {
   };
   topProducts.value = [];
   emit("top-products", { items: [], loading: false });
+  maybeShowCostToast();
 };
 
 const loadReport = async () => {
@@ -249,6 +300,7 @@ const loadReport = async () => {
     summary.value = data.summary || {};
     topProducts.value = Array.isArray(data.top_products) ? data.top_products : [];
     emit("top-products", { items: topProducts.value, loading: false });
+    maybeShowCostToast();
   } catch (error) {
     if (requestId !== reportRequestId) return;
     loadError.value = localize("No se pudo cargar el resumen.");
@@ -303,4 +355,25 @@ onMounted(() => {
   loadReport();
   loadRates();
 });
+
+onBeforeUnmount(() => {
+  clearCostToastTimer();
+});
 </script>
+<style scoped>
+.cost-toast-enter-active,
+.cost-toast-leave-active {
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+}
+.cost-toast-enter-from,
+.cost-toast-leave-to {
+  opacity: 0;
+  transform: translateY(-140%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cost-toast-enter-active,
+  .cost-toast-leave-active {
+    transition: none;
+  }
+}
+</style>
