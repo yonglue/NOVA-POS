@@ -10,6 +10,14 @@
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
       <MobilePageHeader :title="labels.title" :icon="FileText" />
 
+      <!-- 与首页一致：日期周期放在最顶部，先选时间再看筛选和订单 -->
+      <MobilePeriodPicker
+        :preset="activePreset"
+        :start-date="historyStart"
+        :end-date="historyEnd"
+        @change="onPeriodChange"
+      />
+
       <!-- 状态过滤：与 Inventario 一致的胶囊按钮 -->
       <div class="flex items-center gap-2">
         <MobileChip
@@ -34,13 +42,6 @@
         @clear="clearSearch"
       />
 
-      <!-- 与首页一致：Hoy / 7 días / Este mes / Todo / Personalizado -->
-      <MobilePeriodPicker
-        :preset="activePreset"
-        :start-date="historyStart"
-        :end-date="historyEnd"
-        @change="onPeriodChange"
-      />
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </div>
 
