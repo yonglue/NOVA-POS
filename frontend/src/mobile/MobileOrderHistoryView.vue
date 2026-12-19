@@ -1,22 +1,30 @@
 <template>
   <div class="min-h-full bg-surface-raised">
-    <!-- 顶部固定区：只保留标题，筛选随内容滚动，首屏更清爽 -->
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
+    <!-- 顶部固定区：标题 + 日期 + 搜索 + 状态筛选统一吸顶 -->
+    <header class="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
       <MobilePageHeader :title="labels.title" :icon="FileText" />
+
+      <!-- 与首页一致：日期周期放在顶部 -->
+      <MobilePeriodPicker
+        :preset="activePreset"
+        :start-date="historyStart"
+        :end-date="historyEnd"
+        @change="onPeriodChange"
+      />
+
+      <MobileSearchInput
+        v-model="searchQuery"
+        :placeholder="labels.searchPlaceholder"
+        :clear-label="$tv('Limpiar')"
+        @input="handleSearchInput"
+        @clear="clearSearch"
+      />
+
+      <MobileSegment v-model="statusFilter" :options="statusSegmentOptions" />
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </header>
 
     <div class="relative z-10">
-      <!-- 与首页一致：日期周期在内容最顶部，先选时间再看数据 -->
-      <section class="px-4 pt-4">
-        <MobilePeriodPicker
-          :preset="activePreset"
-          :start-date="historyStart"
-          :end-date="historyEnd"
-          @change="onPeriodChange"
-        />
-      </section>
-
       <!-- 销售看板 -->
       <section class="mt-3 px-4">
         <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-4 py-3 shadow-lg">
@@ -40,17 +48,6 @@
         </div>
       </section>
 
-      <!-- 搜索 + 状态分段筛选：用干净的分段条替代一排彩色描边胶囊 -->
-      <section class="mt-4 space-y-2.5 px-4">
-        <MobileSearchInput
-          v-model="searchQuery"
-          :placeholder="labels.searchPlaceholder"
-          :clear-label="$tv('Limpiar')"
-          @input="handleSearchInput"
-          @clear="clearSearch"
-        />
-        <MobileSegment v-model="statusFilter" :options="statusSegmentOptions" />
-      </section>
 
       <!-- 仅首次加载显示骨架屏；筛选/周期/搜索变更保留旧列表 -->
       <div v-if="isLoading && orders.length === 0" class="mt-3 px-4">
