@@ -45,6 +45,7 @@ _daily_locked: "RateSnapshot | None" = None
 _daily_locked_key: str | None = None
 _future_checked_key: str | None = None
 _future_checked_at: float = 0.0
+_weekend_repaired_day: str | None = None
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,13 @@ def _future_effective_day(now: datetime, day: str) -> str | None:
 def _can_fetch_official_for_today(now: datetime) -> bool:
     """只有工作日 16:00 前抓到的官网值才是当天有效汇率。"""
     return now.weekday() < 5 and now.time() < BCV_PUBLISH_CUTOFF
+
+
+def _previous_business_day(day: str) -> str:
+    current = date.fromisoformat(day) - timedelta(days=1)
+    while current.weekday() >= 5:
+        current -= timedelta(days=1)
+    return current.isoformat()
 
 
 def _quantize(value) -> Decimal:
@@ -253,6 +261,65 @@ def _locked_snapshot(session: Session | None, day: str) -> RateSnapshot | None:
     snap = replace(snap, locked=True, lock_date=day, stale=False)
     _daily_locked = snap
     _daily_locked_key = day
+    return snap
+
+
+def _repair_legacy_weekend_lock(session: Session, day: str) -> RateSnapshot | None:
+    """纠正旧版本在周末凌晨误锁的“下一工作日官方值”。
+
+    旧逻辑周六 00:00 会把周五 16:00 发布、应周一才生效的官网值写成周六
+    锁定行。检测到周末官方行与上一工作日生效值不同时，就把它改回上一
+    工作日的值；管理员手工行（source=manual*）绝不改动。返回纠正后的快照。
+    """
+    row = _read_daily_row(session, day)
+    if row is None or float(row.rate or 0) <= 0:
+        return None
+    if str(row.source or "").startswith("manual"):
+        return None
+    prev = _read_daily_row(session, _previous_business_day(day))
+    if prev is None or float(prev.rate or 0) <= 0:
+        return None
+    prev_rate = _quantize(prev.rate)
+    if _quantize(row.rate) == prev_rate:
+        return None
+
+    source = str(prev.source or "official")[:16]
+    try:
+        bind = session.get_bind()
+        with Session(bind=bind) as store:
+            current = store.exec(
+                select(DailyExchangeRate).where(
+                    DailyExchangeRate.kind == BCV_KIND,
+                    DailyExchangeRate.rate_date == day,
+                )
+            ).first()
+            if current is None or float(current.rate or 0) <= 0:
+                return None
+            if str(current.source or "").startswith("manual"):
+                return None
+            current.rate = float(prev_rate)
+            current.source = source
+            current.operator = "sistema"
+            current.updated_at = now_ve()
+            store.add(current)
+            store.commit()
+    except Exception as e:
+        print(f"⚠️ 周末汇率锁定纠正失败: {e}")
+        return None
+
+    snap = RateSnapshot(
+        rate=prev_rate,
+        source=source,
+        updated_at=now_ve(),
+        stale=False,
+        locked=True,
+        lock_date=day,
+    )
+    _remember_daily(snap)
+    print(
+        f"⚠️ 已纠正周末汇率锁定 {day}: {float(row.rate)} → {float(prev_rate)}"
+        "（周五 16:00 发布的汇率周一才生效）"
+    )
     return snap
 
 
@@ -421,6 +488,16 @@ def get_effective_rate(
             return _remember(snap)
         return _remember(RateSnapshot(Decimal("0.0000"), "manual_unavailable", updated_at, True))
 
+    global _weekend_repaired_day
+    if (
+        session is not None
+        and not IS_MIRROR
+        and now.weekday() >= 5
+        and _weekend_repaired_day != day
+    ):
+        _weekend_repaired_day = day
+        _repair_legacy_weekend_lock(session, day)
+
     locked = _locked_snapshot(session, day)
     if locked is None and session is not None and not IS_MIRROR and not _can_fetch_official_for_today(now):
         # 周末和 16:00 后官网可能已展示下一生效日的新值，不能拿来锁今天；
@@ -470,7 +547,7 @@ def official_effective_day(now: datetime | None = None) -> str:
 
 def invalidate_rate_cache() -> None:
     global _cached, _cached_at, _last_good, _daily_locked, _daily_locked_key
-    global _future_checked_key, _future_checked_at
+    global _future_checked_key, _future_checked_at, _weekend_repaired_day
     with _lock:
         _cached = None
         _cached_at = 0.0
@@ -479,6 +556,7 @@ def invalidate_rate_cache() -> None:
         _daily_locked_key = None
         _future_checked_key = None
         _future_checked_at = 0.0
+        _weekend_repaired_day = None
 
 
 def to_usd(amount, currency: str) -> tuple[Decimal, RateSnapshot | None]:

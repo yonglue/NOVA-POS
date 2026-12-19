@@ -340,3 +340,60 @@ def _open_drawer(request):
         open_cash_shift(request.getfixturevalue("concurrent_client"))
     else:
         open_cash_shift(request.getfixturevalue("client"))
+
+
+@pytest.mark.no_drawer
+def test_legacy_weekend_official_lock_is_repaired_to_friday_effective_rate(
+    concurrent_client, concurrent_engine, monkeypatch
+):
+    """旧版本周六 00:00 会把周五 16:00 发布值误锁为周六；读取时应自动纠正。"""
+    def at(dt):
+        monkeypatch.setattr(fx, "now_ve", lambda: dt)
+        fx.invalidate_rate_cache()
+
+    at(datetime(2026, 12, 18, 9, 0))
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 110.0)
+    fri = concurrent_client.get("/api/settings/bcv-rate").json()
+    assert fri["rate"] == 110.0
+    assert fri["lock_date"] == "2026-12-18"
+
+    # 模拟旧逻辑留下的错误周末行：周六、周日都被写成周五 16:00 的 220。
+    with Session(concurrent_engine) as session:
+        for weekend_day in ("2026-12-19", "2026-12-20"):
+            session.add(
+                DailyExchangeRate(
+                    rate_date=weekend_day,
+                    kind="bcv",
+                    rate=220.0,
+                    source="official",
+                    operator="sistema",
+                )
+            )
+        session.commit()
+
+    at(datetime(2026, 12, 19, 10, 0))
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 220.0)
+    sat = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true").json()
+    assert sat["rate"] == 110.0
+    assert sat["lock_date"] == "2026-12-19"
+    assert sat["locked"] is True
+    assert sat["stale"] is False
+    assert sat["reference_rate"] == 220.0
+    assert sat["reference_effective_date"] == "2026-12-21"
+
+    at(datetime(2026, 12, 20, 10, 0))
+    sun = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true").json()
+    assert sun["rate"] == 110.0
+    assert sun["lock_date"] == "2026-12-20"
+    assert sun["reference_rate"] == 220.0
+    assert sun["reference_effective_date"] == "2026-12-21"
+
+    with Session(concurrent_engine) as session:
+        rows = session.exec(select(DailyExchangeRate)).all()
+        by_day = {row.rate_date: row.rate for row in rows}
+        assert by_day == {
+            "2026-12-18": 110.0,
+            "2026-12-19": 110.0,
+            "2026-12-20": 110.0,
+            "2026-12-21": 220.0,
+        }

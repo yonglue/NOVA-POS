@@ -269,8 +269,13 @@ const showBillingRate = computed(
     rates.value.locked &&
     (rates.value.lockDate ? rates.value.lockDate === veDateKey() : rates.value.source === "manual_override"),
 );
-// 参考汇率仅在本次查询真的拿到官方新值时才显示，未更新时不显示占位/回退值。
-const showReferenceRate = computed(() => rates.value.reference > 0 && Boolean(rates.value.referenceDate));
+// 参考汇率仅在本次查询真的拿到不同的官方新值时才显示：未更新（与当天值相同）时不重复占一行。
+const showReferenceRate = computed(
+  () =>
+    rates.value.reference > 0 &&
+    Boolean(rates.value.referenceDate) &&
+    (!showBillingRate.value || Math.abs(rates.value.reference - rates.value.billing) > 1e-9),
+);
 const hasRates = computed(
   () => canViewFinancial.value && (showBillingRate.value || showReferenceRate.value),
 );
