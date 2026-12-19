@@ -36,18 +36,9 @@
         </div>
 
         <div class="min-w-0 flex-1">
-          <!-- 顶部：整单商品行数与总单位数，放大为主信息 -->
-          <div
-            v-if="itemCount > 0"
-            data-testid="pos-footer-counts"
-            class="truncate font-mono text-[14px] font-black leading-[17px] text-primary"
-          >
-            {{ itemCount }} {{ $tv("Productos") }} · {{ formatQty(totalUnits) }} {{ $tv("Unidades") }}
-          </div>
           <div
             data-testid="pos-footer-name"
             class="line-clamp-2 text-[19px] font-black leading-[23px] tracking-tight text-primary"
-            :class="itemCount > 0 ? 'mt-0.5' : ''"
           >
             {{ item?.name || $tv("Seleccione una línea") }}
           </div>

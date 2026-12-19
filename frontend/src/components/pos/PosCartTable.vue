@@ -1,10 +1,11 @@
 <template>
-  <div
-    ref="containerRef"
-    @scroll.passive="handleScroll"
-    :class="{ 'is-scrolling': isScrolling }"
-    class="flex-1 flex flex-col overflow-y-auto overflow-x-auto bg-surface rounded-xl border border-line relative custom-scrollbar w-full"
-  >
+  <div class="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface">
+    <div
+      ref="containerRef"
+      @scroll.passive="handleScroll"
+      :class="{ 'is-scrolling': isScrolling }"
+      class="flex-1 flex flex-col overflow-y-auto overflow-x-auto relative custom-scrollbar w-full min-h-0"
+    >
     <!--
       成品行为像一张“可编辑的发票明细纸”：
       空白行永远铺满可视区，每行第一列就是扫码/搜索入口。
@@ -303,6 +304,16 @@
         </div>
       </div>
     </Teleport>
+    </div>
+
+    <!-- 主内容大框左下角：整单行数与总单位数 -->
+    <div
+      v-if="cartItemCount > 0"
+      data-testid="pos-cart-counts"
+      class="pointer-events-none absolute bottom-2.5 left-3 z-30 inline-flex items-center rounded-lg border border-line bg-surface-raised/95 px-2.5 py-1.5 font-mono text-[13px] font-black leading-none text-primary shadow-sm backdrop-blur-sm"
+    >
+      {{ cartItemCount }} {{ $tv("Productos") }} · {{ formatQty(cartTotalUnits) }} {{ $tv("Unidades") }}
+    </div>
   </div>
 </template>
 
@@ -458,6 +469,16 @@ const dropdownStyle = computed(() => ({
   left: `${dropdownPos.value.left}px`,
   width: `${dropdownPos.value.width}px`,
 }));
+
+// 与 PosGridFooter 的汇总口径保持一致：整单商品行数 + 基础单位总数。
+const cartItemCount = computed(() => (props.cartItems || []).length);
+const cartTotalUnits = computed(() =>
+  (props.cartItems || []).reduce(
+    (sum, item) =>
+      sum + (Number(item.base_quantity) || Number(item.quantity) || 0),
+    0,
+  ),
+);
 
 const FMCG_BASE_FALLBACK = "Unidad";
 const FMCG_BOX_FALLBACK = "Caja";
