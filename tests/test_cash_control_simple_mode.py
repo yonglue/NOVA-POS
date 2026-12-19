@@ -249,6 +249,7 @@ def test_simple_mode_attaches_todays_open_shift_when_present(client, session):
 
 def test_daily_close_counts_shiftless_orders_and_repayments(client, session):
     now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    buyer = _seed_client(session)
     session.add(
         Order(
             order_no="SIMPLE-DC-1",
@@ -271,8 +272,8 @@ def test_daily_close_counts_shiftless_orders_and_repayments(client, session):
     )
     session.add(
         ClientPaymentRecord(
-            client_id=1,
-            client_name="C",
+            client_id=buyer.id,
+            client_name=buyer.name,
             amount_usd=15.0,
             bcv_rate=100.0,
             payment_method="CASH_USD",
