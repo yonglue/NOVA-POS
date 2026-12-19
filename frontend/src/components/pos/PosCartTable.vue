@@ -19,7 +19,7 @@
           <th class="w-[48px] px-1 text-center">#</th>
           <th class="w-[156px] px-2 text-left">{{ $tv('Código') }}</th>
           <th class="px-2 text-left">{{ $tv('Producto') }}</th>
-          <th class="w-[100px] px-2 text-center">{{ $tv('Cant.') }}</th>
+          <th class="w-[176px] px-2 text-center">{{ $tv('Cant.') }}</th>
           <th class="w-[152px] px-2 text-center">{{ $tv('Unidad') }}</th>
           <th class="w-[140px] px-2 text-center">
             <span class="inline-flex items-center justify-center gap-1">{{ $tv('Precio') }}<span v-if="!isRetail" class="pos-keycap rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F4</span></span>
@@ -110,30 +110,36 @@
           </td>
 
           <td class="px-2 text-center">
-            <input
+            <!-- 数量与库存不足提示收进同一个容器，与 Unidad 的水平样式对齐。 -->
+            <div
               v-if="row.oem"
-              :ref="(el) => setCellRef(`${row._key}:qty`, el)"
-              v-model.number="row.quantity"
-              @focusin="emitSelect(row)"
-              @focus="$event.target.select()"
-              @change="commitRow(row)"
-              @keydown="handleCellKeydown($event, row, 'qty')"
-              type="number"
-              :min="row.unit_code === 'base' && row.base_unit_allows_decimal ? '0.001' : '1'"
-              :step="qtyStep(row.unit_code === 'base' && row.base_unit_allows_decimal)"
-              :inputmode="row.unit_code === 'base' && row.base_unit_allows_decimal ? 'decimal' : 'numeric'"
-              class="cell-input h-[34px] w-full px-1 text-center font-mono font-black outline-none text-sm no-spinner"
-              :class="row.oem && isLowStock(row) ? 'text-danger' : 'text-primary'"
-              :title="row.oem && isLowStock(row) ? $tv('Stock insuficiente') : ''"
-            />
-            <span
-              v-if="row.oem && isLowStock(row)"
-              class="mt-0.5 block text-[9px] font-bold leading-none text-danger"
-              data-testid="pos-line-low-stock"
+              class="qty-combo h-[34px] w-full"
+              :class="{ 'is-low': isLowStock(row) }"
             >
-              {{ $tv('Stock insuficiente') }}
-            </span>
-            <span v-else-if="!row.oem" class="font-mono text-sm text-muted/60">1</span>
+              <input
+                :ref="(el) => setCellRef(`${row._key}:qty`, el)"
+                v-model.number="row.quantity"
+                @focusin="emitSelect(row)"
+                @focus="$event.target.select()"
+                @change="commitRow(row)"
+                @keydown="handleCellKeydown($event, row, 'qty')"
+                type="number"
+                :min="row.unit_code === 'base' && row.base_unit_allows_decimal ? '0.001' : '1'"
+                :step="qtyStep(row.unit_code === 'base' && row.base_unit_allows_decimal)"
+                :inputmode="row.unit_code === 'base' && row.base_unit_allows_decimal ? 'decimal' : 'numeric'"
+                class="qty-combo-input h-full min-w-0 flex-1 px-1 text-center font-mono font-black outline-none text-sm no-spinner"
+                :class="isLowStock(row) ? 'text-danger' : 'text-primary'"
+                :title="isLowStock(row) ? $tv('Stock insuficiente') : ''"
+              />
+              <span
+                v-if="isLowStock(row)"
+                class="qty-combo-warn shrink-0 px-1.5"
+                data-testid="pos-line-low-stock"
+              >
+                {{ $tv('Stock insuficiente') }}
+              </span>
+            </div>
+            <span v-else class="font-mono text-sm text-muted/60">1</span>
           </td>
 
           <td class="px-2 text-center">
@@ -1364,7 +1370,8 @@ defineExpose({
   border-radius: 6px;
 }
 
-.unit-combo {
+.unit-combo,
+.qty-combo {
   display: flex;
   align-items: stretch;
   overflow: hidden;
@@ -1373,18 +1380,38 @@ defineExpose({
   background: var(--color-surface-raised);
   transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
-.unit-combo:hover {
+.unit-combo:hover,
+.qty-combo:hover {
   border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-line-strong));
   background: var(--color-surface);
 }
-.unit-combo:focus-within {
+.unit-combo:focus-within,
+.qty-combo:focus-within {
   background: var(--color-surface);
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
-.unit-combo-select {
+.qty-combo.is-low {
+  border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-line-strong));
+}
+.unit-combo-select,
+.qty-combo-input {
   border: 0;
   background: transparent;
+}
+.qty-combo-warn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  border-left: 1px solid color-mix(in srgb, var(--color-danger) 30%, transparent);
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  color: var(--color-danger);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
 .unit-combo-conv {
   display: inline-flex;
