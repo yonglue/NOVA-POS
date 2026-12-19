@@ -1,8 +1,5 @@
 <template>
-  <div
-    class="relative flex min-w-0 justify-between gap-2"
-    :class="$slots.center && !subtitle ? 'items-center' : 'items-start'"
-  >
+  <div class="relative flex min-h-10 min-w-0 items-center justify-between gap-2">
     <div v-if="$slots.leading" class="-ml-2 shrink-0 self-center">
       <slot name="leading" />
     </div>

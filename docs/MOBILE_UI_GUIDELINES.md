@@ -74,7 +74,7 @@
 
 ## 7. 页面结构约定
 
-- 顶部固定区：`sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pt-6 pb-3 backdrop-blur-xl`，第一个子元素固定是 `MobilePageHeader`。
+- 顶部固定区：`sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pt-6 pb-3 backdrop-blur-xl`，第一个子元素固定是 `MobilePageHeader`；`MobilePageHeader` 统一 `min-h-10`（40px）并垂直居中，与 40px 图标按钮同高，各页标题栏高度保持一致。
 - 列表：`px-4 mt-4 space-y-3`；卡片：`rounded-xl border border-line bg-surface p-3 shadow-sm`。
 - 详情：统一用 `MobileDetailSheet`；头部图标操作放 `#actions`，底部固定操作放 `#footer`（壳已处理上边框和安全区）。
 - 空状态用 `MobileEmpty`；列表到底用 `ListEndHint`。
