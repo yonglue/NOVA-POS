@@ -1396,7 +1396,8 @@ defineExpose({
   text-overflow: ellipsis;
   border-left: 1px solid var(--color-line);
   background: color-mix(in srgb, var(--color-surface-muted) 72%, transparent);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
