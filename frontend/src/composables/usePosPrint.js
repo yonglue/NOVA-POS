@@ -117,26 +117,36 @@ export function usePosPrint(showToast, systemConfig) {
     };
   };
 
-  const previewOrderTicket = (order) => {
-    // 审计批次5 W5：/api/pos/orders 返回 camelCase（totalUsd/totalBs/paymentSplits），
-    // 旧字段名兼容保留，但优先级颠倒后历史单预览 TOTAL 不再恒为 0。
+  /**
+   * 订单 → 80mm 小票数据。结账预览与历史补打共用，避免两份字段映射漂移。
+   * 保留旧字段名兼容（审计批次5 W5）：camelCase 优先，旧 snake_case 兜底。
+   */
+  const buildOrderReceiptData = (order = {}, options = {}) => {
     const rate = Number(order.bcvRate ?? order.bcv_rate ?? systemConfig.value?.bcv_rate ?? 0);
     const changeUsd = Number(order.change_usd ?? order.changeUsd ?? 0);
     const rawPayment =
       order.paymentSplits ?? order.payment_splits ?? order.payment ?? order.paymentSplit ?? {
         cashUsd: order.totalUsd ?? order.total_usd ?? order.total ?? 0,
       };
-    const html = renderThermalHtml({
+    const totalUsd = Number(
+      order.totalUsd ?? order.total_usd ?? order.totalAmountUsd ?? order.total ?? 0,
+    );
+    const totalBsInput = Number(order.totalBs ?? order.total_bs ?? order.totalAmountBs ?? 0);
+    // total_bs 在历史接口里没有单独字段时，用汇率兜底。
+    const totalBs = totalBsInput || (rate > 0 ? toMoney(totalUsd * rate) : 0);
+    return {
       ...fiscalDocMeta(order),
       company_name: systemConfig.value?.company_name || "",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
       order_no: order.fiscal_invoice_no || order.orderId || order.order_no || "-",
+      fiscal_invoice_no: order.fiscal_invoice_no || "",
       fiscal_control_no: order.fiscal_control_no || "",
       fiscal_serial: order.fiscal_serial || "",
-      date: order.time || order.created_at || order.date || localeDateTime(new Date()),
-      print_time: localeDateTime(new Date()),
+      date: order.time || order.created_at || order.date || options.defaultDate || "",
+      print_time: options.printTime || localeDateTime(new Date()),
+      copy_label: options.copyLabel || order.copy_label || "",
       client_name: order.clientName || order.client_name || "Cliente general",
       client_rif: order.client_rif || "",
       cashier: order.operator || order.cashier || "Admin",
@@ -144,19 +154,33 @@ export function usePosPrint(showToast, systemConfig) {
       items: order.items || [],
       gross_amount_usd: Number(order.grossAmountUsd ?? order.gross_amount_usd ?? 0),
       discount_amount_usd: Number(order.discountAmountUsd ?? order.discount_amount_usd ?? 0),
-      client_discount_percent: Number(order.clientDiscountPercent ?? order.client_discount_percent ?? 0),
+      client_discount_percent: Number(
+        order.clientDiscountPercent ?? order.client_discount_percent ?? 0,
+      ),
       base_usd: order.baseAmountUsd ?? order.base_usd ?? 0,
       tax_usd: order.taxAmountUsd ?? order.tax_usd ?? 0,
       igtf_amount_usd: order.igtfAmountUsd ?? order.igtf_amount_usd ?? 0,
-      total_usd: Number(order.totalUsd ?? order.total_usd ?? order.totalAmountUsd ?? order.total ?? 0),
-      total_bs: Number(order.totalBs ?? order.total_bs ?? order.totalAmountBs ?? 0),
+      total_usd: totalUsd,
+      total_bs: totalBs,
       paid_amount_usd: Number(order.paid_amount_usd ?? order.paidAmountUsd ?? 0),
-      payment_terms: Number(order.paymentTermsDays ?? order.payment_terms_days ?? order.payment_terms ?? 0),
+      payment_terms: Number(
+        order.paymentTermsDays ?? order.payment_terms_days ?? order.payment_terms ?? order.paymentTerms ?? 0,
+      ),
       due_date: order.due_date || "",
       change_usd: changeUsd,
       payment: restoreTenderedPayment(rawPayment, changeUsd, rate),
       reference: order.paymentReference || order.reference || "",
-    });
+      // 赊账后的客户累计欠款：预览/补打与结账实时小票同口径。
+      client_debt_after: Number(
+        order.client_debt_after ?? order.clientDebtAfter ?? order.clientDebt ?? 0,
+      ),
+    };
+  };
+
+  const previewOrderTicket = (order) => {
+    const html = renderThermalHtml(
+      buildOrderReceiptData(order, { defaultDate: localeDateTime(new Date()) }),
+    );
 
     receiptPreviewVisible.value = true;
 
@@ -203,50 +227,9 @@ export function usePosPrint(showToast, systemConfig) {
 
   /** 历史订单补打：走同一 80mm 渲染器，并打上 COPIA 标记。 */
   const reprintOrderTicket = (order) => {
-    const rate = Number(order.bcvRate ?? order.bcv_rate ?? systemConfig.value?.bcv_rate ?? 0);
-    const changeUsd = Number(order.change_usd ?? order.changeUsd ?? 0);
-    const receiptData = {
-      ...fiscalDocMeta(order),
-      company_name: systemConfig.value?.company_name || "",
-      rif: systemConfig.value?.rif || "",
-      address: systemConfig.value?.address || "",
-      phone: systemConfig.value?.phone || "",
-      order_no: order.fiscal_invoice_no || order.orderId || order.order_no || "-",
-      fiscal_control_no: order.fiscal_control_no || "",
-      fiscal_serial: order.fiscal_serial || "",
-      date: order.time || order.created_at || order.date || "",
-      print_time: localeDateTime(new Date()),
-      copy_label: "COPIA / REIMPRESION",
-      client_name: order.clientName || order.client_name || "Cliente general",
-      client_rif: order.client_rif || "",
-      cashier: order.operator || order.cashier || "Admin",
-      exchange_rate: rate,
-      items: order.items || [],
-      gross_amount_usd: Number(order.grossAmountUsd ?? order.gross_amount_usd ?? 0),
-      discount_amount_usd: Number(order.discountAmountUsd ?? order.discount_amount_usd ?? 0),
-      client_discount_percent: Number(order.clientDiscountPercent ?? order.client_discount_percent ?? 0),
-      base_usd: order.baseAmountUsd ?? order.base_usd ?? 0,
-      tax_usd: order.taxAmountUsd ?? order.tax_usd ?? 0,
-      igtf_amount_usd: order.igtfAmountUsd ?? order.igtf_amount_usd ?? 0,
-      total_usd: order.totalUsd ?? order.total_usd ?? 0,
-      total_bs: order.totalBs ?? order.total_bs ?? 0,
-      paid_amount_usd: order.paid_amount_usd ?? order.paidAmountUsd ?? 0,
-      due_date: order.due_date || "",
-      payment_terms: Number(order.paymentTermsDays ?? order.payment_terms_days ?? order.payment_terms ?? 0),
-      change_usd: changeUsd,
-      payment: restoreTenderedPayment(
-        order.paymentSplits ?? order.payment_splits ?? order.payment ?? {},
-        changeUsd,
-        rate,
-      ),
-      reference: order.paymentReference || order.reference || "",
-    };
-    // total_bs 在历史接口里没有单独字段时，用汇率兜底
-    if (!receiptData.total_bs && receiptData.exchange_rate) {
-      receiptData.total_bs = toMoney(
-        Number(receiptData.total_usd) * Number(receiptData.exchange_rate)
-      );
-    }
+    const receiptData = buildOrderReceiptData(order, {
+      copyLabel: "COPIA / REIMPRESION",
+    });
     showToast(`COPIA · ${receiptData.order_no}`, "success");
     autoPrintReceipt(receiptData);
   };
@@ -274,6 +257,7 @@ export function usePosPrint(showToast, systemConfig) {
     printPdfViaAgent,
     receiptPreviewVisible,
     previewIframe,
+    buildOrderReceiptData,
     autoPrintReceipt,
     previewOrderTicket,
     printFromPreview,

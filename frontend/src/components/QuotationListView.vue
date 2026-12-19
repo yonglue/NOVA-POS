@@ -418,7 +418,7 @@ watch(pdfPreviewVisible, (open) => {
 
 const previewPdf = async (row) => {
   try {
-    const res = await apiFetch(`/api/quotation/pdf/download?quotation_no=${row.quotation_no}`);
+    const res = await apiFetch(`/api/quotations/download/${row.id}?source=quotation`);
     if (!res.ok) throw new Error("Error al generar PDF");
     const blob = await res.blob();
     if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
@@ -434,7 +434,7 @@ const previewPdf = async (row) => {
 
 const downloadPdf = async (row) => {
   try {
-    const res = await apiFetch(`/api/quotation/pdf/download?quotation_no=${row.quotation_no}`);
+    const res = await apiFetch(`/api/quotations/download/${row.id}?source=quotation`);
     if (!res.ok) throw new Error("Error al descargar PDF");
     await saveBlob(await res.blob(), `${row.quotation_no}.pdf`);
   } catch (e) {
@@ -445,7 +445,7 @@ const downloadPdf = async (row) => {
 /** 打印报价单：桌面壳没有浏览器打印，统一交给本地打印代理出 A4。 */
 const printPdf = async (row) => {
   try {
-    const res = await apiFetch(`/api/quotation/pdf/download?quotation_no=${row.quotation_no}`);
+    const res = await apiFetch(`/api/quotations/download/${row.id}?source=quotation`);
     if (!res.ok) throw new Error("Error al generar PDF");
     await printPdfBlob(await res.blob(), `${row.quotation_no}.pdf`);
   } catch (e) {

@@ -331,9 +331,6 @@ def generate_and_save_quotation(
     )
     quotation_no = make_quotation_no()
 
-    # 获取客户的 RIF / 身份证信息以供热敏打印使用
-    client_rif = getattr(client_obj, "rif_or_cedula", None) or getattr(client_obj, "rif", None) or "V-00000000"
-
     lang = normalize_lang(getattr(payload, "lang", "es"))
 
     record = QuotationRecord(
@@ -382,40 +379,12 @@ def generate_and_save_quotation(
         vendor_name=actor.username,
     )
 
-    # 🌟 核心增强：在返回给前端的响应中，直接打包好符合热敏代理标准的 printPayload
-    # 这样前端在收到生成报价单成功后，可以直接把 printData 发给 WebSocket 代理打印 42 列精美小票！
-    # 抬头发票信息同样读取系统设置，避免打印出旧公司资料。
-    print_payload = {
-        "companyName": settings.company_name,
-        "companyRif": settings.rif,
-        "companyAddress": settings.address,
-        "companyPhone": settings.phone,
-        "order_no": quotation_no, # 报价单号作为单据编号打印
-        "date": datetime.now(ZoneInfo('America/Caracas')).strftime("%Y-%m-%d %H:%M:%S"),
-        "client_name": client_name,
-        "client_rif": client_rif,
-        "operator": actor.username,
-        "tasa": float(bcv_rate),
-        "items": [
-            {
-                "name": item.name,
-                "quantity": item.quantity,
-                "price": item.price,
-                "total": float(Decimal(str(item.price)) * item.quantity)
-            } for item in payload.items
-        ],
-        "total_usd": total_usd,
-        "total_bs": total_bs,
-        "payment_method": "PRESUPUESTO / COTIZACION"
-    }
-
+    base_url = PUBLIC_BASE_URL.rstrip("/") if PUBLIC_BASE_URL else str(request.base_url).rstrip("/")
     return {
         "status": "success",
         "quotation_id": record.id,
         "quotation_no": quotation_no,
-        "pdf_url": (PUBLIC_BASE_URL.rstrip("/") if PUBLIC_BASE_URL else str(request.base_url).rstrip("/"))
-                   + f"/api/quotation/pdf/download?quotation_no={quotation_no}",
-        "printData": print_payload  # 👈 前端拿到这个对象后直接 websocket 发送即可实现一模一样的 42 列打印
+        "pdf_url": f"{base_url}/api/quotations/download/{record.id}?source=quotation",
     }
 
 

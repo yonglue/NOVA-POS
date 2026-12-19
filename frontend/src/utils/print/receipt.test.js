@@ -78,3 +78,60 @@ describe("receipt Bs change rendering", () => {
     }
   });
 });
+
+describe("receipt parity with ESC/POS agent", () => {
+  it("prints a prominent offline pending banner", () => {
+    const html = renderThermalHtml({
+      order_no: "D-OFF-1",
+      offline_pending: true,
+      offline_note: "PENDIENTE DE SINCRONIZAR · D-OFF-1",
+      total_usd: 1,
+      total_bs: 100,
+      exchange_rate: 100,
+      items: [{ name: "Prueba", quantity: 1, price: 1 }],
+    });
+    expect(html).toContain("PENDIENTE DE SINCRONIZAR · D-OFF-1");
+    expect(html).toContain('class="offline');
+  });
+
+  it("falls back to payment_method when no payment split is present", () => {
+    const html = renderThermalHtml({
+      order_no: "D-PM-1",
+      payment_method: "Zelle",
+      total_usd: 10,
+      total_bs: 1000,
+      exchange_rate: 100,
+      items: [{ name: "Prueba", quantity: 1, price: 10 }],
+    });
+    expect(html).toContain("Métodos de Pago:");
+    expect(html).toContain("Zelle");
+  });
+
+  it("keeps unknown payment channel keys and prefers fiscal invoice number", () => {
+    const html = renderThermalHtml({
+      order_no: "INT-1",
+      fiscal_invoice_no: "00001234",
+      total_usd: 10,
+      total_bs: 1000,
+      exchange_rate: 100,
+      payment: { cashUsd: 5, extraChannel: 5 },
+      items: [{ name: "Prueba", quantity: 1, price: 10 }],
+    });
+    expect(html).toContain("extraChannel");
+    expect(html).toContain("00001234");
+  });
+
+  it("uses NOVA POS company fallback and hides negligible change", () => {
+    const html = renderThermalHtml({
+      order_no: "D-CHG-1",
+      total_usd: 10,
+      total_bs: 1000,
+      exchange_rate: 100,
+      change_usd: 0.005,
+      payment: { cashUsd: 10.005 },
+      items: [{ name: "Prueba", quantity: 1, price: 10 }],
+    });
+    expect(html).toContain("NOVA POS");
+    expect(html).not.toContain("Vuelto:");
+  });
+});

@@ -63,12 +63,11 @@ def test_system_settings_and_rate_flow_to_quotation_pos_and_audit(client, sessio
     )
     assert quotation.status_code == 200, quotation.text
     quote_body = quotation.json()
-    assert quote_body["printData"]["companyName"] == "ABASTOS SISTEMA C.A."
-    assert quote_body["printData"]["companyRif"] == "J-40123456-7"
-    assert quote_body["printData"]["tasa"] == 52.75
-    assert quote_body["printData"]["total_usd"] == 20.0
-    assert quote_body["printData"]["total_bs"] == 1055.0
     assert quote_body["quotation_no"].startswith("QT-")
+    assert quote_body["pdf_url"].endswith(
+        f"/api/quotations/download/{quote_body['quotation_id']}?source=quotation"
+    )
+    assert "printData" not in quote_body
 
     quoted = client.get("/api/quotations").json()
     assert len(quoted) == 1

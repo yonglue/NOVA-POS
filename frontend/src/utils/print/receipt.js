@@ -106,13 +106,15 @@ export function buildReceiptModel(data = {}) {
 
   return {
     company: {
-      name: data.company_name || "",
+      // 与 ESC/POS 实打保持同一兜底：公司名缺省时仍打印店名。
+      name: data.company_name || data.companyName || "NOVA POS",
       rif: data.rif || "",
       address: data.address || "",
       phone: data.phone || "",
     },
     doc: {
-      no: data.order_no || "-",
+      // 与 ESC/POS 实打一致：税控发票号优先于内部单号。
+      no: data.fiscal_invoice_no || data.order_no || "-",
       noLabel:
         data.document_no_label ||
         (data.document_kind === "FISCAL_INVOICE"
@@ -130,6 +132,9 @@ export function buildReceiptModel(data = {}) {
       cashier: data.cashier || data.operator || "",
       copyLabel: data.copy_label || "",
       reference: data.reference || "",
+      paymentMethod: data.payment_method || data.paymentMethod || "",
+      offlinePending: Boolean(data.offline_pending || data.offlinePending),
+      offlineNote: String(data.offline_note || data.offlineNote || ""),
       fiscalControl: data.fiscal_control_no || "",
       fiscalSerial: data.fiscal_serial || "",
     },
@@ -227,6 +232,7 @@ export function renderThermalHtml(data = {}) {
   .copy { border: 1px solid #000; padding: 2px 4px; margin: 4px 0; font-size: 9.5px; font-weight: 700; }
   .doc-title { font-size: 12px; font-weight: 700; margin: 3px 0; letter-spacing: .5px; }
   .nofiscal { border: 1px solid #000; padding: 3px 5px; margin: 4px 0; font-size: 9.5px; font-weight: 700; letter-spacing: .3px; }
+  .offline { border: 2px solid #000; padding: 4px 5px; margin: 5px 0; font-size: 10.5px; font-weight: 800; letter-spacing: .2px; word-break: break-word; }
   .item { padding: 2px 0; page-break-inside: avoid; }
   .item-name { word-break: break-word; overflow-wrap: anywhere; }
   .item-calc { font-size: 9.5px; }
@@ -248,6 +254,7 @@ export function renderThermalHtml(data = {}) {
   ${doc.copyLabel ? `<div class="copy center">${esc(doc.copyLabel)}</div>` : ""}
   ${doc.title ? `<div class="doc-title center">${esc(doc.title)}</div>` : ""}
   ${fiscalWarning ? `<div class="nofiscal center">${esc(fiscalWarning)}</div>` : ""}
+  ${doc.offlinePending || doc.offlineNote ? `<div class="offline center">${esc(doc.offlineNote || "PENDIENTE DE SINCRONIZAR")}</div>` : ""}
 
   <div class="divider"></div>
 
@@ -290,7 +297,12 @@ export function renderThermalHtml(data = {}) {
     <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
     ${paymentRows(payments)}
     ${doc.reference ? `<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>` : ""}
-    ${totals.changeBs > 0 ? `<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>` : ""}
+    ${totals.change > 0.01 ? `<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>` : ""}
+  </div>` : doc.paymentMethod ? `<div class="divider"></div>
+  <div class="meta">
+    <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
+    <div class="row"><span>${esc(doc.paymentMethod)}</span><span></span></div>
+    ${doc.reference ? `<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>` : ""}
   </div>` : ""}
 
   <div class="divider"></div>
@@ -301,5 +313,3 @@ export function renderThermalHtml(data = {}) {
 </html>`;
 }
 
-// 兼容旧引用：布局只剩这一份，别名不再维护第二套实现
-export const generateReceiptHtml = renderThermalHtml;

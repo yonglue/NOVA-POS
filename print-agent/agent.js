@@ -327,6 +327,15 @@ function renderReceipt(data) {
         ? "NO VÁLIDO COMO FACTURA"
         : "";
   if (fiscalWarning) s += center(fiscalWarning);
+
+  // 离线排队的小票：必须和浏览器预览一样醒目提示“待同步”。
+  const offlinePending = Boolean(data.offline_pending || data.offlinePending);
+  const offlineNote = String(pick(data.offline_note, data.offlineNote, "") || "").trim();
+  if (offlinePending || offlineNote) {
+    s += "\x1B\x45\x01"; // bold
+    s += center(offlineNote || "PENDIENTE DE SINCRONIZAR");
+    s += "\x1B\x45\x00"; // bold off
+  }
   s += divider("=");
 
   const noLabel = pick(
@@ -447,9 +456,15 @@ function renderReceipt(data) {
   };
   const paymentRows = [];
   if (payment) {
-    for (const [key, meta] of Object.entries(paymentMeta)) {
+    // 已知渠道按固定顺序输出；未知渠道保留 key 作为标签，绝不静默吞掉。
+    const paymentKeys = [
+      ...Object.keys(paymentMeta),
+      ...Object.keys(payment).filter((key) => !(key in paymentMeta)),
+    ];
+    for (const key of paymentKeys) {
       const raw = n(payment[key]);
       if (raw === 0) continue;
+      const meta = paymentMeta[key] || { label: key };
       paymentRows.push({
         label: meta.label,
         amountBs: (meta.usd ? raw * scale : raw),
@@ -688,7 +703,9 @@ function printTestPage() {
 }
 
 // ───────────────────────── WebSocket 服务 ─────────────────────────
-if (process.argv.includes("--print-test")) {
+if (require.main !== module) {
+  // 作为模块加载（单测 renderReceipt）时不启动 WebSocket 服务。
+} else if (process.argv.includes("--print-test")) {
   try {
     const printer = printTestPage();
     console.log(`✅ Test enviado a: ${printer}`);
@@ -795,3 +812,5 @@ if (process.argv.includes("--print-test")) {
     }
   });
 }
+
+module.exports = { renderReceipt };

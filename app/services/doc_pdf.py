@@ -669,9 +669,9 @@ def company_from_settings(settings) -> dict:
 ITEM_COLUMNS = (
     ("Código", 0.12, "left"),
     ("Descripción", 0.40, "left"),
-    ("P. Unit.", 0.14, "right"),
+    ("P. Unit.", 0.14, "center"),
     ("Cant.", 0.19, "center"),
-    ("Total", 0.15, "right"),
+    ("Total", 0.15, "center"),
 )
 
 
@@ -839,6 +839,7 @@ def build_order_pdf(
             "transferBs": (tr("Transferencia Bs", "玻利瓦尔转账", "Transfer Bs"), "Bs."),
             "zelle": ("Zelle", ""),
             "usdt": ("USDT", ""),
+            "mixto": (tr("Pago Mixto", "混合支付", "Mixed payment"), ""),
         }
         for key, value in splits.items():
             if not value:
