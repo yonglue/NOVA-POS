@@ -149,7 +149,7 @@
                   @focusin="emitSelect(row)"
                   @change="changeUnit(row)"
                   @keydown="handleCellKeydown($event, row, 'unit')"
-                  class="unit-combo-select h-full w-full pl-2 pr-5 text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none"
+                  class="unit-combo-select h-full w-full pl-1.5 pr-4 text-center font-bold text-sm text-primary outline-none cursor-pointer appearance-none"
                 >
                   <option
                     v-for="opt in unitOptions(row)"
@@ -160,7 +160,7 @@
                     {{ opt.label }}
                   </option>
                 </select>
-                <ChevronDown :size="13" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+                <ChevronDown :size="15" class="absolute right-1 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
               </div>
               <span
                 v-if="row.unit_code !== 'base'"
@@ -243,7 +243,7 @@
               v-if="row.oem"
               type="button"
               data-testid="pos-line-delete"
-              class="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-danger/50"
+              class="inline-flex h-8 w-8 items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/15 hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-danger/50"
               :title="$tv('Quitar producto') + ' · Ctrl + Delete'"
               :aria-label="$tv('Quitar producto')"
               @click.stop="clearRow(row)"
@@ -1390,17 +1390,17 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  max-width: 76px;
+  max-width: 84px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   border-left: 1px solid var(--color-line);
   background: color-mix(in srgb, var(--color-surface-muted) 72%, transparent);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  color: var(--color-muted);
+  color: var(--color-secondary);
 }
 
 .cell-readonly {
