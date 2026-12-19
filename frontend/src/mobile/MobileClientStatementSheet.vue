@@ -124,6 +124,7 @@ const statement = ref(null);
 const isLoading = ref(false);
 const loadError = ref(false);
 const isSharing = ref(false);
+const statementCache = new Map();
 let requestId = 0;
 
 const transactions = computed(() => statement.value?.transactions || []);
@@ -170,19 +171,32 @@ const loadStatement = async () => {
   const clientId = props.client?.id;
   if (!clientId) return;
   const id = ++requestId;
-  isLoading.value = true;
+  const cached = statementCache.get(clientId);
+  const background = Boolean(cached);
+  if (cached) {
+    // 再次打开先显示上次的对账单，后台更新，避免反复闪骨架屏。
+    statement.value = cached;
+    isLoading.value = false;
+  } else {
+    isLoading.value = true;
+    statement.value = null;
+  }
   loadError.value = false;
-  statement.value = null;
   try {
     const res = await apiFetch(`/api/clients/${clientId}/statement-data`, { silent: true });
     if (!res.ok) throw new Error(await readApiError(res));
     const data = await res.json();
     if (id !== requestId) return;
     statement.value = data;
+    statementCache.set(clientId, data);
   } catch (error) {
     if (id !== requestId) return;
     console.error(error);
-    loadError.value = true;
+    if (background) {
+      showToast(localize("No se pudieron cargar los datos."), "error");
+    } else {
+      loadError.value = true;
+    }
   } finally {
     if (id === requestId) isLoading.value = false;
   }
@@ -264,6 +278,7 @@ watch(
       requestId += 1;
       isLoading.value = false;
       loadError.value = false;
+      statement.value = null;
     }
   },
   { immediate: true },

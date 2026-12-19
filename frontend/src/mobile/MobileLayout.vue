@@ -23,6 +23,7 @@
               :key="activeTab"
               ref="currentViewRef"
               :initialOrderId="activeTab === 'transactions' ? targetOrderId : null"
+              :initialOrder="activeTab === 'transactions' ? targetOrder : null"
             />
           </KeepAlive>
         </div>
@@ -205,12 +206,16 @@ onUnmounted(() => {
 
 const handleTabChange = (key) => {
   targetOrderId.value = null; // 🌟 手动点击底部导航时，清空接力单号
+  targetOrder.value = null;
   activeTab.value = key;
 };
 
 const handleNavigateToOrder = (e) => {
-  if (!e.detail || !allTabs.value.some((tab) => tab.key === "transactions")) return;
-  targetOrderId.value = e.detail;
+  const detail = e.detail;
+  const orderId = typeof detail === "string" ? detail : detail?.orderId;
+  if (!orderId || !allTabs.value.some((tab) => tab.key === "transactions")) return;
+  targetOrderId.value = orderId;
+  targetOrder.value = typeof detail === "object" ? detail.order || null : null;
   activeTab.value = 'transactions'; // 注意：底层 key 是 transactions (对应 Pedidos)
 };
 
@@ -220,6 +225,7 @@ const handleSwitchTab = (e) => {
   if (!e.detail) return;
   if (!allTabs.value.some((tab) => tab.key === e.detail)) return;
   targetOrderId.value = null;
+  targetOrder.value = null;
   activeTab.value = e.detail;
 };
 onMounted(() => {
@@ -240,6 +246,7 @@ onUnmounted(() => {
 const { getMobileTabs } = usePlugins();
 const activeTab = ref("home");
 const targetOrderId = ref(null);
+const targetOrder = ref(null);
 
 // icon 组件表（lucide 依赖保持在 MobileLayout 内，不进 registry）
 const ICON_MAP = {

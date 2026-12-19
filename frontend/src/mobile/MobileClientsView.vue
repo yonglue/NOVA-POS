@@ -217,7 +217,7 @@
 
           <div v-if="detailError" class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-3 text-center">
             <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
-            <MobileButton variant="secondary" size="sm" class="mt-2" @click="loadDetailData(selectedClient)">
+            <MobileButton variant="secondary" size="sm" class="mt-2" @click="retryDetail">
               {{ $tv("Reintentar") }}
             </MobileButton>
           </div>
@@ -278,9 +278,9 @@
               :key="order.orderId || order.id"
               role="button"
               tabindex="0"
-              @click="jumpToOrder(order.orderId)"
-              @keydown.enter.prevent="jumpToOrder(order.orderId)"
-              @keydown.space.prevent="jumpToOrder(order.orderId)"
+              @click="jumpToOrder(order)"
+              @keydown.enter.prevent="jumpToOrder(order)"
+              @keydown.space.prevent="jumpToOrder(order)"
               class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3 transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <div class="min-w-0 flex-1 pr-0">
@@ -431,7 +431,7 @@ import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
-import { lockMobileScroll, useMobileBack, whenMobileBackSettled } from "./ui/overlay";
+import { lockMobileScroll, useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
   title: "Clientes",
@@ -642,13 +642,30 @@ const handleTabChange = (tab) => {
   fetchClients(true);
 };
 
+// 同一个客户再次打开时先展示上次的详情，再后台静默更新，避免每次都闪骨架屏。
+const detailCache = new Map();
+
+const applyDetailData = (data) => {
+  currentAging.value = data?.aging || null;
+  clientOrders.value = data?.orders || [];
+  clientPayments.value = data?.payments || [];
+  clientPendingPayments.value = data?.pendingPayments || [];
+};
+
 const openDetail = (client) => {
   selectedClient.value = client;
+  detailError.value = false;
+  const cached = detailCache.get(client.id);
+  if (cached) {
+    applyDetailData(cached);
+    isDetailLoading.value = false;
+    loadDetailData(client, { background: true });
+    return;
+  }
   currentAging.value = null;
   clientOrders.value = [];
   clientPayments.value = [];
   clientPendingPayments.value = [];
-  detailError.value = false;
   loadDetailData(client);
 };
 
@@ -656,11 +673,18 @@ const closeDetail = () => {
   selectedClient.value = null;
 };
 
-const loadDetailData = async (client) => {
+const retryDetail = () => {
+  if (!selectedClient.value) return;
+  loadDetailData(selectedClient.value, {
+    background: detailCache.has(selectedClient.value.id),
+  });
+};
+
+const loadDetailData = async (client, { background = false } = {}) => {
   if (!client?.id) return;
   const requestId = ++detailRequestId;
   detailError.value = false;
-  isDetailLoading.value = true;
+  if (!background) isDetailLoading.value = true;
   try {
     const [agingRes, ordersRes, paymentsRes, pendingRes] = await Promise.all([
       apiFetch(`/api/clients/${client.id}/aging`, { silent: true }),
@@ -679,6 +703,14 @@ const loadDetailData = async (client) => {
     if (ordersRes.ok) clientOrders.value = (await ordersRes.json()).items || [];
     if (paymentsRes.ok) clientPayments.value = await paymentsRes.json();
     if (pendingRes?.ok) clientPendingPayments.value = (await pendingRes.json()).items || [];
+    if (!failed) {
+      detailCache.set(client.id, {
+        aging: currentAging.value,
+        orders: clientOrders.value,
+        payments: clientPayments.value,
+        pendingPayments: clientPendingPayments.value,
+      });
+    }
   } catch (error) {
     if (requestId !== detailRequestId || selectedClient.value?.id !== client.id) return;
     console.error(error);
@@ -712,7 +744,7 @@ const handlePaymentSaved = async () => {
   } catch (error) {
     console.error(error);
   }
-  if (selectedClient.value) await loadDetailData(selectedClient.value);
+  if (selectedClient.value) await loadDetailData(selectedClient.value, { background: true });
   fetchClients(true, true);
 };
 
@@ -738,13 +770,12 @@ const formatPaymentTimestamp = (value) => {
   return `${datePart} ${match[4]}:${match[5]}`;
 };
 
-const jumpToOrder = async (orderId) => {
-  selectedClient.value = null;
-  await nextTick();
-  // 等详情弹层的 history marker 回退完成，再切到订单页打开目标订单，
-  // 避免固定 250ms 定时器和浏览器 popstate 抢栈。
-  await whenMobileBackSettled();
-  window.dispatchEvent(new CustomEvent('navigate-to-order', { detail: orderId }));
+const jumpToOrder = (order) => {
+  if (!order?.orderId) return;
+  // 直接切到订单页并带上整单数据：详情层在原位置接力打开，中间不露出列表。
+  window.dispatchEvent(
+    new CustomEvent('navigate-to-order', { detail: { orderId: order.orderId, order } }),
+  );
 };
 
 const copyToClipboard = async (text) => {

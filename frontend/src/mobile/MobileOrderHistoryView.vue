@@ -301,7 +301,10 @@ const labels = localizeReactive({
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
 })
 
-const props = defineProps({ initialOrderId: { type: String, default: null } });
+const props = defineProps({
+  initialOrderId: { type: String, default: null },
+  initialOrder: { type: Object, default: null },
+});
 
 // ====== 分页状态 ======
 const orders = ref([]);
@@ -590,9 +593,15 @@ const downloadOrderPdf = async () => {
 const isViewActive = ref(true);
 let initialOrderRequestId = 0;
 
-watch(() => props.initialOrderId, async (newId) => {
+watch([() => props.initialOrderId, () => props.initialOrder], async ([newId, newOrder]) => {
   const requestId = ++initialOrderRequestId;
-  if (!newId || !isViewActive.value) return;
+  if (!newId) return;
+  // 从首页/客户详情带过来的完整订单：立即打开详情，不闪列表、不等接口。
+  if (newOrder && newOrder.orderId === newId) {
+    openDetail(newOrder);
+    return;
+  }
+  if (!isViewActive.value) return;
   try {
     const res = await apiFetch(`/api/pos/orders/paginated?q=${encodeURIComponent(newId)}&page=1&page_size=20`, { silent: true });
     if (!res.ok) throw new Error("order_lookup_failed");

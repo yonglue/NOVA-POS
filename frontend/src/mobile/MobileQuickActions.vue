@@ -613,12 +613,11 @@ async function loadClients() {
   }
 }
 
-async function chooseClient(client) {
+function chooseClient(client) {
   if (!client?.id) return;
-  sheetMode.value = null;
+  // 客户选择页保留在收款面板下方，收款面板滑入/滑出时不再先露出首页造成闪屏；
+  // 取消收款时也会自然回到原来的客户列表和搜索词。
   selectedClient.value = client;
-  await nextTick();
-  await whenMobileBackSettled();
   paymentOpen.value = true;
 }
 
@@ -642,6 +641,7 @@ async function closePayment() {
 function onPaymentSaved() {
   paymentOpen.value = false;
   paymentReturning.value = false;
+  sheetMode.value = null;
   selectedClient.value = null;
   emit("saved", "payment");
 }

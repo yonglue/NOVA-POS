@@ -269,7 +269,10 @@ const switchTab = (tabName) => {
 
 const openOrder = (order) => {
   if (!order?.orderId) return;
-  window.dispatchEvent(new CustomEvent("navigate-to-order", { detail: order.orderId }));
+  // 把整单数据一起带过去，订单页可直接打开详情，不必先闪一下列表或等待重新查询。
+  window.dispatchEvent(
+    new CustomEvent("navigate-to-order", { detail: { orderId: order.orderId, order } }),
+  );
 };
 
 const loadRecentOrders = async (silent = false) => {
