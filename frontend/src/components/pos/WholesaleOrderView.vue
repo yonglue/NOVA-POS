@@ -1778,13 +1778,16 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
           <!-- 底部确认：金额已在左栏，这里只留操作 -->
           <div class="flex shrink-0 items-stretch justify-end gap-2 border-t border-line bg-surface-raised px-6 py-3">
-            <button
-              type="button"
-              class="inline-flex min-h-[52px] items-center justify-center rounded-lg border border-line px-5 text-xs font-bold text-secondary"
+            <AppButton
+              data-testid="mayor-checkout-cancel"
+              variant="danger"
+              size="xl"
+              class="shrink-0 !h-auto min-h-[52px] px-5"
+              :disabled="submitting"
               @click="payVisible = false"
             >
               {{ $tv('Cancelar') }}
-            </button>
+            </AppButton>
             <button
               type="button"
               data-testid="mayor-checkout-btn"
