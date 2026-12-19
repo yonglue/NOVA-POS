@@ -150,7 +150,7 @@ def _apply_refund_channels(
         rate = float(order.bcv_rate or 0) or fallback_rate
         split_usd = 0.0
         for key, value in splits.items():
-            split_usd += value / rate if key in BS_CHANNELS else value
+            split_usd += (value / rate if rate else 0.0) if key in BS_CHANNELS else value
         if split_usd > 0:
             ratio = min(1.0, refund_paid_usd / split_usd)
             for key, value in splits.items():
@@ -213,7 +213,7 @@ def _apply_repayment_channels(
                 add_to_channel(
                     channels,
                     method,
-                    amount / rate if is_bs else amount,
+                    (amount / rate if rate else 0.0) if is_bs else amount,
                     amount if is_bs else amount * rate,
                     fallback_rate,
                 )
@@ -223,7 +223,7 @@ def _apply_repayment_channels(
     currency = (getattr(record, "original_currency", "USD") or "USD").upper()
     original = float(getattr(record, "original_amount", 0) or 0)
     if original > 0 and currency in ("BS", "VES"):
-        add_to_channel(channels, method, original / rate, original, fallback_rate)
+        add_to_channel(channels, method, (original / rate if rate else 0.0), original, fallback_rate)
         return
     if original > 0 and currency in ("USD", "USDT"):
         add_to_channel(channels, method, original, original * rate, fallback_rate)
@@ -416,7 +416,7 @@ def compute_period_summary(
         rate = float(expense.exchange_rate or 0) or fallback_rate
         expense_usd = float(expense.amount or 0)
         if (expense.currency or "USD").upper() not in ("USD", "USDT"):
-            expense_usd = expense_usd / rate
+            expense_usd = expense_usd / rate if rate else 0.0
         if expense.is_payroll_legacy:
             legacy_payroll_usd += expense_usd
         else:
@@ -510,7 +510,7 @@ def compute_period_summary(
     )
     expected_total_usd = round(
         sum(
-            value / fallback_rate if key in BS_CHANNELS else value
+            (value / fallback_rate if fallback_rate else 0.0) if key in BS_CHANNELS else value
             for key, value in channels.items()
         ),
         2,

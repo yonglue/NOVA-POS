@@ -353,7 +353,7 @@ def backfill_allocations(session: Session) -> dict:
     created = 0
 
     # 全量库的启动保护：如果所有历史付款都已经有核销明细，就没有任何东西
-    # 需要重建。此时直接返回，避免 6 万客户 × 4 万付款的 O(N²) 启动卡死。
+    # 需要重建。此时直接返回，避免无谓扫表。
     client_payment_ids = set(
         session.exec(
             select(ClientPaymentRecord.id).where(ClientPaymentRecord.voided_at.is_(None))
@@ -371,128 +371,163 @@ def backfill_allocations(session: Session) -> dict:
     if client_done and supplier_done:
         return {"created": 0, "skipped": "all_payments_allocated"}
 
-    # 客户：按客户逐笔重放付款
-    for client in session.exec(select(Client)).all():
-        payment_ids = {
-            int(a.payment_id)
-            for a in session.exec(
-                select(ClientPaymentAllocation).where(ClientPaymentAllocation.payment_id.in_(
-                    select(ClientPaymentRecord.id).where(ClientPaymentRecord.client_id == client.id)
-                ))
-            ).all()
-        }
-        orders = session.exec(
-            select(Order)
-            .where(Order.client_id == client.id, Order.status.notin_(["CANCELLED", "REFUNDED"]))
-            .order_by(Order.due_date.asc(), Order.id.asc())
-        ).all()
-        if not orders:
-            continue
-        # 重建与实时核销同口径：已退款冲减的欠款不能再被核销。
-        refunds_by_order: dict[int, list[OrderRefundRecord]] = {}
-        for refund in session.exec(
-            select(OrderRefundRecord).where(
-                OrderRefundRecord.order_id.in_([o.id for o in orders])
-            )
-        ).all():
-            refunds_by_order.setdefault(refund.order_id, []).append(refund)
+    # 客户：仅预加载存在未核销付款的客户，按 client_id 分组避免 O(N×M) 扫表
+    if not client_done:
+        pending_client_payments: dict[int, list[ClientPaymentRecord]] = {}
         for payment in _client_payment_rows(session):
-            if payment.client_id != client.id or payment.id in payment_ids:
+            if payment.client_id is None or payment.id in client_allocated_ids:
                 continue
-            pay_date = utc_to_ve_date(payment.timestamp)
-            if not pay_date:
-                continue
-            # 多收找零不是核销款：只重放实际冲掉的净额。
-            remaining = round(
-                max(0.0, float(payment.amount_usd or 0.0) - float(payment.change_usd or 0.0)),
-                2,
-            )
-            for order in orders:
-                if remaining <= 0.009:
-                    break
-                if order.created_at and order.created_at.date() > pay_date:
-                    continue
-                existing = float(session.exec(
-                    select(func.coalesce(func.sum(ClientPaymentAllocation.amount_usd), 0.0))
-                    .where(
-                        ClientPaymentAllocation.order_id == order.id,
-                        ClientPaymentAllocation.effective_date <= pay_date,
-                    )
-                ).one() or 0.0)
-                refunded_before = 0.0
-                for refund in refunds_by_order.get(order.id, []):
-                    if refund.created_at is not None and refund.created_at.date() > pay_date:
-                        continue
-                    refunded_before += float(refund.reversed_debt_usd or 0.0)
-                paid = float(order.paid_at_sale_usd or 0.0) + existing
-                unpaid = round(float(order.total_usd or 0.0) - paid - refunded_before, 2)
-                if unpaid <= 0.009:
-                    continue
-                amount = round(min(remaining, unpaid), 2)
-                session.add(ClientPaymentAllocation(
-                    payment_id=payment.id,
-                    order_id=order.id,
-                    amount_usd=amount,
-                    effective_date=pay_date,
-                    allocation_type="RECONSTRUCTED",
-                    reconstructed=True,
-                ))
-                remaining = round(remaining - amount, 2)
-                created += 1
-            payment_ids.add(payment.id)
+            pending_client_payments.setdefault(payment.client_id, []).append(payment)
 
-    # 供应商：按采购单逐笔重放付款
-    for supplier in session.exec(select(Supplier)).all():
-        payment_ids = {
-            int(a.payment_id)
-            for a in session.exec(
-                select(SupplierPaymentAllocation).where(SupplierPaymentAllocation.payment_id.in_(
-                    select(SupplierPaymentRecord.id).where(SupplierPaymentRecord.supplier_id == supplier.id)
-                ))
-            ).all()
-        }
-        pos = session.exec(
-            select(PurchaseOrder)
-            .where(PurchaseOrder.supplier_id == supplier.id, PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED", "OPENING"]))
-            .order_by(PurchaseOrder.created_at.asc(), PurchaseOrder.id.asc())
-        ).all()
-        if not pos:
-            continue
-        for payment in _supplier_payment_rows(session):
-            if payment.supplier_id != supplier.id or payment.id in payment_ids:
-                continue
-            pay_date = utc_to_ve_date(payment.created_at)
-            if not pay_date:
-                continue
-            remaining = float(payment.amount_usd or 0.0)
-            for po in pos:
-                if remaining <= 0.009:
-                    break
-                received = utc_to_ve_date(po.received_at or po.created_at)
-                if not received or received > pay_date:
-                    continue
-                existing = float(session.exec(
-                    select(func.coalesce(func.sum(SupplierPaymentAllocation.amount_usd), 0.0))
-                    .where(
-                        SupplierPaymentAllocation.purchase_order_id == po.id,
-                        SupplierPaymentAllocation.effective_date <= pay_date,
+        if pending_client_payments:
+            pending_client_ids = list(pending_client_payments.keys())
+            orders_by_client: dict[int, list[Order]] = {}
+            all_order_ids: list[int] = []
+            for order in session.exec(
+                select(Order)
+                .where(
+                    Order.client_id.in_(pending_client_ids),
+                    Order.status.notin_(["CANCELLED", "REFUNDED"]),
+                )
+                .order_by(Order.due_date.asc(), Order.id.asc())
+            ).all():
+                orders_by_client.setdefault(order.client_id, []).append(order)
+                all_order_ids.append(order.id)
+
+            refunds_by_order: dict[int, list[OrderRefundRecord]] = {}
+            allocations_by_order: dict[int, list[tuple[date, float]]] = {}
+            if all_order_ids:
+                for refund in session.exec(
+                    select(OrderRefundRecord).where(
+                        OrderRefundRecord.order_id.in_(all_order_ids)
                     )
-                ).one() or 0.0)
-                unpaid = round(float(po.payable_amount_usd or 0.0) - existing, 2)
-                if unpaid <= 0.009:
+                ).all():
+                    refunds_by_order.setdefault(refund.order_id, []).append(refund)
+                for order_id, eff_date, amount_usd in session.exec(
+                    select(
+                        ClientPaymentAllocation.order_id,
+                        ClientPaymentAllocation.effective_date,
+                        ClientPaymentAllocation.amount_usd,
+                    ).where(ClientPaymentAllocation.order_id.in_(all_order_ids))
+                ).all():
+                    allocations_by_order.setdefault(int(order_id), []).append(
+                        (eff_date, float(amount_usd or 0.0))
+                    )
+
+            for client_id, payments in pending_client_payments.items():
+                orders = orders_by_client.get(client_id)
+                if not orders:
                     continue
-                amount = round(min(remaining, unpaid), 2)
-                session.add(SupplierPaymentAllocation(
-                    payment_id=payment.id,
-                    purchase_order_id=po.id,
-                    amount_usd=amount,
-                    effective_date=pay_date,
-                    allocation_type="RECONSTRUCTED",
-                    reconstructed=True,
-                ))
-                remaining = round(remaining - amount, 2)
-                created += 1
-            payment_ids.add(payment.id)
+                for payment in payments:
+                    pay_date = utc_to_ve_date(payment.timestamp)
+                    if not pay_date:
+                        continue
+                    # 多收找零不是核销款：只重放实际冲掉的净额。
+                    remaining = round(
+                        max(0.0, float(payment.amount_usd or 0.0) - float(payment.change_usd or 0.0)),
+                        2,
+                    )
+                    for order in orders:
+                        if remaining <= 0.009:
+                            break
+                        if order.created_at and order.created_at.date() > pay_date:
+                            continue
+                        order_allocs = allocations_by_order.setdefault(order.id, [])
+                        existing = sum(
+                            amt for eff_date, amt in order_allocs if eff_date <= pay_date
+                        )
+                        refunded_before = 0.0
+                        for refund in refunds_by_order.get(order.id, []):
+                            if refund.created_at is not None and refund.created_at.date() > pay_date:
+                                continue
+                            refunded_before += float(refund.reversed_debt_usd or 0.0)
+                        paid = float(order.paid_at_sale_usd or 0.0) + existing
+                        unpaid = round(float(order.total_usd or 0.0) - paid - refunded_before, 2)
+                        if unpaid <= 0.009:
+                            continue
+                        amount = round(min(remaining, unpaid), 2)
+                        session.add(ClientPaymentAllocation(
+                            payment_id=payment.id,
+                            order_id=order.id,
+                            amount_usd=amount,
+                            effective_date=pay_date,
+                            allocation_type="RECONSTRUCTED",
+                            reconstructed=True,
+                        ))
+                        order_allocs.append((pay_date, amount))
+                        remaining = round(remaining - amount, 2)
+                        created += 1
+
+    # 供应商：仅预加载存在未核销付款的供应商，按 supplier_id 分组避免 O(N×M) 扫表
+    if not supplier_done:
+        pending_supplier_payments: dict[int, list[SupplierPaymentRecord]] = {}
+        for payment in _supplier_payment_rows(session):
+            if payment.supplier_id is None or payment.id in supplier_allocated_ids:
+                continue
+            pending_supplier_payments.setdefault(payment.supplier_id, []).append(payment)
+
+        if pending_supplier_payments:
+            pending_supplier_ids = list(pending_supplier_payments.keys())
+            pos_by_supplier: dict[int, list[PurchaseOrder]] = {}
+            all_po_ids: list[int] = []
+            for po in session.exec(
+                select(PurchaseOrder)
+                .where(
+                    PurchaseOrder.supplier_id.in_(pending_supplier_ids),
+                    PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED", "OPENING"]),
+                )
+                .order_by(PurchaseOrder.created_at.asc(), PurchaseOrder.id.asc())
+            ).all():
+                pos_by_supplier.setdefault(po.supplier_id, []).append(po)
+                all_po_ids.append(po.id)
+
+            allocations_by_po: dict[int, list[tuple[date, float]]] = {}
+            if all_po_ids:
+                for po_id, eff_date, amount_usd in session.exec(
+                    select(
+                        SupplierPaymentAllocation.purchase_order_id,
+                        SupplierPaymentAllocation.effective_date,
+                        SupplierPaymentAllocation.amount_usd,
+                    ).where(SupplierPaymentAllocation.purchase_order_id.in_(all_po_ids))
+                ).all():
+                    allocations_by_po.setdefault(int(po_id), []).append(
+                        (eff_date, float(amount_usd or 0.0))
+                    )
+
+            for supplier_id, payments in pending_supplier_payments.items():
+                pos = pos_by_supplier.get(supplier_id)
+                if not pos:
+                    continue
+                for payment in payments:
+                    pay_date = utc_to_ve_date(payment.created_at)
+                    if not pay_date:
+                        continue
+                    remaining = float(payment.amount_usd or 0.0)
+                    for po in pos:
+                        if remaining <= 0.009:
+                            break
+                        received = utc_to_ve_date(po.received_at or po.created_at)
+                        if not received or received > pay_date:
+                            continue
+                        po_allocs = allocations_by_po.setdefault(po.id, [])
+                        existing = sum(
+                            amt for eff_date, amt in po_allocs if eff_date <= pay_date
+                        )
+                        unpaid = round(float(po.payable_amount_usd or 0.0) - existing, 2)
+                        if unpaid <= 0.009:
+                            continue
+                        amount = round(min(remaining, unpaid), 2)
+                        session.add(SupplierPaymentAllocation(
+                            payment_id=payment.id,
+                            purchase_order_id=po.id,
+                            amount_usd=amount,
+                            effective_date=pay_date,
+                            allocation_type="RECONSTRUCTED",
+                            reconstructed=True,
+                        ))
+                        po_allocs.append((pay_date, amount))
+                        remaining = round(remaining - amount, 2)
+                        created += 1
 
     if created:
         session.commit()

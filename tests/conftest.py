@@ -20,6 +20,17 @@ from app import models  # noqa: F401  触发所有模型注册到 SQLModel.metad
 TEST_DB_URL = os.getenv("TEST_DB_URL")
 
 
+@pytest.fixture(autouse=True)
+def _isolate_fx_network(monkeypatch):
+    """隔离测试中的 BCV 外网请求，默认提供稳定汇率。
+
+    专门验证断网/异常/自定义汇率的测试可局部 monkeypatch
+    ``app.services.fx.fetch_official_rate`` 覆盖；直接测试
+    ``app.services.bcv.fetch_official_rate`` 本身不受影响。
+    """
+    monkeypatch.setattr("app.services.fx.fetch_official_rate", lambda: 100.0)
+
+
 def _build_engine(tmp_path, name: str):
     """按 TEST_DB_URL 决定测试引擎：PG 或临时 SQLite 文件。"""
     if TEST_DB_URL:
