@@ -27,7 +27,9 @@ afterEach(() => {
 describe("MobilePeriodPicker", () => {
   it("提供 今天 / 7日 / 本月 / 全部 / 自定义 五个选项", () => {
     const wrapper = mountPicker();
-    const labels = wrapper.findAll("button").map((button) => button.text());
+    const labels = wrapper
+      .findAll('[data-testid^="period-preset-"]')
+      .map((button) => button.text());
     expect(labels).toEqual(["Hoy", "7 días", "Este mes", "Todo", "Personalizar"]);
     wrapper.unmount();
   });
@@ -62,6 +64,33 @@ describe("MobilePeriodPicker", () => {
     // 下一次正常点击不再被吞掉
     outside.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     expect(outsideClick).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it("打开自定义后点击日期字段显示日历，点选日期后自动选中并收起日历", async () => {
+    const wrapper = mountPicker();
+    await wrapper.get('[data-testid="period-preset-custom"]').trigger("click");
+    await nextTick();
+    expect(wrapper.find('[data-testid="period-calendar"]').exists()).toBe(false);
+
+    const startButton = wrapper.get('[data-testid="period-custom-start"]');
+    const beforeText = startButton.text();
+    await startButton.trigger("click");
+    await nextTick();
+    expect(wrapper.find('[data-testid="period-calendar"]').exists()).toBe(true);
+
+    const today = new Date();
+    const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const dayButton = wrapper.find(`[data-date="${key}"]`);
+    if (dayButton.exists()) {
+      await dayButton.trigger("click");
+    } else {
+      // 浏览器本地日期和委内瑞拉日期跨天时，点选当前月份任意可用日期
+      await wrapper.findAll("[data-date]:not([disabled])")[0].trigger("click");
+    }
+    await nextTick();
+    expect(wrapper.find('[data-testid="period-calendar"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="period-custom-start"]').text()).not.toBe(beforeText);
     wrapper.unmount();
   });
 
