@@ -121,7 +121,7 @@
       :existing-parts="partsList"
       :initial-rows="bulkCreateInitialRows"
       :context="bulkCreateContext"
-      source-name="Producto faltante de la venta"
+      :source-name="$tv('Producto faltante de la venta')"
       @created="handleBulkCreated"
     />
   </div>

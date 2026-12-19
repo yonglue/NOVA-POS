@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * 词库覆盖率校验：找出 $tv() 用了、但 phrasebook 里没有的词条。
+ * 词库覆盖率校验：找出 $tv() / localize() / localizeTemplate() 用了、但 phrasebook 里没有的词条。
  *
- * 这套项目里 phrasebook 的 key 就是西语原文，$tv() 传的字符串直接查表；
+ * 这套项目里 phrasebook 的 key 就是西语原文，翻译调用传入的字符串直接查表；
  * 一旦两边不一致就会静默回退成原文，译文全丢。这个脚本就是防这个的。
  *
  * 用法：node scripts/check-phrasebook.mjs
@@ -10,19 +10,17 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const SRC = join(ROOT, "src");
 const PHRASEBOOK = join(SRC, "locales/phrasebook.js");
 
-// 1) 词库 key
-const bookText = readFileSync(PHRASEBOOK, "utf8");
-const keys = new Set();
-for (const m of bookText.matchAll(/^ {2}"((?:[^"\\]|\\.)*)":\s*\{/gm)) {
-  keys.add(m[1].replace(/\\"/g, '"'));
-}
+// 1) 词库 key（直接加载真实词典，兼容单双引号与转义）
+const { PHRASEBOOK: book } = await import(pathToFileURL(PHRASEBOOK).href);
+const keys = new Set(Object.keys(book || {}));
 
-// 2) 所有 .vue / .js 里的 $tv("...")
+// 2) 所有 .vue / .js 里的 $tv("...") / localize("...") / localizeTemplate("...")
 const files = [];
 (function walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -38,8 +36,8 @@ const missing = [];
 for (const file of files) {
   if (file.endsWith("phrasebook.js")) continue;
   const text = readFileSync(file, "utf8");
-  for (const m of text.matchAll(/\$tv\(\s*(['"])((?:(?!\1).)*)\1\s*\)/gs)) {
-    const key = m[2];
+  for (const m of text.matchAll(/(?:\$tv|\blocalize|\blocalizeTemplate)\(\s*(['"])((?:(?!\1).)*)\1/gs)) {
+    const key = m[2].replace(/\\(['"\\nrt])/g, (_, c) => ({ n: "\n", r: "\r", t: "\t", "'": "'", '"': '"', "\\": "\\" }[c]));
     if (!key.trim()) continue;
     if (keys.has(key)) continue;
     // 纯中文的源文案属于残留，单独报
@@ -48,7 +46,7 @@ for (const file of files) {
 }
 
 if (missing.length === 0) {
-  console.log(`OK: ${keys.size} 条词条，$tv() 全部命中`);
+  console.log(`OK: ${keys.size} 条词条，$tv()/localize()/localizeTemplate() 全部命中`);
   process.exit(0);
 }
 

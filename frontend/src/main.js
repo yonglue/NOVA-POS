@@ -43,7 +43,7 @@ function mountMainApp() {
     },
     true,
   );
-  // 兼容历史模板中的硬编码西班牙语文案：$tv("文案") 按当前语言翻译
+  // 兼容历史模板中的硬编码西班牙语文案：$tv(key) 按当前语言翻译
   app.config.globalProperties.$tv = (text) => localize(text);
   app.mount("#app");
 

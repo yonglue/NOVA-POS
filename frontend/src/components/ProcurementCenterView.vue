@@ -930,7 +930,7 @@
     :existing-parts="partsList"
     :initial-rows="bulkCreateInitialRows"
     :context="bulkCreateContext"
-    source-name="Productos faltantes de la orden"
+    :source-name="$tv('Productos faltantes de la orden')"
     @created="handleBulkCreated"
   />
 </template>
