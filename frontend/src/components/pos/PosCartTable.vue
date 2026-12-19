@@ -12,7 +12,7 @@
     <table
       data-testid="cart-table"
       class="w-full text-left border-collapse table-fixed"
-      style="min-width: 1160px"
+      style="min-width: 1200px"
     >
       <thead class="sticky top-0 bg-surface-muted z-20">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider h-[40px]">
@@ -20,7 +20,7 @@
           <th class="w-[156px] px-2 text-left">{{ $tv('Código') }}</th>
           <th class="px-2 text-left">{{ $tv('Producto') }}</th>
           <th class="w-[176px] px-2 text-center">{{ $tv('Cant.') }}</th>
-          <th class="w-[152px] px-2 text-center">{{ $tv('Unidad') }}</th>
+          <th class="w-[184px] px-2 text-center">{{ $tv('Unidad') }}</th>
           <th class="w-[140px] px-2 text-center">
             <span class="inline-flex items-center justify-center gap-1">{{ $tv('Precio') }}<span v-if="!isRetail" class="pos-keycap rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F4</span></span>
           </th>
@@ -148,14 +148,14 @@
               v-if="row.oem && hasPackagingUnit(row)"
               class="unit-combo h-[34px] w-full"
             >
-              <div class="relative min-w-0 flex-1">
+              <div class="relative w-1/2 shrink-0">
                 <select
                   :ref="(el) => setCellRef(`${row._key}:unit`, el)"
                   v-model="row.unit_code"
                   @focusin="emitSelect(row)"
                   @change="changeUnit(row)"
                   @keydown="handleCellKeydown($event, row, 'unit')"
-                  class="unit-combo-select h-full w-full pl-1.5 pr-4 text-center font-bold text-sm text-primary outline-none cursor-pointer appearance-none"
+                  class="unit-combo-select h-full w-full pl-2 pr-5 text-center font-bold text-sm text-primary outline-none cursor-pointer appearance-none"
                 >
                   <option
                     v-for="opt in unitOptions(row)"
@@ -170,11 +170,11 @@
               </div>
               <span
                 v-if="row.unit_code !== 'base'"
-                class="unit-combo-conv shrink-0 px-1.5"
+                class="unit-combo-conv min-w-0 flex-1 px-1.5"
                 :title="`${formatQty(rowBaseQty(row))} ${baseUnitLabel(row)}`"
                 data-testid="pos-line-unit-conversion"
               >
-                {{ formatQty(rowBaseQty(row)) }} {{ baseUnitLabel(row) }}
+                <span class="unit-combo-conv-text">{{ formatQty(rowBaseQty(row)) }} {{ baseUnitLabel(row) }}</span>
               </span>
             </div>
             <span v-else-if="row.oem" class="cell-readonly text-xs font-bold text-primary">
@@ -1417,10 +1417,7 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  max-width: 84px;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   border-left: 1px solid var(--color-line);
   background: color-mix(in srgb, var(--color-surface-muted) 72%, transparent);
   font-family: inherit;
@@ -1429,6 +1426,12 @@ defineExpose({
   font-weight: 600;
   line-height: 1;
   color: var(--color-secondary);
+}
+.unit-combo-conv-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .cell-readonly {
