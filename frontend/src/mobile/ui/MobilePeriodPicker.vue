@@ -16,35 +16,50 @@
       <div
         v-if="customOpen"
         data-testid="period-custom-panel"
-        class="absolute left-0 right-0 top-full z-30 mt-2 rounded-xl border border-line bg-surface p-2.5 shadow-lg ring-1 ring-black/5"
+        class="absolute left-0 right-0 top-full z-30 mt-2 rounded-2xl border-2 border-accent/35 bg-surface p-3 shadow-2xl ring-1 ring-black/5"
       >
+        <div class="mb-2.5 flex items-center gap-2">
+          <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+            <CalendarDays :size="16" />
+          </span>
+          <div class="min-w-0">
+            <p class="text-[13px] font-black leading-tight text-primary">{{ $tv("Rango personalizado") }}</p>
+            <p class="mt-0.5 text-[10px] font-semibold text-muted">{{ $tv("Elija la fecha de inicio y la fecha final") }}</p>
+          </div>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <label class="min-w-0">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Desde") }}</span>
+            <span class="mb-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-secondary">
+              <span class="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>
+              {{ $tv("Fecha inicial") }}
+            </span>
             <input
               v-model="draftStart"
               type="date"
               :max="today"
               data-testid="period-custom-start"
-              class="mt-1 h-10 w-full min-w-0 rounded-lg border border-line bg-surface px-2 font-mono text-xs font-semibold text-primary outline-none focus:border-accent"
+              class="h-11 w-full min-w-0 rounded-xl border-2 border-line bg-surface-raised px-2.5 font-mono text-[13px] font-bold text-primary outline-none transition-colors focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/15"
             />
           </label>
           <label class="min-w-0">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Hasta") }}</span>
+            <span class="mb-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-secondary">
+              <span class="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>
+              {{ $tv("Fecha final") }}
+            </span>
             <input
               v-model="draftEnd"
               type="date"
               :min="draftStart || undefined"
               :max="today"
               data-testid="period-custom-end"
-              class="mt-1 h-10 w-full min-w-0 rounded-lg border border-line bg-surface px-2 font-mono text-xs font-semibold text-primary outline-none focus:border-accent"
+              class="h-11 w-full min-w-0 rounded-xl border-2 border-line bg-surface-raised px-2.5 font-mono text-[13px] font-bold text-primary outline-none transition-colors focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/15"
             />
           </label>
         </div>
         <p v-if="customError" class="mt-1.5 text-[11px] font-semibold text-danger">{{ customError }}</p>
-        <div class="mt-2 grid grid-cols-2 gap-2">
-          <MobileButton variant="ghost" size="sm" block @click="closeCustom">{{ $tv("Cancelar") }}</MobileButton>
-          <MobileButton size="sm" block data-testid="period-custom-apply" @click="applyCustom">{{ $tv("Aplicar") }}</MobileButton>
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          <MobileButton variant="secondary" size="md" block @click="closeCustom">{{ $tv("Cancelar") }}</MobileButton>
+          <MobileButton size="md" block data-testid="period-custom-apply" @click="applyCustom">{{ $tv("Aplicar") }}</MobileButton>
         </div>
       </div>
     </Transition>
@@ -57,6 +72,7 @@
 // 移动端统一时间筛选：今天 / 7天 / 本月 / 全部 / 自定义区间。
 // 首页报表和订单页共用，避免两处预设和自定义交互不一致。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { CalendarDays } from "lucide-vue-next";
 import MobileChip from "./MobileChip.vue";
 import MobileButton from "./MobileButton.vue";
 import { useMobileBack } from "./overlay";
@@ -168,10 +184,31 @@ watch(
   },
 );
 
+let swallowTimer = null;
+
+function swallowNextOutsideClick(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+  cleanupClickSuppressor();
+}
+
+function cleanupClickSuppressor() {
+  document.removeEventListener("click", swallowNextOutsideClick, true);
+  if (swallowTimer) {
+    clearTimeout(swallowTimer);
+    swallowTimer = null;
+  }
+}
+
 function handleOutsidePress(event) {
   if (!customOpen.value) return;
   if (rootRef.value && !rootRef.value.contains(event.target)) {
     closeCustom();
+    // 这次点按只用来收起面板：吞掉随后的 click，避免误触下面的按钮或卡片。
+    cleanupClickSuppressor();
+    document.addEventListener("click", swallowNextOutsideClick, true);
+    swallowTimer = setTimeout(cleanupClickSuppressor, 1500);
   }
 }
 
@@ -181,6 +218,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener("pointerdown", handleOutsidePress, true);
+  cleanupClickSuppressor();
 });
 
 useMobileBack(

@@ -4232,4 +4232,8 @@ Object.assign(PHRASEBOOK, {
   "No se pudo imprimir la cotización": { zh: "无法打印报价单", en: "Could not print the quotation" },
   "Agente de impresión no disponible. Inicie NOVA POS Print Agent.": { zh: "打印代理不可用。请启动 NOVA POS Print Agent。", en: "Print agent unavailable. Start NOVA POS Print Agent." },
   "{field} es obligatorio": { zh: "{field} 为必填项", en: "{field} is required" },
+  "Rango personalizado": { zh: "自定义日期范围", en: "Custom date range" },
+  "Elija la fecha de inicio y la fecha final": { zh: "选择开始日期和结束日期", en: "Choose the start and end date" },
+  "Fecha inicial": { zh: "开始日期", en: "Start date" },
+  "Fecha final": { zh: "结束日期", en: "End date" },
 });
