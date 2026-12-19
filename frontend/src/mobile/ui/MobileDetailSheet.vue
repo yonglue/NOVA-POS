@@ -17,10 +17,10 @@
       @touchmove="onTouchMove"
       @touchend.passive="onTouchEnd"
       @touchcancel.passive="onTouchCancel"
-      @keydown.esc.stop.prevent="$emit('close')"
+      @keydown.esc.stop.prevent="requestClose"
     >
       <header class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
-        <MobileIconButton :aria-label="$tv('Volver')" @click="$emit('close')">
+        <MobileIconButton :aria-label="$tv('Volver')" @click="requestClose">
           <ArrowLeft :size="20" />
         </MobileIconButton>
         <h2 class="min-w-0 flex-1 truncate text-sm font-bold text-primary">{{ title }}</h2>
@@ -68,6 +68,7 @@ const emit = defineEmits(["close"]);
 const sheetEl = ref(null);
 const swipeX = ref(0);
 const isSwiping = ref(false);
+const isClosing = ref(false);
 let tracking = false;
 let startX = 0;
 let startY = 0;
@@ -84,8 +85,37 @@ function clearCloseTimer() {
 function resetSwipe() {
   tracking = false;
   isSwiping.value = false;
+  isClosing.value = false;
   swipeX.value = 0;
   clearCloseTimer();
+}
+
+// 右滑、返回按钮和系统返回共用同一段向右滑出动画；等滑出后再通知父级关闭，
+// 让父级在动画期间仍保留详情内容，避免先清空数据导致白屏滑出。
+function finishSlideClose() {
+  clearCloseTimer();
+  closeTimer = setTimeout(() => {
+    closeTimer = null;
+    isClosing.value = false;
+    emit("close");
+    nextTick(() => {
+      // 若父级拒绝关闭（如正在提交），平滑滑回原位。
+      if (props.open) swipeX.value = 0;
+    });
+  }, SWIPE_CLOSE_DELAY);
+}
+
+function slideOutAndClose() {
+  if (!props.open || isClosing.value) return;
+  tracking = false;
+  isSwiping.value = false;
+  isClosing.value = true;
+  swipeX.value = typeof window !== "undefined" ? window.innerWidth : 480;
+  finishSlideClose();
+}
+
+function requestClose() {
+  slideOutAndClose();
 }
 
 const isFormTarget = (target) =>
@@ -93,7 +123,7 @@ const isFormTarget = (target) =>
   Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
 
 const onTouchStart = (event) => {
-  if (!props.open || event.touches.length !== 1) return;
+  if (!props.open || isClosing.value || event.touches.length !== 1) return;
   const touch = event.touches[0];
   // 系统返回手势优先：左边缘 56px 内不使用自定义手势。
   if (touch.clientX < NATIVE_EDGE_GUARD || isFormTarget(event.target)) return;
@@ -119,12 +149,9 @@ const onTouchEnd = () => {
   tracking = false;
   isSwiping.value = false;
   if (swipeX.value > 100) {
+    isClosing.value = true;
     swipeX.value = window.innerWidth;
-    closeTimer = setTimeout(() => {
-      closeTimer = null;
-      emit("close");
-      swipeX.value = 0;
-    }, SWIPE_CLOSE_DELAY);
+    finishSlideClose();
   } else {
     swipeX.value = 0;
   }
@@ -149,7 +176,12 @@ watch(
   { immediate: true },
 );
 
-useMobileBack(() => props.open, () => emit("close"));
+useMobileBack(() => props.open, () => {
+  // 返回 false 保留当前历史标记，等滑出动画结束后由 open 变 false 统一回收，
+  // 防止动画期间再按一次返回时误触底层页面返回。
+  slideOutAndClose();
+  return false;
+});
 
 onDeactivated(() => {
   if (props.open) emit("close");

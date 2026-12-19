@@ -8,6 +8,7 @@ vi.mock("./overlay", () => ({
 }));
 
 import MobileDetailSheet from "./MobileDetailSheet.vue";
+import { useMobileBack } from "./overlay";
 
 function touchEvent(type, x, y) {
   const event = new Event(type, { bubbles: true, cancelable: true });
@@ -31,6 +32,7 @@ async function mountSheet() {
 describe("MobileDetailSheet 右滑关闭", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
@@ -63,6 +65,45 @@ describe("MobileDetailSheet 右滑关闭", () => {
     expect(wrapper.emitted("close")).toBeUndefined();
     vi.advanceTimersByTime(2);
     expect(wrapper.emitted("close")).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it("点击顶部返回按钮先向右滑出，动画结束后再关闭", async () => {
+    const { wrapper, dialog } = await mountSheet();
+    const backButton = dialog.querySelector('button[aria-label="Volver"]');
+    backButton.click();
+    await nextTick();
+    expect(dialog.style.transform).toBe(`translateX(${window.innerWidth}px)`);
+    expect(wrapper.emitted("close")).toBeUndefined();
+    vi.advanceTimersByTime(219);
+    expect(wrapper.emitted("close")).toBeUndefined();
+    vi.advanceTimersByTime(2);
+    expect(wrapper.emitted("close")).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it("系统返回键保留历史标记，滑出动画结束后关闭", async () => {
+    const { wrapper, dialog } = await mountSheet();
+    const onBack = useMobileBack.mock.calls.at(-1)[1];
+    expect(onBack()).toBe(false);
+    await nextTick();
+    expect(dialog.style.transform).toBe(`translateX(${window.innerWidth}px)`);
+    expect(wrapper.emitted("close")).toBeUndefined();
+    vi.advanceTimersByTime(220);
+    expect(wrapper.emitted("close")).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it("父级拒绝关闭时平滑滑回原位", async () => {
+    const { wrapper, dialog } = await mountSheet();
+    const backButton = dialog.querySelector('button[aria-label="Volver"]');
+    backButton.click();
+    await nextTick();
+    vi.advanceTimersByTime(220);
+    expect(wrapper.emitted("close")).toHaveLength(1);
+    await nextTick();
+    await nextTick();
+    expect(dialog.style.transform).toBe("translateX(0px)");
     wrapper.unmount();
   });
 

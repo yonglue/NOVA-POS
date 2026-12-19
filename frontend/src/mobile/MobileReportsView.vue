@@ -168,7 +168,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
 import { TriangleAlert, X } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
@@ -309,7 +309,8 @@ const costIncomplete = computed(
   () => summary.value.cost_incomplete === true || Number(summary.value.cost_missing_count || 0) > 0,
 );
 
-// 黄色成本提醒：用户打开首页后从顶部滑入，展示 4 秒后自动收起。
+// 黄色成本提醒：每次进入/回到首页后从顶部滑入，展示 4 秒后自动收起；
+// 同一次停留期间翻周期、保存收款触发刷新时不重复打扰。
 const COST_TOAST_VISIBLE_MS = 4000;
 const showCostToast = ref(false);
 let costToastTimer = null;
@@ -498,6 +499,12 @@ onMounted(() => {
   endDate.value = range.end;
   loadReport();
   loadRates();
+});
+
+// 离开首页时收起并重置提醒标记，下次回到首页（KeepAlive 重新激活并刷新报表）时再次滑出提示。
+onDeactivated(() => {
+  hideCostToast();
+  costToastShown = false;
 });
 
 onBeforeUnmount(() => {
