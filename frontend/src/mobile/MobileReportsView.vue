@@ -309,8 +309,8 @@ const costIncomplete = computed(
   () => summary.value.cost_incomplete === true || Number(summary.value.cost_missing_count || 0) > 0,
 );
 
-// 黄色成本提醒：每次进入/回到首页后从顶部滑入，展示 4 秒后自动收起；
-// 同一次停留期间翻周期、保存收款触发刷新时不重复打扰。
+// 黄色成本提醒：每次打开应用进入首页后从顶部滑入，展示 4 秒后自动收起；
+// 同一次登录会话内切换页面、翻周期、保存收款刷新时不重复打扰。
 const COST_TOAST_VISIBLE_MS = 4000;
 const showCostToast = ref(false);
 let costToastTimer = null;
@@ -501,10 +501,9 @@ onMounted(() => {
   loadRates();
 });
 
-// 离开首页时收起并重置提醒标记，下次回到首页（KeepAlive 重新激活并刷新报表）时再次滑出提示。
+// 离开首页只收起当前正在显示的提醒，不重置标记：同一登录会话内只提示一次，避免切页反复弹。
 onDeactivated(() => {
   hideCostToast();
-  costToastShown = false;
 });
 
 onBeforeUnmount(() => {

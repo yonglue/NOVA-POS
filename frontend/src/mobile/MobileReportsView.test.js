@@ -74,7 +74,7 @@ describe("MobileReportsView 成本缺失提醒", () => {
     vi.clearAllMocks();
   });
 
-  it("同一次停留不重复弹出，切走再回到首页后重新提示", async () => {
+  it("同一次登录会话只提示一次，切走再回到首页也不重复弹出", async () => {
     const wrapper = mount(Host, {
       attachTo: document.body,
       global: { config: { globalProperties: { $tv: (text) => text } } },
@@ -91,14 +91,14 @@ describe("MobileReportsView 成本缺失提醒", () => {
     await settle();
     expect(wrapper.find('[data-testid="cost-incomplete-banner"]').exists()).toBe(false);
 
-    // 离开首页触发 KeepAlive deactivated，再回来刷新后重新提示
+    // 离开首页再回来刷新：同一登录会话内不再重复弹出
     wrapper.vm.view = OtherView;
     await nextTick();
     wrapper.vm.view = MobileReportsView;
     await nextTick();
     await wrapper.findComponent(MobileReportsView).vm.refreshReport();
     await settle();
-    expect(wrapper.find('[data-testid="cost-incomplete-banner"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cost-incomplete-banner"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });
