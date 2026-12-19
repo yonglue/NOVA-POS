@@ -137,38 +137,45 @@
           </td>
 
           <td class="px-2 text-center">
-            <div v-if="row.oem && hasPackagingUnit(row)" class="relative">
-              <select
-                :ref="(el) => setCellRef(`${row._key}:unit`, el)"
-                v-model="row.unit_code"
-                @focusin="emitSelect(row)"
-                @change="changeUnit(row)"
-                @keydown="handleCellKeydown($event, row, 'unit')"
-                class="cell-input h-[34px] w-full pl-2 pr-5 text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none"
-              >
-                <option
-                  v-for="opt in unitOptions(row)"
-                  :key="opt.value"
-                  :value="opt.value"
-                  class="bg-surface text-primary"
+            <!-- 单位选择 + 换算收进同一个容器，水平排布，避免行高被撑开。 -->
+            <div
+              v-if="row.oem && hasPackagingUnit(row)"
+              class="unit-combo h-[34px] w-full"
+            >
+              <div class="relative min-w-0 flex-1">
+                <select
+                  :ref="(el) => setCellRef(`${row._key}:unit`, el)"
+                  v-model="row.unit_code"
+                  @focusin="emitSelect(row)"
+                  @change="changeUnit(row)"
+                  @keydown="handleCellKeydown($event, row, 'unit')"
+                  class="unit-combo-select h-full w-full pl-2 pr-5 text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none"
                 >
-                  {{ opt.label }}
-                </option>
-              </select>
-              <ChevronDown :size="13" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+                  <option
+                    v-for="opt in unitOptions(row)"
+                    :key="opt.value"
+                    :value="opt.value"
+                    class="bg-surface text-primary"
+                  >
+                    {{ opt.label }}
+                  </option>
+                </select>
+                <ChevronDown :size="13" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+              </div>
+              <span
+                v-if="row.unit_code !== 'base'"
+                class="unit-combo-conv shrink-0 px-1.5"
+                :title="`${formatQty(rowBaseQty(row))} ${baseUnitLabel(row)}`"
+                data-testid="pos-line-unit-conversion"
+              >
+                {{ formatQty(rowBaseQty(row)) }} {{ baseUnitLabel(row) }}
+              </span>
             </div>
             <span v-else-if="row.oem" class="cell-readonly text-xs font-bold text-primary">
               {{ baseUnitLabel(row) }}
             </span>
             <span v-else class="inline-flex items-center justify-center text-xs font-semibold text-muted">
               {{ $tv('Unidad') }}
-            </span>
-            <span
-              v-if="row.oem && row.unit_code !== 'base'"
-              class="mt-0.5 block font-mono text-[9px] font-bold leading-none text-muted"
-              data-testid="pos-line-unit-conversion"
-            >
-              = {{ formatQty(rowBaseQty(row)) }} {{ baseUnitLabel(row) }}
             </span>
           </td>
 
@@ -1355,6 +1362,45 @@ defineExpose({
   padding-top: 0;
   padding-bottom: 0;
   border-radius: 6px;
+}
+
+.unit-combo {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  background: var(--color-surface-raised);
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.unit-combo:hover {
+  border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-line-strong));
+  background: var(--color-surface);
+}
+.unit-combo:focus-within {
+  background: var(--color-surface);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
+}
+.unit-combo-select {
+  border: 0;
+  background: transparent;
+}
+.unit-combo-conv {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 76px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-left: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-surface-muted) 72%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-muted);
 }
 
 .cell-readonly {
