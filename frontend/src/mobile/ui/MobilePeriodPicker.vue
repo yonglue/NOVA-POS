@@ -4,7 +4,7 @@
       <MobileChip
         v-for="preset in presetButtons"
         :key="preset.key"
-        :active="currentPreset === preset.key"
+        :active="isPresetActive(preset.key)"
         class="!w-full !justify-center !whitespace-nowrap !px-0.5 !text-[9px] !tracking-tight"
         @click="choosePreset(preset.key)"
       >
@@ -27,7 +27,7 @@
             <p class="mt-0.5 text-[10px] font-semibold text-muted">{{ $tv("Elija la fecha de inicio y la fecha final") }}</p>
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-1 gap-2.5">
           <label class="min-w-0">
             <span class="mb-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-secondary">
               <span class="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>
@@ -38,7 +38,7 @@
               type="date"
               :max="today"
               data-testid="period-custom-start"
-              class="h-11 w-full min-w-0 rounded-xl border-2 border-line bg-surface-raised px-2.5 font-mono text-[13px] font-bold text-primary outline-none transition-colors focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/15"
+              class="period-date-input h-11 w-full min-w-0 rounded-xl border-2 border-line bg-surface-raised px-3 font-mono text-[15px] font-bold text-primary outline-none transition-colors focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/15"
             />
           </label>
           <label class="min-w-0">
@@ -52,7 +52,7 @@
               :min="draftStart || undefined"
               :max="today"
               data-testid="period-custom-end"
-              class="h-11 w-full min-w-0 rounded-xl border-2 border-line bg-surface-raised px-2.5 font-mono text-[13px] font-bold text-primary outline-none transition-colors focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/15"
+              class="period-date-input h-11 w-full min-w-0 rounded-xl border-2 border-line bg-surface-raised px-3 font-mono text-[15px] font-bold text-primary outline-none transition-colors focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/15"
             />
           </label>
         </div>
@@ -139,6 +139,11 @@ const formatRangeDate = (iso) => {
 const rangeLabel = computed(() =>
   props.startDate && props.endDate ? `${formatRangeDate(props.startDate)} → ${formatRangeDate(props.endDate)}` : "",
 );
+
+function isPresetActive(key) {
+  if (key === "custom") return customOpen.value || currentPreset.value === "custom";
+  return !customOpen.value && currentPreset.value === key;
+}
 
 function choosePreset(key) {
   if (key === "custom") {
@@ -231,6 +236,16 @@ useMobileBack(
 </script>
 
 <style scoped>
+.period-date-input {
+  display: block;
+  max-width: 100%;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.period-date-input::-webkit-date-and-time-value {
+  text-align: left;
+}
 .period-pop-enter-active,
 .period-pop-leave-active {
   transition: opacity 0.14s ease, transform 0.14s ease;
