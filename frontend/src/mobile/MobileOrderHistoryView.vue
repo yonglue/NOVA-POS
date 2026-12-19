@@ -1,85 +1,71 @@
 <template>
-  <div 
-    class="min-h-full bg-surface-raised relative"
-  >
-    <!-- 内容包裹层 -->
-    <div 
-      class="relative z-10 bg-surface-raised flex flex-col min-h-full"
-    >
-      <!-- 顶部固定区 -->
-      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
+  <div class="min-h-full bg-surface-raised">
+    <!-- 顶部固定区：只保留标题，筛选随内容滚动，首屏更清爽 -->
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
       <MobilePageHeader :title="labels.title" :icon="FileText" />
-
-      <!-- 与首页一致：日期周期放在最顶部，先选时间再看筛选和订单 -->
-      <MobilePeriodPicker
-        :preset="activePreset"
-        :start-date="historyStart"
-        :end-date="historyEnd"
-        @change="onPeriodChange"
-      />
-
-      <!-- 状态过滤：与 Inventario 一致的胶囊按钮 -->
-      <div class="flex items-center gap-2">
-        <MobileChip
-          v-for="option in statusOptions"
-          :key="option.key"
-          block
-          :active="statusFilter === option.key"
-          :tone="option.tone"
-          @click="statusFilter = option.key"
-        >
-          <span class="truncate text-[10px]">{{ option.label }}</span>
-          <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ option.count }}</span>
-        </MobileChip>
-      </div>
-
-      <!-- 搜索框 (移到下方) -->
-      <MobileSearchInput
-        v-model="searchQuery"
-        :placeholder="labels.searchPlaceholder"
-        :clear-label="$tv('Limpiar')"
-        @input="handleSearchInput"
-        @clear="clearSearch"
-      />
-
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
-    </div>
+    </header>
 
-    <!-- 今日看板随列表滚动，不占吸顶高度，给小屏手机留出更多订单卡片空间 -->
-    <section class="px-4 pt-4">
-      <div class="rounded-xl bg-gradient-to-r from-accent to-accent-hover px-4 py-2.5 shadow-sm">
-        <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ bannerSalesLabel }}</p>
-            <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
-          </div>
-          <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
-            <div class="max-w-[96px] text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.orders }}</p>
-              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight text-white/95">{{ todayStats.count }}</p>
+    <div class="relative z-10">
+      <!-- 与首页一致：日期周期在内容最顶部，先选时间再看数据 -->
+      <section class="px-4 pt-4">
+        <MobilePeriodPicker
+          :preset="activePreset"
+          :start-date="historyStart"
+          :end-date="historyEnd"
+          @change="onPeriodChange"
+        />
+      </section>
+
+      <!-- 销售看板 -->
+      <section class="mt-3 px-4">
+        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-4 py-3 shadow-lg">
+          <div class="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-accent/25 blur-3xl"></div>
+          <div class="relative flex items-end justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ bannerSalesLabel }}</p>
+              <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
             </div>
-            <div class="max-w-[96px] text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
-              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
+            <div class="flex shrink-0 items-center gap-3 border-l border-white/15 pl-3">
+              <div class="min-w-0 text-right">
+                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/55">{{ labels.orders }}</p>
+                <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums text-white/95">{{ todayStats.count }}</p>
+              </div>
+              <div class="min-w-0 text-right">
+                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/55">{{ labels.receivable }}</p>
+                <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- 仅首次加载显示骨架屏；筛选/周期/搜索变更保留旧列表 -->
-      <div v-if="isLoading && orders.length === 0" class="px-4 mt-4 space-y-3">
-        <div v-for="i in 5" :key="i" class="bg-surface rounded-xl p-4 border border-line shadow-sm animate-pulse">
-          <div class="flex justify-between items-start mb-2">
-            <div class="flex-1 min-w-0 pr-3">
-              <div class="w-1/2 h-5 bg-surface-muted rounded mb-2"></div>
-              <div class="w-1/3 h-3 bg-surface-muted rounded"></div>
+      <!-- 搜索 + 状态分段筛选：用干净的分段条替代一排彩色描边胶囊 -->
+      <section class="mt-4 space-y-2.5 px-4">
+        <MobileSearchInput
+          v-model="searchQuery"
+          :placeholder="labels.searchPlaceholder"
+          :clear-label="$tv('Limpiar')"
+          @input="handleSearchInput"
+          @clear="clearSearch"
+        />
+        <MobileSegment v-model="statusFilter" :options="statusSegmentOptions" />
+      </section>
+
+      <!-- 仅首次加载显示骨架屏；筛选/周期/搜索变更保留旧列表 -->
+      <div v-if="isLoading && orders.length === 0" class="mt-3 px-4">
+        <div class="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+          <div v-for="i in 6" :key="i" class="animate-pulse border-b border-line/60 px-3.5 py-3.5 last:border-0">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="h-4 w-1/2 rounded bg-surface-muted"></div>
+                <div class="mt-2 h-3 w-4/5 rounded bg-surface-muted"></div>
+              </div>
+              <div class="shrink-0">
+                <div class="ml-auto h-4 w-16 rounded bg-surface-muted"></div>
+                <div class="ml-auto mt-2 h-3 w-12 rounded bg-surface-muted"></div>
+              </div>
             </div>
-            <div class="w-16 h-5 bg-surface-muted rounded"></div>
-          </div>
-          <div class="flex items-center gap-2 pt-2 border-t border-line/50 mt-2">
-            <div class="w-20 h-4 bg-surface-muted rounded"></div>
-            <div class="w-10 h-4 bg-surface-muted rounded"></div>
           </div>
         </div>
       </div>
@@ -91,70 +77,72 @@
         </MobileButton>
       </div>
 
-      <!-- 订单列表 -->
+      <!-- 订单列表：单卡片分组列表，去掉重复卡片边框，信息更紧凑 -->
       <div
         v-else
-        class="px-4 mt-4 space-y-3 transition-opacity duration-150"
+        class="mt-3 px-4 pb-1 transition-opacity duration-150"
         :class="isRefreshing ? 'opacity-60' : 'opacity-100'"
         :aria-busy="isRefreshing"
       >
         <MobileEmpty v-if="orders.length === 0" :text="hasActiveFilters ? $tv('No hay pedidos en este filtro.') : labels.empty" />
 
         <template v-else>
-          <div
-            v-for="order in orders"
-            :key="order.orderId"
-            role="button"
-            tabindex="0"
-            @click="openDetail(order)"
-            @keydown.enter.prevent="openDetail(order)"
-            @keydown.space.prevent="openDetail(order)"
-            class="bg-surface rounded-xl p-3 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-          >
-            <div class="flex justify-between items-start gap-3">
-              <div class="flex-1 min-w-0">
-                <h3 class="font-black text-[15px] leading-tight text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
-                <div class="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
-                  <MobileBadge v-if="isFullRefund(order)" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
-                  <MobileBadge v-else :tone="paymentTone(order)">{{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}</MobileBadge>
-                  <MobileBadge v-if="hasPartialRefund(order)" tone="warning">{{ $tv("Devuelto") }}</MobileBadge>
-                  <p class="text-[10px] text-muted font-mono truncate">{{ formatCardTime(order.time) }}</p>
+          <div class="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+            <div
+              v-for="order in orders"
+              :key="order.orderId"
+              role="button"
+              tabindex="0"
+              @click="openDetail(order)"
+              @keydown.enter.prevent="openDetail(order)"
+              @keydown.space.prevent="openDetail(order)"
+              class="cursor-pointer border-b border-line/60 px-3.5 py-3 transition-colors last:border-0 active:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
+            >
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <h3 class="truncate text-sm font-bold leading-tight text-primary">{{ order.clientName || labels.generalClient }}</h3>
+                  <div class="mt-1.5 flex min-w-0 items-center gap-1.5">
+                    <MobileBadge v-if="isFullRefund(order)" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
+                    <MobileBadge v-else :tone="paymentTone(order)">{{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}</MobileBadge>
+                    <MobileBadge v-if="hasPartialRefund(order)" tone="warning">{{ $tv("Devuelto") }}</MobileBadge>
+                    <span class="min-w-0 truncate text-[10px] text-muted">
+                      {{ paymentMethodLabel(order.paymentMethod) || $tv("Sin pago") }} · {{ order.orderId }} · {{ order.items.length }} {{ order.items.length === 1 ? $tv("artículo") : labels.items }}
+                    </span>
+                  </div>
                 </div>
-                <p class="mt-1 truncate text-[10px] text-muted">{{ paymentMethodLabel(order.paymentMethod) || $tv("Sin pago") }}</p>
+                <div class="min-w-0 max-w-[46%] shrink-0 text-right">
+                  <template v-if="isFullRefund(order)">
+                    <p class="truncate text-[9px] font-bold uppercase tracking-wider text-warning/80">{{ $tv("Devuelto") }}</p>
+                    <p class="truncate font-mono text-[15px] font-black leading-tight tabular-nums text-warning" :title="formatMoney(refundedAmount(order))">{{ formatMoney(refundedAmount(order)) }}</p>
+                    <p class="mt-0.5 truncate font-mono text-[10px] text-muted line-through">{{ $tv("Total") }} {{ formatMoney(order.totalUsd) }}</p>
+                    <p class="mt-1 truncate font-mono text-[10px] text-muted">{{ formatCardTime(order.time) }}</p>
+                  </template>
+                  <template v-else-if="orderUnpaid(order) > 0">
+                    <p class="truncate text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ labels.owed }}</p>
+                    <p class="truncate font-mono text-[15px] font-black leading-tight tabular-nums text-danger" :title="formatMoney(orderUnpaid(order))">{{ formatMoney(orderUnpaid(order)) }}</p>
+                    <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ $tv("Total") }} {{ formatMoney(netOrderTotal(order)) }}</p>
+                    <p class="mt-1 truncate font-mono text-[10px] text-muted">{{ formatCardTime(order.time) }}</p>
+                  </template>
+                  <template v-else>
+                    <p class="truncate font-mono text-[15px] font-black leading-tight tabular-nums text-primary" :title="formatMoney(netOrderTotal(order))">{{ formatMoney(netOrderTotal(order)) }}</p>
+                    <p v-if="hasPartialRefund(order)" class="mt-0.5 truncate text-[10px] font-bold text-warning">
+                      {{ $tv("Devuelto") }}: {{ formatMoney(refundedAmount(order)) }}
+                    </p>
+                    <p class="mt-1 truncate font-mono text-[10px] text-muted">{{ formatCardTime(order.time) }}</p>
+                  </template>
+                </div>
               </div>
-              <div class="text-right shrink-0 min-w-0 max-w-[48%]">
-                <template v-if="isFullRefund(order)">
-                  <p class="text-[9px] font-bold uppercase tracking-wider text-warning/80">{{ $tv("Devuelto") }}</p>
-                  <p class="font-black text-lg leading-tight font-mono tabular-nums text-warning truncate" :title="formatMoney(refundedAmount(order))">{{ formatMoney(refundedAmount(order)) }}</p>
-                  <p class="mt-0.5 text-[10px] text-muted font-mono truncate line-through">{{ $tv("Total") }} {{ formatMoney(order.totalUsd) }}</p>
-                </template>
-                <template v-else-if="orderUnpaid(order) > 0">
-                  <p class="text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ labels.owed }}</p>
-                  <p class="font-black text-lg leading-tight font-mono tabular-nums text-danger truncate" :title="formatMoney(orderUnpaid(order))">{{ formatMoney(orderUnpaid(order)) }}</p>
-                  <p class="mt-0.5 text-[10px] text-muted font-mono truncate">{{ $tv("Total") }} {{ formatMoney(netOrderTotal(order)) }}</p>
-                </template>
-                <template v-else>
-                  <p class="font-bold text-sm font-mono tabular-nums truncate text-secondary" :title="formatMoney(netOrderTotal(order))">{{ formatMoney(netOrderTotal(order)) }}</p>
-                </template>
-                <p v-if="hasPartialRefund(order)" class="text-[10px] text-warning font-bold mt-0.5 truncate">
-                  {{ $tv("Devuelto") }}: {{ formatMoney(refundedAmount(order)) }}
-                </p>
-              </div>
-            </div>
-            <div class="flex items-center gap-2 pt-2 border-t border-line/50 mt-2">
-              <span class="text-[10px] text-muted font-mono bg-surface-raised px-2 py-0.5 rounded">{{ order.orderId }}</span>
-              <span class="text-[10px] text-muted">{{ order.items.length }} {{ labels.items }}</span>
             </div>
           </div>
-        </template>
-        
-        <!-- 加载更多 loading -->
-        <div v-if="isLoadingMore" class="py-4 text-center">
-          <div class="inline-block w-6 h-6 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-        </div>
 
-        <div v-if="orders.length > 0" ref="ordersSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
-        <ListEndHint v-if="orders.length > 0" :has-data="true" />
+          <!-- 加载更多 loading -->
+          <div v-if="isLoadingMore" class="py-4 text-center">
+            <div class="inline-block h-6 w-6 animate-spin rounded-full border-2 border-accent/30 border-t-accent"></div>
+          </div>
+
+          <div ref="ordersSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
+          <ListEndHint :has-data="true" />
+        </template>
       </div>
     </div>
 
@@ -281,9 +269,9 @@ import { veAddDays, veDateKey, veMonthStart } from "../utils/veDate";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
-import MobileChip from "./ui/MobileChip.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
+import MobileSegment from "./ui/MobileSegment.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
@@ -332,6 +320,14 @@ const statusOptions = computed(() => [
   { key: "PARTIAL", label: labels.tabPartial, tone: "warning", count: statusCounts.value.PARTIAL || 0 },
   { key: "PAID", label: labels.tabPaid, tone: "default", count: statusCounts.value.PAID || 0 },
 ]);
+const statusSegmentOptions = computed(() =>
+  statusOptions.value.map((option) => ({
+    key: option.key,
+    label: option.label,
+    count: option.count,
+    tone: option.tone === "danger" ? "danger" : option.tone === "warning" ? "warning" : "primary",
+  })),
+);
 const paymentTone = (order) => {
   const status = order.payment_status || order.paymentStatus;
   if (status === "PAID") return "success";

@@ -43,23 +43,21 @@
         :data-testid="'mobile-tab-' + tab.key"
         :aria-label="tab.label"
         :aria-current="activeTab === tab.key ? 'page' : undefined"
-        class="relative flex flex-col items-center justify-center w-full h-[68px] gap-1 transition-colors"
-        :class="
-          activeTab === tab.key
-            ? 'text-accent bg-accent/5'
-            : 'text-muted'
-        "
+        class="relative flex flex-col items-center justify-center w-full h-[68px] gap-0.5 transition-colors"
+        :class="activeTab === tab.key ? 'text-accent' : 'text-muted'"
       >
         <span
           v-if="activeTab === tab.key"
           class="absolute top-0 h-0.5 w-7 rounded-full bg-accent"
           aria-hidden="true"
         ></span>
-        <component
-          :is="tab.icon"
-          :size="20"
-          :stroke-width="activeTab === tab.key ? 2.4 : 1.8"
-        />
+        <span class="flex h-7 w-10 items-center justify-center">
+          <component
+            :is="tab.icon"
+            :size="20"
+            :stroke-width="activeTab === tab.key ? 2.4 : 1.8"
+          />
+        </span>
         <span class="text-[10px] font-semibold truncate max-w-full px-1">{{ tab.label }}</span>
       </button>
     </nav>
