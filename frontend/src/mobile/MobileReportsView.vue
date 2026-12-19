@@ -91,7 +91,7 @@
                     :title="labels.appliedRateHint"
                     class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-tight tabular-nums text-white/65 backdrop-blur"
                   >
-                    {{ billingRateDate }} <span class="font-bold text-white">{{ formatNumber(billingRate) }}</span>
+                    {{ labels.today }} <span class="font-bold text-white">{{ formatNumber(billingRate) }}</span>
                   </div>
                   <div
                     v-if="showReferenceRate"
@@ -99,7 +99,7 @@
                     :title="labels.referenceRateHint"
                     class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-tight tabular-nums text-white/65 backdrop-blur"
                   >
-                    {{ referenceRateDate }} <span class="font-bold text-white">{{ formatNumber(referenceRate) }}</span>
+                    {{ labels.tomorrow }} <span class="font-bold text-white">{{ formatNumber(referenceRate) }}</span>
                   </div>
                 </div>
               </div>
@@ -205,6 +205,7 @@ const labels = localizeReactive({
   costMissing: "Hay {n} línea(s) sin costo registrado; la ganancia se muestra N/D hasta registrar el costo.",
   loadFailed: "No se pudo cargar el resumen.",
   today: "Hoy",
+  tomorrow: "Mañana",
   sevenDays: "7 días",
   month: "Este mes",
   allTime: "Todo",
@@ -238,12 +239,6 @@ const startDate = ref("");
 const endDate = ref("");
 let reportRequestId = 0;
 
-const formatRateDate = (iso) => {
-  const [, month, day] = String(iso || "").split("-");
-  return month && day ? `${day}/${month}` : iso;
-};
-const billingRateDate = computed(() => formatRateDate(rates.value.lockDate || rates.value.updatedAt.slice(0, 10)));
-const referenceRateDate = computed(() => formatRateDate(rates.value.referenceDate));
 const billingRate = computed(() => Number(rates.value.billing) || 0);
 const referenceRate = computed(() => Number(rates.value.reference) || 0);
 // 只有当日汇率已锁定且未过期才显示；手动覆盖按保存时间判断当天。
