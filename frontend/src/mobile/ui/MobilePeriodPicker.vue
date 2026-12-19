@@ -147,7 +147,11 @@
       </div>
     </Transition>
 
-    <p v-if="currentPreset !== 'today' && rangeLabel" class="mt-1.5 font-mono text-[10px] text-muted">{{ rangeLabel }}</p>
+    <p
+      data-testid="period-range-label"
+      class="mt-1.5 min-h-[13px] truncate font-mono text-[10px] leading-[13px] text-muted"
+      aria-live="polite"
+    >{{ displayRangeLabel }}</p>
   </div>
 </template>
 
@@ -295,6 +299,14 @@ const canNextMonth = computed(() => Boolean(calendarMonth.value) && calendarMont
 const rangeLabel = computed(() =>
   props.startDate && props.endDate ? `${formatRangeDate(props.startDate)} → ${formatRangeDate(props.endDate)}` : "",
 );
+// 今天只显示单日，但始终保持同一行高度，切换预设时不会把下方内容顶下去。
+const displayRangeLabel = computed(() => {
+  if (!rangeLabel.value) return "";
+  if (currentPreset.value === "today" && props.startDate && props.startDate === props.endDate) {
+    return formatRangeDate(props.startDate);
+  }
+  return rangeLabel.value;
+});
 
 function isPresetActive(key) {
   if (key === "custom") return customOpen.value || currentPreset.value === "custom";

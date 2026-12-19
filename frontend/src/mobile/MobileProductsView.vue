@@ -67,7 +67,7 @@
           :placeholder="labels.searchPlaceholder"
           :clear-label="$tv('Limpiar')"
           @input="handleSearchInput"
-          @clear="fetchParts(true)"
+          @clear="clearSearch"
         />
         <MobileLoadingIndicator :active="partIsRefreshing" :label="$tv('Cargando')" />
       </div>
@@ -252,7 +252,7 @@
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
-import { ref, computed, onMounted, onUnmounted, onDeactivated, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
 import { Package, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
 import { apiFetch, apiUrl } from "../utils/api";
 import { apiDownload } from "../utils/download";
@@ -454,11 +454,26 @@ defineExpose({ refresh });
 let searchTimeout = null;
 const handleSearchInput = () => {
   if (searchTimeout) clearTimeout(searchTimeout);
-  searchTimeout = setTimeout(() => fetchParts(true), 500);
+  searchTimeout = setTimeout(() => {
+    searchTimeout = null;
+    fetchParts(true);
+  }, 500);
+};
+
+const clearSearch = () => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
+  fetchParts(true);
 };
 
 const setStockFilter = (key) => {
   if (stockFilter.value === key) return;
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
   stockFilter.value = key;
 };
 watch(stockFilter, () => fetchParts(true));
@@ -509,6 +524,15 @@ onMounted(() => {
       fetchParts(false);
     }
   }, { rootMargin: "200px" });
+});
+
+let hasActivated = false;
+onActivated(() => {
+  if (!hasActivated) {
+    hasActivated = true;
+    return;
+  }
+  refresh();
 });
 
 onUnmounted(() => {

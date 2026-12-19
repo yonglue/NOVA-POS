@@ -105,4 +105,22 @@ describe("MobilePeriodPicker", () => {
     expect(wrapper.find('[data-testid="period-custom-panel"]').exists()).toBe(false);
     wrapper.unmount();
   });
+
+  it("范围说明行始终存在，切换预设不改变布局占位", async () => {
+    const today = new Date();
+    const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const wrapper = mountPicker({ preset: "today", startDate: key, endDate: key });
+    const label = wrapper.get('[data-testid="period-range-label"]');
+    expect(label.text()).not.toBe("");
+    expect(label.text()).not.toContain("→");
+
+    await wrapper.setProps({
+      preset: "7d",
+      startDate: key,
+      endDate: key,
+    });
+    await nextTick();
+    expect(wrapper.get('[data-testid="period-range-label"]').text()).toContain("→");
+    wrapper.unmount();
+  });
 });

@@ -149,7 +149,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, onMounted } from "vue";
+import { computed, ref, watch, onMounted, onActivated } from "vue";
 import { ChevronRight, Home } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { useAuth } from "../composables/useAuth";
@@ -318,5 +318,20 @@ onMounted(() => {
   loadHeader();
   loadRecentOrders();
   loadRecentPayments();
+});
+
+let hasActivated = false;
+onActivated(() => {
+  if (!hasActivated) {
+    hasActivated = true;
+    return;
+  }
+  // 切回首页静默刷新销售数字与流水；汇率只在首次/回到前台时刷新，避免每次切 Tab 都请求 BCV。
+  Promise.allSettled([
+    reportRef.value?.refreshReport?.(),
+    loadRecentOrders(true),
+    loadRecentPayments(true),
+    loadHeader(),
+  ]);
 });
 </script>

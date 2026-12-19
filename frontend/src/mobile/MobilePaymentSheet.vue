@@ -305,6 +305,7 @@ async function loadContext() {
 }
 
 async function submit() {
+  if (submitting.value) return;
   errorMessage.value = "";
   const amount = parsedAmount.value;
   if (amount <= 0) {

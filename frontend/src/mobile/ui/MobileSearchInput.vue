@@ -4,16 +4,17 @@
     <input
       :value="modelValue"
       type="search"
+      enterkeyhint="search"
       :placeholder="placeholder"
       :aria-label="ariaLabel || placeholder"
-      class="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-10 text-sm text-primary shadow-sm outline-none placeholder:text-muted"
+      class="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-12 text-sm text-primary shadow-sm outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15"
       @input="$emit('update:modelValue', $event.target.value); $emit('input', $event)"
     />
     <button
       v-if="modelValue"
       type="button"
       :aria-label="clearLabel"
-      class="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-surface-muted text-muted active:scale-90"
+      class="absolute right-0.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-surface-muted text-muted active:scale-90"
       @click="$emit('update:modelValue', ''); $emit('clear')"
     >
       <X :size="14" />

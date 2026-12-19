@@ -89,8 +89,9 @@
         </div>
         <div class="min-w-0 flex-1">
           <MobileButton variant="success" block :disabled="isSharing || isLoading || loadError" @click="shareWeChat">
-            <MessageCircle :size="16" />
-            {{ isSharing ? $tv("Generando estado de cuenta...") : $tv("Enviar por WeChat") }}
+            <Loader2 v-if="isSharing" :size="16" class="animate-spin" />
+            <MessageCircle v-else :size="16" />
+            {{ isSharing ? $tv("Generando...") : $tv("Enviar por WeChat") }}
           </MobileButton>
         </div>
       </div>
@@ -100,7 +101,7 @@
 
 <script setup>
 import { computed, ref, watch, onDeactivated } from "vue";
-import { Download, MessageCircle } from "lucide-vue-next";
+import { Download, Loader2, MessageCircle } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import { localize, useI18n } from "../composables/useI18n";

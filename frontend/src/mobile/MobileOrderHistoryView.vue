@@ -31,7 +31,7 @@
         :placeholder="labels.searchPlaceholder"
         :clear-label="$tv('Limpiar')"
         @input="handleSearchInput"
-        @clear="fetchOrders(true)"
+        @clear="clearSearch"
       />
 
       <!-- 与首页一致：Hoy / 7 días / Este mes / Todo / Personalizado -->
@@ -511,10 +511,27 @@ defineExpose({ refresh });
 
 const handleSearchInput = () => {
   if (searchTimeout) clearTimeout(searchTimeout);
-  searchTimeout = setTimeout(() => fetchOrders(true), 500);
+  searchTimeout = setTimeout(() => {
+    searchTimeout = null;
+    fetchOrders(true);
+  }, 500);
 };
 
-watch(statusFilter, () => fetchOrders(true));
+const clearSearch = () => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
+  fetchOrders(true);
+};
+
+watch(statusFilter, () => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
+  fetchOrders(true);
+});
 
 // ====== 详情 / 收款 ======
 const openDetail = (order) => { selectedOrder.value = order; };
@@ -655,8 +672,14 @@ onUnmounted(() => {
   if (searchTimeout) clearTimeout(searchTimeout);
 });
 
+let hasActivated = false;
 onActivated(() => {
   isViewActive.value = true;
+  if (!hasActivated) {
+    hasActivated = true;
+    return;
+  }
+  refresh();
 });
 
 onDeactivated(() => {

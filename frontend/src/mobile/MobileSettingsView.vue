@@ -131,16 +131,16 @@
       </p>
     </div>
 
-    <!-- 修改密码弹窗 -->
-    <ChangePasswordModal v-model="showChangePwd" />
+    <!-- 修改密码：移动端全屏表单 -->
+    <MobileChangePasswordSheet :open="showChangePwd" @close="showChangePwd = false" />
 
-    <ConfirmDialog
+    <MobileConfirmDialog
       :visible="showLogoutConfirm"
       title="¿Cerrar sesión?"
       message="Se cerrará la sesión en este dispositivo."
       cancel-text="Cancelar"
       confirm-text="Cerrar Sesión"
-      is-danger
+      danger
       @cancel="showLogoutConfirm = false"
       @confirm="confirmLogout"
     />
@@ -190,7 +190,7 @@
 </template>
 
 <script setup>
-import { computed, ref, defineAsyncComponent, onMounted, onActivated, onDeactivated } from "vue";
+import { computed, ref, onMounted, onActivated, onDeactivated } from "vue";
 import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
 import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
@@ -208,8 +208,8 @@ import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
-import ConfirmDialog from "../components/ConfirmDialog.vue";
-const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
+import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
+import MobileChangePasswordSheet from "./MobileChangePasswordSheet.vue";
 
 // 视图级文案：localizeReactive 按当前语言翻译，未收录的 key 回退原文
 const labels = localizeReactive({
@@ -327,8 +327,14 @@ defineExpose({ refresh });
 
 onMounted(refresh);
 
+let hasActivated = false;
 onActivated(() => {
   isViewActive.value = true;
+  if (!hasActivated) {
+    hasActivated = true;
+    return;
+  }
+  refresh();
 });
 
 const showChangePwd = ref(false);

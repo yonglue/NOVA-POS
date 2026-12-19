@@ -238,7 +238,7 @@
       :placeholder="$tv('Buscar cliente con deuda...')"
       :clear-label="$tv('Limpiar')"
       @input="onClientSearchInput"
-      @clear="loadClients()"
+      @clear="clearClientSearch"
     />
 
     <div v-if="clientsLoading && clients.length === 0" class="space-y-2">
@@ -557,10 +557,25 @@ const clientsRefreshing = ref(false);
 const hasLoadedClients = ref(false);
 const clientsError = ref(false);
 const clientQuery = ref("");
+let clientsLoadedQuery = "";
 let clientSearchTimer = null;
 let clientRequestId = 0;
 
+function cancelClientSearchTimer() {
+  if (clientSearchTimer) {
+    clearTimeout(clientSearchTimer);
+    clientSearchTimer = null;
+  }
+}
+
 function openClientPicker() {
+  // 上次按关键词筛过的列表与清空后的搜索框不一致：丢弃旧筛选结果并重新拉全量列表；
+  // 若上次就是全量列表则继续保留并后台刷新，避免每次重开都闪骨架屏。
+  if (hasLoadedClients.value && clientsLoadedQuery) {
+    clients.value = [];
+    hasLoadedClients.value = false;
+  }
+  cancelClientSearchTimer();
   clientQuery.value = "";
   clientsError.value = false;
   sheetMode.value = "payment";
@@ -568,12 +583,21 @@ function openClientPicker() {
 }
 
 function closeClientPicker() {
+  cancelClientSearchTimer();
   sheetMode.value = null;
 }
 
 function onClientSearchInput() {
-  if (clientSearchTimer) clearTimeout(clientSearchTimer);
-  clientSearchTimer = setTimeout(() => loadClients(), 350);
+  cancelClientSearchTimer();
+  clientSearchTimer = setTimeout(() => {
+    clientSearchTimer = null;
+    loadClients();
+  }, 350);
+}
+
+function clearClientSearch() {
+  cancelClientSearchTimer();
+  loadClients();
 }
 
 async function loadClients() {
@@ -587,7 +611,8 @@ async function loadClients() {
     clientsRefreshing.value = true;
   }
   try {
-    const q = encodeURIComponent(clientQuery.value.trim());
+    const query = clientQuery.value.trim();
+    const q = encodeURIComponent(query);
     const res = await apiFetch(
       `/api/clients/paginated?page=1&page_size=50&q=${q}&status=DEBT`,
       { silent: true },
@@ -597,6 +622,7 @@ async function loadClients() {
     if (requestId !== clientRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
     clients.value = items.filter((client) => Number(client.debt) > 0);
+    clientsLoadedQuery = query;
     hasLoadedClients.value = true;
   } catch (error) {
     if (requestId !== clientRequestId) return;
@@ -667,6 +693,7 @@ onMounted(() => {
 
 onDeactivated(() => {
   isActive.value = false;
+  cancelClientSearchTimer();
   sheetMode.value = null;
   paymentOpen.value = false;
   paymentReturning.value = false;
@@ -678,7 +705,7 @@ onActivated(() => {
 });
 
 onUnmounted(() => {
-  if (clientSearchTimer) clearTimeout(clientSearchTimer);
+  cancelClientSearchTimer();
   if (actionScrollRelease) {
     actionScrollRelease();
     actionScrollRelease = null;

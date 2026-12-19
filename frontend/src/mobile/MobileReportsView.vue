@@ -69,7 +69,7 @@
               "
             >
               <div class="min-w-0">
-                <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.salesWithoutTax }}</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithoutTax }}</p>
                 <p
                   data-testid="sales-without-tax"
                   class="mt-1.5 truncate font-mono text-[18px] font-black leading-none tracking-tight tabular-nums text-white"
@@ -77,7 +77,7 @@
                 >{{ compactMoney(summary.revenue_net) }}</p>
               </div>
               <div class="min-w-0 border-l border-white/15 pl-2.5">
-                <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.salesWithTax }}</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithTax }}</p>
                 <p
                   data-testid="sales-with-tax"
                   class="mt-1.5 truncate font-mono text-[18px] font-black leading-none tracking-tight tabular-nums text-white"
@@ -89,7 +89,7 @@
                 data-testid="rate-column"
                 class="min-w-0 border-l border-white/15 pl-2.5"
               >
-                <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.rate }}</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.rate }}</p>
                 <!-- 汇率未返回时只占位，不阻塞销售数字；返回且有效才显示芯片，未更新则收起 -->
                 <div v-if="!ratesSettled" data-testid="rate-placeholder" class="mt-1" aria-hidden="true">
                   <span class="block h-[17px] w-16 animate-pulse rounded-md border border-white/10 bg-white/10"></span>
@@ -99,7 +99,7 @@
                     v-if="showBillingRate"
                     data-testid="billing-rate-chip"
                     :title="labels.appliedRateHint"
-                    class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-tight tabular-nums text-white/65 backdrop-blur"
+                    class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-tight tabular-nums text-white/75 backdrop-blur"
                   >
                     {{ labels.today }} <span class="font-bold text-white">{{ formatNumber(billingRate) }}</span>
                   </div>
@@ -107,7 +107,7 @@
                     v-if="showReferenceRate"
                     data-testid="reference-rate-chip"
                     :title="labels.referenceRateHint"
-                    class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-tight tabular-nums text-white/65 backdrop-blur"
+                    class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-tight tabular-nums text-white/75 backdrop-blur"
                   >
                     {{ referenceRateLabel }} <span class="font-bold text-white">{{ formatNumber(referenceRate) }}</span>
                   </div>
@@ -488,8 +488,9 @@ const loadRates = async () => {
   }
 };
 
+const refreshReport = () => loadReport();
 const refresh = () => Promise.allSettled([loadReport(), loadRates()]);
-defineExpose({ refresh });
+defineExpose({ refresh, refreshReport });
 
 onMounted(() => {
   const range = presetRange(activePreset.value);

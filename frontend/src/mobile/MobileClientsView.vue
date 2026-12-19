@@ -37,7 +37,7 @@
         :placeholder="labels.searchPlaceholder"
         :clear-label="$tv('Limpiar')"
         @input="handleSearchInput"
-        @clear="fetchClients(true)"
+        @clear="clearSearch"
       />
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </header>
@@ -168,7 +168,7 @@
                 <Phone :size="17" />
                 <span class="text-[10px] font-bold">{{ labels.call }}</span>
               </a>
-              <button @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 py-2.5 text-[#25D366] active:scale-95">
+              <button @click="sendMobileWhatsApp" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-success/30 bg-success/10 py-2.5 text-success active:scale-95">
                 <MessageCircle :size="17" />
                 <span class="text-[10px] font-bold">WhatsApp</span>
               </button>
@@ -176,22 +176,26 @@
             <div class="grid grid-cols-2 gap-2 text-xs">
               <div
                 role="button"
-                tabindex="0"
+                :tabindex="isCopyableValue(selectedClient.phone) ? 0 : -1"
+                :aria-disabled="!isCopyableValue(selectedClient.phone)"
                 @click="copyToClipboard(selectedClient.phone)"
                 @keydown.enter.prevent="copyToClipboard(selectedClient.phone)"
                 @keydown.space.prevent="copyToClipboard(selectedClient.phone)"
-                class="min-w-0 cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                class="min-w-0 rounded-lg p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                :class="isCopyableValue(selectedClient.phone) ? 'cursor-pointer active:bg-surface-muted' : 'cursor-default'"
               >
                 <p class="text-[10px] uppercase text-muted">{{ labels.phone }}</p>
                 <p data-testid="client-phone-display" class="mt-0.5 truncate font-mono font-bold text-primary">{{ selectedClient.phone || '-' }}</p>
               </div>
               <div
                 role="button"
-                tabindex="0"
+                :tabindex="isCopyableValue(selectedClient.rif_or_cedula) ? 0 : -1"
+                :aria-disabled="!isCopyableValue(selectedClient.rif_or_cedula)"
                 @click="copyToClipboard(selectedClient.rif_or_cedula)"
                 @keydown.enter.prevent="copyToClipboard(selectedClient.rif_or_cedula)"
                 @keydown.space.prevent="copyToClipboard(selectedClient.rif_or_cedula)"
-                class="min-w-0 cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                class="min-w-0 rounded-lg p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                :class="isCopyableValue(selectedClient.rif_or_cedula) ? 'cursor-pointer active:bg-surface-muted' : 'cursor-default'"
               >
                 <p class="text-[10px] uppercase text-muted">{{ $tv("RIF") }}</p>
                 <p class="mt-0.5 truncate font-mono font-bold text-primary">{{ selectedClient.rif_or_cedula || '-' }}</p>
@@ -410,7 +414,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted, onDeactivated, watch, nextTick } from "vue";
+import { computed, ref, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
 import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, X, Users, FileText } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
@@ -634,10 +638,25 @@ defineExpose({ refresh });
 
 const handleSearchInput = () => {
   if (searchTimeout) clearTimeout(searchTimeout);
-  searchTimeout = setTimeout(() => fetchClients(true), 500);
+  searchTimeout = setTimeout(() => {
+    searchTimeout = null;
+    fetchClients(true);
+  }, 500);
+};
+
+const clearSearch = () => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
+  fetchClients(true);
 };
 
 const handleTabChange = (tab) => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
   statusFilter.value = tab;
   fetchClients(true);
 };
@@ -778,12 +797,19 @@ const jumpToOrder = (order) => {
   );
 };
 
-const copyToClipboard = async (text) => {
-  if (!text) return;
+const isCopyableValue = (value) => {
+  const text = String(value ?? "").trim();
+  if (!text) return false;
+  return !["-", "—", "–", "n/a", "null", "undefined"].includes(text.toLowerCase());
+};
+
+const copyToClipboard = async (value) => {
+  if (!isCopyableValue(value)) return;
+  const text = String(value).trim();
   let copied = false;
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(String(text));
+      await navigator.clipboard.writeText(text);
       copied = true;
     }
   } catch (error) {
@@ -791,7 +817,7 @@ const copyToClipboard = async (text) => {
   }
   if (!copied) {
     const textArea = document.createElement("textarea");
-    textArea.value = String(text);
+    textArea.value = text;
     textArea.style.position = "fixed";
     textArea.style.opacity = "0";
     textArea.setAttribute("readonly", "");
@@ -836,6 +862,15 @@ onMounted(async () => {
       fetchClients(false);
     }
   }, { rootMargin: "200px" });
+});
+
+let hasActivated = false;
+onActivated(() => {
+  if (!hasActivated) {
+    hasActivated = true;
+    return;
+  }
+  refresh();
 });
 
 onUnmounted(() => {
