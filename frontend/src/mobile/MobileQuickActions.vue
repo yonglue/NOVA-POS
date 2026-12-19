@@ -361,10 +361,11 @@ function closeActions() {
   sheetMode.value = null;
 }
 
-async function goFromActions(mode) {
-  sheetMode.value = null;
-  await nextTick();
-  await whenMobileBackSettled();
+function goFromActions(mode) {
+  if (sheetMode.value !== "actions") return;
+  // 同一帧内把状态从快捷菜单切到目标弹层：旧菜单在 Transition 结束后退场，
+  // 新弹层立刻盖在上面，不再先关闭菜单、等待返回栈结算而露出首页造成闪屏。
+  // 历史标记由 useMobileBack 在后台自动对账（多余的标记会静默回退）。
   if (mode === "expense") openExpense();
   else openClientPicker();
 }

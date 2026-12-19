@@ -102,6 +102,10 @@
   --color-wholesale-hover: #92400e;
   --color-wholesale-soft: #fffbeb;
   --color-scrim: rgba(8, 20, 46, 0.55);
+  --color-danger: #dc2626;
+  --color-success: #059669;
+  --color-warning: #d97706;
+  --color-info: #0284c7;
 }
 
 /* 深色模式：只覆盖值，不改类名 */
@@ -847,14 +851,8 @@ html.view-transition-active body {
 .dark .border-stone-200 { border-color: var(--color-line); }
 .dark .border-stone-300 { border-color: var(--color-line-strong); }
 
-/* 打印小票预览区必须保持纯白底黑字（不受暗色影响） */
-.dark .receipt-paper {
-  background-color: #ffffff;
-  color: #000000;
-}
-.dark .receipt-paper * {
-  color: #000000;
-}
+/* 收据/打印预览由 .force-light 在局部强制浅色 token：
+   背景、文字、边框和状态色在深浅主题下一致，打包导出 PNG 也与预览相同。 */
 
 /* ==========================================================================
    主题切换：从触发点开始的圆形揭示动画（View Transition API）

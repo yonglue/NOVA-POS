@@ -34,7 +34,7 @@
       />
     </section>
 
-    <div v-if="isLoading || !ratesSettled" class="space-y-3 px-4 py-4">
+    <div v-if="isLoading" class="space-y-3 px-4 py-4">
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
       <div class="grid grid-cols-2 gap-3">
@@ -63,7 +63,7 @@
             <div
               class="grid gap-2"
               :class="
-                hasRates
+                showRateColumn
                   ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
                   : 'grid-cols-2'
               "
@@ -85,12 +85,16 @@
                 >{{ compactMoney(summary.revenue_total) }}</p>
               </div>
               <div
-                v-if="hasRates"
+                v-if="showRateColumn"
                 data-testid="rate-column"
                 class="min-w-0 border-l border-white/15 pl-2.5"
               >
                 <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.rate }}</p>
-                <div class="mt-1 flex flex-col gap-1">
+                <!-- 汇率未返回时只占位，不阻塞销售数字；返回且有效才显示芯片，未更新则收起 -->
+                <div v-if="!ratesSettled" data-testid="rate-placeholder" class="mt-1" aria-hidden="true">
+                  <span class="block h-[17px] w-16 animate-pulse rounded-md border border-white/10 bg-white/10"></span>
+                </div>
+                <div v-else class="mt-1 flex flex-col gap-1">
                   <div
                     v-if="showBillingRate"
                     data-testid="billing-rate-chip"
@@ -288,6 +292,11 @@ const showReferenceRate = computed(
 const hasRates = computed(
   () => canViewFinancial.value && (showBillingRate.value || showReferenceRate.value),
 );
+// 首次加载汇率时先保留第三列占位，避免汇率回来后从两列跳到三列；
+// 汇率已结算且没有有效值时收起，遵守“未更新不显示汇率”。
+const showRateColumn = computed(
+  () => canViewFinancial.value && (!ratesSettled.value || hasRates.value),
+);
 const compactMoney = (value) => formatCompactMoney(value);
 const netProfitTone = computed(() =>
   summary.value.net_profit == null
@@ -433,15 +442,31 @@ const onPeriodChange = ({ preset, start, end }) => {
   loadReport();
 };
 
+// 汇率接口在 BCV 官网不可达时后端最多会等 10+2 秒；前端加一个短超时兜底，
+// 超时后收起占位，不让“Tasa”一直转圈；报表本体完全不依赖它。
+const RATE_REQUEST_TIMEOUT_MS = 6000;
+let ratesRequestId = 0;
+let ratesAbortController = null;
+
 const loadRates = async () => {
   if (!canViewFinancial.value) {
     ratesSettled.value = true;
     return;
   }
+  if (!hasRates.value) ratesSettled.value = false;
+  const requestId = ++ratesRequestId;
+  if (ratesAbortController) ratesAbortController.abort();
+  const controller = new AbortController();
+  ratesAbortController = controller;
+  const timeoutId = setTimeout(() => controller.abort(), RATE_REQUEST_TIMEOUT_MS);
   try {
-    const res = await apiFetch("/api/settings/bcv-rate?force_refresh=true", { silent: true });
-    if (!res.ok) return;
+    const res = await apiFetch("/api/settings/bcv-rate?force_refresh=true", {
+      silent: true,
+      signal: controller.signal,
+    });
+    if (!res.ok || requestId !== ratesRequestId) return;
     const data = await res.json();
+    if (requestId !== ratesRequestId) return;
     rates.value = {
       billing: Number(data.rate) || 0,
       reference: Number(data.reference_rate) || 0,
@@ -455,9 +480,11 @@ const loadRates = async () => {
       updatedAt: data.updated_at ? String(data.updated_at).slice(0, 10) : "",
     };
   } catch {
-    // 汇率参考不影响报表加载；失败时沿用已有值
+    // 汇率参考不影响报表加载；失败/超时沿用已有值，不阻塞销售数字
   } finally {
-    ratesSettled.value = true;
+    clearTimeout(timeoutId);
+    if (ratesAbortController === controller) ratesAbortController = null;
+    if (requestId === ratesRequestId) ratesSettled.value = true;
   }
 };
 
@@ -474,6 +501,11 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearCostToastTimer();
+  ratesRequestId += 1;
+  if (ratesAbortController) {
+    ratesAbortController.abort();
+    ratesAbortController = null;
+  }
 });
 </script>
 <style scoped>

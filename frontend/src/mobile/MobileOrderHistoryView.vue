@@ -10,26 +10,6 @@
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
       <MobilePageHeader :title="labels.title" :icon="FileText" />
 
-      <!-- 今日看板：一行三个数字（今日销售 / 单数 / 应收） -->
-      <div class="rounded-xl bg-gradient-to-r from-accent to-accent-hover px-4 py-2.5 shadow-sm">
-        <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ bannerSalesLabel }}</p>
-            <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
-          </div>
-          <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
-            <div class="max-w-[96px] text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.orders }}</p>
-              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight text-white/95">{{ todayStats.count }}</p>
-            </div>
-            <div class="max-w-[96px] text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
-              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- 状态过滤：与 Inventario 一致的胶囊按钮 -->
       <div class="flex items-center gap-2">
         <MobileChip
@@ -63,6 +43,28 @@
       />
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </div>
+
+    <!-- 今日看板随列表滚动，不占吸顶高度，给小屏手机留出更多订单卡片空间 -->
+    <section class="px-4 pt-4">
+      <div class="rounded-xl bg-gradient-to-r from-accent to-accent-hover px-4 py-2.5 shadow-sm">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ bannerSalesLabel }}</p>
+            <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-3 border-l border-white/20 pl-3">
+            <div class="max-w-[96px] text-right">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.orders }}</p>
+              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight text-white/95">{{ todayStats.count }}</p>
+            </div>
+            <div class="max-w-[96px] text-right">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
+              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- 仅首次加载显示骨架屏；筛选/周期/搜索变更保留旧列表 -->
       <div v-if="isLoading && orders.length === 0" class="px-4 mt-4 space-y-3">
@@ -177,7 +179,7 @@
       </template>
 
       <!-- 收据区 -->
-      <div ref="receiptRef" class="receipt-paper bg-surface p-5 my-auto rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
+      <div ref="receiptRef" class="receipt-paper force-light bg-surface p-5 my-auto rounded-xl border border-line mx-auto w-full max-w-[400px] text-primary shadow-sm">
               <div class="text-center border-b-2 border-line-strong pb-3 mb-3 relative">
                 <!-- 已退款水印印章 -->
                 <div v-if="selectedOrder.status === 'REFUNDED'" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10 opacity-30 transform -rotate-12">

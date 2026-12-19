@@ -72,6 +72,42 @@ describe("移动端返回标记", () => {
     expect(window.history.state?.__novaMobileLayer).not.toBe(true);
   });
 
+  it("同一帧把旧弹层换成新弹层时只保留新弹层标记，不退回首页", async () => {
+    const closed = [];
+    const releaseOld = pushMobileBack(() => closed.push("old"));
+    releaseOld();
+    const releaseNew = pushMobileBack(() => closed.push("new"));
+
+    await whenMobileBackSettled();
+    expect(closed).toEqual([]);
+    expect(window.history.state?.__novaMobileLayer).toBe(true);
+
+    const popped = waitForPopState();
+    window.history.back();
+    await popped;
+    expect(closed).toEqual(["new"]);
+    expect(window.history.state?.__novaMobileLayer).not.toBe(true);
+    releaseNew();
+  });
+
+  it("先压入新弹层再释放旧弹层也只保留新弹层", async () => {
+    const closed = [];
+    const releaseOld = pushMobileBack(() => closed.push("old"));
+    const releaseNew = pushMobileBack(() => closed.push("new"));
+    releaseOld();
+
+    await whenMobileBackSettled();
+    expect(closed).toEqual([]);
+    expect(window.history.state?.__novaMobileLayer).toBe(true);
+
+    const popped = waitForPopState();
+    window.history.back();
+    await popped;
+    expect(closed).toEqual(["new"]);
+    expect(window.history.state?.__novaMobileLayer).not.toBe(true);
+    releaseNew();
+  });
+
   it("返回被上层拦截时保留弹层并补回标记", async () => {
     let attempts = 0;
     const release = pushMobileBack(() => {
