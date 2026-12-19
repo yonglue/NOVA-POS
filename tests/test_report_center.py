@@ -186,6 +186,20 @@ def test_report_center_summary_totals(client, session):
     assert summary["low_stock"] == 0
 
 
+def test_report_center_summary_all_time_includes_full_history(client, session):
+    _seed_reports(session)
+
+    res = client.get("/api/reports/center/summary?all_time=true&lang=es")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["start_date"] == "1970-01-01"
+    summary = body["summary"]
+    assert summary["revenue_net"] == 100
+    assert summary["expenses"] == 10
+    assert summary["net_profit"] == 50
+    assert summary["orders"] == 1
+
+
 def test_financial_daily_matches_summary_totals(client, session):
     _seed_reports(session)
 

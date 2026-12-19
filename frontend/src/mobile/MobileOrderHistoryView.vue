@@ -54,7 +54,7 @@
         @clear="fetchOrders(true)"
       />
 
-      <!-- 与首页一致：Hoy / 7 días / Mes / Mes anterior / Personalizado -->
+      <!-- 与首页一致：Hoy / 7 días / Este mes / Todo / Personalizado -->
       <MobilePeriodPicker
         :preset="activePreset"
         :start-date="historyStart"
@@ -404,14 +404,8 @@ const presetRange = (key) => {
   if (key === "today") return { start: today, end: today };
   if (key === "7d") return { start: veAddDays(today, -6), end: today };
   if (key === "month") return { start: veMonthStart(today), end: today };
-  if (key === "previous") {
-    const [year, month] = today.split("-").map(Number);
-    return {
-      start: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10),
-      end: new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10),
-    };
-  }
-  return { start: "", end: "" };
+  if (key === "all") return { start: "", end: "" };
+  return { start: today, end: today };
 };
 const initialRange = presetRange("7d");
 const historyStart = ref(initialRange.start);

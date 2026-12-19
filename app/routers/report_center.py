@@ -380,6 +380,7 @@ def get_report_center_section(
     section: str,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    all_time: bool = Query(False, description="不限起始日期，覆盖全部历史数据（移动端「Todo」）"),
     q: str = "",
     operator: str = "",
     supplier_id: Optional[int] = None,
@@ -460,6 +461,7 @@ def get_report_center_section(
             filters=filters,
             actor_permissions=actor.permissions,
             actor_role=actor.role,
+            all_time=all_time,
         )
     except PermissionError:
         raise HTTPException(

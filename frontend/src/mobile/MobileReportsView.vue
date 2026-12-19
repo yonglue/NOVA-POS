@@ -119,7 +119,6 @@ import {
   veAddDays,
   veDateKey,
   veMonthStart,
-  vePreviousMonthRange,
 } from "../utils/veDate";
 
 const labels = localizeReactive({
@@ -149,8 +148,8 @@ const labels = localizeReactive({
   loadFailed: "No se pudo cargar el resumen.",
   today: "Hoy",
   sevenDays: "7 días",
-  month: "Mes",
-  previousMonth: "Mes anterior",
+  month: "Este mes",
+  allTime: "Todo",
   appliedRateHint: "Se usa para facturar hoy.",
   referenceRateHint: "Solo referencia; entra en vigor mañana.",
 });
@@ -203,7 +202,8 @@ const presetRange = (key) => {
       end: today,
     };
   }
-  return vePreviousMonthRange(today);
+  if (key === "all") return { start: "", end: "" };
+  return { start: today, end: today };
 };
 
 const loadFallback = async () => {
@@ -234,10 +234,14 @@ const loadReport = async () => {
       return;
     }
     const params = new URLSearchParams({
-      start_date: startDate.value,
-      end_date: endDate.value,
       lang: currentLang.value || "es",
     });
+    if (activePreset.value === "all") {
+      params.set("all_time", "true");
+    } else {
+      params.set("start_date", startDate.value);
+      params.set("end_date", endDate.value);
+    }
     const res = await apiFetch(`/api/reports/center/summary?${params.toString()}`, { silent: true });
     if (!res.ok) throw new Error("report_load_failed");
     const data = await res.json();

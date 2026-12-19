@@ -367,9 +367,16 @@ def normalize_lang(lang: Optional[str]) -> str:
 
 
 def parse_range(
-    start_date: Optional[str], end_date: Optional[str]
+    start_date: Optional[str], end_date: Optional[str], *, all_time: bool = False
 ) -> tuple[datetime, datetime, date, date]:
     today = datetime.now(_VENEZUELA_TZ).date()
+    if all_time:
+        # 移动端「Todo」：不限起始日期，覆盖全部历史数据，并跳过 10 年区间限制。
+        start = date(1970, 1, 1)
+        end = today
+        start_dt = datetime.combine(start, datetime.min.time())
+        end_dt = datetime.combine(end + timedelta(days=1), datetime.min.time())
+        return start_dt, end_dt, start, end
     start = today.replace(day=1)
     end = today
     if start_date:
@@ -916,11 +923,12 @@ def collect_section(
     filters: Optional[dict[str, Any]] = None,
     actor_permissions: Optional[list[str]] = None,
     actor_role: str = "staff",
+    all_time: bool = False,
 ) -> dict[str, Any]:
     lang = normalize_lang(lang)
     if section not in REPORT_SECTIONS:
         raise ValueError("unknown_section")
-    start_dt, end_dt, start, end = parse_range(start_date, end_date)
+    start_dt, end_dt, start, end = parse_range(start_date, end_date, all_time=all_time)
     purchase_start, purchase_end = purchase_utc_range(start_dt, end_dt)
     q = (q or "").strip().lower()
     operator = (operator or "").strip()

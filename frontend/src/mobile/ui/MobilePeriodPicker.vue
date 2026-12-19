@@ -48,14 +48,14 @@
 </template>
 
 <script setup>
-// 移动端统一时间筛选：今天 / 7天 / 本月 / 上个月 / 自定义区间。
+// 移动端统一时间筛选：今天 / 7天 / 本月 / 全部 / 自定义区间。
 // 首页报表和订单页共用，避免两处预设和自定义交互不一致。
 import { computed, ref, watch } from "vue";
 import MobileChip from "./MobileChip.vue";
 import MobileButton from "./MobileButton.vue";
 import { useMobileBack } from "./overlay";
 import { localize, useI18n } from "../../composables/useI18n";
-import { veAddDays, veDateKey, veMonthStart, vePreviousMonthRange } from "../../utils/veDate";
+import { veAddDays, veDateKey, veMonthStart } from "../../utils/veDate";
 
 const props = defineProps({
   preset: { type: String, default: "today" },
@@ -78,8 +78,8 @@ const presetButtons = computed(() => {
   return [
     { key: "today", label: localize("Hoy") },
     { key: "7d", label: localize("7 días") },
-    { key: "month", label: localize("Mes") },
-    { key: "previous", label: localize("Mes anterior") },
+    { key: "month", label: localize("Este mes") },
+    { key: "all", label: localize("Todo") },
     { key: "custom", label: localize("Personalizado") },
   ];
 });
@@ -93,7 +93,7 @@ const presetRange = (key) => {
   if (key === "today") return { start: base, end: base };
   if (key === "7d") return { start: veAddDays(base, -6), end: base };
   if (key === "month") return { start: veMonthStart(base), end: base };
-  if (key === "previous") return vePreviousMonthRange(base);
+  if (key === "all") return { start: "", end: "" };
   return { start: props.startDate, end: props.endDate };
 };
 
