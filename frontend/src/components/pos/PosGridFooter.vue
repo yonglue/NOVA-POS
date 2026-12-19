@@ -31,30 +31,34 @@
             {{ selectedImages.length }}
           </span>
         </button>
-        <div class="min-w-0 flex-1">
-          <!-- 顶部：整单商品行数与总单位数，放大为主信息 -->
-          <div
-            v-if="itemCount > 0"
-            data-testid="pos-footer-counts"
-            class="truncate font-mono text-[14px] font-black leading-[17px] text-primary"
-          >
-            {{ itemCount }} {{ $tv("Productos") }} · {{ formatQty(totalUnits) }} {{ $tv("Unidades") }}
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <div
+              data-testid="pos-footer-name"
+              class="line-clamp-2 text-[19px] font-black leading-[23px] tracking-tight text-primary"
+            >
+              {{ item?.name || $tv("Seleccione una línea") }}
+            </div>
+            <!-- 产品下方：当前行库存，字号与原来的汇总行一致 -->
+            <div
+              v-if="item?.oem"
+              data-testid="pos-footer-stock"
+              class="mt-0.5 truncate font-mono text-[11px] font-bold text-muted"
+            >
+              {{ $tv("Stock") }}: {{ formatStockBreakdown(item) }}
+            </div>
           </div>
-          <div
-            data-testid="pos-footer-name"
-            class="line-clamp-2 text-[19px] font-black leading-[23px] tracking-tight text-primary"
-            :class="itemCount > 0 ? 'mt-0.5' : ''"
-          >
-            {{ item?.name || $tv("Seleccione una línea") }}
-          </div>
-          <!-- 产品下方：当前行库存，字号与原来的汇总行一致 -->
-          <div
-            v-if="item?.oem"
-            data-testid="pos-footer-stock"
-            class="mt-0.5 truncate font-mono text-[11px] font-bold text-muted"
-          >
-            {{ $tv("Stock") }}: {{ formatStockBreakdown(item) }}
-          </div>
+          <!-- 品名右侧竖线分隔 + 商品行数 / 总单位数上下两行 -->
+          <template v-if="itemCount > 0">
+            <span class="h-10 w-px shrink-0 bg-line/80" aria-hidden="true"></span>
+            <div
+              data-testid="pos-footer-counts"
+              class="flex shrink-0 flex-col items-start justify-center gap-0.5 font-mono text-[13px] font-black leading-[16px] text-primary"
+            >
+              <span class="whitespace-nowrap">{{ itemCount }} {{ $tv("Productos") }}</span>
+              <span class="whitespace-nowrap">{{ formatQty(totalUnits) }} {{ $tv("Unidades") }}</span>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -62,13 +66,13 @@
       <div class="hidden shrink-0 items-stretch gap-2 border-l border-line/80 pl-5 xl:flex">
         <div class="flex w-[180px] flex-col justify-center rounded-lg border border-line bg-surface-raised px-2.5 py-1.5 text-right">
           <div class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Base Imponible") }}</div>
-          <div class="mt-0.5 whitespace-nowrap font-mono text-[18px] font-black leading-tight text-primary min-[1360px]:text-[19px]">{{ baseBs }}</div>
-          <div class="font-mono text-[12px] font-bold text-muted">{{ formatMoney(totalBase) }}</div>
+          <div class="mt-0.5 whitespace-nowrap font-mono font-black leading-tight text-primary" :style="{ fontSize: fitAmountSize(baseBs, 156, 19) + 'px' }" :title="baseBs">{{ baseBs }}</div>
+          <div class="font-mono font-bold text-muted" :style="{ fontSize: fitAmountSize(formatMoney(totalBase), 156, 12) + 'px' }">{{ formatMoney(totalBase) }}</div>
         </div>
         <div class="flex w-[180px] flex-col justify-center rounded-lg border border-line bg-surface-raised px-2.5 py-1.5 text-right">
           <div class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("IVA") }} 16%</div>
-          <div class="mt-0.5 whitespace-nowrap font-mono text-[18px] font-black leading-tight text-primary min-[1360px]:text-[19px]">{{ taxBs }}</div>
-          <div class="font-mono text-[12px] font-bold text-muted">{{ formatMoney(totalTax) }}</div>
+          <div class="mt-0.5 whitespace-nowrap font-mono font-black leading-tight text-primary" :style="{ fontSize: fitAmountSize(taxBs, 156, 19) + 'px' }" :title="taxBs">{{ taxBs }}</div>
+          <div class="font-mono font-bold text-muted" :style="{ fontSize: fitAmountSize(formatMoney(totalTax), 156, 12) + 'px' }">{{ formatMoney(totalTax) }}</div>
         </div>
         <div
           v-if="Number(discountAmountUsd) > 0"
@@ -77,10 +81,10 @@
           <div class="text-[10px] font-black uppercase tracking-wide text-accent">
             {{ $tv("DTO") }} {{ formatNumber(Number(discountPercent), 2) }}%
           </div>
-          <div class="mt-0.5 whitespace-nowrap font-mono text-[19px] font-black leading-tight text-accent min-[1360px]:text-[22px]">
+          <div class="mt-0.5 whitespace-nowrap font-mono font-black leading-tight text-accent" :style="{ fontSize: fitAmountSize(`- ${discountBs}`, 126, 22) + 'px' }" :title="`- ${discountBs}`">
             - {{ discountBs }}
           </div>
-          <div class="font-mono text-[12px] font-bold text-muted">- {{ formatMoney(discountAmountUsd) }}</div>
+          <div class="font-mono font-bold text-muted" :style="{ fontSize: fitAmountSize(`- ${formatMoney(discountAmountUsd)}`, 126, 12) + 'px' }">- {{ formatMoney(discountAmountUsd) }}</div>
         </div>
       </div>
 
@@ -99,8 +103,8 @@
             </button>
             <div class="text-[10px] font-black uppercase tracking-wide text-success">{{ $tv("Total a Pagar") }}</div>
           </div>
-          <div class="mt-0.5 whitespace-nowrap font-mono text-[22px] font-black leading-tight text-success min-[1360px]:text-[24px]">{{ primaryTotal }}</div>
-          <div class="font-mono text-[12px] font-bold text-muted">{{ secondaryTotal }}</div>
+          <div class="mt-0.5 whitespace-nowrap font-mono font-black leading-tight text-success" :style="{ fontSize: fitAmountSize(primaryTotal, 186, 24) + 'px' }" :title="primaryTotal">{{ primaryTotal }}</div>
+          <div class="font-mono font-bold text-muted" :style="{ fontSize: fitAmountSize(secondaryTotal, 186, 12) + 'px' }">{{ secondaryTotal }}</div>
         </div>
         <AppButton
           v-if="showQuoteAction"
@@ -257,6 +261,12 @@ const secondaryTotal = computed(() => {
   if (currencySymbol.value === "Bs.") return formatMoney(props.totalUsd);
   return totalBs.value;
 });
+
+// 固定宽度金额卡按字符数收缩字号，避免大额 Bs 金额溢出串到相邻卡片。
+function fitAmountSize(text, maxWidth, maxSize, minSize = 10) {
+  const chars = Array.from(String(text ?? "")).length || 1;
+  return Math.max(minSize, Math.min(maxSize, Math.floor(maxWidth / (chars * 0.6))));
+}
 
 const selectedImages = computed(() =>
   parseImages(props.item?.image_url)
