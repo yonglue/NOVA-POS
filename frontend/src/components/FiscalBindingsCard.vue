@@ -83,7 +83,7 @@
               ? (row.fiscal_terminal_status === 'READY' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning')
               : 'bg-danger/10 text-danger'"
           >
-            {{ row.fiscal_terminal_enabled ? row.fiscal_terminal_status : $tv("Deshabilitado") }}
+            {{ row.fiscal_terminal_enabled ? terminalStatusLabel(row.fiscal_terminal_status) : $tv("Deshabilitado") }}
           </span>
         </template>
         <template #cell-actions="{ row }">
@@ -119,6 +119,14 @@ const myTerminal = ref(null);
 const bindings = ref([]);
 const bindingSaving = ref(false);
 const bindingForm = ref({ terminal_id: "", label: "", fiscal_terminal_id: "", priority: 1 });
+const terminalStatusLabel = (status) => {
+  const value = String(status || "").toUpperCase();
+  if (value === "READY") return localize("Listo");
+  if (value === "OFFLINE") return localize("OFFLINE");
+  if (value === "MISSING") return localize("Sin asignar");
+  return status || "-";
+};
+
 const priorityOptions = computed(() => [
   { value: 1, label: localize("Principal") },
   { value: 2, label: localize("Respaldo") },
@@ -126,7 +134,7 @@ const priorityOptions = computed(() => [
 const terminalOptions = computed(() =>
   terminals.value.map((terminal) => ({
     value: terminal.id,
-    label: `${terminal.code} · ${terminal.name}${terminal.enabled ? "" : " (deshabilitado)"}`,
+    label: `${terminal.code} · ${terminal.name}${terminal.enabled ? "" : ` (${localize("Deshabilitado").toLowerCase()})`}`,
     disabled: !terminal.enabled,
   })),
 );

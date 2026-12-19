@@ -317,7 +317,7 @@
           <label class="px-4 py-2 bg-danger hover:bg-danger/90 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2" :class="{'opacity-50 pointer-events-none': isUploading}">
             <Loader2 v-if="isUploading" :size="14" class="animate-spin" />
             <UploadCloud v-else :size="14" />
-            {{ isUploading ? 'Subiendo...' : $tv('Subir respaldo') }}
+            {{ isUploading ? $tv('Subiendo...') : $tv('Subir respaldo') }}
             <input type="file" accept=".sql,.zip,.enc" class="hidden" @change="handleDbFileSelect" :disabled="isUploading || isRestoring" />
           </label>
         </div>
@@ -677,7 +677,7 @@
                   <div v-if="!isAgentDriver" class="grid grid-cols-2 gap-2 text-[11px]">
                     <div class="rounded-lg bg-surface p-2.5 border border-line">
                       <p class="text-muted">{{ $tv("Modo") }}</p>
-                      <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.mode || "-" }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalModeLabel(fiscalProbe.mode) }}</p>
                     </div>
                     <div class="rounded-lg bg-surface p-2.5 border border-line">
                       <p class="text-muted">{{ $tv("Última factura") }}</p>
@@ -946,7 +946,7 @@
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-bold text-primary text-sm">{{ terminal.code }}</span>
-                  <span class="rounded-md bg-surface px-2 py-0.5 text-[10px] font-bold text-muted uppercase">{{ terminal.driver_key }}</span>
+                  <span class="rounded-md bg-surface px-2 py-0.5 text-[10px] font-bold text-muted uppercase">{{ fiscalDriverKeyLabel(terminal.driver_key) }}</span>
                   <span v-if="terminal.is_default" class="rounded-md bg-success/10 px-2 py-0.5 text-[10px] font-black text-success uppercase">{{ $tv("Predeterminado") }}</span>
                   <span v-if="!terminal.enabled" class="rounded-md bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning uppercase">{{ $tv("Deshabilitado") }}</span>
                 </div>
@@ -1053,8 +1053,8 @@
 
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Servicio de impresión</p>
-            <p class="mt-1 font-mono text-sm font-black" :class="printerReady || pdfPrinterReady ? 'text-success' : (printAgentConnected ? 'text-warning' : 'text-danger')">{{ printAgentConnected ? (printerReady || pdfPrinterReady ? "ONLINE" : "SIN IMPRESORA") : "OFFLINE" }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Servicio de impresión") }}</p>
+            <p class="mt-1 font-mono text-sm font-black" :class="printerReady || pdfPrinterReady ? 'text-success' : (printAgentConnected ? 'text-warning' : 'text-danger')">{{ printerBadge }}</p>
           </div>
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">80 mm</p>
@@ -1436,8 +1436,10 @@ const {
   printPdfBlob,
 } = usePrintAgent();
 const printerBadge = computed(() => {
-  if (!printAgentConnected.value) return "OFFLINE";
-  return printerReady.value || pdfPrinterReady.value ? "ONLINE" : "SIN IMPRESORA";
+  if (!printAgentConnected.value) return localize("OFFLINE");
+  return printerReady.value || pdfPrinterReady.value
+    ? localize("ONLINE")
+    : localize("SIN IMPRESORA");
 });
 const canManageRate = hasPermission("settings:rate_manage");
 
@@ -1655,8 +1657,26 @@ const fiscalDriverLabel = computed(() => {
     hka80: "FISCAT HKA80",
     agent: "Agente de impresión",
   };
-  return labels[fiscalForm.value.driver_key] || "FISCAT HKA80";
+  return localize(labels[fiscalForm.value.driver_key] || "FISCAT HKA80");
 });
+
+const fiscalDriverKeyLabel = (key) => {
+  const labels = {
+    pp9: "ACLAS PP9 Plus",
+    hka80: "FISCAT HKA80",
+    agent: "Agente de impresión",
+    mock: "Mock",
+  };
+  return localize(labels[key] || key || "-");
+};
+
+const fiscalModeLabel = (mode) => {
+  const value = String(mode || "").toUpperCase();
+  if (!value) return "-";
+  if (value.startsWith("TRAIN")) return localize("Entrenamiento (no fiscal)");
+  if (value.startsWith("FISC")) return localize("Fiscal (facturación real)");
+  return String(mode);
+};
 
 const fiscalTerminalPort = (terminal) => terminal?.port || "";
 
