@@ -17,6 +17,44 @@ export function getFmcgPackUnit(part) {
   );
 }
 
+/** 所有可选的包装单位（非基础单位），按换算系数升序。 */
+export function getPackUnits(part) {
+  const units = Array.isArray(part?.units) ? part.units : [];
+  return units
+    .filter((unit) => unit && !unit.is_base && Number(unit.qty_per_base) > 0)
+    .sort((a, b) => Number(a.qty_per_base) - Number(b.qty_per_base));
+}
+
+/**
+ * 指定销售单位 → 基础单位的换算系数（保留小数，不截断）。
+ * "base" / 空 → 1；优先匹配 FMCG 单位 code，其次兼容旧 box/packaging 口径。
+ */
+export function resolveUnitQtyPerBase(part, unitCode) {
+  const code = String(unitCode || "base").trim();
+  if (!code || code.toLowerCase() === "base") return 1;
+  const units = Array.isArray(part?.units) ? part.units : [];
+  const match = units.find((unit) => String(unit?.code || "") === code);
+  if (match && Number(match.qty_per_base) > 0) return Number(match.qty_per_base);
+  const folded = code.toLowerCase();
+  const packName = String(part?.packaging_unit || "").trim().toLowerCase();
+  if (folded === "box" || folded === "packaging" || (packName && folded === packName)) {
+    return getEffectivePackQty(part);
+  }
+  return 1;
+}
+
+/** 指定销售单位的展示名；找不到时回退到基础/包装口径。 */
+export function resolveUnitLabel(part, unitCode) {
+  const code = String(unitCode || "base").trim();
+  if (!code || code.toLowerCase() === "base") return getEffectiveBaseUnit(part);
+  const units = Array.isArray(part?.units) ? part.units : [];
+  const match = units.find((unit) => String(unit?.code || "") === code);
+  if (match) return match.name || match.code || code;
+  const folded = code.toLowerCase();
+  if (folded === "box" || folded === "packaging") return getEffectivePackUnit(part);
+  return code;
+}
+
 export function getEffectivePackQty(part) {
   const fmcgUnit = getFmcgPackUnit(part);
   const raw = fmcgUnit ? fmcgUnit.qty_per_base : part?.packaging_qty;

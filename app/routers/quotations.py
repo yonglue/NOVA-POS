@@ -77,7 +77,11 @@ class _PdfItemAdapter:
         self.name = name or ""
         self.quantity = quantity
         self.price = price
-        self.subtotal = subtotal if subtotal is not None else price * quantity
+        self.subtotal = (
+            subtotal
+            if subtotal is not None
+            else float(price or 0) * float(quantity or 0)
+        )
         self.brand = ""
         # A4 明细的 Cant. 只显示实际销售数量和销售单位，如「1 Caja」。
         self.unit_code = unit_code
@@ -321,7 +325,9 @@ def generate_and_save_quotation(
             "subtotal": float(net_line),
         })
         items_snapshot.append(snapshot)
-        pdf_items.append(_PdfItemAdapter(item.oem, item.name, item.quantity, net_unit))
+
+    # 首次生成与后补下载走同一套解析，避免首打 PDF 丢掉销售单位（如「1 Caja」）。
+    pdf_items = _quotation_pdf_items(session, items_snapshot)
 
     total_usd = float(total_usd_dec)
     total_bs = float(

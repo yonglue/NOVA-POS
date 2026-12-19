@@ -9,19 +9,46 @@ export function buildReorderRow(part, item, priceTier = "Normal") {
   const rawQty = Number(item?.quantity);
   if (!Number.isFinite(rawQty) || rawQty <= 0) return null;
 
-  const historicalUnit = String(item?.unit_code || "base").trim().toLowerCase();
-  const packagingQty = getEffectivePackQty(part);
-  const packUnit = getFmcgPackUnit(part);
+  const units = Array.isArray(part?.units) ? part.units : [];
+  const historicalCode = String(item?.unit_code || "base").trim();
+  const folded = historicalCode.toLowerCase();
+  const matchedUnit = units.find(
+    (unit) => String(unit?.code || "").trim().toLowerCase() === folded,
+  );
+  const defaultPackQty = getEffectivePackQty(part);
+  const defaultPackUnit = getFmcgPackUnit(part);
+  const packName = String(part?.packaging_unit || "").trim();
   const hasPackaging =
-    packagingQty > 1 && Boolean(packUnit || part?.packaging_unit);
-  const isBase =
-    !historicalUnit ||
-    historicalUnit === "base" ||
-    !hasPackaging;
-  const qty = isBase
-    ? rawQty
-    : Math.max(1, Math.trunc(rawQty));
-  const unitCode = isBase ? "base" : (packUnit?.code || "box");
+    defaultPackQty > 1 &&
+    Boolean(defaultPackUnit || (packName && packName !== "↑"));
+
+  const isBase = !folded || folded === "base" || !hasPackaging;
+  let unitCode = "base";
+  let packagingQty = 1;
+  let packagingUnit = packName || defaultPackUnit?.name || "Caja";
+
+  if (!isBase) {
+    if (matchedUnit && Number(matchedUnit.qty_per_base) > 0) {
+      // 多级包装：历史单用了第二级包装（如 box）就按该单位保留，不退回默认包装。
+      unitCode = matchedUnit.code;
+      packagingQty = Number(matchedUnit.qty_per_base);
+      packagingUnit = matchedUnit.name || matchedUnit.code || packagingUnit;
+    } else if (
+      folded === "box" ||
+      folded === "packaging" ||
+      (packName && folded === packName.toLowerCase())
+    ) {
+      unitCode = defaultPackUnit?.code || "box";
+      packagingQty = defaultPackQty;
+      packagingUnit = defaultPackUnit?.name || packagingUnit;
+    } else {
+      unitCode = defaultPackUnit?.code || "box";
+      packagingQty = defaultPackQty;
+      packagingUnit = defaultPackUnit?.name || packagingUnit;
+    }
+  }
+
+  const qty = isBase ? rawQty : Math.max(1, rawQty);
   const basePrice = Number(pickPrice(part, priceTier) || 0);
   const packagingPrice = toMoney(basePrice * packagingQty);
 
@@ -42,13 +69,12 @@ export function buildReorderRow(part, item, priceTier = "Normal") {
     quantity: qty,
     base_unit_allows_decimal: Boolean(part.base_unit_allows_decimal),
     unit_code: unitCode,
-    base_quantity: qty * (isBase ? 1 : packagingQty),
+    base_quantity: Number((qty * packagingQty).toFixed(4)),
     base_unit: part.base_unit || "Unidad",
-    packaging_unit: part.packaging_unit || packUnit?.name || "Caja",
+    packaging_unit: packagingUnit,
     packaging_qty: packagingQty,
-    units: Array.isArray(part.units) ? part.units : [],
+    units,
     has_any_units:
-      (Array.isArray(part.units) && part.units.length > 0) ||
-      Boolean(part.has_any_units),
+      units.length > 0 || Boolean(part.has_any_units),
   };
 }

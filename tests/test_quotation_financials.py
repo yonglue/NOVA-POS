@@ -131,3 +131,81 @@ def test_quotation_create_update_delete_are_audited(
         "UPDATE_QUOTATION",
         "DELETE_QUOTATION",
     ]
+
+
+def test_generate_quotation_first_pdf_keeps_unit_label_and_decimal_factor(
+    client: TestClient, session: Session, monkeypatch
+):
+    """首次生成报价单 PDF 必须带销售单位，且多级包装按 unit_code 精确换算。"""
+    from app.models import Product
+    from app.plugins.fmcg.models import ProductUnit
+    from app.routers import quotations as quotations_router
+
+    product = Product(
+        oem="QUOTE-UNIT-1",
+        name="Unit label test",
+        brand="GENERAL",
+        stock=100,
+        price=2.0,
+        packaging_unit="Bulto",
+        packaging_qty=12,
+    )
+    session.add(product)
+    session.commit()
+    session.refresh(product)
+    session.add(ProductUnit(
+        product_id=product.id, code="unit", name="Unidad",
+        is_base=True, qty_per_base=Decimal("1"),
+    ))
+    session.add(ProductUnit(
+        product_id=product.id, code="pack", name="Bulto",
+        is_base=False, qty_per_base=Decimal("1.5"),
+    ))
+    session.add(ProductUnit(
+        product_id=product.id, code="box", name="Caja",
+        is_base=False, qty_per_base=Decimal("24"),
+    ))
+    session.commit()
+
+    captured = {}
+
+    def fake_pdf(**kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr(quotations_router, "build_quotation_pdf", fake_pdf)
+
+    res = client.post(
+        "/api/quotations/generate",
+        json={
+            "client_name": "Cliente General",
+            "payment_method": "Cash_USD",
+            "items": [{
+                "oem": product.oem,
+                "name": product.name,
+                "brand": "GENERAL",
+                "quantity": 2,
+                "price": 10.0,
+                "unit_code": "box",
+            }],
+        },
+    )
+    assert res.status_code == 200, res.text
+    items = captured["items"]
+    assert len(items) == 1
+    assert items[0].unit_label == "Caja"
+    assert items[0].unit_code == "box"
+    assert items[0].is_packaging is True
+    assert float(items[0].base_quantity) == 48.0
+
+    # 重新下载走 _quotation_pdf_items 时也必须得到相同的单位信息。
+    record = session.exec(
+        select(QuotationRecord).where(
+            QuotationRecord.quotation_no == res.json()["quotation_no"]
+        )
+    ).first()
+    import json
+    redownload_items = quotations_router._quotation_pdf_items(
+        session, json.loads(record.items_json)
+    )
+    assert redownload_items[0].unit_label == "Caja"
+    assert float(redownload_items[0].base_quantity) == 48.0

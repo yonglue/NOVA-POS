@@ -146,6 +146,7 @@
             @line-added="handleLineAdded"
             @duplicate-error="handleDuplicateError"
             @scan-not-found="handleScanNotFound"
+            @unit-rounded="handleUnitRounded"
           />
           <PosEmptyBrand
             v-if="cartItems.length === 0"
@@ -1670,6 +1671,14 @@ const handleScanNotFound = (code) => {
   const message = `${localize("Código no encontrado")}: ${normalizeScanCode(code)}`;
   showScanError(code, message);
   showToast(message, "error");
+};
+
+const handleUnitRounded = (info = {}) => {
+  const label = info.unitLabel || "";
+  showToast(
+    `${info.oem || ""}: ${localize("Cantidad ajustada al empaque")} ${info.fromQty} → ${info.toQty} ${label}`.trim(),
+    "error",
+  );
 };
 
 const handleDuplicateError = (name) => {

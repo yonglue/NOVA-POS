@@ -43,6 +43,13 @@
           >
             {{ item?.name || $tv("Seleccione una línea") }}
           </div>
+          <div
+            v-if="itemCount > 0"
+            data-testid="pos-footer-counts"
+            class="mt-0.5 truncate font-mono text-[11px] font-bold text-muted"
+          >
+            {{ itemCount }} {{ $tv("Productos") }} · {{ formatQty(totalUnits) }} {{ $tv("Unidades") }}
+          </div>
         </div>
       </div>
 
@@ -191,6 +198,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { ChevronLeft, ChevronRight, Package, Printer, X, ZoomIn } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { formatBs, formatMoney, formatNumber } from "../../utils/money";
+import { formatQty } from "../../utils/quantity";
 import { apiUrl } from "../../utils/api";
 import { parseImages } from "../../utils/image";
 import { useCurrencySymbol } from "../../composables/useCurrencySymbol";

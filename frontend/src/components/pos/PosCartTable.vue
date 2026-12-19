@@ -122,9 +122,18 @@
               :min="row.unit_code === 'base' && row.base_unit_allows_decimal ? '0.001' : '1'"
               :step="qtyStep(row.unit_code === 'base' && row.base_unit_allows_decimal)"
               :inputmode="row.unit_code === 'base' && row.base_unit_allows_decimal ? 'decimal' : 'numeric'"
-              class="cell-input h-[34px] w-full px-1 text-center font-mono font-black text-primary outline-none text-sm no-spinner"
+              class="cell-input h-[34px] w-full px-1 text-center font-mono font-black outline-none text-sm no-spinner"
+              :class="row.oem && isLowStock(row) ? 'text-danger' : 'text-primary'"
+              :title="row.oem && isLowStock(row) ? $tv('Stock insuficiente') : ''"
             />
-            <span v-else class="font-mono text-sm text-muted/60">1</span>
+            <span
+              v-if="row.oem && isLowStock(row)"
+              class="mt-0.5 block text-[9px] font-bold leading-none text-danger"
+              data-testid="pos-line-low-stock"
+            >
+              {{ $tv('Stock insuficiente') }}
+            </span>
+            <span v-else-if="!row.oem" class="font-mono text-sm text-muted/60">1</span>
           </td>
 
           <td class="px-2 text-center">
@@ -137,18 +146,29 @@
                 @keydown="handleCellKeydown($event, row, 'unit')"
                 class="cell-input h-[34px] w-full pl-2 pr-5 text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none"
               >
-                <option value="base" class="bg-surface text-primary">{{ baseUnitLabel(row) }}</option>
-                <option :value="boxUnitCode(row)" class="bg-surface text-primary">{{ packagingUnitLabel(row) }}</option>
+                <option
+                  v-for="opt in unitOptions(row)"
+                  :key="opt.value"
+                  :value="opt.value"
+                  class="bg-surface text-primary"
+                >
+                  {{ opt.label }}
+                </option>
               </select>
               <ChevronDown :size="13" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
             </div>
-            <span v-else-if="row.oem" class="cell-readonly gap-1 text-xs font-bold text-primary">
+            <span v-else-if="row.oem" class="cell-readonly text-xs font-bold text-primary">
               {{ baseUnitLabel(row) }}
-              <ChevronDown :size="12" class="text-muted/50" />
             </span>
-            <span v-else class="inline-flex items-center justify-center gap-1 text-xs font-semibold text-muted">
+            <span v-else class="inline-flex items-center justify-center text-xs font-semibold text-muted">
               {{ $tv('Unidad') }}
-              <ChevronDown :size="12" class="text-muted/50" />
+            </span>
+            <span
+              v-if="row.oem && row.unit_code !== 'base'"
+              class="mt-0.5 block font-mono text-[9px] font-bold leading-none text-muted"
+              data-testid="pos-line-unit-conversion"
+            >
+              = {{ formatQty(rowBaseQty(row)) }} {{ baseUnitLabel(row) }}
             </span>
           </td>
 
@@ -253,11 +273,12 @@
           </span>
           <span class="shrink-0 text-right">
             <span class="block font-mono text-[12px] font-bold text-primary">
-              {{ formatBs(listPrice(part), props.bcvRate) }}
+              {{ formatBs(searchUnitPrice(part), props.bcvRate) }}
+              <span class="text-[9px] font-semibold text-muted">/ {{ suggestedUnit(part).label }}</span>
               <span v-if="Number(props.discountPercent) > 0" class="ml-1 text-[9px] text-accent">-{{ formatNumber(Number(props.discountPercent), 2) }}%</span>
             </span>
             <span class="block text-[11px] font-semibold mt-0.5" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
-              Stock {{ part.stock ?? 0 }}
+              Stock {{ formatStockBreakdown(part) }}
             </span>
           </span>
         </button>
@@ -279,7 +300,15 @@ import { formatBs, formatMoney, formatNumber, toMoney } from "../../utils/money"
 import { pickPrice, normalizeTier, PRICE_TIERS } from "../../utils/pricing";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { lineAmountCents } from "../../utils/pos/calc";
-import { qtyStep, normalizeQty } from "../../utils/quantity";
+import { qtyStep, normalizeQty, formatQty } from "../../utils/quantity";
+import {
+  formatStockBreakdown,
+  getEffectivePackQty,
+  getFmcgPackUnit,
+  getPackUnits,
+  resolveUnitLabel,
+  resolveUnitQtyPerBase,
+} from "../../utils/packaging";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -309,6 +338,7 @@ const emit = defineEmits([
   "request-checkout",
   "line-added",
   "scan-not-found",
+  "unit-rounded",
 ]);
 
 const MIN_ROWS = 0;
@@ -427,8 +457,8 @@ const fmcgUnit = (row, isBase) => {
 const baseUnitLabel = (row) => {
   const fmcgBase = fmcgUnit(row, true);
   const raw = String(fmcgBase?.name || row?.base_unit || "").trim();
-  const packaging = String(fmcgUnit(row, false)?.name || row?.packaging_unit || "").trim();
-  if (!raw || raw === "↑" || raw === packaging) return FMCG_BASE_FALLBACK;
+  // 自定义基础单位名原样展示；只有空值/占位符才回退。
+  if (!raw || raw === "↑") return FMCG_BASE_FALLBACK;
   return raw;
 };
 
@@ -439,26 +469,72 @@ const packagingUnitLabel = (row) => {
   return raw;
 };
 
-const boxUnitCode = (row) => fmcgUnit(row, false)?.code || "box";
-
 const hasPackagingUnit = (row) =>
   (Number(row?.packaging_qty) > 1 &&
     Boolean(row?.packaging_unit && row.packaging_unit !== "↑")) ||
-  (Array.isArray(row?.units) && row.units.some((unit) => !unit.is_base));
+  (Array.isArray(row?.units) &&
+    row.units.some((unit) => !unit.is_base && Number(unit.qty_per_base) > 0));
 
-const packagingQtyFor = (part) => {
-  const boxUnit = Array.isArray(part?.units)
-    ? part.units.find((unit) => !unit.is_base)
-    : null;
-  return Math.max(
-    1,
-    Math.trunc(Number(boxUnit?.qty_per_base ?? part?.packaging_qty) || 1),
-  );
+/** 单位下拉的全部选项：基础单位 + 所有包装单位（按换算系数升序）。 */
+const unitOptions = (row) => {
+  const packs = getPackUnits(row);
+  const options = [
+    { value: "base", label: baseUnitLabel(row) },
+    ...packs.map((unit) => ({
+      value: unit.code,
+      label: String(unit.name || unit.code || "").trim() || unit.code,
+    })),
+  ];
+  // 老数据没有 FMCG units 表，只配了 Product.packaging_qty：仍需保留一个包装选项，
+  // 否则历史草稿/挂单里的 unit_code="box" 在下拉框里会变成空白。
+  if (packs.length === 0 && hasPackagingUnit(row)) {
+    const legacyCode =
+      row.unit_code && row.unit_code !== "base" ? row.unit_code : "box";
+    options.push({ value: legacyCode, label: packagingUnitLabel(row) });
+  }
+  return options;
 };
+
+const partForRow = (row) =>
+  (props.partsList || []).find(
+    (candidate) =>
+      candidate?.oem === row?.oem &&
+      (candidate?.brand || "GENERAL") === (row?.brand || "GENERAL"),
+  ) || null;
+
+const unitsPerLineFor = (source, unitCode) => {
+  if (!unitCode || unitCode === "base") return 1;
+  const qty = resolveUnitQtyPerBase(source, unitCode);
+  return Number.isFinite(qty) && qty > 0 ? qty : 1;
+};
+
+const defaultPackQtyFor = (source) => getEffectivePackQty(source);
+
+// 搜索下拉：Mayor 默认按包装单位加购，价格/库存口径也跟着用默认包装单位；
+// Detal 仍按基础单位。库存统一用「N Caja + M Unidad」拆解。
+const suggestedUnit = (part) => {
+  if (props.forceWholesale) {
+    const packQty = getEffectivePackQty(part);
+    const pack = getFmcgPackUnit(part);
+    const packLabel = String(pack?.name || part?.packaging_unit || "").trim();
+    if (packQty > 1 && packLabel && (pack || part?.packaging_unit)) {
+      return {
+        code: pack?.code || "box",
+        qty: packQty,
+        label: packLabel,
+        isBase: false,
+      };
+    }
+  }
+  return { code: "base", qty: 1, label: baseUnitLabel(part), isBase: true };
+};
+
+const rowBaseQty = (row) =>
+  Number(((Number(row?.quantity) || 0) * unitsPerLineFor(row, row?.unit_code)).toFixed(4));
 
 const isLowStock = (row) => {
   const available = Number(row?.stock ?? 0);
-  const needed = Number(row?.base_quantity ?? row?.quantity ?? 0);
+  const needed = rowBaseQty(row);
   return needed > 0 && needed > available;
 };
 
@@ -467,6 +543,7 @@ const listPrice = (part) => {
   const price = Number(pickPrice(part, props.clientType) || 0);
   return price * (1 - Math.min(100, Math.max(0, Number(props.discountPercent) || 0)) / 100);
 };
+const searchUnitPrice = (part) => listPrice(part) * suggestedUnit(part).qty;
 
 const setCodeInputRef = (key, el) => {
   if (el) codeInputs.set(key, el);
@@ -640,14 +717,17 @@ const handleSearchBlur = (row, field) => {
 
 const fillRowFromPart = (row, part) => {
   const basePrice = Number(pickPrice(part, props.clientType)) || 0;
-  const packageQty = packagingQtyFor(part);
+  const packageQty = getEffectivePackQty(part);
+  // 同屏扫码栏与行内搜索默认单位统一：Mayor 按包装单位，Detal 按基础单位。
+  const suggested = suggestedUnit(part);
+  const unitsPerLine = suggested.isBase ? 1 : suggested.qty;
   Object.assign(row, {
     id: part.id ?? null,
     oem: part.oem || "",
     name: part.name || "",
     brand: part.brand || "GENERAL",
     stock: Number(part.stock) || 0,
-    price: basePrice,
+    price: suggested.isBase ? basePrice : toMoney(basePrice * unitsPerLine),
     base_price: basePrice,
     packaging_price: toMoney(basePrice * packageQty),
     cost_price: Number(part.cost_price) || 0,
@@ -655,8 +735,8 @@ const fillRowFromPart = (row, part) => {
     tax_rate: part.tax_rate ?? 0.16,
     quantity: 1,
     base_unit_allows_decimal: Boolean(part.base_unit_allows_decimal),
-    unit_code: "base",
-    base_quantity: 1,
+    unit_code: suggested.code,
+    base_quantity: unitsPerLine,
     base_unit: part.base_unit || "Unidad",
     packaging_unit: part.packaging_unit || "",
     packaging_qty: packageQty,
@@ -1054,43 +1134,63 @@ const commitRow = (row) => {
     min: allowDecimal ? 0.001 : 1,
   });
   row.price = Math.max(0, Number(row.price) || 0);
-  const unitsPerLine =
-    row.unit_code === "base" ? 1 : Math.max(1, Number(row.packaging_qty) || 1);
-  row.base_quantity = row.quantity * unitsPerLine;
+  const unitsPerLine = unitsPerLineFor(row, row.unit_code);
+  // 保留 4 位小数，避免 1.5kg/袋 之类小数系数出现浮点尾数。
+  row.base_quantity = Number((row.quantity * unitsPerLine).toFixed(4));
   emitCart();
 };
 
 const changeUnit = (row) => {
   if (!row || !row.oem) return;
+  const source = partForRow(row) || row;
   if (row.unit_code !== "base") {
-    row.quantity = Math.max(1, Math.ceil(Number(row.quantity) || 1));
+    const beforeQty = Number(row.quantity) || 1;
+    const nextQty = Math.max(1, Math.ceil(beforeQty));
+    if (nextQty !== beforeQty) {
+      // 向上取整不再静默：通知父级弹轻提示，避免 1.5 变 2 却没人看见。
+      emit("unit-rounded", {
+        oem: row.oem,
+        name: row.name,
+        fromQty: beforeQty,
+        toQty: nextQty,
+        unitLabel: resolveUnitLabel(source, row.unit_code),
+      });
+    }
+    row.quantity = nextQty;
+    const unitsPerLine = unitsPerLineFor(source, row.unit_code);
+    row.packaging_qty = unitsPerLine;
+    row.packaging_price = toMoney(Number(row.base_price || 0) * unitsPerLine);
+    row.price = row.packaging_price;
+  } else {
+    row.price = Number(row.base_price || 0);
+    row.packaging_qty = defaultPackQtyFor(source);
+    row.packaging_price = toMoney(Number(row.base_price || 0) * row.packaging_qty);
   }
-  row.price =
-    row.unit_code === "base"
-      ? Number(row.base_price || 0)
-      : Number(row.packaging_price || 0);
   commitRow(row);
   focusCellByRow(row, "price");
 };
 
-// 收银手选价格档：标记本行为手动档，按档位重算基础价/箱价与当前行价
+// 收银手选价格档：标记本行为手动档，按档位重算基础价/包装价与当前行价。
+// 每次都从 partsList 的最新 units 重新取换算系数，避免商品改过包装后行内价停旧值。
 const applyRowTier = (row) => {
   if (!row || !row.oem) return;
   row.tier_manual = true;
-  const part = (props.partsList || []).find(
-    (candidate) =>
-      candidate.oem === row.oem &&
-      (candidate.brand || "GENERAL") === (row.brand || "GENERAL"),
-  );
+  const part = partForRow(row);
+  const source = part || row;
   if (part) {
-    const basePrice = Number(pickPrice(part, row.price_tier) || 0);
-    const packagingQty = Math.max(1, Number(row.packaging_qty) || 1);
-    row.base_price = basePrice;
-    row.packaging_qty = packagingQty;
-    row.packaging_price = toMoney(basePrice * packagingQty);
-    row.price =
-      (row.unit_code || "base") === "base" ? basePrice : row.packaging_price;
+    row.units = Array.isArray(part.units) ? part.units : [];
+    if (part.base_unit) row.base_unit = part.base_unit;
+    if (part.packaging_unit) row.packaging_unit = part.packaging_unit;
   }
+  const basePrice = part
+    ? Number(pickPrice(part, row.price_tier) || 0)
+    : Number(row.base_price) || 0;
+  const defaultPackQty = defaultPackQtyFor(source);
+  const unitsPerLine = unitsPerLineFor(source, row.unit_code);
+  row.base_price = basePrice;
+  row.packaging_qty = row.unit_code === "base" ? defaultPackQty : unitsPerLine;
+  row.packaging_price = toMoney(basePrice * row.packaging_qty);
+  row.price = row.unit_code === "base" ? basePrice : row.packaging_price;
   commitRow(row);
 };
 

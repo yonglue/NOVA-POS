@@ -31,6 +31,11 @@ import { usePosCart } from '../../composables/usePosCart';
 import { usePosPrint } from '../../composables/usePosPrint';
 import { printOrPreviewOrderA4 } from '../../utils/print/orderA4';
 import { isDesktopShell } from '../../utils/print/pdf';
+import {
+  getEffectivePackQty,
+  getFmcgPackUnit,
+  resolveUnitQtyPerBase,
+} from '../../utils/packaging';
 import { buildReorderRow } from '../../utils/pos/reorder';
 
 const { hasPermission } = usePermissions();
@@ -405,6 +410,14 @@ const handleStockError = (part) => {
   notify(message);
 };
 
+const handleUnitRounded = (info = {}) => {
+  const label = info.unitLabel || '';
+  toastNotify(
+    `${info.oem || ''}: ${localize('Cantidad ajustada al empaque')} ${info.fromQty} → ${info.toQty} ${label}`.trim(),
+    'error',
+  );
+};
+
 const handleScanNotFound = (code) => {
   const message = `${localize('Código no encontrado')}: ${code}`;
   lastScan.value = { status: 'error', code, message };
@@ -439,16 +452,6 @@ const adjustSelectedQty = (delta) => {
   nextTick(() => cartTableRef.value?.scrollToCartIndex?.(index));
 };
 
-const packagingQtyFor = (part) => {
-  const boxUnit = Array.isArray(part?.units)
-    ? part.units.find((unit) => !unit.is_base)
-    : null;
-  return Math.max(
-    1,
-    Math.trunc(Number(boxUnit?.qty_per_base ?? part?.packaging_qty) || 1),
-  );
-};
-
 const addWholesaleProduct = (part, scanCode = '') => {
   if (Number(part?.stock) <= 0) {
     const message = `${part.oem}: ${localize('sin stock')}`;
@@ -478,24 +481,24 @@ const addWholesaleProduct = (part, scanCode = '') => {
     const unitsPerLine =
       existing.unit_code === 'base'
         ? 1
-        : Math.max(1, Number(existing.packaging_qty) || 1);
-    existing.base_quantity = existing.quantity * unitsPerLine;
+        : resolveUnitQtyPerBase(part, existing.unit_code);
+    existing.units = Array.isArray(part.units) ? part.units : existing.units || [];
+    existing.base_quantity = Number((existing.quantity * unitsPerLine).toFixed(4));
     selectedIndex.value = existingIndex;
   } else {
-    const basePrice = pickPrice(part, clientPriceTier.value);
-    const boxUnit = Array.isArray(part.units)
-      ? part.units.find((unit) => !unit.is_base)
-      : null;
-    const packagingQty = packagingQtyFor(part);
+    const basePrice = Number(pickPrice(part, clientPriceTier.value) || 0);
+    const packUnit = getFmcgPackUnit(part);
+    const packagingQty = getEffectivePackQty(part);
     const packagingLabel =
-      part.packaging_unit && part.packaging_unit !== '↑'
+      packUnit?.name ||
+      (part.packaging_unit && part.packaging_unit !== '↑'
         ? part.packaging_unit
-        : boxUnit?.name;
-    // Mayor 开单台默认按 Bulto 录入；没有包装单位的商品仍按基本单位。
+        : 'Caja');
+    // Mayor 开单台默认按包装单位录入；没有包装单位的商品仍按基本单位。
     const hasPackaging =
-      packagingQty > 1 && Boolean(boxUnit?.code || packagingLabel);
-    const unitCode = hasPackaging ? (boxUnit?.code || 'box') : 'base';
-    const packagingPrice = toMoney(basePrice * packagingQty);
+      packagingQty > 1 && Boolean(packUnit?.code || (part.packaging_unit && part.packaging_unit !== '↑'));
+    const unitCode = hasPackaging ? (packUnit?.code || 'box') : 'base';
+    const packagingPrice = toMoney(basePrice * (hasPackaging ? packagingQty : 1));
     cartItems.value.push({
       id: part.id,
       oem: part.oem,
@@ -559,14 +562,18 @@ const repriceCartForClient = () => {
     );
     if (!part) return;
     const nextTier = item.tier_manual ? normalizeTier(item.price_tier) : tier;
-    const basePrice = pickPrice(part, nextTier);
-    const packagingQty = packagingQtyFor(part);
+    const basePrice = Number(pickPrice(part, nextTier) || 0);
+    const defaultPackQty = getEffectivePackQty(part);
+    const isBase = (item.unit_code || 'base') === 'base';
+    // 多级包装：按当前选中的 unit_code 取换算系数，不再一律套默认包装价。
+    const unitsPerLine = isBase ? 1 : resolveUnitQtyPerBase(part, item.unit_code);
     item.price_tier = nextTier;
     item.base_price = basePrice;
-    item.packaging_qty = packagingQty;
-    item.packaging_price = toMoney(basePrice * packagingQty);
-    item.price =
-      (item.unit_code || 'base') === 'base' ? basePrice : item.packaging_price;
+    item.units = Array.isArray(part.units) ? part.units : item.units || [];
+    item.packaging_qty = isBase ? defaultPackQty : unitsPerLine;
+    item.packaging_price = toMoney(basePrice * item.packaging_qty);
+    item.price = isBase ? basePrice : toMoney(basePrice * unitsPerLine);
+    item.base_quantity = Number((Number(item.quantity || 0) * unitsPerLine).toFixed(4));
   });
 };
 
@@ -1269,7 +1276,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         price: r.price,
         unit_code: r.unit_code || 'base',
         price_tier: r.price_tier || clientPriceTier.value,
-        ...(r.base_quantity ? { base_quantity: Number(r.base_quantity) } : {}),
+        // base_quantity 不再由前端提交：换算以服务端 FMCG 单位表为权威。
       })),
     };
     if (approvalPin) {
@@ -1476,6 +1483,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
             @request-search="focusSearch"
             @request-checkout="submit"
             @duplicate-error="notify"
+            @unit-rounded="handleUnitRounded"
           />
           <PosEmptyBrand
             v-if="cartItems.length === 0"

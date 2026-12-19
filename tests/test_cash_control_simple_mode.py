@@ -276,7 +276,9 @@ def test_daily_close_counts_shiftless_orders_and_repayments(client, session):
             amount_usd=15.0,
             bcv_rate=100.0,
             payment_method="CASH_USD",
-            timestamp=now_ve,
+            # ClientPaymentRecord.timestamp 是 UTC naive；当地 00:00-04:00 跑测试时
+            # 直接写当地墙钟会被日结的 UTC 窗口漏掉，这里按 UTC 写入。
+            timestamp=now_ve + timedelta(hours=4),
             shift_id=None,
         )
     )

@@ -990,6 +990,7 @@ export const PHRASEBOOK = {
   "No se pudo guardar el movimiento de inventario.": { zh: "无法保存库存变动。", en: "Could not save inventory movement." },
   "alertas": { zh: "预警", en: "alerts" },
   "Productos": { zh: "商品", en: "Products" },
+  "Cantidad ajustada al empaque": { zh: "数量已按包装单位向上取整", en: "Quantity rounded up to packaging unit", es: "Cantidad ajustada al empaque" },
   "Auditoría": { zh: "操作日志", en: "Audit log" },
   "Reposición": { zh: "补货", en: "Restock" },
   "Buscar OEM, nombre o código...": { zh: "搜索编码、名称或参考...", en: "Search code, name or reference...", es: "Buscar código, nombre o referencia..." },

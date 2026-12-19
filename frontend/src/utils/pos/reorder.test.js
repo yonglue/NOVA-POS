@@ -34,6 +34,27 @@ describe("buildReorderRow", () => {
     expect(row.packaging_qty).toBe(12);
   });
 
+  it("keeps the historical second-level packaging unit with decimal factor", () => {
+    const multi = {
+      ...part,
+      units: [
+        { code: "unit", name: "Unidad", is_base: true, qty_per_base: 1 },
+        { code: "pack", name: "Bulto", is_base: false, qty_per_base: 1.5 },
+        { code: "box", name: "Caja", is_base: false, qty_per_base: 24 },
+      ],
+    };
+    const row = buildReorderRow(multi, { quantity: 2, unit_code: "box" });
+    expect(row.unit_code).toBe("box");
+    expect(row.packaging_qty).toBe(24);
+    expect(row.price).toBe(240);
+    expect(row.base_quantity).toBe(48);
+    const packRow = buildReorderRow(multi, { quantity: 3, unit_code: "pack" });
+    expect(packRow.unit_code).toBe("pack");
+    expect(packRow.packaging_qty).toBe(1.5);
+    expect(packRow.price).toBe(15);
+    expect(packRow.base_quantity).toBe(4.5);
+  });
+
   it("skips missing products", () => {
     expect(buildReorderRow(null, { quantity: 1 })).toBeNull();
   });
