@@ -93,8 +93,7 @@ def build_quotation_pdf(
     """报价单 A4：版式统一走 app/services/doc_pdf.py，不再自带一套排版。"""
     # 局部导入，避免 doc_pdf 反向依赖本模块的字体注册时形成循环
     from app.services.doc_pdf import (
-        ITEM_COLUMNS,
-        _qty_label,
+        _item_rows,
         build_a4_document,
         company_from_settings,
         money,
@@ -112,18 +111,20 @@ def build_quotation_pdf(
     company = company_from_settings(settings)
     rate = (float(total_bs) / float(total_usd)) if float(total_usd or 0) > 0 else 0.0
 
+    # 抬头、客户信息与订单 FORMA LIBRE 保持同一结构；标题区维持报价单现状。
     client_lines = [
-        f"{client_name or 'Cliente General'}",
-        f"RIF: {getattr(client_obj, 'rif_or_cedula', '') or getattr(client_obj, 'rif', '') or '-'}" if client_obj else "",
-        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}" if client_obj else "",
-        f"Dirección: {getattr(client_obj, 'address', '') or '-'}" if client_obj else "",
+        f"Código: {getattr(client_obj, 'client_code', '') or '-'}",
+        f"Nombre: {client_name or getattr(client_obj, 'name', '') or 'Cliente General'}",
+        f"RIF: {getattr(client_obj, 'rif_or_cedula', '') or getattr(client_obj, 'rif', '') or '-'}",
+        f"Dirección: {getattr(client_obj, 'address', '') or '-'}",
+        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}",
     ]
     company_lines = [
         f"RIF: {company['rif'] or '-'}",
         f"Dirección: {company['address'] or '-'}",
-        f"Teléfono: {company['phone'] or '-'}",
-        f"Email: {company['email']}" if company.get("email") else "",
-        f"Vendedor: {vendor_name}" if vendor_name else "",
+        f"Vendedor: {vendor_name or '-'}",
+        f"Tel. vendedor: {company.get('issuer_phone') or '-'}",
+        f"Tel. empresa: {company['phone'] or '-'}",
     ]
 
     gross = float(gross_total_usd or 0)
@@ -132,14 +133,27 @@ def build_quotation_pdf(
     totals = []
     if discount > 0.009:
         totals.extend([
-            ("IMPORTE BRUTO USD", money(gross), False),
-            (f"DESCUENTO CLIENTE ({discount_pct:g}%)", f"- {money(discount)}", False),
+            ("Importe bruto USD", money(gross)),
+            (f"Descuento cliente ({discount_pct:g}%)", f"- {money(discount)}"),
         ])
     totals.extend([
-        ("TOTAL USD", money(total_usd), True),
-        ("Total Bs", money(total_bs, "Bs."), False),
-        ("Tasa BCV", f"{rate:,.2f} Bs/USD" if rate else "-", False),
+        ("Subtotal USD", money(total_usd)),
+        ("Subtotal Bs", money(total_bs, "Bs.")),
+        ("Tasa BCV", f"{rate:,.2f} Bs/USD" if rate else "-"),
     ])
+
+    columns = (
+        ("Item", 0.06, "center"),
+        ("Código", 0.11, "left"),
+        ("Descripción", 0.37, "left"),
+        ("P. Unit.", 0.14, "center"),
+        ("Cant.", 0.17, "center"),
+        ("Total", 0.15, "center"),
+    )
+    rows = [
+        [str(index)] + list(row)
+        for index, row in enumerate(_item_rows(items, lang="es"), start=1)
+    ]
 
     build_a4_document(
         pdf_path=pdf_path,
@@ -151,17 +165,21 @@ def build_quotation_pdf(
         left_lines=company_lines,
         right_title="CLIENTE",
         right_lines=client_lines,
-        columns=ITEM_COLUMNS,
-        rows=[
-            [
-                getattr(item, "oem", "") or "",
-                (getattr(item, "name", "") or "").strip(),
-                money(getattr(item, "price", 0) or 0),
-                _qty_label(item, Decimal(str(getattr(item, "quantity", 0) or 0))),
-                money((float(getattr(item, "price", 0) or 0)) * float(getattr(item, "quantity", 0) or 0)),
-            ]
-            for item in items
-        ],
+        columns=columns,
+        rows=rows,
         totals=totals,
-        footer_note="Precios sujetos a disponibilidad",
+        currency_totals=(
+            ("TOTAL USD:", f"{float(total_usd):,.2f}"),
+            ("TOTAL BS:", money(total_bs, "Bs.")),
+        ),
+        notes=None,
+        footer_note="",
+        show_page_numbers=False,
+        pin_currency_totals=True,
+        pin_totals_every_page=True,
+        pinned_payments=[("Precios sujetos a disponibilidad", "")],
+        payments_title="CONDICIONES",
+        rows_per_page=25,
+        compact_rows=True,
+        page_border=True,
     )

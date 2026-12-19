@@ -94,3 +94,46 @@ def test_quotation_item_columns_align_like_order():
     aligns = {label: align for label, _, align in ITEM_COLUMNS}
     assert aligns["P. Unit."] == "center"
     assert aligns["Total"] == "center"
+
+
+def test_quotation_pdf_layout_aligns_with_forma_libre(tmp_path):
+    path = tmp_path / "quote-layout.pdf"
+    items = [
+        _Item(oem=f"P{i:02d}", name=f"Producto {i}", unit_label="Caja")
+        for i in range(1, 27)
+    ]
+    build_quotation_pdf(
+        pdf_path=str(path),
+        quotation_no="QT-LAYOUT-1",
+        client_name="Cliente Prueba",
+        client_obj=_client(),
+        items=items,
+        total_usd=260.0,
+        total_bs=26000.0,
+        lang="es",
+        settings=_settings(),
+        vendor_name="admin",
+    )
+    doc = fitz.open(path)
+    assert len(doc) == 2
+    first = doc[0].get_text()
+    # 标题区保持报价单自身：COTIZACIÓN，不改 FORMA LIBRE
+    assert "COTIZACIÓN" in first
+    assert "FORMA LIBRE" not in first
+    # 6 列明细（含序号）、客户/公司 5 行结构
+    for header in ("Item", "Código", "Descripción", "P. Unit.", "Cant.", "Total"):
+        assert header in first
+    assert "Código: C001" in first
+    assert "Tel. vendedor: +58 414-0000000" in first
+    assert "1\nP01\nProducto 1" in first
+    # 每页固定页底汇总与条件块，不显示页码
+    for page in doc:
+        text = page.get_text()
+        assert "TOTAL USD:" in text
+        assert "TOTAL BS:" in text
+        assert "CONDICIONES" in text
+        assert "Precios sujetos a disponibilidad" in text
+        assert "Página" not in text
+        assert "IVA" not in text
+        assert "PAGOS" not in text
+    assert doc[1].get_text().count("Producto ") == 1
