@@ -36,19 +36,28 @@
         </div>
 
         <div class="min-w-0 flex-1">
-          <!-- 只保留产品名称：编码/库存/价格/行数/单位都撤掉，避免和右侧合计抢视线 -->
-          <div
-            data-testid="pos-footer-name"
-            class="line-clamp-2 text-[19px] font-black leading-[23px] tracking-tight text-primary"
-          >
-            {{ item?.name || $tv("Seleccione una línea") }}
-          </div>
+          <!-- 顶部：整单商品行数与总单位数，放大为主信息 -->
           <div
             v-if="itemCount > 0"
             data-testid="pos-footer-counts"
-            class="mt-0.5 truncate font-mono text-[11px] font-bold text-muted"
+            class="truncate font-mono text-[14px] font-black leading-[17px] text-primary"
           >
             {{ itemCount }} {{ $tv("Productos") }} · {{ formatQty(totalUnits) }} {{ $tv("Unidades") }}
+          </div>
+          <div
+            data-testid="pos-footer-name"
+            class="line-clamp-2 text-[19px] font-black leading-[23px] tracking-tight text-primary"
+            :class="itemCount > 0 ? 'mt-0.5' : ''"
+          >
+            {{ item?.name || $tv("Seleccione una línea") }}
+          </div>
+          <!-- 产品下方：当前行库存，字号与原来的汇总行一致 -->
+          <div
+            v-if="item?.oem"
+            data-testid="pos-footer-stock"
+            class="mt-0.5 truncate font-mono text-[11px] font-bold text-muted"
+          >
+            {{ $tv("Stock") }}: {{ formatStockBreakdown(item) }}
           </div>
         </div>
       </div>
@@ -199,6 +208,7 @@ import { ChevronLeft, ChevronRight, Package, Printer, X, ZoomIn } from "lucide-v
 import AppButton from "../ui/AppButton.vue";
 import { formatBs, formatMoney, formatNumber } from "../../utils/money";
 import { formatQty } from "../../utils/quantity";
+import { formatStockBreakdown } from "../../utils/packaging";
 import { apiUrl } from "../../utils/api";
 import { parseImages } from "../../utils/image";
 import { useCurrencySymbol } from "../../composables/useCurrencySymbol";
