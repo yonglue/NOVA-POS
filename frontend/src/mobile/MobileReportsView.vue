@@ -51,25 +51,50 @@
 
     <template v-else>
       <section class="px-4 pt-4">
-        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-3.5 py-2.5 shadow-lg">
+        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-3.5 py-3 shadow-lg">
           <div class="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-accent/20 blur-3xl"></div>
           <div class="relative">
             <div class="flex items-center justify-between gap-2">
-              <p class="min-w-0 truncate text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.netSales }}</p>
-              <div v-if="canViewFinancial && billingRate" class="flex shrink-0 flex-row items-center gap-1">
-                <div :title="labels.appliedRateHint" class="inline-flex items-center rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/70 backdrop-blur">
+              <p class="min-w-0 truncate text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.sales }}</p>
+              <div v-if="canViewFinancial && (showBillingRate || showReferenceRate)" class="flex shrink-0 flex-row items-center gap-1">
+                <div
+                  v-if="showBillingRate"
+                  data-testid="billing-rate-chip"
+                  :title="labels.appliedRateHint"
+                  class="inline-flex items-center rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/70 backdrop-blur"
+                >
                   {{ billingRateDate }}
                   <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(billingRate) }}</span>
                 </div>
-                <div v-if="referenceRate" :title="labels.referenceRateHint" class="inline-flex items-center rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/70 backdrop-blur">
+                <div
+                  v-if="showReferenceRate"
+                  data-testid="reference-rate-chip"
+                  :title="labels.referenceRateHint"
+                  class="inline-flex items-center rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/70 backdrop-blur"
+                >
                   {{ referenceRateDate }}
                   <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(referenceRate) }}</span>
                 </div>
               </div>
             </div>
-            <p class="mt-1 truncate font-mono text-[30px] font-black leading-none tracking-tight tabular-nums text-white" :title="formatMoney(summary.revenue_net)">
-              {{ compactMoney(summary.revenue_net) }}
-            </p>
+            <div class="mt-2 grid grid-cols-2 gap-2">
+              <div class="min-w-0">
+                <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.salesWithTax }}</p>
+                <p
+                  data-testid="sales-with-tax"
+                  class="mt-1 truncate font-mono text-[24px] font-black leading-none tracking-tight tabular-nums text-white"
+                  :title="formatMoney(summary.revenue_total)"
+                >{{ compactMoney(summary.revenue_total) }}</p>
+              </div>
+              <div class="min-w-0 border-l border-white/15 pl-2.5">
+                <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.salesWithoutTax }}</p>
+                <p
+                  data-testid="sales-without-tax"
+                  class="mt-1 truncate font-mono text-[24px] font-black leading-none tracking-tight tabular-nums text-white"
+                  :title="formatMoney(summary.revenue_net)"
+                >{{ compactMoney(summary.revenue_net) }}</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -143,7 +168,9 @@ import {
 } from "../utils/veDate";
 
 const labels = localizeReactive({
-  netSales: "Ventas netas",
+  sales: "Ventas",
+  salesWithTax: "Con IVA",
+  salesWithoutTax: "Sin IVA",
   collected: "Cobrado",
   orders: "Pedidos",
   avgTicket: "Ticket prom.",
@@ -186,7 +213,16 @@ const isLoading = ref(true);
 const loadError = ref("");
 const summary = ref({});
 const topProducts = ref([]);
-const rates = ref({ billing: 0, reference: 0, lockDate: "" });
+const rates = ref({
+  billing: 0,
+  reference: 0,
+  lockDate: "",
+  referenceDate: "",
+  stale: true,
+  locked: false,
+  source: "",
+  updatedAt: "",
+});
 const activePreset = ref("today");
 const startDate = ref("");
 const endDate = ref("");
@@ -196,10 +232,20 @@ const formatRateDate = (iso) => {
   const [, month, day] = String(iso || "").split("-");
   return month && day ? `${day}/${month}` : iso;
 };
-const billingRateDate = computed(() => formatRateDate(rates.value.lockDate || veDateKey()));
-const referenceRateDate = computed(() => formatRateDate(veAddDays(rates.value.lockDate || veDateKey(), 1)));
-const billingRate = computed(() => Number(rates.value.billing) || Number(summary.value.bcv_rate) || 0);
-const referenceRate = computed(() => Number(rates.value.reference) || billingRate.value);
+const billingRateDate = computed(() => formatRateDate(rates.value.lockDate || rates.value.updatedAt.slice(0, 10)));
+const referenceRateDate = computed(() => formatRateDate(rates.value.referenceDate));
+const billingRate = computed(() => Number(rates.value.billing) || 0);
+const referenceRate = computed(() => Number(rates.value.reference) || 0);
+// 只有当日汇率已锁定且未过期才显示；手动覆盖按保存时间判断当天。
+const showBillingRate = computed(
+  () =>
+    rates.value.billing > 0 &&
+    !rates.value.stale &&
+    rates.value.locked &&
+    (rates.value.lockDate ? rates.value.lockDate === veDateKey() : rates.value.source === "manual_override"),
+);
+// 参考汇率仅在本次查询真的拿到官方新值时才显示，未更新时不显示占位/回退值。
+const showReferenceRate = computed(() => rates.value.reference > 0 && Boolean(rates.value.referenceDate));
 const compactMoney = (value) => formatCompactMoney(value);
 const netProfitTone = computed(() =>
   summary.value.net_profit == null
@@ -262,6 +308,7 @@ const loadFallback = async () => {
   const raw = await res.json();
   summary.value = {
     revenue_net: raw.todayNetSalesUSD ?? raw.todaySalesUSD ?? raw.today_sales_usd ?? 0,
+    revenue_total: raw.todaySalesUSD ?? raw.todaySalesGrossUSD ?? raw.today_sales_gross_usd ?? raw.todayNetSalesUSD ?? 0,
     gross_profit: raw.todayProfitUSD ?? raw.today_profit_usd ?? null,
     cost_incomplete: Boolean(raw.today_cost_incomplete),
     cost_missing_count: Number(raw.today_cost_missing_count || 0),
@@ -339,6 +386,11 @@ const loadRates = async () => {
       billing: Number(data.rate) || 0,
       reference: Number(data.reference_rate) || 0,
       lockDate: data.lock_date || "",
+      referenceDate: data.reference_at ? String(data.reference_at).slice(0, 10) : "",
+      stale: data.stale !== false,
+      locked: data.locked === true,
+      source: data.source || "",
+      updatedAt: data.updated_at ? String(data.updated_at).slice(0, 10) : "",
     };
   } catch {
     // 汇率参考不影响报表加载；失败时沿用已有值

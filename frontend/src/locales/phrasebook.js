@@ -4236,4 +4236,6 @@ Object.assign(PHRASEBOOK, {
   "Elija la fecha de inicio y la fecha final": { zh: "选择开始日期和结束日期", en: "Choose the start and end date" },
   "Fecha inicial": { zh: "开始日期", en: "Start date" },
   "Fecha final": { zh: "结束日期", en: "End date" },
+  "Con IVA": { zh: "含税", en: "Incl. VAT" },
+  "Sin IVA": { zh: "不含税", en: "Excl. VAT" },
 });
