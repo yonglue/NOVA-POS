@@ -37,6 +37,7 @@ from app.terminal import current_terminal_id
 import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
+from app.services import config_service
 
 
 logger = logging.getLogger(__name__)
@@ -254,23 +255,29 @@ def create_pos_order(
         payment_status = totals.payment_status
 
 
-        # 7. 生成订单头（必须先开班：没有已开启的钱箱不开单）
-        open_shift = shifts.get_open_shift(session, actor.username)
-        if open_shift is not None and (open_shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
-            raise HTTPException(
-                status_code=409,
-                detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
-            )
+        # 7. 生成订单头（内控 strict 模式必须先开班；极简 simple 模式允许无班次）
+        simple_cash = config_service.is_simple_cash_mode(session)
         auto_opening = False
-        # 关账会先把班次置 CLOSING；这里复检一次，别把单挂到已关的班次上。
-        shift = shifts.current_shift_for_sale(session, actor.username)
-        # release_stale_closing 可能在此刻刚把上一营业日的 CLOSING 退回 OPEN；
-        # 释放前读到的 open_shift 是 None，旧日禁售校验必须对复检后的班次再做一次。
-        if (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
-            raise HTTPException(
-                status_code=409,
-                detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
-            )
+        if simple_cash:
+            # 极简：有当日本人的 OPEN 班次就挂上，没有就 shift_id=None；
+            # 不因昨天遗留班次或设备未绑定拦截。
+            shift = shifts.simple_mode_shift_for_sale(session, actor.username)
+        else:
+            open_shift = shifts.get_open_shift(session, actor.username)
+            if open_shift is not None and (open_shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
+                )
+            # 关账会先把班次置 CLOSING；这里复检一次，别把单挂到已关的班次上。
+            shift = shifts.current_shift_for_sale(session, actor.username)
+            # release_stale_closing 可能在此刻刚把上一营业日的 CLOSING 退回 OPEN；
+            # 释放前读到的 open_shift 是 None，旧日禁售校验必须对复检后的班次再做一次。
+            if (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
+                )
         order_no = make_order_no(
             session,
             sale_mode,
@@ -371,7 +378,7 @@ def create_pos_order(
             delivery_address=(payload.delivery_address or "").strip() or None,
             client_ref=(payload.client_ref or "").strip() or None,
             client_rif=client_rif or None,
-            shift_id=shift.id,
+            shift_id=shift.id if shift else None,
             # 归属与钱箱解耦：terminal_id / business_date 始终落库，
             # 班次只记现金抽屉，不承担"这单是谁在哪台机开的"。
             terminal_id=current_terminal_id(),

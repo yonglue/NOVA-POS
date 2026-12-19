@@ -16,7 +16,7 @@
 当前开发分支：feat/unify-record-modals（无 upstream、未推送；本地 main 仅作历史发布基线，落后 172 个提交）
 当前提交：以 git log -1 为准（2026-12-10 文档校准后）
 当前版本：4.12.4（发布候选，安装包待构建；4.12.3 已发布 v4.12.3-build.23 → d77309b）
-迁移：107 个版本，BASE 8d4738dec4d2，HEAD e1d2c3b4a596（2026-12-13 核对）
+迁移：110 个版本，BASE 8d4738dec4d2，HEAD c2e4f6a8b9d1（2026-12-18 核对）
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
 

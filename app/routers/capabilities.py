@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlmodel import Session
 
 from app import __version__
 from app.config import (
@@ -12,13 +13,27 @@ from app.config import (
     IS_MIRROR,
     MIRROR_STALE_AFTER_MINUTES,
 )
+from app.database import get_session
+from app.services.config_service import normalize_cash_control_mode, read_system_settings
 from app.services.sync_state import read_sync_state
 
 router = APIRouter(tags=["capabilities"])
 
 
+def _cash_control_mode(session: Session) -> str:
+    """只读读取管控模式；镜像库只做 SELECT，无记录/未迁移回退 strict。"""
+    try:
+        settings = read_system_settings(session)
+        return normalize_cash_control_mode(
+            getattr(settings, "cash_control_mode", None) if settings else None
+        )
+    except Exception:
+        return "strict"
+
+
 @router.get("/api/capabilities")
-def get_capabilities():
+def get_capabilities(session: Session = Depends(get_session)):
+    cash_control_mode = _cash_control_mode(session)
     if IS_MIRROR:
         state = read_sync_state()
         return {
@@ -31,6 +46,7 @@ def get_capabilities():
             "last_error": state.get("last_error") or "",
             "can_export": False,
             "version": __version__,
+            "cash_control_mode": cash_control_mode,
         }
 
     now = datetime.now(timezone.utc).isoformat()
@@ -44,4 +60,5 @@ def get_capabilities():
         "last_error": "",
         "can_export": True,
         "version": __version__,
+        "cash_control_mode": cash_control_mode,
     }

@@ -80,7 +80,7 @@
     </Teleport>
 
     <!-- 未分配收银台时，先让现场登录的人给本机领一个 caja。 -->
-    <DeviceSetupGate @claimed="handleDeviceClaimed" />
+    <DeviceSetupGate v-if="!isSimpleMode" @claimed="handleDeviceClaimed" />
 
     <template v-if="!isMayor">
     <!-- 顶部状态栏 -->
@@ -550,6 +550,7 @@ import QuotationHistoryModal from "./pos/QuotationHistoryModal.vue";
 import PosShiftModal from "./pos/PosShiftModal.vue";
 import DeviceSetupGate from "./pos/DeviceSetupGate.vue";
 import { useDeviceIdentity } from "../composables/useDeviceIdentity";
+import { useCashControlMode } from "../composables/useCashControlMode";
 import PosReceiptPreviewModal from "./pos/PosReceiptPreviewModal.vue";
 import PosRefundApprovalModal from "./pos/PosRefundApprovalModal.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
@@ -557,6 +558,7 @@ import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 const { t } = useI18n();
 const { fetchBcvRate } = useInventory();
 const { deviceBound } = useDeviceIdentity();
+const { isSimpleMode, loadCashControlMode } = useCashControlMode();
 const { hasPermission } = usePermissions();
 const canApproveBelowCost = computed(() => hasPermission("pos:discount"));
 const canHoldOrders = computed(() => hasPermission("pos:hold"));
@@ -3779,7 +3781,8 @@ const handleGlobalKeydown = (e) => {
 let posDataLoaded = false;
 
 const loadPosData = () => {
-  if (posDataLoaded || !deviceBound.value) return;
+  // 极简模式不要求设备绑定，未绑定的设备也直接拉取现场数据。
+  if (posDataLoaded || !(deviceBound.value || isSimpleMode.value)) return;
   posDataLoaded = true;
   fetchCompletedOrders();
   fetchHeldOrders();
@@ -3797,6 +3800,7 @@ const handleDeviceClaimed = () => {
 };
 
 onMounted(() => {
+  loadCashControlMode();
   // 登录进来就探测一次打印代理，换账号后状态灯也能反映真实连接。
   startPrintAgentMonitor();
   window.addEventListener("keydown", handleScannerKeydown, true);
@@ -3813,8 +3817,8 @@ onMounted(() => {
   loadPosData();
 });
 
-watch(deviceBound, (bound) => {
-  if (bound) loadPosData();
+watch([deviceBound, isSimpleMode], ([bound, simple]) => {
+  if (bound || simple) loadPosData();
 });
 
 watch(isMayor, (mayor) => {

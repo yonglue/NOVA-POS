@@ -961,6 +961,12 @@ class SystemSettings(SQLModel, table=True):
     fiscal_mode_enabled: bool = Field(
         default=True, sa_column_kwargs={"server_default": "true"}
     )
+    # 收银管控模式：
+    #   strict = 内控（默认）：强开班、强设备绑定、旧日未关班次禁售；
+    #   simple = 极简：不强制开班/绑定设备，单据 shift_id 可为空。
+    cash_control_mode: str = Field(
+        default="strict", max_length=16, sa_column_kwargs={"server_default": "strict"}
+    )
 
 
 class DailyExchangeRate(SQLModel, table=True):

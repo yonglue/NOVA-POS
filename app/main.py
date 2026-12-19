@@ -254,6 +254,7 @@ async def bind_terminal_identity(request: Request, call_next):
     """
     from app import terminal as terminal_ctx
     from app.services import devices as device_service
+    from app.services.config_service import get_cash_control_mode
     from app.database import engine
     from sqlmodel import Session
 
@@ -261,6 +262,7 @@ async def bind_terminal_identity(request: Request, call_next):
     raw_terminal = request.headers.get("x-terminal-id")
     raw_label = request.headers.get("x-terminal-label")
     resolution = None
+    cash_mode = "strict"
     if raw_device:
         factory = getattr(request.app.state, "device_session_factory", None)
         try:
@@ -274,14 +276,18 @@ async def bind_terminal_identity(request: Request, call_next):
                     install_id=request.headers.get("x-install-id"),
                     terminal_override=request.headers.get("x-terminal-override") == "1",
                 )
+                # 极简模式不因设备未绑定拦截；模式读取失败回退 strict。
+                cash_mode = get_cash_control_mode(session)
             finally:
                 session.close()
         except Exception:
             # 迁移未完成/临时数据库错误时退回旧终端头，不能把整站打成 500。
             resolution = None
+            cash_mode = "strict"
 
     if resolution is None:
         terminal_ctx.set_terminal(raw_terminal, raw_label)
+        terminal_ctx.set_cash_control_mode("strict")
         return await call_next(request)
 
     terminal_ctx.set_terminal(
@@ -292,10 +298,11 @@ async def bind_terminal_identity(request: Request, call_next):
         device_register_code=resolution["register_code"],
         override=resolution["override"],
     )
+    terminal_ctx.set_cash_control_mode(cash_mode)
 
     path = request.url.path
     allowed = path == "/api/pos/device/enroll" or path.startswith("/api/pos/devices")
-    if resolution["block_code"] and path.startswith("/api/pos/") and not allowed:
+    if cash_mode != "simple" and resolution["block_code"] and path.startswith("/api/pos/") and not allowed:
         return JSONResponse(
             status_code=403,
             content={

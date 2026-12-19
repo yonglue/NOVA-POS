@@ -239,4 +239,4 @@ FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
 2. 只在 head 后追加
 3. `alembic check` 必须干净
 4. 方言兼容用 `sa.inspect` 先探针
-5. 当前 HEAD `e1d2c3b4a596`（107 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`
+5. 当前 HEAD `c2e4f6a8b9d1`（110 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`

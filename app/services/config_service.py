@@ -17,6 +17,40 @@ def read_system_settings(session: Session = None):
         return new_session.get(SystemSettings, 1)
 
 
+CASH_CONTROL_MODES = ("simple", "strict")
+
+
+def normalize_cash_control_mode(value) -> str:
+    """把任意输入归一为合法模式；未知/空值一律回退 strict（保持强控）。"""
+    mode = str(value or "").strip().lower()
+    return mode if mode in CASH_CONTROL_MODES else "strict"
+
+
+def get_cash_control_mode(session: Session = None) -> str:
+    """当前收银管控模式（strict / simple）。
+
+    读多写少且要在中间件、设备闸门等没有现成 session 的地方调用：
+    - 传入 session 时复用（调用方通常在请求事务内）；
+    - 不传时开一个只读短会话；
+    - 表不存在/列未迁移/任何异常都回退 strict，绝不把站点打成 500。
+    """
+    try:
+        if session is not None:
+            settings = session.get(SystemSettings, 1)
+        else:
+            with Session(engine) as new_session:
+                settings = new_session.get(SystemSettings, 1)
+        return normalize_cash_control_mode(
+            getattr(settings, "cash_control_mode", None) if settings else None
+        )
+    except Exception:
+        return "strict"
+
+
+def is_simple_cash_mode(session: Session = None) -> bool:
+    return get_cash_control_mode(session) == "simple"
+
+
 def get_system_settings(session: Session = None) -> SystemSettings:
     """获取系统配置，如果没有则初始化默认配置（单行表）。
 

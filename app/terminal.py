@@ -24,6 +24,7 @@ _DEVICE_ID: ContextVar[str] = ContextVar("tk_device_id", default="")
 _DEVICE_STATUS: ContextVar[str] = ContextVar("tk_device_status", default="")
 _DEVICE_REGISTER_CODE: ContextVar[str] = ContextVar("tk_device_register_code", default="")
 _TERMINAL_OVERRIDE: ContextVar[bool] = ContextVar("tk_terminal_override", default=False)
+_CASH_CONTROL_MODE: ContextVar[str] = ContextVar("tk_cash_control_mode", default="strict")
 
 
 def normalize_terminal_id(raw: str | None) -> str:
@@ -83,3 +84,17 @@ def current_device_register_code() -> str:
 
 def terminal_is_override() -> bool:
     return _TERMINAL_OVERRIDE.get()
+
+
+def set_cash_control_mode(mode: str | None) -> None:
+    """当前请求的收银管控模式（strict / simple），由中间件按请求解析写入。"""
+    value = (mode or "strict").strip().lower()
+    _CASH_CONTROL_MODE.set(value if value in ("simple", "strict") else "strict")
+
+
+def current_cash_control_mode() -> str:
+    return _CASH_CONTROL_MODE.get()
+
+
+def is_simple_cash_mode() -> bool:
+    return _CASH_CONTROL_MODE.get() == "simple"

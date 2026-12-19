@@ -100,6 +100,7 @@ import { useI18n } from "../composables/useI18n";
 import { useAuth } from "../composables/useAuth";
 import { usePlugins } from "../composables/usePlugins";
 import { useFiscalMode } from "../composables/useFiscalMode";
+import { useCashControlMode } from "../composables/useCashControlMode";
 import { getDesktopTabGroups } from "../plugins/registry";
 import { expandLegacyPermissions } from "../utils/staffPermissions";
 import { isPosOnlyOperator } from "../utils/operatorScope";
@@ -124,8 +125,12 @@ const { t } = useI18n();
 const { currentUserObj } = useAuth();
 const { isPluginEnabled } = usePlugins();
 const { fiscalModeEnabled, loadFiscalMode } = useFiscalMode();
+const { isSimpleMode, loadCashControlMode } = useCashControlMode();
 
-onMounted(() => loadFiscalMode());
+onMounted(() => {
+  loadFiscalMode();
+  loadCashControlMode();
+});
 
 const handleMenuClick = (key) => {
   emit("update:activeTab", key);
@@ -218,6 +223,8 @@ const groupedMenuItems = computed(() => {
       const filteredItems = group.items.filter((item) => {
         if (item.plugin && !isPluginEnabled(item.plugin)) return false;
         if (item.backOffice && posOnly) return false;
+        // 极简模式不强制开班/关班：隐藏「Cierre de caja」，报表里仍有只读经营日报。
+        if (item.key === "cash_register" && isSimpleMode.value) return false;
         // 审计仅超级管理员可见；不能走 permission 通配符把 admin 放进来。
         if (item.key === "audit_logs" && role !== "super_admin") return false;
         if (

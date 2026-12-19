@@ -6,10 +6,18 @@
 - 后端 `4.12.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json`、`sw.js` 与 Windows 安装器版本均为 `4.12.4`；`manifest.json` 无 `version` 字段，PWA 缓存版本以 `sw.js` 的 `CACHE_VERSION` 为准
 - `BUILD_DATE` 为 `2026-12-10`；4.12.4 安装包待构建验收
-- Alembic HEAD `e1d2c3b4a596`，共 107 个迁移
+- Alembic HEAD `c2e4f6a8b9d1`，共 110 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-18 · 收银管控模式（极简 simple / 内控 strict）
+
+- **设置项**：`system_settings.cash_control_mode`（默认 `strict`，老库升级行为不变）；`GET/POST /api/settings` 读写并校验，变更写入审计（记录 `strict -> simple`）；`GET /api/capabilities` 返回当前模式（只读，镜像端不写库）。
+- **后端放行（simple）**：设备中间件与 `assert_device_ready` 不再 403；POS 下单、客户回款、现金退款在无 OPEN 班次时允许 `shift_id=None`，只挂当日本人的 OPEN 班次，跨日遗留班次不再 409。
+- **前端**：新增 `useCashControlMode`；极简模式隐藏侧栏「Cierre de caja」、设置页「Dispositivos」页签与 POS/关班页设备绑定弹窗；「Empresa」新增模式单选。
+- **迁移**：新增 `c2e4f6a8b9d1`（revises `d4f1a7c9b2e3`），迁移总数 109 → **110**。
+
 
 ### 2026-12-13 · 去汽配化收口（PHASE54–58）与仓库改名
 

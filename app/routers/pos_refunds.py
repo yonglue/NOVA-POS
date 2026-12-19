@@ -27,6 +27,7 @@ from app.services.receivables import business_today
 import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
+from app.services.config_service import is_simple_cash_mode
 
 
 logger = logging.getLogger(__name__)
@@ -112,15 +113,20 @@ def refund_pos_order(
         # 不管现金还是非现金，退款记录都要挂发生时的班次。只给现金退款传
         # shift_id 会让 Card_POS/Pago_Movil 退款从班次 summary 里彻底消失。
         # 是否要求有开箱、是否拦“上一营业日的旧箱”只对现金退款生效。
-        shift = shifts.get_open_shift(session, actor.username)
-        if cash_refund and shift is not None and (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
-            raise HTTPException(
-                status_code=409,
-                detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de devolver hoy.",
-            )
-        # 首次现金退款不再自动开班：没有开启的钱箱就直接拒绝，让人先去点钞开班。
-        if cash_refund and shift is None:
-            shift = shifts.current_shift_for_sale(session, actor.username)
+        # 极简模式：只挂当日本人的 OPEN 班次（可为 None），不因未开班/设备未绑定
+        # 或昨天遗留的 OPEN 班次拦截现金退款。
+        if is_simple_cash_mode(session):
+            shift = shifts.simple_mode_shift_for_sale(session, actor.username)
+        else:
+            shift = shifts.get_open_shift(session, actor.username)
+            if cash_refund and shift is not None and (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de devolver hoy.",
+                )
+            # 首次现金退款不再自动开班：没有开启的钱箱就直接拒绝，让人先去点钞开班。
+            if cash_refund and shift is None:
+                shift = shifts.current_shift_for_sale(session, actor.username)
         refund_bcv_rate = None
         if refund_method in {"Cash_BS", "Card_POS", "Biopago", "Pago_Movil"}:
             # 优先用原订单汇率快照；老订单没有快照时才取当前有效汇率。

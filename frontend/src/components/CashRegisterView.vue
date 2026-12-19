@@ -1,6 +1,6 @@
 <template>
   <div class="w-full min-w-0 space-y-5">
-    <DeviceSetupGate @claimed="handleDeviceClaimed" />
+    <DeviceSetupGate v-if="!isSimpleMode" @claimed="handleDeviceClaimed" />
 
     <AppSegmented
       :model-value="activeTab"
@@ -507,6 +507,7 @@ import { localize, getLanguage } from "../composables/useI18n";
 import { SHIFT_CHANNELS as CHANNEL_DEFS, round2, signedMoney } from "../composables/useShiftCount";
 import { usePermissions } from "../composables/usePermissions";
 import { useDeviceIdentity } from "../composables/useDeviceIdentity";
+import { useCashControlMode } from "../composables/useCashControlMode";
 
 const { showToast } = useNotifications();
 
@@ -520,6 +521,7 @@ const { hasAnyPermission } = usePermissions();
 // 本机尚未绑定 Caja 时，/api/pos/* 会返回 DEVICE_NOT_BOUND；弹窗已由 DeviceSetupGate 负责，
 // 再弹红色 toast 只会重复同一条信息。
 const { deviceBound } = useDeviceIdentity();
+const { isSimpleMode, loadCashControlMode } = useCashControlMode();
 const canViewShiftReports = hasAnyPermission(["shift:report", "shift:manage"]);
 const canManageDay = hasAnyPermission(["shift:manage"]);
 const openFormVisible = ref(!canViewShiftReports);
@@ -904,6 +906,7 @@ watch(activeTab, (tab) => {
 });
 
 onMounted(() => {
+  loadCashControlMode();
   fetchCurrent();
   fetchHistory();
 });

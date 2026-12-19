@@ -11,7 +11,10 @@ from sqlmodel import Session, text, select
 from app.database import get_session, engine
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission
 from app.services.audit import log_action
-from app.services.config_service import get_system_settings
+from app.services.config_service import (
+    get_system_settings,
+    normalize_cash_control_mode,
+)
 from app.services.bcv import fetch_official_rate
 from app.services import fx
 from app.config import IGTF_RATE, UPLOAD_DIR
@@ -32,6 +35,7 @@ class SystemSettingsPayload(BaseModel):
     purchase_price_alert_pct: Optional[float] = None
     purchase_price_admin_pct: Optional[float] = None
     fiscal_mode_enabled: Optional[bool] = None
+    cash_control_mode: Optional[str] = None
 
 class BcvRatePayload(BaseModel):
     rate: float
@@ -57,6 +61,7 @@ def get_settings(
         "purchase_price_alert_pct": settings.purchase_price_alert_pct,
         "purchase_price_admin_pct": settings.purchase_price_admin_pct,
         "fiscal_mode_enabled": bool(settings.fiscal_mode_enabled),
+        "cash_control_mode": getattr(settings, "cash_control_mode", None) or "strict",
         "igtf_rate": IGTF_RATE,
     }
 
@@ -92,10 +97,26 @@ def update_settings(
                 detail="Se requiere permiso fiscal:manage para cambiar el modo fiscal.",
             )
         settings.fiscal_mode_enabled = bool(payload.fiscal_mode_enabled)
+    cash_mode_change = ""
+    if payload.cash_control_mode is not None:
+        mode = (payload.cash_control_mode or "").strip().lower()
+        if mode not in ("simple", "strict"):
+            raise HTTPException(
+                status_code=400,
+                detail="Modo de control de caja inválido: use simple o strict.",
+            )
+        previous_mode = normalize_cash_control_mode(
+            getattr(settings, "cash_control_mode", "strict")
+        )
+        if mode != previous_mode:
+            cash_mode_change = (
+                f"; modo de control de caja: {previous_mode} -> {mode}"
+            )
+            settings.cash_control_mode = mode
     session.add(settings)
 
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_SETTINGS",
-               details=f"Actualizar configuración de empresa: {settings.company_name}")
+               details=f"Actualizar configuración de empresa: {settings.company_name}{cash_mode_change}")
     session.commit()
     return {"status": "success", "message": "Configuración de la empresa guardada"}
 

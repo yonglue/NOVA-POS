@@ -357,6 +357,22 @@ def ensure_daily_shift(session: Session, actor_name: str) -> CashRegisterSession
     return require_open_shift(session, actor_name)
 
 
+def simple_mode_shift_for_sale(session: Session, actor_name: str) -> Optional[CashRegisterSession]:
+    """极简模式下的销售/收款钱箱：只认当日本人且仍为 OPEN 的班次。
+
+    找不到返回 None（单据 shift_id 落空）；跨日遗留 OPEN 班次也不报错、
+    不挂旧班次，避免极简模式被昨天没关的钱箱卡死。
+    """
+    from app.services.receivables import business_today
+
+    shift = get_open_shift(session, actor_name)
+    if shift is None or shift.status != "OPEN":
+        return None
+    if (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+        return None
+    return shift
+
+
 def require_open_shift(session: Session, actor_name: str) -> CashRegisterSession:
     """取本人当前终端上已开启的钱箱；没有就 409，绝不自动建班次。
 

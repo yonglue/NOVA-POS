@@ -692,7 +692,13 @@ def block_message(status: str) -> str:
 
 
 def assert_device_ready() -> None:
-    """给非 /api/pos 路由（客户收款等）复用的写操作闸门。"""
+    """给非 /api/pos 路由（客户收款等）复用的写操作闸门。
+
+    极简模式（cash_control_mode=simple）下不强制设备绑定：中间件已按请求
+    写入模式，模式读取失败时默认 strict 保持拦截。
+    """
+    if terminal_ctx.is_simple_cash_mode():
+        return
     status = terminal_ctx.current_device_status()
     if not status:
         return

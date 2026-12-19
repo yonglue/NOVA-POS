@@ -92,6 +92,35 @@
           </div>
         </div>
 
+        <div class="border-t border-line pt-5 space-y-3" data-testid="cash-control-mode-card">
+          <div>
+            <h4 class="text-sm font-black text-primary">{{ $tv("Modo de control de caja") }}</h4>
+            <p class="mt-1 text-xs leading-relaxed text-secondary">{{ $tv("Si usted o su familia atiende la tienda, elija Simple. Si hay cajeros que rinden turnos, elija Control interno.") }}</p>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label
+              class="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors"
+              :class="settings.cash_control_mode === 'simple' ? 'border-accent bg-accent/5' : 'border-line bg-surface-raised'"
+            >
+              <input v-model="settings.cash_control_mode" type="radio" value="simple" data-testid="cash-mode-simple" class="mt-1" />
+              <span class="min-w-0">
+                <span class="block text-sm font-black text-primary">{{ $tv("Modo simple") }}</span>
+                <span class="mt-0.5 block text-xs leading-relaxed text-muted">{{ $tv("No exige abrir caja ni vincular el equipo. Ideal para tienda familiar.") }}</span>
+              </span>
+            </label>
+            <label
+              class="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors"
+              :class="settings.cash_control_mode !== 'simple' ? 'border-accent bg-accent/5' : 'border-line bg-surface-raised'"
+            >
+              <input v-model="settings.cash_control_mode" type="radio" value="strict" data-testid="cash-mode-strict" class="mt-1" />
+              <span class="min-w-0">
+                <span class="block text-sm font-black text-primary">{{ $tv("Control interno") }}</span>
+                <span class="mt-0.5 block text-xs leading-relaxed text-muted">{{ $tv("Exige abrir/cerrar caja y equipo vinculado. Para cajeros con entrega de turno.") }}</span>
+              </span>
+            </label>
+          </div>
+        </div>
+
         <div class="flex justify-end pt-4 border-t border-line">
           <AppButton variant="primary" size="md" data-testid="system-save-company" :icon="Save" write-action @click="saveSettings">
             {{ tExt.btnSaveSettings }}
@@ -1371,6 +1400,7 @@ import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
 import { usePermissions } from "../composables/usePermissions";
 import { useFiscalMode } from "../composables/useFiscalMode";
+import { useCashControlMode } from "../composables/useCashControlMode";
 import { usePrintAgent } from "../composables/usePrintAgent";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import UsersView from "./UsersView.vue";
@@ -1394,6 +1424,7 @@ const { showToast } = useNotifications();
 const { bcvRate, bcvRateMeta, updateBcvRate, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 const { setFiscalMode } = useFiscalMode();
+const { isSimpleMode, loadCashControlMode, setCashControlMode } = useCashControlMode();
 const {
   isConnected: printAgentConnected,
   printerReady,
@@ -1432,7 +1463,8 @@ const tabs = computed(() =>
     {
       key: "dispositivos",
       label: localize("Dispositivos"),
-      visible: canSettings,
+      // 极简模式不强制设备绑定：隐藏设备管理页签。
+      visible: canSettings && !isSimpleMode.value,
     },
     {
       key: "fiscal_terminal",
@@ -1499,6 +1531,7 @@ const settings = ref({
   purchase_price_alert_pct: 30,
   purchase_price_admin_pct: 50,
   fiscal_mode_enabled: true,
+  cash_control_mode: "strict",
 });
 const logoInput = ref(null);
 const isUploadingLogo = ref(false);
@@ -2363,6 +2396,7 @@ const saveSettings = async () => {
     const res = await settingsApi.save(settings.value);
     if (res.ok) {
       setFiscalMode(settings.value.fiscal_mode_enabled);
+      setCashControlMode(settings.value.cash_control_mode);
       showToast(tExt.value.toastSettingsSaved, "success");
     } else showToast(tExt.value.toastSettingsFail, "error");
   } catch (e) { showToast(tExt.value.toastNetworkError, "error"); }
@@ -2464,6 +2498,7 @@ const runCleanup = async () => {
 };
 
 onMounted(() => {
+  loadCashControlMode();
   const requested = props.initialTab;
   const initial = requested && tabs.value.some((tab) => tab.key === requested)
     ? requested

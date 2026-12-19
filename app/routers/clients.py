@@ -50,6 +50,7 @@ import app.services.client_repayment as client_repay_service
 import app.services.shifts as shifts
 from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
 import app.services.fx as fx
+from app.services.config_service import is_simple_cash_mode
 from app.services.receivables import business_today
 
 router = APIRouter(tags=["客户"])
@@ -839,15 +840,19 @@ def client_repayment(
         # cannot both apply the same payment.
         # 收款必须落到已开启的钱箱：没开班就 409，让收银员先点钞开班，
         # 不再自动建班次（否则上一班实盘被当成本班期初，事后无从追溯）。
-        shift = shifts.require_open_shift(session, actor.username)
-        if shift is not None and (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "Hay una caja abierta de un día anterior. "
-                    "Realice el cierre de esa caja antes de registrar el pago."
-                ),
-            )
+        # 极简模式（simple）：没有当日本人的 OPEN 班次时允许 shift=None 正常收款。
+        if is_simple_cash_mode(session):
+            shift = shifts.simple_mode_shift_for_sale(session, actor.username)
+        else:
+            shift = shifts.require_open_shift(session, actor.username)
+            if shift is not None and (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Hay una caja abierta de un día anterior. "
+                        "Realice el cierre de esa caja antes de registrar el pago."
+                    ),
+                )
         payment_record, log_details = client_repay_service.build_payment_record_and_log(
             payload, client, amount_usd_eq, bcv_rate,
             shift_id=shift.id if shift else None,
