@@ -207,12 +207,13 @@ def _upsert_daily_bcv(
     source: str,
     operator: str,
     overwrite: bool = True,
+    day: str | None = None,
 ) -> None:
     """在设置请求的同一事务里写当日锁定行；设置与汇率同生共死。
 
     overwrite=False 时只在当天还没有值的时候落库（切回自动不覆盖已锁定值）。
     """
-    day = fx.now_ve().strftime("%Y-%m-%d")
+    day = day or fx.now_ve().strftime("%Y-%m-%d")
     row = session.exec(
         select(DailyExchangeRate).where(
             DailyExchangeRate.kind == BCV_KIND,
@@ -247,6 +248,7 @@ def _rate_payload(snapshot: fx.RateSnapshot) -> dict:
         "lock_date": snapshot.lock_date,
         "reference_rate": float(snapshot.reference_rate) if snapshot.reference_rate else None,
         "reference_at": snapshot.reference_at.isoformat() if snapshot.reference_at else None,
+        "reference_effective_date": snapshot.reference_effective_date,
     }
 
 
@@ -336,8 +338,15 @@ def use_auto_bcv_rate(
     # 切回自动是显式动作：用最新官方值覆盖今天的锁定行；抓不到就保留原行。
     official = fetch_official_rate()
     if official is not None and float(official) > 0:
-        # 只在今天还没锁定时落库；已有锁定值不因切换模式而漂移。
-        _upsert_daily_bcv(session, official, "official", actor.username, overwrite=False)
+        # 按 BCV 生效日落库：工作日 16:00 后 / 周末属于下一工作日，不能写进今天。
+        _upsert_daily_bcv(
+            session,
+            official,
+            "official",
+            actor.username,
+            overwrite=False,
+            day=fx.official_effective_day(),
+        )
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
                details="Modo de tasa cambiado a automático (BCV oficial)")
     session.commit()

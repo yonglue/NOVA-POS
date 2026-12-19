@@ -99,7 +99,7 @@
                     :title="labels.referenceRateHint"
                     class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-tight tabular-nums text-white/65 backdrop-blur"
                   >
-                    {{ labels.tomorrow }} <span class="font-bold text-white">{{ formatNumber(referenceRate) }}</span>
+                    {{ referenceRateLabel }} <span class="font-bold text-white">{{ formatNumber(referenceRate) }}</span>
                   </div>
                 </div>
               </div>
@@ -241,6 +241,26 @@ let reportRequestId = 0;
 
 const billingRate = computed(() => Number(rates.value.billing) || 0);
 const referenceRate = computed(() => Number(rates.value.reference) || 0);
+const rateLocale = computed(() => {
+  const map = { es: "es-VE", zh: "zh-CN", en: "en-US" };
+  return map[currentLang.value] || "es-VE";
+});
+const referenceRateLabel = computed(() => {
+  void currentLang.value;
+  const iso = rates.value.referenceDate;
+  if (!iso) return labels.tomorrow;
+  if (iso === veAddDays(veDateKey(), 1)) return labels.tomorrow;
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return labels.tomorrow;
+  try {
+    const text = new Date(year, month - 1, day).toLocaleDateString(rateLocale.value, {
+      weekday: "long",
+    });
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  } catch {
+    return labels.tomorrow;
+  }
+});
 // 只有当日汇率已锁定且未过期才显示；手动覆盖按保存时间判断当天。
 const showBillingRate = computed(
   () =>
@@ -394,7 +414,9 @@ const loadRates = async () => {
       billing: Number(data.rate) || 0,
       reference: Number(data.reference_rate) || 0,
       lockDate: data.lock_date || "",
-      referenceDate: data.reference_at ? String(data.reference_at).slice(0, 10) : "",
+      referenceDate:
+        data.reference_effective_date ||
+        (data.reference_at ? String(data.reference_at).slice(0, 10) : ""),
       stale: data.stale !== false,
       locked: data.locked === true,
       source: data.source || "",

@@ -1,5 +1,6 @@
 """每日 BCV 锁定汇率、未付单据接口与混合支付币种口径。"""
 
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -10,8 +11,10 @@ from app.services import fx
 
 
 @pytest.fixture(autouse=True)
-def _reset_fx_cache():
+def _reset_fx_cache(monkeypatch):
     fx.invalidate_rate_cache()
+    # 固定到工作日 10:00，避免测试结果随当前是星期几/是否已过 16:00 变化。
+    monkeypatch.setattr(fx, "now_ve", lambda: datetime(2026, 12, 15, 10, 0))
     yield
     fx.invalidate_rate_cache()
 
@@ -53,7 +56,9 @@ def test_bcv_reference_rate_is_display_only_until_next_day(
     assert first["locked"] is True
     assert first["reference_rate"] is None
 
-    # 同一天官网更新到 120：只刷新参考值，当日开单与锁定行保持 100。
+    # 工作日 16:00 后官网更新到 120：只作下一工作日参考值，当日开单与锁定行保持 100。
+    monkeypatch.setattr(fx, "now_ve", lambda: datetime(2026, 12, 15, 16, 5))
+    fx.invalidate_rate_cache()
     monkeypatch.setattr(fx, "fetch_official_rate", lambda: 120.0)
     refreshed = concurrent_client.get(
         "/api/settings/bcv-rate?force_refresh=true"
@@ -61,6 +66,7 @@ def test_bcv_reference_rate_is_display_only_until_next_day(
     assert refreshed["rate"] == 100.0
     assert refreshed["locked"] is True
     assert refreshed["reference_rate"] == 120.0
+    assert refreshed["reference_effective_date"] == "2026-12-16"
 
     amount, snapshot = fx.to_usd(1200, "BS")
     assert amount == Decimal("12.00")
@@ -68,15 +74,107 @@ def test_bcv_reference_rate_is_display_only_until_next_day(
 
     with Session(concurrent_engine) as session:
         rows = session.exec(select(DailyExchangeRate)).all()
-        assert len(rows) == 1
-        assert rows[0].rate == 100.0
+        assert len(rows) == 2
+        by_day = {row.rate_date: row.rate for row in rows}
+        assert by_day == {"2026-12-15": 100.0, "2026-12-16": 120.0}
 
-    # 次日：旧日缓存失效，第一次取价锁定新一天的 120，参考值转为正式汇率。
-    monkeypatch.setattr(fx, "_today_key", lambda: "2099-01-02")
+    # 次日：旧日缓存失效，第一次取价使用已提前锁定的 120，不再是参考值。
+    monkeypatch.setattr(fx, "now_ve", lambda: datetime(2026, 12, 16, 9, 0))
+    fx.invalidate_rate_cache()
     next_day = concurrent_client.get("/api/settings/bcv-rate").json()
     assert next_day["rate"] == 120.0
     assert next_day["locked"] is True
-    assert next_day["lock_date"] == "2099-01-02"
+    assert next_day["lock_date"] == "2026-12-16"
+    assert next_day["reference_rate"] is None
+
+
+@pytest.mark.no_drawer
+def test_force_refresh_before_1600_does_not_expose_next_rate(
+    concurrent_client, concurrent_engine, monkeypatch
+):
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 100.0)
+    concurrent_client.get("/api/settings/bcv-rate")
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 130.0)
+    body = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true").json()
+    assert body["rate"] == 100.0
+    assert body["reference_rate"] is None
+    with Session(concurrent_engine) as session:
+        rows = session.exec(select(DailyExchangeRate)).all()
+        assert len(rows) == 1
+        assert rows[0].rate == 100.0
+
+
+@pytest.mark.no_drawer
+def test_friday_1600_update_waits_for_monday_and_weekend_keeps_friday_rate(
+    concurrent_client, concurrent_engine, monkeypatch
+):
+    def at(dt):
+        monkeypatch.setattr(fx, "now_ve", lambda: dt)
+        fx.invalidate_rate_cache()
+
+    # 周四上午锁定周四生效值 100；周四 16:05 发布 110，写入周五生效行。
+    at(datetime(2026, 12, 17, 10, 0))
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 100.0)
+    thu = concurrent_client.get("/api/settings/bcv-rate").json()
+    assert thu["rate"] == 100.0
+    assert thu["lock_date"] == "2026-12-17"
+
+    at(datetime(2026, 12, 17, 16, 5))
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 110.0)
+    thu_evening = concurrent_client.get(
+        "/api/settings/bcv-rate?force_refresh=true"
+    ).json()
+    assert thu_evening["rate"] == 100.0
+    assert thu_evening["reference_rate"] == 110.0
+    assert thu_evening["reference_effective_date"] == "2026-12-18"
+
+    # 周五全天生效 110（周四发布值）。
+    at(datetime(2026, 12, 18, 9, 0))
+    fri = concurrent_client.get("/api/settings/bcv-rate").json()
+    assert fri["rate"] == 110.0
+    assert fri["lock_date"] == "2026-12-18"
+    assert fri["reference_rate"] is None
+
+    # 周五 16:05 官网更新 220：不能写进周五，必须写成下周一 2026-12-21 生效行。
+    at(datetime(2026, 12, 18, 16, 5))
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 220.0)
+    fri_evening = concurrent_client.get(
+        "/api/settings/bcv-rate?force_refresh=true"
+    ).json()
+    assert fri_evening["rate"] == 110.0
+    assert fri_evening["reference_rate"] == 220.0
+    assert fri_evening["reference_effective_date"] == "2026-12-21"
+
+    with Session(concurrent_engine) as session:
+        rows = session.exec(select(DailyExchangeRate)).all()
+        by_day = {row.rate_date: row.rate for row in rows}
+        assert by_day == {
+            "2026-12-17": 100.0,
+            "2026-12-18": 110.0,
+            "2026-12-21": 220.0,
+        }
+
+    # 周六、周日官网仍显示周五 16:00 的 220，但当天必须继续用周五生效值 110。
+    for weekend_day in ("2026-12-19", "2026-12-20"):
+        at(datetime.fromisoformat(weekend_day + "T10:00:00"))
+        weekend = concurrent_client.get(
+            "/api/settings/bcv-rate?force_refresh=true"
+        ).json()
+        assert weekend["rate"] == 110.0
+        assert weekend["locked"] is True
+        assert weekend["lock_date"] == weekend_day
+        assert weekend["reference_rate"] == 220.0
+        assert weekend["reference_effective_date"] == "2026-12-21"
+
+    # 周一直接启用周五 16:00 发布并预先锁定的 220，且不因提前写入而标记过期。
+    at(datetime(2026, 12, 21, 9, 0))
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 220.0)
+    mon = concurrent_client.get("/api/settings/bcv-rate").json()
+    assert mon["rate"] == 220.0
+    assert mon["locked"] is True
+    assert mon["stale"] is False
+    assert mon["lock_date"] == "2026-12-21"
+    assert mon["reference_rate"] is None
 
 
 @pytest.mark.no_drawer
