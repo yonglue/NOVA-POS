@@ -39,9 +39,10 @@
         @input="handleSearchInput"
         @clear="fetchClients(true)"
       />
+      <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </header>
 
-    <div v-if="isLoading" class="mt-4 space-y-3 px-4">
+    <div v-if="isLoading && clients.length === 0" class="mt-4 space-y-3 px-4">
       <div v-for="i in 4" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-3 shadow-sm">
         <div class="mb-3 flex items-center justify-between">
           <div class="h-5 w-1/2 rounded bg-surface-muted"></div>
@@ -54,14 +55,19 @@
       </div>
     </div>
 
-    <div v-else-if="listError" class="mx-4 mt-4 rounded-xl border border-line bg-surface px-4 py-10 text-center">
+    <div v-else-if="listError && clients.length === 0" class="mx-4 mt-4 rounded-xl border border-line bg-surface px-4 py-10 text-center">
       <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
       <MobileButton variant="secondary" size="sm" class="mt-3" @click="fetchClients(true)">
         {{ $tv("Reintentar") }}
       </MobileButton>
     </div>
 
-    <div v-else class="mt-4 space-y-3 px-4">
+    <div
+      v-else
+      class="mt-4 space-y-3 px-4 transition-opacity duration-150"
+      :class="isRefreshing ? 'opacity-60' : 'opacity-100'"
+      :aria-busy="isRefreshing"
+    >
       <MobileEmpty v-if="clients.length === 0" :text="hasActiveClientFilters ? $tv('No hay clientes en este filtro.') : labels.noClients" />
 
       <template v-else>
@@ -421,6 +427,7 @@ import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileChip from "./ui/MobileChip.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
+import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
@@ -484,6 +491,8 @@ const pageSize = 20;
 const hasMore = ref(true);
 const isLoading = ref(true);
 const isLoadingMore = ref(false);
+const isRefreshing = ref(false);
+const hasLoadedClients = ref(false);
 const listError = ref(false);
 let listRequestId = 0;
 const totalDebt = ref(0);
@@ -560,15 +569,24 @@ const netOrderTotal = (order) =>
 const fetchClients = async (reset = false, silent = false) => {
   let requestId = listRequestId;
   if (reset) {
+    const initialLoad = !hasLoadedClients.value;
     requestId = ++listRequestId;
     page.value = 1;
     hasMore.value = true;
     listError.value = false;
     isLoadingMore.value = false;
-    clients.value = [];
-    if (!silent) isLoading.value = true;
+    // 保留旧列表直到新数据返回；只有首屏才清空并显示骨架屏。
+    if (!silent) {
+      if (initialLoad) {
+        clients.value = [];
+        isLoading.value = true;
+        isRefreshing.value = false;
+      } else {
+        isRefreshing.value = true;
+      }
+    }
   } else {
-    if (!hasMore.value || isLoadingMore.value || isLoading.value) return;
+    if (!hasMore.value || isLoadingMore.value || isLoading.value || isRefreshing.value) return;
     isLoadingMore.value = true;
   }
 
@@ -580,6 +598,7 @@ const fetchClients = async (reset = false, silent = false) => {
     if (requestId !== listRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
     clients.value = reset ? items : [...clients.value, ...items];
+    hasLoadedClients.value = true;
     totalDebt.value = Number(data.total_debt || 0);
     totalClients.value = Number(data.client_count || 0);
     debtClients.value = Number(data.debt_client_count || 0);
@@ -594,7 +613,7 @@ const fetchClients = async (reset = false, silent = false) => {
   } catch (error) {
     if (requestId !== listRequestId) return;
     console.error(error);
-    if (reset) {
+    if (reset && !hasLoadedClients.value) {
       listError.value = true;
     } else {
       showToast(localize("No se pudieron cargar los datos."), "error");
@@ -602,6 +621,7 @@ const fetchClients = async (reset = false, silent = false) => {
   } finally {
     if (requestId === listRequestId) {
       isLoading.value = false;
+      isRefreshing.value = false;
       isLoadingMore.value = false;
     }
   }
@@ -781,7 +801,7 @@ onMounted(async () => {
   fetchClients(true);
   fetchPaymentAccess();
   observer = new IntersectionObserver((entries) => {
-    if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value) {
+    if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value && !isRefreshing.value) {
       fetchClients(false);
     }
   }, { rootMargin: "200px" });

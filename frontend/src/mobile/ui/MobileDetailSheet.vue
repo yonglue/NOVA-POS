@@ -7,7 +7,7 @@
       aria-modal="true"
       :aria-label="title"
       tabindex="-1"
-      class="fixed inset-0 z-[100] flex touch-pan-y flex-col bg-surface-raised outline-none"
+      class="mobile-detail-sheet fixed inset-0 z-[100] flex touch-pan-y flex-col bg-surface-raised outline-none"
       :style="{
         transform: `translateX(${swipeX}px)`,
         transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)',

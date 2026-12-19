@@ -69,12 +69,17 @@
           @input="handleSearchInput"
           @clear="fetchParts(true)"
         />
+        <MobileLoadingIndicator :active="partIsRefreshing" :label="$tv('Cargando')" />
       </div>
 
       <!-- ========== 1. 商品列表 Tab ========== -->
-      <div class="px-4 mt-4 space-y-3">
-        <!-- 骨架屏 (Skeleton) -->
-        <div v-if="partIsLoading" class="space-y-3">
+      <div
+        class="px-4 mt-4 space-y-3 transition-opacity duration-150"
+        :class="partIsRefreshing ? 'opacity-60' : 'opacity-100'"
+        :aria-busy="partIsRefreshing"
+      >
+        <!-- 仅首次加载显示骨架屏；筛选/搜索/刷新保留旧列表，避免整屏闪烁 -->
+        <div v-if="partIsLoading && parts.length === 0" class="space-y-3">
           <div v-for="i in 5" :key="i" class="bg-surface rounded-xl p-3 border border-line shadow-sm animate-pulse">
             <div class="flex justify-between items-start mb-2">
               <div class="flex-1 min-w-0 pr-3">
@@ -92,7 +97,7 @@
           </div>
         </div>
 
-        <div v-else-if="partError" class="rounded-xl border border-line bg-surface px-4 py-10 text-center">
+        <div v-else-if="partError && parts.length === 0" class="rounded-xl border border-line bg-surface px-4 py-10 text-center">
           <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
           <MobileButton variant="secondary" size="sm" class="mt-3" @click="fetchParts(true)">
             {{ $tv("Reintentar") }}
@@ -263,6 +268,7 @@ import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
+import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
@@ -298,6 +304,8 @@ const partPage = ref(1);
 const partHasMore = ref(true);
 const partIsLoading = ref(true);
 const partIsLoadingMore = ref(false);
+const partIsRefreshing = ref(false);
+const hasLoadedParts = ref(false);
 const partError = ref(false);
 let partsRequestId = 0;
 const partStats = ref({ total_skus: 0, total_value: 0, in_stock_count: 0, low_stock_count: 0, out_of_stock_count: 0 });
@@ -359,15 +367,24 @@ const hasSpecialPrices = (part) =>
 const fetchParts = async (reset = false, silent = false) => {
   let requestId = partsRequestId;
   if (reset) {
+    const initialLoad = !hasLoadedParts.value;
     requestId = ++partsRequestId;
     partPage.value = 1;
     partHasMore.value = true;
     partError.value = false;
     partIsLoadingMore.value = false;
-    parts.value = [];
-    if (!silent) partIsLoading.value = true;
+    // 保留旧列表直到新数据返回；只有首屏才清空并显示骨架屏。
+    if (!silent) {
+      if (initialLoad) {
+        parts.value = [];
+        partIsLoading.value = true;
+        partIsRefreshing.value = false;
+      } else {
+        partIsRefreshing.value = true;
+      }
+    }
   } else {
-    if (!partHasMore.value || partIsLoadingMore.value || partIsLoading.value) return;
+    if (!partHasMore.value || partIsLoadingMore.value || partIsLoading.value || partIsRefreshing.value) return;
     partIsLoadingMore.value = true;
   }
   try {
@@ -383,6 +400,7 @@ const fetchParts = async (reset = false, silent = false) => {
     if (requestId !== partsRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
     parts.value = reset ? items : [...parts.value, ...items];
+    hasLoadedParts.value = true;
     partStats.value = data.stats || partStats.value;
     if (parts.value.length >= Number(data.total || 0)) {
       partHasMore.value = false;
@@ -394,7 +412,7 @@ const fetchParts = async (reset = false, silent = false) => {
   } catch (error) {
     if (requestId !== partsRequestId) return;
     console.error(error);
-    if (reset) {
+    if (reset && !hasLoadedParts.value) {
       partError.value = true;
     } else {
       showToast(localize("No se pudieron cargar los datos."), "error");
@@ -402,6 +420,7 @@ const fetchParts = async (reset = false, silent = false) => {
   } finally {
     if (requestId === partsRequestId) {
       partIsLoading.value = false;
+      partIsRefreshing.value = false;
       partIsLoadingMore.value = false;
     }
   }
@@ -486,7 +505,7 @@ let partsObserver = null;
 onMounted(() => {
   fetchParts(true);
   partsObserver = new IntersectionObserver((entries) => {
-    if (entries[0].isIntersecting && partHasMore.value && !partIsLoading.value && !partIsLoadingMore.value) {
+    if (entries[0].isIntersecting && partHasMore.value && !partIsLoading.value && !partIsLoadingMore.value && !partIsRefreshing.value) {
       fetchParts(false);
     }
   }, { rootMargin: "200px" });

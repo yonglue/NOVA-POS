@@ -983,3 +983,55 @@ html:not(.dark) .pos-soft {
   padding-block: 7px;
   vertical-align: middle;
 }
+
+/* ==========================================================================
+   移动端交互顺滑基线
+   - 去掉移动浏览器点击时的蓝色/灰色高亮闪屏
+   - 细进度条用于筛选/搜索刷新，不占布局高度
+   ========================================================================== */
+@media (hover: none) and (pointer: coarse) {
+  button,
+  a,
+  [role="button"],
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+}
+
+@keyframes mobile-loading-slide {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(420%); }
+}
+.mobile-loading-bar {
+  animation: mobile-loading-slide 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.mobile-loading-fade-enter-active,
+.mobile-loading-fade-leave-active {
+  transition: opacity 0.16s ease;
+}
+.mobile-loading-fade-enter-from,
+.mobile-loading-fade-leave-to {
+  opacity: 0;
+}
+
+@keyframes mobile-detail-sheet-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.mobile-detail-sheet {
+  animation: mobile-detail-sheet-in 0.18s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-loading-bar,
+  .mobile-detail-sheet {
+    animation: none;
+  }
+  .mobile-loading-fade-enter-active,
+  .mobile-loading-fade-leave-active {
+    transition: none;
+  }
+}

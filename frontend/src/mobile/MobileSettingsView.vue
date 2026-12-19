@@ -153,7 +153,7 @@
       @close="showCashLedger = false"
     >
       <p class="text-[10px] leading-snug text-muted">{{ labels.cashHint }}</p>
-      <div v-if="cashLoading" class="py-10 text-center text-xs text-muted">...</div>
+      <div v-if="cashLoading && cashLedger.entries.length === 0" class="py-10 text-center text-xs text-muted">...</div>
       <MobileEmpty v-else-if="cashLedger.entries.length === 0" :text="labels.noCash" />
       <div
         v-for="entry in cashLedger.entries"

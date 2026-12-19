@@ -53,11 +53,11 @@
 
         <!-- 回款记录 -->
         <template v-if="feedTab === 'payments'">
-          <div v-if="paymentsLoading" class="space-y-3 p-3">
+          <div v-if="paymentsLoading && recentPayments.length === 0" class="space-y-3 p-3">
             <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
             <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
           </div>
-          <div v-else-if="paymentsError" class="px-3 py-6 text-center">
+          <div v-else-if="paymentsError && recentPayments.length === 0" class="px-3 py-6 text-center">
             <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
             <MobileButton variant="ghost" size="sm" class="mt-1" @click="loadRecentPayments()">
               {{ $tv("Reintentar") }}
@@ -82,11 +82,11 @@
 
         <!-- 最近订单 -->
         <template v-else-if="feedTab === 'orders'">
-          <div v-if="ordersLoading" class="space-y-3 p-3">
+          <div v-if="ordersLoading && recentOrders.length === 0" class="space-y-3 p-3">
             <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
             <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
           </div>
-          <div v-else-if="ordersError" class="px-3 py-6 text-center">
+          <div v-else-if="ordersError && recentOrders.length === 0" class="px-3 py-6 text-center">
             <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
             <MobileButton variant="ghost" size="sm" class="mt-1" @click="loadRecentOrders()">
               {{ $tv("Reintentar") }}
@@ -113,7 +113,7 @@
 
         <!-- 热销商品 -->
         <template v-else>
-          <div v-if="topProductsLoading" class="space-y-3 p-3">
+          <div v-if="topProductsLoading && reportTopProducts.length === 0" class="space-y-3 p-3">
             <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
             <div class="h-8 animate-pulse rounded bg-surface-muted"></div>
           </div>

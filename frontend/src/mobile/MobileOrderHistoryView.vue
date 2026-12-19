@@ -61,10 +61,11 @@
         :end-date="historyEnd"
         @change="onPeriodChange"
       />
+      <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </div>
 
-    <!-- 骨架屏 (Skeleton) -->
-      <div v-if="isLoading" class="px-4 mt-4 space-y-3">
+    <!-- 仅首次加载显示骨架屏；筛选/周期/搜索变更保留旧列表 -->
+      <div v-if="isLoading && orders.length === 0" class="px-4 mt-4 space-y-3">
         <div v-for="i in 5" :key="i" class="bg-surface rounded-xl p-4 border border-line shadow-sm animate-pulse">
           <div class="flex justify-between items-start mb-2">
             <div class="flex-1 min-w-0 pr-3">
@@ -80,7 +81,7 @@
         </div>
       </div>
 
-      <div v-else-if="loadError" class="mx-4 mt-4 rounded-xl border border-line bg-surface px-4 py-10 text-center">
+      <div v-else-if="loadError && orders.length === 0" class="mx-4 mt-4 rounded-xl border border-line bg-surface px-4 py-10 text-center">
         <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
         <MobileButton variant="secondary" size="sm" class="mt-3" @click="fetchOrders(true)">
           {{ $tv("Reintentar") }}
@@ -88,7 +89,12 @@
       </div>
 
       <!-- 订单列表 -->
-      <div v-else class="px-4 mt-4 space-y-3">
+      <div
+        v-else
+        class="px-4 mt-4 space-y-3 transition-opacity duration-150"
+        :class="isRefreshing ? 'opacity-60' : 'opacity-100'"
+        :aria-busy="isRefreshing"
+      >
         <MobileEmpty v-if="orders.length === 0" :text="hasActiveFilters ? $tv('No hay pedidos en este filtro.') : labels.empty" />
 
         <template v-else>
@@ -278,6 +284,7 @@ import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
+import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const { showToast } = useNotifications();
@@ -302,6 +309,8 @@ const orderPage = ref(1);
 const orderHasMore = ref(true);
 const isLoading = ref(true);
 const isLoadingMore = ref(false);
+const isRefreshing = ref(false);
+const hasLoadedOrders = ref(false);
 const loadError = ref(false);
 let ordersRequestId = 0;
 const todayStats = ref({ sales: 0, count: 0, pending: 0, receivable: 0 });
@@ -431,15 +440,24 @@ const onPeriodChange = ({ preset, start, end }) => {
 const fetchOrders = async (reset = false, silent = false) => {
   let requestId = ordersRequestId;
   if (reset) {
+    const initialLoad = !hasLoadedOrders.value;
     requestId = ++ordersRequestId;
     orderPage.value = 1;
     orderHasMore.value = true;
     loadError.value = false;
     isLoadingMore.value = false;
-    orders.value = [];
-    if (!silent) isLoading.value = true;
+    // 保留旧列表直到新数据返回；只有首屏才清空并显示骨架屏。
+    if (!silent) {
+      if (initialLoad) {
+        orders.value = [];
+        isLoading.value = true;
+        isRefreshing.value = false;
+      } else {
+        isRefreshing.value = true;
+      }
+    }
   } else {
-    if (!orderHasMore.value || isLoadingMore.value || isLoading.value) return;
+    if (!orderHasMore.value || isLoadingMore.value || isLoading.value || isRefreshing.value) return;
     isLoadingMore.value = true;
   }
   try {
@@ -455,6 +473,7 @@ const fetchOrders = async (reset = false, silent = false) => {
     if (requestId !== ordersRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
     orders.value = reset ? items : [...orders.value, ...items];
+    hasLoadedOrders.value = true;
     todayStats.value = data.today_stats || todayStats.value;
     statusCounts.value = data.status_counts || statusCounts.value;
     if (orders.value.length >= Number(data.total || 0)) {
@@ -467,7 +486,7 @@ const fetchOrders = async (reset = false, silent = false) => {
   } catch (error) {
     if (requestId !== ordersRequestId) return;
     console.error(error);
-    if (reset) {
+    if (reset && !hasLoadedOrders.value) {
       loadError.value = true;
     } else {
       showToast(localize("No se pudieron cargar los datos."), "error");
@@ -475,6 +494,7 @@ const fetchOrders = async (reset = false, silent = false) => {
   } finally {
     if (requestId === ordersRequestId) {
       isLoading.value = false;
+      isRefreshing.value = false;
       isLoadingMore.value = false;
     }
   }
@@ -609,7 +629,7 @@ onMounted(() => {
     .catch(() => {});
 
   ordersObserver = new IntersectionObserver((entries) => {
-    if (entries[0].isIntersecting && orderHasMore.value && !isLoading.value && !isLoadingMore.value) {
+    if (entries[0].isIntersecting && orderHasMore.value && !isLoading.value && !isLoadingMore.value && !isRefreshing.value) {
       fetchOrders(false);
     }
   }, { rootMargin: "200px" });

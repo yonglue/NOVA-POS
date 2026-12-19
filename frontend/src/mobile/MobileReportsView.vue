@@ -1,5 +1,6 @@
 <template>
-  <div class="pb-2">
+  <div class="relative pb-2">
+    <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" class="top-0" />
     <Transition name="cost-toast">
       <div
         v-if="showCostToast && costIncomplete"
@@ -33,7 +34,7 @@
       />
     </section>
 
-    <div v-if="isLoading" class="space-y-3 px-4 py-4">
+    <div v-if="isLoading || !ratesSettled" class="space-y-3 px-4 py-4">
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
       <div class="grid grid-cols-2 gap-3">
@@ -50,6 +51,11 @@
     </div>
 
     <template v-else>
+      <div
+        class="transition-opacity duration-150"
+        :class="isRefreshing ? 'opacity-60' : 'opacity-100'"
+        :aria-busy="isRefreshing"
+      >
       <section class="px-4 pt-4">
         <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-3.5 py-3 shadow-lg">
           <div class="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-accent/20 blur-3xl"></div>
@@ -152,8 +158,7 @@
           @click="openInventory"
         />
       </section>
-
-
+      </div>
     </template>
   </div>
 </template>
@@ -167,6 +172,7 @@ import { formatMarkupPct } from "../utils/margin";
 import { localize, localizeReactive, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import MobileButton from "./ui/MobileButton.vue";
+import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileStatCard from "./ui/MobileStatCard.vue";
@@ -221,6 +227,9 @@ const canViewFinancial = computed(() => hasPermission("financial:view"));
 const canViewInventory = computed(() => hasPermission("parts:view"));
 
 const isLoading = ref(true);
+const isRefreshing = ref(false);
+const hasLoadedReport = ref(false);
+const ratesSettled = ref(false);
 const loadError = ref("");
 const summary = ref({});
 const topProducts = ref([]);
@@ -356,12 +365,21 @@ const loadFallback = async () => {
 
 const loadReport = async () => {
   const requestId = ++reportRequestId;
-  isLoading.value = true;
+  const initialLoad = !hasLoadedReport.value;
+  // 首次进入才显示整块骨架屏；切换周期/日期或后台刷新时保留旧数据，
+  // 只做轻微变淡 + 顶部细进度条，避免内容先消失再出现造成闪屏。
+  if (initialLoad) {
+    isLoading.value = true;
+    emit("top-products", { items: topProducts.value, loading: true });
+  } else {
+    isRefreshing.value = true;
+    emit("top-products", { items: topProducts.value, loading: false });
+  }
   loadError.value = "";
-  emit("top-products", { items: topProducts.value, loading: true });
   try {
     if (!canViewFinancial.value) {
       await loadFallback();
+      hasLoadedReport.value = true;
       return;
     }
     const params = new URLSearchParams({
@@ -379,16 +397,22 @@ const loadReport = async () => {
     if (requestId !== reportRequestId) return;
     summary.value = data.summary || {};
     topProducts.value = Array.isArray(data.top_products) ? data.top_products : [];
+    hasLoadedReport.value = true;
     emit("top-products", { items: topProducts.value, loading: false });
     maybeShowCostToast();
   } catch (error) {
     if (requestId !== reportRequestId) return;
-    loadError.value = localize("No se pudo cargar el resumen.");
-    summary.value = {};
-    topProducts.value = [];
-    emit("top-products", { items: [], loading: false });
+    if (!hasLoadedReport.value) {
+      loadError.value = localize("No se pudo cargar el resumen.");
+      summary.value = {};
+      topProducts.value = [];
+      emit("top-products", { items: [], loading: false });
+    }
   } finally {
-    if (requestId === reportRequestId) isLoading.value = false;
+    if (requestId === reportRequestId) {
+      isLoading.value = false;
+      isRefreshing.value = false;
+    }
   }
 };
 
@@ -410,7 +434,10 @@ const onPeriodChange = ({ preset, start, end }) => {
 };
 
 const loadRates = async () => {
-  if (!canViewFinancial.value) return;
+  if (!canViewFinancial.value) {
+    ratesSettled.value = true;
+    return;
+  }
   try {
     const res = await apiFetch("/api/settings/bcv-rate?force_refresh=true", { silent: true });
     if (!res.ok) return;
@@ -429,6 +456,8 @@ const loadRates = async () => {
     };
   } catch {
     // 汇率参考不影响报表加载；失败时沿用已有值
+  } finally {
+    ratesSettled.value = true;
   }
 };
 

@@ -241,18 +241,22 @@
       @clear="loadClients()"
     />
 
-    <div v-if="clientsLoading" class="space-y-2">
+    <div v-if="clientsLoading && clients.length === 0" class="space-y-2">
       <div v-for="i in 4" :key="i" class="h-16 animate-pulse rounded-xl border border-line bg-surface"></div>
     </div>
 
-    <div v-else-if="clientsError" class="rounded-xl border border-line bg-surface px-4 py-8 text-center">
+    <div v-else-if="clientsError && clients.length === 0" class="rounded-xl border border-line bg-surface px-4 py-8 text-center">
       <p class="text-xs font-semibold text-danger">{{ $tv("No se pudieron cargar los datos.") }}</p>
       <MobileButton variant="secondary" size="sm" class="mt-3" @click="loadClients()">{{ $tv("Reintentar") }}</MobileButton>
     </div>
 
     <MobileEmpty v-else-if="clients.length === 0" :text="$tv('No hay clientes con deuda.')" />
 
-    <div v-else class="space-y-2">
+    <div
+      v-else
+      class="space-y-2 transition-opacity duration-150"
+      :class="clientsRefreshing ? 'opacity-60' : 'opacity-100'"
+    >
       <button
         v-for="client in clients"
         :key="client.id"
@@ -548,6 +552,8 @@ async function saveExpense() {
 // ==================== 客户回款（先选客户） ====================
 const clients = ref([]);
 const clientsLoading = ref(false);
+const clientsRefreshing = ref(false);
+const hasLoadedClients = ref(false);
 const clientsError = ref(false);
 const clientQuery = ref("");
 let clientSearchTimer = null;
@@ -555,7 +561,6 @@ let clientRequestId = 0;
 
 function openClientPicker() {
   clientQuery.value = "";
-  clients.value = [];
   clientsError.value = false;
   sheetMode.value = "payment";
   loadClients();
@@ -572,8 +577,14 @@ function onClientSearchInput() {
 
 async function loadClients() {
   const requestId = ++clientRequestId;
-  clientsLoading.value = true;
+  const initialLoad = !hasLoadedClients.value;
   clientsError.value = false;
+  if (initialLoad) {
+    clientsLoading.value = true;
+    clientsRefreshing.value = false;
+  } else {
+    clientsRefreshing.value = true;
+  }
   try {
     const q = encodeURIComponent(clientQuery.value.trim());
     const res = await apiFetch(
@@ -585,12 +596,20 @@ async function loadClients() {
     if (requestId !== clientRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
     clients.value = items.filter((client) => Number(client.debt) > 0);
+    hasLoadedClients.value = true;
   } catch (error) {
     if (requestId !== clientRequestId) return;
-    clients.value = [];
-    clientsError.value = true;
+    if (!hasLoadedClients.value) {
+      clients.value = [];
+      clientsError.value = true;
+    } else {
+      showToast(localize("No se pudieron cargar los datos."), "error");
+    }
   } finally {
-    if (requestId === clientRequestId) clientsLoading.value = false;
+    if (requestId === clientRequestId) {
+      clientsLoading.value = false;
+      clientsRefreshing.value = false;
+    }
   }
 }
 
