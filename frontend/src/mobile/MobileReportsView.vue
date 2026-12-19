@@ -54,45 +54,54 @@
         <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-3.5 py-3 shadow-lg">
           <div class="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-accent/20 blur-3xl"></div>
           <div class="relative">
-            <div class="flex items-center justify-between gap-2">
-              <p class="min-w-0 truncate text-[10px] font-bold uppercase tracking-widest text-white/70">{{ labels.sales }}</p>
-              <div v-if="canViewFinancial && (showBillingRate || showReferenceRate)" class="flex shrink-0 flex-row items-center gap-1">
-                <div
-                  v-if="showBillingRate"
-                  data-testid="billing-rate-chip"
-                  :title="labels.appliedRateHint"
-                  class="inline-flex items-center rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/70 backdrop-blur"
-                >
-                  {{ billingRateDate }}
-                  <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(billingRate) }}</span>
-                </div>
-                <div
-                  v-if="showReferenceRate"
-                  data-testid="reference-rate-chip"
-                  :title="labels.referenceRateHint"
-                  class="inline-flex items-center rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/70 backdrop-blur"
-                >
-                  {{ referenceRateDate }}
-                  <span class="ml-1 font-mono font-bold tabular-nums text-white">{{ formatNumber(referenceRate) }}</span>
-                </div>
-              </div>
-            </div>
-            <div class="mt-2 grid grid-cols-2 gap-2">
+            <div
+              class="grid gap-2"
+              :class="
+                hasRates
+                  ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
+                  : 'grid-cols-2'
+              "
+            >
               <div class="min-w-0">
-                <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.salesWithTax }}</p>
-                <p
-                  data-testid="sales-with-tax"
-                  class="mt-1 truncate font-mono text-[24px] font-black leading-none tracking-tight tabular-nums text-white"
-                  :title="formatMoney(summary.revenue_total)"
-                >{{ compactMoney(summary.revenue_total) }}</p>
-              </div>
-              <div class="min-w-0 border-l border-white/15 pl-2.5">
                 <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.salesWithoutTax }}</p>
                 <p
                   data-testid="sales-without-tax"
-                  class="mt-1 truncate font-mono text-[24px] font-black leading-none tracking-tight tabular-nums text-white"
+                  class="mt-1.5 truncate font-mono text-[18px] font-black leading-none tracking-tight tabular-nums text-white"
                   :title="formatMoney(summary.revenue_net)"
                 >{{ compactMoney(summary.revenue_net) }}</p>
+              </div>
+              <div class="min-w-0 border-l border-white/15 pl-2.5">
+                <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.salesWithTax }}</p>
+                <p
+                  data-testid="sales-with-tax"
+                  class="mt-1.5 truncate font-mono text-[18px] font-black leading-none tracking-tight tabular-nums text-white"
+                  :title="formatMoney(summary.revenue_total)"
+                >{{ compactMoney(summary.revenue_total) }}</p>
+              </div>
+              <div
+                v-if="hasRates"
+                data-testid="rate-column"
+                class="min-w-0 border-l border-white/15 pl-2.5"
+              >
+                <p class="text-[9px] font-bold uppercase tracking-wider text-white/55">{{ labels.rate }}</p>
+                <div class="mt-1 flex flex-col gap-1">
+                  <div
+                    v-if="showBillingRate"
+                    data-testid="billing-rate-chip"
+                    :title="labels.appliedRateHint"
+                    class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-tight tabular-nums text-white/65 backdrop-blur"
+                  >
+                    {{ billingRateDate }} <span class="font-bold text-white">{{ formatNumber(billingRate) }}</span>
+                  </div>
+                  <div
+                    v-if="showReferenceRate"
+                    data-testid="reference-rate-chip"
+                    :title="labels.referenceRateHint"
+                    class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-tight tabular-nums text-white/65 backdrop-blur"
+                  >
+                    {{ referenceRateDate }} <span class="font-bold text-white">{{ formatNumber(referenceRate) }}</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -171,6 +180,7 @@ const labels = localizeReactive({
   sales: "Ventas",
   salesWithTax: "Con IVA",
   salesWithoutTax: "Sin IVA",
+  rate: "Tasa",
   collected: "Cobrado",
   orders: "Pedidos",
   avgTicket: "Ticket prom.",
@@ -246,6 +256,9 @@ const showBillingRate = computed(
 );
 // 参考汇率仅在本次查询真的拿到官方新值时才显示，未更新时不显示占位/回退值。
 const showReferenceRate = computed(() => rates.value.reference > 0 && Boolean(rates.value.referenceDate));
+const hasRates = computed(
+  () => canViewFinancial.value && (showBillingRate.value || showReferenceRate.value),
+);
 const compactMoney = (value) => formatCompactMoney(value);
 const netProfitTone = computed(() =>
   summary.value.net_profit == null
