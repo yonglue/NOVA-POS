@@ -312,7 +312,7 @@
       data-testid="pos-cart-counts"
       class="pointer-events-none absolute bottom-2.5 left-3 z-30 inline-flex items-center rounded-lg border border-line bg-surface-raised/95 px-2.5 py-1.5 font-mono text-[13px] font-black leading-none text-primary shadow-sm backdrop-blur-sm"
     >
-      {{ cartItemCount }} {{ $tv("Productos") }} · {{ formatQty(cartTotalUnits) }} {{ $tv("Unidades") }}
+      item = {{ cartItemCount }}
     </div>
   </div>
 </template>
@@ -470,15 +470,7 @@ const dropdownStyle = computed(() => ({
   width: `${dropdownPos.value.width}px`,
 }));
 
-// 与 PosGridFooter 的汇总口径保持一致：整单商品行数 + 基础单位总数。
 const cartItemCount = computed(() => (props.cartItems || []).length);
-const cartTotalUnits = computed(() =>
-  (props.cartItems || []).reduce(
-    (sum, item) =>
-      sum + (Number(item.base_quantity) || Number(item.quantity) || 0),
-    0,
-  ),
-);
 
 const FMCG_BASE_FALLBACK = "Unidad";
 const FMCG_BOX_FALLBACK = "Caja";
