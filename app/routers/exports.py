@@ -3,7 +3,7 @@
 import csv
 import io
 import re
-from datetime import date
+from datetime import date, datetime
 
 from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
@@ -18,7 +18,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor, require_admin, require_super_admin, can_view_cost, can_view_profit
-from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord, SystemSettings
+from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord, SystemSettings, _VENEZUELA_TZ
 from app.services.export_builder import build_export, summary_labels, normalize_lang
 from app.services.client_tax import effective_tax_agent_type
 from app.services.financial_export import build_financial_export
@@ -604,12 +604,19 @@ async def import_parts_csv(
         bin_loc = str(_pick(row, "Ubicación", "货位", "bin_location", default="")).strip()
         cross_refs = str(_pick(row, "Referencia cruzada", "Ref. Cruzada", "交叉参考", "cross_references", default="")).strip()
 
+        allow_cost = can_view_cost(actor)
+        price_raw = _pick(row, "Precio Venta (USD)", "零售价 (USD)", "price", default=None)
         price, err = _number(row, ("Precio Venta (USD)", "零售价 (USD)", "price"), 0.0, safe_float, "Precio Venta", minimum=0)
         if err:
             row_errors.append(err)
-        cost_price, err = _number(row, ("Costo (USD)", "Precio Compra (USD)", "Costo", "成本价 (USD)", "cost_price"), 0.0, safe_float, "Costo", minimum=0)
-        if err:
-            row_errors.append(err)
+        elif price_raw is not None and price <= 0:
+            row_errors.append(f"Precio Venta debe ser mayor a 0: {price_raw}")
+        if allow_cost:
+            cost_price, err = _number(row, ("Costo (USD)", "Precio Compra (USD)", "Costo", "成本价 (USD)", "cost_price"), 0.0, safe_float, "Costo", minimum=0)
+            if err:
+                row_errors.append(err)
+        else:
+            cost_price = 0.0
         mayorista_price, err = _number(row, ("Precio Mayor 1 (USD)", "Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"), 0.0, safe_float, "Precio Mayor 1", minimum=0)
         if err:
             row_errors.append(err)
@@ -702,6 +709,8 @@ async def import_parts_csv(
                 "max_stock": ("Stock máximo", "最大库存", "max_stock"),
             }
             for key, names in provided.items():
+                if key == "cost_price" and not allow_cost:
+                    continue
                 if _pick(row, *names, default=None) is not None:
                     setattr(existing, key, data[key])
             if active_val is not None:
@@ -841,7 +850,11 @@ async def import_parts_csv(
 
 
 @router.get("/api/backup/download", dependencies=[Depends(require_admin)])
-def download_database_backup():
+def download_database_backup(
+    request: Request = None,
+    actor: Actor = Depends(get_current_actor),
+    session: Session = Depends(get_session),
+):
     """按当前数据库方言生成最新备份并返回文件（PG 走 pg_dump）。"""
     import glob as _glob
     import os as _os
@@ -857,11 +870,22 @@ def download_database_backup():
     if not files:
         raise HTTPException(status_code=500, detail=t("BACKUP_FILE_NOT_CREATED"))
     latest = files[0]
+    filename = _os.path.basename(latest)
+    if isinstance(actor, Actor) and isinstance(session, Session):
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="DOWNLOAD_BACKUP",
+            details=f"Descargó respaldo de base de datos ({filename})",
+            ip_address=request_client_ip(request) if request is not None else None,
+        )
+        session.commit()
     is_zip = latest.lower().endswith((".zip", ".enc"))
     return FileResponse(
         latest,
         media_type="application/octet-stream" if latest.lower().endswith(".enc") else ("application/zip" if is_zip else "application/octet-stream"),
-        filename=_os.path.basename(latest),
+        filename=filename,
     )
 
 
@@ -957,7 +981,7 @@ def export_integrity_check(
     session.commit()
     filename = (
         f"TOS_IntegrityCheck_{'ALL' if cat == 'all' else cat}_"
-        f"{date.today().isoformat()}_{lang_n.upper()}.csv"
+        f"{datetime.now(_VENEZUELA_TZ).date().isoformat()}_{lang_n.upper()}.csv"
     )
     return StreamingResponse(
         iter([output.getvalue()]),

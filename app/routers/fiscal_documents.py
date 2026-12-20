@@ -183,13 +183,24 @@ def get_fiscal_documents(
             ).all()
         }
     credit_notes_by_parent: dict[int, FiscalDocument] = {}
-    for doc in docs:
-        if (
-            doc.document_type == FISCAL_DOC_CREDIT_NOTE
-            and doc.parent_document_id
-            and doc.parent_document_id not in credit_notes_by_parent
-        ):
-            credit_notes_by_parent[doc.parent_document_id] = doc
+    invoice_ids = [
+        doc.id
+        for doc in docs
+        if doc.id and doc.document_type != FISCAL_DOC_CREDIT_NOTE
+    ]
+    if invoice_ids:
+        credit_note_docs = session.exec(
+            select(FiscalDocument)
+            .where(FiscalDocument.document_type == FISCAL_DOC_CREDIT_NOTE)
+            .where(FiscalDocument.parent_document_id.in_(invoice_ids))
+            .order_by(FiscalDocument.id.desc())
+        ).all()
+        for cn_doc in credit_note_docs:
+            if (
+                cn_doc.parent_document_id
+                and cn_doc.parent_document_id not in credit_notes_by_parent
+            ):
+                credit_notes_by_parent[cn_doc.parent_document_id] = cn_doc
 
     items = []
     for doc in docs:

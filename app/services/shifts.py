@@ -886,6 +886,7 @@ def close_cash_shift(
     actual_biopago: Optional[float] = None,
     actual_pago_movil: Optional[float] = None,
     notes: str = "",
+    authorized_by: str = "",
     difference_reason: str = "",
 ) -> tuple[CashRegisterSession, dict]:
     """每日 Cierre：按 POS 的四个收款渠道核对实际到账。
@@ -950,7 +951,7 @@ def close_cash_shift(
         shift.actual_zelle = actual["zelle"]
         shift.actual_usdt = actual["usdt"]
         shift.closed_by = actor_name
-        shift.authorized_by = ""
+        shift.authorized_by = (authorized_by or "").strip()
         shift.difference_reason = (difference_reason or "").strip()
         shift.opening_float_pending = False
         shift.notes = (notes or "").strip() or "Cierre diario de caja"

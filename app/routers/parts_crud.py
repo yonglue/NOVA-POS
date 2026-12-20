@@ -186,6 +186,7 @@ def _save_uploaded_files(files: List[UploadFile]) -> List[str]:
             if ext not in ALLOWED_EXTENSIONS:
                 raise HTTPException(status_code=400, detail=t("PART_FILE_UNSUPPORTED", filename=file.filename))
 
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
             stored_name = f"{uuid4().hex}{ext}"
             file_path = os.path.join(UPLOAD_DIR, stored_name)
             size = 0
@@ -513,7 +514,7 @@ def _bulk_decimal(raw, field: str) -> Decimal:
     return value
 
 
-def _part_bulk_payload(product: Product) -> dict:
+def _part_bulk_payload(product: Product, *, include_cost: bool = True) -> dict:
     return {
         "id": product.id,
         "oem": product.oem,
@@ -525,7 +526,7 @@ def _part_bulk_payload(product: Product) -> dict:
         "packaging_unit": product.packaging_unit,
         "packaging_qty": product.packaging_qty,
         "price": float(product.price or 0),
-        "cost_price": float(product.cost_price or 0),
+        "cost_price": float(product.cost_price or 0) if include_cost else None,
         "tax_rate": float(product.tax_rate or 0),
         "stock": float(product.stock or 0),
         "is_active": bool(product.is_active),
@@ -583,9 +584,12 @@ def create_parts_bulk(
             price = _bulk_decimal(item.price, "Precio").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             if price <= 0:
                 raise ValueError("El precio regular debe ser mayor a 0")
-            cost = _bulk_decimal(item.cost_price, "Costo").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            if cost < 0:
-                raise ValueError("El costo no puede ser negativo")
+            if can_read_cost(actor):
+                cost = _bulk_decimal(item.cost_price, "Costo").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                if cost < 0:
+                    raise ValueError("El costo no puede ser negativo")
+            else:
+                cost = Decimal("0.00")
             tax = _bulk_decimal(item.tax_rate, "IVA")
             if tax < 0 or tax > 1:
                 raise ValueError("IVA fuera de rango (0 a 1)")
@@ -649,7 +653,7 @@ def create_parts_bulk(
     created = []
     for _, meta, product in pending:
         session.refresh(product)
-        row = _part_bulk_payload(product)
+        row = _part_bulk_payload(product, include_cost=can_read_cost(actor))
         row.update(meta)
         created.append(row)
 
@@ -1011,6 +1015,11 @@ def upload_part_images(
     part = session.get(Product, part_id)
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+    if not part.is_active:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=part.oem)},
+        )
 
     kept: List[str] = []
     if keep_paths:
@@ -1024,6 +1033,7 @@ def upload_part_images(
     new_paths = _save_uploaded_files(files) if files else []
     final_paths = kept + new_paths
     if len(final_paths) > MAX_IMAGES_PER_PART:
+        _remove_uploaded_files(new_paths)
         raise HTTPException(
             status_code=400,
             detail=f"Un producto admite como máximo {MAX_IMAGES_PER_PART} imágenes",

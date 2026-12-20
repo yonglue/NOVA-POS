@@ -84,6 +84,7 @@ def get_cash_close_summary_pdf(
     if not record:
         raise HTTPException(status_code=404, detail="No hay caja abierta para imprimir")
     summary = payload.get("summary") or {}
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     pdf_path = os.path.join(UPLOAD_DIR, f"resumen_caja_{record.id}.pdf")
     build_cash_close_summary_pdf(
         pdf_path=pdf_path,
@@ -512,7 +513,12 @@ def get_daily_cash_close(
             raise HTTPException(status_code=403, detail="No puede ver el turno de otro operador")
         day = business_today().strftime("%Y-%m-%d")
         stale = (record.opened_at or "")[:10] != day and record.status == "OPEN"
-        return _daily_cash_payload(session, record, stale=stale)
+        return _daily_cash_payload(
+            session,
+            record,
+            stale=stale,
+            blind=not has_permission(actor, "shift:manage"),
+        )
 
     day = business_today().strftime("%Y-%m-%d")
     start_s = f"{day} 00:00:00"
@@ -668,6 +674,7 @@ def close_daily_cash(
         actual_biopago=None if payload.actual_biopago is None else float(payload.actual_biopago),
         actual_pago_movil=None if payload.actual_pago_movil is None else float(payload.actual_pago_movil),
         notes=payload.notes,
+        authorized_by=approver or "",
         difference_reason=payload.difference_reason,
     )
     log_action(
@@ -1177,6 +1184,7 @@ def _daily_close_file(
         raise HTTPException(status_code=409, detail=payload["reason"])
     if payload["closed_shift_count"] == 0:
         raise HTTPException(status_code=409, detail=payload["reason"])
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     pdf_path = _daily_close_pdf_path(day)
     build_daily_close_pdf(
         pdf_path=pdf_path,

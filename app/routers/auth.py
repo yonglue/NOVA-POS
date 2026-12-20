@@ -207,7 +207,7 @@ def login_user(
     # 镜像端的账号在独立 auth 库；业务库每 5 分钟被覆盖，不能从那里查人。
     db = auth_session if IS_MIRROR else session
     for model in (AdminUser, StaffUser):
-        user = db.exec(select(model).where(model.username == payload.username)).first()
+        user = db.exec(select(model).where(model.username == attempted_username)).first()
         if not user or not verify_password(payload.password, user.password_hash):
             continue
 
@@ -532,6 +532,8 @@ def update_staff(
 
     # 只有当密码不为空时才更新密码
     if data.get("password"):
+        if len(data["password"]) < 8:
+            raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
         staff.password_hash = hash_password(data["password"])
         staff.token_version = (getattr(staff, "token_version", 0) or 0) + 1
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import re
 import unicodedata
 import zipfile
@@ -38,6 +39,7 @@ from app.services.opening_balances import (
     update_supplier_opening_po,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["主数据导入"])
 
 MAX_IMPORT_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -298,10 +300,11 @@ def _today() -> date:
     return datetime.now(VENEZUELA_TZ).date()
 
 
-def _rate() -> float:
+def _rate(session: Session) -> float:
     try:
-        return float(get_effective_rate().rate or 1.0)
+        return float(get_effective_rate(session=session).rate or 1.0)
     except Exception:
+        logger.warning("No se pudo obtener la tasa BCV para importación; usando 1.0")
         return 1.0
 
 
@@ -381,11 +384,11 @@ async def import_clients(
     seen: set[str] = set()
     preview: list[dict] = []
     today = _today()
-    rate = _rate()
+    rate = _rate(session)
 
     clients = session.exec(select(Client)).all()
-    by_code = {c.client_code: c for c in clients if c.client_code}
-    by_rif = {c.rif_or_cedula: c for c in clients if c.rif_or_cedula}
+    by_code = {c.client_code.strip().lower(): c for c in clients if c.client_code}
+    by_rif = {c.rif_or_cedula.strip().lower(): c for c in clients if c.rif_or_cedula}
     by_name = {c.name.lower(): c for c in clients if c.name}
 
     opening_orders = {
@@ -432,7 +435,11 @@ async def import_clients(
             _add_error(errors, row_no, str(exc))
             continue
 
-        existing = (by_code.get(code) if code else None) or (by_rif.get(rif) if rif else None) or by_name.get(name.lower())
+        existing = (
+            (by_code.get(code.lower()) if code else None)
+            or (by_rif.get(rif.lower()) if rif else None)
+            or by_name.get(name.lower())
+        )
         opening_debt = max(0.0, _number(row.get("debt")))
         credit_limit = _number(row.get("credit_limit"))
         payment_terms = max(0, _integer(row.get("payment_terms")))
@@ -492,6 +499,27 @@ async def import_clients(
                     skipped += 1
                     continue
 
+            code_owner = by_code.get(code.lower()) if code else None
+            if code_owner is not None and code_owner is not existing:
+                _add_error(errors, row_no, f"Código de cliente duplicado: {code}")
+                skipped += 1
+                continue
+            rif_owner = by_rif.get(rif.lower()) if rif else None
+            if rif_owner is not None and rif_owner is not existing:
+                _add_error(errors, row_no, f"RIF/Cédula duplicado: {rif}")
+                skipped += 1
+                continue
+
+            snapshot = {
+                "client_code": existing.client_code,
+                "rif_or_cedula": existing.rif_or_cedula,
+                "is_special_taxpayer": existing.is_special_taxpayer,
+                "tax_agent_type": existing.tax_agent_type,
+                "spe_valid_until": existing.spe_valid_until,
+            }
+            for field, value in values.items():
+                if value not in (None, ""):
+                    snapshot.setdefault(field, getattr(existing, field))
             if code:
                 existing.client_code = code
             if rif:
@@ -506,9 +534,21 @@ async def import_clients(
                         legacy_boolean_fallback=("tax_agent_type" not in values),
                     )
                 except ClientTaxIdentityError as exc:
+                    for field, prev_val in snapshot.items():
+                        setattr(existing, field, prev_val)
                     _add_error(errors, row_no, str(exc))
                     skipped += 1
                     continue
+            if code:
+                old_code = (snapshot["client_code"] or "").strip().lower()
+                if old_code and old_code != code.lower() and by_code.get(old_code) is existing:
+                    by_code.pop(old_code, None)
+                by_code[code.lower()] = existing
+            if rif:
+                old_rif = (snapshot["rif_or_cedula"] or "").strip().lower()
+                if old_rif and old_rif != rif.lower() and by_rif.get(old_rif) is existing:
+                    by_rif.pop(old_rif, None)
+                by_rif[rif.lower()] = existing
             if row.get("credit_limit") not in (None, ""):
                 existing.credit_limit = max(0.0, credit_limit)
             if row.get("payment_terms") not in (None, ""):
@@ -561,9 +601,9 @@ async def import_clients(
             session.add(client)
         by_name[name.lower()] = client
         if code:
-            by_code[code] = client
+            by_code[code.lower()] = client
         if rif:
-            by_rif[rif] = client
+            by_rif[rif.lower()] = client
 
         # 新客户的期初单据要等 flush 拿到 id 后再建；dry-run 只计数。
         if opening_debt > 0:
@@ -611,7 +651,7 @@ async def import_suppliers(
     seen: set[str] = set()
     preview: list[dict] = []
     today = _today()
-    rate = _rate()
+    rate = _rate(session)
 
     suppliers = session.exec(select(Supplier)).all()
     by_name = {s.name.lower(): s for s in suppliers if s.name}
