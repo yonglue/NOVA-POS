@@ -1,7 +1,7 @@
 <template>
   <MobileDetailSheet
     :open="open"
-    :title="labels.title"
+    :title="sheetTitle"
     body-class="px-4 pb-4 pt-3"
     @close="requestClose"
   >
@@ -11,7 +11,7 @@
         class="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-warning-dark"
       >
         <WifiOff :size="15" class="mt-0.5 shrink-0" />
-        <span>{{ labels.offlineNote }}</span>
+        <span>{{ isCreate ? labels.offlineCreateNote : labels.offlineNote }}</span>
       </p>
 
       <!-- Datos del producto -->
@@ -167,7 +167,22 @@
       <!-- Inventario -->
       <section class="space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-sm">
         <MobileSectionTitle :title="labels.stockSection" />
-        <div class="flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-surface-raised px-3 py-2.5">
+        <div v-if="isCreate">
+          <label for="mobile-edit-stock" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.initialStock }}</label>
+          <input
+            id="mobile-edit-stock"
+            v-model="form.stock"
+            type="text"
+            :inputmode="baseAllowsDecimal ? 'decimal' : 'numeric'"
+            autocomplete="off"
+            class="mt-1 h-11 w-full rounded-xl border bg-surface px-3 font-mono text-base font-black tabular-nums text-primary outline-none focus:border-accent"
+            :class="fieldErrors.stock ? 'border-danger' : 'border-line'"
+            data-testid="edit-product-stock"
+          />
+          <p v-if="fieldErrors.stock" class="mt-1 text-[11px] font-semibold text-danger">{{ fieldErrors.stock }}</p>
+          <p class="mt-1 text-[10px] leading-relaxed text-muted">{{ labels.initialStockHint }}</p>
+        </div>
+        <div v-else class="flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-surface-raised px-3 py-2.5">
           <div class="min-w-0">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.stock }}</p>
             <p class="mt-1 text-[10px] leading-relaxed text-muted">{{ labels.stockHint }}</p>
@@ -364,14 +379,16 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   part: { type: Object, default: null },
 });
-const emit = defineEmits(["close", "saved"]);
+const emit = defineEmits(["close", "saved", "created"]);
 
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 const canViewCost = computed(() => hasPermission("data:cost_view"));
+const isCreate = computed(() => !props.part);
 
 const labels = localizeReactive({
-  title: "Editar Producto",
+  newProduct: "Nuevo producto",
+  editProduct: "Editar Producto",
   basicSection: "Datos del producto",
   pricesSection: "Precios",
   stockSection: "Inventario",
@@ -391,6 +408,8 @@ const labels = localizeReactive({
   margin: "Margen s/ costo",
   belowCost: "Precio por debajo del costo",
   stock: "Stock",
+  initialStock: "Stock inicial",
+  initialStockHint: "Carga inicial: se registra como entrada (IN).",
   stockHint: "Los ajustes se registran en Movimiento de inventario.",
   minStock: "Punto reposición",
   binLocation: "Ubicación",
@@ -411,6 +430,7 @@ const labels = localizeReactive({
   save: "Guardar",
   saving: "Guardando...",
   offlineNote: "Sin conexión: la edición de productos requiere conexión.",
+  offlineCreateNote: "Sin conexión: crear productos requiere conexión.",
   required: "Obligatorio",
   priceInvalid: "El precio regular debe ser mayor que 0",
   amountInvalid: "Monto inválido",
@@ -420,6 +440,8 @@ const labels = localizeReactive({
   belowCostConfirm: "El precio de venta es menor que el costo. ¿Desea guardar de todos modos?",
   saveAnyway: "Guardar igual",
 });
+
+const sheetTitle = computed(() => (isCreate.value ? labels.newProduct : labels.editProduct));
 
 const MAX_IMAGES = 5;
 const categoryOptionsFromApi = ref([]);
@@ -436,14 +458,15 @@ const newImages = ref([]);
 const form = reactive({
   oem: "",
   name: "",
-  brand: "",
-  category: "",
+  brand: "GENERAL",
+  category: "General",
   cross_references: "",
   cost_price: "",
   price: "",
   mayorista_price: "",
   taller_price: "",
   mayor3_price: "",
+  stock: "0",
   min_stock: "0",
   bin_location: "",
   tax_rate: "0.16",
@@ -460,12 +483,24 @@ const fieldErrors = reactive({
   mayorista_price: "",
   taller_price: "",
   mayor3_price: "",
+  stock: "",
   min_stock: "",
   packaging_qty: "",
 });
 
 const maxImagesLabel = computed(() => localizeTemplate("Máx. {n} · se optimizan a 1600px", { n: MAX_IMAGES }));
-const stockQty = computed(() => Math.max(0, Number(props.part?.stock) || 0));
+const parseLocalQty = (raw) => {
+  const text = String(raw ?? "").trim();
+  if (!text) return 0;
+  return Number(text.replace(",", "."));
+};
+const stockQty = computed(() => {
+  if (isCreate.value) {
+    const n = parseLocalQty(form.stock);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+  return Math.max(0, Number(props.part?.stock) || 0);
+});
 const hasFmcgPackaging = computed(() => Boolean(getFmcgPackUnit(props.part)));
 const fmcgBaseLabel = computed(() => getEffectiveBaseUnit(props.part));
 const fmcgPackLabel = computed(() => getEffectivePackUnit(props.part));
@@ -568,33 +603,41 @@ function cleanupNewImageUrls() {
 }
 
 function resetForm(part) {
-  if (!part) return;
   resetFieldErrors();
   cleanupNewImageUrls();
-  form.oem = part.oem || "";
-  form.name = part.name || "";
-  form.brand = part.brand || "GENERAL";
-  form.category = part.category || "General";
-  form.cross_references = part.cross_references || "";
-  form.cost_price = canViewCost.value ? plainAmount(part.cost_price) : "";
-  form.price = plainAmount(part.price);
-  form.mayorista_price = plainAmount(part.mayorista_price);
-  form.taller_price = plainAmount(part.taller_price);
-  form.mayor3_price = plainAmount(part.mayor3_price);
-  form.min_stock = formatQty(part.min_stock ?? 0);
-  form.bin_location = part.bin_location || "";
-  form.tax_rate = String(Number(part.tax_rate ?? 0.16));
-  form.base_unit = part.base_unit || getEffectiveBaseUnit(part) || "Unidad";
-  const packQty = Number(part.packaging_qty ?? 1);
-  const packUnit = String(part.packaging_unit || "").trim();
-  if (packQty > 1 && packUnit && packUnit !== form.base_unit) {
-    form.packaging_unit = packUnit;
-    form.packaging_qty = String(Math.trunc(packQty));
+  const createMode = !part;
+  form.oem = part?.oem || "";
+  form.name = part?.name || "";
+  form.brand = part?.brand || "GENERAL";
+  form.category = part?.category || "General";
+  form.cross_references = part?.cross_references || "";
+  form.cost_price = canViewCost.value ? plainAmount(part?.cost_price ?? 0) : "";
+  form.price = part ? plainAmount(part.price) : "";
+  form.mayorista_price = part ? plainAmount(part.mayorista_price) : "0.00";
+  form.taller_price = part ? plainAmount(part.taller_price) : "0.00";
+  form.mayor3_price = part ? plainAmount(part.mayor3_price) : "0.00";
+  form.stock = createMode ? "0" : formatQty(part.stock ?? 0);
+  form.min_stock = createMode ? "0" : formatQty(part.min_stock ?? 0);
+  form.bin_location = part?.bin_location || "";
+  form.tax_rate = String(Number(part?.tax_rate ?? 0.16));
+  form.base_unit = createMode
+    ? "Unidad"
+    : (part.base_unit || getEffectiveBaseUnit(part) || "Unidad");
+  if (!createMode) {
+    const packQty = Number(part.packaging_qty ?? 1);
+    const packUnit = String(part.packaging_unit || "").trim();
+    if (packQty > 1 && packUnit && packUnit !== form.base_unit) {
+      form.packaging_unit = packUnit;
+      form.packaging_qty = String(Math.trunc(packQty));
+    } else {
+      form.packaging_unit = "";
+      form.packaging_qty = "12";
+    }
   } else {
     form.packaging_unit = "";
     form.packaging_qty = "12";
   }
-  keptImages.value = parseImages(part.image_url);
+  keptImages.value = part ? parseImages(part.image_url) : [];
   confirmBelowCost.value = false;
 }
 
@@ -639,12 +682,22 @@ async function loadOptions() {
 }
 
 watch(
+  form,
+  () => {
+    Object.keys(fieldErrors).forEach((key) => {
+      if (fieldErrors[key]) fieldErrors[key] = "";
+    });
+    if (errorMessage.value) errorMessage.value = "";
+  },
+);
+
+watch(
   () => [props.open, props.part?.id],
   ([open]) => {
-    if (open && props.part) {
-      resetForm(props.part);
+    if (open) {
+      resetForm(props.part || null);
       loadOptions();
-    } else if (!open) {
+    } else {
       cleanupNewImageUrls();
       confirmBelowCost.value = false;
     }
@@ -728,6 +781,14 @@ function validate() {
       ok = false;
     }
   }
+  if (isCreate.value) {
+    const stockRaw = String(form.stock ?? "").trim();
+    const stockNum = parseLocalQty(stockRaw);
+    if (!Number.isFinite(stockNum) || stockNum < 0) {
+      fieldErrors.stock = localize("Cantidad inválida");
+      ok = false;
+    }
+  }
   const minRaw = String(form.min_stock ?? "").trim();
   const minNum = minRaw === "" ? 0 : Number(minRaw.replace(",", "."));
   if (!Number.isFinite(minNum) || minNum < 0) {
@@ -762,6 +823,9 @@ function buildPayload() {
     ? 0
     : Number(String(form.min_stock).replace(",", "."));
   const minStock = normalizeQty(minNum, { allowDecimal: baseAllowsDecimal.value, min: 0 });
+  const stockValue = isCreate.value
+    ? normalizeQty(parseLocalQty(form.stock), { allowDecimal: baseAllowsDecimal.value, min: 0 })
+    : stockQty.value;
 
   let baseUnit;
   let packUnit;
@@ -787,8 +851,8 @@ function buildPayload() {
     name: form.name.trim(),
     brand: form.brand.trim() || "GENERAL",
     category: form.category || "General",
-    stock: stockQty.value,
-    expected_stock: stockQty.value,
+    stock: stockValue,
+    ...(isCreate.value ? {} : { expected_stock: stockValue }),
     price: String(price),
     mayorista_price: String(amountOrZero(form.mayorista_price)),
     taller_price: String(amountOrZero(form.taller_price)),
@@ -823,17 +887,21 @@ function confirmSave() {
 }
 
 async function submitSave() {
-  if (submitting.value || !props.part) return;
+  if (submitting.value || (!isCreate.value && !props.part)) return;
   submitting.value = true;
   errorMessage.value = "";
+  const createMode = isCreate.value;
   try {
     const payload = buildPayload();
     const fd = new FormData();
     fd.append("payload", JSON.stringify(payload));
-    fd.append("keep_paths", JSON.stringify(keptImages.value));
+    if (!createMode) fd.append("keep_paths", JSON.stringify(keptImages.value));
     newImages.value.forEach((item) => fd.append("files", item.file));
-    const res = await apiFetch(`/api/products/${props.part.id}/with-images`, {
-      method: "PUT",
+    const url = createMode
+      ? "/api/products/with-images"
+      : `/api/products/${props.part.id}/with-images`;
+    const res = await apiFetch(url, {
+      method: createMode ? "POST" : "PUT",
       body: fd,
       silent: true,
     });
@@ -846,7 +914,36 @@ async function submitSave() {
     const data = await res.json().catch(() => ({}));
     const imageUrl = data.image_url !== undefined
       ? (data.image_url || "")
-      : keptImages.value.join(",");
+      : (createMode ? "" : keptImages.value.join(","));
+    if (createMode) {
+      const created = {
+        id: data.id,
+        oem: payload.oem,
+        internal_code: "",
+        name: payload.name,
+        brand: payload.brand,
+        category: payload.category,
+        stock: Number(payload.stock),
+        price: Number(payload.price),
+        cost_price: payload.cost_price !== undefined ? Number(payload.cost_price) : 0,
+        mayorista_price: Number(payload.mayorista_price),
+        taller_price: Number(payload.taller_price),
+        mayor3_price: Number(payload.mayor3_price),
+        tax_rate: Number(payload.tax_rate),
+        bin_location: payload.bin_location,
+        cross_references: payload.cross_references,
+        base_unit: payload.base_unit,
+        base_unit_allows_decimal: baseAllowsDecimal.value,
+        packaging_unit: payload.packaging_unit,
+        packaging_qty: payload.packaging_qty,
+        min_stock: payload.min_stock,
+        image_url: imageUrl,
+      };
+      cleanupNewImageUrls();
+      showToast(localize("Producto creado"), "success");
+      emit("created", created);
+      return;
+    }
     const merged = {
       ...props.part,
       oem: payload.oem,

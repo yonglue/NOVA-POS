@@ -28,6 +28,15 @@
               >
                 <ScanBarcode :size="18" />
               </MobileIconButton>
+              <MobileIconButton
+                v-if="hasPermission('parts:manage')"
+                tone="solid"
+                :aria-label="$tv('Nuevo producto')"
+                data-testid="btn-mobile-new-product"
+                @click="openCreateProduct"
+              >
+                <Plus :size="18" />
+              </MobileIconButton>
             </div>
           </template>
         </MobilePageHeader>
@@ -305,6 +314,7 @@
       :part="selectedPart"
       @close="editProductOpen = false"
       @saved="handleProductSaved"
+      @created="handleProductCreated"
     />
 
     <MobileExportSheet
@@ -332,7 +342,7 @@ import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil } from 'lucide-vue-next';
+import { Package, Plus, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil } from 'lucide-vue-next';
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
@@ -658,12 +668,22 @@ const openProductEdit = () => {
   if (!selectedPart.value) return;
   editProductOpen.value = true;
 };
+const openCreateProduct = () => {
+  selectedPart.value = null;
+  editProductOpen.value = true;
+};
 const handleProductSaved = (updated) => {
   editProductOpen.value = false;
   if (!updated) return;
   selectedPart.value = updated;
   const idx = parts.value.findIndex((part) => part.id === updated.id);
   if (idx !== -1) parts.value[idx] = { ...parts.value[idx], ...updated };
+  fetchParts(true, true, true);
+};
+const handleProductCreated = (created) => {
+  editProductOpen.value = false;
+  if (!created?.id) return;
+  parts.value = [created, ...parts.value.filter((part) => part.id !== created.id)];
   fetchParts(true, true, true);
 };
 watch(selectedPart, () => {

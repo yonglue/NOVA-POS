@@ -4384,4 +4384,5 @@ Object.assign(PHRASEBOOK, {
   "Inicial": { zh: "期初", en: "Opening" },
   "Transferencia entrada": { zh: "调拨入库", en: "Transfer in" },
   "Transferencia salida": { zh: "调拨出库", en: "Transfer out" },
+  "Sin conexión: crear productos requiere conexión.": { zh: "离线状态下无法新建商品，请联网后操作。", en: "Offline: creating products requires a connection." },
 });
