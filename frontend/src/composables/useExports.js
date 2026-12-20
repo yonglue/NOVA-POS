@@ -20,6 +20,11 @@ function withExportParams(path, params = {}) {
   if (params.kind && params.kind !== "all") query.append("kind", params.kind);
   if (params.startDate) query.append("start_date", params.startDate);
   if (params.endDate) query.append("end_date", params.endDate);
+  if (params.dateFrom) query.append("date_from", params.dateFrom);
+  if (params.dateTo) query.append("date_to", params.dateTo);
+  if (params.method) query.append("method", params.method);
+  if (params.operator) query.append("operator", params.operator);
+  if (params.movementType) query.append("type", params.movementType);
   if (params.minAmount) query.append("min_amount", params.minAmount);
   if (params.maxAmount) query.append("max_amount", params.maxAmount);
   if (params.includeArchived) query.append("include_archived", "true");
@@ -55,6 +60,11 @@ export function useExports() {
       withExportParams("/api/export/clients", params),
       fallback("TOS_Clients", params),
     );
+  const exportClientMovements = (params = {}) =>
+    apiDownload(
+      withExportParams("/api/export/client-movements", params),
+      fallback("TOS_ClientMovements", params),
+    );
   const exportFinancialReport = (params = {}) =>
     apiDownload(
       withExportParams("/api/export/financial", params),
@@ -74,6 +84,7 @@ export function useExports() {
     exportPartsExcel,
     exportLowStock,
     exportClientsExcel,
+    exportClientMovements,
     exportFinancialReport,
     exportAuditLogs,
     downloadDatabaseBackup,

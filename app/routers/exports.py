@@ -17,8 +17,9 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 from app.database import get_session
-from app.deps import Actor, RequirePermission, get_current_actor, require_admin, require_super_admin, can_view_cost, can_view_profit
+from app.deps import Actor, RequirePermission, RequireAnyPermission, get_current_actor, require_admin, require_super_admin, can_view_cost, can_view_profit
 from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord, SystemSettings, _VENEZUELA_TZ
+from app.services.client_movements import collect_client_movements
 from app.services.export_builder import build_export, summary_labels, normalize_lang
 from app.services.client_tax import effective_tax_agent_type
 from app.services.financial_export import build_financial_export
@@ -489,6 +490,147 @@ def export_clients_csv(
         (labels["debt"], "#,##0.00", round(sum((c.debt or 0) for c in clients), 2)),
     ]
     return build_export("clients", lang_n, fmt, rows, summary, company_name=_company_name(session))
+
+
+def _movement_export_amount(entry: dict) -> float:
+    """与页面一致：作废回款保留原实收金额（负数），其余取对余额的净影响。"""
+    if entry.get("type") == "CLIENT_REPAYMENT" and entry.get("voided"):
+        return -round(
+            float(entry.get("amount_usd") or 0)
+            - float(entry.get("change_usd") or 0),
+            2,
+        )
+    return round(float(entry.get("balance_change_usd") or 0), 2)
+
+
+def _movement_export_received(entry: dict) -> str:
+    if entry.get("type") != "CLIENT_REPAYMENT":
+        return ""
+    currency = str(entry.get("original_currency") or "").upper()
+    amount = float(entry.get("original_amount") or 0)
+    if not currency or not amount:
+        return ""
+    unit = "Bs" if currency in {"BS", "VES"} else "USD"
+    return f"{unit} {amount:,.2f}"
+
+
+def _movement_export_void_detail(entry: dict) -> str:
+    if not entry.get("voided"):
+        return ""
+    bits = []
+    if entry.get("voided_by"):
+        bits.append(str(entry["voided_by"]))
+    if entry.get("voided_at"):
+        try:
+            dt = datetime.fromisoformat(str(entry["voided_at"]))
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(_VENEZUELA_TZ)
+            bits.append(dt.strftime("%Y-%m-%d %H:%M"))
+        except ValueError:
+            bits.append(str(entry["voided_at"]))
+    if entry.get("void_reason"):
+        bits.append(str(entry["void_reason"]))
+    return " · ".join(bits)
+
+
+def _client_movement_export_row(entry: dict) -> dict:
+    allocations = entry.get("allocations") or []
+    applied = "; ".join(
+        f"{a.get('order_no', '')}: {float(a.get('amount_usd') or 0):,.2f}"
+        for a in allocations
+    )
+    rate = entry.get("bcv_rate")
+    change = float(entry.get("change_usd") or 0)
+    return {
+        "date": entry.get("date") or "",
+        "client_name": entry.get("client_name") or "",
+        "type": entry.get("type") or "",
+        "status": "VOIDED" if entry.get("voided") else "ACTIVE",
+        "reference": entry.get("reference") or "",
+        "amount_usd": _movement_export_amount(entry),
+        "bcv_rate": round(float(rate), 4) if rate else "",
+        "method": entry.get("method") or "",
+        "operator": entry.get("operator") or "",
+        "received": _movement_export_received(entry),
+        "change_usd": round(change, 2) if change > 0 else "",
+        "applied_invoices": applied,
+        "void_detail": _movement_export_void_detail(entry),
+        "notes": entry.get("notes") or "",
+    }
+
+
+@router.get("/api/export/client-movements")
+def export_client_movements(
+    q: str = "",
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    method: Optional[str] = None,
+    operator: Optional[str] = None,
+    movement_type: Optional[str] = Query(None, alias="type"),
+    lang: str = Query("es"),
+    format: str = Query("xlsx"),
+    actor: Actor = Depends(
+        RequireAnyPermission("sales:history_all", "financial:view", "clients:manage")
+    ),
+    session: Session = Depends(get_session),
+):
+    """按当前筛选导出全部客户收款流水，支持三语与 Excel / CSV / PDF。"""
+    data = collect_client_movements(
+        session,
+        q=q,
+        date_from=date_from,
+        date_to=date_to,
+        method=method,
+        operator=operator,
+        movement_type=movement_type,
+    )
+    rows = [_client_movement_export_row(item) for item in data["items"]]
+    lang_n = normalize_lang(lang)
+    fmt = str(format).lower()
+    if fmt not in {"xlsx", "csv", "pdf"}:
+        fmt = "xlsx"
+
+    filter_bits = []
+    if (q or "").strip():
+        filter_bits.append(f"q={(q or '').strip()}")
+    if date_from:
+        filter_bits.append(f"from={date_from}")
+    if date_to:
+        filter_bits.append(f"to={date_to}")
+    if method:
+        filter_bits.append(f"method={method}")
+    if operator:
+        filter_bits.append(f"operator={operator}")
+    if movement_type:
+        filter_bits.append(f"type={movement_type}")
+    filter_note = f" [{', '.join(filter_bits)}]" if filter_bits else ""
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="EXPORT_CLIENT_MOVEMENTS",
+        details=f"Exportó {len(rows)} movimientos de cuentas por cobrar ({fmt.upper()}, lang={lang_n}){filter_note}",
+    )
+    session.commit()
+
+    labels = summary_labels("client_movements", lang_n)
+    totals = data["totals"]
+    summary = [
+        (labels["rows"], "0", len(rows)),
+        (labels["charges"], "#,##0.00", round(float(totals.get("charges_usd") or 0), 2)),
+        (labels["payments"], "#,##0.00", round(float(totals.get("payments_usd") or 0), 2)),
+        (labels["refunds"], "#,##0.00", round(float(totals.get("refunds_usd") or 0), 2)),
+    ]
+    return build_export(
+        "client_movements",
+        lang_n,
+        fmt,
+        rows,
+        summary,
+        company_name=_company_name(session),
+    )
+
 
 @router.post("/api/import/parts", dependencies=[Depends(RequirePermission("parts:import"))])
 async def import_parts_csv(

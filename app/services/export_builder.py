@@ -145,6 +145,22 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("total_bs", "Total (Bs.)", "总额 (Bs.)", "Total (Bs.)", "money", 18),
         ("bcv_rate", "Tasa BCV", "BCV 汇率", "BCV Rate", "money", 14),
     ],
+    "client_movements": [
+        ("date", "Fecha", "日期", "Date", "date", 12),
+        ("client_name", "Cliente", "客户", "Client", "text", 28),
+        ("type", "Tipo", "类型", "Type", "movement_type", 17),
+        ("status", "Estado", "状态", "Status", "movement_status", 12),
+        ("reference", "Documento", "单据", "Document", "code", 18),
+        ("amount_usd", "Monto (USD)", "金额（USD）", "Amount (USD)", "money", 15),
+        ("bcv_rate", "Tasa", "汇率", "Rate", "number", 12),
+        ("method", "Método", "方式", "Method", "text", 16),
+        ("operator", "Operador", "操作员", "Operator", "text", 14),
+        ("received", "Recibido", "实收", "Received", "text", 18),
+        ("change_usd", "Vuelto (USD)", "找零（USD）", "Change (USD)", "money", 13),
+        ("applied_invoices", "Facturas aplicadas", "冲抵单据", "Applied Invoices", "text", 28),
+        ("void_detail", "Anulación", "作废信息", "Void Details", "text", 24),
+        ("notes", "Notas", "备注", "Notes", "text", 26),
+    ],
 }
 
 TITLE = {
@@ -161,6 +177,11 @@ TITLE = {
     "transactions_out": {"es": "Salidas de Inventario", "zh": "出库流水", "en": "Inventory Issues"},
     "audit_logs": {"es": "Registro de Auditoría", "zh": "审计日志", "en": "Audit Log"},
     "quotations": {"es": "Cotizaciones", "zh": "报价单", "en": "Quotations"},
+    "client_movements": {
+        "es": "Movimientos de Cuentas por Cobrar",
+        "zh": "客户收款流水",
+        "en": "Accounts Receivable Movements",
+    },
 }
 FILE_BASE = {
     "parts": "TOS_Parts",
@@ -172,6 +193,7 @@ FILE_BASE = {
     "transactions_out": "TOS_InventoryOut",
     "audit_logs": "TOS_AuditLogs",
     "quotations": "TOS_Quotations",
+    "client_movements": "TOS_ClientMovements",
 }
 
 TX_TYPE_LABEL = {
@@ -188,6 +210,16 @@ CLIENT_TYPE_LABEL = {
     "Especial": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
     "Taller": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
     "Mayor 3": {"es": "Mayor 3", "zh": "批发 3", "en": "Wholesale 3"},
+}
+MOVEMENT_TYPE_LABEL = {
+    "ORDER_CHARGE": {"es": "Factura fiada", "zh": "赊账开票", "en": "Credit invoice"},
+    "POS_PAYMENT": {"es": "Pago al vender", "zh": "下单已付", "en": "Paid at sale"},
+    "CLIENT_REPAYMENT": {"es": "Cobro", "zh": "收款", "en": "Collection"},
+    "ORDER_REFUND": {"es": "Devolución", "zh": "退款", "en": "Refund"},
+}
+MOVEMENT_STATUS_LABEL = {
+    "ACTIVE": {"es": "Activo", "zh": "有效", "en": "Active"},
+    "VOIDED": {"es": "Anulado", "zh": "已作废", "en": "Voided"},
 }
 
 
@@ -214,6 +246,10 @@ def _fmt_value(kind: str, value, lang: str):
         return TX_TYPE_LABEL.get(str(value), {}).get(lang, str(value))
     if kind == "client_type":
         return CLIENT_TYPE_LABEL.get(str(value), {}).get(lang, str(value))
+    if kind == "movement_type":
+        return MOVEMENT_TYPE_LABEL.get(str(value), {}).get(lang, str(value))
+    if kind == "movement_status":
+        return MOVEMENT_STATUS_LABEL.get(str(value), {}).get(lang, str(value))
     if kind == "pct":
         try:
             return round(float(value) * 100, 2)
@@ -277,7 +313,7 @@ def _xlsx_bytes(entity: str, lang: str, headers: Sequence[str], rows: Sequence[S
         letter = get_column_letter(col_idx)
         if kind in ("money", "pct", "number"):
             align = right_align
-        elif kind in ("code", "int", "date", "bool", "tx_type", "client_type"):
+        elif kind in ("code", "int", "date", "bool", "tx_type", "client_type", "movement_type", "movement_status"):
             align = center_align
         else:
             align = left_align
@@ -396,7 +432,7 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
             safe = xml_escape(text) if text else "-"
             if kind in ("money", "pct", "number"):
                 style = style_cell_right
-            elif kind in ("code", "int", "date", "bool", "tx_type", "client_type"):
+            elif kind in ("code", "int", "date", "bool", "tx_type", "client_type", "movement_type", "movement_status"):
                 style = style_cell_center
             else:
                 style = style_cell
@@ -535,6 +571,26 @@ def summary_labels(entity: str, lang: str) -> dict[str, str]:
             "es": {"rows": "Cotizaciones", "total": "Total (USD)"},
             "zh": {"rows": "报价单数", "total": "总额（USD）"},
             "en": {"rows": "Quotations", "total": "Total (USD)"},
+        },
+        "client_movements": {
+            "es": {
+                "rows": "Movimientos",
+                "charges": "Cargos a crédito (USD)",
+                "payments": "Cobros recibidos (USD)",
+                "refunds": "Devoluciones (USD)",
+            },
+            "zh": {
+                "rows": "流水条数",
+                "charges": "赊账开票（USD）",
+                "payments": "已收合计（USD）",
+                "refunds": "退款合计（USD）",
+            },
+            "en": {
+                "rows": "Movements",
+                "charges": "Credit charges (USD)",
+                "payments": "Payments received (USD)",
+                "refunds": "Refunds (USD)",
+            },
         },
     }
     return labels[entity][lang]

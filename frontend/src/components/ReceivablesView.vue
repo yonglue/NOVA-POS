@@ -1,10 +1,10 @@
-<!-- 应收流水查询：跨客户翻账，按客户/单号/日期/方式/经手人筛，展开看冲抵明细。 -->
+<!-- 应收流水查询：跨客户翻账，按客户/单号/日期/方式/经手人筛；点击行打开详情弹窗。 -->
 <template>
   <div class="w-full min-w-0 space-y-5">
-    <!-- 工具条：搜索在前，筛选在后 -->
-    <div class="space-y-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="w-full md:w-80">
+    <!-- 工具条：搜索与筛选在左，导出操作在右（与商品页工具栏对齐） -->
+    <div class="flex flex-nowrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
+      <div class="flex min-w-0 flex-1 flex-nowrap items-center gap-2">
+        <div class="w-[300px] shrink-0">
           <BaseSearchInput
             v-model="query"
             data-testid="search-movements"
@@ -19,19 +19,23 @@
           test-id="movements-date-range"
           @change="load"
         />
-        <div class="w-44">
+        <div class="w-[176px] shrink-0">
           <BaseSelect v-model="method" :options="methodOptions" />
         </div>
-        <div class="w-44">
+        <div class="w-[176px] shrink-0">
           <BaseSelect v-model="operator" :options="operatorOptions" />
         </div>
+      </div>
+      <div class="flex shrink-0 flex-nowrap items-center gap-2">
         <AppButton
           variant="secondary"
-          size="sm"
-          :icon="FileSpreadsheet"
-          :disabled="!movements.length"
-          @click="exportCsv"
-        >{{ $tv('Exportar') }}</AppButton>
+          size="md"
+          :icon="Download"
+          data-testid="export-movements"
+          @click="exportDialogVisible = true"
+        >
+          {{ $tv('Exportar') }}
+        </AppButton>
       </div>
     </div>
 
@@ -52,158 +56,74 @@
       </div>
     </div>
 
-    <!-- 流水表 -->
+    <!-- 流水表：单元格允许换行，卡片内滚动时表头吸顶 -->
     <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
-      <div v-if="loading" class="px-4 py-10 text-center text-xs text-muted">
+      <div v-if="loading && !movements.length" class="px-4 py-10 text-center text-xs text-muted">
         {{ $tv('Cargando...') }}
       </div>
-      <div v-else-if="!movements.length" class="px-4 py-12 text-center">
-        <p class="text-sm font-semibold text-secondary">{{ $tv('Sin movimientos') }}</p>
-        <p class="mt-1 text-xs text-muted">{{ $tv('Prueba con otro cliente, factura o rango de fechas.') }}</p>
-      </div>
-      <div v-else class="overflow-x-auto">
-        <table class="w-full min-w-[1080px] border-collapse text-left text-sm">
-          <thead>
-            <tr class="border-b border-line bg-surface-raised text-[11px] font-bold uppercase tracking-wider text-muted">
-              <th class="px-3 py-2.5">{{ $tv('Fecha') }}</th>
-              <th class="px-3 py-2.5">{{ $tv('Cliente') }}</th>
-              <th class="px-3 py-2.5">{{ $tv('Tipo') }}</th>
-              <th class="px-3 py-2.5">{{ $tv('Documento') }}</th>
-              <th class="px-3 py-2.5 text-right">{{ $tv('Monto') }}</th>
-              <th class="px-3 py-2.5 text-right">{{ $tv('Tasa') }}</th>
-              <th class="px-3 py-2.5">{{ $tv('Método') }}</th>
-              <th class="px-3 py-2.5">{{ $tv('Operador') }}</th>
-              <th v-if="hasClientScope" class="px-3 py-2.5 text-right">{{ $tv('Saldo') }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line">
-            <template v-for="row in movements" :key="row.id">
-              <tr
-                class="cursor-pointer transition-colors hover:bg-surface-raised/70"
-                :class="row.voided ? 'opacity-70' : ''"
-                :data-testid="`movement-${row.id}`"
-                @click="toggle(row)"
-              >
-                <td class="whitespace-nowrap px-3 py-2 font-mono text-xs text-muted">
-                  {{ row.date }}
-                </td>
-                <td class="max-w-[220px] truncate px-3 py-2 text-xs font-semibold text-primary">
-                  {{ row.client_name || '—' }}
-                </td>
-                <td class="px-3 py-2">
-                  <div class="flex flex-wrap items-center gap-1">
-                    <span
-                      class="inline-flex whitespace-nowrap rounded-sm px-2 py-0.5 text-[11px] font-bold"
-                      :class="typeClass(row.type)"
-                    >{{ typeLabel(row.type) }}</span>
-                    <span
-                      v-if="row.voided"
-                      class="inline-flex whitespace-nowrap rounded-sm bg-danger/15 px-2 py-0.5 text-[11px] font-bold text-danger"
-                    >{{ $tv('Anulado') }}</span>
-                  </div>
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 font-mono text-xs text-secondary">
-                  {{ row.reference || '—' }}
-                  <span v-if="row.type === 'CLIENT_REPAYMENT' && row.allocations?.length" class="ml-1 text-[10px] text-muted">
-                    · {{ row.allocations.length }}
-                  </span>
-                </td>
-                <td
-                  class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold"
-                  :class="row.voided ? 'text-muted line-through' : rowAmount(row) > 0 ? 'text-danger' : 'text-success'"
-                >
-                  {{ fmtSigned(rowAmount(row)) }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-muted">
-                  {{ row.bcv_rate ? fmtRate(row.bcv_rate) : '—' }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-xs text-secondary">
-                  {{ methodLabel(row) }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-xs text-secondary">
-                  {{ row.operator || '—' }}
-                </td>
-                <td v-if="hasClientScope" class="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-muted">
-                  {{ row.balance_after_usd != null ? fmt(row.balance_after_usd) : '—' }}
-                </td>
-              </tr>
-              <tr v-if="expandedId === row.id" :data-testid="`movement-detail-${row.id}`">
-                <td :colspan="hasClientScope ? 9 : 8" class="bg-surface-raised/70 px-4 py-3">
-                  <div class="space-y-2 text-xs">
-                    <div v-if="row.type === 'ORDER_CHARGE'" class="text-secondary">
-                      {{ $tv('Factura') }} {{ row.reference }}
-                      · {{ $tv('Saldo pendiente') }}
-                      <span class="font-mono font-bold text-danger">{{ fmt(row.unpaid_usd) }}</span>
-                    </div>
-                    <div v-if="row.type === 'CLIENT_REPAYMENT'">
-                      <div
-                        v-if="row.voided"
-                        class="mb-2 rounded-lg border border-danger/25 bg-danger/5 px-3 py-2 text-danger"
-                      >
-                        <p class="font-bold">
-                          {{ $tv('Cobro anulado') }}
-                          <span v-if="row.voided_by" class="font-normal"> · {{ row.voided_by }}</span>
-                          <span v-if="row.voided_at" class="font-normal"> · {{ formatDateTime(row.voided_at) }}</span>
-                        </p>
-                        <p v-if="row.void_reason" class="mt-0.5">
-                          {{ $tv('Motivo de anulación') }}: {{ row.void_reason }}
-                        </p>
-                      </div>
-                      <p class="mb-1.5 font-semibold text-secondary">{{ $tv('Aplicado a facturas') }}</p>
-                      <ul v-if="row.allocations?.length" class="space-y-1">
-                        <li
-                          v-for="alloc in row.allocations"
-                          :key="alloc.order_id"
-                          class="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface px-3 py-1.5"
-                        >
-                          <span class="font-mono font-bold text-primary">{{ alloc.order_no }}</span>
-                          <span class="font-mono text-secondary">{{ fmt(alloc.amount_usd) }}</span>
-                        </li>
-                      </ul>
-                      <p v-else class="text-muted">{{ $tv('Sin facturas asociadas') }}</p>
-                      <p v-if="row.original_currency" class="mt-2 text-muted">
-                        {{ $tv('Recibido') }}:
-                        <span class="font-mono text-secondary">
-                          {{ fmtOriginal(row) }}
-                        </span>
-                      </p>
-                      <p v-if="row.change_usd > 0" class="mt-1 text-accent">
-                        {{ $tv('Vuelto') }}:
-                        <span class="font-mono">−{{ fmt(row.change_usd) }}</span>
-                        <span class="text-muted">
-                          ({{ row.change_method === 'CASH_BS' ? $tv('Efectivo Bs.') : $tv('Efectivo $') }})
-                        </span>
-                      </p>
-                    </div>
-                    <div v-if="row.type === 'ORDER_REFUND'" class="text-secondary">
-                      {{ $tv('Devuelto en efectivo') }}:
-                      <span class="font-mono">{{ fmt(row.returned_paid_usd) }}</span>
-                      · {{ $tv('Deuda cancelada') }}:
-                      <span class="font-mono">{{ fmt(row.reversed_debt_usd) }}</span>
-                    </div>
-                    <div v-if="row.notes" class="text-muted">Notas: {{ row.notes }}</div>
-                    <div class="flex flex-wrap gap-2 pt-1">
-                      <AppButton
-                        v-if="row.client_id"
-                        variant="ghost"
-                        size="sm"
-                        @click.stop="openClient(row)"
-                      >{{ $tv('Ver cliente') }}</AppButton>
-                      <AppButton
-                        v-if="isAdmin && row.type === 'CLIENT_REPAYMENT' && row.payment_id && !row.voided"
-                        variant="danger-soft"
-                        size="sm"
-                        :data-testid="`void-payment-${row.payment_id}`"
-                        @click.stop="openVoidModal(row)"
-                      >{{ $tv('Anular cobro') }}</AppButton>
-                    </div>
-                  </div>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
+      <BaseTable
+        v-else
+        embedded
+        :columns="columns"
+        :data="movements"
+        :min-width="tableMinWidth"
+        row-key="id"
+        :max-height="tableMaxHeight"
+        :row-attrs="movementRowAttrs"
+        :is-row-active="(row) => detailRow?.id === row.id"
+        :empty-text="$tv('Sin movimientos')"
+        :empty-description="$tv('Prueba con otro cliente, factura o rango de fechas.')"
+        @row-click="openDetail"
+      >
+        <template #cell-date="{ row }">
+          <span class="block">{{ row.date }}</span>
+        </template>
+
+        <template #cell-client_name="{ row }">
+          <span class="block">{{ row.client_name || '—' }}</span>
+        </template>
+
+        <template #cell-type="{ row }">
+          <div class="flex flex-wrap items-center gap-1">
+            <span
+              class="inline-flex rounded-sm px-2 py-0.5 text-left text-[11px] font-bold leading-snug"
+              :class="typeClass(row.type)"
+            >{{ typeLabel(row.type) }}</span>
+            <span
+              v-if="row.voided"
+              class="inline-flex whitespace-nowrap rounded-sm bg-danger/15 px-2 py-0.5 text-[11px] font-bold text-danger"
+            >{{ $tv('Anulado') }}</span>
+          </div>
+        </template>
+
+        <template #cell-reference="{ row }">
+          <span class="block">
+            {{ row.reference || '—' }}<template v-if="row.type === 'CLIENT_REPAYMENT' && row.allocations?.length"> · {{ row.allocations.length }}</template>
+          </span>
+        </template>
+
+        <template #cell-amount="{ row }">
+          <span
+            :class="row.voided ? 'text-muted line-through' : rowAmount(row) > 0 ? 'text-danger' : 'text-success'"
+          >{{ fmtSigned(rowAmount(row)) }}</span>
+        </template>
+
+        <template #cell-rate="{ row }">
+          {{ row.bcv_rate ? fmtRate(row.bcv_rate) : '—' }}
+        </template>
+
+        <template #cell-method="{ row }">
+          <span class="block">{{ methodLabel(row) }}</span>
+        </template>
+
+        <template #cell-operator="{ row }">
+          <span class="block">{{ row.operator || '—' }}</span>
+        </template>
+
+        <template #cell-balance="{ row }">
+          {{ row.balance_after_usd != null ? fmt(row.balance_after_usd) : '—' }}
+        </template>
+      </BaseTable>
       <div
         v-if="!loading && total > movements.length"
         class="border-t border-line px-4 py-2.5 text-center text-[11px] text-muted"
@@ -218,6 +138,193 @@
         {{ total }} {{ total === 1 ? $tv('movimiento') : $tv('movimientos') }}
       </div>
     </div>
+
+    <!-- 流水详情弹窗 -->
+    <BaseModal
+      :visible="Boolean(detailRow)"
+      :title="$tv('Detalle del movimiento')"
+      size="standard"
+      @update:visible="handleDetailVisible"
+      @close="closeDetail"
+    >
+      <div
+        v-if="detailRow"
+        class="space-y-4"
+        :data-testid="`movement-detail-${detailRow.id}`"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-surface-raised/60 px-4 py-3">
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span
+                class="inline-flex rounded-sm px-2 py-0.5 text-[11px] font-bold leading-snug"
+                :class="typeClass(detailRow.type)"
+              >{{ typeLabel(detailRow.type) }}</span>
+              <span
+                v-if="detailRow.voided"
+                class="inline-flex whitespace-nowrap rounded-sm bg-danger/15 px-2 py-0.5 text-[11px] font-bold text-danger"
+              >{{ $tv('Anulado') }}</span>
+            </div>
+            <p class="break-words text-sm font-semibold leading-snug text-primary">
+              {{ detailRow.client_name || '—' }}
+            </p>
+            <p class="break-all font-mono text-xs text-muted">
+              {{ detailRow.reference || '—' }} · {{ detailRow.date }}
+            </p>
+          </div>
+          <div class="shrink-0 text-right">
+            <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Monto') }} (USD)</p>
+            <p
+              class="font-mono text-xl font-bold leading-tight"
+              :class="detailRow.voided ? 'text-muted line-through' : rowAmount(detailRow) > 0 ? 'text-danger' : 'text-success'"
+            >{{ fmtSigned(rowAmount(detailRow)) }}</p>
+          </div>
+        </div>
+
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-line px-4 py-3 text-xs">
+          <div class="min-w-0">
+            <dt class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Fecha') }}</dt>
+            <dd class="mt-0.5 break-words font-mono text-secondary">{{ formatDateTime(detailRow.timestamp) }}</dd>
+          </div>
+          <div class="min-w-0">
+            <dt class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Operador') }}</dt>
+            <dd class="mt-0.5 break-words text-secondary">{{ detailRow.operator || '—' }}</dd>
+          </div>
+          <div class="min-w-0">
+            <dt class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Método') }}</dt>
+            <dd class="mt-0.5 break-words text-secondary">{{ methodLabel(detailRow) }}</dd>
+          </div>
+          <div class="min-w-0">
+            <dt class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Tasa') }}</dt>
+            <dd class="mt-0.5 break-words font-mono text-secondary">
+              {{ detailRow.bcv_rate ? fmtRate(detailRow.bcv_rate) : '—' }}
+            </dd>
+          </div>
+          <div v-if="hasClientScope" class="min-w-0">
+            <dt class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Saldo') }}</dt>
+            <dd class="mt-0.5 break-words font-mono text-secondary">
+              {{ detailRow.balance_after_usd != null ? fmt(detailRow.balance_after_usd) : '—' }}
+            </dd>
+          </div>
+        </dl>
+
+        <div
+          v-if="detailRow.type === 'ORDER_CHARGE'"
+          class="rounded-xl border border-danger/20 bg-danger/5 px-4 py-3 text-xs leading-relaxed text-secondary"
+        >
+          {{ $tv('Factura') }} <span class="break-all font-mono font-bold text-primary">{{ detailRow.reference }}</span>
+          · {{ $tv('Saldo pendiente') }}
+          <span class="font-mono font-bold text-danger">{{ fmt(detailRow.unpaid_usd) }}</span>
+        </div>
+
+        <div v-if="detailRow.type === 'CLIENT_REPAYMENT'" class="space-y-3">
+          <div
+            v-if="detailRow.voided"
+            class="rounded-xl border border-danger/25 bg-danger/5 px-4 py-3 text-xs text-danger"
+          >
+            <p class="font-bold">
+              {{ $tv('Cobro anulado') }}
+              <span v-if="detailRow.voided_by" class="font-normal"> · {{ detailRow.voided_by }}</span>
+              <span v-if="detailRow.voided_at" class="font-normal"> · {{ formatDateTime(detailRow.voided_at) }}</span>
+            </p>
+            <p v-if="detailRow.void_reason" class="mt-1 break-words leading-snug">
+              {{ $tv('Motivo de anulación') }}: {{ detailRow.void_reason }}
+            </p>
+          </div>
+          <div>
+            <p class="mb-2 text-xs font-bold text-secondary">{{ $tv('Aplicado a facturas') }}</p>
+            <ul v-if="detailRow.allocations?.length" class="space-y-1.5">
+              <li
+                v-for="alloc in detailRow.allocations"
+                :key="alloc.order_id"
+                class="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
+              >
+                <span class="break-all font-mono font-bold text-primary">{{ alloc.order_no }}</span>
+                <span class="shrink-0 font-mono text-secondary">{{ fmt(alloc.amount_usd) }}</span>
+              </li>
+            </ul>
+            <p v-else class="text-xs text-muted">{{ $tv('Sin facturas asociadas') }}</p>
+          </div>
+          <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+            <p v-if="detailRow.original_currency" class="text-muted">
+              {{ $tv('Recibido') }}:
+              <span class="font-mono text-secondary">{{ fmtOriginal(detailRow) }}</span>
+            </p>
+            <p v-if="detailRow.change_usd > 0" class="text-accent">
+              {{ $tv('Vuelto') }}:
+              <span class="font-mono">−{{ fmt(detailRow.change_usd) }}</span>
+              <span class="text-muted">
+                ({{ detailRow.change_method === 'CASH_BS' ? $tv('Efectivo Bs.') : $tv('Efectivo $') }})
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div
+          v-if="detailRow.type === 'ORDER_REFUND'"
+          class="grid grid-cols-2 gap-3 rounded-xl border border-warning/25 bg-warning/5 px-4 py-3 text-xs"
+        >
+          <div class="min-w-0">
+            <p class="text-muted">{{ $tv('Devuelto en efectivo') }}</p>
+            <p class="mt-0.5 break-words font-mono font-bold text-primary">{{ fmt(detailRow.returned_paid_usd) }}</p>
+          </div>
+          <div class="min-w-0">
+            <p class="text-muted">{{ $tv('Deuda cancelada') }}</p>
+            <p class="mt-0.5 break-words font-mono font-bold text-primary">{{ fmt(detailRow.reversed_debt_usd) }}</p>
+          </div>
+        </div>
+
+        <div
+          v-if="detailRow.notes"
+          class="rounded-xl border border-line bg-surface-raised/50 px-4 py-3 text-xs"
+        >
+          <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Notas') }}</p>
+          <p class="mt-1 whitespace-pre-wrap break-words leading-relaxed text-secondary">{{ detailRow.notes }}</p>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="flex w-full items-center justify-between gap-2">
+          <AppButton
+            v-if="detailRow?.client_id"
+            variant="secondary"
+            size="md"
+            data-testid="movement-open-client"
+            @click="openClientFromDetail"
+          >
+            {{ $tv('Ver cliente') }}
+          </AppButton>
+          <span v-else />
+          <div class="flex items-center gap-2">
+            <AppButton
+              v-if="isAdmin && detailRow?.type === 'CLIENT_REPAYMENT' && detailRow?.payment_id && !detailRow?.voided"
+              variant="danger-soft"
+              size="md"
+              :data-testid="`void-payment-${detailRow.payment_id}`"
+              @click="openVoidModalFromDetail"
+            >
+              {{ $tv('Anular cobro') }}
+            </AppButton>
+            <AppButton
+              variant="secondary"
+              size="md"
+              data-testid="movement-detail-close"
+              @click="closeDetail"
+            >
+              {{ $tv('Cerrar') }}
+            </AppButton>
+          </div>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- 导出选择：三语 + Excel / CSV / PDF，走后端导出全部筛选结果 -->
+    <ExportDialog
+      :visible="exportDialogVisible"
+      :default-lang="exportLang"
+      default-format="xlsx"
+      @cancel="exportDialogVisible = false"
+      @confirm="handleExportConfirm"
+    />
 
     <BaseModal
       :visible="voidModalVisible"
@@ -266,24 +373,28 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
-import { FileSpreadsheet } from "lucide-vue-next";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { Download } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
-import { formatNumber, formatPlainNumber, formatMoney, formatBsAmount } from "../utils/money";
+import { formatNumber, formatMoney, formatBsAmount } from "../utils/money";
 import { localize, useI18n } from "../composables/useI18n";
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
+import { useExports } from "../composables/useExports";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseInput from "./ui/BaseInput.vue";
+import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
+import ExportDialog from "./ui/ExportDialog.vue";
 import AppButton from "./ui/AppButton.vue";
 
 const emit = defineEmits(["open-client"]);
 const { currentLang } = useI18n();
 const { currentUserObj } = useAuth();
 const { showToast } = useNotifications();
+const { exportClientMovements } = useExports();
 const isAdmin = computed(() =>
   ["admin", "super_admin"].includes(String(currentUserObj.value?.role || "").toLowerCase())
 );
@@ -297,10 +408,93 @@ const loading = ref(false);
 const movements = ref([]);
 const total = ref(0);
 const totals = ref({ charges_usd: 0, payments_usd: 0, refunds_usd: 0 });
-const expandedId = ref("");
+const detailRow = ref(null);
 const hasClientScope = ref(false);
 const methods = ref([]);
 const operators = ref([]);
+
+const exportDialogVisible = ref(false);
+const exportLang = computed(() => {
+  const lang = String(currentLang.value || "es").toLowerCase().slice(0, 2);
+  return ["es", "zh", "en"].includes(lang) ? lang : "es";
+});
+
+const tableMaxHeight = "max(280px, calc(100dvh - 445px))";
+const tableMinWidth = computed(() =>
+  hasClientScope.value
+    ? "min-w-[1120px] erp-table-2line"
+    : "min-w-[1020px] erp-table-2line"
+);
+
+const columns = computed(() => {
+  const cols = [
+    {
+      key: "date",
+      label: localize("Fecha"),
+      headerClass: "w-[112px] whitespace-normal px-3",
+      cellClass: "whitespace-normal break-words px-3 font-mono text-xs leading-snug text-muted",
+    },
+    {
+      key: "client_name",
+      label: localize("Cliente"),
+      headerClass: "min-w-[180px] whitespace-normal px-3",
+      cellClass: "whitespace-normal break-words px-3 text-xs font-semibold leading-snug text-primary",
+    },
+    {
+      key: "type",
+      label: localize("Tipo"),
+      headerClass: "w-[152px] whitespace-normal px-3",
+      cellClass: "whitespace-normal px-3",
+    },
+    {
+      key: "reference",
+      label: localize("Documento"),
+      headerClass: "w-[140px] whitespace-normal px-3",
+      cellClass: "whitespace-normal break-all px-3 font-mono text-xs leading-snug text-secondary",
+    },
+    {
+      key: "amount",
+      label: localize("Monto"),
+      align: "right",
+      headerClass: "w-[124px] whitespace-normal px-3",
+      cellClass: "whitespace-nowrap px-3 text-right font-mono font-semibold",
+    },
+    {
+      key: "rate",
+      label: localize("Tasa"),
+      align: "right",
+      headerClass: "w-[96px] whitespace-normal px-3",
+      cellClass: "whitespace-nowrap px-3 text-right font-mono text-xs text-muted",
+    },
+    {
+      key: "method",
+      label: localize("Método"),
+      headerClass: "w-[116px] whitespace-normal px-3",
+      cellClass: "whitespace-normal break-words px-3 text-xs leading-snug text-secondary",
+    },
+    {
+      key: "operator",
+      label: localize("Operador"),
+      headerClass: "w-[112px] whitespace-normal px-3",
+      cellClass: "whitespace-normal break-words px-3 text-xs leading-snug text-secondary",
+    },
+  ];
+  if (hasClientScope.value) {
+    cols.push({
+      key: "balance",
+      label: localize("Saldo"),
+      align: "right",
+      headerClass: "w-[124px] whitespace-normal px-3",
+      cellClass: "whitespace-nowrap px-3 text-right font-mono text-xs text-muted",
+    });
+  }
+  return cols;
+});
+
+const movementRowAttrs = (row) => ({
+  "data-testid": `movement-${row.id}`,
+  class: row.voided ? "opacity-70" : "",
+});
 
 let debounceTimer = null;
 let requestSeq = 0;
@@ -419,15 +613,52 @@ const load = async () => {
     hasClientScope.value = (body.items || []).some(
       (item) => item.balance_after_usd != null
     );
+    if (detailRow.value && !movements.value.some((item) => item.id === detailRow.value.id)) {
+      detailRow.value = null;
+    }
   } catch (error) {
     if (seq === requestSeq) {
       movements.value = [];
       total.value = 0;
+      detailRow.value = null;
       console.error("[movements]", error);
     }
   } finally {
     if (seq === requestSeq) loading.value = false;
   }
+};
+
+const openDetail = (row) => {
+  detailRow.value = row;
+};
+
+const closeDetail = () => {
+  detailRow.value = null;
+};
+
+const handleDetailVisible = (visible) => {
+  if (!visible) closeDetail();
+};
+
+const openClientFromDetail = () => {
+  const row = detailRow.value;
+  if (!row?.client_id) return;
+  const payload = { id: row.client_id, name: row.client_name };
+  detailRow.value = null;
+  nextTick(() => emit("open-client", payload));
+};
+
+const handleExportConfirm = ({ lang, format }) => {
+  exportDialogVisible.value = false;
+  exportClientMovements({
+    lang,
+    format,
+    q: query.value.trim(),
+    dateFrom: dateFrom.value,
+    dateTo: dateTo.value,
+    method: method.value,
+    operator: operator.value,
+  });
 };
 
 const voidModalVisible = ref(false);
@@ -439,6 +670,13 @@ const openVoidModal = (row) => {
   voidTarget.value = row;
   voidReason.value = "";
   voidModalVisible.value = true;
+};
+
+const openVoidModalFromDetail = () => {
+  const row = detailRow.value;
+  if (!row) return;
+  detailRow.value = null;
+  nextTick(() => openVoidModal(row));
 };
 
 const closeVoidModal = () => {
@@ -480,40 +718,6 @@ const executeVoid = async () => {
   } finally {
     isVoiding.value = false;
   }
-};
-
-const toggle = (row) => {
-  expandedId.value = expandedId.value === row.id ? "" : row.id;
-};
-
-const openClient = (row) => emit("open-client", { id: row.client_id, name: row.client_name });
-
-const exportCsv = () => {
-  const header = [
-    "Fecha", "Cliente", "Tipo", "Estado", "Documento", "Monto USD", "Tasa", "Método", "Operador", "Notas",
-  ];
-  const rows = movements.value.map((row) => [
-    row.date,
-    row.client_name || "",
-    typeLabel(row.type),
-    row.voided ? "Anulado" : "Activo",
-    row.reference || "",
-    formatPlainNumber(rowAmount(row)),
-    row.bcv_rate ? formatPlainNumber(row.bcv_rate, 4) : "",
-    row.method || "",
-    row.operator || "",
-    row.notes || "",
-  ]);
-  const csv = [header, ...rows]
-    .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-    .join("\n");
-  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `movimientos_${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
 };
 
 watch([method, operator], () => load());

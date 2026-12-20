@@ -241,7 +241,7 @@
     </div>
 
     <!-- ==================== 收款流水（原应收流水页，并入本页第三页签） ==================== -->
-    <ReceivablesView v-if="activeSection === 'movements'" />
+    <ReceivablesView v-if="activeSection === 'movements'" @open-client="openClientFromMovement" />
 
     <!-- ==================== 弹窗 ==================== -->
     <ClientWorkspace
@@ -750,6 +750,24 @@ const openDetail = (client) => {
 const onDeleteFromDetail = (client) => {
   detailVisible.value = false;
   emit("delete-client", client);
+};
+
+// 收款流水「Ver cliente」：优先用已加载的客户列表对象，不在当前页/筛选下时再回查完整档案。
+const openClientFromMovement = async ({ id, name } = {}) => {
+  if (!id) return;
+  const known = (props.clientsList || []).find((c) => c.id === id);
+  if (known) {
+    openDetail(known);
+    return;
+  }
+  let client = { id, name: name || "" };
+  try {
+    const res = await apiFetch(`/api/clients/${id}`);
+    if (res.ok) client = await res.json();
+  } catch (e) {
+    console.error("No se pudo cargar el cliente", e);
+  }
+  openDetail(client);
 };
 
 /* ==================== 新建 / 编辑 ==================== */
