@@ -257,10 +257,13 @@
           </button>
         </div>
         <div class="rounded-xl border border-line bg-surface p-3">
-          <div class="flex items-center justify-between">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.salePrice }}</p>
-          </div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.salePrice }}</p>
           <p class="mt-1 truncate font-mono text-xl font-black tabular-nums text-success" :title="formatMoney(selectedPart.price)">{{ formatMoney(selectedPart.price) }}</p>
+          <p
+            v-if="priceMargin(selectedPart.price) != null"
+            class="mt-0.5 font-mono text-[10px] font-semibold text-muted"
+            data-testid="detail-regular-margin"
+          >{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.price)) }}</p>
         </div>
       </div>
       <div class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3">
@@ -269,6 +272,31 @@
           <p class="mt-0.5 text-[10px] text-muted">{{ labels.totalValueHint }}</p>
         </div>
         <p class="shrink-0 truncate font-mono text-xl font-black tabular-nums text-primary" :title="formatMoney(selectedPartTotalValue)">{{ formatMoney(selectedPartTotalValue) }}</p>
+      </div>
+
+      <div
+        v-if="canViewCostPrice || canViewProfit"
+        class="rounded-2xl border border-line bg-surface p-3 shadow-sm"
+        data-testid="detail-profit-card"
+      >
+        <MobileSectionTitle :title="profitSectionTitle" />
+        <div class="mt-2.5 grid gap-2.5" :class="canViewCostPrice && canViewProfit ? 'grid-cols-2' : 'grid-cols-1'">
+          <div v-if="canViewCostPrice" class="rounded-xl bg-surface-raised p-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.cost }}</p>
+            <p class="mt-1 font-mono text-lg font-black tabular-nums text-warning" data-testid="detail-cost">{{ formatMoney(selectedPart.cost_price) }}</p>
+          </div>
+          <div v-if="canViewProfit" class="rounded-xl bg-surface-raised p-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.profit }}</p>
+            <p
+              class="mt-1 font-mono text-lg font-black tabular-nums"
+              :class="selectedPartProfit != null && selectedPartProfit < 0 ? 'text-danger' : 'text-success'"
+              data-testid="detail-profit"
+            >{{ selectedPartProfit == null ? "—" : formatMoney(selectedPartProfit) }}</p>
+            <p v-if="selectedPartMarginPct != null" class="mt-0.5 text-[10px] font-semibold text-muted">
+              {{ labels.marginMarkup }}: <span class="font-mono font-bold text-secondary">{{ selectedPartMarginPct.toFixed(1) }}%</span>
+            </p>
+          </div>
+        </div>
       </div>
       <div v-if="hasSpecialPrices(selectedPart)" class="bg-surface rounded-xl border border-line overflow-hidden">
         <div class="border-b border-line bg-surface-raised px-3 py-2.5">
@@ -279,18 +307,21 @@
             <span class="shrink-0 font-bold text-primary">{{ labels.mayor }}</span>
             <span class="min-w-0 text-right">
               <span class="block truncate font-mono font-bold tabular-nums text-success" :title="formatMoney(selectedPart.mayorista_price)">{{ formatMoney(selectedPart.mayorista_price) }}</span>
+              <span v-if="priceMargin(selectedPart.mayorista_price) != null" class="mt-0.5 block font-mono text-[10px] font-semibold text-muted">{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.mayorista_price)) }}</span>
             </span>
           </div>
           <div v-if="hasPositivePrice(selectedPart.taller_price)" class="p-3 flex justify-between gap-2 text-xs">
             <span class="shrink-0 font-bold text-primary">{{ labels.taller }}</span>
             <span class="min-w-0 text-right">
               <span class="block truncate font-mono font-bold tabular-nums text-info" :title="formatMoney(selectedPart.taller_price)">{{ formatMoney(selectedPart.taller_price) }}</span>
+              <span v-if="priceMargin(selectedPart.taller_price) != null" class="mt-0.5 block font-mono text-[10px] font-semibold text-muted">{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.taller_price)) }}</span>
             </span>
           </div>
           <div v-if="hasPositivePrice(selectedPart.mayor3_price)" class="p-3 flex justify-between gap-2 text-xs">
             <span class="shrink-0 font-bold text-primary">{{ labels.mayor3 }}</span>
             <span class="min-w-0 text-right">
               <span class="block truncate font-mono font-bold tabular-nums text-warning" :title="formatMoney(selectedPart.mayor3_price)">{{ formatMoney(selectedPart.mayor3_price) }}</span>
+              <span v-if="priceMargin(selectedPart.mayor3_price) != null" class="mt-0.5 block font-mono text-[10px] font-semibold text-muted">{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.mayor3_price)) }}</span>
             </span>
           </div>
         </div>
@@ -452,6 +483,7 @@
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { formatQty } from "../utils/quantity";
+import { formatGrossMarginPct, grossMarginPct } from "../utils/margin";
 import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { ref, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
 import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2 } from 'lucide-vue-next';
@@ -497,6 +529,11 @@ const labels = localizeReactive({
   more: "Más", exportProducts: "Exportar Productos", archived: "Archivados",
   deleteProductTitle: "Eliminar producto",
   correctInitialStock: "Corregir carga inicial",
+  profitSection: "Costo y ganancia",
+  cost: "Costo",
+  profit: "Ganancia",
+  margin: "Margen",
+  marginMarkup: "Margen s/ costo",
   moreGroupProducts: "Configuración de productos", moreGroupBatch: "Lote e impresión", moreGroupData: "Datos y archivo",
   moreCategoriesDesc: "Organizar productos por categoría", moreUnitsDesc: "Gestionar unidades de venta y empaque", morePriceDesc: "Ajuste individual o masivo de precios",
   moreBulkDesc: "Crear varios productos desde archivo o lista", moreLabelsDesc: "Imprimir etiquetas en 80 mm o A4",
@@ -657,6 +694,25 @@ const selectedPartTotalValue = computed(() => {
   if (!part) return 0;
   return Number(part.stock || 0) * Number(part.price || 0);
 });
+const canViewCostPrice = computed(() => hasPermission("data:cost_view"));
+const canViewProfit = computed(() => hasPermission("data:profit_view"));
+const selectedPartProfit = computed(() => {
+  const value = selectedPart.value?.profit_usd;
+  return value == null || !Number.isFinite(Number(value)) ? null : Number(value);
+});
+const profitSectionTitle = computed(() => {
+  if (canViewCostPrice.value && canViewProfit.value) return labels.profitSection;
+  return canViewProfit.value ? labels.profit : labels.cost;
+});
+const selectedPartMarginPct = computed(() => {
+  const value = selectedPart.value?.profit_margin_pct;
+  return value == null || !Number.isFinite(Number(value)) ? null : Number(value);
+});
+function priceMargin(price) {
+  const cost = Number(selectedPart.value?.cost_price);
+  if (!canViewProfit.value || !canViewCostPrice.value || !Number.isFinite(cost) || cost <= 0) return null;
+  return grossMarginPct(price, cost);
+}
 
 
 const inventoryStats = computed(() => {

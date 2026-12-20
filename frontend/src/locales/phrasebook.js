@@ -4487,4 +4487,5 @@ Object.assign(PHRASEBOOK, {
   "Máximo 3 decimales": { zh: "最多 3 位小数", en: "Maximum 3 decimals" },
   "Ingresa una cantidad válida": { zh: "请输入有效数量", en: "Enter a valid quantity" },
   "Sin conexión: corregir la carga inicial requiere conexión.": { zh: "离线状态下无法修正期初库存，需要联网。", en: "Offline: correcting initial stock requires a connection." },
+  "Costo y ganancia": { zh: "成本与利润", en: "Cost and profit" },
 });
