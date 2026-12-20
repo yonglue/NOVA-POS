@@ -4414,4 +4414,7 @@ Object.assign(PHRASEBOOK, {
   "Aplicar precios ({count})": { zh: "应用价格（{count}）", en: "Apply prices ({count})" },
   "{count} productos afectados": { zh: "影响 {count} 个商品", en: "{count} products affected" },
   "1 producto afectado": { zh: "影响 1 个商品", en: "1 product affected" },
+  "Restaurar producto": { zh: "恢复商品", en: "Restore product" },
+  '¿Restaurar el producto "{name}"? Volverá al inventario y al catálogo.': { zh: '确认恢复商品“{name}”？恢复后会重新出现在库存和商品目录中。', en: 'Restore product "{name}"? It will return to inventory and the catalog.' },
+  "Sin conexión: los productos archivados son de solo lectura.": { zh: "离线状态下已归档商品仅可查看。", en: "Offline: archived products are read-only." },
 });

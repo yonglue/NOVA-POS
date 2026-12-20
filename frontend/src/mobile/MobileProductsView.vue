@@ -21,6 +21,16 @@
                 <Download :size="18" />
               </MobileIconButton>
               <MobileIconButton
+                v-if="canViewArchived"
+                tone="accent"
+                :aria-label="$tv('Archivados')"
+                :title="$tv('Archivados')"
+                data-testid="btn-mobile-inventory-archived"
+                @click="archivedOpen = true"
+              >
+                <Archive :size="18" />
+              </MobileIconButton>
+              <MobileIconButton
                 tone="accent"
                 :aria-label="$tv('Escanear producto')"
                 data-testid="btn-mobile-inventory-scan"
@@ -380,6 +390,12 @@
       @applied="refresh"
     />
 
+    <MobileArchivedProductsSheet
+      :open="archivedOpen"
+      @close="archivedOpen = false"
+      @restored="refresh"
+    />
+
     <!-- 图片全屏预览 -->
     <Teleport to="body">
       <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[var(--mobile-z-image-zoom)] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
@@ -395,7 +411,7 @@ import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, Plus, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp } from 'lucide-vue-next';
+import { Package, Plus, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive } from 'lucide-vue-next';
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
@@ -422,6 +438,7 @@ import MobileExportSheet from "./ui/MobileExportSheet.vue";
 import MobileUnitsSheet from "./MobileUnitsSheet.vue";
 import MobileCategoriesSheet from "./MobileCategoriesSheet.vue";
 import MobilePriceAdjustSheet from "./MobilePriceAdjustSheet.vue";
+import MobileArchivedProductsSheet from "./MobileArchivedProductsSheet.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
@@ -501,6 +518,7 @@ const inventoryAuditsOpen = ref(false);
 const unitsSheetOpen = ref(false);
 const categoriesSheetOpen = ref(false);
 const priceAdjustOpen = ref(false);
+const archivedOpen = ref(false);
 const editProductOpen = ref(false);
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
@@ -509,6 +527,7 @@ const canViewInventoryAudits = computed(
 const canViewUnits = computed(() => hasPermission("parts:view"));
 const canViewCategories = computed(() => hasPermission("parts:view"));
 const canAccessPriceAdjust = computed(() => hasPermission("parts:view"));
+const canViewArchived = computed(() => hasPermission("parts:view"));
 const inventoryOpsMode = ref("lookup");
 const inventoryOpsPart = ref(null);
 const selectedPartTotalValue = computed(() => {
