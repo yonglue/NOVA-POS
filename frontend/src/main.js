@@ -48,12 +48,19 @@ function mountMainApp() {
   app.mount("#app");
 
   // 注册 Service Worker (PWA 离线支持)
+  // mountMainApp 在词库 JSON 异步加载完成后才执行，此时 window 的 load 事件通常已经触发；
+  // 只监听 load 会导致生产环境永远不注册 SW，所以已加载完就直接注册。
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
+    const registerServiceWorker = () => {
       navigator.serviceWorker.register("/sw.js").catch(() => {
         // 开发环境或没有 https 时静默失败即可
       });
-    });
+    };
+    if (document.readyState === "complete") {
+      registerServiceWorker();
+    } else {
+      window.addEventListener("load", registerServiceWorker, { once: true });
+    }
   } else if ("serviceWorker" in navigator) {
     // 开发环境清掉旧版 PWA 留下的 TOS 缓存/Service Worker，避免 5173 继续显示旧品牌。
     navigator.serviceWorker.getRegistrations()

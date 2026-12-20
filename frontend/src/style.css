@@ -1037,17 +1037,8 @@ html:not(.dark) .pos-soft {
   opacity: 0;
 }
 
-@keyframes mobile-detail-sheet-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-.mobile-detail-sheet {
-  animation: mobile-detail-sheet-in 0.18s ease-out;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .mobile-loading-bar,
-  .mobile-detail-sheet {
+  .mobile-loading-bar {
     animation: none;
   }
   .mobile-loading-fade-enter-active,

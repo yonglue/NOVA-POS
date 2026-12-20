@@ -19,7 +19,7 @@ export function useAppVersion() {
     if (checking.value) return;
     checking.value = true;
     try {
-      const res = await apiFetch("/api/system/version");
+      const res = await apiFetch("/api/system/version", { silent: true });
       if (!res || !res.ok) return;
       const data = await res.json();
       const v = data.version || "";

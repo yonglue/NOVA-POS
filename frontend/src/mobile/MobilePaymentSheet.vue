@@ -14,6 +14,14 @@
               <span class="font-mono text-2xl font-black leading-none tabular-nums text-danger">{{ formatMoney(client?.debt || 0) }}</span>
             </div>
             <div
+              v-if="!isOnline"
+              class="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-warning"
+              data-testid="mobile-payment-offline-note"
+            >
+              <WifiOff :size="15" class="mt-0.5 shrink-0" />
+              <span class="min-w-0">{{ labels.offlineNotice }}</span>
+            </div>
+            <div
               v-if="contextError"
               class="flex items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-bold text-danger"
             >
@@ -133,11 +141,17 @@
 
 <script setup>
 import { computed, ref, watch, onUnmounted } from "vue";
-import { HandCoins, Loader2 } from "lucide-vue-next";
+import { HandCoins, Loader2, WifiOff } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, parseMoneyInput } from "../utils/money";
 import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
+import {
+  isMobileOnline,
+  fetchMobileCached,
+  queueMobilePayment,
+  markMobileNetworkDown,
+} from "./offline";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
@@ -166,6 +180,7 @@ const labels = localizeReactive({
   cashHint: "El efectivo queda en manos del propietario: no entra a la caja ni al cierre. El cobro se sincroniza con la tienda en pocos minutos.",
   save: "Registrar cobro",
   saving: "Guardando...",
+  offlineNotice: "Sin conexión: el cobro se guardará en este teléfono y se enviará automáticamente al recuperar la señal.",
 });
 
 const currencyOptions = [
@@ -203,6 +218,7 @@ function emptyForm() {
     reference_no: "",
     notes: "",
     target_order_id: null,
+    request_id: newRequestId(),
   };
 }
 
@@ -258,15 +274,16 @@ async function loadContext() {
   if (!props.client?.id) return;
   const tasks = [
     (async () => {
-      const res = await apiFetch(`/api/clients/${props.client.id}/open-orders`, { silent: true });
+      const res = await fetchMobileCached(`/api/clients/${props.client.id}/open-orders`, {
+        timeoutMs: 6000,
+      });
       if (!res.ok) throw new Error("open-orders");
-      return (await res.json()).orders || [];
+      return res.data?.orders || [];
     })(),
     (async () => {
-      const res = await apiFetch("/api/settings/bcv-rate", { silent: true });
+      const res = await fetchMobileCached("/api/settings/bcv-rate", { timeoutMs: 6000 });
       if (!res.ok) throw new Error("bcv-rate");
-      const data = await res.json();
-      return Number(data.rate || 0);
+      return Number(res.data?.rate || 0);
     })(),
   ];
   const [ordersResult, rateResult] = await Promise.allSettled(tasks);
@@ -304,22 +321,26 @@ async function submit() {
     errorMessage.value = localize("Cliente no válido.");
     return;
   }
+  const requestId = form.value.request_id || newRequestId();
+  form.value.request_id = requestId;
+  const payload = {
+    client_id: props.client.id,
+    amount,
+    currency: form.value.currency,
+    payment_method: form.value.payment_method,
+    bcv_rate: form.value.currency === "BS" ? rate : null,
+    reference_no: form.value.reference_no.trim(),
+    notes: form.value.notes.trim(),
+    target_order_id: form.value.target_order_id || null,
+    request_id: requestId,
+  };
 
   submitting.value = true;
   try {
     const res = await apiFetch("/api/mobile/payments", {
       method: "POST",
-      body: JSON.stringify({
-        client_id: props.client.id,
-        amount,
-        currency: form.value.currency,
-        payment_method: form.value.payment_method,
-        bcv_rate: form.value.currency === "BS" ? rate : null,
-        reference_no: form.value.reference_no.trim(),
-        notes: form.value.notes.trim(),
-        target_order_id: form.value.target_order_id || null,
-        request_id: newRequestId(),
-      }),
+      body: JSON.stringify(payload),
+      silent: true,
     });
     if (!res.ok) {
       errorMessage.value = await readApiError(res);
@@ -336,7 +357,23 @@ async function submit() {
     emit("close");
   } catch (error) {
     console.error(error);
-    errorMessage.value = localize("No se pudo registrar el cobro.");
+    markMobileNetworkDown();
+    try {
+      const queued = await queueMobilePayment(payload, {
+        clientName: props.client?.name || props.client?.client_name || "",
+      });
+      showToast(localize("Sin conexión: cobro guardado para sincronizar."), "success");
+      emit("saved", {
+        status: "QUEUED",
+        queued: true,
+        request_id: queued.request_id,
+      });
+      form.value = emptyForm();
+      emit("close");
+    } catch (queueError) {
+      console.error(queueError);
+      errorMessage.value = localize("No se pudo registrar el cobro.");
+    }
   } finally {
     submitting.value = false;
   }

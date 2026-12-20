@@ -7,21 +7,31 @@
       class="relative z-10 bg-surface-raised flex flex-col min-h-full"
     >
       <!-- 顶部固定区 -->
-      <header class="sticky top-0 z-20 bg-surface-raised/90 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
+      <header class="sticky top-0 z-20 bg-surface-raised px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
         <MobilePageHeader :title="labels.inventory" :icon="Package">
           <template #right>
-            <!-- 固定占位槽：仅低库存时显示下载按钮，切换筛选时顶栏宽度不变、不抖动 -->
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
+            <div class="flex items-center gap-1">
               <MobileIconButton
-                v-if="stockFilter === 'low'"
                 tone="accent"
-                :aria-label="$tv('Lista de bajo stock')"
-                :disabled="isDownloadingLowStock"
-                @click="downloadLowStock"
+                :aria-label="$tv('Escanear producto')"
+                data-testid="btn-mobile-inventory-scan"
+                @click="openInventoryOps('lookup')"
               >
-                <Download :size="18" />
+                <ScanBarcode :size="18" />
               </MobileIconButton>
-            </span>
+              <!-- 固定占位槽：仅低库存时显示下载按钮，切换筛选时顶栏宽度不变、不抖动 -->
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
+                <MobileIconButton
+                  v-if="stockFilter === 'low'"
+                  tone="accent"
+                  :aria-label="$tv('Lista de bajo stock')"
+                  :disabled="isDownloadingLowStock"
+                  @click="downloadLowStock"
+                >
+                  <Download :size="18" />
+                </MobileIconButton>
+              </span>
+            </div>
           </template>
         </MobilePageHeader>
 
@@ -100,7 +110,7 @@
             @keydown.enter.prevent="openDetail(part)"
             @keydown.space.prevent="openDetail(part)"
             data-testid="part-card"
-            class="relative mb-3 flex cursor-pointer flex-col rounded-xl border border-line bg-surface p-3 shadow-sm transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            class="relative mb-3 flex cursor-pointer flex-col rounded-xl border border-line bg-surface p-3 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
 
           <div class="flex items-start justify-between gap-3">
@@ -220,7 +230,32 @@
           </div>
         </div>
       </div>
+
+      <template v-if="hasPermission('parts:stock_adjust')" #footer>
+        <div class="grid grid-cols-3 gap-2">
+          <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('in', selectedPart)">
+            <ArrowDownToLine :size="15" />
+            {{ $tv("Entrada") }}
+          </MobileButton>
+          <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('out', selectedPart)">
+            <ArrowUpFromLine :size="15" />
+            {{ $tv("Salida") }}
+          </MobileButton>
+          <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('count', selectedPart)">
+            <ClipboardList :size="15" />
+            {{ $tv("Conteo") }}
+          </MobileButton>
+        </div>
+      </template>
     </MobileDetailSheet>
+
+    <MobileInventoryOps
+      :open="inventoryOpsOpen"
+      :mode="inventoryOpsMode"
+      :initial-part="inventoryOpsPart"
+      @close="closeInventoryOps"
+      @completed="handleInventoryOpsCompleted"
+    />
 
     <!-- 图片全屏预览 -->
     <Teleport to="body">
@@ -237,8 +272,10 @@ import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
-import { apiFetch, apiUrl } from "../utils/api";
+import { Package, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList } from 'lucide-vue-next';
+import { apiUrl } from "../utils/api";
+import { putParts } from "../offline/db";
+import { fetchMobileCached } from "./offline";
 import { apiDownload } from "../utils/download";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
@@ -254,6 +291,7 @@ import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
+import MobileInventoryOps from "./MobileInventoryOps.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
@@ -293,6 +331,7 @@ const partIsRefreshing = ref(false);
 const hasLoadedParts = ref(false);
 const partError = ref(false);
 let partsRequestId = 0;
+let lastLoadedAt = 0;
 const partStats = ref({ total_skus: 0, total_value: 0, in_stock_count: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
 const stockFilter = ref("all");
@@ -303,6 +342,9 @@ const hasActiveProductFilters = computed(
 
 const selectedPart = ref(null);
 const showImageZoom = ref(false);
+const inventoryOpsOpen = ref(false);
+const inventoryOpsMode = ref("lookup");
+const inventoryOpsPart = ref(null);
 const selectedPartTotalValue = computed(() => {
   const part = selectedPart.value;
   if (!part) return 0;
@@ -356,8 +398,10 @@ const hasSpecialPrices = (part) =>
   hasPositivePrice(part?.mayor3_price);
 
 // ====== 分页加载 ======
-const fetchParts = async (reset = false, silent = false) => {
+const fetchParts = async (reset = false, silent = false, preserveLoaded = false) => {
   let requestId = partsRequestId;
+  const resumePage = partPage.value;
+  const previousCount = parts.value.length;
   if (reset) {
     const initialLoad = !hasLoadedParts.value;
     requestId = ++partsRequestId;
@@ -386,20 +430,42 @@ const fetchParts = async (reset = false, silent = false) => {
     if (stockFilter.value === "low") params.set("low_stock", "true");
     if (stockFilter.value === "out") params.set("out_of_stock", "true");
 
-    const res = await apiFetch(`/api/products/paginated?${params.toString()}`, { silent: true });
+    const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`);
     if (!res.ok) throw new Error("products_load_failed");
-    const data = await res.json();
+    const data = res.data || {};
     if (requestId !== partsRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
-    parts.value = reset ? items : [...parts.value, ...items];
-    hasLoadedParts.value = true;
-    partStats.value = data.stats || partStats.value;
-    if (parts.value.length >= Number(data.total || 0)) {
-      partHasMore.value = false;
+    const total = Number(data.total || 0);
+    if (reset && preserveLoaded && previousCount > items.length) {
+      // 切回页面时只刷新第一页，把新的第一页与已加载的后续页合并，
+      // 避免 80 条列表瞬间缩回 20 条造成整页重排和滚动跳动。
+      const freshIds = new Set(items.map((item) => item.id));
+      const tail = parts.value.filter((item) => !freshIds.has(item.id));
+      parts.value = [...items, ...tail];
+      partPage.value = resumePage;
+      partHasMore.value = parts.value.length < total;
+    } else if (reset) {
+      parts.value = items;
+      if (parts.value.length >= total) {
+        partHasMore.value = false;
+      } else {
+        partHasMore.value = true;
+        partPage.value++;
+      }
     } else {
-      partHasMore.value = true;
-      partPage.value++;
+      const seenIds = new Set(parts.value.map((item) => item.id));
+      parts.value = [...parts.value, ...items.filter((item) => !seenIds.has(item.id))];
+      if (parts.value.length >= total) {
+        partHasMore.value = false;
+      } else {
+        partHasMore.value = true;
+        partPage.value++;
+      }
     }
+    setTimeout(() => putParts(items).catch(() => {}), 1200);
+    hasLoadedParts.value = true;
+    lastLoadedAt = Date.now();
+    partStats.value = data.stats || partStats.value;
     partError.value = false;
   } catch (error) {
     if (requestId !== partsRequestId) return;
@@ -440,7 +506,7 @@ const downloadLowStock = async () => {
   }
 };
 
-const refresh = () => fetchParts(true, true);
+const refresh = () => fetchParts(true, true, true);
 defineExpose({ refresh });
 
 let searchTimeout = null;
@@ -478,6 +544,19 @@ const openDetail = (part) => {
 const closeDetail = () => {
   showImageZoom.value = false;
   selectedPart.value = null;
+};
+const openInventoryOps = (mode = "lookup", part = null) => {
+  inventoryOpsMode.value = mode;
+  inventoryOpsPart.value = part || null;
+  inventoryOpsOpen.value = true;
+};
+const closeInventoryOps = () => {
+  inventoryOpsOpen.value = false;
+  inventoryOpsPart.value = null;
+};
+const handleInventoryOpsCompleted = () => {
+  closeDetail();
+  fetchParts(true, true);
 };
 watch(selectedPart, () => {
   showImageZoom.value = false;
@@ -518,12 +597,15 @@ onMounted(() => {
   }, { rootMargin: "200px" });
 });
 
+const ACTIVATE_REFRESH_MS = 30_000;
 let hasActivated = false;
 onActivated(() => {
   if (!hasActivated) {
     hasActivated = true;
     return;
   }
+  // 短时间内切 Tab 回来直接复用当前列表和滚动位置；超过 30 秒才静默刷新第一页。
+  if (lastLoadedAt && Date.now() - lastLoadedAt < ACTIVATE_REFRESH_MS) return;
   refresh();
 });
 
@@ -535,6 +617,8 @@ onUnmounted(() => {
 onDeactivated(() => {
   showImageZoom.value = false;
   selectedPart.value = null;
+  inventoryOpsOpen.value = false;
+  inventoryOpsPart.value = null;
 });
 
 watch(partsSentinel, (el) => {

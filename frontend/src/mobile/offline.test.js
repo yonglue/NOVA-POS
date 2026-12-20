@@ -1,0 +1,190 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const stores = vi.hoisted(() => ({
+  snapshots: new Map(),
+  payments: new Map(),
+  meta: new Map(),
+}));
+
+const apiFetchMock = vi.hoisted(() => vi.fn());
+const readApiErrorMock = vi.hoisted(() => vi.fn());
+
+vi.mock("../utils/api", () => ({
+  apiFetch: apiFetchMock,
+  readApiError: readApiErrorMock,
+}));
+vi.mock("../composables/useI18n", () => ({
+  localize: (value) => value,
+}));
+vi.mock("../offline/db", () => ({
+  putMeta: vi.fn(async (key, value) => {
+    stores.meta.set(key, value);
+  }),
+  getMeta: vi.fn(async (key) => stores.meta.get(key) || ""),
+  putMobileSnapshot: vi.fn(async (key, data) => {
+    stores.snapshots.set(key, { key, data, updated_at: "2026-12-19T00:00:00.000Z" });
+  }),
+  getMobileSnapshot: vi.fn(async (key) => stores.snapshots.get(key) || null),
+  putMobilePayment: vi.fn(async (item) => {
+    stores.payments.set(item.request_id, { ...item });
+  }),
+  getAllMobilePayments: vi.fn(async () => Array.from(stores.payments.values())),
+  deleteMobilePayment: vi.fn(async (requestId) => {
+    stores.payments.delete(requestId);
+  }),
+}));
+
+import { putMobileSnapshot as putMobileSnapshotMock } from "../offline/db";
+import {
+  fetchMobileCached,
+  flushMobilePayments,
+  mobileOfflineState,
+  queueMobilePayment,
+  retryFailedMobilePayments,
+} from "./offline";
+
+function jsonResponse(status, data) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => data,
+  };
+}
+
+describe("fetchMobileCached 离线快照", () => {
+  beforeEach(() => {
+    stores.snapshots.clear();
+    apiFetchMock.mockReset();
+    mobileOfflineState.browserOnline = true;
+    mobileOfflineState.networkDown = false;
+  });
+
+  it("在线成功写入快照，断网回退最近快照并标记离线", async () => {
+    apiFetchMock.mockResolvedValueOnce(jsonResponse(200, { total: 2 }));
+    const online = await fetchMobileCached("/api/dashboard?x=1");
+    expect(online).toMatchObject({ ok: true, data: { total: 2 }, fromCache: false });
+    expect(stores.snapshots.has("/api/dashboard?x=1")).toBe(true);
+
+    apiFetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const offline = await fetchMobileCached("/api/dashboard?x=1");
+    expect(offline).toMatchObject({
+      ok: true,
+      data: { total: 2 },
+      fromCache: true,
+      cachedAt: "2026-12-19T00:00:00.000Z",
+    });
+    expect(mobileOfflineState.networkDown).toBe(true);
+  });
+
+  it("快照写入 IndexedDB 变慢时不阻塞页面数据返回", async () => {
+    let releaseSnapshot;
+    putMobileSnapshotMock.mockImplementationOnce(
+      () => new Promise((resolve) => { releaseSnapshot = resolve; }),
+    );
+    apiFetchMock.mockResolvedValueOnce(jsonResponse(200, { items: [1, 2, 3] }));
+    const result = await fetchMobileCached("/api/products/paginated?page=1");
+    expect(result).toMatchObject({ ok: true, data: { items: [1, 2, 3] }, fromCache: false });
+    expect(releaseSnapshot).toBeTypeOf("function");
+    releaseSnapshot();
+  });
+
+  it("4xx 不缓存也不回退旧快照", async () => {
+    stores.snapshots.set("/api/secret", {
+      key: "/api/secret",
+      data: { old: true },
+      updated_at: "2026-12-18T00:00:00.000Z",
+    });
+    apiFetchMock.mockResolvedValueOnce(jsonResponse(403, { detail: "denied" }));
+    const result = await fetchMobileCached("/api/secret");
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe(403);
+    expect(result.data).toBeUndefined();
+  });
+
+  it("无快照时网络异常向上抛出", async () => {
+    apiFetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    await expect(fetchMobileCached("/api/new")).rejects.toThrow("offline");
+  });
+});
+
+describe("离线收款队列幂等补传", () => {
+  beforeEach(() => {
+    stores.payments.clear();
+    stores.meta.clear();
+    apiFetchMock.mockReset();
+    readApiErrorMock.mockReset();
+    mobileOfflineState.browserOnline = true;
+    mobileOfflineState.networkDown = false;
+    mobileOfflineState.syncing = false;
+    mobileOfflineState.pendingCount = 0;
+    mobileOfflineState.failedCount = 0;
+  });
+
+  it("入队后用同一个 request_id 补传并删除本地记录", async () => {
+    const payload = {
+      request_id: "pay-req-1",
+      client_id: 7,
+      amount: 25,
+      currency: "USD",
+      payment_method: "EFECTIVO",
+    };
+    await queueMobilePayment(payload, { clientName: "Ana" });
+    expect(mobileOfflineState.pendingCount).toBe(1);
+
+    apiFetchMock.mockImplementationOnce(async (url, options) => {
+      expect(url).toBe("/api/mobile/payments");
+      expect(options.method).toBe("POST");
+      expect(JSON.parse(options.body)).toEqual(payload);
+      return jsonResponse(200, { status: "OK", receipt_no: "R-1" });
+    });
+    const result = await flushMobilePayments();
+    expect(result).toMatchObject({ synced: 1, failed: 0 });
+    expect(stores.payments.size).toBe(0);
+    expect(mobileOfflineState.pendingCount).toBe(0);
+    expect(mobileOfflineState.lastSyncAt).toBeTruthy();
+  });
+
+  it("4xx 记录错误并跳过自动重试，手动重试仍用原 request_id", async () => {
+    const payload = { request_id: "pay-req-2", client_id: 8, amount: 10 };
+    await queueMobilePayment(payload);
+
+    readApiErrorMock.mockResolvedValueOnce("Cliente bloqueado");
+    apiFetchMock.mockResolvedValueOnce(jsonResponse(409, { detail: "blocked" }));
+    const first = await flushMobilePayments();
+    expect(first).toMatchObject({ synced: 0, failed: 1 });
+    expect(stores.payments.get("pay-req-2").sync_error).toBe("Cliente bloqueado");
+    expect(mobileOfflineState.failedCount).toBe(1);
+
+    // 默认 flush 跳过失败项，不重复请求服务器
+    const skipped = await flushMobilePayments();
+    expect(skipped).toMatchObject({ synced: 0, failed: 0 });
+    expect(apiFetchMock).toHaveBeenCalledTimes(1);
+
+    let retriedBody = null;
+    apiFetchMock.mockImplementationOnce(async (_url, options) => {
+      retriedBody = JSON.parse(options.body);
+      return jsonResponse(200, { status: "OK" });
+    });
+    const retried = await retryFailedMobilePayments();
+    expect(retried).toMatchObject({ synced: 1, failed: 0 });
+    expect(retriedBody.request_id).toBe("pay-req-2");
+    expect(stores.payments.size).toBe(0);
+  });
+
+  it("5xx 或网络中断时停止本轮并保留队列待下次重试", async () => {
+    await queueMobilePayment({ request_id: "pay-req-3", client_id: 9, amount: 5 });
+    apiFetchMock.mockResolvedValueOnce(jsonResponse(503, { detail: "down" }));
+    const result = await flushMobilePayments();
+    expect(result).toMatchObject({ synced: 0, stopped: true });
+    expect(stores.payments.has("pay-req-3")).toBe(true);
+    expect(mobileOfflineState.pendingCount).toBe(1);
+  });
+
+  it("浏览器离线时直接跳过且不发请求", async () => {
+    await queueMobilePayment({ request_id: "pay-req-4", client_id: 9, amount: 5 });
+    mobileOfflineState.browserOnline = false;
+    const result = await flushMobilePayments();
+    expect(result).toMatchObject({ offline: true });
+    expect(apiFetchMock).not.toHaveBeenCalled();
+  });
+});

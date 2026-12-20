@@ -171,7 +171,8 @@ export function useAuth() {
       return false;
     }
     try {
-      const res = await apiFetch("/api/auth/me");
+      // 后台会话刷新失败（例如离线打开 PWA）由离线状态条提示，不再弹全局红色网络错误。
+      const res = await apiFetch("/api/auth/me", { silent: true });
       if (!res.ok) return false;
       const data = await res.json();
       const userData = {

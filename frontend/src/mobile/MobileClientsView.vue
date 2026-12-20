@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-full bg-surface-raised">
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="labels.title" :icon="Users" />
 
       <MobileSummaryBanner tone="danger">
@@ -136,16 +136,23 @@
         </div>
       </div>
 
-      <div v-if="clientPendingPayments.length" class="rounded-xl border border-warning/30 bg-warning/10 p-3">
+      <div v-if="pendingPaymentsForClient.length" class="rounded-xl border border-warning/30 bg-warning/10 p-3" data-testid="client-pending-payments">
         <p class="text-[10px] font-bold uppercase tracking-wider text-warning">{{ labels.paymentPending }}</p>
-        <div v-for="pay in clientPendingPayments" :key="pay.request_id" class="mt-2 flex items-center justify-between gap-2 border-t border-warning/20 pt-2 first:border-0 first:pt-0">
-          <div class="min-w-0">
-            <p class="font-mono text-sm font-black text-primary">
-              {{ pay.currency === 'BS' ? formatBsAmount(pay.amount) : formatMoney(pay.amount) }}
-            </p>
-            <p class="text-[10px] text-muted">{{ paymentMethodLabel(pay.payment_method) }}</p>
+        <div v-for="pay in pendingPaymentsForClient" :key="pay.request_id" class="mt-2 border-t border-warning/20 pt-2 first:border-0 first:pt-0">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-mono text-sm font-black text-primary">
+                {{ pay.currency === 'BS' ? formatBsAmount(pay.amount) : formatMoney(pay.amount) }}
+              </p>
+              <p class="text-[10px] text-muted">{{ paymentMethodLabel(pay.payment_method) }}</p>
+            </div>
+            <MobileBadge :tone="pay.sync_error ? 'danger' : 'warning'">
+              {{ pay.sync_error ? labels.paymentFailed : labels.paymentPending }}
+            </MobileBadge>
           </div>
-          <MobileBadge tone="warning">{{ labels.paymentPending }}</MobileBadge>
+          <p v-if="pay.sync_error" class="mt-1.5 break-words rounded-lg bg-danger/10 px-2 py-1.5 text-[10px] font-semibold leading-relaxed text-danger">
+            {{ pay.sync_error }}
+          </p>
         </div>
       </div>
 
@@ -399,7 +406,12 @@
 <script setup>
 import { computed, ref, onMounted, onUnmounted, onActivated, onDeactivated, watch } from "vue";
 import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, Users, FileText } from "lucide-vue-next";
-import { apiFetch } from "../utils/api";
+import {
+  fetchMobileCached,
+  getPendingMobilePaymentsForClient,
+  MOBILE_QUEUE_CHANGED_EVENT,
+  MOBILE_PAYMENT_SYNCED_EVENT,
+} from "./offline";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from "../utils/clientDisplay";
 import { paymentMethodLabel } from "../utils/paymentMethods";
@@ -464,7 +476,8 @@ const labels = localizeReactive({
   noPayments: "Sin pagos registrados.",
   registerPayment: "Registrar cobro",
   statement: "Estado de cuenta",
-  paymentPending: "Pendiente de sincronizar"
+  paymentPending: "Pendiente de sincronizar",
+  paymentFailed: "Error al sincronizar"
 });
 
 const { showToast } = useNotifications();
@@ -482,6 +495,7 @@ const isRefreshing = ref(false);
 const hasLoadedClients = ref(false);
 const listError = ref(false);
 let listRequestId = 0;
+let lastLoadedAt = 0;
 const totalDebt = ref(0);
 const totalClients = ref(0);
 const debtClients = ref(0);
@@ -493,7 +507,30 @@ const currentAging = ref(null);
 const clientOrders = ref([]);
 const clientPayments = ref([]);
 const clientPendingPayments = ref([]);
+const localPendingPayments = ref([]);
 const detailError = ref(false);
+const pendingPaymentsForClient = computed(() => {
+  const seen = new Set();
+  const rows = [];
+  for (const item of localPendingPayments.value) {
+    if (!item?.request_id || seen.has(item.request_id)) continue;
+    seen.add(item.request_id);
+    rows.push({
+      request_id: item.request_id,
+      amount: item.payload?.amount,
+      currency: item.payload?.currency,
+      payment_method: item.payload?.payment_method,
+      local_pending: true,
+      sync_error: item.sync_error || "",
+    });
+  }
+  for (const pay of clientPendingPayments.value) {
+    if (!pay?.request_id || seen.has(pay.request_id)) continue;
+    seen.add(pay.request_id);
+    rows.push(pay);
+  }
+  return rows;
+});
 let detailRequestId = 0;
 // 客户详情里的订单：未付/部分付款的排前面，已付清的排后面，同组按时间倒序
 const sortedClientOrders = computed(() => {
@@ -551,8 +588,10 @@ const hasPartialRefund = (order) =>
 const netOrderTotal = (order) =>
   Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - orderRefundedAmount(order));
 
-const fetchClients = async (reset = false, silent = false) => {
+const fetchClients = async (reset = false, silent = false, preserveLoaded = false) => {
   let requestId = listRequestId;
+  const resumePage = page.value;
+  const previousCount = clients.value.length;
   if (reset) {
     const initialLoad = !hasLoadedClients.value;
     requestId = ++listRequestId;
@@ -577,23 +616,43 @@ const fetchClients = async (reset = false, silent = false) => {
 
   try {
     const q = encodeURIComponent(searchQuery.value.trim());
-    const res = await apiFetch(`/api/clients/paginated?page=${page.value}&page_size=${pageSize}&q=${q}&status=${statusFilter.value}`, { silent: true });
+    const res = await fetchMobileCached(`/api/clients/paginated?page=${page.value}&page_size=${pageSize}&q=${q}&status=${statusFilter.value}`);
     if (!res.ok) throw new Error("clients_load_failed");
-    const data = await res.json();
+    const data = res.data || {};
     if (requestId !== listRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
-    clients.value = reset ? items : [...clients.value, ...items];
+    const total = Number(data.total || 0);
+    if (reset && preserveLoaded && previousCount > items.length) {
+      // 切回页面只刷新第一页并与已加载的后续页合并，保留列表长度和滚动位置。
+      const freshIds = new Set(items.map((item) => item.id));
+      const tail = clients.value.filter((item) => !freshIds.has(item.id));
+      clients.value = [...items, ...tail];
+      page.value = resumePage;
+      hasMore.value = clients.value.length < total;
+    } else if (reset) {
+      clients.value = items;
+      if (clients.value.length >= total) {
+        hasMore.value = false;
+      } else {
+        hasMore.value = true;
+        page.value += 1;
+      }
+    } else {
+      const seenIds = new Set(clients.value.map((item) => item.id));
+      clients.value = [...clients.value, ...items.filter((item) => !seenIds.has(item.id))];
+      if (clients.value.length >= total) {
+        hasMore.value = false;
+      } else {
+        hasMore.value = true;
+        page.value += 1;
+      }
+    }
     hasLoadedClients.value = true;
+    lastLoadedAt = Date.now();
     totalDebt.value = Number(data.total_debt || 0);
     totalClients.value = Number(data.client_count || 0);
     debtClients.value = Number(data.debt_client_count || 0);
     cleanClients.value = Number(data.clean_client_count || 0);
-    if (clients.value.length >= Number(data.total || 0)) {
-      hasMore.value = false;
-    } else {
-      hasMore.value = true;
-      page.value += 1;
-    }
     listError.value = false;
   } catch (error) {
     if (requestId !== listRequestId) return;
@@ -613,7 +672,7 @@ const fetchClients = async (reset = false, silent = false) => {
 };
 
 const refresh = async () => {
-  await fetchClients(true, true);
+  await fetchClients(true, true, true);
 };
 defineExpose({ refresh });
 
@@ -652,9 +711,18 @@ const applyDetailData = (data) => {
   clientPendingPayments.value = data?.pendingPayments || [];
 };
 
+const loadLocalPendingPayments = async (clientId = selectedClient.value?.id) => {
+  if (!clientId) {
+    localPendingPayments.value = [];
+    return;
+  }
+  localPendingPayments.value = await getPendingMobilePaymentsForClient(clientId).catch(() => []);
+};
+
 const openDetail = (client) => {
   selectedClient.value = client;
   detailError.value = false;
+  loadLocalPendingPayments(client.id);
   const cached = detailCache.get(client.id);
   if (cached) {
     applyDetailData(cached);
@@ -687,11 +755,11 @@ const loadDetailData = async (client, { background = false } = {}) => {
   if (!background) isDetailLoading.value = true;
   try {
     const [agingRes, ordersRes, paymentsRes, pendingRes] = await Promise.all([
-      apiFetch(`/api/clients/${client.id}/aging`, { silent: true }),
-      apiFetch(`/api/pos/orders/paginated?client_id=${client.id}&page=1&page_size=100`, { silent: true }),
-      apiFetch(`/api/clients/${client.id}/payments`, { silent: true }),
+      fetchMobileCached(`/api/clients/${client.id}/aging`),
+      fetchMobileCached(`/api/pos/orders/paginated?client_id=${client.id}&page=1&page_size=100`),
+      fetchMobileCached(`/api/clients/${client.id}/payments`),
       canPay.value
-        ? apiFetch(`/api/mobile/payments?client_id=${client.id}&status=PENDING&limit=20`, { silent: true })
+        ? fetchMobileCached(`/api/mobile/payments?client_id=${client.id}&status=PENDING&limit=20`)
         : Promise.resolve(null),
     ]);
     if (requestId !== detailRequestId || selectedClient.value?.id !== client.id) return;
@@ -699,10 +767,11 @@ const loadDetailData = async (client, { background = false } = {}) => {
     const failed = !agingRes.ok || !ordersRes.ok || !paymentsRes.ok || (pendingRes && !pendingRes.ok);
     detailError.value = Boolean(failed);
 
-    if (agingRes.ok) currentAging.value = await agingRes.json();
-    if (ordersRes.ok) clientOrders.value = (await ordersRes.json()).items || [];
-    if (paymentsRes.ok) clientPayments.value = await paymentsRes.json();
-    if (pendingRes?.ok) clientPendingPayments.value = (await pendingRes.json()).items || [];
+    if (agingRes.ok) currentAging.value = agingRes.data;
+    if (ordersRes.ok) clientOrders.value = ordersRes.data?.items || [];
+    if (paymentsRes.ok) clientPayments.value = paymentsRes.data || [];
+    if (pendingRes?.ok) clientPendingPayments.value = pendingRes.data?.items || [];
+    await loadLocalPendingPayments(client.id);
     if (!failed) {
       detailCache.set(client.id, {
         aging: currentAging.value,
@@ -722,12 +791,12 @@ const loadDetailData = async (client, { background = false } = {}) => {
 
 const fetchPaymentAccess = async () => {
   try {
-    const res = await apiFetch("/api/mobile/payments/access", { silent: true });
+    const res = await fetchMobileCached("/api/mobile/payments/access");
     if (!res.ok) {
       canPay.value = false;
       return;
     }
-    canPay.value = Boolean((await res.json()).can_write);
+    canPay.value = Boolean(res.data?.can_write);
   } catch (error) {
     canPay.value = false;
   }
@@ -737,14 +806,28 @@ const handlePaymentSaved = async () => {
   showPaymentSheet.value = false;
   if (!selectedClient.value) return;
   try {
-    const res = await apiFetch(`/api/clients/${selectedClient.value.id}`, { silent: true });
+    const res = await fetchMobileCached(`/api/clients/${selectedClient.value.id}`);
     if (res.ok) {
-      selectedClient.value = { ...selectedClient.value, ...(await res.json()) };
+      selectedClient.value = { ...selectedClient.value, ...(res.data || {}) };
     }
   } catch (error) {
     console.error(error);
   }
-  if (selectedClient.value) await loadDetailData(selectedClient.value, { background: true });
+  if (selectedClient.value) {
+    await loadDetailData(selectedClient.value, { background: true });
+    await loadLocalPendingPayments(selectedClient.value.id);
+  }
+  fetchClients(true, true);
+};
+
+const handleOfflineQueueChanged = () => {
+  if (selectedClient.value) loadLocalPendingPayments(selectedClient.value.id);
+};
+const handleOfflinePaymentSynced = () => {
+  if (selectedClient.value) {
+    loadDetailData(selectedClient.value, { background: true });
+    loadLocalPendingPayments(selectedClient.value.id);
+  }
   fetchClients(true, true);
 };
 
@@ -838,6 +921,8 @@ let observer = null;
 onMounted(async () => {
   fetchClients(true);
   fetchPaymentAccess();
+  window.addEventListener(MOBILE_QUEUE_CHANGED_EVENT, handleOfflineQueueChanged);
+  window.addEventListener(MOBILE_PAYMENT_SYNCED_EVENT, handleOfflinePaymentSynced);
   observer = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value && !isRefreshing.value) {
       fetchClients(false);
@@ -845,18 +930,22 @@ onMounted(async () => {
   }, { rootMargin: "200px" });
 });
 
+const ACTIVATE_REFRESH_MS = 30_000;
 let hasActivated = false;
 onActivated(() => {
   if (!hasActivated) {
     hasActivated = true;
     return;
   }
+  if (lastLoadedAt && Date.now() - lastLoadedAt < ACTIVATE_REFRESH_MS) return;
   refresh();
 });
 
 onUnmounted(() => {
   if (observer) observer.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
+  window.removeEventListener(MOBILE_QUEUE_CHANGED_EVENT, handleOfflineQueueChanged);
+  window.removeEventListener(MOBILE_PAYMENT_SYNCED_EVENT, handleOfflinePaymentSynced);
 });
 
 onDeactivated(() => {

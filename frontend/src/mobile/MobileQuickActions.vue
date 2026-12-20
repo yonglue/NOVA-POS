@@ -292,6 +292,7 @@
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronRight, HandCoins, Loader2, Plus, Receipt, Upload } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
+import { fetchMobileCached } from "./offline";
 import { formatMoney, formatNumber, parseMoneyInput } from "../utils/money";
 import { clientDisplayName } from "../utils/clientDisplay";
 import {
@@ -470,9 +471,9 @@ function setExpenseCurrency(currency) {
 
 async function loadBcvRate() {
   try {
-    const res = await apiFetch("/api/settings/bcv-rate", { silent: true });
+    const res = await fetchMobileCached("/api/settings/bcv-rate", { timeoutMs: 6000 });
     if (!res.ok) return;
-    const data = await res.json();
+    const data = res.data || {};
     bcvRate.value = Number(data.rate || 0);
     if (expense.value.currency === "VES" && !parseMoneyInput(expense.value.exchange_rate) && bcvRate.value > 0) {
       expense.value.exchange_rate = formatRateInput(bcvRate.value);
@@ -613,12 +614,11 @@ async function loadClients() {
   try {
     const query = clientQuery.value.trim();
     const q = encodeURIComponent(query);
-    const res = await apiFetch(
+    const res = await fetchMobileCached(
       `/api/clients/paginated?page=1&page_size=50&q=${q}&status=DEBT`,
-      { silent: true },
     );
     if (!res.ok) throw new Error("clients_load_failed");
-    const data = await res.json();
+    const data = res.data || {};
     if (requestId !== clientRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
     clients.value = items.filter((client) => Number(client.debt) > 0);
@@ -676,12 +676,12 @@ function onPaymentSaved() {
 // ==================== 权限 ====================
 async function fetchPaymentAccess() {
   try {
-    const res = await apiFetch("/api/mobile/payments/access", { silent: true });
+    const res = await fetchMobileCached("/api/mobile/payments/access");
     if (!res.ok) {
       canWritePayment.value = false;
       return;
     }
-    canWritePayment.value = Boolean((await res.json()).can_write);
+    canWritePayment.value = Boolean(res.data?.can_write);
   } catch (error) {
     canWritePayment.value = false;
   }

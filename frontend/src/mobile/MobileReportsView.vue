@@ -158,7 +158,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
 import { TriangleAlert, X } from "lucide-vue-next";
-import { apiFetch } from "../utils/api";
+import { fetchMobileCached } from "./offline";
 import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";
 import { localize, localizeReactive, useI18n } from "../composables/useI18n";
@@ -344,9 +344,9 @@ const presetRange = (key) => {
 };
 
 const loadFallback = async () => {
-  const res = await apiFetch("/api/dashboard/stats", { silent: true });
+  const res = await fetchMobileCached("/api/dashboard/stats");
   if (!res.ok) throw new Error("dashboard_load_failed");
-  const raw = await res.json();
+  const raw = res.data || {};
   summary.value = {
     revenue_net: raw.todayNetSalesUSD ?? raw.todaySalesUSD ?? raw.today_sales_usd ?? 0,
     revenue_total: raw.todaySalesUSD ?? raw.todaySalesGrossUSD ?? raw.today_sales_gross_usd ?? raw.todayNetSalesUSD ?? 0,
@@ -362,15 +362,15 @@ const loadFallback = async () => {
   maybeShowCostToast();
 };
 
-const loadReport = async () => {
+const loadReport = async (silent = false) => {
   const requestId = ++reportRequestId;
   const initialLoad = !hasLoadedReport.value;
-  // 首次进入才显示整块骨架屏；切换周期/日期或后台刷新时保留旧数据，
-  // 只做轻微变淡 + 顶部细进度条，避免内容先消失再出现造成闪屏。
+  // 首次进入才显示整块骨架屏；用户主动切换周期时轻微变淡 + 进度条；
+  // 从其他 Tab 切回的后台刷新完全静默，避免每次返回都闪一下。
   if (initialLoad) {
     isLoading.value = true;
     emit("top-products", { items: topProducts.value, loading: true });
-  } else {
+  } else if (!silent) {
     isRefreshing.value = true;
     emit("top-products", { items: topProducts.value, loading: false });
   }
@@ -390,9 +390,9 @@ const loadReport = async () => {
       params.set("start_date", startDate.value);
       params.set("end_date", endDate.value);
     }
-    const res = await apiFetch(`/api/reports/center/summary?${params.toString()}`, { silent: true });
+    const res = await fetchMobileCached(`/api/reports/center/summary?${params.toString()}`);
     if (!res.ok) throw new Error("report_load_failed");
-    const data = await res.json();
+    const data = res.data || {};
     if (requestId !== reportRequestId) return;
     summary.value = data.summary || {};
     topProducts.value = Array.isArray(data.top_products) ? data.top_products : [];
@@ -448,14 +448,13 @@ const loadRates = async () => {
   if (ratesAbortController) ratesAbortController.abort();
   const controller = new AbortController();
   ratesAbortController = controller;
-  const timeoutId = setTimeout(() => controller.abort(), RATE_REQUEST_TIMEOUT_MS);
   try {
-    const res = await apiFetch("/api/settings/bcv-rate?force_refresh=true", {
-      silent: true,
+    const res = await fetchMobileCached("/api/settings/bcv-rate?force_refresh=true", {
+      timeoutMs: RATE_REQUEST_TIMEOUT_MS,
       signal: controller.signal,
     });
     if (!res.ok || requestId !== ratesRequestId) return;
-    const data = await res.json();
+    const data = res.data || {};
     if (requestId !== ratesRequestId) return;
     rates.value = {
       billing: Number(data.rate) || 0,
@@ -472,14 +471,13 @@ const loadRates = async () => {
   } catch {
     // 汇率参考不影响报表加载；失败/超时沿用已有值，不阻塞销售数字
   } finally {
-    clearTimeout(timeoutId);
     if (ratesAbortController === controller) ratesAbortController = null;
     if (requestId === ratesRequestId) ratesSettled.value = true;
   }
 };
 
-const refreshReport = () => loadReport();
-const refresh = () => Promise.allSettled([loadReport(), loadRates()]);
+const refreshReport = (silent = false) => loadReport(silent);
+const refresh = () => Promise.allSettled([loadReport(true), loadRates()]);
 defineExpose({ refresh, refreshReport });
 
 onMounted(() => {

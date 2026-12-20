@@ -6,6 +6,26 @@
     <!-- License 状态：移动端与桌面端共用同一个顶部提示条 -->
     <LicenseStatusBar />
 
+    <!-- 离线/待同步状态条：仅异常或存在待补传收款时出现 -->
+    <button
+      v-if="showOfflineBar"
+      type="button"
+      data-testid="mobile-offline-bar"
+      class="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2 text-left text-[11px] font-bold"
+      :class="!isMobileOnline
+        ? 'border-warning/25 bg-warning/10 text-warning'
+        : 'border-accent/20 bg-accent/10 text-accent'"
+      @click="offlineSheetOpen = true"
+    >
+      <span class="flex min-w-0 items-center gap-1.5">
+        <RefreshCw v-if="mobileOfflineState.syncing" :size="14" class="shrink-0 animate-spin" />
+        <CloudOff v-else-if="!isMobileOnline" :size="14" class="shrink-0" />
+        <CloudUpload v-else :size="14" class="shrink-0" />
+        <span class="min-w-0 truncate">{{ offlineBarLabel }}</span>
+      </span>
+      <ChevronRight :size="14" class="shrink-0" />
+    </button>
+
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
       <!-- 数据由页面进入/回到前台时自动加载，不提供手动刷新按钮 -->
@@ -62,6 +82,9 @@
       </button>
     </nav>
 
+    <!-- 离线同步详情 -->
+    <MobileOfflineSheet :open="offlineSheetOpen" @close="offlineSheetOpen = false" />
+
     <!-- 全局轻提示 -->
     <GlobalToast v-if="toastMessage" :message="toastMessage" :type="toastType" />
   </div>
@@ -80,6 +103,10 @@ import {
   FileText,
   Users,
   Settings,
+  CloudOff,
+  CloudUpload,
+  RefreshCw,
+  ChevronRight,
 } from "lucide-vue-next";
 import { useTheme } from "../composables/useTheme";
 import { useAuth } from "../composables/useAuth";
@@ -91,9 +118,40 @@ import MobileProductsView from "./MobileProductsView.vue";
 import MobileOrderHistoryView from "./MobileOrderHistoryView.vue";
 import MobileClientsView from "./MobileClientsView.vue";
 import MobileSettingsView from "./MobileSettingsView.vue";
-import { useI18n } from "../composables/useI18n";
+import MobileOfflineSheet from "./MobileOfflineSheet.vue";
+import {
+  mobileOfflineState,
+  isMobileOnline,
+  initMobileOffline,
+  stopMobileOffline,
+  MOBILE_PAYMENT_SYNCED_EVENT,
+} from "./offline";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { isTextEntryTarget } from "./ui/overlay";
+
+const offlineSheetOpen = ref(false);
+const offlineBarLabel = computed(() => {
+  const count = Number(mobileOfflineState.pendingCount || 0);
+  if (mobileOfflineState.syncing) return localize("Sincronizando...");
+  if (!isMobileOnline.value) {
+    if (count > 0) {
+      return count === 1
+        ? localize("Sin conexión · 1 cobro por sincronizar")
+        : localizeTemplate("Sin conexión · {n} cobros por sincronizar", { n: count });
+    }
+    return localize("Sin conexión · datos guardados");
+  }
+  if (count > 0) {
+    return count === 1
+      ? localize("1 cobro por sincronizar")
+      : localizeTemplate("{n} cobros por sincronizar", { n: count });
+  }
+  return "";
+});
+const showOfflineBar = computed(
+  () => !isMobileOnline.value || Number(mobileOfflineState.pendingCount || 0) > 0 || mobileOfflineState.syncing,
+);
 
 useTheme();
 
@@ -200,6 +258,20 @@ onMounted(() => {
 });
 onUnmounted(() => {
   document.removeEventListener("visibilitychange", handleVisibilityChange);
+});
+
+const handleOfflinePaymentSynced = () => {
+  refreshCurrentView();
+};
+
+onMounted(() => {
+  initMobileOffline();
+  window.addEventListener(MOBILE_PAYMENT_SYNCED_EVENT, handleOfflinePaymentSynced);
+});
+
+onUnmounted(() => {
+  window.removeEventListener(MOBILE_PAYMENT_SYNCED_EVENT, handleOfflinePaymentSynced);
+  stopMobileOffline();
 });
 
 const handleTabChange = (key) => {

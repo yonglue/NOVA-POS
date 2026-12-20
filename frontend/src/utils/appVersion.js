@@ -11,7 +11,7 @@ export async function loadAppVersion(force = false) {
   if (!force && (appVersion.value || pending)) return pending;
   pending = (async () => {
     try {
-      const res = await apiFetch("/api/system/version");
+      const res = await apiFetch("/api/system/version", { silent: true });
       if (!res || !res.ok) return;
       const data = await res.json();
       if (data.version) appVersion.value = data.version;

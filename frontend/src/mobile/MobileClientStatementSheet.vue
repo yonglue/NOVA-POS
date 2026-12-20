@@ -103,6 +103,7 @@
 import { computed, ref, watch, onDeactivated } from "vue";
 import { Download, Loader2, MessageCircle } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
+import { fetchMobileCached } from "./offline";
 import { formatMoney } from "../utils/money";
 import { localize, useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
@@ -184,9 +185,9 @@ const loadStatement = async () => {
   }
   loadError.value = false;
   try {
-    const res = await apiFetch(`/api/clients/${clientId}/statement-data`, { silent: true });
-    if (!res.ok) throw new Error(await readApiError(res));
-    const data = await res.json();
+    const res = await fetchMobileCached(`/api/clients/${clientId}/statement-data`);
+    if (!res.ok) throw new Error(await readApiError(res.response));
+    const data = res.data;
     if (id !== requestId) return;
     statement.value = data;
     statementCache.set(clientId, data);

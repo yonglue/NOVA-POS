@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-full bg-surface-raised">
     <!-- 顶部固定区：标题 + 日期 + 搜索 + 状态筛选统一吸顶 -->
-    <header class="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
+    <header class="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="labels.title" :icon="FileText" />
 
       <!-- 与首页一致：日期周期放在顶部 -->
@@ -254,6 +254,7 @@ import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watc
 import { FileText, Phone, MessageCircle, Download, FileDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
+import { fetchMobileCached } from "./offline";
 import { formatMoney, formatBsAmount, formatCompactMoney } from "../utils/money";
 import { paymentMethodLabel } from "../utils/paymentMethods";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
@@ -302,6 +303,7 @@ const isRefreshing = ref(false);
 const hasLoadedOrders = ref(false);
 const loadError = ref(false);
 let ordersRequestId = 0;
+let lastLoadedAt = 0;
 const todayStats = ref({ sales: 0, count: 0, pending: 0, receivable: 0 });
 const statusCounts = ref({ ALL: 0, UNPAID: 0, PARTIAL: 0, PAID: 0 });
 
@@ -434,8 +436,10 @@ const onPeriodChange = ({ preset, start, end }) => {
   fetchOrders(true);
 };
 
-const fetchOrders = async (reset = false, silent = false) => {
+const fetchOrders = async (reset = false, silent = false, preserveLoaded = false) => {
   let requestId = ordersRequestId;
+  const resumePage = orderPage.value;
+  const previousCount = orders.value.length;
   if (reset) {
     const initialLoad = !hasLoadedOrders.value;
     requestId = ++ordersRequestId;
@@ -464,21 +468,42 @@ const fetchOrders = async (reset = false, silent = false) => {
     if (historyStart.value) params.set("start_date", historyStart.value);
     if (historyEnd.value) params.set("end_date", historyEnd.value);
 
-    const res = await apiFetch(`/api/pos/orders/paginated?${params.toString()}`, { silent: true });
+    const res = await fetchMobileCached(`/api/pos/orders/paginated?${params.toString()}`);
     if (!res.ok) throw new Error("orders_load_failed");
-    const data = await res.json();
+    const data = res.data || {};
     if (requestId !== ordersRequestId) return;
     const items = Array.isArray(data.items) ? data.items : [];
-    orders.value = reset ? items : [...orders.value, ...items];
+    const total = Number(data.total || 0);
+    const orderKey = (order) => order?.orderId ?? order?.id;
+    if (reset && preserveLoaded && previousCount > items.length) {
+      // 切回页面只刷新第一页并与已加载的后续页合并，避免列表缩短和滚动跳动。
+      const freshKeys = new Set(items.map(orderKey));
+      const tail = orders.value.filter((order) => !freshKeys.has(orderKey(order)));
+      orders.value = [...items, ...tail];
+      orderPage.value = resumePage;
+      orderHasMore.value = orders.value.length < total;
+    } else if (reset) {
+      orders.value = items;
+      if (orders.value.length >= total) {
+        orderHasMore.value = false;
+      } else {
+        orderHasMore.value = true;
+        orderPage.value++;
+      }
+    } else {
+      const seenKeys = new Set(orders.value.map(orderKey));
+      orders.value = [...orders.value, ...items.filter((order) => !seenKeys.has(orderKey(order)))];
+      if (orders.value.length >= total) {
+        orderHasMore.value = false;
+      } else {
+        orderHasMore.value = true;
+        orderPage.value++;
+      }
+    }
     hasLoadedOrders.value = true;
+    lastLoadedAt = Date.now();
     todayStats.value = data.today_stats || todayStats.value;
     statusCounts.value = data.status_counts || statusCounts.value;
-    if (orders.value.length >= Number(data.total || 0)) {
-      orderHasMore.value = false;
-    } else {
-      orderHasMore.value = true;
-      orderPage.value++;
-    }
     loadError.value = false;
   } catch (error) {
     if (requestId !== ordersRequestId) return;
@@ -498,7 +523,7 @@ const fetchOrders = async (reset = false, silent = false) => {
 };
 
 let searchTimeout = null;
-const refresh = () => fetchOrders(true, true);
+const refresh = () => fetchOrders(true, true, true);
 defineExpose({ refresh });
 
 const handleSearchInput = () => {
@@ -614,9 +639,9 @@ watch([() => props.initialOrderId, () => props.initialOrder], async ([newId, new
   }
   if (!isViewActive.value) return;
   try {
-    const res = await apiFetch(`/api/pos/orders/paginated?q=${encodeURIComponent(newId)}&page=1&page_size=20`, { silent: true });
+    const res = await fetchMobileCached(`/api/pos/orders/paginated?q=${encodeURIComponent(newId)}&page=1&page_size=20`);
     if (!res.ok) throw new Error("order_lookup_failed");
-    const data = await res.json();
+    const data = res.data || {};
     if (requestId !== initialOrderRequestId || !isViewActive.value) return;
     const target = (Array.isArray(data.items) ? data.items : []).find((o) => o.orderId === newId);
     if (target) openDetail(target);
@@ -634,8 +659,8 @@ let ordersObserver = null;
 
 onMounted(() => {
   fetchOrders(true);
-  apiFetch("/api/settings")
-    .then((res) => (res.ok ? res.json() : null))
+  fetchMobileCached("/api/settings")
+    .then((res) => (res.ok ? res.data : null))
     .then((data) => {
       if (!data) return;
       company.value = {
@@ -664,6 +689,7 @@ onUnmounted(() => {
   if (searchTimeout) clearTimeout(searchTimeout);
 });
 
+const ACTIVATE_REFRESH_MS = 30_000;
 let hasActivated = false;
 onActivated(() => {
   isViewActive.value = true;
@@ -671,6 +697,7 @@ onActivated(() => {
     hasActivated = true;
     return;
   }
+  if (lastLoadedAt && Date.now() - lastLoadedAt < ACTIVATE_REFRESH_MS) return;
   refresh();
 });
 

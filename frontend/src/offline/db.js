@@ -3,10 +3,12 @@
  *
  * 设计：
  * - 不引第三方库（dexie 等），纯原生 API，减少依赖。
- * - 三个 store：
+ * - 五个 store：
  *   * pending_orders: 离线开单队列（key: local_id）
  *   * cached_parts:  商品缓存（key: id）
  *   * meta:          杂项（key-value，key: key）
+ *   * mobile_snapshots: 移动端只读数据快照（key: key，按账号隔离）
+ *   * pending_mobile_payments: 移动端离线收款队列（key: request_id）
  * - 按登录账号隔离数据库：不同账号使用不同 DB 名，避免 A 的离线单在 B 登录后
  *   被 flush，或 B 看到 A 的商品缓存。账号切换时自动关闭旧连接。
  * - 单例连接：openDB() 首次打开后缓存 promise，避免重复 open。
@@ -18,10 +20,12 @@ import { API_BASE, authStorage, AUTH_CURRENT_USER_KEY } from "../utils/api";
 export const LEGACY_DB_NAME = "tostiyk_offline";
 export const DB_NAME = LEGACY_DB_NAME;
 export const DB_NAME_PREFIX = "tos_erp_offline_v1";
-export const DB_VERSION = 2; // v2: cached_parts keyPath 从 'oem' 改为 'id'（修复同 OEM 多品牌覆盖）
+export const DB_VERSION = 3; // v3: 移动端快照缓存与离线收款队列
 export const STORE_ORDERS = "pending_orders";
 export const STORE_PARTS = "cached_parts";
 export const STORE_META = "meta";
+export const STORE_MOBILE_SNAPSHOTS = "mobile_snapshots";
+export const STORE_MOBILE_PAYMENTS = "pending_mobile_payments";
 
 let _dbPromise = null;
 let _dbKey = null;
@@ -112,6 +116,12 @@ export function openDB() {
       if (!db.objectStoreNames.contains(STORE_META)) {
         db.createObjectStore(STORE_META, { keyPath: "key" });
       }
+      if (!db.objectStoreNames.contains(STORE_MOBILE_SNAPSHOTS)) {
+        db.createObjectStore(STORE_MOBILE_SNAPSHOTS, { keyPath: "key" });
+      }
+      if (!db.objectStoreNames.contains(STORE_MOBILE_PAYMENTS)) {
+        db.createObjectStore(STORE_MOBILE_PAYMENTS, { keyPath: "request_id" });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => {
@@ -201,18 +211,68 @@ export async function getMeta(key) {
   return row ? row.value : undefined;
 }
 
+// ═══════ mobile_snapshots ═══════
+export async function putMobileSnapshot(key, data) {
+  if (!key) return;
+  const db = await openDB();
+  const row = { key, data, updated_at: new Date().toISOString() };
+  await _req(_store(db, STORE_MOBILE_SNAPSHOTS, "readwrite").put(row));
+  return row;
+}
+
+export async function getMobileSnapshot(key) {
+  if (!key) return null;
+  const db = await openDB();
+  const row = await _req(_store(db, STORE_MOBILE_SNAPSHOTS, "readonly").get(key));
+  return row || null;
+}
+
+export async function getAllMobileSnapshots() {
+  const db = await openDB();
+  return await _req(_store(db, STORE_MOBILE_SNAPSHOTS, "readonly").getAll());
+}
+
+export async function clearMobileSnapshots() {
+  const db = await openDB();
+  await _req(_store(db, STORE_MOBILE_SNAPSHOTS, "readwrite").clear());
+}
+
+// ═══════ pending_mobile_payments ═══════
+export async function putMobilePayment(item) {
+  if (!item?.request_id) return;
+  const db = await openDB();
+  await _req(_store(db, STORE_MOBILE_PAYMENTS, "readwrite").put(item));
+  return item.request_id;
+}
+
+export async function getAllMobilePayments() {
+  const db = await openDB();
+  return await _req(_store(db, STORE_MOBILE_PAYMENTS, "readonly").getAll());
+}
+
+export async function deleteMobilePayment(requestId) {
+  if (!requestId) return;
+  const db = await openDB();
+  await _req(_store(db, STORE_MOBILE_PAYMENTS, "readwrite").delete(requestId));
+}
+
+export async function clearMobilePayments() {
+  const db = await openDB();
+  await _req(_store(db, STORE_MOBILE_PAYMENTS, "readwrite").clear());
+}
+
 // ═══════ 测试/维护用 ═══════
 export async function clearAll() {
   const db = await openDB();
-  const tx = db.transaction(
-    [STORE_ORDERS, STORE_PARTS, STORE_META],
-    "readwrite",
-  );
-  await Promise.all([
-    _req(tx.objectStore(STORE_ORDERS).clear()),
-    _req(tx.objectStore(STORE_PARTS).clear()),
-    _req(tx.objectStore(STORE_META).clear()),
-  ]);
+  const stores = [
+    STORE_ORDERS,
+    STORE_PARTS,
+    STORE_META,
+    STORE_MOBILE_SNAPSHOTS,
+    STORE_MOBILE_PAYMENTS,
+  ];
+  const tx = db.transaction(stores, "readwrite");
+  await Promise.all(stores.map((name) => _req(tx.objectStore(name).clear())));
 }
 
 export async function closeDB() {

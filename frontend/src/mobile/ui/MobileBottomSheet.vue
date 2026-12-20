@@ -13,7 +13,7 @@
         @keydown.esc.stop.prevent="requestClose"
       >
         <div
-          class="flex w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl"
+          class="mobile-bottom-sheet-panel flex w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl"
           :class="panelClass"
         >
           <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
@@ -111,8 +111,12 @@ onUnmounted(releaseLock);
 </script>
 
 <style scoped>
-.mobile-bottom-sheet-enter-active { transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
-.mobile-bottom-sheet-leave-active { transition: all 0.22s cubic-bezier(0.4, 0, 1, 1); }
+.mobile-bottom-sheet-enter-active,
+.mobile-bottom-sheet-leave-active { transition: opacity 0.18s ease; }
+.mobile-bottom-sheet-enter-active .mobile-bottom-sheet-panel { transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
+.mobile-bottom-sheet-leave-active .mobile-bottom-sheet-panel { transition: transform 0.18s ease-in; }
 .mobile-bottom-sheet-enter-from,
-.mobile-bottom-sheet-leave-to { opacity: 0; transform: translateY(100%); }
+.mobile-bottom-sheet-leave-to { opacity: 0; }
+.mobile-bottom-sheet-enter-from .mobile-bottom-sheet-panel,
+.mobile-bottom-sheet-leave-to .mobile-bottom-sheet-panel { transform: translateY(100%); }
 </style>

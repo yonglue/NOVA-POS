@@ -1,25 +1,19 @@
 import { onScopeDispose, watch } from "vue";
 
-// 移动端弹层共用的滚动锁：同时锁 body 与 MobileLayout 的内部滚动容器，
-// 支持多个弹层叠加（详情上再开收款/历史/图片预览），按引用计数释放。
+// 移动端弹层共用的滚动锁：只锁 body，支持多个弹层叠加（详情上再开收款/历史/图片预览），
+// 按引用计数释放。
+// 注意：不要改 [data-mobile-scroll] 的 overflow-y。弹层都 Teleport 到 body 且铺满视口，
+// 底层滚动容器不可能被手势滚到；在 iOS Safari 上切换它的 overflow 会让整个长列表
+// 重新计算滚动区域，关闭详情返回列表时出现明显卡顿。
 let lockCount = 0;
-let previous = null;
-
-function findScroller() {
-  return document.querySelector("[data-mobile-scroll]");
-}
+let previousBodyOverflow = null;
 
 export function lockMobileScroll() {
   if (typeof document === "undefined") return () => {};
 
   if (lockCount === 0) {
-    const scroller = findScroller();
-    previous = {
-      bodyOverflow: document.body.style.overflow,
-      scrollerOverflow: scroller ? scroller.style.overflowY : "",
-    };
+    previousBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    if (scroller) scroller.style.overflowY = "hidden";
   }
   lockCount += 1;
 
@@ -29,10 +23,8 @@ export function lockMobileScroll() {
     released = true;
     lockCount = Math.max(0, lockCount - 1);
     if (lockCount > 0) return;
-    document.body.style.overflow = previous?.bodyOverflow || "";
-    const scroller = findScroller();
-    if (scroller) scroller.style.overflowY = previous?.scrollerOverflow || "";
-    previous = null;
+    document.body.style.overflow = previousBodyOverflow || "";
+    previousBodyOverflow = null;
   };
 }
 

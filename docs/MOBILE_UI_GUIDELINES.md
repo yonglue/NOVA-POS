@@ -78,11 +78,14 @@
 
 ## 7. 页面结构约定
 
-- 顶部固定区：`sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pt-4 pb-3 backdrop-blur-xl`（总高 69px），第一个子元素固定是 `MobilePageHeader`；`MobilePageHeader` 统一 `min-h-10`（40px）并垂直居中，与 40px 图标按钮同高，各页标题栏高度保持一致。
+- 顶部固定区：`sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pt-4 pb-3`（总高 69px），第一个子元素固定是 `MobilePageHeader`；`MobilePageHeader` 统一 `min-h-10`（40px）并垂直居中，与 40px 图标按钮同高，各页标题栏高度保持一致。吸顶栏不要用 `backdrop-blur`，真机滚动时每帧重算模糊会明显掉帧，用不透明背景即可。
 - 顶部固定区不能放在 `overflow-hidden` 祖先内，否则会破坏 `sticky` 吸顶；首页流水区吸顶偏移用 `top-[var(--mobile-header-height,69px)]`，不要写死像素。
+- Tab 页由 `KeepAlive` 保留，切回页面时不要无条件重置列表：30 秒内直接复用现有列表和滚动位置；超时静默刷新只拉第一页并与已加载的后续页按 id 合并（保持条数和滚动位置），不要用第一页 20 条覆盖已加载的 60/80 条。
+- 长列表不要用 `content-visibility: auto` / `contain` 做“优化”：iOS Safari 的离屏渲染实现不完整，滚动/切回页面时反而容易掉帧，已回退。
 - 页面顶部汇总统一用 `MobileSummaryBanner`：首页、订单、报表用 `hero`，客户用 `danger`，库存用 `success`；主指标放默认插槽，右侧辅助指标放 `#meta`。
 - 互斥状态筛选用 `MobileSegment`（订单、库存、客户保持同一视觉）；时间预设、非互斥筛选继续用 `MobileChip`。
 - 弹层统一用 `MobileBottomSheet`（底部）或 `MobileDetailSheet`（全屏）；不要手写 `Teleport` + 固定 `z-[9999]`。
+- 详情返回不做整屏滑出动画：`MobileDetailSheet` 的返回按钮、系统返回、右滑超阈值都立即 `emit close`，避免 iPhone 上满屏 fixed 图层 transform + 阴影掉帧以及定时器与动画不同步造成的卡顿。`MobileBottomSheet` 只允许遮罩淡入淡出、面板自身 translateY，不要对全屏 fixed 根节点写 `transition: all`。
 - 层级统一用 `style.css` 中的 `--mobile-z-*` 变量：底部导航 40 < 快捷菜单遮罩 41 < FAB 42 < 快捷菜单 43 < 详情壳 100 < 底部弹层 120 < 图片放大 180 < 确认框 200。
 - 列表：`px-4 mt-4 space-y-3`；卡片：`rounded-xl border border-line bg-surface p-3 shadow-sm`。
 - 详情：统一用 `MobileDetailSheet`；头部图标操作放 `#actions`，底部固定操作放 `#footer`（壳已处理上边框和安全区）。
@@ -93,3 +96,13 @@
 - 已迁移：Ventas（`MobileOrderHistoryView.vue`）、Clientes（`MobileClientsView.vue`）、Inventario（`MobileProductsView.vue`）、Inicio（`MobileDashboardView` + `MobileReportsView`）、Mi Perfil（`MobileSettingsView.vue`）/ `MobilePaymentSheet.vue` / `MobileClientStatementSheet.vue`
 - 库存单位展示统一用 `utils/packaging.js` 的 `formatStockUnit(unit, qty)` / `formatStockBreakdown(part)`，西语/英语按数量自动单复数。
 - 待迁移：无；新增移动端页面/弹层统一复用 `frontend/src/mobile/ui/` 组件
+## 9. 离线与扫码库存作业约定
+
+- **只读缓存走统一入口**：移动端 GET 请求使用 `frontend/src/mobile/offline.js` 的 `fetchMobileCached(url, { timeoutMs })`。成功写 IndexedDB 快照（按账号隔离），断网/超时回退最近快照；4xx 不缓存、不回退。写操作不要走快照缓存。快照写入必须异步补写，不能 `await` 后再返回数据——Safari 的 IndexedDB 事务会堵住页面渲染。
+- **离线收款队列**：回款提交统一走 `MobilePaymentSheet` 的幂等 `request_id`；网络异常时调用 `queueMobilePayment(payload, { clientName })` 暂存本机，联网后 `flushMobilePayments()` 用同一个 `request_id` 自动补传，防止重复收款。待同步记录在客户详情以 `paymentPending` / `paymentFailed` 徽章展示，可在 `MobileOfflineSheet` 重试或删除。
+- **离线状态条**：`MobileLayout` 顶部的 `mobile-offline-bar` 仅在离线、存在待同步收款或同步中显示；点击打开 `MobileOfflineSheet`。不要在单个页面里再写一套离线横幅。
+- **Service Worker**：`frontend/public/sw.js` 只缓存应用壳与静态资源，不缓存 `/api/` 响应（避免跨账号数据泄露）；导航请求网络优先、3.5 秒超时回退缓存页面。构建时 `vite.config.js` 生成 `dist/sw-assets.json`（`dist/assets` + `public` 下的词库/图标），SW 安装时按清单预缓存并忽略 `Vary` 头匹配；发版改静态资源后同步更新 `CACHE_VERSION`。启动期版本/会话检查（`/api/system/version`、`/api/auth/me` 等）必须传 `{ silent: true }`，离线打开 PWA 只显示离线状态条，不弹全局红色网络错误。
+- **扫码库存作业**：入口在 `MobileProductsView` 顶栏扫码按钮（查询）与商品详情底栏「Entrada / Salida / Conteo」（需 `parts:stock_adjust`）。扫码组件统一用 `MobileBarcodeScanner`（`MobileDetailSheet` + `@zxing/browser`，支持相机、相册图片、手输编码、手电筒），检测结果交回 `MobileInventoryOps` 解析。
+- **接口契约**：入库 `POST /api/inventory/stock-in`；出库 `POST /api/inventory/batch-movements`（`direction: "OUT"` + `reason`）；盘点 `POST /api/inventory/audit`（提交时带 `expected_stock`，有差异必须填原因）。三者都带 `request_id`，提交期间禁用重复点击；盘点草稿按账号保存在本机，提交成功后清除。
+- **权限与离线限制**：无 `parts:stock_adjust` 仅显示「Consultar」；离线可查询缓存商品并准备盘点草稿，但提交库存变动需要网络，按钮禁用并在弹层内说明原因。
+- **扫码匹配逻辑**：集中在 `frontend/src/mobile/inventoryOps.js`（OEM / 内部编码 / 交叉引用精确匹配优先，离线回退 `cached_parts`），页面只做交互，不要复制匹配规则。

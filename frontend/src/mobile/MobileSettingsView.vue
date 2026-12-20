@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-8">
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="labels.title" :icon="Settings">
         <template #leading>
           <MobileIconButton :aria-label="$tv('Volver')" @click="backHome">
@@ -196,7 +196,7 @@ import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
 import { useAuth } from "../composables/useAuth";
 import { useCapabilities } from "../composables/useCapabilities";
-import { apiFetch } from "../utils/api";
+import { fetchMobileCached } from "./offline";
 import { formatBsAmount, formatMoney } from "../utils/money";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
@@ -280,8 +280,8 @@ const cashLedger = ref({ usd_total: 0, bs_total: 0, entries: [] });
 
 const fetchAccess = async () => {
   try {
-    const res = await apiFetch("/api/mobile/payments/access", { silent: true });
-    canPay.value = res.ok ? Boolean((await res.json()).can_write) : false;
+    const res = await fetchMobileCached("/api/mobile/payments/access");
+    canPay.value = res.ok ? Boolean(res.data?.can_write) : false;
   } catch (error) {
     canPay.value = false;
   }
@@ -291,9 +291,9 @@ const loadCashLedger = async () => {
   if (!canPay.value) return;
   cashLoading.value = true;
   try {
-    const res = await apiFetch("/api/mobile/payments/cash-ledger?days=90", { silent: true });
+    const res = await fetchMobileCached("/api/mobile/payments/cash-ledger?days=90");
     if (res.ok) {
-      const data = await res.json();
+      const data = res.data || {};
       cashLedger.value = {
         usd_total: Number(data.usd_total || 0),
         bs_total: Number(data.bs_total || 0),
@@ -317,15 +317,18 @@ const confirmLogout = async () => {
   await handleLogout();
 };
 
+let lastRefreshedAt = 0;
 const refresh = async () => {
   await check();
   await fetchAccess();
   await loadCashLedger();
+  lastRefreshedAt = Date.now();
 };
 defineExpose({ refresh });
 
 onMounted(refresh);
 
+const ACTIVATE_REFRESH_MS = 30_000;
 let hasActivated = false;
 onActivated(() => {
   isViewActive.value = true;
@@ -333,6 +336,7 @@ onActivated(() => {
     hasActivated = true;
     return;
   }
+  if (lastRefreshedAt && Date.now() - lastRefreshedAt < ACTIVATE_REFRESH_MS) return;
   refresh();
 });
 

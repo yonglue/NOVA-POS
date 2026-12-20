@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24">
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="$tv('Inicio')" :icon="Home" center-max-width="100%">
         <template #center>
           <p
@@ -39,7 +39,7 @@
       <div class="rounded-xl border border-line bg-surface shadow-xs">
         <!-- 流水标题 + 切换标签：滑到流水区后吸顶在顶栏下方 -->
         <div
-          class="sticky top-[var(--mobile-header-height,69px)] z-10 rounded-t-xl bg-surface/95 backdrop-blur-xl"
+          class="sticky top-[var(--mobile-header-height,69px)] z-10 rounded-t-xl bg-surface"
           :class="feedTabs.length > 1 ? '' : 'border-b border-line/60'"
           data-testid="home-feed-sticky"
         >
@@ -151,7 +151,7 @@
 <script setup>
 import { computed, ref, watch, onMounted, onActivated } from "vue";
 import { ChevronRight, Home } from "lucide-vue-next";
-import { apiFetch } from "../utils/api";
+import { fetchMobileCached } from "./offline";
 import { useAuth } from "../composables/useAuth";
 import { formatMoney, formatNumber } from "../utils/money";
 import { paymentMethodLabel } from "../utils/paymentMethods";
@@ -250,10 +250,10 @@ const loadRecentPayments = async (silent = false) => {
     paymentsError.value = false;
   }
   try {
-    const res = await apiFetch("/api/clients/analytics/debt-summary?limit=20", { silent: true });
+    const res = await fetchMobileCached("/api/clients/analytics/debt-summary?limit=20");
     if (!res.ok) throw new Error("payments_load_failed");
-    const data = await res.json();
-    recentPayments.value = Array.isArray(data.recent_payments) ? data.recent_payments : [];
+    const data = res.data;
+    recentPayments.value = Array.isArray(data?.recent_payments) ? data.recent_payments : [];
     paymentsError.value = false;
   } catch (error) {
     console.error(error);
@@ -281,10 +281,10 @@ const loadRecentOrders = async (silent = false) => {
     ordersError.value = false;
   }
   try {
-    const res = await apiFetch("/api/pos/orders/paginated?page=1&page_size=20", { silent: true });
+    const res = await fetchMobileCached("/api/pos/orders/paginated?page=1&page_size=20");
     if (!res.ok) throw new Error("orders_load_failed");
-    const data = await res.json();
-    recentOrders.value = Array.isArray(data) ? data : (data.items || []);
+    const data = res.data;
+    recentOrders.value = Array.isArray(data) ? data : (data?.items || []);
     ordersError.value = false;
   } catch (error) {
     console.error(error);
@@ -296,10 +296,10 @@ const loadRecentOrders = async (silent = false) => {
 
 const loadHeader = async () => {
   try {
-    const res = await apiFetch("/api/settings");
+    const res = await fetchMobileCached("/api/settings");
     if (!res.ok) return;
-    const settings = await res.json();
-    storeName.value = settings.company_name || "";
+    const settings = res.data;
+    storeName.value = settings?.company_name || "";
   } catch (error) {
     console.error(error);
   }
@@ -320,15 +320,20 @@ onMounted(() => {
   loadRecentPayments();
 });
 
+const ACTIVATE_REFRESH_MS = 15_000;
 let hasActivated = false;
+let lastActivatedRefreshAt = Date.now();
 onActivated(() => {
   if (!hasActivated) {
     hasActivated = true;
     return;
   }
+  // 15 秒内快速切回首页直接复用已有数字，避免每次切 Tab 都闪加载条和重算卡片。
+  if (Date.now() - lastActivatedRefreshAt < ACTIVATE_REFRESH_MS) return;
+  lastActivatedRefreshAt = Date.now();
   // 切回首页静默刷新销售数字与流水；汇率只在首次/回到前台时刷新，避免每次切 Tab 都请求 BCV。
   Promise.allSettled([
-    reportRef.value?.refreshReport?.(),
+    reportRef.value?.refreshReport?.(true),
     loadRecentOrders(true),
     loadRecentPayments(true),
     loadHeader(),
