@@ -63,6 +63,36 @@
           @input="handleSearchInput"
           @clear="clearSearch"
         />
+
+        <!-- 库存流水与盘点记录入口 -->
+        <div
+          v-if="canViewInventoryHistory || canViewInventoryAudits"
+          class="grid gap-2"
+          :class="canViewInventoryHistory && canViewInventoryAudits ? 'grid-cols-2' : 'grid-cols-1'"
+        >
+          <MobileButton
+            v-if="canViewInventoryHistory"
+            variant="secondary"
+            size="sm"
+            block
+            data-testid="btn-mobile-inventory-history"
+            @click="inventoryHistoryOpen = true"
+          >
+            <History :size="15" />
+            {{ labels.inventoryHistory }}
+          </MobileButton>
+          <MobileButton
+            v-if="canViewInventoryAudits"
+            variant="secondary"
+            size="sm"
+            block
+            data-testid="btn-mobile-inventory-audits"
+            @click="inventoryAuditsOpen = true"
+          >
+            <ClipboardList :size="15" />
+            {{ labels.inventoryAudits }}
+          </MobileButton>
+        </div>
       </div>
 
       <!-- ========== 1. 商品列表 Tab ========== -->
@@ -162,6 +192,16 @@
       body-class="p-4 space-y-4"
       @close="closeDetail"
     >
+      <template v-if="hasPermission('parts:manage')" #actions>
+        <MobileIconButton
+          tone="accent"
+          :aria-label="labels.editProduct"
+          data-testid="btn-mobile-edit-product"
+          @click="openProductEdit"
+        >
+          <Pencil :size="18" />
+        </MobileIconButton>
+      </template>
       <div
         class="flex w-full aspect-[16/9] max-h-48 bg-surface-muted rounded-xl border border-line items-center justify-center overflow-hidden"
         :class="firstImage ? 'cursor-pointer active:opacity-90' : ''"
@@ -250,6 +290,23 @@
       @completed="handleInventoryOpsCompleted"
     />
 
+    <MobileInventoryHistorySheet
+      :open="inventoryHistoryOpen"
+      @close="inventoryHistoryOpen = false"
+    />
+
+    <MobileInventoryAuditRecordsSheet
+      :open="inventoryAuditsOpen"
+      @close="inventoryAuditsOpen = false"
+    />
+
+    <MobileProductEditSheet
+      :open="editProductOpen"
+      :part="selectedPart"
+      @close="editProductOpen = false"
+      @saved="handleProductSaved"
+    />
+
     <!-- 图片全屏预览 -->
     <Teleport to="body">
       <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[var(--mobile-z-image-zoom)] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
@@ -265,7 +322,7 @@ import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList } from 'lucide-vue-next';
+import { Package, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil } from 'lucide-vue-next';
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
@@ -285,10 +342,13 @@ import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobileInventoryOps from "./MobileInventoryOps.vue";
+import MobileInventoryHistorySheet from "./MobileInventoryHistorySheet.vue";
+import MobileInventoryAuditRecordsSheet from "./MobileInventoryAuditRecordsSheet.vue";
+import MobileProductEditSheet from "./MobileProductEditSheet.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
-  inventory: "Inventario", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
+  inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
   totalSkus: "SKUs totales", skus: "SKUs", inStock: "En stock", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
   tabAll: "Todos",
   searchPlaceholder: "Buscar código, nombre o referencia...",
@@ -345,6 +405,13 @@ const hasActiveProductFilters = computed(
 const selectedPart = ref(null);
 const showImageZoom = ref(false);
 const inventoryOpsOpen = ref(false);
+const inventoryHistoryOpen = ref(false);
+const inventoryAuditsOpen = ref(false);
+const editProductOpen = ref(false);
+const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
+const canViewInventoryAudits = computed(
+  () => hasPermission("transactions:history") || hasPermission("parts:stock_adjust"),
+);
 const inventoryOpsMode = ref("lookup");
 const inventoryOpsPart = ref(null);
 const selectedPartTotalValue = computed(() => {
@@ -568,6 +635,18 @@ const handleInventoryOpsCompleted = () => {
   closeDetail();
   fetchParts(true, true);
 };
+const openProductEdit = () => {
+  if (!selectedPart.value) return;
+  editProductOpen.value = true;
+};
+const handleProductSaved = (updated) => {
+  editProductOpen.value = false;
+  if (!updated) return;
+  selectedPart.value = updated;
+  const idx = parts.value.findIndex((part) => part.id === updated.id);
+  if (idx !== -1) parts.value[idx] = { ...parts.value[idx], ...updated };
+  fetchParts(true, true, true);
+};
 watch(selectedPart, () => {
   showImageZoom.value = false;
 });
@@ -629,6 +708,9 @@ onDeactivated(() => {
   selectedPart.value = null;
   inventoryOpsOpen.value = false;
   inventoryOpsPart.value = null;
+  inventoryHistoryOpen.value = false;
+  inventoryAuditsOpen.value = false;
+  editProductOpen.value = false;
 });
 
 watch(partsSentinel, (el) => {

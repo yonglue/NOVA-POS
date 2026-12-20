@@ -1,9 +1,10 @@
 """库存管理：批量出入库 / 盘点 / 移动端极速入库。"""
 import logging
 import math
+import re
 from decimal import Decimal
 from uuid import uuid4
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
@@ -20,8 +21,8 @@ from app.services.idempotency import (
 )
 from app.services.search import search_clauses
 from app.utils.search_text import compact
-from app.deps import Actor, RequirePermission
-from app.models import Product, InventoryTransaction
+from app.deps import Actor, RequireAnyPermission, RequirePermission
+from app.models import AuditLog, Product, InventoryTransaction
 from app.services.data_visibility import can_read_cost, serialize_products
 from app.services.inventory_kind import KIND_GROUPS, classify_inventory_kind
 from app.services.inventory_time import parse_ve_date, ve_day_start_utc, ve_day_end_utc
@@ -592,6 +593,117 @@ def _tx_counterparty(tx: InventoryTransaction) -> str:
     if raw.startswith("退货回滚-"):
         return raw.split("-", 1)[1]
     return raw
+
+
+_AUDIT_DETAIL_RE = re.compile(
+    r"^Auditoría de inventario \(lote:(?P<batch>.+?)\): "
+    r"(?P<counted>\d+) contados, (?P<changed>\d+) ajustados, "
+    r"(?P<unchanged>\d+) sin diferencia, motivo:(?P<reason>.*?)"
+    r"(?:, nota:(?P<notes>.*))?$",
+    re.DOTALL,
+)
+
+
+def _parse_audit_log_details(details: str) -> dict:
+    """从 STOCK_AUDIT 审计详情里解析盘点批次摘要；旧格式解析失败时保留原文。"""
+    match = _AUDIT_DETAIL_RE.match(details or "")
+    if not match:
+        return {
+            "batch_no": "",
+            "counted_count": None,
+            "changed_count": None,
+            "unchanged_count": None,
+            "reason": "",
+            "notes": "",
+        }
+    return {
+        "batch_no": match.group("batch") or "",
+        "counted_count": int(match.group("counted")),
+        "changed_count": int(match.group("changed")),
+        "unchanged_count": int(match.group("unchanged")),
+        "reason": (match.group("reason") or "").strip(),
+        "notes": (match.group("notes") or "").strip(),
+    }
+
+
+@router.get("/api/inventory/audits")
+def list_inventory_audits(
+    start_date: str = Query("", description="YYYY-MM-DD"),
+    end_date: str = Query("", description="YYYY-MM-DD"),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("transactions:history", "parts:stock_adjust")),
+):
+    """移动端盘点记录：按盘点批次返回审计摘要与对应的调整流水。"""
+    start_day = end_day = None
+    if start_date:
+        try:
+            start_day = parse_ve_date(start_date, "start_date")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="start_date must be YYYY-MM-DD")
+    if end_date:
+        try:
+            end_day = parse_ve_date(end_date, "end_date")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="end_date must be YYYY-MM-DD")
+    if start_day and end_day and start_day > end_day:
+        raise HTTPException(status_code=400, detail="start_date must be <= end_date")
+
+    clauses = [AuditLog.action == "STOCK_AUDIT"]
+    if start_day:
+        clauses.append(AuditLog.created_at >= f"{start_day.isoformat()} 00:00:00")
+    if end_day:
+        next_day = end_day + timedelta(days=1)
+        clauses.append(AuditLog.created_at < f"{next_day.isoformat()} 00:00:00")
+
+    total = int(
+        session.exec(select(func.count()).select_from(AuditLog).where(*clauses)).one()
+        or 0
+    )
+    logs = session.exec(
+        select(AuditLog)
+        .where(*clauses)
+        .order_by(AuditLog.id.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+
+    parsed = [(_parse_audit_log_details(log.details), log) for log in logs]
+    batch_nos = [meta["batch_no"] for meta, _log in parsed if meta["batch_no"]]
+    lines_by_batch: dict[str, list[dict]] = {}
+    if batch_nos:
+        txs = session.exec(
+            select(InventoryTransaction)
+            .where(InventoryTransaction.batch_no.in_(tuple(batch_nos)))
+            .order_by(InventoryTransaction.id.asc())
+        ).all()
+        for tx in txs:
+            lines_by_batch.setdefault(tx.batch_no or "", []).append({
+                "id": tx.id,
+                "part_id": tx.part_id,
+                "oem": tx.part_oem,
+                "name": tx.part_name,
+                "type": tx.type,
+                "kind": _tx_kind(tx),
+                "quantity": tx.quantity,
+                "balance_after": tx.balance_after,
+                "reason": tx.reason or "",
+                "timestamp": tx.timestamp.strftime("%Y-%m-%d %H:%M:%S") if tx.timestamp else "",
+            })
+
+    items = []
+    for meta, log in parsed:
+        items.append({
+            "id": log.id,
+            "created_at": log.created_at,
+            "username": log.username,
+            "role": log.role,
+            "details": log.details,
+            **meta,
+            "items": lines_by_batch.get(meta["batch_no"], []),
+        })
+    return {"total": total, "items": items}
 
 
 @router.get("/api/inventory/transactions")
