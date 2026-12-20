@@ -12,11 +12,11 @@
           <template #right>
             <div class="flex items-center gap-1">
               <MobileIconButton
-                v-if="stockFilter === 'low'"
+                v-if="canViewProducts"
                 tone="accent"
-                :aria-label="$tv('Lista de bajo stock')"
-                :disabled="isDownloadingLowStock"
-                @click="downloadLowStock"
+                :aria-label="$tv('Exportar datos')"
+                data-testid="btn-mobile-inventory-export"
+                @click="exportSheetOpen = true"
               >
                 <Download :size="18" />
               </MobileIconButton>
@@ -307,6 +307,16 @@
       @saved="handleProductSaved"
     />
 
+    <MobileExportSheet
+      :open="exportSheetOpen"
+      :default-lang="exportLang"
+      :default-scope="exportDefaultScope"
+      show-scope
+      :scope-options="exportScopeOptions"
+      @cancel="exportSheetOpen = false"
+      @confirm="handleExportConfirm"
+    />
+
     <!-- 图片全屏预览 -->
     <Teleport to="body">
       <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[var(--mobile-z-image-zoom)] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
@@ -326,9 +336,9 @@ import { Package, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
-import { apiDownload } from "../utils/download";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
+import { useExports } from "../composables/useExports";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
@@ -345,6 +355,7 @@ import MobileInventoryOps from "./MobileInventoryOps.vue";
 import MobileInventoryHistorySheet from "./MobileInventoryHistorySheet.vue";
 import MobileInventoryAuditRecordsSheet from "./MobileInventoryAuditRecordsSheet.vue";
 import MobileProductEditSheet from "./MobileProductEditSheet.vue";
+import MobileExportSheet from "./ui/MobileExportSheet.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
@@ -356,6 +367,7 @@ const labels = localizeReactive({
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
   totalValue: "Valor total", totalValueHint: "Stock × precio venta",
   newProduct: "Nuevo producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
+  exportAllProducts: "Todos los productos", exportLowStock: "Solo bajo stock",
   photoUpload: "Tomar Foto / Subir", oem: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
   marginLabel: "Margen s/ costo", belowCost: "Precio por debajo del costo",
   binLocation: "Ubicación", priceLabel: "Precio Venta", costLabel: "Costo", tallerLabel: "Precio Mayor 2", mayorLabel: "Precio Mayor 1",
@@ -377,6 +389,7 @@ const props = defineProps({
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 const { currentLang } = useI18n();
+const { exportPartsExcel, exportLowStock } = useExports();
 
 // ====== 分页与 UI 状态 ======
 const parts = ref([]);
@@ -397,7 +410,19 @@ const stockFilter = ref(
     ? props.initialStockFilter
     : "all",
 );
-const isDownloadingLowStock = ref(false);
+const exportSheetOpen = ref(false);
+const canViewProducts = computed(() => hasPermission("parts:view"));
+const canViewExportCost = computed(
+  () => hasPermission("parts:view") && hasPermission("data:cost_view"),
+);
+const exportScopeOptions = computed(() => {
+  const options = [];
+  if (canViewExportCost.value) options.push({ key: "all", label: labels.exportAllProducts });
+  options.push({ key: "low", label: labels.exportLowStock });
+  return options;
+});
+const exportDefaultScope = computed(() => (canViewExportCost.value ? "all" : "low"));
+const exportLang = computed(() => String(currentLang.value || "es").slice(0, 2));
 const hasActiveProductFilters = computed(
   () => Boolean(searchQuery.value.trim()) || stockFilter.value !== "all",
 );
@@ -553,25 +578,19 @@ const fetchParts = async (reset = false, silent = false, preserveLoaded = false)
   }
 };
 
-const downloadLowStock = async () => {
-  if (isDownloadingLowStock.value) return;
-  isDownloadingLowStock.value = true;
+const handleExportConfirm = async ({ lang, format, scope }) => {
+  exportSheetOpen.value = false;
+  const params = { lang, format };
+  const q = searchQuery.value.trim();
+  if (scope === "low" && q) params.q = q;
   try {
-    const params = new URLSearchParams({
-      lang: String(currentLang.value || "es").slice(0, 2),
-      format: "xlsx",
-    });
-    if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
-    const ok = await apiDownload(
-      `/api/export/low-stock?${params.toString()}`,
-      "TOS_LowStock.xlsx",
-    );
+    const ok = scope === "low"
+      ? await exportLowStock(params)
+      : await exportPartsExcel(params);
     if (ok) showToast(localize("Lista descargada"), "success");
   } catch (error) {
     console.error(error);
     showToast(localize("Error de descarga"), "error");
-  } finally {
-    isDownloadingLowStock.value = false;
   }
 };
 

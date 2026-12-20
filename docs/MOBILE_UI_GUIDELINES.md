@@ -75,6 +75,7 @@
 | `MobileSectionTitle` | 区块标题 + 右侧操作 | `title`、`#right` |
 | `MobileEmpty` | 空状态 | `text` |
 | `MobileDetailSheet` | 全屏详情壳：返回、右滑返回、头部操作、固定底栏 | `open`、`title`、`body-class`、`@close`、`#actions`、`#footer` |
+| `MobileExportSheet` | 导出底部弹层：范围、文件语言、格式 | `open`、`defaultLang`、`defaultFormat`、`allowedFormats`、`showScope`、`scopeOptions`、`defaultScope`、`@cancel`、`@confirm` |
 
 ## 7. 页面结构约定
 
