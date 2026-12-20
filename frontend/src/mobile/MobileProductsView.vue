@@ -148,17 +148,30 @@
             <TrendingUp :size="15" />
             {{ labels.priceAdjust }}
           </MobileButton>
-          <MobileButton
-            v-if="canBulkCreate"
-            variant="secondary"
-            size="sm"
-            block
-            data-testid="btn-mobile-inventory-bulk-create"
-            @click="bulkCreateOpen = true"
-          >
-            <PackagePlus :size="15" />
-            {{ labels.bulkCreate }}
-          </MobileButton>
+          <div v-if="canBulkCreate || canPrintLabels" class="grid gap-2" :class="canBulkCreate && canPrintLabels ? 'grid-cols-2' : 'grid-cols-1'">
+            <MobileButton
+              v-if="canBulkCreate"
+              variant="secondary"
+              size="sm"
+              block
+              data-testid="btn-mobile-inventory-bulk-create"
+              @click="bulkCreateOpen = true"
+            >
+              <PackagePlus :size="15" />
+              {{ labels.bulkCreate }}
+            </MobileButton>
+            <MobileButton
+              v-if="canPrintLabels"
+              variant="secondary"
+              size="sm"
+              block
+              data-testid="btn-mobile-inventory-labels"
+              @click="openLabelsSheet()"
+            >
+              <Printer :size="15" />
+              {{ labels.labelsButton }}
+            </MobileButton>
+          </div>
         </div>
       </div>
 
@@ -259,14 +272,23 @@
       body-class="p-4 space-y-4"
       @close="closeDetail"
     >
-      <template v-if="hasPermission('parts:manage')" #actions>
+      <template v-if="hasPermission('parts:manage') || canPrintLabels" #actions>
         <MobileIconButton
+          v-if="hasPermission('parts:manage')"
           tone="accent"
           :aria-label="labels.editProduct"
           data-testid="btn-mobile-edit-product"
           @click="openProductEdit"
         >
           <Pencil :size="18" />
+        </MobileIconButton>
+        <MobileIconButton
+          v-if="canPrintLabels"
+          :aria-label="$tv('Etiqueta')"
+          data-testid="btn-mobile-product-label"
+          @click="openSingleLabel(selectedPart)"
+        >
+          <Printer :size="18" />
         </MobileIconButton>
       </template>
       <div
@@ -414,6 +436,12 @@
       @created="refresh"
     />
 
+    <MobileLabelsSheet
+      :open="labelsSheetOpen"
+      :initial-part="labelsInitialPart"
+      @close="closeLabelsSheet"
+    />
+
     <!-- 图片全屏预览 -->
     <Teleport to="body">
       <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[var(--mobile-z-image-zoom)] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
@@ -429,7 +457,7 @@ import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, PackagePlus, Plus, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive } from 'lucide-vue-next';
+import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive } from 'lucide-vue-next';
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
@@ -458,10 +486,11 @@ import MobileCategoriesSheet from "./MobileCategoriesSheet.vue";
 import MobilePriceAdjustSheet from "./MobilePriceAdjustSheet.vue";
 import MobileArchivedProductsSheet from "./MobileArchivedProductsSheet.vue";
 import MobileBulkCreateSheet from "./MobileBulkCreateSheet.vue";
+import MobileLabelsSheet from "./MobileLabelsSheet.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
-  inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", priceAdjust: "Ajustes de Precios", bulkCreate: "Crear en lote", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
+  inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", priceAdjust: "Ajustes de Precios", bulkCreate: "Crear en lote", labelsButton: "Etiquetas", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
   totalSkus: "SKUs totales", skus: "SKUs", inStock: "En stock", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
   tabAll: "Todos",
   searchPlaceholder: "Buscar código, nombre o referencia...",
@@ -539,6 +568,8 @@ const categoriesSheetOpen = ref(false);
 const priceAdjustOpen = ref(false);
 const bulkCreateOpen = ref(false);
 const archivedOpen = ref(false);
+const labelsSheetOpen = ref(false);
+const labelsInitialPart = ref(null);
 const editProductOpen = ref(false);
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
@@ -548,6 +579,7 @@ const canViewUnits = computed(() => hasPermission("parts:view"));
 const canViewCategories = computed(() => hasPermission("parts:view"));
 const canAccessPriceAdjust = computed(() => hasPermission("parts:view"));
 const canBulkCreate = computed(() => hasPermission("parts:manage"));
+const canPrintLabels = computed(() => hasPermission("parts:view"));
 const canViewArchived = computed(() => hasPermission("parts:view"));
 const inventoryOpsMode = ref("lookup");
 const inventoryOpsPart = ref(null);
@@ -769,6 +801,19 @@ const handleInventoryOpsCompleted = () => {
 const openProductEdit = () => {
   if (!selectedPart.value) return;
   editProductOpen.value = true;
+};
+const openLabelsSheet = (part = null) => {
+  if (!hasPermission("parts:view")) return;
+  labelsInitialPart.value = part || null;
+  labelsSheetOpen.value = true;
+};
+const openSingleLabel = (part) => {
+  if (!part) return;
+  openLabelsSheet(part);
+};
+const closeLabelsSheet = () => {
+  labelsSheetOpen.value = false;
+  labelsInitialPart.value = null;
 };
 const openCreateProduct = () => {
   selectedPart.value = null;

@@ -1,0 +1,148 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  LABEL_PRESETS,
+  buildFirstA4Slots,
+  buildLabelPrintDocument,
+  calculateTotalPages,
+  displayPrice,
+  flattenLabels,
+  parseLabelLine,
+  printHtmlDocument,
+  resolveLabelList,
+} from "./labelPrint";
+
+const parts = [
+  { id: 1, oem: "ABC-1", name: "Filtro aceite", brand: "TOYOTA", price: 10, mayorista_price: 8, taller_price: 6 },
+  { id: 2, oem: "ABC-1", name: "Filtro general", brand: "GENERAL", price: 7 },
+  { id: 3, oem: "X-2", name: "Pastillas", brand: "GENERAL", price: 20, internal_code: "INT-3" },
+];
+
+describe("mobile labelPrint helpers", () => {
+  it("selects price tier with fallbacks and formats currency per mode", () => {
+    expect(displayPrice(parts[0], { priceType: "retail" }).primary).toContain("$");
+    expect(displayPrice(parts[0], { priceType: "wholesale" }).primary).not.toBe(displayPrice(parts[0], { priceType: "retail" }).primary);
+    expect(displayPrice(parts[1], { priceType: "special" }).primary).toBe(displayPrice(parts[1], { priceType: "retail" }).primary);
+    const a4 = displayPrice(parts[0], { mode: "a4", currency: "USD" });
+    expect(a4.primary.startsWith("$")).toBe(false);
+    expect(displayPrice(parts[0], { currency: "BS", bcvRate: 36.5 }).primary).toContain("Bs.");
+    const both = displayPrice(parts[0], { currency: "BOTH", bcvRate: 36.5 });
+    expect(both.primary).toContain("$");
+    expect(both.secondary).toContain("Bs.");
+  });
+
+  it("flattens copies and calculates thermal/A4 page counts and first-sheet slots", () => {
+    const standard = LABEL_PRESETS[1];
+    expect(flattenLabels(parts.slice(0, 2), 2).map((p) => p.id)).toEqual([1, 1, 2, 2]);
+    expect(calculateTotalPages({ partsCount: 2, copies: 5, mode: "thermal", preset: standard })).toBe(10);
+    expect(calculateTotalPages({ partsCount: 2, copies: 5, mode: "a4", preset: standard, startCell: 10 })).toBe(2);
+    const { slots, hasMore } = buildFirstA4Slots({ parts: parts.slice(0, 2), copies: 5, preset: standard, startCell: 3 });
+    expect(slots).toHaveLength(16);
+    expect(slots[0]).toBeNull();
+    expect(slots[1]).toBeNull();
+    expect(slots[2]).toMatchObject({ id: 1 });
+    expect(slots[11]).toMatchObject({ id: 2 });
+    expect(slots[12]).toBeNull();
+    expect(hasMore).toBe(false);
+  });
+
+  it("parses pasted lines and resolves codes/quantities/brands against catalog", () => {
+    expect(parseLabelLine("ABC-123 5")).toMatchObject({ code: "ABC-123", quantity: 5, brand: "" });
+    expect(parseLabelLine("ABC-123, 2, GENERAL")).toMatchObject({ code: "ABC-123", quantity: 2, brand: "GENERAL" });
+    const result = resolveLabelList(
+      [
+        "ABC-1, 2, toyota",
+        "abc-1 3",
+        "abc-1, 1, GENERAL",
+        "INT-3, 0",
+        "NOPE, 5",
+      ].join("\n"),
+      parts,
+    );
+    expect(result.rows.map((row) => row.id)).toEqual([1, 1, 2]);
+    expect(result.ambiguous).toEqual([{ line: "abc-1 3", code: "abc-1", count: 2 }]);
+    expect(result.invalid).toEqual(["INT-3, 0"]);
+    expect(result.missing).toEqual(["NOPE, 5"]);
+    expect(resolveLabelList("INT-3 2", parts).rows.map((row) => row.id)).toEqual([3, 3]);
+  });
+
+  it("builds thermal and A4 print HTML with barcode and content options", () => {
+    const thermal = buildLabelPrintDocument({
+      parts: parts.slice(0, 1),
+      preset: LABEL_PRESETS[1],
+      mode: "thermal",
+      copies: 2,
+      priceType: "retail",
+      currency: "BOTH",
+      bcvRate: 36.5,
+    });
+    expect(thermal).toContain("@page { size: 80mm 60mm; margin: 0; }");
+    expect((thermal.match(/<div class="page">/g) || []).length).toBe(2);
+    expect(thermal).toContain("Filtro aceite");
+    expect(thermal).toContain("DETAL");
+    expect(thermal).toContain("Bs.");
+    expect(thermal).toContain('class="label');
+    const a4 = buildLabelPrintDocument({
+      parts: parts.slice(0, 1),
+      preset: LABEL_PRESETS[0],
+      mode: "a4",
+      copies: 2,
+      startCell: 2,
+      showBarcode: false,
+      showPriceType: false,
+    });
+    expect(a4).toContain("@page { size: A4; margin: 8mm; }");
+    expect(a4).toContain("grid-template-columns: repeat(6, 30mm)");
+    expect(a4).toContain("grid-template-rows: repeat(5, 50mm)");
+    expect(a4).toContain('<div class="slot"></div><div class="slot">');
+    expect(a4).not.toContain('class="ptype"');
+    expect(a4).not.toContain("<svg");
+  });
+
+  it("prefers a print window and records document/print call", () => {
+    vi.useFakeTimers();
+    const written = [];
+    const fakeWindow = {
+      document: {
+        open: vi.fn(),
+        write: vi.fn((html) => written.push(html)),
+        close: vi.fn(),
+      },
+      focus: vi.fn(),
+      print: vi.fn(),
+      close: vi.fn(),
+      addEventListener: vi.fn(),
+    };
+    const envWindow = { open: vi.fn(() => fakeWindow) };
+    const mode = printHtmlDocument("<html>label</html>", { window: envWindow, document: {} });
+    expect(mode).toBe("window");
+    expect(written).toEqual(["<html>label</html>"]);
+    vi.advanceTimersByTime(300);
+    expect(fakeWindow.focus).toHaveBeenCalled();
+    expect(fakeWindow.print).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("falls back to hidden iframe when popup is blocked", () => {
+    const appended = [];
+    const fakeDoc = {
+      body: { appendChild: vi.fn((el) => appended.push(el)) },
+      createElement: vi.fn(() => {
+        const doc = { open: vi.fn(), write: vi.fn(), close: vi.fn() };
+        return {
+          style: {},
+          dataset: {},
+          contentWindow: { document: doc, focus: vi.fn(), print: vi.fn(), addEventListener: vi.fn() },
+          setAttribute: vi.fn(),
+          remove: vi.fn(),
+        };
+      }),
+    };
+    const mode = printHtmlDocument("<html>x</html>", {
+      window: { open: vi.fn(() => null) },
+      document: fakeDoc,
+    });
+    expect(mode).toBe("iframe");
+    expect(appended).toHaveLength(1);
+    expect(fakeDoc.createElement).toHaveBeenCalledWith("iframe");
+  });
+});
