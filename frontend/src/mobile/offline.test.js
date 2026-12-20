@@ -17,6 +17,7 @@ vi.mock("../composables/useI18n", () => ({
   localize: (value) => value,
 }));
 vi.mock("../offline/db", () => ({
+  getOfflineScope: vi.fn(() => "test-scope"),
   putMeta: vi.fn(async (key, value) => {
     stores.meta.set(key, value);
   }),

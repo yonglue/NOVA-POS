@@ -476,6 +476,7 @@ def get_pos_orders_paginated(
             ),
             "time": time_str,
             "created_at": time_str,
+            "operator": o.operator,
             "items": items_by_order[o.id],
         })
 
