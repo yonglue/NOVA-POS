@@ -279,6 +279,22 @@
               </p>
               <p class="text-primary">{{ currentSupplier?.address || "-" }}</p>
             </div>
+            <div>
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ $tv("Días de crédito") }}
+              </p>
+              <p class="font-mono text-primary">{{ currentSupplier?.payment_terms ?? 30 }}</p>
+            </div>
+            <div>
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ $tv("Límite de crédito (USD)") }}
+              </p>
+              <p class="font-mono text-primary">{{ formatMoney(currentSupplier?.credit_limit ?? 5000) }}</p>
+            </div>
           </div>
 
           <div v-if="paymentHistory" class="space-y-3 pt-4 border-t border-line/70">
@@ -836,7 +852,7 @@ const isSupplierActive = (row) =>
 const isSubmitting = ref(false);
 const isSubmittingPay = ref(false);
 
-const formData = ref({ name: "", contact_person: "", phone: "", rif_or_cedula: "", address: "" });
+const formData = ref({ name: "", contact_person: "", phone: "", rif_or_cedula: "", address: "", payment_terms: 30, credit_limit: 5000 });
 const formSnapshot = ref("");
 const paySnapshot = ref("");
 const manualSnapshot = ref("");
@@ -1362,7 +1378,7 @@ const openDetailModal = (sup, force = false) => {
   } else {
     paymentHistory.value = null;
     currentSupplier.value = {};
-    formData.value = { name: "", contact_person: "", phone: "", rif_or_cedula: "", address: "" };
+    formData.value = { name: "", contact_person: "", phone: "", rif_or_cedula: "", address: "", payment_terms: 30, credit_limit: 5000 };
     modalMode.value = "edit";
     markFormClean();
   }

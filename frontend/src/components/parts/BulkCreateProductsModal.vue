@@ -101,7 +101,7 @@
             rows="9"
             spellcheck="false"
             class="min-h-[168px] w-full flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 font-mono text-[11px] leading-relaxed text-primary outline-none transition-colors placeholder:text-muted/60 focus:border-accent"
-            :placeholder="$tv('ABC-123, Filtro aceite Hilux\nDEF-456, Pastillas de freno delantera, TOYOTA, Frenos')"
+            :placeholder="$tv('SKU-001, Producto de ejemplo\nSKU-002, Segundo producto, GENERAL, General')"
           ></textarea>
           <div class="mt-2 flex items-center justify-between gap-2">
             <p class="text-[10px] leading-relaxed text-muted">

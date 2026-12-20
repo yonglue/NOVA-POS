@@ -2,8 +2,8 @@
 <template>
   <div class="w-full min-w-0 space-y-6 relative">
 
-    <!-- 一级 Tab：与全站一级导航共用 AppSegmented -->
-    <div class="flex flex-wrap items-center gap-3 mb-6">
+    <!-- 一级 Tab：与全站一级导航共用 AppSegmented；滚动时吸顶 -->
+    <div class="sticky top-0 z-30 -mx-4 -mt-4 mb-6 flex flex-wrap items-center gap-3 border-b border-line bg-surface-raised px-4 py-2 md:-mx-5 md:-mt-5 md:px-5 xl:-mx-6 xl:-mt-6 xl:px-6" data-testid="system-sticky-tabs">
       <AppSegmented
         :model-value="activeTab"
         :items="backupTabItems"
@@ -95,7 +95,6 @@
         <div class="border-t border-line pt-5 space-y-3" data-testid="cash-control-mode-card">
           <div>
             <h4 class="text-sm font-black text-primary">{{ $tv("Modo de control de caja") }}</h4>
-            <p class="mt-1 text-xs leading-relaxed text-secondary">{{ $tv("Si usted o su familia atiende la tienda, elija Simple. Si hay cajeros que rinden turnos, elija Control interno.") }}</p>
           </div>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label
@@ -151,9 +150,9 @@
             <span
               data-testid="system-rate-lock"
               class="ml-auto shrink-0 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider"
-              :class="rateMeta.locked ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
+              :class="showBillingRate ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
             >
-              {{ rateMeta.locked ? $tv("Bloqueada hoy") : $tv("Sin bloqueo") }}
+              {{ showBillingRate ? $tv("Bloqueada hoy") : $tv("Sin bloqueo") }}
             </span>
           </div>
 
@@ -1242,6 +1241,153 @@
       </div>
     </div>
 
+    <!-- 账实核对（只读体检） -->
+    <div v-if="canIntegrityCheck" class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4" data-testid="system-integrity-card">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-warning/10 text-warning flex items-center justify-center font-bold text-lg shadow-sm">
+            <ClipboardCheck :size="20" />
+          </div>
+          <div>
+            <h3 class="font-bold text-primary text-base">{{ $tv("Verificación de integridad") }}</h3>
+            <p class="text-xs text-muted mt-0.5">{{ $tv("Solo lectura: cuentas por cobrar, cuentas por pagar, inventario, totales y pagos de órdenes") }}</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <AppButton variant="secondary" size="sm" data-testid="system-integrity-run" :loading="isCheckingIntegrity" :icon="RefreshCw" @click="runIntegrityCheck">
+            {{ isCheckingIntegrity ? $tv("Verificando...") : $tv("Ejecutar verificación") }}
+          </AppButton>
+          <AppButton
+            v-if="integrityResult && !integrityResult.healthy"
+            variant="secondary"
+            size="sm"
+            :icon="Download"
+            :loading="integrityExporting === 'all'"
+            :disabled="Boolean(integrityExporting)"
+            data-testid="system-integrity-export-all"
+            @click="exportIntegrityCheck('all')"
+          >
+            {{ $tv("Exportar todo (CSV)") }}
+          </AppButton>
+          <AppButton
+            v-if="integrityResult"
+            variant="ghost"
+            size="sm"
+            data-testid="system-integrity-toggle"
+            @click="integrityExpanded = !integrityExpanded"
+          >
+            <ChevronDown :size="14" class="mr-1 transition-transform" :class="integrityExpanded ? 'rotate-180' : ''" />
+            {{ integrityExpanded ? $tv("Contraer") : $tv("Expandir") }}
+          </AppButton>
+        </div>
+      </div>
+
+      <div v-if="!integrityResult" class="rounded-xl border border-line bg-surface-raised p-4 text-xs leading-relaxed text-muted">
+        {{ $tv("Pulse una vez para revisar todos los libros. Es solo lectura y no modifica datos.") }}
+      </div>
+
+      <template v-else>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-bold"
+            :class="integrityResult.healthy ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'"
+            data-testid="system-integrity-status"
+          >
+            <CheckCircle2 v-if="integrityResult.healthy" :size="14" />
+            <AlertTriangle v-else :size="14" />
+            {{ integrityResult.healthy ? $tv("Libros cuadrados") : $tv("Se encontraron diferencias") }}
+          </span>
+          <span class="text-muted">{{ formatDateTime(integrityResult.checked_at) }}</span>
+        </div>
+
+        <template v-if="integrityExpanded">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <div
+            v-for="card in integrityCards"
+            :key="card.key"
+            class="rounded-xl border p-3"
+            :class="card.anomaly_count > 0 ? 'border-danger/30 bg-danger/5' : 'border-line bg-surface-raised'"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-bold text-muted">{{ card.label }}</p>
+              <CheckCircle2 v-if="card.anomaly_count === 0" :size="14" class="text-success shrink-0" />
+              <AlertTriangle v-else :size="14" class="text-danger shrink-0" />
+            </div>
+            <p class="mt-1 text-sm font-black" :class="card.anomaly_count > 0 ? 'text-danger' : 'text-success'">
+              {{ card.anomaly_count > 0 ? integrityAnomalyLabel(card.anomaly_count) : $tv("Sin diferencias") }}
+            </p>
+            <p class="mt-0.5 text-[10px] text-muted">{{ card.checkedLabel }}</p>
+            <p v-if="card.extraLabel" class="mt-0.5 text-[10px] text-danger">{{ card.extraLabel }}</p>
+          </div>
+        </div>
+
+        <p v-if="integrityInventoryUnlinked > 0" class="rounded-lg border border-warning/20 bg-warning/5 px-3 py-2 text-[11px] text-warning">
+          {{ integrityUnlinkedLabel }}
+        </p>
+
+        <div v-if="integrityDetailGroups.length" class="space-y-3">
+          <p class="text-xs font-bold text-primary">{{ $tv("Detalles de diferencias") }}</p>
+          <div v-for="group in integrityDetailGroups" :key="group.key" class="rounded-xl border border-line bg-surface-raised">
+            <div class="flex items-center justify-between border-b border-line px-3 py-2">
+              <p class="text-xs font-bold text-primary">{{ group.title }}</p>
+              <span class="rounded-full bg-danger/10 px-2 py-0.5 text-[10px] font-bold text-danger">{{ group.count }}</span>
+            </div>
+            <div class="max-h-56 divide-y divide-line overflow-y-auto custom-scrollbar">
+              <div v-for="row in group.rows" :key="row.key" class="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                <div class="min-w-0">
+                  <p class="truncate font-semibold text-primary">{{ row.primary }}</p>
+                  <p class="mt-0.5 truncate text-[10px] text-muted">{{ row.meta }}</p>
+                </div>
+                <span class="shrink-0 font-mono font-bold" :class="group.tone === 'danger' ? 'text-danger' : 'text-warning'">{{ row.value }}</span>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-[11px]">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-muted">{{ $tv("Mostrando") }} {{ group.displayed }} / {{ group.total }}</span>
+                <AppButton
+                  variant="link"
+                  size="xs"
+                  :loading="integrityExporting === group.category"
+                  :disabled="Boolean(integrityExporting)"
+                  data-testid="system-integrity-export-group"
+                  @click="exportIntegrityCheck(group.category)"
+                >
+                  {{ $tv("Exportar CSV") }}
+                </AppButton>
+              </div>
+              <div v-if="group.hasMore" class="flex flex-wrap items-center gap-2">
+                <AppButton
+                  variant="link"
+                  size="xs"
+                  :loading="group.loading"
+                  :disabled="group.loading"
+                  data-testid="system-integrity-load-more"
+                  @click="loadIntegrityMore(group, group.total - group.displayed <= 200)"
+                >
+                  {{ group.total - group.displayed <= 200
+                    ? `${$tv("Cargar todo")} (${group.total - group.displayed})`
+                    : `${$tv("Cargar más")} (200)` }}
+                </AppButton>
+                <AppButton
+                  v-if="group.total - group.displayed > 200"
+                  variant="link"
+                  size="xs"
+                  :disabled="group.loading"
+                  data-testid="system-integrity-load-all"
+                  @click="loadIntegrityMore(group, true)"
+                >
+                  {{ $tv("Cargar todo") }} ({{ group.total - group.displayed }})
+                </AppButton>
+              </div>
+              <span v-else class="font-bold text-success">{{ $tv("Todo mostrado") }}</span>
+            </div>
+          </div>
+          <p class="text-[10px] text-muted">{{ $tv("Las diferencias se cargan por páginas de 200; use Cargar más o Cargar todo.") }}</p>
+        </div>
+        </template>
+      </template>
+    </div>
+
     <!-- 多电脑接入：主机地址 + 生成客户端桌面图标 -->
     <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
       <div class="flex items-center gap-3 border-b border-line pb-4">
@@ -1382,7 +1528,7 @@ import {
   UploadCloud,
   Eye, EyeOff, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown,
-  FileText, Network, Copy
+  FileText, Network, Copy, ClipboardCheck
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
@@ -1397,6 +1543,7 @@ import { apiUrl, apiFetch, readApiError, formatApiError, clearAuthStorage, getTo
 import { presentPdf } from "../utils/print/pdf";
 import { apiDownload } from "../utils/download";
 import { formatNumber } from "../utils/money";
+import { veDateKey } from "../utils/veDate";
 import { useInventory } from "../composables/useInventory";
 import { usePermissions } from "../composables/usePermissions";
 import { useFiscalMode } from "../composables/useFiscalMode";
@@ -1419,7 +1566,7 @@ const emit = defineEmits([
   "navigate",
 ]);
 
-const { t } = useI18n();
+const { t, currentLang } = useI18n();
 const { showToast } = useNotifications();
 const { bcvRate, bcvRateMeta, updateBcvRate, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
@@ -1449,6 +1596,7 @@ const activeTab = ref("");
 const canSettings = hasPermission("settings:manage");
 const canRate = hasPermission("settings:rate_manage") || canSettings;
 const canDb = hasPermission("db:maintenance");
+const canIntegrityCheck = hasPermission("financial:view");
 const canUsers = hasPermission("users:manage");
 
 const tabs = computed(() =>
@@ -1499,9 +1647,19 @@ const rateMeta = computed(() => bcvRateMeta.value || {
   reference_rate: null,
   reference_at: null,
 });
+const showBillingRate = computed(
+  () =>
+    Number(bcvRate.value) > 0 &&
+    !rateMeta.value.stale &&
+    rateMeta.value.locked &&
+    (rateMeta.value.lock_date
+      ? rateMeta.value.lock_date === veDateKey()
+      : rateMeta.value.source === "manual_override"),
+);
 const referenceRateLabel = computed(() => {
   const rate = Number(rateMeta.value.reference_rate) || 0;
-  if (rate <= 0) return "";
+  if (rate <= 0 || !rateMeta.value.reference_at) return "";
+  if (showBillingRate.value && Math.abs(rate - (Number(bcvRate.value) || 0)) <= 1e-9) return "";
   const at = rateMeta.value.reference_at;
   const when = at ? new Date(at).toLocaleString("es-VE", { dateStyle: "short", timeStyle: "short" }) : "";
   return `${localize("Última consulta BCV")}: ${formatNumber(rate, 4)}${when ? " · " + when : ""}`;
@@ -1567,6 +1725,226 @@ const canChangePassword = computed(
 );
 const sysVersion = ref({ version: "", build_date: "" });
 const lanInfo = ref({ ip: "", port: 8000, url: "" });
+const integrityResult = ref(null);
+const integrityExpanded = ref(true);
+const isCheckingIntegrity = ref(false);
+const integrityExtraData = ref({});
+const integrityLoadingMore = ref({});
+const integrityExporting = ref("");
+
+const exportIntegrityCheck = async (category = "all") => {
+  if (!canIntegrityCheck || integrityExporting.value) return;
+  integrityExporting.value = category;
+  try {
+    const lang = String(currentLang.value || "es").toLowerCase().slice(0, 2);
+    const query = new URLSearchParams({ category, lang });
+    const fallback = `TOS_IntegrityCheck_${category === "all" ? "ALL" : category}_${lang.toUpperCase()}.csv`;
+    const ok = await apiDownload(`/api/export/integrity-check?${query.toString()}`, fallback);
+    if (!ok) showToast(localize("No se pudo exportar"), "error");
+  } finally {
+    integrityExporting.value = "";
+  }
+};
+
+const runIntegrityCheck = async () => {
+  if (!canIntegrityCheck || isCheckingIntegrity.value) return;
+  isCheckingIntegrity.value = true;
+  try {
+    const res = await systemApi.integrityCheck(20);
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    integrityExtraData.value = {};
+    integrityLoadingMore.value = {};
+    integrityResult.value = await res.json();
+    integrityExpanded.value = true;
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    isCheckingIntegrity.value = false;
+  }
+};
+
+const integrityCards = computed(() => {
+  const checks = integrityResult.value?.checks || {};
+  const defs = [
+    { key: "client_debt", label: "Cuentas por cobrar" },
+    { key: "supplier_debt", label: "Cuentas por pagar" },
+    { key: "inventory", label: "Inventario" },
+    { key: "order_total", label: "Total de órdenes" },
+    { key: "order_paid", label: "Pagado en órdenes" },
+  ];
+  return defs.map(({ key, label }) => {
+    const check = checks[key] || {};
+    const drift = Number(check.ledger_drift_count || 0);
+    const negative = Number(check.negative_stock_count || 0);
+    const extra = key === "inventory" && (drift > 0 || negative > 0)
+      ? localizeTemplate("{d} de flujo · {n} en negativo", { d: drift, n: negative })
+      : "";
+    return {
+      key,
+      label: localize(label),
+      anomaly_count: Number(check.anomaly_count || 0),
+      checkedLabel: localizeTemplate("Revisados: {n}", { n: Number(check.checked_count || 0) }),
+      extraLabel: extra,
+    };
+  });
+});
+
+const integrityAnomalyLabel = (count) =>
+  localizeTemplate("{n} anomalía(s)", { n: count });
+
+const integrityDetailGroups = computed(() => {
+  const checks = integrityResult.value?.checks;
+  if (!checks) return [];
+  const money = (value) => `$${formatNumber(Number(value) || 0, 2)}`;
+  const qtyText = (value) => formatNumber(Number(value) || 0, 4);
+  const groups = [];
+  const addGroup = (key, category, title, items, total, mapRow, tone = "danger") => {
+    if (!items?.length) return;
+    const extraState = integrityExtraData.value[key];
+    const extraItems = extraState?.items || [];
+    const combined = [...items, ...extraItems];
+    const totalCount = Math.max(Number(extraState?.total ?? total ?? combined.length), combined.length);
+    groups.push({
+      key,
+      category,
+      title: localize(title),
+      count: totalCount,
+      tone,
+      displayed: combined.length,
+      total: totalCount,
+      hasMore: combined.length < totalCount,
+      loading: Boolean(integrityLoadingMore.value[key]),
+      rows: combined.map((row, index) => ({ key: `${key}-${index}`, ...mapRow(row) })),
+    });
+  };
+
+  addGroup(
+    "client_debt",
+    "client_debt",
+    "Diferencias en cuentas por cobrar",
+    checks.client_debt?.items,
+    checks.client_debt?.anomaly_count,
+    (row) => ({
+      primary: row.client_name,
+      meta: `${localize("Registrado")} ${money(row.stored_debt_usd)} · ${localize("Calculado")} ${money(row.open_orders_usd)}`,
+      value: money(row.difference_usd),
+    }),
+  );
+  addGroup(
+    "supplier_debt",
+    "supplier_debt",
+    "Diferencias en cuentas por pagar",
+    checks.supplier_debt?.items,
+    checks.supplier_debt?.anomaly_count,
+    (row) => ({
+      primary: row.supplier_name,
+      meta: `${localize("Registrado")} ${money(row.stored_debt_usd)} · ${localize("Calculado")} ${money(row.open_payables_usd)}`,
+      value: money(row.difference_usd),
+    }),
+  );
+  addGroup(
+    "inventory_drift",
+    "inventory_drift",
+    "Diferencias de inventario",
+    checks.inventory?.items,
+    checks.inventory?.ledger_drift_count,
+    (row) => ({
+      primary: `${row.oem} · ${row.name}`,
+      meta: `${localize("Registrado")} ${qtyText(row.stored_stock)} · ${localize("Flujo")} ${qtyText(row.ledger_stock)}`,
+      value: qtyText(row.difference),
+    }),
+  );
+  addGroup(
+    "inventory_negative",
+    "inventory_negative",
+    "Productos con stock negativo",
+    checks.inventory?.negative_stock_items,
+    checks.inventory?.negative_stock_count,
+    (row) => ({
+      primary: `${row.oem} · ${row.name}`,
+      meta: row.brand || "",
+      value: qtyText(row.stock),
+    }),
+    "warning",
+  );
+  addGroup(
+    "order_total",
+    "order_total",
+    "Diferencias en el total de órdenes",
+    checks.order_total?.items,
+    checks.order_total?.anomaly_count,
+    (row) => ({
+      primary: row.order_no,
+      meta: `${localize("Registrado")} ${money(row.stored_total_usd)} · ${localize("Calculado")} ${money(row.derived_total_usd)}`,
+      value: money(row.difference_usd),
+    }),
+  );
+  addGroup(
+    "order_paid",
+    "order_paid",
+    "Diferencias en pagos de órdenes",
+    checks.order_paid?.items,
+    checks.order_paid?.anomaly_count,
+    (row) => ({
+      primary: row.order_no,
+      meta: `${localize("Registrado")} ${money(row.stored_paid_usd)} · ${localize("Calculado")} ${money(row.expected_paid_usd)}`,
+      value: money(row.difference_usd),
+    }),
+  );
+  return groups;
+});
+
+const loadIntegrityMore = async (group, loadAll = false) => {
+  if (!group?.hasMore || group.loading || !group.category || isCheckingIntegrity.value) return;
+  const key = group.key;
+  integrityLoadingMore.value = { ...integrityLoadingMore.value, [key]: true };
+  try {
+    let extra = [...(integrityExtraData.value[key]?.items || [])];
+    let displayed = group.displayed;
+    let total = group.total;
+    let hasMore = group.hasMore;
+    while (hasMore) {
+      const res = await systemApi.integrityCheckDetail(group.category, {
+        skip: displayed,
+        limit: 200,
+      });
+      if (!res.ok) {
+        showToast(await readApiError(res), "error");
+        break;
+      }
+      const data = await res.json();
+      const incoming = Array.isArray(data.items) ? data.items : [];
+      total = Number(data.total ?? total);
+      if (incoming.length) {
+        extra = [...extra, ...incoming];
+        displayed += incoming.length;
+      }
+      integrityExtraData.value = {
+        ...integrityExtraData.value,
+        [key]: { items: extra, total },
+      };
+      hasMore = Boolean(data.has_more) && incoming.length > 0 && displayed < total;
+      if (!incoming.length || !loadAll) break;
+    }
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    integrityLoadingMore.value = { ...integrityLoadingMore.value, [key]: false };
+  }
+};
+
+const integrityInventoryUnlinked = computed(() =>
+  Number(integrityResult.value?.checks?.inventory?.unlinked_transactions_count || 0),
+);
+const integrityUnlinkedLabel = computed(() =>
+  localizeTemplate(
+    "Hay {n} movimiento(s) antiguo(s) sin producto asociado; excluidos del cotejo.",
+    { n: integrityInventoryUnlinked.value },
+  ),
+);
 const isCheckingUpdates = ref(false);
 const isCheckingPrinter = ref(false);
 const isTestingPrint = ref(false);

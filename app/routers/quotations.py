@@ -20,7 +20,7 @@ from app.deps import Actor, get_current_actor, RequirePermission, has_permission
 from app.models import (
     Product, Client, InventoryTransaction, QuotationRecord, SystemSettings, Order,
 )
-from app.schemas import CreateQuotationRequest
+from app.schemas import CreateQuotationRequest, MarkQuotationConvertedPayload
 from app.services.audit import log_action
 from app.services.config_service import read_system_settings
 import app.services.fx as fx
@@ -54,6 +54,24 @@ def _assert_quotation_access(record: QuotationRecord, actor: Actor) -> None:
         return
     if record.operator != actor.username:
         raise HTTPException(status_code=403, detail="No autorizado para esta cotización")
+
+
+def _assert_safe_document_no(value: str) -> None:
+    """单据号拼接文件名前拒绝路径分隔符、穿越片段与控制字符。"""
+    if (
+        not value
+        or any(bad in value for bad in ("/", "\\", "..", ":"))
+        or any(ord(ch) < 0x20 for ch in value)
+    ):
+        raise HTTPException(status_code=400, detail=t("QUOTE_INVALID_NO"))
+
+
+def _safe_upload_path(filename: str) -> str:
+    root = os.path.realpath(UPLOAD_DIR)
+    candidate = os.path.realpath(os.path.join(root, filename))
+    if os.path.dirname(candidate) != root:
+        raise HTTPException(status_code=400, detail=t("QUOTE_INVALID_NO"))
+    return candidate
 
 
 class _PdfItemAdapter:
@@ -286,7 +304,13 @@ def generate_and_save_quotation(
     if client_obj is None:
         client_obj = session.exec(select(Client).where(Client.name == client_name)).first()
 
-    if not client_obj and client_name != "Cliente General":
+    if (
+        not client_obj
+        and client_name != "Cliente General"
+        and has_permission(actor, "clients:manage")
+    ):
+        # 报价阶段不替无客户管理权限的账号静默建正式客户；有权限的账号保留原
+        # 自动建档行为，避免未成交报价污染客户档案/绕过 clients:manage。
         client_obj = Client(name=client_name, client_type="Normal", debt=0.0)
         session.add(client_obj)
         session.flush()
@@ -407,14 +431,14 @@ def download_existing_pdf(
     
     target_no = quotation_no or order_no
     
-    if target_no and any(bad_char in target_no for bad_char in ["/", "\\", "..", ":"]):
-        raise HTTPException(status_code=400, detail=t("QUOTE_INVALID_NO"))
+    if target_no:
+        _assert_safe_document_no(target_no)
 
     if target_no:
         record = session.exec(select(QuotationRecord).where(QuotationRecord.quotation_no == target_no)).first()
         if record:
             _assert_quotation_access(record, actor)
-            pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{target_no}.pdf")
+            pdf_path = _safe_upload_path(f"quotation_{target_no}.pdf")
             items_data = json.loads(record.items_json)
             items = _quotation_pdf_items(session, items_data)
             client_obj = session.exec(select(Client).where(Client.name == record.client_name)).first()
@@ -441,7 +465,7 @@ def download_existing_pdf(
         order = session.exec(select(Order).where(Order.order_no == target_no)).first()
         if order:
             _assert_order_access(order, actor)
-            pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{target_no}.pdf")
+            pdf_path = _safe_upload_path(f"quotation_{target_no}.pdf")
             items = _order_pdf_items(session, order)
             client_obj = session.exec(select(Client).where(Client.name == order.client_name)).first()
             
@@ -547,7 +571,7 @@ def download_a4_pdf(
 @router.post("/api/quotations/{quotation_id}/mark-converted")
 def mark_quotation_converted(
     quotation_id: int,
-    payload: dict,
+    payload: MarkQuotationConvertedPayload,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
@@ -558,32 +582,30 @@ def mark_quotation_converted(
     _assert_quotation_access(quote, actor)
     if quote.converted_order_id:
         return {"status": "already_converted", "order_id": quote.converted_order_id}
-    order_id = payload.get("order_id")
-    if not order_id:
-        raise HTTPException(status_code=400, detail=t("QUOTE_MISSING_ORDER_ID"))
-    order = session.get(Order, int(order_id))
-    if order:
-        _assert_order_access(order, actor)
-        # 报价单只能回 Mayor。Detal 的零售价/折扣口径不同，不能让 180 的
-        # 报价被 200 的 Detal 订单悄悄核销掉。
-        if (order.sale_mode or "").strip().lower() != "mayor":
-            raise HTTPException(status_code=400, detail=t("QUOTE_ONLY_MAYOR"))
-        if (
-            quote.client_id is not None
-            and order.client_id is not None
-            and int(quote.client_id) != int(order.client_id)
-        ):
-            raise HTTPException(status_code=400, detail=t("QUOTE_CLIENT_MISMATCH"))
-        if abs(float(order.total_usd) - float(quote.total_usd)) > 0.01:
-            raise HTTPException(
-                status_code=409,
-                detail=t(
-                    "QUOTE_TOTAL_MISMATCH",
-                    quote=float(quote.total_usd),
-                    order=float(order.total_usd),
-                ),
-            )
-    quote.converted_order_id = int(order_id)
+    order = session.get(Order, payload.order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
+    _assert_order_access(order, actor)
+    # 报价单只能回 Mayor。Detal 的零售价/折扣口径不同，不能让 180 的
+    # 报价被 200 的 Detal 订单悄悄核销掉。
+    if (order.sale_mode or "").strip().lower() != "mayor":
+        raise HTTPException(status_code=400, detail=t("QUOTE_ONLY_MAYOR"))
+    if (
+        quote.client_id is not None
+        and order.client_id is not None
+        and int(quote.client_id) != int(order.client_id)
+    ):
+        raise HTTPException(status_code=400, detail=t("QUOTE_CLIENT_MISMATCH"))
+    if abs(float(order.total_usd) - float(quote.total_usd)) > 0.01:
+        raise HTTPException(
+            status_code=409,
+            detail=t(
+                "QUOTE_TOTAL_MISMATCH",
+                quote=float(quote.total_usd),
+                order=float(order.total_usd),
+            ),
+        )
+    quote.converted_order_id = order.id
     quote.converted_at = datetime.now(timezone.utc).replace(tzinfo=None)
     session.add(quote)
     log_action(
@@ -591,10 +613,10 @@ def mark_quotation_converted(
         username=actor.username,
         role=actor.role,
         action="UPDATE_QUOTATION",
-        details=f"Quotation converted to order (ID:{quotation_id}, order ID:{order_id})",
+        details=f"Quotation converted to order (ID:{quotation_id}, order ID:{order.id})",
     )
     session.commit()
-    return {"status": "success", "quotation_id": quotation_id, "order_id": order_id}
+    return {"status": "success", "quotation_id": quotation_id, "order_id": order.id}
 
 @router.get("/api/quotation/image/download")
 def download_quotation_image(
@@ -603,6 +625,7 @@ def download_quotation_image(
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """移动端专用：将报价单 PDF 转换为 PNG 图片直接返回"""
+    _assert_safe_document_no(quotation_no)
     # 1. 查记录
     record = session.exec(select(QuotationRecord).where(QuotationRecord.quotation_no == quotation_no)).first()
     if not record:
@@ -610,7 +633,7 @@ def download_quotation_image(
     _assert_quotation_access(record, actor)
         
     # 2. 生成或获取 PDF 字节流 (复用你原本的 PDF 生成逻辑)
-    pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{quotation_no}.pdf")
+    pdf_path = _safe_upload_path(f"quotation_{quotation_no}.pdf")
     
     # 如果文件不存在，这里需要调用你生成 PDF 的内部函数。
     # 假设你有类似 generate_quotation_pdf(record, lang) 的函数，如果没有，这里可能需要调整。

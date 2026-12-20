@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Optional
 
 from fastapi import HTTPException
@@ -60,13 +60,31 @@ def resolve_payment_amount(
     - 其余：走 `fx.to_usd`，返回汇率快照供落库。
     """
     code = (currency or "USD").strip().upper()
-    original_amount = Decimal(str(amount_paid))
-    effective_rate: Optional[Decimal] = (
-        Decimal(str(exchange_rate)) if exchange_rate else None
-    )
+    try:
+        original_amount = Decimal(str(amount_paid))
+    except (InvalidOperation, TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=t("PO_PAYMENT_POSITIVE"))
+    if not original_amount.is_finite() or original_amount <= 0:
+        raise HTTPException(status_code=400, detail=t("PO_PAYMENT_POSITIVE"))
+
+    manual_rate_currencies = {"CNY", "BS", "VES"}
+    effective_rate: Optional[Decimal] = None
+    if exchange_rate:
+        try:
+            effective_rate = Decimal(str(exchange_rate))
+        except (InvalidOperation, TypeError, ValueError):
+            if code in manual_rate_currencies:
+                raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
+            effective_rate = None
+        if (
+            effective_rate is not None
+            and code in manual_rate_currencies
+            and (not effective_rate.is_finite() or effective_rate <= 0)
+        ):
+            raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
 
     if code == "CNY":
-        if effective_rate is None or effective_rate <= 0:
+        if effective_rate is None:
             raise HTTPException(status_code=400, detail="La tasa CNY/USD es obligatoria")
         amount_usd = (original_amount / effective_rate).quantize(
             CENT, rounding=ROUND_HALF_UP
@@ -92,7 +110,7 @@ def resolve_payment_amount(
 
 def validate_payment_amount(amount_usd: Decimal, debt_usd: Any) -> Decimal:
     """付款必须为正，且不能超过供应商当前欠款。返回当前欠款（分）。"""
-    if amount_usd <= 0:
+    if not amount_usd.is_finite() or amount_usd <= 0:
         raise HTTPException(status_code=400, detail=t("PO_PAYMENT_POSITIVE"))
 
     current_debt = Decimal(str(debt_usd or 0)).quantize(CENT, rounding=ROUND_HALF_UP)

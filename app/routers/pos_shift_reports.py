@@ -9,10 +9,12 @@ import csv
 from datetime import datetime, timedelta
 import io
 import os
+import tempfile
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
@@ -40,6 +42,25 @@ import app.services.shifts as shifts
 
 
 router = APIRouter(tags=["POS 收银"])
+
+
+def _sanitize_csv_cell(value):
+    """防止 Excel 公式注入：对以 = / + / - / @ 或前导制表符/回车开头的文本加单引号。"""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        return value
+    if value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r")):
+        return f"'{value}"
+    return value
+
+
+def _validate_date_str(value: str) -> str:
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    return value
 
 
 @router.get("/api/pos/shifts")
@@ -112,7 +133,7 @@ def list_my_shifts(
         )
     )
     if start_date:
-        query = query.where(CashRegisterSession.opened_at >= start_date)
+        query = query.where(CashRegisterSession.opened_at >= _validate_date_str(start_date))
     if end_date:
         try:
             end_exclusive = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
@@ -235,17 +256,28 @@ def get_shift_flow_pdf(
     """班次流水 A4：销售、退款、回款、开支、现金存取。收银员只能看本人班次。"""
     record = _authorized_shift_flow(shift_id, session, actor)
     flow = build_shift_flow(session, record)
-    pdf_path = os.path.join(UPLOAD_DIR, f"flujo_z_{record.id}.pdf")
-    build_shift_flow_pdf(
-        pdf_path=pdf_path,
-        record=record,
-        flow=flow,
-        settings=read_system_settings(session),
-        operator_label=actor.username,
-    )
+    fd, pdf_path = tempfile.mkstemp(prefix=f"flujo_z_{record.id}_", suffix=".pdf")
+    os.close(fd)
+    try:
+        build_shift_flow_pdf(
+            pdf_path=pdf_path,
+            record=record,
+            flow=flow,
+            settings=read_system_settings(session),
+            operator_label=actor.username,
+        )
+    except Exception:
+        if os.path.exists(pdf_path):
+            os.unlink(pdf_path)
+        raise
     if not os.path.exists(pdf_path):
         raise HTTPException(status_code=500, detail="PDF generation failed")
-    return FileResponse(pdf_path, media_type="application/pdf", filename=f"flujo_z_{record.id}.pdf")
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=f"flujo_z_{record.id}.pdf",
+        background=BackgroundTask(lambda p: os.path.exists(p) and os.unlink(p), pdf_path),
+    )
 
 
 @router.get("/api/pos/shift-records/{record_id}/pdf")
@@ -256,17 +288,28 @@ def get_shift_record_pdf(
 ):
     """Acta de cierre de caja (A4) —— 各渠道系统 vs 实盘 + 签字位。"""
     record = _authorized_shift_flow(record_id, session, actor)
-    pdf_path = os.path.join(UPLOAD_DIR, f"cierre_z_{record.id}.pdf")
-    build_shift_close_pdf(
-        pdf_path=pdf_path,
-        record=record,
-        settings=read_system_settings(session),
-        operator_label=actor.username,
-        movements=shifts.list_movements(session, record),
-    )
+    fd, pdf_path = tempfile.mkstemp(prefix=f"cierre_z_{record.id}_", suffix=".pdf")
+    os.close(fd)
+    try:
+        build_shift_close_pdf(
+            pdf_path=pdf_path,
+            record=record,
+            settings=read_system_settings(session),
+            operator_label=actor.username,
+            movements=shifts.list_movements(session, record),
+        )
+    except Exception:
+        if os.path.exists(pdf_path):
+            os.unlink(pdf_path)
+        raise
     if not os.path.exists(pdf_path):
         raise HTTPException(status_code=500, detail="PDF generation failed")
-    return FileResponse(pdf_path, media_type="application/pdf")
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=f"cierre_z_{record.id}.pdf",
+        background=BackgroundTask(lambda p: os.path.exists(p) and os.unlink(p), pdf_path),
+    )
 
 
 def _shift_records_query(
@@ -281,9 +324,9 @@ def _shift_records_query(
     # OPEN 记录没有 closed_at，日期筛选按 opened_at 计入，避免选了日期就看不到进行中的钱箱。
     date_col = func.coalesce(CashRegisterSession.closed_at, CashRegisterSession.opened_at)
     if start_date:
-        filters.append(date_col >= start_date)
+        filters.append(date_col >= _validate_date_str(start_date))
     if end_date:
-        filters.append(date_col <= f"{end_date} 23:59:59")
+        filters.append(date_col <= f"{_validate_date_str(end_date)} 23:59:59")
     if status:
         filters.append(CashRegisterSession.status == status.upper())
     if q and q.strip():
@@ -408,13 +451,13 @@ def export_shift_records(
             [
                 record.id,
                 record.status,
-                record.operator,
+                _sanitize_csv_cell(record.operator),
                 record.opened_at or "",
                 record.closed_at or "",
                 f"{float(record.system_cash_usd or 0):.2f}",
                 f"{float(record.actual_cash_usd or 0):.2f}",
                 f"{_shift_record_diff(record):.2f}",
-                record.difference_reason or record.notes or "",
+                _sanitize_csv_cell(record.difference_reason or record.notes or ""),
             ]
         )
     filename = f"cierres_{start_date or 'inicio'}_{end_date or 'hoy'}.csv"

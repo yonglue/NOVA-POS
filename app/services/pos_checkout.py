@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import json
 from typing import List, Optional, Tuple
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import func, cast, Numeric, Float
+from sqlalchemy import case, func, cast, Numeric, Float
 from sqlmodel import Session, select, update
 
 from app.models import (
@@ -913,9 +913,9 @@ def process_refund_transactions(
 
     # 行金额若因分摊/历史舍入超过头金额，按比例压回；再补分币差。
     plan_amounts = [plan[3] for plan in line_plan]
-    plan_sum = sum(plan_amounts)
-    if plan_sum > refund_amount and plan_sum > 0:
-        ratio = float(refund_amount) / float(plan_sum)
+    plan_sum = sum(plan_amounts, Decimal("0.00"))
+    if plan_sum > refund_amount and plan_sum > Decimal("0.00"):
+        ratio = refund_amount / plan_sum
         scaled = []
         for plan in line_plan:
             scaled.append((plan[0], plan[1], plan[2], money(plan[3] * ratio), plan[4]))
@@ -946,13 +946,22 @@ def process_refund_transactions(
         raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_GONE"))
 
     if reversed_debt > 0:
+        reversed_debt_float = float(reversed_debt)
         debt_reversal = session.exec(
             update(Client)
             .where(
                 Client.id == client.id,
-                Client.debt >= float(reversed_debt),
+                Client.debt >= reversed_debt_float - 0.005,
             )
-            .values(debt=cast(func.round(cast(Client.debt - float(reversed_debt), Numeric), 2), Float))
+            .values(
+                debt=case(
+                    (Client.debt - reversed_debt_float < 0, 0.0),
+                    else_=cast(
+                        func.round(cast(Client.debt - reversed_debt_float, Numeric), 2),
+                        Float,
+                    ),
+                )
+            )
         )
         if debt_reversal.rowcount != 1:
             raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
@@ -997,12 +1006,21 @@ def process_refund_transactions(
 
         current_part = session.get(Product, part.id)
         balance = current_part.stock if current_part else 0
-        is_packaging = (item.unit_code or "").strip().casefold() in {
-            "box",
-            "packaging",
-            (part.packaging_unit or "").strip().casefold(),
-        }
-        unit_label = part.packaging_unit if is_packaging else part.base_unit
+        unit_label = part.base_unit
+        if item.unit_code:
+            fmcg_unit = (
+                unit_service.get_unit_by_code(session, part.id, item.unit_code)
+                if unit_service.has_any_units(session, part.id)
+                else None
+            )
+            if fmcg_unit is not None:
+                unit_label = fmcg_unit.name or fmcg_unit.code or part.base_unit
+            elif (item.unit_code or "").strip().casefold() in {
+                "box",
+                "packaging",
+                (part.packaging_unit or "").strip().casefold(),
+            }:
+                unit_label = part.packaging_unit
         ordered_qty = qty(item.quantity or 0)
         line_net = (
             float(item.subtotal_usd or 0) * float(refund_qty) / float(ordered_qty)
@@ -1062,12 +1080,22 @@ def process_refund_transactions(
     # 部分退款仍保留 COMPLETED，避免现有报表/应收把整单当成已关闭；
     # 剩余为零才置 REFUNDED，历史消费者不需要认识新状态。
     new_status = "REFUNDED" if remaining_after <= Decimal("0.00") else "COMPLETED"
+    update_values = {"status": new_status}
+    if (
+        new_status == "COMPLETED"
+        and reversed_debt > Decimal("0.00")
+        and (remaining_debt - reversed_debt) <= Decimal("0.005")
+        and order.payment_status != "PAID"
+    ):
+        update_values["payment_status"] = "PAID"
     claimed = session.exec(
         update(Order)
         .where(Order.id == order.id, Order.status != "REFUNDED")
-        .values(status=new_status)
+        .values(**update_values)
     )
     if claimed.rowcount == 0:
         raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
     order.status = new_status
+    if "payment_status" in update_values:
+        order.payment_status = update_values["payment_status"]
     return refund_record

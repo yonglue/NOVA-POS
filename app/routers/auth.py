@@ -5,6 +5,7 @@ import ipaddress
 import json
 import logging
 from pathlib import Path
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.i18n import t
@@ -40,7 +41,7 @@ from app.services.audit import diff_fields, log_action
 from app.services.employees import ensure_employee_for_user
 from app.services.ratelimit import login_limiter, reset_pin_limiter
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 logger = logging.getLogger(__name__)
@@ -146,6 +147,36 @@ def _reject_if_locked(limiter, key: str) -> None:
         )
 
 
+def _write_auth_audit(
+    session: Session,
+    *,
+    username: str,
+    role: str,
+    action: str,
+    details: str,
+    ip_address: str,
+    best_effort: bool = False,
+) -> None:
+    """写认证类审计。失败事件 best_effort=True，审计故障不能把 401/429 变成 500。"""
+    try:
+        log_action(
+            session=session,
+            username=username,
+            role=role,
+            action=action,
+            details=details,
+            ip_address=ip_address,
+        )
+        if not IS_MIRROR:
+            session.commit()
+    except Exception:
+        if not IS_MIRROR:
+            session.rollback()
+        if not best_effort:
+            raise
+        logger.exception("No se pudo escribir el evento de auditoría %s", action)
+
+
 @router.post("/api/auth/login")
 def login_user(
     payload: LoginPayload,
@@ -153,8 +184,25 @@ def login_user(
     session: Session = Depends(get_session),
     auth_session: Session = Depends(get_auth_session),
 ):
-    rate_key = f"{_client_ip(request)}|{payload.username.strip().lower()}"
-    _reject_if_locked(login_limiter, rate_key)
+    client_ip = _client_ip(request)
+    attempted_username = (payload.username or "").strip()
+    rate_key = f"{client_ip}|{attempted_username.lower()}"
+    wait = login_limiter.retry_after(rate_key)
+    if wait > 0:
+        _write_auth_audit(
+            session,
+            username=attempted_username or "unknown",
+            role="unknown",
+            action="LOGIN_LOCKED",
+            details=f"Intento de inicio de sesión bloqueado temporalmente (espera {wait}s)",
+            ip_address=client_ip,
+            best_effort=True,
+        )
+        raise HTTPException(
+            status_code=429,
+            detail=t("AUTH_RATE_LIMITED", wait=wait),
+            headers={"Retry-After": str(wait)},
+        )
 
     # 镜像端的账号在独立 auth 库；业务库每 5 分钟被覆盖，不能从那里查人。
     db = auth_session if IS_MIRROR else session
@@ -171,6 +219,15 @@ def login_user(
         # 救场账号只允许在主机本机登录：它能绕过所有业务限制，
         # 一旦局域网内任何一台电脑都能用，等于把最高权限放到整张网上。
         if user.username == SUPERADMIN_USERNAME and not _is_local_setup_request(request):
+            _write_auth_audit(
+                session,
+                username=user.username,
+                role=user.role,
+                action="LOGIN_SUPERADMIN_DENIED",
+                details="Inicio de sesión de superadmin rechazado: solo permitido desde el equipo local",
+                ip_address=client_ip,
+                best_effort=True,
+            )
             raise HTTPException(
                 status_code=403,
                 detail=t("AUTH_SUPERADMIN_LOCAL_ONLY"),
@@ -201,6 +258,18 @@ def login_user(
         }
 
     remaining = login_limiter.record_failure(rate_key)
+    failure_details = f"Inicio de sesión fallido para el usuario: {attempted_username or 'unknown'}"
+    if remaining <= 0:
+        failure_details += " (bloqueo temporal activado)"
+    _write_auth_audit(
+        session,
+        username=attempted_username or "unknown",
+        role="unknown",
+        action="LOGIN_FAILED",
+        details=failure_details,
+        ip_address=client_ip,
+        best_effort=True,
+    )
     if remaining <= 2:
         detail = t(
             "AUTH_LOGIN_FAILED_WARN",
@@ -250,6 +319,16 @@ def reset_admin_password(
         ))
     else:
         raise HTTPException(status_code=404, detail=t("USER_NOT_FOUND"))
+    log_action(
+        session=session,
+        username="master_pin",
+        role="system",
+        action="RESET_ADMIN_PASSWORD",
+        details=f"Contraseña restablecida para el usuario: {target_username} (PIN maestro)",
+        before={"password": "(sin cambios)"},
+        after={"password": "(actualizada)"},
+        ip_address=_client_ip(request),
+    )
     session.commit()
     return {"status": "success", "message": "Contraseña restablecida correctamente"}
 
@@ -378,10 +457,21 @@ def delete_staff(
     return {"status": "success", "message": "Empleado eliminado correctamente"}
 
 
+class UpdateStaffPayload(BaseModel):
+    """员工账号更新入参：只接受账号字段；HR 档案字段留给下方专门的 400 提示。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    username: Optional[str] = None  # 旧前端会回传，忽略（用户名不可改）
+    role: Optional[str] = None
+    permissions: Optional[list[str]] = None
+    password: Optional[str] = None
+
+
 @router.put("/api/staff/{staff_id}")
 def update_staff(
     staff_id: int,
-    payload: dict,
+    payload: UpdateStaffPayload,
     actor: Actor = Depends(RequirePermission("users:manage")),
     session: Session = Depends(get_session),
 ):
@@ -390,13 +480,29 @@ def update_staff(
     if not staff:
         raise HTTPException(status_code=404, detail=t("AUTH_STAFF_NOT_FOUND"))
 
-    next_role = payload.get("role", staff.role)
+    provided = set(payload.model_fields_set) | set(payload.model_extra or {})
+    # HR 档案以 Employee 为唯一真源；这里不再接受档案字段，避免两处写入漂移。
+    if any(field in provided for field in STAFF_PROFILE_FIELDS):
+        raise HTTPException(
+            status_code=400,
+            detail="Los datos del empleado se gestionan en Nómina → Empleados",
+        )
+    unknown = provided - {"username", "role", "permissions", "password"} - set(STAFF_PROFILE_FIELDS)
+    if unknown:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Campos no permitidos: {', '.join(sorted(unknown))}",
+        )
+    allowed_fields = {"role", "permissions", "password"}
+    data = {field: getattr(payload, field) for field in allowed_fields if field in provided}
+
+    next_role = data.get("role", staff.role)
     try:
         before_permissions = json.loads(staff.permissions_json or "[]")
     except Exception:
         before_permissions = []
 
-    next_permissions = payload.get("permissions", None)
+    next_permissions = data.get("permissions", None)
     if next_permissions is None:
         next_permissions = before_permissions
 
@@ -418,22 +524,15 @@ def update_staff(
     # 权限/角色变更必须留痕：审计里只说「修改了员工」等于没说。
     before_role = staff.role
 
-    if "role" in payload:
+    if "role" in data:
         staff.role = next_role
 
-    if "permissions" in payload:
+    if "permissions" in data:
         staff.permissions_json = json.dumps(next_permissions)
 
-    # HR 档案以 Employee 为唯一真源；这里不再接受档案字段，避免两处写入漂移。
-    if any(field in payload for field in STAFF_PROFILE_FIELDS):
-        raise HTTPException(
-            status_code=400,
-            detail="Los datos del empleado se gestionan en Nómina → Empleados",
-        )
-
     # 只有当密码不为空时才更新密码
-    if payload.get("password"):
-        staff.password_hash = hash_password(payload["password"])
+    if data.get("password"):
+        staff.password_hash = hash_password(data["password"])
         staff.token_version = (getattr(staff, "token_version", 0) or 0) + 1
 
     session.add(staff)
@@ -445,7 +544,7 @@ def update_staff(
         "role": staff.role,
         "permissions": next_permissions,
     }
-    if payload.get("password"):
+    if data.get("password"):
         # 只记「改过」，绝不落明文或哈希。
         before_snapshot["password"] = "(sin cambios)"
         after_snapshot["password"] = "(actualizada)"
@@ -464,6 +563,7 @@ def update_staff(
 @router.put("/api/auth/password")
 def change_password(
     payload: ChangePasswordPayload,
+    request: Request,
     session: Session = Depends(get_session),
     auth_session: Session = Depends(get_auth_session),
     actor: Actor = Depends(get_current_actor),
@@ -488,6 +588,16 @@ def change_password(
     user.password_hash = hash_password(payload.new_password)
     user.token_version = (getattr(user, "token_version", 0) or 0) + 1
     db.add(user)
+    log_action(
+        session=db,
+        username=actor.username,
+        role=actor.role,
+        action="CHANGE_PASSWORD",
+        details="Contraseña de usuario actualizada",
+        before={"password": "(sin cambios)"},
+        after={"password": "(actualizada)"},
+        ip_address=_client_ip(request),
+    )
     db.commit()
     
     return {"ok": True}
@@ -557,6 +667,14 @@ def setup_admin(payload: SetupPayload, request: Request, session: Session = Depe
         role="super_admin"
     )
     session.add(admin)
+    log_action(
+        session=session,
+        username=username,
+        role="super_admin",
+        action="SETUP_ADMIN",
+        details=f"Administrador inicial creado: {username}",
+        ip_address=_client_ip(request),
+    )
     session.commit()
 
     # 首次 Setup 完成：删掉出厂重建标记，恢复正常启动流程（下次启动可再按 .env 兜底）

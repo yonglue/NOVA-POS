@@ -330,12 +330,10 @@ def reprint_fiscal_document_by_id(
             },
         )
 
-    # 非管理员只能重打自己开的票；管理员/全店历史权限可补打任意票。
+    # 非管理员只能重打自己开的票；无关联订单的孤立文档默认拒绝非管理员重打。
     order = session.get(Order, doc.order_id) if doc.order_id else None
-    if (
-        order is not None
-        and _fiscal_scope_operator(actor) is not None
-        and order.operator != actor.username
+    if _fiscal_scope_operator(actor) is not None and (
+        order is None or order.operator != actor.username
     ):
         raise HTTPException(status_code=403, detail="No autorizado para esta factura")
 
@@ -587,7 +585,11 @@ def manually_resolve_fiscal_document(
     actor: Actor = Depends(RequirePermission("fiscal:manual")),
 ):
     """有 fiscal:manual 权限的人可人工回填真实外部发票号/控制号；只允许 FAILED/UNKNOWN。"""
-    doc = session.get(FiscalDocument, document_id)
+    doc = session.exec(
+        select(FiscalDocument)
+        .where(FiscalDocument.id == document_id)
+        .with_for_update()
+    ).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Documento fiscal no encontrado")
     issued_at = None

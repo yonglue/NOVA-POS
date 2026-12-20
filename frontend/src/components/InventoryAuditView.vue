@@ -63,9 +63,8 @@
             </td>
             
             <!-- 2. 产品名称 -->
-            <td class=" px-4 text-secondary truncate max-w-[200px]">
-              <span v-if="row.part">{{ row.part.name }}</span>
-              <span v-else class="text-muted">—</span>
+            <td class="px-2">
+              <div class="erp-cell-input flex items-center truncate" :class="row.part ? 'text-primary font-semibold' : 'text-muted'" :title="row.part?.name || ''">{{ row.part ? row.part.name : '—' }}</div>
             </td>
             
             <!-- 3. 系统库存 -->

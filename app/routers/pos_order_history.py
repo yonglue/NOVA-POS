@@ -133,7 +133,7 @@ def get_pos_orders(
     sale_mode: Optional[str] = None,
     sales_channel: Optional[str] = None,
     include_fiscal: bool = False,
-    limit: int = Query(200, description="返回条数限制"),
+    limit: int = Query(200, ge=1, le=500, description="返回条数限制"),
     offset: int = Query(0, ge=0, description="跳过条数，用于翻页"),
     response: Response = None,
     session: Session = Depends(get_session),
@@ -363,13 +363,31 @@ def get_pos_orders_paginated(
         )
     ).one()
     period_unpaid = session.exec(
-        select(period_rows.c.total_usd, period_rows.c.paid_amount_usd).where(
+        select(
+            period_rows.c.total_usd,
+            period_rows.c.paid_amount_usd,
+            func.coalesce(refunded_subq.c.refunded_usd, 0.0),
+        )
+        .select_from(
+            period_rows.outerjoin(
+                refunded_subq, refunded_subq.c.order_id == period_rows.c.id
+            )
+        )
+        .where(
             period_rows.c.payment_status != "PAID",
             period_rows.c.status != "REFUNDED",
         )
     ).all()
     period_receivable = round(
-        sum(max(0.0, float(total_usd or 0.0) - float(paid or 0.0)) for total_usd, paid in period_unpaid),
+        sum(
+            max(
+                0.0,
+                float(total_usd or 0.0)
+                - float(paid or 0.0)
+                - float(refunded or 0.0),
+            )
+            for total_usd, paid, refunded in period_unpaid
+        ),
         2,
     )
 

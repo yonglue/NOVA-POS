@@ -12,6 +12,11 @@ export const systemApi = {
   cleanup: () => apiFetch("/api/settings/cleanup", { method: "POST" }),
   bcvAuto: () => apiFetch("/api/settings/bcv-rate/auto", { method: "POST" }),
   bcvHistory: (days = 60) => apiFetch(`/api/settings/bcv-rate/history?days=${days}`),
+  integrityCheck: (limit = 20) => apiFetch(`/api/system/integrity-check?limit=${limit}`),
+  integrityCheckDetail: (category, { skip = 0, limit = 200 } = {}) =>
+    apiFetch(
+      `/api/system/integrity-check/details?category=${encodeURIComponent(category)}&skip=${skip}&limit=${limit}`,
+    ),
 }
 
 /** 店铺配置（名称、RIF、Logo、汇率模式）。 */

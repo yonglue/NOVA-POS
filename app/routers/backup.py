@@ -15,6 +15,16 @@ from app.services.audit import log_action
 
 router = APIRouter(tags=["备份"])
 
+MAX_RESTORE_UPLOAD_BYTES = 500 * 1024 * 1024
+_RESTORE_READ_CHUNK = 1024 * 1024
+
+
+def _safe_file_label(name: str | None) -> str:
+    """写入审计/状态前去掉控制字符并限制长度，避免日志伪造。"""
+    cleaned = "".join(ch for ch in str(name or "") if ch.isprintable()).strip()
+    cleaned = " ".join(cleaned.split())
+    return cleaned[:120] or "archivo"
+
 
 @router.post("/api/backup/trigger", dependencies=[Depends(RequirePermission("db:maintenance"))])
 def trigger_manual_backup(
@@ -90,8 +100,21 @@ async def upload_restore_backup(
     fd, temp_filepath = tempfile.mkstemp(prefix="restore_upload_", suffix=suffix)
     os.close(fd)
     try:
+        total = 0
         with open(temp_filepath, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            while chunk := await file.read(_RESTORE_READ_CHUNK):
+                total += len(chunk)
+                if total > MAX_RESTORE_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=(
+                            "El archivo de respaldo supera el límite de "
+                            f"{MAX_RESTORE_UPLOAD_BYTES // (1024 * 1024)} MB."
+                        ),
+                    )
+                buffer.write(chunk)
+        if total == 0:
+            raise HTTPException(status_code=400, detail="El archivo de respaldo está vacío.")
     except Exception:
         try:
             os.remove(temp_filepath)
@@ -99,14 +122,15 @@ async def upload_restore_backup(
             pass
         raise
 
+    safe_name = _safe_file_label(file.filename)
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="BACKUP_RESTORE_UPLOAD",
-        details=f"Inició restauración desde archivo: {file.filename}",
+        details=f"Inició restauración desde archivo: {safe_name}",
     )
     session.commit()
 
-    if not start_restore_async(temp_filepath, source_label=file.filename):
+    if not start_restore_async(temp_filepath, source_label=safe_name):
         try:
             os.remove(temp_filepath)
         except OSError:
@@ -135,14 +159,15 @@ def restore_backup(
     os.close(fd)
     shutil.copy2(filepath, temp_copy)
 
+    safe_name = _safe_file_label(filename)
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="BACKUP_RESTORE",
-        details=f"Inició restauración desde respaldo: {filename}",
+        details=f"Inició restauración desde respaldo: {safe_name}",
     )
     session.commit()
 
-    if not start_restore_async(temp_copy, source_label=filename):
+    if not start_restore_async(temp_copy, source_label=safe_name):
         try:
             os.remove(temp_copy)
         except OSError:

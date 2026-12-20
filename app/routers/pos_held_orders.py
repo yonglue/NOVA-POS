@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
 from app.database import get_session
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequirePermission, has_permission
 from app.i18n import t
 from app.models import HeldOrder, Product, _VENEZUELA_TZ
 from app.schemas import HeldOrderCreatePayload
@@ -115,6 +115,14 @@ def delete_held_order(
     held = session.get(HeldOrder, order_id)
     if not held:
         raise HTTPException(status_code=404, detail=t("HELD_ORDER_NOT_FOUND"))
+    is_manager = actor.role in ("super_admin", "admin", "manager") or has_permission(
+        actor, "users:manage"
+    )
+    if held.created_by != actor.username and not is_manager:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo puede eliminar sus propios pedidos en espera",
+        )
     session.delete(held)
     session.commit()
     return {"status": "success", "message": "Pedido en espera eliminado"}

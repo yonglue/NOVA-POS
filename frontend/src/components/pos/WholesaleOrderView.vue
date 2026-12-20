@@ -100,6 +100,7 @@ const isHolding = ref(false);
 // 审计批次5 W1：幂等键一次结算生成一次，成功后才清空；
 // 失败重试复用同一 id，后端不会把同一张批发单落两次。
 const pendingRequestId = ref(null);
+const pendingHeldOrderId = ref(null);
 const holdText = computed(() =>
   localize({
     recallTitle: 'Ventas pendientes',
@@ -197,7 +198,8 @@ const applyRecall = (order) => {
     selectedIndex.value = cartItems.value.length ? 0 : -1;
     client.value =
       clientsSource.value.find((c) => c.name === order.client_name) || null;
-    apiFetch(`/api/held-orders/${order.id}`, { method: 'DELETE' }).then(fetchHoldList);
+    // 挂单改为结账时由后端原子核销（同时把录单人写入 salesperson）
+    pendingHeldOrderId.value = order.id;
     recallModalVisible.value = false;
     recallConfirmVisible.value = false;
     pendingRecall.value = null;
@@ -383,6 +385,7 @@ watch(
     if (!length) {
       selectedIndex.value = -1;
       pendingQuoteId.value = null;
+      pendingHeldOrderId.value = null;
     } else if (selectedIndex.value < 0 || selectedIndex.value >= length) selectedIndex.value = 0;
   },
 );
@@ -1284,6 +1287,9 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       payload.force_override_pin = approvalPin;
     }
     if (priceReason) payload.price_override_reason = priceReason;
+    if (pendingHeldOrderId.value != null) {
+      payload.held_order_id = pendingHeldOrderId.value;
+    }
 
     const res = await apiFetch('/api/pos/orders', {
       method: 'POST',
@@ -1292,6 +1298,15 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const detail = data?.detail;
+      if (
+        res.status === 409 &&
+        detail &&
+        typeof detail === 'object' &&
+        detail.code === 'HELD_ORDER_ALREADY_USED'
+      ) {
+        pendingHeldOrderId.value = null;
+        fetchHoldList().catch(() => {});
+      }
       if (
         res.status === 403 &&
         detail &&
@@ -1321,7 +1336,9 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
 
     pendingRequestId.value = null;
+    pendingHeldOrderId.value = null;
     cartItems.value = [];
+    fetchHoldList().catch(() => {});
     selectedIndex.value = -1;
     resetPayment();
     priceApprovalVisible.value = false;

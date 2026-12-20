@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -12,9 +12,16 @@ from app.deps import Actor, RequireAnyPermission, RequirePermission, require_adm
 from app.i18n import t
 from app.models import PosDevice
 from app.services import devices
+from app.services.audit import request_client_ip
+from app.services.ratelimit import SlidingWindowLimiter
 from app import terminal as terminal_ctx
 
 router = APIRouter(tags=["POS 设备"])
+
+# 公开注册接口按 IP 限流：只统计真正新建 PENDING 设备的请求，幂等重试不消耗额度。
+device_enroll_limiter = SlidingWindowLimiter(
+    max_attempts=30, window_seconds=300, lockout_seconds=900
+)
 
 
 class DeviceEnrollPayload(BaseModel):
@@ -61,9 +68,18 @@ def _require_device(session: Session, device_id: str) -> PosDevice:
 @router.post("/api/pos/device/enroll")
 def enroll_device(
     payload: DeviceEnrollPayload,
+    request: Request,
     session: Session = Depends(get_session),
 ):
     """首次启动注册；同一 install_id 幂等返回同一 device_id。"""
+    client_ip = request_client_ip(request) or "unknown"
+    wait = device_enroll_limiter.retry_after(client_ip)
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Demasiados registros de equipos desde esta dirección. Espere {wait}s.",
+            headers={"Retry-After": str(wait)},
+        )
     try:
         row, created = devices.enroll_device(
             session,
@@ -84,6 +100,8 @@ def enroll_device(
         created = False
     session.commit()
     session.refresh(row)
+    if created:
+        device_enroll_limiter.record_failure(client_ip)
     return _device_payload(row, created=created)
 
 

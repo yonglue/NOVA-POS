@@ -300,11 +300,25 @@ def reverse_item_payment(
     period = session.get(PayrollPeriod, period_id)
     if not period:
         raise HTTPException(status_code=404, detail="Período no encontrado")
-    item = session.get(PayrollItem, item_id)
-    if not item or item.period_id != period_id:
+    # 固定加锁顺序：先锁工资项（与 register_item_payment 一致），再锁付款记录，
+    # 串行化同一工资项上的并发付款/逆转，拿到锁后再判断付款状态。
+    item = session.exec(
+        select(PayrollItem)
+        .where(PayrollItem.id == item_id, PayrollItem.period_id == period_id)
+        .with_for_update()
+    ).first()
+    if not item:
         raise HTTPException(status_code=404, detail="Empleado no encontrado en este período")
-    payment = session.get(PayrollPayment, payment_id)
-    if not payment or payment.item_id != item_id or payment.period_id != period_id:
+    payment = session.exec(
+        select(PayrollPayment)
+        .where(
+            PayrollPayment.id == payment_id,
+            PayrollPayment.item_id == item_id,
+            PayrollPayment.period_id == period_id,
+        )
+        .with_for_update()
+    ).first()
+    if not payment:
         raise HTTPException(status_code=404, detail="Pago no encontrado en este empleado")
     if payment.status != "ACTIVE":
         raise HTTPException(status_code=400, detail="El pago ya fue reversado")

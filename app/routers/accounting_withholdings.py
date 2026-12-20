@@ -157,6 +157,14 @@ def create_withholding(
     }
 
 
+_MAX_WITHHOLDING_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+def _safe_filename(name: Optional[str]) -> str:
+    cleaned = "".join(ch for ch in (name or "archivo") if ch.isprintable()).strip()
+    return cleaned[:120] or "archivo"
+
+
 @router.post("/api/accounting/withholdings/import")
 async def import_withholding_file(
     file: UploadFile = File(...),
@@ -165,7 +173,15 @@ async def import_withholding_file(
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:manage")
-    content = await file.read()
+    content = await file.read(_MAX_WITHHOLDING_UPLOAD_BYTES + 1)
+    if len(content) > _MAX_WITHHOLDING_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "code": "FILE_TOO_LARGE",
+                "message": "El archivo supera el límite máximo permitido de 10 MB.",
+            },
+        )
     default_direction = (
         direction
         if direction and direction.strip().upper() not in {"", "ALL"}
@@ -207,7 +223,7 @@ async def import_withholding_file(
             action="IMPORT_WITHHOLDINGS",
             details=(
                 f"Importó {result.get('created', 0)} retenciones y omitió "
-                f"{result.get('skipped', 0)} ({file.filename})"
+                f"{result.get('skipped', 0)} ({_safe_filename(file.filename)})"
             ),
         )
         session.commit()

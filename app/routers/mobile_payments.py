@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
@@ -374,7 +374,7 @@ def mobile_payment_access(actor: Actor = Depends(get_current_actor)):
 
 @router.get("/api/mobile/payments")
 def mobile_payment_list(
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=500),
     status: Optional[str] = None,
     client_id: Optional[int] = None,
     actor: Actor = Depends(get_current_actor),
@@ -400,6 +400,12 @@ def mobile_payment_create(
     if existing is not None:
         if int(existing["client_id"]) != int(row["client_id"]):
             raise HTTPException(status_code=409, detail="request_id ya usado por otro cliente.")
+        if (
+            abs(float(existing["amount"]) - float(row["amount"])) > 1e-6
+            or str(existing["currency"]).upper() != str(row["currency"]).upper()
+            or str(existing["payment_method"]).upper() != str(row["payment_method"]).upper()
+        ):
+            raise HTTPException(status_code=409, detail="request_id ya usado con otros datos de pago.")
         # 门店端上次若在入账时遇到 5xx，收件箱会停在 PENDING；同一请求重试
         # 应该继续入账，而不是把 PENDING 当成成功返回。
         if not IS_MIRROR and existing.get("status") != "APPLIED":
@@ -463,6 +469,17 @@ def mobile_payment_apply(
             "receipt_no": existing.get("receipt_no") or "",
             "duplicate": True,
         }
+    else:
+        norm_method = _normalize_method(payload.payment_method)
+        _, canonical_method = METHOD_RULES[norm_method]
+        norm_currency = _normalize_currency(payload.currency)
+        if (
+            int(existing["client_id"]) != int(payload.client_id)
+            or abs(float(existing["amount"]) - float(payload.amount)) > 1e-6
+            or str(existing["currency"]).upper() != norm_currency
+            or str(existing["payment_method"]).upper() != canonical_method
+        ):
+            raise HTTPException(status_code=409, detail="request_id ya usado con otros datos de pago.")
 
     try:
         return apply_payment_row(session, existing)

@@ -22,6 +22,8 @@
               { label: tExt.allRoles, value: '' },
               { label: getRoleLabel('super_admin'), value: 'super_admin' },
               { label: getRoleLabel('admin'), value: 'admin' },
+              { label: getRoleLabel('manager'), value: 'manager' },
+              { label: getRoleLabel('accountant'), value: 'accountant' },
               { label: getRoleLabel('staff'), value: 'staff' },
               { label: getRoleLabel('cashier'), value: 'cashier' },
               { label: getRoleLabel('warehouse'), value: 'warehouse' },
@@ -33,7 +35,6 @@
           v-model:end-date="filterEnd"
           :show-presets="true"
           test-id="audit-date-range"
-          @change="onDateChange"
         />
         <div class="w-44 shrink-0">
           <BaseSelect
@@ -50,7 +51,10 @@
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <AppButton variant="secondary" size="md" :icon="Download" @click="exportAuditLogsCsv">
+        <AppButton variant="ghost" size="md" :icon="XCircle" @click="resetFilters">
+          {{ tExt.resetBtn }}
+        </AppButton>
+        <AppButton variant="secondary" size="md" :icon="Download" :loading="exporting" @click="exportAuditLogsCsv">
           {{ tExt.exportBtn }}
         </AppButton>
       </div>
@@ -65,8 +69,8 @@
       >
         <span
           >{{ tExt.showing }}
-          <strong class="text-primary">{{ filteredLogs.length }}</strong> /
-          {{ tExt.total }} {{ logsList.length }} {{ tExt.records }}</span
+          <strong class="text-primary">{{ rangeStart }}–{{ rangeEnd }}</strong> /
+          {{ tExt.total }} {{ totalCount }} {{ tExt.records }}</span
         >
       </div>
       <div class="overflow-x-auto">
@@ -122,15 +126,15 @@
         <BasePagination
           :currentPage="currentPage"
           :totalPages="totalPages"
-          :totalItems="filteredLogs.length"
+          :totalItems="totalCount"
           :infoText="
             localizeTemplate('Mostrando {start} a {end} de {total} registros', {
-              start: (currentPage - 1) * pageSize + 1,
-              end: Math.min(currentPage * pageSize, filteredLogs.length),
-              total: filteredLogs.length,
+              start: rangeStart,
+              end: rangeEnd,
+              total: totalCount,
             })
           "
-          @change-page="currentPage = $event"
+          @change-page="changePage"
         />
       </div>
     </div>
@@ -185,6 +189,10 @@
             <div class="text-[10px] uppercase tracking-wide text-muted">{{ tExt.colRole }}</div>
             <div class="mt-0.5 font-bold text-primary">{{ getRoleLabel(detailLog.role) }}</div>
           </div>
+          <div class="rounded-lg border border-line/70 bg-surface-raised/50 px-3 py-2">
+            <div class="text-[10px] uppercase tracking-wide text-muted">{{ tExt.colIp }}</div>
+            <div class="mt-0.5 font-mono text-primary">{{ detailLog.ip_address || "—" }}</div>
+          </div>
         </div>
 
         <div class="rounded-lg border border-line/70 px-3 py-2 text-xs leading-relaxed text-secondary">
@@ -218,8 +226,6 @@
 </template>
 
 <script setup>
-const logSearchQuery = ref("");
-
 import {
   Package,
   Users,
@@ -245,9 +251,10 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePagedList } from "../composables/usePagedList";
+import { useExports } from "../composables/useExports";
 import { apiFetch } from "../utils/api";
 
 const { t, currentLang } = useI18n();
@@ -270,57 +277,14 @@ const filterRole = ref("");
 const filterAction = ref("");
 const filterStart = ref("");
 const filterEnd = ref("");
-// 分页状态
-const jumpPageInput = ref(1);
+// 服务端分页总数与导出状态
+const totalCount = ref(0);
+const exporting = ref(false);
 
 // 现代提示弹窗状态
 const warningModalVisible = ref(false);
 const warningMessage = ref("");
 
-// 所有支持的动作代码列表，用于下拉框渲染
-const actionOptions = [
-  "CREATE_QUOTATION",
-  "UPDATE_QUOTATION",
-  "DELETE_QUOTATION",
-  "CLIENT_REPAYMENT",
-  "VOID_CLIENT_PAYMENT",
-  "DEBT_COLLECTION",
-  "POS_ORDER",
-  "POS_REFUND",
-  "FISCAL_INVOICE_REQUESTED",
-  "FISCAL_INVOICE_ISSUED",
-  "FISCAL_INVOICE_FAILED",
-  "FISCAL_INVOICE_UNKNOWN",
-  "FISCAL_MANUAL_ENTERED",
-  "SHIFT_HANDOVER",
-  "UPDATE_STOCK",
-  "STOCK_IN",
-  "INITIAL_STOCK_CORRECTED",
-  "CREATE_PART",
-  "UPDATE_PART",
-  "LOW_MARGIN_PRICE",
-  "DELETE_PART",
-  "CREATE_CLIENT",
-  "UPDATE_CLIENT",
-  "DELETE_CLIENT",
-  "CREATE_STAFF",
-  "UPDATE_STAFF",
-  "DELETE_STAFF",
-  "CREATE_EXPENSE",
-  "UPDATE_EXPENSE",
-  "VOID_EXPENSE",
-  "DELETE_EXPENSE",
-  "UPDATE_SUPPLIER",
-  "UPDATE_SETTINGS",
-  "UPDATE_BCV",
-  "DB_CLEANUP",
-  "SUPPLIER_PAYMENT",
-  "RECEIVE_PURCHASE_ORDER",
-  "CREATE_PURCHASE_ORDER",
-  "CANCEL_PURCHASE_ORDER",
-  "EXPORT_AUDIT_LOGS",
-  "EXPORT_FINANCIAL",
-];
 
 const tExt = computed(() => {
   return localize({
@@ -342,6 +306,7 @@ const tExt = computed(() => {
     colRole: "Rol",
     colAction: "Acción",
     colDetails: "Detalles",
+    colIp: "IP",
     colTime: "Fecha",
     emptyData: "No hay registros de auditoría",
     tipTitle: "Aviso",
@@ -356,11 +321,8 @@ const tExt = computed(() => {
   });
 });
 
-// 将动作代码翻译成业务术语
-const getActionLabel = (code) => {
-  if (!code) return "-";
-
-  const dict = {
+// 所有动作的中文/西语/英语标签；下拉筛选直接从这里的 key 动态生成，不再手写漏项。
+const ACTION_LABELS = {
     DEVICE_ENROLLED: {
       zh: "设备注册",
       es: "Equipo registrado",
@@ -520,6 +482,11 @@ const getActionLabel = (code) => {
       zh: "导出审计日志",
       es: "Exportar registros de auditoría",
       en: "Export Audit Logs",
+    },
+    EXPORT_INTEGRITY_CHECK: {
+      zh: "导出账实核对",
+      es: "Exportar verificación de integridad",
+      en: "Export Integrity Check",
     },
     EXPORT_CLIENTS: {
       zh: "导出客户",
@@ -736,10 +703,20 @@ const getActionLabel = (code) => {
       es: "Anular cobro de cliente",
       en: "Void client payment",
     },
+    CREATE_SUPPLIER: {
+      zh: "创建供应商",
+      es: "Crear proveedor",
+      en: "Create supplier",
+    },
     UPDATE_SUPPLIER: {
       zh: "修改供应商",
       es: "Actualizar proveedor",
       en: "Update supplier",
+    },
+    DELETE_SUPPLIER: {
+      zh: "删除供应商",
+      es: "Eliminar proveedor",
+      en: "Delete supplier",
     },
     UPDATE_PARALELO: {
       zh: "更新平行汇率",
@@ -806,11 +783,130 @@ const getActionLabel = (code) => {
       es: "Anular liquidación",
       en: "Void settlement",
     },
-  };
+    LOGIN_FAILED: {
+      zh: "登录失败",
+      es: "Inicio de sesión fallido",
+      en: "Login failed",
+    },
+    LOGIN_LOCKED: {
+      zh: "登录已锁定",
+      es: "Inicio de sesión bloqueado",
+      en: "Login locked",
+    },
+    LOGIN_SUPERADMIN_DENIED: {
+      zh: "拒绝超级管理员非本机登录",
+      es: "Inicio de sesión de superadmin rechazado",
+      en: "Superadmin login denied",
+    },
+    RESET_ADMIN_PASSWORD: {
+      zh: "重置管理员密码",
+      es: "Restablecer contraseña de administrador",
+      en: "Reset admin password",
+    },
+    CHANGE_PASSWORD: {
+      zh: "修改密码",
+      es: "Cambiar contraseña",
+      en: "Change password",
+    },
+    SETUP_ADMIN: {
+      zh: "初始化超级管理员",
+      es: "Inicializar administrador",
+      en: "Setup admin",
+    },
+    BACKFILL_TAX_DATA: {
+      zh: "回填税务数据",
+      es: "Rellenar datos fiscales",
+      en: "Backfill tax data",
+    },
+    BIND_FISCAL_TERMINAL: {
+      zh: "绑定税务终端",
+      es: "Vincular terminal fiscal",
+      en: "Bind fiscal terminal",
+    },
+    UNBIND_FISCAL_TERMINAL: {
+      zh: "解绑税务终端",
+      es: "Desvincular terminal fiscal",
+      en: "Unbind fiscal terminal",
+    },
+    BULK_CREATE_PARTS: {
+      zh: "批量创建商品",
+      es: "Creación masiva de productos",
+      en: "Bulk create products",
+    },
+    CREATE_PART: {
+      zh: "创建商品",
+      es: "Crear producto",
+      en: "Create product",
+    },
+    DELETE_FISCAL_AGENT: {
+      zh: "删除税务代理",
+      es: "Eliminar agente fiscal",
+      en: "Delete fiscal agent",
+    },
+    ROTATE_AGENT_KEY: {
+      zh: "轮换代理密钥",
+      es: "Rotar clave del agente",
+      en: "Rotate agent key",
+    },
+    EXPORT_TAX_BOOK: {
+      zh: "导出税务账簿",
+      es: "Exportar libro fiscal",
+      en: "Export tax book",
+    },
+    GENERATE_TAX_BOOK: {
+      zh: "生成税务账簿",
+      es: "Generar libro fiscal",
+      en: "Generate tax book",
+    },
+    REISSUE_TAX_BOOK: {
+      zh: "重新签发税务账簿",
+      es: "Reemitir libro fiscal",
+      en: "Reissue tax book",
+    },
+    LOCK_TAX_BOOK: {
+      zh: "锁定税务账簿",
+      es: "Bloquear libro fiscal",
+      en: "Lock tax book",
+    },
+    IMPORT_WITHHOLDINGS: {
+      zh: "导入预扣税",
+      es: "Importar retenciones",
+      en: "Import withholdings",
+    },
+    RECORD_WITHHOLDING: {
+      zh: "登记预扣税",
+      es: "Registrar retención",
+      en: "Record withholding",
+    },
+    RECEIVE_WITHHOLDING_INTEGRATION: {
+      zh: "接收预扣税集成",
+      es: "Recibir integración de retenciones",
+      en: "Receive withholding integration",
+    },
+    IMPORT_Z_REPORTS: {
+      zh: "导入 Z 报表",
+      es: "Importar reportes Z",
+      en: "Import Z reports",
+    },
+    RECORD_Z_REPORT: {
+      zh: "登记 Z 报表",
+      es: "Registrar reporte Z",
+      en: "Record Z report",
+    },
+    UPDATE_TAX_PROFILE: {
+      zh: "更新税务资料",
+      es: "Actualizar perfil fiscal",
+      en: "Update tax profile",
+    },
+};
 
-  if (dict[code]) {
-    return dict[code][currentLang.value] || dict[code].es;
-  }
+const actionOptions = Object.keys(ACTION_LABELS);
+
+// 将动作代码翻译成业务术语
+const getActionLabel = (code) => {
+  if (!code) return "-";
+  const item = ACTION_LABELS[code];
+  if (item) return item[currentLang.value] || item.es;
   return code;
 };
 
@@ -823,6 +919,8 @@ const getRoleLabel = (role) => {
     warehouse: localize("Warehouse"),
     accountant: localize("Contador"),
     staff: localize("Staff"),
+    system: localize("Sistema"),
+    unknown: localize("Desconocido"),
   };
   return labels[role] || role || "-";
 };
@@ -934,96 +1032,6 @@ const showWarning = (msg) => {
   warningModalVisible.value = true;
 };
 
-const fetchLogs = async () => {
-  loading.value = true;
-  try {
-    const params = new URLSearchParams({ skip: "0", limit: "500" });
-    if (filterStart.value) params.set("start_date", filterStart.value);
-    if (filterEnd.value) params.set("end_date", filterEnd.value);
-    const res = await apiFetch(`/api/audit-logs?${params.toString()}`);
-    if (res.ok) {
-      const resData = await res.json();
-      if (Array.isArray(resData)) {
-        logsList.value = resData;
-      } else if (resData && Array.isArray(resData.data)) {
-        logsList.value = resData.data;
-      } else {
-        logsList.value = [];
-      }
-    }
-  } catch (e) {
-    console.error("获取审计日志失败:", e);
-  } finally {
-    loading.value = false;
-  }
-};
-
-// 一键导出当前筛选后的审计日志 (CSV)
-const exportAuditLogsCsv = () => {
-  if (filteredLogs.value.length === 0) {
-    showWarning(t.value.messages?.exportEmptyError || tExt.value.emptyExport);
-    return;
-  }
-
-  let csvContent = "\uFEFF";
-  csvContent += `${tExt.value.colId},${tExt.value.colUser},${tExt.value.colRole},${tExt.value.colAction},${tExt.value.colDetails},${tExt.value.colTime}\r\n`;
-
-  filteredLogs.value.forEach((log) => {
-    const detailsClean = `"${(log.details || "").replace(/"/g, '""')}"`;
-    const row = [
-      log.id,
-      log.username,
-      log.role,
-      getActionLabel(log.action),
-      detailsClean,
-      log.created_at,
-    ].join(",");
-    csvContent += row + "\r\n";
-  });
-
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.setAttribute("href", url);
-
-  const dateStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Caracas' });
-  link.setAttribute("download", `tos_audit_logs_${dateStr}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-};
-
-// 前端高能过滤计算属性
-
-const onDateChange = () => {
-  currentPage.value = 1;
-  fetchLogs();
-};
-
-const filteredLogs = computed(() => {
-  let result = logsList.value || [];
-
-  if (logSearchQuery.value) {
-    const q = logSearchQuery.value.toLowerCase();
-    result = result.filter(
-      (l) =>
-        (l.username && l.username.toLowerCase().includes(q)) ||
-        (l.action && l.action.toLowerCase().includes(q)) ||
-        (l.details && l.details.toLowerCase().includes(q)),
-    );
-  }
-  // 保留原有的 role 和 action 筛选
-  if (filterRole.value)
-    result = result.filter((l) => l.role === filterRole.value);
-  if (filterAction.value)
-    result = result.filter((l) => l.action === filterAction.value);
-
-  return result;
-});
-
-
-
-
 const logColumns = computed(() => [
   { key: 'id', label: tExt.value.colId, headerClass: 'px-3 w-16', cellClass: 'px-3' },
   { key: 'username', label: tExt.value.colUser, headerClass: 'px-3', cellClass: 'px-3' },
@@ -1033,39 +1041,119 @@ const logColumns = computed(() => [
   { key: 'created_at', label: tExt.value.colTime, headerClass: 'px-3 text-right whitespace-nowrap', cellClass: 'px-3 min-w-[104px] text-right whitespace-nowrap', align: 'right' },
 ])
 
-// 分页：审计日志行高较小，一页 10 条
+// 服务端分页：每页 10 条，筛选条件全部交给后端，总页数按 total 计算。
 const {
   currentPage,
   pageSize,
   totalPages,
   items: paginatedLogs,
+  rangeStart,
+  rangeEnd,
   goToPage,
-} = usePagedList(filteredLogs, { pageSize: 10 });
+} = usePagedList(logsList, { pageSize: 10, total: totalCount });
 
-// 跳转处理
-const handleJumpPage = () => {
-  const target = parseInt(jumpPageInput.value);
-  if (isNaN(target)) return;
-  jumpPageInput.value = goToPage(target);
+const { exportAuditLogs } = useExports();
+
+let fetchSeq = 0;
+let filterTimer = null;
+
+const fetchLogs = async () => {
+  const seq = ++fetchSeq;
+  loading.value = true;
+  try {
+    const params = new URLSearchParams({
+      skip: String((currentPage.value - 1) * pageSize),
+      limit: String(pageSize),
+    });
+    const q = filterUsername.value.trim();
+    if (q) params.set("q", q);
+    if (filterRole.value) params.set("role", filterRole.value);
+    if (filterAction.value) params.set("action", filterAction.value);
+    if (filterStart.value) params.set("start_date", filterStart.value);
+    if (filterEnd.value) params.set("end_date", filterEnd.value);
+    const res = await apiFetch(`/api/audit-logs?${params.toString()}`);
+    if (!res.ok) return;
+    const resData = await res.json();
+    if (seq !== fetchSeq) return;
+    if (Array.isArray(resData)) {
+      logsList.value = resData;
+      totalCount.value = resData.length;
+    } else if (resData && Array.isArray(resData.data)) {
+      logsList.value = resData.data;
+      totalCount.value = Number(resData.total ?? resData.data.length) || 0;
+      const maxPage = Math.max(1, Math.ceil(totalCount.value / pageSize));
+      if (currentPage.value > maxPage) {
+        currentPage.value = maxPage;
+        void fetchLogs();
+      }
+    } else {
+      logsList.value = [];
+      totalCount.value = 0;
+    }
+  } catch (e) {
+    console.error("获取审计日志失败:", e);
+  } finally {
+    if (seq === fetchSeq) loading.value = false;
+  }
 };
 
-// 监听筛选条件变化，重置页码
-watch([filterUsername, filterRole, filterAction], () => {
-  currentPage.value = 1;
-  jumpPageInput.value = 1;
-});
+const changePage = (page) => {
+  goToPage(page);
+  fetchLogs();
+};
 
-watch(currentPage, (val) => {
-  jumpPageInput.value = val;
-});
+// 导出走后端 /api/export/audit-logs：由后端写 EXPORT_AUDIT_LOGS 留痕、做 CSV
+// 公式注入防护，并导出当前筛选条件下的全部记录（不受列表每页 500 条限制）。
+const exportAuditLogsCsv = async () => {
+  if (totalCount.value === 0) {
+    showWarning(t.value.messages?.exportEmptyError || tExt.value.emptyExport);
+    return;
+  }
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const ok = await exportAuditLogs({
+      format: "csv",
+      lang: currentLang.value,
+      q: filterUsername.value.trim(),
+      role: filterRole.value,
+      action: filterAction.value,
+      startDate: filterStart.value,
+      endDate: filterEnd.value,
+    });
+    if (ok) fetchLogs();
+  } finally {
+    exporting.value = false;
+  }
+};
+
+function scheduleReload(delay = 0) {
+  if (filterTimer) clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => {
+    filterTimer = null;
+    currentPage.value = 1;
+    fetchLogs();
+  }, delay);
+}
+
+// 用户名搜索防抖 300ms；角色、动作、日期改完即查。
+watch(filterUsername, () => scheduleReload(300));
+watch([filterRole, filterAction, filterStart, filterEnd], () => scheduleReload(0));
 
 const resetFilters = () => {
   filterUsername.value = "";
   filterRole.value = "";
   filterAction.value = "";
+  filterStart.value = "";
+  filterEnd.value = "";
+  scheduleReload(0);
 };
 
 onMounted(() => {
   fetchLogs();
+});
+
+onBeforeUnmount(() => {
+  if (filterTimer) clearTimeout(filterTimer);
 });
 </script>

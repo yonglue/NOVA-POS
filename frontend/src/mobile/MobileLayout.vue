@@ -44,6 +44,7 @@
               ref="currentViewRef"
               :initialOrderId="activeTab === 'transactions' ? targetOrderId : null"
               :initialOrder="activeTab === 'transactions' ? targetOrder : null"
+              :initialStockFilter="activeTab === 'products' ? targetStockFilter : null"
             />
           </KeepAlive>
         </div>
@@ -275,8 +276,9 @@ onUnmounted(() => {
 });
 
 const handleTabChange = (key) => {
-  targetOrderId.value = null; // 🌟 手动点击底部导航时，清空接力单号
+  targetOrderId.value = null;
   targetOrder.value = null;
+  targetStockFilter.value = null;
   activeTab.value = key;
 };
 
@@ -292,11 +294,15 @@ const handleNavigateToOrder = (e) => {
 
 // 允许子页面通过触发事件来切换底部 Tab
 const handleSwitchTab = (e) => {
-  if (!e.detail) return;
-  if (!allTabs.value.some((tab) => tab.key === e.detail)) return;
+  const detail = e.detail;
+  if (!detail) return;
+  const tabKey = typeof detail === "string" ? detail : detail.tab;
+  if (!tabKey || !allTabs.value.some((tab) => tab.key === tabKey)) return;
   targetOrderId.value = null;
   targetOrder.value = null;
-  activeTab.value = e.detail;
+  targetStockFilter.value =
+    typeof detail === "object" && tabKey === "products" ? detail.stockFilter || null : null;
+  activeTab.value = tabKey;
 };
 onMounted(() => {
   window.addEventListener('switch-mobile-tab', handleSwitchTab);
@@ -317,6 +323,7 @@ const { getMobileTabs } = usePlugins();
 const activeTab = ref("home");
 const targetOrderId = ref(null);
 const targetOrder = ref(null);
+const targetStockFilter = ref(null);
 
 // icon 组件表（lucide 依赖保持在 MobileLayout 内，不进 registry）
 const ICON_MAP = {

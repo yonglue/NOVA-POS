@@ -6,10 +6,11 @@
 
 from __future__ import annotations
 
+import math
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from app.database import get_session
@@ -18,6 +19,7 @@ from app.models import Employee, PayrollSettlement, PayrollSettlementPayment
 from app.routers.payroll_master_data import _resolve_employee
 from app.services import shifts
 from app.services.audit import log_action
+from app.services.idempotency import commit_idempotent, operation_key, replay_or_conflict
 from app.services.payroll_benefits import (
     SETTLEMENT_REASONS,
     calculate_settlement,
@@ -46,7 +48,7 @@ class SettlementPayload(BaseModel):
     reason: str = "RENUNCIA"
     monthly_normal_ves: Optional[float] = None
     bcv_rate: Optional[float] = None
-    years_of_service: Optional[float] = None
+    years_of_service: Optional[float] = Field(default=None, ge=0)
     vacation_days: float = 0
     vacation_bonus_days: float = 0
     utilidades_days: float = 0
@@ -63,6 +65,7 @@ class SettlementPaymentPayload(BaseModel):
     reference: Optional[str] = None
     bcv_rate: Optional[float] = None
     shift_id: Optional[int] = None
+    request_id: Optional[str] = Field(default=None, max_length=64)
 
 
 class SettlementReversalPayload(BaseModel):
@@ -89,6 +92,8 @@ def _settlement_input(payload: SettlementPayload, session: Session) -> tuple[Emp
         _benefit_date(termination_date, "termination_date")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    if payload.years_of_service is not None and (not math.isfinite(payload.years_of_service) or payload.years_of_service < 0):
+        raise HTTPException(status_code=400, detail="Años de servicio inválidos")
     bcv_rate = float(payload.bcv_rate or 0)
     if bcv_rate <= 0:
         bcv_rate = float(_resolve_bcv_rate(None) or 0)
@@ -166,7 +171,11 @@ def confirm_settlement(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:approve")),
 ):
-    row = session.get(PayrollSettlement, settlement_id)
+    row = session.exec(
+        select(PayrollSettlement)
+        .where(PayrollSettlement.id == settlement_id)
+        .with_for_update()
+    ).first()
     if not row:
         raise HTTPException(status_code=404, detail="Liquidación no encontrada")
     if row.status != "DRAFT":
@@ -176,6 +185,13 @@ def confirm_settlement(
     row.approved_at = _now()
     row.updated_at = _now()
     session.add(row)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="CONFIRM_PAYROLL_SETTLEMENT",
+        details=f"Liquidación #{row.id} · {row.employee_code} · Bs {float(row.total_ves or 0):.2f} confirmada",
+    )
     session.commit()
     session.refresh(row)
     return serialize_settlement(row)
@@ -227,9 +243,28 @@ def register_settlement_payment(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:pay")),
 ):
-    row = session.get(PayrollSettlement, settlement_id)
+    req_id = (payload.request_id or "").strip() or None
+    idem_key = operation_key("payroll_settlement_payment", req_id)
+    idem_payload = {
+        "settlement_id": settlement_id,
+        **payload.model_dump(exclude={"request_id"}, mode="json"),
+    }
+    replayed = replay_or_conflict(session, idem_key, "payroll_settlement_payment", idem_payload)
+    if replayed is not None:
+        return replayed
+
+    row = session.exec(
+        select(PayrollSettlement)
+        .where(PayrollSettlement.id == settlement_id)
+        .with_for_update()
+    ).first()
     if not row:
         raise HTTPException(status_code=404, detail="Liquidación no encontrada")
+
+    # 等锁期间同 request_id 的首笔可能已提交，拿到锁后再复查一次幂等记录。
+    replayed = replay_or_conflict(session, idem_key, "payroll_settlement_payment", idem_payload)
+    if replayed is not None:
+        return replayed
     if row.status != "CONFIRMED":
         raise HTTPException(status_code=400, detail="Solo se paga una liquidación confirmada")
 
@@ -326,6 +361,10 @@ def register_settlement_payment(
         )
         session.add(movement)
 
+    result = {
+        "settlement": serialize_settlement(row),
+        "payment": _serialize_settlement_payment(payment),
+    }
     log_action(
         session=session,
         username=actor.username,
@@ -336,13 +375,14 @@ def register_settlement_payment(
             f"{payment_method} · estado={row.status}"
         ),
     )
-    session.commit()
+    result, replayed = commit_idempotent(
+        session, idem_key, "payroll_settlement_payment", idem_payload, result
+    )
+    if replayed:
+        return result
     session.refresh(row)
     session.refresh(payment)
-    return {
-        "settlement": serialize_settlement(row),
-        "payment": _serialize_settlement_payment(payment),
-    }
+    return result
 
 
 @router.post("/api/payroll/settlements/{settlement_id}/payments/{payment_id}/reverse")
@@ -353,11 +393,22 @@ def reverse_settlement_payment(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:pay")),
 ):
-    row = session.get(PayrollSettlement, settlement_id)
+    row = session.exec(
+        select(PayrollSettlement)
+        .where(PayrollSettlement.id == settlement_id)
+        .with_for_update()
+    ).first()
     if not row:
         raise HTTPException(status_code=404, detail="Liquidación no encontrada")
-    payment = session.get(PayrollSettlementPayment, payment_id)
-    if not payment or payment.settlement_id != settlement_id:
+    payment = session.exec(
+        select(PayrollSettlementPayment)
+        .where(
+            PayrollSettlementPayment.id == payment_id,
+            PayrollSettlementPayment.settlement_id == settlement_id,
+        )
+        .with_for_update()
+    ).first()
+    if not payment:
         raise HTTPException(status_code=404, detail="Pago no encontrado")
     if payment.status != "ACTIVE":
         raise HTTPException(status_code=400, detail="El pago ya fue reversado")
@@ -438,7 +489,11 @@ def void_settlement(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:manage")),
 ):
-    row = session.get(PayrollSettlement, settlement_id)
+    row = session.exec(
+        select(PayrollSettlement)
+        .where(PayrollSettlement.id == settlement_id)
+        .with_for_update()
+    ).first()
     if not row:
         raise HTTPException(status_code=404, detail="Liquidación no encontrada")
     if row.status == "PAID":

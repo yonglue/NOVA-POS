@@ -26,6 +26,8 @@ QuantityType = condecimal(max_digits=14, decimal_places=4, ge=0)
 PositiveQuantity = condecimal(max_digits=14, decimal_places=4, gt=0)
 # 报价数量允许解析负数，由路由返回历史契约的 400（而不是框架 422）。
 QuotationQuantity = condecimal(max_digits=14, decimal_places=4)
+# 报价单价必须非负，防止生成负金额报价单。
+QuotationPrice = condecimal(max_digits=12, decimal_places=2, ge=0)
 
 
 # ──────────────────────────── 鉴权 / 员工 ────────────────────────────
@@ -55,7 +57,7 @@ class QuotationItemPayload(BaseModel):
     brand: str
     # 负数/零由路由返回 400（历史契约），这里只限制精度与上限。
     quantity: QuotationQuantity
-    price: MoneyType
+    price: QuotationPrice
     # 报价快照保留销售单位/档位，转回 Mayor 时才能按原单位还原，
     # 不会把一箱按一个主单位重新结算。
     unit_code: Optional[str] = None
@@ -65,6 +67,10 @@ class QuotationItemPayload(BaseModel):
     packaging_qty: Optional[int] = None
     price_tier: Optional[str] = None
     tier_manual: bool = False
+
+
+class MarkQuotationConvertedPayload(BaseModel):
+    order_id: int = Field(gt=0)
 
 
 class CreateQuotationRequest(BaseModel):
@@ -227,6 +233,8 @@ class POSOrderCreatePayload(BaseModel):
     delivery_address: Optional[str] = Field(default=None, max_length=300)
     client_ref: Optional[str] = Field(default=None, max_length=100)     # 客户订单号/PO
     client_rif: Optional[str] = Field(default=None, max_length=50)      # 税控正单客户 RIF
+    # 由挂单取回结账时传入：服务端原子锁定并删除挂单，并将原 created_by 记入 Order.salesperson
+    held_order_id: Optional[int] = Field(default=None, gt=0)
     items: List[POSItemPayload]
 
 

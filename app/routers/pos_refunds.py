@@ -128,10 +128,10 @@ def refund_pos_order(
             if cash_refund and shift is None:
                 shift = shifts.current_shift_for_sale(session, actor.username)
         refund_bcv_rate = None
+        order_rate = float(order.bcv_rate or 0.0)
         if refund_method in {"Cash_BS", "Card_POS", "Biopago", "Pago_Movil"}:
             # 优先用原订单汇率快照；老订单没有快照时才取当前有效汇率。
             # 当前汇率不可用或已陈旧时必须拒绝，不能悄悄按另一个汇率退款。
-            order_rate = float(order.bcv_rate or 0.0)
             if order_rate > 0:
                 refund_bcv_rate = order_rate
             else:
@@ -139,6 +139,9 @@ def refund_pos_order(
                 if rate_snapshot.rate <= 0 or rate_snapshot.stale:
                     raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
                 refund_bcv_rate = float(rate_snapshot.rate)
+        elif order_rate > 0:
+            # 未指定退款渠道时也保留原订单汇率快照，便于后续核对。
+            refund_bcv_rate = order_rate
         refund_items = None
         if payload and payload.items is not None:
             if not payload.items:

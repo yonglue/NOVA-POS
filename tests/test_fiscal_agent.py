@@ -308,9 +308,10 @@ def test_delete_agent(client: TestClient, session: Session):
 def test_agent_health_test_endpoint(client: TestClient, monkeypatch):
     """保存前试连：只打 /health，把 Agent 自报的身份带回来。"""
 
-    def fake_get(url, headers=None, timeout=None):
+    def fake_get(url, headers=None, timeout=None, follow_redirects=None):
         assert url == "http://192.168.1.21:8765/health"
         assert headers["Authorization"] == "Bearer nva_probe"
+        assert follow_redirects is False
         return _Resp(
             payload={
                 "status": "ok",
@@ -338,25 +339,25 @@ def test_agent_health_test_maps_failures(client: TestClient, monkeypatch):
     bad_url = client.post("/api/fiscal/agents/test", json={"base_url": "192.168.1.21:8765"})
     assert bad_url.json()["code"] == "AGENT_URL_INVALID"
 
-    def unauthorized(url, headers=None, timeout=None):
+    def unauthorized(url, headers=None, timeout=None, follow_redirects=None):
         return _Resp(status_code=401, payload={"detail": "no"})
 
     monkeypatch.setattr(_httpx, "get", unauthorized)
-    res = client.post("/api/fiscal/agents/test", json={"base_url": "http://x:8765"})
+    res = client.post("/api/fiscal/agents/test", json={"base_url": "http://127.0.0.1:8765"})
     assert res.json()["code"] == "AGENT_UNAUTHORIZED"
 
-    def refused(url, headers=None, timeout=None):
+    def refused(url, headers=None, timeout=None, follow_redirects=None):
         raise _httpx.ConnectError("refused")
 
     monkeypatch.setattr(_httpx, "get", refused)
-    res = client.post("/api/fiscal/agents/test", json={"base_url": "http://x:8765"})
+    res = client.post("/api/fiscal/agents/test", json={"base_url": "http://127.0.0.1:8765"})
     assert res.json()["code"] == "AGENT_UNREACHABLE"
 
-    def slow(url, headers=None, timeout=None):
+    def slow(url, headers=None, timeout=None, follow_redirects=None):
         raise _httpx.TimeoutException("slow")
 
     monkeypatch.setattr(_httpx, "get", slow)
-    res = client.post("/api/fiscal/agents/test", json={"base_url": "http://x:8765"})
+    res = client.post("/api/fiscal/agents/test", json={"base_url": "http://127.0.0.1:8765"})
     assert res.json()["code"] == "AGENT_TIMEOUT"
 
 
@@ -374,8 +375,9 @@ def test_agent_health_test_reuses_stored_key_when_omitted(client: TestClient, se
     _agent_terminal(session, key="nva_stored")
     seen = {}
 
-    def fake_get(url, headers=None, timeout=None):
+    def fake_get(url, headers=None, timeout=None, follow_redirects=None):
         seen["auth"] = headers.get("Authorization")
+        seen["follow_redirects"] = follow_redirects
         return _Resp(payload={"status": "ok", "version": "1.0.0", "terminal_id": "caja-1"})
 
     monkeypatch.setattr(_httpx, "get", fake_get)
@@ -385,12 +387,13 @@ def test_agent_health_test_reuses_stored_key_when_omitted(client: TestClient, se
     )
     assert res.json()["status"] == "ok"
     assert seen["auth"] == "Bearer nva_stored"
+    assert seen["follow_redirects"] is False
 
 
 def test_agent_health_test_without_any_key_sends_no_auth(client: TestClient, monkeypatch):
     seen = {}
 
-    def fake_get(url, headers=None, timeout=None):
+    def fake_get(url, headers=None, timeout=None, follow_redirects=None):
         seen["headers"] = headers
         return _Resp(payload={"status": "ok", "version": "1.0.0"})
 

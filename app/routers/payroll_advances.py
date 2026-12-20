@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from app.database import get_session
@@ -19,6 +19,7 @@ from app.models import PayrollAdvance
 from app.routers.payroll_master_data import _resolve_employee
 from app.services import shifts
 from app.services.audit import log_action
+from app.services.idempotency import commit_idempotent, operation_key, replay_or_conflict
 from app.services.payroll_advances import serialize_advance
 from app.services.payroll_format import (
     money as _money,
@@ -51,6 +52,7 @@ class AdvancePayload(BaseModel):
     reference: Optional[str] = None
     notes: Optional[str] = None
     shift_id: Optional[int] = None
+    request_id: Optional[str] = Field(default=None, max_length=64)
 
 
 @router.get("/api/payroll/advances")
@@ -80,6 +82,13 @@ def create_advance(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:manage")),
 ):
+    req_id = (payload.request_id or "").strip() or None
+    idem_key = operation_key("payroll_advance", req_id)
+    idem_payload = payload.model_dump(exclude={"request_id"}, mode="json")
+    replayed = replay_or_conflict(session, idem_key, "payroll_advance", idem_payload)
+    if replayed is not None:
+        return replayed
+
     record_id = payload.employee_id or payload.staff_id
     if not record_id:
         raise HTTPException(status_code=400, detail="Seleccione un empleado")
@@ -168,6 +177,7 @@ def create_advance(
         session.add(advance)
         session.add(movement)
 
+    result = serialize_advance(advance)
     log_action(
         session=session,
         username=actor.username,
@@ -178,10 +188,14 @@ def create_advance(
             f"{currency} {amount:.2f} · {payment_method} · caja={advance.shift_id or '-'}"
         ),
     )
-    session.commit()
+    result, replayed = commit_idempotent(
+        session, idem_key, "payroll_advance", idem_payload, result
+    )
+    if replayed:
+        return result
     session.refresh(advance)
 
-    return serialize_advance(advance)
+    return result
 
 
 @router.post("/api/payroll/advances/{advance_id}/void")
@@ -191,7 +205,11 @@ def void_advance(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:manage")),
 ):
-    advance = session.get(PayrollAdvance, advance_id)
+    advance = session.exec(
+        select(PayrollAdvance)
+        .where(PayrollAdvance.id == advance_id)
+        .with_for_update()
+    ).first()
     if not advance:
         raise HTTPException(status_code=404, detail="Anticipo no encontrado")
     if advance.status == "VOID":

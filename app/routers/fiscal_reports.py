@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import time
+from collections import deque
 from datetime import datetime
+from threading import Lock
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -197,6 +200,61 @@ class FiscalReportPrintPayload(BaseModel):
     terminal_id: Optional[int] = Field(default=None, ge=1)
 
 
+_PIN_MAX_FAILURES = 5
+_PIN_WINDOW_SECONDS = 300
+_pin_failures_lock = Lock()
+_pin_failures: dict[tuple[str, str], deque[float]] = {}
+
+
+def _pin_rate_limit_key(actor: Actor) -> tuple[str, str]:
+    return (actor.username or "", current_terminal_id() or "")
+
+
+def _check_pin_rate_limit(actor: Actor) -> None:
+    key = _pin_rate_limit_key(actor)
+    now = time.monotonic()
+    cutoff = now - _PIN_WINDOW_SECONDS
+    with _pin_failures_lock:
+        bucket = _pin_failures.get(key)
+        if not bucket:
+            return
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
+        if len(bucket) >= _PIN_MAX_FAILURES:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "code": "ADMIN_PIN_RATE_LIMITED",
+                    "message": "Demasiados intentos fallidos de contraseña de administrador. Intente nuevamente en unos minutos.",
+                },
+            )
+
+
+def _record_pin_failure(actor: Actor, session: Session, report_type: str) -> None:
+    key = _pin_rate_limit_key(actor)
+    now = time.monotonic()
+    cutoff = now - _PIN_WINDOW_SECONDS
+    with _pin_failures_lock:
+        bucket = _pin_failures.setdefault(key, deque())
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
+        bucket.append(now)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "FISCAL_REPORT_PIN_FAILED",
+        f"Intento fallido de autorización para reporte {report_type} (terminal={key[1] or 'default'})",
+    )
+    session.commit()
+
+
+def _clear_pin_failures(actor: Actor) -> None:
+    key = _pin_rate_limit_key(actor)
+    with _pin_failures_lock:
+        _pin_failures.pop(key, None)
+
+
 def _admin_approver(session: Session, pin: Optional[str]) -> Optional[str]:
     """只认管理员密码；店长/收银员不能自己授权。"""
     if not pin or not pin.strip():
@@ -261,8 +319,10 @@ def print_fiscal_report(
     is_admin = actor.role in {"admin", "super_admin"} or "*" in (actor.permissions or [])
     # Z 不可逆（关当日累计），管理员本人也要再输一次密码。
     if payload.report_type == "Z":
+        _check_pin_rate_limit(actor)
         approver = _admin_approver(session, payload.approval_pin)
         if not approver:
+            _record_pin_failure(actor, session, "Z")
             raise HTTPException(
                 status_code=403,
                 detail={
@@ -270,14 +330,17 @@ def print_fiscal_report(
                     "message": "El reporte Z requiere contraseña de administrador.",
                 },
             )
+        _clear_pin_failures(actor)
     else:
         # X：管理员或有 fiscal:manage 的人直接打；其他角色要管理员密码。
         approver = None
         if is_admin or has_permission(actor, "fiscal:manage"):
             approver = actor.username
         else:
+            _check_pin_rate_limit(actor)
             approver = _admin_approver(session, payload.approval_pin)
             if not approver:
+                _record_pin_failure(actor, session, "X")
                 raise HTTPException(
                     status_code=403,
                     detail={
@@ -285,6 +348,7 @@ def print_fiscal_report(
                         "message": "El reporte X requiere contraseña de administrador.",
                     },
                 )
+            _clear_pin_failures(actor)
 
     terminal = _default_report_terminal(session, payload.terminal_id)
     if terminal.driver_key != "pp9":

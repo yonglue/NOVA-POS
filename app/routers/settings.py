@@ -3,14 +3,14 @@ import os
 from typing import Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from app.i18n import t
 from pydantic import BaseModel
 from sqlmodel import Session, text, select
 
 from app.database import get_session, engine
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission
-from app.services.audit import log_action
+from app.services.audit import diff_fields, log_action, request_client_ip
 from app.services.config_service import (
     get_system_settings,
     normalize_cash_control_mode,
@@ -68,11 +68,34 @@ def get_settings(
 @router.post("/api/settings")
 def update_settings(
     payload: SystemSettingsPayload,
+    request: Request,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("settings:manage"))
 ):
     """更新系统抬头配置。"""
     settings = get_system_settings(session)
+
+    # 在改动前抓取所有可编辑字段，提交时与改动后逐项 diff；这样 RIF、税控开关、
+    # 采购价预警阈值等任何一项发生变化都能在审计里看到 before/after。
+    def _settings_snapshot() -> dict:
+        return {
+            "company_name": settings.company_name or "",
+            "rif": settings.rif or "",
+            "address": settings.address or "",
+            "phone": settings.phone or "",
+            "issuer_phone": settings.issuer_phone or "",
+            "email": settings.email or "",
+            "logo_url": settings.logo_url or "",
+            "purchase_price_alert_pct": settings.purchase_price_alert_pct,
+            "purchase_price_admin_pct": settings.purchase_price_admin_pct,
+            "fiscal_mode_enabled": bool(settings.fiscal_mode_enabled),
+            "cash_control_mode": normalize_cash_control_mode(
+                getattr(settings, "cash_control_mode", "strict")
+            ),
+        }
+
+    before_settings = _settings_snapshot()
+
     settings.company_name = payload.company_name
     settings.rif = payload.rif
     settings.address = payload.address
@@ -81,7 +104,7 @@ def update_settings(
     settings.email = payload.email
     if payload.logo_url is not None:
         logo_url = payload.logo_url.strip()
-        if logo_url and not logo_url.startswith("/uploads/"):
+        if logo_url and not _is_safe_upload_path(logo_url):
             raise HTTPException(status_code=400, detail="Ruta de logo inválida")
         settings.logo_url = logo_url
     if payload.purchase_price_alert_pct is not None:
@@ -112,16 +135,36 @@ def update_settings(
             cash_mode_change = (
                 f"; modo de control de caja: {previous_mode} -> {mode}"
             )
-            settings.cash_control_mode = mode
+        settings.cash_control_mode = mode
     session.add(settings)
 
-    log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_SETTINGS",
-               details=f"Actualizar configuración de empresa: {settings.company_name}{cash_mode_change}")
+    after_settings = _settings_snapshot()
+    changed_before, changed_after = diff_fields(before_settings, after_settings)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="UPDATE_SETTINGS",
+        details=f"Actualizar configuración de empresa: {settings.company_name}{cash_mode_change}",
+        before=changed_before,
+        after=changed_after,
+        ip_address=request_client_ip(request),
+    )
     session.commit()
     return {"status": "success", "message": "Configuración de la empresa guardada"}
 
 LOGO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 LOGO_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _is_safe_upload_path(raw: str) -> bool:
+    """仅允许 /uploads/<单层文件名>，拒绝路径穿越与控制字符。"""
+    if not raw.startswith("/uploads/"):
+        return False
+    name = raw[len("/uploads/"):]
+    if not name or "/" in name or "\\" in name or ".." in name:
+        return False
+    return all(ch.isprintable() for ch in name)
 
 
 def _remove_logo_file(path: str) -> None:

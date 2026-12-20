@@ -13,6 +13,7 @@ from app.i18n import t
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 import io
+from app.services.integrity_check import compute_client_debt_drift
 from app.services.client_statement_pdf import generate_client_statement
 from app.services.idempotency import (
     commit_idempotent,
@@ -389,6 +390,23 @@ def list_client_movements(
 
     needed_order_ids = {o.id for o in orders} | {r.order_id for r in refunds}
 
+    reversed_debt_by_order: dict[int, float] = {}
+    for refund in refunds:
+        reversed_debt_by_order[refund.order_id] = reversed_debt_by_order.get(
+            refund.order_id, 0.0
+        ) + float(refund.reversed_debt_usd or 0)
+    missing_refund_order_ids = {o.id for o in orders} - {r.order_id for r in refunds}
+    if missing_refund_order_ids:
+        for oid, rev_total in session.exec(
+            select(
+                OrderRefundRecord.order_id,
+                func.sum(OrderRefundRecord.reversed_debt_usd),
+            )
+            .where(OrderRefundRecord.order_id.in_(missing_refund_order_ids))
+            .group_by(OrderRefundRecord.order_id)
+        ).all():
+            reversed_debt_by_order[oid] = float(rev_total or 0)
+
     def to_utc(value, source_timezone):
         if value.tzinfo is None:
             value = value.replace(tzinfo=source_timezone)
@@ -404,7 +422,8 @@ def list_client_movements(
         unpaid = round(
             max(
                 float(order.total_usd or 0)
-                - float(order.paid_amount_usd or 0),
+                - float(order.paid_amount_usd or 0)
+                - reversed_debt_by_order.get(order.id, 0.0),
                 0.0,
             ),
             2,
@@ -568,54 +587,13 @@ def list_client_debt_drift(
     欠款必须是「还欠多少钱」这一件事，不能既有一个手填的 debt、
     又有一堆没付完的单子各说各的。这里把差异摆到台面上，
     对不上的笔数被清掉之前，报表不可信。
+    口径与全库账实核对共用 compute_client_debt_drift。
     """
-    order_rows = session.exec(
-        select(
-            Order.client_id,
-            func.sum(Order.total_usd - Order.paid_amount_usd),
-        )
-        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
-        .where(Order.client_id.is_not(None))
-        .group_by(Order.client_id)
-    ).all()
-
-    refund_rows = session.exec(
-        select(
-            Order.client_id,
-            func.sum(OrderRefundRecord.reversed_debt_usd),
-        )
-        .join(Order, Order.id == OrderRefundRecord.order_id)
-        .where(Order.client_id.is_not(None))
-        # 与 order_rows 同口径：已整单退款的订单不再计退款，否则会虚报差额。
-        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
-        .group_by(Order.client_id)
-    ).all()
-
-    refunds = {cid: float(total or 0) for cid, total in refund_rows}
-    open_by_client = {}
-    for cid, total in order_rows:
-        open_by_client[cid] = float(total or 0) - refunds.get(cid, 0.0)
-
-    items = []
-    for client in session.exec(select(Client)).all():
-        stored = round(float(client.debt or 0), 2)
-        derived = round(open_by_client.get(client.id, 0.0), 2)
-        diff = round(stored - derived, 2)
-        if abs(diff) < 0.01:
-            continue
-        items.append({
-            "client_id": client.id,
-            "client_name": client.name,
-            "stored_debt_usd": stored,
-            "open_orders_usd": derived,
-            "difference_usd": diff,
-        })
-
-    items.sort(key=lambda item: abs(item["difference_usd"]), reverse=True)
+    items, checked_clients = compute_client_debt_drift(session)
     return {
         "items": items,
         "total": len(items),
-        "checked_clients": session.exec(select(func.count(Client.id))).one() or 0,
+        "checked_clients": checked_clients,
     }
 
 
@@ -1428,8 +1406,12 @@ def get_client_statement_data(
             )
         )
     ).all()
+    order_ids = [item.id for item in orders if item.id is not None]
+    refund_filter = OrderRefundRecord.client_id == client_id
+    if order_ids:
+        refund_filter = or_(refund_filter, OrderRefundRecord.order_id.in_(order_ids))
     refunds = session.exec(
-        select(OrderRefundRecord).where(OrderRefundRecord.client_id == client_id)
+        select(OrderRefundRecord).where(refund_filter)
     ).all()
 
     transactions = []

@@ -461,15 +461,17 @@ SENSITIVE_UPLOAD_PERMISSIONS = (
     ("cierre_z", ("shift:report", "shift:manage")),
     ("flujo_z", ("shift:report", "shift:manage")),
     ("resumen_caja", ("shift:report", "shift:manage")),
+    ("supplier_payment", ("procurement:pay",)),
 )
 
 
-def _required_upload_permissions(filename: str) -> tuple[str, ...]:
+def _required_upload_permissions(filename: str) -> tuple[str, ...] | None:
+    """返回访问该非图片文件所需权限；未知前缀返回 None（默认拒绝）。"""
     stem = Path(filename).stem.lower()
     for prefix, permissions in SENSITIVE_UPLOAD_PERMISSIONS:
         if stem == prefix or stem.startswith(f"{prefix}_"):
             return permissions
-    return ()
+    return None
 
 
 @app.get("/uploads/{filename}")
@@ -485,7 +487,10 @@ def serve_upload(
     if extension not in PUBLIC_UPLOAD_EXTENSIONS:
         actor = get_current_actor(authorization=authorization, session=session)
         required = _required_upload_permissions(filename)
-        if required and not any(has_permission(actor, permission) for permission in required):
+        if not required:
+            # 默认拒绝：未登记前缀的非图片文件不因“已登录”就放行。
+            raise HTTPException(status_code=403, detail="FORBIDDEN_UPLOAD")
+        if not any(has_permission(actor, permission) for permission in required):
             raise HTTPException(status_code=403, detail="FORBIDDEN_UPLOAD")
         # resumen_caja_<shift_id>.pdf 还包含收银班次的现金汇总；仅有功能权限
         # 不够，必须按 can_read_shift 的 owner/数据范围规则再校验一次。

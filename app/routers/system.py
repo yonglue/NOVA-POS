@@ -7,10 +7,11 @@
 - /api/system/client-shortcut 生成"本店桌面图标"脚本，客户端双击即装出 Edge 应用模式快捷方式
 """
 import os
+import re
 import socket
 import tempfile
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from sqlmodel import Session
 
@@ -43,13 +44,21 @@ def _detect_lan_ip() -> str:
         return "127.0.0.1"
 
 
+_SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
+
+
 def _public_base_url(request: Request) -> str:
     """客户端该用的地址：优先用请求里的主机名，本机回环则换成本机内网 IP。"""
     host = (request.headers.get("host") or "").strip().replace("[", "").replace("]", "")
     hostname, _, port = host.partition(":")
-    if not port:
+    if not port or not port.isdigit() or not (1 <= int(port) <= 65535):
         port = str(request.url.port or LAN_PORT_DEFAULT)
-    if not hostname or hostname in {"localhost", "127.0.0.1", "::1"}:
+    if (
+        not hostname
+        or hostname in {"localhost", "127.0.0.1", "::1"}
+        or ".." in hostname
+        or not _SAFE_HOST_RE.match(hostname)
+    ):
         hostname = _detect_lan_ip()
     return f"http://{hostname}:{port}"
 
@@ -70,6 +79,40 @@ def get_lan_info(request: Request):
         "url": _public_base_url(request),
         "version": __version__,
     }
+
+
+@router.get("/api/system/integrity-check")
+def integrity_check(
+    limit: int = Query(20, ge=1, le=100),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("financial:view")),
+):
+    """只读全库账实核对：客户应收、供应商应付、库存、订单总额、订单已付。
+
+    不修改任何业务数据；供「Sistema → 账实核对」卡片手动触发。
+    """
+    from app.services.integrity_check import run_integrity_check
+
+    return run_integrity_check(session, limit=limit)
+
+
+@router.get("/api/system/integrity-check/details")
+def integrity_check_details(
+    category: str = Query(..., min_length=1),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=200),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("financial:view")),
+):
+    """只读分页读取某一类账实差异的全部明细。"""
+    from app.services.integrity_check import run_integrity_check_detail
+
+    try:
+        return run_integrity_check_detail(
+            session, category=category, skip=skip, limit=limit
+        )
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Categoría de verificación no válida")
 
 
 @router.get("/api/system/print-test-a4")

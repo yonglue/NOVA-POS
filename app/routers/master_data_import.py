@@ -15,6 +15,7 @@ import csv
 import io
 import re
 import unicodedata
+import zipfile
 from datetime import date, datetime
 from typing import Any
 
@@ -39,14 +40,23 @@ from app.services.opening_balances import (
 
 router = APIRouter(tags=["主数据导入"])
 
+MAX_IMPORT_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_IMPORT_ROWS = 5000
+MAX_IMPORT_XLSX_ENTRIES = 2000
+MAX_IMPORT_XLSX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_IMPORT_XLSX_RATIO = 100
+_IMPORT_READ_CHUNK_BYTES = 1024 * 1024
+
 _CLIENT_ALIASES = {
     "client_code": ["client_code", "codigo", "código", "codigo cliente", "código cliente", "客户编号"],
     "name": ["name", "nombre", "cliente", "nombre cliente", "客户名称", "客户"],
     "store_name": ["store_name", "nombre comercial", "tienda", "店铺名"],
     "phone": ["phone", "telefono", "teléfono", "电话"],
-    "rif_or_cedula": ["rif_or_cedula", "rif", "cedula", "cédula", "rif/ci", "税号"],
     "address": ["address", "direccion", "dirección", "地址"],
-    "rif_or_cedula": ["rif_or_cedula", "rif", "cedula", "cédula", "rif/cedula", "rif/cédula", "证件号"],
+    "rif_or_cedula": [
+        "rif_or_cedula", "rif", "cedula", "cédula", "rif/ci", "税号",
+        "rif/cedula", "rif/cédula", "证件号",
+    ],
     "client_type": ["client_type", "tipo", "tipo cliente", "客户类型"],
     "discount_percent": ["discount_percent", "descuento", "descuento cliente", "descuento_cliente", "descuento (%)", "折扣", "客户折扣"],
     "debt": ["debt", "deuda", "saldo", "saldo inicial", "deuda inicial", "期初欠款", "欠款"],
@@ -70,6 +80,10 @@ _SUPPLIER_ALIASES = {
     "name": ["name", "nombre", "proveedor", "nombre proveedor", "供应商", "供应商名称"],
     "contact_person": ["contact_person", "contacto", "persona contacto", "联系人"],
     "phone": ["phone", "telefono", "teléfono", "电话"],
+    "rif_or_cedula": [
+        "rif_or_cedula", "rif", "cedula", "cédula", "rif/ci", "税号",
+        "rif/cedula", "rif/cédula", "证件号",
+    ],
     "address": ["address", "direccion", "dirección", "地址"],
     "debt_usd": ["debt_usd", "debt", "deuda", "saldo", "saldo inicial", "deuda inicial", "期初应付", "应付"],
     "payment_terms": ["payment_terms", "dias credito", "días crédito", "plazo", "账期"],
@@ -89,8 +103,10 @@ _SUPPLIER_TEMPLATE = [
 
 
 def _norm_header(value: Any) -> str:
-    text = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9]+", "", text.lower())
+    normalized = unicodedata.normalize("NFKD", str(value or "")).lower()
+    ascii_text = normalized.encode("ascii", "ignore").decode()
+    cjk_text = "".join(ch for ch in normalized if "\u4e00" <= ch <= "\u9fff")
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", ascii_text + cjk_text)
 
 
 def _alias_map(aliases: dict[str, list[str]]) -> dict[str, str]:
@@ -110,20 +126,89 @@ def _canonical_row(raw: dict[str, Any], header_map: dict[str, str]) -> dict[str,
     return row
 
 
+async def _read_upload_limited(file: UploadFile) -> bytes:
+    """流式读取上传内容并限制体积，避免 await file.read() 把内存打满。"""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(_IMPORT_READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_IMPORT_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"El archivo supera el límite de {MAX_IMPORT_UPLOAD_BYTES // (1024 * 1024)} MB.",
+            )
+        chunks.append(chunk)
+    if total == 0:
+        raise HTTPException(status_code=400, detail="El archivo está vacío.")
+    return b"".join(chunks)
+
+
+def _validate_xlsx_archive(contents: bytes) -> None:
+    """解析 Excel（ZIP 容器）前限制条目数、解压体积与压缩比，防内存耗尽。"""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(contents))
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=400, detail="El archivo Excel no es un .xlsx válido.") from exc
+    with zf:
+        infos = zf.infolist()
+        if len(infos) > MAX_IMPORT_XLSX_ENTRIES:
+            raise HTTPException(status_code=400, detail="El archivo Excel contiene demasiados componentes.")
+        total_declared = 0
+        total_compressed = 0
+        for info in infos:
+            declared = int(info.file_size or 0)
+            compressed = max(int(info.compress_size or 0), 1)
+            if declared > MAX_IMPORT_XLSX_UNCOMPRESSED_BYTES:
+                raise HTTPException(status_code=400, detail="El contenido del Excel supera el límite permitido.")
+            total_declared += declared
+            total_compressed += compressed
+            if total_declared > MAX_IMPORT_XLSX_UNCOMPRESSED_BYTES:
+                raise HTTPException(status_code=400, detail="El contenido del Excel supera el límite permitido.")
+            if declared >= 1024 * 1024 and declared / compressed > MAX_IMPORT_XLSX_RATIO:
+                raise HTTPException(status_code=400, detail="El Excel tiene una tasa de compresión sospechosa.")
+        if (
+            total_declared > 0
+            and total_declared / max(total_compressed, 1) > MAX_IMPORT_XLSX_RATIO * 2
+        ):
+            raise HTTPException(status_code=400, detail="El Excel tiene una tasa de compresión sospechosa.")
+
+
 def _read_rows(contents: bytes, filename: str, header_map: dict[str, str]) -> list[tuple[int, dict[str, Any]]]:
     name = (filename or "").lower()
     if name.endswith((".xlsx", ".xls")):
+        _validate_xlsx_archive(contents)
+        wb = None
         try:
-            wb = load_workbook(io.BytesIO(contents), data_only=True)
+            wb = load_workbook(io.BytesIO(contents), data_only=True, read_only=True)
             ws = wb.active
-            headers = [cell.value for cell in ws[1]]
-            raw_rows = [
-                dict(zip(headers, values))
-                for values in ws.iter_rows(min_row=2, values_only=True)
-                if any(v is not None and str(v).strip() != "" for v in values)
-            ]
+            if ws is None:
+                raise HTTPException(status_code=400, detail="El archivo no contiene hojas de datos.")
+            iterator = ws.iter_rows(values_only=True)
+            try:
+                header_row = next(iterator)
+            except StopIteration:
+                raise HTTPException(status_code=400, detail="El archivo no contiene filas de datos.")
+            headers = list(header_row or [])
+            raw_rows = []
+            for values in iterator:
+                if not any(v is not None and str(v).strip() != "" for v in values):
+                    continue
+                if len(raw_rows) >= MAX_IMPORT_ROWS:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"El archivo supera el máximo de {MAX_IMPORT_ROWS} filas de datos.",
+                    )
+                raw_rows.append(dict(zip(headers, values)))
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"No se pudo leer el Excel: {exc}")
+        finally:
+            if wb is not None:
+                wb.close()
     else:
         try:
             text = contents.decode("utf-8-sig")
@@ -133,7 +218,18 @@ def _read_rows(contents: bytes, filename: str, header_map: dict[str, str]) -> li
         delimiter = ";" if sample.count(";") > sample.count(",") else ","
         try:
             reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
-            raw_rows = [row for row in reader if any(str(v or "").strip() for v in row.values())]
+            raw_rows = []
+            for row in reader:
+                if not any(str(v or "").strip() for v in row.values()):
+                    continue
+                if len(raw_rows) >= MAX_IMPORT_ROWS:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"El archivo supera el máximo de {MAX_IMPORT_ROWS} filas de datos.",
+                    )
+                raw_rows.append(row)
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"No se pudo leer el CSV: {exc}")
 
@@ -255,7 +351,8 @@ def clients_template(actor: Actor = Depends(RequirePermission("clients:manage"))
     return _csv_response(
         _CLIENT_TEMPLATE,
         ["CLI-001", "Cliente Ejemplo", "Comercial Ejemplo", "J-12345678-9", "0414-0000000",
-         "Valencia, Carabobo", "Regular", "500", "30", "0", "2025-12-31", "No", "Cliente de prueba"],
+         "Valencia, Carabobo", "Regular", "5", "500", "30", "0", "2025-12-31", "No",
+         "NONE", "", "Cliente de prueba"],
         "plantilla_clientes.csv",
     )
 
@@ -278,7 +375,7 @@ async def import_clients(
     actor: Actor = Depends(RequirePermission("clients:manage")),
     session: Session = Depends(get_session),
 ):
-    rows = _read_rows(await file.read(), file.filename or "", _CLIENT_HEADER_MAP)
+    rows = _read_rows(await _read_upload_limited(file), file.filename or "", _CLIENT_HEADER_MAP)
     errors: list[dict] = []
     created = updated = skipped = opening_count = 0
     seen: set[str] = set()
@@ -326,6 +423,11 @@ async def import_clients(
 
         try:
             opening_date = _date(row.get("opening_date"), today)
+            spe_valid_until = (
+                _date(row.get("spe_valid_until"), date.today())
+                if row.get("spe_valid_until") not in (None, "")
+                else None
+            )
         except ValueError as exc:
             _add_error(errors, row_no, str(exc))
             continue
@@ -352,8 +454,8 @@ async def import_clients(
             values["notes"] = _text(row.get("notes"))
         if row.get("tax_agent_type") not in (None, ""):
             values["tax_agent_type"] = _text(row.get("tax_agent_type")).upper()
-        if row.get("spe_valid_until") not in (None, ""):
-            values["spe_valid_until"] = _date(row.get("spe_valid_until"), date.today())
+        if spe_valid_until is not None:
+            values["spe_valid_until"] = spe_valid_until
         if row.get("is_special_taxpayer") not in (None, ""):
             values["is_special_taxpayer"] = _boolean(row.get("is_special_taxpayer"))
             # 旧模板只有布尔列：true 视为 SPE，false 视为 NONE；
@@ -432,6 +534,7 @@ async def import_clients(
         client = Client(
             client_code=code or None,
             name=name,
+            rif_or_cedula=rif or None,
             store_name=values.get("store_name"),
             phone=values.get("phone", ""),
             address=values.get("address", ""),
@@ -502,7 +605,7 @@ async def import_suppliers(
     actor: Actor = Depends(RequirePermission("procurement:suppliers")),
     session: Session = Depends(get_session),
 ):
-    rows = _read_rows(await file.read(), file.filename or "", _SUPPLIER_HEADER_MAP)
+    rows = _read_rows(await _read_upload_limited(file), file.filename or "", _SUPPLIER_HEADER_MAP)
     errors: list[dict] = []
     created = updated = skipped = opening_count = 0
     seen: set[str] = set()

@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app import terminal as terminal_ctx
@@ -33,6 +34,7 @@ _INSTALL_MIN = 8
 _INSTALL_MAX = 128
 _DEVICE_ID_MAX = 64
 DEFAULT_REGISTER_CAPACITY = 20
+MAX_PENDING_DEVICES = 50
 
 
 def _now() -> str:
@@ -108,6 +110,16 @@ def enroll_device(
     ).first()
     created = row is None
     if row is None:
+        pending = session.exec(
+            select(func.count()).select_from(PosDevice).where(
+                PosDevice.status == DEVICE_PENDING
+            )
+        ).one()
+        if int(pending or 0) >= MAX_PENDING_DEVICES:
+            raise HTTPException(
+                status_code=429,
+                detail="Demasiados equipos pendientes de aprobación. Limpie la lista antes de registrar más.",
+            )
         row = PosDevice(
             device_id=_new_device_id(),
             fingerprint=fingerprint,

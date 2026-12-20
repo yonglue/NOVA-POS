@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequirePermission, get_current_actor, has_permission
 from app.license import LicenseError
 from app.services import license_state
 
@@ -22,10 +22,12 @@ def license_status():
 
 
 @router.get("/api/license/machine_id")
-def get_machine_id_api():
+def get_machine_id_api(actor: Actor = Depends(get_current_actor)):
     from app.license.fingerprint import compute_machine_id
     machine_id, sources = compute_machine_id()
-    return {"machine_id": machine_id, "sources": sources}
+    # 激活弹窗只对 users:manage 开放；普通已登录用户不需要看到指纹来源细节。
+    visible_sources = sources if has_permission(actor, "users:manage") else []
+    return {"machine_id": machine_id, "sources": visible_sources}
 
 
 @router.post("/api/license/activate")

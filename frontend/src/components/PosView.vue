@@ -1172,6 +1172,7 @@ watch(
   (newLen) => {
     if (newLen === 0) {
       selectedCartIndex.value = 0;
+      pendingHeldOrderId.value = null;
     } else if (selectedCartIndex.value >= newLen) {
       selectedCartIndex.value = newLen - 1;
     }
@@ -1219,6 +1220,7 @@ const shiftPendingFloat = ref(false);
 
 const pendingRequestId = ref(null);
 const pendingRequestIdSignature = ref(null);
+const pendingHeldOrderId = ref(null);
 const refundRequestId = ref(null);
 // 审计批次5 W9：退款幂等键与「订单」绑定，重开弹窗不再换新键；
 // 同一订单的退款重试复用同一 request_id，后端不会双退。
@@ -2018,9 +2020,8 @@ const executeRecallOrder = (order) => {
     );
     quoteClientName.value = order.client_name || "Cliente general";
     quoteClientId.value = matchedClient?.id ?? null;
-    apiFetch(`/api/held-orders/${order.id}`, { method: "DELETE" }).then(() =>
-      fetchHeldOrders(),
-    );
+    // 挂单改为结账时由后端原子核销（同时把录单人写入 salesperson），避免普通收银员删除失败或中途取消丢单
+    pendingHeldOrderId.value = order.id;
     recallModalVisible.value = false;
     recallConfirmVisible.value = false;
     pendingRecallOrder.value = null;
@@ -3004,6 +3005,9 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     if (priceReason) {
       payload.price_override_reason = priceReason;
     }
+    if (pendingHeldOrderId.value != null) {
+      payload.held_order_id = pendingHeldOrderId.value;
+    }
 
     // 购物车/金额/支付方式变化时换新幂等键；同一失败请求重试复用旧键。
     const payloadSignature = JSON.stringify(payload);
@@ -3116,6 +3120,16 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       const errMsg = (errorData && errorData.detail)
         ? formatApiError(errorData, res.status)
         : tExt.value.toastCheckoutError;
+
+      if (
+        res.status === 409 &&
+        detail &&
+        typeof detail === "object" &&
+        detail.code === "HELD_ORDER_ALREADY_USED"
+      ) {
+        pendingHeldOrderId.value = null;
+        fetchHeldOrders().catch(() => {});
+      }
 
       // 没开班：不能卖。直接把“开箱点钞”弹窗推出来，收银员填完期初再点一次。
       if (res.status === 409 && /abrir la caja/i.test(errMsg)) {
@@ -3299,6 +3313,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     selectedCartIndex.value = 0;
     pendingRequestId.value = null;
     pendingRequestIdSignature.value = null;
+    pendingHeldOrderId.value = null;
     checkoutModalVisible.value = false; // 关闭右侧支付面板
     
     emit("generate-quote"); // 刷新系统数据
@@ -3323,6 +3338,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
         });
     }
     fetchCompletedOrders().catch(() => {});
+    fetchHeldOrders().catch(() => {});
   } catch (err) {
     showToast(err.message || tExt.value.toastCheckoutError, "error");
   } finally {

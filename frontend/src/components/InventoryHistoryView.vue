@@ -76,10 +76,6 @@
           </span>
         </template>
 
-        <template #cell-balance_after="{ row }">
-          <span class="font-mono text-secondary">{{ row.balance_after ?? "—" }}</span>
-        </template>
-
         <template #cell-batch_no="{ row }">
           <span class="font-mono text-[11px] text-secondary">{{ row.batch_no || "—" }}</span>
         </template>
@@ -100,9 +96,6 @@
           <span class="text-xs text-secondary">{{ row.operator || "—" }}</span>
         </template>
 
-        <template #cell-detail="{ row }">
-          <AppButton size="xs" variant="ghost" @click.stop="openDetail(row)">{{ $tv("Ver") }}</AppButton>
-        </template>
       </BaseTable>
 
       <div v-if="total > pageSize">
@@ -291,14 +284,13 @@ const kindTone = (kind) => {
 };
 
 const historyColumns = computed(() => {
-  // 列多，内边距压到 px-2：1440 宽下 11 列能一次排开，不用横向拖。
+  // 列多，内边距压到 px-2：1440 宽下 9 列能一次排开，不用横向拖。
   const pad = "px-2";
   const cols = [
     { key: "timestamp", label: localizeTemplate("Fecha"), headerClass: pad + " w-[150px]", cellClass: pad + " whitespace-nowrap" },
     { key: "product", label: localizeTemplate("Producto"), headerClass: pad, cellClass: pad + " min-w-0" },
     { key: "kind", label: localizeTemplate("Movimiento"), headerClass: pad + " w-[104px]", cellClass: pad },
     { key: "quantity", label: localizeTemplate("Cantidad"), align: "right", headerClass: pad + " text-right w-[74px]", cellClass: pad },
-    { key: "balance_after", label: localizeTemplate("Saldo"), align: "right", headerClass: pad + " text-right w-[66px]", cellClass: pad },
   ];
   if (canViewCost.value) {
     cols.push(
@@ -310,7 +302,6 @@ const historyColumns = computed(() => {
     { key: "batch_no", label: localizeTemplate("Lote"), headerClass: pad + " w-[44px]", cellClass: pad },
     { key: "counterparty", label: localizeTemplate("Contraparte"), headerClass: pad + " w-[120px]", cellClass: pad },
     { key: "operator", label: localizeTemplate("Operador"), headerClass: pad + " w-[76px]", cellClass: pad },
-    { key: "detail", label: "", align: "right", headerClass: pad + " text-right w-[44px]", cellClass: pad },
   );
   return cols;
 });

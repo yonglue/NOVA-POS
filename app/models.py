@@ -466,6 +466,8 @@ class Order(SQLModel, table=True):
     # 首次请求的 payload 指纹；同键不同 payload 不再回放旧单
     request_fingerprint: Optional[str] = Field(default=None, max_length=64)
     operator: str = Field(max_length=100)
+    # 业绩归属：协作挂单出单时记录原录单人（HeldOrder.created_by），钱箱/日结仍看 operator + shift_id。
+    salesperson: Optional[str] = Field(default=None, max_length=100, index=True)
     
     # base/tax 均为折后净额；gross/discount 保留折扣前的对照口径。
     gross_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
@@ -1676,5 +1678,6 @@ class AuditLog(SQLModel, table=True):
     after_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     ip_address: Optional[str] = Field(default=None)
     created_at: str = Field(
-        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        index=True,
     )

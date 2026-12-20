@@ -47,6 +47,22 @@ onMounted(async () => {
         :label="$tv('Dirección')"
         :placeholder="$tv('Opcional')"
       />
+      <BaseInput
+        v-model.number="form.payment_terms"
+        type="number"
+        min="0"
+        step="1"
+        :label="$tv('Días de crédito')"
+        placeholder="30"
+      />
+      <BaseInput
+        v-model.number="form.credit_limit"
+        type="number"
+        min="0"
+        step="0.01"
+        :label="$tv('Límite de crédito (USD)')"
+        placeholder="5000.00"
+      />
     </div>
   </FormSection>
 </template>

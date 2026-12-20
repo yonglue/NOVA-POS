@@ -13,6 +13,7 @@ from app.services.accounting_contract import ZReportPayload
 from app.services.accounting_format import z_payload
 from app.services.audit import log_action
 from app.services.fiscal_z_report_service import (
+    MAX_Z_IMPORT_BYTES,
     ZReportError,
     import_z_reports,
     parse_z_report_file,
@@ -66,6 +67,8 @@ def list_z_reports(
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:view")
+    if period_end < period_start:
+        raise HTTPException(status_code=400, detail="PERIOD_INVALID")
     reports = collect_z_reports(
         session,
         period_start=period_start,
@@ -136,7 +139,15 @@ async def import_z_report_file(
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:manage")
-    content = await file.read()
+    content = await file.read(MAX_Z_IMPORT_BYTES + 1)
+    if len(content) > MAX_Z_IMPORT_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "code": "Z_IMPORT_TOO_LARGE",
+                "message": f"El archivo supera el límite de {MAX_Z_IMPORT_BYTES // (1024 * 1024)} MB.",
+            },
+        )
     try:
         rows = parse_z_report_file(content, file.filename or "")
         result = import_z_reports(

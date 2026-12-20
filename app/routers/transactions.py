@@ -35,7 +35,7 @@ class ManualTransactionPayload(BaseModel):
     part_oem: str
     part_name: str
     quantity: PositiveQuantity = Field(le=10_000_000)
-    unit_price: float
+    unit_price: float = Field(ge=0, allow_inf_nan=False)
     customer_or_supplier: Optional[str] = ""
     # 幂等键：一次手工调整生成一次；双击/网络重试不得产生第二条流水（审计批次2 G3）
     request_id: Optional[str] = Field(default=None, max_length=64)
@@ -232,6 +232,11 @@ def create_transaction(
         else:
             session.commit()
         session.refresh(new_tx)
+        if not can_view_cost(actor):
+            payload_out = new_tx.model_dump()
+            payload_out.pop("unit_price", None)
+            payload_out.pop("total_amount", None)
+            return payload_out
         return new_tx
     except HTTPException:
         session.rollback()

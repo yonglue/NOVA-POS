@@ -37,9 +37,12 @@
             />
           </template>
 
-          <template #cell-product="{ row: item }">
-            <div class="max-w-[480px] truncate font-bold text-primary">{{ item.name }}</div>
-            <div class="max-w-[480px] truncate font-mono text-[11px] text-accent">{{ item.oem }}</div>
+          <template #cell-oem="{ row: item }">
+            <span class="font-mono text-xs font-bold text-accent">{{ item.oem }}</span>
+          </template>
+
+          <template #cell-name="{ row: item }">
+            <div class="max-w-[480px] truncate font-bold text-primary" :title="item.name">{{ item.name }}</div>
           </template>
 
           <template #cell-current_stock="{ row: item }">
@@ -106,7 +109,8 @@ const props = defineProps({
 
 const suggestionColumns = computed(() => [
   { key: "select", label: "", headerClass: "px-3 w-12", cellClass: "px-3", align: "center" },
-  { key: "product", label: localize("Producto"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "oem", label: localize("Código"), headerClass: "px-3 w-[160px]", cellClass: "px-3 whitespace-nowrap" },
+  { key: "name", label: localize("Producto"), headerClass: "px-3", cellClass: "px-3 min-w-0" },
   { key: "current_stock", label: localize("Stock Actual"), align: "center", headerClass: "px-3 w-[128px]", cellClass: "px-3 whitespace-nowrap" },
   { key: "suggested_qty", label: localize("Cant. Sugerida"), align: "center", headerClass: "px-3 w-[140px]", cellClass: "px-3 whitespace-nowrap" },
   { key: "unit_price", label: localize("Último Costo"), align: "right", headerClass: "px-3 w-[128px] text-right", cellClass: "px-3 whitespace-nowrap" },

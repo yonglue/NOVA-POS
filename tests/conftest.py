@@ -21,6 +21,19 @@ TEST_DB_URL = os.getenv("TEST_DB_URL")
 
 
 @pytest.fixture(autouse=True)
+def _reset_public_rate_limiters():
+    """公开接口的新增限流器是进程级状态；每个测试前清空，避免用例间互相污染。"""
+    from app.routers.devices import device_enroll_limiter
+    from app.routers.fiscal_terminals import fiscal_agent_register_limiter
+
+    device_enroll_limiter.clear()
+    fiscal_agent_register_limiter.clear()
+    yield
+    device_enroll_limiter.clear()
+    fiscal_agent_register_limiter.clear()
+
+
+@pytest.fixture(autouse=True)
 def _isolate_fx_network(monkeypatch):
     """隔离测试中的 BCV 外网请求，默认提供稳定汇率。
 

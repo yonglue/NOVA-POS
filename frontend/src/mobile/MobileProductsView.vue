@@ -6,11 +6,20 @@
     <div 
       class="relative z-10 bg-surface-raised flex flex-col min-h-full"
     >
-      <!-- 顶部固定区 -->
-      <header class="sticky top-0 z-20 bg-surface-raised px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
+      <!-- 顶部固定区：仅 69px 标题栏吸顶；库存看板、筛选和搜索随内容滚动 -->
+      <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
         <MobilePageHeader :title="labels.inventory" :icon="Package">
           <template #right>
             <div class="flex items-center gap-1">
+              <MobileIconButton
+                v-if="stockFilter === 'low'"
+                tone="accent"
+                :aria-label="$tv('Lista de bajo stock')"
+                :disabled="isDownloadingLowStock"
+                @click="downloadLowStock"
+              >
+                <Download :size="18" />
+              </MobileIconButton>
               <MobileIconButton
                 tone="accent"
                 :aria-label="$tv('Escanear producto')"
@@ -19,22 +28,13 @@
               >
                 <ScanBarcode :size="18" />
               </MobileIconButton>
-              <!-- 固定占位槽：仅低库存时显示下载按钮，切换筛选时顶栏宽度不变、不抖动 -->
-              <span class="flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
-                <MobileIconButton
-                  v-if="stockFilter === 'low'"
-                  tone="accent"
-                  :aria-label="$tv('Lista de bajo stock')"
-                  :disabled="isDownloadingLowStock"
-                  @click="downloadLowStock"
-                >
-                  <Download :size="18" />
-                </MobileIconButton>
-              </span>
             </div>
           </template>
         </MobilePageHeader>
+        <MobileLoadingIndicator :active="partIsRefreshing" :label="$tv('Cargando')" />
+      </header>
 
+      <div class="flex flex-col gap-3 px-4 pt-4">
         <!-- 库存看板：统一汇总横幅 -->
         <MobileSummaryBanner v-if="hasPermission('data:cost_view')" tone="success">
           <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
@@ -63,8 +63,7 @@
           @input="handleSearchInput"
           @clear="clearSearch"
         />
-        <MobileLoadingIndicator :active="partIsRefreshing" :label="$tv('Cargando')" />
-      </header>
+      </div>
 
       <!-- ========== 1. 商品列表 Tab ========== -->
       <div
@@ -124,29 +123,23 @@
             <div class="max-w-[55%] shrink-0 rounded-xl border border-line/50 bg-surface-raised px-2.5 py-1.5 text-right">
               <p class="text-[10px] font-bold uppercase leading-none text-muted">{{ labels.stock }}</p>
               <p class="mt-1 font-mono text-[13px] font-black leading-tight tabular-nums" :class="getStockClass(part)">{{ formatStockBreakdown(part) }}</p>
+              <span
+                v-if="isLowStock(part)"
+                class="mt-1.5 inline-flex items-center gap-0.5 rounded-md bg-danger/10 px-1.5 py-0.5 text-[10px] font-black leading-none text-danger"
+              >
+                <AlertTriangle :size="9" /> {{ labels.lowStockBadge }}
+              </span>
             </div>
           </div>
-          <div class="mt-3 flex items-end gap-2 border-t border-line/60 pt-3">
-            <div class="grid min-w-0 flex-1 gap-2" :class="cardPriceGridClass(part)">
-              <div class="min-w-0">
-                <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.regular }}</p>
-                <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</p>
-              </div>
-              <div v-if="hasPositivePrice(part.taller_price)" class="min-w-0">
-                <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.taller }}</p>
-                <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.taller_price)">{{ formatMoney(part.taller_price) }}</p>
-              </div>
-              <div v-if="hasPositivePrice(part.mayorista_price)" class="min-w-0">
-                <p class="truncate text-[10px] text-muted font-bold uppercase">{{ labels.mayor }}</p>
-                <p class="mt-0.5 truncate font-mono text-[13px] font-black tabular-nums text-success" :title="formatMoney(part.mayorista_price)">{{ formatMoney(part.mayorista_price) }}</p>
-              </div>
+          <div class="mt-3 border-t border-line/60 pt-3">
+            <div class="grid min-w-0 gap-x-1.5 gap-y-0.5" :class="cardPriceGridClass(part)">
+              <p class="min-w-0 text-[10px] font-bold uppercase leading-tight tracking-tight text-muted">{{ labels.regular }}</p>
+              <p v-if="hasPositivePrice(part.taller_price)" class="min-w-0 text-[10px] font-bold uppercase leading-tight tracking-tight text-muted">{{ labels.taller }}</p>
+              <p v-if="hasPositivePrice(part.mayorista_price)" class="min-w-0 text-[10px] font-bold uppercase leading-tight tracking-tight text-muted">{{ labels.mayor }}</p>
+              <p class="min-w-0 truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</p>
+              <p v-if="hasPositivePrice(part.taller_price)" class="min-w-0 truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.taller_price)">{{ formatMoney(part.taller_price) }}</p>
+              <p v-if="hasPositivePrice(part.mayorista_price)" class="min-w-0 truncate font-mono text-[13px] font-black tabular-nums text-success" :title="formatMoney(part.mayorista_price)">{{ formatMoney(part.mayorista_price) }}</p>
             </div>
-            <span
-              v-if="isLowStock(part)"
-              class="mb-0.5 inline-flex shrink-0 items-center gap-0.5 rounded-md bg-danger/10 px-1.5 py-1 text-[10px] font-black leading-none text-danger"
-            >
-              <AlertTriangle :size="9" /> {{ labels.lowStockBadge }}
-            </span>
           </div>
           </div>
         </template>
@@ -317,6 +310,10 @@ const labels = localizeReactive({
   crossReferencesHint: "Códigos equivalentes: número alterno, código de proveedor, código anterior.",
 })
 
+const props = defineProps({
+  initialStockFilter: { type: String, default: null },
+});
+
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 const { currentLang } = useI18n();
@@ -334,7 +331,12 @@ let partsRequestId = 0;
 let lastLoadedAt = 0;
 const partStats = ref({ total_skus: 0, total_value: 0, in_stock_count: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
-const stockFilter = ref("all");
+const VALID_STOCK_FILTERS = new Set(["all", "in", "low", "out"]);
+const stockFilter = ref(
+  props.initialStockFilter && VALID_STOCK_FILTERS.has(props.initialStockFilter)
+    ? props.initialStockFilter
+    : "all",
+);
 const isDownloadingLowStock = ref(false);
 const hasActiveProductFilters = computed(
   () => Boolean(searchQuery.value.trim()) || stockFilter.value !== "all",
@@ -534,6 +536,14 @@ const setStockFilter = (key) => {
   }
   stockFilter.value = key;
 };
+watch(
+  () => props.initialStockFilter,
+  (nextFilter) => {
+    if (nextFilter && VALID_STOCK_FILTERS.has(nextFilter) && stockFilter.value !== nextFilter) {
+      stockFilter.value = nextFilter;
+    }
+  },
+);
 watch(stockFilter, () => fetchParts(true));
 
 // ====== 详情 ======

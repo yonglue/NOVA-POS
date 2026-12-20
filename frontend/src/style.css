@@ -32,6 +32,9 @@
   /* ----- 品牌色 ----- */
   --color-accent: #24406E;
   --color-accent-hover: #1D3559;
+  /* 深色模式下只用于文字的强调/危险色（保留填充色不变，避免白字按钮对比度下降） */
+  --color-accent-text: #24406E;
+  --color-danger-text: #dc2626;
 
   /* ----- 品牌点缀色：只用于细线、图标点，不做大面积填充 ----- */
   --color-brand-cyan: #00E0FF;
@@ -139,6 +142,8 @@
 
   --color-accent: #3C63A0;
   --color-accent-hover: #4C78BC;
+  --color-accent-text: #9DB9EB;
+  --color-danger-text: #F87171;
 
   /* ----- 批发模式（Mayor）暗色主题：提亮但保持琥珀语义 ----- */
   --color-wholesale: #fbbf24;
@@ -150,6 +155,10 @@
   --color-warning: #f59e0b;
   --color-info: #38bdf8;
 }
+
+/* 深色模式下文字类语义色单独提亮；bg-accent / bg-danger 填充保持原值。 */
+.dark .text-accent { color: var(--color-accent-text); }
+.dark .text-danger { color: var(--color-danger-text); }
 
 /* 商品四卡表单：默认密度与低高度窗口的弹性密度。
    1366×768 等低高度屏幕上压缩卡片内边距、区块间距和图片高度，

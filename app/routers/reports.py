@@ -258,9 +258,21 @@ def get_dashboard_stats(
             OrderRefundRecord.created_at < today_end,
         )
     ).all()
+    today_refund_base = 0.0
+    today_refund_cost = 0.0
     if today_refunds:
-        today_sales -= float(refund_breakdown(session, today_refunds)["base"])
+        today_refund_base = float(refund_breakdown(session, today_refunds)["base"])
+        today_sales -= today_refund_base
         today_collected -= sum(float(r.returned_paid_usd or 0) for r in today_refunds)
+        refund_ids = [r.id for r in today_refunds]
+        refund_cost_rows = session.execute(
+            select(OrderItem.cost_price_usd, OrderRefundLine.quantity)
+            .join(OrderItem, OrderItem.id == OrderRefundLine.order_item_id)
+            .where(OrderRefundLine.refund_id.in_(refund_ids))
+        ).all()
+        today_refund_cost = sum(
+            float(uc or 0.0) * float(q or 0.0) for uc, q in refund_cost_rows
+        )
 
     # 计算今日利润 (收入 - 成本)
     if today_order_count > 0:
@@ -271,6 +283,10 @@ def get_dashboard_stats(
             item_cost = float(item.cost_price_usd or 0.0) * float(item.quantity or 0)
             today_cost += item_cost
             today_profit += float(item.subtotal_usd) - item_cost
+
+    if today_refunds:
+        today_cost = max(0.0, today_cost - today_refund_cost)
+        today_profit -= (today_refund_base - today_refund_cost)
 
     today_cost_incomplete = today_cost_missing > 0 or (
         today_sales > 0 and today_cost <= 0
@@ -333,7 +349,7 @@ def get_recent_collections(
 
     orders = session.exec(
         select(Order)
-        .where(Order.paid_at_sale_usd > 0, Order.status != "REFUNDED")
+        .where(Order.paid_at_sale_usd > 0, Order.status.notin_(["REFUNDED", "OPENING", "CANCELLED"]))
         .order_by(Order.created_at.desc())
         .limit(limit)
     ).all()
@@ -512,6 +528,24 @@ def get_sales_overview(
         key = method or "Unknown"
         payment_breakdown[key] = round(payment_breakdown.get(key, 0.0) + float(amount), 2)
 
+    refund_pay_stmt = (
+        select(
+            func.coalesce(OrderRefundRecord.refund_method, Order.payment_method),
+            func.coalesce(func.sum(OrderRefundRecord.refund_amount_usd), 0.0),
+        )
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(Order.status == _COMPLETED)
+        .group_by(func.coalesce(OrderRefundRecord.refund_method, Order.payment_method))
+    )
+    if start is not None:
+        refund_pay_stmt = refund_pay_stmt.where(
+            OrderRefundRecord.created_at >= start, OrderRefundRecord.created_at < end
+        )
+    for method, amount in session.execute(refund_pay_stmt).all():
+        key = method or "Unknown"
+        if key in payment_breakdown:
+            payment_breakdown[key] = round(max(0.0, payment_breakdown[key] - float(amount)), 2)
+
     item_stmt = (
         select(
             OrderItem.oem,
@@ -528,22 +562,60 @@ def get_sales_overview(
     if start is not None:
         item_stmt = item_stmt.where(Order.created_at >= start, Order.created_at < end)
 
-    product_sales_items = [
-        {
+    refund_item_stmt = (
+        select(
+            OrderItem.oem,
+            func.coalesce(func.sum(OrderRefundLine.quantity), 0),
+            func.coalesce(func.sum(OrderRefundLine.amount_usd), 0.0),
+        )
+        .join(OrderItem, OrderItem.id == OrderRefundLine.order_item_id)
+        .join(OrderRefundRecord, OrderRefundRecord.id == OrderRefundLine.refund_id)
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(Order.status == _COMPLETED)
+        .group_by(OrderItem.oem)
+    )
+    if start is not None:
+        refund_item_stmt = refund_item_stmt.where(
+            OrderRefundRecord.created_at >= start, OrderRefundRecord.created_at < end
+        )
+    refunded_by_oem = {
+        oem: (float(rq or 0), float(ra or 0.0))
+        for oem, rq, ra in session.execute(refund_item_stmt).all()
+    }
+
+    product_sales_items = []
+    for oem, name, qty, amount in session.execute(item_stmt).all():
+        rq, ra = refunded_by_oem.get(oem, (0.0, 0.0))
+        net_qty = max(0.0, float(qty or 0) - rq)
+        net_amt = max(0.0, float(amount) - ra)
+        if net_qty <= 0 and net_amt <= 0:
+            continue
+        product_sales_items.append({
             "oem": oem,
             "name": name,
-            "total_qty": float(qty or 0),
-            "total_amount": round(float(amount), 2),
-        }
-        for oem, name, qty, amount in session.execute(item_stmt).all()
-    ]
+            "total_qty": round(net_qty, 4),
+            "total_amount": round(net_amt, 2),
+        })
     product_sales_items.sort(key=lambda item: item["total_amount"], reverse=True)
 
-    skus_sold = session.execute(
-        select(func.coalesce(func.sum(OrderItem.quantity), 0))
-        .join(Order, Order.id == OrderItem.order_id)
-        .where(Order.status == _COMPLETED)
-    ).scalar_one()
+    skus_sold_raw = float(
+        session.execute(
+            select(func.coalesce(func.sum(OrderItem.quantity), 0))
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.status == _COMPLETED)
+        ).scalar_one()
+        or 0
+    )
+    skus_refunded = float(
+        session.execute(
+            select(func.coalesce(func.sum(OrderRefundLine.quantity), 0))
+            .join(OrderRefundRecord, OrderRefundRecord.id == OrderRefundLine.refund_id)
+            .join(Order, Order.id == OrderRefundRecord.order_id)
+            .where(Order.status == _COMPLETED)
+        ).scalar_one()
+        or 0
+    )
+    skus_sold = max(0.0, skus_sold_raw - skus_refunded)
 
     raw_stmt = (
         select(OrderItem, Order)

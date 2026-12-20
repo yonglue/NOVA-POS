@@ -201,6 +201,8 @@ const BS_METHODS = [
 ];
 
 const { showToast } = useNotifications();
+// 模板里的离线提示依赖在线状态；直接用统一的移动端在线 computed。
+const isOnline = isMobileOnline;
 const submitting = ref(false);
 const errorMessage = ref("");
 const contextError = ref("");

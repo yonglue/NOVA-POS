@@ -104,11 +104,36 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("reason", "Nota", "备注", "Note", "text", 26),
         ("operator", "Operador", "操作员", "Operator", "text", 16),
     ],
+    "transactions_in": [
+        ("id", "N° Documento", "单据号", "Document No.", "int", 14),
+        ("timestamp", "Fecha", "时间", "Date", "date", 20),
+        ("part_oem", "Código", "编码", "Code", "code", 18),
+        ("part_name", "Nombre", "商品名称", "Name", "text", 28),
+        ("quantity", "Cantidad", "数量", "Quantity", "int", 10),
+        ("unit_price", "Precio Unit. (USD)", "单价 (USD)", "Unit Price (USD)", "money", 16),
+        ("total_amount", "Total (USD)", "总额 (USD)", "Total (USD)", "money", 16),
+        ("customer_or_supplier", "Cliente/Proveedor", "客户/供应商", "Customer/Supplier", "text", 26),
+        ("reason", "Nota", "备注", "Note", "text", 26),
+        ("operator", "Operador", "操作员", "Operator", "text", 16),
+    ],
+    "transactions_out": [
+        ("id", "N° Documento", "单据号", "Document No.", "int", 14),
+        ("timestamp", "Fecha", "时间", "Date", "date", 20),
+        ("part_oem", "Código", "编码", "Code", "code", 18),
+        ("part_name", "Nombre", "商品名称", "Name", "text", 28),
+        ("quantity", "Cantidad", "数量", "Quantity", "int", 10),
+        ("unit_price", "Precio Unit. (USD)", "单价 (USD)", "Unit Price (USD)", "money", 16),
+        ("total_amount", "Total (USD)", "总额 (USD)", "Total (USD)", "money", 16),
+        ("customer_or_supplier", "Cliente/Proveedor", "客户/供应商", "Customer/Supplier", "text", 26),
+        ("reason", "Nota", "备注", "Note", "text", 26),
+        ("operator", "Operador", "操作员", "Operator", "text", 16),
+    ],
     "audit_logs": [
         ("id", "ID", "ID", "ID", "int", 8),
         ("username", "Usuario", "用户", "User", "text", 18),
         ("role", "Rol", "角色", "Role", "text", 14),
         ("action", "Acción", "动作", "Action", "text", 26),
+        ("ip_address", "IP", "IP", "IP", "text", 16),
         ("details", "Detalle", "详情", "Details", "text", 60),
         ("created_at", "Fecha", "时间", "Date", "date", 20),
     ],
@@ -132,6 +157,8 @@ TITLE = {
     },
     "clients": {"es": "Directorio de Clientes", "zh": "客户名录", "en": "Client Directory"},
     "transactions": {"es": "Movimientos de Inventario", "zh": "库存流水", "en": "Inventory Movements"},
+    "transactions_in": {"es": "Entradas de Inventario", "zh": "入库流水", "en": "Inventory Receipts"},
+    "transactions_out": {"es": "Salidas de Inventario", "zh": "出库流水", "en": "Inventory Issues"},
     "audit_logs": {"es": "Registro de Auditoría", "zh": "审计日志", "en": "Audit Log"},
     "quotations": {"es": "Cotizaciones", "zh": "报价单", "en": "Quotations"},
 }
@@ -141,6 +168,8 @@ FILE_BASE = {
     "low_stock_cost": "TOS_LowStockCost",
     "clients": "TOS_Clients",
     "transactions": "TOS_Transactions",
+    "transactions_in": "TOS_InventoryIn",
+    "transactions_out": "TOS_InventoryOut",
     "audit_logs": "TOS_AuditLogs",
     "quotations": "TOS_Quotations",
 }
@@ -239,12 +268,22 @@ def _xlsx_bytes(entity: str, lang: str, headers: Sequence[str], rows: Sequence[S
     for row in rows:
         ws.append(list(row))
 
-    # 单元格格式：识别码强制文本、金额两位小数、整数无小数
+    # 单元格格式与对齐：识别码强制文本、金额两位小数右对齐、整数/日期/状态居中、文本左对齐
     money_fmt = '#,##0.00'
+    left_align = Alignment(horizontal="left", vertical="center")
+    right_align = Alignment(horizontal="right", vertical="center")
+    center_align = Alignment(horizontal="center", vertical="center")
     for col_idx, kind in enumerate(kinds, 1):
         letter = get_column_letter(col_idx)
+        if kind in ("money", "pct", "number"):
+            align = right_align
+        elif kind in ("code", "int", "date", "bool", "tx_type", "client_type"):
+            align = center_align
+        else:
+            align = left_align
         for row_idx in range(2, ws.max_row + 1):
             cell = ws[f"{letter}{row_idx}"]
+            cell.alignment = align
             if kind == "code":
                 cell.number_format = "@"
             elif kind == "money":
@@ -333,6 +372,9 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
     style_cell_right = ParagraphStyle(
         "ExportCellR", parent=style_cell, alignment=2,
     )
+    style_cell_center = ParagraphStyle(
+        "ExportCellC", parent=style_cell, alignment=1,
+    )
     style_title = ParagraphStyle(
         "ExportTitle", fontName=f"{FONT_FAMILY}-Bold", fontSize=14,
         leading=18, textColor=INK,
@@ -352,7 +394,12 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
         for kind, value in zip(kinds, row):
             text = _pdf_cell(kind, value)
             safe = xml_escape(text) if text else "-"
-            style = style_cell_right if kind in ("money", "int", "pct") else style_cell
+            if kind in ("money", "pct", "number"):
+                style = style_cell_right
+            elif kind in ("code", "int", "date", "bool", "tx_type", "client_type"):
+                style = style_cell_center
+            else:
+                style = style_cell
             cells.append(Paragraph(safe, style))
         data.append(cells)
 
@@ -468,6 +515,16 @@ def summary_labels(entity: str, lang: str) -> dict[str, str]:
             "es": {"rows": "Movimientos"},
             "zh": {"rows": "流水条数"},
             "en": {"rows": "Movements"},
+        },
+        "transactions_in": {
+            "es": {"rows": "Entradas"},
+            "zh": {"rows": "入库条数"},
+            "en": {"rows": "Receipts"},
+        },
+        "transactions_out": {
+            "es": {"rows": "Salidas"},
+            "zh": {"rows": "出库条数"},
+            "en": {"rows": "Issues"},
         },
         "audit_logs": {
             "es": {"rows": "Registros"},

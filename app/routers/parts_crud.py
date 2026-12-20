@@ -117,8 +117,20 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 单张上限 8MB（前端已压缩，这里
 MAX_IMAGES_PER_PART = 5
 
 
+def _is_safe_upload_path(raw: object) -> bool:
+    """仅允许 /uploads/<单层文件名>，拒绝路径穿越与控制字符。"""
+    if not isinstance(raw, str):
+        return False
+    if not raw.startswith("/uploads/"):
+        return False
+    name = raw[len("/uploads/"):]
+    if not name or "/" in name or "\\" in name or ".." in name:
+        return False
+    return all(ch.isprintable() for ch in name)
+
+
 def _parse_keep_paths(raw: Optional[str]) -> List[str]:
-    """解析编辑商品时保留的旧图路径；只接受 /uploads/ 下的文件。"""
+    """解析编辑商品时保留的旧图路径；只接受 /uploads/ 下的单层文件。"""
     if not raw:
         return []
     try:
@@ -127,7 +139,7 @@ def _parse_keep_paths(raw: Optional[str]) -> List[str]:
         raise HTTPException(status_code=400, detail="keep_paths inválido")
     if not isinstance(parsed, list):
         raise HTTPException(status_code=400, detail="keep_paths inválido")
-    return [str(p) for p in parsed if str(p).startswith("/uploads/")]
+    return [str(p) for p in parsed if _is_safe_upload_path(str(p))]
 
 
 def _parse_stored_images(raw: Optional[str]) -> List[str]:
@@ -137,10 +149,10 @@ def _parse_stored_images(raw: Optional[str]) -> List[str]:
     try:
         parsed = json.loads(raw)
         if isinstance(parsed, list):
-            return [str(p) for p in parsed if str(p).startswith("/uploads/")]
+            return [str(p) for p in parsed if _is_safe_upload_path(str(p))]
     except (TypeError, json.JSONDecodeError):
         pass
-    return [raw] if str(raw).startswith("/uploads/") else []
+    return [raw] if _is_safe_upload_path(raw) else []
 
 
 
@@ -247,7 +259,17 @@ def _create_part_impl(
     # POS 结账也有 0 价拦截，但只在开单时才发现会把脏数据留在商品库。
     if d_price <= 0:
         raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=oem))
-    d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if can_read_cost(actor):
+        d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if d_cost_price < 0:
+            raise HTTPException(status_code=400, detail="cost_price no puede ser negativo")
+    else:
+        d_cost_price = Decimal("0.00")
+    d_taller_price = _to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_mayorista_price = _to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_mayor3_price = _to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if d_taller_price < 0 or d_mayorista_price < 0 or d_mayor3_price < 0:
+        raise HTTPException(status_code=400, detail="Los precios no pueden ser negativos")
     d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
     new_part = Product(
@@ -266,9 +288,9 @@ def _create_part_impl(
         # 🌟 补全必填字段的默认值
         min_stock=min_stock,
         max_stock=max_stock,
-        taller_price=float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
-        mayorista_price=float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
-        mayor3_price=float(_to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+        taller_price=float(d_taller_price),
+        mayorista_price=float(d_mayorista_price),
+        mayor3_price=float(d_mayor3_price),
         base_unit=base_unit,
         packaging_unit=payload.packaging_unit.strip() or "Unidad",
         packaging_qty=payload.packaging_qty,
@@ -295,12 +317,13 @@ def _create_part_impl(
                     reason="Carga inicial",
                 )
             )
+        cost_detail = f"${d_cost_price}" if can_read_cost(actor) else "oculto"
         log_action(
             session=session,
             username=actor.username,
             role=actor.role,
             action="CREATE_PART",
-            details=f"Producto agregado: {name} (Código: {oem}, Código interno: {new_part.internal_code}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
+            details=f"Producto agregado: {name} (Código: {oem}, Código interno: {new_part.internal_code}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: {cost_detail})",
         )
         _log_low_margin(
             session,
@@ -390,25 +413,35 @@ def _bulk_num(raw):
 def download_bulk_parts_template(
     actor: Actor = Depends(RequirePermission("parts:manage")),
 ):
-    """下载“批量创建商品”专用 Excel 模板。"""
+    """下载“批量创建商品”专用 Excel 模板（与新建商品字段对齐，通用零售示例）。"""
     from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill
+    from openpyxl.styles import Alignment, Font, PatternFill
     from fastapi.responses import StreamingResponse
 
     wb = Workbook()
     ws = wb.active
     ws.title = "Productos"
     headers = [
-        "Código", "Descripción", "Marca", "Categoría", "Unidad",
-        "Empaque", "Uds. por empaque", "IVA (%)", "Costo", "Margen (%)", "Precio regular",
+        "Código", "Nombre", "Marca", "Categoría", "Unidad",
+        "Empaque", "Uds. por empaque", "IVA (%)", "Costo (USD)", "Margen (%)",
+        "Precio Venta (USD)", "Precio Mayor 1 (USD)", "Precio Mayor 2 (USD)",
+        "Precio Mayor 3 (USD)", "Ubicación", "Referencia cruzada", "Punto de reposición",
     ]
     ws.append(headers)
+    center = Alignment(horizontal="center", vertical="center")
     for cell in ws[1]:
         cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = PatternFill("solid", fgColor="1E3A5F")
-    widths = [18, 34, 14, 18, 14, 14, 16, 10, 12, 13, 15]
+        cell.fill = PatternFill("solid", fgColor="1E293B")
+        cell.alignment = center
+    widths = [18, 30, 14, 16, 12, 12, 16, 10, 13, 12, 16, 18, 18, 18, 14, 20, 18]
     for idx, width in enumerate(widths, start=1):
         ws.column_dimensions[ws.cell(row=1, column=idx).column_letter].width = width
+    ws.append([
+        "SKU-001", "Producto de ejemplo", "GENERAL", "General", "Unidad",
+        "Caja", 12, 16, 10.00, 35,
+        15.50, 14.00, 13.00, 12.50, "A-1-2", "ALT-001", 5,
+    ])
+    ws.freeze_panes = "A2"
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -425,7 +458,7 @@ async def parse_bulk_parts_file(
     actor: Actor = Depends(RequirePermission("parts:manage")),
 ):
     """解析批量建档 Excel/CSV，只返回归一化行，不写数据库。"""
-    contents = await file.read()
+    contents = await file.read(5 * 1024 * 1024 + 1)
     if len(contents) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="El archivo supera 5 MB")
     rows = parse_parts_file(contents, file.filename or "")
@@ -563,6 +596,8 @@ def create_parts_bulk(
             mayor = _bulk_decimal(item.mayorista_price, "Precio Mayor 1").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             taller = _bulk_decimal(item.taller_price, "Precio Mayor 2").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             mayor3 = _bulk_decimal(item.mayor3_price, "Precio Mayor 3").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if mayor < 0 or taller < 0 or mayor3 < 0:
+                raise ValueError("Los precios no pueden ser negativos")
             min_stock = _bulk_decimal(item.min_stock, "Stock mínimo")
             max_stock = _bulk_decimal(item.max_stock, "Stock máximo")
             if min_stock < 0 or max_stock < 0:
@@ -759,18 +794,28 @@ def _update_part_impl(
     # 语义修正：不传 cost_price = 保持原值（之前会覆盖成 0）
     # 字段级权限：没有 data:cost_view 时忽略入参，绝不能写 0。
     if cost_price not in (None, "") and can_read_cost(actor):
-        part.cost_price = float(
-            _to_decimal(cost_price, "cost_price").quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
+        d_cost_update = _to_decimal(cost_price, "cost_price").quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
         )
+        if d_cost_update < 0:
+            raise HTTPException(status_code=400, detail="cost_price no puede ser negativo")
+        part.cost_price = float(d_cost_update)
     # 多级价：Optional 语义 —— 未传/空字符串 = 保持原值；显式传值才更新
     if taller_price not in (None, ""):
-        part.taller_price = float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        d_taller_update = _to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if d_taller_update < 0:
+            raise HTTPException(status_code=400, detail="Los precios no pueden ser negativos")
+        part.taller_price = float(d_taller_update)
     if mayorista_price not in (None, ""):
-        part.mayorista_price = float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        d_mayorista_update = _to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if d_mayorista_update < 0:
+            raise HTTPException(status_code=400, detail="Los precios no pueden ser negativos")
+        part.mayorista_price = float(d_mayorista_update)
     if mayor3_price not in (None, ""):
-        part.mayor3_price = float(_to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        d_mayor3_update = _to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if d_mayor3_update < 0:
+            raise HTTPException(status_code=400, detail="Los precios no pueden ser negativos")
+        part.mayor3_price = float(d_mayor3_update)
     part.tax_rate = float(d_tax_rate)
     if payload.base_unit is not None:
         part.base_unit = effective_base_unit
@@ -972,7 +1017,7 @@ def upload_part_images(
         try:
             parsed = json.loads(keep_paths)
             if isinstance(parsed, list):
-                kept = [str(p) for p in parsed if str(p).startswith("/uploads/")]
+                kept = [str(p) for p in parsed if _is_safe_upload_path(str(p))]
         except json.JSONDecodeError:
             raise HTTPException(status_code=400, detail="keep_paths inválido")
 
@@ -995,7 +1040,9 @@ def delete_part(
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
 ):
-    part = session.get(Product, part_id)
+    part = session.exec(
+        select(Product).where(Product.id == part_id).with_for_update()
+    ).first()
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
 

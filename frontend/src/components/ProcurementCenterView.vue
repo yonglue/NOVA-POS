@@ -3,7 +3,7 @@
   <div ref="rootRef" class="w-full min-w-0 space-y-5">
 
     <!-- 一级导航：统一使用 AppSegmented，与 Inventarios / Clientes 的二级 tab 对齐 -->
-    <div class="flex items-center justify-between gap-3 flex-wrap">
+    <div class="sticky top-0 z-30 -mx-4 -mt-4 mb-6 flex flex-wrap items-center gap-3 border-b border-line bg-surface-raised px-4 py-2 md:-mx-5 md:-mt-5 md:px-5 xl:-mx-6 xl:-mt-6 xl:px-6">
       <AppSegmented :model-value="activeTab" :items="procurementTabs" size="md" @update:model-value="onTabChange" />
     </div>
 
@@ -1445,8 +1445,8 @@ const supplierPickerRef = ref(null);
 const supplierPickerBtnRef = ref(null);
 
 const procurementTabs = computed(() => [
-  { value: "orders", label: tExt.value.tabOrders, testId: "tab-orders" },
   { value: "suppliers", label: tExt.value.tabSuppliers, testId: "tab-suppliers" },
+  { value: "orders", label: tExt.value.tabOrders, testId: "tab-orders" },
   { value: "suggestions", label: tExt.value.tabSuggestions, testId: "tab-suggestions" },
 ]);
 
@@ -1469,6 +1469,8 @@ const newSupplierForm = ref({
   phone: "",
   rif_or_cedula: "",
   address: "",
+  payment_terms: 30,
+  credit_limit: 5000,
 });
 
 const isConfirmVisible = ref(false);
@@ -2158,6 +2160,8 @@ const openSupplierModal = () => {
     phone: "",
     rif_or_cedula: "",
     address: "",
+    payment_terms: 30,
+    credit_limit: 5000,
   };
   isSupplierModalVisible.value = true;
 };

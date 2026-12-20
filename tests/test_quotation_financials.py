@@ -117,10 +117,25 @@ def test_quotation_create_update_delete_are_audited(
         )
     ).first()
     quotation_id = quote.id
+    from app.models import Order
+
+    order = Order(
+        order_no="AUDIT-ORD-1",
+        client_name="Cliente General",
+        operator="test_bot",
+        sale_mode="mayor",
+        total_usd=10.0,
+        total_bs=365.0,
+        bcv_rate=36.5,
+        payment_method="Cash_USD",
+    )
+    session.add(order)
+    session.commit()
+    session.refresh(order)
 
     update_response = client.post(
         f"/api/quotations/{quotation_id}/mark-converted",
-        json={"order_id": 123},
+        json={"order_id": order.id},
     )
     assert update_response.status_code == 200, update_response.text
 

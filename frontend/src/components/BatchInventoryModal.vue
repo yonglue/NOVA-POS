@@ -18,7 +18,7 @@
               <tr class="font-semibold text-secondary">
                 <th class="px-4 w-12 text-center">#</th>
                 <th class="px-4 w-56">{{ $tv('Código') }}</th>
-                <th class="px-4 min-w-[220px]">{{ $tv('Descripción') }}</th>
+                <th class="px-4 min-w-[220px]">{{ $tv('Producto') }}</th>
                 <th class="px-4 text-center w-24">{{ $tv('Stock') }}</th>
                 <th class="px-4 w-28 text-center">{{ $tv('Cant.') }}</th>
                 <th class="px-4 w-32">{{ $tv('Unidad') }}</th>
@@ -65,10 +65,9 @@
                   </div>
                 </td>
 
-                <!-- 2. Descripción -->
-                <td class="px-4">
-                  <span v-if="row.part" class="block truncate text-[13px] font-semibold text-primary" :title="row.part.name">{{ row.part.name || '—' }}</span>
-                  <span v-else class="text-muted">—</span>
+                <!-- 2. Producto -->
+                <td class="px-2">
+                  <div class="erp-cell-input flex items-center truncate font-semibold" :class="row.part ? 'text-primary' : 'text-muted'" :title="row.part?.name || ''">{{ row.part?.name || '—' }}</div>
                 </td>
 
                 <!-- 3. 库存只读 -->

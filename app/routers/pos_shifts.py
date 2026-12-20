@@ -58,6 +58,7 @@ from app.services.doc_pdf import (
 from app.services.pos_shift_view import can_read_shift as _can_read_shift
 from app.services.pos_shift_view import shift_payload as _shift_payload
 from app.services.pos_shift_view import shift_totals as _shift_totals
+from app.services.ratelimit import SlidingWindowLimiter
 from app.services.receivables import business_today
 from app.services.shift_summary import compute_period_summary
 from app.terminal import current_terminal_id, current_terminal_label
@@ -66,6 +67,10 @@ from app.terminal import current_terminal_id, current_terminal_label
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["POS 收银"])
+
+shift_auth_limiter = SlidingWindowLimiter(
+    max_attempts=5, window_seconds=60, lockout_seconds=300
+)
 
 @router.get("/api/pos/cash-close/summary.pdf")
 def get_cash_close_summary_pdf(
@@ -459,7 +464,19 @@ def rebuild_terminal_day_settlement(
     terminal = str(payload.get("terminal_id") or "").strip() or current_terminal_id()
     if not day:
         raise HTTPException(status_code=400, detail="Falta la fecha de negocio")
+    try:
+        day = datetime.strptime(day, "%Y-%m-%d").strftime("%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
     row = daily_settlement.rebuild_terminal_day(session, day, terminal)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "REBUILD_TERMINAL_DAY",
+        f"Reconstrucción de cierre diario terminal {terminal or '-'} fecha {day}: "
+        + (f"{row.shift_count} turnos" if row is not None else "sin turnos"),
+    )
     session.commit()
     if row is None:
         return {"status": "no_shifts", "business_date": day, "terminal_id": terminal}
@@ -561,12 +578,24 @@ def _verify_close_authorization(
     if has_permission(actor, "shift:manage"):
         return actor.username
     return _authorize_shift_close(
-        session, (auth_mode or "").strip().lower(), authorization or ""
+        session,
+        (auth_mode or "").strip().lower(),
+        authorization or "",
+        rate_key=actor.username,
     )
 
 
-def _authorize_shift_close(session: Session, mode: str, secret: str) -> str:
+def _authorize_shift_close(
+    session: Session, mode: str, secret: str, *, rate_key: str = "global"
+) -> str:
     """用管理员密码或员工条码换取一次 shift:manage 授权，返回授权人。"""
+    wait = shift_auth_limiter.retry_after(rate_key)
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Demasiados intentos fallidos. Espere {wait} segundos.",
+            headers={"Retry-After": str(wait)},
+        )
     value = (secret or "").strip()
     if not value:
         raise HTTPException(status_code=403, detail="Cierre requiere contraseña o código de empleado")
@@ -579,16 +608,21 @@ def _authorize_shift_close(session: Session, mode: str, secret: str) -> str:
         if staff:
             approver = Actor(username=staff.username, role=staff.role, permissions=staff.permissions)
             if has_permission(approver, "shift:manage"):
+                shift_auth_limiter.reset(rate_key)
                 return employee.full_name or f"{employee.employee_code} ({staff.username})"
+        shift_auth_limiter.record_failure(rate_key)
         raise HTTPException(status_code=403, detail="Código de empleado inválido o sin permiso de cierre")
 
     for admin in session.exec(select(AdminUser)).all():
         if verify_password(value, admin.password_hash):
+            shift_auth_limiter.reset(rate_key)
             return admin.username
     for staff in session.exec(select(StaffUser)).all():
         approver = Actor(username=staff.username, role=staff.role, permissions=staff.permissions)
         if has_permission(approver, "shift:manage") and verify_password(value, staff.password_hash):
+            shift_auth_limiter.reset(rate_key)
             return staff.username
+    shift_auth_limiter.record_failure(rate_key)
     raise HTTPException(status_code=403, detail="Contraseña inválida o sin permiso de cierre")
 
 
@@ -606,7 +640,10 @@ def close_daily_cash(
     approver = None
     if not has_permission(actor, "shift:manage"):
         approver = _authorize_shift_close(
-            session, (payload.auth_mode or "").strip().lower(), payload.authorization
+            session,
+            (payload.auth_mode or "").strip().lower(),
+            payload.authorization,
+            rate_key=actor.username,
         )
     if payload.shift_id is not None:
         if not has_permission(actor, "shift:manage"):

@@ -1,8 +1,12 @@
 <template>
   <div class="min-h-full bg-surface-raised">
+    <!-- 顶部固定区：仅 69px 标题栏吸顶；应收汇总、筛选和搜索随内容滚动 -->
     <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="labels.title" :icon="Users" />
+      <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
+    </header>
 
+    <div class="flex flex-col gap-3 px-4 pt-4">
       <MobileSummaryBanner tone="danger">
         <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.totalReceivable }}</p>
         <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(totalDebt)">{{ formatMoney(totalDebt) }}</p>
@@ -27,8 +31,7 @@
         @input="handleSearchInput"
         @clear="clearSearch"
       />
-      <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
-    </header>
+    </div>
 
     <div v-if="isLoading && clients.length === 0" class="mt-4 space-y-3 px-4">
       <div v-for="i in 4" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-3 shadow-sm">
@@ -83,7 +86,7 @@
                 </span>
                 <span v-if="client.last_payment_date" class="truncate text-[10px] text-muted">
                   {{ labels.lastPayment }}:
-                  <span class="font-mono font-bold text-secondary">{{ client.last_payment_date }}</span>
+                  <span class="font-mono font-bold text-secondary">{{ formatDateOnly(client.last_payment_date) }}</span>
                 </span>
               </div>
             </div>

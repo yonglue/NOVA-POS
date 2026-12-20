@@ -24,7 +24,9 @@ EXPLICIT_COMMIT_SERVICE_FUNCTIONS = {
     "app/services/aging.py": {"backfill_allocations"},
     "app/services/audit.py": {"log_action"},
     "app/services/config_service.py": {"get_system_settings"},
-    "app/services/fx.py": {"_persist_daily_row"},
+    # _repair_legacy_weekend_lock 使用独立 Session 纠正旧版周末误锁行，
+    # 必须自行 commit 才不依赖调用方的读事务。
+    "app/services/fx.py": {"_persist_daily_row", "_repair_legacy_weekend_lock"},
     "app/services/idempotency.py": {"commit_idempotent"},
     "app/services/payroll_seed.py": {
         "seed_reference_parameters",

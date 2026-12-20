@@ -3,9 +3,10 @@
 import csv
 import io
 import re
+from datetime import date
 
 from typing import Optional
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from app.i18n import t
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.exc import IntegrityError
@@ -21,7 +22,7 @@ from app.models import AuditLog, Product, Client, InventoryTransaction, Quotatio
 from app.services.export_builder import build_export, summary_labels, normalize_lang
 from app.services.client_tax import effective_tax_agent_type
 from app.services.financial_export import build_financial_export
-from app.services.audit import log_action
+from app.services.audit import apply_audit_log_filters, log_action, request_client_ip
 from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.parts_import import (
     PART_CODE_HEADERS,
@@ -30,6 +31,7 @@ from app.services.parts_import import (
     parse_parts_file,
 )
 from app.services.internal_codes import allocate_internal_code
+from app.services.quantity import qty
 from app.services.inventory_kind import KIND_GROUPS
 from app.services.inventory_time import (
     parse_ve_date,
@@ -49,6 +51,18 @@ def _company_name(session: Session) -> str:
 
 
 
+_MAX_IMPORT_PARTS_BYTES = 10 * 1024 * 1024
+
+
+def _sanitize_csv_cell(cell):
+    if isinstance(cell, str) and (
+        cell.lstrip().startswith(("=", "+", "-", "@"))
+        or cell.startswith(("\t", "\r"))
+    ):
+        return "'" + cell
+    return cell
+
+
 def _csv_response(rows, header, filename: str) -> StreamingResponse:
     """把二维行数据渲染成带 UTF-8 BOM 的 CSV 下载响应。"""
     output = io.StringIO()
@@ -60,16 +74,8 @@ def _csv_response(rows, header, filename: str) -> StreamingResponse:
     if not rows:
         raise HTTPException(status_code=400, detail=t("EXPORT_NO_DATA"))
 
-    # 防御 CSV 注入攻击（防止 =, +, -, @ 开头导致 Excel 执行公式）
-    safe_rows = []
-    for row in rows:
-        safe_row = []
-        for cell in row:
-            if isinstance(cell, str) and cell.startswith(("=", "+", "-", "@")):
-                safe_row.append("'" + cell)
-            else:
-                safe_row.append(cell)
-        safe_rows.append(safe_row)
+    # 防御 CSV 注入攻击（拦截前导空白 / 制表符 / 回车绕过 =, +, -, @）
+    safe_rows = [[_sanitize_csv_cell(cell) for cell in row] for row in rows]
         
     for row in safe_rows:
         writer.writerow(row)
@@ -205,14 +211,21 @@ def export_transactions_excel(
         details=f"Exportó {len(rows)} movimientos ({fmt.upper()}, lang={lang_n})",
     )
     session.commit()
-    labels = summary_labels("transactions", lang_n)
+    if tx_type == "IN" or kind == "in":
+        entity = "transactions_in"
+    elif tx_type == "OUT" or kind == "out":
+        entity = "transactions_out"
+    else:
+        entity = "transactions"
+    labels = summary_labels(entity, lang_n)
     summary = [(labels["rows"], "0", len(rows))]
-    return build_export("transactions", lang_n, fmt, rows, summary, company_name=_company_name(session))
+    return build_export(entity, lang_n, fmt, rows, summary, company_name=_company_name(session))
 
 @router.get("/api/export/quotations", dependencies=[Depends(RequirePermission("quotations:export"))])
 def export_quotations_excel(
     lang: str = Query("es"),
     format: str = Query("csv"),
+    actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     quotes = session.exec(select(QuotationRecord)).all()
@@ -228,6 +241,12 @@ def export_quotations_excel(
     fmt = str(format).lower()
     if fmt not in {"xlsx", "csv", "pdf"}:
         fmt = "csv"
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="EXPORT_QUOTATIONS",
+        details=f"Exportó {len(rows)} cotizaciones ({fmt.upper()}, lang={lang_n})",
+    )
+    session.commit()
     labels = summary_labels("quotations", lang_n)
     summary = [
         (labels["rows"], "0", len(rows)),
@@ -237,29 +256,58 @@ def export_quotations_excel(
 
 @router.get("/api/export/audit-logs", dependencies=[Depends(require_super_admin)])
 def export_audit_logs(
+    request: Request,
     lang: str = Query("es"),
     format: str = Query("csv"),
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
+    role: Optional[str] = Query(None),
+    action: Optional[str] = Query(None),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
+    """导出全部匹配筛选条件的审计日志（不受列表分页 500 条限制）。"""
     lang_n = normalize_lang(lang)
     fmt = str(format).lower()
     if fmt not in {"xlsx", "csv", "pdf"}:
         fmt = "csv"
-    log_action(
-        session=session, username=actor.username, role=actor.role,
-        action="EXPORT_AUDIT_LOGS",
-        details=f"Exportó el registro de auditoría ({fmt.upper()}, lang={lang_n})",
+    query = apply_audit_log_filters(
+        select(AuditLog),
+        start_date=start_date,
+        end_date=end_date,
+        q=q,
+        role=role,
+        action=action,
     )
-    session.commit()
-    logs = session.exec(select(AuditLog).order_by(AuditLog.id.desc())).all()
+    logs = session.exec(query.order_by(AuditLog.id.desc())).all()
     rows = [
         {
             "id": l.id, "username": l.username, "role": l.role,
-            "action": l.action, "details": l.details, "created_at": l.created_at,
+            "action": l.action, "ip_address": l.ip_address or "",
+            "details": l.details, "created_at": l.created_at,
         }
         for l in logs
     ]
+    filter_desc = []
+    if start_date:
+        filter_desc.append(f"start={start_date}")
+    if end_date:
+        filter_desc.append(f"end={end_date}")
+    if q:
+        filter_desc.append(f"q={q}")
+    if role:
+        filter_desc.append(f"role={role}")
+    if action:
+        filter_desc.append(f"action={action}")
+    suffix = f", filtros: {', '.join(filter_desc)}" if filter_desc else ""
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="EXPORT_AUDIT_LOGS",
+        details=f"Exportó el registro de auditoría ({fmt.upper()}, lang={lang_n}, {len(rows)} filas){suffix}",
+        ip_address=request_client_ip(request),
+    )
+    session.commit()
     labels = summary_labels("audit_logs", lang_n)
     summary = [(labels["rows"], "0", len(rows))]
     return build_export("audit_logs", lang_n, fmt, rows, summary, company_name=_company_name(session))
@@ -456,7 +504,9 @@ async def import_parts_csv(
     update_stock=true：按“目标库存 - 当前库存”的差额写 IN/OUT 流水，再改库存。
     新建商品允许带初始库存，并写一条 IN / Carga inicial (importación)。
     """
-    contents = await file.read()
+    contents = await file.read(_MAX_IMPORT_PARTS_BYTES + 1)
+    if len(contents) > _MAX_IMPORT_PARTS_BYTES:
+        raise HTTPException(status_code=413, detail="El archivo supera el límite de 10 MB")
     rows = parse_parts_file(contents, file.filename or "")
 
     if not rows:
@@ -467,6 +517,9 @@ async def import_parts_csv(
 
     def safe_int(val):
         return int(float(str(val).replace(",", ".").replace(" ", "")))
+
+    def safe_qty(val):
+        return qty(str(val).replace(",", ".").replace(" ", ""))
 
     def _ci(row, key):
         target = _norm_key(key)
@@ -543,7 +596,7 @@ async def import_parts_csv(
         row_errors: list[str] = []
         stock_raw = _pick(row, "Stock", "库存", "stock", default=None)
         stock_provided = stock_raw is not None
-        stock_val, err = _number(row, ("Stock", "库存", "stock"), 0, safe_int, "Stock", minimum=0)
+        stock_val, err = _number(row, ("Stock", "库存", "stock"), qty(0), safe_qty, "Stock", minimum=qty(0))
         if err:
             row_errors.append(err)
 
@@ -663,8 +716,8 @@ async def import_parts_csv(
                     if existing.is_active and not active_val:
                         deactivate_count += 1
                     existing.is_active = active_val
-            current_stock = existing.stock or 0
-            target_stock = stock_val if (update_stock and stock_provided) else current_stock
+            current_stock = qty(existing.stock or 0)
+            target_stock = qty(stock_val) if (update_stock and stock_provided) else current_stock
             delta = target_stock - current_stock
             if update_stock and stock_provided and delta > 0 and not existing.is_active:
                 add_error(
@@ -845,10 +898,10 @@ def export_parts_template():
     for i, width in enumerate(column_widths, 1):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = width
 
-    # 示例数据
+    # 示例数据（通用零售示例，不绑定特定行业）
     ws.append([
-        "17801-74060", "Filtro de aire", "Toyota", "Filtros", 10,
-        15.50, 10.00, "A-1-2", "WIX: 51348",
+        "SKU-001", "Producto de ejemplo", "GENERAL", "General", 10,
+        15.50, 10.00, "A-1-2", "ALT-001",
         16, "Unidad", "Caja", 12, 5, 50,
         14.00, 13.00, 12.50, "Sí",
     ])
@@ -861,4 +914,53 @@ def export_parts_template():
         file_stream,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": "attachment; filename=Parts_Import_Template.xlsx"}
+    )
+
+@router.get("/api/export/integrity-check")
+def export_integrity_check(
+    request: Request,
+    category: str = Query("all"),
+    lang: str = Query("es"),
+    actor: Actor = Depends(RequirePermission("financial:view")),
+    session: Session = Depends(get_session),
+):
+    """导出账实核对全部异常：category=all 合并导出（带分类列）或按分类导出。"""
+    from app.services.integrity_check import (
+        INTEGRITY_EXPORT_CATEGORIES,
+        build_integrity_csv_data,
+    )
+
+    cat = (category or "all").strip()
+    if cat not in INTEGRITY_EXPORT_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Categoría de verificación no válida")
+    lang_n = normalize_lang(lang)
+    headers, rows = build_integrity_csv_data(session, category=cat, lang=lang_n)
+
+    output = io.StringIO()
+    output.write("\ufeff")
+    writer = csv.writer(output)
+    writer.writerow(headers)
+    for row in rows:
+        writer.writerow([_sanitize_csv_cell(cell) for cell in row])
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="EXPORT_INTEGRITY_CHECK",
+        details=(
+            f"Exportó verificación de integridad (CSV, categoría={cat}, "
+            f"lang={lang_n}, {len(rows)} filas)"
+        ),
+        ip_address=request_client_ip(request),
+    )
+    session.commit()
+    filename = (
+        f"TOS_IntegrityCheck_{'ALL' if cat == 'all' else cat}_"
+        f"{date.today().isoformat()}_{lang_n.upper()}.csv"
+    )
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )

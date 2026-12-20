@@ -26,7 +26,7 @@ from app.fiscal.constants import (
     DOCUMENT_KIND_FISCAL,
 )
 from app.i18n import t
-from app.models import CashRegisterSession, Client, Order, OrderItem, _VENEZUELA_TZ
+from app.models import CashRegisterSession, Client, HeldOrder, Order, OrderItem, _VENEZUELA_TZ
 from app.schemas import POSOrderCreatePayload
 from app.services.audit import log_action
 from app.services.idempotency import payload_fingerprint
@@ -101,6 +101,8 @@ def _order_success_response(
         "delivery_address": order.delivery_address,
         "client_ref": order.client_ref,
         "client_rif": order.client_rif,
+        "operator": order.operator,
+        "salesperson": order.salesperson or order.operator,
         "shift_id": order.shift_id,
         "shift_opened_automatically": bool(shift.opened_automatically) if shift else False,
         "shift_opening_float_pending": bool(shift.opening_float_pending) if shift else False,
@@ -157,6 +159,25 @@ def create_pos_order(
     # 税控口径 v5：Detal / Mayor 只是内部销售，不再因 fiscal_mode_enabled 被拦截；
     # 税控票只在 Facturación（document_kind=FISCAL_INVOICE）出。
     try:
+        # 0. 若从挂单结账：先锁定并确认挂单存在，避免并发双出单，并锁定录单人业绩归属
+        consumed_held = None
+        salesperson = actor.username
+        if payload.held_order_id is not None:
+            consumed_held = session.exec(
+                select(HeldOrder)
+                .where(HeldOrder.id == payload.held_order_id)
+                .with_for_update()
+            ).first()
+            if consumed_held is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "HELD_ORDER_ALREADY_USED",
+                        "message": "El pedido en espera ya fue tomado o eliminado.",
+                    },
+                )
+            salesperson = (consumed_held.created_by or "").strip() or actor.username
+
         # 1. 查客户
         client, client_name = pos_checkout.resolve_client(session, payload)
         # 税控正单必须落到建档客户：散客（Consumidor final）不再允许开税务单。
@@ -339,6 +360,7 @@ def create_pos_order(
             request_id=request_id,
             request_fingerprint=request_fingerprint,
             operator=actor.username,
+            salesperson=salesperson,
             gross_amount_usd=float(total_gross),
             discount_amount_usd=float(total_discount),
             client_discount_percent=float(discount_percent),
@@ -385,6 +407,8 @@ def create_pos_order(
             business_date=business_today().strftime("%Y-%m-%d"),
         )
         session.add(new_order)
+        if consumed_held is not None:
+            session.delete(consumed_held)
         session.flush() # 获取 new_order.id
 
         # 8. 批量生成订单明细

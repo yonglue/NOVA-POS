@@ -5,6 +5,7 @@
 """
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Dict, Tuple, Optional
+from sqlalchemy import case
 from sqlmodel import Session, select, update, func, cast, Numeric, Float
 
 from app.models import Product, Supplier, PurchaseOrder, InventoryTransaction, AdminUser
@@ -52,7 +53,14 @@ def detect_price_anomalies(session: Session, receive_rows: List[Dict]) -> List[D
         baseline = Decimal(str(part.cost_price or 0.0))
         if baseline <= 0:
             continue
-        unit_price = Decimal(str(item["unit_price"]))
+        # Product.cost_price 是含税成本（IVA/IGTF 不可抵扣时已摊入），
+        # 异常检测必须用同一口径比较；优先取本次收货分摊后的含税单位成本。
+        comparable_price = row.get("unit_cost")
+        if comparable_price is None:
+            comparable_price = row.get("item", {}).get(
+                "cost_unit_price", item["unit_price"]
+            )
+        unit_price = Decimal(str(comparable_price))
         deviation_pct = ((unit_price - baseline) / baseline) * Decimal("100")
         sale_price = Decimal(str(part.price or 0.0))
         tier_prices = [
@@ -171,13 +179,19 @@ def process_part_receive(
                 detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=part.oem)},
             )
         # 🌟 加权平均成本（原子更新，防止并发丢失）
+        # 负库存属于异常脏数据：计算加权平均时原库存基数按 max(stock, 0) 截断，
+        # 否则 (-2 * old_cost + 5 * new_cost) / 3 会把新成本算歪甚至算成负数。
         stock_expr = func.coalesce(Product.stock, 0)
+        available_stock_expr = case(
+            (stock_expr > 0, cast(stock_expr, Float)),
+            else_=0.0,
+        )
         new_cost_expr = cast(func.round(cast(
             (
-                stock_expr * func.coalesce(Product.cost_price, 0.0)
+                available_stock_expr * func.coalesce(Product.cost_price, 0.0)
                 + float(quantity * unit_price)
-            ) * 1.0 / (stock_expr + float(quantity)), Numeric), 4), Float)
-            
+            ) * 1.0 / (available_stock_expr + float(quantity)), Numeric), 4), Float)
+
         changed = session.exec(
             update(Product)
             .where(

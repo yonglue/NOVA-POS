@@ -14,6 +14,8 @@ function withExportParams(path, params = {}) {
   const lang = params.lang || currentLang();
   const format = params.format || "xlsx";
   if (params.q) query.append("q", params.q);
+  if (params.role) query.append("role", params.role);
+  if (params.action) query.append("action", params.action);
   if (params.txType && params.txType !== "ALL") query.append("tx_type", params.txType);
   if (params.kind && params.kind !== "all") query.append("kind", params.kind);
   if (params.startDate) query.append("start_date", params.startDate);

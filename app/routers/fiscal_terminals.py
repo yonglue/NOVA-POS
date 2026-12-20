@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import hmac
+import ipaddress
+import os
 from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -27,7 +31,8 @@ from app.fiscal.service import (
     unbind_workstation,
     upsert_terminal,
 )
-from app.services.audit import log_action
+from app.services.audit import log_action, request_client_ip
+from app.services.ratelimit import SlidingWindowLimiter
 from app.utils.timezone import VENEZUELA_TZ
 import json
 from app.terminal import current_terminal_id, current_terminal_label
@@ -268,6 +273,86 @@ def get_my_fiscal_terminal(
 AGENT_STALE_SECONDS = 45
 AGENT_OFFLINE_SECONDS = 120
 
+# 失败注册限流：按 (IP, terminal_id) 计数，避免无鉴权接口被爆破 agent_key。
+fiscal_agent_register_limiter = SlidingWindowLimiter(
+    max_attempts=5, window_seconds=60, lockout_seconds=300
+)
+# 可选的额外主机名白名单（逗号分隔）；默认只允许 localhost 和局域网 IP 字面量。
+_AGENT_ALLOWED_HOSTS = {
+    h.strip().lower()
+    for h in os.getenv("TK_FISCAL_AGENT_ALLOWED_HOSTS", "").split(",")
+    if h.strip()
+}
+
+
+def _is_lan_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return bool(
+        (ip.is_loopback or ip.is_private)
+        and not (ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved)
+    )
+
+
+def _normalize_agent_base_url(raw: str) -> str:
+    """校验并规范化 Agent 地址：仅 http/https、仅本机/局域网/白名单主机。"""
+    value = (raw or "").strip()
+    if not value or any(ord(ch) < 0x20 for ch in value):
+        raise ValueError("invalid agent url")
+    try:
+        parsed = urlsplit(value)
+    except ValueError as exc:
+        raise ValueError("invalid agent url") from exc
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        raise ValueError("invalid agent url")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("credentials not allowed")
+    if parsed.query or parsed.fragment:
+        raise ValueError("query or fragment not allowed")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError("missing host")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("invalid port") from exc
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError("invalid port")
+
+    if host == "localhost":
+        pass
+    else:
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            if host not in _AGENT_ALLOWED_HOSTS:
+                raise ValueError("host not allowed")
+        else:
+            if not _is_lan_ip(ip):
+                raise ValueError("host not allowed")
+
+    path = (parsed.path or "").rstrip("/")
+    return f"{scheme}://{parsed.netloc}{path}"
+
+
+def _agent_origin(url: str) -> Optional[tuple[str, str, int]]:
+    try:
+        parsed = urlsplit((url or "").strip())
+        scheme = (parsed.scheme or "").lower()
+        host = (parsed.hostname or "").strip().lower()
+        port = parsed.port or (443 if scheme == "https" else 80)
+        if scheme not in ("http", "https") or not host:
+            return None
+        return scheme, host, int(port)
+    except ValueError:
+        return None
+
+
+def _same_agent_origin(left: str, right: str) -> bool:
+    a, b = _agent_origin(left), _agent_origin(right)
+    return bool(a and b and a == b)
+
 
 def _agent_status(last_seen: Optional[datetime]) -> str:
     if last_seen is None:
@@ -307,10 +392,20 @@ def register_fiscal_agent(
     对不上就 401，避免同网段任何人拿地址就能顶替一台 Agent。
     """
     wifi = (payload.terminal_id or "").strip()
+    client_ip = request_client_ip(request) or "unknown"
+    rate_key = f"{client_ip}|{wifi.lower()}"
+    wait = fiscal_agent_register_limiter.retry_after(rate_key)
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Demasiados intentos fallidos de registro. Espere {wait}s.",
+            headers={"Retry-After": str(wait)},
+        )
     terminal = resolve_workstation_terminal(session, workstation_id=wifi)
     expected = str(terminal_config(terminal).get("agent_key") or "").strip()
     supplied = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
     if not expected:
+        fiscal_agent_register_limiter.record_failure(rate_key)
         raise HTTPException(
             status_code=401,
             detail={
@@ -318,18 +413,35 @@ def register_fiscal_agent(
                 "message": "El terminal no tiene agent_key configurada.",
             },
         )
-    if supplied != expected:
+    if not supplied or not hmac.compare_digest(supplied, expected):
+        fiscal_agent_register_limiter.record_failure(rate_key)
         raise HTTPException(
             status_code=401,
             detail={"code": "AGENT_UNAUTHORIZED", "message": "Clave del agente inválida."},
         )
+    fiscal_agent_register_limiter.reset(rate_key)
+
+    reported_base_url = agent_base_url = None
+    if payload.base_url:
+        try:
+            reported_base_url = _normalize_agent_base_url(payload.base_url)
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "AGENT_URL_INVALID",
+                    "message": "La dirección del agente no es una IP local válida (http/https).",
+                },
+            )
 
     agent = session.exec(select(FiscalAgent).where(FiscalAgent.terminal_id == wifi)).first()
     now = datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
     if agent is None:
         agent = FiscalAgent(terminal_id=wifi, created_at=now, updated_at=now)
     agent.name = (payload.name or agent.name or "")[:120]
-    agent.base_url = (payload.base_url or agent.base_url or "")[:200]
+    if reported_base_url:
+        agent_base_url = reported_base_url
+    agent.base_url = (agent_base_url or agent.base_url or "")[:200]
     agent.version = (payload.version or "")[:40]
     agent.upstream_driver_key = (payload.upstream_driver_key or terminal.driver_key or "")[:40]
     if payload.printer_serial is not None:
@@ -417,26 +529,46 @@ def test_fiscal_agent(
     """
     import httpx
 
-    base_url = (payload.base_url or "").strip().rstrip("/")
-    if not base_url.startswith(("http://", "https://")):
+    try:
+        base_url = _normalize_agent_base_url(payload.base_url)
+    except ValueError:
         return {
             "status": "error",
             "code": "AGENT_URL_INVALID",
-            "message": "La dirección debe empezar por http:// o https://.",
+            "message": "La dirección debe ser una IP local válida (http:// o https://).",
         }
     headers = {}
     key = (payload.agent_key or "").strip()
     if not key and (payload.terminal_code or "").strip():
-        # 前端不回读明文 key，编辑已有终端时沿用库里那份，否则每次试连都 401。
+        # 前端不回读明文 key，编辑已有终端且地址 origin 未变时沿用库里那份；
+        # 换了主机/端口绝不把已存 key 发过去，防止试连接口被用来外泄密钥。
         stored = session.exec(
             select(FiscalTerminal).where(FiscalTerminal.code == payload.terminal_code.strip())
         ).first()
         if stored is not None:
-            key = str(terminal_config(stored).get("agent_key") or "").strip()
+            stored_cfg = terminal_config(stored)
+            stored_key = str(stored_cfg.get("agent_key") or "").strip()
+            stored_url = str(stored_cfg.get("agent_url") or "").strip()
+            if stored_key:
+                if not stored_url or not _same_agent_origin(base_url, stored_url):
+                    return {
+                        "status": "error",
+                        "code": "AGENT_URL_MISMATCH",
+                        "message": (
+                            "La nueva dirección no coincide con la del agente registrado; "
+                            "introduzca la clave o rote el agent_key."
+                        ),
+                    }
+                key = stored_key
     if key:
         headers["Authorization"] = f"Bearer {key}"
     try:
-        response = httpx.get(f"{base_url}/health", headers=headers, timeout=8.0)
+        response = httpx.get(
+            f"{base_url}/health",
+            headers=headers,
+            timeout=8.0,
+            follow_redirects=False,
+        )
     except httpx.TimeoutException:
         return {
             "status": "error",
@@ -454,6 +586,12 @@ def test_fiscal_agent(
             "status": "error",
             "code": "AGENT_UNAUTHORIZED",
             "message": "El agente rechazó la clave (401). Revise agent_key.",
+        }
+    if 300 <= response.status_code < 400:
+        return {
+            "status": "error",
+            "code": "AGENT_REDIRECT_BLOCKED",
+            "message": "El agente respondió con una redirección no permitida.",
         }
     if response.status_code >= 400:
         return {

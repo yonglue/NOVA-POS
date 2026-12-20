@@ -322,6 +322,7 @@ def create_tax_book_run(
             TaxBookRun.period_end == period_end,
         )
         .order_by(TaxBookRun.version.desc(), TaxBookRun.id.desc())
+        .with_for_update()
     ).all()
     if any(run.status == RUN_DRAFT for run in runs) and previous is None:
         raise TaxBookError("RUN_DRAFT_EXISTS", "Ya existe un borrador para este período.")
@@ -1000,6 +1001,12 @@ def lock_tax_book_run(
     allow_z_exception: bool = False,
     z_exception_reason: Optional[str] = None,
 ) -> TaxBookRun:
+    if run.id is not None:
+        locked = session.exec(
+            select(TaxBookRun).where(TaxBookRun.id == run.id).with_for_update()
+        ).first()
+        if locked is not None:
+            run = locked
     if run.status != RUN_DRAFT:
         raise TaxBookError("RUN_NOT_DRAFT", "Solo se bloquea un borrador.")
     recalculate_run(session, run)
@@ -1041,6 +1048,12 @@ def reissue_tax_book_run(
     actor: str,
     reason: Optional[str] = None,
 ) -> TaxBookRun:
+    if run.id is not None:
+        locked = session.exec(
+            select(TaxBookRun).where(TaxBookRun.id == run.id).with_for_update()
+        ).first()
+        if locked is not None:
+            run = locked
     if run.status != RUN_LOCKED:
         raise TaxBookError("RUN_NOT_LOCKED", "Solo se reemite un run bloqueado.")
     profile = session.get(TaxProfile, run.tax_profile_id)

@@ -407,6 +407,15 @@ def create_tax_book_run_endpoint(
     except TaxBookError as exc:
         session.rollback()
         _raise_tax_error(exc)
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TAX_BOOK_CONFLICT",
+                "message": "Otro usuario generó este libro fiscal simultáneamente; recargue e intente de nuevo.",
+            },
+        )
     log_action(
         session=session,
         username=actor.username,
@@ -417,7 +426,17 @@ def create_tax_book_run_endpoint(
             f"v{run.version}"
         ),
     )
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TAX_BOOK_CONFLICT",
+                "message": "Otro usuario generó este libro fiscal simultáneamente; recargue e intente de nuevo.",
+            },
+        )
     session.refresh(run)
     return _detail_payload(session, run)
 
@@ -458,7 +477,17 @@ def lock_tax_book_run_endpoint(
             f"{' con excepción Z' if payload.allow_z_exception else ''}"
         ),
     )
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TAX_BOOK_CONFLICT",
+                "message": "El libro fiscal fue modificado por otro usuario; recargue e intente de nuevo.",
+            },
+        )
     session.refresh(run)
     return _detail_payload(session, run)
 
@@ -487,6 +516,15 @@ def reissue_tax_book_run_endpoint(
     except TaxBookError as exc:
         session.rollback()
         _raise_tax_error(exc)
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TAX_BOOK_CONFLICT",
+                "message": "Otro usuario reemitió este libro fiscal simultáneamente; recargue e intente de nuevo.",
+            },
+        )
     log_action(
         session=session,
         username=actor.username,
@@ -497,7 +535,17 @@ def reissue_tax_book_run_endpoint(
             f"v{run.version} → v{new_run.version}: {reason}"
         ),
     )
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TAX_BOOK_CONFLICT",
+                "message": "Otro usuario reemitió este libro fiscal simultáneamente; recargue e intente de nuevo.",
+            },
+        )
     session.refresh(new_run)
     return _detail_payload(session, new_run)
 

@@ -19,6 +19,13 @@ from app.config import DATABASE_URL, UPLOAD_DIR
 from app.services.backup import BACKUP_DIR
 from app.services.backup_crypto import decrypt_file
 
+MAX_ARCHIVE_FILES = 20_000
+MAX_EXTRACTED_TOTAL_BYTES = 1024 * 1024 * 1024  # 解压后总大小上限 1GB
+MAX_EXTRACTED_FILE_BYTES = 512 * 1024 * 1024
+MAX_COMPRESSION_RATIO = 100
+_EXTRACT_CHUNK_BYTES = 1024 * 1024
+_DB_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+
 _LOG = []
 _STATE_LOCK = threading.Lock()
 _RESTORE_LOCK = threading.Lock()
@@ -75,6 +82,10 @@ def _parse_db_url(url):
     return m.groups() if m else None
 
 
+def _valid_db_name(name: str) -> bool:
+    return bool(_DB_NAME_RE.fullmatch(name or ""))
+
+
 def _pg_env(password):
     env = os.environ.copy()
     env["PGPASSWORD"] = password
@@ -115,6 +126,8 @@ def _clean_sql(src, dst):
 
 def _apply_sql(sql_file, parsed):
     db_user, password, db_host, db_port, db_name = parsed
+    if not _valid_db_name(db_name):
+        return False, "Nombre de base de datos inválido en DATABASE_URL"
     base = ["-h", db_host, "-p", db_port, "-U", db_user, "-d", db_name]
 
     _run_psql(base + [
@@ -165,8 +178,8 @@ def _replace_uploads(src_dir):
         if not target.exists() and old.exists():
             try:
                 old.rename(target)
-            except Exception:
-                pass
+            except Exception as rollback_exc:
+                _log(f"Aviso: no se pudo restaurar el directorio de uploads anterior: {rollback_exc}")
         shutil.rmtree(staging, ignore_errors=True)
         return False, f"Falló el reemplazo de uploads: {e}"
 
@@ -178,24 +191,74 @@ def _replace_uploads(src_dir):
 
 
 def _extract_archive(path):
-    """从 zip 中安全解出 database.sql 与 uploads/，返回 (sql_path, uploads_dir, temp_dir)。"""
-    tmp_dir = tempfile.mkdtemp(prefix="restore_zip_")
-    with zipfile.ZipFile(path) as zf:
-        for member in zf.namelist():
-            member_path = os.path.realpath(os.path.join(tmp_dir, member))
-            if not member_path.startswith(os.path.realpath(tmp_dir) + os.sep):
-                raise ValueError(f"El paquete contiene una ruta no válida: {member}")
-        zf.extractall(tmp_dir)
+    """从 zip 中安全解出 database.sql 与 uploads/，返回 (sql_path, uploads_dir, temp_dir)。
 
-    sql_candidates = [
-        os.path.join(tmp_dir, "database.sql"),
-        *[os.path.join(tmp_dir, f) for f in os.listdir(tmp_dir) if f.lower().endswith(".sql")],
-    ]
-    sql_path = next((p for p in sql_candidates if os.path.isfile(p)), None)
-    if not sql_path:
-        raise ValueError("No se encontró database.sql dentro del paquete")
-    uploads_dir = os.path.join(tmp_dir, "uploads")
-    return sql_path, (uploads_dir if os.path.isdir(uploads_dir) else None), tmp_dir
+    解压前校验条目数量、声明大小与压缩比；解压时流式计数，防止 zip bomb
+    与路径穿越；异常时清理临时目录。
+    """
+    tmp_dir = tempfile.mkdtemp(prefix="restore_zip_")
+    try:
+        root_real = os.path.realpath(tmp_dir)
+        with zipfile.ZipFile(path) as zf:
+            infos = zf.infolist()
+            if len(infos) > MAX_ARCHIVE_FILES:
+                raise ValueError("El paquete contiene demasiados archivos")
+
+            total_declared = 0
+            total_compressed = 0
+            for info in infos:
+                member = info.filename or ""
+                if not member or "\x00" in member:
+                    raise ValueError("El paquete contiene una ruta no válida")
+                member_path = os.path.realpath(os.path.join(tmp_dir, member))
+                if not member_path.startswith(root_real + os.sep):
+                    raise ValueError(f"El paquete contiene una ruta no válida: {member}")
+                if info.is_dir():
+                    continue
+                declared = int(info.file_size or 0)
+                compressed = max(int(info.compress_size or 0), 1)
+                if declared > MAX_EXTRACTED_FILE_BYTES:
+                    raise ValueError(f"El archivo {member} supera el tamaño máximo permitido")
+                total_declared += declared
+                total_compressed += compressed
+                if total_declared > MAX_EXTRACTED_TOTAL_BYTES:
+                    raise ValueError("El contenido descomprimido supera el límite permitido")
+                if declared >= 1024 * 1024 and declared / compressed > MAX_COMPRESSION_RATIO:
+                    raise ValueError(f"El archivo {member} tiene una tasa de compresión sospechosa")
+            if (
+                total_declared > 0
+                and total_declared / max(total_compressed, 1) > MAX_COMPRESSION_RATIO * 2
+            ):
+                raise ValueError("El paquete tiene una tasa de compresión sospechosa")
+
+            extracted_total = 0
+            for info in infos:
+                member_path = os.path.realpath(os.path.join(tmp_dir, info.filename))
+                if not member_path.startswith(root_real + os.sep):
+                    raise ValueError(f"El paquete contiene una ruta no válida: {info.filename}")
+                if info.is_dir():
+                    os.makedirs(member_path, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(member_path), exist_ok=True)
+                with zf.open(info) as src, open(member_path, "wb") as dst:
+                    while chunk := src.read(_EXTRACT_CHUNK_BYTES):
+                        extracted_total += len(chunk)
+                        if extracted_total > MAX_EXTRACTED_TOTAL_BYTES:
+                            raise ValueError("El contenido descomprimido supera el límite permitido")
+                        dst.write(chunk)
+
+        sql_candidates = [
+            os.path.join(tmp_dir, "database.sql"),
+            *[os.path.join(tmp_dir, f) for f in os.listdir(tmp_dir) if f.lower().endswith(".sql")],
+        ]
+        sql_path = next((p for p in sql_candidates if os.path.isfile(p)), None)
+        if not sql_path:
+            raise ValueError("No se encontró database.sql dentro del paquete")
+        uploads_dir = os.path.join(tmp_dir, "uploads")
+        return sql_path, (uploads_dir if os.path.isdir(uploads_dir) else None), tmp_dir
+    except Exception:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
 
 
 def _cleanup_temp(*paths):
@@ -220,6 +283,9 @@ def restore_database(sql_filepath):
         _log("No se pudo interpretar DATABASE_URL")
         return False, list(_LOG), {"partial": False, "uploads_ok": True}
     db_name = parsed[4]
+    if not _valid_db_name(db_name):
+        _log("DATABASE_URL contiene un nombre de base de datos inválido")
+        return False, list(_LOG), {"partial": False, "uploads_ok": True}
 
     if not os.path.exists(sql_filepath):
         _log(f"El archivo de origen no existe: {sql_filepath}")

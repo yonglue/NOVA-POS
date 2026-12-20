@@ -28,7 +28,7 @@ class ExpenseCreatePayload(BaseModel):
     description: str = Field(default="", max_length=255)
     amount: float = Field(..., gt=0) # 金额必须大于 0
     currency: str = Field(default="USD", max_length=10)
-    exchange_rate: float = Field(default=1.0)
+    exchange_rate: float = Field(default=1.0, gt=0)
     payment_method: str = Field(default="Cash_USD", max_length=50)
     receipt_url: str = Field(default="")
     created_by: str = Field(default="Admin", max_length=50)
@@ -77,6 +77,35 @@ def _reject_salary_category(category: str) -> None:
 
 EXPENSE_RECEIPT_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 EXPENSE_RECEIPT_MAX_BYTES = 5 * 1024 * 1024
+EXPENSE_UPDATABLE_FIELDS = (
+    "category",
+    "description",
+    "amount",
+    "currency",
+    "exchange_rate",
+    "payment_method",
+    "receipt_url",
+    "expense_date",
+)
+
+
+def _normalize_receipt_url(raw: Optional[str]) -> str:
+    """凭证只允许站内 /uploads/ 下单层文件名，拒绝外链或路径穿越。"""
+    value = (raw or "").strip()
+    if not value:
+        return ""
+    if not value.startswith("/uploads/"):
+        raise HTTPException(status_code=400, detail="Comprobante inválido")
+    relative = value[len("/uploads/"):]
+    if (
+        not relative
+        or "/" in relative
+        or "\\" in relative
+        or relative in (".", "..")
+        or "\x00" in relative
+    ):
+        raise HTTPException(status_code=400, detail="Comprobante inválido")
+    return value
 
 
 @router.post("/api/expenses/receipt")
@@ -152,6 +181,7 @@ def create_expense(
     _reject_salary_category(payload.category)
     data = payload.model_dump()
     data.pop("created_by", None)  # 记账人只看登录身份
+    data["receipt_url"] = _normalize_receipt_url(data.get("receipt_url"))
     pay_from_shift = bool(data.pop("pay_from_shift", False))
     shift = shifts.get_open_shift(session, actor.username) if pay_from_shift else None
     new_expense = Expense(
@@ -191,13 +221,16 @@ def update_expense(
         _reject_salary_category(payload.category)
 
     tracked = ("category", "description", "amount", "currency", "exchange_rate",
-               "payment_method", "expense_date", "shift_id")
+               "payment_method", "receipt_url", "expense_date", "shift_id")
     before_snapshot = {k: getattr(expense, k, None) for k in tracked}
 
     data = payload.model_dump()
+    data.pop("created_by", None)  # 编辑时同样不允许篡改记账人归属
     pay_from_shift = data.pop("pay_from_shift", None)
-    for key, value in data.items():
-        setattr(expense, key, value)
+    data["receipt_url"] = _normalize_receipt_url(data.get("receipt_url"))
+    for key in EXPENSE_UPDATABLE_FIELDS:
+        if key in data:
+            setattr(expense, key, data[key])
     # 只在明确传了开关时才动归属，避免老客户端编辑时把已挂的班次清空。
     if pay_from_shift is True and expense.shift_id is None:
         shift = shifts.get_open_shift(session, actor.username)

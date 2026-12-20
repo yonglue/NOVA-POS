@@ -16,6 +16,7 @@ import io
 import json
 import re
 import unicodedata
+import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -60,6 +61,10 @@ Z_ERP_DOCUMENT_STATUSES = (FISCAL_STATUS_ISSUED, FISCAL_STATUS_MANUAL_ENTERED)
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
+MAX_Z_IMPORT_BYTES = 5 * 1024 * 1024
+MAX_Z_IMPORT_ROWS = 5000
+MAX_Z_XLSX_ENTRIES = 500
+MAX_Z_XLSX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 
 
 class ZReportError(TaxBookError):
@@ -677,6 +682,11 @@ def _rows_from_matrix(matrix: Sequence[Sequence[Any]]) -> list[dict[str, Any]]:
     for row in matrix[header_index + 1 :]:
         if not any(value not in (None, "") for value in row):
             continue
+        if len(rows) >= MAX_Z_IMPORT_ROWS:
+            raise ZReportError(
+                "Z_IMPORT_TOO_MANY_ROWS",
+                f"El archivo supera el máximo permitido de {MAX_Z_IMPORT_ROWS} filas.",
+            )
         item: dict[str, Any] = {}
         for position, canonical in header_map.items():
             if position < len(row):
@@ -705,14 +715,47 @@ def _csv_matrix(content: bytes) -> list[list[str]]:
         raise ZReportError("Z_IMPORT_CSV_INVALID", f"CSV inválido: {exc}") from exc
 
 
+def _validate_xlsx_archive(content: bytes) -> None:
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            infos = zf.infolist()
+            if len(infos) > MAX_Z_XLSX_ENTRIES:
+                raise ZReportError(
+                    "Z_IMPORT_XLSX_INVALID",
+                    "El archivo Excel contiene demasiadas entradas internas.",
+                )
+            total_uncompressed = sum(info.file_size for info in infos)
+            if total_uncompressed > MAX_Z_XLSX_UNCOMPRESSED_BYTES:
+                raise ZReportError(
+                    "Z_IMPORT_XLSX_INVALID",
+                    "El archivo Excel excede el tamaño descomprimido permitido.",
+                )
+    except ZReportError:
+        raise
+    except zipfile.BadZipFile as exc:
+        raise ZReportError("Z_IMPORT_XLSX_INVALID", f"Excel inválido: {exc}") from exc
+
+
 def _xlsx_matrix(content: bytes) -> list[list[Any]]:
+    _validate_xlsx_archive(content)
     try:
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
         try:
             sheet = workbook.active
-            return [list(row) for row in sheet.iter_rows(values_only=True)]
+            matrix: list[list[Any]] = []
+            max_matrix_rows = MAX_Z_IMPORT_ROWS + 25
+            for row in sheet.iter_rows(values_only=True):
+                matrix.append(list(row))
+                if len(matrix) > max_matrix_rows:
+                    raise ZReportError(
+                        "Z_IMPORT_TOO_MANY_ROWS",
+                        f"El archivo supera el máximo permitido de {MAX_Z_IMPORT_ROWS} filas.",
+                    )
+            return matrix
         finally:
             workbook.close()
+    except ZReportError:
+        raise
     except Exception as exc:  # noqa: BLE001 - openpyxl 的异常类型不稳定
         raise ZReportError(
             "Z_IMPORT_XLSX_INVALID", f"Excel inválido: {exc}"
@@ -723,6 +766,11 @@ def parse_z_report_file(content: bytes, filename: str) -> list[dict[str, Any]]:
     """解析 CSV/TXT/XLSX 为内部字段字典；XLS 老格式不支持。"""
     if not content:
         raise ZReportError("Z_IMPORT_EMPTY", "El archivo está vacío.")
+    if len(content) > MAX_Z_IMPORT_BYTES:
+        raise ZReportError(
+            "Z_IMPORT_TOO_LARGE",
+            f"El archivo supera el límite de {MAX_Z_IMPORT_BYTES // (1024 * 1024)} MB.",
+        )
     suffix = Path(filename or "").suffix.lower()
     if suffix in {".csv", ".txt"}:
         matrix = _csv_matrix(content)

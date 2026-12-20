@@ -1,35 +1,26 @@
 <template>
   <div class="min-h-full bg-surface-raised">
-    <!-- 顶部固定区：标题 + 日期 + 搜索 + 状态筛选统一吸顶 -->
-    <header class="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+    <!-- 顶部固定区：仅 69px 标题栏吸顶；日期、销售卡、搜索和筛选随内容滚动 -->
+    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="labels.title" :icon="FileText" />
-
-      <!-- 与首页一致：日期周期放在顶部 -->
-      <MobilePeriodPicker
-        :preset="activePreset"
-        :start-date="historyStart"
-        :end-date="historyEnd"
-        @change="onPeriodChange"
-      />
-
-      <MobileSearchInput
-        v-model="searchQuery"
-        :placeholder="labels.searchPlaceholder"
-        :clear-label="$tv('Limpiar')"
-        @input="handleSearchInput"
-        @clear="clearSearch"
-      />
-
-      <MobileSegment v-model="statusFilter" :options="statusSegmentOptions" />
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </header>
 
     <div class="relative z-10">
-      <!-- 销售看板 -->
-      <section class="mt-3 px-4">
+      <!-- 与首页完全一致：标题栏下方 16px 放日期周期，再隔 16px 放本期销售卡 -->
+      <div class="px-4 pt-4">
+        <MobilePeriodPicker
+          :preset="activePreset"
+          :start-date="historyStart"
+          :end-date="historyEnd"
+          @change="onPeriodChange"
+        />
+      </div>
+
+      <section class="px-4 pt-4">
         <MobileSummaryBanner>
           <div class="min-w-0">
-            <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ bannerSalesLabel }}</p>
+            <p class="truncate text-[10px] font-bold uppercase tracking-tight text-white/60">{{ bannerSalesLabel }}</p>
             <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
           </div>
           <template #meta>
@@ -45,6 +36,17 @@
         </MobileSummaryBanner>
       </section>
 
+      <div class="space-y-2.5 border-b border-line px-4 pb-3 pt-3">
+        <MobileSearchInput
+          v-model="searchQuery"
+          :placeholder="labels.searchPlaceholder"
+          :clear-label="$tv('Limpiar')"
+          @input="handleSearchInput"
+          @clear="clearSearch"
+        />
+
+        <MobileSegment v-model="statusFilter" :options="statusSegmentOptions" />
+      </div>
 
       <!-- 仅首次加载显示骨架屏；筛选/周期/搜索变更保留旧列表 -->
       <div v-if="isLoading && orders.length === 0" class="mt-3 px-4">
@@ -94,7 +96,7 @@
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
-                  <h3 class="truncate text-sm font-bold leading-tight text-primary">{{ order.clientName || labels.generalClient }}</h3>
+                  <h3 class="truncate text-sm font-bold leading-tight text-primary" :title="order.clientName || labels.generalClient">{{ order.clientName || labels.generalClient }}</h3>
                   <div class="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                     <MobileBadge v-if="isFullRefund(order)" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
                     <MobileBadge v-else :tone="paymentTone(order)">{{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}</MobileBadge>
@@ -156,8 +158,8 @@
             <MessageCircle :size="18" />
           </MobileIconButton>
         </template>
-        <MobileIconButton tone="solid" :aria-label="$tv('Descargar')" :disabled="isDownloading" @click="downloadReceipt">
-          <Download :size="18" />
+        <MobileIconButton tone="solid" :aria-label="$tv('Compartir')" :disabled="isDownloading" @click="downloadReceipt">
+          <Share2 :size="18" />
         </MobileIconButton>
       </template>
 
@@ -172,7 +174,7 @@
                 <h1 class="text-xl font-black uppercase tracking-tight">{{ company.name }}</h1>
                 <p class="text-[10px] text-muted mt-1">{{ companyLine }}</p>
                 <p class="text-[10px] text-muted">{{ contactLine }}</p>
-                <p class="text-[10px] text-muted">{{ $tv("Fecha") }}: {{ selectedOrder.time }}</p>
+                <p class="text-[10px] text-muted">{{ $tv("Fecha") }}: {{ formatDetailTime(selectedOrder.time) }}</p>
                 <p class="text-[10px] text-muted font-mono mt-1">{{ $tv("Pedido") }}: {{ selectedOrder.orderId }}</p>
               </div>
               <div class="mb-3">
@@ -251,7 +253,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
-import { FileText, Phone, MessageCircle, Download, FileDown } from "lucide-vue-next";
+import { FileText, Phone, MessageCircle, Share2, FileDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
 import { fetchMobileCached } from "./offline";
@@ -371,6 +373,17 @@ const formatCardTime = (value) => {
   if (lang === "zh") return `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}`;
   if (lang === "en") return `${match[2]}/${match[3]}/${match[1]} ${match[4]}:${match[5]}`;
   return `${match[3]}/${match[2]} ${match[4]}:${match[5]}`;
+};
+const formatDetailTime = (value) => {
+  const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (!match) return value || "";
+  const lang = currentLang.value;
+  const datePart = lang === "zh"
+    ? `${match[1]}-${match[2]}-${match[3]}`
+    : lang === "en"
+      ? `${match[2]}/${match[3]}/${match[1]}`
+      : `${match[3]}/${match[2]}/${match[1]}`;
+  return `${datePart} ${match[4]}:${match[5]}`;
 };
 const compactMoney = (value) => formatCompactMoney(value);
 

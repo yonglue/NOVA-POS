@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from app.config import UPLOAD_DIR
 from app.i18n import t
 from pydantic import BaseModel
-from sqlalchemy import and_, func, cast, Numeric, Float
+from sqlalchemy import and_, case, func, cast, Numeric, Float
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
@@ -69,6 +69,8 @@ class SupplierCreatePayload(BaseModel):
     phone: Optional[str] = None
     rif_or_cedula: Optional[str] = None
     address: Optional[str] = None
+    payment_terms: Optional[int] = None
+    credit_limit: Optional[float] = None
 
 class SupplierUpdatePayload(BaseModel):
     name: str
@@ -76,6 +78,8 @@ class SupplierUpdatePayload(BaseModel):
     phone: Optional[str] = None
     rif_or_cedula: Optional[str] = None
     address: Optional[str] = None
+    payment_terms: Optional[int] = None
+    credit_limit: Optional[float] = None
 
 
 @router.get("/api/suppliers")
@@ -113,15 +117,36 @@ def create_supplier(
     if existing:
         raise HTTPException(status_code=400, detail=t("SUPPLIER_NAME_EXISTS"))
     
+    payment_terms = max(0, int(payload.payment_terms)) if payload.payment_terms is not None else 30
+    credit_limit = max(0.0, float(payload.credit_limit)) if payload.credit_limit is not None else 5000.0
     sup = Supplier(
         name=payload.name,
         contact_person=payload.contact_person or "",
         phone=payload.phone or "",
         rif_or_cedula=(payload.rif_or_cedula or "").strip() or None,
         address=payload.address or "",
-        debt_usd=0.0
+        payment_terms=payment_terms,
+        credit_limit=credit_limit,
+        debt_usd=0.0,
     )
     session.add(sup)
+    session.flush()
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "CREATE_SUPPLIER",
+        f"Proveedor creado: {sup.name} (ID: {sup.id})",
+        after={
+            "name": sup.name,
+            "contact_person": sup.contact_person,
+            "phone": sup.phone,
+            "rif_or_cedula": sup.rif_or_cedula,
+            "address": sup.address,
+            "payment_terms": sup.payment_terms,
+            "credit_limit": sup.credit_limit,
+        },
+    )
     session.commit()
     session.refresh(sup)
     return sup
@@ -144,7 +169,7 @@ def update_supplier(
         if existing:
             raise HTTPException(status_code=400, detail=t("SUPPLIER_NAME_EXISTS"))
             
-    tracked = ("name", "contact_person", "phone", "rif_or_cedula", "address")
+    tracked = ("name", "contact_person", "phone", "rif_or_cedula", "address", "payment_terms", "credit_limit")
     before_snapshot = {k: getattr(sup, k, None) for k in tracked}
 
     sup.name = payload.name
@@ -152,6 +177,10 @@ def update_supplier(
     sup.phone = payload.phone or ""
     sup.rif_or_cedula = (payload.rif_or_cedula or "").strip() or None
     sup.address = payload.address or ""
+    if payload.payment_terms is not None:
+        sup.payment_terms = max(0, int(payload.payment_terms))
+    if payload.credit_limit is not None:
+        sup.credit_limit = max(0.0, float(payload.credit_limit))
 
     session.add(sup)
     session.flush()
@@ -201,7 +230,24 @@ def delete_supplier(
     for payment in payments:
         session.delete(payment)
     session.flush()
+    deleted_snapshot = {
+        "name": sup.name,
+        "contact_person": sup.contact_person,
+        "phone": sup.phone,
+        "rif_or_cedula": sup.rif_or_cedula,
+        "address": sup.address,
+        "debt_usd": float(sup.debt_usd or 0.0),
+    }
+    deleted_name = sup.name
     session.delete(sup)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "DELETE_SUPPLIER",
+        f"Proveedor eliminado: {deleted_name} (ID: {supplier_id})",
+        before=deleted_snapshot,
+    )
     session.commit()
     return {"status": "success", "message": "Proveedor eliminado"}
 
@@ -472,17 +518,30 @@ def pay_supplier(
         by_id = {po.id: po for po in po_rows}
         if len(target_ids) != len(set(target_ids)) or len(by_id) != len(set(target_ids)):
             raise HTTPException(status_code=400, detail="Orden de compra inválida o ya pagada")
+        manual_plan = []
         for item in manual:
-            if float(item.amount_usd) <= 0:
+            item_amount = Decimal(str(item.amount_usd)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            if item_amount <= 0:
                 raise HTTPException(status_code=400, detail="El monto de asignación debe ser mayor a 0")
             po = by_id[item.purchase_order_id]
-            unpaid = round(float(po.payable_amount_usd or 0.0) - float(po.paid_amount_usd or 0.0), 2)
-            if round(float(item.amount_usd), 2) > unpaid:
+            payable = Decimal(str(po.payable_amount_usd or 0.0)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            already_paid = Decimal(str(po.paid_amount_usd or 0.0)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            unpaid = max(payable - already_paid, Decimal("0.00"))
+            if item_amount > unpaid:
                 raise HTTPException(status_code=400, detail="El monto asignado supera el saldo de la orden")
-        manual_amount = round(sum(Decimal(str(x.amount_usd)) for x in manual), 2)
-        if manual_amount != Decimal(str(amount_usd)).quantize(Decimal("0.01")):
+            manual_plan.append((po, item_amount))
+        manual_amount = sum((amount for _, amount in manual_plan), Decimal("0.00"))
+        if manual_amount != Decimal(str(amount_usd)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        ):
             raise HTTPException(status_code=400, detail="La suma manual debe igualar el monto pagado")
-        allocation_plan = [(by_id[x.purchase_order_id], Decimal(str(x.amount_usd))) for x in manual]
+        allocation_plan = manual_plan
     else:
         po_rows = session.exec(
             select(PurchaseOrder)
@@ -508,20 +567,25 @@ def pay_supplier(
             allocation_plan.append((po, take))
             remaining -= take
 
-    # 应付总额原子扣减，防并发超付。
+    # 应付总额原子扣减，防并发超付；补 0.005 浮点容差（与退款冲欠款口径一致），
+    # 差额小于容差时把欠款钳制到 0，避免留下 -0.00 或极小尾数。
+    remaining_debt_expr = cast(
+        func.round(
+            cast(func.coalesce(Supplier.debt_usd, 0.0) - float(amount_usd), Numeric),
+            2,
+        ),
+        Float,
+    )
     paid = session.exec(
         update(Supplier)
         .where(
             Supplier.id == sup.id,
-            func.coalesce(Supplier.debt_usd, 0.0) >= float(amount_usd),
+            func.coalesce(Supplier.debt_usd, 0.0) + 0.005 >= float(amount_usd),
         )
         .values(
-            debt_usd=cast(
-                func.round(
-                    cast(func.coalesce(Supplier.debt_usd, 0.0) - float(amount_usd), Numeric),
-                    2,
-                ),
-                Float,
+            debt_usd=case(
+                (remaining_debt_expr <= 0, 0.0),
+                else_=remaining_debt_expr,
             )
         )
         .execution_options(synchronize_session=False)
@@ -532,10 +596,20 @@ def pay_supplier(
 
     allocations = []
     for po, allocated in allocation_plan:
-        payable = round(float(po.payable_amount_usd or 0.0), 2)
-        before_paid = float(po.paid_amount_usd or 0.0)
-        po.paid_amount_usd = round(before_paid + float(allocated), 2)
-        po.payment_status = "PAID" if po.paid_amount_usd >= payable - 0.009 else "PARTIAL"
+        payable = Decimal(str(po.payable_amount_usd or 0.0)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        before_paid = Decimal(str(po.paid_amount_usd or 0.0)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        new_paid = (before_paid + allocated).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        po.paid_amount_usd = float(new_paid)
+        po.payment_status = (
+            "PAID" if new_paid >= payable - Decimal("0.009") else "PARTIAL"
+        )
+        unpaid_remaining = max(payable - new_paid, Decimal("0.00"))
         session.add(SupplierPaymentAllocation(
             payment_id=record.id,
             purchase_order_id=po.id,
@@ -548,7 +622,7 @@ def pay_supplier(
             "po_no": po.po_no,
             "amount": float(allocated),
             "status": po.payment_status,
-            "unpaid_remaining": round(payable - po.paid_amount_usd, 2),
+            "unpaid_remaining": float(unpaid_remaining),
         })
         session.add(po)
 
@@ -745,20 +819,42 @@ def receive_purchase_order(
 
         supplier = session.get(Supplier, po.supplier_id)
         parsed_items, _total_order_amount = purchase_receive.parse_po_items(po.items_json)
-        # 采购 IVA / IGTF 不可抵扣：按底价比例分摊，进库存成本，也进供应商应付。
-        po_iva = float(po.iva_amount_usd or 0.0)
-        po_igtf = float(po.igtf_amount_usd or 0.0)
-        po_base = float(po.base_amount_usd or 0.0)
+        # 采购 IVA / IGTF 不可抵扣：按累计底价比例分摊，进库存成本，也进供应商应付。
+        # 分多次/多行收货时用「累计应收」反推本批含税总额，由最后一行吸收分币差，
+        # 保证全部收完后 Σreceived_amount_usd == po.total_amount_usd。
+        CENT = Decimal("0.01")
+        po_iva = Decimal(str(po.iva_amount_usd or 0.0)).quantize(CENT, rounding=ROUND_HALF_UP)
+        po_igtf = Decimal(str(po.igtf_amount_usd or 0.0)).quantize(CENT, rounding=ROUND_HALF_UP)
+        po_total = Decimal(str(po.total_amount_usd or 0.0)).quantize(CENT, rounding=ROUND_HALF_UP)
+        po_base = Decimal(str(po.base_amount_usd or 0.0)).quantize(CENT, rounding=ROUND_HALF_UP)
         if po_base <= 0:
             # 老数据兜底：底额缺失时从总额反推，避免把税额重复计入底价。
-            po_base = max(0.0, float(po.total_amount_usd or 0.0) - po_iva - po_igtf)
-        iva_rate = po_iva / po_base if po_base > 0 else 0.0
-        igtf_rate = po_igtf / po_base if po_base > 0 else 0.0
+            po_base = max(Decimal("0.00"), (po_total - po_iva - po_igtf).quantize(CENT, rounding=ROUND_HALF_UP))
+        if po_total <= 0:
+            po_total = (po_base + po_iva + po_igtf).quantize(CENT, rounding=ROUND_HALF_UP)
+        po_tax_total = (po_iva + po_igtf).quantize(CENT, rounding=ROUND_HALF_UP)
 
         def item_key(oem, brand):
             return (
                 (oem or "").strip().upper(),
                 (brand or "GENERAL").strip().upper() or "GENERAL",
+            )
+
+        def line_base_at(item, received_quantity):
+            """某一行累计收货数量对应的不含税底额（按订单行总额比例，尾批刚好收满）。"""
+            if received_quantity <= 0:
+                return Decimal("0.00")
+            ordered_qty = qty(item["quantity"])
+            if ordered_qty <= 0:
+                return Decimal("0.00")
+            raw_line_total = item.get("line_total")
+            if raw_line_total is None:
+                raw_line_total = Decimal(str(item["unit_price"])) * ordered_qty
+            line_total = Decimal(str(raw_line_total)).quantize(CENT, rounding=ROUND_HALF_UP)
+            if received_quantity >= ordered_qty:
+                return line_total
+            return (line_total * received_quantity / ordered_qty).quantize(
+                CENT, rounding=ROUND_HALF_UP
             )
 
         ordered = {}
@@ -816,44 +912,88 @@ def receive_purchase_order(
                 if remaining > 0:
                     requested[key] = remaining
 
+        prior_base_total = sum(
+            (
+                line_base_at(item, qty(received_map.get(key, 0)))
+                for key, item in ordered.items()
+            ),
+            Decimal("0.00"),
+        )
+        prior_received_total = Decimal(str(po.received_amount_usd or 0.0)).quantize(
+            CENT, rounding=ROUND_HALF_UP
+        )
+
         receive_rows = []
-        received_amount_cents = 0
+        rows_base_total = Decimal("0.00")
         for key, item in ordered.items():
             received_qty = qty(requested.get(key, 0))
             if received_qty <= 0:
                 continue
-            remaining = qty(item["quantity"]) - qty(received_map.get(key, 0))
+            prior_qty = qty(received_map.get(key, 0))
+            remaining = qty(item["quantity"]) - prior_qty
             if received_qty > remaining:
                 raise HTTPException(
                     status_code=400,
                     detail=t("PO_RECEIVE_EXCEEDS", oem=item["oem"], pending=remaining),
                 )
-            line_total = (
-                Decimal(str(item["unit_price"])) * received_qty
-            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            line_iva = (line_total * Decimal(str(iva_rate))).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
+            before_line_base = line_base_at(item, prior_qty)
+            after_line_base = line_base_at(item, prior_qty + received_qty)
+            base_delta = (after_line_base - before_line_base).quantize(
+                CENT, rounding=ROUND_HALF_UP
             )
-            line_igtf = (line_total * Decimal(str(igtf_rate))).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
-            line_cost_total = line_total + line_iva + line_igtf
-            unit_cost = (
-                Decimal(str(item["unit_price"]))
-                * (Decimal("1") + Decimal(str(iva_rate)) + Decimal(str(igtf_rate)))
-            ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
             receive_rows.append({
                 "key": key,
                 "item": item,
                 "quantity": received_qty,
-                "line_total": float(line_total),
-                "line_cost_total": float(line_cost_total),
-                "unit_cost": float(unit_cost),
+                "line_base_dec": base_delta,
             })
-            received_amount_cents += int(line_total * 100)
+            rows_base_total += base_delta
 
         if not receive_rows:
             raise HTTPException(status_code=400, detail=t("PO_RECEIVE_EMPTY"))
+
+        after_base_total = (prior_base_total + rows_base_total).quantize(
+            CENT, rounding=ROUND_HALF_UP
+        )
+        if po_base > 0:
+            if after_base_total >= po_base:
+                target_total = po_total
+            else:
+                allocated_tax = (
+                    po_tax_total * after_base_total / po_base
+                ).quantize(CENT, rounding=ROUND_HALF_UP)
+                target_total = (after_base_total + allocated_tax).quantize(
+                    CENT, rounding=ROUND_HALF_UP
+                )
+        else:
+            target_total = after_base_total
+        batch_total = (target_total - prior_received_total).quantize(
+            CENT, rounding=ROUND_HALF_UP
+        )
+
+        allocated_total = Decimal("0.00")
+        for idx, row in enumerate(receive_rows):
+            if idx == len(receive_rows) - 1:
+                line_cost_total = (batch_total - allocated_total).quantize(
+                    CENT, rounding=ROUND_HALF_UP
+                )
+            elif rows_base_total > 0:
+                line_cost_total = (
+                    batch_total * row["line_base_dec"] / rows_base_total
+                ).quantize(CENT, rounding=ROUND_HALF_UP)
+                allocated_total += line_cost_total
+            else:
+                line_cost_total = (
+                    batch_total / Decimal(len(receive_rows))
+                ).quantize(CENT, rounding=ROUND_HALF_UP)
+                allocated_total += line_cost_total
+            row["line_total"] = float(row.pop("line_base_dec"))
+            row["line_cost_total"] = float(line_cost_total)
+            row["unit_cost"] = float(
+                (line_cost_total / row["quantity"]).quantize(
+                    Decimal("0.0001"), rounding=ROUND_HALF_UP
+                )
+            )
 
         # 价格红线：异常先拦，确认后才允许真正加库存/成本。
         price_approver = purchase_receive.assert_price_anomalies(
@@ -891,20 +1031,21 @@ def receive_purchase_order(
 
         received_snapshot = []
         fully_received = True
+        tax_ratio = (po_tax_total / po_base) if po_base > 0 else Decimal("0")
         for key, item in ordered.items():
             received_qty = qty(received_map.get(key, 0))
             if received_qty < qty(item["quantity"]):
                 fully_received = False
+            cumulative_base = line_base_at(item, received_qty)
             received_snapshot.append({
                 **item,
                 "quantity": float(qty(item["quantity"])),
                 "received_quantity": float(received_qty),
-                "received_line_total": round(
-                    float(Decimal(str(item["unit_price"])) * received_qty), 2
-                ),
-                "received_line_total_with_tax": round(
-                    float(Decimal(str(item["unit_price"])) * received_qty)
-                    * (1 + iva_rate + igtf_rate), 2
+                "received_line_total": float(cumulative_base),
+                "received_line_total_with_tax": float(
+                    (cumulative_base * (Decimal("1") + tax_ratio)).quantize(
+                        CENT, rounding=ROUND_HALF_UP
+                    )
                 ),
             })
 

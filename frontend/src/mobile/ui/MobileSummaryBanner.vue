@@ -1,6 +1,6 @@
 <template>
   <div
-    class="relative flex min-h-[76px] items-center overflow-hidden rounded-xl border px-4 py-3 shadow-sm"
+    class="relative flex min-h-[76px] items-center overflow-hidden rounded-xl border p-3 shadow-sm"
     :class="toneClasses"
     :data-tone="tone"
   >

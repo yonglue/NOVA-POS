@@ -63,7 +63,7 @@
               <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithoutTax }}</p>
               <p
                 data-testid="sales-without-tax"
-                class="mt-1.5 truncate font-mono text-[21px] font-black leading-none tracking-tight tabular-nums text-white"
+                class="mt-1.5 truncate font-mono text-[19px] font-black leading-none tracking-tight tabular-nums text-white min-[380px]:text-[21px]"
                 :title="formatMoney(summary.revenue_net)"
               >{{ compactMoney(summary.revenue_net) }}</p>
             </div>
@@ -71,7 +71,7 @@
               <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithTax }}</p>
               <p
                 data-testid="sales-with-tax"
-                class="mt-1.5 truncate font-mono text-[21px] font-black leading-none tracking-tight tabular-nums text-white"
+                class="mt-1.5 truncate font-mono text-[19px] font-black leading-none tracking-tight tabular-nums text-white min-[380px]:text-[21px]"
                 :title="formatMoney(summary.revenue_total)"
               >{{ compactMoney(summary.revenue_total) }}</p>
             </div>
@@ -123,19 +123,19 @@
           :value="formatNumber(summary.low_stock, 0)"
           tone="warning"
           :clickable="canViewInventory"
-          @click="openInventory"
+          @click="openLowStock"
         />
 
         <MobileStatCard
           v-if="canViewFinancial && hasPermission('data:profit_view')"
           :label="labels.netProfit"
         >
-          <span class="flex min-w-0 items-center gap-1.5" :title="summary.net_profit == null ? 'N/D' : formatMoney(summary.net_profit)">
+          <span class="flex min-w-0 items-center gap-1" :title="summary.net_profit == null ? 'N/D' : formatMoney(summary.net_profit)">
             <span class="truncate font-mono text-xl font-black leading-tight tabular-nums" :class="netProfitTone">{{ summary.net_profit == null ? 'N/D' : compactMoney(summary.net_profit) }}</span>
             <span
               v-if="hasPermission('data:cost_view')"
               :title="labels.margin"
-              class="shrink-0 rounded bg-info/10 px-1.5 py-0.5 font-mono text-[10px] font-black leading-none text-info"
+              class="shrink-0 rounded bg-info/10 px-1 py-0.5 font-mono text-[10px] font-black leading-none text-info"
             >{{ formatMarkupPct(summary.margin) }}</span>
           </span>
         </MobileStatCard>
@@ -422,7 +422,16 @@ const openClients = () => {
 
 const openInventory = () => {
   if (!hasPermission("parts:view")) return;
-  window.dispatchEvent(new CustomEvent("switch-mobile-tab", { detail: "products" }));
+  window.dispatchEvent(
+    new CustomEvent("switch-mobile-tab", { detail: { tab: "products", stockFilter: "all" } }),
+  );
+};
+
+const openLowStock = () => {
+  if (!hasPermission("parts:view")) return;
+  window.dispatchEvent(
+    new CustomEvent("switch-mobile-tab", { detail: { tab: "products", stockFilter: "low" } }),
+  );
 };
 
 const onPeriodChange = ({ preset, start, end }) => {

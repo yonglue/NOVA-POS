@@ -7,9 +7,10 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import and_
 from sqlmodel import Session, select
@@ -55,8 +56,10 @@ def update_batch_price(
         )
     if not payload.custom_prices and payload.type not in ("percent", "fixed"):
         raise HTTPException(status_code=400, detail="type must be percent or fixed")
+    if not payload.custom_prices and not math.isfinite(float(payload.value or 0)):
+        raise HTTPException(status_code=400, detail="El valor de ajuste debe ser un número finito")
 
-    query = select(Product)
+    query = select(Product).where(Product.is_active == True)  # noqa: E712
     if payload.part_ids:
         query = query.where(Product.id.in_(payload.part_ids))
     elif payload.category and payload.category != "ALL":
@@ -82,7 +85,13 @@ def update_batch_price(
             raw_price = custom_prices.get(str(part.id))
             if raw_price is None:
                 continue
-            new_price = round(max(0.0, float(raw_price)), 2)
+            price_val = float(raw_price)
+            if not math.isfinite(price_val) or price_val < 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="El precio personalizado debe ser un número finito mayor o igual a 0",
+                )
+            new_price = round(price_val, 2)
         else:
             new_price = compute_new_price(old_price, payload.type, payload.value or 0)
 
@@ -131,7 +140,7 @@ def update_batch_price(
 
 @router.get("/api/parts/price-history")
 def get_price_history(
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=500),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:view")),
 ):
