@@ -246,6 +246,15 @@
           <div class="flex items-center justify-between mt-1">
             <p class="text-xl font-black font-mono leading-tight tabular-nums" :class="getStockClass(selectedPart)">{{ formatStockBreakdown(selectedPart) }}</p>
           </div>
+          <button
+            v-if="hasPermission('parts:stock_adjust')"
+            type="button"
+            class="mt-1.5 inline-flex text-[11px] font-bold text-accent active:opacity-70"
+            data-testid="btn-mobile-initial-stock-correction"
+            @click="openInitialStockCorrection"
+          >
+            {{ labels.correctInitialStock }}
+          </button>
         </div>
         <div class="rounded-xl border border-line bg-surface p-3">
           <div class="flex items-center justify-between">
@@ -416,6 +425,13 @@
       @confirm="confirmDeleteProduct"
     />
 
+    <MobileInitialStockCorrectionSheet
+      :open="initialStockOpen"
+      :part="selectedPart"
+      @close="initialStockOpen = false"
+      @saved="handleInitialStockSaved"
+    />
+
     <MobileBarcodeScanner
       :open="scannerOpen"
       @close="scannerOpen = false"
@@ -435,6 +451,7 @@
 <script setup>
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
+import { formatQty } from "../utils/quantity";
 import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { ref, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
 import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2 } from 'lucide-vue-next';
@@ -472,12 +489,14 @@ import MobileLabelsSheet from "./MobileLabelsSheet.vue";
 import MobileInventoryMoreSheet from "./MobileInventoryMoreSheet.vue";
 import MobileBarcodeScanner from "./MobileBarcodeScanner.vue";
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
+import MobileInitialStockCorrectionSheet from "./MobileInitialStockCorrectionSheet.vue";
 import { useMobileBack, whenMobileBackSettled } from "./ui/overlay";
 
 const labels = localizeReactive({
   inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", priceAdjust: "Ajustes de Precios", bulkCreate: "Crear en lote", labelsButton: "Etiquetas", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
   more: "Más", exportProducts: "Exportar Productos", archived: "Archivados",
   deleteProductTitle: "Eliminar producto",
+  correctInitialStock: "Corregir carga inicial",
   moreGroupProducts: "Configuración de productos", moreGroupBatch: "Lote e impresión", moreGroupData: "Datos y archivo",
   moreCategoriesDesc: "Organizar productos por categoría", moreUnitsDesc: "Gestionar unidades de venta y empaque", morePriceDesc: "Ajuste individual o masivo de precios",
   moreBulkDesc: "Crear varios productos desde archivo o lista", moreLabelsDesc: "Imprimir etiquetas en 80 mm o A4",
@@ -568,6 +587,7 @@ const scannerOpen = ref(false);
 const editProductOpen = ref(false);
 const deleteTarget = ref(null);
 const deleteBusy = ref(false);
+const initialStockOpen = ref(false);
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
   () => hasPermission("transactions:history") || hasPermission("parts:stock_adjust"),
@@ -921,6 +941,7 @@ const openDetail = (part) => {
 };
 const closeDetail = () => {
   showImageZoom.value = false;
+  initialStockOpen.value = false;
   selectedPart.value = null;
 };
 const openInventoryOps = (mode = "lookup", part = null) => {
@@ -939,6 +960,33 @@ const handleInventoryOpsCompleted = () => {
 const openProductEdit = () => {
   if (!selectedPart.value) return;
   editProductOpen.value = true;
+};
+const openInitialStockCorrection = () => {
+  const part = selectedPart.value;
+  if (!part?.id || !hasPermission("parts:stock_adjust")) return;
+  if (!isMobileOnline.value) {
+    showToast(localize("Sin conexión: corregir la carga inicial requiere conexión."), "error");
+    return;
+  }
+  initialStockOpen.value = true;
+};
+const handleInitialStockSaved = async (data) => {
+  if (!data?.part_id) return;
+  const nextStock = Number(data.new_stock);
+  parts.value = parts.value.map((item) =>
+    item.id === data.part_id ? { ...item, stock: nextStock } : item,
+  );
+  if (selectedPart.value?.id === data.part_id) {
+    selectedPart.value = { ...selectedPart.value, stock: nextStock };
+  }
+  showToast(
+    localizeTemplate("Carga inicial corregida: {old} → {new}", {
+      old: formatQty(data.original_quantity),
+      new: formatQty(data.new_quantity),
+    }),
+    "success",
+  );
+  await fetchParts(true, true, true);
 };
 const DELETE_CONFIRM_MESSAGE =
   '¿Eliminar el producto "{name}"? Si tiene historial de ventas o movimientos, se archivará y ocultará sin borrar su historial. Esta acción no se puede deshacer.';

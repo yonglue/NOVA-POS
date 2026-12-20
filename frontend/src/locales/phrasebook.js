@@ -4480,4 +4480,11 @@ Object.assign(PHRASEBOOK, {
   "Sin conexión: anular movimientos requiere conexión.": { zh: "离线状态下无法作废流水，需要联网。", en: "Offline: voiding movements requires a connection." },
   "Sin conexión: exportar movimientos requiere conexión.": { zh: "离线状态下无法导出流水，需要联网。", en: "Offline: exporting movements requires a connection." },
   "Exportar movimientos": { zh: "导出流水", en: "Export movements" },
+  "Cargando carga inicial...": { zh: "正在加载期初库存...", en: "Loading initial stock..." },
+  "No se pudo cargar la carga inicial": { zh: "无法加载期初库存", en: "Could not load initial stock" },
+  "No se pudo guardar la corrección": { zh: "无法保存修正", en: "Could not save correction" },
+  "Debe ser mayor o igual a 0": { zh: "必须是大于等于 0 的数字", en: "Must be greater than or equal to 0" },
+  "Máximo 3 decimales": { zh: "最多 3 位小数", en: "Maximum 3 decimals" },
+  "Ingresa una cantidad válida": { zh: "请输入有效数量", en: "Enter a valid quantity" },
+  "Sin conexión: corregir la carga inicial requiere conexión.": { zh: "离线状态下无法修正期初库存，需要联网。", en: "Offline: correcting initial stock requires a connection." },
 });

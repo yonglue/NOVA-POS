@@ -95,6 +95,7 @@
 - 详情：统一用 `MobileDetailSheet`；头部图标操作放 `#actions`，底部固定操作放 `#footer`（壳已处理上边框和安全区）。
 - 商品详情底栏：有入库/出库/盘点权限时第一行放三个库存作业按钮；有 `parts:manage` 时最下方放「Eliminar（danger 红）+ Editar（primary 深色主按钮）」，头部只保留标签打印图标。删除沿用后端规则：有库存先拦截并提示归零；有历史流水/销售则自动归档，无历史才物理删除；离线禁止删除。
 - 库存流水页（`MobileInventoryHistorySheet`）：右上角导出按钮需 `transactions:history` + `data:cost_view`，用 `MobileExportSheet` 按当前周期/类型/搜索条件导出 xlsx/csv/pdf；仅手工入库/出库（`batch_no` 为空或 `MANUAL-` 开头且来源不是系统前缀）且具备 `parts:stock_adjust` 时在卡片底部显示红色「Anular」，确认后调用 `DELETE /api/transactions/{id}` 生成反向流水并刷新列表；离线禁止导出和作废。
+- 期初库存更正：商品详情库存卡在具备 `parts:stock_adjust` 时显示文字入口「Corregir carga inicial」，打开 `MobileInitialStockCorrectionSheet`；先读 `/api/products/{id}/initial-stock`（无期初记录或已归档直接提示），再填新期初数量（整数/小数受商品基础单位控制）与必填原因；实时展示差额，提交 `/api/products/{id}/initial-stock/correction` 带 `request_id`，成功后更新详情库存、列表与统计并提示旧→新数量；离线禁止打开和提交。
 - 空状态用 `MobileEmpty`；列表到底用 `ListEndHint`。
 
 ## 8. 迁移状态
