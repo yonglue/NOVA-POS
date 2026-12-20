@@ -8,12 +8,12 @@
         aria-modal="true"
         :aria-label="ariaLabel || title"
         tabindex="-1"
-        class="fixed inset-0 z-[var(--mobile-z-bottom-sheet)] flex flex-col justify-end bg-scrim outline-none"
+        class="mobile-bottom-sheet-root fixed inset-0 z-[var(--mobile-z-bottom-sheet)] flex flex-col justify-end outline-none"
         @click.self="requestClose"
         @keydown.esc.stop.prevent="requestClose"
       >
         <div
-          class="mobile-bottom-sheet-panel flex w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl"
+          class="mobile-bottom-sheet-panel relative z-10 flex w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl"
           :class="panelClass"
         >
           <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
@@ -111,12 +111,15 @@ onUnmounted(releaseLock);
 </script>
 
 <style scoped>
+/* 只过渡遮罩背景色和面板位移，不对根节点做 opacity 动画；
+   否则关闭/返回时整个面板变半透明，底层列表会透出来形成重影。 */
+.mobile-bottom-sheet-root { background-color: var(--color-scrim); }
 .mobile-bottom-sheet-enter-active,
-.mobile-bottom-sheet-leave-active { transition: opacity 0.18s ease; }
+.mobile-bottom-sheet-leave-active { transition: background-color 0.18s ease; }
+.mobile-bottom-sheet-enter-from,
+.mobile-bottom-sheet-leave-to { background-color: transparent; }
 .mobile-bottom-sheet-enter-active .mobile-bottom-sheet-panel { transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
 .mobile-bottom-sheet-leave-active .mobile-bottom-sheet-panel { transition: transform 0.18s ease-in; }
-.mobile-bottom-sheet-enter-from,
-.mobile-bottom-sheet-leave-to { opacity: 0; }
 .mobile-bottom-sheet-enter-from .mobile-bottom-sheet-panel,
 .mobile-bottom-sheet-leave-to .mobile-bottom-sheet-panel { transform: translateY(100%); }
 </style>
