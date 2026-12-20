@@ -73,46 +73,60 @@
           @clear="clearSearch"
         />
 
-        <!-- 库存流水、盘点记录与单位入口 -->
-        <div
-          v-if="canViewInventoryHistory || canViewInventoryAudits || canViewUnits"
-          class="grid gap-2"
-          :class="canViewInventoryHistory && canViewInventoryAudits ? 'grid-cols-2' : 'grid-cols-1'"
-        >
-          <MobileButton
-            v-if="canViewInventoryHistory"
-            variant="secondary"
-            size="sm"
-            block
-            data-testid="btn-mobile-inventory-history"
-            @click="inventoryHistoryOpen = true"
+        <!-- 库存流水、盘点记录、分类与单位入口 -->
+        <div class="flex flex-col gap-2">
+          <div
+            v-if="canViewInventoryHistory || canViewInventoryAudits"
+            class="grid gap-2"
+            :class="canViewInventoryHistory && canViewInventoryAudits ? 'grid-cols-2' : 'grid-cols-1'"
           >
-            <History :size="15" />
-            {{ labels.inventoryHistory }}
-          </MobileButton>
-          <MobileButton
-            v-if="canViewInventoryAudits"
-            variant="secondary"
-            size="sm"
-            block
-            data-testid="btn-mobile-inventory-audits"
-            @click="inventoryAuditsOpen = true"
-          >
-            <ClipboardList :size="15" />
-            {{ labels.inventoryAudits }}
-          </MobileButton>
-          <MobileButton
-            v-if="canViewUnits"
-            variant="secondary"
-            size="sm"
-            block
-            class="col-span-2"
-            data-testid="btn-mobile-inventory-units"
-            @click="unitsSheetOpen = true"
-          >
-            <Ruler :size="15" />
-            {{ labels.units }}
-          </MobileButton>
+            <MobileButton
+              v-if="canViewInventoryHistory"
+              variant="secondary"
+              size="sm"
+              block
+              data-testid="btn-mobile-inventory-history"
+              @click="inventoryHistoryOpen = true"
+            >
+              <History :size="15" />
+              {{ labels.inventoryHistory }}
+            </MobileButton>
+            <MobileButton
+              v-if="canViewInventoryAudits"
+              variant="secondary"
+              size="sm"
+              block
+              data-testid="btn-mobile-inventory-audits"
+              @click="inventoryAuditsOpen = true"
+            >
+              <ClipboardList :size="15" />
+              {{ labels.inventoryAudits }}
+            </MobileButton>
+          </div>
+          <div v-if="canViewUnits || canViewCategories" class="grid grid-cols-2 gap-2">
+            <MobileButton
+              v-if="canViewCategories"
+              variant="secondary"
+              size="sm"
+              block
+              data-testid="btn-mobile-inventory-categories"
+              @click="categoriesSheetOpen = true"
+            >
+              <Tags :size="15" />
+              {{ labels.categories }}
+            </MobileButton>
+            <MobileButton
+              v-if="canViewUnits"
+              variant="secondary"
+              size="sm"
+              block
+              data-testid="btn-mobile-inventory-units"
+              @click="unitsSheetOpen = true"
+            >
+              <Ruler :size="15" />
+              {{ labels.units }}
+            </MobileButton>
+          </div>
         </div>
       </div>
 
@@ -339,6 +353,11 @@
       @confirm="handleExportConfirm"
     />
 
+    <MobileCategoriesSheet
+      :open="categoriesSheetOpen"
+      @close="categoriesSheetOpen = false"
+    />
+
     <MobileUnitsSheet
       :open="unitsSheetOpen"
       @close="unitsSheetOpen = false"
@@ -359,7 +378,7 @@ import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, Plus, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler } from 'lucide-vue-next';
+import { Package, Plus, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags } from 'lucide-vue-next';
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
@@ -384,10 +403,11 @@ import MobileInventoryAuditRecordsSheet from "./MobileInventoryAuditRecordsSheet
 import MobileProductEditSheet from "./MobileProductEditSheet.vue";
 import MobileExportSheet from "./ui/MobileExportSheet.vue";
 import MobileUnitsSheet from "./MobileUnitsSheet.vue";
+import MobileCategoriesSheet from "./MobileCategoriesSheet.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
-  inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", units: "Unidades", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
+  inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
   totalSkus: "SKUs totales", skus: "SKUs", inStock: "En stock", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
   tabAll: "Todos",
   searchPlaceholder: "Buscar código, nombre o referencia...",
@@ -461,12 +481,14 @@ const inventoryOpsOpen = ref(false);
 const inventoryHistoryOpen = ref(false);
 const inventoryAuditsOpen = ref(false);
 const unitsSheetOpen = ref(false);
+const categoriesSheetOpen = ref(false);
 const editProductOpen = ref(false);
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
   () => hasPermission("transactions:history") || hasPermission("parts:stock_adjust"),
 );
 const canViewUnits = computed(() => hasPermission("parts:view"));
+const canViewCategories = computed(() => hasPermission("parts:view"));
 const inventoryOpsMode = ref("lookup");
 const inventoryOpsPart = ref(null);
 const selectedPartTotalValue = computed(() => {

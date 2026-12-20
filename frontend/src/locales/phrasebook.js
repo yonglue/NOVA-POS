@@ -4389,4 +4389,9 @@ Object.assign(PHRASEBOOK, {
   "Unidades registradas": { zh: "已登记单位", en: "Registered units" },
   "Permite stock con decimales (ej. litros, kilos).": { zh: "允许小数库存（如升、公斤）。", en: "Allows fractional stock (e.g. liters, kilos)." },
   "Sin conexión: las unidades son de solo lectura.": { zh: "离线状态下单位仅可查看。", en: "Offline: units are read-only." },
+  "Categorías": { zh: "分类", en: "Categories" },
+  "Nueva categoría": { zh: "新分类", en: "New category" },
+  "Categorías registradas": { zh: "已登记分类", en: "Registered categories" },
+  "Sin conexión: las categorías son de solo lectura.": { zh: "离线状态下分类仅可查看。", en: "Offline: categories are read-only." },
+  "{count} productos registrados": { zh: "已登记商品 {count} 件", en: "{count} registered products" },
 });
