@@ -59,6 +59,12 @@
           <span class="font-mono text-xs text-secondary whitespace-nowrap">{{ formatStamp(row.timestamp) }}</span>
         </template>
 
+        <template #cell-oem="{ row }">
+          <span class="block truncate font-mono text-xs text-accent" :title="row.oem || ''">
+            {{ row.oem || "—" }}
+          </span>
+        </template>
+
         <template #cell-product="{ row }">
           <span class="block truncate font-semibold text-primary" :title="(row.name || '—') + ' · ' + (row.oem || '')">
             {{ row.name || "—" }}
@@ -284,10 +290,11 @@ const kindTone = (kind) => {
 };
 
 const historyColumns = computed(() => {
-  // 列多，内边距压到 px-2：1440 宽下 9 列能一次排开，不用横向拖。
+  // 列多，内边距压到 px-2：1440 宽下 10 列能一次排开，不用横向拖。
   const pad = "px-2";
   const cols = [
     { key: "timestamp", label: localizeTemplate("Fecha"), headerClass: pad + " w-[150px]", cellClass: pad + " whitespace-nowrap" },
+    { key: "oem", label: localizeTemplate("Código"), headerClass: pad + " w-[132px]", cellClass: pad + " whitespace-nowrap" },
     { key: "product", label: localizeTemplate("Producto"), headerClass: pad, cellClass: pad + " min-w-0" },
     { key: "kind", label: localizeTemplate("Movimiento"), headerClass: pad + " w-[104px]", cellClass: pad },
     { key: "quantity", label: localizeTemplate("Cantidad"), align: "right", headerClass: pad + " text-right w-[74px]", cellClass: pad },

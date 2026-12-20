@@ -68,9 +68,10 @@
             </td>
             
             <!-- 3. 系统库存 -->
-            <td class=" px-4 text-center font-mono text-muted">
-              <span v-if="row.part">{{ formatQty(row.part.stock) }}</span>
-              <span v-else>-</span>
+            <td class="px-2">
+              <div class="erp-cell-input flex items-center justify-center font-mono text-muted">
+                {{ row.part ? formatQty(row.part.stock) : '-' }}
+              </div>
             </td>
             
             <!-- 4. 实际数量输入 -->
@@ -92,15 +93,22 @@
             </td>
             
             <!-- 5. 差异计算 -->
-            <td class=" px-4 text-center font-mono font-black">
-              <span v-if="!row.part || row.actual_qty === null || row.actual_qty === ''" class="text-muted">-</span>
-              <span v-else-if="getDiff(row) === 0" class="text-muted">0</span>
-              <span v-else-if="getDiff(row) > 0" class="text-success bg-success/10 px-2 py-0.5 rounded border border-success/20">
-                +{{ formatQty(getDiff(row)) }}
-              </span>
-              <span v-else class="text-danger bg-danger/10 px-2 py-0.5 rounded border border-danger/20">
-                {{ formatQty(getDiff(row)) }}
-              </span>
+            <td class="px-2">
+              <div
+                class="erp-cell-input flex items-center justify-center font-mono font-black"
+                :class="
+                  !row.part || row.actual_qty === null || row.actual_qty === '' || getDiff(row) === 0
+                    ? 'text-muted'
+                    : getDiff(row) > 0
+                      ? 'text-success'
+                      : 'text-danger'
+                "
+              >
+                <span v-if="!row.part || row.actual_qty === null || row.actual_qty === ''">-</span>
+                <span v-else-if="getDiff(row) === 0">0</span>
+                <span v-else-if="getDiff(row) > 0">+{{ formatQty(getDiff(row)) }}</span>
+                <span v-else>{{ formatQty(getDiff(row)) }}</span>
+              </div>
             </td>
             
             <!-- 6. 原因输入 -->
@@ -118,14 +126,16 @@
             </td>
 
             <!-- 7. 删除行（审计 4.12 P1-3：选错商品可清掉，不再只能覆盖） -->
-            <td class="px-1 text-center">
-              <button
-                type="button"
-                class="h-6 w-6 rounded text-muted transition hover:bg-danger/10 hover:text-danger"
-                :title="$tv('Eliminar fila')"
+            <td class="px-2 text-center">
+              <AppButton
+                variant="danger-soft"
+                size="xs"
+                icon-only
+                :icon="Trash2"
+                :tooltip="$tv('Eliminar fila')"
                 :data-testid="'audit-remove-row-' + index"
                 @click="removeRow(index)"
-              >×</button>
+              />
             </td>
           </tr>
         </tbody>
@@ -182,6 +192,7 @@ input[type=number]::-webkit-outer-spin-button {
 <script setup>
 import { localize, localizeTemplate } from "../composables/useI18n";
 import { ref, computed, onMounted, nextTick, watch } from "vue";
+import { Trash2 } from "lucide-vue-next";
 import { apiFetch, formatApiError } from "../utils/api";
 import { formatQty, qtyStep, qtyInputMode, roundQty } from "../utils/quantity";
 import { useNotifications } from "../composables/useNotifications";

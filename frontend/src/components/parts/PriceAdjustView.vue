@@ -66,12 +66,14 @@
               </td>
               
               <td class="px-2">
-                <div class="erp-cell-input flex items-center truncate" :class="row.part ? 'text-primary font-semibold' : 'text-muted italic text-xs'" :title="row.part?.name || ''">{{ row.part ? row.part.name : $tv('Esperando...') }}</div>
+                <div class="erp-cell-input flex items-center truncate" :class="row.part ? 'text-primary font-semibold' : 'text-muted'" :title="row.part?.name || ''">{{ row.part ? row.part.name : '—' }}</div>
               </td>
               
-              <td class=" px-4 text-right font-mono text-muted">
-                <span v-if="row.part">${{ formatMoney(row.part.price, { withSymbol: false }) }}</span>
-                <span v-else>-</span>
+              <td class="px-2">
+                <div class="erp-cell-input flex items-center justify-end font-mono text-muted">
+                  <span v-if="row.part">${{ formatMoney(row.part.price, { withSymbol: false }) }}</span>
+                  <span v-else>-</span>
+                </div>
               </td>
 
               <td class=" px-2">

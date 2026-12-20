@@ -71,9 +71,10 @@
                 </td>
 
                 <!-- 3. 库存只读 -->
-                <td class=" px-4 text-center">
-                  <span v-if="row.part" :class="isInsufficient(row) ? 'text-danger font-bold' : 'text-muted'">{{ formatQty(row.part.stock) }}</span>
-                  <span v-else>-</span>
+                <td class="px-2">
+                  <div class="erp-cell-input flex items-center justify-center font-mono" :class="row.part && isInsufficient(row) ? 'text-danger font-bold' : 'text-muted'">
+                    {{ row.part ? formatQty(row.part.stock) : '-' }}
+                  </div>
                 </td>
 
                 <!-- 4. 数量列 -->
@@ -124,9 +125,11 @@
                 </td>
 
                 <!-- 7. 小计 -->
-                <td class=" px-4 text-right font-mono font-bold text-accent">
-                  <span v-if="row.part">${{ formatMoney(lineTotal(row), { withSymbol: false }) }}</span>
-                  <span v-else>-</span>
+                <td class="px-2">
+                  <div class="erp-cell-input flex items-center justify-end font-mono font-bold text-accent">
+                    <span v-if="row.part">${{ formatMoney(lineTotal(row), { withSymbol: false }) }}</span>
+                    <span v-else>-</span>
+                  </div>
                 </td>
 
                 <!-- 8. 删除 -->
