@@ -71,7 +71,7 @@
 | `MobileBottomSheet` | 底部弹层（回款面板、收款历史等）：遮罩、标题、关闭按钮、返回键、滚动锁、安全区 | `open`、`title`、`aria-label`、`panel-class`、`body-class`、`close-disabled`、`#subtitle`、`#footer`、`@close` |
 | `MobileBadge` | 状态徽章 | `tone`（neutral / success / danger / warning / accent / info） |
 | `MobileStatCard` | 统计卡（标签 + 数字 + 提示） | `label`、`value`、`hint`、`tone`、`clickable`、`@click`、`#hint`、`#extra`（底部细分行） |
-| `MobileSearchInput` | 搜索框（带清除按钮） | `v-model`、`placeholder`、`@input`、`@clear` |
+| `MobileSearchInput` | 搜索框（带清除按钮；可选 `#trailing` 插槽放搜索框内右侧操作） | `v-model`、`placeholder`、`@input`、`@clear`、`#trailing` |
 | `MobileSectionTitle` | 区块标题 + 右侧操作 | `title`、`#right` |
 | `MobileEmpty` | 空状态 | `text` |
 | `MobileDetailSheet` | 全屏详情壳：返回、右滑返回、头部操作、固定底栏 | `open`、`title`、`body-class`、`@close`、`#actions`、`#footer` |
@@ -103,7 +103,7 @@
 - **离线收款队列**：回款提交统一走 `MobilePaymentSheet` 的幂等 `request_id`；网络异常时调用 `queueMobilePayment(payload, { clientName })` 暂存本机，联网后 `flushMobilePayments()` 用同一个 `request_id` 自动补传，防止重复收款。待同步记录在客户详情以 `paymentPending` / `paymentFailed` 徽章展示，可在 `MobileOfflineSheet` 重试或删除。
 - **离线状态条**：`MobileLayout` 顶部的 `mobile-offline-bar` 仅在离线、存在待同步收款或同步中显示；点击打开 `MobileOfflineSheet`。不要在单个页面里再写一套离线横幅。
 - **Service Worker**：`frontend/public/sw.js` 只缓存应用壳与静态资源，不缓存 `/api/` 响应（避免跨账号数据泄露）；导航请求网络优先、3.5 秒超时回退缓存页面。构建时 `vite.config.js` 生成 `dist/sw-assets.json`（`dist/assets` + `public` 下的词库/图标），SW 安装时按清单预缓存并忽略 `Vary` 头匹配；发版改静态资源后同步更新 `CACHE_VERSION`。启动期版本/会话检查（`/api/system/version`、`/api/auth/me` 等）必须传 `{ silent: true }`，离线打开 PWA 只显示离线状态条，不弹全局红色网络错误。
-- **扫码库存作业**：入口在 `MobileProductsView` 顶栏扫码按钮（查询）与商品详情底栏「Entrada / Salida / Conteo」（需 `parts:stock_adjust`）。扫码组件统一用 `MobileBarcodeScanner`（`MobileDetailSheet` + `@zxing/browser`，支持相机、相册图片、手输编码、手电筒），检测结果交回 `MobileInventoryOps` 解析。
+- **扫码库存作业**：商品查询入口在 `MobileProductsView` 搜索框右侧扫码按钮（扫描后把条码填入搜索并刷新列表），商品详情底栏「Entrada / Salida / Conteo」进入库存作业（需 `parts:stock_adjust`）。扫码组件统一用 `MobileBarcodeScanner`（`MobileDetailSheet` + `@zxing/browser`，支持相机、相册图片、手输编码、手电筒），查询页直接回填搜索框，库存作业交回 `MobileInventoryOps` 解析。
 - **接口契约**：入库 `POST /api/inventory/stock-in`；出库 `POST /api/inventory/batch-movements`（`direction: "OUT"` + `reason`）；盘点 `POST /api/inventory/audit`（提交时带 `expected_stock`，有差异必须填原因）。三者都带 `request_id`，提交期间禁用重复点击；盘点草稿按账号保存在本机，提交成功后清除。
 - **权限与离线限制**：无 `parts:stock_adjust` 仅显示「Consultar」；离线可查询缓存商品并准备盘点草稿，但提交库存变动需要网络，按钮禁用并在弹层内说明原因。
 - **扫码匹配逻辑**：集中在 `frontend/src/mobile/inventoryOps.js`（OEM / 内部编码 / 交叉引用精确匹配优先，离线回退 `cached_parts`），页面只做交互，不要复制匹配规则。

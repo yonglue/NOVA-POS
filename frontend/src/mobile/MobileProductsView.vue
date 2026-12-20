@@ -31,14 +31,6 @@
                 <Archive :size="18" />
               </MobileIconButton>
               <MobileIconButton
-                tone="accent"
-                :aria-label="$tv('Escanear producto')"
-                data-testid="btn-mobile-inventory-scan"
-                @click="openInventoryOps('lookup')"
-              >
-                <ScanBarcode :size="18" />
-              </MobileIconButton>
-              <MobileIconButton
                 v-if="hasPermission('parts:manage')"
                 tone="solid"
                 :aria-label="$tv('Nuevo producto')"
@@ -74,14 +66,27 @@
           @update:model-value="setStockFilter"
         />
 
-        <!-- 搜索（只读查看） -->
+        <!-- 搜索（只读查看）：扫码入口合并到搜索框右侧 -->
         <MobileSearchInput
           v-model="searchQuery"
           :placeholder="labels.searchPlaceholder"
           :clear-label="$tv('Limpiar')"
           @input="handleSearchInput"
           @clear="clearSearch"
-        />
+        >
+          <template #trailing>
+            <button
+              type="button"
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent transition-colors active:scale-90 active:bg-accent/20"
+              :aria-label="$tv('Escanear producto')"
+              :title="$tv('Escanear producto')"
+              data-testid="btn-mobile-inventory-scan"
+              @click="openInventoryScanner"
+            >
+              <ScanBarcode :size="19" />
+            </button>
+          </template>
+        </MobileSearchInput>
 
         <!-- 库存流水、盘点记录、分类与单位入口 -->
         <div class="flex flex-col gap-2">
@@ -442,6 +447,12 @@
       @close="closeLabelsSheet"
     />
 
+    <MobileBarcodeScanner
+      :open="scannerOpen"
+      @close="scannerOpen = false"
+      @detected="handleInventoryScan"
+    />
+
     <!-- 图片全屏预览 -->
     <Teleport to="body">
       <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[var(--mobile-z-image-zoom)] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
@@ -487,6 +498,7 @@ import MobilePriceAdjustSheet from "./MobilePriceAdjustSheet.vue";
 import MobileArchivedProductsSheet from "./MobileArchivedProductsSheet.vue";
 import MobileBulkCreateSheet from "./MobileBulkCreateSheet.vue";
 import MobileLabelsSheet from "./MobileLabelsSheet.vue";
+import MobileBarcodeScanner from "./MobileBarcodeScanner.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
@@ -570,6 +582,7 @@ const bulkCreateOpen = ref(false);
 const archivedOpen = ref(false);
 const labelsSheetOpen = ref(false);
 const labelsInitialPart = ref(null);
+const scannerOpen = ref(false);
 const editProductOpen = ref(false);
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
@@ -756,6 +769,27 @@ const clearSearch = () => {
     searchTimeout = null;
   }
   fetchParts(true);
+};
+
+const openInventoryScanner = () => {
+  scannerOpen.value = true;
+};
+
+const handleInventoryScan = (code) => {
+  scannerOpen.value = false;
+  const clean = String(code || "").trim();
+  if (!clean) return;
+  searchQuery.value = clean;
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
+  // 扫码查找不受当前库存状态筛选影响，先回到 Todos 再刷新列表。
+  if (stockFilter.value !== "all") {
+    stockFilter.value = "all";
+  } else {
+    fetchParts(true);
+  }
 };
 
 const setStockFilter = (key) => {
