@@ -1,6 +1,6 @@
 """orders: salesperson 字段，区分协作挂单的录单业绩与收银出单人
 
-Revision ID: d8e9f0a1b2c3
+Revision ID: e6f7a8b9c0d1
 Revises: a9f8e7d6c5b4
 Create Date: 2026-12-20
 """
@@ -8,7 +8,7 @@ Create Date: 2026-12-20
 import sqlalchemy as sa
 from alembic import op
 
-revision = "d8e9f0a1b2c3"
+revision = "e6f7a8b9c0d1"
 down_revision = "a9f8e7d6c5b4"
 branch_labels = None
 depends_on = None
