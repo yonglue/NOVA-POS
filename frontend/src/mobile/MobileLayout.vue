@@ -33,7 +33,7 @@
     <!-- 底部导航 (4 个业务 Tab；Mi Perfil 移入右上角头像入口) -->
     <!-- 修复：给底部加上 pb-safe，避免被 iOS 的底部横条遮挡 -->
     <nav
-      class="fixed bottom-0 left-0 right-0 bg-surface border-t border-line flex items-center justify-around z-40 shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))] transition-transform duration-200"
+      class="fixed bottom-0 left-0 right-0 bg-surface border-t border-line flex items-center justify-around z-[var(--mobile-z-nav)] shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))] transition-transform duration-200"
       :class="isKeyboardOpen ? 'translate-y-full opacity-0 pointer-events-none' : ''"
     >
       <button

@@ -257,7 +257,7 @@
               :href="currentExpense.receipt_url"
               target="_blank"
               rel="noopener"
-              class="inline-block overflow-hidden rounded-lg border border-line bg-white"
+              class="inline-block overflow-hidden rounded-lg border border-line bg-white receipt-paper"
               :title="$tv('Ver comprobante')"
             >
               <img
@@ -412,7 +412,7 @@
                       :href="formData.receipt_url"
                       target="_blank"
                       rel="noopener"
-                      class="inline-block overflow-hidden rounded-lg border border-line bg-white"
+                      class="inline-block overflow-hidden rounded-lg border border-line bg-white receipt-paper"
                       :title="$tv('Ver comprobante')"
                     >
                       <img :src="formData.receipt_url" :alt="$tv('Comprobante')" class="h-24 w-24 object-cover" />

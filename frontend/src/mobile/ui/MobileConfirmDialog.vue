@@ -3,7 +3,7 @@
     <Transition name="mobile-confirm">
       <div
         v-if="visible"
-        class="fixed inset-0 z-[200] flex items-center justify-center bg-scrim p-4"
+        class="fixed inset-0 z-[var(--mobile-z-confirm)] flex items-center justify-center bg-scrim p-4"
         role="presentation"
         @click.self="$emit('cancel')"
       >

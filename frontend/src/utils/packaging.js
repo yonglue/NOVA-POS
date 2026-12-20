@@ -98,17 +98,49 @@ const UNIT_LABELS = {
   },
 };
 
-/** 库存单位展示名；只映射通用单位，商品自定义单位保持原文。 */
-export function formatStockUnit(unitName) {
-  const text = String(unitName || "").trim();
-  if (!text) return "";
-  const lang = getLanguage();
-  const map = UNIT_LABELS[lang];
-  if (!map) return text;
-  const key = text
+function normalizeUnitKey(text) {
+  return text
     .toUpperCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
+}
+
+const UNIT_PLURALS = {
+  en: {
+    UNIDAD: "Units", UNIDADES: "Units", UNIT: "Units", UNITS: "Units",
+    CAJA: "Boxes", CAJAS: "Boxes", BOX: "Boxes", BOXES: "Boxes",
+    BULTO: "Packs", BULTOS: "Packs", PACK: "Packs", PACKS: "Packs",
+    PAQUETE: "Packs", PAQUETES: "Packs", BUNDLE: "Bundles", BUNDLES: "Bundles",
+    DOCENA: "Dozen", DOCENAS: "Dozen", DOZEN: "Dozen", DOZENS: "Dozen",
+    PAR: "Pairs", PARES: "Pairs", PAIR: "Pairs", PAIRS: "Pairs",
+  },
+  es: {
+    UNIDAD: "Unidades", UNIDADES: "Unidades", UNIT: "Unidades", UNITS: "Unidades",
+    CAJA: "Cajas", CAJAS: "Cajas", BOX: "Cajas", BOXES: "Cajas",
+    BULTO: "Bultos", BULTOS: "Bultos", PACK: "Bultos", PACKS: "Bultos",
+    PAQUETE: "Paquetes", PAQUETES: "Paquetes", BUNDLE: "Paquetes", BUNDLES: "Paquetes",
+    DOCENA: "Docenas", DOCENAS: "Docenas", DOZEN: "Docenas", DOZENS: "Docenas",
+    PAR: "Pares", PARES: "Pares", PAIR: "Pares", PAIRS: "Pares",
+  },
+};
+
+/** 库存单位展示名；只映射通用单位，商品自定义单位保持原文。qty 用于西语/英语单复数。 */
+export function formatStockUnit(unitName, qty = 1) {
+  const text = String(unitName || "").trim();
+  if (!text) return "";
+  const lang = getLanguage();
+  const count = Math.abs(Number(qty));
+  const plural = Number.isFinite(count) && count !== 1;
+  if (lang === "es") {
+    if (!plural) return text;
+    return UNIT_PLURALS.es[normalizeUnitKey(text)] || text;
+  }
+  const map = UNIT_LABELS[lang];
+  if (!map) return text;
+  const key = normalizeUnitKey(text);
+  if (plural && lang === "en") {
+    return UNIT_PLURALS.en[key] || map[key] || text;
+  }
   return map[key] || text;
 }
 
@@ -120,14 +152,12 @@ export function formatStockUnit(unitName) {
 export function formatStockBreakdown(part) {
   const stock = Number(part?.stock);
   const baseUnit = getEffectiveBaseUnit(part);
-  const baseUnitText = formatStockUnit(baseUnit) || baseUnit;
-  if (!Number.isFinite(stock)) return `0 ${baseUnitText}`;
+  if (!Number.isFinite(stock)) return `0 ${formatStockUnit(baseUnit, 0) || baseUnit}`;
 
   const packQty = getEffectivePackQty(part);
   const packUnit = getEffectivePackUnit(part);
-  const packUnitText = formatStockUnit(packUnit) || packUnit;
   if (packQty <= 1 || !packUnit || packUnit === baseUnit) {
-    return `${formatQty(stock)} ${baseUnitText}`;
+    return `${formatQty(stock)} ${formatStockUnit(baseUnit, stock) || baseUnit}`;
   }
 
   const sign = stock < 0 ? "-" : "";
@@ -135,7 +165,7 @@ export function formatStockBreakdown(part) {
   const packs = Math.floor(abs / packQty);
   const remainder = Number((abs - packs * packQty).toFixed(3));
   const parts = [];
-  if (packs > 0) parts.push(`${formatQty(packs)} ${packUnitText}`);
-  if (remainder > 0 || packs === 0) parts.push(`${formatQty(remainder)} ${baseUnitText}`);
+  if (packs > 0) parts.push(`${formatQty(packs)} ${formatStockUnit(packUnit, packs) || packUnit}`);
+  if (remainder > 0 || packs === 0) parts.push(`${formatQty(remainder)} ${formatStockUnit(baseUnit, remainder) || baseUnit}`);
   return `${sign}${parts.join(" + ")}`;
 }

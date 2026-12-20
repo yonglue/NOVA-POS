@@ -7,7 +7,7 @@
       class="relative z-10 bg-surface-raised flex flex-col min-h-full"
     >
       <!-- 顶部固定区 -->
-      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
+      <header class="sticky top-0 z-20 bg-surface-raised/90 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-line flex flex-col gap-3">
         <MobilePageHeader :title="labels.inventory" :icon="Package">
           <template #right>
             <!-- 固定占位槽：仅低库存时显示下载按钮，切换筛选时顶栏宽度不变、不抖动 -->
@@ -25,41 +25,25 @@
           </template>
         </MobilePageHeader>
 
-        <!-- 库存看板：与 Ventas / Clientes 同款渐变横幅 -->
-        <div v-if="hasPermission('data:cost_view')" class="rounded-xl bg-gradient-to-r from-success to-success/80 px-4 py-2.5 shadow-sm">
-          <div class="flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
-              <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(inventoryStats.value)">{{ formatMoney(inventoryStats.value) }}</p>
+        <!-- 库存看板：统一汇总横幅 -->
+        <MobileSummaryBanner v-if="hasPermission('data:cost_view')" tone="success">
+          <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
+          <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(inventoryStats.value)">{{ formatMoney(inventoryStats.value) }}</p>
+          <template #meta>
+            <div class="min-w-0 text-right">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.skus }}</p>
+              <p class="mt-1.5 truncate font-mono text-base font-black leading-none tabular-nums text-white/95">{{ inventoryStats.total }}</p>
             </div>
-            <div class="flex shrink-0 items-center border-l border-white/20 pl-3">
-              <div class="text-right">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.totalSkus }}</p>
-                <p class="mt-0.5 font-mono text-base font-black leading-tight text-white/95">{{ inventoryStats.total }}</p>
-              </div>
-            </div>
-          </div>
-        </div>
+          </template>
+        </MobileSummaryBanner>
 
-        <!-- 胶囊统计：同时作为库存筛选（SKUs / 有库存 / 低库存 / 已售罄） -->
-        <div class="flex items-center gap-1.5">
-          <MobileChip block :active="stockFilter === 'all'" @click="setStockFilter('all')">
-            <span class="truncate">{{ labels.skus }}</span>
-            <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.total }}</span>
-          </MobileChip>
-          <MobileChip block :active="stockFilter === 'in'" @click="setStockFilter('in')">
-            <span class="truncate">{{ labels.inStock }}</span>
-            <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.inStock }}</span>
-          </MobileChip>
-          <MobileChip block tone="warning" :active="stockFilter === 'low'" @click="setStockFilter('low')">
-            <span class="truncate">{{ labels.lowStockFilter }}</span>
-            <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.lowStock }}</span>
-          </MobileChip>
-          <MobileChip block tone="danger" :active="stockFilter === 'out'" @click="setStockFilter('out')">
-            <span class="truncate">{{ labels.outOfStock }}</span>
-            <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ inventoryStats.outOfStock }}</span>
-          </MobileChip>
-        </div>
+        <!-- 状态筛选：与订单/客户页共用 MobileSegment，避免窄屏胶囊截断 -->
+        <MobileSegment
+          stacked
+          :model-value="stockFilter"
+          :options="stockSegmentOptions"
+          @update:model-value="setStockFilter"
+        />
 
         <!-- 搜索（只读查看） -->
         <MobileSearchInput
@@ -70,7 +54,7 @@
           @clear="clearSearch"
         />
         <MobileLoadingIndicator :active="partIsRefreshing" :label="$tv('Cargando')" />
-      </div>
+      </header>
 
       <!-- ========== 1. 商品列表 Tab ========== -->
       <div
@@ -240,7 +224,7 @@
 
     <!-- 图片全屏预览 -->
     <Teleport to="body">
-      <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
+      <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[var(--mobile-z-image-zoom)] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
         <img :src="firstImage" :alt="labels.productImage" class="max-w-full max-h-full object-contain rounded-lg" />
         <button type="button" :aria-label="$tv('Cerrar')" @click.stop="showImageZoom = false" class="absolute top-[calc(1.5rem+env(safe-area-inset-top))] right-5 p-3 text-white bg-white/10 rounded-full active:scale-90"><XCircle :size="24" /></button>
       </div>
@@ -261,7 +245,8 @@ import { usePermissions } from "../composables/usePermissions";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
-import MobileChip from "./ui/MobileChip.vue";
+import MobileSegment from "./ui/MobileSegment.vue";
+import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
@@ -340,6 +325,13 @@ const inventoryStats = computed(() => {
     outOfStock,
   };
 });
+
+const stockSegmentOptions = computed(() => [
+  { key: "all", label: labels.skus, count: inventoryStats.value.total, tone: "primary" },
+  { key: "in", label: labels.inStock, count: inventoryStats.value.inStock, tone: "success" },
+  { key: "low", label: labels.lowStockFilter, count: inventoryStats.value.lowStock, tone: "warning" },
+  { key: "out", label: labels.outOfStock, count: inventoryStats.value.outOfStock, tone: "danger" },
+]);
 
 const reorderPoint = (part) => Math.max(Number(part?.min_stock) || 0, 5);
 // 已售罄（stock <= 0）归入 Agotados，不再重复标记“Bajo Stock”。

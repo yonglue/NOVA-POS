@@ -39,7 +39,7 @@
       <div class="rounded-xl border border-line bg-surface shadow-xs">
         <!-- 流水标题 + 切换标签：滑到流水区后吸顶在顶栏下方 -->
         <div
-          class="sticky top-[65px] z-10 rounded-t-xl bg-surface/95 backdrop-blur-xl"
+          class="sticky top-[var(--mobile-header-height,69px)] z-10 rounded-t-xl bg-surface/95 backdrop-blur-xl"
           :class="feedTabs.length > 1 ? '' : 'border-b border-line/60'"
           data-testid="home-feed-sticky"
         >

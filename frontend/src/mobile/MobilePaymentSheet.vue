@@ -1,30 +1,15 @@
 <template>
-  <Teleport to="body">
-    <Transition name="pay-sheet">
-      <div
-        v-if="open"
-        ref="sheetEl"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="labels.title"
-        tabindex="-1"
-        class="fixed inset-0 z-[10050] flex flex-col justify-end bg-black/50 outline-none"
-        @click.self="close"
-        @keydown.esc.stop.prevent="close"
-      >
-        <div class="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl">
-          <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
-            <div class="min-w-0">
-              <h2 class="truncate text-base font-bold text-primary">{{ labels.title }}</h2>
-              <p class="mt-0.5 truncate text-sm font-bold text-primary">{{ client?.name }}</p>
-            </div>
-            <MobileIconButton :aria-label="labels.close" @click="close">
-              <X :size="20" />
-            </MobileIconButton>
-          </header>
-
-          <div class="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
-            <div class="flex items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger/10 px-3 py-3">
+  <MobileBottomSheet
+    :open="open"
+    :title="labels.title"
+    :close-disabled="submitting"
+    body-class="space-y-3 px-4 py-4"
+    @close="close"
+  >
+    <template #subtitle>
+      <p class="mt-0.5 truncate text-sm font-bold text-primary">{{ client?.name }}</p>
+    </template>
+    <div class="flex items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger/10 px-3 py-3">
               <span class="text-[11px] font-bold uppercase tracking-wider text-danger/80">{{ labels.debt }}</span>
               <span class="font-mono text-2xl font-black leading-none tabular-nums text-danger">{{ formatMoney(client?.debt || 0) }}</span>
             </div>
@@ -133,35 +118,29 @@
             </div>
 
             <p v-if="errorMessage" class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-bold text-danger">
-              {{ errorMessage }}
-            </p>
+      {{ errorMessage }}
+    </p>
 
-          </div>
-
-          <div class="shrink-0 border-t border-line bg-surface px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
-            <MobileButton block :disabled="submitting" @click="submit">
-              <Loader2 v-if="submitting" :size="17" class="animate-spin" />
-              <HandCoins v-else :size="17" />
-              {{ submitting ? labels.saving : labels.save }}
-            </MobileButton>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    <template #footer>
+      <MobileButton block :disabled="submitting" @click="submit">
+        <Loader2 v-if="submitting" :size="17" class="animate-spin" />
+        <HandCoins v-else :size="17" />
+        {{ submitting ? labels.saving : labels.save }}
+      </MobileButton>
+    </template>
+  </MobileBottomSheet>
 </template>
 
 <script setup>
-import { computed, ref, watch, nextTick, onUnmounted, onDeactivated } from "vue";
-import { X, HandCoins, Loader2 } from "lucide-vue-next";
+import { computed, ref, watch, onUnmounted } from "vue";
+import { HandCoins, Loader2 } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, parseMoneyInput } from "../utils/money";
 import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import MobileButton from "./ui/MobileButton.vue";
-import MobileIconButton from "./ui/MobileIconButton.vue";
+import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
-import { lockMobileScroll, useMobileBack } from "./ui/overlay";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -207,7 +186,6 @@ const BS_METHODS = [
 ];
 
 const { showToast } = useNotifications();
-const sheetEl = ref(null);
 const submitting = ref(false);
 const errorMessage = ref("");
 const contextError = ref("");
@@ -215,7 +193,6 @@ const openOrders = ref([]);
 const rateDefault = ref(0);
 const form = ref(emptyForm());
 let contextRequestId = 0;
-let releaseScrollLock = null;
 
 function emptyForm() {
   return {
@@ -370,51 +347,17 @@ watch(
   (open) => {
     if (!open) {
       contextRequestId += 1;
-      const root = sheetEl.value;
-      if (root && root.contains(document.activeElement)) {
-        document.activeElement.blur?.();
-      }
-      if (releaseScrollLock) {
-        releaseScrollLock();
-        releaseScrollLock = null;
-      }
       return;
     }
     errorMessage.value = "";
     contextError.value = "";
     form.value = emptyForm();
-    if (!releaseScrollLock) releaseScrollLock = lockMobileScroll();
-    nextTick(() => sheetEl.value?.focus({ preventScroll: true }));
     loadContext();
   },
   { immediate: true },
 );
 
-useMobileBack(
-  () => props.open,
-  () => {
-    if (submitting.value) return false;
-    close();
-    return true;
-  },
-);
-
-onDeactivated(() => {
-  if (props.open) emit("close");
-});
-
 onUnmounted(() => {
   contextRequestId += 1;
-  if (releaseScrollLock) {
-    releaseScrollLock();
-    releaseScrollLock = null;
-  }
 });
 </script>
-
-<style scoped>
-.pay-sheet-enter-active { transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
-.pay-sheet-leave-active { transition: all 0.22s cubic-bezier(0.4, 0, 1, 1); }
-.pay-sheet-enter-from,
-.pay-sheet-leave-to { opacity: 0; transform: translateY(100%); }
-</style>

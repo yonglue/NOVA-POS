@@ -98,6 +98,7 @@ for (const f of files) {
     let n = 0;
     for (const line of lines) {
       if (line.includes("receipt-paper")) continue; // 小票预览区：白底黑字是设计意图
+      if (line.includes("data-ui-allow-bg-white")) continue; // 显式豁免：开关圆点等必须为纯白的中性控件
       if (isMoneyUtil) continue; // 金额工具自身是唯一实现处
       // 登录品牌页与客显使用独立设计色板，不跟随后台主题 token。
       if (r.id === "arbitrary-color" && BRAND_PALETTE_FILES.has(rel)) continue;

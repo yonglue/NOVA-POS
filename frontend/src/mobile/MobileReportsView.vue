@@ -57,65 +57,53 @@
         :aria-busy="isRefreshing"
       >
       <section class="px-4 pt-4">
-        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-3.5 py-3 shadow-lg">
-          <div class="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-accent/20 blur-3xl"></div>
-          <div class="relative">
-            <div
-              class="grid gap-2"
-              :class="
-                showRateColumn
-                  ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
-                  : 'grid-cols-2'
-              "
-            >
-              <div class="min-w-0">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithoutTax }}</p>
-                <p
-                  data-testid="sales-without-tax"
-                  class="mt-1.5 truncate font-mono text-[18px] font-black leading-none tracking-tight tabular-nums text-white"
-                  :title="formatMoney(summary.revenue_net)"
-                >{{ compactMoney(summary.revenue_net) }}</p>
+        <MobileSummaryBanner :show-meta="showRateColumn">
+          <div class="grid grid-cols-2 gap-2">
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithoutTax }}</p>
+              <p
+                data-testid="sales-without-tax"
+                class="mt-1.5 truncate font-mono text-[21px] font-black leading-none tracking-tight tabular-nums text-white"
+                :title="formatMoney(summary.revenue_net)"
+              >{{ compactMoney(summary.revenue_net) }}</p>
+            </div>
+            <div class="min-w-0 border-l border-white/15 pl-2.5">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithTax }}</p>
+              <p
+                data-testid="sales-with-tax"
+                class="mt-1.5 truncate font-mono text-[21px] font-black leading-none tracking-tight tabular-nums text-white"
+                :title="formatMoney(summary.revenue_total)"
+              >{{ compactMoney(summary.revenue_total) }}</p>
+            </div>
+          </div>
+          <template #meta>
+            <div data-testid="rate-column" class="min-w-0">
+              <p class="text-[10px] font-bold uppercase leading-none tracking-wider text-white/75">{{ labels.rate }}</p>
+              <!-- 汇率未返回时只占位，不阻塞销售数字；返回且有效才显示芯片，未更新则收起 -->
+              <div v-if="!ratesSettled" data-testid="rate-placeholder" class="mt-1" aria-hidden="true">
+                <span class="block h-[17px] w-16 animate-pulse rounded-md border border-white/10 bg-white/10"></span>
               </div>
-              <div class="min-w-0 border-l border-white/15 pl-2.5">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithTax }}</p>
-                <p
-                  data-testid="sales-with-tax"
-                  class="mt-1.5 truncate font-mono text-[18px] font-black leading-none tracking-tight tabular-nums text-white"
-                  :title="formatMoney(summary.revenue_total)"
-                >{{ compactMoney(summary.revenue_total) }}</p>
-              </div>
-              <div
-                v-if="showRateColumn"
-                data-testid="rate-column"
-                class="min-w-0 border-l border-white/15 pl-2.5"
-              >
-                <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.rate }}</p>
-                <!-- 汇率未返回时只占位，不阻塞销售数字；返回且有效才显示芯片，未更新则收起 -->
-                <div v-if="!ratesSettled" data-testid="rate-placeholder" class="mt-1" aria-hidden="true">
-                  <span class="block h-[17px] w-16 animate-pulse rounded-md border border-white/10 bg-white/10"></span>
+              <div v-else class="mt-0.5 flex flex-col gap-0.5">
+                <div
+                  v-if="showBillingRate"
+                  data-testid="billing-rate-chip"
+                  :title="labels.appliedRateHint"
+                  class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-white/75 backdrop-blur"
+                >
+                  {{ labels.today }} <span class="font-bold text-white">{{ formatNumber(billingRate) }}</span>
                 </div>
-                <div v-else class="mt-1 flex flex-col gap-1">
-                  <div
-                    v-if="showBillingRate"
-                    data-testid="billing-rate-chip"
-                    :title="labels.appliedRateHint"
-                    class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-tight tabular-nums text-white/75 backdrop-blur"
-                  >
-                    {{ labels.today }} <span class="font-bold text-white">{{ formatNumber(billingRate) }}</span>
-                  </div>
-                  <div
-                    v-if="showReferenceRate"
-                    data-testid="reference-rate-chip"
-                    :title="labels.referenceRateHint"
-                    class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-tight tabular-nums text-white/75 backdrop-blur"
-                  >
-                    {{ referenceRateLabel }} <span class="font-bold text-white">{{ formatNumber(referenceRate) }}</span>
-                  </div>
+                <div
+                  v-if="showReferenceRate"
+                  data-testid="reference-rate-chip"
+                  :title="labels.referenceRateHint"
+                  class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-white/75 backdrop-blur"
+                >
+                  {{ referenceRateLabel }} <span class="font-bold text-white">{{ formatNumber(referenceRate) }}</span>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+          </template>
+        </MobileSummaryBanner>
       </section>
 
       <!-- 快捷卡 2×2：应收、低库存、净利、库存价值，一眼看完老板最关心的 4 个数字 -->
@@ -147,7 +135,7 @@
             <span
               v-if="hasPermission('data:cost_view')"
               :title="labels.margin"
-              class="shrink-0 rounded bg-info/10 px-1.5 py-0.5 font-mono text-[9px] font-black leading-none text-info"
+              class="shrink-0 rounded bg-info/10 px-1.5 py-0.5 font-mono text-[10px] font-black leading-none text-info"
             >{{ formatMarkupPct(summary.margin) }}</span>
           </span>
         </MobileStatCard>
@@ -180,6 +168,7 @@ import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileStatCard from "./ui/MobileStatCard.vue";
+import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import {
   veAddDays,
   veDateKey,

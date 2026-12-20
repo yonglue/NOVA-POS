@@ -5,7 +5,7 @@
     type="button"
     data-testid="mobile-quick-add"
     :aria-label="$tv('Registro rápido')"
-    class="fixed right-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-accent/30 transition-transform active:scale-90"
+    class="fixed right-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[var(--mobile-z-quick-fab)] flex h-14 w-14 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-accent/30 transition-transform active:scale-90"
     :class="sheetMode === 'actions' ? 'rotate-45' : ''"
     :aria-expanded="sheetMode === 'actions'"
     @click="sheetMode === 'actions' ? closeActions() : openActions()"
@@ -16,7 +16,7 @@
   <!-- 点击空白关闭 -->
   <div
     v-if="sheetMode === 'actions'"
-    class="fixed inset-0 z-20"
+    class="fixed inset-0 z-[var(--mobile-z-quick-scrim)] bg-scrim/25"
     aria-hidden="true"
     @click="closeActions"
   ></div>
@@ -27,7 +27,7 @@
       v-if="sheetMode === 'actions'"
       role="dialog"
       :aria-label="$tv('Registro rápido')"
-      class="fixed right-4 bottom-[calc(152px+env(safe-area-inset-bottom))] z-40 flex flex-col items-end gap-2"
+      class="fixed right-4 bottom-[calc(152px+env(safe-area-inset-bottom))] z-[var(--mobile-z-quick-menu)] flex flex-col items-end gap-2"
       @keydown.esc.stop.prevent="closeActions"
     >
       <button
@@ -177,7 +177,7 @@
           :href="expense.receipt_url"
           target="_blank"
           rel="noopener"
-          class="mt-2 block overflow-hidden rounded-xl border border-line bg-white"
+          class="mt-2 block overflow-hidden rounded-xl border border-line bg-white receipt-paper"
           :title="$tv('Ver comprobante')"
         >
           <img :src="expense.receipt_url" :alt="$tv('Comprobante')" class="max-h-48 w-full object-contain" />
@@ -271,7 +271,7 @@
           </span>
         </span>
         <span class="shrink-0 text-right">
-          <span class="block text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ $tv("Deuda") }}</span>
+          <span class="block text-[10px] font-bold uppercase tracking-wider text-danger/80">{{ $tv("Deuda") }}</span>
           <span class="mt-0.5 block font-mono text-sm font-black tabular-nums text-danger">{{ formatMoney(client.debt) }}</span>
         </span>
         <ChevronRight :size="16" class="shrink-0 text-muted" />

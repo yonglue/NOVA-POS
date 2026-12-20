@@ -1,12 +1,13 @@
 <template>
   <div ref="rootRef" class="relative z-30">
-    <div class="grid grid-cols-5 gap-0.5">
+    <!-- 前 4 个预设等宽；自定义按钮保留更宽的弹性列，避免 11px 西语 “Personalizar” 被截断 -->
+    <div class="grid grid-cols-[repeat(4,minmax(0,1fr))_minmax(4.75rem,auto)] gap-0.5">
       <MobileChip
         v-for="preset in presetButtons"
         :key="preset.key"
         :data-testid="`period-preset-${preset.key}`"
         :active="isPresetActive(preset.key)"
-        class="!w-full !justify-center !whitespace-nowrap !px-0.5 !text-[9px] !tracking-tight"
+        class="!h-9 !w-full !min-w-0 !justify-center !overflow-hidden !whitespace-nowrap !px-0.5 !text-[11px] !tracking-tight"
         @click="choosePreset(preset.key)"
       >
         {{ preset.key === "custom" ? customPresetLabel : preset.label }}
@@ -93,7 +94,7 @@
               type="button"
               data-testid="calendar-prev-month"
               :aria-label="$tv('Mes anterior')"
-              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-primary transition-transform active:scale-95"
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-primary transition-transform active:scale-95"
               @click="shiftCalendarMonth(-1)"
             >
               <ChevronLeft :size="18" />
@@ -104,7 +105,7 @@
               data-testid="calendar-next-month"
               :aria-label="$tv('Mes siguiente')"
               :disabled="!canNextMonth"
-              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-primary transition-transform active:scale-95 disabled:pointer-events-none disabled:opacity-30"
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-primary transition-transform active:scale-95 disabled:pointer-events-none disabled:opacity-30"
               @click="shiftCalendarMonth(1)"
             >
               <ChevronRight :size="18" />
@@ -125,7 +126,7 @@
                 :disabled="cell.disabled"
                 :aria-label="formatLongDate(cell.key)"
                 :aria-pressed="cell.selected"
-                class="flex h-9 items-center justify-center rounded-lg text-[13px] font-bold transition-colors disabled:pointer-events-none disabled:opacity-25"
+                class="flex h-10 items-center justify-center rounded-lg text-[13px] font-bold transition-colors disabled:pointer-events-none disabled:opacity-25"
                 :class="
                   cell.selected
                     ? 'bg-accent text-white shadow-sm'
@@ -149,7 +150,7 @@
 
     <p
       data-testid="period-range-label"
-      class="mt-1.5 min-h-[13px] truncate font-mono text-[10px] leading-[13px] text-muted"
+      class="mt-1.5 min-h-[15px] truncate font-mono text-[11px] leading-[15px] text-muted"
       aria-live="polite"
     >{{ displayRangeLabel }}</p>
   </div>

@@ -1,0 +1,53 @@
+<template>
+  <div
+    class="relative flex min-h-[76px] items-center overflow-hidden rounded-xl border px-4 py-3 shadow-sm"
+    :class="toneClasses"
+    :data-tone="tone"
+  >
+    <div
+      v-if="tone === 'hero'"
+      class="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-accent/25 blur-3xl"
+      aria-hidden="true"
+    />
+    <div class="relative flex w-full items-center justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <slot />
+      </div>
+      <div
+        v-if="showMeta && $slots.meta"
+        class="flex shrink-0 items-center gap-3 border-l pl-3"
+        :class="dividerClass"
+      >
+        <slot name="meta" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed } from "vue";
+
+// 移动端顶部汇总横幅：各页统一高度、内边距、圆角和主数字字号。
+// tone 只负责底色：hero 品牌深蓝 / danger 欠款 / success 库存。
+const props = defineProps({
+  tone: {
+    type: String,
+    default: "hero",
+    validator: (value) => ["hero", "danger", "success"].includes(value),
+  },
+  showMeta: {
+    type: Boolean,
+    default: true,
+  },
+});
+
+const toneClasses = computed(() => {
+  if (props.tone === "danger") return "border-transparent bg-gradient-to-r from-danger to-danger/80";
+  if (props.tone === "success") return "border-transparent bg-gradient-to-r from-success to-success/80";
+  return "border-white/10 bg-hero shadow-lg";
+});
+
+const dividerClass = computed(() =>
+  props.tone === "hero" ? "border-white/15" : "border-white/20",
+);
+</script>

@@ -22,9 +22,12 @@ describe("stock unit display localization", () => {
     expect(formatStockUnit("MiCajaEspecial")).toBe("MiCajaEspecial");
   });
 
-  it("keeps Spanish source names for Spanish mode", () => {
+  it("pluralizes Spanish units by quantity", () => {
     setLanguage("es");
     expect(formatStockUnit("Unidad")).toBe("Unidad");
+    expect(formatStockUnit("Unidad", 1)).toBe("Unidad");
+    expect(formatStockUnit("Unidad", 5)).toBe("Unidades");
+    expect(formatStockUnit("MiCajaEspecial", 5)).toBe("MiCajaEspecial");
     expect(
       formatStockBreakdown({
         stock: 5,
@@ -32,7 +35,28 @@ describe("stock unit display localization", () => {
         packaging_unit: "Bulto",
         packaging_qty: 12,
       }),
-    ).toBe("5 Unidad");
+    ).toBe("5 Unidades");
+    expect(
+      formatStockBreakdown({
+        stock: 25,
+        base_unit: "Unidad",
+        packaging_unit: "Caja",
+        packaging_qty: 12,
+      }),
+    ).toBe("2 Cajas + 1 Unidad");
+    expect(
+      formatStockBreakdown({
+        stock: 24,
+        base_unit: "Unidad",
+        packaging_unit: "Caja",
+        packaging_qty: 12,
+      }),
+    ).toBe("2 Cajas");
+    expect(formatStockBreakdown({ stock: 1, base_unit: "Unidad" })).toBe("1 Unidad");
+    setLanguage("en");
+    expect(formatStockUnit("Unidad", 5)).toBe("Units");
+    expect(formatStockUnit("Caja", 2)).toBe("Boxes");
+    expect(formatStockUnit("Unidad", 1)).toBe("Unit");
     setLanguage("zh");
   });
 });

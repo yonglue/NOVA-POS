@@ -27,25 +27,22 @@
     <div class="relative z-10">
       <!-- 销售看板 -->
       <section class="mt-3 px-4">
-        <div class="relative overflow-hidden rounded-xl border border-white/10 bg-hero px-4 py-3 shadow-lg">
-          <div class="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-accent/25 blur-3xl"></div>
-          <div class="relative flex items-end justify-between gap-3">
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ bannerSalesLabel }}</p>
-              <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
-            </div>
-            <div class="flex shrink-0 items-center gap-3 border-l border-white/15 pl-3">
-              <div class="min-w-0 text-right">
-                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/55">{{ labels.orders }}</p>
-                <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums text-white/95">{{ todayStats.count }}</p>
-              </div>
-              <div class="min-w-0 text-right">
-                <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/55">{{ labels.receivable }}</p>
-                <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
-              </div>
-            </div>
+        <MobileSummaryBanner>
+          <div class="min-w-0">
+            <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">{{ bannerSalesLabel }}</p>
+            <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
           </div>
-        </div>
+          <template #meta>
+            <div class="min-w-0 text-right">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/55">{{ labels.orders }}</p>
+              <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums text-white/95">{{ todayStats.count }}</p>
+            </div>
+            <div class="min-w-0 text-right">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/55">{{ labels.receivable }}</p>
+              <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
+            </div>
+          </template>
+        </MobileSummaryBanner>
       </section>
 
 
@@ -98,24 +95,24 @@
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
                   <h3 class="truncate text-sm font-bold leading-tight text-primary">{{ order.clientName || labels.generalClient }}</h3>
-                  <div class="mt-1.5 flex min-w-0 items-center gap-1.5">
+                  <div class="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                     <MobileBadge v-if="isFullRefund(order)" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
                     <MobileBadge v-else :tone="paymentTone(order)">{{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}</MobileBadge>
                     <MobileBadge v-if="hasPartialRefund(order)" tone="warning">{{ $tv("Devuelto") }}</MobileBadge>
-                    <span class="min-w-0 truncate text-[10px] text-muted">
+                    <span class="min-w-0 text-[10px] text-muted">
                       {{ paymentMethodLabel(order.paymentMethod) || $tv("Sin pago") }} · {{ order.orderId }} · {{ order.items.length }} {{ order.items.length === 1 ? $tv("artículo") : labels.items }}
                     </span>
                   </div>
                 </div>
                 <div class="min-w-0 max-w-[46%] shrink-0 text-right">
                   <template v-if="isFullRefund(order)">
-                    <p class="truncate text-[9px] font-bold uppercase tracking-wider text-warning/80">{{ $tv("Devuelto") }}</p>
+                    <p class="truncate text-[10px] font-bold uppercase tracking-wider text-warning/80">{{ $tv("Devuelto") }}</p>
                     <p class="truncate font-mono text-[15px] font-black leading-tight tabular-nums text-warning" :title="formatMoney(refundedAmount(order))">{{ formatMoney(refundedAmount(order)) }}</p>
                     <p class="mt-0.5 truncate font-mono text-[10px] text-muted line-through">{{ $tv("Total") }} {{ formatMoney(order.totalUsd) }}</p>
                     <p class="mt-1 truncate font-mono text-[10px] text-muted">{{ formatCardTime(order.time) }}</p>
                   </template>
                   <template v-else-if="orderUnpaid(order) > 0">
-                    <p class="truncate text-[9px] font-bold uppercase tracking-wider text-danger/80">{{ labels.owed }}</p>
+                    <p class="truncate text-[10px] font-bold uppercase tracking-wider text-danger/80">{{ labels.owed }}</p>
                     <p class="truncate font-mono text-[15px] font-black leading-tight tabular-nums text-danger" :title="formatMoney(orderUnpaid(order))">{{ formatMoney(orderUnpaid(order)) }}</p>
                     <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ $tv("Total") }} {{ formatMoney(netOrderTotal(order)) }}</p>
                     <p class="mt-1 truncate font-mono text-[10px] text-muted">{{ formatCardTime(order.time) }}</p>
@@ -273,6 +270,7 @@ import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
+import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const { showToast } = useNotifications();

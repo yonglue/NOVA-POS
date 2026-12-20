@@ -3,34 +3,22 @@
     <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-4 pb-3 pt-4 backdrop-blur-xl">
       <MobilePageHeader :title="labels.title" :icon="Users" />
 
-      <div class="rounded-xl bg-gradient-to-r from-danger to-danger/80 px-4 py-2.5 shadow-sm">
-        <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.totalReceivable }}</p>
-            <p class="mt-0.5 truncate font-mono text-xl font-black leading-tight tabular-nums text-white" :title="formatMoney(totalDebt)">{{ formatMoney(totalDebt) }}</p>
+      <MobileSummaryBanner tone="danger">
+        <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.totalReceivable }}</p>
+        <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(totalDebt)">{{ formatMoney(totalDebt) }}</p>
+        <template #meta>
+          <div class="min-w-0 text-right">
+            <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.totalClients }}</p>
+            <p class="mt-1.5 truncate font-mono text-base font-black leading-none tabular-nums text-white/95">{{ totalClients }}</p>
           </div>
-          <div class="flex shrink-0 items-center border-l border-white/20 pl-3">
-            <div class="min-w-0 text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.totalClients }}</p>
-              <p class="mt-0.5 truncate font-mono text-base font-black leading-tight tabular-nums text-white/95">{{ totalClients }}</p>
-            </div>
-          </div>
-        </div>
-      </div>
+        </template>
+      </MobileSummaryBanner>
 
-      <div class="flex items-center gap-2">
-        <MobileChip
-          v-for="option in statusOptions"
-          :key="option.key"
-          block
-          :active="statusFilter === option.key"
-          :tone="option.tone"
-          @click="handleTabChange(option.key)"
-        >
-          <span class="truncate">{{ option.label }}</span>
-          <span class="shrink-0 font-mono text-sm font-black tabular-nums">{{ option.count }}</span>
-        </MobileChip>
-      </div>
+      <MobileSegment
+        :model-value="statusFilter"
+        :options="statusOptions"
+        @update:model-value="handleTabChange"
+      />
 
       <MobileSearchInput
         v-model="searchQuery"
@@ -234,11 +222,23 @@
           <template v-else>
           <div v-if="currentAging" class="rounded-xl border border-line bg-surface p-3">
             <MobileSectionTitle :title="labels.agingTitle" class="mb-2" />
-            <div class="grid grid-cols-4 gap-1 text-center">
-              <div class="min-w-0"><p class="truncate text-[10px] font-bold uppercase tracking-wide text-muted">{{ labels.agingCurrent }}</p><p class="mt-0.5 truncate font-mono text-[11px] font-bold tabular-nums text-primary" :title="formatMoney(currentAging.current)">{{ formatMoney(currentAging.current) }}</p></div>
-              <div class="min-w-0"><p class="truncate text-[10px] font-bold uppercase tracking-wide text-muted">{{ labels.aging1_30 }}</p><p class="mt-0.5 truncate font-mono text-[11px] font-bold tabular-nums text-warning" :title="formatMoney(currentAging.overdue_1_30)">{{ formatMoney(currentAging.overdue_1_30) }}</p></div>
-              <div class="min-w-0"><p class="truncate text-[10px] font-bold uppercase tracking-wide text-muted">{{ labels.aging31_60 }}</p><p class="mt-0.5 truncate font-mono text-[11px] font-bold tabular-nums text-danger" :title="formatMoney(currentAging.overdue_31_60)">{{ formatMoney(currentAging.overdue_31_60) }}</p></div>
-              <div class="min-w-0"><p class="truncate text-[10px] font-bold uppercase tracking-wide text-muted">{{ labels.aging60Plus }}</p><p class="mt-0.5 truncate font-mono text-[11px] font-bold tabular-nums text-danger" :title="formatMoney(currentAging.overdue_60_plus)">{{ formatMoney(currentAging.overdue_60_plus) }}</p></div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="min-w-0 rounded-lg bg-surface-raised px-2.5 py-2">
+                <p class="text-[11px] font-bold uppercase leading-tight text-muted">{{ labels.agingCurrent }}</p>
+                <p class="mt-1 font-mono text-[15px] font-black leading-none tabular-nums text-primary" :title="formatMoney(currentAging.current)">{{ formatMoney(currentAging.current) }}</p>
+              </div>
+              <div class="min-w-0 rounded-lg bg-surface-raised px-2.5 py-2">
+                <p class="text-[11px] font-bold uppercase leading-tight text-muted">{{ labels.aging1_30 }}</p>
+                <p class="mt-1 font-mono text-[15px] font-black leading-none tabular-nums text-warning" :title="formatMoney(currentAging.overdue_1_30)">{{ formatMoney(currentAging.overdue_1_30) }}</p>
+              </div>
+              <div class="min-w-0 rounded-lg bg-surface-raised px-2.5 py-2">
+                <p class="text-[11px] font-bold uppercase leading-tight text-muted">{{ labels.aging31_60 }}</p>
+                <p class="mt-1 font-mono text-[15px] font-black leading-none tabular-nums text-danger" :title="formatMoney(currentAging.overdue_31_60)">{{ formatMoney(currentAging.overdue_31_60) }}</p>
+              </div>
+              <div class="min-w-0 rounded-lg bg-surface-raised px-2.5 py-2">
+                <p class="text-[11px] font-bold uppercase leading-tight text-muted">{{ labels.aging60Plus }}</p>
+                <p class="mt-1 font-mono text-[15px] font-black leading-none tabular-nums text-danger" :title="formatMoney(currentAging.overdue_60_plus)">{{ formatMoney(currentAging.overdue_60_plus) }}</p>
+              </div>
             </div>
           </div>
 
@@ -318,14 +318,14 @@
       <template #footer>
         <div class="flex gap-2">
           <div class="min-w-0 flex-1">
-            <MobileButton variant="secondary" block @click="showStatementSheet = true">
+            <MobileButton variant="secondary" block class="!px-2 !text-[13px]" @click="showStatementSheet = true">
               <FileText :size="16" />
               {{ labels.statement }}
             </MobileButton>
           </div>
           <div v-if="canPay && Number(selectedClient?.debt) > 0" class="min-w-0 flex-1">
             <!-- 底部固定收款按钮：滚动到订单历史也能随时登记回款 -->
-            <MobileButton block @click="showPaymentSheet = true">
+            <MobileButton block class="!px-2 !text-[13px]" @click="showPaymentSheet = true">
               <HandCoins :size="17" />
               {{ labels.registerPayment }}
             </MobileButton>
@@ -340,69 +340,52 @@
       @close="showStatementSheet = false"
     />
 
-    <Teleport to="body">
-      <Transition name="slide-up">
-        <div
-          v-if="showHistoryModal"
-          ref="historySheetEl"
-          role="dialog"
-          aria-modal="true"
-          :aria-label="labels.paymentHistory"
-          tabindex="-1"
-          class="fixed inset-0 z-[9999] flex flex-col justify-end bg-black/50 outline-none"
-          @click.self="showHistoryModal = false"
-          @keydown.esc.stop.prevent="showHistoryModal = false"
-        >
-          <div class="flex h-[85dvh] max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl">
-            <div class="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
-              <div class="min-w-0 pr-2">
-                <h2 class="truncate text-lg font-bold text-primary">{{ labels.paymentHistory }}</h2>
-                <p class="mt-0.5 truncate text-[10px] text-muted">{{ selectedClient ? clientDisplayName(selectedClient) : '' }}</p>
-              </div>
-              <MobileIconButton :aria-label="$tv('Cerrar')" @click="showHistoryModal = false">
-                <X :size="20" />
-              </MobileIconButton>
-            </div>
-            <div class="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-surface px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
-              <MobileEmpty v-if="clientPayments.length === 0" :text="labels.noPayments" />
-              <div
-                v-else
-                v-for="pay in clientPayments"
-                :key="pay.id"
-                class="flex items-center justify-between gap-3 rounded-xl border p-4"
-                :class="pay.voided_at ? 'border-danger/25 bg-danger/5 opacity-80' : 'border-success/30 bg-success/10'"
-              >
-                <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <p
-                      class="truncate font-mono text-lg font-bold tabular-nums"
-                      :class="pay.voided_at ? 'text-muted line-through' : 'text-success'"
-                      :title="formatMoney(pay.amount_usd)"
-                    >+ {{ formatMoney(pay.amount_usd) }}</p>
-                    <MobileBadge v-if="pay.voided_at" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
-                  </div>
-                  <p v-if="pay.original_currency && pay.original_currency !== 'USD'" class="mt-0.5 truncate font-mono text-[10px] font-bold text-muted">
-                    {{ formatNumber(Number(pay.original_amount || 0), 2) }} {{ pay.original_currency }}
-                  </p>
-                  <p class="mt-1 truncate font-mono text-[11px] text-muted">{{ formatPaymentTimestamp(pay.timestamp) }}</p>
-                  <p v-if="pay.voided_at" class="mt-1 text-[10px] font-bold text-danger">
-                    {{ $tv("Anulado por") }} {{ pay.voided_by || '—' }}
-                  </p>
-                  <p v-if="pay.void_reason" class="mt-0.5 break-words text-[10px] text-danger">
-                    {{ $tv("Motivo") }}: {{ pay.void_reason }}
-                  </p>
-                  <p v-if="pay.notes" class="mt-1 break-words text-[10px] text-muted opacity-70">{{ pay.notes }}</p>
-                </div>
-                <span
-                  class="shrink-0 rounded px-2.5 py-1 text-[11px] font-bold"
-                  :class="pay.voided_at ? 'bg-danger/10 text-danger' : 'bg-success/20 text-success'"
-                >{{ paymentMethodLabel(pay.payment_method) }}</span>
-              </div>
-            </div>
+    <MobileBottomSheet
+      :open="showHistoryModal"
+      :title="labels.paymentHistory"
+      :aria-label="labels.paymentHistory"
+      panel-class="h-[85dvh] max-h-[92dvh]"
+      body-class="space-y-3 bg-surface px-4 pt-3"
+      @close="showHistoryModal = false"
+    >
+      <template #subtitle>
+        <p class="mt-0.5 truncate text-[11px] text-muted">{{ selectedClient ? clientDisplayName(selectedClient) : '' }}</p>
+      </template>
+      <MobileEmpty v-if="clientPayments.length === 0" :text="labels.noPayments" />
+      <div
+        v-else
+        v-for="pay in clientPayments"
+        :key="pay.id"
+        class="flex items-center justify-between gap-3 rounded-xl border p-4"
+        :class="pay.voided_at ? 'border-danger/25 bg-danger/5 opacity-80' : 'border-success/30 bg-success/10'"
+      >
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <p
+              class="truncate font-mono text-lg font-bold tabular-nums"
+              :class="pay.voided_at ? 'text-muted line-through' : 'text-success'"
+              :title="formatMoney(pay.amount_usd)"
+            >+ {{ formatMoney(pay.amount_usd) }}</p>
+            <MobileBadge v-if="pay.voided_at" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
           </div>
+          <p v-if="pay.original_currency && pay.original_currency !== 'USD'" class="mt-0.5 truncate font-mono text-[10px] font-bold text-muted">
+            {{ formatNumber(Number(pay.original_amount || 0), 2) }} {{ pay.original_currency }}
+          </p>
+          <p class="mt-1 truncate font-mono text-[11px] text-muted">{{ formatPaymentTimestamp(pay.timestamp) }}</p>
+          <p v-if="pay.voided_at" class="mt-1 text-[10px] font-bold text-danger">
+            {{ $tv("Anulado por") }} {{ pay.voided_by || '—' }}
+          </p>
+          <p v-if="pay.void_reason" class="mt-0.5 break-words text-[10px] text-danger">
+            {{ $tv("Motivo") }}: {{ pay.void_reason }}
+          </p>
+          <p v-if="pay.notes" class="mt-1 break-words text-[10px] text-muted opacity-70">{{ pay.notes }}</p>
         </div>
-      </Transition>
-    </Teleport>
+        <span
+          class="shrink-0 rounded px-2.5 py-1 text-[11px] font-bold"
+          :class="pay.voided_at ? 'bg-danger/10 text-danger' : 'bg-success/20 text-success'"
+        >{{ paymentMethodLabel(pay.payment_method) }}</span>
+      </div>
+    </MobileBottomSheet>
 
     <MobilePaymentSheet
       :open="showPaymentSheet"
@@ -414,8 +397,8 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
-import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, X, Users, FileText } from "lucide-vue-next";
+import { computed, ref, onMounted, onUnmounted, onActivated, onDeactivated, watch } from "vue";
+import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, Users, FileText } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from "../utils/clientDisplay";
@@ -427,15 +410,15 @@ import MobilePaymentSheet from "./MobilePaymentSheet.vue";
 import MobileClientStatementSheet from "./MobileClientStatementSheet.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileButton from "./ui/MobileButton.vue";
-import MobileIconButton from "./ui/MobileIconButton.vue";
-import MobileChip from "./ui/MobileChip.vue";
+import MobileSegment from "./ui/MobileSegment.vue";
+import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
-import { lockMobileScroll, useMobileBack } from "./ui/overlay";
+import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 
 const labels = localizeReactive({
   title: "Clientes",
@@ -512,8 +495,6 @@ const clientPayments = ref([]);
 const clientPendingPayments = ref([]);
 const detailError = ref(false);
 let detailRequestId = 0;
-const historySheetEl = ref(null);
-let releaseHistoryScroll = null;
 // 客户详情里的订单：未付/部分付款的排前面，已付清的排后面，同组按时间倒序
 const sortedClientOrders = computed(() => {
   const hasBalance = (order) => (Number(order.unpaid_usd || 0) > 0 ? 1 : 0);
@@ -529,9 +510,9 @@ const canPay = ref(false);
 const isDetailLoading = ref(false);
 
 const statusOptions = computed(() => [
-  { key: "ALL", label: labels.tabAll, tone: "default", count: totalClients.value },
+  { key: "ALL", label: labels.tabAll, tone: "primary", count: totalClients.value },
   { key: "DEBT", label: labels.tabDebt, tone: "danger", count: debtClients.value },
-  { key: "CLEAN", label: labels.tabClean, tone: "default", count: cleanClients.value },
+  { key: "CLEAN", label: labels.tabClean, tone: "primary", count: cleanClients.value },
 ]);
 
 const hasActiveClientFilters = computed(
@@ -876,10 +857,6 @@ onActivated(() => {
 onUnmounted(() => {
   if (observer) observer.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
-  if (releaseHistoryScroll) {
-    releaseHistoryScroll();
-    releaseHistoryScroll = null;
-  }
 });
 
 onDeactivated(() => {
@@ -895,23 +872,6 @@ watch(loadMoreTrigger, (element) => {
   if (element) observer.observe(element);
 });
 
-watch(showHistoryModal, (open) => {
-  if (open) {
-    if (!releaseHistoryScroll) releaseHistoryScroll = lockMobileScroll();
-    nextTick(() => historySheetEl.value?.focus({ preventScroll: true }));
-  } else if (releaseHistoryScroll) {
-    releaseHistoryScroll();
-    releaseHistoryScroll = null;
-  }
-});
-
-useMobileBack(
-  () => showHistoryModal.value,
-  () => {
-    showHistoryModal.value = false;
-  },
-);
-
 watch(selectedClient, (client) => {
   if (client) return;
   showHistoryModal.value = false;
@@ -921,10 +881,3 @@ watch(selectedClient, (client) => {
   isDetailLoading.value = false;
 });
 </script>
-
-<style scoped>
-.slide-up-enter-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
-.slide-up-leave-active { transition: all 0.25s cubic-bezier(0.4, 0, 1, 1); }
-.slide-up-enter-from { opacity: 0; transform: translateY(100%); }
-.slide-up-leave-to { opacity: 0; transform: translateY(100%); }
-</style>

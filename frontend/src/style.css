@@ -83,6 +83,19 @@
   --erp-caption-size: 11px;     /* 辅助说明 */
 }
 
+/* 移动端固定层级与页头基准高度：只在这里排一次顺序，避免弹层/导航/快捷菜单互相追 z-index。 */
+:root {
+  --mobile-header-height: 69px; /* pt-4(16) + MobilePageHeader min-h-10(40) + pb-3(12) + border(1) */
+  --mobile-z-nav: 40;
+  --mobile-z-quick-scrim: 41;
+  --mobile-z-quick-fab: 42;
+  --mobile-z-quick-menu: 43;
+  --mobile-z-detail-sheet: 100;
+  --mobile-z-bottom-sheet: 120;
+  --mobile-z-image-zoom: 180;
+  --mobile-z-confirm: 200;
+}
+
 /* 登录页强制浅色作用域：登录窗只有浅色设计稿。
    否则用户停在深色主题时退出登录，卡片走 bg-surface 变深，
    而 Logo/标题是写死的深色资源 → 深底深字几乎看不见。 */

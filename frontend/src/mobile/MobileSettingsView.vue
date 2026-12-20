@@ -52,8 +52,7 @@
                 class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200"
                 :class="isDark ? 'bg-accent' : 'bg-surface-muted'"
               >
-                <span
-                  class="inline-block h-5 w-5 shrink-0 transform rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-transform duration-200"
+                <span data-ui-allow-bg-white class="inline-block h-5 w-5 shrink-0 transform rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-transform duration-200"
                   :class="isDark ? 'translate-x-[22px]' : 'translate-x-[2px]'"
                 />
               </span>
