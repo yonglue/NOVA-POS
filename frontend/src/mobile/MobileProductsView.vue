@@ -10,52 +10,27 @@
       <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
         <MobilePageHeader :title="labels.inventory" :icon="Package">
           <template #right>
-            <div class="flex items-center gap-1">
-              <MobileIconButton
-                v-if="canViewProducts"
-                tone="accent"
-                :aria-label="$tv('Exportar datos')"
-                data-testid="btn-mobile-inventory-export"
-                @click="exportSheetOpen = true"
-              >
-                <Download :size="18" />
-              </MobileIconButton>
-              <MobileIconButton
-                v-if="canViewArchived"
-                tone="accent"
-                :aria-label="$tv('Archivados')"
-                :title="$tv('Archivados')"
-                data-testid="btn-mobile-inventory-archived"
-                @click="archivedOpen = true"
-              >
-                <Archive :size="18" />
-              </MobileIconButton>
-              <MobileIconButton
-                v-if="hasPermission('parts:manage')"
-                tone="solid"
-                :aria-label="$tv('Nuevo producto')"
-                data-testid="btn-mobile-new-product"
-                @click="openCreateProduct"
-              >
-                <Plus :size="18" />
-              </MobileIconButton>
-            </div>
+            <MobileIconButton
+              v-if="canManageProducts"
+              tone="solid"
+              :aria-label="$tv('Nuevo producto')"
+              data-testid="btn-mobile-new-product"
+              @click="openCreateProduct"
+            >
+              <Plus :size="18" />
+            </MobileIconButton>
           </template>
         </MobilePageHeader>
         <MobileLoadingIndicator :active="partIsRefreshing" :label="$tv('Cargando')" />
       </header>
 
       <div class="flex flex-col gap-3 px-4 pt-4">
-        <!-- 库存看板：统一汇总横幅 -->
-        <MobileSummaryBanner v-if="hasPermission('data:cost_view')" tone="success">
-          <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
-          <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(inventoryStats.value)">{{ formatMoney(inventoryStats.value) }}</p>
-          <template #meta>
-            <div class="min-w-0 text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.skus }}</p>
-              <p class="mt-1.5 truncate font-mono text-base font-black leading-none tabular-nums text-white/95">{{ inventoryStats.total }}</p>
-            </div>
-          </template>
+        <!-- 库存价值：紧凑单行，商品计数交给下方状态筛选，避免重复 -->
+        <MobileSummaryBanner v-if="hasPermission('data:cost_view')" tone="success" compact :show-meta="false">
+          <div class="flex min-w-0 items-center justify-between gap-3">
+            <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
+            <p class="shrink-0 truncate font-mono text-xl font-black leading-none tabular-nums text-white" :title="formatMoney(inventoryStats.value)">{{ formatMoney(inventoryStats.value) }}</p>
+          </div>
         </MobileSummaryBanner>
 
         <!-- 状态筛选：与订单/客户页共用 MobileSegment，避免窄屏胶囊截断 -->
@@ -88,95 +63,42 @@
           </template>
         </MobileSearchInput>
 
-        <!-- 库存流水、盘点记录、分类与单位入口 -->
-        <div class="flex flex-col gap-2">
-          <div
-            v-if="canViewInventoryHistory || canViewInventoryAudits"
-            class="grid gap-2"
-            :class="canViewInventoryHistory && canViewInventoryAudits ? 'grid-cols-2' : 'grid-cols-1'"
-          >
-            <MobileButton
-              v-if="canViewInventoryHistory"
-              variant="secondary"
-              size="sm"
-              block
-              data-testid="btn-mobile-inventory-history"
-              @click="inventoryHistoryOpen = true"
-            >
-              <History :size="15" />
-              {{ labels.inventoryHistory }}
-            </MobileButton>
-            <MobileButton
-              v-if="canViewInventoryAudits"
-              variant="secondary"
-              size="sm"
-              block
-              data-testid="btn-mobile-inventory-audits"
-              @click="inventoryAuditsOpen = true"
-            >
-              <ClipboardList :size="15" />
-              {{ labels.inventoryAudits }}
-            </MobileButton>
-          </div>
-          <div v-if="canViewUnits || canViewCategories" class="grid grid-cols-2 gap-2">
-            <MobileButton
-              v-if="canViewCategories"
-              variant="secondary"
-              size="sm"
-              block
-              data-testid="btn-mobile-inventory-categories"
-              @click="categoriesSheetOpen = true"
-            >
-              <Tags :size="15" />
-              {{ labels.categories }}
-            </MobileButton>
-            <MobileButton
-              v-if="canViewUnits"
-              variant="secondary"
-              size="sm"
-              block
-              data-testid="btn-mobile-inventory-units"
-              @click="unitsSheetOpen = true"
-            >
-              <Ruler :size="15" />
-              {{ labels.units }}
-            </MobileButton>
-          </div>
+        <!-- 高频入口只保留一行：流水 / 盘点 / 更多；其余按业务分组收进底部弹层 -->
+        <div v-if="quickActionCount > 0" class="grid gap-2" :class="quickActionGridClass" :style="quickActionGridStyle">
           <MobileButton
-            v-if="canAccessPriceAdjust"
+            v-if="canViewInventoryHistory"
             variant="secondary"
             size="sm"
             block
-            data-testid="btn-mobile-inventory-price-adjust"
-            @click="priceAdjustOpen = true"
+            data-testid="btn-mobile-inventory-history"
+            @click="inventoryHistoryOpen = true"
           >
-            <TrendingUp :size="15" />
-            {{ labels.priceAdjust }}
+            <History :size="15" />
+            {{ labels.inventoryHistory }}
           </MobileButton>
-          <div v-if="canBulkCreate || canPrintLabels" class="grid gap-2" :class="canBulkCreate && canPrintLabels ? 'grid-cols-2' : 'grid-cols-1'">
-            <MobileButton
-              v-if="canBulkCreate"
-              variant="secondary"
-              size="sm"
-              block
-              data-testid="btn-mobile-inventory-bulk-create"
-              @click="bulkCreateOpen = true"
-            >
-              <PackagePlus :size="15" />
-              {{ labels.bulkCreate }}
-            </MobileButton>
-            <MobileButton
-              v-if="canPrintLabels"
-              variant="secondary"
-              size="sm"
-              block
-              data-testid="btn-mobile-inventory-labels"
-              @click="openLabelsSheet()"
-            >
-              <Printer :size="15" />
-              {{ labels.labelsButton }}
-            </MobileButton>
-          </div>
+          <MobileButton
+            v-if="canViewInventoryAudits"
+            variant="secondary"
+            size="sm"
+            block
+            data-testid="btn-mobile-inventory-audits"
+            @click="inventoryAuditsOpen = true"
+          >
+            <ClipboardList :size="15" />
+            {{ labels.inventoryAudits }}
+          </MobileButton>
+          <MobileButton
+            v-if="canOpenMore"
+            variant="secondary"
+            size="sm"
+            block
+            data-testid="btn-mobile-inventory-more"
+            :aria-label="labels.more"
+            @click="moreSheetOpen = true"
+          >
+            <MoreHorizontal :size="15" />
+            {{ labels.more }}
+          </MobileButton>
         </div>
       </div>
 
@@ -188,19 +110,14 @@
       >
         <!-- 仅首次加载显示骨架屏；筛选/搜索/刷新保留旧列表，避免整屏闪烁 -->
         <div v-if="partIsLoading && parts.length === 0" class="space-y-3">
-          <div v-for="i in 5" :key="i" class="bg-surface rounded-xl p-3 border border-line shadow-sm animate-pulse">
-            <div class="flex justify-between items-start mb-2">
-              <div class="flex-1 min-w-0 pr-3">
-                <div class="w-16 h-4 bg-surface-muted rounded mb-2"></div>
-                <div class="w-3/4 h-5 bg-surface-muted rounded mb-2"></div>
-                <div class="w-1/2 h-3 bg-surface-muted rounded"></div>
+          <div v-for="i in 5" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-3 shadow-sm">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="h-3 w-16 rounded bg-surface-muted"></div>
+                <div class="mt-2 h-4 w-4/5 rounded bg-surface-muted"></div>
+                <div class="mt-2 h-3 w-1/3 rounded bg-surface-muted"></div>
               </div>
-              <div class="w-14 h-14 bg-surface-muted rounded-xl shrink-0"></div>
-            </div>
-            <div class="grid grid-cols-3 gap-2 border-t border-line/60 pt-3 mt-3">
-              <div class="h-8 bg-surface-muted rounded"></div>
-              <div class="h-8 bg-surface-muted rounded"></div>
-              <div class="h-8 bg-surface-muted rounded"></div>
+              <div class="h-9 w-16 shrink-0 rounded-lg bg-surface-muted"></div>
             </div>
           </div>
         </div>
@@ -228,38 +145,41 @@
             @keydown.enter.prevent="openDetail(part)"
             @keydown.space.prevent="openDetail(part)"
             data-testid="part-card"
-            class="relative mb-3 flex cursor-pointer flex-col rounded-xl border border-line bg-surface p-3 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            class="relative flex cursor-pointer flex-col rounded-xl border border-line bg-surface p-3 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
-
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5">
-                <MobileBadge tone="accent">{{ part.brand || labels.general }}</MobileBadge>
-                <span class="truncate font-mono text-[11px] text-muted">{{ part.oem }}</span>
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="flex min-w-0 items-center gap-1.5">
+                  <span class="truncate font-mono text-[11px] font-bold text-muted">{{ part.oem }}</span>
+                  <MobileBadge v-if="hasBrandBadge(part)" tone="accent">{{ part.brand }}</MobileBadge>
+                </div>
+                <h3 class="mt-1 text-sm font-bold leading-snug text-primary line-clamp-2">{{ part.name }}</h3>
               </div>
-              <h3 class="mt-1.5 font-bold text-sm leading-tight text-primary line-clamp-2">{{ part.name }}</h3>
+              <div class="flex max-w-[48%] shrink-0 flex-col items-end text-right">
+                <p class="text-[10px] font-bold uppercase leading-none tracking-wider text-muted">{{ labels.stock }}</p>
+                <p class="mt-1 max-w-full break-words font-mono text-sm font-black leading-tight tabular-nums" :class="getStockClass(part)">{{ formatStockBreakdown(part) }}</p>
+                <span
+                  v-if="isLowStock(part)"
+                  class="mt-1 inline-flex items-center gap-0.5 rounded-md bg-warning/10 px-1.5 py-0.5 text-[10px] font-black leading-none text-warning"
+                >
+                  <AlertTriangle :size="9" /> {{ labels.lowStockBadge }}
+                </span>
+              </div>
             </div>
-            <div class="max-w-[55%] shrink-0 rounded-xl border border-line/50 bg-surface-raised px-2.5 py-1.5 text-right">
-              <p class="text-[10px] font-bold uppercase leading-none text-muted">{{ labels.stock }}</p>
-              <p class="mt-1 font-mono text-[13px] font-black leading-tight tabular-nums" :class="getStockClass(part)">{{ formatStockBreakdown(part) }}</p>
-              <span
-                v-if="isLowStock(part)"
-                class="mt-1.5 inline-flex items-center gap-0.5 rounded-md bg-danger/10 px-1.5 py-0.5 text-[10px] font-black leading-none text-danger"
-              >
-                <AlertTriangle :size="9" /> {{ labels.lowStockBadge }}
+            <div class="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span class="inline-flex min-w-0 items-baseline gap-1">
+                <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.regular }}</span>
+                <span class="truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</span>
+              </span>
+              <span v-if="hasPositivePrice(part.taller_price)" class="inline-flex min-w-0 items-baseline gap-1">
+                <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.taller }}</span>
+                <span class="truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.taller_price)">{{ formatMoney(part.taller_price) }}</span>
+              </span>
+              <span v-if="hasPositivePrice(part.mayorista_price)" class="inline-flex min-w-0 items-baseline gap-1">
+                <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.mayor }}</span>
+                <span class="truncate font-mono text-[13px] font-black tabular-nums text-success" :title="formatMoney(part.mayorista_price)">{{ formatMoney(part.mayorista_price) }}</span>
               </span>
             </div>
-          </div>
-          <div class="mt-3 border-t border-line/60 pt-3">
-            <div class="grid min-w-0 gap-x-1.5 gap-y-0.5" :class="cardPriceGridClass(part)">
-              <p class="min-w-0 text-[10px] font-bold uppercase leading-tight tracking-tight text-muted">{{ labels.regular }}</p>
-              <p v-if="hasPositivePrice(part.taller_price)" class="min-w-0 text-[10px] font-bold uppercase leading-tight tracking-tight text-muted">{{ labels.taller }}</p>
-              <p v-if="hasPositivePrice(part.mayorista_price)" class="min-w-0 text-[10px] font-bold uppercase leading-tight tracking-tight text-muted">{{ labels.mayor }}</p>
-              <p class="min-w-0 truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</p>
-              <p v-if="hasPositivePrice(part.taller_price)" class="min-w-0 truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.taller_price)">{{ formatMoney(part.taller_price) }}</p>
-              <p v-if="hasPositivePrice(part.mayorista_price)" class="min-w-0 truncate font-mono text-[13px] font-black tabular-nums text-success" :title="formatMoney(part.mayorista_price)">{{ formatMoney(part.mayorista_price) }}</p>
-            </div>
-          </div>
           </div>
         </template>
 
@@ -451,6 +371,13 @@
       @close="closeLabelsSheet"
     />
 
+    <MobileInventoryMoreSheet
+      :open="moreSheetOpen"
+      :groups="moreGroups"
+      @close="moreSheetOpen = false"
+      @select="handleMoreSelect"
+    />
+
     <MobileBarcodeScanner
       :open="scannerOpen"
       @close="scannerOpen = false"
@@ -472,7 +399,7 @@ import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
 import { ref, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive } from 'lucide-vue-next';
+import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal } from 'lucide-vue-next';
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
@@ -504,11 +431,17 @@ import MobilePriceAdjustSheet from "./MobilePriceAdjustSheet.vue";
 import MobileArchivedProductsSheet from "./MobileArchivedProductsSheet.vue";
 import MobileBulkCreateSheet from "./MobileBulkCreateSheet.vue";
 import MobileLabelsSheet from "./MobileLabelsSheet.vue";
+import MobileInventoryMoreSheet from "./MobileInventoryMoreSheet.vue";
 import MobileBarcodeScanner from "./MobileBarcodeScanner.vue";
-import { useMobileBack } from "./ui/overlay";
+import { useMobileBack, whenMobileBackSettled } from "./ui/overlay";
 
 const labels = localizeReactive({
   inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", priceAdjust: "Ajustes de Precios", bulkCreate: "Crear en lote", labelsButton: "Etiquetas", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
+  more: "Más", exportProducts: "Exportar Productos", archived: "Archivados",
+  moreGroupProducts: "Configuración de productos", moreGroupBatch: "Lote e impresión", moreGroupData: "Datos y archivo",
+  moreCategoriesDesc: "Organizar productos por categoría", moreUnitsDesc: "Gestionar unidades de venta y empaque", morePriceDesc: "Ajuste individual o masivo de precios",
+  moreBulkDesc: "Crear varios productos desde archivo o lista", moreLabelsDesc: "Imprimir etiquetas en 80 mm o A4",
+  moreExportDesc: "Descargar el inventario en Excel, CSV o PDF", moreArchivedDesc: "Ver y restaurar productos archivados",
   totalSkus: "SKUs totales", skus: "SKUs", inStock: "En stock", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
   tabAll: "Todos",
   searchPlaceholder: "Buscar código, nombre o referencia...",
@@ -562,6 +495,7 @@ const stockFilter = ref(
 );
 const exportSheetOpen = ref(false);
 const canViewProducts = computed(() => hasPermission("parts:view"));
+const canManageProducts = computed(() => hasPermission("parts:manage"));
 const canViewExportCost = computed(
   () => hasPermission("parts:view") && hasPermission("data:cost_view"),
 );
@@ -589,6 +523,7 @@ const bulkCreateOpen = ref(false);
 const archivedOpen = ref(false);
 const labelsSheetOpen = ref(false);
 const labelsInitialPart = ref(null);
+const moreSheetOpen = ref(false);
 const scannerOpen = ref(false);
 const editProductOpen = ref(false);
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
@@ -601,6 +536,60 @@ const canAccessPriceAdjust = computed(() => hasPermission("parts:view"));
 const canBulkCreate = computed(() => hasPermission("parts:manage"));
 const canPrintLabels = computed(() => hasPermission("parts:view"));
 const canViewArchived = computed(() => hasPermission("parts:view"));
+
+const moreGroups = computed(() => {
+  const groups = [];
+  const productSettings = [];
+  if (canViewCategories.value) {
+    productSettings.push({ key: "categories", label: labels.categories, description: labels.moreCategoriesDesc, icon: Tags });
+  }
+  if (canViewUnits.value) {
+    productSettings.push({ key: "units", label: labels.units, description: labels.moreUnitsDesc, icon: Ruler });
+  }
+  if (canAccessPriceAdjust.value) {
+    productSettings.push({ key: "priceAdjust", label: labels.priceAdjust, description: labels.morePriceDesc, icon: TrendingUp });
+  }
+  if (productSettings.length > 0) {
+    groups.push({ key: "products", title: labels.moreGroupProducts, items: productSettings });
+  }
+
+  const batchTools = [];
+  if (canBulkCreate.value) {
+    batchTools.push({ key: "bulkCreate", label: labels.bulkCreate, description: labels.moreBulkDesc, icon: PackagePlus });
+  }
+  if (canPrintLabels.value) {
+    batchTools.push({ key: "labels", label: labels.labelsButton, description: labels.moreLabelsDesc, icon: Printer });
+  }
+  if (batchTools.length > 0) {
+    groups.push({ key: "batch", title: labels.moreGroupBatch, items: batchTools });
+  }
+
+  const dataTools = [];
+  if (canViewProducts.value) {
+    dataTools.push({ key: "export", label: labels.exportProducts, description: labels.moreExportDesc, icon: Download });
+  }
+  if (canViewArchived.value) {
+    dataTools.push({ key: "archived", label: labels.archived, description: labels.moreArchivedDesc, icon: Archive });
+  }
+  if (dataTools.length > 0) {
+    groups.push({ key: "data", title: labels.moreGroupData, items: dataTools });
+  }
+  return groups;
+});
+const canOpenMore = computed(() => moreGroups.value.length > 0);
+const quickActionCount = computed(
+  () => [canViewInventoryHistory.value, canViewInventoryAudits.value, canOpenMore.value].filter(Boolean).length,
+);
+const quickActionGridClass = computed(() => {
+  if (quickActionCount.value >= 3) return "";
+  return quickActionCount.value === 2 ? "grid-cols-2" : "grid-cols-1";
+});
+// 三列时给“流水”多留一点空间（西语 Movimientos 较长），并让“更多”按内容自适应宽度。
+const quickActionGridStyle = computed(() =>
+  quickActionCount.value >= 3
+    ? { gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr) auto" }
+    : undefined,
+);
 const inventoryOpsMode = ref("lookup");
 const inventoryOpsPart = ref(null);
 const selectedPartTotalValue = computed(() => {
@@ -627,7 +616,7 @@ const inventoryStats = computed(() => {
 });
 
 const stockSegmentOptions = computed(() => [
-  { key: "all", label: labels.skus, count: inventoryStats.value.total, tone: "primary" },
+  { key: "all", label: labels.tabAll, count: inventoryStats.value.total, tone: "primary" },
   { key: "in", label: labels.inStock, count: inventoryStats.value.inStock, tone: "success" },
   { key: "low", label: labels.lowStockFilter, count: inventoryStats.value.lowStock, tone: "warning" },
   { key: "out", label: labels.outOfStock, count: inventoryStats.value.outOfStock, tone: "danger" },
@@ -646,9 +635,10 @@ const getStockClass = (part) => {
   return isLowStock(part) ? "text-warning" : "text-success";
 };
 const hasPositivePrice = (value) => Number(value) > 0;
-const cardPriceGridClass = (part) => {
-  const tiers = Number(hasPositivePrice(part.mayorista_price)) + Number(hasPositivePrice(part.taller_price));
-  return tiers === 0 ? "grid-cols-1" : tiers === 1 ? "grid-cols-2" : "grid-cols-3";
+// 通用品牌 GENERAL 在列表里默认弱化，不再让每张卡片都重复一个高亮胶囊。
+const hasBrandBadge = (part) => {
+  const brand = String(part?.brand || "").trim();
+  return Boolean(brand) && brand.toUpperCase() !== "GENERAL";
 };
 const hasSpecialPrices = (part) =>
   hasPositivePrice(part?.mayorista_price) ||
@@ -921,6 +911,24 @@ const openCreateProduct = () => {
   selectedPart.value = null;
   editProductOpen.value = true;
 };
+const moreActions = {
+  categories: () => { categoriesSheetOpen.value = true; },
+  units: () => { unitsSheetOpen.value = true; },
+  priceAdjust: () => { priceAdjustOpen.value = true; },
+  bulkCreate: () => { bulkCreateOpen.value = true; },
+  labels: () => openLabelsSheet(),
+  export: () => { exportSheetOpen.value = true; },
+  archived: () => { archivedOpen.value = true; },
+};
+const handleMoreSelect = async (key) => {
+  const action = moreActions[key];
+  if (!action) return;
+  moreSheetOpen.value = false;
+  // 等“更多”弹层的历史标记和滚动锁释放后再打开目标弹层，返回键始终只关闭最上层。
+  await nextTick();
+  await whenMobileBackSettled();
+  action();
+};
 const handleProductSaved = (updated) => {
   editProductOpen.value = false;
   if (!updated) return;
@@ -999,6 +1007,7 @@ onDeactivated(() => {
   inventoryOpsPart.value = null;
   inventoryHistoryOpen.value = false;
   inventoryAuditsOpen.value = false;
+  moreSheetOpen.value = false;
   editProductOpen.value = false;
 });
 

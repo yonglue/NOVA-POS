@@ -2,7 +2,7 @@
   <button
     :type="type"
     :disabled="disabled"
-    class="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl font-bold transition-transform active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
+    class="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl font-bold transition-transform active:scale-[0.98] [&>svg]:shrink-0 disabled:pointer-events-none disabled:opacity-50"
     :class="[sizeClass, variantClass, block ? 'w-full' : '']"
   >
     <slot />

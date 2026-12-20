@@ -1,8 +1,9 @@
 <template>
   <div
-    class="relative flex min-h-[76px] items-center overflow-hidden rounded-xl border p-3 shadow-sm"
-    :class="toneClasses"
+    class="relative flex items-center overflow-hidden rounded-xl border shadow-sm"
+    :class="[toneClasses, compact ? 'min-h-[48px] px-3 py-2' : 'min-h-[76px] p-3']"
     :data-tone="tone"
+    :data-compact="compact ? 'true' : undefined"
   >
     <div
       v-if="tone === 'hero'"
@@ -38,6 +39,11 @@ const props = defineProps({
   showMeta: {
     type: Boolean,
     default: true,
+  },
+  // 紧凑单行变体：用于库存价值等只需一个主指标的顶部摘要。
+  compact: {
+    type: Boolean,
+    default: false,
   },
 });
 
