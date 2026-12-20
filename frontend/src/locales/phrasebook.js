@@ -4471,4 +4471,9 @@ Object.assign(PHRASEBOOK, {
   "Imprimir etiquetas en 80 mm o A4": { zh: "打印 80 mm 或 A4 标签", en: "Print 80 mm or A4 labels" },
   "Descargar el inventario en Excel, CSV o PDF": { zh: "将库存下载为 Excel、CSV 或 PDF", en: "Download inventory as Excel, CSV, or PDF" },
   "Ver y restaurar productos archivados": { zh: "查看并恢复已归档商品", en: "View and restore archived products" },
+  "Eliminar producto": { zh: "删除商品", en: "Delete product" },
+  "¿Eliminar el producto \"{name}\"? Si tiene historial de ventas o movimientos, se archivará y ocultará sin borrar su historial. Esta acción no se puede deshacer.": { zh: "确认删除商品“{name}”？如果它有销售或库存流水记录，将改为归档隐藏，不会删除历史记录。此操作不可撤销。", en: "Delete product \"{name}\"? If it has sales or movement history, it will be archived and hidden without deleting its history. This action cannot be undone." },
+  "No se puede eliminar: tiene stock ({stock}). Ajusta el inventario a 0 con una salida o conteo primero.": { zh: "无法删除：当前还有库存（{stock}）。请先通过出库或盘点将库存调整为 0。", en: "Cannot delete: it still has stock ({stock}). Adjust inventory to 0 with an outbound or count first." },
+  "Sin conexión: eliminar productos requiere conexión.": { zh: "离线状态下无法删除商品，需要联网。", en: "Offline: deleting products requires a connection." },
+  "No se pudo eliminar el producto": { zh: "删除商品失败", en: "Could not delete product" },
 });

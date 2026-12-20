@@ -216,18 +216,8 @@
       body-class="p-4 space-y-4"
       @close="closeDetail"
     >
-      <template v-if="hasPermission('parts:manage') || canPrintLabels" #actions>
+      <template v-if="canPrintLabels" #actions>
         <MobileIconButton
-          v-if="hasPermission('parts:manage')"
-          tone="accent"
-          :aria-label="labels.editProduct"
-          data-testid="btn-mobile-edit-product"
-          @click="openProductEdit"
-        >
-          <Pencil :size="18" />
-        </MobileIconButton>
-        <MobileIconButton
-          v-if="canPrintLabels"
           :aria-label="$tv('Etiqueta')"
           data-testid="btn-mobile-product-label"
           @click="openSingleLabel(selectedPart)"
@@ -297,20 +287,42 @@
         </div>
       </div>
 
-      <template v-if="hasPermission('parts:stock_adjust')" #footer>
-        <div class="grid grid-cols-3 gap-2">
-          <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('in', selectedPart)">
-            <ArrowDownToLine :size="15" />
-            {{ $tv("Entrada") }}
-          </MobileButton>
-          <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('out', selectedPart)">
-            <ArrowUpFromLine :size="15" />
-            {{ $tv("Salida") }}
-          </MobileButton>
-          <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('count', selectedPart)">
-            <ClipboardList :size="15" />
-            {{ $tv("Conteo") }}
-          </MobileButton>
+      <template v-if="canManageProducts || hasPermission('parts:stock_adjust')" #footer>
+        <div class="space-y-2">
+          <div v-if="hasPermission('parts:stock_adjust')" class="grid grid-cols-3 gap-2">
+            <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('in', selectedPart)">
+              <ArrowDownToLine :size="15" />
+              {{ $tv("Entrada") }}
+            </MobileButton>
+            <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('out', selectedPart)">
+              <ArrowUpFromLine :size="15" />
+              {{ $tv("Salida") }}
+            </MobileButton>
+            <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('count', selectedPart)">
+              <ClipboardList :size="15" />
+              {{ $tv("Conteo") }}
+            </MobileButton>
+          </div>
+          <div v-if="canManageProducts" class="grid grid-cols-2 gap-2">
+            <MobileButton
+              variant="danger"
+              block
+              :disabled="deleteBusy"
+              data-testid="btn-mobile-delete-product"
+              @click="askDeleteProduct"
+            >
+              <Trash2 :size="16" />
+              {{ $tv("Eliminar") }}
+            </MobileButton>
+            <MobileButton
+              block
+              data-testid="btn-mobile-edit-product"
+              @click="openProductEdit"
+            >
+              <Pencil :size="16" />
+              {{ labels.editProduct }}
+            </MobileButton>
+          </div>
         </div>
       </template>
     </MobileDetailSheet>
@@ -393,6 +405,17 @@
       @select="handleMoreSelect"
     />
 
+    <MobileConfirmDialog
+      :visible="!!deleteTarget"
+      :title="labels.deleteProductTitle"
+      :message="deleteMessage"
+      :cancel-text="$tv('Cancelar')"
+      :confirm-text="$tv('Eliminar')"
+      danger
+      @cancel="deleteTarget = null"
+      @confirm="confirmDeleteProduct"
+    />
+
     <MobileBarcodeScanner
       :open="scannerOpen"
       @close="scannerOpen = false"
@@ -412,12 +435,12 @@
 <script setup>
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
-import { localizeReactive, localize, useI18n } from "../composables/useI18n";
+import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { ref, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal } from 'lucide-vue-next';
-import { apiUrl } from "../utils/api";
+import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2 } from 'lucide-vue-next';
+import { apiFetch, apiUrl, readApiError } from "../utils/api";
 import { putParts } from "../offline/db";
-import { fetchMobileCached } from "./offline";
+import { fetchMobileCached, isMobileOnline } from "./offline";
 import { cleanScannedCode, findExactCodeMatch } from "./inventoryOps";
 import { searchByBarcode } from "./scanLookup";
 import { useNotifications } from "../composables/useNotifications";
@@ -448,11 +471,13 @@ import MobileBulkCreateSheet from "./MobileBulkCreateSheet.vue";
 import MobileLabelsSheet from "./MobileLabelsSheet.vue";
 import MobileInventoryMoreSheet from "./MobileInventoryMoreSheet.vue";
 import MobileBarcodeScanner from "./MobileBarcodeScanner.vue";
+import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 import { useMobileBack, whenMobileBackSettled } from "./ui/overlay";
 
 const labels = localizeReactive({
   inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", priceAdjust: "Ajustes de Precios", bulkCreate: "Crear en lote", labelsButton: "Etiquetas", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
   more: "Más", exportProducts: "Exportar Productos", archived: "Archivados",
+  deleteProductTitle: "Eliminar producto",
   moreGroupProducts: "Configuración de productos", moreGroupBatch: "Lote e impresión", moreGroupData: "Datos y archivo",
   moreCategoriesDesc: "Organizar productos por categoría", moreUnitsDesc: "Gestionar unidades de venta y empaque", morePriceDesc: "Ajuste individual o masivo de precios",
   moreBulkDesc: "Crear varios productos desde archivo o lista", moreLabelsDesc: "Imprimir etiquetas en 80 mm o A4",
@@ -541,6 +566,8 @@ const labelsInitialPart = ref(null);
 const moreSheetOpen = ref(false);
 const scannerOpen = ref(false);
 const editProductOpen = ref(false);
+const deleteTarget = ref(null);
+const deleteBusy = ref(false);
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
   () => hasPermission("transactions:history") || hasPermission("parts:stock_adjust"),
@@ -912,6 +939,61 @@ const handleInventoryOpsCompleted = () => {
 const openProductEdit = () => {
   if (!selectedPart.value) return;
   editProductOpen.value = true;
+};
+const DELETE_CONFIRM_MESSAGE =
+  '¿Eliminar el producto "{name}"? Si tiene historial de ventas o movimientos, se archivará y ocultará sin borrar su historial. Esta acción no se puede deshacer.';
+const deleteMessage = computed(() =>
+  localizeTemplate(DELETE_CONFIRM_MESSAGE, { name: deleteTarget.value?.name || "" }),
+);
+const askDeleteProduct = () => {
+  const part = selectedPart.value;
+  if (!part || !canManageProducts.value || deleteBusy.value) return;
+  if (!isMobileOnline.value) {
+    showToast(localize("Sin conexión: eliminar productos requiere conexión."), "error");
+    return;
+  }
+  if (Number(part.stock || 0) > 0) {
+    showToast(
+      localizeTemplate(
+        "No se puede eliminar: tiene stock ({stock}). Ajusta el inventario a 0 con una salida o conteo primero.",
+        { stock: formatStockBreakdown(part) },
+      ),
+      "error",
+    );
+    return;
+  }
+  deleteTarget.value = part;
+};
+const confirmDeleteProduct = async () => {
+  const part = deleteTarget.value;
+  deleteTarget.value = null;
+  if (!part?.id || deleteBusy.value) return;
+  if (!isMobileOnline.value) {
+    showToast(localize("Sin conexión: eliminar productos requiere conexión."), "error");
+    return;
+  }
+  deleteBusy.value = true;
+  try {
+    const res = await apiFetch(`/api/products/${part.id}`, { method: "DELETE", silent: true });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    selectedPart.value = null;
+    parts.value = parts.value.filter((item) => item.id !== part.id);
+    if (data.status === "archived") {
+      showToast(localize("El producto tiene historial; se archivó y ocultó"), "success");
+    } else {
+      showToast(localize("Producto eliminado"), "success");
+    }
+    await fetchParts(true, true, true);
+  } catch (error) {
+    console.error(error);
+    showToast(localize("No se pudo eliminar el producto"), "error");
+  } finally {
+    deleteBusy.value = false;
+  }
 };
 const openLabelsSheet = (part = null) => {
   if (!hasPermission("parts:view")) return;
