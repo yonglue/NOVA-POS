@@ -5,6 +5,16 @@
     body-class="px-4 pb-4 pt-3"
     @close="$emit('close')"
   >
+    <template v-if="canExport" #actions>
+      <MobileIconButton
+        :aria-label="$tv('Exportar movimientos')"
+        data-testid="btn-mobile-history-export"
+        @click="openExportDialog"
+      >
+        <Download :size="18" />
+      </MobileIconButton>
+    </template>
+
     <div class="space-y-3">
       <div class="rounded-2xl border border-line bg-surface p-3 shadow-sm">
         <MobilePeriodPicker
@@ -100,6 +110,23 @@
               <span v-if="row.total_amount != null">{{ labels.totalAmount }}: <span class="font-mono font-bold text-secondary">{{ formatMoney(row.total_amount) }}</span></span>
             </div>
           </div>
+
+          <div
+            v-if="canVoidRow(row)"
+            class="mt-2.5 flex justify-end border-t border-line/60 pt-2.5"
+          >
+            <MobileButton
+              variant="danger"
+              size="sm"
+              :disabled="voidingId === row.id"
+              data-testid="btn-mobile-history-void"
+              @click="askVoid(row)"
+            >
+              <Loader2 v-if="voidingId === row.id" :size="14" class="animate-spin" />
+              <Trash2 v-else :size="14" />
+              {{ labels.voidAction }}
+            </MobileButton>
+          </div>
         </article>
 
         <p v-if="loading && items.length > 0" class="flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold text-muted">
@@ -112,11 +139,32 @@
       </template>
     </div>
   </MobileDetailSheet>
+
+  <MobileConfirmDialog
+    :visible="!!voidTarget"
+    :title="$tv('Anular')"
+    :message="$tv('¿Anular este movimiento? El stock se revertirá y quedará una contrapartida en el historial.')"
+    :cancel-text="$tv('Cancelar')"
+    :confirm-text="$tv('Anular')"
+    danger
+    @cancel="voidTarget = null"
+    @confirm="confirmVoid"
+  />
+
+  <MobileExportSheet
+    :open="exportOpen"
+    :title="$tv('Exportar movimientos')"
+    :default-lang="exportLang"
+    default-format="xlsx"
+    :allowed-formats="['xlsx', 'csv', 'pdf']"
+    @cancel="exportOpen = false"
+    @confirm="confirmExport"
+  />
 </template>
 
 <script setup>
 import { computed, nextTick, onDeactivated, onUnmounted, ref, watch } from "vue";
-import { Loader2, RotateCcw, WifiOff } from "lucide-vue-next";
+import { Download, Loader2, RotateCcw, Trash2, WifiOff } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
@@ -125,9 +173,15 @@ import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
-import { localizeReactive, localizeTemplate } from "../composables/useI18n";
-import { fetchMobileCached } from "./offline";
-import { readApiError } from "../utils/api";
+import MobileIconButton from "./ui/MobileIconButton.vue";
+import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
+import MobileExportSheet from "./ui/MobileExportSheet.vue";
+import { localize, localizeReactive, localizeTemplate, useI18n } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
+import { useNotifications } from "../composables/useNotifications";
+import { useExports } from "../composables/useExports";
+import { fetchMobileCached, isMobileOnline } from "./offline";
+import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import { formatQty } from "../utils/quantity";
 import {
@@ -156,7 +210,18 @@ const labels = localizeReactive({
   batch: "Lote",
   unitPrice: "Costo unitario",
   totalAmount: "Monto total",
+  voidAction: "Anular",
 });
+
+const { hasPermission } = usePermissions();
+const { showToast } = useNotifications();
+const { exportTransactionsExcel } = useExports();
+const { currentLang } = useI18n();
+const canExport = computed(
+  () => hasPermission("transactions:history") && hasPermission("data:cost_view") && canViewCost.value,
+);
+const canVoidTransactions = computed(() => hasPermission("parts:stock_adjust"));
+const exportLang = computed(() => String(currentLang.value || "es").slice(0, 2));
 
 const PAGE_SIZE = 20;
 const kind = ref("all");
@@ -169,6 +234,10 @@ const total = ref(0);
 const loading = ref(false);
 const fromCache = ref(false);
 const errorMessage = ref("");
+const canViewCost = ref(true);
+const exportOpen = ref(false);
+const voidTarget = ref(null);
+const voidingId = ref(null);
 const sentinelEl = ref(null);
 let requestSeq = 0;
 let searchTimer = null;
@@ -213,6 +282,7 @@ async function load(reset = false) {
     const pageItems = Array.isArray(data.items) ? data.items : [];
     items.value = reset ? pageItems : [...items.value, ...pageItems];
     total.value = Number(data.total) || 0;
+    canViewCost.value = data.can_view_cost !== false;
     fromCache.value = Boolean(res.fromCache);
   } catch {
     if (seq === requestSeq) errorMessage.value = localizeTemplate("No se pudieron cargar los movimientos.");
@@ -267,6 +337,90 @@ function setupObserver() {
   observer.observe(sentinelEl.value);
 }
 
+const VOID_SYSTEM_PREFIXES = [
+  "Ajuste de inventario",
+  "Edición de producto",
+  "Importación",
+  "Carga inicial",
+  "REVERSAL",
+  "Ingreso rápido móvil",
+];
+
+function canVoidRow(row) {
+  if (!canVoidTransactions.value || !row) return false;
+  if (!["in", "out"].includes(row.kind)) return false;
+  // 只允许手工流水；批量、盘点、导入、商品编辑和反向流水都走各自单据流程。
+  const batchNo = String(row.batch_no || "").trim();
+  if (batchNo && !batchNo.startsWith("MANUAL-")) return false;
+  const counterparty = String(row.counterparty || "").trim();
+  return !VOID_SYSTEM_PREFIXES.some((prefix) => counterparty.startsWith(prefix));
+}
+
+function openExportDialog() {
+  if (!canExport.value) return;
+  if (!isMobileOnline.value) {
+    showToast(localize("Sin conexión: exportar movimientos requiere conexión."), "error");
+    return;
+  }
+  exportOpen.value = true;
+}
+
+async function confirmExport({ lang, format }) {
+  exportOpen.value = false;
+  try {
+    const ok = await exportTransactionsExcel({
+      lang,
+      format,
+      q: query.value.trim() || undefined,
+      kind: kind.value !== "all" ? kind.value : undefined,
+      startDate: startDate.value || undefined,
+      endDate: endDate.value || undefined,
+    });
+    if (ok) {
+      showToast(localize("Lista descargada"), "success");
+    } else {
+      showToast(localize("No se pudo exportar."), "error");
+    }
+  } catch (error) {
+    console.error(error);
+    showToast(localize("Error de descarga"), "error");
+  }
+}
+
+function askVoid(row) {
+  if (!canVoidRow(row) || voidingId.value) return;
+  if (!isMobileOnline.value) {
+    showToast(localize("Sin conexión: anular movimientos requiere conexión."), "error");
+    return;
+  }
+  voidTarget.value = row;
+}
+
+async function confirmVoid() {
+  const row = voidTarget.value;
+  voidTarget.value = null;
+  if (!row?.id || voidingId.value) return;
+  if (!isMobileOnline.value) {
+    showToast(localize("Sin conexión: anular movimientos requiere conexión."), "error");
+    return;
+  }
+  voidingId.value = row.id;
+  try {
+    const res = await apiFetch(`/api/transactions/${row.id}`, { method: "DELETE", silent: true });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    showToast(localize("Movimiento anulado"), "success");
+    await load(true);
+  } catch (error) {
+    console.error(error);
+    showToast(localize("No se pudo anular el movimiento"), "error");
+  } finally {
+    voidingId.value = null;
+  }
+}
+
 watch(
   () => props.open,
   (open) => {
@@ -275,6 +429,8 @@ watch(
     } else {
       teardownObserver();
       errorMessage.value = "";
+      exportOpen.value = false;
+      voidTarget.value = null;
     }
   },
 );

@@ -4476,4 +4476,8 @@ Object.assign(PHRASEBOOK, {
   "No se puede eliminar: tiene stock ({stock}). Ajusta el inventario a 0 con una salida o conteo primero.": { zh: "无法删除：当前还有库存（{stock}）。请先通过出库或盘点将库存调整为 0。", en: "Cannot delete: it still has stock ({stock}). Adjust inventory to 0 with an outbound or count first." },
   "Sin conexión: eliminar productos requiere conexión.": { zh: "离线状态下无法删除商品，需要联网。", en: "Offline: deleting products requires a connection." },
   "No se pudo eliminar el producto": { zh: "删除商品失败", en: "Could not delete product" },
+  "Movimiento anulado": { zh: "流水已作废", en: "Movement voided" },
+  "Sin conexión: anular movimientos requiere conexión.": { zh: "离线状态下无法作废流水，需要联网。", en: "Offline: voiding movements requires a connection." },
+  "Sin conexión: exportar movimientos requiere conexión.": { zh: "离线状态下无法导出流水，需要联网。", en: "Offline: exporting movements requires a connection." },
+  "Exportar movimientos": { zh: "导出流水", en: "Export movements" },
 });

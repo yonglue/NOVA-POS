@@ -94,6 +94,7 @@
 - 库存商品卡保持三段信息：首行编码（非 GENERAL 品牌才显示高亮徽章）+ 右侧语义色库存；第二行加粗商品名；第三行 `标签 + 金额` 的内联价格。不要给库存数字再加内嵌边框盒，卡内不加分隔线；低库存用 `warning`，售罄用 `danger`，正常用 `success`。
 - 详情：统一用 `MobileDetailSheet`；头部图标操作放 `#actions`，底部固定操作放 `#footer`（壳已处理上边框和安全区）。
 - 商品详情底栏：有入库/出库/盘点权限时第一行放三个库存作业按钮；有 `parts:manage` 时最下方放「Eliminar（danger 红）+ Editar（primary 深色主按钮）」，头部只保留标签打印图标。删除沿用后端规则：有库存先拦截并提示归零；有历史流水/销售则自动归档，无历史才物理删除；离线禁止删除。
+- 库存流水页（`MobileInventoryHistorySheet`）：右上角导出按钮需 `transactions:history` + `data:cost_view`，用 `MobileExportSheet` 按当前周期/类型/搜索条件导出 xlsx/csv/pdf；仅手工入库/出库（`batch_no` 为空或 `MANUAL-` 开头且来源不是系统前缀）且具备 `parts:stock_adjust` 时在卡片底部显示红色「Anular」，确认后调用 `DELETE /api/transactions/{id}` 生成反向流水并刷新列表；离线禁止导出和作废。
 - 空状态用 `MobileEmpty`；列表到底用 `ListEndHint`。
 
 ## 8. 迁移状态

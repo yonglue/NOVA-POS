@@ -1,7 +1,7 @@
 <template>
   <MobileBottomSheet
     :open="open"
-    :title="labels.title"
+    :title="title || labels.title"
     body-class="px-4 py-4"
     @close="$emit('cancel')"
   >
