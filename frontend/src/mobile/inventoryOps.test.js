@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   auditEntriesHaveDiff,
   auditLineDiff,
+  barcodeEquivalent,
+  barcodeQueryVariants,
   buildAuditPayload,
   buildStockInPayload,
   buildStockOutPayload,
+  cleanScannedCode,
   fallbackCachedPartSearch,
   findExactCodeMatch,
   normalizeBarcodeValue,
+  normalizeCodeKey,
   normalizeOpsQuantity,
   partMatchesCode,
   prioritizeScannedParts,
@@ -40,6 +44,23 @@ describe("inventoryOps 扫码匹配", () => {
     expect(partMatchesCode(unitPart, "ref-9")).toBe(true);
     expect(partMatchesCode(unitPart, "PROV-7")).toBe(true);
     expect(partMatchesCode(unitPart, "NO-EXISTE")).toBe(false);
+  });
+
+  it("归一化去控制字符并兼容标点、连字符与 UPC-A / EAN-13 前导 0", () => {
+    expect(normalizeBarcodeValue("\ufeff oem-001 \n")).toBe("OEM-001");
+    expect(normalizeBarcodeValue("ｏｅｍ－００１")).toBe("OEM-001");
+    expect(normalizeCodeKey("OEM-001")).toBe(normalizeCodeKey("oem 001"));
+    expect(partMatchesCode(unitPart, "OEM001")).toBe(true);
+    expect(partMatchesCode({ oem: "0036000291452" }, "036000291452")).toBe(true);
+    expect(partMatchesCode({ oem: "036000291452" }, "0036000291452")).toBe(true);
+    expect(partMatchesCode({ oem: "036000291452" }, "036000291453")).toBe(false);
+    expect(barcodeEquivalent("OEM-001", "oem 001")).toBe(true);
+    expect(barcodeEquivalent("ABC-1", "ABD-1")).toBe(false);
+    expect(barcodeQueryVariants("036000291452")).toEqual(["036000291452", "0036000291452"]);
+    expect(barcodeQueryVariants("0036000291452")).toEqual(["0036000291452", "036000291452"]);
+    expect(barcodeQueryVariants("OEM-001")).toEqual(["OEM-001"]);
+    expect(cleanScannedCode("  za13\n")).toBe("ZA13");
+    expect(cleanScannedCode("https://example.com/" + "x".repeat(130))).toBe("");
   });
 
   it("精确命中排在模糊结果前面，解析优先返回精确项", () => {

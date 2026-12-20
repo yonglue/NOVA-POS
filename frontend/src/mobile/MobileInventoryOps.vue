@@ -27,7 +27,7 @@
     />
 
     <div class="space-y-2">
-      <MobileButton block :disabled="searching" @click="scannerOpen = true">
+      <MobileButton block :disabled="searching" @click="openScanner">
         <Camera :size="18" />
         {{ labels.scan }}
       </MobileButton>
@@ -59,7 +59,7 @@
         type="button"
         class="flex w-full items-center gap-3 rounded-xl border border-line bg-surface p-3 text-left shadow-sm transition-all active:scale-[0.99]"
         data-testid="inventory-search-result"
-        @click="pickPart(searchResults.indexOf(part))"
+        @click="pickPart(part)"
       >
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
@@ -272,7 +272,9 @@
 
   <MobileBarcodeScanner
     :open="scannerOpen"
-    @close="scannerOpen = false"
+    :continuous="isScanContinuous"
+    :feedback="scannerFeedback"
+    @close="closeScanner"
     @detected="handleScanDetected"
   />
 
@@ -430,11 +432,13 @@ import {
   buildAuditPayload,
   buildStockInPayload,
   buildStockOutPayload,
+  cleanScannedCode,
   fallbackCachedPartSearch,
   normalizeOpsQuantity,
   prioritizeScannedParts,
   resolveScannedPart,
 } from "./inventoryOps";
+import { searchByBarcode } from "./scanLookup";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
@@ -528,6 +532,7 @@ const { currentUserObj } = useAuth();
 const canAdjust = computed(() => hasPermission("parts:stock_adjust"));
 const opsMode = ref("lookup");
 const scannerOpen = ref(false);
+const scannerFeedback = ref("");
 const lookupResult = ref(null);
 const searchQuery = ref("");
 const searchResults = ref([]);
@@ -550,6 +555,10 @@ let submitRequestId = "";
 let searchTimer = null;
 let searchToken = 0;
 let applyingInitial = false;
+let scanProcessing = false;
+let queuedScanCode = "";
+
+const isScanContinuous = computed(() => canAdjust.value && opsMode.value !== "lookup");
 
 const sheetTitle = computed(() => {
   if (opsMode.value === "in") return labels.sheetIn;
@@ -799,16 +808,35 @@ watch([reviewReason, reviewReference, reviewNote], () => {
 });
 
 // ====== 搜索与扫码 ======
-function clearSearchState() {
+function clearPendingSearchTimer() {
   if (searchTimer) {
     clearTimeout(searchTimer);
     searchTimer = null;
   }
+}
+
+function clearSearchState() {
+  clearPendingSearchTimer();
   searchToken += 1;
   searchQuery.value = "";
   searchResults.value = [];
   searchNotice.value = "";
   searching.value = false;
+}
+
+function scannerFeedbackFor(part) {
+  if (opsMode.value === "in") {
+    return `${localizeTemplate("Agregado: {name}", { name: part.name })} · ${inLines.value.length}`;
+  }
+  if (opsMode.value === "out") {
+    return `${localizeTemplate("Agregado: {name}", { name: part.name })} · ${outLines.value.length}`;
+  }
+  if (opsMode.value === "count") {
+    const entry = countEntries.value.find((item) => Number(item?.part?.id) === Number(part?.id));
+    const count = Number(entry?.actual_stock ?? 0);
+    return `${localizeTemplate("Contado: {name}", { name: part.name })} · ${count}`;
+  }
+  return localizeTemplate("Encontrado: {name}", { name: part.name });
 }
 
 function applyResolvedPart(part, { fromScan = false } = {}) {
@@ -819,21 +847,25 @@ function applyResolvedPart(part, { fromScan = false } = {}) {
   searchQuery.value = "";
   if (opsMode.value === "lookup") {
     showToast(localizeTemplate("Encontrado: {name}", { name: part.name }), "success");
+    if (scannerOpen.value) scannerFeedback.value = scannerFeedbackFor(part);
     return;
   }
   if (opsMode.value === "in") {
     addPartToLines("in", part, 1);
     showToast(localizeTemplate("Agregado: {name}", { name: part.name }), "success");
+    if (scannerOpen.value) scannerFeedback.value = scannerFeedbackFor(part);
     return;
   }
   if (opsMode.value === "out") {
     addPartToLines("out", part, 1);
     showToast(localizeTemplate("Agregado: {name}", { name: part.name }), "success");
+    if (scannerOpen.value) scannerFeedback.value = scannerFeedbackFor(part);
     return;
   }
   if (opsMode.value === "count") {
     addPartToCount(part, { fromScan });
     showToast(localizeTemplate("Contado: {name}", { name: part.name }), "success");
+    if (scannerOpen.value) scannerFeedback.value = scannerFeedbackFor(part);
   }
 }
 
@@ -852,7 +884,7 @@ async function searchLocalFallback(code) {
 }
 
 async function fetchProductSearch(query, { fromScan = false } = {}) {
-  const code = String(query || "").trim();
+  const code = fromScan ? cleanScannedCode(query) : String(query || "").trim();
   if (!code) {
     searchResults.value = [];
     searchNotice.value = "";
@@ -862,33 +894,15 @@ async function fetchProductSearch(query, { fromScan = false } = {}) {
   searching.value = true;
   searchNotice.value = "";
   try {
-    let items = [];
-    let fromCache = false;
-    try {
-      const res = await fetchMobileCached(`/api/parts/search?q=${encodeURIComponent(code)}`, { timeoutMs: 6000 });
-      if (!res.ok) throw new Error("search_failed");
-      items = Array.isArray(res.data) ? res.data : (res.data?.items || []);
-      fromCache = Boolean(res.fromCache);
-      if (items.length > 0) putParts(items).catch(() => {});
-    } catch (error) {
-      // 无网络且没有该搜索快照：再用本地商品缓存按编码匹配。
-      items = [];
-      const fallback = await searchLocalFallback(code);
-      if (token !== searchToken) return null;
-      if (fallback.length > 0) {
-        items = fallback;
-        fromCache = true;
-      } else if (!isMobileOnline.value) {
-        searchResults.value = [];
-        searchNotice.value = localize("Sin conexión y el producto no está en caché.");
-        return null;
-      } else {
-        throw error;
-      }
-    }
-    if (token !== searchToken) return null;
-    const prioritized = prioritizeScannedParts(items, code);
     if (fromScan) {
+      const result = await searchByBarcode(code, { timeoutMs: 6000 });
+      if (token !== searchToken) return null;
+      if (result.error) {
+        searchResults.value = [];
+        searchNotice.value = localize("No se pudo buscar el producto.");
+        return null;
+      }
+      const prioritized = result.items;
       const exact = resolveScannedPart(prioritized, code);
       if (exact) {
         applyResolvedPart(exact, { fromScan: true });
@@ -900,23 +914,41 @@ async function fetchProductSearch(query, { fromScan = false } = {}) {
         searchNotice.value = localizeTemplate("Varias coincidencias para {code}. Elige el producto correcto.", { code });
         return null;
       }
-      const fallbackList = prioritized.length > 0 ? prioritized : await searchLocalFallback(code);
-      if (token !== searchToken) return null;
-      const fallbackExact = resolveScannedPart(fallbackList, code);
-      if (fallbackExact) {
-        applyResolvedPart(fallbackExact, { fromScan: true });
-        return fallbackExact;
+      if (prioritized.length === 1) {
+        applyResolvedPart(prioritized[0], { fromScan: true });
+        return prioritized[0];
       }
-      if (fallbackList.length === 1) {
-        applyResolvedPart(fallbackList[0], { fromScan: true });
-        return fallbackList[0];
-      }
-      searchResults.value = fallbackList;
-      searchNotice.value = fromCache && fallbackList.length === 0
-        ? localizeTemplate("Sin conexión y el producto no está en caché.", { code })
+      searchResults.value = [];
+      searchNotice.value = result.offline
+        ? localize("Sin conexión y el producto no está en caché.")
         : localizeTemplate("No se encontró el producto {code}.", { code });
       return null;
     }
+
+    let items = [];
+    try {
+      const res = await fetchMobileCached(`/api/parts/search?q=${encodeURIComponent(code)}`, { timeoutMs: 6000 });
+      if (!res.ok) throw new Error("search_failed");
+      const data = res.data;
+      items = Array.isArray(data) ? data : (data?.items || []);
+      if (items.length > 0) putParts(items).catch(() => {});
+    } catch (error) {
+      // 无网络且没有该搜索快照：再用本地商品缓存按编码匹配。
+      items = [];
+      const fallback = await searchLocalFallback(code);
+      if (token !== searchToken) return null;
+      if (fallback.length > 0) {
+        items = fallback;
+      } else if (!isMobileOnline.value) {
+        searchResults.value = [];
+        searchNotice.value = localizeTemplate("Sin conexión y el producto no está en caché.", { code });
+        return null;
+      } else {
+        throw error;
+      }
+    }
+    if (token !== searchToken) return null;
+    const prioritized = prioritizeScannedParts(items, code);
     searchResults.value = prioritized;
     if (prioritized.length === 0) {
       searchNotice.value = localizeTemplate("No se encontró el producto {code}.", { code });
@@ -934,10 +966,7 @@ async function fetchProductSearch(query, { fromScan = false } = {}) {
 
 function runSearch(query, immediate = false) {
   const value = String(query || "").trim();
-  if (searchTimer) {
-    clearTimeout(searchTimer);
-    searchTimer = null;
-  }
+  clearPendingSearchTimer();
   if (!value) {
     searchResults.value = [];
     searchNotice.value = "";
@@ -962,12 +991,45 @@ function clearSearch() {
   clearSearchState();
 }
 
-function handleScanDetected(code) {
+function openScanner() {
+  clearPendingSearchTimer();
+  scannerFeedback.value = "";
+  scannerOpen.value = true;
+}
+
+function closeScanner() {
   scannerOpen.value = false;
-  const clean = String(code || "").trim();
+  scannerFeedback.value = "";
+}
+
+async function handleScanDetected(code) {
+  clearPendingSearchTimer();
+  const clean = cleanScannedCode(code);
   if (!clean) return;
-  searchQuery.value = clean;
-  void fetchProductSearch(clean, { fromScan: true });
+  if (!isScanContinuous.value) {
+    closeScanner();
+    searchQuery.value = clean;
+    void fetchProductSearch(clean, { fromScan: true });
+    return;
+  }
+  queuedScanCode = clean;
+  if (scanProcessing) return;
+  scanProcessing = true;
+  try {
+    while (queuedScanCode) {
+      const next = queuedScanCode;
+      queuedScanCode = "";
+      const part = await fetchProductSearch(next, { fromScan: true });
+      if (!part) {
+        queuedScanCode = "";
+        closeScanner();
+        break;
+      }
+    }
+  } finally {
+    scanProcessing = false;
+    if (!scannerOpen.value) queuedScanCode = "";
+  }
 }
 
 // ====== 模式切换与初始化 ======
@@ -1026,25 +1088,23 @@ watch(
       reviewError.value = "";
       submitting.value = false;
       confirmClearOpen.value = false;
+      scannerFeedback.value = "";
       initializeFromProps();
       return;
     }
-    scannerOpen.value = false;
+    closeScanner();
     reviewOpen.value = false;
     confirmClearOpen.value = false;
     reviewError.value = "";
     submitting.value = false;
-    if (searchTimer) {
-      clearTimeout(searchTimer);
-      searchTimer = null;
-    }
+    clearPendingSearchTimer();
   },
   { immediate: true },
 );
 
 function requestClose() {
   if (submitting.value) return;
-  scannerOpen.value = false;
+  closeScanner();
   reviewOpen.value = false;
   emit("close");
 }
@@ -1176,6 +1236,6 @@ async function submitReview() {
 }
 
 onUnmounted(() => {
-  if (searchTimer) clearTimeout(searchTimer);
+  clearPendingSearchTimer();
 });
 </script>

@@ -212,7 +212,11 @@
           </MobileButton>
         </div>
 
-        <MobileEmpty v-else-if="parts.length === 0" :text="hasActiveProductFilters ? $tv('No hay productos en este filtro.') : labels.noProducts" />
+        <MobileEmpty
+          v-else-if="parts.length === 0"
+          data-testid="inventory-empty"
+          :text="scanNotice || (hasActiveProductFilters ? $tv('No hay productos en este filtro.') : labels.noProducts)"
+        />
 
         <template v-else>
           <div
@@ -467,11 +471,13 @@
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
-import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
 import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive } from 'lucide-vue-next';
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
+import { cleanScannedCode } from "./inventoryOps";
+import { searchByBarcode } from "./scanLookup";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import { useExports } from "../composables/useExports";
@@ -547,6 +553,7 @@ let partsRequestId = 0;
 let lastLoadedAt = 0;
 const partStats = ref({ total_skus: 0, total_value: 0, in_stock_count: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
+const scanNotice = ref("");
 const VALID_STOCK_FILTERS = new Set(["all", "in", "low", "out"]);
 const stockFilter = ref(
   props.initialStockFilter && VALID_STOCK_FILTERS.has(props.initialStockFilter)
@@ -660,6 +667,7 @@ const fetchParts = async (reset = false, silent = false, preserveLoaded = false)
     partHasMore.value = true;
     partError.value = false;
     partIsLoadingMore.value = false;
+    scanNotice.value = "";
     // 保留旧列表直到新数据返回；只有首屏才清空并显示骨架屏。
     if (!silent) {
       if (initialLoad) {
@@ -755,8 +763,66 @@ const refresh = () => fetchParts(true, true, true);
 defineExpose({ refresh });
 
 let searchTimeout = null;
+let skipNextFilterFetch = false;
+
+const clearSearchTimeout = () => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
+};
+
+const runScanLookup = async (code) => {
+  const clean = cleanScannedCode(code);
+  if (!clean) return;
+  const requestId = ++partsRequestId;
+  const initialLoad = !hasLoadedParts.value;
+  partPage.value = 1;
+  partHasMore.value = false;
+  partError.value = false;
+  partIsLoadingMore.value = false;
+  scanNotice.value = "";
+  if (initialLoad) {
+    parts.value = [];
+    partIsLoading.value = true;
+    partIsRefreshing.value = false;
+  } else {
+    partIsRefreshing.value = true;
+  }
+  try {
+    const result = await searchByBarcode(clean, { timeoutMs: 8000 });
+    if (requestId !== partsRequestId) return;
+    const items = Array.isArray(result.items) ? result.items : [];
+    parts.value = items;
+    partHasMore.value = false;
+    hasLoadedParts.value = true;
+    lastLoadedAt = Date.now();
+    partError.value = false;
+    if (items.length === 0) {
+      scanNotice.value = result.error
+        ? localize("No se pudo buscar el producto.")
+        : result.offline
+          ? localize("Sin conexión y el producto no está en caché.")
+          : localizeTemplate("No se encontró el producto {code}.", { code: clean });
+    }
+  } catch (error) {
+    if (requestId !== partsRequestId) return;
+    console.error(error);
+    parts.value = [];
+    partHasMore.value = false;
+    scanNotice.value = localize("No se pudo buscar el producto.");
+  } finally {
+    if (requestId === partsRequestId) {
+      partIsLoading.value = false;
+      partIsRefreshing.value = false;
+      partIsLoadingMore.value = false;
+    }
+  }
+};
+
 const handleSearchInput = () => {
-  if (searchTimeout) clearTimeout(searchTimeout);
+  clearSearchTimeout();
+  scanNotice.value = "";
   searchTimeout = setTimeout(() => {
     searchTimeout = null;
     fetchParts(true);
@@ -764,40 +830,36 @@ const handleSearchInput = () => {
 };
 
 const clearSearch = () => {
-  if (searchTimeout) {
-    clearTimeout(searchTimeout);
-    searchTimeout = null;
-  }
+  clearSearchTimeout();
+  scanNotice.value = "";
   fetchParts(true);
 };
 
 const openInventoryScanner = () => {
+  clearSearchTimeout();
   scannerOpen.value = true;
 };
 
-const handleInventoryScan = (code) => {
+const handleInventoryScan = async (code) => {
   scannerOpen.value = false;
-  const clean = String(code || "").trim();
+  const clean = cleanScannedCode(code);
   if (!clean) return;
+  clearSearchTimeout();
   searchQuery.value = clean;
-  if (searchTimeout) {
-    clearTimeout(searchTimeout);
-    searchTimeout = null;
-  }
-  // 扫码查找不受当前库存状态筛选影响，先回到 Todos 再刷新列表。
+  scanNotice.value = "";
+  // 扫码查找不受当前库存状态筛选影响，先回到 Todos；避免筛选 watch 再次发起分页请求。
   if (stockFilter.value !== "all") {
+    skipNextFilterFetch = true;
     stockFilter.value = "all";
-  } else {
-    fetchParts(true);
+    await nextTick();
+    skipNextFilterFetch = false;
   }
+  await runScanLookup(clean);
 };
 
 const setStockFilter = (key) => {
   if (stockFilter.value === key) return;
-  if (searchTimeout) {
-    clearTimeout(searchTimeout);
-    searchTimeout = null;
-  }
+  clearSearchTimeout();
   stockFilter.value = key;
 };
 watch(
@@ -808,7 +870,13 @@ watch(
     }
   },
 );
-watch(stockFilter, () => fetchParts(true));
+watch(stockFilter, () => {
+  if (skipNextFilterFetch) {
+    skipNextFilterFetch = false;
+    return;
+  }
+  fetchParts(true);
+});
 
 // ====== 详情 ======
 const openDetail = (part) => {
@@ -924,6 +992,7 @@ onUnmounted(() => {
 });
 
 onDeactivated(() => {
+  scannerOpen.value = false;
   showImageZoom.value = false;
   selectedPart.value = null;
   inventoryOpsOpen.value = false;

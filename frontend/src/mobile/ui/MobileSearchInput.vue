@@ -2,6 +2,7 @@
   <div class="relative w-full">
     <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
     <input
+      :id="inputId"
       :value="modelValue"
       type="search"
       enterkeyhint="search"
@@ -39,6 +40,7 @@ const props = defineProps({
   modelValue: { type: String, default: "" },
   placeholder: { type: String, default: "" },
   ariaLabel: { type: String, default: "" },
+  inputId: { type: String, default: "" },
   clearLabel: { type: String, default: "Limpiar búsqueda" },
 });
 defineEmits(["update:modelValue", "input", "clear"]);

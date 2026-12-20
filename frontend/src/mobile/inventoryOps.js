@@ -5,7 +5,50 @@
 import { allowsDecimalQty, normalizeQty } from "../utils/quantity";
 
 export function normalizeBarcodeValue(value) {
-  return String(value ?? "").trim().toUpperCase();
+  return String(value ?? "")
+    .normalize("NFKC")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase();
+}
+
+/** 用于精确比对的编码键：忽略大小写、空格和标点，兼容空格/连字符差异。 */
+export function normalizeCodeKey(value) {
+  return normalizeBarcodeValue(value).replace(/[^A-Z0-9]/g, "");
+}
+
+/** UPC-A(12 位) 与带前导 0 的 EAN-13(13 位) 视为同一编码。 */
+export function barcodeEquivalent(a, b) {
+  const keyA = normalizeCodeKey(a);
+  const keyB = normalizeCodeKey(b);
+  if (!keyA || !keyB) return false;
+  if (keyA === keyB) return true;
+  if (!/^\d+$/.test(keyA) || !/^\d+$/.test(keyB)) return false;
+  if (keyA.length === 12 && keyB.length === 13 && keyB.startsWith("0") && keyB.slice(1) === keyA) return true;
+  if (keyB.length === 12 && keyA.length === 13 && keyA.startsWith("0") && keyA.slice(1) === keyB) return true;
+  return false;
+}
+
+/** 扫描结果可能需要在 UPC-A / EAN-13 前导 0 两种写法间重试搜索。 */
+export function barcodeQueryVariants(value) {
+  const code = normalizeBarcodeValue(value);
+  if (!code) return [];
+  const variants = [code];
+  if (/^\d+$/.test(code)) {
+    if (code.length === 12) variants.push(`0${code}`);
+    else if (code.length === 13 && code.startsWith("0")) variants.push(code.slice(1));
+  }
+  return variants;
+}
+
+export const MAX_SCAN_CODE_LENGTH = 120;
+
+/** 清洗外部传入的扫码文本；空值或超长（QR 链接/大段文本）不视为有效商品编码。 */
+export function cleanScannedCode(value) {
+  const code = normalizeBarcodeValue(value);
+  if (!code || code.length > MAX_SCAN_CODE_LENGTH) return "";
+  return code;
 }
 
 function splitCrossReferences(value) {
@@ -42,7 +85,10 @@ export function partCodeValues(part) {
 export function partMatchesCode(part, code) {
   const target = normalizeBarcodeValue(code);
   if (!target) return false;
-  return partCodeValues(part).has(target);
+  for (const value of partCodeValues(part)) {
+    if (barcodeEquivalent(value, target)) return true;
+  }
+  return false;
 }
 
 /** 精确编码匹配排前面，其余服务端模糊结果保持原顺序。 */
