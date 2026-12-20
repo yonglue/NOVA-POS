@@ -34,6 +34,8 @@ const variantClass = computed(() => {
       return "bg-danger text-white shadow-sm";
     case "success":
       return "bg-success/10 text-success";
+    case "overlay":
+      return "border border-white/20 bg-black/45 text-white shadow-lg backdrop-blur-sm";
     case "ghost":
       return "text-accent";
     default:

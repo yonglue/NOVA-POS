@@ -2,10 +2,15 @@
   <MobileDetailSheet
     :open="open"
     :title="labels.title"
-    body-class="!p-0"
+    immersive
+    body-class="!p-0 !overflow-hidden"
     @close="close"
   >
-    <div class="relative flex h-[50dvh] max-h-[440px] min-h-[240px] w-full shrink-0 items-center justify-center overflow-hidden bg-surface-sunken">
+    <div
+      class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-black"
+      data-testid="barcode-scanner-stage"
+    >
+      <!-- 相机铺满整个扫码页 -->
       <video
         v-show="isCameraReady && !hasCameraError"
         ref="videoRef"
@@ -17,120 +22,192 @@
 
       <div
         v-if="!isCameraReady && !hasCameraError"
-        class="relative z-10 flex flex-col items-center gap-2 text-secondary"
+        class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 px-6 text-center text-white/85"
         data-testid="barcode-camera-loading"
       >
-        <Loader2 :size="26" class="animate-spin text-accent" />
+        <Loader2 :size="28" class="animate-spin text-accent" />
         <p class="text-xs font-semibold">{{ labels.startingCamera }}</p>
       </div>
 
+      <!-- 相机异常：黑色背景上放标准卡片，浅色/深色主题都能保持语义色可读 -->
       <div
         v-if="hasCameraError"
-        class="relative z-10 flex w-full max-w-sm flex-col items-center gap-2 px-6 text-center"
-        data-testid="barcode-camera-error"
+        class="absolute inset-0 z-10 flex items-center justify-center overflow-y-auto px-5 py-[calc(84px+env(safe-area-inset-top))]"
       >
-        <div class="flex h-14 w-14 items-center justify-center rounded-full bg-warning/15 text-warning">
-          <AlertTriangle :size="26" />
-        </div>
-        <h3 class="mt-1 text-sm font-black text-primary">{{ cameraErrorTitle }}</h3>
-        <p class="text-[11px] leading-relaxed text-muted">{{ cameraErrorDesc }}</p>
-        <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
-          <MobileButton variant="secondary" size="sm" :disabled="decodingImage" data-testid="barcode-error-image" @click="triggerImagePicker">
-            <Loader2 v-if="decodingImage" :size="15" class="animate-spin" />
-            <ImageIcon v-else :size="15" />
-            {{ decodingImage ? labels.readingImage : labels.pickImage }}
-          </MobileButton>
-          <MobileButton
-            v-if="cameraErrorKind !== 'insecure'"
-            variant="secondary"
-            size="sm"
-            data-testid="barcode-camera-retry"
-            @click="retryCamera"
-          >
-            <RotateCcw :size="15" />
-            {{ labels.retryCamera }}
-          </MobileButton>
+        <div
+          class="w-full max-w-sm rounded-2xl border border-line bg-surface p-5 text-center shadow-2xl"
+          data-testid="barcode-camera-error"
+        >
+          <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-warning/15 text-warning">
+            <AlertTriangle :size="26" />
+          </div>
+          <h2 class="mt-3 text-sm font-black text-primary">{{ cameraErrorTitle }}</h2>
+          <p class="mt-1.5 text-[11px] leading-relaxed text-muted">{{ cameraErrorDesc }}</p>
+          <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <MobileButton variant="secondary" size="sm" :disabled="decodingImage" data-testid="barcode-error-image" @click="triggerImagePicker">
+              <Loader2 v-if="decodingImage" :size="15" class="animate-spin" />
+              <ImageIcon v-else :size="15" />
+              {{ decodingImage ? labels.readingImage : labels.pickImage }}
+            </MobileButton>
+            <MobileButton
+              v-if="cameraErrorKind !== 'insecure'"
+              variant="secondary"
+              size="sm"
+              data-testid="barcode-camera-retry"
+              @click="retryCamera"
+            >
+              <RotateCcw :size="15" />
+              {{ labels.retryCamera }}
+            </MobileButton>
+          </div>
         </div>
       </div>
 
       <div
         v-if="isCameraReady && !hasCameraError"
-        class="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center"
+        class="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-6"
       >
-        <div class="relative h-40 w-64 max-w-[78vw] overflow-hidden rounded-2xl border border-white/30 shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]">
-          <span class="absolute left-0 top-0 h-7 w-7 rounded-tl-2xl border-l-4 border-t-4 border-accent"></span>
-          <span class="absolute right-0 top-0 h-7 w-7 rounded-tr-2xl border-r-4 border-t-4 border-accent"></span>
-          <span class="absolute bottom-0 left-0 h-7 w-7 rounded-bl-2xl border-b-4 border-l-4 border-accent"></span>
-          <span class="absolute bottom-0 right-0 h-7 w-7 rounded-br-2xl border-b-4 border-r-4 border-accent"></span>
-          <span class="scanner-line absolute left-2 right-2 h-0.5 rounded-full bg-accent"></span>
+        <div class="relative h-44 w-72 max-w-[78vw] overflow-hidden rounded-2xl border border-white/45 shadow-[0_0_0_9999px_rgba(0,0,0,0.52)]">
+          <span class="absolute left-0 top-0 h-7 w-7 rounded-tl-2xl border-l-4 border-t-4 border-white"></span>
+          <span class="absolute right-0 top-0 h-7 w-7 rounded-tr-2xl border-r-4 border-t-4 border-white"></span>
+          <span class="absolute bottom-0 left-0 h-7 w-7 rounded-bl-2xl border-b-4 border-l-4 border-white"></span>
+          <span class="absolute bottom-0 right-0 h-7 w-7 rounded-br-2xl border-b-4 border-r-4 border-white"></span>
+          <span class="scanner-line absolute left-2 right-2 h-0.5 rounded-full bg-white/95 shadow-[0_0_12px_rgba(255,255,255,0.9)]"></span>
         </div>
-        <p class="mt-5 px-6 text-center text-xs font-semibold tracking-wide text-white/90">
+        <p class="relative mt-5 max-w-xs text-center text-xs font-semibold tracking-wide text-white/95">
           {{ labels.placeBarcode }}
         </p>
       </div>
-    </div>
 
-    <div class="flex-1 space-y-3 p-4">
+      <!-- 顶部只保留关闭和手电筒 -->
+      <div class="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 px-4 pt-[calc(12px+env(safe-area-inset-top))]">
+        <MobileIconButton
+          tone="overlay"
+          :aria-label="$tv('Cerrar')"
+          data-testid="btn-barcode-close"
+          class="pointer-events-auto"
+          @click="close"
+        >
+          <X :size="20" />
+        </MobileIconButton>
+        <MobileIconButton
+          v-if="isCameraReady && !hasCameraError && hasTorch"
+          tone="overlay"
+          :aria-label="labels.torch"
+          :aria-pressed="torchOn"
+          data-testid="btn-barcode-torch"
+          class="pointer-events-auto"
+          @click="toggleTorch"
+        >
+          <Zap :size="18" :class="torchOn ? 'fill-warning text-warning' : ''" />
+        </MobileIconButton>
+      </div>
+
+      <!-- 连续扫码反馈只用于库存作业模式 -->
       <div
         v-if="continuous"
-        class="flex items-start gap-2 rounded-xl border border-accent/25 bg-accent/10 px-3 py-2 text-[11px] font-semibold leading-relaxed text-accent"
+        class="pointer-events-none absolute inset-x-0 top-[calc(72px+env(safe-area-inset-top))] z-20 flex justify-center px-4"
         data-testid="barcode-continuous-status"
         aria-live="polite"
       >
-        <ScanBarcode :size="15" class="mt-0.5 shrink-0" />
-        <span>{{ feedback || labels.continuousHint }}</span>
-      </div>
-
-      <div @keydown.enter.prevent="submitManual">
-        <label for="mobile-barcode-manual" class="text-[10px] font-bold uppercase tracking-wider text-muted">
-          {{ labels.manualLabel }}
-        </label>
-        <div class="mt-1.5 flex items-center gap-2">
-          <div class="min-w-0 flex-1">
-            <MobileSearchInput
-              v-model="manualCode"
-              input-id="mobile-barcode-manual"
-              :placeholder="labels.manualPlaceholder"
-              :clear-label="$tv('Limpiar')"
-              data-testid="barcode-manual-input"
-              @input="manualError = ''"
-            />
-          </div>
-          <MobileButton :disabled="!manualCode.trim()" data-testid="barcode-manual-submit" @click="submitManual">
-            {{ labels.search }}
-          </MobileButton>
+        <div class="inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/65 px-3.5 py-2 text-[11px] font-semibold text-white shadow-lg backdrop-blur-sm">
+          <ScanBarcode :size="14" class="shrink-0" />
+          <span class="truncate">{{ feedback || labels.continuousHint }}</span>
         </div>
-        <p v-if="manualError" class="mt-1.5 text-[11px] font-semibold text-danger">{{ manualError }}</p>
-        <p v-else class="mt-1.5 text-[10px] leading-relaxed text-muted">{{ labels.manualHint }}</p>
       </div>
 
-      <p v-if="imageError" class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[11px] font-semibold text-danger" data-testid="barcode-image-error">
+      <p
+        v-if="imageError"
+        class="absolute inset-x-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-40 rounded-xl border border-danger/30 bg-surface px-3 py-2.5 text-center text-[11px] font-semibold text-danger shadow-xl"
+        data-testid="barcode-image-error"
+      >
         {{ imageError }}
       </p>
-    </div>
 
-    <input
-      ref="fileInput"
-      type="file"
-      accept="image/*"
-      class="hidden"
-      data-testid="barcode-image-input"
-      @change="handleImageSelected"
-    />
-
-    <template v-if="!hasCameraError || hasTorch" #footer>
-      <div :class="hasTorch ? 'grid grid-cols-2 gap-2' : ''">
-        <MobileButton variant="secondary" block :disabled="decodingImage" data-testid="barcode-pick-image" @click="triggerImagePicker">
-          <Loader2 v-if="decodingImage" :size="16" class="animate-spin" />
-          <ImageIcon v-else :size="16" />
-          {{ decodingImage ? labels.readingImage : labels.pickImage }}
-        </MobileButton>
-        <MobileButton v-if="hasTorch" variant="secondary" block @click="toggleTorch">
-          <Zap :size="16" :class="torchOn ? 'fill-current text-warning' : ''" />
-          {{ labels.torch }}
+      <!-- 底部悬浮：相册 + 默认收起的手动输入入口 -->
+      <div
+        v-if="!manualOpen"
+        class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-center gap-3 px-4 pb-[calc(20px+env(safe-area-inset-bottom))]"
+      >
+        <MobileIconButton
+          v-if="!hasCameraError"
+          tone="overlay"
+          :aria-label="decodingImage ? labels.readingImage : labels.pickImage"
+          :disabled="decodingImage"
+          data-testid="barcode-pick-image"
+          class="pointer-events-auto"
+          @click="triggerImagePicker"
+        >
+          <Loader2 v-if="decodingImage" :size="18" class="animate-spin" />
+          <ImageIcon v-else :size="18" />
+        </MobileIconButton>
+        <MobileButton
+          variant="overlay"
+          size="sm"
+          class="pointer-events-auto"
+          data-testid="barcode-manual-toggle"
+          :aria-label="labels.manualLabel"
+          @click="openManualPanel"
+        >
+          <Keyboard :size="15" />
+          {{ labels.manualLabel }}
         </MobileButton>
       </div>
-    </template>
+
+      <!-- 手动输入面板：默认收起，点击“手动输入”后从底部弹出 -->
+      <Transition name="scanner-manual">
+        <div
+          v-if="manualOpen"
+          class="absolute inset-0 z-30 flex flex-col justify-end bg-black/55"
+          data-testid="barcode-manual-panel"
+          @click.self="closeManualPanel"
+        >
+          <div
+            class="rounded-t-3xl border-t border-line bg-surface px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-4 shadow-2xl"
+            @click.stop
+          >
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-sm font-bold text-primary">{{ labels.manualLabel }}</h2>
+              <MobileIconButton
+                :aria-label="$tv('Cerrar')"
+                data-testid="barcode-manual-close"
+                @click="closeManualPanel"
+              >
+                <X :size="18" />
+              </MobileIconButton>
+            </div>
+            <div class="mt-2" @keydown.enter.prevent="submitManual">
+              <div class="flex items-center gap-2">
+                <div class="min-w-0 flex-1">
+                  <MobileSearchInput
+                    v-model="manualCode"
+                    input-id="mobile-barcode-manual"
+                    :placeholder="labels.manualPlaceholder"
+                    :clear-label="$tv('Limpiar')"
+                    data-testid="barcode-manual-input"
+                    @input="manualError = ''"
+                  />
+                </div>
+                <MobileButton :disabled="!manualCode.trim()" data-testid="barcode-manual-submit" @click="submitManual">
+                  {{ labels.search }}
+                </MobileButton>
+              </div>
+              <p v-if="manualError" class="mt-2 text-[11px] font-semibold text-danger">{{ manualError }}</p>
+              <p v-else class="mt-2 text-[11px] leading-relaxed text-muted">{{ labels.manualHint }}</p>
+            </div>
+          </div>
+        </div>
+      </Transition>
+
+      <input
+        ref="fileInput"
+        type="file"
+        accept="image/*"
+        class="hidden"
+        data-testid="barcode-image-input"
+        @change="handleImageSelected"
+      />
+    </div>
   </MobileDetailSheet>
 </template>
 
@@ -138,11 +215,12 @@
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { BrowserMultiFormatReader } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
-import { AlertTriangle, Image as ImageIcon, Loader2, RotateCcw, ScanBarcode, Zap } from "lucide-vue-next";
+import { AlertTriangle, Image as ImageIcon, Keyboard, Loader2, RotateCcw, ScanBarcode, X, Zap } from "lucide-vue-next";
 import { localize, localizeReactive } from "../composables/useI18n";
 import { cleanScannedCode, normalizeBarcodeValue } from "./inventoryOps";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
+import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
 
 const props = defineProps({
@@ -205,6 +283,7 @@ const hasCameraError = ref(false);
 const cameraErrorKind = ref("");
 const hasTorch = ref(false);
 const torchOn = ref(false);
+const manualOpen = ref(false);
 const manualCode = ref("");
 const manualError = ref("");
 const imageError = ref("");
@@ -363,6 +442,7 @@ async function startCamera() {
           return;
         }
         absentSince = 0;
+        if (manualOpen.value) return;
         const code = cleanScannedCode(result.getText?.());
         if (!code) return;
         if (props.continuous) {
@@ -492,6 +572,22 @@ async function handleImageSelected(event) {
   await decodeImageFile(file);
 }
 
+function openManualPanel() {
+  if (!props.open) return;
+  manualError.value = "";
+  imageError.value = "";
+  manualOpen.value = true;
+  nextTick(() => {
+    const input = document.getElementById("mobile-barcode-manual");
+    input?.focus({ preventScroll: true });
+  });
+}
+
+function closeManualPanel() {
+  manualOpen.value = false;
+  manualError.value = "";
+}
+
 function submitManual() {
   const normalized = normalizeBarcodeValue(manualCode.value);
   if (!normalized) {
@@ -505,10 +601,13 @@ function submitManual() {
   }
   manualError.value = "";
   const emitted = handleDetected(code);
-  if (emitted && props.continuous) manualCode.value = "";
+  if (!emitted) return;
+  manualOpen.value = false;
+  if (props.continuous) manualCode.value = "";
 }
 
 function close() {
+  manualOpen.value = false;
   emit("close");
 }
 
@@ -516,6 +615,7 @@ watch(
   () => props.open,
   (open) => {
     if (open) {
+      manualOpen.value = false;
       manualCode.value = "";
       manualError.value = "";
       imageError.value = "";
@@ -526,6 +626,7 @@ watch(
       startCamera();
       return;
     }
+    manualOpen.value = false;
     stopCamera();
   },
   { immediate: true },
@@ -553,10 +654,32 @@ onUnmounted(() => {
     opacity: 1;
   }
 }
+.scanner-manual-enter-active,
+.scanner-manual-leave-active {
+  transition: opacity 0.18s ease;
+}
+.scanner-manual-enter-active > div,
+.scanner-manual-leave-active > div {
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scanner-manual-enter-from,
+.scanner-manual-leave-to {
+  opacity: 0;
+}
+.scanner-manual-enter-from > div,
+.scanner-manual-leave-to > div {
+  transform: translateY(100%);
+}
 @media (prefers-reduced-motion: reduce) {
   .scanner-line {
     animation: none;
     top: 50%;
+  }
+  .scanner-manual-enter-active,
+  .scanner-manual-leave-active,
+  .scanner-manual-enter-active > div,
+  .scanner-manual-leave-active > div {
+    transition: none;
   }
 }
 </style>

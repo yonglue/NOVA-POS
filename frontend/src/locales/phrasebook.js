@@ -4243,7 +4243,7 @@ Object.assign(PHRASEBOOK, {
   "No se pudo abrir la cámara": { zh: "无法打开相机", en: "Could not open camera" },
   "Revisa el permiso de cámara o usa el código manual / una foto del código de barras.": { zh: "请检查相机权限，或改用手动输入编码/条码照片。", en: "Check camera permission or use manual code / a barcode photo." },
   "Coloca el código de barras dentro del marco": { zh: "将条码置于取景框内", en: "Place the barcode inside the frame" },
-  "Código manual": { zh: "手动编码", en: "Manual code" },
+  "Código manual": { zh: "手动输入", en: "Manual code" },
   "OEM, código interno o referencia...": { zh: "OEM、内部编码或参考号...", en: "OEM, internal code or reference..." },
   "Si el código no se ve bien, escríbelo o usa una foto.": { zh: "如果条码看不清，可手动输入或使用照片。", en: "If the barcode is unclear, type it or use a photo." },
   "Elegir imagen": { zh: "选择图片", en: "Choose image" },

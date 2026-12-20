@@ -403,7 +403,7 @@ import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, 
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
-import { cleanScannedCode } from "./inventoryOps";
+import { cleanScannedCode, findExactCodeMatch } from "./inventoryOps";
 import { searchByBarcode } from "./scanLookup";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
@@ -764,7 +764,7 @@ const clearSearchTimeout = () => {
 
 const runScanLookup = async (code) => {
   const clean = cleanScannedCode(code);
-  if (!clean) return;
+  if (!clean) return null;
   const requestId = ++partsRequestId;
   const initialLoad = !hasLoadedParts.value;
   partPage.value = 1;
@@ -781,7 +781,7 @@ const runScanLookup = async (code) => {
   }
   try {
     const result = await searchByBarcode(clean, { timeoutMs: 8000 });
-    if (requestId !== partsRequestId) return;
+    if (requestId !== partsRequestId) return null;
     const items = Array.isArray(result.items) ? result.items : [];
     parts.value = items;
     partHasMore.value = false;
@@ -795,12 +795,14 @@ const runScanLookup = async (code) => {
           ? localize("Sin conexión y el producto no está en caché.")
           : localizeTemplate("No se encontró el producto {code}.", { code: clean });
     }
+    return { items, error: result.error || null, offline: Boolean(result.offline) };
   } catch (error) {
-    if (requestId !== partsRequestId) return;
+    if (requestId !== partsRequestId) return null;
     console.error(error);
     parts.value = [];
     partHasMore.value = false;
     scanNotice.value = localize("No se pudo buscar el producto.");
+    return null;
   } finally {
     if (requestId === partsRequestId) {
       partIsLoading.value = false;
@@ -844,7 +846,11 @@ const handleInventoryScan = async (code) => {
     await nextTick();
     skipNextFilterFetch = false;
   }
-  await runScanLookup(clean);
+  const lookup = await runScanLookup(clean);
+  if (!lookup || lookup.error || lookup.items.length === 0) return;
+  // 扫码查询命中精确编码时直接进入商品详情；多条模糊结果仍留在列表供选择。
+  const exact = findExactCodeMatch(lookup.items, clean);
+  if (exact) openDetail(exact);
 };
 
 const setStockFilter = (key) => {

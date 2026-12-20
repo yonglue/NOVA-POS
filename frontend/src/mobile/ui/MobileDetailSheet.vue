@@ -7,7 +7,8 @@
       aria-modal="true"
       :aria-label="title"
       tabindex="-1"
-      class="mobile-detail-sheet fixed inset-0 z-[var(--mobile-z-detail-sheet)] flex touch-pan-y flex-col bg-surface-raised outline-none"
+      class="mobile-detail-sheet fixed inset-0 z-[var(--mobile-z-detail-sheet)] flex touch-pan-y flex-col outline-none"
+      :class="immersive ? 'bg-black' : 'bg-surface-raised'"
       :style="{
         transform: `translateX(${swipeX}px)`,
         transition: isSwiping ? 'none' : 'transform 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
@@ -19,7 +20,7 @@
       @touchcancel.passive="onTouchCancel"
       @keydown.esc.stop.prevent="emitClose"
     >
-      <header class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
+      <header v-if="!immersive" class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
         <MobileIconButton :aria-label="$tv('Volver')" @click="emitClose">
           <ArrowLeft :size="20" />
         </MobileIconButton>
@@ -30,9 +31,9 @@
       </header>
 
       <div
-        class="flex flex-1 flex-col overflow-y-auto overscroll-contain bg-surface-raised"
-        :class="bodyClass"
-        :style="!$slots.footer ? { paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' } : null"
+        class="flex flex-1 flex-col overflow-y-auto overscroll-contain"
+        :class="[bodyClass, immersive ? 'bg-black' : 'bg-surface-raised']"
+        :style="!immersive && !$slots.footer ? { paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' } : null"
       >
         <slot />
       </div>
@@ -65,6 +66,8 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   title: { type: String, default: "" },
   bodyClass: { type: String, default: "" },
+  // 沉浸式全屏：隐藏标准顶栏，内容铺满整个视口（全屏扫码等场景）。
+  immersive: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close"]);
 

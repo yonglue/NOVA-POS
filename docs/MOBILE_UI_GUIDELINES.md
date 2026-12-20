@@ -63,8 +63,8 @@
 | 组件 | 用途 | 关键接口 |
 |---|---|---|
 | `MobilePageHeader` | 顶栏：图标 + 标题 + 副标题 + 右侧操作 | `title`、`icon`、`subtitle`、`#right`、`#leading`（返回按钮） |
-| `MobileButton` | 按钮：主操作 / 描边 / 危险 / 成功淡底 / 文字 | `variant`（primary / secondary / danger / success / ghost）、`size`（md / sm）、`block`、`disabled` |
-| `MobileIconButton` | 40×40 图标按钮，也可以当链接 | `tag`（button / a）、`aria-label` 必填、`tone`（plain / accent / success / solid）、`disabled` |
+| `MobileButton` | 按钮：主操作 / 描边 / 危险 / 成功淡底 / 相机浮层 / 文字 | `variant`（primary / secondary / danger / success / overlay / ghost）、`size`（md / sm）、`block`、`disabled` |
+| `MobileIconButton` | 40×40 图标按钮，也可以当链接 | `tag`（button / a）、`aria-label` 必填、`tone`（plain / accent / success / solid / overlay）、`disabled` |
 | `MobileSegment` | 互斥状态筛选（订单状态、库存状态、客户状态） | `v-model`、`options: [{ key, label, tone, count }]`、`stacked`（窄屏/长标签时数量换行到标签下方） |
 | `MobileChip` | 非互斥筛选 / 周期预设等轻量胶囊；互斥状态筛选不要再用它 | `active`、`tone`（default / warning / danger）、`block`、默认插槽、`@click` |
 | `MobileSummaryBanner` | 各页顶部汇总横幅（统一高度、内边距、圆角和主数字字号） | `tone`（hero / danger / success）、`showMeta`、`compact`（紧凑单行，标签与主值同行，主值 `text-xl`）、默认插槽主指标、`#meta` 右侧分栏 |
@@ -74,7 +74,7 @@
 | `MobileSearchInput` | 搜索框（带清除按钮；可选 `#trailing` 插槽放搜索框内右侧操作） | `v-model`、`placeholder`、`input-id`、`@input`、`@clear`、`#trailing` |
 | `MobileSectionTitle` | 区块标题 + 右侧操作 | `title`、`#right` |
 | `MobileEmpty` | 空状态 | `text` |
-| `MobileDetailSheet` | 全屏详情壳：返回、右滑返回、头部操作、固定底栏 | `open`、`title`、`body-class`、`@close`、`#actions`、`#footer` |
+| `MobileDetailSheet` | 全屏详情壳：返回、右滑返回、头部操作、固定底栏；`immersive` 隐藏顶栏并铺满视口 | `open`、`title`、`body-class`、`immersive`、`@close`、`#actions`、`#footer` |
 | `MobileExportSheet` | 导出底部弹层：范围、文件语言、格式 | `open`、`defaultLang`、`defaultFormat`、`allowedFormats`、`showScope`、`scopeOptions`、`defaultScope`、`@cancel`、`@confirm` |
 
 ## 7. 页面结构约定
@@ -106,7 +106,7 @@
 - **离线收款队列**：回款提交统一走 `MobilePaymentSheet` 的幂等 `request_id`；网络异常时调用 `queueMobilePayment(payload, { clientName })` 暂存本机，联网后 `flushMobilePayments()` 用同一个 `request_id` 自动补传，防止重复收款。待同步记录在客户详情以 `paymentPending` / `paymentFailed` 徽章展示，可在 `MobileOfflineSheet` 重试或删除。
 - **离线状态条**：`MobileLayout` 顶部的 `mobile-offline-bar` 仅在离线、存在待同步收款或同步中显示；点击打开 `MobileOfflineSheet`。不要在单个页面里再写一套离线横幅。
 - **Service Worker**：`frontend/public/sw.js` 只缓存应用壳与静态资源，不缓存 `/api/` 响应（避免跨账号数据泄露）；导航请求网络优先、3.5 秒超时回退缓存页面。构建时 `vite.config.js` 生成 `dist/sw-assets.json`（`dist/assets` + `public` 下的词库/图标），SW 安装时按清单预缓存并忽略 `Vary` 头匹配；发版改静态资源后同步更新 `CACHE_VERSION`。启动期版本/会话检查（`/api/system/version`、`/api/auth/me` 等）必须传 `{ silent: true }`，离线打开 PWA 只显示离线状态条，不弹全局红色网络错误。
-- **扫码库存作业**：商品查询入口在 `MobileProductsView` 搜索框右侧扫码按钮（扫描后把条码填入搜索并刷新列表），商品详情底栏「Entrada / Salida / Conteo」进入库存作业（需 `parts:stock_adjust`）。扫码组件统一用 `MobileBarcodeScanner`（`MobileDetailSheet` + `@zxing/browser`，支持相机、相册图片、手输编码回车提交、手电筒、相机错误分类/重试）；查询页直接回填搜索框，库存作业交回 `MobileInventoryOps` 解析。库存作业的入库/出库/盘点为**连续扫码模式**（`:continuous="isScanContinuous"`），命中后保持相机打开并在顶部显示已添加反馈；同一码需离开画面约 500ms 后才允许再次触发，未命中或出现多个匹配时关闭扫码层让用户查看结果/选择。查询页扫码与库存作业共用 `frontend/src/mobile/scanLookup.js` 的 `searchByBarcode`，在线搜索失败或离线时回退 `cached_parts`，无结果时给出明确提示（不再显示笼统的筛选空态）。
+- **扫码库存作业**：商品查询入口在 `MobileProductsView` 搜索框右侧扫码按钮（扫描后把条码填入搜索并刷新列表；精确命中编码时直接打开商品详情，多条模糊结果留在列表供选择），商品详情底栏「Entrada / Salida / Conteo」进入库存作业（需 `parts:stock_adjust`）。扫码组件统一用 `MobileBarcodeScanner`（`MobileDetailSheet immersive` 全屏沉浸 + `@zxing/browser`）：**相机铺满整个扫码页**，顶部只保留关闭和手电筒；相册按钮与「手动输入」入口悬浮在底部，手动输入面板默认收起，点击后才从底部弹出并自动聚焦输入框（面板打开期间忽略相机识别），关闭面板回到取景。相机异常状态在黑色背景上使用标准卡片展示原因、相册选择与重试；相册尺寸/类型校验与失败提示统一在扫码页内展示。查询页与库存作业共用 `frontend/src/mobile/scanLookup.js` 的 `searchByBarcode`，在线搜索失败或离线时回退 `cached_parts`，无结果时给出明确提示（不再显示笼统的筛选空态）。库存作业的入库/出库/盘点为**连续扫码模式**（`:continuous="isScanContinuous"`），命中后保持相机打开，由顶部悬浮胶囊显示已添加反馈（不再叠加全局 toast）；同一码需离开画面约 500ms 后才允许再次触发，未命中或出现多个匹配时关闭扫码层让用户查看结果/选择。
 - **接口契约**：入库 `POST /api/inventory/stock-in`；出库 `POST /api/inventory/batch-movements`（`direction: "OUT"` + `reason`）；盘点 `POST /api/inventory/audit`（提交时带 `expected_stock`，有差异必须填原因）。三者都带 `request_id`，提交期间禁用重复点击；盘点草稿按账号保存在本机，提交成功后清除。
 - **权限与离线限制**：无 `parts:stock_adjust` 仅显示「Consultar」；离线可查询缓存商品并准备盘点草稿，但提交库存变动需要网络，按钮禁用并在弹层内说明原因。
 - **扫码匹配逻辑**：集中在 `frontend/src/mobile/inventoryOps.js`（`normalizeBarcodeValue` 做 NFKC、去控制字符与大写归一，`barcodeEquivalent` 兼容空格/连字符与 UPC-A / EAN-13 前导 0，OEM / 内部编码 / 交叉引用精确匹配优先）；`scanLookup.js` 负责在线变体重试与离线回退，页面只做交互，不要复制匹配规则。扫码文本过长或为空时不触发查询。

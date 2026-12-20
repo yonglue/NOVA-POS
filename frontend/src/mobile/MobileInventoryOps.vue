@@ -846,26 +846,26 @@ function applyResolvedPart(part, { fromScan = false } = {}) {
   searchNotice.value = "";
   searchQuery.value = "";
   if (opsMode.value === "lookup") {
-    showToast(localizeTemplate("Encontrado: {name}", { name: part.name }), "success");
     if (scannerOpen.value) scannerFeedback.value = scannerFeedbackFor(part);
+    else showToast(localizeTemplate("Encontrado: {name}", { name: part.name }), "success");
     return;
   }
   if (opsMode.value === "in") {
     addPartToLines("in", part, 1);
-    showToast(localizeTemplate("Agregado: {name}", { name: part.name }), "success");
     if (scannerOpen.value) scannerFeedback.value = scannerFeedbackFor(part);
+    else showToast(localizeTemplate("Agregado: {name}", { name: part.name }), "success");
     return;
   }
   if (opsMode.value === "out") {
     addPartToLines("out", part, 1);
-    showToast(localizeTemplate("Agregado: {name}", { name: part.name }), "success");
     if (scannerOpen.value) scannerFeedback.value = scannerFeedbackFor(part);
+    else showToast(localizeTemplate("Agregado: {name}", { name: part.name }), "success");
     return;
   }
   if (opsMode.value === "count") {
     addPartToCount(part, { fromScan });
-    showToast(localizeTemplate("Contado: {name}", { name: part.name }), "success");
     if (scannerOpen.value) scannerFeedback.value = scannerFeedbackFor(part);
+    else showToast(localizeTemplate("Contado: {name}", { name: part.name }), "success");
   }
 }
 

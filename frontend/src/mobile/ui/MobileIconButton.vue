@@ -31,6 +31,8 @@ const toneClass = computed(() => {
       return "bg-success/10 text-success";
     case "solid":
       return "bg-accent text-white";
+    case "overlay":
+      return "border border-white/15 bg-black/45 text-white shadow-lg backdrop-blur-sm hover:bg-black/55";
     default:
       return "text-primary hover:bg-surface-muted";
   }
