@@ -4385,4 +4385,8 @@ Object.assign(PHRASEBOOK, {
   "Transferencia entrada": { zh: "调拨入库", en: "Transfer in" },
   "Transferencia salida": { zh: "调拨出库", en: "Transfer out" },
   "Sin conexión: crear productos requiere conexión.": { zh: "离线状态下无法新建商品，请联网后操作。", en: "Offline: creating products requires a connection." },
+  "Nueva unidad": { zh: "新单位", en: "New unit" },
+  "Unidades registradas": { zh: "已登记单位", en: "Registered units" },
+  "Permite stock con decimales (ej. litros, kilos).": { zh: "允许小数库存（如升、公斤）。", en: "Allows fractional stock (e.g. liters, kilos)." },
+  "Sin conexión: las unidades son de solo lectura.": { zh: "离线状态下单位仅可查看。", en: "Offline: units are read-only." },
 });

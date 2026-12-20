@@ -446,7 +446,6 @@ const sheetTitle = computed(() => (isCreate.value ? labels.newProduct : labels.e
 const MAX_IMAGES = 5;
 const categoryOptionsFromApi = ref([]);
 const unitsFromApi = ref([]);
-let optionsLoaded = false;
 
 const submitting = ref(false);
 const errorMessage = ref("");
@@ -661,7 +660,6 @@ function onPackagingChange(value) {
 }
 
 async function loadOptions() {
-  if (optionsLoaded) return;
   try {
     const [catRes, unitRes] = await Promise.all([
       apiFetch("/api/categories", { silent: true }),
@@ -675,7 +673,6 @@ async function loadOptions() {
       const data = await unitRes.json().catch(() => []);
       if (Array.isArray(data)) unitsFromApi.value = data;
     }
-    optionsLoaded = categoryOptionsFromApi.value.length > 0 || unitsFromApi.value.length > 0;
   } catch {
     /* 离线或选项加载失败时保留现有分类/单位 */
   }
