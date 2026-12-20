@@ -152,6 +152,7 @@ import {
   queueMobilePayment,
   markMobileNetworkDown,
 } from "./offline";
+import { getOfflineScope } from "../offline/db";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
@@ -228,7 +229,6 @@ const methods = computed(() =>
   (form.value.currency === "BS" ? BS_METHODS : USD_METHODS).map((method) => ({
     ...method,
     label: localize(method.label),
-    hint: localize(method.hint),
   }))
 );
 const parsedAmount = computed(() => parseMoneyInput(form.value.amount));
@@ -337,6 +337,7 @@ async function submit() {
     request_id: requestId,
   };
 
+  const scope = getOfflineScope();
   submitting.value = true;
   try {
     const res = await apiFetch("/api/mobile/payments", {
@@ -344,11 +345,13 @@ async function submit() {
       body: JSON.stringify(payload),
       silent: true,
     });
+    if (getOfflineScope() !== scope) return;
     if (!res.ok) {
       errorMessage.value = await readApiError(res);
       return;
     }
     const data = await res.json();
+    if (getOfflineScope() !== scope) return;
     if (data.status === "PENDING") {
       showToast(localize("Cobro enviado. Se aplicará en la próxima sincronización."), "success");
     } else {
@@ -359,6 +362,7 @@ async function submit() {
     emit("close");
   } catch (error) {
     console.error(error);
+    if (getOfflineScope() !== scope) return;
     markMobileNetworkDown();
     try {
       const queued = await queueMobilePayment(payload, {

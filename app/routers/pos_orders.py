@@ -313,13 +313,13 @@ def create_pos_order(
                 datetime.now(_VENEZUELA_TZ) + timedelta(days=int(terms_days))
             ).replace(tzinfo=None)
 
-        # 批发单据的送货信息（格式不合法就不落库，不阻断下单）
+        # 批发单据的送货信息（格式不合法直接拒绝）
         delivery_day = None
         if payload.delivery_date:
             try:
                 delivery_day = datetime.strptime(payload.delivery_date, "%Y-%m-%d").date()
             except ValueError:
-                delivery_day = None
+                raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
 
         # 单据性质：内部销售单一律 NOT_REQUIRED，结账不产生“待开票”。
         # 需要开票时在 Facturación 按单号拉单，或调用 /api/fiscal/orders/{id}/request

@@ -59,7 +59,7 @@ router = APIRouter(tags=["客户"])
 CLIENT_PII_FIELDS = ("phone", "address", "rif_or_cedula", "notes")
 
 
-def _client_payload(client: Client, actor: Actor) -> dict:
+def _client_payload(client: Client, actor: Actor, *, mask_pii: bool = True) -> dict:
     """clients:view 只返回基础档案；clients:pii 才返回电话/地址/RIF/备注。"""
     data = client.model_dump()
     effective_type = effective_tax_agent_type(client)
@@ -69,7 +69,7 @@ def _client_payload(client: Client, actor: Actor) -> dict:
     data["is_special_taxpayer"] = effective_type in SPECIAL_TAX_AGENT_TYPES
     if effective_type != "SPE":
         data["spe_valid_until"] = None
-    if not has_permission(actor, "clients:pii"):
+    if mask_pii and not has_permission(actor, "clients:pii"):
         for field in CLIENT_PII_FIELDS:
             data[field] = ""
     # 搜索索引串里含电话/RIF，不应随档案一起下发。
@@ -158,10 +158,15 @@ def create_client(
     except ClientTaxIdentityError as exc:
         raise HTTPException(status_code=400, detail=t("CLIENT_TAX_AGENT_INVALID")) from exc
 
+    # 服务端受控字段：新建客户不允许客户端指定 id / debt / search_words
+    client.id = None
+    client.debt = 0.0
+    client.search_words = None
+
     session.add(client)
     session.flush()
     session.refresh(client)
-    client_data = client.model_dump()
+    client_data = _client_payload(client, actor)
     log_action(
         session=session,
         username=actor.username,
@@ -761,7 +766,7 @@ def update_client(
     )
     session.commit()
     session.refresh(db_client)
-    return db_client
+    return _client_payload(db_client, actor, mask_pii=False)
 
 
 @router.post("/api/clients/repay")
@@ -1234,6 +1239,7 @@ def get_client_unpaid_orders(
     payments = session.exec(
         select(ClientPaymentRecord)
         .where(ClientPaymentRecord.client_name == client_name)
+        .where(ClientPaymentRecord.voided_at.is_(None))
         .order_by(ClientPaymentRecord.id.desc())
     ).all()
 
@@ -1569,7 +1575,12 @@ def get_client_statement_image(
     if not client:
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
         
-    orders = session.exec(select(Order).where(Order.client_id == client.id)).all()
+    orders = session.exec(
+        select(Order).where(
+            (Order.client_id == client.id)
+            | ((Order.client_id.is_(None)) & (Order.client_name == client.name))
+        )
+    ).all()
     payments = session.exec(
         select(ClientPaymentRecord).where(
             (ClientPaymentRecord.client_id == client.id)

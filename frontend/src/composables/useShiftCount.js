@@ -102,11 +102,16 @@ export function useShiftCount({ current, actuals, isClosed, blind, rate }) {
 
   const diff = computed(() => {
     if (isClosed.value) return Number(cash.value.difference_usd ?? 0);
-    if (!allCounted.value) return null;
+    if (blind.value || !allCounted.value) return null;
+    const fxRate = Number(rate.value);
+    const hasBsDiff = channelRows.value.some(
+      (channel) => channel.currency === "Bs" && Math.abs(channel.diff || 0) >= 0.005,
+    );
+    if (hasBsDiff && (!Number.isFinite(fxRate) || fxRate <= 0)) return null;
     return round2(
       channelRows.value.reduce(
         (total, channel) =>
-          total + (channel.diff || 0) / (channel.currency === "Bs" ? rate.value : 1),
+          total + (channel.diff || 0) / (channel.currency === "Bs" ? fxRate || 1 : 1),
         0,
       ),
     );

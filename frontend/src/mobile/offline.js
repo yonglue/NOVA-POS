@@ -16,6 +16,7 @@ import {
   putMobilePayment,
   getAllMobilePayments,
   deleteMobilePayment,
+  getOfflineScope,
 } from "../offline/db";
 
 export const MOBILE_QUEUE_CHANGED_EVENT = "mobile-offline-queue-changed";
@@ -188,7 +189,11 @@ export async function flushMobilePayments({ includeFailed = false } = {}) {
   if (!mobileOfflineState.browserOnline) {
     return { synced: 0, failed: 0, offline: true };
   }
+  const scope = getOfflineScope();
   const items = await listPendingMobilePayments();
+  if (getOfflineScope() !== scope) {
+    return { synced: 0, failed: 0, aborted: true };
+  }
   const queue = includeFailed ? items : items.filter((item) => !item.sync_error);
   if (queue.length === 0) {
     await refreshPendingMobileState();
@@ -201,6 +206,10 @@ export async function flushMobilePayments({ includeFailed = false } = {}) {
   let stopped = false;
   try {
     for (const item of queue) {
+      if (getOfflineScope() !== scope) {
+        stopped = true;
+        break;
+      }
       if (!mobileOfflineState.browserOnline) break;
       try {
         const res = await apiFetch(MOBILE_PAYMENT_ENDPOINT, {
@@ -208,8 +217,17 @@ export async function flushMobilePayments({ includeFailed = false } = {}) {
           body: JSON.stringify(item.payload),
           silent: true,
         });
+        // 请求期间账号已切换：不要用新账号的库去删/改旧账号的回款记录。
+        if (getOfflineScope() !== scope) {
+          stopped = true;
+          break;
+        }
         if (res.ok) {
           await res.json().catch(() => null);
+          if (getOfflineScope() !== scope) {
+            stopped = true;
+            break;
+          }
           await deleteMobilePayment(item.request_id);
           synced += 1;
           mobileOfflineState.networkDown = false;
@@ -222,6 +240,10 @@ export async function flushMobilePayments({ includeFailed = false } = {}) {
         const message = await readApiError(res).catch(() =>
           localize("No se pudo sincronizar el cobro."),
         );
+        if (getOfflineScope() !== scope) {
+          stopped = true;
+          break;
+        }
         await putMobilePayment({ ...item, sync_error: message || localize("No se pudo sincronizar el cobro.") });
         failed += 1;
       } catch (error) {
@@ -230,7 +252,7 @@ export async function flushMobilePayments({ includeFailed = false } = {}) {
         break;
       }
     }
-    if (synced > 0) {
+    if (synced > 0 && getOfflineScope() === scope) {
       markMobileSyncedNow();
       dispatchWindowEvent(MOBILE_PAYMENT_SYNCED_EVENT, { synced });
     }
@@ -242,10 +264,20 @@ export async function flushMobilePayments({ includeFailed = false } = {}) {
 }
 
 export async function retryFailedMobilePayments() {
+  const scope = getOfflineScope();
   const items = await listPendingMobilePayments();
+  if (getOfflineScope() !== scope) {
+    return { synced: 0, failed: 0, aborted: true };
+  }
   const failedItems = items.filter((item) => item.sync_error);
   for (const item of failedItems) {
+    if (getOfflineScope() !== scope) {
+      return { synced: 0, failed: 0, aborted: true };
+    }
     await putMobilePayment({ ...item, sync_error: "" });
+  }
+  if (getOfflineScope() !== scope) {
+    return { synced: 0, failed: 0, aborted: true };
   }
   await refreshPendingMobileState();
   if (failedItems.length > 0) dispatchWindowEvent(MOBILE_QUEUE_CHANGED_EVENT, {});

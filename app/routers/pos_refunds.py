@@ -102,7 +102,7 @@ def refund_pos_order(
         refund_reference = (payload.refund_reference if payload else None) or None
         if refund_method:
             refund_method = refund_method.strip()
-            if refund_method not in {"Cash_USD", "Cash_BS", "Card_POS", "Biopago", "Pago_Movil"}:
+            if refund_method not in {"Cash_USD", "Cash_BS", "Card_POS", "Biopago", "Pago_Movil", "Transfer_BS", "Zelle", "USDT"}:
                 raise HTTPException(status_code=400, detail=t("REFUND_METHOD_INVALID"))
 
         # 现金退款必须落到当班钱箱；上一营业日未关的钱箱不能继续退现金。
@@ -129,7 +129,7 @@ def refund_pos_order(
                 shift = shifts.current_shift_for_sale(session, actor.username)
         refund_bcv_rate = None
         order_rate = float(order.bcv_rate or 0.0)
-        if refund_method in {"Cash_BS", "Card_POS", "Biopago", "Pago_Movil"}:
+        if refund_method in {"Cash_BS", "Card_POS", "Biopago", "Pago_Movil", "Transfer_BS"}:
             # 优先用原订单汇率快照；老订单没有快照时才取当前有效汇率。
             # 当前汇率不可用或已陈旧时必须拒绝，不能悄悄按另一个汇率退款。
             if order_rate > 0:

@@ -287,7 +287,10 @@ def generate_and_save_quotation(
     actor: Actor = Depends(RequirePermission("pos:access")),
     session: Session = Depends(get_session),
 ):
-    bcv_rate = fx.get_effective_rate(session=session).rate
+    rate_snapshot = fx.get_effective_rate(session=session)
+    if rate_snapshot.rate <= 0 or getattr(rate_snapshot, "stale", False):
+        raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
+    bcv_rate = rate_snapshot.rate
     
     # 🌟 核心修复：把数量校验提到最前面，防止负数污染后续的金额计算
     for item in payload.items:
@@ -441,7 +444,11 @@ def download_existing_pdf(
             pdf_path = _safe_upload_path(f"quotation_{target_no}.pdf")
             items_data = json.loads(record.items_json)
             items = _quotation_pdf_items(session, items_data)
-            client_obj = session.exec(select(Client).where(Client.name == record.client_name)).first()
+            client_obj = (
+                session.get(Client, record.client_id)
+                if getattr(record, "client_id", None)
+                else session.exec(select(Client).where(Client.name == record.client_name)).first()
+            )
 
             build_quotation_pdf(
                 pdf_path=pdf_path,
@@ -467,7 +474,11 @@ def download_existing_pdf(
             _assert_order_access(order, actor)
             pdf_path = _safe_upload_path(f"quotation_{target_no}.pdf")
             items = _order_pdf_items(session, order)
-            client_obj = session.exec(select(Client).where(Client.name == order.client_name)).first()
+            client_obj = (
+                session.get(Client, order.client_id)
+                if getattr(order, "client_id", None)
+                else session.exec(select(Client).where(Client.name == order.client_name)).first()
+            )
             
             build_quotation_pdf(
                 pdf_path=pdf_path,
@@ -540,9 +551,13 @@ def download_a4_pdf(
             _assert_quotation_access(record, actor)
             items_data = json.loads(record.items_json or "[]")
             items = _quotation_pdf_items(session, items_data)
-            client_obj = session.exec(
-                select(Client).where(Client.name == record.client_name)
-            ).first()
+            client_obj = (
+                session.get(Client, record.client_id)
+                if getattr(record, "client_id", None)
+                else session.exec(
+                    select(Client).where(Client.name == record.client_name)
+                ).first()
+            )
             pdf_path = os.path.join(
                 UPLOAD_DIR, f"quotation_{record.quotation_no}.pdf"
             )
@@ -576,7 +591,11 @@ def mark_quotation_converted(
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """POS 下单成功后，把对应报价单标记为已转订单。幂等：已转过就原样返回。"""
-    quote = session.get(QuotationRecord, quotation_id)
+    quote = session.exec(
+        select(QuotationRecord)
+        .where(QuotationRecord.id == quotation_id)
+        .with_for_update()
+    ).first()
     if not quote:
         raise HTTPException(status_code=404, detail=t("QUOTE_NOT_FOUND"))
     _assert_quotation_access(quote, actor)
@@ -586,6 +605,11 @@ def mark_quotation_converted(
     if not order:
         raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
     _assert_order_access(order, actor)
+    if (order.status or "").strip().upper() in ("CANCELLED", "REFUNDED"):
+        raise HTTPException(
+            status_code=409,
+            detail="No se puede convertir una cotización con un pedido anulado o devuelto.",
+        )
     # 报价单只能回 Mayor。Detal 的零售价/折扣口径不同，不能让 180 的
     # 报价被 200 的 Detal 订单悄悄核销掉。
     if (order.sale_mode or "").strip().lower() != "mayor":

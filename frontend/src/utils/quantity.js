@@ -52,7 +52,9 @@ export function qtyInputMode(allowDecimal) {
  * 包装数量永远整数；基础单位才看 allowDecimal。
  */
 export function normalizeQty(value, { allowDecimal = false, min = 1 } = {}) {
-  const n = Number(value);
+  const raw =
+    typeof value === "string" ? value.trim().replace(",", ".") : value;
+  const n = Number(raw);
   if (!Number.isFinite(n)) return min;
   const normalized = allowDecimal ? roundQty(n, QTY_UI_DECIMALS) : Math.trunc(n);
   return Math.max(min, normalized);

@@ -272,8 +272,8 @@ def register_settlement_payment(
     rate = float(payload.bcv_rate or row.bcv_rate or 0)
     if rate <= 0:
         rate = _resolve_bcv_rate(None)
-    if currency == "USD" and rate <= 0:
-        raise HTTPException(status_code=400, detail="Indique la tasa BCV para pagar en USD")
+    if rate <= 0:
+        raise HTTPException(status_code=400, detail="Indique la tasa BCV para registrar el pago")
 
     total = round(float(row.total_ves or 0), 2)
     paid_ves = round(float(row.paid_ves or 0), 2)

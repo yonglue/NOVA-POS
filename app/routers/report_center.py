@@ -213,7 +213,11 @@ def get_financial_daily(
             if paid_back <= 0:
                 continue
             order = order_by_refund.get(record.id)
-            method = (order.payment_method if order else None) or "CASH_USD"
+            method = (
+                record.refund_method
+                or (order.payment_method if order else None)
+                or "CASH_USD"
+            )
             payment_by_method.setdefault(method, {"count": 0, "amount_usd": 0.0})
             payment_by_method[method]["amount_usd"] -= paid_back
 

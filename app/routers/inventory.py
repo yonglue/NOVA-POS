@@ -454,7 +454,10 @@ def mobile_stock_in(
     if replayed is not None:
         return replayed
 
-    batch_no = f"MOBILE-IN-{datetime.now(ZoneInfo('America/Caracas')).strftime('%Y%m%d%H%M%S')}"
+    batch_no = (
+        f"MOBILE-IN-{datetime.now(ZoneInfo('America/Caracas')).strftime('%Y%m%d%H%M%S')}"
+        f"-{uuid4().hex[:4].upper()}"
+    )
     operator = actor.username
     audit_logs = []
     processed_count = 0

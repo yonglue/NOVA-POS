@@ -101,6 +101,7 @@ def list_shifts(
     if not has_permission(actor, "shift:report") and data_scope(actor) == DATA_SCOPE_OWN:
         query = query.where(
             or_(
+                CashRegisterSession.operator == actor.username,
                 CashRegisterSession.opened_by == actor.username,
                 CashRegisterSession.closed_by == actor.username,
             )

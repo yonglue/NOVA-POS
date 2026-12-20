@@ -109,8 +109,12 @@ export function useOfflineQueue() {
       const a = document.createElement("a");
       a.href = url;
       a.download = "pedidos_fallidos_" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => {
+        a.remove();
+        URL.revokeObjectURL(url);
+      }, 1000);
       return failed.length;
     });
   }

@@ -1,4 +1,5 @@
 """系统设置：公司抬头配置 / 数据库压缩 / 汇率配置。"""
+import math
 import os
 from typing import Optional
 from uuid import uuid4
@@ -108,9 +109,15 @@ def update_settings(
             raise HTTPException(status_code=400, detail="Ruta de logo inválida")
         settings.logo_url = logo_url
     if payload.purchase_price_alert_pct is not None:
-        settings.purchase_price_alert_pct = max(0.0, min(1000.0, float(payload.purchase_price_alert_pct)))
+        alert_pct = float(payload.purchase_price_alert_pct)
+        if not math.isfinite(alert_pct) or not (0.0 <= alert_pct <= 1000.0):
+            raise HTTPException(status_code=400, detail="Porcentaje de alerta de precio inválido (0-1000).")
+        settings.purchase_price_alert_pct = alert_pct
     if payload.purchase_price_admin_pct is not None:
-        settings.purchase_price_admin_pct = max(0.0, min(1000.0, float(payload.purchase_price_admin_pct)))
+        admin_pct = float(payload.purchase_price_admin_pct)
+        if not math.isfinite(admin_pct) or not (0.0 <= admin_pct <= 1000.0):
+            raise HTTPException(status_code=400, detail="Porcentaje de autorización de precio inválido (0-1000).")
+        settings.purchase_price_admin_pct = admin_pct
     if payload.fiscal_mode_enabled is not None:
         # 税控模式属于独立的高危配置，不能只靠 settings:manage 顺带拿到。
         # 店长保留该能力，但必须显式拥有 fiscal:manage。
@@ -189,6 +196,7 @@ def upload_logo(
     if ext not in LOGO_EXTENSIONS:
         raise HTTPException(status_code=400, detail="El logo debe ser PNG, JPG o WebP")
 
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     stored_name = f"logo_{uuid4().hex}{ext}"
     file_path = os.path.join(UPLOAD_DIR, stored_name)
     size = 0

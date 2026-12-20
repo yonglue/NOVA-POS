@@ -80,7 +80,7 @@ class MobilePaymentPayload(BaseModel):
     reference_no: str = Field(default="", max_length=120)
     notes: str = Field(default="", max_length=500)
     target_order_id: Optional[int] = None
-    request_id: Optional[str] = Field(default=None, max_length=64)
+    request_id: Optional[str] = Field(default=None, max_length=57)
     # 仅同步端点使用：保留云端最初录入的老板用户名。普通手机请求会被
     # 当前登录身份覆盖，不能靠这个字段冒充别人。
     created_by: Optional[str] = Field(default=None, max_length=100)
@@ -267,7 +267,9 @@ def apply_payment_row(session: Session, row: dict, *, audit_role: str = "admin")
             "duplicate": True,
         }
 
-    client = session.get(Client, int(row["client_id"]))
+    client = session.exec(
+        select(Client).where(Client.id == int(row["client_id"])).with_for_update()
+    ).first()
     if not client:
         raise HTTPException(status_code=404, detail="El cliente ya no existe en la tienda.")
 
@@ -404,6 +406,11 @@ def mobile_payment_create(
             abs(float(existing["amount"]) - float(row["amount"])) > 1e-6
             or str(existing["currency"]).upper() != str(row["currency"]).upper()
             or str(existing["payment_method"]).upper() != str(row["payment_method"]).upper()
+            or (existing.get("target_order_id") or None) != (row.get("target_order_id") or None)
+            or (
+                str(row["currency"]).upper() == "BS"
+                and abs(float(existing.get("bcv_rate") or 0) - float(row.get("bcv_rate") or 0)) > 1e-6
+            )
         ):
             raise HTTPException(status_code=409, detail="request_id ya usado con otros datos de pago.")
         # 门店端上次若在入账时遇到 5xx，收件箱会停在 PENDING；同一请求重试
@@ -478,6 +485,12 @@ def mobile_payment_apply(
             or abs(float(existing["amount"]) - float(payload.amount)) > 1e-6
             or str(existing["currency"]).upper() != norm_currency
             or str(existing["payment_method"]).upper() != canonical_method
+            or (existing.get("target_order_id") or None) != (payload.target_order_id or None)
+            or (
+                norm_currency == "BS"
+                and payload.bcv_rate is not None
+                and abs(float(existing.get("bcv_rate") or 0) - float(payload.bcv_rate or 0)) > 1e-6
+            )
         ):
             raise HTTPException(status_code=409, detail="request_id ya usado con otros datos de pago.")
 

@@ -20,8 +20,16 @@ export function useTxActions({ activeTab }) {
   // --- 状态 ---
   const txDialogVisible = ref(false);
   const isSubmittingTx = ref(false);
+  const isDeletingTx = ref(false);
   const deleteTxModalVisible = ref(false);
   const targetTxForDelete = ref(null);
+
+  const makeRequestId = () => {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `tx-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  };
 
   const newTx = ref({
     type: "OUT", // IN 或 OUT
@@ -34,11 +42,14 @@ export function useTxActions({ activeTab }) {
 
   // --- 动作 ---
   const handleAddTx = async () => {
+    if (isSubmittingTx.value) return;
     isSubmittingTx.value = true;
+    const requestId = makeRequestId();
     try {
       const res = await apiFetch("/api/transactions", {
         method: "POST",
-        body: JSON.stringify(newTx.value),
+        headers: { "X-Request-Id": requestId },
+        body: JSON.stringify({ ...newTx.value, request_id: requestId }),
       });
       if (res.ok) {
         txDialogVisible.value = false;
@@ -78,11 +89,16 @@ export function useTxActions({ activeTab }) {
   };
 
   const confirmDeleteTx = async () => {
-    if (!targetTxForDelete.value) return;
+    if (!targetTxForDelete.value || isDeletingTx.value) return;
+    isDeletingTx.value = true;
+    const requestId = makeRequestId();
     try {
       const res = await apiFetch(
         `/api/transactions/${targetTxForDelete.value.id}`,
-        { method: "DELETE" },
+        {
+          method: "DELETE",
+          headers: { "X-Request-Id": requestId },
+        },
       );
       if (res.ok) {
         deleteTxModalVisible.value = false;
@@ -91,9 +107,16 @@ export function useTxActions({ activeTab }) {
         fetchParts();
         fetchDashboardStats();
         window.dispatchEvent(new Event("erp:inventory-changed"));
+      } else {
+        showToast(
+          `${t.value.common.error}: ${await readApiError(res)}`,
+        );
       }
     } catch (e) {
       console.error(e);
+      showToast(localize("¡Error de conexión al servidor!"));
+    } finally {
+      isDeletingTx.value = false;
     }
   };
 
@@ -134,6 +157,7 @@ export function useTxActions({ activeTab }) {
   return {
     txDialogVisible,
     isSubmittingTx,
+    isDeletingTx,
     newTx,
     deleteTxModalVisible,
     targetTxForDelete,

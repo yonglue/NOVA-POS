@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -73,11 +73,21 @@ def _payload_values(payload: EmployeePayload) -> dict:
     if not full_name:
         raise HTTPException(status_code=400, detail="Indique el nombre del empleado")
     hire_date = _text(payload.hire_date, 10, "Fecha de ingreso")
-    if hire_date and not DATE_RE.match(hire_date):
-        raise HTTPException(status_code=400, detail="Formato de fecha de ingreso inválido (YYYY-MM-DD)")
+    if hire_date:
+        if not DATE_RE.match(hire_date):
+            raise HTTPException(status_code=400, detail="Formato de fecha de ingreso inválido (YYYY-MM-DD)")
+        try:
+            date.fromisoformat(hire_date)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Fecha de ingreso inválida")
     termination_date = _text(payload.termination_date, 10, "Fecha de egreso")
-    if termination_date and not DATE_RE.match(termination_date):
-        raise HTTPException(status_code=400, detail="Formato de fecha de egreso inválido (YYYY-MM-DD)")
+    if termination_date:
+        if not DATE_RE.match(termination_date):
+            raise HTTPException(status_code=400, detail="Formato de fecha de egreso inválido (YYYY-MM-DD)")
+        try:
+            date.fromisoformat(termination_date)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Fecha de egreso inválida")
     if hire_date and termination_date and termination_date < hire_date:
         raise HTTPException(status_code=400, detail="La fecha de egreso no puede ser anterior al ingreso")
     contract_type = (payload.contract_type or "").strip().upper() or None

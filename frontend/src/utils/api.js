@@ -1,4 +1,4 @@
-import { t } from "../composables/useI18n";
+import { localize, t } from "../composables/useI18n";
 import { isMobileLayout } from "./layout";
 // src/utils/api.js
 //
@@ -391,7 +391,7 @@ export const apiFetch = async (url, options = {}) => {
     } catch (_) {
       // 非 JSON 响应按普通 403 处理
     }
-    if (!deviceCode) {
+    if (!silent && !deviceCode) {
       window.dispatchEvent(
         new CustomEvent("auth:forbidden", {
           detail: { url, message: t("common_ext.permissionDenied") },
@@ -462,7 +462,10 @@ export function normalizeMessageText(text) {
     .replace(/[ \t]{2,}/g, " ")
     .replace(/[ \t]+\n/g, "\n")
     .trim();
-  return stripped.replace(AMOUNT_TOKEN, (_m, raw) => formatMoney(parseMoneyInput(raw)));
+  return stripped.replace(AMOUNT_TOKEN, (_m, raw) => {
+    const value = parseMoneyInput(raw);
+    return formatMoney(String(raw).trim().startsWith("-") ? -value : value);
+  });
 }
 
 export function formatApiError(payload, status = 0) {

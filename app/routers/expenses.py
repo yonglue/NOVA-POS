@@ -183,7 +183,14 @@ def create_expense(
     data.pop("created_by", None)  # 记账人只看登录身份
     data["receipt_url"] = _normalize_receipt_url(data.get("receipt_url"))
     pay_from_shift = bool(data.pop("pay_from_shift", False))
-    shift = shifts.get_open_shift(session, actor.username) if pay_from_shift else None
+    shift = None
+    if pay_from_shift:
+        shift = shifts.get_open_shift(session, actor.username)
+        if not shift:
+            raise HTTPException(
+                status_code=400,
+                detail="Abre una caja antes de registrar un gasto desde la caja",
+            )
     new_expense = Expense(
         **data,
         # 记账人一律取登录身份，不信任前端传的 created_by：
@@ -217,6 +224,8 @@ def update_expense(
     expense = session.get(Expense, expense_id)
     if not expense:
         raise HTTPException(status_code=404, detail=t("EXPENSE_NOT_FOUND"))
+    if expense.voided_at is not None:
+        raise HTTPException(status_code=409, detail=t("EXPENSE_ALREADY_VOIDED"))
     if _is_salary_category(payload.category) and not _is_salary_category(expense.category):
         _reject_salary_category(payload.category)
 
@@ -234,7 +243,12 @@ def update_expense(
     # 只在明确传了开关时才动归属，避免老客户端编辑时把已挂的班次清空。
     if pay_from_shift is True and expense.shift_id is None:
         shift = shifts.get_open_shift(session, actor.username)
-        expense.shift_id = shift.id if shift else None
+        if not shift:
+            raise HTTPException(
+                status_code=400,
+                detail="Abre una caja antes de registrar un gasto desde la caja",
+            )
+        expense.shift_id = shift.id
     elif pay_from_shift is False:
         expense.shift_id = None
     if not _is_salary_category(payload.category):

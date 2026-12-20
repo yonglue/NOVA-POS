@@ -16,6 +16,7 @@ from app.models import (
     PayrollCost,
     PayrollItem,
     PayrollItemDetail,
+    PayrollPayment,
     PayrollPeriod,
     PayrollProfile,
     StaffUser,
@@ -201,6 +202,7 @@ def create_period(
 
     overlapping = session.exec(
         select(PayrollPeriod).where(
+            PayrollPeriod.period_type == "REGULAR",
             PayrollPeriod.period_start <= payload.period_end,
             PayrollPeriod.period_end >= payload.period_start,
         )
@@ -417,7 +419,22 @@ def update_period_status(
         action = "APPROVE_PAYROLL_PERIOD"
         detail = f"Nómina #{period.id}: aprobada por {actor.username}"
     elif period.status == "APPROVED" and target == "DRAFT":
-        if any(item.payment_status == "PAID" for item in items):
+        has_active_payment = (
+            session.exec(
+                select(PayrollPayment.id).where(
+                    PayrollPayment.period_id == period.id,
+                    PayrollPayment.status == "ACTIVE",
+                )
+            ).first()
+            is not None
+        )
+        if has_active_payment or any(
+            item.payment_status != "UNPAID"
+            or float(item.paid_amount or 0) > 0
+            or float(item.paid_ves or 0) > 0
+            or float(item.paid_usd or 0) > 0
+            for item in items
+        ):
             raise HTTPException(
                 status_code=400,
                 detail="No se puede reabrir: ya existen pagos registrados en este período",

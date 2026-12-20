@@ -50,13 +50,21 @@ def create_held_order(
 
     now = datetime.now(_VENEZUELA_TZ)
     unit_decimal_map = unit_allows_decimal_map(session)
+    matched_products = session.exec(
+        select(Product).where(
+            Product.oem.in_({item.oem for item in payload.items})
+        )
+    ).all()
+    base_unit_by_key = {
+        (
+            str(product.oem or "").strip(),
+            str(product.brand or "").strip().casefold(),
+        ): str(product.base_unit or "").strip()
+        for product in matched_products
+    }
     base_unit_by_oem = {
         str(product.oem or "").strip(): str(product.base_unit or "").strip()
-        for product in session.exec(
-            select(Product).where(
-                Product.oem.in_({item.oem for item in payload.items})
-            )
-        ).all()
+        for product in matched_products
     }
     items_payload = [
         {
@@ -73,9 +81,15 @@ def create_held_order(
             "base_quantity": float(item.base_quantity) if item.base_quantity is not None else None,
             "base_unit_allows_decimal": bool(
                 unit_decimal_map.get(
-                    base_unit_by_oem.get(
-                        str(item.oem or "").strip(),
-                        str(item.unit_code or ""),
+                    base_unit_by_key.get(
+                        (
+                            str(item.oem or "").strip(),
+                            str(item.brand or "").strip().casefold(),
+                        ),
+                        base_unit_by_oem.get(
+                            str(item.oem or "").strip(),
+                            str(item.unit_code or ""),
+                        ),
                     )
                     .strip()
                     .casefold(),

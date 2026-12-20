@@ -504,6 +504,7 @@ onDeactivated(() => {
 
 onBeforeUnmount(() => {
   clearCostToastTimer();
+  reportRequestId += 1;
   ratesRequestId += 1;
   if (ratesAbortController) {
     ratesAbortController.abort();

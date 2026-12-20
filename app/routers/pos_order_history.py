@@ -156,6 +156,16 @@ def get_pos_orders(
         # 兼容旧客户端；新前端统一按 sales_channel 过滤。
         stmt = stmt.where(Order.sale_mode == sale_mode)
     
+    if date:
+        try:
+            start = datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        stmt = stmt.where(
+            Order.created_at >= start,
+            Order.created_at < start + timedelta(days=1),
+        )
+
     # 统一搜索：单号 / 客户名 / 明细商品（词序无关、去重音、忽略横杠）
     if q:
         from app.models import OrderItem
@@ -175,16 +185,6 @@ def get_pos_orders(
         if response is not None and hasattr(response, "headers"):
             response.headers["X-Total-Count"] = str(int(total or 0))
         stmt = stmt.offset(page_offset).limit(limit)
-
-    if date:
-        try:
-            start = datetime.strptime(date, "%Y-%m-%d")
-        except ValueError:
-            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
-        stmt = stmt.where(
-            Order.created_at >= start,
-            Order.created_at < start + timedelta(days=1),
-        )
 
     orders = session.exec(stmt).all()
 
@@ -476,7 +476,6 @@ def get_pos_orders_paginated(
             ),
             "time": time_str,
             "created_at": time_str,
-            "operator": o.operator,
             "items": items_by_order[o.id],
         })
 

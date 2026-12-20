@@ -5,6 +5,7 @@ import io
 """采购订单：创建 / 收货入库（联动库存、成本、应付账款、流水）/ 列表。"""
 
 import json
+import math
 import os
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
@@ -82,6 +83,16 @@ class SupplierUpdatePayload(BaseModel):
     credit_limit: Optional[float] = None
 
 
+def _supplier_payload(supplier: Supplier, actor: Actor) -> dict:
+    payload = supplier.model_dump()
+    payload["search_words"] = None
+    if not can_view_supplier_debt(actor):
+        payload.pop("debt_usd", None)
+        payload.pop("credit_limit", None)
+        payload.pop("payment_terms", None)
+    return payload
+
+
 @router.get("/api/suppliers")
 def get_suppliers(
     q: Optional[str] = None,
@@ -95,15 +106,7 @@ def get_suppliers(
         if clauses:
             stmt = stmt.where(and_(*clauses))
     suppliers = session.exec(stmt).all()
-    rows = []
-    for supplier in suppliers:
-        payload = supplier.model_dump()
-        if not can_view_supplier_debt(actor):
-            payload.pop("debt_usd", None)
-            payload.pop("credit_limit", None)
-            payload.pop("payment_terms", None)
-        rows.append(payload)
-    return rows
+    return [_supplier_payload(supplier, actor) for supplier in suppliers]
 
 
 @router.post("/api/suppliers")
@@ -113,14 +116,29 @@ def create_supplier(
     actor: Actor = Depends(RequirePermission("procurement:suppliers"))
 ):
     """新建供应商"""
-    existing = session.exec(select(Supplier).where(Supplier.name == payload.name)).first()
+    name = (payload.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="El nombre del proveedor es obligatorio.")
+    existing = session.exec(select(Supplier).where(Supplier.name == name)).first()
     if existing:
         raise HTTPException(status_code=400, detail=t("SUPPLIER_NAME_EXISTS"))
-    
-    payment_terms = max(0, int(payload.payment_terms)) if payload.payment_terms is not None else 30
-    credit_limit = max(0.0, float(payload.credit_limit)) if payload.credit_limit is not None else 5000.0
+
+    if payload.payment_terms is not None:
+        payment_terms = int(payload.payment_terms)
+        if payment_terms < 0:
+            raise HTTPException(status_code=400, detail="El plazo de pago no puede ser negativo.")
+    else:
+        payment_terms = 30
+
+    if payload.credit_limit is not None:
+        credit_limit = float(payload.credit_limit)
+        if not math.isfinite(credit_limit) or credit_limit < 0:
+            raise HTTPException(status_code=400, detail="El límite de crédito es inválido.")
+    else:
+        credit_limit = 5000.0
+
     sup = Supplier(
-        name=payload.name,
+        name=name,
         contact_person=payload.contact_person or "",
         phone=payload.phone or "",
         rif_or_cedula=(payload.rif_or_cedula or "").strip() or None,
@@ -149,7 +167,7 @@ def create_supplier(
     )
     session.commit()
     session.refresh(sup)
-    return sup
+    return _supplier_payload(sup, actor)
 
 
 @router.put("/api/suppliers/{supplier_id}")
@@ -163,24 +181,41 @@ def update_supplier(
     sup = session.get(Supplier, supplier_id)
     if not sup:
         raise HTTPException(status_code=404, detail=t("SUPPLIER_NOT_FOUND"))
-        
-    if sup.name != payload.name:
-        existing = session.exec(select(Supplier).where(Supplier.name == payload.name)).first()
+
+    name = (payload.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="El nombre del proveedor es obligatorio.")
+    if sup.name != name:
+        existing = session.exec(select(Supplier).where(Supplier.name == name)).first()
         if existing:
             raise HTTPException(status_code=400, detail=t("SUPPLIER_NAME_EXISTS"))
-            
+
+    if payload.payment_terms is not None:
+        payment_terms = int(payload.payment_terms)
+        if payment_terms < 0:
+            raise HTTPException(status_code=400, detail="El plazo de pago no puede ser negativo.")
+    else:
+        payment_terms = None
+
+    if payload.credit_limit is not None:
+        credit_limit = float(payload.credit_limit)
+        if not math.isfinite(credit_limit) or credit_limit < 0:
+            raise HTTPException(status_code=400, detail="El límite de crédito es inválido.")
+    else:
+        credit_limit = None
+
     tracked = ("name", "contact_person", "phone", "rif_or_cedula", "address", "payment_terms", "credit_limit")
     before_snapshot = {k: getattr(sup, k, None) for k in tracked}
 
-    sup.name = payload.name
+    sup.name = name
     sup.contact_person = payload.contact_person or ""
     sup.phone = payload.phone or ""
     sup.rif_or_cedula = (payload.rif_or_cedula or "").strip() or None
     sup.address = payload.address or ""
-    if payload.payment_terms is not None:
-        sup.payment_terms = max(0, int(payload.payment_terms))
-    if payload.credit_limit is not None:
-        sup.credit_limit = max(0.0, float(payload.credit_limit))
+    if payment_terms is not None:
+        sup.payment_terms = payment_terms
+    if credit_limit is not None:
+        sup.credit_limit = credit_limit
 
     session.add(sup)
     session.flush()
@@ -197,7 +232,7 @@ def update_supplier(
     )
     session.commit()
     session.refresh(sup)
-    return sup
+    return _supplier_payload(sup, actor)
 
 
 @router.delete("/api/suppliers/{supplier_id}")

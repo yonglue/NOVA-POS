@@ -74,7 +74,11 @@ def register_item_payment(
     if replayed is not None:
         return replayed
 
-    period = session.get(PayrollPeriod, period_id)
+    period = session.exec(
+        select(PayrollPeriod)
+        .where(PayrollPeriod.id == period_id)
+        .with_for_update()
+    ).first()
     if not period:
         raise HTTPException(status_code=404, detail="Período no encontrado")
     if period.status != "APPROVED":
@@ -297,7 +301,11 @@ def reverse_item_payment(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:pay")),
 ):
-    period = session.get(PayrollPeriod, period_id)
+    period = session.exec(
+        select(PayrollPeriod)
+        .where(PayrollPeriod.id == period_id)
+        .with_for_update()
+    ).first()
     if not period:
         raise HTTPException(status_code=404, detail="Período no encontrado")
     # 固定加锁顺序：先锁工资项（与 register_item_payment 一致），再锁付款记录，

@@ -105,7 +105,7 @@ def create_advance(
     ).strftime("%Y-%m-%d")
 
     rate = float(payload.bcv_rate or 0)
-    if rate <= 0 and currency == "USD":
+    if rate <= 0:
         try:
             rate = float(_resolve_bcv_rate(None) or 0)
         except Exception:

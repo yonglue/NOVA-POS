@@ -49,7 +49,7 @@ def update_batch_price(
     actor: Actor = Depends(RequirePermission("parts:manage")),
 ):
     # 防呆校验：如果没有传 custom_prices，且没有传调价类型/数值，直接拦截
-    if not payload.custom_prices and (not payload.type or payload.value == 0):
+    if not payload.custom_prices and (not payload.type or payload.value is None or payload.value == 0):
         raise HTTPException(
             status_code=400,
             detail="Faltan parámetros: debe enviar custom_prices o un ajuste de type/value",
@@ -113,8 +113,8 @@ def update_batch_price(
     # 记录专门的价格调整日志
     log = PriceAdjustmentLog(
         operator=actor.username,
-        adjustment_type=payload.type,
-        adjustment_value=payload.value,
+        adjustment_type=payload.type or "custom",
+        adjustment_value=float(payload.value or 0.0),
         affected_count=len(details_arr),
         filter_summary=(
             f"Cat: {payload.category or 'ALL'} | Brand: {payload.brand or 'ALL'} | "
@@ -130,7 +130,7 @@ def update_batch_price(
         action="BATCH_PRICE_UPDATE",
         details=(
             f"Ajuste masivo de precios: {len(details_arr)} productos actualizados "
-            f"(Tipo: {payload.type}, Valor: {payload.value})"
+            f"(Tipo: {payload.type or 'custom'}, Valor: {float(payload.value or 0.0)})"
         ),
     )
     session.commit()
