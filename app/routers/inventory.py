@@ -58,6 +58,7 @@ def get_parts_paginated(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     q: Optional[str] = None,
+    category: Optional[str] = None,
     in_stock: bool = False,
     low_stock: bool = False,
     out_of_stock: bool = False,
@@ -76,6 +77,9 @@ def get_parts_paginated(
         clauses = search_clauses(Product, q)
         if clauses:
             base = base.where(and_(*clauses))
+
+    if category:
+        base = base.where(Product.category == category)
 
     if in_stock:
         base = base.where(Product.stock > 0)

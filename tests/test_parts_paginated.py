@@ -5,7 +5,7 @@ from app.models import Product
 def test_parts_paginated(concurrent_client, concurrent_engine):
     with Session(concurrent_engine) as s:
         p1 = Product(oem="PAG-001", name="Alpha Bear", brand="B1",
-                      stock=10, price=50.0, cost_price=20.0)
+                      category="Tools", stock=10, price=50.0, cost_price=20.0)
         p2 = Product(oem="PAG-002", name="Beta Kit", brand="B2",
                       stock=2, price=80.0, cost_price=40.0)
         p3 = Product(oem="PAG-003", name="Gamma Cap", brand="B3",
@@ -70,3 +70,10 @@ def test_parts_paginated(concurrent_client, concurrent_engine):
     assert res.status_code == 200
     data = res.json()
     assert len(data["items"]) == 1
+
+    # 6. 分类过滤：返回分类商品总数，供移动端批量调价显示受影响数量
+    res = concurrent_client.get("/api/parts/paginated?category=Tools&page_size=1")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["total"] == 1
+    assert [item["oem"] for item in data["items"]] == ["PAG-001"]
