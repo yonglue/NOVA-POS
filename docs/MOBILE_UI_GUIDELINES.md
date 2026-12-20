@@ -63,7 +63,7 @@
 | 组件 | 用途 | 关键接口 |
 |---|---|---|
 | `MobilePageHeader` | 顶栏：图标 + 标题 + 副标题 + 右侧操作 | `title`、`icon`、`subtitle`、`#right`、`#leading`（返回按钮） |
-| `MobileButton` | 按钮：主操作 / 描边 / 危险 / 成功淡底 / 相机浮层 / 文字 | `variant`（primary / secondary / danger / success / overlay / ghost）、`size`（md / sm）、`block`、`disabled` |
+| `MobileButton` | 按钮：主操作 / 描边 / 危险 / 成功淡底 / 相机浮层 / 文字；`stacked` 为图标上、文字下的快捷方块 | `variant`（primary / secondary / danger / success / overlay / ghost）、`size`（md / sm）、`block`、`stacked`、`disabled` |
 | `MobileIconButton` | 40×40 图标按钮，也可以当链接 | `tag`（button / a）、`aria-label` 必填、`tone`（plain / accent / success / solid / overlay）、`disabled` |
 | `MobileSegment` | 互斥状态筛选（订单状态、库存状态、客户状态） | `v-model`、`options: [{ key, label, tone, count }]`、`stacked`（窄屏/长标签时数量换行到标签下方） |
 | `MobileChip` | 非互斥筛选 / 周期预设等轻量胶囊；互斥状态筛选不要再用它 | `active`、`tone`（default / warning / danger）、`block`、默认插槽、`@click` |
@@ -90,7 +90,7 @@
 - 层级统一用 `style.css` 中的 `--mobile-z-*` 变量：底部导航 40 < 快捷菜单遮罩 41 < FAB 42 < 快捷菜单 43 < 详情壳 100 < 底部弹层 120 < 图片放大 180 < 确认框 200。
 - 列表：`px-4 mt-4 space-y-3`；卡片：`rounded-xl border border-line bg-surface p-3 shadow-sm`。列表间距由 `space-y-3` 统一控制，卡片自身不再追加 `mb-*`。
 - 库存页信息层级：从左到右、从上到下固定为「紧凑库存价值 → 状态筛选 → 搜索 + 扫码 → 快捷操作一行 → 商品列表」；顶部只保留 69px 标题栏吸顶，价值卡、筛选、搜索和快捷操作全部随内容滚动。
-- 库存页快捷操作只保留一行「流水 / 盘点 / 更多」；分类、单位、价格调整、批量新建、标签、导出、已归档按「商品设置 / 批量与打印 / 数据与归档」分组收进 `MobileInventoryMoreSheet`，无权限的入口直接隐藏，不保留死按钮。顶栏只放新建商品 `+`。
+- 库存页快捷操作只保留一行四个等宽方块「流水 / 盘点 / 调价 / 更多」（`MobileButton stacked`，图标在上、文字在下，西语长词最多两行）；分类、单位、批量新建、标签、导出、已归档按「商品设置 / 批量与打印 / 数据与归档」分组收进 `MobileInventoryMoreSheet`，无权限的入口直接隐藏，不保留死按钮。顶栏只放新建商品 `+`。
 - 库存商品卡保持三段信息：首行编码（非 GENERAL 品牌才显示高亮徽章）+ 右侧语义色库存；第二行加粗商品名；第三行 `标签 + 金额` 的内联价格。不要给库存数字再加内嵌边框盒，卡内不加分隔线；低库存用 `warning`，售罄用 `danger`，正常用 `success`。
 - 详情：统一用 `MobileDetailSheet`；头部图标操作放 `#actions`，底部固定操作放 `#footer`（壳已处理上边框和安全区）。
 - 空状态用 `MobileEmpty`；列表到底用 `ListEndHint`。

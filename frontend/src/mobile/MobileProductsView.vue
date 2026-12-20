@@ -63,41 +63,56 @@
           </template>
         </MobileSearchInput>
 
-        <!-- 高频入口只保留一行：流水 / 盘点 / 更多；其余按业务分组收进底部弹层 -->
-        <div v-if="quickActionCount > 0" class="grid gap-2" :class="quickActionGridClass" :style="quickActionGridStyle">
+        <!-- 高频入口一行四个：流水 / 盘点 / 调价 / 更多；其余按业务分组收进底部弹层 -->
+        <div v-if="quickActionCount > 0" class="grid gap-2" :class="quickActionGridClass">
           <MobileButton
             v-if="canViewInventoryHistory"
             variant="secondary"
             size="sm"
             block
+            stacked
             data-testid="btn-mobile-inventory-history"
             @click="inventoryHistoryOpen = true"
           >
-            <History :size="15" />
-            {{ labels.inventoryHistory }}
+            <History :size="17" />
+            <span class="line-clamp-2">{{ labels.inventoryHistory }}</span>
           </MobileButton>
           <MobileButton
             v-if="canViewInventoryAudits"
             variant="secondary"
             size="sm"
             block
+            stacked
             data-testid="btn-mobile-inventory-audits"
             @click="inventoryAuditsOpen = true"
           >
-            <ClipboardList :size="15" />
-            {{ labels.inventoryAudits }}
+            <ClipboardList :size="17" />
+            <span class="line-clamp-2">{{ labels.inventoryAudits }}</span>
+          </MobileButton>
+          <MobileButton
+            v-if="canAccessPriceAdjust"
+            variant="secondary"
+            size="sm"
+            block
+            stacked
+            data-testid="btn-mobile-inventory-price-adjust"
+            @click="priceAdjustOpen = true"
+          >
+            <TrendingUp :size="17" />
+            <span class="line-clamp-2">{{ labels.priceAdjust }}</span>
           </MobileButton>
           <MobileButton
             v-if="canOpenMore"
             variant="secondary"
             size="sm"
             block
+            stacked
             data-testid="btn-mobile-inventory-more"
             :aria-label="labels.more"
             @click="moreSheetOpen = true"
           >
-            <MoreHorizontal :size="15" />
-            {{ labels.more }}
+            <MoreHorizontal :size="17" />
+            <span class="line-clamp-2">{{ labels.more }}</span>
           </MobileButton>
         </div>
       </div>
@@ -546,9 +561,6 @@ const moreGroups = computed(() => {
   if (canViewUnits.value) {
     productSettings.push({ key: "units", label: labels.units, description: labels.moreUnitsDesc, icon: Ruler });
   }
-  if (canAccessPriceAdjust.value) {
-    productSettings.push({ key: "priceAdjust", label: labels.priceAdjust, description: labels.morePriceDesc, icon: TrendingUp });
-  }
   if (productSettings.length > 0) {
     groups.push({ key: "products", title: labels.moreGroupProducts, items: productSettings });
   }
@@ -578,18 +590,19 @@ const moreGroups = computed(() => {
 });
 const canOpenMore = computed(() => moreGroups.value.length > 0);
 const quickActionCount = computed(
-  () => [canViewInventoryHistory.value, canViewInventoryAudits.value, canOpenMore.value].filter(Boolean).length,
+  () =>
+    [
+      canViewInventoryHistory.value,
+      canViewInventoryAudits.value,
+      canAccessPriceAdjust.value,
+      canOpenMore.value,
+    ].filter(Boolean).length,
 );
 const quickActionGridClass = computed(() => {
-  if (quickActionCount.value >= 3) return "";
+  if (quickActionCount.value >= 4) return "grid-cols-4";
+  if (quickActionCount.value === 3) return "grid-cols-3";
   return quickActionCount.value === 2 ? "grid-cols-2" : "grid-cols-1";
 });
-// 三列时给“流水”多留一点空间（西语 Movimientos 较长），并让“更多”按内容自适应宽度。
-const quickActionGridStyle = computed(() =>
-  quickActionCount.value >= 3
-    ? { gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr) auto" }
-    : undefined,
-);
 const inventoryOpsMode = ref("lookup");
 const inventoryOpsPart = ref(null);
 const selectedPartTotalValue = computed(() => {
