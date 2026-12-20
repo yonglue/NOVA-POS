@@ -82,21 +82,27 @@ def test_export_transactions_filters_type_and_includes_operator(
     assert response.status_code == 200
     rows = list(csv.reader(io.StringIO(response.text.lstrip("\ufeff"))))
     assert rows[0][-1] == "Operator"
+    assert "Operation" not in rows[0]
     assert len(rows) == 2
-    assert rows[1][4] == "Purchase Receipt"
+    assert rows[1][2] == "IN-1"
+    assert float(rows[1][4]) == 3.0
     assert rows[1][-1] == "warehouse_user"
 
     response = concurrent_client.get("/api/export/transactions?tx_type=OUT&lang=en")
     assert response.status_code == 200
     rows = list(csv.reader(io.StringIO(response.text.lstrip("\ufeff"))))
+    assert "Operation" not in rows[0]
     assert len(rows) == 2
-    assert rows[1][4] == "Out"
+    assert rows[1][2] == "OUT-1"
+    assert float(rows[1][4]) == 1.0
 
     response = concurrent_client.get("/api/export/transactions?kind=in&lang=en")
     assert response.status_code == 200
     rows = list(csv.reader(io.StringIO(response.text.lstrip("\ufeff"))))
+    assert "Operation" not in rows[0]
     assert len(rows) == 2
-    assert rows[1][4] == "Purchase Receipt"
+    assert rows[1][2] == "IN-1"
+    assert float(rows[1][4]) == 3.0
 
 
 def test_export_transactions_uses_venezuela_day_and_local_timestamp(
