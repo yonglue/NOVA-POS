@@ -28,6 +28,22 @@ export function lockMobileScroll() {
   };
 }
 
+/**
+ * iOS 主屏幕独立 PWA：没有浏览器返回按钮，系统侧滑返回会把两个历史快照并排展示。
+ * 这类环境下的底部弹层不写 history 标记，改由弹层自己处理左边缘滑动关闭。
+ */
+export function isIOSStandalonePwa() {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  const nav = window.navigator || navigator;
+  const standalone =
+    nav.standalone === true ||
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(display-mode: standalone)").matches);
+  if (!standalone) return false;
+  const ua = String(nav.userAgent || "");
+  return /iPad|iPhone|iPod/.test(ua) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
+}
+
 export function isTextEntryTarget(target) {
   if (!(target instanceof Element)) return false;
   const editable = target.closest("[contenteditable='true']");

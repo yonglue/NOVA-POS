@@ -50,7 +50,7 @@
 import { nextTick, onDeactivated, onUnmounted, ref, watch } from "vue";
 import { X } from "lucide-vue-next";
 import MobileIconButton from "./MobileIconButton.vue";
-import { lockMobileScroll, useMobileBack } from "./overlay";
+import { isIOSStandalonePwa, lockMobileScroll, useMobileBack } from "./overlay";
 
 // 移动端底部弹层统一壳：遮罩 token、层级、滚动锁、焦点、返回键和底部安全区只在这里维护。
 const props = defineProps({
@@ -63,8 +63,16 @@ const props = defineProps({
 });
 const emit = defineEmits(["close"]);
 
+// iOS 独立 PWA 的原生侧滑返回会把上一历史快照和当前页并排预览；
+// 底部弹层不产生历史标记，并自己接管左边缘右滑关闭，避免出现双页分屏。
+const useEdgeSwipeBack = isIOSStandalonePwa();
+const EDGE_GUARD_PX = 24;
+const EDGE_CLOSE_PX = 48;
+
 const sheetEl = ref(null);
 let releaseScrollLock = null;
+let gestureEl = null;
+let edgeSwipe = null;
 
 function requestClose() {
   if (props.closeDisabled) return;
@@ -77,10 +85,62 @@ function releaseLock() {
   releaseScrollLock = null;
 }
 
+function onSheetTouchStart(event) {
+  if (!props.open || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  if (touch.clientX > EDGE_GUARD_PX) return;
+  // iOS Safari 13.4+ 可用 touchstart.preventDefault 阻止系统侧滑返回手势。
+  if (event.cancelable) event.preventDefault();
+  edgeSwipe = { startX: touch.clientX, startY: touch.clientY };
+}
+
+function onSheetTouchMove(event) {
+  if (!edgeSwipe || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  const dx = touch.clientX - edgeSwipe.startX;
+  const dy = touch.clientY - edgeSwipe.startY;
+  if (dx > 0 && Math.abs(dx) > Math.abs(dy)) {
+    if (event.cancelable) event.preventDefault();
+    if (dx >= EDGE_CLOSE_PX) {
+      edgeSwipe = null;
+      requestClose();
+    }
+    return;
+  }
+  if (Math.abs(dy) > Math.abs(dx) + 10) edgeSwipe = null;
+}
+
+function onSheetTouchEnd() {
+  edgeSwipe = null;
+}
+
+function unbindEdgeSwipe() {
+  if (!gestureEl) return;
+  gestureEl.removeEventListener("touchstart", onSheetTouchStart);
+  gestureEl.removeEventListener("touchmove", onSheetTouchMove);
+  gestureEl.removeEventListener("touchend", onSheetTouchEnd);
+  gestureEl.removeEventListener("touchcancel", onSheetTouchEnd);
+  gestureEl = null;
+  edgeSwipe = null;
+}
+
+function bindEdgeSwipe() {
+  if (!useEdgeSwipeBack) return;
+  const el = sheetEl.value;
+  if (!el || gestureEl === el) return;
+  unbindEdgeSwipe();
+  gestureEl = el;
+  gestureEl.addEventListener("touchstart", onSheetTouchStart, { passive: false });
+  gestureEl.addEventListener("touchmove", onSheetTouchMove, { passive: false });
+  gestureEl.addEventListener("touchend", onSheetTouchEnd);
+  gestureEl.addEventListener("touchcancel", onSheetTouchEnd);
+}
+
 watch(
   () => props.open,
   (open) => {
     if (!open) {
+      unbindEdgeSwipe();
       const root = sheetEl.value;
       if (root && root.contains(document.activeElement)) {
         document.activeElement.blur?.();
@@ -89,13 +149,16 @@ watch(
       return;
     }
     if (!releaseScrollLock) releaseScrollLock = lockMobileScroll();
-    nextTick(() => sheetEl.value?.focus({ preventScroll: true }));
+    nextTick(() => {
+      sheetEl.value?.focus({ preventScroll: true });
+      bindEdgeSwipe();
+    });
   },
   { immediate: true },
 );
 
 useMobileBack(
-  () => props.open,
+  () => props.open && !useEdgeSwipeBack,
   () => {
     if (props.closeDisabled) return false;
     emit("close");
@@ -104,10 +167,14 @@ useMobileBack(
 );
 
 onDeactivated(() => {
+  unbindEdgeSwipe();
   if (props.open) emit("close");
 });
 
-onUnmounted(releaseLock);
+onUnmounted(() => {
+  unbindEdgeSwipe();
+  releaseLock();
+});
 </script>
 
 <style scoped>
