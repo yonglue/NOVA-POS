@@ -4488,4 +4488,11 @@ Object.assign(PHRASEBOOK, {
   "Ingresa una cantidad válida": { zh: "请输入有效数量", en: "Enter a valid quantity" },
   "Sin conexión: corregir la carga inicial requiere conexión.": { zh: "离线状态下无法修正期初库存，需要联网。", en: "Offline: correcting initial stock requires a connection." },
   "Costo y ganancia": { zh: "成本与利润", en: "Cost and profit" },
+  "Seleccionar productos": { zh: "选择商品", en: "Select products" },
+  "Elige varios productos para eliminar en lote": { zh: "勾选多个商品批量删除", en: "Pick several products to delete in bulk" },
+  "Eliminar productos seleccionados": { zh: "删除所选商品", en: "Delete selected products" },
+  "Deseleccionar todo": { zh: "取消全选", en: "Deselect all" },
+  "Toca los productos para seleccionarlos. Los productos con stock se omitirán.": { zh: "点击商品进行勾选。有库存的商品会被跳过。", en: "Tap products to select them. Products with stock will be skipped." },
+  "Los productos con stock se omitirán; ajústalos a 0 primero.": { zh: "有库存的商品会被跳过，请先把库存调整为 0。", en: "Products with stock will be skipped; adjust their stock to 0 first." },
+  "Productos eliminados: {n}": { zh: "已删除 {n} 个商品", en: "{n} products deleted" },
 });

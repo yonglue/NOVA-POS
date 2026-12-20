@@ -8,10 +8,31 @@
     >
       <!-- 顶部固定区：仅 69px 标题栏吸顶；库存看板、筛选和搜索随内容滚动 -->
       <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
-        <MobilePageHeader :title="labels.inventory" :icon="Package">
+        <MobilePageHeader :title="selectionMode ? $tv('Seleccionar') : labels.inventory" :icon="selectionMode ? ListChecks : Package">
           <template #right>
+            <template v-if="selectionMode">
+              <MobileIconButton
+                :aria-label="allLoadedSelected ? $tv('Deseleccionar todo') : $tv('Seleccionar todo')"
+                :title="allLoadedSelected ? $tv('Deseleccionar todo') : $tv('Seleccionar todo')"
+                :disabled="batchDeleting || parts.length === 0"
+                data-testid="btn-mobile-select-all"
+                @click="toggleSelectAll"
+              >
+                <ListChecks :size="18" />
+              </MobileIconButton>
+              <MobileIconButton
+                tone="solid"
+                :aria-label="$tv('Cancelar')"
+                :title="$tv('Cancelar')"
+                :disabled="batchDeleting"
+                data-testid="btn-mobile-select-cancel"
+                @click="exitSelectionMode"
+              >
+                <X :size="18" />
+              </MobileIconButton>
+            </template>
             <MobileIconButton
-              v-if="canManageProducts"
+              v-else-if="canManageProducts"
               tone="solid"
               :aria-label="$tv('Nuevo producto')"
               data-testid="btn-mobile-new-product"
@@ -21,10 +42,30 @@
             </MobileIconButton>
           </template>
         </MobilePageHeader>
+        <div
+          v-if="selectionMode"
+          class="flex items-center justify-between gap-2"
+          data-testid="inventory-selection-bar"
+        >
+          <span class="min-w-0 truncate text-xs font-bold text-secondary">
+            {{ $tv("Seleccionados") }}: <span class="font-mono font-black text-primary" data-testid="inventory-selected-count">{{ selectedIds.length }}</span>
+          </span>
+          <MobileButton
+            variant="danger"
+            size="sm"
+            :disabled="selectedIds.length === 0 || batchDeleting"
+            data-testid="btn-mobile-batch-delete"
+            @click="openBatchDeleteConfirm"
+          >
+            <Loader2 v-if="batchDeleting" :size="14" class="animate-spin" />
+            <Trash2 v-else :size="14" />
+            {{ batchDeleting ? $tv("Procesando...") : `${$tv("Eliminar")} (${selectedIds.length})` }}
+          </MobileButton>
+        </div>
         <MobileLoadingIndicator :active="partIsRefreshing" :label="$tv('Cargando')" />
       </header>
 
-      <div class="flex flex-col gap-3 px-4 pt-4">
+      <div v-if="!selectionMode" class="flex flex-col gap-3 px-4 pt-4">
         <!-- 库存价值：紧凑单行，商品计数交给下方状态筛选，避免重复 -->
         <MobileSummaryBanner v-if="hasPermission('data:cost_view')" tone="success" compact :show-meta="false">
           <div class="flex min-w-0 items-center justify-between gap-3">
@@ -117,10 +158,17 @@
         </div>
       </div>
 
+      <div v-if="selectionMode" class="px-4 pt-4" data-testid="inventory-selection-hint">
+        <div class="flex items-start gap-2 rounded-xl border border-accent/25 bg-accent/5 px-3 py-2 text-[11px] font-semibold leading-snug text-secondary">
+          <Info :size="14" class="mt-0.5 shrink-0 text-accent" />
+          <span>{{ $tv("Toca los productos para seleccionarlos. Los productos con stock se omitirán.") }}</span>
+        </div>
+      </div>
+
       <!-- ========== 1. 商品列表 Tab ========== -->
       <div
         class="px-4 mt-4 space-y-3 transition-opacity duration-150"
-        :class="partIsRefreshing ? 'opacity-60' : 'opacity-100'"
+        :class="[partIsRefreshing ? 'opacity-60' : 'opacity-100', selectionMode ? 'pb-4' : '']"
         :aria-busy="partIsRefreshing"
       >
         <!-- 仅首次加载显示骨架屏；筛选/搜索/刷新保留旧列表，避免整屏闪烁 -->
@@ -154,21 +202,34 @@
           <div
             v-for="part in parts"
             :key="part.id"
-            role="button"
+            :role="selectionMode ? 'checkbox' : 'button'"
+            :aria-checked="selectionMode ? isPartSelected(part) : undefined"
+            :data-selected="selectionMode ? (isPartSelected(part) ? 'true' : 'false') : undefined"
             tabindex="0"
-            @click="openDetail(part)"
-            @keydown.enter.prevent="openDetail(part)"
-            @keydown.space.prevent="openDetail(part)"
+            @click="handlePartCardClick(part)"
+            @keydown.enter.prevent="handlePartCardClick(part)"
+            @keydown.space.prevent="handlePartCardClick(part)"
             data-testid="part-card"
-            class="relative flex cursor-pointer flex-col rounded-xl border border-line bg-surface p-3 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            class="relative flex cursor-pointer flex-col rounded-xl border bg-surface p-3 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            :class="selectionMode && isPartSelected(part) ? 'border-accent bg-accent/5 ring-2 ring-accent/25' : 'border-line'"
           >
             <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0 flex-1">
-                <div class="flex min-w-0 items-center gap-1.5">
-                  <span class="truncate font-mono text-[11px] font-bold text-muted">{{ part.oem }}</span>
-                  <MobileBadge v-if="hasBrandBadge(part)" tone="accent">{{ part.brand }}</MobileBadge>
+              <div class="flex min-w-0 flex-1 items-start gap-2.5">
+                <span
+                  v-if="selectionMode"
+                  class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors"
+                  :class="isPartSelected(part) ? 'border-accent bg-accent text-white' : 'border-line bg-surface'"
+                  data-testid="part-select-box"
+                >
+                  <Check v-if="isPartSelected(part)" :size="13" :stroke-width="3" />
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex min-w-0 items-center gap-1.5">
+                    <span class="truncate font-mono text-[11px] font-bold text-muted">{{ part.oem }}</span>
+                    <MobileBadge v-if="hasBrandBadge(part)" tone="accent">{{ part.brand }}</MobileBadge>
+                  </div>
+                  <h3 class="mt-1 text-sm font-bold leading-snug text-primary line-clamp-2">{{ part.name }}</h3>
                 </div>
-                <h3 class="mt-1 text-sm font-bold leading-snug text-primary line-clamp-2">{{ part.name }}</h3>
               </div>
               <div class="flex max-w-[48%] shrink-0 flex-col items-end text-right">
                 <p class="text-[10px] font-bold uppercase leading-none tracking-wider text-muted">{{ labels.stock }}</p>
@@ -456,6 +517,17 @@
       @confirm="confirmDeleteProduct"
     />
 
+    <MobileConfirmDialog
+      :visible="batchDeleteConfirmOpen"
+      :title="$tv('Eliminar productos seleccionados')"
+      :message="batchDeleteMessage"
+      :cancel-text="$tv('Cancelar')"
+      :confirm-text="$tv('Eliminar')"
+      danger
+      @cancel="batchDeleteConfirmOpen = false"
+      @confirm="confirmBatchDelete"
+    />
+
     <MobileInitialStockCorrectionSheet
       :open="initialStockOpen"
       :part="selectedPart"
@@ -486,7 +558,7 @@ import { formatQty } from "../utils/quantity";
 import { formatGrossMarginPct, grossMarginPct } from "../utils/margin";
 import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { ref, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2 } from 'lucide-vue-next';
+import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2, Check, Info, ListChecks, Loader2, X } from 'lucide-vue-next';
 import { apiFetch, apiUrl, readApiError } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached, isMobileOnline } from "./offline";
@@ -528,6 +600,7 @@ const labels = localizeReactive({
   inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", priceAdjust: "Ajustes de Precios", bulkCreate: "Crear en lote", labelsButton: "Etiquetas", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
   more: "Más", exportProducts: "Exportar Productos", archived: "Archivados",
   deleteProductTitle: "Eliminar producto",
+  selectProducts: "Seleccionar productos", moreSelectDesc: "Elige varios productos para eliminar en lote",
   correctInitialStock: "Corregir carga inicial",
   profitSection: "Costo y ganancia",
   cost: "Costo",
@@ -624,6 +697,10 @@ const scannerOpen = ref(false);
 const editProductOpen = ref(false);
 const deleteTarget = ref(null);
 const deleteBusy = ref(false);
+const selectionMode = ref(false);
+const selectedIds = ref([]);
+const batchDeleteConfirmOpen = ref(false);
+const batchDeleting = ref(false);
 const initialStockOpen = ref(false);
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
@@ -655,6 +732,9 @@ const moreGroups = computed(() => {
   }
   if (canPrintLabels.value) {
     batchTools.push({ key: "labels", label: labels.labelsButton, description: labels.moreLabelsDesc, icon: Printer });
+  }
+  if (canManageProducts.value) {
+    batchTools.push({ key: "select", label: labels.selectProducts, description: labels.moreSelectDesc, icon: ListChecks });
   }
   if (batchTools.length > 0) {
     groups.push({ key: "batch", title: labels.moreGroupBatch, items: batchTools });
@@ -990,6 +1070,51 @@ watch(stockFilter, () => {
   fetchParts(true);
 });
 
+// ====== 列表多选批量删除 ======
+const selectedParts = computed(() =>
+  parts.value.filter((part) => selectedIds.value.includes(part.id)),
+);
+const allLoadedSelected = computed(
+  () =>
+    parts.value.length > 0 &&
+    parts.value.every((part) => selectedIds.value.includes(part.id)),
+);
+const isPartSelected = (part) => Boolean(part?.id) && selectedIds.value.includes(part.id);
+const enterSelectionMode = () => {
+  if (!canManageProducts.value) return;
+  selectionMode.value = true;
+  selectedIds.value = [];
+};
+const exitSelectionMode = () => {
+  if (batchDeleting.value) return;
+  selectionMode.value = false;
+  selectedIds.value = [];
+};
+const togglePartSelection = (part) => {
+  if (!selectionMode.value || !part?.id || batchDeleting.value) return;
+  if (isPartSelected(part)) {
+    selectedIds.value = selectedIds.value.filter((id) => id !== part.id);
+  } else {
+    selectedIds.value = [...selectedIds.value, part.id];
+  }
+};
+const toggleSelectAll = () => {
+  if (batchDeleting.value) return;
+  if (allLoadedSelected.value) {
+    selectedIds.value = [];
+  } else {
+    selectedIds.value = parts.value.map((part) => part.id);
+  }
+};
+const handlePartCardClick = (part) => {
+  if (batchDeleting.value) return;
+  if (selectionMode.value) {
+    togglePartSelection(part);
+    return;
+  }
+  openDetail(part);
+};
+
 // ====== 详情 ======
 const openDetail = (part) => {
   showImageZoom.value = false;
@@ -1099,6 +1224,96 @@ const confirmDeleteProduct = async () => {
     deleteBusy.value = false;
   }
 };
+const BATCH_DELETE_CONFIRM_MESSAGE =
+  "¿Eliminar {n} productos seleccionados? No se puede deshacer.";
+const selectedStockCount = computed(
+  () => selectedParts.value.filter((part) => Number(part.stock || 0) > 0).length,
+);
+const batchDeleteMessage = computed(() => {
+  let message = localizeTemplate(BATCH_DELETE_CONFIRM_MESSAGE, { n: selectedIds.value.length });
+  if (selectedStockCount.value > 0) {
+    message += " " + localize("Los productos con stock se omitirán; ajústalos a 0 primero.");
+  }
+  return message;
+});
+const openBatchDeleteConfirm = () => {
+  if (!canManageProducts.value || batchDeleting.value || selectedIds.value.length === 0) return;
+  if (!isMobileOnline.value) {
+    showToast(localize("Sin conexión: eliminar productos requiere conexión."), "error");
+    return;
+  }
+  batchDeleteConfirmOpen.value = true;
+};
+const confirmBatchDelete = async () => {
+  batchDeleteConfirmOpen.value = false;
+  if (batchDeleting.value) return;
+  if (!isMobileOnline.value) {
+    showToast(localize("Sin conexión: eliminar productos requiere conexión."), "error");
+    return;
+  }
+  const targets = selectedParts.value.slice();
+  if (targets.length === 0) {
+    exitSelectionMode();
+    return;
+  }
+  batchDeleting.value = true;
+  let deleted = 0;
+  let archived = 0;
+  let failed = 0;
+  const removedIds = new Set();
+  try {
+    for (const part of targets) {
+      if (!isMobileOnline.value) {
+        failed += 1;
+        continue;
+      }
+      try {
+        const res = await apiFetch(`/api/products/${part.id}`, { method: "DELETE", silent: true });
+        if (!res.ok) {
+          failed += 1;
+          continue;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (data.status === "archived") archived += 1;
+        else deleted += 1;
+        removedIds.add(part.id);
+      } catch (error) {
+        console.error(error);
+        failed += 1;
+      }
+    }
+    if (removedIds.size > 0) {
+      parts.value = parts.value.filter((item) => !removedIds.has(item.id));
+    }
+    selectionMode.value = false;
+    selectedIds.value = [];
+    if (failed > 0) {
+      showToast(
+        localizeTemplate(
+          "Eliminación completa: {deleted} eliminados, {archived} archivados, {failed} fallidos",
+          { deleted, archived, failed },
+        ),
+        "error",
+      );
+    } else if (archived > 0) {
+      showToast(
+        localizeTemplate(
+          "Eliminación completa: {deleted} eliminados, {archived} archivados (con historial)",
+          { deleted, archived },
+        ),
+        "success",
+      );
+    } else if (deleted > 1) {
+      showToast(localizeTemplate("Productos eliminados: {n}", { n: deleted }), "success");
+    } else {
+      showToast(localize("Producto eliminado"), "success");
+    }
+    await fetchParts(true, true, true);
+  } finally {
+    batchDeleting.value = false;
+  }
+};
+
 const openLabelsSheet = (part = null) => {
   if (!hasPermission("parts:view")) return;
   labelsInitialPart.value = part || null;
@@ -1124,6 +1339,7 @@ const moreActions = {
   labels: () => openLabelsSheet(),
   export: () => { exportSheetOpen.value = true; },
   archived: () => { archivedOpen.value = true; },
+  select: () => { enterSelectionMode(); },
 };
 const handleMoreSelect = async (key) => {
   const action = moreActions[key];
@@ -1208,12 +1424,22 @@ onDeactivated(() => {
   scannerOpen.value = false;
   showImageZoom.value = false;
   selectedPart.value = null;
+  selectionMode.value = false;
+  selectedIds.value = [];
+  batchDeleteConfirmOpen.value = false;
   inventoryOpsOpen.value = false;
   inventoryOpsPart.value = null;
   inventoryHistoryOpen.value = false;
   inventoryAuditsOpen.value = false;
   moreSheetOpen.value = false;
   editProductOpen.value = false;
+});
+
+watch(parts, (list) => {
+  if (!selectionMode.value || selectedIds.value.length === 0) return;
+  const loadedIds = new Set(list.map((part) => part.id));
+  const next = selectedIds.value.filter((id) => loadedIds.has(id));
+  if (next.length !== selectedIds.value.length) selectedIds.value = next;
 });
 
 watch(partsSentinel, (el) => {

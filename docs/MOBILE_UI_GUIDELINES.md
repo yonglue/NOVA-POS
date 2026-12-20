@@ -98,6 +98,7 @@
 - 期初库存更正：商品详情库存卡在具备 `parts:stock_adjust` 时显示文字入口「Corregir carga inicial」，打开 `MobileInitialStockCorrectionSheet`；先读 `/api/products/{id}/initial-stock`（无期初记录或已归档直接提示），再填新期初数量（整数/小数受商品基础单位控制）与必填原因；实时展示差额，提交 `/api/products/{id}/initial-stock/correction` 带 `request_id`，成功后更新详情库存、列表与统计并提示旧→新数量；离线禁止打开和提交。
 - 商品详情成本与毛利：`data:cost_view` 显示成本卡（warning 色）和「Margen」毛利率标签（需同时有 `data:profit_view` 且成本 > 0，按 `grossMarginPct` 计算）；`data:profit_view` 显示「Ganancia」单件毛利（`profit_usd`，负值 danger）和「Margen s/ costo」成本加成率（`profit_margin_pct`）；常规价与三档特价均显示各自毛利率，成本或权限缺失时隐藏百分比，不得用 0 成本推算。
 - 空状态用 `MobileEmpty`；列表到底用 `ListEndHint`。
+- 库存列表批量删除：`parts:manage` 在「更多 → 批量与打印」显示「Seleccionar productos」进入多选模式；进入后隐藏库存价值、筛选、搜索和快捷入口，顶栏改为「Seleccionar」+ 全选/取消，下方选择栏显示已选数量与红色 `Eliminar (n)` 按钮；卡片左侧显示复选框并高亮选中项，点按卡片切换选中而不打开详情。确认框说明将跳过有库存商品；提交按顺序逐个调用 `DELETE /api/products/{id}`（与 PC 一致），统计物理删除/自动归档/失败数量并提示，完成后退出多选并刷新列表；离线禁止批量删除。
 
 ## 8. 迁移状态
 
