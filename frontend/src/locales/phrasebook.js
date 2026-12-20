@@ -4417,4 +4417,13 @@ Object.assign(PHRASEBOOK, {
   "Restaurar producto": { zh: "恢复商品", en: "Restore product" },
   '¿Restaurar el producto "{name}"? Volverá al inventario y al catálogo.': { zh: '确认恢复商品“{name}”？恢复后会重新出现在库存和商品目录中。', en: 'Restore product "{name}"? It will return to inventory and the catalog.' },
   "Sin conexión: los productos archivados son de solo lectura.": { zh: "离线状态下已归档商品仅可查看。", en: "Offline: archived products are read-only." },
+  "Crear en lote": { zh: "批量新建", en: "Bulk create" },
+  "Sin conexión: puedes preparar filas o pegar una lista; para crear productos necesitas señal.": { zh: "离线状态下可以准备行或粘贴列表；创建商品需要联网。", en: "Offline: you can prepare rows or paste a list; a connection is required to create products." },
+  "Toca para subir Excel o CSV": { zh: "点击上传 Excel 或 CSV", en: "Tap to upload Excel or CSV" },
+  "Una fila por producto. La primera fila debe incluir los encabezados.": { zh: "每行一个商品，第一行需包含表头。", en: "One row per product. The first row must contain headers." },
+  "No se pudo descargar la plantilla": { zh: "无法下载模板", en: "Could not download the template" },
+  "¿Crear 1 producto en Inventario con stock inicial 0?": { zh: "确认在库存中创建 1 个商品？初始库存为 0。", en: "Create 1 product in Inventory with initial stock 0?" },
+  "¿Crear {n} productos en Inventario con stock inicial 0?": { zh: "确认在库存中创建 {n} 个商品？初始库存为 0。", en: "Create {n} products in Inventory with initial stock 0?" },
+  "Crear": { zh: "创建", en: "Create" },
+  "Stock inicial 0": { zh: "初始库存 0", en: "Initial stock 0" },
 });

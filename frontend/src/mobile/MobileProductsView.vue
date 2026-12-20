@@ -148,6 +148,17 @@
             <TrendingUp :size="15" />
             {{ labels.priceAdjust }}
           </MobileButton>
+          <MobileButton
+            v-if="canBulkCreate"
+            variant="secondary"
+            size="sm"
+            block
+            data-testid="btn-mobile-inventory-bulk-create"
+            @click="bulkCreateOpen = true"
+          >
+            <PackagePlus :size="15" />
+            {{ labels.bulkCreate }}
+          </MobileButton>
         </div>
       </div>
 
@@ -396,6 +407,13 @@
       @restored="refresh"
     />
 
+    <MobileBulkCreateSheet
+      :open="bulkCreateOpen"
+      :existing-parts="parts"
+      @close="bulkCreateOpen = false"
+      @created="refresh"
+    />
+
     <!-- 图片全屏预览 -->
     <Teleport to="body">
       <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[var(--mobile-z-image-zoom)] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
@@ -411,7 +429,7 @@ import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
 import { localizeReactive, localize, useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { Package, Plus, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive } from 'lucide-vue-next';
+import { Package, PackagePlus, Plus, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive } from 'lucide-vue-next';
 import { apiUrl } from "../utils/api";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
@@ -439,10 +457,11 @@ import MobileUnitsSheet from "./MobileUnitsSheet.vue";
 import MobileCategoriesSheet from "./MobileCategoriesSheet.vue";
 import MobilePriceAdjustSheet from "./MobilePriceAdjustSheet.vue";
 import MobileArchivedProductsSheet from "./MobileArchivedProductsSheet.vue";
+import MobileBulkCreateSheet from "./MobileBulkCreateSheet.vue";
 import { useMobileBack } from "./ui/overlay";
 
 const labels = localizeReactive({
-  inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", priceAdjust: "Ajustes de Precios", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
+  inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", priceAdjust: "Ajustes de Precios", bulkCreate: "Crear en lote", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
   totalSkus: "SKUs totales", skus: "SKUs", inStock: "En stock", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
   tabAll: "Todos",
   searchPlaceholder: "Buscar código, nombre o referencia...",
@@ -518,6 +537,7 @@ const inventoryAuditsOpen = ref(false);
 const unitsSheetOpen = ref(false);
 const categoriesSheetOpen = ref(false);
 const priceAdjustOpen = ref(false);
+const bulkCreateOpen = ref(false);
 const archivedOpen = ref(false);
 const editProductOpen = ref(false);
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
@@ -527,6 +547,7 @@ const canViewInventoryAudits = computed(
 const canViewUnits = computed(() => hasPermission("parts:view"));
 const canViewCategories = computed(() => hasPermission("parts:view"));
 const canAccessPriceAdjust = computed(() => hasPermission("parts:view"));
+const canBulkCreate = computed(() => hasPermission("parts:manage"));
 const canViewArchived = computed(() => hasPermission("parts:view"));
 const inventoryOpsMode = ref("lookup");
 const inventoryOpsPart = ref(null);
