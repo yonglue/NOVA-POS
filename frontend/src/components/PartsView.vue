@@ -2,11 +2,10 @@
 <template>
   <div class="w-full min-w-0 space-y-5">
     <!-- 操作工具栏 -->
-    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs">
-      <div class="flex flex-nowrap items-center justify-between gap-3">
+    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-nowrap items-center justify-between gap-3">
       <!-- 左侧：搜索与筛选（桌面端固定一行，不换行） -->
       <div class="flex flex-nowrap items-center gap-2 flex-1 min-w-0">
-        <div class="w-[228px] shrink-0">
+        <div class="w-[204px] shrink-0">
           <BaseSearchInput
             data-testid="parts-search"
             :model-value="searchQuery"
@@ -49,9 +48,15 @@
             :icon="Tag"
             class="!rounded-r-none"
             data-testid="parts-label-menu"
-            @click="openLabelQueueModal"
+            :data-mode="selectedIds.length ? 'add-selected' : 'queue'"
+            @click="handleLabelMainAction"
           >
-            {{ $tv("Etiquetas") }}<template v-if="labelQueueTotalCount"> ({{ labelQueueTotalCount }})</template>
+            <template v-if="selectedIds.length">
+              {{ $tv("Agregar etiquetas") }} ({{ selectedIds.length }})
+            </template>
+            <template v-else>
+              {{ $tv("Etiquetas") }}<template v-if="labelQueueTotalCount"> ({{ labelQueueTotalCount }})</template>
+            </template>
           </AppButton>
           <button
             type="button"
@@ -90,12 +95,29 @@
           </div>
         </div>
 
-        <AppButton variant="secondary" size="md" :icon="Download" @click="openExportDialog()">
+        <AppButton
+          v-if="selectedIds.length > 0"
+          variant="danger-soft"
+          size="md"
+          write-action
+          :icon="Trash2"
+          @click="openBatchDeleteModal"
+        >
+          {{ tExt.batchDelete }} ({{ selectedIds.length }})
+        </AppButton>
+
+        <AppButton
+          v-if="!selectedIds.length"
+          variant="secondary"
+          size="md"
+          :icon="Download"
+          @click="openExportDialog()"
+        >
           {{ tExt.exportData }}
         </AppButton>
 
         <AppButton
-          v-if="hasPermission('parts:manage')"
+          v-if="!selectedIds.length && hasPermission('parts:manage')"
           variant="secondary"
           size="md"
           :icon="Archive"
@@ -104,7 +126,7 @@
           {{ $tv("Archivados") }}
         </AppButton>
 
-        <div class="w-px h-6 bg-line mx-1"></div>
+        <div v-if="!selectedIds.length" class="w-px h-6 bg-line mx-1"></div>
 
         <AppButton
           v-if="hasPermission('parts:manage')"
@@ -116,38 +138,6 @@
         >
           {{ t.inventory.addBtn }}
         </AppButton>
-      </div>
-      </div>
-
-      <!-- 勾选后的批量操作栏 -->
-      <div
-        v-if="selectedIds.length > 0"
-        class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5"
-        data-testid="parts-selection-bar"
-      >
-        <span class="text-xs font-semibold text-secondary">
-          {{ $tv("Seleccionados") }}: <span class="font-mono font-black text-primary">{{ selectedIds.length }}</span>
-        </span>
-        <div class="flex items-center gap-2">
-          <AppButton
-            variant="secondary"
-            size="sm"
-            :icon="Tag"
-            data-testid="parts-label-add-selected"
-            @click="addSelectedToLabelQueue"
-          >
-            {{ $tv("Agregar etiquetas") }} ({{ selectedIds.length }})
-          </AppButton>
-          <AppButton
-            variant="danger-soft"
-            size="sm"
-            write-action
-            :icon="Trash2"
-            @click="openBatchDeleteModal"
-          >
-            {{ tExt.batchDelete }} ({{ selectedIds.length }})
-          </AppButton>
-        </div>
       </div>
     </div>
 
@@ -844,12 +834,20 @@ const handleRowLabelAction = (part) => {
   labelQueue.value = queue;
   showToast(localize("Agregado a la lista de etiquetas"), "success");
 };
+const handleLabelMainAction = () => {
+  if (selectedIds.value.length) {
+    addSelectedToLabelQueue();
+    return;
+  }
+  openLabelQueueModal();
+};
 const addSelectedToLabelQueue = () => {
   labelMenuOpen.value = false;
   const ids = selectedLabelParts.value.map((part) => part.id);
   if (!ids.length) return;
   const { queue, added } = addLabelQueueItems(labelQueue.value, ids);
   labelQueue.value = queue;
+  selectedIds.value = [];
   showToast(
     added > 0
       ? localizeTemplate("Productos agregados a la lista de etiquetas: {n}", { n: added })
