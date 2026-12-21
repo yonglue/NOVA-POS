@@ -89,7 +89,11 @@
           <option value="Cash_USD">{{ $tv('Efectivo USD') }}</option>
           <option value="Cash_BS">{{ $tv('Efectivo Bs') }}</option>
           <option value="Card_POS">{{ $tv('Tarjeta / Punto') }}</option>
+          <option value="Biopago">{{ $tv('Biopago') }}</option>
           <option value="Pago_Movil">{{ $tv('Pago Móvil') }}</option>
+          <option value="Transfer_BS">{{ $tv('Transferencia Bs') }}</option>
+          <option value="Zelle">{{ $tv('Zelle') }}</option>
+          <option value="USDT">{{ $tv('USDT') }}</option>
         </select>
       </label>
       <label v-if="needsReference" class="block space-y-1.5">

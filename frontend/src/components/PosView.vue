@@ -463,6 +463,8 @@
       :overdueCount="overdueSummary.clients_count || 0"
       :heldOrders="heldOrders"
       :systemConfig="systemConfig"
+      :showHistory="canViewSalesHistory"
+      :showCashClose="canViewCashClose"
       @close="executeExitPos"
       @switch-sale-mode="$emit('switch-sale-mode', $event)"
       @refresh="refreshAfterWholesale"
@@ -482,7 +484,6 @@ import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils
 import { pickPrice } from "../utils/pricing";
 import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty, roundQty } from "../utils/quantity";
-import { buildReorderRow } from "../utils/pos/reorder";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
@@ -525,7 +526,7 @@ import {
 const paymentPanelRef = ref(null);
 
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { apiFetch, formatApiError, readApiError } from "../utils/api";
+import { apiFetch, formatApiError } from "../utils/api";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { localeDateTime } from "../utils/date";
@@ -534,8 +535,11 @@ import PosCartTable from "./pos/PosCartTable.vue";
 import PosEmptyBrand from "./pos/PosEmptyBrand.vue";
 import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
-import { printOrPreviewOrderA4 } from "../utils/print/orderA4";
-import { isDesktopShell } from "../utils/print/pdf";
+import { usePosHoldRecall } from "../composables/usePosHoldRecall";
+import { usePosHistory } from "../composables/usePosHistory";
+import { usePosRefunds } from "../composables/usePosRefunds";
+import { usePosClients } from "../composables/usePosClients";
+import { usePosPayment } from "../composables/usePosPayment";
 import { useInventory } from "../composables/useInventory";
 import {
   startPrintAgentMonitor,
@@ -684,7 +688,6 @@ const emit = defineEmits([
   "device-ready",
 ]);
 
-const deskSearchQuery = ref("");
 const quoteClientName = ref("");
 // 税控正单不允许客户默认兜底：只有User显式点了「Cliente general」才算散客。
 const walkInChosen = ref(false);
@@ -744,41 +747,6 @@ const captureEscState = (e) => {
   }
 };
 
-const itemInputQuantities = ref([]);
-
-watch(
-  () => props.cartItems,
-  (newItems) => {
-    itemInputQuantities.value = newItems.map((i) => String(i.quantity));
-  },
-  { deep: true, immediate: true },
-);
-
-const applyMultiplierQuantity = (index) => {
-  const raw = String(itemInputQuantities.value[index] || "").trim();
-  const item = props.cartItems[index];
-  if (!item) return;
-  let targetQty = item.quantity;
-  if (raw.includes("*")) {
-    const parts = raw.split("*");
-    const multiplier = parseInt(parts[0]);
-    if (!isNaN(multiplier) && multiplier > 0) targetQty = multiplier;
-  } else {
-    const allowDecimal =
-      (item.unit_code || "base") === "base" &&
-      Boolean(item.base_unit_allows_decimal);
-    const parsed = allowDecimal ? parseFloat(raw) : parseInt(raw);
-    if (!isNaN(parsed) && parsed > 0) targetQty = parsed;
-  }
-  const allowDecimal =
-    (item.unit_code || "base") === "base" &&
-    Boolean(item.base_unit_allows_decimal);
-  item.quantity = normalizeQty(targetQty, {
-    allowDecimal,
-    min: allowDecimal ? 0.001 : 1,
-  });
-  itemInputQuantities.value[index] = String(item.quantity);
-};
 
 // 收款面板默认用玻利瓦尔展示（委内瑞拉现场主币种）。
 const primaryCurrency = ref("BS");
@@ -876,296 +844,103 @@ const systemConfig = ref({
   address: "",
 });
 
-const igtfAmountUsd = ref(0);
-const igtfRate = computed(() => {
-  const rate = Number(systemConfig.value?.igtf_rate);
-  // 审计批次5 W10：设置拉取失败时不得猜 0.03 ——
-  // 与服务端配置不一致会让税控正单被 400 拒收且毫无提示。
-  return Number.isFinite(rate) && rate >= 0 && rate <= 0.2 ? rate : null;
-});
-const maxIgtfUsd = computed(() => {
-  // 全部货款都以现金 USD 支付时的 IGTF 上限，供收款面板空格补全使用。
-  if (!props.fiscalCheckout || igtfRate.value == null) return 0;
-  return toMoney(goodsTotalUsd.value * Number(igtfRate.value));
-});
+// 入口由 App 的 activeTab 决定；PosView 只负责按模式渲染，不再在内部切换
+const isMayor = computed(() => props.mode === "mayor");
+const isFiscalCheckout = computed(() => Boolean(props.fiscalCheckout));
+const isFiscalMode = computed(() => Boolean(systemConfig.value.fiscal_mode_enabled));
 
-const autoIgtfUsd = computed(() => {
-  // IGTF 只在税控财政发票（Facturación）计征；内部销售/送货单为 0。
-  if (!props.fiscalCheckout) return 0;
-  if (igtfRate.value == null) return 0;
-  // 必须与服务端同一个“扣找零后净现金 USD”的不动点：混合渠道+找零时
-  // 用现金毛额算 IGTF 会让提交的 igtf_amount 与服务端期望不等（400）。
-  return settledIgtfUsd(
-    goodsTotalUsd.value,
-    paymentSplit.value,
-    props.bcvRate,
-    igtfRate.value,
-  );
-});
-watch(
-  [goodsTotalUsd, () => paymentSplit.value?.cashUsd, igtfRate, () => props.fiscalCheckout],
-  () => {
-    igtfAmountUsd.value = autoIgtfUsd.value;
-  },
-  { immediate: true },
-);
-const totalUsd = computed(() => {
-  const totalCents =
-    Math.round(goodsTotalUsd.value * 100) +
-    Math.round(igtfAmountUsd.value * 100);
-  return totalCents / 100;
-});
-const totalPaidUsd = computed(() =>
-  calcPaidTotal(paymentSplit.value, props.bcvRate),
-);
-const rateReady = computed(
-  () => Number(props.bcvRate) > 0 && props.bcvRateMeta?.stale !== true,
-);
-const balanceRemaining = computed(() =>
-  calcBalance(totalUsd.value, totalPaidUsd.value),
-);
-const amountOwedUsd = computed(
-  () =>
-    Math.max(
-      0,
-      Math.round(totalUsd.value * 100) - Math.round(totalPaidUsd.value * 100),
-    ) / 100,
-);
-const hasInvalidPaymentAmounts = computed(() =>
-  Object.values(paymentSplit.value).some((amount) => {
-    const value = Number(amount);
-    return !Number.isFinite(value) || value < 0;
-  }),
-);
-const isFullyPaid = computed(
-  () => totalUsd.value > 0 && amountOwedUsd.value === 0,
-);
-
-const handlePaymentPanelKeydown = (e) => {
-  if (e.key !== "Enter") return;
-  const channel = e.target?.dataset?.channel;
-  if (channel) {
-    handlePaymentKeydown(e, channel);
-    return;
-  }
-  // 回单号输入框直接 Enter = 快速结账
-  if (
-    e.target?.tagName === "INPUT" &&
-    isFullyPaid.value &&
-    !isSubmitting.value
-  ) {
-    e.preventDefault();
-    handleCheckout();
-  }
-};
-
-const handlePaymentKeydown = (e, channelKey) => {
-  const orderSequence = [
-    "cardPos",
-    "biopago",
-    "pagoMovil",
-    "cashBs",
-    "cashUsd",
-    "reference",
-  ];
-  const currentIndex = orderSequence.indexOf(channelKey);
-
-  if (e.ctrlKey && e.key === "Enter") {
-    e.preventDefault();
-    e.stopPropagation();
-    if (props.cartItems.length > 0 && !isSubmitting.value) {
-      handleCheckout();
-    }
-    return;
-  }
-
-  if (e.key === "ArrowUp") {
-    e.preventDefault();
-    if (currentIndex > 0) {
-      const prevKey = orderSequence[currentIndex - 1];
-      focusPaymentChannel(prevKey);
-    }
-    return;
-  }
-
-  if (e.key === "ArrowDown") {
-    e.preventDefault();
-    if (currentIndex !== -1 && currentIndex < orderSequence.length - 1) {
-      const nextKey = orderSequence[currentIndex + 1];
-      focusPaymentChannel(nextKey);
-    }
-    return;
-  }
-
-  if (channelKey === "reference") return;
-
-  if (e.key === " " || e.key === "=") {
-    e.preventDefault();
-    const rate = Number(props.bcvRate) || 0;
-    if (rate <= 0) return;
-    // 空格补其他渠道时先丢掉“默认刷卡占位”，否则会同时记两笔。
-    if (channelKey !== "cardPos" && cardPosIsDefaultPlaceholder.value) {
-      paymentSplit.value.cardPos = 0;
-    }
-    let otherPaidInUsd = 0;
-    for (const k in paymentSplit.value) {
-      if (k !== channelKey) {
-        const val = Number(paymentSplit.value[k]) || 0;
-        if (k === "cashUsd" || k === "zelle" || k === "usdt") {
-          otherPaidInUsd += val;
-        } else {
-          otherPaidInUsd += val / rate;
-        }
-      }
-    }
-
-    if (channelKey === "cashUsd") {
-      // 空格补全必须把现金 USD 的 IGTF 一起补进来；否则第一下只补货款，
-      // total 因 IGTF 上涨后仍差 3%，收银员会以为补全失效。
-      const cashAmount =
-        props.fiscalCheckout && igtfRate.value != null
-          ? cashUsdToSettle(goodsTotalUsd.value, otherPaidInUsd, igtfRate.value)
-          : Math.max(0, goodsTotalUsd.value - otherPaidInUsd);
-      paymentSplit.value.cashUsd = toMoney(cashAmount);
-    } else {
-      // 非现金渠道不产生 IGTF，补的是含已计 IGTF 的剩余总额。
-      const neededUsd = Math.max(0, totalUsd.value - otherPaidInUsd);
-      paymentSplit.value[channelKey] = toMoney(neededUsd * rate);
-    }
-    return;
-  }
-
-  if (e.key === "Enter") {
-    e.preventDefault();
-    if (isFullyPaid.value && !isSubmitting.value) {
-      handleCheckout();
-      return;
-    }
-    if (currentIndex !== -1 && currentIndex < orderSequence.length - 1) {
-      const nextKey = orderSequence[currentIndex + 1];
-      focusPaymentChannel(nextKey);
-    }
-  }
-};
-
-const focusPaymentChannel = (channel) => {
-  // F1~F4 在支付面板未打开时先打开面板，再聚焦对应渠道
-  if (!checkoutModalVisible.value) {
-    checkoutModalVisible.value = true;
-    nextTick(() => focusPaymentChannel(channel));
-    return;
-  }
-  if (!paymentPanelRef.value) return;
-  const refMap = {
-    cardPos: 'cardPosInputRef',
-    biopago: 'biopagoInputRef',
-    pagoMovil: 'pagoMovilInputRef',
-    cashBs: 'cashBsInputRef',
-    cashUsd: 'cashUsdInputRef',
-    reference: 'referenceInputRef',
-  };
-  const target = paymentPanelRef.value[refMap[channel]];
-  if (target) {
-    if (typeof target.focus === 'function') {
-      target.focus();
-    } else if (target.$el && typeof target.$el.focus === 'function') {
-      target.$el.focus();
-    }
-  }
-};
-
-const blankPaymentSplit = () => ({
-  cardPos: 0,
-  biopago: 0,
-  pagoMovil: 0,
-  cashBs: 0,
-  cashUsd: 0,
-});
-
-const allPaymentSplitsZero = computed(() =>
-  ["cardPos", "biopago", "pagoMovil", "cashBs", "cashUsd"].every(
-    (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
-  ),
-);
-
-const onlyCardSplitHasValue = computed(
-  () =>
-    Math.round((Number(paymentSplit.value.cardPos) || 0) * 100) !== 0 &&
-    ["biopago", "pagoMovil", "cashBs", "cashUsd"].every(
-      (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
-    ),
-);
-
-// 打开收款面板时刷卡框会预填“含 IGTF 的应收总额”，这只是占位。
-// 空格补其他渠道时必须忽略它，否则会把占位当成已收款，补出 0。
-const cardPosIsDefaultPlaceholder = computed(() => {
-  const rate = Number(props.bcvRate) || 0;
-  const total = Number(totalUsd.value) || 0;
-  return (
-    rate > 0 &&
-    total > 0 &&
-    onlyCardSplitHasValue.value &&
-    Math.abs((Number(paymentSplit.value.cardPos) || 0) - total * rate) <= 0.02
-  );
-});
-
-/** 默认刷卡金额 = 含 IGTF 的应收总额（不是商品小计） */
-const applyDefaultCardSplit = () => {
-  const rate = Number(props.bcvRate) || 0;
-  const total = Number(totalUsd.value) || 0;
-  if (rate > 0 && total > 0) {
-    paymentSplit.value = {
-      ...blankPaymentSplit(),
-      cardPos: toMoney(total * rate),
-    };
-  } else {
-    paymentSplit.value = blankPaymentSplit();
-  }
-};
-
-watch(
+const {
+  igtfAmountUsd,
+  igtfRate,
+  maxIgtfUsd,
+  autoIgtfUsd,
   totalUsd,
-  (newVal, oldVal) => {
-    const rate = Number(props.bcvRate) || 0;
-    const oldTotal = Number(oldVal) || 0;
-    const newTotal = Number(newVal) || 0;
-    if (checkoutModalVisible.value) {
-      // 面板已打开：只有“刷卡金额仍等于旧应收”的初始状态才跟随 IGTF/折扣更新；
-      // 收银员一旦手工改过刷卡金额或拆了渠道，就不覆盖。
-      const cardPos = Number(paymentSplit.value.cardPos) || 0;
-      const untouchedDefault =
-        onlyCardSplitHasValue.value &&
-        Math.abs(cardPos - oldTotal * rate) <= 0.02;
-      if (untouchedDefault && rate > 0 && newTotal > 0) {
-        paymentSplit.value.cardPos = toMoney(newTotal * rate);
-      }
-      return;
-    }
-    applyDefaultCardSplit();
-  },
-  { immediate: true },
-);
+  totalPaidUsd,
+  rateReady,
+  balanceRemaining,
+  amountOwedUsd,
+  hasInvalidPaymentAmounts,
+  isFullyPaid,
+  handlePaymentPanelKeydown,
+  handlePaymentKeydown,
+  focusPaymentChannel,
+  blankPaymentSplit,
+  allPaymentSplitsZero,
+  onlyCardSplitHasValue,
+  cardPosIsDefaultPlaceholder,
+  applyDefaultCardSplit,
+} = usePosPayment({
+  bcvRate: computed(() => props.bcvRate),
+  cartItems: computed(() => props.cartItems),
+  fiscalCheckout: computed(() => Boolean(props.fiscalCheckout)),
+  systemConfig,
+  goodsTotalUsd,
+  paymentSplit,
+  primaryCurrency,
+  checkoutModalVisible,
+  paymentPanelRef,
+  cardPosInputRef,
+  biopagoInputRef,
+  pagoMovilInputRef,
+  cashBsInputRef,
+  cashUsdInputRef,
+  referenceInputRef,
+  closeCheckoutPanel: () => closeCheckoutPanel(),
+  isSubmitting: computed(() => isSubmitting.value),
+  handleCheckout: () => handleCheckout(),
+});
 
-// 汇率在后台自动更新时，未动过的“默认刷卡”也跟着换，避免用旧价开单。
-watch(
-  () => props.bcvRate,
-  (newRate, oldRate) => {
-    if (checkoutModalVisible.value) return;
-    const rate = Number(newRate) || 0;
-    const previousRate = Number(oldRate) || 0;
-    const total = Number(totalUsd.value) || 0;
-    const cardPos = Number(paymentSplit.value.cardPos) || 0;
-    if (
-      onlyCardSplitHasValue.value &&
-      total > 0 &&
-      rate > 0 &&
-      previousRate > 0 &&
-      Math.abs(cardPos - total * previousRate) <= 0.02
-    ) {
-      paymentSplit.value.cardPos = toMoney(total * rate);
+const fetchSystemSettings = async () => {
+  try {
+    const res = await apiFetch("/api/settings");
+    if (res.ok) {
+      const data = await res.json();
+
+      systemConfig.value = { ...systemConfig.value, ...data };
+    } else {
+      console.error("【POS】拉取配置失败，状态码:", res.status); // 新增这行
     }
-  },
-);
+  } catch (e) {
+    console.error("【POS】拉取配置异常:", e);
+  }
+};
+
+const {
+  heldOrders,
+  recallModalVisible,
+  recallConfirmVisible,
+  pendingRecallOrder,
+  pendingHeldOrderId,
+  isHoldingOrder,
+  fetchHeldOrders,
+  holdCurrentOrder,
+  openRecallModal,
+  recallOrder,
+  executeRecallOrder,
+  confirmRecallOrder,
+  cancelRecallOrder,
+  deleteHeldOrder,
+} = usePosHoldRecall({
+  cartItems: computed(() => props.cartItems),
+  productsList: computed(() => props.partsList),
+  clientsList: computed(() => props.clientsList),
+  saleMode: computed(() => props.mode),
+  isFiscalCheckout: computed(() => Boolean(props.fiscalCheckout)),
+  canHoldOrders,
+  selectedClientDetails: computed(() => selectedClientDetails.value),
+  quoteClientName: computed({
+    get: () => quoteClientName.value,
+    set: (v) => { quoteClientName.value = v; },
+  }),
+  quoteClientId: computed({
+    get: () => quoteClientId.value,
+    set: (v) => { quoteClientId.value = v; },
+  }),
+  totalUsd: computed(() => totalUsd.value),
+  repriceCartForClient: () => repriceCartForClient(),
+  showToast: (msg, type) => showToast(msg, type),
+  tExt,
+});
 
 watch(
   () => props.cartItems.length,
@@ -1179,40 +954,6 @@ watch(
   },
 );
 
-const fetchSystemSettings = async () => {
-  try {
-    const res = await apiFetch("/api/settings");
-    if (res.ok) {
-      const data = await res.json();
-      
-      systemConfig.value = { ...systemConfig.value, ...data };
-    } else {
-      console.error("【POS】拉取配置失败，状态码:", res.status); // 新增这行
-    }
-  } catch (e) {
-    console.error("【POS】拉取配置异常:", e);
-  }
-};
-
-const heldOrders = ref([]);
-const recallModalVisible = ref(false);
-const fetchHeldOrders = async () => {
-  if (!canHoldOrders.value) {
-    heldOrders.value = [];
-    return;
-  }
-  try {
-    // Detal / Mayor 各自独立挂单池，避免把另一模式的挂单取回后按错价格结算。
-    const mode = props.mode === "mayor" ? "mayor" : "detal";
-    const res = await apiFetch(`/api/held-orders?sale_mode=${mode}`);
-    if (res.ok) heldOrders.value = await res.json();
-  } catch (e) {
-    console.error(e);
-  }
-};
-
-const completedOrders = ref([]);
-const historyModalVisible = ref(false);
 const quotationHistoryModalVisible = ref(false);
 const shiftReportModalVisible = ref(false);
 const wholesaleViewRef = ref(null);
@@ -1220,11 +961,6 @@ const shiftPendingFloat = ref(false);
 
 const pendingRequestId = ref(null);
 const pendingRequestIdSignature = ref(null);
-const pendingHeldOrderId = ref(null);
-const refundRequestId = ref(null);
-// 审计批次5 W9：退款幂等键与「订单」绑定，重开弹窗不再换新键；
-// 同一订单的退款重试复用同一 request_id，后端不会双退。
-const refundRequestKey = ref(null);
 const makeRequestId = () => {
   try {
     return crypto.randomUUID();
@@ -1264,369 +1000,56 @@ const {
 } = usePosPrint(showToast, systemConfig);
 
 
-const clientModalVisible = ref(false);
-
-const searchClientsForPicker = async (query) => {
-  try {
-    const res = await apiFetch(
-      `/api/clients/lookup?q=${encodeURIComponent(query)}&limit=50`,
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.items || [];
-  } catch (e) {
-    console.error("搜索客户失败", e);
-    return [];
-  }
-};
-
-const openClientSearchModal = async () => {
-  // 立即用 props 兜底打开弹窗，避免网络阻塞 UI
-  localClientsList.value = props.clientsList || [];
-  clientModalVisible.value = true;
-
-  // 后台异步补充最新客户列表
-  try {
-    const res = await apiFetch("/api/clients");
-    if (res.ok) localClientsList.value = await res.json();
-  } catch (e) {
-    console.error("拉取客户列表失败", e);
-  }
-};
-
-const repriceCartForClient = () => {
-  (props.cartItems || []).forEach((item) => {
-    // 先锁定 Normal：即使商品已归档、partsList 里找不到，也不能把旧 Mayor 档位带进 Detal。
-    item.price_tier = "Normal";
-    item.tier_manual = false;
-    const part = props.partsList?.find(
-      (candidate) =>
-        candidate.oem === item.oem &&
-        (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
-    );
-    if (!part) {
-      item.base_price = Number(item.base_price) || 0;
-      return;
-    }
-    // Detal / Facturación 始终用 Normal；客户档位只在 Mayor 生效。
-    const basePrice = pickPrice(part, "Normal");
-    const packagingQty = packagingQtyFor(part);
-    item.base_price = basePrice;
-    item.packaging_qty = packagingQty;
-    item.packaging_price = toMoney(basePrice * packagingQty);
-    item.price =
-      (item.unit_code || "base") === "base" ? basePrice : item.packaging_price;
-  });
-};
-
-const upsertLocalClient = (client) => {
-  if (!client?.id) return;
-  const existingIndex = localClientsList.value.findIndex(
-    (c) => String(c.id) === String(client.id),
-  );
-  if (existingIndex >= 0) {
-    localClientsList.value.splice(existingIndex, 1, {
-      ...localClientsList.value[existingIndex],
-      ...client,
-    });
-  } else {
-    localClientsList.value = [...localClientsList.value, client];
-  }
-};
-
-const selectClient = (client) => {
-  walkInChosen.value = !client;
-  if (!client) {
-    quoteClientName.value = "Consumidor final";
-    quoteClientId.value = null;
-    quoteClientRif.value = "";
-  } else {
-    quoteClientName.value = client?.name || "";
-    quoteClientId.value = client?.id ?? null;
-    quoteClientRif.value = client?.rif_or_cedula || client?.rif || "";
-  }
-  repriceCartForClient(client?.client_type || "Normal");
-  clientModalVisible.value = false;
-};
-
-// clients:view 不再返回 RIF；POS 只按当前选中的客户拉取开票最小资料。
-let invoiceProfileRequest = 0;
-const loadInvoiceProfile = async (clientId) => {
-  if (!clientId) return;
-  const requestId = ++invoiceProfileRequest;
-  try {
-    const res = await apiFetch(`/api/clients/${clientId}/invoice-profile`);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (requestId === invoiceProfileRequest && String(quoteClientId.value) === String(clientId)) {
-      quoteClientRif.value = data.rif_or_cedula || "";
-    }
-  } catch (e) {
-    console.error("拉取客户开票资料失败", e);
-  }
-};
-
-watch(
-  () => quoteClientId.value,
-  (clientId) => {
-    if (clientId) loadInvoiceProfile(clientId);
-  },
-  { immediate: true },
-);
-
-// 移除了原本会覆盖用户当前选择的 watch（props 仅作初始化兜底）
-// POS 页面以收银员当前选择为准
-
-
-const setDiscountPercent = (value) => {
-  const next = Math.min(100, Math.max(0, Math.round((Number(value) || 0) * 100) / 100));
-  discountOverride.value = next === clientDiscountPercent.value ? null : next;
-};
-const resetClientDiscount = () => {
-  discountOverride.value = null;
-};
-watch(
+const {
+  clientModalVisible,
+  searchClientsForPicker,
+  openClientSearchModal,
+  repriceCartForClient,
+  upsertLocalClient,
+  selectClient,
+  loadInvoiceProfile,
+  setDiscountPercent,
+  resetClientDiscount,
+  clearClient,
+  newClientModalVisible,
+  isSavingClient,
+  editClientModalVisible,
+  editingClient,
+  isSavingEditedClient,
+  openEditClient,
+  saveEditedClient,
+  closeNewClientModal,
+  newClientForm,
+  prepareCreateClient,
+  saveNewClient,
+} = usePosClients({
+  clientsList: computed(() => props.clientsList),
+  productsList: computed(() => props.partsList),
+  cartItems: computed(() => props.cartItems),
+  propQuoteClientId: computed(() => props.quoteClientId),
+  propQuoteClientName: computed(() => props.quoteClientName),
+  localClientsList,
+  quoteClientName,
+  quoteClientId,
+  quoteClientRif,
+  walkInChosen,
   selectedClientDetails,
-  () => {
-    discountOverride.value = null;
-  },
-  { flush: "post" },
-);
-
-// 报价页会通过共享购物车状态回填客户；父层传入后同步到本页，
-// 让客户类型价和折扣立即生效。
-watch(
-  () => props.quoteClientId,
-  (id) => {
-    if (String(id ?? "") !== String(quoteClientId.value ?? "")) {
-      quoteClientId.value = id ?? null;
-      discountOverride.value = null;
-    }
-  },
-  { immediate: true },
-);
-watch(
-  () => props.quoteClientName,
-  (name) => {
-    if (name && name !== quoteClientName.value) quoteClientName.value = name;
-  },
-  { immediate: true },
-);
-
-const clearClient = () => {
-  quoteClientName.value = "";
-  quoteClientId.value = null;
-  quoteClientRif.value = "";
-  walkInChosen.value = false;
-};
-
-const newClientModalVisible = ref(false);
-const isSavingClient = ref(false);
-const editClientModalVisible = ref(false);
-const editingClient = ref({});
-const isSavingEditedClient = ref(false);
-
-const openEditClient = async (client) => {
-  if (!client?.id) return;
-  try {
-    // 选客列表是脱敏/精简数据，直接回写会清空地址、备注和信用额度。
-    // 编辑前取一次完整档案，保证弹窗里看到的就是库里的值。
-    const res = await apiFetch(`/api/clients/${client.id}/edit-profile`);
-    if (!res.ok) {
-      showToast(formatApiError(await res.json(), res.status), "error");
-      return;
-    }
-    editingClient.value = await res.json();
-    clientModalVisible.value = false;
-    editClientModalVisible.value = true;
-  } catch (e) {
-    showToast(tExt.value.error || localize("No se pudo abrir el cliente"), "error");
-  }
-};
-
-const saveEditedClient = async (form) => {
-  const clientId = editingClient.value?.id;
-  if (!clientId) return;
-  const payload = {
-    ...editingClient.value,
-    ...form,
-    name: String(form.name || "").trim(),
-    client_code: String(form.client_code || "").trim(),
-    store_name: String(form.store_name || "").trim(),
-    address: String(form.address || "").trim(),
-    phone: String(form.phone || "").trim(),
-    rif_or_cedula: String(form.rif_or_cedula || "").trim().toUpperCase(),
-    notes: String(form.notes || "").trim(),
-    credit_limit: Math.max(0, Number(form.credit_limit) || 0),
-    discount_percent: Math.min(100, Math.max(0, Number(form.discount_percent) || 0)),
-    payment_terms: Math.max(0, Math.trunc(Number(form.payment_terms) || 0)),
-  };
-  if (!payload.name) {
-    showToast(tExt.value.errorRequired, "error");
-    return;
-  }
-  isSavingEditedClient.value = true;
-  try {
-    const res = await apiFetch(`/api/clients/${clientId}`, {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      let message = "Error";
-      try {
-        message = formatApiError(await res.json(), res.status);
-      } catch (e) {}
-      showToast(message, "error");
-      return;
-    }
-    const data = await res.json();
-    upsertLocalClient(data);
-    if (String(quoteClientId.value) === String(clientId)) {
-      quoteClientName.value = data.name || quoteClientName.value;
-      quoteClientRif.value = data.rif_or_cedula || data.rif || "";
-      repriceCartForClient(data.client_type || "Normal");
-    }
-    editClientModalVisible.value = false;
-    clientModalVisible.value = true;
-    showToast(tExt.value.toastClientUpdated || "Cliente actualizado", "success");
-    emit("refresh-clients");
-  } catch (e) {
-    showToast("" + tExt.value.error, "error");
-  } finally {
-    isSavingEditedClient.value = false;
-  }
-};
-
-const closeNewClientModal = () => {
-  // 保存中禁止关闭，避免请求回来时弹窗状态错乱
-  if (isSavingClient.value) return;
-  newClientModalVisible.value = false;
-};
-const newClientForm = ref({
-  name: "",
-  client_code: "",
-  store_name: "",
-  phone: "",
-  rif_type: "V",
-  rif_number: "",
-  address: "",
-  credit_limit: 500,
-  discount_percent: 0,
-  payment_terms: 30,
-  client_type: "Normal",
-  notes: "",
-  tax_agent_type: "NONE",
-  spe_valid_until: "",
-});
-
-const prepareCreateClient = (nameToCreate, clientType = "Normal") => {
-  // WholesaleOrderView 传来的 "Mayorista" 对应价目表里的 "Mayor 1"。
-  const normalizedType = clientType === "Mayorista" ? "Mayor 1" : clientType;
-  newClientForm.value = {
-    name: nameToCreate || "",
-    client_code: "",
-    store_name: "",
-    phone: "",
-    rif_type: "V",
-    rif_number: "",
-    address: "",
-    credit_limit: 500,
-    discount_percent: 0,
-    payment_terms: 30,
-    client_type: normalizedType,
-    notes: "",
-    tax_agent_type: "NONE",
-    spe_valid_until: "",
-  };
-  clientModalVisible.value = false;
-  newClientModalVisible.value = true;
-};
-
-const saveNewClient = async (clientData = null) => {
-  const form = clientData && typeof clientData === "object" ? clientData : newClientForm.value;
-  const name = String(form.name || "").trim();
-  if (!name) {
-    showToast(tExt.value.errorRequired, "error");
-    return;
-  }
-
-  const rif = String(
-    form.rif_or_cedula ||
-      (form.rif_number ? `${form.rif_type || "V"}-${form.rif_number}` : ""),
-  ).trim();
-  const rawPhone = String(form.phone || "").trim();
-  const phoneDigits = rawPhone.replace(/\D/g, "");
-  const phone = rawPhone.startsWith("+")
-    ? rawPhone
-    : phoneDigits.length === 10
-      ? `+58${phoneDigits}`
-      : rawPhone;
-
-  const payload = {
-    name,
-    client_code: String(form.client_code || "").trim(),
-    store_name: String(form.store_name || "").trim(),
-    rif_or_cedula: rif,
-    phone,
-    address: String(form.address || "").trim(),
-    credit_limit: Math.max(0, Number(form.credit_limit) || 0),
-    discount_percent: Math.min(100, Math.max(0, Number(form.discount_percent) || 0)),
-    payment_terms: Math.max(0, Math.trunc(Number(form.payment_terms) || 0)),
-    client_type: form.client_type || "Normal",
-    notes: String(form.notes || "").trim(),
-    tax_agent_type: form.tax_agent_type || "NONE",
-    spe_valid_until:
-      form.tax_agent_type === "SPE" ? form.spe_valid_until || null : null,
-    is_special_taxpayer:
-      form.is_special_taxpayer ?? form.tax_agent_type !== "NONE",
-  };
-
-  isSavingClient.value = true;
-  try {
-    const res = await apiFetch("/api/clients", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const created = await res.json();
-      newClientModalVisible.value = false;
-      upsertLocalClient(created);
-      quoteClientName.value = created.name;
-      quoteClientId.value = created.id ?? null;
-      quoteClientRif.value = created.rif_or_cedula || created.rif || "";
-      repriceCartForClient(created.client_type || "Normal");
-      if (isMayor.value) wholesaleViewRef.value?.addNewClient?.(created);
-      clientModalVisible.value = false;
-      showToast("" + tExt.value.toastClientCreated, "success");
-      emit("refresh-clients");
-    } else {
-      let errorMsg = "Unknown Error";
-      try {
-        const err = await res.json();
-        errorMsg = formatApiError(err, res.status);
-      } catch (e) {}
-      showToast(`${errorMsg}`, "error");
-    }
-  } catch (e) {
-    showToast("" + t.common.error, "error");
-  } finally {
-    isSavingClient.value = false;
-  }
-};
-
-const filteredParts = computed(() => {
-  return filterBySmartSearch(
-    props.partsList,
-    deskSearchQuery.value,
-    PRODUCT_SEARCH_FIELDS,
-    10,
-  );
+  discountOverride,
+  clientDiscountPercent,
+  isMayor,
+  packagingQtyFor: (product) => packagingQtyFor(product),
+  wholesaleViewRef,
+  emit,
+  showToast: (msg, type) => showToast(msg, type),
+  t: computed(() => t),
+  tExt,
+  localize,
 });
 
 const normalizeScanCode = (value) =>
   String(value || "").trim().toUpperCase();
 
-// Local exact-match index. A scan never waits for the network: OEM codes are
+// Local exact-match index. A scan never waits for the network: SKU/product codes are
 // resolved against the catalog already loaded by the POS.
 const scanIndex = computed(() => {
   const index = new Map();
@@ -1782,7 +1205,6 @@ const selectAndAddToCart = (part, options = {}) => {
         Boolean(part.has_any_units),
     });
   }
-  deskSearchQuery.value = "";
   selectedIndex.value = 0;
   selectedCartIndex.value = existingIndex >= 0 ? existingIndex : props.cartItems.length - 1;
   const addedItem = props.cartItems[selectedCartIndex.value];
@@ -1867,65 +1289,6 @@ const updateCartUnit = (index, unitCode) => {
     item.unit_code === "base" ? item.base_price : item.packaging_price;
 };
 
-const handleSearchKeydown = (e) => {
-  const results = filteredParts.value;
-  const hasSearchQuery = deskSearchQuery.value.trim().length > 0;
-
-  
-
-  if (hasSearchQuery && results.length > 0) {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      e.stopPropagation();
-      selectedIndex.value = (selectedIndex.value + 1) % results.length;
-      return;
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      e.stopPropagation();
-      selectedIndex.value =
-        (selectedIndex.value - 1 + results.length) % results.length;
-      return;
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      e.stopPropagation();
-      selectAndAddToCart(results[selectedIndex.value] || results[0]);
-      return;
-    }
-  }
-
-  if (
-    e.key === "Tab" &&
-    !e.shiftKey &&
-    !hasSearchQuery &&
-    props.cartItems.length > 0
-  ) {
-    e.preventDefault();
-    e.stopPropagation();
-    selectedCartIndex.value = props.cartItems.length - 1;
-    nextTick(() => cartTableRef.value?.focusLastQty());
-    return;
-  }
-
-  if (
-    e.key === "ArrowDown" &&
-    (!hasSearchQuery || results.length === 0) &&
-    props.cartItems.length > 0
-  ) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (searchInputRef.value) searchInputRef.value.blur();
-    selectedCartIndex.value = 0;
-    nextTick(() => cartTableRef.value?.focusFirstQty());
-    return;
-  }
-
-  if (e.key === "Enter" && results.length > 0) {
-    e.preventDefault();
-    e.stopPropagation();
-    selectAndAddToCart(results[0]);
-  }
-};
-
 const focusSearch = () => {
   nextTick(() => scanBarRef.value?.focus?.());
 };
@@ -1933,125 +1296,8 @@ const deleteLastItem = () => {
   if (props.cartItems.length > 0) props.cartItems.pop();
 };
 
-const isHoldingOrder = ref(false);
 
-const holdCurrentOrder = async () => {
-  if (props.cartItems.length === 0) {
-    showToast(tExt.value.toastHoldEmpty, "error");
-    return;
-  }
-  // 长按/连按 F8 时，第一次请求还没回来购物车仍是有货状态，
-  // 这里挡住并发的第二次提交，避免生成两张一模一样的挂单。
-  if (isHoldingOrder.value) return;
-  isHoldingOrder.value = true;
-  try {
-    const res = await apiFetch("/api/held-orders", {
-      method: "POST",
-      body: JSON.stringify({
-        client_name: selectedClientDetails.value?.name || "Cliente general",
-        payment_method: "Pago_Mixto",
-        sale_mode: props.mode,
-        sales_channel: isFiscalCheckout.value ? "fiscal" : props.mode,
-        items: props.cartItems,
-        total_amount: totalUsd.value,
-      }),
-    });
-    if (res.ok) {
-      props.cartItems.splice(0, props.cartItems.length);
-      quoteClientName.value = "";
-      quoteClientId.value = null;
-      showToast(tExt.value.toastHoldSuccess, "success");
-      fetchHeldOrders();
-    } else {
-      showToast(tExt.value.toastHoldError, "error");
-    }
-  } catch (e) {
-    showToast(tExt.value.toastHoldError, "error");
-  } finally {
-    isHoldingOrder.value = false;
-  }
-};
 
-const openRecallModal = async () => {
-  await fetchHeldOrders();
-  // 空池也打开窗口：组件内部有 PackageX 空态，比只弹 toast 更容易理解，
-  // 也避免提示关掉后按 Esc 被当成“退出收银台”。
-  recallModalVisible.value = true;
-};
-
-const recallConfirmVisible = ref(false);
-const pendingRecallOrder = ref(null);
-
-const recallOrder = (order) => {
-  if (props.cartItems.length > 0) {
-    pendingRecallOrder.value = order;
-    recallConfirmVisible.value = true;
-    return;
-  }
-  executeRecallOrder(order);
-};
-
-const executeRecallOrder = (order) => {
-  if (!order) return;
-  try {
-    // 审计批次5 W3：挂单行补回单位/换算/税率快照，箱装线不再按主单位少扣库存。
-    const parsedItems = JSON.parse(order.items_json).map((row) => {
-      const part = (props.partsList || []).find(
-        (p) => p.oem === row.oem && (p.brand || "GENERAL") === (row.brand || "GENERAL"),
-      );
-      return {
-        ...row,
-        tax_rate: row.tax_rate ?? part?.tax_rate ?? 0.16,
-        unit_code: row.unit_code || null,
-        base_quantity: row.base_quantity || null,
-        base_unit_allows_decimal:
-          row.base_unit_allows_decimal ??
-          part?.base_unit_allows_decimal ??
-          false,
-        units: Array.isArray(part?.units) ? part.units : row.units || [],
-      };
-    });
-    props.cartItems.splice(0, props.cartItems.length, ...parsedItems);
-    // 旧挂单可能保存了 Mayor 档位的 price_tier；Detal / Facturación 取回后必须按 Normal 重算，
-    // 否则前端显示旧价、后端按零售价，结算时会莫名触发价格审批。
-    repriceCartForClient();
-    const matchedClient = props.clientsList?.find(
-      (c) => c.name === order.client_name,
-    );
-    quoteClientName.value = order.client_name || "Cliente general";
-    quoteClientId.value = matchedClient?.id ?? null;
-    // 挂单改为结账时由后端原子核销（同时把录单人写入 salesperson），避免普通收银员删除失败或中途取消丢单
-    pendingHeldOrderId.value = order.id;
-    recallModalVisible.value = false;
-    recallConfirmVisible.value = false;
-    pendingRecallOrder.value = null;
-    showToast("" + tExt.value.toastRecallSuccess, "success");
-  } catch (e) {
-    showToast("" + tExt.value.toastRecallError, "error");
-  }
-};
-
-const confirmRecallOrder = () => {
-  const order = pendingRecallOrder.value;
-  recallConfirmVisible.value = false;
-  pendingRecallOrder.value = null;
-  executeRecallOrder(order);
-};
-
-const cancelRecallOrder = () => {
-  recallConfirmVisible.value = false;
-  pendingRecallOrder.value = null;
-};
-
-const deleteHeldOrder = async (id) => {
-  await apiFetch(`/api/held-orders/${id}`, { method: "DELETE" });
-  fetchHeldOrders();
-};
-
-// 历史小票分页：以前硬顶 200 条，第 201 单之后就永远翻不到。
-const ORDERS_PAGE_SIZE = 50;
-const ordersTotal = ref(0);
-const ordersLoadingMore = ref(false);
 
 // ─────────────── 客显（第二块屏）───────────────
 // 广播通道跟副屏窗口共享同一浏览器进程；副屏只是同一个 URL 加 ?display=1。
@@ -2180,198 +1426,55 @@ function celebrateOnDisplay({ changeUsd = 0, changeBs = 0 } = {}) {
   }, 3200);
 }
 
-const fetchCompletedOrders = async ({ append = false } = {}) => {
-  if (!props.canViewSalesHistory) return;
-  if (append) {
-    if (ordersLoadingMore.value) return;
-    if (completedOrders.value.length >= ordersTotal.value) return;
-    ordersLoadingMore.value = true;
-  }
-  try {
-    const channel = isFiscalCheckout.value ? "fiscal" : props.mode;
-    const offset = append ? completedOrders.value.length : 0;
-    const params = new URLSearchParams({
-      sales_channel: channel,
-      limit: String(ORDERS_PAGE_SIZE),
-      offset: String(offset),
-    });
-    if (channel !== "fiscal") params.set("include_fiscal", "true");
-    const res = await apiFetch(`/api/pos/orders?${params.toString()}`);
-    if (!res.ok) return;
-    const totalHeader = Number(res.headers.get("X-Total-Count") || 0);
-    ordersTotal.value = Number.isFinite(totalHeader) ? totalHeader : 0;
-    const ordersData = await res.json();
-    completedOrders.value = append
-      ? [...completedOrders.value, ...ordersData]
-      : ordersData;
 
-  } catch (e) {
-    console.error(e);
-  } finally {
-    ordersLoadingMore.value = false;
-  }
-};
-
-// 税控收银下 Facturas / F6 统一进税票历史；待处理单据走共享挂单池。
-const handleHistoryClick = async () => {
-  if (isFiscalCheckout.value) {
-    emit("open-fiscal-queue");
-    return;
-  }
-  await openHistoryModal();
-};
-
-const openHistoryModal = async () => {
-  if (!props.canViewSalesHistory) {
-    showToast(localize("Historial de ventas requiere permiso"), "error");
-    return;
-  }
-  await fetchCompletedOrders();
-  // 历史小票补打要带税控发票号/控制号；只映射真正 ISSUED/MANUAL_ENTERED 的凭证。
-  try {
-    const res = await apiFetch("/api/fiscal/documents?limit=500");
-    if (res.ok) {
-      const data = await res.json();
-      const byOrder = new Map(
-        (data.items || [])
-          .filter((doc) => doc.order_id && ["ISSUED", "MANUAL_ENTERED"].includes(doc.status))
-          .map((doc) => [doc.order_id, doc]),
-      );
-      completedOrders.value = completedOrders.value.map((order) => {
-        const doc = byOrder.get(order.dbId);
-        return doc
-          ? {
-              ...order,
-              fiscal_invoice_no: doc.fiscal_invoice_no,
-              fiscal_control_no: doc.fiscal_control_no,
-              fiscal_serial: doc.fiscal_serial,
-              client_rif: doc.client_rif || order.client_rif,
-            }
-          : order;
-      });
-    }
-  } catch {
-    /* 税控服务不可用时仍允许查看普通历史 */
-  }
-  historyModalVisible.value = true;
-};
-
-// ── 历史订单重新加入购物车 ────────────────────────────────────
-const reorderConfirmVisible = ref(false);
-const pendingReorderOrder = ref(null);
-
-const cartCountForReorder = () =>
-  isMayor
-    ? Number(wholesaleViewRef.value?.cartCount?.() || 0)
-    : props.cartItems.length;
-
-const reorderHistoryOrder = (order) => {
-  const items = Array.isArray(order?.items) ? order.items : [];
-  if (!items.length) {
-    showToast(localize("Este pedido no tiene productos para cargar"), "error");
-    return;
-  }
-  if (cartCountForReorder() > 0) {
-    pendingReorderOrder.value = order;
-    reorderConfirmVisible.value = true;
-    return;
-  }
-  applyReorderOrder(order);
-};
-
-const applyReorderOrder = (order) => {
-  const items = Array.isArray(order?.items) ? order.items : [];
-  if (isMayor) {
-    const result = wholesaleViewRef.value?.loadHistoryOrder(items) || {
-      count: 0,
-      skipped: items.length,
-    };
-    if (!result.count) {
-      showToast(localize("No se pudieron cargar los productos de este pedido"), "error");
-      return;
-    }
-    showToast(localizeTemplate("Se cargaron {count} productos al carrito", { count: result.count }), "success");
-    if (result.skipped) {
-      showToast(localizeTemplate("{count} productos no están disponibles", { count: result.skipped }), "error");
-    }
-  } else {
-    const byOem = new Map(
-      (props.partsList || []).map((part) => [String(part?.oem || "").trim(), part]),
-    );
-    const rows = [];
-    let skipped = 0;
-    for (const item of items) {
-      const part = byOem.get(String(item?.oem || "").trim());
-      const row = buildReorderRow(part, item, "Normal");
-      if (row) rows.push(row);
-      else skipped += 1;
-    }
-    if (!rows.length) {
-      showToast(localize("No se pudieron cargar los productos de este pedido"), "error");
-      return;
-    }
-    props.cartItems.splice(0, props.cartItems.length, ...rows);
-    selectedCartIndex.value = 0;
-    showToast(localizeTemplate("Se cargaron {count} productos al carrito", { count: rows.length }), "success");
-    if (skipped) {
-      showToast(localizeTemplate("{count} productos no están disponibles", { count: skipped }), "error");
-    }
-  }
-  historyModalVisible.value = false;
-  reorderConfirmVisible.value = false;
-  pendingReorderOrder.value = null;
-};
-
-const cancelReorderHistory = () => {
-  reorderConfirmVisible.value = false;
-  pendingReorderOrder.value = null;
-};
-
-const applyReorderHistory = () => {
-  const order = pendingReorderOrder.value;
-  if (order) applyReorderOrder(order);
-};
-
-// ── 逾期应收看板 ──────────────────────────────────────────────
-const overdueModalVisible = ref(false);
-const overdueLoading = ref(false);
-const overdueSummary = ref({
-  as_of: "",
-  clients: [],
-  clients_count: 0,
-  orders_count: 0,
-  total_overdue_usd: 0,
+const {
+  completedOrders,
+  historyModalVisible,
+  ordersTotal,
+  ordersLoadingMore,
+  fetchCompletedOrders,
+  handleHistoryClick,
+  openHistoryModal,
+  reorderConfirmVisible,
+  pendingReorderOrder,
+  reorderHistoryOrder,
+  cancelReorderHistory,
+  applyReorderHistory,
+  overdueModalVisible,
+  overdueLoading,
+  overdueSummary,
+  fetchOverdue,
+  openOverdueModal,
+  isPrintingA4,
+  desktopShell,
+  a4PreviewVisible,
+  a4PreviewUrl,
+  a4PreviewTitle,
+  a4PreviewName,
+  a4PreviewBlob,
+  clearA4Preview,
+  onA4PreviewVisible,
+  printPreviewA4,
+  printA4Pdf,
+  previewA4Pdf,
+} = usePosHistory({
+  canViewSalesHistory: computed(() => props.canViewSalesHistory),
+  canViewOverdue,
+  saleMode: computed(() => props.mode),
+  isMayor,
+  isFiscalCheckout,
+  productsList: computed(() => props.partsList),
+  cartItems: computed(() => props.cartItems),
+  selectedCartIndex,
+  wholesaleViewRef,
+  emit,
+  printPdfViaAgent: (...args) => printPdfViaAgent(...args),
+  showToast: (msg, type) => showToast(msg, type),
+  localize,
+  localizeTemplate,
+  tExt,
 });
 
-const fetchOverdue = async ({ silent = false } = {}) => {
-  if (!canViewOverdue.value) {
-    overdueSummary.value = {
-      as_of: "",
-      clients: [],
-      clients_count: 0,
-      orders_count: 0,
-      total_overdue_usd: 0,
-    };
-    overdueLoading.value = false;
-    return;
-  }
-  overdueLoading.value = true;
-  try {
-    const res = await apiFetch("/api/pos/receivables/overdue");
-    if (!res.ok) throw new Error("No se pudo cargar cuentas vencidas");
-    overdueSummary.value = await res.json();
-  } catch (e) {
-    // Detal 也会拉这份数据；权限不足或接口暂时异常时不打扰收银员。
-    if (!silent) showToast(e.message || tExt.value.toastCheckoutError, "error");
-  } finally {
-    overdueLoading.value = false;
-  }
-};
-
-// 入口由 App 的 activeTab 决定；PosView 只负责按模式渲染，不再在内部切换
-const isMayor = computed(() => props.mode === "mayor");
-const isFiscalCheckout = computed(() => Boolean(props.fiscalCheckout));
-const isFiscalMode = computed(() => Boolean(systemConfig.value.fiscal_mode_enabled));
 const checkoutButtonLabel = computed(() => localize("Facturar"));
 const checkoutSuccessLabel = computed(() =>
   isFiscalCheckout.value
@@ -2407,102 +1510,10 @@ const historyPrintMode = computed(() =>
 const refreshAfterWholesale = async () => {
   try {
     await fetchOverdue();
-  } catch (e) {
+  } catch {
     /* 刷新失败不影响已成功的单据 */
   }
 };
-
-const openOverdueModal = () => {
-  // Detal 也能 Fiar，逾期看板两个模式共用一份数据
-  overdueModalVisible.value = true;
-  fetchOverdue();
-};
-
-const isPrintingA4 = ref(false);
-
-const desktopShell = isDesktopShell();
-const a4PreviewVisible = ref(false);
-const a4PreviewUrl = ref("");
-const a4PreviewTitle = ref("");
-const a4PreviewName = ref("documento.pdf");
-const a4PreviewBlob = ref(null);
-let a4PreviewObjectUrl = "";
-
-const clearA4Preview = () => {
-  if (a4PreviewObjectUrl) {
-    URL.revokeObjectURL(a4PreviewObjectUrl);
-    a4PreviewObjectUrl = "";
-  }
-  a4PreviewUrl.value = "";
-  a4PreviewBlob.value = null;
-};
-
-const onA4PreviewVisible = (visible) => {
-  a4PreviewVisible.value = visible;
-  if (!visible) clearA4Preview();
-};
-
-const printPreviewA4 = async () => {
-  const blob = a4PreviewBlob.value;
-  if (!blob) return;
-  try {
-    await printPdfViaAgent(blob, a4PreviewName.value || "documento.pdf");
-  } catch (e) {
-    showToast(e?.message || localize("No se pudo imprimir el PDF."), "error");
-  }
-};
-
-const openA4Pdf = async (record, { previewOnly = false } = {}) => {
-  const rawId = record?.dbId ?? record?.order_id ?? record?.id;
-  const id = Number(rawId);
-  if (!Number.isInteger(id) || id <= 0) {
-    showToast(localize("No se pudo identificar el documento."), "error");
-    return;
-  }
-  if (isPrintingA4.value) return;
-
-  // 历史订单用 order；历史报价单没有 dbId/orderId，用 quotation 避免同 ID 撞车
-  const isQuotation =
-    Boolean(record?.quotation_no) &&
-    record?.dbId == null &&
-    record?.orderId == null;
-  const source = isQuotation ? "quotation" : "order";
-  const label = record?.order_no || record?.quotation_no || id;
-  const filename = `${source === "quotation" ? "Cotizacion" : "Pedido"}_${label}.pdf`;
-
-  isPrintingA4.value = true;
-  try {
-    if (previewOnly) {
-      const res = await apiFetch(`/api/quotations/download/${id}?source=${source}`);
-      if (!res.ok) throw new Error(await readApiError(res));
-      const blob = await res.blob();
-      clearA4Preview();
-      a4PreviewObjectUrl = URL.createObjectURL(blob);
-      a4PreviewBlob.value = blob;
-      a4PreviewUrl.value = a4PreviewObjectUrl;
-      a4PreviewName.value = filename;
-      a4PreviewTitle.value = label ? `${isQuotation ? localize("Cotización") : localize("Pedido")} ${label}` : filename;
-      a4PreviewVisible.value = true;
-      return;
-    }
-    await printOrPreviewOrderA4(id, {
-      source,
-      filename,
-      // 不依赖缓存的 pdfPrinterReady：让打印代理先尝试自动重连；桌面壳失败只提示，绝不弹系统打印框。
-      printViaAgent: printPdfViaAgent,
-    });
-  } catch (e) {
-    showToast(
-      e?.message || localize("No se pudo generar el PDF."),
-      "error",
-    );
-  } finally {
-    isPrintingA4.value = false;
-  }
-};
-
-const printA4Pdf = (record) => openA4Pdf(record);
-const previewA4Pdf = (record) => openA4Pdf(record, { previewOnly: true });
 
 const openQuotationHistoryModal = () => {
   quotationHistoryModalVisible.value = true;
@@ -2523,155 +1534,35 @@ const refreshShiftStatus = async () => {
     shiftPendingFloat.value = false;
   }
 };
-const defaultRefundMethod = (order = {}) => {
-  const method = String(order.paymentMethod || "").toUpperCase();
-  const splits = order.paymentSplits || {};
-  const splitKeys = Object.keys(splits).filter((key) => Number(splits[key] || 0) > 0);
-  if (splitKeys.length === 1) {
-    const key = splitKeys[0].toLowerCase();
-    if (key === "cashbs") return "Cash_BS";
-    if (key === "cardpos") return "Card_POS";
-    if (key === "pagomovil") return "Pago_Movil";
-    if (key === "cascusd") return "Cash_USD";
-  }
-  // 挂账/赊账退款若没有明确后续回款渠道，默认现金 USD，避免误扣电子渠道。
-  if (method.includes("FIADO") || method.includes("CREDIT") || method.includes("ABONO")) {
-    return "Cash_USD";
-  }
-  if (method.includes("CASH_BS") || method.includes("EFECTIVO_BS")) return "Cash_BS";
-  if (method.includes("CARD") || method.includes("POS")) return "Card_POS";
-  if (method.includes("PAGO_MOVIL") || method.includes("PAGO MOVIL")) return "Pago_Movil";
-  return "Cash_USD";
-};
-
-const confirmReturnOrder = (order) => {
-  const orderData = order && typeof order === "object" ? order : null;
-  pendingReturnId.value = orderData?.dbId ?? order;
-  if (!pendingReturnId.value) return;
-  const source = orderData || completedOrders.value.find((item) => item.dbId === pendingReturnId.value) || {};
-  refundLines.value = (source.items || [])
-    .map((item) => {
-      const maxQty = Math.max(0, Number(item.refundable_quantity ?? item.quantity ?? 0));
-      const refundable = Number(item.refundable_amount_usd ?? 0);
-      return {
-        itemId: item.item_id ?? item.id,
-        name: item.name,
-        unitLabel: item.unit_label || "",
-        maxQty,
-        qty: maxQty,
-        selected: maxQty > 0,
-        unitAmount: maxQty > 0 ? refundable / maxQty : 0,
-        allowDecimal:
-          (item.unit_code || "base") === "base" &&
-          Boolean(item.base_unit_allows_decimal),
-      };
-    })
-    .filter((line) => line.itemId && line.maxQty > 0);
-  refundMethod.value = defaultRefundMethod(source);
-  refundReference.value = "";
-  refundApprovalError.value = "";
-  if (refundRequestKey.value !== pendingReturnId.value) {
-    refundRequestId.value = makeRequestId();
-    refundRequestKey.value = pendingReturnId.value;
-  }
-  refundApprovalVisible.value = true;
-};
-
-const normalizeRefundLine = (line) => {
-  const max = Math.max(0.001, Number(line.maxQty) || 0.001);
-  const min = line.allowDecimal ? 0.001 : 1;
-  let qty = normalizeQty(line.qty, {
-    allowDecimal: Boolean(line.allowDecimal),
-    min,
-  });
-  if (qty > max) qty = max;
-  line.qty = qty;
-};
-
-const toggleAllRefundLines = () => {
-  const next = !allRefundLinesSelected.value;
-  refundLines.value.forEach((line) => {
-    line.selected = next;
-    if (next && (!line.qty || Number(line.qty) <= 0)) line.qty = line.maxQty;
-  });
-};
-
-const updateRefundLine = ({ itemId, selected, qty }) => {
-  const line = refundLines.value.find((item) => item.itemId === itemId);
-  if (!line) return;
-  if (selected !== undefined) line.selected = Boolean(selected);
-  if (qty !== undefined) {
-    line.qty = qty;
-    normalizeRefundLine(line);
-  }
-};
-
-const closeRefundApproval = () => {
-  if (refundLoading.value) return;
-  refundApprovalVisible.value = false;
-  refundApprovalError.value = "";
-};
-
-const processReturnOrder = async (approvalPin = null) => {
-  const dbId = pendingReturnId.value;
-  if (!dbId) return;
-
-  const selectedLines = refundLines.value.filter(
-    (line) => line.selected && Number(line.qty) > 0,
-  );
-  if (refundLines.value.length > 0 && selectedLines.length === 0) {
-    refundApprovalError.value = localize("Seleccione al menos una línea o cantidad para devolver.");
-    refundApprovalVisible.value = true;
-    return;
-  }
-
-  refundLoading.value = true;
-  refundApprovalError.value = "";
-  try {
-    if (!refundRequestId.value) refundRequestId.value = makeRequestId();
-    const res = await apiFetch(`/api/pos/orders/${dbId}/refund`, {
-      method: "POST",
-      body: JSON.stringify({
-        request_id: refundRequestId.value,
-        ...(approvalPin ? { approval_pin: approvalPin } : {}),
-        refund_method: refundMethod.value,
-        ...(refundReference.value.trim() ? { refund_reference: refundReference.value.trim() } : {}),
-        ...(refundLines.value.length > 0
-          ? {
-              items: selectedLines.map((line) => ({
-                order_item_id: line.itemId,
-                quantity: roundQty(Number(line.qty), 4),
-              })),
-            }
-          : {}),
-      }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      const message = formatApiError(err, res.status);
-      // 403 是退款管理员授权线，不是普通失败。
-      if (res.status === 403) {
-        refundApprovalError.value = message;
-        refundApprovalVisible.value = true;
-      } else if (res.status === 409) {
-        showToast(message || localize("No se puede descargar: el producto ya no existe o la orden ya fue procesada."), "error");
-      } else {
-        showToast(message, "error");
-      }
-      return; // 失败时保留弹窗，不关闭
-    }
-    refundApprovalVisible.value = false;
-    refundApprovalError.value = "";
-    refundRequestId.value = null;
-    refundLines.value = [];
-    showToast("" + tExt.value.toastReturnSuccess, "success");
-    fetchCompletedOrders();
-  } catch (e) {
-    showToast("" + tExt.value.toastReturnError, "error");
-  } finally {
-    refundLoading.value = false;
-  }
-};
+const {
+  pendingReturnId,
+  refundApprovalVisible,
+  refundApprovalError,
+  refundLoading,
+  refundMethod,
+  refundReference,
+  refundLines,
+  refundRequestId,
+  refundRequestKey,
+  refundSelectedCount,
+  allRefundLinesSelected,
+  refundOrderTotal,
+  canRefundWithoutPin,
+  refundNeedsReference,
+  confirmReturnOrder,
+  toggleAllRefundLines,
+  updateRefundLine,
+  closeRefundApproval,
+  processReturnOrder,
+} = usePosRefunds({
+  currentUser: computed(() => props.currentUser),
+  completedOrders,
+  fetchCompletedOrders,
+  makeRequestId,
+  showToast: (msg, type) => showToast(msg, type),
+  localize,
+  tExt,
+});
 
 const openCheckoutPanel = async () => {
   if (props.cartItems.length === 0) {
@@ -2818,29 +1709,6 @@ const belowCostApprovalError = ref("");
 const priceApprovalVisible = ref(false);
 const priceApprovalError = ref("");
 const priceApprovalItems = ref([]);
-const pendingReturnId = ref(null);
-const refundApprovalVisible = ref(false);
-const refundApprovalError = ref("");
-const refundLoading = ref(false);
-const refundMethod = ref("Cash_USD");
-const refundReference = ref("");
-const refundLines = ref([]);
-const refundSelectedCount = computed(
-  () => refundLines.value.filter((line) => line.selected && Number(line.qty) > 0).length,
-);
-const allRefundLinesSelected = computed(
-  () => refundLines.value.length > 0 && refundSelectedCount.value === refundLines.value.length,
-);
-const refundOrderTotal = computed(() =>
-  refundLines.value
-    .filter((line) => line.selected && Number(line.qty) > 0)
-    .reduce((sum, line) => sum + Number(line.unitAmount || 0) * Number(line.qty || 0), 0),
-);
-const canRefundWithoutPin = computed(() =>
-  ["admin", "super_admin"].includes(String(props.currentUser?.role || "").toLowerCase()),
-);
-const refundNeedsReference = computed(() => ["Card_POS", "Pago_Movil"].includes(refundMethod.value));
-
 const closeBelowCostModal = () => {
   if (isSubmitting.value) return;
   belowCostModalVisible.value = false;
@@ -2850,7 +1718,11 @@ const closeBelowCostModal = () => {
 const handleBelowCostApproval = (approvalPin) => {
   belowCostModalVisible.value = false;
   belowCostApprovalError.value = "";
-  confirmAndPrint(approvalPin || null, true);
+  confirmAndPrint({
+    isApproval: true,
+    skipBelowCostCheck: true,
+    belowCostPin: approvalPin || null,
+  });
 };
 
 const closePriceApproval = () => {
@@ -2862,7 +1734,12 @@ const closePriceApproval = () => {
 const handlePriceApproval = ({ pin, reason }) => {
   priceApprovalVisible.value = false;
   priceApprovalError.value = "";
-  confirmAndPrint(pin || null, true, reason || "");
+  confirmAndPrint({
+    isApproval: true,
+    skipPriceCheck: true,
+    pricePin: pin || null,
+    priceReason: reason || "",
+  });
 };
 
 const getFiscalCheckoutError = () => {
@@ -2881,9 +1758,15 @@ const getFiscalCheckoutError = () => {
   return "";
 };
 
-const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, priceReason = "") => {
+const confirmAndPrint = async (approval = null) => {
   if (isSubmitting.value || isProcessingCheckout.value) return;
   checkoutError.value = "";
+  const isApproval = Boolean(approval && approval.isApproval === true);
+  const skipPriceCheck = isApproval && Boolean(approval.skipPriceCheck);
+  const skipBelowCostCheck = isApproval && Boolean(approval.skipBelowCostCheck);
+  const belowCostPin = isApproval ? (approval.belowCostPin || null) : null;
+  const pricePin = isApproval ? (approval.pricePin || null) : null;
+  const priceReason = isApproval ? (approval.priceReason || "") : "";
 
   // 手工改价：整单一次管理员确认。落后端由服务端目录价再次强制校验。
   if (!skipPriceCheck && manualPriceLines.value.length > 0) {
@@ -2895,7 +1778,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
 
   // 拦截：检查是否有商品售价低于成本价。授权岗位确认一次即可；
   // 非授权岗位必须把店长/管理员密码交给后端验证，不能由前端伪造 bypass。
-  if (!skipPriceCheck) {
+  if (!skipBelowCostCheck) {
     const factor = 1 - effectiveDiscountPercent.value / 100;
     const belowCostItems = props.cartItems.filter(
       (i) =>
@@ -2998,9 +1881,11 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     if (discountOverride.value != null) {
       payload.discount_override_percent = toMoney(discountOverride.value);
     }
-    if (overridePin) {
-      payload.force_override_pin = overridePin;
-      payload.price_override_pin = overridePin;
+    if (belowCostPin) {
+      payload.force_override_pin = belowCostPin;
+    }
+    if (pricePin) {
+      payload.price_override_pin = pricePin;
     }
     if (priceReason) {
       payload.price_override_reason = priceReason;
@@ -3084,6 +1969,10 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       quoteClientId.value = null;
       quoteClientRif.value = "";
       discountOverride.value = null;
+      selectedCartIndex.value = 0;
+      pendingRequestId.value = null;
+      pendingRequestIdSignature.value = null;
+      pendingHeldOrderId.value = null;
       priceApprovalVisible.value = false;
       priceApprovalItems.value = [];
       priceApprovalError.value = "";
@@ -3528,9 +2417,6 @@ const handleGlobalKeydown = (e) => {
       handled = true;
     } else if (checkoutModalVisible.value) {
       closeCheckoutPanel();
-      handled = true;
-    } else if (deskSearchQuery.value.trim()) {
-      deskSearchQuery.value = "";
       handled = true;
     } else if (
       !anyOverlayOpen() &&

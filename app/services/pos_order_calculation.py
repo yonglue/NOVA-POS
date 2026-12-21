@@ -172,12 +172,17 @@ def compute_order_totals(
         debt_amount = Decimal("0.00")
         collected_usd = total_usd
         if normalized_splits:
-            bs_part = float(normalized_splits.get("cashBs", 0) or 0)
-            usd_part = float(normalized_splits.get("cashUsd", 0) or 0)
-            key = "cashBs" if bs_part >= usd_part else "cashUsd"
-            normalized_splits[key] = float(
-                pos_checkout.money(Decimal(str(normalized_splits[key] or 0)) + residual)
-            )
+            bs_part = Decimal(str(normalized_splits.get("cashBs", 0) or 0))
+            usd_part = Decimal(str(normalized_splits.get("cashUsd", 0) or 0))
+            bs_part_usd = (bs_part / bcv_rate) if bcv_rate > 0 else Decimal("0.00")
+            if bs_part_usd >= usd_part and bcv_rate > 0:
+                normalized_splits["cashBs"] = float(
+                    pos_checkout.money(bs_part + residual * bcv_rate)
+                )
+            else:
+                normalized_splits["cashUsd"] = float(
+                    pos_checkout.money(usd_part + residual)
+                )
 
     # 6. 销售模式门禁：零售 Detal 不允许任何未结清余额；
     #    批发 Mayor 才能挂账，且必须有客户账期，避免绕过前端直接造欠条。

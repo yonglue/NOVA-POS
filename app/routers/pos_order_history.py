@@ -10,16 +10,18 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from decimal import Decimal
 import json
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import and_, func
+from sqlalchemy import and_, case, func
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, has_permission
+from app.fiscal.models import FiscalDocument
 from app.i18n import t
 from app.models import Client, Order, OrderItem, Product
 from app.services.data_visibility import can_read_cost
@@ -56,11 +58,21 @@ def _serialize_order_items(
         # 审计批次5 W6：IGTF 分摊按「行商品金额 base+tax」占比，
         # 与 process_refund_transactions 的实退公式一致，多税率混单下
         # 弹窗显示的待退金额才不会和实退金额对不上。
+        def _line_base_usd(row: OrderItem) -> Decimal:
+            raw = row.base_subtotal_usd if row.base_subtotal_usd is not None else row.subtotal_usd
+            return max(Decimal("0.00"), Decimal(str(raw or 0)))
+
         total_goods = sum(
-            max(0.0, float(row.base_subtotal_usd or row.subtotal_usd or 0))
-            + max(0.0, float(row.tax_subtotal_usd or 0))
-            for row in order.items
-        ) or sum(max(0.0, float(row.subtotal_usd or 0)) for row in order.items)
+            (
+                _line_base_usd(row) + max(Decimal("0.00"), Decimal(str(row.tax_subtotal_usd or 0)))
+                for row in order.items
+            ),
+            Decimal("0.00"),
+        ) or sum(
+            (max(Decimal("0.00"), Decimal(str(row.subtotal_usd or 0))) for row in order.items),
+            Decimal("0.00"),
+        )
+        igtf_total = max(Decimal("0.00"), Decimal(str(order.igtf_amount_usd or 0)))
         for item in order.items:
             part = parts_by_id.get(item.part_id)
             unit_code = (item.unit_code or "").strip().casefold()
@@ -71,11 +83,15 @@ def _serialize_order_items(
                 and unit_code == packaging_unit.strip().casefold()
                 and unit_code != base_unit.strip().casefold()
             )
-            line_base = max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
-            line_goods = line_base + max(0.0, float(item.tax_subtotal_usd or 0))
+            line_base = _line_base_usd(item)
+            line_tax = max(Decimal("0.00"), Decimal(str(item.tax_subtotal_usd or 0)))
+            line_goods = line_base + line_tax
             igtf_share = (
-                float(order.igtf_amount_usd or 0) * line_goods / total_goods
-                if total_goods > 0 else 0.0
+                igtf_total * line_goods / total_goods
+                if total_goods > Decimal("0.00") else Decimal("0.00")
+            )
+            refundable_usd = (
+                line_goods + igtf_share - Decimal(str(item.refunded_amount_usd or 0))
             )
             serialized[order.id].append({
                 "item_id": item.id,
@@ -90,11 +106,8 @@ def _serialize_order_items(
                 ),
                 "price": item.price_usd,
                 "subtotal_usd": item.subtotal_usd,
-                "refundable_amount_usd": (
-                    line_base
-                    + max(0.0, float(item.tax_subtotal_usd or 0))
-                    + igtf_share
-                    - float(item.refunded_amount_usd or 0)
+                "refundable_amount_usd": float(
+                    max(Decimal("0.00"), refundable_usd).quantize(Decimal("0.01"))
                 ),
                 "refunded_quantity": item.refunded_quantity or 0,
                 "refundable_quantity": max(
@@ -168,31 +181,44 @@ def get_pos_orders(
 
     # 统一搜索：单号 / 客户名 / 明细商品（词序无关、去重音、忽略横杠）
     if q:
-        from app.models import OrderItem
-
         clauses = order_search_clauses(
             Order, OrderItem, q, regexp=session.get_bind().dialect.name == "postgresql"
         )
         if clauses:
             stmt = stmt.where(and_(*clauses))
-    else:
-        # 无搜索词时才分页：搜索走「返回全部匹配」，避免结果被页边界截断。
-        # X-Total-Count 让前端知道还有多少页，不用靠「返回不足 limit 条」猜。
-        total = session.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
-        # 兜底：有的内部调用/测试直接以函数方式调用本路由，不经过 FastAPI 参数解析，
-        # offset 会保持默认的 Query 对象。类型不对就按第一页处理。
-        page_offset = offset if isinstance(offset, int) else 0
-        if response is not None and hasattr(response, "headers"):
-            response.headers["X-Total-Count"] = str(int(total or 0))
-        stmt = stmt.offset(page_offset).limit(limit)
+
+    # 统一分页（含搜索场景），避免大库无上限查询拖慢接口。
+    # X-Total-Count 让前端知道还有多少页，不用靠「返回不足 limit 条」猜。
+    total = session.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
+    # 兜底：有的内部调用/测试直接以函数方式调用本路由，不经过 FastAPI 参数解析，
+    # offset 会保持默认的 Query 对象。类型不对就按第一页处理。
+    page_offset = offset if isinstance(offset, int) else 0
+    if response is not None and hasattr(response, "headers"):
+        response.headers["X-Total-Count"] = str(int(total or 0))
+    stmt = stmt.offset(page_offset).limit(limit)
 
     orders = session.exec(stmt).all()
+
+    # 批量关联当前页已开票税控凭证，避免前端补打时额外拉 limit=500 导致老单丢票号。
+    fiscal_by_order: dict[int, FiscalDocument] = {}
+    order_ids = [o.id for o in orders if o.id is not None]
+    if order_ids:
+        fiscal_docs = session.exec(
+            select(FiscalDocument)
+            .where(FiscalDocument.order_id.in_(order_ids))
+            .where(FiscalDocument.status.in_(("ISSUED", "MANUAL_ENTERED")))
+            .order_by(FiscalDocument.id.desc())
+        ).all()
+        for doc in fiscal_docs:
+            if doc.order_id is not None and doc.order_id not in fiscal_by_order:
+                fiscal_by_order[doc.order_id] = doc
 
     items_by_order = _serialize_order_items(session, orders, actor)
     can_view_pii = _can_view_client_pii(actor)
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
+        fiscal_doc = fiscal_by_order.get(o.id)
 
         result.append({
             "orderId": o.order_no,
@@ -224,7 +250,10 @@ def get_pos_orders(
             "delivery_date": o.delivery_date.isoformat() if o.delivery_date else None,
             "delivery_address": o.delivery_address if can_view_pii else None,
             "client_ref": o.client_ref if can_view_pii else None,
-            "client_rif": o.client_rif if can_view_pii else None,
+            "client_rif": ((fiscal_doc.client_rif if fiscal_doc else None) or o.client_rif) if can_view_pii else None,
+            "fiscal_invoice_no": fiscal_doc.fiscal_invoice_no if fiscal_doc else None,
+            "fiscal_control_no": fiscal_doc.fiscal_control_no if fiscal_doc else None,
+            "fiscal_serial": fiscal_doc.fiscal_serial if fiscal_doc else None,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
             "refundedAmountUsd": round(
@@ -257,8 +286,6 @@ def get_pos_orders_paginated(
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """移动端流水列表分页：服务端过滤 + 今日聚合 + 内联 client_phone。"""
-    import re
-    from sqlalchemy import func
 
     base = select(Order).where(Order.status != "OPENING")
 
@@ -343,13 +370,12 @@ def get_pos_orders_paginated(
         .group_by(OrderItem.order_id)
         .subquery()
     )
+    net_order_usd = period_rows.c.total_usd - func.coalesce(refunded_subq.c.refunded_usd, 0.0)
     period_count, period_sales = session.exec(
         select(
             func.count(period_rows.c.id),
             func.coalesce(
-                func.sum(
-                    period_rows.c.total_usd - func.coalesce(refunded_subq.c.refunded_usd, 0.0)
-                ),
+                func.sum(case((net_order_usd < 0.0, 0.0), else_=net_order_usd)),
                 0.0,
             ),
         )
@@ -476,7 +502,6 @@ def get_pos_orders_paginated(
             ),
             "time": time_str,
             "created_at": time_str,
-            "operator": o.operator,
             "items": items_by_order[o.id],
         })
 

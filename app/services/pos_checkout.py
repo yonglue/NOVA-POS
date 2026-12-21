@@ -826,8 +826,12 @@ def process_refund_transactions(
     prior_refunds = session.exec(
         select(OrderRefundRecord).where(OrderRefundRecord.order_id == order.id)
     ).all()
-    prior_refunded = money(sum(float(r.refund_amount_usd or 0) for r in prior_refunds))
-    prior_paid_returned = money(sum(float(r.returned_paid_usd or 0) for r in prior_refunds))
+    prior_refunded = money(
+        sum((Decimal(str(r.refund_amount_usd or 0)) for r in prior_refunds), Decimal("0.00"))
+    )
+    prior_paid_returned = money(
+        sum((Decimal(str(r.returned_paid_usd or 0)) for r in prior_refunds), Decimal("0.00"))
+    )
 
     total = money(order.total_usd)
     remaining_total = max(Decimal("0.00"), money(total - prior_refunded))
@@ -872,39 +876,54 @@ def process_refund_transactions(
         for item in items
     )
 
+    def _item_base_usd(row: OrderItem) -> Decimal:
+        raw = row.base_subtotal_usd if row.base_subtotal_usd is not None else row.subtotal_usd
+        return max(Decimal("0.00"), Decimal(str(raw or 0)))
+
     # 行金额按“折后净额 + 税 + 按占比分摊的 IGTF”计算，避免部分退货漏退税/IGTF。
     # IGTF 是按整单外币现金部分征的，分摊按「行商品金额（base+tax）」占比，
     # 不再按 base 占比：多税率/折扣混合单里两者不成比例，按 base 分会把税退错。
     total_goods = sum(
-        max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
-        + max(0.0, float(item.tax_subtotal_usd or 0))
-        for item in items
+        (
+            _item_base_usd(item) + max(Decimal("0.00"), Decimal(str(item.tax_subtotal_usd or 0)))
+            for item in items
+        ),
+        Decimal("0.00"),
     )
-    if total_goods <= 0:
-        total_goods = sum(max(0.0, float(item.subtotal_usd or 0)) for item in items)
-    igtf_total = max(0.0, float(order.igtf_amount_usd or 0))
+    if total_goods <= Decimal("0.00"):
+        total_goods = sum(
+            (max(Decimal("0.00"), Decimal(str(item.subtotal_usd or 0))) for item in items),
+            Decimal("0.00"),
+        )
+    igtf_total = max(Decimal("0.00"), Decimal(str(order.igtf_amount_usd or 0)))
 
-    line_plan: list[tuple[OrderItem, Decimal, float, Decimal, Decimal]] = []
+    line_plan: list[tuple[OrderItem, Decimal, Decimal, Decimal, Decimal]] = []
     for item, refund_qty in selected.values():
-        line_base = max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
-        line_tax = max(0.0, float(item.tax_subtotal_usd or 0))
+        line_base = _item_base_usd(item)
+        line_tax = max(Decimal("0.00"), Decimal(str(item.tax_subtotal_usd or 0)))
         line_goods = line_base + line_tax
-        igtf_share = igtf_total * (line_goods / total_goods) if total_goods > 0 else 0.0
+        igtf_share = (
+            igtf_total * line_goods / total_goods
+            if total_goods > Decimal("0.00") else Decimal("0.00")
+        )
         line_refundable = line_goods + igtf_share
-        line_remaining = max(0.0, line_refundable - float(item.refunded_amount_usd or 0))
+        line_remaining = max(
+            Decimal("0.00"),
+            line_refundable - Decimal(str(item.refunded_amount_usd or 0)),
+        )
         remaining_qty = qty(item.quantity or 0) - qty(item.refunded_quantity or 0)
         if all_remaining or refund_qty == remaining_qty:
             amount = money(line_remaining)
         else:
             amount = (
-                money(Decimal(str(line_remaining)) * refund_qty / remaining_qty)
+                money(line_remaining * refund_qty / remaining_qty)
                 if remaining_qty > 0
                 else Decimal("0.00")
             )
-        line_plan.append((item, refund_qty, max(0.0, line_remaining), amount, Decimal("0")))
+        line_plan.append((item, refund_qty, line_remaining, amount, Decimal("0")))
 
     refund_amount = remaining_total if all_remaining else money(
-        sum(float(plan[3]) for plan in line_plan)
+        sum((plan[3] for plan in line_plan), Decimal("0.00"))
     )
     if refund_amount <= Decimal("0.00"):
         raise HTTPException(status_code=400, detail=t("REFUND_NOTHING_SELECTED"))

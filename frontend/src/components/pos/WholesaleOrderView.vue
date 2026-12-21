@@ -154,6 +154,15 @@ const holdCurrentOrder = async () => {
       }),
     });
     if (res.ok) {
+      const previousHeldId = pendingHeldOrderId.value;
+      pendingHeldOrderId.value = null;
+      if (previousHeldId != null) {
+        try {
+          await apiFetch(`/api/held-orders/${previousHeldId}`, { method: 'DELETE' });
+        } catch {
+          // 跨账号重挂时若旧单无权删除，不阻断本次新挂单成功流程
+        }
+      }
       cartItems.value.splice(0, cartItems.value.length);
       selectedIndex.value = -1;
       client.value = null;
@@ -328,6 +337,7 @@ const handleGlobalKeys = (e) => {
   }
 
   if (e.key === 'F6') {
+    if (!props.showHistory) return;
     e.preventDefault();
     emit('open-history');
     return;
@@ -336,6 +346,7 @@ const handleGlobalKeys = (e) => {
   // F8：车里有货就挂起，空车打开挂单池（与 Detal 同一套语义）
   if (e.key === 'F8') {
     e.preventDefault();
+    if (e.repeat) return;
     if (!canHoldOrders.value) return;
     if (cartItems.value.length > 0) {
       holdCurrentOrder();
@@ -580,6 +591,20 @@ const repriceCartForClient = () => {
   });
 };
 
+const searchClientsForPicker = async (query) => {
+  try {
+    const res = await apiFetch(
+      `/api/clients/lookup?q=${encodeURIComponent(query)}&limit=50`,
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.items || [];
+  } catch (e) {
+    console.error('搜索客户失败', e);
+    return [];
+  }
+};
+
 const openClientPicker = () => {
   clientPickerVisible.value = true;
 };
@@ -603,13 +628,13 @@ const addNewClient = (created) => {
 
 // 历史订单重新加入购物车：替换当前 Mayor 购物车，数量/单位沿用原单，价格按当前客户档位重算。
 const loadHistoryOrder = (items = []) => {
-  const byOem = new Map(
+  const byCode = new Map(
     (props.partsList || []).map((part) => [String(part?.oem || '').trim(), part]),
   );
   const rows = [];
   let skipped = 0;
   for (const item of items) {
-    const part = byOem.get(String(item?.oem || '').trim());
+    const part = byCode.get(String(item?.oem || '').trim());
     const row = buildReorderRow(part, item, clientPriceTier.value);
     if (row) rows.push(row);
     else skipped += 1;
@@ -1457,6 +1482,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :allow-create="true"
       :allow-edit="canEditClients"
       :create-label="$tv('Crear este cliente')"
+      :search-clients="searchClientsForPicker"
       @select="selectClient"
       @clear="clearClient"
       @create="(name) => emit('create-client', name)"

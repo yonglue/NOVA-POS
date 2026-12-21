@@ -278,7 +278,6 @@ def create_pos_order(
 
         # 7. 生成订单头（内控 strict 模式必须先开班；极简 simple 模式允许无班次）
         simple_cash = config_service.is_simple_cash_mode(session)
-        auto_opening = False
         if simple_cash:
             # 极简：有当日本人的 OPEN 班次就挂上，没有就 shift_id=None；
             # 不因昨天遗留班次或设备未绑定拦截。
@@ -439,13 +438,6 @@ def create_pos_order(
             f"Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, "
             f"IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
         )
-        if auto_opening:
-            log_action(
-                session, actor.username, actor.role, "SHIFT_AUTO_OPEN",
-                f"Caja #{shift.id} abierta automáticamente por la primera venta; "
-                f"fondo continuado ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
-            )
-
         if price_approver:
             log_action(
                 session, actor.username, actor.role, "POS_BELOW_COST_APPROVED",

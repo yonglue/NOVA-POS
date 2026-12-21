@@ -34,7 +34,7 @@ export function usePosCart() {
     const isPackaging = unitCode !== "base";
     const baseQty = isPackaging ? qty * packagingQty : qty;
 
-    // 同 OEM + 同销售单位才合并；base 和 box 必须保持两行
+    // 同商品编码（SKU）+ 同销售单位才合并；base 和 box 必须保持两行
     const existing = cartItems.value.find(
       (i) => i.oem === part.oem && (i.unit_code || "base") === unitCode,
     );
