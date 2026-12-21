@@ -3179,7 +3179,7 @@ Object.assign(PHRASEBOOK, {
   "Agregar una copia": { zh: "增加一份", en: "Add one copy" },
   "Quitar de la lista": { zh: "从清单移除", en: "Remove from list" },
   "Más opciones de etiquetas": { zh: "更多标签选项", en: "More label options" },
-  "Agregar seleccionados a la lista": { zh: "已选商品加入清单", en: "Add selected to list" },
+  "Agregar etiquetas": { zh: "加入标签", en: "Add labels", es: "Agregar etiquetas" },
   "Agregar filtrados a la lista": { zh: "当前筛选全部加入", en: "Add filtered to list" },
   "Agregar a lista de etiquetas": { zh: "加入标签清单", en: "Add to label list" },
   "En la lista de etiquetas: {n}": { zh: "已在标签清单：{n} 张", en: "In label list: {n} label(s)" },

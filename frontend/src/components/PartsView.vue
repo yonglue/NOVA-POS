@@ -2,7 +2,8 @@
 <template>
   <div class="w-full min-w-0 space-y-5">
     <!-- 操作工具栏 -->
-    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-nowrap items-center justify-between gap-3">
+    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs">
+      <div class="flex flex-nowrap items-center justify-between gap-3">
       <!-- 左侧：搜索与筛选（桌面端固定一行，不换行） -->
       <div class="flex flex-nowrap items-center gap-2 flex-1 min-w-0">
         <div class="w-[228px] shrink-0">
@@ -69,16 +70,6 @@
           >
             <button
               type="button"
-              data-testid="parts-label-add-selected"
-              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
-              :disabled="!selectedIds.length"
-              @click="addSelectedToLabelQueue"
-            >
-              <span>{{ $tv("Agregar seleccionados a la lista") }}</span>
-              <span class="font-mono text-xs text-muted">{{ selectedIds.length }}</span>
-            </button>
-            <button
-              type="button"
               data-testid="parts-label-add-filtered"
               class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
               :disabled="!filteredParts.length"
@@ -98,17 +89,6 @@
             </button>
           </div>
         </div>
-
-        <AppButton
-          v-if="selectedIds.length > 0"
-          variant="danger-soft"
-          size="md"
-          write-action
-          :icon="Trash2"
-          @click="openBatchDeleteModal"
-        >
-          {{ tExt.batchDelete }} ({{ selectedIds.length }})
-        </AppButton>
 
         <AppButton variant="secondary" size="md" :icon="Download" @click="openExportDialog()">
           {{ tExt.exportData }}
@@ -136,6 +116,38 @@
         >
           {{ t.inventory.addBtn }}
         </AppButton>
+      </div>
+      </div>
+
+      <!-- 勾选后的批量操作栏 -->
+      <div
+        v-if="selectedIds.length > 0"
+        class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5"
+        data-testid="parts-selection-bar"
+      >
+        <span class="text-xs font-semibold text-secondary">
+          {{ $tv("Seleccionados") }}: <span class="font-mono font-black text-primary">{{ selectedIds.length }}</span>
+        </span>
+        <div class="flex items-center gap-2">
+          <AppButton
+            variant="secondary"
+            size="sm"
+            :icon="Tag"
+            data-testid="parts-label-add-selected"
+            @click="addSelectedToLabelQueue"
+          >
+            {{ $tv("Agregar etiquetas") }} ({{ selectedIds.length }})
+          </AppButton>
+          <AppButton
+            variant="danger-soft"
+            size="sm"
+            write-action
+            :icon="Trash2"
+            @click="openBatchDeleteModal"
+          >
+            {{ tExt.batchDelete }} ({{ selectedIds.length }})
+          </AppButton>
+        </div>
       </div>
     </div>
 
