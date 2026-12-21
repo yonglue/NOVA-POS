@@ -3,19 +3,19 @@
     :visible="visible"
     :title="localize('Flujo diario')"
     size="standard"
-    body-class="p-4 flex flex-col overflow-hidden"
+    body-class="p-0 flex flex-col overflow-hidden"
     panel-class="!w-[96vw] !max-w-[1440px] !h-[90vh] !max-h-[90vh]"
     @close="emit('update:visible', false)"
   >
-    <div class="flex h-full min-h-0 flex-col gap-3 text-slate-100">
+    <div class="flex h-full min-h-0 flex-col gap-2.5 overflow-y-auto p-3 lg:gap-3 lg:overflow-hidden lg:p-4">
       <!-- 顶部筛选栏 -->
-      <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700/80 bg-slate-900/70 p-2.5">
+      <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-raised p-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <!-- 日期切换 -->
-          <div class="flex items-center rounded-lg border border-slate-700 bg-slate-950/60">
+          <div class="flex items-center rounded-lg border border-line-strong bg-surface">
             <button
               type="button"
-              class="px-2 py-1.5 text-slate-300 hover:bg-slate-800 hover:text-white rounded-l-lg"
+              class="rounded-l-lg px-2 py-1.5 text-secondary hover:bg-surface-muted hover:text-primary"
               @click="shiftDate(-1)"
             >
               <ChevronLeft class="h-4 w-4" />
@@ -23,12 +23,12 @@
             <input
               v-model="selectedDate"
               type="date"
-              class="bg-transparent px-2 py-1 text-xs font-medium text-slate-100 outline-none"
+              class="bg-transparent px-2 py-1 text-xs font-medium text-primary outline-none [color-scheme:light] dark:[color-scheme:dark]"
               @change="fetchFlow"
             />
             <button
               type="button"
-              class="px-2 py-1.5 text-slate-300 hover:bg-slate-800 hover:text-white rounded-r-lg"
+              class="rounded-r-lg px-2 py-1.5 text-secondary hover:bg-surface-muted hover:text-primary"
               @click="shiftDate(1)"
             >
               <ChevronRight class="h-4 w-4" />
@@ -36,23 +36,23 @@
           </div>
           <button
             type="button"
-            class="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-secondary hover:bg-surface-muted hover:text-primary"
             @click="goToday"
           >
             {{ localize("Hoy") }}
           </button>
 
           <!-- 范围切换 -->
-          <div class="flex flex-wrap items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/50 p-0.5">
+          <div class="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-surface-muted p-0.5">
             <button
               v-for="item in scopeOptions"
               :key="item.value"
               type="button"
-              class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+              class="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
               :class="
                 scope === item.value
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-accent text-white shadow-sm'
+                  : 'text-secondary hover:bg-surface hover:text-primary'
               "
               @click="setScope(item.value)"
             >
@@ -66,7 +66,7 @@
           <select
             v-if="flow?.can_view_all"
             v-model="selectedOperator"
-            class="rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1.5 text-xs text-slate-100 outline-none"
+            class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
             @change="fetchFlow"
           >
             <option value="">{{ localize("Todos los operadores") }}</option>
@@ -76,19 +76,19 @@
           </select>
 
           <div class="relative">
-            <Search class="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+            <Search class="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
             <input
               v-model="searchQuery"
               type="text"
               :placeholder="localize('N°, cliente, ref...')"
-              class="w-44 rounded-lg border border-slate-700 bg-slate-950/70 py-1.5 pl-8 pr-2.5 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-emerald-500"
+              class="w-44 rounded-lg border border-line-strong bg-surface py-1.5 pl-8 pr-2.5 text-xs text-primary placeholder:text-muted outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
               @keyup.enter="fetchFlow"
             />
           </div>
 
           <button
             type="button"
-            class="inline-flex min-w-[104px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-60"
+            class="inline-flex min-w-[104px] items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-secondary hover:bg-surface-muted hover:text-primary disabled:opacity-60"
             :disabled="loading"
             @click="fetchFlow"
           >
@@ -99,7 +99,7 @@
           <!-- 暂时保留：次级盘点/交班入口 -->
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+            class="inline-flex items-center gap-1 rounded-lg border border-accent/30 bg-accent/10 px-2.5 py-1.5 text-xs font-medium text-accent hover:bg-accent/15"
             @click="emit('open-shift-close')"
           >
             <Lock class="h-3.5 w-3.5" />
@@ -109,11 +109,11 @@
       </div>
 
       <!-- 单向共享提示 -->
-      <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-400">
+      <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-muted">
         <span>
           {{ localize("Facturación se muestra en solo lectura aquí; los presupuestos no se envían a la impresora fiscal.") }}
         </span>
-        <span v-if="flow?.bcv_rate" class="font-mono text-slate-300">
+        <span v-if="flow?.bcv_rate" class="font-mono tabular-nums text-secondary">
           BCV: {{ Number(flow.bcv_rate).toFixed(4) }} Bs/$
         </span>
       </div>
@@ -121,7 +121,7 @@
       <!-- 错误提示 -->
       <div
         v-if="error"
-        class="shrink-0 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+        class="shrink-0 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger"
       >
         {{ error }}
       </div>
@@ -134,10 +134,10 @@
           class="rounded-xl border px-3 py-2 transition-colors cursor-pointer"
           :class="
             sub.key === 'total'
-              ? 'border-emerald-500/40 bg-emerald-950/20'
+              ? 'border-success/30 bg-success/10'
               : scope === sub.key
-                ? 'border-sky-500/60 bg-sky-950/30'
-                : 'border-slate-700/70 bg-slate-900/60 hover:border-slate-600'
+                ? 'border-accent/40 bg-accent/10'
+                : 'border-line bg-surface-raised hover:border-line-strong'
           "
           @click="setScope(sub.key === 'total' ? 'all' : sub.key)"
         >
@@ -145,12 +145,12 @@
             <span class="font-semibold" :class="scopeBadgeText(sub.key)">
               {{ scopeLabel(sub.key) }}
             </span>
-            <span class="text-slate-400">{{ sub.tickets }} {{ localize("tickets") }}</span>
+            <span class="text-muted">{{ sub.tickets }} {{ localize("tickets") }}</span>
           </div>
-          <div class="mt-1 font-mono text-sm font-bold text-white">
+          <div class="mt-1 font-mono tabular-nums text-sm font-bold text-primary">
             {{ fmtUsd(sub.sales_usd) }}
           </div>
-          <div class="flex items-center justify-between text-[11px] text-slate-400">
+          <div class="flex items-center justify-between text-[11px] text-muted">
             <span>{{ localize("Neto") }}: {{ fmtUsd(sub.sales_base_usd) }}</span>
             <span>{{ localize("Cobrado") }}: {{ fmtUsd(sub.collected_usd) }}</span>
           </div>
@@ -159,65 +159,65 @@
 
       <!-- 5 张核心 KPI 卡（含税总额 + 不含税净额双显） -->
       <div v-if="flow?.summary" class="shrink-0 grid grid-cols-2 gap-2.5 md:grid-cols-5">
-        <div class="rounded-xl border border-slate-700/80 bg-slate-900/80 p-3">
-          <div class="text-[11px] text-slate-400">{{ localize("Ventas brutas") }}</div>
-          <div class="mt-1 font-mono text-lg font-bold text-white">
+        <div class="rounded-xl border border-line bg-surface-raised p-3">
+          <div class="text-[11px] text-muted">{{ localize("Ventas brutas") }}</div>
+          <div class="mt-1 font-mono tabular-nums text-lg font-bold text-primary">
             {{ fmtUsd(flow.summary.gross_total_usd) }}
           </div>
-          <div class="mt-0.5 text-[11px] text-slate-400">
+          <div class="mt-0.5 text-[11px] text-muted">
             {{ localize("Neto") }}: {{ fmtUsd(flow.summary.gross_base_usd) }} · {{ flow.summary.tickets }} {{ localize("tks") }}
           </div>
         </div>
 
-        <div class="rounded-xl border border-slate-700/80 bg-slate-900/80 p-3">
-          <div class="text-[11px] text-slate-400">{{ localize("Devoluciones") }}</div>
-          <div class="mt-1 font-mono text-lg font-bold text-rose-300">
+        <div class="rounded-xl border border-line bg-surface-raised p-3">
+          <div class="text-[11px] text-muted">{{ localize("Devoluciones") }}</div>
+          <div class="mt-1 font-mono tabular-nums text-lg font-bold text-danger">
             {{ fmtUsd(flow.summary.refunds_total_usd) }}
           </div>
-          <div class="mt-0.5 text-[11px] text-slate-400">
+          <div class="mt-0.5 text-[11px] text-muted">
             {{ localize("Neto") }}: {{ fmtUsd(flow.summary.refunds_base_usd) }}
           </div>
         </div>
 
-        <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3">
-          <div class="text-[11px] text-emerald-300/80">{{ localize("Venta neta") }}</div>
-          <div class="mt-1 font-mono text-lg font-bold text-emerald-300">
+        <div class="rounded-xl border border-success/30 bg-success/10 p-3">
+          <div class="text-[11px] text-success">{{ localize("Venta neta") }}</div>
+          <div class="mt-1 font-mono tabular-nums text-lg font-bold text-success">
             {{ fmtUsd(flow.summary.net_total_usd) }}
           </div>
-          <div class="mt-0.5 text-[11px] text-slate-400">
+          <div class="mt-0.5 text-[11px] text-muted">
             {{ localize("Sin IVA/IGTF") }}: {{ fmtUsd(flow.summary.net_base_usd) }}
           </div>
         </div>
 
-        <div class="rounded-xl border border-sky-500/30 bg-sky-950/20 p-3">
-          <div class="text-[11px] text-sky-300/80">{{ localize("Cobro real") }}</div>
-          <div class="mt-1 font-mono text-lg font-bold text-sky-300">
+        <div class="rounded-xl border border-info/30 bg-info/10 p-3">
+          <div class="text-[11px] text-info">{{ localize("Cobro real") }}</div>
+          <div class="mt-1 font-mono tabular-nums text-lg font-bold text-info">
             {{ fmtUsd(flow.summary.collected_usd) }}
           </div>
-          <div class="mt-0.5 text-[11px] text-slate-400">
+          <div class="mt-0.5 text-[11px] text-muted">
             {{ localize("Abonos") }}: {{ fmtUsd(flow.summary.repaid_usd) }}
           </div>
         </div>
 
-        <div class="rounded-xl border border-slate-700/80 bg-slate-900/80 p-3">
-          <div class="text-[11px] text-slate-400">{{ localize("Gastos / Crédito") }}</div>
-          <div class="mt-1 font-mono text-lg font-bold text-amber-300">
+        <div class="rounded-xl border border-line bg-surface-raised p-3">
+          <div class="text-[11px] text-muted">{{ localize("Gastos / Crédito") }}</div>
+          <div class="mt-1 font-mono tabular-nums text-lg font-bold text-warning">
             {{ fmtUsd(flow.summary.expenses_usd) }}
           </div>
-          <div class="mt-0.5 text-[11px] text-slate-400">
+          <div class="mt-0.5 text-[11px] text-muted">
             {{ localize("Fiado mayor") }}: {{ fmtUsd(flow.summary.wholesale_credit_usd) }}
           </div>
         </div>
       </div>
 
       <!-- 资金渠道分布（高亮有流水的渠道） -->
-      <div v-if="flow?.channels?.length" class="shrink-0 rounded-xl border border-slate-700/80 bg-slate-900/60 p-3">
+      <div v-if="flow?.channels?.length" class="shrink-0 rounded-xl border border-line bg-surface-raised p-3">
         <div class="mb-2 flex items-center justify-between">
-          <span class="text-xs font-semibold text-slate-300">{{ localize("Canales de cobro") }}</span>
+          <span class="text-xs font-semibold text-secondary">{{ localize("Canales de cobro") }}</span>
           <button
             v-if="hasZeroChannels"
             type="button"
-            class="text-[11px] text-slate-400 hover:text-slate-200"
+            class="text-[11px] text-muted hover:text-primary"
             @click="showZeroChannels = !showZeroChannels"
           >
             {{ showZeroChannels ? localize("Ocultar en cero") : localize("Mostrar todos") }}
@@ -230,31 +230,31 @@
             class="rounded-lg border px-2.5 py-2"
             :class="
               ch.has_movement
-                ? 'border-emerald-500/35 bg-slate-950/70'
-                : 'border-slate-800 bg-slate-950/30 opacity-50'
+                ? 'border-line bg-surface'
+                : 'border-line bg-surface opacity-50'
             "
           >
-            <div class="truncate text-[10px] font-medium text-slate-400">
+            <div class="truncate text-[10px] font-medium text-muted">
               {{ channelLabel(ch.key) }}
             </div>
-            <div class="mt-0.5 font-mono text-xs font-semibold text-white">
+            <div class="mt-0.5 font-mono tabular-nums text-xs font-semibold text-primary">
               {{ ch.currency === "Bs" ? formatBsAmount(ch.amount) : fmtUsd(ch.amount) }}
             </div>
-            <div v-if="ch.currency === 'Bs'" class="font-mono text-[10px] text-slate-400">
+            <div v-if="ch.currency === 'Bs'" class="font-mono tabular-nums text-[10px] text-muted">
               ≈ {{ fmtUsd(ch.amount_usd) }}
             </div>
           </div>
         </div>
-        <div v-else class="text-xs text-slate-500">{{ localize("Sin movimientos de cobro en este filtro.") }}</div>
+        <div v-else class="text-xs text-muted">{{ localize("Sin movimientos de cobro en este filtro.") }}</div>
       </div>
 
       <!-- 流水明细标签页 -->
-      <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-700/80 bg-slate-900/60">
+      <div class="relative flex min-h-[320px] flex-col overflow-hidden rounded-xl border border-line bg-surface lg:min-h-0 lg:flex-1">
         <div
           v-if="loading"
-          class="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 animate-pulse bg-emerald-400/80"
+          class="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 animate-pulse bg-accent/80"
         />
-        <div class="shrink-0 flex flex-wrap items-center gap-1 border-b border-slate-700/80 px-2.5 py-2">
+        <div class="shrink-0 flex flex-wrap items-center gap-1 border-b border-line bg-surface-raised px-2.5 py-2">
           <button
             v-for="tab in detailTabs"
             :key="tab.value"
@@ -262,13 +262,13 @@
             class="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
             :class="
               activeTab === tab.value
-                ? 'bg-slate-700 text-white'
-                : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                ? 'bg-surface text-primary shadow-sm'
+                : 'text-secondary hover:bg-surface-muted hover:text-primary'
             "
             @click="activeTab = tab.value"
           >
             {{ tab.label }}
-            <span class="ml-1 rounded bg-slate-900/70 px-1.5 py-0.5 text-[10px] text-slate-300">
+            <span class="ml-1 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] tabular-nums text-secondary">
               {{ tab.count }}
             </span>
           </button>
@@ -276,8 +276,8 @@
 
         <div class="min-h-0 flex-1 overflow-auto transition-opacity duration-150" :class="{ 'opacity-60': loading && flow }">
           <!-- 1. 全部流水时间线 -->
-          <table v-if="activeTab === 'timeline'" class="w-full text-left text-xs">
-            <thead class="sticky top-0 bg-slate-900 text-[11px] text-slate-400">
+          <table v-if="activeTab === 'timeline'" class="w-full min-w-[840px] text-left text-xs">
+            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
               <tr>
                 <th class="px-3 py-2">{{ localize("Hora") }}</th>
                 <th class="px-3 py-2">{{ localize("Tipo") }}</th>
@@ -289,9 +289,9 @@
                 <th class="px-3 py-2 text-right">{{ localize("Neto") }}</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-800/80">
-              <tr v-for="row in flow?.timeline || []" :key="row.id" class="hover:bg-slate-800/40">
-                <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-300">{{ shortTime(row.created_at) }}</td>
+            <tbody class="divide-y divide-line">
+              <tr v-for="row in flow?.timeline || []" :key="row.id" class="hover:bg-surface-raised">
+                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(row.created_at) }}</td>
                 <td class="px-3 py-2">
                   <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="typeBadgeClass(row.type)">
                     {{ typeLabel(row.type) }}
@@ -302,31 +302,31 @@
                     {{ scopeLabel(row.source_scope) }}
                   </span>
                 </td>
-                <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-200">{{ row.ref }}</td>
-                <td class="px-3 py-2 text-slate-200">
+                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-primary">{{ row.ref }}</td>
+                <td class="px-3 py-2 text-primary">
                   {{ row.party }}
-                  <span v-if="row.note" class="ml-1 text-[10px] text-slate-400">({{ row.note }})</span>
+                  <span v-if="row.note" class="ml-1 text-[10px] text-muted">({{ row.note }})</span>
                 </td>
-                <td class="px-3 py-2 text-slate-300">{{ row.method || "-" }}</td>
+                <td class="px-3 py-2 text-secondary">{{ row.method || "-" }}</td>
                 <td
-                  class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold"
-                  :class="row.amount_usd < 0 ? 'text-rose-300' : 'text-emerald-300'"
+                  class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums"
+                  :class="row.amount_usd < 0 ? 'text-danger' : 'text-success'"
                 >
                   {{ fmtUsd(row.amount_usd) }}
                 </td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono text-slate-400">
+                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-muted">
                   {{ fmtUsd(row.base_usd) }}
                 </td>
               </tr>
               <tr v-if="!flow?.timeline?.length">
-                <td colspan="8" class="px-3 py-8 text-center text-slate-500">{{ localize("Sin movimientos") }}</td>
+                <td colspan="8" class="px-3 py-8 text-center text-muted">{{ localize("Sin movimientos") }}</td>
               </tr>
             </tbody>
           </table>
 
           <!-- 2. 销售单（可展开商品明细） -->
-          <table v-else-if="activeTab === 'orders'" class="w-full text-left text-xs">
-            <thead class="sticky top-0 bg-slate-900 text-[11px] text-slate-400">
+          <table v-else-if="activeTab === 'orders'" class="w-full min-w-[840px] text-left text-xs">
+            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
               <tr>
                 <th class="px-3 py-2">{{ localize("Hora") }}</th>
                 <th class="px-3 py-2">{{ localize("N°") }}</th>
@@ -339,59 +339,59 @@
                 <th class="px-3 py-2">{{ localize("Estado") }}</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-800/80">
+            <tbody class="divide-y divide-line">
               <template v-for="o in flow?.orders || []" :key="o.id">
-                <tr class="cursor-pointer hover:bg-slate-800/50" @click="toggleOrder(o.id)">
-                  <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-300">{{ shortTime(o.created_at) }}</td>
-                  <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-100">
+                <tr class="cursor-pointer hover:bg-surface-raised" @click="toggleOrder(o.id)">
+                  <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(o.created_at) }}</td>
+                  <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-primary">
                     {{ o.order_no }}
-                    <span class="ml-1 text-[10px] text-slate-400">({{ o.items_count }})</span>
+                    <span class="ml-1 text-[10px] text-muted">({{ o.items_count }})</span>
                   </td>
                   <td class="px-3 py-2">
                     <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="scopeBadgeClass(o.source_scope)">
                       {{ scopeLabel(o.source_scope) }}
                     </span>
                   </td>
-                  <td class="px-3 py-2 text-slate-200">{{ o.client_name }}</td>
-                  <td class="px-3 py-2 text-slate-300">{{ o.payment_method }}</td>
-                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold text-white">{{ fmtUsd(o.total_usd) }}</td>
-                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono text-slate-400">{{ fmtUsd(o.base_amount_usd) }}</td>
-                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono text-sky-300">{{ fmtUsd(o.paid_at_sale_usd) }}</td>
-                  <td class="px-3 py-2 text-[11px]" :class="o.status === 'REFUNDED' ? 'text-rose-300' : 'text-emerald-300'">
+                  <td class="px-3 py-2 text-primary">{{ o.client_name }}</td>
+                  <td class="px-3 py-2 text-secondary">{{ o.payment_method }}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-primary">{{ fmtUsd(o.total_usd) }}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-muted">{{ fmtUsd(o.base_amount_usd) }}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-info">{{ fmtUsd(o.paid_at_sale_usd) }}</td>
+                  <td class="px-3 py-2 text-[11px]" :class="o.status === 'REFUNDED' ? 'text-danger' : 'text-success'">
                     {{ o.status }}
                   </td>
                 </tr>
-                <tr v-if="expandedOrderId === o.id" class="bg-slate-950/70">
+                <tr v-if="expandedOrderId === o.id" class="bg-surface-raised">
                   <td colspan="9" class="px-6 py-2">
                     <div v-if="o.items?.length" class="space-y-1">
                       <div
                         v-for="it in o.items"
                         :key="it.id"
-                        class="flex items-center justify-between text-[11px] text-slate-300"
+                        class="flex items-center justify-between text-[11px] text-secondary"
                       >
                         <div class="truncate pr-3">
-                          <span class="font-mono text-slate-400">{{ it.oem }}</span>
-                          <span class="ml-2 text-slate-200">{{ it.name }}</span>
+                          <span class="font-mono tabular-nums text-muted">{{ it.oem }}</span>
+                          <span class="ml-2 text-primary">{{ it.name }}</span>
                         </div>
                         <div class="whitespace-nowrap font-mono">
                           {{ it.quantity }} {{ it.unit_code || "u" }} × {{ fmtUsd(it.price_usd) }} =
-                          <span class="text-white">{{ fmtUsd(it.subtotal_usd) }}</span>
+                          <span class="text-primary">{{ fmtUsd(it.subtotal_usd) }}</span>
                         </div>
                       </div>
                     </div>
-                    <div v-else class="text-[11px] text-slate-500">{{ localize("Sin líneas") }}</div>
+                    <div v-else class="text-[11px] text-muted">{{ localize("Sin líneas") }}</div>
                   </td>
                 </tr>
               </template>
               <tr v-if="!flow?.orders?.length">
-                <td colspan="9" class="px-3 py-8 text-center text-slate-500">{{ localize("Sin ventas") }}</td>
+                <td colspan="9" class="px-3 py-8 text-center text-muted">{{ localize("Sin ventas") }}</td>
               </tr>
             </tbody>
           </table>
 
           <!-- 3. 退货单 -->
-          <table v-else-if="activeTab === 'refunds'" class="w-full text-left text-xs">
-            <thead class="sticky top-0 bg-slate-900 text-[11px] text-slate-400">
+          <table v-else-if="activeTab === 'refunds'" class="w-full min-w-[840px] text-left text-xs">
+            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
               <tr>
                 <th class="px-3 py-2">{{ localize("Hora") }}</th>
                 <th class="px-3 py-2">{{ localize("Orden") }}</th>
@@ -403,30 +403,30 @@
                 <th class="px-3 py-2 text-right">{{ localize("Efectivo dev.") }}</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-800/80">
-              <tr v-for="r in flow?.refunds || []" :key="r.id" class="hover:bg-slate-800/40">
-                <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-300">{{ shortTime(r.created_at) }}</td>
-                <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-200">{{ r.order_no }}</td>
+            <tbody class="divide-y divide-line">
+              <tr v-for="r in flow?.refunds || []" :key="r.id" class="hover:bg-surface-raised">
+                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(r.created_at) }}</td>
+                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-primary">{{ r.order_no }}</td>
                 <td class="px-3 py-2">
                   <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="scopeBadgeClass(r.source_scope)">
                     {{ scopeLabel(r.source_scope) }}
                   </span>
                 </td>
-                <td class="px-3 py-2 text-slate-200">{{ r.client_name }}</td>
-                <td class="px-3 py-2 text-slate-300">{{ r.refund_method || "-" }}</td>
-                <td class="px-3 py-2 text-slate-300">{{ r.created_by }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold text-rose-300">{{ fmtUsd(r.refund_amount_usd) }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono text-slate-300">{{ fmtUsd(r.returned_paid_usd) }}</td>
+                <td class="px-3 py-2 text-primary">{{ r.client_name }}</td>
+                <td class="px-3 py-2 text-secondary">{{ r.refund_method || "-" }}</td>
+                <td class="px-3 py-2 text-secondary">{{ r.created_by }}</td>
+                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-danger">{{ fmtUsd(r.refund_amount_usd) }}</td>
+                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-secondary">{{ fmtUsd(r.returned_paid_usd) }}</td>
               </tr>
               <tr v-if="!flow?.refunds?.length">
-                <td colspan="8" class="px-3 py-8 text-center text-slate-500">{{ localize("Sin devoluciones") }}</td>
+                <td colspan="8" class="px-3 py-8 text-center text-muted">{{ localize("Sin devoluciones") }}</td>
               </tr>
             </tbody>
           </table>
 
           <!-- 4. 客户回款（Abonos） -->
-          <table v-else-if="activeTab === 'repayments'" class="w-full text-left text-xs">
-            <thead class="sticky top-0 bg-slate-900 text-[11px] text-slate-400">
+          <table v-else-if="activeTab === 'repayments'" class="w-full min-w-[840px] text-left text-xs">
+            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
               <tr>
                 <th class="px-3 py-2">{{ localize("Hora") }}</th>
                 <th class="px-3 py-2">{{ localize("Cliente") }}</th>
@@ -437,27 +437,27 @@
                 <th class="px-3 py-2 text-right">{{ localize("Equiv. USD") }}</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-800/80">
-              <tr v-for="p in flow?.repayments || []" :key="p.id" class="hover:bg-slate-800/40">
-                <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-300">{{ shortTime(p.created_at) }}</td>
-                <td class="px-3 py-2 text-slate-200">{{ p.client_name }}</td>
-                <td class="px-3 py-2 text-slate-300">{{ p.payment_method }}</td>
-                <td class="px-3 py-2 font-mono text-slate-300">{{ p.reference_no || "-" }}</td>
-                <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-300">
+            <tbody class="divide-y divide-line">
+              <tr v-for="p in flow?.repayments || []" :key="p.id" class="hover:bg-surface-raised">
+                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(p.created_at) }}</td>
+                <td class="px-3 py-2 text-primary">{{ p.client_name }}</td>
+                <td class="px-3 py-2 text-secondary">{{ p.payment_method }}</td>
+                <td class="px-3 py-2 font-mono tabular-nums text-secondary">{{ p.reference_no || "-" }}</td>
+                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">
                   {{ p.original_currency }} {{ fmtNum(p.original_amount) }}
                 </td>
-                <td class="px-3 py-2 text-slate-400">{{ (p.orders || []).join(", ") || "-" }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold text-sky-300">{{ fmtUsd(p.amount_usd) }}</td>
+                <td class="px-3 py-2 text-muted">{{ (p.orders || []).join(", ") || "-" }}</td>
+                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-info">{{ fmtUsd(p.amount_usd) }}</td>
               </tr>
               <tr v-if="!flow?.repayments?.length">
-                <td colspan="7" class="px-3 py-8 text-center text-slate-500">{{ localize("Sin abonos") }}</td>
+                <td colspan="7" class="px-3 py-8 text-center text-muted">{{ localize("Sin abonos") }}</td>
               </tr>
             </tbody>
           </table>
 
           <!-- 5. 现金支出 -->
-          <table v-else class="w-full text-left text-xs">
-            <thead class="sticky top-0 bg-slate-900 text-[11px] text-slate-400">
+          <table v-else class="w-full min-w-[840px] text-left text-xs">
+            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
               <tr>
                 <th class="px-3 py-2">{{ localize("Hora") }}</th>
                 <th class="px-3 py-2">{{ localize("Categoría") }}</th>
@@ -468,20 +468,20 @@
                 <th class="px-3 py-2 text-right">{{ localize("Equiv. USD") }}</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-800/80">
-              <tr v-for="e in flow?.expenses || []" :key="e.id" class="hover:bg-slate-800/40">
-                <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-300">{{ shortTime(e.created_at) }}</td>
-                <td class="px-3 py-2 text-slate-200">{{ e.category }}</td>
-                <td class="px-3 py-2 text-slate-300">{{ e.description }}</td>
-                <td class="px-3 py-2 text-slate-300">{{ e.payment_method }}</td>
-                <td class="px-3 py-2 text-slate-300">{{ e.operator }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono text-slate-300">
+            <tbody class="divide-y divide-line">
+              <tr v-for="e in flow?.expenses || []" :key="e.id" class="hover:bg-surface-raised">
+                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(e.created_at) }}</td>
+                <td class="px-3 py-2 text-primary">{{ e.category }}</td>
+                <td class="px-3 py-2 text-secondary">{{ e.description }}</td>
+                <td class="px-3 py-2 text-secondary">{{ e.payment_method }}</td>
+                <td class="px-3 py-2 text-secondary">{{ e.operator }}</td>
+                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-secondary">
                   {{ e.currency }} {{ fmtNum(e.amount) }}
                 </td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold text-amber-300">{{ fmtUsd(e.amount_usd) }}</td>
+                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-warning">{{ fmtUsd(e.amount_usd) }}</td>
               </tr>
               <tr v-if="!flow?.expenses?.length">
-                <td colspan="7" class="px-3 py-8 text-center text-slate-500">{{ localize("Sin gastos") }}</td>
+                <td colspan="7" class="px-3 py-8 text-center text-muted">{{ localize("Sin gastos") }}</td>
               </tr>
             </tbody>
           </table>
@@ -565,16 +565,16 @@ function scopeLabel(key) {
   return localize("Tienda");
 }
 function scopeBadgeClass(key) {
-  if (key === "fiscal") return "bg-violet-500/20 text-violet-300";
-  if (key === "mayor") return "bg-amber-500/20 text-amber-300";
-  if (key === "detal") return "bg-sky-500/20 text-sky-300";
-  return "bg-slate-700 text-slate-300";
+  if (key === "fiscal") return "bg-accent/10 text-accent";
+  if (key === "mayor") return "bg-wholesale/10 text-wholesale";
+  if (key === "detal") return "bg-info/10 text-info";
+  return "bg-surface-muted text-secondary";
 }
 function scopeBadgeText(key) {
-  if (key === "fiscal") return "text-violet-300";
-  if (key === "mayor") return "text-amber-300";
-  if (key === "detal") return "text-sky-300";
-  return "text-emerald-300";
+  if (key === "fiscal") return "text-accent";
+  if (key === "mayor") return "text-wholesale";
+  if (key === "detal") return "text-info";
+  return "text-success";
 }
 function typeLabel(type) {
   if (type === "SALE") return localize("Venta");
@@ -583,10 +583,10 @@ function typeLabel(type) {
   return localize("Gasto");
 }
 function typeBadgeClass(type) {
-  if (type === "SALE") return "bg-emerald-500/15 text-emerald-300";
-  if (type === "REFUND") return "bg-rose-500/20 text-rose-300";
-  if (type === "REPAYMENT") return "bg-sky-500/20 text-sky-300";
-  return "bg-amber-500/20 text-amber-300";
+  if (type === "SALE") return "bg-success/10 text-success";
+  if (type === "REFUND") return "bg-danger/10 text-danger";
+  if (type === "REPAYMENT") return "bg-info/10 text-info";
+  return "bg-warning/10 text-warning";
 }
 function fmtNum(val) {
   return formatNumber(Number(val || 0), 2);
