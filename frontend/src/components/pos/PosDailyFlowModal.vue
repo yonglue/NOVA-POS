@@ -127,7 +127,7 @@
       </div>
 
       <!-- 紧凑汇总条 + 固定收款方式（一次展示完，把空间留给下方流水） -->
-      <div v-if="flow" class="shrink-0 grid gap-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div v-if="flow" class="shrink-0 grid items-start gap-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <!-- 核心 KPI 条 -->
         <div v-if="flow.summary" class="rounded-xl border border-line bg-surface-raised px-3 py-2">
           <div class="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3 xl:grid-cols-5">
@@ -238,7 +238,7 @@
                 ? 'bg-surface text-primary shadow-sm'
                 : 'text-secondary hover:bg-surface-muted hover:text-primary'
             "
-            @click="activeTab = tab.value"
+            @click="selectTab(tab.value)"
           >
             {{ tab.label }}
             <span class="ml-1 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] tabular-nums text-secondary">
@@ -521,6 +521,7 @@ const scope = ref("all");
 const selectedOperator = ref("");
 const searchQuery = ref("");
 const activeTab = ref("timeline");
+const autoQuoteTab = ref(false);
 const detail = ref(null);
 const loading = ref(false);
 const error = ref("");
@@ -551,6 +552,7 @@ const CHANNEL_LABELS = {
   transfer: "Transferencia",
   zelle: "Zelle",
   usdt: "USDT",
+  other: "Otros (histórico)",
 };
 
 function channelLabel(key) {
@@ -573,13 +575,13 @@ function typeLabel(type) {
   if (type === "SALE") return localize("Venta");
   if (type === "REFUND") return localize("Devol.");
   if (type === "REPAYMENT") return localize("Abono");
-  return localize("Gasto");
+  return type || "-";
 }
 function typeBadgeClass(type) {
   if (type === "SALE") return "bg-success/10 text-success";
   if (type === "REFUND") return "bg-danger/10 text-danger";
   if (type === "REPAYMENT") return "bg-info/10 text-info";
-  return "bg-warning/10 text-warning";
+  return "bg-surface-muted text-secondary";
 }
 function fmtNum(val) {
   return formatNumber(Number(val || 0), 2);
@@ -640,14 +642,20 @@ function setScope(next) {
   scope.value = next;
   fetchFlow();
 }
+function selectTab(value) {
+  autoQuoteTab.value = false;
+  activeTab.value = value;
+}
 
 let searchTimer = null;
+let fetchSeq = 0;
 
 async function fetchFlow() {
   if (searchTimer) {
     clearTimeout(searchTimer);
     searchTimer = null;
   }
+  const seq = ++fetchSeq;
   loading.value = true;
   try {
     const params = new URLSearchParams({
@@ -657,6 +665,7 @@ async function fetchFlow() {
     if (selectedOperator.value) params.set("operator", selectedOperator.value);
     if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
     const res = await apiFetch(`/api/pos/daily-flow?${params.toString()}`);
+    if (seq !== fetchSeq) return;
     if (!res.ok) {
       if (res.status === 404) {
         throw new Error(
@@ -664,25 +673,37 @@ async function fetchFlow() {
         );
       }
       const data = await res.json().catch(() => ({}));
+      if (seq !== fetchSeq) return;
       throw new Error(data.detail || `HTTP ${res.status}`);
     }
     const nextFlow = await res.json();
+    if (seq !== fetchSeq) return;
     error.value = "";
     flow.value = nextFlow;
-    // 当日只有报价单（或搜索只命中报价单）时，自动切到报价单标签，避免看起来没数据。
+    // 当日只有报价单（或搜索只命中报价单）时自动切到报价单标签；
+    // 结果不再只有报价单时，把此前自动切过去的标签还原回 Todo。
     const hasQuotes = (nextFlow?.quotes || []).length > 0;
     const hasOtherActivity =
       (nextFlow?.timeline || []).length > 0 ||
       (nextFlow?.orders || []).length > 0 ||
       (nextFlow?.refunds || []).length > 0 ||
       (nextFlow?.repayments || []).length > 0;
-    if (hasQuotes && !hasOtherActivity && (activeTab.value === "timeline" || activeTab.value === "orders")) {
+    if (
+      hasQuotes &&
+      !hasOtherActivity &&
+      (activeTab.value === "timeline" || activeTab.value === "orders")
+    ) {
       activeTab.value = "quotes";
+      autoQuoteTab.value = true;
+    } else if (autoQuoteTab.value && !hasQuotes) {
+      activeTab.value = "timeline";
+      autoQuoteTab.value = false;
     }
   } catch (err) {
+    if (seq !== fetchSeq) return;
     error.value = err?.message || localize("Error al cargar el flujo diario");
   } finally {
-    loading.value = false;
+    if (seq === fetchSeq) loading.value = false;
   }
 }
 
@@ -704,9 +725,18 @@ watch(
       scope.value = "all";
       searchQuery.value = "";
       activeTab.value = "timeline";
+      autoQuoteTab.value = false;
       detail.value = null;
       fetchFlow();
     } else {
+      // 关闭时作废未返回的请求与待触发的搜索防抖，避免后台回写状态。
+      if (searchTimer) {
+        clearTimeout(searchTimer);
+        searchTimer = null;
+      }
+      fetchSeq += 1;
+      loading.value = false;
+      autoQuoteTab.value = false;
       detail.value = null;
     }
   },

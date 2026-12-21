@@ -287,7 +287,11 @@ const amountItems = computed(() => {
   const d = data.value;
   if (!d) return [];
   if (kind.value === "order") {
-    const credit = Math.max(0, Number(d.total_usd || 0) - Number(d.paid_at_sale_usd || 0));
+    // 已整单退款的赊销单，欠款已冲回，不应再显示“Crédito”。
+    const credit =
+      d.status === "REFUNDED"
+        ? 0
+        : Math.max(0, Number(d.total_usd || 0) - Number(d.paid_at_sale_usd || 0));
     return [
       { label: localize("Base"), value: fmtUsd(d.base_amount_usd) },
       { label: localize("IVA"), value: fmtUsd(d.tax_amount_usd) },

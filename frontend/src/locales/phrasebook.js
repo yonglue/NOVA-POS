@@ -16,6 +16,7 @@ export const PHRASEBOOK = {
   "Gastos / Crédito": { zh: "支出 / 信用", en: "Expenses / Credit" },
   "Fiado mayor": { zh: "批发赊账", en: "Wholesale credit" },
   "Canales de cobro": { zh: "收款渠道", en: "Collection channels" },
+  "Otros (histórico)": { zh: "其他（历史混付）", en: "Other (legacy mix)" },
   "Ocultar en cero": { zh: "隐藏零流水", en: "Hide zero" },
   "Mostrar todos": { zh: "显示全部", en: "Show all" },
   "Sin movimientos de cobro en este filtro.": { zh: "此筛选下没有收款流水。", en: "No collection movements in this filter." },

@@ -415,3 +415,136 @@ def test_daily_flow_search_spans_all_dates(session: Session):
     )
     assert by_quote["search_all_dates"] is True
     assert [q["quotation_no"] for q in by_quote["quotes"]] == ["QT-OLD-1"]
+
+
+def test_daily_flow_legacy_repaid_order_not_counted_at_sale(session: Session):
+    """旧单 paid_at_sale 为 0 时，后续回款核销不能又被当成成交日实收。"""
+    day_dt = datetime(2026, 12, 18, 10, 0)
+    order = _make_order(
+        session,
+        "LEG-REPAID",
+        day=day_dt,
+        base=100.0,
+        paid=0.0,
+        payment_method="Pago_Mixto",
+        payment_status="PAID",
+    )
+    # 模拟旧数据：成交实收缺列，paid_amount 已被后续回款核销补满；
+    # 拆分字段是旧版写坏的全 0。
+    order.paid_at_sale_usd = 0.0
+    order.paid_amount_usd = 100.0
+    order.payment_splits = json.dumps(
+        {"cashUsd": 0, "cashBs": 0, "cardPos": 0, "biopago": 0, "pagoMovil": 0}
+    )
+    cli = Client(name="Cliente Legado", debt=0.0)
+    session.add(cli)
+    session.flush()
+    pay = ClientPaymentRecord(
+        client_id=cli.id,
+        client_name=cli.name,
+        amount_usd=100.0,
+        original_currency="BS",
+        original_amount=1000.0,
+        bcv_rate=10.0,
+        payment_method="CASH_BS",
+        operator="cajero1",
+        timestamp=day_dt + timedelta(hours=4, minutes=30),
+    )
+    session.add(pay)
+    session.flush()
+    session.add(
+        ClientPaymentAllocation(
+            payment_id=pay.id,
+            order_id=order.id,
+            amount_usd=100.0,
+            effective_date=day_dt.date(),
+        )
+    )
+    session.commit()
+
+    flow = build_daily_flow(session, target_date=day_dt.date(), scope="all", can_view_all=True)
+    assert flow["summary"]["paid_at_sale_usd"] == 0.0
+    assert flow["summary"]["repaid_usd"] == 100.0
+    assert flow["summary"]["collected_usd"] == 100.0  # 不是 200
+    assert round(sum(c["amount_usd"] for c in flow["channels"]), 2) == 100.0
+    cash_bs = next(c for c in flow["channels"] if c["key"] == "cashBs")
+    assert cash_bs["amount_usd"] == 100.0
+
+
+def test_daily_flow_legacy_paid_at_sale_falls_back_without_double_count(session: Session):
+    """没有回款核销的早期 PAID 单仍应计入成交实收；无法归类的旧混付进 other 兜底桶。"""
+    day_dt = datetime(2026, 12, 19, 10, 0)
+    order = _make_order(
+        session,
+        "LEG-CASH",
+        day=day_dt,
+        base=80.0,
+        paid=0.0,
+        payment_method="Pago_Mixto",
+        payment_status="PAID",
+    )
+    order.paid_at_sale_usd = 0.0
+    order.paid_amount_usd = 80.0
+    order.payment_splits = json.dumps(
+        {"cashUsd": 0, "cashBs": 0, "cardPos": 0, "biopago": 0, "pagoMovil": 0}
+    )
+    session.commit()
+
+    flow = build_daily_flow(session, target_date=day_dt.date(), scope="all", can_view_all=True)
+    assert flow["summary"]["paid_at_sale_usd"] == 80.0
+    assert flow["summary"]["collected_usd"] == 80.0
+    assert round(sum(c["amount_usd"] for c in flow["channels"]), 2) == 80.0
+    other = next(c for c in flow["channels"] if c["key"] == "other")
+    assert other["amount_usd"] == 80.0
+
+
+def test_daily_flow_search_matches_repayment_by_applied_order_no(session: Session):
+    day_dt = datetime(2026, 12, 15, 10, 0)
+    order = _make_order(
+        session,
+        "M-SRCH-9",
+        day=day_dt,
+        sales_channel="mayor",
+        sale_mode="mayor",
+        base=100.0,
+        paid=0.0,
+        payment_status="PARTIAL",
+    )
+    cli = Client(name="Cliente Busqueda", debt=40.0)
+    session.add(cli)
+    session.flush()
+    pay = ClientPaymentRecord(
+        client_id=cli.id,
+        client_name=cli.name,
+        amount_usd=40.0,
+        original_currency="USD",
+        original_amount=40.0,
+        bcv_rate=10.0,
+        payment_method="Cash_USD",
+        operator="cajero1",
+        timestamp=day_dt + timedelta(days=3, hours=4, minutes=15),
+    )
+    session.add(pay)
+    session.flush()
+    session.add(
+        ClientPaymentAllocation(
+            payment_id=pay.id,
+            order_id=order.id,
+            amount_usd=40.0,
+            effective_date=day_dt.date() + timedelta(days=3),
+        )
+    )
+    session.commit()
+
+    flow = build_daily_flow(
+        session,
+        target_date=day_dt.date() + timedelta(days=7),
+        scope="all",
+        q="M-SRCH-9",
+        can_view_all=True,
+    )
+    assert flow["search_all_dates"] is True
+    assert flow["summary"]["repaid_usd"] == 40.0
+    assert flow["summary"]["collected_usd"] == 40.0
+    assert {row["type"] for row in flow["timeline"]} == {"SALE", "REPAYMENT"}
+    assert flow["repayments"][0]["orders"] == ["M-SRCH-9"]

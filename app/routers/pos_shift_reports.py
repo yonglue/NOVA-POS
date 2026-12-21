@@ -57,7 +57,7 @@ def get_pos_daily_flow(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage", "financial:view")),
 ):
-    """报价单每日只读流水（单向包含 Facturación 只读记录，无需先开班）。"""
+    """每日收款流水（销售、退款、客户回款与 Mayor 报价单；不含费用）。"""
     if date:
         target = datetime.strptime(_validate_date_str(date), "%Y-%m-%d").date()
     else:

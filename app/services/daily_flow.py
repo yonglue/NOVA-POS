@@ -16,6 +16,7 @@ import json
 from datetime import date, datetime, timedelta
 from typing import Optional
 
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.models import (
@@ -66,7 +67,34 @@ def _matches_scope(source: str, target_scope: str) -> bool:
 
 
 def _empty_channels() -> dict[str, dict[str, float]]:
-    return {key: {"amount": 0.0, "amount_usd": 0.0} for key, _ in CHANNEL_DEFS}
+    channels = {key: {"amount": 0.0, "amount_usd": 0.0} for key, _ in CHANNEL_DEFS}
+    # 兜底桶：只给无法映射到 8 个渠道的旧单/旧退款（如全 0 拆分的 Pago_Mixto）。
+    # 有条目时才返回给前端，正常营业日仍固定展示 8 个渠道。
+    channels["other"] = {"amount": 0.0, "amount_usd": 0.0}
+    return channels
+
+
+def _order_paid_at_sale(
+    order: Order, allocated_by_order: Optional[dict[int, float]] = None
+) -> float:
+    """订单在成交时实际收到的钱。
+
+    新单直接读取 paid_at_sale_usd；旧单该字段为 0，而 paid_amount_usd 记录的是
+    “成交实收 + 后续客户回款核销”。因此必须扣除有效回款核销，否则一笔后来还清
+    的赊账会在成交日被当成已收款，又在回款日再算一次。
+    """
+    paid = float(getattr(order, "paid_at_sale_usd", 0) or 0)
+    if abs(paid) >= 0.005:
+        return paid
+    status = (order.payment_status or "").upper()
+    if status not in ("PAID", "PARTIAL"):
+        return 0.0
+    paid_amount = float(getattr(order, "paid_amount_usd", 0) or 0)
+    if paid_amount <= 0.0:
+        # 极早期 PAID 单没有 paid_at_sale_usd / paid_amount_usd，只能按整单实收兜底。
+        return float(order.total_usd or 0) if status == "PAID" else 0.0
+    allocated = float((allocated_by_order or {}).get(order.id or 0, 0.0) or 0.0)
+    return max(0.0, paid_amount - allocated)
 
 
 def _add_channel(
@@ -75,7 +103,7 @@ def _add_channel(
     amount_usd: float,
     amount_bs: float,
     rate: float,
-) -> None:
+) -> bool:
     m = (method or "").upper()
     safe_rate = rate if rate > 0 else 1.0
     if m in ("BS", "VES") or "CASH_BS" in m:
@@ -95,7 +123,7 @@ def _add_channel(
     elif "USDT" in m:
         key, is_bs = "usdt", False
     else:
-        return
+        return False
     if is_bs:
         bs_val = amount_bs if amount_bs != 0 else amount_usd * safe_rate
         usd_val = amount_usd if amount_usd != 0 else (bs_val / safe_rate)
@@ -104,12 +132,21 @@ def _add_channel(
     else:
         channels[key]["amount"] += amount_usd
         channels[key]["amount_usd"] += amount_usd
+    return True
+
+
+def _add_other(
+    channels: dict[str, dict[str, float]], amount_usd: float
+) -> None:
+    channels["other"]["amount"] += amount_usd
+    channels["other"]["amount_usd"] += amount_usd
 
 
 def _apply_order_to_channels(
     channels: dict[str, dict[str, float]],
     order: Order,
     fallback_rate: float,
+    allocated_by_order: Optional[dict[int, float]] = None,
 ) -> None:
     rate = float(order.bcv_rate or 0) or fallback_rate or 1.0
     raw = getattr(order, "payment_splits", None)
@@ -138,12 +175,11 @@ def _apply_order_to_channels(
     method = (order.payment_method or "").upper()
     if "FIADO" in method or "CREDIT" in method or "ABONO" in method:
         return
-    paid_usd = float(getattr(order, "paid_at_sale_usd", 0) or 0)
-    if abs(paid_usd) < 0.005 and (order.payment_status or "").upper() == "PAID":
-        paid_usd = float(getattr(order, "paid_amount_usd", 0) or order.total_usd or 0)
+    paid_usd = _order_paid_at_sale(order, allocated_by_order)
     if abs(paid_usd) < 0.005:
         return
-    _add_channel(channels, order.payment_method, paid_usd, paid_usd * rate, rate)
+    if not _add_channel(channels, order.payment_method, paid_usd, paid_usd * rate, rate):
+        _add_other(channels, paid_usd)
 
 
 def _apply_refund_to_channels(
@@ -163,7 +199,8 @@ def _apply_refund_to_channels(
     )
     method = getattr(refund, "refund_method", None)
     if method:
-        _add_channel(channels, method, -paid, -paid * rate, rate)
+        if not _add_channel(channels, method, -paid, -paid * rate, rate):
+            _add_other(channels, -paid)
         return
     if order is None:
         channels["cashUsd"]["amount"] -= paid
@@ -194,7 +231,8 @@ def _apply_refund_to_channels(
         channels["cashUsd"]["amount"] -= paid
         channels["cashUsd"]["amount_usd"] -= paid
         return
-    _add_channel(channels, order.payment_method, -paid, -paid * rate, rate)
+    if not _add_channel(channels, order.payment_method, -paid, -paid * rate, rate):
+        _add_other(channels, -paid)
 
 
 def _apply_repayment_to_channels(
@@ -213,6 +251,7 @@ def _apply_repayment_to_channels(
         except Exception:
             splits = None
         if isinstance(splits, list) and splits:
+            mapped_any = False
             for item in splits:
                 if not isinstance(item, dict):
                     continue
@@ -231,23 +270,31 @@ def _apply_repayment_to_channels(
                     is_bs = False
                 else:
                     is_bs = ("BS" in m or "VES" in m or "PAGO_MOVIL" in m or "TRANSFER" in m) and "USD" not in m and "USDT" not in m
-                _add_channel(
+                usd_eq = amount / rate if is_bs else amount
+                mapped_any = True
+                if not _add_channel(
                     channels,
                     method,
-                    amount / rate if is_bs else amount,
+                    usd_eq,
                     amount if is_bs else amount * rate,
                     rate,
-                )
-            return
+                ):
+                    _add_other(channels, usd_eq)
+            if mapped_any:
+                return
     currency = (getattr(record, "original_currency", "USD") or "USD").upper()
     original = float(getattr(record, "original_amount", 0) or 0) * scale
     if original > 0 and currency in ("BS", "VES"):
-        _add_channel(channels, record.payment_method or "", original / rate, original, rate)
+        usd_eq = original / rate
+        if not _add_channel(channels, record.payment_method or "", usd_eq, original, rate):
+            _add_other(channels, usd_eq)
     elif original > 0 and currency in ("USD", "USDT"):
-        _add_channel(channels, record.payment_method or "", original, original * rate, rate)
+        if not _add_channel(channels, record.payment_method or "", original, original * rate, rate):
+            _add_other(channels, original)
     else:
         amt = float(record.amount_usd or 0) * scale
-        _add_channel(channels, record.payment_method or "", amt, amt * rate, rate)
+        if not _add_channel(channels, record.payment_method or "", amt, amt * rate, rate):
+            _add_other(channels, amt)
 
 
 def _utc_to_ve_str(dt: Optional[datetime]) -> str:
@@ -280,7 +327,7 @@ def build_daily_flow(
     q: str = "",
     can_view_all: bool = False,
 ) -> dict:
-    """构建报价单每日只读流水（单向包含 Facturación 只读记录）。"""
+    """构建每日收款流水（销售、退款、回款、报价单；不含费用）。"""
     normalized_scope = (scope or "all").strip().lower()
     if normalized_scope not in VALID_SCOPES:
         normalized_scope = "all"
@@ -382,12 +429,40 @@ def build_daily_flow(
         for o in session.exec(select(Order).where(Order.id.in_(missing_order_ids))).all():
             order_map[o.id] = o
 
-    # 预加载订单商品明细
+    # 旧单成交实收兜底时需要扣除后续有效回款核销，避免与回款流水重复计入。
+    active_alloc_rows = session.exec(
+        select(
+            ClientPaymentAllocation.order_id,
+            func.sum(ClientPaymentAllocation.amount_usd),
+        )
+        .join(
+            ClientPaymentRecord,
+            ClientPaymentRecord.id == ClientPaymentAllocation.payment_id,
+        )
+        .where(ClientPaymentRecord.voided_at.is_(None))
+        .group_by(ClientPaymentAllocation.order_id)
+    ).all()
+    allocated_by_order = {
+        int(order_id): float(allocated or 0)
+        for order_id, allocated in active_alloc_rows
+        if order_id is not None
+    }
+
+    # 预加载订单商品明细（跨日期搜索时只加载命中当前筛选的订单）
     items_by_order: dict[int, list[dict]] = {}
-    today_order_ids = [o.id for o in orders_all if o.id is not None]
-    if today_order_ids:
+    if search_active:
+        item_order_ids = [
+            o.id
+            for o in orders_all
+            if o.id is not None
+            and _matches_scope(_source_scope(o), normalized_scope)
+            and _q_match(q, o.order_no, o.client_name, o.operator, o.payment_method)
+        ]
+    else:
+        item_order_ids = [o.id for o in orders_all if o.id is not None]
+    if item_order_ids:
         for item in session.exec(
-            select(OrderItem).where(OrderItem.order_id.in_(today_order_ids))
+            select(OrderItem).where(OrderItem.order_id.in_(item_order_ids))
         ).all():
             base_sub = item_base_usd(item)
             items_by_order.setdefault(item.order_id, []).append(
@@ -403,8 +478,13 @@ def build_daily_flow(
                 }
             )
 
+    quotes_visible = normalized_scope in ("all", "presupuesto", "mayor")
     converted_order_ids = {
-        qt.converted_order_id for qt in quotes_all if qt.converted_order_id
+        qt.converted_order_id
+        for qt in quotes_all
+        if qt.converted_order_id
+        and quotes_visible
+        and _q_match(q, qt.quotation_no, qt.client_name, qt.operator)
     }
     converted_order_nos: dict[int, str] = {}
     if converted_order_ids:
@@ -431,10 +511,26 @@ def build_daily_flow(
         for o in session.exec(select(Order).where(Order.id.in_(alloc_order_ids))).all():
             alloc_order_info[o.id] = (_source_scope(o), o.order_no or "")
 
-    # 预加载退款明细数量
-    refund_ids = [r.id for r in refunds_all if r.id is not None]
+    # 预加载退款不含税基础金额（跨日期搜索时只计算命中当前筛选的退款，
+    # 避免对整段历史退款逐条查明细）
+    if search_active:
+        refunds_for_base = []
+        for r in refunds_all:
+            orig = order_map.get(r.order_id)
+            src = _source_scope(orig) if orig is not None else "detal"
+            if not _matches_scope(src, normalized_scope):
+                continue
+            order_no = orig.order_no if orig else f"#{r.order_id}"
+            client_name = (orig.client_name if orig else "") or ""
+            if not _q_match(
+                q, order_no, client_name, r.created_by, r.refund_method, r.refund_reference
+            ):
+                continue
+            refunds_for_base.append(r)
+    else:
+        refunds_for_base = refunds_all
     refund_base_map: dict[int, float] = {}
-    for r in refunds_all:
+    for r in refunds_for_base:
         if r.id is not None:
             refund_base_map[r.id] = float(refund_breakdown(session, [r])["base"])
 
@@ -460,9 +556,7 @@ def build_daily_flow(
         sale_base = float(o.base_amount_usd or 0)
         iva = float(o.tax_amount_usd or 0)
         igtf = float(o.igtf_amount_usd or 0)
-        paid = float(getattr(o, "paid_at_sale_usd", 0) or 0)
-        if abs(paid) < 0.005 and (o.payment_status or "").upper() == "PAID":
-            paid = float(getattr(o, "paid_amount_usd", 0) or sale_total)
+        paid = _order_paid_at_sale(o, allocated_by_order)
         credit = max(0.0, sale_total - paid) if (src == "mayor" and o.status != "REFUNDED") else 0.0
         for bucket_key in (src, "total"):
             b = subtotals_raw[bucket_key]
@@ -554,9 +648,7 @@ def build_daily_flow(
         sale_base = float(o.base_amount_usd or 0)
         iva = float(o.tax_amount_usd or 0)
         igtf = float(o.igtf_amount_usd or 0)
-        paid = float(getattr(o, "paid_at_sale_usd", 0) or 0)
-        if abs(paid) < 0.005 and (o.payment_status or "").upper() == "PAID":
-            paid = float(getattr(o, "paid_amount_usd", 0) or sale_total)
+        paid = _order_paid_at_sale(o, allocated_by_order)
         gross_total += sale_total
         gross_base += sale_base
         iva_total += iva
@@ -566,7 +658,7 @@ def build_daily_flow(
             credit_total += max(0.0, sale_total - paid)
         if o.status != "REFUNDED":
             tickets_count += 1
-        _apply_order_to_channels(channels, o, fallback_rate)
+        _apply_order_to_channels(channels, o, fallback_rate, allocated_by_order)
         ts = _ve_str(o.created_at)
         items = items_by_order.get(o.id, [])
         row = {
@@ -700,7 +792,15 @@ def build_daily_flow(
                 continue
         if amt <= 0.004:
             continue
-        if not _q_match(q, p.client_name, p.reference_no, p.operator, p.payment_method, p.notes):
+        if not _q_match(
+            q,
+            p.client_name,
+            p.reference_no,
+            p.operator,
+            p.payment_method,
+            p.notes,
+            ", ".join(applied_order_nos),
+        ):
             continue
         scaled = (amt / p_total) if p_total > 0 else 1.0
         repaid_total += amt
@@ -799,6 +899,19 @@ def build_daily_flow(
                 "amount": amt,
                 "amount_usd": amt_usd,
                 "has_movement": abs(amt) >= 0.005 or abs(amt_usd) >= 0.005,
+            }
+        )
+    other_amt = round(channels["other"]["amount"], 2)
+    other_usd = round(channels["other"]["amount_usd"], 2)
+    if abs(other_amt) >= 0.005 or abs(other_usd) >= 0.005:
+        # 只在旧数据确实存在无法归类的实收时展示，正常营业日保持 8 个固定渠道。
+        channel_list.append(
+            {
+                "key": "other",
+                "currency": "USD",
+                "amount": other_amt,
+                "amount_usd": other_usd,
+                "has_movement": True,
             }
         )
 
