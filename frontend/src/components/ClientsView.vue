@@ -91,7 +91,6 @@
           ]"
           size="sm"
         />
-        <p class="text-xs font-medium text-muted">{{ $tv('Solo clientes con saldo pendiente') }}</p>
       </div>
     </div>
 

@@ -3228,7 +3228,6 @@ Object.assign(PHRASEBOOK, {
   "Saldo después del cobro": { zh: "收款后余额", en: "Balance after payment" },
   "Transferencia Bs.": { zh: "玻利瓦尔转账", en: "Bs. transfer" },
   "No hay saldos pendientes": { zh: "没有未结清的欠款", en: "No outstanding balances" },
-  "Solo clientes con saldo pendiente": { zh: "只看有欠款的客户", en: "Only clients with an open balance" },
   "Secciones de clientes": { zh: "客户分区", en: "Client sections" },
   "Reportes fiscales": { zh: "税控报表", en: "Fiscal reports" },
   "Cuándo se imprimió cada Reporte X y el histórico completo de Reportes Z.": { zh: "每张 X 报表的打印时间，以及全部 Z 报表记录。", en: "When each X report was printed, and the full history of Z reports.", es: "Cuándo se imprimió cada reporte X y el histórico completo de reportes Z." },
