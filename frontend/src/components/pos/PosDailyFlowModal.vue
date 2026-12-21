@@ -200,12 +200,12 @@
         </div>
 
         <div class="rounded-xl border border-line bg-surface-raised p-3">
-          <div class="text-[11px] text-muted">{{ localize("Gastos / Crédito") }}</div>
+          <div class="text-[11px] text-muted">{{ localize("Fiado mayor") }}</div>
           <div class="mt-1 font-mono tabular-nums text-lg font-bold text-warning">
-            {{ fmtUsd(flow.summary.expenses_usd) }}
+            {{ fmtUsd(flow.summary.wholesale_credit_usd) }}
           </div>
           <div class="mt-0.5 text-[11px] text-muted">
-            {{ localize("Fiado mayor") }}: {{ fmtUsd(flow.summary.wholesale_credit_usd) }}
+            {{ localize("Por cobrar") }}
           </div>
         </div>
       </div>
@@ -389,7 +389,67 @@
             </tbody>
           </table>
 
-          <!-- 3. 退货单 -->
+          <!-- 3. Mayor 报价单（Cotizaciones，只读展示，不计入收款/销售合计） -->
+          <table v-else-if="activeTab === 'quotes'" class="w-full min-w-[840px] text-left text-xs">
+            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
+              <tr>
+                <th class="px-3 py-2">{{ localize("Hora") }}</th>
+                <th class="px-3 py-2">{{ localize("N°") }}</th>
+                <th class="px-3 py-2">{{ localize("Cliente") }}</th>
+                <th class="px-3 py-2">{{ localize("Operador") }}</th>
+                <th class="px-3 py-2 text-right">{{ localize("Total") }}</th>
+                <th class="px-3 py-2">{{ localize("Estado") }}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+              <template v-for="qt in flow?.quotes || []" :key="qt.id">
+                <tr class="cursor-pointer hover:bg-surface-raised" @click="toggleQuote(qt.id)">
+                  <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(qt.created_at) }}</td>
+                  <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-primary">
+                    {{ qt.quotation_no }}
+                    <span class="ml-1 text-[10px] text-muted">({{ qt.items_count }})</span>
+                  </td>
+                  <td class="px-3 py-2 text-primary">{{ qt.client_name }}</td>
+                  <td class="px-3 py-2 text-secondary">{{ qt.operator }}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-primary">{{ fmtUsd(qt.total_usd) }}</td>
+                  <td class="px-3 py-2">
+                    <span
+                      class="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                      :class="qt.status === 'CONVERTED' ? 'bg-success/10 text-success' : 'bg-info/10 text-info'"
+                    >
+                      {{ qt.status === 'CONVERTED' ? localize("Convertida") : localize("Cotización") }}
+                    </span>
+                  </td>
+                </tr>
+                <tr v-if="expandedQuoteId === qt.id" class="bg-surface-raised">
+                  <td colspan="6" class="px-6 py-2">
+                    <div v-if="qt.items?.length" class="space-y-1">
+                      <div
+                        v-for="(it, idx) in qt.items"
+                        :key="idx"
+                        class="flex items-center justify-between text-[11px] text-secondary"
+                      >
+                        <div class="truncate pr-3">
+                          <span class="font-mono tabular-nums text-muted">{{ it.oem }}</span>
+                          <span class="ml-2 text-primary">{{ it.name }}</span>
+                        </div>
+                        <div class="whitespace-nowrap font-mono">
+                          {{ it.quantity }} {{ it.unit_code || "u" }} × {{ fmtUsd(it.price_usd) }} =
+                          <span class="text-primary">{{ fmtUsd(it.subtotal_usd) }}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div v-else class="text-[11px] text-muted">{{ localize("Sin líneas") }}</div>
+                  </td>
+                </tr>
+              </template>
+              <tr v-if="!flow?.quotes?.length">
+                <td colspan="6" class="px-3 py-8 text-center text-muted">{{ localize("Sin cotizaciones") }}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- 4. 退货单 -->
           <table v-else-if="activeTab === 'refunds'" class="w-full min-w-[840px] text-left text-xs">
             <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
               <tr>
@@ -424,7 +484,7 @@
             </tbody>
           </table>
 
-          <!-- 4. 客户回款（Abonos） -->
+          <!-- 5. 客户回款（Abonos） -->
           <table v-else-if="activeTab === 'repayments'" class="w-full min-w-[840px] text-left text-xs">
             <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
               <tr>
@@ -455,36 +515,6 @@
             </tbody>
           </table>
 
-          <!-- 5. 现金支出 -->
-          <table v-else class="w-full min-w-[840px] text-left text-xs">
-            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
-              <tr>
-                <th class="px-3 py-2">{{ localize("Hora") }}</th>
-                <th class="px-3 py-2">{{ localize("Categoría") }}</th>
-                <th class="px-3 py-2">{{ localize("Descripción") }}</th>
-                <th class="px-3 py-2">{{ localize("Método") }}</th>
-                <th class="px-3 py-2">{{ localize("Operador") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Original") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Equiv. USD") }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-              <tr v-for="e in flow?.expenses || []" :key="e.id" class="hover:bg-surface-raised">
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(e.created_at) }}</td>
-                <td class="px-3 py-2 text-primary">{{ e.category }}</td>
-                <td class="px-3 py-2 text-secondary">{{ e.description }}</td>
-                <td class="px-3 py-2 text-secondary">{{ e.payment_method }}</td>
-                <td class="px-3 py-2 text-secondary">{{ e.operator }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-secondary">
-                  {{ e.currency }} {{ fmtNum(e.amount) }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-warning">{{ fmtUsd(e.amount_usd) }}</td>
-              </tr>
-              <tr v-if="!flow?.expenses?.length">
-                <td colspan="7" class="px-3 py-8 text-center text-muted">{{ localize("Sin gastos") }}</td>
-              </tr>
-            </tbody>
-          </table>
         </div>
       </div>
     </div>
@@ -514,6 +544,7 @@ const searchQuery = ref("");
 const activeTab = ref("timeline");
 const showZeroChannels = ref(false);
 const expandedOrderId = ref(null);
+const expandedQuoteId = ref(null);
 const loading = ref(false);
 const error = ref("");
 const flow = ref(null);
@@ -529,9 +560,9 @@ const scopeOptions = computed(() => [
 const detailTabs = computed(() => [
   { value: "timeline", label: localize("Todo"), count: flow.value?.timeline?.length || 0 },
   { value: "orders", label: localize("Ventas"), count: flow.value?.orders?.length || 0 },
+  { value: "quotes", label: localize("Cotizaciones"), count: flow.value?.quotes?.length || 0 },
   { value: "refunds", label: localize("Devoluciones"), count: flow.value?.refunds?.length || 0 },
   { value: "repayments", label: localize("Abonos"), count: flow.value?.repayments?.length || 0 },
-  { value: "expenses", label: localize("Gastos"), count: flow.value?.expenses?.length || 0 },
 ]);
 
 const hasZeroChannels = computed(() =>
@@ -601,6 +632,9 @@ function shortTime(ts) {
 }
 function toggleOrder(id) {
   expandedOrderId.value = expandedOrderId.value === id ? null : id;
+}
+function toggleQuote(id) {
+  expandedQuoteId.value = expandedQuoteId.value === id ? null : id;
 }
 function shiftDate(days) {
   const d = new Date(`${selectedDate.value}T12:00:00`);

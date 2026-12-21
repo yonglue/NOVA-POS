@@ -1,5 +1,6 @@
-"""报价单每日只读流水（/api/pos/daily-flow）与班次小计归属对齐测试。"""
+"""收银台每日收款流水（/api/pos/daily-flow）与班次小计归属对齐测试。"""
 
+import json
 from datetime import datetime, timedelta
 
 from sqlmodel import Session
@@ -15,6 +16,7 @@ from app.models import (
     Order,
     OrderItem,
     OrderRefundRecord,
+    QuotationRecord,
     _VENEZUELA_TZ,
 )
 from app.services.daily_flow import build_daily_flow
@@ -152,6 +154,24 @@ def test_daily_flow_one_way_fiscal_visibility_and_dual_totals(session: Session):
     )
     session.commit()
 
+    # 6. Mayor Cotizar 生成的报价单（UTC 时间）
+    session.add(
+        QuotationRecord(
+            quotation_no="COT-001",
+            client_name="Cliente Mayor",
+            operator="cajero1",
+            total_usd=40.0,
+            total_bs=400.0,
+            bcv_rate=10.0,
+            lang="es",
+            items_json=json.dumps(
+                [{"oem": "A1", "name": "Artículo", "quantity": 2, "price": 20, "subtotal": 40}]
+            ),
+            timestamp=day_dt + timedelta(hours=4, minutes=50),
+        )
+    )
+    session.commit()
+
     # 全店维度（含 Facturación 只读）
     all_flow = build_daily_flow(session, target_date=target, scope="all", can_view_all=True)
     assert all_flow["summary"]["gross_total_usd"] == 369.0  # 119 + 50 + 200
@@ -159,17 +179,41 @@ def test_daily_flow_one_way_fiscal_visibility_and_dual_totals(session: Session):
     assert all_flow["summary"]["iva_usd"] == 16.0
     assert all_flow["summary"]["igtf_usd"] == 3.0
     assert all_flow["summary"]["repaid_usd"] == 30.0
-    assert all_flow["summary"]["expenses_usd"] == 10.0
+    assert "expenses_usd" not in all_flow["summary"]
+    assert "expenses" not in all_flow
+    assert all(row["type"] != "EXPENSE" for row in all_flow["timeline"])
     assert all_flow["summary"]["wholesale_credit_usd"] == 120.0
     assert all_flow["summary"]["collected_usd"] == 279.0    # 119 + 50 + 80 + 30
+    # 渠道合计必须与 Cobro real 一致，不再被开支扣减。
+    channels_total_usd = sum(c["amount_usd"] for c in all_flow["channels"])
+    assert round(channels_total_usd, 2) == all_flow["summary"]["collected_usd"]
     assert len(all_flow["orders"]) == 3
     assert any(o["is_fiscal_readonly"] for o in all_flow["orders"])
 
-    # 仅报价单维度：不包含 Facturación
+    # 报价单只单独展示，不进入销售、票数、渠道和收款合计。
+    assert all_flow["summary"]["quotes_count"] == 1
+    assert len(all_flow["quotes"]) == 1
+    quote = all_flow["quotes"][0]
+    assert quote["quotation_no"] == "COT-001"
+    assert quote["total_usd"] == 40.0
+    assert quote["status"] == "QUOTE"
+    assert quote["items_count"] == 1
+    assert all_flow["summary"]["gross_total_usd"] == 369.0
+    assert all_flow["summary"]["collected_usd"] == 279.0
+
+    # 仅 Presupuestos 维度：不包含 Facturación，但包含 Mayor 报价单
     pres_flow = build_daily_flow(session, target_date=target, scope="presupuesto", can_view_all=True)
     assert pres_flow["summary"]["gross_total_usd"] == 250.0
     assert len(pres_flow["orders"]) == 2
     assert all(not o["is_fiscal_readonly"] for o in pres_flow["orders"])
+    assert [q["quotation_no"] for q in pres_flow["quotes"]] == ["COT-001"]
+
+    # Mayor 维度同样能看到报价单，Detal 维度看不到
+    mayor_flow = build_daily_flow(session, target_date=target, scope="mayor", can_view_all=True)
+    assert [q["quotation_no"] for q in mayor_flow["quotes"]] == ["COT-001"]
+    detal_flow = build_daily_flow(session, target_date=target, scope="detal", can_view_all=True)
+    assert detal_flow["quotes"] == []
+    assert detal_flow["summary"]["quotes_count"] == 0
 
     # 仅 Facturación 维度
     fiscal_flow = build_daily_flow(session, target_date=target, scope="fiscal", can_view_all=True)
@@ -177,6 +221,7 @@ def test_daily_flow_one_way_fiscal_visibility_and_dual_totals(session: Session):
     assert fiscal_flow["summary"]["gross_base_usd"] == 100.0
     assert len(fiscal_flow["orders"]) == 1
     assert fiscal_flow["orders"][0]["is_fiscal_readonly"] is True
+    assert fiscal_flow["quotes"] == []
 
 
 def test_daily_flow_endpoint_scopes_cashier_to_self(client, session: Session):

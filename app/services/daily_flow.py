@@ -1,6 +1,8 @@
-"""报价单（Presupuestos）每日流水汇总服务（只读）。
+"""收银台每日收款流水汇总服务（只读；报价单单独展示）。
 
 设计原则：
+- 只记录收款、退款、客户回款，以及 Mayor 已生成的报价单；不混入开支费用
+  （费用在 Z 关账 Arqueo/Cierre 里对钱箱核算）。
 - 与税控机 Z 报告/关班盘点解耦：点开即看当日流水，不强制先开班或填备用金。
 - 单向聚合：Facturación（FISCAL_INVOICE）数据以只读方式并入展示，
   绝不把非税控报价单回写/共享给 Facturación。
@@ -19,11 +21,11 @@ from sqlmodel import Session, select
 from app.models import (
     ClientPaymentAllocation,
     ClientPaymentRecord,
-    Expense,
     Order,
     OrderItem,
     OrderRefundLine,
     OrderRefundRecord,
+    QuotationRecord,
 )
 from app.services.refund_math import item_base_usd, refund_breakdown
 import app.services.fx as fx
@@ -319,14 +321,13 @@ def build_daily_flow(
         .order_by(ClientPaymentRecord.timestamp.desc(), ClientPaymentRecord.id.desc())
     ).all()
 
-    expenses_all = session.exec(
-        select(Expense)
+    quotes_all = session.exec(
+        select(QuotationRecord)
         .where(
-            Expense.created_at >= start_utc,
-            Expense.created_at < end_utc,
-            Expense.voided_at.is_(None),
+            QuotationRecord.timestamp >= start_utc,
+            QuotationRecord.timestamp < end_utc,
         )
-        .order_by(Expense.created_at.desc(), Expense.id.desc())
+        .order_by(QuotationRecord.timestamp.desc(), QuotationRecord.id.desc())
     ).all()
 
     # 收集操作员列表（筛选前）
@@ -340,9 +341,9 @@ def build_daily_flow(
     for p in repayments_all:
         if (p.operator or "").strip():
             operator_set.add(p.operator.strip())
-    for e in expenses_all:
-        if (e.created_by or "").strip():
-            operator_set.add(e.created_by.strip())
+    for qt in quotes_all:
+        if (qt.operator or "").strip():
+            operator_set.add(qt.operator.strip())
     operators = sorted(operator_set)
 
     op_filter = (operator or "").strip()
@@ -353,7 +354,7 @@ def build_daily_flow(
         orders_all = [o for o in orders_all if (o.operator or "").strip() == op_filter]
         refunds_all = [r for r in refunds_all if (r.created_by or "").strip() == op_filter]
         repayments_all = [p for p in repayments_all if (p.operator or "").strip() == op_filter]
-        expenses_all = [e for e in expenses_all if (e.created_by or "").strip() == op_filter]
+        quotes_all = [qt for qt in quotes_all if (qt.operator or "").strip() == op_filter]
 
     # 预加载关联订单（处理跨日退款）
     order_map: dict[int, Order] = {o.id: o for o in orders_all if o.id is not None}
@@ -498,7 +499,7 @@ def build_daily_flow(
     order_rows = []
     refund_rows = []
     repayment_rows = []
-    expense_rows = []
+    quote_rows = []
     timeline = []
 
     gross_total = 0.0
@@ -510,7 +511,6 @@ def build_daily_flow(
     returned_paid_total = 0.0
     paid_at_sale_total = 0.0
     repaid_total = 0.0
-    expenses_total = 0.0
     credit_total = 0.0
     tickets_count = 0
 
@@ -709,46 +709,47 @@ def build_daily_flow(
             }
         )
 
-    if normalized_scope in ("all", "presupuesto"):
-        for e in expenses_all:
-            if not _q_match(q, e.category, e.description, e.created_by, e.payment_method):
+    # Cotizaciones (报价单) 只是报价动作，不产生收款/库存/应收，不进销售与渠道合计；
+    # 单独列在 quotes 中供日结查看。当前系统报价只从 Mayor 生成，
+    # 因此在 fiscal / detal 维度下不出现。
+    if normalized_scope in ("all", "presupuesto", "mayor"):
+        for qt in quotes_all:
+            if not _q_match(q, qt.quotation_no, qt.client_name, qt.operator):
                 continue
-            rate = float(e.exchange_rate or 0) or fallback_rate or 1.0
-            is_bs = (e.currency or "USD").upper() not in ("USD", "USDT")
-            exp_usd = (float(e.amount or 0) / rate) if is_bs else float(e.amount or 0)
-            exp_bs = float(e.amount or 0) if is_bs else (exp_usd * rate)
-            expenses_total += exp_usd
-            _add_channel(channels, e.payment_method or "", -exp_usd, -exp_bs, rate)
-            ts = _utc_to_ve_str(e.created_at)
-            expense_rows.append(
+            try:
+                raw_items = json.loads(qt.items_json or "[]")
+            except (TypeError, ValueError):
+                raw_items = []
+            if not isinstance(raw_items, list):
+                raw_items = []
+            items = []
+            for it in raw_items:
+                if not isinstance(it, dict):
+                    continue
+                items.append(
+                    {
+                        "oem": str(it.get("oem") or ""),
+                        "name": str(it.get("name") or ""),
+                        "quantity": float(it.get("quantity") or 0),
+                        "unit_code": it.get("unit_code") or None,
+                        "price_usd": round(float(it.get("price") or 0), 4),
+                        "subtotal_usd": round(float(it.get("subtotal") or 0), 2),
+                    }
+                )
+            quote_rows.append(
                 {
-                    "id": e.id,
-                    "created_at": ts,
-                    "category": e.category or "",
-                    "description": e.description or "",
-                    "amount": round(float(e.amount or 0), 2),
-                    "currency": (e.currency or "USD").upper(),
-                    "exchange_rate": round(rate, 4),
-                    "amount_usd": round(exp_usd, 2),
-                    "payment_method": e.payment_method or "",
-                    "operator": e.created_by or "",
-                }
-            )
-            timeline.append(
-                {
-                    "id": f"exp-{e.id}",
-                    "type": "EXPENSE",
-                    "source_scope": "store",
-                    "is_fiscal_readonly": False,
-                    "created_at": ts,
-                    "ref": f"G-{e.id}",
-                    "party": e.category or "",
-                    "method": e.payment_method or "",
-                    "operator": e.created_by or "",
-                    "amount_usd": round(-exp_usd, 2),
-                    "base_usd": round(-exp_usd, 2),
-                    "order_id": None,
-                    "note": e.description or "",
+                    "id": qt.id,
+                    "created_at": _utc_to_ve_str(qt.timestamp),
+                    "quotation_no": qt.quotation_no or "",
+                    "client_name": qt.client_name or "",
+                    "operator": qt.operator or "",
+                    "total_usd": round(float(qt.total_usd or 0), 2),
+                    "total_bs": round(float(qt.total_bs or 0), 2),
+                    "bcv_rate": round(float(qt.bcv_rate or 0), 4),
+                    "items_count": len(items),
+                    "items": items,
+                    "status": "CONVERTED" if qt.converted_order_id else "QUOTE",
+                    "converted_order_id": qt.converted_order_id,
                 }
             )
 
@@ -789,8 +790,8 @@ def build_daily_flow(
             "collected_usd": round(collected_total, 2),
             "paid_at_sale_usd": round(paid_at_sale_total, 2),
             "repaid_usd": round(repaid_total, 2),
-            "expenses_usd": round(expenses_total, 2),
             "wholesale_credit_usd": round(credit_total, 2),
+            "quotes_count": len(quote_rows),
             "tickets": tickets_count,
             # 整单退款的订单仍按毛额计入 gross/refunds 但不计票数，
             # 客单价必须用净额，否则会把已退订单的金额摊到剩余票上。
@@ -810,5 +811,5 @@ def build_daily_flow(
         "orders": order_rows,
         "refunds": refund_rows,
         "repayments": repayment_rows,
-        "expenses": expense_rows,
+        "quotes": quote_rows,
     }
