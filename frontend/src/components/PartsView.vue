@@ -41,50 +41,53 @@
 
       <!-- 右侧：操作按钮 -->
       <div class="flex flex-nowrap items-center gap-2 shrink-0">
-        <div ref="labelMenuRef" class="relative">
+        <div ref="labelMenuRef" class="relative flex items-center">
           <AppButton
             variant="secondary"
             size="md"
             :icon="Tag"
+            class="!rounded-r-none"
             data-testid="parts-label-menu"
-            @click="labelMenuOpen = !labelMenuOpen"
+            @click="openLabelQueueModal"
           >
-            {{ $tv("Etiquetas") }}<template v-if="selectedIds.length"> ({{ selectedIds.length }})</template>
+            {{ $tv("Etiquetas") }}<template v-if="labelQueueTotalCount"> ({{ labelQueueTotalCount }})</template>
           </AppButton>
+          <button
+            type="button"
+            class="flex h-[34px] w-7 items-center justify-center rounded-r-md border border-l-0 border-line bg-surface text-secondary transition-colors hover:bg-surface-raised hover:text-primary"
+            :aria-label="$tv('Más opciones de etiquetas')"
+            :aria-expanded="labelMenuOpen"
+            aria-haspopup="menu"
+            data-testid="parts-label-options"
+            @click.stop="labelMenuOpen = !labelMenuOpen"
+          >
+            <ChevronDown :size="15" />
+          </button>
           <div
             v-if="labelMenuOpen"
-            class="absolute right-0 z-30 mt-2 w-72 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-xl"
+            class="absolute right-0 top-full z-30 mt-2 w-72 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-xl"
           >
             <button
               type="button"
-              data-testid="parts-label-select-all"
+              data-testid="parts-label-add-selected"
               class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
-              :disabled="!filteredParts.length"
-              @click="selectAllFiltered"
+              :disabled="!selectedIds.length"
+              @click="addSelectedToLabelQueue"
             >
-              <span>{{ $tv("Seleccionar todo") }}</span>
-              <span class="font-mono text-xs text-muted">{{ filteredParts.length }}</span>
-            </button>
-            <button
-              type="button"
-              data-testid="parts-label-selected"
-              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
-              :disabled="!selectedLabelParts.length"
-              @click="openBatchLabelPrinter"
-            >
-              <span>{{ $tv("Seleccionados") }}</span>
+              <span>{{ $tv("Agregar seleccionados a la lista") }}</span>
               <span class="font-mono text-xs text-muted">{{ selectedIds.length }}</span>
             </button>
             <button
               type="button"
-              data-testid="parts-label-filtered"
+              data-testid="parts-label-add-filtered"
               class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
               :disabled="!filteredParts.length"
-              @click="openFilteredLabelPrinter"
+              @click="addFilteredToLabelQueue"
             >
-              <span>{{ $tv("Filtrados") }}</span>
+              <span>{{ $tv("Agregar filtrados a la lista") }}</span>
               <span class="font-mono text-xs text-muted">{{ filteredParts.length }}</span>
             </button>
+            <div class="my-1 h-px bg-line"></div>
             <button
               type="button"
               data-testid="parts-label-list"
@@ -251,7 +254,23 @@
 
         <!-- 操作 -->
         <template #cell-actions="{ row }">
-          <div @click.stop>
+          <div class="flex items-center justify-center gap-1" @click.stop>
+            <div class="relative inline-flex">
+              <ActionButton
+                icon="Tag"
+                :color="labelQueueQty(row.id) ? 'emerald' : 'blue'"
+                :tooltip="labelRowTooltip(row)"
+                :data-testid="`part-add-label-${row.oem}`"
+                @click="handleRowLabelAction(row)"
+              />
+              <span
+                v-if="labelQueueQty(row.id)"
+                class="pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-success px-1 font-mono text-[9px] font-black leading-none text-white"
+                data-testid="label-queue-badge"
+              >
+                {{ labelQueueQty(row.id) }}
+              </span>
+            </div>
             <ActionButton
               icon="Trash2"
               color="rose"
@@ -482,6 +501,17 @@
 
     <!-- 打印标签弹窗 -->
     <PartLabelModal ref="labelModalRef" />
+    <LabelQueueModal
+      v-model:visible="labelQueueVisible"
+      :items="labelQueueEntries"
+      @increment="incrementLabelQueueCopies"
+      @decrement="decrementLabelQueueCopies"
+      @set-copies="setLabelQueueCopies"
+      @remove="removeFromLabelQueue"
+      @clear="clearLabelQueue"
+      @print="printLabelQueue"
+      @open-list="openLabelListFromQueue"
+    />
     <LabelListModal
       v-model:visible="labelListVisible"
       :parts-list="partsList"
@@ -503,6 +533,7 @@ import { compressImage } from "../utils/image";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 
 import PartLabelModal from "./parts/PartLabelModal.vue";
+import LabelQueueModal from "./parts/LabelQueueModal.vue";
 import LabelListModal from "./parts/LabelListModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
 import PartEditForm from "./parts/PartEditForm.vue";
@@ -518,9 +549,19 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
+import {
+  addLabelQueueItem,
+  addLabelQueueItems,
+  buildLabelPrintParts,
+  buildLabelQueueEntries,
+  labelQueueTotalCopies,
+  normalizeLabelQueue,
+  removeLabelQueueItem,
+  updateLabelQueueCopies,
+} from "../utils/labelQueue";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, Archive, RotateCcw } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, Archive, RotateCcw, ChevronDown } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -729,27 +770,131 @@ const labelModalRef = ref(null);
 const labelMenuRef = ref(null);
 const labelMenuOpen = ref(false);
 const labelListVisible = ref(false);
+
+// 标签打印清单：独立于表格勾选，搜索/筛选变化不会清空。
+const LABEL_QUEUE_STORAGE_KEY = "tostiyk_label_queue";
+const readStoredLabelQueue = () => {
+  if (typeof sessionStorage === "undefined") return [];
+  try {
+    return normalizeLabelQueue(JSON.parse(sessionStorage.getItem(LABEL_QUEUE_STORAGE_KEY) || "[]"));
+  } catch {
+    return [];
+  }
+};
+const labelQueue = ref(readStoredLabelQueue());
+const labelQueueVisible = ref(false);
+watch(
+  labelQueue,
+  (queue) => {
+    if (typeof sessionStorage === "undefined") return;
+    try {
+      sessionStorage.setItem(LABEL_QUEUE_STORAGE_KEY, JSON.stringify(queue));
+    } catch {
+      // 隐私模式等禁用存储时仍保留内存队列
+    }
+  },
+  { deep: true },
+);
+watch(
+  () => props.partsList,
+  (list) => {
+    if (!Array.isArray(list) || list.length === 0) return;
+    const existing = new Set(list.map((part) => Number(part?.id)));
+    const next = labelQueue.value.filter((item) => existing.has(Number(item.id)));
+    if (next.length !== labelQueue.value.length) labelQueue.value = next;
+  },
+  { immediate: true },
+);
+const labelQueueEntries = computed(() => buildLabelQueueEntries(labelQueue.value, props.partsList));
+const labelQueueTotalCount = computed(() => labelQueueTotalCopies(labelQueue.value));
+const labelQueueQty = (partId) => {
+  const entry = labelQueueEntries.value.find((item) => Number(item.part.id) === Number(partId));
+  return entry?.copies || 0;
+};
+const labelRowTooltip = (part) => {
+  const copies = labelQueueQty(part.id);
+  return copies
+    ? localizeTemplate("En la lista de etiquetas: {n}", { n: copies })
+    : localize("Agregar a lista de etiquetas");
+};
+const openLabelQueueModal = () => {
+  labelMenuOpen.value = false;
+  labelQueueVisible.value = true;
+};
+const handleRowLabelAction = (part) => {
+  if (!part?.id) return;
+  if (labelQueueQty(part.id)) {
+    openLabelQueueModal();
+    return;
+  }
+  const { queue, added } = addLabelQueueItem(labelQueue.value, part.id);
+  if (!added) return;
+  labelQueue.value = queue;
+  showToast(localize("Agregado a la lista de etiquetas"), "success");
+};
+const addSelectedToLabelQueue = () => {
+  labelMenuOpen.value = false;
+  const ids = selectedLabelParts.value.map((part) => part.id);
+  if (!ids.length) return;
+  const { queue, added } = addLabelQueueItems(labelQueue.value, ids);
+  labelQueue.value = queue;
+  showToast(
+    added > 0
+      ? localizeTemplate("Productos agregados a la lista de etiquetas: {n}", { n: added })
+      : localize("Todos los productos ya estaban en la lista."),
+    "success",
+  );
+};
+const addFilteredToLabelQueue = () => {
+  labelMenuOpen.value = false;
+  const ids = filteredParts.value.map((part) => part.id);
+  if (!ids.length) return;
+  const { queue, added } = addLabelQueueItems(labelQueue.value, ids);
+  labelQueue.value = queue;
+  showToast(
+    added > 0
+      ? localizeTemplate("Productos agregados a la lista de etiquetas: {n}", { n: added })
+      : localize("Todos los productos ya estaban en la lista."),
+    "success",
+  );
+};
+const incrementLabelQueueCopies = (partId) => {
+  const entry = labelQueue.value.find((item) => Number(item.id) === Number(partId));
+  if (!entry) return;
+  labelQueue.value = updateLabelQueueCopies(labelQueue.value, partId, entry.copies + 1);
+};
+const decrementLabelQueueCopies = (partId) => {
+  const entry = labelQueue.value.find((item) => Number(item.id) === Number(partId));
+  if (!entry) return;
+  labelQueue.value = updateLabelQueueCopies(labelQueue.value, partId, entry.copies - 1);
+};
+const setLabelQueueCopies = (partId, copies) => {
+  labelQueue.value = updateLabelQueueCopies(labelQueue.value, partId, copies);
+};
+const removeFromLabelQueue = (partId) => {
+  labelQueue.value = removeLabelQueueItem(labelQueue.value, partId);
+};
+const clearLabelQueue = () => {
+  labelQueue.value = [];
+};
+const printLabelQueue = () => {
+  const entries = labelQueueEntries.value;
+  const parts = buildLabelPrintParts(entries);
+  if (!parts.length) return;
+  labelQueueVisible.value = false;
+  labelModalRef.value?.open(parts, { mode: "thermal", productCount: entries.length });
+};
+const openLabelListFromQueue = () => {
+  labelQueueVisible.value = false;
+  labelListVisible.value = true;
+};
 const openLabelPrinter = (part, options = {}) => labelModalRef.value?.open(part, options);
 const selectedLabelParts = computed(() =>
   filteredParts.value.filter((part) => selectedIds.value.includes(part.id)),
 );
-const openBatchLabelPrinter = () => {
-  labelMenuOpen.value = false;
-  if (!selectedLabelParts.value.length) return;
-  labelModalRef.value?.open(selectedLabelParts.value, { mode: "thermal" });
-};
-const openFilteredLabelPrinter = () => {
-  labelMenuOpen.value = false;
-  if (!filteredParts.value.length) return;
-  labelModalRef.value?.open(filteredParts.value, { mode: "thermal" });
-};
 const openLabelListModal = () => {
   labelMenuOpen.value = false;
   labelListVisible.value = true;
-};
-const selectAllFiltered = () => {
-  selectedIds.value = filteredParts.value.map((part) => part.id);
-  labelMenuOpen.value = false;
 };
 const handleLabelListPrint = (parts) => {
   labelListVisible.value = false;
@@ -814,7 +959,7 @@ const partColumns = computed(() => {
     key: "actions",
     label: t.value.common.actions,
     align: "center",
-    headerClass: "px-3 text-center w-[56px]",
+    headerClass: "px-3 text-center w-[84px]",
     cellClass: "px-3 text-center",
   },
   ];

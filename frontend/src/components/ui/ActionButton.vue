@@ -37,6 +37,7 @@ import {
   PackageCheck,
   Pencil,
   ShoppingCart,
+  Tag,
   Trash2,
   XCircle,
 } from "lucide-vue-next";
@@ -57,6 +58,7 @@ const ICONS = {
   PackageCheck,
   Pencil,
   ShoppingCart,
+  Tag,
   Trash2,
   XCircle,
 };

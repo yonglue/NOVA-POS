@@ -91,6 +91,7 @@ const labelError = ref("");
 const labelBusy = ref(false);
 const { printBitmap } = usePrintAgent();
 const parts = ref([]);
+const productCount = ref(0);
 const mode = ref("thermal");
 const priceType = ref("retail");
 const currency = ref("USD");
@@ -119,6 +120,7 @@ const currencies = [
 const open = (payload, options = {}) => {
   const list = Array.isArray(payload) ? payload : [payload];
   parts.value = list.filter(Boolean);
+  productCount.value = Math.max(1, Number(options.productCount) || parts.value.length || 1);
   mode.value = options.mode || "thermal";
   copies.value = Math.max(1, Math.min(99, Number(options.copies) || 1));
   startCell.value = 1;
@@ -565,7 +567,7 @@ defineExpose({ open, close });
             </div>
 
             <div class="rounded-lg border border-line bg-surface-raised px-3 py-2 text-[11px] font-medium text-muted">
-              <p>{{ parts.length }} {{ $tv("productos") }} · {{ totalLabels }} {{ $tv("etiquetas") }} · {{ totalPages }} {{ $tv("páginas") }}</p>
+              <p>{{ productCount }} {{ $tv("productos") }} · {{ totalLabels }} {{ $tv("etiquetas") }} · {{ totalPages }} {{ $tv("páginas") }}</p>
               <p v-if="mode === 'thermal'" class="mt-1 text-[10px]">{{ $tv("En el diálogo elija la impresora de 80 mm.") }}</p>
               <p v-else class="mt-1 text-[10px]">{{ $tv("Imprima en A4 al 100 %, sin ajustar a la página.") }}</p>
             </div>
