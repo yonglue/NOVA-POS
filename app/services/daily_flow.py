@@ -292,41 +292,58 @@ def build_daily_flow(
 
     fallback_rate = float(fx.get_effective_rate(session=session).rate) or 1.0
 
+    # 搜索单号/客户/参考号时跨全部日期查找（例如今天补查往日的 M-00001）；
+    # 未输入搜索词时严格按所选营业日过滤。
+    search_active = bool((q or "").strip())
+
+    order_filters = [Order.status.notin_(["CANCELLED", "OPENING"])]
+    refund_filters = []
+    repayment_filters = [ClientPaymentRecord.voided_at.is_(None)]
+    quote_filters = []
+    if not search_active:
+        order_filters.extend(
+            [Order.created_at >= start_ve, Order.created_at < end_ve]
+        )
+        refund_filters.extend(
+            [
+                OrderRefundRecord.created_at >= start_ve,
+                OrderRefundRecord.created_at < end_ve,
+            ]
+        )
+        repayment_filters.extend(
+            [
+                ClientPaymentRecord.timestamp >= start_utc,
+                ClientPaymentRecord.timestamp < end_utc,
+            ]
+        )
+        quote_filters.extend(
+            [
+                QuotationRecord.timestamp >= start_utc,
+                QuotationRecord.timestamp < end_utc,
+            ]
+        )
+
     orders_all = session.exec(
         select(Order)
-        .where(
-            Order.status.notin_(["CANCELLED", "OPENING"]),
-            Order.created_at >= start_ve,
-            Order.created_at < end_ve,
-        )
+        .where(*order_filters)
         .order_by(Order.created_at.desc(), Order.id.desc())
     ).all()
 
     refunds_all = session.exec(
         select(OrderRefundRecord)
-        .where(
-            OrderRefundRecord.created_at >= start_ve,
-            OrderRefundRecord.created_at < end_ve,
-        )
+        .where(*refund_filters)
         .order_by(OrderRefundRecord.created_at.desc(), OrderRefundRecord.id.desc())
     ).all()
 
     repayments_all = session.exec(
         select(ClientPaymentRecord)
-        .where(
-            ClientPaymentRecord.timestamp >= start_utc,
-            ClientPaymentRecord.timestamp < end_utc,
-            ClientPaymentRecord.voided_at.is_(None),
-        )
+        .where(*repayment_filters)
         .order_by(ClientPaymentRecord.timestamp.desc(), ClientPaymentRecord.id.desc())
     ).all()
 
     quotes_all = session.exec(
         select(QuotationRecord)
-        .where(
-            QuotationRecord.timestamp >= start_utc,
-            QuotationRecord.timestamp < end_utc,
-        )
+        .where(*quote_filters)
         .order_by(QuotationRecord.timestamp.desc(), QuotationRecord.id.desc())
     ).all()
 
@@ -493,6 +510,9 @@ def build_daily_flow(
                 "tickets": int(b["tickets"]),
             }
         )
+    if search_active:
+        # 跨日期搜索时不再返回“当日分维度小计”，避免把全历史命中混成某天小计。
+        scope_subtotals = []
 
     # 按当前 scope + 搜索词 q 过滤明细与资金渠道
     channels = _empty_channels()
@@ -776,6 +796,7 @@ def build_daily_flow(
         "operator": op_filter,
         "bcv_rate": round(fallback_rate, 4),
         "can_view_all": bool(can_view_all),
+        "search_all_dates": search_active,
         "operators": operators,
         "scope_subtotals": scope_subtotals,
         "summary": {

@@ -366,3 +366,52 @@ def test_daily_flow_cashier_with_shift_manage_cannot_view_store(session: Session
     assert data["summary"]["gross_total_usd"] == 40.0
     assert [o["operator"] for o in data["orders"]] == ["ana"]
     assert data["operators"] == ["ana"]
+
+
+def test_daily_flow_search_spans_all_dates(session: Session):
+    old_day = datetime(2026, 12, 14, 16, 39)
+    _make_order(
+        session,
+        "M-00001",
+        day=old_day,
+        sales_channel="mayor",
+        sale_mode="mayor",
+        base=200.0,
+    )
+    session.add(
+        QuotationRecord(
+            quotation_no="QT-OLD-1",
+            client_name="Cliente Histórico",
+            operator="admin",
+            total_usd=75.0,
+            total_bs=750.0,
+            bcv_rate=10.0,
+            lang="es",
+            items_json=json.dumps(
+                [{"oem": "B2", "name": "Artículo", "quantity": 3, "price": 25, "subtotal": 75}]
+            ),
+            timestamp=old_day + timedelta(hours=4),
+        )
+    )
+    session.commit()
+
+    target = old_day.date() + timedelta(days=7)
+    day_flow = build_daily_flow(session, target_date=target, can_view_all=True)
+    assert day_flow["orders"] == []
+    assert day_flow["quotes"] == []
+    assert day_flow["search_all_dates"] is False
+
+    by_order = build_daily_flow(
+        session, target_date=target, q="M-00001", can_view_all=True
+    )
+    assert by_order["search_all_dates"] is True
+    assert by_order["scope_subtotals"] == []
+    assert [o["order_no"] for o in by_order["orders"]] == ["M-00001"]
+    assert by_order["summary"]["gross_total_usd"] == 200.0
+    assert by_order["orders"][0]["created_at"].startswith("2026-12-14")
+
+    by_quote = build_daily_flow(
+        session, target_date=target, q="QT-OLD-1", can_view_all=True
+    )
+    assert by_quote["search_all_dates"] is True
+    assert [q["quotation_no"] for q in by_quote["quotes"]] == ["QT-OLD-1"]
