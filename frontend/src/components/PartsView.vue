@@ -2,9 +2,9 @@
 <template>
   <div class="w-full min-w-0 space-y-5">
     <!-- 操作工具栏 -->
-    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-nowrap items-center justify-between gap-3">
+    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-2">
       <!-- 左侧：搜索与筛选（桌面端固定一行，不换行） -->
-      <div class="flex flex-nowrap items-center gap-2 flex-1 min-w-0">
+      <div class="flex flex-nowrap items-center gap-2">
         <div class="w-[204px] shrink-0">
           <BaseSearchInput
             data-testid="parts-search"
@@ -40,7 +40,7 @@
       </div>
 
       <!-- 右侧：操作按钮 -->
-      <div class="flex flex-nowrap items-center gap-2 shrink-0">
+      <div class="flex flex-wrap items-center justify-end gap-2 shrink-0 max-w-full">
         <div ref="labelMenuRef" class="relative flex items-center">
           <AppButton
             variant="secondary"
@@ -107,7 +107,18 @@
         </AppButton>
 
         <AppButton
-          v-if="!selectedIds.length"
+          v-if="selectedIds.length > 0"
+          variant="ghost"
+          size="md"
+          class="!px-2.5"
+          :icon="X"
+          data-testid="parts-clear-selection"
+          @click="clearSelectedIds"
+        >
+          {{ $tv("Deseleccionar") }}
+        </AppButton>
+
+        <AppButton
           variant="secondary"
           size="md"
           :icon="Download"
@@ -117,7 +128,7 @@
         </AppButton>
 
         <AppButton
-          v-if="!selectedIds.length && hasPermission('parts:manage')"
+          v-if="hasPermission('parts:manage')"
           variant="secondary"
           size="md"
           :icon="Archive"
@@ -126,7 +137,7 @@
           {{ $tv("Archivados") }}
         </AppButton>
 
-        <div v-if="!selectedIds.length" class="w-px h-6 bg-line mx-1"></div>
+        <div class="w-px h-6 bg-line mx-1"></div>
 
         <AppButton
           v-if="hasPermission('parts:manage')"
@@ -563,7 +574,7 @@ import {
 } from "../utils/labelQueue";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, Archive, RotateCcw, ChevronDown } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag, Archive, RotateCcw, ChevronDown, X } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -833,6 +844,10 @@ const handleRowLabelAction = (part) => {
   if (!added) return;
   labelQueue.value = queue;
   showToast(localize("Agregado a la lista de etiquetas"), "success");
+};
+const clearSelectedIds = () => {
+  labelMenuOpen.value = false;
+  selectedIds.value = [];
 };
 const handleLabelMainAction = () => {
   if (selectedIds.value.length) {
