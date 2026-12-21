@@ -42,15 +42,29 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
     start_dt = datetime.combine(start, datetime.min.time())
     end_dt = datetime.combine(end + timedelta(days=1), datetime.min.time())
 
+    # 只计入 COMPLETED，以及存在退款记录的 REFUNDED 订单（历史无退款记录的
+    # REFUNDED 单保持排除）。退款统一按发生日全额冲减，这样：
+    # - 同日整单退款：+销售额 -退款 = 0，不会重复扣减；
+    # - 跨日整单退款：昨日销售不被悄悄抹掉，今日按退款发生日冲减（与班次对齐）。
+    has_refund_record = select(OrderRefundRecord.id).where(
+        OrderRefundRecord.order_id == Order.id
+    ).exists()
+    active_sales_filter = (
+        (Order.status == "COMPLETED")
+        | ((Order.status == "REFUNDED") & has_refund_record)
+    )
+
     order_agg = session.exec(
         select(
-            func.count(Order.id),
+            func.coalesce(
+                func.sum(case((Order.status == "COMPLETED", 1), else_=0)), 0
+            ),
             func.coalesce(func.sum(Order.base_amount_usd), 0.0),
             func.coalesce(func.sum(Order.tax_amount_usd), 0.0),
             func.coalesce(func.sum(Order.igtf_amount_usd), 0.0),
             func.coalesce(func.sum(order_collected_expr()), 0.0),
         )
-        .where(Order.status == "COMPLETED")
+        .where(active_sales_filter)
         .where(Order.created_at >= start_dt, Order.created_at < end_dt)
     ).one()
     order_count = int(order_agg[0] or 0)
@@ -80,7 +94,7 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
             ),
         )
         .join(Order, Order.id == OrderItem.order_id)
-        .where(Order.status == "COMPLETED")
+        .where(active_sales_filter)
         .where(Order.created_at >= start_dt, Order.created_at < end_dt)
     ).one()
     item_count = int(item_agg[0] or 0)
@@ -92,14 +106,8 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         else 100.0
     )
 
-    # ── 退款调整（审计批次1 F1）：部分退款后订单仍是 COMPLETED，
-    # 营收/成本/实收必须按窗口内退款记录净额化，否则利润表把已退的钱当利润。
-    # 只冲减仍为 COMPLETED 的订单（部分退款）；整单退款已置 REFUNDED，
-    # 其原单本来就不在 revenue/cost/collected 里，再减一次退款会双重扣减。
     refund_records = session.exec(
         select(OrderRefundRecord)
-        .join(Order, Order.id == OrderRefundRecord.order_id)
-        .where(Order.status == "COMPLETED")
         .where(
             OrderRefundRecord.created_at >= start_dt,
             OrderRefundRecord.created_at < end_dt,
@@ -112,8 +120,6 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
     refund_cost = Decimal("0.00")
     if refund_records:
         # 税拆统一交给 refund_math：按退款数量摊销 IGTF，再按 base/IVA 比例拆分。
-        # 这里曾经复制过一份“按整行商品金额摊 IGTF”的旧算法，导致同一行
-        # 只退部分数量时 IGTF 退多、base 退少，利润表和日汇总互相打架。
         breakdown = refund_breakdown(session, refund_records)
         refund_revenue = breakdown["base"]
         refund_tax = breakdown["tax"]
@@ -132,11 +138,13 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
             (Decimal(str(record.returned_paid_usd or 0)) for record in refund_records),
             Decimal("0.00"),
         )
-    revenue_net = max(0.0, round(float(revenue_net) - float(refund_revenue), 2))
-    tax = max(0.0, round(float(tax) - float(refund_tax), 2))
-    igtf = max(0.0, round(float(igtf) - float(refund_igtf), 2))
-    collected = max(0.0, round(float(collected) - float(refund_collected), 2))
-    cost = max(0.0, round(float(cost) - float(refund_cost), 2))
+    # 不再用 max(0) 截断：跨日退款归到退款发生日，当天可能没有销售，
+    # 截断会把整笔退款从利润表里吞掉（班次汇总/7 日趋势允许负数）。
+    revenue_net = round(float(revenue_net) - float(refund_revenue), 2)
+    tax = round(float(tax) - float(refund_tax), 2)
+    igtf = round(float(igtf) - float(refund_igtf), 2)
+    collected = round(float(collected) - float(refund_collected), 2)
+    cost = round(float(cost) - float(refund_cost), 2)
 
     operating_expenses = 0.0
     for expense in session.exec(
@@ -197,7 +205,9 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
     expenses = operating_expenses + payroll
 
     # 成本未录全时利润数字是误导性的：直接不产出毛利/净利（审计批次1 F5）。
-    cost_incomplete = cost_missing_count > 0 or cost <= 0
+    # 有销售（revenue_net > 0）却没有任何成本才算缺成本；净额为负的
+    # 纯退款日不能再被误判为“缺成本”而隐藏亏损。
+    cost_incomplete = cost_missing_count > 0 or (revenue_net > 0 and cost <= 0)
     if cost_incomplete:
         gross_profit = None
         net_profit = None
@@ -215,6 +225,7 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
     return {
         "revenue_net": round(revenue_net, 2),
         "revenue_total": round(revenue_net + tax, 2),
+        "revenue_total_with_igtf": round(revenue_net + tax + igtf, 2),
         "tax": round(tax, 2),
         "igtf": round(igtf, 2),
         "collected": round(collected, 2),

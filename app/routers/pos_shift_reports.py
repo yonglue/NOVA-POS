@@ -41,7 +41,39 @@ from app.services.shift_flow import build_shift_flow
 import app.services.shifts as shifts
 
 
+from app.services.daily_flow import build_daily_flow
+from app.services.receivables import business_today
+
+
 router = APIRouter(tags=["POS 收银"])
+
+
+@router.get("/api/pos/daily-flow")
+def get_pos_daily_flow(
+    date: Optional[str] = Query(None, description="业务日 YYYY-MM-DD，默认今天"),
+    scope: str = Query("all", description="all | presupuesto | detal | mayor | fiscal"),
+    operator: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage", "financial:view")),
+):
+    """报价单每日只读流水（单向包含 Facturación 只读记录，无需先开班）。"""
+    if date:
+        target = datetime.strptime(_validate_date_str(date), "%Y-%m-%d").date()
+    else:
+        target = business_today()
+    # 与全站 data_scope 同源：own 范围（如收银员即使有 shift:manage）
+    # 只能看本人，不能靠这枚“能开关自己的班”的权限翻全店流水。
+    can_view_all = scope_matches_store(actor)
+    effective_operator = (operator or "").strip() if can_view_all else actor.username
+    return build_daily_flow(
+        session,
+        target_date=target,
+        scope=scope,
+        operator=effective_operator,
+        q=(q or "").strip(),
+        can_view_all=can_view_all,
+    )
 
 
 def _sanitize_csv_cell(value):

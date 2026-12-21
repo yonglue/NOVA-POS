@@ -18,6 +18,23 @@ def _dec(value) -> Decimal:
     return Decimal(str(value or 0))
 
 
+def item_base_usd(item: OrderItem) -> Decimal:
+    """订单行不含税小计（统一回退规则，兼容三种历史写法）。
+
+    - 正常新单：base_subtotal_usd > 0（即使 tax=0）→ 直接用 base；
+    - 税基为 0 但全额是税（如 0 base + 16 IVA）：base=0、tax>0 → 必须保留 0；
+    - 早期订单行没有写 base/tax 两列（默认都是 0）：才回退 subtotal_usd。
+    直接用 `base or subtotal` 会把合法 0 税基错当缺失；直接用
+    `base if base is not None else subtotal` 又因为模型非空默认 0 导致
+    历史行永远回退不了。这里同时看 tax 字段区分后两种。
+    """
+    base = item.base_subtotal_usd
+    tax = getattr(item, "tax_subtotal_usd", None)
+    if base is not None and (float(base or 0) != 0 or float(tax or 0) != 0):
+        return _dec(max(0.0, float(base or 0)))
+    return _dec(max(0.0, float(item.subtotal_usd or 0)))
+
+
 def refund_breakdown(
     session: Session,
     refunds: Iterable[OrderRefundRecord],
@@ -59,6 +76,9 @@ def refund_breakdown(
         for order in session.exec(select(Order).where(Order.id.in_(order_ids))).all()
     } if order_ids else {}
 
+    def _item_base_dec(item: OrderItem) -> Decimal:
+        return item_base_usd(item)
+
     # IGTF 要按“整单商品总额”摊，不能只按被退的那几行摊；
     # 否则退一半货会把整单 IGTF 全退掉。
     all_order_items = session.exec(
@@ -67,8 +87,7 @@ def refund_breakdown(
     goods_by_order: dict[int, Decimal] = {}
     for item in all_order_items:
         goods_by_order[item.order_id] = goods_by_order.get(item.order_id, Decimal("0.00")) + (
-            _dec(max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0)))
-            + _dec(max(0.0, float(item.tax_subtotal_usd or 0)))
+            _item_base_dec(item) + _dec(max(0.0, float(item.tax_subtotal_usd or 0)))
         )
 
     for record in refunds:
@@ -85,10 +104,7 @@ def refund_breakdown(
                 result["base"] += _dec(line.amount_usd)
                 continue
             amount = _dec(line.amount_usd)
-            line_goods = _dec(
-                max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
-                + max(0.0, float(item.tax_subtotal_usd or 0))
-            )
+            line_goods = _item_base_dec(item) + _dec(max(0.0, float(item.tax_subtotal_usd or 0)))
             # 同一行只退部分数量时，IGTF 也只能按退款数量占比退，
             # 不能把整行 IGTF 一次性退掉。
             item_qty = _dec(getattr(item, "quantity", 0))
@@ -103,7 +119,7 @@ def refund_breakdown(
                 else Decimal("0.00")
             )
             rest = amount - igtf_share
-            base = _dec(max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0)))
+            base = _item_base_dec(item)
             tax = _dec(max(0.0, float(item.tax_subtotal_usd or 0)))
             denom = base + tax
             base_share = rest * (base / denom) if denom > 0 else rest

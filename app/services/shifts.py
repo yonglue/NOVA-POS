@@ -559,21 +559,26 @@ def build_scope_summary(
     if end <= start:
         end = start + timedelta(minutes=1)
 
-    # 回款按归属取：挂在本班的回款不看时间窗下边界，未绑定班次的老数据才用窗口兜底。
+    # 回款按归属取：挂在本班的回款不看时间窗下边界；历史无班次的老数据只算给本人。
     pay_stmt = select(ClientPaymentRecord).where(
         ClientPaymentRecord.timestamp < end + timedelta(hours=4),
         ClientPaymentRecord.voided_at.is_(None),
     )
     if shift.id is not None:
-        pay_stmt = pay_stmt.where(
-            or_(
-                ClientPaymentRecord.shift_id == shift.id,
-                and_(
-                    ClientPaymentRecord.shift_id.is_(None),
-                    ClientPaymentRecord.timestamp >= start + timedelta(hours=4),
-                ),
+        shift_operator = (getattr(shift, "operator", "") or "").strip()
+        if shift_operator:
+            pay_stmt = pay_stmt.where(
+                or_(
+                    ClientPaymentRecord.shift_id == shift.id,
+                    and_(
+                        ClientPaymentRecord.shift_id.is_(None),
+                        ClientPaymentRecord.operator == shift_operator,
+                        ClientPaymentRecord.timestamp >= start + timedelta(hours=4),
+                    ),
+                )
             )
-        )
+        else:
+            pay_stmt = pay_stmt.where(ClientPaymentRecord.shift_id == shift.id)
     else:
         pay_stmt = pay_stmt.where(
             ClientPaymentRecord.timestamp >= start + timedelta(hours=4)
@@ -643,15 +648,7 @@ def build_scope_summary(
             .where(OrderRefundRecord.created_at < end)
         )
         if shift.id is not None:
-            refund_stmt = refund_stmt.where(
-                or_(
-                    OrderRefundRecord.shift_id == shift.id,
-                    and_(
-                        OrderRefundRecord.shift_id.is_(None),
-                        OrderRefundRecord.created_at >= start,
-                    ),
-                )
-            )
+            refund_stmt = refund_stmt.where(OrderRefundRecord.shift_id == shift.id)
         else:
             refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start)
         refund_rows = session.exec(refund_stmt).all()

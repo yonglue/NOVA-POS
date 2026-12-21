@@ -15,6 +15,7 @@ from sqlmodel import Session, select
 
 from app.services.margin import markup_pct
 from app.services.order_money import effective_collected_usd
+from app.services.refund_math import item_base_usd
 from app.models import (
     CashRegisterSession,
     Order,
@@ -272,7 +273,7 @@ def _base_qty(item: OrderItem) -> Decimal:
 
 
 def _line_revenue(item: OrderItem) -> float:
-    return float(item.base_subtotal_usd or item.subtotal_usd or 0.0)
+    return float(item_base_usd(item))
 
 
 def _line_cost(item: OrderItem) -> float:
@@ -541,7 +542,7 @@ def _collect_sales(
         )
 
     if report == "payments":
-        rows = _payment_rows(orders, refunds)
+        rows = _payment_rows(orders, refunds, session=session)
         columns = _localized_columns(COLUMNS["sales"]["payments"], lang)
         total = len(rows)
         totals = _totals(rows, MONEY_KEYS["payments"])
@@ -752,15 +753,27 @@ def _seller_rows(
 
 
 def _payment_rows(
-    orders: list[Order], refunds: Optional[list[OrderRefundRecord]] = None
+    orders: list[Order],
+    refunds: Optional[list[OrderRefundRecord]] = None,
+    session: Optional[Session] = None,
 ) -> list[dict]:
     # 部分退款的订单仍是 COMPLETED、paid_amount_usd 也不改；已实际退给客户
     # 的 returned_paid_usd 必须从“已收”中扣掉（整单退款已不在 COMPLETED 里）。
+    all_order_ids_in_window = {o.id for o in orders if o.id is not None}
+    order_ids_in_window = {o.id for o in orders if o.id is not None and o.status == "COMPLETED"}
     refunded_paid: dict[int, float] = {}
+    cross_day_refunds: list[OrderRefundRecord] = []
     for refund in refunds or []:
-        refunded_paid[refund.order_id] = refunded_paid.get(refund.order_id, 0.0) + float(
-            refund.returned_paid_usd or 0.0
-        )
+        if refund.order_id in order_ids_in_window:
+            refunded_paid[refund.order_id] = refunded_paid.get(refund.order_id, 0.0) + float(
+                refund.returned_paid_usd or 0.0
+            )
+        elif refund.order_id in all_order_ids_in_window:
+            # 同日整单退款：原单已是 REFUNDED，下面按订单循环本来就跳过，
+            # 不能再按退款扣一次（否则等于 0 − 退款）。
+            continue
+        elif float(refund.returned_paid_usd or 0.0) > 0:
+            cross_day_refunds.append(refund)
     grouped: dict[str, dict[str, Any]] = {}
     for order in orders:
         # 只按实际收到的钱统计：整单退款不在 COMPLETED 里，UNPAID 的实收为 0。
@@ -809,6 +822,16 @@ def _payment_rows(
             bucket = grouped.setdefault(method, {"method": method, "orders": 0, "amount": 0.0})
             bucket["orders"] += 1
             bucket["amount"] += collected
+
+    # 跨日退款（原单不在当期 orders 里，可能是 COMPLETED 也可能是 REFUNDED）：
+    # 直接从实际退款渠道（或原单渠道）扣减，不能因为原单已 REFUNDED 就跳过。
+    for refund in cross_day_refunds:
+        orig_order = session.get(Order, refund.order_id) if session is not None else None
+        if orig_order is not None and orig_order.status in ("CANCELLED", "OPENING"):
+            continue
+        method = (getattr(refund, "refund_method", None) or (orig_order.payment_method if orig_order else "OTRO") or "OTRO").upper()
+        bucket = grouped.setdefault(method, {"method": method, "orders": 0, "amount": 0.0})
+        bucket["amount"] -= float(refund.returned_paid_usd or 0.0)
 
     total_amount = sum(bucket["amount"] for bucket in grouped.values())
     return [

@@ -43,7 +43,7 @@ from app.services.data_visibility import sanitize_financial_payload, strip_sales
 from app.services.margin import markup_pct
 from app.services.fx import get_effective_rate
 from app.services.profit_summary import compute_profit_summary
-from app.services.refund_math import refund_breakdown
+from app.services.refund_math import item_base_usd, refund_breakdown
 from app.services.order_money import effective_collected_usd, order_collected_expr
 from app.services.shift_summary import compute_period_summary
 from app.services.receivables import overdue_summary
@@ -62,6 +62,16 @@ def _range_for_date(target_date: str) -> tuple[datetime, datetime]:
     return start, start + timedelta(days=1)
 
 
+def _active_sales_filter():
+    has_refund_record = select(OrderRefundRecord.id).where(
+        OrderRefundRecord.order_id == Order.id
+    ).exists()
+    return (
+        (Order.status == _COMPLETED)
+        | ((Order.status == "REFUNDED") & has_refund_record)
+    )
+
+
 def _order_totals(
     session: Session,
     start: Optional[datetime] = None,
@@ -69,16 +79,16 @@ def _order_totals(
 ) -> tuple[float, float, float, float, int]:
     """返回 (净营收, 销项税, IGTF, 实收, 订单数)。
 
-    只统计 COMPLETED；部分退款订单仍是 COMPLETED，因此再按退款记录
-    冲减 base / IVA / IGTF。整单退款已置 REFUNDED，天然不进本聚合。
+    计入 COMPLETED 以及存在退款记录的 REFUNDED 订单，并按退款发生时间
+    冲减全部退款记录，确保同日整单退款不双扣、跨日整单退款不回溯改写历史。
     """
     stmt = select(
         func.coalesce(func.sum(Order.base_amount_usd), 0.0),
         func.coalesce(func.sum(Order.tax_amount_usd), 0.0),
         func.coalesce(func.sum(Order.igtf_amount_usd), 0.0),
         func.coalesce(func.sum(Order.total_usd), 0.0),
-        func.count(Order.id),
-    ).where(Order.status == _COMPLETED)
+        func.coalesce(func.sum(sa_case((Order.status == _COMPLETED, 1), else_=0)), 0),
+    ).where(_active_sales_filter())
     if start is not None:
         stmt = stmt.where(Order.created_at >= start)
     if end is not None:
@@ -86,11 +96,7 @@ def _order_totals(
 
     base, tax, igtf, total, count = session.execute(stmt).one()
 
-    refund_stmt = (
-        select(OrderRefundRecord)
-        .join(Order, Order.id == OrderRefundRecord.order_id)
-        .where(Order.status == _COMPLETED)
-    )
+    refund_stmt = select(OrderRefundRecord)
     if start is not None:
         refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start)
     if end is not None:
@@ -107,19 +113,17 @@ def _order_totals(
 
 
 def _order_collected_total(session: Session) -> float:
-    """已完成订单的实际已收合计，老 PAID 单按应收总额回退；扣掉已退现金。"""
+    """已完成及已记退款记录订单的实际已收合计；扣掉已退现金。"""
     collected = float(
         session.exec(
             select(func.coalesce(func.sum(order_collected_expr()), 0.0))
-            .where(Order.status == _COMPLETED)
+            .where(_active_sales_filter())
         ).one()
         or 0.0
     )
     refunded = float(
         session.exec(
             select(func.coalesce(func.sum(OrderRefundRecord.returned_paid_usd), 0.0))
-            .join(Order, Order.id == OrderRefundRecord.order_id)
-            .where(Order.status == _COMPLETED)
         ).one()
         or 0.0
     )
@@ -155,13 +159,12 @@ def _sales_cost(
 ) -> float:
     """销货成本：直接读 POS 卖出时写入的成本快照，不再用 70% 估算。
 
-    部分退款订单仍是 COMPLETED，需按退款明细数量冲减成本；整单退款
-    已置 REFUNDED，不在本聚合内。
+    计入 COMPLETED 与有退款记录的 REFUNDED 订单，并按退款发生时间冲减成本。
     """
     stmt = (
         select(func.coalesce(func.sum(OrderItem.cost_price_usd * OrderItem.quantity), 0.0))
         .join(Order, Order.id == OrderItem.order_id)
-        .where(Order.status == _COMPLETED)
+        .where(_active_sales_filter())
     )
     if start is not None:
         stmt = stmt.where(Order.created_at >= start)
@@ -173,8 +176,6 @@ def _sales_cost(
         select(OrderItem.cost_price_usd, OrderRefundLine.quantity)
         .join(OrderItem, OrderItem.id == OrderRefundLine.order_item_id)
         .join(OrderRefundRecord, OrderRefundRecord.id == OrderRefundLine.refund_id)
-        .join(Order, Order.id == OrderRefundRecord.order_id)
-        .where(Order.status == _COMPLETED)
     )
     if start is not None:
         refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start)
@@ -182,7 +183,9 @@ def _sales_cost(
         refund_stmt = refund_stmt.where(OrderRefundRecord.created_at < end)
     for unit_cost, quantity in session.execute(refund_stmt).all():
         cost -= float(unit_cost or 0.0) * float(quantity or 0.0)
-    return round(max(0.0, cost), 2)
+    # 与 _order_totals 一样按退款发生日净额化，跨日退款日可为负成本，
+    # 不能用 max(0) 吞掉冲减。
+    return round(cost, 2)
 
 
 @router.get("/api/dashboard/stats")
@@ -235,25 +238,21 @@ def get_dashboard_stats(
         select(Order).where(
             Order.created_at >= today_start,
             Order.created_at < today_end,
-            Order.status.notin_(["REFUNDED", "OPENING", "CANCELLED"])
+            _active_sales_filter(),
         )
     ).all()
 
     today_sales_gross = sum(float(o.total_usd or 0.0) for o in today_orders)
     today_collected = sum(effective_collected_usd(o) for o in today_orders)
     today_sales = sum(float(o.base_amount_usd or 0.0) for o in today_orders)
-    today_order_count = len(today_orders)
+    today_order_count = sum(1 for o in today_orders if o.status == _COMPLETED)
     today_profit = 0.0
     today_cost = 0.0
     today_cost_missing = _missing_cost_count(session, today_start, today_end)
 
-    # 今日净销售同样按“销售 − 退货（不含税）”口径；这里按退款发生日归属，
-    # 与 cierre 的净额卡保持一致，避免手机报表把退货款算成收入。
+    # 今日净销售按“销售 − 当日退货（不含税）”口径，与班次汇总一致。
     today_refunds = session.exec(
-        select(OrderRefundRecord)
-        .join(Order, Order.id == OrderRefundRecord.order_id)
-        .where(Order.status == _COMPLETED)
-        .where(
+        select(OrderRefundRecord).where(
             OrderRefundRecord.created_at >= today_start,
             OrderRefundRecord.created_at < today_end,
         )
@@ -275,14 +274,20 @@ def get_dashboard_stats(
         )
 
     # 计算今日利润 (收入 - 成本)
-    if today_order_count > 0:
+    # 同日整单退款的订单状态是 REFUNDED、不计入 today_order_count，
+    # 但它的成本必须先加回再被退款成本冲减；否则退款只扣了收入没扣成本，
+    # 今日利润会残留一笔虚假亏损。
+    if today_orders:
         order_ids = [o.id for o in today_orders]
         items = session.exec(select(OrderItem).where(OrderItem.order_id.in_(order_ids))).all()
         for item in items:
             # 折扣已经落在 subtotal_usd（折后净额）；不能再用 price×qty 重复计算。
+            # 但 subtotal_usd 是含税行总额，利润口径必须和 todayNetSalesUSD
+            # 一样用不含税的 base_subtotal_usd（老数据无该字段才回退 subtotal）。
             item_cost = float(item.cost_price_usd or 0.0) * float(item.quantity or 0)
+            item_base = item_base_usd(item)
             today_cost += item_cost
-            today_profit += float(item.subtotal_usd) - item_cost
+            today_profit += float(item_base) - item_cost
 
     if today_refunds:
         today_cost = max(0.0, today_cost - today_refund_cost)
@@ -471,6 +476,7 @@ def get_financial_analytics(
     payload = {
         "total_revenue_usd": round(base, 2),
         "total_sales_usd": round(base + tax, 2),
+        "total_sales_with_igtf_usd": round(base + tax + igtf, 2),
         "total_sales_bs": round((base + tax) * bcv, 2),
         "total_tax_usd": round(tax, 2),
         "total_igtf_usd": round(igtf, 2),
@@ -631,7 +637,7 @@ def get_sales_overview(
             "name": order_item.name,
             "quantity": order_item.quantity,
             "unit_price": order_item.price_usd,
-            "total_amount": order_item.base_subtotal_usd or order_item.subtotal_usd,
+            "total_amount": float(item_base_usd(order_item)),
             "type": "OUT",
             "customer": order.client_name,
             "timestamp": (
@@ -717,6 +723,7 @@ def get_dashboard_summary(
         "days": days,
         # 含税销售额保留给需要“开票总额”的场景；Resumen 主卡走 net_sales_usd。
         "sales_usd": current["revenue_total"],
+        "sales_with_igtf_usd": current["revenue_total_with_igtf"],
         "sales_bs": round(current["revenue_total"] * bcv, 2),
         "net_sales_usd": current["revenue_net"],
         "net_sales_bs": round(current["revenue_net"] * bcv, 2),
@@ -780,19 +787,16 @@ def get_7day_trend(
 
     stmt = (
         select(Order.created_at, Order.base_amount_usd)
-        .where(Order.status == _COMPLETED)
+        .where(_active_sales_filter())
         .where(Order.created_at >= start)
         .where(Order.created_at < end + timedelta(days=1))
     )
     rows = session.execute(stmt).all()
 
-    # 趋势图是“净销售”曲线：部分退款仍是 COMPLETED，必须按退款发生日
-    # 冲减 base；整单退款订单已置 REFUNDED，原单不在上面 rows 里，
-    # 其退款记录也不能再减，否则会和首页卡片一样被双重扣减。
+    # 趋势图按退款发生日冲减全部退款记录；配合 _active_sales_filter()，
+    # 同日整单退款不双扣，跨日整单退款也不会篡改历史日期。
     refund_stmt = (
         select(OrderRefundRecord)
-        .join(Order, OrderRefundRecord.order_id == Order.id)
-        .where(Order.status == _COMPLETED)
         .where(OrderRefundRecord.created_at >= start)
         .where(OrderRefundRecord.created_at < end + timedelta(days=1))
     )

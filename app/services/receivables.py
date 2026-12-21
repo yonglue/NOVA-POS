@@ -31,7 +31,7 @@ def _open_orders(session: Session, as_of: date, include_not_due: bool = False) -
     # 无到期日的未结单也必须出现在应收总额里（逾期判断单独按 due_date 做）。
     stmt = select(Order).where(
         func.coalesce(func.upper(Order.payment_status), "") != "PAID",
-        Order.status != "REFUNDED",
+        Order.status.notin_(["REFUNDED", "CANCELLED", "OPENING"]),
     )
     if not include_not_due:
         stmt = stmt.where(Order.due_date.is_not(None))

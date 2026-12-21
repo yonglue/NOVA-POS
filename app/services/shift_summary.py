@@ -342,6 +342,37 @@ def compute_period_summary(
             total_refund_usd += float(order.total_usd or 0)
             total_refund_base_usd += float(order.base_amount_usd or 0)
             _apply_order_channels(channels, order, -1, fallback_rate)
+        # 兼容旧版日结：同时扣减当日发生的部分退款（原单仍为 COMPLETED）
+        partial_refunds = session.exec(
+            select(OrderRefundRecord)
+            .join(Order, Order.id == OrderRefundRecord.order_id)
+            .where(
+                Order.status == "COMPLETED",
+                OrderRefundRecord.created_at >= start_ve,
+                OrderRefundRecord.created_at < end_ve,
+            )
+        ).all()
+        if partial_refunds:
+            for refund in partial_refunds:
+                total_refund_usd += float(refund.refund_amount_usd or 0)
+                order = session.get(Order, refund.order_id)
+                if order is not None:
+                    if (order.sale_mode or "detal").strip().lower() == "mayor":
+                        reversed_debt = float(getattr(refund, "reversed_debt_usd", 0) or 0)
+                        if reversed_debt > 0:
+                            wholesale_credit_by_order[order.id] = max(
+                                0.0,
+                                wholesale_credit_by_order.get(order.id, 0.0) - reversed_debt,
+                            )
+                    _apply_refund_channels(
+                        channels,
+                        order,
+                        float(refund.returned_paid_usd or 0),
+                        fallback_rate,
+                        refund_method=getattr(refund, "refund_method", None),
+                        refund_bcv_rate=getattr(refund, "refund_bcv_rate", None),
+                    )
+            total_refund_base_usd += float(refund_breakdown(session, partial_refunds)["base"])
 
     if refund_records:
         total_refund_base_usd = float(refund_breakdown(session, refund_records)["base"])

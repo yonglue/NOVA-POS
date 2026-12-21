@@ -439,6 +439,13 @@
       @refresh="fetchOverdue"
     />
 
+    <PosDailyFlowModal
+      v-if="!isFiscalCheckout"
+      v-model:visible="dailyFlowModalVisible"
+      @open-shift-close="openShiftCloseFromFlow"
+      @toast="({ message, type }) => showToast(message, type)"
+    />
+
     <PosShiftModal
       v-model:visible="shiftReportModalVisible"
       :can-close-cash="canCloseCash"
@@ -552,6 +559,7 @@ import BaseModal from "./ui/BaseModal.vue";
 import PosHelpModal from "./pos/PosHelpModal.vue";
 import PosHistoryModal from "./pos/PosHistoryModal.vue";
 import QuotationHistoryModal from "./pos/QuotationHistoryModal.vue";
+import PosDailyFlowModal from "./pos/PosDailyFlowModal.vue";
 import PosShiftModal from "./pos/PosShiftModal.vue";
 import DeviceSetupGate from "./pos/DeviceSetupGate.vue";
 import { useDeviceIdentity } from "../composables/useDeviceIdentity";
@@ -955,6 +963,7 @@ watch(
 );
 
 const quotationHistoryModalVisible = ref(false);
+const dailyFlowModalVisible = ref(false);
 const shiftReportModalVisible = ref(false);
 const wholesaleViewRef = ref(null);
 const shiftPendingFloat = ref(false);
@@ -1519,6 +1528,14 @@ const openQuotationHistoryModal = () => {
   quotationHistoryModalVisible.value = true;
 };
 const openShiftReportModal = () => {
+  if (!isFiscalCheckout.value) {
+    dailyFlowModalVisible.value = true;
+    return;
+  }
+  shiftReportModalVisible.value = true;
+};
+const openShiftCloseFromFlow = () => {
+  dailyFlowModalVisible.value = false;
   shiftReportModalVisible.value = true;
 };
 const refreshShiftStatus = async () => {
@@ -2252,6 +2269,7 @@ const hasBlockingPosModal = () =>
   Boolean(
     checkoutModalVisible.value ||
       historyModalVisible.value ||
+      dailyFlowModalVisible.value ||
       shiftReportModalVisible.value ||
       helpModalVisible.value ||
       clientModalVisible.value ||
@@ -2377,6 +2395,10 @@ const handleGlobalKeydown = (e) => {
     // 这里若再跑一遍关闭链，就会把「小票预览」下面的 Historial 一起关掉。
     if (modalOpenAtEsc || anyOverlayOpen()) return;
     let handled = false;
+    if (dailyFlowModalVisible.value) {
+      dailyFlowModalVisible.value = false;
+      return;
+    }
     if (shiftReportModalVisible.value) {
       shiftReportModalVisible.value = false;
       handled = true;
