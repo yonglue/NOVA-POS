@@ -206,6 +206,18 @@
               </div>
             </div>
           </div>
+          <!-- 收款方式合计：USD 总额 + 按当前 BCV 折算的 Bs 参考值 -->
+          <div class="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
+            <span class="text-[11px] font-semibold text-secondary">{{ localize("Total") }}</span>
+            <div class="text-right">
+              <div class="font-mono text-sm font-bold tabular-nums text-info">
+                {{ fmtUsd(flow.summary?.collected_usd) }}
+              </div>
+              <div v-if="flow.bcv_rate" class="font-mono text-[10px] tabular-nums text-muted">
+                ≈ {{ formatBsAmount(Number(flow.summary?.collected_usd || 0) * Number(flow.bcv_rate || 0)) }}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
