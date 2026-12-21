@@ -403,6 +403,16 @@ def build_daily_flow(
                 }
             )
 
+    converted_order_ids = {
+        qt.converted_order_id for qt in quotes_all if qt.converted_order_id
+    }
+    converted_order_nos: dict[int, str] = {}
+    if converted_order_ids:
+        for o in session.exec(
+            select(Order).where(Order.id.in_(converted_order_ids))
+        ).all():
+            converted_order_nos[o.id] = o.order_no or ""
+
     # 预加载回款核销来源渠道
     repay_ids = [p.id for p in repayments_all if p.id is not None]
     allocs_by_payment: dict[int, list[ClientPaymentAllocation]] = {}
@@ -639,6 +649,7 @@ def build_daily_flow(
         timeline.append(
             {
                 "id": f"refund-{r.id}",
+                "refund_id": r.id,
                 "type": "REFUND",
                 "source_scope": src,
                 "is_fiscal_readonly": src == "fiscal",
@@ -714,6 +725,7 @@ def build_daily_flow(
         timeline.append(
             {
                 "id": f"repay-{p.id}",
+                "payment_id": p.id,
                 "type": "REPAYMENT",
                 "source_scope": primary_scope,
                 "is_fiscal_readonly": False,
@@ -770,6 +782,7 @@ def build_daily_flow(
                     "items": items,
                     "status": "CONVERTED" if qt.converted_order_id else "QUOTE",
                     "converted_order_id": qt.converted_order_id,
+                    "converted_order_no": converted_order_nos.get(qt.converted_order_id, ""),
                 }
             )
 
