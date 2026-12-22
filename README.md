@@ -2,13 +2,13 @@
 
 面向委内瑞拉市场的**行业通用**零售与批发 ERP。桌面端、移动端 Web、POS 开单/收款、库存、采购、客户欠款、财务、报表、权限和 License 授权共用一套代码。
 
-> 文档最后核对：2026-12-17
+> 文档最后核对：2026-12-22
 >
 > 当前版本：`4.12.8`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
-> 当前开发分支：`feat/unify-record-modals`（已推送到 `origin/feat/unify-record-modals`，可干净合并到 `origin/main`；`main` 仍为 4.12.4 收口基线）
+> 当前分支：`main`（与 `origin/main` 同步，`a81e410b`，4.12.8）
 >
-> 发布基线：`origin/main` → `a5b96d19`（4.12.4 收口）；4.12.3 发布 `v4.12.3-build.23` → `d77309b`（2026-12-08）；4.12.2 tag `v4.12.2` → `5cc1091`
+> 发布基线：`origin/main` → `a81e410b`（4.12.8）；4.12.5 已 Windows 10 实机验证；4.12.3 发布 `v4.12.3-build.23` → `d77309b`（2026-12-08）；4.12.2 tag `v4.12.2` → `5cc1091`
 >
 > 4.12.8 为当前云端只读镜像上线候选：部署前逐项核对 `docs/CLOUD_DEPLOY_CHECKLIST.md`。
 >
@@ -23,7 +23,7 @@
 - 前端：Vue 3 + Vite + Tailwind CSS v4 + reka-ui + ECharts + lucide-vue-next
 - 后端：FastAPI + SQLModel + Pydantic
 - 数据库：PostgreSQL 16（开发环境也支持 SQLite，SQL 必须跨方言）
-- 迁移：Alembic；当前 110 个版本，BASE `8d4738dec4d2`，HEAD `c2e4f6a8b9d1`
+- 迁移：Alembic；当前 113 个版本，BASE `8d4738dec4d2`，HEAD `c8e4d2a1f9b7`
 - 桌面端：pywebview + PyInstaller（onedir）
 - Windows 服务：NSSM 注册 `NovaPOS-Backend`
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）
@@ -101,7 +101,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 
 输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
 
-4.12.4 安装包尚未构建。4.12.4 发布准备提交通过旧库升级演练和 Windows 实机验收后，由 `windows-build.yml` 构建；在产物、SHA256 和验收记录补齐前，不得把 4.12.3 安装包当作 4.12.4 交付。
+4.12.5 已 Windows 10 实机验证（见 `docs/RELEASE_NOTES_4.12.5.md`）。4.12.8 已由 `windows-build.yml` 构建 5 个草稿包（`v4.12.8-build.27`–`build.31`，最新 `build.31`，2026-12-19），均为 Draft 未发布、无实机验收记录；公开可下载的最新正式版仍是 4.12.3。未核对产物与 SHA256 前，不得将旧包当作 4.12.8 交付（明细见 `docs/RELEASE_NOTES_4.12.6-4.12.8.md`）。
 
 4.12.2 Windows 产物（`v4.12.2` / `5cc1091`，构建 run [47904956089](https://github.com/yonglue/TOS-ERP/actions/runs/47904956089)，CI `47905084198`、E2E `47905084190`）：
 

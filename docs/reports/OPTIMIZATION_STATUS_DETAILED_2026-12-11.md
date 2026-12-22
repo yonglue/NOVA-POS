@@ -221,7 +221,7 @@
 - 根因：FastAPI 0.143 的 `include_router()` 只留 `_IncludedRouter` 占位，矩阵不递归；
   工资条拆到子路由后，4 条 `payroll:view` GET 静默退出矩阵
 - 修复：矩阵遍历递归下钻 + 新增 OpenAPI 覆盖守卫测试；同时修掉镜像端整段丢失子路由的问题
-- 详见 `docs/reports/PHASE21_PERMISSION_MATRIX_NESTED_ROUTER_2026-12-11.md`
+- 详见 `docs/reports/archive/2026-12-refactor/PHASE21_PERMISSION_MATRIX_NESTED_ROUTER_2026-12-11.md`
 
 置信度：高。
 
@@ -268,7 +268,7 @@
 - 已修复遍历并新增 OpenAPI 覆盖守卫；全量 pytest 转绿（1401 passed）
 - 连带修复镜像端不注册子路由只读接口的问题
 
-详见 `docs/reports/PHASE21_PERMISSION_MATRIX_NESTED_ROUTER_2026-12-11.md`。
+详见 `docs/reports/archive/2026-12-refactor/PHASE21_PERMISSION_MATRIX_NESTED_ROUTER_2026-12-11.md`。
 
 ### P1：工资后端路由拆分（进行中）
 

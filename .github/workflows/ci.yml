@@ -66,6 +66,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Docs lint
+        run: python3 scripts/docs_lint.py
+
       - name: Verify Alembic migration chain + schema drift (PostgreSQL)
         run: |
           alembic upgrade head

@@ -59,18 +59,11 @@ playwright-report/
 /package.json
 /package-lock.json
 .pgdata/
-frontend/test-results/
-frontend/playwright-report/
 # OS generated
-.DS_Store
 
 # Logs
-*.log
 
 # Test artifacts
-.pytest_cache/
-test-results/
-playwright-report/
 
 # Deprecated
 tos_erp.db
@@ -79,7 +72,6 @@ tos_erp.db
 .coverage
 .coverage.*
 htmlcov/
-.pytest_cache/
 
 # ── 重构期间临时备份目录（git 已追踪所以历史仍在） ──
 _refactor_*/
@@ -89,7 +81,6 @@ _refactor_*/
 /test_*.png
 
 # ── 生产密钥与部署临时文件 ──
-.env
 **/.env
 **/.env.bak*
 **/*.bak
@@ -132,3 +123,6 @@ instance/
 # 测试/迁移时留下的旧上传目录（含 1000+ 临时文件）
 .uploads_old_*/
 imports/
+
+# Local deployment bundles
+deploy/*.zip
