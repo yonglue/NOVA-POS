@@ -66,20 +66,20 @@
           <div class="flex shrink-0 items-center gap-2.5 h-full">
             <!-- 1. BCV 汇率：银行图标 + 数值 -->
             <div
-              class="hidden xl:flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3 shadow-sm"
+              class="hidden xl:flex h-10 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-3 shadow-sm"
               :title="$tv('Tasa BCV')"
             >
-              <span class="flex h-6 w-6 items-center justify-center rounded-md bg-accent/10 text-accent">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent">
                 <Landmark :size="15" :stroke-width="2" />
               </span>
               <span class="text-[10px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
-              <span class="font-mono text-[13px] font-bold text-primary">{{ formattedBcvRate }}</span>
+              <span class="font-mono text-[13px] font-bold text-primary tabular-nums">{{ formattedBcvRate }}</span>
               <span class="text-[9px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
             </div>
 
             <div class="hidden xl:block h-6 w-px bg-line/60"></div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex shrink-0 items-center gap-2">
               <!-- 2. 语言切换 -->
               <LanguageSwitcher />
               <!-- 3. 主题切换（三段式） -->
@@ -90,7 +90,7 @@
 
             <!-- 4. 用户头像与名称 -->
             <div
-              class="hidden min-[1180px]:flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-2 shadow-sm cursor-default"
+              class="hidden min-[1180px]:flex h-10 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-2 shadow-sm cursor-default"
               :title="$tv('Nombre de usuario')"
             >
               <div
@@ -105,11 +105,11 @@
                   class="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 bg-success ring-2 ring-surface rounded-full"
                 ></span>
               </div>
-              <div class="min-w-0 leading-tight">
-                <span class="block max-w-[110px] truncate text-[9px] font-extrabold uppercase tracking-wider text-muted">
+              <div class="w-[110px] shrink-0 leading-tight">
+                <span class="block truncate text-[9px] font-extrabold uppercase tracking-wider text-muted">
                   {{ currentRoleLabel }}
                 </span>
-                <span class="mt-0.5 block max-w-[110px] truncate text-xs font-bold text-primary">
+                <span class="mt-0.5 block truncate text-xs font-bold text-primary">
                   {{ currentUserObj?.username }}
                 </span>
               </div>
@@ -165,7 +165,7 @@
 
         <main
           ref="mainScrollRef"
-          class="flex-1 overflow-y-auto"
+          class="flex-1 overflow-y-auto [scrollbar-gutter:stable]"
           @scroll="handleScroll"
         >
           <div class="w-full p-4 md:p-5 xl:p-6 pb-24 space-y-5">

@@ -14,7 +14,7 @@ from decimal import Decimal
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import cast, func, Numeric, Float, update
+from sqlalchemy import cast, func, Numeric, Float, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -252,6 +252,7 @@ def create_pos_order(
         if d_bcv_rate <= 0 or getattr(rate_snapshot, "stale", False):
             raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
 
+        credit_control_enabled = config_service.get_client_credit_control_enabled(session)
         totals = compute_order_totals(
             sale_mode=sale_mode,
             client=client,
@@ -263,6 +264,7 @@ def create_pos_order(
             document_kind=payload.document_kind,
             declared_igtf=payload.igtf_amount,
             payment_terms_days=payload.payment_terms_days,
+            credit_control_enabled=credit_control_enabled,
         )
         igtf_amount = totals.igtf_amount
         total_usd = totals.total_usd
@@ -306,7 +308,7 @@ def create_pos_order(
         )
         # 账期已在上面按“单据级优先，否则客户档案”解析
         due_date = None
-        if debt_amount > 0 and terms_days and terms_days > 0:
+        if credit_control_enabled and debt_amount > 0 and terms_days and terms_days > 0:
             # 与 Order.created_at 同口径（VE naive），否则逾期计算会差 4 小时
             due_date = (
                 datetime.now(_VENEZUELA_TZ) + timedelta(days=int(terms_days))
@@ -421,9 +423,17 @@ def create_pos_order(
                 func.round(cast(Client.debt + float(debt_amount), Numeric), 2),
                 Float,
             )
+            debt_conditions = [Client.id == client.id]
+            if credit_control_enabled:
+                debt_conditions.append(
+                    or_(
+                        Client.credit_limit <= 0,
+                        Client.debt + float(debt_amount) <= Client.credit_limit + 0.009,
+                    )
+                )
             debt_updated = session.exec(
                 update(Client)
-                .where(Client.id == client.id)
+                .where(*debt_conditions)
                 .values(debt=rounded_debt)
             )
             if debt_updated.rowcount != 1:

@@ -2,6 +2,8 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "Ticket 80mm": { zh: "80mm 小票", en: "80mm Receipt" },
+  "Ventana emergente bloqueada; PDF descargado para imprimir.": { zh: "弹窗被拦截，已下载 PDF 供打印。", en: "Pop-up blocked; PDF downloaded to print." },
   // 每日流水弹层（/api/pos/daily-flow）
   "Flujo diario": { zh: "每日流水", en: "Daily flow" },
   "N°, cliente, ref...": { zh: "单号、客户、参考...", en: "No., client, ref..." },
@@ -3204,7 +3206,7 @@ Object.assign(PHRASEBOOK, {
   "Por lista / Excel": { zh: "按名单 / Excel", en: "By list / Excel", es: "Por lista / Excel" },
   "Lista de etiquetas": { zh: "标签打印清单", en: "Label print list" },
   "La lista de etiquetas está vacía.": { zh: "标签打印清单还是空的。", en: "Your label list is empty." },
-  "Agregue productos desde el icono de etiqueta de cada fila o desde el menú de etiquetas.": { zh: "点击商品行的标签图标加入，或使用标签菜单批量添加。", en: "Add products from the tag icon in each row or from the labels menu." },
+  "Agregue productos desde el icono de etiqueta de la columna Acciones.": { zh: "点击商品行 Acciones 列的标签图标加入清单。", en: "Add products from the tag icon in each row's Actions column." },
   "Productos en la lista": { zh: "清单商品", en: "Products in list" },
   "Vaciar lista": { zh: "清空清单", en: "Clear list" },
   "Quitar una copia": { zh: "减少一份", en: "Remove one copy" },
@@ -3230,7 +3232,7 @@ Object.assign(PHRASEBOOK, {
   "productos": { zh: "个商品", en: "products", es: "productos" },
   "Etiquetas a imprimir": { zh: "待打印标签", en: "Labels to print", es: "Etiquetas a imprimir" },
   "No encontrados": { zh: "未找到", en: "Not found", es: "No encontrados" },
-  "Abrir etiquetas": { zh: "打开标签", en: "Open labels", es: "Abrir etiquetas" },
+  "Imprimir etiqueta": { zh: "打印标签", en: "Print label", es: "Imprimir etiqueta" },
   // 客户收款：三档汇率与混合支付
   "Cobro": { zh: "收款", en: "Collection" },
   "Monto a Cobrar": { zh: "应收金额", en: "Amount to collect", es: "Monto a cobrar" },
@@ -4149,6 +4151,16 @@ Object.assign(PHRASEBOOK, {
     es: "Cobro anulado; el cierre histórico no se modifica",
   },
   "No se pudo anular el cobro.": { zh: "无法作废该回款。", en: "Could not void the payment.", es: "No se pudo anular el cobro." },
+  "Control de plazo y límite de clientes": { zh: "客户账期与信用额度管控", en: "Client credit terms and limit control" },
+  "Activado": { zh: "启用", en: "Enabled" },
+  "Desactivado": { zh: "停用", en: "Disabled" },
+  "Controla plazo y límite según cada cliente (0 = sin límite ni vencimiento).": { zh: "按客户档案控制账期与信用额度（0 = 不限额、无到期日）。", en: "Controls credit terms and limits per client (0 = unlimited, no due date)." },
+  "Permite fiado en Mayor sin límite de crédito ni plazo de vencimiento.": { zh: "允许批发挂账，不校验信用额度，也不生成到期日。", en: "Allows wholesale credit with no credit limit or due date." },
+  "Sin plazo": { zh: "无账期", en: "No term" },
+  "Sin límite": { zh: "不限额", en: "Unlimited" },
+  "Límite de crédito excedido": { zh: "超出信用额度", en: "Credit limit exceeded" },
+  "Contraer": { zh: "收起", en: "Collapse" },
+  "Datos fiscales y de contacto impresos en documentos y recibos.": { zh: "打印在单据与小票上的税务和联系信息。", en: "Tax and contact details printed on documents and receipts." },
   "Modo de control de caja": { zh: "收银管控模式", en: "Cash control mode" },
   "Si usted o su familia atiende la tienda, elija Simple. Si hay cajeros que rinden turnos, elija Control interno.": {
     zh: "如果您或家人自己看店，请选择简单模式；如果有收银员交班对账，请选择内部控制。",

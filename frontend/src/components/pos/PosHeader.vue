@@ -91,21 +91,20 @@ defineEmits([
       >
         <button
           type="button"
-          class="relative flex items-center gap-1.5 rounded-md font-black tracking-[0.06em] transition-all"
+          class="relative flex h-9 w-[124px] items-center gap-1.5 rounded-md px-3 text-[12px] font-black tracking-[0.06em] transition-colors"
           :class="
             mode === 'pos'
-              ? 'h-9 px-3 text-[12px] bg-accent text-white shadow-sm'
-              : 'h-7 px-2.5 text-[10px] text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
+              ? 'justify-center bg-accent text-white shadow-sm'
+              : 'justify-start text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
           "
-          :style="mode === 'pos' ? null : 'padding-right: 58px'"
           :title="$tv('Cambiar de modo (Ctrl+M)')"
           @click="$emit('switch-mode', 'detal')"
         >
-          <Store :size="13" />
-          {{ $tv('Detal') }}
+          <Store :size="13" class="shrink-0" />
+          <span class="truncate">{{ $tv('Detal') }}</span>
           <span
             v-if="mode !== 'pos'"
-            class="pointer-events-none absolute right-1 top-0.5 flex items-center gap-0.5"
+            class="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5"
           >
             <kbd class="pos-keycap inline-flex h-[14px] items-center rounded border border-line bg-surface px-1 font-mono text-[8px] font-black leading-none text-muted shadow-sm">Ctrl</kbd>
             <kbd class="pos-keycap inline-flex h-[14px] items-center rounded border border-line bg-surface px-1 font-mono text-[8px] font-black leading-none text-muted shadow-sm">M</kbd>
@@ -113,21 +112,20 @@ defineEmits([
         </button>
         <button
           type="button"
-          class="relative flex items-center gap-1.5 rounded-md font-black tracking-[0.06em] transition-all"
+          class="relative flex h-9 w-[124px] items-center gap-1.5 rounded-md px-3 text-[12px] font-black tracking-[0.06em] transition-colors"
           :class="
             mode !== 'pos'
-              ? 'h-9 px-3 text-[12px] bg-wholesale text-white shadow-sm'
-              : 'h-7 px-2.5 text-[10px] text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
+              ? 'justify-center bg-wholesale text-white shadow-sm'
+              : 'justify-start text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
           "
-          :style="mode === 'pos' ? 'padding-right: 58px' : null"
           :title="$tv('Cambiar de modo (Ctrl+M)')"
           @click="$emit('switch-mode', 'mayor')"
         >
-          <Truck :size="13" />
-          {{ $tv('Mayor') }}
+          <Truck :size="13" class="shrink-0" />
+          <span class="truncate">{{ $tv('Mayor') }}</span>
           <span
             v-if="mode === 'pos'"
-            class="pointer-events-none absolute right-1 top-0.5 flex items-center gap-0.5"
+            class="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5"
           >
             <kbd class="pos-keycap inline-flex h-[14px] items-center rounded border border-line bg-surface px-1 font-mono text-[8px] font-black leading-none text-muted shadow-sm">Ctrl</kbd>
             <kbd class="pos-keycap inline-flex h-[14px] items-center rounded border border-line bg-surface px-1 font-mono text-[8px] font-black leading-none text-muted shadow-sm">M</kbd>
@@ -198,7 +196,7 @@ defineEmits([
         </svg>
       </div>
 
-      <span class="flex h-10 shrink-0 items-center rounded-lg border border-line bg-surface px-3 text-sm font-bold text-secondary whitespace-nowrap">{{ currentDateTime }}</span>
+      <span class="flex h-10 shrink-0 items-center rounded-lg border border-line bg-surface px-3 font-mono text-sm font-bold tabular-nums text-secondary whitespace-nowrap">{{ currentDateTime }}</span>
 
       <!-- BCV 汇率胶囊：与首页顶部保持一致 -->
       <div
@@ -209,7 +207,7 @@ defineEmits([
           <Landmark :size="13" :stroke-width="2" />
         </span>
         <span class="text-[9px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
-        <span class="font-mono text-[12px] font-bold text-primary">
+        <span class="font-mono text-[12px] font-bold tabular-nums text-primary">
           {{ formatNumber(bcvRate || 0, 4) }}
         </span>
         <span class="text-[8px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
@@ -376,20 +374,20 @@ defineEmits([
 
       <div class="flex h-10 items-center gap-2 border-l border-line pl-2.5">
         <div
-          class="hidden min-[1500px]:flex h-10 items-center gap-2 bg-surface-raised border border-line pl-2 pr-3 rounded-lg shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
+          class="hidden min-[1500px]:flex h-10 shrink-0 items-center gap-2 bg-surface-raised border border-line pl-2 pr-3 rounded-lg shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
         >
           <div
             class="relative flex items-center justify-center w-7 h-7 rounded-md bg-accent text-white font-black text-xs uppercase shrink-0"
           >
             {{ currentUser?.username ? currentUser.username.charAt(0) : "U" }}
           </div>
-          <div class="text-left">
+          <div class="w-[96px] shrink-0 text-left">
             <span
-              class="text-[9px] text-muted block uppercase font-extrabold tracking-wider leading-none truncate max-w-[96px]"
+              class="text-[9px] text-muted block uppercase font-extrabold tracking-wider leading-none truncate"
               >{{ roleLabel(currentUser?.role) }}</span
             >
             <span
-              class="text-xs font-bold text-primary leading-tight block mt-0.5 truncate max-w-[96px]"
+              class="text-xs font-bold text-primary leading-tight block mt-0.5 truncate"
               >{{ currentUser?.username || "User" }}</span
             >
           </div>

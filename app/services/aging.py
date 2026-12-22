@@ -113,9 +113,13 @@ def get_ar_aging(session: Session, as_of: date) -> dict:
     orders = session.exec(
         select(Order).where(Order.created_at < end_ve, Order.status != "CANCELLED")
     ).all()
+    order_ids = [o.id for o in orders if o.id is not None]
     refunds: dict[int, list[OrderRefundRecord]] = {}
-    for record in session.exec(select(OrderRefundRecord)).all():
-        refunds.setdefault(record.order_id, []).append(record)
+    if order_ids:
+        for record in session.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id.in_(order_ids))
+        ).all():
+            refunds.setdefault(record.order_id, []).append(record)
 
     entities: Dict[str, dict] = {}
     details: list[dict] = []

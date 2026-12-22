@@ -13,7 +13,6 @@
     <div class="flex h-full min-h-0 flex-col">
       <!-- 工具栏 (搜索与日期) -->
       <div
-        data-testid="pos-history-modal"
         class="p-6 border-b border-line/60 bg-surface/40 shrink-0 flex flex-wrap gap-4 items-center"
       >
         <div class="relative flex-1 min-w-[200px]">
@@ -141,7 +140,7 @@
           </div>
 
           <!-- 右侧：金额与操作 -->
-          <div class="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-3 shrink-0 md:w-[360px]">
+          <div class="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-3 shrink-0 md:w-[400px]">
             <div class="flex flex-col items-start md:items-end">
               <div
                 :class="[
@@ -161,9 +160,10 @@
             </div>
             
             <div class="flex flex-wrap items-center justify-end gap-2">
-              <template v-if="fiscalCheckout">
+              <template v-if="fiscalCheckout || isFiscalOrder(order)">
                 <span
-                  class="inline-flex min-h-10 items-center rounded-md border border-line bg-surface-muted px-3 text-[11px] font-bold text-muted"
+                  data-testid="pos-fiscal-reprint-hint"
+                  class="inline-flex min-h-9 items-center rounded-md border border-line bg-surface-muted px-3 text-[11px] font-bold text-muted"
                 >
                   {{ $tv("Factura fiscal: reimprima desde Facturas emitidas") }}
                 </span>
@@ -171,25 +171,29 @@
               <template v-else>
                 <AppButton
                   variant="secondary"
-                  size="lg"
+                  size="md"
                   data-testid="pos-preview-a4-btn"
                   :icon="FileText"
+                  :loading="printingA4"
+                  :disabled="printingA4"
                   @click.stop="$emit('preview', order)"
                 >
                   {{ $tv("Ver A4") }}
                 </AppButton>
                 <AppButton
                   variant="secondary"
-                  size="lg"
+                  size="md"
                   data-testid="pos-reprint-a4-btn"
                   :icon="Printer"
+                  :loading="printingA4"
+                  :disabled="printingA4"
                   @click.stop="$emit('reprint', order)"
                 >
                   {{ $tv("Imprimir A4") }}
                 </AppButton>
                 <AppButton
                   variant="secondary"
-                  size="lg"
+                  size="md"
                   data-testid="pos-preview-thermal-btn"
                   :icon="Eye"
                   @click.stop="$emit('thermal-preview', order)"
@@ -198,12 +202,12 @@
                 </AppButton>
                 <AppButton
                   variant="secondary"
-                  size="lg"
+                  size="md"
                   data-testid="pos-reprint-thermal-btn"
                   :icon="Receipt"
                   @click.stop="$emit('thermal', order)"
                 >
-                  {{ $tv("Reimprimir") }}
+                  {{ $tv("Ticket 80mm") }}
                 </AppButton>
               </template>
               <AppButton
@@ -316,6 +320,7 @@ const props = defineProps({
   fiscalModeEnabled: { type: Boolean, default: false },
   fiscalCheckout: { type: Boolean, default: false },
   onlyFiscalDocuments: { type: Boolean, default: false },
+  printingA4: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close", "reprint", "return", "reorder", "preview", "thermal", "thermal-preview", "load-more"]);
 
@@ -398,7 +403,8 @@ const payBadge = (order) => {
   const status = String(order.payment_status || "").toUpperCase();
   const due = order.due_date || "";
   const owed = Number(order.totalUsd || order.total_usd || 0) -
-    Number(order.paid_amount_usd || 0);
+    Number(order.paid_amount_usd || 0) -
+    refundedAmount(order);
   const overdueDays = due && owed > 0.009 ? daysBetween(due, todayStr) : 0;
   if (overdueDays > 0) {
     return { label: `${localize("Vencido")} ${overdueDays}d`, cls: "bg-danger/15 text-danger border-danger/40" };
@@ -464,6 +470,7 @@ const filteredOrders = computed(() => {
 // 弹窗键盘口径与 Pendientes 一致：↑↓ 选行、Enter 预览、F2 回搜索框。
 const previewOrder = (order) => {
   if (!order) return;
+  if (props.fiscalCheckout || isFiscalOrder(order)) return;
   if (isWholesale.value) emit("preview", order);
   else emit("thermal-preview", order);
 };

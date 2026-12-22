@@ -221,13 +221,17 @@
           <div class="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-xs">
             <h4 class="text-xs font-bold text-primary">{{ $tv('Datos del cliente') }}</h4>
             <dl class="grid grid-cols-2 gap-3 text-xs">
-              <div>
+              <div v-if="clientCreditControlEnabled">
                 <dt class="text-[10px] text-muted">{{ $tv('Plazo de Pago') }}</dt>
-                <dd class="mt-0.5 font-bold text-primary">{{ client.payment_terms || 30 }} {{ $tv('Días') }}</dd>
+                <dd class="mt-0.5 font-bold text-primary">
+                  {{ Number(client.payment_terms || 0) > 0 ? `${client.payment_terms} ${$tv('Días')}` : $tv('Sin plazo') }}
+                </dd>
               </div>
-              <div>
+              <div v-if="clientCreditControlEnabled">
                 <dt class="text-[10px] text-muted">{{ $tv('Límite de Crédito') }}</dt>
-                <dd class="mt-0.5 font-mono font-bold text-primary">{{ money(client.credit_limit) }}</dd>
+                <dd class="mt-0.5 font-mono font-bold text-primary">
+                  {{ Number(client.credit_limit || 0) > 0 ? money(client.credit_limit) : $tv('Sin límite') }}
+                </dd>
               </div>
               <div>
                 <dt class="text-[10px] text-muted">{{ $tv('Descuento Cliente') }}</dt>
@@ -287,9 +291,10 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { X } from "lucide-vue-next";
 import { localize, localizeTemplate } from "../../composables/useI18n";
+import { useClientCreditControl } from "../../composables/useClientCreditControl";
 import { formatNumber, formatMoney } from "../../utils/money";
 import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from "../../utils/clientDisplay";
 import { normalizeTier } from "../../utils/pricing";
@@ -312,6 +317,8 @@ const props = defineProps({
 defineEmits(["back", "repay", "repay-order", "statement", "whatsapp", "edit", "delete"]);
 
 const ledgerTab = ref("all");
+const { clientCreditControlEnabled, loadClientCreditControl } = useClientCreditControl();
+onMounted(() => { loadClientCreditControl(); });
 
 const money = (value) => formatMoney(value);
 const rateText = (value) => formatNumber(value, 4);

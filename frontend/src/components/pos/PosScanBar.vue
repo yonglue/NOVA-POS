@@ -176,7 +176,9 @@ const handleBulkCreated = async (created = []) => {
   if (!list.length) return;
   try {
     await fetchParts();
-  } catch (_) {}
+  } catch (err) {
+    console.warn("fetchParts tras crear producto falló:", err);
+  }
   const first = list[0];
   query.value = first.oem || query.value;
   updateDropdownPosition();

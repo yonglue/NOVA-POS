@@ -51,6 +51,22 @@ def is_simple_cash_mode(session: Session = None) -> bool:
     return get_cash_control_mode(session) == "simple"
 
 
+def get_client_credit_control_enabled(session: Session = None) -> bool:
+    """当前客户账期与信用额度总开关（默认 True；异常/未迁移时回退 True）。"""
+    try:
+        if session is not None:
+            settings = session.get(SystemSettings, 1)
+        else:
+            with Session(engine) as new_session:
+                settings = new_session.get(SystemSettings, 1)
+        if settings is None:
+            return True
+        value = getattr(settings, "client_credit_control_enabled", True)
+        return True if value is None else bool(value)
+    except Exception:
+        return True
+
+
 def get_system_settings(session: Session = None) -> SystemSettings:
     """获取系统配置，如果没有则初始化默认配置（单行表）。
 

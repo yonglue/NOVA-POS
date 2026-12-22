@@ -16,7 +16,7 @@ import json
 from datetime import date, datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
 from app.models import (
@@ -369,30 +369,67 @@ def build_daily_flow(
                 QuotationRecord.timestamp < end_utc,
             ]
         )
+    else:
+        needle = f"%{q.strip()}%"
+        order_filters.append(
+            or_(
+                Order.order_no.ilike(needle),
+                Order.client_name.ilike(needle),
+                Order.operator.ilike(needle),
+                Order.payment_method.ilike(needle),
+            )
+        )
+        matched_order_ids_sq = select(Order.id).where(
+            Order.status.notin_(["CANCELLED", "OPENING"]),
+            or_(
+                Order.order_no.ilike(needle),
+                Order.client_name.ilike(needle),
+            ),
+        )
+        refund_filters.append(
+            or_(
+                OrderRefundRecord.created_by.ilike(needle),
+                OrderRefundRecord.refund_method.ilike(needle),
+                OrderRefundRecord.refund_reference.ilike(needle),
+                OrderRefundRecord.order_id.in_(matched_order_ids_sq),
+            )
+        )
+        repayment_order_alloc_sq = select(ClientPaymentAllocation.payment_id).where(
+            ClientPaymentAllocation.order_id.in_(matched_order_ids_sq)
+        )
+        repayment_filters.append(
+            or_(
+                ClientPaymentRecord.client_name.ilike(needle),
+                ClientPaymentRecord.reference_no.ilike(needle),
+                ClientPaymentRecord.operator.ilike(needle),
+                ClientPaymentRecord.payment_method.ilike(needle),
+                ClientPaymentRecord.notes.ilike(needle),
+                ClientPaymentRecord.id.in_(repayment_order_alloc_sq),
+            )
+        )
+        quote_filters.append(
+            or_(
+                QuotationRecord.quotation_no.ilike(needle),
+                QuotationRecord.client_name.ilike(needle),
+                QuotationRecord.operator.ilike(needle),
+            )
+        )
 
-    orders_all = session.exec(
-        select(Order)
-        .where(*order_filters)
-        .order_by(Order.created_at.desc(), Order.id.desc())
-    ).all()
+    search_limit = 500 if search_active else None
+    order_query = select(Order).where(*order_filters).order_by(Order.created_at.desc(), Order.id.desc())
+    refund_query = select(OrderRefundRecord).where(*refund_filters).order_by(OrderRefundRecord.created_at.desc(), OrderRefundRecord.id.desc())
+    repayment_query = select(ClientPaymentRecord).where(*repayment_filters).order_by(ClientPaymentRecord.timestamp.desc(), ClientPaymentRecord.id.desc())
+    quote_query = select(QuotationRecord).where(*quote_filters).order_by(QuotationRecord.timestamp.desc(), QuotationRecord.id.desc())
+    if search_limit is not None:
+        order_query = order_query.limit(search_limit)
+        refund_query = refund_query.limit(search_limit)
+        repayment_query = repayment_query.limit(search_limit)
+        quote_query = quote_query.limit(search_limit)
 
-    refunds_all = session.exec(
-        select(OrderRefundRecord)
-        .where(*refund_filters)
-        .order_by(OrderRefundRecord.created_at.desc(), OrderRefundRecord.id.desc())
-    ).all()
-
-    repayments_all = session.exec(
-        select(ClientPaymentRecord)
-        .where(*repayment_filters)
-        .order_by(ClientPaymentRecord.timestamp.desc(), ClientPaymentRecord.id.desc())
-    ).all()
-
-    quotes_all = session.exec(
-        select(QuotationRecord)
-        .where(*quote_filters)
-        .order_by(QuotationRecord.timestamp.desc(), QuotationRecord.id.desc())
-    ).all()
+    orders_all = session.exec(order_query).all()
+    refunds_all = session.exec(refund_query).all()
+    repayments_all = session.exec(repayment_query).all()
+    quotes_all = session.exec(quote_query).all()
 
     # 收集操作员列表（筛选前）
     operator_set = set()
@@ -429,24 +466,37 @@ def build_daily_flow(
         for o in session.exec(select(Order).where(Order.id.in_(missing_order_ids))).all():
             order_map[o.id] = o
 
-    # 旧单成交实收兜底时需要扣除后续有效回款核销，避免与回款流水重复计入。
-    active_alloc_rows = session.exec(
-        select(
-            ClientPaymentAllocation.order_id,
-            func.sum(ClientPaymentAllocation.amount_usd),
-        )
-        .join(
-            ClientPaymentRecord,
-            ClientPaymentRecord.id == ClientPaymentAllocation.payment_id,
-        )
-        .where(ClientPaymentRecord.voided_at.is_(None))
-        .group_by(ClientPaymentAllocation.order_id)
-    ).all()
-    allocated_by_order = {
-        int(order_id): float(allocated or 0)
-        for order_id, allocated in active_alloc_rows
-        if order_id is not None
-    }
+    # 旧单成交实收兜底时仅对确实缺少 paid_at_sale_usd 的订单查询后续回款核销，避免全表聚合。
+    legacy_order_ids = [
+        o.id
+        for o in orders_all
+        if o.id is not None
+        and abs(float(getattr(o, "paid_at_sale_usd", 0) or 0)) < 0.005
+        and (o.payment_status or "").upper() in ("PAID", "PARTIAL")
+    ]
+    allocated_by_order: dict[int, float] = {}
+    if legacy_order_ids:
+        active_alloc_rows = session.exec(
+            select(
+                ClientPaymentAllocation.order_id,
+                func.sum(ClientPaymentAllocation.amount_usd),
+            )
+            .join(
+                ClientPaymentRecord,
+                ClientPaymentRecord.id == ClientPaymentAllocation.payment_id,
+            )
+            .where(
+                ClientPaymentRecord.voided_at.is_(None),
+                ClientPaymentAllocation.order_id.in_(legacy_order_ids),
+            )
+            .group_by(ClientPaymentAllocation.order_id)
+        ).all()
+        allocated_by_order = {
+            int(order_id): float(allocated or 0)
+            for order_id, allocated in active_alloc_rows
+            if order_id is not None
+        }
+    same_day_order_ids = {o.id for o in orders_all if o.id is not None}
 
     # 预加载订单商品明细（跨日期搜索时只加载命中当前筛选的订单）
     items_by_order: dict[int, list[dict]] = {}
@@ -557,7 +607,8 @@ def build_daily_flow(
         iva = float(o.tax_amount_usd or 0)
         igtf = float(o.igtf_amount_usd or 0)
         paid = _order_paid_at_sale(o, allocated_by_order)
-        credit = max(0.0, sale_total - paid) if (src == "mayor" and o.status != "REFUNDED") else 0.0
+        # 纳入当天全额退款原单的初始赊账，确保后续减去同日 r_debt 时正确归零而不误扣其他订单。
+        credit = max(0.0, sale_total - paid) if src == "mayor" else 0.0
         for bucket_key in (src, "total"):
             b = subtotals_raw[bucket_key]
             b["sales_usd"] += sale_total
@@ -581,7 +632,7 @@ def build_daily_flow(
             b["refunds_usd"] += r_total
             b["refund_base_usd"] += r_base
             b["collected_usd"] -= r_paid
-            if src == "mayor":
+            if src == "mayor" and r.order_id in same_day_order_ids:
                 b["credit_usd"] = max(0.0, b["credit_usd"] - r_debt)
 
     for p in repayments_all:
@@ -654,7 +705,7 @@ def build_daily_flow(
         iva_total += iva
         igtf_total += igtf
         paid_at_sale_total += paid
-        if src == "mayor" and o.status != "REFUNDED":
+        if src == "mayor":
             credit_total += max(0.0, sale_total - paid)
         if o.status != "REFUNDED":
             tickets_count += 1
@@ -716,7 +767,7 @@ def build_daily_flow(
         refunds_total += r_total
         refunds_base += r_base
         returned_paid_total += r_paid
-        if src == "mayor":
+        if src == "mayor" and r.order_id in same_day_order_ids:
             credit_total = max(0.0, credit_total - r_debt)
         _apply_refund_to_channels(channels, r, orig, fallback_rate)
         ts = _ve_str(r.created_at)

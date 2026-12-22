@@ -133,9 +133,27 @@ def test_wholesale_order_note_pdf(client: TestClient, session: Session):
 
     pdf = pymupdf.open(stream=note.content, filetype="pdf")
     text = pdf[0].get_text()
-    assert "FORMA LIBRE" in text
+    # Mayor 订单套打 COMERCIAL 88BQTO 预印 Control Interno 单页纸：
+    # 只打印可变数据，旧 FORMA LIBRE 正式单据版式不再用于 Mayor。
+    assert "FORMA LIBRE" not in text
+    assert "CONTROL INTERNO" not in text
     assert payload["order_no"] in text
     assert "Mayorista Test" in text
+    assert "CLIENTE:" in text
+    assert "RIF / C.I.:" in text
+    assert "TELÉFONO:" in text
+    assert "DIRECCIÓN:" in text
+    assert "VENDEDOR:" in text
+    assert "DESCRIPCIÓN" in text
+    assert "UNIDAD" in text
+    assert "REF." in text
+    assert "TOTAL" in text
+    assert "OBSERVACIONES:" in text
+    assert "Subtotal USD" in text
+    assert "Total USD" in text
+    assert "Tasa de cambio BCV" in text
+    assert "Total Bs" in text
+    assert len(pdf) == 1
 
 
 def test_unknown_api_path_returns_real_404(client: TestClient):

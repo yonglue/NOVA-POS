@@ -106,10 +106,15 @@
           <span class="text-[15px] font-extrabold uppercase tracking-wider text-primary">{{ $tv('Crédito') }}</span>
           <span class="h-px flex-1 bg-line"></span>
         </div>
-        <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-3">
+        <div
+          class="grid grid-cols-1 gap-x-3 gap-y-2.5"
+          :class="clientCreditControlEnabled ? 'sm:grid-cols-3' : 'sm:grid-cols-1'"
+        >
           <BaseInput
+            v-if="clientCreditControlEnabled"
             v-model.number="form.credit_limit"
             type="number"
+            min="0"
             :label="$tv('Límite de Crédito ($)')"
             placeholder="0.00"
           />
@@ -123,10 +128,12 @@
             placeholder="0.00"
           />
           <BaseInput
+            v-if="clientCreditControlEnabled"
             v-model.number="form.payment_terms"
             type="number"
+            min="0"
             :label="$tv('Plazo (Días)')"
-            placeholder="30"
+            placeholder="0"
           />
         </div>
       </section>
@@ -154,9 +161,10 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { DollarSign, Phone, ShieldCheck, User } from "lucide-vue-next";
 import { localize, useI18n } from "../../composables/useI18n";
+import { useClientCreditControl } from "../../composables/useClientCreditControl";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import BaseInput from "../ui/BaseInput.vue";
@@ -172,6 +180,8 @@ const props = defineProps({
 const emit = defineEmits(["close", "request-close", "save"]);
 
 const { t } = useI18n();
+const { clientCreditControlEnabled, loadClientCreditControl } = useClientCreditControl();
+onMounted(() => { loadClientCreditControl(); });
 const dirty = ref(false);
 const formError = ref("");
 
@@ -198,7 +208,7 @@ const blank = () => ({
   rif_number: "",
   rif_or_cedula: "",
   notes: "",
-  credit_limit: 500,
+  credit_limit: 0,
   discount_percent: 0,
   payment_terms: 30,
   tax_agent_type: "NONE",

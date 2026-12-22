@@ -52,6 +52,7 @@ def compute_order_totals(
     document_kind: Optional[str],
     declared_igtf,
     payment_terms_days: Optional[int],
+    credit_control_enabled: bool = True,
 ) -> OrderTotals:
     is_fiscal = document_kind == DOCUMENT_KIND_FISCAL
     is_legacy_debt_payment = pos_checkout.is_debt_payment(payment_method)
@@ -184,10 +185,12 @@ def compute_order_totals(
                     pos_checkout.money(usd_part + residual)
                 )
 
-    # 6. 销售模式门禁：零售 Detal 不允许任何未结清余额；
-    #    批发 Mayor 才能挂账，且必须有客户账期，避免绕过前端直接造欠条。
+    # 6. 销售模式门禁：零售 Detal 与税控正单不允许任何未结清余额；
+    #    批发 Mayor 可挂账，账期为 0/空时允许挂账但不生成到期日。
     terms_days = payment_terms_days
-    if terms_days is None and client and client.payment_terms:
+    if not credit_control_enabled:
+        terms_days = None
+    elif terms_days is None and client and client.payment_terms:
         terms_days = int(client.payment_terms)
 
     # 业务口径：税控正单必须全额收清。挂账部分留在内部单/待开票队列，
@@ -218,13 +221,22 @@ def compute_order_totals(
                 status_code=400,
                 detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name),
             )
-        if not terms_days or int(terms_days) <= 0:
-            raise HTTPException(
-                status_code=400,
-                detail=t("POS_MAYOR_TERMS_REQUIRED", client_name=client_name),
-            )
+        # 6.1 总开关开启时按客户档案校验信用额度（0 表示不限额）；关闭时放宽不校验。
+        if credit_control_enabled:
+            credit_limit = float(getattr(client, "credit_limit", 0) or 0)
+            if credit_limit > 0:
+                current_debt = float(getattr(client, "debt", 0) or 0)
+                if current_debt + float(debt_amount) > credit_limit + 0.009:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=t(
+                            "POS_CREDIT_LIMIT_EXCEEDED",
+                            debt=current_debt,
+                            total_usd=float(debt_amount),
+                            credit_limit=credit_limit,
+                        ),
+                    )
 
-    # 6.1 挂账只要求有关联客户；开单不再校验信用额度（所有客户均不限额）。
     if debt_amount > 0 and client is None:
         raise HTTPException(
             status_code=400,
@@ -249,5 +261,5 @@ def compute_order_totals(
         debt_amount=debt_amount,
         normalized_splits=normalized_splits,
         payment_status=payment_status,
-        terms_days=int(terms_days) if terms_days else None,
+        terms_days=int(terms_days) if (terms_days and int(terms_days) > 0) else None,
     )

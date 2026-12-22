@@ -106,7 +106,7 @@
           :disabled="labels.length === 0"
           @click="print"
         >
-          {{ $tv("Abrir etiquetas") }} ({{ labels.length }})
+          {{ $tv("Imprimir etiqueta") }} ({{ labels.length }})
         </AppButton>
       </div>
     </template>

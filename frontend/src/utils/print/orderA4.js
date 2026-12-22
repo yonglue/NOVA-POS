@@ -26,6 +26,7 @@ export async function printOrPreviewOrderA4(
     filename = "documento.pdf",
     printViaAgent = null,
     previewOnly = false,
+    copies = 1,
   } = {},
 ) {
   const id = Number(recordId);
@@ -50,8 +51,10 @@ export async function printOrPreviewOrderA4(
   }
 
   try {
+    const copyCount = Number.isInteger(copies) && copies > 1 ? Math.min(copies, 5) : 1;
+    const copyQuery = copyCount > 1 ? `&copies=${copyCount}` : "";
     const res = await apiFetch(
-      `/api/quotations/download/${id}?source=${source}`,
+      `/api/quotations/download/${id}?source=${source}${copyQuery}`,
     );
     if (!res.ok) throw new Error(await readApiError(res));
     const blob = await res.blob();

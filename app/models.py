@@ -969,6 +969,12 @@ class SystemSettings(SQLModel, table=True):
     cash_control_mode: str = Field(
         default="strict", max_length=16, sa_column_kwargs={"server_default": "strict"}
     )
+    # 客户账期与信用额度总开关：
+    #   True（默认）= 按客户档案控制账期与额度（0 = 不限额 / 不强制账期）；
+    #   False = 全局放宽，允许挂账且跳过额度与账期限制。
+    client_credit_control_enabled: bool = Field(
+        default=True, sa_column_kwargs={"server_default": "true"}
+    )
 
 
 class DailyExchangeRate(SQLModel, table=True):

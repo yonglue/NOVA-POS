@@ -2,9 +2,18 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 from app.models import Product, Client, Order
+from app.services.config_service import get_system_settings
 
-def test_pos_credit_limit_temporarily_not_enforced(client: TestClient, session: Session):
-    """业务决定（暂时取消）：超信用额度仍可挂账，欠款/库存如实记录。"""
+
+def _set_credit_control(session: Session, enabled: bool) -> None:
+    settings = get_system_settings(session)
+    settings.client_credit_control_enabled = enabled
+    session.add(settings)
+    session.commit()
+
+
+def test_pos_credit_limit_enforced_and_bypassed_when_switch_off(client: TestClient, session: Session):
+    """总开关开启时超信用额度拦截（400）；关闭后可继续挂账且欠款/库存如实记录。"""
     # 1. 准备数据：一个只有 5 库存、售价 $10 的商品（税费设为0，方便断言）
     part = Product(oem="TEST-POS-001", name="POS测试件", brand="GENERAL", stock=5, price=10.0, cost_price=5.0, tax_rate=0.0)
     session.add(part)
@@ -26,9 +35,13 @@ def test_pos_credit_limit_temporarily_not_enforced(client: TestClient, session: 
         ]
     }
     
+    # 默认总开关开启：拦截超额度挂账
+    blocked = client.post("/api/pos/orders", json=payload)
+    assert blocked.status_code == 400, blocked.text
+
+    # 关闭总开关：允许超额度挂账，欠款和库存如实落账
+    _set_credit_control(session, False)
     res = client.post("/api/pos/orders", json=payload)
-    
-    # 4. 断言：业务已暂时取消额度拦截；订单成功，欠款和库存必须如实落账
     assert res.status_code == 200, res.text
     assert res.json()["client_debt_after"] == 110.0
 
@@ -39,10 +52,10 @@ def test_pos_credit_limit_temporarily_not_enforced(client: TestClient, session: 
     updated_part = session.exec(select(Product).where(Product.oem == "TEST-POS-001")).first()
     assert updated_part.stock == 3
 
-def test_pos_credit_limit_temporarily_not_enforced_past_boundary(
+def test_pos_credit_limit_boundary_enforced_and_bypassed_when_switch_off(
     client: TestClient, session: Session
 ):
-    """额度暂时取消后，原本的 0.1+0.2 边界再超 0.01 也继续可挂账。"""
+    """总开关开启时 0.1+0.2 恰好放行、再超 0.01 拦截；关闭后超 0.01 仍可挂账。"""
     part = Product(
         oem="TEST-POS-BOUND",
         name="额度边界件",
@@ -85,7 +98,7 @@ def test_pos_credit_limit_temporarily_not_enforced_past_boundary(
     updated = session.get(Client, client_obj.id)
     assert abs(updated.debt - 0.3) < 0.001, f"debt={updated.debt}"
 
-    # 再挂 0.01：额度拦截暂时取消，应成功且欠款变为 0.31。
+    # 再挂 0.01：总开关开启时拦截（400）；关闭后成功且欠款变为 0.31。
     part2 = Product(
         oem="TEST-POS-BOUND-2",
         name="额度边界件2",
@@ -106,6 +119,10 @@ def test_pos_credit_limit_temporarily_not_enforced_past_boundary(
             "price": 0.01,
         }
     ]
+    blocked = client.post("/api/pos/orders", json=payload)
+    assert blocked.status_code == 400, blocked.text
+
+    _set_credit_control(session, False)
     res2 = client.post("/api/pos/orders", json=payload)
     assert res2.status_code == 200, res2.text
     session.expire_all()
@@ -280,10 +297,10 @@ def test_pos_request_id_replays_same_cart_and_rejects_changed_cart(
     assert session.get(Product, part.id).stock == 9
 
 
-def test_pos_mayor_partial_payment_with_credit_limit_temporarily_disabled(
+def test_pos_mayor_partial_payment_respects_credit_control_switch(
     client: TestClient, session: Session
 ):
-    """额度暂时取消：当场部分收款仍按实收拆分，余额挂账如实累计。"""
+    """总开关开启时超额度全挂拦截；关闭后当场部分收款仍按实收拆分，余额挂账如实累计。"""
     part = Product(
         oem="TEST-POS-PARTIAL",
         name="部分收款件",
@@ -324,6 +341,10 @@ def test_pos_mayor_partial_payment_with_credit_limit_temporarily_disabled(
     full_credit = dict(payload)
     full_credit["payment_splits"] = {"cashUsd": 0, "cashBs": 0, "pagoMovil": 0, "cardPos": 0}
     full_credit["request_id"] = "partial-credit-only"
+    blocked = client.post("/api/pos/orders", json=full_credit)
+    assert blocked.status_code == 400, blocked.text
+
+    _set_credit_control(session, False)
     full_credit_res = client.post("/api/pos/orders", json=full_credit)
     assert full_credit_res.status_code == 200, full_credit_res.text
     assert full_credit_res.json()["payment_status"] == "UNPAID"

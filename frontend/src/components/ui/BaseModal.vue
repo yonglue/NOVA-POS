@@ -8,6 +8,7 @@ const props = defineProps({
   title: { type: String, default: "" },
   size: { type: String, default: "md" }, // sm | md | lg | xl | 2xl | 3xl | compact | standard
   closable: { type: Boolean, default: true },
+  closeVariant: { type: String, default: "ghost" },
   overlayClass: { type: String, default: "" }, // 自定义遮罩类，留空则用 erp-modal-overlay
   bodyClass: { type: String, default: "p-6" }, // 内容区默认内边距，页面可覆盖
   panelClass: { type: String, default: "" }, // 面板额外类（宽度/结构例外时用）
@@ -38,6 +39,7 @@ function setOpen(v) {
     :title="title"
     :size="size"
     :closable="closable"
+    :close-variant="closeVariant"
     :overlay-class="overlayClass"
     :body-class="bodyClass"
     :panel-class="panelClass"

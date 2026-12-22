@@ -64,15 +64,16 @@ def test_mayor_with_terms_allows_partial_credit():
     assert totals.terms_days == 30
 
 
-def test_mayor_credit_requires_terms():
-    with pytest.raises(HTTPException) as exc:
-        _compute(
-            sale_mode="mayor",
-            client=_client(credit_limit=1000, payment_terms=None),
-            payment_splits={"cashUsd": 5},
-        )
+def test_mayor_credit_without_terms_has_no_due_date():
+    totals = _compute(
+        sale_mode="mayor",
+        client=_client(credit_limit=1000, payment_terms=None),
+        payment_splits={"cashUsd": 5},
+    )
 
-    assert exc.value.status_code == 400
+    assert totals.debt_amount == Decimal("5.00")
+    assert totals.payment_status == "PARTIAL"
+    assert totals.terms_days is None
 
 
 def test_credit_limit_zero_means_unlimited():
@@ -86,11 +87,22 @@ def test_credit_limit_zero_means_unlimited():
     assert totals.payment_status == "PARTIAL"
 
 
-def test_credit_limit_does_not_block_orders():
+def test_credit_limit_enforced_unless_switch_off():
+    with pytest.raises(HTTPException) as exc:
+        _compute(
+            sale_mode="mayor",
+            client=_client(debt=96, credit_limit=100, payment_terms=30),
+            payment_splits={"cashUsd": 5},
+        )
+
+    assert exc.value.status_code == 400
+    assert "100.00" in str(exc.value.detail)
+
     totals = _compute(
         sale_mode="mayor",
         client=_client(debt=96, credit_limit=100, payment_terms=30),
         payment_splits={"cashUsd": 5},
+        credit_control_enabled=False,
     )
 
     assert totals.debt_amount == Decimal("5.00")

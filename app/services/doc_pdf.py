@@ -765,6 +765,7 @@ def build_order_pdf(
     settings=None,
     vendor_name: Optional[str] = None,
     lang: str = "es",
+    include_client_pii: bool = True,
 ) -> None:
     """销售订单 / 收据的 A4 正式单据（支持 es / zh / en）。"""
     import json
@@ -784,12 +785,19 @@ def build_order_pdf(
     # 税控发票是另一条链路（Factura），不在这里。
     doc_title = tr("FORMA LIBRE", "自由格式销售单（FORMA LIBRE）", "FORMA LIBRE")
 
+    client_rif = (
+        getattr(client_obj, 'rif_or_cedula', '') or getattr(order, 'client_rif', '') or '-'
+        if include_client_pii
+        else '***'
+    )
+    client_addr = (getattr(client_obj, 'address', '') or '-') if include_client_pii else '***'
+    client_phone = (getattr(client_obj, 'phone', '') or '-') if include_client_pii else '***'
     client_lines = [
         f"{tr('Código', '代码', 'Code')}: {getattr(client_obj, 'client_code', '') or '-'}",
         f"{tr('Nombre', '名称', 'Name')}: {getattr(order, 'client_name', '') or getattr(client_obj, 'name', '') or tr('Cliente General', '散客', 'General Customer')}",
-        f"{tr('RIF', '税号 (RIF)', 'Tax ID (RIF)')}: {getattr(client_obj, 'rif_or_cedula', '') or '-'}",
-        f"{tr('Dirección', '地址', 'Address')}: {getattr(client_obj, 'address', '') or '-'}",
-        f"{tr('Teléfono', '电话', 'Phone')}: {getattr(client_obj, 'phone', '') or '-'}",
+        f"{tr('RIF', '税号 (RIF)', 'Tax ID (RIF)')}: {client_rif}",
+        f"{tr('Dirección', '地址', 'Address')}: {client_addr}",
+        f"{tr('Teléfono', '电话', 'Phone')}: {client_phone}",
     ]
     company_lines = [
         f"{tr('RIF', '税号 (RIF)', 'Tax ID (RIF)')}: {company_dict['rif'] or '-'}",
@@ -837,15 +845,22 @@ def build_order_pdf(
             "biopago": ("Biopago", "Bs."),
             "pagoMovil": (tr("Pago Móvil", "移动支付（Pago Móvil）", "Mobile payment (Pago Móvil)"), "Bs."),
             "transferBs": (tr("Transferencia Bs", "玻利瓦尔转账", "Transfer Bs"), "Bs."),
+            "transfer": (tr("Transferencia Bs", "玻利瓦尔转账", "Transfer Bs"), "Bs."),
             "zelle": ("Zelle", ""),
             "usdt": ("USDT", ""),
             "mixto": (tr("Pago Mixto", "混合支付", "Mixed payment"), ""),
         }
         for key, value in splits.items():
-            if not value:
+            if not value or isinstance(value, bool):
+                continue
+            try:
+                num = float(value)
+            except (TypeError, ValueError):
+                continue
+            if num <= 0:
                 continue
             label, sym = labels.get(key, (key, ""))
-            payments.append((label, money(value, sym)))
+            payments.append((label, money(num, sym)))
     if getattr(order, "payment_reference", None):
         payments.append((tr("Referencia", "参考号", "Reference"), str(order.payment_reference)))
     if float(getattr(order, "change_usd", 0) or 0) > 0:
@@ -866,13 +881,88 @@ def build_order_pdf(
     created = getattr(order, "created_at", None)
     created_text = created.strftime("%Y/%m/%d %H:%M") if hasattr(created, "strftime") else ve_now()
 
+    meta_lines = [
+        f"{tr('Fecha:', '日期：', 'Date:')} {created_text}",
+    ]
+    order_status = str(getattr(order, "status", "") or "").upper()
+    order_items_raw = getattr(order, "items", None) or []
+    refunded_usd = sum(float(getattr(it, "refunded_amount_usd", 0) or 0) for it in order_items_raw)
+    if order_status == "REFUNDED":
+        meta_lines.append(
+            tr("Estado: DEVUELTO / ANULADO", "状态：已退货 / 作废", "Status: REFUNDED / VOID")
+        )
+    elif refunded_usd > 0.009:
+        net_after_refund = max(0.0, total_usd - refunded_usd)
+        meta_lines.append(
+            tr(
+                f"Devuelto: {money(refunded_usd)} · Neto: {money(net_after_refund)}",
+                f"已退：{money(refunded_usd)} · 实效：{money(net_after_refund)}",
+                f"Refunded: {money(refunded_usd)} · Net: {money(net_after_refund)}",
+            )
+        )
+
+    pay_status = str(getattr(order, "payment_status", "") or "").upper()
+    paid_usd = float(getattr(order, "paid_amount_usd", 0) or 0)
+    due_date = getattr(order, "due_date", None)
+    terms_days = int(getattr(order, "payment_terms_days", 0) or 0)
+    delivery_date = getattr(order, "delivery_date", None)
+    delivery_addr = getattr(order, "delivery_address", None) if include_client_pii else None
+    client_ref = getattr(order, "client_ref", None) if include_client_pii else None
+
+    if pay_status in ("UNPAID", "PARTIAL") or due_date or terms_days > 0:
+        saldo_usd = max(0.0, total_usd - paid_usd - refunded_usd)
+        cond_label = (
+            tr(f"Crédito ({terms_days}d)", f"赊账 ({terms_days}天)", f"Credit ({terms_days}d)")
+            if terms_days > 0
+            else tr("Crédito", "赊账", "Credit")
+        )
+        pay_label = {
+            "UNPAID": tr("Pendiente", "未付", "Unpaid"),
+            "PARTIAL": tr("Parcial", "部分已付", "Partial"),
+            "PAID": tr("Pagado", "已付", "Paid"),
+        }.get(pay_status, pay_status or "-")
+        meta_lines.append(
+            f"{tr('Condición:', '账期：', 'Terms:')} {cond_label} · {pay_label}"
+        )
+        meta_lines.append(
+            f"{tr('Pagado:', '已付：', 'Paid:')} {money(paid_usd)} · {tr('Saldo:', '待付：', 'Balance:')} {money(saldo_usd)}"
+        )
+        if due_date:
+            due_text = due_date.strftime("%Y-%m-%d") if hasattr(due_date, "strftime") else str(due_date)
+            meta_lines.append(f"{tr('Vence:', '到期日：', 'Due:')} {due_text}")
+    if client_ref:
+        meta_lines.append(f"{tr('OC Cliente:', '客户单号：', 'Customer PO:')} {client_ref}")
+    if delivery_date:
+        del_text = delivery_date.strftime("%Y-%m-%d") if hasattr(delivery_date, "strftime") else str(delivery_date)
+        meta_lines.append(f"{tr('Entrega:', '送货日期：', 'Delivery:')} {del_text}")
+    if delivery_addr:
+        meta_lines.append(f"{tr('Dir. entrega:', '送货地址：', 'Ship to:')} {delivery_addr}")
+
+    doc_notes = None
+    if order_status == "REFUNDED":
+        doc_notes = (
+            tr("AVISO", "提示", "NOTICE"),
+            [tr(
+                "Este documento corresponde a una venta DEVUELTA / ANULADA.",
+                "本单据对应的销售订单已退货 / 作废，请勿重复对账收款。",
+                "This document corresponds to a REFUNDED / VOID sale.",
+            )],
+        )
+    elif refunded_usd > 0.009:
+        doc_notes = (
+            tr("AVISO DE DEVOLUCIÓN", "部分退款说明", "REFUND NOTICE"),
+            [tr(
+                f"Devolución parcial registrada por {money(refunded_usd)}. Saldo efectivo: {money(max(0.0, total_usd - refunded_usd))}.",
+                f"本单已发生部分退货 {money(refunded_usd)}，实际有效金额：{money(max(0.0, total_usd - refunded_usd))}。",
+                f"Partial refund recorded for {money(refunded_usd)}. Effective total: {money(max(0.0, total_usd - refunded_usd))}.",
+            )],
+        )
+
     build_a4_document(
         pdf_path=pdf_path,
         title=doc_title,
         doc_no=f"{tr('Nro:', '单号：', 'No.:')} {getattr(order, 'order_no', '-')}",
-        meta_lines=[
-            f"{tr('Fecha:', '日期：', 'Date:')} {created_text}",
-        ],
+        meta_lines=meta_lines,
         company=company_dict,
         left_title=tr("EMPRESA", "公司", "COMPANY"),
         left_lines=company_lines,
@@ -882,10 +972,10 @@ def build_order_pdf(
         rows=numbered_rows,
         totals=totals,
         currency_totals=(
-            (tr("", "总计 USD：", "TOTAL USD:"), f"{total_usd:,.2f}"),
+            (tr("TOTAL USD:", "总计 USD：", "TOTAL USD:"), money(total_usd)),
             (tr("TOTAL BS:", "总计 Bs：", "TOTAL BS:"), money(total_bs, "Bs.")),
         ),
-        notes=None,
+        notes=doc_notes,
         footer_note="",
         show_page_numbers=False,
         pin_currency_totals=True,

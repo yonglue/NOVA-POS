@@ -237,6 +237,7 @@
       :mode="historyPrintMode"
       :fiscalModeEnabled="isFiscalMode"
       :fiscalCheckout="isFiscalCheckout"
+      :printingA4="isPrintingA4"
       @close="historyModalVisible = false"
       @load-more="fetchCompletedOrders({ append: true })"
       @preview="previewA4Pdf"
@@ -377,9 +378,11 @@
     <PdfPreviewModal
       :visible="a4PreviewVisible"
       :src="a4PreviewUrl"
+      :images="a4PreviewImages"
       :title="a4PreviewTitle"
       :filename="a4PreviewName"
-      :print-handler="desktopShell ? printPreviewA4 : null"
+      :print-handler="desktopShell || a4PreviewImages.length ? printPreviewA4 : null"
+      :download-handler="a4PreviewImages.length ? downloadPreviewA4 : null"
       @update:visible="onA4PreviewVisible"
     />
 
@@ -483,6 +486,7 @@
       @create-client="(name) => prepareCreateClient(name, 'Mayorista')"
       @open-display="openCustomerDisplay"
       @display-state="wholesaleDisplayPayload = $event"
+      @open-control-interno-preview="openControlInternoPreview"
     />
 </template>
 
@@ -1458,12 +1462,14 @@ const {
   desktopShell,
   a4PreviewVisible,
   a4PreviewUrl,
+  a4PreviewImages,
   a4PreviewTitle,
   a4PreviewName,
   a4PreviewBlob,
   clearA4Preview,
   onA4PreviewVisible,
   printPreviewA4,
+  downloadPreviewA4,
   printA4Pdf,
   previewA4Pdf,
 } = usePosHistory({
@@ -1484,6 +1490,16 @@ const {
   tExt,
 });
 
+const openControlInternoPreview = (payload) => {
+  const id = Number(payload?.id ?? payload?.order_id);
+  if (!Number.isInteger(id) || id <= 0) return;
+  previewA4Pdf({
+    id,
+    order_no: payload?.order_no || payload?.orderId || "",
+    sale_mode: "mayor",
+  });
+};
+
 const checkoutButtonLabel = computed(() => localize("Facturar"));
 const checkoutSuccessLabel = computed(() =>
   isFiscalCheckout.value
@@ -1499,13 +1515,7 @@ const checkoutSuccessToast = computed(() =>
       ? localize("Venta registrada N°")
       : tExt.value.toastCheckoutSuccess,
 );
-const historyLabel = computed(() =>
-  isFiscalCheckout.value
-    ? localize("Facturas")
-    : isFiscalMode.value
-      ? localize("Historias")
-      : localize("Facturas"),
-);
+const historyLabel = computed(() => localize("Facturas"));
 const footerCheckoutLabel = computed(() => localize("Facturar"));
 const footerPriceLabel = computed(() =>
   isFiscalCheckout.value ? localize("Precio fiscal") : localize("Precio al detal"),
@@ -2269,6 +2279,10 @@ const hasBlockingPosModal = () =>
   Boolean(
     checkoutModalVisible.value ||
       historyModalVisible.value ||
+      quotationHistoryModalVisible.value ||
+      overdueModalVisible.value ||
+      a4PreviewVisible.value ||
+      reorderConfirmVisible.value ||
       dailyFlowModalVisible.value ||
       shiftReportModalVisible.value ||
       helpModalVisible.value ||
@@ -2395,11 +2409,19 @@ const handleGlobalKeydown = (e) => {
     // 这里若再跑一遍关闭链，就会把「小票预览」下面的 Historial 一起关掉。
     if (modalOpenAtEsc || anyOverlayOpen()) return;
     let handled = false;
-    if (dailyFlowModalVisible.value) {
+    if (a4PreviewVisible.value) {
+      onA4PreviewVisible(false);
+      handled = true;
+    } else if (dailyFlowModalVisible.value) {
       dailyFlowModalVisible.value = false;
-      return;
-    }
-    if (shiftReportModalVisible.value) {
+      handled = true;
+    } else if (overdueModalVisible.value) {
+      overdueModalVisible.value = false;
+      handled = true;
+    } else if (reorderConfirmVisible.value) {
+      cancelReorderHistory();
+      handled = true;
+    } else if (shiftReportModalVisible.value) {
       shiftReportModalVisible.value = false;
       handled = true;
     } else if (historyModalVisible.value) {

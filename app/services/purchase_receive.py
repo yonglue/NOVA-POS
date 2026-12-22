@@ -13,6 +13,7 @@ from app.deps import has_permission
 from app.i18n import t
 from app.services.code_normalize import normalize_brand
 from app.services.internal_codes import allocate_internal_code
+from app.services.inventory_kind import classify_inventory_kind
 from app.services.quantity import assert_qty_for_unit, qty_is_integral
 from app.security import verify_password
 from fastapi import HTTPException
@@ -262,6 +263,7 @@ def process_part_receive(
         part_oem=oem,
         part_name=name,
         type="PURCHASE_RECEIVE",
+        kind=classify_inventory_kind("PURCHASE_RECEIVE", supplier_name, None, None),
         quantity=quantity,
         balance_after=balance,
         unit_price=float(unit_price),

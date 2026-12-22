@@ -37,6 +37,7 @@ class SystemSettingsPayload(BaseModel):
     purchase_price_admin_pct: Optional[float] = None
     fiscal_mode_enabled: Optional[bool] = None
     cash_control_mode: Optional[str] = None
+    client_credit_control_enabled: Optional[bool] = None
 
 class BcvRatePayload(BaseModel):
     rate: float
@@ -63,6 +64,11 @@ def get_settings(
         "purchase_price_admin_pct": settings.purchase_price_admin_pct,
         "fiscal_mode_enabled": bool(settings.fiscal_mode_enabled),
         "cash_control_mode": getattr(settings, "cash_control_mode", None) or "strict",
+        "client_credit_control_enabled": (
+            True
+            if getattr(settings, "client_credit_control_enabled", True) is None
+            else bool(getattr(settings, "client_credit_control_enabled", True))
+        ),
         "igtf_rate": IGTF_RATE,
     }
 
@@ -92,6 +98,11 @@ def update_settings(
             "fiscal_mode_enabled": bool(settings.fiscal_mode_enabled),
             "cash_control_mode": normalize_cash_control_mode(
                 getattr(settings, "cash_control_mode", "strict")
+            ),
+            "client_credit_control_enabled": (
+                True
+                if getattr(settings, "client_credit_control_enabled", True) is None
+                else bool(getattr(settings, "client_credit_control_enabled", True))
             ),
         }
 
@@ -143,6 +154,16 @@ def update_settings(
                 f"; modo de control de caja: {previous_mode} -> {mode}"
             )
         settings.cash_control_mode = mode
+    credit_control_change = ""
+    if payload.client_credit_control_enabled is not None:
+        new_enabled = bool(payload.client_credit_control_enabled)
+        prev_val = getattr(settings, "client_credit_control_enabled", True)
+        previous_enabled = True if prev_val is None else bool(prev_val)
+        if new_enabled != previous_enabled:
+            credit_control_change = (
+                f"; control de crédito de clientes: {previous_enabled} -> {new_enabled}"
+            )
+        settings.client_credit_control_enabled = new_enabled
     session.add(settings)
 
     after_settings = _settings_snapshot()
@@ -152,7 +173,7 @@ def update_settings(
         username=actor.username,
         role=actor.role,
         action="UPDATE_SETTINGS",
-        details=f"Actualizar configuración de empresa: {settings.company_name}{cash_mode_change}",
+        details=f"Actualizar configuración de empresa: {settings.company_name}{cash_mode_change}{credit_control_change}",
         before=changed_before,
         after=changed_after,
         ip_address=request_client_ip(request),

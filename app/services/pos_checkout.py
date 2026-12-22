@@ -26,7 +26,9 @@ from app.schemas import POSOrderCreatePayload
 from app.services.numbering import make_order_no
 from app.plugins.fmcg.services import unit as unit_service
 from app.plugins.fmcg.services.exceptions import FmcgError
+from app.services.inventory_kind import classify_inventory_kind
 from app.services.quantity import assert_qty_for_unit, format_qty, qty, qty_is_integral
+from app.services.refund_math import item_base_usd as _refund_item_base_usd
 from app.services.pos_pricing import (
     normalize_discount_percent,
     normalize_price_tier,
@@ -294,6 +296,7 @@ def resolve_base_qty(session: Session, part: Product, item) -> Decimal:
                 )
             base_qty = quantity * Decimal(part.packaging_qty)
     elif not unit_service.has_any_units(session, part.id):
+        assert_qty_for_unit(session, quantity, part.base_unit, field="quantity")
         base_qty = quantity
     else:
         try:
@@ -361,7 +364,7 @@ def _find_admin_approver(session: Session, password: Optional[str]) -> Optional[
 
 
 def _find_refund_approver(session: Session, password: Optional[str]) -> Optional[str]:
-    """退款授权：管理员或店长密码都可以放行，返回授权人用户名。"""
+    """退款授权：管理员或拥有 pos:refund 权限的店长密码可以放行，返回授权人用户名。"""
     if not password or not password.strip():
         return None
     clean_password = password.strip()
@@ -369,6 +372,18 @@ def _find_refund_approver(session: Session, password: Optional[str]) -> Optional
         if verify_password(clean_password, admin.password_hash):
             return admin.username
     for staff in session.exec(select(StaffUser).where(StaffUser.role == "manager")).all():
+        try:
+            permissions = json.loads(staff.permissions_json or "[]")
+        except Exception:
+            permissions = []
+        from app.deps import Actor, has_permission
+        approver = Actor(
+            username=staff.username,
+            role=staff.role,
+            permissions=permissions,
+        )
+        if not has_permission(approver, "pos:refund"):
+            continue
         if verify_password(clean_password, staff.password_hash):
             return staff.username
     return None
@@ -539,18 +554,20 @@ def prepare_order_items(
             else part.base_unit
         )
         
+        tx_reason = f"POS: {item.quantity} {unit_label}"
         session.add(InventoryTransaction(
             part_id=part_id,
             part_oem=item.oem,
             part_name=item.name,
             type="OUT",
+            kind=classify_inventory_kind("OUT", client_name, None, tx_reason),
             quantity=base_qty,
             balance_after=balance,
             unit_price=float(base_unit_price),
             total_amount=float(line_total),
             customer_or_supplier=client_name,
             operator=operator,
-            reason=f"POS: {item.quantity} {unit_label}",
+            reason=tx_reason,
         ))
 
         # 算税。入口（parts 创建/更新/导入）已把税率统一成 0–1 小数；
@@ -877,8 +894,7 @@ def process_refund_transactions(
     )
 
     def _item_base_usd(row: OrderItem) -> Decimal:
-        raw = row.base_subtotal_usd if row.base_subtotal_usd is not None else row.subtotal_usd
-        return max(Decimal("0.00"), Decimal(str(raw or 0)))
+        return _refund_item_base_usd(row)
 
     # 行金额按“折后净额 + 税 + 按占比分摊的 IGTF”计算，避免部分退货漏退税/IGTF。
     # IGTF 是按整单外币现金部分征的，分摊按「行商品金额（base+tax）」占比，
@@ -1041,25 +1057,29 @@ def process_refund_transactions(
             }:
                 unit_label = part.packaging_unit
         ordered_qty = qty(item.quantity or 0)
-        line_net = (
-            float(item.subtotal_usd or 0) * float(refund_qty) / float(ordered_qty)
+        line_net_dec = (
+            money(Decimal(str(item.subtotal_usd or 0)) * refund_qty / ordered_qty)
             if ordered_qty > 0
-            else 0.0
+            else Decimal("0.00")
         )
-        unit_price = float(Decimal(str(line_net)) / refund_base_qty) if refund_base_qty else 0.0
+        line_net = float(line_net_dec)
+        unit_price = float(line_net_dec / refund_base_qty) if refund_base_qty else 0.0
+        tx_counterparty = f"退货回滚-{order.client_name}"
+        tx_reason = f"POS refund: {format_qty(refund_qty)} {unit_label}"
 
         session.add(InventoryTransaction(
             part_id=part.id,
             part_oem=part.oem,
             part_name=item.name,
             type="REFUND",
+            kind=classify_inventory_kind("REFUND", tx_counterparty, None, tx_reason),
             quantity=refund_base_qty,
             balance_after=balance,
             unit_price=unit_price,
             total_amount=line_net,
-            customer_or_supplier=f"退货回滚-{order.client_name}",
+            customer_or_supplier=tx_counterparty,
             operator=created_by,
-            reason=f"POS refund: {format_qty(refund_qty)} {unit_label}",
+            reason=tx_reason,
         ))
 
         item.refunded_quantity = qty(item.refunded_quantity or 0) + refund_qty

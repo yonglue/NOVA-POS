@@ -68,7 +68,7 @@
             <slot name="header-actions"></slot>
             <AppButton
               v-if="closable"
-              variant="ghost"
+              :variant="closeVariant"
               size="sm"
               icon-only
               :icon="X"
@@ -129,6 +129,7 @@ const props = defineProps({
   icon: { type: [String, Object, Function], default: "" },
   overlay: { type: Boolean, default: true },
   closable: { type: Boolean, default: true },
+  closeVariant: { type: String, default: "ghost" },
   overlayClass: { type: String, default: "" },
   bodyClass: { type: String, default: "p-6" },
   footerClass: {

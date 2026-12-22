@@ -43,39 +43,37 @@ test('商品详情：四卡 50/50、固定底部操作、标签弹窗只退最�
   await expect(page.getByTestId('part-internal-code-title')).toBeVisible()
   await expect(page.getByTestId('part-price-empty-hint')).toHaveCount(3)
   await expect(page.getByTestId('part-edit-btn')).toBeVisible()
-  await expect(page.getByTestId('part-label-btn')).toBeVisible()
+  await expect(page.getByTestId('part-label-btn')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Nuevo movimiento' })).toHaveCount(0)
-
-  await page.getByTestId('part-label-btn').click()
-  await expect(page.getByText('Etiquetas de precio').first()).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByText('Etiquetas de precio').first()).toHaveCount(0)
   await expect(identification).toBeVisible()
 })
 
-test('商品列表：标签菜单支持全选筛选和按名单打印', async ({ page }) => {
+test('商品列表：行内标签按钮加入清单，清单弹窗支持按名单打印', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()
   await page.locator('[data-testid="parts-search"]').fill(OEM)
   await page.waitForTimeout(400)
 
-  await page.getByTestId('parts-label-menu').click()
-  await expect(page.getByTestId('parts-label-select-all')).toBeVisible()
-  await page.getByTestId('parts-label-select-all').click()
+  await expect(page.locator('thead input[type="checkbox"]')).toBeVisible()
+  const row = page.getByTestId(`part-row-${OEM}`).first()
+  await row.locator('input[type="checkbox"]').check()
+  await expect(page.getByTestId('parts-selection-bar')).toContainText('1')
+  await expect(page.getByTestId('parts-batch-delete')).toContainText('1')
+  await page.getByTestId('parts-clear-selection').click()
+  await expect(page.getByTestId('parts-selection-bar')).toHaveCount(0)
+
+  await row.getByTestId(`part-add-label-${OEM}`).click()
   await expect(page.getByTestId('parts-label-menu')).toContainText('(1)')
+  await expect(row.getByTestId('label-queue-badge')).toContainText('1')
 
   await page.getByTestId('parts-label-menu').click()
-  await page.getByTestId('parts-label-selected').click()
-  await expect(page.getByText('Etiquetas de precio').first()).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByText('Etiquetas de precio').first()).toHaveCount(0)
-
-  await page.getByTestId('parts-label-menu').click()
-  await page.getByTestId('parts-label-list').click()
+  await expect(page.getByTestId('label-queue-modal')).toBeVisible()
+  await expect(page.getByTestId(`label-queue-item-${OEM}`)).toBeVisible()
+  await page.getByTestId('label-queue-open-list').click()
   await expect(page.getByText('Etiquetas por lista').first()).toBeVisible()
-  await page.locator('textarea').fill('TK-12345, 3')
-  await expect(page.getByRole('button', { name: /Abrir etiquetas \(3\)/ })).toBeVisible()
-  await page.getByRole('button', { name: /Abrir etiquetas \(3\)/ }).click()
+  await page.locator('textarea').fill(`${OEM}, 3`)
+  await expect(page.getByRole('button', { name: /Imprimir etiqueta \(3\)/ })).toBeVisible()
+  await page.getByRole('button', { name: /Imprimir etiqueta \(3\)/ }).click()
   await expect(page.getByText('Etiquetas de precio').first()).toBeVisible()
 })
 
@@ -86,7 +84,7 @@ test('商品列表：标签名单可上传 CSV 并回填数量', async ({ page }
   await page.waitForTimeout(400)
 
   await page.getByTestId('parts-label-menu').click()
-  await page.getByTestId('parts-label-list').click()
+  await page.getByTestId('label-queue-open-list').click()
   await expect(page.getByText('Etiquetas por lista').first()).toBeVisible()
 
   await page.getByTestId('label-file-input').setInputFiles({
@@ -94,7 +92,7 @@ test('商品列表：标签名单可上传 CSV 并回填数量', async ({ page }
     mimeType: 'text/csv',
     buffer: Buffer.from('OEM,Cantidad,Marca\nTK-12345,2,GENERAL\n'),
   })
-  await expect(page.getByRole('button', { name: /Abrir etiquetas \(2\)/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Imprimir etiqueta \(2\)/ })).toBeVisible()
   await expect(page.locator('textarea')).toHaveValue(/TK-12345, 2/)
 })
 

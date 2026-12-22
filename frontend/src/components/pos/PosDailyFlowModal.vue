@@ -3,52 +3,65 @@
     :visible="visible"
     :title="localize('Flujo diario')"
     size="standard"
+    close-variant="danger"
     body-class="p-0 flex flex-col overflow-hidden"
     panel-class="!w-[96vw] !max-w-[1440px] !h-[94vh] !max-h-[94vh]"
     @close="emit('update:visible', false)"
   >
-    <div class="flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2.5 lg:gap-2.5 lg:overflow-hidden lg:p-3.5">
+    <template #header-actions>
+      <div
+        v-if="flow?.bcv_rate"
+        class="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface-raised px-2.5 shadow-2xs"
+      >
+        <span class="text-[10px] font-bold uppercase tracking-[0.06em] text-muted">BCV:</span>
+        <span class="font-mono text-xs font-bold tabular-nums text-primary">
+          {{ formatNumber(flow.bcv_rate, 4) }}
+        </span>
+        <span class="text-[10px] font-semibold text-muted">Bs/$</span>
+      </div>
+    </template>
+    <div class="flex h-full min-h-0 flex-col gap-2.5 overflow-y-auto p-2.5 lg:overflow-hidden lg:p-3.5">
       <!-- 顶部筛选栏 -->
-      <div class="shrink-0 flex flex-wrap items-center justify-between gap-2">
+      <div class="relative z-20 shrink-0 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
-          <!-- 日期切换 -->
-          <div class="flex items-center rounded-lg border border-line-strong bg-surface">
+          <!-- 日期切换（保留前/后一天快捷箭头 + 对齐全局 BaseDateRange） -->
+          <div class="flex items-center gap-1">
             <button
               type="button"
-              class="rounded-l-lg px-2 py-1.5 text-secondary hover:bg-surface-muted hover:text-primary"
+              class="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-secondary transition-colors hover:border-line-strong hover:bg-surface-muted hover:text-primary"
+              :title="localize('Día anterior')"
+              :aria-label="localize('Día anterior')"
               @click="shiftDate(-1)"
             >
               <ChevronLeft class="h-4 w-4" />
             </button>
-            <input
-              v-model="selectedDate"
-              type="date"
-              class="bg-transparent px-1.5 py-1 text-xs font-medium text-primary outline-none [color-scheme:light] dark:[color-scheme:dark]"
-              @change="fetchFlow"
+            <BaseDateRange
+              mode="single"
+              size="sm"
+              align="left"
+              :clearable="false"
+              :start-date="selectedDate"
+              test-id="daily-flow-date"
+              @change="onDateChange"
             />
             <button
               type="button"
-              class="rounded-r-lg px-2 py-1.5 text-secondary hover:bg-surface-muted hover:text-primary"
+              class="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-secondary transition-colors hover:border-line-strong hover:bg-surface-muted hover:text-primary"
+              :title="localize('Día siguiente')"
+              :aria-label="localize('Día siguiente')"
               @click="shiftDate(1)"
             >
               <ChevronRight class="h-4 w-4" />
             </button>
           </div>
-          <button
-            type="button"
-            class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-secondary hover:bg-surface-muted hover:text-primary"
-            @click="goToday"
-          >
-            {{ localize("Hoy") }}
-          </button>
 
           <!-- 范围切换（唯一的维度选择入口） -->
-          <div class="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-surface-muted p-0.5">
+          <div class="flex h-9 max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-surface-muted p-0.5">
             <button
               v-for="item in scopeOptions"
               :key="item.value"
               type="button"
-              class="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+              class="h-full shrink-0 rounded-md px-2.5 text-xs font-medium transition-colors"
               :class="
                 scope === item.value
                   ? 'bg-accent text-white shadow-sm'
@@ -63,17 +76,19 @@
 
         <div class="flex flex-wrap items-center gap-1.5">
           <!-- 操作员筛选（仅管理员/财务可见全店） -->
-          <select
+          <div
             v-if="flow?.can_view_all"
-            v-model="selectedOperator"
-            class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
-            @change="fetchFlow"
+            class="relative flex min-w-[185px] max-w-[240px] items-center"
           >
-            <option value="">{{ localize("Todos los operadores") }}</option>
-            <option v-for="op in flow.operators || []" :key="op" :value="op">
-              {{ op }}
-            </option>
-          </select>
+            <Users class="pointer-events-none absolute left-2.5 z-10 h-3.5 w-3.5 text-muted" />
+            <BaseSelect
+              v-model="selectedOperator"
+              :options="operatorOptions"
+              size="sm"
+              class="[&_button]:h-9 [&_button]:rounded-lg [&_button]:border-line [&_button]:pl-8 [&_button]:text-xs [&_button]:font-medium hover:[&_button]:border-line-strong"
+              @change="fetchFlow"
+            />
+          </div>
 
           <div class="relative">
             <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
@@ -81,7 +96,7 @@
               v-model="searchQuery"
               type="text"
               :placeholder="localize('N°, cliente, ref...')"
-              class="w-44 rounded-lg border border-line-strong bg-surface py-1.5 pl-8 pr-7 text-xs text-primary placeholder:text-muted outline-none focus:border-accent focus:ring-2 focus:ring-accent/10 sm:w-52"
+              class="h-9 w-44 rounded-lg border border-line bg-surface pl-8 pr-7 text-xs text-primary placeholder:text-muted outline-none transition-colors hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-accent/10 sm:w-52"
               @keyup.enter="fetchFlow"
             />
             <button
@@ -97,7 +112,7 @@
 
           <button
             type="button"
-            class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line-strong bg-surface text-secondary hover:bg-surface-muted hover:text-primary disabled:opacity-60"
+            class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-secondary transition-colors hover:border-line-strong hover:bg-surface-muted hover:text-primary disabled:opacity-60"
             :title="localize('Actualizar')"
             :aria-label="localize('Actualizar')"
             :disabled="loading"
@@ -109,7 +124,7 @@
           <!-- 次级盘点/交班入口 -->
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-lg border border-accent/30 bg-accent/10 px-2.5 py-1.5 text-xs font-medium text-accent hover:bg-accent/15"
+            class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-accent/30 bg-accent/10 px-3 text-xs font-medium text-accent transition-colors hover:bg-accent/15"
             @click="emit('open-shift-close')"
           >
             <Lock class="h-3.5 w-3.5" />
@@ -126,66 +141,86 @@
         {{ error }}
       </div>
 
-      <!-- 紧凑汇总条 + 固定收款方式（一次展示完，把空间留给下方流水） -->
-      <div v-if="flow" class="shrink-0 grid items-start gap-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <!-- 核心 KPI 条 -->
-        <div v-if="flow.summary" class="rounded-xl border border-line bg-surface-raised px-3 py-2">
-          <div class="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3 xl:grid-cols-5">
-            <div class="min-w-0">
-              <div class="text-[10px] text-muted">{{ localize("Ventas brutas") }}</div>
-              <div class="mt-0.5 font-mono text-[15px] font-bold leading-5 tabular-nums text-primary">
+      <!-- 核心 KPI（公式组 3 卡 + 资金/应收组 2 卡）+ 全宽收款渠道条 -->
+      <div v-if="flow" class="shrink-0 flex flex-col gap-2">
+        <div v-if="flow.summary" class="flex flex-col gap-2 xl:flex-row xl:items-stretch">
+          <!-- 公式组：销售毛额 − 退款 = 净销售额 -->
+          <div class="grid flex-[3] grid-cols-1 gap-2 sm:grid-cols-3 xl:flex xl:items-stretch xl:gap-1.5">
+            <div class="min-w-0 flex-1 rounded-xl border border-line border-l-[3px] border-l-accent/70 bg-surface-raised px-3 py-2.5">
+              <div class="text-[11px] font-medium text-secondary">{{ localize("Ventas brutas") }}</div>
+              <div class="mt-1 font-mono text-[18px] font-bold leading-6 tabular-nums text-primary">
                 {{ fmtUsd(flow.summary.gross_total_usd) }}
               </div>
-              <div class="truncate text-[10px] text-muted">
-                {{ localize("Neto") }}: {{ fmtUsd(flow.summary.gross_base_usd) }} · {{ flow.summary.tickets }} {{ localize("tks") }}
+              <div class="mt-0.5 truncate text-[11px] tabular-nums text-muted">
+                {{ localize("Sin IVA") }}: {{ fmtUsd(flow.summary.gross_base_usd) }} · {{ flow.summary.tickets }} {{ localize("tks") }}
               </div>
             </div>
-            <div class="min-w-0">
-              <div class="text-[10px] text-muted">{{ localize("Devoluciones") }}</div>
-              <div class="mt-0.5 font-mono text-[15px] font-bold leading-5 tabular-nums text-danger">
+
+            <span class="hidden shrink-0 items-center justify-center font-mono text-base font-bold text-muted/70 xl:flex">−</span>
+
+            <div class="min-w-0 flex-1 rounded-xl border border-line border-l-[3px] border-l-danger/70 bg-surface-raised px-3 py-2.5">
+              <div class="text-[11px] font-medium text-secondary">{{ localize("Devoluciones") }}</div>
+              <div class="mt-1 font-mono text-[18px] font-bold leading-6 tabular-nums text-danger">
                 {{ fmtUsd(flow.summary.refunds_total_usd) }}
               </div>
-              <div class="truncate text-[10px] text-muted">
-                {{ localize("Neto") }}: {{ fmtUsd(flow.summary.refunds_base_usd) }}
+              <div class="mt-0.5 truncate text-[11px] tabular-nums text-muted">
+                {{ localize("Sin IVA") }}: {{ fmtUsd(flow.summary.refunds_base_usd) }}
               </div>
             </div>
-            <div class="min-w-0">
-              <div class="text-[10px] text-muted">{{ localize("Venta neta") }}</div>
-              <div class="mt-0.5 font-mono text-[15px] font-bold leading-5 tabular-nums text-success">
+
+            <span class="hidden shrink-0 items-center justify-center font-mono text-base font-bold text-muted/70 xl:flex">=</span>
+
+            <div class="min-w-0 flex-1 rounded-xl border border-line border-l-[3px] border-l-success/70 bg-surface-raised px-3 py-2.5">
+              <div class="text-[11px] font-medium text-secondary">{{ localize("Venta neta") }}</div>
+              <div class="mt-1 font-mono text-[18px] font-bold leading-6 tabular-nums text-success">
                 {{ fmtUsd(flow.summary.net_total_usd) }}
               </div>
-              <div class="truncate text-[10px] text-muted">
+              <div class="mt-0.5 truncate text-[11px] tabular-nums text-muted">
                 {{ localize("Sin IVA/IGTF") }}: {{ fmtUsd(flow.summary.net_base_usd) }}
               </div>
             </div>
-            <div class="min-w-0">
-              <div class="text-[10px] text-muted">{{ localize("Cobro real") }}</div>
-              <div class="mt-0.5 font-mono text-[15px] font-bold leading-5 tabular-nums text-info">
+          </div>
+
+          <!-- 桌面端分组分隔线 -->
+          <div class="hidden w-px shrink-0 bg-line xl:mx-0.5 xl:block" />
+
+          <!-- 资金与应收组：实际收款 + 批发赊账 -->
+          <div class="grid flex-[2] grid-cols-2 gap-2">
+            <div class="min-w-0 rounded-xl border border-line border-l-[3px] border-l-info/70 bg-surface-raised px-3 py-2.5">
+              <div class="text-[11px] font-medium text-secondary">{{ localize("Cobro real") }}</div>
+              <div class="mt-1 font-mono text-[18px] font-bold leading-6 tabular-nums text-info">
                 {{ fmtUsd(flow.summary.collected_usd) }}
               </div>
-              <div class="truncate text-[10px] text-muted">
+              <div class="mt-0.5 truncate text-[11px] tabular-nums text-muted">
                 {{ localize("Abonos") }}: {{ fmtUsd(flow.summary.repaid_usd) }}
               </div>
             </div>
-            <div class="min-w-0">
-              <div class="text-[10px] text-muted">{{ localize("Fiado mayor") }}</div>
-              <div class="mt-0.5 font-mono text-[15px] font-bold leading-5 tabular-nums text-warning">
+
+            <div class="min-w-0 rounded-xl border border-line border-l-[3px] border-l-warning/70 bg-surface-raised px-3 py-2.5">
+              <div class="text-[11px] font-medium text-secondary">{{ localize("Fiado mayor") }}</div>
+              <div class="mt-1 font-mono text-[18px] font-bold leading-6 tabular-nums text-warning">
                 {{ fmtUsd(flow.summary.wholesale_credit_usd) }}
               </div>
-              <div class="truncate text-[10px] text-muted">{{ localize("Por cobrar") }}</div>
+              <div class="mt-0.5 truncate text-[11px] text-muted">{{ localize("Por cobrar") }}</div>
             </div>
           </div>
         </div>
 
-        <!-- 收款方式固定展示（所有通道始终显示，零流水弱化） -->
+        <!-- 收款方式全宽横向条（所有通道始终显示，零流水弱化） -->
         <div v-if="flow?.channels?.length" class="rounded-xl border border-line bg-surface-raised px-3 py-2">
-          <div class="mb-1.5 flex items-center justify-between gap-2">
+          <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <span class="text-[11px] font-semibold text-secondary">{{ localize("Canales de cobro") }}</span>
-            <span v-if="flow.bcv_rate" class="font-mono text-[10px] tabular-nums text-muted">
-              BCV: {{ Number(flow.bcv_rate).toFixed(4) }} Bs/$
-            </span>
+            <div class="flex items-baseline gap-2">
+              <span class="text-[11px] font-medium text-muted">{{ localize("Total") }}:</span>
+              <span class="font-mono text-xs font-bold tabular-nums text-info">
+                {{ fmtUsd(flow.summary?.collected_usd) }}
+              </span>
+              <span v-if="flow.bcv_rate" class="font-mono text-[10px] tabular-nums text-muted">
+                ≈ {{ formatBsAmount(Number(flow.summary?.collected_usd || 0) * Number(flow.bcv_rate || 0)) }}
+              </span>
+            </div>
           </div>
-          <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-4 xl:grid-cols-8">
             <div
               v-for="ch in flow.channels"
               :key="ch.key"
@@ -203,18 +238,6 @@
               </div>
               <div v-if="ch.currency === 'Bs'" class="font-mono text-[10px] tabular-nums text-muted">
                 ≈ {{ fmtUsd(ch.amount_usd) }}
-              </div>
-            </div>
-          </div>
-          <!-- 收款方式合计：USD 总额 + 按当前 BCV 折算的 Bs 参考值 -->
-          <div class="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
-            <span class="text-[11px] font-semibold text-secondary">{{ localize("Total") }}</span>
-            <div class="text-right">
-              <div class="font-mono text-sm font-bold tabular-nums text-info">
-                {{ fmtUsd(flow.summary?.collected_usd) }}
-              </div>
-              <div v-if="flow.bcv_rate" class="font-mono text-[10px] tabular-nums text-muted">
-                ≈ {{ formatBsAmount(Number(flow.summary?.collected_usd || 0) * Number(flow.bcv_rate || 0)) }}
               </div>
             </div>
           </div>
@@ -501,8 +524,10 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { ChevronLeft, ChevronRight, Lock, RefreshCw, Search, X } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Lock, RefreshCw, Search, Users, X } from "lucide-vue-next";
 import BaseModal from "../ui/BaseModal.vue";
+import BaseDateRange from "../ui/BaseDateRange.vue";
+import BaseSelect from "../ui/BaseSelect.vue";
 import PosDailyFlowDetailModal from "./PosDailyFlowDetailModal.vue";
 import { apiFetch } from "../../utils/api";
 import { formatBsAmount, formatMoney, formatNumber } from "../../utils/money";
@@ -526,6 +551,11 @@ const detail = ref(null);
 const loading = ref(false);
 const error = ref("");
 const flow = ref(null);
+
+const operatorOptions = computed(() => [
+  { value: "", label: localize("Todos los operadores") },
+  ...(flow.value?.operators || []).map((op) => ({ value: op, label: op })),
+]);
 
 const scopeOptions = computed(() => [
   { value: "all", label: localize("Todo") },
@@ -627,11 +657,13 @@ function openTimelineDetail(row) {
 function shiftDate(days) {
   const d = new Date(`${selectedDate.value}T12:00:00`);
   d.setDate(d.getDate() + days);
-  selectedDate.value = d.toISOString().slice(0, 10);
+  const pad = (n) => String(n).padStart(2, "0");
+  selectedDate.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   fetchFlow();
 }
-function goToday() {
-  selectedDate.value = todayVE();
+function onDateChange({ start }) {
+  if (!start || start === selectedDate.value) return;
+  selectedDate.value = start;
   fetchFlow();
 }
 function clearSearch() {

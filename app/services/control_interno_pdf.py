@@ -1,0 +1,836 @@
+"""Control Interno：Mayor 批发订单 A4 预印纸套打 PDF。
+
+纸张：COMERCIAL 88BQTO, C.A. 预印 ``Control Interno`` A4 单页纸。
+本模块**只绘制可变打印数据**，抬头、红色预印编号、底部印刷厂信息、日期格、
+编号区间等预印内容一律不绘制，坐标与定稿效果图保持一致，保证套打位置不变。
+
+版式约束：
+- 每页最多 18 行商品；
+- 超过 18 行自动分页，客户资料/表头逐页重复，合计只打印在最后一页；
+- 全部金额、客户资料来自订单与客户档案真实数据；
+- 单张纸没有复写联，因此一份订单只生成一份（不复制多份）。
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+from typing import Optional, Sequence
+from zoneinfo import ZoneInfo
+
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfgen import canvas as _canvas
+
+from app.services.quotation_pdf import FONT_FAMILY, register_fonts
+
+register_fonts()
+
+VE_TZ = ZoneInfo("America/Caracas")
+
+PAGE_W, PAGE_H = A4
+DESIGN_W, DESIGN_H = 794.0, 1123.0
+SX = PAGE_W / DESIGN_W
+SY = PAGE_H / DESIGN_H
+
+MAX_ROWS_PER_PAGE = 18
+
+# 复刻预印纸底图：仅用于屏幕预览（preview），实际打印路径默认不加载。
+PREPRINT_IMAGE_PATH = Path(__file__).parent / "assets" / "control_interno_preprint.png"
+
+# 复刻底图里固定的公司抬头区域（按 794×1123 设计坐标）：
+# 预览时用系统设置里的公司名称 / RIF / 地址动态重绘覆盖，避免写死成某一家公司。
+PREPRINT_HEADER_CENTER_X = 226.0
+PREPRINT_HEADER_PATCH_RIGHT = 480.0
+PREPRINT_HEADER_PATCH_BOTTOM = 112.0
+PREPRINT_HEADER_RULE_Y = 55.5
+PREPRINT_HEADER_RULE_X0 = 6.0
+PREPRINT_HEADER_RULE_X1 = 442.0
+DEFAULT_PREPRINT_COMPANY_NAME = "COMERCIAL 88BQTO, C.A."
+DEFAULT_PREPRINT_RIF = "J-41054164-4"
+DEFAULT_PREPRINT_ADDRESS = (
+    "Cr. 21 entre Calles 28 y 29 Local Nro. 1 Zona Centro\n"
+    "Barquisimeto Edo. Lara. Zona Postal 3001"
+)
+
+INK = (17 / 255, 17 / 255, 17 / 255)
+INK_SOFT = (34 / 255, 34 / 255, 34 / 255)
+LINE = (51 / 255, 51 / 255, 51 / 255)
+
+REGULAR = FONT_FAMILY
+BOLD = f"{FONT_FAMILY}-Bold"
+
+# 定稿版式坐标（均按 794×1123 设计画布、左上角为原点）。
+ORDER_NO_RIGHT = 766.0
+ORDER_NO_TOP = 51.0
+ORDER_NO_FONT = 19.5
+ORDER_NO_LINE_H = 22.425
+
+ORDER_DATE_RIGHT = 766.0
+ORDER_DATE_TOP = 75.42
+ORDER_DATE_FONT = 15.2
+ORDER_DATE_LINE_H = 19.76
+
+SELLER_RIGHT = 766.0
+SELLER_TOP = 99.17
+SELLER_FONT = 14.0
+SELLER_LABEL_FONT = 9.8
+SELLER_GAP = 6.0
+
+INFO_X = 28.0
+INFO_VALUE_X = 98.0
+INFO_FIRST_TOP = 126.0
+INFO_FIELD_STEP = 19.104
+INFO_VALUE_FONT = 11.8
+INFO_VALUE_LINE_H = 15.104
+INFO_LABEL_FONT = 9.8
+
+TABLE_LEFT = 26.0
+TABLE_RIGHT = 768.0
+TABLE_TOP = 210.38
+HEADER_H = 32.03
+ROW_H = 32.0
+COL_WIDTHS = (50.0, 356.0, 34.0, 50.0, 60.0, 40.0, 68.0, 84.0)
+COL_X = []
+_acc = TABLE_LEFT
+for _w in COL_WIDTHS:
+    COL_X.append(_acc)
+    _acc += _w
+COL_X.append(_acc)
+HEADER_FONT = 9.8
+HEADER_LINE_H = 11.27
+TABLE_FONT = 12.0
+
+NOTES_X = 28.0
+NOTES_RIGHT = 428.0
+NOTES_TITLE_TOP = 964.81
+NOTES_TITLE_LINE_H = 16.2
+NOTES_TITLE_FONT = 10.8
+NOTES_TITLE_LINE_Y = 985.0
+NOTES_LINE2_Y = 1015.0
+
+TOTALS_LEFT = 460.0
+TOTALS_RIGHT = 766.0
+TOTALS_TOP = 896.67
+TOTALS_ROWS = (
+    # (top, height, label_font, value_font)
+    (896.67, 21.11, 12.6, 12.6),
+    (917.78, 21.61, 12.6, 12.6),
+    (939.39, 26.50, 14.8, 15.0),
+    (965.89, 21.61, 12.6, 12.6),
+    (987.50, 27.50, 14.8, 15.0),
+)
+TOTALS_RULE_YS = (939.39, 987.50)
+
+
+def _x(px: float) -> float:
+    return px * SX
+
+
+def _y(px_from_top: float) -> float:
+    return PAGE_H - px_from_top * SY
+
+
+def _fs(px: float) -> float:
+    return px * SX
+
+
+def _line_baseline(top_px: float, line_h_px: float, font_px: float) -> float:
+    return top_px + line_h_px / 2.0 + font_px * 0.35
+
+
+def _text_width(text: str, font: str, size_px: float) -> float:
+    if not text:
+        return 0.0
+    return pdfmetrics.stringWidth(str(text), font, _fs(size_px)) / SX
+
+
+def _fit_font(text: str, font: str, size_px: float, max_w: float, min_size_px: float = 7.5) -> float:
+    width = _text_width(text, font, size_px)
+    if width <= max_w or width <= 0:
+        return size_px
+    return max(min_size_px, size_px * max_w / width * 0.99)
+
+
+def _truncate(text: str, font: str, size_px: float, max_w: float) -> str:
+    text = "" if text is None else str(text)
+    if _text_width(text, font, size_px) <= max_w:
+        return text
+    ellipsis = "…"
+    if _text_width(ellipsis, font, size_px) > max_w:
+        return ""
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if _text_width(text[:mid].rstrip() + ellipsis, font, size_px) <= max_w:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip() + ellipsis
+
+
+def _draw_text(
+    c: _canvas.Canvas,
+    text: str,
+    x_px: float,
+    baseline_px: float,
+    *,
+    font: str,
+    size_px: float,
+    color=INK,
+    align: str = "left",
+) -> None:
+    c.setFont(font, _fs(size_px))
+    c.setFillColorRGB(*color)
+    x = _x(x_px)
+    y = _y(baseline_px)
+    if align == "right":
+        c.drawRightString(x, y, str(text))
+    elif align == "center":
+        c.drawCentredString(x, y, str(text))
+    else:
+        c.drawString(x, y, str(text))
+
+
+def _draw_fitted(
+    c: _canvas.Canvas,
+    text: str,
+    x_px: float,
+    baseline_px: float,
+    *,
+    font: str,
+    size_px: float,
+    max_w: float,
+    color=INK,
+    align: str = "left",
+    min_size_px: float = 7.5,
+) -> None:
+    text = "" if text is None else str(text)
+    size = _fit_font(text, font, size_px, max_w, min_size_px)
+    if _text_width(text, font, size) > max_w:
+        text = _truncate(text, font, size, max_w)
+    _draw_text(c, text, x_px, baseline_px, font=font, size_px=size, color=color, align=align)
+
+
+def _preprint_address_lines(
+    address: str,
+    *,
+    font: str,
+    size_px: float,
+    max_w: float,
+    max_lines: int = 2,
+) -> list[str]:
+    """把系统设置里的公司地址按宽度折成最多两行（超出部分合并后由绘制阶段缩放/截断）。"""
+    chunks = [ln.strip() for ln in str(address or "").replace("\r", "\n").split("\n") if ln.strip()]
+    lines: list[str] = []
+    for chunk in chunks:
+        current = ""
+        for word in chunk.split():
+            candidate = f"{current} {word}".strip()
+            if not current or _text_width(candidate, font, size_px) <= max_w:
+                current = candidate
+            else:
+                lines.append(current)
+                current = word
+        if current:
+            lines.append(current)
+    if len(lines) > max_lines:
+        lines = lines[: max_lines - 1] + [" ".join(lines[max_lines - 1 :])]
+    return lines
+
+
+def _draw_preprint_company_header(c: _canvas.Canvas, settings=None) -> None:
+    """在复刻预印底图上重绘来自系统设置的公司抬头区域。
+
+    底图只保留固定版式（红色 Control Interno 编号、页脚、日期格、联次等）；
+    公司名称、RIF、地址从 ``SystemSettings`` 读取，所以后台设置一改，预览跟着变。
+    """
+    name = str(getattr(settings, "company_name", "") or "").strip() or DEFAULT_PREPRINT_COMPANY_NAME
+    rif = str(getattr(settings, "rif", "") or "").strip() or DEFAULT_PREPRINT_RIF
+    address = str(getattr(settings, "address", "") or "").strip() or DEFAULT_PREPRINT_ADDRESS
+
+    # 用白色盖掉底图里固定的原公司抬头，再按当前设置重画。
+    c.setFillColorRGB(1, 1, 1)
+    c.rect(
+        0,
+        _y(PREPRINT_HEADER_PATCH_BOTTOM),
+        _x(PREPRINT_HEADER_PATCH_RIGHT),
+        _y(0) - _y(PREPRINT_HEADER_PATCH_BOTTOM),
+        stroke=0,
+        fill=1,
+    )
+
+    # 公司名称：大号粗体居中，过长自动缩小/截断，避免压到右侧红色控制号。
+    _draw_fitted(
+        c,
+        name,
+        PREPRINT_HEADER_CENTER_X,
+        37.5,
+        font=BOLD,
+        size_px=36.0,
+        max_w=450.0,
+        color=INK,
+        align="center",
+        min_size_px=16.0,
+    )
+
+    # RIF
+    _draw_fitted(
+        c,
+        f"RIF.: {rif}",
+        PREPRINT_HEADER_CENTER_X,
+        51.0,
+        font=BOLD,
+        size_px=13.0,
+        max_w=430.0,
+        color=INK,
+        align="center",
+        min_size_px=8.0,
+    )
+
+    # 分隔线
+    c.setStrokeColorRGB(*INK)
+    c.setLineWidth(_fs(1.1))
+    c.line(
+        _x(PREPRINT_HEADER_RULE_X0),
+        _y(PREPRINT_HEADER_RULE_Y),
+        _x(PREPRINT_HEADER_RULE_X1),
+        _y(PREPRINT_HEADER_RULE_Y),
+    )
+
+    # 地址：最多两行居中；单行时垂直居中放在原地址区。
+    lines = _preprint_address_lines(
+        address,
+        font=BOLD,
+        size_px=12.5,
+        max_w=410.0,
+        max_lines=2,
+    )
+    baselines = (84.0,) if len(lines) <= 1 else (78.5, 95.5)
+    for line, baseline in zip(lines, baselines):
+        _draw_fitted(
+            c,
+            line,
+            PREPRINT_HEADER_CENTER_X,
+            baseline,
+            font=BOLD,
+            size_px=12.5,
+            max_w=430.0,
+            color=INK,
+            align="center",
+            min_size_px=8.0,
+        )
+
+
+def _fmt_money(value) -> str:
+    try:
+        amount = Decimal(str(value if value is not None else 0)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+    except Exception:
+        amount = Decimal("0.00")
+    return f"{amount:,.2f}"
+
+
+def _fmt_qty(value) -> str:
+    try:
+        d = Decimal(str(value if value is not None else 0))
+    except Exception:
+        return str(value or "")
+    if d == d.to_integral_value():
+        return f"{int(d)}"
+    text = format(d.normalize(), "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _fmt_rate(value) -> str:
+    try:
+        rate = Decimal(str(value if value is not None else 0))
+    except Exception:
+        rate = Decimal("0")
+    return f"{rate:,.4f}"
+
+
+def _fmt_iva(rate_value) -> str:
+    try:
+        pct = Decimal(str(rate_value if rate_value is not None else 0)) * Decimal("100")
+    except Exception:
+        pct = Decimal("0")
+    if pct == pct.to_integral_value():
+        return f"{int(pct)}%"
+    text = format(pct.normalize(), "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return f"{text or '0'}%"
+
+
+def _line_bs(amount, rate) -> Decimal:
+    try:
+        total = Decimal(str(amount if amount is not None else 0)) * Decimal(
+            str(rate if rate is not None else 0)
+        )
+    except Exception:
+        total = Decimal("0")
+    return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _draw_header_block(c: _canvas.Canvas, *, order_no: str, printed_at: datetime, seller: str) -> None:
+    # 订单号
+    _draw_fitted(
+        c,
+        order_no,
+        ORDER_NO_RIGHT,
+        _line_baseline(ORDER_NO_TOP, ORDER_NO_LINE_H, ORDER_NO_FONT),
+        font=BOLD,
+        size_px=ORDER_NO_FONT,
+        max_w=286.0,
+        align="right",
+        min_size_px=12.0,
+    )
+    # 日期 + 打印时间（合并一行，无 Impreso 标签）
+    stamp = printed_at.strftime("%d/%m/%Y %H:%M")
+    _draw_fitted(
+        c,
+        stamp,
+        ORDER_DATE_RIGHT,
+        _line_baseline(ORDER_DATE_TOP, ORDER_DATE_LINE_H, ORDER_DATE_FONT),
+        font=BOLD,
+        size_px=ORDER_DATE_FONT,
+        max_w=286.0,
+        align="right",
+        min_size_px=10.5,
+    )
+    # Vendedor:
+    seller_text = (seller or "—").strip() or "—"
+    val_w = _text_width(seller_text, BOLD, SELLER_FONT)
+    max_val_w = 225.0
+    val_size = _fit_font(seller_text, BOLD, SELLER_FONT, max_val_w, 9.5)
+    if _text_width(seller_text, BOLD, val_size) > max_val_w:
+        seller_text = _truncate(seller_text, BOLD, val_size, max_val_w)
+        val_w = _text_width(seller_text, BOLD, val_size)
+    else:
+        val_w = _text_width(seller_text, BOLD, val_size)
+    seller_baseline = SELLER_TOP + 8.0 + SELLER_FONT * 0.35
+    _draw_text(
+        c,
+        seller_text,
+        SELLER_RIGHT,
+        seller_baseline,
+        font=BOLD,
+        size_px=val_size,
+        align="right",
+    )
+    lbl_right = SELLER_RIGHT - val_w - SELLER_GAP
+    _draw_text(
+        c,
+        "VENDEDOR:",
+        lbl_right,
+        seller_baseline,
+        font=BOLD,
+        size_px=SELLER_LABEL_FONT,
+        color=INK_SOFT,
+        align="right",
+    )
+
+
+def _draw_info_block(
+    c: _canvas.Canvas,
+    *,
+    client: str,
+    rif: str,
+    phone: str,
+    address: str,
+) -> None:
+    fields = (
+        ("CLIENTE:", client, True),
+        ("RIF / C.I.:", rif, False),
+        ("TELÉFONO:", phone, False),
+        ("DIRECCIÓN:", address, False),
+    )
+    max_val_w = TABLE_RIGHT - INFO_VALUE_X - 2.0
+    for idx, (label, value, strong) in enumerate(fields):
+        top = INFO_FIRST_TOP + idx * INFO_FIELD_STEP
+        baseline = _line_baseline(top, INFO_VALUE_LINE_H, INFO_VALUE_FONT)
+        _draw_text(
+            c,
+            label,
+            INFO_X,
+            baseline,
+            font=BOLD,
+            size_px=INFO_LABEL_FONT,
+            color=INK_SOFT,
+        )
+        _draw_fitted(
+            c,
+            value if value not in (None, "") else "—",
+            INFO_VALUE_X,
+            baseline,
+            font=BOLD if strong else REGULAR,
+            size_px=INFO_VALUE_FONT,
+            max_w=max_val_w,
+            min_size_px=8.0,
+        )
+
+
+def _draw_table_header(c: _canvas.Canvas) -> None:
+    center_y = TABLE_TOP + HEADER_H / 2.0
+    # 单行表头
+    single = (
+        (0, "CÓDIGO", "left", 4.0),
+        (1, "DESCRIPCIÓN", "left", 4.0),
+        (2, "CANT.", "right", 4.0),
+        (3, "UNIDAD", "center", 0.0),
+        (4, "REF.", "center", 0.0),
+        (5, "IVA %", "right", 4.0),
+    )
+    baseline_single = center_y + HEADER_FONT * 0.35
+    for col, label, align, pad in single:
+        x0, x1 = COL_X[col], COL_X[col + 1]
+        if align == "left":
+            x = x0 + pad
+            max_w = x1 - x - pad
+        elif align == "right":
+            x = x1 - pad
+            max_w = x1 - x0 - 2 * pad
+        else:
+            x = (x0 + x1) / 2.0
+            max_w = x1 - x0 - 2.0
+        _draw_fitted(
+            c,
+            label,
+            x,
+            baseline_single,
+            font=BOLD,
+            size_px=HEADER_FONT,
+            max_w=max_w,
+            color=INK,
+            align=align,
+            min_size_px=7.5,
+        )
+
+    # 两行表头：TOTAL / REF. 与 TOTAL / BS
+    two_line = ((6, ("TOTAL", "REF.")), (7, ("TOTAL", "BS")))
+    for col, (line1, line2) in two_line:
+        x0, x1 = COL_X[col], COL_X[col + 1]
+        x = x1 - 4.0
+        max_w = x1 - x0 - 8.0
+        base1 = center_y - HEADER_LINE_H / 2.0 + HEADER_FONT * 0.35
+        base2 = center_y + HEADER_LINE_H / 2.0 + HEADER_FONT * 0.35
+        _draw_fitted(
+            c,
+            line1,
+            x,
+            base1,
+            font=BOLD,
+            size_px=HEADER_FONT,
+            max_w=max_w,
+            color=INK,
+            align="right",
+            min_size_px=7.5,
+        )
+        _draw_fitted(
+            c,
+            line2,
+            x,
+            base2,
+            font=BOLD,
+            size_px=HEADER_FONT,
+            max_w=max_w,
+            color=INK,
+            align="right",
+            min_size_px=7.5,
+        )
+
+    c.setStrokeColorRGB(*INK)
+    c.setLineWidth(_fs(1.0))
+    c.line(_x(TABLE_LEFT), _y(TABLE_TOP + HEADER_H), _x(TABLE_RIGHT), _y(TABLE_TOP + HEADER_H))
+
+
+def _draw_item_row(
+    c: _canvas.Canvas,
+    row_idx: int,
+    *,
+    code: str,
+    desc: str,
+    qty: str,
+    unit: str,
+    ref: str,
+    iva: str,
+    total_ref: str,
+    total_bs: str,
+) -> None:
+    top = TABLE_TOP + HEADER_H + row_idx * ROW_H
+    baseline = top + ROW_H / 2.0 + TABLE_FONT * 0.35
+
+    def cell(col: int, text: str, *, font: str, align: str, pad: float = 4.0, min_size: float = 7.5):
+        x0, x1 = COL_X[col], COL_X[col + 1]
+        if align == "left":
+            x, max_w = x0 + pad, x1 - x0 - 2 * pad
+        elif align == "right":
+            x, max_w = x1 - pad, x1 - x0 - 2 * pad
+        else:
+            x, max_w = (x0 + x1) / 2.0, x1 - x0 - 2 * pad
+        _draw_fitted(
+            c,
+            text,
+            x,
+            baseline,
+            font=font,
+            size_px=TABLE_FONT,
+            max_w=max_w,
+            color=INK,
+            align=align,
+            min_size_px=min_size,
+        )
+
+    cell(0, code, font=BOLD, align="left")
+    cell(1, desc, font=BOLD, align="left")
+    cell(2, qty, font=REGULAR, align="right")
+    cell(3, unit, font=REGULAR, align="center")
+    cell(4, ref, font=REGULAR, align="center")
+    cell(5, iva, font=REGULAR, align="right")
+    cell(6, total_ref, font=BOLD, align="right")
+    cell(7, total_bs, font=BOLD, align="right")
+
+
+def _draw_notes(c: _canvas.Canvas) -> None:
+    baseline = _line_baseline(NOTES_TITLE_TOP, NOTES_TITLE_LINE_H, NOTES_TITLE_FONT)
+    to = c.beginText(_x(NOTES_X), _y(baseline))
+    to.setFont(BOLD, _fs(NOTES_TITLE_FONT))
+    to.setFillColorRGB(*INK)
+    to.setCharSpace(_fs(0.8))
+    to.textOut("OBSERVACIONES:")
+    c.drawText(to)
+    c.setStrokeColorRGB(*LINE)
+    c.setLineWidth(_fs(0.8))
+    c.line(_x(NOTES_X), _y(NOTES_TITLE_LINE_Y), _x(NOTES_RIGHT), _y(NOTES_TITLE_LINE_Y))
+    c.line(_x(NOTES_X), _y(NOTES_LINE2_Y), _x(NOTES_RIGHT), _y(NOTES_LINE2_Y))
+
+
+def _draw_totals(
+    c: _canvas.Canvas,
+    *,
+    subtotal_text: str,
+    iva_label: str,
+    iva_amount_text: str,
+    total_usd_text: str,
+    rate_text: str,
+    total_bs_text: str,
+) -> None:
+    rows = (
+        ("Subtotal USD", f"USD {subtotal_text}", BOLD, BOLD),
+        (iva_label, f"USD {iva_amount_text}", BOLD, BOLD),
+        ("Total USD", f"USD {total_usd_text}", BOLD, BOLD),
+        ("Tasa de cambio BCV", f"{rate_text} Bs/USD", BOLD, BOLD),
+        ("Total Bs", f"Bs {total_bs_text}", BOLD, BOLD),
+    )
+    max_label_w = TOTALS_RIGHT - TOTALS_LEFT - 130.0
+    for idx, (top, height, label_font, value_font) in enumerate(TOTALS_ROWS):
+        label, value, label_weight, value_weight = rows[idx]
+        baseline = top + height / 2.0 + label_font * 0.35
+        _draw_fitted(
+            c,
+            label,
+            TOTALS_LEFT,
+            baseline,
+            font=label_weight,
+            size_px=label_font,
+            max_w=max_label_w,
+            color=INK_SOFT,
+            align="left",
+            min_size_px=8.5,
+        )
+        _draw_fitted(
+            c,
+            value,
+            TOTALS_RIGHT,
+            baseline,
+            font=value_weight,
+            size_px=value_font,
+            max_w=152.0,
+            color=INK,
+            align="right",
+            min_size_px=8.5,
+        )
+
+    c.setStrokeColorRGB(*INK_SOFT)
+    c.setLineWidth(_fs(1.0))
+    for rule_y in TOTALS_RULE_YS:
+        c.line(_x(TOTALS_LEFT), _y(rule_y), _x(TOTALS_RIGHT), _y(rule_y))
+
+
+def _item_tax_rate(item):
+    value = getattr(item, "tax_rate", None)
+    if value is None and isinstance(item, dict):
+        value = item.get("tax_rate")
+    return value
+
+
+def _iva_label(items: Sequence) -> str:
+    rates = set()
+    for item in items:
+        raw = _item_tax_rate(item)
+        try:
+            rate = Decimal(str(raw if raw is not None else 0))
+        except Exception:
+            continue
+        if rate > 0:
+            rates.add(rate.normalize())
+    if len(rates) == 1:
+        return f"IVA {_fmt_iva(next(iter(rates)))}"
+    if len(rates) > 1:
+        return "IVA"
+    if items:
+        return "IVA 0%"
+    return "IVA"
+
+
+def build_control_interno_pdf(
+    *,
+    pdf_path: str,
+    order,
+    items: Sequence,
+    client_obj=None,
+    vendor_name: Optional[str] = None,
+    include_client_pii: bool = True,
+    include_preprint: bool = False,
+    preprint_settings=None,
+    printed_at: Optional[datetime] = None,
+) -> None:
+    """生成 Mayor 订单的 Control Interno PDF。
+
+    默认只输出可变打印层（``include_preprint=False``，用于实体预印纸套打）；
+    ``include_preprint=True`` 时把复刻预印底图垫在最底层，仅用于屏幕预览。
+    预览时公司抬头（名称 / RIF / 地址）来自 ``preprint_settings``（系统设置），
+    实际打印层不绘制任何预印内容。
+    """
+    order_no = str(getattr(order, "order_no", "") or "—")
+    when = printed_at or datetime.now(VE_TZ)
+    if when.tzinfo is not None:
+        when = when.astimezone(VE_TZ)
+
+    if include_client_pii:
+        client_name = (
+            getattr(client_obj, "name", None)
+            or getattr(order, "client_name", None)
+            or "—"
+        )
+        client_rif = (
+            getattr(client_obj, "rif_or_cedula", None)
+            or getattr(order, "client_rif", None)
+            or "—"
+        )
+        client_phone = getattr(client_obj, "phone", None) or "—"
+        client_address = (
+            getattr(client_obj, "address", None)
+            or getattr(order, "delivery_address", None)
+            or "—"
+        )
+    else:
+        client_name = getattr(order, "client_name", None) or "—"
+        client_rif = "***"
+        client_phone = "***"
+        client_address = "***"
+
+    seller = (
+        str(getattr(order, "salesperson", "") or "").strip()
+        or str(vendor_name or "").strip()
+        or str(getattr(order, "operator", "") or "").strip()
+        or "—"
+    )
+
+    rate = getattr(order, "bcv_rate", 0) or 0
+    try:
+        subtotal_dec = Decimal(str(getattr(order, "base_amount_usd", 0) or 0))
+    except Exception:
+        subtotal_dec = Decimal("0")
+    try:
+        iva_dec = Decimal(str(getattr(order, "tax_amount_usd", 0) or 0))
+    except Exception:
+        iva_dec = Decimal("0")
+    try:
+        total_dec = Decimal(str(getattr(order, "total_usd", 0) or 0))
+    except Exception:
+        total_dec = Decimal("0")
+    try:
+        total_bs_dec = Decimal(str(getattr(order, "total_bs", 0) or 0))
+    except Exception:
+        total_bs_dec = Decimal("0")
+    if total_bs_dec <= 0 and total_dec > 0 and Decimal(str(rate or 0)) > 0:
+        total_bs_dec = _line_bs(total_dec, rate)
+
+    item_list = list(items or [])
+    pages = max(1, math.ceil(len(item_list) / MAX_ROWS_PER_PAGE))
+
+    c = _canvas.Canvas(pdf_path, pagesize=A4)
+    c.setTitle(f"Control Interno {order_no}")
+    c.setSubject("Control Interno - documento de control interno")
+
+    for page_index in range(pages):
+        if page_index > 0:
+            c.showPage()
+        if include_preprint and PREPRINT_IMAGE_PATH.exists():
+            c.drawImage(
+                str(PREPRINT_IMAGE_PATH),
+                0,
+                0,
+                width=PAGE_W,
+                height=PAGE_H,
+                preserveAspectRatio=False,
+                mask="auto",
+            )
+            _draw_preprint_company_header(c, settings=preprint_settings)
+        start = page_index * MAX_ROWS_PER_PAGE
+        page_items = item_list[start : start + MAX_ROWS_PER_PAGE]
+
+        _draw_header_block(c, order_no=order_no, printed_at=when, seller=seller)
+        _draw_info_block(
+            c,
+            client=client_name,
+            rif=client_rif,
+            phone=client_phone,
+            address=client_address,
+        )
+        _draw_table_header(c)
+        for row_idx, item in enumerate(page_items):
+            code = getattr(item, "oem", "") or ""
+            desc = getattr(item, "name", "") or ""
+            qty = _fmt_qty(getattr(item, "quantity", 0))
+            unit = getattr(item, "unit_label", None) or "Unidad"
+            price = getattr(item, "price", None)
+            if price is None:
+                price = getattr(item, "price_usd", 0)
+            subtotal = getattr(item, "subtotal", None)
+            if subtotal is None:
+                subtotal = getattr(item, "subtotal_usd", 0)
+            iva = _fmt_iva(_item_tax_rate(item))
+            _draw_item_row(
+                c,
+                row_idx,
+                code=str(code),
+                desc=str(desc),
+                qty=qty,
+                unit=str(unit),
+                ref=_fmt_money(price),
+                iva=iva,
+                total_ref=_fmt_money(subtotal),
+                total_bs=_fmt_money(_line_bs(subtotal, rate)),
+            )
+
+        _draw_notes(c)
+        if page_index == pages - 1:
+            _draw_totals(
+                c,
+                subtotal_text=_fmt_money(subtotal_dec),
+                iva_label=_iva_label(item_list),
+                iva_amount_text=_fmt_money(iva_dec),
+                total_usd_text=_fmt_money(total_dec),
+                rate_text=_fmt_rate(rate),
+                total_bs_text=_fmt_money(total_bs_dec),
+            )
+    c.showPage()
+    c.save()

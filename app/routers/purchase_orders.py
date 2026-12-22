@@ -32,6 +32,7 @@ from app.deps import (
     RequirePermission,
     can_view_supplier_debt,
     can_view_cost,
+    has_permission,
 )
 from app.models import (
     PurchaseOrder,
@@ -720,6 +721,11 @@ def create_purchase_order(
         
     supplier = session.exec(select(Supplier).where(Supplier.name == supplier_name)).first()
     if not supplier:
+        if not has_permission(actor, "procurement:suppliers"):
+            raise HTTPException(
+                status_code=403,
+                detail=t("AUTH_PERMISSION_MISSING", permission="procurement:suppliers"),
+            )
         supplier = Supplier(name=supplier_name, contact_person="Contacto predeterminado", debt_usd=0.0)
         session.add(supplier)
         session.flush()

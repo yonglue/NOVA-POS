@@ -516,16 +516,20 @@ def mobile_stock_in(
                 Decimal(str(item.quantity)) * Decimal(str(unit_cost))
             )
 
+            tx_counterparty = f"Ingreso rápido móvil|{batch_no}|{operator}"
             tx = InventoryTransaction(
                 part_id=part.id,
                 part_oem=part.oem,
                 part_name=part.name,
                 type="PURCHASE_RECEIVE",
+                kind=classify_inventory_kind(
+                    "PURCHASE_RECEIVE", tx_counterparty, batch_no, None
+                ),
                 quantity=item.quantity,
                 balance_after=part.stock,
                 unit_price=unit_cost,
                 total_amount=total_amount,
-                customer_or_supplier=f"Ingreso rápido móvil|{batch_no}|{operator}",
+                customer_or_supplier=tx_counterparty,
                 operator=operator,
                 batch_no=batch_no,
                 timestamp=datetime.now(timezone.utc).replace(tzinfo=None)

@@ -7,6 +7,23 @@
     @update:visible="$emit('update:visible', $event)"
   >
     <div data-testid="label-queue-modal" class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p v-if="items.length" class="text-xs font-semibold text-secondary">
+          {{ $tv("Productos en la lista") }}: <span class="font-mono font-black text-primary">{{ items.length }}</span>
+          <span class="mx-1 text-muted">·</span>
+          {{ $tv("Etiquetas") }}: <span class="font-mono font-black text-primary" data-testid="label-queue-total">{{ totalLabels }}</span>
+        </p>
+        <span v-else class="text-xs font-semibold text-muted">{{ $tv("Lista de etiquetas") }}</span>
+        <div class="flex items-center gap-2">
+          <AppButton variant="secondary" size="sm" :icon="Upload" data-testid="label-queue-open-list" @click="$emit('open-list')">
+            {{ $tv("Por lista / Excel") }}
+          </AppButton>
+          <AppButton v-if="items.length" variant="ghost" size="sm" :icon="Trash2" data-testid="label-queue-clear" @click="$emit('clear')">
+            {{ $tv("Vaciar lista") }}
+          </AppButton>
+        </div>
+      </div>
+
       <div
         v-if="!items.length"
         class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line bg-surface-raised px-4 py-8 text-center"
@@ -17,25 +34,12 @@
         <div class="space-y-1">
           <p class="text-sm font-bold text-primary">{{ $tv("La lista de etiquetas está vacía.") }}</p>
           <p class="mx-auto max-w-md text-xs font-medium leading-relaxed text-muted">
-            {{ $tv("Agregue productos desde el icono de etiqueta de cada fila o desde el menú de etiquetas.") }}
+            {{ $tv("Agregue productos desde el icono de etiqueta de la columna Acciones.") }}
           </p>
         </div>
-        <AppButton variant="secondary" size="sm" :icon="Upload" data-testid="label-queue-open-list" @click="$emit('open-list')">
-          {{ $tv("Por lista / Excel") }}
-        </AppButton>
       </div>
 
       <template v-else>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-xs font-semibold text-secondary">
-            {{ $tv("Productos en la lista") }}: <span class="font-mono font-black text-primary">{{ items.length }}</span>
-            <span class="mx-1 text-muted">·</span>
-            {{ $tv("Etiquetas") }}: <span class="font-mono font-black text-primary" data-testid="label-queue-total">{{ totalLabels }}</span>
-          </p>
-          <AppButton variant="ghost" size="sm" :icon="Trash2" data-testid="label-queue-clear" @click="$emit('clear')">
-            {{ $tv("Vaciar lista") }}
-          </AppButton>
-        </div>
 
         <div class="max-h-[min(56vh,460px)] overflow-y-auto rounded-xl border border-line bg-surface">
           <div
@@ -112,7 +116,7 @@
           data-testid="label-queue-print"
           @click="$emit('print')"
         >
-          {{ $tv("Abrir etiquetas") }} ({{ totalLabels }})
+          {{ $tv("Imprimir etiqueta") }} ({{ totalLabels }})
         </AppButton>
       </div>
     </template>

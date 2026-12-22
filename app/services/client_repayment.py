@@ -148,7 +148,9 @@ def plan_allocations(
         applied = Decimal("0.00")
         for item in manual_allocations:
             order_id = int(item["order_id"])
-            amount = Decimal(str(item["amount_usd"]))
+            amount = Decimal(str(item["amount_usd"])).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
             if amount <= Decimal("0.00"):
                 continue
             if order_id in seen:

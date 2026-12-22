@@ -2,6 +2,11 @@ import { ref } from "vue";
 import { apiFetch, readApiError } from "../utils/api.js";
 import { printOrPreviewOrderA4 } from "../utils/print/orderA4.js";
 import { isDesktopShell } from "../utils/print/pdf.js";
+import {
+  downloadControlInternoPdf,
+  fetchControlInternoPreviewPages,
+  isMayorControlInternoRecord,
+} from "../utils/print/controlInterno.js";
 import { buildReorderRow } from "../utils/pos/reorder.js";
 
 const ORDERS_PAGE_SIZE = 50;
@@ -210,6 +215,8 @@ export function usePosHistory({
   const desktopShell = isDesktopShell();
   const a4PreviewVisible = ref(false);
   const a4PreviewUrl = ref("");
+  const a4PreviewImages = ref([]);
+  const a4PreviewRecord = ref(null);
   const a4PreviewTitle = ref("");
   const a4PreviewName = ref("documento.pdf");
   const a4PreviewBlob = ref(null);
@@ -221,6 +228,8 @@ export function usePosHistory({
       a4PreviewObjectUrl = "";
     }
     a4PreviewUrl.value = "";
+    a4PreviewImages.value = [];
+    a4PreviewRecord.value = null;
     a4PreviewBlob.value = null;
   };
 
@@ -230,12 +239,60 @@ export function usePosHistory({
   };
 
   const printPreviewA4 = async () => {
+    // Mayor Control Interno 预览：展示的是带复刻预印底图的图片，
+    // 打印时必须另取只含可变数据的 PDF，绝不能把预印底图打印出去。
+    const record = a4PreviewRecord.value;
+    if (a4PreviewImages.value.length && record?.id) {
+      let target = null;
+      if (!isDesktopShell()) {
+        target = window.open("about:blank", "_blank");
+        if (target) {
+          try {
+            target.document.title = "Cargando PDF...";
+            target.document.body.textContent = "Cargando PDF...";
+          } catch (_) {
+            /* about:blank 跨域限制时忽略 */
+          }
+        }
+      }
+      try {
+        const opened = await printOrPreviewOrderA4(record.id, {
+          win: target,
+          source: record.source || "order",
+          filename: record.filename || a4PreviewName.value || "documento.pdf",
+          printViaAgent: printPdfViaAgent,
+        });
+        if (!opened) {
+          showToast(
+            localize("Ventana emergente bloqueada; PDF descargado para imprimir."),
+            "warning",
+          );
+        }
+      } catch (e) {
+        if (target && !target.closed) target.close();
+        showToast(e?.message || localize("No se pudo imprimir el PDF."), "error");
+      }
+      return;
+    }
     const blob = a4PreviewBlob.value;
     if (!blob) return;
     try {
       await printPdfViaAgent(blob, a4PreviewName.value || "documento.pdf");
     } catch (e) {
       showToast(e?.message || localize("No se pudo imprimir el PDF."), "error");
+    }
+  };
+
+  const downloadPreviewA4 = async () => {
+    const record = a4PreviewRecord.value;
+    if (!a4PreviewImages.value.length || !record?.id) return;
+    try {
+      await downloadControlInternoPdf(
+        record.id,
+        record.filename || a4PreviewName.value || "documento.pdf",
+      );
+    } catch (e) {
+      showToast(e?.message || localize("No se pudo generar el PDF."), "error");
     }
   };
 
@@ -253,12 +310,32 @@ export function usePosHistory({
       record?.dbId == null &&
       record?.orderId == null;
     const source = isQuotation ? "quotation" : "order";
-    const label = record?.order_no || record?.quotation_no || id;
+    const label = record?.orderId || record?.order_no || record?.quotation_no || id;
     const filename = `${source === "quotation" ? "Cotizacion" : "Pedido"}_${label}.pdf`;
 
     isPrintingA4.value = true;
     try {
       if (previewOnly) {
+        const recordMode = String(
+          record?.sale_mode ?? record?.saleMode ?? saleMode?.value ?? "",
+        )
+          .trim()
+          .toLowerCase();
+        const useControlInternoPreview =
+          !isQuotation &&
+          (isMayorControlInternoRecord(record) || recordMode === "mayor");
+        if (useControlInternoPreview) {
+          const pages = await fetchControlInternoPreviewPages(id);
+          clearA4Preview();
+          a4PreviewImages.value = pages;
+          a4PreviewRecord.value = { id, source, filename };
+          a4PreviewName.value = filename;
+          a4PreviewTitle.value = label
+            ? `${localize("Pedido")} ${label}`
+            : filename;
+          a4PreviewVisible.value = true;
+          return;
+        }
         const res = await apiFetch(`/api/quotations/download/${id}?source=${source}`);
         if (!res.ok) throw new Error(await readApiError(res));
         const blob = await res.blob();
@@ -273,11 +350,17 @@ export function usePosHistory({
         a4PreviewVisible.value = true;
         return;
       }
-      await printOrPreviewOrderA4(id, {
+      const opened = await printOrPreviewOrderA4(id, {
         source,
         filename,
         printViaAgent: printPdfViaAgent,
       });
+      if (!opened) {
+        showToast(
+          localize("Ventana emergente bloqueada; PDF descargado para imprimir."),
+          "warning",
+        );
+      }
     } catch (e) {
       showToast(e?.message || localize("No se pudo generar el PDF."), "error");
     } finally {
@@ -310,12 +393,15 @@ export function usePosHistory({
     desktopShell,
     a4PreviewVisible,
     a4PreviewUrl,
+    a4PreviewImages,
+    a4PreviewRecord,
     a4PreviewTitle,
     a4PreviewName,
     a4PreviewBlob,
     clearA4Preview,
     onA4PreviewVisible,
     printPreviewA4,
+    downloadPreviewA4,
     printA4Pdf,
     previewA4Pdf,
   };

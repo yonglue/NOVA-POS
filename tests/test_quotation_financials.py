@@ -139,11 +139,37 @@ def test_quotation_create_update_delete_are_audited(
     )
     assert update_response.status_code == 200, update_response.text
 
-    delete_response = client.delete(f"/api/quotations/{quotation_id}")
+    blocked_delete = client.delete(f"/api/quotations/{quotation_id}")
+    assert blocked_delete.status_code == 409, blocked_delete.text
+
+    second_quote_res = client.post(
+        "/api/quotations/generate",
+        json={
+            "client_name": "Cliente General",
+            "payment_method": "Cash_USD",
+            "items": [
+                {
+                    "oem": "AUDIT-Q-2",
+                    "name": "Quote item 2",
+                    "brand": "GENERAL",
+                    "quantity": 1,
+                    "price": 10,
+                }
+            ],
+        },
+    )
+    assert second_quote_res.status_code == 200, second_quote_res.text
+    second_quote = session.exec(
+        select(QuotationRecord).where(
+            QuotationRecord.quotation_no == second_quote_res.json()["quotation_no"]
+        )
+    ).first()
+    delete_response = client.delete(f"/api/quotations/{second_quote.id}")
     assert delete_response.status_code == 200, delete_response.text
     assert actions == [
         "CREATE_QUOTATION",
         "UPDATE_QUOTATION",
+        "CREATE_QUOTATION",
         "DELETE_QUOTATION",
     ]
 

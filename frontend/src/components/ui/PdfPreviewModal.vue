@@ -14,14 +14,19 @@ import { printPdfInDesktop, saveBlob } from "../../utils/print/pdf";
 const props = defineProps({
   visible: { type: Boolean, default: false },
   src: { type: String, default: "" },
+  // Mayor Control Interno 预览：直接显示带复刻预印底图的 PNG 页，避免 iframe 打印把底图带出。
+  images: { type: Array, default: () => [] },
   title: { type: String, default: "" },
   filename: { type: String, default: "documento.pdf" },
-  // 可选：由调用方接管打印（报价单等走本地打印代理）；不传则沿用旧逻辑。
+  // 可选：由调用方接管打印（报价单/Mayor 套打等走本地打印代理或实际打印 PDF）；不传则沿用旧逻辑。
   printHandler: { type: Function, default: null },
+  // 可选：由调用方接管下载（Mayor 预览下载实际打印 PDF，而不是预览图）。
+  downloadHandler: { type: Function, default: null },
 });
 const emit = defineEmits(["update:visible"]);
 
 const frameRef = ref(null);
+const hasImages = computed(() => Array.isArray(props.images) && props.images.length > 0);
 
 /**
  * 桌面安装包用 pywebview(WebView2) 承载界面，内嵌 PDF 插件不渲染，
@@ -39,6 +44,7 @@ const print = () => {
     props.printHandler({ src: props.src, filename: props.filename });
     return;
   }
+  if (hasImages.value) return;
   const frame = frameRef.value;
   try {
     frame?.contentWindow?.focus();
@@ -51,6 +57,14 @@ const print = () => {
 };
 
 const download = async () => {
+  if (typeof props.downloadHandler === "function") {
+    try {
+      await props.downloadHandler({ src: props.src, filename: props.filename });
+    } catch (_) {
+      /* 用户取消或保存失败：保持弹窗不打断 */
+    }
+    return;
+  }
   if (!props.src) return;
   try {
     const res = await fetch(props.src);
@@ -91,7 +105,19 @@ onBeforeUnmount(() => {
     </template>
 
     <div
-      v-if="src && isEmbeddedShell"
+      v-if="hasImages"
+      class="flex h-[72vh] w-full flex-col items-center gap-3 overflow-y-auto rounded-lg border border-line bg-surface p-3"
+    >
+      <img
+        v-for="(image, index) in images"
+        :key="index"
+        :src="image"
+        :alt="`${title || filename} ${index + 1}`"
+        class="h-auto max-w-full border border-line bg-white shadow-sm"
+      />
+    </div>
+    <div
+      v-else-if="src && isEmbeddedShell"
       class="flex h-[46vh] flex-col items-center justify-center gap-3 rounded-lg border border-line bg-surface px-6 text-center"
     >
       <p class="text-sm font-semibold text-primary">

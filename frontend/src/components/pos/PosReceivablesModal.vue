@@ -60,8 +60,7 @@
               </div>
               <div class="text-[11px] text-muted font-mono mt-1">
                 {{ $tv("Vence desde") }}: {{ row.oldest_due }} ·
-                {{ $tv("Deuda total cliente") }}: {{ formatMoney(row.debt) }} /
-                {{ formatMoney(row.credit_limit) }}
+                {{ $tv("Deuda total cliente") }}: {{ formatMoney(row.debt) }}<template v-if="clientCreditControlEnabled && Number(row.credit_limit || 0) > 0"> / {{ formatMoney(row.credit_limit) }}</template>
               </div>
             </div>
             <div class="flex items-center gap-3 shrink-0">
@@ -124,13 +123,14 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { ChevronDown, MessageCircle, CheckCircle2 } from "lucide-vue-next";
 import BaseModal from "../ui/BaseModal.vue";
 import AppButton from "../ui/AppButton.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
 import { formatMoney } from "../../utils/money";
 import { localize } from "../../composables/useI18n";
+import { useClientCreditControl } from "../../composables/useClientCreditControl";
 import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
 const props = defineProps({
@@ -140,6 +140,9 @@ const props = defineProps({
   companyName: { type: String, default: "" },
 });
 const emit = defineEmits(["update:visible", "refresh"]);
+
+const { clientCreditControlEnabled, loadClientCreditControl } = useClientCreditControl();
+onMounted(() => { loadClientCreditControl(); });
 
 const expanded = ref(new Set());
 const toggle = (row) => {

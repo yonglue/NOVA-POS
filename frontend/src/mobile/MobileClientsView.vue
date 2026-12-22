@@ -198,13 +198,17 @@
                 <p class="text-[10px] uppercase text-muted">{{ $tv("RIF") }}</p>
                 <p class="mt-0.5 truncate font-mono font-bold text-primary">{{ selectedClient.rif_or_cedula || '-' }}</p>
               </div>
-              <div class="rounded-lg p-1.5">
+              <div v-if="clientCreditControlEnabled" class="rounded-lg p-1.5">
                 <p class="text-[10px] uppercase text-muted">{{ labels.creditLimit }}</p>
-                <p class="mt-0.5 truncate font-mono font-bold text-primary">{{ formatMoney(selectedClient.credit_limit || 0) }}</p>
+                <p class="mt-0.5 truncate font-mono font-bold text-primary">
+                  {{ Number(selectedClient.credit_limit || 0) > 0 ? formatMoney(selectedClient.credit_limit) : $tv('Sin límite') }}
+                </p>
               </div>
-              <div class="rounded-lg p-1.5">
+              <div v-if="clientCreditControlEnabled" class="rounded-lg p-1.5">
                 <p class="text-[10px] uppercase text-muted">{{ labels.paymentTerms }}</p>
-                <p class="mt-0.5 font-bold text-primary">{{ selectedClient.payment_terms ?? 30 }} {{ labels.days }}</p>
+                <p class="mt-0.5 font-bold text-primary">
+                  {{ Number(selectedClient.payment_terms || 0) > 0 ? `${selectedClient.payment_terms} ${labels.days}` : $tv('Sin plazo') }}
+                </p>
               </div>
               <div class="col-span-2 p-1.5">
                 <p class="text-[10px] uppercase text-muted">{{ labels.address }}</p>
@@ -407,6 +411,7 @@
 </template>
 
 <script setup>
+import { useClientCreditControl } from "../composables/useClientCreditControl";
 import { computed, ref, onMounted, onUnmounted, onActivated, onDeactivated, watch } from "vue";
 import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, Users, FileText } from "lucide-vue-next";
 import {
@@ -921,7 +926,10 @@ const sendMobileWhatsApp = () => {
 const loadMoreTrigger = ref(null);
 let observer = null;
 
+const { clientCreditControlEnabled, loadClientCreditControl } = useClientCreditControl();
+
 onMounted(async () => {
+  loadClientCreditControl();
   fetchClients(true);
   fetchPaymentAccess();
   window.addEventListener(MOBILE_QUEUE_CHANGED_EVENT, handleOfflineQueueChanged);

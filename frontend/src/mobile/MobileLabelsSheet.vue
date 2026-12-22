@@ -739,7 +739,7 @@ const continueLabel = computed(() => {
   if (pickerMode.value === "product") {
     return `${localize("Configurar etiquetas")} (${selectedParts.value.length})`;
   }
-  return `${localize("Abrir etiquetas")} (${listLabels.value.length})`;
+  return `${localize("Imprimir etiqueta")} (${listLabels.value.length})`;
 });
 const selectFooterHint = computed(() => {
   if (pickerMode.value === "product") {

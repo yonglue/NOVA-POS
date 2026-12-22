@@ -31,9 +31,22 @@ def _cash_control_mode(session: Session) -> str:
         return "strict"
 
 
+def _client_credit_control_enabled(session: Session) -> bool:
+    """只读读取客户账期与额度总开关；镜像库只做 SELECT，无记录/未迁移回退 True。"""
+    try:
+        settings = read_system_settings(session)
+        if settings is None:
+            return True
+        value = getattr(settings, "client_credit_control_enabled", True)
+        return True if value is None else bool(value)
+    except Exception:
+        return True
+
+
 @router.get("/api/capabilities")
 def get_capabilities(session: Session = Depends(get_session)):
     cash_control_mode = _cash_control_mode(session)
+    client_credit_control_enabled = _client_credit_control_enabled(session)
     if IS_MIRROR:
         state = read_sync_state()
         return {
@@ -47,6 +60,7 @@ def get_capabilities(session: Session = Depends(get_session)):
             "can_export": False,
             "version": __version__,
             "cash_control_mode": cash_control_mode,
+            "client_credit_control_enabled": client_credit_control_enabled,
         }
 
     now = datetime.now(timezone.utc).isoformat()
@@ -61,4 +75,5 @@ def get_capabilities(session: Session = Depends(get_session)):
         "can_export": True,
         "version": __version__,
         "cash_control_mode": cash_control_mode,
+        "client_credit_control_enabled": client_credit_control_enabled,
     }

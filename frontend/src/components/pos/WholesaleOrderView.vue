@@ -27,6 +27,7 @@ import {
 import { formatMoney, toMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize } from '../../composables/useI18n';
+import { useClientCreditControl } from '../../composables/useClientCreditControl';
 import { usePosCart } from '../../composables/usePosCart';
 import { usePosPrint } from '../../composables/usePosPrint';
 import { printOrPreviewOrderA4 } from '../../utils/print/orderA4';
@@ -88,6 +89,7 @@ const emit = defineEmits([
   'create-client',
   'open-display',
   'display-state',
+  'open-control-interno-preview',
 ]);
 
 /* ───────── 挂单 / 取单（与 Detal 同一套接口，按 sale_mode=mayor 隔离）───────── */
@@ -362,7 +364,10 @@ const handleGlobalKeys = (e) => {
     return;
   }
 };
+const { clientCreditControlEnabled, loadClientCreditControl } = useClientCreditControl();
+
 onMounted(() => {
+  loadClientCreditControl();
   window.addEventListener('keydown', handleGlobalKeys);
   fetchHoldList();
   nextTick(() => scanBarRef.value?.focus?.());
@@ -1246,9 +1251,13 @@ const confirmPayment = async () => {
     payError.value = localize('El vuelto solo puede salir del efectivo.');
     return;
   }
-  if (creditUsd.value > 0 && !Number(client.value?.payment_terms || 0)) {
-    payError.value = localize('El saldo queda a crédito y el cliente no tiene plazo configurado.');
-    return;
+  if (creditUsd.value > 0 && clientCreditControlEnabled.value) {
+    const creditLimit = Number(client.value?.credit_limit || 0);
+    const currentDebt = Number(client.value?.debt || 0);
+    if (creditLimit > 0 && currentDebt + creditUsd.value > creditLimit + 0.009) {
+      payError.value = localize('Límite de crédito excedido') + ` (${formatMoney(currentDebt)} + ${formatMoney(creditUsd.value)} / ${formatMoney(creditLimit)})`;
+      return;
+    }
   }
   payVisible.value = false;
   if (manualPriceLines.value.length > 0) {
@@ -1262,20 +1271,6 @@ const confirmPayment = async () => {
 
 const performSubmit = async (approvalPin = null, priceReason = '') => {
   if (submitting.value) return;
-
-  let pdfWindow = null;
-  if (!isDesktopShell() && !pdfPrinterReady.value) {
-    // 先占住用户手势；被拦截也不阻断订单，A4 helper 会改为下载 PDF。
-    pdfWindow = window.open('about:blank', '_blank');
-    if (pdfWindow) {
-      try {
-        pdfWindow.document.title = 'Cargando PDF...';
-        pdfWindow.document.body.textContent = 'Cargando PDF...';
-      } catch (_) {
-        // about:blank can be unavailable while the browser is creating the window.
-      }
-    }
-  }
 
   submitting.value = true;
   try {
@@ -1343,7 +1338,6 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
             ? detail.overrides
             : manualPriceLines.value;
         priceApprovalError.value = detail.message || 'Cambio de precio requiere autorización.';
-        if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
         priceApprovalVisible.value = true;
         return;
       }
@@ -1387,22 +1381,27 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         });
     }
 
-    try {
-      const a4Task = printOrPreviewOrderA4(data.order_id, {
-        win: pdfWindow,
-        source: 'order',
-        filename: `Pedido_${data.order_no || data.order_id}.pdf`,
-        printViaAgent: printPdfViaAgent,
+    if (!isDesktopShell() && !pdfPrinterReady.value) {
+      // 浏览器未连接静默打印代理：在页面内显示「复刻预印底图 + 可变数据」完整样张；
+      // 实际打印/下载仍走只含可变数据的 PDF，预印内容由实体纸提供。
+      emit('open-control-interno-preview', {
+        id: data.order_id,
+        order_no: data.order_no,
       });
-      pdfWindow = null;
-      await a4Task;
-    } catch (err) {
-      notify(
-        `${localize('Pedido creado, pero no se pudo abrir el documento A4.')}${err?.message ? ` ${err.message}` : ''}`,
-      );
+    } else {
+      try {
+        await printOrPreviewOrderA4(data.order_id, {
+          source: 'order',
+          filename: `Pedido_${data.order_no || data.order_id}.pdf`,
+          printViaAgent: printPdfViaAgent,
+        });
+      } catch (err) {
+        notify(
+          `${localize('Pedido creado, pero no se pudo abrir el documento A4.')}${err?.message ? ` ${err.message}` : ''}`,
+        );
+      }
     }
   } catch (err) {
-    if (pdfWindow && !pdfWindow.closed) pdfWindow.close();
     // 提交失败时保留已录的收款拆分，重新打开收款面板并就地显示错误，
     // 不再只弹 4 秒 toast 后让收银员从头重录。
     const message = err?.message || localize('No se pudo crear el pedido.');

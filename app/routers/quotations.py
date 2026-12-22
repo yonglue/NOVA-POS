@@ -2,9 +2,11 @@
 
 from zoneinfo import ZoneInfo
 
+import base64
 import json
 import fitz
 import os
+import tempfile
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
@@ -12,6 +14,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.i18n import normalize_lang as normalize_api_lang, t
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from sqlmodel import Session, select
 
 from app.config import PUBLIC_BASE_URL, UPLOAD_DIR
@@ -27,6 +30,7 @@ import app.services.fx as fx
 from app.services.numbering import make_quotation_no
 from app.services.quotation_pdf import build_quotation_pdf, normalize_lang
 from app.services.doc_pdf import build_order_pdf
+from app.services.control_interno_pdf import build_control_interno_pdf
 from app.services.pos_checkout import normalize_discount_percent
 
 router = APIRouter(tags=["报价单"])
@@ -90,6 +94,7 @@ class _PdfItemAdapter:
         unit_label=None,
         base_unit_label=None,
         is_packaging=False,
+        tax_rate=None,
     ):
         self.oem = oem or ""
         self.name = name or ""
@@ -107,6 +112,7 @@ class _PdfItemAdapter:
         self.unit_label = unit_label
         self.base_unit_label = base_unit_label
         self.is_packaging = bool(is_packaging)
+        self.tax_rate = tax_rate
 
 
 def _resolve_unit_labels(session: Session, part, unit_code):
@@ -216,6 +222,7 @@ def _order_pdf_items(session: Session, order: Order) -> list[_PdfItemAdapter]:
                 unit_label=unit_label,
                 base_unit_label=base_label,
                 is_packaging=is_pkg,
+                tax_rate=row.tax_rate,
             )
         )
     return items
@@ -267,6 +274,11 @@ def delete_quotation(
     record = session.get(QuotationRecord, quotation_id)
     if not record:
         raise HTTPException(status_code=404, detail=t("QUOTE_NOT_FOUND"))
+    if record.converted_order_id:
+        raise HTTPException(
+            status_code=409,
+            detail="No se puede eliminar una cotización ya convertida en pedido.",
+        )
     details = f"Quotation deleted (ID:{quotation_id}): {record.quotation_no} - {record.client_name}"
     session.delete(record)
     log_action(
@@ -390,27 +402,38 @@ def generate_and_save_quotation(
     )
     session.commit()
 
-    pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{quotation_no}.pdf")
-
     # 公司抬头取最新系统设置（同一 session，保证与设置页保存的数据一致）。
     # 只读：并发报价时绝不能在这里插入 system_settings 行。
     settings = read_system_settings(session) or SystemSettings()
+    can_view_pii = has_permission(actor, "clients:pii")
 
-    build_quotation_pdf(
-        pdf_path=pdf_path,
-        quotation_no=quotation_no,
-        client_name=client_name,
-        client_obj=client_obj,
-        items=pdf_items,
-        total_usd=total_usd,
-        total_bs=total_bs,
-        lang=lang,
-        gross_total_usd=float(gross_total_dec),
-        discount_amount_usd=float(discount_total_dec),
-        client_discount_percent=float(discount_percent),
-        settings=settings,
-        vendor_name=actor.username,
+    # 使用临时文件并立即清理：既兼容单测 monkeypatch build_quotation_pdf，
+    # 又避免把含完整客户 PII 的固定文件留在磁盘或并发覆盖。
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    fd, pdf_path = tempfile.mkstemp(
+        prefix="quotation_gen_", suffix=".pdf", dir=UPLOAD_DIR
     )
+    os.close(fd)
+    try:
+        build_quotation_pdf(
+            pdf_path=pdf_path,
+            quotation_no=quotation_no,
+            client_name=client_name,
+            client_obj=client_obj,
+            items=pdf_items,
+            total_usd=total_usd,
+            total_bs=total_bs,
+            lang=lang,
+            gross_total_usd=float(gross_total_dec),
+            discount_amount_usd=float(discount_total_dec),
+            client_discount_percent=float(discount_percent),
+            settings=settings,
+            vendor_name=actor.username,
+            include_client_pii=can_view_pii,
+        )
+    finally:
+        if os.path.exists(pdf_path):
+            os.unlink(pdf_path)
 
     base_url = PUBLIC_BASE_URL.rstrip("/") if PUBLIC_BASE_URL else str(request.base_url).rstrip("/")
     return {
@@ -441,7 +464,6 @@ def download_existing_pdf(
         record = session.exec(select(QuotationRecord).where(QuotationRecord.quotation_no == target_no)).first()
         if record:
             _assert_quotation_access(record, actor)
-            pdf_path = _safe_upload_path(f"quotation_{target_no}.pdf")
             items_data = json.loads(record.items_json)
             items = _quotation_pdf_items(session, items_data)
             client_obj = (
@@ -449,54 +471,117 @@ def download_existing_pdf(
                 if getattr(record, "client_id", None)
                 else session.exec(select(Client).where(Client.name == record.client_name)).first()
             )
-
-            build_quotation_pdf(
-                pdf_path=pdf_path,
-                quotation_no=record.quotation_no,
-                client_name=record.client_name,
-                client_obj=client_obj,
-                items=items,
-                total_usd=record.total_usd,
-                total_bs=record.total_bs,
-                lang=normalize_lang(lang or record.lang),
-                gross_total_usd=record.gross_total_usd,
-                discount_amount_usd=record.discount_amount_usd,
-                client_discount_percent=record.client_discount_percent,
-                settings=read_system_settings(session) or SystemSettings(),
-                vendor_name=record.operator or actor.username,
+            can_view_pii = has_permission(actor, "clients:pii")
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+            fd, pdf_path = tempfile.mkstemp(
+                prefix="quotation_", suffix=".pdf", dir=UPLOAD_DIR
             )
+            os.close(fd)
+            try:
+                build_quotation_pdf(
+                    pdf_path=pdf_path,
+                    quotation_no=record.quotation_no,
+                    client_name=record.client_name,
+                    client_obj=client_obj,
+                    items=items,
+                    total_usd=record.total_usd,
+                    total_bs=record.total_bs,
+                    lang=normalize_lang(lang or record.lang),
+                    gross_total_usd=record.gross_total_usd,
+                    discount_amount_usd=record.discount_amount_usd,
+                    client_discount_percent=record.client_discount_percent,
+                    settings=read_system_settings(session) or SystemSettings(),
+                    vendor_name=record.operator or actor.username,
+                    include_client_pii=can_view_pii,
+                )
+            except Exception:
+                if os.path.exists(pdf_path):
+                    os.unlink(pdf_path)
+                raise
             if os.path.exists(pdf_path):
-                return FileResponse(pdf_path, media_type="application/pdf", filename=f"Quotation_{target_no}.pdf")
+                return FileResponse(
+                    pdf_path,
+                    media_type="application/pdf",
+                    filename=f"Quotation_{target_no}.pdf",
+                    background=BackgroundTask(
+                        lambda p=pdf_path: os.path.exists(p) and os.unlink(p)
+                    ),
+                )
 
         from app.models import Order
         order = session.exec(select(Order).where(Order.order_no == target_no)).first()
         if order:
             _assert_order_access(order, actor)
-            pdf_path = _safe_upload_path(f"quotation_{target_no}.pdf")
+            if (
+                str(getattr(order, "document_kind", "") or "").upper() in ("FISCAL_INVOICE", "FISCAL")
+                or str(getattr(order, "billing_status", "") or "").upper() in ("INVOICED", "INVOICED_LATER")
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Factura fiscal: reimprima desde Facturas emitidas",
+                )
+            is_mayor = (
+                str(getattr(order, "sale_mode", "") or "").strip().lower() == "mayor"
+                or str(getattr(order, "sales_channel", "") or "").strip().lower() == "mayor"
+            )
             items = _order_pdf_items(session, order)
             client_obj = (
                 session.get(Client, order.client_id)
                 if getattr(order, "client_id", None)
                 else session.exec(select(Client).where(Client.name == order.client_name)).first()
             )
-            
-            build_quotation_pdf(
-                pdf_path=pdf_path,
-                quotation_no=order.order_no,
-                client_name=order.client_name,
-                client_obj=client_obj,
-                items=items,
-                total_usd=order.total_usd,
-                total_bs=order.total_bs,
-                lang="es",
-                gross_total_usd=order.gross_amount_usd,
-                discount_amount_usd=order.discount_amount_usd,
-                client_discount_percent=order.client_discount_percent,
-                settings=read_system_settings(session) or SystemSettings(),
-                vendor_name=order.operator or actor.username,
+            can_view_pii = has_permission(actor, "clients:pii")
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+            fd, pdf_path = tempfile.mkstemp(
+                prefix=(
+                    "control_interno_"
+                    if is_mayor
+                    else "quotation_order_"
+                ),
+                suffix=".pdf",
+                dir=UPLOAD_DIR,
             )
+            os.close(fd)
+            try:
+                if is_mayor:
+                    build_control_interno_pdf(
+                        pdf_path=pdf_path,
+                        order=order,
+                        items=items,
+                        client_obj=client_obj,
+                        vendor_name=order.operator or actor.username,
+                        include_client_pii=can_view_pii,
+                    )
+                else:
+                    build_quotation_pdf(
+                        pdf_path=pdf_path,
+                        quotation_no=order.order_no,
+                        client_name=order.client_name,
+                        client_obj=client_obj,
+                        items=items,
+                        total_usd=order.total_usd,
+                        total_bs=order.total_bs,
+                        lang="es",
+                        gross_total_usd=order.gross_amount_usd,
+                        discount_amount_usd=order.discount_amount_usd,
+                        client_discount_percent=order.client_discount_percent,
+                        settings=read_system_settings(session) or SystemSettings(),
+                        vendor_name=order.operator or actor.username,
+                        include_client_pii=can_view_pii,
+                    )
+            except Exception:
+                if os.path.exists(pdf_path):
+                    os.unlink(pdf_path)
+                raise
             if os.path.exists(pdf_path):
-                return FileResponse(pdf_path, media_type="application/pdf", filename=f"Order_{target_no}.pdf")
+                return FileResponse(
+                    pdf_path,
+                    media_type="application/pdf",
+                    filename=f"Order_{target_no}.pdf",
+                    background=BackgroundTask(
+                        lambda p=pdf_path: os.path.exists(p) and os.unlink(p)
+                    ),
+                )
 
     raise HTTPException(status_code=404, detail=t("QUOTE_PDF_NOT_FOUND"))
 
@@ -509,6 +594,9 @@ def download_a4_pdf(
     ),
     lang: Optional[str] = Query(
         None, description="单据语言：es / zh / en；不传默认 es"
+    ),
+    copies: int = Query(
+        1, ge=1, le=5, description="合并份数（1~5），默认 1"
     ),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
@@ -523,6 +611,18 @@ def download_a4_pdf(
         order = session.get(Order, record_id)
         if order:
             _assert_order_access(order, actor)
+            if (
+                str(getattr(order, "document_kind", "") or "").upper() in ("FISCAL_INVOICE", "FISCAL")
+                or str(getattr(order, "billing_status", "") or "").upper() in ("INVOICED", "INVOICED_LATER")
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Factura fiscal: reimprima desde Facturas emitidas",
+                )
+            is_mayor = (
+                str(getattr(order, "sale_mode", "") or "").strip().lower() == "mayor"
+                or str(getattr(order, "sales_channel", "") or "").strip().lower() == "mayor"
+            )
             items = _order_pdf_items(session, order)
             client_obj = (
                 session.get(Client, order.client_id)
@@ -531,19 +631,84 @@ def download_a4_pdf(
                     select(Client).where(Client.name == order.client_name)
                 ).first()
             )
-            pdf_path = os.path.join(UPLOAD_DIR, f"order_{order.order_no}.pdf")
-            build_order_pdf(
-                pdf_path=pdf_path,
-                order=order,
-                items=items,
-                client_obj=client_obj,
-                settings=read_system_settings(session) or SystemSettings(),
-                vendor_name=order.operator or actor.username,
-                lang=doc_lang,
+            can_view_pii = has_permission(actor, "clients:pii")
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+            fd, pdf_path = tempfile.mkstemp(
+                prefix=(
+                    "control_interno_"
+                    if is_mayor
+                    else f"order_{doc_lang}_"
+                ),
+                suffix=".pdf",
+                dir=UPLOAD_DIR,
             )
+            os.close(fd)
+            try:
+                if is_mayor:
+                    # Mayor 订单套打 COMERCIAL 88BQTO 预印 Control Interno 单页纸：
+                    # 仅打印可变数据；单张纸无复写联，不复制多份。
+                    build_control_interno_pdf(
+                        pdf_path=pdf_path,
+                        order=order,
+                        items=items,
+                        client_obj=client_obj,
+                        vendor_name=order.operator or actor.username,
+                        include_client_pii=can_view_pii,
+                    )
+                else:
+                    build_order_pdf(
+                        pdf_path=pdf_path,
+                        order=order,
+                        items=items,
+                        client_obj=client_obj,
+                        settings=read_system_settings(session) or SystemSettings(),
+                        vendor_name=order.operator or actor.username,
+                        lang=doc_lang,
+                        include_client_pii=can_view_pii,
+                    )
+            except Exception:
+                if os.path.exists(pdf_path):
+                    os.unlink(pdf_path)
+                raise
             if os.path.exists(pdf_path):
-                # 不设置 filename，避免浏览器直接下载；新标签页内联预览后可直接打印
-                return FileResponse(pdf_path, media_type="application/pdf")
+                copy_count = (
+                    1
+                    if is_mayor
+                    else (copies if isinstance(copies, int) else 1)
+                )
+                if copy_count > 1:
+                    mfd, merged_path = tempfile.mkstemp(
+                        prefix=f"order_{doc_lang}_x{copy_count}_",
+                        suffix=".pdf",
+                        dir=UPLOAD_DIR,
+                    )
+                    os.close(mfd)
+                    try:
+                        src_doc = fitz.open(pdf_path)
+                        merged_doc = fitz.open()
+                        try:
+                            for _ in range(copy_count):
+                                merged_doc.insert_pdf(src_doc)
+                            merged_doc.save(merged_path)
+                        finally:
+                            merged_doc.close()
+                            src_doc.close()
+                    except Exception:
+                        if os.path.exists(merged_path):
+                            os.unlink(merged_path)
+                        raise
+                    finally:
+                        if os.path.exists(pdf_path):
+                            os.unlink(pdf_path)
+                    pdf_path = merged_path
+                # 不设置 filename，避免浏览器直接下载；请求结束后清理临时文件防并发覆盖
+                return FileResponse(
+                    pdf_path,
+                    media_type="application/pdf",
+                    background=BackgroundTask(
+                        lambda p=pdf_path: os.path.exists(p) and os.unlink(p)
+                    ),
+                )
 
     if source != "order":
         record = session.get(QuotationRecord, record_id)
@@ -558,29 +723,129 @@ def download_a4_pdf(
                     select(Client).where(Client.name == record.client_name)
                 ).first()
             )
-            pdf_path = os.path.join(
-                UPLOAD_DIR, f"quotation_{record.quotation_no}.pdf"
+            can_view_pii = has_permission(actor, "clients:pii")
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+            fd, pdf_path = tempfile.mkstemp(
+                prefix="quotation_", suffix=".pdf", dir=UPLOAD_DIR
             )
-            build_quotation_pdf(
-                pdf_path=pdf_path,
-                quotation_no=record.quotation_no,
-                client_name=record.client_name,
-                client_obj=client_obj,
-                items=items,
-                total_usd=record.total_usd,
-                total_bs=record.total_bs,
-                lang=normalize_lang(record.lang),
-                gross_total_usd=record.gross_total_usd,
-                discount_amount_usd=record.discount_amount_usd,
-                client_discount_percent=record.client_discount_percent,
-                settings=read_system_settings(session) or SystemSettings(),
-                vendor_name=record.operator or actor.username,
-            )
+            os.close(fd)
+            try:
+                build_quotation_pdf(
+                    pdf_path=pdf_path,
+                    quotation_no=record.quotation_no,
+                    client_name=record.client_name,
+                    client_obj=client_obj,
+                    items=items,
+                    total_usd=record.total_usd,
+                    total_bs=record.total_bs,
+                    lang=normalize_lang(record.lang),
+                    gross_total_usd=record.gross_total_usd,
+                    discount_amount_usd=record.discount_amount_usd,
+                    client_discount_percent=record.client_discount_percent,
+                    settings=read_system_settings(session) or SystemSettings(),
+                    vendor_name=record.operator or actor.username,
+                    include_client_pii=can_view_pii,
+                )
+            except Exception:
+                if os.path.exists(pdf_path):
+                    os.unlink(pdf_path)
+                raise
             if os.path.exists(pdf_path):
-                # 不设置 filename，避免浏览器直接下载；新标签页内联预览后可直接打印
-                return FileResponse(pdf_path, media_type="application/pdf")
+                # 不设置 filename，避免浏览器直接下载；请求结束后清理临时文件防并发覆盖
+                return FileResponse(
+                    pdf_path,
+                    media_type="application/pdf",
+                    background=BackgroundTask(
+                        lambda p=pdf_path: os.path.exists(p) and os.unlink(p)
+                    ),
+                )
 
     raise HTTPException(status_code=404, detail=t("QUOTE_PDF_NOT_FOUND"))
+
+
+@router.get("/api/quotations/control-interno/preview/{order_id}")
+def preview_control_interno(
+    order_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """Mayor 订单 Control Interno 屏幕预览（复刻预印底图 + 可变数据，图片返回）。
+
+    仅供屏幕查看，不能直接拿去打印；实际打印仍走 download_a4_pdf（只输出可变层）。
+    """
+    order = session.get(Order, order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail=t("QUOTE_PDF_NOT_FOUND"))
+    _assert_order_access(order, actor)
+    if (
+        str(getattr(order, "document_kind", "") or "").upper() in ("FISCAL_INVOICE", "FISCAL")
+        or str(getattr(order, "billing_status", "") or "").upper() in ("INVOICED", "INVOICED_LATER")
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Factura fiscal: reimprima desde Facturas emitidas",
+        )
+    is_mayor = (
+        str(getattr(order, "sale_mode", "") or "").strip().lower() == "mayor"
+        or str(getattr(order, "sales_channel", "") or "").strip().lower() == "mayor"
+    )
+    if not is_mayor:
+        raise HTTPException(
+            status_code=400,
+            detail="Vista previa Control Interno disponible solo para pedidos al mayor",
+        )
+
+    items = _order_pdf_items(session, order)
+    client_obj = (
+        session.get(Client, order.client_id)
+        if getattr(order, "client_id", None)
+        else session.exec(
+            select(Client).where(Client.name == order.client_name)
+        ).first()
+    )
+    can_view_pii = has_permission(actor, "clients:pii")
+    settings = read_system_settings(session) or SystemSettings()
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    fd, pdf_path = tempfile.mkstemp(
+        prefix="control_interno_preview_", suffix=".pdf", dir=UPLOAD_DIR
+    )
+    os.close(fd)
+    try:
+        build_control_interno_pdf(
+            pdf_path=pdf_path,
+            order=order,
+            items=items,
+            client_obj=client_obj,
+            vendor_name=order.operator or actor.username,
+            include_client_pii=can_view_pii,
+            include_preprint=True,
+            preprint_settings=settings,
+        )
+        doc = fitz.open(pdf_path)
+        try:
+            pages = []
+            for page in doc:
+                pix = page.get_pixmap(dpi=150)
+                encoded = base64.b64encode(pix.tobytes("png")).decode("ascii")
+                pages.append(
+                    {
+                        "data_url": f"data:image/png;base64,{encoded}",
+                        "width": pix.width,
+                        "height": pix.height,
+                    }
+                )
+        finally:
+            doc.close()
+    finally:
+        if os.path.exists(pdf_path):
+            os.unlink(pdf_path)
+
+    return {
+        "status": "success",
+        "order_id": order.id,
+        "order_no": order.order_no,
+        "pages": pages,
+    }
 
 
 @router.post("/api/quotations/{quotation_id}/mark-converted")
@@ -656,17 +921,42 @@ def download_quotation_image(
         raise HTTPException(status_code=404, detail=t("QUOTATION_NOT_FOUND"))
     _assert_quotation_access(record, actor)
         
-    # 2. 生成或获取 PDF 字节流 (复用你原本的 PDF 生成逻辑)
-    pdf_path = _safe_upload_path(f"quotation_{quotation_no}.pdf")
-    
-    # 如果文件不存在，这里需要调用你生成 PDF 的内部函数。
-    # 假设你有类似 generate_quotation_pdf(record, lang) 的函数，如果没有，这里可能需要调整。
-    if not os.path.exists(pdf_path):
-        # 兜底：如果找不到现成 PDF，先返回 404，以防报错
-        raise HTTPException(status_code=404, detail=t("PDF_NOT_READY"))
-        
-    with open(pdf_path, "rb") as f:
-        pdf_bytes = f.read()
+    # 2. 按当前操作员的 clients:pii 权限实时生成临时 PDF，避免读取磁盘上的全量 PII 缓存或并发覆盖。
+    items_data = json.loads(record.items_json or "[]")
+    items = _quotation_pdf_items(session, items_data)
+    client_obj = (
+        session.get(Client, record.client_id)
+        if getattr(record, "client_id", None)
+        else session.exec(select(Client).where(Client.name == record.client_name)).first()
+    )
+    can_view_pii = has_permission(actor, "clients:pii")
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    fd, pdf_path = tempfile.mkstemp(
+        prefix="quotation_img_", suffix=".pdf", dir=UPLOAD_DIR
+    )
+    os.close(fd)
+    try:
+        build_quotation_pdf(
+            pdf_path=pdf_path,
+            quotation_no=record.quotation_no,
+            client_name=record.client_name,
+            client_obj=client_obj,
+            items=items,
+            total_usd=record.total_usd,
+            total_bs=record.total_bs,
+            lang=normalize_lang(record.lang),
+            gross_total_usd=record.gross_total_usd,
+            discount_amount_usd=record.discount_amount_usd,
+            client_discount_percent=record.client_discount_percent,
+            settings=read_system_settings(session) or SystemSettings(),
+            vendor_name=record.operator or actor.username,
+            include_client_pii=can_view_pii,
+        )
+        with open(pdf_path, "rb") as f:
+            pdf_bytes = f.read()
+    finally:
+        if os.path.exists(pdf_path):
+            os.unlink(pdf_path)
 
     # 3. 用 PyMuPDF 将 PDF 首页转为 PNG
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")

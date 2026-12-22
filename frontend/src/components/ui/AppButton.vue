@@ -86,7 +86,7 @@ const classes = computed(() => {
       : PADDING_CLASS[size];
 
   return [
-    "inline-flex items-center justify-center rounded-md select-none whitespace-nowrap",
+    "relative inline-flex items-center justify-center rounded-md select-none whitespace-nowrap",
     "cursor-pointer",
     SIZE_CLASS[size],
     padding,
@@ -116,14 +116,24 @@ function onClick(e) {
     :title="tooltip || undefined"
     @click="onClick"
   >
-    <Loader2 v-if="loading" :size="iconSize" class="animate-spin shrink-0" />
+    <Loader2
+      v-if="loading && (icon || iconOnly)"
+      :size="iconSize"
+      class="animate-spin shrink-0"
+    />
+    <Loader2
+      v-else-if="loading"
+      :size="iconSize"
+      class="animate-spin shrink-0 absolute"
+    />
     <component :is="icon" v-else-if="icon" :size="iconSize" class="shrink-0" />
-    <span v-if="!iconOnly" class="truncate"><slot /></span>
+    <span v-if="!iconOnly" class="truncate" :class="loading && !icon ? 'invisible' : ''"><slot /></span>
     <component
       :is="iconRight"
       v-if="iconRight && !iconOnly"
       :size="iconSize"
       class="shrink-0"
+      :class="loading && !icon ? 'invisible' : ''"
     />
   </button>
 </template>

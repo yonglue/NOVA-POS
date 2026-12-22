@@ -125,7 +125,7 @@ describe("PosDailyFlowModal", () => {
 
     const wrapper = mountModal();
     await flushPromises();
-    await wrapper.get('input[type="date"]').setValue("2026-12-20");
+    await wrapper.get('button[title="Día anterior"]').trigger("click");
 
     const timelineRow = (no) => ({
       id: `sale-${no}`,

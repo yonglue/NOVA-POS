@@ -89,6 +89,7 @@ def build_quotation_pdf(
     gross_total_usd: Optional[float] = None,
     discount_amount_usd: Optional[float] = None,
     client_discount_percent: Optional[float] = None,
+    include_client_pii: bool = True,
 ) -> None:
     """报价单 A4：版式统一走 app/services/doc_pdf.py，不再自带一套排版。"""
     # 局部导入，避免 doc_pdf 反向依赖本模块的字体注册时形成循环
@@ -112,12 +113,19 @@ def build_quotation_pdf(
     rate = (float(total_bs) / float(total_usd)) if float(total_usd or 0) > 0 else 0.0
 
     # 抬头、客户信息与订单 FORMA LIBRE 保持同一结构；标题区维持报价单现状。
+    client_rif = (
+        getattr(client_obj, 'rif_or_cedula', '') or getattr(client_obj, 'rif', '') or '-'
+        if include_client_pii
+        else '***'
+    )
+    client_addr = (getattr(client_obj, 'address', '') or '-') if include_client_pii else '***'
+    client_phone = (getattr(client_obj, 'phone', '') or '-') if include_client_pii else '***'
     client_lines = [
         f"Código: {getattr(client_obj, 'client_code', '') or '-'}",
         f"Nombre: {client_name or getattr(client_obj, 'name', '') or 'Cliente General'}",
-        f"RIF: {getattr(client_obj, 'rif_or_cedula', '') or getattr(client_obj, 'rif', '') or '-'}",
-        f"Dirección: {getattr(client_obj, 'address', '') or '-'}",
-        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}",
+        f"RIF: {client_rif}",
+        f"Dirección: {client_addr}",
+        f"Teléfono: {client_phone}",
     ]
     company_lines = [
         f"RIF: {company['rif'] or '-'}",
