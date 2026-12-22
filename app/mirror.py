@@ -30,10 +30,11 @@ MIRROR_ALLOWED_WRITE_PATTERNS = {
 MIRROR_ALLOWED_POST = {path for method, path in MIRROR_ALLOWED_WRITES if method == "POST"}
 
 # 这些 GET 会写业务库、导出文件或暴露本机硬件/账号信息，镜像端一律不注册。
+# 注意：/api/export/* 的 GET 导出只读业务库（审计在镜像端写独立 auth 库），
+# 云端手机 PWA 需要下载流水/报表，因此不再整体屏蔽；写类导入路由仍按方法拦截。
 MIRROR_DENY_PATTERNS = (
     "/api/audit-logs",
     "/api/backup/*",
-    "/api/export/*",
     "/api/license/*",
     "/api/staff*",
     "/api/pos/devices*",

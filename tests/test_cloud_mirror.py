@@ -22,7 +22,10 @@ def test_mirror_blocks_writes_and_side_effect_gets():
     assert mirror.is_mirror_path_allowed("/api/mobile/payments/{request_id}/ack", "POST")
     assert mirror.is_mirror_path_allowed("/api/mobile/payments/{request_id}/reject", "POST")
     assert not mirror.is_mirror_path_allowed("/api/mobile/payments/apply", "POST")
-    assert not mirror.is_mirror_path_allowed("/api/export/financial", "GET")
+    # 导出是只读查询，云端手机 PWA 需要下载流水/报表，镜像端放行 GET。
+    assert mirror.is_mirror_path_allowed("/api/export/financial", "GET")
+    assert mirror.is_mirror_path_allowed("/api/export/transactions", "GET")
+    assert not mirror.is_mirror_path_allowed("/api/import/parts", "POST")
     assert not mirror.is_mirror_path_allowed("/api/payroll/profiles", "GET")
     assert not mirror.is_mirror_path_allowed("/api/audit-logs", "GET")
     assert not mirror.is_mirror_path_allowed("/api/license/status", "GET")
@@ -44,13 +47,18 @@ def test_mirror_include_router_only_adds_readonly_routes(monkeypatch):
     def export_demo():
         return {"ok": True}
 
+    @router.get("/api/backup/download")
+    def backup_download():
+        return {"ok": True}
+
     app = FastAPI()
     mirror.include_router(app, router)
 
     paths = {route.path for route in app.routes}
     assert "/api/demo/read" in paths
     assert "/api/demo/write" not in paths
-    assert "/api/export/demo" not in paths
+    assert "/api/export/demo" in paths
+    assert "/api/backup/download" not in paths
 
 
 def test_mirror_include_router_reaches_nested_subrouters(monkeypatch):
