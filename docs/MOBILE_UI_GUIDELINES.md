@@ -24,7 +24,7 @@
 | 图标按钮 | 40×40（`h-10 w-10`），圆形 |
 | 分段 / 筛选胶囊 | 高度 32–36px；周期预设 36px（`h-9`），字号 11px |
 | 日期选择 | 预设 5 列弹性网格；日历格 40×40（`h-10`） |
-| 顶部页头固定高度 | 69px（`--mobile-header-height`）；汇总横幅最小高度 76px，紧凑单行变体（`compact`）最小高度 48px（`MobileSummaryBanner`） |
+| 顶部页头固定高度 | 由内容决定（约 69px，`pt-4 + min-h-10 + pb-3 + border`）；汇总横幅最小高度 76px，紧凑单行变体（`compact`）最小高度 48px（`MobileSummaryBanner`） |
 | 底部固定栏 | `pb-[calc(12px+env(safe-area-inset-bottom))]` |
 
 ## 3. 字号与字重
@@ -79,8 +79,11 @@
 
 ## 7. 页面结构约定
 
-- 顶部固定区：`sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pt-4 pb-3`（总高 69px），第一个子元素固定是 `MobilePageHeader`；`MobilePageHeader` 统一 `min-h-10`（40px）并垂直居中，与 40px 图标按钮同高，各页标题栏高度保持一致。吸顶栏不要用 `backdrop-blur`，真机滚动时每帧重算模糊会明显掉帧，用不透明背景即可。
-- 顶部固定区不能放在 `overflow-hidden` 祖先内，否则会破坏 `sticky` 吸顶；首页流水区吸顶偏移用 `top-[var(--mobile-header-height,69px)]`，不要写死像素。
+- 顶栏走「布局级固定槽位」，页面不再自己写 `sticky`：`MobileLayout` 在离线条和滚动区之间放了 `#mobile-header-slot`（`shrink-0`，不在滚动容器内），页面用
+  `<Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">` 把 `<header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">` 送进槽位。目标解析用 `defer`，否则首帧挂载时槽位还没进 document。
+- 组合式函数 `ui/useMobileHeaderSlot.js` 已封装 `target` / `disabled` / `visible`：内部用 `onActivated` / `onDeactivated` 控制可见性，解决 KeepAlive 切页时槽位里残留上一页顶栏。新页面直接 `const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();` 即可。
+- 槽位是布局层的固定层，页面内容永远从它下面开始滚动，所以**不要再给页面头部或容器加 `sticky` / `top-[69px]` 之类的偏移**；页面内需要跟着滚的二级吸顶（如首页「流水」标题）用 `sticky top-0`，它会自然吸在槽位下沿。
+- `MobilePageHeader` 统一 `min-h-10`（40px）并垂直居中，与 40px 图标按钮同高，各页标题栏高度保持一致。顶栏不要用 `backdrop-blur`，真机滚动时每帧重算模糊会明显掉帧，用不透明背景即可。
 - Tab 页由 `KeepAlive` 保留，切回页面时不要无条件重置列表：30 秒内直接复用现有列表和滚动位置；超时静默刷新只拉第一页并与已加载的后续页按 id 合并（保持条数和滚动位置），不要用第一页 20 条覆盖已加载的 60/80 条。
 - 长列表不要用 `content-visibility: auto` / `contain` 做“优化”：iOS Safari 的离屏渲染实现不完整，滚动/切回页面时反而容易掉帧，已回退。
 - 页面顶部汇总统一用 `MobileSummaryBanner`：首页、订单、报表用 `hero`，客户用 `danger`，库存用 `success`；主指标放默认插槽，右侧辅助指标放 `#meta`。只有一个主指标（如库存价值，商品计数已在下方筛选）时用 `compact` 单行并关闭 `showMeta`，不要把同一计数重复放进 `#meta`。
@@ -98,6 +101,7 @@
 - 期初库存更正：商品详情库存卡在具备 `parts:stock_adjust` 时显示文字入口「Corregir carga inicial」，打开 `MobileInitialStockCorrectionSheet`；先读 `/api/products/{id}/initial-stock`（无期初记录或已归档直接提示），再填新期初数量（整数/小数受商品基础单位控制）与必填原因；实时展示差额，提交 `/api/products/{id}/initial-stock/correction` 带 `request_id`，成功后更新详情库存、列表与统计并提示旧→新数量；离线禁止打开和提交。
 - 商品详情成本与毛利：`data:cost_view` 显示成本卡（warning 色）和「Margen」毛利率标签（需同时有 `data:profit_view` 且成本 > 0，按 `grossMarginPct` 计算）；`data:profit_view` 显示「Ganancia」单件毛利（`profit_usd`，负值 danger）和「Margen s/ costo」成本加成率（`profit_margin_pct`）；常规价与三档特价均显示各自毛利率，成本或权限缺失时隐藏百分比，不得用 0 成本推算。
 - 空状态用 `MobileEmpty`；列表到底用 `ListEndHint`。
+- 催收工作台（`MobileCollectionsSheet`）：首页「Por cobrar」卡进入，用 `MobileDetailSheet` 全屏壳，数据取 `GET /api/clients/collections`（金额以 `Client.debt` 为准，逾期天数/到期日来自应收账龄）。顶部 `MobileSummaryBanner` 有逾期时用 `danger` 显示逾期额，没有逾期时用 `hero` 显示总欠款（不要用红底配 $0,00）；筛选固定为「Todas / Vencidas / Por vencer」三项 `MobileSegment`；卡片右侧是欠款额，底部三个动作靠右：WhatsApp 催收链接（无电话或离线时禁用并在卡片下方说明）、WeChat（微信没有带号码+预填文案的官方链接，只做「复制文案 + 隐藏 iframe 唤起 weixin://」，复制成功后 toast 提示，无电话客户也可用）、「Cobrar」（复用 `MobilePaymentSheet`，保存后刷新列表与首页汇总）。点卡片主体打开 `MobileClientStatementSheet` 看对账单。
 - 库存列表批量删除：`parts:manage` 在「更多 → 批量与打印」显示「Seleccionar productos」进入多选模式；进入后隐藏库存价值、筛选、搜索和快捷入口，顶栏改为「Seleccionar」+ 全选/取消，下方选择栏显示已选数量与红色 `Eliminar (n)` 按钮；卡片左侧显示复选框并高亮选中项，点按卡片切换选中而不打开详情。确认框说明将跳过有库存商品；提交按顺序逐个调用 `DELETE /api/products/{id}`（与 PC 一致），统计物理删除/自动归档/失败数量并提示，完成后退出多选并刷新列表；离线禁止批量删除。
 
 ## 8. 迁移状态

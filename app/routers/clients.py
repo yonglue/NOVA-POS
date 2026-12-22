@@ -50,7 +50,11 @@ from app.services.client_tax import (
 )
 import app.services.client_repayment as client_repay_service
 import app.services.shifts as shifts
-from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
+from app.services.aging import (
+    get_ar_aging,
+    get_client_aging as get_client_aging_as_of,
+    parse_as_of,
+)
 import app.services.fx as fx
 from app.services.config_service import is_simple_cash_mode
 from app.services.receivables import business_today
@@ -347,6 +351,119 @@ def list_client_debt_drift(
         "items": items,
         "total": len(items),
         "checked_clients": checked_clients,
+    }
+
+
+@router.get("/api/clients/collections")
+def get_client_collections(
+    as_of: Optional[str] = None,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view")),
+):
+    """催收工作台：欠款客户按逾期严重程度排序的清单。
+
+    金额取 `Client.debt`（客户档案余额，带催收以它为准）；
+    逾期天数与到期日取应收账龄（按订单到期日 as-of 计算）。
+    只有话机资料权限（clients:pii）才下发电话，否则 WhatsApp 入口自行禁用。
+    """
+    try:
+        as_of_date = parse_as_of(as_of)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+
+    aging = get_ar_aging(session, as_of_date)
+    aging_by_client = {
+        entry["client_id"]: entry
+        for entry in aging.get("entities", [])
+        if entry.get("client_id") is not None
+    }
+
+    clients = session.exec(
+        select(Client).where(Client.debt >= 0.01).order_by(Client.debt.desc(), Client.id.desc())
+    ).all()
+
+    last_payment_map: dict[int, datetime] = {}
+    name_payment_map: dict[str, datetime] = {}
+    client_ids = [c.id for c in clients if c.id is not None]
+    if client_ids:
+        rows = session.exec(
+            select(ClientPaymentRecord.client_id, func.max(ClientPaymentRecord.timestamp))
+            .where(ClientPaymentRecord.client_id.in_(client_ids))
+            .where(ClientPaymentRecord.voided_at.is_(None))
+            .group_by(ClientPaymentRecord.client_id)
+        ).all()
+        last_payment_map = {int(cid): ts for cid, ts in rows if cid is not None}
+    names = [c.name for c in clients if c.name]
+    if names:
+        rows = session.exec(
+            select(ClientPaymentRecord.client_name, func.max(ClientPaymentRecord.timestamp))
+            .where(ClientPaymentRecord.client_name.in_(names))
+            .where(ClientPaymentRecord.voided_at.is_(None))
+            .group_by(ClientPaymentRecord.client_name)
+        ).all()
+        name_payment_map = {name: ts for name, ts in rows if name}
+
+    can_view_phone = has_permission(actor, "clients:pii")
+    today = as_of_date.isoformat()
+    items = []
+    for client in clients:
+        entry = aging_by_client.get(client.id) or {}
+        orders = entry.get("orders") or []
+
+        upcoming = [o for o in orders if o.get("due_date") not in (None, "N/A") and o["due_date"] >= today]
+        overdue_orders = [o for o in orders if o.get("due_date") not in (None, "N/A") and o["due_date"] < today]
+        next_due_date = min((o["due_date"] for o in upcoming), default=None)
+        next_due_amount = round(
+            sum(float(o.get("unpaid") or 0.0) for o in upcoming if o["due_date"] == next_due_date), 2
+        ) if next_due_date else 0.0
+        overdue_amount = float(entry.get("total_overdue") or 0.0)
+        max_overdue_days = int(entry.get("max_overdue_days") or 0)
+
+        if overdue_amount >= 0.01 or overdue_orders:
+            status = "overdue"
+        elif next_due_date:
+            status = "upcoming"
+        else:
+            status = "current"
+
+        last_payment = last_payment_map.get(client.id) or name_payment_map.get(client.name)
+        items.append(
+            {
+                "client_id": client.id,
+                "client_name": client.name,
+                "store_name": client.store_name or "",
+                "phone": (client.phone or "") if can_view_phone else "",
+                "debt": round(float(client.debt or 0.0), 2),
+                "overdue_amount": round(overdue_amount, 2),
+                "max_overdue_days": max_overdue_days,
+                "next_due_date": next_due_date,
+                "next_due_amount": next_due_amount,
+                "unpaid_order_count": len(orders),
+                "last_payment_date": last_payment.strftime("%Y-%m-%d") if last_payment else None,
+                "status": status,
+            }
+        )
+
+    items.sort(
+        key=lambda row: (
+            0 if row["status"] == "overdue" else 1 if row["status"] == "upcoming" else 2,
+            -row["max_overdue_days"],
+            -row["debt"],
+        )
+    )
+
+    total_debt = round(sum(row["debt"] for row in items), 2)
+    total_overdue = round(sum(row["overdue_amount"] for row in items), 2)
+    return {
+        "as_of": today,
+        "currency": "USD",
+        "total_debt": total_debt,
+        "total_overdue": total_overdue,
+        "client_count": len(items),
+        "overdue_client_count": sum(1 for row in items if row["status"] == "overdue"),
+        "upcoming_client_count": sum(1 for row in items if row["status"] == "upcoming"),
+        "phone_visible": can_view_phone,
+        "items": items,
     }
 
 

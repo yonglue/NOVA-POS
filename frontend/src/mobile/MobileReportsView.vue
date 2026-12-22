@@ -115,7 +115,7 @@
           :title="formatMoney(summary.ar)"
           tone="danger"
           :clickable="hasPermission('clients:view')"
-          @click="openClients"
+          @click="openCollections"
         />
 
         <MobileStatCard
@@ -152,6 +152,12 @@
       </section>
       </div>
     </template>
+
+    <MobileCollectionsSheet
+      :open="collectionsOpen"
+      @close="collectionsOpen = false"
+      @paid="refreshReport(true)"
+    />
   </div>
 </template>
 
@@ -168,6 +174,7 @@ import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileStatCard from "./ui/MobileStatCard.vue";
+import MobileCollectionsSheet from "./MobileCollectionsSheet.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import {
   veAddDays,
@@ -415,9 +422,13 @@ const loadReport = async (silent = false) => {
   }
 };
 
-const openClients = () => {
+const collectionsOpen = ref(false);
+
+// 应收卡直接进催收工作台：按逾期天数排好、能一键 WhatsApp 和登记回款；
+// 客户档案仍从底部 Clientes tab 进。
+const openCollections = () => {
   if (!hasPermission("clients:view")) return;
-  window.dispatchEvent(new CustomEvent("switch-mobile-tab", { detail: "clients" }));
+  collectionsOpen.value = true;
 };
 
 const openInventory = () => {
