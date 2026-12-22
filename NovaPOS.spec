@@ -8,6 +8,9 @@ datas_list = [
     ('alembic.ini', '.'),
     ('keys/license_public.pem', 'keys'),
     ('keys/license_public_legacy.pem', 'keys'),
+    # 代码内资源（如 Control Interno 复刻预印底图）：必须随包进 _internal，
+    # 由 app/services 里的 Path(__file__).parent / "assets" 读取。
+    ('app/services/assets', 'app/services/assets'),
 ]
 # 不打包 .env：安装器会为每台客户机生成独立数据库密码/JWT/管理员密码。
 
