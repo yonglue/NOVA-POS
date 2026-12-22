@@ -1,6 +1,7 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-8">
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+    <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
+      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="labels.title" :icon="Settings">
         <template #leading>
           <MobileIconButton :aria-label="$tv('Volver')" @click="backHome">
@@ -9,6 +10,7 @@
         </template>
       </MobilePageHeader>
     </header>
+    </Teleport>
 
     <div class="space-y-3 px-4 pt-4">
       <!-- 用户信息卡片 -->
@@ -204,6 +206,9 @@ import MobileEmpty from "./ui/MobileEmpty.vue";
 import { useMobileBack } from "./ui/overlay";
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
+// 顶栏交给布局的固定槽位，页面内不再各写 sticky
+const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
 import MobileBadge from "./ui/MobileBadge.vue";

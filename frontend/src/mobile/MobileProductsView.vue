@@ -7,7 +7,8 @@
       class="relative z-10 bg-surface-raised flex flex-col min-h-full"
     >
       <!-- 顶部固定区：仅 69px 标题栏吸顶；库存看板、筛选和搜索随内容滚动 -->
-      <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+      <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
+      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
         <MobilePageHeader :title="selectionMode ? $tv('Seleccionar') : labels.inventory" :icon="selectionMode ? ListChecks : Package">
           <template #right>
             <template v-if="selectionMode">
@@ -64,6 +65,7 @@
         </div>
         <MobileLoadingIndicator :active="partIsRefreshing" :label="$tv('Cargando')" />
       </header>
+      </Teleport>
 
       <div v-if="!selectionMode" class="flex flex-col gap-3 px-4 pt-4">
         <!-- 库存价值：紧凑单行，商品计数交给下方状态筛选，避免重复 -->
@@ -569,6 +571,9 @@ import { usePermissions } from "../composables/usePermissions";
 import { useExports } from "../composables/useExports";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
+// 顶栏交给布局的固定槽位，页面内不再各写 sticky
+const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";

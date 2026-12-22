@@ -26,6 +26,12 @@
       <ChevronRight :size="14" class="shrink-0" />
     </button>
 
+    <!-- 固定顶栏槽位：各页面用 Teleport 把 header 放进来，顶栏不参与滚动 -->
+    <div
+      id="mobile-header-slot"
+      class="relative z-30 shrink-0 bg-surface-raised empty:hidden"
+    ></div>
+
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
       <!-- 数据由页面进入/回到前台时自动加载，不提供手动刷新按钮 -->

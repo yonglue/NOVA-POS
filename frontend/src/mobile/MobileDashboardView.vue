@@ -1,6 +1,7 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24">
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+    <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
+      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="$tv('Inicio')" :icon="Home" center-max-width="100%">
         <template #center>
           <p
@@ -28,7 +29,8 @@
           </button>
         </template>
       </MobilePageHeader>
-    </header>
+      </header>
+    </Teleport>
 
     <!-- 报表就是首页本身：周期选择、销售、利润、库存与应收都在这里 -->
     <MobileReportsView ref="reportRef" @top-products="onTopProducts" />
@@ -39,7 +41,7 @@
       <div class="rounded-xl border border-line bg-surface shadow-xs">
         <!-- 流水标题 + 切换标签：滑到流水区后吸顶在顶栏下方 -->
         <div
-          class="sticky top-[var(--mobile-header-height,69px)] z-10 rounded-t-xl bg-surface"
+          class="sticky top-0 z-10 rounded-t-xl bg-surface"
           :class="feedTabs.length > 1 ? '' : 'border-b border-line/60'"
           data-testid="home-feed-sticky"
         >
@@ -163,6 +165,10 @@ import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
+import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
+
+// 顶栏交给布局的固定槽位，页面内不再各写 sticky
+const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
 
 const storeName = ref("");
 const { currentUserObj } = useAuth();

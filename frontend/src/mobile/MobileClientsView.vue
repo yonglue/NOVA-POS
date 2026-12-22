@@ -1,10 +1,12 @@
 <template>
   <div class="min-h-full bg-surface-raised">
     <!-- 顶部固定区：仅 69px 标题栏吸顶；应收汇总、筛选和搜索随内容滚动 -->
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+    <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
+      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="labels.title" :icon="Users" />
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </header>
+    </Teleport>
 
     <div class="flex flex-col gap-3 px-4 pt-4">
       <MobileSummaryBanner tone="danger">
@@ -429,6 +431,9 @@ import ListEndHint from "../components/ui/ListEndHint.vue";
 import MobilePaymentSheet from "./MobilePaymentSheet.vue";
 import MobileClientStatementSheet from "./MobileClientStatementSheet.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
+// 顶栏交给布局的固定槽位，页面内不再各写 sticky
+const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
 import MobileButton from "./ui/MobileButton.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";

@@ -1,10 +1,12 @@
 <template>
   <div class="min-h-full bg-surface-raised">
     <!-- 顶部固定区：仅 69px 标题栏吸顶；日期、销售卡、搜索和筛选随内容滚动 -->
-    <header class="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+    <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
+      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
       <MobilePageHeader :title="labels.title" :icon="FileText" />
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </header>
+    </Teleport>
 
     <div class="relative z-10">
       <!-- 与首页完全一致：标题栏下方 16px 放日期周期，再隔 16px 放本期销售卡 -->
@@ -264,6 +266,9 @@ import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import { veAddDays, veDateKey, veMonthStart } from "../utils/veDate";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
+import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
+// 顶栏交给布局的固定槽位，页面内不再各写 sticky
+const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
 import MobileButton from "./ui/MobileButton.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
