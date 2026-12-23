@@ -52,7 +52,7 @@ const renderChart = () => {
       borderColor: lineColor,
       borderWidth: 1,
       textStyle: {
-        color: isDark ? "#f1f5f9" : "#0f172a",
+        color: getCssVar("--color-primary") || (isDark ? "#f1f5f9" : "#0f172a"),
         fontSize: 12,
         fontWeight: "bold",
       },
@@ -94,7 +94,7 @@ const renderChart = () => {
         itemStyle: {
           color: accentColor,
           borderWidth: 2,
-          borderColor: isDark ? "#1e293b" : "#ffffff",
+          borderColor: getCssVar("--color-surface") || (isDark ? "#1e293b" : "#ffffff"),
         },
         lineStyle: {
           width: 3 /* 从 2 改成 3，在深色背景下更凸显 */,

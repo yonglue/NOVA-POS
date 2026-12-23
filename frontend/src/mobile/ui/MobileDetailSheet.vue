@@ -20,7 +20,7 @@
       @touchcancel.passive="onTouchCancel"
       @keydown.esc.stop.prevent="emitClose"
     >
-      <header v-if="!immersive" class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
+      <header v-if="!immersive" class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 pb-2 pt-[calc(8px+env(safe-area-inset-top))]" @click="onHeaderClick">
         <MobileIconButton :aria-label="$tv('Volver')" @click="emitClose">
           <ArrowLeft :size="20" />
         </MobileIconButton>
@@ -31,6 +31,7 @@
       </header>
 
       <div
+        ref="bodyEl"
         class="flex flex-1 flex-col overflow-y-auto overscroll-contain"
         :class="[bodyClass, immersive ? 'bg-black' : 'bg-surface-raised']"
         :style="!immersive && !$slots.footer ? { paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' } : null"
@@ -40,7 +41,7 @@
 
       <div
         v-if="$slots.footer"
-        class="shrink-0 border-t border-line bg-surface px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]"
+        class="shrink-0 border-t border-line bg-surface px-3 pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom))]"
       >
         <slot name="footer" />
       </div>
@@ -72,6 +73,7 @@ const props = defineProps({
 const emit = defineEmits(["close"]);
 
 const sheetEl = ref(null);
+const bodyEl = ref(null);
 const swipeX = ref(0);
 const isSwiping = ref(false);
 let tracking = false;
@@ -89,6 +91,17 @@ function emitClose() {
   if (!props.open) return;
   resetSwipe();
   emit("close");
+}
+
+function onHeaderClick(event) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest("button, a, input, textarea, select, label, [role='button'], [data-mobile-no-top]")) {
+    return;
+  }
+  const el = bodyEl.value;
+  if (!el || el.scrollTop <= 0) return;
+  el.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 const isFormTarget = (target) =>

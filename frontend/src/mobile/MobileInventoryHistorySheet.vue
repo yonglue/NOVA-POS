@@ -21,6 +21,7 @@
           :preset="periodPreset"
           :start-date="startDate"
           :end-date="endDate"
+          :show-range-label="false"
           @change="onPeriodChange"
         />
         <div class="mt-3">
@@ -49,7 +50,17 @@
 
       <div class="flex items-center justify-between gap-2 px-0.5">
         <MobileSectionTitle :title="labels.listTitle" />
-        <span class="font-mono text-[11px] font-bold text-muted">{{ labels.total }}: {{ total }}</span>
+        <div class="flex min-w-0 items-center gap-2">
+          <span
+            v-if="periodLabel"
+            data-testid="inventory-history-period-badge"
+            class="inline-flex items-center gap-1 whitespace-nowrap font-mono text-[10px] font-semibold leading-none tabular-nums text-muted"
+          >
+            <CalendarDays :size="11" class="shrink-0 opacity-80" aria-hidden="true" />
+            <span>{{ periodLabel }}</span>
+          </span>
+          <span class="shrink-0 font-mono text-[11px] font-bold tabular-nums text-muted">{{ labels.total }}: {{ total }}</span>
+        </div>
       </div>
 
       <div v-if="loading && items.length === 0" class="flex flex-col items-center gap-2 py-10 text-muted">
@@ -164,7 +175,7 @@
 
 <script setup>
 import { computed, nextTick, onDeactivated, onUnmounted, ref, watch } from "vue";
-import { Download, Loader2, RotateCcw, Trash2, WifiOff } from "lucide-vue-next";
+import { CalendarDays, Download, Loader2, RotateCcw, Trash2, WifiOff } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
@@ -177,6 +188,7 @@ import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 import MobileExportSheet from "./ui/MobileExportSheet.vue";
 import { localize, localizeReactive, localizeTemplate, useI18n } from "../composables/useI18n";
+import { formatCompactPeriodRange } from "./dateFormat";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import { useExports } from "../composables/useExports";
@@ -229,6 +241,10 @@ const kind = ref("all");
 const periodPreset = ref("all");
 const startDate = ref("");
 const endDate = ref("");
+const periodLabel = computed(() => {
+  if (periodPreset.value === "all") return "";
+  return formatCompactPeriodRange(startDate.value, endDate.value, currentLang.value);
+});
 const query = ref("");
 const items = ref([]);
 const total = ref(0);

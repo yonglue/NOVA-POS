@@ -2,13 +2,13 @@
   <div class="min-h-full bg-surface-raised">
     <!-- 顶部固定区：仅 69px 标题栏吸顶；应收汇总、筛选和搜索随内容滚动 -->
     <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
-      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+      <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
       <MobilePageHeader :title="labels.title" :icon="Users" />
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </header>
     </Teleport>
 
-    <div class="flex flex-col gap-3 px-4 pt-4">
+    <div class="flex flex-col gap-2 px-3 pt-2.5">
       <MobileSummaryBanner tone="danger">
         <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.totalReceivable }}</p>
         <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(totalDebt)">{{ formatMoney(totalDebt) }}</p>
@@ -35,8 +35,8 @@
       />
     </div>
 
-    <div v-if="isLoading && clients.length === 0" class="mt-4 space-y-3 px-4">
-      <div v-for="i in 4" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-3 shadow-sm">
+    <div v-if="isLoading && clients.length === 0" class="mt-2.5 space-y-2 px-3">
+      <div v-for="i in 4" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-2.5 shadow-sm">
         <div class="mb-3 flex items-center justify-between">
           <div class="h-5 w-1/2 rounded bg-surface-muted"></div>
           <div class="h-6 w-6 rounded-full bg-surface-muted"></div>
@@ -57,7 +57,7 @@
 
     <div
       v-else
-      class="mt-4 space-y-3 px-4 transition-opacity duration-150"
+      class="mt-2.5 space-y-2 px-3 transition-opacity duration-150"
       :class="isRefreshing ? 'opacity-60' : 'opacity-100'"
       :aria-busy="isRefreshing"
     >
@@ -73,7 +73,7 @@
           @keydown.enter.prevent="openDetail(client)"
           @keydown.space.prevent="openDetail(client)"
           data-testid="client-card"
-          class="cursor-pointer rounded-xl border border-line bg-surface p-3 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          class="cursor-pointer rounded-xl border border-line bg-surface p-2.5 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 flex-1">

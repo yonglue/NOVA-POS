@@ -1,11 +1,11 @@
 <template>
-  <div class="flex rounded-xl bg-surface-muted p-1">
+  <div class="flex rounded-xl bg-surface-muted p-0.5">
     <button
       v-for="option in options"
       :key="option.key"
       type="button"
       :aria-pressed="option.key === modelValue"
-      class="flex h-9 min-w-0 flex-1 items-center justify-center rounded-lg px-0.5 text-[11px] font-bold transition-all active:scale-95"
+      class="flex h-8 min-w-0 flex-1 items-center justify-center rounded-lg px-0.5 text-[11px] font-bold transition-all active:scale-95"
       :class="[
         option.key === modelValue ? ['bg-surface shadow-sm', toneText(option.tone)] : 'text-muted',
         stacked ? 'flex-col gap-0' : 'gap-0.5',

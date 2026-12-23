@@ -1,7 +1,7 @@
 <template>
   <div
     class="relative flex items-center overflow-hidden rounded-xl border shadow-sm"
-    :class="[toneClasses, compact ? 'min-h-[48px] px-3 py-2' : 'min-h-[76px] p-3']"
+    :class="[toneClasses, compact ? 'min-h-[44px] px-3 py-1.5' : 'min-h-[78px] px-3 py-2.5']"
     :data-tone="tone"
     :data-compact="compact ? 'true' : undefined"
   >
@@ -10,16 +10,21 @@
       class="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-accent/25 blur-3xl"
       aria-hidden="true"
     />
-    <div class="relative flex w-full items-center justify-between gap-3">
-      <div class="min-w-0 flex-1">
-        <slot />
+    <div class="relative flex w-full flex-col justify-center">
+      <div v-if="$slots.header" class="mb-1.5 flex items-center justify-end">
+        <slot name="header" />
       </div>
-      <div
-        v-if="showMeta && $slots.meta"
-        class="flex shrink-0 items-center gap-3 border-l pl-3"
-        :class="dividerClass"
-      >
-        <slot name="meta" />
+      <div class="flex w-full items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <slot />
+        </div>
+        <div
+          v-if="showMeta && $slots.meta"
+          class="flex shrink-0 items-center gap-3 border-l pl-3"
+          :class="dividerClass"
+        >
+          <slot name="meta" />
+        </div>
       </div>
     </div>
   </div>

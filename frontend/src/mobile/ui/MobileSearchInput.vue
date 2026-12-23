@@ -8,7 +8,7 @@
       enterkeyhint="search"
       :placeholder="placeholder"
       :aria-label="ariaLabel || placeholder"
-      class="h-11 w-full rounded-xl border border-line bg-surface pl-9 text-sm text-primary shadow-sm outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15"
+      class="h-10 w-full rounded-xl border border-line bg-surface pl-9 text-sm text-primary shadow-sm outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15"
       :class="inputPadRight"
       @input="$emit('update:modelValue', $event.target.value); $emit('input', $event)"
     />

@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24">
     <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
-      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+      <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
       <MobilePageHeader :title="$tv('Inicio')" :icon="Home" center-max-width="100%">
         <template #center>
           <p
@@ -38,7 +38,7 @@
 
     <MobileQuickActions @saved="handleQuickSaved" />
 
-    <section class="mb-6 px-4 pt-5">
+    <section class="mb-4 px-3 pt-3">
       <div class="rounded-xl border border-line bg-surface shadow-xs">
         <!-- 流水标题 + 切换标签：滑到流水区后吸顶在顶栏下方 -->
         <div

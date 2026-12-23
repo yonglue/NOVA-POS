@@ -235,11 +235,14 @@ const handleTopEdgeTap = (event) => {
   if (!container || container.scrollTop <= 0) return;
   const target = event.target;
   if (!(target instanceof Element)) return;
-  if (target.closest("button, a, input, textarea, select, label, [role='button'], [data-mobile-no-top]")) {
+  if (target.closest("button, a, input, textarea, select, label, [role='button'], [role='dialog'], [data-mobile-no-top]")) {
     return;
   }
-  const safeTop = parseFloat(getComputedStyle(container).paddingTop) || 0;
-  if (event.clientY > safeTop + 20) return;
+  const headerSlot = document.getElementById("mobile-header-slot");
+  const headerBottom = headerSlot ? headerSlot.getBoundingClientRect().bottom : 0;
+  const scrollTopEdge = container.getBoundingClientRect().top;
+  const topBoundary = Math.max(headerBottom, scrollTopEdge, 20);
+  if (event.clientY > topBoundary) return;
   scrollToTop();
 };
 

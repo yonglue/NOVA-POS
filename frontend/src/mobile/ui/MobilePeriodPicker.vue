@@ -7,7 +7,7 @@
         :key="preset.key"
         :data-testid="`period-preset-${preset.key}`"
         :active="isPresetActive(preset.key)"
-        class="!h-9 !w-full !min-w-0 !justify-center !overflow-hidden !whitespace-nowrap !px-0.5 !text-[11px] !tracking-tight"
+        class="!h-8 !w-full !min-w-0 !justify-center !overflow-hidden !whitespace-nowrap !px-0.5 !text-[11px] !tracking-tight"
         @click="choosePreset(preset.key)"
       >
         {{ preset.key === "custom" ? customPresetLabel : preset.label }}
@@ -149,6 +149,7 @@
     </Transition>
 
     <p
+      v-if="showRangeLabel"
       data-testid="period-range-label"
       class="mt-1.5 min-h-[15px] truncate font-mono text-[11px] leading-[15px] text-muted"
       aria-live="polite"
@@ -171,6 +172,7 @@ const props = defineProps({
   preset: { type: String, default: "today" },
   startDate: { type: String, default: "" },
   endDate: { type: String, default: "" },
+  showRangeLabel: { type: Boolean, default: true },
 });
 const emit = defineEmits(["change"]);
 

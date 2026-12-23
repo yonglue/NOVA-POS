@@ -2,7 +2,7 @@
   <div class="min-h-full bg-surface-raised">
     <!-- 顶部固定区：仅 69px 标题栏吸顶；日期、销售卡、搜索和筛选随内容滚动 -->
     <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
-      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+      <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
       <MobilePageHeader :title="labels.title" :icon="FileText" />
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </header>
@@ -10,17 +10,27 @@
 
     <div class="relative z-10">
       <!-- 与首页完全一致：标题栏下方 16px 放日期周期，再隔 16px 放本期销售卡 -->
-      <div class="px-4 pt-4">
+      <div class="px-3 pt-2.5">
         <MobilePeriodPicker
           :preset="activePreset"
           :start-date="historyStart"
           :end-date="historyEnd"
+          :show-range-label="false"
           @change="onPeriodChange"
         />
       </div>
 
-      <section class="px-4 pt-4">
+      <section class="px-3 pt-2.5">
         <MobileSummaryBanner>
+          <template v-if="periodBannerLabel" #header>
+            <span
+              data-testid="orders-period-badge"
+              class="inline-flex items-center gap-1 whitespace-nowrap font-mono text-[10px] font-semibold leading-none tabular-nums text-white/65"
+            >
+              <CalendarDays :size="11" class="shrink-0 opacity-80" aria-hidden="true" />
+              <span>{{ periodBannerLabel }}</span>
+            </span>
+          </template>
           <div class="min-w-0">
             <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ bannerSalesLabel }}</p>
             <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
@@ -30,15 +40,11 @@
               <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.orders }}</p>
               <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums text-white/95">{{ todayStats.count }}</p>
             </div>
-            <div class="min-w-0 text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
-              <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
-            </div>
           </template>
         </MobileSummaryBanner>
       </section>
 
-      <div class="flex flex-col gap-3 px-4 pt-3">
+      <div class="flex flex-col gap-2 px-3 pt-2">
         <MobileSegment v-model="statusFilter" :options="statusSegmentOptions" />
 
         <MobileSearchInput
@@ -51,9 +57,9 @@
       </div>
 
       <!-- 仅首次加载显示骨架屏；筛选/周期/搜索变更保留旧列表 -->
-      <div v-if="isLoading && orders.length === 0" class="mt-3 px-4">
+      <div v-if="isLoading && orders.length === 0" class="mt-2 px-3">
         <div class="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
-          <div v-for="i in 6" :key="i" class="animate-pulse border-b border-line/60 px-3.5 py-3.5 last:border-0">
+          <div v-for="i in 6" :key="i" class="animate-pulse border-b border-line/60 px-3 py-2.5 last:border-0">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0 flex-1">
                 <div class="h-4 w-1/2 rounded bg-surface-muted"></div>
@@ -78,7 +84,7 @@
       <!-- 订单列表：单卡片分组列表，去掉重复卡片边框，信息更紧凑 -->
       <div
         v-else
-        class="mt-3 px-4 pb-1 transition-opacity duration-150"
+        class="mt-2 px-3 pb-1 transition-opacity duration-150"
         :class="isRefreshing ? 'opacity-60' : 'opacity-100'"
         :aria-busy="isRefreshing"
       >
@@ -94,7 +100,7 @@
               @click="openDetail(order)"
               @keydown.enter.prevent="openDetail(order)"
               @keydown.space.prevent="openDetail(order)"
-              class="cursor-pointer border-b border-line/60 px-3.5 py-3 transition-colors last:border-0 active:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
+              class="cursor-pointer border-b border-line/60 px-3 py-2.5 transition-colors last:border-0 active:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
@@ -255,7 +261,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
-import { FileText, Phone, MessageCircle, Share2, FileDown } from "lucide-vue-next";
+import { CalendarDays, FileText, Phone, MessageCircle, Share2, FileDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
 import { fetchMobileCached } from "./offline";
@@ -280,7 +286,7 @@ import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import { useMobileBack } from "./ui/overlay";
-import { formatMobileDateTime } from "./dateFormat";
+import { formatCompactPeriodRange, formatMobileDateTime } from "./dateFormat";
 import { useClientsChanged } from "../composables/useClientsSync";
 
 const { showToast } = useNotifications();
@@ -432,6 +438,10 @@ const activePreset = ref("7d");
 const bannerSalesLabel = computed(() => {
   if (activePreset.value === "today") return labels.todaySales;
   return labels.periodSales;
+});
+const periodBannerLabel = computed(() => {
+  if (activePreset.value === "all") return labels.presetAll;
+  return formatCompactPeriodRange(historyStart.value, historyEnd.value, currentLang.value);
 });
 const hasActiveFilters = computed(
   () =>

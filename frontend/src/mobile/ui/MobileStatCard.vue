@@ -2,7 +2,7 @@
   <component
     :is="clickable ? 'button' : 'div'"
     :type="clickable ? 'button' : undefined"
-    class="block min-w-0 rounded-xl border p-3 text-left transition-transform"
+    class="block min-w-0 rounded-xl border p-2.5 text-left transition-transform"
     :class="[toneBox, clickable ? 'cursor-pointer active:scale-95' : '']"
     @click="clickable && $emit('click', $event)"
   >

@@ -409,7 +409,7 @@ const payBadge = (order) => {
   if (overdueDays > 0) {
     return { label: `${localize("Vencido")} ${overdueDays}d`, cls: "bg-danger/15 text-danger border-danger/40" };
   }
-  if (status === "UNPAID") return { label: localize("Sin pago"), cls: "bg-sky-500/10 text-sky-600 border-sky-500/30" };
+  if (status === "UNPAID") return { label: localize("Sin pago"), cls: "bg-info/10 text-info border-info/30" };
   if (status === "PARTIAL") return { label: localize("Parcial"), cls: "bg-warning/15 text-warning border-warning/40" };
   if (status === "PAID") return { label: localize("Pagado"), cls: "bg-success/12 text-success border-success/35" };
   return null;

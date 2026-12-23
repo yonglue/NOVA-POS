@@ -11,6 +11,7 @@
           :preset="periodPreset"
           :start-date="startDate"
           :end-date="endDate"
+          :show-range-label="false"
           @change="onPeriodChange"
         />
       </div>
@@ -22,7 +23,17 @@
 
       <div class="flex items-center justify-between gap-2 px-0.5">
         <MobileSectionTitle :title="labels.listTitle" />
-        <span class="font-mono text-[11px] font-bold text-muted">{{ labels.total }}: {{ total }}</span>
+        <div class="flex min-w-0 items-center gap-2">
+          <span
+            v-if="periodLabel"
+            data-testid="audit-records-period-badge"
+            class="inline-flex items-center gap-1 whitespace-nowrap font-mono text-[10px] font-semibold leading-none tabular-nums text-muted"
+          >
+            <CalendarDays :size="11" class="shrink-0 opacity-80" aria-hidden="true" />
+            <span>{{ periodLabel }}</span>
+          </span>
+          <span class="shrink-0 font-mono text-[11px] font-bold tabular-nums text-muted">{{ labels.total }}: {{ total }}</span>
+        </div>
       </div>
 
       <div v-if="loading && items.length === 0" class="flex flex-col items-center gap-2 py-10 text-muted">
@@ -118,14 +129,15 @@
 
 <script setup>
 import { computed, nextTick, onDeactivated, onUnmounted, ref, watch } from "vue";
-import { Loader2, RotateCcw, WifiOff } from "lucide-vue-next";
+import { CalendarDays, Loader2, RotateCcw, WifiOff } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
-import { localizeReactive, localizeTemplate } from "../composables/useI18n";
+import { localizeReactive, localizeTemplate, useI18n } from "../composables/useI18n";
+import { formatCompactPeriodRange } from "./dateFormat";
 import { fetchMobileCached } from "./offline";
 import { readApiError } from "../utils/api";
 import { formatQty } from "../utils/quantity";
@@ -154,9 +166,14 @@ const labels = localizeReactive({
 });
 
 const PAGE_SIZE = 20;
+const { currentLang } = useI18n();
 const periodPreset = ref("all");
 const startDate = ref("");
 const endDate = ref("");
+const periodLabel = computed(() => {
+  if (periodPreset.value === "all") return "";
+  return formatCompactPeriodRange(startDate.value, endDate.value, currentLang.value);
+});
 const items = ref([]);
 const total = ref(0);
 const loading = ref(false);

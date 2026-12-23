@@ -24,16 +24,17 @@
       </div>
     </Transition>
 
-    <section v-if="canViewFinancial" class="px-4 pt-4">
+    <section v-if="canViewFinancial" class="px-3 pt-2.5">
       <MobilePeriodPicker
         :preset="activePreset"
         :start-date="startDate"
         :end-date="endDate"
+        :show-range-label="false"
         @change="onPeriodChange"
       />
     </section>
 
-    <div v-if="isLoading" class="space-y-3 px-4 py-4">
+    <div v-if="isLoading" class="space-y-2 px-3 py-2.5">
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
       <div class="grid grid-cols-2 gap-3">
@@ -55,8 +56,17 @@
         :class="isRefreshing ? 'opacity-60' : 'opacity-100'"
         :aria-busy="isRefreshing"
       >
-      <section class="px-4 pt-4">
+      <section class="px-3 pt-2.5">
         <MobileSummaryBanner :show-meta="showRateColumn">
+          <template v-if="periodBannerLabel" #header>
+            <span
+              data-testid="report-period-badge"
+              class="inline-flex items-center gap-1 whitespace-nowrap font-mono text-[10px] font-semibold leading-none tabular-nums text-white/65"
+            >
+              <CalendarDays :size="11" class="shrink-0 opacity-80" aria-hidden="true" />
+              <span>{{ periodBannerLabel }}</span>
+            </span>
+          </template>
           <div class="grid grid-cols-2 gap-2">
             <div class="min-w-0">
               <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithoutTax }}</p>
@@ -106,7 +116,7 @@
       </section>
 
       <!-- 快捷卡 2×2：应收、低库存、净利、库存价值，一眼看完老板最关心的 4 个数字 -->
-      <section class="grid gap-3 px-4 pt-3" :class="canViewFinancial ? 'grid-cols-2' : 'grid-cols-1'">
+      <section class="grid gap-2 px-3 pt-2" :class="canViewFinancial ? 'grid-cols-2' : 'grid-cols-1'">
         <MobileStatCard
           v-if="canViewFinancial"
           :label="labels.receivable"
@@ -161,7 +171,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
-import { TriangleAlert, X } from "lucide-vue-next";
+import { CalendarDays, TriangleAlert, X } from "lucide-vue-next";
 import { fetchMobileCached } from "./offline";
 import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";
@@ -179,6 +189,7 @@ import {
   veDateKey,
   veMonthStart,
 } from "../utils/veDate";
+import { formatCompactPeriodRange } from "./dateFormat";
 
 const labels = localizeReactive({
   sales: "Ventas",
@@ -251,6 +262,11 @@ const referenceRate = computed(() => Number(rates.value.reference) || 0);
 const rateLocale = computed(() => {
   const map = { es: "es-VE", zh: "zh-CN", en: "en-US" };
   return map[currentLang.value] || "es-VE";
+});
+const periodBannerLabel = computed(() => {
+  if (!canViewFinancial.value) return "";
+  if (activePreset.value === "all") return labels.allTime;
+  return formatCompactPeriodRange(startDate.value, endDate.value, currentLang.value);
 });
 const referenceRateLabel = computed(() => {
   void currentLang.value;

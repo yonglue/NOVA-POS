@@ -8,7 +8,7 @@
     >
       <!-- 顶部固定区：仅 69px 标题栏吸顶；库存看板、筛选和搜索随内容滚动 -->
       <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
-      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+      <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
         <MobilePageHeader :title="selectionMode ? $tv('Seleccionar') : labels.inventory" :icon="selectionMode ? ListChecks : Package">
           <template #right>
             <template v-if="selectionMode">
@@ -67,8 +67,8 @@
       </header>
       </Teleport>
 
-      <div v-if="!selectionMode" class="flex flex-col gap-3 px-4 pt-4">
-        <MobileSummaryBanner v-if="hasPermission('data:cost_view')" :show-meta="inventoryStats.costValue != null">
+      <div v-if="!selectionMode" class="flex flex-col gap-2 px-3 pt-2.5">
+        <MobileSummaryBanner v-if="hasPermission('data:cost_view')" tone="success" :show-meta="inventoryStats.costValue != null">
           <div class="min-w-0">
             <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
             <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(inventoryStats.value)">{{ formatMoney(inventoryStats.value) }}</p>
@@ -174,13 +174,13 @@
 
       <!-- ========== 1. 商品列表 Tab ========== -->
       <div
-        class="px-4 mt-4 space-y-3 transition-opacity duration-150"
+        class="px-3 mt-2.5 space-y-2 transition-opacity duration-150"
         :class="[partIsRefreshing ? 'opacity-60' : 'opacity-100', selectionMode ? 'pb-4' : '']"
         :aria-busy="partIsRefreshing"
       >
         <!-- 仅首次加载显示骨架屏；筛选/搜索/刷新保留旧列表，避免整屏闪烁 -->
-        <div v-if="partIsLoading && parts.length === 0" class="space-y-3">
-          <div v-for="i in 5" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-3 shadow-sm">
+        <div v-if="partIsLoading && parts.length === 0" class="space-y-2">
+          <div v-for="i in 5" :key="i" class="animate-pulse rounded-xl border border-line bg-surface p-2.5 shadow-sm">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0 flex-1">
                 <div class="h-3 w-16 rounded bg-surface-muted"></div>
@@ -217,7 +217,7 @@
             @keydown.enter.prevent="handlePartCardClick(part)"
             @keydown.space.prevent="handlePartCardClick(part)"
             data-testid="part-card"
-            class="relative flex cursor-pointer flex-col rounded-xl border bg-surface p-3 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            class="relative flex cursor-pointer flex-col rounded-xl border bg-surface p-2.5 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             :class="selectionMode && isPartSelected(part) ? 'border-accent bg-accent/5 ring-2 ring-accent/25' : 'border-line'"
           >
             <div class="flex items-start justify-between gap-3">

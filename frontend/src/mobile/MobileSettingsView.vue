@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-8">
     <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
-      <header class="flex flex-col gap-3 border-b border-line bg-surface-raised px-4 pb-3 pt-4">
+      <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
       <MobilePageHeader :title="labels.title" :icon="Settings">
         <template #leading>
           <MobileIconButton :aria-label="$tv('Volver')" @click="backHome">
@@ -13,7 +13,7 @@
     </header>
     </Teleport>
 
-    <div class="space-y-3 px-4 pt-4">
+    <div class="space-y-2 px-3 pt-2.5">
       <!-- 用户信息卡片 -->
       <section class="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 shadow-sm">
         <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-accent to-accent-hover text-lg font-black text-white shadow-sm">
