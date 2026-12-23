@@ -17,6 +17,7 @@ from app.config import IS_MIRROR
 # 仅认证接口允许写：它们只写独立 auth 库，不碰镜像业务库。
 MIRROR_ALLOWED_WRITES = {
     ("POST", "/api/auth/login"),
+    ("POST", "/api/auth/logout"),
     ("PUT", "/api/auth/password"),
     # 手机回款只写独立 SQLite 收件箱，不写会被快照替换的业务库。
     ("POST", "/api/mobile/payments"),

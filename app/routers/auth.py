@@ -234,7 +234,16 @@ def login_user(
             )
 
         login_limiter.reset(rate_key)
-        
+        _write_auth_audit(
+            session,
+            username=user.username,
+            role=user.role,
+            action="LOGIN_SUCCESS",
+            details=f"Inicio de sesión exitoso para el usuario: {user.username}",
+            ip_address=client_ip,
+            best_effort=True,
+        )
+
         # 🌟 核心修复：解析并返回权限数组
         permissions_list = []
         if user.role in ("super_admin", "admin"):
@@ -280,6 +289,25 @@ def login_user(
     else:
         detail = t("AUTH_LOGIN_FAILED")
     raise HTTPException(status_code=401, detail=detail)
+
+
+@router.post("/api/auth/logout")
+def logout_user(
+    request: Request,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    """主动退出留痕；不递增 token_version，避免踢下线同一账号的其他端。"""
+    _write_auth_audit(
+        session,
+        username=actor.username,
+        role=actor.role,
+        action="LOGOUT",
+        details=f"Cierre de sesión del usuario: {actor.username}",
+        ip_address=_client_ip(request),
+        best_effort=True,
+    )
+    return {"ok": True}
 
 
 # 已废弃弱密码警告函数，依赖 setup 向导

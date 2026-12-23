@@ -183,6 +183,48 @@ def test_login_failure_and_lockout_are_audited(real_auth_client, session):
     assert all("wrong-pass-123" not in (row.details or "") for row in logs)
 
 
+def test_login_success_and_logout_are_audited(real_auth_client, session):
+    username = "audit_login_logout_user"
+    login_limiter.reset(f"testclient|{username}")
+    staff = StaffUser(
+        username=username,
+        password_hash=hash_password("GoodPass123"),
+        role="cashier",
+        permissions_json="[]",
+    )
+    session.add(staff)
+    session.commit()
+
+    login_res = real_auth_client.post(
+        "/api/auth/login",
+        json={"username": username, "password": "GoodPass123"},
+    )
+    assert login_res.status_code == 200, login_res.text
+    token = login_res.json()["access_token"]
+
+    unauth_logout = real_auth_client.post("/api/auth/logout")
+    assert unauth_logout.status_code == 401
+
+    logout_res = real_auth_client.post(
+        "/api/auth/logout",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert logout_res.status_code == 200, logout_res.text
+    assert logout_res.json() == {"ok": True}
+
+    session.expire_all()
+    logs = session.exec(
+        select(AuditLog)
+        .where(AuditLog.username == username)
+        .order_by(AuditLog.id.asc())
+    ).all()
+    actions = [row.action for row in logs]
+    assert "LOGIN_SUCCESS" in actions
+    assert "LOGOUT" in actions
+    assert all(row.ip_address for row in logs)
+    assert all("GoodPass123" not in (row.details or "") for row in logs)
+
+
 def test_superadmin_non_local_login_denied_is_audited(
     real_auth_client, session, monkeypatch
 ):

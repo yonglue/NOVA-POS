@@ -783,6 +783,16 @@ const ACTION_LABELS = {
       es: "Anular liquidación",
       en: "Void settlement",
     },
+    LOGIN_SUCCESS: {
+      zh: "登录成功",
+      es: "Inicio de sesión exitoso",
+      en: "Login success",
+    },
+    LOGOUT: {
+      zh: "退出登录",
+      es: "Cierre de sesión",
+      en: "Logout",
+    },
     LOGIN_FAILED: {
       zh: "登录失败",
       es: "Inicio de sesión fallido",

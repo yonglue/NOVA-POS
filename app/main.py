@@ -396,6 +396,7 @@ async def mirror_read_only_guard(request: Request, call_next):
 READ_ONLY_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 READ_ONLY_ALLOWLIST = {
     "/api/auth/login",
+    "/api/auth/logout",
     "/api/auth/password",
     "/api/auth/reset-admin",  # 忘记密码是恢复入口，只读期也必须可用
     "/api/license/activate",

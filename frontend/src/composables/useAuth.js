@@ -155,6 +155,15 @@ export function useAuth() {
   };
 
   const handleLogout = () => {
+    const token = getToken();
+    if (token) {
+      // 显式携带 token 发起无阻塞退出审计，避免立即清理本地存储造成竞态或断网卡住退出。
+      void apiFetch("/api/auth/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        silent: true,
+      }).catch(() => {});
+    }
     isLoggedIn.value = false;
     currentAdminUser.value = "";
     currentUserObj.value = { ...EMPTY_USER };
