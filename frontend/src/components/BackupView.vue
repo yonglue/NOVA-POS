@@ -162,6 +162,11 @@
       </div>
     </div>
 
+    <!-- ==================== USUARIOS ==================== -->
+    <div v-if="activeTab === 'usuarios'" class="space-y-6">
+      <UsersView embedded @navigate="emit('navigate', $event)" />
+    </div>
+
     <!-- ==================== TASAS BCV ==================== -->
     <div
       v-if="activeTab === 'tasas'"

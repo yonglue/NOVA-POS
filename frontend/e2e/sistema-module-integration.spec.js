@@ -100,9 +100,15 @@ test.describe('Sistema 跨模块集成', () => {
       expect(quoteRes.ok()).toBeTruthy()
       const quote = await quoteRes.json()
       quotationNo = quote.quotation_no
-      expect(quote.printData.companyName).toBe(newName)
-      expect(Number(quote.printData.tasa)).toBeCloseTo(newRate, 2)
-      expect(Number(quote.printData.total_bs)).toBeCloseTo(20 * newRate, 2)
+      expect(quote.pdf_url).toBeTruthy()
+      // 生成接口只回 id/no/pdf_url（不再回 printData）：报价金额与锁汇汇率从历史列表核对。
+      // 公司抬头已通过 /api/settings 保存后回读验证。
+      const quoteList = await getJson(request, '/api/quotations', headers)
+      const quoteRow = quoteList.find((item) => item.quotation_no === quotationNo)
+      expect(quoteRow).toBeTruthy()
+      expect(Number(quoteRow.bcv_rate)).toBeCloseTo(newRate, 2)
+      expect(Number(quoteRow.total_usd)).toBeCloseTo(20, 2)
+      expect(Number(quoteRow.total_bs)).toBeCloseTo(20 * newRate, 2)
     } finally {
       if (quotationNo) {
         const list = await request.get(`${API_BASE}/api/quotations`, { headers })

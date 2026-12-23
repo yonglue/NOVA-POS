@@ -116,28 +116,37 @@ test('Mayor 确认单默认只出 A4，历史两个入口都在', async ({ page 
   await searchInput.press('Enter')
   await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_OEM)
 
-  // 打开收款弹窗后确认订单；批发单必须在新窗口加载 A4 PDF
+  // 打开收款弹窗后确认订单；浏览器（未连接 A4 静默打印代理）下不弹新窗口，
+  // 改为在页内弹出 Control Interno 样张预览（GET /api/quotations/control-interno/preview/{id}）。
   await view.locator('[data-testid="pos-open-checkout"]').click()
   const checkoutButton = page.locator('[data-testid="mayor-checkout-btn"]')
   await expect(checkoutButton).toBeVisible()
-  const popupPromise = page.waitForEvent('popup', { timeout: 15_000 })
   const orderPromise = page.waitForResponse(
     (res) => res.url().includes('/api/pos/orders') && res.request().method() === 'POST' && res.status() === 200,
     { timeout: 15_000 },
   )
-  const pdfPromise = page.waitForResponse(
-    (res) => res.url().includes('/api/quotations/download/') && res.status() === 200,
+  const previewPromise = page.waitForResponse(
+    (res) => res.url().includes('/api/quotations/control-interno/preview/') && res.status() === 200,
     { timeout: 15_000 },
   )
   await checkoutButton.click()
-  const [popup, orderRes, pdfRes] = await Promise.all([popupPromise, orderPromise, pdfPromise])
+  const [orderRes, previewRes] = await Promise.all([orderPromise, previewPromise])
   expect(orderRes.status()).toBe(200)
-  expect(pdfRes.headers()['content-type']).toContain('application/pdf')
+  expect(previewRes.status()).toBe(200)
+  const order = await orderRes.json()
+  const preview = await previewRes.json()
+  expect(preview.order_id).toBe(order.order_id)
+  expect(Array.isArray(preview.pages) && preview.pages.length).toBeGreaterThan(0)
 
-  const frameSrc = popup.locator('iframe').first()
-  await expect(frameSrc).toBeAttached({ timeout: 10_000 })
-  await expect.poll(async () => frameSrc.getAttribute('src'), { timeout: 10_000 }).toMatch(/^blob:/)
-  await popup.close()
+  const previewDialog = page.getByRole('dialog', { name: `Pedido ${order.order_no}` })
+  await expect(previewDialog).toBeVisible({ timeout: 10_000 })
+  const previewImage = previewDialog.locator('img').first()
+  await expect(previewImage).toBeVisible({ timeout: 10_000 })
+  await expect
+    .poll(async () => previewImage.getAttribute('src'), { timeout: 10_000 })
+    .toMatch(/^data:image\//)
+  await previewDialog.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+  await expect(previewDialog).toHaveCount(0)
 
   // Mayor 历史：A4 与 80mm 热敏两个入口都在
   await view.locator('[data-testid="pos-history-btn"]').click()

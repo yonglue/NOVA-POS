@@ -120,6 +120,18 @@ test.describe('Finanzas 跨模块集成', () => {
     ])
     expect(summaryResponse.ok()).toBeTruthy()
 
+    // 默认区间是「本月 1 日 → 今天」，每月 21 号以后今天会落在第 2 页；
+    // 先切到「Hoy」预设，保证「每日利润对账」只显示今天这一行。
+    const dailyResponse = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/reports/center/financial-daily') &&
+        res.request().method() === 'GET' &&
+        res.status() === 200,
+    )
+    await page.getByTestId('financial-date-range').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Hoy', exact: true }).click()
+    await dailyResponse
+
     await expect(page.getByTestId('total-revenue')).toHaveText(
       formatMoney(after.revenue_net),
       { timeout: 10000 },

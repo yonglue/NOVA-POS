@@ -28,9 +28,10 @@ test.describe('移动端主流程 (iPhone 14 Pro 模拟)', () => {
     await page.locator('[data-testid="mobile-tab-transactions"]').click()
     await expect(page.getByText(/Todos/).first()).toBeVisible()
 
-    // 报表不是独立 Tab，直接并入首页
+    // 报表不是独立 Tab，直接并入首页（新版汇总横幅：Sin IVA / Con IVA / Tasa）
     await page.locator('[data-testid="mobile-tab-home"]').click()
-    await expect(page.getByText(/Ventas netas/i).first()).toBeVisible()
+    await expect(page.getByTestId('sales-without-tax')).toBeVisible()
+    await expect(page.getByTestId('sales-with-tax')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Hoy', exact: true })).toBeVisible()
     await expect(page.locator('[data-testid="mobile-tab-reports"]')).toHaveCount(0)
 
@@ -61,9 +62,11 @@ test.describe('移动端主流程 (iPhone 14 Pro 模拟)', () => {
     await expect(testCard).toBeVisible({ timeout: 10000 })
     await testCard.click()
 
-    const backBtn = page.locator('header button').first()
-    await expect(backBtn).toBeVisible({ timeout: 5000 })
-    await backBtn.click()
+    // 详情改为 MobileDetailSheet 全屏弹层：标题栏返回按钮 aria-label 为 Volver
+    const detail = page.getByRole('dialog')
+    await expect(detail).toBeVisible({ timeout: 5000 })
+    await detail.getByRole('button', { name: 'Volver' }).click()
+    await expect(detail).toHaveCount(0)
     await expect(searchInput).toBeVisible()
   })
 })

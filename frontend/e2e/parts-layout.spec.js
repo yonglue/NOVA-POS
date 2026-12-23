@@ -138,6 +138,8 @@ test('1366x768：编辑弹窗图片区完整露出，固定底栏不遮挡', asy
   await expect.poll(async () => {
     const image = await imageCard.boundingBox()
     const footer = await save.boundingBox()
+    // 弹窗刚打开/布局重排时 boundingBox 可能短暂为 null，返回负值交给 poll 重试，避免 TypeError 直接失败。
+    if (!image || !footer) return -1
     return footer.y - (image.y + image.height)
-  }).toBeGreaterThanOrEqual(0)
+  }, { timeout: 10_000 }).toBeGreaterThanOrEqual(0)
 })

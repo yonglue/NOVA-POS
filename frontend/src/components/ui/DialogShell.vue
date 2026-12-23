@@ -24,6 +24,7 @@
 
       <DialogContent
         ref="contentRef"
+        v-bind="$attrs"
         :style="{ zIndex: panelZ }"
         :class="[
           'dialog-panel erp-modal-content fixed flex flex-col overflow-hidden bg-surface text-primary border-line shadow-2xl focus:outline-none',
@@ -100,6 +101,8 @@
 </template>
 
 <script setup>
+// 调用方写在 BaseModal / DialogShell 上的 data-testid 等属性，要落到可见的弹窗面板上。
+defineOptions({ inheritAttrs: false });
 import { computed, nextTick, ref } from "vue";
 import {
   DialogContent,

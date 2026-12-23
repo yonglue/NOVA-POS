@@ -86,11 +86,25 @@ test('客户还款后欠款正确扣减', async ({ page, request }) => {
   const authHeader = { Authorization: `Bearer ${token}` }
 
   const clientName = `测试客户应收_${Date.now()}`
+  // 新建客户的 debt 是受控字段（服务端强制 0），欠款必须通过赊账订单产生。
   const createRes = await request.post(`${API_BASE}/api/clients`, {
     headers: authHeader,
-    data: { name: clientName, debt: 100.0 }
+    data: { name: clientName, debt: 0 }
   })
   if (!createRes.ok()) throw new Error(`创建客户失败: ${createRes.status()} ${await createRes.text()}`)
+  const clientId = (await createRes.json()).id
+
+  const fiadoRes = await request.post(`${API_BASE}/api/pos/orders`, {
+    headers: authHeader,
+    data: {
+      client_name: clientName,
+      client_id: clientId,
+      payment_method: 'Fiado',
+      sale_mode: 'mayor',
+      items: [{ oem: 'TK-12345', name: 'TEST PART', brand: 'GENERAL', quantity: 1, price: '100' }],
+    },
+  })
+  if (!fiadoRes.ok()) throw new Error(`创建赊账订单失败: ${fiadoRes.status()} ${await fiadoRes.text()}`)
 
   // 刷新页面加载数据
   await page.locator('[data-testid="nav-clients"]').click()

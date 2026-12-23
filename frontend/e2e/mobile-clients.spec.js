@@ -53,6 +53,7 @@ test('移动端客户模块保留但只读', async ({ page }) => {
   await expect(page.getByText(/Cobrar Pedido/i)).toHaveCount(0)
 
   await page.locator('[data-testid="mobile-tab-home"]').click()
-  await expect(page.getByText(/Ventas netas/i).first()).toBeVisible()
+  await expect(page.getByTestId('sales-without-tax')).toBeVisible()
+  await expect(page.getByTestId('sales-with-tax')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Hoy', exact: true })).toBeVisible()
 })

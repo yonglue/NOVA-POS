@@ -36,15 +36,21 @@ test('收银员用管理员密码授权关账', async ({ page, request }) => {
   await page.reload();
   await expect(page.locator('[data-testid="pos-shift-btn"]')).toBeVisible();
   await page.locator('[data-testid="pos-shift-btn"]').click();
+  // 非税控模式下 Cierre Z 先打开「Flujo diario」，需从其中进入 Arqueo / Cierre 才到 Cierre de caja。
+  const flowDialog = page.getByRole('dialog', { name: 'Flujo diario' });
+  await expect(flowDialog.getByRole('heading', { name: 'Flujo diario' })).toBeVisible();
+  await flowDialog.getByRole('button', { name: 'Arqueo / Cierre' }).click();
+  const shiftDialog = page.getByRole('dialog', { name: 'Cierre de caja' });
+  await expect(shiftDialog.getByRole('heading', { name: 'Cierre de caja' })).toBeVisible();
   for (const key of ['usd', 'bs', 'cardPos', 'biopago', 'pagoMovil']) {
-    const input = page.locator(`[data-testid="daily-cash-actual-${key}"]`);
+    const input = shiftDialog.locator(`[data-testid="daily-cash-actual-${key}"]`);
     if (await input.count()) await input.fill('0');
   }
-  await page.getByText('Cerrar con autorización', { exact: true }).click();
-  const input = page.locator('[data-testid="shift-auth-password"]');
+  await shiftDialog.getByText('Cerrar con autorización', { exact: true }).click();
+  const input = shiftDialog.locator('[data-testid="shift-auth-password"]');
   await expect(input).toBeVisible();
   await input.fill(PASS);
   expect(await input.inputValue()).toBe(PASS);
-  await page.locator('[data-testid="shift-auth-submit"]').click();
+  await shiftDialog.locator('[data-testid="shift-auth-submit"]').click();
   await expect(page.getByText('Cierre de caja guardado', { exact: true })).toBeVisible({ timeout: 15000 });
 });

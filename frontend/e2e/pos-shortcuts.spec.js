@@ -530,10 +530,15 @@ test('Cierre Z 打开 Cierre de caja；Facturación 有 Fiscal 页签，Presupue
   await page.locator('[data-testid="nav-pos"]').click()
   await expect(shiftButton).toContainText('Cierre Z')
   await shiftButton.click()
-  const shiftDialog = page.getByRole('dialog')
+  // 非税控下先弹「Flujo diario」，点 Arqueo / Cierre 才进入 Cierre de caja（且没有 Fiscal 页签）。
+  const flowDialog = page.getByRole('dialog', { name: 'Flujo diario' })
+  await expect(flowDialog.getByRole('heading', { name: 'Flujo diario' })).toBeVisible()
+  await flowDialog.getByRole('button', { name: 'Arqueo / Cierre' }).click()
+  const shiftDialog = page.getByRole('dialog', { name: 'Cierre de caja' })
   await expect(shiftDialog.getByRole('heading', { name: 'Cierre de caja' })).toBeVisible()
   await expect(shiftDialog.getByRole('tab', { name: 'Fiscal' })).toHaveCount(0)
   await shiftDialog.getByRole('button', { name: 'Cerrar' }).last().click()
+  await expect(shiftDialog).toHaveCount(0)
 })
 
 test('Facturación 挂单进入 Detal 共用挂单池，弹窗同款', async ({ page }) => {
