@@ -250,24 +250,27 @@
                     <p class="font-bold text-primary">{{ row.employee_name || row.staff_full_name || row.staff_username }}</p>
                     <p class="text-[10px] font-mono text-muted">{{ row.employee_code || row.staff_username }}</p>
                     <div class="mt-1 flex items-center gap-2">
-                      <button
-                        type="button"
-                        class="text-[10px] font-bold text-muted hover:underline"
+                      <AppButton
+                        variant="link"
+                        size="xs"
+                        class="!text-muted hover:!text-primary"
                         :data-testid="`payroll-payslip-${row.id}`"
                         @click.stop="downloadPayslip(row)"
-                      >{{ $tv('Recibo A4') }}</button>
-                      <button
-                        type="button"
-                        class="text-[10px] font-bold text-muted hover:underline"
+                      >{{ $tv('Recibo A4') }}</AppButton>
+                      <AppButton
+                        variant="link"
+                        size="xs"
+                        class="!text-muted hover:!text-primary"
                         :data-testid="`payroll-payslip80-${row.id}`"
                         @click.stop="downloadPayslip80(row)"
-                      >{{ $tv('Recibo 80mm') }}</button>
-                      <button
-                        type="button"
-                        class="text-[10px] text-muted hover:underline"
+                      >{{ $tv('Recibo 80mm') }}</AppButton>
+                      <AppButton
+                        variant="link"
+                        size="xs"
+                        class="!text-muted hover:!text-primary"
                         :data-testid="`payroll-payslip-issues-${row.id}`"
                         @click.stop="openPayslipHistory(row)"
-                      >{{ $tv('Recibos') }}</button>
+                      >{{ $tv('Recibos') }}</AppButton>
                     </div>
                   </td>
                   <td class="py-2 px-2">
@@ -332,13 +335,14 @@
                           class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
                           :class="row.payment_status === 'PARTIAL' ? 'bg-accent/10 text-accent border-accent/30' : 'bg-warning/10 text-warning border-warning/40'"
                         >{{ row.payment_status === 'PARTIAL' ? $tv('Parcial') : $tv('Pendiente') }}</span>
-                        <button
+                        <AppButton
                           v-if="(row.payments || []).length > 0"
-                          type="button"
-                          class="text-[10px] font-bold text-muted hover:underline"
+                          variant="link"
+                          size="xs"
+                          class="!text-muted hover:!text-primary"
                           :data-testid="`payroll-payments-${row.id}`"
                           @click.stop="openPaymentHistory(row)"
-                        >{{ $tv('Pagos') }}</button>
+                        >{{ $tv('Pagos') }}</AppButton>
                       </div>
                       <p v-if="row.payment_status === 'PAID'" class="text-[10px] text-muted font-mono">
                         {{ row.payment_reference || '—' }} · {{ row.paid_by || '—' }}
@@ -434,12 +438,12 @@
                 {{ createForm.employee_ids.length }} / {{ eligibleProfiles.length }} {{ $tv('seleccionados') }}
               </p>
             </div>
-            <button
-              type="button"
-              class="text-[11px] font-bold text-accent hover:underline"
+            <AppButton
+              variant="link"
+              size="xs"
               :disabled="eligibleProfiles.length === 0"
               @click="toggleAllProfiles"
-            >{{ allProfilesSelected ? $tv('Quitar todos') : $tv('Seleccionar todos') }}</button>
+            >{{ allProfilesSelected ? $tv('Quitar todos') : $tv('Seleccionar todos') }}</AppButton>
           </div>
 
           <div v-if="profileOptionsLoading" class="px-4 py-6 text-center text-xs text-muted">

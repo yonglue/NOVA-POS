@@ -4,17 +4,18 @@
   <div ref="rootRef" class="w-full min-w-0">
     <section class="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
       <div class="p-4">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h2 class="text-base font-bold text-primary">{{ $tv("Configuración de inventario") }}</h2>
-          <p class="mt-1 text-xs leading-relaxed text-muted">
-            {{ $tv("Catálogos que no cambian en la operación diaria. El catálogo de productos y los movimientos siguen en Inventario.") }}
-          </p>
-        </div>
-        <span class="shrink-0 rounded-md bg-surface-raised px-2.5 py-1 text-[10px] font-bold text-muted">
-          {{ $tv("Datos maestros") }}
-        </span>
-      </div>
+      <PageHeader
+        variant="card"
+        :icon="Settings"
+        :title="$tv('Configuración de inventario')"
+        :subtitle="$tv('Catálogos que no cambian en la operación diaria. El catálogo de productos y los movimientos siguen en Inventario.')"
+      >
+        <template #actions>
+          <span class="shrink-0 rounded-md bg-surface-raised px-2.5 py-1 text-[10px] font-bold text-muted">
+            {{ $tv("Datos maestros") }}
+          </span>
+        </template>
+      </PageHeader>
 
       <div class="mt-4 overflow-x-auto">
         <AppSegmented
@@ -38,7 +39,9 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 
 import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
+import { Settings } from "lucide-vue-next";
 import AppSegmented from "./ui/AppSegmented.vue";
+import PageHeader from "./ui/PageHeader.vue";
 import CategoriesView from "./parts/CategoriesView.vue";
 import UnitsView from "./parts/UnitsView.vue";
 

@@ -201,13 +201,14 @@
               <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">
                 {{ $tv("Datos del empleado") }}
               </h4>
-              <button
+              <AppButton
                 v-if="canManageEmployees"
-                type="button"
-                class="shrink-0 whitespace-nowrap text-[10px] font-bold text-accent hover:underline"
+                variant="link"
+                size="xs"
+                class="shrink-0"
                 data-testid="user-manage-employees-btn"
                 @click="goToEmployees"
-              >{{ $tv("Gestionar en Empleados") }}</button>
+              >{{ $tv("Gestionar en Empleados") }}</AppButton>
             </div>
             <p v-if="!hasProfileData" class="text-[11px] text-muted py-2">
               {{ $tv("Sin datos personales registrados") }}
@@ -406,11 +407,11 @@
                 {{ $tv('Plantilla') }}: <span class="font-bold text-secondary">{{ getRoleLabel(appliedRole) }}</span>
                 <span v-if="permissionsModified" class="ml-1 text-warning font-bold">· {{ $tv('ajustada manualmente') }}</span>
               </p>
-              <button
-                type="button"
-                class="text-[11px] font-bold text-accent hover:underline"
+              <AppButton
+                variant="link"
+                size="xs"
                 @click="resetToTemplate"
-              >{{ $tv('Restablecer plantilla') }}</button>
+              >{{ $tv('Restablecer plantilla') }}</AppButton>
             </div>
           </div>
 
@@ -427,13 +428,13 @@
                 <span class="text-[11px] font-black text-primary truncate">{{ group.title }}</span>
                 <div class="flex items-center gap-2 shrink-0">
                   <span class="text-[10px] font-mono text-muted">{{ groupSelectedCount(group) }}/{{ group.permissions.length }}</span>
-                  <button
-                    type="button"
-                    class="text-[10px] text-accent hover:underline font-bold transition-colors"
+                  <AppButton
+                    variant="link"
+                    size="xs"
                     @click="toggleGroup(group.permissions)"
                   >
                     {{ isGroupAllSelected(group.permissions) ? t.common.clearAll : t.common.selectAll }}
-                  </button>
+                  </AppButton>
                 </div>
               </div>
               <div class="space-y-1.5">

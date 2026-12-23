@@ -65,15 +65,15 @@
                   <td class="px-5 py-3">
                     <div class="flex items-center gap-1.5">
                       <p class="font-bold text-primary">{{ displayName(row) }}</p>
-                      <button
-                        type="button"
-                        class="rounded p-1 text-muted transition hover:bg-accent/10 hover:text-accent"
-                        :title="$tv('Renombrar')"
-                        :aria-label="$tv('Renombrar')"
+                      <AppButton
+                        variant="ghost"
+                        size="xs"
+                        icon-only
+                        :icon="Pencil"
+                        :tooltip="$tv('Renombrar')"
+                        class="text-muted hover:bg-accent/10 hover:text-accent"
                         @click="openRename(row)"
-                      >
-                        <Pencil :size="13" />
-                      </button>
+                      />
                     </div>
                     <p v-if="row.alias && row.hostname" class="mt-0.5 text-[11px] text-secondary">
                       {{ row.hostname }}
@@ -100,62 +100,67 @@
                   <td class="px-5 py-3 text-xs text-secondary">{{ row.last_seen_at || "—" }}</td>
                   <td class="px-5 py-3">
                     <div class="flex flex-wrap items-center justify-end gap-1">
-                      <button
+                      <AppButton
                         v-if="row.status === 'PENDING' && row.recovery_code"
-                        type="button"
-                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-success hover:bg-success/10"
+                        variant="ghost"
+                        size="xs"
+                        class="text-success hover:bg-success/10"
                         @click="approveRecovery(row)"
                       >
                         {{ $tv("Aprobar recuperación") }}
-                      </button>
-                      <button
+                      </AppButton>
+                      <AppButton
                         v-if="row.status === 'PENDING' && row.recovery_code"
-                        type="button"
-                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-secondary hover:bg-surface-raised"
+                        variant="ghost"
+                        size="xs"
                         @click="cancelRecovery(row)"
                       >
                         {{ $tv("Rechazar") }}
-                      </button>
-                      <button
+                      </AppButton>
+                      <AppButton
                         v-if="row.status !== 'DISABLED'"
-                        type="button"
-                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-accent hover:bg-accent/10"
+                        variant="ghost"
+                        size="xs"
+                        class="text-accent hover:bg-accent/10"
                         @click="openBind(row)"
                       >
                         {{ row.register_code ? $tv("Cambiar caja") : $tv("Vincular") }}
-                      </button>
-                      <button
+                      </AppButton>
+                      <AppButton
                         v-else
-                        type="button"
-                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-success hover:bg-success/10"
+                        variant="ghost"
+                        size="xs"
+                        class="text-success hover:bg-success/10"
                         @click="openBind(row)"
                       >
                         {{ $tv("Volver a vincular") }}
-                      </button>
-                      <button
+                      </AppButton>
+                      <AppButton
                         v-if="row.status === 'BOUND'"
-                        type="button"
-                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-accent hover:bg-accent/10"
+                        variant="ghost"
+                        size="xs"
+                        class="text-accent hover:bg-accent/10"
                         @click="openReplace(row)"
                       >
                         {{ $tv("Reemplazar") }}
-                      </button>
-                      <button
+                      </AppButton>
+                      <AppButton
                         v-if="row.status === 'BOUND'"
-                        type="button"
-                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-secondary hover:bg-surface-raised"
+                        variant="ghost"
+                        size="xs"
                         @click="release(row)"
                       >
                         {{ $tv("Liberar") }}
-                      </button>
-                      <button
+                      </AppButton>
+                      <AppButton
                         v-if="row.status !== 'DISABLED'"
-                        type="button"
-                        class="rounded-md px-2.5 py-1.5 text-xs font-bold text-danger hover:bg-danger/10"
+                        variant="ghost"
+                        size="xs"
+                        class="text-danger hover:bg-danger/10"
                         @click="disable(row)"
                       >
                         {{ $tv("Deshabilitar") }}
-                      </button>
+                      </AppButton>
                     </div>
                   </td>
                 </tr>
