@@ -619,15 +619,25 @@ const renderCharts = () => {
   renderPieChart();
 };
 
-// 提取主题配置颜色
+// 读取 CSS 语义令牌供 ECharts 画布渲染使用（明暗主题切换后自动取新值）
+const readCssToken = (name, fallback) => {
+  if (typeof window === "undefined") return fallback;
+  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return val || fallback;
+};
+
 const getChartColors = () => {
   const isDarkMode = isDark.value;
   return {
-    textColor: isDarkMode ? "#94a3b8" : "#64748b", // slate-400 : slate-500
-    axisLineColor: isDarkMode ? "#334155" : "#cbd5e1", // slate-700 : slate-300
-    splitLineColor: isDarkMode ? "#334155" : "#e2e8f0", // slate-700 : slate-200
-    tooltipBg: isDarkMode ? "rgba(15, 23, 42, 0.9)" : "rgba(15, 23, 42, 0.9)", // 都是深色Tooltip
-    pieBorderColor: isDarkMode ? "#1e293b" : "#fff", // slate-800 : white
+    textColor: readCssToken("--color-muted", isDarkMode ? "#98A2B3" : "#667085"),
+    axisLineColor: readCssToken("--color-line-strong", isDarkMode ? "#2A4270" : "#D0D5DD"),
+    splitLineColor: readCssToken("--color-line", isDarkMode ? "#1E325A" : "#EAECF0"),
+    tooltipBg: readCssToken("--color-hero-soft", "rgba(8, 20, 46, 0.92)"),
+    pieBorderColor: readCssToken("--color-surface", isDarkMode ? "#08142E" : "#ffffff"),
+    accentColor: readCssToken("--color-info", "#0284c7"),
+    successColor: readCssToken("--color-success", "#059669"),
+    warningColor: readCssToken("--color-warning", "#d97706"),
+    dangerColor: readCssToken("--color-danger", "#dc2626"),
   };
 };
 
@@ -717,7 +727,7 @@ const renderTrendChart = () => {
         name: tExt.value.chartRevenue,
         type: "bar",
         barWidth: "30%",
-        itemStyle: { color: "#3b82f6", borderRadius: [4, 4, 0, 0] },
+        itemStyle: { color: colors.accentColor, borderRadius: [4, 4, 0, 0] },
         data: revData,
         emphasis: {
           focus: "series",
@@ -730,8 +740,8 @@ const renderTrendChart = () => {
         smooth: true,
         symbol: "circle",
         symbolSize: 6,
-        itemStyle: { color: "#10b981" },
-        lineStyle: { width: 3, color: "#10b981" },
+        itemStyle: { color: colors.successColor },
+        lineStyle: { width: 3, color: colors.successColor },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: "rgba(16, 185, 129, 0.2)" },
@@ -787,7 +797,7 @@ const renderPieChart = () => {
       icon: "circle",
       textStyle: { color: colors.textColor, fontSize: 11, fontWeight: "bold" },
     },
-    color: ["#3b82f6", "#8b5cf6", "#10b981", "#f59e0b", "#6366f1", "#ef4444", "#14b8a6", "#a855f7", "#64748b"],
+    color: [colors.accentColor, colors.successColor, colors.warningColor, colors.dangerColor, "#8b5cf6", "#6366f1", "#14b8a6", "#a855f7", colors.textColor],
     series: [
       {
         name: tExt.value.paymentBreakdown,

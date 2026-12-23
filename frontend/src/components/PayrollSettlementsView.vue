@@ -78,10 +78,10 @@
         <template #cell-status="{ row }">
           <span class="px-2 py-0.5 rounded-sm text-[11px] font-bold border" :class="statusClass(row.status)">{{ statusLabel(row.status) }}</span>
           <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-            <button v-if="canApprove && row.status === 'DRAFT'" type="button" class="text-[10px] font-bold text-accent hover:underline" @click="confirm(row)">{{ $tv('Confirmar') }}</button>
-            <button v-if="canPay && row.status === 'CONFIRMED'" type="button" class="text-[10px] font-bold text-success hover:underline" @click="openPay(row)">{{ $tv('Pagar') }}</button>
-            <button v-if="canPay && row.status !== 'DRAFT' && row.status !== 'VOID'" type="button" class="text-[10px] font-bold text-accent hover:underline" @click="openPayments(row)">{{ $tv('Pagos') }}</button>
-            <button v-if="canManage && ['DRAFT', 'CONFIRMED'].includes(row.status)" type="button" class="text-[10px] font-bold text-muted hover:underline" @click="openVoid(row)">{{ $tv('Anular') }}</button>
+            <AppButton v-if="canApprove && row.status === 'DRAFT'" variant="link" size="xs" @click="confirm(row)">{{ $tv('Confirmar') }}</AppButton>
+            <AppButton v-if="canPay && row.status === 'CONFIRMED'" variant="link" size="xs" class="!text-success" @click="openPay(row)">{{ $tv('Pagar') }}</AppButton>
+            <AppButton v-if="canPay && row.status !== 'DRAFT' && row.status !== 'VOID'" variant="link" size="xs" @click="openPayments(row)">{{ $tv('Pagos') }}</AppButton>
+            <AppButton v-if="canManage && ['DRAFT', 'CONFIRMED'].includes(row.status)" variant="link" size="xs" class="!text-muted hover:!text-primary" @click="openVoid(row)">{{ $tv('Anular') }}</AppButton>
           </div>
         </template>
       </BaseTable>
@@ -145,7 +145,7 @@
             </div>
             <div class="flex items-center gap-2">
               <span class="px-2 py-0.5 rounded-sm text-[10px] font-bold border" :class="paymentStatusClass(payment.status)">{{ paymentStatusLabel(payment.status) }}</span>
-              <button v-if="canPay && payment.status === 'ACTIVE'" type="button" class="text-[10px] font-bold text-warning hover:underline" @click="openReverse(payment)">{{ $tv('Reversar') }}</button>
+              <AppButton v-if="canPay && payment.status === 'ACTIVE'" variant="link" size="xs" class="!text-warning" @click="openReverse(payment)">{{ $tv('Reversar') }}</AppButton>
             </div>
           </div>
           <p v-if="payment.status === 'REVERSED'" class="mt-2 text-[10px] text-muted">{{ $tv('Motivo') }}: {{ payment.reversal_reason }} · {{ payment.reversed_by }}</p>
