@@ -30,6 +30,7 @@
           @blur="handleBlur"
           @keydown="handleKeydown"
         />
+        <!-- F2 只是提示：真正的 F2 聚焦由页面级 useListKeyboardNav 绑定到这里的输入框 -->
         <span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-bold text-muted">
           F2
         </span>

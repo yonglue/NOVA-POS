@@ -214,7 +214,8 @@
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { BrowserMultiFormatReader } from "@zxing/browser";
-import { BarcodeFormat, DecodeHintType } from "@zxing/library";
+import { DecodeHintType } from "@zxing/library";
+import { SCAN_FORMATS } from "./scanFormats";
 import { AlertTriangle, Image as ImageIcon, Keyboard, Loader2, RotateCcw, ScanBarcode, X, Zap } from "lucide-vue-next";
 import { localize, localizeReactive } from "../composables/useI18n";
 import { cleanScannedCode, normalizeBarcodeValue } from "./inventoryOps";
@@ -265,15 +266,7 @@ const IMAGE_MAX_SIDE = 1600;
 const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 
 const hints = new Map();
-hints.set(DecodeHintType.POSSIBLE_FORMATS, [
-  BarcodeFormat.QR_CODE,
-  BarcodeFormat.EAN_13,
-  BarcodeFormat.EAN_8,
-  BarcodeFormat.CODE_128,
-  BarcodeFormat.CODE_39,
-  BarcodeFormat.UPC_A,
-  BarcodeFormat.UPC_E,
-]);
+hints.set(DecodeHintType.POSSIBLE_FORMATS, SCAN_FORMATS);
 const reader = new BrowserMultiFormatReader(hints);
 
 const videoRef = ref(null);
@@ -431,7 +424,8 @@ async function startCamera() {
         if (!props.open || token !== startToken) return;
         const now = Date.now();
         if (!result) {
-          // 连续模式：同一编码持续在画面内时忽略；离开画面约 500ms 后才允许再次扫描。
+          // 连续模式：同一编码持续在画面内时忽略，离开画面约 500ms（CAMERA_ABSENCE_RESET_MS）后
+          // 才允许再次扫描；非连续模式另有 1.5 秒同码冷却（见下方 lastDetectedAt 判断）。
           if (activeCode) {
             if (!absentSince) absentSince = now;
             else if (now - absentSince >= CAMERA_ABSENCE_RESET_MS) {
