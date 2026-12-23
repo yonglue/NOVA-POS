@@ -12,8 +12,8 @@
 
     <!-- 数据表格区 -->
     <div class="space-y-4">
-      <div class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center gap-3">
-        <div class="w-full md:w-72">
+      <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center gap-2">
+        <div class="w-[204px] shrink-0">
           <BaseSearchInput
             v-model="searchQuery"
             :placeholder="$tv('Buscar cotización o cliente...')"
@@ -31,9 +31,12 @@
       <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs flex flex-col">
       <BaseTable
         embedded
+        sticky-first-column
         :columns="columns"
         :data="paginatedQuotations"
         :emptyText="activeTab === 'pending' ? $tv('No hay cotizaciones pendientes') : $tv('No hay historial de cotizaciones')"
+        :empty-description="activeTab === 'pending' ? $tv('Crea una cotización desde el POS Mayor') : $tv('Las cotizaciones convertidas aparecerán aquí')"
+        :empty-icon="FileText"
         minWidth="min-w-[760px]"
       >
         <template #cell-quotation_no="{ row }">

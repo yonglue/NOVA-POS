@@ -21,16 +21,6 @@
           @change="loadPortfolioAging"
         />
         <AppButton
-          v-if="activeSection === 'clients' && selectedIds.length > 0"
-          variant="danger-soft"
-          size="md"
-          write-action
-          :icon="Trash2"
-          @click="batchDeleteModalVisible = true"
-        >
-          {{ tExt.batchDelete }} ({{ selectedIds.length }})
-        </AppButton>
-        <AppButton
           v-if="hasPermission('clients:pii')"
           variant="secondary"
           size="md"
@@ -45,6 +35,7 @@
           write-action
           @click="bulkImportVisible = true"
         >{{ tExt.importClients }}</AppButton>
+        <div v-if="hasPermission('clients:manage')" class="w-px h-6 bg-line mx-0.5 shrink-0"></div>
         <AppButton
           v-if="hasPermission('clients:manage')"
           variant="primary"
@@ -59,10 +50,10 @@
     <!-- 工具条：搜索 + 类型（与 Inventario / Reportes 同位置：搜索固定在左上） -->
     <div
       v-if="activeSection !== 'movements'"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4"
     >
-      <div class="flex w-full flex-wrap items-center gap-3 md:w-auto">
-        <div class="w-full md:w-64">
+      <div class="flex w-full flex-wrap items-center gap-2 md:w-auto">
+        <div class="w-[204px] shrink-0">
           <BaseSearchInput
             data-testid="search-clients"
             :model-value="clientSearchQuery"
@@ -116,10 +107,34 @@
       v-if="activeSection !== 'movements'"
       class="flex flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs"
     >
+      <div
+        v-if="activeSection === 'clients' && selectedIds.length"
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-raised/60 px-4 py-2"
+        data-testid="clients-selection-bar"
+      >
+        <span class="text-xs font-semibold text-secondary">
+          {{ $tv('Seleccionados') }}: <span class="font-mono font-black text-primary">{{ selectedIds.length }}</span>
+        </span>
+        <div class="flex items-center gap-2">
+          <AppButton variant="ghost" size="sm" :icon="X" @click="selectedIds = []">
+            {{ $tv('Deseleccionar') }}
+          </AppButton>
+          <AppButton
+            v-if="hasPermission('clients:manage')"
+            variant="danger-soft"
+            size="sm"
+            write-action
+            :icon="Trash2"
+            @click="batchDeleteModalVisible = true"
+          >
+            {{ tExt.batchDelete }} ({{ selectedIds.length }})
+          </AppButton>
+        </div>
+      </div>
       <BaseTable
         embedded
         fixed
-        :max-height="'max(280px, calc(100dvh - 445px))'"
+        :max-height="activeSection === 'clients' && selectedIds.length ? 'max(280px, calc(100dvh - 490px))' : 'max(280px, calc(100dvh - 445px))'"
         :columns="activeSection === 'cobros' ? cobroColumns : clientColumns"
         :data="paginatedClients"
         :selectable="activeSection === 'clients'"
@@ -129,6 +144,7 @@
         row-key="id"
         :empty-text="activeSection === 'cobros' ? $tv('No hay saldos pendientes') : t.clients.empty"
         :empty-description="activeSection === 'cobros' ? $tv('Todas las facturas están cobradas') : $tv('Registra el primer cliente para empezar a facturar')"
+        :empty-icon="Users"
         :sort-key="sortKey"
         :sort-order="sortOrder"
         :is-row-active="(c) => detailVisible && currentClient?.id === c.id"
@@ -346,6 +362,8 @@ import {
   Plus,
   Trash2,
   Upload,
+  Users,
+  X,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";

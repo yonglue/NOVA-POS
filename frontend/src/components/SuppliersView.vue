@@ -637,13 +637,14 @@
         </div>
       </div>
       <template #footer>
-        <div class="flex justify-end gap-2">
+        <div class="flex w-full justify-end gap-3">
           <AppButton variant="secondary" size="md" :disabled="isVoidingPayment" @click="closeVoidPaymentModal">
             {{ t.common.cancel }}
           </AppButton>
           <AppButton
             variant="danger"
             size="md"
+            data-kb-submit
             data-testid="supplier-payment-void-confirm"
             :disabled="voidPaymentReason.trim().length < 3 || isVoidingPayment"
             :loading="isVoidingPayment"

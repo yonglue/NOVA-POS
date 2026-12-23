@@ -904,7 +904,7 @@
       </div>
 
       <template #footer>
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex w-full flex-wrap items-center justify-between gap-3">
           <p class="text-xs text-muted">
             {{ formatQty(receivePendingTotal) }} {{ tExt.pendingQty }}
           </p>
@@ -919,6 +919,7 @@
               variant="primary"
               size="md"
               data-testid="btn-confirm-receive"
+              data-kb-submit
               :icon="packageCheckIcon"
               write-action
               :loading="isReceiving"
@@ -1018,7 +1019,7 @@
       </div>
 
       <template #footer>
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex w-full flex-wrap items-center justify-between gap-3">
           <p class="text-xs text-muted">
             {{ formatQty(returnAvailableTotal) }} {{ tExt.detailReceived }}
           </p>
@@ -1033,6 +1034,7 @@
               variant="danger"
               size="md"
               data-testid="btn-confirm-return"
+              data-kb-submit
               :icon="rotateCcwIcon"
               write-action
               :loading="isReturning"

@@ -14,9 +14,9 @@
   <div class="w-full min-w-0 space-y-5">
     <!-- ==================== 工具栏 ==================== -->
     <div
-      class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap xl:flex-nowrap items-center justify-between gap-3"
+      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap xl:flex-nowrap items-center justify-between gap-2"
     >
-      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+      <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
         <div class="w-52 shrink-0">
           <BaseSearchInput
             data-testid="search-expenses"
@@ -51,10 +51,11 @@
           <option value="electronic">{{ $tv("Pago electrónico") }}</option>
         </select>
       </div>
-      <div class="flex items-center gap-3 shrink-0">
+      <div class="flex items-center gap-2 shrink-0">
         <AppButton variant="secondary" size="md" :icon="Download" @click="exportExpenses">
           {{ $tv("Exportar") }}
         </AppButton>
+        <div class="w-px h-6 bg-line mx-0.5 shrink-0"></div>
         <AppButton data-testid="new-expense" variant="primary" size="md" :icon="Plus" write-action @click="openNewExpense">
           {{ $tv("Registrar gasto") }}
         </AppButton>
@@ -110,10 +111,13 @@
     <!-- ==================== 数据表格 ==================== -->
     <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden">
       <BaseTable
+        embedded
+        sticky-first-column
         :columns="expenseColumns"
         :data="paginatedExpenses"
         :emptyText="tExt.empty"
         :emptyDescription="$tv('Registra el primer gasto del período')"
+        :empty-icon="Receipt"
         :isRowActive="(item) => detailModalVisible && currentExpense?.id === item.id"
         @row-click="openDetailModal"
         minWidth="min-w-[820px]"
@@ -210,6 +214,13 @@
       panel-class="max-h-[96vh]"
       @close="closeModal"
     >
+      <template v-if="modalMode === 'read' && currentExpense?.id" #header-actions>
+        <StatusBadge :type="currentExpense?.shift_id ? 'info' : 'gray'" dot>
+          {{ currentExpense?.shift_id ? $tv("Caja del turno") : $tv("Cuenta de la empresa") }}
+        </StatusBadge>
+      </template>
+      <Transition name="fade-slide" mode="out-in">
+        <div :key="modalMode + '-' + (currentExpense?.id || 'new')" class="w-full">
       <!-- 只读 -->
       <div v-if="modalMode === 'read'" class="p-6 space-y-5">
         <div class="rounded-xl border border-line bg-surface-raised p-4">
@@ -453,9 +464,11 @@
           </div>
         </FormSection>
       </div>
+        </div>
+      </Transition>
 
       <template #footer>
-        <div v-if="modalMode === 'read'" class="flex w-full items-center justify-end gap-2">
+        <div v-if="modalMode === 'read'" class="flex w-full items-center justify-end gap-3">
           <AppButton variant="secondary" size="md" @click="switchToEdit">
             {{ $tv("Editar") }}
           </AppButton>
@@ -463,11 +476,11 @@
             {{ $tv("Anular") }}
           </AppButton>
         </div>
-        <div v-else class="flex w-full items-center justify-end gap-2">
+        <div v-else class="flex w-full items-center justify-end gap-3">
           <AppButton variant="secondary" size="md" @click="closeModal">
             {{ t.common.cancel || "Cancelar" }}
           </AppButton>
-          <AppButton variant="primary" size="md" write-action :loading="isSubmitting" data-testid="expense-save" @click="saveExpense">
+          <AppButton variant="primary" size="md" write-action data-kb-submit :loading="isSubmitting" data-testid="expense-save" @click="saveExpense">
             {{ t.common.save || "Guardar" }}
           </AppButton>
         </div>
@@ -479,10 +492,11 @@
       :visible="isDeleteVisible"
       :title="$tv('Anular gasto')"
       size="standard"
+      body-class="p-3 sm:p-4"
       @update:visible="isDeleteVisible = $event"
       @close="isDeleteVisible = false"
     >
-      <div class="space-y-4 p-6">
+      <div class="space-y-4">
         <p class="text-xs leading-relaxed text-secondary">
           {{ $tv("El gasto no se borra: queda registrado como anulado y deja de contar en caja, utilidad y reportes.") }}
         </p>
@@ -497,7 +511,7 @@
         </div>
       </div>
       <template #footer>
-        <div class="flex justify-end gap-2">
+        <div class="flex w-full justify-end gap-3">
           <AppButton variant="secondary" size="md" @click="isDeleteVisible = false">
             {{ t.common.cancel }}
           </AppButton>
@@ -505,6 +519,7 @@
             variant="danger"
             size="md"
             write-action
+            data-kb-submit
             data-testid="expense-void-confirm"
             :disabled="voidReason.trim().length < 3 || isVoiding"
             @click="executeDelete"
