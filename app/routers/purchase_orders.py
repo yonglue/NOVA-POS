@@ -8,13 +8,13 @@ import json
 import math
 import os
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Optional
+from typing import List, Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from app.config import UPLOAD_DIR
 from app.i18n import t
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, func, cast, Numeric, Float
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
@@ -33,14 +33,18 @@ from app.deps import (
     can_view_supplier_debt,
     can_view_cost,
     has_permission,
+    require_admin,
 )
 from app.models import (
+    InventoryTransaction,
+    Product,
     PurchaseOrder,
     Supplier,
     SupplierPaymentRecord,
     SupplierPaymentAllocation,
 )
 from app.services.aging import get_ap_aging, parse_as_of, utc_to_ve_date
+from app.services.inventory_kind import classify_inventory_kind
 from fastapi.responses import StreamingResponse
 from app.services.supplier_statement_pdf import generate_supplier_statement
 from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload, ReceivePurchaseOrderRequest
@@ -382,8 +386,9 @@ def get_supplier_payment_history(
             "amount_usd": round(float(allocation.amount_usd or 0.0), 2),
             "allocation_type": allocation.allocation_type,
         })
+    active_payments = [p for p in payments if p.voided_at is None]
     method_totals: dict[tuple[str, str], dict] = {}
-    for payment in payments:
+    for payment in active_payments:
         key = (payment.payment_method, payment.currency)
         row = method_totals.setdefault(
             key,
@@ -396,8 +401,8 @@ def get_supplier_payment_history(
             "supplier_id": sup.id,
             "supplier_name": sup.name,
             "debt_usd": round(float(sup.debt_usd or 0.0), 2),
-            "paid_total_usd": round(sum(float(p.amount_usd or 0.0) for p in payments), 2),
-            "payment_count": len(payments),
+            "paid_total_usd": round(sum(float(p.amount_usd or 0.0) for p in active_payments), 2),
+            "payment_count": len(active_payments),
         },
         "method_totals": sorted(method_totals.values(), key=lambda x: x["payment_method"]),
         "payments": [
@@ -414,6 +419,10 @@ def get_supplier_payment_history(
                 "attachment_url": p.attachment_url,
                 "attachment_name": p.attachment_name,
                 "allocations": by_payment.get(p.id, []),
+                "voided": p.voided_at is not None,
+                "voided_at": p.voided_at.isoformat() if p.voided_at else None,
+                "voided_by": p.voided_by,
+                "void_reason": p.void_reason,
             }
             for p in payments
         ],
@@ -690,6 +699,174 @@ def pay_supplier(
     return result
 
 
+class SupplierPaymentVoidPayload(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=255)
+
+
+@router.post("/api/suppliers/payments/{payment_id}/void")
+def void_supplier_payment(
+    payment_id: int,
+    payload: SupplierPaymentVoidPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(require_admin),
+):
+    """作废/红冲一笔供应商付款（仅管理员；保留记录，不物理删除）。
+
+    同一事务内：标记作废 + 恢复供应商欠款 + 冲回采购单核销与付款状态 + 写审计日志。
+    实时付款汇总、对账单、应付账龄均按 voided_at IS NULL 自动排除该笔付款。
+    """
+    reason = (payload.reason or "").strip()
+    if len(reason) < 3:
+        raise HTTPException(
+            status_code=400,
+            detail="Indique el motivo de anulación (mínimo 3 caracteres).",
+        )
+
+    payment = session.exec(
+        select(SupplierPaymentRecord)
+        .where(SupplierPaymentRecord.id == payment_id)
+        .with_for_update()
+    ).first()
+    if not payment:
+        raise HTTPException(status_code=404, detail="Pago no encontrado.")
+    if payment.voided_at is not None:
+        raise HTTPException(status_code=409, detail="Este pago ya fue anulado.")
+
+    allocations = session.exec(
+        select(SupplierPaymentAllocation)
+        .where(SupplierPaymentAllocation.payment_id == payment.id)
+        .order_by(
+            SupplierPaymentAllocation.purchase_order_id.asc(),
+            SupplierPaymentAllocation.id.asc(),
+        )
+    ).all()
+
+    po_map: dict[int, PurchaseOrder] = {}
+    if allocations:
+        po_ids = sorted({int(a.purchase_order_id) for a in allocations})
+        pos = session.exec(
+            select(PurchaseOrder)
+            .where(PurchaseOrder.id.in_(po_ids))
+            .order_by(PurchaseOrder.id.asc())
+            .with_for_update()
+        ).all()
+        po_map = {int(po.id): po for po in pos}
+        if any(pid not in po_map for pid in po_ids):
+            raise HTTPException(
+                status_code=409,
+                detail="No se encontraron todas las órdenes aplicadas; no se puede anular con seguridad.",
+            )
+
+    supplier = session.exec(
+        select(Supplier).where(Supplier.id == payment.supplier_id).with_for_update()
+    ).first()
+    if not supplier:
+        raise HTTPException(
+            status_code=409,
+            detail="No se encontró el proveedor de este pago.",
+        )
+
+    debt_before = round(float(supplier.debt_usd or 0.0), 2)
+    allocated_sum = Decimal("0.00")
+    reverted_pos = []
+    allocation_snapshot = []
+
+    for allocation in allocations:
+        amount = Decimal(str(allocation.amount_usd or 0)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if amount <= Decimal("0.00"):
+            continue
+        po = po_map[int(allocation.purchase_order_id)]
+        paid_before = round(float(po.paid_amount_usd or 0.0), 2)
+        new_paid = Decimal(str(paid_before)) - amount
+        if new_paid < Decimal("0.00"):
+            new_paid = Decimal("0.00")
+        new_paid = new_paid.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        payable = Decimal(str(po.payable_amount_usd or 0.0)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if new_paid + Decimal("0.005") >= payable and payable > Decimal("0.00"):
+            po.payment_status = "PAID"
+        elif new_paid > Decimal("0.005"):
+            po.payment_status = "PARTIAL"
+        else:
+            po.payment_status = "UNPAID"
+        po.paid_amount_usd = float(new_paid)
+        session.add(po)
+        allocated_sum += amount
+        allocation_snapshot.append({
+            "po_id": po.id,
+            "po_no": po.po_no,
+            "amount_usd": float(amount),
+        })
+        reverted_pos.append({
+            "po_id": po.id,
+            "po_no": po.po_no,
+            "amount_reverted_usd": float(amount),
+            "paid_before_usd": paid_before,
+            "paid_after_usd": float(new_paid),
+            "payment_status": po.payment_status,
+        })
+
+    if allocated_sum > Decimal("0.00"):
+        restored_usd = allocated_sum
+    else:
+        restored_usd = Decimal(str(payment.amount_usd or 0))
+        if restored_usd < Decimal("0.00"):
+            restored_usd = Decimal("0.00")
+        restored_usd = restored_usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    new_debt = (Decimal(str(supplier.debt_usd or 0)) + restored_usd).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    supplier.debt_usd = float(new_debt)
+    session.add(supplier)
+
+    voided_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    payment.voided_at = voided_at
+    payment.voided_by = actor.username
+    payment.void_reason = reason
+    session.add(payment)
+
+    session.flush()
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="VOID_SUPPLIER_PAYMENT",
+        details=(
+            f"Pago a proveedor anulado (ID:{payment.id}) {supplier.name}: "
+            f"${float(payment.amount_usd or 0):.2f}; motivo: {reason}"
+        ),
+        before={
+            "voided": False,
+            "amount_usd": float(payment.amount_usd or 0),
+            "supplier_id": supplier.id,
+            "supplier_debt_usd": debt_before,
+            "allocations": allocation_snapshot,
+        },
+        after={
+            "voided": True,
+            "voided_by": actor.username,
+            "void_reason": reason,
+            "voided_at": voided_at.isoformat(),
+            "restored_debt_usd": float(restored_usd),
+            "supplier_debt_usd": supplier.debt_usd,
+            "reverted_pos": reverted_pos,
+        },
+    )
+    session.commit()
+
+    return {
+        "status": "success",
+        "payment_id": payment.id,
+        "restored_debt_usd": float(restored_usd),
+        "remaining_debt": supplier.debt_usd,
+        "voided_at": voided_at.isoformat(),
+    }
+
+
 # ──────────────────────────── 采购订单接口 ────────────────────────────
 @router.post("/api/purchase-orders")
 def create_purchase_order(
@@ -790,6 +967,116 @@ def create_purchase_order(
     po_id = po.id
 
     return {"status": "success", "po_id": po_id, "po_no": po_no, "message": "Orden de compra creada (pendiente de recepción)"}
+
+
+@router.put("/api/purchase-orders/{po_id}")
+def update_purchase_order(
+    po_id: int,
+    payload: CreatePurchaseOrderRequest,
+    actor: Actor = Depends(RequirePermission("procurement:create")),
+    _cost_actor: Actor = Depends(RequirePermission("data:cost_view")),
+    session: Session = Depends(get_session),
+):
+    po = session.exec(
+        select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update()
+    ).first()
+    if not po:
+        raise HTTPException(status_code=404, detail="Orden de compra no encontrada")
+    if po.status != "PENDING":
+        raise HTTPException(status_code=400, detail=t("PO_MUST_BE_PENDING"))
+
+    seen_item_keys: set[tuple[str, str]] = set()
+    for item in payload.items:
+        duplicate_key = (normalize_product_code(item.oem), normalize_brand(item.brand))
+        if duplicate_key in seen_item_keys:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "PO_DUPLICATE_ITEM",
+                    "message": f"Artículo duplicado en la orden: {item.oem} / {item.brand or 'GENERAL'}",
+                    "oem": item.oem,
+                    "brand": item.brand or "GENERAL",
+                },
+            )
+        seen_item_keys.add(duplicate_key)
+
+    supplier_name = payload.supplier_name.strip()
+    if not supplier_name:
+        supplier_name = "Proveedor general / Cliente ocasional"
+
+    supplier = session.exec(select(Supplier).where(Supplier.name == supplier_name)).first()
+    if not supplier:
+        if not has_permission(actor, "procurement:suppliers"):
+            raise HTTPException(
+                status_code=403,
+                detail=t("AUTH_PERMISSION_MISSING", permission="procurement:suppliers"),
+            )
+        supplier = Supplier(name=supplier_name, contact_person="Contacto predeterminado", debt_usd=0.0)
+        session.add(supplier)
+        session.flush()
+
+    requested_po_no = payload.po_no.strip() if payload.po_no and payload.po_no.strip() else po.po_no
+    if requested_po_no != po.po_no:
+        dup_po = session.exec(
+            select(PurchaseOrder).where(
+                PurchaseOrder.po_no == requested_po_no,
+                PurchaseOrder.id != po_id,
+            )
+        ).first()
+        if dup_po:
+            raise HTTPException(status_code=400, detail=t("PO_NO_EXISTS", po_no=requested_po_no))
+
+    total_amount_cents = 0
+    items_snapshot = []
+    for item in payload.items:
+        d_price = Decimal(str(item.unit_price))
+        d_qty = Decimal(str(item.quantity))
+        line_total = (d_price * d_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total_amount_cents += int(line_total * 100)
+
+        snapshot = item.model_dump()
+        snapshot["quantity"] = float(d_qty)
+        snapshot["unit_price"] = float(item.unit_price)
+        items_snapshot.append(snapshot)
+
+    base_amount_usd = total_amount_cents / 100
+    iva_amount_usd = round(float(payload.iva_amount_usd or 0.0), 2)
+    igtf_amount_usd = round(float(payload.igtf_amount_usd or 0.0), 2)
+    total_amount_usd = round(base_amount_usd + iva_amount_usd + igtf_amount_usd, 2)
+
+    terms_days = (
+        int(payload.payment_terms_days)
+        if payload.payment_terms_days is not None
+        else int(supplier.payment_terms if supplier.payment_terms is not None else 30)
+    )
+
+    po.po_no = requested_po_no
+    po.supplier_id = supplier.id
+    po.base_amount_usd = base_amount_usd
+    po.iva_amount_usd = iva_amount_usd
+    po.igtf_amount_usd = igtf_amount_usd
+    po.total_amount_usd = total_amount_usd
+    po.expected_date = payload.expected_date
+    po.payment_terms_days = terms_days
+    po.supplier_invoice_no = (payload.supplier_invoice_no or "").strip() or None
+    po.notes = (payload.notes or "").strip() or None
+    po.items_json = json.dumps(items_snapshot, ensure_ascii=False)
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="UPDATE_PURCHASE_ORDER",
+        details=f"Actualizar orden de compra: {po.po_no}, proveedor: {supplier_name}, base: ${base_amount_usd:.2f}, IVA: ${iva_amount_usd:.2f}, IGTF: ${igtf_amount_usd:.2f}, total: ${total_amount_usd:.2f}",
+    )
+    session.commit()
+    session.refresh(po)
+    return {
+        "status": "success",
+        "po_id": po.id,
+        "po_no": po.po_no,
+        "message": "Orden de compra actualizada",
+    }
 
 
 @router.put("/api/purchase-orders/{po_id}/cancel")
@@ -1168,6 +1455,246 @@ def receive_purchase_order(
         raise HTTPException(status_code=500, detail=t("INTERNAL_ERROR"))
 
 
+class ReturnPurchaseOrderItem(BaseModel):
+    oem: str
+    brand: Optional[str] = "GENERAL"
+    quantity: float = Field(gt=0)
+
+
+class ReturnPurchaseOrderRequest(BaseModel):
+    items: List[ReturnPurchaseOrderItem] = Field(min_length=1)
+    reason: Optional[str] = None
+    request_id: Optional[str] = None
+
+
+@router.post("/api/purchase-orders/{po_id}/return")
+def return_purchase_order(
+    po_id: int,
+    payload: ReturnPurchaseOrderRequest,
+    actor: Actor = Depends(RequirePermission("procurement:receive")),
+    session: Session = Depends(get_session),
+):
+    """采购退货/收货冲销：仅针对已收货或部分收货订单，原子扣减库存、流水、已收金额与供应商欠款。"""
+    req_id = (payload.request_id or "").strip() or None
+    idem_key = operation_key("purchase_return", req_id)
+    idem_payload = {
+        "po_id": po_id,
+        **payload.model_dump(exclude={"request_id"}, mode="json"),
+    }
+    replayed = replay_or_conflict(session, idem_key, "purchase_return", idem_payload)
+    if replayed is not None:
+        return replayed
+
+    try:
+        po = session.exec(
+            select(PurchaseOrder)
+            .where(PurchaseOrder.id == po_id)
+            .with_for_update()
+        ).first()
+        if not po:
+            raise HTTPException(status_code=404, detail="Orden de compra no encontrada")
+
+        replayed = replay_or_conflict(session, idem_key, "purchase_return", idem_payload)
+        if replayed is not None:
+            return replayed
+
+        if po.status not in ("PARTIALLY_RECEIVED", "RECEIVED"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"No se puede devolver una orden en estado {po.status}",
+            )
+
+        def item_key(oem, brand):
+            return (normalize_product_code(oem), normalize_brand(brand))
+
+        ordered_items = json.loads(po.items_json or "[]")
+        ordered = {item_key(it.get("oem"), it.get("brand")): it for it in ordered_items}
+        received_map: dict[tuple[str, str], Decimal] = {}
+        if po.received_items_json:
+            for it in json.loads(po.received_items_json):
+                received_map[item_key(it.get("oem"), it.get("brand"))] = qty(
+                    it.get("received_quantity", 0)
+                )
+
+        po_base = Decimal(str(po.base_amount_usd or 0))
+        po_tax_total = Decimal(str(po.iva_amount_usd or 0)) + Decimal(str(po.igtf_amount_usd or 0))
+        tax_ratio = (po_tax_total / po_base) if po_base > 0 else Decimal("0")
+        CENT = Decimal("0.01")
+
+        def line_base_at(item, q: Decimal) -> Decimal:
+            return (Decimal(str(item.get("unit_price", 0))) * q).quantize(CENT, rounding=ROUND_HALF_UP)
+
+        requested: dict[tuple[str, str], Decimal] = {}
+        for req_item in payload.items:
+            k = item_key(req_item.oem, req_item.brand)
+            if k not in ordered:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Artículo no pertenece a la orden: {req_item.oem} / {req_item.brand or 'GENERAL'}",
+                )
+            rq = qty(req_item.quantity)
+            if rq <= 0:
+                raise HTTPException(status_code=400, detail="La cantidad a devolver debe ser mayor a 0")
+            requested[k] = requested.get(k, Decimal("0")) + rq
+
+        supplier = session.exec(
+            select(Supplier).where(Supplier.id == po.supplier_id).with_for_update()
+        ).first()
+        supplier_name = supplier.name if supplier else "Desconocido"
+        reason_text = (payload.reason or "").strip() or f"Devolución PO {po.po_no}"
+
+        total_return_amount = Decimal("0.00")
+        returned_lines = []
+
+        for k, ret_qty in requested.items():
+            item = ordered[k]
+            already_received = qty(received_map.get(k, 0))
+            if ret_qty > already_received:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"No se puede devolver más de lo recibido para {item.get('oem')} (recibido: {float(already_received)}, solicitado: {float(ret_qty)})",
+                )
+
+            norm_oem = normalize_product_code(item.get("oem"))
+            norm_brand = normalize_brand(item.get("brand"))
+            candidates = session.exec(
+                select(Product)
+                .where(Product.is_active == True)  # noqa: E712
+                .where(func.upper(Product.oem) == norm_oem)
+                .with_for_update()
+            ).all()
+            part = None
+            for cand in candidates:
+                if normalize_brand(cand.brand) == norm_brand:
+                    part = cand
+                    break
+            if part is None and len(candidates) == 1:
+                part = candidates[0]
+            if part is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Producto no encontrado en inventario para devolución: {item.get('oem')}",
+                )
+
+            current_stock = qty(part.stock)
+            if current_stock < ret_qty:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Stock insuficiente para devolver {item.get('oem')} (stock: {float(current_stock)}, devolución: {float(ret_qty)})",
+                )
+
+            new_stock = (current_stock - ret_qty).quantize(Decimal("0.0001"))
+            part.stock = new_stock
+            session.add(part)
+
+            prev_base = line_base_at(item, already_received)
+            new_received = (already_received - ret_qty).quantize(Decimal("0.0001"))
+            new_base = line_base_at(item, new_received)
+            line_base_delta = prev_base - new_base
+            line_cost_total = (line_base_delta * (Decimal("1") + tax_ratio)).quantize(
+                CENT, rounding=ROUND_HALF_UP
+            )
+            unit_cost = (line_cost_total / ret_qty).quantize(CENT, rounding=ROUND_HALF_UP)
+
+            received_map[k] = new_received
+            total_return_amount += line_cost_total
+
+            session.add(
+                InventoryTransaction(
+                    part_id=part.id,
+                    part_oem=part.oem,
+                    part_name=part.name,
+                    type="PURCHASE_RETURN",
+                    kind=classify_inventory_kind("PURCHASE_RETURN", supplier_name, None, reason_text),
+                    quantity=-ret_qty,
+                    balance_after=new_stock,
+                    unit_price=float(unit_cost),
+                    total_amount=-float(line_cost_total),
+                    customer_or_supplier=supplier_name,
+                    operator=actor.username,
+                    reason=reason_text,
+                )
+            )
+            returned_lines.append({
+                "oem": item.get("oem"),
+                "brand": item.get("brand") or "GENERAL",
+                "returned_quantity": float(ret_qty),
+                "amount_usd": float(line_cost_total),
+            })
+
+        total_return_amount = total_return_amount.quantize(CENT, rounding=ROUND_HALF_UP)
+        purchase_receive.update_supplier_debt(session, supplier, -total_return_amount)
+
+        received_snapshot = []
+        any_received = False
+        fully_received = True
+        for k, item in ordered.items():
+            rq = qty(received_map.get(k, 0))
+            if rq > 0:
+                any_received = True
+            if rq < qty(item["quantity"]):
+                fully_received = False
+            cum_base = line_base_at(item, rq)
+            received_snapshot.append({
+                **item,
+                "quantity": float(qty(item["quantity"])),
+                "received_quantity": float(rq),
+                "received_line_total": float(cum_base),
+                "received_line_total_with_tax": float(
+                    (cum_base * (Decimal("1") + tax_ratio)).quantize(CENT, rounding=ROUND_HALF_UP)
+                ),
+            })
+
+        po.received_amount_usd = max(
+            0.0,
+            round(float(po.received_amount_usd or 0.0) - float(total_return_amount), 2),
+        )
+        po.received_items_json = json.dumps(received_snapshot, ensure_ascii=False)
+        if not any_received:
+            po.status = "PENDING"
+        elif fully_received:
+            po.status = "RECEIVED"
+        else:
+            po.status = "PARTIALLY_RECEIVED"
+
+        paid = float(po.paid_amount_usd or 0.0)
+        if po.received_amount_usd <= 0.009:
+            po.payment_status = "PAID" if paid > 0.009 else "UNPAID"
+        elif paid >= float(po.received_amount_usd) - 0.009:
+            po.payment_status = "PAID"
+        elif paid > 0.009:
+            po.payment_status = "PARTIAL"
+        else:
+            po.payment_status = "UNPAID"
+
+        session.add(po)
+        result = {
+            "status": "success",
+            "po_id": po_id,
+            "po_status": po.status,
+            "returned_now_usd": float(total_return_amount),
+            "received_total_usd": po.received_amount_usd,
+            "items": returned_lines,
+            "message": "Devolución registrada: stock y cuenta por pagar actualizados",
+        }
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="RETURN_PURCHASE_ORDER",
+            details=(
+                f"Devolución de compra: {po.po_no}, proveedor: {supplier_name}, "
+                f"devuelto: ${float(total_return_amount):.2f}, acumulado: ${po.received_amount_usd:.2f}, "
+                f"estado: {po.status}, motivo: {reason_text}"
+            ),
+        )
+        result, _replayed = commit_idempotent(session, idem_key, "purchase_return", idem_payload, result)
+        return result
+    except Exception:
+        session.rollback()
+        raise
+
+
 @router.get("/api/purchase-orders", response_model=None)
 def get_purchase_orders(
     session: Session = Depends(get_session),
@@ -1270,7 +1797,11 @@ def get_supplier_statement(
         
     # 查询该供应商的所有采购单和付款记录
     orders = session.exec(select(PurchaseOrder).where(PurchaseOrder.supplier_id == supplier_id)).all()
-    payments = session.exec(select(SupplierPaymentRecord).where(SupplierPaymentRecord.supplier_id == supplier_id)).all()
+    payments = session.exec(
+        select(SupplierPaymentRecord)
+        .where(SupplierPaymentRecord.supplier_id == supplier_id)
+        .where(SupplierPaymentRecord.voided_at.is_(None))
+    ).all()
     
     pdf_bytes = generate_supplier_statement(sup, orders, payments, lang=lang, db_session=session)
     

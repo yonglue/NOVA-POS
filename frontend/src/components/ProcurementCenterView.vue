@@ -10,11 +10,11 @@
     <!-- 第二层：统一操作栏（订单） -->
     <div
       v-if="activeTab === 'orders'"
-      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
+      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-2"
     >
       <!-- 左侧：筛选、搜索、日期 -->
-      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-        <div class="w-full md:w-64 shrink-0">
+      <div class="flex flex-nowrap items-center gap-2 min-w-0">
+        <div class="w-[204px] shrink-0">
           <BaseSearchInput
             data-testid="search-procurement"
             v-model="orderSearchQuery"
@@ -39,26 +39,8 @@
       </div>
 
       <!-- 右侧：按钮 -->
-      <div class="flex items-center gap-3 shrink-0">
-        <!-- 批量操作 -->
-        <transition name="fade">
-          <div
-            v-if="activeTab === 'orders' && selectedOrderIds.length > 0"
-            class="flex items-center gap-2"
-          >
-            <span
-              class="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md"
-              >{{ tExt.selected }} {{ selectedOrderIds.length }}</span
-            >
-            <AppButton
-              variant="danger-soft"
-              size="sm"
-              write-action
-              @click="batchCancelOrders"
-            >{{ tExt.batchVoid }}</AppButton>
-            <AppButton variant="link" size="xs" @click="clearOrderSelection">{{ tExt.deselect }}</AppButton>
-          </div>
-        </transition>
+      <div class="flex flex-wrap items-center justify-end gap-2 shrink-0 max-w-full">
+        <div v-if="activeTab === 'orders' && canCreatePurchase" class="w-px h-6 bg-line mx-1"></div>
 
         <AppButton
           v-if="activeTab === 'orders' && canCreatePurchase"
@@ -76,20 +58,48 @@
       v-if="activeTab === 'orders'"
       class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col"
     >
+      <div
+        v-if="selectedOrderIds.length"
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-raised/60 px-4 py-2"
+        data-testid="orders-selection-bar"
+      >
+        <span class="text-xs font-semibold text-secondary">
+          {{ tExt.selected }}: <span class="font-mono font-black text-primary">{{ selectedOrderIds.length }}</span>
+        </span>
+        <div class="flex items-center gap-2">
+          <AppButton variant="ghost" size="sm" :icon="X" @click="clearOrderSelection">
+            {{ tExt.deselect }}
+          </AppButton>
+          <AppButton
+            variant="danger-soft"
+            size="sm"
+            write-action
+            :icon="XCircle"
+            @click="batchCancelOrders"
+          >
+            {{ tExt.batchVoid }} ({{ selectedOrderIds.length }})
+          </AppButton>
+        </div>
+      </div>
       <BaseTable
           embedded
           :columns="poColumns"
           :data="paginatedOrders"
           selectable
+          sticky-first-column
           row-key="id"
           v-model:selected-ids="selectedOrderIds"
           min-width="min-w-[900px]"
-          max-height="calc(100vh - 332px)"
+          :max-height="selectedOrderIds.length ? 'calc(100vh - 390px)' : 'calc(100vh - 342px)'"
           fixed
           :empty-text="orderSubTab === 'current' ? tExt.emptyCurrent : tExt.emptyHistory"
+          :empty-description="orderSubTab === 'current' ? $tv('Crea una nueva orden de compra o genera una desde Reabastecimiento') : $tv('Las órdenes recibidas o anuladas aparecerán aquí')"
           :empty-icon="ClipboardList"
           @row-click="openOrderModal"
         >
+          <template v-if="orderSubTab === 'current' && canCreatePurchase" #empty-action>
+            <AppButton size="sm" :icon="Plus" @click="openCreateModal">{{ tExt.newPo }}</AppButton>
+          </template>
           <template #cell-po_no="{ row: order }">
             <span class="font-mono font-bold text-accent">{{ order.po_no }}</span>
           </template>
@@ -143,12 +153,20 @@
             </div>
           </template>
           <template #cell-actions="{ row: order }">
-            <div class="flex items-center justify-start gap-1.5" @click.stop>
+            <div class="flex items-center justify-center gap-1.5" @click.stop>
               <ActionButton
                 icon="Eye"
                 color="blue"
                 :tooltip="tExt.btnDetail"
                 @click="openOrderModal(order)"
+              />
+              <ActionButton
+                v-if="order.status === 'PENDING' && canCreatePurchase"
+                icon="Pencil"
+                color="blue"
+                data-testid="btn-edit-order"
+                :tooltip="$tv('Editar orden')"
+                @click="openEditOrder(order)"
               />
               <ActionButton
                 v-if="order.status === 'PENDING' && canCancelPurchase"
@@ -164,6 +182,14 @@
                 data-testid="btn-receive-order"
                 :tooltip="tExt.btnReceive"
                 @click="openReceiveModal(order)"
+              />
+              <ActionButton
+                v-if="canReturnOrder(order) && canReceivePurchase"
+                icon="RotateCcw"
+                color="rose"
+                data-testid="btn-return-order"
+                :tooltip="tExt.btnReturn"
+                @click="openReturnModal(order)"
               />
               <ActionButton
                 v-if="canPaySupplier && order.payment_status !== 'PAID' && orderUnpaidAmount(order) > 0"
@@ -192,10 +218,10 @@
     <!-- 第二层：统一操作栏（补货） -->
     <div
       v-if="activeTab === 'suggestions'"
-      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
+      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-2"
     >
-      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-        <div class="w-full md:w-64 shrink-0">
+      <div class="flex flex-nowrap items-center gap-2 min-w-0">
+        <div class="w-[204px] shrink-0">
           <BaseSearchInput
             data-testid="search-suggestions"
             v-model="orderSearchQuery"
@@ -204,7 +230,7 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-3 shrink-0 flex-wrap">
+      <div class="flex flex-wrap items-center justify-end gap-2 shrink-0 max-w-full">
         <transition name="fade">
           <div
             v-if="selectedSuggestionIds.length > 0"
@@ -265,12 +291,17 @@
     <BaseModal
       :visible="isOrderModalVisible"
       :title="currentOrderDetail?.po_no || tExt.orderDetailTitle"
-      size="xl"
-      body-class="p-0"
+      size="2xl"
+      body-class="p-3 sm:p-4"
       panel-class="max-h-[96vh]"
       @close="isOrderModalVisible = false"
     >
-      <div v-if="currentOrderDetail" class="space-y-4 p-5">
+      <template v-if="currentOrderDetail" #header-actions>
+        <StatusBadge :type="orderStatusTone(currentOrderDetail)">
+          {{ orderStatusLabel(currentOrderDetail) }}
+        </StatusBadge>
+      </template>
+      <div v-if="currentOrderDetail" class="space-y-4">
         <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
           <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
             <div>
@@ -408,6 +439,16 @@
           <div class="flex items-center gap-3">
             <AppButton variant="secondary" size="md" @click="isOrderModalVisible = false">{{ $tv('Cerrar') }}</AppButton>
             <AppButton
+              v-if="canReturnOrder(currentOrderDetail) && canReceivePurchase"
+              variant="danger-soft"
+              size="md"
+              :icon="rotateCcwIcon"
+              write-action
+              @click="openReturnModal(currentOrderDetail)"
+            >
+              {{ tExt.btnReturn }}
+            </AppButton>
+            <AppButton
               v-if="canReceiveOrder(currentOrderDetail) && canReceivePurchase"
               variant="primary"
               size="md"
@@ -426,12 +467,12 @@
     <BaseModal
       :visible="isSuggestionModalVisible"
       :title="currentSuggestion?.name || tExt.suggestionDetailTitle"
-      size="lg"
-      body-class="p-0"
-      panel-class="max-h-[92vh]"
+      size="xl"
+      body-class="p-3 sm:p-4"
+      panel-class="max-h-[96vh]"
       @close="isSuggestionModalVisible = false"
     >
-      <div v-if="currentSuggestion" class="space-y-5 p-6">
+      <div v-if="currentSuggestion" class="space-y-4">
         <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
           <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
             <div>
@@ -488,11 +529,11 @@
     <!-- 新建采购单弹窗 -->
     <BaseModal
       :visible="isCreateModalVisible"
-      :title="tExt.createPoTitle"
-      size="xl"
+      :title="editingOrderId ? $tv('Editar orden de compra') : tExt.createPoTitle"
+      size="2xl"
       :auto-focus="false"
-      panel-class="w-[90vw] max-w-[1000px] h-[85vh] max-h-[850px] overflow-visible"
-      body-class="p-6 flex flex-col min-h-0"
+      panel-class="max-h-[96vh] overflow-visible"
+      body-class="p-3 sm:p-4 flex flex-col min-h-0"
       @update:visible="isCreateModalVisible = $event"
     >
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0 mb-6">
@@ -755,7 +796,7 @@
             </div>
           </div>
       <template #footer>
-        <div class="flex items-center justify-between">
+        <div class="flex w-full items-center justify-between gap-4">
           <div class="text-sm text-secondary">
             {{ tExt.poTotalLabel }}:
             <span class="font-mono tabular-nums text-secondary">{{ formatMoney(poSubtotalAmount) }}</span>
@@ -766,7 +807,7 @@
             <AppButton variant="secondary" size="md" @click="isCreateModalVisible = false">
               {{ $tv("Cancelar") }}
             </AppButton>
-            <AppButton variant="primary" size="md" write-action :loading="isSubmittingPO" @click="submitPO">
+            <AppButton variant="primary" size="md" write-action data-kb-submit :loading="isSubmittingPO" @click="submitPO">
               {{ isSubmittingPO ? tExt.creating : tExt.createPoBtn }}
             </AppButton>
           </div>
@@ -790,7 +831,7 @@
           <AppButton variant="secondary" size="md" @click="isSupplierModalVisible = false">
             {{ t.common.cancel || "Cancelar" }}
           </AppButton>
-          <AppButton variant="primary" size="md" write-action :loading="isSavingSupplier" @click="saveNewSupplier">
+          <AppButton variant="primary" size="md" write-action data-kb-submit :loading="isSavingSupplier" @click="saveNewSupplier">
             {{ tExt.saveSupBtn }}
           </AppButton>
         </div>
@@ -801,10 +842,10 @@
     <BaseModal
       :visible="isReceiveModalVisible"
       :title="tExt.receiveTitle"
-      size="xl"
+      size="2xl"
       :auto-focus="false"
-      panel-class="w-[90vw] max-w-[820px] h-[80vh] max-h-[780px]"
-      body-class="p-6 flex flex-col min-h-0"
+      panel-class="max-h-[96vh]"
+      body-class="p-3 sm:p-4 flex flex-col min-h-0"
       @update:visible="isReceiveModalVisible = $event"
     >
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised/50 px-4 py-3">
@@ -905,6 +946,106 @@
       @confirm="handlePriceAnomalyConfirm"
     />
 
+    <!-- 采购退货弹窗 -->
+    <BaseModal
+      :visible="isReturnModalVisible"
+      :title="tExt.returnTitle"
+      size="2xl"
+      :auto-focus="false"
+      panel-class="max-h-[96vh]"
+      body-class="p-3 sm:p-4 flex flex-col min-h-0"
+      @update:visible="isReturnModalVisible = $event"
+    >
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised/50 px-4 py-3">
+        <div>
+          <p class="font-mono text-sm font-bold text-accent">{{ returnOrderRef?.po_no }}</p>
+          <p class="mt-1 text-xs text-muted">{{ getSupplierName(returnOrderRef?.supplier_id) }}</p>
+        </div>
+        <div class="text-right">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ canViewCost ? tExt.returnTotal : tExt.returnQty }}</p>
+          <p class="font-mono tabular-nums text-xl font-black text-danger">{{ canViewCost ? formatMoney(returnAmount) : `${formatQty(returnQtyTotal)} / ${formatQty(returnAvailableTotal)}` }}</p>
+        </div>
+      </div>
+
+      <p class="mb-4 shrink-0 text-xs leading-5 text-muted">{{ tExt.returnSubtitle }}</p>
+
+      <div class="mb-4 shrink-0">
+        <BaseInput
+          v-model="returnReason"
+          :label="tExt.returnReasonLabel"
+          :placeholder="tExt.returnReasonPlaceholder"
+        />
+      </div>
+
+      <div class="flex-1 overflow-y-auto rounded-xl border border-line">
+        <table class="w-full text-left text-xs">
+          <thead class="sticky top-0 z-10 bg-surface-muted text-secondary">
+            <tr class="uppercase tracking-wider">
+              <th class="px-3 py-2.5 font-bold">{{ $tv("Producto") }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.orderedQty }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.detailReceived }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.returnQty }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="line in returnLines" :key="line.key" class="border-t border-line/60">
+              <td class="px-3 py-2.5">
+                <p class="font-bold text-primary">{{ line.name }}</p>
+                <p class="font-mono text-[10px] text-muted">{{ line.oem }} · {{ line.brand }}</p>
+              </td>
+              <td class="px-3 py-2.5 text-center font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</td>
+              <td class="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-success">{{ formatQty(line.received) }}</td>
+              <td class="px-3 py-2.5">
+                <div class="mx-auto w-24" data-return-qty>
+                  <BaseInput
+                    v-model.number="line.return_qty"
+                    type="number"
+                    min="0"
+                    :step="qtyStep(Boolean(line.base_unit_allows_decimal))"
+                    :inputmode="line.base_unit_allows_decimal ? 'decimal' : 'numeric'"
+                    :max="line.received"
+                    :disabled="line.received === 0"
+                    class="text-center"
+                  />
+                  <p v-if="line.return_qty > line.received" class="mt-1 text-[10px] font-bold text-danger">
+                    {{ tExt.returnExcess }}
+                  </p>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <template #footer>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-muted">
+            {{ formatQty(returnAvailableTotal) }} {{ tExt.detailReceived }}
+          </p>
+          <div class="flex items-center gap-3">
+            <AppButton variant="secondary" size="md" :disabled="returnAvailableTotal <= 0" @click="fillReturnAll">
+              {{ tExt.returnAll }}
+            </AppButton>
+            <AppButton variant="secondary" size="md" @click="isReturnModalVisible = false">
+              {{ $tv("Cancelar") }}
+            </AppButton>
+            <AppButton
+              variant="danger"
+              size="md"
+              data-testid="btn-confirm-return"
+              :icon="rotateCcwIcon"
+              write-action
+              :loading="isReturning"
+              :disabled="!returnPayloadValid"
+              @click="submitReturn"
+            >
+              {{ isReturning ? tExt.returning : tExt.returnConfirm }}
+            </AppButton>
+          </div>
+        </div>
+      </template>
+    </BaseModal>
+
     <!-- 确认弹窗 -->
     <ConfirmDialog
       write-action
@@ -951,6 +1092,7 @@ import {
   ClipboardList,
   PackageCheck,
   PackagePlus,
+  RotateCcw,
   ChevronDown,
   X,
 } from "lucide-vue-next";
@@ -995,6 +1137,7 @@ import {
 } from "../utils/procurementFormat";
 
 const packageCheckIcon = PackageCheck;
+const rotateCcwIcon = RotateCcw;
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
@@ -1152,6 +1295,18 @@ const tExt = computed(() => {
     toastReceiveSuccess: "Entrada de mercancía exitosa",
     toastPoCreated: "Orden creada",
     toastBatchVoided: "Anulados",
+    btnReturn: "Devolver mercancía",
+    returnTitle: "Devolución de compra",
+    returnSubtitle: "Indique la cantidad a devolver al proveedor. Se descontará del inventario y de la cuenta por pagar.",
+    returnQty: "Devolver ahora",
+    returnAll: "Devolver todo",
+    returnReasonLabel: "Motivo (Opcional)",
+    returnReasonPlaceholder: "Ej: mercancía dañada o equivocada",
+    returnTotal: "Total a descontar",
+    returnConfirm: "Confirmar devolución",
+    returning: "Procesando...",
+    returnExcess: "No puede superar lo recibido",
+    returnSuccess: "Devolución registrada",
   });
 });
 
@@ -1274,9 +1429,9 @@ const poColumns = computed(() => [
   {
     key: "actions",
     label: tExt.value.actions,
-    align: "left",
-    headerClass: "px-2.5 text-left w-[150px]",
-    cellClass: "px-2.5 whitespace-nowrap",
+    align: "center",
+    headerClass: "px-2.5 text-center w-[150px]",
+    cellClass: "px-2.5 text-center whitespace-nowrap",
   },
 ]);
 
@@ -1429,6 +1584,7 @@ const currentSuggestion = ref(null);
 
 const isCreateModalVisible = ref(false);
 const isSubmittingPO = ref(false);
+const editingOrderId = ref(null);
 const poForm = ref({
   supplier_name: "",
   po_no: "",
@@ -1498,6 +1654,7 @@ const handleKeydown = (e) => {
       return;
     }
     if (isConfirmVisible.value) isConfirmVisible.value = false;
+    else if (isReturnModalVisible.value) isReturnModalVisible.value = false;
     else if (isSupplierModalVisible.value) isSupplierModalVisible.value = false;
     else if (isCreateModalVisible.value) isCreateModalVisible.value = false;
   }
@@ -1563,6 +1720,133 @@ const orderProgressPercent = (order) => purchaseProgressPercent(order);
 
 const canReceiveOrder = (order) =>
   order && ["PENDING", "PARTIALLY_RECEIVED"].includes(order.status);
+
+const canReturnOrder = (order) =>
+  order && ["PARTIALLY_RECEIVED", "RECEIVED"].includes(order.status);
+
+const isReturnModalVisible = ref(false);
+const returnOrderRef = ref(null);
+const returnLines = ref([]);
+const returnReason = ref("");
+const isReturning = ref(false);
+const returnRequestId = ref("");
+const makeReturnRequestId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `return-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+};
+
+const returnAvailableTotal = computed(() =>
+  returnLines.value.reduce((sum, line) => sum + Number(line.received || 0), 0),
+);
+
+const returnQtyTotal = computed(() =>
+  returnLines.value.reduce((sum, line) => sum + Number(line.return_qty || 0), 0),
+);
+
+const returnAmount = computed(() => {
+  const order = returnOrderRef.value;
+  const base = Number(order?.base_amount_usd || 0);
+  const tax = Number(order?.iva_amount_usd || 0) + Number(order?.igtf_amount_usd || 0);
+  const taxRatio = base > 0 ? tax / base : 0;
+  return returnLines.value.reduce(
+    (sum, line) => sum + Number(line.return_qty || 0) * Number(line.unit_price || 0) * (1 + taxRatio),
+    0,
+  );
+});
+
+const returnPayloadValid = computed(() => {
+  if (!returnLines.value.some((line) => Number(line.return_qty || 0) > 0)) {
+    return false;
+  }
+  return returnLines.value.every((line) => {
+    const qty = Number(line.return_qty || 0);
+    return (
+      (lineAllowsDecimal(line) || Number.isInteger(qty)) &&
+      qty >= 0 &&
+      qty <= Number(line.received || 0)
+    );
+  });
+});
+
+const openReturnModal = (order) => {
+  if (!canReturnOrder(order)) return;
+  returnOrderRef.value = order;
+  returnReason.value = "";
+  returnRequestId.value = makeReturnRequestId();
+  returnLines.value = parsedItemsFromOrder(order).map((item) => {
+    const received = receivedQtyForItem(order, item);
+    return {
+      key: purchaseItemKey(item.oem, item.brand),
+      oem: item.oem,
+      name: item.name,
+      brand: item.brand || "GENERAL",
+      unit_price: Number(item.unit_price || 0),
+      quantity: Number(item.quantity || 0),
+      received,
+      return_qty: 0,
+      base_unit_allows_decimal: Boolean(partForLine(item)?.base_unit_allows_decimal),
+    };
+  });
+  isReturnModalVisible.value = true;
+  nextTick(() => {
+    const el = document.querySelector("[data-return-qty] input:not([disabled])");
+    el?.focus({ preventScroll: true });
+    el?.select?.();
+  });
+};
+
+const fillReturnAll = () => {
+  returnLines.value.forEach((line) => {
+    line.return_qty = line.received;
+  });
+};
+
+const submitReturn = async () => {
+  if (!returnPayloadValid.value || !returnOrderRef.value) return;
+  const order = returnOrderRef.value;
+  isReturning.value = true;
+  try {
+    if (!returnRequestId.value) returnRequestId.value = makeReturnRequestId();
+    const payload = {
+      items: returnLines.value
+        .filter((line) => Number(line.return_qty) > 0)
+        .map((line) => ({
+          oem: line.oem,
+          brand: line.brand,
+          quantity: normalizeQty(line.return_qty, {
+            allowDecimal: lineAllowsDecimal(line),
+            min: 0.001,
+          }),
+        })),
+      reason: returnReason.value.trim() || null,
+      request_id: returnRequestId.value,
+    };
+    const res = await apiFetch(`/api/purchase-orders/${order.id}/return`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    notifyInventoryChanged({ source: "purchase-return" });
+    showToast(tExt.value.returnSuccess, "success");
+    isReturnModalVisible.value = false;
+    returnRequestId.value = "";
+    await fetchOrders();
+    await fetchParts();
+    await fetchSuppliers();
+    const refreshed = ordersList.value.find((item) => item.id === order.id);
+    if (refreshed) {
+      currentOrderDetail.value = refreshed;
+      returnOrderRef.value = refreshed;
+    }
+  } catch (e) {
+    showToast(t.value?.common_extra?.updateError || "Error al actualizar", "error");
+  } finally {
+    isReturning.value = false;
+  }
+};
 
 // P2：行内登记付款。只对「这一张单」定向核销，金额上限 = 已收货未付部分。
 const paymentModalVisible = ref(false);
@@ -1948,6 +2232,7 @@ const generatePOFromSuggestions = () => {
 };
 
 const openCreateModal = () => {
+  editingOrderId.value = null;
   poForm.value = {
     supplier_name: "",
     po_no: "",
@@ -2197,6 +2482,42 @@ const saveNewSupplier = async () => {
   }
 };
 
+const openEditOrder = async (order) => {
+  try {
+    const res = await apiFetch(`/api/purchase-orders/${order.id}`);
+    if (!res.ok) throw new Error("load_failed");
+    const detail = await res.json();
+    const rawItems = Array.isArray(detail.items) ? detail.items : [];
+    editingOrderId.value = order.id;
+    poForm.value = {
+      supplier_name: detail.supplier_name || getSupplierName(detail.supplier_id) || "",
+      po_no: detail.po_no || "",
+      expected_date: detail.expected_date || "",
+      payment_terms_days: detail.payment_terms_days ?? 30,
+      supplier_invoice_no: detail.supplier_invoice_no || "",
+      iva_amount_usd: Number(detail.iva_amount_usd) || 0,
+      igtf_amount_usd: Number(detail.igtf_amount_usd) || 0,
+      notes: detail.notes || "",
+      items: rawItems.map((item) => ({
+        oem: item.oem || "",
+        name: item.name || "",
+        brand: item.brand || "GENERAL",
+        quantity: Number(item.quantity) || 1,
+        unit_price: Number(item.unit_price) || 0,
+        searchQuery: "",
+        showDropdown: false,
+        searchResults: [],
+      })),
+    };
+    if (poForm.value.items.length === 0) addPOLine();
+    showSupplierDropdown.value = false;
+    supplierSearchQuery.value = "";
+    isCreateModalVisible.value = true;
+  } catch (e) {
+    showToast(t.value?.common_extra?.updateError || "Error al cargar la orden");
+  }
+};
+
 const submitPO = async () => {
   const finalSupplierName = poForm.value.supplier_name.trim() || "Default";
   const validItems = poForm.value.items.filter((i) => i.oem && i.quantity > 0);
@@ -2228,12 +2549,17 @@ const submitPO = async () => {
         unit_price: Number(i.unit_price),
       })),
     };
-    const res = await apiFetch("/api/purchase-orders", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+    const isEditing = Boolean(editingOrderId.value);
+    const res = await apiFetch(
+      isEditing ? `/api/purchase-orders/${editingOrderId.value}` : "/api/purchase-orders",
+      {
+        method: isEditing ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+      },
+    );
     if (res.ok) {
-      showToast("" + tExt.value.toastPoCreated);
+      showToast(isEditing ? "Orden de compra actualizada" : "" + tExt.value.toastPoCreated);
+      editingOrderId.value = null;
       isCreateModalVisible.value = false;
       fetchOrders();
       fetchSuppliers();

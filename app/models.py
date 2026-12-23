@@ -915,6 +915,11 @@ class SupplierPaymentRecord(SQLModel, table=True):
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
     )
+    # 作废/红冲：保留原记录不物理删除，汇总与应付账龄统一按 voided_at IS NULL 过滤。
+    # 作废时同一事务内恢复供应商欠款并冲回采购单核销。
+    voided_at: Optional[NaiveDatetime] = Field(default=None, index=True)
+    voided_by: Optional[str] = Field(default=None, max_length=50)
+    void_reason: Optional[str] = Field(default=None, max_length=255)
 
 class OperationRequest(SQLModel, table=True):
     """写操作的幂等记录。

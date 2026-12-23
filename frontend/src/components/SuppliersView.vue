@@ -1,121 +1,100 @@
 <!-- src/components/SuppliersView.vue -->
 <template>
   <div class="w-full min-w-0 space-y-5">
-    <!-- 顶部操作栏（与 Clientes / Gastos 一致：独立卡片，紧凑内边距保证 1440 宽一行排开） -->
+    <!-- 顶部操作栏（与 Inventarios 对齐：独立卡片，单行筛选 + 竖线分隔主操作） -->
     <div
-      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5"
+      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap xl:flex-nowrap items-center justify-between gap-2"
     >
-        <div class="flex items-center gap-1.5 w-full md:w-auto flex-wrap">
-          <div class="w-full md:w-[228px]">
-            <BaseSearchInput
-              v-model="searchQuery"
-              :placeholder="tExt.searchPlaceholder"
-              data-testid="search-procurement"
-            />
-          </div>
-          <button
-            v-if="canViewSupplierDebt"
-            type="button"
-            class="h-9 shrink-0 rounded-lg border px-3 text-xs font-semibold transition-colors"
-            :class="onlyWithDebt
-              ? 'border-danger/30 bg-danger/10 text-danger'
-              : 'border-line bg-surface-raised text-secondary'"
-            :aria-pressed="onlyWithDebt"
-            data-testid="filter-suppliers-with-debt"
-            @click="onlyWithDebt = !onlyWithDebt"
-          >
-            {{ $tv("Solo con deuda") }}
-            <span v-if="withDebtCount" class="ml-1 font-mono">· {{ withDebtCount }}</span>
-          </button>
-        </div>
-
-        <div class="flex items-center gap-1.5 shrink-0 flex-nowrap">
-          <BaseDateRange
-            v-model:start-date="agingAsOf"
-            mode="single"
-            size="sm"
-            :clearable="false"
-            test-id="supplier-aging-as-of"
-            @change="onAgingAsOfChange"
+      <div class="flex flex-nowrap items-center gap-2 shrink-0">
+        <div class="w-[184px] shrink-0">
+          <BaseSearchInput
+            v-model="searchQuery"
+            :placeholder="tExt.searchPlaceholder"
+            data-testid="search-procurement"
           />
-          <!-- 导出账龄分析表按钮 -->
-          <AppButton
-            v-if="canViewSupplierDebt"
-            variant="secondary"
-            size="md"
-            :icon="Download"
-            @click="exportAgingReport"
-          >{{ $tv("Exportar Antigüedad") }}</AppButton>
-
-          <AppButton
-            v-if="hasPermission('procurement:suppliers')"
-            variant="secondary"
-            size="md"
-            :icon="Upload"
-            write-action
-            @click="bulkImportVisible = true"
-          >{{ tExt.importSuppliers }}</AppButton>
-
-          <transition name="fade">
-            <div
-              v-if="selectedIds.length > 0"
-              class="flex items-center gap-3 mr-2"
-            >
-              <span
-                class="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md border border-accent"
-              >
-                {{ tExt.selected }} {{ selectedIds.length }} {{ tExt.items }}
-              </span>
-              <!-- 增加权限判断 -->
-              <AppButton
-                v-if="hasPermission('procurement:suppliers')"
-                variant="danger-soft"
-                size="sm"
-                write-action
-                @click="batchDeleteModalVisible = true"
-              >{{ tExt.batchDelete }}</AppButton>
-              <AppButton variant="link" size="xs" @click="selectedIds = []">{{ tExt.deselect }}</AppButton>
-            </div>
-          </transition>
-
-          <!-- 增加权限判断 -->
-          <AppButton
-            v-if="hasPermission('procurement:suppliers')"
-            variant="primary"
-            size="md"
-            :icon="Plus"
-            write-action
-            @click="openDetailModal(null)"
-          >{{ tExt.addBtn }}</AppButton>
         </div>
-    </div>
+        <button
+          v-if="canViewSupplierDebt"
+          type="button"
+          class="h-9 shrink-0 rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap"
+          :class="onlyWithDebt
+            ? 'border-danger/30 bg-danger/10 text-danger'
+            : 'border-line bg-surface-raised text-secondary'"
+          :aria-pressed="onlyWithDebt"
+          data-testid="filter-suppliers-with-debt"
+          @click="onlyWithDebt = !onlyWithDebt"
+        >
+          {{ $tv("Solo con deuda") }}
+          <span v-if="withDebtCount" class="ml-1 font-mono">· {{ withDebtCount }}</span>
+        </button>
+      </div>
 
-    <!-- P3：轻量应付汇总，只在有查看欠款权限时出现 -->
-    <div
-      v-if="canViewSupplierDebt"
-      class="grid grid-cols-2 gap-3 lg:grid-cols-3"
-    >
-      <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv("Total por pagar") }}</div>
-        <div class="mt-1 font-mono tabular-nums text-xl font-bold text-danger">{{ formatMoney(totalPayable) }}</div>
-        <div class="mt-0.5 text-[11px] text-muted">{{ $tv("Suma de todas las deudas abiertas") }}</div>
-      </div>
-      <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv("Proveedores con deuda") }}</div>
-        <div class="mt-1 font-mono text-xl font-bold text-primary">{{ withDebtCount }}</div>
-        <div class="mt-0.5 text-[11px] text-muted">
-          {{ localizeTemplate("de {total} proveedores", { total: (suppliersList || []).length }) }}
-        </div>
-      </div>
-      <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv("Vencido") }}</div>
-        <div class="mt-1 font-mono tabular-nums text-xl font-bold text-warning">{{ formatMoney(overduePayable) }}</div>
-        <div class="mt-0.5 text-[11px] text-muted">{{ $tv("Deudas pasadas de su fecha de vencimiento") }}</div>
+      <div class="flex flex-nowrap items-center justify-end gap-1.5 shrink-0 max-w-full">
+        <BaseDateRange
+          v-model:start-date="agingAsOf"
+          mode="single"
+          size="sm"
+          :clearable="false"
+          test-id="supplier-aging-as-of"
+          @change="onAgingAsOfChange"
+        />
+        <!-- 导出账龄分析表按钮 -->
+        <AppButton
+          v-if="canViewSupplierDebt"
+          variant="secondary"
+          size="md"
+          :icon="Download"
+          @click="exportAgingReport"
+        >{{ $tv("Exportar Antigüedad") }}</AppButton>
+
+        <AppButton
+          v-if="hasPermission('procurement:suppliers')"
+          variant="secondary"
+          size="md"
+          :icon="Upload"
+          write-action
+          @click="bulkImportVisible = true"
+        >{{ tExt.importSuppliers }}</AppButton>
+
+        <div v-if="hasPermission('procurement:suppliers')" class="w-px h-6 bg-line mx-0.5 shrink-0"></div>
+
+        <AppButton
+          v-if="hasPermission('procurement:suppliers')"
+          variant="primary"
+          size="md"
+          :icon="Plus"
+          write-action
+          @click="openDetailModal(null)"
+        >{{ tExt.addBtn }}</AppButton>
       </div>
     </div>
 
     <!-- 列表卡片 -->
     <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col">
+      <div
+        v-if="selectedIds.length"
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-raised/60 px-4 py-2"
+        data-testid="suppliers-selection-bar"
+      >
+        <span class="text-xs font-semibold text-secondary">
+          {{ tExt.selected }}: <span class="font-mono font-black text-primary">{{ selectedIds.length }}</span>
+        </span>
+        <div class="flex items-center gap-2">
+          <AppButton variant="ghost" size="sm" :icon="X" @click="selectedIds = []">
+            {{ tExt.deselect }}
+          </AppButton>
+          <AppButton
+            v-if="hasPermission('procurement:suppliers')"
+            variant="danger-soft"
+            size="sm"
+            write-action
+            :icon="Trash2"
+            @click="batchDeleteModalVisible = true"
+          >
+            {{ tExt.batchDelete }} ({{ selectedIds.length }})
+          </AppButton>
+        </div>
+      </div>
       <!-- 列表表格（统一走 BaseTable） -->
       <BaseTable
         embedded
@@ -123,13 +102,19 @@
         :columns="supplierColumns"
         :data="paginatedSuppliers"
         min-width="min-w-[900px]"
-        max-height="calc(100vh - 430px)"
+        :max-height="selectedIds.length ? 'calc(100vh - 390px)' : 'calc(100vh - 342px)'"
         selectable
+        sticky-first-column
         row-key="id"
         :empty-text="tExt.emptyData"
+        :empty-description="$tv('Registra el primer proveedor o impórtalos desde Excel')"
+        :empty-icon="Building2"
         :is-row-active="isSupplierActive"
         @row-click="openDetailModal"
       >
+        <template v-if="hasPermission('procurement:suppliers')" #empty-action>
+          <AppButton size="sm" :icon="Plus" @click="openDetailModal(null)">{{ tExt.addBtn }}</AppButton>
+        </template>
         <template #cell-contact_person="{ row }">
           <span class="text-secondary">{{ row.contact_person || "-" }}</span>
         </template>
@@ -145,7 +130,7 @@
         </template>
 
         <template #cell-actions="{ row }">
-          <div class="flex items-center justify-start gap-2">
+          <div class="flex items-center justify-center gap-2">
             <ActionButton
               v-if="canViewSupplierDebt"
               icon="FileText"
@@ -209,15 +194,25 @@
     <BaseModal
       :visible="detailModalVisible"
       :title="modalTitle"
-      size="xl"
+      size="2xl"
       body-class="p-3 sm:p-4"
       panel-class="max-h-[96vh]"
       @close="closeModal"
     >
+      <template v-if="modalMode === 'read' && canViewSupplierDebt && currentSupplier?.id" #header-actions>
+        <span
+          class="max-w-[220px] truncate rounded-md border px-2 py-1 font-mono text-[10px] font-bold"
+          :class="(currentSupplier?.debt_usd || 0) > 0 ? 'border-danger/30 bg-danger/10 text-danger' : 'border-line bg-surface-muted text-secondary'"
+        >
+          {{ tExt.colDebt }}: {{ formatMoney(currentSupplier?.debt_usd) }}
+        </span>
+      </template>
       <!-- 内容区 -->
-      <div class="relative">
-        <!-- 只读态 -->
-        <div v-if="modalMode === 'read'" class="space-y-5">
+      <div class="w-full">
+        <Transition name="fade-slide" mode="out-in">
+          <div :key="modalMode + '-' + (currentSupplier?.id || 'new')" class="w-full">
+            <!-- 只读态 -->
+            <div v-if="modalMode === 'read'" class="space-y-5">
           <div
             v-if="canViewSupplierDebt && currentSupplier?.id"
             class="bg-danger/10 p-4 rounded-xl border border-danger space-y-1"
@@ -317,21 +312,41 @@
               v-for="payment in paymentHistory.payments.slice(0, 5)"
               :key="payment.id"
               class="rounded-xl border border-line/70 p-3 space-y-2"
+              :class="{ 'opacity-70': payment.voided }"
             >
               <div class="flex items-center justify-between gap-3 text-xs">
-                <div class="font-bold text-primary">
-                  {{ payment.payment_method }} · {{ formatMoney(payment.amount_usd) }}
+                <div class="flex items-center gap-2 font-bold text-primary">
+                  <span :class="{ 'line-through text-muted': payment.voided }">
+                    {{ payment.payment_method }} · {{ formatMoney(payment.amount_usd) }}
+                  </span>
+                  <span
+                    v-if="payment.voided"
+                    class="rounded-sm bg-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-danger"
+                  >{{ tExt.voidedBadge }}</span>
                 </div>
-                <a
-                  v-if="payment.attachment_url"
-                  :href="payment.attachment_url"
-                  target="_blank"
-                  class="text-accent underline"
-                >{{ tExt.proofView }}</a>
+                <div class="flex items-center gap-2">
+                  <a
+                    v-if="payment.attachment_url"
+                    :href="payment.attachment_url"
+                    target="_blank"
+                    class="text-accent underline"
+                  >{{ tExt.proofView }}</a>
+                  <AppButton
+                    v-if="isAdmin && !payment.voided"
+                    variant="danger-soft"
+                    size="xs"
+                    :data-testid="`void-supplier-payment-${payment.id}`"
+                    @click="openVoidPaymentModal(payment)"
+                  >{{ tExt.btnVoid }}</AppButton>
+                </div>
               </div>
               <div class="text-[11px] text-muted">
                 {{ payment.created_at?.slice(0, 16).replace("T", " ") }} ·
                 {{ payment.allocation_mode }}
+              </div>
+              <div v-if="payment.voided && payment.void_reason" class="text-[11px] text-danger">
+                {{ tExt.voidReasonLabel }}: {{ payment.void_reason }}
+                <span v-if="payment.voided_by" class="text-muted"> · {{ payment.voided_by }}</span>
               </div>
               <div class="flex flex-wrap gap-1.5">
                 <span
@@ -486,11 +501,13 @@
             </div>
           </div>
         </div>
+          </div>
+        </Transition>
       </div>
 
       <!-- 底部操作区 -->
       <template #footer>
-        <div class="flex w-full flex-wrap items-center justify-end gap-2">
+        <div class="flex w-full flex-wrap items-center justify-end gap-3">
           <template v-if="modalMode === 'read'">
             <AppButton variant="secondary" size="md" @click="closeModal()">{{ $tv("Cerrar") }}</AppButton>
             <AppButton
@@ -515,6 +532,7 @@
               variant="primary"
               size="md"
               write-action
+              data-kb-submit
               :loading="isSubmitting"
               @click="saveSupplier"
             >{{ isSubmitting ? tExt.saving : t.common.save }}</AppButton>
@@ -523,6 +541,7 @@
               variant="success"
               size="md"
               write-action
+              data-kb-submit
               :loading="isSubmittingPay"
               @click="submitPay"
             >{{ isSubmittingPay ? tExt.processing : tExt.confirmPay }}</AppButton>
@@ -587,6 +606,55 @@
       @confirm="executePendingAction"
     />
 
+    <BaseModal
+      :visible="voidPaymentVisible"
+      :title="tExt.voidTitle"
+      size="standard"
+      body-class="p-3 sm:p-4"
+      @update:visible="voidPaymentVisible = $event"
+      @close="closeVoidPaymentModal"
+    >
+      <div class="space-y-4">
+        <p class="text-xs leading-relaxed text-secondary">
+          {{ tExt.voidDesc }}
+        </p>
+        <div v-if="voidPaymentTarget" class="rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs">
+          <p class="font-semibold text-primary">
+            {{ currentSupplier?.name }} · {{ voidPaymentTarget.payment_method }}
+          </p>
+          <p class="mt-1 font-mono tabular-nums text-secondary">
+            {{ formatMoney(voidPaymentTarget.amount_usd) }}
+          </p>
+        </div>
+        <div>
+          <BaseInput
+            v-model="voidPaymentReason"
+            :label="tExt.voidReasonLabel + ' *'"
+            :placeholder="tExt.voidReasonPlaceholder"
+            maxlength="255"
+            data-testid="supplier-payment-void-reason"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" :disabled="isVoidingPayment" @click="closeVoidPaymentModal">
+            {{ t.common.cancel }}
+          </AppButton>
+          <AppButton
+            variant="danger"
+            size="md"
+            data-testid="supplier-payment-void-confirm"
+            :disabled="voidPaymentReason.trim().length < 3 || isVoidingPayment"
+            :loading="isVoidingPayment"
+            @click="executeVoidPayment"
+          >
+            {{ isVoidingPayment ? tExt.voiding : tExt.btnVoid }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
     <BulkImportModal
       :visible="bulkImportVisible"
       kind="suppliers"
@@ -607,6 +675,7 @@ import { formatMoney } from "../utils/money";
 
 import { usePagedList } from "../composables/usePagedList";
 import { usePermissions } from "../composables/usePermissions";
+import { useAuth } from "../composables/useAuth";
 import { ref, computed, onMounted, watch } from "vue";
 import {
   Search,
@@ -620,6 +689,7 @@ import {
   Download,
   ClipboardList,
   Upload,
+  X,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -636,6 +706,10 @@ import SupplierFormFields from "./procurement/SupplierFormFields.vue";
 import PaymentSuccessModal from "./PaymentSuccessModal.vue";
 
 const { hasPermission } = usePermissions();
+const { currentUserObj } = useAuth();
+const isAdmin = computed(() =>
+  ["admin", "super_admin"].includes(String(currentUserObj.value?.role || "").toLowerCase()),
+);
 const canViewSupplierDebt = computed(
   () => hasPermission("procurement:pay") || hasPermission("financial:view"),
 );
@@ -737,6 +811,15 @@ const tExt = computed(() => {
     toastInvalidAmount: "El monto debe ser mayor a 0",
     asOf: "Al",
     agingReport: "Antigüedad de Proveedores",
+    btnVoid: "Anular",
+    voiding: "Anulando...",
+    voidedBadge: "Anulado",
+    voidTitle: "Anular pago a proveedor",
+    voidDesc: "El pago no se borra: queda registrado como anulado. Se restaurará la deuda del proveedor y se revertirán las órdenes aplicadas.",
+    voidReasonLabel: "Motivo de anulación",
+    voidReasonPlaceholder: "Ej.: pago duplicado o error de monto",
+    voidSuccess: "Pago anulado con éxito",
+    voidFailed: "No se pudo anular el pago",
   });
 });
 
@@ -841,9 +924,9 @@ const supplierColumns = computed(() => [
     key: "actions",
     stickyRight: true,
     label: t.value.common.actions,
-    align: "left",
-    headerClass: "px-3 text-left w-[236px]",
-    cellClass: "px-3 text-left whitespace-nowrap",
+    align: "center",
+    headerClass: "px-3 text-center w-[236px]",
+    cellClass: "px-3 text-center whitespace-nowrap",
   },
 ]);
 
@@ -1178,6 +1261,54 @@ const loadPaymentHistory = async () => {
     if (res.ok) paymentHistory.value = await res.json();
   } catch (e) {
     console.error(e);
+  }
+};
+
+const voidPaymentVisible = ref(false);
+const voidPaymentTarget = ref(null);
+const voidPaymentReason = ref("");
+const isVoidingPayment = ref(false);
+
+const openVoidPaymentModal = (payment) => {
+  voidPaymentTarget.value = payment;
+  voidPaymentReason.value = "";
+  voidPaymentVisible.value = true;
+};
+
+const closeVoidPaymentModal = () => {
+  if (isVoidingPayment.value) return;
+  voidPaymentVisible.value = false;
+  voidPaymentTarget.value = null;
+  voidPaymentReason.value = "";
+};
+
+const executeVoidPayment = async () => {
+  const target = voidPaymentTarget.value;
+  const reason = voidPaymentReason.value.trim();
+  if (!target?.id || reason.length < 3 || isVoidingPayment.value) return;
+  isVoidingPayment.value = true;
+  try {
+    const res = await apiFetch(`/api/suppliers/payments/${target.id}/void`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+    if (!res.ok) {
+      showToast(`${tExt.value.voidFailed}: ${await readApiError(res)}`, "error");
+      return;
+    }
+    const data = await res.json();
+    if (currentSupplier.value) {
+      currentSupplier.value.debt_usd = data.remaining_debt ?? currentSupplier.value.debt_usd;
+    }
+    showToast(tExt.value.voidSuccess, "success");
+    voidPaymentVisible.value = false;
+    voidPaymentTarget.value = null;
+    voidPaymentReason.value = "";
+    await Promise.all([fetchSuppliers(), fetchAgingRows(), loadPaymentHistory()]);
+  } catch (e) {
+    showToast(tExt.value.voidFailed, "error");
+  } finally {
+    isVoidingPayment.value = false;
   }
 };
 

@@ -99,7 +99,11 @@ def _allocated_by_order(session: Session, as_of: date) -> Dict[int, float]:
 def _allocated_by_po(session: Session, as_of: date) -> Dict[int, float]:
     rows = session.exec(
         select(SupplierPaymentAllocation.purchase_order_id, func.sum(SupplierPaymentAllocation.amount_usd))
-        .where(SupplierPaymentAllocation.effective_date <= as_of)
+        .join(SupplierPaymentRecord, SupplierPaymentRecord.id == SupplierPaymentAllocation.payment_id)
+        .where(
+            SupplierPaymentAllocation.effective_date <= as_of,
+            SupplierPaymentRecord.voided_at.is_(None),
+        )
         .group_by(SupplierPaymentAllocation.purchase_order_id)
     ).all()
     return {int(po_id): float(amount or 0.0) for po_id, amount in rows}
@@ -344,7 +348,9 @@ def _client_payment_rows(session: Session) -> list[ClientPaymentRecord]:
 
 def _supplier_payment_rows(session: Session) -> list[SupplierPaymentRecord]:
     return session.exec(
-        select(SupplierPaymentRecord).order_by(SupplierPaymentRecord.created_at.asc(), SupplierPaymentRecord.id.asc())
+        select(SupplierPaymentRecord)
+        .where(SupplierPaymentRecord.voided_at.is_(None))
+        .order_by(SupplierPaymentRecord.created_at.asc(), SupplierPaymentRecord.id.asc())
     ).all()
 
 
@@ -366,7 +372,11 @@ def backfill_allocations(session: Session) -> dict:
     client_allocated_ids = set(
         session.exec(select(ClientPaymentAllocation.payment_id)).all()
     )
-    supplier_payment_ids = set(session.exec(select(SupplierPaymentRecord.id)).all())
+    supplier_payment_ids = set(
+        session.exec(
+            select(SupplierPaymentRecord.id).where(SupplierPaymentRecord.voided_at.is_(None))
+        ).all()
+    )
     supplier_allocated_ids = set(
         session.exec(select(SupplierPaymentAllocation.payment_id)).all()
     )
