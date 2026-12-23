@@ -611,57 +611,67 @@ def build_scope_summary(
         if channel in post_sale_by_channel:
             post_sale_by_channel[channel] += float(allocation.amount_usd or 0)
 
+    # 一次性拉取本班订单与退款，在内存按渠道分组，避免按 4 个维度重复查库。
+    order_stmt = select(Order).where(
+        Order.created_at < end,
+        Order.status.notin_(["CANCELLED", "OPENING"]),
+    )
+    if shift.id is not None:
+        # 与班次汇总同口径：归属优先，时间窗只兜底未绑定班次的老单。
+        order_stmt = order_stmt.where(
+            or_(
+                Order.shift_id == shift.id,
+                and_(Order.shift_id.is_(None), Order.created_at >= start),
+            )
+        )
+    else:
+        order_stmt = order_stmt.where(Order.created_at >= start)
+    all_orders = session.exec(order_stmt).all()
+
+    # 关键：退款按“退款发生班次”归属，不能再用本班订单 id 过滤。
+    # 否则上一班开单、这一班退货时，退款会从 cierre 里凭空消失。
+    refund_stmt = (
+        select(OrderRefundRecord, Order)
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(OrderRefundRecord.created_at < end)
+    )
+    if shift.id is not None:
+        refund_stmt = refund_stmt.where(OrderRefundRecord.shift_id == shift.id)
+    else:
+        refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start)
+    all_refund_rows = session.exec(refund_stmt).all()
+
     result = []
     for key, label in (*SCOPE_DEFS, ("total", "Total")):
-        stmt = select(Order).where(
-            Order.created_at < end,
-            Order.status.notin_(["CANCELLED", "OPENING"]),
-        )
-        if shift.id is not None:
-            # 与班次汇总同口径：归属优先，时间窗只兜底未绑定班次的老单。
-            stmt = stmt.where(
-                or_(
-                    Order.shift_id == shift.id,
-                    and_(Order.shift_id.is_(None), Order.created_at >= start),
-                )
-            )
-        else:
-            stmt = stmt.where(Order.created_at >= start)
-        if key != "total":
-            stmt = stmt.where(Order.sales_channel == key)
-        if key == "fiscal":
+        if key == "total":
+            orders = all_orders
+            key_refunds = [refund for refund, _order in all_refund_rows]
+        elif key == "fiscal":
             # Facturación 只统计税控正单；在税控收银台卖出的内部单
             # 虽然也记在 fiscal 渠道，但不属于这里的流水。
-            stmt = stmt.where(Order.document_kind == "FISCAL_INVOICE")
-        orders = session.exec(stmt).all()
+            orders = [
+                o
+                for o in all_orders
+                if o.sales_channel == "fiscal" and o.document_kind == "FISCAL_INVOICE"
+            ]
+            key_refunds = [
+                refund
+                for refund, order in all_refund_rows
+                if (order.sales_channel or order.sale_mode or "detal") == "fiscal"
+                and order.document_kind == "FISCAL_INVOICE"
+            ]
+        else:
+            orders = [o for o in all_orders if o.sales_channel == key]
+            key_refunds = [
+                refund
+                for refund, order in all_refund_rows
+                if (order.sales_channel or order.sale_mode or "detal") == key
+            ]
 
         sales_usd = sum(float(o.total_usd or 0) for o in orders)
         sales_base_usd = sum(float(o.base_amount_usd or 0) for o in orders)
         paid_at_sale_usd = sum(float(getattr(o, "paid_at_sale_usd", 0) or 0) for o in orders)
         tickets = sum(1 for o in orders if o.status != "REFUNDED")
-
-        # 关键：退款按“退款发生班次”归属，不能再用本班订单 id 过滤。
-        # 否则上一班开单、这一班退货时，退款会从 cierre 里凭空消失。
-        refund_stmt = (
-            select(OrderRefundRecord, Order)
-            .join(Order, Order.id == OrderRefundRecord.order_id)
-            .where(OrderRefundRecord.created_at < end)
-        )
-        if shift.id is not None:
-            refund_stmt = refund_stmt.where(OrderRefundRecord.shift_id == shift.id)
-        else:
-            refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start)
-        refund_rows = session.exec(refund_stmt).all()
-        key_refunds = []
-        for refund, order in refund_rows:
-            channel = order.sales_channel or order.sale_mode or "detal"
-            if key == "total":
-                key_refunds.append(refund)
-            elif key == "fiscal":
-                if channel == "fiscal" and order.document_kind == "FISCAL_INVOICE":
-                    key_refunds.append(refund)
-            elif channel == key:
-                key_refunds.append(refund)
 
         refunds_usd = sum(float(r.refund_amount_usd or 0) for r in key_refunds)
         refund_base_usd = (

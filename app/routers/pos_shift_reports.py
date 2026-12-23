@@ -180,21 +180,32 @@ def list_my_shifts(
     if status:
         query = query.where(CashRegisterSession.status == status.upper())
     records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(limit)).all()
+    open_shift_ids = [
+        record.id for record in records if record.status == "OPEN" and record.id is not None
+    ]
+    open_revenues = (
+        {
+            int(shift_id): float(total or 0)
+            for shift_id, total in session.exec(
+                select(Order.shift_id, func.coalesce(func.sum(Order.total_usd), 0))
+                .where(Order.shift_id.in_(open_shift_ids))
+                .where(Order.status != "OPENING")
+                .group_by(Order.shift_id)
+            ).all()
+        }
+        if open_shift_ids
+        else {}
+    )
     rows = []
     for record in records:
         system_total, actual_total, difference = _shift_totals(record)
         # 开着的班次还没写 total_revenue_usd，列表不能一直显示 $0.00；
         # 直接按该班次订单合计算，与点开后的流水合计对齐。
-        revenue = float(record.total_revenue_usd or 0)
-        if record.status == "OPEN":
-            revenue = float(
-                session.exec(
-                    select(func.coalesce(func.sum(Order.total_usd), 0))
-                    .where(Order.shift_id == record.id)
-                    .where(Order.status != "OPENING")
-                ).one()
-                or 0
-            )
+        revenue = (
+            open_revenues.get(record.id, 0.0)
+            if record.status == "OPEN"
+            else float(record.total_revenue_usd or 0)
+        )
         rows.append(
             {
                 "id": record.id,

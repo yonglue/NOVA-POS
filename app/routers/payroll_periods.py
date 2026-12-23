@@ -358,9 +358,20 @@ def list_payroll_costs(
         .where(PayrollCost.status == "POSTED")
         .order_by(PayrollCost.period_id.desc(), PayrollCost.version.desc())
     ).all()
+    period_ids = list({cost.period_id for cost in costs if cost.period_id is not None})
+    periods_by_id = (
+        {
+            p.id: p
+            for p in session.exec(
+                select(PayrollPeriod).where(PayrollPeriod.id.in_(period_ids))
+            ).all()
+        }
+        if period_ids
+        else {}
+    )
     result = []
     for cost in costs:
-        period = session.get(PayrollPeriod, cost.period_id)
+        period = periods_by_id.get(cost.period_id)
         if not period:
             continue
         if start_date and not (period.period_start <= end_date and period.period_end >= start_date):

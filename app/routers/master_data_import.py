@@ -206,8 +206,9 @@ def _read_rows(contents: bytes, filename: str, header_map: dict[str, str]) -> li
                 raw_rows.append(dict(zip(headers, values)))
         except HTTPException:
             raise
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"No se pudo leer el Excel: {exc}")
+        except Exception:
+            logger.warning("Error al leer Excel en importación", exc_info=True)
+            raise HTTPException(status_code=400, detail="No se pudo leer el archivo Excel. Verifique que no esté dañado.")
         finally:
             if wb is not None:
                 wb.close()
@@ -232,8 +233,9 @@ def _read_rows(contents: bytes, filename: str, header_map: dict[str, str]) -> li
                 raw_rows.append(row)
         except HTTPException:
             raise
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"No se pudo leer el CSV: {exc}")
+        except Exception:
+            logger.warning("Error al leer CSV en importación", exc_info=True)
+            raise HTTPException(status_code=400, detail="No se pudo leer el archivo CSV. Verifique el formato y la codificación.")
 
     rows = [(idx, _canonical_row(raw, header_map)) for idx, raw in enumerate(raw_rows, start=2)]
     if not rows:
@@ -386,14 +388,20 @@ async def import_clients(
     today = _today()
     rate = _rate(session)
 
-    clients = session.exec(select(Client)).all()
+    clients_stmt = select(Client)
+    if overwrite_balances and not dry_run:
+        clients_stmt = clients_stmt.order_by(Client.id).with_for_update()
+    clients = session.exec(clients_stmt).all()
     by_code = {c.client_code.strip().lower(): c for c in clients if c.client_code}
     by_rif = {c.rif_or_cedula.strip().lower(): c for c in clients if c.rif_or_cedula}
     by_name = {c.name.lower(): c for c in clients if c.name}
 
+    opening_orders_stmt = select(Order).where(Order.status == "OPENING")
+    if overwrite_balances and not dry_run:
+        opening_orders_stmt = opening_orders_stmt.order_by(Order.id).with_for_update()
     opening_orders = {
         o.client_id: o
-        for o in session.exec(select(Order).where(Order.status == "OPENING")).all()
+        for o in session.exec(opening_orders_stmt).all()
         if o.client_id is not None
     }
     active_ids = {
@@ -629,9 +637,10 @@ async def import_clients(
                     ),
                 )
                 session.commit()
-        except IntegrityError as exc:
+        except IntegrityError:
             session.rollback()
-            raise HTTPException(status_code=409, detail=f"No se pudo guardar: {exc}")
+            logger.warning("IntegrityError al importar clientes", exc_info=True)
+            raise HTTPException(status_code=409, detail="No se pudo guardar por un conflicto de datos duplicados o restricciones.")
 
     return _result(dry_run, len(rows), created, updated, skipped, opening_count, errors, preview)
 
@@ -653,12 +662,18 @@ async def import_suppliers(
     today = _today()
     rate = _rate(session)
 
-    suppliers = session.exec(select(Supplier)).all()
+    suppliers_stmt = select(Supplier)
+    if overwrite_balances and not dry_run:
+        suppliers_stmt = suppliers_stmt.order_by(Supplier.id).with_for_update()
+    suppliers = session.exec(suppliers_stmt).all()
     by_name = {s.name.lower(): s for s in suppliers if s.name}
 
+    opening_pos_stmt = select(PurchaseOrder).where(PurchaseOrder.status == "OPENING")
+    if overwrite_balances and not dry_run:
+        opening_pos_stmt = opening_pos_stmt.order_by(PurchaseOrder.id).with_for_update()
     opening_pos = {
         po.supplier_id: po
-        for po in session.exec(select(PurchaseOrder).where(PurchaseOrder.status == "OPENING")).all()
+        for po in session.exec(opening_pos_stmt).all()
         if po.supplier_id is not None
     }
     active_supplier_ids = {
@@ -783,8 +798,9 @@ async def import_suppliers(
                     ),
                 )
                 session.commit()
-        except IntegrityError as exc:
+        except IntegrityError:
             session.rollback()
-            raise HTTPException(status_code=409, detail=f"No se pudo guardar: {exc}")
+            logger.warning("IntegrityError al importar proveedores", exc_info=True)
+            raise HTTPException(status_code=409, detail="No se pudo guardar por un conflicto de datos duplicados o restricciones.")
 
     return _result(dry_run, len(rows), created, updated, skipped, opening_count, errors, preview)

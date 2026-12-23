@@ -13,6 +13,7 @@ import tempfile
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
+from starlette.background import BackgroundTask
 from sqlmodel import Session
 
 from app import __version__
@@ -142,48 +143,68 @@ def print_test_a4(
         ("IVA Bs", money(2.76 * rate, "Bs."), False),
         ("Tasa BCV", f"{rate:,.2f} Bs/USD", False),
     ]
-    path = os.path.join(tempfile.gettempdir(), "nova_print_test_a4.pdf")
-    build_a4_document(
-        pdf_path=path,
-        title="PRUEBA DE IMPRESIÓN A4",
-        doc_no="Nro: TEST-A4-001",
-        meta_lines=["Fecha: prueba de configuración"],
-        company=company,
-        left_title="EMPRESA",
-        left_lines=[
-            f"RIF: {company['rif'] or '-'}",
-            f"Dirección: {company['address'] or '-'}",
-            f"Teléfono: {company['phone'] or '-'}",
-            "Vendedor: Agente",
-        ],
-        right_title="CLIENTE",
-        right_lines=[
-            "Código: 00000",
-            "Nombre: Cliente de prueba",
-            "RIF: V-00000000",
-            "Dirección: -",
-            "Teléfono: -",
-        ],
-        columns=(
-            ("Código", 0.12, "left"),
-            ("Descripción", 0.40, "left"),
-            ("P. Unit.", 0.14, "right"),
-            ("Cant.", 0.19, "center"),
-            ("Total", 0.15, "right"),
-        ),
-        rows=items,
-        totals=totals,
-        currency_totals=(
-            ("TOTAL USD:", money(20)),
-            ("TOTAL BS:", money(20 * rate, "Bs.")),
-        ),
-        footer_note="Si lee esta línea completa, el área imprimible de A4 está bien.",
-        show_page_numbers=True,
-        pin_currency_totals=True,
-        pinned_payments=[("Punto de Venta", money(20 * rate, "Bs."))],
-        rows_per_page=12,
+    fd, path = tempfile.mkstemp(prefix="nova_print_test_a4_", suffix=".pdf")
+    os.close(fd)
+    try:
+        build_a4_document(
+            pdf_path=path,
+            title="PRUEBA DE IMPRESIÓN A4",
+            doc_no="Nro: TEST-A4-001",
+            meta_lines=["Fecha: prueba de configuración"],
+            company=company,
+            left_title="EMPRESA",
+            left_lines=[
+                f"RIF: {company['rif'] or '-'}",
+                f"Dirección: {company['address'] or '-'}",
+                f"Teléfono: {company['phone'] or '-'}",
+                "Vendedor: Agente",
+            ],
+            right_title="CLIENTE",
+            right_lines=[
+                "Código: 00000",
+                "Nombre: Cliente de prueba",
+                "RIF: V-00000000",
+                "Dirección: -",
+                "Teléfono: -",
+            ],
+            columns=(
+                ("Código", 0.12, "left"),
+                ("Descripción", 0.40, "left"),
+                ("P. Unit.", 0.14, "right"),
+                ("Cant.", 0.19, "center"),
+                ("Total", 0.15, "right"),
+            ),
+            rows=items,
+            totals=totals,
+            currency_totals=(
+                ("TOTAL USD:", money(20)),
+                ("TOTAL BS:", money(20 * rate, "Bs.")),
+            ),
+            footer_note="Si lee esta línea completa, el área imprimible de A4 está bien.",
+            show_page_numbers=True,
+            pin_currency_totals=True,
+            pinned_payments=[("Punto de Venta", money(20 * rate, "Bs."))],
+            rows_per_page=12,
+        )
+    except Exception:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        raise
+
+    def _cleanup_temp(target: str) -> None:
+        try:
+            os.remove(target)
+        except OSError:
+            pass
+
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        filename="prueba_a4.pdf",
+        background=BackgroundTask(_cleanup_temp, path),
     )
-    return FileResponse(path, media_type="application/pdf", filename="prueba_a4.pdf")
 
 
 _CLIENT_SHORTCUT_BAT = r"""@echo off

@@ -74,6 +74,7 @@ def resolve_catalog_unit_price(
     item,
     client_type: Optional[str],
     sale_mode: Optional[str] = None,
+    base_qty: Optional[Decimal] = None,
 ) -> Decimal:
     """返回当前销售单位的目录价（包装价 = 基础单价 × 换算数量）。"""
     base_price = pick_catalog_price(
@@ -85,7 +86,8 @@ def resolve_catalog_unit_price(
     quantity = Decimal(str(item.quantity))
     if quantity <= 0:
         raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
-    base_qty = resolve_base_qty(session, part, item)
+    if base_qty is None:
+        base_qty = resolve_base_qty(session, part, item)
     return (base_price * base_qty / quantity).quantize(
         Decimal("0.0001"), rounding=ROUND_HALF_UP
     )
@@ -106,6 +108,8 @@ def collect_manual_price_overrides(
     client_type: Optional[str],
     tolerance: Decimal = Decimal("0.01"),
     sale_mode: Optional[str] = None,
+    resolved_parts: Optional[dict] = None,
+    resolved_base_qtys: Optional[dict] = None,
 ) -> List[dict]:
     """列出需要手工改价授权的行，供服务端拦截和前端审批弹窗展示。
 
@@ -116,9 +120,18 @@ def collect_manual_price_overrides(
     overrides: List[dict] = []
     total_gap = Decimal("0.00")
     for item in items:
-        part = resolve_part(session, item.oem, item.brand)
+        part = (
+            resolved_parts[id(item)]
+            if resolved_parts is not None and id(item) in resolved_parts
+            else resolve_part(session, item.oem, item.brand)
+        )
+        cached_base_qty = (
+            resolved_base_qtys.get(id(item))
+            if resolved_base_qtys is not None
+            else None
+        )
         catalog_price = resolve_catalog_unit_price(
-            session, part, item, client_type, sale_mode
+            session, part, item, client_type, sale_mode, base_qty=cached_base_qty
         )
         submitted_price = Decimal(str(item.price))
         gap = line_price_gap(submitted_price, catalog_price, item.quantity)
@@ -476,10 +489,29 @@ def prepare_order_items(
     disc = normalize_discount_percent(discount_percent)
     order_items_to_create = []
 
+    # 先一次性解析全部商品与换算数量（避免改价校验与扣库存重复查库），
+    # 并按 part_id 统一锁序（审计批次2 G8）：防止两笔并发订单死锁。
+    resolved_items: List[tuple[Product, object, Decimal]] = []
+    resolved_parts: dict[int, Product] = {}
+    resolved_base_qtys: dict[int, Decimal] = {}
+    for item in deduped_items:
+        if item.quantity <= 0:
+            raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
+        part = resolve_part(session, item.oem, item.brand)
+        base_qty = resolve_base_qty(session, part, item)
+        resolved_parts[id(item)] = part
+        resolved_base_qtys[id(item)] = base_qty
+        resolved_items.append((part, item, base_qty))
+
     # 手工改价授权在扣库存之前判：与路由 collect 用同一套「整行/整单总额差」
     # 口径。即使调用方绕过路由直接调本函数，也不能用 0.01/单位的容差逃过。
     manual_price_overrides = collect_manual_price_overrides(
-        session, deduped_items, client_type, sale_mode=sale_mode
+        session,
+        deduped_items,
+        client_type,
+        sale_mode=sale_mode,
+        resolved_parts=resolved_parts,
+        resolved_base_qtys=resolved_base_qtys,
     )
     if manual_price_overrides and not price_approver:
         raise HTTPException(
@@ -491,20 +523,11 @@ def prepare_order_items(
             },
         )
 
-    # 先解析全部商品并按 part_id 统一锁序（审计批次2 G8）：
-    # 两笔订单购物车商品顺序相反时，各自按顺序拿行锁会互相等待形成死锁，
-    # 全局按 part_id 排序后锁序一致，PG 下不会再互相卡死。
-    resolved_items: List[tuple[Product, object]] = []
-    for item in deduped_items:
-        if item.quantity <= 0:
-            raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
-        resolved_items.append((resolve_part(session, item.oem, item.brand), item))
-    resolved_items.sort(key=lambda pair: pair[0].id)
+    resolved_items.sort(key=lambda trio: trio[0].id)
 
-    for part, item in resolved_items:
+    for part, item, base_qty in resolved_items:
         part_id = part.id
         part_name = part.name
-        base_qty = resolve_base_qty(session, part, item)
         part_cost_price = (
             Decimal(str(getattr(part, "cost_price", 0.0)))
             * Decimal(base_qty)
@@ -526,7 +549,7 @@ def prepare_order_items(
         if d_price <= 0:
             raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=item.oem))
         catalog_price = resolve_catalog_unit_price(
-            session, part, item, client_type, sale_mode
+            session, part, item, client_type, sale_mode, base_qty=base_qty
         )
         is_price_override = bool(manual_price_overrides) and (
             d_price != catalog_price
@@ -1001,8 +1024,19 @@ def process_refund_transactions(
         if debt_reversal.rowcount != 1:
             raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
 
+    refund_part_ids = list({item.part_id for item, *_ in line_plan if item.part_id})
+    refund_parts_by_id = (
+        {
+            p.id: p
+            for p in session.exec(
+                select(Product).where(Product.id.in_(refund_part_ids))
+            ).all()
+        }
+        if refund_part_ids
+        else {}
+    )
     for plan_index, (item, refund_qty, _line_remaining, amount, _base) in enumerate(line_plan):
-        part = session.get(Product, item.part_id) if item.part_id else None
+        part = refund_parts_by_id.get(item.part_id) if item.part_id else None
         if part is not None and part.oem != item.oem:
             part = None
         if part is None:

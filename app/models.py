@@ -402,7 +402,7 @@ class PurchaseOrder(SQLModel, table=True):
     received_amount_usd: float = Field(default=0.0)   # 已收货金额（部分收货时小于订单总额）
     paid_amount_usd: float = Field(default=0.0)       # 已付金额
     payment_status: str = Field(default="UNPAID", max_length=30) # UNPAID / PARTIAL / PAID
-    due_date: Optional[NaiveDatetime] = Field(default=None)      # 到期日
+    due_date: Optional[NaiveDatetime] = Field(default=None, index=True)  # 到期日
     expected_date: Optional[date] = Field(default=None)          # 预计到货日
     payment_terms_days: int = Field(default=30)                  # 下单时账期快照
     supplier_invoice_no: Optional[str] = Field(default=None, max_length=100)
@@ -557,7 +557,8 @@ class OrderRefundRecord(SQLModel, table=True):
     refund_reference: Optional[str] = Field(default=None, max_length=100)
     refund_bcv_rate: Optional[float] = Field(default=None)
     created_at: NaiveDatetime = Field(
-        default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None),
+        index=True,
     )
     created_by: str = Field(max_length=100)
     shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
@@ -687,7 +688,7 @@ class CashRegisterSession(SQLModel, table=True):
     # 不能用 default_factory：SQLAlchemy 在 INSERT 时把显式 None 当成未赋值，
     # 会回填默认时间，导致 OPEN 班次一出生就带 closed_at（汇总窗口被截断）。
     closed_at: Optional[str] = Field(default=None)
-    status: str = Field(default="CLOSED", max_length=20)
+    status: str = Field(default="CLOSED", max_length=20, index=True)
     opened_by: str = Field(default="", max_length=100)
     closed_by: str = Field(default="", max_length=100)
     operator: str = Field(default="Elias")
@@ -850,7 +851,8 @@ class Expense(SQLModel, table=True):
     # datetime.now() 是服务器本地时间（CI = UTC），当地 20:00 后会被记成"明天"，
     # 导致前端按"今天"过滤财务报表时查不到刚录入的开支。
     expense_date: str = Field(
-        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d")
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d"),
+        index=True,
     )
     # created_at 用 UTC：这是「录入系统」的时间，用于日结（现金流视角）。
     # 和 expense_date（业务归属日）语义不同，见 docs/ARCHITECTURE.md「时区三口径」（Expense 双字段）。
@@ -1675,7 +1677,7 @@ class AuditLog(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str = Field(index=True)
     role: str = Field(default="staff")
-    action: str
+    action: str = Field(index=True)
     details: str
     # 编辑类操作的结构化快照（JSON 文本）。只存被改动的字段，不存整行：
     # 审计要回答「改了什么」，不是「原来整行长什么样」，也避免把密码哈希、

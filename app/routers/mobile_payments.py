@@ -19,6 +19,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.config import IS_MIRROR
@@ -312,7 +313,27 @@ def apply_payment_row(session: Session, row: dict, *, audit_role: str = "admin")
     )
     payment_record.request_id = payment_request_id
     session.add(payment_record)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError:
+        session.rollback()
+        existing = session.exec(
+            select(ClientPaymentRecord).where(
+                ClientPaymentRecord.request_id == payment_request_id
+            )
+        ).first()
+        if existing is not None:
+            receipt = f"MOV-{existing.id:06d}"
+            mark_applied(request_id, local_payment_id=existing.id, receipt_no=receipt)
+            return {
+                "status": "APPLIED",
+                "request_id": request_id,
+                "local_payment_id": existing.id,
+                "receipt_no": receipt,
+                "remaining_debt": None,
+                "duplicate": True,
+            }
+        raise
 
     applied_usd = repayment.allocate_payment_to_orders(
         session,

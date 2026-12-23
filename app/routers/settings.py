@@ -4,12 +4,13 @@ import os
 from typing import Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile
 from app.i18n import t
 from pydantic import BaseModel
 from sqlmodel import Session, text, select
 
 from app.database import get_session, engine
+from app.auth_database import get_auth_session
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission
 from app.services.audit import diff_fields, log_action, request_client_ip
 from app.services.config_service import (
@@ -327,8 +328,17 @@ def _rate_payload(snapshot: fx.RateSnapshot) -> dict:
 @router.get("/api/settings/bcv-rate")
 def get_bcv_rate(
     force_refresh: bool = Query(False),
+    authorization: str = Header(default=""),
     session: Session = Depends(get_session),
+    auth_session: Session = Depends(get_auth_session),
 ):
+    # 未登录仅允许读取当前锁定汇率/缓存；force_refresh 会触发上游抓取，须校验登录态。
+    if force_refresh:
+        get_current_actor(
+            authorization=authorization,
+            session=session,
+            auth_session=auth_session,
+        )
     # 这里返回的是服务端实际用于计价的权威快照，而不是数据库裸值。
     # 传入 session 才能读取/建立当日的锁定行。
     # force_refresh 只刷新参考值，不覆盖当日锁定汇率。
