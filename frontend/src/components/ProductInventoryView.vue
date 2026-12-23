@@ -83,6 +83,7 @@
     />
 
     <BulkCreateProductsModal
+      v-if="bulkModalVisible"
       v-model:visible="bulkModalVisible"
       :existing-parts="partsList"
       :categories="categoriesList"
@@ -95,20 +96,20 @@
 import { apiFetch } from "../utils/api";
 import { Layers } from "lucide-vue-next";
 import { FEATURES } from "../config/features";
-import ConfiguracionView from "./ConfiguracionView.vue";
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue';
 import { usePermissions } from '../composables/usePermissions';
 import { localize } from '../composables/useI18n';
 import { useInventoryChanged } from '../composables/useInventorySync';
-import InventoryAuditView from './InventoryAuditView.vue';
-import InventoryHistoryView from './InventoryHistoryView.vue';
-import InventoryStockLedger from './InventoryStockLedger.vue';
-import PartsView from './PartsView.vue';
-import PriceAdjustView from './parts/PriceAdjustView.vue';
-import TransactionsView from './TransactionsView.vue';
 import AppSegmented from './ui/AppSegmented.vue';
 import AppButton from './ui/AppButton.vue';
-import BulkCreateProductsModal from './parts/BulkCreateProductsModal.vue';
+const ConfiguracionView = defineAsyncComponent(() => import('./ConfiguracionView.vue'));
+const InventoryAuditView = defineAsyncComponent(() => import('./InventoryAuditView.vue'));
+const InventoryHistoryView = defineAsyncComponent(() => import('./InventoryHistoryView.vue'));
+const InventoryStockLedger = defineAsyncComponent(() => import('./InventoryStockLedger.vue'));
+const PartsView = defineAsyncComponent(() => import('./PartsView.vue'));
+const PriceAdjustView = defineAsyncComponent(() => import('./parts/PriceAdjustView.vue'));
+const TransactionsView = defineAsyncComponent(() => import('./TransactionsView.vue'));
+const BulkCreateProductsModal = defineAsyncComponent(() => import('./parts/BulkCreateProductsModal.vue'));
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },

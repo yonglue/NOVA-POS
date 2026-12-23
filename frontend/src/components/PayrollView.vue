@@ -546,6 +546,7 @@
 
     <!-- 登记付款 -->
     <PayrollPaymentModal
+      v-if="paymentVisible"
       :visible="paymentVisible"
       :row="paymentRow"
       :is-legal-period="isLegalPeriod"
@@ -570,6 +571,7 @@
     />
 
     <PayrollPaymentHistoryModal
+      v-if="historyVisible"
       :visible="historyVisible"
       :row="historyRow"
       :can-pay="canPay"
@@ -580,6 +582,7 @@
     />
 
     <PayslipHistoryModal
+      v-if="payslipHistoryVisible"
       :visible="payslipHistoryVisible"
       :row="payslipHistoryRow"
       :issues="payslipIssues"
@@ -629,16 +632,16 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
-import PayrollProfilesView from "./PayrollProfilesView.vue";
-import PayrollAdvancesView from "./PayrollAdvancesView.vue";
-import PayrollBenefitsView from "./PayrollBenefitsView.vue";
-import PayrollSettlementsView from "./PayrollSettlementsView.vue";
-import EmployeesView from "./EmployeesView.vue";
-import PayrollConceptsView from "./PayrollConceptsView.vue";
-import PayrollParametersView from "./PayrollParametersView.vue";
-import PayslipHistoryModal from "./payroll/PayslipHistoryModal.vue";
-import PayrollPaymentModal from "./payroll/PayrollPaymentModal.vue";
-import PayrollPaymentHistoryModal from "./payroll/PayrollPaymentHistoryModal.vue";
+const PayrollProfilesView = defineAsyncComponent(() => import("./PayrollProfilesView.vue"));
+const PayrollAdvancesView = defineAsyncComponent(() => import("./PayrollAdvancesView.vue"));
+const PayrollBenefitsView = defineAsyncComponent(() => import("./PayrollBenefitsView.vue"));
+const PayrollSettlementsView = defineAsyncComponent(() => import("./PayrollSettlementsView.vue"));
+const EmployeesView = defineAsyncComponent(() => import("./EmployeesView.vue"));
+const PayrollConceptsView = defineAsyncComponent(() => import("./PayrollConceptsView.vue"));
+const PayrollParametersView = defineAsyncComponent(() => import("./PayrollParametersView.vue"));
+const PayslipHistoryModal = defineAsyncComponent(() => import("./payroll/PayslipHistoryModal.vue"));
+const PayrollPaymentModal = defineAsyncComponent(() => import("./payroll/PayrollPaymentModal.vue"));
+const PayrollPaymentHistoryModal = defineAsyncComponent(() => import("./payroll/PayrollPaymentHistoryModal.vue"));
 import {
   Wallet,
   Plus,
@@ -653,7 +656,7 @@ import {
   History,
   UserCog,
 } from "lucide-vue-next";
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, onMounted, watch, defineAsyncComponent } from "vue";
 import { useI18n, localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";

@@ -1556,7 +1556,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch } from "vue";
+import { ref, onMounted, computed, watch, defineAsyncComponent } from "vue";
 import {
   Database, Building2, TrendingUp, ShieldCheck, Eraser, FileSpreadsheet,
   UploadCloud,
@@ -1585,10 +1585,10 @@ import { useCashControlMode } from "../composables/useCashControlMode";
 import { useClientCreditControl } from "../composables/useClientCreditControl";
 import { usePrintAgent } from "../composables/usePrintAgent";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import UsersView from "./UsersView.vue";
-import DeviceManagerView from "./DeviceManagerView.vue";
-import FiscalBindingsCard from "./FiscalBindingsCard.vue";
-import FiscalReportHistory from "./FiscalReportHistory.vue";
+const UsersView = defineAsyncComponent(() => import("./UsersView.vue"));
+const DeviceManagerView = defineAsyncComponent(() => import("./DeviceManagerView.vue"));
+const FiscalBindingsCard = defineAsyncComponent(() => import("./FiscalBindingsCard.vue"));
+const FiscalReportHistory = defineAsyncComponent(() => import("./FiscalReportHistory.vue"));
 
 const props = defineProps({
   initialTab: { type: String, default: "" },

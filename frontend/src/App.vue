@@ -666,7 +666,7 @@ const Sidebar = defineAsyncComponent(() => import("./components/Sidebar.vue"));
 import ThemeSwitcher from "./components/ThemeSwitcher.vue";
 import LanguageSwitcher from "./components/LanguageSwitcher.vue";
 const LoginView = defineAsyncComponent(() => import("./components/LoginView.vue"));
-const ConfirmDialog = defineAsyncComponent(() => import("./components/ConfirmDialog.vue"));
+import ConfirmDialog from "./components/ConfirmDialog.vue";
 const ImageGalleryModal = defineAsyncComponent(() => import("./components/ImageGalleryModal.vue"));
 import GlobalSearchModal from "./components/GlobalSearchModal.vue";
 const MobileLayout = defineAsyncComponent(() => import("./mobile/MobileLayout.vue"));
