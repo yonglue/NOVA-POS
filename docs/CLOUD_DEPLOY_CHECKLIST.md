@@ -1,6 +1,6 @@
 # NOVA POS 云端只读镜像 — 上线前检查清单
 
-最后核对：2026-12-17 · 当前版本：`4.12.8`
+最后核对：2026-12-22 · 当前版本：`4.12.8`
 
 目标形态：**门店本地唯一写入 + 云端只读镜像**。云端只提供手机/电脑查看和老板手机回款收件箱；POS 开单、收款、打印、钱箱仍在门店。详细命令以 `deploy/cloud/README.md` 为准，本文用于上线当天逐项打勾。
 
@@ -40,7 +40,7 @@
   ```
 
 - [ ] 本机确认 `git status` 只包含预期提交；尚未决定是否合并/推送到 `main` 前，不要覆盖远端主分支。
-- [ ] **Windows 安装包注意**：仓库里现有 `build_setup/NovaPOS_Setup_4.12.4.exe` 是旧版本产物，不能当作 `4.12.8` 交付；如需 4.12.8 安装包，另打在 Windows 构建机或推送 `v4.12.8` tag 由 `windows-build.yml` 构建并做真机验收。
+- [ ] **Windows 安装包注意**：仓库里现有 `build_setup/NovaPOS_Setup_4.12.4.exe` 是旧版本产物，不能当作 `4.12.8` 交付；4.12.8 正式安装包见 GitHub Release `v4.12.8-build.32`（Latest）的 `NovaPOS_Setup_4.12.8.exe`（SHA256 `08096d7a…daeb4e2`），已在 Windows 虚拟机实测安装与激活。
 
 ## 2. 服务器部署顺序
 
@@ -221,4 +221,4 @@ sudo systemctl start tos-mirror-api
 - 云端不跑 Alembic；门店和云端必须使用同一版本的数据库结构，版本不一致时接收脚本拒绝切库。
 - 导出入口关闭（`can_export=false`）；手机回款仅老板账号可用。
 - “今日/本月”按浏览器本地日期切分（Caracas 日界统一留到二期）；历史账号搬迁、会话强踢、告警也留到后续。
-- 现有 `build_setup/NovaPOS_Setup_4.12.4.exe` 不是 4.12.8 安装包；Windows 正式交付需另行构建与真机验收。
+- 现有 `build_setup/NovaPOS_Setup_4.12.4.exe` 不是 4.12.8 安装包；4.12.8 正式交付用 GitHub Release `v4.12.8-build.32` 的 `NovaPOS_Setup_4.12.8.exe`（已 Windows 虚拟机实测）。

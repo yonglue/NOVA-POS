@@ -137,11 +137,19 @@ powershell -ExecutionPolicy Bypass -File "C:\NovaPOS\scripts\get_machine_id.ps1"
 Machine ID : A981BF80FC4C0AAA
 Sources    : machine_guid,cpu
 
-请把上面两行完整发给供应商，供应商会签发 license.json。
+请把上面的 JSON 文件（machine_id.json）或这两行完整发给供应商，供应商会签发 license.json。
 已保存：C:\NovaPOS\scripts\machine_id.txt
+已保存：C:\NovaPOS\scripts\machine_id.json（可直接发给供应商）
 ```
 
-客户需要把 **Machine ID 和 Sources 两行完整发给你**，不能只发机器码。
+客户把 **`machine_id.json` 整个文件发给你**最省事；也可以把 **Machine ID 和 Sources 两行完整发给你**，不能只发机器码。`machine_id.json` 格式：
+
+```json
+{
+  "machine_id": "A981BF80FC4C0AAA",
+  "sources": ["machine_guid", "cpu"]
+}
+```
 
 `Sources` 是客户端实际参与哈希的硬件项，常见三种：
 
@@ -156,7 +164,7 @@ Sources    : machine_guid,cpu
 进入仓库根目录：
 
 ```bash
-cd ~/tos-erp
+cd ~/NOVA-POS
 ```
 
 **方式 A：交互向导（推荐日常使用）**
@@ -168,14 +176,25 @@ cd ~/tos-erp
 按提示依次输入：
 
 1. `私钥路径`：直接回车，使用默认 `keys/license_private.pem`
-2. `客户机器码`：粘贴客户发来的 16 位 Machine ID
-3. `客户 Sources`：默认是 `machine_guid,cpu`；**客户给的不是这两项时，必须手动改成客户的原值**
+2. `客户机器信息`：直接把客户的 `machine_id.json` 内容粘贴进来（或填文件路径 / 粘贴两行文本 / 直接填 16 位机器码）。
+   JSON 里的 `sources` 会自动读取并跳过下一步；只给机器码时才会追问 Sources。
+3. `客户 Sources`：仅上一步没带 Sources 时才询问；默认是 `machine_guid,cpu`，**客户给的不是这两项时，必须手动改成客户的原值**
 4. `客户名称/备注`：例如 `IMPORTACION HIL 88 C.A`
 5. `授权类型`：输入 `2` 表示正式授权 365 天（`1` 为 30 天试用，`3` 为自定义天数）
 6. `输出文件`：直接回车，默认生成 `release/license_<客户>_<机器码>.json`
 7. 确认签发：输入 `Y`
 
 **方式 B：一次性命令**
+
+```bash
+.venv/bin/python scripts/make_license.py \
+  --json release/machine_id.json \
+  --customer "IMPORTACION HIL 88 C.A" \
+  --days 365 \
+  --out release/license_cliente.json
+```
+
+或显式传机器码 + Sources：
 
 ```bash
 .venv/bin/python scripts/make_license.py \
@@ -188,17 +207,18 @@ cd ~/tos-erp
 
 参数说明：
 
-- `--machine-id`：客户 16 位机器码，必填
-- `--sources`：必须与客户 `Sources` 完全一致，**批量模式不要省略**
+- `--json`：客户机器信息 JSON（文件路径或 JSON 字符串），需含 `machine_id` 和 `sources`
+- `--machine-id`：客户 16 位机器码；与 `--json` 二选一或同时传（必须一致）
+- `--sources`：必须与客户 `Sources` 完全一致；用 `--machine-id` 时**必须显式传**，缺失会直接报错拒绝签发
 - `--customer`：客户名称，会写进 license 并在界面显示
 - `--days`：正式授权天数；不加 `--trial` 时 `edition=full`
-- `--trial`：快捷签发 30 天试用，`edition=trial`
+- `--trial`：快捷签发 30 天 trial，`edition=trial`
 - `--out`：输出路径，目录不存在会自动创建
 - `--key`：私钥路径，默认 `keys/license_private.pem`
 
-> 批量模式只给 `--machine-id`、不给 `--sources` 时，脚本默认按 `machine_guid` 单源签发。客户是双源/三源时这样签出来的 license 一定激活失败。
+> 批量模式只给 `--machine-id`、不给 `--sources` 会直接报错退出（不会生成文件），避免签出 Sources 不匹配的坏 License。
 
-签发成功会打印客户、机器码、指纹源、到期时间和输出文件路径。
+签发成功会打印客户、机器码、指纹源、到期时间（UTC + 本地时间）和输出文件路径，并用 `keys/license_public.pem` 自动验签自检。
 
 ### 5.3 把 license 发给客户
 

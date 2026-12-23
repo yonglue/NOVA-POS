@@ -6,9 +6,9 @@
 >
 > 当前版本：`4.12.8`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
-> 当前分支：`main`（与 `origin/main` 同步，`a81e410b`，4.12.8）
+> 当前分支：`main`（与 `origin/main` 同步；4.12.8 发布提交 `b5949c5f`）
 >
-> 发布基线：`origin/main` → `a81e410b`（4.12.8）；4.12.5 已 Windows 10 实机验证；4.12.3 发布 `v4.12.3-build.23` → `d77309b`（2026-12-08）；4.12.2 tag `v4.12.2` → `5cc1091`
+> 发布基线：`v4.12.8-build.32`（Latest）→ `b5949c5f`（2026-12-22 发布，4.12.8，Windows 虚拟机实测安装/使用/License 激活通过）；4.12.5 已 Windows 10 实机验证；4.12.3 发布 `v4.12.3-build.23` → `d77309b`（2026-12-08）；4.12.2 tag `v4.12.2` → `5cc1091`
 >
 > 4.12.8 为当前云端只读镜像上线候选：部署前逐项核对 `docs/CLOUD_DEPLOY_CHECKLIST.md`。
 >
@@ -101,7 +101,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 
 输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
 
-4.12.5 已 Windows 10 实机验证（见 `docs/RELEASE_NOTES_4.12.5.md`）。4.12.8 已由 `windows-build.yml` 构建 5 个草稿包（`v4.12.8-build.27`–`build.31`，最新 `build.31`，2026-12-19），均为 Draft 未发布、无实机验收记录；公开可下载的最新正式版仍是 4.12.3。未核对产物与 SHA256 前，不得将旧包当作 4.12.8 交付（明细见 `docs/RELEASE_NOTES_4.12.6-4.12.8.md`）。
+4.12.5 已 Windows 10 实机验证（见 `docs/RELEASE_NOTES_4.12.5.md`）。4.12.8 正式版 **`v4.12.8-build.32`（Latest）** 已发布（2026-12-22，提交 `b5949c5f`；Windows 虚拟机实测安装、使用、License 激活通过；`NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes，SHA256 `08096d7a…daeb4e2`）。`v4.12.8-build.27`–`build.31` 仅为历史 Draft 草稿包，不得作为交付物（明细见 `docs/RELEASE_NOTES_4.12.6-4.12.8.md`）。
 
 4.12.2 Windows 产物（`v4.12.2` / `5cc1091`，构建 run [47904956089](https://github.com/yonglue/TOS-ERP/actions/runs/47904956089)，CI `47905084198`、E2E `47905084190`）：
 

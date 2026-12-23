@@ -2,7 +2,7 @@
 
 最后核对：2026-12-22（版本基准 4.12.8）
 
-> 当前分支：`main`（与 `origin/main` 同步，`a81e410b`）；`feat/unify-record-modals` 已合入。
+> 当前分支：`main`（与 `origin/main` 同步；4.12.8 正式版 `v4.12.8-build.32` 发布于 `b5949c5f`）；`feat/unify-record-modals` 已合入。
 
 ## 目录怎么分
 
@@ -48,7 +48,7 @@
 | `OPERATIONS.md` | 打包、装机、License、备份、服务运维 |
 | `RELEASE_NOTES_4.12.4.md` | 4.12.4 发布说明（历史） |
 | `RELEASE_NOTES_4.12.5.md` | 4.12.5 发布说明（已 Windows 10 实机验证） |
-| `RELEASE_NOTES_4.12.6-4.12.8.md` | 4.12.6–4.12.8 发布说明与 4.12.8 草稿包状态（4.12.7 无构建无发布） |
+| `RELEASE_NOTES_4.12.6-4.12.8.md` | 4.12.6–4.12.8 发布说明与 4.12.8 正式版状态（`v4.12.8-build.32` Latest；4.12.7 无构建无发布） |
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
 | `DATA_TOOLS.md` | `scripts/dev` 统一入口、GUI、`clear/seed/fresh`、Profile 规模 |
 | `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像（**代码已完成，待部署验证**） |

@@ -1,6 +1,6 @@
 # OPERATIONS — 交付、装机、运维
 
-最后核对：2026-12-17（当前版本 4.12.8；云端只读镜像上线见 `CLOUD_DEPLOY_CHECKLIST.md`；Windows 4.12.8 安装包待重新构建）
+最后核对：2026-12-22（当前版本 4.12.8；云端只读镜像上线见 `CLOUD_DEPLOY_CHECKLIST.md`；Windows 4.12.8 正式版已发布 `v4.12.8-build.32`）
 
 ## 打包前检查
 
@@ -35,7 +35,7 @@ dist\NovaPOS\NovaPOS.exe        # onedir
 deploy\build_setup\NovaPOS_Setup_4.12.4.exe
 ```
 
-也可以用 `scripts/build_windows.ps1` 串起来。4.12.2 由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功；CI `47905084198`、E2E `47905084190` 均成功。4.12.4 的构建 run、哈希和验收记录在产物生成后补入本节。
+也可以用 `scripts/build_windows.ps1` 串起来。4.12.2 由 GitHub Actions `windows-build.yml` 在 tag `v4.12.2` / `5cc1091` 构建，run `47904956089` 成功；CI `47905084198`、E2E `47905084190` 均成功。4.12.8 正式版 `v4.12.8-build.32` 由 `windows-build.yml` run `51216363961` 构建（目标 `b5949c5f`），资产 `NovaPOS_Setup_4.12.8.exe` 已随 GitHub Release 发布并在 Windows 虚拟机实测通过（哈希与验收见 `RELEASE_NOTES_4.12.6-4.12.8.md`）。
 
 ## 安装后验收
 

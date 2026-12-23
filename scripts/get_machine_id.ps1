@@ -94,15 +94,22 @@ try {
   Write-Host "Machine ID : $($result.MachineId)" -ForegroundColor Green
   Write-Host "Sources    : $($result.Sources)" -ForegroundColor Green
   Write-Host ""
-  Write-Host "请把上面两行完整发给供应商，供应商会签发 license.json。" -ForegroundColor White
+  Write-Host "请把上面两行或 machine_id.json 完整发给供应商，供应商会签发 license.json。" -ForegroundColor White
   Write-Host ""
   $saved = Join-Path $PSScriptRoot "machine_id.txt"
+  $savedJson = Join-Path $PSScriptRoot "machine_id.json"
   try {
     "Machine ID: $($result.MachineId)`nSources: $($result.Sources)" |
       Set-Content -Path $saved -Encoding UTF8
+    [PSCustomObject]@{
+      machine_id = $result.MachineId
+      sources    = @($result.Sources -split ",")
+    } | ConvertTo-Json -Depth 3 |
+      Set-Content -Path $savedJson -Encoding UTF8
     Write-Host "已保存：$saved" -ForegroundColor DarkGray
+    Write-Host "已保存：$savedJson（可直接发给供应商）" -ForegroundColor DarkGray
   } catch {
-    Write-Host "提示：无法写入同目录 machine_id.txt，请手动复制上面两行。" -ForegroundColor DarkYellow
+    Write-Host "提示：无法写入同目录 machine_id.txt / machine_id.json，请手动复制上面两行。" -ForegroundColor DarkYellow
   }
   Read-Host "按回车关闭"
 } catch {

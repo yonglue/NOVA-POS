@@ -94,12 +94,12 @@
   - 验收：关闭窗口后重开必须登录；刷新页面不掉线；换班不会继承上一班会话。
 - 备注：若后续增加“应用内关闭按钮”，可调用 `window.close()` 作为补充，但不作为唯一退出方式。
 
-### P1-04 `make_license.py` 批量模式漏传 `--sources` 会签出坏 License
+### P1-04 `make_license.py` 批量模式漏传 `--sources` 会签出坏 License — ✅ 已修复（2026-12-22）
 
-- 现状：交互向导默认 `machine_guid,cpu`；批量模式只给 `--machine-id` 时默认 `machine_guid` 单源。客户是双源/三源时，License 必然“机器指纹不匹配”。
-- 影响：签发端静默产出不可用文件，现场才发现。
-- 建议：批量模式要求显式 `--sources`，缺失时直接报错并提示客户 `Sources`；或支持 `--request "MID|sources"` 一段式输入；输出摘要里再次打印 sources。
-- 验收：漏传时命令失败并给出修复命令；正确传入时激活成功。
+- 修复：批量模式给 `--machine-id` 但缺 `--sources` 时直接报错退出，不再默认 `machine_guid`；新增 `--json`（文件路径或 JSON 字符串）；交互向导支持直接粘贴 JSON / 两行文本 / 文件路径 / 16 位机器码；机器码与 Sources 统一校验。
+- 附加：签发后用 `keys/license_public.pem` 自动验签自检；修复自定义天数 `days = _ask(...)` 解包错误；签名规范化改为 `ensure_ascii=False`，与 `app/license/verifier.py` 的 `_canonical` 一致（非 ASCII 客户名不会签出无法激活的 License）。
+- 配套：`scripts/get_machine_id.ps1` 同步生成 `machine_id.json`（可直接发给供应商）。
+- 验收：单行/多行 JSON、文件路径、两行文本、纯机器码输入均可签发；非 ASCII 客户名经 `app.license.verifier._verify_signature` 通过；漏 `--sources` / 非法机器码 / 非法 Sources 均报错且不生成文件。
 
 ### P1-05 局域网客户端部署缺少成体系说明
 

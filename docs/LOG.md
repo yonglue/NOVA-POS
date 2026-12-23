@@ -5,13 +5,15 @@
 ## 当前版本
 - 后端 `4.12.8`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json`、`sw.js`（`CACHE_VERSION = 'v4.12.8-r6'`）与 Windows 安装器版本均为 `4.12.8`；`manifest.json` 无 `version` 字段，PWA 缓存版本以 `sw.js` 的 `CACHE_VERSION` 为准
-- `4.12.5` 已 Windows 10 实机验证（无 GitHub Release）；`4.12.6` 无构建记录；`4.12.7` 仅在 `668f7f55` 作为源码版本号存在一个提交，无构建无发布；`4.12.8` 为 Draft `v4.12.8-build.27`–`31`（最新 `build.31` / 2026-12-19 / `c704feef`，exe SHA256 `fba1adb1…cfb613`），均未发布、未实机验收
+- `4.12.5` 已 Windows 10 实机验证（无 GitHub Release）；`4.12.6` 无构建记录；`4.12.7` 仅在 `668f7f55` 作为源码版本号存在一个提交，无构建无发布；`4.12.8` 正式版 `v4.12.8-build.32`（Latest，2026-12-23T02:27:53Z 发布 / 目标提交 `b5949c5f` / `NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes / SHA256 `08096d7ab15d91fe1ed6d6f740fee800031ae5cedbbeae7e4be0ffa18daeb4e2`），Windows 虚拟机实测安装、使用与 License 激活通过；`v4.12.8-build.27`–`31` 为历史 Draft
 - Alembic HEAD `c8e4d2a1f9b7`，共 113 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
 
 ### 2026-12-22 · 移动端与 POS 收口（12-19~12-22）
+- 发布：**`v4.12.8-build.32` 转为正式 Release（Latest）**（2026-12-23T02:27:53Z；目标提交 `b5949c5f`；资产 `NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes + `SHA256SUMS.txt`）；Windows 虚拟机实测安装、使用与 1 天期 `utm` License（机器码 `A981BF80FC4C0AAA` / `machine_guid,cpu`）激活通过。
+- 许可证工具：`scripts/make_license.py` 支持直接粘贴客户机器信息 JSON / 文件路径 / 两行文本，批量新增 `--json` 且缺 `--sources` 直接报错；签发后公钥自动验签；修复自定义天数解包错误及非 ASCII 客户名签名规范化（`ensure_ascii=False`）；`scripts/get_machine_id.ps1` 同步输出 `machine_id.json`。
 - 移动端：新增催收工作台（WhatsApp/微信催款与登记回款）、顶栏布局级固定槽位（五页统一吸顶）、库存扫码作业与批量建品/删除/标签打印/价格调整/分类单位管理/期初库存更正、离线 PWA 与 iOS 独立 PWA 返回动画修复；统一汇总横幅、加载指示器与日期格式。
 - POS 与打印：新增每日只读流水弹层与单据详情弹窗、客户信用控制与 Control Interno 套打；修复旧单回款重复计入、收款方式汇总、多级单位换算与报价单版式；打包 `app/services/assets` 预印底图。
 - 审计与基础设施：完成第 7–10 批前后端审计修复（客户/采购/报价/POS/工资/设置/班次/鉴权/配件/导入导出/税控）；云端只读镜像放行只读导出接口；补全 `sistema` 与库存/采购/销售批量建品缺失翻译；账龄回填批量预加载优化为线性复杂度。
