@@ -101,7 +101,8 @@ test('客户还款后欠款正确扣减', async ({ page, request }) => {
       client_id: clientId,
       payment_method: 'Fiado',
       sale_mode: 'mayor',
-      items: [{ oem: 'TK-12345', name: 'TEST PART', brand: 'GENERAL', quantity: 1, price: '100' }],
+      // 用目录价 77 下单（改价会触发 PRICE_APPROVAL_REQUIRED 管理员审批），产生 77 欠款
+      items: [{ oem: 'TK-12345', name: 'TEST PART', brand: 'GENERAL', quantity: 1, price: '77' }],
     },
   })
   if (!fiadoRes.ok()) throw new Error(`创建赊账订单失败: ${fiadoRes.status()} ${await fiadoRes.text()}`)
@@ -150,5 +151,6 @@ test('客户还款后欠款正确扣减', async ({ page, request }) => {
   await page.waitForTimeout(1000)
 
   const updatedRow = page.locator('tbody tr').filter({ hasText: clientName })
-  await expect(updatedRow).toContainText('$60,00', { timeout: 10000 })
+  // 赊账 77 − 还款 40 = 剩余 37
+  await expect(updatedRow).toContainText('$37,00', { timeout: 10000 })
 })
