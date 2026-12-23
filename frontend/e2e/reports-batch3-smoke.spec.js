@@ -27,9 +27,14 @@ test('reportes: nombres de exportación, mes completo y cartera', async ({ page 
   await expect(page.getByRole('button', { name: 'Exportar paquete' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Exportar vista' })).toBeVisible();
 
-  // T3：统一日期控件提供「Mes completo」，点击后铺满整月
+  // T3：统一日期控件提供「Mes anterior」整月预设，点击后铺满整月
   await page.locator('[data-testid="report-date-range"]').click();
-  const fullMonth = page.getByRole('button', { name: 'Mes completo', exact: true });
+  // 日历里“上个月”翻页按钮（aria-label=Mes anterior）与预设文字按钮同名；
+  // 预设按钮有可见文字，用 hasText 区分。
+  const fullMonth = page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Mes anterior', exact: true })
+    .filter({ hasText: 'Mes anterior' });
   await expect(fullMonth).toBeVisible();
   await fullMonth.click();
 

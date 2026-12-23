@@ -43,14 +43,17 @@ jobs:
           PGPASSWORD=ci_test_pw psql -h 127.0.0.1 -U tos -d tos_erp_e2e -c "SELECT 1" >/dev/null
           echo "PostgreSQL and Redis ready"
 
-      - name: Stop stale backend on :8011
+      - name: Stop stale E2E ports
         run: |
-          pids=$(lsof -ti tcp:8011 || true)
-          if [ -n "$pids" ]; then
-            echo "killing stale backend: $pids"
-            kill -9 $pids || true
-            sleep 1
-          fi
+          # 主套件 8011，smoke/reportes 独立后端 8030 与前端 5206（避开本机其他项目常用的 8010/5180）
+          for port in 8011 8030 5206; do
+            pids=$(lsof -ti tcp:$port || true)
+            if [ -n "$pids" ]; then
+              echo "killing stale process on :$port -> $pids"
+              kill -9 $pids || true
+            fi
+          done
+          sleep 1
 
       - name: Reset E2E database
         run: |
