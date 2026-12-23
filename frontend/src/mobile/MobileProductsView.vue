@@ -436,6 +436,7 @@
     </MobileDetailSheet>
 
     <MobileInventoryOps
+      v-if="openedSheets.inventoryOps"
       :open="inventoryOpsOpen"
       :mode="inventoryOpsMode"
       :initial-part="inventoryOpsPart"
@@ -444,16 +445,19 @@
     />
 
     <MobileInventoryHistorySheet
+      v-if="openedSheets.inventoryHistory"
       :open="inventoryHistoryOpen"
       @close="inventoryHistoryOpen = false"
     />
 
     <MobileInventoryAuditRecordsSheet
+      v-if="openedSheets.inventoryAudits"
       :open="inventoryAuditsOpen"
       @close="inventoryAuditsOpen = false"
     />
 
     <MobileProductEditSheet
+      v-if="openedSheets.editProduct"
       :open="editProductOpen"
       :part="selectedPart"
       @close="editProductOpen = false"
@@ -472,28 +476,33 @@
     />
 
     <MobileCategoriesSheet
+      v-if="openedSheets.categories"
       :open="categoriesSheetOpen"
       @close="categoriesSheetOpen = false"
     />
 
     <MobileUnitsSheet
+      v-if="openedSheets.units"
       :open="unitsSheetOpen"
       @close="unitsSheetOpen = false"
     />
 
     <MobilePriceAdjustSheet
+      v-if="openedSheets.priceAdjust"
       :open="priceAdjustOpen"
       @close="priceAdjustOpen = false"
       @applied="refresh"
     />
 
     <MobileArchivedProductsSheet
+      v-if="openedSheets.archived"
       :open="archivedOpen"
       @close="archivedOpen = false"
       @restored="refresh"
     />
 
     <MobileBulkCreateSheet
+      v-if="openedSheets.bulkCreate"
       :open="bulkCreateOpen"
       :existing-parts="parts"
       @close="bulkCreateOpen = false"
@@ -501,6 +510,7 @@
     />
 
     <MobileLabelsSheet
+      v-if="openedSheets.labels"
       :open="labelsSheetOpen"
       :initial-part="labelsInitialPart"
       @close="closeLabelsSheet"
@@ -536,6 +546,7 @@
     />
 
     <MobileInitialStockCorrectionSheet
+      v-if="openedSheets.initialStock"
       :open="initialStockOpen"
       :part="selectedPart"
       @close="initialStockOpen = false"
@@ -543,6 +554,7 @@
     />
 
     <MobileBarcodeScanner
+      v-if="openedSheets.scanner"
       :open="scannerOpen"
       @close="scannerOpen = false"
       @detected="handleInventoryScan"
@@ -561,14 +573,12 @@
 <script setup>
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
-import { formatQty } from "../utils/quantity";
-import { formatGrossMarginPct, grossMarginPct } from "../utils/margin";
+import { formatGrossMarginPct } from "../utils/margin";
 import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
-import { ref, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
+import { ref, reactive, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
 import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2, Check, Info, ListChecks, Loader2, X } from 'lucide-vue-next';
-import { apiFetch, apiUrl, readApiError } from "../utils/api";
 import { putParts } from "../offline/db";
-import { fetchMobileCached, isMobileOnline } from "./offline";
+import { fetchMobileCached } from "./offline";
 import { cleanScannedCode, findExactCodeMatch } from "./inventoryOps";
 import { searchByBarcode } from "./scanLookup";
 import { useNotifications } from "../composables/useNotifications";
@@ -589,23 +599,26 @@ import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
-import MobileInventoryOps from "./MobileInventoryOps.vue";
-import MobileInventoryHistorySheet from "./MobileInventoryHistorySheet.vue";
-import MobileInventoryAuditRecordsSheet from "./MobileInventoryAuditRecordsSheet.vue";
-import MobileProductEditSheet from "./MobileProductEditSheet.vue";
+import { defineMobileAsyncSheet } from "./ui/asyncSheet";
+const MobileInventoryOps = defineMobileAsyncSheet(() => import("./MobileInventoryOps.vue"));
+const MobileInventoryHistorySheet = defineMobileAsyncSheet(() => import("./MobileInventoryHistorySheet.vue"));
+const MobileInventoryAuditRecordsSheet = defineMobileAsyncSheet(() => import("./MobileInventoryAuditRecordsSheet.vue"));
+const MobileProductEditSheet = defineMobileAsyncSheet(() => import("./MobileProductEditSheet.vue"));
 import MobileExportSheet from "./ui/MobileExportSheet.vue";
-import MobileUnitsSheet from "./MobileUnitsSheet.vue";
-import MobileCategoriesSheet from "./MobileCategoriesSheet.vue";
-import MobilePriceAdjustSheet from "./MobilePriceAdjustSheet.vue";
-import MobileArchivedProductsSheet from "./MobileArchivedProductsSheet.vue";
-import MobileBulkCreateSheet from "./MobileBulkCreateSheet.vue";
-import MobileLabelsSheet from "./MobileLabelsSheet.vue";
+const MobileUnitsSheet = defineMobileAsyncSheet(() => import("./MobileUnitsSheet.vue"));
+const MobileCategoriesSheet = defineMobileAsyncSheet(() => import("./MobileCategoriesSheet.vue"));
+const MobilePriceAdjustSheet = defineMobileAsyncSheet(() => import("./MobilePriceAdjustSheet.vue"));
+const MobileArchivedProductsSheet = defineMobileAsyncSheet(() => import("./MobileArchivedProductsSheet.vue"));
+const MobileBulkCreateSheet = defineMobileAsyncSheet(() => import("./MobileBulkCreateSheet.vue"));
+const MobileLabelsSheet = defineMobileAsyncSheet(() => import("./MobileLabelsSheet.vue"));
 import MobileInventoryMoreSheet from "./MobileInventoryMoreSheet.vue";
-import MobileBarcodeScanner from "./MobileBarcodeScanner.vue";
+const MobileBarcodeScanner = defineMobileAsyncSheet(() => import("./MobileBarcodeScanner.vue"));
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
-import MobileInitialStockCorrectionSheet from "./MobileInitialStockCorrectionSheet.vue";
+const MobileInitialStockCorrectionSheet = defineMobileAsyncSheet(() => import("./MobileInitialStockCorrectionSheet.vue"));
 import { notifyInventoryChanged, useInventoryChanged } from "../composables/useInventorySync";
-import { useMobileBack, whenMobileBackSettled } from "./ui/overlay";
+import { whenMobileBackSettled } from "./ui/overlay";
+import { useMobileProductSelection } from "./useMobileProductSelection";
+import { useMobileProductDetail } from "./useMobileProductDetail";
 
 const labels = localizeReactive({
   inventory: "Inventario", inventoryHistory: "Movimientos", inventoryAudits: "Conteos", categories: "Categorías", units: "Unidades", priceAdjust: "Ajustes de Precios", bulkCreate: "Crear en lote", labelsButton: "Etiquetas", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
@@ -691,8 +704,35 @@ const hasActiveProductFilters = computed(
   () => Boolean(searchQuery.value.trim()) || stockFilter.value !== "all",
 );
 
-const selectedPart = ref(null);
-const showImageZoom = ref(false);
+const {
+  selectedPart,
+  showImageZoom,
+  deleteTarget,
+  deleteBusy,
+  initialStockOpen,
+  selectedPartTotalValue,
+  canViewCostPrice,
+  canViewProfit,
+  selectedPartProfit,
+  profitSectionTitle,
+  selectedPartMarginPct,
+  priceMargin,
+  firstImage,
+  deleteMessage,
+  openDetail,
+  closeDetail,
+  openInitialStockCorrection,
+  handleInitialStockSaved,
+  askDeleteProduct,
+  confirmDeleteProduct,
+} = useMobileProductDetail({
+  parts,
+  labels,
+  canManageProducts,
+  hasPermission,
+  showToast,
+  onRefreshAfterDelete: () => fetchParts(true, true, true),
+});
 const inventoryOpsOpen = ref(false);
 const inventoryHistoryOpen = ref(false);
 const inventoryAuditsOpen = ref(false);
@@ -706,13 +746,26 @@ const labelsInitialPart = ref(null);
 const moreSheetOpen = ref(false);
 const scannerOpen = ref(false);
 const editProductOpen = ref(false);
-const deleteTarget = ref(null);
-const deleteBusy = ref(false);
-const selectionMode = ref(false);
-const selectedIds = ref([]);
-const batchDeleteConfirmOpen = ref(false);
-const batchDeleting = ref(false);
-const initialStockOpen = ref(false);
+const openedSheets = reactive({});
+const lazySheetMap = [
+  ["inventoryOps", inventoryOpsOpen],
+  ["inventoryHistory", inventoryHistoryOpen],
+  ["inventoryAudits", inventoryAuditsOpen],
+  ["units", unitsSheetOpen],
+  ["categories", categoriesSheetOpen],
+  ["priceAdjust", priceAdjustOpen],
+  ["bulkCreate", bulkCreateOpen],
+  ["archived", archivedOpen],
+  ["labels", labelsSheetOpen],
+  ["scanner", scannerOpen],
+  ["editProduct", editProductOpen],
+  ["initialStock", initialStockOpen],
+];
+for (const [key, stateRef] of lazySheetMap) {
+  watch(stateRef, (isOpen) => {
+    if (isOpen && !openedSheets[key]) openedSheets[key] = true;
+  });
+}
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
   () => hasPermission("transactions:history") || hasPermission("parts:stock_adjust"),
@@ -780,32 +833,6 @@ const quickActionGridClass = computed(() => {
 });
 const inventoryOpsMode = ref("lookup");
 const inventoryOpsPart = ref(null);
-const selectedPartTotalValue = computed(() => {
-  const part = selectedPart.value;
-  if (!part) return 0;
-  return Number(part.stock || 0) * Number(part.price || 0);
-});
-const canViewCostPrice = computed(() => hasPermission("data:cost_view"));
-const canViewProfit = computed(() => hasPermission("data:profit_view"));
-const selectedPartProfit = computed(() => {
-  const value = selectedPart.value?.profit_usd;
-  return value == null || !Number.isFinite(Number(value)) ? null : Number(value);
-});
-const profitSectionTitle = computed(() => {
-  if (canViewCostPrice.value && canViewProfit.value) return labels.profitSection;
-  return canViewProfit.value ? labels.profit : labels.cost;
-});
-const selectedPartMarginPct = computed(() => {
-  const value = selectedPart.value?.profit_margin_pct;
-  return value == null || !Number.isFinite(Number(value)) ? null : Number(value);
-});
-function priceMargin(price) {
-  const cost = Number(selectedPart.value?.cost_price);
-  if (!canViewProfit.value || !canViewCostPrice.value || !Number.isFinite(cost) || cost <= 0) return null;
-  return grossMarginPct(price, cost);
-}
-
-
 const inventoryStats = computed(() => {
   const stats = partStats.value || {};
   const total = Number(stats.total_skus || 0);
@@ -1083,60 +1110,30 @@ watch(stockFilter, () => {
 });
 
 // ====== 列表多选批量删除 ======
-const selectedParts = computed(() =>
-  parts.value.filter((part) => selectedIds.value.includes(part.id)),
-);
-const allLoadedSelected = computed(
-  () =>
-    parts.value.length > 0 &&
-    parts.value.every((part) => selectedIds.value.includes(part.id)),
-);
-const isPartSelected = (part) => Boolean(part?.id) && selectedIds.value.includes(part.id);
-const enterSelectionMode = () => {
-  if (!canManageProducts.value) return;
-  selectionMode.value = true;
-  selectedIds.value = [];
-};
-const exitSelectionMode = () => {
-  if (batchDeleting.value) return;
-  selectionMode.value = false;
-  selectedIds.value = [];
-};
-const togglePartSelection = (part) => {
-  if (!selectionMode.value || !part?.id || batchDeleting.value) return;
-  if (isPartSelected(part)) {
-    selectedIds.value = selectedIds.value.filter((id) => id !== part.id);
-  } else {
-    selectedIds.value = [...selectedIds.value, part.id];
-  }
-};
-const toggleSelectAll = () => {
-  if (batchDeleting.value) return;
-  if (allLoadedSelected.value) {
-    selectedIds.value = [];
-  } else {
-    selectedIds.value = parts.value.map((part) => part.id);
-  }
-};
-const handlePartCardClick = (part) => {
-  if (batchDeleting.value) return;
-  if (selectionMode.value) {
-    togglePartSelection(part);
-    return;
-  }
-  openDetail(part);
-};
+const {
+  selectionMode,
+  selectedIds,
+  batchDeleteConfirmOpen,
+  batchDeleting,
+  allLoadedSelected,
+  batchDeleteMessage,
+  isPartSelected,
+  enterSelectionMode,
+  exitSelectionMode,
+  resetSelection,
+  toggleSelectAll,
+  handlePartCardClick,
+  openBatchDeleteConfirm,
+  confirmBatchDelete,
+} = useMobileProductSelection({
+  parts,
+  canManageProducts,
+  showToast,
+  onOpenDetail: (part) => openDetail(part),
+  onRefreshAfterDelete: () => fetchParts(true, true, true),
+});
 
 // ====== 详情 ======
-const openDetail = (part) => {
-  showImageZoom.value = false;
-  selectedPart.value = part;
-};
-const closeDetail = () => {
-  showImageZoom.value = false;
-  initialStockOpen.value = false;
-  selectedPart.value = null;
-};
 const openInventoryOps = (mode = "lookup", part = null) => {
   inventoryOpsMode.value = mode;
   inventoryOpsPart.value = part || null;
@@ -1154,31 +1151,6 @@ const openProductEdit = () => {
   if (!selectedPart.value) return;
   editProductOpen.value = true;
 };
-const openInitialStockCorrection = () => {
-  const part = selectedPart.value;
-  if (!part?.id || !hasPermission("parts:stock_adjust")) return;
-  if (!isMobileOnline.value) {
-    showToast(localize("Sin conexión: corregir la carga inicial requiere conexión."), "error");
-    return;
-  }
-  initialStockOpen.value = true;
-};
-const handleInitialStockSaved = (data) => {
-  if (!data?.part_id) return;
-  const nextStock = Number(data.new_stock);
-  showToast(
-    localizeTemplate("Carga inicial corregida: {old} → {new}", {
-      old: formatQty(data.original_quantity),
-      new: formatQty(data.new_quantity),
-    }),
-    "success",
-  );
-  notifyInventoryChanged({
-    source: "mobile-initial-stock",
-    partIds: [data.part_id],
-    stockUpdates: [{ partId: data.part_id, newStock: nextStock }],
-  });
-};
 
 useInventoryChanged((event) => {
   if (Array.isArray(event?.stockUpdates) && event.stockUpdates.length > 0) {
@@ -1194,151 +1166,6 @@ useInventoryChanged((event) => {
   const onlySingleItemPatch = sources.length > 0 && sources.every((s) => s === "mobile-initial-stock");
   fetchParts(true, true, onlySingleItemPatch);
 });
-const DELETE_CONFIRM_MESSAGE =
-  '¿Eliminar el producto "{name}"? Si tiene historial de ventas o movimientos, se archivará y ocultará sin borrar su historial. Esta acción no se puede deshacer.';
-const deleteMessage = computed(() =>
-  localizeTemplate(DELETE_CONFIRM_MESSAGE, { name: deleteTarget.value?.name || "" }),
-);
-const askDeleteProduct = () => {
-  const part = selectedPart.value;
-  if (!part || !canManageProducts.value || deleteBusy.value) return;
-  if (!isMobileOnline.value) {
-    showToast(localize("Sin conexión: eliminar productos requiere conexión."), "error");
-    return;
-  }
-  if (Number(part.stock || 0) > 0) {
-    showToast(
-      localizeTemplate(
-        "No se puede eliminar: tiene stock ({stock}). Ajusta el inventario a 0 con una salida o conteo primero.",
-        { stock: formatStockBreakdown(part) },
-      ),
-      "error",
-    );
-    return;
-  }
-  deleteTarget.value = part;
-};
-const confirmDeleteProduct = async () => {
-  const part = deleteTarget.value;
-  deleteTarget.value = null;
-  if (!part?.id || deleteBusy.value) return;
-  if (!isMobileOnline.value) {
-    showToast(localize("Sin conexión: eliminar productos requiere conexión."), "error");
-    return;
-  }
-  deleteBusy.value = true;
-  try {
-    const res = await apiFetch(`/api/products/${part.id}`, { method: "DELETE", silent: true });
-    if (!res.ok) {
-      showToast(await readApiError(res), "error");
-      return;
-    }
-    const data = await res.json().catch(() => ({}));
-    selectedPart.value = null;
-    parts.value = parts.value.filter((item) => item.id !== part.id);
-    if (data.status === "archived") {
-      showToast(localize("El producto tiene historial; se archivó y ocultó"), "success");
-    } else {
-      showToast(localize("Producto eliminado"), "success");
-    }
-    await fetchParts(true, true, true);
-  } catch (error) {
-    console.error(error);
-    showToast(localize("No se pudo eliminar el producto"), "error");
-  } finally {
-    deleteBusy.value = false;
-  }
-};
-const BATCH_DELETE_CONFIRM_MESSAGE =
-  "¿Eliminar {n} productos seleccionados? No se puede deshacer.";
-const selectedStockCount = computed(
-  () => selectedParts.value.filter((part) => Number(part.stock || 0) > 0).length,
-);
-const batchDeleteMessage = computed(() => {
-  let message = localizeTemplate(BATCH_DELETE_CONFIRM_MESSAGE, { n: selectedIds.value.length });
-  if (selectedStockCount.value > 0) {
-    message += " " + localize("Los productos con stock se omitirán; ajústalos a 0 primero.");
-  }
-  return message;
-});
-const openBatchDeleteConfirm = () => {
-  if (!canManageProducts.value || batchDeleting.value || selectedIds.value.length === 0) return;
-  if (!isMobileOnline.value) {
-    showToast(localize("Sin conexión: eliminar productos requiere conexión."), "error");
-    return;
-  }
-  batchDeleteConfirmOpen.value = true;
-};
-const confirmBatchDelete = async () => {
-  batchDeleteConfirmOpen.value = false;
-  if (batchDeleting.value) return;
-  if (!isMobileOnline.value) {
-    showToast(localize("Sin conexión: eliminar productos requiere conexión."), "error");
-    return;
-  }
-  const targets = selectedParts.value.slice();
-  if (targets.length === 0) {
-    exitSelectionMode();
-    return;
-  }
-  batchDeleting.value = true;
-  let deleted = 0;
-  let archived = 0;
-  let failed = 0;
-  const removedIds = new Set();
-  try {
-    for (const part of targets) {
-      if (!isMobileOnline.value) {
-        failed += 1;
-        continue;
-      }
-      try {
-        const res = await apiFetch(`/api/products/${part.id}`, { method: "DELETE", silent: true });
-        if (!res.ok) {
-          failed += 1;
-          continue;
-        }
-        const data = await res.json().catch(() => ({}));
-        if (data.status === "archived") archived += 1;
-        else deleted += 1;
-        removedIds.add(part.id);
-      } catch (error) {
-        console.error(error);
-        failed += 1;
-      }
-    }
-    if (removedIds.size > 0) {
-      parts.value = parts.value.filter((item) => !removedIds.has(item.id));
-    }
-    selectionMode.value = false;
-    selectedIds.value = [];
-    if (failed > 0) {
-      showToast(
-        localizeTemplate(
-          "Eliminación completa: {deleted} eliminados, {archived} archivados, {failed} fallidos",
-          { deleted, archived, failed },
-        ),
-        "error",
-      );
-    } else if (archived > 0) {
-      showToast(
-        localizeTemplate(
-          "Eliminación completa: {deleted} eliminados, {archived} archivados (con historial)",
-          { deleted, archived },
-        ),
-        "success",
-      );
-    } else if (deleted > 1) {
-      showToast(localizeTemplate("Productos eliminados: {n}", { n: deleted }), "success");
-    } else {
-      showToast(localize("Producto eliminado"), "success");
-    }
-    await fetchParts(true, true, true);
-  } finally {
-    batchDeleting.value = false;
-  }
-};
-
 const openLabelsSheet = (part = null) => {
   if (!hasPermission("parts:view")) return;
   labelsInitialPart.value = part || null;
@@ -1389,32 +1216,6 @@ const handleProductCreated = (created) => {
   parts.value = [created, ...parts.value.filter((part) => part.id !== created.id)];
   fetchParts(true, true, true);
 };
-watch(selectedPart, () => {
-  showImageZoom.value = false;
-});
-useMobileBack(
-  () => showImageZoom.value,
-  () => {
-    showImageZoom.value = false;
-  },
-);
-
-const parseImages = (value) => {
-  if (!value) return [];
-  try {
-    const parsed = JSON.parse(value);
-    if (Array.isArray(parsed)) return parsed.filter(Boolean);
-  } catch {
-    /* 纯路径 */
-  }
-  return value.startsWith("http") || value.startsWith("/uploads/") ? [value] : [];
-};
-
-const firstImage = computed(() => {
-  const list = parseImages(selectedPart.value?.image_url || "");
-  return list.length ? apiUrl(list[0]) : null;
-});
-
 // ====== IntersectionObserver（返回/右滑手势由 MobileDetailSheet 处理） ======
 const partsSentinel = ref(null);
 let partsObserver = null;
@@ -1449,22 +1250,13 @@ onDeactivated(() => {
   scannerOpen.value = false;
   showImageZoom.value = false;
   selectedPart.value = null;
-  selectionMode.value = false;
-  selectedIds.value = [];
-  batchDeleteConfirmOpen.value = false;
+  resetSelection();
   inventoryOpsOpen.value = false;
   inventoryOpsPart.value = null;
   inventoryHistoryOpen.value = false;
   inventoryAuditsOpen.value = false;
   moreSheetOpen.value = false;
   editProductOpen.value = false;
-});
-
-watch(parts, (list) => {
-  if (!selectionMode.value || selectedIds.value.length === 0) return;
-  const loadedIds = new Set(list.map((part) => part.id));
-  const next = selectedIds.value.filter((id) => loadedIds.has(id));
-  if (next.length !== selectedIds.value.length) selectedIds.value = next;
 });
 
 watch(partsSentinel, (el) => {

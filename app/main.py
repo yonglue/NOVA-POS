@@ -17,6 +17,7 @@ from fastapi import FastAPI, Header, Depends, HTTPException, Request, status
 from datetime import date
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 import traceback
@@ -369,6 +370,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# 桌面前端静态资源与 JSON 响应统一 gzip，弱网下首开懒加载弹层和接口明显更快
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # ====== 镜像端只读闸门 ======
 @app.middleware("http")

@@ -271,6 +271,7 @@
   </MobileDetailSheet>
 
   <MobileBarcodeScanner
+    v-if="scannerOpen"
     :open="scannerOpen"
     :continuous="isScanContinuous"
     :feedback="scannerFeedback"
@@ -448,7 +449,9 @@ import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
-import MobileBarcodeScanner from "./MobileBarcodeScanner.vue";
+import { defineMobileAsyncSheet } from "./ui/asyncSheet";
+
+const MobileBarcodeScanner = defineMobileAsyncSheet(() => import("./MobileBarcodeScanner.vue"));
 
 const props = defineProps({
   open: { type: Boolean, default: false },

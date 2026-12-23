@@ -420,7 +420,6 @@ import {
   fetchMobileCached,
   getPendingMobilePaymentsForClient,
   MOBILE_QUEUE_CHANGED_EVENT,
-  MOBILE_PAYMENT_SYNCED_EVENT,
 } from "./offline";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from "../utils/clientDisplay";
@@ -692,6 +691,10 @@ const refresh = async () => {
 defineExpose({ refresh });
 
 useClientsChanged(() => {
+  if (selectedClient.value) {
+    loadDetailData(selectedClient.value, { background: true });
+    loadLocalPendingPayments(selectedClient.value.id);
+  }
   refresh();
 });
 
@@ -842,13 +845,6 @@ const handlePaymentSaved = async () => {
 const handleOfflineQueueChanged = () => {
   if (selectedClient.value) loadLocalPendingPayments(selectedClient.value.id);
 };
-const handleOfflinePaymentSynced = () => {
-  if (selectedClient.value) {
-    loadDetailData(selectedClient.value, { background: true });
-    loadLocalPendingPayments(selectedClient.value.id);
-  }
-  fetchClients(true, true);
-};
 
 const formatDateOnly = (value) => formatMobileDateOnly(value, currentLang.value);
 
@@ -926,7 +922,6 @@ onMounted(async () => {
   fetchClients(true);
   fetchPaymentAccess();
   window.addEventListener(MOBILE_QUEUE_CHANGED_EVENT, handleOfflineQueueChanged);
-  window.addEventListener(MOBILE_PAYMENT_SYNCED_EVENT, handleOfflinePaymentSynced);
   observer = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value && !isRefreshing.value) {
       fetchClients(false);
@@ -949,7 +944,6 @@ onUnmounted(() => {
   if (observer) observer.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
   window.removeEventListener(MOBILE_QUEUE_CHANGED_EVENT, handleOfflineQueueChanged);
-  window.removeEventListener(MOBILE_PAYMENT_SYNCED_EVENT, handleOfflinePaymentSynced);
 });
 
 onDeactivated(() => {
