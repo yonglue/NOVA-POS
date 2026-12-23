@@ -1333,7 +1333,7 @@ export const PHRASEBOOK = {
   "Mostrando {start} - {end} de {total} gastos": { zh: "显示第 {start} - {end} 条，共 {total} 条支出", en: "Showing {start} - {end} of {total} expenses" },
 
   "¡Bienvenido a TOS ERP!": { zh: "欢迎使用 TOS ERP！", en: "Welcome to TOS ERP!" },
-  "Gestión inteligente para tu negocio. Resumen del día:": { zh: "智能业务管理。今日概况：", en: "Smart business management. Day summary:", es: "Gestión inteligente para su negocio. Resumen del día:" },
+  "Negocios, Operaciones, Ventas, Almacén": { zh: "商业 · 运营 · 销售 · 仓库", en: "Business, Operations, Sales, Warehouse" },
   "Mostrar recibo": { zh: "显示小票", en: "Show receipt" },
   "Ya descargado": { zh: "已出库", en: "Already downloaded" },
   "Vista previa de recibo (80mm)": { zh: "小票预览 (80mm)", en: "Receipt preview (80mm)" },
@@ -4567,4 +4567,9 @@ Object.assign(PHRASEBOOK, {
   "Copiar el mensaje y abrir WeChat": { zh: "复制文案并打开微信", en: "Copy the message and open WeChat" },
   "Mensaje copiado. Péguelo en WeChat y envíelo al cliente.": { zh: "文案已复制，在微信里选客户粘贴发送。", en: "Message copied. Paste it in WeChat and send it to the client." },
   "No se pudo abrir WeChat. Abra la app y pegue el mensaje.": { zh: "没能打开微信，请手动打开微信粘贴发送。", en: "Could not open WeChat. Open the app and paste the message." },
+  "Límite de crédito (USD)": { zh: "信用额度 (USD)", en: "Credit limit (USD)" },
+  "SKU-001, Producto de ejemplo\nSKU-002, Segundo producto, GENERAL, General": { zh: "SKU-001, 示例商品\nSKU-002, 第二个商品, GENERAL, 通用", en: "SKU-001, Sample product\nSKU-002, Second product, GENERAL, General" },
+  "Día anterior": { zh: "前一天", en: "Previous day" },
+  "Día siguiente": { zh: "后一天", en: "Next day" },
+  "Compartir": { zh: "分享", en: "Share" },
 });

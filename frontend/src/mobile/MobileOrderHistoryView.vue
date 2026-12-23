@@ -22,23 +22,25 @@
       <section class="px-4 pt-4">
         <MobileSummaryBanner>
           <div class="min-w-0">
-            <p class="truncate text-[10px] font-bold uppercase tracking-tight text-white/60">{{ bannerSalesLabel }}</p>
+            <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ bannerSalesLabel }}</p>
             <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(todayStats.sales)">{{ compactMoney(todayStats.sales) }}</p>
           </div>
           <template #meta>
             <div class="min-w-0 text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/55">{{ labels.orders }}</p>
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.orders }}</p>
               <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums text-white/95">{{ todayStats.count }}</p>
             </div>
             <div class="min-w-0 text-right">
-              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/55">{{ labels.receivable }}</p>
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
               <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums" :class="todayStats.receivable ? 'text-warning' : 'text-white/95'" :title="formatMoney(todayStats.receivable || 0)">{{ compactMoney(todayStats.receivable || 0) }}</p>
             </div>
           </template>
         </MobileSummaryBanner>
       </section>
 
-      <div class="space-y-2.5 border-b border-line px-4 pb-3 pt-3">
+      <div class="flex flex-col gap-3 px-4 pt-3">
+        <MobileSegment v-model="statusFilter" :options="statusSegmentOptions" />
+
         <MobileSearchInput
           v-model="searchQuery"
           :placeholder="labels.searchPlaceholder"
@@ -46,8 +48,6 @@
           @input="handleSearchInput"
           @clear="clearSearch"
         />
-
-        <MobileSegment v-model="statusFilter" :options="statusSegmentOptions" />
       </div>
 
       <!-- 仅首次加载显示骨架屏；筛选/周期/搜索变更保留旧列表 -->
@@ -280,6 +280,8 @@ import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import { useMobileBack } from "./ui/overlay";
+import { formatMobileDateTime } from "./dateFormat";
+import { useClientsChanged } from "../composables/useClientsSync";
 
 const { showToast } = useNotifications();
 const { currentLang } = useI18n();
@@ -379,17 +381,7 @@ const formatCardTime = (value) => {
   if (lang === "en") return `${match[2]}/${match[3]}/${match[1]} ${match[4]}:${match[5]}`;
   return `${match[3]}/${match[2]} ${match[4]}:${match[5]}`;
 };
-const formatDetailTime = (value) => {
-  const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (!match) return value || "";
-  const lang = currentLang.value;
-  const datePart = lang === "zh"
-    ? `${match[1]}-${match[2]}-${match[3]}`
-    : lang === "en"
-      ? `${match[2]}/${match[3]}/${match[1]}`
-      : `${match[3]}/${match[2]}/${match[1]}`;
-  return `${datePart} ${match[4]}:${match[5]}`;
-};
+const formatDetailTime = (value) => formatMobileDateTime(value, currentLang.value);
 const compactMoney = (value) => formatCompactMoney(value);
 
 const totalBs = computed(() => {
@@ -543,6 +535,10 @@ const fetchOrders = async (reset = false, silent = false, preserveLoaded = false
 let searchTimeout = null;
 const refresh = () => fetchOrders(true, true, true);
 defineExpose({ refresh });
+
+useClientsChanged(() => {
+  refresh();
+});
 
 const handleSearchInput = () => {
   if (searchTimeout) clearTimeout(searchTimeout);

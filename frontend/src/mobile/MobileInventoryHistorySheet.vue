@@ -180,6 +180,7 @@ import { localize, localizeReactive, localizeTemplate, useI18n } from "../compos
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import { useExports } from "../composables/useExports";
+import { notifyInventoryChanged } from "../composables/useInventorySync";
 import { fetchMobileCached, isMobileOnline } from "./offline";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
@@ -412,6 +413,10 @@ async function confirmVoid() {
       return;
     }
     showToast(localize("Movimiento anulado"), "success");
+    notifyInventoryChanged({
+      source: "mobile-void-movement",
+      partIds: row.part_id ? [row.part_id] : [],
+    });
     await load(true);
   } catch (error) {
     console.error(error);

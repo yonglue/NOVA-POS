@@ -5,7 +5,8 @@
     body-class="pb-4"
     @close="emit('close')"
   >
-    <div class="space-y-3 px-4 pt-3">
+    <div class="space-y-3 px-4 pt-4">
+      <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
       <MobileSummaryBanner :tone="bannerTone">
         <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ bannerLabel }}</p>
         <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(bannerValue)">
@@ -126,6 +127,7 @@ import { localizeReactive, localizeTemplate, useI18n } from "../composables/useI
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
+import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
 import MobileBadge from "./ui/MobileBadge.vue";

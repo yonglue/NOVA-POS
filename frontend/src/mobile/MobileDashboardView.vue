@@ -29,6 +29,7 @@
           </button>
         </template>
       </MobilePageHeader>
+      <MobileLoadingIndicator :active="Boolean(reportRef?.isRefreshing)" :label="$tv('Cargando')" />
       </header>
     </Teleport>
 
@@ -107,7 +108,7 @@
           >
             <div class="min-w-0 flex-1">
               <p class="truncate text-xs font-bold text-primary">{{ order.clientName }}</p>
-              <p class="truncate font-mono text-[10px] text-muted">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
+              <p class="truncate font-mono text-[10px] text-muted">{{ order.orderId }} · {{ formatFeedTime(order.time) }}</p>
             </div>
             <p class="shrink-0 font-mono text-sm font-black tabular-nums" :class="order.status === 'REFUNDED' ? 'text-muted line-through' : 'text-accent'">{{ formatMoney(netOrderTotal(order)) }}</p>
           </div>
@@ -163,8 +164,11 @@ import MobileReportsView from "./MobileReportsView.vue";
 import MobileQuickActions from "./MobileQuickActions.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
+import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
+import { formatMobileDateTime } from "./dateFormat";
+import { notifyClientsChanged, useClientsChanged } from "../composables/useClientsSync";
 import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
 
 // 顶栏交给布局的固定槽位，页面内不再各写 sticky
@@ -235,10 +239,7 @@ const netOrderTotal = (order) => {
   return Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - refunded);
 };
 
-const formatFeedTime = (value) => {
-  const text = String(value || "").replace("T", " ");
-  return text.length >= 16 ? text.slice(0, 16) : text;
-};
+const formatFeedTime = (value) => formatMobileDateTime(value, currentLang.value);
 
 const onTopProducts = (payload) => {
   reportTopProducts.value = Array.isArray(payload?.items) ? payload.items : [];
@@ -312,13 +313,19 @@ const loadHeader = async () => {
 };
 
 const handleQuickSaved = () => {
-  refresh();
+  notifyClientsChanged({ source: "mobile-quick-action" });
+  loadHeader();
 };
 
 const refresh = async () => {
   await Promise.allSettled([reportRef.value?.refresh(), loadRecentOrders(true), loadRecentPayments(true), loadHeader()]);
 };
 defineExpose({ refresh });
+
+useClientsChanged(() => {
+  loadRecentPayments(true);
+  loadRecentOrders(true);
+});
 
 onMounted(() => {
   loadHeader();

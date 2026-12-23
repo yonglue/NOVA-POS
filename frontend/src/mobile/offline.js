@@ -8,6 +8,7 @@
 import { computed, reactive } from "vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { localize } from "../composables/useI18n";
+import { notifyClientsChanged } from "../composables/useClientsSync";
 import {
   putMeta,
   getMeta,
@@ -255,6 +256,7 @@ export async function flushMobilePayments({ includeFailed = false } = {}) {
     if (synced > 0 && getOfflineScope() === scope) {
       markMobileSyncedNow();
       dispatchWindowEvent(MOBILE_PAYMENT_SYNCED_EVENT, { synced });
+      notifyClientsChanged({ source: "mobile-offline-payment-sync" });
     }
   } finally {
     mobileOfflineState.syncing = false;

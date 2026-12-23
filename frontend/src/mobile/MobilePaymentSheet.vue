@@ -146,6 +146,7 @@ import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, parseMoneyInput } from "../utils/money";
 import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
+import { notifyClientsChanged } from "../composables/useClientsSync";
 import {
   isMobileOnline,
   fetchMobileCached,
@@ -357,6 +358,10 @@ async function submit() {
     } else {
       showToast(`${localize("Cobro registrado")} · ${data.receipt_no || "MOV"}`, "success");
     }
+    notifyClientsChanged({
+      source: "mobile-payment",
+      clientIds: props.client?.id ? [props.client.id] : [],
+    });
     emit("saved", data);
     form.value = emptyForm();
     emit("close");

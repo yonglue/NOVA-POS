@@ -130,16 +130,16 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-between gap-3 rounded-xl bg-gradient-to-br from-danger to-danger/80 p-3 shadow-sm">
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-[10px] font-bold uppercase tracking-widest text-white/80">{{ labels.currentDebt }}</p>
-          <h2 class="mt-0.5 truncate font-mono text-2xl font-black tabular-nums text-white" :title="formatMoney(selectedClient.debt)">{{ formatMoney(selectedClient.debt) }}</h2>
-        </div>
-        <div class="shrink-0 border-l border-white/20 pl-4 text-right">
-          <p class="truncate text-[10px] font-bold uppercase tracking-widest text-white/80">{{ localize("Descuento") }}</p>
-          <p class="mt-0.5 font-mono text-base font-bold text-white">{{ formatDiscountPercent(selectedClient.discount_percent || 0) }}</p>
-        </div>
-      </div>
+      <MobileSummaryBanner tone="danger">
+        <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.currentDebt }}</p>
+        <h2 class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(selectedClient.debt)">{{ formatMoney(selectedClient.debt) }}</h2>
+        <template #meta>
+          <div class="min-w-0 text-right">
+            <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ localize("Descuento") }}</p>
+            <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums text-white/95">{{ formatDiscountPercent(selectedClient.discount_percent || 0) }}</p>
+          </div>
+        </template>
+      </MobileSummaryBanner>
 
       <div v-if="pendingPaymentsForClient.length" class="rounded-xl border border-warning/30 bg-warning/10 p-3" data-testid="client-pending-payments">
         <p class="text-[10px] font-bold uppercase tracking-wider text-warning">{{ labels.paymentPending }}</p>
@@ -444,6 +444,8 @@ import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
+import { formatMobileDateOnly, formatMobileDateTime } from "./dateFormat";
+import { useClientsChanged } from "../composables/useClientsSync";
 
 const labels = localizeReactive({
   title: "Clientes",
@@ -689,6 +691,10 @@ const refresh = async () => {
 };
 defineExpose({ refresh });
 
+useClientsChanged(() => {
+  refresh();
+});
+
 const handleSearchInput = () => {
   if (searchTimeout) clearTimeout(searchTimeout);
   searchTimeout = setTimeout(() => {
@@ -844,27 +850,9 @@ const handleOfflinePaymentSynced = () => {
   fetchClients(true, true);
 };
 
-const formatDateOnly = (value) => {
-  const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return value ? String(value) : "";
-  const lang = currentLang.value;
-  if (lang === "zh") return `${match[1]}-${match[2]}-${match[3]}`;
-  if (lang === "en") return `${match[2]}/${match[3]}/${match[1]}`;
-  return `${match[3]}/${match[2]}/${match[1]}`;
-};
+const formatDateOnly = (value) => formatMobileDateOnly(value, currentLang.value);
 
-const formatPaymentTimestamp = (value) => {
-  const raw = String(value || "");
-  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (!match) return formatDateOnly(raw);
-  const lang = currentLang.value;
-  const datePart = lang === "zh"
-    ? `${match[1]}-${match[2]}-${match[3]}`
-    : lang === "en"
-      ? `${match[2]}/${match[3]}/${match[1]}`
-      : `${match[3]}/${match[2]}/${match[1]}`;
-  return `${datePart} ${match[4]}:${match[5]}`;
-};
+const formatPaymentTimestamp = (value) => formatMobileDateTime(value, currentLang.value);
 
 const jumpToOrder = (order) => {
   if (!order?.orderId) return;

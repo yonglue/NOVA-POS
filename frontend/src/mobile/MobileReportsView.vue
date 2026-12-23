@@ -1,13 +1,12 @@
 <template>
   <div class="relative pb-2">
-    <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" class="top-0" />
     <Transition name="cost-toast">
       <div
         v-if="showCostToast && costIncomplete"
         data-testid="cost-incomplete-banner"
         role="status"
         aria-live="polite"
-        class="fixed left-4 right-4 z-[60] flex items-start gap-2 rounded-xl border-2 border-warning/40 bg-warning/10 px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-warning shadow-2xl backdrop-blur-xl"
+        class="fixed left-4 right-4 z-[60] flex items-start gap-2 rounded-xl border border-warning/50 bg-surface px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-warning shadow-2xl"
         :style="{ top: 'calc(env(safe-area-inset-top) + 10px)' }"
       >
         <TriangleAlert :size="15" class="mt-0.5 shrink-0" />
@@ -60,7 +59,7 @@
         <MobileSummaryBanner :show-meta="showRateColumn">
           <div class="grid grid-cols-2 gap-2">
             <div class="min-w-0">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithoutTax }}</p>
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithoutTax }}</p>
               <p
                 data-testid="sales-without-tax"
                 class="mt-1.5 truncate font-mono text-[19px] font-black leading-none tracking-tight tabular-nums text-white min-[380px]:text-[21px]"
@@ -68,7 +67,7 @@
               >{{ compactMoney(summary.revenue_net) }}</p>
             </div>
             <div class="min-w-0 border-l border-white/15 pl-2.5">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithTax }}</p>
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.salesWithTax }}</p>
               <p
                 data-testid="sales-with-tax"
                 class="mt-1.5 truncate font-mono text-[19px] font-black leading-none tracking-tight tabular-nums text-white min-[380px]:text-[21px]"
@@ -78,7 +77,7 @@
           </div>
           <template #meta>
             <div data-testid="rate-column" class="min-w-0">
-              <p class="text-[10px] font-bold uppercase leading-none tracking-wider text-white/75">{{ labels.rate }}</p>
+              <p class="truncate text-[10px] font-bold uppercase leading-none tracking-wider text-white/65">{{ labels.rate }}</p>
               <!-- 汇率未返回时只占位，不阻塞销售数字；返回且有效才显示芯片，未更新则收起 -->
               <div v-if="!ratesSettled" data-testid="rate-placeholder" class="mt-1" aria-hidden="true">
                 <span class="block h-[17px] w-16 animate-pulse rounded-md border border-white/10 bg-white/10"></span>
@@ -156,7 +155,6 @@
     <MobileCollectionsSheet
       :open="collectionsOpen"
       @close="collectionsOpen = false"
-      @paid="refreshReport(true)"
     />
   </div>
 </template>
@@ -169,8 +167,8 @@ import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";
 import { localize, localizeReactive, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
+import { useClientsChanged } from "../composables/useClientsSync";
 import MobileButton from "./ui/MobileButton.vue";
-import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileStatCard from "./ui/MobileStatCard.vue";
@@ -498,7 +496,11 @@ const loadRates = async () => {
 
 const refreshReport = (silent = false) => loadReport(silent);
 const refresh = () => Promise.allSettled([loadReport(true), loadRates()]);
-defineExpose({ refresh, refreshReport });
+defineExpose({ refresh, refreshReport, isRefreshing });
+
+useClientsChanged(() => {
+  refreshReport(true);
+});
 
 onMounted(() => {
   const range = presetRange(activePreset.value);

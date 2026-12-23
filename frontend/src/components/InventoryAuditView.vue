@@ -197,6 +197,7 @@ import { apiFetch, formatApiError } from "../utils/api";
 import { formatQty, qtyStep, qtyInputMode, roundQty } from "../utils/quantity";
 import { useNotifications } from "../composables/useNotifications";
 import { useFixedDropdown } from "../composables/useFixedDropdown";
+import { notifyInventoryChanged } from "../composables/useInventorySync";
 import AppButton from "./ui/AppButton.vue";
 
 const { showToast } = useNotifications();
@@ -407,6 +408,7 @@ const submitAudit = async () => {
       rows.value = initRows(); // 提交成功后清空表格
       activeRowIndex.value = 0;
       nextTick(() => oemRefs.value[0]?.focus());
+      notifyInventoryChanged({ source: "desktop-audit" });
       emit("refresh-data");
     } else {
       const errorPayload = await res.json().catch(() => null);

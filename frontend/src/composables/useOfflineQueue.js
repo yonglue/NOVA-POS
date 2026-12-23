@@ -14,6 +14,8 @@ import {
   getOfflineScope,
 } from "../offline/db";
 import { apiFetch, readApiError } from "../utils/api";
+import { notifyInventoryChanged } from "./useInventorySync";
+import { notifyClientsChanged } from "./useClientsSync";
 
 function _newLocalId() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -201,6 +203,8 @@ export function useOfflineQueue() {
         try {
           await putMeta("last_sync_at", lastSyncAt.value);
         } catch (e) {}
+        notifyInventoryChanged({ source: "offline-order-sync" });
+        notifyClientsChanged({ source: "offline-order-sync" });
       }
       return { attempted, synced, failed, aborted };
     } finally {

@@ -99,6 +99,7 @@ import ConfiguracionView from "./ConfiguracionView.vue";
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { usePermissions } from '../composables/usePermissions';
 import { localize } from '../composables/useI18n';
+import { useInventoryChanged } from '../composables/useInventorySync';
 import InventoryAuditView from './InventoryAuditView.vue';
 import InventoryHistoryView from './InventoryHistoryView.vue';
 import InventoryStockLedger from './InventoryStockLedger.vue';
@@ -233,6 +234,10 @@ const handleInventoryRefresh = () => {
   emit('refresh-data');
   if (canViewTransactions) emit('load-transactions');
 };
+
+useInventoryChanged(() => {
+  handleInventoryRefresh();
+});
 
 const openIndividualMovement = () => {
   activeSection.value = 'ledger';

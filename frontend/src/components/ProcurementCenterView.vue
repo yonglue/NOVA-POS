@@ -980,6 +980,7 @@ import { formatQty, qtyStep, normalizeQty } from "../utils/quantity";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
 import BulkCreateProductsModal from "./parts/BulkCreateProductsModal.vue";
 import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
+import { notifyInventoryChanged } from "../composables/useInventorySync";
 import {
   parsePurchaseItems,
   purchaseItemKey,
@@ -1796,6 +1797,10 @@ const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
       return;
     }
     const data = await res.json();
+    const receivedPartIds = receiveLines.value
+      .filter((line) => Number(line.receive_qty) > 0 && line.part_id != null)
+      .map((line) => line.part_id);
+    notifyInventoryChanged({ source: "purchase-receive", partIds: receivedPartIds });
     showToast(
       data.po_status === "RECEIVED"
         ? tExt.value.receiveSuccess

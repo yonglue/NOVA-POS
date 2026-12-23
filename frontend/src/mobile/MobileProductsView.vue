@@ -68,12 +68,17 @@
       </Teleport>
 
       <div v-if="!selectionMode" class="flex flex-col gap-3 px-4 pt-4">
-        <!-- 库存价值：紧凑单行，商品计数交给下方状态筛选，避免重复 -->
-        <MobileSummaryBanner v-if="hasPermission('data:cost_view')" tone="success" compact :show-meta="false">
-          <div class="flex min-w-0 items-center justify-between gap-3">
+        <MobileSummaryBanner v-if="hasPermission('data:cost_view')" :show-meta="inventoryStats.costValue != null">
+          <div class="min-w-0">
             <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
-            <p class="shrink-0 truncate font-mono text-xl font-black leading-none tabular-nums text-white" :title="formatMoney(inventoryStats.value)">{{ formatMoney(inventoryStats.value) }}</p>
+            <p class="mt-1.5 truncate font-mono text-2xl font-black leading-none tabular-nums text-white" :title="formatMoney(inventoryStats.value)">{{ formatMoney(inventoryStats.value) }}</p>
           </div>
+          <template #meta>
+            <div class="min-w-0 text-right">
+              <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.cost }}</p>
+              <p class="mt-1.5 font-mono text-base font-black leading-none tabular-nums text-white/95" :title="formatMoney(inventoryStats.costValue)">{{ formatMoney(inventoryStats.costValue) }}</p>
+            </div>
+          </template>
         </MobileSummaryBanner>
 
         <!-- 状态筛选：与订单/客户页共用 MobileSegment，避免窄屏胶囊截断 -->
@@ -599,6 +604,7 @@ import MobileInventoryMoreSheet from "./MobileInventoryMoreSheet.vue";
 import MobileBarcodeScanner from "./MobileBarcodeScanner.vue";
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 import MobileInitialStockCorrectionSheet from "./MobileInitialStockCorrectionSheet.vue";
+import { notifyInventoryChanged, useInventoryChanged } from "../composables/useInventorySync";
 import { useMobileBack, whenMobileBackSettled } from "./ui/overlay";
 
 const labels = localizeReactive({
@@ -806,6 +812,7 @@ const inventoryStats = computed(() => {
   const outOfStock = Number(stats.out_of_stock_count || 0);
   return {
     value: stats.total_value || 0,
+    costValue: stats.total_cost_value != null ? Number(stats.total_cost_value) : null,
     total,
     // 兼容旧版 Windows 打包后端：旧接口没有 in_stock_count，用总数-已售罄兜底，避免显示 0
     inStock: stats.in_stock_count != null
@@ -1141,7 +1148,7 @@ const closeInventoryOps = () => {
 };
 const handleInventoryOpsCompleted = () => {
   closeDetail();
-  fetchParts(true, true);
+  notifyInventoryChanged({ source: "mobile-inventory-ops" });
 };
 const openProductEdit = () => {
   if (!selectedPart.value) return;
@@ -1156,15 +1163,9 @@ const openInitialStockCorrection = () => {
   }
   initialStockOpen.value = true;
 };
-const handleInitialStockSaved = async (data) => {
+const handleInitialStockSaved = (data) => {
   if (!data?.part_id) return;
   const nextStock = Number(data.new_stock);
-  parts.value = parts.value.map((item) =>
-    item.id === data.part_id ? { ...item, stock: nextStock } : item,
-  );
-  if (selectedPart.value?.id === data.part_id) {
-    selectedPart.value = { ...selectedPart.value, stock: nextStock };
-  }
   showToast(
     localizeTemplate("Carga inicial corregida: {old} → {new}", {
       old: formatQty(data.original_quantity),
@@ -1172,8 +1173,27 @@ const handleInitialStockSaved = async (data) => {
     }),
     "success",
   );
-  await fetchParts(true, true, true);
+  notifyInventoryChanged({
+    source: "mobile-initial-stock",
+    partIds: [data.part_id],
+    stockUpdates: [{ partId: data.part_id, newStock: nextStock }],
+  });
 };
+
+useInventoryChanged((event) => {
+  if (Array.isArray(event?.stockUpdates) && event.stockUpdates.length > 0) {
+    const patchMap = new Map(event.stockUpdates.map((item) => [item.partId, Number(item.newStock)]));
+    parts.value = parts.value.map((item) =>
+      patchMap.has(item.id) ? { ...item, stock: patchMap.get(item.id) } : item,
+    );
+    if (selectedPart.value?.id && patchMap.has(selectedPart.value.id)) {
+      selectedPart.value = { ...selectedPart.value, stock: patchMap.get(selectedPart.value.id) };
+    }
+  }
+  const sources = Array.isArray(event?.sources) ? event.sources : [];
+  const onlySingleItemPatch = sources.length > 0 && sources.every((s) => s === "mobile-initial-stock");
+  fetchParts(true, true, onlySingleItemPatch);
+});
 const DELETE_CONFIRM_MESSAGE =
   '¿Eliminar el producto "{name}"? Si tiene historial de ventas o movimientos, se archivará y ocultará sin borrar su historial. Esta acción no se puede deshacer.';
 const deleteMessage = computed(() =>

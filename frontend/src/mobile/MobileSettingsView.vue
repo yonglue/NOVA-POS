@@ -9,6 +9,7 @@
           </MobileIconButton>
         </template>
       </MobilePageHeader>
+      <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
     </header>
     </Teleport>
 
@@ -170,7 +171,7 @@
             >{{ entry.client_name }}</p>
             <MobileBadge v-if="entry.voided" tone="danger">{{ $tv("ANULADO") }}</MobileBadge>
           </div>
-          <p class="mt-1 font-mono text-[10px] text-muted">{{ entry.timestamp?.substring(0, 16).replace('T', ' ') }}</p>
+          <p class="mt-1 font-mono text-[10px] text-muted">{{ formatMobileDateTime(entry.timestamp, currentLang) }}</p>
           <p v-if="entry.receipt_no" class="mt-0.5 font-mono text-[10px] font-bold text-accent">{{ entry.receipt_no }}</p>
           <p v-if="entry.void_reason" class="mt-0.5 break-words text-[10px] text-danger">
             {{ $tv("Motivo") }}: {{ entry.void_reason }}
@@ -203,6 +204,8 @@ import { formatBsAmount, formatMoney } from "../utils/money";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
+import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
+import { formatMobileDateTime } from "./dateFormat";
 import { useMobileBack } from "./ui/overlay";
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
@@ -322,12 +325,18 @@ const confirmLogout = async () => {
   await handleLogout();
 };
 
+const isRefreshing = ref(false);
 let lastRefreshedAt = 0;
 const refresh = async () => {
-  await check();
-  await fetchAccess();
-  await loadCashLedger();
-  lastRefreshedAt = Date.now();
+  isRefreshing.value = true;
+  try {
+    await check();
+    await fetchAccess();
+    await loadCashLedger();
+    lastRefreshedAt = Date.now();
+  } finally {
+    isRefreshing.value = false;
+  }
 };
 defineExpose({ refresh });
 
