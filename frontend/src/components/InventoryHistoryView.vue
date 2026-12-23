@@ -76,7 +76,7 @@
         </template>
 
         <template #cell-quantity="{ row }">
-          <span class="inline-flex items-center gap-0.5 font-mono font-bold" :class="isEntry(row) ? 'text-success' : 'text-danger'">
+          <span class="inline-flex items-center gap-0.5 font-mono font-bold tabular-nums" :class="isEntry(row) ? 'text-success' : 'text-danger'">
             <component :is="isEntry(row) ? ArrowDownLeft : ArrowUpRight" :size="13" />
             {{ formatQty(row.quantity) }}
           </span>
@@ -87,11 +87,11 @@
         </template>
 
         <template #cell-unit_price="{ row }">
-          <span class="font-mono text-secondary">{{ row.unit_price != null ? formatMoney(row.unit_price) : "—" }}</span>
+          <span class="font-mono tabular-nums text-secondary">{{ row.unit_price != null ? formatMoney(row.unit_price) : "—" }}</span>
         </template>
 
         <template #cell-total_amount="{ row }">
-          <span class="font-mono font-semibold text-primary">{{ row.total_amount != null ? formatMoney(row.total_amount) : "—" }}</span>
+          <span class="font-mono font-semibold tabular-nums text-primary">{{ row.total_amount != null ? formatMoney(row.total_amount) : "—" }}</span>
         </template>
 
         <template #cell-counterparty="{ row }">
@@ -145,9 +145,9 @@
               {{ isEntry(currentRow) ? "+" : "−" }}{{ formatQty(currentRow.quantity) }}
             </strong>
           </p>
-          <p><span class="text-muted">{{ $tv("Saldo después") }}:</span> <strong class="font-mono text-primary">{{ currentRow.balance_after ?? "—" }}</strong></p>
-          <p v-if="currentRow.unit_price != null"><span class="text-muted">{{ $tv("Costo unitario") }}:</span> <strong class="font-mono text-primary">{{ formatMoney(currentRow.unit_price) }}</strong></p>
-          <p v-if="currentRow.total_amount != null"><span class="text-muted">{{ $tv("Total") }}:</span> <strong class="font-mono text-primary">{{ formatMoney(currentRow.total_amount) }}</strong></p>
+          <p><span class="text-muted">{{ $tv("Saldo después") }}:</span> <strong class="font-mono tabular-nums text-primary">{{ currentRow.balance_after ?? "—" }}</strong></p>
+          <p v-if="currentRow.unit_price != null"><span class="text-muted">{{ $tv("Costo unitario") }}:</span> <strong class="font-mono tabular-nums text-primary">{{ formatMoney(currentRow.unit_price) }}</strong></p>
+          <p v-if="currentRow.total_amount != null"><span class="text-muted">{{ $tv("Total") }}:</span> <strong class="font-mono tabular-nums text-primary">{{ formatMoney(currentRow.total_amount) }}</strong></p>
           <p class="sm:col-span-2"><span class="text-muted">{{ $tv("Contraparte") }}:</span> <strong class="text-primary">{{ currentRow.counterparty || "—" }}</strong></p>
           <p v-if="currentRow.batch_no" class="sm:col-span-2"><span class="text-muted">{{ $tv("Lote") }}:</span> <strong class="font-mono text-xs text-primary">{{ currentRow.batch_no }}</strong></p>
           <p v-if="currentRow.reason" class="sm:col-span-2"><span class="text-muted">{{ $tv("Motivo") }}:</span> <strong class="text-primary">{{ currentRow.reason }}</strong></p>

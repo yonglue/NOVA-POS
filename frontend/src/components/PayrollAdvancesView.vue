@@ -69,16 +69,16 @@
           <p class="text-[10px] text-muted">{{ row.created_by || '—' }}</p>
         </template>
         <template #cell-amount="{ row }">
-          <p class="font-mono text-xs font-bold text-primary">{{ money(row.amount, row.currency) }}</p>
+          <p class="font-mono tabular-nums text-xs font-bold text-primary">{{ money(row.amount, row.currency) }}</p>
           <p class="text-[10px] text-muted font-mono">
             {{ money(row.amount_ves, 'VES') }} · {{ money(row.amount_usd, 'USD') }}
           </p>
         </template>
         <template #cell-applied="{ row }">
-          <p class="font-mono text-xs text-secondary">{{ money(row.deducted_amount, row.currency) }}</p>
+          <p class="font-mono tabular-nums text-xs text-secondary">{{ money(row.deducted_amount, row.currency) }}</p>
         </template>
         <template #cell-outstanding="{ row }">
-          <p class="font-mono text-xs font-bold" :class="row.outstanding_amount > 0 ? 'text-warning' : 'text-success'">
+          <p class="font-mono tabular-nums text-xs font-bold" :class="row.outstanding_amount > 0 ? 'text-warning' : 'text-success'">
             {{ money(row.outstanding_amount, row.currency) }}
           </p>
         </template>

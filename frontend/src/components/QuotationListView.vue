@@ -46,8 +46,8 @@
 
         <template #cell-total_usd="{ row }">
           <div class="text-right">
-            <div class="font-mono font-black text-primary">{{ formatMoney(row.total_usd) }}</div>
-            <div class="text-[10px] text-muted font-mono">{{ formatBsAmount(row.total_bs) }}</div>
+            <div class="font-mono tabular-nums font-black text-primary">{{ formatMoney(row.total_usd) }}</div>
+            <div class="text-[10px] text-muted font-mono tabular-nums">{{ formatBsAmount(row.total_bs) }}</div>
           </div>
         </template>
 

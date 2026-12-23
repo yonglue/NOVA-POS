@@ -21,22 +21,22 @@
       <div class="px-6 py-3 border-b border-line/60 bg-surface-raised/30 grid gap-3 sm:grid-cols-4">
         <div>
           <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv('Nómina normal') }}</p>
-          <p class="text-sm font-mono font-bold text-primary mt-0.5">{{ money(totalNormal) }}</p>
+          <p class="text-sm font-mono tabular-nums font-bold text-primary mt-0.5">{{ money(totalNormal) }}</p>
           <p class="text-[10px] text-muted">{{ rows.length }} {{ $tv('empleados') }}</p>
         </div>
         <div>
           <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv('Vacaciones + bono') }}</p>
-          <p class="text-sm font-mono font-bold text-primary mt-0.5">{{ money(totalVacation) }}</p>
+          <p class="text-sm font-mono tabular-nums font-bold text-primary mt-0.5">{{ money(totalVacation) }}</p>
           <p class="text-[10px] text-muted">{{ $tv('Referencia anual') }}</p>
         </div>
         <div>
           <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv('Utilidades') }}</p>
-          <p class="text-sm font-mono font-bold text-primary mt-0.5">{{ money(totalUtilidades) }}</p>
+          <p class="text-sm font-mono tabular-nums font-bold text-primary mt-0.5">{{ money(totalUtilidades) }}</p>
           <p class="text-[10px] text-muted">{{ $tv('Mínimo 30 días') }}</p>
         </div>
         <div>
           <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv('Prestaciones en libro') }}</p>
-          <p class="text-sm font-mono font-bold" :class="totalLedger > 0 ? 'text-success' : 'text-muted'">{{ money(totalLedger) }}</p>
+          <p class="text-sm font-mono tabular-nums font-bold" :class="totalLedger > 0 ? 'text-success' : 'text-muted'">{{ money(totalLedger) }}</p>
           <p class="text-[10px] text-muted">{{ $tv('Acumulado, no pagado') }}</p>
         </div>
       </div>
@@ -58,11 +58,11 @@
           <p class="font-mono text-xs text-primary">{{ money(row.monthly_normal_ves) }}</p>
         </template>
         <template #cell-vacation="{ row }">
-          <p class="font-mono text-xs text-primary">{{ money(row.vacation_amount_ves) }}</p>
+          <p class="font-mono tabular-nums text-xs text-primary">{{ money(row.vacation_amount_ves) }}</p>
           <p class="text-[10px] text-muted">{{ row.vacation_days }} + {{ row.vacation_bonus_days }} {{ $tv('días') }} = {{ money(row.vacation_amount_ves + row.vacation_bonus_amount_ves) }}</p>
         </template>
         <template #cell-utilidades="{ row }">
-          <p class="font-mono text-xs text-primary">{{ money(row.utilidades_amount_ves) }}</p>
+          <p class="font-mono tabular-nums text-xs text-primary">{{ money(row.utilidades_amount_ves) }}</p>
           <p class="text-[10px] text-muted">{{ row.utilidades_days }} {{ $tv('días') }}</p>
         </template>
         <template #cell-ledger="{ row }">
@@ -75,7 +75,7 @@
         </template>
         <template #cell-advances="{ row }">
           <p class="font-mono text-xs" :class="row.advances_open_ves + row.advances_open_usd > 0 ? 'text-warning font-bold' : 'text-muted'">{{ money(row.advances_open_ves) }}</p>
-          <p v-if="row.advances_open_usd > 0" class="text-[10px] font-mono text-warning">{{ formatMoney(row.advances_open_usd) }}</p>
+          <p v-if="row.advances_open_usd > 0" class="text-[10px] font-mono tabular-nums text-warning">{{ formatMoney(row.advances_open_usd) }}</p>
         </template>
       </BaseTable>
     </div>

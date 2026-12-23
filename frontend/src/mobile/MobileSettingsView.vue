@@ -5,7 +5,7 @@
       <MobilePageHeader :title="labels.title" :icon="Settings">
         <template #leading>
           <MobileIconButton :aria-label="$tv('Volver')" @click="backHome">
-            <ArrowLeft :size="20" />
+            <ArrowLeft :size="18" />
           </MobileIconButton>
         </template>
       </MobilePageHeader>

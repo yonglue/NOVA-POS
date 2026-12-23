@@ -69,8 +69,8 @@
         <div v-if="hasPermission('data:cost_view')" class="bg-surface-raised/60 border border-line rounded-lg p-4 flex items-center justify-between gap-3 hover:border-accent/50 transition-colors">
           <div class="min-w-0">
             <div class="erp-label">{{ tExt.inventoryValue }}</div>
-            <div class="font-mono font-bold text-primary text-xl mt-1 truncate">{{ formatMoney(stats.total_inventory_usd) }}</div>
-            <div class="text-[11px] text-muted font-mono truncate">{{ formatBsAmount(stats.total_inventory_bs) }}</div>
+            <div class="font-mono tabular-nums font-bold text-primary text-xl mt-1 truncate">{{ formatMoney(stats.total_inventory_usd) }}</div>
+            <div class="text-[11px] text-muted font-mono tabular-nums truncate">{{ formatBsAmount(stats.total_inventory_bs) }}</div>
           </div>
           <div class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0">
             <Package :size="18" />

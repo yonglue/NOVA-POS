@@ -319,29 +319,29 @@
           <div v-if="canViewCost" class="mt-3 grid grid-cols-3 gap-3 text-xs">
             <div>
               <p class="text-muted">{{ tExt.detailOrderedAmount }}</p>
-              <p class="mt-1 font-mono font-bold text-primary">{{ formatMoney(currentOrderDetail.total_amount_usd) }}</p>
+              <p class="mt-1 font-mono tabular-nums font-bold text-primary">{{ formatMoney(currentOrderDetail.total_amount_usd) }}</p>
             </div>
             <div>
               <p class="text-muted">{{ tExt.detailReceivedAmount }}</p>
-              <p class="mt-1 font-mono font-bold text-success">{{ formatMoney(orderReceivedAmount(currentOrderDetail)) }}</p>
+              <p class="mt-1 font-mono tabular-nums font-bold text-success">{{ formatMoney(orderReceivedAmount(currentOrderDetail)) }}</p>
             </div>
             <div>
               <p class="text-muted">{{ tExt.detailPending }}</p>
-              <p class="mt-1 font-mono font-bold text-warning">{{ formatMoney(orderPendingAmount(currentOrderDetail)) }}</p>
+              <p class="mt-1 font-mono tabular-nums font-bold text-warning">{{ formatMoney(orderPendingAmount(currentOrderDetail)) }}</p>
             </div>
           </div>
           <div v-if="canViewCost" class="mt-2 grid grid-cols-3 gap-3 text-[10px] text-muted">
             <div>
               <p>{{ tExt.baseLabel }}</p>
-              <p class="mt-0.5 font-mono font-bold text-secondary">{{ formatMoney(currentOrderDetail.base_amount_usd || 0) }}</p>
+              <p class="mt-0.5 font-mono tabular-nums font-bold text-secondary">{{ formatMoney(currentOrderDetail.base_amount_usd || 0) }}</p>
             </div>
             <div>
               <p>{{ tExt.ivaLabel }}</p>
-              <p class="mt-0.5 font-mono font-bold text-secondary">{{ formatMoney(currentOrderDetail.iva_amount_usd || 0) }}</p>
+              <p class="mt-0.5 font-mono tabular-nums font-bold text-secondary">{{ formatMoney(currentOrderDetail.iva_amount_usd || 0) }}</p>
             </div>
             <div>
               <p>{{ tExt.igtfLabel }}</p>
-              <p class="mt-0.5 font-mono font-bold text-secondary">{{ formatMoney(currentOrderDetail.igtf_amount_usd || 0) }}</p>
+              <p class="mt-0.5 font-mono tabular-nums font-bold text-secondary">{{ formatMoney(currentOrderDetail.igtf_amount_usd || 0) }}</p>
             </div>
           </div>
           <div v-else class="mt-3 text-xs text-muted">
@@ -350,7 +350,7 @@
           <div v-if="canViewCost && orderReceivedAmount(currentOrderDetail) > 0" class="mt-4 grid grid-cols-3 gap-3 border-t border-line/70 pt-3 text-[11px]">
             <div>
               <p class="text-muted">{{ $tv("Pagado") }}</p>
-              <p class="mt-1 font-mono font-bold text-success">{{ formatMoney(currentOrderDetail.paid_amount_usd || 0) }}</p>
+              <p class="mt-1 font-mono tabular-nums font-bold text-success">{{ formatMoney(currentOrderDetail.paid_amount_usd || 0) }}</p>
             </div>
             <div>
               <p class="text-muted">{{ $tv("Saldo") }}</p>
@@ -390,10 +390,10 @@
                     <p class="font-bold text-primary">{{ item.name }}</p>
                     <p class="font-mono text-[10px] text-muted">{{ item.oem }} · {{ item.brand || "GENERAL" }}</p>
                   </td>
-                  <td class="px-3 py-2 text-center font-mono text-secondary">{{ formatQty(item.quantity) }}</td>
+                  <td class="px-3 py-2 text-center font-mono tabular-nums text-secondary">{{ formatQty(item.quantity) }}</td>
                   <td class="px-3 py-2 text-center font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</td>
                   <td class="px-3 py-2 text-center font-mono font-bold text-warning">{{ pendingQtyForItem(currentOrderDetail, item) }}</td>
-                  <td v-if="canViewCost" class="px-3 py-2 text-right font-mono text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
+                  <td v-if="canViewCost" class="px-3 py-2 text-right font-mono tabular-nums text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -448,7 +448,7 @@
             </div>
             <div>
               <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.colStock }}</p>
-              <p class="mt-1 font-mono font-black" :class="currentSuggestion.current_stock <= 5 ? 'text-danger' : 'text-warning'">
+              <p class="mt-1 font-mono tabular-nums font-black" :class="currentSuggestion.current_stock <= 5 ? 'text-danger' : 'text-warning'">
                 {{ formatQty(currentSuggestion.current_stock) }}
               </p>
             </div>
@@ -464,11 +464,11 @@
             </div>
             <div v-if="canViewCost" class="flex items-center justify-between text-sm">
               <span class="text-secondary">{{ tExt.colLastPrice }}</span>
-              <span class="font-mono font-bold text-primary">{{ formatMoney(currentSuggestion.cost_price ?? currentSuggestion.unit_price) }}</span>
+              <span class="font-mono tabular-nums font-bold text-primary">{{ formatMoney(currentSuggestion.cost_price ?? currentSuggestion.unit_price) }}</span>
             </div>
             <div v-if="canViewCost" class="flex items-center justify-between border-t border-line pt-3 text-sm">
               <span class="font-bold text-secondary">{{ tExt.colEstCost }}</span>
-              <span class="font-mono font-black text-accent">{{ formatMoney(currentSuggestion.estimated_cost) }}</span>
+              <span class="font-mono tabular-nums font-black text-accent">{{ formatMoney(currentSuggestion.estimated_cost) }}</span>
             </div>
           </div>
         </section>
@@ -735,7 +735,7 @@
                 </div>
 
                 <div
-                  class="col-span-2 text-right font-mono font-bold text-primary mt-2"
+                  class="col-span-2 text-right font-mono tabular-nums font-bold text-primary mt-2"
                 >
                   {{ formatMoney((item.quantity || 0) * (item.unit_price || 0))
                   }}
@@ -758,9 +758,9 @@
         <div class="flex items-center justify-between">
           <div class="text-sm text-secondary">
             {{ tExt.poTotalLabel }}:
-            <span class="font-mono text-secondary">{{ formatMoney(poSubtotalAmount) }}</span>
+            <span class="font-mono tabular-nums text-secondary">{{ formatMoney(poSubtotalAmount) }}</span>
             <span class="text-muted mx-1">+ IVA + IGTF</span>
-            <span class="font-black text-accent text-xl font-mono ml-1">{{ formatMoney(totalPOAmount) }}</span>
+            <span class="font-black text-accent text-xl font-mono tabular-nums ml-1">{{ formatMoney(totalPOAmount) }}</span>
           </div>
           <div class="flex items-center gap-3">
             <AppButton variant="secondary" size="md" @click="isCreateModalVisible = false">
@@ -814,7 +814,7 @@
         </div>
         <div class="text-right">
           <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ canViewCost ? tExt.receiveTotal : tExt.receiveNow }}</p>
-          <p class="font-mono text-xl font-black text-accent">{{ canViewCost ? formatMoney(receiveAmount) : `${formatQty(receiveQtyTotal)} / ${formatQty(receivePendingTotal)}` }}</p>
+          <p class="font-mono tabular-nums text-xl font-black text-accent">{{ canViewCost ? formatMoney(receiveAmount) : `${formatQty(receiveQtyTotal)} / ${formatQty(receivePendingTotal)}` }}</p>
         </div>
       </div>
 
@@ -837,9 +837,9 @@
                 <p class="font-bold text-primary">{{ line.name }}</p>
                 <p class="font-mono text-[10px] text-muted">{{ line.oem }} · {{ line.brand }}</p>
               </td>
-              <td class="px-3 py-2.5 text-center font-mono text-secondary">{{ formatQty(line.quantity) }}</td>
-              <td class="px-3 py-2.5 text-center font-mono font-bold text-success">{{ formatQty(line.received) }}</td>
-              <td class="px-3 py-2.5 text-center font-mono font-bold text-warning">{{ formatQty(line.pending) }}</td>
+              <td class="px-3 py-2.5 text-center font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</td>
+              <td class="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-success">{{ formatQty(line.received) }}</td>
+              <td class="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-warning">{{ formatQty(line.pending) }}</td>
               <td class="px-3 py-2.5">
                 <div class="mx-auto w-24" data-receive-qty>
                   <BaseInput

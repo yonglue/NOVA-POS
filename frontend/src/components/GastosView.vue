@@ -234,7 +234,7 @@
           </div>
           <div class="rounded-xl border border-line bg-surface-raised p-4">
             <div class="mb-1 text-xs font-medium text-muted">{{ $tv("Equiv. USD") }}</div>
-            <div class="font-mono text-lg font-bold text-muted">{{ formatMoney(toUsd(currentExpense)) }}</div>
+            <div class="font-mono tabular-nums text-lg font-bold text-muted">{{ formatMoney(toUsd(currentExpense)) }}</div>
           </div>
           <div class="rounded-xl border border-line bg-surface-raised p-4">
             <div class="mb-1 text-xs font-medium text-muted">{{ $tv("Método de Pago") }}</div>
@@ -356,7 +356,7 @@
                 </div>
                 <div class="pb-2 text-right">
                   <div class="text-[11px] text-muted">{{ $tv("Equivale a") }}</div>
-                  <div class="font-mono text-base font-bold text-success">{{ formatMoney(formPreviewUsd) }}</div>
+                  <div class="font-mono tabular-nums text-base font-bold text-success">{{ formatMoney(formPreviewUsd) }}</div>
                 </div>
               </div>
               <div v-if="bcvRate > 0" class="mt-1.5 flex items-center gap-2 text-[11px] text-muted">

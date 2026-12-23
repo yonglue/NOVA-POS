@@ -80,20 +80,16 @@
     </template>
 
     <template #footer>
-      <div class="flex gap-2">
-        <div class="min-w-0 flex-1">
-          <MobileButton variant="secondary" block :disabled="isSharing || isLoading || loadError" @click="downloadPdf">
-            <Download :size="16" />
-            {{ $tv("Descargar PDF") }}
-          </MobileButton>
-        </div>
-        <div class="min-w-0 flex-1">
-          <MobileButton variant="success" block :disabled="isSharing || isLoading || loadError" @click="shareWeChat">
-            <Loader2 v-if="isSharing" :size="16" class="animate-spin" />
-            <MessageCircle v-else :size="16" />
-            {{ isSharing ? $tv("Generando...") : $tv("Enviar por WeChat") }}
-          </MobileButton>
-        </div>
+      <div class="grid grid-cols-2 gap-2">
+        <MobileButton variant="secondary" block :disabled="isSharing || isLoading || loadError" @click="downloadPdf">
+          <Download :size="16" />
+          {{ $tv("Descargar PDF") }}
+        </MobileButton>
+        <MobileButton variant="success" block :disabled="isSharing || isLoading || loadError" @click="shareWeChat">
+          <Loader2 v-if="isSharing" :size="16" class="animate-spin" />
+          <MessageCircle v-else :size="16" />
+          {{ isSharing ? $tv("Generando...") : $tv("Enviar por WeChat") }}
+        </MobileButton>
       </div>
     </template>
   </MobileDetailSheet>

@@ -76,14 +76,14 @@
             </StatusBadge>
           </template>
           <template #cell-quantity="{ row: tx }">
-            <span class="font-mono font-bold">{{ formatQty(tx.quantity) }}</span>
+            <span class="font-mono tabular-nums font-bold">{{ formatQty(tx.quantity) }}</span>
             <span v-if="tx.reason" class="block text-[10px] font-normal text-muted">{{ tx.reason }}</span>
           </template>
           <template #cell-unit_price="{ row: tx }">
-            <span class="font-mono text-secondary">{{ formatMoney(tx.unit_price) }}</span>
+            <span class="font-mono tabular-nums text-secondary">{{ formatMoney(tx.unit_price) }}</span>
           </template>
           <template #cell-total_amount="{ row: tx }">
-            <span class="font-mono font-bold text-primary">{{ formatMoney(tx.total_amount) }}</span>
+            <span class="font-mono tabular-nums font-bold text-primary">{{ formatMoney(tx.total_amount) }}</span>
           </template>
           <template #cell-customer_or_supplier="{ row: tx }">
             <span class="text-secondary">{{ tx.customer_or_supplier || "-" }}</span>

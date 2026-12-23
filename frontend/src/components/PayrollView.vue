@@ -102,8 +102,8 @@
             <span class="text-xs font-mono text-secondary">{{ p.items_count }}</span>
           </template>
           <template #cell-total="{ row: p }">
-            <span class="text-xs font-mono font-bold text-primary">{{ money(p.total_net_usd ?? p.total_net) }}</span>
-            <span v-if="p.total_net_ves > 0" class="block text-[10px] font-mono text-muted">{{ money(p.total_net_ves, 'VES') }}</span>
+            <span class="text-xs font-mono tabular-nums font-bold text-primary">{{ money(p.total_net_usd ?? p.total_net) }}</span>
+            <span v-if="p.total_net_ves > 0" class="block text-[10px] font-mono tabular-nums text-muted">{{ money(p.total_net_ves, 'VES') }}</span>
           </template>
           <template #cell-status="{ row: p }">
             <span class="px-2 py-0.5 rounded-sm text-[11px] font-bold border" :class="statusClass(p.status)">
@@ -282,13 +282,13 @@
                       {{ $tv('Legal') }}: {{ money(legalDeductionsOf(row), row.currency) }}
                     </p>
                   </td>
-                  <td class="py-2 px-2 text-right font-mono text-warning">
+                  <td class="py-2 px-2 text-right font-mono tabular-nums text-warning">
                     {{ money(row.employer_contributions || 0, row.currency) }}
                   </td>
-                  <td class="py-2 px-2 text-right font-mono font-bold text-primary">
+                  <td class="py-2 px-2 text-right font-mono tabular-nums font-bold text-primary">
                     {{ money(companyCostOf(row), row.currency) }}
                   </td>
-                  <td class="py-2 px-2 text-right font-mono font-bold" :class="netOf(row) < 0 ? 'text-danger' : 'text-primary'">
+                  <td class="py-2 px-2 text-right font-mono tabular-nums font-bold" :class="netOf(row) < 0 ? 'text-danger' : 'text-primary'">
                     {{ money(netOf(row), isLegalPeriod ? 'VES' : row.currency) }}
                     <span v-if="isLegalPeriod && Number(row.net_usd || 0) > 0" class="block text-[10px] text-muted font-normal">
                       {{ money(row.net_usd, 'USD') }}
@@ -369,12 +369,12 @@
               <tfoot>
                 <tr class="border-t border-line">
                   <td class="py-3 pr-3 text-[11px] font-black text-secondary uppercase tracking-wider">{{ $tv('Totales') }}</td>
-                  <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.base) }}</td>
-                  <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.bonus) }}</td>
-                  <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.manual) }}</td>
-                  <td class="py-3 px-2 text-right font-mono text-xs text-warning">{{ money(totals.employer) }}</td>
-                  <td class="py-3 px-2 text-right font-mono font-bold text-primary">{{ money(totals.cost) }}</td>
-                  <td class="py-3 px-2 text-right font-mono font-black text-accent">
+                  <td class="py-3 px-2 text-right font-mono tabular-nums text-xs">{{ money(totals.base) }}</td>
+                  <td class="py-3 px-2 text-right font-mono tabular-nums text-xs">{{ money(totals.bonus) }}</td>
+                  <td class="py-3 px-2 text-right font-mono tabular-nums text-xs">{{ money(totals.manual) }}</td>
+                  <td class="py-3 px-2 text-right font-mono tabular-nums text-xs text-warning">{{ money(totals.employer) }}</td>
+                  <td class="py-3 px-2 text-right font-mono tabular-nums font-bold text-primary">{{ money(totals.cost) }}</td>
+                  <td class="py-3 px-2 text-right font-mono tabular-nums font-black text-accent">
                     {{ money(totals.net) }}
                     <span v-if="totals.vesNet > 0" class="block text-[10px] text-muted font-normal">{{ money(totals.vesNet, 'VES') }}</span>
                   </td>

@@ -38,8 +38,8 @@
           <span class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0"><TrendingUp :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-revenue" class="erp-kpi font-mono text-accent">{{ formatMoney(analytics.total_revenue_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_revenue_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
+          <div data-testid="total-revenue" class="erp-kpi font-mono tabular-nums text-accent">{{ formatMoney(analytics.total_revenue_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono tabular-nums mt-1">{{ formatBsAmount(analytics.total_revenue_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
 
@@ -49,8 +49,8 @@
           <span class="w-9 h-9 rounded-lg bg-surface-muted text-secondary flex items-center justify-center shrink-0"><Boxes :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-cost" class="erp-kpi font-mono text-primary">{{ formatMoney(analytics.total_cost_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_cost_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
+          <div data-testid="total-cost" class="erp-kpi font-mono tabular-nums text-primary">{{ formatMoney(analytics.total_cost_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono tabular-nums mt-1">{{ formatBsAmount(analytics.total_cost_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
 
@@ -60,8 +60,8 @@
           <span class="w-9 h-9 rounded-lg bg-danger/10 text-danger flex items-center justify-center shrink-0"><Receipt :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-expenses" class="erp-kpi font-mono text-danger">{{ formatMoney(analytics.total_expenses_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
+          <div data-testid="total-expenses" class="erp-kpi font-mono tabular-nums text-danger">{{ formatMoney(analytics.total_expenses_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono tabular-nums mt-1">{{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
 
@@ -71,8 +71,8 @@
           <span class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0"><UsersRound :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-payroll" class="erp-kpi font-mono text-accent">{{ formatMoney(analytics.total_payroll_cost_usd) }}</div>
-          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_payroll_cost_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
+          <div data-testid="total-payroll" class="erp-kpi font-mono tabular-nums text-accent">{{ formatMoney(analytics.total_payroll_cost_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono tabular-nums mt-1">{{ formatBsAmount(analytics.total_payroll_cost_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
         </div>
       </div>
 
@@ -82,8 +82,8 @@
           <span class="w-9 h-9 rounded-lg bg-warning/10 text-warning flex items-center justify-center shrink-0"><CreditCard :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-debt" class="erp-kpi font-mono text-warning">{{ canReadDebt ? formatMoney(analytics.total_debt_usd) : '—' }}</div>
-          <p v-if="canReadDebt" class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_debt_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
+          <div data-testid="total-debt" class="erp-kpi font-mono tabular-nums text-warning">{{ canReadDebt ? formatMoney(analytics.total_debt_usd) : '—' }}</div>
+          <p v-if="canReadDebt" class="text-[11px] text-muted font-mono tabular-nums mt-1">{{ formatBsAmount(analytics.total_debt_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
           <p v-else class="text-[11px] text-muted font-mono mt-1">{{ tExt.debtNoPerm }}</p>
         </div>
       </div>
@@ -94,7 +94,7 @@
           <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" :class="netProfitBg"><Wallet :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-net-profit" class="erp-kpi font-mono" :class="netProfitTone">{{ netProfitDisplay }}</div>
+          <div data-testid="total-net-profit" class="erp-kpi font-mono tabular-nums" :class="netProfitTone">{{ netProfitDisplay }}</div>
           <p v-if="analytics.net_profit_usd != null" class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.net_profit_usd * bcvRate) }} <span class="text-[10px] text-muted/70">· BCV</span></p>
           <p v-else class="text-[11px] text-muted mt-1">N/D</p>
         </div>
@@ -164,23 +164,23 @@
           <span class="text-xs text-muted font-mono">{{ row.date }}</span>
         </template>
         <template #cell-orders="{ row }">
-          <span class="font-mono font-bold text-accent">{{ formatNumber(row.orders, 0) }}</span>
+          <span class="font-mono tabular-nums font-bold text-accent">{{ formatNumber(row.orders, 0) }}</span>
         </template>
         <template #cell-usd="{ row }">
-          <span class="font-mono font-bold text-primary">{{ formatMoney(row.revenue_usd) }}</span>
+          <span class="font-mono tabular-nums font-bold text-primary">{{ formatMoney(row.revenue_usd) }}</span>
         </template>
         <template #cell-ves="{ row }">
           <span class="font-mono font-bold text-secondary">{{ formatBsAmount(row.revenue_usd * bcvRate) }}</span>
         </template>
         <template #cell-cost="{ row }">
-          <span class="font-mono font-bold text-muted">{{ formatMoney(row.cost_usd) }}</span>
+          <span class="font-mono tabular-nums font-bold text-muted">{{ formatMoney(row.cost_usd) }}</span>
         </template>
         <template #cell-profit="{ row }">
           <template v-if="row.profit_usd == null">
             <span class="font-mono font-bold text-muted">N/D</span>
           </template>
           <template v-else>
-            <span class="font-mono font-bold text-success">{{ formatMoney(row.profit_usd) }}</span>
+            <span class="font-mono tabular-nums font-bold text-success">{{ formatMoney(row.profit_usd) }}</span>
             <span class="ml-1.5 text-[11px] text-success/75 font-normal">
               {{ formatBsAmount(row.profit_usd * bcvRate) }}
             </span>

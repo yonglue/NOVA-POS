@@ -174,7 +174,7 @@
         <template #cell-rif="{ row: c }"><span class="block truncate" :title="c.rif_or_cedula || ''">{{ c.rif_or_cedula || '-' }}</span></template>
 
         <template #cell-debt="{ row: c }">
-          <span class="font-mono text-sm font-bold" :class="(c.debt || 0) > 0 ? 'text-danger' : 'text-muted'">
+          <span class="font-mono tabular-nums text-sm font-bold" :class="(c.debt || 0) > 0 ? 'text-danger' : 'text-muted'">
             {{ formatMoney(c.debt) }}
           </span>
         </template>
@@ -576,15 +576,15 @@ const clientColumns = computed(() => [
   { key: "address", label: proxy.$tv("Dirección"), headerClass: "px-3 w-[19%]", cellClass: "px-3 text-xs text-secondary truncate", sortable: true },
   { key: "rif", label: "RIF", headerClass: "px-3 w-[10%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
   { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[9%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
-  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[11%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
+  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[11%] text-right", cellClass: "px-3 text-right tabular-nums whitespace-nowrap", sortable: true },
   { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[12%] text-center", cellClass: "px-2 text-center whitespace-nowrap" },
 ]);
 
 const cobroColumns = computed(() => [
   { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[30%]", cellClass: "px-3", sortable: true },
   { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[14%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
-  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[18%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
-  { key: "overdue_usd", label: proxy.$tv("Vencido"), headerClass: "px-3 w-[15%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
+  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[18%] text-right", cellClass: "px-3 text-right tabular-nums whitespace-nowrap", sortable: true },
+  { key: "overdue_usd", label: proxy.$tv("Vencido"), headerClass: "px-3 w-[15%] text-right", cellClass: "px-3 text-right tabular-nums whitespace-nowrap", sortable: true },
   { key: "overdue_days", label: proxy.$tv("Días vencidos"), headerClass: "px-3 w-[12%] text-center", cellClass: "px-3 text-center whitespace-nowrap", sortable: true },
   { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[11%] text-center", cellClass: "px-2 text-center whitespace-nowrap" },
 ]);

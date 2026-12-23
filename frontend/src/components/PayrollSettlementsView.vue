@@ -26,12 +26,12 @@
         </div>
         <div>
           <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv('Pendiente por pagar') }}</p>
-          <p class="text-sm font-mono font-bold text-primary mt-0.5">{{ money(totalDue) }}</p>
+          <p class="text-sm font-mono tabular-nums font-bold text-primary mt-0.5">{{ money(totalDue) }}</p>
           <p class="text-[10px] text-muted">{{ $tv('Solo estado DRAFT o CONFIRMED') }}</p>
         </div>
         <div>
           <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv('Anticipos descontados') }}</p>
-          <p class="text-sm font-mono font-bold" :class="totalAdvances > 0 ? 'text-warning' : 'text-muted'">{{ money(totalAdvances) }}</p>
+          <p class="text-sm font-mono tabular-nums font-bold" :class="totalAdvances > 0 ? 'text-warning' : 'text-muted'">{{ money(totalAdvances) }}</p>
           <p class="text-[10px] text-muted">{{ $tv('Incluye USD convertido a BCV') }}</p>
         </div>
       </div>
@@ -54,23 +54,23 @@
           <p class="text-[10px] text-muted">{{ reasonLabel(row.reason) }} · {{ row.years_of_service }} {{ $tv('años') }}</p>
         </template>
         <template #cell-vacation="{ row }">
-          <p class="font-mono text-xs text-primary">{{ amount(row.vacation_amount_ves + row.vacation_bonus_amount_ves) }}</p>
+          <p class="font-mono tabular-nums text-xs text-primary">{{ amount(row.vacation_amount_ves + row.vacation_bonus_amount_ves) }}</p>
           <p class="text-[10px] text-muted">{{ row.vacation_days }} + {{ row.vacation_bonus_days }} {{ $tv('días') }}</p>
         </template>
         <template #cell-utilidades="{ row }">
-          <p class="font-mono text-xs text-primary">{{ amount(row.utilidades_amount_ves) }}</p>
+          <p class="font-mono tabular-nums text-xs text-primary">{{ amount(row.utilidades_amount_ves) }}</p>
           <p class="text-[10px] text-muted">{{ row.utilidades_days }} {{ $tv('días') }}</p>
         </template>
         <template #cell-prestaciones="{ row }">
-          <p class="font-mono text-xs font-bold text-primary">{{ amount(row.prestaciones_payable_ves) }}</p>
+          <p class="font-mono tabular-nums text-xs font-bold text-primary">{{ amount(row.prestaciones_payable_ves) }}</p>
           <p class="text-[10px] text-muted">{{ $tv('Libro') }} {{ amount(row.prestaciones_ledger_ves) }} · {{ $tv('Legal') }} {{ amount(row.prestaciones_statutory_ves) }}</p>
         </template>
         <template #cell-deductions="{ row }">
-          <p class="font-mono text-xs" :class="row.advances_ves + row.other_deductions_ves > 0 ? 'text-warning' : 'text-muted'">{{ amount(row.advances_ves + row.other_deductions_ves) }}</p>
+          <p class="font-mono tabular-nums text-xs" :class="row.advances_ves + row.other_deductions_ves > 0 ? 'text-warning' : 'text-muted'">{{ amount(row.advances_ves + row.other_deductions_ves) }}</p>
           <p class="text-[10px] text-muted">{{ $tv('Anticipo') }} {{ amount(row.advances_ves) }}</p>
         </template>
         <template #cell-total="{ row }">
-          <p class="font-mono text-sm font-bold text-primary">{{ amount(row.total_ves) }}</p>
+          <p class="font-mono tabular-nums text-sm font-bold text-primary">{{ amount(row.total_ves) }}</p>
           <p class="text-[10px] text-muted font-mono">
             {{ $tv('Pagado') }} {{ amount(row.paid_equiv_ves) }} · {{ $tv('Saldo') }} {{ amount(row.remaining_ves) }}
           </p>
@@ -108,12 +108,12 @@
         <BaseInput v-model="form.notes" :label="$tv('Nota')" />
 
         <div v-if="preview" class="rounded-lg border border-line bg-surface-raised/40 p-4 grid gap-2 sm:grid-cols-2 text-xs">
-          <p class="flex justify-between"><span class="text-muted">{{ $tv('Vacaciones') }}</span><span class="font-mono font-bold text-primary">{{ money(preview.vacation_amount_ves) }}</span></p>
-          <p class="flex justify-between"><span class="text-muted">{{ $tv('Bono vacacional') }}</span><span class="font-mono font-bold text-primary">{{ money(preview.vacation_bonus_amount_ves) }}</span></p>
-          <p class="flex justify-between"><span class="text-muted">{{ $tv('Utilidades') }}</span><span class="font-mono font-bold text-primary">{{ money(preview.utilidades_amount_ves) }}</span></p>
+          <p class="flex justify-between"><span class="text-muted">{{ $tv('Vacaciones') }}</span><span class="font-mono tabular-nums font-bold text-primary">{{ money(preview.vacation_amount_ves) }}</span></p>
+          <p class="flex justify-between"><span class="text-muted">{{ $tv('Bono vacacional') }}</span><span class="font-mono tabular-nums font-bold text-primary">{{ money(preview.vacation_bonus_amount_ves) }}</span></p>
+          <p class="flex justify-between"><span class="text-muted">{{ $tv('Utilidades') }}</span><span class="font-mono tabular-nums font-bold text-primary">{{ money(preview.utilidades_amount_ves) }}</span></p>
           <p class="flex justify-between"><span class="text-muted">{{ $tv('Prestaciones exigibles') }}</span><span class="font-mono font-bold text-primary">{{ money(preview.prestaciones_payable_ves) }}</span></p>
           <p class="flex justify-between"><span class="text-muted">{{ $tv('Anticipos') }}</span><span class="font-mono font-bold" :class="preview.advances_ves > 0 ? 'text-warning' : 'text-muted'">{{ preview.advances_ves > 0 ? '-' : '' }}{{ money(preview.advances_ves) }}</span></p>
-          <p class="flex justify-between border-t border-line pt-2 sm:col-span-2"><span class="font-bold text-primary">{{ $tv('Total a pagar') }}</span><span class="font-mono text-sm font-black text-primary">{{ money(preview.total_ves) }}</span></p>
+          <p class="flex justify-between border-t border-line pt-2 sm:col-span-2"><span class="font-bold text-primary">{{ $tv('Total a pagar') }}</span><span class="font-mono tabular-nums text-sm font-black text-primary">{{ money(preview.total_ves) }}</span></p>
         </div>
         <p class="text-[11px] text-muted">
           {{ $tv('No se calcula ISLR, LOPCYMAT, indemnización por despido injustificado ni intereses. Guardar crea un borrador auditable.') }}
@@ -129,7 +129,7 @@
     <BaseModal :visible="paymentsVisible" :title="$tv('Pagos de la liquidación')" size="lg" @close="paymentsVisible = false">
       <div v-if="historyRow" class="space-y-4">
         <div class="rounded-lg border border-line bg-surface-raised/40 p-3 grid gap-1 sm:grid-cols-3 text-xs">
-          <p><span class="text-muted">{{ $tv('Total') }}</span><br><span class="font-mono font-bold text-primary">{{ money(historyRow.total_ves) }}</span></p>
+          <p><span class="text-muted">{{ $tv('Total') }}</span><br><span class="font-mono tabular-nums font-bold text-primary">{{ money(historyRow.total_ves) }}</span></p>
           <p><span class="text-muted">{{ $tv('Pagado') }}</span><br><span class="font-mono font-bold text-primary">{{ money(historyRow.paid_equiv_ves) }}</span></p>
           <p><span class="text-muted">{{ $tv('Saldo') }}</span><br><span class="font-mono font-bold text-warning">{{ money(historyRow.remaining_ves) }}</span></p>
         </div>
@@ -173,7 +173,7 @@
     <BaseModal :visible="payVisible" :title="$tv('Pagar liquidación')" size="md" @close="payVisible = false">
       <div v-if="payRow" class="space-y-4">
         <div class="rounded-lg border border-line bg-surface-raised/40 p-3 grid gap-1 sm:grid-cols-3 text-xs">
-          <p><span class="text-muted">{{ $tv('Total') }}</span><br><span class="font-mono font-bold text-primary">{{ money(payRow.total_ves) }}</span></p>
+          <p><span class="text-muted">{{ $tv('Total') }}</span><br><span class="font-mono tabular-nums font-bold text-primary">{{ money(payRow.total_ves) }}</span></p>
           <p><span class="text-muted">{{ $tv('Pagado') }}</span><br><span class="font-mono font-bold text-primary">{{ money(payRow.paid_equiv_ves) }}</span></p>
           <p><span class="text-muted">{{ $tv('Saldo') }}</span><br><span class="font-mono font-bold text-warning">{{ money(payRow.remaining_ves) }}</span></p>
         </div>

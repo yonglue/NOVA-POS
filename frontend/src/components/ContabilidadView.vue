@@ -380,11 +380,11 @@
             <div class="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
               <div class="rounded-lg bg-surface-raised/50 px-3 py-2">
                 <div class="text-[10px] text-muted">{{ $tv("Total libro") }}</div>
-                <div class="font-mono text-sm font-bold text-primary">{{ money(reconciliation.libro_total_bs) }}</div>
+                <div class="font-mono tabular-nums text-sm font-bold text-primary">{{ money(reconciliation.libro_total_bs) }}</div>
               </div>
               <div class="rounded-lg bg-surface-raised/50 px-3 py-2">
                 <div class="text-[10px] text-muted">{{ $tv("Total Z") }}</div>
-                <div class="font-mono text-sm font-bold text-primary">{{ money(reconciliation.z_total_bs) }}</div>
+                <div class="font-mono tabular-nums text-sm font-bold text-primary">{{ money(reconciliation.z_total_bs) }}</div>
               </div>
               <div class="rounded-lg bg-surface-raised/50 px-3 py-2">
                 <div class="text-[10px] text-muted">{{ $tv("Diferencia") }}</div>
@@ -606,7 +606,7 @@
           </div>
           <div class="mt-1 flex items-center justify-between gap-3">
             <span class="text-muted">{{ $tv("Total del libro") }}</span>
-            <span class="font-mono font-bold text-primary">{{ money(run?.total_bs) }}</span>
+            <span class="font-mono tabular-nums font-bold text-primary">{{ money(run?.total_bs) }}</span>
           </div>
         </div>
 
@@ -1076,7 +1076,7 @@ const entryColumns = computed(() => [
   { key: "exempt_bs", label: localize("Exento"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
   { key: "iva_bs", label: localize("IVA"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
   { key: "igtf_bs", label: localize("IGTF"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
-  { key: "total_bs", label: localize("Total incl. IVA"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
+  { key: "total_bs", label: localize("Total incl. IVA"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono tabular-nums text-[11px]" },
   { key: "retencion_pct", label: localize("Retención %"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
   { key: "retencion_bs", label: localize("Retención Bs"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
   { key: "row_flags", label: localize("Alertas"), headerClass: "px-2 whitespace-nowrap", cellClass: "px-2" },

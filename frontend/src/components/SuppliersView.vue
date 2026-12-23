@@ -97,7 +97,7 @@
     >
       <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs">
         <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv("Total por pagar") }}</div>
-        <div class="mt-1 font-mono text-xl font-bold text-danger">{{ formatMoney(totalPayable) }}</div>
+        <div class="mt-1 font-mono tabular-nums text-xl font-bold text-danger">{{ formatMoney(totalPayable) }}</div>
         <div class="mt-0.5 text-[11px] text-muted">{{ $tv("Suma de todas las deudas abiertas") }}</div>
       </div>
       <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs">
@@ -109,7 +109,7 @@
       </div>
       <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs">
         <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv("Vencido") }}</div>
-        <div class="mt-1 font-mono text-xl font-bold text-warning">{{ formatMoney(overduePayable) }}</div>
+        <div class="mt-1 font-mono tabular-nums text-xl font-bold text-warning">{{ formatMoney(overduePayable) }}</div>
         <div class="mt-0.5 text-[11px] text-muted">{{ $tv("Deudas pasadas de su fecha de vencimiento") }}</div>
       </div>
     </div>
@@ -293,7 +293,7 @@
               >
                 {{ $tv("Límite de crédito (USD)") }}
               </p>
-              <p class="font-mono text-primary">{{ formatMoney(currentSupplier?.credit_limit ?? 5000) }}</p>
+              <p class="font-mono tabular-nums text-primary">{{ formatMoney(currentSupplier?.credit_limit ?? 5000) }}</p>
             </div>
           </div>
 

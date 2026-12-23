@@ -239,7 +239,7 @@
                 class="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
               >
                 <span class="break-all font-mono font-bold text-primary">{{ alloc.order_no }}</span>
-                <span class="shrink-0 font-mono text-secondary">{{ fmt(alloc.amount_usd) }}</span>
+                <span class="shrink-0 font-mono tabular-nums text-secondary">{{ fmt(alloc.amount_usd) }}</span>
               </li>
             </ul>
             <p v-else class="text-xs text-muted">{{ $tv('Sin facturas asociadas') }}</p>
@@ -269,7 +269,7 @@
           </div>
           <div class="min-w-0">
             <p class="text-muted">{{ $tv('Deuda cancelada') }}</p>
-            <p class="mt-0.5 break-words font-mono font-bold text-primary">{{ fmt(detailRow.reversed_debt_usd) }}</p>
+            <p class="mt-0.5 break-words font-mono tabular-nums font-bold text-primary">{{ fmt(detailRow.reversed_debt_usd) }}</p>
           </div>
         </div>
 
@@ -339,7 +339,7 @@
         </p>
         <div v-if="voidTarget" class="rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs">
           <p class="font-semibold text-primary">{{ voidTarget.client_name || '—' }} · {{ voidTarget.reference || '—' }}</p>
-          <p class="mt-1 font-mono text-secondary">{{ fmt(voidTarget.amount_usd) }}</p>
+          <p class="mt-1 font-mono tabular-nums text-secondary">{{ fmt(voidTarget.amount_usd) }}</p>
         </div>
         <div>
           <label class="mb-1 block text-xs font-bold text-muted">{{ $tv('Motivo de anulación') }} *</label>
@@ -457,14 +457,14 @@ const columns = computed(() => {
       label: localize("Monto"),
       align: "right",
       headerClass: "w-[124px] whitespace-normal px-3",
-      cellClass: "whitespace-nowrap px-3 text-right font-mono font-semibold",
+      cellClass: "whitespace-nowrap px-3 text-right font-mono tabular-nums font-semibold",
     },
     {
       key: "rate",
       label: localize("Tasa"),
       align: "right",
       headerClass: "w-[96px] whitespace-normal px-3",
-      cellClass: "whitespace-nowrap px-3 text-right font-mono text-xs text-muted",
+      cellClass: "whitespace-nowrap px-3 text-right font-mono tabular-nums text-xs text-muted",
     },
     {
       key: "method",
@@ -485,7 +485,7 @@ const columns = computed(() => {
       label: localize("Saldo"),
       align: "right",
       headerClass: "w-[124px] whitespace-normal px-3",
-      cellClass: "whitespace-nowrap px-3 text-right font-mono text-xs text-muted",
+      cellClass: "whitespace-nowrap px-3 text-right font-mono tabular-nums text-xs text-muted",
     });
   }
   return cols;

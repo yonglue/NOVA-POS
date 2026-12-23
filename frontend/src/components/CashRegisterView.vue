@@ -80,7 +80,7 @@
               inputmode="decimal"
               autocomplete="off"
               data-testid="daily-open-usd"
-              class="h-12 w-full rounded-lg border border-line-strong bg-surface-raised px-3 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
+              class="h-12 w-full rounded-lg border border-line-strong bg-surface-raised px-3 text-right font-mono text-base font-bold tabular-nums text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
               :placeholder="getLanguage() === 'es' ? '0,00' : '0.00'"
             />
           </label>
@@ -93,7 +93,7 @@
               inputmode="decimal"
               autocomplete="off"
               data-testid="daily-open-bs"
-              class="h-12 w-full rounded-lg border border-line-strong bg-surface-raised px-3 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
+              class="h-12 w-full rounded-lg border border-line-strong bg-surface-raised px-3 text-right font-mono text-base font-bold tabular-nums text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
               :placeholder="getLanguage() === 'es' ? '0,00' : '0.00'"
             />
           </label>
@@ -123,19 +123,19 @@
           <div class="grid grid-cols-2 gap-x-5 gap-y-3 border-b border-line px-4 py-3 md:grid-cols-4 md:px-5">
             <div>
               <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Ventas netas") }}</p>
-              <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.net_sales_usd ?? day.total_sales_usd) }}</p>
+              <p class="mt-0.5 font-mono tabular-nums text-[15px] font-black text-primary">{{ formatMoney(day.net_sales_usd ?? day.total_sales_usd) }}</p>
             </div>
             <div>
               <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Cobrado") }}</p>
-              <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.collections_usd) }}</p>
+              <p class="mt-0.5 font-mono tabular-nums text-[15px] font-black text-primary">{{ formatMoney(day.collections_usd) }}</p>
             </div>
             <div>
               <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Gastos") }}</p>
-              <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.expenses_usd) }}</p>
+              <p class="mt-0.5 font-mono tabular-nums text-[15px] font-black text-primary">{{ formatMoney(day.expenses_usd) }}</p>
             </div>
             <div>
               <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Por cobrar") }}</p>
-              <p class="mt-0.5 font-mono text-[15px] font-black text-primary">{{ formatMoney(day.receivables_usd) }}</p>
+              <p class="mt-0.5 font-mono tabular-nums text-[15px] font-black text-primary">{{ formatMoney(day.receivables_usd) }}</p>
             </div>
           </div>
 
@@ -250,10 +250,10 @@
             </span>
           </template>
           <template #cell-system="{ row }">
-            <span class="font-mono text-secondary">{{ row.system_total_usd === null ? "—" : formatMoney(row.system_total_usd) }}</span>
+            <span class="font-mono tabular-nums text-secondary">{{ row.system_total_usd === null ? "—" : formatMoney(row.system_total_usd) }}</span>
           </template>
           <template #cell-actual="{ row }">
-            <span class="font-mono font-bold text-primary">{{ row.actual_total_usd === null ? "—" : formatMoney(row.actual_total_usd) }}</span>
+            <span class="font-mono tabular-nums font-bold text-primary">{{ row.actual_total_usd === null ? "—" : formatMoney(row.actual_total_usd) }}</span>
           </template>
           <template #cell-diff="{ row }">
             <span
@@ -308,11 +308,11 @@
         </div>
         <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
           <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Esperado USD") }}</p>
-          <p class="font-mono text-lg font-black text-primary">{{ formatMoney(historySummary.expected_usd) }}</p>
+          <p class="font-mono tabular-nums text-lg font-black text-primary">{{ formatMoney(historySummary.expected_usd) }}</p>
         </div>
         <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
           <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Real USD") }}</p>
-          <p class="font-mono text-lg font-black text-primary">{{ formatMoney(historySummary.actual_usd) }}</p>
+          <p class="font-mono tabular-nums text-lg font-black text-primary">{{ formatMoney(historySummary.actual_usd) }}</p>
         </div>
         <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
           <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Diferencia") }}</p>
@@ -350,10 +350,10 @@
             <span class="font-bold text-primary">{{ row.operator || row.closed_by || "-" }}</span>
           </template>
           <template #cell-expected="{ row }">
-            <span class="font-mono text-secondary">{{ formatMoney(row.system_cash_usd) }}</span>
+            <span class="font-mono tabular-nums text-secondary">{{ formatMoney(row.system_cash_usd) }}</span>
           </template>
           <template #cell-actual="{ row }">
-            <span class="font-mono font-bold text-primary">{{ row.status === "CLOSED" ? formatMoney(row.actual_cash_usd) : "—" }}</span>
+            <span class="font-mono tabular-nums font-bold text-primary">{{ row.status === "CLOSED" ? formatMoney(row.actual_cash_usd) : "—" }}</span>
           </template>
           <template #cell-diff="{ row }">
             <span
