@@ -98,7 +98,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, defineAsyncComponent } from "vue";
 import GlobalToast from '../components/ui/GlobalToast.vue';
 import LicenseStatusBar from '../components/LicenseStatusBar.vue';
 import { useNotifications } from '../composables/useNotifications';
@@ -121,11 +121,13 @@ import { isPosOnlyOperator } from "../utils/operatorScope";
 import { usePlugins } from "../composables/usePlugins";
 
 import MobileDashboardView from "./MobileDashboardView.vue";
-import MobileProductsView from "./MobileProductsView.vue";
-import MobileOrderHistoryView from "./MobileOrderHistoryView.vue";
-import MobileClientsView from "./MobileClientsView.vue";
-import MobileSettingsView from "./MobileSettingsView.vue";
-import MobileOfflineSheet from "./MobileOfflineSheet.vue";
+
+// 首屏默认进入 Inicio；其余 Tab 与离线详情弹层按需懒加载，减轻弱网首屏包体积
+const MobileProductsView = defineAsyncComponent(() => import("./MobileProductsView.vue"));
+const MobileOrderHistoryView = defineAsyncComponent(() => import("./MobileOrderHistoryView.vue"));
+const MobileClientsView = defineAsyncComponent(() => import("./MobileClientsView.vue"));
+const MobileSettingsView = defineAsyncComponent(() => import("./MobileSettingsView.vue"));
+const MobileOfflineSheet = defineAsyncComponent(() => import("./MobileOfflineSheet.vue"));
 import {
   mobileOfflineState,
   isMobileOnline,

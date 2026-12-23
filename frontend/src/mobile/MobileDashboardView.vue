@@ -246,7 +246,9 @@ const onTopProducts = (payload) => {
   topProductsLoading.value = Boolean(payload?.loading);
 };
 
+let paymentsRequestSeq = 0;
 const loadRecentPayments = async (silent = false) => {
+  const seq = ++paymentsRequestSeq;
   if (!canViewPayments.value) {
     recentPayments.value = [];
     paymentsLoading.value = false;
@@ -258,15 +260,17 @@ const loadRecentPayments = async (silent = false) => {
   }
   try {
     const res = await fetchMobileCached("/api/clients/analytics/debt-summary?limit=20");
+    if (seq !== paymentsRequestSeq) return;
     if (!res.ok) throw new Error("payments_load_failed");
     const data = res.data;
     recentPayments.value = Array.isArray(data?.recent_payments) ? data.recent_payments : [];
     paymentsError.value = false;
   } catch (error) {
+    if (seq !== paymentsRequestSeq) return;
     console.error(error);
     if (!silent) paymentsError.value = true;
   } finally {
-    paymentsLoading.value = false;
+    if (seq === paymentsRequestSeq) paymentsLoading.value = false;
   }
 };
 
@@ -282,32 +286,39 @@ const openOrder = (order) => {
   );
 };
 
+let ordersRequestSeq = 0;
 const loadRecentOrders = async (silent = false) => {
+  const seq = ++ordersRequestSeq;
   if (!silent) {
     ordersLoading.value = true;
     ordersError.value = false;
   }
   try {
     const res = await fetchMobileCached("/api/pos/orders/paginated?page=1&page_size=20");
+    if (seq !== ordersRequestSeq) return;
     if (!res.ok) throw new Error("orders_load_failed");
     const data = res.data;
     recentOrders.value = Array.isArray(data) ? data : (data?.items || []);
     ordersError.value = false;
   } catch (error) {
+    if (seq !== ordersRequestSeq) return;
     console.error(error);
     if (!silent) ordersError.value = true;
   } finally {
-    ordersLoading.value = false;
+    if (seq === ordersRequestSeq) ordersLoading.value = false;
   }
 };
 
+let headerRequestSeq = 0;
 const loadHeader = async () => {
+  const seq = ++headerRequestSeq;
   try {
     const res = await fetchMobileCached("/api/settings");
-    if (!res.ok) return;
+    if (seq !== headerRequestSeq || !res.ok) return;
     const settings = res.data;
     storeName.value = settings?.company_name || "";
   } catch (error) {
+    if (seq !== headerRequestSeq) return;
     console.error(error);
   }
 };
