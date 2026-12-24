@@ -4757,4 +4757,10 @@ Object.assign(PHRASEBOOK, {
   "Grosor (mm)": { zh: "粗细（毫米）", en: "Thickness (mm)" },
   "Color de fondo": { zh: "背景颜色", en: "Background color" },
   "Restablecer estilo": { zh: "重置样式", en: "Reset style" },
+  "Eliminar borrador": { zh: "删除草稿", en: "Delete draft" },
+  "Borrador eliminado": { zh: "草稿已删除", en: "Draft deleted" },
+  "Borradores eliminados": { zh: "草稿已删除", en: "Drafts deleted" },
+  "No se pudo eliminar el borrador": { zh: "删除草稿失败", en: "Could not delete draft" },
+  "¿Eliminar este borrador? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.": { zh: "删除这个草稿？未保存的修改也会丢弃，此操作不可撤销。", en: "Delete this draft? Unsaved changes will be discarded; this cannot be undone." },
+  "¿Eliminar los borradores guardados? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.": { zh: "删除已保存的草稿？未保存的修改也会丢弃，此操作不可撤销。", en: "Delete saved drafts? Unsaved changes will be discarded; this cannot be undone." },
 });

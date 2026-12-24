@@ -1599,6 +1599,34 @@ def activate_version(
     return target
 
 
+def delete_drafts(
+    session: Session,
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    *,
+    version: Optional[int] = None,
+    store_id: Optional[int] = None,
+) -> list[int]:
+    """删除草稿版本（version=None 删除该组合全部草稿；不影响 active/archived）。不 commit。"""
+    ensure_combo(doc_type, paper, renderer)
+    rows = _rows_for_key(session, doc_type, paper, renderer, store_id)
+    targets = [
+        row
+        for row in rows
+        if row.status == STATUS_DRAFT and (version is None or row.version == version)
+    ]
+    if version is not None and not targets:
+        raise TemplateNotFoundError(
+            f"草稿版本不存在：{doc_type} / {paper} / {renderer} v{version}"
+        )
+    deleted = [row.version for row in targets]
+    for row in targets:
+        session.delete(row)
+    session.flush()
+    return deleted
+
+
 def reset_template(
     session: Session,
     doc_type: str,

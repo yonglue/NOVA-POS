@@ -226,6 +226,59 @@ def test_reset_falls_back_to_builtin_and_keeps_history(client):
     assert versions[0]["status"] == "archived"
 
 
+def test_delete_draft_deletes_only_drafts_and_keeps_active_history(client, session):
+    from app.models import AuditLog
+    from sqlmodel import select
+
+    default = _body_for(client, "quotation", "a4", "pdf")["body"]
+    body = json.loads(json.dumps(default))
+    body["blocks"][0]["options"]["title_color"] = "#112233"
+
+    # v1 发布，v2/v3 为草稿
+    client.put(f"{BASE}/quotation/a4/pdf", json={"body": body, "activate": True})
+    client.put(f"{BASE}/quotation/a4/pdf", json={"body": body})
+    client.put(f"{BASE}/quotation/a4/pdf", json={"body": body})
+    combo = _rows(client)[("quotation", "a4", "pdf")]
+    assert combo["has_draft"] is True and combo["draft_version"] == 3
+    assert combo["source"] == "custom" and combo["active_version"] == 1
+
+    # 指定版本只删该草稿
+    res = client.delete(f"{BASE}/quotation/a4/pdf/draft?version=2")
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    assert payload["deleted_versions"] == [2]
+    assert payload["deleted"] == 1
+    assert payload["source"] == "custom" and payload["version"] == 1
+    versions = client.get(f"{BASE}/quotation/a4/pdf/versions").json()["items"]
+    assert [v["version"] for v in versions] == [3, 1]
+    assert {v["version"]: v["status"] for v in versions} == {1: "active", 3: "draft"}
+
+    # 不传 version 删除剩余全部草稿，不影响已发布版本与历史
+    res = client.delete(f"{BASE}/quotation/a4/pdf/draft")
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    assert payload["deleted_versions"] == [3]
+    combo = _rows(client)[("quotation", "a4", "pdf")]
+    assert combo["has_draft"] is False and combo["source"] == "custom"
+    versions = client.get(f"{BASE}/quotation/a4/pdf/versions").json()["items"]
+    assert [v["version"] for v in versions] == [1]
+    assert versions[0]["status"] == "active"
+    assert _body_for(client, "quotation", "a4", "pdf")["version"] == 1
+
+    # 没有草稿时删除为幂等空操作
+    res = client.delete(f"{BASE}/quotation/a4/pdf/draft")
+    assert res.status_code == 200 and res.json()["deleted_versions"] == []
+
+    # 不能通过草稿接口删除已发布版本
+    assert client.delete(f"{BASE}/quotation/a4/pdf/draft?version=1").status_code == 404
+    assert client.delete(f"{BASE}/quotation/a4/pdf/draft?version=99").status_code == 404
+    # 删除操作写审计日志
+    logs = session.exec(
+        select(AuditLog).where(AuditLog.action == "PRINT_TEMPLATE_DELETE_DRAFT")
+    ).all()
+    assert len(logs) == 3
+
+
 # ---------------------------------------------------------------------------
 # 校验
 # ---------------------------------------------------------------------------
@@ -386,6 +439,7 @@ def test_permission_read_open_write_requires_settings_manage(client):
         res = client.put(f"{BASE}/sales_order/a4/pdf", json={"body": {"schema": 1, "blocks": []}})
         assert res.status_code == 403
         assert client.post(f"{BASE}/sales_order/a4/pdf/reset").status_code == 403
+        assert client.delete(f"{BASE}/sales_order/a4/pdf/draft").status_code == 403
     finally:
         app.dependency_overrides[get_current_actor] = previous
 

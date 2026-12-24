@@ -36,6 +36,10 @@ export const printTemplatesApi = {
     }),
   reset: (docType, paper, renderer) =>
     request(`${base(docType, paper, renderer)}/reset`, { method: "POST" }),
+  deleteDraft: (docType, paper, renderer, version = null) =>
+    request(`${base(docType, paper, renderer)}/draft${version ? `?version=${version}` : ""}`, {
+      method: "DELETE",
+    }),
   /** PDF 试打样张：用当前草稿 body 返回 PDF Blob（假数据，不落账不占号）。 */
   sample: async (docType, paper, renderer, body) => {
     const res = await apiFetch(

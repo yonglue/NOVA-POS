@@ -589,6 +589,14 @@
                     :disabled="activating === ver.version"
                     @click="activateVersion(ver.version)"
                   >{{ $tv("Publicar") }}</button>
+                  <button
+                    v-if="ver.status === 'draft'"
+                    type="button"
+                    class="rounded px-2 py-1 font-semibold text-danger hover:bg-danger/10 disabled:opacity-40"
+                    :disabled="deletingDraftVersion === ver.version"
+                    :data-testid="`print-version-delete-draft-${ver.version}`"
+                    @click="deleteDraft(ver.version)"
+                  >{{ $tv("Eliminar") }}</button>
                 </li>
               </ul>
               <div
@@ -937,6 +945,15 @@
               />
               <span class="flex-1"></span>
               <AppButton
+                v-if="draftVersions.length"
+                variant="ghost"
+                size="sm"
+                :loading="deletingDraft"
+                :disabled="saving || resetting || deletingDraft"
+                data-testid="print-template-delete-draft"
+                @click="deleteDraft()"
+              >{{ $tv("Eliminar borrador") }}</AppButton>
+              <AppButton
                 v-if="current.source === 'custom'"
                 variant="ghost"
                 size="sm"
@@ -990,6 +1007,8 @@ const noteInput = ref("");
 const versions = ref([]);
 const saving = ref(false);
 const resetting = ref(false);
+const deletingDraft = ref(false);
+const deletingDraftVersion = ref(0);
 const activating = ref(0);
 const importInput = ref(null);
 const diffOpen = ref(false);
@@ -1151,6 +1170,7 @@ const activePresetId = computed(() => {
   return match?.id || null;
 });
 const activePreset = computed(() => presets.value.find((preset) => preset.id === activePresetId.value) || null);
+const draftVersions = computed(() => versions.value.filter((ver) => ver && ver.status === "draft"));
 
 function applyPreset(preset) {
   if (!preset?.body || !draft.value || saving.value) return;
@@ -3331,6 +3351,37 @@ function printSample() {
       setTimeout(() => frame.remove(), 1500);
     }
   }, 250);
+}
+
+async function deleteDraft(version = null) {
+  if (!current.value || saving.value || resetting.value || deletingDraft.value) return;
+  if (version && deletingDraftVersion.value) return;
+  const targets = version
+    ? draftVersions.value.filter((ver) => ver.version === version)
+    : draftVersions.value;
+  if (!targets.length) return;
+  const message = version
+    ? localize("¿Eliminar este borrador? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.")
+    : localize("¿Eliminar los borradores guardados? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.");
+  if (!window.confirm(message)) return;
+  if (version) deletingDraftVersion.value = version;
+  else deletingDraft.value = true;
+  try {
+    const res = await printTemplatesApi.deleteDraft(
+      current.value.doc_type,
+      current.value.paper,
+      current.value.renderer,
+      version,
+    );
+    const count = Array.isArray(res?.deleted_versions) ? res.deleted_versions.length : targets.length;
+    showToast(localize(count > 1 ? "Borradores eliminados" : "Borrador eliminado"), "success");
+    await afterWrite();
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo eliminar el borrador"), "error");
+  } finally {
+    deletingDraftVersion.value = 0;
+    deletingDraft.value = false;
+  }
 }
 
 async function resetToDefault() {

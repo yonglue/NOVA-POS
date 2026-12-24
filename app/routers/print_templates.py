@@ -2,7 +2,7 @@
 
 - 读取：任意已登录账号（收银端打印小票时需要拉取生效模板）
 - 写入：settings:manage（与系统设置同权）
-- 变更写审计日志：PRINT_TEMPLATE_SAVE / _ACTIVATE / _RESET
+- 变更写审计日志：PRINT_TEMPLATE_SAVE / _ACTIVATE / _RESET / _DELETE_DRAFT
 """
 
 from typing import Any, Optional
@@ -229,6 +229,52 @@ def reset_template(
         "paper": paper,
         "renderer": renderer,
         "deactivated": deactivated,
+        **resolved,
+        "default_body": svc.default_body(doc_type, paper, renderer),
+    }
+
+
+@router.delete("/{doc_type}/{paper}/{renderer}/draft")
+def delete_draft_template(
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    version: Optional[int] = Query(None, ge=1),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    """删除草稿版本（不传 version 时删除该组合全部草稿；不影响已发布/历史版本）。"""
+    try:
+        deleted_versions = svc.delete_drafts(
+            session, doc_type, paper, renderer, version=version
+        )
+    except svc.TemplateNotFoundError as exc:
+        _raise_not_found(exc)
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="PRINT_TEMPLATE_DELETE_DRAFT",
+        details=(
+            f"Eliminar borrador de plantilla de impresión {doc_type}/{paper}/{renderer} "
+            f"v{','.join(str(v) for v in deleted_versions) or '—'}"
+        ),
+        after={
+            "doc_type": doc_type,
+            "paper": paper,
+            "renderer": renderer,
+            "deleted_versions": deleted_versions,
+        },
+    )
+    session.commit()
+    resolved = svc.resolve_template(session, doc_type, paper, renderer)
+    return {
+        "doc_type": doc_type,
+        "paper": paper,
+        "renderer": renderer,
+        "deleted_versions": deleted_versions,
+        "deleted": len(deleted_versions),
         **resolved,
         "default_body": svc.default_body(doc_type, paper, renderer),
     }

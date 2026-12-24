@@ -407,3 +407,9 @@ CREATE INDEX ix_print_template_key
 - **预览与编辑**：`pdfPreview.js` 把样式写进 `.pdf-block` 的行内样式（字号百分比、text-align、padding、border、background）并输出 `data-block-align`，预览与 PDF 使用同一套配置；`PrintTemplatesPanel.vue` 的自由排版工具栏新增区块选择按钮与区块样式面板（字号、对齐、内边距、边框开关/粗细/颜色、底色开关/颜色、重置样式），样式与位置/宽高一起保存到 `positions`，拖动/缩放/双击复位不会丢失样式。
 - **多语言**：新增 `Bloque`、`Estilo del bloque`、`Seleccione un bloque para ajustar su estilo`、`Tamaño de fuente`、`Alineación`、`Relleno interior (mm)`、`Borde`、`Grosor (mm)`、`Color de fondo`、`Restablecer estilo` 等西/中/英词条并重建 JSON。
 - **测试与验证**：后端新增 `test_positions_style_fields_validate`（含范围/枚举/颜色/标签拒绝）与 `test_positions_2d_block_style_applies_to_pdf`（字号放大、内边距位移、红色边框、浅色底色、付款区块样式），打印模板测试 61 passed；前端 `pdfPreview.test.js` 新增 2 个样式断言（共 30 tests），全量测试、`i18n:check`、`vite build` 通过；本地后端已重启并健康检查 200。
+
+## 二十五、删除草稿功能（2026-12-24 续）
+
+- **后端**：`print_templates.delete_drafts()` 仅删除 `status=draft` 的记录，不影响 `active` 与 `archived`；`DELETE /api/print-templates/{doc_type}/{paper}/{renderer}/draft` 支持可选 `?version=N` 删除单个草稿，不传则删除该组合全部草稿，写 `PRINT_TEMPLATE_DELETE_DRAFT` 审计日志，需要 `settings:manage` 权限。
+- **前端**：模板编辑器底部新增「Eliminar borrador」按钮（存在草稿时显示），版本历史里每个草稿版本也新增「Eliminar」按钮；删除前二次确认并提示会丢弃未保存修改，删除后自动重新加载当前生效/内置默认版本并刷新草稿标记。
+- **验证**：后端新增 `test_delete_draft_deletes_only_drafts_and_keeps_active_history` 覆盖单草稿删除、全部草稿删除、幂等空删除、拒绝删除 active 版本、权限 403 与审计日志，打印模板测试 62 passed；前端全量 245 tests、`i18n:check`、`vite build` 通过；本地后端已重启健康检查 200。
