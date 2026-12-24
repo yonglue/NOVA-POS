@@ -11,75 +11,29 @@ import { isValidEan13 } from "../../utils/barcode";
 import { useInventory } from "../../composables/useInventory";
 import { usePrintAgent } from "../../composables/usePrintAgent";
 import { canvasToRasterPayload } from "../../utils/print/thermalBitmap";
-
-// 竖版价格标签预设；80mm 热敏纸每次居中打印一张，A4 按当前预设自动排格。
-const LABEL_PRESETS = [
-  {
-    id: "compact",
-    label: "30 × 50",
-    w: 30,
-    h: 50,
-    padding: 1.5,
-    nameSize: 7.2,
-    nameLines: 2,
-    nameHeight: 9,
-    barcodeMaxH: 11,
-    oemSize: 5.8,
-    priceSize: 10.6,
-    typeSize: 5.4,
-    a4Cols: 6,
-    a4Rows: 5,
-    gapX: 2.8,
-    gapY: 3,
-    previewBarcodeH: 22,
-    previewBarcodeW: 0.8,
-  },
-  {
-    id: "standard",
-    label: "40 × 60",
-    w: 40,
-    h: 60,
-    padding: 2,
-    nameSize: 8.6,
-    nameLines: 3,
-    nameHeight: 12,
-    barcodeMaxH: 14,
-    oemSize: 6.6,
-    priceSize: 13,
-    typeSize: 6,
-    a4Cols: 4,
-    a4Rows: 4,
-    gapX: 6,
-    gapY: 6,
-    previewBarcodeH: 28,
-    previewBarcodeW: 1.0,
-  },
-  {
-    id: "large",
-    label: "50 × 70",
-    w: 50,
-    h: 70,
-    padding: 2.2,
-    nameSize: 9.6,
-    nameLines: 3,
-    nameHeight: 15,
-    barcodeMaxH: 17,
-    oemSize: 7.2,
-    priceSize: 15,
-    typeSize: 6.6,
-    a4Cols: 3,
-    a4Rows: 3,
-    gapX: 6,
-    gapY: 6,
-    previewBarcodeH: 34,
-    previewBarcodeW: 1.15,
-  },
-];
+import {
+  buildLabelPrintDocument,
+  displayPrice as sharedDisplayPrice,
+  flattenLabels,
+  getLabelPreset,
+  labelPresetForTemplate,
+  labelTemplateBlocks,
+  priceFor as sharedPriceFor,
+} from "../../mobile/labelPrint";
+import { refreshPrintTemplate } from "../../composables/usePrintTemplate";
 
 const labelPreset = ref("standard");
-const activeLabelPreset = computed(
-  () => LABEL_PRESETS.find((item) => item.id === labelPreset.value) || LABEL_PRESETS[1],
+// 生效标签模板（仅自定义模板时非空）：覆盖尺寸、区块与选项，与移动端共用 labelPrint.js。
+const labelTemplate = ref(null);
+const activeLabelPreset = computed(() =>
+  labelPresetForTemplate(getLabelPreset(labelPreset.value), labelTemplate.value),
 );
+const templateBlocks = computed(() => labelTemplateBlocks(labelTemplate.value));
+const templateBlockOpt = (type, key, fallback) => {
+  const block = (templateBlocks.value || []).find((item) => item.type === type);
+  if (!block || !block.options || block.options[key] === undefined) return fallback;
+  return block.options[key];
+};
 const LABEL_W_MM = computed(() => activeLabelPreset.value.w);
 const LABEL_H_MM = computed(() => activeLabelPreset.value.h);
 const A4_COLS = computed(() => activeLabelPreset.value.a4Cols);
@@ -125,6 +79,11 @@ const open = (payload, options = {}) => {
   copies.value = Math.max(1, Math.min(99, Number(options.copies) || 1));
   startCell.value = 1;
   visible.value = true;
+  refreshPrintTemplate("label", "label", "html", { maxAgeMs: 30000 })
+    .then((template) => {
+      labelTemplate.value = template;
+    })
+    .catch(() => {});
 };
 
 const close = () => {
@@ -167,41 +126,80 @@ watch(labelPreset, () => {
   startCell.value = 1;
 });
 
-const priceFor = (part) => {
-  if (priceType.value === "wholesale") {
-    return Number(part?.mayorista_price) > 0 ? Number(part.mayorista_price) : Number(part?.price) || 0;
-  }
-  if (priceType.value === "special") {
-    return Number(part?.taller_price) > 0 ? Number(part.taller_price) : Number(part?.price) || 0;
-  }
-  return Number(part?.price) || 0;
-};
+const priceFor = (part) => sharedPriceFor(part, priceType.value);
+const displayPrice = (part) =>
+  sharedDisplayPrice(part, {
+    mode: mode.value,
+    priceType: priceType.value,
+    currency: currency.value,
+    bcvRate: bcvRate.value,
+  });
 
 const typeLabel = computed(
   () => priceTypes.find((item) => item.value === priceType.value)?.label || "DETAL",
 );
 
-const displayPrice = (part) => {
+/** 模板模式下标签的生效开关与选项（无模板时退回旧开关）。 */
+const labelFlags = computed(() => {
+  const blocks = templateBlocks.value;
+  if (!blocks) {
+    return {
+      name: showName.value,
+      barcode: showBarcode.value,
+      price: true,
+      oem: showOem.value,
+      type: showPriceType.value,
+      nameLines: activeLabelPreset.value.nameLines,
+      showBrand: false,
+      barcodeFormat: "auto",
+      barcodeShowText: true,
+      barcodeHeightMm: activeLabelPreset.value.barcodeMaxH,
+      showUsd: true,
+      showBs: currency.value !== "USD",
+      showOem: showOem.value,
+      showCode: false,
+      showType: showPriceType.value,
+    };
+  }
+  const types = new Set(blocks.map((block) => block.type));
+  return {
+    name: types.has("name"),
+    barcode: types.has("barcode") && showBarcode.value,
+    price: types.has("price"),
+    oem: types.has("oem"),
+    type: types.has("type"),
+    nameLines: Math.max(
+      1,
+      Math.min(4, Number(templateBlockOpt("name", "lines", activeLabelPreset.value.nameLines)) || 2),
+    ),
+    showBrand: Boolean(templateBlockOpt("name", "show_brand", true)),
+    barcodeFormat: templateBlockOpt("barcode", "format", "auto"),
+    barcodeShowText: Boolean(templateBlockOpt("barcode", "show_text", true)),
+    barcodeHeightMm: Math.max(
+      5,
+      Math.min(25, Number(templateBlockOpt("barcode", "height_mm", activeLabelPreset.value.barcodeMaxH)) || 12),
+    ),
+    showUsd: Boolean(templateBlockOpt("price", "show_usd", true)),
+    showBs: Boolean(templateBlockOpt("price", "show_bs", true)),
+    showOem: Boolean(templateBlockOpt("oem", "show_oem", true)),
+    showCode: Boolean(templateBlockOpt("oem", "show_code", true)),
+    showType: Boolean(templateBlockOpt("type", "show_type", true)),
+  };
+});
+
+/** 模板模式下价格区块的显示组合（show_usd / show_bs）。 */
+const templateDisplayPrice = (part) => {
+  const flags = labelFlags.value;
   const usd = priceFor(part);
-  // A4 标签打印不带美元 $ 符号；80mm 热敏标签保持原样。
   const usdText = formatMoney(usd, { withSymbol: mode.value !== "a4" });
-  if (currency.value === "BS") {
-    return { primary: formatBs(usd, bcvRate.value), secondary: "" };
-  }
-  if (currency.value === "BOTH") {
-    return { primary: usdText, secondary: formatBs(usd, bcvRate.value) };
-  }
+  const bsText = bcvRate.value > 0 ? formatBs(usd, bcvRate.value) : "";
+  if (flags.showUsd && flags.showBs) return { primary: usdText, secondary: bsText };
+  if (flags.showBs) return { primary: bsText, secondary: "" };
   return { primary: usdText, secondary: "" };
 };
 
 
-const flatLabels = computed(() => {
-  const list = [];
-  for (const part of parts.value) {
-    for (let i = 0; i < copies.value; i += 1) list.push(part);
-  }
-  return list;
-});
+const flatLabels = computed(() => flattenLabels(parts.value, copies.value));
 
 const a4Slots = computed(() => {
   const slots = Array(A4_PER_SHEET.value).fill(null);
@@ -214,118 +212,12 @@ const a4Slots = computed(() => {
   return slots;
 });
 
-const barcodeMarkup = (part, options = {}) => {
-  const value = String(part?.oem || "").trim();
-  if (!value) return "";
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  try {
-    JsBarcode(svg, value, {
-      format: isValidEan13(value) ? "EAN13" : "CODE128",
-      height: options.height || 26,
-      width: options.width || 1.15,
-      fontSize: options.fontSize || 7,
-      displayValue: true,
-      margin: 0,
-      background: "#ffffff",
-      lineColor: "#000000",
-    });
-  } catch {
-    return "";
-  }
-  return svg.outerHTML;
-};
-
-const escapeHtml = (value) =>
-  String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-
-const labelHtml = (part, options = {}) => {
-  const price = displayPrice(part);
-  const barcode = showBarcode.value ? barcodeMarkup(part, options.barcode) : "";
-  return `<div class="label${barcode ? "" : " no-barcode"}">
-    ${showName.value ? `<div class="name">${escapeHtml(part?.name || part?.oem || "")}</div>` : ""}
-    ${barcode ? `<div class="barcode">${barcode}</div>` : ""}
-    <div class="foot">
-      ${showOem.value ? `<span class="oem">${escapeHtml(part?.oem || "")}</span>` : "<span></span>"}
-      <div class="price">
-        ${showPriceType.value ? `<span class="ptype">${escapeHtml(typeLabel.value)}</span>` : ""}
-        <span class="main">${escapeHtml(price.primary)}</span>
-        ${price.secondary ? `<span class="secondary">${escapeHtml(price.secondary)}</span>` : ""}
-      </div>
-    </div>
-  </div>`;
-};
-
-const buildPrintDocument = () => {
-  const preset = activeLabelPreset.value;
-  const barcodeBaseWidth = preset.w >= 50 ? 1.2 : preset.w >= 40 ? 1.05 : 1.0;
-  const commonCss = `
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    html, body { margin: 0; padding: 0; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; }
-    .label { width: ${preset.w}mm; height: ${preset.h}mm; padding: ${preset.padding}mm; overflow: hidden; border: 0.2mm solid #111; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; background: #fff; }
-    .name { font-size: ${preset.nameSize}pt; font-weight: 800; line-height: 1.1; text-align: center; height: ${preset.nameHeight}mm; overflow: hidden; display: -webkit-box; -webkit-line-clamp: ${preset.nameLines}; -webkit-box-orient: vertical; }
-    .label.no-barcode .name { flex: 1; height: auto; display: flex; align-items: center; justify-content: center; padding: 1mm 0; -webkit-line-clamp: unset; }
-    .barcode { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0.6mm 0; }
-    .barcode svg { max-width: 100%; max-height: ${preset.barcodeMaxH}mm; width: auto; height: auto; display: block; }
-    .foot { display: flex; flex-direction: column; align-items: stretch; gap: 0.8mm; flex-shrink: 0; }
-    .oem { font-size: ${preset.oemSize}pt; font-family: "Courier New", monospace; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-    .price { margin-left: auto; text-align: right; line-height: 1; white-space: nowrap; }
-    .ptype { display: block; font-size: ${preset.typeSize}pt; font-weight: 800; letter-spacing: 0.04em; color: #444; }
-    .main { display: block; font-size: ${preset.priceSize}pt; font-weight: 900; }
-    .secondary { display: block; font-size: ${Math.max(6, preset.oemSize)}pt; font-weight: 700; margin-top: 0.3mm; }
-  `;
-
-  if (mode.value === "thermal") {
-    return `<!doctype html><html><head><meta charset="utf-8"><title>Etiquetas 80mm</title>
-      <style>
-        @page { size: 80mm ${preset.h}mm; margin: 0; }
-        ${commonCss}
-        .page { width: 80mm; height: ${preset.h}mm; display: flex; align-items: center; justify-content: center; page-break-after: always; overflow: hidden; }
-        .page:last-child { page-break-after: auto; }
-      </style></head><body>
-      ${(flatLabels.value.length ? flatLabels.value : [null]).map((part) => `<div class="page">${part ? labelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 3.2), width: barcodeBaseWidth, fontSize: 7 } }) : ""}</div>`).join("")}
-      </body></html>`;
-  }
-
-  const labels = flatLabels.value;
-  const offset = Math.max(0, Number(startCell.value) - 1);
-  const pages = [];
-  let cursor = 0;
-  let pageIndex = 0;
-  do {
-    const slots = Array(A4_PER_SHEET.value).fill(null);
-    let slot = pageIndex === 0 ? offset : 0;
-    while (slot < A4_PER_SHEET.value && cursor < labels.length) {
-      slots[slot] = labels[cursor];
-      slot += 1;
-      cursor += 1;
-    }
-    pages.push(slots);
-    pageIndex += 1;
-  } while (cursor < labels.length);
-
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Etiquetas A4</title>
-    <style>
-      @page { size: A4; margin: 8mm; }
-      ${commonCss}
-      .sheet { width: 194mm; height: 281mm; display: grid; grid-template-columns: repeat(${preset.a4Cols}, ${preset.w}mm); grid-template-rows: repeat(${preset.a4Rows}, ${preset.h}mm); gap: ${preset.gapY}mm ${preset.gapX}mm; align-content: start; page-break-after: always; }
-      .sheet:last-child { page-break-after: auto; }
-      .slot { width: ${preset.w}mm; height: ${preset.h}mm; overflow: hidden; }
-      .slot .label { border: 0; }
-    </style></head><body>
-    ${pages.map((slots) => `<div class="sheet">${slots.map((part) => `<div class="slot">${part ? labelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 2.8), width: barcodeBaseWidth * 0.92, fontSize: 6.2 } }) : ""}</div>`).join("")}</div>`).join("")}
-    </body></html>`;
-};
-
 /** 80mm 标签：画到 canvas 按位图送 print-agent，静默出纸不走浏览器打印框。 */
 const drawLabelCanvas = (part) => {
   const DPM = 8;
   const W = 576;
   const preset = activeLabelPreset.value;
+  const flags = labelFlags.value;
   const H = Math.max(120, Math.round(preset.h * DPM));
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -339,14 +231,20 @@ const drawLabelCanvas = (part) => {
 
   const pad = Math.round(preset.padding * DPM);
   let cursorY = pad + 4;
+  const maxWidth = W - pad * 2;
 
-  if (showName.value) {
+  if (flags.name) {
     const size = Math.max(18, Math.round(preset.nameSize * 1.9));
     ctx.fillStyle = "#000";
-    ctx.font = `800 ${size}px Arial, sans-serif`;
     ctx.textAlign = "center";
+    if (flags.showBrand && part?.brand) {
+      const brandSize = Math.max(11, Math.round(size * 0.55));
+      ctx.font = `700 ${brandSize}px Arial, sans-serif`;
+      ctx.fillText(String(part.brand).toUpperCase(), W / 2, cursorY + brandSize);
+      cursorY += Math.round(brandSize * 1.25);
+    }
+    ctx.font = `800 ${size}px Arial, sans-serif`;
     const text = String(part?.name || part?.oem || "");
-    const maxWidth = W - pad * 2;
     const lines = [];
     let line = "";
     for (const word of text.split(/\s+/)) {
@@ -359,7 +257,7 @@ const drawLabelCanvas = (part) => {
       }
     }
     if (line) lines.push(line);
-    for (const l of lines.slice(0, preset.nameLines)) {
+    for (const l of lines.slice(0, flags.nameLines)) {
       ctx.fillText(l, W / 2, cursorY + size);
       cursorY += Math.round(size * 1.15);
     }
@@ -367,22 +265,29 @@ const drawLabelCanvas = (part) => {
   }
 
   const code = String(part?.oem || "").trim();
-  if (showBarcode.value && code) {
+  if (flags.barcode && code) {
     const barcodeCanvas = document.createElement("canvas");
+    const format =
+      flags.barcodeFormat === "ean13"
+        ? "EAN13"
+        : flags.barcodeFormat === "code128"
+          ? "CODE128"
+          : isValidEan13(code)
+            ? "EAN13"
+            : "CODE128";
     try {
       JsBarcode(barcodeCanvas, code, {
-        format: isValidEan13(code) ? "EAN13" : "CODE128",
+        format,
         width: 2,
-        height: Math.max(30, Math.round(preset.barcodeMaxH * 1.6 * DPM * 0.42)),
-        displayValue: true,
+        height: Math.max(30, Math.round(flags.barcodeHeightMm * 1.6 * DPM * 0.42)),
+        displayValue: flags.barcodeShowText,
         fontSize: 16,
         margin: 0,
         background: "#ffffff",
         lineColor: "#000000",
       });
-      const maxW = W - pad * 2;
-      const maxH = Math.max(40, Math.round(preset.barcodeMaxH * DPM * 0.8));
-      const scale = Math.min(1, maxW / barcodeCanvas.width, maxH / barcodeCanvas.height);
+      const maxH = Math.max(40, Math.round(flags.barcodeHeightMm * DPM * 0.8));
+      const scale = Math.min(1, maxWidth / barcodeCanvas.width, maxH / barcodeCanvas.height);
       const dw = Math.round(barcodeCanvas.width * scale);
       const dh = Math.round(barcodeCanvas.height * scale);
       ctx.drawImage(barcodeCanvas, Math.round((W - dw) / 2), cursorY, dw, dh);
@@ -393,25 +298,40 @@ const drawLabelCanvas = (part) => {
   }
 
   const footY = H - pad - 4;
-  const price = displayPrice(part);
-  const priceSize = Math.max(22, Math.round(preset.priceSize * 2.1));
-  ctx.fillStyle = "#000";
-  ctx.textAlign = "right";
-  ctx.font = `900 ${priceSize}px Arial, sans-serif`;
-  ctx.fillText(price.primary, W - pad, footY);
-  if (price.secondary) {
-    ctx.font = `700 ${Math.max(14, Math.round(priceSize * 0.55))}px Arial, sans-serif`;
-    ctx.fillText(price.secondary, W - pad, footY - priceSize);
-  }
-  if (showOem.value) {
+  const price = flags.price
+    ? templateBlocks.value
+      ? templateDisplayPrice(part)
+      : displayPrice(part)
+    : null;
+  if (price && price.primary) {
+    const priceSize = Math.max(22, Math.round(preset.priceSize * 2.1));
+    ctx.fillStyle = "#000";
+    ctx.textAlign = "right";
+    ctx.font = `900 ${priceSize}px Arial, sans-serif`;
+    ctx.fillText(price.primary, W - pad, footY);
+    if (price.secondary) {
+      ctx.font = `700 ${Math.max(14, Math.round(priceSize * 0.55))}px Arial, sans-serif`;
+      ctx.fillText(price.secondary, W - pad, footY - priceSize);
+    }
+    if (flags.showType) {
+      ctx.textAlign = "left";
+      ctx.font = `800 ${Math.max(12, Math.round(preset.typeSize * 2))}px Arial, sans-serif`;
+      ctx.fillText(typeLabel.value, pad, footY - priceSize);
+    }
+  } else if (flags.showType) {
     ctx.textAlign = "left";
-    ctx.font = `700 ${Math.max(14, Math.round(preset.oemSize * 2))}px "Courier New", monospace`;
-    ctx.fillText(String(part?.oem || ""), pad, footY);
-  }
-  if (showPriceType.value) {
-    ctx.textAlign = "left";
+    ctx.fillStyle = "#000";
     ctx.font = `800 ${Math.max(12, Math.round(preset.typeSize * 2))}px Arial, sans-serif`;
-    ctx.fillText(typeLabel.value, pad, footY - priceSize);
+    ctx.fillText(typeLabel.value, pad, footY);
+  }
+  const codeTexts = [];
+  if (flags.showOem && part?.oem) codeTexts.push(part.oem);
+  if (flags.showCode && part?.internal_code) codeTexts.push(part.internal_code);
+  if (codeTexts.length) {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#000";
+    ctx.font = `700 ${Math.max(14, Math.round(preset.oemSize * 2))}px "Courier New", monospace`;
+    ctx.fillText(codeTexts.join(" · "), pad, footY);
   }
   return canvas;
 };
@@ -451,7 +371,23 @@ const printLabels = () => {
 
   const doc = frame.contentWindow.document;
   doc.open();
-  doc.write(buildPrintDocument());
+  doc.write(
+    buildLabelPrintDocument({
+      parts: parts.value,
+      preset: getLabelPreset(labelPreset.value),
+      mode: mode.value,
+      priceType: priceType.value,
+      currency: currency.value,
+      bcvRate: bcvRate.value,
+      copies: copies.value,
+      startCell: startCell.value,
+      showName: showName.value,
+      showBarcode: showBarcode.value,
+      showOem: showOem.value,
+      showPriceType: showPriceType.value,
+      template: labelTemplate.value,
+    }),
+  );
   doc.close();
 
   const cleanup = () => setTimeout(() => frame.remove(), 800);
