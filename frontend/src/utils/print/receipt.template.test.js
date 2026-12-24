@@ -46,6 +46,10 @@ describe("thermal template rendering", () => {
     expect(html).toContain("Referencia:");
     expect(html).toContain("¡Gracias por su compra!");
     expect(html).not.toContain("class=\"item-code\"");
+    // 每个启用的区块都必须带 data-block-type 包裹（预览纸面拖拽/点击定位依赖它）
+    for (const type of ["header", "meta", "items", "totals", "payments", "footer"]) {
+      expect(html).toContain(`data-block-type="${type}"`);
+    }
   });
 
   it("honours header, meta and item switches", () => {

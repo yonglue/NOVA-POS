@@ -304,7 +304,7 @@ function renderThermalTemplateHtml(model, blocks, is58) {
       html += `
   <div class="offline center">${esc(doc.offlineNote || "PENDIENTE DE SINCRONIZAR")}</div>`;
     }
-    if (html) sections.push(html.trim());
+    return html.trim();
   };
 
   const render_meta = () => {
@@ -331,9 +331,9 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     if (opt("meta", "show_cashier", true) && doc.cashier) {
       rows.push(`<div class="row"><span>${esc("Cajero:")}</span><span>${esc(doc.cashier)}</span></div>`);
     }
-    sections.push(`<div class="meta">
+    return `<div class="meta">
     ${rows.join("\n    ")}
-  </div>`);
+  </div>`;
   };
 
   const render_items = () => {
@@ -347,7 +347,7 @@ function renderThermalTemplateHtml(model, blocks, is58) {
           showLineTotal: Boolean(opt("items", "show_line_total", true)),
         })
       : `<div class="center meta">${esc("Sin artículos")}</div>`;
-    sections.push(html.trim());
+    return html.trim();
   };
 
   const render_totals = () => {
@@ -386,9 +386,9 @@ function renderThermalTemplateHtml(model, blocks, is58) {
         rows.push(`<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(totals.clientDebtBs, "Bs.")}</span></div>`);
       }
     }
-    sections.push(`<div class="meta">
+    return `<div class="meta">
     ${rows.join("\n    ")}
-  </div>`);
+  </div>`;
   };
 
   const render_payments = () => {
@@ -404,12 +404,10 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     if (opt("payments", "show_change", true) && totals.change > 0.01) {
       rows.push(`<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>`);
     }
-    sections.push(
-      `<div class="meta">
+    return `<div class="meta">
     <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
     ${rows.join("\n    ")}
-  </div>`,
-    );
+  </div>`;
   };
 
   const render_footer = () => {
@@ -420,9 +418,11 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     }
     const footerText = String(opt("footer", "text", "") || "").trim();
     if (footerText) parts.push(`<div class="meta">${esc(footerText)}</div>`);
-    if (parts.length) sections.push(`<div class="center thanks">
+    return parts.length
+      ? `<div class="center thanks">
     ${parts.join("\n    ")}
-  </div>`);
+  </div>`
+      : "";
   };
 
   const builders = {
