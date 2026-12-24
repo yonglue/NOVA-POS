@@ -95,9 +95,9 @@ def test_fiscal_igtf_settlement_rejects_stale_declared_value(monkeypatch):
         )
 
 
-def _seed_part(session, *, oem="DATA-LOOP-PRICE", stock=1000000, price=100.0):
+def _seed_part(session, *, code="DATA-LOOP-PRICE", stock=1000000, price=100.0):
     part = Product(
-        oem=oem,
+        code=code,
         name="数据闭环测试件",
         brand="GENERAL",
         stock=stock,
@@ -113,7 +113,7 @@ def _seed_part(session, *, oem="DATA-LOOP-PRICE", stock=1000000, price=100.0):
 
 def _price_item(part, *, quantity, price, brand="GENERAL"):
     return SimpleNamespace(
-        oem=part.oem,
+        code=part.code,
         name=part.name,
         brand=brand,
         quantity=Decimal(str(quantity)),
@@ -144,7 +144,7 @@ def test_manual_price_tolerance_is_line_total_not_per_unit(session):
 
 
 def test_manual_price_one_cent_tolerance_still_allows_single_unit_rounding(session):
-    part = _seed_part(session, oem="DATA-LOOP-PRICE-CENT")
+    part = _seed_part(session, code="DATA-LOOP-PRICE-CENT")
     item = _price_item(part, quantity=1, price="99.99")
     assert pos_checkout.collect_manual_price_overrides(
         session, [item], "Normal", sale_mode="detal"
@@ -153,7 +153,7 @@ def test_manual_price_one_cent_tolerance_still_allows_single_unit_rounding(sessi
 
 def test_manual_price_tolerance_cannot_be_split_across_lines(session):
     """两条各差 0.01 的行（同 编码 不同 brand 不合并）也必须整单合计判定。"""
-    part = _seed_part(session, oem="DATA-LOOP-PRICE-SPLIT")
+    part = _seed_part(session, code="DATA-LOOP-PRICE-SPLIT")
     items = [
         _price_item(part, quantity=1, price="99.99", brand="GENERAL"),
         _price_item(part, quantity=1, price="99.99", brand="OTRA"),
@@ -174,7 +174,7 @@ def test_manual_price_large_quantity_discount_blocked_before_stock(
 ):
     """API 级：大数量每件 0.01 的差必须 403，且库存/订单都不动。"""
     with Session(concurrent_engine) as s:
-        part = _seed_part(s, oem="DATA-LOOP-PRICE-API")
+        part = _seed_part(s, code="DATA-LOOP-PRICE-API")
         part_id = part.id
     open_cash_shift(concurrent_client)
 
@@ -184,7 +184,7 @@ def test_manual_price_large_quantity_discount_blocked_before_stock(
         "sale_mode": "detal",
         "payment_splits": {"cashUsd": 9999000},
         "items": [{
-            "oem": "DATA-LOOP-PRICE-API",
+            "code": "DATA-LOOP-PRICE-API",
             "name": "数据闭环测试件",
             "brand": "GENERAL",
             "quantity": 100000,
@@ -205,7 +205,7 @@ def test_idempotent_replay_response_is_identical_to_first(
 ):
     """审计 L1：幂等回放与首次响应共用装配，字段和值必须一致。"""
     with Session(concurrent_engine) as s:
-        part = _seed_part(s, oem="DATA-LOOP-IDEM", stock=20, price=10.0)
+        part = _seed_part(s, code="DATA-LOOP-IDEM", stock=20, price=10.0)
         client = Client(
             name="数据闭环幂等客户",
             client_type="Normal",
@@ -226,7 +226,7 @@ def test_idempotent_replay_response_is_identical_to_first(
         "payment_splits": {"cashUsd": 5.0},
         "request_id": "data-loop-idem-001",
         "items": [{
-            "oem": "DATA-LOOP-IDEM",
+            "code": "DATA-LOOP-IDEM",
             "name": "数据闭环测试件",
             "brand": "GENERAL",
             "quantity": 2,
@@ -259,7 +259,7 @@ def test_fiscal_mixed_change_checkout_persists_paid_amount_equal_total(
         lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("100")),
     )
     with Session(concurrent_engine) as s:
-        part = _seed_part(s, oem="DATA-LOOP-IGTF", stock=5, price=100.0)
+        part = _seed_part(s, code="DATA-LOOP-IGTF", stock=5, price=100.0)
         buyer = Client(
             name="数据闭环税票客户",
             rif_or_cedula="J-12345678-9",
@@ -281,7 +281,7 @@ def test_fiscal_mixed_change_checkout_persists_paid_amount_equal_total(
         "payment_splits": {"cashUsd": 100, "cardPos": 5000},
         "igtf_amount": 1.55,
         "items": [{
-            "oem": "DATA-LOOP-IGTF",
+            "code": "DATA-LOOP-IGTF",
             "name": "数据闭环测试件",
             "brand": "GENERAL",
             "quantity": 1,

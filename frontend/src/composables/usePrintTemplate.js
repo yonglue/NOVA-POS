@@ -9,7 +9,7 @@
 import { ref } from "vue";
 import { printTemplatesApi } from "../api/printTemplates";
 
-const CACHE_PREFIX = "nova.printTemplate.v1:";
+const CACHE_PREFIX = "nova.printTemplate.v2:";
 const DEFAULT_MAX_AGE_MS = 60000;
 
 const memory = new Map();

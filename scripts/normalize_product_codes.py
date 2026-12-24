@@ -10,7 +10,7 @@
 
 安全规则：
   * 只归一编码/品牌标识符，不动商品名、客户名、地址、备注；
-  * 若归一后出现 (oem, brand) 冲突，直接中止，不自动合并商品；
+  * 若归一后出现 (code, brand) 冲突，直接中止，不自动合并商品；
   * 所有写入在一个事务里提交，失败整体回滚；
   * 完成后写一条系统审计日志。
 """
@@ -49,7 +49,7 @@ JSON_TABLES = [
     (HeldOrder, "items_json"),
 ]
 
-CODE_JSON_KEYS = {"oem", "part_oem", "brand", "codigo", "code"}
+CODE_JSON_KEYS = {"code", "part_code", "brand", "codigo", "code"}
 
 
 def _normalize_json_value(value):
@@ -83,15 +83,15 @@ def _product_plan(session: Session):
     products = session.exec(select(Product)).all()
     groups = {}
     for product in products:
-        key = (normalize_product_code(product.oem), normalize_brand(product.brand))
+        key = (normalize_product_code(product.code), normalize_brand(product.brand))
         groups.setdefault(key, []).append(product)
     conflicts = [(key, items) for key, items in groups.items() if len(items) > 1]
     changes = []
     for product in products:
-        new_oem = normalize_product_code(product.oem)
+        new_code = normalize_product_code(product.code)
         new_brand = normalize_brand(product.brand)
-        if (new_oem, new_brand) != (product.oem, product.brand):
-            changes.append((product.id, product.oem, product.brand, new_oem, new_brand))
+        if (new_code, new_brand) != (product.code, product.brand):
+            changes.append((product.id, product.code, product.brand, new_code, new_brand))
     return products, conflicts, changes
 
 
@@ -126,12 +126,12 @@ def _print_plan(product_changes, conflict_count, inventory_rows, order_item_rows
     print(f"\n=== 归一计划{'（apply）' if apply else '（dry-run）'} ===")
     print(f"Product 主数据：{len(product_changes)} 条需要改")
     print(f"Product 归一后冲突：{conflict_count} 组")
-    print(f"InventoryTransaction.part_oem：{inventory_rows} 条需要改")
-    print(f"OrderItem.oem：{order_item_rows} 条需要改")
+    print(f"InventoryTransaction.part_code：{inventory_rows} 条需要改")
+    print(f"OrderItem.code：{order_item_rows} 条需要改")
     print(f"JSON 历史快照：{len(json_changes)} 条需要改")
     for item in product_changes[:8]:
-        pid, old_oem, old_brand, new_oem, new_brand = item
-        print(f"  #{pid}: {old_oem!r}/{old_brand!r} -> {new_oem!r}/{new_brand!r}")
+        pid, old_code, old_brand, new_code, new_brand = item
+        print(f"  #{pid}: {old_code!r}/{old_brand!r} -> {new_code!r}/{new_brand!r}")
     for item in json_changes[:8]:
         print(f"  {item[0]} #{item[1]} {item[2]}")
     if len(product_changes) > 8:
@@ -165,15 +165,15 @@ def main() -> int:
         _products, conflicts, product_changes = _product_plan(session)
 
         # 先算简单列变更，但不提交；dry-run 结束后 rollback。
-        inventory_rows = _row_count_for_simple_normalization(session, InventoryTransaction, InventoryTransaction.part_oem)
-        order_item_rows = _row_count_for_simple_normalization(session, OrderItem, OrderItem.oem)
+        inventory_rows = _row_count_for_simple_normalization(session, InventoryTransaction, InventoryTransaction.part_code)
+        order_item_rows = _row_count_for_simple_normalization(session, OrderItem, OrderItem.code)
         json_changes = _json_plan(session)
         session.rollback()
 
         _print_plan(product_changes, len(conflicts), inventory_rows, order_item_rows, json_changes, apply=args.apply)
 
         if conflicts:
-            print("\n❌ 归一后存在 (oem, brand) 冲突，脚本已中止，未写任何数据。")
+            print("\n❌ 归一后存在 (code, brand) 冲突，脚本已中止，未写任何数据。")
             print("冲突示例：")
             for key, items in conflicts[:5]:
                 print(f"  {key}: ids={[p.id for p in items]} names={[p.name for p in items]}")
@@ -210,17 +210,17 @@ def main() -> int:
                 return 2
 
             inventory_rows = _row_count_for_simple_normalization(
-                session, InventoryTransaction, InventoryTransaction.part_oem, apply=True
+                session, InventoryTransaction, InventoryTransaction.part_code, apply=True
             )
             order_item_rows = _row_count_for_simple_normalization(
-                session, OrderItem, OrderItem.oem, apply=True
+                session, OrderItem, OrderItem.code, apply=True
             )
 
             # Product 逐条更新，保留兼容字段/审计可追溯。
-            for pid, old_oem, old_brand, new_oem, new_brand in product_changes:
+            for pid, old_code, old_brand, new_code, new_brand in product_changes:
                 product = session.get(Product, pid)
                 if product:
-                    product.oem = new_oem
+                    product.code = new_code
                     product.brand = new_brand
                     session.add(product)
 

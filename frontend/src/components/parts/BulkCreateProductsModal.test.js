@@ -17,7 +17,7 @@ const mountModal = (props = {}) =>
   mount(BulkCreateProductsModal, {
     props: {
       visible: true,
-      existingParts: [{ id: 1, oem: "EX-1", brand: "GENERAL", name: "Existente" }],
+      existingParts: [{ id: 1, code: "EX-1", brand: "GENERAL", name: "Existente" }],
       ...props,
     },
     global: { mocks: { $tv: (value) => value }, stubs },
@@ -32,8 +32,8 @@ describe("BulkCreateProductsModal", () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
-        created: [{ id: 2, oem: "NEW-1", name: "Nuevo", brand: "GENERAL", stock: 0 }],
-        skipped: [{ row: 2, oem: "EX-1", brand: "GENERAL", reason: "existing" }],
+        created: [{ id: 2, code: "NEW-1", name: "Nuevo", brand: "GENERAL", stock: 0 }],
+        skipped: [{ row: 2, code: "EX-1", brand: "GENERAL", reason: "existing" }],
         created_count: 1,
         skipped_count: 1,
       }),
@@ -43,7 +43,7 @@ describe("BulkCreateProductsModal", () => {
     const wrapper = mountModal({
       initialRows: [
         {
-          oem: "NEW-1",
+          code: "NEW-1",
           name: "Nuevo",
           brand: "GENERAL",
           category: "Filtros",
@@ -54,8 +54,8 @@ describe("BulkCreateProductsModal", () => {
           cost_price: 5,
           tax_rate: 0.16,
         },
-        { oem: "EX-1", name: "Existente", brand: "general", price: 3, cost_price: 1 },
-        { oem: "", name: "Sin código", price: 3, cost_price: 1 },
+        { code: "EX-1", name: "Existente", brand: "general", price: 3, cost_price: 1 },
+        { code: "", name: "Sin código", price: 3, cost_price: 1 },
       ],
     });
     await flushPromises();
@@ -79,7 +79,7 @@ describe("BulkCreateProductsModal", () => {
     const payload = JSON.parse(options.body);
     expect(payload.items).toHaveLength(2);
     expect(payload.items[0]).toMatchObject({
-      oem: "NEW-1",
+      code: "NEW-1",
       name: "Nuevo",
       brand: "GENERAL",
       packaging_unit: "Caja",
@@ -88,7 +88,7 @@ describe("BulkCreateProductsModal", () => {
       cost_price: "5.00",
       tax_rate: "0.16",
     });
-    expect(payload.items[1].oem).toBe("EX-1");
+    expect(payload.items[1].code).toBe("EX-1");
     expect(wrapper.emitted("created")[0][0]).toHaveLength(1);
     expect(wrapper.emitted("update:visible").at(-1)).toEqual([false]);
   });
@@ -112,8 +112,8 @@ describe("BulkCreateProductsModal", () => {
   it("marks duplicate pairs inside the batch as blocking errors", async () => {
     const wrapper = mountModal({
       initialRows: [
-        { oem: "DUP-1", name: "Primero", brand: "GENÉRICA", price: 10, cost_price: 5 },
-        { oem: "dup-1", name: "Segundo", brand: "genérica", price: 11, cost_price: 5 },
+        { code: "DUP-1", name: "Primero", brand: "GENÉRICA", price: 10, cost_price: 5 },
+        { code: "dup-1", name: "Segundo", brand: "genérica", price: 11, cost_price: 5 },
       ],
     });
     await flushPromises();

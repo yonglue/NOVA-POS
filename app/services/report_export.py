@@ -276,7 +276,7 @@ def _write_summary_sheet(wb: Workbook, data: dict, lang: str, sheet_name: Option
     for cell in ws[ws.max_row]:
         cell.font = Font(bold=True, color="64748B")
     for item in data.get("top_products") or []:
-        ws.append([item.get("name") or item.get("oem") or "-", item.get("qty", 0), item.get("amount", 0)])
+        ws.append([item.get("name") or item.get("code") or "-", item.get("qty", 0), item.get("amount", 0)])
         ws.cell(row=ws.max_row, column=3).number_format = "#,##0.00"
 
     ws.column_dimensions["A"].width = 42
@@ -368,7 +368,7 @@ def _write_overview_sheet(wb: Workbook, data: dict, lang: str, sheet_name: Optio
     for cell in ws[ws.max_row]:
         cell.font = Font(bold=True, color="64748B")
     for item in data.get("top_products") or []:
-        ws.append([item.get("name") or item.get("oem") or "-", item.get("qty", 0), item.get("amount", 0)])
+        ws.append([item.get("name") or item.get("code") or "-", item.get("qty", 0), item.get("amount", 0)])
         ws.cell(row=ws.max_row, column=3).number_format = "#,##0.00"
 
 
@@ -1067,7 +1067,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
             prow = [[Paragraph(labels["product"], style_th), Paragraph(labels["qty"], style_th), Paragraph(labels["amount"], style_th)]]
             for item in top_products:
                 prow.append([
-                    Paragraph(str(item.get("name") or item.get("oem") or "-"), style_td),
+                    Paragraph(str(item.get("name") or item.get("code") or "-"), style_td),
                     Paragraph(format_qty(item.get("qty")), style_td_r),
                     Paragraph(_fmt_money(item.get("amount")), style_td_r),
                 ])

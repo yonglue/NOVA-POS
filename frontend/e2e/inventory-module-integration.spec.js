@@ -36,11 +36,11 @@ async function apiPost(page, url, payload) {
   }, { path: url, data: payload })
 }
 
-async function stockOf(page, oem = SKU) {
-  const res = await apiGet(page, `/api/parts/search?q=${encodeURIComponent(oem)}`)
+async function stockOf(page, code = SKU) {
+  const res = await apiGet(page, `/api/parts/search?q=${encodeURIComponent(code)}`)
   const rows = Array.isArray(res.body) ? res.body : []
-  const part = rows.find((row) => row.oem === oem)
-  if (!part) throw new Error(`No se encontró ${oem}`)
+  const part = rows.find((row) => row.code === code)
+  if (!part) throw new Error(`No se encontró ${code}`)
   return Number(part.stock)
 }
 
@@ -138,7 +138,7 @@ test('Inventario: conteo físico ajusta al valor real y registra ajuste', async 
 
 test('Entradas y salidas: por lote acepta 0.5 Litro y actualiza Kardex', async ({ page }) => {
   await login(page)
-  const oem = `TK-BATCH-${Date.now()}`
+  const code = `TK-BATCH-${Date.now()}`
 
   const units = await apiGet(page, '/api/units')
   if (!(units.body || []).some((unit) => unit.name === 'LitroBatchE2E')) {
@@ -150,7 +150,7 @@ test('Entradas y salidas: por lote acepta 0.5 Litro y actualiza Kardex', async (
   }
 
   const created = await apiPost(page, '/api/parts/json', {
-    oem,
+    code,
     name: 'Producto batch decimal E2E',
     brand: 'GENERAL',
     category: 'Test',
@@ -170,7 +170,7 @@ test('Entradas y salidas: por lote acepta 0.5 Litro y actualiza Kardex', async (
   await expect(page.locator('[data-testid="inventory-ledger-tab-batch"]')).toBeVisible()
 
   const row = page.locator('tbody tr').first()
-  await row.locator('input[type="text"]').first().fill(oem)
+  await row.locator('input[type="text"]').first().fill(code)
   await page.waitForTimeout(500)
   await row.locator('li').first().click()
 
@@ -179,8 +179,8 @@ test('Entradas y salidas: por lote acepta 0.5 Litro y actualiza Kardex', async (
   await expect(qtyInput).toHaveValue('0.5')
   await page.getByRole('button', { name: /Confirmar entrada/ }).click()
 
-  await expect.poll(() => stockOf(page, oem)).toBe(11)
-  const tx = await apiGet(page, `/api/inventory/transactions?q=${oem}&limit=10`)
+  await expect.poll(() => stockOf(page, code)).toBe(11)
+  const tx = await apiGet(page, `/api/inventory/transactions?q=${code}&limit=10`)
   const rowTx = (tx.body?.items || []).find(
     (item) => item.kind === 'in' && item.quantity === 0.5,
   )
@@ -202,7 +202,7 @@ test('Compras: recibir una orden suma stock y deja entrada en Kardex', async ({ 
     supplier_id: supplier.id,
     supplier_name: supplier.name,
     items: [
-      { oem: SKU, name: 'TEST PART', brand: 'GENERAL', quantity: 10, unit_price: 50 },
+      { code: SKU, name: 'TEST PART', brand: 'GENERAL', quantity: 10, unit_price: 50 },
     ],
   })
   expect(poRes.ok).toBeTruthy()
@@ -241,7 +241,7 @@ test('Inventario: conflicto de stock obliga a recontar y no pisa la venta', asyn
   // 盘点开始后、提交前发生一笔并发出库：系统库存变成 before-1。
   const concurrentOut = await apiPost(page, '/api/transactions', {
     type: 'OUT',
-    part_oem: SKU,
+    part_code: SKU,
     part_name: 'TEST PART',
     quantity: 1,
     unit_price: 10,

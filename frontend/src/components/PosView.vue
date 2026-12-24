@@ -593,7 +593,7 @@ const tExt = computed(() => {
   return localize({
     clientSelected: "Cliente Seleccionado",
     noClientSelected: "Sin cliente",
-    cartOem: "Código",
+    cartCode: "Código",
     cartName: "Producto",
     cartPrice: "Precio ($ / Bs.)",
     cartQty: "Cantidad",
@@ -816,7 +816,7 @@ const manualPriceLines = computed(() =>
         return null;
       }
       return {
-        oem: item.oem,
+        code: item.code,
         name: item.name,
         brand: item.brand,
         unit_code: item.unit_code || "base",
@@ -1067,7 +1067,7 @@ const normalizeScanCode = (value) =>
 const scanIndex = computed(() => {
   const index = new Map();
   for (const part of props.partsList || []) {
-    const normalized = normalizeScanCode(part?.oem);
+    const normalized = normalizeScanCode(part?.code);
     if (normalized && !index.has(normalized)) index.set(normalized, part);
   }
   return index;
@@ -1081,7 +1081,7 @@ const showScanSuccess = (part, code, quantity) => {
     Boolean(part?.base_unit_allows_decimal);
   lastScan.value = {
     status: "ok",
-    code: normalizeScanCode(code || part?.oem),
+    code: normalizeScanCode(code || part?.code),
     name: part?.name || "",
     quantity: normalizeQty(quantity, {
       allowDecimal,
@@ -1102,7 +1102,7 @@ const showScanError = (code, message) => {
 
 const handleLineAdded = ({ part, code, quantity } = {}) => {
   if (!part) return;
-  showScanSuccess(part, code || part.oem, quantity);
+  showScanSuccess(part, code || part.code, quantity);
 };
 
 const handleScanNotFound = (code) => {
@@ -1114,7 +1114,7 @@ const handleScanNotFound = (code) => {
 const handleUnitRounded = (info = {}) => {
   const label = info.unitLabel || "";
   showToast(
-    `${info.oem || ""}: ${localize("Cantidad ajustada al empaque")} ${info.fromQty} → ${info.toQty} ${label}`.trim(),
+    `${info.code || ""}: ${localize("Cantidad ajustada al empaque")} ${info.fromQty} → ${info.toQty} ${label}`.trim(),
     "error",
   );
 };
@@ -1157,8 +1157,8 @@ const displayUnitLabel = (item) => {
 
 const selectAndAddToCart = (part, options = {}) => {
   if (part.stock <= 0) {
-    showScanError(part.oem, tExt.value.toastStockError);
-    showToast(`${tExt.value.toastStockError}: ${part.oem}`, "error");
+    showScanError(part.code, tExt.value.toastStockError);
+    showToast(`${tExt.value.toastStockError}: ${part.code}`, "error");
     return;
   }
   const existingIndex = props.cartItems.findIndex(
@@ -1166,7 +1166,7 @@ const selectAndAddToCart = (part, options = {}) => {
       (i.id != null &&
         part.id != null &&
         String(i.id) === String(part.id)) ||
-      (i.oem === part.oem &&
+      (i.code === part.code &&
         (i.brand || "GENERAL") === (part.brand || "GENERAL")),
   );
   const existing = existingIndex >= 0 ? props.cartItems[existingIndex] : null;
@@ -1191,7 +1191,7 @@ const selectAndAddToCart = (part, options = {}) => {
     const packagingQty = packagingQtyFor(part);
     props.cartItems.push({
       id: part.id,
-      oem: part.oem,
+      code: part.code,
       name: part.name,
       brand: part.brand || "GENERAL",
       price: basePrice,
@@ -1221,7 +1221,7 @@ const selectAndAddToCart = (part, options = {}) => {
   selectedIndex.value = 0;
   selectedCartIndex.value = existingIndex >= 0 ? existingIndex : props.cartItems.length - 1;
   const addedItem = props.cartItems[selectedCartIndex.value];
-  showScanSuccess(part, options.scanCode || part.oem, addedItem?.quantity || 1);
+  showScanSuccess(part, options.scanCode || part.code, addedItem?.quantity || 1);
   // 扫码/搜索加购后，焦点固定回独立扫码条，下一枪不会打进数量框。
   nextTick(() => scanBarRef.value?.focus?.());
 };
@@ -1254,7 +1254,7 @@ const adjustSelectedQty = (delta) => {
     Boolean(item.base_unit_allows_decimal);
   lastScan.value = {
     status: "ok",
-    code: item.oem || "",
+    code: item.code || "",
     name: item.name || "",
     quantity: normalizeQty(Number(item.quantity || 1) + delta, {
       allowDecimal,
@@ -1265,8 +1265,8 @@ const adjustSelectedQty = (delta) => {
 };
 
 const handleStockError = (part) => {
-  showScanError(part?.oem || "", tExt.value.toastStockError);
-  showToast(`${tExt.value.toastStockError}: ${part?.oem || ""}`, "error");
+  showScanError(part?.code || "", tExt.value.toastStockError);
+  showToast(`${tExt.value.toastStockError}: ${part?.code || ""}`, "error");
 };
 
 const updateCartUnit = (index, unitCode) => {
@@ -1274,7 +1274,7 @@ const updateCartUnit = (index, unitCode) => {
   if (!item) return;
   const part = props.partsList?.find(
     (candidate) =>
-      candidate.oem === item.oem &&
+      candidate.code === item.code &&
       (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
   );
 
@@ -1850,7 +1850,7 @@ const confirmAndPrint = async (approval = null) => {
       min: allowDecimal ? 0.001 : 1,
     });
     return {
-      oem: i.oem,
+      code: i.code,
       name: i.name,
       brand: i.brand || "GENERAL",
       quantity,
@@ -1946,7 +1946,7 @@ const confirmAndPrint = async (approval = null) => {
         const netCents = lineAmountCents(item, effectiveDiscountPercent.value);
         return {
           name: item.name,
-          oem: item.oem,
+          code: item.code,
           quantity: Number(item.quantity) || 1,
           price: Number(item.price) || 0,
           taxRate: item.tax_rate ?? 0.16,
@@ -2144,7 +2144,7 @@ const confirmAndPrint = async (approval = null) => {
         const qty = Number(item.quantity) || 1;
         return {
           name: item.name,
-          oem: item.oem || "",
+          code: item.code || "",
           quantity: item.quantity,
           unit_label: displayUnitLabel(item),
           price: netCents / 100 / qty,

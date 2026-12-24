@@ -88,7 +88,7 @@ test.describe('Sistema 跨模块集成', () => {
           lang: 'es',
           items: [
             {
-              oem: 'E2E-SISTEMA-1',
+              code: 'E2E-SISTEMA-1',
               name: 'Servicio E2E Sistema',
               brand: 'SERVICIO',
               quantity: 2,

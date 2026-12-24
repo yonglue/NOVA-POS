@@ -23,7 +23,7 @@ def test_download_a4_pdf_by_order_id(client: TestClient, session: Session):
     session.add(
         OrderItem(
             order_id=order.id,
-            oem="A4-SKU-1",
+            code="A4-SKU-1",
             name="Producto A4",
             quantity=1,
             price_usd=10.0,
@@ -76,7 +76,7 @@ def test_download_a4_pdf_by_quotation_id(client: TestClient, session: Session):
         total_bs=365.0,
         bcv_rate=36.5,
         lang="es",
-        items_json='[{"oem":"A4-SKU-2","name":"Cotizado","quantity":1,"price":10.0}]',
+        items_json='[{"code":"A4-SKU-2","name":"Cotizado","quantity":1,"price":10.0}]',
     )
     session.add(record)
     session.commit()

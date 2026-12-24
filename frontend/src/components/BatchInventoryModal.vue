@@ -34,11 +34,11 @@
                 <!-- 1. Código 列 -->
                 <td class=" px-2 relative">
                   <input
-                    :ref="el => setOemRef(el, index)"
-                    v-model="row.oemQuery"
+                    :ref="el => setCodeRef(el, index)"
+                    v-model="row.codeQuery"
                     @input="handleInput(index)"
-                    @keydown="handleOemKeydown($event, index)"
-                    @focus="handleOemFocus(index)"
+                    @keydown="handleCodeKeydown($event, index)"
+                    @focus="handleCodeFocus(index)"
                     type="text"
                     :placeholder="$tv('Buscar código o nombre')"
                     class="erp-cell-input font-semibold"
@@ -51,7 +51,7 @@
                         :data-idx="i">
                         <div class="min-w-0">
                           <span class="font-bold text-primary block truncate">{{ item.name }}</span>
-                          <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
+                          <span class="font-mono text-[10px] text-muted">{{ item.code }}</span>
                         </div>
                         <span class="shrink-0 font-mono text-[10px] text-muted">{{ $tv('Stock') }}: {{ formatQty(item.stock) }}</span>
                       </li>
@@ -212,7 +212,7 @@ const initRows = () => {
   const arr = [];
   for (let i = 0; i < MAX_ROWS; i++) {
     arr.push({
-      oemQuery: "",
+      codeQuery: "",
       part: null,
       quantity: 1,
       unit: "base",
@@ -230,12 +230,12 @@ const initRows = () => {
 const rows = ref(initRows());
 
 // 定义所有输入框的 Ref
-const oemRefs = ref([]);
+const codeRefs = ref([]);
 const qtyRefs = ref([]);
 const unitRefs = ref([]);
 const priceRefs = ref([]);
 
-const setOemRef = (el, index) => { if (el) oemRefs.value[index] = el; };
+const setCodeRef = (el, index) => { if (el) codeRefs.value[index] = el; };
 const setQtyRef = (el, index) => { if (el) qtyRefs.value[index] = el; };
 const setUnitRef = (el, index) => { if (el) unitRefs.value[index] = el; };
 const setPriceRef = (el, index) => { if (el) priceRefs.value[index] = el; };
@@ -246,11 +246,11 @@ const {
   update: updateDropdownPosition,
 } = useFixedDropdown(() => {
   const idx = activeDropdownIndex.value;
-  return idx >= 0 ? oemRefs.value[idx] || null : null;
+  return idx >= 0 ? codeRefs.value[idx] || null : null;
 });
 
 const syncDropdownPosition = (index) => {
-  nextTick(() => updateDropdownPosition(oemRefs.value[index] || null));
+  nextTick(() => updateDropdownPosition(codeRefs.value[index] || null));
 };
 
 watch(activeDropdownIndex, (idx) => {
@@ -321,7 +321,7 @@ const close = () => { if (!isSubmitting.value) emit("close"); };
 // 通用聚焦工具
 const focusCell = (col, row) => {
   if (row < 0 || row >= MAX_ROWS) return;
-  const map = { oem: oemRefs, qty: qtyRefs, unit: unitRefs, price: priceRefs };
+  const map = { code: codeRefs, qty: qtyRefs, unit: unitRefs, price: priceRefs };
   const refs = map[col];
   if (refs && refs.value[row]) {
     refs.value[row].focus();
@@ -337,7 +337,7 @@ const handleInput = (index) => {
   row.searchTouched = true;
   row.searchError = false;
 
-  const q = row.oemQuery.trim().toLowerCase();
+  const q = row.codeQuery.trim().toLowerCase();
   clearTimeout(searchTimers.get(index));
   if (!q) {
     row.searchResults = [];
@@ -374,10 +374,10 @@ const handleInput = (index) => {
 const handleFocus = (index) => { activeRowIndex.value = index; };
 
 // 重新聚焦已输入过的编码框时，把结果重新弹出来（例如刚点过别处又点回来）。
-const handleOemFocus = (index) => {
+const handleCodeFocus = (index) => {
   handleFocus(index);
   const row = rows.value[index];
-  if (!row.part && row.oemQuery.trim()) handleInput(index);
+  if (!row.part && row.codeQuery.trim()) handleInput(index);
 };
 
 const scrollHighlightIntoView = (index) => {
@@ -396,7 +396,7 @@ const selectPart = (index, part) => {
     return;
   }
   rows.value[index].part = part;
-  rows.value[index].oemQuery = part.oem;
+  rows.value[index].codeQuery = part.code;
   rows.value[index].searchResults = [];
   rows.value[index].searching = false;
   rows.value[index].searchTouched = false;
@@ -412,7 +412,7 @@ const selectPart = (index, part) => {
 
 const clearRow = (index) => {
   rows.value[index] = {
-    oemQuery: "",
+    codeQuery: "",
     part: null,
     quantity: 1,
     unit: "base",
@@ -424,11 +424,11 @@ const clearRow = (index) => {
     searchError: false,
     searchTotal: 0,
   };
-  nextTick(() => focusCell('oem', index));
+  nextTick(() => focusCell('code', index));
 };
 
 // 1. Código 列按键逻辑
-const handleOemKeydown = (e, index) => {
+const handleCodeKeydown = (e, index) => {
   const hasResults = rows.value[index].searchResults.length > 0;
   const isDropdownOpen = activeDropdownIndex.value === index;
 
@@ -448,7 +448,7 @@ const handleOemKeydown = (e, index) => {
       }
     } else {
       e.preventDefault();
-      focusCell('oem', index + 1);
+      focusCell('code', index + 1);
     }
   } else if (e.key === "ArrowUp") {
     if (isDropdownOpen && hasResults) {
@@ -459,7 +459,7 @@ const handleOemKeydown = (e, index) => {
       }
     } else {
       e.preventDefault();
-      focusCell('oem', index - 1);
+      focusCell('code', index - 1);
     }
   } else if (e.key === "ArrowRight") {
     e.preventDefault();
@@ -481,7 +481,7 @@ const handleQtyKeydown = (e, index) => {
     focusCell('unit', index);
   } else if (e.key === "ArrowLeft") {
     e.preventDefault();
-    focusCell('oem', index);
+    focusCell('code', index);
   } else if (e.key === "Enter") {
     e.preventDefault();
     focusCell('unit', index);
@@ -516,7 +516,7 @@ const handlePriceKeydown = (e, index) => {
   } else if (e.key === "Enter") {
     e.preventDefault();
     // 回车跳下一行第一个格
-    if (index < MAX_ROWS - 1) focusCell('oem', index + 1);
+    if (index < MAX_ROWS - 1) focusCell('code', index + 1);
   }
 };
 
@@ -570,7 +570,7 @@ const submit = async () => {
     reference.value = "";
     activeRowIndex.value = 0;
     activeDropdownIndex.value = -1;
-    nextTick(() => focusCell("oem", 0));
+    nextTick(() => focusCell("code", 0));
     window.dispatchEvent(new Event("erp:inventory-changed"));
     emit("submitted", result);
     emit("close");
@@ -596,7 +596,7 @@ onMounted(() => {
             rows.value[i] = {
               ...rows.value[i],
               ...item,
-              oemQuery: item.part?.oem || "",
+              codeQuery: item.part?.code || "",
               searchResults: [],
               highlightedIndex: 0,
               searching: false,
@@ -612,7 +612,7 @@ onMounted(() => {
     }
   }
   // 光标直接落在第一行编码框：扫码枪/键盘不用先点一下输入框。
-  nextTick(() => oemRefs.value[0]?.focus());
+  nextTick(() => codeRefs.value[0]?.focus());
 });
 
 onBeforeUnmount(() => {

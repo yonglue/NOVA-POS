@@ -1900,7 +1900,7 @@ const integrityDetailGroups = computed(() => {
     checks.inventory?.items,
     checks.inventory?.ledger_drift_count,
     (row) => ({
-      primary: `${row.oem} · ${row.name}`,
+      primary: `${row.code} · ${row.name}`,
       meta: `${localize("Registrado")} ${qtyText(row.stored_stock)} · ${localize("Flujo")} ${qtyText(row.ledger_stock)}`,
       value: qtyText(row.difference),
     }),
@@ -1912,7 +1912,7 @@ const integrityDetailGroups = computed(() => {
     checks.inventory?.negative_stock_items,
     checks.inventory?.negative_stock_count,
     (row) => ({
-      primary: `${row.oem} · ${row.name}`,
+      primary: `${row.code} · ${row.name}`,
       meta: row.brand || "",
       value: qtyText(row.stock),
     }),

@@ -43,7 +43,7 @@ def _row_words(product: Product) -> list[str]:
     # 兜底：历史数据尚未回填时按字段现算，保证结果不丢
     return split_words(
         build_search_words(
-            product.oem,
+            product.code,
             product.internal_code,
             product.name,
             product.brand,
@@ -76,7 +76,7 @@ def _score(
     score = 0.0
     # 商品编码是收银员实际扫描/输入的编码，必须压过内部编码：
     # 例如商品编码 318 与内部编码 318 同时存在时，318 必须排在 442 前面。
-    if query_compact and query_compact == compact(product.oem):
+    if query_compact and query_compact == compact(product.code):
         score += 80.0
     if query_compact and product.internal_code and query_compact == compact(product.internal_code):
         score += 40.0
@@ -194,7 +194,7 @@ def order_search_clauses(order, item, query: str, *, regexp: bool = True) -> lis
         item_ids = select(item.order_id).where(
             or_(
                 sql_words(item.name, regexp).like(f"%{token}%"),
-                sql_words(item.oem, regexp).like(f"%{token}%"),
+                sql_words(item.code, regexp).like(f"%{token}%"),
             )
         )
         clauses.append(

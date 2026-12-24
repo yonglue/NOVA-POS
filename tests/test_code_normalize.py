@@ -15,10 +15,10 @@ def test_brand_defaults_to_general():
 
 
 def test_json_snapshot_only_normalizes_code_fields():
-    data = [{"oem": " abc ", "brand": "Marca", "name": "Martillo", "notes": "texto"}]
+    data = [{"code": " abc ", "brand": "Marca", "name": "Martillo", "notes": "texto"}]
     normalized, changed = _normalize_json_value(data)
     assert changed is True
-    assert normalized[0]["oem"] == "ABC"
+    assert normalized[0]["code"] == "ABC"
     assert normalized[0]["brand"] == "MARCA"
     assert normalized[0]["name"] == "Martillo"
     assert normalized[0]["notes"] == "texto"

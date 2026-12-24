@@ -1027,7 +1027,7 @@ def build_control_interno_pdf(
             header_font_px=header_font_px,
         )
         for row_idx, item in enumerate(page_items):
-            code = getattr(item, "oem", "") or ""
+            code = getattr(item, "code", "") or ""
             desc = getattr(item, "name", "") or ""
             qty = _fmt_qty(getattr(item, "quantity", 0))
             unit = getattr(item, "unit_label", None) or "Unidad"

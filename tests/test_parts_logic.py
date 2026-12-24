@@ -5,7 +5,7 @@ from app.models import Product
 
 def _form(**over):
     base = {
-        "oem": "TEST-SKU-1", "name": "测试件", "brand": "GENERAL",
+        "code": "TEST-SKU-1", "name": "测试件", "brand": "GENERAL",
         "category": "Test", "stock": 10, "price": "100.00",
         "cost_price": "60.00", "tax_rate": "0.16",
     }
@@ -19,7 +19,7 @@ def test_create_part_success(concurrent_client, concurrent_engine):
     assert res.json()["status"] == "success"
 
     with Session(concurrent_engine) as s:
-        p = s.exec(select(Product).where(Product.oem == "TEST-SKU-1")).first()
+        p = s.exec(select(Product).where(Product.code == "TEST-SKU-1")).first()
         assert p is not None
         assert p.stock == 10
         assert p.price == 100.0
@@ -27,14 +27,14 @@ def test_create_part_success(concurrent_client, concurrent_engine):
         assert p.tax_rate == 0.16
 
 
-def test_create_part_duplicate_oem_brand(concurrent_client):
-    res1 = concurrent_client.post("/api/parts/json", json=_form(oem="DUP-编码"))
+def test_create_part_duplicate_code_brand(concurrent_client):
+    res1 = concurrent_client.post("/api/parts/json", json=_form(code="DUP-编码"))
     assert res1.status_code == 200
 
-    res2 = concurrent_client.post("/api/parts/json", json=_form(oem="DUP-编码"))
+    res2 = concurrent_client.post("/api/parts/json", json=_form(code="DUP-编码"))
     assert res2.status_code == 409
 
 
 def test_create_part_missing_field(concurrent_client):
-    res = concurrent_client.post("/api/parts/json", json={"oem": "X"})
+    res = concurrent_client.post("/api/parts/json", json={"code": "X"})
     assert res.status_code == 422

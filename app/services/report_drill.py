@@ -21,7 +21,7 @@ def get_product_movements(
         .where(
             or_(
                 InventoryTransaction.part_id == product_id,
-                InventoryTransaction.part_oem == product.oem,
+                InventoryTransaction.part_code == product.code,
             )
         )
         .order_by(InventoryTransaction.timestamp.desc(), InventoryTransaction.id.desc())
@@ -56,7 +56,7 @@ def get_product_movements(
     return {
         "product": {
             "id": product.id,
-            "oem": product.oem,
+            "code": product.code,
             "name": product.name,
             "brand": product.brand,
             "category": product.category,

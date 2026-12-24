@@ -22,7 +22,7 @@ def _quote_payload(**overrides):
         "sale_mode": "mayor",
         "items": [
             {
-                "oem": "MOD-SEC-1",
+                "code": "MOD-SEC-1",
                 "name": "Producto Auditoría",
                 "brand": "GENERAL",
                 "quantity": 1,
@@ -264,7 +264,7 @@ def _held_payload():
         "sale_mode": "detal",
         "sales_channel": "detal",
         "items": [
-            {"oem": "HOLD-SEC-1", "name": "挂单", "quantity": 1, "price": 10.0}
+            {"code": "HOLD-SEC-1", "name": "挂单", "quantity": 1, "price": 10.0}
         ],
         "total_amount": 10.0,
     }

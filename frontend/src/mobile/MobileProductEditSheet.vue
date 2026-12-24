@@ -18,18 +18,18 @@
       <section class="space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-sm">
         <MobileSectionTitle :title="labels.basicSection" />
         <div>
-          <label for="mobile-edit-oem" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.oem }} *</label>
+          <label for="mobile-edit-code" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.code }} *</label>
           <input
-            id="mobile-edit-oem"
-            v-model="form.oem"
+            id="mobile-edit-code"
+            v-model="form.code"
             type="text"
             autocomplete="off"
             autocapitalize="characters"
             class="mt-1 h-11 w-full rounded-xl border bg-surface px-3 font-mono text-sm font-bold text-primary outline-none focus:border-accent"
-            :class="fieldErrors.oem ? 'border-danger' : 'border-line'"
-            data-testid="edit-product-oem"
+            :class="fieldErrors.code ? 'border-danger' : 'border-line'"
+            data-testid="edit-product-code"
           />
-          <p v-if="fieldErrors.oem" class="mt-1 text-[11px] font-semibold text-danger">{{ fieldErrors.oem }}</p>
+          <p v-if="fieldErrors.code" class="mt-1 text-[11px] font-semibold text-danger">{{ fieldErrors.code }}</p>
         </div>
         <div>
           <label for="mobile-edit-name" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.name }} *</label>
@@ -129,15 +129,15 @@
             />
           </div>
           <div>
-            <label for="mobile-edit-taller" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.taller }}</label>
+            <label for="mobile-edit-mayor2" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.mayor2 }}</label>
             <input
-              id="mobile-edit-taller"
-              v-model="form.taller_price"
+              id="mobile-edit-mayor2"
+              v-model="form.mayor2_price"
               type="text"
               inputmode="decimal"
               autocomplete="off"
               class="mt-1 h-11 w-full rounded-xl border bg-surface px-3 font-mono text-sm font-bold tabular-nums text-primary outline-none focus:border-accent"
-              :class="fieldErrors.taller_price ? 'border-danger' : 'border-line'"
+              :class="fieldErrors.mayor2_price ? 'border-danger' : 'border-line'"
             />
           </div>
           <div>
@@ -159,8 +159,8 @@
             </span>
           </div>
         </div>
-        <p v-if="fieldErrors.mayorista_price || fieldErrors.taller_price || fieldErrors.mayor3_price" class="text-[11px] font-semibold text-danger">
-          {{ fieldErrors.mayorista_price || fieldErrors.taller_price || fieldErrors.mayor3_price }}
+        <p v-if="fieldErrors.mayorista_price || fieldErrors.mayor2_price || fieldErrors.mayor3_price" class="text-[11px] font-semibold text-danger">
+          {{ fieldErrors.mayorista_price || fieldErrors.mayor2_price || fieldErrors.mayor3_price }}
         </p>
       </section>
 
@@ -393,7 +393,7 @@ const labels = localizeReactive({
   pricesSection: "Precios",
   stockSection: "Inventario",
   unitSection: "Unidad y empaque",
-  oem: "Código",
+  code: "Código",
   name: "Nombre",
   brand: "Marca",
   category: "Categoría",
@@ -403,7 +403,7 @@ const labels = localizeReactive({
   cost: "Costo",
   price: "Precio Venta",
   mayor: "Precio Mayor 1",
-  taller: "Precio Mayor 2",
+  mayor2: "Precio Mayor 2",
   mayor3: "Precio Mayor 3",
   margin: "Margen s/ costo",
   belowCost: "Precio por debajo del costo",
@@ -455,7 +455,7 @@ const keptImages = ref([]);
 const newImages = ref([]);
 
 const form = reactive({
-  oem: "",
+  code: "",
   name: "",
   brand: "GENERAL",
   category: "General",
@@ -463,7 +463,7 @@ const form = reactive({
   cost_price: "",
   price: "",
   mayorista_price: "",
-  taller_price: "",
+  mayor2_price: "",
   mayor3_price: "",
   stock: "0",
   min_stock: "0",
@@ -475,12 +475,12 @@ const form = reactive({
 });
 
 const fieldErrors = reactive({
-  oem: "",
+  code: "",
   name: "",
   price: "",
   cost_price: "",
   mayorista_price: "",
-  taller_price: "",
+  mayor2_price: "",
   mayor3_price: "",
   stock: "",
   min_stock: "",
@@ -605,7 +605,7 @@ function resetForm(part) {
   resetFieldErrors();
   cleanupNewImageUrls();
   const createMode = !part;
-  form.oem = part?.oem || "";
+  form.code = part?.code || "";
   form.name = part?.name || "";
   form.brand = part?.brand || "GENERAL";
   form.category = part?.category || "General";
@@ -613,7 +613,7 @@ function resetForm(part) {
   form.cost_price = canViewCost.value ? plainAmount(part?.cost_price ?? 0) : "";
   form.price = part ? plainAmount(part.price) : "";
   form.mayorista_price = part ? plainAmount(part.mayorista_price) : "0.00";
-  form.taller_price = part ? plainAmount(part.taller_price) : "0.00";
+  form.mayor2_price = part ? plainAmount(part.mayor2_price) : "0.00";
   form.mayor3_price = part ? plainAmount(part.mayor3_price) : "0.00";
   form.stock = createMode ? "0" : formatQty(part.stock ?? 0);
   form.min_stock = createMode ? "0" : formatQty(part.min_stock ?? 0);
@@ -749,8 +749,8 @@ function requestClose() {
 function validate() {
   resetFieldErrors();
   let ok = true;
-  if (!form.oem.trim()) {
-    fieldErrors.oem = localize("Obligatorio");
+  if (!form.code.trim()) {
+    fieldErrors.code = localize("Obligatorio");
     ok = false;
   }
   if (!form.name.trim()) {
@@ -769,7 +769,7 @@ function validate() {
       ok = false;
     }
   }
-  for (const key of ["mayorista_price", "taller_price", "mayor3_price"]) {
+  for (const key of ["mayorista_price", "mayor2_price", "mayor3_price"]) {
     const raw = String(form[key] ?? "").trim();
     if (!raw) continue;
     const val = parseStrictAmount(raw);
@@ -844,7 +844,7 @@ function buildPayload() {
   }
 
   const payload = {
-    oem: form.oem.trim(),
+    code: form.code.trim(),
     name: form.name.trim(),
     brand: form.brand.trim() || "GENERAL",
     category: form.category || "General",
@@ -852,7 +852,7 @@ function buildPayload() {
     ...(isCreate.value ? {} : { expected_stock: stockValue }),
     price: String(price),
     mayorista_price: String(amountOrZero(form.mayorista_price)),
-    taller_price: String(amountOrZero(form.taller_price)),
+    mayor2_price: String(amountOrZero(form.mayor2_price)),
     mayor3_price: String(amountOrZero(form.mayor3_price)),
     tax_rate: String(Number(form.tax_rate ?? 0)),
     bin_location: form.bin_location.trim(),
@@ -915,7 +915,7 @@ async function submitSave() {
     if (createMode) {
       const created = {
         id: data.id,
-        oem: payload.oem,
+        code: payload.code,
         internal_code: "",
         name: payload.name,
         brand: payload.brand,
@@ -924,7 +924,7 @@ async function submitSave() {
         price: Number(payload.price),
         cost_price: payload.cost_price !== undefined ? Number(payload.cost_price) : 0,
         mayorista_price: Number(payload.mayorista_price),
-        taller_price: Number(payload.taller_price),
+        mayor2_price: Number(payload.mayor2_price),
         mayor3_price: Number(payload.mayor3_price),
         tax_rate: Number(payload.tax_rate),
         bin_location: payload.bin_location,
@@ -943,14 +943,14 @@ async function submitSave() {
     }
     const merged = {
       ...props.part,
-      oem: payload.oem,
+      code: payload.code,
       name: payload.name,
       brand: payload.brand,
       category: payload.category,
       price: Number(payload.price),
       cost_price: payload.cost_price !== undefined ? Number(payload.cost_price) : props.part.cost_price,
       mayorista_price: Number(payload.mayorista_price),
-      taller_price: Number(payload.taller_price),
+      mayor2_price: Number(payload.mayor2_price),
       mayor3_price: Number(payload.mayor3_price),
       tax_rate: Number(payload.tax_rate),
       bin_location: payload.bin_location,

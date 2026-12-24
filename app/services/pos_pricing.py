@@ -19,7 +19,6 @@ _PRICE_TIER_ALIASES = {
     "mayor2": "Mayor 2",
     "mayorista 2": "Mayor 2",
     "especial": "Mayor 2",
-    "taller": "Mayor 2",
     "mayor 3": "Mayor 3",
     "mayor3": "Mayor 3",
     "mayorista 3": "Mayor 3",
@@ -59,7 +58,7 @@ def pick_catalog_price(
         field = {
             "Normal": None,
             "Mayor 1": "mayorista_price",
-            "Mayor 2": "taller_price",
+            "Mayor 2": "mayor2_price",
             "Mayor 3": "mayor3_price",
         }.get(tier)
         if not field:
@@ -70,7 +69,7 @@ def pick_catalog_price(
     field = {
         "Normal": None,
         "Mayor 1": "mayorista_price",
-        "Mayor 2": "taller_price",
+        "Mayor 2": "mayor2_price",
         "Mayor 3": "mayor3_price",
     }.get(tier)
     if not field:

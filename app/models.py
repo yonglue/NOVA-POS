@@ -94,13 +94,13 @@ class OrderNumberCounter(SQLModel, table=True):
 class Product(SQLModel, table=True):
     __tablename__ = "products"
     # 同一商品编码允许存在多个品牌，但 (code, brand) 必须唯一。
-    # 物理列名为 code；Python 属性暂保留 oem 以免破坏既有调用与 API 契约。
+    # 商品业务编码：主业务键与外部对接字段。
     __table_args__ = (
         Index("uq_product_code_brand", "code", "brand", unique=True),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    oem: str = Field(sa_column=Column("code", String, index=True, nullable=False))
+    code: str = Field(sa_column=Column("code", String, index=True, nullable=False))
     # P2：内部编码与商品编码分离；商品编码作为主业务键和外部对接。
     internal_code: Optional[str] = Field(
         default=None, max_length=64, index=True, unique=True
@@ -123,8 +123,8 @@ class Product(SQLModel, table=True):
     # 🌟 补全这些字段，否则数据库会报错
     min_stock: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
     max_stock: Decimal = Field(default=Decimal("9999"), max_digits=14, decimal_places=4)
-    # 四档价格：normal=price；mayor 1=mayorista_price；mayor 2=taller_price（批发 2 档，历史字段名仅内部沿用）；mayor 3=mayor3_price
-    taller_price: float = Field(default=0.0)
+    # 四档价格：normal=price；mayor 1=mayorista_price；mayor 2=mayor2_price；mayor 3=mayor3_price
+    mayor2_price: float = Field(default=0.0)
     mayorista_price: float = Field(default=0.0)
     mayor3_price: float = Field(default=0.0)
     # 搜索索引词串：小写/去重音/数字字母切分后拼接，由 before_flush 自动维护
@@ -145,7 +145,7 @@ def _refresh_product_search_words(session, flush_context, instances):
     for obj in list(session.new) + list(session.dirty):
         if isinstance(obj, Product):
             obj.search_words = product_search_words(
-                obj.oem,
+                obj.code,
                 obj.name,
                 obj.brand,
                 obj.category,
@@ -170,7 +170,7 @@ class InventoryTransaction(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     part_id: Optional[int] = Field(default=None, foreign_key="products.id", index=True) # 🌟 新增：精确关联商品ID
-    part_oem: str = Field(index=True) # 保留兼容老数据
+    part_code: str = Field(index=True)
     part_name: str
     type: str
     kind: Optional[str] = Field(default=None, max_length=24)  # 归一后的业务类型，供 SQL 筛选
@@ -573,7 +573,7 @@ class OrderRefundLine(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     refund_id: int = Field(foreign_key="order_refund_records.id", index=True)
     order_item_id: int = Field(foreign_key="order_items.id", index=True)
-    oem: str = Field(max_length=100)
+    code: str = Field(max_length=100)
     name: str = Field(max_length=150)
     quantity: Decimal = Field(max_digits=14, decimal_places=4)
     base_quantity: Decimal = Field(max_digits=14, decimal_places=4)
@@ -594,7 +594,7 @@ class OrderItem(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     order_id: int = Field(foreign_key="orders.id")
     part_id: Optional[int] = Field(default=None, foreign_key="products.id", index=True)
-    oem: str = Field(max_length=100)
+    code: str = Field(max_length=100)
     name: str = Field(max_length=150)
     quantity: Decimal = Field(max_digits=14, decimal_places=4)
     # price_usd/subtotal_usd 为折后净额；list_price/gross/discount 为折扣前快照。

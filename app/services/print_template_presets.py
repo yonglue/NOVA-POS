@@ -37,7 +37,7 @@ PRESET_CATALOG: list[dict[str, str]] = [
 _PDF_BLOCKS = ("header", "parties", "meta", "items", "totals", "payments", "notes", "signatures", "footer")
 _REPORT_BLOCKS = ("header", "parties", "meta", "items", "totals", "notes", "signatures", "footer")
 _THERMAL_BLOCKS = ("header", "meta", "items", "totals", "payments", "footer")
-_LABEL_BLOCKS = ("name", "barcode", "price", "oem", "type")
+_LABEL_BLOCKS = ("name", "barcode", "price", "product_code", "type")
 
 
 def _block(body: dict[str, Any], block_type: str) -> dict[str, Any] | None:
@@ -412,7 +412,7 @@ def _label_compact(body: dict[str, Any]) -> None:
 
 
 def _label_minimal(body: dict[str, Any]) -> None:
-    _enable(body, "oem", False)
+    _enable(body, "product_code", False)
     _enable(body, "type", False)
     _opt(body, "name", "lines", 2)
     _opt(body, "name", "uppercase", True)
@@ -442,8 +442,8 @@ def _label_detailed(body: dict[str, Any]) -> None:
     _opt(body, "barcode", "show_text", True)
     _opt(body, "price", "show_discount", True)
     _opt(body, "price", "align", "right")
-    _opt(body, "oem", "show_oem", True)
-    _opt(body, "oem", "show_code", True)
+    _opt(body, "product_code", "show_product_code", True)
+    _opt(body, "product_code", "show_code", True)
     _opt(body, "type", "show_type", True)
     layout = body.get("layout")
     if isinstance(layout, dict):

@@ -218,12 +218,12 @@ def test_paginated_status_filters_are_exact_and_refunds_reduce_balance(
         payment_status="UNPAID", paid_amount=0.0,
     )
     session.add(OrderItem(
-        order_id=partial_refund.id, oem="QA-PR-1", name="Pieza parcial",
+        order_id=partial_refund.id, code="QA-PR-1", name="Pieza parcial",
         quantity=1, price_usd=100.0, subtotal_usd=100.0, refunded_amount_usd=20.0,
     ))
     full_refund.status = "REFUNDED"
     session.add(OrderItem(
-        order_id=full_refund.id, oem="QA-FR-1", name="Pieza devuelta",
+        order_id=full_refund.id, code="QA-FR-1", name="Pieza devuelta",
         quantity=1, price_usd=80.0, subtotal_usd=80.0, refunded_amount_usd=80.0,
     ))
     session.add(partial_refund)
@@ -269,7 +269,7 @@ def test_paginated_period_sales_excludes_refunded_and_partial_refunds(
     partial = _order(session, "QA-PARTIAL-1", "cajero1", own.client_id, 30.0)
     session.add(OrderItem(
         order_id=partial.id,
-        oem="QA-PARTIAL-编码",
+        code="QA-PARTIAL-编码",
         name="Producto parcial",
         quantity=1,
         base_quantity=1,

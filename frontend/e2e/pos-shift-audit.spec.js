@@ -58,7 +58,7 @@ test('班次审计：关闭的班次能打开三方对照，且不出现改动�
       payment_method: 'Cash_USD',
       payment_splits: { cashUsd: FIXTURE_PRICE, cardPos: 0, pagoMovil: 0, cashBs: 0 },
       request_id: `e2e-audit-${Date.now()}`,
-      items: [{ oem: FIXTURE_CODE, name: 'E2E PART', brand: 'E2E', quantity: 1, price: FIXTURE_PRICE }],
+      items: [{ code: FIXTURE_CODE, name: 'E2E PART', brand: 'E2E', quantity: 1, price: FIXTURE_PRICE }],
     },
   })
   expect(sale.ok()).toBeTruthy()

@@ -8,8 +8,8 @@ export function parsePurchaseItems(order) {
   }
 }
 
-export function purchaseItemKey(oem, brand) {
-  return `${String(oem || "").trim().toUpperCase()}::${String(brand || "GENERAL").trim().toUpperCase() || "GENERAL"}`;
+export function purchaseItemKey(code, brand) {
+  return `${String(code || "").trim().toUpperCase()}::${String(brand || "GENERAL").trim().toUpperCase() || "GENERAL"}`;
 }
 
 export function parsePurchaseReceivedMap(order) {
@@ -19,7 +19,7 @@ export function parsePurchaseReceivedMap(order) {
       if (item.received_quantity === undefined || item.received_quantity === null) {
         return map;
       }
-      map[purchaseItemKey(item.oem, item.brand)] = Number(item.received_quantity || 0);
+      map[purchaseItemKey(item.code, item.brand)] = Number(item.received_quantity || 0);
       return map;
     }, {});
   } catch {
@@ -29,7 +29,7 @@ export function parsePurchaseReceivedMap(order) {
 
 export function receivedPurchaseQty(order, item) {
   const map = parsePurchaseReceivedMap(order);
-  const key = purchaseItemKey(item?.oem, item?.brand);
+  const key = purchaseItemKey(item?.code, item?.brand);
   if (key in map) return map[key];
   if (order?.status === "RECEIVED") return Number(item?.quantity || 0);
   return 0;

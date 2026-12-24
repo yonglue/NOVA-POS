@@ -98,7 +98,7 @@ GENERIC_CATEGORY_PREFIXES = ("sin categor", "general", "未分类", "uncategoriz
 
 
 def product_search_words(
-    oem: object = "",
+    code: object = "",
     name: object = "",
     brand: object = "",
     category: object = "",
@@ -113,7 +113,7 @@ def product_search_words(
     if normalize_text(category_text).startswith(GENERIC_CATEGORY_PREFIXES):
         category_text = ""
     return build_search_words(
-        oem, internal_code, name, brand_text, category_text, cross_references
+        code, internal_code, name, brand_text, category_text, cross_references
     )
 
 def client_search_words(

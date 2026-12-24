@@ -33,7 +33,7 @@ def test_partial_line_refund_prorates_igtf(session: Session):
 
     item = OrderItem(
         order_id=order.id,
-        oem="REF-MATH-1",
+        code="REF-MATH-1",
         name="Producto",
         quantity=2,
         price_usd=58.0,
@@ -62,7 +62,7 @@ def test_partial_line_refund_prorates_igtf(session: Session):
         OrderRefundLine(
             refund_id=refund.id,
             order_item_id=item.id,
-            oem=item.oem,
+            code=item.code,
             name=item.name,
             quantity=1,
             base_quantity=1,

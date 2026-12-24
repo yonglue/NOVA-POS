@@ -27,11 +27,11 @@ test.beforeAll(async ({ request }) => {
 
   // 幂等造商品（price=50，只有 SKU）
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json()
-  if (!parts.find(p => p.oem === FIXTURE_CODE)) {
+  if (!parts.find(p => p.code === FIXTURE_CODE)) {
     const r = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
       data: {
-        oem: FIXTURE_CODE, name: 'E2E SKU SCAN',
+        code: FIXTURE_CODE, name: 'E2E SKU SCAN',
         brand: 'GENERAL', category: '未分类',
         stock: 999, price: '50.00',
         cost_price: '20.00', tax_rate: '0.16'

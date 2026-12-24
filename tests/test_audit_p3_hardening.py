@@ -16,7 +16,7 @@ from app.services.money import (
 
 
 def test_money_writes_are_quantized_to_four_decimals(session):
-    product = Product(oem="P3-MONEY", name="precision", price=12.3456789)
+    product = Product(code="P3-MONEY", name="precision", price=12.3456789)
     session.add(product)
     session.commit()
     session.refresh(product)

@@ -40,7 +40,7 @@ export const createBulkUidFactory = (start = 1) => {
 };
 
 export function mapBulkRow(data = {}, uid) {
-  const oem = normalizeBulkCode(data.oem ?? data.code ?? "");
+  const code = normalizeBulkCode(data.code ?? data.code ?? "");
   const name = String(data.name ?? data.description ?? "").trim();
   const brand = normalizeBulkBrand(data.brand);
   const cost = parseBulkNum(data.cost_price ?? data.cost ?? data.costo) ?? 0;
@@ -67,7 +67,7 @@ export function mapBulkRow(data = {}, uid) {
   const qty = parseBulkNum(data.packaging_qty ?? data.unitsPerPack);
   return {
     uid,
-    oem,
+    code,
     name,
     brand,
     category: String(data.category ?? data.categoria ?? "").trim() || "Sin categoría",
@@ -89,7 +89,7 @@ const stripAccents = (value) =>
     .replace(/[^0-9a-z]+/g, "");
 
 const HEADER_ALIASES = {
-  oem: ["codigo", "codigoproducto", "codigoarticulo", "referencia", "sku", "oem"],
+  code: ["codigo", "codigoproducto", "codigoarticulo", "referencia", "sku", "code"],
   name: ["descripcion", "nombre", "producto", "name", "descripcionproducto"],
   brand: ["marca", "brand"],
   category: ["categoria", "category"],
@@ -153,9 +153,9 @@ export function parseBulkPasteRows(raw, nextUid = createBulkUidFactory()) {
       }
     }
   });
-  const hasHeader = headerMap.oem !== undefined && headerMap.name !== undefined;
+  const hasHeader = headerMap.code !== undefined && headerMap.name !== undefined;
   const positional = [
-    "oem",
+    "code",
     "name",
     "brand",
     "category",
@@ -182,19 +182,19 @@ export function parseBulkPasteRows(raw, nextUid = createBulkUidFactory()) {
         if (cells[index] !== undefined) data[field] = cells[index];
       });
     }
-    if (!String(data.oem || "").trim() && !String(data.name || "").trim()) continue;
+    if (!String(data.code || "").trim() && !String(data.name || "").trim()) continue;
     out.push(mapBulkRow(data, nextUid()));
   }
   return out;
 }
 
 export const bulkPairKey = (row) =>
-  `${normalizeBulkCode(row?.oem)}|${normalizeBulkBrand(row?.brand)}`;
+  `${normalizeBulkCode(row?.code)}|${normalizeBulkBrand(row?.brand)}`;
 
 export function existingBulkPairs(existingParts = []) {
   const set = new Set();
   for (const part of existingParts || []) {
-    if (!part?.oem) continue;
+    if (!part?.code) continue;
     set.add(bulkPairKey(part));
   }
   return set;
@@ -205,10 +205,10 @@ export function validateBulkRows(rows = [], existingParts = [], { includeCost = 
   const map = new Map();
   const seen = new Set();
   for (const row of rows) {
-    const oem = normalizeBulkCode(row.oem);
+    const code = normalizeBulkCode(row.code);
     const name = String(row.name || "").trim();
     const key = bulkPairKey(row);
-    if (!oem) {
+    if (!code) {
       map.set(row.uid, { type: "error", code: "missingCode" });
       continue;
     }
@@ -264,7 +264,7 @@ export function buildBulkPayload(rows = [], validationMap, { includeCost = true 
       return type === "ready" || type === "existing";
     })
     .map((row) => ({
-      oem: normalizeBulkCode(row.oem),
+      code: normalizeBulkCode(row.code),
       name: String(row.name || "").trim(),
       brand: normalizeBulkBrand(row.brand),
       category: row.category || "Sin categoría",

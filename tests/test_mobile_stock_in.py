@@ -3,8 +3,8 @@ from sqlmodel import Session, select
 from app.models import InventoryTransaction, Product
 
 
-def _part(session: Session, oem="MOBILE-IN-1", stock=4, cost=2.0):
-    part = Product(oem=oem, name=f"Part {oem}", brand="GENERAL", stock=stock, cost_price=cost, price=10.0)
+def _part(session: Session, code="MOBILE-IN-1", stock=4, cost=2.0):
+    part = Product(code=code, name=f"Part {code}", brand="GENERAL", stock=stock, cost_price=cost, price=10.0)
     session.add(part)
     session.commit()
     session.refresh(part)
@@ -31,7 +31,7 @@ def test_mobile_stock_in_balances_match_committed_stock(client, session):
 
 
 def test_mobile_stock_in_is_idempotent(client, session):
-    part = _part(session, oem="MOBILE-IN-2")
+    part = _part(session, code="MOBILE-IN-2")
     body = {"items": [{"part_id": part.id, "quantity": 3}], "request_id": "mobile-2"}
     first = client.post("/api/inventory/stock-in", json=body)
     second = client.post("/api/inventory/stock-in", json=body)
@@ -45,7 +45,7 @@ def test_mobile_stock_in_is_idempotent(client, session):
 
 
 def test_mobile_stock_in_rejects_same_request_id_with_different_body(client, session):
-    part = _part(session, oem="MOBILE-IN-3")
+    part = _part(session, code="MOBILE-IN-3")
     body = {"items": [{"part_id": part.id, "quantity": 3}], "request_id": "mobile-3"}
     assert client.post("/api/inventory/stock-in", json=body).status_code == 200
     res = client.post(

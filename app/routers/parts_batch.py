@@ -101,7 +101,7 @@ def update_batch_price(
         part.price = new_price
         session.add(part)
         details_arr.append({
-            "oem": part.oem,
+            "code": part.code,
             "name": part.name,
             "old_price": old_price,
             "new_price": part.price,

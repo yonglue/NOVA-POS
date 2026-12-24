@@ -1,7 +1,7 @@
 """收货时 编码 品牌歧义的回归测试。
 
-背景：purchase_receive.process_part_receive 原本在 (oem, brand) 匹配不到时
-静默新建商品，导致同一 编码 的库存分散到多条记录（与 parts._ensure_unique_oem_brand
+背景：purchase_receive.process_part_receive 原本在 (code, brand) 匹配不到时
+静默新建商品，导致同一 编码 的库存分散到多条记录（与 parts._ensure_unique_code_brand
 和 pos.resolve_part 的语义不一致）。此文件锁定修复后的行为。
 """
 import json
@@ -15,12 +15,12 @@ def test_receive_po_brand_mismatch_rejected(concurrent_client, concurrent_engine
         sup = Supplier(name="Brand Conflict Supplier")
         s.add(sup); s.commit(); s.refresh(sup)
 
-        part = Product(oem="PO-BRAND-1", name="Original", brand="TEST",
+        part = Product(code="PO-BRAND-1", name="Original", brand="TEST",
                         stock=10, cost_price=5.0, price=15.0)
         s.add(part); s.commit(); s.refresh(part)
         pid = part.id
 
-        items = [{"oem": "PO-BRAND-1", "brand": "GENERAL", "name": "Conflict",
+        items = [{"code": "PO-BRAND-1", "brand": "GENERAL", "name": "Conflict",
                   "quantity": 100, "unit_price": 5.0}]
         po = PurchaseOrder(po_no="PO-BRAND-CONFLICT", supplier_id=sup.id,
                            items_json=json.dumps(items))
@@ -32,7 +32,7 @@ def test_receive_po_brand_mismatch_rejected(concurrent_client, concurrent_engine
     assert "PO-BRAND-1" in res.text, "错误消息应包含冲突的 编码"
 
     with Session(concurrent_engine) as s:
-        all_parts = s.exec(select(Product).where(Product.oem == "PO-BRAND-1")).all()
+        all_parts = s.exec(select(Product).where(Product.code == "PO-BRAND-1")).all()
         assert len(all_parts) == 1, f"不应新建商品，实际 {len(all_parts)} 条"
         assert all_parts[0].id == pid
         assert all_parts[0].stock == 10, "原商品库存不应改变"
@@ -46,12 +46,12 @@ def test_receive_po_brand_match_ok(concurrent_client, concurrent_engine):
         sup = Supplier(name="Brand Match Supplier")
         s.add(sup); s.commit(); s.refresh(sup)
 
-        part = Product(oem="PO-BRAND-2", name="Match", brand="TEST",
+        part = Product(code="PO-BRAND-2", name="Match", brand="TEST",
                         stock=10, cost_price=5.0, price=15.0)
         s.add(part); s.commit(); s.refresh(part)
         pid = part.id
 
-        items = [{"oem": "PO-BRAND-2", "brand": "TEST", "name": "Match",
+        items = [{"code": "PO-BRAND-2", "brand": "TEST", "name": "Match",
                   "quantity": 10, "unit_price": 10.0}]
         po = PurchaseOrder(po_no="PO-BRAND-OK", supplier_id=sup.id,
                            items_json=json.dumps(items))
@@ -83,11 +83,11 @@ def test_receive_po_ledger_balance_matches_stock(concurrent_client, concurrent_e
     with Session(concurrent_engine) as s:
         sup = Supplier(name="Ledger Sup A")
         s.add(sup); s.commit(); s.refresh(sup)
-        part = Product(oem="LEDGER-IF", name="IfBranch", brand="GENERAL",
+        part = Product(code="LEDGER-IF", name="IfBranch", brand="GENERAL",
                         stock=10, cost_price=5.0, price=15.0)
         s.add(part); s.commit(); s.refresh(part)
         pid = part.id
-        items = [{"oem": "LEDGER-IF", "brand": "GENERAL", "name": "IfBranch",
+        items = [{"code": "LEDGER-IF", "brand": "GENERAL", "name": "IfBranch",
                   "quantity": 100, "unit_price": 5.0}]
         po = PurchaseOrder(po_no="PO-LEDGER-IF", supplier_id=sup.id,
                            items_json=json.dumps(items))
@@ -108,7 +108,7 @@ def test_receive_po_ledger_balance_matches_stock(concurrent_client, concurrent_e
     with Session(concurrent_engine) as s:
         sup = Supplier(name="Ledger Sup B")
         s.add(sup); s.commit(); s.refresh(sup)
-        items = [{"oem": "LEDGER-ELSE", "brand": "GENERAL", "name": "ElseBranch",
+        items = [{"code": "LEDGER-ELSE", "brand": "GENERAL", "name": "ElseBranch",
                   "quantity": 50, "unit_price": 4.0}]
         po = PurchaseOrder(po_no="PO-LEDGER-ELSE", supplier_id=sup.id,
                            items_json=json.dumps(items))
@@ -117,7 +117,7 @@ def test_receive_po_ledger_balance_matches_stock(concurrent_client, concurrent_e
     res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json={"confirm_price_anomaly": True})
     assert res.status_code == 200, res.text
     with Session(concurrent_engine) as s:
-        p = s.exec(select(Product).where(Product.oem == "LEDGER-ELSE")).first()
+        p = s.exec(select(Product).where(Product.code == "LEDGER-ELSE")).first()
         assert p is not None and p.stock == 50
         tx = s.exec(select(InventoryTransaction)
                     .where(InventoryTransaction.part_id == p.id)

@@ -33,7 +33,7 @@ def test_fk_blocks_delete_of_referenced_part(tmp_path):
     """订单明细引用了商品时，删除该商品应失败（外键约束生效）。"""
     engine = _make_engine_with_fk(tmp_path)
     with Session(engine) as s:
-        p = Product(oem="FK-1", name="P", stock=1, price=10.0, cost_price=5.0)
+        p = Product(code="FK-1", name="P", stock=1, price=10.0, cost_price=5.0)
         s.add(p); s.commit(); s.refresh(p)
         pid = p.id
 
@@ -45,7 +45,7 @@ def test_fk_blocks_delete_of_referenced_part(tmp_path):
         s.add(o); s.commit(); s.refresh(o)
 
         s.add(OrderItem(
-            order_id=o.id, part_id=pid, oem="FK-1", name="P",
+            order_id=o.id, part_id=pid, code="FK-1", name="P",
             quantity=1, price_usd=10.0, subtotal_usd=10.0,
         ))
         s.commit()
@@ -61,7 +61,7 @@ def test_fk_allows_delete_of_unreferenced_part(tmp_path):
     """没有被引用的商品，删除正常。"""
     engine = _make_engine_with_fk(tmp_path)
     with Session(engine) as s:
-        p = Product(oem="FK-2", name="P2", stock=1, price=10.0, cost_price=5.0)
+        p = Product(code="FK-2", name="P2", stock=1, price=10.0, cost_price=5.0)
         s.add(p); s.commit(); s.refresh(p)
         pid = p.id
 

@@ -19,12 +19,12 @@ from app.models import (
 from tests.concurrent_helpers import run_concurrently
 
 
-def _create_part(client, oem, stock=10, price="10.00", cost="1.00", tax="0.16"):
+def _create_part(client, code, stock=10, price="10.00", cost="1.00", tax="0.16"):
     response = client.post(
         "/api/parts/json",
         json={
-            "oem": oem,
-            "name": f"Producto {oem}",
+            "code": code,
+            "name": f"Producto {code}",
             "brand": "GENERAL",
             "category": "General",
             "stock": stock,
@@ -37,13 +37,13 @@ def _create_part(client, oem, stock=10, price="10.00", cost="1.00", tax="0.16"):
     return response.json()["id"]
 
 
-def _manual_out(client, oem, qty=2):
+def _manual_out(client, code, qty=2):
     response = client.post(
         "/api/transactions",
         json={
             "type": "OUT",
-            "part_oem": oem,
-            "part_name": f"Producto {oem}",
+            "part_code": code,
+            "part_name": f"Producto {code}",
             "quantity": qty,
             "unit_price": 1.0,
             "customer_or_supplier": "Cliente",
@@ -95,13 +95,13 @@ def test_manual_reversal_request_id_replays_without_second_reversal(client, sess
     assert sum(1 for row in rows if row.customer_or_supplier.startswith("REVERSAL")) == 1
 
 
-def test_manual_reversal_uses_part_id_after_oem_change(client, session):
+def test_manual_reversal_uses_part_id_after_code_change(client, session):
     part_id = _create_part(client, "FIX-RENAME-OLD", stock=10)
     tx_id = _manual_out(client, "FIX-RENAME-OLD", 2)
     rename = client.put(
         f"/api/parts/{part_id}/json",
         json={
-            "oem": "FIX-RENAME-NEW",
+            "code": "FIX-RENAME-NEW",
             "name": "Producto FIX-RENAME-OLD",
             "brand": "GENERAL",
             "category": "General",
@@ -116,7 +116,7 @@ def test_manual_reversal_uses_part_id_after_oem_change(client, session):
     other = client.post(
         "/api/parts/json",
         json={
-            "oem": "FIX-RENAME-OLD",
+            "code": "FIX-RENAME-OLD",
             "name": "Otro producto mismo 编码",
             "brand": "OTRA",
             "category": "General",
@@ -139,13 +139,13 @@ def test_manual_reversal_uses_part_id_after_oem_change(client, session):
 
 def test_po_duplicate_lines_rejected_on_create(client, session):
     item = {
-        "oem": "FIX-PO-DUP-1",
+        "code": "FIX-PO-DUP-1",
         "name": "Artículo duplicado",
         "brand": "GENERAL",
         "quantity": 5,
         "unit_price": "10.00",
     }
-    duplicate = {**item, "oem": " fix-po-dup-1 ", "brand": "general"}
+    duplicate = {**item, "code": " fix-po-dup-1 ", "brand": "general"}
     response = client.post(
         "/api/purchase-orders",
         json={"supplier_name": "Proveedor Duplicado", "items": [item, duplicate]},
@@ -161,9 +161,9 @@ def test_legacy_duplicate_po_lines_are_aggregated_on_receive(client, session):
     session.commit()
     session.refresh(sup)
     items = [
-        {"oem": "FIX-PO-LEGACY", "brand": "GENERAL", "name": "Legacy duplicado",
+        {"code": "FIX-PO-LEGACY", "brand": "GENERAL", "name": "Legacy duplicado",
          "quantity": 5, "unit_price": 10.0, "line_total": 50.0},
-        {"oem": "FIX-PO-LEGACY", "brand": "GENERAL", "name": "Legacy duplicado",
+        {"code": "FIX-PO-LEGACY", "brand": "GENERAL", "name": "Legacy duplicado",
          "quantity": 5, "unit_price": 10.0, "line_total": 50.0},
     ]
     po = PurchaseOrder(
@@ -185,7 +185,7 @@ def test_legacy_duplicate_po_lines_are_aggregated_on_receive(client, session):
     po = session.get(PurchaseOrder, po.id)
     assert po.status == "RECEIVED"
     assert po.received_amount_usd == 100.0
-    part = session.exec(select(Product).where(Product.oem == "FIX-PO-LEGACY")).one()
+    part = session.exec(select(Product).where(Product.code == "FIX-PO-LEGACY")).one()
     assert part.stock == Decimal("10.0000")
     assert session.get(Supplier, sup.id).debt_usd == 100.0
 
@@ -198,7 +198,7 @@ def test_legacy_expected_stock_omitted_edit_records_actual_ledger_delta(
     part_id = _create_part(client, "FIX-LEGACY-EDIT", stock=10)
     fired = {"done": False}
 
-    def interleave(db_session, oem, brand, exclude_id=None):
+    def interleave(db_session, code, brand, exclude_id=None):
         if fired["done"]:
             return
         fired["done"] = True
@@ -212,7 +212,7 @@ def test_legacy_expected_stock_omitted_edit_records_actual_ledger_delta(
         db_session.add(
             InventoryTransaction(
                 part_id=part_id,
-                part_oem="FIX-LEGACY-EDIT",
+                part_code="FIX-LEGACY-EDIT",
                 part_name="Producto FIX-LEGACY-EDIT",
                 type="OUT",
                 quantity=1,
@@ -225,11 +225,11 @@ def test_legacy_expected_stock_omitted_edit_records_actual_ledger_delta(
         )
         db_session.flush()
 
-    monkeypatch.setattr(parts_router, "_ensure_unique_oem_brand", interleave)
+    monkeypatch.setattr(parts_router, "_ensure_unique_code_brand", interleave)
     response = client.put(
         f"/api/parts/{part_id}/json",
         json={
-            "oem": "FIX-LEGACY-EDIT",
+            "code": "FIX-LEGACY-EDIT",
             "name": "Producto FIX-LEGACY-EDIT",
             "brand": "GENERAL",
             "category": "General",
@@ -260,12 +260,12 @@ def test_legacy_expected_stock_omitted_edit_records_actual_ledger_delta(
 
 def test_transactions_date_filter_uses_caracas_business_day(client, session):
     late_nov1 = InventoryTransaction(
-        type="IN", part_oem="FIX-TZ", part_name="TZ", quantity=1,
+        type="IN", part_code="FIX-TZ", part_name="TZ", quantity=1,
         unit_price=1.0, total_amount=1.0, customer_or_supplier="Prov",
         timestamp=datetime(2026, 11, 2, 2, 0, 0),
     )
     early_nov2 = InventoryTransaction(
-        type="IN", part_oem="FIX-TZ", part_name="TZ", quantity=1,
+        type="IN", part_code="FIX-TZ", part_name="TZ", quantity=1,
         unit_price=1.0, total_amount=1.0, customer_or_supplier="Prov",
         timestamp=datetime(2026, 11, 2, 4, 0, 0),
     )
@@ -378,7 +378,7 @@ def test_supplier_payment_same_request_id_concurrent_returns_replay(
 def test_manual_reversal_concurrent_only_once(concurrent_client, concurrent_engine):
     with Session(concurrent_engine) as s:
         part = Product(
-            oem="FIX-REV-CONC", name="Producto FIX-REV-CONC", brand="GENERAL",
+            code="FIX-REV-CONC", name="Producto FIX-REV-CONC", brand="GENERAL",
             stock=10, price=10.0, cost_price=1.0, tax_rate=0.16,
         )
         s.add(part)
@@ -387,7 +387,7 @@ def test_manual_reversal_concurrent_only_once(concurrent_client, concurrent_engi
         part_id = part.id
     created = concurrent_client.post(
         "/api/transactions",
-        json={"type": "OUT", "part_oem": "FIX-REV-CONC", "part_name": "Producto FIX-REV-CONC",
+        json={"type": "OUT", "part_code": "FIX-REV-CONC", "part_name": "Producto FIX-REV-CONC",
               "quantity": 2, "unit_price": 1.0, "customer_or_supplier": "Cliente"},
     )
     assert created.status_code == 200, created.text
@@ -418,7 +418,7 @@ def test_purchase_receive_same_request_id_concurrent_replays_once(
         s.refresh(sup)
         sup_id = sup.id
         items = [{
-            "oem": "FIX-RCV-CONC", "brand": "GENERAL", "name": "Receive concurrente",
+            "code": "FIX-RCV-CONC", "brand": "GENERAL", "name": "Receive concurrente",
             "quantity": 10, "unit_price": 10.0, "line_total": 100.0,
         }]
         po = PurchaseOrder(
@@ -432,7 +432,7 @@ def test_purchase_receive_same_request_id_concurrent_replays_once(
         po_id = po.id
     body = {
         "request_id": "fix-receive-concurrent-idem-1",
-        "items": [{"oem": "FIX-RCV-CONC", "brand": "GENERAL", "quantity": 4}],
+        "items": [{"code": "FIX-RCV-CONC", "brand": "GENERAL", "quantity": 4}],
     }
 
     def call():
@@ -444,7 +444,7 @@ def test_purchase_receive_same_request_id_concurrent_replays_once(
     with Session(concurrent_engine) as s:
         assert s.get(PurchaseOrder, po_id).status == "PARTIALLY_RECEIVED"
         assert s.get(PurchaseOrder, po_id).received_amount_usd == 40.0
-        part = s.exec(select(Product).where(Product.oem == "FIX-RCV-CONC")).one()
+        part = s.exec(select(Product).where(Product.code == "FIX-RCV-CONC")).one()
         assert part.stock == Decimal("4.0000")
         assert s.get(Supplier, sup_id).debt_usd == 40.0
         txs = s.exec(
@@ -462,7 +462,7 @@ def test_stock_audit_same_request_id_concurrent_replays_once(
 ):
     with Session(concurrent_engine) as s:
         part = Product(
-            oem="FIX-AUDIT-CONC", name="Audit concurrencia", brand="GENERAL",
+            code="FIX-AUDIT-CONC", name="Audit concurrencia", brand="GENERAL",
             stock=10, price=10.0, cost_price=1.0, tax_rate=0.16,
         )
         s.add(part)
@@ -497,7 +497,7 @@ def test_stock_audit_conflict_detail_is_json_serializable(session):
     from app.services.stock import StockLine, apply_stock_lines
 
     part = Product(
-        oem="FIX-AUDIT-JSON", name="Conflicto serializable", brand="GENERAL",
+        code="FIX-AUDIT-JSON", name="Conflicto serializable", brand="GENERAL",
         stock=7, price=10.0, cost_price=1.0, tax_rate=0.16,
     )
     session.add(part)

@@ -24,7 +24,7 @@ def _payload(reference=""):
         },
         "items": [
             {
-                "oem": "TEST-REF-001",
+                "code": "TEST-REF-001",
                 "name": "参考号测试件",
                 "brand": "GENERAL",
                 "quantity": 1,
@@ -36,7 +36,7 @@ def _payload(reference=""):
 
 def _setup(session, monkeypatch):
     part = Product(
-        oem="TEST-REF-001",
+        code="TEST-REF-001",
         name="参考号测试件",
         brand="GENERAL",
         stock=10,

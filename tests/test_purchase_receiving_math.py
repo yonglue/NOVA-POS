@@ -9,12 +9,12 @@ from app.services.purchase_receiving_math import parse_po_items
 
 def test_parse_po_items_calculates_and_normalizes():
     raw = json.dumps([
-        {"oem": " ab-01 ", "name": "", "brand": "marca", "quantity": "2.5", "unit_price": "10.00"},
-        {"oem": "CD-02", "name": "Filtro", "quantity": "3", "unit_price": "3.333"},
+        {"code": " ab-01 ", "name": "", "brand": "marca", "quantity": "2.5", "unit_price": "10.00"},
+        {"code": "CD-02", "name": "Filtro", "quantity": "3", "unit_price": "3.333"},
     ])
     items, total = parse_po_items(raw)
     assert len(items) == 2
-    assert items[0]["oem"] == "AB-01"
+    assert items[0]["code"] == "AB-01"
     assert items[0]["name"] == "AB-01"
     assert items[0]["quantity"] == Decimal("2.5000")
     assert items[0]["line_total"] == 25.00
@@ -31,10 +31,10 @@ def test_parse_po_items_invalid_json():
 @pytest.mark.parametrize(
     "row",
     [
-        {"oem": "", "quantity": 1, "unit_price": 5},
-        {"oem": "A1", "quantity": "abc", "unit_price": 5},
-        {"oem": "A1", "quantity": 0, "unit_price": 5},
-        {"oem": "A1", "quantity": 1, "unit_price": -1},
+        {"code": "", "quantity": 1, "unit_price": 5},
+        {"code": "A1", "quantity": "abc", "unit_price": 5},
+        {"code": "A1", "quantity": 0, "unit_price": 5},
+        {"code": "A1", "quantity": 1, "unit_price": -1},
     ],
 )
 def test_parse_po_items_rejects_invalid_rows(row):

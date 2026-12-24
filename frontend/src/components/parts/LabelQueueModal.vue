@@ -45,12 +45,12 @@
           <div
             v-for="item in items"
             :key="item.part.id"
-            :data-testid="`label-queue-item-${item.part.oem}`"
+            :data-testid="`label-queue-item-${item.part.code}`"
             class="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0"
           >
             <div class="min-w-0 flex-1">
               <div class="flex min-w-0 items-center gap-2">
-                <span class="truncate font-mono text-[11px] font-bold text-muted">{{ item.part.oem }}</span>
+                <span class="truncate font-mono text-[11px] font-bold text-muted">{{ item.part.code }}</span>
                 <span v-if="hasBrand(item.part)" class="truncate rounded-md bg-accent/10 px-1.5 py-0.5 text-[10px] font-bold text-accent">
                   {{ item.part.brand }}
                 </span>
@@ -63,7 +63,7 @@
                 type="button"
                 class="flex h-full w-8 items-center justify-center text-secondary transition-colors hover:bg-surface-muted hover:text-primary"
                 :aria-label="$tv('Quitar una copia')"
-                :data-testid="`label-queue-minus-${item.part.oem}`"
+                :data-testid="`label-queue-minus-${item.part.code}`"
                 @click="$emit('decrement', item.part.id)"
               >
                 <Minus :size="14" />
@@ -75,14 +75,14 @@
                 max="99"
                 class="h-full w-10 border-0 bg-transparent text-center font-mono text-xs font-black text-primary outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 :aria-label="$tv('Copias por producto')"
-                :data-testid="`label-queue-copies-${item.part.oem}`"
+                :data-testid="`label-queue-copies-${item.part.code}`"
                 @change="$emit('set-copies', item.part.id, $event.target.value)"
               />
               <button
                 type="button"
                 class="flex h-full w-8 items-center justify-center text-secondary transition-colors hover:bg-surface-muted hover:text-primary"
                 :aria-label="$tv('Agregar una copia')"
-                :data-testid="`label-queue-plus-${item.part.oem}`"
+                :data-testid="`label-queue-plus-${item.part.code}`"
                 @click="$emit('increment', item.part.id)"
               >
                 <Plus :size="14" />
@@ -93,7 +93,7 @@
               type="button"
               class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger"
               :aria-label="$tv('Quitar de la lista')"
-              :data-testid="`label-queue-remove-${item.part.oem}`"
+              :data-testid="`label-queue-remove-${item.part.code}`"
               @click="$emit('remove', item.part.id)"
             >
               <X :size="16" />

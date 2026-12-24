@@ -10,7 +10,7 @@ def test_pos_order_payload_precision(client):
         "bcv_rate": 900.0,
         "igtf_amount": 0.0,
         "items": [{
-            "oem": "SKU-100",
+            "code": "SKU-100",
             "name": "Producto de ejemplo",
             "brand": "GENERAL",
             "quantity": 1,

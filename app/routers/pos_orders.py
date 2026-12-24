@@ -456,7 +456,7 @@ def create_pos_order(
 
         if manual_price_approver:
             price_lines = "; ".join(
-                f"{row['oem']}: {row['catalog_price']:.2f}->{row['submitted_price']:.2f}"
+                f"{row['code']}: {row['catalog_price']:.2f}->{row['submitted_price']:.2f}"
                 for row in manual_price_overrides
             )
             log_action(

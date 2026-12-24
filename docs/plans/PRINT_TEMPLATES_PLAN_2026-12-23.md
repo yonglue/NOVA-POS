@@ -366,3 +366,14 @@ CREATE INDEX ix_print_template_key
 - **导入兼容**：商品导入与标签名单只接受通用表头（`Código / SKU / Código interno / Referencia`），移除旧行业表头别名；错误码同步改名。
 - **文案与测试**：库存审计日志前缀由旧词改为 `Código:`；后端/前端/e2e 测试夹具和文档统一通用化。
 - **验证**：后端受影响 37 个测试文件 `328 passed, 1 skipped`（另打印与导入专项 85 passed）；前端 `i18n:check`、Vitest `237 passed`、`vite build` 通过；已重启 8000 后端。
+
+## 二十、内部字段与接口彻底通用化（2026-12-24 续）
+
+在十九节可见层清理之后，把 API JSON 与代码内部沿用的旧行业命名也全部改成通用字段：
+
+- **API / 模型字段**：商品编码统一为 `code`（不再附带旧别名键）；`InventoryTransaction.part_code`、`OrderItem.code`、`OrderRefundLine.code`；第二档批发价统一为 `mayor2_price`（原列与接口字段同步改名）。`/api/parts` 与 `/api/products` 路径别名保留。
+- **打印模板 schema**：标签编码区块键改为 `product_code`，选项改为 `show_product_code`（内部编码选项仍为 `show_code`）；预设、移动端标签、标签编辑弹窗与 PDF 预览同步更新。
+- **价格档位与旧客户类型**：移除历史维修厂型客户类型别名映射，保留 `Normal / Mayor 1 / Mayor 2 / Mayor 3 / Especial`；FMCG 档位值如存在旧值同步迁到 `mayor2`。
+- **数据库迁移**：新增 `alembic/versions/c8e4f0a2d3b5_generic_field_names.py`：重命名四组旧列（商品第二档批发价、订单/退款明细商品编码、库存流水商品编码）及对应索引/约束；把报价单、采购单、挂单、审计快照、打印模板 JSON 内的旧键迁移为新键；`downgrade` 可逆。
+- **前端本地缓存**：IndexedDB 版本升到 v4，重建商品与移动快照只读缓存，并原地迁移待同步离线单中的旧商品字段键；打印模板 localStorage 缓存前缀升到 v2。
+- **测试与验证**：后端受影响 130+ 测试文件分批回归；前端全量 Vitest、i18n:check、vite build 通过；迁移在真实 Postgres 克隆库升降级验证后执行。

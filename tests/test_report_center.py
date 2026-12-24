@@ -27,7 +27,7 @@ from app.models import (
 
 def _seed_reports(session):
     product = Product(
-        oem="RPT-SKU-1",
+        code="RPT-SKU-1",
         name="RPT Producto",
         brand="RPT",
         category="RPT",
@@ -81,7 +81,7 @@ def _seed_reports(session):
     session.add(
         OrderItem(
             order_id=order.id,
-            oem=product.oem,
+            code=product.code,
             name=product.name,
             quantity=2,
             price_usd=50,
@@ -515,7 +515,7 @@ def test_sales_item_detail_filters_by_operator(client, session):
     session.add(
         OrderItem(
             order_id=second.id,
-            oem="RPT-SKU-2",
+            code="RPT-SKU-2",
             name="RPT Producto 2",
             quantity=1,
             price_usd=40,
@@ -593,7 +593,7 @@ def test_refunded_sales_stay_in_detail_and_orders(client, session):
     session.add(
         OrderItem(
             order_id=refunded.id,
-            oem="RPT-SKU-REF",
+            code="RPT-SKU-REF",
             name="RPT Producto devuelto",
             quantity=1,
             price_usd=30,
@@ -644,7 +644,7 @@ def test_sales_detail_totals_cover_all_pages(client, session):
     session.add(
         OrderItem(
             order_id=second.id,
-            oem="RPT-SKU-PAGE",
+            code="RPT-SKU-PAGE",
             name="RPT Producto pagina",
             quantity=1,
             price_usd=40,
@@ -1333,7 +1333,7 @@ def test_report_drill_endpoints(client, session):
     product_id = inventory["rows"][0]["id"]
     tx = InventoryTransaction(
         part_id=product_id,
-        part_oem="RPT-SKU-1",
+        part_code="RPT-SKU-1",
         part_name="RPT Producto",
         type="OUT",
         quantity=1,
@@ -1349,7 +1349,7 @@ def test_report_drill_endpoints(client, session):
     movements = client.get(f"/api/reports/center/inventory/{product_id}/movements")
     assert movements.status_code == 200
     body = movements.json()
-    assert body["product"]["oem"] == "RPT-SKU-1"
+    assert body["product"]["code"] == "RPT-SKU-1"
     assert body["total"] == 1
     assert body["rows"][0]["type"] == "OUT"
     assert body["rows"][0]["quantity"] == 1
@@ -1382,10 +1382,10 @@ def test_report_center_audit_export_is_super_admin_only(client, session):
 
 def test_report_center_low_stock_excludes_sold_out(client, session):
     session.add_all([
-        Product(oem="LS-1", name="Bajo stock", stock=2, min_stock=5, price=10, cost_price=5),
-        Product(oem="LS-2", name="Sobre linea propia", stock=8, min_stock=10, price=10, cost_price=5),
-        Product(oem="LS-3", name="Agotado", stock=0, min_stock=10, price=10, cost_price=5),
-        Product(oem="LS-4", name="Normal", stock=20, min_stock=5, price=10, cost_price=5),
+        Product(code="LS-1", name="Bajo stock", stock=2, min_stock=5, price=10, cost_price=5),
+        Product(code="LS-2", name="Sobre linea propia", stock=8, min_stock=10, price=10, cost_price=5),
+        Product(code="LS-3", name="Agotado", stock=0, min_stock=10, price=10, cost_price=5),
+        Product(code="LS-4", name="Normal", stock=20, min_stock=5, price=10, cost_price=5),
     ])
     session.commit()
     res = client.get("/api/reports/center/summary?start_date=2026-11-01&end_date=2026-11-30&lang=es")

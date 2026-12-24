@@ -162,7 +162,6 @@ CLIENT_TYPE = {
     "Mayorista": {"es": "Mayor 1", "zh": "批发 1", "en": "Wholesale 1"},
     "Mayor 2": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
     "Especial": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
-    "Taller": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
     "Mayor 3": {"es": "Mayor 3", "zh": "批发 3", "en": "Wholesale 3"},
 }
 
@@ -281,7 +280,7 @@ COLUMNS: dict[str, list[dict[str, Any]]] = {
         _col("supplier_invoice_no", _labels("Factura Proveedor", "供应商发票号", "Supplier Invoice"), "code"),
     ],
     "inventory": [
-        _col("oem", _labels("Código", "编码", "Code"), "code"),
+        _col("code", _labels("Código", "编码", "Code"), "code"),
         _col("name", _labels("Nombre", "商品名称", "Name"), "text"),
         _col("brand", _labels("Marca", "品牌", "Brand"), "text"),
         _col("category", _labels("Categoría", "分类", "Category"), "text"),
@@ -1024,7 +1023,7 @@ def collect_section(
         )
 
         product_key = func.coalesce(
-            func.nullif(OrderItem.oem, ""),
+            func.nullif(OrderItem.code, ""),
             func.nullif(OrderItem.name, ""),
             "-",
         )
@@ -1035,7 +1034,7 @@ def collect_section(
         top_rows = session.exec(
             select(
                 product_key.label("key"),
-                func.min(OrderItem.oem).label("oem"),
+                func.min(OrderItem.code).label("code"),
                 func.min(OrderItem.name).label("name"),
                 func.coalesce(func.sum(OrderItem.quantity), 0).label("qty"),
                 product_amount.label("amount"),
@@ -1052,7 +1051,7 @@ def collect_section(
         ).all()
         top_products = [
             {
-                "oem": row.oem,
+                "code": row.code,
                 "name": row.name,
                 "qty": float(row.qty or 0),
                 "amount": round(float(row.amount or 0.0), 2),
@@ -1157,11 +1156,11 @@ def collect_section(
                 rows.append(row)
 
     elif section == "inventory":
-        products = session.exec(select(Product).order_by(Product.oem.asc())).all()
+        products = session.exec(select(Product).order_by(Product.code.asc())).all()
         for product in products:
             row = {
                 "id": product.id,
-                "oem": product.oem,
+                "code": product.code,
                 "name": product.name,
                 "brand": product.brand,
                 "category": product.category,
@@ -1173,7 +1172,7 @@ def collect_section(
                 "min_stock": float(product.min_stock or 0),
                 "is_active": bool(product.is_active),
             }
-            if _search_match([row["oem"], row["name"], row["brand"], row["category"]], q):
+            if _search_match([row["code"], row["name"], row["brand"], row["category"]], q):
                 rows.append(row)
 
     elif section == "clients":

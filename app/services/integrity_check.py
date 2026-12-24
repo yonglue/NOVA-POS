@@ -187,7 +187,7 @@ def compute_inventory_drift(session: Session) -> dict[str, Any]:
         if stored < 0:
             negative_items.append({
                 "part_id": part.id,
-                "oem": part.oem,
+                "code": part.code,
                 "name": part.name,
                 "brand": part.brand,
                 "stock": float(stored),
@@ -195,7 +195,7 @@ def compute_inventory_drift(session: Session) -> dict[str, Any]:
         if diff.copy_abs() >= QTY_STEP:
             drift_items.append({
                 "part_id": part.id,
-                "oem": part.oem,
+                "code": part.code,
                 "name": part.name,
                 "brand": part.brand,
                 "stored_stock": float(stored),
@@ -561,12 +561,12 @@ def build_integrity_csv_data(
                 ])
             elif category == "inventory_drift":
                 rows.append([
-                    item["part_id"], item["oem"], item["name"], item["brand"],
+                    item["part_id"], item["code"], item["name"], item["brand"],
                     item["stored_stock"], item["ledger_stock"], item["difference"],
                 ])
             elif category == "inventory_negative":
                 rows.append([
-                    item["part_id"], item["oem"], item["name"], item["brand"],
+                    item["part_id"], item["code"], item["name"], item["brand"],
                     item["stock"],
                 ])
             elif category == "order_total":
@@ -602,13 +602,13 @@ def build_integrity_csv_data(
         ])
     for item in data.get("inventory_drift", []):
         rows.append([
-            _label("inventory_drift"), item["part_id"], f'{item["oem"]} · {item["name"]}',
+            _label("inventory_drift"), item["part_id"], f'{item["code"]} · {item["name"]}',
             item["stored_stock"], item["ledger_stock"], item["difference"],
             item["brand"] or "",
         ])
     for item in data.get("inventory_negative", []):
         rows.append([
-            _label("inventory_negative"), item["part_id"], f'{item["oem"]} · {item["name"]}',
+            _label("inventory_negative"), item["part_id"], f'{item["code"]} · {item["name"]}',
             item["stock"], "", "", item["brand"] or "",
         ])
     for item in data.get("order_total", []):

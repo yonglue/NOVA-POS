@@ -8,7 +8,7 @@
 
 使用方式：
     from app.i18n import t
-    raise HTTPException(status_code=400, detail=t("INSUFFICIENT_STOCK", part=oem, available=5))
+    raise HTTPException(status_code=400, detail=t("INSUFFICIENT_STOCK", part=code, available=5))
 """
 from contextvars import ContextVar
 from typing import Any
@@ -46,9 +46,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Product not found',
     },
     'PART_ARCHIVED': {
-        "es": 'El producto {oem} está archivado y no admite movimientos de inventario',
-        "zh": '商品 {oem} 已归档，不能做库存变动',
-        "en": 'Product {oem} is archived and cannot be moved in inventory',
+        "es": 'El producto {code} está archivado y no admite movimientos de inventario',
+        "zh": '商品 {code} 已归档，不能做库存变动',
+        "en": 'Product {code} is archived and cannot be moved in inventory',
     },
     'INITIAL_STOCK_NOT_FOUND': {
         "es": 'No se encontró una carga inicial para este producto',
@@ -71,9 +71,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Initial stock already matches the entered quantity',
     },
     'CODE_AMBIGUOUS_BRAND': {
-        "es": 'Código {oem} tiene múltiples marcas, especifique la marca correcta',
-        "zh": '编码 {oem} 有多个品牌，请指定正确的品牌',
-        "en": 'Code {oem} has multiple brands, please specify the correct brand',
+        "es": 'Código {code} tiene múltiples marcas, especifique la marca correcta',
+        "zh": '编码 {code} 有多个品牌，请指定正确的品牌',
+        "en": 'Code {code} has multiple brands, please specify the correct brand',
     },
     'UNIT_CONVERSION_FAILED': {
         "es": 'Error de conversión de unidad: {error}',
@@ -96,9 +96,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Order cannot be empty',
     },
     'ITEM_QTY_POSITIVE': {
-        "es": 'La cantidad del producto {oem} debe ser mayor que 0',
-        "zh": '商品 {oem} 的数量必须大于 0',
-        "en": 'Quantity of product {oem} must be greater than 0',
+        "es": 'La cantidad del producto {code} debe ser mayor que 0',
+        "zh": '商品 {code} 的数量必须大于 0',
+        "en": 'Quantity of product {code} must be greater than 0',
     },
     'INSUFFICIENT_STOCK': {
         "es": 'Stock insuficiente: {part_name} · disponible {available}',
@@ -106,9 +106,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Insufficient stock: {part_name} · available {available}',
     },
     'ITEM_PRICE_POSITIVE': {
-        "es": 'El precio del producto {oem} debe ser mayor que 0',
-        "zh": '商品 {oem} 的价格必须大于 0',
-        "en": 'Price of product {oem} must be greater than 0',
+        "es": 'El precio del producto {code} debe ser mayor que 0',
+        "zh": '商品 {code} 的价格必须大于 0',
+        "en": 'Price of product {code} must be greater than 0',
     },
     'IGTF_NEGATIVE': {
         "es": 'El monto IGTF no puede ser negativo',
@@ -161,14 +161,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'This order has already been refunded, cannot repeat',
     },
     'REFUND_ITEM_AMBIGUOUS': {
-        "es": 'La línea {oem} no identifica un producto único, reembolso cancelado',
-        "zh": '{oem} 行无法唯一识别商品，退款已取消',
-        "en": 'Line {oem} does not identify a unique product, refund cancelled',
+        "es": 'La línea {code} no identifica un producto único, reembolso cancelado',
+        "zh": '{code} 行无法唯一识别商品，退款已取消',
+        "en": 'Line {code} does not identify a unique product, refund cancelled',
     },
     'REFUND_PART_GONE': {
-        "es": 'El producto {oem} ya no existe, reembolso cancelado',
-        "zh": '商品 {oem} 已不存在，退款已取消',
-        "en": 'Product {oem} no longer exists, refund cancelled',
+        "es": 'El producto {code} ya no existe, reembolso cancelado',
+        "zh": '商品 {code} 已不存在，退款已取消',
+        "en": 'Product {code} no longer exists, refund cancelled',
     },
     'REFUND_CLIENT_GONE': {
         "es": 'El perfil del cliente a crédito fue eliminado, no se puede revertir la deuda',
@@ -301,14 +301,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'System already initialized',
     },
     'TX_PRODUCT_CODE_NOT_FOUND': {
-        "es": 'Producto con código [{oem}] no existe, no se puede operar inventario',
-        "zh": '编码 [{oem}] 的商品不存在，无法操作库存',
-        "en": 'Product code [{oem}] does not exist, cannot operate inventory',
+        "es": 'Producto con código [{code}] no existe, no se puede operar inventario',
+        "zh": '编码 [{code}] 的商品不存在，无法操作库存',
+        "en": 'Product code [{code}] does not exist, cannot operate inventory',
     },
     'TX_CODE_AMBIGUOUS': {
-        "es": 'Código [{oem}] tiene múltiples marcas, no se puede identificar el producto. Use POS o recepción de compra con marca',
-        "zh": '编码 [{oem}] 有多个品牌，无法唯一识别商品。请使用带品牌的 POS 或采购收货',
-        "en": 'Code [{oem}] has multiple brands, cannot identify product. Use POS or purchase receive with brand',
+        "es": 'Código [{code}] tiene múltiples marcas, no se puede identificar el producto. Use POS o recepción de compra con marca',
+        "zh": '编码 [{code}] 有多个品牌，无法唯一识别商品。请使用带品牌的 POS 或采购收货',
+        "en": 'Code [{code}] has multiple brands, cannot identify product. Use POS or purchase receive with brand',
     },
     'TX_INVALID_TYPE': {
         "es": "Tipo de movimiento inválido, solo 'IN' o 'OUT'",
@@ -341,9 +341,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Only manual IN/OUT movements can be deleted; refund/purchase movements must go through their own flows',
     },
     'TX_ROLLBACK_AMBIGUOUS': {
-        "es": 'Código [{oem}] tiene múltiples marcas, no se puede determinar qué fila revertir; separe el archivo de producto',
-        "zh": '编码 [{oem}] 有多个品牌，无法确定回滚行；请拆分商品档案',
-        "en": 'Code [{oem}] has multiple brands, cannot determine which row to rollback; split product file',
+        "es": 'Código [{code}] tiene múltiples marcas, no se puede determinar qué fila revertir; separe el archivo de producto',
+        "zh": '编码 [{code}] 有多个品牌，无法确定回滚行；请拆分商品档案',
+        "en": 'Code [{code}] has multiple brands, cannot determine which row to rollback; split product file',
     },
     'TX_ROLLBACK_INSUFFICIENT_STOCK': {
         "es": 'No se puede eliminar esta entrada: stock actual {stock}, movimiento {qty}. El stock quedaría negativo.',
@@ -426,14 +426,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Enter at least one quantity to receive',
     },
     'PO_RECEIVE_ITEM_NOT_FOUND': {
-        "es": 'El producto {oem} no pertenece a esta orden',
-        "zh": '商品 {oem} 不属于该采购单',
-        "en": 'Product {oem} does not belong to this PO',
+        "es": 'El producto {code} no pertenece a esta orden',
+        "zh": '商品 {code} 不属于该采购单',
+        "en": 'Product {code} does not belong to this PO',
     },
     'PO_RECEIVE_EXCEEDS': {
-        "es": 'La cantidad recibida de {oem} excede lo pendiente ({pending})',
-        "zh": '商品 {oem} 的收货数量超过待收数量（{pending}）',
-        "en": 'Received quantity for {oem} exceeds pending ({pending})',
+        "es": 'La cantidad recibida de {code} excede lo pendiente ({pending})',
+        "zh": '商品 {code} 的收货数量超过待收数量（{pending}）',
+        "en": 'Received quantity for {code} exceeds pending ({pending})',
     },
     'PO_PARSE_FAILED': {
         "es": 'Error al analizar detalles de la orden: {error}',
@@ -446,24 +446,24 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'PO {po_no} has lines without Code',
     },
     'PO_INVALID_NUMBER': {
-        "es": 'Valor no válido en línea de orden (Código={oem})',
-        "zh": '采购行数值无效（编码={oem}）',
-        "en": 'Invalid value in PO line (Code={oem})',
+        "es": 'Valor no válido en línea de orden (Código={code})',
+        "zh": '采购行数值无效（编码={code}）',
+        "en": 'Invalid value in PO line (Code={code})',
     },
     'PO_QTY_POSITIVE_INT': {
-        "es": 'La cantidad debe ser un entero positivo (Código={oem})',
-        "zh": '数量必须为正整数（编码={oem}）',
-        "en": 'Quantity must be a positive integer (Code={oem})',
+        "es": 'La cantidad debe ser un entero positivo (Código={code})',
+        "zh": '数量必须为正整数（编码={code}）',
+        "en": 'Quantity must be a positive integer (Code={code})',
     },
     'PO_PRICE_POSITIVE': {
-        "es": 'El precio unitario debe ser mayor que 0 (Código={oem})',
-        "zh": '单价必须大于 0（编码={oem}）',
-        "en": 'Unit price must be greater than 0 (Code={oem})',
+        "es": 'El precio unitario debe ser mayor que 0 (Código={code})',
+        "zh": '单价必须大于 0（编码={code}）',
+        "en": 'Unit price must be greater than 0 (Code={code})',
     },
     'PO_PART_STOCK_ABNORMAL': {
-        "es": 'Estado de stock anormal para {oem}, reintente',
-        "zh": '{oem} 库存状态异常，请重试',
-        "en": 'Abnormal stock state for {oem}, please retry',
+        "es": 'Estado de stock anormal para {code}, reintente',
+        "zh": '{code} 库存状态异常，请重试',
+        "en": 'Abnormal stock state for {code}, please retry',
     },
     'PO_PART_CONFLICT': {
         "es": 'Conflicto de archivo de producto (Código + marca ya existe), actualice e intente de nuevo',
@@ -481,9 +481,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Quotation not found',
     },
     'QUOTE_QTY_POSITIVE': {
-        "es": 'Operación inválida: la cantidad de {oem} debe ser mayor que 0',
-        "zh": '操作无效：{oem} 的数量必须大于 0',
-        "en": 'Invalid operation: quantity of {oem} must be greater than 0',
+        "es": 'Operación inválida: la cantidad de {code} debe ser mayor que 0',
+        "zh": '操作无效：{code} 的数量必须大于 0',
+        "en": 'Invalid operation: quantity of {code} must be greater than 0',
     },
     'QUOTE_CREDIT_CONFLICT': {
         "es": 'Límite de crédito excedido, conflicto de concurrencia',
@@ -631,14 +631,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Repayment failed: client does not exist or debt changed, refresh and retry',
     },
     'PRODUCT_CODE_BRAND_EXISTS': {
-        "es": 'Ya existe un producto con código {oem} + marca {brand}, edítelo directamente',
-        "zh": '编码 {oem} + 品牌 {brand} 的商品已存在，请直接编辑',
-        "en": 'Product code {oem} + brand {brand} already exists, edit it directly',
+        "es": 'Ya existe un producto con código {code} + marca {brand}, edítelo directamente',
+        "zh": '编码 {code} + 品牌 {brand} 的商品已存在，请直接编辑',
+        "en": 'Product code {code} + brand {brand} already exists, edit it directly',
     },
     'PO_CODE_BRAND_CONFLICT': {
-        "es": 'El Código {oem} ya existe con otra marca ({existing}), la marca de esta orden es {brand}; confirme la marca antes de recibir o cree el producto manualmente',
-        "zh": '编码 {oem} 已存在其他品牌 ({existing})，本单品牌为 {brand}；请确认品牌后再收货，或先手工建商品',
-        "en": "Code {oem} already exists with another brand ({existing}), this order's brand is {brand}; confirm the brand before receiving or create the product manually",
+        "es": 'El Código {code} ya existe con otra marca ({existing}), la marca de esta orden es {brand}; confirme la marca antes de recibir o cree el producto manualmente',
+        "zh": '编码 {code} 已存在其他品牌 ({existing})，本单品牌为 {brand}；请确认品牌后再收货，或先手工建商品',
+        "en": "Code {code} already exists with another brand ({existing}), this order's brand is {brand}; confirm the brand before receiving or create the product manually",
     },
     'PART_FILE_UNSUPPORTED': {
         "es": 'Formato de archivo no soportado: {filename}',

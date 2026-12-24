@@ -24,8 +24,8 @@ def engine(tmp_path):
     return eng
 
 
-def _seed(s: Session, oem: str = "SKU-1") -> int:
-    p = Product(oem=oem, name="Test Item")
+def _seed(s: Session, code: str = "SKU-1") -> int:
+    p = Product(code=code, name="Test Item")
     s.add(p); s.commit(); s.refresh(p)
     return p.id
 

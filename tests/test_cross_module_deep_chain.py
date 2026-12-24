@@ -41,7 +41,7 @@ def test_purchase_cost_flows_through_pos_cogs_refund_and_reports(
     _open_shift(client)
 
     product = Product(
-        oem="DEEP-COST",
+        code="DEEP-COST",
         name="Deep Cost Product",
         brand="DEEP",
         stock=10,
@@ -64,7 +64,7 @@ def test_purchase_cost_flows_through_pos_cogs_refund_and_reports(
             "supplier_invoice_no": "DEEP-F-001",
             "items": [
                 {
-                    "oem": product.oem,
+                    "code": product.code,
                     "name": product.name,
                     "brand": product.brand,
                     "quantity": 10,
@@ -95,7 +95,7 @@ def test_purchase_cost_flows_through_pos_cogs_refund_and_reports(
             "payment_method": "Cash_USD",
             "items": [
                 {
-                    "oem": product.oem,
+                    "code": product.code,
                     "name": product.name,
                     "brand": product.brand,
                     "quantity": 2,
@@ -163,7 +163,7 @@ def test_credit_collection_and_refund_share_one_cash_drawer(
     shift_id = _open_shift(client)
 
     product = Product(
-        oem="DEEP-CASH",
+        code="DEEP-CASH",
         name="Deep Cash Product",
         brand="DEEP",
         stock=10,
@@ -184,7 +184,7 @@ def test_credit_collection_and_refund_share_one_cash_drawer(
             "payment_method": "Cash_USD",
             "items": [
                 {
-                    "oem": product.oem,
+                    "code": product.code,
                     "name": product.name,
                     "brand": product.brand,
                     "quantity": 2,
@@ -211,7 +211,7 @@ def test_credit_collection_and_refund_share_one_cash_drawer(
             "payment_splits": {"cashUsd": 0, "cashBs": 0, "cardPos": 0, "pagoMovil": 0},
             "items": [
                 {
-                    "oem": product.oem,
+                    "code": product.code,
                     "name": product.name,
                     "brand": product.brand,
                     "quantity": 1,

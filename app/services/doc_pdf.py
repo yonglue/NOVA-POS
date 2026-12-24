@@ -1351,8 +1351,8 @@ def _item_rows(items, use_tax_col: bool = False, lang: str = "es"):
     rows = []
     product_word = {"zh": "商品", "en": "Product"}.get(lang, "Producto")
     for item in items:
-        oem = _field(item, "oem", "") or ""
-        name = (_field(item, "name", "") or "").strip() or f"{product_word} {oem}".strip()
+        code = _field(item, "code", "") or ""
+        name = (_field(item, "name", "") or "").strip() or f"{product_word} {code}".strip()
         qty = Decimal(str(_field(item, "quantity", 0) or 0))
         price = Decimal(str(_field(item, "price", _field(item, "unit_price", _field(item, "price_usd", 0))) or 0)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -1364,7 +1364,7 @@ def _item_rows(items, use_tax_col: bool = False, lang: str = "es"):
             amount = (price * qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         else:
             amount = Decimal(str(stored_subtotal or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        rows.append([oem, name, money(price), _qty_label(item, qty, lang=lang), money(amount)])
+        rows.append([code, name, money(price), _qty_label(item, qty, lang=lang), money(amount)])
     return rows
 
 
@@ -1706,8 +1706,8 @@ def build_purchase_order_pdf(
         rows = [
             [
                 str(index + 1),
-                (_field(item, "name", "") or "").strip() or f"Producto {_field(item, 'oem', '') or ''}".strip(),
-                _field(item, "oem", "") or "",
+                (_field(item, "name", "") or "").strip() or f"Producto {_field(item, 'code', '') or ''}".strip(),
+                _field(item, "code", "") or "",
                 f"{float(_field(item, 'quantity', 0) or 0):g}",
                 money(_field(item, "price", _field(item, "unit_price", 0)) or 0),
                 money(
@@ -1736,7 +1736,7 @@ def build_purchase_order_pdf(
         try:
             for received in json.loads(getattr(po, "received_items_json", None) or "[]"):
                 key = (
-                    (received.get("oem") or "").strip().upper(),
+                    (received.get("code") or "").strip().upper(),
                     (received.get("brand") or "GENERAL").strip().upper() or "GENERAL",
                 )
                 received_map[key] = received_map.get(key, 0) + float(received.get("received_quantity") or 0)
@@ -1757,7 +1757,7 @@ def build_purchase_order_pdf(
         total_pending = 0.0
         for index, item in enumerate(items):
             key = (
-                (_field(item, "oem", "") or "").strip().upper(),
+                (_field(item, "code", "") or "").strip().upper(),
                 (_field(item, "brand", "GENERAL") or "GENERAL").strip().upper() or "GENERAL",
             )
             ordered = float(_field(item, "quantity", 0) or 0)
@@ -1768,8 +1768,8 @@ def build_purchase_order_pdf(
             total_pending += pending
             rows.append([
                 str(index + 1),
-                (_field(item, "name", "") or "").strip() or f"Producto {_field(item, 'oem', '') or ''}".strip(),
-                _field(item, "oem", "") or "",
+                (_field(item, "name", "") or "").strip() or f"Producto {_field(item, 'code', '') or ''}".strip(),
+                _field(item, "code", "") or "",
                 f"{ordered:g}",
                 f"{received:g}",
                 f"{pending:g}",

@@ -5,7 +5,7 @@
 
 from typing import List, Literal, Optional, Union
 from datetime import date
-from pydantic import AliasChoices, BaseModel, Field, condecimal
+from pydantic import BaseModel, Field, condecimal
 from decimal import Decimal
 
 # 🌟 定义通用金额与汇率精度类型
@@ -52,7 +52,7 @@ class CreateStaffPayload(BaseModel):
 
 # ──────────────────────────── 报价 / 开单 ────────────────────────────
 class QuotationItemPayload(BaseModel):
-    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
+    code: str
     name: str
     brand: str
     # 负数/零由路由返回 400（历史契约），这里只限制精度与上限。
@@ -122,9 +122,7 @@ class ClientPaymentPayload(BaseModel):
 
 # ──────────────────────────── 采购收货 ────────────────────────────
 class PurchaseItemPayload(BaseModel):
-    oem: str = Field(
-        min_length=1, max_length=100, validation_alias=AliasChoices("oem", "code")
-    )
+    code: str = Field(min_length=1, max_length=100)
     name: str = Field(min_length=1, max_length=150)
     brand: Optional[str] = Field(default=None, max_length=50)
     # 数量必须为正数；是否允许小数由商品基础单位决定。
@@ -146,9 +144,7 @@ class CreatePurchaseOrderRequest(BaseModel):
 
 
 class ReceivePurchaseOrderItem(BaseModel):
-    oem: str = Field(
-        min_length=1, max_length=100, validation_alias=AliasChoices("oem", "code")
-    )
+    code: str = Field(min_length=1, max_length=100)
     brand: Optional[str] = Field(default=None, max_length=50)
     quantity: PositiveQuantity = Field(le=1_000_000)
 
@@ -187,7 +183,7 @@ class SupplierPaymentPayload(BaseModel):
 
 # ──────────────────────────── POS 收银 ────────────────────────────
 class POSItemPayload(BaseModel):
-    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
+    code: str
     name: str
     brand: Optional[str] = "GENERAL"
     quantity: PositiveQuantity  # 0 / 负数直接 422
@@ -427,14 +423,14 @@ class PartCreate(BaseModel):
     max_stock: QuantityType = Field(default=Decimal("9999"))
 
     """POST /api/parts/json 的入参。"""
-    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
+    code: str
     name: str
     brand: str
     category: str
     stock: QuantityType
     price: str
     cost_price: str = "0.00"
-    taller_price: str = "0.00"
+    mayor2_price: str = "0.00"
     mayorista_price: str = "0.00"
     mayor3_price: str = "0.00"
     tax_rate: str
@@ -449,7 +445,7 @@ class BulkPartCreateItem(BaseModel):
     避免单行错误导致整批 422。
     """
 
-    oem: Union[str, int, float] = ""
+    code: Union[str, int, float] = ""
     name: str = ""
     brand: str = "GENERAL"
     category: str = "Sin categoría"
@@ -460,7 +456,7 @@ class BulkPartCreateItem(BaseModel):
     cost_price: Union[str, int, float] = "0"
     tax_rate: Union[str, int, float] = "0.16"
     mayorista_price: Union[str, int, float] = "0"
-    taller_price: Union[str, int, float] = "0"
+    mayor2_price: Union[str, int, float] = "0"
     mayor3_price: Union[str, int, float] = "0"
     min_stock: Union[str, int, float] = "0"
     max_stock: Union[str, int, float] = "9999"
@@ -475,9 +471,9 @@ class PartUpdate(BaseModel):
 
     与 PartCreate 的语义差异：
     * cost_price：不传 = 保持原值（不是 0）
-    * taller_price / mayorista_price：不传 = 保持原值
+    * mayor2_price / mayorista_price：不传 = 保持原值
     """
-    oem: str = Field(validation_alias=AliasChoices("oem", "code"))
+    code: str
     name: str
     brand: str
     category: str
@@ -488,7 +484,7 @@ class PartUpdate(BaseModel):
     expected_stock: Optional[QuantityType] = Field(default=None)
     price: str
     cost_price: Optional[str] = None
-    taller_price: Optional[str] = None
+    mayor2_price: Optional[str] = None
     mayorista_price: Optional[str] = None
     mayor3_price: Optional[str] = None
     tax_rate: str

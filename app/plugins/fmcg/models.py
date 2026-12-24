@@ -2,7 +2,7 @@
 
 设计约束：
 * 表名一律 `fmcg_` 前缀，避免与既有表冲突
-* 不改动既有 autopart / client / orders 表，FK 引用其主键
+* 不改动既有 products / client / orders 表，FK 引用其主键
 * 金额统一用 Decimal(12,4)，避免 float 精度问题
 * Wallet.balance 是冗余列，真相在 WalletLedger，由服务层保证一致
 """

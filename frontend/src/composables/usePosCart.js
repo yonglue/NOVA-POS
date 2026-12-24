@@ -36,7 +36,7 @@ export function usePosCart() {
 
     // 同商品编码（SKU）+ 同销售单位才合并；base 和 box 必须保持两行
     const existing = cartItems.value.find(
-      (i) => i.oem === part.oem && (i.unit_code || "base") === unitCode,
+      (i) => i.code === part.code && (i.unit_code || "base") === unitCode,
     );
     if (existing) {
       existing.quantity = normalizeQty(existing.quantity + qty, {
@@ -49,7 +49,7 @@ export function usePosCart() {
     } else {
       cartItems.value.push({
         id: part.id,
-        oem: part.oem,
+        code: part.code,
         name: part.name,
         brand: part.brand,
         price: part.price,

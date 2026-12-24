@@ -10,13 +10,13 @@ def test_create_part_with_multi_prices(client: TestClient, session: Session):
     """
     # 使用 Form 数据提交，模拟前端新增商品
     data = {
-        "oem": "TEST-VIP-PART-01",
+        "code": "TEST-VIP-PART-01",
         "name": "多级价格测试商品",
         "brand": "GENERAL",
         "category": "测试类",
         "stock": "100",
         "price": "15.00",           # 零售（Regular）
-        "taller_price": "12.00",    # Taller
+        "mayor2_price": "12.00",    # Mayor 2
         "mayorista_price": "10.00", # Mayorista
         "mayor3_price": "9.00",     # Mayor 3
         "cost_price": "5.00",
@@ -26,10 +26,10 @@ def test_create_part_with_multi_prices(client: TestClient, session: Session):
     assert response.status_code == 200, response.text
     
     # 验证数据库是否存对了
-    part = session.exec(select(Product).where(Product.oem == "TEST-VIP-PART-01")).first()
+    part = session.exec(select(Product).where(Product.code == "TEST-VIP-PART-01")).first()
     assert part is not None
     assert part.price == 15.00
-    assert part.taller_price == 12.00
+    assert part.mayor2_price == 12.00
     assert part.mayorista_price == 10.00
     assert part.mayor3_price == 9.00
 
@@ -58,8 +58,8 @@ def test_pos_checkout_with_vip_price(client: TestClient, session: Session):
     """
     # 1. 准备商品数据：库存 10，进价 5
     part = Product(
-        oem="TEST-POS-VIP", name="POS VIP测试", stock=10, 
-        price=15.0, taller_price=12.0, mayorista_price=10.0, 
+        code="TEST-POS-VIP", name="POS VIP测试", stock=10, 
+        price=15.0, mayor2_price=12.0, mayorista_price=10.0, 
         cost_price=5.0, tax_rate=0.16
     )
     session.add(part)
@@ -82,7 +82,7 @@ def test_pos_checkout_with_vip_price(client: TestClient, session: Session):
         "sale_mode": "mayor",
         "items": [
             {
-                "oem": "TEST-POS-VIP",
+                "code": "TEST-POS-VIP",
                 "name": "POS VIP测试",
                 "brand": "GENERAL",
                 "quantity": 2,       # 买 2 个

@@ -13,7 +13,7 @@ from app.services.pos_checkout import assert_price_redlines
 
 def _product(**overrides):
     values = dict(
-        oem="QA-COST-1",
+        code="QA-COST-1",
         name="Producto QA",
         brand="GENERAL",
         stock=20,
@@ -30,7 +30,7 @@ def test_above_cost_needs_no_approval(session: Session):
     session.commit()
 
     actor = Actor("cajero", "cashier", ["pos:access", "pos:checkout"])
-    item = POSItemPayload(oem="QA-COST-1", name="Producto QA", brand="GENERAL", quantity=1, price=12.0)
+    item = POSItemPayload(code="QA-COST-1", name="Producto QA", brand="GENERAL", quantity=1, price=12.0)
 
     assert assert_price_redlines(session, [item], None, actor) is None
 
@@ -41,7 +41,7 @@ def test_cashier_below_cost_requires_manager_password(session: Session):
     session.commit()
 
     cashier = Actor("cajero", "cashier", ["pos:access", "pos:checkout"])
-    item = POSItemPayload(oem="QA-COST-1", name="Producto QA", brand="GENERAL", quantity=1, price=5.0)
+    item = POSItemPayload(code="QA-COST-1", name="Producto QA", brand="GENERAL", quantity=1, price=5.0)
 
     with pytest.raises(HTTPException) as exc:
         assert_price_redlines(session, [item], None, cashier)
@@ -60,7 +60,7 @@ def test_manager_with_discount_permission_can_confirm_without_second_password(se
     session.commit()
 
     manager = Actor("gerente", "manager", ["pos:access", "pos:checkout", "pos:discount"])
-    item = POSItemPayload(oem="QA-COST-1", name="Producto QA", brand="GENERAL", quantity=1, price=5.0)
+    item = POSItemPayload(code="QA-COST-1", name="Producto QA", brand="GENERAL", quantity=1, price=5.0)
 
     assert assert_price_redlines(session, [item], None, manager) == "gerente"
 
@@ -71,7 +71,7 @@ def test_packaging_cost_is_compared_per_sales_unit(session: Session):
 
     cashier = Actor("cajero", "cashier", ["pos:access", "pos:checkout"])
     item = POSItemPayload(
-        oem="QA-COST-1",
+        code="QA-COST-1",
         name="Producto QA",
         brand="GENERAL",
         quantity=1,

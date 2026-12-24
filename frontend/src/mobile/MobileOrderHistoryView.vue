@@ -201,10 +201,10 @@
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="item in selectedOrder.items" :key="item.oem" class="border-b border-line text-xs">
+                    <tr v-for="item in selectedOrder.items" :key="item.code" class="border-b border-line text-xs">
                       <td class=" pr-2">
                         <p class="font-bold text-primary">{{ item.name }}</p>
-                        <p class="text-[10px] text-muted font-mono">{{ item.oem }}</p>
+                        <p class="text-[10px] text-muted font-mono">{{ item.code }}</p>
                       </td>
                       <td class=" text-center text-secondary">{{ item.quantity }}</td>
                       <td class=" text-right font-bold text-primary">{{ formatMoney(item.amount ?? item.price * item.quantity) }}</td>

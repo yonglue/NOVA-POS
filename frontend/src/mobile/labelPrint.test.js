@@ -13,9 +13,9 @@ import {
 } from "./labelPrint";
 
 const parts = [
-  { id: 1, oem: "ABC-1", name: "Producto de ejemplo", brand: "GENÉRICA", price: 10, mayorista_price: 8, taller_price: 6 },
-  { id: 2, oem: "ABC-1", name: "Producto general", brand: "GENERAL", price: 7 },
-  { id: 3, oem: "X-2", name: "Artículo de ejemplo", brand: "GENERAL", price: 20, internal_code: "INT-3" },
+  { id: 1, code: "ABC-1", name: "Producto de ejemplo", brand: "GENÉRICA", price: 10, mayorista_price: 8, mayor2_price: 6 },
+  { id: 2, code: "ABC-1", name: "Producto general", brand: "GENERAL", price: 7 },
+  { id: 3, code: "X-2", name: "Artículo de ejemplo", brand: "GENERAL", price: 20, internal_code: "INT-3" },
 ];
 
 describe("mobile labelPrint helpers", () => {
@@ -150,7 +150,7 @@ describe("mobile labelPrint helpers", () => {
 describe("label template support", () => {
   const tpl = (overrides = {}) => ({
     paper_size: { width_mm: 45, height_mm: 65 },
-    blocks: ["name", "barcode", "price", "oem", "type"].map((type) => ({
+    blocks: ["name", "barcode", "price", "product_code", "type"].map((type) => ({
       type,
       enabled: true,
       options: overrides[type] || {},
@@ -175,7 +175,7 @@ describe("label template support", () => {
       blocks: [
         { type: "price", enabled: true, options: { show_usd: true, show_bs: false } },
         { type: "name", enabled: true, options: { lines: 3, show_brand: false } },
-        { type: "oem", enabled: true, options: { show_oem: false, show_code: true } },
+        { type: "product_code", enabled: true, options: { show_product_code: false, show_code: true } },
         { type: "barcode", enabled: false, options: {} },
         { type: "type", enabled: true, options: { show_type: true } },
       ],
@@ -273,7 +273,7 @@ describe("label template layout parameters", () => {
         },
         { type: "barcode", enabled: true, options: { format: "qr", height_mm: 18, show_text: false } },
         { type: "price", enabled: true, options: { font_size: 16, align: "center", show_usd: true, show_bs: false } },
-        { type: "oem", enabled: true, options: { font_size: 7, align: "right", show_oem: true, show_code: true } },
+        { type: "product_code", enabled: true, options: { font_size: 7, align: "right", show_product_code: true, show_code: true } },
         { type: "type", enabled: true, options: { font_size: 8, align: "center", show_type: true } },
       ],
     };
@@ -303,7 +303,7 @@ describe("label layout options", () => {
       { type: "name", enabled: true, options: {} },
       { type: "barcode", enabled: false, options: {} },
       { type: "price", enabled: true, options: {} },
-      { type: "oem", enabled: true, options: {} },
+      { type: "product_code", enabled: true, options: {} },
       { type: "type", enabled: true, options: {} },
     ],
   });
@@ -383,7 +383,7 @@ describe("label template general settings", () => {
     });
     expect((html.match(/<div class="page">/g) || []).length).toBe(2);
     const emptyName = buildLabelPrintDocument({
-      parts: [{ id: 9, oem: "", name: "", price: 5 }],
+      parts: [{ id: 9, code: "", name: "", price: 5 }],
       mode: "thermal",
       currency: "USD",
       template: {
@@ -402,7 +402,7 @@ describe("label template general settings", () => {
 describe("label template free layout positions", () => {
   const boxed = (overrides = {}) => ({
     paper_size: { width_mm: 45, height_mm: 65 },
-    blocks: ["name", "barcode", "price", "oem", "type"].map((type) => ({
+    blocks: ["name", "barcode", "price", "product_code", "type"].map((type) => ({
       type,
       enabled: true,
       options: type === "barcode" ? { format: "qr" } : {},
@@ -411,7 +411,7 @@ describe("label template free layout positions", () => {
       name: { x_mm: 2, y_mm: 3, w_mm: 40, h_mm: 14 },
       barcode: { x_mm: 3, y_mm: 18, w_mm: 38, h_mm: 16 },
       price: { x_mm: 2, y_mm: 36, w_mm: 40, h_mm: 12 },
-      oem: { x_mm: 2, y_mm: 50, w_mm: 40, h_mm: 7 },
+      product_code: { x_mm: 2, y_mm: 50, w_mm: 40, h_mm: 7 },
       type: { x_mm: 2, y_mm: 58, w_mm: 20, h_mm: 5 },
       ...overrides,
     },

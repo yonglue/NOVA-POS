@@ -20,7 +20,7 @@ import {
 
 const unitPart = {
   id: 1,
-  oem: "SKU-001",
+  code: "SKU-001",
   name: "Producto de ejemplo",
   stock: 10,
   cross_references: "REF-9, PROV-7",
@@ -30,7 +30,7 @@ const unitPart = {
 
 const decimalPart = {
   id: 2,
-  oem: "SKU-010",
+  code: "SKU-010",
   name: "Artículo líquido",
   stock: 5.5,
   units: [{ name: "Litro", code: "LITRO", is_base: true, allows_decimal: true }],
@@ -51,9 +51,9 @@ describe("inventoryOps 扫码匹配", () => {
     expect(normalizeBarcodeValue("ｓｋｕ－００１")).toBe("SKU-001");
     expect(normalizeCodeKey("SKU-001")).toBe(normalizeCodeKey("sku 001"));
     expect(partMatchesCode(unitPart, "SKU001")).toBe(true);
-    expect(partMatchesCode({ oem: "0036000291452" }, "036000291452")).toBe(true);
-    expect(partMatchesCode({ oem: "036000291452" }, "0036000291452")).toBe(true);
-    expect(partMatchesCode({ oem: "036000291452" }, "036000291453")).toBe(false);
+    expect(partMatchesCode({ code: "0036000291452" }, "036000291452")).toBe(true);
+    expect(partMatchesCode({ code: "036000291452" }, "0036000291452")).toBe(true);
+    expect(partMatchesCode({ code: "036000291452" }, "036000291453")).toBe(false);
     expect(barcodeEquivalent("SKU-001", "sku 001")).toBe(true);
     expect(barcodeEquivalent("ABC-1", "ABD-1")).toBe(false);
     expect(barcodeQueryVariants("036000291452")).toEqual(["036000291452", "0036000291452"]);
@@ -64,7 +64,7 @@ describe("inventoryOps 扫码匹配", () => {
   });
 
   it("精确命中排在模糊结果前面，解析优先返回精确项", () => {
-    const fuzzy = { id: 3, oem: "SKU-001-A" };
+    const fuzzy = { id: 3, code: "SKU-001-A" };
     const prioritized = prioritizeScannedParts([fuzzy, unitPart], "SKU-001");
     expect(prioritized[0]).toBe(unitPart);
     expect(findExactCodeMatch(prioritized, "SKU-001")).toBe(unitPart);
@@ -72,15 +72,15 @@ describe("inventoryOps 扫码匹配", () => {
   });
 
   it("没有精确命中时只有唯一结果才自动采用，否则返回 null 让用户选择", () => {
-    const one = { id: 4, oem: "OTRO" };
-    const two = { id: 5, oem: "OTRO-2" };
+    const one = { id: 4, code: "OTRO" };
+    const two = { id: 5, code: "OTRO-2" };
     expect(resolveScannedPart([one], "OTRO")).toBe(one);
     expect(resolveScannedPart([one, two], "OTR")).toBeNull();
     expect(resolveScannedPart([], "OTRO")).toBeNull();
   });
 
   it("离线回退在本地缓存按精确编码或文本模糊过滤", () => {
-    const cached = [unitPart, decimalPart, { id: 6, oem: "X-1", name: "Producto de ejemplo B" }];
+    const cached = [unitPart, decimalPart, { id: 6, code: "X-1", name: "Producto de ejemplo B" }];
     const exact = fallbackCachedPartSearch(cached, "ref-9");
     expect(exact).toHaveLength(1);
     expect(exact[0].id).toBe(1);

@@ -21,7 +21,7 @@ def test_dashboard_stats_financials(client: TestClient, session: Session):
     # ==================== 1. 准备测试数据 ====================
     
     # 1.1 商品：成本 10，售价 15，当前库存 2，最低库存 5（触发预警）
-    part = Product(oem="TEST-DASH-01", name="测试商品", cost_price=10.0, price=15.0, stock=2, min_stock=5)
+    part = Product(code="TEST-DASH-01", name="测试商品", cost_price=10.0, price=15.0, stock=2, min_stock=5)
     session.add(part)
     
     # 1.2 客户：欠款 $100
@@ -53,7 +53,7 @@ def test_dashboard_stats_financials(client: TestClient, session: Session):
     order_item = OrderItem(
         order_id=order.id,
         part_id=part.id,
-        oem=part.oem,
+        code=part.code,
         name=part.name,
         quantity=2,
         price_usd=15.0,

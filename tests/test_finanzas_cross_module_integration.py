@@ -28,7 +28,7 @@ def _today_ve() -> date:
 
 def _seed_cash_sale(session: Session, *, order_no: str = "FIN-ORDER-1") -> tuple[int, int]:
     product = Product(
-        oem="FIN-SKU-1",
+        code="FIN-SKU-1",
         name="Finanzas Producto",
         brand="FIN",
         stock=10,
@@ -62,7 +62,7 @@ def _seed_cash_sale(session: Session, *, order_no: str = "FIN-ORDER-1") -> tuple
 
     item = OrderItem(
         order_id=order.id,
-        oem=product.oem,
+        code=product.code,
         name=product.name,
         quantity=2,
         price_usd=100.0,
@@ -129,7 +129,7 @@ def test_financial_daily_nets_partial_refund_like_summary(client, session: Sessi
 
 def _seed_finance_products(session: Session) -> tuple[Product, Product, Client]:
     cash_product = Product(
-        oem="FIN-CASH",
+        code="FIN-CASH",
         name="Finanzas Contado",
         brand="FIN",
         stock=10,
@@ -138,7 +138,7 @@ def _seed_finance_products(session: Session) -> tuple[Product, Product, Client]:
         tax_rate=0.16,
     )
     credit_product = Product(
-        oem="FIN-CREDIT",
+        code="FIN-CREDIT",
         name="Finanzas Credito",
         brand="FIN",
         stock=5,
@@ -202,7 +202,7 @@ def test_finanzas_full_cross_module_closure(client, session: Session, monkeypatc
             "payment_method": "Cash_USD",
             "items": [
                 {
-                    "oem": cash_product.oem,
+                    "code": cash_product.code,
                     "name": cash_product.name,
                     "brand": cash_product.brand,
                     "quantity": 2,
@@ -238,7 +238,7 @@ def test_finanzas_full_cross_module_closure(client, session: Session, monkeypatc
             "payment_splits": {"cashUsd": 0, "cardPos": 0, "pagoMovil": 0, "cashBs": 0},
             "items": [
                 {
-                    "oem": credit_product.oem,
+                    "code": credit_product.code,
                     "name": credit_product.name,
                     "brand": credit_product.brand,
                     "quantity": 1,
@@ -261,7 +261,7 @@ def test_finanzas_full_cross_module_closure(client, session: Session, monkeypatc
             "supplier_invoice_no": "FIN-F-001",
             "items": [
                 {
-                    "oem": cash_product.oem,
+                    "code": cash_product.code,
                     "name": cash_product.name,
                     "brand": cash_product.brand,
                     "quantity": 5,

@@ -85,7 +85,7 @@ def test_report_payload_type_is_validated(client: TestClient):
 def _pending_order(client: TestClient, session: Session) -> int:
     session.add(
         Product(
-            oem="QUEUE-1",
+            code="QUEUE-1",
             name="Café molido 500g",
             brand="GENERAL",
             stock=10,
@@ -109,7 +109,7 @@ def _pending_order(client: TestClient, session: Session) -> int:
         "igtf_amount": 0,
         "items": [
             {
-                "oem": "QUEUE-1",
+                "code": "QUEUE-1",
                 "name": "Café molido 500g",
                 "brand": "GENERAL",
                 "quantity": 1,

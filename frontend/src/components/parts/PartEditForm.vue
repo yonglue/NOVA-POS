@@ -172,7 +172,7 @@ const belowCostTiers = computed(() => {
   if (Number(props.part?.mayorista_price) > 0 && Number(props.part.mayorista_price) < cost) {
     tiers.push("Mayor 1");
   }
-  if (Number(props.part?.taller_price) > 0 && Number(props.part.taller_price) < cost) {
+  if (Number(props.part?.mayor2_price) > 0 && Number(props.part.mayor2_price) < cost) {
     tiers.push("Mayor 2");
   }
   if (Number(props.part?.mayor3_price) > 0 && Number(props.part.mayor3_price) < cost) {
@@ -199,12 +199,12 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <div class="grid grid-cols-2 gap-x-3 gap-y-2.5">
           <div :class="part.id ? 'col-span-1' : 'col-span-2'">
             <BaseInput
-              v-model="part.oem"
-              data-testid="part-input-oem"
+              v-model="part.code"
+              data-testid="part-input-code"
               :data-autofocus="!part.id ? 'true' : undefined"
               size="sm"
               :label="$tv('Código *')"
-              :error="fieldErrors.oem"
+              :error="fieldErrors.code"
             />
           </div>
           <div v-if="part.id" class="col-span-1">
@@ -274,7 +274,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             :label="$tv('Precio Mayor 1')"
           />
           <PriceMarginInput
-            v-model="part.taller_price"
+            v-model="part.mayor2_price"
             :cost="part.cost_price"
             testid="part-input-mayor2"
             :show-margin="showProfit"

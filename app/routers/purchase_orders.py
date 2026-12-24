@@ -875,18 +875,18 @@ def create_purchase_order(
     _cost_actor: Actor = Depends(RequirePermission("data:cost_view")),
     session: Session = Depends(get_session),
 ):
-    # 同 (oem, brand) 行在收货时按 key 归一，创建时若不拦，金额会按两行算、
+    # 同 (code, brand) 行在收货时按 key 归一，创建时若不拦，金额会按两行算、
     # 数量却只按后一行收（dict 覆盖），100 的订单会只收 50 还标 RECEIVED。
     seen_item_keys: set[tuple[str, str]] = set()
     for item in payload.items:
-        duplicate_key = (normalize_product_code(item.oem), normalize_brand(item.brand))
+        duplicate_key = (normalize_product_code(item.code), normalize_brand(item.brand))
         if duplicate_key in seen_item_keys:
             raise HTTPException(
                 status_code=400,
                 detail={
                     "code": "PO_DUPLICATE_ITEM",
-                    "message": f"Artículo duplicado en la orden: {item.oem} / {item.brand or 'GENERAL'}",
-                    "oem": item.oem,
+                    "message": f"Artículo duplicado en la orden: {item.code} / {item.brand or 'GENERAL'}",
+                    "product_code": item.code,
                     "brand": item.brand or "GENERAL",
                 },
             )
@@ -987,14 +987,14 @@ def update_purchase_order(
 
     seen_item_keys: set[tuple[str, str]] = set()
     for item in payload.items:
-        duplicate_key = (normalize_product_code(item.oem), normalize_brand(item.brand))
+        duplicate_key = (normalize_product_code(item.code), normalize_brand(item.brand))
         if duplicate_key in seen_item_keys:
             raise HTTPException(
                 status_code=400,
                 detail={
                     "code": "PO_DUPLICATE_ITEM",
-                    "message": f"Artículo duplicado en la orden: {item.oem} / {item.brand or 'GENERAL'}",
-                    "oem": item.oem,
+                    "message": f"Artículo duplicado en la orden: {item.code} / {item.brand or 'GENERAL'}",
+                    "product_code": item.code,
                     "brand": item.brand or "GENERAL",
                 },
             )
@@ -1162,9 +1162,9 @@ def receive_purchase_order(
             po_total = (po_base + po_iva + po_igtf).quantize(CENT, rounding=ROUND_HALF_UP)
         po_tax_total = (po_iva + po_igtf).quantize(CENT, rounding=ROUND_HALF_UP)
 
-        def item_key(oem, brand):
+        def item_key(code, brand):
             return (
-                (oem or "").strip().upper(),
+                (code or "").strip().upper(),
                 (brand or "GENERAL").strip().upper() or "GENERAL",
             )
 
@@ -1187,12 +1187,12 @@ def receive_purchase_order(
 
         ordered = {}
         for item in parsed_items:
-            key = item_key(item["oem"], item["brand"])
+            key = item_key(item["code"], item["brand"])
             previous = ordered.get(key)
             if previous is None:
                 ordered[key] = item
                 continue
-            # 兼容修复前已存在、items_json 里同一 (oem,brand) 出现多行的订单：
+            # 兼容修复前已存在、items_json 里同一 (code,brand) 出现多行的订单：
             # 必须合并数量与金额，不能静默丢掉前一行。
             merged_qty = qty(previous["quantity"]) + qty(item["quantity"])
             merged_line_total = (
@@ -1214,7 +1214,7 @@ def receive_purchase_order(
         if po.received_items_json:
             try:
                 for item in json.loads(po.received_items_json):
-                    key = item_key(item.get("oem"), item.get("brand"))
+                    key = item_key(item.get("code"), item.get("brand"))
                     received_map[key] = (
                         received_map.get(key, Decimal("0"))
                         + qty(item.get("received_quantity") or 0)
@@ -1226,11 +1226,11 @@ def receive_purchase_order(
         # payload.items 为空（如旧客户端发送 {}）时按“收剩余全部”兼容处理。
         if payload is not None and payload.items:
             for line in payload.items:
-                key = item_key(line.oem, line.brand)
+                key = item_key(line.code, line.brand)
                 if key not in ordered:
                     raise HTTPException(
                         status_code=400,
-                        detail=t("PO_RECEIVE_ITEM_NOT_FOUND", oem=line.oem),
+                        detail=t("PO_RECEIVE_ITEM_NOT_FOUND", code=line.code),
                     )
                 requested[key] = requested.get(key, Decimal("0")) + qty(line.quantity)
         else:
@@ -1262,7 +1262,7 @@ def receive_purchase_order(
             if received_qty > remaining:
                 raise HTTPException(
                     status_code=400,
-                    detail=t("PO_RECEIVE_EXCEEDS", oem=item["oem"], pending=remaining),
+                    detail=t("PO_RECEIVE_EXCEEDS", code=item["code"], pending=remaining),
                 )
             before_line_base = line_base_at(item, prior_qty)
             after_line_base = line_base_at(item, prior_qty + received_qty)
@@ -1456,7 +1456,7 @@ def receive_purchase_order(
 
 
 class ReturnPurchaseOrderItem(BaseModel):
-    oem: str
+    code: str
     brand: Optional[str] = "GENERAL"
     quantity: float = Field(gt=0)
 
@@ -1504,15 +1504,15 @@ def return_purchase_order(
                 detail=f"No se puede devolver una orden en estado {po.status}",
             )
 
-        def item_key(oem, brand):
-            return (normalize_product_code(oem), normalize_brand(brand))
+        def item_key(code, brand):
+            return (normalize_product_code(code), normalize_brand(brand))
 
         ordered_items = json.loads(po.items_json or "[]")
-        ordered = {item_key(it.get("oem"), it.get("brand")): it for it in ordered_items}
+        ordered = {item_key(it.get("code"), it.get("brand")): it for it in ordered_items}
         received_map: dict[tuple[str, str], Decimal] = {}
         if po.received_items_json:
             for it in json.loads(po.received_items_json):
-                received_map[item_key(it.get("oem"), it.get("brand"))] = qty(
+                received_map[item_key(it.get("code"), it.get("brand"))] = qty(
                     it.get("received_quantity", 0)
                 )
 
@@ -1526,11 +1526,11 @@ def return_purchase_order(
 
         requested: dict[tuple[str, str], Decimal] = {}
         for req_item in payload.items:
-            k = item_key(req_item.oem, req_item.brand)
+            k = item_key(req_item.code, req_item.brand)
             if k not in ordered:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Artículo no pertenece a la orden: {req_item.oem} / {req_item.brand or 'GENERAL'}",
+                    detail=f"Artículo no pertenece a la orden: {req_item.code} / {req_item.brand or 'GENERAL'}",
                 )
             rq = qty(req_item.quantity)
             if rq <= 0:
@@ -1552,15 +1552,15 @@ def return_purchase_order(
             if ret_qty > already_received:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"No se puede devolver más de lo recibido para {item.get('oem')} (recibido: {float(already_received)}, solicitado: {float(ret_qty)})",
+                    detail=f"No se puede devolver más de lo recibido para {item.get('code')} (recibido: {float(already_received)}, solicitado: {float(ret_qty)})",
                 )
 
-            norm_oem = normalize_product_code(item.get("oem"))
+            norm_code = normalize_product_code(item.get("code"))
             norm_brand = normalize_brand(item.get("brand"))
             candidates = session.exec(
                 select(Product)
                 .where(Product.is_active == True)  # noqa: E712
-                .where(func.upper(Product.oem) == norm_oem)
+                .where(func.upper(Product.code) == norm_code)
                 .with_for_update()
             ).all()
             part = None
@@ -1573,14 +1573,14 @@ def return_purchase_order(
             if part is None:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Producto no encontrado en inventario para devolución: {item.get('oem')}",
+                    detail=f"Producto no encontrado en inventario para devolución: {item.get('code')}",
                 )
 
             current_stock = qty(part.stock)
             if current_stock < ret_qty:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Stock insuficiente para devolver {item.get('oem')} (stock: {float(current_stock)}, devolución: {float(ret_qty)})",
+                    detail=f"Stock insuficiente para devolver {item.get('code')} (stock: {float(current_stock)}, devolución: {float(ret_qty)})",
                 )
 
             new_stock = (current_stock - ret_qty).quantize(Decimal("0.0001"))
@@ -1602,7 +1602,7 @@ def return_purchase_order(
             session.add(
                 InventoryTransaction(
                     part_id=part.id,
-                    part_oem=part.oem,
+                    part_code=part.code,
                     part_name=part.name,
                     type="PURCHASE_RETURN",
                     kind=classify_inventory_kind("PURCHASE_RETURN", supplier_name, None, reason_text),
@@ -1616,7 +1616,7 @@ def return_purchase_order(
                 )
             )
             returned_lines.append({
-                "oem": item.get("oem"),
+                "code": item.get("code"),
                 "brand": item.get("brand") or "GENERAL",
                 "returned_quantity": float(ret_qty),
                 "amount_usd": float(line_cost_total),

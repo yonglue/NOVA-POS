@@ -12,7 +12,7 @@ describe("usePosCart", () => {
   it("merges same SKU and unit, but keeps base and packaging units separate", () => {
     const basePart = {
       id: 1,
-      oem: "SKU-01",
+      code: "SKU-01",
       name: "Producto",
       price: 10,
       quantity: 2,
@@ -34,7 +34,7 @@ describe("usePosCart", () => {
   it("allows decimal quantity only when base_unit_allows_decimal is true", () => {
     cart.addToCart({
       id: 2,
-      oem: "SKU-1L",
+      code: "SKU-1L",
       name: "Artículo",
       price: 8,
       quantity: 1.5,
@@ -60,10 +60,10 @@ describe("usePosCart", () => {
   });
 
   it("hands off and clears mayor quote draft once", () => {
-    cart.setMayorQuoteDraft({ quotation_no: "Q-001", items: [{ oem: "X" }] });
+    cart.setMayorQuoteDraft({ quotation_no: "Q-001", items: [{ code: "X" }] });
     expect(cart.consumeMayorQuoteDraft()).toEqual({
       quotation_no: "Q-001",
-      items: [{ oem: "X" }],
+      items: [{ code: "X" }],
     });
     expect(cart.consumeMayorQuoteDraft()).toBeNull();
   });

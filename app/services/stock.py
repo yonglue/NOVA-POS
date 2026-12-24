@@ -94,12 +94,12 @@ def _lock_parts(
             key=lambda part: part.id,
         )
         if inactive:
-            oems = ", ".join(part.oem for part in inactive[:10])
+            codes = ", ".join(part.code for part in inactive[:10])
             raise HTTPException(
                 status_code=409,
                 detail={
                     "code": "PART_ARCHIVED",
-                    "message": t("PART_ARCHIVED", oem=oems),
+                    "message": t("PART_ARCHIVED", code=codes),
                 },
             )
     return parts_by_id
@@ -177,7 +177,7 @@ def apply_stock_lines(
                 # 必须转 float，否则并发冲突会被吞成 500。
                 conflicts.append({
                     "part_id": part.id,
-                    "oem": part.oem,
+                    "code": part.code,
                     "name": part.name,
                     "expected_stock": float(line.expected_stock),
                     "current_stock": float(old_stock),
@@ -219,7 +219,7 @@ def apply_stock_lines(
 
         if new_stock < 0:
             insufficient.append(
-                f"{part.oem}: {format_qty(old_stock)} < {format_qty(abs(delta))}"
+                f"{part.code}: {format_qty(old_stock)} < {format_qty(abs(delta))}"
             )
             continue
 
@@ -232,7 +232,7 @@ def apply_stock_lines(
 
     if conflicts:
         names = "；".join(
-            f"{c['oem']} {c['expected_stock']}→{c['current_stock']}"
+            f"{c['code']} {c['expected_stock']}→{c['current_stock']}"
             for c in conflicts[:5]
         )
         raise HTTPException(
@@ -267,7 +267,7 @@ def apply_stock_lines(
         )
         tx = InventoryTransaction(
             part_id=part.id,
-            part_oem=part.oem,
+            part_code=part.code,
             part_name=part.name,
             type=tx_type,
             kind=kind,
@@ -286,7 +286,7 @@ def apply_stock_lines(
         session.add(tx)
 
         detail = (
-            f"{line.audit_label}: {part.name} (Código:{part.oem}) "
+            f"{line.audit_label}: {part.name} (Código:{part.code}) "
             f"stock anterior:{format_qty(old_stock)} -> stock nuevo:{format_qty(new_stock)} "
             f"(tipo: {tx_type}, cantidad: {format_qty(quantity)})"
         )

@@ -41,7 +41,7 @@
             </div>
             <!-- 产品下方：当前行库存，字号与原来的汇总行一致 -->
             <div
-              v-if="item?.oem"
+              v-if="item?.code"
               data-testid="pos-footer-stock"
               class="mt-0.5 truncate font-mono text-[11px] font-bold text-muted"
             >

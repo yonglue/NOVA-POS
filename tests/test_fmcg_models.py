@@ -32,9 +32,9 @@ def engine():
     return eng
 
 
-def _seed_products(session: Session, oem: str = "SKU-1") -> int:
+def _seed_products(session: Session, code: str = "SKU-1") -> int:
     from app.models import Product
-    part = Product(oem=oem, name="Test Item")
+    part = Product(code=code, name="Test Item")
     session.add(part)
     session.commit()
     session.refresh(part)

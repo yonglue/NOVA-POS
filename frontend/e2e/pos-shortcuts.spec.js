@@ -49,7 +49,7 @@ async function createFiscalOrder(page, request) {
       igtf_amount: 2.31,
       items: [
         {
-          oem: FIXTURE_CODE,
+          code: FIXTURE_CODE,
           name: 'TEST PART',
           brand: 'GENERAL',
           quantity: 1,
@@ -185,7 +185,7 @@ test('Detal 取回旧 Mayor 档挂单后按 Normal 重算', async ({ page }) => 
         sale_mode: 'detal',
         items: [
           {
-            oem: 'TK-12345',
+            code: 'TK-12345',
             name: 'TEST PART',
             brand: 'GENERAL',
             quantity: 1,
@@ -708,7 +708,7 @@ test('挂单池按模式隔离：Detal 看不到 Mayor 挂单，仍标注来源'
           payment_method: 'Pago_Mixto',
           sale_mode: channel === 'mayor' ? 'mayor' : 'detal',
           sales_channel: channel,
-          items: [{ oem: FIXTURE_CODE, name: 'Cross pool', quantity: 1, price: 10 }],
+          items: [{ code: FIXTURE_CODE, name: 'Cross pool', quantity: 1, price: 10 }],
           total_amount: 10,
         },
       })

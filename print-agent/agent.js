@@ -398,7 +398,7 @@ function renderReceipt(data) {
     const unit = pick(item.unit_label, item.unit, "");
     const calcLeft = `  ${qtyLabel}${unit ? " " + unit : ""} x Bs.${money(priceBs)}`;
 
-    let name = String(item.name || item.oem || "Producto").trim();
+    let name = String(item.name || item.code || "Producto").trim();
     if (name.length <= width) s += line(name);
     else {
       s += line(name.slice(0, width));
@@ -734,7 +734,7 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
       const pricePart = showUnitPrice ? `Bs.${money(priceBs)}` : "";
       const calcLeft = [qtyPart, pricePart].filter(Boolean).join(" x ");
 
-      const fullName = String(item.name || item.oem || "Producto").trim();
+      const fullName = String(item.name || item.code || "Producto").trim();
       const chunks = [];
       let rest = fullName;
       while (rest.length && chunks.length < nameLines) {
@@ -748,7 +748,7 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
         chunks[lastIdx] = `${chunks[lastIdx].slice(0, width - 3)}...`;
       }
       for (const chunk of chunks) it += line(chunk);
-      if (showCode && item.oem) it += line(`  ${String(item.oem)}`);
+      if (showCode && item.code) it += line(`  ${String(item.code)}`);
       it += row(`  ${calcLeft}`, showLineTotal ? `Bs.${money(lineTotalBs)}` : "");
     }
     if (!items.length) it += center("Sin artículos");

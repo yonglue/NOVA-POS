@@ -95,7 +95,7 @@ export function usePosHoldRecall({
       // 挂单行补回单位/换算/税率快照，箱装商品不再按主单位少扣库存。
       const parsedItems = JSON.parse(order.items_json).map((row) => {
         const product = (productsList.value || []).find(
-          (p) => p.oem === row.oem && (p.brand || "GENERAL") === (row.brand || "GENERAL"),
+          (p) => p.code === row.code && (p.brand || "GENERAL") === (row.brand || "GENERAL"),
         );
         return {
           ...row,

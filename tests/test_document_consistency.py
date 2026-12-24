@@ -9,8 +9,8 @@ from app.services.quotation_pdf import build_quotation_pdf
 
 
 class _Item:
-    def __init__(self, oem="P1", name="Servicio", price=10.0, quantity=1, unit_label=""):
-        self.oem = oem
+    def __init__(self, code="P1", name="Servicio", price=10.0, quantity=1, unit_label=""):
+        self.code = code
         self.name = name
         self.price = price
         self.quantity = quantity
@@ -99,7 +99,7 @@ def test_quotation_item_columns_align_like_order():
 def test_quotation_pdf_layout_aligns_with_forma_libre(tmp_path):
     path = tmp_path / "quote-layout.pdf"
     items = [
-        _Item(oem=f"P{i:02d}", name=f"Producto {i}", unit_label="Caja")
+        _Item(code=f"P{i:02d}", name=f"Producto {i}", unit_label="Caja")
         for i in range(1, 27)
     ]
     build_quotation_pdf(

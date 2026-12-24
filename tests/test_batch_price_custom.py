@@ -4,8 +4,8 @@ from app.routers.parts_batch import BatchPricePayload, update_batch_price
 
 
 def test_custom_prices_only_update_selected_products(session):
-    p1 = Product(oem="BP-1", name="Uno", price=10.0, cost_price=5.0)
-    p2 = Product(oem="BP-2", name="Dos", price=20.0, cost_price=8.0)
+    p1 = Product(code="BP-1", name="Uno", price=10.0, cost_price=5.0)
+    p2 = Product(code="BP-2", name="Dos", price=20.0, cost_price=8.0)
     session.add(p1)
     session.add(p2)
     session.commit()

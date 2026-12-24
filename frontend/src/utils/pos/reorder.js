@@ -54,7 +54,7 @@ export function buildReorderRow(part, item, priceTier = "Normal") {
 
   return {
     id: part.id,
-    oem: part.oem,
+    code: part.code,
     name: part.name,
     brand: part.brand || "GENERAL",
     price: isBase ? basePrice : packagingPrice,

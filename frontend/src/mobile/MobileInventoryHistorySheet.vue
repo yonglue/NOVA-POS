@@ -95,7 +95,7 @@
                 <span class="truncate font-mono text-[10px] font-semibold text-muted">{{ formatInventoryTimestamp(row.timestamp) }}</span>
               </div>
               <p class="mt-1.5 line-clamp-2 text-sm font-bold leading-tight text-primary">{{ row.name || "—" }}</p>
-              <p class="mt-0.5 truncate font-mono text-[11px] text-muted">{{ row.oem || "—" }}</p>
+              <p class="mt-0.5 truncate font-mono text-[11px] text-muted">{{ row.code || "—" }}</p>
             </div>
             <div class="shrink-0 text-right">
               <p

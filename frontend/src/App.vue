@@ -419,9 +419,9 @@
           ]"
         />
         <BaseInput
-          v-model="newTx.part_oem"
-          :label="tExt.labelOemNo"
-          :placeholder="tExt.placeholderOem"
+          v-model="newTx.part_code"
+          :label="tExt.labelCodeNo"
+          :placeholder="tExt.placeholderTxCode"
         />
         <BaseInput
           v-model="newTx.part_name"
@@ -1029,7 +1029,7 @@ const tExt = computed(() => {
       ") no tiene permiso de acceso. Redirigiendo a su área de trabajo.",
     goToWorkspace: "Ir a mi área de trabajo",
     dialogAddPartTitle: "Registrar Nuevo producto",
-    placeholderOem: "Ej: ABC-12345",
+    placeholderCode: "Ej: ABC-12345",
     placeholderName: "Ej: Producto de ejemplo",
     placeholderCategory: "Categoría A / Categoría B",
     placeholderBrand: "Marca A / Marca B / Genérica",
@@ -1060,8 +1060,8 @@ const tExt = computed(() => {
     toastServerError: "¡Error de conexión al servidor!",
     dialogAddTxTitle: "Registrar Movimiento",
     toastTxAdded: "Registro guardado",
-    labelOemNo: "Código",
-    placeholderOem: "Ingrese código",
+    labelCodeNo: "Código",
+    placeholderTxCode: "Ingrese código",
     labelPartName: "Nombre Producto",
     placeholderPartName: "Ingrese nombre",
     labelQuantity: "Cantidad",
@@ -1341,7 +1341,7 @@ watch(
 const handleGlobalSelect = ({ type, item }) => {
   if (type === "part") {
     activeTab.value = "parts";
-    searchQuery.value = item.oem || item.name;
+    searchQuery.value = item.code || item.name;
     selectedBrand.value = "ALL";
   } else if (type === "client") {
     activeTab.value = "clients";

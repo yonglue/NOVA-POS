@@ -33,7 +33,7 @@ class _FakeDriver:
 
 def _setup(session: Session) -> int:
     part = Product(
-        oem="REAL-FISCAL-1",
+        code="REAL-FISCAL-1",
         name="Harina de maíz 1kg",
         brand="GENERAL",
         stock=10,
@@ -63,7 +63,7 @@ def _order_payload(client_id: int):
         "igtf_amount": 0,
         "items": [
             {
-                "oem": "REAL-FISCAL-1",
+                "code": "REAL-FISCAL-1",
                 "name": "Harina de maíz 1kg",
                 "brand": "GENERAL",
                 "quantity": 1,

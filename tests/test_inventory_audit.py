@@ -6,10 +6,10 @@ from sqlmodel import Session, select
 from app.models import AuditLog, InventoryTransaction, Product
 
 
-def _make_part(session: Session, oem: str, stock: int) -> Product:
+def _make_part(session: Session, code: str, stock: int) -> Product:
     part = Product(
-        oem=oem,
-        name=f"Producto {oem}",
+        code=code,
+        name=f"Producto {code}",
         brand="GENERAL",
         stock=stock,
         price=10.0,

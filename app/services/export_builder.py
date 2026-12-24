@@ -32,7 +32,7 @@ def normalize_lang(lang: str | None) -> str:
 # key, es, zh, en, kind, width
 SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
     "parts": [
-        ("oem", "Código", "编码", "Code", "code", 20),
+        ("code", "Código", "编码", "Code", "code", 20),
         ("internal_code", "Código interno", "内部编码", "Internal Code", "code", 18),
         ("name", "Nombre", "商品名称", "Name", "text", 32),
         ("brand", "Marca", "品牌", "Brand", "text", 16),
@@ -41,7 +41,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("price", "Precio Venta (USD)", "零售价 (USD)", "Retail Price (USD)", "money", 16),
         ("cost_price", "Precio Compra (USD)", "成本价 (USD)", "Cost Price (USD)", "money", 16),
         ("mayorista_price", "Precio Mayor 1 (USD)", "批发价 1 (USD)", "Wholesale 1 Price (USD)", "money", 18),
-        ("taller_price", "Precio Mayor 2 (USD)", "批发价 2 (USD)", "Wholesale 2 Price (USD)", "money", 18),
+        ("mayor2_price", "Precio Mayor 2 (USD)", "批发价 2 (USD)", "Wholesale 2 Price (USD)", "money", 18),
         ("mayor3_price", "Precio Mayor 3 (USD)", "批发价 3 (USD)", "Wholesale 3 Price (USD)", "money", 18),
         ("tax_rate", "IVA (%)", "税率 (%)", "Tax Rate (%)", "pct", 12),
         ("base_unit", "Unidad de venta", "销售单位", "Sale Unit", "text", 16),
@@ -54,7 +54,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("is_active", "Activo", "启用", "Active", "bool", 10),
     ],
     "low_stock": [
-        ("oem", "Código", "编码", "Code", "code", 20),
+        ("code", "Código", "编码", "Code", "code", 20),
         ("name", "Nombre", "商品名称", "Name", "text", 34),
         ("brand", "Marca", "品牌", "Brand", "text", 16),
         ("category", "Categoría", "分类", "Category", "text", 16),
@@ -64,7 +64,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("bin_location", "Ubicación", "货位", "Location", "text", 14),
     ],
     "low_stock_cost": [
-        ("oem", "Código", "编码", "Code", "code", 20),
+        ("code", "Código", "编码", "Code", "code", 20),
         ("name", "Nombre", "商品名称", "Name", "text", 34),
         ("brand", "Marca", "品牌", "Brand", "text", 16),
         ("category", "Categoría", "分类", "Category", "text", 16),
@@ -94,7 +94,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
     "transactions": [
         ("id", "N° Documento", "单据号", "Document No.", "int", 14),
         ("timestamp", "Fecha", "时间", "Date", "date", 20),
-        ("part_oem", "Código", "编码", "Code", "code", 18),
+        ("part_code", "Código", "编码", "Code", "code", 18),
         ("part_name", "Nombre", "商品名称", "Name", "text", 28),
         ("type", "Tipo Operación", "操作类型", "Operation", "tx_type", 16),
         ("quantity", "Cantidad", "数量", "Quantity", "int", 10),
@@ -107,7 +107,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
     "transactions_in": [
         ("id", "N° Documento", "单据号", "Document No.", "int", 14),
         ("timestamp", "Fecha", "时间", "Date", "date", 20),
-        ("part_oem", "Código", "编码", "Code", "code", 18),
+        ("part_code", "Código", "编码", "Code", "code", 18),
         ("part_name", "Nombre", "商品名称", "Name", "text", 28),
         ("quantity", "Cantidad", "数量", "Quantity", "int", 10),
         ("unit_price", "Precio Unit. (USD)", "单价 (USD)", "Unit Price (USD)", "money", 16),
@@ -119,7 +119,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
     "transactions_out": [
         ("id", "N° Documento", "单据号", "Document No.", "int", 14),
         ("timestamp", "Fecha", "时间", "Date", "date", 20),
-        ("part_oem", "Código", "编码", "Code", "code", 18),
+        ("part_code", "Código", "编码", "Code", "code", 18),
         ("part_name", "Nombre", "商品名称", "Name", "text", 28),
         ("quantity", "Cantidad", "数量", "Quantity", "int", 10),
         ("unit_price", "Precio Unit. (USD)", "单价 (USD)", "Unit Price (USD)", "money", 16),
@@ -208,7 +208,6 @@ CLIENT_TYPE_LABEL = {
     "Mayorista": {"es": "Mayor 1", "zh": "批发 1", "en": "Wholesale 1"},
     "Mayor 2": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
     "Especial": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
-    "Taller": {"es": "Mayor 2", "zh": "批发 2", "en": "Wholesale 2"},
     "Mayor 3": {"es": "Mayor 3", "zh": "批发 3", "en": "Wholesale 3"},
 }
 MOVEMENT_TYPE_LABEL = {

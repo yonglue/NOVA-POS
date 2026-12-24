@@ -78,7 +78,7 @@ def test_label_and_other_family_presets():
     assert compact["type"]["enabled"] is False
     assert compact["name"]["options"]["lines"] == 1
     assert label["compact"]["layout"]["font_scale"] == 85
-    assert minimal["oem"]["enabled"] is False
+    assert minimal["product_code"]["enabled"] is False
     assert minimal["type"]["enabled"] is False
     assert label["minimal"]["layout"]["border_style"] == "none"
     assert all(block["enabled"] for block in detailed.values())

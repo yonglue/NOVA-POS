@@ -79,7 +79,7 @@ function submit() {
     <div class="space-y-5">
       <div class="rounded-xl border border-line bg-surface-raised/50 p-4">
         <p class="text-sm font-bold text-primary">{{ part?.name }}</p>
-        <p class="mt-1 font-mono text-xs text-muted">{{ part?.oem }}</p>
+        <p class="mt-1 font-mono text-xs text-muted">{{ part?.code }}</p>
         <div class="mt-4 grid grid-cols-2 gap-3 text-sm">
           <div>
             <p class="text-[11px] font-bold uppercase tracking-wider text-muted">

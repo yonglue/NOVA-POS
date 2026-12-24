@@ -63,7 +63,7 @@ function splitCrossReferences(value) {
 export function partCodeValues(part) {
   const values = new Set();
   const singleFields = [
-    part?.oem,
+    part?.code,
     part?.internal_code,
     part?.internalCode,
     part?.code,
@@ -125,7 +125,7 @@ export function fallbackCachedPartSearch(cachedParts, code) {
   return list
     .filter((part) => {
       const haystack = [
-        part?.oem,
+        part?.code,
         part?.name,
         part?.brand,
         part?.internal_code,

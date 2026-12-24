@@ -350,7 +350,6 @@ def _client_type_key(value) -> str:
         "mayor2": "Mayor 2",
         "mayorista 2": "Mayor 2",
         "especial": "Mayor 2",
-        "taller": "Mayor 2",
         "mayor 3": "Mayor 3",
         "mayor3": "Mayor 3",
         "mayorista 3": "Mayor 3",

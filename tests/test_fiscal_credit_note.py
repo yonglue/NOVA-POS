@@ -15,7 +15,7 @@ BUYER_RIF = "J-12345678-9"
 
 def _setup(session: Session) -> Product:
     part = Product(
-        oem="CREDIT-NOTE-1",
+        code="CREDIT-NOTE-1",
         name="Producto para nota de crédito",
         brand="GENERAL",
         stock=20,
@@ -54,7 +54,7 @@ def _order_payload(client_id: int) -> dict:
         "igtf_amount": 0,
         "items": [
             {
-                "oem": "CREDIT-NOTE-1",
+                "code": "CREDIT-NOTE-1",
                 "name": "Producto para nota de crédito",
                 "brand": "GENERAL",
                 "quantity": 1,

@@ -24,7 +24,7 @@ def _alembic(url, *args):
 def test_manual_transaction_writes_part_id_and_balance(client, session):
     from app.models import Product
 
-    part = Product(oem="LEDGER-1", name="台账件", brand="GENERAL", stock=10)
+    part = Product(code="LEDGER-1", name="台账件", brand="GENERAL", stock=10)
     session.add(part)
     session.commit()
     session.refresh(part)
@@ -33,7 +33,7 @@ def test_manual_transaction_writes_part_id_and_balance(client, session):
         "/api/transactions",
         json={
             "type": "IN",
-            "part_oem": "LEDGER-1",
+            "part_code": "LEDGER-1",
             "part_name": "台账件",
             "quantity": 5,
             "unit_price": 2.0,
@@ -55,7 +55,7 @@ def test_manual_transaction_balance_after_uses_locked_stock(
     from sqlmodel import select, update
     from app.models import InventoryTransaction, Product
 
-    part = Product(oem="LEDGER-RACE", name="竞态库存件", brand="GENERAL", stock=10)
+    part = Product(code="LEDGER-RACE", name="竞态库存件", brand="GENERAL", stock=10)
     session.add(part)
     session.commit()
     session.refresh(part)
@@ -85,7 +85,7 @@ def test_manual_transaction_balance_after_uses_locked_stock(
         "/api/transactions",
         json={
             "type": "OUT",
-            "part_oem": part.oem,
+            "part_code": part.code,
             "part_name": part.name,
             "quantity": 3,
             "unit_price": 1.0,
@@ -113,7 +113,7 @@ def test_part_update_preserves_concurrent_stock_movement(
     from app.routers import parts_crud as parts_router
 
     part = Product(
-        oem="PART-RACE",
+        code="PART-RACE",
         name="并发修改件",
         brand="GENERAL",
         category="General",
@@ -125,7 +125,7 @@ def test_part_update_preserves_concurrent_stock_movement(
     session.commit()
     session.refresh(part)
 
-    def interleave_stock_out(db_session, oem, brand, exclude_id=None):
+    def interleave_stock_out(db_session, code, brand, exclude_id=None):
         db_session.exec(
             update(Product)
             .where(Product.id == part.id)
@@ -134,12 +134,12 @@ def test_part_update_preserves_concurrent_stock_movement(
         )
 
     monkeypatch.setattr(
-        parts_router, "_ensure_unique_oem_brand", interleave_stock_out
+        parts_router, "_ensure_unique_code_brand", interleave_stock_out
     )
     response = client.put(
         f"/api/parts/{part.id}/json",
         json={
-            "oem": part.oem,
+            "code": part.code,
             "name": part.name,
             "brand": part.brand,
             "category": part.category,

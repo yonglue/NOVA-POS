@@ -76,20 +76,20 @@ def test_t_unknown_lang_falls_back_to_es():
 
 # ---------- API 层 ----------
 
-def _mk_part(session: Session, oem: str) -> None:
-    session.add(Product(oem=oem, name="i18n", brand="GENERAL", stock=10,
+def _mk_part(session: Session, code: str) -> None:
+    session.add(Product(code=code, name="i18n", brand="GENERAL", stock=10,
                          price=10.0, cost_price=5.0, tax_rate=0.0))
     session.commit()
 
 
-def _debt_payload(oem: str) -> dict:
+def _debt_payload(code: str) -> dict:
     """挂账给不存在的客户，触发 POS_DEBT_CLIENT_MISSING。"""
     return {
         "client_name": "I18N-NO-SUCH-CLIENT",
         "payment_method": "Fiado",
         "sale_mode": "mayor",
         "bcv_rate": 900.0,
-        "items": [{"oem": oem, "name": "i18n", "brand": "GENERAL",
+        "items": [{"code": code, "name": "i18n", "brand": "GENERAL",
                    "quantity": 1, "price": "10"}],
     }
 

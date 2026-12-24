@@ -107,7 +107,7 @@ const statusLabel = computed(() => localize(STATUS_KEYS[order.value?.status] || 
 const columns = computed(() => {
   void currentLang.value;
   return [
-    { key: "oem", label: localize("Código"), kind: "code" },
+    { key: "code", label: localize("Código"), kind: "code" },
     { key: "name", label: localize("Producto"), kind: "text" },
     { key: "quantity", label: localize("Cantidad"), kind: "int", align: "right" },
     { key: "received", label: localize("Recibido"), kind: "int", align: "right" },
@@ -133,16 +133,16 @@ const rows = computed(() => {
   const received = parseItems(order.value?.received_items_json);
   const receivedMap = new Map();
   for (const item of received) {
-    const key = item.oem || item.name;
+    const key = item.code || item.name;
     if (key) receivedMap.set(key, (receivedMap.get(key) || 0) + Number(item.quantity || 0));
   }
   return items.map((item, index) => {
     const quantity = Number(item.quantity || 0);
     const unitPrice = Number(item.unit_price || 0);
-    const key = item.oem || item.name;
+    const key = item.code || item.name;
     return {
       __row: `${index}-${key || "item"}`,
-      oem: item.oem || "—",
+      code: item.code || "—",
       name: item.name || "—",
       quantity,
       received: receivedMap.get(key) || 0,

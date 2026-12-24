@@ -5,12 +5,12 @@ from sqlmodel import Session, select
 from app.models import InitialStockCorrection, InventoryTransaction, Product
 
 
-def _create_part(client: TestClient, oem: str, stock: int):
+def _create_part(client: TestClient, code: str, stock: int):
     response = client.post(
         "/api/parts/json",
         json={
-            "oem": oem,
-            "name": f"Producto {oem}",
+            "code": code,
+            "name": f"Producto {code}",
             "brand": "GENERAL",
             "category": "General",
             "stock": stock,

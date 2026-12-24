@@ -7,10 +7,10 @@ from app.models import AdminUser, Client, Order, OrderItem, Product
 from app.security import hash_password
 
 
-def _seed(engine, *, oem="PRICE-1", price=100.0, cost=40.0, mayorista=0.0, packaging_qty=1):
+def _seed(engine, *, code="PRICE-1", price=100.0, cost=40.0, mayorista=0.0, packaging_qty=1):
     with Session(engine) as s:
         part = Product(
-            oem=oem,
+            code=code,
             name="Producto precio manual",
             brand="GENERAL",
             stock=50,
@@ -40,7 +40,7 @@ def _seed(engine, *, oem="PRICE-1", price=100.0, cost=40.0, mayorista=0.0, packa
         return part.id, client.id
 
 
-def _payload(client_id, oem, price, *, unit_code="base", sale_mode="detal"):
+def _payload(client_id, code, price, *, unit_code="base", sale_mode="detal"):
     return {
         "client_id": client_id,
         "client_name": "Cliente precio manual",
@@ -49,7 +49,7 @@ def _payload(client_id, oem, price, *, unit_code="base", sale_mode="detal"):
         "igtf_amount": 0.0,
         "payment_splits": {"cashUsd": 1000},
         "items": [{
-            "oem": oem,
+            "code": code,
             "name": "Producto precio manual",
             "brand": "GENERAL",
             "quantity": 1,
@@ -73,7 +73,7 @@ def test_manual_price_requires_admin_pin(concurrent_client, concurrent_engine):
 
 
 def test_wrong_admin_pin_is_rejected(concurrent_client, concurrent_engine):
-    _, client_id = _seed(concurrent_engine, oem="PRICE-WRONG")
+    _, client_id = _seed(concurrent_engine, code="PRICE-WRONG")
     payload = _payload(client_id, "PRICE-WRONG", 90.0)
     payload["price_override_pin"] = "incorrecta"
     res = concurrent_client.post("/api/pos/orders", json=payload)
@@ -81,7 +81,7 @@ def test_wrong_admin_pin_is_rejected(concurrent_client, concurrent_engine):
 
 
 def test_admin_pin_records_manual_price_audit(concurrent_client, concurrent_engine):
-    _, client_id = _seed(concurrent_engine, oem="PRICE-OK")
+    _, client_id = _seed(concurrent_engine, code="PRICE-OK")
     payload = _payload(client_id, "PRICE-OK", 90.0)
     payload["price_override_pin"] = "PricePass1!"
     payload["price_override_reason"] = "Precio acordado"
@@ -106,7 +106,7 @@ def test_admin_pin_records_manual_price_audit(concurrent_client, concurrent_engi
 
 
 def test_catalog_price_needs_no_pin(concurrent_client, concurrent_engine):
-    _, client_id = _seed(concurrent_engine, oem="PRICE-CATALOG")
+    _, client_id = _seed(concurrent_engine, code="PRICE-CATALOG")
     res = concurrent_client.post(
         "/api/pos/orders",
         json=_payload(client_id, "PRICE-CATALOG", 100.0),
@@ -119,7 +119,7 @@ def test_catalog_price_needs_no_pin(concurrent_client, concurrent_engine):
 
 def test_packaging_price_compares_against_package_catalog(concurrent_client, concurrent_engine):
     _, client_id = _seed(
-        concurrent_engine, oem="PRICE-BOX", price=10.0, cost=2.0, packaging_qty=12
+        concurrent_engine, code="PRICE-BOX", price=10.0, cost=2.0, packaging_qty=12
     )
     payload = _payload(client_id, "PRICE-BOX", 100.0, unit_code="box")
     payload["price_override_pin"] = "PricePass1!"
@@ -136,7 +136,7 @@ def test_packaging_price_compares_against_package_catalog(concurrent_client, con
 
 def test_mayorista_catalog_price_is_accepted_without_pin(concurrent_client, concurrent_engine):
     _, client_id = _seed(
-        concurrent_engine, oem="PRICE-MAYOR", price=100.0, mayorista=80.0
+        concurrent_engine, code="PRICE-MAYOR", price=100.0, mayorista=80.0
     )
     res = concurrent_client.post(
         "/api/pos/orders",

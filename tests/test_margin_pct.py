@@ -20,10 +20,10 @@ def test_missing_cost_returns_none_not_infinite_markup():
 def test_serialize_product_keeps_profit_and_markup_consistent():
     actor = Actor(username="admin", role="super_admin", permissions=["*"])
 
-    normal = serialize_product(Product(oem="T1", name="Normal", price=20, cost_price=10), actor)
+    normal = serialize_product(Product(code="T1", name="Normal", price=20, cost_price=10), actor)
     assert normal["profit_usd"] == 10.0
     assert normal["profit_margin_pct"] == 100.0
 
-    missing_cost = serialize_product(Product(oem="T2", name="No cost", price=20, cost_price=0), actor)
+    missing_cost = serialize_product(Product(code="T2", name="No cost", price=20, cost_price=0), actor)
     assert missing_cost["profit_usd"] is None
     assert missing_cost["profit_margin_pct"] is None

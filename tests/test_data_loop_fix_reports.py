@@ -68,7 +68,7 @@ def _make_order(
 def _add_item(session, order: Order, *, cost: float = 0.0, quantity: int = 1) -> OrderItem:
     item = OrderItem(
         order_id=order.id,
-        oem="FIX-编码",
+        code="FIX-编码",
         name="Fix Producto",
         quantity=quantity,
         base_quantity=quantity,
@@ -261,15 +261,15 @@ def test_report_analysis_cost_uses_sale_quantity_not_base_quantity(client, sessi
 def test_low_stock_filter_matches_summary_definition(client, session):
     session.add_all(
         [
-            Product(oem="LOW-1", name="Low", stock=2, min_stock=5, price=10, cost_price=5),
-            Product(oem="OUT-1", name="Out", stock=0, min_stock=5, price=10, cost_price=5),
-            Product(oem="NORM-1", name="Normal", stock=20, min_stock=5, price=10, cost_price=5),
+            Product(code="LOW-1", name="Low", stock=2, min_stock=5, price=10, cost_price=5),
+            Product(code="OUT-1", name="Out", stock=0, min_stock=5, price=10, cost_price=5),
+            Product(code="NORM-1", name="Normal", stock=20, min_stock=5, price=10, cost_price=5),
         ]
     )
     session.commit()
     inv = client.get(f"/api/reports/center/inventory?stock_status=low&{PARAMS}").json()
     assert inv["total"] == 1
-    assert inv["rows"][0]["oem"] == "LOW-1"
+    assert inv["rows"][0]["code"] == "LOW-1"
     summary = client.get(f"/api/reports/center/summary?{PARAMS}").json()["summary"]
     assert summary["low_stock"] == 1
 
@@ -337,14 +337,14 @@ def test_multi_report_export_orders_and_sessions_does_not_raise(client, session)
 
 
 def test_inventory_drill_totals_reconcile_without_cost_permission(session):
-    product = Product(oem="DRL-1", name="Drill", stock=9, price=10, cost_price=5)
+    product = Product(code="DRL-1", name="Drill", stock=9, price=10, cost_price=5)
     session.add(product)
     session.flush()
     for tx_type, qty in (("IN", 10), ("OUT", 3), ("REFUND", 2)):
         session.add(
             InventoryTransaction(
                 part_id=product.id,
-                part_oem=product.oem,
+                part_code=product.code,
                 part_name=product.name,
                 type=tx_type,
                 quantity=qty,

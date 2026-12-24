@@ -15,7 +15,7 @@ export function usePartActions() {
   const selectedFiles = ref([]);
 
   const newPart = ref({
-    oem: "",
+    code: "",
     name: "",
     brand: "",
     category: "",
@@ -32,13 +32,13 @@ export function usePartActions() {
   };
 
   const handleAddPart = async (tExt, t) => {
-    if (!newPart.value.oem || !newPart.value.name) {
+    if (!newPart.value.code || !newPart.value.name) {
       showToast(t.value.common_ext.partFillRequired);
       return;
     }
 
     const formData = new FormData();
-    formData.append("oem", newPart.value.oem || "");
+    formData.append("code", newPart.value.code || "");
     formData.append("name", newPart.value.name || "");
     formData.append("brand", newPart.value.brand || "GENERAL");
     formData.append("category", newPart.value.category || "Uncategorized");
@@ -61,7 +61,7 @@ export function usePartActions() {
       if (res.ok) {
         dialogVisible.value = false;
         newPart.value = {
-          oem: "",
+          code: "",
           name: "",
           brand: "",
           category: "",

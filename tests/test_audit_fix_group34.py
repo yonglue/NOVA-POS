@@ -21,8 +21,8 @@ from app.services.profit_summary import compute_profit_summary
 from app.services.receivables import business_today, overdue_summary
 
 
-def _mk_part(session, oem, stock=100, price=10.0, cost=5.0, tax=0.0):
-    p = Product(oem=oem, name=oem, brand="GENERAL", stock=stock,
+def _mk_part(session, code, stock=100, price=10.0, cost=5.0, tax=0.0):
+    p = Product(code=code, name=code, brand="GENERAL", stock=stock,
                 price=price, cost_price=cost, tax_rate=tax)
     session.add(p)
     session.commit()
@@ -35,7 +35,7 @@ def test_f1_partial_refund_reduces_profit(client, session):
     _mk_part(session, "F1-REFUND", stock=100, price=10.0, cost=5.0, tax=0.0)
     r = client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD",
-        "items": [{"oem": "F1-REFUND", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "F1-REFUND", "name": "x", "brand": "GENERAL",
                    "quantity": 5, "price": "10"}],
     })
     assert r.status_code == 200, r.text
@@ -66,7 +66,7 @@ def test_f1b_full_refund_does_not_erase_other_sales(client, session):
     _mk_part(session, "F1B-REFUND", stock=100, price=10.0, cost=5.0, tax=0.0)
     first = client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD",
-        "items": [{"oem": "F1B-REFUND", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "F1B-REFUND", "name": "x", "brand": "GENERAL",
                    "quantity": 2, "price": "10"}],
     })
     assert first.status_code == 200, first.text
@@ -82,7 +82,7 @@ def test_f1b_full_refund_does_not_erase_other_sales(client, session):
 
     second = client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD",
-        "items": [{"oem": "F1B-REFUND", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "F1B-REFUND", "name": "x", "brand": "GENERAL",
                    "quantity": 1, "price": "10"}],
     })
     assert second.status_code == 200, second.text
@@ -117,13 +117,13 @@ def test_f2_fifo_by_due_date(client, session):
     r1 = client.post("/api/pos/orders", json={
         "client_name": c.name, "client_id": c.id, "payment_method": "Fiado",
         "sale_mode": "mayor", "payment_terms_days": 60,
-        "items": [{"oem": "F2-FIFO", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "F2-FIFO", "name": "x", "brand": "GENERAL",
                    "quantity": 10, "price": "10"}],
     })
     r2 = client.post("/api/pos/orders", json={
         "client_name": c.name, "client_id": c.id, "payment_method": "Fiado",
         "sale_mode": "mayor", "payment_terms_days": 5,
-        "items": [{"oem": "F2-FIFO", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "F2-FIFO", "name": "x", "brand": "GENERAL",
                    "quantity": 10, "price": "10"}],
     })
     assert r1.status_code == 200 and r2.status_code == 200
@@ -144,7 +144,7 @@ def test_f5_incomplete_cost_suppresses_profit(client, session):
     _mk_part(session, "F5-NOCOST", stock=10, price=10.0, cost=0.0, tax=0.0)
     r = client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD",
-        "items": [{"oem": "F5-NOCOST", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "F5-NOCOST", "name": "x", "brand": "GENERAL",
                    "quantity": 2, "price": "10"}],
     })
     assert r.status_code == 200, r.text
@@ -158,7 +158,7 @@ def test_f5_incomplete_cost_suppresses_profit(client, session):
 # ─────────── F6：A4 行合计使用落库 subtotal ───────────
 def test_f6_pdf_line_total_uses_stored_subtotal():
     rows = doc_pdf._item_rows([{
-        "oem": "X", "name": "X", "quantity": 3, "price": 9.9433, "subtotal_usd": 29.83,
+        "code": "X", "name": "X", "quantity": 3, "price": 9.9433, "subtotal_usd": 29.83,
     }])
     assert rows[0][4] == "29.83", rows
 
@@ -225,7 +225,7 @@ def test_f12_payroll_prorated_by_overlap(session):
 def test_g4_reversal_keeps_ledger(client, session):
     p = _mk_part(session, "G4-REV", stock=0)
     r = client.post("/api/transactions", json={
-        "type": "IN", "part_oem": "G4-REV", "part_name": "x",
+        "type": "IN", "part_code": "G4-REV", "part_name": "x",
         "quantity": 5, "unit_price": 10.0,
     })
     assert r.status_code == 200, r.text
@@ -249,8 +249,8 @@ def test_g6_supplier_debt_equals_ledger_sum(client, session):
         "supplier_name": "G6 PROVEEDOR",
         "iva_amount_usd": 10,
         "items": [
-            {"oem": "G6-A", "name": "x", "brand": "GENERAL", "quantity": 7, "unit_price": "3.33"},
-            {"oem": "G6-B", "name": "x", "brand": "GENERAL", "quantity": 13, "unit_price": "5.57"},
+            {"code": "G6-A", "name": "x", "brand": "GENERAL", "quantity": 7, "unit_price": "3.33"},
+            {"code": "G6-B", "name": "x", "brand": "GENERAL", "quantity": 13, "unit_price": "5.57"},
         ],
     })
     assert r.status_code == 200, r.text

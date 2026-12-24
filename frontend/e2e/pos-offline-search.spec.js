@@ -83,9 +83,9 @@ test.describe('POS 离线缓存', () => {
 
       const state = vueEl.setupState
       const cached = state.filteredParts?.value || state.props?.partsList || []
-      const target = cached.find(p => (p.oem || '').toUpperCase().includes('TK-12345')) || {
+      const target = cached.find(p => (p.code || '').toUpperCase().includes('TK-12345')) || {
         id: 1,
-        oem: 'TK-12345',
+        code: 'TK-12345',
         name: 'TEST PART',
         brand: 'GENERAL',
         stock: 999,

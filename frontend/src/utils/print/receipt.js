@@ -76,8 +76,8 @@ export function buildReceiptModel(data = {}) {
     const price = num(item.price ?? item.unit_price ?? item.price_usd);
     const amount = num(item.amount ?? item.subtotal_usd ?? price * qty);
     return {
-      name: String(item.name || item.oem || "Producto"),
-      oem: String(item.oem || ""),
+      name: String(item.name || item.code || "Producto"),
+      code: String(item.code || ""),
       qty,
       unit: String(item.unit_label || item.unit || ""),
       price,
@@ -302,7 +302,7 @@ function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnit
       return `
       <div class="item">
         <div class="item-name" style="${clampStyle}">${esc(item.name)}</div>
-        ${showCode && item.oem ? `<div class="item-code">${esc(item.oem)}</div>` : ""}
+        ${showCode && item.code ? `<div class="item-code">${esc(item.code)}</div>` : ""}
         <div class="row item-calc">
           <span>${left}</span>
           <span class="b">${showLineTotal ? money(item.amountBs, "Bs.") : ""}</span>

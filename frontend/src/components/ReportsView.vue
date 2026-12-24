@@ -1360,8 +1360,8 @@ const topProductColumns = computed(() => [
 const topProductRows = computed(() =>
   (data.value.top_products || []).map((row, idx) => ({
     id: idx,
-    oem: row.oem || "",
-    name: row.name || row.oem || "—",
+    code: row.code || "",
+    name: row.name || row.code || "—",
     qty: formatQty(row.qty),
     amount: formatMoney(row.amount),
   })),

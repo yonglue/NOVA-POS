@@ -55,7 +55,7 @@ const positivePrice = (value) => {
 const priceRows = computed(() => [
   { label: "Precio regular", value: positivePrice(props.part?.price), margin: grossMarginPct(props.part?.price, props.part?.cost_price), emptyHint: null },
   { label: "Precio Mayor 1", value: positivePrice(props.part?.mayorista_price), margin: grossMarginPct(props.part?.mayorista_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
-  { label: "Precio Mayor 2", value: positivePrice(props.part?.taller_price), margin: grossMarginPct(props.part?.taller_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
+  { label: "Precio Mayor 2", value: positivePrice(props.part?.mayor2_price), margin: grossMarginPct(props.part?.mayor2_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
   { label: "Precio Mayor 3", value: positivePrice(props.part?.mayor3_price), margin: grossMarginPct(props.part?.mayor3_price, props.part?.cost_price), emptyHint: "Usa precio de lista" },
 ]);
 
@@ -89,7 +89,7 @@ const images = computed(() => parseImages(props.part?.image_url));
           <div class="col-span-1">
             <p class="mb-1.5 text-xs font-semibold text-secondary">{{ $tv('Código') }}</p>
             <p class="flex h-[34px] items-center truncate rounded-lg border border-line bg-surface-muted px-3 font-mono text-xs font-bold text-primary">
-              {{ part.oem || '—' }}
+              {{ part.code || '—' }}
             </p>
           </div>
           <div class="col-span-1">

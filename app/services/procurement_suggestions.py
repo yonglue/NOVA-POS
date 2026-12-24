@@ -34,8 +34,7 @@ def build_suggestions(products, threshold: int = 5) -> list[dict]:
         cost_price = Decimal(str(product.cost_price or 0.0))
         suggestions.append({
             "id": product.id,
-            "oem": product.oem,
-            "code": product.oem,
+            "code": product.code,
             "name": product.name,
             "brand": product.brand,
             "category": product.category,

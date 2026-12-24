@@ -389,7 +389,7 @@ class _TrainingDriver:
 def _setup_product(session: Session) -> int:
     session.add(
         Product(
-            oem="PP9-FISCAL-1",
+            code="PP9-FISCAL-1",
             name="Harina de maíz 1kg",
             brand="GENERAL",
             stock=10,
@@ -417,7 +417,7 @@ def _order_payload(client_id: int) -> dict:
         "igtf_amount": 0,
         "items": [
             {
-                "oem": "PP9-FISCAL-1",
+                "code": "PP9-FISCAL-1",
                 "name": "Harina de maíz 1kg",
                 "brand": "GENERAL",
                 "quantity": 1,

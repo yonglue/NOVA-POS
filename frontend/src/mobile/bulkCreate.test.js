@@ -13,7 +13,7 @@ describe("mobile bulkCreate helpers", () => {
   it("maps parsed file rows and converts tax_rate to IVA percent", () => {
     const row = mapBulkRow(
       {
-        oem: " sku-1 ",
+        code: " sku-1 ",
         name: "Producto",
         brand: "",
         category: "Varios",
@@ -29,7 +29,7 @@ describe("mobile bulkCreate helpers", () => {
     );
     expect(row).toMatchObject({
       uid: 7,
-      oem: "SKU-1",
+      code: "SKU-1",
       brand: "GENERAL",
       packaging_unit: "Caja",
       packaging_qty: "12",
@@ -51,7 +51,7 @@ describe("mobile bulkCreate helpers", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
       uid: 1,
-      oem: "P-100",
+      code: "P-100",
       name: "Producto de ejemplo",
       brand: "GENÉRICA",
       packaging_qty: "10",
@@ -63,15 +63,15 @@ describe("mobile bulkCreate helpers", () => {
 
   it("validates duplicates, existing pairs and invalid numeric fields", () => {
     const uid = createBulkUidFactory();
-    const badUnits = mapBulkRow({ oem: "BAD-2", name: "Unidades", packaging_unit: "Caja", packaging_qty: 1, price: 10 }, uid());
+    const badUnits = mapBulkRow({ code: "BAD-2", name: "Unidades", packaging_unit: "Caja", packaging_qty: 1, price: 10 }, uid());
     badUnits.packaging_qty = "1.5";
     const rows = [
-      mapBulkRow({ oem: "NEW-1", name: "Nuevo", price: 10, cost_price: 5 }, uid()),
-      mapBulkRow({ oem: "EX-1", name: "Existente", brand: "genérica", price: 3, cost_price: 1 }, uid()),
-      mapBulkRow({ oem: "", name: "Sin código", price: 3, cost_price: 1 }, uid()),
-      mapBulkRow({ oem: "DUP-1", name: "Primero", brand: "GENÉRICA", price: 10, cost_price: 5 }, uid()),
-      mapBulkRow({ oem: "dup-1", name: "Segundo", brand: "genérica", price: 11, cost_price: 5 }, uid()),
-      mapBulkRow({ oem: "BAD-1", name: "Precio cero", price: -1, cost_price: 0 }, uid()),
+      mapBulkRow({ code: "NEW-1", name: "Nuevo", price: 10, cost_price: 5 }, uid()),
+      mapBulkRow({ code: "EX-1", name: "Existente", brand: "genérica", price: 3, cost_price: 1 }, uid()),
+      mapBulkRow({ code: "", name: "Sin código", price: 3, cost_price: 1 }, uid()),
+      mapBulkRow({ code: "DUP-1", name: "Primero", brand: "GENÉRICA", price: 10, cost_price: 5 }, uid()),
+      mapBulkRow({ code: "dup-1", name: "Segundo", brand: "genérica", price: 11, cost_price: 5 }, uid()),
+      mapBulkRow({ code: "BAD-1", name: "Precio cero", price: -1, cost_price: 0 }, uid()),
       badUnits,
     ];
     const existing = new Set(["EX-1|GENÉRICA"]);
@@ -91,7 +91,7 @@ describe("mobile bulkCreate helpers", () => {
     const rows = [
       mapBulkRow(
         {
-          oem: "new-1",
+          code: "new-1",
           name: "Nuevo",
           brand: "general",
           category: "Varios",
@@ -104,12 +104,12 @@ describe("mobile bulkCreate helpers", () => {
         },
         uid(),
       ),
-      mapBulkRow({ oem: "", name: "Sin código", price: 2 }, uid()),
+      mapBulkRow({ code: "", name: "Sin código", price: 2 }, uid()),
     ];
     const map = validateBulkRows(rows, new Set());
     expect(buildBulkPayload(rows, map)).toEqual([
       {
-        oem: "NEW-1",
+        code: "NEW-1",
         name: "Nuevo",
         brand: "GENERAL",
         category: "Varios",
@@ -122,14 +122,14 @@ describe("mobile bulkCreate helpers", () => {
       },
     ]);
     const hiddenCostMap = validateBulkRows(
-      [mapBulkRow({ oem: "NOCOST", name: "Sin costo", price: 10, cost_price: "abc" }, uid())],
+      [mapBulkRow({ code: "NOCOST", name: "Sin costo", price: 10, cost_price: "abc" }, uid())],
       new Set(),
       { includeCost: false },
     );
     expect(hiddenCostMap.get(rows[0].uid + 2)?.type).toBe("ready");
     expect(
       buildBulkPayload(
-        [mapBulkRow({ oem: "NOCOST", name: "Sin costo", price: 10, cost_price: 99 }, 99)],
+        [mapBulkRow({ code: "NOCOST", name: "Sin costo", price: 10, cost_price: 99 }, 99)],
         new Map([[99, { type: "ready" }]]),
         { includeCost: false },
       )[0],
@@ -139,8 +139,8 @@ describe("mobile bulkCreate helpers", () => {
   it("applies common values to all rows and blocks invalid units", () => {
     const uid = createBulkUidFactory();
     const rows = [
-      mapBulkRow({ oem: "A-1", name: "A", cost_price: 2, price: 3 }, uid()),
-      mapBulkRow({ oem: "A-2", name: "B", cost_price: 4, price: 5 }, uid()),
+      mapBulkRow({ code: "A-1", name: "A", cost_price: 2, price: 3 }, uid()),
+      mapBulkRow({ code: "A-2", name: "B", cost_price: 4, price: 5 }, uid()),
     ];
     expect(applyBulkFormToRows(rows, {})).toEqual({ ok: false, code: "empty" });
     expect(applyBulkFormToRows(rows, { units: "1.5" })).toEqual({ ok: false, code: "invalidUnits" });

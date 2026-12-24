@@ -19,7 +19,7 @@ def _open_drawer(request):
 
 def _part(**overrides):
     values = dict(
-        oem="TIER-TEST",
+        code="TIER-TEST",
         name="Producto con tarifas",
         brand="GENERAL",
         stock=10,
@@ -27,7 +27,7 @@ def _part(**overrides):
         cost_price=50.0,
         tax_rate=0.16,
         mayorista_price=90.0,
-        taller_price=80.0,
+        mayor2_price=80.0,
         mayor3_price=70.0,
     )
     values.update(overrides)
@@ -38,7 +38,7 @@ def test_normalize_price_tier_accepts_legacy_values():
     assert normalize_price_tier("Regular") == "Normal"
     assert normalize_price_tier("Mayorista") == "Mayor 1"
     assert normalize_price_tier("Especial") == "Mayor 2"
-    assert normalize_price_tier("Taller") == "Mayor 2"
+    assert normalize_price_tier("Mayor 2") == "Mayor 2"
     assert normalize_price_tier("Mayor 3") == "Mayor 3"
     assert normalize_price_tier(None) == "Normal"
 
@@ -59,13 +59,13 @@ def test_pick_catalog_price_falls_back_to_retail_when_tier_is_zero():
 
 
 def _payload(
-    oem: str,
+    code: str,
     price: float,
     price_tier: str | None = None,
     sale_mode: str = "detal",
 ):
     item = {
-        "oem": oem,
+        "code": code,
         "name": "Producto con tarifas",
         "brand": "GENERAL",
         "quantity": 1,
@@ -86,7 +86,7 @@ def _payload(
 
 def test_checkout_uses_manual_price_tier_and_records_it(concurrent_client, concurrent_engine):
     with Session(concurrent_engine) as s:
-        s.add(_part(oem="TIER-M3"))
+        s.add(_part(code="TIER-M3"))
         s.commit()
 
     res = concurrent_client.post(
@@ -106,7 +106,7 @@ def test_checkout_uses_manual_price_tier_and_records_it(concurrent_client, concu
 def test_checkout_detal_ignores_manual_tier(concurrent_client, concurrent_engine):
     """Detal 只能 Normal；即使客户端伪造 Mayor 3，也按零售价并记 Normal。"""
     with Session(concurrent_engine) as s:
-        s.add(_part(oem="TIER-DETAL"))
+        s.add(_part(code="TIER-DETAL"))
         s.commit()
 
     res = concurrent_client.post(
@@ -128,7 +128,7 @@ def test_checkout_manual_tier_price_mismatch_requires_approval(
     concurrent_client, concurrent_engine
 ):
     with Session(concurrent_engine) as s:
-        s.add(_part(oem="TIER-MISMATCH"))
+        s.add(_part(code="TIER-MISMATCH"))
         s.commit()
 
     # 选 Mayor 3 却按 Normal 100 收款 = 手工改价，必须管理员授权

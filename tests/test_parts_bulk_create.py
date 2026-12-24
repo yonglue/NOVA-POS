@@ -9,7 +9,7 @@ from app.models import InventoryTransaction, Product
 
 def _item(**overrides):
     base = {
-        "oem": "BULK-001",
+        "code": "BULK-001",
         "name": "Producto de ejemplo lote",
         "brand": "GENERAL",
         "category": "Filtros",
@@ -30,7 +30,7 @@ def test_bulk_create_starts_at_zero_stock_without_inventory_ledger(client, sessi
         json={
             "items": [
                 _item(),
-                _item(oem="BULK-002", name="Artículo de ejemplo lote", packaging_unit="", packaging_qty=1),
+                _item(code="BULK-002", name="Artículo de ejemplo lote", packaging_unit="", packaging_qty=1),
             ]
         },
     )
@@ -40,18 +40,18 @@ def test_bulk_create_starts_at_zero_stock_without_inventory_ledger(client, sessi
     assert body["skipped_count"] == 0
     assert len(body["created"]) == 2
 
-    products = session.exec(select(Product).where(Product.oem.in_(["BULK-001", "BULK-002"]))).all()
+    products = session.exec(select(Product).where(Product.code.in_(["BULK-001", "BULK-002"]))).all()
     assert len(products) == 2
     for product in products:
         assert float(product.stock) == 0
         assert product.is_active is True
         assert product.internal_code
     tx = session.exec(
-        select(InventoryTransaction).where(InventoryTransaction.part_oem.in_(["BULK-001", "BULK-002"]))
+        select(InventoryTransaction).where(InventoryTransaction.part_code.in_(["BULK-001", "BULK-002"]))
     ).all()
     assert tx == []
 
-    first = next(p for p in products if p.oem == "BULK-001")
+    first = next(p for p in products if p.code == "BULK-001")
     assert first.packaging_unit == "Caja"
     assert first.packaging_qty == 10
     assert first.base_unit == "Unidad"
@@ -60,7 +60,7 @@ def test_bulk_create_starts_at_zero_stock_without_inventory_ledger(client, sessi
 
 def test_bulk_create_skips_existing_pair_without_overwriting(client, session):
     existing = Product(
-        oem="BULK-EXIST",
+        code="BULK-EXIST",
         brand="GENERAL",
         internal_code="INT-EXIST-1",
         name="Nombre original",
@@ -77,8 +77,8 @@ def test_bulk_create_skips_existing_pair_without_overwriting(client, session):
         "/api/parts/bulk",
         json={
             "items": [
-                _item(oem="BULK-EXIST", name="Nombre nuevo", price="1.00", cost_price="0.50"),
-                _item(oem="BULK-NEW", name="Producto nuevo"),
+                _item(code="BULK-EXIST", name="Nombre nuevo", price="1.00", cost_price="0.50"),
+                _item(code="BULK-NEW", name="Producto nuevo"),
             ]
         },
     )
@@ -91,7 +91,7 @@ def test_bulk_create_skips_existing_pair_without_overwriting(client, session):
     assert skipped["row"] == 1
 
     session.expire_all()
-    kept = session.exec(select(Product).where(Product.oem == "BULK-EXIST")).one()
+    kept = session.exec(select(Product).where(Product.code == "BULK-EXIST")).one()
     assert kept.name == "Nombre original"
     assert kept.category == "Original"
     assert kept.price == 99.0
@@ -103,11 +103,11 @@ def test_bulk_create_skips_duplicates_inside_batch_and_invalid_rows(client, sess
         "/api/parts/bulk",
         json={
             "items": [
-                _item(oem="BULK-DUP", brand="Marca Uno"),
-                _item(oem="BULK-DUP", brand="marca uno", name="Duplicado"),
-                _item(oem="", name="Sin código"),
-                _item(oem="BULK-BADPRICE", price="0"),
-                _item(oem="BULK-GOOD", name="Válido", price="5.00"),
+                _item(code="BULK-DUP", brand="Marca Uno"),
+                _item(code="BULK-DUP", brand="marca uno", name="Duplicado"),
+                _item(code="", name="Sin código"),
+                _item(code="BULK-BADPRICE", price="0"),
+                _item(code="BULK-GOOD", name="Válido", price="5.00"),
             ]
         },
     )
@@ -118,7 +118,7 @@ def test_bulk_create_skips_duplicates_inside_batch_and_invalid_rows(client, sess
     assert reasons[2] == "duplicate"
     assert reasons[3] == "missing_required"
     assert reasons[4] == "invalid"
-    assert session.exec(select(Product).where(Product.oem == "BULK-DUP")).all().__len__() == 1
+    assert session.exec(select(Product).where(Product.code == "BULK-DUP")).all().__len__() == 1
 
 
 def test_bulk_parse_maps_excel_csv_columns(client):
@@ -135,7 +135,7 @@ def test_bulk_parse_maps_excel_csv_columns(client):
     rows = res.json()["rows"]
     assert len(rows) == 2
     first = rows[0]
-    assert first["oem"] == "P-100"
+    assert first["code"] == "P-100"
     assert first["name"] == "Producto CSV"
     assert first["brand"] == "MARCA UNO"
     assert first["base_unit"] == "Unidad"

@@ -26,19 +26,19 @@ def _id(resp, *keys):
     raise AssertionError(f"返回体无 id 字段 {keys}: {resp!r}")
 
 
-def _mk_part(client, oem, brand="GENERAL", price="10", cost="5"):
+def _mk_part(client, code, brand="GENERAL", price="10", cost="5"):
     r = client.post("/api/parts/json", json={
-        "oem": oem, "name": f"INV-{oem}", "brand": brand, "category": "T",
+        "code": code, "name": f"INV-{code}", "brand": brand, "category": "T",
         "stock": 0, "price": price, "cost_price": cost, "tax_rate": "0",
     })
     assert r.status_code in (200, 201), r.text
     return _id(r.json(), "id", "part_id")
 
 
-def _receive(client, supplier_name, oem, brand, qty, unit_price):
+def _receive(client, supplier_name, code, brand, qty, unit_price):
     r = client.post("/api/purchase-orders", json={
         "supplier_name": supplier_name,
-        "items": [{"oem": oem, "name": f"INV-{oem}", "brand": brand,
+        "items": [{"code": code, "name": f"INV-{code}", "brand": brand,
                    "quantity": qty, "unit_price": unit_price}],
     })
     assert r.status_code in (200, 201), r.text
@@ -53,14 +53,14 @@ def test_inventory_ledger_continuous(concurrent_client, concurrent_engine):
 
     覆盖收货（if 分支：复用已有商品）、销售出库、退款入库三种流水类型。
     """
-    oem = "INV-LEDGER"
-    pid = _mk_part(concurrent_client, oem)
-    _receive(concurrent_client, "INV Sup A", oem, "GENERAL", 50, 5.0)
+    code = "INV-LEDGER"
+    pid = _mk_part(concurrent_client, code)
+    _receive(concurrent_client, "INV Sup A", code, "GENERAL", 50, 5.0)
 
     # 现金卖 10
     r = concurrent_client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD", "bcv_rate": 900.0,
-        "items": [{"oem": oem, "name": f"INV-{oem}", "brand": "GENERAL",
+        "items": [{"code": code, "name": f"INV-{code}", "brand": "GENERAL",
                    "quantity": 10, "price": "10"}],
     })
     assert r.status_code in (200, 201), r.text
@@ -86,16 +86,16 @@ def test_inventory_ledger_continuous(concurrent_client, concurrent_engine):
 
 def test_order_total_equals_items_sum(concurrent_client, concurrent_engine):
     """恒等式 2：订单 total_usd == 其明细 subtotal_usd 之和。"""
-    oem = "INV-SUM"
-    _mk_part(concurrent_client, oem)
-    _receive(concurrent_client, "INV Sup B", oem, "GENERAL", 20, 5.0)
+    code = "INV-SUM"
+    _mk_part(concurrent_client, code)
+    _receive(concurrent_client, "INV Sup B", code, "GENERAL", 20, 5.0)
 
     r = concurrent_client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD", "bcv_rate": 900.0,
         "items": [
-            {"oem": oem, "name": f"INV-{oem}", "brand": "GENERAL",
+            {"code": code, "name": f"INV-{code}", "brand": "GENERAL",
              "quantity": 2, "price": "10"},
-            {"oem": oem, "name": f"INV-{oem}", "brand": "GENERAL",
+            {"code": code, "name": f"INV-{code}", "brand": "GENERAL",
              "quantity": 3, "price": "10"},
         ],
     })
@@ -117,9 +117,9 @@ def test_client_debt_equals_unpaid_orders(concurrent_client, concurrent_engine):
 
     场景：挂账 2 单 → 部分还款（FIFO 核销）→ 校验两套账一致。
     """
-    oem = "INV-DEBT"
-    _mk_part(concurrent_client, oem)
-    _receive(concurrent_client, "INV Sup C", oem, "GENERAL", 50, 5.0)
+    code = "INV-DEBT"
+    _mk_part(concurrent_client, code)
+    _receive(concurrent_client, "INV Sup C", code, "GENERAL", 50, 5.0)
 
     r = concurrent_client.post("/api/clients", json={
         "name": "INV 客户", "credit_limit": 1000, "debt": 0, "payment_terms": 30,
@@ -131,7 +131,7 @@ def test_client_debt_equals_unpaid_orders(concurrent_client, concurrent_engine):
         r = concurrent_client.post("/api/pos/orders", json={
             "client_name": "INV 客户", "client_id": cid,
             "payment_method": "Fiado", "sale_mode": "mayor", "bcv_rate": 900.0,
-            "items": [{"oem": oem, "name": f"INV-{oem}", "brand": "GENERAL",
+            "items": [{"code": code, "name": f"INV-{code}", "brand": "GENERAL",
                        "quantity": qty, "price": "10"}],
         })
         assert r.status_code in (200, 201), r.text
@@ -163,9 +163,9 @@ def test_supplier_debt_equals_received_unpaid_pos(concurrent_client, concurrent_
 
     PENDING（未收货）的 PO 不产生应付，不应计入。
     """
-    oem = "INV-SUP"
-    _mk_part(concurrent_client, oem)
-    _receive(concurrent_client, "INV Sup D", oem, "GENERAL", 100, 5.0)  # 应付 500
+    code = "INV-SUP"
+    _mk_part(concurrent_client, code)
+    _receive(concurrent_client, "INV Sup D", code, "GENERAL", 100, 5.0)  # 应付 500
 
     with Session(concurrent_engine) as s:
         sup = s.exec(select(Supplier).where(Supplier.name == "INV Sup D")).first()
@@ -195,9 +195,9 @@ def test_supplier_debt_equals_received_unpaid_pos(concurrent_client, concurrent_
 
 def test_no_overpaid_orders(concurrent_client, concurrent_engine):
     """恒等式 5：不存在 paid_amount_usd > total_usd 的订单。"""
-    oem = "INV-OVER"
-    _mk_part(concurrent_client, oem)
-    _receive(concurrent_client, "INV Sup E", oem, "GENERAL", 20, 5.0)
+    code = "INV-OVER"
+    _mk_part(concurrent_client, code)
+    _receive(concurrent_client, "INV Sup E", code, "GENERAL", 20, 5.0)
 
     r = concurrent_client.post("/api/clients", json={
         "name": "INV 超付客户", "credit_limit": 1000, "debt": 0, "payment_terms": 30,
@@ -207,7 +207,7 @@ def test_no_overpaid_orders(concurrent_client, concurrent_engine):
     r = concurrent_client.post("/api/pos/orders", json={
         "client_name": "INV 超付客户", "client_id": cid,
         "payment_method": "Fiado", "sale_mode": "mayor", "bcv_rate": 900.0,
-        "items": [{"oem": oem, "name": f"INV-{oem}", "brand": "GENERAL",
+        "items": [{"code": code, "name": f"INV-{code}", "brand": "GENERAL",
                    "quantity": 5, "price": "10"}],
     })
     assert r.status_code in (200, 201), r.text

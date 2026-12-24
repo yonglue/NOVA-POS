@@ -47,8 +47,8 @@ def test_reset_preserves_fiscal_records_and_fk_connected_rows(session: Session):
     )
 
     linked_client = Client(name="Fiscal linked client")
-    linked_product = Product(oem="FISCAL-LINKED", name="Fiscal linked product")
-    unrelated_product = Product(oem="UNLINKED", name="Unlinked product")
+    linked_product = Product(code="FISCAL-LINKED", name="Fiscal linked product")
+    unrelated_product = Product(code="UNLINKED", name="Unlinked product")
     linked_shift = CashRegisterSession(operator="fiscal_operator")
     terminal = FiscalTerminal(code="TEST-TERMINAL", name="Test terminal")
     session.add_all(
@@ -73,7 +73,7 @@ def test_reset_preserves_fiscal_records_and_fk_connected_rows(session: Session):
     linked_item = OrderItem(
         order_id=linked_order.id,
         part_id=linked_product.id,
-        oem=linked_product.oem,
+        code=linked_product.code,
         name=linked_product.name,
         quantity=1,
         price_usd=1,

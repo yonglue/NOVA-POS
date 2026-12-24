@@ -15,7 +15,7 @@ export const LABEL_PRESETS = [
     nameLines: 2,
     nameHeight: 9,
     barcodeMaxH: 11,
-    oemSize: 5.8,
+    codeSize: 5.8,
     priceSize: 10.6,
     typeSize: 5.4,
     a4Cols: 6,
@@ -35,7 +35,7 @@ export const LABEL_PRESETS = [
     nameLines: 3,
     nameHeight: 12,
     barcodeMaxH: 14,
-    oemSize: 6.6,
+    codeSize: 6.6,
     priceSize: 13,
     typeSize: 6,
     a4Cols: 4,
@@ -55,7 +55,7 @@ export const LABEL_PRESETS = [
     nameLines: 3,
     nameHeight: 15,
     barcodeMaxH: 17,
-    oemSize: 7.2,
+    codeSize: 7.2,
     priceSize: 15,
     typeSize: 6.6,
     a4Cols: 3,
@@ -90,7 +90,7 @@ export const priceFor = (part, priceType = "retail") => {
     return Number(part?.mayorista_price) > 0 ? Number(part.mayorista_price) : Number(part?.price) || 0;
   }
   if (priceType === "special") {
-    return Number(part?.taller_price) > 0 ? Number(part.taller_price) : Number(part?.price) || 0;
+    return Number(part?.mayor2_price) > 0 ? Number(part.mayor2_price) : Number(part?.price) || 0;
   }
   return Number(part?.price) || 0;
 };
@@ -164,7 +164,7 @@ const escapeHtml = (value) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
 
-export const LABEL_BLOCKS = ["name", "barcode", "price", "oem", "type"];
+export const LABEL_BLOCKS = ["name", "barcode", "price", "product_code", "type"];
 
 export const LABEL_LAYOUT_DEFAULTS = {
   padding_mm: 0,
@@ -250,7 +250,7 @@ export function labelPresetForTemplate(preset, template) {
       nameSize: Math.max(5, preset.nameSize * factor),
       nameHeight: Math.max(4, preset.nameHeight * factor),
       barcodeMaxH: Math.max(5, preset.barcodeMaxH * factor),
-      oemSize: Math.max(4.5, preset.oemSize * factor),
+      codeSize: Math.max(4.5, preset.codeSize * factor),
       priceSize: Math.max(7, preset.priceSize * factor),
       typeSize: Math.max(4.5, preset.typeSize * factor),
       previewBarcodeH: Math.max(12, preset.previewBarcodeH * factor),
@@ -274,7 +274,7 @@ export function labelPresetForTemplate(preset, template) {
 }
 
 export function barcodeMarkup(part, options = {}) {
-  const value = String(part?.oem || "").trim();
+  const value = String(part?.code || "").trim();
   if (!value) return "";
   if (options.format === "qr") return qrSvg(value, { label: value });
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -314,7 +314,7 @@ export function buildLabelPrintDocument({
   startCell = 1,
   showName = true,
   showBarcode = true,
-  showOem = true,
+  showProductCode = true,
   showPriceType = true,
   template = null,
 } = {}) {
@@ -361,10 +361,10 @@ export function buildLabelPrintDocument({
     const price = displayPrice(part, { mode, priceType, currency, bcvRate });
     const barcode = showBarcode ? barcodeMarkup(part, options.barcode) : "";
     return `<div class="label${barcode ? "" : " no-barcode"}">
-      ${showName ? `<div class="name">${escapeHtml(part?.name || part?.oem || "")}</div>` : ""}
+      ${showName ? `<div class="name">${escapeHtml(part?.name || part?.code || "")}</div>` : ""}
       ${barcode ? `<div class="barcode">${barcode}</div>` : ""}
       <div class="foot">
-        ${showOem ? `<span class="oem">${escapeHtml(part?.oem || "")}</span>` : "<span></span>"}
+        ${showProductCode ? `<span class="product-code">${escapeHtml(part?.code || "")}</span>` : "<span></span>"}
         <div class="price">
           ${showPriceType ? `<span class="ptype">${escapeHtml(typeLabel)}</span>` : ""}
           <span class="main">${escapeHtml(price.primary)}</span>
@@ -393,8 +393,8 @@ export function buildLabelPrintDocument({
         const justify = align === "left" ? "flex-start" : align === "right" ? "flex-end" : "center";
         const uppercase = Boolean(bOpt("name", "uppercase", false));
         const nameText = uppercase
-          ? String(part?.name || part?.oem || "").toUpperCase()
-          : String(part?.name || part?.oem || "");
+          ? String(part?.name || part?.code || "").toUpperCase()
+          : String(part?.name || part?.code || "");
         if (hideEmptyBlocks && !nameText.trim() && !(bOpt("name", "show_brand", true) && part?.brand)) continue;
         const brandSize = Math.max(5, Math.round(fontSize * 0.55));
         const brand =
@@ -440,19 +440,19 @@ export function buildLabelPrintDocument({
           ${secondary ? `<span class="secondary"${secondarySize > 0 ? ` style="font-size:${pt(secondarySize)}"` : ""}>${escapeHtml(secondary)}</span>` : ""}
           ${discountPct > 0 ? `<span class="discount">-${escapeHtml(formatNumber(discountPct, 0))}%</span>` : ""}
         </div>`);
-      } else if (block.type === "oem") {
+      } else if (block.type === "product_code") {
         const parts_text = [];
-        if (bOpt("oem", "show_oem", true) && part?.oem) parts_text.push(part.oem);
-        if (bOpt("oem", "show_code", true) && part?.internal_code) parts_text.push(part.internal_code);
-        const fontSize = Math.max(0, Math.min(18, Number(bOpt("oem", "font_size", 0)) || 0));
-        const alignRaw = String(bOpt("oem", "align", "left"));
+        if (bOpt("product_code", "show_product_code", true) && part?.code) parts_text.push(part.code);
+        if (bOpt("product_code", "show_code", true) && part?.internal_code) parts_text.push(part.internal_code);
+        const fontSize = Math.max(0, Math.min(18, Number(bOpt("product_code", "font_size", 0)) || 0));
+        const alignRaw = String(bOpt("product_code", "align", "left"));
         const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "left";
         if (parts_text.length) {
           const alignFlex = boxCss
             ? `display:flex;align-items:center;justify-content:${align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start"};`
             : "";
           html.push(
-            `<div class="oem" data-block-type="oem" style="${boxCss}${alignFlex}text-align:${align};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}">${escapeHtml(parts_text.join(" · "))}</div>`,
+            `<div class="product-code" data-block-type="product_code" style="${boxCss}${alignFlex}text-align:${align};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}">${escapeHtml(parts_text.join(" · "))}</div>`,
           );
         }
       } else if (block.type === "type") {
@@ -482,15 +482,15 @@ export function buildLabelPrintDocument({
     .barcode { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0.6mm 0; }
     .barcode svg { max-width: 100%; max-height: ${barcodeMaxH}mm; width: auto; height: auto; display: block; }
     .foot { display: flex; flex-direction: column; align-items: stretch; gap: 0.8mm; flex-shrink: 0; }
-    .oem { font-size: ${pt(preset.oemSize)}; font-family: "Courier New", monospace; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .product-code { font-size: ${pt(preset.codeSize)}; font-family: "Courier New", monospace; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     .price { margin-left: auto; text-align: right; line-height: 1; white-space: nowrap; }
     .ptype { display: block; font-size: ${pt(preset.typeSize)}; font-weight: 800; letter-spacing: 0.04em; color: #444; }
     .main { display: block; font-size: ${pt(preset.priceSize)}; font-weight: 900; }
-    .secondary { display: block; font-size: ${pt(Math.max(6, preset.oemSize))}; font-weight: 700; margin-top: 0.3mm; }
-    .brand { font-size: ${pt(Math.max(5, preset.oemSize))}; font-weight: 700; letter-spacing: 0.04em; color: #444; text-align: center; text-transform: uppercase; }
+    .secondary { display: block; font-size: ${pt(Math.max(6, preset.codeSize))}; font-weight: 700; margin-top: 0.3mm; }
+    .brand { font-size: ${pt(Math.max(5, preset.codeSize))}; font-weight: 700; letter-spacing: 0.04em; color: #444; text-align: center; text-transform: uppercase; }
     .discount { display: block; font-size: ${pt(Math.max(6, preset.typeSize))}; font-weight: 800; color: #b00000; }
     .label > .price { align-self: flex-end; }
-    .label > .oem { align-self: stretch; }
+    .label > .product-code { align-self: stretch; }
     .label.positioned { position: relative; display: block; padding: 0; }
     .label.positioned > * { margin: 0; }
     .label.positioned .barcode { padding: 0.2mm; }
@@ -591,7 +591,7 @@ export function resolveLabelList(raw, catalogParts = []) {
     index.set(code, list);
   };
   for (const part of catalogParts || []) {
-    add(part?.oem, part);
+    add(part?.code, part);
     add(part?.internal_code, part);
   }
 

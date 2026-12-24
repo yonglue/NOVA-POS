@@ -755,7 +755,7 @@
 - **金额口径**：新增 `app/services/money.py`，ORM `before_flush` 把所有非比率/非数量的 Float 金额列统一 4 位小数（`ROUND_HALF_UP`）；新增 `scripts/audit_money_precision.py`，扫描存量尾差并校验订单、订单行、采购单、工资单勾稽关系，当前业务库 `OK`。历史列仍是 Float，全表迁移 `Numeric` 留作独立迁移。
 - **工资期**：`PayrollPeriod` 增加 `(period_start, period_end, period_type)` 唯一约束，迁移 `d2e3f4a5b6c7`；重复期间提交触发 `IntegrityError` 回归通过。
 - **报表入口**：`REPORT_PERMISSIONS` 移除 `users:manage`，只持有用户管理权限的账号不再看到 Reports 菜单。
-- **P3**：`operation_key` 超长时用完整输入 SHA-256 摘要收敛到 96 字符内；`b6d4e2f1a9c3` 迁移改为自带归一化函数；SQLite 外键默认开启，新增 `e3f4a5b6c7d8` 修复历史 `autopart` 外键指向，保留可降级性。
+- **P3**：`operation_key` 超长时用完整输入 SHA-256 摘要收敛到 96 字符内；`b6d4e2f1a9c3` 迁移改为自带归一化函数；SQLite 外键默认开启，新增 `e3f4a5b6c7d8` 修复历史遗留表名的外键指向，保留可降级性。
 - **E2E**：新增 `frontend/playwright.main-local.config.js`，用独立 SQLite 后端 8011 + 前端 5176 跑主 E2E；主 E2E `41 passed`，报表 E2E `7 passed`。
 - **验证**：后端全量 `601 passed / 4 skipped`；前端 build、`ui:check` 通过；77 个迁移，单 head `e3f4a5b6c7d8`。
 

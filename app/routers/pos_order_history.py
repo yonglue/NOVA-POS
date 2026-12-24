@@ -95,7 +95,7 @@ def _serialize_order_items(
             )
             serialized[order.id].append({
                 "item_id": item.id,
-                "oem": item.oem,
+                "code": item.code,
                 "name": item.name,
                 "quantity": item.quantity,
                 "base_quantity": item.base_quantity or item.quantity,

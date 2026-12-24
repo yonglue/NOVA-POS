@@ -47,7 +47,7 @@ def test_agent_connection_error_blocks_invoice_retry(client, session, monkeypatc
         "payment_method": "Cash_USD",
         "payment_splits": {"cashUsd": 30},
         "igtf_amount": 0,
-        "items": [{"oem": "REAL-FISCAL-1", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "REAL-FISCAL-1", "name": "x", "brand": "GENERAL",
                    "quantity": 3, "price": 10.0, "unit_code": "base"}],
     }
     order_id = client.post("/api/pos/orders", json=payload).json()["order_id"]
@@ -96,7 +96,7 @@ def test_failover_creates_second_document(client, session, monkeypatch):
         "payment_method": "Cash_USD",
         "payment_splits": {"cashUsd": 30},
         "igtf_amount": 0,
-        "items": [{"oem": "REAL-FISCAL-1", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "REAL-FISCAL-1", "name": "x", "brand": "GENERAL",
                    "quantity": 3, "price": 10.0, "unit_code": "base"}],
     }
     order_id = client.post("/api/pos/orders", json=payload).json()["order_id"]
@@ -201,13 +201,13 @@ def test_close_without_difference_still_works(client, session):
 
 # ─────────── #5：CAS 拒绝负库存 ───────────
 def test_part_update_rejects_negative_stock(client, session):
-    p = Product(oem="NEG-1", name="x", brand="GENERAL", stock=3,
+    p = Product(code="NEG-1", name="x", brand="GENERAL", stock=3,
                 price=10.0, cost_price=5.0, tax_rate=0.0)
     session.add(p)
     session.commit()
     session.refresh(p)
     r = client.put(f"/api/parts/{p.id}/json", json={
-        "oem": "NEG-1", "name": "x", "brand": "GENERAL", "category": "T",
+        "code": "NEG-1", "name": "x", "brand": "GENERAL", "category": "T",
         "stock": -1, "expected_stock": 3, "price": "10", "tax_rate": "0",
     })
     assert r.status_code == 422
@@ -217,7 +217,7 @@ def test_part_update_rejects_negative_stock(client, session):
 
 # ─────────── #6：导入 Activo=No 不能归档有库存商品 ───────────
 def test_import_cannot_archive_stocked_part(client, session):
-    p = Product(oem="ARC-1", name="x", brand="GENERAL", stock=5,
+    p = Product(code="ARC-1", name="x", brand="GENERAL", stock=5,
                 price=10.0, cost_price=5.0, tax_rate=0.0)
     session.add(p)
     session.commit()

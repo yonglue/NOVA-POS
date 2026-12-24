@@ -57,7 +57,7 @@ def test_build_order_pdf_wholesale_credit_delivery_transfer_and_es_label(tmp_pat
     )
     items = [
         SimpleNamespace(
-            oem="SKU-1",
+            code="SKU-1",
             name="Producto X",
             quantity=2,
             price_usd=50.0,
@@ -130,7 +130,7 @@ def test_build_order_pdf_masks_pii_and_marks_refunded(tmp_path):
     )
     items = [
         SimpleNamespace(
-            oem="SKU-2",
+            code="SKU-2",
             name="Producto Y",
             quantity=1,
             price_usd=50.0,
@@ -200,7 +200,7 @@ def test_build_quotation_pdf_masks_pii(tmp_path):
     )
     items = [
         SimpleNamespace(
-            oem="SKU-Q",
+            code="SKU-Q",
             name="Item Cotizado",
             quantity=1,
             price_usd=25.0,
@@ -255,7 +255,7 @@ def test_download_a4_copies_merges_pages(client: TestClient, session: Session):
     session.add(
         OrderItem(
             order_id=order.id,
-            oem="SKU-COPY",
+            code="SKU-COPY",
             name="Producto Copia",
             quantity=1,
             price_usd=100.0,

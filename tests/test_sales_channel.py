@@ -19,11 +19,11 @@ from app.services import shifts
 
 
 def _setup(session: Session) -> None:
-    for oem in ("CH-FIS-1", "CH-DET-1", "CH-MAY-1"):
+    for code in ("CH-FIS-1", "CH-DET-1", "CH-MAY-1"):
         session.add(
             Product(
-                oem=oem,
-                name=f"Producto {oem}",
+                code=code,
+                name=f"Producto {code}",
                 brand="GENERAL",
                 stock=10,
                 price=10.0,
@@ -44,7 +44,7 @@ def _fiscal_client(session: Session) -> Client:
 
 
 def _payload(
-    oem: str,
+    code: str,
     *,
     sale_mode: str = "detal",
     document_kind: str = "INTERNAL_SALE",
@@ -62,8 +62,8 @@ def _payload(
         "payment_splits": {"cashUsd": cash_usd},
         "items": [
             {
-                "oem": oem,
-                "name": f"Producto {oem}",
+                "code": code,
+                "name": f"Producto {code}",
                 "brand": "GENERAL",
                 "quantity": 1,
                 "price": price,
@@ -132,7 +132,7 @@ def test_fiscal_invoice_forces_retail_even_if_payload_says_mayor(
     """税票是比 sale_mode 更硬的口径：传 mayor + Mayor 档位也必须按 Normal 收。"""
     session.add(
         Product(
-            oem="CH-FIS-NORM",
+            code="CH-FIS-NORM",
             name="Factura Normal",
             brand="GENERAL",
             stock=10,
@@ -180,7 +180,7 @@ def test_fiscal_invoice_forces_retail_even_if_payload_says_mayor(
 
 def test_cierre_scope_subtotals_do_not_overlap(client: TestClient, session: Session):
     _setup(session)
-    for oem, mode, kind in (
+    for code, mode, kind in (
         ("CH-FIS-1", "detal", "FISCAL_INVOICE"),
         ("CH-DET-1", "detal", "INTERNAL_SALE"),
         ("CH-MAY-1", "mayor", "INTERNAL_SALE"),
@@ -188,7 +188,7 @@ def test_cierre_scope_subtotals_do_not_overlap(client: TestClient, session: Sess
         res = client.post(
             "/api/pos/orders",
             json=_payload(
-                oem,
+                code,
                 sale_mode=mode,
                 document_kind=kind,
                 client_id=_fiscal_client(session).id if kind == "FISCAL_INVOICE" else None,
@@ -273,7 +273,7 @@ def test_wholesale_uses_mayor_price_and_independent_number(
 ):
     session.add(
         Product(
-            oem="CH-MAY-PRICE",
+            code="CH-MAY-PRICE",
             name="Producto Mayor Precio",
             brand="GENERAL",
             stock=10,

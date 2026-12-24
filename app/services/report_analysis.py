@@ -90,7 +90,7 @@ COLUMNS: dict[str, dict[str, list[dict[str, Any]]]] = {
         "products_detallado": [
             _col("rank", _l("#", "#", "#"), "int", "right"),
             _col("name", _l("Producto", "商品", "Product"), "text"),
-            _col("oem", _l("Código", "编码", "Code"), "code"),
+            _col("code", _l("Código", "编码", "Code"), "code"),
             _col("category", _l("Categoría", "分类", "Category"), "text"),
             _col("brand", _l("Marca", "品牌", "Brand"), "text"),
             _col("units", _l("Unidades", "数量", "Units"), "int", "right"),
@@ -138,7 +138,7 @@ COLUMNS: dict[str, dict[str, list[dict[str, Any]]]] = {
             _col("client_name", _l("Cliente", "客户", "Client"), "text"),
             _col("operator", _l("Operador", "操作员", "Operator"), "text"),
             _col("status", _l("Estado", "状态", "Status"), "order_status"),
-            _col("oem", _l("Código", "编码", "Code"), "code"),
+            _col("code", _l("Código", "编码", "Code"), "code"),
             _col("name", _l("Producto", "商品", "Product"), "text"),
             _col("quantity", _l("Cantidad", "数量", "Qty."), "int", "right"),
             _col("base_quantity", _l("Unid. base", "基本单位", "Base Units"), "int", "right"),
@@ -474,7 +474,7 @@ def _collect_sales(
                 {
                     "id": row["key"],
                     "name": row["name"],
-                    "oem": row["oem"],
+                    "code": row["code"],
                     "qty": row["units"],
                     "amount": row["revenue"],
                     "share": row["share"],
@@ -602,14 +602,14 @@ def _product_rows(
     order_map = order_map or {}
     grouped: dict[str, dict[str, Any]] = {}
     for item in items:
-        key = str(item.part_id) if item.part_id else f"{item.oem or ''}|{item.name or ''}"
+        key = str(item.part_id) if item.part_id else f"{item.code or ''}|{item.name or ''}"
         product = product_map.get(item.part_id) if item.part_id else None
         order = order_map.get(item.order_id)
         bucket = grouped.setdefault(
             key,
             {
                 "key": key,
-                "oem": item.oem or "-",
+                "code": item.code or "-",
                 "name": (product.name if product else item.name) or "-",
                 "category": (product.category if product else "") or "-",
                 "brand": (product.brand if product else "") or "-",
@@ -631,7 +631,7 @@ def _product_rows(
     total_revenue = sum(bucket["revenue"] for bucket in grouped.values())
     rows = []
     for bucket in sorted(grouped.values(), key=lambda row: row["revenue"], reverse=True):
-        if not _row_filter([bucket["oem"], bucket["name"], bucket["category"], bucket["brand"]], q):
+        if not _row_filter([bucket["code"], bucket["name"], bucket["category"], bucket["brand"]], q):
             continue
         revenue = round(bucket["revenue"], 2)
         cost = round(bucket["cost"], 2)
@@ -639,7 +639,7 @@ def _product_rows(
             {
                 "id": bucket["key"],
                 "key": bucket["key"],
-                "oem": bucket["oem"],
+                "code": bucket["code"],
                 "name": bucket["name"],
                 "category": bucket["category"],
                 "brand": bucket["brand"],
@@ -855,7 +855,7 @@ def _item_rows(
         order = order_map.get(item.order_id)
         if not order:
             continue
-        if not _row_filter([order.order_no, order.client_name, order.operator, item.oem, item.name], q):
+        if not _row_filter([order.order_no, order.client_name, order.operator, item.code, item.name], q):
             continue
         revenue = round(_line_revenue(item), 2)
         cost = round(_line_cost(item), 2)
@@ -867,7 +867,7 @@ def _item_rows(
                 "client_name": order.client_name,
                 "operator": order.operator,
                 "status": order.status,
-                "oem": item.oem,
+                "code": item.code,
                 "name": item.name,
                 "quantity": float(item.quantity or 0),
                 "base_quantity": float(_base_qty(item)),

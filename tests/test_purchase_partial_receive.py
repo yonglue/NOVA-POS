@@ -11,7 +11,7 @@ def _create_po(engine, *, qty=10, price=10.0, **fields):
         s.commit()
         s.refresh(supplier)
         items = [{
-            "oem": "PARTIAL-001",
+            "code": "PARTIAL-001",
             "brand": "GENERAL",
             "name": "Partial Part",
             "quantity": qty,
@@ -34,7 +34,7 @@ def test_partial_receive_then_complete(concurrent_client, concurrent_engine):
 
     first = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/receive",
-        json={"items": [{"oem": "PARTIAL-001", "brand": "GENERAL", "quantity": 4}]},
+        json={"items": [{"code": "PARTIAL-001", "brand": "GENERAL", "quantity": 4}]},
     )
     assert first.status_code == 200, first.text
 
@@ -44,19 +44,19 @@ def test_partial_receive_then_complete(concurrent_client, concurrent_engine):
         assert abs(po.received_amount_usd - 40.0) < 0.01
         assert po.received_at is not None
         assert po.due_date is not None
-        product = s.exec(select(Product).where(Product.oem == "PARTIAL-001")).first()
+        product = s.exec(select(Product).where(Product.code == "PARTIAL-001")).first()
         assert product.stock == 4
         assert abs(s.get(Supplier, supplier_id).debt_usd - 40.0) < 0.01
         txs = s.exec(
             select(InventoryTransaction).where(
-                InventoryTransaction.part_oem == "PARTIAL-001"
+                InventoryTransaction.part_code == "PARTIAL-001"
             )
         ).all()
         assert len(txs) == 1 and txs[0].quantity == 4
 
     second = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/receive",
-        json={"items": [{"oem": "PARTIAL-001", "brand": "GENERAL", "quantity": 6}]},
+        json={"items": [{"code": "PARTIAL-001", "brand": "GENERAL", "quantity": 6}]},
     )
     assert second.status_code == 200, second.text
 
@@ -64,7 +64,7 @@ def test_partial_receive_then_complete(concurrent_client, concurrent_engine):
         po = s.get(PurchaseOrder, po_id)
         assert po.status == "RECEIVED"
         assert abs(po.received_amount_usd - 100.0) < 0.01
-        product = s.exec(select(Product).where(Product.oem == "PARTIAL-001")).first()
+        product = s.exec(select(Product).where(Product.code == "PARTIAL-001")).first()
         assert product.stock == 10
         assert abs(s.get(Supplier, supplier_id).debt_usd - 100.0) < 0.01
         received = json.loads(po.received_items_json)
@@ -76,12 +76,12 @@ def test_partial_receive_cannot_exceed_pending(concurrent_client, concurrent_eng
 
     res = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/receive",
-        json={"items": [{"oem": "PARTIAL-001", "brand": "GENERAL", "quantity": 6}]},
+        json={"items": [{"code": "PARTIAL-001", "brand": "GENERAL", "quantity": 6}]},
     )
     assert res.status_code == 400
 
     with Session(concurrent_engine) as s:
-        assert s.exec(select(Product).where(Product.oem == "PARTIAL-001")).first() is None
+        assert s.exec(select(Product).where(Product.code == "PARTIAL-001")).first() is None
         po = s.get(PurchaseOrder, po_id)
         assert po.status == "PENDING"
         assert po.received_amount_usd == 0
@@ -91,7 +91,7 @@ def test_partial_receive_rejects_unknown_item(concurrent_client, concurrent_engi
     po_id, _ = _create_po(concurrent_engine)
     res = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/receive",
-        json={"items": [{"oem": "NOT-IN-PO", "brand": "GENERAL", "quantity": 1}]},
+        json={"items": [{"code": "NOT-IN-PO", "brand": "GENERAL", "quantity": 1}]},
     )
     assert res.status_code == 400
 
@@ -105,7 +105,7 @@ def test_create_po_persists_metadata(concurrent_client, concurrent_engine):
         "supplier_invoice_no": "INV-001",
         "notes": "Entregar por la mañana",
         "items": [{
-            "oem": "META-001",
+            "code": "META-001",
             "brand": "GENERAL",
             "name": "Meta Part",
             "quantity": 2,
@@ -128,7 +128,7 @@ def test_partial_receive_then_supplier_payment_fifo(concurrent_client, concurren
 
     received = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/receive",
-        json={"items": [{"oem": "PARTIAL-001", "brand": "GENERAL", "quantity": 4}]},
+        json={"items": [{"code": "PARTIAL-001", "brand": "GENERAL", "quantity": 4}]},
     )
     assert received.status_code == 200, received.text
 
@@ -194,13 +194,13 @@ def test_partial_receive_request_id_replays_and_rejects_changed_items(
 
     payload = {
         "request_id": "receive-idem-001",
-        "items": [{"oem": "PARTIAL-001", "brand": "GENERAL", "quantity": 4}],
+        "items": [{"code": "PARTIAL-001", "brand": "GENERAL", "quantity": 4}],
     }
     first = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json=payload)
     retry = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json=payload)
     changed = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/receive",
-        json={**payload, "items": [{"oem": "PARTIAL-001", "brand": "GENERAL", "quantity": 5}]},
+        json={**payload, "items": [{"code": "PARTIAL-001", "brand": "GENERAL", "quantity": 5}]},
     )
 
     assert first.status_code == 200, first.text
@@ -213,7 +213,7 @@ def test_partial_receive_request_id_replays_and_rejects_changed_items(
         po = s.get(PurchaseOrder, po_id)
         assert po.status == "PARTIALLY_RECEIVED"
         assert abs(po.received_amount_usd - 40.0) < 0.01
-        product = s.exec(select(Product).where(Product.oem == "PARTIAL-001")).first()
+        product = s.exec(select(Product).where(Product.code == "PARTIAL-001")).first()
         assert product.stock == 4
         assert abs(s.get(Supplier, supplier_id).debt_usd - 40.0) < 0.01
 

@@ -8,10 +8,10 @@ from sqlmodel import Session
 from app.models import Product, Supplier
 
 
-def _archived_part(session: Session, oem: str) -> Product:
+def _archived_part(session: Session, code: str) -> Product:
     part = Product(
-        oem=oem,
-        name=f"Archivado {oem}",
+        code=code,
+        name=f"Archivado {code}",
         brand="GENERAL",
         stock=0,
         price=10.0,
@@ -71,7 +71,7 @@ def test_manual_transaction_rejects_archived_part(client: TestClient, session: S
         "/api/transactions",
         json={
             "type": "IN",
-            "part_oem": part.oem,
+            "part_code": part.code,
             "part_name": part.name,
             "quantity": 3,
             "unit_price": 5,
@@ -90,7 +90,7 @@ def test_product_edit_rejects_archived_part(client: TestClient, session: Session
     response = client.put(
         f"/api/parts/{part_id}/json",
         json={
-            "oem": part.oem,
+            "code": part.code,
             "name": part.name,
             "brand": "GENERAL",
             "category": "General",
@@ -119,7 +119,7 @@ def test_purchase_receive_rejects_archived_part(client: TestClient, session: Ses
             "supplier_id": supplier.id,
             "supplier_name": supplier.name,
             "items": [{
-                "oem": part.oem,
+                "code": part.code,
                 "name": part.name,
                 "brand": "GENERAL",
                 "quantity": 2,
@@ -146,7 +146,7 @@ def test_parts_import_does_not_increase_archived_stock(
     part_id = part.id
     csv_body = (
         "Código,Nombre,Marca,Categoría,Stock,Precio Venta (USD)\n"
-        f"{part.oem},Archivado import,GENERAL,General,5,10.00\n"
+        f"{part.code},Archivado import,GENERAL,General,5,10.00\n"
     )
 
     response = client.post(

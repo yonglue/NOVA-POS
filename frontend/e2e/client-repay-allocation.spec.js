@@ -40,7 +40,7 @@ test('收款按手改的分配冲抵，多收当场退现', async ({ page, reque
         payment_method: 'Fiado',
         sale_mode: 'mayor',
         bcv_rate: 934.2954,
-        items: [{ oem: 'TK-12345', name: 'TEST PART', brand: 'GENERAL', quantity: qty, price: '77' }],
+        items: [{ code: 'TK-12345', name: 'TEST PART', brand: 'GENERAL', quantity: qty, price: '77' }],
       },
     })
     expect(order.ok()).toBeTruthy()

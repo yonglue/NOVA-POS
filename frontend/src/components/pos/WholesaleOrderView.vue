@@ -191,7 +191,7 @@ const applyRecall = (order) => {
     // 审计批次5 W3：挂单行补回单位/换算/税率快照，箱装线不再按主单位少扣库存。
     const parsed = JSON.parse(order.items_json || '[]').map((row) => {
       const part = props.partsList.find(
-        (p) => p.oem === row.oem && (p.brand || 'GENERAL') === (row.brand || 'GENERAL'),
+        (p) => p.code === row.code && (p.brand || 'GENERAL') === (row.brand || 'GENERAL'),
       );
       return {
         ...row,
@@ -380,7 +380,7 @@ const selectedIndex = ref(-1);
 
 const selectedItem = computed(() => {
   const item = cartItems.value[selectedIndex.value];
-  return item && item.oem ? item : null;
+  return item && item.code ? item : null;
 });
 const cartUnitCount = computed(() =>
   cartItems.value.reduce(
@@ -408,7 +408,7 @@ watch(
 
 const handleUpdateCart = (items) => {
   const normalized = items.map((row) => {
-    const part = props.partsList.find((p) => p.oem === row.oem) || {};
+    const part = props.partsList.find((p) => p.code === row.code) || {};
     return { ...row, brand: row.brand || part.brand || 'GENERAL' };
   });
   // 原地替换，保持数组引用，避免表格每次改单元格都重建、丢焦点。
@@ -424,15 +424,15 @@ const lastScan = ref(null);
 const focusSearch = () => nextTick(() => scanBarRef.value?.focus?.());
 
 const handleStockError = (part) => {
-  const message = `${localize('Sin stock')}: ${part?.oem || ''}`;
-  lastScan.value = { status: 'error', code: part?.oem || '', message };
+  const message = `${localize('Sin stock')}: ${part?.code || ''}`;
+  lastScan.value = { status: 'error', code: part?.code || '', message };
   notify(message);
 };
 
 const handleUnitRounded = (info = {}) => {
   const label = info.unitLabel || '';
   toastNotify(
-    `${info.oem || ''}: ${localize('Cantidad ajustada al empaque')} ${info.fromQty} → ${info.toQty} ${label}`.trim(),
+    `${info.code || ''}: ${localize('Cantidad ajustada al empaque')} ${info.fromQty} → ${info.toQty} ${label}`.trim(),
     'error',
   );
 };
@@ -464,7 +464,7 @@ const adjustSelectedQty = (delta) => {
   cartTableRef.value?.adjustQty(index, delta);
   lastScan.value = {
     status: 'ok',
-    code: item.oem || '',
+    code: item.code || '',
     name: item.name || '',
     quantity: Math.max(1, Number(item.quantity || 1) + delta),
   };
@@ -473,8 +473,8 @@ const adjustSelectedQty = (delta) => {
 
 const addWholesaleProduct = (part, scanCode = '') => {
   if (Number(part?.stock) <= 0) {
-    const message = `${part.oem}: ${localize('sin stock')}`;
-    lastScan.value = { status: 'error', code: part.oem, message };
+    const message = `${part.code}: ${localize('sin stock')}`;
+    lastScan.value = { status: 'error', code: part.code, message };
     notify(message);
     nextTick(() => scanBarRef.value?.focus?.());
     return;
@@ -485,7 +485,7 @@ const addWholesaleProduct = (part, scanCode = '') => {
       (item.id != null &&
         part.id != null &&
         String(item.id) === String(part.id)) ||
-      (item.oem === part.oem &&
+      (item.code === part.code &&
         (item.brand || 'GENERAL') === (part.brand || 'GENERAL')),
   );
 
@@ -520,7 +520,7 @@ const addWholesaleProduct = (part, scanCode = '') => {
     const packagingPrice = toMoney(basePrice * (hasPackaging ? packagingQty : 1));
     cartItems.value.push({
       id: part.id,
-      oem: part.oem,
+      code: part.code,
       name: part.name,
       brand: part.brand || 'GENERAL',
       price: hasPackaging ? packagingPrice : basePrice,
@@ -551,7 +551,7 @@ const addWholesaleProduct = (part, scanCode = '') => {
   const added = cartItems.value[selectedIndex.value];
   lastScan.value = {
     status: 'ok',
-    code: scanCode || part.oem || '',
+    code: scanCode || part.code || '',
     name: part.name || '',
     quantity: added?.quantity || 1,
   };
@@ -576,7 +576,7 @@ const repriceCartForClient = () => {
   (cartItems.value || []).forEach((item) => {
     const part = props.partsList.find(
       (candidate) =>
-        candidate.oem === item.oem &&
+        candidate.code === item.code &&
         (candidate.brand || 'GENERAL') === (item.brand || 'GENERAL'),
     );
     if (!part) return;
@@ -634,12 +634,12 @@ const addNewClient = (created) => {
 // 历史订单重新加入购物车：替换当前 Mayor 购物车，数量/单位沿用原单，价格按当前客户档位重算。
 const loadHistoryOrder = (items = []) => {
   const byCode = new Map(
-    (props.partsList || []).map((part) => [String(part?.oem || '').trim(), part]),
+    (props.partsList || []).map((part) => [String(part?.code || '').trim(), part]),
   );
   const rows = [];
   let skipped = 0;
   for (const item of items) {
-    const part = byCode.get(String(item?.oem || '').trim());
+    const part = byCode.get(String(item?.code || '').trim());
     const row = buildReorderRow(part, item, clientPriceTier.value);
     if (row) rows.push(row);
     else skipped += 1;
@@ -1023,7 +1023,7 @@ const manualPriceLines = computed(() =>
         return null;
       }
       return {
-        oem: item.oem,
+        code: item.code,
         name: item.name,
         brand: item.brand,
         unit_code: item.unit_code || 'base',
@@ -1096,7 +1096,7 @@ const generateQuotation = async () => {
         payment_method: 'quotation',
         sale_mode: 'mayor',
         items: cartItems.value.map((item) => ({
-          oem: item.oem,
+          code: item.code,
           name: item.name,
           brand: item.brand || 'GENERAL',
           quantity: item.quantity,
@@ -1292,7 +1292,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         pendingRequestId.value ||
         (pendingRequestId.value = `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`),
       items: cartItems.value.map((r) => ({
-        oem: r.oem,
+        code: r.code,
         name: r.name,
         brand: r.brand || 'GENERAL',
         quantity: r.quantity,

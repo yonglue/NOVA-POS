@@ -51,7 +51,7 @@ def _set_mode(client, mode):
 
 def _seed_product(session):
     p = Product(
-        oem="SIMPLE-1",
+        code="SIMPLE-1",
         name="Producto Simple",
         brand="GENERAL",
         stock=100,
@@ -120,7 +120,7 @@ def _order_payload(client_obj, payment_method="Cash_USD", qty=1, price="10"):
         "bcv_rate": 100.0,
         "items": [
             {
-                "oem": "SIMPLE-1",
+                "code": "SIMPLE-1",
                 "name": "Producto Simple",
                 "brand": "GENERAL",
                 "quantity": qty,

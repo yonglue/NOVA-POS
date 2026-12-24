@@ -142,7 +142,7 @@ def _seed_quotations(session: Session) -> tuple[QuotationRecord, QuotationRecord
             bcv_rate=10,
             lang="es",
             items_json=json.dumps(
-                [{"oem": "QA-1", "name": "Item", "quantity": 1, "price": total}]
+                [{"code": "QA-1", "name": "Item", "quantity": 1, "price": total}]
             ),
         )
         session.add(record)

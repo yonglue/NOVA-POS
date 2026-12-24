@@ -43,7 +43,7 @@
               >
                 <span class="min-w-0">
                   <span class="block truncate text-xs font-bold text-primary">{{ item.name }}</span>
-                  <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
+                  <span class="font-mono text-[10px] text-muted">{{ item.code }}</span>
                 </span>
                 <span class="shrink-0 font-mono text-[11px] text-muted">{{ $tv("Stock") }}: {{ formatQty(item.stock) }}</span>
               </button>
@@ -56,7 +56,7 @@
             </p>
           </div>
           <p v-if="selected" class="mt-1 text-[11px] text-muted">
-            <span class="font-mono font-bold text-secondary">{{ selected.oem }}</span>
+            <span class="font-mono font-bold text-secondary">{{ selected.code }}</span>
             · {{ selected.name }}
           </p>
         </div>
@@ -230,7 +230,7 @@ const handleSearchKeydown = (event) => {
 
 const selectPart = (part) => {
   selected.value = part;
-  query.value = `${part.oem} · ${part.name}`;
+  query.value = `${part.code} · ${part.name}`;
   searchResults.value = [];
   searching.value = false;
   searchError.value = false;
@@ -265,14 +265,14 @@ const submit = async () => {
         ? crypto.randomUUID()
         : Date.now().toString(36) + Math.random().toString(36).slice(2);
   }
-  const payloadOem = selected.value.oem;
+  const payloadCode = selected.value.code;
   try {
     const res = await apiFetch("/api/transactions", {
       method: "POST",
       requestId: submissionId,
       body: JSON.stringify({
         type: direction.value,
-        part_oem: selected.value.oem,
+        part_code: selected.value.code,
         part_name: selected.value.name,
         quantity: normalizeQty(quantity.value, {
           allowDecimal: Boolean(selected.value?.base_unit_allows_decimal),
@@ -302,7 +302,7 @@ const submit = async () => {
     showToast(okText, "success");
     reset();
     window.dispatchEvent(new Event("erp:inventory-changed"));
-    emit("submitted", { oem: payloadOem, direction: direction.value });
+    emit("submitted", { code: payloadCode, direction: direction.value });
   } catch (e) {
     console.error(e);
     showToast(localize("No se pudo guardar el movimiento de inventario."), "error");

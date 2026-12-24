@@ -114,7 +114,7 @@ if (!ADMIN_PASS) throw new Error('❌ 缺少环境变量 PW_ADMIN_PASS，拒绝�
 
   // 4. 商品 TK-12345 用 import_parts upsert（可重入，stock 强制回 999）
   const csv = [
-    'oem,name,brand,category,stock,price,cost_price,bin_location,cross_references',
+    'code,name,brand,category,stock,price,cost_price,bin_location,cross_references',
     'TK-12345,TEST PART,GENERAL,未分类,999,77.00,50.00,A-1,'
   ].join('\n')
   const formData = new FormData()
@@ -171,7 +171,7 @@ if (!ADMIN_PASS) throw new Error('❌ 缺少环境变量 PW_ADMIN_PASS，拒绝�
   })
   const partsData = await partsRes.json()
   const parts = Array.isArray(partsData) ? partsData : (partsData.items || partsData.data || [])
-  const tkPart = parts.find(p => p.oem === 'TK-12345')
+  const tkPart = parts.find(p => p.code === 'TK-12345')
   
   if (!tkPart) {
     console.warn('[GlobalSetup] 没找到 TK-12345，无法生成流水')

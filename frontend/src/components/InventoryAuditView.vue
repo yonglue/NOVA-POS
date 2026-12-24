@@ -38,10 +38,10 @@
             <!-- 1. Código 搜索输入框 -->
             <td class=" px-2 relative">
               <input
-                :ref="el => setOemRef(el, index)"
-                v-model="row.oemQuery"
+                :ref="el => setCodeRef(el, index)"
+                v-model="row.codeQuery"
                 @input="handleInput(index)"
-                @keydown="handleOemKeydown($event, index)"
+                @keydown="handleCodeKeydown($event, index)"
                 @focus="handleFocus(index)"
                 type="text"
                 :placeholder="$tv('Buscar código...')"
@@ -54,7 +54,7 @@
                   <li v-for="(item, i) in row.searchResults" :key="item.id" @mousedown.prevent="selectPart(index, item)" :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex justify-between', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']">
                     <div class="min-w-0">
                       <span class="font-bold text-primary block truncate">{{ item.name }}</span>
-                      <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
+                      <span class="font-mono text-[10px] text-muted">{{ item.code }}</span>
                     </div>
                     <span class="shrink-0 text-muted font-mono">Stock: {{ formatQty(item.stock) }}</span>
                   </li>
@@ -215,7 +215,7 @@ const lastResult = ref(null);
 let searchTimer;
 
 const emptyRow = () => ({
-  oemQuery: "",
+  codeQuery: "",
   part: null,
   actual_qty: null,
   reason: "",
@@ -227,10 +227,10 @@ const initRows = () => Array.from({ length: INITIAL_ROWS }, emptyRow);
 const rows = ref(initRows());
 
 // Refs 用于键盘导航
-const oemRefs = ref([]);
+const codeRefs = ref([]);
 const qtyRefs = ref([]);
 const reasonRefs = ref([]);
-const setOemRef = (el, index) => { if (el) oemRefs.value[index] = el; };
+const setCodeRef = (el, index) => { if (el) codeRefs.value[index] = el; };
 const setQtyRef = (el, index) => { if (el) qtyRefs.value[index] = el; };
 const setReasonRef = (el, index) => { if (el) reasonRefs.value[index] = el; };
 
@@ -240,11 +240,11 @@ const {
   update: updateDropdownPosition,
 } = useFixedDropdown(() => {
   const idx = activeDropdownIndex.value;
-  return idx >= 0 ? oemRefs.value[idx] || null : null;
+  return idx >= 0 ? codeRefs.value[idx] || null : null;
 });
 
 const syncDropdownPosition = (index) => {
-  nextTick(() => updateDropdownPosition(oemRefs.value[index] || null));
+  nextTick(() => updateDropdownPosition(codeRefs.value[index] || null));
 };
 
 watch(activeDropdownIndex, (idx) => {
@@ -262,8 +262,8 @@ const handleInput = (index) => {
   // 审计 4.12 P1-2：编码框内容与已选商品不一致时清空选中，
   // 避免「界面编码已改、提交却按旧 part_id 盘」把差异记到错误商品上。
   const row = rows.value[index];
-  const typed = String(row.oemQuery || "").trim();
-  if (row.part && typed !== String(row.part.oem || "").trim()) {
+  const typed = String(row.codeQuery || "").trim();
+  if (row.part && typed !== String(row.part.code || "").trim()) {
     row.part = null;
     row.actual_qty = null;
     row.reason = "";
@@ -297,7 +297,7 @@ const selectPart = (index, part) => {
     return;
   }
   rows.value[index].part = part;
-  rows.value[index].oemQuery = part.oem;
+  rows.value[index].codeQuery = part.code;
   rows.value[index].searchResults = [];
   activeDropdownIndex.value = -1;
   rows.value[index].actual_qty = part.stock; // 默认填入系统库存，方便直接改
@@ -352,7 +352,7 @@ const removeRow = (index) => {
   } else {
     rows.value.splice(index, 1);
   }
-  oemRefs.value = [];
+  codeRefs.value = [];
   qtyRefs.value = [];
   reasonRefs.value = [];
 };
@@ -407,7 +407,7 @@ const submitAudit = async () => {
       );
       rows.value = initRows(); // 提交成功后清空表格
       activeRowIndex.value = 0;
-      nextTick(() => oemRefs.value[0]?.focus());
+      nextTick(() => codeRefs.value[0]?.focus());
       notifyInventoryChanged({ source: "desktop-audit" });
       emit("refresh-data");
     } else {
@@ -454,7 +454,7 @@ const focusCell = (col, index) => {
     if (!added) return;
   }
   nextTick(() => {
-    const map = { oem: oemRefs, qty: qtyRefs, reason: reasonRefs };
+    const map = { code: codeRefs, qty: qtyRefs, reason: reasonRefs };
     const refs = map[col];
     if (refs && refs.value[index]) {
       refs.value[index].focus();
@@ -464,7 +464,7 @@ const focusCell = (col, index) => {
 };
 
 // 1. Código 列键盘逻辑
-const handleOemKeydown = (e, index) => {
+const handleCodeKeydown = (e, index) => {
   const hasResults = rows.value[index].searchResults.length > 0;
   const isDropdownOpen = activeDropdownIndex.value === index;
 
@@ -481,7 +481,7 @@ const handleOemKeydown = (e, index) => {
       if (rows.value[index].highlightedIndex < rows.value[index].searchResults.length - 1) rows.value[index].highlightedIndex++;
     } else {
       e.preventDefault();
-      focusCell('oem', index + 1);
+      focusCell('code', index + 1);
     }
   } else if (e.key === "ArrowUp") {
     if (isDropdownOpen && hasResults) {
@@ -489,7 +489,7 @@ const handleOemKeydown = (e, index) => {
       if (rows.value[index].highlightedIndex > 0) rows.value[index].highlightedIndex--;
     } else {
       e.preventDefault();
-      focusCell('oem', index - 1);
+      focusCell('code', index - 1);
     }
   } else if (e.key === "ArrowRight") {
     e.preventDefault();
@@ -508,11 +508,11 @@ const handleQtyKeydown = (e, index) => {
     e.preventDefault();
     // 审计 4.12 P0-1：0 差异行不需要理由，直接跳到下一行编码；
     // 有差异才进理由列（理由框不再被 disable，聚焦一定生效）。
-    if (getDiff(rows.value[index]) === 0) focusCell('oem', index + 1);
+    if (getDiff(rows.value[index]) === 0) focusCell('code', index + 1);
     else focusCell('reason', index);
   } else if (e.key === "ArrowLeft") {
     e.preventDefault();
-    focusCell('oem', index);
+    focusCell('code', index);
   }
 };
 
@@ -526,11 +526,11 @@ const handleReasonKeydown = (e, index) => {
     focusCell('qty', index);
   } else if (e.key === "Enter") {
     e.preventDefault();
-    focusCell('oem', index + 1);
+    focusCell('code', index + 1);
   }
 };
 
 onMounted(() => {
-  nextTick(() => oemRefs.value[0]?.focus());
+  nextTick(() => codeRefs.value[0]?.focus());
 });
 </script>

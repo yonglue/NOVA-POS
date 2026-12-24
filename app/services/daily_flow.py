@@ -518,7 +518,7 @@ def build_daily_flow(
             items_by_order.setdefault(item.order_id, []).append(
                 {
                     "id": item.id,
-                    "oem": item.oem,
+                    "code": item.code,
                     "name": item.name,
                     "quantity": float(item.quantity or 0),
                     "unit_code": item.unit_code or "",
@@ -911,7 +911,7 @@ def build_daily_flow(
                     continue
                 items.append(
                     {
-                        "oem": str(it.get("oem") or ""),
+                        "code": str(it.get("code") or ""),
                         "name": str(it.get("name") or ""),
                         "quantity": float(it.get("quantity") or 0),
                         "unit_code": it.get("unit_code") or None,

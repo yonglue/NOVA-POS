@@ -7,13 +7,13 @@
         <BaseTable
           :columns="suggestionColumns"
           :data="paginatedSuggestions"
-          row-key="oem"
+          row-key="code"
           embedded
           min-width="min-w-[900px]"
           max-height="calc(100vh - 330px)"
           :empty-text="tExt.emptySuggestion"
           :empty-icon="PackageSearch"
-          :is-row-active="(item) => selectedSuggestionIds.includes(item.oem)"
+          :is-row-active="(item) => selectedSuggestionIds.includes(item.code)"
           @row-click="$emit('open-detail', $event)"
         >
           <template #header-select>
@@ -30,15 +30,15 @@
             <input
               type="checkbox"
               :aria-label="$tv('Seleccionar') + ' ' + item.name"
-              :checked="selectedSuggestionIds.includes(item.oem)"
+              :checked="selectedSuggestionIds.includes(item.code)"
               class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
               @click.stop
-              @change="$emit('toggle-select', item.oem)"
+              @change="$emit('toggle-select', item.code)"
             />
           </template>
 
-          <template #cell-oem="{ row: item }">
-            <span class="font-mono text-xs font-bold text-accent">{{ item.oem }}</span>
+          <template #cell-code="{ row: item }">
+            <span class="font-mono text-xs font-bold text-accent">{{ item.code }}</span>
           </template>
 
           <template #cell-name="{ row: item }">
@@ -109,7 +109,7 @@ const props = defineProps({
 
 const suggestionColumns = computed(() => [
   { key: "select", label: "", headerClass: "px-3 w-12", cellClass: "px-3", align: "center" },
-  { key: "oem", label: localize("Código"), headerClass: "px-3 w-[160px]", cellClass: "px-3 whitespace-nowrap" },
+  { key: "code", label: localize("Código"), headerClass: "px-3 w-[160px]", cellClass: "px-3 whitespace-nowrap" },
   { key: "name", label: localize("Producto"), headerClass: "px-3", cellClass: "px-3 min-w-0" },
   { key: "current_stock", label: localize("Stock Actual"), align: "center", headerClass: "px-3 w-[128px]", cellClass: "px-3 whitespace-nowrap" },
   { key: "suggested_qty", label: localize("Cant. Sugerida"), align: "center", headerClass: "px-3 w-[140px]", cellClass: "px-3 whitespace-nowrap" },

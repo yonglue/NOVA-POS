@@ -102,7 +102,7 @@ def test_default_thermal58_narrower_defaults(client):
 def test_default_label_has_paper_size_and_blocks(client):
     data = _body_for(client, "label", "label", "html")
     assert data["body"]["paper_size"] == {"width_mm": 40.0, "height_mm": 60.0}
-    assert [b["type"] for b in data["body"]["blocks"]] == ["name", "barcode", "price", "oem", "type"]
+    assert [b["type"] for b in data["body"]["blocks"]] == ["name", "barcode", "price", "product_code", "type"]
     blocks = {b["type"]: b for b in data["body"]["blocks"]}
     assert blocks["barcode"]["options"]["format"] == "auto"
     assert blocks["barcode"]["options"]["height_mm"] == 12
@@ -476,11 +476,11 @@ def test_thermal_qr_barcode_font_copies_and_label_layout_options(client):
     assert l_blocks["name"]["options"]["align"] == "center"
     assert l_blocks["name"]["options"]["uppercase"] is False
     assert l_blocks["price"]["options"]["align"] == "right"
-    assert l_blocks["oem"]["options"]["align"] == "left"
+    assert l_blocks["product_code"]["options"]["align"] == "left"
     l_blocks["name"]["options"].update({"font_size": 12, "align": "left", "uppercase": True})
     l_blocks["barcode"]["options"].update({"format": "qr", "height_mm": 18})
     l_blocks["price"]["options"].update({"font_size": 16, "align": "center"})
-    l_blocks["oem"]["options"].update({"font_size": 7, "align": "right"})
+    l_blocks["product_code"]["options"].update({"font_size": 7, "align": "right"})
     l_blocks["type"]["options"].update({"font_size": 8, "align": "center"})
     validated_label = svc.validate_body(label, doc_type="label", paper="label", renderer="html")
     ll = {b["type"]: b["options"] for b in validated_label["blocks"]}
@@ -488,7 +488,7 @@ def test_thermal_qr_barcode_font_copies_and_label_layout_options(client):
     assert ll["name"]["uppercase"] is True
     assert ll["name"]["font_size"] == 12
     assert ll["price"]["align"] == "center"
-    assert ll["oem"]["font_size"] == 7
+    assert ll["product_code"]["font_size"] == 7
     assert ll["type"]["align"] == "center"
 
 

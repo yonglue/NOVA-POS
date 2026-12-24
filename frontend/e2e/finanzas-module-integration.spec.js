@@ -63,7 +63,7 @@ test.describe('Finanzas 跨模块集成', () => {
         payment_method: 'Cash_USD',
         items: [
           {
-            oem: 'TK-12345',
+            code: 'TK-12345',
             name: 'TEST PART',
             brand: 'GENERAL',
             quantity: 2,

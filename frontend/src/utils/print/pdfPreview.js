@@ -64,8 +64,7 @@ const CLIENT = {
 
 const ITEMS = [1, 2, 3, 4, 5, 6].map((i) => ({
   item_no: i,
-  code: `P00${i}`,
-  oem: `SKU-00${i}`,
+  code: `SKU-00${i}`,
   name: `Producto de prueba ${i}`,
   qty: i,
   unit: "UND",
@@ -135,7 +134,7 @@ function orderModel(docType) {
       ];
   const rows = ITEMS.map((item) => ({
     item_no: String(item.item_no),
-    code: isPo ? item.oem : item.code,
+    code: item.code,
     desc: item.name,
     qty: String(item.qty),
     unit_price: plain(item.unit_price),

@@ -4,13 +4,13 @@ from app.models import Product
 
 def test_parts_paginated(concurrent_client, concurrent_engine):
     with Session(concurrent_engine) as s:
-        p1 = Product(oem="PAG-001", name="Alpha Bear", brand="B1",
+        p1 = Product(code="PAG-001", name="Alpha Bear", brand="B1",
                       category="Tools", stock=10, price=50.0, cost_price=20.0)
-        p2 = Product(oem="PAG-002", name="Beta Kit", brand="B2",
+        p2 = Product(code="PAG-002", name="Beta Kit", brand="B2",
                       stock=2, price=80.0, cost_price=40.0)
-        p3 = Product(oem="PAG-003", name="Gamma Cap", brand="B3",
+        p3 = Product(code="PAG-003", name="Gamma Cap", brand="B3",
                       stock=50, price=30.0, cost_price=10.0)
-        p4 = Product(oem="PAG-004", name="Delta Empty", brand="B4",
+        p4 = Product(code="PAG-004", name="Delta Empty", brand="B4",
                       stock=0, price=25.0, cost_price=12.0)
         s.add_all([p1, p2, p3, p4])
         s.commit()
@@ -25,20 +25,20 @@ def test_parts_paginated(concurrent_client, concurrent_engine):
     res = concurrent_client.get("/api/parts/paginated?in_stock=true")
     assert res.status_code == 200
     data = res.json()
-    oems = {item["oem"] for item in data["items"]}
-    assert {"PAG-001", "PAG-002", "PAG-003"} <= oems
-    assert "PAG-004" not in oems
+    codes = {item["code"] for item in data["items"]}
+    assert {"PAG-001", "PAG-002", "PAG-003"} <= codes
+    assert "PAG-004" not in codes
     assert data["stats"]["in_stock_count"] >= 3
 
     # 2. low_stock=true：有库存但 <= 5 的（仅 p2）；售罄的 p4 只在 Agotados
     res = concurrent_client.get("/api/parts/paginated?low_stock=true")
     assert res.status_code == 200
     data = res.json()
-    oems = {item["oem"] for item in data["items"]}
-    assert "PAG-002" in oems
-    assert "PAG-004" not in oems
-    assert "PAG-001" not in oems
-    assert "PAG-003" not in oems
+    codes = {item["code"] for item in data["items"]}
+    assert "PAG-002" in codes
+    assert "PAG-004" not in codes
+    assert "PAG-001" not in codes
+    assert "PAG-003" not in codes
     assert data["stats"]["low_stock_count"] == 1
     assert data["stats"]["out_of_stock_count"] == 1
     assert data["stats"]["in_stock_count"] == 3
@@ -47,17 +47,17 @@ def test_parts_paginated(concurrent_client, concurrent_engine):
     res = concurrent_client.get("/api/parts/paginated?out_of_stock=true")
     assert res.status_code == 200
     data = res.json()
-    oems = {item["oem"] for item in data["items"]}
-    assert oems == {"PAG-004"}
+    codes = {item["code"] for item in data["items"]}
+    assert codes == {"PAG-004"}
     assert data["stats"]["out_of_stock_count"] >= 1
 
     # 3. q 搜索：按 编码 模糊匹配
     res = concurrent_client.get("/api/parts/paginated?q=PAG-001")
     assert res.status_code == 200
     data = res.json()
-    oems = {item["oem"] for item in data["items"]}
-    assert "PAG-001" in oems
-    assert "PAG-002" not in oems
+    codes = {item["code"] for item in data["items"]}
+    assert "PAG-001" in codes
+    assert "PAG-002" not in codes
 
     # 4. q 按名称搜索：搜 "Alpha"
     res = concurrent_client.get("/api/parts/paginated?q=Alpha")
@@ -76,4 +76,4 @@ def test_parts_paginated(concurrent_client, concurrent_engine):
     assert res.status_code == 200
     data = res.json()
     assert data["total"] == 1
-    assert [item["oem"] for item in data["items"]] == ["PAG-001"]
+    assert [item["code"] for item in data["items"]] == ["PAG-001"]

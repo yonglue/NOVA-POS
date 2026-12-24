@@ -163,10 +163,10 @@ def export_transactions_excel(
     if q:
         clean_q = re.sub(r"[^A-Z0-9]", "", q.upper())
         search = f"%{clean_q}%"
-        clean_oem = func.upper(func.replace(func.replace(InventoryTransaction.part_oem, "-", ""), " ", ""))
+        clean_code = func.upper(func.replace(func.replace(InventoryTransaction.part_code, "-", ""), " ", ""))
         clean_name = func.upper(func.replace(func.replace(InventoryTransaction.part_name, "-", ""), " ", ""))
         clean_cust = func.upper(func.replace(func.replace(InventoryTransaction.customer_or_supplier, "-", ""), " ", ""))
-        base = base.where(clean_oem.like(search) | clean_name.like(search) | clean_cust.like(search))
+        base = base.where(clean_code.like(search) | clean_name.like(search) | clean_cust.like(search))
 
     start_day = end_day = None
     if start_date:
@@ -194,7 +194,7 @@ def export_transactions_excel(
     txs = session.exec(base.order_by(InventoryTransaction.id.desc())).all()
     rows = [
         {
-            "id": t.id, "timestamp": utc_to_ve_naive(t.timestamp), "part_oem": t.part_oem,
+            "id": t.id, "timestamp": utc_to_ve_naive(t.timestamp), "part_code": t.part_code,
             "part_name": t.part_name, "type": t.type, "quantity": t.quantity,
             "unit_price": t.unit_price, "total_amount": t.total_amount,
             "customer_or_supplier": t.customer_or_supplier, "reason": t.reason,
@@ -338,10 +338,10 @@ def export_parts_csv(
     parts = session.exec(stmt).all()
     rows = [
         {
-            "oem": p.oem, "internal_code": p.internal_code,
+            "code": p.code, "internal_code": p.internal_code,
             "name": p.name, "brand": p.brand, "category": p.category,
             "stock": p.stock, "price": p.price, "cost_price": p.cost_price,
-            "mayorista_price": p.mayorista_price, "taller_price": p.taller_price,
+            "mayorista_price": p.mayorista_price, "mayor2_price": p.mayor2_price,
             "mayor3_price": p.mayor3_price,
             "tax_rate": p.tax_rate, "base_unit": p.base_unit,
             "packaging_unit": p.packaging_unit, "packaging_qty": p.packaging_qty,
@@ -408,7 +408,7 @@ def export_low_stock(
         suggested_qty = max(target_stock - stock, 0)
         cost_price = float(p.cost_price or 0)
         row = {
-            "oem": p.oem,
+            "code": p.code,
             "name": p.name,
             "brand": p.brand,
             "category": p.category,
@@ -717,15 +717,15 @@ async def import_parts_csv(
             errors.append(message)
 
     for idx, row in enumerate(rows, start=2):
-        oem = normalize_product_code(_pick(row, *PART_CODE_HEADERS))
+        code = normalize_product_code(_pick(row, *PART_CODE_HEADERS))
         name = str(_pick(row, *PART_NAME_HEADERS)).strip()
-        if not oem or not name:
+        if not code or not name:
             skipped_count += 1
             add_error(f"Fila {idx}: falta Código o Nombre")
             continue
 
         brand = normalize_brand(_pick(row, "Marca", "品牌", "brand", default="GENERAL"))
-        row_key = (_norm_key(oem), _norm_key(brand))
+        row_key = (_norm_key(code), _norm_key(brand))
         if row_key in seen_rows:
             skipped_count += 1
             add_error(
@@ -762,7 +762,7 @@ async def import_parts_csv(
         mayorista_price, err = _number(row, ("Precio Mayor 1 (USD)", "Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"), 0.0, safe_float, "Precio Mayor 1", minimum=0)
         if err:
             row_errors.append(err)
-        taller_price, err = _number(row, ("Precio Mayor 2 (USD)", "Precio Especial (USD)", "特价 (USD)", "taller_price"), 0.0, safe_float, "Precio Mayor 2", minimum=0)
+        mayor2_price, err = _number(row, ("Precio Mayor 2 (USD)", "Precio Especial (USD)", "特价 (USD)", "mayor2_price"), 0.0, safe_float, "Precio Mayor 2", minimum=0)
         if err:
             row_errors.append(err)
         mayor3_price, err = _number(row, ("Precio Mayor 3 (USD)", "Mayor 3", "mayor3_price"), 0.0, safe_float, "Precio Mayor 3", minimum=0)
@@ -806,7 +806,7 @@ async def import_parts_csv(
             "price": price,
             "cost_price": cost_price,
             "mayorista_price": mayorista_price,
-            "taller_price": taller_price,
+            "mayor2_price": mayor2_price,
             "mayor3_price": mayor3_price,
             "tax_rate": tax_rate,
             "base_unit": str(_pick(row, "Unidad Base", "Unidad de venta", "销售单位", "base_unit", default="Unidad")).strip() or "Unidad",
@@ -820,7 +820,7 @@ async def import_parts_csv(
         }
 
         stmt = select(Product).where(
-            func.upper(func.trim(Product.oem)) == oem,
+            func.upper(func.trim(Product.code)) == code,
             func.upper(func.trim(Product.brand)) == brand,
         )
         # update_stock 是绝对目标库存写操作：必须先锁行再读，
@@ -831,7 +831,7 @@ async def import_parts_csv(
 
         if existing:
             # 名称与分类必填；编码/品牌统一大写，其余空字段保持原值，避免导入“清空”主数据
-            existing.oem = oem
+            existing.code = code
             existing.brand = brand
             existing.name = name
             existing.category = category
@@ -839,7 +839,7 @@ async def import_parts_csv(
                 "price": ("Precio Venta (USD)", "零售价 (USD)", "price"),
                 "cost_price": ("Costo (USD)", "Precio Compra (USD)", "Costo", "成本价 (USD)", "cost_price"),
                 "mayorista_price": ("Precio Mayor 1 (USD)", "Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"),
-                "taller_price": ("Precio Mayor 2 (USD)", "Precio Especial (USD)", "特价 (USD)", "taller_price"),
+                "mayor2_price": ("Precio Mayor 2 (USD)", "Precio Especial (USD)", "特价 (USD)", "mayor2_price"),
                 "mayor3_price": ("Precio Mayor 3 (USD)", "Mayor 3", "mayor3_price"),
                 "tax_rate": ("IVA (%)", "IVA", "税率", "tax_rate"),
                 "base_unit": ("Unidad Base", "Unidad de venta", "销售单位", "base_unit"),
@@ -860,7 +860,7 @@ async def import_parts_csv(
                 # 否则库存价值合计/低库存统计静默缩水，台账与实物脱节。
                 if existing.is_active and not active_val and (existing.stock or 0) > 0:
                     add_error(
-                        f"Fila {idx}: No se puede desactivar {oem}/{brand} "
+                        f"Fila {idx}: No se puede desactivar {code}/{brand} "
                         "con stock pendiente (stock>0)."
                     )
                 else:
@@ -872,7 +872,7 @@ async def import_parts_csv(
             delta = target_stock - current_stock
             if update_stock and stock_provided and delta > 0 and not existing.is_active:
                 add_error(
-                    f"Fila {idx}: {oem}/{brand} está archivado; "
+                    f"Fila {idx}: {code}/{brand} está archivado; "
                     "no se aumenta el stock. Restaure el producto primero."
                 )
                 target_stock = current_stock
@@ -882,7 +882,7 @@ async def import_parts_csv(
                 tx_type = "IN" if delta > 0 else "OUT"
                 session.add(InventoryTransaction(
                     part_id=existing.id,
-                    part_oem=existing.oem,
+                    part_code=existing.code,
                     part_name=existing.name,
                     type=tx_type,
                     quantity=abs(delta),
@@ -896,12 +896,12 @@ async def import_parts_csv(
                 stock_adjusted_count += 1
             session.add(existing)
             updated_count += 1
-            preview.append({"oem": oem, "brand": brand, "action": "update",
+            preview.append({"code": code, "brand": brand, "action": "update",
                             "current_stock": current_stock, "target_stock": target_stock,
                             "stock_delta": delta if (update_stock and stock_provided) else 0})
         else:
             product = Product(
-                oem=oem,
+                code=code,
                 brand=brand,
                 internal_code=allocate_internal_code(session),
                 stock=stock_val,
@@ -918,7 +918,7 @@ async def import_parts_csv(
                     )
                 session.add(InventoryTransaction(
                     part_id=product.id,
-                    part_oem=oem,
+                    part_code=code,
                     part_name=name,
                     type="IN",
                     quantity=stock_val,
@@ -931,7 +931,7 @@ async def import_parts_csv(
                 ))
                 stock_adjusted_count += 1
             created_count += 1
-            preview.append({"oem": oem, "brand": brand, "action": "create",
+            preview.append({"code": code, "brand": brand, "action": "create",
                             "current_stock": 0, "target_stock": stock_val, "stock_delta": stock_val})
 
     if (

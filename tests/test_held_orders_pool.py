@@ -11,7 +11,7 @@ def _hold(client, *, sale_mode="detal", sales_channel="detal", client_name="Clie
         "sales_channel": sales_channel,
         "items": [
             {
-                "oem": "HOLD-001",
+                "code": "HOLD-001",
                 "name": "挂单测试件",
                 "quantity": 1,
                 "price": 10.0,
@@ -67,7 +67,7 @@ def test_cross_cashier_checkout_transfers_salesperson_and_consumes_held_order(cl
 
     session.add(
         Product(
-            oem="HOLD-001",
+            code="HOLD-001",
             name="挂单测试件",
             brand="GENERAL",
             stock=10,
@@ -95,7 +95,7 @@ def test_cross_cashier_checkout_transfers_salesperson_and_consumes_held_order(cl
         "client_name": "Cliente Pool",
         "items": [
             {
-                "oem": "HOLD-001",
+                "code": "HOLD-001",
                 "name": "挂单测试件",
                 "brand": "GENERAL",
                 "quantity": 1,

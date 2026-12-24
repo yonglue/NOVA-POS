@@ -58,7 +58,7 @@ POSITION_FIELDS_BY_FAMILY: dict[str, tuple[str, ...]] = {
 }
 POSITION_BLOCKS_BY_FAMILY: dict[str, tuple[str, ...]] = {
     "pdf": ("header", "parties", "items", "totals", "notes", "signatures"),
-    "label": ("name", "barcode", "price", "oem", "type"),
+    "label": ("name", "barcode", "price", "product_code", "type"),
 }
 
 # 模板通用设置（模板 body.settings，所有单据共用）：默认值等于改造前行为。
@@ -843,10 +843,10 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "align": {"type": "enum", "default": "right", "choices": ["left", "center", "right"], "label": "Alineación del precio"},
             },
         },
-        "oem": {
+        "product_code": {
             "label": "Código y referencia",
             "options": {
-                "show_oem": {"type": "bool", "default": True, "label": "Mostrar código del producto"},
+                "show_product_code": {"type": "bool", "default": True, "label": "Mostrar código del producto"},
                 "show_code": {"type": "bool", "default": True, "label": "Mostrar código interno"},
                 "font_size": {"type": "int", "default": 0, "min": 0, "max": 18, "label": "Tamaño de fuente (pt, 0 = automático)"},
                 "align": {"type": "enum", "default": "left", "choices": ["left", "center", "right"], "label": "Alineación de códigos"},
@@ -867,7 +867,7 @@ DEFAULT_ORDER: dict[str, list[str]] = {
     "pdf": ["header", "parties", "meta", "items", "totals", "payments", "notes", "signatures", "footer"],
     "preprint": ["header", "client_block", "meta", "items", "totals", "notes", "signature"],
     "thermal": ["header", "meta", "items", "totals", "payments", "footer"],
-    "label": ["name", "barcode", "price", "oem", "type"],
+    "label": ["name", "barcode", "price", "product_code", "type"],
     "report": ["header", "parties", "meta", "items", "totals", "notes", "signatures", "footer"],
     "statement": ["header", "parties", "totals", "items", "footer"],
     "payslip": ["header", "items", "totals", "signatures", "footer"],

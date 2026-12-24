@@ -12,7 +12,7 @@ def _seed_pending_po(engine, po_no="PO-EDIT-001", status="PENDING", bcv_rate=52.
         s.refresh(sup)
         items = [
             {
-                "oem": "EDIT-001",
+                "code": "EDIT-001",
                 "brand": "GENERAL",
                 "name": "Original Part",
                 "quantity": 5,
@@ -57,14 +57,14 @@ def test_update_pending_po_recalculates_totals_and_preserves_bcv(concurrent_clie
             "notes": "Cantidad ajustada",
             "items": [
                 {
-                    "oem": "EDIT-001",
+                    "code": "EDIT-001",
                     "brand": "DENSO",
                     "name": "Updated Part A",
                     "quantity": 4,
                     "unit_price": 15.5,
                 },
                 {
-                    "oem": "EDIT-002",
+                    "code": "EDIT-002",
                     "brand": "GENERAL",
                     "name": "Added Part B",
                     "quantity": 2,
@@ -101,8 +101,8 @@ def test_update_po_rejects_duplicate_items(concurrent_client, concurrent_engine)
         json={
             "supplier_name": sup_name,
             "items": [
-                {"oem": "DUP-1", "brand": "GEN", "name": "A", "quantity": 1, "unit_price": 5.0},
-                {"oem": "dup-1", "brand": "gen", "name": "B", "quantity": 2, "unit_price": 5.0},
+                {"code": "DUP-1", "brand": "GEN", "name": "A", "quantity": 1, "unit_price": 5.0},
+                {"code": "dup-1", "brand": "gen", "name": "B", "quantity": 2, "unit_price": 5.0},
             ],
         },
     )
@@ -118,7 +118,7 @@ def test_update_po_rejects_non_pending_status(concurrent_client, concurrent_engi
             json={
                 "supplier_name": sup_name,
                 "items": [
-                    {"oem": "X-1", "brand": "GENERAL", "name": "X", "quantity": 1, "unit_price": 1.0}
+                    {"code": "X-1", "brand": "GENERAL", "name": "X", "quantity": 1, "unit_price": 1.0}
                 ],
             },
         )
@@ -135,7 +135,7 @@ def test_update_po_rejects_duplicate_po_no_and_404(concurrent_client, concurrent
             "supplier_name": sup_name,
             "po_no": "PO-EDIT-TAKEN",
             "items": [
-                {"oem": "Y-1", "brand": "GENERAL", "name": "Y", "quantity": 1, "unit_price": 2.0}
+                {"code": "Y-1", "brand": "GENERAL", "name": "Y", "quantity": 1, "unit_price": 2.0}
             ],
         },
     )
@@ -146,7 +146,7 @@ def test_update_po_rejects_duplicate_po_no_and_404(concurrent_client, concurrent
         json={
             "supplier_name": sup_name,
             "items": [
-                {"oem": "Y-1", "brand": "GENERAL", "name": "Y", "quantity": 1, "unit_price": 2.0}
+                {"code": "Y-1", "brand": "GENERAL", "name": "Y", "quantity": 1, "unit_price": 2.0}
             ],
         },
     )

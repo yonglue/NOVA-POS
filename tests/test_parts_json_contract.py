@@ -8,14 +8,14 @@ POST /api/parts/{id}/images。旧 multipart 端点（tests/test_parts_contract.p
 import json
 
 VALID_JSON = {
-    "oem": "SKU-JSON-1",
+    "code": "SKU-JSON-1",
     "name": "Producto JSON",
     "brand": "GENERAL",
     "category": "General",
     "stock": 0,
     "price": "10.00",
     "cost_price": "5.00",
-    "taller_price": "0.00",
+    "mayor2_price": "0.00",
     "mayorista_price": "0.00",
     "tax_rate": "0.16",
     "bin_location": "A-1",
@@ -36,7 +36,7 @@ def test_json_create_and_update_persist_units(client):
         "/api/parts/json",
         json={
             **VALID_JSON,
-            "oem": "SKU-JSON-UNITS",
+            "code": "SKU-JSON-UNITS",
             "base_unit": "pieza",
             "packaging_unit": "caja",
             "packaging_qty": 24,
@@ -49,7 +49,7 @@ def test_json_create_and_update_persist_units(client):
         f"/api/parts/{part_id}/json",
         json={
             **VALID_JSON,
-            "oem": "SKU-JSON-UNITS",
+            "code": "SKU-JSON-UNITS",
             "base_unit": "unidad",
             "packaging_unit": "paquete",
             "packaging_qty": 12,
@@ -72,7 +72,7 @@ def test_json_update_keeps_cost_price_when_omitted(client):
     created = client.post("/api/parts/json", json=VALID_JSON)
     pid = created.json()["id"]
 
-    update_payload = {**VALID_JSON, "oem": "SKU-JSON-1", "name": "改名", "cost_price": "5.00"}
+    update_payload = {**VALID_JSON, "code": "SKU-JSON-1", "name": "改名", "cost_price": "5.00"}
     # 显式移除 cost_price，模拟"不动这一项"
     update_payload.pop("cost_price")
 
@@ -80,7 +80,7 @@ def test_json_update_keeps_cost_price_when_omitted(client):
     assert res.status_code == 200, res.text
 
     detail = client.get(f"/api/parts?search=SKU-JSON-1").json()
-    matched = [p for p in detail if p["oem"] == "SKU-JSON-1"]
+    matched = [p for p in detail if p["code"] == "SKU-JSON-1"]
     assert matched, "应能查到刚更新的商品"
     assert abs(float(matched[0]["cost_price"]) - 5.0) < 0.01
 
@@ -117,7 +117,7 @@ def test_images_endpoint_rejects_empty_upload(client):
 
 def test_invalid_decimal_returns_400_not_500(client):
     """金额字段传非数字 → 400（带字段名），不能是未捕获异常导致的 500。"""
-    payload = {**VALID_JSON, "oem": "SKU-BAD-DEC", "price": "abc"}
+    payload = {**VALID_JSON, "code": "SKU-BAD-DEC", "price": "abc"}
     res = client.post("/api/parts/json", json=payload)
     assert res.status_code == 400, res.text
     assert "price" in res.json()["detail"]
@@ -125,14 +125,14 @@ def test_invalid_decimal_returns_400_not_500(client):
 
 def test_create_rejects_zero_regular_price(client):
     """零售价 0 不能进商品主档；POS 的 0 价拦截不能成为唯一防线。"""
-    payload = {**VALID_JSON, "oem": "SKU-ZERO-PRICE", "price": "0.00"}
+    payload = {**VALID_JSON, "code": "SKU-ZERO-PRICE", "price": "0.00"}
     res = client.post("/api/parts/json", json=payload)
     assert res.status_code == 400, res.text
     assert "precio" in res.json()["detail"].lower()
 
 
 def test_update_rejects_zero_regular_price_and_keeps_old_value(client):
-    created = client.post("/api/parts/json", json={**VALID_JSON, "oem": "SKU-KEEP-PRICE"})
+    created = client.post("/api/parts/json", json={**VALID_JSON, "code": "SKU-KEEP-PRICE"})
     assert created.status_code == 200, created.text
     pid = created.json()["id"]
 
@@ -140,7 +140,7 @@ def test_update_rejects_zero_regular_price_and_keeps_old_value(client):
         f"/api/parts/{pid}/json",
         json={
             **VALID_JSON,
-            "oem": "SKU-KEEP-PRICE",
+            "code": "SKU-KEEP-PRICE",
             "name": "改名但价格非法",
             "price": "0.00",
         },

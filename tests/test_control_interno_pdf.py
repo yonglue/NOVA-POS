@@ -47,7 +47,7 @@ def _client(**extra):
 def _items(count: int):
     return [
         SimpleNamespace(
-            oem=f"SKU-{i:03d}",
+            code=f"SKU-{i:03d}",
             name=f"Producto de prueba {i:02d}",
             quantity=1,
             unit_label="Caja",
@@ -241,7 +241,7 @@ def _make_mayor_order(session: Session, item_count: int = 1) -> Order:
         client_type="Mayorista",
     )
     part = Product(
-        oem="CI-063",
+        code="CI-063",
         name="LAPIZ MONGOL 1X240PCS",
         stock=100,
         price=1500.0,
@@ -279,7 +279,7 @@ def _make_mayor_order(session: Session, item_count: int = 1) -> Order:
             OrderItem(
                 order_id=order.id,
                 part_id=part.id,
-                oem=f"CI-{idx:03d}",
+                code=f"CI-{idx:03d}",
                 name=f"LAPIZ MONGOL 1X240PCS {idx + 1:02d}",
                 quantity=1,
                 unit_code="box",
@@ -365,7 +365,7 @@ def test_detal_order_still_uses_formal_order_pdf(client: TestClient, session: Se
     session.add(
         OrderItem(
             order_id=order.id,
-            oem="D-001",
+            code="D-001",
             name="Producto Detal",
             quantity=1,
             price_usd=116.0,

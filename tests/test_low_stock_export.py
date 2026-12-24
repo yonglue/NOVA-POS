@@ -15,7 +15,7 @@ def _act_as(actor: Actor) -> None:
 def test_low_stock_export_warehouse_without_cost(client: TestClient, session: Session):
     session.add(
         Product(
-            oem="LOW-1",
+            code="LOW-1",
             name="Producto bajo stock",
             brand="GENERAL",
             category="Filtros",
@@ -28,7 +28,7 @@ def test_low_stock_export_warehouse_without_cost(client: TestClient, session: Se
     )
     session.add(
         Product(
-            oem="OK-1",
+            code="OK-1",
             name="Producto normal",
             stock=50,
             min_stock=5,
@@ -39,7 +39,7 @@ def test_low_stock_export_warehouse_without_cost(client: TestClient, session: Se
     )
     session.add(
         Product(
-            oem="OUT-1",
+            code="OUT-1",
             name="Producto agotado",
             stock=0,
             min_stock=8,
@@ -65,7 +65,7 @@ def test_low_stock_export_warehouse_without_cost(client: TestClient, session: Se
 def test_low_stock_export_with_cost_permission(client: TestClient, session: Session):
     session.add(
         Product(
-            oem="LOW-2",
+            code="LOW-2",
             name="Producto con costo",
             stock=2,
             min_stock=10,
@@ -94,7 +94,7 @@ def test_low_stock_export_with_cost_permission(client: TestClient, session: Sess
 def test_low_stock_export_pdf(client: TestClient, session: Session):
     session.add(
         Product(
-            oem="LOW-PDF",
+            code="LOW-PDF",
             name="Producto PDF",
             stock=1,
             min_stock=6,

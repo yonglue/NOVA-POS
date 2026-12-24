@@ -85,7 +85,7 @@ def resolve_catalog_unit_price(
     )
     quantity = Decimal(str(item.quantity))
     if quantity <= 0:
-        raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
+        raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", code=item.code))
     if base_qty is None:
         base_qty = resolve_base_qty(session, part, item)
     return (base_price * base_qty / quantity).quantize(
@@ -123,7 +123,7 @@ def collect_manual_price_overrides(
         part = (
             resolved_parts[id(item)]
             if resolved_parts is not None and id(item) in resolved_parts
-            else resolve_part(session, item.oem, item.brand)
+            else resolve_part(session, item.code, item.brand)
         )
         cached_base_qty = (
             resolved_base_qtys.get(id(item))
@@ -140,7 +140,7 @@ def collect_manual_price_overrides(
         total_gap += gap
         overrides.append(
             {
-                "oem": item.oem,
+                "code": item.code,
                 "name": item.name or part.name,
                 "brand": item.brand or part.brand,
                 "unit_code": item.unit_code or "base",
@@ -194,7 +194,7 @@ def merge_cart_items(items: List) -> List:
         unit_key = (item.unit_code or "").strip().lower() or None
         tier_key = getattr(item, "price_tier", None)
         merge_key = (
-            item.oem,
+            item.code,
             (item.brand or "GENERAL").strip(),
             str(money(item.price)),
             unit_key,
@@ -211,7 +211,7 @@ def merge_cart_items(items: List) -> List:
                 merged[merge_key].base_quantity = None
         else:
             merged[merge_key] = type(item)(
-                oem=item.oem,
+                code=item.code,
                 name=item.name,
                 brand=merge_key[1],
                 price=item.price,
@@ -245,16 +245,16 @@ def resolve_client(session: Session, payload: POSOrderCreatePayload) -> Tuple[Op
     return client, client_name
 
 
-def resolve_part(session: Session, oem: str, brand: Optional[str]) -> Product:
+def resolve_part(session: Session, code: str, brand: Optional[str]) -> Product:
     """根据商品编码和品牌 查找唯一商品"""
-    matches = session.exec(select(Product).where(Product.oem == oem)).all()
+    matches = session.exec(select(Product).where(Product.code == code)).all()
     if not matches:
-        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND", oem=oem))
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND", code=code))
     if len(matches) > 1:
         wanted = (brand or "").strip()
         matches = [p for p in matches if p.brand == wanted]
         if len(matches) != 1:
-            raise HTTPException(status_code=400, detail=t("CODE_AMBIGUOUS_BRAND", oem=oem))
+            raise HTTPException(status_code=400, detail=t("CODE_AMBIGUOUS_BRAND", code=code))
     return matches[0]
 
 
@@ -263,7 +263,7 @@ def resolve_base_qty(session: Session, part: Product, item) -> Decimal:
     code = (item.unit_code or "").strip()
     quantity = qty(item.quantity)
     if quantity <= 0:
-        raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
+        raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", code=item.code))
 
     if not code:
         assert_qty_for_unit(session, quantity, part.base_unit, field="quantity")
@@ -441,7 +441,7 @@ def assert_price_redlines(
     disc = normalize_discount_percent(discount_percent)
     below_cost = []
     for item in items:
-        part = resolve_part(session, item.oem, item.brand)
+        part = resolve_part(session, item.code, item.brand)
         base_qty = resolve_base_qty(session, part, item)
         unit_cost = (
             Decimal(str(getattr(part, "cost_price", 0.0) or 0.0))
@@ -450,7 +450,7 @@ def assert_price_redlines(
         )
         effective_price = Decimal(str(item.price)) * (Decimal("1") - disc / Decimal("100"))
         if effective_price < unit_cost:
-            below_cost.append((item.oem, unit_cost, effective_price))
+            below_cost.append((item.code, unit_cost, effective_price))
 
     if not below_cost:
         return None
@@ -496,8 +496,8 @@ def prepare_order_items(
     resolved_base_qtys: dict[int, Decimal] = {}
     for item in deduped_items:
         if item.quantity <= 0:
-            raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
-        part = resolve_part(session, item.oem, item.brand)
+            raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", code=item.code))
+        part = resolve_part(session, item.code, item.brand)
         base_qty = resolve_base_qty(session, part, item)
         resolved_parts[id(item)] = part
         resolved_base_qtys[id(item)] = base_qty
@@ -547,7 +547,7 @@ def prepare_order_items(
 
         d_price = Decimal(str(item.price))
         if d_price <= 0:
-            raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=item.oem))
+            raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", code=item.code))
         catalog_price = resolve_catalog_unit_price(
             session, part, item, client_type, sale_mode, base_qty=base_qty
         )
@@ -580,7 +580,7 @@ def prepare_order_items(
         tx_reason = f"POS: {item.quantity} {unit_label}"
         session.add(InventoryTransaction(
             part_id=part_id,
-            part_oem=item.oem,
+            part_code=item.code,
             part_name=item.name,
             type="OUT",
             kind=classify_inventory_kind("OUT", client_name, None, tx_reason),
@@ -602,7 +602,7 @@ def prepare_order_items(
                 status_code=400,
                 detail=t(
                     "ITEM_TAX_RATE_INVALID",
-                    oem=item.oem,
+                    code=item.code,
                     rate=str(item_tax_rate),
                 ),
             )
@@ -620,7 +620,7 @@ def prepare_order_items(
 
         order_items_to_create.append({
             "part_id": part_id,
-            "oem": item.oem,
+            "code": item.code,
             "name": item.name,
             "quantity": item.quantity,
             "base_quantity": base_qty,
@@ -1037,12 +1037,12 @@ def process_refund_transactions(
     )
     for plan_index, (item, refund_qty, _line_remaining, amount, _base) in enumerate(line_plan):
         part = refund_parts_by_id.get(item.part_id) if item.part_id else None
-        if part is not None and part.oem != item.oem:
+        if part is not None and part.code != item.code:
             part = None
         if part is None:
-            candidates = session.exec(select(Product).where(Product.oem == item.oem)).all()
+            candidates = session.exec(select(Product).where(Product.code == item.code)).all()
             if len(candidates) != 1:
-                raise HTTPException(status_code=409, detail=t("REFUND_ITEM_AMBIGUOUS", oem=item.oem))
+                raise HTTPException(status_code=409, detail=t("REFUND_ITEM_AMBIGUOUS", code=item.code))
             part = candidates[0]
 
         ordered_base = qty(
@@ -1063,7 +1063,7 @@ def process_refund_transactions(
                 else Decimal("0.0000")
             )
         if refund_base_qty <= 0:
-            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
+            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))
 
         restored = session.exec(
             update(Product)
@@ -1071,7 +1071,7 @@ def process_refund_transactions(
             .values(stock=Product.stock + refund_base_qty)
         )
         if restored.rowcount != 1:
-            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
+            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))
 
         current_part = session.get(Product, part.id)
         balance = current_part.stock if current_part else 0
@@ -1103,7 +1103,7 @@ def process_refund_transactions(
 
         session.add(InventoryTransaction(
             part_id=part.id,
-            part_oem=part.oem,
+            part_code=part.code,
             part_name=item.name,
             type="REFUND",
             kind=classify_inventory_kind("REFUND", tx_counterparty, None, tx_reason),
@@ -1142,7 +1142,7 @@ def process_refund_transactions(
         session.add(OrderRefundLine(
             refund_id=refund_record.id,
             order_item_id=item.id,
-            oem=item.oem,
+            code=item.code,
             name=item.name,
             quantity=refund_qty,
             base_quantity=base_qty,

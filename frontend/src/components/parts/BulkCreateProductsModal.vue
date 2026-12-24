@@ -255,11 +255,11 @@
               >
                 <td class="px-1.5 py-1.5">
                   <input
-                    v-model="row.oem"
+                    v-model="row.code"
                     type="text"
                     spellcheck="false"
                     class="h-8 w-full rounded-md border border-line bg-surface px-2 font-mono text-[11px] font-bold uppercase text-primary outline-none transition-colors focus:border-accent"
-                    :title="row.oem"
+                    :title="row.code"
                     :aria-label="$tv('Código')"
                     @blur="normalizeRowCode(row)"
                   />
@@ -517,7 +517,7 @@ const parseNum = (value) => {
 const round2 = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
 const mapRow = (data = {}) => {
-  const oem = normalizeCode(data.oem ?? data.code ?? "");
+  const code = normalizeCode(data.code ?? data.code ?? "");
   const name = String(data.name ?? data.description ?? "").trim();
   const brand = normalizeBrand(data.brand);
   const cost = parseNum(data.cost_price ?? data.cost ?? data.costo) ?? 0;
@@ -544,7 +544,7 @@ const mapRow = (data = {}) => {
   const qty = parseNum(data.packaging_qty ?? data.unitsPerPack);
   return {
     uid: uidSeed++,
-    oem,
+    code,
     name,
     brand,
     category: String(data.category ?? data.categoria ?? "").trim() || "Sin categoría",
@@ -599,21 +599,21 @@ const ivaOptionsFor = (row) => {
 const existingKeys = computed(() => {
   const set = new Set();
   for (const part of props.existingParts || []) {
-    if (!part?.oem) continue;
-    set.add(`${normalizeCode(part.oem)}|${normalizeBrand(part.brand)}`);
+    if (!part?.code) continue;
+    set.add(`${normalizeCode(part.code)}|${normalizeBrand(part.brand)}`);
   }
   return set;
 });
-const pairKey = (row) => `${normalizeCode(row.oem)}|${normalizeBrand(row.brand)}`;
+const pairKey = (row) => `${normalizeCode(row.code)}|${normalizeBrand(row.brand)}`;
 
 const validationMap = computed(() => {
   const map = new Map();
   const seen = new Set();
   for (const row of rows.value) {
-    const oem = normalizeCode(row.oem);
+    const code = normalizeCode(row.code);
     const name = String(row.name || "").trim();
     const key = pairKey(row);
-    if (!oem) {
+    if (!code) {
       map.set(row.uid, { type: "error", label: localize("Falta código") });
       continue;
     }
@@ -838,7 +838,7 @@ const readFile = async (file) => {
 /* ───── 粘贴列表解析 ───── */
 const stripAccents = (value) => String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^0-9a-z]+/g, "");
 const HEADER_ALIASES = {
-  oem: ["codigo", "codigoproducto", "codigoarticulo", "referencia", "sku", "oem"],
+  code: ["codigo", "codigoproducto", "codigoarticulo", "referencia", "sku", "code"],
   name: ["descripcion", "nombre", "producto", "name", "descripcionproducto"],
   brand: ["marca", "brand"],
   category: ["categoria", "category"],
@@ -896,8 +896,8 @@ const parsePasteText = (raw) => {
       }
     }
   });
-  const hasHeader = headerMap.oem !== undefined && headerMap.name !== undefined;
-  const positional = ["oem", "name", "brand", "category", "base_unit", "packaging_unit", "packaging_qty", "iva_pct", "cost_price", "margin_pct", "price"];
+  const hasHeader = headerMap.code !== undefined && headerMap.name !== undefined;
+  const positional = ["code", "name", "brand", "category", "base_unit", "packaging_unit", "packaging_qty", "iva_pct", "cost_price", "margin_pct", "price"];
   const dataLines = hasHeader ? lines.slice(1) : lines;
   const out = [];
   for (const line of dataLines) {
@@ -913,7 +913,7 @@ const parsePasteText = (raw) => {
         if (cells[index] !== undefined) data[field] = cells[index];
       });
     }
-    if (!String(data.oem || "").trim() && !String(data.name || "").trim()) continue;
+    if (!String(data.code || "").trim() && !String(data.name || "").trim()) continue;
     out.push(mapRow(data));
   }
   return out;
@@ -933,7 +933,7 @@ const applyPaste = () => {
 };
 
 /* ───── 行编辑计算 ───── */
-const normalizeRowCode = (row) => { row.oem = normalizeCode(row.oem); };
+const normalizeRowCode = (row) => { row.code = normalizeCode(row.code); };
 const normalizeRowBrand = (row) => { row.brand = normalizeBrand(row.brand); };
 const onPackagingChange = (row) => {
   if (!row.packaging_unit) row.packaging_qty = "1";
@@ -1010,7 +1010,7 @@ const submit = async () => {
       const type = rowStatus(row).type;
       return type === "ready" || type === "existing";
     }).map((row) => ({
-      oem: normalizeCode(row.oem),
+      code: normalizeCode(row.code),
       name: String(row.name || "").trim(),
       brand: normalizeBrand(row.brand),
       category: row.category || "Sin categoría",

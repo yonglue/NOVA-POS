@@ -554,7 +554,7 @@ def get_sales_overview(
 
     item_stmt = (
         select(
-            OrderItem.oem,
+            OrderItem.code,
             func.min(OrderItem.name),
             func.coalesce(func.sum(OrderItem.quantity), 0),
             func.coalesce(func.sum(
@@ -563,14 +563,14 @@ def get_sales_overview(
         )
         .join(Order, Order.id == OrderItem.order_id)
         .where(Order.status == _COMPLETED)
-        .group_by(OrderItem.oem)
+        .group_by(OrderItem.code)
     )
     if start is not None:
         item_stmt = item_stmt.where(Order.created_at >= start, Order.created_at < end)
 
     refund_item_stmt = (
         select(
-            OrderItem.oem,
+            OrderItem.code,
             func.coalesce(func.sum(OrderRefundLine.quantity), 0),
             func.coalesce(func.sum(OrderRefundLine.amount_usd), 0.0),
         )
@@ -578,26 +578,26 @@ def get_sales_overview(
         .join(OrderRefundRecord, OrderRefundRecord.id == OrderRefundLine.refund_id)
         .join(Order, Order.id == OrderRefundRecord.order_id)
         .where(Order.status == _COMPLETED)
-        .group_by(OrderItem.oem)
+        .group_by(OrderItem.code)
     )
     if start is not None:
         refund_item_stmt = refund_item_stmt.where(
             OrderRefundRecord.created_at >= start, OrderRefundRecord.created_at < end
         )
-    refunded_by_oem = {
-        oem: (float(rq or 0), float(ra or 0.0))
-        for oem, rq, ra in session.execute(refund_item_stmt).all()
+    refunded_by_code = {
+        code: (float(rq or 0), float(ra or 0.0))
+        for code, rq, ra in session.execute(refund_item_stmt).all()
     }
 
     product_sales_items = []
-    for oem, name, qty, amount in session.execute(item_stmt).all():
-        rq, ra = refunded_by_oem.get(oem, (0.0, 0.0))
+    for code, name, qty, amount in session.execute(item_stmt).all():
+        rq, ra = refunded_by_code.get(code, (0.0, 0.0))
         net_qty = max(0.0, float(qty or 0) - rq)
         net_amt = max(0.0, float(amount) - ra)
         if net_qty <= 0 and net_amt <= 0:
             continue
         product_sales_items.append({
-            "oem": oem,
+            "code": code,
             "name": name,
             "total_qty": round(net_qty, 4),
             "total_amount": round(net_amt, 2),
@@ -633,7 +633,7 @@ def get_sales_overview(
     raw_transactions = [
         {
             "id": order_item.id,
-            "oem": order_item.oem,
+            "code": order_item.code,
             "name": order_item.name,
             "quantity": order_item.quantity,
             "unit_price": order_item.price_usd,

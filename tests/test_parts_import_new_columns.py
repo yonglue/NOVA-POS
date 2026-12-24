@@ -46,7 +46,7 @@ def test_import_accepts_referencia_cruzada_header(client, session):
     assert res.status_code == 200, res.text
     assert res.json()["created_count"] == 1
 
-    part = session.exec(select(Product).where(Product.oem == "REF-1")).first()
+    part = session.exec(select(Product).where(Product.code == "REF-1")).first()
     assert part is not None
     assert part.cross_references == "REF-9"
 
@@ -61,7 +61,7 @@ def test_import_writes_extended_columns(client, session):
     assert res.status_code == 200, res.text
     assert res.json()["created_count"] == 1
 
-    part = session.exec(select(Product).where(Product.oem == "EXT-1")).first()
+    part = session.exec(select(Product).where(Product.code == "EXT-1")).first()
     assert part is not None
     assert part.cost_price == 8.0
     assert part.tax_rate == 0.16
@@ -71,7 +71,7 @@ def test_import_writes_extended_columns(client, session):
     assert part.min_stock == 3
     assert part.max_stock == 120
     assert part.mayorista_price == 11.0
-    assert part.taller_price == 10.0
+    assert part.mayor2_price == 10.0
     assert part.mayor3_price == 9.5
     assert part.is_active is True
 
@@ -81,14 +81,14 @@ def test_import_empty_category_falls_back_to_general(client, session):
     res = _post(client, body)
     assert res.status_code == 200, res.text
 
-    part = session.exec(select(Product).where(Product.oem == "GEN-1")).first()
+    part = session.exec(select(Product).where(Product.code == "GEN-1")).first()
     assert part is not None
     assert part.category == "General"
 
 
 def test_import_deactivates_single_product(client, session):
     session.add(Product(
-        oem="OFF-1", name="Activo", brand="GENERAL", category="Test",
+        code="OFF-1", name="Activo", brand="GENERAL", category="Test",
         stock=0, price=1.0, cost_price=0.5, tax_rate=0.16, is_active=True,
     ))
     session.commit()
@@ -99,14 +99,14 @@ def test_import_deactivates_single_product(client, session):
     assert res.json()["updated_count"] == 1
 
     session.expire_all()
-    part = session.exec(select(Product).where(Product.oem == "OFF-1")).first()
+    part = session.exec(select(Product).where(Product.code == "OFF-1")).first()
     assert part.is_active is False
 
 
 def test_import_rejects_mass_deactivation_over_half(client, session):
     for i in range(3):
         session.add(Product(
-            oem=f"MASS-{i}", name=f"Activo {i}", brand="GENERAL", category="Test",
+            code=f"MASS-{i}", name=f"Activo {i}", brand="GENERAL", category="Test",
             stock=0, price=1.0, cost_price=0.5, tax_rate=0.16, is_active=True,
         ))
     session.commit()
@@ -122,6 +122,6 @@ def test_import_rejects_mass_deactivation_over_half(client, session):
 
     session.expire_all()
     actives = session.exec(
-        select(Product).where(Product.oem.in_(["MASS-0", "MASS-1"]))
+        select(Product).where(Product.code.in_(["MASS-0", "MASS-1"]))
     ).all()
     assert all(part.is_active for part in actives)

@@ -13,8 +13,8 @@ def test_generate_quotation_success(client: TestClient, session: Session):
         "client_name": "Cliente General",  # 不建档的默认客户
         "payment_method": "Cash_USD",
         "items": [
-            {"oem": "TEST-Q-001", "name": "报价测试件1", "brand": "GENERAL", "quantity": 2, "price": 10.50},
-            {"oem": "TEST-Q-002", "name": "报价测试件2", "brand": "GENERAL", "quantity": 1, "price": 20.00}
+            {"code": "TEST-Q-001", "name": "报价测试件1", "brand": "GENERAL", "quantity": 2, "price": 10.50},
+            {"code": "TEST-Q-002", "name": "报价测试件2", "brand": "GENERAL", "quantity": 1, "price": 20.00}
         ]
     }
     
@@ -34,7 +34,7 @@ def test_generate_quotation_negative_qty(client: TestClient, session: Session):
         "client_name": "Cliente General",
         "payment_method": "Cash_USD",
         "items": [
-            {"oem": "TEST-Q-001", "name": "报价测试件1", "brand": "GENERAL", "quantity": -1, "price": 10.00}
+            {"code": "TEST-Q-001", "name": "报价测试件1", "brand": "GENERAL", "quantity": -1, "price": 10.00}
         ]
     }
     
@@ -55,7 +55,7 @@ def test_generate_fiado_quotation_does_not_change_client_debt(client: TestClient
         "client_name": "额度测试报价客户",
         "payment_method": "Fiado_USD",  # 挂账
         "items": [
-            {"oem": "TEST-Q-003", "name": "超额件", "brand": "GENERAL", "quantity": 2, "price": 10.00}
+            {"code": "TEST-Q-003", "name": "超额件", "brand": "GENERAL", "quantity": 2, "price": 10.00}
         ]
     }
     
@@ -101,7 +101,7 @@ def test_quotation_create_update_delete_are_audited(
             "payment_method": "Cash_USD",
             "items": [
                 {
-                    "oem": "AUDIT-Q-1",
+                    "code": "AUDIT-Q-1",
                     "name": "Quote item",
                     "brand": "GENERAL",
                     "quantity": 1,
@@ -149,7 +149,7 @@ def test_quotation_create_update_delete_are_audited(
             "payment_method": "Cash_USD",
             "items": [
                 {
-                    "oem": "AUDIT-Q-2",
+                    "code": "AUDIT-Q-2",
                     "name": "Quote item 2",
                     "brand": "GENERAL",
                     "quantity": 1,
@@ -183,7 +183,7 @@ def test_generate_quotation_first_pdf_keeps_unit_label_and_decimal_factor(
     from app.routers import quotations as quotations_router
 
     product = Product(
-        oem="QUOTE-UNIT-1",
+        code="QUOTE-UNIT-1",
         name="Unit label test",
         brand="GENERAL",
         stock=100,
@@ -221,7 +221,7 @@ def test_generate_quotation_first_pdf_keeps_unit_label_and_decimal_factor(
             "client_name": "Cliente General",
             "payment_method": "Cash_USD",
             "items": [{
-                "oem": product.oem,
+                "code": product.code,
                 "name": product.name,
                 "brand": "GENERAL",
                 "quantity": 2,

@@ -84,7 +84,7 @@ class _PdfItemAdapter:
 
     def __init__(
         self,
-        oem,
+        code,
         name,
         quantity,
         price,
@@ -97,7 +97,7 @@ class _PdfItemAdapter:
         is_packaging=False,
         tax_rate=None,
     ):
-        self.oem = oem or ""
+        self.code = code or ""
         self.name = name or ""
         self.quantity = quantity
         self.price = price
@@ -161,14 +161,14 @@ def _resolve_unit_labels(session: Session, part, unit_code):
 
 def _quotation_pdf_items(session: Session, items_data) -> list[_PdfItemAdapter]:
     """报价单 JSON 行 → PDF 行，补齐单位名（和订单共用一套规则）。"""
-    oems = {str(d.get("oem") or "") for d in items_data if d.get("oem")}
-    parts_by_oem = {}
-    if oems:
-        for part in session.exec(select(Product).where(Product.oem.in_(oems))).all():
-            parts_by_oem.setdefault(part.oem, part)
+    codes = {str(d.get("code") or "") for d in items_data if d.get("code")}
+    parts_by_code = {}
+    if codes:
+        for part in session.exec(select(Product).where(Product.code.in_(codes))).all():
+            parts_by_code.setdefault(part.code, part)
     items = []
     for d in items_data:
-        part = parts_by_oem.get(str(d.get("oem") or ""))
+        part = parts_by_code.get(str(d.get("code") or ""))
         unit_label, base_label, is_pkg, per_pack = _resolve_unit_labels(
             session, part, d.get("unit_code")
         )
@@ -178,7 +178,7 @@ def _quotation_pdf_items(session: Session, items_data) -> list[_PdfItemAdapter]:
             base_qty = qty * per_pack if is_pkg else qty
         items.append(
             _PdfItemAdapter(
-                d.get("oem", ""),
+                d.get("code", ""),
                 d.get("name", ""),
                 d.get("quantity", 1),
                 d.get("price", 0.0),
@@ -213,7 +213,7 @@ def _order_pdf_items(session: Session, order: Order) -> list[_PdfItemAdapter]:
             base_qty = qty * per_pack if is_pkg else qty
         items.append(
             _PdfItemAdapter(
-                row.oem,
+                row.code,
                 row.name,
                 row.quantity,
                 row.price_usd,
@@ -320,7 +320,7 @@ def generate_and_save_quotation(
         if item.quantity <= 0:
             raise HTTPException(
                 status_code=400,
-                detail=t("QUOTE_QTY_POSITIVE", oem=item.oem),
+                detail=t("QUOTE_QTY_POSITIVE", code=item.code),
             )
 
     client_name = payload.client_name.strip() if payload.client_name else "Cliente General"

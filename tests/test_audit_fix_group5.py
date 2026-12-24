@@ -39,8 +39,8 @@ def _login(client, username):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-def _mk_part(session, oem, stock=100, price=10.0, cost=5.0, tax=0.0):
-    p = Product(oem=oem, name=oem, brand="GENERAL", stock=stock,
+def _mk_part(session, code, stock=100, price=10.0, cost=5.0, tax=0.0):
+    p = Product(code=code, name=code, brand="GENERAL", stock=stock,
                 price=price, cost_price=cost, tax_rate=tax)
     session.add(p)
     session.commit()
@@ -149,7 +149,7 @@ def test_t1_real_invoice_totals_net_of_refunds(client, session, monkeypatch):
         "igtf_amount": 0,
         "items": [
             {
-                "oem": "REAL-FISCAL-1",
+                "code": "REAL-FISCAL-1",
                 "name": "Harina de maíz 1kg",
                 "brand": "GENERAL",
                 "quantity": 3,
@@ -228,8 +228,8 @@ def test_w6_refundable_amounts_match_backend_formula(client, session):
     r = client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD",
         "items": [
-            {"oem": "W6-TAXED", "name": "x", "brand": "GENERAL", "quantity": 2, "price": "10"},
-            {"oem": "W6-EXEMPT", "name": "x", "brand": "GENERAL", "quantity": 3, "price": "10"},
+            {"code": "W6-TAXED", "name": "x", "brand": "GENERAL", "quantity": 2, "price": "10"},
+            {"code": "W6-EXEMPT", "name": "x", "brand": "GENERAL", "quantity": 3, "price": "10"},
         ],
     })
     assert r.status_code == 200, r.text
@@ -246,8 +246,8 @@ def test_w6_refundable_amounts_match_backend_formula(client, session):
     matches = [i for i in res.json() if i["dbId"] == oid]
     assert len(matches) == 1
     refundable = matches[0]["items"]
-    taxed = next(i for i in refundable if i["oem"] == "W6-TAXED")
-    exempt = next(i for i in refundable if i["oem"] == "W6-EXEMPT")
+    taxed = next(i for i in refundable if i["code"] == "W6-TAXED")
+    exempt = next(i for i in refundable if i["code"] == "W6-EXEMPT")
     # taxed goods = 20, exempt goods = 30 → igtf 3 按 20/50 与 30/50 分
     assert abs(taxed["refundable_amount_usd"] - (20.0 + 3.0 * 20 / 50)) < 0.02, taxed
     assert abs(exempt["refundable_amount_usd"] - (30.0 + 3.0 * 30 / 50)) < 0.02, exempt
@@ -267,7 +267,7 @@ def test_manual_resolve_duplicate_invoice_no_409(client, session):
             "document_kind": "FISCAL_INVOICE", "payment_method": "Cash_USD",
             "payment_splits": {"cashUsd": 10, "cardPos": 0, "pagoMovil": 0, "cashBs": 0},
             "igtf_amount": "0",
-            "items": [{"oem": "DUP-1", "name": "x", "brand": "GENERAL",
+            "items": [{"code": "DUP-1", "name": "x", "brand": "GENERAL",
                        "quantity": 1, "price": "10"}],
         })
         assert r.status_code == 200, r.text
@@ -303,7 +303,7 @@ def test_igtf_3pct_order_identity(client, session, igtf_on):
         "document_kind": "FISCAL_INVOICE", "payment_method": "Cash_USD",
         "payment_splits": {"cashUsd": 11.9, "cardPos": 0, "pagoMovil": 0, "cashBs": 0},
         "igtf_amount": "0.3",
-        "items": [{"oem": "IGTF-IDENT", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "IGTF-IDENT", "name": "x", "brand": "GENERAL",
                    "quantity": 1, "price": "10"}],
     })
     assert r.status_code == 200, r.text

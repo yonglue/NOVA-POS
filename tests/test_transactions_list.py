@@ -7,9 +7,9 @@ from datetime import datetime
 
 def test_get_transactions_list(concurrent_client, concurrent_engine):
     with Session(concurrent_engine) as session:
-        tx1 = InventoryTransaction(type="IN", part_oem="A1", part_name="Item A", quantity=10, unit_price=5.0, total_amount=50.0, customer_or_supplier="S1", timestamp=datetime.now())
-        tx2 = InventoryTransaction(type="OUT", part_oem="A1", part_name="Item A", quantity=2, unit_price=5.0, total_amount=10.0, customer_or_supplier="C1", timestamp=datetime.now())
-        tx3 = InventoryTransaction(type="PURCHASE_RECEIVE", part_oem="B1", part_name="Item B", quantity=4, unit_price=5.0, total_amount=20.0, customer_or_supplier="S2", operator="receiver", timestamp=datetime.now())
+        tx1 = InventoryTransaction(type="IN", part_code="A1", part_name="Item A", quantity=10, unit_price=5.0, total_amount=50.0, customer_or_supplier="S1", timestamp=datetime.now())
+        tx2 = InventoryTransaction(type="OUT", part_code="A1", part_name="Item A", quantity=2, unit_price=5.0, total_amount=10.0, customer_or_supplier="C1", timestamp=datetime.now())
+        tx3 = InventoryTransaction(type="PURCHASE_RECEIVE", part_code="B1", part_name="Item B", quantity=4, unit_price=5.0, total_amount=20.0, customer_or_supplier="S2", operator="receiver", timestamp=datetime.now())
         session.add(tx1)
         session.add(tx2)
         session.add(tx3)
@@ -54,7 +54,7 @@ def test_export_transactions_filters_type_and_includes_operator(
             [
                 InventoryTransaction(
                     type="PURCHASE_RECEIVE",
-                    part_oem="IN-1",
+                    part_code="IN-1",
                     part_name="Received item",
                     quantity=3,
                     unit_price=4.0,
@@ -65,7 +65,7 @@ def test_export_transactions_filters_type_and_includes_operator(
                 ),
                 InventoryTransaction(
                     type="OUT",
-                    part_oem="OUT-1",
+                    part_code="OUT-1",
                     part_name="Sold item",
                     quantity=1,
                     unit_price=8.0,
@@ -112,7 +112,7 @@ def test_export_transactions_uses_venezuela_day_and_local_timestamp(
         session.add(
             InventoryTransaction(
                 type="IN",
-                part_oem="TZ-1",
+                part_code="TZ-1",
                 part_name="Zona horaria",
                 quantity=1,
                 unit_price=1.0,

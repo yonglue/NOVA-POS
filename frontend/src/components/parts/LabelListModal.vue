@@ -147,7 +147,7 @@ const partIndex = computed(() => {
     index.set(code, list);
   };
   for (const part of props.partsList || []) {
-    add(part?.oem, part);
+    add(part?.code, part);
     add(part?.internal_code, part);
   }
   return index;

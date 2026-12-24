@@ -175,7 +175,7 @@ def test_control_interno_default_template_matches_legacy(tmp_path):
     )
     items = [
         types.SimpleNamespace(
-            oem=f"SKU-{i:03d}",
+            code=f"SKU-{i:03d}",
             name=f"Producto de prueba {i:02d}",
             quantity=1,
             unit_label="Caja",
@@ -369,7 +369,7 @@ def test_control_interno_template_rows_per_page_and_notes_switch(tmp_path):
     )
     items = [
         types.SimpleNamespace(
-            oem=f"SKU-{i:03d}",
+            code=f"SKU-{i:03d}",
             name=f"Producto de prueba {i:02d}",
             quantity=1,
             unit_label="Caja",
@@ -517,7 +517,7 @@ def test_purchase_order_template_options(tmp_path):
     )
     items = _items(2)
     for item in items:
-        item.oem = "SKU-001"
+        item.code = "SKU-001"
         item.price = 10.0
 
     base = svc.default_body("purchase_order", "a4", "pdf")
@@ -590,7 +590,7 @@ def test_control_interno_client_meta_columns_and_totals_switches(tmp_path):
     )
     items = [
         types.SimpleNamespace(
-            oem=f"SKU-{i:03d}",
+            code=f"SKU-{i:03d}",
             name=f"Producto de prueba {i:02d}",
             quantity=1,
             unit_label="Caja",
@@ -696,7 +696,7 @@ def test_purchase_order_hides_email_and_subtotal_and_uses_signature_labels(tmp_p
     )
     items = _items(2)
     for item in items:
-        item.oem = "SKU-001"
+        item.code = "SKU-001"
         item.price = 10.0
 
     base = svc.default_body("purchase_order", "a4", "pdf")
@@ -796,7 +796,7 @@ def test_control_interno_extra_columns_client_fields_and_offsets(tmp_path):
     )
     items = [
         types.SimpleNamespace(
-            oem="SKU-001",
+            code="SKU-001",
             name="Producto de prueba",
             quantity=2,
             unit_label="Caja",
@@ -938,7 +938,7 @@ def test_control_interno_columns_config(tmp_path):
     )
     items = [
         types.SimpleNamespace(
-            oem="SKU-001",
+            code="SKU-001",
             name="Producto de prueba",
             quantity=2,
             unit_label="Caja",

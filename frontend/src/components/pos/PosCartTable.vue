@@ -39,7 +39,7 @@
           :class="[
             'pos-line-row border-b border-line/40 transition-colors',
             index % 2 === 1 ? 'pos-line-even' : '',
-            row.oem && cartIndexFor(row) === selectedCartIndex
+            row.code && cartIndexFor(row) === selectedCartIndex
               ? 'pos-line-selected'
               : 'hover:bg-accent/[0.03]',
           ]"
@@ -52,14 +52,14 @@
           <!-- 商品号码：独立输入框 -->
           <td class="px-2">
             <button
-              v-if="row.oem"
+              v-if="row.code"
               :ref="(el) => setCodeButtonRef(row._key, el)"
               type="button"
               class="field-box h-[34px] w-full text-left outline-none px-2 font-mono font-bold uppercase text-primary truncate"
               @click.stop="selectFilledRow(row)"
               @keydown="handleFilledCodeKeydown($event, row)"
             >
-              {{ row.oem }}
+              {{ row.code }}
             </button>
             <div v-else class="relative">
               <Search :size="14" class="absolute left-2 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
@@ -82,7 +82,7 @@
 
           <!-- 商品介绍：独立输入框 -->
           <td class="px-2">
-            <div v-if="row.oem" class="group relative">
+            <div v-if="row.code" class="group relative">
               <button
                 type="button"
                 class="field-box h-[34px] w-full text-left outline-none px-2 flex items-center text-[13px] font-semibold leading-[16px] text-primary"
@@ -112,7 +112,7 @@
           <td class="px-2 text-center">
             <!-- 数量与库存不足提示收进同一个容器，与 Unidad 的水平样式对齐。 -->
             <div
-              v-if="row.oem"
+              v-if="row.code"
               class="qty-combo h-[34px] w-full"
               :class="{ 'is-low': isLowStock(row) }"
             >
@@ -145,7 +145,7 @@
           <td class="px-2 text-center">
             <!-- 单位选择 + 换算收进同一个容器，水平排布，避免行高被撑开。 -->
             <div
-              v-if="row.oem && hasPackagingUnit(row)"
+              v-if="row.code && hasPackagingUnit(row)"
               class="unit-combo h-[34px] w-full"
             >
               <div class="relative w-1/2 shrink-0">
@@ -177,7 +177,7 @@
                 <span class="unit-combo-conv-text">{{ formatQty(rowBaseQty(row)) }} {{ baseUnitLabel(row) }}</span>
               </span>
             </div>
-            <span v-else-if="row.oem" class="cell-readonly text-xs font-bold text-primary">
+            <span v-else-if="row.code" class="cell-readonly text-xs font-bold text-primary">
               {{ baseUnitLabel(row) }}
             </span>
             <span v-else class="inline-flex items-center justify-center text-xs font-semibold text-muted">
@@ -187,14 +187,14 @@
 
           <td class="px-2 text-center">
             <span
-              v-if="row.oem && isRetail"
+              v-if="row.code && isRetail"
               class="cell-readonly font-mono text-sm font-bold text-primary"
               :title="$tv('Precio fijado por la tarifa Detal')"
             >
               {{ formatMoney(row.price, { withSymbol: false }) }}
             </span>
             <input
-              v-else-if="row.oem"
+              v-else-if="row.code"
               :ref="(el) => setCellRef(`${row._key}:price`, el)"
               v-model.number="row.price"
               @focusin="emitSelect(row)"
@@ -210,7 +210,7 @@
           </td>
 
           <td v-if="!isRetail" class="px-1 text-center">
-            <div v-if="row.oem" class="relative">
+            <div v-if="row.code" class="relative">
               <select
                 v-model="row.price_tier"
                 :data-testid="`pos-line-tier-${index}`"
@@ -229,7 +229,7 @@
 
           <td class="px-3 text-right">
             <span
-              v-if="row.oem"
+              v-if="row.code"
               class="block font-mono font-bold text-primary text-[13px] leading-tight"
               :title="props.discountPercent > 0
                 ? `${$tv('Precio lista')}: $${formatMoney(Number(row.price) * Number(row.quantity), { withSymbol: false })} · ${$tv('Descuento')} ${formatNumber(Number(props.discountPercent), 2)}%`
@@ -246,7 +246,7 @@
           <!-- 行操作：固定在最右侧 -->
           <td class="px-1 text-center">
             <button
-              v-if="row.oem"
+              v-if="row.code"
               type="button"
               data-testid="pos-line-delete"
               class="inline-flex h-8 w-8 items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/15 hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-danger/50"
@@ -272,7 +272,7 @@
       >
         <button
           v-for="(part, resultIndex) in searchResults"
-          :key="part.id ?? `${part.oem}-${resultIndex}`"
+          :key="part.id ?? `${part.code}-${resultIndex}`"
           type="button"
           class="search-item min-h-[52px] w-full px-4 py-3 text-left flex items-start justify-between gap-4 border-b border-line/40 last:border-b-0 transition-colors"
           :class="resultIndex === activeSearchIndex ? 'bg-accent/10' : 'hover:bg-accent/5'"
@@ -281,7 +281,7 @@
           @mouseenter="activeSearchIndex = resultIndex"
         >
           <span class="min-w-0">
-            <span class="block font-mono font-bold text-[12px] text-primary truncate">{{ part.oem }}</span>
+            <span class="block font-mono font-bold text-[12px] text-primary truncate">{{ part.code }}</span>
             <span class="block text-[14px] font-semibold text-secondary truncate mt-0.5">{{ part.name }}</span>
           </span>
           <span class="shrink-0 text-right">
@@ -385,7 +385,7 @@ const blankRow = (key = randomKey()) => ({
   _key: key,
   _codeQuery: "",
   _descQuery: "",
-  oem: "",
+  code: "",
   id: null,
   name: "",
   brand: "GENERAL",
@@ -429,9 +429,9 @@ const rowFromItem = (item) => ({
   discount_percent: Number(item.discount_percent) || 0,
 });
 
-const actualRows = computed(() => displayRows.value.filter((row) => row.oem));
+const actualRows = computed(() => displayRows.value.filter((row) => row.code));
 const firstEmptyIndex = computed(() =>
-  displayRows.value.findIndex((row) => !row.oem),
+  displayRows.value.findIndex((row) => !row.code),
 );
 const activeRow = computed(() =>
   displayRows.value.find((row) => row._key === activeSearchKey.value) || null,
@@ -448,7 +448,7 @@ const searchResults = computed(() => {
   if (!activeSearchQuery.value) return [];
   const fields =
     activeSearchField.value === "desc"
-      ? ["name", "brand", "oem"]
+      ? ["name", "brand", "code"]
       : PRODUCT_SEARCH_FIELDS;
   return filterBySmartSearch(props.partsList, activeSearchQuery.value, fields, 12);
 });
@@ -511,7 +511,7 @@ const unitOptions = (row) => {
 const partForRow = (row) =>
   (props.partsList || []).find(
     (candidate) =>
-      candidate?.oem === row?.oem &&
+      candidate?.code === row?.code &&
       (candidate?.brand || "GENERAL") === (row?.brand || "GENERAL"),
   ) || null;
 
@@ -600,7 +600,7 @@ const ensureBlankRows = () => {
   // The scan input is a standalone bar now; the table only shows real cart lines.
   const target = actualRows.value.length;
   if (displayRows.value.length > target) {
-    displayRows.value = displayRows.value.filter((row) => row.oem);
+    displayRows.value = displayRows.value.filter((row) => row.code);
   }
 };
 
@@ -613,7 +613,7 @@ const cartSignature = computed(() =>
   (props.cartItems || [])
     .map(
       (item) =>
-        `${item.id ?? ""}|${item.oem}|${item.brand || ""}|${item.quantity}|${item.price}|${item.unit_code}|${item.base_quantity}|${item.discount_percent}|${item.price_tier || ""}`,
+        `${item.id ?? ""}|${item.code}|${item.brand || ""}|${item.quantity}|${item.price}|${item.unit_code}|${item.base_quantity}|${item.discount_percent}|${item.price_tier || ""}`,
     )
     .join(";"),
 );
@@ -736,7 +736,7 @@ const fillRowFromPart = (row, part) => {
   const unitsPerLine = suggested.isBase ? 1 : suggested.qty;
   Object.assign(row, {
     id: part.id ?? null,
-    oem: part.oem || "",
+    code: part.code || "",
     name: part.name || "",
     brand: part.brand || "GENERAL",
     stock: Number(part.stock) || 0,
@@ -764,15 +764,15 @@ const fillRowFromPart = (row, part) => {
 };
 
 const partMatchesRow = (row, part) =>
-  row.oem &&
+  row.code &&
   ((row.id != null && part.id != null && String(row.id) === String(part.id)) ||
-    (row.oem === part.oem &&
+    (row.code === part.code &&
       (row.brand || "GENERAL") === (part.brand || "GENERAL")));
 
 const focusNextBlankAfter = (row) => {
   const currentIndex = displayRows.value.indexOf(row);
   let nextIndex = displayRows.value.findIndex(
-    (candidate, index) => index > currentIndex && !candidate.oem,
+    (candidate, index) => index > currentIndex && !candidate.code,
   );
   if (nextIndex === -1) {
     displayRows.value.push(blankRow());
@@ -792,8 +792,8 @@ const choosePart = (part, focusMode = "next") => {
   }
 
   // 不允许隔行录入：如果当前空白行前面还有空行，商品统一落到第一空白行
-  if (!row.oem) {
-    const firstEmpty = displayRows.value.findIndex((candidate) => !candidate.oem);
+  if (!row.code) {
+    const firstEmpty = displayRows.value.findIndex((candidate) => !candidate.code);
     const currentIndex = displayRows.value.indexOf(row);
     if (firstEmpty !== -1 && firstEmpty !== currentIndex) {
       const codeQuery = row._codeQuery;
@@ -824,7 +824,7 @@ const choosePart = (part, focusMode = "next") => {
     emitSelect(existing);
     emit("line-added", {
       part,
-      code: scannedCode || part.oem,
+      code: scannedCode || part.code,
       quantity: existing.quantity,
     });
     const existingIndex = displayRows.value.indexOf(existing);
@@ -845,7 +845,7 @@ const choosePart = (part, focusMode = "next") => {
   emitSelect(row);
   emit("line-added", {
     part,
-    code: scannedCode || part.oem,
+    code: scannedCode || part.code,
     quantity: Number(row.quantity) || 1,
   });
   const rowIndex = displayRows.value.indexOf(row);
@@ -945,9 +945,9 @@ const focusCode = (index) => {
   const row = displayRows.value[index];
   if (!row) return;
   nextTick(() => {
-    const el = row.oem ? codeButtons.get(row._key) : codeInputs.get(row._key);
+    const el = row.code ? codeButtons.get(row._key) : codeInputs.get(row._key);
     el?.focus?.();
-    if (!row.oem && typeof el?.select === "function") el.select();
+    if (!row.code && typeof el?.select === "function") el.select();
   });
 };
 
@@ -956,7 +956,7 @@ const focusDesc = (index) => {
   if (index >= displayRows.value.length) index = 0;
   const row = displayRows.value[index];
   if (!row) return;
-  if (row.oem) {
+  if (row.code) {
     focusCode(index);
     return;
   }
@@ -970,7 +970,7 @@ const focusDesc = (index) => {
 const focusCell = (rowIndex, col) => {
   const row = displayRows.value[rowIndex];
   if (!row) return;
-  if (!row.oem || col === "code") {
+  if (!row.code || col === "code") {
     focusCode(rowIndex);
     return;
   }
@@ -1028,7 +1028,7 @@ const moveRow = (row, col, step) => {
   if (targetIndex >= displayRows.value.length) targetIndex = 0;
   const targetRow = displayRows.value[targetIndex];
   if (!targetRow) return;
-  if (targetRow.oem && cellRefs.get(`${targetRow._key}:${col}`)) {
+  if (targetRow.code && cellRefs.get(`${targetRow._key}:${col}`)) {
     focusCellByRow(targetRow, col);
   } else {
     focusCode(targetIndex);
@@ -1138,7 +1138,7 @@ const handleFilledCodeKeydown = (event, row) => {
 };
 
 const commitRow = (row) => {
-  if (!row || !row.oem) return;
+  if (!row || !row.code) return;
   const allowDecimal =
     (row.unit_code || "base") === "base" &&
     Boolean(row.base_unit_allows_decimal);
@@ -1154,7 +1154,7 @@ const commitRow = (row) => {
 };
 
 const changeUnit = (row) => {
-  if (!row || !row.oem) return;
+  if (!row || !row.code) return;
   const source = partForRow(row) || row;
   if (row.unit_code !== "base") {
     const beforeQty = Number(row.quantity) || 1;
@@ -1162,7 +1162,7 @@ const changeUnit = (row) => {
     if (nextQty !== beforeQty) {
       // 向上取整不再静默：通知父级弹轻提示，避免 1.5 变 2 却没人看见。
       emit("unit-rounded", {
-        oem: row.oem,
+        code: row.code,
         name: row.name,
         fromQty: beforeQty,
         toQty: nextQty,
@@ -1186,7 +1186,7 @@ const changeUnit = (row) => {
 // 收银手选价格档：标记本行为手动档，按档位重算基础价/包装价与当前行价。
 // 每次都从 partsList 的最新 units 重新取换算系数，避免商品改过包装后行内价停旧值。
 const applyRowTier = (row) => {
-  if (!row || !row.oem) return;
+  if (!row || !row.code) return;
   row.tier_manual = true;
   const part = partForRow(row);
   const source = part || row;
@@ -1210,7 +1210,7 @@ const applyRowTier = (row) => {
 const clearRow = (row) => {
   if (!row) return;
   const index = displayRows.value.indexOf(row);
-  if (row.oem) {
+  if (row.code) {
     displayRows.value.splice(index, 1);
     emitCart();
   }
@@ -1220,7 +1220,7 @@ const clearRow = (row) => {
 };
 
 const clearAllRows = () => {
-  const cleared = displayRows.value.some((row) => row.oem);
+  const cleared = displayRows.value.some((row) => row.code);
   displayRows.value = [];
   closeSearch();
   if (cleared) emitCart();
@@ -1251,12 +1251,12 @@ const selectFilledRow = (row) => {
 };
 
 const handleRowClick = (row, index) => {
-  if (row.oem) {
+  if (row.code) {
     emitSelect(row);
   } else {
     emit("select-item", -1);
   }
-  if (!row.oem) focusCode(index);
+  if (!row.code) focusCode(index);
 };
 
 const handleScroll = () => {

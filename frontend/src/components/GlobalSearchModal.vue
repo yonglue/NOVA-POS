@@ -58,7 +58,7 @@
               <div>
                 <p class="text-sm font-bold text-primary">{{ part.name }}</p>
                 <p class="text-xs font-mono text-muted">
-                  {{ part.oem }} <span class="text-white/70 mx-1">|</span>
+                  {{ part.code }} <span class="text-white/70 mx-1">|</span>
                   {{ t.common.stockLabel }}: {{ formatQty(part.stock) }}
                 </p>
               </div>

@@ -17,9 +17,9 @@ def _act_as(actor: Actor) -> None:
     app.dependency_overrides[get_current_actor] = lambda: actor
 
 
-def _product(session: Session, oem: str, stock: int = 10, price: float = 100.0) -> Product:
+def _product(session: Session, code: str, stock: int = 10, price: float = 100.0) -> Product:
     part = Product(
-        oem=oem,
+        code=code,
         name="Producto Presupuesto",
         brand="GENERAL",
         stock=stock,
@@ -53,7 +53,7 @@ def _quote(
     session: Session,
     *,
     client_row: Client,
-    oem: str,
+    code: str,
     quantity: int,
     price: float,
     payment_method: str = "Cash_USD",
@@ -66,7 +66,7 @@ def _quote(
             "payment_method": payment_method,
             "items": [
                 {
-                    "oem": oem,
+                    "code": code,
                     "name": "Producto Presupuesto",
                     "brand": "GENERAL",
                     "quantity": quantity,
@@ -88,7 +88,7 @@ def _quote(
 def _pos_payload(
     *,
     client_row: Client,
-    oem: str,
+    code: str,
     quantity: int,
     price: float,
     sale_mode: str,
@@ -104,7 +104,7 @@ def _pos_payload(
         "igtf_amount": 0,
         "items": [
             {
-                "oem": oem,
+                "code": code,
                 "name": "Producto Presupuesto",
                 "brand": "GENERAL",
                 "quantity": quantity,
@@ -123,7 +123,7 @@ def test_quote_to_pos_cash_chain_keeps_amounts_stock_and_pdf(
         client,
         session,
         client_row=customer,
-        oem=part.oem,
+        code=part.code,
         quantity=2,
         price=100.0,
     )
@@ -150,7 +150,7 @@ def test_quote_to_pos_cash_chain_keeps_amounts_stock_and_pdf(
         "/api/pos/orders",
         json=_pos_payload(
             client_row=customer,
-            oem=part.oem,
+            code=part.code,
             quantity=2,
             price=100.0,
             sale_mode="mayor",
@@ -177,7 +177,7 @@ def test_quote_to_pos_cash_chain_keeps_amounts_stock_and_pdf(
     assert session.get(Client, customer.id).debt == 0.0
     tx = session.exec(
         select(InventoryTransaction)
-        .where(InventoryTransaction.part_oem == part.oem)
+        .where(InventoryTransaction.part_code == part.code)
         .order_by(InventoryTransaction.id.desc())
     ).first()
     assert tx is not None
@@ -227,7 +227,7 @@ def test_quote_fiado_only_creates_receivable_at_pos_checkout(
         client,
         session,
         client_row=customer,
-        oem=part.oem,
+        code=part.code,
         quantity=1,
         price=50.0,
         payment_method="Fiado_USD",
@@ -243,7 +243,7 @@ def test_quote_fiado_only_creates_receivable_at_pos_checkout(
         "/api/pos/orders",
         json=_pos_payload(
             client_row=customer,
-            oem=part.oem,
+            code=part.code,
             quantity=1,
             price=50.0,
             sale_mode="mayor",
@@ -284,7 +284,7 @@ def test_quote_pdf_and_conversion_follow_operator_scope(
         client,
         session,
         client_row=customer,
-        oem=part.oem,
+        code=part.code,
         quantity=1,
         price=30.0,
     )
@@ -340,7 +340,7 @@ def test_quotation_generation_rejects_detal_sale_mode(
             "sale_mode": "detal",
             "items": [
                 {
-                    "oem": "PRESU-DETAL-BLOCK",
+                    "code": "PRESU-DETAL-BLOCK",
                     "name": "Producto Detal",
                     "brand": "GENERAL",
                     "quantity": 1,
@@ -364,7 +364,7 @@ def test_quotation_cannot_be_converted_to_detal_order(
         client,
         session,
         client_row=customer,
-        oem=part.oem,
+        code=part.code,
         quantity=1,
         price=100.0,
     )
@@ -374,7 +374,7 @@ def test_quotation_cannot_be_converted_to_detal_order(
         "/api/pos/orders",
         json=_pos_payload(
             client_row=customer,
-            oem=part.oem,
+            code=part.code,
             quantity=1,
             price=100.0,
             sale_mode="detal",
@@ -406,7 +406,7 @@ def test_quotation_conversion_rejects_amount_mismatch(
         client,
         session,
         client_row=customer,
-        oem=part.oem,
+        code=part.code,
         quantity=1,
         price=100.0,
     )
@@ -451,7 +451,7 @@ def test_quotation_snapshot_keeps_mayor_unit_metadata(
             "sale_mode": "mayor",
             "items": [
                 {
-                    "oem": part.oem,
+                    "code": part.code,
                     "name": part.name,
                     "brand": part.brand,
                     "quantity": 1,

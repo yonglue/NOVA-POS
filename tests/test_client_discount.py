@@ -7,10 +7,10 @@ from app.deps import Actor, get_current_actor
 from app.models import Client, InventoryTransaction, Order, OrderItem, Product, QuotationRecord
 
 
-def _create_part(engine, oem="DISC-PART", price=100.0, cost=50.0):
+def _create_part(engine, code="DISC-PART", price=100.0, cost=50.0):
     with Session(engine) as s:
         p = Product(
-            oem=oem, name="折扣测试件", brand="GENERAL", stock=20,
+            code=code, name="折扣测试件", brand="GENERAL", stock=20,
             price=price, cost_price=cost, tax_rate=0.16,
         )
         s.add(p)
@@ -34,12 +34,12 @@ def _create_client(engine, name="Cliente Descuento", percent=10.0):
         return c.id
 
 
-def _payload(client_id=None, client_name="Consumidor final", oem="DISC-PART", qty=1, price=100.0):
+def _payload(client_id=None, client_name="Consumidor final", code="DISC-PART", qty=1, price=100.0):
     return {
         "client_id": client_id,
         "client_name": client_name,
         "items": [{
-            "oem": oem, "name": "折扣测试件", "brand": "GENERAL",
+            "code": code, "name": "折扣测试件", "brand": "GENERAL",
             "quantity": qty, "price": price,
         }],
         "payment_method": "Cash_USD",
@@ -82,7 +82,7 @@ def test_pos_order_ignores_customer_discount_for_retail(concurrent_client, concu
 
         tx = s.exec(
             select(InventoryTransaction)
-            .where(InventoryTransaction.part_oem == "DISC-PART")
+            .where(InventoryTransaction.part_code == "DISC-PART")
             .order_by(InventoryTransaction.id.desc())
         ).first()
         assert tx.total_amount == 100.0
@@ -97,10 +97,10 @@ def test_pos_order_ignores_customer_discount_for_retail(concurrent_client, concu
 
 
 def test_authorized_override_replaces_customer_discount(concurrent_client, concurrent_engine):
-    _create_part(concurrent_engine, oem="DISC-OVERRIDE")
+    _create_part(concurrent_engine, code="DISC-OVERRIDE")
     cid = _create_client(concurrent_engine, name="Cliente Override", percent=10.0)
 
-    payload = _payload(client_id=cid, client_name="Cliente Override", oem="DISC-OVERRIDE")
+    payload = _payload(client_id=cid, client_name="Cliente Override", code="DISC-OVERRIDE")
     payload["discount_override_percent"] = 20.0
     res = concurrent_client.post("/api/pos/orders", json=payload)
     assert res.status_code == 200, res.text
@@ -112,7 +112,7 @@ def test_authorized_override_replaces_customer_discount(concurrent_client, concu
 
 
 def test_override_requires_discount_permission(concurrent_client, concurrent_engine):
-    _create_part(concurrent_engine, oem="DISC-FORBIDDEN")
+    _create_part(concurrent_engine, code="DISC-FORBIDDEN")
     cid = _create_client(concurrent_engine, name="Cliente Sin Permiso", percent=10.0)
 
     def _limited_actor():
@@ -126,7 +126,7 @@ def test_override_requires_discount_permission(concurrent_client, concurrent_eng
 
     app.dependency_overrides[get_current_actor] = _limited_actor
     try:
-        payload = _payload(client_id=cid, client_name="Cliente Sin Permiso", oem="DISC-FORBIDDEN")
+        payload = _payload(client_id=cid, client_name="Cliente Sin Permiso", code="DISC-FORBIDDEN")
         payload["discount_override_percent"] = 20.0
         res = concurrent_client.post("/api/pos/orders", json=payload)
         assert res.status_code == 403, res.text
@@ -154,7 +154,7 @@ def test_quotation_snapshots_customer_discount(client, session):
         "client_name": c.name,
         "payment_method": "Cash_USD",
         "items": [{
-            "oem": "QUOTE-DISC-1",
+            "code": "QUOTE-DISC-1",
             "name": "报价折扣件",
             "brand": "GENERAL",
             "quantity": 2,

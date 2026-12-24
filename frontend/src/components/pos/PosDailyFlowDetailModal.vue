@@ -91,7 +91,7 @@
             <tbody class="divide-y divide-line">
               <tr v-for="(it, idx) in items" :key="it.id ?? idx" class="bg-surface">
                 <td class="px-3 py-2">
-                  <div class="font-mono text-[10px] text-muted">{{ it.oem || "-" }}</div>
+                  <div class="font-mono text-[10px] text-muted">{{ it.code || "-" }}</div>
                   <div class="mt-0.5 text-primary">{{ it.name || "-" }}</div>
                 </td>
                 <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-secondary">

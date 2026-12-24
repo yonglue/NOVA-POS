@@ -6,10 +6,10 @@ from sqlmodel import Session, select
 from app.models import InventoryTransaction, Product
 
 
-def _part(session: Session, oem: str = "D1-1", stock: int = 10, cost: float = 2.0) -> Product:
+def _part(session: Session, code: str = "D1-1", stock: int = 10, cost: float = 2.0) -> Product:
     part = Product(
-        oem=oem,
-        name=f"Producto {oem}",
+        code=code,
+        name=f"Producto {code}",
         brand="GENERAL",
         stock=stock,
         price=10.0,
@@ -35,7 +35,7 @@ def test_three_write_paths_share_transaction_contract(client: TestClient, sessio
         "/api/transactions",
         json={
             "type": "IN",
-            "part_oem": part.oem,
+            "part_code": part.code,
             "part_name": part.name,
             "quantity": 2,
             "unit_price": 2.0,
@@ -79,7 +79,7 @@ def test_three_write_paths_share_transaction_contract(client: TestClient, sessio
     rows = [manual_tx, batch_tx, audit_tx]
     for row in rows:
         assert row.part_id == part.id
-        assert row.part_oem == part.oem
+        assert row.part_code == part.code
         assert row.part_name == part.name
         assert row.balance_after is not None
         assert row.operator == "test_bot"
@@ -107,7 +107,7 @@ def test_all_three_paths_reject_negative_stock_without_writes(
         "/api/transactions",
         json={
             "type": "OUT",
-            "part_oem": part.oem,
+            "part_code": part.code,
             "part_name": part.name,
             "quantity": 6,
             "unit_price": 1.0,
@@ -154,7 +154,7 @@ def test_manual_batch_can_still_be_anulled(client: TestClient, session: Session)
         "/api/transactions",
         json={
             "type": "OUT",
-            "part_oem": part.oem,
+            "part_code": part.code,
             "part_name": part.name,
             "quantity": 2,
             "unit_price": 1.0,

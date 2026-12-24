@@ -162,7 +162,7 @@ def test_admin_can_refund_high_value_without_second_password(session: Session):
 
 def _product(cost=10.0, price=20.0, **overrides):
     values = dict(
-        oem="QA-PRICE-1",
+        code="QA-PRICE-1",
         name="Producto QA",
         brand="GENERAL",
         stock=10,
@@ -176,7 +176,7 @@ def _product(cost=10.0, price=20.0, **overrides):
 def _row(unit_price: float):
     return {
         "item": {
-            "oem": "QA-PRICE-1",
+            "code": "QA-PRICE-1",
             "name": "Producto QA",
             "brand": "GENERAL",
             "unit_price": unit_price,
@@ -233,7 +233,7 @@ def test_purchase_price_above_sale_requires_admin(session: Session):
 
 
 def test_purchase_price_above_wholesale_or_special_requires_admin(session: Session):
-    session.add(_product(cost=10.0, price=20.0, mayorista_price=12.0, taller_price=11.0))
+    session.add(_product(cost=10.0, price=20.0, mayorista_price=12.0, mayor2_price=11.0))
     session.commit()
 
     anomalies = detect_price_anomalies(session, [_row(13.0)])

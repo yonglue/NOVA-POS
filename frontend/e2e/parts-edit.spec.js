@@ -33,12 +33,12 @@ test.beforeAll(async ({ request }) => {
 
   // 幂等造商品：cost=70, price=100
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json()
-  for (const oem of [FIXTURE_CODE, FIXTURE_KB_CODE]) {
-    if (parts.find((p) => p.oem === oem)) continue
+  for (const code of [FIXTURE_CODE, FIXTURE_KB_CODE]) {
+    if (parts.find((p) => p.code === code)) continue
     const r = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
       data: {
-        oem,
+        code,
         name: 'E2E EDIT TEST',
         brand: 'GENERAL',
         category: '未分类',
@@ -68,7 +68,7 @@ test('编辑商品：销售毛利率只读展示 + 保存生效', async ({ page 
 
   // 3) 改编码（带时间戳，避免和 fixture 本身冲突）
   const newCode = `${FIXTURE_CODE}-${Date.now()}`
-  await page.locator('[data-testid="part-input-oem"]').fill(newCode)
+  await page.locator('[data-testid="part-input-code"]').fill(newCode)
 
   // 4) 成本 70、售价 100 → 销售毛利率应为 30.0%
   await page.locator('[data-testid="part-input-cost"]').fill(String(FIXTURE_COST))
@@ -94,7 +94,7 @@ test('编辑商品：上下键跳格 + 最后一格回车自动保存', async ({
   await page.locator('[data-testid="part-edit-btn"]').click()
 
   const newCode = `${FIXTURE_KB_CODE}-${Date.now()}`
-  await page.locator('[data-testid="part-input-oem"]').fill(newCode)
+  await page.locator('[data-testid="part-input-code"]').fill(newCode)
 
   // 普通文本框：ArrowDown 跳到下一个字段
   await page.locator('[data-testid="part-input-bin"]').fill('K-01')
@@ -105,7 +105,7 @@ test('编辑商品：上下键跳格 + 最后一格回车自动保存', async ({
   // 当前表单最后一个可编辑 input 是 Punto de reposición（IVA 是 BaseSelect 按钮）。
   await page.locator('[data-testid="part-input-min-stock"]').fill('99')
   await page.locator('[data-testid="part-input-min-stock"]').press('Enter')
-  await expect(page.locator('[data-testid="part-input-oem"]')).toHaveCount(0, {
+  await expect(page.locator('[data-testid="part-input-code"]')).toHaveCount(0, {
     timeout: 5000,
   })
   await expect(page.locator('body')).toContainText(newCode, { timeout: 5000 })

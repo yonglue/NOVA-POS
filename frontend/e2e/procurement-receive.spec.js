@@ -39,7 +39,7 @@ test.describe('采购收货 B2', () => {
     const poData = {
       supplier_id: supplierId,
       supplier_name: supplierName,
-      items: [{ oem: 'TK-12345', name: 'ARANDELA TAPA VALVULA/100PC', brand: 'GENERAL', quantity: 10, unit_price: 50 }]
+      items: [{ code: 'TK-12345', name: 'ARANDELA TAPA VALVULA/100PC', brand: 'GENERAL', quantity: 10, unit_price: 50 }]
     }
     const createRes = await request.post(`${API_BASE}/api/purchase-orders`, { headers: authHeader, data: poData })
     const createJson = await createRes.json()

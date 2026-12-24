@@ -89,7 +89,7 @@ async function createHeld(request, headers, { saleMode, clientName }) {
       sale_mode: saleMode,
       sales_channel: saleMode,
       items: [{
-        oem: SKU,
+        code: SKU,
         name: 'TEST PART',
         brand: 'GENERAL',
         quantity: 1,

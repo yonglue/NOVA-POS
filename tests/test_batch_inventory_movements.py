@@ -3,10 +3,10 @@ from sqlmodel import Session, select
 from app.models import Product, InventoryTransaction
 
 
-def _create_part(session: Session, *, oem: str, stock: int) -> Product:
+def _create_part(session: Session, *, code: str, stock: int) -> Product:
     part = Product(
-        oem=oem,
-        name=f"Part {oem}",
+        code=code,
+        name=f"Part {code}",
         brand="GENERAL",
         stock=stock,
     )
@@ -20,7 +20,7 @@ def test_batch_stock_in_creates_auditable_transaction(
     concurrent_client, concurrent_engine
 ):
     with Session(concurrent_engine) as session:
-        part = _create_part(session, oem="BATCH-IN-1", stock=4)
+        part = _create_part(session, code="BATCH-IN-1", stock=4)
         part_id = part.id
 
     response = concurrent_client.post(
@@ -61,8 +61,8 @@ def test_batch_stock_in_creates_auditable_transaction(
 
 def test_batch_stock_out_updates_multiple_parts(concurrent_client, concurrent_engine):
     with Session(concurrent_engine) as session:
-        first = _create_part(session, oem="BATCH-OUT-1", stock=8)
-        second = _create_part(session, oem="BATCH-OUT-2", stock=5)
+        first = _create_part(session, code="BATCH-OUT-1", stock=8)
+        second = _create_part(session, code="BATCH-OUT-2", stock=5)
         first_id, second_id = first.id, second.id
 
     response = concurrent_client.post(
@@ -97,7 +97,7 @@ def test_batch_stock_out_insufficient_stock_writes_nothing(
     concurrent_client, concurrent_engine
 ):
     with Session(concurrent_engine) as session:
-        part = _create_part(session, oem="BATCH-OUT-LOW", stock=3)
+        part = _create_part(session, code="BATCH-OUT-LOW", stock=3)
         part_id = part.id
 
     response = concurrent_client.post(
@@ -126,7 +126,7 @@ def test_batch_movement_converts_packaging_units_to_base_units(
     concurrent_client, concurrent_engine
 ):
     with Session(concurrent_engine) as session:
-        part = _create_part(session, oem="BATCH-PACK-1", stock=10)
+        part = _create_part(session, code="BATCH-PACK-1", stock=10)
         part.packaging_qty = 24
         session.add(part)
         session.commit()
@@ -166,7 +166,7 @@ def test_batch_packaging_stock_out_checks_base_unit_quantity(
     concurrent_client, concurrent_engine
 ):
     with Session(concurrent_engine) as session:
-        part = _create_part(session, oem="BATCH-PACK-LOW", stock=23)
+        part = _create_part(session, code="BATCH-PACK-LOW", stock=23)
         part.packaging_qty = 24
         session.add(part)
         session.commit()
@@ -200,7 +200,7 @@ def test_batch_packaging_stock_out_checks_base_unit_quantity(
 
 def test_batch_movement_is_idempotent_with_request_id(concurrent_client, concurrent_engine):
     with Session(concurrent_engine) as session:
-        part = _create_part(session, oem="BATCH-IDEMPOTENT", stock=4)
+        part = _create_part(session, code="BATCH-IDEMPOTENT", stock=4)
         part_id = part.id
 
     body = {

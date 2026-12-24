@@ -24,7 +24,7 @@ async function resetFixture(request, headers, part, { stock, minStock }) {
   const res = await request.put(`${API_BASE}/api/parts/${part.id}/json`, {
     headers,
     data: {
-      oem: part.oem,
+      code: part.code,
       name: part.name,
       brand: part.brand || 'GENERAL',
       category: part.category || 'Test',
@@ -79,11 +79,11 @@ test.beforeAll(async ({ request }) => {
   }
 
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json();
-  if (!parts.some((part) => part.oem === FIXTURE_CODE)) {
+  if (!parts.some((part) => part.code === FIXTURE_CODE)) {
     const created = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
       data: {
-        oem: FIXTURE_CODE,
+        code: FIXTURE_CODE,
         name: 'Producto decimal E2E',
         brand: 'GENERAL',
         category: 'Test',
@@ -101,11 +101,11 @@ test.beforeAll(async ({ request }) => {
     expect(created.ok()).toBeTruthy();
   }
 
-  if (!parts.some((part) => part.oem === POS_CODE)) {
+  if (!parts.some((part) => part.code === POS_CODE)) {
     const created = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
       data: {
-        oem: POS_CODE,
+        code: POS_CODE,
         name: 'Producto POS decimal E2E',
         brand: 'GENERAL',
         category: 'Test',
@@ -122,8 +122,8 @@ test.beforeAll(async ({ request }) => {
   }
 
   const refreshed = await (await request.get(`${API_BASE}/api/parts`, { headers })).json();
-  const formPart = refreshed.find((part) => part.oem === FIXTURE_CODE);
-  const posPart = refreshed.find((part) => part.oem === POS_CODE);
+  const formPart = refreshed.find((part) => part.code === FIXTURE_CODE);
+  const posPart = refreshed.find((part) => part.code === POS_CODE);
   await resetFixture(request, headers, formPart, { stock: 10.5, minStock: 1.25 });
   await resetFixture(request, headers, posPart, { stock: 10.5, minStock: 1 });
 });
@@ -153,7 +153,7 @@ test('Litro 商品库存按 3 位小数展示，补货线可按小数保存', as
   const parts = await (await request.get(`${API_BASE}/api/parts`, {
     headers: { Authorization: `Bearer ${auth}` },
   })).json();
-  const saved = parts.find((part) => part.oem === FIXTURE_CODE);
+  const saved = parts.find((part) => part.code === FIXTURE_CODE);
   expect(saved.stock).toBe(10.5);
   expect(saved.min_stock).toBe(1.75);
   expect(saved.base_unit_allows_decimal).toBe(true);
@@ -168,7 +168,7 @@ test('POS 以 0.5 Litro 结算并部分退款 0.25 Litro', async ({ page, reques
   await page.reload();
   await page.locator('[data-testid="nav-pos"]').click();
   const beforeList = await (await request.get(`${API_BASE}/api/parts`, { headers })).json();
-  const before = beforeList.find((part) => part.oem === POS_CODE);
+  const before = beforeList.find((part) => part.code === POS_CODE);
   expect(before.base_unit_allows_decimal).toBe(true);
 
   const searchInput = page.locator('[data-testid="pos-scan-input"]');
@@ -201,7 +201,7 @@ test('POS 以 0.5 Litro 结算并部分退款 0.25 Litro', async ({ page, reques
   const checkoutData = await checkoutResponse.json();
 
   const afterSaleList = await (await request.get(`${API_BASE}/api/parts`, { headers })).json();
-  const afterSale = afterSaleList.find((part) => part.oem === POS_CODE);
+  const afterSale = afterSaleList.find((part) => part.code === POS_CODE);
   expect(afterSale.stock).toBeCloseTo(before.stock - 0.5, 4);
 
   // 同一笔 0.5 L 销售，从 Historial 部分退 0.25 L。
@@ -238,6 +238,6 @@ test('POS 以 0.5 Litro 结算并部分退款 0.25 Litro', async ({ page, reques
   });
 
   const afterRefundList = await (await request.get(`${API_BASE}/api/parts`, { headers })).json();
-  const afterRefund = afterRefundList.find((part) => part.oem === POS_CODE);
+  const afterRefund = afterRefundList.find((part) => part.code === POS_CODE);
   expect(afterRefund.stock).toBeCloseTo(before.stock - 0.25, 4);
 });

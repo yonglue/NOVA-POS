@@ -52,23 +52,23 @@ def create_held_order(
     unit_decimal_map = unit_allows_decimal_map(session)
     matched_products = session.exec(
         select(Product).where(
-            Product.oem.in_({item.oem for item in payload.items})
+            Product.code.in_({item.code for item in payload.items})
         )
     ).all()
     base_unit_by_key = {
         (
-            str(product.oem or "").strip(),
+            str(product.code or "").strip(),
             str(product.brand or "").strip().casefold(),
         ): str(product.base_unit or "").strip()
         for product in matched_products
     }
-    base_unit_by_oem = {
-        str(product.oem or "").strip(): str(product.base_unit or "").strip()
+    base_unit_by_code = {
+        str(product.code or "").strip(): str(product.base_unit or "").strip()
         for product in matched_products
     }
     items_payload = [
         {
-            "oem": item.oem,
+            "code": item.code,
             "name": item.name,
             "brand": item.brand,
             "quantity": float(item.quantity),
@@ -83,11 +83,11 @@ def create_held_order(
                 unit_decimal_map.get(
                     base_unit_by_key.get(
                         (
-                            str(item.oem or "").strip(),
+                            str(item.code or "").strip(),
                             str(item.brand or "").strip().casefold(),
                         ),
-                        base_unit_by_oem.get(
-                            str(item.oem or "").strip(),
+                        base_unit_by_code.get(
+                            str(item.code or "").strip(),
                             str(item.unit_code or ""),
                         ),
                     )

@@ -54,10 +54,10 @@ describe("labelQueue", () => {
   });
 
   it("resolves latest parts and expands print copies", () => {
-    const parts = [{ id: 1, oem: "A" }, { id: 2, oem: "B" }];
+    const parts = [{ id: 1, code: "A" }, { id: 2, code: "B" }];
     const entries = buildLabelQueueEntries([{ id: 1, copies: 2 }, { id: 99, copies: 5 }, { id: 2, copies: 1 }], parts);
-    expect(entries.map((e) => [e.part.oem, e.copies])).toEqual([["A", 2], ["B", 1]]);
-    expect(buildLabelPrintParts(entries).map((p) => p.oem)).toEqual(["A", "A", "B"]);
+    expect(entries.map((e) => [e.part.code, e.copies])).toEqual([["A", 2], ["B", 1]]);
+    expect(buildLabelPrintParts(entries).map((p) => p.code)).toEqual(["A", "A", "B"]);
     expect(labelQueueTotalCopies([{ id: 1, copies: 2 }, { id: 2, copies: 3 }])).toBe(5);
   });
 });

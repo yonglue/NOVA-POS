@@ -65,7 +65,7 @@ def correct_initial_stock(
             status_code=409,
             detail={
                 "code": "PART_ARCHIVED",
-                "message": t("PART_ARCHIVED", oem=part.oem),
+                "message": t("PART_ARCHIVED", code=part.code),
             },
         )
     new_quantity = assert_qty_for_unit(
@@ -134,7 +134,7 @@ def correct_initial_stock(
         role=actor.role,
         action="INITIAL_STOCK_CORRECTED",
         details=(
-            f"Carga inicial corregida: {part.name} ({part.oem}) "
+            f"Carga inicial corregida: {part.name} ({part.code}) "
             f"{format_qty(original_quantity)} -> {format_qty(new_quantity)}, "
             f"delta: {format_qty(delta)}, "
             f"stock resultante: {format_qty(new_stock)}, motivo: {reason_text}"

@@ -123,17 +123,17 @@
           <MobileEmpty v-else-if="!reportTopProducts.length" :text="$tv('No hay ventas en este período')" class="!py-8" />
           <div
             v-for="(row, index) in visibleTopProducts"
-            :key="row.oem || row.name || index"
+            :key="row.code || row.name || index"
             class="flex items-center gap-3 border-b border-line/60 px-3 py-2.5 last:border-0"
           >
             <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 font-mono text-[10px] font-black text-accent">
               {{ index + 1 }}
             </span>
             <div class="min-w-0 flex-1">
-              <p class="truncate text-[11px] font-bold text-primary">{{ row.name || row.oem || "—" }}</p>
+              <p class="truncate text-[11px] font-bold text-primary">{{ row.name || row.code || "—" }}</p>
               <div class="mt-0.5 flex items-center justify-between gap-2">
                 <p class="truncate font-mono text-[10px] text-muted">
-                  {{ row.oem || "—" }} · {{ formatNumber(row.qty, 0) }} {{ $tv("unidades") }}
+                  {{ row.code || "—" }} · {{ formatNumber(row.qty, 0) }} {{ $tv("unidades") }}
                 </p>
                 <p class="shrink-0 font-mono text-[11px] font-black tabular-nums text-primary">{{ formatMoney(row.amount) }}</p>
               </div>

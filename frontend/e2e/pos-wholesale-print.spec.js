@@ -288,7 +288,7 @@ test('报价列表 Cargar a Mayor 只回到 Mayor 并恢复购物车', async ({ 
       sale_mode: 'mayor',
       items: [
         {
-          oem: PRODUCT_CODE,
+          code: PRODUCT_CODE,
           name: 'TEST PART',
           brand: 'GENERAL',
           quantity: 1,

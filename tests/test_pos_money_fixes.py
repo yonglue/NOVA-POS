@@ -74,7 +74,7 @@ def test_serialize_order_items_zero_base_subtotal_does_not_double_count_tax(tmp_
         id=1,
         order_id=1,
         part_id=None,
-        oem="SKU-ZERO",
+        code="SKU-ZERO",
         name="Zero Base",
         quantity=1,
         price_usd=1.16,

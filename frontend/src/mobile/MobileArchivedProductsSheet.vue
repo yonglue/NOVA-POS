@@ -63,7 +63,7 @@
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 <MobileBadge v-if="part.category" tone="neutral">{{ part.category }}</MobileBadge>
-                <span class="truncate font-mono text-[11px] text-muted">{{ part.oem }}</span>
+                <span class="truncate font-mono text-[11px] text-muted">{{ part.code }}</span>
               </div>
               <p class="mt-1.5 break-words text-sm font-bold text-primary">{{ part.name }}</p>
             </div>

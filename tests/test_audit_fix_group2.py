@@ -10,8 +10,8 @@ from app.models import DailyExchangeRate, InventoryTransaction, Product, Purchas
 import app.services.fx as fx
 
 
-def _mk_part(session, oem, stock=10, price=10.0, cost=5.0, tax=0.0):
-    p = Product(oem=oem, name=oem, brand="GENERAL", stock=stock,
+def _mk_part(session, code, stock=10, price=10.0, cost=5.0, tax=0.0):
+    p = Product(code=code, name=code, brand="GENERAL", stock=stock,
                 price=price, cost_price=cost, tax_rate=tax)
     session.add(p)
     session.commit()
@@ -59,14 +59,14 @@ def test_g1_stale_edit_rejected_409(client, session):
     p = _mk_part(session, "G1-CAS", stock=10)
     r = client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD",
-        "items": [{"oem": "G1-CAS", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "G1-CAS", "name": "x", "brand": "GENERAL",
                    "quantity": 2, "price": "10"}],
     })
     assert r.status_code == 200, r.text
     session.expire_all()
     assert session.get(Product, p.id).stock == 8
     r = client.put(f"/api/parts/{p.id}/json", json={
-        "oem": "G1-CAS", "name": "x", "brand": "GENERAL", "category": "T",
+        "code": "G1-CAS", "name": "x", "brand": "GENERAL", "category": "T",
         "stock": 10, "expected_stock": 10, "price": "10", "tax_rate": "0",
     })
     assert r.status_code == 409
@@ -77,7 +77,7 @@ def test_g1_stale_edit_rejected_409(client, session):
 def test_g1_fresh_edit_writes_ledger_row(client, session):
     p = _mk_part(session, "G1-LEDGER", stock=8)
     r = client.put(f"/api/parts/{p.id}/json", json={
-        "oem": "G1-LEDGER", "name": "x", "brand": "GENERAL", "category": "T",
+        "code": "G1-LEDGER", "name": "x", "brand": "GENERAL", "category": "T",
         "stock": 12, "expected_stock": 8, "price": "10", "tax_rate": "0",
     })
     assert r.status_code == 200, r.text
@@ -122,7 +122,7 @@ def test_g2_import_without_update_stock_ignores_stock_column(client, session):
 # ─────────── G3：手工流水幂等 ───────────
 def test_g3_manual_tx_idempotent_replay(client, session):
     p = _mk_part(session, "G3-IDEM", stock=0)
-    body = {"type": "IN", "part_oem": "G3-IDEM", "part_name": "x",
+    body = {"type": "IN", "part_code": "G3-IDEM", "part_name": "x",
             "quantity": 5, "unit_price": 10.0, "request_id": "g3-req-001"}
     r1 = client.post("/api/transactions", json=body)
     r2 = client.post("/api/transactions", json=body)
@@ -139,7 +139,7 @@ def test_g5_cancel_after_receive_rejected(client, session):
     p = _mk_part(session, "G5-PO", stock=0)
     r = client.post("/api/purchase-orders", json={
         "supplier_name": "G5 PROVEEDOR",
-        "items": [{"oem": "G5-PO", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "G5-PO", "name": "x", "brand": "GENERAL",
                    "quantity": 10, "unit_price": "5"}],
     })
     assert r.status_code == 200, r.text
@@ -162,8 +162,8 @@ def test_g8_stock_deduction_ordered_by_part_id(client, session):
     r = client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD",
         "items": [
-            {"oem": "G8-B", "name": "x", "brand": "GENERAL", "quantity": 1, "price": "10"},
-            {"oem": "G8-A", "name": "x", "brand": "GENERAL", "quantity": 1, "price": "10"},
+            {"code": "G8-B", "name": "x", "brand": "GENERAL", "quantity": 1, "price": "10"},
+            {"code": "G8-A", "name": "x", "brand": "GENERAL", "quantity": 1, "price": "10"},
         ],
     })
     assert r.status_code == 200, r.text

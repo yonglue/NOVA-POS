@@ -7,13 +7,13 @@ from app.models import AdminUser, InventoryTransaction, Product
 
 
 def test_delete_inbound_transaction_rejects_negative_stock(client, session):
-    part = Product(oem="DEL-IN-1", name="Delete inbound", stock=2)
+    part = Product(code="DEL-IN-1", name="Delete inbound", stock=2)
     session.add(part)
     session.commit()
     session.refresh(part)
     tx = InventoryTransaction(
         part_id=part.id,
-        part_oem=part.oem,
+        part_code=part.code,
         part_name=part.name,
         type="IN",
         quantity=5,

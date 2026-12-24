@@ -114,12 +114,12 @@ export function usePosHistory({
       }
     } else {
       const byCode = new Map(
-        (productsList.value || []).map((product) => [String(product?.oem || "").trim(), product]),
+        (productsList.value || []).map((product) => [String(product?.code || "").trim(), product]),
       );
       const rows = [];
       let skipped = 0;
       for (const item of items) {
-        const product = byCode.get(String(item?.oem || "").trim());
+        const product = byCode.get(String(item?.code || "").trim());
         const row = buildReorderRow(product, item, "Normal");
         if (row) rows.push(row);
         else skipped += 1;

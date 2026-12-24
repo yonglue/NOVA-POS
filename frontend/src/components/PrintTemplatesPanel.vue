@@ -880,8 +880,8 @@ const sampleReceipt = {
   copy_label: "COPIA CLIENTE",
   exchange_rate: 36.5,
   items: [
-    { name: "Producto de ejemplo A", oem: "SKU-1001", quantity: 2, unit_label: "Unidad", price: 10 },
-    { name: "Producto de ejemplo B", oem: "SKU-1002", quantity: 1, unit_label: "Paquete", price: 25 },
+    { name: "Producto de ejemplo A", code: "SKU-1001", quantity: 2, unit_label: "Unidad", price: 10 },
+    { name: "Producto de ejemplo B", code: "SKU-1002", quantity: 1, unit_label: "Paquete", price: 25 },
   ],
   gross_amount_usd: 50,
   discount_amount_usd: 5,
@@ -897,7 +897,7 @@ const sampleReceipt = {
 
 const samplePart = {
   id: 1,
-  oem: "SKU-1001",
+  code: "SKU-1001",
   internal_code: "INT-001",
   name: "Producto de ejemplo",
   brand: "GENÉRICA",
@@ -1362,7 +1362,7 @@ watch(isCalibrationActive, () => {
 const layoutMode = ref(false);
 const layoutBaseline = ref({});
 const A4_LAYOUT_BLOCKS = ["header", "parties", "items", "totals", "notes", "signatures"];
-const LABEL_LAYOUT_BLOCKS = ["name", "barcode", "price", "oem", "type"];
+const LABEL_LAYOUT_BLOCKS = ["name", "barcode", "price", "product_code", "type"];
 const isLabelLayoutTarget = computed(
   () => Boolean(draft.value && current.value && current.value.doc_type === "label" && family.value === "label" && previewHtml.value),
 );

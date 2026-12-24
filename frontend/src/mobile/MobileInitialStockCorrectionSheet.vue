@@ -8,7 +8,7 @@
     <div class="space-y-4">
       <div class="rounded-2xl border border-line bg-surface p-3 shadow-sm">
         <p class="text-sm font-bold text-primary">{{ part?.name || "—" }}</p>
-        <p class="mt-0.5 font-mono text-xs text-muted">{{ part?.oem || "—" }}</p>
+        <p class="mt-0.5 font-mono text-xs text-muted">{{ part?.code || "—" }}</p>
         <div class="mt-3 grid grid-cols-2 gap-2.5">
           <div class="rounded-xl bg-surface-raised p-3">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.currentInitial }}</p>

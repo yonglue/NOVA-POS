@@ -20,7 +20,7 @@ import { API_BASE, authStorage, AUTH_CURRENT_USER_KEY } from "../utils/api";
 export const LEGACY_DB_NAME = "tostiyk_offline";
 export const DB_NAME = LEGACY_DB_NAME;
 export const DB_NAME_PREFIX = "tos_erp_offline_v1";
-export const DB_VERSION = 3; // v3: 移动端快照缓存与离线收款队列
+export const DB_VERSION = 4; // v4: 缓存商品字段通用化（code / mayor2_price）
 export const STORE_ORDERS = "pending_orders";
 export const STORE_PARTS = "cached_parts";
 export const STORE_META = "meta";
@@ -105,7 +105,7 @@ export function openDB() {
       if (!db.objectStoreNames.contains(STORE_ORDERS)) {
         db.createObjectStore(STORE_ORDERS, { keyPath: "local_id" });
       }
-      // v2: 若存在 v1 的 cached_parts（keyPath='oem'），删掉重建（keyPath='id'）
+      // v2: 若存在 v1 的 cached_parts（keyPath='code'），删掉重建（keyPath='id'）
       // 数据是缓存，重建不影响业务（下次 fetch 会重新填充）
       if (db.objectStoreNames.contains(STORE_PARTS) && evt.oldVersion < 2) {
         db.deleteObjectStore(STORE_PARTS);
@@ -121,6 +121,32 @@ export function openDB() {
       }
       if (!db.objectStoreNames.contains(STORE_MOBILE_PAYMENTS)) {
         db.createObjectStore(STORE_MOBILE_PAYMENTS, { keyPath: "request_id" });
+      }
+      if (evt.oldVersion > 0 && evt.oldVersion < 4) {
+        // v4: 商品字段改成 code / mayor2_price，旧缓存直接丢弃重建（只读缓存）。
+        if (db.objectStoreNames.contains(STORE_PARTS)) {
+          db.deleteObjectStore(STORE_PARTS);
+        }
+        db.createObjectStore(STORE_PARTS, { keyPath: "id" });
+        if (db.objectStoreNames.contains(STORE_MOBILE_SNAPSHOTS)) {
+          db.deleteObjectStore(STORE_MOBILE_SNAPSHOTS);
+        }
+        db.createObjectStore(STORE_MOBILE_SNAPSHOTS, { keyPath: "key" });
+        // 待同步离线单不能丢：保留记录，只把其中的商品字段键改成新名称。
+        const tx = req.transaction;
+        if (tx && db.objectStoreNames.contains(STORE_ORDERS)) {
+          const orders = tx.objectStore(STORE_ORDERS);
+          const cursorReq = orders.openCursor();
+          cursorReq.onsuccess = () => {
+            const cursor = cursorReq.result;
+            if (!cursor) return;
+            const migrated = _migrateQueuedKeys(cursor.value);
+            if (JSON.stringify(migrated) !== JSON.stringify(cursor.value)) {
+              cursor.update(migrated);
+            }
+            cursor.continue();
+          };
+        }
       }
     };
     req.onsuccess = () => resolve(req.result);

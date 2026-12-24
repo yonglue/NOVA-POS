@@ -19,7 +19,7 @@ const sampleData = {
   cashier: "María",
   date: "23/12/2026",
   exchange_rate: 100,
-  items: [{ name: "Producto de ejemplo", oem: "SKU-123", quantity: 2, price: 10 }],
+  items: [{ name: "Producto de ejemplo", code: "SKU-123", quantity: 2, price: 10 }],
   gross_amount_usd: 25,
   discount_amount_usd: 5,
   base_usd: 20,
@@ -264,7 +264,7 @@ describe("thermal additional fine-grained options", () => {
     copy_label: "COPIA CLIENTE",
     document_title: "RECIBO DE VENTA",
     igtf_amount_usd: 2,
-    items: [{ name: "Producto de ejemplo", oem: "SKU-123", quantity: 2, unit_label: "Unidad", price: 10 }],
+    items: [{ name: "Producto de ejemplo", code: "SKU-123", quantity: 2, unit_label: "Unidad", price: 10 }],
     payment: { cashBs: 2000 },
   };
 

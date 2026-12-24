@@ -21,14 +21,14 @@ def test_query_tokens_drops_accents_and_duplicates():
 
 
 def _seed(session: Session):
-    session.add(Product(oem="CC-350", name="Coca Cola Lata 350ml", brand="Coca", stock=5))
-    session.add(Product(oem="PRD-D", name="Producto Delantero Derecho Ejemplo 2008", brand="Marca Uno", stock=2))
-    session.add(Product(oem="PRD-I", name="Producto Delantero Izquierdo Ejemplo 2008", brand="Marca Uno", stock=0))
+    session.add(Product(code="CC-350", name="Coca Cola Lata 350ml", brand="Coca", stock=5))
+    session.add(Product(code="PRD-D", name="Producto Delantero Derecho Ejemplo 2008", brand="Marca Uno", stock=2))
+    session.add(Product(code="PRD-I", name="Producto Delantero Izquierdo Ejemplo 2008", brand="Marca Uno", stock=0))
     session.commit()
 
 
 def test_search_words_auto_filled_on_commit(session: Session):
-    product = Product(oem="PRD-1", name="Producto de Ejemplo Premium", brand="Marca Dos")
+    product = Product(code="PRD-1", name="Producto de Ejemplo Premium", brand="Marca Dos")
     session.add(product)
     session.commit()
     session.refresh(product)
@@ -38,23 +38,23 @@ def test_search_words_auto_filled_on_commit(session: Session):
 def test_search_by_abbreviated_prefixes(session: Session):
     _seed(session)
 
-    assert [p.oem for p in search_products(session, "co la 35ml")] == ["CC-350"]
-    assert search_products(session, "pro del ej 2008")[0].oem == "PRD-D"
-    assert search_products(session, "prod delan ej 2008")[0].oem == "PRD-D"
+    assert [p.code for p in search_products(session, "co la 35ml")] == ["CC-350"]
+    assert search_products(session, "pro del ej 2008")[0].code == "PRD-D"
+    assert search_products(session, "prod delan ej 2008")[0].code == "PRD-D"
 
 
 def test_search_in_stock_ranks_first(session: Session):
     _seed(session)
     rows = search_products(session, "producto delantero ejemplo 2008")
-    assert rows[0].oem == "PRD-D"
+    assert rows[0].code == "PRD-D"
 
 
 def test_search_exact_code_wins(session: Session):
-    session.add(Product(oem="X-1", name="Producto Genérico", stock=0))
-    session.add(Product(oem="X-2", name="Producto con código parecido", stock=3))
+    session.add(Product(code="X-1", name="Producto Genérico", stock=0))
+    session.add(Product(code="X-2", name="Producto con código parecido", stock=3))
     session.commit()
     rows = search_products(session, "X-1")
-    assert rows[0].oem == "X-1"
+    assert rows[0].code == "X-1"
 
 
 def test_search_api_endpoint(client: TestClient, session: Session):
@@ -62,7 +62,7 @@ def test_search_api_endpoint(client: TestClient, session: Session):
     res = client.get("/api/parts/search", params={"q": "co la 35ml"})
     assert res.status_code == 200, res.text
     payload = res.json()
-    assert [row["oem"] for row in payload] == ["CC-350"]
+    assert [row["code"] for row in payload] == ["CC-350"]
 
 
 def test_client_search_words_and_endpoint(client: TestClient, session: Session):
@@ -123,7 +123,7 @@ def test_order_search_matches_number_client_and_items(session: Session):
     session.add(
         OrderItem(
             order_id=order.id,
-            oem="PRD-D",
+            code="PRD-D",
             name="Producto Delantero Ejemplo 2008",
             quantity=1,
             price_usd=10.0,

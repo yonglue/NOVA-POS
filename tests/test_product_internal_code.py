@@ -1,13 +1,13 @@
 """P2 内部编码：公司级自动序号从 1 开始，不允许手工指定。"""
 BASE = {
-    "oem": "INT-SKU-1",
+    "code": "INT-SKU-1",
     "name": "Producto interno",
     "brand": "GENERAL",
     "category": "General",
     "stock": 0,
     "price": "10.00",
     "cost_price": "5.00",
-    "taller_price": "0.00",
+    "mayor2_price": "0.00",
     "mayorista_price": "0.00",
     "tax_rate": "0.16",
     "bin_location": "A-1",
@@ -22,8 +22,8 @@ def _parts(client, query=""):
     return res.json()
 
 
-def _create(client, oem):
-    res = client.post("/api/parts/json", json={**BASE, "oem": oem})
+def _create(client, code):
+    res = client.post("/api/parts/json", json={**BASE, "code": code})
     assert res.status_code == 200, res.text
     return res.json()["id"]
 
@@ -46,7 +46,7 @@ def test_internal_code_is_auto_assigned_and_increments(client):
 def test_internal_code_cannot_be_overridden_manually(client):
     res = client.post(
         "/api/parts/json",
-        json={**BASE, "oem": "INT-MANUAL", "internal_code": "MANUAL-1"},
+        json={**BASE, "code": "INT-MANUAL", "internal_code": "MANUAL-1"},
     )
     assert res.status_code == 200, res.text
     part = _part(client, res.json()["id"])
@@ -68,7 +68,7 @@ def test_update_keeps_internal_code(client):
 
     res = client.put(
         f"/api/parts/{part_id}/json",
-        json={**BASE, "oem": "INT-UPDATE", "name": "Nombre cambiado"},
+        json={**BASE, "code": "INT-UPDATE", "name": "Nombre cambiado"},
     )
     assert res.status_code == 200, res.text
     after = _part(client, part_id)["internal_code"]
@@ -87,5 +87,5 @@ def test_internal_code_auto_assigned_on_csv_import(client):
     assert res.status_code == 200, res.text
     assert res.json()["created_count"] == 1
 
-    part = next(item for item in _parts(client) if item["oem"] == "INT-CSV-1")
+    part = next(item for item in _parts(client) if item["code"] == "INT-CSV-1")
     assert part["internal_code"].isdigit()

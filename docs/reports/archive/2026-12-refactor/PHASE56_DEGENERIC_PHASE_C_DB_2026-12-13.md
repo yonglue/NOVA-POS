@@ -7,8 +7,8 @@
 **迁移** `alembic/versions/e1d2c3b4a596_product_code_rename.py`（revises `f9e8d7c6b5a4`）：
 
 - `products.legacy_code` → `products.code`
-- 索引 `ix_products_oem` → `ix_products_code`
-- 唯一索引 `uq_product_oem_brand` → `uq_product_code_brand`
+- 索引 `ix_products_code` → `ix_products_code`
+- 唯一索引 `uq_product_code_brand` → `uq_product_code_brand`
 - SQLite 走 `batch_alter_table`（重建表保留数据）
 
 **模型**：`Product.legacy_code` 现在映射物理列 `code`

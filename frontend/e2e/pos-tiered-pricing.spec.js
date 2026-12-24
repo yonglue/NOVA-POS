@@ -68,14 +68,14 @@ test.beforeAll(async ({ request }) => {
 
   // 2. 幂等造商品（price=100, Mayor 2=80, mayorista=60）
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json()
-  if (!parts.find(p => p.oem === FIXTURE_CODE)) {
+  if (!parts.find(p => p.code === FIXTURE_CODE)) {
     const r = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
       data: {
-        oem: FIXTURE_CODE, name: 'E2E MAYORISTA PRICE',
+        code: FIXTURE_CODE, name: 'E2E MAYORISTA PRICE',
         brand: 'GENERAL', category: '未分类',
         stock: 999, price: '100.00',
-        taller_price: '80.00', mayorista_price: '60.00',
+        mayor2_price: '80.00', mayorista_price: '60.00',
         cost_price: '40.00', tax_rate: '0.16'
       }
     })

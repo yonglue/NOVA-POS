@@ -13,10 +13,10 @@ from datetime import datetime
 from app.models import InventoryTransaction, Product
 
 
-def _make_part(session: Session, oem: str, stock: int, cost: float = 6.0) -> Product:
+def _make_part(session: Session, code: str, stock: int, cost: float = 6.0) -> Product:
     part = Product(
-        oem=oem,
-        name=f"Producto {oem}",
+        code=code,
+        name=f"Producto {code}",
         brand="GENERAL",
         stock=stock,
         price=10.0,
@@ -31,7 +31,7 @@ def _make_part(session: Session, oem: str, stock: int, cost: float = 6.0) -> Pro
 def _tx(session: Session, part: Product, **kwargs) -> InventoryTransaction:
     tx = InventoryTransaction(
         part_id=part.id,
-        part_oem=part.oem,
+        part_code=part.code,
         part_name=part.name,
         quantity=kwargs.get("quantity", 1),
         balance_after=kwargs.get("balance_after", part.stock),
@@ -86,15 +86,15 @@ def test_kind_filter_groups_entries_and_exits(client: TestClient, session: Sessi
     assert bad.status_code == 400
 
 
-def test_search_matches_oem_name_and_counterparty(client: TestClient, session: Session):
+def test_search_matches_code_name_and_counterparty(client: TestClient, session: Session):
     a = _make_part(session, "KDX-AAA", 5)
     b = _make_part(session, "KDX-BBB", 5)
     _tx(session, a, type="OUT", counterparty="Farmacia Central", reason="POS: 1 unidad")
     _tx(session, b, type="OUT", counterparty="Bodegón Sur", reason="POS: 1 unidad")
 
-    by_oem = client.get("/api/inventory/transactions", params={"q": "KDX-AAA"}).json()
-    assert by_oem["total"] == 1
-    assert by_oem["items"][0]["oem"] == "KDX-AAA"
+    by_code = client.get("/api/inventory/transactions", params={"q": "KDX-AAA"}).json()
+    assert by_code["total"] == 1
+    assert by_code["items"][0]["code"] == "KDX-AAA"
 
     by_party = client.get("/api/inventory/transactions", params={"q": "bodeg"}).json()
     assert by_party["total"] == 1

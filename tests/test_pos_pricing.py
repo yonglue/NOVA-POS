@@ -15,7 +15,7 @@ def _part(**kwargs):
     defaults = {
         "price": 100.0,
         "mayorista_price": 80.0,
-        "taller_price": 75.0,
+        "mayor2_price": 75.0,
         "mayor3_price": 0.0,
     }
     defaults.update(kwargs)
@@ -39,7 +39,7 @@ def test_normalize_discount_percent_invalid(bad):
 def test_normalize_price_tier_aliases():
     assert normalize_price_tier("mayorista") == "Mayor 1"
     assert normalize_price_tier("Mayor 2") == "Mayor 2"
-    assert normalize_price_tier("taller") == "Mayor 2"
+    assert normalize_price_tier("mayor2") == "Mayor 2"
     assert normalize_price_tier("mayor3") == "Mayor 3"
     assert normalize_price_tier("unknown-tier") == "Normal"
     assert normalize_price_tier(None) == "Normal"
@@ -50,7 +50,7 @@ def test_pick_catalog_price_respects_mode_and_fallback():
     assert pick_catalog_price(part, "Mayor 1", sale_mode="detal") == Decimal("100.0")
     assert pick_catalog_price(part, "Mayor 1", sale_mode="fiscal") == Decimal("100.0")
     assert pick_catalog_price(part, "Mayor 1", sale_mode="mayor") == Decimal("80.0")
-    assert pick_catalog_price(part, "taller", sale_mode="mayor") == Decimal("75.0")
+    assert pick_catalog_price(part, "mayor2", sale_mode="mayor") == Decimal("75.0")
     # mayor3_price <= 0 falls back to retail
     assert pick_catalog_price(part, "Mayor 3", sale_mode="mayor") == Decimal("100.0")
     # explicit price_tier overrides client_type

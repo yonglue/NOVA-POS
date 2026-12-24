@@ -37,7 +37,7 @@ __all__ = [
     "verify_password",
     "AdminUser",
     "AuditLog",
-    "AutoPart",
+    "Product",
     "CashRegisterSession",
     "Client",
     "ClientPaymentRecord",

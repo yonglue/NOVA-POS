@@ -10,9 +10,9 @@ from sqlmodel import Session
 from app.models import Product, Client, Order
 
 
-def _create_part(engine, oem="POS-FIN", brand="GENERAL", stock=10, price=100.0):
+def _create_part(engine, code="POS-FIN", brand="GENERAL", stock=10, price=100.0):
     with Session(engine) as s:
-        p = Product(oem=oem, name="资金测试件", brand=brand,
+        p = Product(code=code, name="资金测试件", brand=brand,
                      stock=stock, price=price, cost_price=50.0, tax_rate=0.16)
         s.add(p)
         s.commit()
@@ -29,12 +29,12 @@ def _create_client(engine, name="Cliente Fiado", credit_limit=1000.0, debt=0.0):
         return c.id
 
 
-def _payload(oem="POS-FIN", brand="GENERAL", qty=1, price=100.0,
+def _payload(code="POS-FIN", brand="GENERAL", qty=1, price=100.0,
              payment_method="Cash_USD", client_name="Cliente General",
              sale_mode="mayor"):
     return {
         "client_name": client_name,
-        "items": [{"oem": oem, "name": "资金测试件", "brand": brand,
+        "items": [{"code": code, "name": "资金测试件", "brand": brand,
                    "quantity": qty, "price": price}],
         "payment_method": payment_method,
         "sale_mode": sale_mode,
@@ -46,11 +46,11 @@ def _payload(oem="POS-FIN", brand="GENERAL", qty=1, price=100.0,
 
 def test_debt_payment_updates_client_debt(concurrent_client, concurrent_engine):
     """挂账结账：Client.debt 必须增加，订单状态 UNPAID、paid_amount=0。"""
-    _create_part(concurrent_engine, oem="POS-DEBT")
+    _create_part(concurrent_engine, code="POS-DEBT")
     cid = _create_client(concurrent_engine, name="Cliente Fiado Test", credit_limit=1000.0)
 
     res = concurrent_client.post("/api/pos/orders",
-                                 json=_payload(oem="POS-DEBT", payment_method="Fiado",
+                                 json=_payload(code="POS-DEBT", payment_method="Fiado",
                                                client_name="Cliente Fiado Test"))
     assert res.status_code == 200, res.text
     order_id = res.json()["order_id"]
@@ -65,9 +65,9 @@ def test_debt_payment_updates_client_debt(concurrent_client, concurrent_engine):
 
 def test_debt_payment_without_client_rejected(concurrent_client, concurrent_engine):
     """挂账但客户不存在 → 400，不能创建无主欠款订单。"""
-    _create_part(concurrent_engine, oem="POS-DEBT-NOCLIENT")
+    _create_part(concurrent_engine, code="POS-DEBT-NOCLIENT")
     res = concurrent_client.post("/api/pos/orders",
-                                 json=_payload(oem="POS-DEBT-NOCLIENT",
+                                 json=_payload(code="POS-DEBT-NOCLIENT",
                                                payment_method="Fiado",
                                                client_name="Cliente No Existe"))
     assert res.status_code == 400, res.text
@@ -79,13 +79,13 @@ def test_debt_payment_without_client_rejected(concurrent_client, concurrent_engi
         assert len(orders) == 0
 
 
-def test_ambiguous_oem_without_brand_rejected(concurrent_client, concurrent_engine):
+def test_ambiguous_code_without_brand_rejected(concurrent_client, concurrent_engine):
     """同一 编码 有多个品牌，且未指定 brand → 400（不能随便扣一个）。"""
-    _create_part(concurrent_engine, oem="POS-AMBIG", brand="BRAND-A")
-    _create_part(concurrent_engine, oem="POS-AMBIG", brand="BRAND-B")
+    _create_part(concurrent_engine, code="POS-AMBIG", brand="BRAND-A")
+    _create_part(concurrent_engine, code="POS-AMBIG", brand="BRAND-B")
 
     res = concurrent_client.post("/api/pos/orders",
-                                 json=_payload(oem="POS-AMBIG", brand=""))
+                                 json=_payload(code="POS-AMBIG", brand=""))
     assert res.status_code == 400, res.text
 
 
@@ -100,7 +100,7 @@ def test_debt_order_refund_reverses_client_debt(concurrent_client, concurrent_en
 
     # 1) 造商品（库存 5）和客户（欠款 100）
     with Session(concurrent_engine) as s:
-        part = Product(oem="POS-REFUND-DEBT", name="挂账退款测试",
+        part = Product(code="POS-REFUND-DEBT", name="挂账退款测试",
                         brand="GENERAL", stock=5, price=100.0,
                         cost_price=50.0, tax_rate=0.0)
         s.add(part); s.commit(); s.refresh(part)
@@ -130,7 +130,7 @@ def test_debt_order_refund_reverses_client_debt(concurrent_client, concurrent_en
         oid = order.id
 
         s.add(OrderItem(
-            order_id=oid, part_id=pid, oem="POS-REFUND-DEBT", name="挂账退款测试",
+            order_id=oid, part_id=pid, code="POS-REFUND-DEBT", name="挂账退款测试",
             quantity=1, price_usd=100.0, subtotal_usd=100.0,
             base_quantity=1, cost_price_usd=50.0, tax_rate=0.0,
         ))
@@ -252,13 +252,13 @@ def test_supplier_payment_exceeding_debt_rejected(client, session):
 
 def test_detal_rejects_credit_sale(concurrent_client, concurrent_engine):
     """Detal 是零售现结：直接调 API 造挂账单也必须被拒绝，且不扣库存/不增欠款。"""
-    _create_part(concurrent_engine, oem="POS-DETAL-GUARD", stock=5)
+    _create_part(concurrent_engine, code="POS-DETAL-GUARD", stock=5)
     cid = _create_client(concurrent_engine, name="Cliente Detal Guard", credit_limit=1000.0)
 
     res = concurrent_client.post(
         "/api/pos/orders",
         json=_payload(
-            oem="POS-DETAL-GUARD",
+            code="POS-DETAL-GUARD",
             payment_method="Fiado",
             client_name="Cliente Detal Guard",
             sale_mode="detal",
@@ -270,7 +270,7 @@ def test_detal_rejects_credit_sale(concurrent_client, concurrent_engine):
     with Session(concurrent_engine) as s:
         client = s.get(Client, cid)
         part = s.exec(
-            __import__("sqlmodel").select(Product).where(Product.oem == "POS-DETAL-GUARD")
+            __import__("sqlmodel").select(Product).where(Product.code == "POS-DETAL-GUARD")
         ).one()
         assert abs(client.debt) < 0.01, f"Detal 不应增加欠款，实际 {client.debt}"
         assert part.stock == 5, f"Detal 拒单后库存应回滚，实际 {part.stock}"
@@ -285,9 +285,9 @@ def _seed_two_line_order(engine, *, paid=100.0, total=100.0, paid_at_sale=None, 
     from app.models import OrderItem
 
     with Session(engine) as s:
-        a = Product(oem="POS-PART-A", name="部分退款A", brand="GENERAL",
+        a = Product(code="POS-PART-A", name="部分退款A", brand="GENERAL",
                     stock=10, price=20.0, cost_price=10.0, tax_rate=0.0)
-        b = Product(oem="POS-PART-B", name="部分退款B", brand="GENERAL",
+        b = Product(code="POS-PART-B", name="部分退款B", brand="GENERAL",
                     stock=10, price=20.0, cost_price=10.0, tax_rate=0.0)
         s.add(a); s.add(b); s.commit(); s.refresh(a); s.refresh(b)
 
@@ -310,20 +310,20 @@ def _seed_two_line_order(engine, *, paid=100.0, total=100.0, paid_at_sale=None, 
         s.add(order); s.commit(); s.refresh(order)
         oid = order.id
         s.add(OrderItem(
-            order_id=oid, part_id=a.id, oem=a.oem, name=a.name,
+            order_id=oid, part_id=a.id, code=a.code, name=a.name,
             quantity=3, price_usd=20.0, subtotal_usd=60.0,
             base_subtotal_usd=60.0, tax_subtotal_usd=0.0,
             base_quantity=3, cost_price_usd=10.0, tax_rate=0.0,
         ))
         s.add(OrderItem(
-            order_id=oid, part_id=b.id, oem=b.oem, name=b.name,
+            order_id=oid, part_id=b.id, code=b.code, name=b.name,
             quantity=2, price_usd=20.0, subtotal_usd=40.0,
             base_subtotal_usd=40.0, tax_subtotal_usd=0.0,
             base_quantity=2, cost_price_usd=10.0, tax_rate=0.0,
         ))
         s.commit()
         item_a = s.exec(
-            __import__("sqlmodel").select(OrderItem).where(OrderItem.order_id == oid, OrderItem.oem == "POS-PART-A")
+            __import__("sqlmodel").select(OrderItem).where(OrderItem.order_id == oid, OrderItem.code == "POS-PART-A")
         ).one()
         return oid, a.id, b.id, item_a.id
 

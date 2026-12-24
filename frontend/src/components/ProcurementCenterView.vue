@@ -419,7 +419,7 @@
                 <tr v-for="(item, index) in parsedDetailItems" :key="index" class="border-t border-line/60">
                   <td class="px-3 py-2">
                     <p class="font-bold text-primary">{{ item.name }}</p>
-                    <p class="font-mono text-[10px] text-muted">{{ item.oem }} · {{ item.brand || "GENERAL" }}</p>
+                    <p class="font-mono text-[10px] text-muted">{{ item.code }} · {{ item.brand || "GENERAL" }}</p>
                   </td>
                   <td class="px-3 py-2 text-center font-mono tabular-nums text-secondary">{{ formatQty(item.quantity) }}</td>
                   <td class="px-3 py-2 text-center font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</td>
@@ -477,7 +477,7 @@
           <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
             <div>
               <p class="font-bold uppercase tracking-wider text-muted">{{ $tv('Código') }}</p>
-              <p class="mt-1 font-mono font-bold text-accent">{{ currentSuggestion.oem }}</p>
+              <p class="mt-1 font-mono font-bold text-accent">{{ currentSuggestion.code }}</p>
             </div>
             <div>
               <p class="font-bold uppercase tracking-wider text-muted">{{ $tv("Marca") }}</p>
@@ -685,8 +685,8 @@
                     @click="openPartDropdown(item)"
                     class="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm font-medium outline-none cursor-pointer flex items-center justify-between hover:border-accent transition-colors"
                   >
-                    <span v-if="item.oem" class="truncate text-primary"
-                      >{{ item.oem }} - {{ item.name }}</span
+                    <span v-if="item.code" class="truncate text-primary"
+                      >{{ item.code }} - {{ item.name }}</span
                     >
                     <span v-else class="text-muted">{{
                       tExt.searchPartPlaceholder
@@ -723,7 +723,7 @@
                         class="p-2 rounded-lg hover:bg-accent/10 hover:bg-surface-raised cursor-pointer transition-colors border hover:border-transparent"
                       >
                         <div class="text-sm font-bold text-primary">
-                          {{ p.oem }} - {{ p.name }}
+                          {{ p.code }} - {{ p.name }}
                         </div>
                         <div class="text-[10px] text-muted font-mono">
                           {{ tExt.stockLabel }}: {{ formatQty(p.stock) }} |
@@ -876,7 +876,7 @@
             <tr v-for="line in receiveLines" :key="line.key" class="border-t border-line/60">
               <td class="px-3 py-2.5">
                 <p class="font-bold text-primary">{{ line.name }}</p>
-                <p class="font-mono text-[10px] text-muted">{{ line.oem }} · {{ line.brand }}</p>
+                <p class="font-mono text-[10px] text-muted">{{ line.code }} · {{ line.brand }}</p>
               </td>
               <td class="px-3 py-2.5 text-center font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</td>
               <td class="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-success">{{ formatQty(line.received) }}</td>
@@ -992,7 +992,7 @@
             <tr v-for="line in returnLines" :key="line.key" class="border-t border-line/60">
               <td class="px-3 py-2.5">
                 <p class="font-bold text-primary">{{ line.name }}</p>
-                <p class="font-mono text-[10px] text-muted">{{ line.oem }} · {{ line.brand }}</p>
+                <p class="font-mono text-[10px] text-muted">{{ line.code }} · {{ line.brand }}</p>
               </td>
               <td class="px-3 py-2.5 text-center font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</td>
               <td class="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-success">{{ formatQty(line.received) }}</td>
@@ -1528,7 +1528,7 @@ const filteredSuggestions = computed(() => {
   if (!query) return suggestionsList.value;
   return suggestionsList.value.filter(
     (item) =>
-      item.oem?.toLowerCase().includes(query) ||
+      item.code?.toLowerCase().includes(query) ||
       item.name?.toLowerCase().includes(query) ||
       item.brand?.toLowerCase().includes(query),
   );
@@ -1552,30 +1552,30 @@ watch(orderSearchQuery, () => {
 const isAllSuggestionsSelected = computed(() => {
   if (paginatedSuggestions.value.length === 0) return false;
   return paginatedSuggestions.value.every((item) =>
-    selectedSuggestionIds.value.includes(item.oem),
+    selectedSuggestionIds.value.includes(item.code),
   );
 });
 
 const toggleSelectAllSuggestions = (e) => {
   if (e.target.checked) {
-    const currentOems = paginatedSuggestions.value.map((item) => item.oem);
+    const currentCodes = paginatedSuggestions.value.map((item) => item.code);
     selectedSuggestionIds.value = Array.from(
-      new Set([...selectedSuggestionIds.value, ...currentOems]),
+      new Set([...selectedSuggestionIds.value, ...currentCodes]),
     );
   } else {
-    const currentOems = paginatedSuggestions.value.map((item) => item.oem);
+    const currentCodes = paginatedSuggestions.value.map((item) => item.code);
     selectedSuggestionIds.value = selectedSuggestionIds.value.filter(
-      (oem) => !currentOems.includes(oem),
+      (code) => !currentCodes.includes(code),
     );
   }
 };
 
-const toggleSuggestionSelect = (oem) => {
-  if (selectedSuggestionIds.value.includes(oem))
+const toggleSuggestionSelect = (code) => {
+  if (selectedSuggestionIds.value.includes(code))
     selectedSuggestionIds.value = selectedSuggestionIds.value.filter(
-      (id) => id !== oem,
+      (id) => id !== code,
     );
-  else selectedSuggestionIds.value.push(oem);
+  else selectedSuggestionIds.value.push(code);
 };
 
 // 详情弹窗与表单弹窗状态
@@ -1675,8 +1675,8 @@ const openSuggestionModal = (item) => {
 
 const addSuggestionToCart = () => {
   if (!currentSuggestion.value) return;
-  if (!selectedSuggestionIds.value.includes(currentSuggestion.value.oem)) {
-    selectedSuggestionIds.value.push(currentSuggestion.value.oem);
+  if (!selectedSuggestionIds.value.includes(currentSuggestion.value.code)) {
+    selectedSuggestionIds.value.push(currentSuggestion.value.code);
   }
   isSuggestionModalVisible.value = false;
   showToast("" + tExt.value.addToPo);
@@ -1779,8 +1779,8 @@ const openReturnModal = (order) => {
   returnLines.value = parsedItemsFromOrder(order).map((item) => {
     const received = receivedQtyForItem(order, item);
     return {
-      key: purchaseItemKey(item.oem, item.brand),
-      oem: item.oem,
+      key: purchaseItemKey(item.code, item.brand),
+      code: item.code,
       name: item.name,
       brand: item.brand || "GENERAL",
       unit_price: Number(item.unit_price || 0),
@@ -1814,7 +1814,7 @@ const submitReturn = async () => {
       items: returnLines.value
         .filter((line) => Number(line.return_qty) > 0)
         .map((line) => ({
-          oem: line.oem,
+          code: line.code,
           brand: line.brand,
           quantity: normalizeQty(line.return_qty, {
             allowDecimal: lineAllowsDecimal(line),
@@ -1922,7 +1922,7 @@ const receiveAmount = computed(() =>
 const partForLine = (line) =>
   (partsList.value || []).find(
     (part) =>
-      String(part.oem || "").trim() === String(line?.oem || "").trim() &&
+      String(part.code || "").trim() === String(line?.code || "").trim() &&
       String(part.brand || "GENERAL").trim() ===
         String(line?.brand || "GENERAL").trim(),
   );
@@ -1950,7 +1950,7 @@ const priceAnomalyMessage = computed(() => {
     const tierNote = Array.isArray(item.above_tiers) && item.above_tiers.length
       ? ` · ${item.above_tiers.join(" / ")}`
       : "";
-    return `${item.oem}: ${formatMoney(item.unit_price)} vs costo ${formatMoney(item.baseline_cost)} (${direction}${formatPercent(Number(item.deviation_pct || 0), 2)})${tierNote}`;
+    return `${item.code}: ${formatMoney(item.unit_price)} vs costo ${formatMoney(item.baseline_cost)} (${direction}${formatPercent(Number(item.deviation_pct || 0), 2)})${tierNote}`;
   });
   return [priceAnomalyHeader.value, ...lines].filter(Boolean).join("\n");
 });
@@ -1998,8 +1998,8 @@ const openReceiveModal = (order) => {
     const received = receivedQtyForItem(order, item);
     const pending = Math.max(0, Number(item.quantity || 0) - received);
     return {
-      key: purchaseItemKey(item.oem, item.brand),
-      oem: item.oem,
+      key: purchaseItemKey(item.code, item.brand),
+      code: item.code,
       name: item.name,
       brand: item.brand || "GENERAL",
       unit_price: Number(item.unit_price || 0),
@@ -2045,7 +2045,7 @@ const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
       items: receiveLines.value
         .filter((line) => Number(line.receive_qty) > 0)
         .map((line) => ({
-          oem: line.oem,
+          code: line.code,
           brand: line.brand,
           quantity: normalizeQty(line.receive_qty, {
             allowDecimal: lineAllowsDecimal(line),
@@ -2205,17 +2205,17 @@ const fetchSuggestions = async () => {
 const generatePOFromSuggestions = () => {
   if (selectedSuggestionIds.value.length === 0) return;
   poForm.value = { supplier_name: "", po_no: "", items: [] };
-  selectedSuggestionIds.value.forEach((oem) => {
-    const item = suggestionsList.value.find((s) => s.oem === oem);
+  selectedSuggestionIds.value.forEach((code) => {
+    const item = suggestionsList.value.find((s) => s.code === code);
     if (item) {
       poForm.value.items.push({
-        oem: item.oem,
+        code: item.code,
         name: item.name,
         brand: item.brand || "GENERAL",
         quantity: item.suggested_qty,
         unit_price: item.cost_price || 0,
         base_unit_allows_decimal: Boolean(
-          partForLine({ oem: item.oem, brand: item.brand })
+          partForLine({ code: item.code, brand: item.brand })
             ?.base_unit_allows_decimal,
         ),
         searchQuery: "",
@@ -2269,7 +2269,7 @@ const openCreateModalForSupplier = (sup) => {
 
 const addPOLine = () => {
   poForm.value.items.push({
-    oem: "",
+    code: "",
     name: "",
     brand: "",
     quantity: 1,
@@ -2348,13 +2348,13 @@ const getFilteredParts = (query) => {
   return partsList.value
     .filter(
       (p) =>
-        p.oem.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
+        p.code.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
     )
     .slice(0, 20);
 };
 
 const selectPartForItem = (item, part) => {
-  item.oem = part.oem;
+  item.code = part.code;
   item.name = part.name;
   item.brand = part.brand;
   item.unit_price = part.cost_price || part.price || 0;
@@ -2375,7 +2375,7 @@ const openBulkFromLine = (item, index) => {
   if (query) {
     const looksLikeCode = query.length >= 3 && !query.includes(" ");
     bulkCreateInitialRows.value = [
-      looksLikeCode ? { oem: query, name: "", brand: "GENERAL" } : { oem: "", name: query, brand: "GENERAL" },
+      looksLikeCode ? { code: query, name: "", brand: "GENERAL" } : { code: "", name: query, brand: "GENERAL" },
     ];
   } else {
     bulkCreateInitialRows.value = [];
@@ -2389,7 +2389,7 @@ const openBulkFromLine = (item, index) => {
 };
 
 const fillPOLineFromCreatedPart = (line, part) => {
-  line.oem = part.oem;
+  line.code = part.code;
   line.name = part.name;
   line.brand = part.brand || "GENERAL";
   line.unit_price = Number(part.cost_price || part.price || 0);
@@ -2408,14 +2408,14 @@ const handleBulkCreated = async (created = []) => {
   const targetQuery = String(target?.searchQuery || "").trim().toUpperCase();
   const canFillTarget =
     target &&
-    (!target.oem || String(target.oem).trim().toUpperCase() === targetQuery);
+    (!target.code || String(target.code).trim().toUpperCase() === targetQuery);
   if (canFillTarget) {
     fillPOLineFromCreatedPart(target, queue[0]);
     queue = queue.slice(1);
   }
   for (const product of queue) {
     const line = {
-      oem: "",
+      code: "",
       name: "",
       brand: "",
       quantity: 1,
@@ -2502,7 +2502,7 @@ const openEditOrder = async (order) => {
       igtf_amount_usd: Number(detail.igtf_amount_usd) || 0,
       notes: detail.notes || "",
       items: rawItems.map((item) => ({
-        oem: item.oem || "",
+        code: item.code || "",
         name: item.name || "",
         brand: item.brand || "GENERAL",
         quantity: Number(item.quantity) || 1,
@@ -2523,7 +2523,7 @@ const openEditOrder = async (order) => {
 
 const submitPO = async () => {
   const finalSupplierName = poForm.value.supplier_name.trim() || "Default";
-  const validItems = poForm.value.items.filter((i) => i.oem && i.quantity > 0);
+  const validItems = poForm.value.items.filter((i) => i.code && i.quantity > 0);
   if (validItems.length === 0) return showToast(t.value?.common_extra?.updateError || "Error al actualizar");
 
   isSubmittingPO.value = true;
@@ -2542,7 +2542,7 @@ const submitPO = async () => {
       igtf_amount_usd: Number(poForm.value.igtf_amount_usd) || 0,
       notes: poForm.value.notes.trim() || null,
       items: validItems.map((i) => ({
-        oem: i.oem,
+        code: i.code,
         name: i.name,
         brand: i.brand,
         quantity: normalizeQty(i.quantity, {

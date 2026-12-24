@@ -295,9 +295,9 @@ const loadToMayor = async (row) => {
       const exists =
         latestParts.find(
           (p) =>
-            p.oem === item.oem &&
+            p.code === item.code &&
             (!item.brand || (p.brand || "GENERAL") === item.brand),
-        ) || latestParts.find((p) => p.oem === item.oem);
+        ) || latestParts.find((p) => p.code === item.code);
       if (!exists) {
         invalidCount++;
         return;
@@ -335,7 +335,7 @@ const loadToMayor = async (row) => {
 
       validItems.push({
         id: exists.id,
-        oem: item.oem,
+        code: item.code,
         name: item.name || exists.name,
         brand: item.brand || exists.brand || "GENERAL",
         price: quoteUnitPrice,

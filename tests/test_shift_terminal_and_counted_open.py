@@ -20,20 +20,20 @@ TERM_A = {"X-Terminal-Id": "caja-a"}
 TERM_B = {"X-Terminal-Id": "caja-b"}
 
 
-def _payload(oem="NOVA-TERM", price=100.0):
+def _payload(code="NOVA-TERM", price=100.0):
     return {
         "client_name": "Cliente General",
         "items": [
-            {"oem": oem, "name": "Prueba", "brand": "GENERAL", "quantity": 1, "price": price}
+            {"code": code, "name": "Prueba", "brand": "GENERAL", "quantity": 1, "price": price}
         ],
         "payment_method": "Cash_USD",
         "bcv_rate": 100.0,
     }
 
 
-def _seed_product(session: Session, oem="NOVA-TERM"):
+def _seed_product(session: Session, code="NOVA-TERM"):
     session.add(
-        Product(oem=oem, name="Prueba", brand="GENERAL", stock=10, price=100.0, cost_price=50.0)
+        Product(code=code, name="Prueba", brand="GENERAL", stock=10, price=100.0, cost_price=50.0)
     )
     session.commit()
 

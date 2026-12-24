@@ -69,7 +69,7 @@ def _make_order(
     session.add(
         OrderItem(
             order_id=order.id,
-            oem=f"SKU-{order_no}",
+            code=f"SKU-{order_no}",
             name=f"Producto {order_no}",
             quantity=1,
             price_usd=base + iva,
@@ -165,7 +165,7 @@ def test_daily_flow_one_way_fiscal_visibility_and_dual_totals(session: Session):
             bcv_rate=10.0,
             lang="es",
             items_json=json.dumps(
-                [{"oem": "A1", "name": "Artículo", "quantity": 2, "price": 20, "subtotal": 40}]
+                [{"code": "A1", "name": "Artículo", "quantity": 2, "price": 20, "subtotal": 40}]
             ),
             timestamp=day_dt + timedelta(hours=4, minutes=50),
         )
@@ -388,7 +388,7 @@ def test_daily_flow_search_spans_all_dates(session: Session):
             bcv_rate=10.0,
             lang="es",
             items_json=json.dumps(
-                [{"oem": "B2", "name": "Artículo", "quantity": 3, "price": 25, "subtotal": 75}]
+                [{"code": "B2", "name": "Artículo", "quantity": 3, "price": 25, "subtotal": 75}]
             ),
             timestamp=old_day + timedelta(hours=4),
         )

@@ -13,7 +13,7 @@
 
 | 类型 | 内容 |
 |---|---|
-| 助手 | `_to_decimal`、`_log_low_margin`、`_normalize_tax_rate`、`_ensure_unique_oem_brand`、`_save/_remove/_parse` 图片相关 |
+| 助手 | `_to_decimal`、`_log_low_margin`、`_normalize_tax_rate`、`_ensure_unique_code_brand`、`_save/_remove/_parse` 图片相关 |
 | 端点 | `POST /api/parts/json`、`POST /api/parts/with-images`、`PUT /api/parts/{id}/json`、`PUT /api/parts/{id}/with-images`、`POST /api/parts/{id}/images`、`DELETE /api/parts/{id}` |
 | 实现 | `_create_part_impl`（143 行）、`_update_part_impl`（209 行），两个入口共用 |
 
@@ -26,7 +26,7 @@
 ## 测试补丁目标（第四次）
 
 - `tests/test_parts_atomic_images.py` 用 `parts_router.UPLOAD_DIR` 注入临时目录 → 改 `parts_crud`
-- `tests/test_inventory_ledger.py` 用 `parts_router._ensure_unique_oem_brand` 制造并发 → 改 `parts_crud`
+- `tests/test_inventory_ledger.py` 用 `parts_router._ensure_unique_code_brand` 制造并发 → 改 `parts_crud`
 
 ## 验证
 

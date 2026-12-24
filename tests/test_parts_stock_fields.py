@@ -7,7 +7,7 @@ from app.models import Product
 
 def _create_payload(**overrides):
     payload = {
-        "oem": "STK-1", "name": "Producto Stock", "brand": "GENERAL",
+        "code": "STK-1", "name": "Producto Stock", "brand": "GENERAL",
         "category": "Test", "stock": 0, "price": "10.00", "cost_price": "5.00",
         "tax_rate": "0.16", "bin_location": "", "cross_references": "",
         "base_unit": "Unidad", "packaging_unit": "Unidad", "packaging_qty": 1,
@@ -21,7 +21,7 @@ def test_create_part_with_stock_range(client, session):
     res = client.post("/api/parts/json", json=_create_payload())
     assert res.status_code == 200, res.text
 
-    part = session.exec(select(Product).where(Product.oem == "STK-1")).first()
+    part = session.exec(select(Product).where(Product.code == "STK-1")).first()
     assert part is not None
     assert part.min_stock == 5
     assert part.max_stock == 50
@@ -29,12 +29,12 @@ def test_create_part_with_stock_range(client, session):
 
 def test_create_part_without_max_stock_uses_default(client, session):
     """商品表单已移除 Stock máximo；只传补货线时仍能建档。"""
-    payload = _create_payload(oem="STK-NOMAX", min_stock=10000)
+    payload = _create_payload(code="STK-NOMAX", min_stock=10000)
     payload.pop("max_stock")
     res = client.post("/api/parts/json", json=payload)
     assert res.status_code == 200, res.text
 
-    part = session.exec(select(Product).where(Product.oem == "STK-NOMAX")).first()
+    part = session.exec(select(Product).where(Product.code == "STK-NOMAX")).first()
     assert part is not None
     assert part.min_stock == 10000
     assert part.max_stock == 9999
@@ -46,11 +46,11 @@ def test_create_part_rejects_inverted_stock_range(client):
 
 
 def test_update_part_stock_range(client, session):
-    assert client.post("/api/parts/json", json=_create_payload(oem="STK-UPD")).status_code == 200
-    part = session.exec(select(Product).where(Product.oem == "STK-UPD")).first()
+    assert client.post("/api/parts/json", json=_create_payload(code="STK-UPD")).status_code == 200
+    part = session.exec(select(Product).where(Product.code == "STK-UPD")).first()
 
     payload = {
-        "oem": "STK-UPD", "name": "Producto Stock", "brand": "GENERAL",
+        "code": "STK-UPD", "name": "Producto Stock", "brand": "GENERAL",
         "category": "Test", "stock": float(part.stock), "price": "10.00",
         "tax_rate": "0.16", "bin_location": "", "cross_references": "",
         "base_unit": "Unidad", "packaging_unit": "Unidad", "packaging_qty": 1,
@@ -65,11 +65,11 @@ def test_update_part_stock_range(client, session):
 
 
 def test_update_part_rejects_inverted_range(client, session):
-    assert client.post("/api/parts/json", json=_create_payload(oem="STK-BAD")).status_code == 200
-    part = session.exec(select(Product).where(Product.oem == "STK-BAD")).first()
+    assert client.post("/api/parts/json", json=_create_payload(code="STK-BAD")).status_code == 200
+    part = session.exec(select(Product).where(Product.code == "STK-BAD")).first()
 
     payload = {
-        "oem": "STK-BAD", "name": "Producto Stock", "brand": "GENERAL",
+        "code": "STK-BAD", "name": "Producto Stock", "brand": "GENERAL",
         "category": "Test", "stock": float(part.stock), "price": "10.00",
         "tax_rate": "0.16", "min_stock": 100, "max_stock": 10,
     }
@@ -78,11 +78,11 @@ def test_update_part_rejects_inverted_range(client, session):
 
 
 def test_update_without_range_keeps_values(client, session):
-    assert client.post("/api/parts/json", json=_create_payload(oem="STK-KEEP")).status_code == 200
-    part = session.exec(select(Product).where(Product.oem == "STK-KEEP")).first()
+    assert client.post("/api/parts/json", json=_create_payload(code="STK-KEEP")).status_code == 200
+    part = session.exec(select(Product).where(Product.code == "STK-KEEP")).first()
 
     payload = {
-        "oem": "STK-KEEP", "name": "Renombrado", "brand": "GENERAL",
+        "code": "STK-KEEP", "name": "Renombrado", "brand": "GENERAL",
         "category": "Test", "stock": float(part.stock), "price": "12.00",
         "tax_rate": "0.16",
     }

@@ -59,14 +59,14 @@
           <span class="font-mono text-xs text-secondary whitespace-nowrap">{{ formatStamp(row.timestamp) }}</span>
         </template>
 
-        <template #cell-oem="{ row }">
-          <span class="block truncate font-mono text-xs text-accent" :title="row.oem || ''">
-            {{ row.oem || "—" }}
+        <template #cell-code="{ row }">
+          <span class="block truncate font-mono text-xs text-accent" :title="row.code || ''">
+            {{ row.code || "—" }}
           </span>
         </template>
 
         <template #cell-product="{ row }">
-          <span class="block truncate font-semibold text-primary" :title="(row.name || '—') + ' · ' + (row.oem || '')">
+          <span class="block truncate font-semibold text-primary" :title="(row.name || '—') + ' · ' + (row.code || '')">
             {{ row.name || "—" }}
           </span>
         </template>
@@ -131,7 +131,7 @@
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="truncate text-sm font-bold text-primary">{{ currentRow.name }}</p>
-            <p class="font-mono text-xs text-muted">{{ currentRow.oem }}</p>
+            <p class="font-mono text-xs text-muted">{{ currentRow.code }}</p>
           </div>
           <StatusBadge :type="kindTone(currentRow.kind)">{{ kindLabel(currentRow.kind) }}</StatusBadge>
         </div>
@@ -294,7 +294,7 @@ const historyColumns = computed(() => {
   const pad = "px-2";
   const cols = [
     { key: "timestamp", label: localizeTemplate("Fecha"), headerClass: pad + " w-[150px]", cellClass: pad + " whitespace-nowrap" },
-    { key: "oem", label: localizeTemplate("Código"), headerClass: pad + " w-[132px]", cellClass: pad + " whitespace-nowrap" },
+    { key: "code", label: localizeTemplate("Código"), headerClass: pad + " w-[132px]", cellClass: pad + " whitespace-nowrap" },
     { key: "product", label: localizeTemplate("Producto"), headerClass: pad, cellClass: pad + " min-w-0" },
     { key: "kind", label: localizeTemplate("Movimiento"), headerClass: pad + " w-[104px]", cellClass: pad },
     { key: "quantity", label: localizeTemplate("Cantidad"), align: "right", headerClass: pad + " text-right w-[74px]", cellClass: pad },

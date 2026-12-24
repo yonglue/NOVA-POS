@@ -232,7 +232,7 @@
                 </span>
                 <div class="min-w-0 flex-1">
                   <div class="flex min-w-0 items-center gap-1.5">
-                    <span class="truncate font-mono text-[11px] font-bold text-muted">{{ part.oem }}</span>
+                    <span class="truncate font-mono text-[11px] font-bold text-muted">{{ part.code }}</span>
                     <MobileBadge v-if="hasBrandBadge(part)" tone="accent">{{ part.brand }}</MobileBadge>
                   </div>
                   <h3 class="mt-1 text-sm font-bold leading-snug text-primary line-clamp-2">{{ part.name }}</h3>
@@ -254,9 +254,9 @@
                 <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.regular }}</span>
                 <span class="truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</span>
               </span>
-              <span v-if="hasPositivePrice(part.taller_price)" class="inline-flex min-w-0 items-baseline gap-1">
-                <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.taller }}</span>
-                <span class="truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.taller_price)">{{ formatMoney(part.taller_price) }}</span>
+              <span v-if="hasPositivePrice(part.mayor2_price)" class="inline-flex min-w-0 items-baseline gap-1">
+                <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.mayor2 }}</span>
+                <span class="truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.mayor2_price)">{{ formatMoney(part.mayor2_price) }}</span>
               </span>
               <span v-if="hasPositivePrice(part.mayorista_price)" class="inline-flex min-w-0 items-baseline gap-1">
                 <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.mayor }}</span>
@@ -306,7 +306,7 @@
           <MobileBadge tone="accent">{{ selectedPart.brand || labels.general }}</MobileBadge>
         </div>
         <h1 class="text-lg font-black leading-tight text-primary">{{ selectedPart.name }}</h1>
-        <p class="text-sm font-mono text-muted mt-0.5">{{ selectedPart.oem }}</p>
+        <p class="text-sm font-mono text-muted mt-0.5">{{ selectedPart.code }}</p>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div class="bg-surface p-3 rounded-xl border border-line">
@@ -378,11 +378,11 @@
               <span v-if="priceMargin(selectedPart.mayorista_price) != null" class="mt-0.5 block font-mono text-[10px] font-semibold text-muted">{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.mayorista_price)) }}</span>
             </span>
           </div>
-          <div v-if="hasPositivePrice(selectedPart.taller_price)" class="p-3 flex justify-between gap-2 text-xs">
-            <span class="shrink-0 font-bold text-primary">{{ labels.taller }}</span>
+          <div v-if="hasPositivePrice(selectedPart.mayor2_price)" class="p-3 flex justify-between gap-2 text-xs">
+            <span class="shrink-0 font-bold text-primary">{{ labels.mayor2 }}</span>
             <span class="min-w-0 text-right">
-              <span class="block truncate font-mono font-bold tabular-nums text-info" :title="formatMoney(selectedPart.taller_price)">{{ formatMoney(selectedPart.taller_price) }}</span>
-              <span v-if="priceMargin(selectedPart.taller_price) != null" class="mt-0.5 block font-mono text-[10px] font-semibold text-muted">{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.taller_price)) }}</span>
+              <span class="block truncate font-mono font-bold tabular-nums text-info" :title="formatMoney(selectedPart.mayor2_price)">{{ formatMoney(selectedPart.mayor2_price) }}</span>
+              <span v-if="priceMargin(selectedPart.mayor2_price) != null" class="mt-0.5 block font-mono text-[10px] font-semibold text-muted">{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.mayor2_price)) }}</span>
             </span>
           </div>
           <div v-if="hasPositivePrice(selectedPart.mayor3_price)" class="p-3 flex justify-between gap-2 text-xs">
@@ -643,10 +643,10 @@ const labels = localizeReactive({
   totalValue: "Valor total", totalValueHint: "Stock × precio venta",
   newProduct: "Nuevo producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
   exportAllProducts: "Todos los productos", exportLowStock: "Solo bajo stock",
-  photoUpload: "Tomar Foto / Subir", oem: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
+  photoUpload: "Tomar Foto / Subir", code: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
   marginLabel: "Margen s/ costo", belowCost: "Precio por debajo del costo",
-  binLocation: "Ubicación", priceLabel: "Precio Venta", costLabel: "Costo", tallerLabel: "Precio Mayor 2", mayorLabel: "Precio Mayor 1",
-  regular: "Normal", taller: "Precio Mayor 2", mayor: "Precio Mayor 1", mayor3: "Precio Mayor 3", general: "GENERAL",
+  binLocation: "Ubicación", priceLabel: "Precio Venta", costLabel: "Costo", mayor2Label: "Precio Mayor 2", mayorLabel: "Precio Mayor 1",
+  regular: "Normal", mayor2: "Precio Mayor 2", mayor: "Precio Mayor 1", mayor3: "Precio Mayor 3", general: "GENERAL",
   images: "Imágenes", productImage: "Imagen del producto", newImage: "Nueva", addImage: "Añadir",
   removeImage: "Eliminar imagen", removeNewImage: "Quitar imagen",
   maxImages: "Máx. {n} · se optimizan a 1600px",
@@ -877,7 +877,7 @@ const hasBrandBadge = (part) => {
 };
 const hasSpecialPrices = (part) =>
   hasPositivePrice(part?.mayorista_price) ||
-  hasPositivePrice(part?.taller_price) ||
+  hasPositivePrice(part?.mayor2_price) ||
   hasPositivePrice(part?.mayor3_price);
 
 // ====== 分页加载 ======

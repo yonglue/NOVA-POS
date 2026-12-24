@@ -16,7 +16,7 @@ def _create_po(client, *, po_no, qty=10, unit_price=10.0, iva=16.0, igtf=0.0):
             "igtf_amount_usd": igtf,
             "items": [
                 {
-                    "oem": po_no,
+                    "code": po_no,
                     "brand": "GENERAL",
                     "name": f"Parte {po_no}",
                     "quantity": qty,
@@ -48,7 +48,7 @@ def test_purchase_iva_is_capitalized_and_payable(concurrent_client, concurrent_e
     with Session(concurrent_engine) as session:
         po = session.get(PurchaseOrder, po_id)
         supplier = session.get(Supplier, po.supplier_id)
-        part = session.exec(select(Product).where(Product.oem == "IVA-PO-1")).first()
+        part = session.exec(select(Product).where(Product.code == "IVA-PO-1")).first()
         tx = session.exec(
             select(InventoryTransaction).where(InventoryTransaction.part_id == part.id)
         ).first()
@@ -81,7 +81,7 @@ def test_purchase_igtf_is_capitalized_and_payable(concurrent_client, concurrent_
     with Session(concurrent_engine) as session:
         po = session.get(PurchaseOrder, po_id)
         supplier = session.get(Supplier, po.supplier_id)
-        part = session.exec(select(Product).where(Product.oem == "IGTF-PO-1")).first()
+        part = session.exec(select(Product).where(Product.code == "IGTF-PO-1")).first()
         tx = session.exec(
             select(InventoryTransaction).where(InventoryTransaction.part_id == part.id)
         ).first()
@@ -101,7 +101,7 @@ def test_purchase_iva_allocated_on_partial_receive(concurrent_client, concurrent
         f"/api/purchase-orders/{po_id}/receive",
         json={
             "confirm_price_anomaly": True,
-            "items": [{"oem": "IVA-PO-2", "brand": "GENERAL", "quantity": 4}],
+            "items": [{"code": "IVA-PO-2", "brand": "GENERAL", "quantity": 4}],
         },
     )
     assert res.status_code == 200, res.text

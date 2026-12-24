@@ -30,9 +30,9 @@ def test_update_missing_unit_returns_404(client):
     assert response.status_code == 404
 
 
-def _part_payload(oem, base_unit, stock):
+def _part_payload(code, base_unit, stock):
     return {
-        "oem": oem,
+        "code": code,
         "name": "Producto decimal",
         "brand": "GENERAL",
         "category": "Test",

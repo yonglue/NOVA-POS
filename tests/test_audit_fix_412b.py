@@ -65,25 +65,25 @@ def test_migration_resets_orphan_pending_internal(tmp_path):
 # ─────────── #17：税率严格 0–1（API 与结账双层）───────────
 def test_strict_tax_rate_api_400(client, session):
     r = client.post("/api/parts/json", json={
-        "oem": "STRICT-TAX", "name": "x", "brand": "GENERAL", "category": "T",
+        "code": "STRICT-TAX", "name": "x", "brand": "GENERAL", "category": "T",
         "stock": 5, "price": "10", "tax_rate": "16",
     })
     assert r.status_code == 400
     r = client.post("/api/parts/json", json={
-        "oem": "STRICT-TAX", "name": "x", "brand": "GENERAL", "category": "T",
+        "code": "STRICT-TAX", "name": "x", "brand": "GENERAL", "category": "T",
         "stock": 5, "price": "10", "tax_rate": "0.16",
     })
     assert r.status_code == 200, r.text
 
 
 def test_strict_tax_rate_checkout_rejects_dirty_row(client, session):
-    p = Product(oem="STRICT-LEGACY", name="x", brand="GENERAL", stock=10,
+    p = Product(code="STRICT-LEGACY", name="x", brand="GENERAL", stock=10,
                 price=10.0, cost_price=5.0, tax_rate=16.0)
     session.add(p)
     session.commit()
     r = client.post("/api/pos/orders", json={
         "client_name": "Walk-in", "payment_method": "Cash_USD",
-        "items": [{"oem": "STRICT-LEGACY", "name": "x", "brand": "GENERAL",
+        "items": [{"code": "STRICT-LEGACY", "name": "x", "brand": "GENERAL",
                    "quantity": 1, "price": "10"}],
     })
     assert r.status_code == 400

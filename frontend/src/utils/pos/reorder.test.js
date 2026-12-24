@@ -3,7 +3,7 @@ import { buildReorderRow } from "./reorder";
 
 const part = {
   id: 1,
-  oem: "318",
+  code: "318",
   name: "TIRRAJE 450MM",
   brand: "GENERAL",
   stock: 100,

@@ -18,7 +18,7 @@ def test_import_parts_accepts_new_codigo_header(client):
     )
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["preview"][0]["oem"] == "TEST-CODE-1"
+    assert body["preview"][0]["code"] == "TEST-CODE-1"
 
 
 def test_import_parts_accepts_sku_header(client):
@@ -28,7 +28,7 @@ def test_import_parts_accepts_sku_header(client):
     )
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["preview"][0]["oem"] == "TEST-CODE-1"
+    assert body["preview"][0]["code"] == "TEST-CODE-1"
 
 
 def _post(client, body: str, filename: str = "parts.csv", query: str = "?dry_run=true"):
@@ -115,13 +115,13 @@ def test_import_parts_uppercases_new_code(client):
     res = _post(client, "Código,Nombre,Marca\nlower-code,Martillo,general\n")
     assert res.status_code == 200, res.text
     row = res.json()["preview"][0]
-    assert row["oem"] == "LOWER-CODE"
+    assert row["code"] == "LOWER-CODE"
     assert row["brand"] == "GENERAL"
 
 
 def test_import_parts_matches_existing_code_case_insensitively(client, session):
     session.add(Product(
-        oem="abc-1", name="Existente", brand="general", category="Test",
+        code="abc-1", name="Existente", brand="general", category="Test",
         stock=0, price=1.0, cost_price=0.5, tax_rate=0.16,
     ))
     session.commit()
@@ -134,15 +134,15 @@ def test_import_parts_matches_existing_code_case_insensitively(client, session):
 
 def test_create_part_normalizes_code_and_brand(client, session):
     payload = {
-        "oem": "lower-manual-1", "name": "Manual", "brand": "general",
+        "code": "lower-manual-1", "name": "Manual", "brand": "general",
         "category": "Test", "stock": 0, "price": "10.00", "cost_price": "5.00",
         "tax_rate": "0.16",
     }
     res = client.post("/api/parts/json", json=payload)
     assert res.status_code == 200, res.text
-    part = session.exec(select(Product).where(Product.oem == "LOWER-MANUAL-1")).first()
+    part = session.exec(select(Product).where(Product.code == "LOWER-MANUAL-1")).first()
     assert part is not None
     assert part.brand == "GENERAL"
 
-    duplicate = client.post("/api/parts/json", json={**payload, "oem": "LOWER-MANUAL-1", "brand": "GENERAL"})
+    duplicate = client.post("/api/parts/json", json={**payload, "code": "LOWER-MANUAL-1", "brand": "GENERAL"})
     assert duplicate.status_code == 409

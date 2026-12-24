@@ -15,7 +15,7 @@ def _set_credit_control(session: Session, enabled: bool) -> None:
 def test_pos_credit_limit_enforced_and_bypassed_when_switch_off(client: TestClient, session: Session):
     """总开关开启时超信用额度拦截（400）；关闭后可继续挂账且欠款/库存如实记录。"""
     # 1. 准备数据：一个只有 5 库存、售价 $10 的商品（税费设为0，方便断言）
-    part = Product(oem="TEST-POS-001", name="POS测试件", brand="GENERAL", stock=5, price=10.0, cost_price=5.0, tax_rate=0.0)
+    part = Product(code="TEST-POS-001", name="POS测试件", brand="GENERAL", stock=5, price=10.0, cost_price=5.0, tax_rate=0.0)
     session.add(part)
     
     # 2. 准备客户：当前欠款 $90，信用上限 $100（还能挂 10 块，但我们要买 20 块）
@@ -31,7 +31,7 @@ def test_pos_credit_limit_enforced_and_bypassed_when_switch_off(client: TestClie
         "payment_method": "Fiado_USD", # 挂账
         "sale_mode": "mayor",
         "items": [
-            {"oem": "TEST-POS-001", "name": "POS测试件", "brand": "GENERAL", "quantity": 2, "price": 10.0}
+            {"code": "TEST-POS-001", "name": "POS测试件", "brand": "GENERAL", "quantity": 2, "price": 10.0}
         ]
     }
     
@@ -49,7 +49,7 @@ def test_pos_credit_limit_enforced_and_bypassed_when_switch_off(client: TestClie
     updated_client = session.get(Client, client_obj.id)
     assert updated_client.debt == 110.0
 
-    updated_part = session.exec(select(Product).where(Product.oem == "TEST-POS-001")).first()
+    updated_part = session.exec(select(Product).where(Product.code == "TEST-POS-001")).first()
     assert updated_part.stock == 3
 
 def test_pos_credit_limit_boundary_enforced_and_bypassed_when_switch_off(
@@ -57,7 +57,7 @@ def test_pos_credit_limit_boundary_enforced_and_bypassed_when_switch_off(
 ):
     """总开关开启时 0.1+0.2 恰好放行、再超 0.01 拦截；关闭后超 0.01 仍可挂账。"""
     part = Product(
-        oem="TEST-POS-BOUND",
+        code="TEST-POS-BOUND",
         name="额度边界件",
         brand="GENERAL",
         stock=10,
@@ -83,7 +83,7 @@ def test_pos_credit_limit_boundary_enforced_and_bypassed_when_switch_off(
         },
         "items": [
             {
-                "oem": "TEST-POS-BOUND",
+                "code": "TEST-POS-BOUND",
                 "name": "额度边界件",
                 "brand": "GENERAL",
                 "quantity": 1,
@@ -100,7 +100,7 @@ def test_pos_credit_limit_boundary_enforced_and_bypassed_when_switch_off(
 
     # 再挂 0.01：总开关开启时拦截（400）；关闭后成功且欠款变为 0.31。
     part2 = Product(
-        oem="TEST-POS-BOUND-2",
+        code="TEST-POS-BOUND-2",
         name="额度边界件2",
         brand="GENERAL",
         stock=10,
@@ -112,7 +112,7 @@ def test_pos_credit_limit_boundary_enforced_and_bypassed_when_switch_off(
     session.commit()
     payload["items"] = [
         {
-            "oem": "TEST-POS-BOUND-2",
+            "code": "TEST-POS-BOUND-2",
             "name": "额度边界件2",
             "brand": "GENERAL",
             "quantity": 1,
@@ -131,7 +131,7 @@ def test_pos_credit_limit_boundary_enforced_and_bypassed_when_switch_off(
 
 def test_pos_normal_checkout(client: TestClient, session: Session):
     """测试正常收银：现金结账，扣减库存"""
-    part = Product(oem="TEST-POS-002", name="现金测试件", brand="GENERAL", stock=10, price=15.0, cost_price=10.0, tax_rate=0.0)
+    part = Product(code="TEST-POS-002", name="现金测试件", brand="GENERAL", stock=10, price=15.0, cost_price=10.0, tax_rate=0.0)
     session.add(part)
     session.commit()
 
@@ -140,7 +140,7 @@ def test_pos_normal_checkout(client: TestClient, session: Session):
         "bcv_rate": 40.0,
         "payment_method": "Cash_USD", # 现金
         "items": [
-            {"oem": "TEST-POS-002", "name": "现金测试件", "brand": "GENERAL", "quantity": 3, "price": 15.0}
+            {"code": "TEST-POS-002", "name": "现金测试件", "brand": "GENERAL", "quantity": 3, "price": 15.0}
         ]
     }
 
@@ -149,7 +149,7 @@ def test_pos_normal_checkout(client: TestClient, session: Session):
 
     # 验证库存扣减
     session.expire_all()
-    updated_part = session.exec(select(Product).where(Product.oem == "TEST-POS-002")).first()
+    updated_part = session.exec(select(Product).where(Product.code == "TEST-POS-002")).first()
     assert updated_part.stock == 7 # 10 - 3 = 7
     print(f"\n✅ 正常收银测试通过：库存成功扣减至 {updated_part.stock}")
 
@@ -165,7 +165,7 @@ def test_pos_checkout_uses_authoritative_rate_not_payload(
         lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("37.1250")),
     )
     part = Product(
-        oem="TEST-POS-FX",
+        code="TEST-POS-FX",
         name="汇率测试件",
         brand="GENERAL",
         stock=5,
@@ -184,7 +184,7 @@ def test_pos_checkout_uses_authoritative_rate_not_payload(
             "bcv_rate": 999999.0,
             "items": [
                 {
-                    "oem": part.oem,
+                    "code": part.code,
                     "name": part.name,
                     "brand": part.brand,
                     "quantity": 2,
@@ -206,7 +206,7 @@ def test_pos_partial_credit_returns_due_date_and_debt_after(client: TestClient, 
     from datetime import datetime, timedelta
 
     part = Product(
-        oem="TEST-CREDIT-001", name="赊销测试件", brand="GENERAL",
+        code="TEST-CREDIT-001", name="赊销测试件", brand="GENERAL",
         stock=10, price=10.0, cost_price=5.0, tax_rate=0.0,
     )
     client_obj = Client(name="赊销测试客户", debt=0.0, credit_limit=1000.0, payment_terms=60)
@@ -221,7 +221,7 @@ def test_pos_partial_credit_returns_due_date_and_debt_after(client: TestClient, 
         "sale_mode": "mayor",
         "payment_splits": {"cashUsd": 8.0},
         "items": [
-            {"oem": "TEST-CREDIT-001", "name": "赊销测试件", "brand": "GENERAL", "quantity": 2, "price": 10.0}
+            {"code": "TEST-CREDIT-001", "name": "赊销测试件", "brand": "GENERAL", "quantity": 2, "price": 10.0}
         ],
     }
     res = client.post("/api/pos/orders", json=payload)
@@ -246,7 +246,7 @@ def test_pos_request_id_replays_same_cart_and_rejects_changed_cart(
     client: TestClient, session: Session
 ):
     part = Product(
-        oem="TEST-POS-IDEM",
+        code="TEST-POS-IDEM",
         name="幂等测试件",
         brand="GENERAL",
         stock=10,
@@ -265,7 +265,7 @@ def test_pos_request_id_replays_same_cart_and_rejects_changed_cart(
         "request_id": "pos-order-idem-001",
         "items": [
             {
-                "oem": "TEST-POS-IDEM",
+                "code": "TEST-POS-IDEM",
                 "name": "幂等测试件",
                 "brand": "GENERAL",
                 "quantity": 1,
@@ -302,7 +302,7 @@ def test_pos_mayor_partial_payment_respects_credit_control_switch(
 ):
     """总开关开启时超额度全挂拦截；关闭后当场部分收款仍按实收拆分，余额挂账如实累计。"""
     part = Product(
-        oem="TEST-POS-PARTIAL",
+        code="TEST-POS-PARTIAL",
         name="部分收款件",
         brand="GENERAL",
         stock=5,
@@ -329,7 +329,7 @@ def test_pos_mayor_partial_payment_respects_credit_control_switch(
         "payment_splits": {"cashUsd": 10.0, "cashBs": 0, "pagoMovil": 0, "cardPos": 0},
         "items": [
             {
-                "oem": "TEST-POS-PARTIAL",
+                "code": "TEST-POS-PARTIAL",
                 "name": "部分收款件",
                 "brand": "GENERAL",
                 "quantity": 2,

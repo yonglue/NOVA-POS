@@ -67,7 +67,7 @@ def _order_with_lines(session: Session, *, order_no: str, rate: str, lines: list
         session.add(
             OrderItem(
                 order_id=order.id,
-                oem=f"{order_no}-{index}",
+                code=f"{order_no}-{index}",
                 name=f"Linea {index}",
                 quantity=1,
                 price_usd=float(spec["base"] + spec.get("tax", Decimal("0"))),

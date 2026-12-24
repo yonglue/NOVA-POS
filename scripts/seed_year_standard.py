@@ -377,7 +377,7 @@ def ensure_staff(session: Session) -> list[str]:
 
 def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]], dict[int, list[ProductPrice]], list[str]]:
     products: list[Product] = []
-    used_oem = set()
+    used_code = set()
     unit_names = [row[0] for row in session.exec(text("SELECT name FROM units")).all()]
     base_unit = "Unidad" if "Unidad" in unit_names else (unit_names[0] if unit_names else "Unidad")
 
@@ -392,14 +392,14 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
             cost = round(rng.uniform(*cost_range), 2)
             markup = rng.uniform(1.34, 1.78)
             price = round(cost * markup, 2)
-            oem = f"MDR-{cat_code}-{i + 1:04d}"
-            while oem in used_oem:
-                oem = f"MDR-{cat_code}-{i + 1:04d}-{rng.randint(1, 99)}"
-            used_oem.add(oem)
+            code = f"MDR-{cat_code}-{i + 1:04d}"
+            while code in used_code:
+                code = f"MDR-{cat_code}-{i + 1:04d}-{rng.randint(1, 99)}"
+            used_code.add(code)
             package = (i % 8 == 0) or (rng.random() < 0.12)
             package_qty = rng.choice([6, 8, 12, 24]) if package else 1
             products.append(Product(
-                oem=oem,
+                code=code,
                 name=f"{brand} {part} {variant}",
                 brand=brand,
                 category=category,
@@ -415,7 +415,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
                 tax_rate=0.16,
                 min_stock=rng.randint(4, 16),
                 max_stock=rng.randint(80, 280),
-                taller_price=round(price * 0.92, 2),
+                mayor2_price=round(price * 0.92, 2),
                 mayorista_price=round(price * 0.85, 2),
                 is_active=(i not in (47, 48) and rng.random() > 0.025),
             ))
@@ -429,7 +429,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
         rows = []
         base = ProductUnit(
             product_id=product.id, code="UND", name="Unidad", is_base=True,
-            qty_per_base=Decimal("1"), barcode=f"{product.oem}-U",
+            qty_per_base=Decimal("1"), barcode=f"{product.code}-U",
             created_at=utc_from_ve(datetime.combine(START, time(9, 0))),
         )
         session.add(base)
@@ -439,7 +439,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
                 product_id=product.id, code=f"CAJA{product.packaging_qty}",
                 name=f"Caja x {product.packaging_qty}", is_base=False,
                 qty_per_base=Decimal(str(product.packaging_qty)),
-                barcode=f"{product.oem}-C{product.packaging_qty}",
+                barcode=f"{product.code}-C{product.packaging_qty}",
                 created_at=utc_from_ve(datetime.combine(START, time(9, 0))),
             )
             session.add(pkg)
@@ -454,13 +454,13 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
             if unit["is_base"]:
                 retail = product.price
                 wholesale = product.mayorista_price
-                taller = product.taller_price
+                mayor2 = product.mayor2_price
             else:
                 retail = q2(product.price * unit["qty"] * 0.94)
                 wholesale = q2(retail * 0.90)
-                taller = q2(retail * 0.86)
-            unit["prices"] = {"retail": retail, "mayorista": wholesale, "taller": taller}
-            for tier, value in (("retail", retail), ("mayorista", wholesale), ("taller", taller)):
+                mayor2 = q2(retail * 0.86)
+            unit["prices"] = {"retail": retail, "mayorista": wholesale, "mayor2": mayor2}
+            for tier, value in (("retail", retail), ("mayorista", wholesale), ("mayor2", mayor2)):
                 row = ProductPrice(
                     product_id=product.id, unit_id=unit["obj"].id, price_tier=tier,
                     price_usd=Decimal(str(value)).quantize(Decimal("0.0001")),
@@ -537,12 +537,12 @@ def apply_price_adjustment(
     for product in affected:
         old_price = product.price
         product.price = q2(old_price * (1 + factor))
-        product.taller_price = q2(product.taller_price * (1 + factor))
+        product.mayor2_price = q2(product.mayor2_price * (1 + factor))
         product.mayorista_price = q2(product.mayorista_price * (1 + factor))
         for row in rows_by_product.get(product.id, []):
             row.price_usd = Decimal(str(q2(float(row.price_usd) * (1 + factor)))).quantize(Decimal("0.0001"))
             row.updated_at = utc_from_ve(datetime.combine(day, time(8, 30)))
-        details.append({"oem": product.oem, "name": product.name, "old_price": old_price,
+        details.append({"code": product.code, "name": product.name, "old_price": old_price,
                         "new_price": product.price})
     session.add(PriceAdjustmentLog(
         operator=operator,
@@ -579,9 +579,9 @@ def create_purchase(
     items = []
     for product in chosen:
         qty = rng.randint(8, 24)
-        unit_price = q2(base_costs[product.oem] * rng.uniform(0.95, 1.06))
+        unit_price = q2(base_costs[product.code] * rng.uniform(0.95, 1.06))
         items.append({
-            "oem": product.oem, "name": product.name, "brand": product.brand,
+            "code": product.code, "name": product.name, "brand": product.brand,
             "quantity": qty, "unit_price": unit_price, "line_total": q2(unit_price * qty),
         })
     total = q2(sum(item["line_total"] for item in items))
@@ -618,7 +618,7 @@ def create_purchase(
         if received_qty <= 0:
             continue
         received_total = q2(received_qty * item["unit_price"])
-        product = next(p for p in products if p.oem == item["oem"] and p.brand == item["brand"])
+        product = next(p for p in products if p.code == item["code"] and p.brand == item["brand"])
         old_stock = stock[product.id]
         old_cost = product.cost_price
         new_stock = old_stock + received_qty
@@ -631,7 +631,7 @@ def create_purchase(
             **item, "received_quantity": received_qty, "received_line_total": received_total,
         })
         session.add(InventoryTransaction(
-            part_id=product.id, part_oem=product.oem, part_name=product.name,
+            part_id=product.id, part_code=product.code, part_name=product.name,
             type="PURCHASE_RECEIVE", quantity=received_qty, balance_after=new_stock,
             unit_price=item["unit_price"], total_amount=received_total,
             customer_or_supplier=supplier.name, operator=rng.choice(operators),
@@ -814,7 +814,7 @@ def create_order(
         session.add(OrderItem(
             order_id=order.id,
             part_id=product.id,
-            oem=product.oem,
+            code=product.code,
             name=product.name,
             quantity=item["quantity"],
             price_usd=item["price_usd"],
@@ -829,7 +829,7 @@ def create_order(
         stock[product.id] = stock[product.id] - item["base_quantity"]
         product.stock = stock[product.id]
         session.add(InventoryTransaction(
-            part_id=product.id, part_oem=product.oem, part_name=product.name,
+            part_id=product.id, part_code=product.code, part_name=product.name,
             type="OUT", quantity=item["base_quantity"], balance_after=stock[product.id],
             unit_price=q2(item["line_total"] / item["base_quantity"]) if item["base_quantity"] else item["price_usd"],
             total_amount=item["line_total"], customer_or_supplier=client_name,
@@ -881,7 +881,7 @@ def seed_refunds(
             stock[product.id] = stock[product.id] + item["base_quantity"]
             product.stock = stock[product.id]
             session.add(InventoryTransaction(
-                part_id=product.id, part_oem=product.oem, part_name=product.name,
+                part_id=product.id, part_code=product.code, part_name=product.name,
                 type="REFUND", quantity=item["base_quantity"], balance_after=stock[product.id],
                 unit_price=q2(item["line_total"] / item["base_quantity"]) if item["base_quantity"] else item["price_usd"],
                 total_amount=item["line_total"], customer_or_supplier=f"Devolución {order.client_name}",
@@ -905,7 +905,7 @@ def seed_refunds(
             session.add(OrderRefundLine(
                 refund_id=refund.id,
                 order_item_id=item.id,
-                oem=item.oem,
+                code=item.code,
                 name=item.name,
                 quantity=item.quantity,
                 base_quantity=base_qty,
@@ -1075,7 +1075,7 @@ def create_quotes(session: Session, records: list[dict], clients: list[Client], 
         for item in rec["items"]:
             product = item["product"]
             items.append({
-                "oem": product.oem, "name": product.name, "brand": product.brand,
+                "code": product.code, "name": product.name, "brand": product.brand,
                 "quantity": item["quantity"], "price": item["price_usd"],
             })
         session.add(QuotationRecord(
@@ -1105,7 +1105,7 @@ def create_quotes(session: Session, records: list[dict], clients: list[Client], 
             qty = rng.randint(1, 6)
             price = q2(product.price * rng.uniform(0.96, 1.0))
             total += q2(price * qty)
-            items.append({"oem": product.oem, "name": product.name, "brand": product.brand,
+            items.append({"code": product.code, "name": product.name, "brand": product.brand,
                           "quantity": qty, "price": price})
         rate = rate_for(quote_day)
         session.add(QuotationRecord(
@@ -1227,7 +1227,7 @@ def create_held_orders(session: Session, records: list[dict]) -> None:
     for index in range(15):
         rec = rng.choice(records)
         items = [
-            {"oem": item["product"].oem, "name": item["product"].name, "brand": item["product"].brand,
+            {"code": item["product"].code, "name": item["product"].name, "brand": item["product"].brand,
              "quantity": item["quantity"], "price": item["price_usd"]}
             for item in rec["items"]
         ]
@@ -1319,11 +1319,11 @@ def seed() -> None:
 
         # 采购单价围绕“初始成本”波动，不能用已被加权平均抬高的当前成本，
         # 否则多次入库会复利式推高成本，最终让毛利变成负数。
-        base_costs = {p.oem: float(p.cost_price) for p in products}
+        base_costs = {p.code: float(p.cost_price) for p in products}
         stock = {p.id: int(p.stock) for p in products}
         for product in products:
             session.add(InventoryTransaction(
-                part_id=product.id, part_oem=product.oem, part_name=product.name,
+                part_id=product.id, part_code=product.code, part_name=product.name,
                 type="IN", quantity=product.stock, balance_after=product.stock,
                 unit_price=product.cost_price, total_amount=q2(product.cost_price * product.stock),
                 customer_or_supplier="Inventario inicial", operator="admin",

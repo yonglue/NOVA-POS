@@ -12,7 +12,7 @@ from app.models import Client, Order, Product, _VENEZUELA_TZ
 
 def _setup(session: Session) -> tuple[Product, Client]:
     part = Product(
-        oem="TEST-WS-001",
+        code="TEST-WS-001",
         name="批发测试件",
         brand="GENERAL",
         stock=50,
@@ -46,7 +46,7 @@ def _payload(client_obj: Client, **extra):
         "igtf_amount": 0,
         "items": [
             {
-                "oem": "TEST-WS-001",
+                "code": "TEST-WS-001",
                 "name": "批发测试件",
                 "brand": "GENERAL",
                 "quantity": 5,

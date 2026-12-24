@@ -10,7 +10,7 @@
             data-testid="parts-search"
             :model-value="searchQuery"
             @update:model-value="$emit('update:searchQuery', $event)"
-            :placeholder="tExt.searchOemName"
+            :placeholder="tExt.searchCodeName"
           />
         </div>
 
@@ -134,7 +134,7 @@
             >
               <img
                 :src="parseImages(row.image_url)[0].startsWith('http') ? parseImages(row.image_url)[0] : apiUrl(parseImages(row.image_url)[0])"
-                :alt="row.name || row.oem"
+                :alt="row.name || row.code"
                 class="w-full h-full object-cover"
               />
               <div
@@ -154,8 +154,8 @@
         </template>
 
         <!-- Código -->
-        <template #cell-oem="{ row }">
-          <span class="font-mono font-bold text-primary">{{ row.oem }}</span>
+        <template #cell-code="{ row }">
+          <span class="font-mono font-bold text-primary">{{ row.code }}</span>
           <span v-if="row.internal_code" class="block font-mono text-[10px] text-muted">{{ row.internal_code }}</span>
         </template>
 
@@ -223,7 +223,7 @@
                 icon="Tag"
                 :color="labelQueueQty(row.id) ? 'emerald' : 'blue'"
                 :tooltip="labelRowTooltip(row)"
-                :data-testid="`part-add-label-${row.oem}`"
+                :data-testid="`part-add-label-${row.code}`"
                 @click="handleRowLabelAction(row)"
               />
               <span
@@ -410,7 +410,7 @@
           </thead>
           <tbody class="divide-y divide-line/50">
             <tr v-for="row in archivedParts" :key="row.id">
-              <td class="px-5 py-3 font-mono font-bold text-primary">{{ row.oem }}</td>
+              <td class="px-5 py-3 font-mono font-bold text-primary">{{ row.code }}</td>
               <td class="px-5 py-3 text-primary">{{ row.name }}</td>
               <td class="px-5 py-3 text-right font-mono text-accent">{{ formatMoney(row.price) }}</td>
               <td class="px-5 py-3 text-right font-mono">{{ formatQty(row.stock) }}</td>
@@ -671,7 +671,7 @@ const tExt = computed(() => {
     showing: "Mostrando",
     to: "a", of: "de", products: "productos",
     jumpTo: "Ir a",
-    searchOemName: "Buscar código / nombre...",
+    searchCodeName: "Buscar código / nombre...",
     batchDeleteTitle: "Confirmar Eliminación en Lote",
     batchDeleteMsg: localizeTemplate("¿Eliminar {n} productos seleccionados? No se puede deshacer.", { n: selectedIds.value.length }),
   });
@@ -831,8 +831,8 @@ const unsavedModalVisible = ref(false);
 let initFlag = false;
 
 const defaultPart = {
-  id: null, oem: "", internal_code: "", name: "", brand: "", category: "General",
-  stock: 0, price: 0, cost_price: 0, mayorista_price: 0, taller_price: 0, mayor3_price: 0,
+  id: null, code: "", internal_code: "", name: "", brand: "", category: "General",
+  stock: 0, price: 0, cost_price: 0, mayorista_price: 0, mayor2_price: 0, mayor3_price: 0,
   tax_rate: 0.16, bin_location: "", cross_references: "",
   min_stock: 0,
   image_url: "", base_unit: "Unidad", packaging_unit: "Unidad", packaging_qty: 1
@@ -843,7 +843,7 @@ const editingPart = ref({ ...defaultPart });
 const partColumns = computed(() => {
   const columns = [
   { key: "image", label: t.value.inventory.colImage, cellClass: "px-3 whitespace-nowrap" },
-  { key: "oem", label: t.value.inventory.colOem, cellClass: "px-3", headerClass: "px-3 w-[110px]" },
+  { key: "code", label: t.value.inventory.colCode, cellClass: "px-3", headerClass: "px-3 w-[110px]" },
   { key: "name", label: t.value.inventory.colName, cellClass: "px-3" },
   { key: "bin_location", label: t.value.inventory.colBin, cellClass: "px-3", headerClass: "px-3 w-[92px]" },
   {
@@ -891,11 +891,11 @@ const partColumns = computed(() => {
 });
 
 // E2E 依赖的行标识，迁移后保留
-const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.oem });
+const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.code });
 
 const isPartActive = (row) =>
   detailDrawerVisible.value && editingPart.value?.id === row.id;
-const fieldErrors = ref({ oem: "", name: "", price: "" });
+const fieldErrors = ref({ code: "", name: "", price: "" });
 const initialCorrectionVisible = ref(false);
 const initialCorrectionInfo = ref(null);
 const initialCorrectionSaving = ref(false);
@@ -938,7 +938,7 @@ const openCreateDrawer = () => {
   editFiles.value = [];
   editPreviews.value = [];
   keptImages.value = [];
-  fieldErrors.value = { oem: "", name: "", price: "" };
+  fieldErrors.value = { code: "", name: "", price: "" };
   drawerMode.value = "create";
   detailDrawerVisible.value = true;
   nextTick(() => { initFlag = false; });
@@ -964,7 +964,7 @@ const openDetailDrawer = (item, force = false) => {
     ...item,
     cost_price: item.cost_price ?? 0,
     mayorista_price: item.mayorista_price ?? 0,
-    taller_price: item.taller_price ?? 0,
+    mayor2_price: item.mayor2_price ?? 0,
     mayor3_price: item.mayor3_price ?? 0,
     tax_rate: item.tax_rate ?? 0.16,
     bin_location: item.bin_location || "",
@@ -986,7 +986,7 @@ const switchToEdit = () => {
   lowMarginModalVisible.value = false;
   lowMarginConfirmed.value = false;
   initFlag = true;
-  fieldErrors.value = { oem: "", name: "", price: "" };
+  fieldErrors.value = { code: "", name: "", price: "" };
   drawerMode.value = "edit";
   nextTick(() => { initFlag = false; });
 };
@@ -1197,14 +1197,14 @@ const savePart = async () => {
   if (savingPart.value) return;
 
   const missing = [];
-  if (!String(editingPart.value.oem || "").trim()) missing.push("oem");
+  if (!String(editingPart.value.code || "").trim()) missing.push("code");
   if (!String(editingPart.value.name || "").trim()) missing.push("name");
   const priceValue = Number(editingPart.value.price);
   const roundedPrice = Math.round(priceValue * 100) / 100;
   const priceInvalid = !Number.isFinite(priceValue) || roundedPrice <= 0;
   if (missing.length || priceInvalid) {
     fieldErrors.value = {
-      oem: missing.includes("oem") ? "Obligatorio" : "",
+      code: missing.includes("code") ? "Obligatorio" : "",
       name: missing.includes("name") ? "Obligatorio" : "",
       price: priceInvalid ? localize("El precio regular debe ser mayor que 0") : "",
     };
@@ -1216,7 +1216,7 @@ const savePart = async () => {
     );
     return;
   }
-  fieldErrors.value = { oem: "", name: "", price: "" };
+  fieldErrors.value = { code: "", name: "", price: "" };
 
   // 低于成本不是非法价格，但必须让有成本权限的人明确确认一次；
   // 后端会独立记一条 LOW_MARGIN_PRICE 审计，前端确认不是唯一防线。
@@ -1237,7 +1237,7 @@ const savePart = async () => {
   try {
     const isCreate = drawerMode.value === "create";
     const payload = {
-      oem: editingPart.value.oem,
+      code: editingPart.value.code,
       name: editingPart.value.name,
       brand: editingPart.value.brand || "GENERAL",
       category: editingPart.value.category || "General",
@@ -1251,7 +1251,7 @@ const savePart = async () => {
       price: String(editingPart.value.price ?? 0.0),
       cost_price: String(editingPart.value.cost_price ?? 0.0),
       mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),
-      taller_price: String(editingPart.value.taller_price ?? 0.0),
+      mayor2_price: String(editingPart.value.mayor2_price ?? 0.0),
       mayor3_price: String(editingPart.value.mayor3_price ?? 0.0),
       base_unit: String(editingPart.value.base_unit || "Unidad").trim(),
       // Sin empaque = packaging_qty 1. No guardar "Caja" por defecto:
@@ -1272,7 +1272,7 @@ const savePart = async () => {
     if (!isCreate) {
       if (editingPart.value.cost_price == null) delete payload.cost_price;
       if (editingPart.value.mayorista_price == null) delete payload.mayorista_price;
-      if (editingPart.value.taller_price == null) delete payload.taller_price;
+      if (editingPart.value.mayor2_price == null) delete payload.mayor2_price;
     }
 
     // 商品字段和图片走同一个 multipart 请求：后端在同一个事务里落库，

@@ -21,7 +21,7 @@ def test_sales_overview(concurrent_client, concurrent_engine, monkeypatch):
                    paid_amount_usd=110.0, created_at=now)
         session.add(o1)
         session.flush()
-        session.add(OrderItem(order_id=o1.id, oem="P1", name="N1",
+        session.add(OrderItem(order_id=o1.id, code="P1", name="N1",
                               quantity=2, price_usd=50.0, subtotal_usd=100.0,
                               cost_price_usd=20.0, base_quantity=2))
 
@@ -34,7 +34,7 @@ def test_sales_overview(concurrent_client, concurrent_engine, monkeypatch):
                    paid_amount_usd=55.0, created_at=yesterday)
         session.add(o2)
         session.flush()
-        session.add(OrderItem(order_id=o2.id, oem="P2", name="N2",
+        session.add(OrderItem(order_id=o2.id, code="P2", name="N2",
                               quantity=1, price_usd=50.0, subtotal_usd=50.0,
                               cost_price_usd=10.0, base_quantity=1))
 
@@ -57,9 +57,9 @@ def test_sales_overview(concurrent_client, concurrent_engine, monkeypatch):
 
     # 商品排行（按金额降序）
     assert len(data["product_sales_items"]) == 2
-    assert data["product_sales_items"][0]["oem"] == "P1"
+    assert data["product_sales_items"][0]["code"] == "P1"
     assert data["product_sales_items"][0]["total_amount"] == 100.0
-    assert data["product_sales_items"][1]["oem"] == "P2"
+    assert data["product_sales_items"][1]["code"] == "P2"
     assert data["product_sales_items"][1]["total_amount"] == 50.0
 
     # ============ 单日（今天）============

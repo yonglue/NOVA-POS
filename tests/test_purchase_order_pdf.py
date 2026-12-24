@@ -47,7 +47,7 @@ def test_purchase_order_pdf_and_rate_snapshot(client: TestClient, session: Sessi
             "supplier_name": supplier.name,
             "items": [
                 {
-                    "oem": "PO-PDF-1",
+                    "code": "PO-PDF-1",
                     "name": "Artículo de prueba",
                     "brand": "GENERAL",
                     "quantity": 4,
@@ -94,7 +94,7 @@ def test_purchase_order_receipt_copy_without_cost_permission(
             "supplier_name": supplier.name,
             "items": [
                 {
-                    "oem": "PO-RECEIPT-1",
+                    "code": "PO-RECEIPT-1",
                     "name": "Artículo para recepción",
                     "brand": "GENERAL",
                     "quantity": 6,

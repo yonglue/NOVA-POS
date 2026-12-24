@@ -26,7 +26,7 @@ def _login(client, username):
 
 def test_inventory_audits_returns_parsed_batches_and_lines(real_auth_client, session):
     _staff(session, "auditor_mobile", ["parts:stock_adjust", "parts:view"])
-    part = Product(oem="AUD-1", name="Filtro", brand="GENERAL", stock=10, price=10.0, cost_price=5.0, tax_rate=0.0)
+    part = Product(code="AUD-1", name="Filtro", brand="GENERAL", stock=10, price=10.0, cost_price=5.0, tax_rate=0.0)
     session.add(part)
     session.commit()
     session.refresh(part)
@@ -73,7 +73,7 @@ def test_inventory_audits_returns_parsed_batches_and_lines(real_auth_client, ses
     assert changed["notes"] == "Revisión matutina"
     assert len(changed["items"]) == 1
     line = changed["items"][0]
-    assert line["oem"] == "AUD-1"
+    assert line["code"] == "AUD-1"
     assert line["type"] == "OUT"
     assert float(line["quantity"]) == 3.0
     assert float(line["balance_after"]) == 7.0

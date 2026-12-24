@@ -266,9 +266,9 @@
             >
               <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-muted font-mono text-[11px] font-black text-muted">{{ index + 1 }}</span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-bold text-primary">{{ row.name || row.oem || labels.newRow }}</span>
+                <span class="block truncate text-sm font-bold text-primary">{{ row.name || row.code || labels.newRow }}</span>
                 <span class="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span class="truncate font-mono text-[10px] text-muted">{{ row.oem || "—" }}</span>
+                  <span class="truncate font-mono text-[10px] text-muted">{{ row.code || "—" }}</span>
                   <span class="text-[10px] text-muted">· {{ row.brand }}</span>
                   <MobileBadge :tone="badgeTone(rowStatus(row).type)">{{ rowStatus(row).label }}</MobileBadge>
                 </span>
@@ -290,15 +290,15 @@
 
               <div class="grid grid-cols-2 gap-3">
                 <div class="col-span-2">
-                  <label :for="`bulk-oem-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.oem }} *</label>
+                  <label :for="`bulk-code-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.code }} *</label>
                   <input
-                    :id="`bulk-oem-${row.uid}`"
-                    v-model="row.oem"
+                    :id="`bulk-code-${row.uid}`"
+                    v-model="row.code"
                     type="text"
                     spellcheck="false"
                     autocapitalize="characters"
                     class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 font-mono text-sm font-bold uppercase text-primary outline-none focus:border-accent"
-                    :data-testid="`bulk-oem-${index}`"
+                    :data-testid="`bulk-code-${index}`"
                     @blur="normalizeRowCode(row)"
                   />
                 </div>
@@ -551,7 +551,7 @@ const labels = localizeReactive({
   iva: "IVA",
   margin: "Margen",
   cost: "Costo",
-  oem: "Código",
+  code: "Código",
   name: "Descripción",
   brand: "Marca",
   price: "Precio reg.",
@@ -781,7 +781,7 @@ function requestClose() {
 }
 
 function normalizeRowCode(row) {
-  row.oem = normalizeBulkCode(row.oem);
+  row.code = normalizeBulkCode(row.code);
 }
 function normalizeRowBrand(row) {
   row.brand = normalizeBulkBrand(row.brand);

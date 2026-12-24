@@ -73,7 +73,7 @@
       >
         <button
           v-for="(part, index) in results"
-          :key="part.id ?? `${part.oem}-${index}`"
+          :key="part.id ?? `${part.code}-${index}`"
           type="button"
           :data-active="index === activeIndex"
           class="flex min-h-[52px] w-full items-center justify-between gap-4 border-b border-line/40 px-3 py-1.5 text-left transition-colors last:border-b-0"
@@ -83,7 +83,7 @@
           @mouseenter="activeIndex = index"
         >
           <span class="min-w-0">
-            <span class="block font-mono font-bold text-[12px] text-primary">{{ part.oem }}</span>
+            <span class="block font-mono font-bold text-[12px] text-primary">{{ part.code }}</span>
             <span class="mt-0.5 block text-[14px] font-semibold leading-snug text-secondary line-clamp-2">{{ part.name }}</span>
           </span>
           <span class="shrink-0 text-right">
@@ -160,7 +160,7 @@ const openBulkCreate = () => {
   const text = query.value.trim();
   const looksLikeCode = text.length >= 3 && !text.includes(" ");
   bulkCreateInitialRows.value = text
-    ? [looksLikeCode ? { oem: text, name: "", brand: "GENERAL" } : { oem: "", name: text, brand: "GENERAL" }]
+    ? [looksLikeCode ? { code: text, name: "", brand: "GENERAL" } : { code: "", name: text, brand: "GENERAL" }]
     : [];
   bulkCreateContext.value = {
     title: localize("Crear producto desde la venta"),
@@ -181,7 +181,7 @@ const handleBulkCreated = async (created = []) => {
     console.warn("fetchParts tras crear producto falló:", err);
   }
   const first = list[0];
-  query.value = first.oem || query.value;
+  query.value = first.code || query.value;
   updateDropdownPosition();
   open.value = true;
   nextTick(() => inputRef.value?.focus?.());
@@ -199,7 +199,7 @@ const normalizeCode = (value) => String(value || "").trim().toUpperCase();
 const exactIndex = computed(() => {
   const index = new Map();
   for (const part of props.partsList || []) {
-    for (const key of [part?.oem]) {
+    for (const key of [part?.code]) {
       const normalized = normalizeCode(key);
       if (normalized && !index.has(normalized)) index.set(normalized, part);
     }
@@ -217,7 +217,7 @@ const results = computed(() => {
     PRODUCT_SEARCH_FIELDS,
     8,
   );
-  return exact && !matches.some((part) => part.id === exact.id || part.oem === exact.oem)
+  return exact && !matches.some((part) => part.id === exact.id || part.code === exact.code)
     ? [exact, ...matches].slice(0, 8)
     : matches;
 });
@@ -289,7 +289,7 @@ const choose = (part) => {
   const text = query.value.trim();
   const code = exactIndex.value.has(normalizeCode(text))
     ? text
-    : (part.oem || text);
+    : (part.code || text);
   emit("add-part", { part, code });
   clearQuery();
   focus();

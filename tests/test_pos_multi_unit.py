@@ -83,21 +83,21 @@ def _payload(items, **over):
     return POSOrderCreatePayload(**base)
 
 
-def _item(oem="SKU-1", name="Test Item", qty=2, price=Decimal("10"),
+def _item(code="SKU-1", name="Test Item", qty=2, price=Decimal("10"),
           unit_code=None, brand="GENERAL"):
     return POSItemPayload(
-        oem=oem, name=name, brand=brand,
+        code=code, name=name, brand=brand,
         quantity=qty, price=price, unit_code=unit_code,
     )
 
 
 def test_no_unit_code_falls_back_to_legacy_behavior(engine):
     with Session(engine) as s:
-        p = Product(oem="SKU-A", name="Producto", stock=100, price=10)
+        p = Product(code="SKU-A", name="Producto", stock=100, price=10)
         s.add(p); s.commit()
 
         result = create_pos_order(
-            payload=_payload([_item(oem="SKU-A", qty=3)]),
+            payload=_payload([_item(code="SKU-A", qty=3)]),
             actor=_actor(), session=s,
         )
         assert result["status"] == "success"
@@ -113,11 +113,11 @@ def test_no_unit_code_falls_back_to_legacy_behavior(engine):
 
 def test_with_unit_code_but_no_units_defined_falls_back(engine):
     with Session(engine) as s:
-        p = Product(oem="SKU-B", name="Filtro", stock=50, price=8)
+        p = Product(code="SKU-B", name="Filtro", stock=50, price=8)
         s.add(p); s.commit()
 
         result = create_pos_order(
-            payload=_payload([_item(oem="SKU-B", qty=2, price=Decimal("8"), unit_code="box")]),
+            payload=_payload([_item(code="SKU-B", qty=2, price=Decimal("8"), unit_code="box")]),
             actor=_actor(), session=s,
         )
         assert result["status"] == "success"
@@ -131,7 +131,7 @@ def test_with_unit_code_but_no_units_defined_falls_back(engine):
 
 def test_box_unit_multiplies_stock_deduction(engine):
     with Session(engine) as s:
-        p = Product(oem="SKU-C", name="Aceite", stock=100, price=120)
+        p = Product(code="SKU-C", name="Aceite", stock=100, price=120)
         s.add(p); s.commit(); s.refresh(p)
         s.add(ProductUnit(product_id=p.id, code="unit", name="Unidad",
                           is_base=True, qty_per_base=Decimal("1")))
@@ -140,7 +140,7 @@ def test_box_unit_multiplies_stock_deduction(engine):
         s.commit()
 
         create_pos_order(
-            payload=_payload([_item(oem="SKU-C", qty=2, price=Decimal("2880"),
+            payload=_payload([_item(code="SKU-C", qty=2, price=Decimal("2880"),
                                     unit_code="box")]),
             actor=_actor(), session=s,
         )
@@ -159,7 +159,7 @@ def test_box_unit_multiplies_stock_deduction(engine):
 
 def test_base_unit_code_equals_quantity(engine):
     with Session(engine) as s:
-        p = Product(oem="SKU-D", name="Item", stock=20, price=5)
+        p = Product(code="SKU-D", name="Item", stock=20, price=5)
         s.add(p); s.commit(); s.refresh(p)
         s.add(ProductUnit(product_id=p.id, code="unit", name="Unidad",
                           is_base=True, qty_per_base=Decimal("1")))
@@ -168,7 +168,7 @@ def test_base_unit_code_equals_quantity(engine):
         s.commit()
 
         create_pos_order(
-            payload=_payload([_item(oem="SKU-D", qty=5, price=Decimal("5"),
+            payload=_payload([_item(code="SKU-D", qty=5, price=Decimal("5"),
                                     unit_code="unit")]),
             actor=_actor(), session=s,
         )
@@ -181,7 +181,7 @@ def test_base_unit_code_equals_quantity(engine):
 
 def test_insufficient_stock_with_unit_conversion(engine):
     with Session(engine) as s:
-        p = Product(oem="SKU-E", name="Item", stock=20, price=120)
+        p = Product(code="SKU-E", name="Item", stock=20, price=120)
         s.add(p); s.commit(); s.refresh(p)
         s.add(ProductUnit(product_id=p.id, code="unit", name="Unidad",
                           is_base=True, qty_per_base=Decimal("1")))
@@ -191,7 +191,7 @@ def test_insufficient_stock_with_unit_conversion(engine):
 
         with pytest.raises(HTTPException) as ei:
             create_pos_order(
-                payload=_payload([_item(oem="SKU-E", qty=2,
+                payload=_payload([_item(code="SKU-E", qty=2,
                                         price=Decimal("2880"), unit_code="box")]),
                 actor=_actor(), session=s,
             )
@@ -204,7 +204,7 @@ def test_insufficient_stock_with_unit_conversion(engine):
 
 def test_unknown_unit_code_rejected(engine):
     with Session(engine) as s:
-        p = Product(oem="SKU-F", name="Item", stock=10, price=10)
+        p = Product(code="SKU-F", name="Item", stock=10, price=10)
         s.add(p); s.commit(); s.refresh(p)
         s.add(ProductUnit(product_id=p.id, code="unit", name="Unidad",
                           is_base=True, qty_per_base=Decimal("1")))
@@ -212,7 +212,7 @@ def test_unknown_unit_code_rejected(engine):
 
         with pytest.raises(HTTPException) as ei:
             create_pos_order(
-                payload=_payload([_item(oem="SKU-F", qty=1, unit_code="pallet")]),
+                payload=_payload([_item(code="SKU-F", qty=1, unit_code="pallet")]),
                 actor=_actor(), session=s,
             )
         assert ei.value.status_code == 400
@@ -221,7 +221,7 @@ def test_unknown_unit_code_rejected(engine):
 def test_products_packaging_fields_convert_and_validate_client_base_quantity(engine):
     with Session(engine) as s:
         p = Product(
-            oem="SKU-G",
+            code="SKU-G",
             name="Drinks",
             stock=100,
             price=5,
@@ -236,7 +236,7 @@ def test_products_packaging_fields_convert_and_validate_client_base_quantity(eng
             payload=_payload(
                 [
                     POSItemPayload(
-                        oem="SKU-G",
+                        code="SKU-G",
                         name="Drinks",
                         quantity=2,
                         price=Decimal("120"),
@@ -276,7 +276,7 @@ def test_fmcg_unit_beats_legacy_packaging_qty(engine):
     """FMCG qty_per_base 必须优先于 Product.packaging_qty（即使 legacy 值 > 1）。"""
     with Session(engine) as s:
         p = Product(
-            oem="SKU-FMCG-PRIORITY",
+            code="SKU-FMCG-PRIORITY",
             name="Drink",
             stock=100,
             price=10,
@@ -291,7 +291,7 @@ def test_fmcg_unit_beats_legacy_packaging_qty(engine):
         s.commit()
 
         create_pos_order(
-            payload=_payload([_item(oem="SKU-FMCG-PRIORITY", qty=2,
+            payload=_payload([_item(code="SKU-FMCG-PRIORITY", qty=2,
                                     price=Decimal("240"), unit_code="box")]),
             actor=_actor(), session=s,
         )
@@ -304,7 +304,7 @@ def test_fmcg_unit_beats_legacy_packaging_qty(engine):
 def test_client_base_quantity_cannot_override_server_conversion(engine):
     with Session(engine) as s:
         p = Product(
-            oem="SKU-H",
+            code="SKU-H",
             name="Drinks",
             stock=100,
             price=5,
@@ -318,7 +318,7 @@ def test_client_base_quantity_cannot_override_server_conversion(engine):
                 payload=_payload(
                     [
                         POSItemPayload(
-                            oem="SKU-H",
+                            code="SKU-H",
                             name="Drinks",
                             quantity=1,
                             price=Decimal("120"),
@@ -340,13 +340,13 @@ def test_decimal_base_unit_sells_and_deducts_fraction(engine):
     """Litro/Metro 这类 allows_decimal 单位允许 0.5 瓶/米，库存与流水都保留小数。"""
     with Session(engine) as s:
         s.add(Unit(name="Litro", allows_decimal=True))
-        p = Product(oem="SKU-LITRO", name="Jugo", stock=Decimal("10.5"),
+        p = Product(code="SKU-LITRO", name="Jugo", stock=Decimal("10.5"),
                     price=Decimal("2"), base_unit="Litro")
         s.add(p)
         s.commit()
 
         create_pos_order(
-            payload=_payload([_item(oem="SKU-LITRO", qty=Decimal("0.5"),
+            payload=_payload([_item(code="SKU-LITRO", qty=Decimal("0.5"),
                                     price=Decimal("2"))]),
             actor=_actor(), session=s,
         )
@@ -364,13 +364,13 @@ def test_decimal_refund_restores_fraction_and_keeps_trace(engine):
     """0.5 Litro 的销售退回 0.25 Litro，库存、退款行和订单累计都要保留小数。"""
     with Session(engine) as s:
         s.add(Unit(name="Litro", allows_decimal=True))
-        p = Product(oem="SKU-LITRO-REF", name="Jugo", stock=Decimal("10.5"),
+        p = Product(code="SKU-LITRO-REF", name="Jugo", stock=Decimal("10.5"),
                     price=Decimal("2"), base_unit="Litro")
         s.add(p)
         s.commit()
 
         result = create_pos_order(
-            payload=_payload([_item(oem="SKU-LITRO-REF", qty=Decimal("0.5"),
+            payload=_payload([_item(code="SKU-LITRO-REF", qty=Decimal("0.5"),
                                     price=Decimal("2"))]),
             actor=_actor(), session=s,
         )
@@ -402,14 +402,14 @@ def test_decimal_refund_restores_fraction_and_keeps_trace(engine):
 def test_integer_base_unit_rejects_fraction(engine):
     with Session(engine) as s:
         s.add(Unit(name="Unidad", allows_decimal=False))
-        p = Product(oem="SKU-UNIT", name="Tornillo", stock=10,
+        p = Product(code="SKU-UNIT", name="Tornillo", stock=10,
                     price=1, base_unit="Unidad")
         s.add(p)
         s.commit()
 
         with pytest.raises(HTTPException) as ei:
             create_pos_order(
-                payload=_payload([_item(oem="SKU-UNIT", qty=Decimal("1.5"),
+                payload=_payload([_item(code="SKU-UNIT", qty=Decimal("1.5"),
                                         price=Decimal("1"))]),
                 actor=_actor(), session=s,
             )
@@ -422,7 +422,7 @@ def test_integer_base_unit_rejects_fraction(engine):
 def test_packaging_unit_rejects_fraction_even_when_base_decimal(engine):
     with Session(engine) as s:
         s.add(Unit(name="Litro", allows_decimal=True))
-        p = Product(oem="SKU-PACK-DEC", name="Aceite", stock=100,
+        p = Product(code="SKU-PACK-DEC", name="Aceite", stock=100,
                     price=10, base_unit="Litro", packaging_qty=12,
                     packaging_unit="Caja")
         s.add(p)
@@ -430,7 +430,7 @@ def test_packaging_unit_rejects_fraction_even_when_base_decimal(engine):
 
         with pytest.raises(HTTPException) as ei:
             create_pos_order(
-                payload=_payload([_item(oem="SKU-PACK-DEC", qty=Decimal("1.5"),
+                payload=_payload([_item(code="SKU-PACK-DEC", qty=Decimal("1.5"),
                                         price=Decimal("180"), unit_code="box")]),
                 actor=_actor(), session=s,
             )

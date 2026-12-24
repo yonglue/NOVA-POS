@@ -7,7 +7,7 @@ from app.models import AuditLog
 
 def _payload(**overrides):
     body = {
-        "oem": "LOW-MARGIN-1",
+        "code": "LOW-MARGIN-1",
         "name": "Producto margen bajo",
         "brand": "GENERAL",
         "category": "General",
@@ -40,13 +40,13 @@ def test_create_low_margin_part_writes_audit(client: TestClient, session: Sessio
 def test_update_low_margin_part_writes_audit(client: TestClient, session: Session):
     created = client.post(
         "/api/parts/json",
-        json=_payload(oem="LOW-MARGIN-2", price="20.00", cost_price="10.00"),
+        json=_payload(code="LOW-MARGIN-2", price="20.00", cost_price="10.00"),
     )
     assert created.status_code == 200, created.text
 
     response = client.put(
         f"/api/parts/{created.json()['id']}/json",
-        json=_payload(oem="LOW-MARGIN-2", price="5.00", cost_price="10.00"),
+        json=_payload(code="LOW-MARGIN-2", price="5.00", cost_price="10.00"),
     )
 
     assert response.status_code == 200, response.text

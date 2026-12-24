@@ -32,7 +32,7 @@ router = APIRouter(tags=["进销存"])
 # 🌟 定义专属的请求载荷（防止因为模型必填字段缺失导致 422 报错）
 class ManualTransactionPayload(BaseModel):
     type: str
-    part_oem: str
+    part_code: str
     part_name: str
     quantity: PositiveQuantity = Field(le=10_000_000)
     unit_price: float = Field(ge=0, allow_inf_nan=False)
@@ -41,23 +41,23 @@ class ManualTransactionPayload(BaseModel):
     request_id: Optional[str] = Field(default=None, max_length=64)
 
 
-def _resolve_part_by_oem(session: Session, oem: str) -> Product:
+def _resolve_part_by_code(session: Session, code: str) -> Product:
     """手工流水没有 brand 字段：同编码多品牌时必须拒绝，不能任选一行改库存。"""
-    matches = session.exec(select(Product).where(Product.oem == oem)).all()
+    matches = session.exec(select(Product).where(Product.code == code)).all()
     if not matches:
         raise HTTPException(
             status_code=404,
-            detail=t("TX_PRODUCT_CODE_NOT_FOUND", oem=oem),
+            detail=t("TX_PRODUCT_CODE_NOT_FOUND", code=code),
         )
     if len(matches) > 1:
         raise HTTPException(
             status_code=400,
-            detail=t("TX_CODE_AMBIGUOUS", oem=oem),
+            detail=t("TX_CODE_AMBIGUOUS", code=code),
         )
     if not matches[0].is_active:
         raise HTTPException(
             status_code=409,
-            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=oem)},
+            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", code=code)},
         )
     return matches[0]
 
@@ -103,12 +103,12 @@ def get_transactions(
         search = f"%{clean_q}%"
         
         # 在 SQL 层面清洗字段：去 - 去空格，并转大写
-        clean_oem = func.upper(func.replace(func.replace(InventoryTransaction.part_oem, '-', ''), ' ', ''))
+        clean_code = func.upper(func.replace(func.replace(InventoryTransaction.part_code, '-', ''), ' ', ''))
         clean_name = func.upper(func.replace(func.replace(InventoryTransaction.part_name, '-', ''), ' ', ''))
         clean_cust = func.upper(func.replace(func.replace(InventoryTransaction.customer_or_supplier, '-', ''), ' ', ''))
         
         base = base.where(
-            clean_oem.like(search) |
+            clean_code.like(search) |
             clean_name.like(search) |
             clean_cust.like(search)
         )
@@ -200,7 +200,7 @@ def create_transaction(
     if replayed is not None:
         return replayed
 
-    part = _resolve_part_by_oem(session, payload.part_oem)
+    part = _resolve_part_by_code(session, payload.part_code)
 
     try:
         # D1：锁行、负库存校验、结余、流水与审计统一交给 stock service。
@@ -358,7 +358,7 @@ def delete_transaction(
 
     # 审计批次4.12 #15：先锁行再读 stock，反冲流水的 balance_after
     # 才不会被并发销售/收货夹在读取与更新之间造成结余漂移。
-    # 优先用不可变的 part_id；商品改过编码 也不能按旧快照 part_oem 找错商品。
+    # 优先用不可变的 part_id；商品改过编码 也不能按旧快照 part_code 找错商品。
     if tx.part_id is not None:
         part = session.exec(
             select(Product).where(Product.id == tx.part_id).with_for_update()
@@ -371,12 +371,12 @@ def delete_transaction(
     else:
         # 兼容 part_id 为空的历史流水：只有这种情况才按编码回退。
         matches = session.exec(
-            select(Product).where(Product.oem == tx.part_oem).with_for_update()
+            select(Product).where(Product.code == tx.part_code).with_for_update()
         ).all()
         if len(matches) > 1:
             raise HTTPException(
                 status_code=400,
-                detail=t("TX_ROLLBACK_AMBIGUOUS", oem=tx.part_oem),
+                detail=t("TX_ROLLBACK_AMBIGUOUS", code=tx.part_code),
             )
         if not matches:
             raise HTTPException(
@@ -421,7 +421,7 @@ def delete_transaction(
         # 而是保留原行并写一条等额反向流水，账本连续且可追责。
         reversal = InventoryTransaction(
             part_id=part.id,
-            part_oem=tx.part_oem,
+            part_code=tx.part_code,
             part_name=tx.part_name,
             type="OUT" if tx.type == "IN" else "IN",
             quantity=tx.quantity,
@@ -441,7 +441,7 @@ def delete_transaction(
             role=actor.role,
             action="UPDATE_STOCK",
             details=(
-                f"Inventario revertido al anular transacción: {part.name} (Código: {tx.part_oem}), "
+                f"Inventario revertido al anular transacción: {part.name} (Código: {tx.part_code}), "
                 f"stock anterior: {old_stock} -> stock nuevo: {new_stock} "
                 f"(transacción #{tx.id} anulada con contrapartida)"
             ),

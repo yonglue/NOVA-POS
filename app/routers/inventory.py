@@ -133,15 +133,15 @@ def get_parts_paginated(
         q_text = q.strip()
         q_compact = compact(q_text)
         if q_compact:
-            exact_oem = func.lower(Product.oem) == q_text.lower()
+            exact_code = func.lower(Product.code) == q_text.lower()
             exact_internal = func.lower(func.coalesce(Product.internal_code, "")) == q_text.lower()
-            prefix_oem = Product.oem.ilike(f"{q_text}%")
+            prefix_code = Product.code.ilike(f"{q_text}%")
             prefix_internal = func.coalesce(Product.internal_code, "").ilike(f"{q_text}%")
             order_by = [
                 sa_case(
-                    (exact_oem, 0),
+                    (exact_code, 0),
                     (exact_internal, 1),
-                    (prefix_oem, 2),
+                    (prefix_code, 2),
                     (prefix_internal, 3),
                     else_=4,
                 ),
@@ -333,14 +333,14 @@ def audit_inventory(
         if part.stock != item.expected_stock:
             conflicts.append({
                 "part_id": part.id,
-                "oem": part.oem,
+                "code": part.code,
                 "name": part.name,
                 "expected_stock": float(item.expected_stock),
                 "current_stock": float(part.stock),
             })
     if conflicts:
         names = "；".join(
-            f"{c['oem']} {c['expected_stock']}→{c['current_stock']}"
+            f"{c['code']} {c['expected_stock']}→{c['current_stock']}"
             for c in conflicts[:5]
         )
         raise HTTPException(
@@ -378,7 +378,7 @@ def audit_inventory(
                     "code": "AUDIT_REASON_REQUIRED",
                     "message": (
                         "Indique el motivo de la diferencia: "
-                        f"{part.oem} {part.name}"
+                        f"{part.code} {part.name}"
                     ),
                     "part_id": part.id,
                 },
@@ -491,7 +491,7 @@ def mobile_stock_in(
                 status_code=409,
                 detail={
                     "code": "PART_ARCHIVED",
-                    "message": t("PART_ARCHIVED", oem=", ".join(p.oem for p in archived[:10])),
+                    "message": t("PART_ARCHIVED", code=", ".join(p.code for p in archived[:10])),
                 },
             )
 
@@ -519,7 +519,7 @@ def mobile_stock_in(
             tx_counterparty = f"Ingreso rápido móvil|{batch_no}|{operator}"
             tx = InventoryTransaction(
                 part_id=part.id,
-                part_oem=part.oem,
+                part_code=part.code,
                 part_name=part.name,
                 type="PURCHASE_RECEIVE",
                 kind=classify_inventory_kind(
@@ -538,7 +538,7 @@ def mobile_stock_in(
             processed_count += 1
 
             audit_logs.append(
-                f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(Código:{part.oem}) "
+                f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(Código:{part.code}) "
                 f"stock anterior:{format_qty(old_stock)} -> +{format_qty(item.quantity)}"
             )
 
@@ -690,7 +690,7 @@ def list_inventory_audits(
             lines_by_batch.setdefault(tx.batch_no or "", []).append({
                 "id": tx.id,
                 "part_id": tx.part_id,
-                "oem": tx.part_oem,
+                "code": tx.part_code,
                 "name": tx.part_name,
                 "type": tx.type,
                 "kind": _tx_kind(tx),
@@ -777,7 +777,7 @@ def list_inventory_transactions(
         for token in tokens:
             clauses.append(
                 or_(
-                    sql_words(InventoryTransaction.part_oem, use_regexp).like(f"%{token}%"),
+                    sql_words(InventoryTransaction.part_code, use_regexp).like(f"%{token}%"),
                     sql_words(InventoryTransaction.part_name, use_regexp).like(f"%{token}%"),
                     sql_words(InventoryTransaction.customer_or_supplier, use_regexp).like(f"%{token}%"),
                     func.lower(func.coalesce(InventoryTransaction.batch_no, "")).like(f"%{token}%"),
@@ -812,7 +812,7 @@ def list_inventory_transactions(
             "id": tx.id,
             "timestamp": tx.timestamp.strftime("%Y-%m-%d %H:%M:%S") if tx.timestamp else "",
             "part_id": tx.part_id,
-            "oem": tx.part_oem,
+            "code": tx.part_code,
             "name": tx.part_name,
             "type": tx.type,
             "kind": _tx_kind(tx),

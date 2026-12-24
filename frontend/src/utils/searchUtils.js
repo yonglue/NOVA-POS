@@ -12,7 +12,7 @@
 
 // 商品搜索统一字段：收银、库存、调价共用核心字段；库存额外保留上下文。
 export const PRODUCT_SEARCH_FIELDS = Object.freeze([
-  "oem",
+  "code",
   "name",
   "brand",
   "cross_references",

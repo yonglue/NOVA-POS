@@ -64,7 +64,7 @@
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
             <MobileBadge tone="accent">{{ part.brand || labels.general }}</MobileBadge>
-            <span class="truncate font-mono text-[11px] text-muted">{{ part.oem }}</span>
+            <span class="truncate font-mono text-[11px] text-muted">{{ part.code }}</span>
           </div>
           <p class="mt-1 line-clamp-2 text-sm font-bold leading-tight text-primary">{{ part.name }}</p>
           <p class="mt-1 text-[11px] font-semibold text-muted">
@@ -85,7 +85,7 @@
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
             <MobileBadge tone="accent">{{ lookupResult.brand || labels.general }}</MobileBadge>
-            <span class="truncate font-mono text-[11px] text-muted">{{ lookupResult.oem }}</span>
+            <span class="truncate font-mono text-[11px] text-muted">{{ lookupResult.code }}</span>
           </div>
           <h3 class="mt-1.5 text-base font-black leading-tight text-primary">{{ lookupResult.name }}</h3>
         </div>
@@ -141,7 +141,7 @@
         >
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0 flex-1">
-              <p class="truncate font-mono text-[10px] text-muted">{{ line.part.oem }}</p>
+              <p class="truncate font-mono text-[10px] text-muted">{{ line.part.code }}</p>
               <p class="mt-0.5 line-clamp-2 text-sm font-bold leading-tight text-primary">{{ line.part.name }}</p>
             </div>
             <button
@@ -218,7 +218,7 @@
         >
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0 flex-1">
-              <p class="truncate font-mono text-[10px] text-muted">{{ entry.part.oem }}</p>
+              <p class="truncate font-mono text-[10px] text-muted">{{ entry.part.code }}</p>
               <p class="mt-0.5 line-clamp-2 text-sm font-bold leading-tight text-primary">{{ entry.part.name }}</p>
             </div>
             <button
@@ -620,7 +620,7 @@ const reviewLines = computed(() => {
       return {
         key: entry.part.id,
         name: entry.part.name,
-        code: entry.part.oem || "",
+        code: entry.part.code || "",
         value: `${formatQty(entry.expected_stock)} → ${formatQty(entry.actual_stock)}`,
         valueClass: diff === 0 ? "text-success" : "text-warning-dark",
         extra: diff === 0 ? labels.countDiffZero : diffLabel(entry),
@@ -632,7 +632,7 @@ const reviewLines = computed(() => {
   return currentLines.value.map((line) => ({
     key: line.part.id,
     name: line.part.name,
-    code: line.part.oem || "",
+    code: line.part.code || "",
     value: `${isIn ? "+" : "-"}${formatQty(line.quantity)} ${unitLabel(line.part, line.quantity)}`,
     valueClass: isIn ? "text-success" : "text-danger",
   }));

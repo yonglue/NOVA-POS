@@ -102,7 +102,7 @@
             >
               <div class="min-w-0 flex-1">
                 <p class="truncate text-xs font-bold text-primary">{{ line.name || "—" }}</p>
-                <p class="truncate font-mono text-[10px] text-muted">{{ line.oem || "—" }}</p>
+                <p class="truncate font-mono text-[10px] text-muted">{{ line.code || "—" }}</p>
                 <p v-if="line.reason" class="mt-0.5 line-clamp-2 text-[10px] text-muted">{{ line.reason }}</p>
               </div>
               <div class="shrink-0 text-right">

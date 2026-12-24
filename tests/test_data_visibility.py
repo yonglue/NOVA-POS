@@ -30,7 +30,7 @@ def test_financial_endpoints_require_login(real_auth_client: TestClient):
 def test_dashboard_staff_has_no_profit_or_inventory_cost(
     client: TestClient, session: Session
 ):
-    session.add(Product(oem="VIS-1", name="Vis", stock=10, cost_price=5, price=10))
+    session.add(Product(code="VIS-1", name="Vis", stock=10, cost_price=5, price=10))
     session.add(
         Order(
             order_no="VIS-ORDER",
@@ -92,7 +92,7 @@ def test_supplier_debt_masked_for_warehouse(client: TestClient, session: Session
 
 
 def test_dashboard_manager_keeps_profit_and_cost(client: TestClient, session: Session):
-    session.add(Product(oem="VIS-2", name="Vis2", stock=10, cost_price=5, price=10))
+    session.add(Product(code="VIS-2", name="Vis2", stock=10, cost_price=5, price=10))
     session.commit()
 
     _act_as(
@@ -110,7 +110,7 @@ def test_dashboard_manager_keeps_profit_and_cost(client: TestClient, session: Se
 
 
 def test_parts_cost_masked_for_staff(client: TestClient, session: Session):
-    session.add(Product(oem="VIS-3", name="Vis3", stock=10, cost_price=5, price=10))
+    session.add(Product(code="VIS-3", name="Vis3", stock=10, cost_price=5, price=10))
     session.commit()
 
     _act_as(Actor(username="staff", role="staff", permissions=["parts:view"]))
@@ -151,7 +151,7 @@ def test_pos_order_items_cost_masked_for_cashier(client: TestClient, session: Se
     session.add(
         OrderItem(
             order_id=order.id,
-            oem="VIS-4",
+            code="VIS-4",
             name="Vis4",
             quantity=2,
             price_usd=10,
@@ -184,7 +184,7 @@ def test_purchase_order_masks_amounts_and_unit_prices(
     supplier = Supplier(name="VIS Supplier")
     session.add(supplier)
     session.flush()
-    items = [{"oem": "VIS-5", "name": "Vis5", "brand": "GENERAL", "quantity": 3, "unit_price": 4.5}]
+    items = [{"code": "VIS-5", "name": "Vis5", "brand": "GENERAL", "quantity": 3, "unit_price": 4.5}]
     session.add(
         PurchaseOrder(
             po_no="VIS-PO",
@@ -220,13 +220,13 @@ def test_purchase_order_masks_amounts_and_unit_prices(
 def test_part_update_without_cost_permission_keeps_original(
     client: TestClient, session: Session
 ):
-    part = Product(oem="VIS-6", name="Vis6", stock=1, cost_price=5, price=10)
+    part = Product(code="VIS-6", name="Vis6", stock=1, cost_price=5, price=10)
     session.add(part)
     session.commit()
 
     _act_as(Actor(username="manager", role="manager", permissions=["parts:manage"]))
     payload = {
-        "oem": part.oem,
+        "code": part.code,
         "name": part.name,
         "brand": part.brand,
         "category": part.category,
@@ -282,7 +282,7 @@ def test_report_center_hides_cost_and_profit(client: TestClient, session: Sessio
     session.add(
         OrderItem(
             order_id=order.id,
-            oem="VIS-7",
+            code="VIS-7",
             name="Vis7",
             quantity=2,
             price_usd=10,
@@ -290,7 +290,7 @@ def test_report_center_hides_cost_and_profit(client: TestClient, session: Sessio
             cost_price_usd=5,
         )
     )
-    session.add(Product(oem="VIS-8", name="Vis8", stock=2, cost_price=5, price=10))
+    session.add(Product(code="VIS-8", name="Vis8", stock=2, cost_price=5, price=10))
     session.commit()
 
     _act_as(Actor(username="finance", role="staff", permissions=["financial:view"]))
@@ -321,7 +321,7 @@ def test_report_center_hides_cost_and_profit(client: TestClient, session: Sessio
 def test_report_export_blocks_sensitive_columns_without_permission(
     client: TestClient, session: Session
 ):
-    session.add(Product(oem="VIS-9", name="Vis9", stock=2, cost_price=5, price=10))
+    session.add(Product(code="VIS-9", name="Vis9", stock=2, cost_price=5, price=10))
     session.commit()
 
     _act_as(Actor(username="staff", role="staff", permissions=["parts:view"]))
@@ -343,7 +343,7 @@ def test_report_export_blocks_sensitive_columns_without_permission(
 def test_parts_and_financial_exports_require_field_permissions(
     client: TestClient, session: Session
 ):
-    session.add(Product(oem="VIS-10", name="Vis10", stock=2, cost_price=5, price=10))
+    session.add(Product(code="VIS-10", name="Vis10", stock=2, cost_price=5, price=10))
     session.commit()
 
     _act_as(Actor(username="staff", role="staff", permissions=["parts:view"]))
@@ -378,7 +378,7 @@ def test_transaction_history_hides_prices_without_cost_permission(
 
     session.add(
         InventoryTransaction(
-            part_oem="VIS-TX",
+            part_code="VIS-TX",
             part_name="Vis Tx",
             type="IN",
             quantity=2,

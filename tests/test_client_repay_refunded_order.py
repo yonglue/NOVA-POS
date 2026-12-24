@@ -15,7 +15,7 @@ def test_repay_skips_refunded_orders(concurrent_client, concurrent_engine):
     """已退款订单不得吃掉后续还款；还款必须落到未退款欠款单上。"""
     with Session(concurrent_engine) as s:
         # 造商品
-        p = Product(oem="REPAY-REF", name="t", brand="GENERAL",
+        p = Product(code="REPAY-REF", name="t", brand="GENERAL",
                      stock=10, price=10.0, cost_price=5.0, tax_rate=0.0)
         s.add(p); s.commit(); s.refresh(p); pid = p.id
         # 造客户，额度够
@@ -26,7 +26,7 @@ def test_repay_skips_refunded_orders(concurrent_client, concurrent_engine):
     r = concurrent_client.post("/api/pos/orders", json={
         "client_name": "Repay Refund Client", "client_id": cid,
         "payment_method": "Fiado", "sale_mode": "mayor", "bcv_rate": 900.0,
-        "items": [{"oem": "REPAY-REF", "name": "t", "brand": "GENERAL",
+        "items": [{"code": "REPAY-REF", "name": "t", "brand": "GENERAL",
                    "quantity": 5, "price": "10"}],
     })
     assert r.status_code in (200, 201), r.text
@@ -40,7 +40,7 @@ def test_repay_skips_refunded_orders(concurrent_client, concurrent_engine):
     r = concurrent_client.post("/api/pos/orders", json={
         "client_name": "Repay Refund Client", "client_id": cid,
         "payment_method": "Fiado", "sale_mode": "mayor", "bcv_rate": 900.0,
-        "items": [{"oem": "REPAY-REF", "name": "t", "brand": "GENERAL",
+        "items": [{"code": "REPAY-REF", "name": "t", "brand": "GENERAL",
                    "quantity": 5, "price": "10"}],
     })
     assert r.status_code in (200, 201), r.text

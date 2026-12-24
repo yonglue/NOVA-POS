@@ -7,7 +7,7 @@ from app.models import InventoryTransaction, Product
 
 def test_delete_part_with_stock_is_rejected(client: TestClient, session: Session):
     """货还在仓库时不能删，否则库存凭空消失、没有出库流水。"""
-    part = Product(oem="SOFT-DEL-STOCK", name="有库存商品", brand="GENERAL", stock=3)
+    part = Product(code="SOFT-DEL-STOCK", name="有库存商品", brand="GENERAL", stock=3)
     session.add(part)
     session.commit()
     session.refresh(part)
@@ -25,14 +25,14 @@ def test_delete_part_with_stock_is_rejected(client: TestClient, session: Session
 
 
 def test_delete_part_with_history_archives(client: TestClient, session: Session):
-    part = Product(oem="SOFT-DEL-1", name="有流水商品", brand="GENERAL", stock=0)
+    part = Product(code="SOFT-DEL-1", name="有流水商品", brand="GENERAL", stock=0)
     session.add(part)
     session.commit()
     session.refresh(part)
     session.add(
         InventoryTransaction(
             part_id=part.id,
-            part_oem=part.oem,
+            part_code=part.code,
             part_name=part.name,
             type="IN",
             quantity=1,
@@ -71,7 +71,7 @@ def test_delete_part_with_history_archives(client: TestClient, session: Session)
 def test_delete_part_without_history_physically_deletes(
     client: TestClient, session: Session
 ):
-    part = Product(oem="SOFT-DEL-2", name="无流水商品", brand="GENERAL", stock=0)
+    part = Product(code="SOFT-DEL-2", name="无流水商品", brand="GENERAL", stock=0)
     session.add(part)
     session.commit()
     session.refresh(part)
@@ -92,7 +92,7 @@ def test_archived_product_excluded_from_inventory_value(
 ):
     """归档商品（历史数据里可能还带 stock）不能再计入任何库存汇总。"""
     archived = Product(
-        oem="ARCH-STAT-1",
+        code="ARCH-STAT-1",
         name="归档商品",
         brand="GENERAL",
         stock=10,
@@ -117,7 +117,7 @@ def test_archived_product_excluded_from_inventory_value(
 def test_archived_list_and_restore(client: TestClient, session: Session):
     """归档商品不再混在主列表，但能在“已归档”里找到并恢复。"""
     archived = Product(
-        oem="ARCH-RESTORE-1",
+        code="ARCH-RESTORE-1",
         name="可恢复商品",
         brand="GENERAL",
         stock=0,

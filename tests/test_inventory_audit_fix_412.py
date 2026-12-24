@@ -4,8 +4,8 @@ from sqlmodel import Session, select
 from app.models import InventoryTransaction, Product
 
 
-def _mk_part(session, oem, stock=7, price=10.0, cost=5.0):
-    p = Product(oem=oem, name=oem, brand="GENERAL", stock=stock,
+def _mk_part(session, code, stock=7, price=10.0, cost=5.0):
+    p = Product(code=code, name=code, brand="GENERAL", stock=stock,
                 price=price, cost_price=cost, tax_rate=0.0)
     session.add(p)
     session.commit()

@@ -173,12 +173,12 @@ def test_resumen_caja_upload_enforces_owner_scope(client, session, tmp_path, mon
 
 # ───────────────────────── initial stock idempotency includes part_id ─────────────────────────
 
-def _create_part(client, oem: str, stock: int) -> int:
+def _create_part(client, code: str, stock: int) -> int:
     response = client.post(
         "/api/parts/json",
         json={
-            "oem": oem,
-            "name": f"Producto {oem}",
+            "code": code,
+            "name": f"Producto {code}",
             "brand": "GENERAL",
             "category": "General",
             "stock": stock,

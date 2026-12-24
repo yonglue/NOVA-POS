@@ -77,7 +77,7 @@
             >
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-xs font-bold text-primary">{{ part.name }}</span>
-                <span class="mt-0.5 block truncate font-mono text-[10px] text-muted">{{ part.oem }}<template v-if="part.category"> · {{ part.category }}</template></span>
+                <span class="mt-0.5 block truncate font-mono text-[10px] text-muted">{{ part.code }}<template v-if="part.category"> · {{ part.category }}</template></span>
               </span>
               <span class="shrink-0 font-mono text-xs font-black tabular-nums text-accent">{{ formatMoney(part.price) }}</span>
               <Plus :size="15" class="shrink-0 text-muted" />
@@ -102,7 +102,7 @@
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <p class="break-words text-sm font-bold text-primary">{{ row.part.name }}</p>
-                <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ row.part.oem }}<template v-if="row.part.category"> · {{ row.part.category }}</template></p>
+                <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ row.part.code }}<template v-if="row.part.category"> · {{ row.part.category }}</template></p>
               </div>
               <MobileIconButton
                 :aria-label="$tv('Quitar')"
@@ -280,8 +280,8 @@
                 :key="index"
                 class="rounded-lg bg-surface-raised px-2.5 py-2"
               >
-                <p class="break-words text-xs font-bold text-primary">{{ detail.name || detail.oem || "—" }}</p>
-                <p v-if="detail.oem" class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ detail.oem }}</p>
+                <p class="break-words text-xs font-bold text-primary">{{ detail.name || detail.code || "—" }}</p>
+                <p v-if="detail.code" class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ detail.code }}</p>
                 <p class="mt-1 flex items-center justify-end gap-1.5 font-mono text-xs font-bold tabular-nums">
                   <span class="text-muted line-through">{{ formatMoney(detail.old_price) }}</span>
                   <span class="text-muted">→</span>

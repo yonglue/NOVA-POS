@@ -41,7 +41,7 @@ def _seed_igtf_product(session):
     from app.models import Product
 
     part = Product(
-        oem="IGTF-API-1",
+        code="IGTF-API-1",
         name="Producto IGTF",
         brand="GENERAL",
         stock=5,
@@ -61,7 +61,7 @@ def _igtf_payload(**overrides):
         "document_kind": "INTERNAL_SALE",
         "payment_splits": {"cashUsd": 103},
         "items": [{
-            "oem": "IGTF-API-1",
+            "code": "IGTF-API-1",
             "name": "Producto IGTF",
             "brand": "GENERAL",
             "quantity": 1,

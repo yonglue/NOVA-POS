@@ -56,7 +56,7 @@ def _log_low_margin(
     session: Session,
     actor: Actor,
     *,
-    oem: str,
+    code: str,
     name: str,
     price: float,
     cost: float,
@@ -67,11 +67,11 @@ def _log_low_margin(
     margin_pct = (price - cost) / cost * 100
     if can_read_cost(actor):
         details = (
-            f"Precio regular bajo costo: {name} ({oem}) "
+            f"Precio regular bajo costo: {name} ({code}) "
             f"precio: ${price:.2f}, costo: ${cost:.2f}, margen: {margin_pct:.2f}%"
         )
     else:
-        details = f"Precio regular bajo costo: {name} ({oem})"
+        details = f"Precio regular bajo costo: {name} ({code})"
     log_action(
         session=session,
         username=actor.username,
@@ -96,12 +96,12 @@ def _normalize_tax_rate(value: Decimal, source_label: str = "tax_rate") -> Decim
     return value.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
-def _ensure_unique_oem_brand(
-    session: Session, oem: str, brand: str, exclude_id: Optional[int] = None
+def _ensure_unique_code_brand(
+    session: Session, code: str, brand: str, exclude_id: Optional[int] = None
 ) -> None:
-    """(oem, brand) 是库存唯一键；比较大小写不敏感，避免 abc/ABC 双档。"""
+    """(code, brand) 是库存唯一键；比较大小写不敏感，避免 abc/ABC 双档。"""
     stmt = select(Product).where(
-        func.upper(func.trim(Product.oem)) == oem,
+        func.upper(func.trim(Product.code)) == code,
         func.upper(func.trim(Product.brand)) == brand,
     )
     if exclude_id is not None:
@@ -109,7 +109,7 @@ def _ensure_unique_oem_brand(
     if session.exec(stmt).first():
         raise HTTPException(
             status_code=409,
-            detail=t("PRODUCT_CODE_BRAND_EXISTS", oem=oem, brand=brand),
+            detail=t("PRODUCT_CODE_BRAND_EXISTS", code=code, brand=brand),
         )
 
 
@@ -219,14 +219,14 @@ def _create_part_impl(
 
     commit=False 时只 flush，不提交；供“商品 + 图片同一事务”端点使用。
     """
-    oem = normalize_product_code(payload.oem)
+    code = normalize_product_code(payload.code)
     name = payload.name
     brand = normalize_brand(payload.brand)
     category = payload.category
     stock = payload.stock
     price = payload.price
     cost_price = payload.cost_price
-    taller_price = payload.taller_price
+    mayor2_price = payload.mayor2_price
     mayorista_price = payload.mayorista_price
     mayor3_price = payload.mayor3_price
     tax_rate = payload.tax_rate
@@ -240,7 +240,7 @@ def _create_part_impl(
     if max_stock != 9999 and max_stock < min_stock:
         raise HTTPException(status_code=400, detail=t("PART_STOCK_RANGE_INVALID"))
 
-    _ensure_unique_oem_brand(session, oem, brand)
+    _ensure_unique_code_brand(session, code, brand)
 
     if stock is not None and stock < 0:
         raise HTTPException(status_code=400, detail="stock no puede ser negativo")
@@ -259,22 +259,22 @@ def _create_part_impl(
     # 商品主数据纪律：零售价是必填价，0 元商品不能进主档。
     # POS 结账也有 0 价拦截，但只在开单时才发现会把脏数据留在商品库。
     if d_price <= 0:
-        raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=oem))
+        raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", code=code))
     if can_read_cost(actor):
         d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if d_cost_price < 0:
             raise HTTPException(status_code=400, detail="cost_price no puede ser negativo")
     else:
         d_cost_price = Decimal("0.00")
-    d_taller_price = _to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_mayor2_price = _to_decimal(mayor2_price, "mayor2_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     d_mayorista_price = _to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     d_mayor3_price = _to_decimal(mayor3_price, "mayor3_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    if d_taller_price < 0 or d_mayorista_price < 0 or d_mayor3_price < 0:
+    if d_mayor2_price < 0 or d_mayorista_price < 0 or d_mayor3_price < 0:
         raise HTTPException(status_code=400, detail="Los precios no pueden ser negativos")
     d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
     new_part = Product(
-        oem=oem,
+        code=code,
         internal_code=allocate_internal_code(session),
         name=name,
         brand=brand,
@@ -289,7 +289,7 @@ def _create_part_impl(
         # 🌟 补全必填字段的默认值
         min_stock=min_stock,
         max_stock=max_stock,
-        taller_price=float(d_taller_price),
+        mayor2_price=float(d_mayor2_price),
         mayorista_price=float(d_mayorista_price),
         mayor3_price=float(d_mayor3_price),
         base_unit=base_unit,
@@ -305,7 +305,7 @@ def _create_part_impl(
             session.add(
                 InventoryTransaction(
                     part_id=new_part.id,
-                    part_oem=new_part.oem,
+                    part_code=new_part.code,
                     part_name=new_part.name,
                     type="IN",
                     quantity=stock,
@@ -324,12 +324,12 @@ def _create_part_impl(
             username=actor.username,
             role=actor.role,
             action="CREATE_PART",
-            details=f"Producto agregado: {name} (Código: {oem}, Código interno: {new_part.internal_code}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: {cost_detail})",
+            details=f"Producto agregado: {name} (Código: {code}, Código interno: {new_part.internal_code}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: {cost_detail})",
         )
         _log_low_margin(
             session,
             actor,
-            oem=oem,
+            code=code,
             name=name,
             price=float(d_price),
             cost=float(d_cost_price),
@@ -343,10 +343,10 @@ def _create_part_impl(
         error_msg = str(e)
         logger.exception(f"❌ Error al guardar en base de datos: {error_msg}")
         
-        if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
+        if "UNIQUE constraint failed" in error_msg or "uq_product_code_brand" in error_msg:
             raise HTTPException(
                 status_code=409,
-                detail=t("PRODUCT_CODE_BRAND_EXISTS", oem=oem, brand=brand),
+                detail=t("PRODUCT_CODE_BRAND_EXISTS", code=code, brand=brand),
             )
         else:
             raise HTTPException(
@@ -468,7 +468,7 @@ async def parse_bulk_parts_file(
 
     result = []
     for idx, row in enumerate(rows, start=1):
-        oem = normalize_product_code(str(_bulk_pick(row, PART_CODE_HEADERS) or ""))
+        code = normalize_product_code(str(_bulk_pick(row, PART_CODE_HEADERS) or ""))
         name = str(_bulk_pick(row, PART_NAME_HEADERS) or "").strip()
         brand = normalize_brand(str(_bulk_pick(row, _BULK_FIELDS["brand"]) or "GENERAL"))
         category = str(_bulk_pick(row, _BULK_FIELDS["category"]) or "Sin categoría").strip() or "Sin categoría"
@@ -489,7 +489,7 @@ async def parse_bulk_parts_file(
         price = round(price, 2) if price is not None and price >= 0 else 0.0
         result.append({
             "row": idx,
-            "oem": oem,
+            "code": code,
             "name": name,
             "brand": brand,
             "category": category,
@@ -517,7 +517,7 @@ def _bulk_decimal(raw, field: str) -> Decimal:
 def _part_bulk_payload(product: Product, *, include_cost: bool = True) -> dict:
     return {
         "id": product.id,
-        "oem": product.oem,
+        "code": product.code,
         "internal_code": product.internal_code,
         "name": product.name,
         "brand": product.brand,
@@ -544,20 +544,20 @@ def create_parts_bulk(
         raise HTTPException(status_code=400, detail="Agrega al menos un producto")
 
     incoming_codes = {
-        normalize_product_code(str(item.oem or ""))
+        normalize_product_code(str(item.code or ""))
         for item in payload.items
-        if str(item.oem or "").strip()
+        if str(item.code or "").strip()
     }
     existing_keys: set[tuple[str, str]] = set()
     if incoming_codes:
         rows = session.exec(
-            select(Product.oem, Product.brand).where(
-                func.upper(func.trim(Product.oem)).in_(incoming_codes)
+            select(Product.code, Product.brand).where(
+                func.upper(func.trim(Product.code)).in_(incoming_codes)
             )
         ).all()
-        for oem_value, brand_value in rows:
+        for code_value, brand_value in rows:
             existing_keys.add(
-                (str(oem_value or "").strip().upper(), normalize_brand(str(brand_value or "")))
+                (str(code_value or "").strip().upper(), normalize_brand(str(brand_value or "")))
             )
 
     skipped: list[dict] = []
@@ -565,19 +565,19 @@ def create_parts_bulk(
     seen_pairs: set[tuple[str, str]] = set()
 
     for idx, item in enumerate(payload.items, start=1):
-        oem = normalize_product_code(str(item.oem or ""))
+        code = normalize_product_code(str(item.code or ""))
         name = str(item.name or "").strip()
         brand = normalize_brand(str(item.brand or "GENERAL"))
-        if not oem or not name:
-            skipped.append({"row": idx, "oem": oem, "name": name, "brand": brand, "reason": "missing_required"})
+        if not code or not name:
+            skipped.append({"row": idx, "code": code, "name": name, "brand": brand, "reason": "missing_required"})
             continue
-        pair = (oem, brand)
+        pair = (code, brand)
         if pair in seen_pairs:
-            skipped.append({"row": idx, "oem": oem, "name": name, "brand": brand, "reason": "duplicate"})
+            skipped.append({"row": idx, "code": code, "name": name, "brand": brand, "reason": "duplicate"})
             continue
         seen_pairs.add(pair)
         if pair in existing_keys:
-            skipped.append({"row": idx, "oem": oem, "name": name, "brand": brand, "reason": "existing"})
+            skipped.append({"row": idx, "code": code, "name": name, "brand": brand, "reason": "existing"})
             continue
 
         try:
@@ -598,23 +598,23 @@ def create_parts_bulk(
                 raise ValueError("Uds. por empaque debe ser un entero mayor a 0")
             packaging_qty = int(qty_dec)
             mayor = _bulk_decimal(item.mayorista_price, "Precio Mayor 1").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            taller = _bulk_decimal(item.taller_price, "Precio Mayor 2").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            mayor2 = _bulk_decimal(item.mayor2_price, "Precio Mayor 2").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             mayor3 = _bulk_decimal(item.mayor3_price, "Precio Mayor 3").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            if mayor < 0 or taller < 0 or mayor3 < 0:
+            if mayor < 0 or mayor2 < 0 or mayor3 < 0:
                 raise ValueError("Los precios no pueden ser negativos")
             min_stock = _bulk_decimal(item.min_stock, "Stock mínimo")
             max_stock = _bulk_decimal(item.max_stock, "Stock máximo")
             if min_stock < 0 or max_stock < 0:
                 raise ValueError("Límites de stock inválidos")
         except ValueError as exc:
-            skipped.append({"row": idx, "oem": oem, "name": name, "brand": brand, "reason": "invalid", "message": str(exc)})
+            skipped.append({"row": idx, "code": code, "name": name, "brand": brand, "reason": "invalid", "message": str(exc)})
             continue
 
         base_unit = str(item.base_unit or "Unidad").strip() or "Unidad"
         packaging_unit = str(item.packaging_unit or "").strip() or "Unidad"
         category = str(item.category or "Sin categoría").strip() or "Sin categoría"
         product = Product(
-            oem=oem,
+            code=code,
             brand=brand,
             internal_code=allocate_internal_code(session),
             name=name,
@@ -627,14 +627,14 @@ def create_parts_bulk(
             cost_price=float(cost),
             tax_rate=float(tax.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)),
             mayorista_price=float(mayor),
-            taller_price=float(taller),
+            mayor2_price=float(mayor2),
             mayor3_price=float(mayor3),
             min_stock=min_stock,
             max_stock=max_stock if max_stock > 0 else Decimal("9999"),
             is_active=True,
         )
         session.add(product)
-        pending.append((idx, {"oem": oem, "name": name, "brand": brand, "category": category}, product))
+        pending.append((idx, {"code": code, "name": name, "brand": brand, "category": category}, product))
 
     if pending:
         log_action(
@@ -724,14 +724,14 @@ def _update_part_impl(
     new_image_paths = [...]  → 替换为新列表（空列表=清空）
     commit=False 时只 flush，不提交；供“商品 + 图片同一事务”端点使用。
     """
-    oem = normalize_product_code(payload.oem)
+    code = normalize_product_code(payload.code)
     name = payload.name
     brand = normalize_brand(payload.brand)
     category = payload.category
     stock = payload.stock
     price = payload.price
     cost_price = payload.cost_price
-    taller_price = payload.taller_price
+    mayor2_price = payload.mayor2_price
     mayorista_price = payload.mayorista_price
     mayor3_price = payload.mayor3_price
     tax_rate = payload.tax_rate
@@ -744,7 +744,7 @@ def _update_part_impl(
     if not part.is_active:
         raise HTTPException(
             status_code=409,
-            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=part.oem)},
+            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", code=part.code)},
         )
     old_stock = part.stock
 
@@ -783,14 +783,14 @@ def _update_part_impl(
     if new_image_paths is not None:
         part.image_url = json.dumps(new_image_paths) if new_image_paths else ""
 
-    _ensure_unique_oem_brand(session, oem, brand, exclude_id=part_id)
+    _ensure_unique_code_brand(session, code, brand, exclude_id=part_id)
 
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if d_price <= 0:
-        raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=oem))
+        raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", code=code))
     d_tax_rate = _normalize_tax_rate(_to_decimal(tax_rate, "tax_rate"))
 
-    part.oem = oem
+    part.code = code
     part.name = name
     part.brand = brand
     part.category = category
@@ -805,11 +805,11 @@ def _update_part_impl(
             raise HTTPException(status_code=400, detail="cost_price no puede ser negativo")
         part.cost_price = float(d_cost_update)
     # 多级价：Optional 语义 —— 未传/空字符串 = 保持原值；显式传值才更新
-    if taller_price not in (None, ""):
-        d_taller_update = _to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        if d_taller_update < 0:
+    if mayor2_price not in (None, ""):
+        d_mayor2_update = _to_decimal(mayor2_price, "mayor2_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if d_mayor2_update < 0:
             raise HTTPException(status_code=400, detail="Los precios no pueden ser negativos")
-        part.taller_price = float(d_taller_update)
+        part.mayor2_price = float(d_mayor2_update)
     if mayorista_price not in (None, ""):
         d_mayorista_update = _to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if d_mayorista_update < 0:
@@ -885,7 +885,7 @@ def _update_part_impl(
         session.add(
             InventoryTransaction(
                 part_id=part.id,
-                part_oem=part.oem,
+                part_code=part.code,
                 part_name=part.name,
                 type="IN" if stock_change > 0 else "OUT",
                 quantity=abs(stock_change),
@@ -907,12 +907,12 @@ def _update_part_impl(
             username=actor.username,
             role=actor.role,
             action="UPDATE_PART",
-            details=f"Producto actualizado: {name} (Código: {oem}, Código interno: {part.internal_code or '—'}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
+            details=f"Producto actualizado: {name} (Código: {code}, Código interno: {part.internal_code or '—'}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
         )
         _log_low_margin(
             session,
             actor,
-            oem=oem,
+            code=code,
             name=name,
             price=float(d_price),
             cost=float(part.cost_price or 0),
@@ -926,10 +926,10 @@ def _update_part_impl(
         error_msg = str(e)
         logger.exception(f"❌ Error al actualizar en base de datos: {error_msg}")
         
-        if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
+        if "UNIQUE constraint failed" in error_msg or "uq_product_code_brand" in error_msg:
             raise HTTPException(
                 status_code=409,
-                detail=t("PRODUCT_CODE_BRAND_EXISTS", oem=oem, brand=brand),
+                detail=t("PRODUCT_CODE_BRAND_EXISTS", code=code, brand=brand),
             )
         else:
             raise HTTPException(
@@ -1018,7 +1018,7 @@ def upload_part_images(
     if not part.is_active:
         raise HTTPException(
             status_code=409,
-            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=part.oem)},
+            detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", code=part.code)},
         )
 
     kept: List[str] = []

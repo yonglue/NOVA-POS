@@ -52,7 +52,7 @@ def test_system_settings_and_rate_flow_to_quotation_pos_and_audit(client, sessio
             "lang": "es",
             "items": [
                 {
-                    "oem": "SYS-QUOTE-1",
+                    "code": "SYS-QUOTE-1",
                     "name": "Servicio de instalación",
                     "brand": "SERVICIO",
                     "quantity": 2,
@@ -78,7 +78,7 @@ def test_system_settings_and_rate_flow_to_quotation_pos_and_audit(client, sessio
     assert shift.status_code == 200, shift.text
 
     product = Product(
-        oem="SYS-POS-1",
+        code="SYS-POS-1",
         name="Artículo Sistema",
         brand="GENERAL",
         stock=5,
@@ -98,7 +98,7 @@ def test_system_settings_and_rate_flow_to_quotation_pos_and_audit(client, sessio
             "bcv_rate": 999999.0,
             "items": [
                 {
-                    "oem": "SYS-POS-1",
+                    "code": "SYS-POS-1",
                     "name": "Artículo Sistema",
                     "brand": "GENERAL",
                     "quantity": 2,
@@ -172,7 +172,7 @@ def test_system_device_backup_cleanup_version_and_export_closure(
     assert shift.json()["shift"]["terminal_id"] == "caja-sistema"
 
     product = Product(
-        oem="SYS-BACKUP-1",
+        code="SYS-BACKUP-1",
         name="Artículo Respaldo",
         brand="GENERAL",
         stock=3,
@@ -190,7 +190,7 @@ def test_system_device_backup_cleanup_version_and_export_closure(
             "payment_method": "Cash_USD",
             "items": [
                 {
-                    "oem": "SYS-BACKUP-1",
+                    "code": "SYS-BACKUP-1",
                     "name": "Artículo Respaldo",
                     "brand": "GENERAL",
                     "quantity": 1,

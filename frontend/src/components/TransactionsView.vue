@@ -64,8 +64,8 @@
           <template #cell-timestamp="{ row: tx }">
             <span class="text-xs text-muted font-mono">{{ tx.timestamp }}</span>
           </template>
-          <template #cell-part_oem="{ row: tx }">
-            <span class="font-mono font-bold text-accent dark:text-accent">{{ tx.part_oem }}</span>
+          <template #cell-part_code="{ row: tx }">
+            <span class="font-mono font-bold text-accent dark:text-accent">{{ tx.part_code }}</span>
           </template>
           <template #cell-part_name="{ row: tx }">
             <span class="font-bold text-primary">{{ tx.part_name }}</span>
@@ -159,10 +159,10 @@
         >
           <div class="flex justify-between items-center">
             <span class="text-xs font-semibold text-muted">{{
-              tExt.colOem
+              tExt.colCode
             }}</span>
             <span class="font-mono font-bold text-accent dark:text-accent">{{
-              currentTx.part_oem
+              currentTx.part_code
             }}</span>
           </div>
           <div class="flex justify-between items-center">
@@ -336,7 +336,7 @@ const currentTab = ref("ALL");
 
 const txColumns = computed(() => [
   { key: 'timestamp', label: tExt.value.colTime, headerClass: 'px-3', cellClass: 'px-3 whitespace-nowrap' },
-  { key: 'part_oem', label: tExt.value.colOem, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'part_code', label: tExt.value.colCode, headerClass: 'px-3', cellClass: 'px-3' },
   { key: 'part_name', label: tExt.value.colName, headerClass: 'px-3', cellClass: 'px-3' },
   { key: 'type', label: tExt.value.colType, headerClass: 'px-3', cellClass: 'px-3' },
   { key: 'quantity', label: tExt.value.colQty, headerClass: 'px-3', cellClass: 'px-3' },
@@ -373,7 +373,7 @@ const tExt = computed(() => {
     exportExcel: "Exportar Excel",
     newTx: "Nuevo Registro",
     colTime: "Hora",
-    colOem: "Código",
+    colCode: "Código",
     colName: "Producto",
     colType: "Tipo",
     colQty: "Cant.",

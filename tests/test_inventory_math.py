@@ -3,9 +3,9 @@ from sqlmodel import Session, select
 from app.models import Product, Supplier
 from decimal import Decimal
 
-def create_test_part(session: Session, oem: str, stock: int, cost: float):
+def create_test_part(session: Session, code: str, stock: int, cost: float):
     part = Product(
-        oem=oem, name=f"测试件-{oem}", brand="GENERAL",
+        code=code, name=f"测试件-{code}", brand="GENERAL",
         stock=stock, price=100.0, cost_price=cost
     )
     session.add(part)
@@ -15,7 +15,7 @@ def create_test_part(session: Session, oem: str, stock: int, cost: float):
 def test_create_and_receive_po_via_api(client: TestClient, session: Session):
     """通过真实 API 测试：建单 -> 收货 -> 验证移动加权平均成本"""
     # 1. 准备初始数据：库存 10，成本 $10
-    create_test_part(session, oem="TEST-001", stock=10, cost=10.0)
+    create_test_part(session, code="TEST-001", stock=10, cost=10.0)
     
     supplier = Supplier(name="API测试供应商")
     session.add(supplier)
@@ -26,7 +26,7 @@ def test_create_and_receive_po_via_api(client: TestClient, session: Session):
         "supplier_id": supplier.id,
         "supplier_name": supplier.name,
         "items": [
-            {"oem": "TEST-001", "name": "测试件-001", "brand": "GENERAL", "quantity": 10, "unit_price": 20.0}
+            {"code": "TEST-001", "name": "测试件-001", "brand": "GENERAL", "quantity": 10, "unit_price": 20.0}
         ]
     }
     
@@ -40,7 +40,7 @@ def test_create_and_receive_po_via_api(client: TestClient, session: Session):
 
     # 4. 验证数据库：库存和成本是否精准联动
     session.expire_all() # 清除缓存，强制从数据库读取最新值
-    part = session.exec(select(Product).where(Product.oem == "TEST-001")).first()
+    part = session.exec(select(Product).where(Product.code == "TEST-001")).first()
     
     # 预期库存 = 原库存 10 + 进货 10 = 20
     assert part.stock == 20
@@ -52,12 +52,12 @@ def test_create_and_receive_po_via_api(client: TestClient, session: Session):
 def test_prevent_overselling_via_api(client: TestClient, session: Session):
     """通过真实 API 测试：库存不足时，手工出库接口必须拦截并返回 400"""
     # 1. 准备数据：库存只有 5 个
-    create_test_part(session, oem="TEST-OVERSALE", stock=5, cost=10.0)
+    create_test_part(session, code="TEST-OVERSALE", stock=5, cost=10.0)
 
     # 2. 发起 POST 请求：尝试出库 10 个
     out_payload = {
         "type": "OUT",
-        "part_oem": "TEST-OVERSALE",
+        "part_code": "TEST-OVERSALE",
         "part_name": "测试件-TEST-OVERSALE",
         "quantity": 10,
         "unit_price": 100.0,
@@ -72,6 +72,6 @@ def test_prevent_overselling_via_api(client: TestClient, session: Session):
     
     # 4. 断言：数据库里的库存必须还是 5（没有被扣减）
     session.expire_all()
-    part = session.exec(select(Product).where(Product.oem == "TEST-OVERSALE")).first()
+    part = session.exec(select(Product).where(Product.code == "TEST-OVERSALE")).first()
     assert part.stock == 5
     print(f"\n✅ 超卖拦截验证通过：HTTP 400 拦截成功，库存依然保持为 {part.stock}")

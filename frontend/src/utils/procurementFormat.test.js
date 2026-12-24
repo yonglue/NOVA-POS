@@ -14,20 +14,20 @@ import {
 
 describe("procurement format utilities", () => {
   it("parses purchase items and count safely", () => {
-    expect(parsePurchaseItems({ items_json: '[{"oem":"A","quantity":2}]' })).toHaveLength(1);
+    expect(parsePurchaseItems({ items_json: '[{"code":"A","quantity":2}]' })).toHaveLength(1);
     expect(parsePurchaseItems({ items_json: "not-json" })).toEqual([]);
-    expect(purchaseItemsCount('[{"oem":"A"}]')).toBe(1);
+    expect(purchaseItemsCount('[{"code":"A"}]')).toBe(1);
   });
 
   it("computes partial received quantities and progress", () => {
     const order = {
       status: "PARTIALLY_RECEIVED",
-      items_json: '[{"oem":"A","brand":"GENERAL","quantity":10}]',
-      received_items_json: '[{"oem":"A","brand":"GENERAL","received_quantity":4}]',
+      items_json: '[{"code":"A","brand":"GENERAL","quantity":10}]',
+      received_items_json: '[{"code":"A","brand":"GENERAL","received_quantity":4}]',
     };
     expect(parsePurchaseReceivedMap(order)).toHaveProperty("A::GENERAL", 4);
-    expect(receivedPurchaseQty(order, { oem: "A", brand: "GENERAL", quantity: 10 })).toBe(4);
-    expect(pendingPurchaseQty(order, { oem: "A", brand: "GENERAL", quantity: 10 })).toBe(6);
+    expect(receivedPurchaseQty(order, { code: "A", brand: "GENERAL", quantity: 10 })).toBe(4);
+    expect(pendingPurchaseQty(order, { code: "A", brand: "GENERAL", quantity: 10 })).toBe(6);
     expect(purchaseProgressPercent(order)).toBe(40);
   });
 

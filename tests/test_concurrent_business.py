@@ -29,12 +29,12 @@ from tests.shift_helpers import open_cash_shift
 def test_concurrent_stock_out_single_winner(concurrent_engine, concurrent_client):
     """库存 1，5 并发 OUT → 1 成功 4 拒绝，库存落到 0（不为负）。"""
     with Session(concurrent_engine) as s:
-        part = Product(oem="CONC-OUT", name="测试件", brand="GENERAL",
+        part = Product(code="CONC-OUT", name="测试件", brand="GENERAL",
                         stock=1, price=10.0, tax_rate=0.0)
         s.add(part); s.commit()
         pid = part.id
 
-    payload = {"type": "OUT", "part_oem": "CONC-OUT", "part_name": "测试件",
+    payload = {"type": "OUT", "part_code": "CONC-OUT", "part_name": "测试件",
                "quantity": 1, "unit_price": 10.0}
 
     def call():
@@ -101,7 +101,7 @@ def test_concurrent_quotations_do_not_change_client_debt(monkeypatch, concurrent
         "client_name": "CONC-CREDIT",
         "payment_method": "Fiado",
         "lang": "es",
-        "items": [{"oem": "FAKE-1", "name": "测试件", "brand": "GENERAL",
+        "items": [{"code": "FAKE-1", "name": "测试件", "brand": "GENERAL",
                    "quantity": 1, "price": 40.0}],
     }
 
@@ -126,7 +126,7 @@ def test_concurrent_refund_single_winner(concurrent_engine, concurrent_client):
     open_cash_shift(concurrent_client)
 
     with Session(concurrent_engine) as s:
-        part = Product(oem="CONC-REFUND", name="退货测试件", brand="GENERAL",
+        part = Product(code="CONC-REFUND", name="退货测试件", brand="GENERAL",
                         stock=10, price=100.0, cost_price=50.0, tax_rate=0.0)
         s.add(part); s.commit(); s.refresh(part)
         pid = part.id
@@ -147,7 +147,7 @@ def test_concurrent_refund_single_winner(concurrent_engine, concurrent_client):
         oid = order.id
 
         item = OrderItem(
-            order_id=oid, part_id=pid, oem="CONC-REFUND", name="退货测试件",
+            order_id=oid, part_id=pid, code="CONC-REFUND", name="退货测试件",
             quantity=1, price_usd=100.0, subtotal_usd=100.0,
             base_quantity=1, cost_price_usd=50.0, tax_rate=0.0,
         )
@@ -174,7 +174,7 @@ def test_concurrent_same_request_id_batch_movement_applies_once(
 ):
     with Session(concurrent_engine) as s:
         part = Product(
-            oem="CONC-IDEM",
+            code="CONC-IDEM",
             name="并发幂等件",
             brand="GENERAL",
             stock=0,
@@ -208,7 +208,7 @@ def test_concurrent_batch_out_single_winner(concurrent_engine, concurrent_client
     """库存 1，5 个并发出库批次只能成功 1 个，库存不得为负。"""
     with Session(concurrent_engine) as s:
         part = Product(
-            oem="CONC-BATCH-OUT",
+            code="CONC-BATCH-OUT",
             name="并发批次出库件",
             brand="GENERAL",
             stock=1,
@@ -242,7 +242,7 @@ def test_concurrent_audit_single_winner(concurrent_engine, concurrent_client):
     """库存 1，两个盘点同时把实际库存改成 0，只能有一个成功。"""
     with Session(concurrent_engine) as s:
         part = Product(
-            oem="CONC-AUDIT",
+            code="CONC-AUDIT",
             name="并发盘点件",
             brand="GENERAL",
             stock=1,

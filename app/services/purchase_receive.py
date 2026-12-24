@@ -45,7 +45,7 @@ def detect_price_anomalies(session: Session, receive_rows: List[Dict]) -> List[D
         item = row["item"]
         part = session.exec(
             select(Product).where(
-                func.upper(func.trim(Product.oem)) == item["oem"],
+                func.upper(func.trim(Product.code)) == item["code"],
                 func.upper(func.trim(Product.brand)) == normalize_brand(item.get("brand")),
             )
         ).first()
@@ -67,7 +67,7 @@ def detect_price_anomalies(session: Session, receive_rows: List[Dict]) -> List[D
         tier_prices = [
             ("Lista", sale_price),
             ("Mayor 1", Decimal(str(part.mayorista_price or 0.0))),
-            ("Mayor 2", Decimal(str(part.taller_price or 0.0))),
+            ("Mayor 2", Decimal(str(part.mayor2_price or 0.0))),
             ("Mayor 3", Decimal(str(getattr(part, "mayor3_price", 0) or 0.0))),
         ]
         above_tiers = [
@@ -79,9 +79,9 @@ def detect_price_anomalies(session: Session, receive_rows: List[Dict]) -> List[D
 
         requires_admin = abs(deviation_pct) >= admin_pct or above_sale
         anomalies.append({
-            "oem": item["oem"],
+            "code": item["code"],
             "brand": item.get("brand") or "GENERAL",
-            "name": item.get("name") or item["oem"],
+            "name": item.get("name") or item["code"],
             "unit_price": float(unit_price),
             "baseline_cost": float(baseline),
             "sale_price": float(sale_price),
@@ -158,7 +158,7 @@ def process_part_receive(
     2. 如果商品不存在：新建商品档案（售价置0待定），初始成本为进货价。
     3. 添加库存流水。
     """
-    oem = item["oem"]
+    code = item["code"]
     name = item["name"]
     brand = item["brand"]
     quantity = Decimal(str(item["quantity"]))
@@ -167,7 +167,7 @@ def process_part_receive(
     line_total = Decimal(str(item.get("cost_line_total", item["line_total"])))
 
     part = session.exec(
-        select(Product).where(func.upper(func.trim(Product.oem)) == oem, func.upper(func.trim(Product.brand)) == brand)
+        select(Product).where(func.upper(func.trim(Product.code)) == code, func.upper(func.trim(Product.brand)) == brand)
     ).first()
 
     if part:
@@ -177,7 +177,7 @@ def process_part_receive(
         if not part.is_active:
             raise HTTPException(
                 status_code=409,
-                detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", oem=part.oem)},
+                detail={"code": "PART_ARCHIVED", "message": t("PART_ARCHIVED", code=part.code)},
             )
         # 🌟 加权平均成本（原子更新，防止并发丢失）
         # 负库存属于异常脏数据：计算加权平均时原库存基数按 max(stock, 0) 截断，
@@ -206,17 +206,17 @@ def process_part_receive(
             .execution_options(synchronize_session=False)
         )
         if changed.rowcount != 1:
-            raise HTTPException(status_code=409, detail=t("PO_PART_STOCK_ABNORMAL", oem=oem))
+            raise HTTPException(status_code=409, detail=t("PO_PART_STOCK_ABNORMAL", code=code))
     else:
         # 修复 bug：同一编码已存在其他品牌时，禁止静默新建商品。
-        # (oem, brand) 是库存唯一键（见 parts._ensure_unique_oem_brand、pos.resolve_part），
+        # (code, brand) 是库存唯一键（见 parts._ensure_unique_code_brand、pos.resolve_part），
         # 静默新建会让同一编码的库存分散到多条记录，导致批量操作/盘点/POS 扣减出现歧义。
-        same_oem = session.exec(select(Product).where(func.upper(func.trim(Product.oem)) == oem)).all()
-        if same_oem:
-            existing_brands = sorted({p.brand for p in same_oem})
+        same_code = session.exec(select(Product).where(func.upper(func.trim(Product.code)) == code)).all()
+        if same_code:
+            existing_brands = sorted({p.brand for p in same_code})
             raise HTTPException(
                 status_code=400,
-                detail=t("PO_CODE_BRAND_CONFLICT", oem=oem, brand=brand,
+                detail=t("PO_CODE_BRAND_CONFLICT", code=code, brand=brand,
                          existing=", ".join(existing_brands)),
             )
         # 新商品没有可继承的 base_unit，先要求整数；否则 2.5 会被
@@ -236,7 +236,7 @@ def process_part_receive(
         # 🚫 新商品不直接用进价当售价，置 0 强制后台定价，避免毛利为 0
         session.add(Product(
             name=name,
-            oem=oem,
+            code=code,
             internal_code=allocate_internal_code(session),
             brand=brand,
             stock=quantity,
@@ -246,11 +246,11 @@ def process_part_receive(
         ))
 
     # 记录流水
-    current_part = session.exec(select(Product).where(func.upper(func.trim(Product.oem)) == oem, func.upper(func.trim(Product.brand)) == brand)).first()
+    current_part = session.exec(select(Product).where(func.upper(func.trim(Product.code)) == code, func.upper(func.trim(Product.brand)) == brand)).first()
     if current_part:
         # 修复 bug：上方 if 分支的原子 update 用了 synchronize_session=False，
         # 只改数据库不改 identity map 中对象的属性，current_part.stock 仍是更新前的旧值。
-        # 直接读会让首条流水 balance_after 错误（实测为 0，与 autopart.stock 不一致）。
+        # 直接读会让首条流水 balance_after 错误（实测为 0，与 products.stock 不一致）。
         # 强制从 DB 刷新，拿到真实库存余额。
         session.refresh(current_part)
         balance = current_part.stock
@@ -260,7 +260,7 @@ def process_part_receive(
     
     session.add(InventoryTransaction(
         part_id=p_id,
-        part_oem=oem,
+        part_code=code,
         part_name=name,
         type="PURCHASE_RECEIVE",
         kind=classify_inventory_kind("PURCHASE_RECEIVE", supplier_name, None, None),

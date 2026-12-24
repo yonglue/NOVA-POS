@@ -45,7 +45,7 @@ def test_cross_day_full_refund_preserves_yesterday_and_deducts_today(session: Se
     session.flush()
     item = OrderItem(
         order_id=order.id,
-        oem="REC-SKU-1",
+        code="REC-SKU-1",
         name="Producto",
         quantity=1,
         price_usd=116.0,
@@ -74,7 +74,7 @@ def test_cross_day_full_refund_preserves_yesterday_and_deducts_today(session: Se
         OrderRefundLine(
             refund_id=refund.id,
             order_item_id=item.id,
-            oem=item.oem,
+            code=item.code,
             name=item.name,
             quantity=1,
             base_quantity=1,
@@ -113,7 +113,7 @@ def test_cross_day_full_refund_preserves_yesterday_and_deducts_today(session: Se
     session.add(
         OrderItem(
             order_id=today_order.id,
-            oem="REC-SKU-2",
+            code="REC-SKU-2",
             name="Producto 2",
             quantity=1,
             price_usd=200.0,
@@ -183,7 +183,7 @@ def test_refund_breakdown_respects_zero_base_subtotal(session: Session):
     session.flush()
     item = OrderItem(
         order_id=order.id,
-        oem="REC-ZB-1",
+        code="REC-ZB-1",
         name="Zero Base Item",
         quantity=1,
         price_usd=16.0,
@@ -209,7 +209,7 @@ def test_refund_breakdown_respects_zero_base_subtotal(session: Session):
         OrderRefundLine(
             refund_id=refund.id,
             order_item_id=item.id,
-            oem=item.oem,
+            code=item.code,
             name=item.name,
             quantity=1,
             base_quantity=1,
@@ -355,7 +355,7 @@ def test_profit_summary_cross_day_refund_only_day_is_negative(session):
     session.add(yesterday_order)
     session.flush()
     item = OrderItem(
-        order_id=yesterday_order.id, oem="REC-PF-1", name="Producto",
+        order_id=yesterday_order.id, code="REC-PF-1", name="Producto",
         quantity=1, price_usd=100.0, subtotal_usd=100.0, base_subtotal_usd=100.0,
         tax_subtotal_usd=0.0, cost_price_usd=40.0, tax_rate=0.0,
     )
@@ -370,7 +370,7 @@ def test_profit_summary_cross_day_refund_only_day_is_negative(session):
     session.add(refund)
     session.flush()
     session.add(OrderRefundLine(
-        refund_id=refund.id, order_item_id=item.id, oem=item.oem, name=item.name,
+        refund_id=refund.id, order_item_id=item.id, code=item.code, name=item.name,
         quantity=1, base_quantity=1, amount_usd=100.0,
     ))
     session.commit()
@@ -395,7 +395,7 @@ def test_dashboard_same_day_full_refund_does_not_leave_fake_loss(session, client
     session.add(order)
     session.flush()
     item = OrderItem(
-        order_id=order.id, oem="REC-DASH-1", name="Producto", quantity=1,
+        order_id=order.id, code="REC-DASH-1", name="Producto", quantity=1,
         price_usd=116.0, subtotal_usd=116.0, base_subtotal_usd=100.0,
         tax_subtotal_usd=16.0, cost_price_usd=40.0, tax_rate=0.16,
     )
@@ -409,7 +409,7 @@ def test_dashboard_same_day_full_refund_does_not_leave_fake_loss(session, client
     session.add(refund)
     session.flush()
     session.add(OrderRefundLine(
-        refund_id=refund.id, order_item_id=item.id, oem=item.oem, name=item.name,
+        refund_id=refund.id, order_item_id=item.id, code=item.code, name=item.name,
         quantity=1, base_quantity=1, amount_usd=116.0,
     ))
     session.commit()

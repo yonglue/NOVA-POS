@@ -40,7 +40,7 @@ def _order(**kw) -> Order:
 def _item(order_id: int, subtotal: float, **kw) -> OrderItem:
     base = dict(
         order_id=order_id,
-        oem="IT-1",
+        code="IT-1",
         name="Item",
         quantity=Decimal("1"),
         price_usd=subtotal,
@@ -53,7 +53,7 @@ def _item(order_id: int, subtotal: float, **kw) -> OrderItem:
 def _tx(part, tx_type: str, qty: float, **kw) -> InventoryTransaction:
     base = dict(
         part_id=part.id,
-        part_oem=part.oem,
+        part_code=part.code,
         part_name=part.name,
         type=tx_type,
         quantity=Decimal(str(qty)),
@@ -187,9 +187,9 @@ def test_supplier_debt_drift_uses_received_and_opening_payables(client, session)
 
 
 def test_inventory_drift_and_negative_stock_are_separate(client, session):
-    balanced = Product(oem="IC-STOCK-OK", name="OK", stock=Decimal("4"), cost_price=1, price=2)
-    drifted = Product(oem="IC-STOCK-BAD", name="BAD", stock=Decimal("5"), cost_price=1, price=2)
-    negative = Product(oem="IC-STOCK-NEG", name="NEG", stock=Decimal("-2"), cost_price=1, price=2)
+    balanced = Product(code="IC-STOCK-OK", name="OK", stock=Decimal("4"), cost_price=1, price=2)
+    drifted = Product(code="IC-STOCK-BAD", name="BAD", stock=Decimal("5"), cost_price=1, price=2)
+    negative = Product(code="IC-STOCK-NEG", name="NEG", stock=Decimal("-2"), cost_price=1, price=2)
     session.add_all([balanced, drifted, negative])
     session.commit()
     for part in (balanced, drifted, negative):
@@ -217,12 +217,12 @@ def test_inventory_drift_and_negative_stock_are_separate(client, session):
     assert check["negative_stock_count"] == 1
     assert check["anomaly_count"] == 2
     drift = check["items"][0]
-    assert drift["oem"] == "IC-STOCK-BAD"
+    assert drift["code"] == "IC-STOCK-BAD"
     assert drift["stored_stock"] == 5.0
     assert drift["ledger_stock"] == 10.0
     assert drift["difference"] == -5.0
     neg = check["negative_stock_items"][0]
-    assert neg["oem"] == "IC-STOCK-NEG"
+    assert neg["code"] == "IC-STOCK-NEG"
     assert neg["stock"] == -2.0
 
 
@@ -380,7 +380,7 @@ def test_integrity_details_paginate_full_results(client, session):
 
 
 def test_integrity_details_inventory_negative_and_validation(client, session):
-    neg = Product(oem="IC-DET-NEG", name="NEG", stock=Decimal("-3"), cost_price=1, price=2)
+    neg = Product(code="IC-DET-NEG", name="NEG", stock=Decimal("-3"), cost_price=1, price=2)
     session.add(neg)
     session.commit()
 
@@ -392,7 +392,7 @@ def test_integrity_details_inventory_negative_and_validation(client, session):
     body = res.json()
     assert body["total"] == 1
     assert body["has_more"] is False
-    assert body["items"][0]["oem"] == "IC-DET-NEG"
+    assert body["items"][0]["code"] == "IC-DET-NEG"
 
     bad = client.get(
         "/api/system/integrity-check/details",
@@ -420,7 +420,7 @@ def test_integrity_export_all_combines_categories_and_guards_csv(client, session
 
     bad_client = Client(name="=CMD()", debt=100.0)
     supplier = Supplier(name="PROV EXPORT", debt_usd=50.0)
-    part = Product(oem="IC-EXP-1", name="Parte", stock=Decimal("5"), cost_price=1, price=2)
+    part = Product(code="IC-EXP-1", name="Parte", stock=Decimal("5"), cost_price=1, price=2)
     order = _order(order_no="IC-EXP-ORD", total_usd=30.0, paid_amount_usd=10.0)
     session.add_all([bad_client, supplier, part, order])
     session.commit()

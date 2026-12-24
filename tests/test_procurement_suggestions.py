@@ -9,7 +9,7 @@ from app.services.procurement_suggestions import build_suggestions, suggested_qu
 def _product(**overrides):
     base = dict(
         id=1,
-        oem="A-1",
+        code="A-1",
         name="Filtro",
         brand="GENERAL",
         category="Motor",

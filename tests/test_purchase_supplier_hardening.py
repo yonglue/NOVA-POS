@@ -54,7 +54,7 @@ def test_validate_payment_amount_rejects_non_finite_values():
 def test_price_anomaly_compares_taxed_cost_to_taxed_baseline(session):
     session.add(
         Product(
-            oem="TAX-ANOM-1",
+            code="TAX-ANOM-1",
             name="Producto con IVA",
             brand="GENERAL",
             stock=10,
@@ -66,7 +66,7 @@ def test_price_anomaly_compares_taxed_cost_to_taxed_baseline(session):
 
     row = {
         "item": {
-            "oem": "TAX-ANOM-1",
+            "code": "TAX-ANOM-1",
             "name": "Producto con IVA",
             "brand": "GENERAL",
             "unit_price": 14.0,
@@ -84,7 +84,7 @@ def test_price_anomaly_compares_taxed_cost_to_taxed_baseline(session):
 def test_receive_price_anomaly_uses_taxed_cost_via_api(client, session):
     session.add(
         Product(
-            oem="TAX-ANOM-2",
+            code="TAX-ANOM-2",
             name="Producto con IVA API",
             brand="GENERAL",
             stock=10,
@@ -103,7 +103,7 @@ def test_receive_price_anomaly_uses_taxed_cost_via_api(client, session):
             "igtf_amount_usd": 0.0,
             "items": [
                 {
-                    "oem": "TAX-ANOM-2",
+                    "code": "TAX-ANOM-2",
                     "brand": "GENERAL",
                     "name": "Producto con IVA API",
                     "quantity": 1,
@@ -117,7 +117,7 @@ def test_receive_price_anomaly_uses_taxed_cost_via_api(client, session):
 
     payload = {
         "confirm_price_anomaly": False,
-        "items": [{"oem": "TAX-ANOM-2", "brand": "GENERAL", "quantity": 1}],
+        "items": [{"code": "TAX-ANOM-2", "brand": "GENERAL", "quantity": 1}],
     }
     res = client.post(f"/api/purchase-orders/{po_id}/receive", json=payload)
     assert res.status_code == 409, res.text
@@ -135,7 +135,7 @@ def test_receive_price_anomaly_uses_taxed_cost_via_api(client, session):
 def test_weighted_cost_uses_non_negative_stock_baseline(session):
     session.add(
         Product(
-            oem="NEG-STOCK-1",
+            code="NEG-STOCK-1",
             name="Producto stock negativo",
             brand="GENERAL",
             stock=-2,
@@ -148,7 +148,7 @@ def test_weighted_cost_uses_non_negative_stock_baseline(session):
     process_part_receive(
         session,
         {
-            "oem": "NEG-STOCK-1",
+            "code": "NEG-STOCK-1",
             "name": "Producto stock negativo",
             "brand": "GENERAL",
             "quantity": 5,
@@ -162,7 +162,7 @@ def test_weighted_cost_uses_non_negative_stock_baseline(session):
     session.expire_all()
 
     part = session.exec(
-        select(Product).where(Product.oem == "NEG-STOCK-1")
+        select(Product).where(Product.code == "NEG-STOCK-1")
     ).one()
     assert float(part.stock) == 3
     # 原库存按 max(-2, 0)=0 截断：新成本应为本次进价 10，而不是 (-200+50)/3。
@@ -179,7 +179,7 @@ def test_partial_receives_do_not_drift_from_po_total(client, session):
             "igtf_amount_usd": 0.04,
             "items": [
                 {
-                    "oem": "DRIFT-001",
+                    "code": "DRIFT-001",
                     "brand": "GENERAL",
                     "name": "Producto drift",
                     "quantity": 3,
@@ -198,7 +198,7 @@ def test_partial_receives_do_not_drift_from_po_total(client, session):
             json={
                 "confirm_price_anomaly": True,
                 "items": [
-                    {"oem": "DRIFT-001", "brand": "GENERAL", "quantity": 1}
+                    {"code": "DRIFT-001", "brand": "GENERAL", "quantity": 1}
                 ],
             },
         )
@@ -213,7 +213,7 @@ def test_partial_receives_do_not_drift_from_po_total(client, session):
     assert abs(po.received_amount_usd - 1.19) < 1e-9
     assert abs(supplier.debt_usd - 1.19) < 1e-9
 
-    part = session.exec(select(Product).where(Product.oem == "DRIFT-001")).one()
+    part = session.exec(select(Product).where(Product.code == "DRIFT-001")).one()
     assert float(part.stock) == 3
     txs = session.exec(
         select(InventoryTransaction).where(InventoryTransaction.part_id == part.id)

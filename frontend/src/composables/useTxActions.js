@@ -33,7 +33,7 @@ export function useTxActions({ activeTab }) {
 
   const newTx = ref({
     type: "OUT", // IN 或 OUT
-    part_oem: "",
+    part_code: "",
     part_name: "",
     quantity: 1,
     unit_price: 0,
@@ -59,7 +59,7 @@ export function useTxActions({ activeTab }) {
 
         newTx.value = {
           type: "OUT",
-          part_oem: "",
+          part_code: "",
           part_name: "",
           quantity: 1,
           unit_price: 0,
@@ -126,7 +126,7 @@ export function useTxActions({ activeTab }) {
       const safePrice = Number(item.price) || 0;
       const safeQty = Number(item.quantity || item.qty) || 1;
       return {
-        oem: item.oem || "S/N",
+        code: item.code || "S/N",
         name: item.name || localize("Sin Nombre"),
         brand: item.brand || "GENERAL",
         price: safePrice,

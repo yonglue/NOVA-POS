@@ -199,7 +199,7 @@ def test_refunded_unpaid_order_has_no_ghost_channel_or_credit(session):
     session.flush()
     item = OrderItem(
         order_id=order.id,
-        oem="FIX-UNPAID-编码",
+        code="FIX-UNPAID-编码",
         name="Test item",
         quantity=1,
         price_usd=11430.0,
@@ -228,7 +228,7 @@ def test_refunded_unpaid_order_has_no_ghost_channel_or_credit(session):
         OrderRefundLine(
             refund_id=refund.id,
             order_item_id=item.id,
-            oem=item.oem,
+            code=item.code,
             name=item.name,
             quantity=1,
             base_quantity=1,
@@ -260,7 +260,7 @@ def test_refunded_unpaid_order_has_no_ghost_channel_or_credit(session):
 def test_non_cash_refund_gets_shift_and_deduces_channel(client, session):
     """H3：Pago_Movil 退款挂 OPEN 班次，summary 能看到退款并冲渠道。"""
     product = Product(
-        oem="FIX-REFUND-PM",
+        code="FIX-REFUND-PM",
         name="Test refund pago movil",
         brand="GENERAL",
         stock=1,
@@ -294,7 +294,7 @@ def test_non_cash_refund_gets_shift_and_deduces_channel(client, session):
         OrderItem(
             order_id=order.id,
             part_id=product.id,
-            oem=product.oem,
+            code=product.code,
             name=product.name,
             quantity=1,
             price_usd=100.0,

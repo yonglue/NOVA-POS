@@ -11,7 +11,7 @@ from app.models import Client, InventoryTransaction, Order, OrderItem, Product
 
 def _setup(session: Session) -> Product:
     part = Product(
-        oem="FISCAL-TEST-1",
+        code="FISCAL-TEST-1",
         name="Producto fiscal test",
         brand="GENERAL",
         stock=10,
@@ -52,7 +52,7 @@ def _payload(
         "invoice_requested": invoice_requested,
         "items": [
             {
-                "oem": "FISCAL-TEST-1",
+                "code": "FISCAL-TEST-1",
                 "name": "Producto fiscal test",
                 "brand": "GENERAL",
                 "quantity": 1,

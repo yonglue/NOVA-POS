@@ -37,10 +37,10 @@
               <!-- Código 输入框（带下拉预览） -->
               <td class=" px-2 relative">
                 <input
-                  :ref="el => setOemRef(el, index)"
-                  v-model="row.oemQuery"
+                  :ref="el => setCodeRef(el, index)"
+                  v-model="row.codeQuery"
                   @input="handleInput(index)"
-                  @keydown="handleOemKeydown($event, index)"
+                  @keydown="handleCodeKeydown($event, index)"
                   @focus="handleFocus(index)"
                   type="text"
                   :placeholder="$tv('Buscar código...')"
@@ -57,7 +57,7 @@
                     >
                       <div class="min-w-0">
                         <span class="font-bold text-primary block truncate">{{ item.name }}</span>
-                        <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
+                        <span class="font-mono text-[10px] text-muted">{{ item.code }}</span>
                       </div>
                       <span class="shrink-0 text-accent font-mono">${{ formatMoney(item.price, { withSymbol: false }) }}</span>
                     </li>
@@ -228,16 +228,16 @@ const activeDropdownIndex = ref(-1);
 const initRows = () => {
   const arr = [];
   for (let i = 0; i < MAX_ROWS; i++) {
-    arr.push({ oemQuery: "", part: null, newPrice: null, percent: null, searchResults: [], highlightedIndex: 0 });
+    arr.push({ codeQuery: "", part: null, newPrice: null, percent: null, searchResults: [], highlightedIndex: 0 });
   }
   return arr;
 };
 const rows = ref(initRows());
 
-const oemRefs = ref([]);
+const codeRefs = ref([]);
 const priceRefs = ref([]);
 
-const setOemRef = (el, index) => { if (el) oemRefs.value[index] = el; };
+const setCodeRef = (el, index) => { if (el) codeRefs.value[index] = el; };
 const setPriceRef = (el, index) => { if (el) priceRefs.value[index] = el; };
 
 const {
@@ -246,11 +246,11 @@ const {
   update: updateDropdownPosition,
 } = useFixedDropdown(() => {
   const idx = activeDropdownIndex.value;
-  return idx >= 0 ? oemRefs.value[idx] || null : null;
+  return idx >= 0 ? codeRefs.value[idx] || null : null;
 });
 
 const syncDropdownPosition = (index) => {
-  nextTick(() => updateDropdownPosition(oemRefs.value[index] || null));
+  nextTick(() => updateDropdownPosition(codeRefs.value[index] || null));
 };
 
 watch(activeDropdownIndex, (idx) => {
@@ -269,7 +269,7 @@ const handleInput = (index) => {
   syncDropdownPosition(index);
   rows.value[index].highlightedIndex = 0;
   
-  const q = rows.value[index].oemQuery.trim().toLowerCase();
+  const q = rows.value[index].codeQuery.trim().toLowerCase();
   if (!q) {
     rows.value[index].searchResults = [];
     return;
@@ -294,7 +294,7 @@ const selectPart = (index, part) => {
     return;
   }
   rows.value[index].part = part;
-  rows.value[index].oemQuery = part.oem;
+  rows.value[index].codeQuery = part.code;
   rows.value[index].percent = null;
   rows.value[index].newPrice = null;
   rows.value[index].searchResults = [];
@@ -306,7 +306,7 @@ const selectPart = (index, part) => {
   });
 };
 
-const handleOemKeydown = (e, index) => {
+const handleCodeKeydown = (e, index) => {
   const hasResults = rows.value[index].searchResults.length > 0;
   const isDropdownOpen = activeDropdownIndex.value === index;
 
@@ -324,7 +324,7 @@ const handleOemKeydown = (e, index) => {
       if (rows.value[index].highlightedIndex < rows.value[index].searchResults.length - 1) rows.value[index].highlightedIndex++;
     } else {
       e.preventDefault();
-      if (index < MAX_ROWS - 1) oemRefs.value[index + 1]?.focus();
+      if (index < MAX_ROWS - 1) codeRefs.value[index + 1]?.focus();
     }
   } else if (e.key === "ArrowUp") {
     if (isDropdownOpen && hasResults) {
@@ -332,7 +332,7 @@ const handleOemKeydown = (e, index) => {
       if (rows.value[index].highlightedIndex > 0) rows.value[index].highlightedIndex--;
     } else {
       e.preventDefault();
-      if (index > 0) oemRefs.value[index - 1]?.focus();
+      if (index > 0) codeRefs.value[index - 1]?.focus();
     }
   } else if (e.key === "ArrowRight") {
     e.preventDefault();
@@ -357,12 +357,12 @@ const handlePriceKeydown = (e, index) => {
     }
   } else if (e.key === "ArrowLeft") {
     e.preventDefault();
-    oemRefs.value[index]?.focus();
-    oemRefs.value[index]?.select();
+    codeRefs.value[index]?.focus();
+    codeRefs.value[index]?.select();
   } else if (e.key === "Enter") {
     e.preventDefault();
     // 回车自动跳下一行 Código
-    if (index < MAX_ROWS - 1) oemRefs.value[index + 1]?.focus();
+    if (index < MAX_ROWS - 1) codeRefs.value[index + 1]?.focus();
   }
 };
 
@@ -435,7 +435,7 @@ const executeAdjustment = async () => {
         rows.value = initRows();
         activeRowIndex.value = 0;
         activeDropdownIndex.value = -1;
-        nextTick(() => oemRefs.value[0]?.focus());
+        nextTick(() => codeRefs.value[0]?.focus());
       }
         } else {
       showToast(await readApiError(res), "error");
@@ -448,7 +448,7 @@ const executeAdjustment = async () => {
 };
 
 onMounted(() => {
-  nextTick(() => oemRefs.value[0]?.focus());
+  nextTick(() => codeRefs.value[0]?.focus());
 });
 </script>
 <style scoped>

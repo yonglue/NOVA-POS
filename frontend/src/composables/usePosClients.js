@@ -63,7 +63,7 @@ export function usePosClients({
       item.tier_manual = false;
       const product = productsList.value?.find(
         (candidate) =>
-          candidate.oem === item.oem &&
+          candidate.code === item.code &&
           (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
       );
       if (!product) {

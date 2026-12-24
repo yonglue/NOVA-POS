@@ -58,7 +58,7 @@
 
 - `operation_key` 超过 96 字符时保留 operation 前缀并追加完整输入 SHA-256 摘要，既不溢出 `OperationRequest.key`，也保持同输入稳定、不同输入不碰撞。
 - `b6d4e2f1a9c3` 迁移改为自带归一化函数，不再 import 运行时 `app.utils.search_text`；已有库无需重跑。
-- SQLite 外键默认改为开启（`TK_SQLITE_FK` 默认 `1`）。新增迁移 `e3f4a5b6c7d8` 修复历史遗留的 `inventorytransaction` / `order_items` 仍指向 `autopart` 的外键；历史迁移本身保留旧引用，避免降级链断裂。
+- SQLite 外键默认改为开启（`TK_SQLITE_FK` 默认 `1`）。新增迁移 `e3f4a5b6c7d8` 修复历史遗留的 `inventorytransaction` / `order_items` 仍指向旧表名的外键；历史迁移本身保留旧引用，避免降级链断裂。
 - `App.vue` 的报表入口已移除 `users:manage`，只有用户管理权限的账号不再看到 Reports 菜单。
 
 ### 迁移结论

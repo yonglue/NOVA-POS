@@ -13,9 +13,9 @@ import {
 } from "./inventoryOps";
 
 function mergeUniqueParts(target, items) {
-  const seen = new Set(target.map((item) => item?.id ?? `${item?.oem || ""}|${item?.name || ""}`));
+  const seen = new Set(target.map((item) => item?.id ?? `${item?.code || ""}|${item?.name || ""}`));
   for (const item of Array.isArray(items) ? items : []) {
-    const key = item?.id ?? `${item?.oem || ""}|${item?.name || ""}`;
+    const key = item?.id ?? `${item?.code || ""}|${item?.name || ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
     target.push(item);

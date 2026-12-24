@@ -51,7 +51,7 @@
               >
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-xs font-bold text-primary">{{ part.name }}</span>
-                  <span class="mt-0.5 block truncate font-mono text-[10px] text-muted">{{ part.oem }} · {{ part.brand || labels.general }}</span>
+                  <span class="mt-0.5 block truncate font-mono text-[10px] text-muted">{{ part.code }} · {{ part.brand || labels.general }}</span>
                 </span>
                 <span class="shrink-0 font-mono text-xs font-black tabular-nums text-accent">{{ formatMoney(part.price) }}</span>
                 <MobileBadge v-if="isSelected(part.id)" tone="success">{{ labels.selected }}</MobileBadge>
@@ -76,7 +76,7 @@
             >
               <div class="min-w-0 flex-1">
                 <p class="truncate text-xs font-bold text-primary">{{ part.name }}</p>
-                <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ part.oem }} · {{ part.brand || labels.general }}</p>
+                <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ part.code }} · {{ part.brand || labels.general }}</p>
               </div>
               <span class="shrink-0 font-mono text-xs font-black tabular-nums text-accent">{{ formatMoney(part.price) }}</span>
               <MobileIconButton
@@ -224,15 +224,15 @@
                   class="overflow-hidden text-center font-extrabold leading-tight"
                   :style="thermalNameStyle"
                 >{{ firstPart?.name || "—" }}</div>
-                <div v-if="showBarcode && firstPart?.oem" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                  <BarcodeSvg :value="firstPart.oem" :height="preset.previewBarcodeH" :width="preset.previewBarcodeW" :font-size="7" fallback-format="CODE128" />
+                <div v-if="showBarcode && firstPart?.code" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                  <BarcodeSvg :value="firstPart.code" :height="preset.previewBarcodeH" :width="preset.previewBarcodeW" :font-size="7" fallback-format="CODE128" />
                 </div>
                 <div class="flex flex-col gap-0.5 leading-none">
                   <span
-                    v-if="showOem"
+                    v-if="showProductCode"
                     class="truncate font-mono"
-                    :style="{ fontSize: `${preset.oemSize}pt`, color: '#333' }"
-                  >{{ firstPart?.oem || "" }}</span>
+                    :style="{ fontSize: `${preset.codeSize}pt`, color: '#333' }"
+                  >{{ firstPart?.code || "" }}</span>
                   <div class="text-right">
                     <span
                       v-if="showPriceType"
@@ -243,7 +243,7 @@
                     <span
                       v-if="firstPrice.secondary"
                       class="mt-0.5 block font-bold"
-                      :style="{ fontSize: `${Math.max(6, preset.oemSize)}pt` }"
+                      :style="{ fontSize: `${Math.max(6, preset.codeSize)}pt` }"
                     >{{ firstPrice.secondary }}</span>
                   </div>
                 </div>
@@ -283,11 +283,11 @@
                         class="line-clamp-2 text-center text-[5px] font-extrabold leading-[1.05]"
                       >{{ part.name }}</span>
                       <div
-                        v-if="showBarcode && part.oem"
+                        v-if="showBarcode && part.code"
                         class="flex min-h-0 flex-1 items-center justify-center overflow-hidden"
                       >
                         <BarcodeSvg
-                          :value="part.oem"
+                          :value="part.code"
                           :height="Math.round(preset.previewBarcodeH * 0.55)"
                           :width="preset.previewBarcodeW * 0.8"
                           :font-size="4"
@@ -295,7 +295,7 @@
                         />
                       </div>
                       <div class="flex flex-col leading-none">
-                        <span v-if="showOem" class="truncate font-mono text-[5px]">{{ part.oem }}</span>
+                        <span v-if="showProductCode" class="truncate font-mono text-[5px]">{{ part.code }}</span>
                         <div class="text-right">
                           <span v-if="showPriceType" class="block text-[5px] font-black">{{ typeLabel }}</span>
                           <span class="block font-black" :style="{ fontSize: `${Math.max(7, preset.priceSize - 3.2)}pt` }">{{ a4Price(part).primary }}</span>
@@ -442,8 +442,8 @@
                 {{ labels.showBarcode }}
               </label>
               <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-2.5 py-2.5">
-                <input v-model="showOem" type="checkbox" class="accent-accent" data-testid="mobile-label-show-oem" />
-                {{ labels.showOem }}
+                <input v-model="showProductCode" type="checkbox" class="accent-accent" data-testid="mobile-label-show-code" />
+                {{ labels.showProductCode }}
               </label>
               <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-2.5 py-2.5">
                 <input v-model="showPriceType" type="checkbox" class="accent-accent" data-testid="mobile-label-show-type" />
@@ -590,7 +590,7 @@ const labels = localizeReactive({
   contentTitle: "Contenido",
   showName: "Nombre",
   showBarcode: "Código en barras",
-  showOem: "Código",
+  showProductCode: "Código",
   showPriceType: "Tipo",
   thermalHint: "En el diálogo elija la impresora de 80 mm.",
   a4Hint: "Imprima en A4 al 100 %, sin ajustar a la página.",
@@ -634,7 +634,7 @@ const startCell = ref(1);
 const labelPreset = ref("standard");
 const showName = ref(true);
 const showBarcode = ref(true);
-const showOem = ref(true);
+const showProductCode = ref(true);
 const showPriceType = ref(true);
 
 const labelPresets = LABEL_PRESETS;
@@ -679,7 +679,7 @@ const a4Price = (part) =>
     bcvRate: bcvRate.value,
   });
 
-const hasPreviewBarcode = computed(() => showBarcode.value && Boolean(firstPart.value?.oem));
+const hasPreviewBarcode = computed(() => showBarcode.value && Boolean(firstPart.value?.code));
 const thermalNameStyle = computed(() => {
   if (hasPreviewBarcode.value) {
     return {
@@ -723,7 +723,7 @@ const summaryTitle = computed(() => {
   const first = activeParts.value[0];
   if (!first) return labels.title;
   const remaining = activeParts.value.length - 1;
-  return remaining > 0 ? `${first.name || first.oem} +${remaining}` : first.name || first.oem || labels.title;
+  return remaining > 0 ? `${first.name || first.code} +${remaining}` : first.name || first.code || labels.title;
 });
 const summaryCounts = computed(() =>
   `${activeParts.value.length} ${localize("productos")} · ${totalLabels.value} ${localize("etiquetas")} · ${totalPages.value} ${localize("páginas")}`,
@@ -731,7 +731,7 @@ const summaryCounts = computed(() =>
 const summaryDetail = computed(() => {
   const first = activeParts.value[0];
   if (!first) return "";
-  return `${first.oem || "—"} · ${summaryCounts.value}`;
+  return `${first.code || "—"} · ${summaryCounts.value}`;
 });
 
 const canContinue = computed(() => {
@@ -806,7 +806,7 @@ function resetState() {
   labelPreset.value = "standard";
   showName.value = true;
   showBarcode.value = true;
-  showOem.value = true;
+  showProductCode.value = true;
   showPriceType.value = true;
 }
 
@@ -1010,7 +1010,7 @@ async function handlePrint() {
       startCell: startCell.value,
       showName: showName.value,
       showBarcode: showBarcode.value,
-      showOem: showOem.value,
+      showProductCode: showProductCode.value,
       showPriceType: showPriceType.value,
       template,
     });

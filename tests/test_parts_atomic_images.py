@@ -20,14 +20,14 @@ PNG_BYTES = b"\x89PNG\r\n\x1a\n"
 
 def _payload(**overrides):
     data = {
-        "oem": "ATOMIC-001",
+        "code": "ATOMIC-001",
         "name": "Producto atómico",
         "brand": "GENERAL",
         "category": "General",
         "stock": 3,
         "price": "10.00",
         "cost_price": "5.00",
-        "taller_price": "0.00",
+        "mayor2_price": "0.00",
         "mayorista_price": "0.00",
         "mayor3_price": "0.00",
         "tax_rate": "0.16",
@@ -65,7 +65,7 @@ def test_create_with_images_commits_product_and_file(client, session, tmp_path, 
     assert (upload_dir / Path(paths[0]).name).exists()
 
 
-def test_create_with_images_rolls_back_when_oem_conflicts(client, session, tmp_path, monkeypatch):
+def test_create_with_images_rolls_back_when_code_conflicts(client, session, tmp_path, monkeypatch):
     upload_dir = _upload_dir(tmp_path)
     monkeypatch.setattr(parts_router, "UPLOAD_DIR", upload_dir)
 
@@ -81,7 +81,7 @@ def test_create_with_images_rolls_back_when_oem_conflicts(client, session, tmp_p
     assert list(upload_dir.iterdir()) == []
 
     session.expire_all()
-    matches = session.exec(select(Product).where(Product.oem == "ATOMIC-001")).all()
+    matches = session.exec(select(Product).where(Product.code == "ATOMIC-001")).all()
     assert len(matches) == 1
 
 
@@ -91,7 +91,7 @@ def test_update_with_images_rolls_back_and_keeps_old_image(client, session, tmp_
 
     created = client.post(
         "/api/parts/with-images",
-        data={"payload": json.dumps(_payload(oem="ATOMIC-UPD"))},
+        data={"payload": json.dumps(_payload(code="ATOMIC-UPD"))},
         files=[("files", ("old.png", PNG_BYTES, "image/png"))],
     )
     assert created.status_code == 200, created.text
@@ -103,12 +103,12 @@ def test_update_with_images_rolls_back_and_keeps_old_image(client, session, tmp_
 
     other = client.post(
         "/api/parts/json",
-        json=_payload(oem="ATOMIC-OTHER"),
+        json=_payload(code="ATOMIC-OTHER"),
     )
     assert other.status_code == 200, other.text
 
     update_payload = _payload(
-        oem="ATOMIC-OTHER",
+        code="ATOMIC-OTHER",
         name="Producto actualizado",
         expected_stock=3,
     )
@@ -133,7 +133,7 @@ def test_update_with_images_rolls_back_and_keeps_old_image(client, session, tmp_
 def test_create_with_images_without_files_still_works(client, session):
     res = client.post(
         "/api/parts/with-images",
-        data={"payload": json.dumps(_payload(oem="ATOMIC-NOIMG"))},
+        data={"payload": json.dumps(_payload(code="ATOMIC-NOIMG"))},
     )
     assert res.status_code == 200, res.text
     body = res.json()
@@ -147,7 +147,7 @@ def test_update_with_images_keeps_old_and_adds_new(client, session, tmp_path, mo
 
     created = client.post(
         "/api/parts/with-images",
-        data={"payload": json.dumps(_payload(oem="ATOMIC-ADD"))},
+        data={"payload": json.dumps(_payload(code="ATOMIC-ADD"))},
         files=[("files", ("old.png", PNG_BYTES, "image/png"))],
     )
     assert created.status_code == 200, created.text
@@ -159,7 +159,7 @@ def test_update_with_images_keeps_old_and_adds_new(client, session, tmp_path, mo
     res = client.put(
         f"/api/parts/{part_id}/with-images",
         data={
-            "payload": json.dumps(_payload(oem="ATOMIC-ADD", name="Con dos imágenes", expected_stock=3)),
+            "payload": json.dumps(_payload(code="ATOMIC-ADD", name="Con dos imágenes", expected_stock=3)),
             "keep_paths": json.dumps(old_paths),
         },
         files=[("files", ("new.png", PNG_BYTES, "image/png"))],

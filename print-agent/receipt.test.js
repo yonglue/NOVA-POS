@@ -52,11 +52,11 @@ function tpl(overrides = {}) {
 
 test("ESC/POS template renders blocks/options and stays 32 columns on 58 mm", () => {
   const data = {
-    company_name: "Repuestos Caracas",
+    company_name: "Comercial Ejemplo",
     rif: "J-12345678-9",
     order_no: "D-TPL-1",
     exchange_rate: 100,
-    items: [{ name: "Filtro de aceite premium sintetico", oem: "OEM-123", quantity: 2, price: 10 }],
+    items: [{ name: "Producto de ejemplo premium", code: "SKU-123", quantity: 2, price: 10 }],
     total_usd: 20,
     total_bs: 2000,
     payment: { cardPos: 2000 },
@@ -68,8 +68,8 @@ test("ESC/POS template renders blocks/options and stays 32 columns on 58 mm", ()
     }),
   };
   const out = renderReceipt(data);
-  assert.match(out, /Repuestos Caracas/);
-  assert.match(out, /OEM-123/);
+  assert.match(out, /Comercial Ejemplo/);
+  assert.match(out, /SKU-123/);
   assert.match(out, /TOTAL BS:/);
   assert.match(out, /Devoluciones en 7 dias/);
   assert.doesNotMatch(out, /Gracias/);
@@ -116,7 +116,7 @@ test("ESC/POS template respects block order", () => {
 test("ESC/POS template supports QR, barcode, font scale and copies", () => {
   const data = {
     ...base,
-    company_name: "Repuestos Caracas",
+    company_name: "Comercial Ejemplo",
     order_no: "D-QR-9",
     total_usd: 10,
     total_bs: 1000,
@@ -141,13 +141,13 @@ test("ESC/POS template supports QR, barcode, font scale and copies", () => {
   assert.ok(out.includes("\x1D\x6B\x49"), "应输出 CODE128 命令");
   assert.ok(out.includes("\x1D\x21\x01"), "large 应启用倍高字体");
   assert.equal((out.match(/\x1D\x56\x41\x00/g) || []).length, 2, "copies=2 应切纸两次");
-  assert.equal((out.match(/Repuestos Caracas/g) || []).length, 2);
+  assert.equal((out.match(/Comercial Ejemplo/g) || []).length, 2);
 });
 
 test("ESC/POS supports split header fields, EAN13, QR EC level and barcode width", () => {
   const out = renderReceipt({
     ...base,
-    company_name: "Repuestos Caracas",
+    company_name: "Comercial Ejemplo",
     address: "Av. Principal",
     phone: "0414-1234567",
     client_name: "Juan",
@@ -190,11 +190,11 @@ test("ESC/POS honours template copies and hide_empty_blocks", () => {
 test("ESC/POS template supports copy/title/unit/IGTF/payment title switches", () => {
   const data = {
     ...base,
-    company_name: "Repuestos Caracas",
+    company_name: "Comercial Ejemplo",
     copy_label: "COPIA CLIENTE",
     document_title: "RECIBO DE VENTA",
     igtf_amount_usd: 2,
-    items: [{ name: "Filtro", quantity: 2, unit_label: "Unidad", price: 10 }],
+    items: [{ name: "Producto de ejemplo", quantity: 2, unit_label: "Unidad", price: 10 }],
     total_usd: 20,
     total_bs: 2000,
     payment: { cashBs: 2000 },

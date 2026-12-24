@@ -23,7 +23,7 @@
 
 模板字面量：`PartsView` 商品表头 `旧编码` → `Código`。
 
-后端：错误码（`PART_OEM_BRAND_EXISTS` 等）与占位符 `{legacy_code}` 保留——它们是 API 契约，
+后端：错误码（`PRODUCT_CODE_BRAND_EXISTS` 等）与占位符 `{legacy_code}` 保留——它们是 API 契约，
 用户可见文案本来已是「código/编码/Code」，无需改。
 
 ## 范围外（后续阶段）

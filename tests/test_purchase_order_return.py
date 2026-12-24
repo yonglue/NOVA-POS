@@ -21,7 +21,7 @@ def _seed_and_receive(concurrent_client, engine, *, qty=10, price=10.0, iva=0.0,
             igtf_amount_usd=igtf,
             total_amount_usd=total,
             items_json=json.dumps([{
-                "oem": f"SKU-{po_no}",
+                "code": f"SKU-{po_no}",
                 "brand": "GENERAL",
                 "name": f"Part {po_no}",
                 "quantity": qty,
@@ -39,7 +39,7 @@ def _seed_and_receive(concurrent_client, engine, *, qty=10, price=10.0, iva=0.0,
 
 
 def test_partial_and_full_purchase_return(concurrent_client, concurrent_engine):
-    po_id, sup_id, oem = _seed_and_receive(
+    po_id, sup_id, code = _seed_and_receive(
         concurrent_client, concurrent_engine, qty=10, price=10.0, iva=10.0, po_no="PO-RET-FULL"
     )
 
@@ -47,7 +47,7 @@ def test_partial_and_full_purchase_return(concurrent_client, concurrent_engine):
     r1 = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/return",
         json={
-            "items": [{"oem": oem, "brand": "GENERAL", "quantity": 4}],
+            "items": [{"code": code, "brand": "GENERAL", "quantity": 4}],
             "reason": "Pieza dañada",
             "request_id": "ret-req-1",
         },
@@ -61,7 +61,7 @@ def test_partial_and_full_purchase_return(concurrent_client, concurrent_engine):
     r1_dup = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/return",
         json={
-            "items": [{"oem": oem, "brand": "GENERAL", "quantity": 4}],
+            "items": [{"code": code, "brand": "GENERAL", "quantity": 4}],
             "reason": "Pieza dañada",
             "request_id": "ret-req-1",
         },
@@ -70,11 +70,11 @@ def test_partial_and_full_purchase_return(concurrent_client, concurrent_engine):
     assert r1_dup.json() == {**r1.json(), "idempotent": True}
 
     with Session(concurrent_engine) as s:
-        part = s.exec(select(Product).where(Product.oem == oem)).first()
+        part = s.exec(select(Product).where(Product.code == code)).first()
         sup = s.get(Supplier, sup_id)
         txs = s.exec(
             select(InventoryTransaction).where(
-                InventoryTransaction.part_oem == oem,
+                InventoryTransaction.part_code == code,
                 InventoryTransaction.type == "PURCHASE_RETURN",
             )
         ).all()
@@ -86,7 +86,7 @@ def test_partial_and_full_purchase_return(concurrent_client, concurrent_engine):
     # Return remaining 6 -> status reverts to PENDING, stock 0, debt 0
     r2 = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/return",
-        json={"items": [{"oem": oem, "brand": "GENERAL", "quantity": 6}]},
+        json={"items": [{"code": code, "brand": "GENERAL", "quantity": 6}]},
     )
     assert r2.status_code == 200, r2.text
     assert r2.json()["po_status"] == "PENDING"
@@ -94,26 +94,26 @@ def test_partial_and_full_purchase_return(concurrent_client, concurrent_engine):
 
 
 def test_return_rejects_excess_and_insufficient_stock(concurrent_client, concurrent_engine):
-    po_id, _, oem = _seed_and_receive(
+    po_id, _, code = _seed_and_receive(
         concurrent_client, concurrent_engine, qty=5, price=10.0, po_no="PO-RET-GUARD"
     )
 
     excess = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/return",
-        json={"items": [{"oem": oem, "brand": "GENERAL", "quantity": 6}]},
+        json={"items": [{"code": code, "brand": "GENERAL", "quantity": 6}]},
     )
     assert excess.status_code == 400
 
     # Reduce stock below return request (simulate sold units)
     with Session(concurrent_engine) as s:
-        part = s.exec(select(Product).where(Product.oem == oem)).first()
+        part = s.exec(select(Product).where(Product.code == code)).first()
         part.stock = Decimal("2")
         s.add(part)
         s.commit()
 
     short_stock = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/return",
-        json={"items": [{"oem": oem, "brand": "GENERAL", "quantity": 3}]},
+        json={"items": [{"code": code, "brand": "GENERAL", "quantity": 3}]},
     )
     assert short_stock.status_code == 409
 
@@ -128,7 +128,7 @@ def test_return_rejects_pending_po(concurrent_client, concurrent_engine):
             po_no="PO-RET-PEND",
             supplier_id=sup.id,
             status="PENDING",
-            items_json=json.dumps([{"oem": "P-1", "brand": "GENERAL", "name": "P1", "quantity": 2, "unit_price": 5.0}]),
+            items_json=json.dumps([{"code": "P-1", "brand": "GENERAL", "name": "P1", "quantity": 2, "unit_price": 5.0}]),
         )
         s.add(po)
         s.commit()
@@ -137,6 +137,6 @@ def test_return_rejects_pending_po(concurrent_client, concurrent_engine):
 
     res = concurrent_client.post(
         f"/api/purchase-orders/{po_id}/return",
-        json={"items": [{"oem": "P-1", "brand": "GENERAL", "quantity": 1}]},
+        json={"items": [{"code": "P-1", "brand": "GENERAL", "quantity": 1}]},
     )
     assert res.status_code == 400
