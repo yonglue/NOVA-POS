@@ -11,6 +11,12 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-23 · 打印格式模板（A5/Letter 出纸 + 试打样张）
+- **纸张**：`doc_pdf._fit_pdf_to_paper`（PyMuPDF 等比缩放）接入 `build_a4_document` / `build_order_pdf` / `build_purchase_order_pdf` / `build_quotation_pdf` 的 `paper` 参数；报价单/订单/采购单 PDF 接口支持 `?paper=a4|a5|letter`（默认 a4）。
+- **试打样张**：设置页预览区加「Probar muestra」，样例 HTML 直接调浏览器打印，不落账不占号（仅 HTML 小票与标签）。
+- **未做**：按门店绑定模板（系统无门店实体）、PDF 单据试打；前端打印入口暂未加纸张选择器。
+- **测试**：新增 A5/Letter 页面尺寸用例，后端打印相关通过，前端 49 文件 / 185 例通过。
+
 ### 2026-12-23 · 打印格式模板（参数补齐：专属区块家族 + 字号/对齐/列宽）
 - **注册表**：新增 `DOC_FAMILY` / `doc_family()`，`client_statement`→statement、`shift_close`/`daily_close`→report、`payroll_slip`→payslip 各有专属 `BLOCK_DEFS` / `DEFAULT_ORDER`；`get_meta()` 返回 `doc_families`；`PrintTemplatesPanel.vue` 按单据家族显示区块与选项。
 - **明细表选项**：`pdf` 与 `report` 家族 items 新增 `font_size`（small/normal/large）、`align`（auto/left/center）、`column_width`（auto/equal/first_wide），`doc_pdf._items_table` 与 `build_a4_document` 实现。

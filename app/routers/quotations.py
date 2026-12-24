@@ -229,6 +229,14 @@ def _order_pdf_items(session: Session, order: Order) -> list[_PdfItemAdapter]:
     return items
 
 
+def _print_paper(value: Optional[str]) -> str:
+    """A4 PDF 的纸张选择：a4（默认）/ a5 / letter。"""
+    paper = (value or "a4").strip().lower()
+    if paper not in ("a4", "a5", "letter"):
+        raise HTTPException(status_code=400, detail="Invalid paper")
+    return paper
+
+
 @router.get("/api/quotations")
 def get_quotations(
     start_date: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
@@ -297,9 +305,11 @@ def delete_quotation(
 def generate_and_save_quotation(
     request: Request,
     payload: CreateQuotationRequest,
+    paper: Optional[str] = Query(None, description="Papel: a4 / a5 / letter"),
     actor: Actor = Depends(RequirePermission("pos:access")),
     session: Session = Depends(get_session),
 ):
+    paper = _print_paper(paper)
     rate_snapshot = fx.get_effective_rate(session=session)
     if rate_snapshot.rate <= 0 or getattr(rate_snapshot, "stale", False):
         raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
@@ -417,7 +427,8 @@ def generate_and_save_quotation(
     os.close(fd)
     try:
         build_quotation_pdf(
-            layout=template_layout(session, "quotation", "a4"),
+            layout=template_layout(session, "quotation", paper),
+            paper=paper,
             pdf_path=pdf_path,
             quotation_no=quotation_no,
             client_name=client_name,
@@ -452,10 +463,12 @@ def download_existing_pdf(
     quotation_no: Optional[str] = None, 
     order_no: Optional[str] = None,
     lang: Optional[str] = None, 
+    paper: Optional[str] = Query(None, description="Papel: a4 / a5 / letter"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """PDF 下载路由：直接响应并生成 PDF。"""
+    paper = _print_paper(paper)
     
     target_no = quotation_no or order_no
     
@@ -481,7 +494,8 @@ def download_existing_pdf(
             os.close(fd)
             try:
                 build_quotation_pdf(
-                    layout=template_layout(session, "quotation", "a4"),
+                    layout=template_layout(session, "quotation", paper),
+                    paper=paper,
                     pdf_path=pdf_path,
                     quotation_no=record.quotation_no,
                     client_name=record.client_name,
@@ -558,7 +572,8 @@ def download_existing_pdf(
                     )
                 else:
                     build_quotation_pdf(
-                        layout=template_layout(session, "quotation", "a4"),
+                        layout=template_layout(session, "quotation", paper),
+                        paper=paper,
                         pdf_path=pdf_path,
                         quotation_no=order.order_no,
                         client_name=order.client_name,
@@ -603,10 +618,12 @@ def download_a4_pdf(
     copies: int = Query(
         1, ge=1, le=5, description="合并份数（1~5），默认 1"
     ),
+    paper: Optional[str] = Query(None, description="Papel: a4 / a5 / letter"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """按数据库 ID 生成/返回 A4 PDF（历史订单与历史报价单共用）。"""
+    paper = _print_paper(paper)
     source = (source or "").strip().lower()
     doc_lang = normalize_api_lang(lang or "")
     if source not in {"", "order", "quotation"}:
@@ -663,7 +680,8 @@ def download_a4_pdf(
                     )
                 else:
                     build_order_pdf(
-                        layout=template_layout(session, "sales_order", "a4"),
+                        layout=template_layout(session, "sales_order", paper),
+                        paper=paper,
                         pdf_path=pdf_path,
                         order=order,
                         items=items,
@@ -738,7 +756,8 @@ def download_a4_pdf(
             os.close(fd)
             try:
                 build_quotation_pdf(
-                    layout=template_layout(session, "quotation", "a4"),
+                    layout=template_layout(session, "quotation", paper),
+                    paper=paper,
                     pdf_path=pdf_path,
                     quotation_no=record.quotation_no,
                     client_name=record.client_name,
@@ -919,10 +938,12 @@ def mark_quotation_converted(
 @router.get("/api/quotation/image/download")
 def download_quotation_image(
     quotation_no: str,
+    paper: Optional[str] = Query(None, description="Papel: a4 / a5 / letter"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """移动端专用：将报价单 PDF 转换为 PNG 图片直接返回"""
+    paper = _print_paper(paper)
     _assert_safe_document_no(quotation_no)
     # 1. 查记录
     record = session.exec(select(QuotationRecord).where(QuotationRecord.quotation_no == quotation_no)).first()
@@ -946,7 +967,8 @@ def download_quotation_image(
     os.close(fd)
     try:
         build_quotation_pdf(
-            layout=template_layout(session, "quotation", "a4"),
+            layout=template_layout(session, "quotation", paper),
+            paper=paper,
             pdf_path=pdf_path,
             quotation_no=record.quotation_no,
             client_name=record.client_name,

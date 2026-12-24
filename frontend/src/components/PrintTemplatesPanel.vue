@@ -327,7 +327,16 @@
             <div class="space-y-2 border-t border-line pt-4">
               <div class="flex items-center justify-between">
                 <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
-                <span class="text-[10px] text-muted">{{ $tv("Datos de ejemplo") }}</span>
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] text-muted">{{ $tv("Datos de ejemplo") }}</span>
+                  <AppButton
+                    v-if="previewHtml"
+                    variant="secondary"
+                    size="sm"
+                    data-testid="print-template-sample"
+                    @click="printSample"
+                  >{{ $tv("Probar muestra") }}</AppButton>
+                </div>
               </div>
               <div v-if="previewHtml" class="overflow-hidden rounded-lg border border-line bg-white">
                 <iframe
@@ -728,6 +737,32 @@ async function diffWithVersion(version) {
   } catch (err) {
     showToast(err?.message || localize("No se pudo cargar la versión"), "error");
   }
+}
+
+function printSample() {
+  // 试打样张：只用预览里的样例数据走浏览器打印，不落账、不占单据号。
+  if (!previewHtml.value) return;
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.position = "fixed";
+  frame.style.right = "0";
+  frame.style.bottom = "0";
+  frame.style.width = "0";
+  frame.style.height = "0";
+  frame.style.border = "0";
+  document.body.appendChild(frame);
+  const doc = frame.contentWindow.document;
+  doc.open();
+  doc.write(previewHtml.value);
+  doc.close();
+  setTimeout(() => {
+    try {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    } finally {
+      setTimeout(() => frame.remove(), 1500);
+    }
+  }, 250);
 }
 
 async function resetToDefault() {

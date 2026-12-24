@@ -4616,4 +4616,5 @@ Object.assign(PHRASEBOOK, {
   "Archivo JSON inválido: falta la lista de bloques (blocks).": { zh: "JSON 文件无效：缺少区块列表（blocks）。", en: "Invalid JSON file: missing block list (blocks)." },
   "Plantilla importada. Revise y guarde para aplicar.": { zh: "模板已导入，请检查并保存后生效。", en: "Template imported. Review and save to apply." },
   "No se pudo importar el archivo JSON": { zh: "无法导入该 JSON 文件", en: "Could not import the JSON file" },
+  "Probar muestra": { zh: "试打样张", en: "Print sample" },
 });

@@ -274,9 +274,9 @@ CREATE INDEX ix_print_template_key
 
 - [x] 列宽比例（auto / 等宽 / 首列加宽）、对齐方式（auto / left / center）、字号档（small / normal / large）——PDF 类（订单/报价/采购）与 report 类（班结/日结）明细表生效
 - [ ] 每页行数、续页表头、固定页脚组合
-- [ ] 按门店绑定模板（`store_id`）
+- [ ] 按门店绑定模板（`store_id`）——NOVA POS 目前为单店模型，无 Store 实体，暂无法落地
 - [x] 导入导出模板 JSON（设置页：导出当前草稿 / 导入 JSON 载入编辑器）
-- [ ] 试打样张（不落账、不占号）
+- [x] 试打样张（设置页预览区「Probar muestra」：HTML 小票/标签走样例数据浏览器打印，不落账不占号；PDF 单据试打未做）
 - [x] 版本 diff 与回滚界面（版本列表「对比」显示与当前编辑区差异；载入+发布即回滚）
 
 ### P3 · 高级
@@ -319,3 +319,11 @@ CREATE INDEX ix_print_template_key
 - **对账单**：`generate_client_statement` 额外支持 `header.show_title` / `show_date` 开关。
 - **测试**：新增 `test_items_table_font_align_and_column_width_options`、`test_g4_client_statement_header_title_date_switches`；打印模板与对账单/工资条测试 47 例通过，前端 49 文件 / 185 例通过。
 - **仍未做**：按门店绑定模板（API 尚无 store_id 参数）、试打样张、A5/Letter 实际出纸尺寸（A4 渲染器固定）。
+
+## 十四、A5 / Letter 与试打样张（2026-12-23）
+
+- **A5 / Letter 实际出纸**：`doc_pdf._fit_pdf_to_paper(pdf_path, paper)` 用 PyMuPDF 把 A4 排版结果等比缩放到 A5 / Letter 页面并居中；`build_a4_document`、`build_order_pdf`、`build_purchase_order_pdf`、`quotation_pdf.build_quotation_pdf` 增加 `paper` 参数并在构建后调用缩放。
+- **接口**：`quotations.py` 的 `generate_and_save_quotation` / `download_existing_pdf` / `download_a4_pdf` / `download_quotation_image` 与 `purchase_orders.get_purchase_order_pdf` 增加可选 `?paper=a4|a5|letter`（非法值 400），按所选纸张解析模板（`template_layout(..., paper)`）并传给构建器；默认仍为 a4。前端打印入口暂未加纸张选择器，目前默认 a4。
+- **试打样张**：`PrintTemplatesPanel.vue` 预览区新增「Probar muestra」按钮，把当前预览 HTML（热敏小票 80/58 或价格标签）写入隐藏 iframe 调用浏览器打印，纯样例数据、不落账不占号；PDF 单据在设置页无预览，未提供试打。
+- **按门店绑定**：未做——仓库没有门店（Store）模型，`PrintTemplate.store_id` 仅预留列。
+- **测试**：`tests/test_print_templates_render.py` 新增 `test_order_paper_a5_and_letter`（断言 A5 ≈ 419.53×595.28pt、Letter 612×792pt、A4 不变）；后端模板/对账单/工资条 47+1 例通过，前端全量 49 文件 / 185 例通过。

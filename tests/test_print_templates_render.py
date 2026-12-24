@@ -105,7 +105,7 @@ def _block(body, block_type):
     return next(b for b in body["blocks"] if b["type"] == block_type)
 
 
-def _render_order(path, *, item_count=30, layout=None, lang="es"):
+def _render_order(path, *, item_count=30, layout=None, lang="es", paper="a4"):
     build_order_pdf(
         pdf_path=str(path),
         order=_order(item_count),
@@ -115,6 +115,7 @@ def _render_order(path, *, item_count=30, layout=None, lang="es"):
         vendor_name="Elias",
         lang=lang,
         layout=layout,
+        paper=paper,
     )
     return str(path)
 
@@ -434,3 +435,17 @@ def test_items_table_font_align_and_column_width_options():
 
     centered = _items_table(columns, rows, _styles(), text_align="center")
     assert centered._cellvalues[1][3].style.alignment == 1
+
+
+def test_order_paper_a5_and_letter(tmp_path):
+    a5_path = _render_order(tmp_path / "order_a5.pdf", item_count=2, paper="a5")
+    with fitz.open(a5_path) as doc:
+        assert abs(doc[0].rect.width - 419.53) < 1.0
+        assert abs(doc[0].rect.height - 595.28) < 1.0
+    letter_path = _render_order(tmp_path / "order_letter.pdf", item_count=2, paper="letter")
+    with fitz.open(letter_path) as doc:
+        assert abs(doc[0].rect.width - 612.0) < 1.0
+        assert abs(doc[0].rect.height - 792.0) < 1.0
+    a4_path = _render_order(tmp_path / "order_a4.pdf", item_count=2)
+    with fitz.open(a4_path) as doc:
+        assert abs(doc[0].rect.width - 595.28) < 1.0

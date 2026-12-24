@@ -91,6 +91,7 @@ def build_quotation_pdf(
     client_discount_percent: Optional[float] = None,
     include_client_pii: bool = True,
     layout: Optional[dict] = None,
+    paper: str = "a4",
 ) -> None:
     """报价单 A4：版式统一走 app/services/doc_pdf.py，不再自带一套排版。"""
     # 局部导入，避免 doc_pdf 反向依赖本模块的字体注册时形成循环
@@ -192,4 +193,5 @@ def build_quotation_pdf(
         compact_rows=True,
         page_border=True,
         layout=layout,
+        paper=paper,
     )

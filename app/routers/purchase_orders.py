@@ -1728,12 +1728,17 @@ def get_purchase_order(
 def get_purchase_order_pdf(
     po_id: int,
     copy: str = Query("full", description="full=含价格；receipt=收货联，不含价格"),
+    paper: Optional[str] = Query(None, description="Papel: a4 / a5 / letter"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("procurement:view")),
 ):
     """采购订单 A4 PDF：full 需成本权限；receipt 收货联只显示数量。"""
     from app.services.doc_pdf import build_purchase_order_pdf
     from app.services.print_templates import template_layout
+
+    paper = (paper or "a4").strip().lower()
+    if paper not in ("a4", "a5", "letter"):
+        raise HTTPException(status_code=400, detail="Invalid paper")
 
     copy = (copy or "full").strip().lower()
     if copy not in {"full", "receipt"}:
@@ -1758,7 +1763,8 @@ def get_purchase_order_pdf(
 
     buf = io.BytesIO()
     build_purchase_order_pdf(
-        layout=template_layout(session, "purchase_order", "a4"),
+        layout=template_layout(session, "purchase_order", paper),
+        paper=paper,
         pdf_path=buf,
         po=po,
         supplier_obj=supplier_obj,

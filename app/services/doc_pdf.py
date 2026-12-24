@@ -633,6 +633,41 @@ def _filter_item_columns(columns, rows, opts):
     return new_columns, new_rows
 
 
+_PAPER_SIZES_PT = {"a4": (595.28, 841.89), "a5": (419.53, 595.28), "letter": (612.0, 792.0)}
+
+
+def _fit_pdf_to_paper(pdf_path: str, paper: str) -> None:
+    """把按 A4 排版的 PDF 等比缩放到目标纸张（a5 / letter）；a4 或未知值不动。"""
+    import os
+
+    paper = (paper or "a4").strip().lower()
+    target = _PAPER_SIZES_PT.get(paper)
+    if not target or paper == "a4":
+        return
+    import fitz
+
+    tw, th = target
+    src = fitz.open(pdf_path)
+    out = fitz.open()
+    try:
+        for page in src:
+            r = page.rect
+            scale = min(tw / r.width, th / r.height)
+            w, h = r.width * scale, r.height * scale
+            dst = out.new_page(width=tw, height=th)
+            dst.show_pdf_page(
+                fitz.Rect((tw - w) / 2, (th - h) / 2, (tw + w) / 2, (th + h) / 2),
+                src,
+                page.number,
+            )
+        tmp = f"{pdf_path}.paper.pdf"
+        out.save(tmp)
+    finally:
+        src.close()
+        out.close()
+    os.replace(tmp, pdf_path)
+
+
 def build_a4_document(
     *,
     pdf_path: str,
@@ -661,6 +696,7 @@ def build_a4_document(
     compact_rows: bool = False,
     page_border: bool = True,
     layout: Optional[dict] = None,
+    paper: str = "a4",
 ) -> None:
     st = _styles()
     blocks = layout_blocks(layout)
@@ -858,6 +894,7 @@ def build_a4_document(
             **kw,
         ),
     )
+    _fit_pdf_to_paper(pdf_path, paper)
 
 
 # ───────────────────────── 单据构建器 ─────────────────────────
@@ -982,6 +1019,7 @@ def build_order_pdf(
     lang: str = "es",
     include_client_pii: bool = True,
     layout: Optional[dict] = None,
+    paper: str = "a4",
 ) -> None:
     """销售订单 / 收据的 A4 正式单据（支持 es / zh / en）。"""
     import json
@@ -1220,6 +1258,7 @@ def build_order_pdf(
         compact_rows=True,
         page_border=True,
         layout=layout,
+        paper=paper,
     )
 
 def build_purchase_order_pdf(
@@ -1233,6 +1272,7 @@ def build_purchase_order_pdf(
     rate: Optional[float] = None,
     show_costs: bool = True,
     layout: Optional[dict] = None,
+    paper: str = "a4",
 ) -> None:
     """采购订单 A4。show_costs=False 时生成收货联：只显示数量，不显示价格与总额。"""
     company_dict = company_from_settings(settings)
@@ -1388,6 +1428,7 @@ def build_purchase_order_pdf(
         signatures=("Firma quien entrega", "Firma / Sello receptor"),
         footer_note="Documento de control interno",
         layout=layout,
+        paper=paper,
     )
 
 
