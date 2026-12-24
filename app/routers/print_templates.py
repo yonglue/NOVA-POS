@@ -7,13 +7,14 @@
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 from sqlmodel import Session
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor
 from app.services import print_templates as svc
+from app.services.print_samples import build_sample_pdf
 from app.services.audit import log_action
 
 router = APIRouter(prefix="/api/print-templates", tags=["打印格式模板"])
@@ -28,6 +29,10 @@ class TemplateSavePayload(BaseModel):
 
 class TemplateActivatePayload(BaseModel):
     version: int
+
+
+class TemplateSamplePayload(BaseModel):
+    body: Optional[dict[str, Any]] = None
 
 
 def _raise_not_found(exc: LookupError):
@@ -228,3 +233,26 @@ def _row_response(row) -> dict[str, Any]:
         "created_at": row.created_at.strftime("%Y-%m-%d %H:%M:%S") if row.created_at else None,
         "updated_at": row.updated_at.strftime("%Y-%m-%d %H:%M:%S") if row.updated_at else None,
     }
+
+@router.post("/sample/{doc_type}/{paper}/{renderer}")
+def sample_template(
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    payload: TemplateSamplePayload,
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    """用未保存的草稿 body 试打 PDF 样张（假数据，不落账不占号）。"""
+    try:
+        pdf = build_sample_pdf(doc_type, paper, renderer, payload.body)
+    except svc.TemplateNotFoundError as exc:
+        _raise_not_found(exc)
+    except svc.TemplateValidationError as exc:
+        _raise_validation(exc)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Documento sin muestra PDF")
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="muestra-{doc_type}-{paper}.pdf"'},
+    )

@@ -348,11 +348,12 @@
                 <div class="flex items-center gap-2">
                   <span class="text-[10px] text-muted">{{ $tv("Datos de ejemplo") }}</span>
                   <AppButton
-                    v-if="previewHtml"
+                    v-if="previewHtml || isPdfSample"
                     variant="secondary"
                     size="sm"
+                    :disabled="samplePdfBusy"
                     data-testid="print-template-sample"
-                    @click="printSample"
+                    @click="isPdfSample ? printPdfSample() : printSample()"
                   >{{ $tv("Probar muestra") }}</AppButton>
                 </div>
               </div>
@@ -365,6 +366,9 @@
                   data-testid="print-template-preview"
                 ></iframe>
               </div>
+              <p v-else-if="isPdfSample" class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
+                {{ $tv("PDF: pulse «Probar muestra» para generar una muestra en una pestaña nueva.") }}
+              </p>
               <p v-else class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
                 {{ $tv("La vista previa está disponible para los formatos de navegador (HTML) y etiquetas.") }}
               </p>
@@ -767,6 +771,26 @@ async function diffWithVersion(version) {
     diffOpen.value = true;
   } catch (err) {
     showToast(err?.message || localize("No se pudo cargar la versión"), "error");
+  }
+}
+
+const samplePdfBusy = ref(false);
+const samplePdfUrl = ref("");
+const isPdfSample = computed(() => Boolean(draft.value && current.value?.renderer === "pdf"));
+
+async function printPdfSample() {
+  if (!draft.value || !current.value || samplePdfBusy.value) return;
+  samplePdfBusy.value = true;
+  try {
+    const combo = current.value;
+    const blob = await printTemplatesApi.sample(combo.doc_type, combo.paper, combo.renderer, draft.value);
+    if (samplePdfUrl.value) URL.revokeObjectURL(samplePdfUrl.value);
+    samplePdfUrl.value = URL.createObjectURL(blob);
+    window.open(samplePdfUrl.value, "_blank");
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo generar la muestra"), "error");
+  } finally {
+    samplePdfBusy.value = false;
   }
 }
 

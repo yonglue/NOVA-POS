@@ -1,3 +1,4 @@
+- 2026-12-23 打印格式模板收尾：设置页新增 PDF 纸张选择（A4/A5/Carta，`utils/print/pdfPaper.js`），订单/报价单/采购单打印请求自动带 `?paper=`；新增 `POST /api/print-templates/sample/{doc}/{paper}/{renderer}` 用未保存草稿生成 PDF 试打样张（`app/services/print_samples.py`，8 单据 14 组合，不落账不占号），测试 `tests/test_print_template_sample.py` 4 例。
 # LOG — 版本、变更、flaky
 
 最后核对：2026-12-23

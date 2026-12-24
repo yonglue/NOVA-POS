@@ -4619,4 +4619,9 @@ Object.assign(PHRASEBOOK, {
   "Probar muestra": { zh: "试打样张", en: "Print sample" },
   "Papel PDF": { zh: "PDF 纸张", en: "PDF paper" },
   "Papel PDF actualizado": { zh: "PDF 纸张已更新", en: "PDF paper updated" },
+  "PDF: pulse «Probar muestra» para generar una muestra en una pestaña nueva.": {
+    zh: "PDF 格式：点「试打样张」会在新标签页生成一份样张，可预览/打印。",
+    en: "PDF: click “Print sample” to generate a sample in a new tab.",
+  },
+  "No se pudo generar la muestra": { zh: "无法生成样张", en: "Could not generate the sample" },
 });

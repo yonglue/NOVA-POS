@@ -276,7 +276,7 @@ CREATE INDEX ix_print_template_key
 - [ ] 每页行数、续页表头、固定页脚组合
 - [x] ~~按门店绑定模板（`store_id`）~~ —— 2026-12-23 用户确认单店不需要，取消
 - [x] 导入导出模板 JSON（设置页：导出当前草稿 / 导入 JSON 载入编辑器）
-- [x] 试打样张（设置页预览区「Probar muestra」：HTML 小票/标签走样例数据浏览器打印，不落账不占号；PDF 单据试打未做）
+- [x] 试打样张（设置页预览区「Probar muestra」：HTML 小票/标签走浏览器打印；PDF 单据由 `POST /api/print-templates/sample/{doc}/{paper}/{renderer}` 用当前草稿 body + 假数据生成样张在新标签页打开，不落账不占号）
 - [x] 版本 diff 与回滚界面（版本列表「对比」显示与当前编辑区差异；载入+发布即回滚）
 
 ### P3 · 高级
@@ -327,3 +327,9 @@ CREATE INDEX ix_print_template_key
 - **试打样张**：`PrintTemplatesPanel.vue` 预览区新增「Probar muestra」按钮，把当前预览 HTML（热敏小票 80/58 或价格标签）写入隐藏 iframe 调用浏览器打印，纯样例数据、不落账不占号；PDF 单据在设置页无预览，未提供试打。
 - **按门店绑定**：未做——仓库没有门店（Store）模型，`PrintTemplate.store_id` 仅预留列。
 - **测试**：`tests/test_print_templates_render.py` 新增 `test_order_paper_a5_and_letter`（断言 A5 ≈ 419.53×595.28pt、Letter 612×792pt、A4 不变）；后端模板/对账单/工资条 47+1 例通过，前端全量 49 文件 / 185 例通过。
+
+## 十五、前端纸张选择器与 PDF 试打（2026-12-23 收尾）
+
+- **纸张选择**：`utils/print/pdfPaper.js` 用 localStorage `novapos_pdf_paper` 保存 PDF 纸张（a4 / a5 / letter，默认 a4）；设置页「Formatos de impresión」顶部新增「Papel PDF」分段选择。`orderA4.js`（订单/报价单 A4 打印）与采购单两处 PDF 请求（`ProcurementCenterView.vue`、`PurchaseOrderModal.vue`）自动追加 `&paper=`（a4 不追加）。
+- **PDF 试打样张**：新增 `app/services/print_samples.py`（固定假数据覆盖全部 8 种 PDF 家族单据、14 个组合，A5/Letter 走 `_fit_pdf_to_paper`）；路由 `POST /api/print-templates/sample/{doc_type}/{paper}/{renderer}`（settings:manage，body 传当前未保存草稿 `{ body }`，返回 `application/pdf`）。设置页选中 PDF 组合时「Probar muestra」调用该接口并在新标签页打开样张。
+- **测试**：`tests/test_print_template_sample.py` 4 例（全组合可出 PDF / 草稿 footer 生效且页面是 A5 尺寸 / 接口返回 PDF 且不写库 / 非法组合 404、非法 body 400）。

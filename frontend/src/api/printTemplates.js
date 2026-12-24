@@ -34,4 +34,13 @@ export const printTemplatesApi = {
     }),
   reset: (docType, paper, renderer) =>
     request(`${base(docType, paper, renderer)}/reset`, { method: "POST" }),
+  /** PDF 试打样张：用当前草稿 body 返回 PDF Blob（假数据，不落账不占号）。 */
+  sample: async (docType, paper, renderer, body) => {
+    const res = await apiFetch(
+      `/api/print-templates/sample/${encodeURIComponent(docType)}/${encodeURIComponent(paper)}/${encodeURIComponent(renderer)}`,
+      { method: "POST", body: JSON.stringify({ body }) },
+    );
+    if (!res.ok) throw new Error((await readApiError(res)) || `HTTP ${res.status}`);
+    return res.blob();
+  },
 };
