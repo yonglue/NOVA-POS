@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Sequence
@@ -33,6 +34,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from app.config import UPLOAD_DIR
 from app.services.print_templates import layout_blocks
 from app.services.quotation_pdf import FONT_FAMILY, register_fonts
 from app.services.payroll_slips import slip_amount, slip_fit, slip_wrap
@@ -111,6 +113,62 @@ def money(value, symbol: str = "") -> str:
     return f"{symbol} {amount:,.2f}" if symbol else f"{amount:,.2f}"
 
 
+def _safe_hex_color(value, fallback: str = "") -> str:
+    raw = str(value or "").strip()
+    if len(raw) == 7 and raw.startswith("#") and all(ch in "0123456789abcdefABCDEF" for ch in raw[1:]):
+        return raw
+    return fallback
+
+
+def _company_logo_flowable(company, max_width_mm: float = 30.0, max_height_mm: float = 15.0):
+    """企业 Logo（Ajustes 上传的 /uploads/ 图片）：文件缺失或格式不支持时静默跳过。"""
+    url = str((company or {}).get("logo_url") or "").strip()
+    if not url.startswith("/uploads/"):
+        return None
+    filename = os.path.basename(url)
+    if not filename:
+        return None
+    path = os.path.join(UPLOAD_DIR, filename)
+    if not os.path.isfile(path):
+        return None
+    try:
+        from reportlab.lib.utils import ImageReader
+        from reportlab.platypus import Image
+
+        iw, ih = ImageReader(path).getSize()
+        if not iw or not ih:
+            return None
+        scale = min((max_width_mm * mm) / float(iw), (max_height_mm * mm) / float(ih))
+        img = Image(path)
+        img.drawWidth = iw * scale
+        img.drawHeight = ih * scale
+        img.hAlign = "LEFT"
+        return img
+    except Exception:
+        return None
+
+
+def _party_company_line_allowed(line, opts) -> bool:
+    """parties 选项控制公司块里 RIF / 地址 / 电话 / 邮箱 行是否显示（多语言标签都认）。"""
+    raw = str(line or "").strip()
+    if not raw:
+        return False
+    low = raw.lower()
+    if not bool(opts.get("show_rif", True)):
+        if low.startswith("rif") or low.startswith("tax id") or "税号" in raw:
+            return False
+    if not bool(opts.get("show_address", True)):
+        if low.startswith("dirección") or low.startswith("direccion") or low.startswith("address") or low.startswith("dir:") or raw.startswith("地址"):
+            return False
+    if not bool(opts.get("show_phone", True)):
+        if low.startswith("tel") or low.startswith("phone") or raw.startswith("电话"):
+            return False
+    if not bool(opts.get("show_email", True)):
+        if low.startswith("email") or low.startswith("e-mail") or low.startswith("correo"):
+            return False
+    return True
+
+
 def ve_now() -> str:
     return datetime.now(VE_TZ).strftime("%Y/%m/%d %H:%M")
 
@@ -184,6 +242,8 @@ class _NumberedCanvas(_canvas.Canvas):
         footer_payments_title: str = "PAGOS",
         footer_summary_every_page: bool = False,
         page_border: bool = False,
+        watermark_text: str = "",
+        watermark_color: str = "",
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
@@ -195,6 +255,8 @@ class _NumberedCanvas(_canvas.Canvas):
         self._footer_payments_title = footer_payments_title or "PAGOS"
         self._footer_summary_every_page = footer_summary_every_page
         self._page_border = page_border
+        self._watermark_text = watermark_text or ""
+        self._watermark_color = watermark_color or ""
         self._pages = []
 
     def showPage(self):
@@ -307,7 +369,35 @@ class _NumberedCanvas(_canvas.Canvas):
                 self.drawRightString(value_x, y, str(amount))
             y -= PAY_ROW_H
 
+    def _draw_watermark(self):
+        text = (self._watermark_text or "").strip()
+        if not text:
+            return
+        try:
+            from reportlab.pdfbase.pdfmetrics import stringWidth
+
+            self.saveState()
+            custom = bool(_safe_hex_color(self._watermark_color))
+            hex_color = _safe_hex_color(self._watermark_color, "#cbd5e1")
+            self.setFillColor(colors.HexColor(hex_color))
+            if custom:
+                self.setFillAlpha(0.28)
+            font = f"{FONT_FAMILY}-Bold"
+            size = 58.0
+            width = stringWidth(text, font, size)
+            max_w = PAGE_W * 0.82
+            if width > max_w and width > 0:
+                size = max(20.0, size * max_w / width)
+            self.translate(PAGE_W / 2.0, PAGE_H / 2.0)
+            self.rotate(32)
+            self.setFont(font, size)
+            self.drawCentredString(0, 0, text)
+            self.restoreState()
+        except Exception:
+            pass
+
     def _draw_footer(self, total: int):
+        self._draw_watermark()
         self.saveState()
         if self._page_border:
             # 外框贴合主体：左右/顶部仅留 2mm，底边与 TOTAL 色带下沿相接，
@@ -337,9 +427,28 @@ def _p(text, style) -> Paragraph:
 
 
 def _header_block(title, doc_no, meta_lines, company, st, title_color=None,
-                  show_company: bool = True, show_doc_no: bool = True, show_title: bool = True):
+                  show_company: bool = True, show_doc_no: bool = True, show_title: bool = True,
+                  show_logo: bool = False):
     """左公司抬头 / 右单据类型+编号，页眉之外的第二层信息。"""
-    left = [_p(esc(company.get("name") or ""), st["company"])] if show_company else [""]
+    left = [_p(esc(company.get("name") or ""), st["company"])] if show_company else []
+    if show_logo:
+        logo = _company_logo_flowable(company)
+        if logo is not None:
+            name_flow = left[0] if left else ""
+            brand = Table(
+                [[logo, name_flow]],
+                colWidths=[logo.drawWidth + 4 * mm, CONTENT_W * 0.60 - logo.drawWidth - 4 * mm],
+            )
+            brand.setStyle(TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ]))
+            left = [brand]
+    if not left:
+        left = [""]
     title_style = st["doc_title"]
     if title_color:
         title_style = ParagraphStyle(
@@ -417,6 +526,7 @@ def _items_table(
     font_size: str = "normal",
     text_align: str = "auto",
     width_mode: str = "auto",
+    striped: bool = True,
 ):
     """columns: [(label, width_ratio, align)]；表头跨页重复。
 
@@ -495,7 +605,7 @@ def _items_table(
         ("BOTTOMPADDING", (0, 0), (-1, 0), head_pad),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA] if striped else [colors.white, colors.white]),
     ]))
     return table
 
@@ -722,9 +832,13 @@ def build_a4_document(
     show_company = show_doc_no = show_title = True
     show_party_left = show_party_right = True
     show_totals = True
+    show_logo = False
+    watermark_text = ""
+    watermark_color = ""
     item_font_size = "normal"
     item_text_align = "auto"
     item_width_mode = "auto"
+    item_striped = True
     if blocks is not None:
         block_order = [
             str(b.get("type") or "")
@@ -737,6 +851,9 @@ def build_a4_document(
             show_company = bool(header_opts.get("show_company", True))
             show_title = bool(header_opts.get("show_title", True))
             show_doc_no = bool(header_opts.get("show_doc_no", True))
+            show_logo = bool(header_opts.get("show_logo", False))
+            watermark_text = str(header_opts.get("watermark_text") or "").strip()
+            watermark_color = str(header_opts.get("watermark_color") or "").strip()
             tpl_color = str(header_opts.get("title_color") or "").strip()
             if tpl_color:
                 title_color = tpl_color
@@ -745,6 +862,7 @@ def build_a4_document(
         if parties_opts:
             show_party_left = bool(parties_opts.get("show_company", True))
             show_party_right = bool(parties_opts.get("show_client", True))
+            left_lines = [line for line in (left_lines or []) if _party_company_line_allowed(line, parties_opts)]
             if not show_party_left and not show_party_right:
                 show_parties = False
         if "meta" not in blocks:
@@ -759,6 +877,7 @@ def build_a4_document(
             item_font_size = str(items_opts.get("font_size") or "normal")
             item_text_align = str(items_opts.get("align") or "auto")
             item_width_mode = str(items_opts.get("column_width") or "auto")
+            item_striped = bool(items_opts.get("striped", True))
         totals_opts = blocks.get("totals")
         show_totals = totals_opts is not None
         if totals_opts:
@@ -776,6 +895,16 @@ def build_a4_document(
                 notes = (notes[0], [*notes[1], notes_extra]) if notes else ("OBSERVACIONES", [notes_extra])
         if "signatures" not in blocks:
             signatures = None
+        elif signatures:
+            sig_opts = blocks.get("signatures") or {}
+            sig_list = list(signatures)
+            first = str(sig_opts.get("first_label") or "").strip()
+            second = str(sig_opts.get("second_label") or "").strip()
+            if first and sig_list:
+                sig_list[0] = first
+            if second and len(sig_list) > 1:
+                sig_list[1] = second
+            signatures = sig_list
         if "payments" not in blocks:
             pinned_payments = None
         footer_opts = blocks.get("footer")
@@ -796,7 +925,7 @@ def build_a4_document(
         for page_index, chunk in enumerate(chunks):
             if page_index == 0:
                 story += [
-                    _header_block(title, doc_no, meta_lines, company, st, title_color=title_color),
+                    _header_block(title, doc_no, meta_lines, company, st, title_color=title_color, show_logo=show_logo),
                     Spacer(1, 5),
                     _parties(left_title, left_lines, right_title, right_lines, st),
                     Spacer(1, 5),
@@ -809,6 +938,7 @@ def build_a4_document(
                 _items_table(
                     columns, chunk, st, compact=compact_rows,
                     font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
+                    striped=item_striped,
                 )
             )
 
@@ -837,6 +967,7 @@ def build_a4_document(
                         show_company=show_company,
                         show_title=show_title,
                         show_doc_no=show_doc_no,
+                        show_logo=show_logo,
                     )
                 )
                 story.append(Spacer(1, 5))
@@ -860,6 +991,7 @@ def build_a4_document(
                         _items_table(
                             columns, chunk, st, compact=compact_rows,
                             font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
+                            striped=item_striped,
                         )
                     )
             elif block_type == "totals" and show_totals and not pin_currency_totals:
@@ -911,6 +1043,8 @@ def build_a4_document(
             footer_payments_title=payments_title,
             footer_summary_every_page=pin_totals_every_page,
             page_border=page_border,
+            watermark_text=watermark_text,
+            watermark_color=watermark_color,
             **kw,
         ),
     )
@@ -934,6 +1068,7 @@ def company_from_settings(settings) -> dict:
         "phone": phone,
         "issuer_phone": issuer_phone,
         "email": email,
+        "logo_url": (getattr(settings, "logo_url", "") or "").strip(),
         "meta": meta,
     }
 
@@ -1102,10 +1237,11 @@ def build_order_pdf(
             (tr("Importe bruto USD", "原总额 USD", "Gross amount USD"), money(gross_usd), False),
             (tr(f"Descuento cliente ({discount_pct:g}%)", f"客户折扣 ({discount_pct:g}%)", f"Customer discount ({discount_pct:g}%)"), f"- {money(discount_usd)}", False),
         ])
-    totals.extend([
-        (tr("Subtotal USD", "小计 USD", "Subtotal USD"), money(base_usd), False),
-        (tr("Subtotal Bs", "小计 Bs", "Subtotal Bs"), money(base_usd * rate, "Bs."), False),
-    ])
+    if bopt("totals", "show_subtotal", True):
+        totals.extend([
+            (tr("Subtotal USD", "小计 USD", "Subtotal USD"), money(base_usd), False),
+            (tr("Subtotal Bs", "小计 Bs", "Subtotal Bs"), money(base_usd * rate, "Bs."), False),
+        ])
     if bopt("totals", "show_tax", True):
         totals.extend([
             (tr("IVA USD", "增值税 (IVA) USD", "VAT (IVA) USD"), money(tax_usd), False),
@@ -1376,7 +1512,9 @@ def build_purchase_order_pdf(
             ]
             for index, item in enumerate(items)
         ]
-        totals = [("Base USD", money(base_usd), False)]
+        totals = []
+        if bopt("totals", "show_subtotal", True):
+            totals.append(("Base USD", money(base_usd), False))
         if bopt("totals", "show_tax", True):
             totals.extend([
                 ("IVA USD", money(iva_usd), False),
@@ -1461,7 +1599,7 @@ def build_purchase_order_pdf(
         rows=rows,
         totals=totals,
         notes=notes,
-        signatures=("Firma quien entrega", "Firma / Sello receptor"),
+        signatures=_report_signatures(layout, ["Firma quien entrega", "Firma / Sello receptor"]),
         footer_note="Documento de control interno",
         layout=layout,
         paper=paper,

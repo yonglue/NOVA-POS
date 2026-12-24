@@ -155,10 +155,11 @@ def build_quotation_pdf(
             ("Importe bruto USD", money(gross)),
             (f"Descuento cliente ({discount_pct:g}%)", f"- {money(discount)}"),
         ])
-    totals.extend([
-        ("Subtotal USD", money(total_usd)),
-        ("Subtotal Bs", money(total_bs, "Bs.")),
-    ])
+    if bopt("totals", "show_subtotal", True):
+        totals.extend([
+            ("Subtotal USD", money(total_usd)),
+            ("Subtotal Bs", money(total_bs, "Bs.")),
+        ])
     if bopt("totals", "show_bcv_rate", True):
         totals.append(("Tasa BCV", f"{rate:,.2f} Bs/USD" if rate else "-"))
 
@@ -193,6 +194,11 @@ def build_quotation_pdf(
             ("TOTAL BS:", money(total_bs, "Bs.")),
         ),
         notes=None,
+        signatures=(
+            ["Recibido por", "Entregado por"]
+            if blocks is not None and "signatures" in blocks
+            else None
+        ),
         footer_note="",
         show_page_numbers=False,
         pin_currency_totals=True,

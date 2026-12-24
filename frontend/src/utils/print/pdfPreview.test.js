@@ -153,6 +153,67 @@ describe("pdf preview html", () => {
     expect(html).not.toContain('data-block-type="items"');
   });
 
+  it("applies pdf family logo, watermark, company fields, zebra, subtotal and signature labels", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: [
+        {
+          type: "header",
+          enabled: true,
+          options: { show_logo: true, watermark_text: "CONFIDENCIAL", watermark_color: "#ef4444" },
+        },
+        {
+          type: "parties",
+          enabled: true,
+          options: { show_rif: false, show_address: false, show_phone: false, show_email: false },
+        },
+        { type: "items", enabled: true, options: { striped: false } },
+        { type: "totals", enabled: true, options: { show_subtotal: false } },
+        {
+          type: "signatures",
+          enabled: true,
+          options: { first_label: "Entrega", second_label: "Recibe" },
+        },
+      ],
+    });
+    expect(html).toContain('<span class="logo-box">LOGO</span>');
+    expect(html).toContain('<div class="watermark" style="color:#ef4444">CONFIDENCIAL</div>');
+    const partiesStart = html.indexOf('data-block-type="parties"');
+    const partiesEnd = html.indexOf('data-block-type="items"');
+    const partiesHtml = html.slice(partiesStart, partiesEnd);
+    expect(partiesHtml).not.toContain("RIF: J-12345678-9");
+    expect(partiesHtml).not.toContain("Valera, Trujillo");
+    expect(partiesHtml).not.toContain("Tel. empresa");
+    expect(partiesHtml).not.toContain("Tel. vendedor");
+    expect(partiesHtml).toContain("Av. Bolivar, Valera");
+    expect(html).toContain("no-stripe");
+    expect(html).not.toContain("Subtotal USD");
+    expect(html).not.toContain("Subtotal Bs");
+    expect(html).toContain("TOTAL USD:");
+    expect(html).toContain("Entrega");
+    expect(html).toContain("Recibe");
+    expect(html).not.toContain("Firmado por");
+  });
+
+  it("hides purchase order email and base row and shows generic signature labels", () => {
+    const html = renderPdfPreviewHtml("purchase_order", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: {} },
+        { type: "parties", enabled: true, options: { show_email: false } },
+        { type: "totals", enabled: true, options: { show_subtotal: false } },
+        {
+          type: "signatures",
+          enabled: true,
+          options: { first_label: "Firma entrega", second_label: "Firma recibe" },
+        },
+      ],
+    });
+    expect(html).not.toContain("a@b.com");
+    expect(html).not.toContain("Base USD");
+    expect(html).toContain("Firma entrega");
+    expect(html).toContain("Firma recibe");
+    expect(html).not.toContain("Firma quien entrega");
+  });
+
   it("sizes pages for a5 and letter", () => {
     const a5 = renderPdfPreviewHtml("sales_order", "a5", allOptions({
       header: { __enabled: true },

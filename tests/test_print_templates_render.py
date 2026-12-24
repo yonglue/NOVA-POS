@@ -642,3 +642,138 @@ def test_control_interno_client_meta_columns_and_totals_switches(tmp_path):
     no_totals = "\n".join(_pages(tmp_path / "ci_no_totals.pdf"))
     assert "Total USD" not in no_totals
     assert "Subtotal USD" not in no_totals
+
+
+def test_pdf_family_company_fields_watermark_signatures_subtotal(tmp_path):
+    """公司字段开关 / 水印 / 自定义签名文案 / 去小计 / 去斑马纹 在单据上生效。"""
+    base = svc.default_body("sales_order", "a4", "pdf")
+    h = _block(base, "header")["options"]
+    h["watermark_text"] = "CONFIDENCIAL"
+    h["watermark_color"] = "#ef4444"
+    p = _block(base, "parties")["options"]
+    p.update({"show_rif": False, "show_address": False, "show_phone": False, "show_email": False})
+    _block(base, "items")["options"]["striped"] = False
+    _block(base, "totals")["options"]["show_subtotal"] = False
+    _block(base, "signatures")["enabled"] = True
+    _block(base, "signatures")["options"].update({"first_label": "Entrega", "second_label": "Recibe"})
+    layout = svc.validate_body(base, doc_type="sales_order", paper="a4", renderer="pdf")
+
+    path = _render_order(tmp_path / "family.pdf", item_count=3, layout=layout)
+    text = "\n".join(_pages(path))
+    assert "CONFIDENCIAL" in text
+    assert "J-12345678-9" not in text  # 公司 RIF 隐藏
+    assert "Valera, Trujillo" not in text  # 公司地址隐藏（客户地址保留）
+    assert "Av. Bolivar, Valera" in text
+    assert "Tel. empresa" not in text and "Tel. vendedor" not in text
+    assert "Subtotal USD" not in text
+    assert "Subtotal Bs" not in text
+    assert "TOTAL USD" in text
+    assert "Entrega" in text and "Recibe" in text
+    assert "Recibido por" not in text
+    pages_ok = _pages(tmp_path / "family.pdf")
+    assert len(pages_ok) == 1
+
+
+def test_purchase_order_hides_email_and_subtotal_and_uses_signature_labels(tmp_path):
+    from app.services.doc_pdf import build_purchase_order_pdf
+
+    po = types.SimpleNamespace(
+        po_no="OC-000123",
+        supplier_name="Proveedor Prueba",
+        supplier_invoice_no="F-001",
+        status="PENDING",
+        expected_date=None,
+        due_date=None,
+        payment_terms_days=0,
+        created_at=None,
+        notes=None,
+        received_items_json=None,
+        bcv_rate=36.5,
+        total_amount_usd=210.0,
+        base_amount_usd=210.0,
+        iva_amount_usd=0.0,
+        igtf_amount_usd=0.0,
+    )
+    items = _items(2)
+    for item in items:
+        item.oem = "OEM-001"
+        item.price = 10.0
+
+    base = svc.default_body("purchase_order", "a4", "pdf")
+    _block(base, "parties")["options"]["show_email"] = False
+    _block(base, "totals")["options"]["show_subtotal"] = False
+    _block(base, "signatures")["options"].update({"first_label": "Firma entrega", "second_label": "Firma recibe"})
+    layout = svc.validate_body(base, doc_type="purchase_order", paper="a4", renderer="pdf")
+    path = str(tmp_path / "po_family.pdf")
+    build_purchase_order_pdf(pdf_path=path, po=po, items=items, settings=_settings(), layout=layout)
+    text = "\n".join(_pages(path))
+    assert "a@b.com" not in text
+    assert "Base USD" not in text
+    assert "TOTAL USD" in text
+    assert "Firma entrega" in text and "Firma recibe" in text
+    assert "Firma quien entrega" not in text
+
+
+def test_quotation_subtotal_switch_and_custom_signatures(tmp_path):
+    base = svc.default_body("quotation", "a4", "pdf")
+    _block(base, "totals")["options"]["show_subtotal"] = False
+    _block(base, "signatures")["enabled"] = True
+    _block(base, "signatures")["options"].update({"first_label": "Cotizado por", "second_label": "Aprobado por"})
+    layout = svc.validate_body(base, doc_type="quotation", paper="a4", renderer="pdf")
+    path = str(tmp_path / "q_family.pdf")
+    build_quotation_pdf(
+        pdf_path=path,
+        quotation_no="COT-10",
+        client_name="Cliente Prueba",
+        client_obj=_client(),
+        items=_items(2),
+        total_usd=20.0,
+        total_bs=20.0 * 36.5,
+        lang="es",
+        settings=_settings(),
+        vendor_name="Elias",
+        layout=layout,
+    )
+    text = "\n".join(_pages(path))
+    assert "Subtotal USD" not in text
+    assert "Subtotal Bs" not in text
+    assert "TOTAL USD" in text
+    assert "Cotizado por" in text and "Aprobado por" in text
+
+
+def test_header_show_logo_embeds_uploaded_image(tmp_path, monkeypatch):
+    import base64
+
+    from app.services import doc_pdf
+
+    png_bytes = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+    upload_dir = tmp_path / "uploads"
+    upload_dir.mkdir()
+    (upload_dir / "logo_test.png").write_bytes(png_bytes)
+    monkeypatch.setattr(doc_pdf, "UPLOAD_DIR", str(upload_dir))
+
+    settings = _settings()
+    settings.logo_url = "/uploads/logo_test.png"
+
+    def render(name, show_logo):
+        base = svc.default_body("sales_order", "a4", "pdf")
+        _block(base, "header")["options"]["show_logo"] = show_logo
+        layout = svc.validate_body(base, doc_type="sales_order", paper="a4", renderer="pdf")
+        path = str(tmp_path / name)
+        build_order_pdf(
+            pdf_path=path,
+            order=_order(2),
+            items=_items(2),
+            client_obj=_client(),
+            settings=settings,
+            vendor_name="Elias",
+            lang="es",
+            layout=layout,
+        )
+        with fitz.open(path) as doc:
+            return len(doc[0].get_images())
+
+    assert render("with_logo.pdf", True) >= 1
+    assert render("without_logo.pdf", False) == 0

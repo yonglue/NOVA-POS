@@ -132,10 +132,13 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
         "header": {
             "label": "Encabezado",
             "options": {
-                "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre y logo de la empresa"},
+                "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre de la empresa"},
+                "show_logo": {"type": "bool", "default": False, "label": "Mostrar logo de la empresa (desde Ajustes)"},
                 "show_title": {"type": "bool", "default": True, "label": "Mostrar título del documento"},
                 "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
                 "title_color": {"type": "color", "default": "", "label": "Color del título (vacío = color por defecto)"},
+                "watermark_text": {"type": "text", "default": "", "max_len": 40, "label": "Marca de agua: texto (vacío = sin marca)"},
+                "watermark_color": {"type": "color", "default": "", "label": "Marca de agua: color (vacío = gris claro)"},
             },
         },
         "parties": {
@@ -143,6 +146,10 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_company": {"type": "bool", "default": True, "label": "Mostrar datos de la empresa"},
                 "show_client": {"type": "bool", "default": True, "label": "Mostrar datos del cliente"},
+                "show_rif": {"type": "bool", "default": True, "label": "Mostrar RIF de la empresa"},
+                "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección de la empresa"},
+                "show_phone": {"type": "bool", "default": True, "label": "Mostrar teléfonos de la empresa"},
+                "show_email": {"type": "bool", "default": True, "label": "Mostrar email de la empresa"},
             },
         },
         "meta": {
@@ -167,6 +174,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "font_size": {"type": "enum", "default": "normal", "choices": ["small", "normal", "large"], "label": "Tamaño de letra de la tabla"},
                 "align": {"type": "enum", "default": "auto", "choices": ["auto", "left", "center"], "label": "Alineación de columnas"},
                 "column_width": {"type": "enum", "default": "auto", "choices": ["auto", "equal", "first_wide"], "label": "Ancho de columnas"},
+                "striped": {"type": "bool", "default": True, "label": "Filas alternas (zebra)"},
             },
         },
         "totals": {
@@ -177,6 +185,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_bcv_rate": {"type": "bool", "default": True, "label": "Mostrar tasa BCV"},
                 "show_discount": {"type": "bool", "default": True, "label": "Mostrar descuento"},
                 "show_tax": {"type": "bool", "default": True, "label": "Mostrar IVA / IGTF"},
+                "show_subtotal": {"type": "bool", "default": True, "label": "Mostrar subtotal"},
             },
         },
         "payments": {
@@ -192,7 +201,13 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "text": {"type": "text", "default": "", "max_len": 200, "label": "Texto adicional en observaciones"},
             },
         },
-        "signatures": {"label": "Firmas", "options": {}},
+        "signatures": {
+            "label": "Firmas",
+            "options": {
+                "first_label": {"type": "text", "default": "", "max_len": 40, "label": "Texto primera firma (vacío = por defecto)"},
+                "second_label": {"type": "text", "default": "", "max_len": 40, "label": "Texto segunda firma (vacío = por defecto)"},
+            },
+        },
         "footer": {
             "label": "Pie de página",
             "options": {

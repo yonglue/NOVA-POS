@@ -554,18 +554,24 @@ function headerBlock(block, model) {
   const o = optsOf(block);
   const color = safeColor(o.title_color, model.defaultTitleColor || "#111827");
   const showCompany = on(o, "show_company", true) && model.company;
+  const showLogo = on(o, "show_logo", false);
   const showTitle = on(o, "show_title", true);
   const showDocNo = on(o, "show_doc_no", true);
-  const left = showCompany
-    ? `<div class="company">
-         <div class="company-name">${esc(model.company.name)}</div>
-         <div class="company-meta">
+  const logoHtml = showLogo ? `<span class="logo-box">LOGO</span>` : "";
+  let left = "";
+  if (model.company && (showCompany || showLogo)) {
+    const brand = [logoHtml, showCompany ? `<div class="company-name">${esc(model.company.name)}</div>` : ""]
+      .filter(Boolean)
+      .join("");
+    const meta = showCompany
+      ? `<div class="company-meta">
            <span>RIF: ${esc(model.company.rif)}</span>
            <span>${esc(model.company.address)}</span>
            <span>${esc(model.company.phone)}</span>
-         </div>
-       </div>`
-    : "";
+         </div>`
+      : "";
+    left = `<div class="company"><div class="company-brand">${brand}</div>${meta}</div>`;
+  }
   const rightParts = [];
   if (showTitle) rightParts.push(`<div class="doc-title" style="color:${color}">${esc(model.title || "")}</div>`);
   if (showDocNo && model.docNo) rightParts.push(`<div class="doc-line">${esc(model.docNo)}</div>`);
@@ -580,15 +586,37 @@ function headerBlock(block, model) {
   }`;
 }
 
+const plainText = (value) =>
+  String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+
+function companyLineVisible(line, o) {
+  const label = plainText(Array.isArray(line) ? line[0] : line);
+  if (!label) return true;
+  if (!on(o, "show_rif", true) && (label.startsWith("rif") || label.startsWith("tax id"))) return false;
+  if (!on(o, "show_address", true) && (label.startsWith("direccion") || label.startsWith("address") || label.startsWith("dir"))) {
+    return false;
+  }
+  if (!on(o, "show_phone", true) && label.startsWith("tel")) return false;
+  if (!on(o, "show_email", true) && (label.startsWith("email") || label.startsWith("e-mail") || label.startsWith("correo"))) {
+    return false;
+  }
+  return true;
+}
+
 function partiesBlock(block, model) {
   const o = optsOf(block);
   const showLeft = on(o, "show_company", true);
   const showRight = on(o, "show_client", true);
   const parts = [];
   if (showLeft && model.partyLeft) {
+    const lines = (model.partyLeft.lines || []).filter((line) => companyLineVisible(line, o));
     parts.push(`<div class="party">
       <h3>${esc(model.partyLeft.title)}</h3>
-      ${textLines(model.partyLeft.lines)}
+      ${textLines(lines)}
     </div>`);
   }
   if (showRight && model.partyRight) {
@@ -661,6 +689,7 @@ function itemsBlock(block, model) {
   const cls = [
     "data",
     tight ? "tight" : "",
+    on(o, "striped", true) ? "" : "no-stripe",
     o.compact ? "compact" : "",
     fontSize === "small" ? "font-small" : fontSize === "large" ? "font-large" : "",
   ]
@@ -716,7 +745,10 @@ function totalsBlock(block, model) {
     if (row.key === "bcv_rate") return on(o, "show_bcv_rate", true);
     if (row.key === "discount") return on(o, "show_discount", true);
     if (row.key === "tax_iva" || row.key === "tax_igtf") return on(o, "show_tax", true);
-    if (row.key === "subtotal_bs" || row.key === "total_bs") return on(o, "dual_currency", true);
+    if (row.key === "subtotal_usd" || row.key === "subtotal_bs" || row.key === "base") {
+      return on(o, "show_subtotal", true);
+    }
+    if (row.key === "total_bs") return on(o, "dual_currency", true);
     return true;
   });
 
@@ -806,6 +838,11 @@ function signaturesBlock(block, model) {
   } else if (model.family === "report") {
     labels = base.map((label, i) => {
       const key = ["first_label", "second_label", "third_label"][i];
+      return key ? String(o[key] || "").trim() || label : label;
+    });
+  } else {
+    labels = base.map((label, i) => {
+      const key = ["first_label", "second_label"][i];
       return key ? String(o[key] || "").trim() || label : label;
     });
   }
@@ -983,9 +1020,23 @@ function buildCss(paper, pxWidth) {
       flex-direction: column;
       gap: 1.05em;
     }
-    .pdf-block { min-width: 0; border-radius: 2px; }
+    .sheet { position: relative; overflow: hidden; }
+    .watermark {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      transform: rotate(-32deg); font-weight: 800; font-size: 58px; letter-spacing: .06em;
+      color: #cbd5e1; opacity: .85; pointer-events: none; user-select: none; z-index: 0;
+      white-space: nowrap; overflow: hidden;
+    }
+    .pdf-block { min-width: 0; border-radius: 2px; position: relative; z-index: 1; }
     .doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.4em; }
+    .company-brand { display: flex; align-items: center; gap: .8em; }
     .company-name { font-size: 1.65em; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; }
+    .logo-box {
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 1.5px dashed #94a3b8; border-radius: 6px;
+      padding: .4em .7em; font-size: .78em; font-weight: 800; color: #64748b;
+      letter-spacing: .08em; background: #f8fafc; line-height: 1;
+    }
     .company-meta { margin-top: .28em; color: #6b7280; font-size: .86em; display: flex; flex-direction: column; gap: .1em; }
     .doc-head-right { text-align: right; flex-shrink: 0; }
     .doc-title { font-size: 1.42em; font-weight: 800; letter-spacing: .02em; line-height: 1.2; }
@@ -1040,6 +1091,7 @@ function buildCss(paper, pxWidth) {
     table.data.tight { font-size: .8em; }
     table.data.tight th, table.data.tight td { padding: .3em .25em; overflow-wrap: normal; }
     table.data td.num { white-space: nowrap; }
+    table.data:not(.no-stripe) tbody tr:nth-child(even) td { background: #f8fafc; }
     table.data.font-small { font-size: .86em; }
     table.data.font-large { font-size: 1.16em; }
     table.data.mini td { border: 1px solid #e5e7eb; }
@@ -1126,6 +1178,13 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   }
   const mm = PAPER_MM[paper] || PAPER_MM.a4;
   const pxWidth = Math.round((mm.w / 210) * 794);
+  const headerEnabled = blocks.find((b) => b && b.type === "header" && b.enabled !== false);
+  const headerOpts = headerEnabled?.options || {};
+  const watermarkText = String(headerOpts.watermark_text || "").trim();
+  const watermarkColor = safeColor(headerOpts.watermark_color, "#cbd5e1");
+  const watermarkHtml = watermarkText
+    ? `<div class="watermark" style="color:${watermarkColor}">${esc(watermarkText)}</div>`
+    : "";
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -1137,6 +1196,7 @@ export function renderPdfPreviewHtml(docType, paper, template) {
 <body>
 <div class="viewport">
   <main class="sheet">
+    ${watermarkHtml}
     ${sections.join("\n    ")}
   </main>
 </div>
