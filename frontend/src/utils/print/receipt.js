@@ -240,7 +240,7 @@ function thermalStyle(is58) {
 `;
 }
 
-function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnitPrice }) {
+function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnitPrice, showLineTotal = true }) {
   const clampStyle = `display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${nameLines};overflow:hidden`;
   return items
     .map((item) => {
@@ -253,7 +253,7 @@ function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnit
         ${showCode && item.oem ? `<div class="item-code">${esc(item.oem)}</div>` : ""}
         <div class="row item-calc">
           <span>${left}</span>
-          <span class="b">${money(item.amountBs, "Bs.")}</span>
+          <span class="b">${showLineTotal ? money(item.amountBs, "Bs.") : ""}</span>
         </div>
       </div>`;
     })
@@ -289,6 +289,8 @@ function renderThermalTemplateHtml(model, blocks, is58) {
       if (company.address) head.push(`<div class="meta">${esc(company.address)}</div>`);
       if (company.phone) head.push(`<div class="meta">Tel: ${esc(company.phone)}</div>`);
     }
+    const headerText = String(opt("header", "text", "") || "").trim();
+    if (headerText) head.push(`<div class="meta">${esc(headerText)}</div>`);
     let html = head.length ? `<div class="center">
     ${head.join("\n    ")}
   </div>` : "";
@@ -322,8 +324,10 @@ function renderThermalTemplateHtml(model, blocks, is58) {
         rows.push(`<div class="row"><span>${esc("Impreso:")}</span><span>${esc(doc.printedAt)}</span></div>`);
       }
     }
-    rows.push(`<div class="row"><span>${esc("Cliente:")}</span><span class="b">${esc(client.name)}</span></div>`);
-    if (client.rif) rows.push(`<div class="row"><span>RIF:</span><span>${esc(client.rif)}</span></div>`);
+    if (opt("meta", "show_client", true)) {
+      rows.push(`<div class="row"><span>${esc("Cliente:")}</span><span class="b">${esc(client.name)}</span></div>`);
+      if (client.rif) rows.push(`<div class="row"><span>RIF:</span><span>${esc(client.rif)}</span></div>`);
+    }
     if (opt("meta", "show_cashier", true) && doc.cashier) {
       rows.push(`<div class="row"><span>${esc("Cajero:")}</span><span>${esc(doc.cashier)}</span></div>`);
     }
@@ -340,6 +344,7 @@ function renderThermalTemplateHtml(model, blocks, is58) {
           showCode: Boolean(opt("items", "show_code", false)),
           showQty: Boolean(opt("items", "show_qty", true)),
           showUnitPrice: Boolean(opt("items", "show_unit_price", true)),
+          showLineTotal: Boolean(opt("items", "show_line_total", true)),
         })
       : `<div class="center meta">${esc("Sin artículos")}</div>`;
     sections.push(html.trim());
@@ -355,7 +360,7 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     if (showDiscount && totals.discountBs > 0) {
       rows.push(`<div class="row"><span>${esc(`Descuento cliente (${formatNumber(totals.discountPct, 2)}%):`)}</span><span>-${money(totals.discountBs, "Bs.")}</span></div>`);
     }
-    if (totals.baseBs > 0) {
+    if (opt("totals", "show_subtotal", true) && totals.baseBs > 0) {
       rows.push(`<div class="row"><span>${esc("Subtotal:")}</span><span>${money(totals.baseBs, "Bs.")}</span></div>`);
     }
     if (showTax && totals.taxBs > 0) {
@@ -410,7 +415,8 @@ function renderThermalTemplateHtml(model, blocks, is58) {
   const render_footer = () => {
     const parts = [];
     if (opt("footer", "show_thanks", true)) {
-      parts.push(`<div class="b">${esc("¡Gracias por su compra!")}</div>`);
+      const thanks = String(opt("footer", "thanks_text", "¡Gracias por su compra!") ?? "").trim();
+      if (thanks) parts.push(`<div class="b">${esc(thanks)}</div>`);
     }
     const footerText = String(opt("footer", "text", "") || "").trim();
     if (footerText) parts.push(`<div class="meta">${esc(footerText)}</div>`);

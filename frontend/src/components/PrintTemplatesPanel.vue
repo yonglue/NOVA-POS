@@ -127,7 +127,7 @@
               @click="openBasic = !openBasic"
             >
               <span class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Ajustes básicos") }}</span>
-              <span class="text-[10px] text-muted">{{ openBasic ? "▾" : "▸" }}</span>
+              <ChevronDown class="h-4 w-4 text-muted transition-transform" :class="openBasic ? '' : '-rotate-90'" />
             </button>
             <div v-if="openBasic" class="space-y-3">
             <label class="block space-y-1">
@@ -189,15 +189,15 @@
               >
                 <div class="flex items-center gap-1.5 px-2 py-1.5">
                   <span
-                    class="cursor-grab select-none px-1 py-0.5 text-base leading-none text-muted active:cursor-grabbing"
+                    class="inline-flex h-7 w-6 shrink-0 cursor-grab select-none items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary active:cursor-grabbing"
                     draggable="true"
                     :title="$tv('Arrastrar para ordenar')"
                     :aria-label="$tv('Arrastrar para ordenar')"
                     :data-testid="`print-block-drag-${block.type}`"
                     @dragstart="onDragStart(index, $event)"
                     @dragend="resetDrag"
-                  >⠿</span>
-                  <input :id="`print-block-on-${block.type}`" v-model="block.enabled" type="checkbox" class="h-4 w-4 shrink-0 accent-accent" />
+                  ><GripVertical class="h-4 w-4" /></span>
+                  <input :id="`print-block-on-${block.type}`" v-model="block.enabled" type="checkbox" class="h-[18px] w-[18px] shrink-0 accent-accent" />
                   <label
                     :for="`print-block-on-${block.type}`"
                     class="min-w-0 flex-1 cursor-pointer select-none truncate text-xs font-semibold"
@@ -206,26 +206,26 @@
                   <button
                     v-if="block.enabled && blockOptions(block.type).length"
                     type="button"
-                    class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-surface"
+                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary"
                     :data-testid="`print-block-toggle-${block.type}`"
                     :aria-expanded="openBlocks[block.type] === true"
                     :aria-label="$tv(openBlocks[block.type] ? 'Contraer' : 'Expandir')"
                     @click="toggleBlock(block.type)"
-                  >{{ openBlocks[block.type] ? "▾" : "▸" }}</button>
+                  ><ChevronRight class="h-4 w-4 transition-transform" :class="openBlocks[block.type] === true ? 'rotate-90' : ''" /></button>
                   <button
                     type="button"
-                    class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-surface disabled:opacity-30"
+                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary disabled:opacity-30"
                     :disabled="index === 0"
                     :aria-label="$tv('Subir')"
                     @click="moveBlock(index, -1)"
-                  >▲</button>
+                  ><ArrowUp class="h-4 w-4" /></button>
                   <button
                     type="button"
-                    class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-surface disabled:opacity-30"
+                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary disabled:opacity-30"
                     :disabled="index === draft.blocks.length - 1"
                     :aria-label="$tv('Bajar')"
                     @click="moveBlock(index, 1)"
-                  >▼</button>
+                  ><ArrowDown class="h-4 w-4" /></button>
                 </div>
                 <div
                   v-if="block.enabled && blockOptions(block.type).length && openBlocks[block.type] === true"
@@ -297,7 +297,7 @@
                   {{ $tv("Historial de versiones") }}
                   <template v-if="versions.length">· {{ versions.length }}</template>
                 </span>
-                <span class="text-[10px] text-muted">{{ openVersions ? "▾" : "▸" }}</span>
+                <ChevronDown class="h-4 w-4 text-muted transition-transform" :class="openVersions ? '' : '-rotate-90'" />
               </button>
               <p v-if="!versions.length" class="text-xs text-muted">{{ $tv("Sin versiones personalizadas todavía.") }}</p>
               <ul v-else-if="openVersions" class="space-y-1.5">
@@ -475,6 +475,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { printTemplatesApi } from "../api/printTemplates";

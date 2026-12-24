@@ -102,4 +102,22 @@ describe("thermal template rendering", () => {
     expect(html).toContain("&lt;b&gt;promo&lt;/b&gt;");
     expect(html).not.toContain("<b>promo</b>");
   });
+
+  it("supports extra thermal options: header note, client switch, line total, subtotal and custom thanks", () => {
+    const html = renderThermalHtml(sampleData, {
+      template: allBlocks({
+        header: { text: "Sucursal Centro" },
+        meta: { show_client: false },
+        items: { show_line_total: false },
+        totals: { show_subtotal: false },
+        footer: { thanks_text: "¡Vuelva pronto!" },
+      }),
+    });
+    expect(html).toContain("Sucursal Centro");
+    expect(html).not.toContain("Juan Pérez");
+    expect(html).not.toContain("Subtotal:");
+    expect(html).toContain("¡Vuelva pronto!");
+    expect(html).not.toContain("¡Gracias por su compra!");
+    expect(html).not.toMatch(/item-calc[\s\S]{0,160}?Bs\. 2\.000,00/);
+  });
 });

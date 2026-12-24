@@ -237,6 +237,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre de la empresa"},
                 "show_rif": {"type": "bool", "default": True, "label": "Mostrar RIF"},
                 "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección y teléfono"},
+                "text": {"type": "text", "default": "", "max_len": 80, "label": "Texto adicional en encabezado"},
             },
         },
         "meta": {
@@ -244,6 +245,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de recibo"},
                 "show_date": {"type": "bool", "default": True, "label": "Mostrar fecha y hora"},
+                "show_client": {"type": "bool", "default": True, "label": "Mostrar cliente y RIF"},
                 "show_cashier": {"type": "bool", "default": True, "label": "Mostrar cajero"},
             },
         },
@@ -254,12 +256,14 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_code": {"type": "bool", "default": False, "label": "Mostrar código del artículo"},
                 "show_unit_price": {"type": "bool", "default": True, "label": "Mostrar precio unitario"},
                 "show_qty": {"type": "bool", "default": True, "label": "Mostrar cantidad"},
+                "show_line_total": {"type": "bool", "default": True, "label": "Mostrar importe por artículo"},
             },
         },
         "totals": {
             "label": "Totales",
             "options": {
                 "show_discount": {"type": "bool", "default": True, "label": "Mostrar descuento"},
+                "show_subtotal": {"type": "bool", "default": True, "label": "Mostrar subtotal"},
                 "show_tax": {"type": "bool", "default": True, "label": "Mostrar IVA / impuesto"},
                 "show_rate": {"type": "bool", "default": True, "label": "Mostrar tasa BCV"},
             },
@@ -275,6 +279,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "label": "Pie",
             "options": {
                 "show_thanks": {"type": "bool", "default": True, "label": "Mostrar mensaje de agradecimiento"},
+                "thanks_text": {"type": "text", "default": "¡Gracias por su compra!", "max_len": 80, "label": "Mensaje de agradecimiento"},
                 "text": {"type": "text", "default": "", "max_len": 120, "label": "Texto al pie"},
             },
         },
@@ -732,6 +737,31 @@ def get_active_template(
     return None
 
 
+def hydrate_body(doc_type: str, paper: str, renderer: str, body: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """给存量模板 body 补齐新增选项的默认值（只补缺省键，不改已保存值）。"""
+    if not isinstance(body, dict):
+        return {}
+    defaults = {
+        b["type"]: b.get("options") or {}
+        for b in default_body(doc_type, paper, renderer).get("blocks", [])
+        if isinstance(b, dict)
+    }
+    blocks = []
+    for block in body.get("blocks") or []:
+        if not isinstance(block, dict):
+            continue
+        item = dict(block)
+        btype = str(item.get("type") or "")
+        if btype in defaults:
+            opts = dict(item.get("options") or {})
+            for key, value in defaults[btype].items():
+                if key not in opts:
+                    opts[key] = value
+            item["options"] = opts
+        blocks.append(item)
+    return {**body, "blocks": blocks}
+
+
 def resolve_template(
     session: Session,
     doc_type: str,
@@ -759,7 +789,7 @@ def resolve_template(
                 "name": row.name,
                 "updated_at": _fmt_dt(row.updated_at),
                 "updated_by": row.updated_by,
-                "body": body,
+                "body": hydrate_body(doc_type, paper, renderer, body),
             }
     return {
         "source": "builtin",
@@ -868,7 +898,7 @@ def get_version_detail(session: Session, doc_type: str, paper: str, renderer: st
     if row is None:
         raise TemplateNotFoundError(f"模板版本不存在：{doc_type} / {paper} / {renderer} v{version}")
     summary = _row_summary(row)
-    summary["body"] = _parse_body(row.body) or {}
+    summary["body"] = hydrate_body(doc_type, paper, renderer, _parse_body(row.body))
     return summary
 
 

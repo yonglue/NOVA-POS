@@ -633,6 +633,8 @@ function renderReceiptTemplate(data, blocks) {
       if (companyAddress) h += center(companyAddress);
       if (companyPhone) h += center(`Tel: ${companyPhone}`);
     }
+    const extraHeader = String(o("header", "text", "") || "").trim();
+    if (extraHeader) h += center(extraHeader);
     if (copyLabel) h += center(copyLabel);
     if (docTitle) h += center(docTitle);
     if (fiscalWarning) h += center(fiscalWarning);
@@ -655,8 +657,10 @@ function renderReceiptTemplate(data, blocks) {
       if (data.date) m += row("Fecha:", data.date);
       if (data.print_time) m += row("Impreso:", data.print_time);
     }
-    m += row("Cliente:", pick(data.client_name, "Cliente general"));
-    if (data.client_rif) m += row("RIF:", data.client_rif);
+    if (o("meta", "show_client", true)) {
+      m += row("Cliente:", pick(data.client_name, "Cliente general"));
+      if (data.client_rif) m += row("RIF:", data.client_rif);
+    }
     if (o("meta", "show_cashier", true) && (data.cashier || data.operator)) {
       m += row("Cajero:", pick(data.cashier, data.operator));
     }
@@ -668,6 +672,7 @@ function renderReceiptTemplate(data, blocks) {
     const showCode = Boolean(o("items", "show_code", false));
     const showQty = Boolean(o("items", "show_qty", true));
     const showUnitPrice = Boolean(o("items", "show_unit_price", true));
+    const showLineTotal = Boolean(o("items", "show_line_total", true));
     let it = "";
     for (const item of items) {
       const qty = n(pick(item.quantity, item.qty, 1));
@@ -696,7 +701,7 @@ function renderReceiptTemplate(data, blocks) {
       }
       for (const chunk of chunks) it += line(chunk);
       if (showCode && item.oem) it += line(`  ${String(item.oem)}`);
-      it += row(`  ${calcLeft}`, `Bs.${money(lineTotalBs)}`);
+      it += row(`  ${calcLeft}`, showLineTotal ? `Bs.${money(lineTotalBs)}` : "");
     }
     if (!items.length) it += center("Sin artículos");
     sectionByType.items = it;
@@ -712,7 +717,7 @@ function renderReceiptTemplate(data, blocks) {
     if (showDiscount && discountBs > 0) {
       t += row(`Descuento cliente (${money(discountPct)}%):`, `-Bs. ${money(discountBs)}`);
     }
-    if (baseBs > 0) t += row("Subtotal:", `Bs. ${money(baseBs)}`);
+    if (o("totals", "show_subtotal", true) && baseBs > 0) t += row("Subtotal:", `Bs. ${money(baseBs)}`);
     if (showTax && taxBs > 0) t += row("IVA:", `Bs. ${money(taxBs)}`);
     if (showTax && igtfBs > 0) t += row("IGTF:", `Bs. ${money(igtfBs)}`);
     t += "\x1B\x45\x01"; // bold
@@ -754,7 +759,10 @@ function renderReceiptTemplate(data, blocks) {
 
   if (has("footer")) {
     let f = "";
-    if (o("footer", "show_thanks", true)) f += center("¡Gracias por su compra!");
+    if (o("footer", "show_thanks", true)) {
+      const thanks = String(o("footer", "thanks_text", "¡Gracias por su compra!") ?? "").trim();
+      if (thanks) f += center(thanks);
+    }
     const footerText = String(o("footer", "text", "") || "").trim();
     if (footerText) f += center(footerText);
     footerSection = f;
