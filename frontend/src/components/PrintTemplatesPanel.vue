@@ -125,20 +125,42 @@
           </div>
         </div>
 
-        <div v-if="currentPaperCombos.length > 1" class="flex flex-wrap items-center gap-1.5 border-b border-line px-5 py-2.5" data-testid="print-paper-chips">
-          <span class="text-xs font-semibold text-muted">{{ $tv("Papel") }}</span>
-          <button
-            v-for="combo in currentPaperCombos"
-            :key="comboKey(combo)"
-            type="button"
-            class="rounded-full border px-3 py-1 text-xs font-bold transition-colors"
-            :class="isSelected(combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
-            :data-testid="`print-combo-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
-            @click="selectCombo(combo)"
-          >
-            {{ paperShort(combo.paper) }}
-            <span v-if="combo.source === 'custom' || combo.has_draft">•</span>
-          </button>
+        <div
+          v-if="previewSwitcher.papers.length > 1 || previewSwitcher.renderers.length > 1"
+          class="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-5 py-2.5"
+          data-testid="print-preview-switcher"
+        >
+          <div v-if="previewSwitcher.papers.length > 1" class="flex flex-wrap items-center gap-1.5" data-testid="print-paper-chips">
+            <span class="text-xs font-semibold text-muted">{{ $tv("Formato de impresión") }}</span>
+            <button
+              v-for="entry in previewSwitcher.papers"
+              :key="comboKey(entry.combo)"
+              type="button"
+              class="rounded-full border px-3 py-1 text-xs font-bold transition-colors"
+              :class="isSelected(entry.combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+              :title="`${$tv(entry.combo.doc_label)} · ${entry.label}`"
+              :data-testid="`print-combo-${entry.combo.doc_type}-${entry.combo.paper}-${entry.combo.renderer}`"
+              @click="switchCombo(entry.combo)"
+            >
+              {{ entry.label }}
+              <span v-if="entry.combo.source === 'custom' || entry.combo.has_draft">•</span>
+            </button>
+          </div>
+          <div v-if="previewSwitcher.renderers.length > 1" class="flex flex-wrap items-center gap-1.5" data-testid="print-renderer-chips">
+            <span class="text-xs font-semibold text-muted">{{ $tv("Motor de impresión") }}</span>
+            <button
+              v-for="combo in previewSwitcher.renderers"
+              :key="comboKey(combo)"
+              type="button"
+              class="rounded-full border px-3 py-1 text-xs font-bold transition-colors"
+              :class="isSelected(combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+              :data-testid="`print-renderer-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
+              @click="switchCombo(combo)"
+            >
+              {{ $tv(rendererKindLabel(combo.renderer)) }}
+              <span v-if="combo.source === 'custom' || combo.has_draft">•</span>
+            </button>
+          </div>
         </div>
 
         <div class="grid min-h-0 flex-1 overflow-hidden xl:grid-cols-[320px_minmax(0,1fr)]">
@@ -552,8 +574,20 @@
           <div class="flex min-h-0 flex-col overflow-y-auto bg-surface-raised/20 p-3">
             <!-- 预览 -->
             <div class="flex min-h-0 flex-1 flex-col space-y-2">
-              <div class="flex items-center justify-between">
-                <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
+                  <span
+                    v-if="current"
+                    class="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-bold text-muted"
+                    data-testid="print-preview-format-badge"
+                  >{{ paperShort(current.paper) }} · {{ $tv(rendererKindLabel(current.renderer)) }}</span>
+                  <span
+                    v-if="current?.renderer === 'escpos'"
+                    class="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning"
+                    data-testid="print-preview-approximate"
+                  >{{ $tv("Vista aproximada") }}</span>
+                </div>
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="hidden text-[10px] text-muted 2xl:inline">{{ previewHtml ? $tv("Arrastre los bloques en la vista previa para ordenar") : $tv("Datos de ejemplo") }}</span>
                   <div v-if="previewHtml" class="flex items-center gap-0.5 rounded-lg border border-line bg-surface px-0.5" data-testid="print-preview-zoom">
@@ -666,7 +700,7 @@
                 {{ $tv("PDF: pulse «Probar muestra» para generar una muestra en una pestaña nueva.") }}
               </p>
               <p v-else class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
-                {{ $tv("La vista previa está disponible para los formatos de navegador (HTML) y etiquetas.") }}
+                {{ $tv("Seleccione un formato para ver la vista previa.") }}
               </p>
             </div>
           </div>
@@ -741,6 +775,12 @@ import { useNotifications } from "../composables/useNotifications";
 import { refreshPrintTemplate } from "../composables/usePrintTemplate";
 import { renderThermalHtml } from "../utils/print/receipt";
 import { renderPdfPreviewHtml } from "../utils/print/pdfPreview";
+import {
+  buildPreviewSwitcher,
+  previewPaperShort,
+  printComboKey,
+  rendererKindLabel,
+} from "../utils/print/previewSwitcher";
 import { allocateColumnWidths, dragColumnWidths } from "../utils/print/columnResize";
 import { createEditHistory } from "../utils/print/editHistory";
 import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
@@ -822,7 +862,7 @@ const samplePart = {
   discount_percent: 10,
 };
 
-const comboKey = (c) => `${c.doc_type}:${c.paper}:${c.renderer}`;
+const comboKey = (c) => printComboKey(c);
 const isSelected = (c) => Boolean(current.value) && comboKey(current.value) === comboKey(c);
 
 const family = computed(() => {
@@ -904,33 +944,9 @@ const openVersions = ref(false);
 const dragIndex = ref(-1);
 const dragOverIndex = ref(-1);
 
-const PAPER_SHORT = {
-  a4: "A4",
-  a5: "A5",
-  letter: "Carta",
-  preprint: "Preimpreso",
-  thermal80: "80 mm",
-  thermal58: "58 mm",
-  label: "Etiqueta",
-};
-const paperShort = (paper) => PAPER_SHORT[paper] || paper;
+const paperShort = (paper) => previewPaperShort(paper);
 
-const currentGroup = computed(
-  () => comboGroups.value.find((group) => group.doc_type === current.value?.doc_type) || null,
-);
-
-const currentPaperCombos = computed(() => {
-  const group = currentGroup.value;
-  if (!group) return [];
-  const byPaper = new Map();
-  for (const combo of group.items) {
-    const existing = byPaper.get(combo.paper);
-    if (!existing || (current.value && combo.renderer === current.value.renderer)) {
-      byPaper.set(combo.paper, combo);
-    }
-  }
-  return [...byPaper.values()];
-});
+const previewSwitcher = computed(() => buildPreviewSwitcher(combos.value, current.value));
 
 const ZOOM_KEY = "novapos_print_preview_zoom";
 function readPreviewZoom() {
@@ -1180,8 +1196,8 @@ const previewHtml = computed(() => {
     // A4/A5/Carta/预印单：用样例数据生成与模板区块同步的纸面预览，支持纸面直拖。
     return renderPdfPreviewHtml(combo.doc_type, combo.paper, draft.value);
   }
-  if (combo.renderer !== "html") return "";
   if (family.value === "thermal") {
+    // HTML 浏览器打印与 ESC/POS 共用同一份热敏模板结构，统一用热敏 HTML 做近似预览。
     return renderThermalHtml(sampleReceipt, { template: draft.value, paper: combo.paper });
   }
   if (family.value === "label") {
@@ -1559,7 +1575,16 @@ function applyDetail(detail) {
   openVersions.value = false;
 }
 
+let comboRequestId = 0;
+
+function switchCombo(combo) {
+  if (!combo || isSelected(combo)) return;
+  if (dirty.value && !window.confirm(localize("Hay cambios sin guardar. ¿Descartar?"))) return;
+  selectCombo(combo);
+}
+
 async function selectCombo(combo) {
+  const requestId = ++comboRequestId;
   current.value = { ...combo };
   loadingDetail.value = true;
   draft.value = null;
@@ -1568,6 +1593,7 @@ async function selectCombo(combo) {
   diffRows.value = [];
   try {
     const detail = await printTemplatesApi.get(combo.doc_type, combo.paper, combo.renderer);
+    if (requestId !== comboRequestId) return;
     applyDetail(detail);
     current.value = {
       ...combo,
@@ -1577,9 +1603,10 @@ async function selectCombo(combo) {
     };
     await loadVersions(combo);
   } catch (err) {
+    if (requestId !== comboRequestId) return;
     showToast(err?.message || localize("No se pudo cargar el formato"), "error");
   } finally {
-    loadingDetail.value = false;
+    if (requestId === comboRequestId) loadingDetail.value = false;
   }
 }
 

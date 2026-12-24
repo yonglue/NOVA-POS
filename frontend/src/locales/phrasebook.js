@@ -4732,4 +4732,8 @@ Object.assign(PHRASEBOOK, {
   "Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer": { zh: "在标签上拖动元素；拖右下角改大小 · 双击 = 恢复初始", en: "Drag items on the label; use the corner to resize · double-click = reset" },
   "Arrastrar para cambiar ancho · doble clic = restablecer": { zh: "拖动调整宽度 · 双击 = 恢复自动", en: "Drag to resize width · double-click = reset" },
   "Arrastrar para cambiar tamaño · doble clic = restablecer": { zh: "拖动调整大小 · 双击 = 恢复初始", en: "Drag to resize · double-click = reset" },
+  "Motor de impresión": { zh: "打印引擎", en: "Print engine" },
+  "Navegador": { zh: "浏览器", en: "Browser" },
+  "Vista aproximada": { zh: "近似预览", en: "Approximate preview" },
+  "Seleccione un formato para ver la vista previa.": { zh: "请选择格式查看预览。", en: "Select a format to see the preview." },
 });

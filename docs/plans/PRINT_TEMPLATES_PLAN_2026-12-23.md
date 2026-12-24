@@ -283,7 +283,7 @@ CREATE INDEX ix_print_template_key
 
 - [x] 预印纸可视化坐标校准（预览纸面直接拖动 + 0.5 mm 方向微调 + 双击居中，支持小数 X/Y 偏移补偿，换打印机不改代码）
 - [x] 拖拽排版（仅 A4 与标签）：纸面拖动 / 缩放 / 0.5 mm 吸附 / 重置，保存进模板 positions 并同步预览与真实打印（默认模板输出不变）
-- [ ] 统一预览器：同一单据一键切 A4 / 预印 / 80 mm / 58 mm
+- [x] 统一预览器：同一单据一键切 A4 / 预印 / 80 mm / 58 mm
 - [ ] 模板市场 / 预设库（按行业）
 
 ---
@@ -341,3 +341,10 @@ CREATE INDEX ix_print_template_key
 - **预览 / 标签**：`pdfPreview.js` 对 `sales_order / quotation / purchase_order` 区块输出 `margin-left / width`；`labelPrint.js` 只有全部启用区块都有合法盒模型时切换 `.label.positioned` 绝对定位，否则回退流式版式。
 - **编辑器交互**：工具栏「Diseño libre」进入自由排版；A4 水平拖动区块 + 拖右侧手柄改宽；标签 2D 拖动 + 拖右下角改宽高；0.5 mm 吸附，实时 mm 提示，双击恢复初始 / 自动，重置排版清空 positions 并退出；模板导入导出与版本对比保留并展示 positions。
 - **测试**：后端 `test_print_templates.py` 新增 positions 校验用例、`test_print_templates_render.py` 新增 A4 位移 / 宽度 / 合计定位与默认输出不变用例；前端 `labelPrint.test.js` 新增绝对定位与缺失回退用例、`pdfPreview.test.js` 新增样式用例。打印相关后端 103 passed，前端全量通过，vite build 通过。
+
+## 十七、P3 统一预览器：跨纸张与打印引擎一键切换（2026-12-24）
+
+- **切换模型**：新增 `frontend/src/utils/print/previewSwitcher.js`，将销售单（`sales_order`）、预印 Control Interno（`control_interno`）、收银小票（`sales_receipt`）归入同一「销售单据」预览组；编辑器顶部统一显示「Formato de impresión」纸张 chips，一键在 A4 / A5 / Carta / Preimpreso / 80 mm / 58 mm 间切换；其他单据仍只显示自己的纸张。
+- **打印引擎**：当前纸张存在多个渲染器时显示「Motor de impresión」chips（如收银小票的 Navegador / ESC/POS）；跨单据切纸张时优先沿用当前引擎，否则选择可直接预览的 HTML 引擎。切换前若有未保存草稿会先确认放弃；异步切换增加请求序号，防止快速连点套用过期的响应。
+- **统一预览体验**：预览区标题旁增加当前纸张 · 引擎徽标；ESC/POS 模板与 HTML 热敏共用同一份热敏 HTML 近似预览并标注「Vista aproximada」，纸面拖拽 / 缩放 / 校准 / 自由排版 / 试打样张统一在同一工具栏。
+- **词条与测试**：`phrasebook.js` 新增 Motor de impresión / Navegador / Vista aproximada / Seleccione un formato para ver la vista previa. 并重建 JSON；新增 `previewSwitcher.test.js` 4 例。前端全量 53 文件 / 234 tests passed，i18n:check、vite build 通过；后端打印相关回归通过。
