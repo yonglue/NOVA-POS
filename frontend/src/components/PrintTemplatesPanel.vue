@@ -74,8 +74,8 @@
     </section>
 
     <!-- 大弹窗编辑器 -->
-    <BaseModal :visible="editorOpen" size="3xl" hide-header body-class="p-0" @update:visible="onEditorVisible">
-      <div v-if="current" class="flex h-[86vh] max-h-[880px] min-h-[360px] flex-col">
+    <BaseModal :visible="editorOpen" size="3xl" hide-header body-class="p-0" panel-class="print-editor-modal" @update:visible="onEditorVisible">
+      <div v-if="current" class="flex h-[94vh] max-h-[1100px] min-h-[360px] flex-col">
         <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-3.5">
           <div class="min-w-0">
             <h3 class="truncate text-base font-bold text-primary">
@@ -99,10 +99,10 @@
           </div>
         </div>
 
-        <div v-if="currentGroup && currentGroup.items.length > 1" class="flex flex-wrap items-center gap-1.5 border-b border-line px-5 py-2.5" data-testid="print-paper-chips">
+        <div v-if="currentPaperCombos.length > 1" class="flex flex-wrap items-center gap-1.5 border-b border-line px-5 py-2.5" data-testid="print-paper-chips">
           <span class="text-xs font-semibold text-muted">{{ $tv("Papel") }}</span>
           <button
-            v-for="combo in currentGroup.items"
+            v-for="combo in currentPaperCombos"
             :key="comboKey(combo)"
             type="button"
             class="rounded-full border px-3 py-1 text-xs font-bold transition-colors"
@@ -359,8 +359,31 @@
             <div class="flex min-h-0 flex-1 flex-col space-y-2">
               <div class="flex items-center justify-between">
                 <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
-                <div class="flex items-center gap-2">
-                  <span class="text-[10px] text-muted">{{ previewHtml ? $tv("Arrastre los bloques en la vista previa para ordenar") : $tv("Datos de ejemplo") }}</span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="hidden text-[10px] text-muted 2xl:inline">{{ previewHtml ? $tv("Arrastre los bloques en la vista previa para ordenar") : $tv("Datos de ejemplo") }}</span>
+                  <div v-if="previewHtml" class="flex items-center gap-0.5 rounded-lg border border-line bg-surface px-0.5" data-testid="print-preview-zoom">
+                    <button
+                      type="button"
+                      class="rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface-raised"
+                      :aria-label="$tv('Reducir')"
+                      data-testid="print-preview-zoom-out"
+                      @click="stepZoom(-25)"
+                    >−</button>
+                    <button
+                      type="button"
+                      class="min-w-[44px] rounded px-1 py-1 text-[11px] font-bold text-primary hover:bg-surface-raised"
+                      :title="$tv('Restablecer zoom')"
+                      data-testid="print-preview-zoom-value"
+                      @click="resetZoom"
+                    >{{ previewZoom }}%</button>
+                    <button
+                      type="button"
+                      class="rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface-raised"
+                      :aria-label="$tv('Ampliar')"
+                      data-testid="print-preview-zoom-in"
+                      @click="stepZoom(25)"
+                    >+</button>
+                  </div>
                   <AppButton
                     v-if="previewHtml || isPdfSample"
                     variant="secondary"
@@ -375,7 +398,7 @@
                 <iframe
                   ref="previewFrame"
                   :srcdoc="previewHtml"
-                  class="h-[calc(86vh-230px)] min-h-[360px] w-full border-0 bg-white"
+                  class="h-[calc(94vh-230px)] min-h-[360px] w-full border-0 bg-white"
                   sandbox="allow-same-origin"
                   :title="$tv('Vista previa')"
                   data-testid="print-template-preview"
@@ -599,6 +622,47 @@ const paperShort = (paper) => PAPER_SHORT[paper] || paper;
 const currentGroup = computed(
   () => comboGroups.value.find((group) => group.doc_type === current.value?.doc_type) || null,
 );
+
+const currentPaperCombos = computed(() => {
+  const group = currentGroup.value;
+  if (!group) return [];
+  const byPaper = new Map();
+  for (const combo of group.items) {
+    const existing = byPaper.get(combo.paper);
+    if (!existing || (current.value && combo.renderer === current.value.renderer)) {
+      byPaper.set(combo.paper, combo);
+    }
+  }
+  return [...byPaper.values()];
+});
+
+const ZOOM_KEY = "novapos_print_preview_zoom";
+function readPreviewZoom() {
+  try {
+    const n = Number(localStorage.getItem(ZOOM_KEY));
+    return Number.isFinite(n) && n >= 50 && n <= 250 ? Math.round(n / 25) * 25 : 100;
+  } catch {
+    return 100;
+  }
+}
+const previewZoom = ref(readPreviewZoom());
+
+function applyPreviewZoom() {
+  const doc = previewFrame.value?.contentDocument;
+  if (doc?.documentElement) doc.documentElement.style.zoom = String(previewZoom.value / 100);
+}
+
+function setPreviewZoom(value) {
+  previewZoom.value = Math.max(50, Math.min(250, Math.round(value)));
+  try {
+    localStorage.setItem(ZOOM_KEY, String(previewZoom.value));
+  } catch {
+    /* 隐私模式等忽略 */
+  }
+  applyPreviewZoom();
+}
+const stepZoom = (delta) => setPreviewZoom(previewZoom.value + delta);
+const resetZoom = () => setPreviewZoom(100);
 
 function selectDoc(group) {
   editorOpen.value = true;
@@ -1031,12 +1095,21 @@ function onPreviewLoad() {
     e.preventDefault();
   };
 
+  const onWheel = (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    stepZoom(e.deltaY < 0 ? 25 : -25);
+  };
+
   doc.addEventListener("pointerdown", onPointerDown);
+  doc.addEventListener("wheel", onWheel, { passive: false });
+  applyPreviewZoom();
   previewCleanup = () => {
     try {
       doc.removeEventListener("pointerdown", onPointerDown);
       doc.removeEventListener("pointermove", onMove);
       doc.removeEventListener("pointerup", onUp);
+      doc.removeEventListener("wheel", onWheel);
       style.remove();
     } catch {
       /* iframe 已销毁 */

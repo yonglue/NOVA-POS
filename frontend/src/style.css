@@ -1054,3 +1054,10 @@ html:not(.dark) .pos-soft {
     transition: none;
   }
 }
+
+/* 打印格式模板编辑器：大弹窗尽量占满视口 */
+.print-editor-modal {
+  width: 97vw !important;
+  max-width: 97vw !important;
+  max-height: 96vh !important;
+}

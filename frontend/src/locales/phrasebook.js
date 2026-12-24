@@ -4633,6 +4633,9 @@ Object.assign(PHRASEBOOK, {
   },
   "Papel PDF": { zh: "PDF 纸张", en: "PDF paper" },
   "Ajustes básicos": { zh: "基本设置", en: "Basic settings" },
+  "Reducir": { zh: "缩小", en: "Zoom out" },
+  "Ampliar": { zh: "放大", en: "Zoom in" },
+  "Restablecer zoom": { zh: "重置缩放", en: "Reset zoom" },
   "Haga clic en un documento para editarlo": {
     zh: "点击一份单据，即可在大窗口中可视化编辑版式",
     en: "Click a document to edit it in a large visual editor",
