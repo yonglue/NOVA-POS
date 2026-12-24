@@ -1,6 +1,6 @@
 # 文档中心
 
-最后核对：2026-12-22（版本基准 4.12.8）
+最后核对：2026-12-23（版本基准 4.12.8）
 
 > 当前分支：`main`（与 `origin/main` 同步；4.12.8 正式版 `v4.12.8-build.32` 发布于 `b5949c5f`）；`feat/unify-record-modals` 已合入。
 
@@ -14,6 +14,7 @@
 | `docs/reports/` | 验收、冒烟、审计报告 | 一次性产物，带日期 |
 | `docs/archive/` | 历史快照 | **只读**，不代表当前状态；不再更新 |
 | `docs/samples/` | 演示数据 | 不进正式账套 |
+| `docs/sales/` | 对外销售与报价资料 | 对外发送前核对版本、价格与许可说明 |
 
 新文档放哪：能长期被引用的放顶层；一次性的放 `reports/`；方案类放 `plans/`；被新版取代的立即移入 `archive/`。
 
@@ -23,10 +24,10 @@
 |---|---|
 | 新接手开发 | `../README.md` → `HANDBOOK.md` → `ARCHITECTURE.md` → `FRONTEND_GUIDELINES.md` |
 | 改业务逻辑 / 数据 | `HANDBOOK.md` → `ARCHITECTURE.md` → `LOG.md` |
-| 改界面 | `FRONTEND_GUIDELINES.md` → `USER_GUIDE.md` |
+| 改界面 | `FRONTEND_GUIDELINES.md` → `manuals/USER_MANUAL_ZH.md` |
 | 改移动端界面 | `MOBILE_UI_GUIDELINES.md` → `FRONTEND_GUIDELINES.md` |
-| 交付 / 装机 / 运维 | `OPERATIONS.md` → `deploy-guide.md` → `MANUAL_INSTALADOR.md` |
-| 业务用户 / 培训 | `USER_GUIDE.md` → `MANUAL_CLIENTE.md` |
+| 交付 / 装机 / 运维 | `OPERATIONS.md` → `deploy-guide.md` → `manuals/OWNER_MANUAL_ZH.md` |
+| 业务用户 / 培训 | `manuals/USER_MANUAL_ZH.md` / `manuals/USER_MANUAL_ES.md` |
 | 税控 / 账本 / 合规 | `fiscal/LEGAL_COMPLIANCE_VE.md` → `fiscal/SENIAT_LIBRO_改造报告_v3_2026-12-08.md` → `FISCAL_CONTRACT.md` |
 | 终端身份 / 班次 | `plans/DEVICE_IDENTITY_CHECKLIST_2026-12-08.md` |
 | 清库 / 注入数据 | `DATA_TOOLS.md` |
@@ -42,9 +43,11 @@
 | `FRONTEND_GUIDELINES.md` | Token、组件、金额、日期、国际化、弹层交互 |
 | `MOBILE_UI_GUIDELINES.md` | 移动端 5 页组件、尺寸、横幅与交互规范 |
 | `API.md` | 接口分组、鉴权与 OpenAPI 入口 |
-| `USER_GUIDE.md` | 开单、库存、采购、客户、交班、报表、移动端操作 |
-| `MANUAL_CLIENTE.md` | 给客户（西语为主，附中文对照）；同目录 PDF 为生成件 |
-| `MANUAL_INSTALADOR.md` | 给自己：打包、装机、升级、便携版、救场 |
+| `manuals/USER_MANUAL_ZH.md` / `.pdf` | 用户手册（中文）：开单、库存、采购、客户、交班、报表、移动端 |
+| `manuals/USER_MANUAL_ES.md` / `.pdf` | Manual del usuario（西班牙语）：门店日常操作与培训 |
+| `manuals/OWNER_MANUAL_ZH.md` / `.pdf` | 自用交付与运维手册（中文）：打包、装机、License、升级、救场、备份 |
+| `manuals/OWNER_MANUAL_ES.md` / `.pdf` | Manual de entrega y operación（西班牙语，内部使用） |
+| `sales/NOVA_ERP_版本与报价.pdf` | NOVA ERP 版本与报价方案（4.12.8，对外销售 PDF） |
 | `OPERATIONS.md` | 打包、装机、License、备份、服务运维 |
 | `RELEASE_NOTES_4.12.4.md` | 4.12.4 发布说明（历史） |
 | `RELEASE_NOTES_4.12.5.md` | 4.12.5 发布说明（已 Windows 10 实机验证） |
@@ -124,7 +127,7 @@
 - 数据一致性 / 踩坑 → `HANDBOOK.md`
 - 架构决策 → `ARCHITECTURE.md`
 - 交付 / 运维 → `OPERATIONS.md` + `deploy-guide.md`
-- 业务操作 → `USER_GUIDE.md`
+- 业务操作 → `manuals/USER_MANUAL_ZH.md` / `manuals/USER_MANUAL_ES.md`
 - 数据清空 / 注入 → `DATA_TOOLS.md`
 - 版本 / 变更 → `LOG.md`
 - 接口 → 启用后的 `/docs`、`/openapi.json`；分组见 `API.md`

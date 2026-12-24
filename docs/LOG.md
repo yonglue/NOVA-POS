@@ -1,15 +1,28 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-22
+最后核对：2026-12-23
 
 ## 当前版本
 - 后端 `4.12.8`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json`、`sw.js`（`CACHE_VERSION = 'v4.12.8-r6'`）与 Windows 安装器版本均为 `4.12.8`；`manifest.json` 无 `version` 字段，PWA 缓存版本以 `sw.js` 的 `CACHE_VERSION` 为准
 - `4.12.5` 已 Windows 10 实机验证（无 GitHub Release）；`4.12.6` 无构建记录；`4.12.7` 仅在 `668f7f55` 作为源码版本号存在一个提交，无构建无发布；`4.12.8` 正式版 `v4.12.8-build.32`（Latest，2026-12-23T02:27:53Z 发布 / 目标提交 `b5949c5f` / `NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes / SHA256 `08096d7ab15d91fe1ed6d6f740fee800031ae5cedbbeae7e4be0ffa18daeb4e2`），Windows 虚拟机实测安装、使用与 License 激活通过；`v4.12.8-build.27`–`31` 为历史 Draft
-- Alembic HEAD `c8e4d2a1f9b7`，共 113 个迁移
+- Alembic HEAD `e7a2b4c6d8f0`，共 115 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-23 · 4.12.8 后优化批次（采购补全 / 登录审计 / 懒加载 / UI 收敛）
+- **采购**（`c416cc86`）：新增采购单编辑（仅 `PENDING`；`procurement:create` + `data:cost_view`）、采购退货/收货冲销（仅已收货或部分收货订单，`request_id` 幂等，`procurement:receive`）与供应商付款作废（仅管理员，`reason` 必填；红冲保留记录不物理删除，同事务恢复欠款、冲回核销与付款状态）；迁移 `e7a2b4c6d8f0` 给 `supplierpaymentrecord` 加 `voided_at` / `voided_by` / `void_reason`，付款汇总、对账单与账龄按 `voided_at IS NULL` 过滤。
+- **审计**（`a521c221`）：登录成功/失败/锁定/`superadmin` 本机限制与退出登录写入审计（`LOGIN_SUCCESS` / `LOGIN_FAILED` / `LOGIN_LOCKED` / `LOGIN_SUPERADMIN_DENIED` / `LOGOUT`）；`POST /api/auth/logout` 不递增 `token_version`，不踢同账号其他端；审计页支持这些动作的筛选展示。
+- **性能**（`57a2a0a5`、`70b26704`、`f6b69bb0`、`629dd6b0`）：桌面端重型子视图改 `defineAsyncComponent` 按需懒加载（`PayrollView` / `BackupView` / `ProductInventoryView`，未打开的异步弹层加 `v-if`）；移动端首屏 `MobileDashboardView` 保持同步，其余 Tab 与 `MobileOfflineSheet` 懒加载，`MobileDashboardView` 的流水/订单/店名请求加序号防竞态；后端补热点查询单列索引迁移 `d9f1a2b3c4e5`、收敛 N+1、权限并发加固与异常脱敏；移动端弱网弹层新增 `MobileSheetLoading` / `asyncSheet`，商品详情逻辑拆入 `useMobileProductDetail` / `useMobileProductSelection`。
+- **UI 统一**（`6dc381eb`、`6199d1df`、`c54633f5`、`ed597d15`、`99b8b74f`、`a82e893f`、`04e5218a`）：客户/库存跨视图同步（`useClientsSync` / `useInventorySync`）并统一移动端日期与加载态；桌面数字等宽对齐、原生按钮收敛为 `AppButton`、配置页统一 `PageHeader`、财务图表接入 CSS 语义令牌；紧凑化移动端布局与横幅对齐；客户/支出/报价单视图对齐规范并补齐采购弹窗 footer；扫码白名单补 `ITF` 与 `DATA_MATRIX`（同步 `MOBILE_UI_GUIDELINES.md` 冷却说明）。
+- **清理与测试**（`335bbb9a`、`e88774c2`）：删除 4 个废弃脚本（`audit_architecture_baseline.py` / `fill_phrasebook_gaps.py` / `install_smoke.py` / `seed_payroll_demo.py`）与根目录旧 `logo.svg`；补备份加密、POS 定价、采购收货解析与购物车（`usePosCart.test.js`）单测。
+- 迁移总数 113 → **115**，HEAD `c8e4d2a1f9b7` → **`e7a2b4c6d8f0`**。
+
+### 2026-12-23 · 手册重构（用户/自用 × 中文/西语）
+- 清理旧手册：删除 `docs/MANUAL_CLIENTE.md` / `.pdf`、`docs/USER_GUIDE.md`、`docs/MANUAL_INSTALADOR.md`。
+- 新增 `docs/manuals/` 四份 4.12.8 手册（Markdown + PDF）：`USER_MANUAL_ZH/ES`（用户）与 `OWNER_MANUAL_ZH/ES`（自用交付与运维）。
+- `scripts/build_manual_pdf.py` 改为一次生成四份 PDF；`docs/README.md`、`README.md` 文档索引同步更新。
 
 ### 2026-12-22 · 移动端与 POS 收口（12-19~12-22）
 - 发布：**`v4.12.8-build.32` 转为正式 Release（Latest）**（2026-12-23T02:27:53Z；目标提交 `b5949c5f`；资产 `NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes + `SHA256SUMS.txt`）；Windows 虚拟机实测安装、使用与 1 天期 `utm` License（机器码 `A981BF80FC4C0AAA` / `machine_guid,cpu`）激活通过。

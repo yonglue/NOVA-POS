@@ -1,6 +1,6 @@
 # 移动端 UI 规范
 
-最后核对：2026-12-20 · 适用于 `frontend/src/mobile/`
+最后核对：2026-12-23 · 适用于 `frontend/src/mobile/`
 
 目标：移动端 5 个页面（Inicio / Inventario / Ventas / Clientes / Mi Perfil）共用同一套尺寸、字号、颜色和组件，不再各页手写一套样式。
 
@@ -119,3 +119,9 @@
 - **接口契约**：入库 `POST /api/inventory/stock-in`；出库 `POST /api/inventory/batch-movements`（`direction: "OUT"` + `reason`）；盘点 `POST /api/inventory/audit`（提交时带 `expected_stock`，有差异必须填原因）。三者都带 `request_id`，提交期间禁用重复点击；盘点草稿按账号保存在本机，提交成功后清除。
 - **权限与离线限制**：无 `parts:stock_adjust` 仅显示「Consultar」；离线可查询缓存商品并准备盘点草稿，但提交库存变动需要网络，按钮禁用并在弹层内说明原因。
 - **扫码匹配逻辑**：集中在 `frontend/src/mobile/inventoryOps.js`（`normalizeBarcodeValue` 做 NFKC、去控制字符与大写归一，`barcodeEquivalent` 兼容空格/连字符与 UPC-A / EAN-13 前导 0，OEM / 内部编码 / 交叉引用精确匹配优先）；`scanLookup.js` 负责在线变体重试与离线回退，页面只做交互，不要复制匹配规则。扫码文本过长或为空时不触发查询。
+
+## 10. 懒加载与请求竞态
+
+- `MobileLayout` 只同步导入首屏 `MobileDashboardView`；其余 Tab（`MobileProductsView` / `MobileOrderHistoryView` / `MobileClientsView` / `MobileSettingsView`）与 `MobileOfflineSheet` 用 `defineAsyncComponent`，减轻弱网首屏包体积。
+- 移动端弹层统一走 `ui/asyncSheet.js` 的 `defineMobileAsyncSheet(() => import("./Xxx.vue"))`：延迟 120ms 才显示 `MobileSheetLoading` 轻量加载层（`data-testid="mobile-sheet-loading"`，层级用 `--mobile-z-bottom-sheet`），快网不闪烁、慢网点后不显得没反应。`MobileProductsView` 的库存作业、历史、盘点、编辑、单位、分类、调价、归档、批量新建、标签、扫码与期初更正弹层，以及 `MobileInventoryOps` 的扫码弹层都已接入；新弹层不要再直接写裸 `defineAsyncComponent`。
+- 首页 `MobileDashboardView` 的 `loadRecentPayments` / `loadRecentOrders` / `loadHeader` 用请求序号防竞态：`const seq = ++paymentsRequestSeq`，`await` 返回后 `if (seq !== paymentsRequestSeq) return;`，成功与错误分支都丢弃过期响应，`loading = false` 只在序号匹配时赋值，避免慢请求覆盖新数据或提前关掉加载态。

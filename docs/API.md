@@ -32,6 +32,7 @@
 | POST | `/api/auth/setup` | 创建首个超级管理员 |
 | POST | `/api/auth/reset-admin` | 用安全 PIN 重置 admin |
 | PUT | `/api/auth/password` | 修改自己的密码 |
+| POST | `/api/auth/logout` | 主动登出并写审计 `LOGOUT`；不递增 `token_version`，不踢同账号其他端 |
 | GET/POST/PUT/DELETE | `/api/staff...` | 员工账号与权限 |
 
 ## POS / 销售
@@ -122,9 +123,12 @@
 |---|---|---|
 | GET/POST/PUT/DELETE | `/api/suppliers...` | 供应商 CRUD；`rif_or_cedula` 用于 Libro de Compras 和搜索 |
 | POST | `/api/suppliers/{id}/pay` | 供应商付款 |
+| POST | `/api/suppliers/payments/{payment_id}/void` | 作废/红冲供应商付款（仅管理员）；body `{ "reason": "..." }`（3–255 字）；保留记录不物理删除，同事务恢复供应商欠款、冲回采购单核销与付款状态并写审计；已作废返回 `409`；付款汇总/对账单/应付账龄按 `voided_at IS NULL` 排除 |
 | GET | `/api/suppliers/{id}/statement` | 对账单 |
 | GET | `/api/suppliers/aging-report` | 供应商账龄 |
 | GET/POST | `/api/purchase-orders` | 采购单列表 / 新建；新建可带 `iva_amount_usd`、`igtf_amount_usd`，采购总额 = 底价合计 + IVA + IGTF，两者均不可抵扣、计入库存成本和应付 |
+| PUT | `/api/purchase-orders/{id}` | 编辑待收货（`PENDING`）采购单（`procurement:create` + `data:cost_view`）；非 PENDING 返回 `400 PO_MUST_BE_PENDING`，同编码+品牌重复行返回 `400 PO_DUPLICATE_ITEM` |
+| POST | `/api/purchase-orders/{id}/return` | 采购退货/收货冲销（`procurement:receive`）；仅已收货或部分收货订单；body `items`（至少 1 行）+ 可选 `reason`、幂等 `request_id`；原子扣减库存、流水、已收金额与供应商欠款 |
 | PUT | `/api/purchase-orders/{id}/cancel` | 取消采购单 |
 | POST | `/api/purchase-orders/{id}/receive` | 收货 |
 | GET | `/api/purchase-orders/{id}/pdf` | 采购单 A4 PDF |
@@ -218,7 +222,7 @@
 | GET/POST | `/api/settings/bcv-rate` | BCV 当日锁定汇率；GET 返回 `locked / lock_date / reference_rate / reference_at`，POST 手工覆盖当日值并记录操作人 |
 | GET | `/api/settings/bcv-rate/history?days=30` | BCV 历史锁定值（1–365 天，按业务日倒序）：日期、汇率、来源 `official/manual`、填写人、更新时间 |
 | POST | `/api/settings/cleanup` | PostgreSQL VACUUM 压缩；只回收内部空间，不删除销售、客户或库存 |
-| GET | `/api/audit-logs` | 操作日志 |
+| GET | `/api/audit-logs` | 操作日志（`super_admin`；服务端筛选 `start_date` / `end_date` / `q` / `role` / `action` 与分页）；登录/登出审计动作：`LOGIN_SUCCESS` / `LOGIN_FAILED` / `LOGIN_LOCKED` / `LOGIN_SUPERADMIN_DENIED` / `LOGOUT` |
 | POST | `/api/backup/trigger` | 立即备份 |
 | GET | `/api/backup/list`、`/api/backup/status`、`/api/backup/restore-status` | 备份列表/状态 |
 | GET | `/api/backup/download/{filename}` | 下载加密备份 |

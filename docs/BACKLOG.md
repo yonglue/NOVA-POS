@@ -229,8 +229,8 @@
 
 ### P3-04 logo 未显示（桌面快捷方式图标或页面 logo）
 
-- 现状：客户反馈 logo 未显示，尚未确认是桌面快捷方式图标，还是页面 `logo.svg` / `logo-mark-white.svg`。
-- 建议：按两种情况分别复现：快捷方式图标 → 换 `.ico`；页面 → 查 `_internal/frontend/dist/logo.svg` 与 `/logo.svg` 响应。
+- 现状：客户反馈 logo 未显示，尚未确认是桌面快捷方式图标，还是页面 logo（登录页 `/brand/nova-logo-light.svg`、侧栏 `/brand/nova-app-icon.svg`，品牌资源在 `frontend/public/brand/`；根目录旧 `logo.svg` 已在 `335bbb9a` 删除）。
+- 建议：按两种情况分别复现：快捷方式图标 → 换 `.ico`；页面 → 查 `_internal/frontend/dist/brand/nova-logo-light.svg`、`/brand/nova-app-icon.svg` 的打包与响应，以及 `/favicon.ico` / `/favicon.svg` 与 PWA 图标 `/pwa-192x192.png`、`/pwa-512x512.png`。
 - 验收：明确根因并关闭；若是打包缺资源，补 E2E/构建断言。
 
 ### P3-05 打印代理自启动文档路径（已核对）

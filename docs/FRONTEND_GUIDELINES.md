@@ -1,6 +1,6 @@
 # 前端规范
 
-最后核对：2026-12-10（对照 `frontend/src/`）
+最后核对：2026-12-23（对照 `frontend/src/`）
 
 ## 1. 技术栈与目录
 
@@ -17,6 +17,13 @@
   - `composables/`：鉴权、权限、金额、打印、离线、通知
   - `utils/`：日期、金额、价格、API、搜索、条码
   - `locales/phrasebook.js`：zh/en 短语表
+
+### 1.1 懒加载与请求竞态
+
+- 桌面端重型子视图按需懒加载：`defineAsyncComponent(() => import("./Xxx.vue"))`。已接入：`PayrollView`（档案 / 预支 / 福利 / 结算 / 员工 / 概念 / 参数子视图与付款、付款历史、工资单弹层）、`BackupView`（`UsersView` / `DeviceManagerView` / `FiscalBindingsCard` / `FiscalReportHistory`）、`ProductInventoryView`（`PartsView` / `InventoryAuditView` / `InventoryHistoryView` / `InventoryStockLedger` / `TransactionsView` / `PriceAdjustView` / `ConfiguracionView` / `BulkCreateProductsModal`）。
+- 首屏默认视图、`ConfirmDialog` 等轻量公共组件保持同步 `import`，不要懒加载；被 `v-if` 控制的异步弹层必须同时在组件上写 `v-if`（如 `PayrollView` 的付款 / 付款历史 / 工资单弹层），未打开时不挂载，避免隐藏状态下被提前拉取。
+- 移动端只保留首屏 `MobileDashboardView` 同步导入；其余 Tab（`MobileProductsView` / `MobileOrderHistoryView` / `MobileClientsView` / `MobileSettingsView`）与 `MobileOfflineSheet` 在 `MobileLayout` 里用 `defineAsyncComponent`。
+- 可能并发重入的加载函数必须加请求序号防竞态（`MobileDashboardView` 的 `loadRecentPayments` / `loadRecentOrders` / `loadHeader`）：`const seq = ++paymentsRequestSeq`，`await` 返回后 `if (seq !== paymentsRequestSeq) return;`，错误分支同样丢弃过期响应，`loading = false` 只在序号匹配时赋值，避免慢请求覆盖新结果或错关加载态。
 
 ## 2. UI Token
 
@@ -225,3 +232,4 @@ npm run build      # 必须过
 - 2026-11-21：日期弹层层级与关闭行为修复；`Detal` / `Mayor` 显示命名；首页入口恢复 `Facturación`；新增 `data-erp-floating-layer` 约定；新增 9.1 Detal / Mayor 模式辨识规则（共享摘要、模式徽标、价格标签、切模确认）
 - 2026-12-03：客户页合并收款流水为三页签（`Clientes` / `Saldos` / `Cobros`），侧栏移除独立 `Cobros` 入口；§4 改写金额/日期规范（`format*` 系列、`parseMoneyInput`、禁止 `type=number` 收金额）；§5 补 es-VE 用词、`usted` 口径与句首小写规则
 - 2026-12-04：状态底色统一为 `bg-{token}/10`；删除 `-soft` 写法并加 `undef-soft-token` 检查规则，`wholesale-soft` 例外；`Terminal fiscal` 页签改为左操作 / 右说明两栏；新增 §3.3，`Sistema` 配置型页签统一两栏。
+- 2026-12-23：新增 §1.1 懒加载与请求竞态（桌面重型子视图 / 移动端 Tab 按需加载、异步弹层 `v-if`、请求序号防竞态）；最后核对日期更新为 2026-12-23。

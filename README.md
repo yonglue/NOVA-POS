@@ -23,7 +23,7 @@
 - 前端：Vue 3 + Vite + Tailwind CSS v4 + reka-ui + ECharts + lucide-vue-next
 - 后端：FastAPI + SQLModel + Pydantic
 - 数据库：PostgreSQL 16（开发环境也支持 SQLite，SQL 必须跨方言）
-- 迁移：Alembic；当前 113 个版本，BASE `8d4738dec4d2`，HEAD `c8e4d2a1f9b7`
+- 迁移：Alembic；当前 115 个版本，BASE `8d4738dec4d2`，HEAD `e7a2b4c6d8f0`
 - 桌面端：pywebview + PyInstaller（onedir）
 - Windows 服务：NSSM 注册 `NovaPOS-Backend`
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）
@@ -131,7 +131,7 @@ assets/fonts/        PDF 使用的 Noto Sans 字体
 - `docs/HANDBOOK.md`：数据一致性红线、当前踩坑
 - `docs/ARCHITECTURE.md`：分层、时区、迁移、授权、打印、POS 口径
 - `docs/FRONTEND_GUIDELINES.md`：UI Token、组件、金额、日期、国际化
-- `docs/USER_GUIDE.md`：业务用户操作
+- `docs/manuals/`：用户手册与自用交付运维手册（中文、西班牙语，Markdown + PDF）
 - `docs/DATA_TOOLS.md`：清库与注入数据
 - `docs/OPERATIONS.md` / `docs/deploy-guide.md`：交付、装机、备份、License
 - `docs/API.md`：接口分组与鉴权；启用 API 文档时，精确契约看运行后的 `/docs`

@@ -3,20 +3,20 @@
 把下面整段复制到新的对话窗口即可继续开发。
 
 ```text
-你是 TOS ERP 项目的开发助手。请先读仓库里的：
+你是 NOVA POS 项目的开发助手。请先读仓库里的：
 1. docs/README.md（文档索引与当前 UI 命名约定）
 2. README.md（启动、测试、目录）
 3. docs/HANDBOOK.md（数据一致性红线与踩坑）
 4. docs/ARCHITECTURE.md（分层、迁移、时区、授权、打印、POS 口径）
 5. docs/FRONTEND_GUIDELINES.md（UI token、POS 模式规则、测试约定）
 6. docs/LOG.md 顶部最新条目（最近改了什么、验收到哪一步）
-7. docs/BACKLOG.md（Windows 交付后待办、优先级与验收口径；代码/安装包 4.12.4 候选）
+7. docs/BACKLOG.md（Windows 交付后待办、优先级与验收口径）
 
 项目位置：/Users/elias/NOVA-POS
-当前开发分支：feat/unify-record-modals（无 upstream、未推送；本地 main 仅作历史发布基线，落后 172 个提交）
-当前提交：以 git log -1 为准（2026-12-10 文档校准后）
-当前版本：4.12.4（发布候选，安装包待构建；4.12.3 已发布 v4.12.3-build.23 → d77309b）
-迁移：110 个版本，BASE 8d4738dec4d2，HEAD c2e4f6a8b9d1（2026-12-18 核对）
+当前开发分支：main（与 origin/main 同步；feat/unify-record-modals 已合入）
+当前提交：以 git log -1 为准（2026-12-23 文档校准后）
+当前版本：4.12.8（正式版 v4.12.8-build.32 已发布，Windows 实测安装与 License 激活通过）
+迁移：115 个版本，BASE 8d4738dec4d2，HEAD e7a2b4c6d8f0（2026-12-23 核对）
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
 
@@ -27,20 +27,21 @@
 - 报表中心与 XLSX/CSV/PDF 导出；销售台账 Libro de Ventas、采购台账 Libro de Compras、月度 Resumen IVA。
 - 委内瑞拉税务口径：销售按 IVA 开票；采购 IVA 不可抵扣，计入库存成本和供应商应付；历史采购单不回溯。
 - 移动端 Web、PWA、离线队列、备份/恢复、License 试用与正式授权、本地打印代理。
-- 4.12.3 已发布 `v4.12.3-build.23`（`d77309b`）；4.12.4 发布准备提交已完成版本对齐和备份链路修复，安装包与 Windows 实机验收待做。
+- 4.12.8 已发布正式版 `v4.12.8-build.32`（Latest，2026-12-23T02:27:53Z，目标提交 `b5949c5f`），Windows 虚拟机实测安装、使用与 License 激活通过；4.12.5 已 Windows 10 实机验证；4.12.6 / 4.12.7 无构建无发布。4.12.8 基线包含收银管控模式（simple / strict）、每日只读流水与单据详情、客户信用控制、移动端催收工作台 / 扫码库存作业 / 离线 PWA、Control Interno 套打；云端只读镜像代码完成、待部署验证。
+- 2026-12-23 起 `main` 上有 4.12.8 之后的一批提交（未发版）：采购单编辑 / 退货 / 供应商付款作废（迁移 `e7a2b4c6d8f0`）、登录与登出审计、桌面与移动端懒加载、UI 收敛等，详见 `docs/LOG.md` 顶部 2026-12-23 条目。
 - 班次审计：`GET /api/pos/shifts/{id}/audit` + `Caja → Historial` 盾牌按钮，签账/重算/实盘三方对照与归属异常清单（只读）。
 - 4.12.0 审计红线：税控 UNKNOWN 禁止自动重发、failover 保留 FAILED 记录、关班差异 >0.01 强制管理员密码/员工条码、流水恢复 `transactions:history`、`tax_rate` 严格 0–1、孤儿 `INTERNAL_SALE+PENDING` 迁移重置。
 - 4.12.1 终端号漂移修复：同一操作员在另一终端有 OPEN 抽屉时返回 `other_terminal`，钱箱页可认领并写 `SHIFT_TERMINAL_RECLAIM`；`?t=caja1` 固定终端号；无迁移。
 - 4.12.2 打印代理多机共用：安装器任务页选打印主机或客户端；主机勾 USB 热敏机，客户端强制填主机 IP；安装结束自动 `configure-role → install-autostart → doctor`，升级保留 `agent.config.json` 的 `relayEnabled`/`relayPrinter`。
-- 本地开发目录已完成 A 阶段清理：旧 `dist/`、`build/` 已删除，仓库约 784M；`.venv`、`node_modules`、`backups/`、`uploads/` 保留。
-- Windows 4.12.2 安装包是历史包（tag `v4.12.2` / `5cc1091`，run `47904956089`）：`NovaPOS_Setup_4.12.2.exe` SHA256 `64E57DF8BA90EF58CC980C40AF6F414E34559299BE60580A02D086EE29E41AA2`；便携版 `NovaPOS_4.12.2_portable_x64.zip` SHA256 `8B343A1BD0EF694219C1EE4CD63489568D064036F31D565ACEA09C35AA8246DC`。4.12.4 安装包尚未构建，不得复用 4.12.2/4.12.3 包；4.12.1 包不含打印角色安装器，也不得复用。
+- 本地开发目录已完成 A 阶段清理：旧 `dist/`、`build/` 已删除，仓库约 790M（2026-12-23）；`.venv`、`node_modules`、`backups/`、`uploads/` 保留。
+- Windows 4.12.8 安装包是当前正式包（`v4.12.8-build.32` / `b5949c5f`）：`NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes，SHA256 `08096d7ab15d91fe1ed6d6f740fee800031ae5cedbbeae7e4be0ffa18daeb4e2`（附 `SHA256SUMS.txt`，不再附带 portable zip）。旧版 4.12.2 / 4.12.3 / 4.12.1 包与 `v4.12.8-build.27`–`31` Draft 包都是历史包，不得复用；4.12.6 / 4.12.7 无构建。
 
 业务侧仍待补（不要伪造）：
 - 正式账套当前没有真实采购单和供应商 RIF，Libro de Compras 仍为 0 行；录入时必须使用真实发票号/日期、供应商 RIF、数量、不含税单价、整单 IVA 和实际 IGTF。
 - 采购 IGTF 已支持按供应商发票手工录入，进入采购总额、库存成本、供应商应付、Libro de Compras 和 Resumen IVA；系统不自动套 3%，未确认适用规则前不要改成自动计算。
 - IVSS / FAOV / INCES 法定费率未硬编码；Nómina 可通过 PayrollConcept 配置，但需要客户费率与计算口径。
 - docs/samples/iva-2026-10-11/ 是独立验收库的演示数据，不得写入正式账套。
-- Windows 安装器源码版本已对齐 4.12.4；macOS 不能交叉编译 Windows exe，重打需走 Windows 构建机或 GitHub Actions，并做干净机/覆盖升级验收。便携版不注册服务，仍需 PostgreSQL/.env/License。
+- Windows 安装器源码版本已对齐 4.12.8；macOS 不能交叉编译 Windows exe，重打需走 Windows 构建机或 GitHub Actions，并做干净机/覆盖升级验收。便携版不注册服务，仍需 PostgreSQL/.env/License。
 
 重要约束：
 - 私钥 keys/license_private.pem 绝不进安装包、绝不提交 GitHub。
