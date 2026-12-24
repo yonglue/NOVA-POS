@@ -11,28 +11,38 @@
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <label class="flex items-center gap-1.5 text-xs font-semibold text-muted" data-testid="pdf-paper-picker">
-            {{ $tv("Papel de impresión PDF") }}
-            <select
-              :value="pdfPaper"
-              class="rounded-lg border border-line bg-surface px-2 py-1.5 text-xs font-bold text-primary outline-none focus:border-accent"
-              data-testid="pdf-paper-select"
-              @change="choosePdfPaper($event.target.value)"
+        <div class="flex items-center gap-2" data-testid="pdf-paper-picker">
+          <span class="text-xs font-semibold text-muted">{{ $tv("Papel PDF") }}</span>
+          <div class="inline-flex overflow-hidden rounded-lg border border-line">
+            <button
+              v-for="opt in pdfPaperOptions"
+              :key="opt.value"
+              type="button"
+              class="px-3 py-1.5 text-xs font-bold transition-colors"
+              :class="pdfPaper === opt.value ? 'bg-accent text-white' : 'bg-surface text-muted hover:bg-surface-raised'"
+              :data-testid="`pdf-paper-${opt.value}`"
+              @click="choosePdfPaper(opt.value)"
             >
-              <option v-for="opt in pdfPaperOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-            </select>
-          </label>
-          <label class="flex items-center gap-1.5 text-xs font-semibold text-muted" data-testid="thermal-paper-picker">
-            {{ $tv("Papel de impresión térmico") }}
-            <select
-              :value="thermalPaper"
-              class="rounded-lg border border-line bg-surface px-2 py-1.5 text-xs font-bold text-primary outline-none focus:border-accent"
-              data-testid="thermal-paper-select"
-              @change="chooseThermalPaper($event.target.value)"
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2" data-testid="thermal-paper-picker">
+          <span class="text-xs font-semibold text-muted">{{ $tv("Papel térmico") }}</span>
+          <div class="inline-flex overflow-hidden rounded-lg border border-line">
+            <button
+              v-for="opt in thermalPaperOptions"
+              :key="opt.value"
+              type="button"
+              class="px-3 py-1.5 text-xs font-bold transition-colors"
+              :class="thermalPaper === opt.value ? 'bg-accent text-white' : 'bg-surface text-muted hover:bg-surface-raised'"
+              :data-testid="`thermal-paper-${opt.value}`"
+              @click="chooseThermalPaper(opt.value)"
             >
-              <option v-for="opt in thermalPaperOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-            </select>
-          </label>
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
         </div>
       </div>
     </section>
