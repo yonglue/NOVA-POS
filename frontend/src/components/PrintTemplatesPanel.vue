@@ -87,7 +87,33 @@
               <span v-else> · {{ $tv("Predeterminada") }}</span>
             </p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <div class="flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5" data-testid="print-template-history">
+              <button
+                type="button"
+                class="flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-muted transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+                :disabled="!canUndo || saving"
+                :title="$tv('Deshacer (Ctrl+Z)')"
+                :aria-label="$tv('Deshacer')"
+                data-testid="print-template-undo"
+                @click="undoDraft"
+              >
+                <Undo2 class="h-3.5 w-3.5" />
+                <span class="hidden sm:inline">{{ $tv("Deshacer") }}</span>
+              </button>
+              <button
+                type="button"
+                class="flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-muted transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+                :disabled="!canRedo || saving"
+                :title="$tv('Rehacer (Ctrl+Shift+Z)')"
+                :aria-label="$tv('Rehacer')"
+                data-testid="print-template-redo"
+                @click="redoDraft"
+              >
+                <Redo2 class="h-3.5 w-3.5" />
+                <span class="hidden sm:inline">{{ $tv("Rehacer") }}</span>
+              </button>
+            </div>
             <span v-if="dirty" class="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-bold text-warning">{{ $tv("Cambios sin guardar") }}</span>
             <button
               type="button"
@@ -643,8 +669,8 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, RotateCcw } from "lucide-vue-next";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { printTemplatesApi } from "../api/printTemplates";
@@ -654,6 +680,7 @@ import { refreshPrintTemplate } from "../composables/usePrintTemplate";
 import { renderThermalHtml } from "../utils/print/receipt";
 import { renderPdfPreviewHtml } from "../utils/print/pdfPreview";
 import { allocateColumnWidths, dragColumnWidths } from "../utils/print/columnResize";
+import { createEditHistory } from "../utils/print/editHistory";
 import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
 import { getPdfPaper, setPdfPaper } from "../utils/print/pdfPaper";
 import { LABEL_PRESETS, buildLabelPrintDocument } from "../mobile/labelPrint";
@@ -677,6 +704,10 @@ const importInput = ref(null);
 const diffOpen = ref(false);
 const diffVersion = ref(0);
 const diffRows = ref([]);
+const history = createEditHistory(60);
+const canUndo = ref(false);
+const canRedo = ref(false);
+let historyTimer = null;
 
 const thermalPaper = ref(getThermalPaper());
 const thermalPaperOptions = [
@@ -1113,6 +1144,107 @@ async function loadVersions(combo) {
   }
 }
 
+function stopHistoryTimer() {
+  if (historyTimer !== null) {
+    clearTimeout(historyTimer);
+    historyTimer = null;
+  }
+}
+
+function syncHistoryFlags() {
+  canUndo.value = history.canUndo();
+  canRedo.value = history.canRedo();
+}
+
+function resetHistory(body) {
+  stopHistoryTimer();
+  history.reset(JSON.stringify(body ?? null));
+  syncHistoryFlags();
+}
+
+function commitPendingHistory() {
+  stopHistoryTimer();
+  if (!draft.value) return false;
+  const changed = history.record(JSON.stringify(draft.value));
+  if (changed) syncHistoryFlags();
+  return changed;
+}
+
+function applyHistorySnapshot(snapshot) {
+  if (snapshot == null) return;
+  frozenPreviewHtml.value = null;
+  draft.value = JSON.parse(snapshot);
+  syncHistoryFlags();
+}
+
+function undoDraft() {
+  if (!draft.value || saving.value) return;
+  commitPendingHistory();
+  const snapshot = history.undo();
+  if (snapshot == null) {
+    syncHistoryFlags();
+    return;
+  }
+  applyHistorySnapshot(snapshot);
+}
+
+function redoDraft() {
+  if (!draft.value || saving.value) return;
+  commitPendingHistory();
+  const snapshot = history.redo();
+  if (snapshot == null) {
+    syncHistoryFlags();
+    return;
+  }
+  applyHistorySnapshot(snapshot);
+}
+
+function syncHistoryButtonsForDraft(snapshotText) {
+  if (snapshotText !== history.current()) {
+    canUndo.value = true;
+    canRedo.value = false;
+  } else {
+    canUndo.value = history.canUndo();
+    canRedo.value = history.canRedo();
+  }
+}
+
+function isEditableTarget(target) {
+  return Boolean(
+    target &&
+      (target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(String(target.tagName || "").toUpperCase())),
+  );
+}
+
+function onHistoryKeydown(e) {
+  if (!editorOpen.value || !(e.ctrlKey || e.metaKey)) return;
+  const key = String(e.key || "").toLowerCase();
+  if (key !== "z" && key !== "y") return;
+  if (isEditableTarget(e.target)) return;
+  e.preventDefault();
+  if (key === "y" || (key === "z" && e.shiftKey)) redoDraft();
+  else undoDraft();
+}
+
+watch(
+  draft,
+  (value) => {
+    if (!value) {
+      stopHistoryTimer();
+      return;
+    }
+    syncHistoryButtonsForDraft(JSON.stringify(value));
+    stopHistoryTimer();
+    historyTimer = setTimeout(() => {
+      historyTimer = null;
+      if (!draft.value) return;
+      if (history.record(JSON.stringify(draft.value))) syncHistoryFlags();
+    }, 220);
+  },
+  { deep: true },
+);
+
 function applyDetail(detail) {
   frozenPreviewHtml.value = null;
   const body = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
@@ -1125,6 +1257,7 @@ function applyDetail(detail) {
   ensureBodyColumns(body, current.value?.doc_type || detail.doc_type);
   draft.value = body;
   savedSnapshot.value = JSON.stringify(draft.value);
+  resetHistory(draft.value);
   nameInput.value = detail.name || "";
   noteInput.value = detail.note || "";
   openBasic.value = false;
@@ -1522,6 +1655,7 @@ function onPreviewLoad() {
   };
 
   doc.addEventListener("pointerdown", onPointerDown);
+  doc.addEventListener("keydown", onHistoryKeydown);
   doc.addEventListener("wheel", onWheel, { passive: false });
   applyPreviewZoom();
 
@@ -1669,6 +1803,7 @@ function onPreviewLoad() {
       doc.removeEventListener("pointerdown", onPointerDown);
       doc.removeEventListener("pointermove", onMove);
       doc.removeEventListener("pointerup", onUp);
+      doc.removeEventListener("keydown", onHistoryKeydown);
       doc.removeEventListener("wheel", onWheel);
       for (const handle of handles) handle.remove();
       resizeTip?.remove();
@@ -1711,6 +1846,8 @@ function focusBlock(type) {
 onBeforeUnmount(() => {
   if (previewCleanup) previewCleanup();
   if (flashTimer) clearTimeout(flashTimer);
+  stopHistoryTimer();
+  window.removeEventListener("keydown", onHistoryKeydown);
 });
 
 const samplePdfBusy = ref(false);
@@ -1804,6 +1941,7 @@ async function loadVersion(version) {
 }
 
 onMounted(async () => {
+  window.addEventListener("keydown", onHistoryKeydown);
   try {
     meta.value = await printTemplatesApi.meta();
   } catch (err) {

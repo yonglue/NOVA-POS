@@ -189,6 +189,7 @@ def _build_interno_columns(opts) -> list[dict]:
 HEADER_FONT = 9.8
 HEADER_LINE_H = 11.27
 TABLE_FONT = 12.0
+FONT_SCALE_MAP = {"small": 0.88, "normal": 1.0, "large": 1.16}
 
 NOTES_X = 28.0
 NOTES_RIGHT = 428.0
@@ -588,6 +589,7 @@ def _draw_table_header(
     show_total_ref: bool = True,
     show_total_bs: bool = True,
     column_plan: Optional[list[dict]] = None,
+    header_font_px: float = HEADER_FONT,
 ) -> None:
     if column_plan is None:
         column_plan = _build_interno_columns({
@@ -597,8 +599,10 @@ def _draw_table_header(
             "show_total_ref": show_total_ref,
             "show_total_bs": show_total_bs,
         })
+    font_px = float(header_font_px or HEADER_FONT)
+    line_h = HEADER_LINE_H * (font_px / HEADER_FONT)
     center_y = TABLE_TOP + HEADER_H / 2.0
-    baseline_single = center_y + HEADER_FONT * 0.35
+    baseline_single = center_y + font_px * 0.35
     for col in column_plan:
         if not col.get("visible", True):
             continue
@@ -610,11 +614,11 @@ def _draw_table_header(
             lines = ("TOTAL", "REF." if key == "total_ref" else "BS")
             x = x1 - 4.0 if align == "right" else ((x0 + x1) / 2.0 if align == "center" else x0 + 4.0)
             max_w = max(x1 - x0 - 8.0, 4.0)
-            base1 = center_y - HEADER_LINE_H / 2.0 + HEADER_FONT * 0.35
-            base2 = center_y + HEADER_LINE_H / 2.0 + HEADER_FONT * 0.35
+            base1 = center_y - line_h / 2.0 + font_px * 0.35
+            base2 = center_y + line_h / 2.0 + font_px * 0.35
             for line, baseline in zip(lines, (base1, base2)):
                 _draw_fitted(
-                    c, line, x, baseline, font=BOLD, size_px=HEADER_FONT,
+                    c, line, x, baseline, font=BOLD, size_px=font_px,
                     max_w=max_w, color=INK, align=align, min_size_px=7.5,
                 )
             continue
@@ -627,7 +631,7 @@ def _draw_table_header(
         else:
             x, max_w = (x0 + x1) / 2.0, max(x1 - x0 - 2.0, 4.0)
         _draw_fitted(
-            c, label, x, baseline_single, font=BOLD, size_px=HEADER_FONT,
+            c, label, x, baseline_single, font=BOLD, size_px=font_px,
             max_w=max_w, color=INK, align=align, min_size_px=7.5,
         )
 
@@ -654,6 +658,7 @@ def _draw_item_row(
     show_total_ref: bool = True,
     show_total_bs: bool = True,
     column_plan: Optional[list[dict]] = None,
+    table_font_px: float = TABLE_FONT,
 ) -> None:
     if column_plan is None:
         column_plan = _build_interno_columns({
@@ -663,8 +668,9 @@ def _draw_item_row(
             "show_total_ref": show_total_ref,
             "show_total_bs": show_total_bs,
         })
+    font_px = float(table_font_px or TABLE_FONT)
     top = TABLE_TOP + HEADER_H + row_idx * ROW_H
-    baseline = top + ROW_H / 2.0 + TABLE_FONT * 0.35
+    baseline = top + ROW_H / 2.0 + font_px * 0.35
     values = {
         "code": code,
         "desc": desc,
@@ -698,7 +704,7 @@ def _draw_item_row(
             x,
             baseline,
             font=BOLD if col.get("bold") else REGULAR,
-            size_px=TABLE_FONT,
+            size_px=font_px,
             max_w=max_w,
             color=INK,
             align=align,
@@ -913,6 +919,8 @@ def build_control_interno_pdf(
     show_iva = show_total_ref = show_total_bs = True
     show_totals_block = True
     show_rate = show_bs = True
+    header_font_px = HEADER_FONT
+    table_font_px = TABLE_FONT
     offset_x_mm, offset_y_mm = 0.0, 0.0
     if blocks is not None:
         offset_x_mm, offset_y_mm = _layout_offsets(layout)
@@ -929,6 +937,10 @@ def build_control_interno_pdf(
             show_iva = bool(items_opts.get("show_iva", True))
             show_total_ref = bool(items_opts.get("show_total_ref", True))
             show_total_bs = bool(items_opts.get("show_total_bs", True))
+            header_scale = FONT_SCALE_MAP.get(str(items_opts.get("header_font_size") or "auto"), 1.0)
+            body_scale = FONT_SCALE_MAP.get(str(items_opts.get("body_font_size") or "auto"), 1.0)
+            header_font_px = HEADER_FONT * header_scale
+            table_font_px = TABLE_FONT * body_scale
         show_notes = "notes" in blocks
         show_company = "header" in blocks and bool((blocks.get("header") or {}).get("show_company", True))
         if "client_block" in blocks:
@@ -1012,6 +1024,7 @@ def build_control_interno_pdf(
             show_total_ref=show_total_ref,
             show_total_bs=show_total_bs,
             column_plan=column_plan,
+            header_font_px=header_font_px,
         )
         for row_idx, item in enumerate(page_items):
             code = getattr(item, "oem", "") or ""
@@ -1042,6 +1055,7 @@ def build_control_interno_pdf(
                 show_total_ref=show_total_ref,
                 show_total_bs=show_total_bs,
                 column_plan=column_plan,
+                table_font_px=table_font_px,
             )
 
         if show_notes:

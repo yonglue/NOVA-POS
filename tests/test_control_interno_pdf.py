@@ -134,6 +134,54 @@ def test_control_interno_18_rows_single_page_only_variable_layer(tmp_path):
         assert forbidden not in text
 
 
+def _font_sizes_for(pdf_path: str, needle: str) -> list[float]:
+    doc = fitz.open(pdf_path)
+    try:
+        sizes: list[float] = []
+        for page in doc:
+            for block in page.get_text("dict").get("blocks", []):
+                for line in block.get("lines", []):
+                    for span in line.get("spans", []):
+                        if needle in (span.get("text") or ""):
+                            sizes.append(float(span.get("size", 0) or 0))
+        return sizes
+    finally:
+        doc.close()
+
+
+def test_control_interno_table_header_body_font_sizes(tmp_path):
+    def build(name: str, header_size: str, body_size: str) -> str:
+        path = tmp_path / name
+        layout = {
+            "schema": 1,
+            "blocks": [
+                {
+                    "type": "items",
+                    "enabled": True,
+                    "options": {"header_font_size": header_size, "body_font_size": body_size},
+                }
+            ],
+        }
+        build_control_interno_pdf(
+            pdf_path=str(path),
+            order=_order(),
+            items=_items(3),
+            client_obj=_client(),
+            printed_at=datetime(2026, 12, 21, 22, 40, tzinfo=VE_TZ),
+            layout=layout,
+        )
+        return str(path)
+
+    small_pdf = build("ci-font-small.pdf", "small", "small")
+    large_pdf = build("ci-font-large.pdf", "large", "large")
+    small_head = max(_font_sizes_for(small_pdf, "TOTAL") or [0])
+    large_head = max(_font_sizes_for(large_pdf, "TOTAL") or [0])
+    small_body = max(_font_sizes_for(small_pdf, "Producto de prueba 01") or [0])
+    large_body = max(_font_sizes_for(large_pdf, "Producto de prueba 01") or [0])
+    assert small_head > 0 and large_head > small_head * 1.15
+    assert small_body > 0 and large_body > small_body * 1.15
+
+
 def test_control_interno_19_rows_paginates_and_totals_only_on_last_page(tmp_path):
     out = tmp_path / "ci-19.pdf"
     build_control_interno_pdf(

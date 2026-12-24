@@ -4697,4 +4697,8 @@ Object.assign(PHRASEBOOK, {
   "Tamaño de letra del encabezado de tabla (auto = general)": { zh: "表头字号（auto = 跟随表格字号）", en: "Table header font size (auto = table setting)" },
   "Tamaño de letra del cuerpo de la tabla (auto = general)": { zh: "表格正文字号（auto = 跟随表格字号）", en: "Table body font size (auto = table setting)" },
   "Arrastrar para ajustar ancho · doble clic = restablecer automático": { zh: "拖动调整列宽 · 双击恢复自动宽度", en: "Drag to resize column · double-click to reset auto" },
+  "Deshacer": { zh: "撤销", en: "Undo" },
+  "Rehacer": { zh: "重做", en: "Redo" },
+  "Deshacer (Ctrl+Z)": { zh: "撤销（Ctrl+Z）", en: "Undo (Ctrl+Z)" },
+  "Rehacer (Ctrl+Shift+Z)": { zh: "重做（Ctrl+Shift+Z）", en: "Redo (Ctrl+Shift+Z)" },
 });

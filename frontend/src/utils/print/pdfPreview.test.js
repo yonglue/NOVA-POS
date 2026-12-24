@@ -560,6 +560,21 @@ describe("pdf preview payroll and preprint columns plus fine layout params", () 
   });
 });
 
+describe("control interno preview table font size options", () => {
+  it("applies independent header/body classes on preprint preview", () => {
+    const html = renderPdfPreviewHtml("control_interno", "preprint", {
+      blocks: [
+        {
+          type: "items",
+          enabled: true,
+          options: { header_font_size: "large", body_font_size: "small" },
+        },
+      ],
+    });
+    expect(html).toContain('class="data tight head-large body-small"');
+  });
+});
+
 describe("pdf preview table font size options", () => {
   it("uses header/body font classes with legacy font_size as fallback", () => {
     const fallback = renderPdfPreviewHtml("sales_order", "a4", {

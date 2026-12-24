@@ -527,6 +527,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_total_ref": {"type": "bool", "default": True, "label": "Mostrar columna TOTAL REF."},
                 "show_total_bs": {"type": "bool", "default": True, "label": "Mostrar columna TOTAL BS"},
                 "rows_per_page": {"type": "int", "default": 18, "min": 1, "max": 18, "label": "Filas por página (máx. 18)"},
+                "header_font_size": {"type": "enum", "default": "auto", "choices": ["auto", "small", "normal", "large"], "label": "Tamaño de letra del encabezado de tabla (auto = general)"},
+                "body_font_size": {"type": "enum", "default": "auto", "choices": ["auto", "small", "normal", "large"], "label": "Tamaño de letra del cuerpo de la tabla (auto = general)"},
                 "columns": {"type": "columns", "default": [], "label": "Columnas de la tabla"},
             },
         },
