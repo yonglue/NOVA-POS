@@ -49,6 +49,7 @@ Name: "printerhost"; Description: "Esta PC tiene la impresora térmica USB (serv
 [Files]
 Source: "..\dist\NovaPOS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: dontcopy noencryption
 Source: "..\scripts\get_machine_id.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "post_install.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion

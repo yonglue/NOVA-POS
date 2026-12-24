@@ -1,0 +1,99 @@
+NOVA ERP — 第三方组件与许可清单
+更新日期：2026-12-23
+
+本文件列出 NOVA ERP 安装包及运行环境中使用的主要第三方组件。
+各开源组件的完整许可文本随对应软件包分发，通常位于 Python 包的
+*.dist-info/licenses 目录或 node_modules/<包>/LICENSE 文件中。
+
+======================================================================
+1. Python 运行时依赖（requirements-prod.txt）
+======================================================================
+
+  FastAPI                 MIT
+  opentelemetry-api       Apache-2.0
+  uvicorn                 BSD-3-Clause
+  httpx                   BSD-3-Clause
+  python-multipart        Apache-2.0
+  SQLModel                MIT
+  SQLAlchemy              MIT
+  pydantic                MIT
+  redis-py                MIT
+  requests                Apache-2.0
+  beautifulsoup4          MIT
+  curl_cffi               MIT
+  ReportLab               BSD-3-Clause
+  openpyxl                MIT
+  xlrd                    BSD-3-Clause
+  Alembic                 MIT
+  psycopg                 LGPL-3.0-only
+  pyserial                BSD-3-Clause
+  pywebview               BSD-3-Clause
+  pythonnet               MIT
+  clr-loader              MIT
+  Pillow                  HPND License（由 ReportLab 间接引入）
+
+  PyMuPDF                 AGPL-3.0-only 或 Artifex 商业许可
+                          当前版本用于内部 PDF 合并与预览，计划在下一版
+                          替换为 pypdf + pypdfium2（BSD/Apache-2.0）。
+                          授权说明：https://pymupdf.io/licensing
+
+  psycopg 采用 LGPL-3.0-only：本软件未修改 psycopg 源码，仅作为独立
+  依赖动态使用；其许可文本随 Python 包分发。
+
+======================================================================
+2. 前端运行依赖（打包后的 frontend/dist）
+======================================================================
+
+  Vue                     MIT
+  ECharts                 Apache-2.0
+  @zxing/library          Apache-2.0
+  @zxing/browser          Apache-2.0
+  lucide-vue-next         ISC
+  reka-ui                 MIT
+  html-to-image           MIT
+  JsBarcode               MIT
+
+  构建阶段使用 Tailwind CSS（MIT）、Lightning CSS（MPL-2.0，仅构建时
+  使用，不随安装包分发）。
+
+======================================================================
+3. 打印代理（print-agent）
+======================================================================
+
+  Node.js 依赖：
+    ws                    MIT
+    iconv-lite            MIT
+    pdf-to-printer        MIT
+
+  pdf-to-printer 包内附带：
+    SumatraPDF 3.4.6      GNU GPL v3
+    说明：pdf-to-printer 自身的 npm 包声明为 MIT，但其 Windows 端内置的
+    SumatraPDF 可执行文件采用 GPLv3。随本软件分发时，按 GPLv3 要求附上
+    许可声明并提供对应源码获取方式：
+      源码：https://github.com/sumatrapdfreader/sumatrapdf
+      许可：https://www.gnu.org/licenses/gpl-3.0.html
+
+======================================================================
+4. 安装器与系统组件
+======================================================================
+
+  PostgreSQL 16            PostgreSQL License
+                           安装包由 EDB 提供的 Windows 安装器安装；
+                           如随本软件安装包再分发，需遵守 EDB 安装器条款。
+
+  NSSM 2.24                Public Domain
+                           https://nssm.cc/download
+
+  Noto Sans                SIL Open Font License 1.1
+                           许可文本：assets/fonts/OFL.txt
+
+  RIGAZSA / NetSoft DLL    厂商专有组件（默认不随安装包分发）
+                           仅在取得厂商授权后按单独约定交付。
+
+======================================================================
+5. 说明
+======================================================================
+
+  1. 本清单为当前构建的主要第三方组件概览，不替代各组件完整的许可文本。
+  2. 如发生组件增删或升级，应同步更新本文件及安装包。
+  3. 对外分发前请确认所有随包分发的第三方二进制文件均满足其许可要求。
