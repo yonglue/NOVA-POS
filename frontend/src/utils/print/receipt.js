@@ -8,7 +8,9 @@
  * - 纸宽 80mm，可打印区 72mm；@page 边距为 0，靠 body 内边距控制。
  */
 
+import JsBarcode from "jsbarcode";
 import { formatBsAmount, formatMoney, formatNumber } from "../money";
+import { qrSvg } from "./qr";
 
 // 小票面向顾客，一切金额按 Bs 展示；美元渠道按当日 BCV 折算成 Bs。
 const PAY_META = {
@@ -205,10 +207,22 @@ export function thermalTemplateBlocks(template) {
   return blocks.length ? blocks : null;
 }
 
-function thermalStyle(is58) {
+function thermalStyle(is58, fontScale = "normal") {
   const page = is58 ? "58mm" : "80mm";
   const body = is58 ? "54mm" : "72mm";
   const font = is58 ? "9.5px" : "10.5px";
+  const scale = fontScale === "small" ? 0.88 : fontScale === "large" ? 1.16 : 1;
+  const extraCss =
+    scale === 1
+      ? ""
+      : `
+  body { font-size: ${( (is58 ? 9.5 : 10.5) * scale).toFixed(1)}px; }
+  .company { font-size: ${(14 * scale).toFixed(1)}px; }
+  .doc-title { font-size: ${(12 * scale).toFixed(1)}px; }
+  .meta, .copy, .nofiscal, .item-calc, .thanks { font-size: ${(9.5 * scale).toFixed(1)}px; }
+  .item-code { font-size: ${(9 * scale).toFixed(1)}px; }
+  .offline { font-size: ${(10.5 * scale).toFixed(1)}px; }
+  .total { font-size: ${(13 * scale).toFixed(1)}px; }`;
   return `
   @page { size: ${page} auto; margin: 0; }
   * { box-sizing: border-box; }
@@ -237,7 +251,33 @@ function thermalStyle(is58) {
   .total { font-size: 13px; font-weight: 700; margin-top: 4px; }
   .thanks { margin-top: 8px; font-size: 9.5px; }
   table { width: 100%; border-collapse: collapse; }
+  .qr-code { margin: 6px auto 2px; display: block; }
+  .qr-code svg { width: 100%; height: auto; display: block; }
+  .barcode-code { width: 86%; margin: 4px auto; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .barcode-code svg { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; }
+${extraCss}
 `;
+}
+
+function thermalBarcodeSvg(value, { height = 60, fontSize = 9 } = {}) {
+  const text = String(value ?? "").trim();
+  if (!text || typeof document === "undefined") return "";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  try {
+    JsBarcode(svg, text, {
+      format: "CODE128",
+      height,
+      width: 1.3,
+      fontSize,
+      displayValue: true,
+      margin: 0,
+      background: "#ffffff",
+      lineColor: "#000000",
+    });
+  } catch {
+    return "";
+  }
+  return svg.outerHTML;
 }
 
 function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnitPrice, showLineTotal = true }) {
@@ -410,6 +450,12 @@ function renderThermalTemplateHtml(model, blocks, is58) {
   </div>`;
   };
 
+  const codePayload = (kind) => {
+    if (kind === "custom") return String(opt("footer", "qr_text", "") || "").trim();
+    if (kind === "total") return String(Math.round(totals.totalBs * 100) / 100);
+    return String(doc.no || "").trim();
+  };
+
   const render_footer = () => {
     const parts = [];
     if (opt("footer", "show_thanks", true)) {
@@ -418,6 +464,23 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     }
     const footerText = String(opt("footer", "text", "") || "").trim();
     if (footerText) parts.push(`<div class="meta">${esc(footerText)}</div>`);
+    if (opt("footer", "show_qr", false)) {
+      const sizeMm = Math.max(14, Math.min(40, Number(opt("footer", "qr_size_mm", 24)) || 24));
+      const svg = qrSvg(codePayload(String(opt("footer", "qr_content", "doc_no"))), { label: "QR" });
+      if (svg) {
+        parts.push(`<div class="qr-code" style="width:${sizeMm}mm;height:${sizeMm}mm">${svg}</div>`);
+      }
+    }
+    if (opt("footer", "show_barcode", false)) {
+      const heightMm = Math.max(8, Math.min(30, Number(opt("footer", "barcode_height_mm", 14)) || 14));
+      const svg = thermalBarcodeSvg(
+        codePayload(String(opt("footer", "barcode_content", "doc_no"))),
+        { height: Math.round(heightMm * 8), fontSize: 9 },
+      );
+      if (svg) {
+        parts.push(`<div class="barcode-code" style="height:${heightMm}mm">${svg}</div>`);
+      }
+    }
     return parts.length
       ? `<div class="center thanks">
     ${parts.join("\n    ")}
@@ -443,15 +506,25 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     }
   }
 
+  const fontScaleRaw = String(opt("header", "font_scale", "normal"));
+  const fontScale = ["small", "normal", "large"].includes(fontScaleRaw) ? fontScaleRaw : "normal";
+  const content = `\n  ${sections.join('\n\n  <div class="divider"></div>\n\n  ')}`;
+  const copies = Math.max(1, Math.min(5, Math.trunc(Number(opt("footer", "copies", 1)) || 1)));
+  const bodyHtml =
+    copies > 1
+      ? Array.from({ length: copies }, () => content).join(
+          '\n  <div style="page-break-after: always; break-after: page;"></div>',
+        )
+      : content;
+
   return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
 <title>${esc(doc.no)}</title>
-<style>${thermalStyle(is58)}</style>
+<style>${thermalStyle(is58, fontScale)}</style>
 </head>
-<body>
-  ${sections.join('\n\n  <div class="divider"></div>\n\n  ')}
+<body>${bodyHtml}
 </body>
 </html>`;
 }

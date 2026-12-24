@@ -11,6 +11,7 @@ import { isValidEan13 } from "../../utils/barcode";
 import { useInventory } from "../../composables/useInventory";
 import { usePrintAgent } from "../../composables/usePrintAgent";
 import { canvasToRasterPayload } from "../../utils/print/thermalBitmap";
+import { qrMatrix } from "../../utils/print/qr";
 import {
   buildLabelPrintDocument,
   displayPrice as sharedDisplayPrice,
@@ -158,6 +159,15 @@ const labelFlags = computed(() => {
       showBs: currency.value !== "USD",
       showOem: showOem.value,
       showCode: false,
+      nameFontSize: 0,
+      nameAlign: "center",
+      nameUppercase: false,
+      priceFontSize: 0,
+      priceAlign: "right",
+      oemFontSize: 0,
+      oemAlign: "left",
+      typeFontSize: 0,
+      typeAlign: "left",
       showType: showPriceType.value,
     };
   }
@@ -184,6 +194,15 @@ const labelFlags = computed(() => {
     showOem: Boolean(templateBlockOpt("oem", "show_oem", true)),
     showCode: Boolean(templateBlockOpt("oem", "show_code", true)),
     showType: Boolean(templateBlockOpt("type", "show_type", true)),
+    nameFontSize: Number(templateBlockOpt("name", "font_size", 0)) || 0,
+    nameAlign: String(templateBlockOpt("name", "align", "center")),
+    nameUppercase: Boolean(templateBlockOpt("name", "uppercase", false)),
+    priceFontSize: Number(templateBlockOpt("price", "font_size", 0)) || 0,
+    priceAlign: String(templateBlockOpt("price", "align", "right")),
+    oemFontSize: Number(templateBlockOpt("oem", "font_size", 0)) || 0,
+    oemAlign: String(templateBlockOpt("oem", "align", "left")),
+    typeFontSize: Number(templateBlockOpt("type", "font_size", 0)) || 0,
+    typeAlign: String(templateBlockOpt("type", "align", "left")),
   };
 });
 
@@ -234,17 +253,20 @@ const drawLabelCanvas = (part) => {
   const maxWidth = W - pad * 2;
 
   if (flags.name) {
-    const size = Math.max(18, Math.round(preset.nameSize * 1.9));
+    const size = Math.max(14, Math.round((flags.nameFontSize > 0 ? flags.nameFontSize : preset.nameSize) * 1.9));
+    const align = ["left", "center", "right"].includes(flags.nameAlign) ? flags.nameAlign : "center";
+    const anchorX = align === "left" ? pad : align === "right" ? W - pad : W / 2;
     ctx.fillStyle = "#000";
-    ctx.textAlign = "center";
+    ctx.textAlign = align;
     if (flags.showBrand && part?.brand) {
       const brandSize = Math.max(11, Math.round(size * 0.55));
       ctx.font = `700 ${brandSize}px Arial, sans-serif`;
-      ctx.fillText(String(part.brand).toUpperCase(), W / 2, cursorY + brandSize);
+      ctx.fillText(String(part.brand).toUpperCase(), anchorX, cursorY + brandSize);
       cursorY += Math.round(brandSize * 1.25);
     }
     ctx.font = `800 ${size}px Arial, sans-serif`;
-    const text = String(part?.name || part?.oem || "");
+    const rawText = String(part?.name || part?.oem || "");
+    const text = flags.nameUppercase ? rawText.toUpperCase() : rawText;
     const lines = [];
     let line = "";
     for (const word of text.split(/\s+/)) {
@@ -258,14 +280,35 @@ const drawLabelCanvas = (part) => {
     }
     if (line) lines.push(line);
     for (const l of lines.slice(0, flags.nameLines)) {
-      ctx.fillText(l, W / 2, cursorY + size);
+      ctx.fillText(l, anchorX, cursorY + size);
       cursorY += Math.round(size * 1.15);
     }
     cursorY += 4;
   }
 
   const code = String(part?.oem || "").trim();
-  if (flags.barcode && code) {
+  if (flags.barcode && code && flags.barcodeFormat === "qr") {
+    const matrix = qrMatrix(code);
+    if (matrix) {
+      const qrSize = Math.max(60, Math.round(flags.barcodeHeightMm * DPM));
+      const quiet = 2;
+      const total = matrix.size + quiet * 2;
+      const cell = Math.max(1, Math.floor(Math.min(maxWidth, qrSize) / total));
+      const drawSize = cell * total;
+      const left = Math.round((W - drawSize) / 2);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(left, cursorY, drawSize, drawSize);
+      ctx.fillStyle = "#000";
+      for (let r = 0; r < matrix.size; r += 1) {
+        for (let c = 0; c < matrix.size; c += 1) {
+          if (matrix.isDark(r, c)) {
+            ctx.fillRect(left + (c + quiet) * cell, cursorY + (r + quiet) * cell, cell, cell);
+          }
+        }
+      }
+      cursorY += drawSize + 2;
+    }
+  } else if (flags.barcode && code) {
     const barcodeCanvas = document.createElement("canvas");
     const format =
       flags.barcodeFormat === "ean13"
@@ -303,35 +346,42 @@ const drawLabelCanvas = (part) => {
       ? templateDisplayPrice(part)
       : displayPrice(part)
     : null;
+  const typeSize = Math.max(12, Math.round((flags.typeFontSize > 0 ? flags.typeFontSize : preset.typeSize) * 2));
+  const typeAlign = ["left", "center", "right"].includes(flags.typeAlign) ? flags.typeAlign : "left";
+  const typeX = typeAlign === "left" ? pad : typeAlign === "right" ? W - pad : W / 2;
   if (price && price.primary) {
-    const priceSize = Math.max(22, Math.round(preset.priceSize * 2.1));
+    const priceSize = Math.max(22, Math.round((flags.priceFontSize > 0 ? flags.priceFontSize : preset.priceSize) * 2.1));
+    const priceAlign = ["left", "center", "right"].includes(flags.priceAlign) ? flags.priceAlign : "right";
+    const priceX = priceAlign === "left" ? pad : priceAlign === "center" ? W / 2 : W - pad;
     ctx.fillStyle = "#000";
-    ctx.textAlign = "right";
+    ctx.textAlign = priceAlign;
     ctx.font = `900 ${priceSize}px Arial, sans-serif`;
-    ctx.fillText(price.primary, W - pad, footY);
+    ctx.fillText(price.primary, priceX, footY);
     if (price.secondary) {
       ctx.font = `700 ${Math.max(14, Math.round(priceSize * 0.55))}px Arial, sans-serif`;
-      ctx.fillText(price.secondary, W - pad, footY - priceSize);
+      ctx.fillText(price.secondary, priceX, footY - priceSize);
     }
     if (flags.showType) {
-      ctx.textAlign = "left";
-      ctx.font = `800 ${Math.max(12, Math.round(preset.typeSize * 2))}px Arial, sans-serif`;
-      ctx.fillText(typeLabel.value, pad, footY - priceSize);
+      ctx.textAlign = typeAlign;
+      ctx.font = `800 ${typeSize}px Arial, sans-serif`;
+      ctx.fillText(typeLabel.value, typeX, footY - priceSize);
     }
   } else if (flags.showType) {
-    ctx.textAlign = "left";
+    ctx.textAlign = typeAlign;
     ctx.fillStyle = "#000";
-    ctx.font = `800 ${Math.max(12, Math.round(preset.typeSize * 2))}px Arial, sans-serif`;
-    ctx.fillText(typeLabel.value, pad, footY);
+    ctx.font = `800 ${typeSize}px Arial, sans-serif`;
+    ctx.fillText(typeLabel.value, typeX, footY);
   }
   const codeTexts = [];
   if (flags.showOem && part?.oem) codeTexts.push(part.oem);
   if (flags.showCode && part?.internal_code) codeTexts.push(part.internal_code);
   if (codeTexts.length) {
-    ctx.textAlign = "left";
+    const oemAlign = ["left", "center", "right"].includes(flags.oemAlign) ? flags.oemAlign : "left";
+    const oemX = oemAlign === "left" ? pad : oemAlign === "right" ? W - pad : W / 2;
+    ctx.textAlign = oemAlign;
     ctx.fillStyle = "#000";
-    ctx.font = `700 ${Math.max(14, Math.round(preset.oemSize * 2))}px "Courier New", monospace`;
-    ctx.fillText(codeTexts.join(" · "), pad, footY);
+    ctx.font = `700 ${Math.max(14, Math.round((flags.oemFontSize > 0 ? flags.oemFontSize : preset.oemSize) * 2))}px "Courier New", monospace`;
+    ctx.fillText(codeTexts.join(" · "), oemX, footY);
   }
   return canvas;
 };

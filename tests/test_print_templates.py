@@ -322,7 +322,7 @@ def test_validation_enum_and_text_limits(client):
     body = json.loads(json.dumps(default))
     for b in body["blocks"]:
         if b["type"] == "barcode":
-            b["options"]["format"] = "qr"
+            b["options"]["format"] = "pdf417"
     assert _put_error(client, f"{BASE}/label/label/html", body)["code"] == "OPTION_ENUM"
 
     tdefault = _body_for(client, "sales_receipt", "thermal80", "escpos")["body"]
@@ -440,3 +440,51 @@ def test_resolve_template_service_returns_store_fallback(client, session):
 def _rows(client):
     items = client.get(BASE).json()["items"]
     return {(i["doc_type"], i["paper"], i["renderer"]): i for i in items}
+
+def test_thermal_qr_barcode_font_copies_and_label_layout_options(client):
+    thermal = json.loads(json.dumps(_body_for(client, "sales_receipt", "thermal80", "html")["body"]))
+    blocks = {b["type"]: b for b in thermal["blocks"]}
+    assert blocks["header"]["options"]["font_scale"] == "normal"
+    assert blocks["footer"]["options"]["show_qr"] is False
+    assert blocks["footer"]["options"]["show_barcode"] is False
+    assert blocks["footer"]["options"]["copies"] == 1
+    blocks["header"]["options"]["font_scale"] = "large"
+    blocks["footer"]["options"].update(
+        {
+            "show_qr": True,
+            "qr_content": "custom",
+            "qr_text": "https://nova.example/pedido/D-1",
+            "qr_size_mm": 30,
+            "show_barcode": True,
+            "barcode_content": "total",
+            "barcode_height_mm": 18,
+            "copies": 3,
+        }
+    )
+    validated = svc.validate_body(thermal, doc_type="sales_receipt", paper="thermal80", renderer="html")
+    t_opts = {b["type"]: b["options"] for b in validated["blocks"]}
+    assert t_opts["header"]["font_scale"] == "large"
+    assert t_opts["footer"]["qr_text"] == "https://nova.example/pedido/D-1"
+    assert t_opts["footer"]["qr_size_mm"] == 30
+    assert t_opts["footer"]["copies"] == 3
+
+    label = json.loads(json.dumps(_body_for(client, "label", "label", "html")["body"]))
+    l_blocks = {b["type"]: b for b in label["blocks"]}
+    assert l_blocks["name"]["options"]["font_size"] == 0
+    assert l_blocks["name"]["options"]["align"] == "center"
+    assert l_blocks["name"]["options"]["uppercase"] is False
+    assert l_blocks["price"]["options"]["align"] == "right"
+    assert l_blocks["oem"]["options"]["align"] == "left"
+    l_blocks["name"]["options"].update({"font_size": 12, "align": "left", "uppercase": True})
+    l_blocks["barcode"]["options"].update({"format": "qr", "height_mm": 18})
+    l_blocks["price"]["options"].update({"font_size": 16, "align": "center"})
+    l_blocks["oem"]["options"].update({"font_size": 7, "align": "right"})
+    l_blocks["type"]["options"].update({"font_size": 8, "align": "center"})
+    validated_label = svc.validate_body(label, doc_type="label", paper="label", renderer="html")
+    ll = {b["type"]: b["options"] for b in validated_label["blocks"]}
+    assert ll["barcode"]["format"] == "qr"
+    assert ll["name"]["uppercase"] is True
+    assert ll["name"]["font_size"] == 12
+    assert ll["price"]["align"] == "center"
+    assert ll["oem"]["font_size"] == 7
+    assert ll["type"]["align"] == "center"

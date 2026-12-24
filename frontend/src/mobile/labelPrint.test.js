@@ -260,3 +260,37 @@ describe("label template support", () => {
     expect(html).toContain("DETAL");
   });
 });
+
+describe("label template layout parameters", () => {
+  it("applies font size, alignment, uppercase and QR barcode options", () => {
+    const template = {
+      paper_size: { width_mm: 45, height_mm: 65 },
+      blocks: [
+        {
+          type: "name",
+          enabled: true,
+          options: { lines: 3, show_brand: true, font_size: 10, align: "left", uppercase: true },
+        },
+        { type: "barcode", enabled: true, options: { format: "qr", height_mm: 18, show_text: false } },
+        { type: "price", enabled: true, options: { font_size: 16, align: "center", show_usd: true, show_bs: false } },
+        { type: "oem", enabled: true, options: { font_size: 7, align: "right", show_oem: true, show_code: true } },
+        { type: "type", enabled: true, options: { font_size: 8, align: "center", show_type: true } },
+      ],
+    };
+    const html = buildLabelPrintDocument({
+      parts: [parts[2]],
+      mode: "thermal",
+      currency: "USD",
+      template,
+    });
+    expect(html).toContain("PASTILLAS");
+    expect(html).toContain("text-align:left");
+    expect(html).toContain("font-size:10pt");
+    expect(html).toContain("font-size:16pt");
+    expect(html).toContain('role="img" aria-label="X-2"');
+    expect(html).toContain("font-size:7pt");
+    expect(html).toContain("font-size:8pt");
+    expect(html).toContain("text-align:center");
+    expect(html).toContain("text-align:right");
+  });
+});

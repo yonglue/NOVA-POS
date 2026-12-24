@@ -517,6 +517,35 @@ function renderReceipt(data) {
   return s;
 }
 
+// ESC/POS 原生二维码 / CODE128 条码（不依赖位图）
+function escposQr(value, sizeMm = 24) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  const data = Buffer.from(text, "utf8");
+  if (data.length > 250) return "";
+  const moduleSize = Math.max(2, Math.min(10, Math.round((Number(sizeMm) || 24) / 4)));
+  const payloadLen = data.length + 3;
+  return (
+    "\x1D\x28\x6B\x04\x00\x31\x41\x32\x00" +
+    "\x1D\x28\x6B\x03\x00\x31\x43" + String.fromCharCode(moduleSize) +
+    "\x1D\x28\x6B\x03\x00\x31\x45\x31" +
+    "\x1D\x28\x6B" + String.fromCharCode(payloadLen & 0xff, (payloadLen >> 8) & 0xff) +
+    "\x31\x50\x30" + data.toString("latin1") +
+    "\x1D\x28\x6B\x03\x00\x31\x51\x30\n"
+  );
+}
+
+function escposCode128(value, heightMm = 14) {
+  const text = String(value || "").trim().replace(/[^\x20-\x7E]/g, "");
+  if (!text || text.length > 255) return "";
+  const height = Math.max(40, Math.min(200, Math.round((Number(heightMm) || 14) * 8)));
+  return (
+    "\x1D\x68" + String.fromCharCode(height) +
+    "\x1D\x77\x02\x1D\x48\x02" +
+    "\x1D\x6B\x49" + String.fromCharCode(text.length) + text + "\n"
+  );
+}
+
 // ───────────────────────── 模板化 ESC/POS 渲染（sales_receipt） ─────────────────────────
 // 与前端 renderThermalTemplateHtml / 后端 thermal 区块定义共用同一套选项名：
 // header(show_company/show_rif/show_address)、meta(show_doc_no/show_date/show_cashier)、
@@ -536,6 +565,11 @@ function renderReceiptTemplate(data, blocks) {
   const has = (type) => Object.prototype.hasOwnProperty.call(opts, type);
   const o = (type, key, fallback) =>
     has(type) && opts[type] && opts[type][key] !== undefined ? opts[type][key] : fallback;
+  const codePayload = (kind) => {
+    if (kind === "custom") return String(o("footer", "qr_text", "") || "").trim();
+    if (kind === "total") return String(Math.round(totalBs * 100) / 100);
+    return String(docNo || "").trim();
+  };
 
   const companyName = pick(data.company_name, data.companyName, "NOVA POS");
   const companyRif = pick(data.rif, data.companyRif, "");
@@ -765,6 +799,15 @@ function renderReceiptTemplate(data, blocks) {
     }
     const footerText = String(o("footer", "text", "") || "").trim();
     if (footerText) f += center(footerText);
+    if (o("footer", "show_qr", false)) {
+      f += escposQr(codePayload(String(o("footer", "qr_content", "doc_no"))), o("footer", "qr_size_mm", 24));
+    }
+    if (o("footer", "show_barcode", false)) {
+      f += escposCode128(
+        codePayload(String(o("footer", "barcode_content", "doc_no"))),
+        o("footer", "barcode_height_mm", 14),
+      );
+    }
     footerSection = f;
   }
 
@@ -776,17 +819,22 @@ function renderReceiptTemplate(data, blocks) {
     if (sec) sections.push(sec);
   }
 
+  const fontScale = String(o("header", "font_scale", "normal"));
   let s = "\x1B\x40"; // init
   s += "\x1B\x74\x02"; // CP850
   s += "\x1B\x4D\x00"; // Font A
+  if (fontScale === "small") s += "\x1B\x4D\x01"; // Font B (compact)
+  if (fontScale === "large") s += "\x1D\x21\x01"; // double height, same width
   s += "\x1B\x33\x30"; // line spacing
   s += "\x1B\x4A\x20"; // feed before print
   s += "\x1B\x61\x00"; // left align
   s += sections.join(divider("-"));
   if (footerSection) s += (sections.length ? divider("=") : "") + footerSection;
   s += "\n\n\n\n";
+  if (fontScale === "large") s += "\x1D\x21\x00";
   s += "\x1D\x56\x41\x00"; // cut
-  return s;
+  const copies = Math.max(1, Math.min(5, Math.trunc(Number(o("footer", "copies", 1)) || 1)));
+  return copies > 1 ? s.repeat(copies) : s;
 }
 
 // ───────────────────────── 送打印机 ─────────────────────────

@@ -270,6 +270,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_rif": {"type": "bool", "default": True, "label": "Mostrar RIF"},
                 "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección y teléfono"},
                 "text": {"type": "text", "default": "", "max_len": 80, "label": "Texto adicional en encabezado"},
+                "font_scale": {"type": "enum", "default": "normal", "choices": ["small", "normal", "large"], "label": "Tamaño de fuente"},
             },
         },
         "meta": {
@@ -313,6 +314,14 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_thanks": {"type": "bool", "default": True, "label": "Mostrar mensaje de agradecimiento"},
                 "thanks_text": {"type": "text", "default": "¡Gracias por su compra!", "max_len": 80, "label": "Mensaje de agradecimiento"},
                 "text": {"type": "text", "default": "", "max_len": 120, "label": "Texto al pie"},
+                "show_qr": {"type": "bool", "default": False, "label": "Mostrar código QR al pie"},
+                "qr_content": {"type": "enum", "default": "doc_no", "choices": ["doc_no", "total", "custom"], "label": "Contenido del QR"},
+                "qr_text": {"type": "text", "default": "", "max_len": 200, "label": "Texto personalizado del QR"},
+                "qr_size_mm": {"type": "int", "default": 24, "min": 14, "max": 40, "label": "Tamaño del QR (mm)"},
+                "show_barcode": {"type": "bool", "default": False, "label": "Mostrar código de barras al pie"},
+                "barcode_content": {"type": "enum", "default": "doc_no", "choices": ["doc_no", "total"], "label": "Contenido del código de barras"},
+                "barcode_height_mm": {"type": "int", "default": 14, "min": 8, "max": 30, "label": "Alto del código de barras (mm)"},
+                "copies": {"type": "int", "default": 1, "min": 1, "max": 5, "label": "Copias a imprimir"},
             },
         },
     },
@@ -487,13 +496,16 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "lines": {"type": "int", "default": 2, "min": 1, "max": 4, "label": "Líneas del nombre"},
                 "show_brand": {"type": "bool", "default": True, "label": "Mostrar marca"},
+                "font_size": {"type": "int", "default": 0, "min": 0, "max": 24, "label": "Tamaño de fuente (pt, 0 = automático)"},
+                "align": {"type": "enum", "default": "center", "choices": ["left", "center", "right"], "label": "Alineación del nombre"},
+                "uppercase": {"type": "bool", "default": False, "label": "Nombre en mayúsculas"},
             },
         },
         "barcode": {
             "label": "Código de barras",
             "options": {
-                "format": {"type": "enum", "default": "auto", "choices": ["auto", "ean13", "code128"], "label": "Formato del código"},
-                "height_mm": {"type": "int", "default": 12, "min": 5, "max": 25, "label": "Alto del código (mm)"},
+                "format": {"type": "enum", "default": "auto", "choices": ["auto", "ean13", "code128", "qr"], "label": "Formato del código (qr = código QR)"},
+                "height_mm": {"type": "int", "default": 12, "min": 5, "max": 25, "label": "Alto del código / tamaño del QR (mm)"},
                 "show_text": {"type": "bool", "default": True, "label": "Mostrar número bajo el código"},
             },
         },
@@ -503,6 +515,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_usd": {"type": "bool", "default": True, "label": "Mostrar precio en USD"},
                 "show_bs": {"type": "bool", "default": True, "label": "Mostrar precio en Bs"},
                 "show_discount": {"type": "bool", "default": False, "label": "Mostrar descuento"},
+                "font_size": {"type": "int", "default": 0, "min": 0, "max": 28, "label": "Tamaño de fuente (pt, 0 = automático)"},
+                "align": {"type": "enum", "default": "right", "choices": ["left", "center", "right"], "label": "Alineación del precio"},
             },
         },
         "oem": {
@@ -510,12 +524,16 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_oem": {"type": "bool", "default": True, "label": "Mostrar código OEM"},
                 "show_code": {"type": "bool", "default": True, "label": "Mostrar código interno"},
+                "font_size": {"type": "int", "default": 0, "min": 0, "max": 18, "label": "Tamaño de fuente (pt, 0 = automático)"},
+                "align": {"type": "enum", "default": "left", "choices": ["left", "center", "right"], "label": "Alineación de códigos"},
             },
         },
         "type": {
             "label": "Tipo / aplicación",
             "options": {
                 "show_type": {"type": "bool", "default": True, "label": "Mostrar tipo de artículo"},
+                "font_size": {"type": "int", "default": 0, "min": 0, "max": 18, "label": "Tamaño de fuente (pt, 0 = automático)"},
+                "align": {"type": "enum", "default": "left", "choices": ["left", "center", "right"], "label": "Alineación del tipo"},
             },
         },
     },

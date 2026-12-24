@@ -1,6 +1,7 @@
 import JsBarcode from "jsbarcode";
 import { formatBs, formatMoney, formatNumber } from "../utils/money";
 import { isValidEan13 } from "../utils/barcode";
+import { qrSvg } from "../utils/print/qr";
 
 // 与 PC 端 PartLabelModal 保持一致的竖版价格标签预设。
 export const LABEL_PRESETS = [
@@ -202,6 +203,7 @@ export function labelPresetForTemplate(preset, template) {
 export function barcodeMarkup(part, options = {}) {
   const value = String(part?.oem || "").trim();
   if (!value) return "";
+  if (options.format === "qr") return qrSvg(value, { label: value });
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   try {
     const format =
@@ -281,12 +283,22 @@ export function buildLabelPrintDocument({
     for (const block of templateBlocks) {
       if (block.type === "name") {
         const lines = Math.max(1, Math.min(4, Number(bOpt("name", "lines", 2)) || 2));
+        const fontSize = Math.max(0, Math.min(24, Number(bOpt("name", "font_size", 0)) || 0));
+        const alignRaw = String(bOpt("name", "align", "center"));
+        const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "center";
+        const justify = align === "left" ? "flex-start" : align === "right" ? "flex-end" : "center";
+        const uppercase = Boolean(bOpt("name", "uppercase", false));
+        const nameText = uppercase
+          ? String(part?.name || part?.oem || "").toUpperCase()
+          : String(part?.name || part?.oem || "");
+        const brandSize = Math.max(5, Math.round(fontSize * 0.55));
         const brand =
           bOpt("name", "show_brand", true) && part?.brand
-            ? `<div class="brand">${escapeHtml(part.brand)}</div>`
+            ? `<div class="brand"${fontSize > 0 ? ` style="font-size:${brandSize}pt"` : ""}>${escapeHtml(part.brand)}</div>`
             : "";
+        const nameStyle = `-webkit-line-clamp:${lines};text-align:${align};justify-content:${justify};${fontSize > 0 ? `font-size:${fontSize}pt;` : ""}`;
         html.push(
-          `<div class="name" data-block-type="name" style="-webkit-line-clamp:${lines}">${brand}${escapeHtml(part?.name || part?.oem || "")}</div>`,
+          `<div class="name" data-block-type="name" style="${nameStyle}">${brand}${escapeHtml(nameText)}</div>`,
         );
       } else if (block.type === "barcode") {
         if (!showBarcode) continue;
@@ -311,19 +323,35 @@ export function buildLabelPrintDocument({
         const discountPct = bOpt("price", "show_discount", false)
           ? Number(part?.discount_percent) || 0
           : 0;
-        html.push(`<div class="price" data-block-type="price">
-          <span class="main">${escapeHtml(primary)}</span>
-          ${secondary ? `<span class="secondary">${escapeHtml(secondary)}</span>` : ""}
+        const fontSize = Math.max(0, Math.min(28, Number(bOpt("price", "font_size", 0)) || 0));
+        const alignRaw = String(bOpt("price", "align", "right"));
+        const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "right";
+        const secondarySize = fontSize > 0 ? Math.max(6, Math.round(fontSize * 0.55)) : 0;
+        html.push(`<div class="price" data-block-type="price" style="align-self:stretch;width:100%;text-align:${align};">
+          <span class="main"${fontSize > 0 ? ` style="font-size:${fontSize}pt"` : ""}>${escapeHtml(primary)}</span>
+          ${secondary ? `<span class="secondary"${secondarySize > 0 ? ` style="font-size:${secondarySize}pt"` : ""}>${escapeHtml(secondary)}</span>` : ""}
           ${discountPct > 0 ? `<span class="discount">-${escapeHtml(formatNumber(discountPct, 0))}%</span>` : ""}
         </div>`);
       } else if (block.type === "oem") {
         const parts_text = [];
         if (bOpt("oem", "show_oem", true) && part?.oem) parts_text.push(part.oem);
         if (bOpt("oem", "show_code", true) && part?.internal_code) parts_text.push(part.internal_code);
-        if (parts_text.length) html.push(`<div class="oem" data-block-type="oem">${escapeHtml(parts_text.join(" · "))}</div>`);
+        const fontSize = Math.max(0, Math.min(18, Number(bOpt("oem", "font_size", 0)) || 0));
+        const alignRaw = String(bOpt("oem", "align", "left"));
+        const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "left";
+        if (parts_text.length) {
+          html.push(
+            `<div class="oem" data-block-type="oem" style="text-align:${align};${fontSize > 0 ? `font-size:${fontSize}pt;` : ""}">${escapeHtml(parts_text.join(" · "))}</div>`,
+          );
+        }
       } else if (block.type === "type") {
         if (!bOpt("type", "show_type", true)) continue;
-        html.push(`<div class="ptype" data-block-type="type">${escapeHtml(typeLabel)}</div>`);
+        const fontSize = Math.max(0, Math.min(18, Number(bOpt("type", "font_size", 0)) || 0));
+        const alignRaw = String(bOpt("type", "align", "left"));
+        const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "left";
+        html.push(
+          `<div class="ptype" data-block-type="type" style="text-align:${align};${fontSize > 0 ? `font-size:${fontSize}pt;` : ""}">${escapeHtml(typeLabel)}</div>`,
+        );
       }
     }
     return `<div class="label${hasBarcode ? "" : " no-barcode"}">${html.join("")}</div>`;

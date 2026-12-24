@@ -125,3 +125,49 @@ describe("thermal template rendering", () => {
     expect(html).not.toMatch(/item-calc[\s\S]{0,160}?Bs\. 2\.000,00/);
   });
 });
+describe("thermal QR, barcode, font scale and copies", () => {
+  it("renders footer QR, Code128 barcode, font scale and repeated copies", () => {
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    const ctx = {
+      font: "",
+      measureText: (text) => ({ width: String(text).length * 6 }),
+      fillText() {},
+      clearRect() {},
+    };
+    HTMLCanvasElement.prototype.getContext = () => ctx;
+    let html;
+    try {
+      html = renderThermalHtml(sampleData, {
+        template: allBlocks({
+          header: { font_scale: "large" },
+          footer: {
+            show_qr: true,
+            qr_content: "custom",
+            qr_text: "https://nova.example/D-TPL-1",
+            qr_size_mm: 28,
+            show_barcode: true,
+            barcode_content: "total",
+            barcode_height_mm: 16,
+            copies: 2,
+          },
+        }),
+      });
+    } finally {
+      HTMLCanvasElement.prototype.getContext = originalGetContext;
+    }
+    expect(html).toContain('class="qr-code" style="width:28mm;height:28mm"');
+    expect(html).toContain('role="img" aria-label="QR"');
+    expect(html).toContain('class="barcode-code" style="height:16mm"');
+    expect(html).toContain("body { font-size: 12.2px; }");
+    expect(html).toContain("page-break-after: always");
+    expect((html.match(/Repuestos Caracas/g) || []).length).toBe(2);
+  });
+
+  it("keeps footer codes off and single copy by default", () => {
+    const html = renderThermalHtml(sampleData, { template: allBlocks() });
+    expect(html).not.toContain('class="qr-code"');
+    expect(html).not.toContain('class="barcode-code"');
+    expect(html).not.toContain("page-break-after: always");
+    expect(html).not.toContain("body { font-size: 12.2px; }");
+  });
+});

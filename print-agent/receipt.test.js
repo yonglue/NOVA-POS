@@ -112,3 +112,34 @@ test("ESC/POS template respects block order", () => {
   const out = renderReceipt(data);
   assert.ok(out.indexOf("Cliente:") < out.indexOf("NOVA POS"));
 });
+
+test("ESC/POS template supports QR, barcode, font scale and copies", () => {
+  const data = {
+    ...base,
+    company_name: "Repuestos Caracas",
+    order_no: "D-QR-9",
+    total_usd: 10,
+    total_bs: 1000,
+    template: tpl({
+      header: { font_scale: "large" },
+      footer: {
+        show_thanks: false,
+        show_qr: true,
+        qr_content: "custom",
+        qr_text: "NOVA-D-QR-9",
+        qr_size_mm: 28,
+        show_barcode: true,
+        barcode_content: "doc_no",
+        barcode_height_mm: 16,
+        copies: 2,
+      },
+    }),
+  };
+  const out = renderReceipt(data);
+  assert.ok(out.includes("\x1D\x28\x6B"), "应输出 ESC/POS QR 命令");
+  assert.match(out, /NOVA-D-QR-9/);
+  assert.ok(out.includes("\x1D\x6B\x49"), "应输出 CODE128 命令");
+  assert.ok(out.includes("\x1D\x21\x01"), "large 应启用倍高字体");
+  assert.equal((out.match(/\x1D\x56\x41\x00/g) || []).length, 2, "copies=2 应切纸两次");
+  assert.equal((out.match(/Repuestos Caracas/g) || []).length, 2);
+});
