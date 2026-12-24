@@ -4609,7 +4609,7 @@ Object.assign(PHRASEBOOK, {
   "No se pudo cargar la configuración de impresión": { zh: "无法加载打印配置", en: "Could not load print settings" },
   "Exportar JSON": { zh: "导出 JSON", en: "Export JSON" },
   "Importar JSON": { zh: "导入 JSON", en: "Import JSON" },
-  "对比": { zh: "对比", en: "Compare" },
+  "Comparar": { zh: "对比", en: "Compare" },
   "Diferencias con la versión": { zh: "与版本的差异", en: "Differences from version" },
   "Sin diferencias": { zh: "无差异", en: "No differences" },
   "Cerrar": { zh: "关闭", en: "Close" },

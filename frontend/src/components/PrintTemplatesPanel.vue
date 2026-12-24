@@ -333,7 +333,7 @@
                     class="rounded px-2 py-1 font-semibold text-accent hover:bg-accent/10"
                     data-testid="print-template-diff-btn"
                     @click="diffWithVersion(ver.version)"
-                  >{{ $tv("对比") }}</button>
+                  >{{ $tv("Comparar") }}</button>
                   <button
                     v-if="ver.status !== 'active'"
                     type="button"
@@ -405,11 +405,11 @@
                   >{{ $tv("Probar muestra") }}</AppButton>
                 </div>
               </div>
-              <div v-if="previewHtml" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white">
+              <div v-if="previewHtml" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white" data-ui-allow-bg-white>
                 <iframe
                   ref="previewFrame"
                   :srcdoc="previewHtml"
-                  class="h-[calc(94vh-230px)] min-h-[360px] w-full border-0 bg-white"
+                  class="h-[calc(94vh-230px)] min-h-[360px] w-full border-0 bg-white" data-ui-allow-bg-white
                   sandbox="allow-same-origin"
                   :title="$tv('Vista previa')"
                   data-testid="print-template-preview"

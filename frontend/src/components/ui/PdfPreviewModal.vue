@@ -113,7 +113,7 @@ onBeforeUnmount(() => {
         :key="index"
         :src="image"
         :alt="`${title || filename} ${index + 1}`"
-        class="h-auto max-w-full border border-line bg-white shadow-sm"
+        class="h-auto max-w-full border border-line bg-white shadow-sm" data-ui-allow-bg-white
       />
     </div>
     <div
