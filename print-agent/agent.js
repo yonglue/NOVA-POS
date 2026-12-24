@@ -304,7 +304,9 @@ function terminalTemplateBlocks(data) {
 
 function renderReceipt(data) {
   const templateBlocks = terminalTemplateBlocks(data);
-  if (templateBlocks) return renderReceiptTemplate(data, templateBlocks);
+  if (templateBlocks) {
+    return renderReceiptTemplate(data, templateBlocks, (data.template && data.template.settings) || {});
+  }
 
   const width = data && data.paper === "thermal58" ? 32 : LINE_WIDTH;
   const { divider, row, center, line } = makeLayout(width);
@@ -559,7 +561,8 @@ function escposBarcode(value, { format = "code128", heightMm = 14, widthStep = 1
 // header(show_company/show_rif/show_address)、meta(show_doc_no/show_date/show_cashier)、
 // items(name_lines/show_code/show_unit_price/show_qty)、totals(show_discount/show_tax/show_rate)、
 // payments(show_change/show_reference)、footer(show_thanks/text)。
-function renderReceiptTemplate(data, blocks) {
+function renderReceiptTemplate(data, blocks, settings = {}) {
+  const hideEmpty = Boolean(settings && settings.hide_empty_blocks);
   const n = (value) => {
     const x = Number(value);
     return Number.isFinite(x) ? x : 0;
@@ -786,7 +789,7 @@ function renderReceiptTemplate(data, blocks) {
     sectionByType.totals = t;
   }
 
-  if (has("payments") && (paymentRows.length || data.payment_method)) {
+  if (has("payments") && (paymentRows.length || (!hideEmpty && data.payment_method))) {
     let p = line("Métodos de Pago:");
     if (paymentRows.length) {
       for (const pay of paymentRows) p += row(pay.label, `Bs. ${money(pay.amountBs)}`);
@@ -854,7 +857,9 @@ function renderReceiptTemplate(data, blocks) {
   s += "\n\n\n\n";
   if (fontScale === "large") s += "\x1D\x21\x00";
   s += "\x1D\x56\x41\x00"; // cut
-  const copies = Math.max(1, Math.min(5, Math.trunc(Number(o("footer", "copies", 1)) || 1)));
+  const footerCopies = Math.max(1, Math.min(5, Math.trunc(Number(o("footer", "copies", 1)) || 1)));
+  const rootCopies = Math.max(1, Math.min(5, Math.trunc(Number(settings && settings.copies) || 1)));
+  const copies = footerCopies > 1 ? footerCopies : rootCopies;
   return copies > 1 ? s.repeat(copies) : s;
 }
 

@@ -364,3 +364,37 @@ describe("label layout options", () => {
     expect(html).toContain("font-size: 8.6pt");
   });
 });
+
+describe("label template general settings", () => {
+  it("uses template default copies and can hide empty name", () => {
+    const template = {
+      paper_size: { width_mm: 40, height_mm: 60 },
+      settings: { copies: 2, hide_empty_blocks: true },
+      blocks: [
+        { type: "name", enabled: true, options: {} },
+        { type: "price", enabled: true, options: {} },
+      ],
+    };
+    const html = buildLabelPrintDocument({
+      parts: [parts[0]],
+      mode: "thermal",
+      currency: "USD",
+      template,
+    });
+    expect((html.match(/<div class="page">/g) || []).length).toBe(2);
+    const emptyName = buildLabelPrintDocument({
+      parts: [{ id: 9, oem: "", name: "", price: 5 }],
+      mode: "thermal",
+      currency: "USD",
+      template: {
+        ...template,
+        settings: { copies: 1, hide_empty_blocks: true },
+        blocks: [
+          { type: "name", enabled: true, options: {} },
+          { type: "price", enabled: true, options: {} },
+        ],
+      },
+    });
+    expect(emptyName).not.toContain('data-block-type="name"');
+  });
+});

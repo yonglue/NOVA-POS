@@ -446,3 +446,18 @@ describe("pdf preview custom item headers", () => {
     expect(html).toContain("Importe total");
   });
 });
+
+describe("pdf preview hide empty blocks setting", () => {
+  it("hides empty notes placeholder when enabled", () => {
+    const blocks = [
+      { type: "header", enabled: true, options: {} },
+      { type: "items", enabled: true, options: {} },
+      { type: "notes", enabled: true, options: {} },
+    ];
+    const shown = renderPdfPreviewHtml("sales_order", "a4", { settings: { hide_empty_blocks: false }, blocks });
+    expect(shown).toContain("Sin observaciones");
+    const hidden = renderPdfPreviewHtml("sales_order", "a4", { settings: { hide_empty_blocks: true }, blocks });
+    expect(hidden).not.toContain("OBSERVACIONES");
+    expect(hidden).not.toContain("Sin observaciones");
+  });
+});

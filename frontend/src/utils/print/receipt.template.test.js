@@ -236,3 +236,24 @@ describe("thermal fine-grained options", () => {
     expect(barcodeHtml.slice(0, 260)).toContain("width");
   });
 });
+
+describe("template general settings on thermal", () => {
+  it("uses template default copies when footer copies is 1", () => {
+    const base = allBlocks();
+    const html = renderThermalHtml(sampleData, {
+      template: { ...base, settings: { copies: 2, hide_empty_blocks: false } },
+    });
+    expect((html.match(/Repuestos Caracas/g) || []).length).toBe(2);
+    expect(html).toContain("page-break-after: always");
+  });
+
+  it("hides empty payment block when hide_empty_blocks is enabled", () => {
+    const data = { ...sampleData, payment: {}, reference: "" };
+    const visible = renderThermalHtml(data, { template: allBlocks() });
+    expect(visible).toContain("Métodos de Pago:");
+    const hidden = renderThermalHtml(data, {
+      template: { ...allBlocks(), settings: { copies: 1, hide_empty_blocks: true } },
+    });
+    expect(hidden).not.toContain("Métodos de Pago:");
+  });
+});

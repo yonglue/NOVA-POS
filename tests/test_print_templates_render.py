@@ -872,3 +872,11 @@ def test_pdf_family_custom_item_column_headers(tmp_path):
     text = "\n".join(_pages(path))
     for label in ["Ítem", "SKU", "P. Unitario", "Cantidad", "Importe total"]:
         assert label in text
+
+
+def test_pdf_family_template_copies_repeats_document(tmp_path):
+    base = svc.default_body("sales_order", "a4", "pdf")
+    base["settings"]["copies"] = 2
+    layout = svc.validate_body(base, doc_type="sales_order", paper="a4", renderer="pdf")
+    path = _render_order(tmp_path / "copies2.pdf", item_count=3, layout=layout)
+    assert len(_pages(path)) == 2

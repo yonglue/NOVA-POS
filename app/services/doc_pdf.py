@@ -35,7 +35,7 @@ from reportlab.platypus import (
 )
 
 from app.config import UPLOAD_DIR
-from app.services.print_templates import layout_blocks
+from app.services.print_templates import apply_pdf_copies, layout_blocks, layout_settings
 from app.services.quotation_pdf import FONT_FAMILY, register_fonts
 from app.services.payroll_slips import slip_amount, slip_fit, slip_wrap
 
@@ -903,6 +903,9 @@ def build_a4_document(
             notes_extra = str((blocks.get("notes") or {}).get("text") or "").strip()
             if notes_extra:
                 notes = (notes[0], [*notes[1], notes_extra]) if notes else ("OBSERVACIONES", [notes_extra])
+            if layout_settings(layout)["hide_empty_blocks"] and notes:
+                kept = [line for line in notes[1] if str(line).strip()]
+                notes = (notes[0], kept) if kept else None
         if "signatures" not in blocks:
             signatures = None
         elif signatures:
@@ -1059,6 +1062,7 @@ def build_a4_document(
         ),
     )
     _fit_pdf_to_paper(pdf_path, paper)
+    apply_pdf_copies(pdf_path, layout)
 
 
 # ───────────────────────── 单据构建器 ─────────────────────────
@@ -2561,6 +2565,7 @@ def build_payroll_slip_pdf(
             c.drawString(10 * mm, 292 * mm, f"{copy_label} · Conceptos: {len(entries)}")
             c.showPage()
     c.save()
+    apply_pdf_copies(pdf_path, layout)
 
 
 def build_payroll_slip_80mm_pdf(

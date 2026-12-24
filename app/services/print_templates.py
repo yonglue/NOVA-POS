@@ -43,6 +43,13 @@ LABEL_LAYOUT_SPECS: dict[str, dict[str, Any]] = {
 }
 LABEL_LAYOUT_DEFAULTS: dict[str, Any] = {k: v["default"] for k, v in LABEL_LAYOUT_SPECS.items()}
 
+# 模板通用设置（模板 body.settings，所有单据共用）：默认值等于改造前行为。
+TEMPLATE_SETTINGS_SPECS: dict[str, dict[str, Any]] = {
+    "copies": {"type": "int", "default": 1, "min": 1, "max": 5, "label": "Copias a imprimir por defecto"},
+    "hide_empty_blocks": {"type": "bool", "default": False, "label": "Ocultar bloques vacíos automáticamente"},
+}
+TEMPLATE_SETTINGS_DEFAULTS: dict[str, Any] = {k: v["default"] for k, v in TEMPLATE_SETTINGS_SPECS.items()}
+
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 STATUS_DRAFT = "draft"
@@ -686,7 +693,7 @@ def default_body(doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
     disabled = _DOC_DEFAULT_DISABLED.get(doc_type, set())
     overrides = _PAPER_OPTION_OVERRIDES.get(paper, {})
     doc_overrides = _DOC_OPTION_OVERRIDES.get(doc_type, {})
-    body: dict[str, Any] = {"schema": SCHEMA_VERSION}
+    body: dict[str, Any] = {"schema": SCHEMA_VERSION, "settings": dict(TEMPLATE_SETTINGS_DEFAULTS)}
     if family == "label":
         body["paper_size"] = dict(DEFAULT_LABEL_SIZE)
         body["layout"] = dict(LABEL_LAYOUT_DEFAULTS)
@@ -805,6 +812,23 @@ def _validate_label_layout(raw: Any) -> dict[str, Any]:
     return normalized
 
 
+def _validate_template_settings(raw: Any) -> dict[str, Any]:
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise TemplateValidationError("SETTINGS_INVALID", "settings 必须是对象")
+    unknown = sorted(set(raw) - set(TEMPLATE_SETTINGS_SPECS))
+    if unknown:
+        raise TemplateValidationError(
+            "SETTINGS_UNKNOWN", f"settings 含未知选项：{', '.join(unknown)}"
+        )
+    normalized: dict[str, Any] = {}
+    for key, spec in TEMPLATE_SETTINGS_SPECS.items():
+        value = raw.get(key, deepcopy(spec["default"]))
+        normalized[key] = _validate_option_value("settings", key, spec, value)
+    return normalized
+
+
 def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
     """校验并规范化模板 body。
 
@@ -860,7 +884,10 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
                 }
             )
 
-    result: dict[str, Any] = {"schema": SCHEMA_VERSION}
+    result: dict[str, Any] = {
+        "schema": SCHEMA_VERSION,
+        "settings": _validate_template_settings(body.get("settings")),
+    }
     if family == "label":
         result["paper_size"] = _validate_paper_size(body.get("paper_size", DEFAULT_LABEL_SIZE))
         result["layout"] = _validate_label_layout(body.get("layout"))
@@ -949,7 +976,9 @@ def hydrate_body(doc_type: str, paper: str, renderer: str, body: Optional[dict[s
                     opts[key] = value
             item["options"] = opts
         blocks.append(item)
-    result = {**body, "blocks": blocks}
+    raw_settings = body.get("settings") if isinstance(body.get("settings"), dict) else {}
+    settings = {key: raw_settings.get(key, deepcopy(default)) for key, default in TEMPLATE_SETTINGS_DEFAULTS.items()}
+    result = {**body, "settings": settings, "blocks": blocks}
     if doc_family(doc_type, paper) == "label":
         raw_layout = body.get("layout") if isinstance(body.get("layout"), dict) else {}
         result["layout"] = {
@@ -1012,6 +1041,41 @@ def layout_blocks(layout: Optional[dict[str, Any]]) -> Optional[dict[str, dict[s
         options = block.get("options")
         blocks[str(block.get("type") or "")] = options if isinstance(options, dict) else {}
     return blocks
+
+
+def layout_settings(layout: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """读取模板 body.settings（缺省回落到默认值，老模板/None 安全）。"""
+    raw = layout.get("settings") if isinstance(layout, dict) and isinstance(layout.get("settings"), dict) else {}
+    copies = raw.get("copies", 1)
+    try:
+        copies = max(1, min(5, int(copies)))
+    except (TypeError, ValueError):
+        copies = 1
+    return {
+        "copies": copies,
+        "hide_empty_blocks": bool(raw.get("hide_empty_blocks", False)),
+    }
+
+
+def apply_pdf_copies(pdf_path: str, layout: Optional[dict[str, Any]]) -> None:
+    """模板设置了默认份数时，把生成好的 PDF 整份重复合并。默认 1 份不碰文件。"""
+    copies = layout_settings(layout)["copies"]
+    if copies <= 1:
+        return
+    import os
+    import fitz
+
+    src = fitz.open(pdf_path)
+    out = fitz.open()
+    try:
+        for _ in range(copies):
+            out.insert_pdf(src)
+        tmp = f"{pdf_path}.copies.pdf"
+        out.save(tmp)
+    finally:
+        src.close()
+        out.close()
+    os.replace(tmp, pdf_path)
 
 
 def template_layout(session: Session, doc_type: str, paper: str, renderer: str = "pdf") -> Optional[dict[str, Any]]:
@@ -1216,5 +1280,9 @@ def get_meta() -> dict[str, Any]:
         "label_layout": {
             "defaults": LABEL_LAYOUT_DEFAULTS,
             "options": [{"key": key, **spec} for key, spec in LABEL_LAYOUT_SPECS.items()],
+        },
+        "template_settings": {
+            "defaults": TEMPLATE_SETTINGS_DEFAULTS,
+            "options": [{"key": key, **spec} for key, spec in TEMPLATE_SETTINGS_SPECS.items()],
         },
     }

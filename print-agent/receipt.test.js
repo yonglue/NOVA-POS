@@ -173,3 +173,16 @@ test("ESC/POS supports split header fields, EAN13, QR EC level and barcode width
   assert.ok(out.includes("\x1D\x6B\x43"), "应输出 EAN13 命令");
   assert.ok(out.includes("\x1D\x77\x04"), "barcode_width=3 应输出模块宽 4");
 });
+
+test("ESC/POS honours template copies and hide_empty_blocks", () => {
+  const out = renderReceipt({
+    ...base,
+    payment_method: "Efectivo",
+    template: {
+      ...tpl({ footer: { show_thanks: false } }),
+      settings: { copies: 2, hide_empty_blocks: true },
+    },
+  });
+  assert.doesNotMatch(out, /Métodos de Pago:/);
+  assert.equal((out.match(/\x1D\x56\x41\x00/g) || []).length, 2);
+});

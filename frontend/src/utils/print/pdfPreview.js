@@ -886,9 +886,13 @@ function paymentsBlock(block, model) {
 
 function notesBlock(block, model) {
   const o = optsOf(block);
-  const lines = [...(model.notesLines || [])];
+  let lines = [...(model.notesLines || [])];
+  if (model.hideEmptyBlocks) {
+    lines = lines.filter((line) => !/^sin observaciones\.?$/i.test(String(line).trim()));
+  }
   const extra = String(o.text || "").trim();
   if (extra) lines.push(extra);
+  if (!lines.length && model.hideEmptyBlocks) return "";
   return `<div class="block-title">OBSERVACIONES</div>${
     lines.length
       ? `<div class="notes">${lines.map((line) => `<div>${esc(line)}</div>`).join("")}</div>`
@@ -1248,6 +1252,7 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   const model = buildModel(docType);
   if (!model) return "";
   const blocks = Array.isArray(template?.blocks) ? template.blocks : [];
+  if (template?.settings?.hide_empty_blocks) model.hideEmptyBlocks = true;
   const headerEnabled = blocks.find((b) => b && b.type === "header" && b.enabled !== false);
   const headerOpts = headerEnabled?.options || {};
   if (model.family === "statement") {

@@ -989,3 +989,5 @@ def build_control_interno_pdf(
         c.restoreState()
     c.showPage()
     c.save()
+    from app.services.print_templates import apply_pdf_copies
+    apply_pdf_copies(pdf_path, layout)

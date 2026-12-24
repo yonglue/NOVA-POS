@@ -141,6 +141,17 @@
                 data-testid="print-template-name"
               />
             </label>
+            <label class="block space-y-1">
+              <span class="text-xs font-semibold text-muted">{{ $tv("Nota de la plantilla (opcional)") }}</span>
+              <input
+                v-model="noteInput"
+                type="text"
+                maxlength="200"
+                class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
+                :placeholder="$tv('Ej: versión para caja 2')"
+                data-testid="print-template-note"
+              />
+            </label>
 
             <div
               v-if="family === 'label' && draft.paper_size"
@@ -206,6 +217,34 @@
                 </label>
               </div>
             </div>
+
+            <div v-if="draft.settings" class="space-y-2 rounded-lg border border-line bg-surface-raised p-3" data-testid="print-template-settings">
+              <p class="text-xs font-bold text-primary">{{ $tv("Ajustes generales de impresión") }}</p>
+              <div class="space-y-2">
+                <div v-for="opt in templateSettingsOptions" :key="opt.key" class="flex flex-wrap items-center justify-between gap-2">
+                  <label :for="`print-setting-${opt.key}`" class="text-[11px] leading-tight text-muted">{{ $tv(opt.label) }}</label>
+                  <input
+                    v-if="opt.type === 'bool'"
+                    :id="`print-setting-${opt.key}`"
+                    v-model="draft.settings[opt.key]"
+                    type="checkbox"
+                    class="h-4 w-4 accent-accent"
+                    :data-testid="`print-setting-${opt.key}`"
+                  />
+                  <input
+                    v-else
+                    :id="`print-setting-${opt.key}`"
+                    v-model.number="draft.settings[opt.key]"
+                    type="number"
+                    step="1"
+                    :min="opt.min"
+                    :max="opt.max"
+                    class="w-20 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
+                    :data-testid="`print-setting-${opt.key}`"
+                  />
+                </div>
+              </div>
+            </div>
             </div>
 
             <!-- 区块 -->
@@ -247,6 +286,15 @@
                     class="min-w-0 flex-1 cursor-pointer select-none truncate text-xs font-semibold"
                     :class="block.enabled ? 'text-primary' : 'text-muted line-through'"
                   >{{ $tv(blockLabel(block.type)) }}</label>
+                  <button
+                    v-if="blockOptions(block.type).length"
+                    type="button"
+                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary"
+                    :title="$tv('Restablecer opciones del bloque')"
+                    :aria-label="$tv('Restablecer opciones del bloque')"
+                    :data-testid="`print-block-reset-${block.type}`"
+                    @click="resetBlock(block)"
+                  ><RotateCcw class="h-3.5 w-3.5" /></button>
                   <button
                     v-if="block.enabled && blockOptions(block.type).length"
                     type="button"
@@ -519,7 +567,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, RotateCcw } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { printTemplatesApi } from "../api/printTemplates";
@@ -542,6 +590,7 @@ const loadingDetail = ref(false);
 const draft = ref(null);
 const savedSnapshot = ref("");
 const nameInput = ref("");
+const noteInput = ref("");
 const versions = ref([]);
 const saving = ref(false);
 const resetting = ref(false);
@@ -619,6 +668,7 @@ const labelLimits = computed(
     },
 );
 const labelLayoutOptions = computed(() => meta.value?.label_layout?.options || []);
+const templateSettingsOptions = computed(() => meta.value?.template_settings?.options || []);
 const layoutChoiceName = (choice) =>
   ({
     auto: "Automático",
@@ -792,6 +842,15 @@ const blockLabel = (type) => blockDefs.value[type]?.label || type;
 const blockOptions = (type) =>
   Object.entries(blockDefs.value[type]?.options || {}).map(([key, spec]) => ({ key, ...spec }));
 
+function resetBlock(block) {
+  const specs = blockDefs.value[block.type]?.options || {};
+  const next = {};
+  for (const [key, spec] of Object.entries(specs)) {
+    next[key] = JSON.parse(JSON.stringify(spec.default));
+  }
+  block.options = next;
+}
+
 function moveBlock(index, delta) {
   if (!draft.value) return;
   const to = index + delta;
@@ -868,12 +927,16 @@ async function loadVersions(combo) {
 
 function applyDetail(detail) {
   const body = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
+  if (!body.settings) {
+    body.settings = { ...(meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false }) };
+  }
   if (current.value?.doc_type === "label" && !body.layout) {
     body.layout = { ...(meta.value?.label_layout?.defaults || {}) };
   }
   draft.value = body;
   savedSnapshot.value = JSON.stringify(draft.value);
   nameInput.value = detail.name || "";
+  noteInput.value = detail.note || "";
   openBasic.value = false;
   openBlocks.value = {};
   openVersions.value = false;
@@ -937,7 +1000,7 @@ async function save(activate) {
       current.value.doc_type,
       current.value.paper,
       current.value.renderer,
-      { body: draft.value, name: nameInput.value.trim(), activate },
+      { body: draft.value, name: nameInput.value.trim(), note: noteInput.value.trim(), activate },
     );
     showToast(activate ? localize("Plantilla publicada") : localize("Borrador guardado"), "success");
     await afterWrite(activate ? null : saved?.version || null);
@@ -954,6 +1017,8 @@ function exportJson() {
     doc_type: current.value.doc_type,
     paper: current.value.paper,
     renderer: current.value.renderer,
+    name: nameInput.value.trim(),
+    note: noteInput.value.trim(),
     ...JSON.parse(JSON.stringify(draft.value)),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -989,6 +1054,10 @@ function normalizeImportedBody(raw) {
       height_mm: Number(source.paper_size.height_mm),
     };
   }
+  body.settings = {
+    ...(meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false }),
+    ...(source.settings && typeof source.settings === "object" ? source.settings : {}),
+  };
   if (family.value === "label") {
     body.layout = {
       ...(meta.value?.label_layout?.defaults || {}),
@@ -1008,6 +1077,8 @@ async function onImportFile(event) {
       showToast(localize("Archivo JSON inválido: falta la lista de bloques (blocks)."), "error");
       return;
     }
+    if (typeof parsed?.name === "string") nameInput.value = parsed.name;
+    if (typeof parsed?.note === "string") noteInput.value = parsed.note;
     draft.value = body;
     diffOpen.value = false;
     showToast(localize("Plantilla importada. Revise y guarde para aplicar."), "success");
@@ -1030,6 +1101,17 @@ function diffBodies(baseBody, nextBody) {
       from: `${baseSize.width_mm || "-"}×${baseSize.height_mm || "-"} mm`,
       to: `${nextSize.width_mm || "-"}×${nextSize.height_mm || "-"} mm`,
     });
+  }
+  const baseSettings = base.settings || {};
+  const nextSettings = next.settings || {};
+  for (const opt of templateSettingsOptions.value) {
+    if (JSON.stringify(baseSettings[opt.key]) !== JSON.stringify(nextSettings[opt.key])) {
+      rows.push({
+        label: `settings.${opt.key}`,
+        from: String(baseSettings[opt.key] ?? "—"),
+        to: String(nextSettings[opt.key] ?? "—"),
+      });
+    }
   }
   const baseLayout = base.layout || {};
   const nextLayout = next.layout || {};

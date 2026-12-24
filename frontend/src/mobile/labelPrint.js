@@ -298,6 +298,10 @@ export function buildLabelPrintDocument({
   const templateBlocks = labelTemplateBlocks(template);
   const preset = templateBlocks ? labelPresetForTemplate(basePreset, template) : basePreset;
   const layout = templateBlocks ? labelLayoutForTemplate(template) : null;
+  const templateSettings =
+    templateBlocks && template.settings && typeof template.settings === "object" ? template.settings : {};
+  const hideEmptyBlocks = Boolean(templateSettings.hide_empty_blocks);
+  const rootCopies = clampInt(templateSettings.copies, 1, 5, 1);
   const fontScale = layout ? layout.font_scale / 100 : 1;
   const pt = (value) => `${Math.max(3, Math.round(Number(value) * fontScale * 10) / 10)}pt`;
   const paddingMm =
@@ -327,7 +331,8 @@ export function buildLabelPrintDocument({
       ? Math.max(5, Math.min(25, Number(bOpt("barcode", "height_mm", preset.barcodeMaxH)) || preset.barcodeMaxH))
       : preset.barcodeMaxH;
   const typeLabel = typeLabelFor(priceType);
-  const flatLabels = flattenLabels(parts, copies);
+  const effectiveCopies = Number(copies) > 1 ? copies : rootCopies;
+  const flatLabels = flattenLabels(parts, effectiveCopies);
   const labelHtml = (part, options = {}) => {
     const price = displayPrice(part, { mode, priceType, currency, bcvRate });
     const barcode = showBarcode ? barcodeMarkup(part, options.barcode) : "";
@@ -360,6 +365,7 @@ export function buildLabelPrintDocument({
         const nameText = uppercase
           ? String(part?.name || part?.oem || "").toUpperCase()
           : String(part?.name || part?.oem || "");
+        if (hideEmptyBlocks && !nameText.trim() && !(bOpt("name", "show_brand", true) && part?.brand)) continue;
         const brandSize = Math.max(5, Math.round(fontSize * 0.55));
         const brand =
           bOpt("name", "show_brand", true) && part?.brand
@@ -415,6 +421,7 @@ export function buildLabelPrintDocument({
         }
       } else if (block.type === "type") {
         if (!bOpt("type", "show_type", true)) continue;
+        if (hideEmptyBlocks && !String(typeLabel || "").trim()) continue;
         const fontSize = Math.max(0, Math.min(18, Number(bOpt("type", "font_size", 0)) || 0));
         const alignRaw = String(bOpt("type", "align", "left"));
         const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "left";

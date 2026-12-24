@@ -313,8 +313,9 @@ function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnit
 }
 
 /** 按模板 body 的区块顺序与开关渲染热敏小票（80 / 58 mm 共用）。 */
-function renderThermalTemplateHtml(model, blocks, is58) {
+function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
   const { company, doc, client, items, totals, payments } = model;
+  const hideEmpty = Boolean(settings && settings.hide_empty_blocks);
   const opts = {};
   for (const block of blocks) opts[block.type] = block.options || {};
   const has = (type) => Object.prototype.hasOwnProperty.call(opts, type);
@@ -442,6 +443,7 @@ function renderThermalTemplateHtml(model, blocks, is58) {
         rows.push(`<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(totals.clientDebtBs, "Bs.")}</span></div>`);
       }
     }
+    if (hideEmpty && !rows.length) return "";
     return `<div class="meta">
     ${rows.join("\n    ")}
   </div>`;
@@ -451,7 +453,7 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     const rows = [];
     if (payments.length) {
       rows.push(...payments.map((p) => `<div class="row"><span>${esc(p.label)}</span><span class="b">${money(p.amount, p.symbol)}</span></div>`));
-    } else {
+    } else if (!hideEmpty) {
       rows.push(`<div class="row"><span>${esc(doc.paymentMethod)}</span><span></span></div>`);
     }
     if (doc.reference && opt("payments", "show_reference", true)) {
@@ -460,6 +462,7 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     if (opt("payments", "show_change", true) && totals.change > 0.01) {
       rows.push(`<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>`);
     }
+    if (hideEmpty && !rows.length) return "";
     return `<div class="meta">
     <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
     ${rows.join("\n    ")}
@@ -537,7 +540,9 @@ function renderThermalTemplateHtml(model, blocks, is58) {
   const sepStyle = ["dashed", "solid", "none"].includes(sepRaw) ? sepRaw : "dashed";
   const separator = sepStyle === "dashed" ? `<div class="divider"></div>` : `<div class="divider ${sepStyle}"></div>`;
   const content = `\n  ${sections.join(`\n\n  ${separator}\n\n  `)}`;
-  const copies = Math.max(1, Math.min(5, Math.trunc(Number(opt("footer", "copies", 1)) || 1)));
+  const footerCopies = Math.max(1, Math.min(5, Math.trunc(Number(opt("footer", "copies", 1)) || 1)));
+  const rootCopies = Math.max(1, Math.min(5, Math.trunc(Number(settings && settings.copies) || 1)));
+  const copies = footerCopies > 1 ? footerCopies : rootCopies;
   const bodyHtml =
     copies > 1
       ? Array.from({ length: copies }, () => content).join(
@@ -565,7 +570,7 @@ export function renderThermalHtml(data = {}, options = {}) {
   const template = options.template || data.template || null;
   const paper = options.paper || data.paper || "thermal80";
   const blocks = thermalTemplateBlocks(template);
-  if (blocks) return renderThermalTemplateHtml(model, blocks, paper === "thermal58");
+  if (blocks) return renderThermalTemplateHtml(model, blocks, paper === "thermal58", template.settings || {});
   const { company, doc, client, items, totals, payments } = model;
   const hasDebt = totals.debt > 0.01;
   const fiscalWarning = doc.isMock

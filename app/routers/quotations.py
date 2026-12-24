@@ -492,9 +492,12 @@ def download_existing_pdf(
                 prefix="quotation_", suffix=".pdf", dir=UPLOAD_DIR
             )
             os.close(fd)
+            quote_layout = template_layout(session, "quotation", paper)
+            if copies > 1:
+                quote_layout = _layout_without_copies(quote_layout)
             try:
                 build_quotation_pdf(
-                    layout=template_layout(session, "quotation", paper),
+                    layout=quote_layout,
                     paper=paper,
                     pdf_path=pdf_path,
                     quotation_no=record.quotation_no,
@@ -606,6 +609,20 @@ def download_existing_pdf(
     raise HTTPException(status_code=404, detail=t("QUOTE_PDF_NOT_FOUND"))
 
 
+def _layout_without_copies(layout):
+    """查询参数显式指定份数时，先关掉模板自带份数，避免被构建器重复合并。"""
+    if not isinstance(layout, dict) or not isinstance(layout.get("settings"), dict):
+        return layout
+    try:
+        if int(layout["settings"].get("copies", 1) or 1) <= 1:
+            return layout
+    except (TypeError, ValueError):
+        return layout
+    out = dict(layout)
+    out["settings"] = {**layout["settings"], "copies": 1}
+    return out
+
+
 @router.get("/api/quotations/download/{record_id}")
 def download_a4_pdf(
     record_id: int,
@@ -665,12 +682,16 @@ def download_a4_pdf(
                 dir=UPLOAD_DIR,
             )
             os.close(fd)
+            order_layout = template_layout(session, "sales_order", paper)
+            ci_layout = template_layout(session, "control_interno", "preprint")
+            if copies > 1:
+                order_layout = _layout_without_copies(order_layout)
             try:
                 if is_mayor:
                     # Mayor 订单套打 COMERCIAL 88BQTO 预印 Control Interno 单页纸：
                     # 仅打印可变数据；单张纸无复写联，不复制多份。
                     build_control_interno_pdf(
-                        layout=template_layout(session, "control_interno", "preprint"),
+                        layout=ci_layout,
                         pdf_path=pdf_path,
                         order=order,
                         items=items,
@@ -680,7 +701,7 @@ def download_a4_pdf(
                     )
                 else:
                     build_order_pdf(
-                        layout=template_layout(session, "sales_order", paper),
+                        layout=order_layout,
                         paper=paper,
                         pdf_path=pdf_path,
                         order=order,
@@ -699,7 +720,7 @@ def download_a4_pdf(
                 copy_count = (
                     1
                     if is_mayor
-                    else (copies if isinstance(copies, int) else 1)
+                    else (copies if isinstance(copies, int) and copies > 1 else 1)
                 )
                 if copy_count > 1:
                     mfd, merged_path = tempfile.mkstemp(
@@ -778,6 +799,31 @@ def download_a4_pdf(
                     os.unlink(pdf_path)
                 raise
             if os.path.exists(pdf_path):
+                if copies > 1:
+                    mfd, merged_path = tempfile.mkstemp(
+                        prefix=f"quotation_x{copies}_",
+                        suffix=".pdf",
+                        dir=UPLOAD_DIR,
+                    )
+                    os.close(mfd)
+                    try:
+                        src_doc = fitz.open(pdf_path)
+                        merged_doc = fitz.open()
+                        try:
+                            for _ in range(copies):
+                                merged_doc.insert_pdf(src_doc)
+                            merged_doc.save(merged_path)
+                        finally:
+                            merged_doc.close()
+                            src_doc.close()
+                    except Exception:
+                        if os.path.exists(merged_path):
+                            os.unlink(merged_path)
+                        raise
+                    finally:
+                        if os.path.exists(pdf_path):
+                            os.unlink(pdf_path)
+                    pdf_path = merged_path
                 # 不设置 filename，避免浏览器直接下载；请求结束后清理临时文件防并发覆盖
                 return FileResponse(
                     pdf_path,

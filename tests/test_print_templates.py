@@ -587,3 +587,35 @@ def test_label_layout_options_defaults_validation_and_legacy_hydrate(client):
     pdf_body = _body_for(client, "sales_order", "a4", "pdf")["body"]
     pdf_body["layout"] = dict(default["layout"])
     assert _put_error(client, f"{BASE}/sales_order/a4/pdf", pdf_body)["code"] == "LAYOUT_NOT_ALLOWED"
+
+
+def test_template_settings_defaults_validation_and_legacy_hydrate(client):
+    default = _body_for(client, "sales_order", "a4", "pdf")["body"]
+    assert default["settings"] == {"copies": 1, "hide_empty_blocks": False}
+    label = _body_for(client, "label", "label", "html")["body"]
+    assert label["settings"] == {"copies": 1, "hide_empty_blocks": False}
+
+    body = json.loads(json.dumps(default))
+    body["settings"] = {"copies": 3, "hide_empty_blocks": True}
+    res = client.put(f"{BASE}/sales_order/a4/pdf", json={"body": body, "activate": True})
+    assert res.status_code == 200, res.text
+    saved = _body_for(client, "sales_order", "a4", "pdf")["body"]
+    assert saved["settings"] == {"copies": 3, "hide_empty_blocks": True}
+
+    # 老模板没有 settings：读取时自动补齐默认值
+    legacy = json.loads(json.dumps(default))
+    legacy.pop("settings")
+    res = client.put(f"{BASE}/sales_order/a4/pdf", json={"body": legacy, "activate": True})
+    assert res.status_code == 200, res.text
+    hydrated = _body_for(client, "sales_order", "a4", "pdf")["body"]
+    assert hydrated["settings"] == {"copies": 1, "hide_empty_blocks": False}
+
+    bad = json.loads(json.dumps(default))
+    bad["settings"]["copies"] = 9
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", bad)["code"] == "OPTION_RANGE"
+    bad = json.loads(json.dumps(default))
+    bad["settings"]["nope"] = True
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", bad)["code"] == "SETTINGS_UNKNOWN"
+    bad = json.loads(json.dumps(default))
+    bad["settings"] = "x"
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", bad)["code"] == "SETTINGS_INVALID"

@@ -15,7 +15,7 @@ from app.services.pdf_theme import BLOCK_BG, BOX_WIDTH, GRID_WIDTH, HEAD_BG, INK
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.lib import colors as _rl_colors
-from app.services.print_templates import layout_blocks
+from app.services.print_templates import layout_blocks, layout_settings
 from app.models import Client, SystemSettings, Order, ClientPaymentRecord, OrderRefundRecord
 from app.services.quotation_pdf import register_fonts, FONT_FAMILY
 
@@ -406,4 +406,18 @@ def generate_client_statement(
             elements.append(t_items)
 
     doc.build(elements, canvasmaker=lambda *a, **kw: _PagedCanvas(*a, show_page_numbers=show_page_numbers, **kw))
-    return buffer.getvalue()
+    data = buffer.getvalue()
+    copies = layout_settings(layout)["copies"]
+    if copies <= 1:
+        return data
+    import fitz
+
+    src = fitz.open(stream=data, filetype="pdf")
+    out = fitz.open()
+    try:
+        for _ in range(copies):
+            out.insert_pdf(src)
+        return out.tobytes()
+    finally:
+        src.close()
+        out.close()
