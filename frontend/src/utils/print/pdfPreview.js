@@ -741,7 +741,11 @@ function itemsBlock(block, model) {
     .join(" ");
 
   const head = columns
-    .map((col) => `<th style="text-align:${cellAlign(col)}">${esc(col.label).replace(/\n/g, "<br>")}</th>`)
+    .map((col) => {
+      const custom = String(o[`label_${col.key}`] || "").trim();
+      const label = custom || col.label;
+      return `<th style="text-align:${cellAlign(col)}">${esc(label).replace(/\n/g, "<br>")}</th>`;
+    })
     .join("");
   const body = rows
     .map((row) => {

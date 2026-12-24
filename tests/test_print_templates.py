@@ -488,3 +488,40 @@ def test_thermal_qr_barcode_font_copies_and_label_layout_options(client):
     assert ll["price"]["align"] == "center"
     assert ll["oem"]["font_size"] == 7
     assert ll["type"]["align"] == "center"
+
+
+def test_pdf_custom_headers_and_thermal_new_options_defaults():
+    pdf = svc.default_body("sales_order", "a4", "pdf")
+    items = {b["type"]: b for b in pdf["blocks"]}["items"]["options"]
+    assert all(items.get(k) == "" for k in [
+        "label_item_no", "label_code", "label_unit_price", "label_qty", "label_total",
+    ])
+    thermal = svc.default_body("sales_receipt", "thermal80", "escpos")
+    blocks = {b["type"]: b["options"] for b in thermal["blocks"]}
+    assert blocks["header"]["show_phone"] is True
+    assert blocks["header"]["separator_style"] == "dashed"
+    assert blocks["meta"]["show_client_rif"] is True
+    assert blocks["meta"]["show_fiscal_control"] is True
+    assert blocks["meta"]["show_fiscal_machine"] is True
+    assert blocks["footer"]["qr_ec"] == "M"
+    assert blocks["footer"]["barcode_format"] == "code128"
+    assert blocks["footer"]["barcode_width"] == 1
+
+    by_type = {x["type"]: x["options"] for x in thermal["blocks"]}
+    by_type["header"]["show_phone"] = False
+    by_type["header"]["separator_style"] = "solid"
+    by_type["footer"]["qr_ec"] = "H"
+    by_type["footer"]["barcode_format"] = "ean13"
+    by_type["footer"]["barcode_width"] = 3
+    out = svc.validate_body(thermal, doc_type="sales_receipt", paper="thermal80", renderer="escpos")
+    b = {x["type"]: x["options"] for x in out["blocks"]}
+    assert b["footer"]["qr_ec"] == "H"
+    assert b["footer"]["barcode_format"] == "ean13"
+    assert b["footer"]["barcode_width"] == 3
+    assert b["header"]["show_phone"] is False
+    assert b["header"]["separator_style"] == "solid"
+
+    t58 = svc.default_body("sales_receipt", "thermal58", "escpos")
+    b58 = {x["type"]: x["options"] for x in t58["blocks"]}
+    assert b58["header"]["show_address"] is False
+    assert b58["header"]["show_phone"] is False

@@ -426,3 +426,23 @@ describe("pdf preview html", () => {
     expect(daily).toContain("Diferencia total (USD equiv.)");
   });
 });
+
+describe("pdf preview custom item headers", () => {
+  it("replaces item column headers with label_* when provided", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: {} },
+        { type: "parties", enabled: true, options: {} },
+        {
+          type: "items",
+          enabled: true,
+          options: { label_qty: "Cantidad", label_total: "Importe total" },
+        },
+        { type: "totals", enabled: true, options: {} },
+        { type: "footer", enabled: true, options: {} },
+      ],
+    });
+    expect(html).toContain("Cantidad");
+    expect(html).toContain("Importe total");
+  });
+});

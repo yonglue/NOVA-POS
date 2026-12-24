@@ -728,7 +728,7 @@ def _column_option_key(label) -> Optional[str]:
 
 
 def _filter_item_columns(columns, rows, opts):
-    """按模板 items 选项去掉列（code / unit_price / qty / total），并重算列宽比例。"""
+    """按模板 items 选项去掉列、替换自定义表头，并重算列宽比例。"""
     flags = {
         "item_no": bool(opts.get("show_item_no", True)),
         "code": bool(opts.get("show_code", True)),
@@ -747,13 +747,23 @@ def _filter_item_columns(columns, rows, opts):
         if key and not flags[key]:
             continue
         keep.append(index)
-    if len(keep) == len(columns) or not keep:
+    if not keep:
         return columns, rows
+    changed_widths = len(keep) != len(columns)
     ratio_sum = sum(columns[i][1] for i in keep) or 1.0
-    new_columns = tuple(
-        (columns[i][0], columns[i][1] / ratio_sum, columns[i][2]) for i in keep
+    new_columns = []
+    for i in keep:
+        label = columns[i][0]
+        key = _column_option_key(label)
+        custom = str(opts.get(f"label_{key}", "") or "").strip() if key else ""
+        width = columns[i][1] / ratio_sum if changed_widths else columns[i][1]
+        new_columns.append((custom or label, width, columns[i][2]))
+    new_columns = tuple(new_columns)
+    new_rows = (
+        [tuple(row[i] for i in keep if i < len(row)) for row in rows]
+        if changed_widths
+        else rows
     )
-    new_rows = [tuple(row[i] for i in keep if i < len(row)) for row in rows]
     return new_columns, new_rows
 
 

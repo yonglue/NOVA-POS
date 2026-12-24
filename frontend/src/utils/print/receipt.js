@@ -251,6 +251,8 @@ function thermalStyle(is58, fontScale = "normal") {
   .total { font-size: 13px; font-weight: 700; margin-top: 4px; }
   .thanks { margin-top: 8px; font-size: 9.5px; }
   table { width: 100%; border-collapse: collapse; }
+  .divider.solid { border-top-style: solid; }
+  .divider.none { display: none; }
   .qr-code { margin: 6px auto 2px; display: block; }
   .qr-code svg { width: 100%; height: auto; display: block; }
   .barcode-code { width: 86%; margin: 4px auto; display: flex; align-items: center; justify-content: center; overflow: hidden; }
@@ -259,25 +261,35 @@ ${extraCss}
 `;
 }
 
-function thermalBarcodeSvg(value, { height = 60, fontSize = 9 } = {}) {
+function thermalBarcodeSvg(value, { height = 60, fontSize = 9, format = "code128", width = 1.3 } = {}) {
   const text = String(value ?? "").trim();
   if (!text || typeof document === "undefined") return "";
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  try {
+  const render = (fmt) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     JsBarcode(svg, text, {
-      format: "CODE128",
+      format: fmt,
       height,
-      width: 1.3,
+      width,
       fontSize,
       displayValue: true,
       margin: 0,
       background: "#ffffff",
       lineColor: "#000000",
     });
+    return svg.outerHTML;
+  };
+  try {
+    return render(format === "ean13" ? "EAN13" : "CODE128");
   } catch {
+    if (format === "ean13") {
+      try {
+        return render("CODE128");
+      } catch {
+        return "";
+      }
+    }
     return "";
   }
-  return svg.outerHTML;
 }
 
 function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnitPrice, showLineTotal = true }) {
@@ -325,9 +337,11 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     if (opt("header", "show_rif", true) && company.rif) {
       head.push(`<div class="meta">RIF: ${esc(company.rif)}</div>`);
     }
-    if (opt("header", "show_address", true)) {
-      if (company.address) head.push(`<div class="meta">${esc(company.address)}</div>`);
-      if (company.phone) head.push(`<div class="meta">Tel: ${esc(company.phone)}</div>`);
+    if (opt("header", "show_address", true) && company.address) {
+      head.push(`<div class="meta">${esc(company.address)}</div>`);
+    }
+    if (opt("header", "show_phone", true) && company.phone) {
+      head.push(`<div class="meta">Tel: ${esc(company.phone)}</div>`);
     }
     const headerText = String(opt("header", "text", "") || "").trim();
     if (headerText) head.push(`<div class="meta">${esc(headerText)}</div>`);
@@ -351,10 +365,10 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     const rows = [];
     if (opt("meta", "show_doc_no", true)) {
       rows.push(`<div class="row"><span>${esc(doc.noLabel)}</span><span class="b">${esc(doc.no)}</span></div>`);
-      if (doc.fiscalControl) {
+      if (opt("meta", "show_fiscal_control", true) && doc.fiscalControl) {
         rows.push(`<div class="row"><span>${esc("Control N°:")}</span><span class="b">${esc(doc.fiscalControl)}</span></div>`);
       }
-      if (doc.fiscalSerial) {
+      if (opt("meta", "show_fiscal_machine", true) && doc.fiscalSerial) {
         rows.push(`<div class="row"><span>${esc("Máquina:")}</span><span>${esc(doc.fiscalSerial)}</span></div>`);
       }
     }
@@ -366,7 +380,9 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     }
     if (opt("meta", "show_client", true)) {
       rows.push(`<div class="row"><span>${esc("Cliente:")}</span><span class="b">${esc(client.name)}</span></div>`);
-      if (client.rif) rows.push(`<div class="row"><span>RIF:</span><span>${esc(client.rif)}</span></div>`);
+      if (opt("meta", "show_client_rif", true) && client.rif) {
+        rows.push(`<div class="row"><span>RIF:</span><span>${esc(client.rif)}</span></div>`);
+      }
     }
     if (opt("meta", "show_cashier", true) && doc.cashier) {
       rows.push(`<div class="row"><span>${esc("Cajero:")}</span><span>${esc(doc.cashier)}</span></div>`);
@@ -466,16 +482,25 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     if (footerText) parts.push(`<div class="meta">${esc(footerText)}</div>`);
     if (opt("footer", "show_qr", false)) {
       const sizeMm = Math.max(14, Math.min(40, Number(opt("footer", "qr_size_mm", 24)) || 24));
-      const svg = qrSvg(codePayload(String(opt("footer", "qr_content", "doc_no"))), { label: "QR" });
+      const ecRaw = String(opt("footer", "qr_ec", "M"));
+      const ecLevel = ["L", "M", "Q", "H"].includes(ecRaw) ? ecRaw : "M";
+      const svg = qrSvg(codePayload(String(opt("footer", "qr_content", "doc_no"))), { label: "QR", ecLevel });
       if (svg) {
         parts.push(`<div class="qr-code" style="width:${sizeMm}mm;height:${sizeMm}mm">${svg}</div>`);
       }
     }
     if (opt("footer", "show_barcode", false)) {
       const heightMm = Math.max(8, Math.min(30, Number(opt("footer", "barcode_height_mm", 14)) || 14));
+      const formatRaw = String(opt("footer", "barcode_format", "code128"));
+      const widthStep = Math.max(1, Math.min(3, Math.trunc(Number(opt("footer", "barcode_width", 1)) || 1)));
       const svg = thermalBarcodeSvg(
         codePayload(String(opt("footer", "barcode_content", "doc_no"))),
-        { height: Math.round(heightMm * 8), fontSize: 9 },
+        {
+          height: Math.round(heightMm * 8),
+          fontSize: 9,
+          format: formatRaw === "ean13" ? "ean13" : "code128",
+          width: widthStep === 1 ? 1.3 : widthStep === 2 ? 1.8 : 2.3,
+        },
       );
       if (svg) {
         parts.push(`<div class="barcode-code" style="height:${heightMm}mm">${svg}</div>`);
@@ -508,7 +533,10 @@ function renderThermalTemplateHtml(model, blocks, is58) {
 
   const fontScaleRaw = String(opt("header", "font_scale", "normal"));
   const fontScale = ["small", "normal", "large"].includes(fontScaleRaw) ? fontScaleRaw : "normal";
-  const content = `\n  ${sections.join('\n\n  <div class="divider"></div>\n\n  ')}`;
+  const sepRaw = String(opt("header", "separator_style", "dashed"));
+  const sepStyle = ["dashed", "solid", "none"].includes(sepRaw) ? sepRaw : "dashed";
+  const separator = sepStyle === "dashed" ? `<div class="divider"></div>` : `<div class="divider ${sepStyle}"></div>`;
+  const content = `\n  ${sections.join(`\n\n  ${separator}\n\n  `)}`;
   const copies = Math.max(1, Math.min(5, Math.trunc(Number(opt("footer", "copies", 1)) || 1)));
   const bodyHtml =
     copies > 1

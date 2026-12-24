@@ -12,11 +12,12 @@ const escapeAttr = (value) =>
     .replace(/"/g, "&quot;");
 
 /** 返回二维码矩阵：{ size, isDark(row, col) }；空内容或生成失败返回 null。 */
-export function qrMatrix(value) {
+export function qrMatrix(value, ecLevel = "M") {
   const text = String(value ?? "").trim();
   if (!text) return null;
   try {
-    const qr = qrcode(0, "M");
+    const level = ["L", "M", "Q", "H"].includes(String(ecLevel)) ? String(ecLevel) : "M";
+    const qr = qrcode(0, level);
     qr.addData(text);
     qr.make();
     const size = qr.getModuleCount();
@@ -27,8 +28,8 @@ export function qrMatrix(value) {
 }
 
 /** 生成内联 SVG（带 2 格静区，确保可扫码）。 */
-export function qrSvg(value, { label = "QR", margin = 2 } = {}) {
-  const matrix = qrMatrix(value);
+export function qrSvg(value, { label = "QR", margin = 2, ecLevel = "M" } = {}) {
+  const matrix = qrMatrix(value, ecLevel);
   if (!matrix) return "";
   const total = matrix.size + margin * 2;
   const rects = [];

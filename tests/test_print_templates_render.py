@@ -855,3 +855,20 @@ def test_control_interno_extra_columns_client_fields_and_offsets(tmp_path):
     assert base_box and moved_box
     assert abs((moved_box[0] - base_box[0]) - 4 * MM) < 1.5
     assert abs((moved_box[1] - base_box[1]) - 3 * MM) < 1.5
+
+
+def test_pdf_family_custom_item_column_headers(tmp_path):
+    base = svc.default_body("sales_order", "a4", "pdf")
+    opts = _block(base, "items")["options"]
+    opts.update(
+        label_item_no="Ítem",
+        label_code="SKU",
+        label_unit_price="P. Unitario",
+        label_qty="Cantidad",
+        label_total="Importe total",
+    )
+    layout = svc.validate_body(base, doc_type="sales_order", paper="a4", renderer="pdf")
+    path = _render_order(tmp_path / "custom_headers.pdf", item_count=3, layout=layout)
+    text = "\n".join(_pages(path))
+    for label in ["Ítem", "SKU", "P. Unitario", "Cantidad", "Importe total"]:
+        assert label in text

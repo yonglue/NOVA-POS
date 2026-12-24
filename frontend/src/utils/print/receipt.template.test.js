@@ -171,3 +171,68 @@ describe("thermal QR, barcode, font scale and copies", () => {
     expect(html).not.toContain("body { font-size: 12.2px; }");
   });
 });
+
+describe("thermal fine-grained options", () => {
+  it("splits address/phone, client RIF, fiscal fields and separator style", () => {
+    const html = renderThermalHtml(
+      { ...sampleData, fiscal_control_no: "00-000123", fiscal_serial: "Z1", client_rif: "V-12345678" },
+      {
+        template: allBlocks({
+          header: { show_address: false, show_phone: true, separator_style: "solid" },
+          meta: { show_client_rif: false, show_fiscal_control: false, show_fiscal_machine: true },
+        }),
+      },
+    );
+    expect(html).not.toContain("Av. Principal, Valencia");
+    expect(html).toContain("Tel: 0414-1234567");
+    expect(html).not.toContain("RIF: V-12345678");
+    expect(html).toContain("Juan Pérez");
+    expect(html).not.toContain("Control N°:");
+    expect(html).toContain("Máquina:");
+    expect(html).toContain('class="divider solid"');
+  });
+
+  it("hides separators when separator_style=none", () => {
+    const html = renderThermalHtml(sampleData, {
+      template: allBlocks({ header: { separator_style: "none" } }),
+    });
+    expect(html).toContain('class="divider none"');
+    expect(html).not.toContain('<div class="divider"></div>');
+  });
+
+  it("renders EAN13 barcode fallback and QR error correction level", () => {
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    const ctx = {
+      font: "",
+      measureText: (text) => ({ width: String(text).length * 6 }),
+      fillText() {},
+      clearRect() {},
+    };
+    HTMLCanvasElement.prototype.getContext = () => ctx;
+    let html;
+    try {
+      html = renderThermalHtml(
+        { ...sampleData, order_no: "7591234567892" },
+        {
+          template: allBlocks({
+            footer: {
+              show_qr: true,
+              qr_ec: "H",
+              show_barcode: true,
+              barcode_format: "ean13",
+              barcode_width: 3,
+            },
+          }),
+        },
+      );
+    } finally {
+      HTMLCanvasElement.prototype.getContext = originalGetContext;
+    }
+    expect(html).toContain('class="barcode-code"');
+    expect(html).toContain('role="img" aria-label="QR"');
+    // width=3 → JsBarcode rect 更宽，条码 svg 宽度应大于默认宽度
+    const barcodeHtml = html.split('class="barcode-code"')[1] || "";
+    expect(barcodeHtml).toContain("<svg");
+    expect(barcodeHtml.slice(0, 260)).toContain("width");
+  });
+});

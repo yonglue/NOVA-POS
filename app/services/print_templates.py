@@ -175,6 +175,11 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "align": {"type": "enum", "default": "auto", "choices": ["auto", "left", "center"], "label": "Alineación de columnas"},
                 "column_width": {"type": "enum", "default": "auto", "choices": ["auto", "equal", "first_wide"], "label": "Ancho de columnas"},
                 "striped": {"type": "bool", "default": True, "label": "Filas alternas (zebra)"},
+                "label_item_no": {"type": "text", "default": "", "max_len": 30, "label": "Encabezado personalizado: Nro. / Item (vacío = por defecto)"},
+                "label_code": {"type": "text", "default": "", "max_len": 30, "label": "Encabezado personalizado: Código"},
+                "label_unit_price": {"type": "text", "default": "", "max_len": 30, "label": "Encabezado personalizado: Precio unitario"},
+                "label_qty": {"type": "text", "default": "", "max_len": 30, "label": "Encabezado personalizado: Cantidad"},
+                "label_total": {"type": "text", "default": "", "max_len": 30, "label": "Encabezado personalizado: Total"},
             },
         },
         "totals": {
@@ -268,9 +273,11 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre de la empresa"},
                 "show_rif": {"type": "bool", "default": True, "label": "Mostrar RIF"},
-                "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección y teléfono"},
+                "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección"},
+                "show_phone": {"type": "bool", "default": True, "label": "Mostrar teléfono"},
                 "text": {"type": "text", "default": "", "max_len": 80, "label": "Texto adicional en encabezado"},
                 "font_scale": {"type": "enum", "default": "normal", "choices": ["small", "normal", "large"], "label": "Tamaño de fuente"},
+                "separator_style": {"type": "enum", "default": "dashed", "choices": ["dashed", "solid", "none"], "label": "Estilo de separador"},
             },
         },
         "meta": {
@@ -278,7 +285,10 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de recibo"},
                 "show_date": {"type": "bool", "default": True, "label": "Mostrar fecha y hora"},
-                "show_client": {"type": "bool", "default": True, "label": "Mostrar cliente y RIF"},
+                "show_client": {"type": "bool", "default": True, "label": "Mostrar cliente"},
+                "show_client_rif": {"type": "bool", "default": True, "label": "Mostrar RIF del cliente"},
+                "show_fiscal_control": {"type": "bool", "default": True, "label": "Mostrar Nro. de control fiscal"},
+                "show_fiscal_machine": {"type": "bool", "default": True, "label": "Mostrar número de máquina fiscal"},
                 "show_cashier": {"type": "bool", "default": True, "label": "Mostrar cajero"},
             },
         },
@@ -318,8 +328,11 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "qr_content": {"type": "enum", "default": "doc_no", "choices": ["doc_no", "total", "custom"], "label": "Contenido del QR"},
                 "qr_text": {"type": "text", "default": "", "max_len": 200, "label": "Texto personalizado del QR"},
                 "qr_size_mm": {"type": "int", "default": 24, "min": 14, "max": 40, "label": "Tamaño del QR (mm)"},
+                "qr_ec": {"type": "enum", "default": "M", "choices": ["L", "M", "Q", "H"], "label": "Nivel de corrección de errores del QR"},
                 "show_barcode": {"type": "bool", "default": False, "label": "Mostrar código de barras al pie"},
                 "barcode_content": {"type": "enum", "default": "doc_no", "choices": ["doc_no", "total"], "label": "Contenido del código de barras"},
+                "barcode_format": {"type": "enum", "default": "code128", "choices": ["code128", "ean13"], "label": "Formato del código de barras (EAN13 solo válido para 12/13 dígitos)"},
+                "barcode_width": {"type": "int", "default": 1, "min": 1, "max": 3, "label": "Grosor del código de barras"},
                 "barcode_height_mm": {"type": "int", "default": 14, "min": 8, "max": 30, "label": "Alto del código de barras (mm)"},
                 "copies": {"type": "int", "default": 1, "min": 1, "max": 5, "label": "Copias a imprimir"},
             },
@@ -603,7 +616,7 @@ _DOC_OPTION_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
 # 纸张级别的默认选项覆盖（58 mm 更窄：默认不印地址、商品名 1 行）
 _PAPER_OPTION_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
     "thermal58": {
-        "header": {"show_address": False},
+        "header": {"show_address": False, "show_phone": False},
         "items": {"name_lines": 1},
     },
 }

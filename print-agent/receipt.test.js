@@ -143,3 +143,33 @@ test("ESC/POS template supports QR, barcode, font scale and copies", () => {
   assert.equal((out.match(/\x1D\x56\x41\x00/g) || []).length, 2, "copies=2 应切纸两次");
   assert.equal((out.match(/Repuestos Caracas/g) || []).length, 2);
 });
+
+test("ESC/POS supports split header fields, EAN13, QR EC level and barcode width", () => {
+  const out = renderReceipt({
+    ...base,
+    company_name: "Repuestos Caracas",
+    address: "Av. Principal",
+    phone: "0414-1234567",
+    client_name: "Juan",
+    client_rif: "V-12345678",
+    order_no: "7591234567892",
+    template: tpl({
+      header: { show_address: false, show_phone: true },
+      meta: { show_client_rif: false },
+      footer: {
+        show_thanks: false,
+        show_qr: true,
+        qr_ec: "H",
+        show_barcode: true,
+        barcode_format: "ean13",
+        barcode_width: 3,
+      },
+    }),
+  });
+  assert.doesNotMatch(out, /Av\. Principal/);
+  assert.match(out, /0414-1234567/);
+  assert.doesNotMatch(out, /V-12345678/);
+  assert.ok(out.includes("\x1D\x28\x6B\x03\x00\x31\x45\x33"), "QR 应使用 H 纠错级别");
+  assert.ok(out.includes("\x1D\x6B\x43"), "应输出 EAN13 命令");
+  assert.ok(out.includes("\x1D\x77\x04"), "barcode_width=3 应输出模块宽 4");
+});

@@ -518,32 +518,40 @@ function renderReceipt(data) {
 }
 
 // ESC/POS 原生二维码 / CODE128 条码（不依赖位图）
-function escposQr(value, sizeMm = 24) {
+function escposQr(value, sizeMm = 24, ecLevel = "M") {
   const text = String(value || "").trim();
   if (!text) return "";
   const data = Buffer.from(text, "utf8");
   if (data.length > 250) return "";
   const moduleSize = Math.max(2, Math.min(10, Math.round((Number(sizeMm) || 24) / 4)));
   const payloadLen = data.length + 3;
+  const ecCode = { L: "0", M: "1", Q: "2", H: "3" }[String(ecLevel).toUpperCase()] || "1";
   return (
     "\x1D\x28\x6B\x04\x00\x31\x41\x32\x00" +
     "\x1D\x28\x6B\x03\x00\x31\x43" + String.fromCharCode(moduleSize) +
-    "\x1D\x28\x6B\x03\x00\x31\x45\x31" +
+    "\x1D\x28\x6B\x03\x00\x31\x45" + ecCode +
     "\x1D\x28\x6B" + String.fromCharCode(payloadLen & 0xff, (payloadLen >> 8) & 0xff) +
     "\x31\x50\x30" + data.toString("latin1") +
     "\x1D\x28\x6B\x03\x00\x31\x51\x30\n"
   );
 }
 
-function escposCode128(value, heightMm = 14) {
-  const text = String(value || "").trim().replace(/[^\x20-\x7E]/g, "");
-  if (!text || text.length > 255) return "";
+function escposBarcode(value, { format = "code128", heightMm = 14, widthStep = 1 } = {}) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
   const height = Math.max(40, Math.min(200, Math.round((Number(heightMm) || 14) * 8)));
-  return (
+  const width = Math.max(2, Math.min(6, 2 + (Math.max(1, Math.min(3, Number(widthStep) || 1)) - 1)));
+  const head =
     "\x1D\x68" + String.fromCharCode(height) +
-    "\x1D\x77\x02\x1D\x48\x02" +
-    "\x1D\x6B\x49" + String.fromCharCode(text.length) + text + "\n"
-  );
+    "\x1D\x77" + String.fromCharCode(width) +
+    "\x1D\x48\x02";
+  const digits = raw.replace(/\D/g, "");
+  if (format === "ean13" && (digits.length === 12 || digits.length === 13)) {
+    return head + "\x1D\x6B\x43" + String.fromCharCode(12) + digits.slice(0, 12) + "\n";
+  }
+  const text = raw.replace(/[^\x20-\x7E]/g, "");
+  if (!text || text.length > 255) return "";
+  return head + "\x1D\x6B\x49" + String.fromCharCode(text.length) + text + "\n";
 }
 
 // ───────────────────────── 模板化 ESC/POS 渲染（sales_receipt） ─────────────────────────
@@ -663,10 +671,8 @@ function renderReceiptTemplate(data, blocks) {
     let h = "";
     if (o("header", "show_company", true)) h += center(companyName);
     if (o("header", "show_rif", true) && companyRif) h += center(`RIF: ${companyRif}`);
-    if (o("header", "show_address", true)) {
-      if (companyAddress) h += center(companyAddress);
-      if (companyPhone) h += center(`Tel: ${companyPhone}`);
-    }
+    if (o("header", "show_address", true) && companyAddress) h += center(companyAddress);
+    if (o("header", "show_phone", true) && companyPhone) h += center(`Tel: ${companyPhone}`);
     const extraHeader = String(o("header", "text", "") || "").trim();
     if (extraHeader) h += center(extraHeader);
     if (copyLabel) h += center(copyLabel);
@@ -684,8 +690,12 @@ function renderReceiptTemplate(data, blocks) {
     let m = "";
     if (o("meta", "show_doc_no", true)) {
       m += row(noLabel, docNo);
-      if (data.fiscal_control_no) m += row("Control N°:", data.fiscal_control_no);
-      if (data.fiscal_serial) m += row("Máquina:", data.fiscal_serial);
+      if (o("meta", "show_fiscal_control", true) && data.fiscal_control_no) {
+        m += row("Control N°:", data.fiscal_control_no);
+      }
+      if (o("meta", "show_fiscal_machine", true) && data.fiscal_serial) {
+        m += row("Máquina:", data.fiscal_serial);
+      }
     }
     if (o("meta", "show_date", true)) {
       if (data.date) m += row("Fecha:", data.date);
@@ -693,7 +703,7 @@ function renderReceiptTemplate(data, blocks) {
     }
     if (o("meta", "show_client", true)) {
       m += row("Cliente:", pick(data.client_name, "Cliente general"));
-      if (data.client_rif) m += row("RIF:", data.client_rif);
+      if (o("meta", "show_client_rif", true) && data.client_rif) m += row("RIF:", data.client_rif);
     }
     if (o("meta", "show_cashier", true) && (data.cashier || data.operator)) {
       m += row("Cajero:", pick(data.cashier, data.operator));
@@ -800,13 +810,18 @@ function renderReceiptTemplate(data, blocks) {
     const footerText = String(o("footer", "text", "") || "").trim();
     if (footerText) f += center(footerText);
     if (o("footer", "show_qr", false)) {
-      f += escposQr(codePayload(String(o("footer", "qr_content", "doc_no"))), o("footer", "qr_size_mm", 24));
+      f += escposQr(
+        codePayload(String(o("footer", "qr_content", "doc_no"))),
+        o("footer", "qr_size_mm", 24),
+        o("footer", "qr_ec", "M"),
+      );
     }
     if (o("footer", "show_barcode", false)) {
-      f += escposCode128(
-        codePayload(String(o("footer", "barcode_content", "doc_no"))),
-        o("footer", "barcode_height_mm", 14),
-      );
+      f += escposBarcode(codePayload(String(o("footer", "barcode_content", "doc_no"))), {
+        format: String(o("footer", "barcode_format", "code128")),
+        heightMm: o("footer", "barcode_height_mm", 14),
+        widthStep: o("footer", "barcode_width", 1),
+      });
     }
     footerSection = f;
   }
@@ -828,8 +843,14 @@ function renderReceiptTemplate(data, blocks) {
   s += "\x1B\x33\x30"; // line spacing
   s += "\x1B\x4A\x20"; // feed before print
   s += "\x1B\x61\x00"; // left align
-  s += sections.join(divider("-"));
-  if (footerSection) s += (sections.length ? divider("=") : "") + footerSection;
+  const sepStyle = String(o("header", "separator_style", "dashed"));
+  const sep = (ch) => {
+    if (sepStyle === "none") return "";
+    if (sepStyle === "solid") return divider("=");
+    return divider(ch);
+  };
+  s += sections.join(sep("-"));
+  if (footerSection) s += (sections.length ? sep("=") : "") + footerSection;
   s += "\n\n\n\n";
   if (fontScale === "large") s += "\x1D\x21\x00";
   s += "\x1D\x56\x41\x00"; // cut
