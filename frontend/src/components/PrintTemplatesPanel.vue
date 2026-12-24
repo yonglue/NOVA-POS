@@ -115,10 +115,21 @@
           </button>
         </div>
 
-        <div class="grid min-h-0 flex-1 overflow-hidden xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
-          <div class="min-h-0 space-y-4 overflow-y-auto p-5">
+        <div class="grid min-h-0 flex-1 overflow-hidden xl:grid-cols-[320px_minmax(0,1fr)]">
+          <div class="min-h-0 space-y-3 overflow-y-auto border-b border-line p-3 xl:border-b-0 xl:border-r">
           <div v-if="loadingDetail" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
           <template v-else-if="draft">
+            <button
+              type="button"
+              class="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-left"
+              data-testid="print-basic-toggle"
+              :aria-expanded="openBasic"
+              @click="openBasic = !openBasic"
+            >
+              <span class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Ajustes básicos") }}</span>
+              <span class="text-[10px] text-muted">{{ openBasic ? "▾" : "▸" }}</span>
+            </button>
+            <div v-if="openBasic" class="space-y-3">
             <label class="block space-y-1">
               <span class="text-xs font-semibold text-muted">{{ $tv("Nombre de la plantilla (opcional)") }}</span>
               <input
@@ -162,10 +173,11 @@
                 </label>
               </div>
             </div>
+            </div>
 
             <!-- 区块 -->
-            <div class="space-y-2.5">
-              <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Bloques del documento") }}</p>
+            <div class="space-y-1.5">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Bloques del documento") }}</p>
               <div
                 v-for="(block, index) in draft.blocks"
                 :key="block.type"
@@ -175,9 +187,9 @@
                 @dragover.prevent="onDragOver(index, $event)"
                 @drop.prevent="onDrop(index)"
               >
-                <div class="flex items-center gap-2 px-3 py-2">
+                <div class="flex items-center gap-1.5 px-2 py-1.5">
                   <span
-                    class="cursor-grab select-none px-0.5 text-muted active:cursor-grabbing"
+                    class="cursor-grab select-none px-1 py-0.5 text-base leading-none text-muted active:cursor-grabbing"
                     draggable="true"
                     :title="$tv('Arrastrar para ordenar')"
                     :aria-label="$tv('Arrastrar para ordenar')"
@@ -188,13 +200,13 @@
                   <input :id="`print-block-on-${block.type}`" v-model="block.enabled" type="checkbox" class="h-4 w-4 shrink-0 accent-accent" />
                   <label
                     :for="`print-block-on-${block.type}`"
-                    class="min-w-0 flex-1 cursor-pointer select-none truncate text-sm font-semibold"
+                    class="min-w-0 flex-1 cursor-pointer select-none truncate text-xs font-semibold"
                     :class="block.enabled ? 'text-primary' : 'text-muted line-through'"
                   >{{ $tv(blockLabel(block.type)) }}</label>
                   <button
                     v-if="block.enabled && blockOptions(block.type).length"
                     type="button"
-                    class="rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-surface"
+                    class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-surface"
                     :data-testid="`print-block-toggle-${block.type}`"
                     :aria-expanded="openBlocks[block.type] === true"
                     :aria-label="$tv(openBlocks[block.type] ? 'Contraer' : 'Expandir')"
@@ -202,14 +214,14 @@
                   >{{ openBlocks[block.type] ? "▾" : "▸" }}</button>
                   <button
                     type="button"
-                    class="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-surface disabled:opacity-30"
+                    class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-surface disabled:opacity-30"
                     :disabled="index === 0"
                     :aria-label="$tv('Subir')"
                     @click="moveBlock(index, -1)"
                   >▲</button>
                   <button
                     type="button"
-                    class="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-surface disabled:opacity-30"
+                    class="rounded px-1 py-0.5 text-[11px] text-muted hover:bg-surface disabled:opacity-30"
                     :disabled="index === draft.blocks.length - 1"
                     :aria-label="$tv('Bajar')"
                     @click="moveBlock(index, 1)"
@@ -217,7 +229,7 @@
                 </div>
                 <div
                   v-if="block.enabled && blockOptions(block.type).length && openBlocks[block.type] === true"
-                  class="space-y-2 border-t border-line px-3 py-2.5"
+                  class="space-y-1.5 border-t border-line px-2 py-2"
                 >
                   <div v-for="opt in blockOptions(block.type)" :key="opt.key" class="flex flex-wrap items-center justify-between gap-2">
                     <label :for="`opt-${block.type}-${opt.key}`" class="text-xs text-muted">{{ $tv(opt.label) }}</label>
@@ -236,13 +248,13 @@
                       step="1"
                       :min="opt.min"
                       :max="opt.max"
-                      class="w-24 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-primary outline-none focus:border-accent"
+                      class="w-20 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
                     />
                     <select
                       v-else-if="opt.type === 'enum'"
                       :id="`opt-${block.type}-${opt.key}`"
                       v-model="block.options[opt.key]"
-                      class="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-primary outline-none focus:border-accent"
+                      class="max-w-[130px] rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
                     >
                       <option v-for="choice in opt.choices" :key="choice" :value="choice">{{ choice }}</option>
                     </select>
@@ -266,7 +278,7 @@
                       v-model="block.options[opt.key]"
                       type="text"
                       :maxlength="opt.max_len || 200"
-                      class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-primary outline-none focus:border-accent sm:max-w-[260px]"
+                      class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
                     />
                   </div>
                 </div>
@@ -342,9 +354,9 @@
             </div>
           </template>
           </div>
-          <div class="min-h-0 space-y-2 overflow-y-auto border-t border-line bg-surface-raised/20 p-5 xl:border-l xl:border-t-0">
+          <div class="flex min-h-0 flex-col overflow-y-auto bg-surface-raised/20 p-3">
             <!-- 预览 -->
-            <div class="space-y-2 border-t border-line pt-4">
+            <div class="flex min-h-0 flex-1 flex-col space-y-2">
               <div class="flex items-center justify-between">
                 <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
                 <div class="flex items-center gap-2">
@@ -359,11 +371,11 @@
                   >{{ $tv("Probar muestra") }}</AppButton>
                 </div>
               </div>
-              <div v-if="previewHtml" class="overflow-hidden rounded-lg border border-line bg-white">
+              <div v-if="previewHtml" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white">
                 <iframe
                   ref="previewFrame"
                   :srcdoc="previewHtml"
-                  class="h-[420px] w-full border-0 bg-white"
+                  class="h-[calc(86vh-230px)] min-h-[360px] w-full border-0 bg-white"
                   sandbox="allow-same-origin"
                   :title="$tv('Vista previa')"
                   data-testid="print-template-preview"
@@ -567,6 +579,7 @@ const comboGroups = computed(() => {
 });
 
 const editorOpen = ref(false);
+const openBasic = ref(false);
 const openBlocks = ref({});
 const openVersions = ref(false);
 const dragIndex = ref(-1);
@@ -718,6 +731,7 @@ function applyDetail(detail) {
   draft.value = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
   savedSnapshot.value = JSON.stringify(draft.value);
   nameInput.value = detail.name || "";
+  openBasic.value = false;
   openBlocks.value = {};
   openVersions.value = false;
 }
@@ -964,25 +978,32 @@ function onPreviewLoad() {
     dropBelow = false;
   };
   const targetAt = (y) => {
+    let best = null;
+    let bestDist = 96;
     for (const el of blocks) {
+      if (el.getAttribute("data-block-type") === type) continue;
       const rect = el.getBoundingClientRect();
-      if (y >= rect.top && y <= rect.bottom) return el;
+      if (y >= rect.top && y <= rect.bottom) return { el, below: y > rect.top + rect.height / 2 };
+      const dist = y < rect.top ? rect.top - y : y - rect.bottom;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = { el, below: y > rect.top + rect.height / 2 };
+      }
     }
-    return null;
+    return best;
   };
   const onMove = (e) => {
     if (!type) return;
     if (Math.abs(e.clientY - startY) > 4) moved = true;
     for (const el of blocks) el.classList.remove("drop-above", "drop-below");
     const hit = targetAt(e.clientY);
-    if (!hit || hit.getAttribute("data-block-type") === type) {
+    if (!hit) {
       dropEl = null;
       return;
     }
-    const rect = hit.getBoundingClientRect();
-    dropBelow = e.clientY > rect.top + rect.height / 2;
-    hit.classList.add(dropBelow ? "drop-below" : "drop-above");
-    dropEl = hit;
+    dropBelow = hit.below;
+    hit.el.classList.add(dropBelow ? "drop-below" : "drop-above");
+    dropEl = hit.el;
   };
   const onUp = () => {
     const fromType = type;
