@@ -228,6 +228,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_client": {"type": "bool", "default": True, "label": "Mostrar nombre del cliente"},
                 "show_client_rif": {"type": "bool", "default": True, "label": "Mostrar RIF del cliente"},
+                "show_client_phone": {"type": "bool", "default": True, "label": "Mostrar teléfono del cliente"},
+                "show_client_address": {"type": "bool", "default": True, "label": "Mostrar dirección del cliente"},
             },
         },
         "meta": {
@@ -235,6 +237,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
                 "show_date": {"type": "bool", "default": True, "label": "Mostrar fecha"},
+                "offset_x_mm": {"type": "int", "default": 0, "min": -10, "max": 10, "label": "Ajuste horizontal X (mm, + derecha)"},
+                "offset_y_mm": {"type": "int", "default": 0, "min": -10, "max": 10, "label": "Ajuste vertical Y (mm, + abajo)"},
             },
         },
         "items": {
@@ -242,6 +246,9 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_code": {"type": "bool", "default": True, "label": "Mostrar columna Código"},
                 "show_unit_price": {"type": "bool", "default": True, "label": "Mostrar columna Precio unitario"},
+                "show_iva": {"type": "bool", "default": True, "label": "Mostrar columna IVA %"},
+                "show_total_ref": {"type": "bool", "default": True, "label": "Mostrar columna TOTAL REF."},
+                "show_total_bs": {"type": "bool", "default": True, "label": "Mostrar columna TOTAL BS"},
                 "rows_per_page": {"type": "int", "default": 18, "min": 1, "max": 18, "label": "Filas por página (máx. 18)"},
             },
         },

@@ -464,8 +464,8 @@ function controlInternoModel() {
     clientLines: [
       { key: "client", label: "CLIENTE:", value: CLIENT.name },
       { key: "client_rif", label: "RIF / C.I.:", value: CLIENT.rif },
-      { label: "TELÉFONO:", value: CLIENT.phone },
-      { label: "DIRECCIÓN:", value: CLIENT.address },
+      { key: "client_phone", label: "TELÉFONO:", value: CLIENT.phone },
+      { key: "client_address", label: "DIRECCIÓN:", value: CLIENT.address },
     ],
     columns: [
       { key: "code", label: "CÓDIGO", align: "left", w: 13 },
@@ -539,6 +539,9 @@ const COLUMN_OPTION = {
   asig_usd: "show_asig_usd",
   ded_bs: "show_ded_bs",
   ded_usd: "show_ded_usd",
+  iva: "show_iva",
+  total_ref: "show_total_ref",
+  total_bs: "show_total_bs",
 };
 
 function textLines(lines) {
@@ -973,6 +976,8 @@ function controlInternoClientBlock(block, model) {
   const lines = (model.clientLines || []).filter((line) => {
     if (line.key === "client") return on(o, "show_client", true);
     if (line.key === "client_rif") return on(o, "show_client_rif", true);
+    if (line.key === "client_phone") return on(o, "show_client_phone", true);
+    if (line.key === "client_address") return on(o, "show_client_address", true);
     return true;
   });
   if (!lines.length) return "";
@@ -1209,6 +1214,7 @@ function buildCss(paper, pxWidth) {
     }
     .footer-sep { margin: 0 .4em; }
     .worker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .2em 1.8em; margin-top: .7em; }
+    .print-layer { position: relative; z-index: 1; }
   `;
 }
 
@@ -1239,6 +1245,22 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   }
   const mm = PAPER_MM[paper] || PAPER_MM.a4;
   const pxWidth = Math.round((mm.w / 210) * 794);
+  let printLayerStyle = "";
+  if (model.family === "preprint") {
+    const metaBlock = blocks.find((b) => b && b.type === "meta");
+    const mo = metaBlock?.options || {};
+    const clampMm = (value) => Math.max(-10, Math.min(10, Number(value) || 0));
+    const dx = clampMm(mo.offset_x_mm);
+    const dy = clampMm(mo.offset_y_mm);
+    if (dx || dy) {
+      const scale = pxWidth / 210;
+      printLayerStyle = ` style="transform:translate(${(dx * scale).toFixed(2)}px, ${(dy * scale).toFixed(2)}px)"`;
+    }
+  }
+  const layerHtml =
+    model.family === "preprint"
+      ? `<div class="print-layer"${printLayerStyle}>${sections.join("\n    ")}</div>`
+      : sections.join("\n    ");
   const watermarkText = String(headerOpts.watermark_text || "").trim();
   const watermarkColor = safeColor(headerOpts.watermark_color, "#cbd5e1");
   const watermarkHtml = watermarkText
@@ -1256,7 +1278,7 @@ export function renderPdfPreviewHtml(docType, paper, template) {
 <div class="viewport">
   <main class="sheet">
     ${watermarkHtml}
-    ${sections.join("\n    ")}
+    ${layerHtml}
   </main>
 </div>
 </body>

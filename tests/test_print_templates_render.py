@@ -777,3 +777,81 @@ def test_header_show_logo_embeds_uploaded_image(tmp_path, monkeypatch):
 
     assert render("with_logo.pdf", True) >= 1
     assert render("without_logo.pdf", False) == 0
+
+
+def test_control_interno_extra_columns_client_fields_and_offsets(tmp_path):
+    from app.services.control_interno_pdf import build_control_interno_pdf
+
+    order = types.SimpleNamespace(
+        order_no="000777",
+        client_name="COMERCIAL PRUEBA C.A.",
+        client_rif="J-40931693-2",
+        bcv_rate=36.5,
+        base_amount_usd=100.0,
+        tax_amount_usd=16.0,
+        total_usd=116.0,
+        total_bs=4234.0,
+        operator="admin",
+        salesperson="Luis",
+    )
+    items = [
+        types.SimpleNamespace(
+            oem="SKU-001",
+            name="Producto de prueba",
+            quantity=2,
+            unit_label="Caja",
+            price=50.0,
+            subtotal=100.0,
+            tax_rate=0.16,
+        )
+    ]
+    common = dict(order=order, items=items, client_obj=_client(), vendor_name="admin")
+
+    default_path = str(tmp_path / "ci_default_full.pdf")
+    build_control_interno_pdf(
+        pdf_path=default_path,
+        layout=_layout("control_interno", "preprint", "pdf"),
+        **common,
+    )
+    default_text = "\n".join(_pages(default_path))
+    for token in ("TELÉFONO:", "DIRECCIÓN:", "IVA %", "REF.", "TOTAL"):
+        assert token in default_text
+
+    def tweak(body):
+        _block(body, "client_block")["options"].update(
+            {"show_client_phone": False, "show_client_address": False}
+        )
+        _block(body, "items")["options"].update(
+            {"show_unit_price": False, "show_iva": False, "show_total_ref": False, "show_total_bs": False}
+        )
+        _block(body, "meta")["options"].update({"offset_x_mm": 4, "offset_y_mm": 3})
+
+    custom_path = str(tmp_path / "ci_custom_extra.pdf")
+    build_control_interno_pdf(
+        pdf_path=custom_path,
+        layout=_layout("control_interno", "preprint", "pdf", tweak),
+        **common,
+    )
+    text = "\n".join(_pages(custom_path))
+    assert "TELÉFONO:" not in text
+    assert "DIRECCIÓN:" not in text
+    assert "IVA %" not in text
+    assert "REF." not in text
+    assert "TOTAL" not in text
+    assert "DESCRIPCIÓN" in text
+    assert "Producto de prueba" in text
+    assert "Total USD" in text
+    assert "Subtotal USD" in text
+
+    def word_box(path):
+        with fitz.open(path) as doc:
+            for word in doc[0].get_text("words"):
+                if word[4] == "000777":
+                    return word[:4]
+        return None
+
+    base_box = word_box(default_path)
+    moved_box = word_box(custom_path)
+    assert base_box and moved_box
+    assert abs((moved_box[0] - base_box[0]) - 4 * MM) < 1.5
+    assert abs((moved_box[1] - base_box[1]) - 3 * MM) < 1.5

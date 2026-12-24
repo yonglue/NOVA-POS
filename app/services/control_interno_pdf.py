@@ -21,6 +21,7 @@ from typing import Optional, Sequence
 from zoneinfo import ZoneInfo
 
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen import canvas as _canvas
 
@@ -457,12 +458,14 @@ def _draw_info_block(
     address: str,
     show_client: bool = True,
     show_client_rif: bool = True,
+    show_client_phone: bool = True,
+    show_client_address: bool = True,
 ) -> None:
     fields = (
         ("CLIENTE:", client, True, show_client),
         ("RIF / C.I.:", rif, False, show_client_rif),
-        ("TELÉFONO:", phone, False, True),
-        ("DIRECCIÓN:", address, False, True),
+        ("TELÉFONO:", phone, False, show_client_phone),
+        ("DIRECCIÓN:", address, False, show_client_address),
     )
     max_val_w = TABLE_RIGHT - INFO_VALUE_X - 2.0
     for idx, (label, value, strong, visible) in enumerate(fields):
@@ -491,7 +494,15 @@ def _draw_info_block(
         )
 
 
-def _draw_table_header(c: _canvas.Canvas, *, show_code: bool = True, show_unit_price: bool = True) -> None:
+def _draw_table_header(
+    c: _canvas.Canvas,
+    *,
+    show_code: bool = True,
+    show_unit_price: bool = True,
+    show_iva: bool = True,
+    show_total_ref: bool = True,
+    show_total_bs: bool = True,
+) -> None:
     center_y = TABLE_TOP + HEADER_H / 2.0
     # 单行表头
     single = (
@@ -507,6 +518,8 @@ def _draw_table_header(c: _canvas.Canvas, *, show_code: bool = True, show_unit_p
         if col == 0 and not show_code:
             continue
         if col == 4 and not show_unit_price:
+            continue
+        if col == 5 and not show_iva:
             continue
         x0, x1 = COL_X[col], COL_X[col + 1]
         if align == "left":
@@ -532,8 +545,13 @@ def _draw_table_header(c: _canvas.Canvas, *, show_code: bool = True, show_unit_p
         )
 
     # 两行表头：TOTAL / REF. 与 TOTAL / BS
-    two_line = ((6, ("TOTAL", "REF.")), (7, ("TOTAL", "BS")))
-    for col, (line1, line2) in two_line:
+    two_line = (
+        (6, ("TOTAL", "REF."), show_total_ref),
+        (7, ("TOTAL", "BS"), show_total_bs),
+    )
+    for col, (line1, line2), visible in two_line:
+        if not visible:
+            continue
         x0, x1 = COL_X[col], COL_X[col + 1]
         x = x1 - 4.0
         max_w = x1 - x0 - 8.0
@@ -583,6 +601,9 @@ def _draw_item_row(
     total_bs: str,
     show_code: bool = True,
     show_unit_price: bool = True,
+    show_iva: bool = True,
+    show_total_ref: bool = True,
+    show_total_bs: bool = True,
 ) -> None:
     top = TABLE_TOP + HEADER_H + row_idx * ROW_H
     baseline = top + ROW_H / 2.0 + TABLE_FONT * 0.35
@@ -615,9 +636,12 @@ def _draw_item_row(
     cell(3, unit, font=REGULAR, align="center")
     if show_unit_price:
         cell(4, ref, font=REGULAR, align="center")
-    cell(5, iva, font=REGULAR, align="right")
-    cell(6, total_ref, font=BOLD, align="right")
-    cell(7, total_bs, font=BOLD, align="right")
+    if show_iva:
+        cell(5, iva, font=REGULAR, align="right")
+    if show_total_ref:
+        cell(6, total_ref, font=BOLD, align="right")
+    if show_total_bs:
+        cell(7, total_bs, font=BOLD, align="right")
 
 
 def _draw_notes(c: _canvas.Canvas) -> None:
@@ -700,6 +724,24 @@ def _item_tax_rate(item):
     if value is None and isinstance(item, dict):
         value = item.get("tax_rate")
     return value
+
+
+def _layout_offsets(layout) -> tuple[float, float]:
+    """套打 X/Y 校准（mm）：读取 meta 区块保存的选项，即使 meta 区块被隐藏也生效。"""
+    if not isinstance(layout, dict):
+        return 0.0, 0.0
+    for block in layout.get("blocks") or []:
+        if isinstance(block, dict) and block.get("type") == "meta":
+            opts = block.get("options") or {}
+            values = []
+            for key in ("offset_x_mm", "offset_y_mm"):
+                try:
+                    value = float(opts.get(key) or 0)
+                except (TypeError, ValueError):
+                    value = 0.0
+                values.append(max(-10.0, min(10.0, value)))
+            return values[0], values[1]
+    return 0.0, 0.0
 
 
 def _iva_label(items: Sequence) -> str:
@@ -803,12 +845,15 @@ def build_control_interno_pdf(
     rows_per_page = MAX_ROWS_PER_PAGE
     show_notes = True
     show_company = True
-    show_client = show_client_rif = True
+    show_client = show_client_rif = show_client_phone = show_client_address = True
     show_doc_no = show_date = True
     show_code = show_unit_price = True
+    show_iva = show_total_ref = show_total_bs = True
     show_totals_block = True
     show_rate = show_bs = True
+    offset_x_mm, offset_y_mm = 0.0, 0.0
     if blocks is not None:
+        offset_x_mm, offset_y_mm = _layout_offsets(layout)
         items_opts = blocks.get("items")
         if items_opts is not None and "rows_per_page" in items_opts:
             try:
@@ -819,14 +864,19 @@ def build_control_interno_pdf(
         if items_opts is not None:
             show_code = bool(items_opts.get("show_code", True))
             show_unit_price = bool(items_opts.get("show_unit_price", True))
+            show_iva = bool(items_opts.get("show_iva", True))
+            show_total_ref = bool(items_opts.get("show_total_ref", True))
+            show_total_bs = bool(items_opts.get("show_total_bs", True))
         show_notes = "notes" in blocks
         show_company = "header" in blocks and bool((blocks.get("header") or {}).get("show_company", True))
         if "client_block" in blocks:
             cbo = blocks.get("client_block") or {}
             show_client = bool(cbo.get("show_client", True))
             show_client_rif = bool(cbo.get("show_client_rif", True))
+            show_client_phone = bool(cbo.get("show_client_phone", True))
+            show_client_address = bool(cbo.get("show_client_address", True))
         else:
-            show_client = show_client_rif = False
+            show_client = show_client_rif = show_client_phone = show_client_address = False
         if "meta" in blocks:
             mo = blocks.get("meta") or {}
             show_doc_no = bool(mo.get("show_doc_no", True))
@@ -862,6 +912,9 @@ def build_control_interno_pdf(
         start = page_index * rows_per_page
         page_items = item_list[start : start + rows_per_page]
 
+        c.saveState()
+        if offset_x_mm or offset_y_mm:
+            c.translate(offset_x_mm * mm, -offset_y_mm * mm)
         _draw_header_block(
             c,
             order_no=order_no,
@@ -878,8 +931,17 @@ def build_control_interno_pdf(
             address=client_address,
             show_client=show_client,
             show_client_rif=show_client_rif,
+            show_client_phone=show_client_phone,
+            show_client_address=show_client_address,
         )
-        _draw_table_header(c, show_code=show_code, show_unit_price=show_unit_price)
+        _draw_table_header(
+            c,
+            show_code=show_code,
+            show_unit_price=show_unit_price,
+            show_iva=show_iva,
+            show_total_ref=show_total_ref,
+            show_total_bs=show_total_bs,
+        )
         for row_idx, item in enumerate(page_items):
             code = getattr(item, "oem", "") or ""
             desc = getattr(item, "name", "") or ""
@@ -905,6 +967,9 @@ def build_control_interno_pdf(
                 total_bs=_fmt_money(_line_bs(subtotal, rate)),
                 show_code=show_code,
                 show_unit_price=show_unit_price,
+                show_iva=show_iva,
+                show_total_ref=show_total_ref,
+                show_total_bs=show_total_bs,
             )
 
         if show_notes:
@@ -921,5 +986,6 @@ def build_control_interno_pdf(
                 show_rate=show_rate,
                 show_bs=show_bs,
             )
+        c.restoreState()
     c.showPage()
     c.save()

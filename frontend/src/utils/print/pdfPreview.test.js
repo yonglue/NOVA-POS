@@ -229,6 +229,44 @@ describe("pdf preview html", () => {
     expect(custom).toContain("NETO A PAGAR");
   });
 
+  it("applies control interno client fields, extra columns and print offsets", () => {
+    const baseTypes = ["header", "client_block", "meta", "items", "totals", "notes", "signature"];
+    const defaults = renderPdfPreviewHtml("control_interno", "preprint", {
+      blocks: blocks(baseTypes),
+    });
+    for (const label of ["TELÉFONO:", "DIRECCIÓN:", ">IVA %<", ">TOTAL REF.<", ">TOTAL BS<"]) {
+      expect(defaults).toContain(label);
+    }
+    expect(defaults).not.toContain("transform:translate");
+
+    const custom = renderPdfPreviewHtml("control_interno", "preprint", {
+      blocks: [
+        { type: "header", enabled: true, options: {} },
+        {
+          type: "client_block",
+          enabled: true,
+          options: { show_client_phone: false, show_client_address: false },
+        },
+        { type: "meta", enabled: true, options: { offset_x_mm: 4, offset_y_mm: 3 } },
+        {
+          type: "items",
+          enabled: true,
+          options: { show_iva: false, show_total_ref: false, show_total_bs: false },
+        },
+        { type: "totals", enabled: true, options: {} },
+        { type: "notes", enabled: true, options: {} },
+      ],
+    });
+    expect(custom).not.toContain("TELÉFONO:");
+    expect(custom).not.toContain("DIRECCIÓN:");
+    expect(custom).not.toContain(">IVA %<");
+    expect(custom).not.toContain("TOTAL REF.");
+    expect(custom).not.toContain("TOTAL BS");
+    expect(custom).toContain("DESCRIPCIÓN");
+    expect(custom).toContain("Total USD");
+    expect(custom).toContain('class="print-layer" style="transform:translate(15.12px, 11.34px)"');
+  });
+
   it("ignores unsafe title colors and disabled blocks", () => {
     const html = renderPdfPreviewHtml("sales_order", "a4", {
       blocks: [
