@@ -736,13 +736,15 @@ def test_positions_validate_for_a4_and_label():
     body = svc.default_body("sales_order", "a4", "pdf")
     assert "positions" not in body
     body["positions"] = {
-        "header": {"x_mm": 12.5, "w_mm": 120},
-        "items": {"x_mm": 6},
+        "header": {"x_mm": 12.5, "y_mm": 20, "w_mm": 120, "h_mm": 30},
+        "items": {"x_mm": 6, "y_mm": 60, "w_mm": 170, "h_mm": 90},
+        "payments": {"x_mm": 10, "y_mm": 190, "w_mm": 70, "h_mm": 30},
     }
     validated = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
     assert validated["positions"] == {
-        "header": {"x_mm": 12.5, "w_mm": 120.0},
-        "items": {"x_mm": 6.0},
+        "header": {"x_mm": 12.5, "y_mm": 20.0, "w_mm": 120.0, "h_mm": 30.0},
+        "items": {"x_mm": 6.0, "y_mm": 60.0, "w_mm": 170.0, "h_mm": 90.0},
+        "payments": {"x_mm": 10.0, "y_mm": 190.0, "w_mm": 70.0, "h_mm": 30.0},
     }
 
     label = svc.default_body("label", "label", "html")
@@ -762,7 +764,7 @@ def test_positions_validate_for_a4_and_label():
     assert exc.value.code == "POSITION_UNKNOWN_BLOCK"
 
     bad = svc.default_body("sales_order", "a4", "pdf")
-    bad["positions"] = {"header": {"y_mm": 10}}
+    bad["positions"] = {"header": {"z_mm": 10}}
     with pytest.raises(svc.TemplateValidationError) as exc:
         svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
     assert exc.value.code == "POSITION_FIELD_UNKNOWN"
@@ -774,7 +776,7 @@ def test_positions_validate_for_a4_and_label():
     assert exc.value.code == "POSITION_INVALID"
 
     bad = svc.default_body("sales_order", "a4", "pdf")
-    bad["positions"] = {"header": {"x_mm": 151}}
+    bad["positions"] = {"header": {"x_mm": 206}}
     with pytest.raises(svc.TemplateValidationError) as exc:
         svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
     assert exc.value.code == "OPTION_RANGE"

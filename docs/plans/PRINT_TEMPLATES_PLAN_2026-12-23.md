@@ -377,3 +377,12 @@ CREATE INDEX ix_print_template_key
 - **数据库迁移**：新增 `alembic/versions/c8e4f0a2d3b5_generic_field_names.py`：重命名四组旧列（商品第二档批发价、订单/退款明细商品编码、库存流水商品编码）及对应索引/约束；把报价单、采购单、挂单、审计快照、打印模板 JSON 内的旧键迁移为新键；`downgrade` 可逆。
 - **前端本地缓存**：IndexedDB 版本升到 v4，重建商品与移动快照只读缓存，并原地迁移待同步离线单中的旧商品字段键；打印模板 localStorage 缓存前缀升到 v2。
 - **测试与验证**：后端受影响 130+ 测试文件分批回归；前端全量 Vitest、i18n:check、vite build 通过；迁移在真实 Postgres 克隆库升降级验证后执行。
+
+## 二十一、A4 区块二维自由排版（2026-12-24 续）
+
+- **坐标模型**：`body.positions` 的 pdf 家族区块（header / parties / items / totals / payments / notes / signatures）支持 `x_mm / y_mm / w_mm / h_mm`；坐标原点为页边距内内容区左上角，默认页边距 16mm、底部预留 34mm，内容区 178×247mm。任意区块带 `y_mm` 或 `h_mm` 即启用 A4 二维排版。
+- **后端渲染**：`doc_pdf.build_a4_document` 新增绝对定位分支：固定区块用 `KeepInFrame` 按坐标/宽高绘制（内容超框自动缩放），`items` 明细表放入独立 Frame，行数超出框高自动续页；`payments` 纳入可定位区块；缺失二维坐标的区块按原有顺序向下占位。原有 x/w 流式排版路径保持不变。
+- **预览**：`pdfPreview.js` 对启用二维排版的 A4 模板输出 `.pdf-canvas.positioned` 绝对定位预览，页边距与真实 PDF 对齐（16mm 默认 / header 自定义 5–20mm），隐藏已并入 header 的 meta 与页脚区块，并补齐缺失坐标区块的顺序占位。
+- **编辑器**：`PrintTemplatesPanel.vue` A4「Diseño libre」升级为二维自由排版——首次进入自动采集当前流式区块坐标（0.5mm 网格），区块可上下左右拖动、拖右下角手柄调宽高；带内容边缘/中心与其它区块边线/中线的吸附辅助线（约 2mm 阈值）、越界钳制并提示「Límite de página」、区块重叠检测标红并在工具栏显示「Bloques superpuestos: N」、双击恢复进入排版前的初始盒模型、重置排版清空 positions 并退出。标签排版沿用同一套交互（修复缩放累计位移）。
+- **词条**：`phrasebook.js` 新增二维拖动说明、重叠提示、页面边界提示并重建 `phrasebook-{zh,en,es}.json`。
+- **测试与验证**：后端 `test_print_templates.py` / `test_print_templates_render.py` 更新并新增 A4 二维移动/缩放/付款区块渲染与明细超框续页测试，58 passed；前端 `pdfPreview.test.js` 新增二维绝对定位、payments、缺失坐标占位测试，全量 54 文件 / 239 tests passed；`i18n:check`、`vite build` 通过；后端已重启并返回 ready。

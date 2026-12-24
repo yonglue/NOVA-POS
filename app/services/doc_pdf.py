@@ -26,6 +26,7 @@ from reportlab.pdfgen import canvas as _canvas
 from reportlab.platypus import (
     BaseDocTemplate,
     Frame,
+    KeepInFrame,
     NextPageTemplate,
     PageBreak,
     PageTemplate,
@@ -98,6 +99,16 @@ def _position_geometry(positions, block_type: str) -> tuple[float, Optional[floa
     else:
         width = max_w
     return left, width
+
+
+def _has_absolute_positions(positions) -> bool:
+    """A4 模板是否启用了二维自由排版（存在任意 y/h 坐标）。"""
+    if not isinstance(positions, dict):
+        return False
+    return any(
+        isinstance(box, dict) and ("y_mm" in box or "h_mm" in box)
+        for box in positions.values()
+    )
 
 
 def _inset_flow(flow, left_pt: float, width_pt: Optional[float]):
@@ -814,6 +825,31 @@ def _signatures(pairs, st):
     return table
 
 
+def _payments_block(rows, title, st):
+    """A4 自由排版里的付款 / 条件区块（对应预览里的 payments 区块）。"""
+    flow = [_p(esc(title or "PAGOS"), st["block_title"])]
+    body = []
+    value_style = ParagraphStyle("PaymentValue", parent=st["block_line"], alignment=TA_RIGHT)
+    for label, amount in rows or []:
+        body.append([
+            _p(esc(str(label or "")), st["block_line"]),
+            _p(esc(str(amount or "")), value_style),
+        ])
+    if body:
+        table = Table(body, colWidths=[_block_w() * 0.6, _block_w() * 0.4])
+        table.hAlign = "LEFT"
+        table.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ("LINEBELOW", (0, -1), (-1, -1), 0.4, LINE),
+        ]))
+        flow.append(table)
+    return flow
+
+
 # 列名 → 模板选项 key（多语言表头都认）；匹配不到的列永远保留。
 _COLUMN_OPTION_ALIASES = {
     "item_no": ("item", "ítem", "nro. / item", "#", "nro", "nro.", "no.", "序号"),
@@ -1104,6 +1140,12 @@ def build_a4_document(
 
     page_size = rows_per_page if rows_per_page and rows_per_page > 0 else max(1, len(rows))
     chunks = [list(rows[i : i + page_size]) for i in range(0, len(rows), page_size)] or [[]]
+    full_bottom = 34 * mm
+    positions = layout.get("positions") if isinstance(layout, dict) else None
+    absolute_layout = blocks is not None and _has_absolute_positions(positions)
+    positioned_blocks: list[tuple[object, float, float, float, float]] = []
+    items_position: Optional[tuple[float, float, float, float]] = None
+    items_flowable = None
 
     story = []
     if blocks is None:
@@ -1142,11 +1184,116 @@ def build_a4_document(
         # 18 行刚好填满时，多一个 spacer 也会把整页挤出一个只有页脚的空白页。
         if not (compact_rows and pin_currency_totals):
             story.append(Spacer(1, 10))
+    elif absolute_layout:
+        # 二维自由排版：各区块按 positions 的 x/y/w/h 画在第一页（坐标原点为
+        # 页边距内的内容区左上角）。明细表单独放进 Frame，行数超出会自动分页。
+        content_w_pt = _content_w()
+        content_h_pt = PAGE_H - _page_margin() - full_bottom
+        cursor_y_mm = 0.0
+
+        def box_for(block_type: str) -> tuple[float, float, float, float]:
+            nonlocal cursor_y_mm
+            raw = positions.get(block_type) if isinstance(positions, dict) else None
+            max_w_mm = content_w_pt / mm
+            max_h_mm = content_h_pt / mm
+            if isinstance(raw, dict) and "y_mm" in raw:
+                x_mm = float(raw.get("x_mm") or 0)
+                y_mm = float(raw.get("y_mm") or 0)
+                w_mm = float(raw.get("w_mm") or 0)
+                h_mm = float(raw.get("h_mm") or 0)
+            else:
+                # 兼容部分区块未提供二维坐标（例如后来重新启用某区块）：顺序往下排。
+                x_mm = 0.0
+                y_mm = cursor_y_mm
+                w_mm = max_w_mm
+                h_mm = min(30.0, max(6.0, max_h_mm - cursor_y_mm))
+                cursor_y_mm = min(max_h_mm, y_mm + h_mm + 5.0)
+            x_mm = max(0.0, min(x_mm, max(0.0, max_w_mm - 5.0)))
+            y_mm = max(0.0, min(y_mm, max(0.0, max_h_mm - 3.0)))
+            w_mm = max(5.0, min(w_mm or max_w_mm, max_w_mm - x_mm))
+            h_mm = max(3.0, min(h_mm or (max_h_mm - y_mm), max_h_mm - y_mm))
+            left = _page_margin() + x_mm * mm
+            top = PAGE_H - _page_margin() - y_mm * mm
+            return left, top, w_mm * mm, h_mm * mm
+
+        def build_with_width(width_pt: float, factory):
+            tok_w = _BLOCK_W_CTX.set(width_pt)
+            tok_l = _BLOCK_LEFT_CTX.set(0.0)
+            try:
+                return factory()
+            finally:
+                _BLOCK_W_CTX.reset(tok_w)
+                _BLOCK_LEFT_CTX.reset(tok_l)
+
+        for block_type in block_order:
+            if block_type == "header" and show_header:
+                left, top, width_pt, height_pt = box_for(block_type)
+                flow = build_with_width(
+                    width_pt,
+                    lambda: _header_block(
+                        title, doc_no, meta_lines, company, st,
+                        title_color=title_color,
+                        show_company=show_company,
+                        show_title=show_title,
+                        show_doc_no=show_doc_no,
+                        show_logo=show_logo,
+                    ),
+                )
+                positioned_blocks.append((flow, left, top, width_pt, height_pt))
+            elif block_type == "parties" and show_parties:
+                left, top, width_pt, height_pt = box_for(block_type)
+                parties = build_with_width(
+                    width_pt,
+                    lambda: _parties(
+                        left_title, left_lines, right_title, right_lines, st,
+                        show_left=show_party_left,
+                        show_right=show_party_right,
+                    ),
+                )
+                if parties is not None:
+                    positioned_blocks.append((parties, left, top, width_pt, height_pt))
+            elif block_type == "items" and show_items:
+                left, top, width_pt, height_pt = box_for(block_type)
+                items_flowable = build_with_width(
+                    width_pt,
+                    lambda: _items_table(
+                        columns, rows, st, compact=compact_rows,
+                        font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
+                        striped=item_striped, row_height_mm=item_row_height_mm,
+                        header_height_mm=item_header_height_mm,
+                        header_font_size=item_header_font_size,
+                        body_font_size=item_body_font_size,
+                    ),
+                )
+                items_position = (left, top, width_pt, height_pt)
+            elif block_type == "totals" and show_totals:
+                left, top, width_pt, height_pt = box_for(block_type)
+                def _totals_flow():
+                    flow = [_totals_table(totals, st)]
+                    if currency_totals:
+                        flow += [Spacer(1, 8), _dual_currency_totals(currency_totals[0], currency_totals[1], st)]
+                    return flow
+                positioned_blocks.append((build_with_width(width_pt, _totals_flow), left, top, width_pt, height_pt))
+            elif block_type == "payments" and pinned_payments:
+                left, top, width_pt, height_pt = box_for(block_type)
+                positioned_blocks.append((
+                    build_with_width(width_pt, lambda: _payments_block(pinned_payments, payments_title, st)),
+                    left, top, width_pt, height_pt,
+                ))
+            elif block_type == "notes" and notes:
+                left, top, width_pt, height_pt = box_for(block_type)
+                flow = build_with_width(width_pt, lambda: _notes_block(notes[0], notes[1], st))
+                positioned_blocks.append((flow, left, top, width_pt, height_pt))
+            elif block_type == "signatures" and signatures:
+                left, top, width_pt, height_pt = box_for(block_type)
+                flow = build_with_width(width_pt, lambda: _signatures(signatures, st))
+                positioned_blocks.append((flow, left, top, width_pt, height_pt))
+        # 二维排版时合计/付款已按坐标绘制，不再使用页脚固定汇总区。
+        pin_currency_totals = False
     else:
         # 模板路径：按 blocks 顺序组装正文。meta 画在 header 里；totals/payments
         # 固定页底时由页脚 canvas 负责，不在正文流里。
         items_done = False
-        positions = layout.get("positions") if isinstance(layout, dict) else None
         for block_type in block_order:
             left_pt, width_pt = _position_geometry(positions, block_type)
             tok_left = _BLOCK_LEFT_CTX.set(left_pt)
@@ -1211,7 +1358,6 @@ def build_a4_document(
 
     # 固定页底时：普通页尽量多放内容，最后一页为金额区预留空间。
     # PAGOS 与合计左右并排后，页底高度取两者较高的一侧；正文让开该高度即可。
-    full_bottom = 34 * mm
     pinned = list(pinned_payments or []) if pin_currency_totals else []
     footer_top = summary_top(len(totals), len(pinned)) if pin_currency_totals else full_bottom
     body_gap = 1 * mm if compact_rows else 4 * mm
@@ -1228,30 +1374,82 @@ def build_a4_document(
     )
     full_frame = Frame(_page_margin(), full_bottom, _content_w(), PAGE_H - _page_margin() - full_bottom, id="body")
     last_frame = Frame(_page_margin(), last_bottom, _content_w(), PAGE_H - _page_margin() - last_bottom, id="last")
-    if pin_currency_totals:
-        templates = [PageTemplate(id="last", frames=[last_frame])]
-        if not pin_totals_every_page and len(chunks) > 1:
-            templates.insert(0, PageTemplate(id="full", frames=[full_frame]))
+    if absolute_layout:
+        if items_position is not None and items_flowable is not None:
+            item_left, item_top, item_width, item_height = items_position
+            item_bottom = max(full_bottom, item_top - item_height)
+            first_frame = Frame(
+                item_left, item_bottom, item_width, max(1.0, item_top - item_bottom),
+                leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="items_first",
+            )
+            later_frame = Frame(
+                item_left, full_bottom, item_width,
+                max(1.0, PAGE_H - _page_margin() - full_bottom),
+                leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="items_later",
+            )
+            story = [items_flowable]
+        else:
+            first_frame = Frame(
+                _page_margin(), full_bottom, max(1.0, _content_w()), 1.0,
+                leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="dummy",
+            )
+            later_frame = first_frame
+            story = [Spacer(1, 0.1)]
+        def _draw_first(canv, _doc):
+            for flow, left, top, width_pt, height_pt in positioned_blocks:
+                content = list(flow) if isinstance(flow, (list, tuple)) else [flow]
+                kif = KeepInFrame(width_pt, height_pt, content, mode="shrink", hAlign="LEFT", vAlign="TOP")
+                kif.canv = canv
+                _, actual_h = kif.wrap(width_pt, height_pt)
+                kif.drawOn(canv, left, top - actual_h)
+
+        templates = [
+            PageTemplate(id="first", frames=[first_frame], onPage=_draw_first),
+            PageTemplate(id="later", frames=[later_frame]),
+        ]
+        doc.addPageTemplates(templates)
+        doc.build(
+            story,
+            canvasmaker=lambda *a, **kw: _NumberedCanvas(
+                *a,
+                footer_note=footer_note,
+                show_page_numbers=show_page_numbers,
+                footer_band=None,
+                footer_totals=None,
+                footer_payments=None,
+                footer_payments_title=payments_title,
+                footer_summary_every_page=False,
+                page_border=page_border,
+                watermark_text=watermark_text,
+                watermark_color=watermark_color,
+                **kw,
+            ),
+        )
     else:
-        templates = [PageTemplate(id="a4", frames=[full_frame])]
-    doc.addPageTemplates(templates)
-    doc.build(
-        story,
-        canvasmaker=lambda *a, **kw: _NumberedCanvas(
-            *a,
-            footer_note=footer_note,
-            show_page_numbers=show_page_numbers,
-            footer_band=currency_totals if pin_currency_totals and currency_totals else None,
-            footer_totals=totals if pin_currency_totals else None,
-            footer_payments=pinned or None,
-            footer_payments_title=payments_title,
-            footer_summary_every_page=pin_totals_every_page,
-            page_border=page_border,
-            watermark_text=watermark_text,
-            watermark_color=watermark_color,
-            **kw,
-        ),
-    )
+        if pin_currency_totals:
+            templates = [PageTemplate(id="last", frames=[last_frame])]
+            if not pin_totals_every_page and len(chunks) > 1:
+                templates.insert(0, PageTemplate(id="full", frames=[full_frame]))
+        else:
+            templates = [PageTemplate(id="a4", frames=[full_frame])]
+        doc.addPageTemplates(templates)
+        doc.build(
+            story,
+            canvasmaker=lambda *a, **kw: _NumberedCanvas(
+                *a,
+                footer_note=footer_note,
+                show_page_numbers=show_page_numbers,
+                footer_band=currency_totals if pin_currency_totals and currency_totals else None,
+                footer_totals=totals if pin_currency_totals else None,
+                footer_payments=pinned or None,
+                footer_payments_title=payments_title,
+                footer_summary_every_page=pin_totals_every_page,
+                page_border=page_border,
+                watermark_text=watermark_text,
+                watermark_color=watermark_color,
+                **kw,
+            ),
+        )
     _fit_pdf_to_paper(pdf_path, paper)
     apply_pdf_copies(pdf_path, layout)
 

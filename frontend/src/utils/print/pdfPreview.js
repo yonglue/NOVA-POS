@@ -1152,10 +1152,9 @@ function renderBlock(block, model) {
 function buildCss(paper, pxWidth, pageMarginMm = 0) {
   const mm = PAPER_MM[paper] || PAPER_MM.a4;
   const scale = pxWidth / 794;
-  const padX = pageMarginMm > 0
-    ? Math.round((pageMarginMm / mm.w) * pxWidth)
-    : Math.round(52 * scale);
-  const padY = Math.round(44 * scale);
+  const padX = pageMarginMm > 0 ? `${pageMarginMm}mm` : `${Math.round(52 * scale)}px`;
+  const padY = pageMarginMm > 0 ? `${pageMarginMm}mm` : `${Math.round(44 * scale)}px`;
+  const padBottom = pageMarginMm > 0 ? `${pageMarginMm}mm` : `${Math.round(44 * scale * 0.85)}px`;
   const baseFont = Math.max(8.5, 11.5 * scale).toFixed(1);
   return `
     * { box-sizing: border-box; }
@@ -1170,7 +1169,7 @@ function buildCss(paper, pxWidth, pageMarginMm = 0) {
       width: ${pxWidth}px;
       min-height: ${Math.round((pxWidth * mm.h) / mm.w)}px;
       background: #fff;
-      padding: ${padY}px ${padX}px ${Math.round(padY * 0.85)}px;
+      padding: ${padY} ${padX} ${padBottom};
       box-shadow: 0 6px 24px rgba(15,23,42,.16);
       font-size: ${baseFont}px;
       line-height: 1.42;
@@ -1185,6 +1184,9 @@ function buildCss(paper, pxWidth, pageMarginMm = 0) {
       color: #cbd5e1; opacity: .85; pointer-events: none; user-select: none; z-index: 0;
       white-space: nowrap; overflow: hidden;
     }
+    .pdf-canvas { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; gap: 1.05em; }
+    .pdf-canvas.positioned { display: block; }
+    .pdf-canvas.positioned .pdf-block { position: absolute; overflow: hidden; }
     .pdf-block { min-width: 0; border-radius: 2px; position: relative; z-index: 1; }
     .doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.4em; }
     .company-brand { display: flex; align-items: center; gap: .8em; }
@@ -1350,13 +1352,57 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   }
   const positions = template && template.positions && typeof template.positions === "object" ? template.positions : null;
   const supportsPositions = ["sales_order", "quotation", "purchase_order"].includes(model.family);
+  const mm = PAPER_MM[paper] || PAPER_MM.a4;
+  const pxWidth = Math.round((mm.w / 210) * 794);
+  const marginRaw = Number(headerOpts.page_margin_mm) || 0;
+  const hasCustomMargin = marginRaw >= 5 && marginRaw <= 20;
+  const layoutMarginMm = hasCustomMargin ? marginRaw : 16;
+  const cssMarginMm = supportsPositions ? layoutMarginMm : hasCustomMargin ? marginRaw : 0;
+  const contentWmm = Math.max(20, mm.w - 2 * layoutMarginMm);
+  const contentHmm = Math.max(20, mm.h - layoutMarginMm - 34);
+  const A4_POSITION_TYPES = ["header", "parties", "items", "totals", "payments", "notes", "signatures"];
+  const hasAbsolute =
+    Boolean(positions) &&
+    supportsPositions &&
+    Object.values(positions).some(
+      (box) => box && typeof box === "object" && ("y_mm" in box || "h_mm" in box),
+    );
+  const fmtMm = (value) => String(Math.round(Number(value) * 100) / 100);
   const sections = [];
+  let cursorYmm = 0;
   for (const block of blocks) {
     if (!block || block.enabled === false) continue;
+    if (hasAbsolute && (block.type === "meta" || block.type === "footer")) continue;
     const inner = renderBlock(block, model);
     if (!inner) continue;
     let boxStyle = "";
-    if (positions && supportsPositions) {
+    if (hasAbsolute) {
+      if (A4_POSITION_TYPES.includes(block.type)) {
+        const raw = positions[block.type];
+        let x = 0;
+        let y = 0;
+        let w = contentWmm;
+        let h = 0;
+        if (raw && typeof raw === "object" && "y_mm" in raw) {
+          x = Number(raw.x_mm) || 0;
+          y = Number(raw.y_mm) || 0;
+          w = Number(raw.w_mm) || 0;
+          h = Number(raw.h_mm) || 0;
+        } else {
+          // 与后端一致：未提供二维坐标的区块按顺序向下占位。
+          x = 0;
+          y = cursorYmm;
+          w = contentWmm;
+          h = Math.min(30, Math.max(6, contentHmm - cursorYmm));
+          cursorYmm = Math.min(contentHmm, y + h + 5);
+        }
+        x = Math.max(0, Math.min(x, Math.max(0, contentWmm - 5)));
+        y = Math.max(0, Math.min(y, Math.max(0, contentHmm - 3)));
+        w = Math.max(5, Math.min(w || contentWmm, contentWmm - x));
+        h = Math.max(3, Math.min(h || contentHmm - y, contentHmm - y));
+        boxStyle = ` style="left:${fmtMm(x)}mm;top:${fmtMm(y)}mm;width:${fmtMm(w)}mm;height:${fmtMm(h)}mm"`;
+      }
+    } else if (positions && supportsPositions) {
       const box = positions[block.type];
       if (box && typeof box === "object") {
         const x = Math.max(0, Math.min(150, Number(box.x_mm) || 0));
@@ -1369,10 +1415,6 @@ export function renderPdfPreviewHtml(docType, paper, template) {
     }
     sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}"${boxStyle}>${inner}</section>`);
   }
-  const mm = PAPER_MM[paper] || PAPER_MM.a4;
-  const pxWidth = Math.round((mm.w / 210) * 794);
-  const marginRaw = Number(headerOpts.page_margin_mm) || 0;
-  const pageMarginMm = marginRaw >= 5 && marginRaw <= 20 ? marginRaw : 0;
   let printLayerStyle = "";
   if (model.family === "preprint") {
     const metaBlock = blocks.find((b) => b && b.type === "meta");
@@ -1389,6 +1431,12 @@ export function renderPdfPreviewHtml(docType, paper, template) {
     model.family === "preprint"
       ? `<div class="print-layer"${printLayerStyle}>${sections.join("\n    ")}</div>`
       : sections.join("\n    ");
+  const canvasStyle = hasAbsolute
+    ? ` data-content-w-mm="${fmtMm(contentWmm)}" data-content-h-mm="${fmtMm(contentHmm)}" style="width:${fmtMm(contentWmm)}mm;height:${fmtMm(contentHmm)}mm"`
+    : "";
+  const canvasHtml = `<div class="pdf-canvas${hasAbsolute ? " positioned" : ""}"${canvasStyle}>
+    ${layerHtml}
+  </div>`;
   const watermarkText = String(headerOpts.watermark_text || "").trim();
   const watermarkColor = safeColor(headerOpts.watermark_color, "#cbd5e1");
   const watermarkHtml = watermarkText
@@ -1400,13 +1448,13 @@ export function renderPdfPreviewHtml(docType, paper, template) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vista previa</title>
-<style>${buildCss(paper, pxWidth, pageMarginMm)}</style>
+<style>${buildCss(paper, pxWidth, cssMarginMm)}</style>
 </head>
 <body>
 <div class="viewport">
   <main class="sheet">
     ${watermarkHtml}
-    ${layerHtml}
+    ${canvasHtml}
   </main>
 </div>
 </body>

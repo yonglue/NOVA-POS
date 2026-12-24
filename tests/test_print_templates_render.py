@@ -1016,3 +1016,51 @@ def test_a4_positions_default_render_unchanged(tmp_path):
     without_positions = _render_order(tmp_path / "plain.pdf", item_count=2)
     hydrated = _render_order(tmp_path / "hydrated.pdf", item_count=2, layout=layout)
     assert _pages(without_positions) == _pages(hydrated)
+
+
+def test_a4_positions_2d_move_resize_and_render_payments(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["positions"] = {
+        "header": {"x_mm": 24, "y_mm": 22, "w_mm": 120, "h_mm": 28},
+        "parties": {"x_mm": 10, "y_mm": 58, "w_mm": 168, "h_mm": 34},
+        "items": {"x_mm": 8, "y_mm": 98, "w_mm": 160, "h_mm": 66},
+        "totals": {"x_mm": 100, "y_mm": 176, "w_mm": 60, "h_mm": 42},
+        "payments": {"x_mm": 10, "y_mm": 176, "w_mm": 70, "h_mm": 32},
+        "notes": {"x_mm": 10, "y_mm": 222, "w_mm": 170, "h_mm": 18},
+    }
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    path = _render_order(tmp_path / "positioned2d.pdf", item_count=2, layout=layout)
+    pages = _pages(path)
+    assert len(pages) >= 1
+    text = "\n".join(pages)
+    assert "VALERY" in text
+    assert "Producto de prueba" in text
+    assert "TOTAL USD:" in text
+    assert "Efectivo USD" in text
+    assert "Referencia" in text
+    with fitz.open(path) as doc:
+        page = doc[0]
+        valery = [w for w in page.get_text("words") if w[4] == "VALERY"]
+        assert valery
+        # 坐标原点 = 页边距内左上角：x=16+24mm, y≈16+22mm
+        assert abs(valery[0][0] - (16 + 24) * MM) < 6
+        assert abs(valery[0][1] - (16 + 22) * MM) < 6
+
+
+def test_a4_positions_2d_large_items_table_continues_to_next_page(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["positions"] = {
+        "header": {"x_mm": 0, "y_mm": 0, "w_mm": 178, "h_mm": 24},
+        "parties": {"x_mm": 0, "y_mm": 28, "w_mm": 178, "h_mm": 30},
+        "items": {"x_mm": 0, "y_mm": 70, "w_mm": 150, "h_mm": 60},
+        "totals": {"x_mm": 110, "y_mm": 190, "w_mm": 68, "h_mm": 46},
+        "payments": {"x_mm": 0, "y_mm": 190, "w_mm": 70, "h_mm": 30},
+        "notes": {"x_mm": 0, "y_mm": 226, "w_mm": 178, "h_mm": 16},
+    }
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    path = _render_order(tmp_path / "positioned2d_multi.pdf", item_count=30, layout=layout)
+    pages = _pages(path)
+    assert len(pages) >= 2
+    combined = "\n".join(pages)
+    assert combined.count("Producto de prueba") >= 30
+    assert "Producto de prueba" in pages[0] and "Producto de prueba" in pages[1]

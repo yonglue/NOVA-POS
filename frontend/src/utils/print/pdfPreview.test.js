@@ -554,7 +554,7 @@ describe("pdf preview payroll and preprint columns plus fine layout params", () 
     });
     expect(html).toContain("PEDIDO PERSONALIZADO");
     expect(html).not.toContain("FORMA LIBRE");
-    expect(html).toContain("padding: 44px 76px 37px");  // 20mm over 210mm A4 width
+    expect(html).toContain("padding: 20mm 20mm 20mm");  // 页边距与真实 PDF 对齐（20mm）
     expect(html).toContain("--row-pad-y:3.60mm");
     expect(html).toContain("--head-pad-y:2.60mm");
   });
@@ -615,5 +615,36 @@ describe("pdf preview template positions", () => {
     });
     expect(plain).not.toContain('data-block-type="header" style=');
     expect(plain).not.toContain('data-block-type="items" style=');
+  });
+
+  it("renders A4 two-dimensional boxes with x/y/width/height and payments", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: blocks(["header", "parties", "meta", "items", "totals", "payments", "notes", "footer"]),
+      positions: {
+        header: { x_mm: 24, y_mm: 22, w_mm: 120, h_mm: 28 },
+        parties: { x_mm: 10, y_mm: 58, w_mm: 168, h_mm: 34 },
+        items: { x_mm: 8, y_mm: 98, w_mm: 160, h_mm: 66 },
+        totals: { x_mm: 100, y_mm: 176, w_mm: 60, h_mm: 42 },
+        payments: { x_mm: 10, y_mm: 176, w_mm: 70, h_mm: 32 },
+        notes: { x_mm: 10, y_mm: 222, w_mm: 170, h_mm: 18 },
+      },
+    });
+    expect(html).toContain('class="pdf-canvas positioned"');
+    expect(html).toContain('data-content-w-mm="178" data-content-h-mm="247"');
+    expect(html).toContain('data-block-type="header" style="left:24mm;top:22mm;width:120mm;height:28mm"');
+    expect(html).toContain('data-block-type="items" style="left:8mm;top:98mm;width:160mm;height:66mm"');
+    expect(html).toContain('data-block-type="payments" style="left:10mm;top:176mm;width:70mm;height:32mm"');
+    expect(html).not.toContain('data-block-type="meta"');
+    expect(html).not.toContain('data-block-type="footer"');
+  });
+
+  it("lays out blocks without 2D coordinates sequentially in A4 absolute mode", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: blocks(["header", "items"]),
+      positions: {
+        header: { x_mm: 0, y_mm: 0, w_mm: 178, h_mm: 24 },
+      },
+    });
+    expect(html).toContain('data-block-type="items" style="left:0mm;top:0mm;width:178mm;height:30mm"');
   });
 });

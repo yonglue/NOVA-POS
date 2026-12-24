@@ -47,17 +47,17 @@ LABEL_LAYOUT_DEFAULTS: dict[str, Any] = {k: v["default"] for k, v in LABEL_LAYOU
 # 可视化排版（模板 body.positions）：A4 支持水平偏移 + 宽度；标签支持 x/y/宽/高。
 # 未出现在 positions 的区块仍按原本流式布局，保证默认输出不变。
 POSITION_SPECS: dict[str, dict[str, Any]] = {
-    "x_mm": {"type": "float", "min": 0, "max": 150, "label": "X (mm)"},
-    "y_mm": {"type": "float", "min": 0, "max": 180, "label": "Y (mm)"},
+    "x_mm": {"type": "float", "min": 0, "max": 205, "label": "X (mm)"},
+    "y_mm": {"type": "float", "min": 0, "max": 280, "label": "Y (mm)"},
     "w_mm": {"type": "float", "min": 5, "max": 210, "label": "Ancho (mm)"},
-    "h_mm": {"type": "float", "min": 3, "max": 180, "label": "Alto (mm)"},
+    "h_mm": {"type": "float", "min": 3, "max": 280, "label": "Alto (mm)"},
 }
 POSITION_FIELDS_BY_FAMILY: dict[str, tuple[str, ...]] = {
-    "pdf": ("x_mm", "w_mm"),
+    "pdf": ("x_mm", "y_mm", "w_mm", "h_mm"),
     "label": ("x_mm", "y_mm", "w_mm", "h_mm"),
 }
 POSITION_BLOCKS_BY_FAMILY: dict[str, tuple[str, ...]] = {
-    "pdf": ("header", "parties", "items", "totals", "notes", "signatures"),
+    "pdf": ("header", "parties", "items", "totals", "payments", "notes", "signatures"),
     "label": ("name", "barcode", "price", "product_code", "type"),
 }
 

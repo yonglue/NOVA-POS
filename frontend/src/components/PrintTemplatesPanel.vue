@@ -717,9 +717,14 @@
                   <p class="text-[11px] text-muted">
                     {{ isLabelLayoutTarget
                       ? $tv("Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer")
-                      : $tv("Arrastre los bloques horizontalmente; use el borde derecho para cambiar el ancho · doble clic = restablecer") }}
+                      : $tv("Arrastre los bloques en cualquier dirección; use la esquina para cambiar ancho y alto · doble clic = restablecer") }}
                   </p>
                 </div>
+                <span
+                  v-if="layoutOverlap > 0"
+                  class="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2.5 py-1 text-[11px] font-bold text-danger"
+                  data-testid="print-layout-overlap"
+                >{{ $tv("Bloques superpuestos") }}: {{ layoutOverlap }}</span>
                 <button
                   type="button"
                   class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-bold text-muted hover:border-accent hover:text-primary"
@@ -1361,7 +1366,9 @@ watch(isCalibrationActive, () => {
 
 const layoutMode = ref(false);
 const layoutBaseline = ref({});
-const A4_LAYOUT_BLOCKS = ["header", "parties", "items", "totals", "notes", "signatures"];
+const layoutOverlap = ref(0);
+const A4_LAYOUT_BLOCKS = ["header", "parties", "items", "totals", "payments", "notes", "signatures"];
+const A4_POSITION_DOCS = ["sales_order", "quotation", "purchase_order"];
 const LABEL_LAYOUT_BLOCKS = ["name", "barcode", "price", "product_code", "type"];
 const isLabelLayoutTarget = computed(
   () => Boolean(draft.value && current.value && current.value.doc_type === "label" && family.value === "label" && previewHtml.value),
@@ -1373,6 +1380,7 @@ const isA4LayoutTarget = computed(
       current.value.paper === "a4" &&
       current.value.renderer === "pdf" &&
       family.value === "pdf" &&
+      A4_POSITION_DOCS.includes(current.value.doc_type) &&
       previewHtml.value,
   ),
 );
@@ -1405,15 +1413,15 @@ function saveLabelLayoutBox(type, box) {
   };
 }
 
-function saveA4LayoutBox(type, x, w) {
+function saveA4LayoutBox(type, box) {
   const map = layoutPositions(true);
   if (!map) return;
-  const box = {};
-  if (x > 0.01) box.x_mm = Math.round(Math.max(0, Math.min(150, x)) * 10) / 10;
-  if (w > 0.01) box.w_mm = Math.round(Math.max(5, Math.min(210, w)) * 10) / 10;
-  if (Object.keys(box).length) map[type] = box;
-  else delete map[type];
-  if (!Object.keys(map).length) delete draft.value.positions;
+  map[type] = {
+    x_mm: Math.round(Math.max(0, Number(box.x) || 0) * 10) / 10,
+    y_mm: Math.round(Math.max(0, Number(box.y) || 0) * 10) / 10,
+    w_mm: Math.round(Math.max(5, Number(box.w) || 5) * 10) / 10,
+    h_mm: Math.round(Math.max(3, Number(box.h) || 3) * 10) / 10,
+  };
 }
 
 function removeLayoutBox(type) {
@@ -1426,6 +1434,7 @@ function removeLayoutBox(type) {
 function clearLayoutPositions() {
   if (draft.value && draft.value.positions) delete draft.value.positions;
   layoutBaseline.value = {};
+  layoutOverlap.value = 0;
   layoutMode.value = false;
 }
 
@@ -1443,6 +1452,17 @@ function restoreLayoutBlock(type) {
     }
     return;
   }
+  const base = layoutBaseline.value?.[type];
+  if (base && Number.isFinite(Number(base.y_mm)) && Number(base.h_mm) > 0) {
+    saveA4LayoutBox(type, {
+      x: Number(base.x_mm) || 0,
+      y: Number(base.y_mm) || 0,
+      w: Number(base.w_mm) || 160,
+      h: Number(base.h_mm) || 20,
+    });
+    frozenPreviewHtml.value = null;
+    return;
+  }
   removeLayoutBox(type);
   frozenPreviewHtml.value = null;
 }
@@ -1456,6 +1476,47 @@ function toggleLayout() {
 
 function roundLayoutHalf(value) {
   return Math.round(value * 2) / 2;
+}
+
+function captureA4LayoutPositions(doc, blocks, fillMissingOnly = false) {
+  if (!draft.value) return false;
+  const canvas = doc.querySelector(".pdf-canvas");
+  if (!canvas) return false;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const contentW = Math.max(40, Number(canvas.getAttribute("data-content-w-mm")) || 178);
+  const contentH = Math.max(40, Number(canvas.getAttribute("data-content-h-mm")) || 247);
+  const pxPerMm = rect.width / contentW;
+  const map = layoutPositions(true);
+  if (!map) return false;
+  let changed = false;
+  for (const el of blocks) {
+    const type = el.getAttribute("data-block-type") || "";
+    if (!A4_LAYOUT_BLOCKS.includes(type)) continue;
+    const existing = map[type];
+    if (
+      fillMissingOnly &&
+      existing &&
+      Number.isFinite(Number(existing.x_mm)) &&
+      Number.isFinite(Number(existing.y_mm)) &&
+      Number(existing.w_mm) > 0 &&
+      Number(existing.h_mm) > 0
+    ) continue;
+    const br = el.getBoundingClientRect();
+    if (br.width <= 0 || br.height <= 0) continue;
+    let x = roundLayoutHalf((br.left - rect.left) / pxPerMm);
+    let y = roundLayoutHalf((br.top - rect.top) / pxPerMm);
+    x = Math.max(0, Math.min(Math.max(0, contentW - 5), x));
+    y = Math.max(0, Math.min(Math.max(0, contentH - 3), y));
+    const w = Math.max(5, Math.min(roundLayoutHalf(br.width / pxPerMm), contentW - x));
+    const h = Math.max(3, Math.min(roundLayoutHalf(br.height / pxPerMm), contentH - y));
+    map[type] = { x_mm: x, y_mm: y, w_mm: w, h_mm: h };
+    changed = true;
+  }
+  if (!changed) return false;
+  if (!Object.keys(map).length) delete draft.value.positions;
+  layoutBaseline.value = JSON.parse(JSON.stringify(layoutPositions(false) || {}));
+  return true;
 }
 
 function captureLabelLayoutPositions(doc, blocks) {
@@ -1958,6 +2019,22 @@ function readColumnPercents(colEls) {
   return px.map((v) => (v / sum) * 100);
 }
 
+function a4BoxesComplete(blocks) {
+  const map = layoutPositions(false) || {};
+  return blocks.every((el) => {
+    const type = el.getAttribute("data-block-type") || "";
+    if (!A4_LAYOUT_BLOCKS.includes(type)) return true;
+    const box = map[type];
+    return Boolean(
+      box &&
+        Number.isFinite(Number(box.x_mm)) &&
+        Number.isFinite(Number(box.y_mm)) &&
+        Number(box.w_mm) > 0 &&
+        Number(box.h_mm) > 0,
+    );
+  });
+}
+
 /** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
 function onPreviewLoad() {
   if (previewCleanup) {
@@ -1987,6 +2064,18 @@ function onPreviewLoad() {
     });
     if (labelEl && !labelEl.classList.contains("positioned") && !complete) {
       if (captureLabelLayoutPositions(doc, blocks)) return;
+    }
+  }
+
+  // A4 进入自由排版前：把流式区块采集为 {x,y,w,h}，随后预览切换为二维绝对定位；
+  // 已启用二维但个别后启用区块缺少坐标时，按当前渲染结果补齐并回到保存值。
+  if (isLayoutActive.value && isA4LayoutTarget.value) {
+    const canvas = doc.querySelector(".pdf-canvas");
+    if (canvas) {
+      const positioned = canvas.classList.contains("positioned");
+      if (!positioned || !a4BoxesComplete(blocks)) {
+        if (captureA4LayoutPositions(doc, blocks, positioned)) return;
+      }
     }
   }
 
@@ -2027,6 +2116,10 @@ function onPreviewLoad() {
       border: 1px dashed rgba(79,140,255,.55); border-radius: 2px; z-index: 5;
     }
     .layout-frame.is-active { border-color: #4f8cff; background: rgba(79,140,255,.05); }
+    .layout-frame.is-overlapping { border-color: #dc2626; background: rgba(220,38,38,.06); }
+    .layout-guide { position: absolute; pointer-events: none; z-index: 7; background: #e11d48; opacity: .9; display: none; }
+    .layout-guide.v { top: 0; width: 1px; height: 100%; }
+    .layout-guide.h { left: 0; height: 1px; width: 100%; }
     .layout-resize-handle {
       position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box; z-index: 8;
     }
@@ -2385,256 +2478,388 @@ function onPreviewLoad() {
     }
   }
 
-  // ── A4 / 标签自由排版：纸面拖动 + 手柄缩放 + 双击还原 ───────────────
+  // ── A4 / 标签自由排版：纸面 2D 拖动 + 右下角调宽高 + 吸附/重叠提示 + 双击还原 ──
   let activeLayoutCleanup = null;
   if (isLayoutActive.value) {
     const win = doc.defaultView || doc;
     const isLabel = isLabelLayoutTarget.value;
     const allowedBlocks = isLabel ? LABEL_LAYOUT_BLOCKS : A4_LAYOUT_BLOCKS;
     const targetEls = blocks.filter((el) => allowedBlocks.includes(el.getAttribute("data-block-type") || ""));
-    if (targetEls.length) {
-      const sheet = doc.querySelector(".sheet");
-      const labelEl = isLabel ? doc.querySelector(".label") : null;
-      const labelReady = !isLabel || labelEl?.classList.contains("positioned");
-      if (labelReady) {
-        doc.body.classList.add("is-layout-editing");
-        const sheetRect = sheet ? sheet.getBoundingClientRect() : { width: 1 };
-        const labelRect = labelEl ? labelEl.getBoundingClientRect() : { width: 1, height: 1 };
-        const paperSize = draft.value?.paper_size || {};
-        const paperW = isLabel ? Math.max(5, Number(paperSize.width_mm) || 40) : 0;
-        const paperH = isLabel ? Math.max(5, Number(paperSize.height_mm) || 60) : 0;
-        const mmPerPx = isLabel
-          ? paperW / Math.max(1, labelRect.width || 1)
-          : 210 / Math.max(1, sheetRect.width || 1);
-        let a4ContentWidthMm = 180;
-        if (!isLabel && sheet) {
-          try {
-            const cs = win.getComputedStyle(sheet);
-            const totalPx = sheet.clientWidth || 1;
-            const innerRatio = Math.max(0.1, (totalPx - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)) / totalPx);
-            a4ContentWidthMm = Math.max(40, 210 * innerRatio);
-          } catch {
-            a4ContentWidthMm = 180;
+    const canvasEl = isLabel ? null : doc.querySelector(".pdf-canvas");
+    const labelEl = isLabel ? doc.querySelector(".label") : null;
+    const ready = isLabel
+      ? Boolean(labelEl?.classList.contains("positioned"))
+      : Boolean(canvasEl?.classList.contains("positioned"));
+    if (targetEls.length && ready) {
+      doc.body.classList.add("is-layout-editing");
+      const labelRect = labelEl ? labelEl.getBoundingClientRect() : { width: 1, height: 1 };
+      const canvasRect = canvasEl ? canvasEl.getBoundingClientRect() : { width: 1, height: 1 };
+      const paperSize = draft.value?.paper_size || {};
+      const paperW = isLabel ? Math.max(5, Number(paperSize.width_mm) || 40) : 0;
+      const paperH = isLabel ? Math.max(5, Number(paperSize.height_mm) || 60) : 0;
+      const a4ContentWidthMm = isLabel
+        ? 0
+        : Math.max(40, Number(canvasEl?.getAttribute?.("data-content-w-mm")) || 178);
+      const a4ContentHeightMm = isLabel
+        ? 0
+        : Math.max(40, Number(canvasEl?.getAttribute?.("data-content-h-mm")) || 247);
+      const mmPerPx = isLabel
+        ? paperW / Math.max(1, labelRect.width || 1)
+        : a4ContentWidthMm / Math.max(1, canvasRect.width || 1);
+      const minSizeFor = (type) => {
+        if (isLabel) return { w: 5, h: 3 };
+        return { w: 12, h: type === "items" ? 15 : 5 };
+      };
+
+      const elByType = new Map();
+      const frameByType = new Map();
+      const boxByType = new Map();
+      const layoutFrames = [];
+      let layoutTip = null;
+      let activeLayout = null;
+      let guideV = null;
+      let guideH = null;
+      let lastLayoutTap = { type: "", at: 0, x: 0, y: 0 };
+
+      const showLayoutTip = (clientX, clientY, text) => {
+        if (!layoutTip) {
+          layoutTip = doc.createElement("div");
+          layoutTip.className = "col-resize-tip";
+          doc.body.appendChild(layoutTip);
+        }
+        layoutTip.textContent = text;
+        layoutTip.style.display = "block";
+        const maxLeft = Math.max(8, (doc.documentElement.clientWidth || 800) - 170);
+        layoutTip.style.left = `${Math.min(maxLeft, Math.max(8, clientX + 12))}px`;
+        layoutTip.style.top = `${Math.max(8, clientY - 30)}px`;
+      };
+      const hideLayoutTip = () => {
+        if (layoutTip) layoutTip.style.display = "none";
+      };
+
+      const frameStyleFor = (box) =>
+        `left:${box.x}mm;top:${box.y}mm;width:${box.w}mm;height:${box.h}mm;`;
+
+      const applyBlockDom = (type, box) => {
+        const el = elByType.get(type);
+        if (!el) return;
+        el.style.left = `${box.x}mm`;
+        el.style.top = `${box.y}mm`;
+        el.style.width = `${box.w}mm`;
+        el.style.height = `${box.h}mm`;
+        if (!isLabel) el.style.marginLeft = "";
+        const frame = frameByType.get(type);
+        if (frame) frame.setAttribute("style", frameStyleFor(box));
+        boxByType.set(type, { ...box });
+      };
+
+      const overlapSetFor = () => {
+        const overlapping = new Set();
+        if (isLabel) return overlapping;
+        const entries = Array.from(boxByType.entries());
+        for (let i = 0; i < entries.length; i += 1) {
+          const [ta, a] = entries[i];
+          for (let j = i + 1; j < entries.length; j += 1) {
+            const [tb, b] = entries[j];
+            const overlapX = a.x < b.x + b.w - 0.5 && a.x + a.w - 0.5 > b.x;
+            const overlapY = a.y < b.y + b.h - 0.5 && a.y + a.h - 0.5 > b.y;
+            if (overlapX && overlapY) {
+              overlapping.add(ta);
+              overlapping.add(tb);
+            }
           }
         }
+        return overlapping;
+      };
 
-        const elByType = new Map();
-        const frameByType = new Map();
-        const layoutFrames = [];
-        let layoutTip = null;
-        let activeLayout = null;
-        let lastLayoutTap = { type: "", at: 0, x: 0, y: 0 };
+      const updateOverlap = () => {
+        const overlapping = overlapSetFor();
+        for (const [type, frame] of frameByType) {
+          frame.classList.toggle("is-overlapping", overlapping.has(type));
+        }
+        layoutOverlap.value = overlapping.size;
+        return overlapping;
+      };
 
-        const showLayoutTip = (clientX, clientY, text) => {
-          if (!layoutTip) {
-            layoutTip = doc.createElement("div");
-            layoutTip.className = "col-resize-tip";
-            doc.body.appendChild(layoutTip);
+      const hideGuides = () => {
+        if (guideV) guideV.style.display = "none";
+        if (guideH) guideH.style.display = "none";
+      };
+      const showGuides = (vx, hy) => {
+        if (guideV) {
+          if (vx == null) guideV.style.display = "none";
+          else {
+            guideV.style.display = "block";
+            guideV.style.left = `${vx}mm`;
           }
-          layoutTip.textContent = text;
-          layoutTip.style.display = "block";
-          const maxLeft = Math.max(8, (doc.documentElement.clientWidth || 800) - 130);
-          layoutTip.style.left = `${Math.min(maxLeft, Math.max(8, clientX + 12))}px`;
-          layoutTip.style.top = `${Math.max(8, clientY - 30)}px`;
-        };
-        const hideLayoutTip = () => {
-          if (layoutTip) layoutTip.style.display = "none";
-        };
+        }
+        if (guideH) {
+          if (hy == null) guideH.style.display = "none";
+          else {
+            guideH.style.display = "block";
+            guideH.style.top = `${hy}mm`;
+          }
+        }
+      };
+      const snapAxis = (anchors, targets, threshold = 2) => {
+        let best = null;
+        for (const anchor of anchors) {
+          for (const target of targets) {
+            const delta = target - anchor;
+            if (Math.abs(delta) <= threshold && (!best || Math.abs(delta) < Math.abs(best.delta))) {
+              best = { delta, target };
+            }
+          }
+        }
+        return best;
+      };
+      const snapTargetsFor = (excludeType) => {
+        const xs = [0, a4ContentWidthMm / 2, a4ContentWidthMm];
+        const ys = [0, a4ContentHeightMm / 2, a4ContentHeightMm];
+        for (const [t, b] of boxByType) {
+          if (t === excludeType) continue;
+          xs.push(b.x, b.x + b.w / 2, b.x + b.w);
+          ys.push(b.y, b.y + b.h / 2, b.y + b.h);
+        }
+        return { xs, ys };
+      };
 
-        const frameStyleFor = (box) =>
-          `left:${box.x_mm ?? box.x}mm;top:${box.y_mm ?? box.y}mm;width:${box.w_mm ?? box.w}mm;height:${box.h_mm ?? box.h}mm;`;
+      for (const el of targetEls) {
+        const type = el.getAttribute("data-block-type") || "";
+        if (!type) continue;
+        elByType.set(type, el);
+        const raw = layoutBox(type) || {};
+        const min = minSizeFor(type);
+        let box;
+        if (isLabel) {
+          box = {
+            x: Math.max(0, Number(raw.x_mm) || 0),
+            y: Math.max(0, Number(raw.y_mm) || 0),
+            w: Math.max(min.w, Number(raw.w_mm) || min.w),
+            h: Math.max(min.h, Number(raw.h_mm) || min.h),
+          };
+        } else {
+          box = {
+            x: Math.max(0, Number(raw.x_mm) || 0),
+            y: Math.max(0, Number(raw.y_mm) || 0),
+            w: Math.max(min.w, Number(raw.w_mm) || a4ContentWidthMm),
+            h: Math.max(min.h, Number(raw.h_mm) || min.h),
+          };
+          box.w = Math.max(min.w, Math.min(box.w, a4ContentWidthMm));
+          box.h = Math.max(min.h, Math.min(box.h, a4ContentHeightMm));
+          box.x = Math.max(0, Math.min(box.x, Math.max(0, a4ContentWidthMm - box.w)));
+          box.y = Math.max(0, Math.min(box.y, Math.max(0, a4ContentHeightMm - box.h)));
+        }
+        boxByType.set(type, box);
+        const frame = doc.createElement("div");
+        frame.className = "layout-frame";
+        frame.setAttribute("data-layout-frame", type);
+        frame.setAttribute("style", frameStyleFor(box));
+        const handle = doc.createElement("span");
+        handle.className = "layout-resize-handle xy";
+        handle.dataset.layoutResize = type;
+        handle.title = localize("Arrastrar para cambiar tamaño · doble clic = restablecer");
+        frame.appendChild(handle);
+        (isLabel ? labelEl : canvasEl).appendChild(frame);
+        frameByType.set(type, frame);
+        layoutFrames.push(frame);
+        if (!isLabel) applyBlockDom(type, box);
+      }
 
-        const applyBlockDom = (type, box) => {
-          const el = elByType.get(type);
-          if (!el) return;
+      if (!isLabel && canvasEl) {
+        guideV = doc.createElement("div");
+        guideV.className = "layout-guide v";
+        guideV.setAttribute("data-layout-guide", "v");
+        guideH = doc.createElement("div");
+        guideH.className = "layout-guide h";
+        guideH.setAttribute("data-layout-guide", "h");
+        canvasEl.appendChild(guideV);
+        canvasEl.appendChild(guideH);
+        layoutFrames.push(guideV, guideH);
+        updateOverlap();
+      }
+
+      const onLayoutPointerDown = (e) => {
+        if (e.button !== 0) return;
+        const handle = e.target?.closest?.(".layout-resize-handle");
+        const blockEl = e.target?.closest?.("[data-block-type]");
+        const type = handle?.dataset?.layoutResize || blockEl?.getAttribute?.("data-block-type") || "";
+        if (!type || !elByType.has(type)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const now = Date.now();
+        if (
+          lastLayoutTap.type === type &&
+          now - lastLayoutTap.at < 350 &&
+          Math.hypot(e.clientX - lastLayoutTap.x, e.clientY - lastLayoutTap.y) < 6
+        ) {
+          lastLayoutTap = { type: "", at: 0, x: 0, y: 0 };
+          hideLayoutTip();
+          hideGuides();
+          restoreLayoutBlock(type);
+          return;
+        }
+        lastLayoutTap = { type, at: now, x: e.clientX, y: e.clientY };
+        const frame = frameByType.get(type);
+        const current = boxByType.get(type);
+        if (!frame || !current) return;
+        const startBox = { ...current };
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const isResize = Boolean(handle);
+        const min = minSizeFor(type);
+        const limitText = localize("Límite de página");
+        const overlapText = localize("Superpuesto");
+        const box = { ...startBox };
+        let active = false;
+
+        const finish = () => {
+          win.removeEventListener("pointermove", move);
+          win.removeEventListener("pointerup", finish);
+          win.removeEventListener("pointercancel", finish);
+          win.removeEventListener("blur", finish);
+          frame.classList.remove("is-active");
+          doc.body.classList.remove("is-layout-dragging");
+          hideLayoutTip();
+          hideGuides();
+          activeLayout = null;
+          if (!isLabel) updateOverlap();
+          if (active) {
+            active = false;
+            frozenPreviewHtml.value = null;
+          }
+        };
+        const move = (ev) => {
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          if (!active && Math.hypot(dx, dy) < 2) return;
+          if (!active) {
+            active = true;
+            frozenPreviewHtml.value = previewHtml.value;
+            frame.classList.add("is-active");
+            doc.body.classList.add("is-layout-dragging");
+          }
+          const dxMm = dx * mmPerPx;
+          const dyMm = dy * mmPerPx;
           if (isLabel) {
-            el.style.left = `${box.x}mm`;
-            el.style.top = `${box.y}mm`;
-            el.style.width = `${box.w}mm`;
-            el.style.height = `${box.h}mm`;
-            const frame = frameByType.get(type);
-            if (frame) frame.setAttribute("style", frameStyleFor(box));
-          } else {
-            el.style.marginLeft = box.x > 0.01 ? `${box.x}mm` : "";
-            el.style.width = box.w > 0.01 ? `${box.w}mm` : "";
-          }
-        };
-
-        for (const el of targetEls) {
-          const type = el.getAttribute("data-block-type") || "";
-          if (!type) continue;
-          elByType.set(type, el);
-          if (isLabel && labelEl) {
-            const raw = layoutBox(type) || {};
-            const box = {
-              x_mm: Math.max(0, Number(raw.x_mm) || 0),
-              y_mm: Math.max(0, Number(raw.y_mm) || 0),
-              w_mm: Math.max(1, Number(raw.w_mm) || 5),
-              h_mm: Math.max(1, Number(raw.h_mm) || 3),
-            };
-            const frame = doc.createElement("div");
-            frame.className = "layout-frame";
-            frame.setAttribute("data-layout-frame", type);
-            frame.setAttribute("style", frameStyleFor(box));
-            const handle = doc.createElement("span");
-            handle.className = "layout-resize-handle xy";
-            handle.dataset.layoutResize = type;
-            handle.title = localize("Arrastrar para cambiar tamaño · doble clic = restablecer");
-            frame.appendChild(handle);
-            labelEl.appendChild(frame);
-            frameByType.set(type, frame);
-            layoutFrames.push(frame);
-          } else if (!isLabel) {
-            const handle = doc.createElement("span");
-            handle.className = "layout-resize-handle x";
-            handle.dataset.layoutResize = type;
-            handle.title = localize("Arrastrar para cambiar ancho · doble clic = restablecer");
-            el.appendChild(handle);
-            layoutFrames.push(handle);
-          }
-        }
-
-        const onLayoutPointerDown = (e) => {
-          if (e.button !== 0) return;
-          const handle = e.target?.closest?.(".layout-resize-handle");
-          const blockEl = e.target?.closest?.("[data-block-type]");
-          const type = handle?.dataset?.layoutResize || blockEl?.getAttribute?.("data-block-type") || "";
-          if (!type || !elByType.has(type)) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const now = Date.now();
-          if (
-            lastLayoutTap.type === type &&
-            now - lastLayoutTap.at < 350 &&
-            Math.hypot(e.clientX - lastLayoutTap.x, e.clientY - lastLayoutTap.y) < 6
-          ) {
-            lastLayoutTap = { type: "", at: 0, x: 0, y: 0 };
-            hideLayoutTip();
-            restoreLayoutBlock(type);
+            if (isResize) {
+              box.w = Math.max(min.w, Math.min(paperW - startBox.x, roundLayoutHalf(startBox.w + dxMm)));
+              box.h = Math.max(min.h, Math.min(paperH - startBox.y, roundLayoutHalf(startBox.h + dyMm)));
+              saveLabelLayoutBox(type, box);
+              applyBlockDom(type, box);
+              showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} · H ${box.h.toFixed(1)} mm`);
+            } else {
+              box.x = Math.max(0, Math.min(paperW - startBox.w, roundLayoutHalf(startBox.x + dxMm)));
+              box.y = Math.max(0, Math.min(paperH - startBox.h, roundLayoutHalf(startBox.y + dyMm)));
+              saveLabelLayoutBox(type, box);
+              applyBlockDom(type, box);
+              showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} · Y ${box.y.toFixed(1)} mm`);
+            }
             return;
           }
-          lastLayoutTap = { type, at: now, x: e.clientX, y: e.clientY };
-          const el = elByType.get(type);
-          const frame = frameByType.get(type);
-          const rawBox = layoutBox(type) || {};
-          const startX = e.clientX;
-          const startY = e.clientY;
-          const isResize = Boolean(handle);
-          let box;
-          if (isLabel) {
-            box = {
-              x: Math.max(0, Number(rawBox.x_mm) || 0),
-              y: Math.max(0, Number(rawBox.y_mm) || 0),
-              w: Math.max(1, Number(rawBox.w_mm) || 5),
-              h: Math.max(1, Number(rawBox.h_mm) || 3),
-            };
+          const targets = snapTargetsFor(type);
+          let snappedX = null;
+          let snappedY = null;
+          let clamped = false;
+          if (isResize) {
+            const maxW = Math.max(min.w, a4ContentWidthMm - startBox.x);
+            const maxH = Math.max(min.h, a4ContentHeightMm - startBox.y);
+            const rawW = startBox.w + dxMm;
+            const rawH = startBox.h + dyMm;
+            if (rawW < min.w || rawW > maxW) clamped = true;
+            if (rawH < min.h || rawH > maxH) clamped = true;
+            let nextW = Math.max(min.w, Math.min(maxW, roundLayoutHalf(rawW)));
+            let nextH = Math.max(min.h, Math.min(maxH, roundLayoutHalf(rawH)));
+            const sx = snapAxis([startBox.x + nextW], targets.xs);
+            if (sx) {
+              nextW = Math.max(min.w, Math.min(maxW, roundLayoutHalf(nextW + sx.delta)));
+              snappedX = sx.target;
+            }
+            const sy = snapAxis([startBox.y + nextH], targets.ys);
+            if (sy) {
+              nextH = Math.max(min.h, Math.min(maxH, roundLayoutHalf(nextH + sy.delta)));
+              snappedY = sy.target;
+            }
+            box.x = startBox.x;
+            box.y = startBox.y;
+            box.w = nextW;
+            box.h = nextH;
           } else {
-            let startX = Math.max(0, Number(rawBox.x_mm) || 0);
-            let startW = Math.max(0, Number(rawBox.w_mm) || 0);
-            // 单币种合计默认靠右；首次拖动时固定为其实际表格宽度，避免拖动只缩宽看不到位移。
-            if (type === "totals" && startX <= 0 && startW <= 0 && !el.querySelector(".money-row")) {
-              const naturalW = Math.min(a4ContentWidthMm, Math.max(12, roundLayoutHalf(a4ContentWidthMm * 0.45)));
-              startW = naturalW;
-              startX = Math.max(0, roundLayoutHalf(a4ContentWidthMm - naturalW));
+            const maxX = Math.max(0, a4ContentWidthMm - startBox.w);
+            const maxY = Math.max(0, a4ContentHeightMm - startBox.h);
+            const rawX = startBox.x + dxMm;
+            const rawY = startBox.y + dyMm;
+            if (rawX < 0 || rawX > maxX) clamped = true;
+            if (rawY < 0 || rawY > maxY) clamped = true;
+            let nextX = roundLayoutHalf(rawX);
+            let nextY = roundLayoutHalf(rawY);
+            const sx = snapAxis([nextX, nextX + startBox.w / 2, nextX + startBox.w], targets.xs);
+            if (sx) {
+              nextX = roundLayoutHalf(nextX + sx.delta);
+              snappedX = sx.target;
             }
-            box = { x: startX, w: startW };
+            const sy = snapAxis([nextY, nextY + startBox.h / 2, nextY + startBox.h], targets.ys);
+            if (sy) {
+              nextY = roundLayoutHalf(nextY + sy.delta);
+              snappedY = sy.target;
+            }
+            box.x = Math.max(0, Math.min(maxX, nextX));
+            box.y = Math.max(0, Math.min(maxY, nextY));
+            box.w = startBox.w;
+            box.h = startBox.h;
+            if (box.x !== nextX || box.y !== nextY) clamped = true;
           }
-          let baseW = box.w;
-          if (!isLabel && isResize && baseW <= 0) {
-            baseW = Math.max(12, (el.getBoundingClientRect().width || 1) * mmPerPx);
-          }
-          let active = false;
-
-          const finish = () => {
-            win.removeEventListener("pointermove", move);
-            win.removeEventListener("pointerup", finish);
-            win.removeEventListener("pointercancel", finish);
-            win.removeEventListener("blur", finish);
-            frame?.classList.remove("is-active");
-            doc.body.classList.remove("is-layout-dragging");
-            hideLayoutTip();
-            activeLayout = null;
-            if (active) {
-              active = false;
-              frozenPreviewHtml.value = null;
-            }
-          };
-          const move = (ev) => {
-            const dx = ev.clientX - startX;
-            const dy = ev.clientY - startY;
-            if (!active && Math.hypot(dx, dy) < 2) return;
-            if (!active) {
-              active = true;
-              frozenPreviewHtml.value = previewHtml.value;
-              frame?.classList.add("is-active");
-              doc.body.classList.add("is-layout-dragging");
-            }
-            const dxMm = dx * mmPerPx;
-            const dyMm = dy * mmPerPx;
-            if (isLabel) {
-              if (isResize) {
-                box.w = Math.max(5, Math.min(paperW - box.x, roundLayoutHalf(box.w + dxMm)));
-                box.h = Math.max(3, Math.min(paperH - box.y, roundLayoutHalf(box.h + dyMm)));
-                saveLabelLayoutBox(type, box);
-                applyBlockDom(type, box);
-                showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} · H ${box.h.toFixed(1)} mm`);
-              } else {
-                box.x = Math.max(0, Math.min(paperW - box.w, roundLayoutHalf(box.x + dxMm)));
-                box.y = Math.max(0, Math.min(paperH - box.h, roundLayoutHalf(box.y + dyMm)));
-                saveLabelLayoutBox(type, box);
-                applyBlockDom(type, box);
-                showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} · Y ${box.y.toFixed(1)} mm`);
-              }
-            } else if (isResize) {
-              const nextW = Math.max(12, Math.min(a4ContentWidthMm - box.x, roundLayoutHalf(baseW + dxMm)));
-              box.w = nextW;
-              saveA4LayoutBox(type, box.x, box.w);
-              applyBlockDom(type, box);
-              showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} mm`);
-            } else {
-              const maxX = Math.max(0, a4ContentWidthMm - (box.w > 0 ? box.w : 12));
-              box.x = Math.max(0, Math.min(maxX, roundLayoutHalf(box.x + dxMm)));
-              saveA4LayoutBox(type, box.x, box.w);
-              applyBlockDom(type, box);
-              showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} mm`);
-            }
-          };
-          activeLayout = () => {
-            win.removeEventListener("pointermove", move);
-            win.removeEventListener("pointerup", finish);
-            win.removeEventListener("pointercancel", finish);
-            win.removeEventListener("blur", finish);
-            frame?.classList.remove("is-active");
-            doc.body.classList.remove("is-layout-dragging");
-            hideLayoutTip();
-            if (active) {
-              active = false;
-              frozenPreviewHtml.value = null;
-            }
-          };
-          win.addEventListener("pointermove", move);
-          win.addEventListener("pointerup", finish);
-          win.addEventListener("pointercancel", finish);
-          win.addEventListener("blur", finish);
-        };
-
-        doc.addEventListener("pointerdown", onLayoutPointerDown);
-        activeLayoutCleanup = () => {
-          try {
-            activeLayout?.();
-            activeLayout = null;
-            layoutTip?.remove();
-            layoutTip = null;
-            doc.body.classList.remove("is-layout-editing", "is-layout-dragging");
-            doc.removeEventListener("pointerdown", onLayoutPointerDown);
-            for (const item of layoutFrames) item.remove();
-            layoutFrames.length = 0;
-            frameByType.clear();
-          } catch {
-            /* iframe 已销毁 */
+          showGuides(snappedX, snappedY);
+          saveA4LayoutBox(type, box);
+          applyBlockDom(type, box);
+          const overlapping = updateOverlap();
+          const suffixParts = [];
+          if (clamped) suffixParts.push(limitText);
+          if (overlapping.has(type)) suffixParts.push(overlapText);
+          const suffix = suffixParts.length ? ` · ${suffixParts.join(" · ")}` : "";
+          if (isResize) {
+            showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} · H ${box.h.toFixed(1)} mm${suffix}`);
+          } else {
+            showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} · Y ${box.y.toFixed(1)} mm${suffix}`);
           }
         };
-      }
+        activeLayout = () => {
+          win.removeEventListener("pointermove", move);
+          win.removeEventListener("pointerup", finish);
+          win.removeEventListener("pointercancel", finish);
+          win.removeEventListener("blur", finish);
+          frame.classList.remove("is-active");
+          doc.body.classList.remove("is-layout-dragging");
+          hideLayoutTip();
+          hideGuides();
+          if (active) {
+            active = false;
+            frozenPreviewHtml.value = null;
+          }
+        };
+        win.addEventListener("pointermove", move);
+        win.addEventListener("pointerup", finish);
+        win.addEventListener("pointercancel", finish);
+        win.addEventListener("blur", finish);
+      };
+
+      doc.addEventListener("pointerdown", onLayoutPointerDown);
+      activeLayoutCleanup = () => {
+        try {
+          activeLayout?.();
+          activeLayout = null;
+          layoutTip?.remove();
+          layoutTip = null;
+          doc.body.classList.remove("is-layout-editing", "is-layout-dragging");
+          doc.removeEventListener("pointerdown", onLayoutPointerDown);
+          for (const item of layoutFrames) item.remove();
+          layoutFrames.length = 0;
+          frameByType.clear();
+          layoutOverlap.value = 0;
+        } catch {
+          /* iframe 已销毁 */
+        }
+      };
     }
   }
 
