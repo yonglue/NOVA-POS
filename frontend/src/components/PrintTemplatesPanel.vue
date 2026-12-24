@@ -48,60 +48,29 @@
     </section>
 
     <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]">
-      <!-- 组合列表 -->
+      <!-- 单据列表（第一步选单据；纸张在右侧选） -->
       <section class="rounded-xl border border-line bg-surface p-4 shadow-sm">
+        <p class="px-1 pb-2 text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Documento") }}</p>
         <div v-if="loadingList" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
         <div v-else class="space-y-1.5" data-testid="print-doc-groups">
-          <div
+          <button
             v-for="group in comboGroups"
             :key="group.doc_type"
-            class="overflow-hidden rounded-lg border border-line"
+            type="button"
+            class="flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors"
+            :class="current && current.doc_type === group.doc_type ? 'border-accent bg-accent/10' : 'border-line bg-surface hover:bg-surface-raised'"
+            :data-testid="`print-doc-group-${group.doc_type}`"
+            @click="selectDoc(group)"
           >
-            <button
-              type="button"
-              class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors"
-              :class="openDoc === group.doc_type ? 'bg-accent/10' : 'hover:bg-surface-raised'"
-              :data-testid="`print-doc-group-${group.doc_type}`"
-              :aria-expanded="openDoc === group.doc_type"
-              @click="toggleDocGroup(group.doc_type)"
-            >
+            <span class="min-w-0 truncate text-sm font-semibold text-primary">{{ $tv(group.label) }}</span>
+            <span class="flex shrink-0 items-center gap-1.5">
               <span
-                class="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide"
-                :class="openDoc === group.doc_type ? 'text-primary' : 'text-muted'"
-              >{{ $tv(group.label) }}</span>
-              <span class="flex shrink-0 items-center gap-1.5">
-                <span
-                  v-if="group.customCount"
-                  class="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent"
-                >{{ group.customCount }}</span>
-                <span v-if="group.hasDraft" class="h-1.5 w-1.5 rounded-full bg-warning"></span>
-                <span class="text-[10px] text-muted">{{ openDoc === group.doc_type ? "▾" : "▸" }}</span>
-              </span>
-            </button>
-            <div v-if="openDoc === group.doc_type" class="space-y-1 border-t border-line p-1.5">
-              <button
-                v-for="combo in group.items"
-                :key="comboKey(combo)"
-                type="button"
-                class="flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors"
-                :class="isSelected(combo) ? 'border-accent bg-accent/10' : 'border-transparent bg-surface hover:bg-surface-raised'"
-                :data-testid="`print-combo-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
-                @click="selectCombo(combo)"
-              >
-                <span class="min-w-0">
-                  <span class="block truncate text-sm font-semibold text-primary">{{ $tv(combo.paper_label) }}</span>
-                  <span class="block truncate text-[11px] text-muted">{{ $tv(combo.renderer_label) }}</span>
-                </span>
-                <span class="flex shrink-0 flex-col items-end gap-1">
-                  <span
-                    v-if="combo.source === 'custom'"
-                    class="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent"
-                  >{{ $tv("Personalizada") }} v{{ combo.active_version }}</span>
-                  <span v-if="combo.has_draft" class="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning">{{ $tv("Borrador") }} v{{ combo.draft_version }}</span>
-                </span>
-              </button>
-            </div>
-          </div>
+                v-if="group.customCount"
+                class="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent"
+              >{{ group.customCount }}</span>
+              <span v-if="group.hasDraft" class="h-1.5 w-1.5 rounded-full bg-warning"></span>
+            </span>
+          </button>
         </div>
       </section>
 
@@ -121,6 +90,22 @@
               </p>
             </div>
             <span v-if="dirty" class="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-bold text-warning">{{ $tv("Cambios sin guardar") }}</span>
+          </div>
+
+          <div v-if="currentGroup && currentGroup.items.length > 1" class="flex flex-wrap items-center gap-1.5" data-testid="print-paper-chips">
+            <span class="text-xs font-semibold text-muted">{{ $tv("Papel") }}</span>
+            <button
+              v-for="combo in currentGroup.items"
+              :key="comboKey(combo)"
+              type="button"
+              class="rounded-full border px-3 py-1 text-xs font-bold transition-colors"
+              :class="isSelected(combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+              :data-testid="`print-combo-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
+              @click="selectCombo(combo)"
+            >
+              {{ paperShort(combo.paper) }}
+              <span v-if="combo.source === 'custom' || combo.has_draft">•</span>
+            </button>
           </div>
 
           <div v-if="loadingDetail" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
@@ -175,10 +160,22 @@
               <div
                 v-for="(block, index) in draft.blocks"
                 :key="block.type"
-                class="rounded-lg border border-line bg-surface-raised"
+                class="rounded-lg border bg-surface-raised transition-colors"
+                :class="dragOverIndex === index ? 'border-accent ring-1 ring-accent/50' : 'border-line'"
                 :data-testid="`print-block-${block.type}`"
+                @dragover.prevent="onDragOver(index, $event)"
+                @drop.prevent="onDrop(index)"
               >
                 <div class="flex items-center gap-2 px-3 py-2">
+                  <span
+                    class="cursor-grab select-none px-0.5 text-muted active:cursor-grabbing"
+                    draggable="true"
+                    :title="$tv('Arrastrar para ordenar')"
+                    :aria-label="$tv('Arrastrar para ordenar')"
+                    :data-testid="`print-block-drag-${block.type}`"
+                    @dragstart="onDragStart(index, $event)"
+                    @dragend="resetDrag"
+                  >⠿</span>
                   <input :id="`print-block-on-${block.type}`" v-model="block.enabled" type="checkbox" class="h-4 w-4 shrink-0 accent-accent" />
                   <label
                     :for="`print-block-on-${block.type}`"
@@ -543,12 +540,62 @@ const comboGroups = computed(() => {
   return groups;
 });
 
-const openDoc = ref("");
 const openBlocks = ref({});
 const openVersions = ref(false);
+const dragIndex = ref(-1);
+const dragOverIndex = ref(-1);
 
-function toggleDocGroup(docType) {
-  openDoc.value = openDoc.value === docType ? "" : docType;
+const PAPER_SHORT = {
+  a4: "A4",
+  a5: "A5",
+  letter: "Carta",
+  preprint: "Preimpreso",
+  thermal80: "80 mm",
+  thermal58: "58 mm",
+  label: "Etiqueta",
+};
+const paperShort = (paper) => PAPER_SHORT[paper] || paper;
+
+const currentGroup = computed(
+  () => comboGroups.value.find((group) => group.doc_type === current.value?.doc_type) || null,
+);
+
+function selectDoc(group) {
+  if (current.value && current.value.doc_type === group.doc_type) return;
+  const keepPaper = current.value
+    ? group.items.find((combo) => combo.paper === current.value.paper)
+    : null;
+  const target = keepPaper || group.items[0];
+  if (target) selectCombo(target);
+}
+
+function onDragStart(index, event) {
+  dragIndex.value = index;
+  try {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(index));
+  } catch {
+    /* 某些环境不支持 dataTransfer，忽略 */
+  }
+}
+
+function onDragOver(index) {
+  if (dragIndex.value >= 0) dragOverIndex.value = index;
+}
+
+function resetDrag() {
+  dragIndex.value = -1;
+  dragOverIndex.value = -1;
+}
+
+function onDrop(index) {
+  const from = dragIndex.value;
+  resetDrag();
+  if (!draft.value || from < 0 || from === index) return;
+  const list = draft.value.blocks;
+  if (from >= list.length || index >= list.length) return;
+  const [moved] = list.splice(from, 1);
+  list.splice(index, 0, moved);
 }
 
 function toggleBlock(type) {
@@ -615,7 +662,10 @@ async function loadList() {
   try {
     const res = await printTemplatesApi.list();
     combos.value = res.items || [];
-    if (!openDoc.value && combos.value.length) openDoc.value = combos.value[0].doc_type;
+    if (!current.value && combos.value.length) {
+      loadingList.value = false;
+      await selectCombo(combos.value[0]);
+    }
   } catch (err) {
     showToast(err?.message || localize("No se pudieron cargar los formatos"), "error");
   } finally {
@@ -641,7 +691,6 @@ function applyDetail(detail) {
 }
 
 async function selectCombo(combo) {
-  openDoc.value = combo.doc_type;
   current.value = { ...combo };
   loadingDetail.value = true;
   draft.value = null;
