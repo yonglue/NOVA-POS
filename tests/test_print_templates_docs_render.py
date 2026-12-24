@@ -532,3 +532,70 @@ def test_statement_title_date_format_client_fields_and_overdue_highlight():
         dash_text = "\n".join(page.get_text() for page in doc)
     assert "20-11-2026" in dash_text
     assert "01-12-2026" in dash_text
+
+
+def test_payroll_slip_columns_header_fields_and_net_emphasis(tmp_path):
+    period, item, components = _payroll_inputs()
+    default_path = str(tmp_path / "slip_default.pdf")
+    build_payroll_slip_pdf(
+        pdf_path=default_path,
+        period=period,
+        item=item,
+        components=components,
+        settings=_settings(),
+        operator_label="admin",
+    )
+    default_text = _text(default_path)
+    for header in ("Concepto", "Asig. Bs", "Asig. USD", "Ded. Bs", "Ded. USD"):
+        assert header in default_text
+    assert "Valera, Trujillo" in default_text
+    assert "Tel: +58 271-0000000" in default_text
+    assert "NETO A PAGAR" in default_text
+
+    mm = 72 / 25.4
+    with fitz.open(default_path) as doc:
+        bands = [
+            d
+            for page in doc
+            for d in page.get_drawings()
+            if d.get("fill") and abs(d["rect"].height - 10.5 * mm) < 1 and d["rect"].width > 150 * mm
+        ]
+    assert len(bands) == 2  # 上下两份都有净额强调底色带
+
+    layout = _layout(
+        "payroll_slip",
+        {
+            "header": {"show_address": False, "show_phone": False},
+            "items": {"show_asig_bs": False, "show_ded_bs": False},
+            "totals": {"emphasize_net": False},
+        },
+    )
+    custom_path = str(tmp_path / "slip_custom.pdf")
+    build_payroll_slip_pdf(
+        pdf_path=custom_path,
+        period=period,
+        item=item,
+        components=components,
+        settings=_settings(),
+        operator_label="admin",
+        layout=layout,
+    )
+    text = _text(custom_path)
+    assert "Asig. Bs" not in text
+    assert "Ded. Bs" not in text
+    assert "Asig. USD" in text
+    assert "Ded. USD" in text
+    assert "Valera, Trujillo" not in text
+    assert "+58 271-0000000" not in text
+    assert "Total asignaciones Bs" not in text
+    assert "Total deducciones Bs" not in text
+    assert "Total asignaciones USD" in text
+    assert "NETO A PAGAR" in text
+    with fitz.open(custom_path) as doc:
+        bands = [
+            d
+            for page in doc
+            for d in page.get_drawings()
+            if d.get("fill") and abs(d["rect"].height - 10.5 * mm) < 1 and d["rect"].width > 150 * mm
+        ]
+    assert len(bands) == 0

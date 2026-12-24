@@ -189,6 +189,46 @@ describe("pdf preview html", () => {
     expect(ci).not.toContain("Tasa de cambio BCV");
   });
 
+  it("applies payslip column, company field and net emphasis switches", () => {
+    const baseTypes = ["header", "items", "totals", "signatures", "footer"];
+    const defaults = renderPdfPreviewHtml("payroll_slip", "a4", {
+      blocks: blocks(baseTypes),
+    });
+    for (const label of ["Asig. Bs", "Asig. USD", "Ded. Bs", "Ded. USD"]) {
+      expect(defaults).toContain(label);
+    }
+    expect(defaults).toContain("Valera, Trujillo");
+    expect(defaults).toContain("Tel: +58 271-0000000");
+    expect(defaults).toContain('<div class="net-row">');
+    expect(defaults).toContain("Total asignaciones Bs");
+    expect(defaults).toContain("Total deducciones USD");
+
+    const custom = renderPdfPreviewHtml("payroll_slip", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: { show_address: false, show_phone: false } },
+        {
+          type: "items",
+          enabled: true,
+          options: { show_asig_bs: false, show_ded_bs: false },
+        },
+        { type: "totals", enabled: true, options: { emphasize_net: false } },
+        { type: "signatures", enabled: true, options: {} },
+      ],
+    });
+    expect(custom).not.toContain(">Asig. Bs<");
+    expect(custom).not.toContain(">Ded. Bs<");
+    expect(custom).toContain(">Asig. USD<");
+    expect(custom).toContain(">Ded. USD<");
+    expect(custom).not.toContain("Valera, Trujillo");
+    expect(custom).not.toContain("+58 271-0000000");
+    expect(custom).not.toContain("Total asignaciones Bs");
+    expect(custom).not.toContain("Total deducciones Bs");
+    expect(custom).toContain("Total asignaciones USD");
+    expect(custom).toContain("Total deducciones USD");
+    expect(custom).toContain('<div class="net-row plain">');
+    expect(custom).toContain("NETO A PAGAR");
+  });
+
   it("ignores unsafe title colors and disabled blocks", () => {
     const html = renderPdfPreviewHtml("sales_order", "a4", {
       blocks: [

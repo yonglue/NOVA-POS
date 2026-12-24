@@ -412,12 +412,18 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
     },
     "payslip": {
         "header": {"label": "Encabezado", "options": {
-            "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre, RIF y dirección de la empresa"},
+            "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre y RIF de la empresa"},
+            "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección de la empresa"},
+            "show_phone": {"type": "bool", "default": True, "label": "Mostrar teléfono de la empresa"},
             "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de recibo"},
         }},
         "items": {
             "label": "Conceptos de nómina",
             "options": {
+                "show_asig_bs": {"type": "bool", "default": True, "label": "Mostrar columna Asig. Bs"},
+                "show_asig_usd": {"type": "bool", "default": True, "label": "Mostrar columna Asig. USD"},
+                "show_ded_bs": {"type": "bool", "default": True, "label": "Mostrar columna Ded. Bs"},
+                "show_ded_usd": {"type": "bool", "default": True, "label": "Mostrar columna Ded. USD"},
                 "show_employer_contributions": {"type": "bool", "default": True, "label": "Mostrar aportes patronales (informativo)"},
             },
         },
@@ -425,6 +431,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "label": "Totales y neto a pagar",
             "options": {
                 "show_payment_status": {"type": "bool", "default": True, "label": "Mostrar estado y forma de pago"},
+                "emphasize_net": {"type": "bool", "default": True, "label": "Resaltar monto neto a pagar"},
             },
         },
         "signatures": {

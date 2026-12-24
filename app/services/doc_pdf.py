@@ -2120,13 +2120,20 @@ def build_payroll_slip_pdf(
     _blocks = layout_blocks(layout)
     _header_opts = (_blocks or {}).get("header") if _blocks is not None else None
     show_company = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_company", True))
+    show_address = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_address", True))
+    show_phone = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_phone", True))
     show_doc_no = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_doc_no", True))
     show_items = _blocks is None or "items" in _blocks
     _items_opts = (_blocks or {}).get("items") if _blocks is not None and "items" in _blocks else None
     show_employer = True if _items_opts is None else bool(_items_opts.get("show_employer_contributions", True))
+    show_asig_bs = True if _items_opts is None else bool(_items_opts.get("show_asig_bs", True))
+    show_asig_usd = True if _items_opts is None else bool(_items_opts.get("show_asig_usd", True))
+    show_ded_bs = True if _items_opts is None else bool(_items_opts.get("show_ded_bs", True))
+    show_ded_usd = True if _items_opts is None else bool(_items_opts.get("show_ded_usd", True))
     show_totals = _blocks is None or "totals" in _blocks
     _totals_opts = (_blocks or {}).get("totals") if _blocks is not None and "totals" in _blocks else None
     show_payment_status = True if _totals_opts is None else bool(_totals_opts.get("show_payment_status", True))
+    emphasize_net = True if _totals_opts is None else bool(_totals_opts.get("emphasize_net", True))
     show_signatures = _blocks is None or "signatures" in _blocks
     _sig_opts = (_blocks or {}).get("signatures") if _blocks is not None and "signatures" in _blocks else None
     sig_left_label = str((_sig_opts or {}).get("left_label") or "").strip() or "Firma del trabajador"
@@ -2267,9 +2274,15 @@ def build_payroll_slip_pdf(
             c.setFillColor(INK_SOFT)
             rif = f"RIF: {company.get('rif') or '-'}"
             c.drawString(left, top - 12 * mm, _slip_fit(c, rif, FONT_FAMILY, 7, 110 * mm))
-            address = company.get("address") or ""
-            if address:
+            address = (company.get("address") or "") if show_address else ""
+            phone = (company.get("phone") or "") if show_phone else ""
+            if address and phone:
+                c.drawString(left, top - 16 * mm, _slip_fit(c, address, FONT_FAMILY, 6.5, 62 * mm))
+                c.drawRightString(left + 115 * mm, top - 16 * mm, _slip_fit(c, f"Tel: {phone}", FONT_FAMILY, 6.5, 52 * mm))
+            elif address:
                 c.drawString(left, top - 16 * mm, _slip_fit(c, address, FONT_FAMILY, 6.5, 115 * mm))
+            elif phone:
+                c.drawString(left, top - 16 * mm, _slip_fit(c, f"Tel: {phone}", FONT_FAMILY, 6.5, 115 * mm))
 
         c.setFont(f"{FONT_FAMILY}-Bold", 13)
         c.setFillColor(INK)
@@ -2307,7 +2320,16 @@ def build_payroll_slip_pdf(
 
         if show_items:
             table_top = top - 34 * mm
-            col_widths = [75 * mm, 30 * mm, 25 * mm, 30 * mm, 26 * mm]
+            base_cols = [
+                ("concept", "Concepto", 75, "left", True),
+                ("asig_bs", "Asig. Bs", 30, "right", show_asig_bs),
+                ("asig_usd", "Asig. USD", 25, "right", show_asig_usd),
+                ("ded_bs", "Ded. Bs", 30, "right", show_ded_bs),
+                ("ded_usd", "Ded. USD", 26, "right", show_ded_usd),
+            ]
+            active_cols = [col for col in base_cols if col[4]]
+            base_total = sum(col[2] for col in active_cols) or 1
+            col_widths = [186 * col[2] / base_total for col in active_cols]
             header_h = 5.5 * mm
             available = table_top - header_h - (base_y + 59 * mm)
             row_h = min(7.2 * mm, available / max(len(rows), 1))
@@ -2318,12 +2340,10 @@ def build_payroll_slip_pdf(
             c.setStrokeColor(LINE)
             c.setLineWidth(0.4)
             c.rect(left, table_top - header_h, content_w, header_h, stroke=1, fill=0)
-            headers = ["Concepto", "Asig. Bs", "Asig. USD", "Ded. Bs", "Ded. USD"]
-            aligns = ["left", "right", "right", "right", "right"]
             c.setFont(f"{FONT_FAMILY}-Bold", 6.5)
             c.setFillColor(INK)
             cx = left
-            for label, cw, align in zip(headers, col_widths, aligns):
+            for (_, label, _, align, _), cw in zip(active_cols, col_widths):
                 if align == "right":
                     c.drawRightString(cx + cw - 1.5 * mm, table_top - 3.8 * mm, label)
                 else:
@@ -2340,12 +2360,20 @@ def build_payroll_slip_pdf(
                     c.setFillColor(ZEBRA)
                     c.rect(left, y - row_h, content_w, row_h, stroke=0, fill=1)
                 c.setFillColor(INK_SOFT)
-                c.drawString(left + 1.5 * mm, y - row_h + text_pad, _slip_fit(c, concept, FONT_FAMILY, text_size, col_widths[0] - 3 * mm))
-                values = [asig_bs, asig_usd, ded_bs, ded_usd]
-                cx = left + col_widths[0]
-                for value, cw in zip(values, col_widths[1:]):
-                    if value:
-                        c.drawRightString(cx + cw - 1.5 * mm, y - row_h + text_pad, value)
+                value_map = {
+                    "asig_bs": asig_bs,
+                    "asig_usd": asig_usd,
+                    "ded_bs": ded_bs,
+                    "ded_usd": ded_usd,
+                }
+                cx = left
+                for (key, _, _, _, _), cw in zip(active_cols, col_widths):
+                    if key == "concept":
+                        c.drawString(left + 1.5 * mm, y - row_h + text_pad, _slip_fit(c, concept, FONT_FAMILY, text_size, col_widths[0] - 3 * mm))
+                    else:
+                        value = value_map.get(key, "")
+                        if value:
+                            c.drawRightString(cx + cw - 1.5 * mm, y - row_h + text_pad, value)
                     cx += cw
                 y -= row_h
 
@@ -2358,16 +2386,32 @@ def build_payroll_slip_pdf(
             total_y = base_y + 53 * mm
             c.setFont(FONT_FAMILY, 7.5)
             c.setFillColor(INK_SOFT)
-            c.drawString(left, total_y, f"Total asignaciones Bs: {total_income_ves:,.2f}")
-            c.drawString(left + 95 * mm, total_y, f"Total deducciones Bs: {total_deduct_ves:,.2f}")
-            if total_income_usd or total_deduct_usd:
-                c.drawString(left, total_y - 4.5 * mm, f"Total asignaciones USD: {total_income_usd:,.2f}")
-                c.drawString(left + 95 * mm, total_y - 4.5 * mm, f"Total deducciones USD: {total_deduct_usd:,.2f}")
+            bs_lines = []
+            if show_asig_bs:
+                bs_lines.append(f"Total asignaciones Bs: {total_income_ves:,.2f}")
+            if show_ded_bs:
+                bs_lines.append(f"Total deducciones Bs: {total_deduct_ves:,.2f}")
+            for idx, line in enumerate(bs_lines[:2]):
+                c.drawString(left + (0 if idx == 0 else 95) * mm, total_y, line)
+            usd_lines = []
+            if show_asig_usd:
+                usd_lines.append(f"Total asignaciones USD: {total_income_usd:,.2f}")
+            if show_ded_usd:
+                usd_lines.append(f"Total deducciones USD: {total_deduct_usd:,.2f}")
+            if usd_lines and (total_income_usd or total_deduct_usd):
+                for idx, line in enumerate(usd_lines[:2]):
+                    c.drawString(left + (0 if idx == 0 else 95) * mm, total_y - 4.5 * mm, line)
 
-            c.setFillColor(HEAD_BG)
-            c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=0, fill=1)
-            c.setStrokeColor(LINE)
-            c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=1, fill=0)
+            if emphasize_net:
+                c.setFillColor(HEAD_BG)
+                c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=0, fill=1)
+                c.setStrokeColor(LINE)
+                c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=1, fill=0)
+            else:
+                c.setStrokeColor(LINE)
+                c.setLineWidth(0.4)
+                c.line(left, base_y + 47.5 * mm, left + content_w, base_y + 47.5 * mm)
+                c.line(left, base_y + 39.5 * mm, left + content_w, base_y + 39.5 * mm)
             c.setFont(f"{FONT_FAMILY}-Bold", 8)
             c.setFillColor(INK)
             c.drawString(left + 2 * mm, base_y + 43.8 * mm, "NETO A PAGAR")
@@ -2376,7 +2420,7 @@ def build_payroll_slip_pdf(
                 net_text.append(f"Bs {net_ves:,.2f}")
             if net_usd > 0:
                 net_text.append(f"{net_usd:,.2f}")
-            c.setFont(f"{FONT_FAMILY}-Bold", 12)
+            c.setFont(f"{FONT_FAMILY}-Bold", 12 if emphasize_net else 10)
             c.drawRightString(left + content_w - 2 * mm, base_y + 42.8 * mm, " · ".join(net_text) or "Bs 0,00")
 
         c.setFont(FONT_FAMILY, 7)

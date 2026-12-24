@@ -535,6 +535,10 @@ const COLUMN_OPTION = {
   days_overdue: "show_days_overdue",
   paid: "show_paid",
   pending: "show_pending",
+  asig_bs: "show_asig_bs",
+  asig_usd: "show_asig_usd",
+  ded_bs: "show_ded_bs",
+  ded_usd: "show_ded_usd",
 };
 
 function textLines(lines) {
@@ -808,14 +812,23 @@ function totalsBlock(block, model) {
       .join("")}</div></div>`);
   }
   if (model.family === "payslip") {
-    if (model.totalsLines?.length) {
+    const colOpts = model.payslipItemsOpts || {};
+    const totalsLines = (model.totalsLines || []).filter((line) => {
+      if (line.startsWith("Total asignaciones Bs")) return on(colOpts, "show_asig_bs", true);
+      if (line.startsWith("Total deducciones Bs")) return on(colOpts, "show_ded_bs", true);
+      if (line.startsWith("Total asignaciones USD")) return on(colOpts, "show_asig_usd", true);
+      if (line.startsWith("Total deducciones USD")) return on(colOpts, "show_ded_usd", true);
+      return true;
+    });
+    if (totalsLines.length) {
       html.unshift(
-        `<div class="totals-lines">${model.totalsLines.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`,
+        `<div class="totals-lines">${totalsLines.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`,
       );
     }
     if (model.netLabel) {
+      const emphasized = on(o, "emphasize_net", true);
       html.push(
-        `<div class="net-row"><span>${esc(model.netLabel)}</span><span class="net-val">${esc(model.netValue)}</span></div>`,
+        `<div class="net-row${emphasized ? "" : " plain"}"><span>${esc(model.netLabel)}</span><span class="net-val">${esc(model.netValue)}</span></div>`,
       );
     }
     if (on(o, "show_payment_status", true) && model.statusLine) {
@@ -903,14 +916,17 @@ function footerBlock(block, model) {
 function prefaceHeaderForPayroll(block, model) {
   const o = optsOf(block);
   const color = safeColor(o.title_color, model.defaultTitleColor);
+  const metaParts = [];
+  if (model.company) {
+    metaParts.push(`<span>RIF: ${esc(model.company.rif)}</span>`);
+    if (on(o, "show_address", true)) metaParts.push(`<span>${esc(model.company.address)}</span>`);
+    if (on(o, "show_phone", true)) metaParts.push(`<span>Tel: ${esc(model.company.phone)}</span>`);
+  }
   const company =
     on(o, "show_company", true) && model.company
       ? `<div class="company">
            <div class="company-name">${esc(model.company.name)}</div>
-           <div class="company-meta">
-             <span>RIF: ${esc(model.company.rif)}</span>
-             <span>${esc(model.company.address)}</span>
-           </div>
+           <div class="company-meta">${metaParts.join("")}</div>
          </div>`
       : "";
   const docNo = on(o, "show_doc_no", true) && model.docNo ? `<div class="doc-line">${esc(model.docNo)}</div>` : "";
@@ -1172,6 +1188,8 @@ function buildCss(paper, pxWidth) {
       letter-spacing: .03em;
     }
     .net-val { font-size: 1.35em; }
+    .net-row.plain { border-top: 1px solid #d1d5db; border-bottom: 0; font-weight: 700; padding: .35em .2em; }
+    .net-row.plain .net-val { font-size: 1.05em; font-weight: 700; }
     .muted-note { color: #6b7280; font-size: .88em; margin-top: .55em; }
     .notes { display: flex; flex-direction: column; gap: .18em; font-size: .93em; }
     .placeholder { margin: 0; color: #9ca3af; font-style: italic; font-size: .93em; }
@@ -1207,6 +1225,10 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   if (model.family === "statement") {
     const fmt = String(headerOpts.date_format || "YYYY-MM-DD");
     model.dateFormat = fmt === "DD/MM/YYYY" || fmt === "DD-MM-YYYY" ? fmt : "YYYY-MM-DD";
+  }
+  if (model.family === "payslip") {
+    const itemsBlock = blocks.find((b) => b && b.type === "items" && b.enabled !== false);
+    model.payslipItemsOpts = itemsBlock?.options || {};
   }
   const sections = [];
   for (const block of blocks) {
