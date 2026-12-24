@@ -1733,6 +1733,7 @@ def get_purchase_order_pdf(
 ):
     """采购订单 A4 PDF：full 需成本权限；receipt 收货联只显示数量。"""
     from app.services.doc_pdf import build_purchase_order_pdf
+    from app.services.print_templates import template_layout
 
     copy = (copy or "full").strip().lower()
     if copy not in {"full", "receipt"}:
@@ -1757,6 +1758,7 @@ def get_purchase_order_pdf(
 
     buf = io.BytesIO()
     build_purchase_order_pdf(
+        layout=template_layout(session, "purchase_order", "a4"),
         pdf_path=buf,
         po=po,
         supplier_obj=supplier_obj,

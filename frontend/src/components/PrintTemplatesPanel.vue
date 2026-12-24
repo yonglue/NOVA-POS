@@ -1,0 +1,599 @@
+<!-- 设置 → Formatos de impresión：单据 × 纸张 × 渲染器的版式编辑器（税控发票不在内） -->
+<template>
+  <div class="space-y-5" data-testid="print-templates-panel">
+    <!-- 纸宽 + 说明 -->
+    <section class="rounded-xl border border-line bg-surface p-5 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+          <h3 class="text-base font-bold text-primary">{{ $tv("Formatos de impresión") }}</h3>
+          <p class="mt-1 max-w-2xl text-xs text-muted">
+            {{ $tv("Elija qué bloques y opciones salen en cada documento, por papel y tipo de impresión. La factura fiscal no se configura aquí.") }}
+          </p>
+        </div>
+        <div class="flex items-center gap-2" data-testid="thermal-paper-picker">
+          <span class="text-xs font-semibold text-muted">{{ $tv("Papel térmico") }}</span>
+          <div class="inline-flex overflow-hidden rounded-lg border border-line">
+            <button
+              v-for="opt in thermalPaperOptions"
+              :key="opt.value"
+              type="button"
+              class="px-3 py-1.5 text-xs font-bold transition-colors"
+              :class="thermalPaper === opt.value ? 'bg-accent text-white' : 'bg-surface text-muted hover:bg-surface-raised'"
+              :data-testid="`thermal-paper-${opt.value}`"
+              @click="chooseThermalPaper(opt.value)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]">
+      <!-- 组合列表 -->
+      <section class="rounded-xl border border-line bg-surface p-4 shadow-sm">
+        <div v-if="loadingList" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
+        <div v-else class="space-y-4">
+          <div v-for="group in comboGroups" :key="group.doc_type">
+            <p class="px-1 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv(group.label) }}</p>
+            <div class="space-y-1">
+              <button
+                v-for="combo in group.items"
+                :key="comboKey(combo)"
+                type="button"
+                class="flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors"
+                :class="isSelected(combo) ? 'border-accent bg-accent/10' : 'border-line bg-surface hover:bg-surface-raised'"
+                :data-testid="`print-combo-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
+                @click="selectCombo(combo)"
+              >
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold text-primary">{{ $tv(combo.paper_label) }}</span>
+                  <span class="block truncate text-[11px] text-muted">{{ $tv(combo.renderer_label) }}</span>
+                </span>
+                <span class="flex shrink-0 flex-col items-end gap-1">
+                  <span
+                    v-if="combo.source === 'custom'"
+                    class="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent"
+                  >{{ $tv("Personalizada") }} v{{ combo.active_version }}</span>
+                  <span v-else class="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] font-bold text-muted">{{ $tv("Predeterminada") }}</span>
+                  <span v-if="combo.has_draft" class="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning">{{ $tv("Borrador") }} v{{ combo.draft_version }}</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 编辑器 -->
+      <section class="min-w-0 rounded-xl border border-line bg-surface p-5 shadow-sm space-y-4">
+        <div v-if="!current" class="py-10 text-center text-sm text-muted">{{ $tv("Seleccione un formato para editar") }}</div>
+        <template v-else>
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+              <h3 class="truncate text-base font-bold text-primary">
+                {{ $tv(current.doc_label) }} · {{ $tv(current.paper_label) }}
+              </h3>
+              <p class="text-xs text-muted">
+                {{ $tv(current.renderer_label) }}
+                <span v-if="current.source === 'custom' && current.version"> · v{{ current.version }}</span>
+                <span v-else> · {{ $tv("Predeterminada") }}</span>
+              </p>
+            </div>
+            <span v-if="dirty" class="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-bold text-warning">{{ $tv("Cambios sin guardar") }}</span>
+          </div>
+
+          <div v-if="loadingDetail" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
+          <template v-else-if="draft">
+            <label class="block space-y-1">
+              <span class="text-xs font-semibold text-muted">{{ $tv("Nombre de la plantilla (opcional)") }}</span>
+              <input
+                v-model="nameInput"
+                type="text"
+                maxlength="120"
+                class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
+                :placeholder="$tv('Ej: Recibo con código de artículo')"
+                data-testid="print-template-name"
+              />
+            </label>
+
+            <div
+              v-if="family === 'label' && draft.paper_size"
+              class="space-y-2 rounded-lg border border-line bg-surface-raised p-3"
+              data-testid="print-template-paper-size"
+            >
+              <p class="text-xs font-bold text-primary">{{ $tv("Tamaño de etiqueta (mm)") }}</p>
+              <div class="flex flex-wrap items-center gap-3">
+                <label class="flex items-center gap-1.5 text-xs text-muted">
+                  {{ $tv("Ancho") }}
+                  <input
+                    v-model.number="draft.paper_size.width_mm"
+                    type="number"
+                    step="1"
+                    :min="labelLimits.width_mm.min"
+                    :max="labelLimits.width_mm.max"
+                    class="w-20 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-primary outline-none focus:border-accent"
+                  />
+                </label>
+                <label class="flex items-center gap-1.5 text-xs text-muted">
+                  {{ $tv("Alto") }}
+                  <input
+                    v-model.number="draft.paper_size.height_mm"
+                    type="number"
+                    step="1"
+                    :min="labelLimits.height_mm.min"
+                    :max="labelLimits.height_mm.max"
+                    class="w-20 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-primary outline-none focus:border-accent"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <!-- 区块 -->
+            <div class="space-y-2.5">
+              <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Bloques del documento") }}</p>
+              <div
+                v-for="(block, index) in draft.blocks"
+                :key="block.type"
+                class="rounded-lg border border-line bg-surface-raised"
+                :data-testid="`print-block-${block.type}`"
+              >
+                <div class="flex items-center gap-2 px-3 py-2">
+                  <input :id="`print-block-on-${block.type}`" v-model="block.enabled" type="checkbox" class="h-4 w-4 shrink-0 accent-accent" />
+                  <label
+                    :for="`print-block-on-${block.type}`"
+                    class="min-w-0 flex-1 cursor-pointer select-none truncate text-sm font-semibold"
+                    :class="block.enabled ? 'text-primary' : 'text-muted line-through'"
+                  >{{ $tv(blockLabel(block.type)) }}</label>
+                  <button
+                    type="button"
+                    class="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-surface disabled:opacity-30"
+                    :disabled="index === 0"
+                    :aria-label="$tv('Subir')"
+                    @click="moveBlock(index, -1)"
+                  >▲</button>
+                  <button
+                    type="button"
+                    class="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-surface disabled:opacity-30"
+                    :disabled="index === draft.blocks.length - 1"
+                    :aria-label="$tv('Bajar')"
+                    @click="moveBlock(index, 1)"
+                  >▼</button>
+                </div>
+                <div v-if="block.enabled && blockOptions(block.type).length" class="space-y-2 border-t border-line px-3 py-2.5">
+                  <div v-for="opt in blockOptions(block.type)" :key="opt.key" class="flex flex-wrap items-center justify-between gap-2">
+                    <label :for="`opt-${block.type}-${opt.key}`" class="text-xs text-muted">{{ $tv(opt.label) }}</label>
+                    <input
+                      v-if="opt.type === 'bool'"
+                      :id="`opt-${block.type}-${opt.key}`"
+                      v-model="block.options[opt.key]"
+                      type="checkbox"
+                      class="h-4 w-4 accent-accent"
+                    />
+                    <input
+                      v-else-if="opt.type === 'int'"
+                      :id="`opt-${block.type}-${opt.key}`"
+                      v-model.number="block.options[opt.key]"
+                      type="number"
+                      step="1"
+                      :min="opt.min"
+                      :max="opt.max"
+                      class="w-24 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-primary outline-none focus:border-accent"
+                    />
+                    <select
+                      v-else-if="opt.type === 'enum'"
+                      :id="`opt-${block.type}-${opt.key}`"
+                      v-model="block.options[opt.key]"
+                      class="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-primary outline-none focus:border-accent"
+                    >
+                      <option v-for="choice in opt.choices" :key="choice" :value="choice">{{ choice }}</option>
+                    </select>
+                    <span v-else-if="opt.type === 'color'" class="flex items-center gap-2">
+                      <input
+                        :id="`opt-${block.type}-${opt.key}`"
+                        type="color"
+                        :value="block.options[opt.key] || '#000000'"
+                        class="h-8 w-10 cursor-pointer rounded border border-line bg-surface"
+                        @input="block.options[opt.key] = $event.target.value"
+                      />
+                      <button
+                        type="button"
+                        class="text-[11px] text-muted underline hover:text-primary"
+                        @click="block.options[opt.key] = ''"
+                      >{{ $tv("Quitar color") }}</button>
+                    </span>
+                    <input
+                      v-else
+                      :id="`opt-${block.type}-${opt.key}`"
+                      v-model="block.options[opt.key]"
+                      type="text"
+                      :maxlength="opt.max_len || 200"
+                      class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-primary outline-none focus:border-accent sm:max-w-[260px]"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 操作 -->
+            <div class="flex flex-wrap items-center gap-2">
+              <AppButton
+                variant="secondary"
+                size="sm"
+                :loading="saving"
+                :disabled="saving || resetting"
+                data-testid="print-template-save-draft"
+                @click="save(false)"
+              >{{ $tv("Guardar borrador") }}</AppButton>
+              <AppButton
+                variant="primary"
+                size="sm"
+                :loading="saving"
+                :disabled="saving || resetting"
+                data-testid="print-template-publish"
+                @click="save(true)"
+              >{{ $tv("Guardar y publicar") }}</AppButton>
+              <span class="flex-1"></span>
+              <AppButton
+                v-if="current.source === 'custom'"
+                variant="ghost"
+                size="sm"
+                :loading="resetting"
+                :disabled="saving || resetting"
+                data-testid="print-template-reset"
+                @click="resetToDefault"
+              >{{ $tv("Restablecer predeterminado") }}</AppButton>
+            </div>
+
+            <!-- 版本历史 -->
+            <div class="space-y-2 border-t border-line pt-4">
+              <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Historial de versiones") }}</p>
+              <p v-if="!versions.length" class="text-xs text-muted">{{ $tv("Sin versiones personalizadas todavía.") }}</p>
+              <ul v-else class="space-y-1.5">
+                <li
+                  v-for="ver in versions"
+                  :key="ver.version"
+                  class="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs"
+                >
+                  <span class="font-bold text-primary">v{{ ver.version }}</span>
+                  <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" :class="statusClass(ver.status)">{{ statusLabel(ver.status) }}</span>
+                  <span class="min-w-0 max-w-full flex-1 truncate text-muted">
+                    {{ ver.name || "—" }}<template v-if="ver.note"> · {{ ver.note }}</template>
+                  </span>
+                  <span class="w-full text-[10px] text-muted sm:w-auto">{{ ver.updated_at || ver.created_at }} · {{ ver.updated_by || "—" }}</span>
+                  <button
+                    type="button"
+                    class="rounded px-2 py-1 font-semibold text-accent hover:bg-accent/10"
+                    @click="loadVersion(ver.version)"
+                  >{{ $tv("Cargar") }}</button>
+                  <button
+                    v-if="ver.status !== 'active'"
+                    type="button"
+                    class="rounded px-2 py-1 font-semibold text-accent hover:bg-accent/10 disabled:opacity-40"
+                    :disabled="activating === ver.version"
+                    @click="activateVersion(ver.version)"
+                  >{{ $tv("Publicar") }}</button>
+                </li>
+              </ul>
+            </div>
+
+            <!-- 预览 -->
+            <div class="space-y-2 border-t border-line pt-4">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
+                <span class="text-[10px] text-muted">{{ $tv("Datos de ejemplo") }}</span>
+              </div>
+              <div v-if="previewHtml" class="overflow-hidden rounded-lg border border-line bg-white">
+                <iframe
+                  :srcdoc="previewHtml"
+                  class="h-[420px] w-full border-0 bg-white"
+                  sandbox="allow-same-origin"
+                  :title="$tv('Vista previa')"
+                  data-testid="print-template-preview"
+                ></iframe>
+              </div>
+              <p v-else class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
+                {{ $tv("La vista previa está disponible para los formatos de navegador (HTML) y etiquetas.") }}
+              </p>
+            </div>
+          </template>
+        </template>
+      </section>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, ref } from "vue";
+import AppButton from "./ui/AppButton.vue";
+import { printTemplatesApi } from "../api/printTemplates";
+import { localize } from "../composables/useI18n";
+import { useNotifications } from "../composables/useNotifications";
+import { refreshPrintTemplate } from "../composables/usePrintTemplate";
+import { renderThermalHtml } from "../utils/print/receipt";
+import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
+import { LABEL_PRESETS, buildLabelPrintDocument } from "../mobile/labelPrint";
+
+const { showToast } = useNotifications();
+
+const meta = ref(null);
+const combos = ref([]);
+const loadingList = ref(true);
+const current = ref(null);
+const loadingDetail = ref(false);
+const draft = ref(null);
+const savedSnapshot = ref("");
+const nameInput = ref("");
+const versions = ref([]);
+const saving = ref(false);
+const resetting = ref(false);
+const activating = ref(0);
+
+const thermalPaper = ref(getThermalPaper());
+const thermalPaperOptions = [
+  { value: "thermal80", label: "80 mm" },
+  { value: "thermal58", label: "58 mm" },
+];
+
+const sampleReceipt = {
+  order_no: "D-EJEMPLO-1",
+  company_name: "Repuestos Caracas, C.A.",
+  rif: "J-12345678-9",
+  address: "Av. Principal, Valencia",
+  phone: "0414-1234567",
+  client_name: "Juan Pérez",
+  cashier: "María",
+  date: "23/12/2026",
+  exchange_rate: 36.5,
+  items: [
+    { name: "Filtro de aceite premium", oem: "OEM-123", quantity: 2, unit_label: "Unidad", price: 10 },
+    { name: "Pastillas de freno delanteras", oem: "OEM-456", quantity: 1, unit_label: "Juego", price: 25 },
+  ],
+  gross_amount_usd: 50,
+  discount_amount_usd: 5,
+  client_discount_percent: 10,
+  base_usd: 40.68,
+  tax_usd: 4.32,
+  total_usd: 45,
+  total_bs: 1642.5,
+  payment: { cardPos: 1000, cashBs: 642.5 },
+  reference: "REF-001",
+};
+
+const samplePart = {
+  id: 1,
+  oem: "OEM-123",
+  internal_code: "INT-001",
+  name: "Filtro de aceite premium",
+  brand: "TOYOTA",
+  price: 10,
+  discount_percent: 10,
+};
+
+const comboKey = (c) => `${c.doc_type}:${c.paper}:${c.renderer}`;
+const isSelected = (c) => Boolean(current.value) && comboKey(current.value) === comboKey(c);
+
+const family = computed(() => {
+  if (!meta.value || !current.value) return "pdf";
+  return meta.value.papers?.[current.value.paper]?.family || "pdf";
+});
+const blockDefs = computed(() => meta.value?.block_defs?.[family.value] || {});
+const labelLimits = computed(
+  () =>
+    meta.value?.label_limits || {
+      width_mm: { min: 20, max: 100 },
+      height_mm: { min: 15, max: 100 },
+    },
+);
+
+const comboGroups = computed(() => {
+  const groups = [];
+  const index = new Map();
+  for (const combo of combos.value) {
+    if (!index.has(combo.doc_type)) {
+      const group = { doc_type: combo.doc_type, label: combo.doc_label, items: [] };
+      index.set(combo.doc_type, group);
+      groups.push(group);
+    }
+    index.get(combo.doc_type).items.push(combo);
+  }
+  return groups;
+});
+
+const dirty = computed(() => Boolean(draft.value) && JSON.stringify(draft.value) !== savedSnapshot.value);
+
+const blockLabel = (type) => blockDefs.value[type]?.label || type;
+const blockOptions = (type) =>
+  Object.entries(blockDefs.value[type]?.options || {}).map(([key, spec]) => ({ key, ...spec }));
+
+function moveBlock(index, delta) {
+  if (!draft.value) return;
+  const to = index + delta;
+  const list = draft.value.blocks;
+  if (to < 0 || to >= list.length) return;
+  [list[index], list[to]] = [list[to], list[index]];
+}
+
+function statusLabel(status) {
+  if (status === "active") return localize("Activa");
+  if (status === "draft") return localize("Borrador");
+  return localize("Archivada");
+}
+function statusClass(status) {
+  if (status === "active") return "bg-success/15 text-success";
+  if (status === "draft") return "bg-warning/15 text-warning";
+  return "bg-surface text-muted";
+}
+
+const previewHtml = computed(() => {
+  if (!draft.value || !current.value) return "";
+  const combo = current.value;
+  if (combo.renderer !== "html") return "";
+  if (family.value === "thermal") {
+    return renderThermalHtml(sampleReceipt, { template: draft.value, paper: combo.paper });
+  }
+  if (family.value === "label") {
+    return buildLabelPrintDocument({
+      parts: [samplePart],
+      preset: LABEL_PRESETS[1],
+      mode: "thermal",
+      currency: "BOTH",
+      bcvRate: 36.5,
+      template: draft.value,
+    });
+  }
+  return "";
+});
+
+function chooseThermalPaper(value) {
+  thermalPaper.value = setThermalPaper(value);
+  showToast(localize("Papel térmico actualizado"), "success");
+}
+
+async function loadList() {
+  loadingList.value = true;
+  try {
+    const res = await printTemplatesApi.list();
+    combos.value = res.items || [];
+  } catch (err) {
+    showToast(err?.message || localize("No se pudieron cargar los formatos"), "error");
+  } finally {
+    loadingList.value = false;
+  }
+}
+
+async function loadVersions(combo) {
+  try {
+    const res = await printTemplatesApi.versions(combo.doc_type, combo.paper, combo.renderer);
+    versions.value = res.items || [];
+  } catch {
+    versions.value = [];
+  }
+}
+
+function applyDetail(detail) {
+  draft.value = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
+  savedSnapshot.value = JSON.stringify(draft.value);
+  nameInput.value = detail.name || "";
+}
+
+async function selectCombo(combo) {
+  current.value = { ...combo };
+  loadingDetail.value = true;
+  draft.value = null;
+  versions.value = [];
+  try {
+    const detail = await printTemplatesApi.get(combo.doc_type, combo.paper, combo.renderer);
+    applyDetail(detail);
+    current.value = {
+      ...combo,
+      source: detail.source || combo.source,
+      version: detail.version || null,
+      name: detail.name || "",
+    };
+    await loadVersions(combo);
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo cargar el formato"), "error");
+  } finally {
+    loadingDetail.value = false;
+  }
+}
+
+async function afterWrite(preferVersion = null) {
+  if (!current.value) return;
+  const key = comboKey(current.value);
+  const combo = { ...current.value };
+  await loadList();
+  const fresh = combos.value.find((c) => comboKey(c) === key);
+  if (fresh) Object.assign(combo, fresh);
+  await loadVersions(combo);
+  try {
+    // 保存草稿后编辑区必须留在草稿内容上，否则会被当前生效版本覆盖回旧版式。
+    const detail = await printTemplatesApi.get(
+      combo.doc_type,
+      combo.paper,
+      combo.renderer,
+      preferVersion || null,
+    );
+    applyDetail(detail);
+    current.value = preferVersion
+      ? { ...combo, version: combo.active_version || null, name: detail.name || "", source: combo.source }
+      : { ...combo, version: detail.version || null, name: detail.name || "", source: detail.source || combo.source };
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo cargar el formato"), "error");
+  }
+  refreshPrintTemplate(combo.doc_type, combo.paper, combo.renderer, { force: true }).catch(() => {});
+}
+
+async function save(activate) {
+  if (!current.value || !draft.value || saving.value) return;
+  saving.value = true;
+  try {
+    const saved = await printTemplatesApi.save(
+      current.value.doc_type,
+      current.value.paper,
+      current.value.renderer,
+      { body: draft.value, name: nameInput.value.trim(), activate },
+    );
+    showToast(activate ? localize("Plantilla publicada") : localize("Borrador guardado"), "success");
+    await afterWrite(activate ? null : saved?.version || null);
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo guardar la plantilla"), "error");
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function resetToDefault() {
+  if (!current.value || resetting.value) return;
+  resetting.value = true;
+  try {
+    await printTemplatesApi.reset(current.value.doc_type, current.value.paper, current.value.renderer);
+    showToast(localize("Plantilla restablecida al valor predeterminado"), "success");
+    await afterWrite();
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo restablecer la plantilla"), "error");
+  } finally {
+    resetting.value = false;
+  }
+}
+
+async function activateVersion(version) {
+  if (!current.value || activating.value) return;
+  activating.value = version;
+  try {
+    await printTemplatesApi.activate(current.value.doc_type, current.value.paper, current.value.renderer, version);
+    showToast(localize("Plantilla publicada"), "success");
+    await afterWrite();
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo publicar la versión"), "error");
+  } finally {
+    activating.value = 0;
+  }
+}
+
+async function loadVersion(version) {
+  if (!current.value) return;
+  try {
+    const detail = await printTemplatesApi.get(
+      current.value.doc_type,
+      current.value.paper,
+      current.value.renderer,
+      version,
+    );
+    applyDetail(detail);
+    showToast(localize("Versión cargada en el editor"), "success");
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo cargar la versión"), "error");
+  }
+}
+
+onMounted(async () => {
+  try {
+    meta.value = await printTemplatesApi.meta();
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo cargar la configuración de impresión"), "error");
+  }
+  await loadList();
+  if (!current.value && combos.value.length) selectCombo(combos.value[0]);
+});
+</script>

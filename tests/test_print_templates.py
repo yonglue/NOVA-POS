@@ -29,10 +29,7 @@ def test_meta_lists_all_docs_papers_and_label_limits(client):
         "sales_order",
         "quotation",
         "control_interno",
-        "client_statement",
         "purchase_order",
-        "shift_close",
-        "payroll_slip",
         "sales_receipt",
         "label",
     ):
@@ -261,7 +258,7 @@ def test_validation_rejects_range_and_block_errors(client):
     body = json.loads(json.dumps(default))
     for b in body["blocks"]:
         if b["type"] == "items":
-            b["options"]["rows_per_page"] = 0
+            b["options"]["rows_per_page"] = -1
     assert _put_error(client, f"{BASE}/sales_order/a4/pdf", body)["code"] == "OPTION_RANGE"
 
     body = json.loads(json.dumps(default))

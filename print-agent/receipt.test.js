@@ -39,3 +39,76 @@ test("ESC/POS hides negligible change below 0.01", () => {
   const out = renderReceipt({ ...base, change_usd: 0.005, payment: { cashUsd: 10.005 } });
   assert.doesNotMatch(out, /Vuelto:/);
 });
+
+function tpl(overrides = {}) {
+  return {
+    blocks: ["header", "meta", "items", "totals", "payments", "footer"].map((type) => ({
+      type,
+      enabled: true,
+      options: overrides[type] || {},
+    })),
+  };
+}
+
+test("ESC/POS template renders blocks/options and stays 32 columns on 58 mm", () => {
+  const data = {
+    company_name: "Repuestos Caracas",
+    rif: "J-12345678-9",
+    order_no: "D-TPL-1",
+    exchange_rate: 100,
+    items: [{ name: "Filtro de aceite premium sintetico", oem: "OEM-123", quantity: 2, price: 10 }],
+    total_usd: 20,
+    total_bs: 2000,
+    payment: { cardPos: 2000 },
+    reference: "REF-99",
+    paper: "thermal58",
+    template: tpl({
+      items: { show_code: true },
+      footer: { text: "Devoluciones en 7 dias", show_thanks: false },
+    }),
+  };
+  const out = renderReceipt(data);
+  assert.match(out, /Repuestos Caracas/);
+  assert.match(out, /OEM-123/);
+  assert.match(out, /TOTAL BS:/);
+  assert.match(out, /Devoluciones en 7 dias/);
+  assert.doesNotMatch(out, /Gracias/);
+  const lines = out.replace(/\x1B\[[0-9;]*[A-Za-z]/g, "").split("\n").filter(Boolean);
+  const textLines = lines.filter((l) => !/[\x00-\x1F]/.test(l));
+  assert.ok(textLines.every((l) => l.length <= 34), "58mm 文本行不应超过 2 + 32 列");
+});
+
+test("ESC/POS template honours item/totals switches", () => {
+  const data = {
+    ...base,
+    reference: "REF-1",
+    payment: { cashUsd: 10 },
+    template: tpl({
+      items: { show_unit_price: false, show_qty: false },
+      totals: { show_rate: false },
+      payments: { show_reference: false },
+      header: { show_company: false },
+    }),
+  };
+  const out = renderReceipt(data);
+  assert.ok(!out.includes(" x Bs."));
+  assert.doesNotMatch(out, /Tasa BCV:/);
+  assert.doesNotMatch(out, /Referencia:/);
+  assert.doesNotMatch(out, /NOVA POS/);
+});
+
+test("ESC/POS template respects block order", () => {
+  const data = {
+    ...base,
+    client_name: "Juan Perez",
+    template: {
+      blocks: [
+        { type: "meta", enabled: true, options: {} },
+        { type: "header", enabled: true, options: {} },
+        { type: "items", enabled: true, options: {} },
+      ],
+    },
+  };
+  const out = renderReceipt(data);
+  assert.ok(out.indexOf("Cliente:") < out.indexOf("NOVA POS"));
+});

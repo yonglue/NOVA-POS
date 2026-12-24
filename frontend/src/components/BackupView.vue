@@ -1038,6 +1038,11 @@
     </div>
 
     <!-- ==================== IMPRESORA ==================== -->
+    <!-- ==================== FORMATOS DE IMPRESIÓN ==================== -->
+    <div v-if="activeTab === 'formatos' && canSettings">
+      <PrintTemplatesPanel />
+    </div>
+
     <div v-if="activeTab === 'impresora'" class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
@@ -1585,6 +1590,7 @@ import { useCashControlMode } from "../composables/useCashControlMode";
 import { useClientCreditControl } from "../composables/useClientCreditControl";
 import { usePrintAgent } from "../composables/usePrintAgent";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import PrintTemplatesPanel from "./PrintTemplatesPanel.vue";
 const UsersView = defineAsyncComponent(() => import("./UsersView.vue"));
 const DeviceManagerView = defineAsyncComponent(() => import("./DeviceManagerView.vue"));
 const FiscalBindingsCard = defineAsyncComponent(() => import("./FiscalBindingsCard.vue"));
@@ -1655,6 +1661,11 @@ const tabs = computed(() =>
     {
       key: "fiscal_terminal",
       label: localize("Terminal Fiscal"),
+      visible: canSettings,
+    },
+    {
+      key: "formatos",
+      label: localize("Formatos de impresión"),
       visible: canSettings,
     },
     {

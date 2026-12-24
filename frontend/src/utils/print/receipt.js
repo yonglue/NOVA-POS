@@ -196,9 +196,267 @@ function paymentRows(payments) {
     .join("");
 }
 
-/** 生成 80mm 小票 HTML；data 可以是原始结账数据或已归一的数据。 */
-export function renderThermalHtml(data = {}) {
+const THERMAL_BLOCKS = ["header", "meta", "items", "totals", "payments", "footer"];
+
+/** 从模板 body 取「启用的热敏区块」；没有模板（或全关）→ null（走原版渲染）。 */
+export function thermalTemplateBlocks(template) {
+  if (!template || !Array.isArray(template.blocks)) return null;
+  const blocks = template.blocks.filter((b) => b && b.enabled && THERMAL_BLOCKS.includes(b.type));
+  return blocks.length ? blocks : null;
+}
+
+function thermalStyle(is58) {
+  const page = is58 ? "58mm" : "80mm";
+  const body = is58 ? "54mm" : "72mm";
+  const font = is58 ? "9.5px" : "10.5px";
+  return `
+  @page { size: ${page} auto; margin: 0; }
+  * { box-sizing: border-box; }
+  body {
+    width: ${body}; margin: 0 auto; padding: 2mm 1mm 4mm;
+    font-family: "Courier New", Courier, monospace; font-size: ${font}; line-height: 1.35;
+    color: #000; background: #fff; -webkit-print-color-adjust: exact;
+  }
+  .center { text-align: center; }
+  .b { font-weight: 700; }
+  .row { display: flex; justify-content: space-between; gap: 6px; }
+  .row > span:first-child { word-break: break-word; }
+  .divider { border-top: 1px dashed #000; margin: 5px 0; }
+  .company { font-size: 14px; font-weight: 700; letter-spacing: .5px; word-break: break-word; }
+  .meta { font-size: 9.5px; }
+  .copy { border: 1px solid #000; padding: 2px 4px; margin: 4px 0; font-size: 9.5px; font-weight: 700; }
+  .doc-title { font-size: 12px; font-weight: 700; margin: 3px 0; letter-spacing: .5px; }
+  .nofiscal { border: 1px solid #000; padding: 3px 5px; margin: 4px 0; font-size: 9.5px; font-weight: 700; letter-spacing: .3px; }
+  .offline { border: 2px solid #000; padding: 4px 5px; margin: 5px 0; font-size: 10.5px; font-weight: 800; letter-spacing: .2px; word-break: break-word; }
+  .item { padding: 2px 0; page-break-inside: avoid; }
+  .item-name { word-break: break-word; overflow-wrap: anywhere; }
+  .item-code { font-size: 9px; word-break: break-word; }
+  .item-calc { font-size: 9.5px; }
+  .item-calc > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item-calc > span:last-child { white-space: nowrap; flex-shrink: 0; }
+  .total { font-size: 13px; font-weight: 700; margin-top: 4px; }
+  .thanks { margin-top: 8px; font-size: 9.5px; }
+  table { width: 100%; border-collapse: collapse; }
+`;
+}
+
+function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnitPrice }) {
+  const clampStyle = `display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${nameLines};overflow:hidden`;
+  return items
+    .map((item) => {
+      const qtyPart = showQty ? `${qtyText(item.qty)}${item.unit ? " " + esc(item.unit) : ""}` : "";
+      const pricePart = showUnitPrice ? money(item.priceBs, "Bs.") : "";
+      const left = [qtyPart, pricePart].filter(Boolean).join(" × ");
+      return `
+      <div class="item">
+        <div class="item-name" style="${clampStyle}">${esc(item.name)}</div>
+        ${showCode && item.oem ? `<div class="item-code">${esc(item.oem)}</div>` : ""}
+        <div class="row item-calc">
+          <span>${left}</span>
+          <span class="b">${money(item.amountBs, "Bs.")}</span>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+/** 按模板 body 的区块顺序与开关渲染热敏小票（80 / 58 mm 共用）。 */
+function renderThermalTemplateHtml(model, blocks, is58) {
+  const { company, doc, client, items, totals, payments } = model;
+  const opts = {};
+  for (const block of blocks) opts[block.type] = block.options || {};
+  const has = (type) => Object.prototype.hasOwnProperty.call(opts, type);
+  const opt = (type, key, fallback) =>
+    has(type) && opts[type] && opts[type][key] !== undefined ? opts[type][key] : fallback;
+
+  const hasDebt = totals.debt > 0.01;
+  const fiscalWarning = doc.isMock
+    ? "MOCK · NO VÁLIDO COMO FACTURA"
+    : doc.isTest
+      ? "PRUEBA · NO VÁLIDO COMO FACTURA"
+      : doc.nonFiscal
+        ? "NO VÁLIDO COMO FACTURA"
+        : "";
+  const render_header = () => {
+    const head = [];
+    if (opt("header", "show_company", true) && company.name) {
+      head.push(`<div class="company">${esc(company.name)}</div>`);
+    }
+    if (opt("header", "show_rif", true) && company.rif) {
+      head.push(`<div class="meta">RIF: ${esc(company.rif)}</div>`);
+    }
+    if (opt("header", "show_address", true)) {
+      if (company.address) head.push(`<div class="meta">${esc(company.address)}</div>`);
+      if (company.phone) head.push(`<div class="meta">Tel: ${esc(company.phone)}</div>`);
+    }
+    let html = head.length ? `<div class="center">
+    ${head.join("\n    ")}
+  </div>` : "";
+    if (doc.copyLabel) html += `
+  <div class="copy center">${esc(doc.copyLabel)}</div>`;
+    if (doc.title) html += `
+  <div class="doc-title center">${esc(doc.title)}</div>`;
+    if (fiscalWarning) html += `
+  <div class="nofiscal center">${esc(fiscalWarning)}</div>`;
+    if (doc.offlinePending || doc.offlineNote) {
+      html += `
+  <div class="offline center">${esc(doc.offlineNote || "PENDIENTE DE SINCRONIZAR")}</div>`;
+    }
+    if (html) sections.push(html.trim());
+  };
+
+  const render_meta = () => {
+    const rows = [];
+    if (opt("meta", "show_doc_no", true)) {
+      rows.push(`<div class="row"><span>${esc(doc.noLabel)}</span><span class="b">${esc(doc.no)}</span></div>`);
+      if (doc.fiscalControl) {
+        rows.push(`<div class="row"><span>${esc("Control N°:")}</span><span class="b">${esc(doc.fiscalControl)}</span></div>`);
+      }
+      if (doc.fiscalSerial) {
+        rows.push(`<div class="row"><span>${esc("Máquina:")}</span><span>${esc(doc.fiscalSerial)}</span></div>`);
+      }
+    }
+    if (opt("meta", "show_date", true)) {
+      if (doc.date) rows.push(`<div class="row"><span>${esc("Fecha:")}</span><span>${esc(doc.date)}</span></div>`);
+      if (doc.printedAt) {
+        rows.push(`<div class="row"><span>${esc("Impreso:")}</span><span>${esc(doc.printedAt)}</span></div>`);
+      }
+    }
+    rows.push(`<div class="row"><span>${esc("Cliente:")}</span><span class="b">${esc(client.name)}</span></div>`);
+    if (client.rif) rows.push(`<div class="row"><span>RIF:</span><span>${esc(client.rif)}</span></div>`);
+    if (opt("meta", "show_cashier", true) && doc.cashier) {
+      rows.push(`<div class="row"><span>${esc("Cajero:")}</span><span>${esc(doc.cashier)}</span></div>`);
+    }
+    sections.push(`<div class="meta">
+    ${rows.join("\n    ")}
+  </div>`);
+  };
+
+  const render_items = () => {
+    const nameLines = Math.max(1, Math.min(3, Number(opt("items", "name_lines", 2)) || 2));
+    const html = items.length
+      ? thermalTemplateItemRows(items, {
+          nameLines,
+          showCode: Boolean(opt("items", "show_code", false)),
+          showQty: Boolean(opt("items", "show_qty", true)),
+          showUnitPrice: Boolean(opt("items", "show_unit_price", true)),
+        })
+      : `<div class="center meta">${esc("Sin artículos")}</div>`;
+    sections.push(html.trim());
+  };
+
+  const render_totals = () => {
+    const rows = [];
+    const showDiscount = Boolean(opt("totals", "show_discount", true));
+    const showTax = Boolean(opt("totals", "show_tax", true));
+    if (showDiscount && totals.grossBs > 0 && totals.discountBs > 0) {
+      rows.push(`<div class="row"><span>${esc("Importe bruto:")}</span><span>${money(totals.grossBs, "Bs.")}</span></div>`);
+    }
+    if (showDiscount && totals.discountBs > 0) {
+      rows.push(`<div class="row"><span>${esc(`Descuento cliente (${formatNumber(totals.discountPct, 2)}%):`)}</span><span>-${money(totals.discountBs, "Bs.")}</span></div>`);
+    }
+    if (totals.baseBs > 0) {
+      rows.push(`<div class="row"><span>${esc("Subtotal:")}</span><span>${money(totals.baseBs, "Bs.")}</span></div>`);
+    }
+    if (showTax && totals.taxBs > 0) {
+      rows.push(`<div class="row"><span>${esc("IVA:")}</span><span>${money(totals.taxBs, "Bs.")}</span></div>`);
+    }
+    if (showTax && totals.igtfBs > 0) {
+      rows.push(`<div class="row"><span>IGTF:</span><span>${money(totals.igtfBs, "Bs.")}</span></div>`);
+    }
+    rows.push(`<div class="row total"><span>${esc("TOTAL BS:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>`);
+    if (opt("totals", "show_rate", true) && totals.rate > 0) {
+      rows.push(`<div class="row"><span>${esc("Tasa BCV:")}</span><span>${formatNumber(totals.rate)} Bs/$</span></div>`);
+    }
+    if (hasDebt) {
+      rows.push(`<div class="row"><span>${esc("Abonado:")}</span><span>${money(totals.paidBs, "Bs.")}</span></div>`);
+      rows.push(`<div class="row b"><span>${esc("Saldo:")}</span><span>${money(totals.debtBs, "Bs.")}</span></div>`);
+      if (model.terms > 0) {
+        rows.push(`<div class="row"><span>${esc("Plazo:")}</span><span>${model.terms} ${esc("días")}</span></div>`);
+      }
+      if (model.dueDate) {
+        rows.push(`<div class="row"><span>${esc("Vence:")}</span><span>${esc(model.dueDate)}</span></div>`);
+      }
+      if (totals.clientDebtBs > 0.001) {
+        rows.push(`<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(totals.clientDebtBs, "Bs.")}</span></div>`);
+      }
+    }
+    sections.push(`<div class="meta">
+    ${rows.join("\n    ")}
+  </div>`);
+  };
+
+  const render_payments = () => {
+    const rows = [];
+    if (payments.length) {
+      rows.push(...payments.map((p) => `<div class="row"><span>${esc(p.label)}</span><span class="b">${money(p.amount, p.symbol)}</span></div>`));
+    } else {
+      rows.push(`<div class="row"><span>${esc(doc.paymentMethod)}</span><span></span></div>`);
+    }
+    if (doc.reference && opt("payments", "show_reference", true)) {
+      rows.push(`<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>`);
+    }
+    if (opt("payments", "show_change", true) && totals.change > 0.01) {
+      rows.push(`<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>`);
+    }
+    sections.push(
+      `<div class="meta">
+    <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
+    ${rows.join("\n    ")}
+  </div>`,
+    );
+  };
+
+  const render_footer = () => {
+    const parts = [];
+    if (opt("footer", "show_thanks", true)) {
+      parts.push(`<div class="b">${esc("¡Gracias por su compra!")}</div>`);
+    }
+    const footerText = String(opt("footer", "text", "") || "").trim();
+    if (footerText) parts.push(`<div class="meta">${esc(footerText)}</div>`);
+    if (parts.length) sections.push(`<div class="center thanks">
+    ${parts.join("\n    ")}
+  </div>`);
+  };
+
+  const builders = {
+    header: render_header,
+    meta: render_meta,
+    items: render_items,
+    totals: render_totals,
+    payments: render_payments,
+    footer: render_footer,
+  };
+  const sections = [];
+  for (const block of blocks) {
+    const build = builders[block.type];
+    if (!build) continue;
+    const html = build();
+    if (html) sections.push(String(html).trim());
+  }
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>${esc(doc.no)}</title>
+<style>${thermalStyle(is58)}</style>
+</head>
+<body>
+  ${sections.join('\n\n  <div class="divider"></div>\n\n  ')}
+</body>
+</html>`;
+}
+
+/** 生成热敏小票 HTML；data 可以是原始结账数据或已归一的数据。
+ *  options.template：打印模板 body（GET /api/print-templates/sales_receipt/{paper}/{renderer}）；
+ *  options.paper：thermal80（默认）或 thermal58。没有 template → 与改造前输出一致。 */
+export function renderThermalHtml(data = {}, options = {}) {
   const model = data.items && data.totals ? data : buildReceiptModel(data);
+  const template = options.template || data.template || null;
+  const paper = options.paper || data.paper || "thermal80";
+  const blocks = thermalTemplateBlocks(template);
+  if (blocks) return renderThermalTemplateHtml(model, blocks, paper === "thermal58");
   const { company, doc, client, items, totals, payments } = model;
   const hasDebt = totals.debt > 0.01;
   const fiscalWarning = doc.isMock

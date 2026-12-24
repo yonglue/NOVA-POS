@@ -33,6 +33,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from app.services.print_templates import layout_blocks
 from app.services.quotation_pdf import FONT_FAMILY, register_fonts
 from app.services.payroll_slips import slip_amount, slip_fit, slip_wrap
 
@@ -335,9 +336,10 @@ def _p(text, style) -> Paragraph:
     return Paragraph(text, style)
 
 
-def _header_block(title, doc_no, meta_lines, company, st, title_color=None):
+def _header_block(title, doc_no, meta_lines, company, st, title_color=None,
+                  show_company: bool = True, show_doc_no: bool = True):
     """左公司抬头 / 右单据类型+编号，页眉之外的第二层信息。"""
-    left = [_p(esc(company.get("name") or ""), st["company"])]
+    left = [_p(esc(company.get("name") or ""), st["company"])] if show_company else [""]
     title_style = st["doc_title"]
     if title_color:
         title_style = ParagraphStyle(
@@ -345,7 +347,9 @@ def _header_block(title, doc_no, meta_lines, company, st, title_color=None):
             parent=st["doc_title"],
             textColor=colors.HexColor(title_color),
         )
-    right = [_p(esc(title), title_style), _p(esc(doc_no), st["doc_meta"])]
+    right = [_p(esc(title), title_style)]
+    if show_doc_no:
+        right.append(_p(esc(doc_no), st["doc_meta"]))
     for line in meta_lines:
         right.append(_p(esc(line), st["doc_meta"]))
     table = Table([[left, right]], colWidths=[CONTENT_W * 0.60, CONTENT_W * 0.40])
@@ -368,7 +372,8 @@ def _party_line(line: str, style):
     return _p(esc(raw), style)
 
 
-def _parties(left_title, left_lines, right_title, right_lines, st):
+def _parties(left_title, left_lines, right_title, right_lines, st,
+             show_left: bool = True, show_right: bool = True):
     def cell(title, lines):
         content = [_p(esc(title), st["block_title"])]
         for line in lines:
@@ -376,12 +381,23 @@ def _parties(left_title, left_lines, right_title, right_lines, st):
                 content.append(_party_line(line, st["block_line"]))
         return content
 
-    table = Table([[cell(left_title, left_lines), cell(right_title, right_lines)]],
-                  colWidths=[CONTENT_W / 2, CONTENT_W / 2])
+    cells = []
+    if show_left:
+        cells.append(cell(left_title, left_lines))
+    if show_right:
+        cells.append(cell(right_title, right_lines))
+    if not cells:
+        return None
+    if len(cells) == 1:
+        col_widths = [CONTENT_W]
+        boxes = [("BOX", (0, 0), (0, 0), 0.45, LINE)]
+    else:
+        col_widths = [CONTENT_W / 2, CONTENT_W / 2]
+        boxes = [("BOX", (0, 0), (0, 0), 0.45, LINE), ("BOX", (1, 0), (1, 0), 0.45, LINE)]
+    table = Table([cells], colWidths=col_widths)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
-        ("BOX", (0, 0), (0, 0), 0.45, LINE),
-        ("BOX", (1, 0), (1, 0), 0.45, LINE),
+        *boxes,
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 7),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
@@ -542,6 +558,47 @@ def _signatures(pairs, st):
     return table
 
 
+# 列名 → 模板选项 key（多语言表头都认）；匹配不到的列永远保留。
+_COLUMN_OPTION_ALIASES = {
+    "code": ("código", "codigo", "代码", "code"),
+    "unit_price": ("p. unit.", "p.u.", "precio unit.", "单价", "unit price"),
+    "qty": ("cant.", "cant", "cantidad", "数量", "qty", "qty."),
+    "total": ("total", "金额", "importe"),
+}
+
+
+def _column_option_key(label) -> Optional[str]:
+    text = str(label or "").strip().lower()
+    for key, aliases in _COLUMN_OPTION_ALIASES.items():
+        if text in aliases:
+            return key
+    return None
+
+
+def _filter_item_columns(columns, rows, opts):
+    """按模板 items 选项去掉列（code / unit_price / qty / total），并重算列宽比例。"""
+    flags = {
+        "code": bool(opts.get("show_code", True)),
+        "unit_price": bool(opts.get("show_unit_price", True)),
+        "qty": bool(opts.get("show_qty", True)),
+        "total": bool(opts.get("show_total", True)),
+    }
+    keep = []
+    for index, column in enumerate(columns):
+        key = _column_option_key(column[0])
+        if key and not flags[key]:
+            continue
+        keep.append(index)
+    if len(keep) == len(columns) or not keep:
+        return columns, rows
+    ratio_sum = sum(columns[i][1] for i in keep) or 1.0
+    new_columns = tuple(
+        (columns[i][0], columns[i][1] / ratio_sum, columns[i][2]) for i in keep
+    )
+    new_rows = [tuple(row[i] for i in keep if i < len(row)) for row in rows]
+    return new_columns, new_rows
+
+
 def build_a4_document(
     *,
     pdf_path: str,
@@ -569,38 +626,146 @@ def build_a4_document(
     title_color: Optional[str] = None,
     compact_rows: bool = False,
     page_border: bool = True,
+    layout: Optional[dict] = None,
 ) -> None:
     st = _styles()
+    blocks = layout_blocks(layout)
+    meta_lines = list(meta_lines)
+
+    # ── 模板（layout）生效时按模板覆盖入参；layout=None 走改造前的原有路径 ──
+    block_order: list[str] = []
+    show_header = show_parties = show_items = True
+    show_company = show_doc_no = True
+    show_party_left = show_party_right = True
+    show_totals = True
+    if blocks is not None:
+        block_order = [
+            str(b.get("type") or "")
+            for b in (layout or {}).get("blocks") or []
+            if isinstance(b, dict) and b.get("enabled")
+        ]
+        header_opts = blocks.get("header")
+        show_header = header_opts is not None
+        if header_opts:
+            show_company = bool(header_opts.get("show_company", True))
+            show_doc_no = bool(header_opts.get("show_doc_no", True))
+            tpl_color = str(header_opts.get("title_color") or "").strip()
+            if tpl_color:
+                title_color = tpl_color
+        parties_opts = blocks.get("parties")
+        show_parties = parties_opts is not None
+        if parties_opts:
+            show_party_left = bool(parties_opts.get("show_company", True))
+            show_party_right = bool(parties_opts.get("show_client", True))
+            if not show_party_left and not show_party_right:
+                show_parties = False
+        if "meta" not in blocks:
+            meta_lines = []
+        items_opts = blocks.get("items")
+        show_items = items_opts is not None
+        if items_opts:
+            columns, rows = _filter_item_columns(columns, rows, items_opts)
+            if "rows_per_page" in items_opts:
+                rows_per_page = int(items_opts.get("rows_per_page") or 0)
+            compact_rows = bool(items_opts.get("compact", compact_rows))
+        totals_opts = blocks.get("totals")
+        show_totals = totals_opts is not None
+        if totals_opts:
+            if not bool(totals_opts.get("dual_currency", True)):
+                currency_totals = None
+            pin_currency_totals = bool(totals_opts.get("pin_to_footer", pin_currency_totals))
+        else:
+            currency_totals = None
+            pin_currency_totals = False
+        if "notes" not in blocks:
+            notes = None
+        if "signatures" not in blocks:
+            signatures = None
+        if "payments" not in blocks:
+            pinned_payments = None
+        footer_opts = blocks.get("footer")
+        if footer_opts is None:
+            footer_note = ""
+            show_page_numbers = False
+        else:
+            show_page_numbers = bool(footer_opts.get("show_page_numbers", show_page_numbers))
+            tpl_footer_text = str(footer_opts.get("text") or "").strip()
+            if tpl_footer_text:
+                footer_note = tpl_footer_text
+
     page_size = rows_per_page if rows_per_page and rows_per_page > 0 else max(1, len(rows))
     chunks = [list(rows[i : i + page_size]) for i in range(0, len(rows), page_size)] or [[]]
 
     story = []
-    for page_index, chunk in enumerate(chunks):
-        if page_index == 0:
-            story += [
-                _header_block(title, doc_no, meta_lines, company, st, title_color=title_color),
-                Spacer(1, 5),
-                _parties(left_title, left_lines, right_title, right_lines, st),
-                Spacer(1, 5),
-            ]
-        else:
-            if pin_currency_totals and not pin_totals_every_page and page_index == len(chunks) - 1:
-                story.append(NextPageTemplate("last"))
-            story.append(PageBreak())
-        story.append(_items_table(columns, chunk, st, compact=compact_rows))
+    if blocks is None:
+        for page_index, chunk in enumerate(chunks):
+            if page_index == 0:
+                story += [
+                    _header_block(title, doc_no, meta_lines, company, st, title_color=title_color),
+                    Spacer(1, 5),
+                    _parties(left_title, left_lines, right_title, right_lines, st),
+                    Spacer(1, 5),
+                ]
+            else:
+                if pin_currency_totals and not pin_totals_every_page and page_index == len(chunks) - 1:
+                    story.append(NextPageTemplate("last"))
+                story.append(PageBreak())
+            story.append(_items_table(columns, chunk, st, compact=compact_rows))
 
-    if not pin_currency_totals:
-        story += [Spacer(1, 6), _totals_table(totals, st)]
-        if currency_totals:
-            story += [Spacer(1, 8), _dual_currency_totals(currency_totals[0], currency_totals[1], st)]
-    if notes:
-        story += [Spacer(1, 10), _notes_block(notes[0], notes[1], st)]
-    if signatures:
-        story += [Spacer(1, 14), _signatures(signatures, st)]
-    # 固定页底的订单/批发单汇总画在 canvas 页脚里，正文末尾不再塞 Spacer：
-    # 18 行刚好填满时，多一个 spacer 也会把整页挤出一个只有页脚的空白页。
-    if not (compact_rows and pin_currency_totals):
-        story.append(Spacer(1, 10))
+        if not pin_currency_totals:
+            story += [Spacer(1, 6), _totals_table(totals, st)]
+            if currency_totals:
+                story += [Spacer(1, 8), _dual_currency_totals(currency_totals[0], currency_totals[1], st)]
+        if notes:
+            story += [Spacer(1, 10), _notes_block(notes[0], notes[1], st)]
+        if signatures:
+            story += [Spacer(1, 14), _signatures(signatures, st)]
+        # 固定页底的订单/批发单汇总画在 canvas 页脚里，正文末尾不再塞 Spacer：
+        # 18 行刚好填满时，多一个 spacer 也会把整页挤出一个只有页脚的空白页。
+        if not (compact_rows and pin_currency_totals):
+            story.append(Spacer(1, 10))
+    else:
+        # 模板路径：按 blocks 顺序组装正文。meta 画在 header 里；totals/payments
+        # 固定页底时由页脚 canvas 负责，不在正文流里。
+        items_done = False
+        for block_type in block_order:
+            if block_type == "header" and show_header:
+                story.append(
+                    _header_block(
+                        title, doc_no, meta_lines, company, st,
+                        title_color=title_color,
+                        show_company=show_company,
+                        show_doc_no=show_doc_no,
+                    )
+                )
+                story.append(Spacer(1, 5))
+            elif block_type == "parties" and show_parties:
+                parties = _parties(
+                    left_title, left_lines, right_title, right_lines, st,
+                    show_left=show_party_left,
+                    show_right=show_party_right,
+                )
+                if parties is not None:
+                    story.append(parties)
+                    story.append(Spacer(1, 5))
+            elif block_type == "items" and show_items and not items_done:
+                items_done = True
+                for page_index, chunk in enumerate(chunks):
+                    if page_index > 0:
+                        if pin_currency_totals and not pin_totals_every_page and page_index == len(chunks) - 1:
+                            story.append(NextPageTemplate("last"))
+                        story.append(PageBreak())
+                    story.append(_items_table(columns, chunk, st, compact=compact_rows))
+            elif block_type == "totals" and show_totals and not pin_currency_totals:
+                story += [Spacer(1, 6), _totals_table(totals, st)]
+                if currency_totals:
+                    story += [Spacer(1, 8), _dual_currency_totals(currency_totals[0], currency_totals[1], st)]
+            elif block_type == "notes" and notes:
+                story += [Spacer(1, 10), _notes_block(notes[0], notes[1], st)]
+            elif block_type == "signatures" and signatures:
+                story += [Spacer(1, 14), _signatures(signatures, st)]
+        if not (compact_rows and pin_currency_totals):
+            story.append(Spacer(1, 10))
 
     # 固定页底时：普通页尽量多放内容，最后一页为金额区预留空间。
     # PAGOS 与合计左右并排后，页底高度取两者较高的一侧；正文让开该高度即可。
@@ -766,6 +931,7 @@ def build_order_pdf(
     vendor_name: Optional[str] = None,
     lang: str = "es",
     include_client_pii: bool = True,
+    layout: Optional[dict] = None,
 ) -> None:
     """销售订单 / 收据的 A4 正式单据（支持 es / zh / en）。"""
     import json
@@ -776,6 +942,14 @@ def build_order_pdf(
 
     def tr(es: str, zh: str, en: str) -> str:
         return {"es": es, "zh": zh, "en": en}[lang]
+
+    blocks = layout_blocks(layout)
+
+    def bopt(block: str, key: str, default):
+        """模板选项；layout=None 时返回默认（= 改造前行为）。"""
+        if blocks is None:
+            return default
+        return blocks.get(block, {}).get(key, default)
 
     company_dict = company_from_settings(settings)
     rate = float(getattr(order, "bcv_rate", 0) or 0)
@@ -829,7 +1003,8 @@ def build_order_pdf(
     if igtf_usd > 0:
         totals.append(("IGTF USD", money(igtf_usd), False))
         totals.append(("IGTF Bs", money(igtf_usd * rate, "Bs."), False))
-    totals.append((tr("Tasa BCV", "BCV 汇率", "BCV rate"), f"{rate:,.2f} Bs/USD" if rate else "-", False))
+    if bopt("totals", "show_bcv_rate", True):
+        totals.append((tr("Tasa BCV", "BCV 汇率", "BCV rate"), f"{rate:,.2f} Bs/USD" if rate else "-", False))
 
     payments = []
     raw_splits = getattr(order, "payment_splits", None)
@@ -861,7 +1036,7 @@ def build_order_pdf(
                 continue
             label, sym = labels.get(key, (key, ""))
             payments.append((label, money(num, sym)))
-    if getattr(order, "payment_reference", None):
+    if getattr(order, "payment_reference", None) and bopt("payments", "show_reference", True):
         payments.append((tr("Referencia", "参考号", "Reference"), str(order.payment_reference)))
     if float(getattr(order, "change_usd", 0) or 0) > 0:
         payments.append((tr("Vuelto", "找零", "Change"), money(order.change_usd)))
@@ -887,11 +1062,11 @@ def build_order_pdf(
     order_status = str(getattr(order, "status", "") or "").upper()
     order_items_raw = getattr(order, "items", None) or []
     refunded_usd = sum(float(getattr(it, "refunded_amount_usd", 0) or 0) for it in order_items_raw)
-    if order_status == "REFUNDED":
+    if order_status == "REFUNDED" and bopt("meta", "show_status", True):
         meta_lines.append(
             tr("Estado: DEVUELTO / ANULADO", "状态：已退货 / 作废", "Status: REFUNDED / VOID")
         )
-    elif refunded_usd > 0.009:
+    elif refunded_usd > 0.009 and bopt("meta", "show_status", True):
         net_after_refund = max(0.0, total_usd - refunded_usd)
         meta_lines.append(
             tr(
@@ -909,7 +1084,9 @@ def build_order_pdf(
     delivery_addr = getattr(order, "delivery_address", None) if include_client_pii else None
     client_ref = getattr(order, "client_ref", None) if include_client_pii else None
 
-    if pay_status in ("UNPAID", "PARTIAL") or due_date or terms_days > 0:
+    if bopt("meta", "show_terms", True) and (
+        pay_status in ("UNPAID", "PARTIAL") or due_date or terms_days > 0
+    ):
         saldo_usd = max(0.0, total_usd - paid_usd - refunded_usd)
         cond_label = (
             tr(f"Crédito ({terms_days}d)", f"赊账 ({terms_days}天)", f"Credit ({terms_days}d)")
@@ -927,16 +1104,17 @@ def build_order_pdf(
         meta_lines.append(
             f"{tr('Pagado:', '已付：', 'Paid:')} {money(paid_usd)} · {tr('Saldo:', '待付：', 'Balance:')} {money(saldo_usd)}"
         )
-        if due_date:
+        if due_date and bopt("meta", "show_due_date", True):
             due_text = due_date.strftime("%Y-%m-%d") if hasattr(due_date, "strftime") else str(due_date)
             meta_lines.append(f"{tr('Vence:', '到期日：', 'Due:')} {due_text}")
-    if client_ref:
-        meta_lines.append(f"{tr('OC Cliente:', '客户单号：', 'Customer PO:')} {client_ref}")
-    if delivery_date:
-        del_text = delivery_date.strftime("%Y-%m-%d") if hasattr(delivery_date, "strftime") else str(delivery_date)
-        meta_lines.append(f"{tr('Entrega:', '送货日期：', 'Delivery:')} {del_text}")
-    if delivery_addr:
-        meta_lines.append(f"{tr('Dir. entrega:', '送货地址：', 'Ship to:')} {delivery_addr}")
+    if bopt("meta", "show_delivery", True):
+        if client_ref:
+            meta_lines.append(f"{tr('OC Cliente:', '客户单号：', 'Customer PO:')} {client_ref}")
+        if delivery_date:
+            del_text = delivery_date.strftime("%Y-%m-%d") if hasattr(delivery_date, "strftime") else str(delivery_date)
+            meta_lines.append(f"{tr('Entrega:', '送货日期：', 'Delivery:')} {del_text}")
+        if delivery_addr:
+            meta_lines.append(f"{tr('Dir. entrega:', '送货地址：', 'Ship to:')} {delivery_addr}")
 
     doc_notes = None
     if order_status == "REFUNDED":
@@ -976,6 +1154,11 @@ def build_order_pdf(
             (tr("TOTAL BS:", "总计 Bs：", "TOTAL BS:"), money(total_bs, "Bs.")),
         ),
         notes=doc_notes,
+        signatures=(
+            [tr("Recibido por", "收货人", "Received by"), tr("Entregado por", "发货人", "Delivered by")]
+            if blocks is not None and "signatures" in blocks
+            else None
+        ),
         footer_note="",
         show_page_numbers=False,
         pin_currency_totals=True,
@@ -986,6 +1169,7 @@ def build_order_pdf(
         title_color="#c00000",
         compact_rows=True,
         page_border=True,
+        layout=layout,
     )
 
 def build_purchase_order_pdf(
@@ -998,6 +1182,7 @@ def build_purchase_order_pdf(
     vendor_name: Optional[str] = None,
     rate: Optional[float] = None,
     show_costs: bool = True,
+    layout: Optional[dict] = None,
 ) -> None:
     """采购订单 A4。show_costs=False 时生成收货联：只显示数量，不显示价格与总额。"""
     company_dict = company_from_settings(settings)
@@ -1152,6 +1337,7 @@ def build_purchase_order_pdf(
         notes=notes,
         signatures=("Firma quien entrega", "Firma / Sello receptor"),
         footer_note="Documento de control interno",
+        layout=layout,
     )
 
 

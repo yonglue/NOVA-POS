@@ -148,12 +148,11 @@ CREATE INDEX ix_print_template_key
 | `sales_order` | 销售单 FORMA LIBRE | a4 / a5 / letter | pdf |
 | `quotation` | 报价单 | a4 / a5 / letter | pdf |
 | `control_interno` | 预印交收据 Control Interno | preprint | pdf |
-| `client_statement` | 客户对账单 | a4 / a5 / letter | pdf |
 | `purchase_order` | 采购单 | a4 / a5 / letter | pdf |
-| `shift_close` | 交班 / 日结 | a4 / a5 / letter | pdf |
-| `payroll_slip` | 工资条 | a4 | pdf |
 | `sales_receipt` | 收银小票 | thermal80 / thermal58 | html / escpos |
 | `label` | 价格标签 | label | html |
+
+> P1 实施时收窄为以上 6 种（共 15 个组合）。`client_statement`（独立横向 canvas PDF）、`shift_close` / `daily_close` / `payroll_slip` / `shift_flow` 留到 P2 再接入注册表与渲染器。
 
 ### 5.3 区块目录（按纸张家族）
 
@@ -265,11 +264,11 @@ CREATE INDEX ix_print_template_key
 - [x] P1-1 `PrintTemplate` 模型 + 迁移 `print_template`
 - [x] P1-2 `app/services/print_templates.py`：注册表、默认模板、严格校验、解析、版本、激活/回滚/重置
 - [x] P1-3 `/api/print-templates` 路由 + 挂载 + pytest（本文档同批完成）
-- [ ] P1-4 设置页「Formatos de impresión」列表 + 编辑抽屉 + 预览
-- [ ] P1-5 PDF 渲染器接模板（`doc_pdf.py` A4 家族 + `control_interno_pdf.py`）
-- [ ] P1-6 HTML 渲染器接模板（`receipt.js`、`labelPrint.js`、`usePrintTemplate.js`）
-- [ ] P1-7 ESC/POS 渲染器接模板（`print-agent/agent.js`）
-- [ ] P1-8 金样 G1–G10 + 全量回归
+- [x] P1-4 设置页「Formatos de impresión」列表 + 编辑器 + 预览（`components/PrintTemplatesPanel.vue`，挂载在 BackupView 新页签；含热敏纸宽 80/58 切换）
+- [x] P1-5 PDF 渲染器接模板（`doc_pdf.py` A4 家族 + `quotation_pdf.py` + `control_interno_pdf.py`；`template_layout()` 仅 custom 返回 body，内置默认走旧路径零变化）
+- [x] P1-6 HTML 渲染器接模板（`receipt.js` 热敏 80/58 + 区块顺序、`labelPrint.js` 标签自定义尺寸/区块/条码选项、`usePrintTemplate.js` 缓存、`thermalPaper.js`、`usePosPrint.js` 与移动端标签面板接入）
+- [x] P1-7 ESC/POS 渲染器接模板（`print-agent/agent.js`：42/32 列按纸宽、区块顺序与全部选项；旧无模板输出不变）
+- [x] P1-8 单测与回归（后端打印相关 58 例、前端全量 184 例、`npm run build`；G1–G10 金样脚本与全量回归留待后续批次）
 
 ### P2 · 精细化
 
@@ -295,3 +294,8 @@ CREATE INDEX ix_print_template_key
 - **热敏 80 / 58**：浏览器打印与代理直打字段一致；58 mm 42→32 字符宽不串行；切纸 / 钱箱仍触发。
 - **标签**：任意尺寸下条码仍可扫（EAN-13 校验位正确）；自定义 55×35 正常出纸。
 - **全局**：空表（不配置任何模板）时输出与升级前逐字节一致。
+## 十一、P1 实施结果（2026-12-23）
+
+- 已接入模板的渲染器：PDF（sales_order / quotation / purchase_order / control_interno）、HTML（sales_receipt 热敏 80/58、label 标签）、ESC/POS（sales_receipt）。
+- 前端：`api/printTemplates.js`、`composables/usePrintTemplate.js`（localStorage 缓存，只认 `source === "custom"`）、`utils/print/thermalPaper.js`、`components/PrintTemplatesPanel.vue`；`usePosPrint.js` 结账/补打/预览均带 `paper` 与模板。
+- 已知未接：PC 端 `components/parts/PartLabelModal.vue` 的标签仍走自带旧版式（与移动端 `labelPrint.js` 独立），留待 P2 统一；PDF 预览在设置页不渲染，靠打印样张验证。

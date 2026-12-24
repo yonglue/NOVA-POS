@@ -1,0 +1,37 @@
+import { apiFetch, readApiError } from "../utils/api";
+
+const base = (docType, paper, renderer) =>
+  `/api/print-templates/${encodeURIComponent(docType)}/${encodeURIComponent(paper)}/${encodeURIComponent(renderer)}`;
+
+/** apiFetch 返回原始 Response；这里统一解析 JSON，并把后端 detail.message 转成 Error。 */
+const request = async (url, options = {}) => {
+  const res = await apiFetch(url, options);
+  if (!res.ok) {
+    const message = await readApiError(res);
+    const err = new Error(message || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+};
+
+/** 打印格式模板（单据 × 纸张 × 渲染器）。 */
+export const printTemplatesApi = {
+  meta: () => request("/api/print-templates/meta"),
+  list: () => request("/api/print-templates"),
+  get: (docType, paper, renderer, version = null) =>
+    request(`${base(docType, paper, renderer)}${version ? `?version=${version}` : ""}`),
+  versions: (docType, paper, renderer) => request(`${base(docType, paper, renderer)}/versions`),
+  save: (docType, paper, renderer, { body, name = "", note = "", activate = false }) =>
+    request(base(docType, paper, renderer), {
+      method: "PUT",
+      body: JSON.stringify({ body, name, note, activate }),
+    }),
+  activate: (docType, paper, renderer, version) =>
+    request(`${base(docType, paper, renderer)}/activate`, {
+      method: "POST",
+      body: JSON.stringify({ version }),
+    }),
+  reset: (docType, paper, renderer) =>
+    request(`${base(docType, paper, renderer)}/reset`, { method: "POST" }),
+};

@@ -66,33 +66,38 @@ const CONFIG = loadConfig();
 const LINE_WIDTH = Number(CONFIG.lineWidth) || 42;
 const LEFT_PAD = "  ";
 
-// ───────────────────────── 42 列排版 ─────────────────────────
-const divider = (char = "-") => LEFT_PAD + char.repeat(LINE_WIDTH) + "\n";
+// ───────────────────────── 42 / 32 列排版 ─────────────────────────
+// 80mm 默认 42 列，58mm 为 32 列；每次渲染按纸宽生成一组排版函数。
+function makeLayout(width) {
+  const cols = Math.max(20, Number(width) || LINE_WIDTH);
+  const divider = (char = "-") => LEFT_PAD + char.repeat(cols) + "\n";
 
-function row(left, right) {
-  let l = String(left ?? "");
-  let r = String(right ?? "");
-  if (r.length >= LINE_WIDTH) r = r.slice(0, LINE_WIDTH);
-  const maxLeft = LINE_WIDTH - r.length - 1;
-  if (l.length > maxLeft) l = l.slice(0, maxLeft);
-  const spaces = " ".repeat(Math.max(0, LINE_WIDTH - l.length - r.length));
-  return `${LEFT_PAD}${l}${spaces}${r}\n`;
+  const row = (left, right) => {
+    let l = String(left ?? "");
+    let r = String(right ?? "");
+    if (r.length >= cols) r = r.slice(0, cols);
+    const maxLeft = cols - r.length - 1;
+    if (l.length > maxLeft) l = l.slice(0, maxLeft);
+    const spaces = " ".repeat(Math.max(0, cols - l.length - r.length));
+    return `${LEFT_PAD}${l}${spaces}${r}\n`;
+  };
+
+  const center = (text) => {
+    let s = String(text ?? "").trim();
+    if (!s) return "\n";
+    let out = "";
+    while (s.length > 0) {
+      const chunk = s.slice(0, cols);
+      s = s.slice(cols);
+      const pad = Math.max(0, Math.floor((cols - chunk.length) / 2));
+      out += `${LEFT_PAD}${" ".repeat(pad)}${chunk}\n`;
+    }
+    return out;
+  };
+
+  const line = (text) => `${LEFT_PAD}${String(text ?? "")}\n`;
+  return { divider, row, center, line, width: cols };
 }
-
-function center(text) {
-  let s = String(text ?? "").trim();
-  if (!s) return "\n";
-  let out = "";
-  while (s.length > 0) {
-    const chunk = s.slice(0, LINE_WIDTH);
-    s = s.slice(LINE_WIDTH);
-    const pad = Math.max(0, Math.floor((LINE_WIDTH - chunk.length) / 2));
-    out += `${LEFT_PAD}${" ".repeat(pad)}${chunk}\n`;
-  }
-  return out;
-}
-
-const line = (text) => `${LEFT_PAD}${String(text ?? "")}\n`;
 
 function money(value) {
   const n = Number(value);
@@ -285,7 +290,24 @@ function assertPrinterReady(printer) {
 }
 
 // ───────────────────────── ESC/POS 渲染 ─────────────────────────
+const THERMAL_TEMPLATE_BLOCKS = ["header", "meta", "items", "totals", "payments", "footer"];
+
+/** 从 data.template 取启用的热敏区块（保持模板顺序）；无模板/全关 → null（走旧版式）。 */
+function terminalTemplateBlocks(data) {
+  const template = data && data.template;
+  if (!template || !Array.isArray(template.blocks)) return null;
+  const blocks = template.blocks.filter(
+    (b) => b && b.enabled && THERMAL_TEMPLATE_BLOCKS.includes(b.type)
+  );
+  return blocks.length ? blocks : null;
+}
+
 function renderReceipt(data) {
+  const templateBlocks = terminalTemplateBlocks(data);
+  if (templateBlocks) return renderReceiptTemplate(data, templateBlocks);
+
+  const width = data && data.paper === "thermal58" ? 32 : LINE_WIDTH;
+  const { divider, row, center, line } = makeLayout(width);
   const n = (value) => {
     const x = Number(value);
     return Number.isFinite(x) ? x : 0;
@@ -375,13 +397,13 @@ function renderReceipt(data) {
     const calcLeft = `  ${qtyLabel}${unit ? " " + unit : ""} x Bs.${money(priceBs)}`;
 
     let name = String(item.name || item.oem || "Producto").trim();
-    if (name.length <= LINE_WIDTH) s += line(name);
+    if (name.length <= width) s += line(name);
     else {
-      s += line(name.slice(0, LINE_WIDTH));
-      name = name.slice(LINE_WIDTH);
+      s += line(name.slice(0, width));
+      name = name.slice(width);
       while (name.length) {
-        s += line("  " + name.slice(0, LINE_WIDTH - 2));
-        name = name.slice(LINE_WIDTH - 2);
+        s += line("  " + name.slice(0, width - 2));
+        name = name.slice(width - 2);
       }
     }
     s += row(calcLeft, `Bs.${money(lineTotalBs)}`);
@@ -490,6 +512,270 @@ function renderReceipt(data) {
 
   s += divider("=");
   s += center("¡Gracias por su compra!");
+  s += "\n\n\n\n";
+  s += "\x1D\x56\x41\x00"; // cut
+  return s;
+}
+
+// ───────────────────────── 模板化 ESC/POS 渲染（sales_receipt） ─────────────────────────
+// 与前端 renderThermalTemplateHtml / 后端 thermal 区块定义共用同一套选项名：
+// header(show_company/show_rif/show_address)、meta(show_doc_no/show_date/show_cashier)、
+// items(name_lines/show_code/show_unit_price/show_qty)、totals(show_discount/show_tax/show_rate)、
+// payments(show_change/show_reference)、footer(show_thanks/text)。
+function renderReceiptTemplate(data, blocks) {
+  const n = (value) => {
+    const x = Number(value);
+    return Number.isFinite(x) ? x : 0;
+  };
+  const pick = (...values) => values.find((v) => v !== undefined && v !== null && v !== "");
+  const width = data && data.paper === "thermal58" ? 32 : LINE_WIDTH;
+  const { divider, row, center, line } = makeLayout(width);
+
+  const opts = {};
+  for (const block of blocks) opts[block.type] = block.options || {};
+  const has = (type) => Object.prototype.hasOwnProperty.call(opts, type);
+  const o = (type, key, fallback) =>
+    has(type) && opts[type] && opts[type][key] !== undefined ? opts[type][key] : fallback;
+
+  const companyName = pick(data.company_name, data.companyName, "NOVA POS");
+  const companyRif = pick(data.rif, data.companyRif, "");
+  const companyAddress = pick(data.address, data.companyAddress, "");
+  const companyPhone = pick(data.phone, data.companyPhone, "");
+  const copyLabel = pick(data.copy_label, "");
+  const docTitle = pick(data.document_title, "");
+
+  const isMock = Boolean(data.is_mock || data.mock);
+  const isTest = Boolean(data.is_test);
+  const nonFiscal = Boolean(data.non_fiscal || data.nonFiscal);
+  const fiscalWarning = isMock
+    ? "MOCK · NO VÁLIDO COMO FACTURA"
+    : isTest
+      ? "PRUEBA · NO VÁLIDO COMO FACTURA"
+      : nonFiscal
+        ? "NO VÁLIDO COMO FACTURA"
+        : "";
+  const offlinePending = Boolean(data.offline_pending || data.offlinePending);
+  const offlineNote = String(pick(data.offline_note, data.offlineNote, "") || "").trim();
+
+  const noLabel = pick(
+    data.document_no_label,
+    data.document_kind === "FISCAL_INVOICE"
+      ? "Factura N°:"
+      : docTitle
+        ? "Recibo N°:"
+        : "Pedido:",
+  );
+  const docNo = pick(data.fiscal_invoice_no, data.order_no, "-");
+
+  const rate = n(pick(data.exchange_rate, data.bcv_rate, 0));
+  const scale = rate > 0 ? rate : 1;
+  const items = Array.isArray(data.items) ? data.items : [];
+
+  const grossUsd = n(pick(data.gross_amount_usd, data.grossAmountUsd, 0));
+  const discountUsd = n(pick(data.discount_amount_usd, data.discountAmountUsd, 0));
+  const discountPct = n(pick(data.client_discount_percent, data.clientDiscountPercent, 0));
+  const baseUsd = n(pick(data.base_usd, data.baseAmountUsd, 0));
+  const taxUsd = n(pick(data.tax_usd, data.taxAmountUsd, 0));
+  const igtfUsd = n(pick(data.igtf_amount_usd, data.igtfAmountUsd, data.igtf_usd, 0));
+  const totalUsd = n(pick(data.total_usd, data.totalUsd, data.total, 0));
+  const totalBs = n(pick(data.total_bs, data.totalBs, totalUsd * (rate || 0)));
+  const paidUsd = n(pick(data.paid_amount_usd, data.paidAmountUsd, data.paid, totalUsd));
+  const debtUsd = Math.max(0, Math.round((totalUsd - paidUsd) * 100) / 100);
+  const changeUsd = n(pick(data.change, data.change_usd, 0));
+  const terms = Math.trunc(n(pick(data.payment_terms, data.paymentTerms, 0)));
+  const dueDate = pick(data.due_date, "");
+  const clientDebtUsd = n(pick(data.client_debt_after, data.clientDebt, 0));
+
+  const grossBs = grossUsd * scale;
+  const discountBs = discountUsd * scale;
+  const baseBs = baseUsd * scale;
+  const taxBs = taxUsd * scale;
+  const igtfBs = igtfUsd * scale;
+
+  const payment = (data.payment && typeof data.payment === "object" && data.payment)
+    || (data.payment_splits && typeof data.payment_splits === "object" && data.payment_splits)
+    || (data.paymentSplits && typeof data.paymentSplits === "object" && data.paymentSplits)
+    || null;
+  const paymentMeta = {
+    cashUsd: { label: "Efectivo", usd: true },
+    cashBs: { label: "Efectivo Bs" },
+    cardPos: { label: "Punto de Venta" },
+    biopago: { label: "Biopago" },
+    pagoMovil: { label: "Pago Móvil" },
+    transferBs: { label: "Transferencia Bs" },
+    zelle: { label: "Zelle", usd: true },
+    usdt: { label: "USDT", usd: true },
+    mixto: { label: "Pago Mixto", usd: true },
+  };
+  const paymentRows = [];
+  if (payment) {
+    const paymentKeys = [
+      ...Object.keys(paymentMeta),
+      ...Object.keys(payment).filter((key) => !(key in paymentMeta)),
+    ];
+    for (const key of paymentKeys) {
+      const raw = n(payment[key]);
+      if (raw === 0) continue;
+      const meta = paymentMeta[key] || { label: key };
+      paymentRows.push({ label: meta.label, amountBs: meta.usd ? raw * scale : raw });
+    }
+  }
+  const reference = pick(data.reference, "");
+
+  const sectionByType = {};
+  let footerSection = "";
+
+  if (has("header")) {
+    let h = "";
+    if (o("header", "show_company", true)) h += center(companyName);
+    if (o("header", "show_rif", true) && companyRif) h += center(`RIF: ${companyRif}`);
+    if (o("header", "show_address", true)) {
+      if (companyAddress) h += center(companyAddress);
+      if (companyPhone) h += center(`Tel: ${companyPhone}`);
+    }
+    if (copyLabel) h += center(copyLabel);
+    if (docTitle) h += center(docTitle);
+    if (fiscalWarning) h += center(fiscalWarning);
+    if (offlinePending || offlineNote) {
+      h += "\x1B\x45\x01"; // bold
+      h += center(offlineNote || "PENDIENTE DE SINCRONIZAR");
+      h += "\x1B\x45\x00";
+    }
+    if (h) sectionByType.header = h;
+  }
+
+  if (has("meta")) {
+    let m = "";
+    if (o("meta", "show_doc_no", true)) {
+      m += row(noLabel, docNo);
+      if (data.fiscal_control_no) m += row("Control N°:", data.fiscal_control_no);
+      if (data.fiscal_serial) m += row("Máquina:", data.fiscal_serial);
+    }
+    if (o("meta", "show_date", true)) {
+      if (data.date) m += row("Fecha:", data.date);
+      if (data.print_time) m += row("Impreso:", data.print_time);
+    }
+    m += row("Cliente:", pick(data.client_name, "Cliente general"));
+    if (data.client_rif) m += row("RIF:", data.client_rif);
+    if (o("meta", "show_cashier", true) && (data.cashier || data.operator)) {
+      m += row("Cajero:", pick(data.cashier, data.operator));
+    }
+    if (m) sectionByType.meta = m;
+  }
+
+  if (has("items")) {
+    const nameLines = Math.max(1, Math.min(3, Number(o("items", "name_lines", 2)) || 2));
+    const showCode = Boolean(o("items", "show_code", false));
+    const showQty = Boolean(o("items", "show_qty", true));
+    const showUnitPrice = Boolean(o("items", "show_unit_price", true));
+    let it = "";
+    for (const item of items) {
+      const qty = n(pick(item.quantity, item.qty, 1));
+      const priceUsd = n(pick(item.price, item.unit_price, item.price_usd, 0));
+      const lineTotalUsd = n(pick(item.amount, item.subtotal_usd, item.total, priceUsd * qty));
+      const priceBs = priceUsd * scale;
+      const lineTotalBs = lineTotalUsd * scale;
+      const qtyLabel = Number.isInteger(qty) ? String(qty) : money(qty);
+      const unit = pick(item.unit_label, item.unit, "");
+      const qtyPart = showQty ? `${qtyLabel}${unit ? " " + unit : ""}` : "";
+      const pricePart = showUnitPrice ? `Bs.${money(priceBs)}` : "";
+      const calcLeft = [qtyPart, pricePart].filter(Boolean).join(" x ");
+
+      const fullName = String(item.name || item.oem || "Producto").trim();
+      const chunks = [];
+      let rest = fullName;
+      while (rest.length && chunks.length < nameLines) {
+        const size = chunks.length === 0 ? width : width - 2;
+        const prefix = chunks.length === 0 ? "" : "  ";
+        chunks.push(prefix + rest.slice(0, size));
+        rest = rest.slice(size);
+      }
+      if (rest.length && chunks.length) {
+        const lastIdx = chunks.length - 1;
+        chunks[lastIdx] = `${chunks[lastIdx].slice(0, width - 3)}...`;
+      }
+      for (const chunk of chunks) it += line(chunk);
+      if (showCode && item.oem) it += line(`  ${String(item.oem)}`);
+      it += row(`  ${calcLeft}`, `Bs.${money(lineTotalBs)}`);
+    }
+    if (!items.length) it += center("Sin artículos");
+    sectionByType.items = it;
+  }
+
+  if (has("totals")) {
+    const showDiscount = Boolean(o("totals", "show_discount", true));
+    const showTax = Boolean(o("totals", "show_tax", true));
+    let t = "";
+    if (showDiscount && grossBs > 0 && discountBs > 0) {
+      t += row("Importe bruto:", `Bs. ${money(grossBs)}`);
+    }
+    if (showDiscount && discountBs > 0) {
+      t += row(`Descuento cliente (${money(discountPct)}%):`, `-Bs. ${money(discountBs)}`);
+    }
+    if (baseBs > 0) t += row("Subtotal:", `Bs. ${money(baseBs)}`);
+    if (showTax && taxBs > 0) t += row("IVA:", `Bs. ${money(taxBs)}`);
+    if (showTax && igtfBs > 0) t += row("IGTF:", `Bs. ${money(igtfBs)}`);
+    t += "\x1B\x45\x01"; // bold
+    t += row("TOTAL BS:", `Bs. ${money(totalBs)}`);
+    t += "\x1B\x45\x00";
+    if (o("totals", "show_rate", true) && rate > 0) {
+      t += row("Tasa BCV:", `${money(rate)} Bs/$`);
+    }
+    if (debtUsd > 0.01) {
+      t += row("Abonado:", `Bs. ${money(paidUsd * scale)}`);
+      t += "\x1B\x45\x01";
+      t += row("Saldo:", `Bs. ${money(debtUsd * scale)}`);
+      t += "\x1B\x45\x00";
+      if (terms > 0) t += row("Plazo:", `${terms} días`);
+      if (dueDate) t += row("Vence:", dueDate);
+      if (clientDebtUsd > 0.001) {
+        t += "\x1B\x45\x01";
+        t += row("Deuda total:", `Bs. ${money(clientDebtUsd * scale)}`);
+        t += "\x1B\x45\x00";
+      }
+    }
+    sectionByType.totals = t;
+  }
+
+  if (has("payments") && (paymentRows.length || data.payment_method)) {
+    let p = line("Métodos de Pago:");
+    if (paymentRows.length) {
+      for (const pay of paymentRows) p += row(pay.label, `Bs. ${money(pay.amountBs)}`);
+      if (reference && o("payments", "show_reference", true)) p += row("Referencia:", reference);
+      if (o("payments", "show_change", true) && changeUsd > 0.01) {
+        p += row("Vuelto:", `Bs. ${money(changeUsd * scale)}`);
+      }
+    } else {
+      p += row(String(data.payment_method), "");
+      if (reference && o("payments", "show_reference", true)) p += row("Referencia:", reference);
+    }
+    sectionByType.payments = p;
+  }
+
+  if (has("footer")) {
+    let f = "";
+    if (o("footer", "show_thanks", true)) f += center("¡Gracias por su compra!");
+    const footerText = String(o("footer", "text", "") || "").trim();
+    if (footerText) f += center(footerText);
+    footerSection = f;
+  }
+
+  // 按模板 blocks 顺序组装（footer 单独分隔符放最后）。
+  const sections = [];
+  for (const block of blocks) {
+    if (block.type === "footer") continue;
+    const sec = sectionByType[block.type];
+    if (sec) sections.push(sec);
+  }
+
+  let s = "\x1B\x40"; // init
+  s += "\x1B\x74\x02"; // CP850
+  s += "\x1B\x4D\x00"; // Font A
+  s += "\x1B\x33\x30"; // line spacing
+  s += "\x1B\x4A\x20"; // feed before print
+  s += "\x1B\x61\x00"; // left align
+  s += sections.join(divider("-"));
+  if (footerSection) s += (sections.length ? divider("=") : "") + footerSection;
   s += "\n\n\n\n";
   s += "\x1D\x56\x41\x00"; // cut
   return s;

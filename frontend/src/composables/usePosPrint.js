@@ -2,6 +2,8 @@ import { ref, nextTick } from "vue";
 import { localeDateTime } from "../utils/date";
 import { toMoney } from "../utils/money";
 import { renderThermalHtml, restoreTenderedPayment } from "../utils/print/receipt";
+import { getThermalPaper } from "../utils/print/thermalPaper";
+import { refreshPrintTemplate } from "./usePrintTemplate";
 import { usePrintAgent } from "./usePrintAgent";
 import { localize } from "./useI18n";
 
@@ -73,11 +75,24 @@ export function usePosPrint(showToast, systemConfig) {
       copy_label: options.copyLabel || receiptData.copy_label || "",
     };
 
+    // 热敏纸宽（80/58）与「实打(escpos) / 浏览器(html)」两份生效模板；
+    // 缓存 30 秒内直接命中，离线或接口失败回退内置版式，不阻塞出票。
+    const paper = getThermalPaper();
+    const [escposTemplate, htmlTemplate] = await Promise.all([
+      refreshPrintTemplate("sales_receipt", paper, "escpos", { maxAgeMs: 30000 }),
+      refreshPrintTemplate("sales_receipt", paper, "html", { maxAgeMs: 30000 }),
+    ]);
+
     // 优先走本地代理：ESC/POS 静默直打，不弹系统打印框。
     // 不先看 isConnected：页面刚加载时还没连过代理，必须先让 printReceipt 尝试连接。
     try {
       // 直接透传完整小票数据，代理与浏览器预览共用同一套字段，避免两边漂移。
-      await printReceipt({ ...payload, lang: "es" });
+      await printReceipt({
+        ...payload,
+        lang: "es",
+        paper,
+        ...(escposTemplate ? { template: escposTemplate } : {}),
+      });
       return;
     } catch (err) {
       console.warn("WebSocket 打印失败:", err.message);
@@ -96,7 +111,7 @@ export function usePosPrint(showToast, systemConfig) {
       showToast(localize("Impresora local falló, usando impresión del navegador"), "error");
     }
 
-    printHtml(renderThermalHtml(payload));
+    printHtml(renderThermalHtml(payload, { paper, template: htmlTemplate }));
   };
 
   const fiscalDocMeta = (order = {}) => {
@@ -177,9 +192,14 @@ export function usePosPrint(showToast, systemConfig) {
     };
   };
 
-  const previewOrderTicket = (order) => {
+  const previewOrderTicket = async (order) => {
+    const paper = getThermalPaper();
+    const template = await refreshPrintTemplate("sales_receipt", paper, "html", {
+      maxAgeMs: 30000,
+    });
     const html = renderThermalHtml(
       buildOrderReceiptData(order, { defaultDate: localeDateTime(new Date()) }),
+      { paper, template },
     );
 
     receiptPreviewVisible.value = true;

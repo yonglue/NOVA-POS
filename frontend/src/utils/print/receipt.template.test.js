@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { renderThermalHtml, thermalTemplateBlocks } from "./receipt";
+
+const allBlocks = (overrides = {}) => ({
+  blocks: ["header", "meta", "items", "totals", "payments", "footer"].map((type) => ({
+    type,
+    enabled: true,
+    options: overrides[type] || {},
+  })),
+});
+
+const sampleData = {
+  order_no: "D-TPL-1",
+  company_name: "Repuestos Caracas",
+  rif: "J-12345678-9",
+  address: "Av. Principal, Valencia",
+  phone: "0414-1234567",
+  client_name: "Juan Pérez",
+  cashier: "María",
+  date: "23/12/2026",
+  exchange_rate: 100,
+  items: [{ name: "Filtro de aceite", oem: "OEM-123", quantity: 2, price: 10 }],
+  gross_amount_usd: 25,
+  discount_amount_usd: 5,
+  base_usd: 20,
+  tax_usd: 0,
+  total_usd: 20,
+  total_bs: 2000,
+  payment: { cardPos: 2000 },
+  reference: "REF-99",
+};
+
+describe("thermal template rendering", () => {
+  it("renders every block from the template with the stock options", () => {
+    const html = renderThermalHtml(sampleData, { template: allBlocks() });
+    expect(html).toContain("Repuestos Caracas");
+    expect(html).toContain("RIF: J-12345678-9");
+    expect(html).toContain("Av. Principal, Valencia");
+    expect(html).toContain("D-TPL-1");
+    expect(html).toContain("Juan Pérez");
+    expect(html).toContain("María");
+    expect(html).toContain("Filtro de aceite");
+    expect(html).toContain("TOTAL BS:");
+    expect(html).toContain("Tasa BCV:");
+    expect(html).toContain("Punto de Venta");
+    expect(html).toContain("Referencia:");
+    expect(html).toContain("¡Gracias por su compra!");
+    expect(html).not.toContain("class=\"item-code\"");
+  });
+
+  it("honours header, meta and item switches", () => {
+    const html = renderThermalHtml(sampleData, {
+      template: allBlocks({
+        header: { show_rif: false, show_address: false },
+        meta: { show_doc_no: false, show_date: false, show_cashier: false },
+        items: { show_code: true, show_qty: false, show_unit_price: false, name_lines: 3 },
+        totals: { show_discount: false, show_rate: false },
+        payments: { show_reference: false },
+      }),
+    });
+    expect(html).not.toContain("RIF: J-12345678-9");
+    expect(html).not.toContain("Av. Principal, Valencia");
+    expect(html).not.toContain("D-TPL-1</span>");
+    expect(html).not.toContain("Cajero:");
+    expect(html).toContain("OEM-123");
+    expect(html).toContain("-webkit-line-clamp:3");
+    expect(html).not.toContain(" × ");
+    expect(html).not.toContain("Descuento cliente");
+    expect(html).not.toContain("Tasa BCV:");
+    expect(html).not.toContain("Referencia:");
+  });
+
+  it("supports custom footer text, hidden thanks and reordered blocks", () => {
+    const blocks = allBlocks({ footer: { text: "Devoluciones en 7 días", show_thanks: false } });
+    // items 移到最前，header 置底
+    const reordered = { blocks: [blocks.blocks[2], ...blocks.blocks.filter((b) => b.type !== "items" && b.type !== "header"), blocks.blocks[0]] };
+    const html = renderThermalHtml(sampleData, { template: reordered });
+    expect(html).not.toContain("¡Gracias por su compra!");
+    expect(html).toContain("Devoluciones en 7 días");
+    expect(html.indexOf("Filtro de aceite")).toBeLessThan(html.indexOf("Repuestos Caracas"));
+  });
+
+  it("uses 58 mm page geometry when paper is thermal58", () => {
+    const html = renderThermalHtml(sampleData, { template: allBlocks(), paper: "thermal58" });
+    expect(html).toContain("@page { size: 58mm auto; margin: 0; }");
+    expect(html).toContain("width: 54mm");
+    expect(html).not.toContain("80mm");
+  });
+
+  it("falls back to the legacy layout when no block is enabled", () => {
+    expect(thermalTemplateBlocks({ blocks: [{ type: "header", enabled: false }] })).toBeNull();
+    expect(thermalTemplateBlocks(null)).toBeNull();
+    const html = renderThermalHtml(sampleData, { template: { blocks: [{ type: "header", enabled: false }] } });
+    expect(html).toContain("80mm");
+    expect(html).toContain("TOTAL BS:");
+  });
+
+  it("escapes footer text coming from the template", () => {
+    const html = renderThermalHtml(sampleData, {
+      template: allBlocks({ footer: { text: "<b>promo</b>" } }),
+    });
+    expect(html).toContain("&lt;b&gt;promo&lt;/b&gt;");
+    expect(html).not.toContain("<b>promo</b>");
+  });
+});

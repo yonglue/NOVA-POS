@@ -6,6 +6,7 @@ import {
   calculateTotalPages,
   displayPrice,
   flattenLabels,
+  labelPresetForTemplate,
   parseLabelLine,
   printHtmlDocument,
   resolveLabelList,
@@ -144,5 +145,70 @@ describe("mobile labelPrint helpers", () => {
     expect(mode).toBe("iframe");
     expect(appended).toHaveLength(1);
     expect(fakeDoc.createElement).toHaveBeenCalledWith("iframe");
+  });
+});
+describe("label template support", () => {
+  const tpl = (overrides = {}) => ({
+    paper_size: { width_mm: 45, height_mm: 65 },
+    blocks: ["name", "barcode", "price", "oem", "type"].map((type) => ({
+      type,
+      enabled: true,
+      options: overrides[type] || {},
+    })),
+  });
+
+  it("overrides label size and scales the preset proportionally", () => {
+    const base = LABEL_PRESETS[1];
+    const scaled = labelPresetForTemplate(base, {
+      paper_size: { width_mm: 30, height_mm: 45 },
+      blocks: [],
+    });
+    expect(scaled.w).toBe(30);
+    expect(scaled.h).toBe(45);
+    expect(scaled.nameSize).toBeLessThan(base.nameSize);
+    expect(labelPresetForTemplate(base, null)).toBe(base);
+  });
+
+  it("renders only enabled blocks in template order and honours price/barcode options", () => {
+    const template = {
+      paper_size: { width_mm: 45, height_mm: 65 },
+      blocks: [
+        { type: "price", enabled: true, options: { show_usd: true, show_bs: false } },
+        { type: "name", enabled: true, options: { lines: 3, show_brand: false } },
+        { type: "oem", enabled: true, options: { show_oem: false, show_code: true } },
+        { type: "barcode", enabled: false, options: {} },
+        { type: "type", enabled: true, options: { show_type: true } },
+      ],
+    };
+    const html = buildLabelPrintDocument({
+      parts: [parts[2]],
+      mode: "thermal",
+      currency: "BOTH",
+      bcvRate: 36.5,
+      template,
+    });
+    expect(html).toContain("45mm");
+    expect(html).toContain("65mm");
+    expect(html).not.toContain("Bs.");
+    expect(html).not.toContain('class="barcode"');
+    expect(html).not.toContain("TOYOTA");
+    expect(html).not.toContain("X-2");
+    expect(html).toContain("INT-3");
+    expect(html).toContain("-webkit-line-clamp:3");
+    expect(html.indexOf("Pastillas")).toBeLessThan(html.indexOf("INT-3"));
+    expect(html.indexOf("INT-3")).toBeLessThan(html.indexOf("DETAL"));
+  });
+
+  it("keeps the legacy document untouched when no template block is enabled", () => {
+    const html = buildLabelPrintDocument({
+      parts: [parts[0]],
+      preset: LABEL_PRESETS[1],
+      mode: "thermal",
+      currency: "BOTH",
+      bcvRate: 36.5,
+      template: { blocks: [{ type: "name", enabled: false }] },
+    });
+    expect(html).toContain("@page { size: 80mm 60mm; margin: 0; }");
+    expect(html).toContain("DETAL");
   });
 });

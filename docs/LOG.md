@@ -11,6 +11,17 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-23 · 打印格式模板（P1 完成：PDF / HTML / ESC-POS 三渲染器 + 设置页）
+- **范围收窄**：P1 注册 6 种单据 / 15 个组合（`sales_order`、`quotation`、`control_interno`、`purchase_order`、`sales_receipt`、`label`）；`client_statement`、`shift_close`、`payroll_slip` 等留 P2。
+- **PDF**：`app/services/doc_pdf.py`（`build_a4_document(layout=)`、`_filter_item_columns`、`_parties(show_left/show_right)`、`build_order_pdf(layout=)`、`build_purchase_order_pdf(layout=)`）、`quotation_pdf.py`、`control_interno_pdf.py`；`quotations.py` / `purchase_orders.py` 调用点传 `template_layout(...)`（仅自定义模板返回 body，内置走旧路径零变化）。新增 `tests/test_print_templates_render.py` 10 例。
+- **HTML**：`frontend/src/utils/print/receipt.js` 新增 `thermalTemplateBlocks` / `renderThermalTemplateHtml`（`renderThermalHtml(data, { template, paper })`，按模板区块顺序，支持 80/58 mm、name_lines、show_code、show_rate、footer.text 等）；`labelPrint.js` 新增 `labelTemplateBlocks` / `labelPresetForTemplate`，`buildLabelPrintDocument` 支持 `template.paper_size` 自定义尺寸与 name/barcode/price/oem/type 区块与选项；新增 `utils/print/thermalPaper.js`（`novapos_thermal_paper`）。
+- **ESC/POS**：`print-agent/agent.js` 排版辅助改为 `makeLayout(width)`（80mm 42 列 / 58mm 32 列），新增 `renderReceiptTemplate`（模板区块顺序 + 全部 thermal 选项）；无模板时输出保持原样。
+- **前端接入**：`api/printTemplates.js`、`composables/usePrintTemplate.js`（memory + localStorage 缓存 `nova.printTemplate.v1:`，只认 `source === "custom"`，失败回退缓存）、`usePosPrint.js`（结账/补打/预览附 `paper` 与模板）、`MobileLabelsSheet.vue`（打开时刷新标签模板并用于预览与打印）。
+- **设置页**：新页签「Formatos de impresión」（`components/PrintTemplatesPanel.vue` 挂到 `BackupView.vue`，`settings:manage`）：组合列表、区块开关/上下移、各选项编辑、标签尺寸、保存草稿/保存并发布、版本历史（载入/发布）、恢复默认、HTML/标签样例预览、热敏纸宽 80/58 切换。
+- **词库**：`frontend/src/locales/phrasebook.js` 新增 35 条西语源词条（随后自动重建 JSON）。
+- **测试**：前端全量 184 例通过（新增 `receipt.template.test.js` 6、`labelPrint.test.js` +3、`usePrintTemplate.test.js` 4）；后端全量 1808 通过 / 7 项既有环境失败（4 项 BCV 日期敏感 + 2 项需 `pg_dump` 的备份用例 + 1 项权限矩阵，均与本次无关），打印相关 58 例全过；`npm run build` 通过。
+- **未接**：PC 端 `PartLabelModal.vue` 标签仍走旧版式（P2 统一）；PDF 设置页无即时预览。
+
 ### 2026-12-23 · 打印格式模板（P1 骨架：数据模型 / 服务 / API）
 - **方案**：`docs/plans/PRINT_TEMPLATES_PLAN_2026-12-23.md`（单据 × 纸张 × 渲染器的模板模型；范围不含税控发票；58 mm、标签自定义尺寸、ESC/POS 静默直打走模板三项已拍板）。
 - **数据模型**：`PrintTemplate`（`print_template` 表：`doc_type / paper / renderer / store_id / version / status / name / body / note / updated_by / created_at / updated_at`，索引 `ix_print_template_key`）；迁移 `b7d3e9a1c2f4`（revises `e7a2b4c6d8f0`，迁移总数 115 → **116**）；空表 = 全部走内置默认模板（与升级前版式一致）。

@@ -533,10 +533,12 @@ import {
   displayPrice,
   flattenLabels,
   getLabelPreset,
+  labelPresetForTemplate,
   printHtmlDocument,
   resolveLabelList,
   typeLabelFor,
 } from "./labelPrint";
+import { refreshPrintTemplate } from "../composables/usePrintTemplate";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -636,7 +638,9 @@ const showOem = ref(true);
 const showPriceType = ref(true);
 
 const labelPresets = LABEL_PRESETS;
-const preset = computed(() => getLabelPreset(labelPreset.value));
+// 生效标签模板（仅自定义模板时非空）：覆盖尺寸并决定打印区块。
+const labelTemplate = ref(null);
+const preset = computed(() => labelPresetForTemplate(getLabelPreset(labelPreset.value), labelTemplate.value));
 const a4PerSheet = computed(() => preset.value.a4Cols * preset.value.a4Rows);
 const rateLabel = computed(() => (bcvRate.value ? formatNumber(bcvRate.value, 2) : "—"));
 
@@ -990,12 +994,14 @@ function requestClose() {
   emit("close");
 }
 
-function handlePrint() {
+async function handlePrint() {
   if (!activeParts.value.length) return;
   try {
+    const template = await refreshPrintTemplate("label", "label", "html", { maxAgeMs: 30000 });
+    labelTemplate.value = template;
     const html = buildLabelPrintDocument({
       parts: activeParts.value,
-      preset: preset.value,
+      preset: getLabelPreset(labelPreset.value),
       mode: mode.value,
       priceType: priceType.value,
       currency: currency.value,
@@ -1006,6 +1012,7 @@ function handlePrint() {
       showBarcode: showBarcode.value,
       showOem: showOem.value,
       showPriceType: showPriceType.value,
+      template,
     });
     printHtmlDocument(html);
   } catch (error) {
@@ -1036,6 +1043,11 @@ watch(
     if (!open) return;
     resetState();
     loadBcvRate();
+    refreshPrintTemplate("label", "label", "html", { maxAgeMs: 30000 })
+      .then((template) => {
+        labelTemplate.value = template;
+      })
+      .catch(() => {});
     if (props.initialPart) {
       selectedParts.value = [{ ...props.initialPart }];
       sourceKind.value = "product";

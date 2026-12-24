@@ -24,6 +24,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen import canvas as _canvas
 
+from app.services.print_templates import layout_blocks
 from app.services.quotation_pdf import FONT_FAMILY, register_fonts
 
 register_fonts()
@@ -700,6 +701,7 @@ def build_control_interno_pdf(
     include_preprint: bool = False,
     preprint_settings=None,
     printed_at: Optional[datetime] = None,
+    layout: Optional[dict] = None,
 ) -> None:
     """生成 Mayor 订单的 Control Interno PDF。
 
@@ -764,7 +766,21 @@ def build_control_interno_pdf(
         total_bs_dec = _line_bs(total_dec, rate)
 
     item_list = list(items or [])
-    pages = max(1, math.ceil(len(item_list) / MAX_ROWS_PER_PAGE))
+
+    # 模板（layout）只改「每页行数」与「备注开关」；坐标与预印层不动（P3 才做视觉校准）。
+    blocks = layout_blocks(layout)
+    rows_per_page = MAX_ROWS_PER_PAGE
+    show_notes = True
+    if blocks is not None:
+        items_opts = blocks.get("items")
+        if items_opts is not None and "rows_per_page" in items_opts:
+            try:
+                rows_per_page = int(items_opts.get("rows_per_page") or MAX_ROWS_PER_PAGE)
+            except (TypeError, ValueError):
+                rows_per_page = MAX_ROWS_PER_PAGE
+            rows_per_page = max(1, min(MAX_ROWS_PER_PAGE, rows_per_page))
+        show_notes = "notes" in blocks
+    pages = max(1, math.ceil(len(item_list) / rows_per_page))
 
     c = _canvas.Canvas(pdf_path, pagesize=A4)
     c.setTitle(f"Control Interno {order_no}")
@@ -784,8 +800,8 @@ def build_control_interno_pdf(
                 mask="auto",
             )
             _draw_preprint_company_header(c, settings=preprint_settings)
-        start = page_index * MAX_ROWS_PER_PAGE
-        page_items = item_list[start : start + MAX_ROWS_PER_PAGE]
+        start = page_index * rows_per_page
+        page_items = item_list[start : start + rows_per_page]
 
         _draw_header_block(c, order_no=order_no, printed_at=when, seller=seller)
         _draw_info_block(
@@ -821,7 +837,8 @@ def build_control_interno_pdf(
                 total_bs=_fmt_money(_line_bs(subtotal, rate)),
             )
 
-        _draw_notes(c)
+        if show_notes:
+            _draw_notes(c)
         if page_index == pages - 1:
             _draw_totals(
                 c,

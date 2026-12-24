@@ -81,23 +81,8 @@ DOC_TYPES: dict[str, dict[str, Any]] = {
         "papers": ["preprint"],
         "renderers": ["pdf"],
     },
-    "client_statement": {
-        "label": "Estado de cuenta — Cliente",
-        "papers": ["a4", "a5", "letter"],
-        "renderers": ["pdf"],
-    },
     "purchase_order": {
         "label": "Orden de compra",
-        "papers": ["a4", "a5", "letter"],
-        "renderers": ["pdf"],
-    },
-    "shift_close": {
-        "label": "Cierre de turno / caja",
-        "papers": ["a4", "a5", "letter"],
-        "renderers": ["pdf"],
-    },
-    "payroll_slip": {
-        "label": "Recibo de pago (nómina)",
         "papers": ["a4", "a5", "letter"],
         "renderers": ["pdf"],
     },
@@ -129,7 +114,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre y logo de la empresa"},
                 "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
-                "title_color": {"type": "color", "default": "#c00000", "label": "Color del título"},
+                "title_color": {"type": "color", "default": "", "label": "Color del título (vacío = color por defecto)"},
             },
         },
         "parties": {
@@ -155,7 +140,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_unit_price": {"type": "bool", "default": True, "label": "Mostrar columna Precio unitario"},
                 "show_qty": {"type": "bool", "default": True, "label": "Mostrar columna Cantidad"},
                 "show_total": {"type": "bool", "default": True, "label": "Mostrar columna Total"},
-                "rows_per_page": {"type": "int", "default": 25, "min": 1, "max": 60, "label": "Filas por página"},
+                "rows_per_page": {"type": "int", "default": 25, "min": 0, "max": 60, "label": "Filas por página (0 = sin límite)"},
                 "compact": {"type": "bool", "default": True, "label": "Filas compactas"},
             },
         },
@@ -226,7 +211,6 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
         "header": {
             "label": "Encabezado",
             "options": {
-                "show_logo": {"type": "bool", "default": False, "label": "Mostrar logo"},
                 "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre de la empresa"},
                 "show_rif": {"type": "bool", "default": True, "label": "Mostrar RIF"},
                 "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección y teléfono"},
@@ -244,7 +228,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "label": "Artículos",
             "options": {
                 "name_lines": {"type": "int", "default": 2, "min": 1, "max": 3, "label": "Líneas por nombre de artículo"},
-                "show_code": {"type": "bool", "default": True, "label": "Mostrar código del artículo"},
+                "show_code": {"type": "bool", "default": False, "label": "Mostrar código del artículo"},
                 "show_unit_price": {"type": "bool", "default": True, "label": "Mostrar precio unitario"},
                 "show_qty": {"type": "bool", "default": True, "label": "Mostrar cantidad"},
             },
@@ -254,7 +238,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_discount": {"type": "bool", "default": True, "label": "Mostrar descuento"},
                 "show_tax": {"type": "bool", "default": True, "label": "Mostrar IVA / impuesto"},
-                "show_dual_currency": {"type": "bool", "default": True, "label": "Mostrar total en Bs"},
+                "show_rate": {"type": "bool", "default": True, "label": "Mostrar tasa BCV"},
             },
         },
         "payments": {
@@ -322,14 +306,32 @@ DEFAULT_ORDER: dict[str, list[str]] = {
 # 不同单据在默认模板里关掉的区块（其它区块默认开启）
 _DOC_DEFAULT_DISABLED: dict[str, set[str]] = {
     "sales_order": {"signatures"},
-    "quotation": {"payments", "signatures"},
+    "quotation": {"signatures"},
     "control_interno": set(),
-    "client_statement": {"payments", "signatures"},
-    "purchase_order": {"payments", "signatures"},
-    "shift_close": {"parties", "payments", "signatures"},
-    "payroll_slip": {"parties", "payments", "notes", "signatures"},
+    "purchase_order": set(),
     "sales_receipt": set(),
     "label": set(),
+}
+
+# 单据级别的默认选项覆盖：必须等于该构建器「改造前写死在代码里的参数」，
+# 这样内置默认模板用起来与升级前逐字节一致。
+_DOC_OPTION_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
+    "sales_order": {
+        "header": {"title_color": "#c00000"},
+        "items": {"rows_per_page": 25, "compact": True},
+        "totals": {"dual_currency": True, "pin_to_footer": True, "show_bcv_rate": True},
+        "footer": {"show_page_numbers": False},
+    },
+    "quotation": {
+        "items": {"rows_per_page": 25, "compact": True},
+        "totals": {"dual_currency": True, "pin_to_footer": True, "show_bcv_rate": True},
+        "footer": {"show_page_numbers": False},
+    },
+    "purchase_order": {
+        "items": {"rows_per_page": 0, "compact": False},
+        "totals": {"dual_currency": False, "pin_to_footer": False, "show_bcv_rate": False},
+        "footer": {"show_page_numbers": True},
+    },
 }
 
 # 纸张级别的默认选项覆盖（58 mm 更窄：默认不印地址、商品名 1 行）
@@ -384,6 +386,7 @@ def default_body(doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
     family = paper_family(paper)
     disabled = _DOC_DEFAULT_DISABLED.get(doc_type, set())
     overrides = _PAPER_OPTION_OVERRIDES.get(paper, {})
+    doc_overrides = _DOC_OPTION_OVERRIDES.get(doc_type, {})
     body: dict[str, Any] = {"schema": SCHEMA_VERSION}
     if family == "label":
         body["paper_size"] = dict(DEFAULT_LABEL_SIZE)
@@ -391,6 +394,7 @@ def default_body(doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
     for block_type in DEFAULT_ORDER[family]:
         options = _default_options(family, block_type)
         options.update(overrides.get(block_type, {}))
+        options.update(doc_overrides.get(block_type, {}))
         blocks.append(
             {
                 "type": block_type,
@@ -638,6 +642,33 @@ def resolve_template(
         "updated_by": "",
         "body": default_body(doc_type, paper, renderer),
     }
+
+
+def layout_blocks(layout: Optional[dict[str, Any]]) -> Optional[dict[str, dict[str, Any]]]:
+    """把模板 body 折成 {block_type: options}（只含 enabled 的区块）。
+
+    layout 为空 → None，渲染器据此走「不读模板」的旧代码路径。
+    """
+    if not layout:
+        return None
+    blocks: dict[str, dict[str, Any]] = {}
+    for block in layout.get("blocks") or []:
+        if not isinstance(block, dict) or not block.get("enabled"):
+            continue
+        options = block.get("options")
+        blocks[str(block.get("type") or "")] = options if isinstance(options, dict) else {}
+    return blocks
+
+
+def template_layout(session: Session, doc_type: str, paper: str, renderer: str = "pdf") -> Optional[dict[str, Any]]:
+    """给渲染器用的 layout：只有「用户自定义且已发布」才返回 body。
+
+    没有自定义生效模板 → None，渲染器走改造前的旧路径（升级当天输出零变化）。
+    """
+    resolved = resolve_template(session, doc_type, paper, renderer)
+    if resolved["source"] != "custom":
+        return None
+    return resolved["body"]
 
 
 def _row_summary(row: PrintTemplate) -> dict[str, Any]:

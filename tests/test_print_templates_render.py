@@ -1,0 +1,412 @@
+"""打印格式模板 × PDF 渲染器金样测试（sales_order / quotation / control_interno）。
+
+G1 默认模板 = 改造前输出；G2/G3 自定义模板的字段开关与分页生效。
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import types
+
+import fitz
+
+from app.services import print_templates as svc
+from app.services.control_interno_pdf import build_control_interno_pdf
+from app.services.doc_pdf import build_order_pdf
+from app.services.quotation_pdf import build_quotation_pdf
+
+MM = 72 / 25.4
+
+
+def _settings():
+    return types.SimpleNamespace(
+        company_name="VALERY C.A.",
+        rif="J-12345678-9",
+        address="Valera, Trujillo",
+        phone="+58 271-0000000",
+        email="a@b.com",
+        issuer_phone="+58 414-0000000",
+    )
+
+
+def _client():
+    return types.SimpleNamespace(
+        client_code="C001",
+        name="Cliente Prueba",
+        rif_or_cedula="V-12345678",
+        address="Av. Bolivar, Valera",
+        phone="+58 414-1234567",
+    )
+
+
+def _order(item_count=30):
+    base = 10.0 * item_count
+    return types.SimpleNamespace(
+        order_no="000532",
+        client_name="Cliente Prueba",
+        bcv_rate=36.5,
+        total_usd=base,
+        total_bs=base * 36.5,
+        base_amount_usd=base,
+        tax_amount_usd=0.0,
+        igtf_amount_usd=0.0,
+        gross_amount_usd=base,
+        discount_amount_usd=0.0,
+        client_discount_percent=0.0,
+        payment_splits=json.dumps({"cashUsd": base}),
+        payment_reference="REF-123",
+        change_usd=0.0,
+        payment_status="PAID",
+        status="COMPLETED",
+        created_at=None,
+        payment_terms_days=0,
+        due_date=None,
+        delivery_date=None,
+        delivery_address=None,
+        client_ref=None,
+    )
+
+
+def _items(n, name="Producto de prueba"):
+    return [
+        types.SimpleNamespace(
+            product_code=f"P{i:03d}",
+            name=name,
+            unit="UND",
+            quantity=1,
+            base_qty=1,
+            base_price=10.0,
+            unit_price=10.0,
+            unit_price_usd=10.0,
+            line_total=10.0,
+            line_total_usd=10.0,
+        )
+        for i in range(1, n + 1)
+    ]
+
+
+def _pages(path):
+    doc = fitz.open(path)
+    try:
+        return [page.get_text() for page in doc]
+    finally:
+        doc.close()
+
+
+def _layout(doc_type, paper, renderer, tweak=None):
+    body = svc.default_body(doc_type, paper, renderer)
+    if tweak:
+        tweak(body)
+    return body
+
+
+def _block(body, block_type):
+    return next(b for b in body["blocks"] if b["type"] == block_type)
+
+
+def _render_order(path, *, item_count=30, layout=None, lang="es"):
+    build_order_pdf(
+        pdf_path=str(path),
+        order=_order(item_count),
+        items=_items(item_count),
+        client_obj=_client(),
+        settings=_settings(),
+        vendor_name="Elias",
+        lang=lang,
+        layout=layout,
+    )
+    return str(path)
+
+
+# ---------------------------------------------------------------------------
+# G1 默认模板 = 改造前输出
+# ---------------------------------------------------------------------------
+
+
+def test_order_default_template_matches_legacy(tmp_path):
+    legacy = _pages(_render_order(tmp_path / "legacy.pdf", item_count=30))
+    templated = _pages(
+        _render_order(
+            tmp_path / "default.pdf",
+            item_count=30,
+            layout=_layout("sales_order", "a4", "pdf"),
+        )
+    )
+    assert templated == legacy
+    assert len(templated) == 2
+
+
+def test_quotation_default_template_matches_legacy(tmp_path):
+    items = _items(5)
+    common = dict(
+        quotation_no="QT-1",
+        client_name="Cliente Prueba",
+        client_obj=_client(),
+        items=items,
+        total_usd=50.0,
+        total_bs=1825.0,
+        lang="es",
+        settings=_settings(),
+        vendor_name="admin",
+    )
+    build_quotation_pdf(pdf_path=str(tmp_path / "q_legacy.pdf"), **common)
+    build_quotation_pdf(
+        pdf_path=str(tmp_path / "q_default.pdf"),
+        layout=_layout("quotation", "a4", "pdf"),
+        **common,
+    )
+    assert _pages(tmp_path / "q_default.pdf") == _pages(tmp_path / "q_legacy.pdf")
+
+
+def test_control_interno_default_template_matches_legacy(tmp_path):
+    order = types.SimpleNamespace(
+        order_no="M-CI-1",
+        client_name="COMERCIAL DIEGO LUCKY C.A.",
+        client_rif="J409316932",
+        bcv_rate=947.4028,
+        base_amount_usd=300.0,
+        tax_amount_usd=48.0,
+        total_usd=348.0,
+        total_bs=329696.17,
+        operator="admin",
+        salesperson="Luis Pérez",
+    )
+    items = [
+        types.SimpleNamespace(
+            oem=f"SKU-{i:03d}",
+            name=f"Producto de prueba {i:02d}",
+            quantity=1,
+            unit_label="Caja",
+            price=100.0 + i,
+            subtotal=100.0 + i,
+            tax_rate=0.16,
+        )
+        for i in range(1, 26)
+    ]
+    common = dict(
+        order=order,
+        items=items,
+        client_obj=_client(),
+        vendor_name="admin",
+    )
+    build_control_interno_pdf(pdf_path=str(tmp_path / "ci_legacy.pdf"), **common)
+    build_control_interno_pdf(
+        pdf_path=str(tmp_path / "ci_default.pdf"),
+        layout=_layout("control_interno", "preprint", "pdf"),
+        **common,
+    )
+    assert _pages(tmp_path / "ci_default.pdf") == _pages(tmp_path / "ci_legacy.pdf")
+
+
+# ---------------------------------------------------------------------------
+# G2 / G3 自定义模板生效
+# ---------------------------------------------------------------------------
+
+
+def test_order_template_hides_unit_price_column(tmp_path):
+    def tweak(body):
+        _block(body, "items")["options"]["show_unit_price"] = False
+
+    legacy_text = "\n".join(_pages(_render_order(tmp_path / "legacy.pdf", item_count=5)))
+    assert "P. Unit." in legacy_text
+
+    text = "\n".join(
+        _pages(
+            _render_order(
+                tmp_path / "noprice.pdf",
+                item_count=5,
+                layout=_layout("sales_order", "a4", "pdf", tweak),
+            )
+        )
+    )
+    assert "P. Unit." not in text
+    # 其它列与合计不受影响
+    assert "Descripción" in text
+    assert "TOTAL USD" in text
+    assert "50.00" in text  # 总额 5 × 10
+
+
+def test_order_template_rows_per_page(tmp_path):
+    default = _render_order(
+        tmp_path / "d.pdf", item_count=40, layout=_layout("sales_order", "a4", "pdf")
+    )
+    assert len(_pages(default)) == 2
+
+    def tweak(body):
+        _block(body, "items")["options"]["rows_per_page"] = 18
+
+    custom = _render_order(
+        tmp_path / "r18.pdf",
+        item_count=40,
+        layout=_layout("sales_order", "a4", "pdf", tweak),
+    )
+    pages = _pages(custom)
+    assert len(pages) == 3
+    assert [p.count("Producto de prueba") for p in pages] == [18, 18, 4]
+
+
+def test_order_template_hides_bcv_rate_and_payment_reference(tmp_path):
+    def tweak(body):
+        _block(body, "totals")["options"]["show_bcv_rate"] = False
+        _block(body, "payments")["options"]["show_reference"] = False
+
+    legacy = "\n".join(_pages(_render_order(tmp_path / "legacy.pdf", item_count=3)))
+    assert "BCV" in legacy
+    assert "REF-123" in legacy
+
+    text = "\n".join(
+        _pages(
+            _render_order(
+                tmp_path / "custom.pdf",
+                item_count=3,
+                layout=_layout("sales_order", "a4", "pdf", tweak),
+            )
+        )
+    )
+    assert "BCV" not in text
+    assert "REF-123" not in text
+    assert "TOTAL USD" in text
+
+
+def test_order_template_header_parties_switch(tmp_path):
+    def tweak(body):
+        _block(body, "header")["enabled"] = False
+        _block(body, "parties")["enabled"] = False
+
+    text = "\n".join(
+        _pages(
+            _render_order(
+                tmp_path / "bare.pdf",
+                item_count=3,
+                layout=_layout("sales_order", "a4", "pdf", tweak),
+            )
+        )
+    )
+    assert "VALERY" not in text
+    assert "CLIENTE" not in text
+    assert "TOTAL USD" in text  # 页脚汇总仍在
+
+
+def test_order_template_signatures_footer_text_page_numbers(tmp_path):
+    def tweak(body):
+        _block(body, "signatures")["enabled"] = True
+        _block(body, "footer")["options"]["text"] = "Gracias por su compra"
+        _block(body, "footer")["options"]["show_page_numbers"] = True
+
+    pages = _pages(
+        _render_order(
+            tmp_path / "sig.pdf",
+            item_count=30,
+            layout=_layout("sales_order", "a4", "pdf", tweak),
+        )
+    )
+    assert len(pages) == 2
+    text = "\n".join(pages)
+    assert "Recibido por" in text
+    assert "Gracias por su compra" in pages[0]
+    assert "Página 1 de 2" in pages[0]
+    assert "Página 2 de 2" in pages[1]
+
+
+def test_order_template_unpin_totals_to_body(tmp_path):
+    def tweak(body):
+        _block(body, "totals")["options"]["pin_to_footer"] = False
+
+    pages = _pages(
+        _render_order(
+            tmp_path / "unpinned.pdf",
+            item_count=3,
+            layout=_layout("sales_order", "a4", "pdf", tweak),
+        )
+    )
+    text = "\n".join(pages)
+    assert len(pages) == 1
+    assert "Subtotal USD" in text
+    assert "Tasa BCV" in text
+
+
+def test_quotation_template_hides_client_block(tmp_path):
+    def tweak(body):
+        _block(body, "parties")["options"]["show_client"] = False
+
+    common = dict(
+        quotation_no="QT-2",
+        client_name="Cliente Prueba",
+        client_obj=_client(),
+        items=_items(3),
+        total_usd=30.0,
+        total_bs=1095.0,
+        lang="es",
+        settings=_settings(),
+        vendor_name="admin",
+    )
+    build_quotation_pdf(
+        pdf_path=str(tmp_path / "q.pdf"),
+        layout=_layout("quotation", "a4", "pdf", tweak),
+        **common,
+    )
+    text = "\n".join(_pages(tmp_path / "q.pdf"))
+    assert "Cliente Prueba" not in text
+    assert "CLIENTE" not in text
+    assert "EMPRESA" in text
+    assert "COTIZACIÓN" in text
+
+
+def test_control_interno_template_rows_per_page_and_notes_switch(tmp_path):
+    order = types.SimpleNamespace(
+        order_no="M-CI-2",
+        client_name="COMERCIAL DIEGO LUCKY C.A.",
+        client_rif="J409316932",
+        bcv_rate=947.4028,
+        base_amount_usd=300.0,
+        tax_amount_usd=48.0,
+        total_usd=348.0,
+        total_bs=329696.17,
+        operator="admin",
+        salesperson="Luis Pérez",
+    )
+    items = [
+        types.SimpleNamespace(
+            oem=f"SKU-{i:03d}",
+            name=f"Producto de prueba {i:02d}",
+            quantity=1,
+            unit_label="Caja",
+            price=100.0 + i,
+            subtotal=100.0 + i,
+            tax_rate=0.16,
+        )
+        for i in range(1, 26)
+    ]
+    common = dict(order=order, items=items, client_obj=_client(), vendor_name="admin")
+
+    build_control_interno_pdf(pdf_path=str(tmp_path / "ci2.pdf"), **common)
+    assert len(_pages(tmp_path / "ci2.pdf")) == 2
+    assert "OBSERVACIONES" in "\n".join(_pages(tmp_path / "ci2.pdf"))
+
+    def tweak(body):
+        _block(body, "items")["options"]["rows_per_page"] = 10
+        _block(body, "notes")["enabled"] = False
+
+    build_control_interno_pdf(
+        pdf_path=str(tmp_path / "ci10.pdf"),
+        layout=_layout("control_interno", "preprint", "pdf", tweak),
+        **common,
+    )
+    pages = _pages(tmp_path / "ci10.pdf")
+    assert len(pages) == 3
+    assert [p.count("Producto de prueba") for p in pages] == [10, 10, 5]
+    assert "OBSERVACIONES" not in "\n".join(pages)
+    # 合计只画在最后一页
+    assert "Total Bs" in pages[-1]
+    assert "Total Bs" not in pages[0]
+
+
+def test_validate_body_accepts_default_bodies_for_every_combo():
+    """所有注册组合的内置默认模板必须能通过自己的校验器（幂等）。"""
+    for doc_type, paper, renderer in svc.iterate_combos():
+        body = svc.default_body(doc_type, paper, renderer)
+        normalized = svc.validate_body(
+            copy.deepcopy(body), doc_type=doc_type, paper=paper, renderer=renderer
+        )
+        assert normalized == body

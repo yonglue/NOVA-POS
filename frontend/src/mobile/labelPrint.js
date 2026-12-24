@@ -1,5 +1,5 @@
 import JsBarcode from "jsbarcode";
-import { formatBs, formatMoney } from "../utils/money";
+import { formatBs, formatMoney, formatNumber } from "../utils/money";
 import { isValidEan13 } from "../utils/barcode";
 
 // 与 PC 端 PartLabelModal 保持一致的竖版价格标签预设。
@@ -163,17 +163,61 @@ const escapeHtml = (value) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
 
+export const LABEL_BLOCKS = ["name", "barcode", "price", "oem", "type"];
+
+/** 从模板 body 取启用的标签区块（保持模板顺序）；无模板或全关 → null（走旧版式）。 */
+export function labelTemplateBlocks(template) {
+  if (!template || !Array.isArray(template.blocks)) return null;
+  const blocks = template.blocks.filter((b) => b && b.enabled && LABEL_BLOCKS.includes(b.type));
+  return blocks.length ? blocks : null;
+}
+
+const roundMm = (value) => Math.round(value * 10) / 10;
+
+/** 模板带 paper_size（毫米）时覆盖预设尺寸，并按比例缩放字号与间距。 */
+export function labelPresetForTemplate(preset, template) {
+  const size = template && template.paper_size;
+  const w = Number(size && size.width_mm);
+  const h = Number(size && size.height_mm);
+  if (!(w > 0) || !(h > 0)) return preset;
+  const factor = Math.min(w / preset.w, h / preset.h);
+  const scaled = {
+    ...preset,
+    w: roundMm(w),
+    h: roundMm(h),
+    padding: Math.max(0.8, roundMm(preset.padding * factor)),
+    nameSize: Math.max(5, preset.nameSize * factor),
+    nameHeight: Math.max(4, preset.nameHeight * factor),
+    barcodeMaxH: Math.max(5, preset.barcodeMaxH * factor),
+    oemSize: Math.max(4.5, preset.oemSize * factor),
+    priceSize: Math.max(7, preset.priceSize * factor),
+    typeSize: Math.max(4.5, preset.typeSize * factor),
+    previewBarcodeH: Math.max(12, preset.previewBarcodeH * factor),
+  };
+  scaled.a4Cols = Math.max(1, Math.floor(194 / (scaled.w + Math.max(1, preset.gapX))));
+  scaled.a4Rows = Math.max(1, Math.floor(281 / (scaled.h + Math.max(1, preset.gapY))));
+  return scaled;
+}
+
 export function barcodeMarkup(part, options = {}) {
   const value = String(part?.oem || "").trim();
   if (!value) return "";
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   try {
+    const format =
+      options.format === "ean13"
+        ? "EAN13"
+        : options.format === "code128"
+          ? "CODE128"
+          : isValidEan13(value)
+            ? "EAN13"
+            : "CODE128";
     JsBarcode(svg, value, {
-      format: isValidEan13(value) ? "EAN13" : "CODE128",
+      format,
       height: options.height || 26,
       width: options.width || 1.15,
       fontSize: options.fontSize || 7,
-      displayValue: true,
+      displayValue: options.displayValue !== false,
       margin: 0,
       background: "#ffffff",
       lineColor: "#000000",
@@ -186,7 +230,7 @@ export function barcodeMarkup(part, options = {}) {
 
 export function buildLabelPrintDocument({
   parts = [],
-  preset = LABEL_PRESETS[1],
+  preset: basePreset = LABEL_PRESETS[1],
   mode = "thermal",
   priceType = "retail",
   currency = "USD",
@@ -197,7 +241,20 @@ export function buildLabelPrintDocument({
   showBarcode = true,
   showOem = true,
   showPriceType = true,
+  template = null,
 } = {}) {
+  const templateBlocks = labelTemplateBlocks(template);
+  const preset = templateBlocks ? labelPresetForTemplate(basePreset, template) : basePreset;
+  const blockOpts = {};
+  if (templateBlocks) {
+    for (const block of templateBlocks) blockOpts[block.type] = block.options || {};
+  }
+  const bOpt = (type, key, fallback) =>
+    blockOpts[type] && blockOpts[type][key] !== undefined ? blockOpts[type][key] : fallback;
+  const barcodeMaxH =
+    templateBlocks && blockOpts.barcode
+      ? Math.max(5, Math.min(25, Number(bOpt("barcode", "height_mm", preset.barcodeMaxH)) || preset.barcodeMaxH))
+      : preset.barcodeMaxH;
   const typeLabel = typeLabelFor(priceType);
   const flatLabels = flattenLabels(parts, copies);
   const labelHtml = (part, options = {}) => {
@@ -217,6 +274,61 @@ export function buildLabelPrintDocument({
     </div>`;
   };
 
+  /** 模板版标签：区块顺序/开关/尺寸全部来自模板 body。 */
+  const templateLabelHtml = (part, options = {}) => {
+    const html = [];
+    let hasBarcode = false;
+    for (const block of templateBlocks) {
+      if (block.type === "name") {
+        const lines = Math.max(1, Math.min(4, Number(bOpt("name", "lines", 2)) || 2));
+        const brand =
+          bOpt("name", "show_brand", true) && part?.brand
+            ? `<div class="brand">${escapeHtml(part.brand)}</div>`
+            : "";
+        html.push(
+          `<div class="name" style="-webkit-line-clamp:${lines}">${brand}${escapeHtml(part?.name || part?.oem || "")}</div>`,
+        );
+      } else if (block.type === "barcode") {
+        if (!showBarcode) continue;
+        const svg = barcodeMarkup(part, {
+          ...(options.barcode || {}),
+          format: bOpt("barcode", "format", "auto"),
+          displayValue: bOpt("barcode", "show_text", true),
+        });
+        if (svg) {
+          hasBarcode = true;
+          html.push(`<div class="barcode">${svg}</div>`);
+        }
+      } else if (block.type === "price") {
+        const usd = priceFor(part, priceType);
+        const showUsd = Boolean(bOpt("price", "show_usd", true));
+        const showBs = Boolean(bOpt("price", "show_bs", true));
+        const usdText = formatMoney(usd, { withSymbol: mode !== "a4" });
+        const bsText = bcvRate > 0 ? formatBs(usd, bcvRate) : "";
+        const primary = showUsd ? usdText : showBs ? bsText : "";
+        if (!primary) continue;
+        const secondary = showUsd && showBs ? bsText : "";
+        const discountPct = bOpt("price", "show_discount", false)
+          ? Number(part?.discount_percent) || 0
+          : 0;
+        html.push(`<div class="price">
+          <span class="main">${escapeHtml(primary)}</span>
+          ${secondary ? `<span class="secondary">${escapeHtml(secondary)}</span>` : ""}
+          ${discountPct > 0 ? `<span class="discount">-${escapeHtml(formatNumber(discountPct, 0))}%</span>` : ""}
+        </div>`);
+      } else if (block.type === "oem") {
+        const parts_text = [];
+        if (bOpt("oem", "show_oem", true) && part?.oem) parts_text.push(part.oem);
+        if (bOpt("oem", "show_code", true) && part?.internal_code) parts_text.push(part.internal_code);
+        if (parts_text.length) html.push(`<div class="oem">${escapeHtml(parts_text.join(" · "))}</div>`);
+      } else if (block.type === "type") {
+        if (!bOpt("type", "show_type", true)) continue;
+        html.push(`<div class="ptype">${escapeHtml(typeLabel)}</div>`);
+      }
+    }
+    return `<div class="label${hasBarcode ? "" : " no-barcode"}">${html.join("")}</div>`;
+  };
+
   const barcodeBaseWidth = preset.w >= 50 ? 1.2 : preset.w >= 40 ? 1.05 : 1.0;
   const commonCss = `
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -225,13 +337,17 @@ export function buildLabelPrintDocument({
     .name { font-size: ${preset.nameSize}pt; font-weight: 800; line-height: 1.1; text-align: center; height: ${preset.nameHeight}mm; overflow: hidden; display: -webkit-box; -webkit-line-clamp: ${preset.nameLines}; -webkit-box-orient: vertical; }
     .label.no-barcode .name { flex: 1; height: auto; display: flex; align-items: center; justify-content: center; padding: 1mm 0; -webkit-line-clamp: unset; }
     .barcode { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0.6mm 0; }
-    .barcode svg { max-width: 100%; max-height: ${preset.barcodeMaxH}mm; width: auto; height: auto; display: block; }
+    .barcode svg { max-width: 100%; max-height: ${barcodeMaxH}mm; width: auto; height: auto; display: block; }
     .foot { display: flex; flex-direction: column; align-items: stretch; gap: 0.8mm; flex-shrink: 0; }
     .oem { font-size: ${preset.oemSize}pt; font-family: "Courier New", monospace; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     .price { margin-left: auto; text-align: right; line-height: 1; white-space: nowrap; }
     .ptype { display: block; font-size: ${preset.typeSize}pt; font-weight: 800; letter-spacing: 0.04em; color: #444; }
     .main { display: block; font-size: ${preset.priceSize}pt; font-weight: 900; }
     .secondary { display: block; font-size: ${Math.max(6, preset.oemSize)}pt; font-weight: 700; margin-top: 0.3mm; }
+    .brand { font-size: ${Math.max(5, preset.oemSize)}pt; font-weight: 700; letter-spacing: 0.04em; color: #444; text-align: center; text-transform: uppercase; }
+    .discount { display: block; font-size: ${Math.max(6, preset.typeSize)}pt; font-weight: 800; color: #b00000; }
+    .label > .price { align-self: flex-end; }
+    .label > .oem { align-self: stretch; }
   `;
 
   if (mode === "thermal") {
@@ -242,7 +358,7 @@ export function buildLabelPrintDocument({
         .page { width: 80mm; height: ${preset.h}mm; display: flex; align-items: center; justify-content: center; page-break-after: always; overflow: hidden; }
         .page:last-child { page-break-after: auto; }
       </style></head><body>
-      ${(flatLabels.length ? flatLabels : [null]).map((part) => `<div class="page">${part ? labelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 3.2), width: barcodeBaseWidth, fontSize: 7 } }) : ""}</div>`).join("")}
+      ${(flatLabels.length ? flatLabels : [null]).map((part) => `<div class="page">${part ? (templateBlocks ? templateLabelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 3.2), width: barcodeBaseWidth, fontSize: 7 } }) : labelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 3.2), width: barcodeBaseWidth, fontSize: 7 } })) : ""}</div>`).join("")}
       </body></html>`;
   }
 
@@ -272,7 +388,7 @@ export function buildLabelPrintDocument({
       .slot { width: ${preset.w}mm; height: ${preset.h}mm; overflow: hidden; }
       .slot .label { border: 0; }
     </style></head><body>
-    ${pages.map((slots) => `<div class="sheet">${slots.map((part) => `<div class="slot">${part ? labelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 2.8), width: barcodeBaseWidth * 0.92, fontSize: 6.2 } }) : ""}</div>`).join("")}</div>`).join("")}
+    ${pages.map((slots) => `<div class="sheet">${slots.map((part) => `<div class="slot">${part ? (templateBlocks ? templateLabelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 2.8), width: barcodeBaseWidth * 0.92, fontSize: 6.2 } }) : labelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 2.8), width: barcodeBaseWidth * 0.92, fontSize: 6.2 } })) : ""}</div>`).join("")}</div>`).join("")}
     </body></html>`;
 }
 

@@ -29,6 +29,7 @@ from app.services.config_service import read_system_settings
 import app.services.fx as fx
 from app.services.numbering import make_quotation_no
 from app.services.quotation_pdf import build_quotation_pdf, normalize_lang
+from app.services.print_templates import template_layout
 from app.services.doc_pdf import build_order_pdf
 from app.services.control_interno_pdf import build_control_interno_pdf
 from app.services.pos_checkout import normalize_discount_percent
@@ -416,6 +417,7 @@ def generate_and_save_quotation(
     os.close(fd)
     try:
         build_quotation_pdf(
+            layout=template_layout(session, "quotation", "a4"),
             pdf_path=pdf_path,
             quotation_no=quotation_no,
             client_name=client_name,
@@ -479,6 +481,7 @@ def download_existing_pdf(
             os.close(fd)
             try:
                 build_quotation_pdf(
+                    layout=template_layout(session, "quotation", "a4"),
                     pdf_path=pdf_path,
                     quotation_no=record.quotation_no,
                     client_name=record.client_name,
@@ -545,6 +548,7 @@ def download_existing_pdf(
             try:
                 if is_mayor:
                     build_control_interno_pdf(
+                        layout=template_layout(session, "control_interno", "preprint"),
                         pdf_path=pdf_path,
                         order=order,
                         items=items,
@@ -554,6 +558,7 @@ def download_existing_pdf(
                     )
                 else:
                     build_quotation_pdf(
+                        layout=template_layout(session, "quotation", "a4"),
                         pdf_path=pdf_path,
                         quotation_no=order.order_no,
                         client_name=order.client_name,
@@ -648,6 +653,7 @@ def download_a4_pdf(
                     # Mayor 订单套打 COMERCIAL 88BQTO 预印 Control Interno 单页纸：
                     # 仅打印可变数据；单张纸无复写联，不复制多份。
                     build_control_interno_pdf(
+                        layout=template_layout(session, "control_interno", "preprint"),
                         pdf_path=pdf_path,
                         order=order,
                         items=items,
@@ -657,6 +663,7 @@ def download_a4_pdf(
                     )
                 else:
                     build_order_pdf(
+                        layout=template_layout(session, "sales_order", "a4"),
                         pdf_path=pdf_path,
                         order=order,
                         items=items,
@@ -731,6 +738,7 @@ def download_a4_pdf(
             os.close(fd)
             try:
                 build_quotation_pdf(
+                    layout=template_layout(session, "quotation", "a4"),
                     pdf_path=pdf_path,
                     quotation_no=record.quotation_no,
                     client_name=record.client_name,
@@ -812,6 +820,7 @@ def preview_control_interno(
     os.close(fd)
     try:
         build_control_interno_pdf(
+            layout=template_layout(session, "control_interno", "preprint"),
             pdf_path=pdf_path,
             order=order,
             items=items,
@@ -937,6 +946,7 @@ def download_quotation_image(
     os.close(fd)
     try:
         build_quotation_pdf(
+            layout=template_layout(session, "quotation", "a4"),
             pdf_path=pdf_path,
             quotation_no=record.quotation_no,
             client_name=record.client_name,
