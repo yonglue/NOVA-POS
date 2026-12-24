@@ -1,4 +1,4 @@
-# TOS ERP — 运行时依赖（安装包/生产环境）
+# NOVA ERP — 运行时依赖（安装包/生产环境）
 # 测试与打包工具放在 requirements.txt。
 # Python 3.12+。
 
@@ -29,17 +29,14 @@ curl_cffi==0.16.3
 reportlab==5.0.1
 # 仅用 fitz.open() 打开/渲染 PDF；固定 1.26.x，避免 2.x 拉入 onnxruntime/layout
 PyMuPDF==1.26.7
-openpyxl
+openpyxl==3.1.5
 xlrd==2.0.1                      # 旧版 .xls 导入（代扣凭证）
-alembic
+alembic==1.20.1
 
-# --- 认证 / 密码 ---
-python-jose[cryptography]
-passlib[bcrypt]
-bcrypt==4.0.1
+# 认证/令牌使用标准库（app/security.py 的 scrypt + HMAC-SHA256），无需额外依赖。
 
 # --- PostgreSQL 驱动 ---
-psycopg[binary]
+psycopg[binary]==3.3.10
 
 # --- 税控机串口 / USB 虚拟串口 ---
 pyserial==3.5
