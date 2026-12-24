@@ -44,6 +44,23 @@ LABEL_LAYOUT_SPECS: dict[str, dict[str, Any]] = {
 }
 LABEL_LAYOUT_DEFAULTS: dict[str, Any] = {k: v["default"] for k, v in LABEL_LAYOUT_SPECS.items()}
 
+# 可视化排版（模板 body.positions）：A4 支持水平偏移 + 宽度；标签支持 x/y/宽/高。
+# 未出现在 positions 的区块仍按原本流式布局，保证默认输出不变。
+POSITION_SPECS: dict[str, dict[str, Any]] = {
+    "x_mm": {"type": "float", "min": 0, "max": 150, "label": "X (mm)"},
+    "y_mm": {"type": "float", "min": 0, "max": 180, "label": "Y (mm)"},
+    "w_mm": {"type": "float", "min": 5, "max": 210, "label": "Ancho (mm)"},
+    "h_mm": {"type": "float", "min": 3, "max": 180, "label": "Alto (mm)"},
+}
+POSITION_FIELDS_BY_FAMILY: dict[str, tuple[str, ...]] = {
+    "pdf": ("x_mm", "w_mm"),
+    "label": ("x_mm", "y_mm", "w_mm", "h_mm"),
+}
+POSITION_BLOCKS_BY_FAMILY: dict[str, tuple[str, ...]] = {
+    "pdf": ("header", "parties", "items", "totals", "notes", "signatures"),
+    "label": ("name", "barcode", "price", "oem", "type"),
+}
+
 # 模板通用设置（模板 body.settings，所有单据共用）：默认值等于改造前行为。
 TEMPLATE_SETTINGS_SPECS: dict[str, dict[str, Any]] = {
     "copies": {"type": "int", "default": 1, "min": 1, "max": 5, "label": "Copias a imprimir por defecto"},
@@ -1098,6 +1115,36 @@ def _validate_label_layout(raw: Any) -> dict[str, Any]:
     return normalized
 
 
+def _validate_positions(raw: Any, family: str) -> Optional[dict[str, dict[str, float]]]:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise TemplateValidationError("POSITIONS_INVALID", "positions 必须是对象")
+    allowed_fields = POSITION_FIELDS_BY_FAMILY[family]
+    allowed_blocks = POSITION_BLOCKS_BY_FAMILY[family]
+    normalized: dict[str, dict[str, float]] = {}
+    for block_type, box in raw.items():
+        if block_type not in allowed_blocks:
+            raise TemplateValidationError(
+                "POSITION_UNKNOWN_BLOCK", f"positions 含不支持的区块：{block_type}"
+            )
+        if not isinstance(box, dict):
+            raise TemplateValidationError("POSITION_INVALID", f"区块 {block_type} 的位置必须是对象")
+        unknown = sorted(set(box) - set(allowed_fields))
+        if unknown:
+            raise TemplateValidationError(
+                "POSITION_FIELD_UNKNOWN",
+                f"区块 {block_type} 的位置不支持：{', '.join(unknown)}",
+            )
+        item: dict[str, float] = {}
+        for key, value in box.items():
+            spec = POSITION_SPECS[key]
+            item[key] = _validate_option_value("positions", key, spec, value)
+        if item:
+            normalized[block_type] = item
+    return normalized or None
+
+
 def _validate_template_settings(raw: Any) -> dict[str, Any]:
     if raw is None:
         raw = {}
@@ -1182,6 +1229,14 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
             raise TemplateValidationError("PAPER_SIZE_NOT_ALLOWED", "只有标签（label）模板可以设置 paper_size")
         if "layout" in body:
             raise TemplateValidationError("LAYOUT_NOT_ALLOWED", "只有标签（label）模板可以设置 layout")
+        if "positions" in body and family not in POSITION_FIELDS_BY_FAMILY:
+            raise TemplateValidationError(
+                "POSITIONS_NOT_ALLOWED", "只有 A4 与标签模板可以设置 positions"
+            )
+    if family in POSITION_FIELDS_BY_FAMILY:
+        positions = _validate_positions(body.get("positions"), family)
+        if positions:
+            result["positions"] = positions
     result["blocks"] = normalized_blocks
     return result
 

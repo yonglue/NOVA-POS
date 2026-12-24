@@ -596,3 +596,24 @@ describe("pdf preview table font size options", () => {
     expect(separate).not.toContain('class="data head-large body-normal"');
   });
 });
+
+describe("pdf preview template positions", () => {
+  it("applies x/width styles to pdf-family blocks only when positions exist", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: blocks(["header", "parties", "items", "totals"]),
+      positions: {
+        header: { x_mm: 12.5, w_mm: 120 },
+        items: { x_mm: 6 },
+      },
+    });
+    expect(html).toContain('data-block-type="header" style="margin-left:12.5mm;width:120mm"');
+    expect(html).toContain('data-block-type="items" style="margin-left:6mm"');
+    expect(html).toContain('data-block-type="parties">');
+
+    const plain = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: blocks(["header", "items"]),
+    });
+    expect(plain).not.toContain('data-block-type="header" style=');
+    expect(plain).not.toContain('data-block-type="items" style=');
+  });
+});

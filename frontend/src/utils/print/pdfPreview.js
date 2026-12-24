@@ -1349,12 +1349,26 @@ export function renderPdfPreviewHtml(docType, paper, template) {
     const itemsBlock = blocks.find((b) => b && b.type === "items" && b.enabled !== false);
     model.payslipItemsOpts = itemsBlock?.options || {};
   }
+  const positions = template && template.positions && typeof template.positions === "object" ? template.positions : null;
+  const supportsPositions = ["sales_order", "quotation", "purchase_order"].includes(model.family);
   const sections = [];
   for (const block of blocks) {
     if (!block || block.enabled === false) continue;
     const inner = renderBlock(block, model);
     if (!inner) continue;
-    sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}">${inner}</section>`);
+    let boxStyle = "";
+    if (positions && supportsPositions) {
+      const box = positions[block.type];
+      if (box && typeof box === "object") {
+        const x = Math.max(0, Math.min(150, Number(box.x_mm) || 0));
+        const w = Math.max(0, Math.min(210, Number(box.w_mm) || 0));
+        const parts = [];
+        if (x > 0) parts.push(`margin-left:${x}mm`);
+        if (w > 0) parts.push(`width:${w}mm`);
+        if (parts.length) boxStyle = ` style="${parts.join(";")}"`;
+      }
+    }
+    sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}"${boxStyle}>${inner}</section>`);
   }
   const mm = PAPER_MM[paper] || PAPER_MM.a4;
   const pxWidth = Math.round((mm.w / 210) * 794);

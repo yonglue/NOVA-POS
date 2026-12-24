@@ -983,3 +983,36 @@ def test_control_interno_columns_config(tmp_path):
         desc_rect = page.search_for("DESCRIPCIÓN")
     assert qty_rect and desc_rect
     assert qty_rect[0].x0 < desc_rect[0].x0  # 数量列移到描述列之前
+
+
+def test_a4_positions_shift_header_and_resize_items(tmp_path):
+    default_path = _render_order(tmp_path / "default.pdf", item_count=2)
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["positions"] = {
+        "header": {"x_mm": 20, "w_mm": 120},
+        "items": {"x_mm": 10, "w_mm": 120},
+        "totals": {"x_mm": 100, "w_mm": 60},
+    }
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    positioned_path = _render_order(tmp_path / "positioned.pdf", item_count=2, layout=layout)
+
+    def valery_x(path):
+        with fitz.open(path) as doc:
+            words = [w for w in doc[0].get_text("words") if w[4] == "VALERY"]
+        assert words, "header company name missing"
+        return words[0][0]
+
+    delta_pt = valery_x(positioned_path) - valery_x(default_path)
+    assert abs(delta_pt - 20 * MM) < 4
+    pos_text = "\n".join(_pages(positioned_path))
+    assert "Producto de prueba" in pos_text
+    assert "Cant." in pos_text
+    assert "TOTAL USD:" in pos_text
+
+
+def test_a4_positions_default_render_unchanged(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    without_positions = _render_order(tmp_path / "plain.pdf", item_count=2)
+    hydrated = _render_order(tmp_path / "hydrated.pdf", item_count=2, layout=layout)
+    assert _pages(without_positions) == _pages(hydrated)

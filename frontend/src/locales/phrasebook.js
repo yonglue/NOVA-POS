@@ -4725,4 +4725,11 @@ Object.assign(PHRASEBOOK, {
   "Mover derecha": { zh: "右移", en: "Move right" },
   "Restablecer a 0,0": { zh: "重置为 0,0", en: "Reset to 0,0" },
   "Arrastre para mover · doble clic = centrar": { zh: "拖动移动 · 双击 = 居中", en: "Drag to move · double-click = center" },
+  "Diseño libre": { zh: "自由排版", en: "Free layout" },
+  "Editar diseño libre": { zh: "编辑自由排版", en: "Edit free layout" },
+  "Restablecer diseño": { zh: "重置排版", en: "Reset layout" },
+  "Arrastre los bloques horizontalmente; use el borde derecho para cambiar el ancho · doble clic = restablecer": { zh: "左右拖动区块调整位置；拖右侧边缘改宽度 · 双击 = 恢复自动", en: "Drag blocks horizontally; drag the right edge to resize width · double-click = reset" },
+  "Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer": { zh: "在标签上拖动元素；拖右下角改大小 · 双击 = 恢复初始", en: "Drag items on the label; use the corner to resize · double-click = reset" },
+  "Arrastrar para cambiar ancho · doble clic = restablecer": { zh: "拖动调整宽度 · 双击 = 恢复自动", en: "Drag to resize width · double-click = reset" },
+  "Arrastrar para cambiar tamaño · doble clic = restablecer": { zh: "拖动调整大小 · 双击 = 恢复初始", en: "Drag to resize · double-click = reset" },
 });

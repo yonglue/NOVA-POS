@@ -209,6 +209,29 @@ export function labelTemplateBlocks(template) {
   return blocks.length ? blocks : null;
 }
 
+/** 模板 positions 只有在所有启用区块都有合法盒模型时才启用绝对定位，否则保持流式版式。 */
+export function labelTemplatePositions(template, blocks = labelTemplateBlocks(template)) {
+  const raw = template && template.positions;
+  if (!raw || typeof raw !== "object" || !blocks || !blocks.length) return null;
+  const out = {};
+  for (const block of blocks) {
+    const box = raw[block.type];
+    if (!box || typeof box !== "object") return null;
+    const x = Number(box.x_mm);
+    const y = Number(box.y_mm);
+    const w = Number(box.w_mm);
+    const h = Number(box.h_mm);
+    if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return null;
+    out[block.type] = {
+      x_mm: Math.max(0, Math.round(x * 10) / 10),
+      y_mm: Math.max(0, Math.round(y * 10) / 10),
+      w_mm: Math.max(1, Math.round(w * 10) / 10),
+      h_mm: Math.max(1, Math.round(h * 10) / 10),
+    };
+  }
+  return out;
+}
+
 const roundMm = (value) => Math.round(value * 10) / 10;
 
 /** 模板带 paper_size（毫米）时覆盖预设尺寸，并按比例缩放字号与间距。 */
@@ -298,6 +321,7 @@ export function buildLabelPrintDocument({
   const templateBlocks = labelTemplateBlocks(template);
   const preset = templateBlocks ? labelPresetForTemplate(basePreset, template) : basePreset;
   const layout = templateBlocks ? labelLayoutForTemplate(template) : null;
+  const positioned = templateBlocks ? labelTemplatePositions(template, templateBlocks) : null;
   const templateSettings =
     templateBlocks && template.settings && typeof template.settings === "object" ? template.settings : {};
   const hideEmptyBlocks = Boolean(templateSettings.hide_empty_blocks);
@@ -354,7 +378,13 @@ export function buildLabelPrintDocument({
   const templateLabelHtml = (part, options = {}) => {
     const html = [];
     let hasBarcode = false;
+    const boxStyle = (type) => {
+      const box = positioned ? positioned[type] : null;
+      if (!box) return "";
+      return `position:absolute;left:${box.x_mm}mm;top:${box.y_mm}mm;width:${box.w_mm}mm;height:${box.h_mm}mm;`;
+    };
     for (const block of templateBlocks) {
+      const boxCss = boxStyle(block.type);
       if (block.type === "name") {
         const lines = Math.max(1, Math.min(4, Number(bOpt("name", "lines", 2)) || 2));
         const fontSize = Math.max(0, Math.min(24, Number(bOpt("name", "font_size", 0)) || 0));
@@ -371,7 +401,7 @@ export function buildLabelPrintDocument({
           bOpt("name", "show_brand", true) && part?.brand
             ? `<div class="brand"${fontSize > 0 ? ` style="font-size:${pt(brandSize)}"` : ""}>${escapeHtml(part.brand)}</div>`
             : "";
-        const nameStyle = `-webkit-line-clamp:${lines};text-align:${align};justify-content:${justify};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}`;
+        const nameStyle = `-webkit-line-clamp:${lines};text-align:${align};justify-content:${justify};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}${boxCss}`;
         html.push(
           `<div class="name" data-block-type="name" style="${nameStyle}">${brand}${escapeHtml(nameText)}</div>`,
         );
@@ -384,7 +414,7 @@ export function buildLabelPrintDocument({
         });
         if (svg) {
           hasBarcode = true;
-          html.push(`<div class="barcode" data-block-type="barcode">${svg}</div>`);
+          html.push(`<div class="barcode" data-block-type="barcode"${boxCss ? ` style="${boxCss}"` : ""}>${svg}</div>`);
         }
       } else if (block.type === "price") {
         const usd = priceFor(part, priceType);
@@ -402,7 +432,10 @@ export function buildLabelPrintDocument({
         const alignRaw = String(bOpt("price", "align", "right"));
         const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "right";
         const secondarySize = fontSize > 0 ? Math.max(6, Math.round(fontSize * 0.55)) : 0;
-        html.push(`<div class="price" data-block-type="price" style="align-self:stretch;width:100%;text-align:${align};">
+        const pricePos = boxCss
+          ? `${boxCss}display:flex;flex-direction:column;justify-content:center;align-items:${align === "center" ? "center" : align === "left" ? "flex-start" : "flex-end"};`
+          : "align-self:stretch;width:100%;";
+        html.push(`<div class="price" data-block-type="price" style="${pricePos}text-align:${align};">
           <span class="main"${fontSize > 0 ? ` style="font-size:${pt(fontSize)}"` : ""}>${escapeHtml(primary)}</span>
           ${secondary ? `<span class="secondary"${secondarySize > 0 ? ` style="font-size:${pt(secondarySize)}"` : ""}>${escapeHtml(secondary)}</span>` : ""}
           ${discountPct > 0 ? `<span class="discount">-${escapeHtml(formatNumber(discountPct, 0))}%</span>` : ""}
@@ -415,8 +448,11 @@ export function buildLabelPrintDocument({
         const alignRaw = String(bOpt("oem", "align", "left"));
         const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "left";
         if (parts_text.length) {
+          const alignFlex = boxCss
+            ? `display:flex;align-items:center;justify-content:${align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start"};`
+            : "";
           html.push(
-            `<div class="oem" data-block-type="oem" style="text-align:${align};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}">${escapeHtml(parts_text.join(" · "))}</div>`,
+            `<div class="oem" data-block-type="oem" style="${boxCss}${alignFlex}text-align:${align};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}">${escapeHtml(parts_text.join(" · "))}</div>`,
           );
         }
       } else if (block.type === "type") {
@@ -425,12 +461,15 @@ export function buildLabelPrintDocument({
         const fontSize = Math.max(0, Math.min(18, Number(bOpt("type", "font_size", 0)) || 0));
         const alignRaw = String(bOpt("type", "align", "left"));
         const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "left";
+        const typeFlex = boxCss
+          ? `display:flex;align-items:center;justify-content:${align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start"};`
+          : "";
         html.push(
-          `<div class="ptype" data-block-type="type" style="text-align:${align};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}">${escapeHtml(typeLabel)}</div>`,
+          `<div class="ptype" data-block-type="type" style="${boxCss}${typeFlex}text-align:${align};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}">${escapeHtml(typeLabel)}</div>`,
         );
       }
     }
-    return `<div class="label${hasBarcode ? "" : " no-barcode"}">${html.join("")}</div>`;
+    return `<div class="label${hasBarcode ? "" : " no-barcode"}${positioned ? " positioned" : ""}">${html.join("")}</div>`;
   };
 
   const barcodeBaseWidth = preset.w >= 50 ? 1.2 : preset.w >= 40 ? 1.05 : 1.0;
@@ -452,6 +491,11 @@ export function buildLabelPrintDocument({
     .discount { display: block; font-size: ${pt(Math.max(6, preset.typeSize))}; font-weight: 800; color: #b00000; }
     .label > .price { align-self: flex-end; }
     .label > .oem { align-self: stretch; }
+    .label.positioned { position: relative; display: block; padding: 0; }
+    .label.positioned > * { margin: 0; }
+    .label.positioned .barcode { padding: 0.2mm; }
+    .label.positioned .barcode svg { max-height: 100%; }
+    .label.positioned .name { height: auto; }
   `;
 
   if (mode === "thermal") {

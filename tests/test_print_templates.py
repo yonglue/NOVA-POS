@@ -730,3 +730,63 @@ def test_preprint_offsets_accept_half_mm_and_validate_range():
     with pytest.raises(svc.TemplateValidationError) as exc:
         svc.validate_body(body, doc_type="control_interno", paper="preprint", renderer="pdf")
     assert exc.value.code == "OPTION_RANGE"
+
+
+def test_positions_validate_for_a4_and_label():
+    body = svc.default_body("sales_order", "a4", "pdf")
+    assert "positions" not in body
+    body["positions"] = {
+        "header": {"x_mm": 12.5, "w_mm": 120},
+        "items": {"x_mm": 6},
+    }
+    validated = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert validated["positions"] == {
+        "header": {"x_mm": 12.5, "w_mm": 120.0},
+        "items": {"x_mm": 6.0},
+    }
+
+    label = svc.default_body("label", "label", "html")
+    label["positions"] = {
+        "name": {"x_mm": 2, "y_mm": 3, "w_mm": 36, "h_mm": 14},
+        "price": {"x_mm": 4.5, "y_mm": 40, "w_mm": 30, "h_mm": 9},
+    }
+    label_validated = svc.validate_body(label, doc_type="label", paper="label", renderer="html")
+    assert label_validated["positions"]["name"] == {
+        "x_mm": 2.0, "y_mm": 3.0, "w_mm": 36.0, "h_mm": 14.0,
+    }
+
+    bad = svc.default_body("sales_order", "a4", "pdf")
+    bad["positions"] = {"meta": {"x_mm": 10}}
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert exc.value.code == "POSITION_UNKNOWN_BLOCK"
+
+    bad = svc.default_body("sales_order", "a4", "pdf")
+    bad["positions"] = {"header": {"y_mm": 10}}
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert exc.value.code == "POSITION_FIELD_UNKNOWN"
+
+    bad = svc.default_body("sales_order", "a4", "pdf")
+    bad["positions"] = {"header": "x"}
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert exc.value.code == "POSITION_INVALID"
+
+    bad = svc.default_body("sales_order", "a4", "pdf")
+    bad["positions"] = {"header": {"x_mm": 151}}
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert exc.value.code == "OPTION_RANGE"
+
+    bad = svc.default_body("sales_order", "a4", "pdf")
+    bad["positions"] = []
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert exc.value.code == "POSITIONS_INVALID"
+
+    thermal = svc.default_body("sales_receipt", "thermal80", "html")
+    thermal["positions"] = {"header": {"x_mm": 2}}
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(thermal, doc_type="sales_receipt", paper="thermal80", renderer="html")
+    assert exc.value.code == "POSITIONS_NOT_ALLOWED"

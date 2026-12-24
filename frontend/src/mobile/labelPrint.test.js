@@ -398,3 +398,64 @@ describe("label template general settings", () => {
     expect(emptyName).not.toContain('data-block-type="name"');
   });
 });
+
+describe("label template free layout positions", () => {
+  const boxed = (overrides = {}) => ({
+    paper_size: { width_mm: 45, height_mm: 65 },
+    blocks: ["name", "barcode", "price", "oem", "type"].map((type) => ({
+      type,
+      enabled: true,
+      options: type === "barcode" ? { format: "qr" } : {},
+    })),
+    positions: {
+      name: { x_mm: 2, y_mm: 3, w_mm: 40, h_mm: 14 },
+      barcode: { x_mm: 3, y_mm: 18, w_mm: 38, h_mm: 16 },
+      price: { x_mm: 2, y_mm: 36, w_mm: 40, h_mm: 12 },
+      oem: { x_mm: 2, y_mm: 50, w_mm: 40, h_mm: 7 },
+      type: { x_mm: 2, y_mm: 58, w_mm: 20, h_mm: 5 },
+      ...overrides,
+    },
+  });
+
+  it("uses absolute mm boxes only when every enabled block has a valid position", () => {
+    const html = buildLabelPrintDocument({
+      parts: [parts[0]],
+      preset: LABEL_PRESETS[1],
+      mode: "thermal",
+      copies: 1,
+      currency: "BOTH",
+      bcvRate: 36.5,
+      template: boxed(),
+    });
+    expect(html).toContain('class="label positioned"');
+    expect(html).toContain("left:2mm;top:3mm;width:40mm;height:14mm;");
+    expect(html).toContain("left:3mm;top:18mm;width:38mm;height:16mm;");
+    expect(html).toContain("left:2mm;top:36mm;width:40mm;height:12mm;");
+    expect(html).toContain("left:2mm;top:50mm;width:40mm;height:7mm;");
+    expect(html).toContain("left:2mm;top:58mm;width:20mm;height:5mm;");
+  });
+
+  it("falls back to flow layout when a position is missing or invalid", () => {
+    const missing = boxed();
+    delete missing.positions.price;
+    const missingHtml = buildLabelPrintDocument({
+      parts: [parts[0]],
+      preset: LABEL_PRESETS[1],
+      mode: "thermal",
+      copies: 1,
+      template: missing,
+    });
+    expect(missingHtml).not.toContain('class="label positioned"');
+    expect(missingHtml).not.toContain("left:2mm;top:3mm;");
+
+    const invalid = boxed({ name: { x_mm: 2, y_mm: 3, w_mm: 0, h_mm: 14 } });
+    const invalidHtml = buildLabelPrintDocument({
+      parts: [parts[0]],
+      preset: LABEL_PRESETS[1],
+      mode: "thermal",
+      copies: 1,
+      template: invalid,
+    });
+    expect(invalidHtml).not.toContain('class="label positioned"');
+  });
+});

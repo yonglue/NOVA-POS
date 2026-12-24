@@ -580,6 +580,15 @@
                     >+</button>
                   </div>
                   <button
+                    v-if="isLayoutTarget"
+                    type="button"
+                    class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
+                    :class="isLayoutActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+                    :title="$tv('Editar diseño libre')"
+                    data-testid="print-layout-toggle"
+                    @click="toggleLayout"
+                  ><GripVertical class="h-3.5 w-3.5" /> {{ $tv("Diseño libre") }}</button>
+                  <button
                     v-if="isCalibrationTarget"
                     type="button"
                     class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
@@ -621,6 +630,26 @@
                     <span></span>
                   </div>
                 </div>
+              </div>
+              <div
+                v-if="isLayoutActive"
+                class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2"
+                data-testid="print-layout-bar"
+              >
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-bold text-primary">{{ $tv("Diseño libre") }}</p>
+                  <p class="text-[11px] text-muted">
+                    {{ isLabelLayoutTarget
+                      ? $tv("Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer")
+                      : $tv("Arrastre los bloques horizontalmente; use el borde derecho para cambiar el ancho · doble clic = restablecer") }}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-bold text-muted hover:border-accent hover:text-primary"
+                  data-testid="print-layout-reset-all"
+                  @click="clearLayoutPositions"
+                ><RotateCcw class="h-3.5 w-3.5" /> {{ $tv("Restablecer diseño") }}</button>
               </div>
               <div v-if="previewHtml" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white" data-ui-allow-bg-white>
                 <iframe
@@ -944,6 +973,8 @@ function selectDoc(group) {
 function closeEditor() {
   frozenPreviewHtml.value = null;
   calibrationMode.value = false;
+  layoutMode.value = false;
+  layoutBaseline.value = {};
   editorOpen.value = false;
 }
 
@@ -1238,6 +1269,141 @@ watch(isCalibrationActive, () => {
   });
 });
 
+const layoutMode = ref(false);
+const layoutBaseline = ref({});
+const A4_LAYOUT_BLOCKS = ["header", "parties", "items", "totals", "notes", "signatures"];
+const LABEL_LAYOUT_BLOCKS = ["name", "barcode", "price", "oem", "type"];
+const isLabelLayoutTarget = computed(
+  () => Boolean(draft.value && current.value && current.value.doc_type === "label" && family.value === "label" && previewHtml.value),
+);
+const isA4LayoutTarget = computed(
+  () => Boolean(
+    draft.value &&
+      current.value &&
+      current.value.paper === "a4" &&
+      current.value.renderer === "pdf" &&
+      family.value === "pdf" &&
+      previewHtml.value,
+  ),
+);
+const isLayoutTarget = computed(() => isLabelLayoutTarget.value || isA4LayoutTarget.value);
+const isLayoutActive = computed(() => layoutMode.value && isLayoutTarget.value);
+
+function layoutPositions(create = false) {
+  if (!draft.value) return null;
+  if (!draft.value.positions || typeof draft.value.positions !== "object") {
+    if (!create) return null;
+    draft.value.positions = {};
+  }
+  return draft.value.positions;
+}
+
+function layoutBox(type) {
+  const map = layoutPositions(false);
+  const box = map ? map[type] : null;
+  return box && typeof box === "object" ? box : null;
+}
+
+function saveLabelLayoutBox(type, box) {
+  const map = layoutPositions(true);
+  if (!map) return;
+  map[type] = {
+    x_mm: Math.round(box.x * 10) / 10,
+    y_mm: Math.round(box.y * 10) / 10,
+    w_mm: Math.round(box.w * 10) / 10,
+    h_mm: Math.round(box.h * 10) / 10,
+  };
+}
+
+function saveA4LayoutBox(type, x, w) {
+  const map = layoutPositions(true);
+  if (!map) return;
+  const box = {};
+  if (x > 0.01) box.x_mm = Math.round(Math.max(0, Math.min(150, x)) * 10) / 10;
+  if (w > 0.01) box.w_mm = Math.round(Math.max(5, Math.min(210, w)) * 10) / 10;
+  if (Object.keys(box).length) map[type] = box;
+  else delete map[type];
+  if (!Object.keys(map).length) delete draft.value.positions;
+}
+
+function removeLayoutBox(type) {
+  const map = layoutPositions(false);
+  if (!map) return;
+  delete map[type];
+  if (!Object.keys(map).length) delete draft.value.positions;
+}
+
+function clearLayoutPositions() {
+  if (draft.value && draft.value.positions) delete draft.value.positions;
+  layoutBaseline.value = {};
+  layoutMode.value = false;
+}
+
+function restoreLayoutBlock(type) {
+  if (isLabelLayoutTarget.value) {
+    const base = layoutBaseline.value?.[type];
+    if (base) {
+      saveLabelLayoutBox(type, {
+        x: Number(base.x_mm) || 0,
+        y: Number(base.y_mm) || 0,
+        w: Number(base.w_mm) || 5,
+        h: Number(base.h_mm) || 3,
+      });
+      frozenPreviewHtml.value = null;
+    }
+    return;
+  }
+  removeLayoutBox(type);
+  frozenPreviewHtml.value = null;
+}
+
+function toggleLayout() {
+  if (!layoutMode.value) {
+    layoutBaseline.value = JSON.parse(JSON.stringify(draft.value?.positions || {}));
+  }
+  layoutMode.value = !layoutMode.value;
+}
+
+function roundLayoutHalf(value) {
+  return Math.round(value * 2) / 2;
+}
+
+function captureLabelLayoutPositions(doc, blocks) {
+  if (!draft.value) return false;
+  const labelEl = doc.querySelector(".label");
+  if (!labelEl) return false;
+  const rect = labelEl.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const paperW = Math.max(10, Number(draft.value.paper_size?.width_mm) || 40);
+  const paperH = Math.max(10, Number(draft.value.paper_size?.height_mm) || 60);
+  const pxPerMm = rect.width / paperW;
+  const positions = {};
+  for (const el of blocks) {
+    const type = el.getAttribute("data-block-type");
+    if (!type || !LABEL_LAYOUT_BLOCKS.includes(type)) continue;
+    const br = el.getBoundingClientRect();
+    if (br.width <= 0 || br.height <= 0) continue;
+    let x = roundLayoutHalf((br.left - rect.left) / pxPerMm);
+    let y = roundLayoutHalf((br.top - rect.top) / pxPerMm);
+    x = Math.max(0, Math.min(paperW - 5, x));
+    y = Math.max(0, Math.min(paperH - 3, y));
+    const w = Math.max(5, Math.min(paperW - x, roundLayoutHalf(br.width / pxPerMm)));
+    const h = Math.max(3, Math.min(paperH - y, roundLayoutHalf(br.height / pxPerMm)));
+    positions[type] = { x_mm: x, y_mm: y, w_mm: w, h_mm: h };
+  }
+  if (!Object.keys(positions).length) return false;
+  draft.value.positions = positions;
+  layoutBaseline.value = JSON.parse(JSON.stringify(positions));
+  return true;
+}
+
+watch(isLayoutActive, () => {
+  nextTick(() => {
+    if (!editorOpen.value) return;
+    onPreviewLoad();
+  });
+});
+
 function chooseThermalPaper(value) {
   thermalPaper.value = setThermalPaper(value);
   showToast(localize("Papel térmico actualizado"), "success");
@@ -1373,6 +1539,8 @@ watch(
 function applyDetail(detail) {
   frozenPreviewHtml.value = null;
   calibrationMode.value = false;
+  layoutMode.value = false;
+  layoutBaseline.value = {};
   const body = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
   if (!body.settings) {
     body.settings = { ...(meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false }) };
@@ -1513,6 +1681,9 @@ function normalizeImportedBody(raw) {
       ...(source.layout && typeof source.layout === "object" ? source.layout : {}),
     };
   }
+  if (source.positions && typeof source.positions === "object" && !Array.isArray(source.positions)) {
+    body.positions = JSON.parse(JSON.stringify(source.positions));
+  }
   ensureBodyColumns(body, current.value?.doc_type);
   return body;
 }
@@ -1573,6 +1744,21 @@ function diffBodies(baseBody, nextBody) {
         from: String(baseLayout[opt.key] ?? "—"),
         to: String(nextLayout[opt.key] ?? "—"),
       });
+    }
+  }
+  const basePositions = base.positions || {};
+  const nextPositions = next.positions || {};
+  for (const type of new Set([...Object.keys(basePositions), ...Object.keys(nextPositions)])) {
+    const aBox = basePositions[type] || {};
+    const bBox = nextPositions[type] || {};
+    for (const key of ["x_mm", "y_mm", "w_mm", "h_mm"]) {
+      if (JSON.stringify(aBox[key]) !== JSON.stringify(bBox[key])) {
+        rows.push({
+          label: `positions.${type}.${key}`,
+          from: String(aBox[key] ?? "—"),
+          to: String(bBox[key] ?? "—"),
+        });
+      }
     }
   }
   const orderOf = (body) =>
@@ -1675,6 +1861,27 @@ function onPreviewLoad() {
   const blocks = Array.from(doc.querySelectorAll("[data-block-type]"));
   if (!blocks.length) return;
 
+  // 标签进入自由排版前：把当前流式区块坐标采集为初始盒模型，随后预览切换为绝对定位。
+  if (isLayoutActive.value && isLabelLayoutTarget.value) {
+    const labelEl = doc.querySelector(".label");
+    const map = layoutPositions(false) || {};
+    const complete = blocks.every((el) => {
+      const type = el.getAttribute("data-block-type") || "";
+      if (!LABEL_LAYOUT_BLOCKS.includes(type)) return true;
+      const box = map[type];
+      return Boolean(
+        box &&
+          Number.isFinite(Number(box.x_mm)) &&
+          Number.isFinite(Number(box.y_mm)) &&
+          Number(box.w_mm) > 0 &&
+          Number(box.h_mm) > 0,
+      );
+    });
+    if (labelEl && !labelEl.classList.contains("positioned") && !complete) {
+      if (captureLabelLayoutPositions(doc, blocks)) return;
+    }
+  }
+
   const style = doc.createElement("style");
   style.textContent = `
     [data-block-type] { cursor: grab; outline: 1px dashed transparent; outline-offset: 1px; transition: outline-color .12s; touch-action: none; }
@@ -1703,6 +1910,31 @@ function onPreviewLoad() {
     body.is-calibrating [data-block-type]:hover { outline-color: transparent; }
     body.is-calibrating .col-resize-handle { display: none; }
     body.is-calibrating .print-layer { outline: 1px dashed rgba(79,140,255,.55); outline-offset: 4px; }
+    body.is-layout-editing, body.is-layout-editing * { user-select: none !important; }
+    body.is-layout-editing .col-resize-handle { display: none; }
+    body.is-layout-editing [data-block-type] { cursor: move !important; }
+    body.is-layout-editing [data-block-type]:hover { outline-color: transparent; }
+    .layout-frame {
+      position: absolute; pointer-events: none; box-sizing: border-box;
+      border: 1px dashed rgba(79,140,255,.55); border-radius: 2px; z-index: 5;
+    }
+    .layout-frame.is-active { border-color: #4f8cff; background: rgba(79,140,255,.05); }
+    .layout-resize-handle {
+      position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box; z-index: 8;
+    }
+    .layout-resize-handle.xy {
+      right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 3px;
+      background: #4f8cff; border: 1.5px solid #fff; box-shadow: 0 1px 4px rgba(15,23,42,.35);
+      cursor: nwse-resize;
+    }
+    .pdf-block > .layout-resize-handle.x {
+      top: 0; bottom: 0; right: -5px; width: 9px; cursor: ew-resize;
+    }
+    .pdf-block > .layout-resize-handle.x::after {
+      content: ""; position: absolute; left: 3px; top: 25%; bottom: 25%; width: 3px;
+      border-radius: 3px; background: #4f8cff; opacity: .75;
+    }
+    .pdf-block > .layout-resize-handle.x:hover::after { opacity: 1; }
   `;
   doc.head.appendChild(style);
 
@@ -1768,6 +2000,7 @@ function onPreviewLoad() {
   const onPointerDown = (e) => {
     if (e.button !== 0) return;
     if (isCalibrationActive.value) return;
+    if (isLayoutActive.value) return;
     if (e.target?.closest?.(".col-resize-handle")) return;
     const el = e.target?.closest?.("[data-block-type]");
     if (!el) return;
@@ -1810,7 +2043,7 @@ function onPreviewLoad() {
     ths.length === colEls.length &&
     ths.every((th) => th?.dataset?.colKey && entryByKey.has(th.dataset.colKey));
 
-  if (canResize && !isCalibrationActive.value) {
+  if (canResize && !isCalibrationActive.value && !isLayoutActive.value) {
     const win = doc.defaultView || doc;
     const showTip = (clientX, clientY, text) => {
       if (!resizeTip) {
@@ -2044,8 +2277,263 @@ function onPreviewLoad() {
     }
   }
 
+  // ── A4 / 标签自由排版：纸面拖动 + 手柄缩放 + 双击还原 ───────────────
+  let activeLayoutCleanup = null;
+  if (isLayoutActive.value) {
+    const win = doc.defaultView || doc;
+    const isLabel = isLabelLayoutTarget.value;
+    const allowedBlocks = isLabel ? LABEL_LAYOUT_BLOCKS : A4_LAYOUT_BLOCKS;
+    const targetEls = blocks.filter((el) => allowedBlocks.includes(el.getAttribute("data-block-type") || ""));
+    if (targetEls.length) {
+      const sheet = doc.querySelector(".sheet");
+      const labelEl = isLabel ? doc.querySelector(".label") : null;
+      const labelReady = !isLabel || labelEl?.classList.contains("positioned");
+      if (labelReady) {
+        doc.body.classList.add("is-layout-editing");
+        const sheetRect = sheet ? sheet.getBoundingClientRect() : { width: 1 };
+        const labelRect = labelEl ? labelEl.getBoundingClientRect() : { width: 1, height: 1 };
+        const paperSize = draft.value?.paper_size || {};
+        const paperW = isLabel ? Math.max(5, Number(paperSize.width_mm) || 40) : 0;
+        const paperH = isLabel ? Math.max(5, Number(paperSize.height_mm) || 60) : 0;
+        const mmPerPx = isLabel
+          ? paperW / Math.max(1, labelRect.width || 1)
+          : 210 / Math.max(1, sheetRect.width || 1);
+        let a4ContentWidthMm = 180;
+        if (!isLabel && sheet) {
+          try {
+            const cs = win.getComputedStyle(sheet);
+            const totalPx = sheet.clientWidth || 1;
+            const innerRatio = Math.max(0.1, (totalPx - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)) / totalPx);
+            a4ContentWidthMm = Math.max(40, 210 * innerRatio);
+          } catch {
+            a4ContentWidthMm = 180;
+          }
+        }
+
+        const elByType = new Map();
+        const frameByType = new Map();
+        const layoutFrames = [];
+        let layoutTip = null;
+        let activeLayout = null;
+        let lastLayoutTap = { type: "", at: 0, x: 0, y: 0 };
+
+        const showLayoutTip = (clientX, clientY, text) => {
+          if (!layoutTip) {
+            layoutTip = doc.createElement("div");
+            layoutTip.className = "col-resize-tip";
+            doc.body.appendChild(layoutTip);
+          }
+          layoutTip.textContent = text;
+          layoutTip.style.display = "block";
+          const maxLeft = Math.max(8, (doc.documentElement.clientWidth || 800) - 130);
+          layoutTip.style.left = `${Math.min(maxLeft, Math.max(8, clientX + 12))}px`;
+          layoutTip.style.top = `${Math.max(8, clientY - 30)}px`;
+        };
+        const hideLayoutTip = () => {
+          if (layoutTip) layoutTip.style.display = "none";
+        };
+
+        const frameStyleFor = (box) =>
+          `left:${box.x_mm ?? box.x}mm;top:${box.y_mm ?? box.y}mm;width:${box.w_mm ?? box.w}mm;height:${box.h_mm ?? box.h}mm;`;
+
+        const applyBlockDom = (type, box) => {
+          const el = elByType.get(type);
+          if (!el) return;
+          if (isLabel) {
+            el.style.left = `${box.x}mm`;
+            el.style.top = `${box.y}mm`;
+            el.style.width = `${box.w}mm`;
+            el.style.height = `${box.h}mm`;
+            const frame = frameByType.get(type);
+            if (frame) frame.setAttribute("style", frameStyleFor(box));
+          } else {
+            el.style.marginLeft = box.x > 0.01 ? `${box.x}mm` : "";
+            el.style.width = box.w > 0.01 ? `${box.w}mm` : "";
+          }
+        };
+
+        for (const el of targetEls) {
+          const type = el.getAttribute("data-block-type") || "";
+          if (!type) continue;
+          elByType.set(type, el);
+          if (isLabel && labelEl) {
+            const raw = layoutBox(type) || {};
+            const box = {
+              x_mm: Math.max(0, Number(raw.x_mm) || 0),
+              y_mm: Math.max(0, Number(raw.y_mm) || 0),
+              w_mm: Math.max(1, Number(raw.w_mm) || 5),
+              h_mm: Math.max(1, Number(raw.h_mm) || 3),
+            };
+            const frame = doc.createElement("div");
+            frame.className = "layout-frame";
+            frame.setAttribute("data-layout-frame", type);
+            frame.setAttribute("style", frameStyleFor(box));
+            const handle = doc.createElement("span");
+            handle.className = "layout-resize-handle xy";
+            handle.dataset.layoutResize = type;
+            handle.title = localize("Arrastrar para cambiar tamaño · doble clic = restablecer");
+            frame.appendChild(handle);
+            labelEl.appendChild(frame);
+            frameByType.set(type, frame);
+            layoutFrames.push(frame);
+          } else if (!isLabel) {
+            const handle = doc.createElement("span");
+            handle.className = "layout-resize-handle x";
+            handle.dataset.layoutResize = type;
+            handle.title = localize("Arrastrar para cambiar ancho · doble clic = restablecer");
+            el.appendChild(handle);
+            layoutFrames.push(handle);
+          }
+        }
+
+        const onLayoutPointerDown = (e) => {
+          if (e.button !== 0) return;
+          const handle = e.target?.closest?.(".layout-resize-handle");
+          const blockEl = e.target?.closest?.("[data-block-type]");
+          const type = handle?.dataset?.layoutResize || blockEl?.getAttribute?.("data-block-type") || "";
+          if (!type || !elByType.has(type)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const now = Date.now();
+          if (
+            lastLayoutTap.type === type &&
+            now - lastLayoutTap.at < 350 &&
+            Math.hypot(e.clientX - lastLayoutTap.x, e.clientY - lastLayoutTap.y) < 6
+          ) {
+            lastLayoutTap = { type: "", at: 0, x: 0, y: 0 };
+            hideLayoutTip();
+            restoreLayoutBlock(type);
+            return;
+          }
+          lastLayoutTap = { type, at: now, x: e.clientX, y: e.clientY };
+          const el = elByType.get(type);
+          const frame = frameByType.get(type);
+          const rawBox = layoutBox(type) || {};
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const isResize = Boolean(handle);
+          let box;
+          if (isLabel) {
+            box = {
+              x: Math.max(0, Number(rawBox.x_mm) || 0),
+              y: Math.max(0, Number(rawBox.y_mm) || 0),
+              w: Math.max(1, Number(rawBox.w_mm) || 5),
+              h: Math.max(1, Number(rawBox.h_mm) || 3),
+            };
+          } else {
+            let startX = Math.max(0, Number(rawBox.x_mm) || 0);
+            let startW = Math.max(0, Number(rawBox.w_mm) || 0);
+            // 单币种合计默认靠右；首次拖动时固定为其实际表格宽度，避免拖动只缩宽看不到位移。
+            if (type === "totals" && startX <= 0 && startW <= 0 && !el.querySelector(".money-row")) {
+              const naturalW = Math.min(a4ContentWidthMm, Math.max(12, roundLayoutHalf(a4ContentWidthMm * 0.45)));
+              startW = naturalW;
+              startX = Math.max(0, roundLayoutHalf(a4ContentWidthMm - naturalW));
+            }
+            box = { x: startX, w: startW };
+          }
+          let baseW = box.w;
+          if (!isLabel && isResize && baseW <= 0) {
+            baseW = Math.max(12, (el.getBoundingClientRect().width || 1) * mmPerPx);
+          }
+          let active = false;
+
+          const finish = () => {
+            win.removeEventListener("pointermove", move);
+            win.removeEventListener("pointerup", finish);
+            win.removeEventListener("pointercancel", finish);
+            win.removeEventListener("blur", finish);
+            frame?.classList.remove("is-active");
+            doc.body.classList.remove("is-layout-dragging");
+            hideLayoutTip();
+            activeLayout = null;
+            if (active) {
+              active = false;
+              frozenPreviewHtml.value = null;
+            }
+          };
+          const move = (ev) => {
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            if (!active && Math.hypot(dx, dy) < 2) return;
+            if (!active) {
+              active = true;
+              frozenPreviewHtml.value = previewHtml.value;
+              frame?.classList.add("is-active");
+              doc.body.classList.add("is-layout-dragging");
+            }
+            const dxMm = dx * mmPerPx;
+            const dyMm = dy * mmPerPx;
+            if (isLabel) {
+              if (isResize) {
+                box.w = Math.max(5, Math.min(paperW - box.x, roundLayoutHalf(box.w + dxMm)));
+                box.h = Math.max(3, Math.min(paperH - box.y, roundLayoutHalf(box.h + dyMm)));
+                saveLabelLayoutBox(type, box);
+                applyBlockDom(type, box);
+                showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} · H ${box.h.toFixed(1)} mm`);
+              } else {
+                box.x = Math.max(0, Math.min(paperW - box.w, roundLayoutHalf(box.x + dxMm)));
+                box.y = Math.max(0, Math.min(paperH - box.h, roundLayoutHalf(box.y + dyMm)));
+                saveLabelLayoutBox(type, box);
+                applyBlockDom(type, box);
+                showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} · Y ${box.y.toFixed(1)} mm`);
+              }
+            } else if (isResize) {
+              const nextW = Math.max(12, Math.min(a4ContentWidthMm - box.x, roundLayoutHalf(baseW + dxMm)));
+              box.w = nextW;
+              saveA4LayoutBox(type, box.x, box.w);
+              applyBlockDom(type, box);
+              showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} mm`);
+            } else {
+              const maxX = Math.max(0, a4ContentWidthMm - (box.w > 0 ? box.w : 12));
+              box.x = Math.max(0, Math.min(maxX, roundLayoutHalf(box.x + dxMm)));
+              saveA4LayoutBox(type, box.x, box.w);
+              applyBlockDom(type, box);
+              showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} mm`);
+            }
+          };
+          activeLayout = () => {
+            win.removeEventListener("pointermove", move);
+            win.removeEventListener("pointerup", finish);
+            win.removeEventListener("pointercancel", finish);
+            win.removeEventListener("blur", finish);
+            frame?.classList.remove("is-active");
+            doc.body.classList.remove("is-layout-dragging");
+            hideLayoutTip();
+            if (active) {
+              active = false;
+              frozenPreviewHtml.value = null;
+            }
+          };
+          win.addEventListener("pointermove", move);
+          win.addEventListener("pointerup", finish);
+          win.addEventListener("pointercancel", finish);
+          win.addEventListener("blur", finish);
+        };
+
+        doc.addEventListener("pointerdown", onLayoutPointerDown);
+        activeLayoutCleanup = () => {
+          try {
+            activeLayout?.();
+            activeLayout = null;
+            layoutTip?.remove();
+            layoutTip = null;
+            doc.body.classList.remove("is-layout-editing", "is-layout-dragging");
+            doc.removeEventListener("pointerdown", onLayoutPointerDown);
+            for (const item of layoutFrames) item.remove();
+            layoutFrames.length = 0;
+            frameByType.clear();
+          } catch {
+            /* iframe 已销毁 */
+          }
+        };
+      }
+    }
+  }
+
   previewCleanup = () => {
     try {
+      activeLayoutCleanup?.();
+      activeLayoutCleanup = null;
       activeCalibrationCleanup?.();
       activeCalibrationCleanup = null;
       activeColCleanup?.();

@@ -282,7 +282,7 @@ CREATE INDEX ix_print_template_key
 ### P3 · 高级
 
 - [x] 预印纸可视化坐标校准（预览纸面直接拖动 + 0.5 mm 方向微调 + 双击居中，支持小数 X/Y 偏移补偿，换打印机不改代码）
-- [ ] 拖拽排版（仅 A4 与标签）
+- [x] 拖拽排版（仅 A4 与标签）：纸面拖动 / 缩放 / 0.5 mm 吸附 / 重置，保存进模板 positions 并同步预览与真实打印（默认模板输出不变）
 - [ ] 统一预览器：同一单据一键切 A4 / 预印 / 80 mm / 58 mm
 - [ ] 模板市场 / 预设库（按行业）
 
@@ -333,3 +333,11 @@ CREATE INDEX ix_print_template_key
 - **纸张选择**：`utils/print/pdfPaper.js` 用 localStorage `novapos_pdf_paper` 保存 PDF 纸张（a4 / a5 / letter，默认 a4）；设置页「Formatos de impresión」顶部新增「Papel PDF」分段选择。`orderA4.js`（订单/报价单 A4 打印）与采购单两处 PDF 请求（`ProcurementCenterView.vue`、`PurchaseOrderModal.vue`）自动追加 `&paper=`（a4 不追加）。
 - **PDF 试打样张**：新增 `app/services/print_samples.py`（固定假数据覆盖全部 8 种 PDF 家族单据、14 个组合，A5/Letter 走 `_fit_pdf_to_paper`）；路由 `POST /api/print-templates/sample/{doc_type}/{paper}/{renderer}`（settings:manage，body 传当前未保存草稿 `{ body }`，返回 `application/pdf`）。设置页选中 PDF 组合时「Probar muestra」调用该接口并在新标签页打开样张。
 - **测试**：`tests/test_print_template_sample.py` 4 例（全组合可出 PDF / 草稿 footer 生效且页面是 A5 尺寸 / 接口返回 PDF 且不写库 / 非法组合 404、非法 body 400）。
+
+## 十六、P3 可视化排版：A4 / 标签自由布局（2026-12-24）
+
+- **模板模型**：`body.positions` 可选映射——A4（pdf 家族：销售单 / 报价单 / 采购单）支持 `header / parties / items / totals / notes / signatures` 的 `x_mm / w_mm`；标签（label 家族）支持 `name / barcode / price / oem / type` 的 `x_mm / y_mm / w_mm / h_mm`。后端 `_validate_positions` 按家族白名单校验区块、字段与范围；默认模板不写 positions，缺失时仍走流式版式。
+- **A4 PDF**：`doc_pdf.py` 通过 ContextVar 把区块左偏移 / 宽传给 header、parties、items、totals、notes、signatures；表格显式左对齐，items 左侧加前导空列实现 x 偏移；totals 在指定宽度时直接填满区块并随之移动 / 缩放。默认输出保持原路径。
+- **预览 / 标签**：`pdfPreview.js` 对 `sales_order / quotation / purchase_order` 区块输出 `margin-left / width`；`labelPrint.js` 只有全部启用区块都有合法盒模型时切换 `.label.positioned` 绝对定位，否则回退流式版式。
+- **编辑器交互**：工具栏「Diseño libre」进入自由排版；A4 水平拖动区块 + 拖右侧手柄改宽；标签 2D 拖动 + 拖右下角改宽高；0.5 mm 吸附，实时 mm 提示，双击恢复初始 / 自动，重置排版清空 positions 并退出；模板导入导出与版本对比保留并展示 positions。
+- **测试**：后端 `test_print_templates.py` 新增 positions 校验用例、`test_print_templates_render.py` 新增 A4 位移 / 宽度 / 合计定位与默认输出不变用例；前端 `labelPrint.test.js` 新增绝对定位与缺失回退用例、`pdfPreview.test.js` 新增样式用例。打印相关后端 103 passed，前端全量通过，vite build 通过。

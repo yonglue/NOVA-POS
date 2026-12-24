@@ -59,6 +59,8 @@ PAGE_W, PAGE_H = A4
 MARGIN = 16 * mm
 CONTENT_W = PAGE_W - 2 * MARGIN
 _PAGE_MARGIN_CTX: ContextVar[float] = ContextVar("nova_pdf_page_margin", default=MARGIN)
+_BLOCK_LEFT_CTX: ContextVar[float] = ContextVar("nova_pdf_block_left", default=0.0)
+_BLOCK_W_CTX: ContextVar[Optional[float]] = ContextVar("nova_pdf_block_w", default=None)
 
 
 def _page_margin() -> float:
@@ -67,6 +69,51 @@ def _page_margin() -> float:
 
 def _content_w() -> float:
     return PAGE_W - 2 * _page_margin()
+
+
+def _block_left() -> float:
+    return _BLOCK_LEFT_CTX.get()
+
+
+def _block_w() -> float:
+    return _BLOCK_W_CTX.get() or _content_w()
+
+
+def _position_geometry(positions, block_type: str) -> tuple[float, Optional[float]]:
+    """读取模板 positions 的水平偏移 / 宽度；无配置返回 (0, None) 走原版式。"""
+    raw = positions.get(block_type) if isinstance(positions, dict) else None
+    if not isinstance(raw, dict):
+        return 0.0, None
+    try:
+        x_mm = float(raw.get("x_mm") or 0)
+        w_mm = float(raw.get("w_mm") or 0)
+    except (TypeError, ValueError):
+        return 0.0, None
+    if x_mm <= 0 and w_mm <= 0:
+        return 0.0, None
+    left = max(0.0, min(150.0, x_mm)) * mm
+    max_w = max(12 * mm, _content_w() - left)
+    if w_mm > 0:
+        width = min(max(12 * mm, w_mm * mm), max_w)
+    else:
+        width = max_w
+    return left, width
+
+
+def _inset_flow(flow, left_pt: float, width_pt: Optional[float]):
+    """非表格跨页区块：套一层左侧留白表格实现水平偏移。"""
+    if left_pt <= 0.01 or width_pt is None:
+        return flow
+    outer = Table([["", flow]], colWidths=[left_pt, width_pt])
+    outer.hAlign = "LEFT"
+    outer.setStyle(TableStyle([
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    return outer
 
 # 页底安全区：A4 打印机在纸尾一圈的不可打印区，驱动普遍报 3～5mm，
 # 但走 SumatraPDF/驱动链时实测会把纸条底部 10mm 以上一起吃掉（纸型或
@@ -456,8 +503,9 @@ def _header_block(title, doc_no, meta_lines, company, st, title_color=None,
             name_flow = left[0] if left else ""
             brand = Table(
                 [[logo, name_flow]],
-                colWidths=[logo.drawWidth + 4 * mm, _content_w() * 0.60 - logo.drawWidth - 4 * mm],
+                colWidths=[logo.drawWidth + 4 * mm, _block_w() * 0.60 - logo.drawWidth - 4 * mm],
             )
+            brand.hAlign = "LEFT"
             brand.setStyle(TableStyle([
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -482,7 +530,8 @@ def _header_block(title, doc_no, meta_lines, company, st, title_color=None,
         right.append(_p(esc(line), st["doc_meta"]))
     if not right:
         right = [""]
-    table = Table([[left, right]], colWidths=[_content_w() * 0.60, _content_w() * 0.40])
+    table = Table([[left, right]], colWidths=[_block_w() * 0.60, _block_w() * 0.40])
+    table.hAlign = "LEFT"
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -519,12 +568,13 @@ def _parties(left_title, left_lines, right_title, right_lines, st,
     if not cells:
         return None
     if len(cells) == 1:
-        col_widths = [_content_w()]
+        col_widths = [_block_w()]
         boxes = [("BOX", (0, 0), (0, 0), 0.45, LINE)]
     else:
-        col_widths = [_content_w() / 2, _content_w() / 2]
+        col_widths = [_block_w() / 2, _block_w() / 2]
         boxes = [("BOX", (0, 0), (0, 0), 0.45, LINE), ("BOX", (1, 0), (1, 0), 0.45, LINE)]
     table = Table([cells], colWidths=col_widths)
+    table.hAlign = "LEFT"
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
         *boxes,
@@ -615,8 +665,16 @@ def _items_table(
         ratios = [1.0]
     else:
         ratios = [ratio for _, ratio, _ in columns]
-    widths = [_content_w() * ratio for ratio in ratios]
+    widths = [_block_w() * ratio for ratio in ratios]
+    left_pt = _block_left()
+    data_col = 0
+    if left_pt > 0.01:
+        head = [""] + head
+        body = [[""] + row for row in body]
+        widths = [left_pt] + widths
+        data_col = 1
     table = Table(body, colWidths=widths, repeatRows=1)
+    table.hAlign = "LEFT"
     row_pad = 1.0 if compact else 3
     head_pad = 2.0 if compact else 5
     if row_height_mm and row_height_mm > 0:
@@ -625,20 +683,28 @@ def _items_table(
     if header_height_mm and header_height_mm > 0:
         head_lead = 9.5 if compact else 10.5
         head_pad = max(1.0, (float(header_height_mm) * mm - head_lead) / 2.0)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
-        ("TEXTCOLOR", (0, 0), (-1, 0), INK),
-        ("LINEBELOW", (0, 0), (-1, 0), 0.45, INK_SOFT),
-        ("GRID", (0, 0), (-1, -1), 0.3, LINE),
+    style_cmds = [
+        ("BACKGROUND", (data_col, 0), (-1, 0), HEAD_BG),
+        ("TEXTCOLOR", (data_col, 0), (-1, 0), INK),
+        ("LINEBELOW", (data_col, 0), (-1, 0), 0.45, INK_SOFT),
+        ("GRID", (data_col, 0), (-1, -1), 0.3, LINE),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), row_pad),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), row_pad),
-        ("TOPPADDING", (0, 0), (-1, 0), head_pad),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), head_pad),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA] if striped else [colors.white, colors.white]),
-    ]))
+        ("TOPPADDING", (data_col, 0), (-1, -1), row_pad),
+        ("BOTTOMPADDING", (data_col, 0), (-1, -1), row_pad),
+        ("TOPPADDING", (data_col, 0), (-1, 0), head_pad),
+        ("BOTTOMPADDING", (data_col, 0), (-1, 0), head_pad),
+        ("LEFTPADDING", (data_col, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (data_col, 0), (-1, -1), 4),
+        ("ROWBACKGROUNDS", (data_col, 1), (-1, -1), [colors.white, ZEBRA] if striped else [colors.white, colors.white]),
+    ]
+    if data_col:
+        style_cmds += [
+            ("LEFTPADDING", (0, 0), (0, -1), 0),
+            ("RIGHTPADDING", (0, 0), (0, -1), 0),
+            ("TOPPADDING", (0, 0), (0, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (0, -1), 0),
+        ]
+    table.setStyle(TableStyle(style_cmds))
     return table
 
 
@@ -650,7 +716,12 @@ def _totals_table(totals, st):
             _p(esc(label), st["total_label_em"] if emph else st["total_label"]),
             _p(esc(value), st["total_value_em"] if emph else st["total_value"]),
         ])
-    width = _content_w() * 0.45
+    explicit_w = _BLOCK_W_CTX.get()
+    if explicit_w is not None:
+        # 自由排版指定了区块宽度：合计表直接填满该区块，随 x/w 整体移动 / 缩放。
+        width = max(12 * mm, explicit_w)
+    else:
+        width = _content_w() * 0.45
     table = Table(body, colWidths=[width * 0.55, width * 0.45])
     emphasis_rows = [i for i, (_, _, emph) in enumerate(totals) if emph]
     first_emph = emphasis_rows[0] if emphasis_rows else 0
@@ -663,8 +734,12 @@ def _totals_table(totals, st):
         ("LINEABOVE", (0, first_emph), (-1, first_emph), 0.9, INK),
         ("LINEBELOW", (0, len(body) - 1), (-1, len(body) - 1), 0.6, LINE),
     ]))
-    # 右对齐摆放：外层 1×1 表格占位
+    if explicit_w is not None:
+        table.hAlign = "LEFT"
+        return table
+    # 默认版式右对齐摆放：外层 1×1 表格占位
     outer = Table([["", table]], colWidths=[_content_w() * 0.55, width])
+    outer.hAlign = "LEFT"
     outer.setStyle(TableStyle([
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
         ("RIGHTPADDING", (0, 0), (-1, -1), 0),
@@ -685,7 +760,8 @@ def _dual_currency_totals(left, right, st):
         _p(esc(right[0]), st["grand_total_label_right"]),
         _p(esc(right[1]), st["grand_total_value_right"]),
     ]
-    table = Table([[left_cell, right_cell]], colWidths=[_content_w() / 2, _content_w() / 2])
+    table = Table([[left_cell, right_cell]], colWidths=[_block_w() / 2, _block_w() / 2])
+    table.hAlign = "LEFT"
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
         ("LINEABOVE", (0, 0), (-1, 0), 1.0, INK),
@@ -704,7 +780,8 @@ def _notes_block(title, lines, st):
     for line in lines:
         if line:
             content.append(_p(esc(line), st["note"]))
-    table = Table([[content]], colWidths=[_content_w()])
+    table = Table([[content]], colWidths=[_block_w()])
+    table.hAlign = "LEFT"
     table.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.6, LINE),
         ("BACKGROUND", (0, 0), (-1, -1), ZEBRA),
@@ -725,7 +802,8 @@ def _signatures(pairs, st):
             _p("__________________________", st["sign"]),
             _p("Fecha: ____ / ____ / ______", st["sign"]),
         ])
-    table = Table([cells], colWidths=[_content_w() / len(pairs)] * len(pairs))
+    table = Table([cells], colWidths=[_block_w() / len(pairs)] * len(pairs))
+    table.hAlign = "LEFT"
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 6),
@@ -1068,16 +1146,23 @@ def build_a4_document(
         # 模板路径：按 blocks 顺序组装正文。meta 画在 header 里；totals/payments
         # 固定页底时由页脚 canvas 负责，不在正文流里。
         items_done = False
+        positions = layout.get("positions") if isinstance(layout, dict) else None
         for block_type in block_order:
+            left_pt, width_pt = _position_geometry(positions, block_type)
+            tok_left = _BLOCK_LEFT_CTX.set(left_pt)
+            tok_width = _BLOCK_W_CTX.set(width_pt)
             if block_type == "header" and show_header:
                 story.append(
-                    _header_block(
-                        title, doc_no, meta_lines, company, st,
-                        title_color=title_color,
-                        show_company=show_company,
-                        show_title=show_title,
-                        show_doc_no=show_doc_no,
-                        show_logo=show_logo,
+                    _inset_flow(
+                        _header_block(
+                            title, doc_no, meta_lines, company, st,
+                            title_color=title_color,
+                            show_company=show_company,
+                            show_title=show_title,
+                            show_doc_no=show_doc_no,
+                            show_logo=show_logo,
+                        ),
+                        left_pt, width_pt,
                     )
                 )
                 story.append(Spacer(1, 5))
@@ -1088,7 +1173,7 @@ def build_a4_document(
                     show_right=show_party_right,
                 )
                 if parties is not None:
-                    story.append(parties)
+                    story.append(_inset_flow(parties, left_pt, width_pt))
                     story.append(Spacer(1, 5))
             elif block_type == "items" and show_items and not items_done:
                 items_done = True
@@ -1108,13 +1193,19 @@ def build_a4_document(
                         )
                     )
             elif block_type == "totals" and show_totals and not pin_currency_totals:
-                story += [Spacer(1, 6), _totals_table(totals, st)]
+                story.append(Spacer(1, 6))
+                story.append(_inset_flow(_totals_table(totals, st), left_pt, width_pt))
                 if currency_totals:
-                    story += [Spacer(1, 8), _dual_currency_totals(currency_totals[0], currency_totals[1], st)]
+                    story.append(Spacer(1, 8))
+                    story.append(_inset_flow(_dual_currency_totals(currency_totals[0], currency_totals[1], st), left_pt, width_pt))
             elif block_type == "notes" and notes:
-                story += [Spacer(1, 10), _notes_block(notes[0], notes[1], st)]
+                story.append(Spacer(1, 10))
+                story.append(_inset_flow(_notes_block(notes[0], notes[1], st), left_pt, width_pt))
             elif block_type == "signatures" and signatures:
-                story += [Spacer(1, 14), _signatures(signatures, st)]
+                story.append(Spacer(1, 14))
+                story.append(_inset_flow(_signatures(signatures, st), left_pt, width_pt))
+            _BLOCK_LEFT_CTX.reset(tok_left)
+            _BLOCK_W_CTX.reset(tok_width)
         if not (compact_rows and pin_currency_totals):
             story.append(Spacer(1, 10))
 
