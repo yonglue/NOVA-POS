@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from app.models import PrintTemplate
 from app.services import print_templates as svc
 
@@ -712,3 +714,19 @@ def test_table_columns_defaults_validation_and_legacy_hydrate(client):
         raise AssertionError("should fail")
     except svc.TemplateValidationError as exc:
         assert exc.code == "COLUMNS_INVALID"
+
+
+def test_preprint_offsets_accept_half_mm_and_validate_range():
+    body = svc.default_body("control_interno", "preprint", "pdf")
+    meta = next(b for b in body["blocks"] if b["type"] == "meta")
+    assert meta["options"]["offset_x_mm"] == 0.0
+    assert meta["options"]["offset_y_mm"] == 0.0
+    meta["options"].update({"offset_x_mm": 0.5, "offset_y_mm": -2.5})
+    validated = svc.validate_body(body, doc_type="control_interno", paper="preprint", renderer="pdf")
+    opts = next(b for b in validated["blocks"] if b["type"] == "meta")["options"]
+    assert opts["offset_x_mm"] == 0.5
+    assert opts["offset_y_mm"] == -2.5
+    meta["options"]["offset_x_mm"] = 10.5
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(body, doc_type="control_interno", paper="preprint", renderer="pdf")
+    assert exc.value.code == "OPTION_RANGE"

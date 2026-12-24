@@ -359,11 +359,11 @@
                       class="h-4 w-4 accent-accent"
                     />
                     <input
-                      v-else-if="opt.type === 'int'"
+                      v-else-if="opt.type === 'int' || opt.type === 'float'"
                       :id="`opt-${block.type}-${opt.key}`"
                       v-model.number="block.options[opt.key]"
                       type="number"
-                      step="1"
+                      :step="opt.step || (opt.type === 'float' ? 0.5 : 1)"
                       :min="opt.min"
                       :max="opt.max"
                       class="w-20 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
@@ -579,6 +579,15 @@
                       @click="stepZoom(25)"
                     >+</button>
                   </div>
+                  <button
+                    v-if="isCalibrationTarget"
+                    type="button"
+                    class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
+                    :class="isCalibrationActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+                    :title="$tv('Calibrar posición de impresión')"
+                    data-testid="print-calibration-toggle"
+                    @click="toggleCalibration"
+                  ><Move class="h-3.5 w-3.5" /> {{ $tv("Calibrar") }}</button>
                   <AppButton
                     v-if="previewHtml || isPdfSample"
                     variant="secondary"
@@ -587,6 +596,30 @@
                     data-testid="print-template-sample"
                     @click="isPdfSample ? printPdfSample() : printSample()"
                   >{{ $tv("Probar muestra") }}</AppButton>
+                </div>
+              </div>
+              <div
+                v-if="isCalibrationActive"
+                class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2"
+                data-testid="print-calibration-bar"
+              >
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-bold text-primary">{{ $tv("Calibrar posición de impresión") }}</p>
+                  <p class="text-[11px] text-muted">{{ $tv("Arrastre la vista previa o use la cruceta (0.5 mm) · doble clic = centrar") }}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs font-bold text-primary" data-testid="print-calibration-value">X {{ formatCalibration(calibrationX) }} · Y {{ formatCalibration(calibrationY) }} mm</span>
+                  <div class="grid grid-cols-3 gap-0.5" data-testid="print-calibration-pad">
+                    <span></span>
+                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover arriba')" :title="$tv('Mover arriba')" data-testid="print-calibration-up" @click="nudgeCalibration(0, -0.5)"><ArrowUp class="h-3.5 w-3.5" /></button>
+                    <span></span>
+                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover izquierda')" :title="$tv('Mover izquierda')" data-testid="print-calibration-left" @click="nudgeCalibration(-0.5, 0)"><ArrowLeft class="h-3.5 w-3.5" /></button>
+                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Restablecer a 0,0')" :title="$tv('Restablecer a 0,0')" data-testid="print-calibration-reset" @click="resetCalibration"><RotateCcw class="h-3.5 w-3.5" /></button>
+                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover derecha')" :title="$tv('Mover derecha')" data-testid="print-calibration-right" @click="nudgeCalibration(0.5, 0)"><ArrowRight class="h-3.5 w-3.5" /></button>
+                    <span></span>
+                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover abajo')" :title="$tv('Mover abajo')" data-testid="print-calibration-down" @click="nudgeCalibration(0, 0.5)"><ArrowDown class="h-3.5 w-3.5" /></button>
+                    <span></span>
+                  </div>
                 </div>
               </div>
               <div v-if="previewHtml" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white" data-ui-allow-bg-white>
@@ -670,7 +703,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { printTemplatesApi } from "../api/printTemplates";
@@ -910,6 +943,7 @@ function selectDoc(group) {
 
 function closeEditor() {
   frozenPreviewHtml.value = null;
+  calibrationMode.value = false;
   editorOpen.value = false;
 }
 
@@ -1103,6 +1137,9 @@ function statusClass(status) {
 }
 
 const frozenPreviewHtml = ref(null);
+const calibrationMode = ref(false);
+const CALIBRATION_LIMIT = 10;
+const CALIBRATION_STEP = 0.5;
 
 const previewHtml = computed(() => {
   if (frozenPreviewHtml.value !== null) return frozenPreviewHtml.value;
@@ -1127,6 +1164,78 @@ const previewHtml = computed(() => {
     });
   }
   return "";
+});
+
+const isCalibrationTarget = computed(
+  () => Boolean(draft.value && current.value && current.value.doc_type === "control_interno" && family.value === "preprint" && previewHtml.value),
+);
+const isCalibrationActive = computed(() => calibrationMode.value && isCalibrationTarget.value);
+
+function calibrationMetaBlock() {
+  if (!draft.value || !Array.isArray(draft.value.blocks)) return null;
+  return draft.value.blocks.find((block) => block && block.type === "meta") || null;
+}
+
+function ensureCalibrationMetaBlock() {
+  if (!draft.value) return null;
+  if (!Array.isArray(draft.value.blocks)) draft.value.blocks = [];
+  let block = calibrationMetaBlock();
+  if (!block) {
+    block = { type: "meta", enabled: true, options: { offset_x_mm: 0, offset_y_mm: 0 } };
+    draft.value.blocks.push(block);
+  }
+  if (!block.options || typeof block.options !== "object") block.options = {};
+  return block;
+}
+
+function clampCalibration(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.round(Math.max(-CALIBRATION_LIMIT, Math.min(CALIBRATION_LIMIT, number)) * 100) / 100;
+}
+
+function snapCalibration(value) {
+  return clampCalibration(Math.round(value / CALIBRATION_STEP) * CALIBRATION_STEP);
+}
+
+function currentCalibration(key) {
+  const block = calibrationMetaBlock();
+  return clampCalibration(block?.options?.[key]);
+}
+
+function setCalibrationOffsets(x, y) {
+  const block = ensureCalibrationMetaBlock();
+  if (!block) return;
+  block.options.offset_x_mm = clampCalibration(x);
+  block.options.offset_y_mm = clampCalibration(y);
+}
+
+const calibrationX = computed(() => currentCalibration("offset_x_mm"));
+const calibrationY = computed(() => currentCalibration("offset_y_mm"));
+
+function nudgeCalibration(dx, dy) {
+  setCalibrationOffsets(calibrationX.value + dx, calibrationY.value + dy);
+}
+
+function resetCalibration() {
+  setCalibrationOffsets(0, 0);
+}
+
+function formatCalibration(value) {
+  const number = Number(value) || 0;
+  if (Math.abs(number) < 0.001) return "0.0";
+  return `${number > 0 ? "+" : ""}${number.toFixed(1)}`;
+}
+
+function toggleCalibration() {
+  calibrationMode.value = !calibrationMode.value;
+}
+
+watch(isCalibrationActive, () => {
+  nextTick(() => {
+    if (!editorOpen.value) return;
+    onPreviewLoad();
+  });
 });
 
 function chooseThermalPaper(value) {
@@ -1263,6 +1372,7 @@ watch(
 
 function applyDetail(detail) {
   frozenPreviewHtml.value = null;
+  calibrationMode.value = false;
   const body = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
   if (!body.settings) {
     body.settings = { ...(meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false }) };
@@ -1588,6 +1698,11 @@ function onPreviewLoad() {
       font-size: 11px; font-weight: 700; line-height: 1.35; box-shadow: 0 2px 6px rgba(15,23,42,.25);
     }
     body.is-col-resizing, body.is-col-resizing * { cursor: col-resize !important; user-select: none !important; }
+    body.is-calibrating, body.is-calibrating * { cursor: move !important; user-select: none !important; }
+    body.is-calibrating [data-block-type] { cursor: move !important; }
+    body.is-calibrating [data-block-type]:hover { outline-color: transparent; }
+    body.is-calibrating .col-resize-handle { display: none; }
+    body.is-calibrating .print-layer { outline: 1px dashed rgba(79,140,255,.55); outline-offset: 4px; }
   `;
   doc.head.appendChild(style);
 
@@ -1652,6 +1767,7 @@ function onPreviewLoad() {
   };
   const onPointerDown = (e) => {
     if (e.button !== 0) return;
+    if (isCalibrationActive.value) return;
     if (e.target?.closest?.(".col-resize-handle")) return;
     const el = e.target?.closest?.("[data-block-type]");
     if (!el) return;
@@ -1694,7 +1810,7 @@ function onPreviewLoad() {
     ths.length === colEls.length &&
     ths.every((th) => th?.dataset?.colKey && entryByKey.has(th.dataset.colKey));
 
-  if (canResize) {
+  if (canResize && !isCalibrationActive.value) {
     const win = doc.defaultView || doc;
     const showTip = (clientX, clientY, text) => {
       if (!resizeTip) {
@@ -1812,8 +1928,126 @@ function onPreviewLoad() {
     });
   }
 
+  // ── 预印纸可视化位置校准：纸面直拖 + 双击居中 ──────────────────────
+  let activeCalibrationCleanup = null;
+  if (isCalibrationActive.value) {
+    const sheet = doc.querySelector(".sheet");
+    const printLayer = doc.querySelector(".print-layer");
+    if (sheet && printLayer) {
+      const win = doc.defaultView || doc;
+      doc.body.classList.add("is-calibrating");
+      printLayer.title = localize("Arrastre para mover · doble clic = centrar");
+      let calibrationTip = null;
+      let activeCal = null;
+      let lastCalTap = { at: 0, x: 0, y: 0 };
+
+      const showCalTip = (clientX, clientY, text) => {
+        if (!calibrationTip) {
+          calibrationTip = doc.createElement("div");
+          calibrationTip.className = "col-resize-tip";
+          doc.body.appendChild(calibrationTip);
+        }
+        calibrationTip.textContent = text;
+        calibrationTip.style.display = "block";
+        const maxLeft = Math.max(8, (doc.documentElement.clientWidth || 800) - 150);
+        calibrationTip.style.left = `${Math.min(maxLeft, Math.max(8, clientX + 12))}px`;
+        calibrationTip.style.top = `${Math.max(8, clientY - 30)}px`;
+      };
+      const hideCalTip = () => {
+        if (calibrationTip) calibrationTip.style.display = "none";
+      };
+
+      const onCalPointerDown = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const now = Date.now();
+        if (now - lastCalTap.at < 350 && Math.hypot(e.clientX - lastCalTap.x, e.clientY - lastCalTap.y) < 6) {
+          lastCalTap = { at: 0, x: 0, y: 0 };
+          hideCalTip();
+          setCalibrationOffsets(0, 0);
+          printLayer.style.transform = "translate(0mm, 0mm)";
+          frozenPreviewHtml.value = null;
+          return;
+        }
+        lastCalTap = { at: now, x: e.clientX, y: e.clientY };
+        const meta = ensureCalibrationMetaBlock();
+        if (!meta) return;
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const baseX = currentCalibration("offset_x_mm");
+        const baseY = currentCalibration("offset_y_mm");
+        const sheetRect = sheet.getBoundingClientRect();
+        const mmPerClientPx = 210 / (sheetRect.width || 1);
+        let active = false;
+
+        const finish = () => {
+          win.removeEventListener("pointermove", move);
+          win.removeEventListener("pointerup", finish);
+          win.removeEventListener("pointercancel", finish);
+          win.removeEventListener("blur", finish);
+          doc.body.classList.remove("is-calibrating-drag");
+          hideCalTip();
+          activeCal = null;
+          if (active) {
+            active = false;
+            frozenPreviewHtml.value = null;
+          }
+        };
+        const move = (ev) => {
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          if (!active && Math.hypot(dx, dy) < 2) return;
+          if (!active) {
+            active = true;
+            frozenPreviewHtml.value = previewHtml.value;
+            doc.body.classList.add("is-calibrating-drag");
+          }
+          const nextX = snapCalibration(baseX + dx * mmPerClientPx);
+          const nextY = snapCalibration(baseY + dy * mmPerClientPx);
+          setCalibrationOffsets(nextX, nextY);
+          printLayer.style.transform = `translate(${nextX}mm, ${nextY}mm)`;
+          showCalTip(ev.clientX, ev.clientY, `X ${formatCalibration(nextX)} · Y ${formatCalibration(nextY)} mm`);
+        };
+        activeCal = () => {
+          win.removeEventListener("pointermove", move);
+          win.removeEventListener("pointerup", finish);
+          win.removeEventListener("pointercancel", finish);
+          win.removeEventListener("blur", finish);
+          doc.body.classList.remove("is-calibrating-drag");
+          hideCalTip();
+          if (active) {
+            active = false;
+            frozenPreviewHtml.value = null;
+          }
+        };
+        win.addEventListener("pointermove", move);
+        win.addEventListener("pointerup", finish);
+        win.addEventListener("pointercancel", finish);
+        win.addEventListener("blur", finish);
+      };
+
+      doc.addEventListener("pointerdown", onCalPointerDown);
+      activeCalibrationCleanup = () => {
+        try {
+          activeCal?.();
+          activeCal = null;
+          printLayer.style.transform = "";
+          calibrationTip?.remove();
+          calibrationTip = null;
+          doc.body.classList.remove("is-calibrating", "is-calibrating-drag");
+          doc.removeEventListener("pointerdown", onCalPointerDown);
+        } catch {
+          /* iframe 已销毁 */
+        }
+      };
+    }
+  }
+
   previewCleanup = () => {
     try {
+      activeCalibrationCleanup?.();
+      activeCalibrationCleanup = null;
       activeColCleanup?.();
       activeColCleanup = null;
       doc.removeEventListener("pointerdown", onPointerDown);

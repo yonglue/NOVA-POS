@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -514,8 +515,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
                 "show_date": {"type": "bool", "default": True, "label": "Mostrar fecha"},
-                "offset_x_mm": {"type": "int", "default": 0, "min": -10, "max": 10, "label": "Ajuste horizontal X (mm, + derecha)"},
-                "offset_y_mm": {"type": "int", "default": 0, "min": -10, "max": 10, "label": "Ajuste vertical Y (mm, + abajo)"},
+                "offset_x_mm": {"type": "float", "default": 0.0, "min": -10, "max": 10, "step": 0.5, "label": "Ajuste horizontal X (mm, + derecha)"},
+                "offset_y_mm": {"type": "float", "default": 0.0, "min": -10, "max": 10, "step": 0.5, "label": "Ajuste vertical Y (mm, + abajo)"},
             },
         },
         "items": {
@@ -1006,6 +1007,15 @@ def _validate_option_value(block_type: str, key: str, spec: dict[str, Any], valu
                 "OPTION_RANGE", f"{label} 须在 {spec['min']}–{spec['max']} 之间"
             )
         return value
+    if kind == "float":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是数字")
+        number = round(float(value), 2)
+        if number < spec["min"] or number > spec["max"]:
+            raise TemplateValidationError(
+                "OPTION_RANGE", f"{label} 须在 {spec['min']}–{spec['max']} 之间"
+            )
+        return number
     if kind == "text":
         if not isinstance(value, str):
             raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是文本")
