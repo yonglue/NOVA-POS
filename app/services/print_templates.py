@@ -96,6 +96,26 @@ DOC_TYPES: dict[str, dict[str, Any]] = {
         "papers": ["label"],
         "renderers": ["html"],
     },
+    "client_statement": {
+        "label": "Estado de cuenta (cliente)",
+        "papers": ["a4"],
+        "renderers": ["pdf"],
+    },
+    "shift_close": {
+        "label": "Acta de cierre de caja (Z)",
+        "papers": ["a4"],
+        "renderers": ["pdf"],
+    },
+    "daily_close": {
+        "label": "Acta de cierre diario",
+        "papers": ["a4"],
+        "renderers": ["pdf"],
+    },
+    "payroll_slip": {
+        "label": "Recibo de pago (nómina)",
+        "papers": ["a4"],
+        "renderers": ["pdf"],
+    },
 }
 
 RENDERER_LABELS: dict[str, str] = {
@@ -311,6 +331,10 @@ _DOC_DEFAULT_DISABLED: dict[str, set[str]] = {
     "purchase_order": set(),
     "sales_receipt": set(),
     "label": set(),
+    "client_statement": {"meta", "payments", "notes", "signatures"},
+    "shift_close": {"payments"},
+    "daily_close": {"payments"},
+    "payroll_slip": {"parties", "meta", "payments", "notes"},
 }
 
 # 单据级别的默认选项覆盖：必须等于该构建器「改造前写死在代码里的参数」，
@@ -328,6 +352,16 @@ _DOC_OPTION_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
         "footer": {"show_page_numbers": False},
     },
     "purchase_order": {
+        "items": {"rows_per_page": 0, "compact": False},
+        "totals": {"dual_currency": False, "pin_to_footer": False, "show_bcv_rate": False},
+        "footer": {"show_page_numbers": True},
+    },
+    "shift_close": {
+        "items": {"rows_per_page": 0, "compact": False},
+        "totals": {"dual_currency": False, "pin_to_footer": False, "show_bcv_rate": False},
+        "footer": {"show_page_numbers": True},
+    },
+    "daily_close": {
         "items": {"rows_per_page": 0, "compact": False},
         "totals": {"dual_currency": False, "pin_to_footer": False, "show_bcv_rate": False},
         "footer": {"show_page_numbers": True},

@@ -1,6 +1,7 @@
 """客户对账单 PDF 生成 (ReportLab) - 专业版+多语言+定制字体"""
 
 from zoneinfo import ZoneInfo
+from typing import Optional
 import io
 from app.models import SystemSettings
 from app.database import engine
@@ -13,6 +14,8 @@ from reportlab.platypus import BaseDocTemplate, PageTemplate, Frame, NextPageTem
 from app.services.pdf_theme import BLOCK_BG, BOX_WIDTH, GRID_WIDTH, HEAD_BG, INK, INK_SOFT, LINE, MUTED, ZEBRA
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.lib import colors as _rl_colors
+from app.services.print_templates import layout_blocks
 from app.models import Client, SystemSettings, Order, ClientPaymentRecord, OrderRefundRecord
 from app.services.quotation_pdf import register_fonts, FONT_FAMILY
 
@@ -117,6 +120,7 @@ def generate_client_statement(
     payments: list[ClientPaymentRecord],
     lang: str = "es",
     db_session=None,
+    layout: Optional[dict] = None,
 ) -> bytes:
     register_fonts()
     
@@ -136,11 +140,40 @@ def generate_client_statement(
     
     t = I18N.get(lang, I18N["en"])
     buffer = io.BytesIO()
+
+    # 模板（layout）生效时按模板开关与顺序出块；layout=None 走改造前的旧版式。
+    blocks = layout_blocks(layout)
+    if blocks is None:
+        show_party_company = show_party_client = True
+        show_totals_block = show_items_block = True
+        show_footer_block = True
+        footer_text = t["footer"]
+        title_color_hex = ""
+        block_order = ["header", "parties", "totals", "items"]
+    else:
+        parties_opts = blocks.get("parties") or {}
+        show_party_company = "parties" in blocks and bool(parties_opts.get("show_company", True))
+        show_party_client = "parties" in blocks and bool(parties_opts.get("show_client", True))
+        show_totals_block = "totals" in blocks
+        show_items_block = "items" in blocks
+        show_footer_block = "footer" in blocks
+        footer_text = str((blocks.get("footer") or {}).get("text") or "").strip() or t["footer"]
+        title_color_hex = str((blocks.get("header") or {}).get("title_color") or "").strip()
+        block_order = [
+            str(b.get("type") or "")
+            for b in (layout or {}).get("blocks") or []
+            if isinstance(b, dict) and b.get("enabled")
+        ]
     
     page_width, page_height = landscape(A4)
     
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle('Title', parent=styles['Heading1'], fontName=FONT_FAMILY, fontSize=18, alignment=1, spaceAfter=5)
+    if title_color_hex:
+        try:
+            title_style = ParagraphStyle('Title', parent=title_style, textColor=_rl_colors.HexColor(title_color_hex))
+        except Exception:
+            pass
     normal_style = ParagraphStyle('Normal', parent=styles['Normal'], fontName=FONT_FAMILY, fontSize=9, leading=13)
     box_style = ParagraphStyle('BoxText', parent=normal_style, fontSize=9.5, leading=15, textColor=INK_SOFT)
     
@@ -184,7 +217,10 @@ def generate_client_statement(
         Paragraph(f"<b>Teléfono:</b> {client.phone or '-'}", box_style),
     ]
     
-    t_info = Table([[company_info_content, client_info_content]], colWidths=[391, 391])
+    t_info = Table(
+        [[company_info_content if show_party_company else "", client_info_content if show_party_client else ""]],
+        colWidths=[391, 391],
+    )
     t_info.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
         ("BOX", (0, 0), (-1, -1), BOX_WIDTH, LINE),
@@ -269,9 +305,10 @@ def generate_client_statement(
     
     def draw_header_footer(canvas, doc):
         canvas.saveState()
-        canvas.setFillColor(MUTED)
-        canvas.setFont(FONT_FAMILY, 9)
-        canvas.drawCentredString(page_width / 2.0, 42, t["footer"])
+        if show_footer_block:
+            canvas.setFillColor(MUTED)
+            canvas.setFont(FONT_FAMILY, 9)
+            canvas.drawCentredString(page_width / 2.0, 42, footer_text)
         # 页码放在右下角
         
         if doc.page > 1:
@@ -293,19 +330,24 @@ def generate_client_statement(
     ])
     
     elements = []
-    
-    elements.append(Paragraph("Estado de Cuenta de Cobro", title_style))
-    elements.append(Paragraph(f"Fecha de Emisión: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y-%m-%d %H:%M')}", ParagraphStyle('Center', parent=normal_style, alignment=1, textColor=MUTED)))
-    elements.append(Spacer(1, 15))
-    
-    elements.append(t_info)
-    elements.append(Spacer(1, 10))
-    elements.append(t_money)
-    elements.append(Spacer(1, 20))
-    
-    elements.append(NextPageTemplate('Later'))
-    
-    elements.append(t_items)
-    
+    issued_at = Paragraph(
+        f"Fecha de Emisión: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y-%m-%d %H:%M')}",
+        ParagraphStyle('Center', parent=normal_style, alignment=1, textColor=MUTED),
+    )
+    for block_type in block_order:
+        if block_type == "header":
+            elements.append(Paragraph("Estado de Cuenta de Cobro", title_style))
+            elements.append(issued_at)
+            elements.append(Spacer(1, 15))
+        elif block_type == "parties":
+            elements.append(t_info)
+            elements.append(Spacer(1, 10))
+        elif block_type == "totals" and show_totals_block:
+            elements.append(t_money)
+            elements.append(Spacer(1, 20))
+        elif block_type == "items" and show_items_block:
+            elements.append(NextPageTemplate('Later'))
+            elements.append(t_items)
+
     doc.build(elements, canvasmaker=_PagedCanvas)
     return buffer.getvalue()

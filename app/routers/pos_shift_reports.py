@@ -33,6 +33,7 @@ from app.i18n import t
 from app.models import CashRegisterSession, Order
 from app.services.config_service import read_system_settings
 from app.services.doc_pdf import build_shift_close_pdf, build_shift_flow_pdf
+from app.services.print_templates import template_layout
 from app.services.pos_shift_view import can_read_shift as _can_read_shift
 from app.services.pos_shift_view import shift_payload as _shift_payload
 from app.services.pos_shift_view import shift_totals as _shift_totals
@@ -341,6 +342,7 @@ def get_shift_record_pdf(
             settings=read_system_settings(session),
             operator_label=actor.username,
             movements=shifts.list_movements(session, record),
+            layout=template_layout(session, "shift_close", "a4"),
         )
     except Exception:
         if os.path.exists(pdf_path):

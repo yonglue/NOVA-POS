@@ -1357,6 +1357,7 @@ def build_shift_close_pdf(
     company_name: Optional[str] = None,
     operator_label: str = "Operador",
     movements=None,
+    layout: Optional[dict] = None,
 ) -> None:
     """Cierre de caja (Acta Z) A4：各渠道系统 vs 实盘、差额、备注与签字。"""
     company_dict = company_from_settings(settings)
@@ -1445,6 +1446,7 @@ def build_shift_close_pdf(
         ),
         signatures=["Contado por", "Revisado por", "Aprobado por"],
         footer_note="Documento de control interno",
+        layout=layout,
     )
 
 
@@ -1563,6 +1565,7 @@ def build_daily_close_pdf(
     settings=None,
     company_name: Optional[str] = None,
     generated_by: str = "Administrador",
+    layout: Optional[dict] = None,
 ) -> None:
     """Acta de cierre diario: consolida varios turnos sin cambiar su归属. """
     company_dict = company_from_settings(settings)
@@ -1627,6 +1630,7 @@ def build_daily_close_pdf(
         ),
         signatures=["Contado por", "Revisado por", "Aprobado por"],
         footer_note="Documento de control interno",
+        layout=layout,
     )
 
 
@@ -1823,12 +1827,25 @@ def build_payroll_slip_pdf(
     components=None,
     settings=None,
     operator_label: str = "Operador",
+    layout: Optional[dict] = None,
 ) -> None:
     """A4 工资条：同一页上下两份，中间裁切线；上份给员工，下份给公司。"""
     company = company_from_settings(settings)
     is_ve = (getattr(period, "calculation_mode", "") or "").upper() == "VE_LEGAL"
     bcv_rate = float(getattr(period, "bcv_rate", 0) or 0)
     components = list(components or [])
+
+    # 模板（layout）只影响区块开关/文本；layout=None 保持改造前版式。
+    _blocks = layout_blocks(layout)
+    _header_opts = (_blocks or {}).get("header") if _blocks is not None else None
+    show_company = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_company", True))
+    show_items = _blocks is None or "items" in _blocks
+    show_totals = _blocks is None or "totals" in _blocks
+    show_signatures = _blocks is None or "signatures" in _blocks
+    show_footer = _blocks is None or "footer" in _blocks
+    tpl_footer_text = ""
+    if _blocks is not None and "footer" in _blocks:
+        tpl_footer_text = str((_blocks.get("footer") or {}).get("text") or "").strip()
 
     entries = []
     total_income_ves = total_income_usd = 0.0
@@ -1953,16 +1970,17 @@ def build_payroll_slip_pdf(
         left = 10 * mm
         content_w = PAGE_W - 20 * mm
         company_name = company.get("name") or ""
-        c.setFont(f"{FONT_FAMILY}-Bold", 12)
-        c.setFillColor(INK)
-        c.drawString(left, top - 7 * mm, _slip_fit(c, company_name, f"{FONT_FAMILY}-Bold", 12, 105 * mm))
-        c.setFont(FONT_FAMILY, 7)
-        c.setFillColor(INK_SOFT)
-        rif = f"RIF: {company.get('rif') or '-'}"
-        c.drawString(left, top - 12 * mm, _slip_fit(c, rif, FONT_FAMILY, 7, 110 * mm))
-        address = company.get("address") or ""
-        if address:
-            c.drawString(left, top - 16 * mm, _slip_fit(c, address, FONT_FAMILY, 6.5, 115 * mm))
+        if show_company:
+            c.setFont(f"{FONT_FAMILY}-Bold", 12)
+            c.setFillColor(INK)
+            c.drawString(left, top - 7 * mm, _slip_fit(c, company_name, f"{FONT_FAMILY}-Bold", 12, 105 * mm))
+            c.setFont(FONT_FAMILY, 7)
+            c.setFillColor(INK_SOFT)
+            rif = f"RIF: {company.get('rif') or '-'}"
+            c.drawString(left, top - 12 * mm, _slip_fit(c, rif, FONT_FAMILY, 7, 110 * mm))
+            address = company.get("address") or ""
+            if address:
+                c.drawString(left, top - 16 * mm, _slip_fit(c, address, FONT_FAMILY, 6.5, 115 * mm))
 
         c.setFont(f"{FONT_FAMILY}-Bold", 13)
         c.setFillColor(INK)
@@ -1997,76 +2015,79 @@ def build_payroll_slip_pdf(
         c.setFont(FONT_FAMILY, 8)
         c.drawRightString(left + content_w, top - 30 * mm, ve_now())
 
-        table_top = top - 34 * mm
-        col_widths = [75 * mm, 30 * mm, 25 * mm, 30 * mm, 26 * mm]
-        header_h = 5.5 * mm
-        available = table_top - header_h - (base_y + 59 * mm)
-        row_h = min(7.2 * mm, available / max(len(rows), 1))
-        text_size = 7.2 if row_h >= 4.2 * mm else 6.8 if row_h >= 3.4 * mm else 6.2 if row_h >= 2.8 * mm else 5.6
-        text_pad = min(1.35 * mm, row_h * 0.4)
-        c.setFillColor(HEAD_BG)
-        c.rect(left, table_top - header_h, content_w, header_h, stroke=0, fill=1)
-        c.setStrokeColor(LINE)
-        c.setLineWidth(0.4)
-        c.rect(left, table_top - header_h, content_w, header_h, stroke=1, fill=0)
-        headers = ["Concepto", "Asig. Bs", "Asig. USD", "Ded. Bs", "Ded. USD"]
-        aligns = ["left", "right", "right", "right", "right"]
-        c.setFont(f"{FONT_FAMILY}-Bold", 6.5)
-        c.setFillColor(INK)
-        cx = left
-        for label, cw, align in zip(headers, col_widths, aligns):
-            if align == "right":
-                c.drawRightString(cx + cw - 1.5 * mm, table_top - 3.8 * mm, label)
-            else:
-                c.drawString(cx + 1.5 * mm, table_top - 3.8 * mm, label)
-            cx += cw
-
-        y = table_top - header_h
-        c.setFont(FONT_FAMILY, text_size)
-        for idx, (concept, asig_bs, asig_usd, ded_bs, ded_usd) in enumerate(rows):
+        if show_items:
+            table_top = top - 34 * mm
+            col_widths = [75 * mm, 30 * mm, 25 * mm, 30 * mm, 26 * mm]
+            header_h = 5.5 * mm
+            available = table_top - header_h - (base_y + 59 * mm)
+            row_h = min(7.2 * mm, available / max(len(rows), 1))
+            text_size = 7.2 if row_h >= 4.2 * mm else 6.8 if row_h >= 3.4 * mm else 6.2 if row_h >= 2.8 * mm else 5.6
+            text_pad = min(1.35 * mm, row_h * 0.4)
+            c.setFillColor(HEAD_BG)
+            c.rect(left, table_top - header_h, content_w, header_h, stroke=0, fill=1)
             c.setStrokeColor(LINE)
-            c.setLineWidth(0.3)
-            c.line(left, y - row_h, left + content_w, y - row_h)
-            if idx % 2 == 1:
-                c.setFillColor(ZEBRA)
-                c.rect(left, y - row_h, content_w, row_h, stroke=0, fill=1)
-            c.setFillColor(INK_SOFT)
-            c.drawString(left + 1.5 * mm, y - row_h + text_pad, _slip_fit(c, concept, FONT_FAMILY, text_size, col_widths[0] - 3 * mm))
-            values = [asig_bs, asig_usd, ded_bs, ded_usd]
-            cx = left + col_widths[0]
-            for value, cw in zip(values, col_widths[1:]):
-                if value:
-                    c.drawRightString(cx + cw - 1.5 * mm, y - row_h + text_pad, value)
+            c.setLineWidth(0.4)
+            c.rect(left, table_top - header_h, content_w, header_h, stroke=1, fill=0)
+            headers = ["Concepto", "Asig. Bs", "Asig. USD", "Ded. Bs", "Ded. USD"]
+            aligns = ["left", "right", "right", "right", "right"]
+            c.setFont(f"{FONT_FAMILY}-Bold", 6.5)
+            c.setFillColor(INK)
+            cx = left
+            for label, cw, align in zip(headers, col_widths, aligns):
+                if align == "right":
+                    c.drawRightString(cx + cw - 1.5 * mm, table_top - 3.8 * mm, label)
+                else:
+                    c.drawString(cx + 1.5 * mm, table_top - 3.8 * mm, label)
                 cx += cw
-            y -= row_h
 
-        c.setStrokeColor(LINE)
-        c.setLineWidth(0.4)
-        c.line(left, y, left + content_w, y)
+            y = table_top - header_h
+            c.setFont(FONT_FAMILY, text_size)
+            for idx, (concept, asig_bs, asig_usd, ded_bs, ded_usd) in enumerate(rows):
+                c.setStrokeColor(LINE)
+                c.setLineWidth(0.3)
+                c.line(left, y - row_h, left + content_w, y - row_h)
+                if idx % 2 == 1:
+                    c.setFillColor(ZEBRA)
+                    c.rect(left, y - row_h, content_w, row_h, stroke=0, fill=1)
+                c.setFillColor(INK_SOFT)
+                c.drawString(left + 1.5 * mm, y - row_h + text_pad, _slip_fit(c, concept, FONT_FAMILY, text_size, col_widths[0] - 3 * mm))
+                values = [asig_bs, asig_usd, ded_bs, ded_usd]
+                cx = left + col_widths[0]
+                for value, cw in zip(values, col_widths[1:]):
+                    if value:
+                        c.drawRightString(cx + cw - 1.5 * mm, y - row_h + text_pad, value)
+                    cx += cw
+                y -= row_h
 
-        total_y = base_y + 53 * mm
-        c.setFont(FONT_FAMILY, 7.5)
-        c.setFillColor(INK_SOFT)
-        c.drawString(left, total_y, f"Total asignaciones Bs: {total_income_ves:,.2f}")
-        c.drawString(left + 95 * mm, total_y, f"Total deducciones Bs: {total_deduct_ves:,.2f}")
-        if total_income_usd or total_deduct_usd:
-            c.drawString(left, total_y - 4.5 * mm, f"Total asignaciones USD: {total_income_usd:,.2f}")
-            c.drawString(left + 95 * mm, total_y - 4.5 * mm, f"Total deducciones USD: {total_deduct_usd:,.2f}")
+            c.setStrokeColor(LINE)
+            c.setLineWidth(0.4)
+            c.line(left, y, left + content_w, y)
 
-        c.setFillColor(HEAD_BG)
-        c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=0, fill=1)
-        c.setStrokeColor(LINE)
-        c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=1, fill=0)
-        c.setFont(f"{FONT_FAMILY}-Bold", 8)
-        c.setFillColor(INK)
-        c.drawString(left + 2 * mm, base_y + 43.8 * mm, "NETO A PAGAR")
-        net_text = []
-        if net_ves > 0:
-            net_text.append(f"Bs {net_ves:,.2f}")
-        if net_usd > 0:
-            net_text.append(f"{net_usd:,.2f}")
-        c.setFont(f"{FONT_FAMILY}-Bold", 12)
-        c.drawRightString(left + content_w - 2 * mm, base_y + 42.8 * mm, " · ".join(net_text) or "Bs 0,00")
+
+        if show_totals:
+            total_y = base_y + 53 * mm
+            c.setFont(FONT_FAMILY, 7.5)
+            c.setFillColor(INK_SOFT)
+            c.drawString(left, total_y, f"Total asignaciones Bs: {total_income_ves:,.2f}")
+            c.drawString(left + 95 * mm, total_y, f"Total deducciones Bs: {total_deduct_ves:,.2f}")
+            if total_income_usd or total_deduct_usd:
+                c.drawString(left, total_y - 4.5 * mm, f"Total asignaciones USD: {total_income_usd:,.2f}")
+                c.drawString(left + 95 * mm, total_y - 4.5 * mm, f"Total deducciones USD: {total_deduct_usd:,.2f}")
+
+            c.setFillColor(HEAD_BG)
+            c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=0, fill=1)
+            c.setStrokeColor(LINE)
+            c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=1, fill=0)
+            c.setFont(f"{FONT_FAMILY}-Bold", 8)
+            c.setFillColor(INK)
+            c.drawString(left + 2 * mm, base_y + 43.8 * mm, "NETO A PAGAR")
+            net_text = []
+            if net_ves > 0:
+                net_text.append(f"Bs {net_ves:,.2f}")
+            if net_usd > 0:
+                net_text.append(f"{net_usd:,.2f}")
+            c.setFont(f"{FONT_FAMILY}-Bold", 12)
+            c.drawRightString(left + content_w - 2 * mm, base_y + 42.8 * mm, " · ".join(net_text) or "Bs 0,00")
 
         c.setFont(FONT_FAMILY, 7)
         c.setFillColor(INK_SOFT)
@@ -2078,14 +2099,15 @@ def build_payroll_slip_pdf(
             status_text += f" · Ref: {reference}"
         c.drawString(left, base_y + 28 * mm, _slip_fit(c, status_text, FONT_FAMILY, 7, content_w))
 
-        c.setStrokeColor(INK_SOFT)
-        c.setLineWidth(0.5)
-        c.line(left + 8 * mm, base_y + 26 * mm, left + 76 * mm, base_y + 26 * mm)
-        c.line(left + 112 * mm, base_y + 26 * mm, left + content_w - 8 * mm, base_y + 26 * mm)
-        c.setFont(FONT_FAMILY, 6.5)
-        c.setFillColor(MUTED)
-        c.drawCentredString(left + 42 * mm, base_y + 22.5 * mm, "Firma del trabajador")
-        c.drawCentredString(left + 137 * mm, base_y + 22.5 * mm, "Firma / sello de la empresa")
+        if show_signatures:
+            c.setStrokeColor(INK_SOFT)
+            c.setLineWidth(0.5)
+            c.line(left + 8 * mm, base_y + 26 * mm, left + 76 * mm, base_y + 26 * mm)
+            c.line(left + 112 * mm, base_y + 26 * mm, left + content_w - 8 * mm, base_y + 26 * mm)
+            c.setFont(FONT_FAMILY, 6.5)
+            c.setFillColor(MUTED)
+            c.drawCentredString(left + 42 * mm, base_y + 22.5 * mm, "Firma del trabajador")
+            c.drawCentredString(left + 137 * mm, base_y + 22.5 * mm, "Firma / sello de la empresa")
 
         if is_ve:
             note = (
@@ -2095,10 +2117,13 @@ def build_payroll_slip_pdf(
             )
         else:
             note = "Documento de control interno."
-        c.setFont(FONT_FAMILY, 6)
-        c.setFillColor(MUTED)
-        c.drawString(left, base_y + 15 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
-        c.drawString(left, base_y + 11.5 * mm, f"Operador: {operator_label} · Tasa BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else f"Operador: {operator_label}")
+        if tpl_footer_text:
+            note = tpl_footer_text
+        if show_footer:
+            c.setFont(FONT_FAMILY, 6)
+            c.setFillColor(MUTED)
+            c.drawString(left, base_y + 15 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
+            c.drawString(left, base_y + 11.5 * mm, f"Operador: {operator_label} · Tasa BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else f"Operador: {operator_label}")
 
     if len(entries) <= 14:
         draw_copy(0, 143 * mm, "COPIA — EMPRESA", entries, False)

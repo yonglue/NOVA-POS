@@ -1,0 +1,318 @@
+"""G4：其余单据（客户对账单 / 班结 Z / 日结 / 工资条）接入模板后的金样回归。
+
+默认模板（layout=None）与改造前一致、不报错；自定义模板的区块开关与
+页脚文本在真实 PDF 上生效。
+"""
+
+from __future__ import annotations
+
+import types
+from datetime import date, datetime
+
+import fitz
+
+from app.services import print_templates as svc
+from app.services.client_statement_pdf import generate_client_statement
+from app.services.doc_pdf import (
+    build_daily_close_pdf,
+    build_payroll_slip_pdf,
+    build_shift_close_pdf,
+)
+
+
+def _settings():
+    return types.SimpleNamespace(
+        company_name="VALERY C.A.",
+        rif="J-12345678-9",
+        address="Valera, Trujillo",
+        phone="+58 271-0000000",
+        email="a@b.com",
+        issuer_phone="+58 414-0000000",
+    )
+
+
+def _text(path):
+    with fitz.open(path) as doc:
+        return "\n".join(page.get_text() for page in doc)
+
+
+def _layout(doc_type, mutations):
+    body = svc.default_body(doc_type, "a4", "pdf")
+    for block in body["blocks"]:
+        spec = mutations.get(block["type"])
+        if not spec:
+            continue
+        for key, value in spec.items():
+            if key == "enabled":
+                block["enabled"] = value
+            else:
+                block["options"][key] = value
+    return svc.validate_body(body, doc_type=doc_type, paper="a4", renderer="pdf")
+
+
+def _shift_record():
+    return types.SimpleNamespace(
+        id=7,
+        bcv_rate_snapshot=36.5,
+        system_cash_usd=100,
+        actual_cash_usd=95,
+        system_cash_bs=1000,
+        actual_cash_bs=1000,
+        system_pago_movil=0,
+        actual_pago_movil=0,
+        system_card_pos=0,
+        actual_card_pos=0,
+        system_biopago=0,
+        actual_biopago=0,
+        system_transfer_bs=0,
+        actual_transfer_bs=0,
+        system_zelle=0,
+        actual_zelle=0,
+        system_usdt=0,
+        actual_usdt=0,
+        opened_at="2026-12-23 08:00",
+        closed_at="2026-12-23 18:00",
+        operator="Ana",
+        closed_by="Ana",
+        authorized_by="",
+        difference_reason="Faltante",
+        notes="Ninguna",
+        opening_float_usd=50,
+        opening_float_bs=0,
+        total_revenue_usd=200,
+        total_base_amount_usd=180,
+        total_iva_amount_usd=20,
+        total_igtf_amount_usd=0,
+    )
+
+
+def test_g4_shift_close_default_and_template(tmp_path):
+    default_path = str(tmp_path / "z_default.pdf")
+    build_shift_close_pdf(
+        pdf_path=default_path,
+        record=_shift_record(),
+        settings=_settings(),
+        operator_label="admin",
+    )
+    text = _text(default_path)
+    assert "ACTA DE CIERRE DE CAJA" in text
+    assert "Faltante" in text
+    assert "Contado por" in text
+
+    custom_path = str(tmp_path / "z_custom.pdf")
+    layout = _layout(
+        "shift_close",
+        {
+            "signatures": {"enabled": False},
+            "footer": {"enabled": True, "text": "Plantilla propia Z"},
+        },
+    )
+    build_shift_close_pdf(
+        pdf_path=custom_path,
+        record=_shift_record(),
+        settings=_settings(),
+        operator_label="admin",
+        layout=layout,
+    )
+    custom = _text(custom_path)
+    assert "Plantilla propia Z" in custom
+    assert "Contado por" not in custom
+
+
+def test_g4_daily_close_default_and_template(tmp_path):
+    rows = [
+        {
+            "status": "CLOSED",
+            "id": 7,
+            "operator": "Ana",
+            "closed_at": "2026-12-23 18:00",
+            "system_total_usd": 100,
+            "actual_total_usd": 95,
+            "difference_usd": -5,
+        }
+    ]
+    totals = {
+        "closed_shift_count": 1,
+        "total_revenue_usd": 200,
+        "total_base_amount_usd": 180,
+        "total_iva_amount_usd": 20,
+        "total_igtf_amount_usd": 0,
+        "system_total_usd": 100,
+        "actual_total_usd": 95,
+        "difference_usd": -5,
+    }
+    default_path = str(tmp_path / "day_default.pdf")
+    build_daily_close_pdf(
+        pdf_path=default_path,
+        date="2026-12-23",
+        rows=rows,
+        totals=totals,
+        settings=_settings(),
+    )
+    text = _text(default_path)
+    assert "ACTA DE CIERRE DIARIO" in text
+    assert "Ana" in text
+
+    custom_path = str(tmp_path / "day_custom.pdf")
+    layout = _layout(
+        "daily_close",
+        {"items": {"enabled": False}, "footer": {"enabled": True, "text": "Resumen diario propio"}},
+    )
+    build_daily_close_pdf(
+        pdf_path=custom_path,
+        date="2026-12-23",
+        rows=rows,
+        totals=totals,
+        settings=_settings(),
+        layout=layout,
+    )
+    custom = _text(custom_path)
+    assert "Resumen diario propio" in custom
+    assert "Ana" not in custom
+
+
+def _payroll_inputs():
+    period = types.SimpleNamespace(
+        id=3,
+        calculation_mode="INTERNAL",
+        bcv_rate=36.5,
+        period_start="2026-12-01",
+        period_end="2026-12-15",
+    )
+    item = types.SimpleNamespace(
+        id=9,
+        employee_name="Luis Perez",
+        employee_code="E001",
+        base_salary=100,
+        bonus=20,
+        currency="USD",
+        net_usd=110,
+        net_ves=4015,
+        net_salary=110,
+        payment_status="PAID",
+        payment_method="CASH_USD",
+        employer_contributions=0,
+    )
+    components = [
+        types.SimpleNamespace(
+            kind="EARNING",
+            name="Salario base",
+            code="BASE",
+            amount_ves=3650,
+            amount_usd=100,
+            currency="USD",
+        )
+    ]
+    return period, item, components
+
+
+def test_g4_payroll_slip_default_and_template(tmp_path):
+    period, item, components = _payroll_inputs()
+    default_path = str(tmp_path / "payslip_default.pdf")
+    build_payroll_slip_pdf(
+        pdf_path=default_path,
+        period=period,
+        item=item,
+        components=components,
+        settings=_settings(),
+        operator_label="admin",
+    )
+    text = _text(default_path)
+    assert "RECIBO DE PAGO" in text
+    assert "Luis Perez" in text
+    assert "NETO A PAGAR" in text
+    assert "Operador:" in text
+
+    custom_path = str(tmp_path / "payslip_custom.pdf")
+    layout = _layout(
+        "payroll_slip",
+        {
+            "header": {"show_company": False},
+            "items": {"enabled": False},
+            "totals": {"enabled": False},
+            "signatures": {"enabled": False},
+            "footer": {"enabled": True, "text": "Recibo propio nomina"},
+        },
+    )
+    build_payroll_slip_pdf(
+        pdf_path=custom_path,
+        period=period,
+        item=item,
+        components=components,
+        settings=_settings(),
+        operator_label="admin",
+        layout=layout,
+    )
+    custom = _text(custom_path)
+    assert "Recibo propio nomina" in custom
+    assert "VALERY C.A." not in custom
+    assert "Concepto" not in custom
+    assert "NETO A PAGAR" not in custom
+    assert "Firma del trabajador" not in custom
+    assert "Operador:" in custom
+
+
+class _EmptyExec:
+    def all(self):
+        return []
+
+
+class _StubSession:
+    def __init__(self, settings):
+        self._settings = settings
+
+    def get(self, model, pk):
+        return self._settings
+
+    def exec(self, stmt):
+        return _EmptyExec()
+
+
+def _statement_inputs():
+    client = types.SimpleNamespace(
+        client_code="C001",
+        name="Cliente Prueba",
+        store_name="Bodega Prueba",
+        rif_or_cedula="V-12345678",
+        address="Av. Bolivar, Valera",
+        phone="+58 414-1234567",
+        debt=75.0,
+    )
+    order = types.SimpleNamespace(
+        id=1,
+        order_no="000532",
+        status="COMPLETED",
+        payment_status="UNPAID",
+        total_usd=100.0,
+        paid_amount_usd=25.0,
+        due_date=datetime(2026, 12, 1),
+        created_at=datetime(2026, 11, 20),
+    )
+    return client, [order]
+
+
+def test_g4_client_statement_default_and_template():
+    client, orders = _statement_inputs()
+    session = _StubSession(_settings())
+
+    default_pdf = generate_client_statement(client, orders, [], lang="es", db_session=session)
+    with fitz.open(stream=default_pdf, filetype="pdf") as doc:
+        text = "\n".join(page.get_text() for page in doc)
+    assert "Estado de Cuenta de Cobro" in text
+    assert "000532" in text
+    assert "Deuda Total" in text
+
+    layout = _layout(
+        "client_statement",
+        {
+            "items": {"enabled": False},
+            "totals": {"enabled": False},
+            "footer": {"enabled": True, "text": "Pie de estado propio"},
+        },
+    )
+    custom_pdf = generate_client_statement(client, orders, [], lang="es", db_session=session, layout=layout)
+    with fitz.open(stream=custom_pdf, filetype="pdf") as doc:
+        custom = "\n".join(page.get_text() for page in doc)
+    assert "Pie de estado propio" in custom
+    assert "000532" not in custom
+    assert "Deuda Total" not in custom

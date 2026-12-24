@@ -55,6 +55,7 @@ from app.services.doc_pdf import (
     build_cash_close_summary_pdf,
     build_daily_close_pdf,
 )
+from app.services.print_templates import template_layout
 from app.services.pos_shift_view import can_read_shift as _can_read_shift
 from app.services.pos_shift_view import shift_payload as _shift_payload
 from app.services.pos_shift_view import shift_totals as _shift_totals
@@ -1193,6 +1194,7 @@ def _daily_close_file(
         totals=payload,
         settings=read_system_settings(session),
         generated_by=actor.username,
+        layout=template_layout(session, "daily_close", "a4"),
     )
     return pdf_path, payload
 

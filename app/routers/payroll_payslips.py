@@ -27,6 +27,7 @@ from app.services.doc_pdf import (
     build_payroll_slip_pdf,
     ve_now,
 )
+from app.services.print_templates import template_layout
 
 
 router = APIRouter(tags=["工资 Nómina"])
@@ -60,6 +61,7 @@ def export_item_payslip(
         components=components,
         settings=read_system_settings(session),
         operator_label=actor.username,
+        layout=template_layout(session, "payroll_slip", "a4"),
     )
     if not os.path.exists(pdf_path):
         raise HTTPException(status_code=500, detail="PDF generation failed")

@@ -199,6 +199,54 @@ describe("label template support", () => {
     expect(html.indexOf("INT-3")).toBeLessThan(html.indexOf("DETAL"));
   });
 
+  it("G7: @page sizes follow 30×50 / 40×60 presets and custom 55×35 templates", () => {
+    const small = buildLabelPrintDocument({
+      parts: [parts[0]],
+      preset: LABEL_PRESETS[0],
+      mode: "thermal",
+      priceType: "retail",
+      currency: "USD",
+      copies: 1,
+    });
+    expect(small).toContain("@page { size: 80mm 50mm; margin: 0; }");
+
+    const standard = buildLabelPrintDocument({
+      parts: [parts[0]],
+      preset: LABEL_PRESETS[1],
+      mode: "thermal",
+      priceType: "retail",
+      currency: "USD",
+      copies: 1,
+    });
+    expect(standard).toContain("@page { size: 80mm 60mm; margin: 0; }");
+
+    const custom = buildLabelPrintDocument({
+      parts: [parts[0]],
+      mode: "thermal",
+      currency: "USD",
+      copies: 1,
+      template: {
+        paper_size: { width_mm: 55, height_mm: 35 },
+        blocks: [
+          { type: "price", enabled: true, options: { show_usd: true, show_bs: false } },
+          { type: "name", enabled: false, options: {} },
+        ],
+      },
+    });
+    expect(custom).toContain("@page { size: 80mm 35mm; margin: 0; }");
+    expect(custom).toContain("width: 55mm");
+    expect(custom).toContain("height: 35mm");
+
+    const customA4 = buildLabelPrintDocument({
+      parts: [parts[0]],
+      mode: "a4",
+      currency: "USD",
+      copies: 1,
+      template: { paper_size: { width_mm: 55, height_mm: 35 }, blocks: [{ type: "price", enabled: true, options: {} }] },
+    });
+    expect(customA4).toContain("grid-template-columns: repeat(3, 55mm)");
+  });
+
   it("keeps the legacy document untouched when no template block is enabled", () => {
     const html = buildLabelPrintDocument({
       parts: [parts[0]],
