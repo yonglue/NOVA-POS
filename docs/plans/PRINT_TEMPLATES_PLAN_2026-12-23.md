@@ -274,7 +274,7 @@ CREATE INDEX ix_print_template_key
 
 - [x] 列宽比例（auto / 等宽 / 首列加宽）、对齐方式（auto / left / center）、字号档（small / normal / large）——PDF 类（订单/报价/采购）与 report 类（班结/日结）明细表生效
 - [ ] 每页行数、续页表头、固定页脚组合
-- [ ] 按门店绑定模板（`store_id`）——NOVA POS 目前为单店模型，无 Store 实体，暂无法落地
+- [x] ~~按门店绑定模板（`store_id`）~~ —— 2026-12-23 用户确认单店不需要，取消
 - [x] 导入导出模板 JSON（设置页：导出当前草稿 / 导入 JSON 载入编辑器）
 - [x] 试打样张（设置页预览区「Probar muestra」：HTML 小票/标签走样例数据浏览器打印，不落账不占号；PDF 单据试打未做）
 - [x] 版本 diff 与回滚界面（版本列表「对比」显示与当前编辑区差异；载入+发布即回滚）
