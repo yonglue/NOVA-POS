@@ -47,67 +47,76 @@
       </div>
     </section>
 
-    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]">
-      <!-- 单据列表（第一步选单据；纸张在右侧选） -->
-      <section class="rounded-xl border border-line bg-surface p-4 shadow-sm">
-        <p class="px-1 pb-2 text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Documento") }}</p>
-        <div v-if="loadingList" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
-        <div v-else class="space-y-1.5" data-testid="print-doc-groups">
+    <!-- 单据卡片：点击打开大窗口编辑 -->
+    <section class="rounded-xl border border-line bg-surface p-4 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <p class="px-1 text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Documento") }}</p>
+        <p class="px-1 text-xs text-muted">{{ $tv("Haga clic en un documento para editarlo") }}</p>
+      </div>
+      <div v-if="loadingList" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
+      <div v-else class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" data-testid="print-doc-groups">
+        <button
+          v-for="group in comboGroups"
+          :key="group.doc_type"
+          type="button"
+          class="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2.5 text-left transition-colors hover:border-accent hover:bg-surface-raised"
+          :data-testid="`print-doc-group-${group.doc_type}`"
+          @click="selectDoc(group)"
+        >
+          <span class="min-w-0 truncate text-sm font-semibold text-primary">{{ $tv(group.label) }}</span>
+          <span class="flex shrink-0 items-center gap-1.5">
+            <span v-if="group.customCount" class="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent">{{ group.customCount }}</span>
+            <span v-if="group.hasDraft" class="h-1.5 w-1.5 rounded-full bg-warning"></span>
+            <span class="text-[11px] text-muted">{{ group.summary }}</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 大弹窗编辑器 -->
+    <BaseModal :visible="editorOpen" size="3xl" hide-header body-class="p-0" @update:visible="onEditorVisible">
+      <div v-if="current" class="flex h-[86vh] max-h-[880px] min-h-[360px] flex-col">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-3.5">
+          <div class="min-w-0">
+            <h3 class="truncate text-base font-bold text-primary">
+              {{ $tv(current.doc_label) }} · {{ paperShort(current.paper) }}
+            </h3>
+            <p class="text-xs text-muted">
+              {{ $tv(current.renderer_label) }}
+              <span v-if="current.source === 'custom' && current.version"> · v{{ current.version }}</span>
+              <span v-else> · {{ $tv("Predeterminada") }}</span>
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span v-if="dirty" class="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-bold text-warning">{{ $tv("Cambios sin guardar") }}</span>
+            <button
+              type="button"
+              class="rounded-lg px-2 py-1 text-lg leading-none text-muted hover:bg-surface-raised"
+              :aria-label="$tv('Cerrar')"
+              data-testid="print-editor-close"
+              @click="closeEditor"
+            >×</button>
+          </div>
+        </div>
+
+        <div v-if="currentGroup && currentGroup.items.length > 1" class="flex flex-wrap items-center gap-1.5 border-b border-line px-5 py-2.5" data-testid="print-paper-chips">
+          <span class="text-xs font-semibold text-muted">{{ $tv("Papel") }}</span>
           <button
-            v-for="group in comboGroups"
-            :key="group.doc_type"
+            v-for="combo in currentGroup.items"
+            :key="comboKey(combo)"
             type="button"
-            class="flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors"
-            :class="current && current.doc_type === group.doc_type ? 'border-accent bg-accent/10' : 'border-line bg-surface hover:bg-surface-raised'"
-            :data-testid="`print-doc-group-${group.doc_type}`"
-            @click="selectDoc(group)"
+            class="rounded-full border px-3 py-1 text-xs font-bold transition-colors"
+            :class="isSelected(combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+            :data-testid="`print-combo-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
+            @click="selectCombo(combo)"
           >
-            <span class="min-w-0 truncate text-sm font-semibold text-primary">{{ $tv(group.label) }}</span>
-            <span class="flex shrink-0 items-center gap-1.5">
-              <span
-                v-if="group.customCount"
-                class="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent"
-              >{{ group.customCount }}</span>
-              <span v-if="group.hasDraft" class="h-1.5 w-1.5 rounded-full bg-warning"></span>
-            </span>
+            {{ paperShort(combo.paper) }}
+            <span v-if="combo.source === 'custom' || combo.has_draft">•</span>
           </button>
         </div>
-      </section>
 
-      <!-- 编辑器 -->
-      <section class="min-w-0 rounded-xl border border-line bg-surface p-5 shadow-sm space-y-4">
-        <div v-if="!current" class="py-10 text-center text-sm text-muted">{{ $tv("Seleccione un formato para editar") }}</div>
-        <template v-else>
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0">
-              <h3 class="truncate text-base font-bold text-primary">
-                {{ $tv(current.doc_label) }} · {{ $tv(current.paper_label) }}
-              </h3>
-              <p class="text-xs text-muted">
-                {{ $tv(current.renderer_label) }}
-                <span v-if="current.source === 'custom' && current.version"> · v{{ current.version }}</span>
-                <span v-else> · {{ $tv("Predeterminada") }}</span>
-              </p>
-            </div>
-            <span v-if="dirty" class="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-bold text-warning">{{ $tv("Cambios sin guardar") }}</span>
-          </div>
-
-          <div v-if="currentGroup && currentGroup.items.length > 1" class="flex flex-wrap items-center gap-1.5" data-testid="print-paper-chips">
-            <span class="text-xs font-semibold text-muted">{{ $tv("Papel") }}</span>
-            <button
-              v-for="combo in currentGroup.items"
-              :key="comboKey(combo)"
-              type="button"
-              class="rounded-full border px-3 py-1 text-xs font-bold transition-colors"
-              :class="isSelected(combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
-              :data-testid="`print-combo-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
-              @click="selectCombo(combo)"
-            >
-              {{ paperShort(combo.paper) }}
-              <span v-if="combo.source === 'custom' || combo.has_draft">•</span>
-            </button>
-          </div>
-
+        <div class="grid min-h-0 flex-1 overflow-hidden xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
+          <div class="min-h-0 space-y-4 overflow-y-auto p-5">
           <div v-if="loadingDetail" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
           <template v-else-if="draft">
             <label class="block space-y-1">
@@ -263,59 +272,6 @@
                 </div>
               </div>
             </div>
-
-            <!-- 操作 -->
-            <div class="flex flex-wrap items-center gap-2">
-              <AppButton
-                variant="secondary"
-                size="sm"
-                :loading="saving"
-                :disabled="saving || resetting"
-                data-testid="print-template-save-draft"
-                @click="save(false)"
-              >{{ $tv("Guardar borrador") }}</AppButton>
-              <AppButton
-                variant="primary"
-                size="sm"
-                :loading="saving"
-                :disabled="saving || resetting"
-                data-testid="print-template-publish"
-                @click="save(true)"
-              >{{ $tv("Guardar y publicar") }}</AppButton>
-              <AppButton
-                variant="ghost"
-                size="sm"
-                :disabled="!draft"
-                data-testid="print-template-export"
-                @click="exportJson"
-              >{{ $tv("Exportar JSON") }}</AppButton>
-              <AppButton
-                variant="ghost"
-                size="sm"
-                :disabled="!draft"
-                data-testid="print-template-import"
-                @click="pickImportFile"
-              >{{ $tv("Importar JSON") }}</AppButton>
-              <input
-                ref="importInput"
-                type="file"
-                accept=".json,application/json"
-                class="hidden"
-                data-testid="print-template-import-input"
-                @change="onImportFile"
-              />
-              <span class="flex-1"></span>
-              <AppButton
-                v-if="current.source === 'custom'"
-                variant="ghost"
-                size="sm"
-                :loading="resetting"
-                :disabled="saving || resetting"
-                data-testid="print-template-reset"
-                @click="resetToDefault"
-              >{{ $tv("Restablecer predeterminado") }}</AppButton>
-            </div>
-
             <!-- 版本历史（可折叠） -->
             <div class="space-y-2 border-t border-line pt-4">
               <button
@@ -384,7 +340,9 @@
                 </ul>
               </div>
             </div>
-
+          </template>
+          </div>
+          <div class="min-h-0 space-y-2 overflow-y-auto border-t border-line bg-surface-raised/20 p-5 xl:border-l xl:border-t-0">
             <!-- 预览 -->
             <div class="space-y-2 border-t border-line pt-4">
               <div class="flex items-center justify-between">
@@ -419,16 +377,71 @@
                 {{ $tv("La vista previa está disponible para los formatos de navegador (HTML) y etiquetas.") }}
               </p>
             </div>
-          </template>
-        </template>
-      </section>
-    </div>
+          </div>
+        </div>
+
+        <div class="border-t border-line px-5 py-3">
+            <!-- 操作 -->
+            <div class="flex flex-wrap items-center gap-2">
+              <AppButton
+                variant="secondary"
+                size="sm"
+                :loading="saving"
+                :disabled="saving || resetting"
+                data-testid="print-template-save-draft"
+                @click="save(false)"
+              >{{ $tv("Guardar borrador") }}</AppButton>
+              <AppButton
+                variant="primary"
+                size="sm"
+                :loading="saving"
+                :disabled="saving || resetting"
+                data-testid="print-template-publish"
+                @click="save(true)"
+              >{{ $tv("Guardar y publicar") }}</AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
+                :disabled="!draft"
+                data-testid="print-template-export"
+                @click="exportJson"
+              >{{ $tv("Exportar JSON") }}</AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
+                :disabled="!draft"
+                data-testid="print-template-import"
+                @click="pickImportFile"
+              >{{ $tv("Importar JSON") }}</AppButton>
+              <input
+                ref="importInput"
+                type="file"
+                accept=".json,application/json"
+                class="hidden"
+                data-testid="print-template-import-input"
+                @change="onImportFile"
+              />
+              <span class="flex-1"></span>
+              <AppButton
+                v-if="current.source === 'custom'"
+                variant="ghost"
+                size="sm"
+                :loading="resetting"
+                :disabled="saving || resetting"
+                data-testid="print-template-reset"
+                @click="resetToDefault"
+              >{{ $tv("Restablecer predeterminado") }}</AppButton>
+            </div>
+        </div>
+      </div>
+    </BaseModal>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import AppButton from "./ui/AppButton.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import { printTemplatesApi } from "../api/printTemplates";
 import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
@@ -539,9 +552,21 @@ const comboGroups = computed(() => {
     if (combo.source === "custom") group.customCount += 1;
     if (combo.has_draft) group.hasDraft = true;
   }
+  for (const group of groups) {
+    const seen = new Set();
+    group.summary = group.items
+      .map((combo) => paperShort(combo.paper))
+      .filter((label) => {
+        if (seen.has(label)) return false;
+        seen.add(label);
+        return true;
+      })
+      .join(" · ");
+  }
   return groups;
 });
 
+const editorOpen = ref(false);
 const openBlocks = ref({});
 const openVersions = ref(false);
 const dragIndex = ref(-1);
@@ -563,12 +588,21 @@ const currentGroup = computed(
 );
 
 function selectDoc(group) {
+  editorOpen.value = true;
   if (current.value && current.value.doc_type === group.doc_type) return;
   const keepPaper = current.value
     ? group.items.find((combo) => combo.paper === current.value.paper)
     : null;
   const target = keepPaper || group.items[0];
   if (target) selectCombo(target);
+}
+
+function closeEditor() {
+  editorOpen.value = false;
+}
+
+function onEditorVisible(visible) {
+  editorOpen.value = visible;
 }
 
 function onDragStart(index, event) {
@@ -664,10 +698,6 @@ async function loadList() {
   try {
     const res = await printTemplatesApi.list();
     combos.value = res.items || [];
-    if (!current.value && combos.value.length) {
-      loadingList.value = false;
-      await selectCombo(combos.value[0]);
-    }
   } catch (err) {
     showToast(err?.message || localize("No se pudieron cargar los formatos"), "error");
   } finally {
