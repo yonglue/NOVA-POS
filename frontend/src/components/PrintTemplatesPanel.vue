@@ -494,6 +494,7 @@ import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { refreshPrintTemplate } from "../composables/usePrintTemplate";
 import { renderThermalHtml } from "../utils/print/receipt";
+import { renderPdfPreviewHtml } from "../utils/print/pdfPreview";
 import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
 import { getPdfPaper, setPdfPaper } from "../utils/print/pdfPaper";
 import { LABEL_PRESETS, buildLabelPrintDocument } from "../mobile/labelPrint";
@@ -771,6 +772,10 @@ function statusClass(status) {
 const previewHtml = computed(() => {
   if (!draft.value || !current.value) return "";
   const combo = current.value;
+  if (combo.renderer === "pdf") {
+    // A4/A5/Carta/预印单：用样例数据生成与模板区块同步的纸面预览，支持纸面直拖。
+    return renderPdfPreviewHtml(combo.doc_type, combo.paper, draft.value);
+  }
   if (combo.renderer !== "html") return "";
   if (family.value === "thermal") {
     return renderThermalHtml(sampleReceipt, { template: draft.value, paper: combo.paper });

@@ -1,0 +1,1156 @@
+/**
+ * A4/A5/Carta 及 Control Interno 预印单的「可视化预览」HTML。
+ *
+ * 只用于打印格式弹窗内预览与拖拽排序：用固定样例数据还原各类单据的大致版面，
+ * 按模板 blocks 顺序/开关/选项实时渲染，并在每个区块上标 data-block-type，
+ * 让 PrintTemplatesPanel 现有的纸面拖拽逻辑可以直接复用。
+ *
+ * 真实打印仍以 PDF 渲染器为准；这里不落账、不请求后端。
+ */
+
+import { formatBsAmount, formatMoney, formatNumber } from "../money";
+
+const esc = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const num = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+const plain = (v) => formatNumber(num(v), 2);
+const usd = (v) => formatMoney(num(v));
+const bs = (v) => formatBsAmount(num(v));
+
+const safeColor = (value, fallback) => {
+  const raw = String(value || "").trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(raw)) return raw;
+  if (/^rgba?\(\s*[\d.\s,%]+\)$/.test(raw)) return raw;
+  return fallback;
+};
+
+const PAPER_MM = {
+  a4: { w: 210, h: 297 },
+  a5: { w: 148, h: 210 },
+  letter: { w: 216, h: 279 },
+  preprint: { w: 210, h: 297 },
+};
+
+const RATE = 36.5;
+const TOTAL = 210;
+const TOTAL_BS = TOTAL * RATE;
+
+const COMPANY = {
+  name: "VALERY C.A.",
+  rif: "J-12345678-9",
+  address: "Valera, Trujillo",
+  phone: "+58 271-0000000",
+  email: "a@b.com",
+  issuerPhone: "+58 414-0000000",
+};
+
+const CLIENT = {
+  code: "C001",
+  name: "Cliente Prueba",
+  store: "Bodega Prueba",
+  rif: "V-12345678",
+  address: "Av. Bolivar, Valera",
+  phone: "+58 414-1234567",
+};
+
+const ITEMS = [1, 2, 3, 4, 5, 6].map((i) => ({
+  item_no: i,
+  code: `P00${i}`,
+  oem: `OEM-00${i}`,
+  name: `Producto de prueba ${i}`,
+  qty: i,
+  unit: "UND",
+  unit_price: 10,
+  total: 10 * i,
+}));
+
+/* ------------------------------------------------------------------ */
+/* 样张数据模型                                                         */
+/* ------------------------------------------------------------------ */
+
+function orderModel(docType) {
+  const isPo = docType === "purchase_order";
+  const isQuote = docType === "quotation";
+  const leftLines = isPo
+    ? [
+        ["RIF", COMPANY.rif],
+        ["Dirección", COMPANY.address],
+        ["Teléfono", COMPANY.phone],
+        ["Email", COMPANY.email],
+      ]
+    : [
+        ["RIF", COMPANY.rif],
+        ["Dirección", COMPANY.address],
+        ["Vendedor", "-"],
+        ["Tel. vendedor", COMPANY.issuerPhone],
+        ["Tel. empresa", COMPANY.phone],
+      ];
+  const right = isPo
+    ? {
+        title: "PROVEEDOR",
+        lines: [
+          ["", "Proveedor Prueba"],
+          ["Contacto", "Carlos"],
+          ["Teléfono", "+58 414-0000000"],
+          ["Dirección", "Zona Industrial, Valera"],
+          ["Factura proveedor", "F-001"],
+        ],
+      }
+    : {
+        title: "CLIENTE",
+        lines: [
+          ["Código", CLIENT.code],
+          ["Nombre", CLIENT.name],
+          ["RIF", CLIENT.rif],
+          ["Dirección", CLIENT.address],
+          ["Teléfono", CLIENT.phone],
+        ],
+      };
+
+  const columns = isPo
+    ? [
+        { key: "item_no", label: "#", align: "center", w: 7 },
+        { key: "desc", label: "Descripción", align: "left", w: 33 },
+        { key: "code", label: "SKU / Ref", align: "left", w: 16 },
+        { key: "qty", label: "Cant.", align: "right", w: 9 },
+        { key: "unit_price", label: "P. Unit", align: "right", w: 16 },
+        { key: "total", label: "Importe", align: "right", w: 19 },
+      ]
+    : [
+        { key: "item_no", label: "Item", align: "center", w: 8 },
+        { key: "code", label: "Código", align: "left", w: 16 },
+        { key: "desc", label: "Descripción", align: "left", w: 38 },
+        { key: "unit_price", label: "P. Unit.", align: "right", w: 13 },
+        { key: "qty", label: "Cant.", align: "right", w: 9 },
+        { key: "total", label: "Total", align: "right", w: 16 },
+      ];
+  const rows = ITEMS.map((item) => ({
+    item_no: String(item.item_no),
+    code: isPo ? item.oem : item.code,
+    desc: item.name,
+    qty: String(item.qty),
+    unit_price: plain(item.unit_price),
+    total: plain(item.total),
+  }));
+
+  let totals;
+  if (isPo) {
+    totals = [
+      { key: "base", label: "Base USD", value: plain(TOTAL) },
+      { key: "tax_iva", label: "IVA USD", value: plain(0) },
+      { key: "tax_igtf", label: "IGTF USD", value: plain(0) },
+      { key: "total_usd", label: "TOTAL USD", value: usd(TOTAL), strong: true },
+      { key: "total_bs", label: "Total Bs", value: bs(TOTAL_BS), strong: true },
+      { key: "bcv_rate", label: "Tasa aplicada", value: `${plain(RATE)} Bs/USD` },
+    ];
+  } else {
+    totals = [
+      { key: "bcv_rate", label: "Tasa BCV", value: `${plain(RATE)} Bs/USD` },
+      { key: "discount", label: "Descuento", value: usd(0) },
+      { key: "subtotal_bs", label: "Subtotal Bs", value: bs(TOTAL_BS) },
+      { key: "subtotal_usd", label: "Subtotal USD", value: plain(TOTAL) },
+      { key: "tax_iva", label: "IVA USD", value: plain(0) },
+      { key: "total_usd", label: "TOTAL USD:", value: plain(TOTAL), strong: true },
+      { key: "total_bs", label: "TOTAL BS:", value: bs(TOTAL_BS), strong: true },
+    ];
+  }
+
+  const payments = isPo
+    ? { title: "PAGOS", rows: [] }
+    : isQuote
+      ? { title: "PAGOS", rows: [] }
+      : {
+          title: "PAGOS",
+          rows: [
+            { key: "method", label: "Efectivo USD", value: plain(TOTAL) },
+            { key: "reference", label: "Referencia", value: "REF-123" },
+            { key: "change", label: "Vuelto", value: plain(0) },
+          ],
+        };
+
+  return {
+    family: isPo ? "purchase_order" : isQuote ? "quotation" : "sales_order",
+    title: isPo ? "ORDEN DE COMPRA" : isQuote ? "COTIZACIÓN" : "FORMA LIBRE",
+    defaultTitleColor: isQuote || isPo ? "#111827" : "#c00000",
+    docNo: isPo ? "Nro: OC-000123" : isQuote ? "Nro: COT-000456" : "Nro: 000532",
+    dateLine: "Fecha: 2026/12/24 10:45",
+    company: COMPANY,
+    partyLeft: { title: "EMPRESA", lines: leftLines },
+    partyRight: right,
+    metaLines: [
+      { key: "status", label: "Estado", value: "Pendiente" },
+      { key: "terms", label: "Condición", value: "Contado" },
+      { key: "due_date", label: "Vencimiento", value: "—" },
+      { key: "delivery", label: "Entrega estimada", value: "—" },
+    ],
+    columns,
+    rows,
+    totals,
+    payments,
+    notesLines: isQuote ? ["Precios sujetos a disponibilidad"] : ["Sin observaciones."],
+    signatures: isPo ? ["Firma quien entrega", "Firma / Sello receptor"] : ["Firmado por", "Recibido por"],
+    footerNote: "Documento de control interno",
+    defaultPageNumbers: isPo,
+  };
+}
+
+function statementModel() {
+  return {
+    family: "statement",
+    title: "Estado de Cuenta de Cobro",
+    defaultTitleColor: "#111827",
+    docNo: "",
+    dateLine: "Fecha de Emisión: 2026-12-24 10:45",
+    dateOption: "show_date",
+    company: null,
+    partyLeft: {
+      title: "VALERY C.A.",
+      lines: [
+        ["RIF", COMPANY.rif],
+        ["Dir", COMPANY.address],
+        ["Tel", COMPANY.phone],
+      ],
+    },
+    partyRight: {
+      title: "Datos del Cliente",
+      lines: [
+        ["Código", CLIENT.code],
+        ["Cliente/Tienda", CLIENT.store],
+        ["RIF", CLIENT.rif],
+        ["Dirección", CLIENT.address],
+        ["Teléfono", CLIENT.phone],
+      ],
+    },
+    metaLines: [],
+    totals: [
+      { key: "total_debt", label: "Deuda Total:", value: plain(75) },
+      { key: "overdue", label: "Monto Vencido:", value: plain(75) },
+    ],
+    columns: [
+      { key: "order_no", label: "Nro.\nOrden", align: "left", w: 115 },
+      { key: "date", label: "Fecha\nEmisión", align: "left", w: 100 },
+      { key: "due_date", label: "Vencimiento", align: "center", w: 100 },
+      { key: "days_overdue", label: "Días\nVencidos", align: "center", w: 80 },
+      { key: "total", label: "Total", align: "right", w: 120 },
+      { key: "paid", label: "Pagado", align: "right", w: 120 },
+      { key: "pending", label: "Pendiente", align: "right", w: 147 },
+    ],
+    rows: [
+      {
+        order_no: "000532",
+        date: "2026-11-20",
+        due_date: "2026-12-01",
+        days_overdue: "23",
+        total: plain(100),
+        paid: plain(25),
+        pending: plain(75),
+      },
+    ],
+    notesLines: [],
+    signatures: [],
+    footerNote: "Contáctenos para cualquier discrepancia.",
+    defaultPageNumbers: true,
+  };
+}
+
+function shiftCloseModel() {
+  const channels = [
+    ["Efectivo USD", "", 100, 95],
+    ["Efectivo Bs", "Bs ", 1000, 1000],
+    ["Pago Móvil", "Bs ", 0, 0],
+    ["Card POS", "Bs ", 0, 0],
+    ["Biopago", "Bs ", 0, 0],
+    ["Transferencia", "Bs ", 0, 0],
+    ["Zelle", "", 0, 0],
+    ["USDT", "", 0, 0],
+  ];
+  const rows = channels.map(([label, unit, system, actual]) => {
+    const diff = actual - system;
+    return {
+      label,
+      system: unit === "Bs " ? bs(system) : plain(system),
+      real: unit === "Bs " ? bs(actual) : plain(actual),
+      difference: unit === "Bs " ? bs(diff) : `${diff > 0 ? "+" : ""}${plain(diff)}`,
+    };
+  });
+  return {
+    family: "report",
+    title: "ACTA DE CIERRE DE CAJA",
+    defaultTitleColor: "#111827",
+    docNo: "Nro: Z-7",
+    dateLine: "",
+    company: COMPANY,
+    partyLeft: {
+      title: "EMPRESA",
+      lines: [
+        ["RIF", COMPANY.rif],
+        ["Dirección", COMPANY.address],
+        ["Teléfono", COMPANY.phone],
+        ["Despachado por", "admin"],
+      ],
+    },
+    partyRight: {
+      title: "RESUMEN FISCAL",
+      lines: [
+        ["Base imponible", plain(180)],
+        ["IVA", plain(20)],
+        ["IGTF", plain(0)],
+      ],
+    },
+    metaLines: [
+      "Apertura: 2026-12-23 08:00",
+      "Cierre: 2026-12-23 18:00",
+      "Operador: Ana / Cerró: Ana",
+      "Documento interno — arqueo de caja (Cierre Z)",
+    ],
+    columns: [
+      { key: "label", label: "Canal", align: "left", w: 34 },
+      { key: "system", label: "Sistema", align: "right", w: 22 },
+      { key: "real", label: "Real", align: "right", w: 22 },
+      { key: "difference", label: "Diferencia", align: "right", w: 22 },
+    ],
+    rows,
+    totals: [
+      { label: "Tasa BCV", value: plain(RATE) },
+      { label: "Ventas del día (USD)", value: plain(200) },
+      { label: "Fondo inicial", value: `${plain(50)} / Bs ${plain(0)}` },
+      { label: "Diferencia total (USD equiv.)", value: "-5,00", strong: true },
+    ],
+    notesLines: [
+      "Fondo inicial: 50,00 + Bs 0,00",
+      "Autorizado por: -",
+      "Motivo de diferencia: Faltante",
+      "Notas: Ninguna",
+      "Los montos en Bs se comparan contra el sistema a la tasa de cierre indicada.",
+    ],
+    signatures: ["Contado por", "Revisado por", "Aprobado por"],
+    footerNote: "Documento de control interno",
+    defaultPageNumbers: true,
+  };
+}
+
+function dailyCloseModel() {
+  return {
+    family: "report",
+    title: "ACTA DE CIERRE DIARIO",
+    defaultTitleColor: "#111827",
+    docNo: "Nro: D-20261223",
+    dateLine: "",
+    company: COMPANY,
+    partyLeft: {
+      title: "EMPRESA",
+      lines: [
+        ["RIF", COMPANY.rif],
+        ["Dirección", COMPANY.address],
+        ["Teléfono", COMPANY.phone],
+        ["Elaborado por", "Administrador"],
+      ],
+    },
+    partyRight: {
+      title: "RESUMEN DEL DÍA",
+      lines: [
+        ["Ventas del día", plain(200)],
+        ["Base imponible", plain(180)],
+        ["IVA", plain(20)],
+        ["IGTF", plain(0)],
+      ],
+    },
+    metaLines: [
+      "Fecha de operación: 2026-12-23",
+      "Emitido: 2026/12/24 10:45",
+      "Turnos cerrados: 1",
+      "Documento interno — resumen consolidado de caja",
+    ],
+    columns: [
+      { key: "label", label: "Turno", align: "left", w: 12 },
+      { key: "cashier", label: "Cajero", align: "left", w: 25 },
+      { key: "closed_at", label: "Cierre", align: "left", w: 20 },
+      { key: "system", label: "Sistema USD", align: "right", w: 14 },
+      { key: "real", label: "Real USD", align: "right", w: 14 },
+      { key: "difference", label: "Diferencia", align: "right", w: 15 },
+    ],
+    rows: [
+      {
+        label: "Z-7",
+        cashier: "Ana",
+        closed_at: "2026-12-23 18:00",
+        system: plain(100),
+        real: plain(95),
+        difference: "-5,00",
+      },
+    ],
+    totals: [
+      { label: "Turnos consolidados", value: "1" },
+      { label: "Sistema total (USD equiv.)", value: plain(100) },
+      { label: "Real total (USD equiv.)", value: plain(95) },
+      { label: "Diferencia total (USD equiv.)", value: "-5,00", strong: true },
+    ],
+    notesLines: [
+      "Cada turno conserva su propia acta Z, operador y autorización de diferencia.",
+      "Este documento solo consolida turnos del día; no redistribuye efectivo entre cajas.",
+      "Los montos en Bs se convierten a USD usando la tasa snapshot de cada turno.",
+    ],
+    signatures: ["Contado por", "Revisado por", "Aprobado por"],
+    footerNote: "Documento de control interno",
+    defaultPageNumbers: true,
+  };
+}
+
+function payrollModel() {
+  return {
+    family: "payslip",
+    title: "RECIBO DE PAGO",
+    defaultTitleColor: "#111827",
+    docNo: "REC-3-9",
+    copyLabel: "COPIA — EMPRESA",
+    company: COMPANY,
+    workerLines: [
+      ["Trabajador:", "Luis Perez"],
+      ["Código:", "E001"],
+      ["Período:", "2026-12-01 → 2026-12-15"],
+      ["Emisión:", "2026/12/24 10:45"],
+    ],
+    columns: [
+      { key: "concept", label: "Concepto", align: "left", w: 36 },
+      { key: "asig_bs", label: "Asig. Bs", align: "right", w: 16 },
+      { key: "asig_usd", label: "Asig. USD", align: "right", w: 16 },
+      { key: "ded_bs", label: "Ded. Bs", align: "right", w: 16 },
+      { key: "ded_usd", label: "Ded. USD", align: "right", w: 16 },
+    ],
+    rows: [
+      {
+        concept: "Salario base",
+        asig_bs: "—",
+        asig_usd: plain(100),
+        ded_bs: "—",
+        ded_usd: "—",
+      },
+    ],
+    employerLine: "Aportes patronales (informativo): Bs 0,00 · no se descuentan del neto",
+    totalsLines: [
+      "Total asignaciones Bs: 0,00",
+      "Total deducciones Bs: 0,00",
+      "Total asignaciones USD: 100,00",
+      "Total deducciones USD: 0,00",
+    ],
+    netLabel: "NETO A PAGAR",
+    netValue: plain(110),
+    statusLine: "Estado del pago: PAGADO · Forma: EFECTIVO USD",
+    signatures: ["Firma del trabajador", "Firma / sello de la empresa"],
+    footerNote: "Documento de control interno.",
+    footerMeta: "Operador: admin · Tasa BCV: 36,5000",
+    defaultPageNumbers: false,
+  };
+}
+
+function controlInternoModel() {
+  return {
+    family: "preprint",
+    title: "CONTROL INTERNO",
+    defaultTitleColor: "#111827",
+    orderNo: "000532",
+    dateLine: "23/12/2026 10:00",
+    seller: "—",
+    company: COMPANY,
+    clientLines: [
+      { key: "client", label: "CLIENTE:", value: CLIENT.name },
+      { key: "client_rif", label: "RIF / C.I.:", value: CLIENT.rif },
+      { label: "TELÉFONO:", value: CLIENT.phone },
+      { label: "DIRECCIÓN:", value: CLIENT.address },
+    ],
+    columns: [
+      { key: "code", label: "CÓDIGO", align: "left", w: 13 },
+      { key: "desc", label: "DESCRIPCIÓN", align: "left", w: 37 },
+      { key: "qty", label: "CANT.", align: "right", w: 8 },
+      { key: "unit", label: "UNIDAD", align: "center", w: 10 },
+      { key: "unit_price", label: "REF.", align: "center", w: 10 },
+      { key: "iva", label: "IVA %", align: "right", w: 7 },
+      { key: "total_ref", label: "TOTAL REF.", align: "right", w: 8 },
+      { key: "total_bs", label: "TOTAL BS", align: "right", w: 7 },
+    ],
+    rows: ITEMS.map((item) => ({
+      code: item.code,
+      desc: item.name,
+      qty: String(item.qty),
+      unit: item.unit,
+      unit_price: plain(item.unit_price),
+      iva: "16",
+      total_ref: plain(item.total),
+      total_bs: plain(item.total * RATE),
+    })),
+    totals: [
+      { key: "subtotal", label: "Subtotal USD", value: usd(TOTAL) },
+      { key: "tax", label: "IVA", value: usd(0) },
+      { key: "total_usd", label: "Total USD", value: usd(TOTAL), strong: true },
+      { key: "bcv_rate", label: "Tasa de cambio BCV", value: `${plain(RATE)} Bs/USD` },
+      { key: "total_bs", label: "Total Bs", value: bs(TOTAL_BS), strong: true },
+    ],
+    notesLines: ["Sin observaciones."],
+    signatureLabel: "Firma / Sello",
+    defaultPageNumbers: false,
+  };
+}
+
+function buildModel(docType) {
+  if (docType === "sales_order" || docType === "quotation" || docType === "purchase_order") {
+    return orderModel(docType);
+  }
+  if (docType === "client_statement") return statementModel();
+  if (docType === "shift_close") return shiftCloseModel();
+  if (docType === "daily_close") return dailyCloseModel();
+  if (docType === "payroll_slip") return payrollModel();
+  if (docType === "control_interno") return controlInternoModel();
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* 选项工具                                                             */
+/* ------------------------------------------------------------------ */
+
+const optsOf = (block) => (block && block.options) || {};
+const on = (opts, key, fallback = true) =>
+  opts[key] === undefined || opts[key] === null ? fallback : Boolean(opts[key]);
+
+const COLUMN_OPTION = {
+  item_no: "show_item_no",
+  code: "show_code",
+  unit_price: "show_unit_price",
+  qty: "show_qty",
+  total: "show_total",
+  system: "show_system",
+  real: "show_real",
+  difference: "show_difference",
+  cashier: "show_cashier",
+  closed_at: "show_closed_at",
+  due_date: "show_due_date",
+  days_overdue: "show_days_overdue",
+  paid: "show_paid",
+  pending: "show_pending",
+};
+
+function textLines(lines) {
+  return (lines || [])
+    .map(([label, value]) => {
+      const l = label ? `<span class="kv-label">${esc(label)}</span>` : "";
+      return `<div class="kv-line">${l}<span>${esc(value)}</span></div>`;
+    })
+    .join("");
+}
+
+/* ------------------------------------------------------------------ */
+/* 各区块 HTML                                                          */
+/* ------------------------------------------------------------------ */
+
+function headerBlock(block, model) {
+  const o = optsOf(block);
+  const color = safeColor(o.title_color, model.defaultTitleColor || "#111827");
+  const showCompany = on(o, "show_company", true) && model.company;
+  const showTitle = on(o, "show_title", true);
+  const showDocNo = on(o, "show_doc_no", true);
+  const left = showCompany
+    ? `<div class="company">
+         <div class="company-name">${esc(model.company.name)}</div>
+         <div class="company-meta">
+           <span>RIF: ${esc(model.company.rif)}</span>
+           <span>${esc(model.company.address)}</span>
+           <span>${esc(model.company.phone)}</span>
+         </div>
+       </div>`
+    : "";
+  const rightParts = [];
+  if (showTitle) rightParts.push(`<div class="doc-title" style="color:${color}">${esc(model.title || "")}</div>`);
+  if (showDocNo && model.docNo) rightParts.push(`<div class="doc-line">${esc(model.docNo)}</div>`);
+  const showDate = on(o, model.dateOption || "show_doc_no", true);
+  if (showDate && model.dateLine) rightParts.push(`<div class="doc-line muted">${esc(model.dateLine)}</div>`);
+  const right = rightParts.length ? `<div class="doc-head-right">${rightParts.join("")}</div>` : "";
+  if (!left && !right) return "";
+  return `<div class="doc-head">${left}${right}</div>${
+    showTitle || (showDocNo && model.docNo)
+      ? `<div class="head-rule" style="background:${color}"></div>`
+      : ""
+  }`;
+}
+
+function partiesBlock(block, model) {
+  const o = optsOf(block);
+  const showLeft = on(o, "show_company", true);
+  const showRight = on(o, "show_client", true);
+  const parts = [];
+  if (showLeft && model.partyLeft) {
+    parts.push(`<div class="party">
+      <h3>${esc(model.partyLeft.title)}</h3>
+      ${textLines(model.partyLeft.lines)}
+    </div>`);
+  }
+  if (showRight && model.partyRight) {
+    parts.push(`<div class="party">
+      <h3>${esc(model.partyRight.title)}</h3>
+      ${textLines(model.partyRight.lines)}
+    </div>`);
+  }
+  if (!parts.length) return "";
+  return `<div class="parties" style="grid-template-columns:repeat(${parts.length},1fr)">${parts.join("")}</div>`;
+}
+
+function metaBlock(block, model) {
+  const o = optsOf(block);
+  if (model.family === "report") {
+    if (!model.metaLines || !model.metaLines.length) return "";
+    return `<div class="meta-lines">${model.metaLines.map((line) => `<div>${esc(line)}</div>`).join("")}</div>`;
+  }
+  if (model.family === "preprint") {
+    const lines = [];
+    if (on(o, "show_doc_no", true)) lines.push(["Nro:", model.orderNo]);
+    if (on(o, "show_date", true)) lines.push(["Fecha:", model.dateLine]);
+    lines.push(["Vendedor:", model.seller]);
+    return `<div class="meta-grid">${lines
+      .map(
+        ([label, value]) =>
+          `<div class="kv-line"><span class="kv-label">${esc(label)}</span><span>${esc(value)}</span></div>`,
+      )
+      .join("")}</div>`;
+  }
+  const lines = (model.metaLines || []).filter((line) => on(o, line.key, true));
+  if (!lines.length) return "";
+  return `<div class="meta-grid">${lines
+    .map(
+      (line) =>
+        `<div class="kv-line"><span class="kv-label">${esc(line.label)}</span><span>${esc(line.value)}</span></div>`,
+    )
+    .join("")}</div>`;
+}
+
+function itemsBlock(block, model) {
+  const o = optsOf(block);
+  let columns = (model.columns || []).filter((col) => {
+    const optionKey = COLUMN_OPTION[col.key];
+    return !optionKey || on(o, optionKey, true);
+  });
+  if (!columns.length) return "";
+
+  let rows = model.rows || [];
+  if (model.family === "preprint") {
+    const limit = Number(o.rows_per_page);
+    if (Number.isFinite(limit) && limit > 0 && rows.length > limit) {
+      const hiddenCount = rows.length - limit;
+      rows = rows.slice(0, limit);
+      rows = rows.concat([{ __more: `… ${hiddenCount} fila(s) más en la siguiente página` }]);
+    }
+  }
+
+  const widthMode = String(o.column_width || "auto");
+  let weights = columns.map((c) => Number(c.w) || 10);
+  if (widthMode === "equal") weights = columns.map(() => 1);
+  if (widthMode === "first_wide") weights = columns.map((_, i) => (i === 0 ? 2 : 1));
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  const widthPercents = weights.map((w) => ((w / sum) * 100).toFixed(2) + "%");
+
+  const alignMode = String(o.align || "auto");
+  const cellAlign = (col) => (alignMode === "auto" ? col.align || "left" : alignMode);
+  const fontSize = String(o.font_size || "normal");
+  const tight = model.family === "preprint" || columns.length >= 8;
+  const cls = [
+    "data",
+    tight ? "tight" : "",
+    o.compact ? "compact" : "",
+    fontSize === "small" ? "font-small" : fontSize === "large" ? "font-large" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const head = columns
+    .map((col) => `<th style="text-align:${cellAlign(col)}">${esc(col.label).replace(/\n/g, "<br>")}</th>`)
+    .join("");
+  const body = rows
+    .map((row) => {
+      if (row.__more) {
+        return `<tr class="more-row"><td colspan="${columns.length}">${esc(row.__more)}</td></tr>`;
+      }
+      return `<tr>${columns
+        .map((col) => {
+          const align = cellAlign(col);
+          const numeric = align === "right" || align === "center";
+          return `<td${numeric ? ' class="num"' : ""} style="text-align:${align}">${esc(row[col.key] ?? "")}</td>`;
+        })
+        .join("")}</tr>`;
+    })
+    .join("");
+
+  const extra =
+    model.family === "payslip" && on(o, "show_employer_contributions", true) && model.employerLine
+      ? `<div class="muted-note">${esc(model.employerLine)}</div>`
+      : "";
+
+  return `<table class="${cls}">
+    <colgroup>${widthPercents.map((w) => `<col style="width:${w}">`).join("")}</colgroup>
+    <thead><tr>${head}</tr></thead>
+    <tbody>${body}</tbody>
+  </table>${extra}`;
+}
+
+function totalsBlock(block, model) {
+  const o = optsOf(block);
+  const rows = model.totals || [];
+  const visible = rows.filter((row) => {
+    if (model.family === "statement") {
+      if (row.key === "total_debt") return on(o, "show_total_debt", true);
+      if (row.key === "overdue") return on(o, "show_overdue", true);
+      return true;
+    }
+    if (model.family === "preprint") {
+      if (row.key === "bcv_rate") return on(o, "show_rate", true);
+      if (row.key === "total_bs") return on(o, "dual_currency", true);
+      return true;
+    }
+    if (model.family === "payslip" || model.family === "report") return true;
+    // pdf 家族
+    if (row.key === "bcv_rate") return on(o, "show_bcv_rate", true);
+    if (row.key === "discount") return on(o, "show_discount", true);
+    if (row.key === "tax_iva" || row.key === "tax_igtf") return on(o, "show_tax", true);
+    if (row.key === "subtotal_bs" || row.key === "total_bs") return on(o, "dual_currency", true);
+    return true;
+  });
+
+  if (model.family === "statement") {
+    if (!visible.length) return "";
+    const cells = visible
+      .map(
+        (row) =>
+          `<div class="money-cell"><b>${esc(row.label)}</b> <span class="money-red">${esc(row.value)}</span></div>`,
+      )
+      .join("");
+    return `<div class="money-row" style="grid-template-columns:repeat(${visible.length},1fr)">${cells}</div>`;
+  }
+
+  const html = [];
+  if (visible.length) {
+    html.push(`<div class="totals-wrap"><div class="totals-list">${visible
+      .map(
+        (row) =>
+          `<div class="total-row${row.strong ? " strong" : ""}">
+             <span class="t-label">${esc(row.label)}</span>
+             <span class="t-val">${esc(row.value)}</span>
+           </div>`,
+      )
+      .join("")}</div></div>`);
+  }
+  if (model.family === "payslip") {
+    if (model.totalsLines?.length) {
+      html.unshift(
+        `<div class="totals-lines">${model.totalsLines.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`,
+      );
+    }
+    if (model.netLabel) {
+      html.push(
+        `<div class="net-row"><span>${esc(model.netLabel)}</span><span class="net-val">${esc(model.netValue)}</span></div>`,
+      );
+    }
+    if (on(o, "show_payment_status", true) && model.statusLine) {
+      html.push(`<div class="muted-note">${esc(model.statusLine)}</div>`);
+    }
+  }
+  return html.join("");
+}
+
+function paymentsBlock(block, model) {
+  const o = optsOf(block);
+  const payments = model.payments;
+  if (!payments) return "";
+  const rows = (payments.rows || []).filter((row) => {
+    if (row.key === "reference") return on(o, "show_reference", true);
+    if (row.key === "change") return on(o, "show_change", true);
+    return true;
+  });
+  return `<div class="block-title">${esc(payments.title || "PAGOS")}</div>${
+    rows.length
+      ? `<table class="data mini"><tbody>${rows
+          .map(
+            (row) =>
+              `<tr><td>${esc(row.label)}</td><td class="right">${esc(row.value)}</td></tr>`,
+          )
+          .join("")}</tbody></table>`
+      : `<p class="placeholder">Sin pagos registrados</p>`
+  }`;
+}
+
+function notesBlock(block, model) {
+  const o = optsOf(block);
+  const lines = [...(model.notesLines || [])];
+  const extra = String(o.text || "").trim();
+  if (extra) lines.push(extra);
+  return `<div class="block-title">OBSERVACIONES</div>${
+    lines.length
+      ? `<div class="notes">${lines.map((line) => `<div>${esc(line)}</div>`).join("")}</div>`
+      : `<p class="placeholder">Sin observaciones</p>`
+  }`;
+}
+
+function signaturesBlock(block, model) {
+  const o = optsOf(block);
+  const base = model.signatures || [];
+  let labels = base.slice();
+  if (model.family === "payslip") {
+    labels = [0, 1].map((i) => {
+      const key = i === 0 ? "left_label" : "right_label";
+      return String(o[key] || "").trim() || base[i] || "";
+    });
+  } else if (model.family === "report") {
+    labels = base.map((label, i) => {
+      const key = ["first_label", "second_label", "third_label"][i];
+      return key ? String(o[key] || "").trim() || label : label;
+    });
+  }
+  if (!labels.length) return "";
+  return `<div class="sigs" style="grid-template-columns:repeat(${labels.length},1fr)">${labels
+    .map(
+      (label) =>
+        `<div class="sig"><div class="sig-space"></div><div class="sig-label">${esc(label)}</div></div>`,
+    )
+    .join("")}</div>`;
+}
+
+function footerBlock(block, model) {
+  const o = optsOf(block);
+  const custom = String(o.text || "").trim();
+  const note = custom || model.footerNote || "";
+  const meta = model.family === "payslip" && !custom ? model.footerMeta || "" : "";
+  const showPages = on(o, "show_page_numbers", Boolean(model.defaultPageNumbers));
+  if (!note && !meta && !showPages) return "";
+  return `<div class="doc-footer">
+    <span>${esc(note)}${meta ? `<span class="footer-sep">·</span>${esc(meta)}` : ""}</span>
+    ${showPages ? `<span>Página 1 de 1</span>` : ""}
+  </div>`;
+}
+
+function prefaceHeaderForPayroll(block, model) {
+  const o = optsOf(block);
+  const color = safeColor(o.title_color, model.defaultTitleColor);
+  const company =
+    on(o, "show_company", true) && model.company
+      ? `<div class="company">
+           <div class="company-name">${esc(model.company.name)}</div>
+           <div class="company-meta">
+             <span>RIF: ${esc(model.company.rif)}</span>
+             <span>${esc(model.company.address)}</span>
+           </div>
+         </div>`
+      : "";
+  const docNo = on(o, "show_doc_no", true) && model.docNo ? `<div class="doc-line">${esc(model.docNo)}</div>` : "";
+  const worker = model.workerLines?.length
+    ? `<div class="worker-grid">${model.workerLines
+        .map(
+          ([label, value]) =>
+            `<div class="kv-line"><span class="kv-label">${esc(label)}</span><span>${esc(value)}</span></div>`,
+        )
+        .join("")}</div>`
+    : "";
+  return `<div class="doc-head">
+      ${company}
+      <div class="doc-head-right">
+        <div class="doc-title" style="color:${color}">${esc(model.title)}</div>
+        ${docNo}
+        <div class="doc-line muted">${esc(model.copyLabel || "")}</div>
+      </div>
+    </div>
+    <div class="head-rule" style="background:${color}"></div>
+    ${worker}`;
+}
+
+function prefaceHeaderForControlInterno(block, model) {
+  const o = optsOf(block);
+  const showCompany = on(o, "show_company", true);
+  const company = showCompany
+    ? `<div class="company">
+         <div class="company-name">${esc(COMPANY.name)}</div>
+         <div class="company-meta"><span>RIF: ${esc(COMPANY.rif)}</span><span>${esc(COMPANY.address)}</span></div>
+       </div>`
+    : "";
+  return `<div class="doc-head">
+      ${company}
+      <div class="doc-head-right">
+        <div class="doc-title" style="color:${model.defaultTitleColor}">${esc(model.title)}</div>
+      </div>
+    </div>
+    <div class="head-rule" style="background:${model.defaultTitleColor}"></div>`;
+}
+
+function controlInternoClientBlock(block, model) {
+  const o = optsOf(block);
+  const lines = (model.clientLines || []).filter((line) => {
+    if (line.key === "client") return on(o, "show_client", true);
+    if (line.key === "client_rif") return on(o, "show_client_rif", true);
+    return true;
+  });
+  if (!lines.length) return "";
+  return `<div class="party party-inline">
+    ${lines
+      .map(
+        (line) =>
+          `<div class="kv-line"><span class="kv-label">${esc(line.label)}</span><span>${esc(line.value)}</span></div>`,
+      )
+      .join("")}
+  </div>`;
+}
+
+function controlInternoSignatureBlock(block, model) {
+  return `<div class="sigs" style="grid-template-columns:1fr 1fr">
+    <div class="sig"><div class="sig-space"></div><div class="sig-label">${esc(model.signatureLabel)}</div></div>
+    <div></div>
+  </div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* 区块分发                                                             */
+/* ------------------------------------------------------------------ */
+
+function renderBlock(block, model) {
+  const type = block.type;
+  if (model.family === "payslip") {
+    if (type === "header") return prefaceHeaderForPayroll(block, model);
+    if (type === "items") return itemsBlock(block, model);
+    if (type === "totals") return totalsBlock(block, model);
+    if (type === "signatures") return signaturesBlock(block, model);
+    if (type === "footer") return footerBlock(block, model);
+    return "";
+  }
+  if (model.family === "preprint") {
+    if (type === "header") return prefaceHeaderForControlInterno(block, model);
+    if (type === "client_block") return controlInternoClientBlock(block, model);
+    if (type === "meta") return metaBlock(block, model);
+    if (type === "items") return itemsBlock(block, model);
+    if (type === "totals") return totalsBlock(block, model);
+    if (type === "notes") return notesBlock(block, model);
+    if (type === "signature") return controlInternoSignatureBlock(block, model);
+    return "";
+  }
+  switch (type) {
+    case "header":
+      return headerBlock(block, model);
+    case "parties":
+      return partiesBlock(block, model);
+    case "meta":
+      return metaBlock(block, model);
+    case "items":
+      return itemsBlock(block, model);
+    case "totals":
+      return totalsBlock(block, model);
+    case "payments":
+      return paymentsBlock(block, model);
+    case "notes":
+      return notesBlock(block, model);
+    case "signatures":
+      return signaturesBlock(block, model);
+    case "footer":
+      return footerBlock(block, model);
+    default:
+      return "";
+  }
+}
+
+function buildCss(paper, pxWidth) {
+  const mm = PAPER_MM[paper] || PAPER_MM.a4;
+  const scale = pxWidth / 794;
+  const padX = Math.round(52 * scale);
+  const padY = Math.round(44 * scale);
+  const baseFont = Math.max(8.5, 11.5 * scale).toFixed(1);
+  return `
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #e8ecf2; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: #111827;
+      -webkit-font-smoothing: antialiased;
+    }
+    .viewport { padding: 18px; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; }
+    .sheet {
+      width: ${pxWidth}px;
+      min-height: ${Math.round((pxWidth * mm.h) / mm.w)}px;
+      background: #fff;
+      padding: ${padY}px ${padX}px ${Math.round(padY * 0.85)}px;
+      box-shadow: 0 6px 24px rgba(15,23,42,.16);
+      font-size: ${baseFont}px;
+      line-height: 1.42;
+      display: flex;
+      flex-direction: column;
+      gap: 1.05em;
+    }
+    .pdf-block { min-width: 0; border-radius: 2px; }
+    .doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.4em; }
+    .company-name { font-size: 1.65em; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; }
+    .company-meta { margin-top: .28em; color: #6b7280; font-size: .86em; display: flex; flex-direction: column; gap: .1em; }
+    .doc-head-right { text-align: right; flex-shrink: 0; }
+    .doc-title { font-size: 1.42em; font-weight: 800; letter-spacing: .02em; line-height: 1.2; }
+    .doc-line { font-size: .95em; margin-top: .22em; }
+    .doc-line.muted { color: #6b7280; font-size: .88em; }
+    .head-rule { height: 2px; width: 100%; border-radius: 1px; margin-top: .35em; opacity: .9; }
+    .parties { display: grid; gap: 1em; }
+    .party {
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      padding: .65em .8em;
+      background: #fbfcfd;
+      min-width: 0;
+    }
+    .party h3 {
+      margin: 0 0 .35em;
+      font-size: .82em;
+      letter-spacing: .07em;
+      color: #b91c1c;
+      text-transform: uppercase;
+    }
+    .party-inline { display: flex; flex-direction: column; gap: .25em; }
+    .kv-line { display: flex; flex-wrap: wrap; gap: .25em; font-size: .94em; padding: .06em 0; }
+    .kv-label { font-weight: 700; color: #111827; }
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .2em 1.8em; }
+    .meta-lines { display: flex; flex-direction: column; gap: .18em; font-size: .94em; }
+    .meta-lines > div:last-child { color: #6b7280; font-size: .9em; }
+    .block-title {
+      font-size: .88em;
+      font-weight: 800;
+      letter-spacing: .08em;
+      border-bottom: 1.5px solid #111827;
+      padding-bottom: .22em;
+      margin-bottom: .5em;
+    }
+    table.data { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    table.data th {
+      background: #eef2f7;
+      font-size: .88em;
+      font-weight: 700;
+      padding: .45em .45em;
+      border: 1px solid #d1d5db;
+      line-height: 1.25;
+    }
+    table.data td {
+      padding: .42em .45em;
+      border: 1px solid #e5e7eb;
+      font-size: .94em;
+      overflow-wrap: anywhere;
+    }
+    table.data.compact th, table.data.compact td { padding: .25em .4em; }
+    table.data.tight { font-size: .8em; }
+    table.data.tight th, table.data.tight td { padding: .3em .25em; overflow-wrap: normal; }
+    table.data td.num { white-space: nowrap; }
+    table.data.font-small { font-size: .86em; }
+    table.data.font-large { font-size: 1.16em; }
+    table.data.mini td { border: 1px solid #e5e7eb; }
+    table.data td.right, table.data th.right { text-align: right; }
+    table.data .more-row td { text-align: center; color: #6b7280; font-style: italic; }
+    .totals-wrap { display: flex; justify-content: flex-end; }
+    .totals-list {
+      min-width: 17em;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      padding: .5em .75em;
+      display: flex;
+      flex-direction: column;
+      gap: .22em;
+      background: #fcfcfd;
+    }
+    .total-row { display: flex; justify-content: space-between; gap: 1.2em; font-size: .94em; }
+    .total-row .t-val { font-variant-numeric: tabular-nums; }
+    .total-row.strong {
+      border-top: 1.5px solid #111827;
+      margin-top: .15em;
+      padding-top: .3em;
+      font-weight: 800;
+    }
+    .money-row { display: grid; gap: .8em; }
+    .money-cell {
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      padding: .55em .7em;
+      text-align: center;
+      font-size: 1.02em;
+      background: #fcfcfd;
+    }
+    .money-red { color: #dc2626; font-weight: 800; }
+    .totals-lines { display: flex; flex-direction: column; gap: .15em; font-size: .94em; margin-bottom: .5em; }
+    .net-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 2px solid #111827;
+      border-bottom: 2px solid #111827;
+      padding: .4em .2em;
+      margin-top: .6em;
+      font-weight: 800;
+      letter-spacing: .03em;
+    }
+    .net-val { font-size: 1.35em; }
+    .muted-note { color: #6b7280; font-size: .88em; margin-top: .55em; }
+    .notes { display: flex; flex-direction: column; gap: .18em; font-size: .93em; }
+    .placeholder { margin: 0; color: #9ca3af; font-style: italic; font-size: .93em; }
+    .sigs { display: grid; gap: 1.4em; margin-top: .4em; }
+    .sig { text-align: center; font-size: .92em; }
+    .sig-space { height: 2.6em; border-bottom: 1px solid #111827; margin-bottom: .3em; }
+    .sig-label { color: #374151; }
+    .doc-footer {
+      margin-top: auto;
+      padding-top: .55em;
+      border-top: 1px solid #d1d5db;
+      display: flex;
+      justify-content: space-between;
+      gap: 1em;
+      color: #6b7280;
+      font-size: .86em;
+    }
+    .footer-sep { margin: 0 .4em; }
+    .worker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .2em 1.8em; margin-top: .7em; }
+  `;
+}
+
+/**
+ * 生成 A4/A5/Carta/Control Interno 预览 HTML。
+ * 模板未启用/无法识别的区块跳过；每个可见区块带 data-block-type 供纸面拖拽。
+ */
+export function renderPdfPreviewHtml(docType, paper, template) {
+  const model = buildModel(docType);
+  if (!model) return "";
+  const blocks = Array.isArray(template?.blocks) ? template.blocks : [];
+  const sections = [];
+  for (const block of blocks) {
+    if (!block || block.enabled === false) continue;
+    const inner = renderBlock(block, model);
+    if (!inner) continue;
+    sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}">${inner}</section>`);
+  }
+  const mm = PAPER_MM[paper] || PAPER_MM.a4;
+  const pxWidth = Math.round((mm.w / 210) * 794);
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista previa</title>
+<style>${buildCss(paper, pxWidth)}</style>
+</head>
+<body>
+<div class="viewport">
+  <main class="sheet">
+    ${sections.join("\n    ")}
+  </main>
+</div>
+</body>
+</html>`;
+}
+
+export const PDF_PREVIEW_DOC_TYPES = [
+  "sales_order",
+  "quotation",
+  "purchase_order",
+  "client_statement",
+  "shift_close",
+  "daily_close",
+  "payroll_slip",
+  "control_interno",
+];
