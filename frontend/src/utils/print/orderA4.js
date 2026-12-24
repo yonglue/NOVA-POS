@@ -1,5 +1,6 @@
 import { apiFetch, readApiError } from "../api";
 import { isDesktopShell } from "./pdf";
+import { pdfPaperQuery } from "./pdfPaper";
 
 const downloadBlob = (url, filename) => {
   const link = document.createElement("a");
@@ -54,7 +55,7 @@ export async function printOrPreviewOrderA4(
     const copyCount = Number.isInteger(copies) && copies > 1 ? Math.min(copies, 5) : 1;
     const copyQuery = copyCount > 1 ? `&copies=${copyCount}` : "";
     const res = await apiFetch(
-      `/api/quotations/download/${id}?source=${source}${copyQuery}`,
+      `/api/quotations/download/${id}?source=${source}${copyQuery}${pdfPaperQuery()}`,
     );
     if (!res.ok) throw new Error(await readApiError(res));
     const blob = await res.blob();

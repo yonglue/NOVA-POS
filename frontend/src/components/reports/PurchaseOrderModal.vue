@@ -73,6 +73,7 @@
 </template>
 
 <script setup>
+import { pdfPaperQuery } from "../../utils/print/pdfPaper";
 import { computed, ref, watch } from "vue";
 import { Printer } from "lucide-vue-next";
 import BaseModal from "../ui/BaseModal.vue";
@@ -185,7 +186,7 @@ async function printOrder() {
   const win = isDesktopShell() ? null : window.open("", "_blank");
   try {
     const copy = showFinances.value ? "full" : "receipt";
-    const res = await apiFetch(`/api/purchase-orders/${props.orderId}/pdf?copy=${copy}`);
+    const res = await apiFetch(`/api/purchase-orders/${props.orderId}/pdf?copy=${copy}${pdfPaperQuery()}`);
     if (!res.ok) throw new Error(await readApiError(res));
     const url = URL.createObjectURL(await res.blob());
     presentPdf(url, { filename: `PO_${props.orderId}.pdf`, win });

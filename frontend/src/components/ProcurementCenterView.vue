@@ -1079,6 +1079,7 @@
 </template>
 
 <script setup>
+import { pdfPaperQuery } from "../utils/print/pdfPaper";
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 import {
   Package,
@@ -2598,7 +2599,7 @@ const printA4PurchaseOrder = async (order) => {
   }
   try {
     const copy = hasPermission("data:cost_view") ? "full" : "receipt";
-    const res = await apiFetch(`/api/purchase-orders/${id}/pdf?copy=${copy}`);
+    const res = await apiFetch(`/api/purchase-orders/${id}/pdf?copy=${copy}${pdfPaperQuery()}`);
     if (!res.ok) throw new Error(await readApiError(res));
     const blob = await res.blob();
     releasePdfPreview();

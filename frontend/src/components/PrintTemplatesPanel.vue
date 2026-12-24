@@ -10,6 +10,23 @@
             {{ $tv("Elija qué bloques y opciones salen en cada documento, por papel y tipo de impresión. La factura fiscal no se configura aquí.") }}
           </p>
         </div>
+        <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2" data-testid="pdf-paper-picker">
+          <span class="text-xs font-semibold text-muted">{{ $tv("Papel PDF") }}</span>
+          <div class="inline-flex overflow-hidden rounded-lg border border-line">
+            <button
+              v-for="opt in pdfPaperOptions"
+              :key="opt.value"
+              type="button"
+              class="px-3 py-1.5 text-xs font-bold transition-colors"
+              :class="pdfPaper === opt.value ? 'bg-accent text-white' : 'bg-surface text-muted hover:bg-surface-raised'"
+              :data-testid="`pdf-paper-${opt.value}`"
+              @click="choosePdfPaper(opt.value)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
         <div class="flex items-center gap-2" data-testid="thermal-paper-picker">
           <span class="text-xs font-semibold text-muted">{{ $tv("Papel térmico") }}</span>
           <div class="inline-flex overflow-hidden rounded-lg border border-line">
@@ -25,6 +42,7 @@
               {{ opt.label }}
             </button>
           </div>
+        </div>
         </div>
       </div>
     </section>
@@ -367,6 +385,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { refreshPrintTemplate } from "../composables/usePrintTemplate";
 import { renderThermalHtml } from "../utils/print/receipt";
 import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
+import { getPdfPaper, setPdfPaper } from "../utils/print/pdfPaper";
 import { LABEL_PRESETS, buildLabelPrintDocument } from "../mobile/labelPrint";
 
 const { showToast } = useNotifications();
@@ -392,6 +411,13 @@ const thermalPaper = ref(getThermalPaper());
 const thermalPaperOptions = [
   { value: "thermal80", label: "80 mm" },
   { value: "thermal58", label: "58 mm" },
+];
+
+const pdfPaper = ref(getPdfPaper());
+const pdfPaperOptions = [
+  { value: "a4", label: "A4" },
+  { value: "a5", label: "A5" },
+  { value: "letter", label: "Carta" },
 ];
 
 const sampleReceipt = {
@@ -511,6 +537,11 @@ const previewHtml = computed(() => {
 function chooseThermalPaper(value) {
   thermalPaper.value = setThermalPaper(value);
   showToast(localize("Papel térmico actualizado"), "success");
+}
+
+function choosePdfPaper(value) {
+  pdfPaper.value = setPdfPaper(value);
+  showToast(localize("Papel PDF actualizado"), "success");
 }
 
 async function loadList() {
