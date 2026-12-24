@@ -500,6 +500,12 @@ def test_pdf_custom_headers_and_thermal_new_options_defaults():
     blocks = {b["type"]: b["options"] for b in thermal["blocks"]}
     assert blocks["header"]["show_phone"] is True
     assert blocks["header"]["separator_style"] == "dashed"
+    assert blocks["header"]["show_copy_label"] is True
+    assert blocks["header"]["show_doc_title"] is True
+    assert blocks["items"]["show_unit"] is True
+    assert blocks["totals"]["show_igtf"] == "auto"
+    assert blocks["payments"]["show_title"] is True
+    assert blocks["payments"]["title"] == ""
     assert blocks["meta"]["show_client_rif"] is True
     assert blocks["meta"]["show_fiscal_control"] is True
     assert blocks["meta"]["show_fiscal_machine"] is True
@@ -510,6 +516,11 @@ def test_pdf_custom_headers_and_thermal_new_options_defaults():
     by_type = {x["type"]: x["options"] for x in thermal["blocks"]}
     by_type["header"]["show_phone"] = False
     by_type["header"]["separator_style"] = "solid"
+    by_type["header"]["show_copy_label"] = False
+    by_type["header"]["show_doc_title"] = False
+    by_type["items"]["show_unit"] = False
+    by_type["totals"]["show_igtf"] = "hide"
+    by_type["payments"].update({"show_title": False, "title": "Forma de pago:"})
     by_type["footer"]["qr_ec"] = "H"
     by_type["footer"]["barcode_format"] = "ean13"
     by_type["footer"]["barcode_width"] = 3
@@ -520,6 +531,12 @@ def test_pdf_custom_headers_and_thermal_new_options_defaults():
     assert b["footer"]["barcode_width"] == 3
     assert b["header"]["show_phone"] is False
     assert b["header"]["separator_style"] == "solid"
+    assert b["header"]["show_copy_label"] is False
+    assert b["header"]["show_doc_title"] is False
+    assert b["items"]["show_unit"] is False
+    assert b["totals"]["show_igtf"] == "hide"
+    assert b["payments"]["show_title"] is False
+    assert b["payments"]["title"] == "Forma de pago:"
 
     t58 = svc.default_body("sales_receipt", "thermal58", "escpos")
     b58 = {x["type"]: x["options"] for x in t58["blocks"]}

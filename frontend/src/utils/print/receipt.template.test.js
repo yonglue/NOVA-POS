@@ -257,3 +257,48 @@ describe("template general settings on thermal", () => {
     expect(hidden).not.toContain("Métodos de Pago:");
   });
 });
+
+describe("thermal additional fine-grained options", () => {
+  const data = {
+    ...sampleData,
+    copy_label: "COPIA CLIENTE",
+    document_title: "RECIBO DE VENTA",
+    igtf_amount_usd: 2,
+    items: [{ name: "Filtro de aceite", oem: "OEM-123", quantity: 2, unit_label: "Unidad", price: 10 }],
+    payment: { cashBs: 2000 },
+  };
+
+  it("hides copy label, document title, item unit, IGTF and payment title", () => {
+    const html = renderThermalHtml(data, {
+      template: allBlocks({
+        header: { show_copy_label: false, show_doc_title: false },
+        items: { show_unit: false },
+        totals: { show_igtf: "hide" },
+        payments: { show_title: false },
+      }),
+    });
+    expect(html).not.toContain("COPIA CLIENTE");
+    expect(html).not.toContain("RECIBO DE VENTA");
+    expect(html).not.toContain("2 Unidad ×");
+    expect(html).not.toContain("IGTF:");
+    expect(html).not.toContain("Métodos de Pago:");
+    expect(html).toContain("TOTAL BS:");
+  });
+
+  it("keeps IGTF following show_tax on auto and supports custom title / forced IGTF", () => {
+    const linked = renderThermalHtml(data, {
+      template: allBlocks({ totals: { show_tax: false } }),
+    });
+    expect(linked).not.toContain("IGTF:");
+
+    const forced = renderThermalHtml(data, {
+      template: allBlocks({
+        totals: { show_tax: false, show_igtf: "show" },
+        payments: { title: "Forma de pago:" },
+      }),
+    });
+    expect(forced).toContain("IGTF:");
+    expect(forced).toContain("Forma de pago:");
+    expect(forced).not.toContain("Métodos de Pago:");
+  });
+});

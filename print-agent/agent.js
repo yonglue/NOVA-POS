@@ -678,8 +678,8 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
     if (o("header", "show_phone", true) && companyPhone) h += center(`Tel: ${companyPhone}`);
     const extraHeader = String(o("header", "text", "") || "").trim();
     if (extraHeader) h += center(extraHeader);
-    if (copyLabel) h += center(copyLabel);
-    if (docTitle) h += center(docTitle);
+    if (o("header", "show_copy_label", true) && copyLabel) h += center(copyLabel);
+    if (o("header", "show_doc_title", true) && docTitle) h += center(docTitle);
     if (fiscalWarning) h += center(fiscalWarning);
     if (offlinePending || offlineNote) {
       h += "\x1B\x45\x01"; // bold
@@ -718,6 +718,7 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
     const nameLines = Math.max(1, Math.min(3, Number(o("items", "name_lines", 2)) || 2));
     const showCode = Boolean(o("items", "show_code", false));
     const showQty = Boolean(o("items", "show_qty", true));
+    const showUnit = Boolean(o("items", "show_unit", true));
     const showUnitPrice = Boolean(o("items", "show_unit_price", true));
     const showLineTotal = Boolean(o("items", "show_line_total", true));
     let it = "";
@@ -729,7 +730,7 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
       const lineTotalBs = lineTotalUsd * scale;
       const qtyLabel = Number.isInteger(qty) ? String(qty) : money(qty);
       const unit = pick(item.unit_label, item.unit, "");
-      const qtyPart = showQty ? `${qtyLabel}${unit ? " " + unit : ""}` : "";
+      const qtyPart = showQty ? `${qtyLabel}${showUnit && unit ? " " + unit : ""}` : "";
       const pricePart = showUnitPrice ? `Bs.${money(priceBs)}` : "";
       const calcLeft = [qtyPart, pricePart].filter(Boolean).join(" x ");
 
@@ -757,6 +758,8 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
   if (has("totals")) {
     const showDiscount = Boolean(o("totals", "show_discount", true));
     const showTax = Boolean(o("totals", "show_tax", true));
+    const igtfMode = String(o("totals", "show_igtf", "auto"));
+    const showIgtf = igtfMode === "show" ? true : igtfMode === "hide" ? false : showTax;
     let t = "";
     if (showDiscount && grossBs > 0 && discountBs > 0) {
       t += row("Importe bruto:", `Bs. ${money(grossBs)}`);
@@ -766,7 +769,7 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
     }
     if (o("totals", "show_subtotal", true) && baseBs > 0) t += row("Subtotal:", `Bs. ${money(baseBs)}`);
     if (showTax && taxBs > 0) t += row("IVA:", `Bs. ${money(taxBs)}`);
-    if (showTax && igtfBs > 0) t += row("IGTF:", `Bs. ${money(igtfBs)}`);
+    if (showIgtf && igtfBs > 0) t += row("IGTF:", `Bs. ${money(igtfBs)}`);
     t += "\x1B\x45\x01"; // bold
     t += row("TOTAL BS:", `Bs. ${money(totalBs)}`);
     t += "\x1B\x45\x00";
@@ -790,7 +793,10 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
   }
 
   if (has("payments") && (paymentRows.length || (!hideEmpty && data.payment_method))) {
-    let p = line("Métodos de Pago:");
+    const showPayTitle = Boolean(o("payments", "show_title", true));
+    const payTitle =
+      String(o("payments", "title", "") || "").trim() || "Métodos de Pago:";
+    let p = showPayTitle ? line(payTitle) : "";
     if (paymentRows.length) {
       for (const pay of paymentRows) p += row(pay.label, `Bs. ${money(pay.amountBs)}`);
       if (reference && o("payments", "show_reference", true)) p += row("Referencia:", reference);

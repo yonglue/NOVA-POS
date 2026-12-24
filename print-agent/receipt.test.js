@@ -186,3 +186,50 @@ test("ESC/POS honours template copies and hide_empty_blocks", () => {
   assert.doesNotMatch(out, /Métodos de Pago:/);
   assert.equal((out.match(/\x1D\x56\x41\x00/g) || []).length, 2);
 });
+
+test("ESC/POS template supports copy/title/unit/IGTF/payment title switches", () => {
+  const data = {
+    ...base,
+    company_name: "Repuestos Caracas",
+    copy_label: "COPIA CLIENTE",
+    document_title: "RECIBO DE VENTA",
+    igtf_amount_usd: 2,
+    items: [{ name: "Filtro", quantity: 2, unit_label: "Unidad", price: 10 }],
+    total_usd: 20,
+    total_bs: 2000,
+    payment: { cashBs: 2000 },
+  };
+  const hidden = renderReceipt({
+    ...data,
+    template: tpl({
+      header: { show_copy_label: false, show_doc_title: false },
+      items: { show_unit: false },
+      totals: { show_igtf: "hide" },
+      payments: { show_title: false },
+      footer: { show_thanks: false },
+    }),
+  });
+  assert.doesNotMatch(hidden, /COPIA CLIENTE/);
+  assert.doesNotMatch(hidden, /RECIBO DE VENTA/);
+  assert.doesNotMatch(hidden, /2 Unidad/);
+  assert.doesNotMatch(hidden, /IGTF:/);
+  assert.doesNotMatch(hidden, /Métodos de Pago:/);
+
+  const auto = renderReceipt({
+    ...data,
+    template: tpl({ totals: { show_tax: false }, footer: { show_thanks: false } }),
+  });
+  assert.doesNotMatch(auto, /IGTF:/);
+
+  const forced = renderReceipt({
+    ...data,
+    template: tpl({
+      totals: { show_tax: false, show_igtf: "show" },
+      payments: { title: "Forma de pago:" },
+      footer: { show_thanks: false },
+    }),
+  });
+  assert.match(forced, /IGTF:/);
+  assert.match(forced, /Forma de pago:/);
+  assert.doesNotMatch(forced, /Métodos de Pago:/);
+});

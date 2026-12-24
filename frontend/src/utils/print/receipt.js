@@ -292,11 +292,11 @@ function thermalBarcodeSvg(value, { height = 60, fontSize = 9, format = "code128
   }
 }
 
-function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnitPrice, showLineTotal = true }) {
+function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnit = true, showUnitPrice, showLineTotal = true }) {
   const clampStyle = `display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${nameLines};overflow:hidden`;
   return items
     .map((item) => {
-      const qtyPart = showQty ? `${qtyText(item.qty)}${item.unit ? " " + esc(item.unit) : ""}` : "";
+      const qtyPart = showQty ? `${qtyText(item.qty)}${showUnit && item.unit ? " " + esc(item.unit) : ""}` : "";
       const pricePart = showUnitPrice ? money(item.priceBs, "Bs.") : "";
       const left = [qtyPart, pricePart].filter(Boolean).join(" × ");
       return `
@@ -349,9 +349,9 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
     let html = head.length ? `<div class="center">
     ${head.join("\n    ")}
   </div>` : "";
-    if (doc.copyLabel) html += `
+    if (opt("header", "show_copy_label", true) && doc.copyLabel) html += `
   <div class="copy center">${esc(doc.copyLabel)}</div>`;
-    if (doc.title) html += `
+    if (opt("header", "show_doc_title", true) && doc.title) html += `
   <div class="doc-title center">${esc(doc.title)}</div>`;
     if (fiscalWarning) html += `
   <div class="nofiscal center">${esc(fiscalWarning)}</div>`;
@@ -400,6 +400,7 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
           nameLines,
           showCode: Boolean(opt("items", "show_code", false)),
           showQty: Boolean(opt("items", "show_qty", true)),
+          showUnit: Boolean(opt("items", "show_unit", true)),
           showUnitPrice: Boolean(opt("items", "show_unit_price", true)),
           showLineTotal: Boolean(opt("items", "show_line_total", true)),
         })
@@ -411,6 +412,8 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
     const rows = [];
     const showDiscount = Boolean(opt("totals", "show_discount", true));
     const showTax = Boolean(opt("totals", "show_tax", true));
+    const igtfMode = String(opt("totals", "show_igtf", "auto"));
+    const showIgtf = igtfMode === "show" ? true : igtfMode === "hide" ? false : showTax;
     if (showDiscount && totals.grossBs > 0 && totals.discountBs > 0) {
       rows.push(`<div class="row"><span>${esc("Importe bruto:")}</span><span>${money(totals.grossBs, "Bs.")}</span></div>`);
     }
@@ -423,7 +426,7 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
     if (showTax && totals.taxBs > 0) {
       rows.push(`<div class="row"><span>${esc("IVA:")}</span><span>${money(totals.taxBs, "Bs.")}</span></div>`);
     }
-    if (showTax && totals.igtfBs > 0) {
+    if (showIgtf && totals.igtfBs > 0) {
       rows.push(`<div class="row"><span>IGTF:</span><span>${money(totals.igtfBs, "Bs.")}</span></div>`);
     }
     rows.push(`<div class="row total"><span>${esc("TOTAL BS:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>`);
@@ -463,8 +466,12 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
       rows.push(`<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>`);
     }
     if (hideEmpty && !rows.length) return "";
-    return `<div class="meta">
-    <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
+    const showTitle = Boolean(opt("payments", "show_title", true));
+    const payTitle = String(opt("payments", "title", "") || "").trim() || "Métodos de Pago:";
+    const titleHtml = showTitle
+      ? `\n    <div class="b" style="margin-bottom:2px">${esc(payTitle)}</div>`
+      : "";
+    return `<div class="meta">${titleHtml}
     ${rows.join("\n    ")}
   </div>`;
   };

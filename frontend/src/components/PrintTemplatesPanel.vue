@@ -374,7 +374,7 @@
                       v-model="block.options[opt.key]"
                       class="max-w-[130px] rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
                     >
-                      <option v-for="choice in opt.choices" :key="choice" :value="choice">{{ choice }}</option>
+                      <option v-for="choice in opt.choices" :key="choice" :value="choice">{{ $tv(layoutChoiceName(choice)) }}</option>
                     </select>
                     <span v-else-if="opt.type === 'color'" class="flex items-center gap-2">
                       <input
@@ -731,6 +731,8 @@ const sampleReceipt = {
   client_name: "Juan Pérez",
   cashier: "María",
   date: "23/12/2026",
+  document_title: "Recibo de venta",
+  copy_label: "COPIA CLIENTE",
   exchange_rate: 36.5,
   items: [
     { name: "Filtro de aceite premium", oem: "OEM-123", quantity: 2, unit_label: "Unidad", price: 10 },
@@ -741,6 +743,7 @@ const sampleReceipt = {
   client_discount_percent: 10,
   base_usd: 40.68,
   tax_usd: 4.32,
+  igtf_amount_usd: 1.5,
   total_usd: 45,
   total_bs: 1642.5,
   payment: { cardPos: 1000, cashBs: 642.5 },
@@ -789,6 +792,19 @@ const layoutChoiceName = (choice) =>
     dashed: "Línea discontinua",
     dotted: "Línea de puntos",
     none: "Sin borde",
+    small: "Pequeño",
+    normal: "Normal",
+    large: "Grande",
+    show: "Mostrar",
+    hide: "No mostrar",
+    left: "Izquierda",
+    center: "Centro",
+    right: "Derecha",
+    equal: "Iguales",
+    first_wide: "Primera más ancha",
+    doc_no: "Número de documento",
+    total: "Total",
+    custom: "Personalizado",
   })[choice] || choice;
 
 const comboGroups = computed(() => {

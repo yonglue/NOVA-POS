@@ -550,6 +550,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_rif": {"type": "bool", "default": True, "label": "Mostrar RIF"},
                 "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección"},
                 "show_phone": {"type": "bool", "default": True, "label": "Mostrar teléfono"},
+                "show_copy_label": {"type": "bool", "default": True, "label": "Mostrar etiqueta de copia"},
+                "show_doc_title": {"type": "bool", "default": True, "label": "Mostrar título del documento"},
                 "text": {"type": "text", "default": "", "max_len": 80, "label": "Texto adicional en encabezado"},
                 "font_scale": {"type": "enum", "default": "normal", "choices": ["small", "normal", "large"], "label": "Tamaño de fuente"},
                 "separator_style": {"type": "enum", "default": "dashed", "choices": ["dashed", "solid", "none"], "label": "Estilo de separador"},
@@ -574,6 +576,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_code": {"type": "bool", "default": False, "label": "Mostrar código del artículo"},
                 "show_unit_price": {"type": "bool", "default": True, "label": "Mostrar precio unitario"},
                 "show_qty": {"type": "bool", "default": True, "label": "Mostrar cantidad"},
+                "show_unit": {"type": "bool", "default": True, "label": "Mostrar unidad después de la cantidad"},
                 "show_line_total": {"type": "bool", "default": True, "label": "Mostrar importe por artículo"},
             },
         },
@@ -583,6 +586,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_discount": {"type": "bool", "default": True, "label": "Mostrar descuento"},
                 "show_subtotal": {"type": "bool", "default": True, "label": "Mostrar subtotal"},
                 "show_tax": {"type": "bool", "default": True, "label": "Mostrar IVA / impuesto"},
+                "show_igtf": {"type": "enum", "default": "auto", "choices": ["auto", "show", "hide"], "label": "Mostrar IGTF (auto = igual que IVA / impuesto)"},
                 "show_rate": {"type": "bool", "default": True, "label": "Mostrar tasa BCV"},
             },
         },
@@ -591,6 +595,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_change": {"type": "bool", "default": True, "label": "Mostrar cambio"},
                 "show_reference": {"type": "bool", "default": True, "label": "Mostrar referencia del pago"},
+                "show_title": {"type": "bool", "default": True, "label": "Mostrar título del bloque de pagos"},
+                "title": {"type": "text", "default": "", "max_len": 40, "label": "Título del bloque de pagos (vacío = predeterminado)"},
             },
         },
         "footer": {
