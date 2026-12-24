@@ -1,0 +1,297 @@
+# 打印格式模板（Print Templates）实施方案
+
+**日期**：2026-12-23　**状态**：决策已锁定（全都要），进入 P1
+**范围**：除税控发票（Factura / 税控机链路）外的全部打印输出——
+A4 / A5 / Letter、预印纸套打（Control Interno）、热敏 80 mm / 58 mm、价格标签（含自定义尺寸）；
+三条渲染通道：**PDF**（reportlab）、**HTML**（浏览器打印）、**ESC/POS**（本地打印代理）。
+
+---
+
+## 一、已锁定决策
+
+| # | 事项 | 决定 |
+| :--- | :--- | :--- |
+| 1 | 58 mm 热敏 | **做**：字符宽 32（80 mm 为 42），与 80 mm 共用 `thermal` 家族，只在默认模板上少几项 |
+| 2 | 标签自定义尺寸 | **做**：`paper_size` 宽高 mm 可调，内置 30×50 / 40×60 / 50×30 三个预设 |
+| 3 | 静默直打 ESC/POS | **也走模板**：字符版式（行宽 / 对齐 / 字号档 / 区块开关），由 `print-agent` 读取 |
+| 4 | 税控发票 | **不在范围**：与模板完全解耦，模板怎么改都不影响 fiscal 报文与税控机指令 |
+
+---
+
+## 二、总体结构
+
+```
+单据数据（order / quotation / statement / shift / payroll / label …）
+   │
+   ├─ 解析模板  resolve(doc_type, paper, renderer)
+   │       ├─ 有 active 自定义模板 → 用自定义
+   │       └─ 没有            → 内置默认模板（= 今天的版式）
+   │
+   ├─ 保存时严格校验 validate()：区块 / 选项 / 数值范围 / 标签尺寸 / 热敏字符宽
+   │
+   └─ 渲染器
+        ├─ pdf     app/services/doc_pdf.py、control_interno_pdf.py、quotation_pdf.py、client_statement_pdf.py
+        ├─ html    frontend/src/utils/print/receipt.js、frontend/src/mobile/labelPrint.js
+        └─ escpos  print-agent/agent.js 的 renderReceipt()
+```
+
+三条硬规则：
+
+1. **默认模板 = 当前版式**。客户不配置、或点「恢复默认」时，输出必须与升级前一致（逐字节 / 逐像素）。
+2. **模板只存开关、顺序、数值**；任何文案都走词条与数据，不把西语 / 中文写死进模板。
+3. **模板不改金额**。开关只影响「印不印」，合计、税、折扣的计算与模板无关。
+
+---
+
+## 三、数据模型
+
+### 3.1 表 `print_template`
+
+```sql
+CREATE TABLE print_template (
+    id           SERIAL PRIMARY KEY,
+    doc_type     VARCHAR(64)  NOT NULL,              -- sales_order / quotation / control_interno / ...
+    paper        VARCHAR(64)  NOT NULL,              -- a4 / a5 / letter / preprint / thermal80 / thermal58 / label
+    renderer     VARCHAR(16)  NOT NULL,              -- pdf | html | escpos
+    store_id     INTEGER      NULL,                  -- NULL = 全店通用（P2 按门店覆盖）
+    version      INTEGER      NOT NULL DEFAULT 1,    -- 同一组合内自增
+    status       VARCHAR(16)  NOT NULL DEFAULT 'draft',  -- draft | active | archived
+    name         VARCHAR(120) NOT NULL DEFAULT '',
+    body         TEXT         NOT NULL DEFAULT '{}', -- 模板 JSON（见第四节）
+    note         VARCHAR(255) NOT NULL DEFAULT '',
+    updated_by   VARCHAR(64)  NOT NULL DEFAULT '',
+    created_at   TIMESTAMP    NOT NULL,
+    updated_at   TIMESTAMP    NOT NULL
+);
+CREATE INDEX ix_print_template_key
+    ON print_template (doc_type, paper, renderer, store_id, version);
+```
+
+### 3.2 状态机
+
+```
+保存（PUT） → 新行 version = max+1，status = draft
+发布（activate） → 该行 active，同 key 原 active → archived
+回滚（activate 旧版本） → 同 key 原 active → archived，旧版本 → active
+恢复默认（reset） → 同 key 所有 active → archived；解析回落到内置默认模板
+```
+
+- 只有 `active` 参与解析；`draft` 可预览、可试打，不影响真实打印。
+- 同一 `(doc_type, paper, renderer, store_id)` 任一时刻最多一条 `active`，在事务内保证。
+- 模板变更写审计日志：`PRINT_TEMPLATE_SAVE` / `PRINT_TEMPLATE_ACTIVATE` / `PRINT_TEMPLATE_RESET`。
+
+### 3.3 权限
+
+- 读取：`settings:manage`（与系统设置同权）。
+- 保存 / 发布 / 回滚 / 重置：`settings:manage`。
+
+---
+
+## 四、模板 JSON Schema v1
+
+```json
+{
+  "schema": 1,
+  "paper_size": { "width_mm": 40, "height_mm": 60 },
+  "blocks": [
+    { "type": "header", "enabled": true, "options": { "show_company": true, "show_doc_no": true, "title_color": "#c00000" } }
+  ]
+}
+```
+
+- `schema`：必填，固定 `1`。
+- `paper_size`：仅 `label`（自定义尺寸）需要；范围宽 20–120 mm、高 20–150 mm；缺省用 40×60。
+- `blocks`：有序数组，**顺序即打印顺序**；同一类型不可重复；未列出的类型视为关闭。
+- 每个 block：`type`（必填）、`enabled`（bool，默认 true）、`options`（对象，可省略）。
+- `options` 严格校验：未知 key 直接拒绝（400），避免模板里堆垃圾字段。
+- `options` 值类型：`bool` / `int(min,max)` / `text(max_len)` / `color(#rrggbb 或空)`。
+
+示例（销售单 A4，默认）：
+
+```json
+{
+  "schema": 1,
+  "blocks": [
+    { "type": "header", "enabled": true, "options": { "show_company": true, "show_doc_no": true, "title_color": "#c00000" } },
+    { "type": "parties", "enabled": true, "options": { "show_company": true, "show_client": true } },
+    { "type": "meta", "enabled": true, "options": { "show_status": true, "show_terms": true, "show_due_date": true, "show_delivery": true } },
+    { "type": "items", "enabled": true, "options": { "show_code": true, "show_unit_price": true, "show_qty": true, "show_total": true, "rows_per_page": 25, "compact": true } },
+    { "type": "totals", "enabled": true, "options": { "dual_currency": true, "pin_to_footer": true, "show_bcv_rate": true } },
+    { "type": "payments", "enabled": true, "options": { "show_reference": true } },
+    { "type": "notes", "enabled": true, "options": {} },
+    { "type": "signatures", "enabled": false, "options": {} },
+    { "type": "footer", "enabled": true, "options": { "show_page_numbers": false, "text": "" } }
+  ]
+}
+```
+
+---
+
+## 五、纸张与区块目录
+
+### 5.1 纸张（`PAPERS`）
+
+| key | 名称 | 家族 | 尺寸 | 可用渲染器 | 专属参数 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `a4` | A4 | pdf | 210×297 mm | pdf | — |
+| `a5` | A5 | pdf | 148×210 mm | pdf | — |
+| `letter` | Letter | pdf | 215.9×279.4 mm | pdf | — |
+| `preprint` | 预印纸套打（Control Interno） | preprint | A4 | pdf | 只打可变层，坐标不动 |
+| `thermal80` | 热敏 80 mm | thermal | 80 mm 连续纸 | html / escpos | 字符宽 42 |
+| `thermal58` | 热敏 58 mm | thermal | 58 mm 连续纸 | html / escpos | 字符宽 32 |
+| `label` | 价格标签 | label | 自定义 mm | html | 尺寸范围 20–120 × 20–150，默认 40×60 |
+
+### 5.2 单据类型（`DOC_TYPES`，不含税控）
+
+| key | 名称 | 纸张 | 渲染器 |
+| :--- | :--- | :--- | :--- |
+| `sales_order` | 销售单 FORMA LIBRE | a4 / a5 / letter | pdf |
+| `quotation` | 报价单 | a4 / a5 / letter | pdf |
+| `control_interno` | 预印交收据 Control Interno | preprint | pdf |
+| `client_statement` | 客户对账单 | a4 / a5 / letter | pdf |
+| `purchase_order` | 采购单 | a4 / a5 / letter | pdf |
+| `shift_close` | 交班 / 日结 | a4 / a5 / letter | pdf |
+| `payroll_slip` | 工资条 | a4 | pdf |
+| `sales_receipt` | 收银小票 | thermal80 / thermal58 | html / escpos |
+| `label` | 价格标签 | label | html |
+
+### 5.3 区块目录（按纸张家族）
+
+| 家族 | 区块（默认顺序） | 主要 options |
+| :--- | :--- | :--- |
+| `pdf` | `header` → `parties` → `meta` → `items` → `totals` → `payments` → `notes` → `signatures` → `footer` | 见下 |
+| `preprint` | `header` → `client_block` → `meta` → `items` → `totals` → `notes` → `signature` | `items.rows_per_page`(≤18)、`totals.dual_currency`、`notes` 开关 |
+| `thermal` | `header` → `meta` → `items` → `totals` → `payments` → `footer` | `items.name_lines`(1–3)、`show_code`、`show_unit_price`、`footer.text`(≤120) |
+| `label` | `name` → `barcode` → `price` → `oem` → `type` | `name.lines`(1–4)、`barcode.format`(auto/ean13/code128)、`barcode.height_mm`(5–25)、`price.show_usd` / `show_bs` |
+
+`pdf` 家族 options 明细：
+
+| 区块 | options |
+| :--- | :--- |
+| `header` | `show_company` bool、`show_doc_no` bool、`title_color` color（默认 `#c00000`） |
+| `parties` | `show_company` bool、`show_client` bool |
+| `meta` | `show_status`、`show_terms`、`show_due_date`、`show_delivery`（均 bool） |
+| `items` | `show_code`、`show_unit_price`、`show_qty`、`show_total`（bool）、`rows_per_page`（int 1–60）、`compact`（bool） |
+| `totals` | `dual_currency`、`pin_to_footer`、`show_bcv_rate`（bool） |
+| `payments` | `show_reference`（bool） |
+| `notes` | — |
+| `signatures` | — |
+| `footer` | `show_page_numbers`（bool）、`text`（≤200 字） |
+
+热敏（`thermal`）默认差异：`thermal58` 默认 `header.show_address=false`、`items.name_lines=1`；其余与 80 相同。
+
+---
+
+## 六、API
+
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| GET | `/api/print-templates/meta` | 编辑器目录：单据、纸张、渲染器、区块与 options 定义、默认模板 |
+| GET | `/api/print-templates` | 全部组合列表：每个组合的生效来源（builtin / custom）、active 版本号、是否有草稿 |
+| GET | `/api/print-templates/{doc_type}/{paper}/{renderer}` | 生效模板 body + 版本信息（`?version=N` 取指定版本） |
+| PUT | `/api/print-templates/{doc_type}/{paper}/{renderer}` | 校验并存一版草稿（`{"body": {...}, "activate": true}` 可直接发布） |
+| POST | `/api/print-templates/{doc_type}/{paper}/{renderer}/activate` | 发布指定版本 `{"version": N}` |
+| POST | `/api/print-templates/{doc_type}/{paper}/{renderer}/reset` | 恢复内置默认（停用全部自定义版本） |
+| GET | `/api/print-templates/{doc_type}/{paper}/{renderer}/versions` | 版本历史（倒序） |
+
+错误约定：组合不存在 → 404；校验失败 → 400，`detail` 为第一条错误说明（`{"code": "...", "message": "..."}`）。
+
+---
+
+## 七、渲染器改造点
+
+### 7.1 PDF（reportlab）
+
+| 文件 | 改造 |
+| :--- | :--- |
+| `app/services/doc_pdf.py` | `build_a4_document(..., layout=None)`：按 `layout` 决定 header 是否画公司名 / 单号、`title_color`、`items.rows_per_page`、`totals.pin_to_footer` / `dual_currency`、`footer.show_page_numbers` / `text`；`_items_table` 支持按 key 去掉列（`unit_price` / `code` / `qty` / `total`）并重算列宽。`build_order_pdf` / `build_quotation_pdf`（`quotation_pdf.py`）/ `build_client_statement_pdf` / `build_purchase_order_pdf` / `build_shift_close_pdf` / `build_daily_close_pdf` / `build_payroll_slip_pdf` 增加 `layout=None`，由调用方 `resolve()` 传入。 |
+| `app/services/control_interno_pdf.py` | `build_control_interno_pdf(..., layout=None)`：`MAX_ROWS_PER_PAGE` 改读 `items.rows_per_page`（上限 18）；`notes` 区块关闭时不画 `_draw_notes`；`totals.dual_currency=false` 时不画 Bs 列。坐标、预印底图、只打可变层全部不变。 |
+| `app/routers/quotations.py` 等调用方 | 生成 PDF 前 `resolve(session, doc_type, paper, renderer)` 取 `layout` 传入；无自定义模板时传 `None`（走现有默认，零行为变化）。 |
+
+### 7.2 HTML（浏览器打印）
+
+| 文件 | 改造 |
+| :--- | :--- |
+| `frontend/src/utils/print/receipt.js` | `renderThermalHtml(data)` 读 `data.template`（新增可选字段）：按 `blocks` 顺序与 `options` 拼 HTML；无 `template` 时走现有默认输出（逐字符不变）。`@page size` 取 `thermal80` / `thermal58`。 |
+| `frontend/src/mobile/labelPrint.js` | `LABEL_PRESETS` 之上加一层 `template.paper_size` 覆盖；`blocks` 控制 name / barcode / price / oem / type 是否渲染与行数、条码高度。`PartLabelModal.vue` 与 `MobileLabelsSheet.vue` 复用同一函数。 |
+| 模板拉取 | 新增 `frontend/src/composables/usePrintTemplate.js`：内存缓存 + `fetch('/api/print-templates/...')`，离线回退 `localStorage` 上一次生效模板；拉不到就 `null`（走默认）。 |
+
+### 7.3 ESC/POS（打印代理 `print-agent/agent.js`）
+
+| 位置 | 改造 |
+| :--- | :--- |
+| `renderReceipt(data)`（`agent.js:288`） | 接受 `data.template`：行宽 `LINE_WIDTH` 按纸张取 42 / 32；按 `blocks` 顺序与开关输出（`show_address`、`name_lines`、`show_code`、`show_unit_price`、`show_change`、`footer.text`、`show_thanks`）；字号档只用 ESC/POS 的 1×/2× 两档（`GS !`）。无 `template` 时输出与现在一致。 |
+| `print-agent/receipt.test.js` | 增加 58 mm（32 字符）与「关掉单价」两份 golden。 |
+
+### 7.4 设置页（前端）
+
+- 入口：`Respaldos > Empresa` 下新增「Formatos de impresión」分区（或独立 tab，P1 先放分区内折叠）。
+- 列表：9 个单据 × 可用纸张/通道；每行显示「默认 / 自定义 vN」徽章。
+- 编辑抽屉：左侧字段开关 + 区块上移/下移 + 数值项；右侧实时预览（`GET /api/print-templates/.../preview?doc_type=...`，P1 预览用样例数据或最近一单；P2 加试打）。
+- 操作：保存草稿 / 保存并发布 / 版本历史 / 恢复默认。
+
+---
+
+## 八、兼容与升级策略
+
+- 新增表，不改任何既有表；`alembic upgrade` 只多一张 `print_template`，空表即「全部默认」。
+- 渲染器全部以「`layout is None` 时保持现有代码路径」为第一原则，确保升级当天的打印输出零变化。
+- 备份 / 恢复：备份已整库导出，`print_template` 自动随库进出，无需单独处理。
+- 模板里不存金额、不存文案；`body` 有 `schema` 字段，未来升级 schema 时按 `schema` 迁移。
+
+---
+
+## 九、金样测试清单
+
+| # | 用例 | 断言 |
+| :--- | :--- | :--- |
+| G1 | `sales_order` A4 默认模板 | 与改造前 PDF 文本逐行一致、页数一致 |
+| G2 | `sales_order` 关闭 `items.show_unit_price` | 单价列文本消失、合计与税额不变 |
+| G3 | `sales_order` `rows_per_page=18` | 分页数 = ⌈行数/18⌉，续页有表头 |
+| G4 | `quotation` / `client_statement` / `purchase_order` / `shift_close` / `payroll_slip` 默认 | 各生成 1 份 PDF 不报错、关键字段存在 |
+| G5 | `control_interno` 默认 | 每页 ≤18 行、合计只在最后一页、不含预印内容（`include_preprint=False`） |
+| G6 | `control_interno` `include_preprint=True` | 底图存在且抬头取系统设置 |
+| G7 | 标签 30×50 / 40×60 / 自定义 55×35 | `@page` 尺寸正确；条码可被 zxing 解码为原码 |
+| G8 | `thermal80` / `thermal58` HTML | snapshot 一致；58 mm 每行 ≤32 字符（`footer.text` 等） |
+| G9 | ESC/POS 默认 / 58 mm / 关闭单价 | `receipt.test.js` golden 字符串一致 |
+| G10 | 模板 API | 保存/发布/回滚/重置/校验失败/权限不足 全链路 |
+
+---
+
+## 十、任务拆分
+
+### P1 · 骨架 + 三类纸可配置（先做）
+
+- [x] P1-1 `PrintTemplate` 模型 + 迁移 `print_template`
+- [x] P1-2 `app/services/print_templates.py`：注册表、默认模板、严格校验、解析、版本、激活/回滚/重置
+- [x] P1-3 `/api/print-templates` 路由 + 挂载 + pytest（本文档同批完成）
+- [ ] P1-4 设置页「Formatos de impresión」列表 + 编辑抽屉 + 预览
+- [ ] P1-5 PDF 渲染器接模板（`doc_pdf.py` A4 家族 + `control_interno_pdf.py`）
+- [ ] P1-6 HTML 渲染器接模板（`receipt.js`、`labelPrint.js`、`usePrintTemplate.js`）
+- [ ] P1-7 ESC/POS 渲染器接模板（`print-agent/agent.js`）
+- [ ] P1-8 金样 G1–G10 + 全量回归
+
+### P2 · 精细化
+
+- [ ] 列宽比例、对齐方式、字号（pt / 字号档）
+- [ ] 每页行数、续页表头、固定页脚组合
+- [ ] 按门店绑定模板（`store_id`）、导入导出 JSON
+- [ ] 试打样张（不落账、不占号）
+- [ ] 版本 diff 与回滚界面
+
+### P3 · 高级
+
+- [ ] 预印纸可视化坐标校准（拖框 + X/Y 偏移补偿，换打印机不改代码）
+- [ ] 拖拽排版（仅 A4 与标签）
+- [ ] 统一预览器：同一单据一键切 A4 / 预印 / 80 mm / 58 mm
+- [ ] 模板市场 / 预设库（按行业）
+
+---
+
+## 十一、验收标准
+
+- **A4**：关掉单价重打同一单，合计仍对、列不错位、续页表头存在；默认模板输出与改造前一致。
+- **预印纸**：默认仍只打可变层，坐标不动；`rows_per_page`、备注开关生效。
+- **热敏 80 / 58**：浏览器打印与代理直打字段一致；58 mm 42→32 字符宽不串行；切纸 / 钱箱仍触发。
+- **标签**：任意尺寸下条码仍可扫（EAN-13 校验位正确）；自定义 55×35 正常出纸。
+- **全局**：空表（不配置任何模板）时输出与升级前逐字节一致。

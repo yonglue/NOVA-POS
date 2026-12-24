@@ -70,6 +70,7 @@ from app.routers import employees
 from app.routers import expenses
 from app.routers import payroll
 from app.routers import printer
+from app.routers import print_templates
 from app.routers import system as system_router
 
 
@@ -551,6 +552,7 @@ include_mirror_router(app, expenses.router)
 include_mirror_router(app, payroll.router)
 include_mirror_router(app, backup.router)
 include_mirror_router(app, printer.router)
+include_mirror_router(app, print_templates.router)
 include_mirror_router(app, system_router.router)
 include_mirror_router(app, aging.router)
 include_mirror_router(app, license_router.router)

@@ -1694,3 +1694,36 @@ class AuditLog(SQLModel, table=True):
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         index=True,
     )
+
+
+class PrintTemplate(SQLModel, table=True):
+    """打印格式模板（除税控发票外）：单据 × 纸张 × 渲染器，按版本保存。
+
+    - active：当前生效的自定义版本；同 key 任一时刻最多一条
+    - draft：已保存未发布，可预览；archived：被替代的历史版本
+    - 没有 active 记录时，渲染器回落到代码里的内置默认模板（= 今天的版式）
+    """
+
+    __tablename__ = "print_template"
+    __table_args__ = (
+        Index("ix_print_template_key", "doc_type", "paper", "renderer", "store_id", "version"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    doc_type: str = Field(max_length=64)
+    paper: str = Field(max_length=64)
+    renderer: str = Field(max_length=16)
+    # NULL = 全店通用；P2 按门店覆盖时填门店 id
+    store_id: Optional[int] = Field(default=None)
+    version: int = Field(default=1)
+    status: str = Field(default="draft", max_length=16)
+    name: str = Field(default="", max_length=120)
+    body: str = Field(default="{}", sa_column=Column(Text))
+    note: str = Field(default="", max_length=255)
+    updated_by: str = Field(default="", max_length=64)
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )
+    updated_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )

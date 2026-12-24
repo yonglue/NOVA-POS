@@ -6,10 +6,18 @@
 - 后端 `4.12.8`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json`、`sw.js`（`CACHE_VERSION = 'v4.12.8-r6'`）与 Windows 安装器版本均为 `4.12.8`；`manifest.json` 无 `version` 字段，PWA 缓存版本以 `sw.js` 的 `CACHE_VERSION` 为准
 - `4.12.5` 已 Windows 10 实机验证（无 GitHub Release）；`4.12.6` 无构建记录；`4.12.7` 仅在 `668f7f55` 作为源码版本号存在一个提交，无构建无发布；`4.12.8` 正式版 `v4.12.8-build.32`（Latest，2026-12-23T02:27:53Z 发布 / 目标提交 `b5949c5f` / `NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes / SHA256 `08096d7ab15d91fe1ed6d6f740fee800031ae5cedbbeae7e4be0ffa18daeb4e2`），Windows 虚拟机实测安装、使用与 License 激活通过；`v4.12.8-build.27`–`31` 为历史 Draft
-- Alembic HEAD `e7a2b4c6d8f0`，共 115 个迁移
+- Alembic HEAD `b7d3e9a1c2f4`，共 116 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-23 · 打印格式模板（P1 骨架：数据模型 / 服务 / API）
+- **方案**：`docs/plans/PRINT_TEMPLATES_PLAN_2026-12-23.md`（单据 × 纸张 × 渲染器的模板模型；范围不含税控发票；58 mm、标签自定义尺寸、ESC/POS 静默直打走模板三项已拍板）。
+- **数据模型**：`PrintTemplate`（`print_template` 表：`doc_type / paper / renderer / store_id / version / status / name / body / note / updated_by / created_at / updated_at`，索引 `ix_print_template_key`）；迁移 `b7d3e9a1c2f4`（revises `e7a2b4c6d8f0`，迁移总数 115 → **116**）；空表 = 全部走内置默认模板（与升级前版式一致）。
+- **服务**：`app/services/print_templates.py` — 纸张 / 单据 / 区块注册表（a4/a5/letter、preprint、thermal80/thermal58、label）；内置默认模板生成；严格校验（未知区块 / 重复区块 / 未知选项 / 类型 / 范围 / 颜色 / 枚举 / 标签尺寸 20–120 × 20–150 mm / 非标签禁 `paper_size`）；规范化（未列出区块补末尾并关闭）；`resolve_template()` 解析（无 active 或存量 body 损坏 → 回落内置默认）；版本 `draft → active → archived`、发布、回滚、恢复默认。
+- **API**：`/api/print-templates`（`/meta`、列表、`{doc_type}/{paper}/{renderer}` 读写、`/activate`、`/reset`、`/versions`）；读开放给任意已登录账号（收银端拉模板），写 `settings:manage`；审计 `PRINT_TEMPLATE_SAVE` / `_ACTIVATE` / `_RESET`。
+- **测试**：`tests/test_print_templates.py` 20 例（默认模板对齐、58 mm 默认差异、标签尺寸边界、校验错误码、草稿/发布/回滚/重置、损坏 body 回落、权限、审计）；全量回归 1796 通过，7 项既有环境相关失败（BCV 日期敏感 4 项、需 `pg_dump` 3 项）。
+- **下一步（P1 剩余）**：设置页「Formatos de impresión」、PDF / HTML / ESC-POS 渲染器接模板、金样测试 G1–G10。
 
 ### 2026-12-23 · 4.12.8 后优化批次（采购补全 / 登录审计 / 懒加载 / UI 收敛）
 - **采购**（`c416cc86`）：新增采购单编辑（仅 `PENDING`；`procurement:create` + `data:cost_view`）、采购退货/收货冲销（仅已收货或部分收货订单，`request_id` 幂等，`procurement:receive`）与供应商付款作废（仅管理员，`reason` 必填；红冲保留记录不物理删除，同事务恢复欠款、冲回核销与付款状态）；迁移 `e7a2b4c6d8f0` 给 `supplierpaymentrecord` 加 `voided_at` / `voided_by` / `void_reason`，付款汇总、对账单与账龄按 `voided_at IS NULL` 过滤。

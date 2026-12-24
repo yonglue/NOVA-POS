@@ -1,0 +1,230 @@
+"""打印格式模板（除税控发票外）：单据 × 纸张 × 渲染器的版式配置 API。
+
+- 读取：任意已登录账号（收银端打印小票时需要拉取生效模板）
+- 写入：settings:manage（与系统设置同权）
+- 变更写审计日志：PRINT_TEMPLATE_SAVE / _ACTIVATE / _RESET
+"""
+
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlmodel import Session
+
+from app.database import get_session
+from app.deps import Actor, RequirePermission, get_current_actor
+from app.services import print_templates as svc
+from app.services.audit import log_action
+
+router = APIRouter(prefix="/api/print-templates", tags=["打印格式模板"])
+
+
+class TemplateSavePayload(BaseModel):
+    body: dict[str, Any]
+    name: str = ""
+    note: str = ""
+    activate: bool = False
+
+
+class TemplateActivatePayload(BaseModel):
+    version: int
+
+
+def _raise_not_found(exc: LookupError):
+    raise HTTPException(status_code=404, detail=str(exc))
+
+
+def _raise_validation(exc: svc.TemplateValidationError):
+    raise HTTPException(
+        status_code=400,
+        detail={"code": exc.code, "message": exc.message},
+    )
+
+
+@router.get("/meta")
+def get_meta(actor: Actor = Depends(get_current_actor)):
+    """编辑器目录：单据、纸张、渲染器、区块与选项定义、标签尺寸限制。"""
+    return svc.get_meta()
+
+
+@router.get("")
+def list_templates(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    """全部组合的状态摘要（默认 / 自定义版本 / 是否有草稿）。"""
+    return {"items": svc.list_combos(session)}
+
+
+@router.get("/{doc_type}/{paper}/{renderer}/versions")
+def list_versions(
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    try:
+        return {"items": svc.list_versions(session, doc_type, paper, renderer)}
+    except svc.TemplateNotFoundError as exc:
+        _raise_not_found(exc)
+
+
+@router.get("/{doc_type}/{paper}/{renderer}")
+def get_template(
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    version: Optional[int] = Query(None, ge=1),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    """取某组合当前生效模板（无自定义 → 内置默认），或 ?version=N 取指定历史版本。"""
+    try:
+        if version is not None:
+            row = svc.get_version_detail(session, doc_type, paper, renderer, version)
+            return {
+                "doc_type": doc_type,
+                "paper": paper,
+                "renderer": renderer,
+                "source": "custom",
+                "version": row["version"],
+                "name": row["name"],
+                "updated_at": row["updated_at"],
+                "updated_by": row["updated_by"],
+                "status": row["status"],
+                "body": row["body"],
+                "default_body": svc.default_body(doc_type, paper, renderer),
+            }
+        resolved = svc.resolve_template(session, doc_type, paper, renderer)
+        return {
+            "doc_type": doc_type,
+            "paper": paper,
+            "renderer": renderer,
+            **resolved,
+            "default_body": svc.default_body(doc_type, paper, renderer),
+        }
+    except svc.TemplateNotFoundError as exc:
+        _raise_not_found(exc)
+
+
+@router.put("/{doc_type}/{paper}/{renderer}")
+def save_template(
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    payload: TemplateSavePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    """校验并存为新版本；activate=true 直接发布（同 key 原生效版本归档）。"""
+    try:
+        row = svc.save_template(
+            session,
+            doc_type,
+            paper,
+            renderer,
+            payload.body,
+            name=payload.name,
+            note=payload.note,
+            activate=payload.activate,
+            username=actor.username,
+        )
+    except svc.TemplateNotFoundError as exc:
+        _raise_not_found(exc)
+    except svc.TemplateValidationError as exc:
+        _raise_validation(exc)
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="PRINT_TEMPLATE_SAVE",
+        details=f"Plantilla de impresión {doc_type}/{paper}/{renderer} v{row.version} ({row.status})",
+        after={"doc_type": doc_type, "paper": paper, "renderer": renderer, "version": row.version, "status": row.status},
+    )
+    session.commit()
+    session.refresh(row)
+    return _row_response(row)
+
+
+@router.post("/{doc_type}/{paper}/{renderer}/activate")
+def activate_template(
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    payload: TemplateActivatePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    """发布 / 回滚到指定版本。"""
+    try:
+        row = svc.activate_version(
+            session, doc_type, paper, renderer, payload.version, username=actor.username
+        )
+    except svc.TemplateNotFoundError as exc:
+        _raise_not_found(exc)
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="PRINT_TEMPLATE_ACTIVATE",
+        details=f"Activar plantilla de impresión {doc_type}/{paper}/{renderer} v{row.version}",
+        after={"doc_type": doc_type, "paper": paper, "renderer": renderer, "version": row.version},
+    )
+    session.commit()
+    session.refresh(row)
+    return _row_response(row)
+
+
+@router.post("/{doc_type}/{paper}/{renderer}/reset")
+def reset_template(
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    """恢复内置默认（停用当前生效的自定义版本，历史保留）。"""
+    try:
+        deactivated = svc.reset_template(
+            session, doc_type, paper, renderer, username=actor.username
+        )
+    except svc.TemplateNotFoundError as exc:
+        _raise_not_found(exc)
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="PRINT_TEMPLATE_RESET",
+        details=f"Restablecer plantilla de impresión {doc_type}/{paper}/{renderer} (default)",
+        after={"doc_type": doc_type, "paper": paper, "renderer": renderer, "source": "builtin"},
+    )
+    session.commit()
+    resolved = svc.resolve_template(session, doc_type, paper, renderer)
+    return {
+        "doc_type": doc_type,
+        "paper": paper,
+        "renderer": renderer,
+        "deactivated": deactivated,
+        **resolved,
+        "default_body": svc.default_body(doc_type, paper, renderer),
+    }
+
+
+def _row_response(row) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "doc_type": row.doc_type,
+        "paper": row.paper,
+        "renderer": row.renderer,
+        "version": row.version,
+        "status": row.status,
+        "name": row.name,
+        "note": row.note,
+        "updated_by": row.updated_by,
+        "created_at": row.created_at.strftime("%Y-%m-%d %H:%M:%S") if row.created_at else None,
+        "updated_at": row.updated_at.strftime("%Y-%m-%d %H:%M:%S") if row.updated_at else None,
+    }

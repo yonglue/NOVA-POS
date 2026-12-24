@@ -1,0 +1,445 @@
+"""打印格式模板 API 与服务测试（不含税控发票）。"""
+
+import json
+
+from app.models import PrintTemplate
+from app.services import print_templates as svc
+
+BASE = "/api/print-templates"
+
+
+def _body_for(client, doc_type, paper, renderer):
+    res = client.get(f"{BASE}/{doc_type}/{paper}/{renderer}")
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+# ---------------------------------------------------------------------------
+# 目录与默认模板
+# ---------------------------------------------------------------------------
+
+
+def test_meta_lists_all_docs_papers_and_label_limits(client):
+    res = client.get(f"{BASE}/meta")
+    assert res.status_code == 200, res.text
+    meta = res.json()
+
+    assert meta["schema"] == 1
+    for doc_type in (
+        "sales_order",
+        "quotation",
+        "control_interno",
+        "client_statement",
+        "purchase_order",
+        "shift_close",
+        "payroll_slip",
+        "sales_receipt",
+        "label",
+    ):
+        assert doc_type in meta["doc_types"]
+    # 58 mm 与自定义标签都在
+    assert "thermal58" in meta["papers"]
+    assert meta["papers"]["thermal58"]["chars"] == 32
+    assert meta["papers"]["thermal80"]["chars"] == 42
+    assert meta["papers"]["label"]["family"] == "label"
+    assert meta["label_limits"]["width_mm"] == {"min": 20.0, "max": 120.0}
+    assert meta["label_limits"]["height_mm"] == {"min": 20.0, "max": 150.0}
+
+
+def test_meta_combos_cover_all_doc_papers_renderers(client):
+    meta = client.get(f"{BASE}/meta").json()
+    listed = client.get(BASE).json()["items"]
+    keys = {(i["doc_type"], i["paper"], i["renderer"]) for i in listed}
+    expected = set()
+    for doc_type, doc in meta["doc_types"].items():
+        for paper in doc["papers"]:
+            for renderer in doc["renderers"]:
+                expected.add((doc_type, paper, renderer))
+    assert keys == expected
+    # 全是默认
+    assert all(i["source"] == "builtin" for i in listed)
+    assert all(i["active_version"] is None for i in listed)
+
+
+def test_default_sales_order_a4_matches_legacy_layout(client):
+    data = _body_for(client, "sales_order", "a4", "pdf")
+    assert data["source"] == "builtin"
+    assert data["version"] is None
+    assert data["body"] == data["default_body"]
+
+    blocks = {b["type"]: b for b in data["body"]["blocks"]}
+    order = [b["type"] for b in data["body"]["blocks"]]
+    assert order == ["header", "parties", "meta", "items", "totals", "payments", "notes", "signatures", "footer"]
+    assert blocks["items"]["enabled"] is True
+    assert blocks["items"]["options"]["rows_per_page"] == 25
+    assert blocks["items"]["options"]["compact"] is True
+    assert blocks["header"]["options"]["title_color"] == "#c00000"
+    assert blocks["totals"]["options"]["dual_currency"] is True
+    assert blocks["totals"]["options"]["pin_to_footer"] is True
+    assert blocks["signatures"]["enabled"] is False
+
+
+def test_default_control_interno_preprint_and_row_cap(client):
+    data = _body_for(client, "control_interno", "preprint", "pdf")
+    blocks = {b["type"]: b for b in data["body"]["blocks"]}
+    assert blocks["items"]["options"]["rows_per_page"] == 18
+    assert all(b["enabled"] for b in data["body"]["blocks"])
+    assert "paper_size" not in data["body"]
+
+
+def test_default_thermal58_narrower_defaults(client):
+    d80 = _body_for(client, "sales_receipt", "thermal80", "escpos")
+    d58 = _body_for(client, "sales_receipt", "thermal58", "escpos")
+    b80 = {b["type"]: b for b in d80["body"]["blocks"]}
+    b58 = {b["type"]: b for b in d58["body"]["blocks"]}
+    assert b80["header"]["options"]["show_address"] is True
+    assert b58["header"]["options"]["show_address"] is False
+    assert b80["items"]["options"]["name_lines"] == 2
+    assert b58["items"]["options"]["name_lines"] == 1
+    # 同单据两个渲染器共享同一份默认版式
+    assert d80["body"] == _body_for(client, "sales_receipt", "thermal80", "html")["body"]
+
+
+def test_default_label_has_paper_size_and_blocks(client):
+    data = _body_for(client, "label", "label", "html")
+    assert data["body"]["paper_size"] == {"width_mm": 40.0, "height_mm": 60.0}
+    assert [b["type"] for b in data["body"]["blocks"]] == ["name", "barcode", "price", "oem", "type"]
+    blocks = {b["type"]: b for b in data["body"]["blocks"]}
+    assert blocks["barcode"]["options"]["format"] == "auto"
+    assert blocks["barcode"]["options"]["height_mm"] == 12
+
+
+# ---------------------------------------------------------------------------
+# 保存 / 发布 / 回滚 / 重置
+# ---------------------------------------------------------------------------
+
+
+def test_save_draft_then_activate_and_resolve(client):
+    default = _body_for(client, "sales_order", "a4", "pdf")["body"]
+    body = json.loads(json.dumps(default))
+    for b in body["blocks"]:
+        if b["type"] == "items":
+            b["options"]["rows_per_page"] = 18
+            b["options"]["show_unit_price"] = False
+
+    res = client.put(
+        f"{BASE}/sales_order/a4/pdf",
+        json={"body": body, "name": "Compacta", "note": "sin precio unitario"},
+    )
+    assert res.status_code == 200, res.text
+    saved = res.json()
+    assert saved["version"] == 1
+    assert saved["status"] == "draft"
+
+    # 草稿不影响生效模板
+    assert _body_for(client, "sales_order", "a4", "pdf")["source"] == "builtin"
+    listed = _rows(client)["sales_order", "a4", "pdf"]
+    assert listed["has_draft"] is True and listed["draft_version"] == 1
+
+    # 直接发布
+    res = client.put(
+        f"{BASE}/sales_order/a4/pdf",
+        json={"body": body, "name": "Compacta", "activate": True},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["version"] == 2
+    assert res.json()["status"] == "active"
+
+    resolved = _body_for(client, "sales_order", "a4", "pdf")
+    assert resolved["source"] == "custom"
+    assert resolved["version"] == 2
+    assert resolved["name"] == "Compacta"
+    items = {b["type"]: b for b in resolved["body"]["blocks"]}["items"]
+    assert items["options"]["rows_per_page"] == 18
+    assert items["options"]["show_unit_price"] is False
+    # 规范化：未列出的选项补默认值
+    assert items["options"]["show_code"] is True
+    assert resolved["default_body"]["blocks"] != resolved["body"]["blocks"]
+
+
+def test_activate_publishes_draft_and_archives_current(client):
+    default = _body_for(client, "quotation", "a4", "pdf")["body"]
+    body = json.loads(json.dumps(default))
+    body["blocks"][0]["options"]["title_color"] = "#112233"
+
+    draft = client.put(f"{BASE}/quotation/a4/pdf", json={"body": body}).json()
+    assert draft["status"] == "draft" and draft["version"] == 1
+
+    # 发布草稿 v1
+    act = client.post(f"{BASE}/quotation/a4/pdf/activate", json={"version": 1})
+    assert act.status_code == 200 and act.json()["status"] == "active"
+
+    # 再存一版直接发布：v1 被顶成 archived
+    second = client.put(f"{BASE}/quotation/a4/pdf", json={"body": body, "activate": True}).json()
+    assert second["status"] == "active" and second["version"] == 2
+
+    versions = client.get(f"{BASE}/quotation/a4/pdf/versions").json()["items"]
+    assert [v["version"] for v in versions] == [2, 1]
+    statuses = {v["version"]: v["status"] for v in versions}
+    assert statuses == {1: "archived", 2: "active"}
+
+
+def test_activate_rolls_back_to_older_version(client):
+    default = _body_for(client, "sales_order", "a4", "pdf")["body"]
+    body1 = json.loads(json.dumps(default))
+    body1["blocks"][-2]["enabled"] = True  # signatures on
+    body2 = json.loads(json.dumps(default))
+    body2["blocks"][0]["options"]["show_company"] = False
+
+    client.put(f"{BASE}/sales_order/a4/pdf", json={"body": body1, "activate": True})
+    client.put(f"{BASE}/sales_order/a4/pdf", json={"body": body2, "activate": True})
+    assert _body_for(client, "sales_order", "a4", "pdf")["version"] == 2
+
+    res = client.post(f"{BASE}/sales_order/a4/pdf/activate", json={"version": 1})
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "active"
+
+    resolved = _body_for(client, "sales_order", "a4", "pdf")
+    assert resolved["version"] == 1
+    blocks = {b["type"]: b for b in resolved["body"]["blocks"]}
+    assert blocks["signatures"]["enabled"] is True
+    assert blocks["header"]["options"]["show_company"] is True
+
+    # 旧版本 body 可按版本取回
+    old = client.get(f"{BASE}/sales_order/a4/pdf?version=2").json()
+    assert old["version"] == 2
+    assert old["body"]["blocks"][0]["options"]["show_company"] is False
+    assert old["status"] == "archived"
+
+
+def test_reset_falls_back_to_builtin_and_keeps_history(client):
+    default = _body_for(client, "label", "label", "html")["body"]
+    body = json.loads(json.dumps(default))
+    body["paper_size"] = {"width_mm": 55, "height_mm": 35}
+    body["blocks"][1]["options"]["height_mm"] = 8
+    client.put(f"{BASE}/label/label/html", json={"body": body, "activate": True})
+    assert _body_for(client, "label", "label", "html")["source"] == "custom"
+
+    res = client.post(f"{BASE}/label/label/html/reset")
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    assert payload["deactivated"] == 1
+    assert payload["source"] == "builtin"
+    assert payload["body"] == payload["default_body"]
+
+    versions = client.get(f"{BASE}/label/label/html/versions").json()["items"]
+    assert len(versions) == 1
+    assert versions[0]["status"] == "archived"
+
+
+# ---------------------------------------------------------------------------
+# 校验
+# ---------------------------------------------------------------------------
+
+
+def _put_error(client, path, body, status=400):
+    res = client.put(path, json={"body": body})
+    assert res.status_code == status, res.text
+    return res.json()["detail"]
+
+
+def test_validation_rejects_unknown_option_and_wrong_type(client):
+    default = _body_for(client, "sales_order", "a4", "pdf")["body"]
+
+    body = json.loads(json.dumps(default))
+    body["blocks"][0]["options"]["font_family"] = "Comic Sans"
+    detail = _put_error(client, f"{BASE}/sales_order/a4/pdf", body)
+    assert detail["code"] == "OPTION_UNKNOWN"
+
+    body = json.loads(json.dumps(default))
+    body["blocks"][0]["options"]["show_company"] = "yes"
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", body)["code"] == "OPTION_TYPE"
+
+    body = json.loads(json.dumps(default))
+    body["blocks"][0]["options"]["title_color"] = "red"
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", body)["code"] == "OPTION_COLOR"
+
+
+def test_validation_rejects_range_and_block_errors(client):
+    default = _body_for(client, "sales_order", "a4", "pdf")["body"]
+
+    body = json.loads(json.dumps(default))
+    for b in body["blocks"]:
+        if b["type"] == "items":
+            b["options"]["rows_per_page"] = 0
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", body)["code"] == "OPTION_RANGE"
+
+    body = json.loads(json.dumps(default))
+    for b in body["blocks"]:
+        if b["type"] == "items":
+            b["options"]["rows_per_page"] = 61
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", body)["code"] == "OPTION_RANGE"
+
+    body = json.loads(json.dumps(default))
+    body["blocks"].append({"type": "qr", "enabled": True})
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", body)["code"] == "BLOCK_UNKNOWN"
+
+    body = json.loads(json.dumps(default))
+    body["blocks"].append(json.loads(json.dumps(body["blocks"][0])))
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", body)["code"] == "BLOCK_DUPLICATE"
+
+    body = json.loads(json.dumps(default))
+    body["schema"] = 2
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", body)["code"] == "SCHEMA_UNSUPPORTED"
+
+    res = client.put(f"{BASE}/sales_order/a4/pdf", json={"body": []})
+    assert res.status_code == 422
+
+    # 非标签模板不允许 paper_size
+    body = json.loads(json.dumps(default))
+    body["paper_size"] = {"width_mm": 50, "height_mm": 30}
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", body)["code"] == "PAPER_SIZE_NOT_ALLOWED"
+
+
+def test_validation_label_paper_size_bounds(client):
+    default = _body_for(client, "label", "label", "html")["body"]
+
+    body = json.loads(json.dumps(default))
+    body["paper_size"] = {"width_mm": 15, "height_mm": 35}
+    assert _put_error(client, f"{BASE}/label/label/html", body)["code"] == "PAPER_SIZE_RANGE"
+
+    body = json.loads(json.dumps(default))
+    body["paper_size"] = {"width_mm": 55, "height_mm": 200}
+    assert _put_error(client, f"{BASE}/label/label/html", body)["code"] == "PAPER_SIZE_RANGE"
+
+    body = json.loads(json.dumps(default))
+    body["paper_size"] = {"width_mm": 55}
+    assert _put_error(client, f"{BASE}/label/label/html", body)["code"] == "PAPER_SIZE_INVALID"
+
+    # 合法自定义尺寸：存小数会保留 1 位
+    body = json.loads(json.dumps(default))
+    body["paper_size"] = {"width_mm": 55, "height_mm": 35.54}
+    for b in body["blocks"]:
+        if b["type"] == "barcode":
+            b["options"]["format"] = "code128"
+    res = client.put(f"{BASE}/label/label/html", json={"body": body, "activate": True})
+    assert res.status_code == 200, res.text
+    resolved = _body_for(client, "label", "label", "html")
+    assert resolved["body"]["paper_size"] == {"width_mm": 55.0, "height_mm": 35.5}
+    blocks = {b["type"]: b for b in resolved["body"]["blocks"]}
+    assert blocks["barcode"]["options"]["format"] == "code128"
+
+
+def test_validation_enum_and_text_limits(client):
+    default = _body_for(client, "label", "label", "html")["body"]
+    body = json.loads(json.dumps(default))
+    for b in body["blocks"]:
+        if b["type"] == "barcode":
+            b["options"]["format"] = "qr"
+    assert _put_error(client, f"{BASE}/label/label/html", body)["code"] == "OPTION_ENUM"
+
+    tdefault = _body_for(client, "sales_receipt", "thermal80", "escpos")["body"]
+    body = json.loads(json.dumps(tdefault))
+    for b in body["blocks"]:
+        if b["type"] == "footer":
+            b["options"]["text"] = "x" * 121
+    assert _put_error(client, f"{BASE}/sales_receipt/thermal80/escpos", body)["code"] == "OPTION_TOO_LONG"
+
+
+def test_normalize_appends_missing_blocks_disabled(client):
+    body = {
+        "schema": 1,
+        "blocks": [
+            {"type": "items", "enabled": True, "options": {"rows_per_page": 10}},
+        ],
+    }
+    res = client.put(f"{BASE}/sales_order/a4/pdf", json={"body": body, "activate": True})
+    assert res.status_code == 200, res.text
+    resolved = _body_for(client, "sales_order", "a4", "pdf")
+    blocks = resolved["body"]["blocks"]
+    # 用户排在前面的保留位置，其余按默认顺序补在后面并关闭
+    assert blocks[0]["type"] == "items"
+    assert blocks[0]["options"]["rows_per_page"] == 10
+    assert blocks[0]["options"]["show_code"] is True
+    assert [b["type"] for b in blocks[1:]] == [
+        "header",
+        "parties",
+        "meta",
+        "totals",
+        "payments",
+        "notes",
+        "signatures",
+        "footer",
+    ]
+    assert all(b["enabled"] is False for b in blocks[1:])
+
+
+def test_unknown_combo_and_version_404(client):
+    assert client.get(f"{BASE}/sales_order/thermal80/pdf").status_code == 404
+    assert client.get(f"{BASE}/nope/a4/pdf").status_code == 404
+    assert client.put(f"{BASE}/sales_order/label/html", json={"body": {}}).status_code == 404
+    assert client.post(f"{BASE}/sales_order/a4/pdf/activate", json={"version": 99}).status_code == 404
+    assert client.get(f"{BASE}/sales_order/a4/pdf/versions").status_code == 200
+
+
+def test_permission_read_open_write_requires_settings_manage(client):
+    from app.deps import Actor, get_current_actor
+    from app.main import app
+
+    def limited_actor():
+        return Actor(username="cashier", role="cashier", permissions=["pos:sell"])
+
+    previous = app.dependency_overrides[get_current_actor]
+    app.dependency_overrides[get_current_actor] = limited_actor
+    try:
+        assert client.get(f"{BASE}").status_code == 200
+        assert client.get(f"{BASE}/sales_order/a4/pdf").status_code == 200
+        res = client.put(f"{BASE}/sales_order/a4/pdf", json={"body": {"schema": 1, "blocks": []}})
+        assert res.status_code == 403
+        assert client.post(f"{BASE}/sales_order/a4/pdf/reset").status_code == 403
+    finally:
+        app.dependency_overrides[get_current_actor] = previous
+
+
+# ---------------------------------------------------------------------------
+# 容错与审计
+# ---------------------------------------------------------------------------
+
+
+def test_corrupted_stored_body_falls_back_to_builtin(client, session):
+    session.add(
+        PrintTemplate(
+            doc_type="sales_order",
+            paper="a4",
+            renderer="pdf",
+            version=1,
+            status="active",
+            body="{not json",
+        )
+    )
+    session.commit()
+
+    resolved = _body_for(client, "sales_order", "a4", "pdf")
+    assert resolved["source"] == "builtin"
+    assert resolved["body"] == resolved["default_body"]
+
+
+def test_save_writes_audit_log(client, session):
+    from app.models import AuditLog
+
+    body = _body_for(client, "sales_order", "a4", "pdf")["body"]
+    client.put(f"{BASE}/sales_order/a4/pdf", json={"body": body, "activate": True})
+
+    from sqlmodel import select
+
+    logs = [
+        row
+        for row in session.exec(select(AuditLog).where(AuditLog.action == "PRINT_TEMPLATE_SAVE")).all()
+    ]
+    assert len(logs) == 1
+    assert "sales_order/a4/pdf v1" in logs[0].details
+
+
+def test_resolve_template_service_returns_store_fallback(client, session):
+    """store_id 为空 = 全局；指定 store_id 无专属模板时回落全局。"""
+    body = _body_for(client, "sales_order", "a4", "pdf")["body"]
+    client.put(f"{BASE}/sales_order/a4/pdf", json={"body": body, "activate": True})
+
+    resolved = svc.resolve_template(session, "sales_order", "a4", "pdf", store_id=7)
+    assert resolved["source"] == "custom"
+    assert resolved["version"] == 1
+
+
+def _rows(client):
+    items = client.get(BASE).json()["items"]
+    return {(i["doc_type"], i["paper"], i["renderer"]): i for i in items}

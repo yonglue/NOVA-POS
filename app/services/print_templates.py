@@ -1,0 +1,830 @@
+"""打印格式模板服务（不含税控发票）。
+
+模型：一份模板 = 单据类型 (doc_type) × 纸张 (paper) × 渲染器 (renderer)。
+
+- 内置默认模板由本文件的注册表生成，等价于升级前写死在代码里的版式；
+- 自定义模板按版本存 `print_template` 表；同一组合任一时刻最多一条 `active`；
+- 没有 `active` 时 `resolve_template()` 回落到内置默认（空表 = 零变化）；
+- 模板 body 只存开关 / 顺序 / 数值；文案与金额不进模板。
+
+渲染器（pdf / html / escpos）各自读取同一份 body，不各自定义格式。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from copy import deepcopy
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+from sqlmodel import Session, select
+
+from app.models import PrintTemplate
+
+SCHEMA_VERSION = 1
+
+# 标签自定义尺寸的上下限（毫米）与默认尺寸
+LABEL_SIZE_LIMITS: dict[str, tuple[float, float]] = {"width_mm": (20.0, 120.0), "height_mm": (20.0, 150.0)}
+DEFAULT_LABEL_SIZE = {"width_mm": 40.0, "height_mm": 60.0}
+
+_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+STATUS_DRAFT = "draft"
+STATUS_ACTIVE = "active"
+STATUS_ARCHIVED = "archived"
+
+
+class TemplateNotFoundError(LookupError):
+    """单据 / 纸张 / 渲染器组合或版本不存在（→ 404）。"""
+
+
+class TemplateValidationError(ValueError):
+    """模板 body 校验失败（→ 400），code 供前端定位。"""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+# ---------------------------------------------------------------------------
+# 注册表：纸张 / 单据 / 区块与选项
+# ---------------------------------------------------------------------------
+
+# 纸张档案。family 决定可用区块集合：
+#   pdf / preprint / thermal / label
+PAPERS: dict[str, dict[str, Any]] = {
+    "a4": {"label": "A4 (210 × 297 mm)", "family": "pdf"},
+    "a5": {"label": "A5 (148 × 210 mm)", "family": "pdf"},
+    "letter": {"label": "Carta (216 × 279 mm)", "family": "pdf"},
+    "preprint": {"label": "Formulario preimpreso (Control Interno)", "family": "preprint"},
+    "thermal80": {"label": "Térmica 80 mm", "family": "thermal", "chars": 42},
+    "thermal58": {"label": "Térmica 58 mm", "family": "thermal", "chars": 32},
+    "label": {"label": "Etiqueta de precio (medida libre)", "family": "label"},
+}
+
+# 单据类型（税控发票不在内）
+DOC_TYPES: dict[str, dict[str, Any]] = {
+    "sales_order": {
+        "label": "FORMA LIBRE",
+        "papers": ["a4", "a5", "letter"],
+        "renderers": ["pdf"],
+    },
+    "quotation": {
+        "label": "Cotización",
+        "papers": ["a4", "a5", "letter"],
+        "renderers": ["pdf"],
+    },
+    "control_interno": {
+        "label": "Control Interno (preimpreso)",
+        "papers": ["preprint"],
+        "renderers": ["pdf"],
+    },
+    "client_statement": {
+        "label": "Estado de cuenta — Cliente",
+        "papers": ["a4", "a5", "letter"],
+        "renderers": ["pdf"],
+    },
+    "purchase_order": {
+        "label": "Orden de compra",
+        "papers": ["a4", "a5", "letter"],
+        "renderers": ["pdf"],
+    },
+    "shift_close": {
+        "label": "Cierre de turno / caja",
+        "papers": ["a4", "a5", "letter"],
+        "renderers": ["pdf"],
+    },
+    "payroll_slip": {
+        "label": "Recibo de pago (nómina)",
+        "papers": ["a4", "a5", "letter"],
+        "renderers": ["pdf"],
+    },
+    "sales_receipt": {
+        "label": "Recibo de caja",
+        "papers": ["thermal80", "thermal58"],
+        "renderers": ["html", "escpos"],
+    },
+    "label": {
+        "label": "Etiqueta de precio",
+        "papers": ["label"],
+        "renderers": ["html"],
+    },
+}
+
+RENDERER_LABELS: dict[str, str] = {
+    "pdf": "PDF (reportlab)",
+    "html": "Impresión del navegador (HTML)",
+    "escpos": "Impresión directa ESC/POS (agente)",
+}
+
+# 每个区块家族的选项定义。
+# spec: type = bool | int | text | color | enum
+#       default / label / min,max（int） / max_len（text） / choices（enum）
+BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
+    "pdf": {
+        "header": {
+            "label": "Encabezado",
+            "options": {
+                "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre y logo de la empresa"},
+                "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
+                "title_color": {"type": "color", "default": "#c00000", "label": "Color del título"},
+            },
+        },
+        "parties": {
+            "label": "Empresa y cliente",
+            "options": {
+                "show_company": {"type": "bool", "default": True, "label": "Mostrar datos de la empresa"},
+                "show_client": {"type": "bool", "default": True, "label": "Mostrar datos del cliente"},
+            },
+        },
+        "meta": {
+            "label": "Datos del documento",
+            "options": {
+                "show_status": {"type": "bool", "default": True, "label": "Mostrar estado"},
+                "show_terms": {"type": "bool", "default": True, "label": "Mostrar condiciones"},
+                "show_due_date": {"type": "bool", "default": True, "label": "Mostrar fecha de vencimiento"},
+                "show_delivery": {"type": "bool", "default": True, "label": "Mostrar datos de entrega"},
+            },
+        },
+        "items": {
+            "label": "Detalle de artículos",
+            "options": {
+                "show_code": {"type": "bool", "default": True, "label": "Mostrar columna Código"},
+                "show_unit_price": {"type": "bool", "default": True, "label": "Mostrar columna Precio unitario"},
+                "show_qty": {"type": "bool", "default": True, "label": "Mostrar columna Cantidad"},
+                "show_total": {"type": "bool", "default": True, "label": "Mostrar columna Total"},
+                "rows_per_page": {"type": "int", "default": 25, "min": 1, "max": 60, "label": "Filas por página"},
+                "compact": {"type": "bool", "default": True, "label": "Filas compactas"},
+            },
+        },
+        "totals": {
+            "label": "Totales",
+            "options": {
+                "dual_currency": {"type": "bool", "default": True, "label": "Mostrar total en Bs y USD"},
+                "pin_to_footer": {"type": "bool", "default": True, "label": "Fijar totales al pie"},
+                "show_bcv_rate": {"type": "bool", "default": True, "label": "Mostrar tasa BCV"},
+            },
+        },
+        "payments": {
+            "label": "Pagos",
+            "options": {
+                "show_reference": {"type": "bool", "default": True, "label": "Mostrar referencia del pago"},
+            },
+        },
+        "notes": {"label": "Notas", "options": {}},
+        "signatures": {"label": "Firmas", "options": {}},
+        "footer": {
+            "label": "Pie de página",
+            "options": {
+                "show_page_numbers": {"type": "bool", "default": False, "label": "Mostrar numeración de páginas"},
+                "text": {"type": "text", "default": "", "max_len": 200, "label": "Texto al pie"},
+            },
+        },
+    },
+    "preprint": {
+        "header": {
+            "label": "Encabezado (empresa)",
+            "options": {
+                "show_company": {"type": "bool", "default": True, "label": "Dibujar nombre y RIF de la empresa"},
+            },
+        },
+        "client_block": {
+            "label": "Bloque del cliente",
+            "options": {
+                "show_client": {"type": "bool", "default": True, "label": "Mostrar nombre del cliente"},
+                "show_client_rif": {"type": "bool", "default": True, "label": "Mostrar RIF del cliente"},
+            },
+        },
+        "meta": {
+            "label": "Datos del documento",
+            "options": {
+                "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
+                "show_date": {"type": "bool", "default": True, "label": "Mostrar fecha"},
+            },
+        },
+        "items": {
+            "label": "Detalle de artículos",
+            "options": {
+                "show_code": {"type": "bool", "default": True, "label": "Mostrar columna Código"},
+                "show_unit_price": {"type": "bool", "default": True, "label": "Mostrar columna Precio unitario"},
+                "rows_per_page": {"type": "int", "default": 18, "min": 1, "max": 18, "label": "Filas por página (máx. 18)"},
+            },
+        },
+        "totals": {
+            "label": "Totales",
+            "options": {
+                "dual_currency": {"type": "bool", "default": True, "label": "Mostrar total en Bs y USD"},
+                "show_igtf": {"type": "bool", "default": True, "label": "Mostrar IGTF"},
+            },
+        },
+        "notes": {"label": "Notas", "options": {}},
+        "signature": {"label": "Firma", "options": {}},
+    },
+    "thermal": {
+        "header": {
+            "label": "Encabezado",
+            "options": {
+                "show_logo": {"type": "bool", "default": False, "label": "Mostrar logo"},
+                "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre de la empresa"},
+                "show_rif": {"type": "bool", "default": True, "label": "Mostrar RIF"},
+                "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección y teléfono"},
+            },
+        },
+        "meta": {
+            "label": "Datos del documento",
+            "options": {
+                "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de recibo"},
+                "show_date": {"type": "bool", "default": True, "label": "Mostrar fecha y hora"},
+                "show_cashier": {"type": "bool", "default": True, "label": "Mostrar cajero"},
+            },
+        },
+        "items": {
+            "label": "Artículos",
+            "options": {
+                "name_lines": {"type": "int", "default": 2, "min": 1, "max": 3, "label": "Líneas por nombre de artículo"},
+                "show_code": {"type": "bool", "default": True, "label": "Mostrar código del artículo"},
+                "show_unit_price": {"type": "bool", "default": True, "label": "Mostrar precio unitario"},
+                "show_qty": {"type": "bool", "default": True, "label": "Mostrar cantidad"},
+            },
+        },
+        "totals": {
+            "label": "Totales",
+            "options": {
+                "show_discount": {"type": "bool", "default": True, "label": "Mostrar descuento"},
+                "show_tax": {"type": "bool", "default": True, "label": "Mostrar IVA / impuesto"},
+                "show_dual_currency": {"type": "bool", "default": True, "label": "Mostrar total en Bs"},
+            },
+        },
+        "payments": {
+            "label": "Pagos y cambio",
+            "options": {
+                "show_change": {"type": "bool", "default": True, "label": "Mostrar cambio"},
+                "show_reference": {"type": "bool", "default": True, "label": "Mostrar referencia del pago"},
+            },
+        },
+        "footer": {
+            "label": "Pie",
+            "options": {
+                "show_thanks": {"type": "bool", "default": True, "label": "Mostrar mensaje de agradecimiento"},
+                "text": {"type": "text", "default": "", "max_len": 120, "label": "Texto al pie"},
+            },
+        },
+    },
+    "label": {
+        "name": {
+            "label": "Nombre del artículo",
+            "options": {
+                "lines": {"type": "int", "default": 2, "min": 1, "max": 4, "label": "Líneas del nombre"},
+                "show_brand": {"type": "bool", "default": True, "label": "Mostrar marca"},
+            },
+        },
+        "barcode": {
+            "label": "Código de barras",
+            "options": {
+                "format": {"type": "enum", "default": "auto", "choices": ["auto", "ean13", "code128"], "label": "Formato del código"},
+                "height_mm": {"type": "int", "default": 12, "min": 5, "max": 25, "label": "Alto del código (mm)"},
+                "show_text": {"type": "bool", "default": True, "label": "Mostrar número bajo el código"},
+            },
+        },
+        "price": {
+            "label": "Precio",
+            "options": {
+                "show_usd": {"type": "bool", "default": True, "label": "Mostrar precio en USD"},
+                "show_bs": {"type": "bool", "default": True, "label": "Mostrar precio en Bs"},
+                "show_discount": {"type": "bool", "default": False, "label": "Mostrar descuento"},
+            },
+        },
+        "oem": {
+            "label": "Códigos",
+            "options": {
+                "show_oem": {"type": "bool", "default": True, "label": "Mostrar código OEM"},
+                "show_code": {"type": "bool", "default": True, "label": "Mostrar código interno"},
+            },
+        },
+        "type": {
+            "label": "Tipo / aplicación",
+            "options": {
+                "show_type": {"type": "bool", "default": True, "label": "Mostrar tipo de artículo"},
+            },
+        },
+    },
+}
+
+DEFAULT_ORDER: dict[str, list[str]] = {
+    "pdf": ["header", "parties", "meta", "items", "totals", "payments", "notes", "signatures", "footer"],
+    "preprint": ["header", "client_block", "meta", "items", "totals", "notes", "signature"],
+    "thermal": ["header", "meta", "items", "totals", "payments", "footer"],
+    "label": ["name", "barcode", "price", "oem", "type"],
+}
+
+# 不同单据在默认模板里关掉的区块（其它区块默认开启）
+_DOC_DEFAULT_DISABLED: dict[str, set[str]] = {
+    "sales_order": {"signatures"},
+    "quotation": {"payments", "signatures"},
+    "control_interno": set(),
+    "client_statement": {"payments", "signatures"},
+    "purchase_order": {"payments", "signatures"},
+    "shift_close": {"parties", "payments", "signatures"},
+    "payroll_slip": {"parties", "payments", "notes", "signatures"},
+    "sales_receipt": set(),
+    "label": set(),
+}
+
+# 纸张级别的默认选项覆盖（58 mm 更窄：默认不印地址、商品名 1 行）
+_PAPER_OPTION_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
+    "thermal58": {
+        "header": {"show_address": False},
+        "items": {"name_lines": 1},
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# 组合键辅助
+# ---------------------------------------------------------------------------
+
+
+def paper_family(paper: str) -> str:
+    return PAPERS[paper]["family"]
+
+
+def iterate_combos():
+    """按注册表顺序产出全部 (doc_type, paper, renderer)。"""
+    for doc_type, doc in DOC_TYPES.items():
+        for paper in doc["papers"]:
+            for renderer in doc["renderers"]:
+                yield doc_type, paper, renderer
+
+
+def combo_exists(doc_type: str, paper: str, renderer: str) -> bool:
+    doc = DOC_TYPES.get(doc_type)
+    if not doc:
+        return False
+    if paper not in doc["papers"] or paper not in PAPERS:
+        return False
+    return renderer in doc["renderers"]
+
+
+def ensure_combo(doc_type: str, paper: str, renderer: str) -> None:
+    if combo_exists(doc_type, paper, renderer):
+        return
+    raise TemplateNotFoundError(f"模板组合不存在：{doc_type} / {paper} / {renderer}")
+
+
+def _default_options(family: str, block_type: str) -> dict[str, Any]:
+    specs = BLOCK_DEFS[family][block_type]["options"]
+    return {key: deepcopy(spec["default"]) for key, spec in specs.items()}
+
+
+def default_body(doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
+    """生成某组合的内置默认模板 body（= 升级前写死的版式）。"""
+    ensure_combo(doc_type, paper, renderer)
+    family = paper_family(paper)
+    disabled = _DOC_DEFAULT_DISABLED.get(doc_type, set())
+    overrides = _PAPER_OPTION_OVERRIDES.get(paper, {})
+    body: dict[str, Any] = {"schema": SCHEMA_VERSION}
+    if family == "label":
+        body["paper_size"] = dict(DEFAULT_LABEL_SIZE)
+    blocks = []
+    for block_type in DEFAULT_ORDER[family]:
+        options = _default_options(family, block_type)
+        options.update(overrides.get(block_type, {}))
+        blocks.append(
+            {
+                "type": block_type,
+                "enabled": block_type not in disabled,
+                "options": options,
+            }
+        )
+    body["blocks"] = blocks
+    return body
+
+
+# ---------------------------------------------------------------------------
+# 校验
+# ---------------------------------------------------------------------------
+
+
+def _validate_option_value(block_type: str, key: str, spec: dict[str, Any], value: Any) -> Any:
+    kind = spec["type"]
+    label = f"{block_type}.{key}"
+    if kind == "bool":
+        if not isinstance(value, bool):
+            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是布尔值")
+        return value
+    if kind == "int":
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是整数")
+        if value < spec["min"] or value > spec["max"]:
+            raise TemplateValidationError(
+                "OPTION_RANGE", f"{label} 须在 {spec['min']}–{spec['max']} 之间"
+            )
+        return value
+    if kind == "text":
+        if not isinstance(value, str):
+            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是文本")
+        text = value.strip()
+        if len(text) > spec["max_len"]:
+            raise TemplateValidationError(
+                "OPTION_TOO_LONG", f"{label} 最长 {spec['max_len']} 个字符"
+            )
+        return text
+    if kind == "color":
+        if not isinstance(value, str):
+            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是颜色值")
+        text = value.strip()
+        if text and not _COLOR_RE.match(text):
+            raise TemplateValidationError("OPTION_COLOR", f"{label} 须为 #RRGGBB 或留空")
+        return text.lower()
+    if kind == "enum":
+        if value not in spec["choices"]:
+            raise TemplateValidationError(
+                "OPTION_ENUM", f"{label} 只能是 {' / '.join(spec['choices'])}"
+            )
+        return value
+    raise TemplateValidationError("OPTION_SPEC", f"{label} 的选项定义无效")
+
+
+def _validate_options(
+    family: str, block_type: str, raw_options: Any
+) -> dict[str, Any]:
+    specs = BLOCK_DEFS[family][block_type]["options"]
+    if raw_options is None:
+        raw_options = {}
+    if not isinstance(raw_options, dict):
+        raise TemplateValidationError("BLOCK_OPTIONS_NOT_OBJECT", f"区块 {block_type} 的 options 必须是对象")
+    unknown = sorted(set(raw_options) - set(specs))
+    if unknown:
+        raise TemplateValidationError(
+            "OPTION_UNKNOWN", f"区块 {block_type} 含未知选项：{', '.join(unknown)}"
+        )
+    normalized: dict[str, Any] = {}
+    for key, spec in specs.items():
+        value = raw_options.get(key, deepcopy(spec["default"]))
+        normalized[key] = _validate_option_value(block_type, key, spec, value)
+    return normalized
+
+
+def _validate_paper_size(size: Any) -> dict[str, float]:
+    if not isinstance(size, dict):
+        raise TemplateValidationError("PAPER_SIZE_INVALID", "paper_size 必须是 {width_mm, height_mm}")
+    normalized: dict[str, float] = {}
+    for key in ("width_mm", "height_mm"):
+        value = size.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TemplateValidationError("PAPER_SIZE_INVALID", f"paper_size.{key} 必须是数字（毫米）")
+        lo, hi = LABEL_SIZE_LIMITS[key]
+        if value < lo or value > hi:
+            raise TemplateValidationError(
+                "PAPER_SIZE_RANGE", f"标签 {key} 须在 {int(lo)}–{int(hi)} mm 之间"
+            )
+        normalized[key] = round(float(value), 1)
+    return normalized
+
+
+def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
+    """校验并规范化模板 body。
+
+    - 未知区块 / 重复区块 / 未知选项 / 类型或范围不对 → TemplateValidationError
+    - 未列出的区块补到末尾且默认关闭，保证编辑器拿到的区块列表完整
+    """
+    ensure_combo(doc_type, paper, renderer)
+    if not isinstance(body, dict):
+        raise TemplateValidationError("BODY_NOT_OBJECT", "模板 body 必须是 JSON 对象")
+    schema = body.get("schema", SCHEMA_VERSION)
+    if isinstance(schema, bool) or schema != SCHEMA_VERSION:
+        raise TemplateValidationError(
+            "SCHEMA_UNSUPPORTED", f"不支持的模板 schema：{schema!r}（当前 {SCHEMA_VERSION}）"
+        )
+
+    family = paper_family(paper)
+    block_defs = BLOCK_DEFS[family]
+    order = DEFAULT_ORDER[family]
+
+    raw_blocks = body.get("blocks")
+    if not isinstance(raw_blocks, list):
+        raise TemplateValidationError("BLOCKS_NOT_LIST", "blocks 必须是数组")
+
+    seen: set[str] = set()
+    normalized_blocks: list[dict[str, Any]] = []
+    for index, raw in enumerate(raw_blocks):
+        if not isinstance(raw, dict):
+            raise TemplateValidationError("BLOCK_NOT_OBJECT", f"第 {index + 1} 个区块必须是对象")
+        block_type = raw.get("type")
+        if not isinstance(block_type, str) or block_type not in block_defs:
+            raise TemplateValidationError("BLOCK_UNKNOWN", f"第 {index + 1} 个区块类型无效：{block_type!r}")
+        if block_type in seen:
+            raise TemplateValidationError("BLOCK_DUPLICATE", f"区块重复：{block_type}")
+        seen.add(block_type)
+        enabled = raw.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise TemplateValidationError("BLOCK_ENABLED_NOT_BOOL", f"区块 {block_type} 的 enabled 必须是布尔值")
+        normalized_blocks.append(
+            {
+                "type": block_type,
+                "enabled": enabled,
+                "options": _validate_options(family, block_type, raw.get("options")),
+            }
+        )
+
+    for block_type in order:
+        if block_type not in seen:
+            normalized_blocks.append(
+                {
+                    "type": block_type,
+                    "enabled": False,
+                    "options": _default_options(family, block_type),
+                }
+            )
+
+    result: dict[str, Any] = {"schema": SCHEMA_VERSION}
+    if family == "label":
+        result["paper_size"] = _validate_paper_size(body.get("paper_size", DEFAULT_LABEL_SIZE))
+    elif "paper_size" in body:
+        raise TemplateValidationError("PAPER_SIZE_NOT_ALLOWED", "只有标签（label）模板可以设置 paper_size")
+    result["blocks"] = normalized_blocks
+    return result
+
+
+# ---------------------------------------------------------------------------
+# 查询 / 解析
+# ---------------------------------------------------------------------------
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _fmt_dt(value: Optional[datetime]) -> Optional[str]:
+    return value.strftime("%Y-%m-%d %H:%M:%S") if value else None
+
+
+def _key_filter(doc_type: str, paper: str, renderer: str, store_id: Optional[int]):
+    return (
+        PrintTemplate.doc_type == doc_type,
+        PrintTemplate.paper == paper,
+        PrintTemplate.renderer == renderer,
+        PrintTemplate.store_id == store_id,
+    )
+
+
+def _rows_for_key(session: Session, doc_type: str, paper: str, renderer: str, store_id: Optional[int] = None) -> list[PrintTemplate]:
+    stmt = (
+        select(PrintTemplate)
+        .where(*_key_filter(doc_type, paper, renderer, store_id))
+        .order_by(PrintTemplate.version.desc())
+    )
+    return list(session.exec(stmt).all())
+
+
+def _parse_body(raw: Optional[str]) -> Optional[dict[str, Any]]:
+    try:
+        parsed = json.loads(raw or "")
+    except (TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def get_active_template(
+    session: Session,
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    store_id: Optional[int] = None,
+) -> Optional[PrintTemplate]:
+    for row in _rows_for_key(session, doc_type, paper, renderer, store_id):
+        if row.status == STATUS_ACTIVE:
+            return row
+    return None
+
+
+def resolve_template(
+    session: Session,
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    store_id: Optional[int] = None,
+) -> dict[str, Any]:
+    """解析某组合当前生效的模板。
+
+    返回 {"source": "builtin"|"custom", "template_id", "version", "name",
+           "updated_at", "updated_by", "body"}。
+    没有生效自定义模板、或存量 body 损坏 → 回落到内置默认，绝不让打印失败。
+    """
+    ensure_combo(doc_type, paper, renderer)
+    row = get_active_template(session, doc_type, paper, renderer, store_id)
+    if row is None and store_id is not None:
+        row = get_active_template(session, doc_type, paper, renderer, None)
+    if row is not None:
+        body = _parse_body(row.body)
+        if body is not None and body.get("schema") == SCHEMA_VERSION:
+            return {
+                "source": "custom",
+                "template_id": row.id,
+                "version": row.version,
+                "name": row.name,
+                "updated_at": _fmt_dt(row.updated_at),
+                "updated_by": row.updated_by,
+                "body": body,
+            }
+    return {
+        "source": "builtin",
+        "template_id": None,
+        "version": None,
+        "name": "",
+        "updated_at": None,
+        "updated_by": "",
+        "body": default_body(doc_type, paper, renderer),
+    }
+
+
+def _row_summary(row: PrintTemplate) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "doc_type": row.doc_type,
+        "paper": row.paper,
+        "renderer": row.renderer,
+        "store_id": row.store_id,
+        "version": row.version,
+        "status": row.status,
+        "name": row.name,
+        "note": row.note,
+        "updated_by": row.updated_by,
+        "created_at": _fmt_dt(row.created_at),
+        "updated_at": _fmt_dt(row.updated_at),
+    }
+
+
+def list_combos(session: Session, store_id: Optional[int] = None) -> list[dict[str, Any]]:
+    """全部「单据 × 纸张 × 渲染器」组合的状态摘要（给设置页列表用）。"""
+    stmt = (
+        select(PrintTemplate)
+        .where(PrintTemplate.store_id == store_id)
+        .order_by(PrintTemplate.version.desc())
+    )
+    rows_by_key: dict[tuple[str, str, str], list[PrintTemplate]] = {}
+    for row in session.exec(stmt).all():
+        rows_by_key.setdefault((row.doc_type, row.paper, row.renderer), []).append(row)
+
+    result: list[dict[str, Any]] = []
+    for doc_type, paper, renderer in iterate_combos():
+        rows = rows_by_key.get((doc_type, paper, renderer), [])
+        active = next((r for r in rows if r.status == STATUS_ACTIVE), None)
+        draft = next((r for r in rows if r.status == STATUS_DRAFT), None)
+        result.append(
+            {
+                "doc_type": doc_type,
+                "doc_label": DOC_TYPES[doc_type]["label"],
+                "paper": paper,
+                "paper_label": PAPERS[paper]["label"],
+                "renderer": renderer,
+                "renderer_label": RENDERER_LABELS[renderer],
+                "source": "custom" if active else "builtin",
+                "active_version": active.version if active else None,
+                "active_template_id": active.id if active else None,
+                "active_updated_at": _fmt_dt(active.updated_at) if active else None,
+                "active_updated_by": active.updated_by if active else "",
+                "has_draft": draft is not None,
+                "draft_version": draft.version if draft else None,
+                "version_count": len(rows),
+                "latest_version": rows[0].version if rows else None,
+            }
+        )
+    return result
+
+
+def list_versions(session: Session, doc_type: str, paper: str, renderer: str, store_id: Optional[int] = None) -> list[dict[str, Any]]:
+    ensure_combo(doc_type, paper, renderer)
+    return [_row_summary(row) for row in _rows_for_key(session, doc_type, paper, renderer, store_id)]
+
+
+def get_version_detail(session: Session, doc_type: str, paper: str, renderer: str, version: int, store_id: Optional[int] = None) -> dict[str, Any]:
+    ensure_combo(doc_type, paper, renderer)
+    row = next(
+        (r for r in _rows_for_key(session, doc_type, paper, renderer, store_id) if r.version == version),
+        None,
+    )
+    if row is None:
+        raise TemplateNotFoundError(f"模板版本不存在：{doc_type} / {paper} / {renderer} v{version}")
+    summary = _row_summary(row)
+    summary["body"] = _parse_body(row.body) or {}
+    return summary
+
+
+# ---------------------------------------------------------------------------
+# 写入：保存 / 发布 / 回滚 / 恢复默认
+# ---------------------------------------------------------------------------
+
+
+def save_template(
+    session: Session,
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    body: Any,
+    *,
+    name: str = "",
+    note: str = "",
+    activate: bool = False,
+    username: str = "",
+    store_id: Optional[int] = None,
+) -> PrintTemplate:
+    """校验 body，存为新版本（草稿或直接发布）。不 commit，由调用方提交并写审计。"""
+    normalized = validate_body(body, doc_type=doc_type, paper=paper, renderer=renderer)
+    rows = _rows_for_key(session, doc_type, paper, renderer, store_id)
+    next_version = (rows[0].version if rows else 0) + 1
+    now = _utcnow()
+    if activate:
+        for row in rows:
+            if row.status == STATUS_ACTIVE:
+                row.status = STATUS_ARCHIVED
+                row.updated_at = now
+                session.add(row)
+    new_row = PrintTemplate(
+        doc_type=doc_type,
+        paper=paper,
+        renderer=renderer,
+        store_id=store_id,
+        version=next_version,
+        status=STATUS_ACTIVE if activate else STATUS_DRAFT,
+        name=(name or "").strip()[:120],
+        body=json.dumps(normalized, ensure_ascii=False, separators=(",", ":")),
+        note=(note or "").strip()[:255],
+        updated_by=(username or "")[:64],
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(new_row)
+    session.flush()
+    return new_row
+
+
+def activate_version(
+    session: Session,
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    version: int,
+    *,
+    username: str = "",
+    store_id: Optional[int] = None,
+) -> PrintTemplate:
+    """把指定版本设为生效；同 key 原 active 归档。不 commit。"""
+    ensure_combo(doc_type, paper, renderer)
+    rows = _rows_for_key(session, doc_type, paper, renderer, store_id)
+    target = next((r for r in rows if r.version == version), None)
+    if target is None:
+        raise TemplateNotFoundError(f"模板版本不存在：{doc_type} / {paper} / {renderer} v{version}")
+    if target.status == STATUS_ACTIVE:
+        return target
+    now = _utcnow()
+    for row in rows:
+        if row.status == STATUS_ACTIVE:
+            row.status = STATUS_ARCHIVED
+            row.updated_at = now
+            session.add(row)
+    target.status = STATUS_ACTIVE
+    target.updated_at = now
+    session.add(target)
+    session.flush()
+    return target
+
+
+def reset_template(
+    session: Session,
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    *,
+    username: str = "",
+    store_id: Optional[int] = None,
+) -> int:
+    """恢复内置默认：停用当前生效的自定义版本（历史保留）。返回被停用的条数。不 commit。"""
+    ensure_combo(doc_type, paper, renderer)
+    now = _utcnow()
+    deactivated = 0
+    for row in _rows_for_key(session, doc_type, paper, renderer, store_id):
+        if row.status == STATUS_ACTIVE:
+            row.status = STATUS_ARCHIVED
+            row.updated_at = now
+            session.add(row)
+            deactivated += 1
+    session.flush()
+    return deactivated
+
+
+def get_meta() -> dict[str, Any]:
+    """给设置页编辑器的完整目录：单据 / 纸张 / 渲染器 / 区块定义 / 尺寸限制。"""
+    return {
+        "schema": SCHEMA_VERSION,
+        "doc_types": DOC_TYPES,
+        "papers": PAPERS,
+        "renderers": RENDERER_LABELS,
+        "block_defs": BLOCK_DEFS,
+        "default_order": DEFAULT_ORDER,
+        "default_disabled": {k: sorted(v) for k, v in _DOC_DEFAULT_DISABLED.items()},
+        "label_limits": {k: {"min": v[0], "max": v[1]} for k, v in LABEL_SIZE_LIMITS.items()},
+        "default_label_size": DEFAULT_LABEL_SIZE,
+    }
