@@ -399,3 +399,11 @@ CREATE INDEX ix_print_template_key
 - **前端入口**：`PrintTemplatesPanel.vue` 的「Diseño libre」从仅 A4 扩展到 `a4 / a5 / letter`（销售单 / 报价单 / 采购单）；A4 逻辑画布坐标拖动、调整宽高、吸附、越界/重叠、双击复位同样生效，后端 PDF 按纸张缩放输出。
 - **预览缩放**：`pdfPreview.js` 对订单类模板新增 `.paper-stage` + `.paper-page` 结构：内部始终按 A4 逻辑页面（794×1123px、页边距/内容区与后端一致）排版，再按目标 A5/Letter 纸张尺寸等比缩放并居中（Letter 保留左右留白）；多页预览续页也克隆同样的缩放舞台；继续与真实 PDF 的缩放比例一致。
 - **测试与验证**：后端 `test_print_templates_render.py` 新增 `test_positions_2d_scale_on_a5_and_letter` 验证 A5/Letter 纸张尺寸、VALERY 缩放坐标与付款/合计文本，打印模板测试 59 passed；前端 `pdfPreview.test.js` 新增 A5/Letter 逻辑画布缩放与二维坐标样式测试，28 passed，全量 54 文件 / 243 tests passed；`i18n:check`、`vite build` 通过；后端无需改动，现有服务健康检查 200。
+
+## 二十四、区块样式参数（字号 / 对齐 / 内边距 / 边框 / 底色）（2026-12-24 续）
+
+- **数据模型**：`positions[block]` 在原有 `x_mm / y_mm / w_mm / h_mm` 基础上新增样式字段（仅 PDF 订单类模板开放）：`font_scale`（70–150，默认 100）、`align`（auto/left/center/right）、`padding_mm`（0–10）、`border`、`border_width_mm`（0.1–2）、`border_color`、`background_color`（#RRGGBB 或留空）。标签模板仍只允许 x/y/w/h。
+- **后端 PDF**：`doc_pdf.py` 的二维绝对定位分支按区块生成独立样式：`_styled_block_styles` 等比缩放 ParagraphStyle 字号并按对齐覆盖文本对齐；`_wrap_block_flow` 给固定区块加内边距/边框/底色；明细表在 `_items_table` 内通过 TableStyle 处理内边距/边框/底色并允许 `text_align=right`。旧模板没有样式字段时输出不变。
+- **预览与编辑**：`pdfPreview.js` 把样式写进 `.pdf-block` 的行内样式（字号百分比、text-align、padding、border、background）并输出 `data-block-align`，预览与 PDF 使用同一套配置；`PrintTemplatesPanel.vue` 的自由排版工具栏新增区块选择按钮与区块样式面板（字号、对齐、内边距、边框开关/粗细/颜色、底色开关/颜色、重置样式），样式与位置/宽高一起保存到 `positions`，拖动/缩放/双击复位不会丢失样式。
+- **多语言**：新增 `Bloque`、`Estilo del bloque`、`Seleccione un bloque para ajustar su estilo`、`Tamaño de fuente`、`Alineación`、`Relleno interior (mm)`、`Borde`、`Grosor (mm)`、`Color de fondo`、`Restablecer estilo` 等西/中/英词条并重建 JSON。
+- **测试与验证**：后端新增 `test_positions_style_fields_validate`（含范围/枚举/颜色/标签拒绝）与 `test_positions_2d_block_style_applies_to_pdf`（字号放大、内边距位移、红色边框、浅色底色、付款区块样式），打印模板测试 61 passed；前端 `pdfPreview.test.js` 新增 2 个样式断言（共 30 tests），全量测试、`i18n:check`、`vite build` 通过；本地后端已重启并健康检查 200。

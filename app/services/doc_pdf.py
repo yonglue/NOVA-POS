@@ -111,6 +111,98 @@ def _has_absolute_positions(positions) -> bool:
     )
 
 
+def _block_style(positions, block_type: str) -> dict:
+    """读取 positions[block] 里的区块样式（字号/对齐/内边距/边框/底色），带默认值。"""
+    raw = positions.get(block_type) if isinstance(positions, dict) else None
+    style = {
+        "font_scale": 100,
+        "align": "auto",
+        "padding_mm": 0.0,
+        "border": False,
+        "border_width_mm": 0.3,
+        "border_color": "",
+        "background_color": "",
+    }
+    if not isinstance(raw, dict):
+        return style
+    try:
+        style["font_scale"] = max(70, min(150, int(raw.get("font_scale", 100) or 100)))
+    except (TypeError, ValueError):
+        pass
+    align = str(raw.get("align") or "auto")
+    if align in ("auto", "left", "center", "right"):
+        style["align"] = align
+    try:
+        style["padding_mm"] = max(0.0, min(10.0, float(raw.get("padding_mm") or 0)))
+    except (TypeError, ValueError):
+        pass
+    style["border"] = bool(raw.get("border", False))
+    try:
+        style["border_width_mm"] = max(0.1, min(2.0, float(raw.get("border_width_mm") or 0.3)))
+    except (TypeError, ValueError):
+        pass
+    style["border_color"] = _safe_hex_color(raw.get("border_color"))
+    style["background_color"] = _safe_hex_color(raw.get("background_color"))
+    return style
+
+
+def _styled_block_styles(st: dict, style: dict, *, align: bool = True) -> dict:
+    """按区块样式生成缩放字号 / 对齐后的 ParagraphStyle 字典（不修改全局 st）。"""
+    scale = float(style.get("font_scale") or 100) / 100.0
+    align_key = style.get("align") or "auto"
+    align_value = {"left": TA_LEFT, "center": TA_CENTER, "right": TA_RIGHT}.get(align_key)
+    if abs(scale - 1.0) < 0.001 and (not align or align_value is None):
+        return st
+    out = {}
+    for key, base in st.items():
+        changes = {}
+        if abs(scale - 1.0) >= 0.001:
+            changes["fontSize"] = round(base.fontSize * scale, 1)
+            changes["leading"] = round(base.leading * scale, 1)
+        if align and align_value is not None and hasattr(base, "alignment"):
+            changes["alignment"] = align_value
+        if not changes:
+            out[key] = base
+        else:
+            out[key] = ParagraphStyle(f"{base.name}_blk_{style.get('font_scale')}_{align_key}", parent=base, **changes)
+    return out
+
+
+def _block_pad_pt(style: dict) -> tuple[float, float]:
+    """返回 (内边距, 边框宽度) 对应的 pt，用于计算区块内容区宽度。"""
+    pad = float(style.get("padding_mm") or 0) * mm
+    border_pt = float(style.get("border_width_mm") or 0) * mm if style.get("border") else 0.0
+    return pad, border_pt
+
+
+def _wrap_block_flow(flow, width_pt: float, style: dict):
+    """给固定区块加内边距 / 边框 / 底色（明细表在自身 TableStyle 内处理）。"""
+    pad, border_pt = _block_pad_pt(style)
+    bg = style.get("background_color") or ""
+    border = bool(style.get("border")) and border_pt > 0
+    if pad <= 0.01 and not border and not bg:
+        return flow
+    inner = list(flow) if isinstance(flow, (list, tuple)) else flow
+    if isinstance(inner, list) and not inner:
+        return flow
+    table = Table([[inner]], colWidths=[max(6 * mm, width_pt)])
+    table.hAlign = "LEFT"
+    cmds = [
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), pad),
+        ("RIGHTPADDING", (0, 0), (-1, -1), pad),
+        ("TOPPADDING", (0, 0), (-1, -1), pad),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), pad),
+    ]
+    if bg:
+        cmds.append(("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(bg)))
+    if border:
+        color = _safe_hex_color(style.get("border_color"), "#94a3b8")
+        cmds.append(("BOX", (0, 0), (-1, -1), border_pt, colors.HexColor(color)))
+    table.setStyle(TableStyle(cmds))
+    return table
+
+
 def _inset_flow(flow, left_pt: float, width_pt: Optional[float]):
     """非表格跨页区块：套一层左侧留白表格实现水平偏移。"""
     if left_pt <= 0.01 or width_pt is None:
@@ -611,6 +703,7 @@ def _items_table(
     header_height_mm: float = 0,
     header_font_size: str = "auto",
     body_font_size: str = "auto",
+    block_style: Optional[dict] = None,
 ):
     """columns: [(label, width_ratio, align)]；表头跨页重复。
 
@@ -642,7 +735,7 @@ def _items_table(
         return sized(style, body_scale, "Body")
 
     def pick_align(align):
-        return text_align if text_align in ("left", "center") else align
+        return text_align if text_align in ("left", "center", "right") else align
 
     head = []
     for label, ratio, align in columns:
@@ -715,6 +808,24 @@ def _items_table(
             ("TOPPADDING", (0, 0), (0, -1), 0),
             ("BOTTOMPADDING", (0, 0), (0, -1), 0),
         ]
+    if block_style:
+        bpad = float(block_style.get("padding_mm") or 0) * mm
+        if bpad > 0.01:
+            # 明细表可能跨页，不能套外层 1×1 表格；把内边距折进外侧单元格/首尾行。
+            style_cmds += [
+                ("LEFTPADDING", (data_col, 0), (-1, -1), 4 + bpad),
+                ("RIGHTPADDING", (data_col, 0), (-1, -1), 4 + bpad),
+                ("TOPPADDING", (data_col, 0), (-1, 0), head_pad + bpad),
+                ("BOTTOMPADDING", (data_col, -1), (-1, -1), row_pad + bpad),
+            ]
+        bw = float(block_style.get("border_width_mm") or 0) * mm
+        bg = _safe_hex_color(block_style.get("background_color"))
+        if bg:
+            # 明确指定底色时统一铺底（覆盖表头/斑马纹，避免只影响空隙）。
+            style_cmds.append(("BACKGROUND", (data_col, 0), (-1, -1), colors.HexColor(bg)))
+        if block_style.get("border") and bw > 0:
+            bcolor = _safe_hex_color(block_style.get("border_color"), "#94a3b8")
+            style_cmds.append(("BOX", (data_col, 0), (-1, -1), bw, colors.HexColor(bcolor)))
     table.setStyle(TableStyle(style_cmds))
     return table
 
@@ -1225,13 +1336,20 @@ def build_a4_document(
                 _BLOCK_W_CTX.reset(tok_w)
                 _BLOCK_LEFT_CTX.reset(tok_l)
 
+        def inner_width_for(style: dict, width_pt: float) -> float:
+            pad, border_pt = _block_pad_pt(style)
+            return max(6 * mm, width_pt - 2 * pad - 2 * border_pt)
+
         for block_type in block_order:
             if block_type == "header" and show_header:
                 left, top, width_pt, height_pt = box_for(block_type)
+                style = _block_style(positions, block_type)
+                st_block = _styled_block_styles(st, style)
+                inner_w = inner_width_for(style, width_pt)
                 flow = build_with_width(
-                    width_pt,
+                    inner_w,
                     lambda: _header_block(
-                        title, doc_no, meta_lines, company, st,
+                        title, doc_no, meta_lines, company, st_block,
                         title_color=title_color,
                         show_company=show_company,
                         show_title=show_title,
@@ -1239,54 +1357,80 @@ def build_a4_document(
                         show_logo=show_logo,
                     ),
                 )
+                flow = _wrap_block_flow(flow, width_pt, style)
                 positioned_blocks.append((flow, left, top, width_pt, height_pt))
             elif block_type == "parties" and show_parties:
                 left, top, width_pt, height_pt = box_for(block_type)
+                style = _block_style(positions, block_type)
+                st_block = _styled_block_styles(st, style)
+                inner_w = inner_width_for(style, width_pt)
                 parties = build_with_width(
-                    width_pt,
+                    inner_w,
                     lambda: _parties(
-                        left_title, left_lines, right_title, right_lines, st,
+                        left_title, left_lines, right_title, right_lines, st_block,
                         show_left=show_party_left,
                         show_right=show_party_right,
                     ),
                 )
                 if parties is not None:
+                    parties = _wrap_block_flow(parties, width_pt, style)
                     positioned_blocks.append((parties, left, top, width_pt, height_pt))
             elif block_type == "items" and show_items:
                 left, top, width_pt, height_pt = box_for(block_type)
+                style = _block_style(positions, block_type)
+                st_items = _styled_block_styles(st, style, align=False)
+                items_align = style["align"] if style["align"] != "auto" else item_text_align
                 items_flowable = build_with_width(
                     width_pt,
                     lambda: _items_table(
-                        columns, rows, st, compact=compact_rows,
-                        font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
+                        columns, rows, st_items, compact=compact_rows,
+                        font_size=item_font_size, text_align=items_align, width_mode=item_width_mode,
                         striped=item_striped, row_height_mm=item_row_height_mm,
                         header_height_mm=item_header_height_mm,
                         header_font_size=item_header_font_size,
                         body_font_size=item_body_font_size,
+                        block_style=style,
                     ),
                 )
                 items_position = (left, top, width_pt, height_pt)
             elif block_type == "totals" and show_totals:
                 left, top, width_pt, height_pt = box_for(block_type)
+                style = _block_style(positions, block_type)
+                st_block = _styled_block_styles(st, style)
+                inner_w = inner_width_for(style, width_pt)
                 def _totals_flow():
-                    flow = [_totals_table(totals, st)]
+                    flow = [_totals_table(totals, st_block)]
                     if currency_totals:
-                        flow += [Spacer(1, 8), _dual_currency_totals(currency_totals[0], currency_totals[1], st)]
+                        flow += [Spacer(1, 8), _dual_currency_totals(currency_totals[0], currency_totals[1], st_block)]
                     return flow
-                positioned_blocks.append((build_with_width(width_pt, _totals_flow), left, top, width_pt, height_pt))
+                flow = build_with_width(inner_w, _totals_flow)
+                flow = _wrap_block_flow(flow, width_pt, style)
+                positioned_blocks.append((flow, left, top, width_pt, height_pt))
             elif block_type == "payments" and pinned_payments:
                 left, top, width_pt, height_pt = box_for(block_type)
-                positioned_blocks.append((
-                    build_with_width(width_pt, lambda: _payments_block(pinned_payments, payments_title, st)),
-                    left, top, width_pt, height_pt,
-                ))
+                style = _block_style(positions, block_type)
+                st_block = _styled_block_styles(st, style)
+                inner_w = inner_width_for(style, width_pt)
+                flow = build_with_width(
+                    inner_w, lambda: _payments_block(pinned_payments, payments_title, st_block)
+                )
+                flow = _wrap_block_flow(flow, width_pt, style)
+                positioned_blocks.append((flow, left, top, width_pt, height_pt))
             elif block_type == "notes" and notes:
                 left, top, width_pt, height_pt = box_for(block_type)
-                flow = build_with_width(width_pt, lambda: _notes_block(notes[0], notes[1], st))
+                style = _block_style(positions, block_type)
+                st_block = _styled_block_styles(st, style)
+                inner_w = inner_width_for(style, width_pt)
+                flow = build_with_width(inner_w, lambda: _notes_block(notes[0], notes[1], st_block))
+                flow = _wrap_block_flow(flow, width_pt, style)
                 positioned_blocks.append((flow, left, top, width_pt, height_pt))
             elif block_type == "signatures" and signatures:
                 left, top, width_pt, height_pt = box_for(block_type)
-                flow = build_with_width(width_pt, lambda: _signatures(signatures, st))
+                style = _block_style(positions, block_type)
+                st_block = _styled_block_styles(st, style)
+                inner_w = inner_width_for(style, width_pt)
+                flow = build_with_width(inner_w, lambda: _signatures(signatures, st_block))
+                flow = _wrap_block_flow(flow, width_pt, style)
                 positioned_blocks.append((flow, left, top, width_pt, height_pt))
         # 二维排版时合计/付款已按坐标绘制，不再使用页脚固定汇总区。
         pin_currency_totals = False

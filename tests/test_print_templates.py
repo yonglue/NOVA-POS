@@ -792,3 +792,44 @@ def test_positions_validate_for_a4_and_label():
     with pytest.raises(svc.TemplateValidationError) as exc:
         svc.validate_body(thermal, doc_type="sales_receipt", paper="thermal80", renderer="html")
     assert exc.value.code == "POSITIONS_NOT_ALLOWED"
+
+
+def test_positions_style_fields_validate():
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["positions"] = {
+        "header": {
+            "x_mm": 10, "y_mm": 12, "w_mm": 150, "h_mm": 30,
+            "font_scale": 125, "align": "center", "padding_mm": 2.5,
+            "border": True, "border_width_mm": 0.8,
+            "border_color": "#CC0000", "background_color": "#FFF2CC",
+        },
+        "totals": {"x_mm": 100, "y_mm": 180, "w_mm": 70, "h_mm": 40, "align": "left"},
+    }
+    validated = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert validated["positions"]["header"] == {
+        "x_mm": 10.0, "y_mm": 12.0, "w_mm": 150.0, "h_mm": 30.0,
+        "font_scale": 125, "align": "center", "padding_mm": 2.5,
+        "border": True, "border_width_mm": 0.8,
+        "border_color": "#cc0000", "background_color": "#fff2cc",
+    }
+    assert validated["positions"]["totals"]["align"] == "left"
+
+    label = svc.default_body("label", "label", "html")
+    label["positions"] = {"name": {"x_mm": 2, "y_mm": 3, "w_mm": 36, "h_mm": 14, "font_scale": 120}}
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(label, doc_type="label", paper="label", renderer="html")
+    assert exc.value.code == "POSITION_FIELD_UNKNOWN"
+
+    for field, value, code in [
+        ("font_scale", 160, "OPTION_RANGE"),
+        ("align", "justify", "OPTION_ENUM"),
+        ("padding_mm", 12, "OPTION_RANGE"),
+        ("border", "yes", "OPTION_TYPE"),
+        ("border_color", "red", "OPTION_COLOR"),
+        ("background_color", "#12", "OPTION_COLOR"),
+    ]:
+        bad = svc.default_body("sales_order", "a4", "pdf")
+        bad["positions"] = {"header": {"x_mm": 0, "y_mm": 0, "w_mm": 100, "h_mm": 20, field: value}}
+        with pytest.raises(svc.TemplateValidationError) as exc:
+            svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+        assert exc.value.code == code, field

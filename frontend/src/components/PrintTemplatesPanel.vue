@@ -731,6 +731,142 @@
                   data-testid="print-layout-reset-all"
                   @click="clearLayoutPositions"
                 ><RotateCcw class="h-3.5 w-3.5" /> {{ $tv("Restablecer diseño") }}</button>
+                <div
+                  v-if="!isLabelLayoutTarget && visibleLayoutBlocks.length"
+                  class="flex w-full flex-wrap items-center gap-1.5"
+                  data-testid="print-layout-block-picker"
+                >
+                  <span class="text-[11px] font-bold text-muted">{{ $tv("Bloque") }}</span>
+                  <button
+                    v-for="block in visibleLayoutBlocks"
+                    :key="block.type"
+                    type="button"
+                    class="rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors"
+                    :class="selectedLayoutBlock === block.type
+                      ? 'border-accent bg-accent/10 text-accent'
+                      : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
+                    :data-testid="`print-layout-pick-${block.type}`"
+                    @click="selectedLayoutBlock = block.type"
+                  >{{ blockLabel(block.type) }}</button>
+                </div>
+                <p
+                  v-if="!isLabelLayoutTarget && !selectedLayoutStyleBlock"
+                  class="w-full text-[11px] text-muted"
+                  data-testid="print-layout-style-hint"
+                >{{ $tv("Seleccione un bloque para ajustar su estilo") }}</p>
+                <div
+                  v-if="selectedLayoutStyleBlock"
+                  class="w-full rounded-lg border border-line bg-surface px-3 py-2.5"
+                  data-testid="print-block-style-panel"
+                >
+                  <div class="mb-2 flex items-center justify-between gap-2">
+                    <p class="text-xs font-bold text-primary">
+                      {{ $tv("Estilo del bloque") }} · {{ blockLabel(selectedLayoutStyleBlock) }}
+                    </p>
+                    <button
+                      type="button"
+                      class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-bold text-muted hover:border-accent hover:text-primary"
+                      data-testid="print-block-style-reset"
+                      @click="resetLayoutStyle"
+                    ><RotateCcw class="h-3 w-3" /> {{ $tv("Restablecer estilo") }}</button>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
+                      <span>{{ $tv("Tamaño de fuente") }} (%)</span>
+                      <input
+                        type="number"
+                        min="70"
+                        max="150"
+                        step="5"
+                        class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
+                        :value="selectedLayoutStyle.font_scale"
+                        data-testid="print-style-font-scale"
+                        @change="setLayoutStyle('font_scale', $event.target.value)"
+                      />
+                    </label>
+                    <div class="flex flex-col gap-1 text-[11px] font-bold text-muted sm:col-span-2">
+                      <span>{{ $tv("Alineación") }}</span>
+                      <div class="flex flex-wrap gap-1" data-testid="print-style-align">
+                        <button
+                          v-for="opt in LAYOUT_ALIGN_OPTIONS"
+                          :key="opt.value"
+                          type="button"
+                          class="rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors"
+                          :class="selectedLayoutStyle.align === opt.value
+                            ? 'border-accent bg-accent text-white'
+                            : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
+                          :data-testid="`print-style-align-${opt.value}`"
+                          @click="setLayoutStyle('align', opt.value)"
+                        >{{ $tv(opt.label) }}</button>
+                      </div>
+                    </div>
+                    <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
+                      <span>{{ $tv("Relleno interior (mm)") }}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="10"
+                        step="0.5"
+                        class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
+                        :value="selectedLayoutStyle.padding_mm"
+                        data-testid="print-style-padding"
+                        @change="setLayoutStyle('padding_mm', $event.target.value)"
+                      />
+                    </label>
+                    <div class="flex flex-col gap-1 text-[11px] font-bold text-muted">
+                      <label class="flex h-8 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          :checked="selectedLayoutStyle.border"
+                          data-testid="print-style-border"
+                          @change="setLayoutStyle('border', $event.target.checked)"
+                        />
+                        <span>{{ $tv("Borde") }}</span>
+                      </label>
+                      <div class="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0.1"
+                          max="2"
+                          step="0.1"
+                          class="h-8 w-20 rounded-lg border border-line bg-surface px-2 text-xs text-primary disabled:opacity-40"
+                          :value="selectedLayoutStyle.border_width_mm"
+                          :disabled="!selectedLayoutStyle.border"
+                          data-testid="print-style-border-width"
+                          @change="setLayoutStyle('border_width_mm', $event.target.value)"
+                        />
+                        <span class="text-[10px] font-normal">{{ $tv("Grosor (mm)") }}</span>
+                        <input
+                          type="color"
+                          class="h-8 w-9 cursor-pointer rounded border border-line bg-surface"
+                          :value="selectedLayoutStyle.border_color"
+                          :disabled="!selectedLayoutStyle.border"
+                          data-testid="print-style-border-color"
+                          @change="setLayoutStyle('border_color', $event.target.value)"
+                        />
+                      </div>
+                    </div>
+                    <div class="flex flex-col gap-1 text-[11px] font-bold text-muted">
+                      <label class="flex h-8 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          :checked="Boolean(selectedLayoutStyle.background_color)"
+                          data-testid="print-style-bg-toggle"
+                          @change="setLayoutStyle('background_color', $event.target.checked ? '#f8fafc' : '')"
+                        />
+                        <span>{{ $tv("Color de fondo") }}</span>
+                      </label>
+                      <input
+                        type="color"
+                        class="h-8 w-full cursor-pointer rounded border border-line bg-surface disabled:opacity-40"
+                        :value="selectedLayoutStyle.background_color || '#ffffff'"
+                        :disabled="!selectedLayoutStyle.background_color"
+                        data-testid="print-style-bg-color"
+                        @change="setLayoutStyle('background_color', $event.target.value)"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
               <div
                 v-if="previewOverflow > 0"
@@ -1377,6 +1513,23 @@ const A4_LAYOUT_BLOCKS = ["header", "parties", "items", "totals", "payments", "n
 const A4_POSITION_DOCS = ["sales_order", "quotation", "purchase_order"];
 const PDF_FREE_LAYOUT_PAPERS = ["a4", "a5", "letter"];
 const LABEL_LAYOUT_BLOCKS = ["name", "barcode", "price", "product_code", "type"];
+const LAYOUT_STYLE_DEFAULTS = {
+  font_scale: 100,
+  align: "auto",
+  padding_mm: 0,
+  border: false,
+  border_width_mm: 0.3,
+  border_color: "#94a3b8",
+  background_color: "",
+};
+const LAYOUT_STYLE_KEYS = Object.keys(LAYOUT_STYLE_DEFAULTS);
+const LAYOUT_ALIGN_OPTIONS = [
+  { value: "auto", label: "Automático" },
+  { value: "left", label: "Izquierda" },
+  { value: "center", label: "Centro" },
+  { value: "right", label: "Derecha" },
+];
+const selectedLayoutBlock = ref("");
 const isLabelLayoutTarget = computed(
   () => Boolean(draft.value && current.value && current.value.doc_type === "label" && family.value === "label" && previewHtml.value),
 );
@@ -1423,12 +1576,91 @@ function saveLabelLayoutBox(type, box) {
 function saveA4LayoutBox(type, box) {
   const map = layoutPositions(true);
   if (!map) return;
+  const prev = map[type] && typeof map[type] === "object" ? map[type] : {};
   map[type] = {
+    ...prev,
     x_mm: Math.round(Math.max(0, Number(box.x) || 0) * 10) / 10,
     y_mm: Math.round(Math.max(0, Number(box.y) || 0) * 10) / 10,
     w_mm: Math.round(Math.max(5, Number(box.w) || 5) * 10) / 10,
     h_mm: Math.round(Math.max(3, Number(box.h) || 3) * 10) / 10,
   };
+}
+
+const visibleLayoutBlocks = computed(() => {
+  if (!draft.value) return [];
+  return (draft.value.blocks || []).filter(
+    (block) => block && block.enabled !== false && A4_LAYOUT_BLOCKS.includes(block.type),
+  );
+});
+
+const selectedLayoutStyleBlock = computed(() => {
+  if (!isLayoutActive.value || isLabelLayoutTarget.value || !selectedLayoutBlock.value) return "";
+  return visibleLayoutBlocks.value.some((block) => block.type === selectedLayoutBlock.value)
+    ? selectedLayoutBlock.value
+    : "";
+});
+
+const selectedLayoutStyle = computed(() => layoutStyleFor(selectedLayoutStyleBlock.value || ""));
+
+function layoutStyleFor(type) {
+  const raw = layoutBox(type) || {};
+  const style = { ...LAYOUT_STYLE_DEFAULTS };
+  if (Number(raw.font_scale) >= 70 && Number(raw.font_scale) <= 150) {
+    style.font_scale = Math.round(Number(raw.font_scale));
+  }
+  if (["auto", "left", "center", "right"].includes(raw.align)) style.align = raw.align;
+  if (Number.isFinite(Number(raw.padding_mm))) {
+    style.padding_mm = Math.max(0, Math.min(10, Number(raw.padding_mm)));
+  }
+  style.border = raw.border === true;
+  if (Number.isFinite(Number(raw.border_width_mm))) {
+    style.border_width_mm = Math.max(0.1, Math.min(2, Number(raw.border_width_mm)));
+  }
+  if (typeof raw.border_color === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.border_color)) {
+    style.border_color = raw.border_color.toLowerCase();
+  }
+  if (typeof raw.background_color === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.background_color)) {
+    style.background_color = raw.background_color.toLowerCase();
+  }
+  return style;
+}
+
+function setLayoutStyle(key, value) {
+  const type = selectedLayoutBlock.value;
+  const box = type ? layoutBox(type) : null;
+  if (!box) return;
+  if (key === "font_scale") {
+    box.font_scale = Math.max(70, Math.min(150, Math.round(Number(value) || 100)));
+  } else if (key === "align") {
+    box.align = ["auto", "left", "center", "right"].includes(value) ? value : "auto";
+  } else if (key === "padding_mm") {
+    const raw = Number(value);
+    box.padding_mm = Number.isFinite(raw) ? Math.round(Math.max(0, Math.min(10, raw)) * 10) / 10 : 0;
+  } else if (key === "border") {
+    box.border = Boolean(value);
+  } else if (key === "border_width_mm") {
+    const raw = Number(value);
+    box.border_width_mm = Number.isFinite(raw)
+      ? Math.round(Math.max(0.1, Math.min(2, raw)) * 10) / 10
+      : 0.3;
+  } else if (key === "border_color") {
+    if (/^#[0-9a-fA-F]{6}$/.test(String(value || ""))) box.border_color = String(value).toLowerCase();
+  } else if (key === "background_color") {
+    if (value === "") {
+      delete box.background_color;
+    } else if (/^#[0-9a-fA-F]{6}$/.test(String(value))) {
+      box.background_color = String(value).toLowerCase();
+    }
+  }
+  frozenPreviewHtml.value = null;
+}
+
+function resetLayoutStyle() {
+  const type = selectedLayoutBlock.value;
+  const box = type ? layoutBox(type) : null;
+  if (!box) return;
+  for (const key of LAYOUT_STYLE_KEYS) delete box[key];
+  frozenPreviewHtml.value = null;
 }
 
 function removeLayoutBox(type) {
@@ -1442,6 +1674,7 @@ function clearLayoutPositions() {
   if (draft.value && draft.value.positions) delete draft.value.positions;
   layoutBaseline.value = {};
   layoutOverlap.value = 0;
+  selectedLayoutBlock.value = "";
   layoutMode.value = false;
 }
 
@@ -1477,6 +1710,8 @@ function restoreLayoutBlock(type) {
 function toggleLayout() {
   if (!layoutMode.value) {
     layoutBaseline.value = JSON.parse(JSON.stringify(draft.value?.positions || {}));
+  } else {
+    selectedLayoutBlock.value = "";
   }
   layoutMode.value = !layoutMode.value;
 }
@@ -1517,7 +1752,8 @@ function captureA4LayoutPositions(doc, blocks, fillMissingOnly = false) {
     y = Math.max(0, Math.min(Math.max(0, contentH - 3), y));
     const w = Math.max(5, Math.min(roundLayoutHalf(br.width / pxPerMm), contentW - x));
     const h = Math.max(3, Math.min(roundLayoutHalf(br.height / pxPerMm), contentH - y));
-    map[type] = { x_mm: x, y_mm: y, w_mm: w, h_mm: h };
+    const prev = map[type] && typeof map[type] === "object" ? map[type] : {};
+    map[type] = { ...prev, x_mm: x, y_mm: y, w_mm: w, h_mm: h };
     changed = true;
   }
   if (!changed) return false;
@@ -2816,6 +3052,7 @@ function onPreviewLoad() {
         if (!type || !elByType.has(type)) return;
         e.preventDefault();
         e.stopPropagation();
+        if (!isLabel) selectedLayoutBlock.value = type;
         const now = Date.now();
         if (
           lastLayoutTap.type === type &&

@@ -1237,7 +1237,10 @@ ${sheetCss}
       background: #b45309; color: #fff; font-size: 9px; font-weight: 700; line-height: 1.2;
       padding: 2px 5px; border-radius: 3px; white-space: nowrap; box-shadow: 0 1px 3px rgba(15,23,42,.2);
     }
-    .pdf-block { min-width: 0; border-radius: 2px; position: relative; z-index: 1; }
+    .pdf-block { min-width: 0; border-radius: 2px; position: relative; z-index: 1; box-sizing: border-box; }
+    .pdf-block[data-block-align="left"], .pdf-block[data-block-align="left"] * { text-align: left !important; }
+    .pdf-block[data-block-align="center"], .pdf-block[data-block-align="center"] * { text-align: center !important; }
+    .pdf-block[data-block-align="right"], .pdf-block[data-block-align="right"] * { text-align: right !important; }
     .doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.4em; }
     .company-brand { display: flex; align-items: center; gap: .8em; }
     .company-name { font-size: 1.65em; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; }
@@ -1466,6 +1469,7 @@ export function renderPdfPreviewHtml(docType, paper, template) {
     const inner = renderBlock(block, model);
     if (!inner) continue;
     let boxStyle = "";
+    let blockAlignAttr = "";
     if (hasAbsolute) {
       if (A4_POSITION_TYPES.includes(block.type)) {
         const raw = positions[block.type];
@@ -1490,7 +1494,25 @@ export function renderPdfPreviewHtml(docType, paper, template) {
         y = Math.max(0, Math.min(y, Math.max(0, contentHmm - 3)));
         w = Math.max(5, Math.min(w || contentWmm, contentWmm - x));
         h = Math.max(3, Math.min(h || contentHmm - y, contentHmm - y));
-        boxStyle = ` style="left:${fmtMm(x)}mm;top:${fmtMm(y)}mm;width:${fmtMm(w)}mm;height:${fmtMm(h)}mm"`;
+        const extra = [];
+        const styleBox = raw && typeof raw === "object" ? raw : {};
+        const fontScale = Math.max(70, Math.min(150, Math.round(Number(styleBox.font_scale) || 100)));
+        if (fontScale !== 100) extra.push(`font-size:${fontScale}%`);
+        const align = ["left", "center", "right"].includes(styleBox.align) ? styleBox.align : "auto";
+        if (align !== "auto") {
+          blockAlignAttr = ` data-block-align="${esc(align)}"`;
+          extra.push(`text-align:${align}`);
+        }
+        const paddingMm = Math.max(0, Math.min(10, Number(styleBox.padding_mm) || 0));
+        if (paddingMm > 0) extra.push(`padding:${fmtMm(paddingMm)}mm`);
+        const borderWidth = Math.max(0.1, Math.min(2, Number(styleBox.border_width_mm) || 0.3));
+        if (styleBox.border === true) {
+          const borderColor = safeColor(styleBox.border_color, "#94a3b8");
+          extra.push(`border:${fmtMm(borderWidth)}mm solid ${borderColor}`);
+        }
+        const bg = safeColor(styleBox.background_color, "");
+        if (bg) extra.push(`background:${bg}`);
+        boxStyle = ` style="left:${fmtMm(x)}mm;top:${fmtMm(y)}mm;width:${fmtMm(w)}mm;height:${fmtMm(h)}mm${extra.length ? `;${extra.join(";")}` : ""}"`;
       }
     } else if (positions && supportsPositions) {
       const box = positions[block.type];
@@ -1503,7 +1525,7 @@ export function renderPdfPreviewHtml(docType, paper, template) {
         if (parts.length) boxStyle = ` style="${parts.join(";")}"`;
       }
     }
-    sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}"${boxStyle}>${inner}</section>`);
+    sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}"${blockAlignAttr}${boxStyle}>${inner}</section>`);
   }
   let printLayerStyle = "";
   if (model.family === "preprint") {

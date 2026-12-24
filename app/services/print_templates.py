@@ -51,9 +51,21 @@ POSITION_SPECS: dict[str, dict[str, Any]] = {
     "y_mm": {"type": "float", "min": 0, "max": 280, "label": "Y (mm)"},
     "w_mm": {"type": "float", "min": 5, "max": 210, "label": "Ancho (mm)"},
     "h_mm": {"type": "float", "min": 3, "max": 280, "label": "Alto (mm)"},
+    # 区块样式参数（与几何坐标一起存在 positions[block] 内；仅 PDF 订单类模板开放）。
+    "font_scale": {"type": "int", "min": 70, "max": 150, "default": 100},
+    "align": {"type": "enum", "choices": ["auto", "left", "center", "right"], "default": "auto"},
+    "padding_mm": {"type": "float", "min": 0, "max": 10, "default": 0},
+    "border": {"type": "bool", "default": False},
+    "border_width_mm": {"type": "float", "min": 0.1, "max": 2.0, "default": 0.3},
+    "border_color": {"type": "color", "default": ""},
+    "background_color": {"type": "color", "default": ""},
 }
+_PDF_POSITION_FIELDS = (
+    "x_mm", "y_mm", "w_mm", "h_mm",
+    "font_scale", "align", "padding_mm", "border", "border_width_mm", "border_color", "background_color",
+)
 POSITION_FIELDS_BY_FAMILY: dict[str, tuple[str, ...]] = {
-    "pdf": ("x_mm", "y_mm", "w_mm", "h_mm"),
+    "pdf": _PDF_POSITION_FIELDS,
     "label": ("x_mm", "y_mm", "w_mm", "h_mm"),
 }
 POSITION_BLOCKS_BY_FAMILY: dict[str, tuple[str, ...]] = {
@@ -1115,14 +1127,14 @@ def _validate_label_layout(raw: Any) -> dict[str, Any]:
     return normalized
 
 
-def _validate_positions(raw: Any, family: str) -> Optional[dict[str, dict[str, float]]]:
+def _validate_positions(raw: Any, family: str) -> Optional[dict[str, dict[str, Any]]]:
     if raw is None:
         return None
     if not isinstance(raw, dict):
         raise TemplateValidationError("POSITIONS_INVALID", "positions 必须是对象")
     allowed_fields = POSITION_FIELDS_BY_FAMILY[family]
     allowed_blocks = POSITION_BLOCKS_BY_FAMILY[family]
-    normalized: dict[str, dict[str, float]] = {}
+    normalized: dict[str, dict[str, Any]] = {}
     for block_type, box in raw.items():
         if block_type not in allowed_blocks:
             raise TemplateValidationError(
@@ -1136,7 +1148,7 @@ def _validate_positions(raw: Any, family: str) -> Optional[dict[str, dict[str, f
                 "POSITION_FIELD_UNKNOWN",
                 f"区块 {block_type} 的位置不支持：{', '.join(unknown)}",
             )
-        item: dict[str, float] = {}
+        item: dict[str, Any] = {}
         for key, value in box.items():
             spec = POSITION_SPECS[key]
             item[key] = _validate_option_value("positions", key, spec, value)

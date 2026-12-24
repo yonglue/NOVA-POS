@@ -701,3 +701,34 @@ describe("pdf preview item pagination", () => {
     });
   });
 });
+
+describe("pdf preview block style fields", () => {
+  it("applies font scale, alignment, padding, border and background to positioned blocks", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: blocks(["header", "items"]),
+      positions: {
+        header: {
+          x_mm: 10, y_mm: 12, w_mm: 150, h_mm: 30,
+          font_scale: 125, align: "center", padding_mm: 2.5,
+          border: true, border_width_mm: 0.8,
+          border_color: "#cc0000", background_color: "#fff2cc",
+        },
+        items: { x_mm: 0, y_mm: 60, w_mm: 178, h_mm: 90 },
+      },
+    });
+    expect(html).toContain(
+      'data-block-type="header" data-block-align="center" style="left:10mm;top:12mm;width:150mm;height:30mm;font-size:125%;text-align:center;padding:2.5mm;border:0.8mm solid #cc0000;background:#fff2cc"',
+    );
+    expect(html).toContain('.pdf-block[data-block-align="center"], .pdf-block[data-block-align="center"] * { text-align: center !important; }');
+    expect(html).toContain('data-block-type="items" style="left:0mm;top:60mm;width:178mm;height:90mm"');
+  });
+
+  it("keeps default block markup unchanged when no style fields are set", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: blocks(["header"]),
+      positions: { header: { x_mm: 24, y_mm: 22, w_mm: 120, h_mm: 28 } },
+    });
+    expect(html).toContain('data-block-type="header" style="left:24mm;top:22mm;width:120mm;height:28mm"');
+    expect(html).not.toContain('data-block-type="header" data-block-align');
+  });
+});

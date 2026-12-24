@@ -1108,3 +1108,81 @@ def test_positions_2d_scale_on_a5_and_letter(tmp_path):
         assert abs(page.rect.height - 792.0) < 1.0
         assert "VALERY" in page.get_text()
         assert "Efectivo USD" in page.get_text()
+
+
+def test_positions_2d_block_style_applies_to_pdf(tmp_path):
+    base_positions = {
+        "header": {"x_mm": 10, "y_mm": 10, "w_mm": 150, "h_mm": 40},
+        "parties": {"x_mm": 10, "y_mm": 56, "w_mm": 168, "h_mm": 34},
+        "items": {"x_mm": 10, "y_mm": 96, "w_mm": 160, "h_mm": 70},
+        "totals": {"x_mm": 100, "y_mm": 176, "w_mm": 70, "h_mm": 42},
+        "payments": {"x_mm": 10, "y_mm": 176, "w_mm": 70, "h_mm": 32},
+        "notes": {"x_mm": 10, "y_mm": 222, "w_mm": 170, "h_mm": 18},
+    }
+    base_body = svc.default_body("sales_order", "a4", "pdf")
+    base_body["positions"] = base_positions
+    base_layout = svc.validate_body(base_body, doc_type="sales_order", paper="a4", renderer="pdf")
+    base_path = _render_order(tmp_path / "styled_base.pdf", item_count=2, layout=base_layout)
+
+    styled_positions = json.loads(json.dumps(base_positions))
+    styled_positions["header"].update({
+        "font_scale": 130,
+        "align": "center",
+        "padding_mm": 4,
+        "border": True,
+        "border_width_mm": 0.8,
+        "border_color": "#cc0000",
+        "background_color": "#fff2cc",
+    })
+    styled_positions["payments"].update({
+        "font_scale": 120,
+        "align": "right",
+        "padding_mm": 2,
+        "border": True,
+        "border_width_mm": 0.5,
+        "border_color": "#2563eb",
+        "background_color": "#e0f2fe",
+    })
+    styled_body = svc.default_body("sales_order", "a4", "pdf")
+    styled_body["positions"] = styled_positions
+    styled_layout = svc.validate_body(styled_body, doc_type="sales_order", paper="a4", renderer="pdf")
+    styled_path = _render_order(tmp_path / "styled_header.pdf", item_count=2, layout=styled_layout)
+
+    def header_span(page, text):
+        for block in page.get_text("dict")["blocks"]:
+            for line in block.get("lines", []):
+                for span in line.get("spans", []):
+                    if text in span.get("text", ""):
+                        return span
+        return None
+
+    with fitz.open(base_path) as doc_base, fitz.open(styled_path) as doc_styled:
+        base_page, styled_page = doc_base[0], doc_styled[0]
+        base_span = header_span(base_page, "VALERY")
+        styled_span = header_span(styled_page, "VALERY")
+        assert base_span and styled_span
+        # 130% 字号明显放大
+        assert styled_span["size"] > base_span["size"] * 1.2
+        # 4mm 内边距 + 边框让文字从区块左上角向右下缩进
+        assert styled_span["bbox"][0] - base_span["bbox"][0] > 3 * MM
+        assert styled_span["bbox"][1] - base_span["bbox"][1] > 2 * MM
+        drawings = styled_page.get_drawings()
+        fills = [d.get("fill") for d in drawings if d.get("fill")]
+        strokes = [d.get("color") for d in drawings if d.get("color")]
+        assert any(
+            abs(c[0] - 1.0) < 0.02 and abs(c[1] - 242 / 255) < 0.02 and abs(c[2] - 204 / 255) < 0.02
+            for c in fills
+        )
+        assert any(
+            abs(c[0] - 0.8) < 0.02 and c[1] < 0.02 and c[2] < 0.02
+            for c in strokes
+        )
+        # 付款列表区块同样套用样式且内容完整
+        styled_text = styled_page.get_text()
+        assert "Producto de prueba" in styled_text
+        assert "TOTAL USD:" in styled_text
+        assert "Efectivo USD" in styled_text
+        assert any(
+            abs(c[0] - 224 / 255) < 0.03 and abs(c[1] - 242 / 255) < 0.03 and abs(c[2] - 254 / 255) < 0.03
+            for c in fills
+        )
