@@ -1375,6 +1375,7 @@ const layoutOverlap = ref(0);
 const previewOverflow = ref(0);
 const A4_LAYOUT_BLOCKS = ["header", "parties", "items", "totals", "payments", "notes", "signatures"];
 const A4_POSITION_DOCS = ["sales_order", "quotation", "purchase_order"];
+const PDF_FREE_LAYOUT_PAPERS = ["a4", "a5", "letter"];
 const LABEL_LAYOUT_BLOCKS = ["name", "barcode", "price", "product_code", "type"];
 const isLabelLayoutTarget = computed(
   () => Boolean(draft.value && current.value && current.value.doc_type === "label" && family.value === "label" && previewHtml.value),
@@ -1383,7 +1384,7 @@ const isA4LayoutTarget = computed(
   () => Boolean(
     draft.value &&
       current.value &&
-      current.value.paper === "a4" &&
+      PDF_FREE_LAYOUT_PAPERS.includes(current.value.paper) &&
       current.value.renderer === "pdf" &&
       family.value === "pdf" &&
       A4_POSITION_DOCS.includes(current.value.doc_type) &&
@@ -2059,7 +2060,9 @@ function paginateA4Preview(doc) {
   const parsedWidth = parseFloat(items.style.width);
   const left = Number.isFinite(parsedLeft) ? parsedLeft : 0;
   const width = Number.isFinite(parsedWidth) && parsedWidth > 0 ? parsedWidth : Number(contentWmm) || 178;
-  const watermark = firstSheet.querySelector(".watermark");
+  const firstStage = firstSheet.querySelector(".paper-stage");
+  const firstPaperPage = firstSheet.querySelector(".paper-page");
+  const watermark = firstPaperPage?.querySelector(".watermark") || firstSheet.querySelector(".watermark");
   let cursor = 0;
   plan.laterCounts.forEach((count, pageIdx) => {
     const chunk = overflowRows.slice(cursor, cursor + count);
@@ -2073,7 +2076,6 @@ function paginateA4Preview(doc) {
     label.setAttribute("data-page-label", "");
     wrap.appendChild(label);
     const sheet = firstSheet.cloneNode(false);
-    if (watermark) sheet.appendChild(watermark.cloneNode(true));
     const laterCanvas = doc.createElement("div");
     laterCanvas.className = "pdf-canvas positioned";
     laterCanvas.setAttribute("data-continuation-canvas", "1");
@@ -2095,7 +2097,18 @@ function paginateA4Preview(doc) {
     for (const row of chunk) newTbody.appendChild(row);
     laterItems.appendChild(newTable);
     laterCanvas.appendChild(laterItems);
-    sheet.appendChild(laterCanvas);
+    if (firstStage && firstPaperPage) {
+      // 订单类 A5/Letter 预览：沿用逻辑 A4 画布的缩放舞台与页面容器。
+      const stage = firstStage.cloneNode(false);
+      const paperPage = firstPaperPage.cloneNode(false);
+      if (watermark) paperPage.appendChild(watermark.cloneNode(true));
+      paperPage.appendChild(laterCanvas);
+      stage.appendChild(paperPage);
+      sheet.appendChild(stage);
+    } else {
+      if (watermark) sheet.appendChild(watermark.cloneNode(true));
+      sheet.appendChild(laterCanvas);
+    }
     wrap.appendChild(sheet);
     viewport.appendChild(wrap);
   });

@@ -1064,3 +1064,47 @@ def test_a4_positions_2d_large_items_table_continues_to_next_page(tmp_path):
     combined = "\n".join(pages)
     assert combined.count("Producto de prueba") >= 30
     assert "Producto de prueba" in pages[0] and "Producto de prueba" in pages[1]
+
+
+def test_positions_2d_scale_on_a5_and_letter(tmp_path):
+    positions = {
+        "header": {"x_mm": 24, "y_mm": 22, "w_mm": 120, "h_mm": 28},
+        "parties": {"x_mm": 10, "y_mm": 58, "w_mm": 168, "h_mm": 34},
+        "items": {"x_mm": 8, "y_mm": 98, "w_mm": 160, "h_mm": 66},
+        "totals": {"x_mm": 100, "y_mm": 176, "w_mm": 60, "h_mm": 42},
+        "payments": {"x_mm": 10, "y_mm": 176, "w_mm": 70, "h_mm": 32},
+        "notes": {"x_mm": 10, "y_mm": 222, "w_mm": 170, "h_mm": 18},
+    }
+    a5_body = svc.default_body("sales_order", "a5", "pdf")
+    a5_body["positions"] = positions
+    a5_layout = svc.validate_body(a5_body, doc_type="sales_order", paper="a5", renderer="pdf")
+    a5_path = _render_order(tmp_path / "positioned2d_a5.pdf", item_count=2, layout=a5_layout, paper="a5")
+    with fitz.open(a5_path) as doc:
+        page = doc[0]
+        assert abs(page.rect.width - 419.53) < 1.0
+        assert abs(page.rect.height - 595.28) < 1.0
+        valery = [w for w in page.get_text("words") if w[4] == "VALERY"]
+        assert valery
+        scale = min(page.rect.width / (210 * MM), page.rect.height / (297 * MM))
+        offset_x = (page.rect.width - 210 * MM * scale) / 2
+        offset_y = (page.rect.height - 297 * MM * scale) / 2
+        expected_x = offset_x + (16 + 24) * MM * scale
+        expected_y = offset_y + (16 + 22) * MM * scale
+        assert abs(valery[0][0] - expected_x) < 6
+        assert abs(valery[0][1] - expected_y) < 6
+        text = page.get_text()
+        assert "Efectivo USD" in text
+        assert "TOTAL USD:" in text
+
+    letter_body = svc.default_body("sales_order", "letter", "pdf")
+    letter_body["positions"] = positions
+    letter_layout = svc.validate_body(letter_body, doc_type="sales_order", paper="letter", renderer="pdf")
+    letter_path = _render_order(
+        tmp_path / "positioned2d_letter.pdf", item_count=2, layout=letter_layout, paper="letter"
+    )
+    with fitz.open(letter_path) as doc:
+        page = doc[0]
+        assert abs(page.rect.width - 612.0) < 1.0
+        assert abs(page.rect.height - 792.0) < 1.0
+        assert "VALERY" in page.get_text()
+        assert "Efectivo USD" in page.get_text()

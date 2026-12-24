@@ -1149,13 +1149,67 @@ function renderBlock(block, model) {
   }
 }
 
-function buildCss(paper, pxWidth, pageMarginMm = 0) {
+function buildCss(paper, pxWidth, pageMarginMm = 0, logicalPaper = false) {
   const mm = PAPER_MM[paper] || PAPER_MM.a4;
   const scale = pxWidth / 794;
+  const pxHeight = Math.round((pxWidth * mm.h) / mm.w);
   const padX = pageMarginMm > 0 ? `${pageMarginMm}mm` : `${Math.round(52 * scale)}px`;
   const padY = pageMarginMm > 0 ? `${pageMarginMm}mm` : `${Math.round(44 * scale)}px`;
   const padBottom = pageMarginMm > 0 ? `${pageMarginMm}mm` : `${Math.round(44 * scale * 0.85)}px`;
-  const baseFont = Math.max(8.5, 11.5 * scale).toFixed(1);
+  const baseFont = logicalPaper ? "11.5" : Math.max(8.5, 11.5 * scale).toFixed(1);
+  const logicalW = 794;
+  const logicalH = Math.round((logicalW * 297) / 210);
+  const fitScale = Math.min(pxWidth / logicalW, pxHeight / logicalH);
+  const sheetCss = logicalPaper
+    ? `
+    .sheet {
+      position: relative;
+      width: ${pxWidth}px;
+      min-height: ${pxHeight}px;
+      background: #fff;
+      box-shadow: 0 6px 24px rgba(15,23,42,.16);
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      overflow: hidden;
+    }
+    .paper-stage {
+      position: relative;
+      width: ${Math.round(logicalW * fitScale)}px;
+      height: ${Math.round(logicalH * fitScale)}px;
+      flex: 0 0 auto;
+      overflow: hidden;
+    }
+    .paper-page {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: ${logicalW}px;
+      min-height: ${logicalH}px;
+      background: #fff;
+      padding: ${padY} ${padX} ${padBottom};
+      font-size: ${baseFont}px;
+      line-height: 1.42;
+      display: flex;
+      flex-direction: column;
+      gap: 1.05em;
+      transform: scale(${fitScale.toFixed(6)});
+      transform-origin: top left;
+    }`
+    : `
+    .sheet {
+      width: ${pxWidth}px;
+      min-height: ${pxHeight}px;
+      background: #fff;
+      padding: ${padY} ${padX} ${padBottom};
+      box-shadow: 0 6px 24px rgba(15,23,42,.16);
+      font-size: ${baseFont}px;
+      line-height: 1.42;
+      display: flex;
+      flex-direction: column;
+      gap: 1.05em;
+    }
+    .sheet { position: relative; overflow: hidden; }`;
   return `
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; background: #e8ecf2; }
@@ -1167,19 +1221,7 @@ function buildCss(paper, pxWidth, pageMarginMm = 0) {
     .viewport { padding: 18px; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; gap: 16px; min-height: 100vh; }
     .page-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .page-label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .02em; }
-    .sheet {
-      width: ${pxWidth}px;
-      min-height: ${Math.round((pxWidth * mm.h) / mm.w)}px;
-      background: #fff;
-      padding: ${padY} ${padX} ${padBottom};
-      box-shadow: 0 6px 24px rgba(15,23,42,.16);
-      font-size: ${baseFont}px;
-      line-height: 1.42;
-      display: flex;
-      flex-direction: column;
-      gap: 1.05em;
-    }
-    .sheet { position: relative; overflow: hidden; }
+${sheetCss}
     .watermark {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       transform: rotate(-32deg); font-weight: 800; font-size: 58px; letter-spacing: .06em;
@@ -1400,8 +1442,14 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   const hasCustomMargin = marginRaw >= 5 && marginRaw <= 20;
   const layoutMarginMm = hasCustomMargin ? marginRaw : 16;
   const cssMarginMm = supportsPositions ? layoutMarginMm : hasCustomMargin ? marginRaw : 0;
-  const contentWmm = Math.max(20, mm.w - 2 * layoutMarginMm);
-  const contentHmm = Math.max(20, mm.h - layoutMarginMm - 34);
+  // 订单/报价单/采购单的 A5/Letter 输出由 A4 排版等比缩放居中（_fit_pdf_to_paper），
+  // 因此自由排版坐标始终使用 A4 逻辑内容区 178×247mm，预览用 .paper-stage 等比缩放展示。
+  const contentWmm = supportsPositions
+    ? Math.max(20, 210 - 2 * layoutMarginMm)
+    : Math.max(20, mm.w - 2 * layoutMarginMm);
+  const contentHmm = supportsPositions
+    ? Math.max(20, 297 - layoutMarginMm - 34)
+    : Math.max(20, mm.h - layoutMarginMm - 34);
   const A4_POSITION_TYPES = ["header", "parties", "items", "totals", "payments", "notes", "signatures"];
   const hasAbsolute =
     Boolean(positions) &&
@@ -1490,15 +1538,24 @@ export function renderPdfPreviewHtml(docType, paper, template) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vista previa</title>
-<style>${buildCss(paper, pxWidth, cssMarginMm)}</style>
+<style>${buildCss(paper, pxWidth, cssMarginMm, supportsPositions)}</style>
 </head>
 <body>
 <div class="viewport">
   <div class="page-wrap" data-page-wrap="1">
     <div class="page-label" data-page-label>Página 1</div>
     <main class="sheet">
-      ${watermarkHtml}
-      ${canvasHtml}
+      ${
+        supportsPositions
+          ? `<div class="paper-stage">
+        <div class="paper-page">
+          ${watermarkHtml}
+          ${canvasHtml}
+        </div>
+      </div>`
+          : `${watermarkHtml}
+      ${canvasHtml}`
+      }
     </main>
   </div>
 </div>

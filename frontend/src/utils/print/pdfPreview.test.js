@@ -640,6 +640,33 @@ describe("pdf preview template positions", () => {
     expect(html).not.toContain('data-block-type="footer"');
   });
 
+  it("uses the logical A4 canvas scaled to A5 and Letter for 2D positions", () => {
+    const positions = {
+      header: { x_mm: 24, y_mm: 22, w_mm: 120, h_mm: 28 },
+      items: { x_mm: 8, y_mm: 98, w_mm: 160, h_mm: 66 },
+      payments: { x_mm: 10, y_mm: 176, w_mm: 70, h_mm: 32 },
+    };
+    const a5 = renderPdfPreviewHtml("sales_order", "a5", {
+      blocks: blocks(["header", "items", "payments"]),
+      positions,
+    });
+    expect(a5).toContain("width: 560px");
+    expect(a5).toContain('class="paper-stage"');
+    expect(a5).toContain('class="paper-page"');
+    expect(a5).toContain("transform: scale(");
+    expect(a5).toContain('data-content-w-mm="178" data-content-h-mm="247"');
+    expect(a5).toContain('data-block-type="header" style="left:24mm;top:22mm;width:120mm;height:28mm"');
+    expect(a5).toContain('data-block-type="payments" style="left:10mm;top:176mm;width:70mm;height:32mm"');
+
+    const letter = renderPdfPreviewHtml("quotation", "letter", {
+      blocks: blocks(["header", "items"]),
+      positions,
+    });
+    expect(letter).toContain("width: 817px");
+    expect(letter).toContain('class="paper-stage"');
+    expect(letter).toContain('data-content-w-mm="178" data-content-h-mm="247"');
+  });
+
   it("lays out blocks without 2D coordinates sequentially in A4 absolute mode", () => {
     const html = renderPdfPreviewHtml("sales_order", "a4", {
       blocks: blocks(["header", "items"]),

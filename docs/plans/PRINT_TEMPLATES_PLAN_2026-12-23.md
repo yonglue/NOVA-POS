@@ -392,3 +392,10 @@ CREATE INDEX ix_print_template_key
 - **多页预览**：`pdfPreview.js` 预览页改为 `.page-wrap` + 页码标签结构，新增导出 `paginateItemRows(rowHeights, headerHeight, firstCapacity, laterCapacity)`；`PrintTemplatesPanel.vue` 在预览 iframe 加载后按实际 DOM 行高把 A4 二维模板中超出 `items` 区块框高的明细行拆到后续整页（每页重复表头、沿用 items 的 x/宽度、整页内容区高度，与 PDF `later_frame` 一致），页码自动更新为 `Página 1 / N`。
 - **超框提示**：新增 `refreshPreviewOverflow` 检测每个 `.pdf-canvas.positioned .pdf-block` 的滚动尺寸是否超过盒模型；超框区块显示琥珀色警示边框和「Excede el bloque」角标，工具栏下方显示超框数量提示，拖动/缩放时实时更新（拖拽结束后重新分页）。
 - **测试与验证**：`pdfPreview.test.js` 新增明细分页单元测试（首块容量 + 后续整页容量 / 全部放得下 / 单行超高强制推进）与页面包裹断言，27 tests passed；前端全量 54 文件 / 242 tests passed，`i18n:check`、`vite build` 通过。
+
+## 二十三、A5 / Letter 自由排版（2026-12-24 续）
+
+- **语义对齐后端**：订单 / 报价单 / 采购单的 A5、Letter PDF 仍由 A4 逻辑版式等比缩放居中生成（`_fit_pdf_to_paper`），因此自由排版坐标统一使用 A4 逻辑内容区 178×247mm；`positions` 校验与 PDF 渲染天然兼容，无需改模板 schema。
+- **前端入口**：`PrintTemplatesPanel.vue` 的「Diseño libre」从仅 A4 扩展到 `a4 / a5 / letter`（销售单 / 报价单 / 采购单）；A4 逻辑画布坐标拖动、调整宽高、吸附、越界/重叠、双击复位同样生效，后端 PDF 按纸张缩放输出。
+- **预览缩放**：`pdfPreview.js` 对订单类模板新增 `.paper-stage` + `.paper-page` 结构：内部始终按 A4 逻辑页面（794×1123px、页边距/内容区与后端一致）排版，再按目标 A5/Letter 纸张尺寸等比缩放并居中（Letter 保留左右留白）；多页预览续页也克隆同样的缩放舞台；继续与真实 PDF 的缩放比例一致。
+- **测试与验证**：后端 `test_print_templates_render.py` 新增 `test_positions_2d_scale_on_a5_and_letter` 验证 A5/Letter 纸张尺寸、VALERY 缩放坐标与付款/合计文本，打印模板测试 59 passed；前端 `pdfPreview.test.js` 新增 A5/Letter 逻辑画布缩放与二维坐标样式测试，28 passed，全量 54 文件 / 243 tests passed；`i18n:check`、`vite build` 通过；后端无需改动，现有服务健康检查 200。
