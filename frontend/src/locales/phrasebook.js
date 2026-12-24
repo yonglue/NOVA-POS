@@ -4584,8 +4584,6 @@ Object.assign(PHRASEBOOK, {
   "Ancho": { zh: "宽", en: "Width" },
   "Alto": { zh: "高", en: "Height" },
   "Bloques del documento": { zh: "单据区块", en: "Document blocks" },
-  "Expandir todo": { zh: "全部展开", en: "Expand all" },
-  "Contraer todo": { zh: "全部折叠", en: "Collapse all" },
   "Subir": { zh: "上移", en: "Move up" },
   "Bajar": { zh: "下移", en: "Move down" },
   "Quitar color": { zh: "取消颜色", en: "Clear color" },

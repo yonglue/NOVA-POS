@@ -179,21 +179,15 @@
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
                 <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Bloques del documento") }}</p>
-                <div class="flex items-center gap-1">
-                  <button
-                    type="button"
-                    class="rounded-md px-1.5 py-1 text-[11px] font-semibold text-muted hover:bg-surface hover:text-primary"
-                    data-testid="print-blocks-expand-all"
-                    @click="setAllBlocks(true)"
-                  >{{ $tv("Expandir todo") }}</button>
-                  <span class="text-muted">·</span>
-                  <button
-                    type="button"
-                    class="rounded-md px-1.5 py-1 text-[11px] font-semibold text-muted hover:bg-surface hover:text-primary"
-                    data-testid="print-blocks-collapse-all"
-                    @click="setAllBlocks(false)"
-                  >{{ $tv("Contraer todo") }}</button>
-                </div>
+                <button
+                  type="button"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary"
+                  :title="$tv(anyBlockOpen ? 'Contraer todo' : 'Expandir todo')"
+                  :aria-label="$tv(anyBlockOpen ? 'Contraer todo' : 'Expandir todo')"
+                  :aria-expanded="anyBlockOpen"
+                  data-testid="print-blocks-toggle-all"
+                  @click="toggleAllBlocks"
+                ><component :is="anyBlockOpen ? ChevronsDownUp : ChevronsUpDown" class="h-4 w-4" /></button>
               </div>
               <div
                 v-for="(block, index) in draft.blocks"
@@ -492,7 +486,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { printTemplatesApi } from "../api/printTemplates";
@@ -733,9 +727,17 @@ function toggleBlock(type) {
   openBlocks.value = { ...openBlocks.value, [type]: !openBlocks.value[type] };
 }
 
-/** 一次性展开/收起全部区块（只影响有可配置项且启用的区块的展开状态）。 */
-function setAllBlocks(open) {
+/** 只要有任一区块展开着，就显示「全部收起」；全部收起时点一下则全部展开。 */
+const anyBlockOpen = computed(() => {
+  if (!draft.value) return false;
+  return draft.value.blocks.some(
+    (b) => b.enabled && openBlocks.value[b.type] === true && blockOptions(b.type).length > 0,
+  );
+});
+
+function toggleAllBlocks() {
   if (!draft.value) return;
+  const open = !anyBlockOpen.value;
   const next = {};
   for (const block of draft.value.blocks) next[block.type] = open;
   openBlocks.value = next;
