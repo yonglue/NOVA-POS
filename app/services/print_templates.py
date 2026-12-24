@@ -330,9 +330,24 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_company": {"type": "bool", "default": True, "label": "Mostrar bloque izquierdo (empresa)"},
                 "show_client": {"type": "bool", "default": True, "label": "Mostrar bloque derecho (resumen)"},
+                "show_fiscal_base": {"type": "bool", "default": True, "label": "Mostrar Base imponible en resumen derecho"},
+                "show_fiscal_iva": {"type": "bool", "default": True, "label": "Mostrar IVA en resumen derecho"},
+                "show_fiscal_igtf": {"type": "bool", "default": True, "label": "Mostrar IGTF en resumen derecho"},
+                "show_daily_sales": {"type": "bool", "default": True, "label": "Mostrar Ventas del día en resumen derecho (Acta diaria)"},
             },
         },
-        "meta": {"label": "Datos del documento", "options": {}},
+        "meta": {
+            "label": "Datos del documento",
+            "options": {
+                "show_opening": {"type": "bool", "default": True, "label": "Mostrar línea Apertura (Acta Z)"},
+                "show_closing": {"type": "bool", "default": True, "label": "Mostrar línea Cierre (Acta Z)"},
+                "show_operator": {"type": "bool", "default": True, "label": "Mostrar línea Operador / Cerró (Acta Z)"},
+                "show_operation_date": {"type": "bool", "default": True, "label": "Mostrar línea Fecha de operación (Acta diaria)"},
+                "show_issued_at": {"type": "bool", "default": True, "label": "Mostrar línea Emitido (Acta diaria)"},
+                "show_closed_shifts": {"type": "bool", "default": True, "label": "Mostrar línea Turnos cerrados (Acta diaria)"},
+                "show_internal_note": {"type": "bool", "default": True, "label": "Mostrar línea Documento interno"},
+            },
+        },
         "items": {
             "label": "Tabla de datos",
             "options": {
@@ -348,7 +363,18 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_closed_at": {"type": "bool", "default": True, "label": "Mostrar columna Cierre (Acta diaria)"},
             },
         },
-        "totals": {"label": "Totales", "options": {}},
+        "totals": {
+            "label": "Totales",
+            "options": {
+                "show_bcv_rate": {"type": "bool", "default": True, "label": "Mostrar fila Tasa BCV (Acta Z)"},
+                "show_revenue": {"type": "bool", "default": True, "label": "Mostrar fila Ventas del día (Acta Z)"},
+                "show_opening_float": {"type": "bool", "default": True, "label": "Mostrar fila Fondo inicial (Acta Z)"},
+                "show_shifts": {"type": "bool", "default": True, "label": "Mostrar fila Turnos consolidados (Acta diaria)"},
+                "show_system_total": {"type": "bool", "default": True, "label": "Mostrar fila Sistema total (Acta diaria)"},
+                "show_real_total": {"type": "bool", "default": True, "label": "Mostrar fila Real total (Acta diaria)"},
+                "show_difference": {"type": "bool", "default": True, "label": "Mostrar fila Diferencia total"},
+            },
+        },
         "notes": {
             "label": "Observaciones",
             "options": {

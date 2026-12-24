@@ -307,10 +307,10 @@ function shiftCloseModel() {
       ],
     },
     metaLines: [
-      "Apertura: 2026-12-23 08:00",
-      "Cierre: 2026-12-23 18:00",
-      "Operador: Ana / Cerró: Ana",
-      "Documento interno — arqueo de caja (Cierre Z)",
+      { key: "opening", text: "Apertura: 2026-12-23 08:00" },
+      { key: "closing", text: "Cierre: 2026-12-23 18:00" },
+      { key: "operator", text: "Operador: Ana / Cerró: Ana" },
+      { key: "internal_note", text: "Documento interno — arqueo de caja (Cierre Z)" },
     ],
     columns: [
       { key: "label", label: "Canal", align: "left", w: 34 },
@@ -320,10 +320,10 @@ function shiftCloseModel() {
     ],
     rows,
     totals: [
-      { label: "Tasa BCV", value: plain(RATE) },
-      { label: "Ventas del día (USD)", value: plain(200) },
-      { label: "Fondo inicial", value: `${plain(50)} / Bs ${plain(0)}` },
-      { label: "Diferencia total (USD equiv.)", value: "-5,00", strong: true },
+      { key: "bcv_rate", label: "Tasa BCV", value: plain(RATE) },
+      { key: "revenue", label: "Ventas del día (USD)", value: plain(200) },
+      { key: "opening_float", label: "Fondo inicial", value: `${plain(50)} / Bs ${plain(0)}` },
+      { key: "difference", label: "Diferencia total (USD equiv.)", value: "-5,00", strong: true },
     ],
     notesLines: [
       "Fondo inicial: 50,00 + Bs 0,00",
@@ -365,10 +365,10 @@ function dailyCloseModel() {
       ],
     },
     metaLines: [
-      "Fecha de operación: 2026-12-23",
-      "Emitido: 2026/12/24 10:45",
-      "Turnos cerrados: 1",
-      "Documento interno — resumen consolidado de caja",
+      { key: "operation_date", text: "Fecha de operación: 2026-12-23" },
+      { key: "issued_at", text: "Emitido: 2026/12/24 10:45" },
+      { key: "closed_shifts", text: "Turnos cerrados: 1" },
+      { key: "internal_note", text: "Documento interno — resumen consolidado de caja" },
     ],
     columns: [
       { key: "label", label: "Turno", align: "left", w: 12 },
@@ -389,10 +389,10 @@ function dailyCloseModel() {
       },
     ],
     totals: [
-      { label: "Turnos consolidados", value: "1" },
-      { label: "Sistema total (USD equiv.)", value: plain(100) },
-      { label: "Real total (USD equiv.)", value: plain(95) },
-      { label: "Diferencia total (USD equiv.)", value: "-5,00", strong: true },
+      { key: "shifts", label: "Turnos consolidados", value: "1" },
+      { key: "system_total", label: "Sistema total (USD equiv.)", value: plain(100) },
+      { key: "real_total", label: "Real total (USD equiv.)", value: plain(95) },
+      { key: "difference", label: "Diferencia total (USD equiv.)", value: "-5,00", strong: true },
     ],
     notesLines: [
       "Cada turno conserva su propia acta Z, operador y autorización de diferencia.",
@@ -649,6 +649,15 @@ function partiesBlock(block, model) {
         if (!on(o, "show_client_phone", true) && l.startsWith("telefono")) return false;
         return true;
       });
+    } else if (model.family === "report") {
+      rightLines = rightLines.filter(([label]) => {
+        const l = plainText(label);
+        if (l.startsWith("ventas del dia")) return on(o, "show_daily_sales", true);
+        if (l.startsWith("base imponible")) return on(o, "show_fiscal_base", true);
+        if (l.startsWith("iva")) return on(o, "show_fiscal_iva", true);
+        if (l.startsWith("igtf")) return on(o, "show_fiscal_igtf", true);
+        return true;
+      });
     }
     parts.push(`<div class="party">
       <h3>${esc(model.partyRight.title)}</h3>
@@ -662,8 +671,13 @@ function partiesBlock(block, model) {
 function metaBlock(block, model) {
   const o = optsOf(block);
   if (model.family === "report") {
-    if (!model.metaLines || !model.metaLines.length) return "";
-    return `<div class="meta-lines">${model.metaLines.map((line) => `<div>${esc(line)}</div>`).join("")}</div>`;
+    const lines = (model.metaLines || []).filter((line) =>
+      typeof line === "string" ? true : on(o, `show_${line.key}`, true),
+    );
+    if (!lines.length) return "";
+    return `<div class="meta-lines">${lines
+      .map((line) => `<div>${esc(typeof line === "string" ? line : line.text)}</div>`)
+      .join("")}</div>`;
   }
   if (model.family === "preprint") {
     const lines = [];
@@ -779,7 +793,11 @@ function totalsBlock(block, model) {
       if (row.key === "total_bs") return on(o, "dual_currency", true);
       return true;
     }
-    if (model.family === "payslip" || model.family === "report") return true;
+    if (model.family === "report") {
+      if (!row.key) return true;
+      return on(o, `show_${row.key}`, true);
+    }
+    if (model.family === "payslip") return true;
     // pdf 家族
     if (row.key === "bcv_rate") return on(o, "show_bcv_rate", true);
     if (row.key === "discount") return on(o, "show_discount", true);

@@ -1626,6 +1626,27 @@ SHIFT_CLOSE_COLUMNS = (
 )
 
 
+def _report_block_opts(layout, block_type: str):
+    """report 家族（Acta Z / Acta diaria）读取某区块的模板选项；未启用/无模板返回 None。"""
+    blocks = layout_blocks(layout)
+    if blocks is None or block_type not in blocks:
+        return None
+    return blocks.get(block_type) or {}
+
+
+def _report_filter_lines(lines, opts, rules):
+    """rules: [(opts_key, prefixes)]；opts 为 None 时保持原样。"""
+    if opts is None:
+        return list(lines)
+    out = []
+    for line in lines:
+        low = str(line or "").strip().lower()
+        if any(not bool(opts.get(key, True)) and low.startswith(prefix) for key, prefixes in rules for prefix in prefixes):
+            continue
+        out.append(line)
+    return out
+
+
 def build_shift_close_pdf(
     *,
     pdf_path: str,
@@ -1672,12 +1693,44 @@ def build_shift_close_pdf(
 
     opening_usd = float(getattr(record, "opening_float_usd", 0) or 0)
     opening_bs = float(getattr(record, "opening_float_bs", 0) or 0)
-    totals = [
-        ("Tasa BCV", f"{rate:,.2f}", False),
-        ("Ventas del día (USD)", f"{float(getattr(record, 'total_revenue_usd', 0) or 0):,.2f}", True),
-        ("Fondo inicial", f"{opening_usd:,.2f} / Bs {opening_bs:,.2f}", False),
-        ("Diferencia total (USD equiv.)", f"{total_diff_usd:+,.2f}", True),
+    totals_opts = _report_block_opts(layout, "totals")
+    totals_spec = [
+        ("bcv_rate", "Tasa BCV", f"{rate:,.2f}", False),
+        ("revenue", "Ventas del día (USD)", f"{float(getattr(record, 'total_revenue_usd', 0) or 0):,.2f}", True),
+        ("opening_float", "Fondo inicial", f"{opening_usd:,.2f} / Bs {opening_bs:,.2f}", False),
+        ("difference", "Diferencia total (USD equiv.)", f"{total_diff_usd:+,.2f}", True),
     ]
+    totals = [
+        (label, value, strong)
+        for key, label, value, strong in totals_spec
+        if totals_opts is None or bool(totals_opts.get(f"show_{key}", True))
+    ]
+
+    meta_opts = _report_block_opts(layout, "meta")
+    meta_spec = [
+        ("opening", f"Apertura: {getattr(record, 'opened_at', None) or '-'}"),
+        ("closing", f"Cierre: {getattr(record, 'closed_at', '-')}"),
+        ("operator", f"Operador: {getattr(record, 'operator', '-')} / Cerró: {getattr(record, 'closed_by', '') or '-'}"),
+        ("internal_note", "Documento interno — arqueo de caja (Cierre Z)"),
+    ]
+    meta_lines = [
+        text for key, text in meta_spec
+        if meta_opts is None or bool(meta_opts.get(f"show_{key}", True))
+    ]
+    parties_opts = _report_block_opts(layout, "parties")
+    right_lines = _report_filter_lines(
+        [
+            f"Base imponible: {float(getattr(record, 'total_base_amount_usd', 0) or 0):,.2f}",
+            f"IVA: {float(getattr(record, 'total_iva_amount_usd', 0) or 0):,.2f}",
+            f"IGTF: {float(getattr(record, 'total_igtf_amount_usd', 0) or 0):,.2f}",
+        ],
+        parties_opts,
+        [
+            ("show_fiscal_base", ("base imponible",)),
+            ("show_fiscal_iva", ("iva:",)),
+            ("show_fiscal_igtf", ("igtf:",)),
+        ],
+    )
 
     signatures = _report_signatures(layout, ["Contado por", "Revisado por", "Aprobado por"])
 
@@ -1685,12 +1738,7 @@ def build_shift_close_pdf(
         pdf_path=pdf_path,
         title="ACTA DE CIERRE DE CAJA",
         doc_no=f"Nro: Z-{getattr(record, 'id', '-')}",
-        meta_lines=[
-            f"Apertura: {getattr(record, 'opened_at', None) or '-'}",
-            f"Cierre: {getattr(record, 'closed_at', '-')}",
-            f"Operador: {getattr(record, 'operator', '-')} / Cerró: {getattr(record, 'closed_by', '') or '-'}",
-            "Documento interno — arqueo de caja (Cierre Z)",
-        ],
+        meta_lines=meta_lines,
         company=company_dict,
         left_title="EMPRESA",
         left_lines=[
@@ -1700,11 +1748,7 @@ def build_shift_close_pdf(
             f"Despachado por: {operator_label}",
         ],
         right_title="RESUMEN FISCAL",
-        right_lines=[
-            f"Base imponible: {float(getattr(record, 'total_base_amount_usd', 0) or 0):,.2f}",
-            f"IVA: {float(getattr(record, 'total_iva_amount_usd', 0) or 0):,.2f}",
-            f"IGTF: {float(getattr(record, 'total_igtf_amount_usd', 0) or 0):,.2f}",
-        ],
+        right_lines=right_lines,
         columns=SHIFT_CLOSE_COLUMNS,
         rows=rows,
         totals=totals,
@@ -1868,16 +1912,51 @@ def build_daily_close_pdf(
 
     signatures = _report_signatures(layout, ["Contado por", "Revisado por", "Aprobado por"])
 
+    meta_opts = _report_block_opts(layout, "meta")
+    meta_spec = [
+        ("operation_date", f"Fecha de operación: {date}"),
+        ("issued_at", f"Emitido: {ve_now()}"),
+        ("closed_shifts", f"Turnos cerrados: {totals.get('closed_shift_count', len(table_rows))}"),
+        ("internal_note", "Documento interno — resumen consolidado de caja"),
+    ]
+    meta_lines = [
+        text for key, text in meta_spec
+        if meta_opts is None or bool(meta_opts.get(f"show_{key}", True))
+    ]
+    parties_opts = _report_block_opts(layout, "parties")
+    right_lines = _report_filter_lines(
+        [
+            f"Ventas del día: {float(totals.get('total_revenue_usd', 0) or 0):,.2f}",
+            f"Base imponible: {float(totals.get('total_base_amount_usd', 0) or 0):,.2f}",
+            f"IVA: {float(totals.get('total_iva_amount_usd', 0) or 0):,.2f}",
+            f"IGTF: {float(totals.get('total_igtf_amount_usd', 0) or 0):,.2f}",
+        ],
+        parties_opts,
+        [
+            ("show_daily_sales", ("ventas del día",)),
+            ("show_fiscal_base", ("base imponible",)),
+            ("show_fiscal_iva", ("iva:",)),
+            ("show_fiscal_igtf", ("igtf:",)),
+        ],
+    )
+    totals_opts = _report_block_opts(layout, "totals")
+    totals_spec = [
+        ("shifts", "Turnos consolidados", str(totals.get("closed_shift_count", len(table_rows))), False),
+        ("system_total", "Sistema total (USD equiv.)", f"{float(totals.get('system_total_usd', 0) or 0):,.2f}", False),
+        ("real_total", "Real total (USD equiv.)", f"{float(totals.get('actual_total_usd', 0) or 0):,.2f}", False),
+        ("difference", "Diferencia total (USD equiv.)", f"{float(totals.get('difference_usd', 0) or 0):+,.2f}", True),
+    ]
+    filtered_totals = [
+        (label, value, strong)
+        for key, label, value, strong in totals_spec
+        if totals_opts is None or bool(totals_opts.get(f"show_{key}", True))
+    ]
+
     build_a4_document(
         pdf_path=pdf_path,
         title="ACTA DE CIERRE DIARIO",
         doc_no=f"Nro: D-{date.replace('-', '')}",
-        meta_lines=[
-            f"Fecha de operación: {date}",
-            f"Emitido: {ve_now()}",
-            f"Turnos cerrados: {totals.get('closed_shift_count', len(table_rows))}",
-            "Documento interno — resumen consolidado de caja",
-        ],
+        meta_lines=meta_lines,
         company=company_dict,
         left_title="EMPRESA",
         left_lines=[
@@ -1887,20 +1966,10 @@ def build_daily_close_pdf(
             f"Elaborado por: {generated_by or '-'}",
         ],
         right_title="RESUMEN DEL DÍA",
-        right_lines=[
-            f"Ventas del día: {float(totals.get('total_revenue_usd', 0) or 0):,.2f}",
-            f"Base imponible: {float(totals.get('total_base_amount_usd', 0) or 0):,.2f}",
-            f"IVA: {float(totals.get('total_iva_amount_usd', 0) or 0):,.2f}",
-            f"IGTF: {float(totals.get('total_igtf_amount_usd', 0) or 0):,.2f}",
-        ],
+        right_lines=right_lines,
         columns=DAILY_CLOSE_COLUMNS,
         rows=table_rows,
-        totals=[
-            ("Turnos consolidados", str(totals.get("closed_shift_count", len(table_rows))), False),
-            ("Sistema total (USD equiv.)", f"{float(totals.get('system_total_usd', 0) or 0):,.2f}", False),
-            ("Real total (USD equiv.)", f"{float(totals.get('actual_total_usd', 0) or 0):,.2f}", False),
-            ("Diferencia total (USD equiv.)", f"{float(totals.get('difference_usd', 0) or 0):+,.2f}", True),
-        ],
+        totals=filtered_totals,
         notes=(
             "OBSERVACIONES",
             [

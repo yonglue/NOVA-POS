@@ -599,3 +599,92 @@ def test_payroll_slip_columns_header_fields_and_net_emphasis(tmp_path):
             if d.get("fill") and abs(d["rect"].height - 10.5 * mm) < 1 and d["rect"].width > 150 * mm
         ]
     assert len(bands) == 0
+
+
+def test_g4_report_totals_meta_and_fiscal_summary_switches(tmp_path):
+    shift_path = str(tmp_path / "z_switches.pdf")
+    shift_layout = _layout(
+        "shift_close",
+        {
+            "meta": {"show_closing": False, "show_internal_note": False},
+            "parties": {"show_fiscal_base": False, "show_fiscal_iva": False},
+            "totals": {"show_bcv_rate": False, "show_opening_float": False},
+        },
+    )
+    build_shift_close_pdf(
+        pdf_path=shift_path,
+        record=_shift_record(),
+        settings=_settings(),
+        operator_label="admin",
+        layout=shift_layout,
+    )
+    shift_text = _text(shift_path)
+    assert "Apertura:" in shift_text
+    assert "Cierre:" not in shift_text
+    assert "Operador: Ana / Cerró:" in shift_text
+    assert "arqueo de caja" not in shift_text
+    assert "Tasa BCV" not in shift_text
+    assert "Ventas del día (USD)" in shift_text
+    assert "Diferencia total" in shift_text
+    assert "Base imponible:" not in shift_text
+    assert "IVA:" not in shift_text
+    assert "IGTF:" in shift_text
+
+    rows = [
+        {
+            "status": "CLOSED",
+            "id": 7,
+            "operator": "Ana",
+            "closed_at": "2026-12-23 18:00",
+            "system_total_usd": 100,
+            "actual_total_usd": 95,
+            "difference_usd": -5,
+        }
+    ]
+    totals = {
+        "closed_shift_count": 1,
+        "total_revenue_usd": 200,
+        "total_base_amount_usd": 180,
+        "total_iva_amount_usd": 20,
+        "total_igtf_amount_usd": 0,
+        "system_total_usd": 100,
+        "actual_total_usd": 95,
+        "difference_usd": -5,
+    }
+    day_path = str(tmp_path / "day_switches.pdf")
+    day_layout = _layout(
+        "daily_close",
+        {
+            "meta": {
+                "show_operation_date": False,
+                "show_issued_at": False,
+                "show_closed_shifts": False,
+            },
+            "parties": {"show_daily_sales": False, "show_fiscal_igtf": False},
+            "totals": {
+                "show_shifts": False,
+                "show_system_total": False,
+                "show_real_total": False,
+            },
+        },
+    )
+    build_daily_close_pdf(
+        pdf_path=day_path,
+        date="2026-12-23",
+        rows=rows,
+        totals=totals,
+        settings=_settings(),
+        layout=day_layout,
+    )
+    day_text = _text(day_path)
+    assert "Fecha de operación:" not in day_text
+    assert "Emitido:" not in day_text
+    assert "Turnos cerrados:" not in day_text
+    assert "Ventas del día:" not in day_text
+    assert "Base imponible:" in day_text
+    assert "IVA:" in day_text
+    assert "IGTF:" not in day_text
+    assert "Turnos consolidados" not in day_text
+    assert "Sistema total" not in day_text
+    assert "Real total" not in day_text
+    assert "Diferencia total" in day_text

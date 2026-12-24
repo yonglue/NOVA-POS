@@ -348,4 +348,81 @@ describe("pdf preview html", () => {
     const letter = renderPdfPreviewHtml("sales_order", "letter", { blocks: blocks(["header"]) });
     expect(letter).toContain("width: 817px");
   });
+
+  it("applies report meta, fiscal summary and totals row switches", () => {
+    const shift = renderPdfPreviewHtml("shift_close", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: {} },
+        {
+          type: "parties",
+          enabled: true,
+          options: { show_fiscal_base: false, show_fiscal_iva: false },
+        },
+        {
+          type: "meta",
+          enabled: true,
+          options: { show_closing: false, show_internal_note: false },
+        },
+        { type: "items", enabled: true, options: {} },
+        {
+          type: "totals",
+          enabled: true,
+          options: { show_bcv_rate: false, show_opening_float: false },
+        },
+        { type: "notes", enabled: true, options: {} },
+        { type: "signatures", enabled: true, options: {} },
+        { type: "footer", enabled: true, options: {} },
+      ],
+    });
+    expect(shift).toContain("Apertura:");
+    expect(shift).not.toContain("Cierre:");
+    expect(shift).toContain("Cerró:");
+    expect(shift).not.toContain("arqueo de caja");
+    expect(shift).not.toContain("Tasa BCV");
+    expect(shift).toContain("Ventas del día (USD)");
+    expect(shift).toContain("Diferencia total (USD equiv.)");
+    expect(shift).not.toContain("Base imponible");
+    expect(shift).not.toContain(">IVA<");
+    expect(shift).toContain("IGTF");
+
+    const daily = renderPdfPreviewHtml("daily_close", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: {} },
+        {
+          type: "parties",
+          enabled: true,
+          options: { show_daily_sales: false, show_fiscal_igtf: false },
+        },
+        {
+          type: "meta",
+          enabled: true,
+          options: {
+            show_operation_date: false,
+            show_issued_at: false,
+            show_closed_shifts: false,
+          },
+        },
+        { type: "items", enabled: true, options: {} },
+        {
+          type: "totals",
+          enabled: true,
+          options: { show_shifts: false, show_system_total: false, show_real_total: false },
+        },
+        { type: "notes", enabled: true, options: {} },
+        { type: "signatures", enabled: true, options: {} },
+        { type: "footer", enabled: true, options: {} },
+      ],
+    });
+    expect(daily).not.toContain("Fecha de operación:");
+    expect(daily).not.toContain("Emitido:");
+    expect(daily).not.toContain("Turnos cerrados:");
+    expect(daily).not.toContain("Ventas del día:");
+    expect(daily).toContain("Base imponible");
+    expect(daily).toContain(">IVA<");
+    expect(daily).not.toContain("IGTF");
+    expect(daily).not.toContain("Turnos consolidados");
+    expect(daily).not.toContain("Sistema total");
+    expect(daily).not.toContain("Real total");
+    expect(daily).toContain("Diferencia total (USD equiv.)");
+  });
 });
