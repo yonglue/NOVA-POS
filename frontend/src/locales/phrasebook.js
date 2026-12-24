@@ -4694,4 +4694,7 @@ Object.assign(PHRASEBOOK, {
   "IVA %": { zh: "IVA %", en: "VAT %" },
   "TOTAL REF.": { zh: "合计（参考币）", en: "TOTAL REF." },
   "TOTAL BS": { zh: "合计（Bs）", en: "TOTAL BS" },
+  "Tamaño de letra del encabezado de tabla (auto = general)": { zh: "表头字号（auto = 跟随表格字号）", en: "Table header font size (auto = table setting)" },
+  "Tamaño de letra del cuerpo de la tabla (auto = general)": { zh: "表格正文字号（auto = 跟随表格字号）", en: "Table body font size (auto = table setting)" },
+  "Arrastrar para ajustar ancho · doble clic = restablecer automático": { zh: "拖动调整列宽 · 双击恢复自动宽度", en: "Drag to resize column · double-click to reset auto" },
 });

@@ -548,23 +548,28 @@ def _items_table(
     striped: bool = True,
     row_height_mm: float = 0,
     header_height_mm: float = 0,
+    header_font_size: str = "auto",
+    body_font_size: str = "auto",
 ):
     """columns: [(label, width_ratio, align)]；表头跨页重复。
 
     compact 用于订单/批发单的 25 行/页版式：轻微收紧行距与上下内边距，
     确保 25 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
-    font_size / text_align / width_mode 来自模板 items 选项（默认 = 旧版式）。
+    font_size 是通用回退档位；header_font_size / body_font_size 为 auto 时沿用它。
     """
-    size_scale = {"small": 0.88, "normal": 1.0, "large": 1.16}.get(font_size, 1.0)
+    scale_map = {"small": 0.88, "normal": 1.0, "large": 1.16}
+    base_scale = scale_map.get(font_size, 1.0)
+    head_scale = scale_map.get(header_font_size, base_scale) if header_font_size in scale_map else base_scale
+    body_scale = scale_map.get(body_font_size, base_scale) if body_font_size in scale_map else base_scale
 
-    def sized(style):
-        if size_scale == 1.0:
+    def sized(style, scale: float, tag: str):
+        if scale == 1.0:
             return style
         return ParagraphStyle(
-            f"{style.name}Size{font_size}",
+            f"{style.name}{tag}{scale}",
             parent=style,
-            fontSize=round(style.fontSize * size_scale, 1),
-            leading=round(style.leading * size_scale, 1),
+            fontSize=round(style.fontSize * scale, 1),
+            leading=round(style.leading * scale, 1),
         )
 
     def cell_style(key: str):
@@ -573,7 +578,7 @@ def _items_table(
             leading = {"td": 10.0, "td_right": 10.0, "td_center": 10.0, "td_desc": 9.2}.get(key)
             if leading:
                 style = ParagraphStyle(f"{style.name}Compact", parent=style, leading=leading)
-        return sized(style)
+        return sized(style, body_scale, "Body")
 
     def pick_align(align):
         return text_align if text_align in ("left", "center") else align
@@ -582,7 +587,7 @@ def _items_table(
     for label, ratio, align in columns:
         align = pick_align(align)
         style = st["th_left"] if align == "left" else st["th_right"] if align == "right" else st["th_center"]
-        head.append(_p(esc(label), sized(style)))
+        head.append(_p(esc(label), sized(style, head_scale, "Head")))
     body = [head]
     for row in rows:
         cells = []
@@ -916,6 +921,8 @@ def build_a4_document(
     item_striped = True
     item_row_height_mm = 0.0
     item_header_height_mm = 0.0
+    item_header_font_size = "auto"
+    item_body_font_size = "auto"
     if blocks is not None:
         block_order = [
             str(b.get("type") or "")
@@ -961,6 +968,8 @@ def build_a4_document(
                 rows_per_page = int(items_opts.get("rows_per_page") or 0)
             compact_rows = bool(items_opts.get("compact", compact_rows))
             item_font_size = str(items_opts.get("font_size") or "normal")
+            item_header_font_size = str(items_opts.get("header_font_size") or "auto")
+            item_body_font_size = str(items_opts.get("body_font_size") or "auto")
             # 列宽/对齐已在 _filter_item_columns 里按列解析完毕
             item_text_align = "auto"
             item_width_mode = "auto"
@@ -1038,6 +1047,8 @@ def build_a4_document(
                     font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
                     striped=item_striped, row_height_mm=item_row_height_mm,
                     header_height_mm=item_header_height_mm,
+                    header_font_size=item_header_font_size,
+                    body_font_size=item_body_font_size,
                 )
             )
 
@@ -1092,6 +1103,8 @@ def build_a4_document(
                             font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
                             striped=item_striped, row_height_mm=item_row_height_mm,
                             header_height_mm=item_header_height_mm,
+                            header_font_size=item_header_font_size,
+                            body_font_size=item_body_font_size,
                         )
                     )
             elif block_type == "totals" and show_totals and not pin_currency_totals:

@@ -765,13 +765,21 @@ function itemsBlock(block, model) {
     return alignMode === "auto" ? col.align || "left" : alignMode;
   };
   const fontSize = String(o.font_size || "normal");
+  const sizeChoices = ["small", "normal", "large"];
+  const headerFontSize = sizeChoices.includes(String(o.header_font_size))
+    ? String(o.header_font_size)
+    : sizeChoices.includes(fontSize) ? fontSize : "normal";
+  const bodyFontSize = sizeChoices.includes(String(o.body_font_size))
+    ? String(o.body_font_size)
+    : sizeChoices.includes(fontSize) ? fontSize : "normal";
   const tight = model.family === "preprint" || columns.length >= 8;
   const cls = [
     "data",
     tight ? "tight" : "",
     on(o, "striped", true) ? "" : "no-stripe",
     o.compact ? "compact" : "",
-    fontSize === "small" ? "font-small" : fontSize === "large" ? "font-large" : "",
+    `head-${headerFontSize}`,
+    `body-${bodyFontSize}`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -788,8 +796,23 @@ function itemsBlock(block, model) {
       const custom =
         String(columnConfig.get(col.key)?.label || "").trim() ||
         String(o[`label_${col.key}`] || "").trim();
-      const label = custom || col.label;
-      return `<th style="text-align:${cellAlign(col)}">${esc(label).replace(/\n/g, "<br>")}</th>`;
+      let label = custom || col.label;
+      if (
+        !custom &&
+        model.family === "preprint" &&
+        col.key === "total_ref" &&
+        label === "TOTAL REF."
+      ) {
+        label = "TOTAL\nREF.";
+      } else if (
+        !custom &&
+        model.family === "preprint" &&
+        col.key === "total_bs" &&
+        label === "TOTAL BS"
+      ) {
+        label = "TOTAL\nBS";
+      }
+      return `<th data-col-key="${esc(col.key)}" style="text-align:${cellAlign(col)}">${esc(label).replace(/\n/g, "<br>")}</th>`;
     })
     .join("");
   const body = rows
@@ -1230,8 +1253,12 @@ function buildCss(paper, pxWidth, pageMarginMm = 0) {
     table.data.tight td { padding: var(--row-pad-y, .3em) .25em; overflow-wrap: normal; }
     table.data td.num { white-space: nowrap; }
     table.data:not(.no-stripe) tbody tr:nth-child(even) td { background: #f8fafc; }
-    table.data.font-small { font-size: .86em; }
-    table.data.font-large { font-size: 1.16em; }
+    table.data.head-small th { font-size: .77em; }
+    table.data.head-normal th { font-size: .88em; }
+    table.data.head-large th { font-size: 1.02em; }
+    table.data.body-small td { font-size: .83em; }
+    table.data.body-normal td { font-size: .94em; }
+    table.data.body-large td { font-size: 1.09em; }
     table.data.mini td { border: 1px solid #e5e7eb; }
     table.data td.right, table.data th.right { text-align: right; }
     table.data .more-row td { text-align: center; color: #6b7280; font-style: italic; }

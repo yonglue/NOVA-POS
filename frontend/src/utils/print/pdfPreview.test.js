@@ -182,8 +182,9 @@ describe("pdf preview html", () => {
     expect(ci).toContain("V-12345678");
     expect(ci).not.toContain("Nro:");
     expect(ci).not.toContain("CÓDIGO");
-    expect(ci).not.toContain(">REF.<");
-    expect(ci).toContain("TOTAL REF.");
+    expect(ci).not.toContain('data-col-key="code"');
+    expect(ci).toContain("TOTAL<br>REF.");
+    expect(ci).toContain("TOTAL<br>BS");
     expect(ci).toContain("fila(s) más");
     expect(ci).not.toContain("Total Bs");
     expect(ci).not.toContain("Tasa de cambio BCV");
@@ -234,7 +235,7 @@ describe("pdf preview html", () => {
     const defaults = renderPdfPreviewHtml("control_interno", "preprint", {
       blocks: blocks(baseTypes),
     });
-    for (const label of ["TELÉFONO:", "DIRECCIÓN:", ">IVA %<", ">TOTAL REF.<", ">TOTAL BS<"]) {
+    for (const label of ["TELÉFONO:", "DIRECCIÓN:", ">IVA %<", ">TOTAL<br>REF.<", ">TOTAL<br>BS<"]) {
       expect(defaults).toContain(label);
     }
     expect(defaults).not.toContain("transform:translate");
@@ -260,8 +261,8 @@ describe("pdf preview html", () => {
     expect(custom).not.toContain("TELÉFONO:");
     expect(custom).not.toContain("DIRECCIÓN:");
     expect(custom).not.toContain(">IVA %<");
-    expect(custom).not.toContain("TOTAL REF.");
-    expect(custom).not.toContain("TOTAL BS");
+    expect(custom).not.toContain("TOTAL<br>REF.");
+    expect(custom).not.toContain("TOTAL<br>BS");
     expect(custom).toContain("DESCRIPCIÓN");
     expect(custom).toContain("Total USD");
     expect(custom).toContain('class="print-layer" style="transform:translate(15.12px, 11.34px)"');
@@ -485,8 +486,8 @@ describe("pdf preview table columns config", () => {
     expect(html).not.toContain(">Item</th>");
     expect(html).toContain(">SKU</th>");
     expect(html).toContain(">Importe</th>");
-    expect(html).toContain('<th style="text-align:right">Importe</th>');
-    expect(html).toContain('<th style="text-align:center">Cant.</th>');
+    expect(html).toContain('<th data-col-key="total" style="text-align:right">Importe</th>');
+    expect(html).toContain('<th data-col-key="qty" style="text-align:center">Cant.</th>');
     expect(html.indexOf(">SKU</th>")).toBeLessThan(html.indexOf(">Descripción</th>"));
   });
 });
@@ -538,7 +539,8 @@ describe("pdf preview payroll and preprint columns plus fine layout params", () 
       ],
     });
     expect(html).toContain("CANTIDAD");
-    expect(html).toContain("TOTAL BOLIVARES");
+    expect(html).toContain(">TOTAL BOLIVARES</th>");
+    expect(html).not.toContain("TOTAL<br>BS");
     expect(html).not.toContain(">IVA %</th>");
     expect(html.indexOf("CANTIDAD")).toBeLessThan(html.indexOf(">DESCRIPCIÓN</th>"));
   });
@@ -555,5 +557,27 @@ describe("pdf preview payroll and preprint columns plus fine layout params", () 
     expect(html).toContain("padding: 44px 76px 37px");  // 20mm over 210mm A4 width
     expect(html).toContain("--row-pad-y:3.60mm");
     expect(html).toContain("--head-pad-y:2.60mm");
+  });
+});
+
+describe("pdf preview table font size options", () => {
+  it("uses header/body font classes with legacy font_size as fallback", () => {
+    const fallback = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: [{ type: "items", enabled: true, options: { font_size: "large" } }],
+    });
+    expect(fallback).toContain("head-large");
+    expect(fallback).toContain("body-large");
+
+    const separate = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: [
+        {
+          type: "items",
+          enabled: true,
+          options: { font_size: "large", header_font_size: "small", body_font_size: "normal" },
+        },
+      ],
+    });
+    expect(separate).toContain('class="data head-small body-normal"');
+    expect(separate).not.toContain('class="data head-large body-normal"');
   });
 });

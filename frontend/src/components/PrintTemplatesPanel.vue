@@ -653,6 +653,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { refreshPrintTemplate } from "../composables/usePrintTemplate";
 import { renderThermalHtml } from "../utils/print/receipt";
 import { renderPdfPreviewHtml } from "../utils/print/pdfPreview";
+import { allocateColumnWidths, dragColumnWidths } from "../utils/print/columnResize";
 import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
 import { getPdfPaper, setPdfPaper } from "../utils/print/pdfPaper";
 import { LABEL_PRESETS, buildLabelPrintDocument } from "../mobile/labelPrint";
@@ -861,10 +862,12 @@ function selectDoc(group) {
 }
 
 function closeEditor() {
+  frozenPreviewHtml.value = null;
   editorOpen.value = false;
 }
 
 function onEditorVisible(visible) {
+  if (!visible) frozenPreviewHtml.value = null;
   editorOpen.value = visible;
 }
 
@@ -1052,7 +1055,10 @@ function statusClass(status) {
   return "bg-surface text-muted";
 }
 
+const frozenPreviewHtml = ref(null);
+
 const previewHtml = computed(() => {
+  if (frozenPreviewHtml.value !== null) return frozenPreviewHtml.value;
   if (!draft.value || !current.value) return "";
   const combo = current.value;
   if (combo.renderer === "pdf") {
@@ -1108,6 +1114,7 @@ async function loadVersions(combo) {
 }
 
 function applyDetail(detail) {
+  frozenPreviewHtml.value = null;
   const body = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
   if (!body.settings) {
     body.settings = { ...(meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false }) };
@@ -1263,6 +1270,7 @@ async function onImportFile(event) {
     }
     if (typeof parsed?.name === "string") nameInput.value = parsed.name;
     if (typeof parsed?.note === "string") noteInput.value = parsed.note;
+    frozenPreviewHtml.value = null;
     draft.value = body;
     diffOpen.value = false;
     showToast(localize("Plantilla importada. Revise y guarde para aplicar."), "success");
@@ -1386,6 +1394,18 @@ const previewFrame = ref(null);
 let previewCleanup = null;
 
 /** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
+function readColumnPercents(colEls) {
+  const pcts = colEls.map((el) => {
+    const m = String(el.style.width || "").match(/([\d.]+)%/);
+    return m ? Number(m[1]) : 0;
+  });
+  if (pcts.every((v) => v > 0) && pcts.reduce((a, b) => a + b, 0) > 0) return pcts;
+  const px = colEls.map((el) => el.getBoundingClientRect().width || 1);
+  const sum = px.reduce((a, b) => a + b, 0) || 1;
+  return px.map((v) => (v / sum) * 100);
+}
+
+/** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
 function onPreviewLoad() {
   if (previewCleanup) {
     previewCleanup();
@@ -1394,7 +1414,7 @@ function onPreviewLoad() {
   const doc = previewFrame.value?.contentDocument;
   if (!doc) return;
   const blocks = Array.from(doc.querySelectorAll("[data-block-type]"));
-  if (blocks.length < 2) return;
+  if (!blocks.length) return;
 
   const style = doc.createElement("style");
   style.textContent = `
@@ -1403,6 +1423,22 @@ function onPreviewLoad() {
     [data-block-type].is-dragging { opacity: .4; }
     [data-block-type].drop-above { box-shadow: 0 -3px 0 0 #4f8cff; }
     [data-block-type].drop-below { box-shadow: 0 3px 0 0 #4f8cff; }
+    [data-block-type="items"] table.data th { position: relative; }
+    .col-resize-handle {
+      position: absolute; top: 0; right: 0; width: 10px; height: 100%;
+      cursor: col-resize; z-index: 6; touch-action: none;
+    }
+    .col-resize-handle::after {
+      content: ""; position: absolute; right: 0; top: 14%; bottom: 14%; width: 2px;
+      border-radius: 2px; background: transparent; transition: background .12s;
+    }
+    .col-resize-handle:hover::after, body.is-col-resizing .col-resize-handle::after { background: #4f8cff; }
+    .col-resize-tip {
+      position: fixed; z-index: 9999; display: none; pointer-events: none;
+      padding: 2px 6px; border-radius: 4px; background: #111827; color: #fff;
+      font-size: 11px; font-weight: 700; line-height: 1.35; box-shadow: 0 2px 6px rgba(15,23,42,.25);
+    }
+    body.is-col-resizing, body.is-col-resizing * { cursor: col-resize !important; user-select: none !important; }
   `;
   doc.head.appendChild(style);
 
@@ -1467,6 +1503,7 @@ function onPreviewLoad() {
   };
   const onPointerDown = (e) => {
     if (e.button !== 0) return;
+    if (e.target?.closest?.(".col-resize-handle")) return;
     const el = e.target?.closest?.("[data-block-type]");
     if (!el) return;
     type = el.getAttribute("data-block-type") || "";
@@ -1487,12 +1524,155 @@ function onPreviewLoad() {
   doc.addEventListener("pointerdown", onPointerDown);
   doc.addEventListener("wheel", onWheel, { passive: false });
   applyPreviewZoom();
+
+  // ── 纸面列宽拖拽（PDF 表格） ──────────────────────────────────────────
+  const handles = [];
+  let resizeTip = null;
+  let activeColCleanup = null;
+  let lastHandleTap = { key: "", at: 0 };
+  const itemsBlock = draft.value?.blocks?.find((b) => b && b.type === "items");
+  const table = doc.querySelector('[data-block-type="items"] table.data');
+  const entries = Array.isArray(itemsBlock?.options?.columns) ? itemsBlock.options.columns : [];
+  const entryByKey = new Map(
+    entries.filter((entry) => entry && typeof entry.key === "string").map((entry) => [entry.key, entry]),
+  );
+  const ths = table ? Array.from(table.querySelectorAll("thead th")) : [];
+  const colEls = table ? Array.from(table.querySelectorAll("colgroup col")) : [];
+  const canResize =
+    table &&
+    ths.length >= 2 &&
+    ths.length === colEls.length &&
+    ths.every((th) => th?.dataset?.colKey && entryByKey.has(th.dataset.colKey));
+
+  if (canResize) {
+    const win = doc.defaultView || doc;
+    const showTip = (clientX, clientY, text) => {
+      if (!resizeTip) {
+        resizeTip = doc.createElement("div");
+        resizeTip.className = "col-resize-tip";
+        doc.body.appendChild(resizeTip);
+      }
+      resizeTip.textContent = text;
+      resizeTip.style.display = "block";
+      const maxLeft = Math.max(8, (doc.documentElement.clientWidth || 800) - 70);
+      resizeTip.style.left = `${Math.min(maxLeft, Math.max(8, clientX + 12))}px`;
+      resizeTip.style.top = `${Math.max(8, clientY - 30)}px`;
+    };
+    const hideTip = () => {
+      if (resizeTip) resizeTip.style.display = "none";
+    };
+    const resetAdjacent = (leftIdx) => {
+      const leftKey = ths[leftIdx]?.dataset?.colKey;
+      const rightKey = ths[leftIdx + 1]?.dataset?.colKey;
+      const leftEntry = entryByKey.get(leftKey);
+      const rightEntry = entryByKey.get(rightKey);
+      if (leftEntry) leftEntry.width = 0;
+      if (rightEntry) rightEntry.width = 0;
+    };
+    ths.forEach((th, index) => {
+      if (index >= ths.length - 1) return;
+      const handle = doc.createElement("span");
+      handle.className = "col-resize-handle";
+      handle.dataset.colResize = th.dataset.colKey;
+      handle.title = localize("Arrastrar para ajustar ancho · doble clic = restablecer automático");
+      th.appendChild(handle);
+      handles.push(handle);
+
+      const onColPointerDown = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const key = th.dataset.colKey;
+        const now = Date.now();
+        const isDouble = lastHandleTap.key === key && now - lastHandleTap.at < 350;
+        if (isDouble) {
+          lastHandleTap = { key: "", at: 0 };
+          resetAdjacent(index);
+          return;
+        }
+        lastHandleTap = { key, at: now };
+
+        const basePcts = readColumnPercents(colEls);
+        if (basePcts.length !== colEls.length) return;
+        const startX = e.clientX;
+        const tableWidth = table.getBoundingClientRect().width || 1;
+        let active = false;
+        let currentPcts = [...basePcts];
+
+        const finish = () => {
+          win.removeEventListener("pointermove", move);
+          win.removeEventListener("pointerup", finish);
+          win.removeEventListener("pointercancel", finish);
+          win.removeEventListener("blur", finish);
+          try {
+            handle.releasePointerCapture?.(e.pointerId);
+          } catch {
+            /* 忽略 */
+          }
+          doc.body.classList.remove("is-col-resizing");
+          hideTip();
+          activeColCleanup = null;
+          if (active) {
+            active = false;
+            frozenPreviewHtml.value = null;
+          }
+        };
+        const move = (ev) => {
+          const dx = ev.clientX - startX;
+          if (!active && Math.abs(dx) < 2) return;
+          if (!active) {
+            active = true;
+            frozenPreviewHtml.value = previewHtml.value;
+            doc.body.classList.add("is-col-resizing");
+            try {
+              handle.setPointerCapture?.(ev.pointerId);
+            } catch {
+              /* 忽略 */
+            }
+          }
+          const deltaPct = (dx / tableWidth) * 100;
+          currentPcts = dragColumnWidths(basePcts, index, deltaPct);
+          colEls[index].style.width = `${currentPcts[index].toFixed(2)}%`;
+          colEls[index + 1].style.width = `${currentPcts[index + 1].toFixed(2)}%`;
+          const widths = allocateColumnWidths(currentPcts);
+          for (let j = 0; j < ths.length; j += 1) {
+            const entry = entryByKey.get(ths[j].dataset.colKey);
+            if (entry) entry.width = widths[j];
+          }
+          showTip(ev.clientX, ev.clientY, `${currentPcts[index].toFixed(1)}%`);
+        };
+        activeColCleanup = () => {
+          win.removeEventListener("pointermove", move);
+          win.removeEventListener("pointerup", finish);
+          win.removeEventListener("pointercancel", finish);
+          win.removeEventListener("blur", finish);
+          doc.body.classList.remove("is-col-resizing");
+          hideTip();
+          if (active) {
+            active = false;
+            frozenPreviewHtml.value = null;
+          }
+        };
+        win.addEventListener("pointermove", move);
+        win.addEventListener("pointerup", finish);
+        win.addEventListener("pointercancel", finish);
+        win.addEventListener("blur", finish);
+      };
+      handle.addEventListener("pointerdown", onColPointerDown);
+    });
+  }
+
   previewCleanup = () => {
     try {
+      activeColCleanup?.();
+      activeColCleanup = null;
       doc.removeEventListener("pointerdown", onPointerDown);
       doc.removeEventListener("pointermove", onMove);
       doc.removeEventListener("pointerup", onUp);
       doc.removeEventListener("wheel", onWheel);
+      for (const handle of handles) handle.remove();
+      resizeTip?.remove();
+      resizeTip = null;
       style.remove();
     } catch {
       /* iframe 已销毁 */
