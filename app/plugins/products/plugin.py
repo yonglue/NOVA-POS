@@ -1,4 +1,4 @@
-"""汽配行业插件（阶段 1 空壳，路由仍由 main.py 直接注册）。"""
+"""商品目录行业插件（阶段 1 空壳，路由仍由 main.py 直接注册）。"""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 class ProductsPlugin(BasePlugin):
     code = "products"
-    name = "汽配行业插件"
+    name = "商品目录插件"
     permissions = [
         "parts:view",
         "parts:manage",

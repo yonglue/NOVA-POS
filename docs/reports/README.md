@@ -58,16 +58,16 @@
 | `archive/2026-12-refactor/PHASE46_POSTGRES_E2E_2026-12-12.md` | PostgreSQL 真实库全量 E2E（1452 passed） |
 | `archive/2026-12-refactor/PHASE47_FISCAL_TERMINALS_SPLIT_2026-12-12.md` | 税控终端与代理拆出子路由报告 |
 | `archive/2026-12-refactor/PHASE48_FISCAL_DOCUMENTS_REPORTS_2026-12-12.md` | 税控单据与报表拆分（fiscal 收口）报告 |
-| `archive/2026-12-refactor/PHASE49_PARTS_LABELS_BATCH_2026-12-12.md` | 配件路由拆分（标签解析 / 批量调价）报告 |
-| `archive/2026-12-refactor/PHASE50_PARTS_STOCK_SUGGESTIONS_2026-12-12.md` | 配件路由拆分（期初库存 / 补货建议）报告 |
-| `archive/2026-12-refactor/PHASE51_PARTS_CRUD_2026-12-12.md` | 配件 CRUD 拆分（parts 收口）报告 |
+| `archive/2026-12-refactor/PHASE49_PARTS_LABELS_BATCH_2026-12-12.md` | 商品路由拆分（标签解析 / 批量调价）报告 |
+| `archive/2026-12-refactor/PHASE50_PARTS_STOCK_SUGGESTIONS_2026-12-12.md` | 商品路由拆分（期初库存 / 补货建议）报告 |
+| `archive/2026-12-refactor/PHASE51_PARTS_CRUD_2026-12-12.md` | 商品 CRUD 拆分（parts 收口）报告 |
 | `archive/2026-12-refactor/PHASE52_I18N_PHRASEBOOK_DEDUPE_2026-12-12.md` | i18n 词条表去重与死键清理报告 |
 | `archive/2026-12-refactor/PHASE53_SEED_MONEY_RULES_2026-12-12.md` | seed 脚本金额规则收敛报告 |
 | `HANDOFF_2026-12-12.md` | 交接说明：仓库状态、验证命令、剩余人工项、已知债务与坑 |
-| `archive/2026-12-refactor/PHASE54_DEGENERIC_PHASE_A_LABELS_2026-12-13.md` | 去汽配化 A 阶段：用户可见文案 |
-| `archive/2026-12-refactor/PHASE55_DEGENERIC_PHASE_B_API_2026-12-13.md` | 去汽配化 B 阶段：API 兼容层（code/oem 双写） |
-| `archive/2026-12-refactor/PHASE56_DEGENERIC_PHASE_C_DB_2026-12-13.md` | 去汽配化 C 阶段：数据库列 oem→code |
-| `archive/2026-12-refactor/PHASE57_DEGENERIC_PHASE_D_CONVENTIONS_2026-12-13.md` | 去汽配化 D 阶段：命名约定与遗留项收口 |
-| `archive/2026-12-refactor/PHASE58_DEGENERIC_PHASE_E_RENAME_2026-12-13.md` | 去汽配化 E 阶段：GitHub 仓库改名与目录改名步骤 |
+| `archive/2026-12-refactor/PHASE54_DEGENERIC_PHASE_A_LABELS_2026-12-13.md` | 通用化 A 阶段：用户可见文案 |
+| `archive/2026-12-refactor/PHASE55_DEGENERIC_PHASE_B_API_2026-12-13.md` | 通用化 B 阶段：API 兼容层（code/legacy_code 双写） |
+| `archive/2026-12-refactor/PHASE56_DEGENERIC_PHASE_C_DB_2026-12-13.md` | 通用化 C 阶段：数据库列 legacy_code→code |
+| `archive/2026-12-refactor/PHASE57_DEGENERIC_PHASE_D_CONVENTIONS_2026-12-13.md` | 通用化 D 阶段：命名约定与遗留项收口 |
+| `archive/2026-12-refactor/PHASE58_DEGENERIC_PHASE_E_RENAME_2026-12-13.md` | 通用化 E 阶段：GitHub 仓库改名与目录改名步骤 |
 | `2026-12-08-pr7/` | PR7 相关验收报告与证据 |
 | `2026-12-10-cierre/` | 2026-12-10 阶段收口与回归证据 |

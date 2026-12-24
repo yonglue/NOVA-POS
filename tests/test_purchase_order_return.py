@@ -21,7 +21,7 @@ def _seed_and_receive(concurrent_client, engine, *, qty=10, price=10.0, iva=0.0,
             igtf_amount_usd=igtf,
             total_amount_usd=total,
             items_json=json.dumps([{
-                "oem": f"OEM-{po_no}",
+                "oem": f"SKU-{po_no}",
                 "brand": "GENERAL",
                 "name": f"Part {po_no}",
                 "quantity": qty,
@@ -35,7 +35,7 @@ def _seed_and_receive(concurrent_client, engine, *, qty=10, price=10.0, iva=0.0,
 
     rec = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json={})
     assert rec.status_code == 200, rec.text
-    return po_id, sup_id, f"OEM-{po_no}"
+    return po_id, sup_id, f"SKU-{po_no}"
 
 
 def test_partial_and_full_purchase_return(concurrent_client, concurrent_engine):

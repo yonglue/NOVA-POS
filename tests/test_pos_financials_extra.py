@@ -3,7 +3,7 @@
 覆盖 `pos.py` 里此前没有自动化保护的 3 段分支：
 1. 挂账结账：写 `Client.debt`（核心资金路径，写错就是客户欠款数据错）
 2. 挂账客户不存在：应 400，不能静默创建无主欠款
-3. 同一 OEM 多品牌歧义：应 400，不能随便扣一个品牌的库存
+3. 同一 编码 多品牌歧义：应 400，不能随便扣一个品牌的库存
 """
 import pytest
 from sqlmodel import Session
@@ -80,7 +80,7 @@ def test_debt_payment_without_client_rejected(concurrent_client, concurrent_engi
 
 
 def test_ambiguous_oem_without_brand_rejected(concurrent_client, concurrent_engine):
-    """同一 OEM 有多个品牌，且未指定 brand → 400（不能随便扣一个）。"""
+    """同一 编码 有多个品牌，且未指定 brand → 400（不能随便扣一个）。"""
     _create_part(concurrent_engine, oem="POS-AMBIG", brand="BRAND-A")
     _create_part(concurrent_engine, oem="POS-AMBIG", brand="BRAND-B")
 

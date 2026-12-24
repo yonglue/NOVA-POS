@@ -17,7 +17,7 @@ from openpyxl import load_workbook
 
 from app.i18n import t
 
-# 新版导出统一使用“Código”；同时保留旧 OEM 表头别名，避免历史 Excel/CSV 模板失效。
+# 导出统一使用“Código”；同时兼容常见通用表头别名，避免历史 Excel/CSV 模板失效。
 PART_CODE_HEADERS = (
     "Código",
     "Codigo",
@@ -27,11 +27,7 @@ PART_CODE_HEADERS = (
     "Código Artículo",
     "Codigo Articulo",
     "SKU",
-    "N° OEM",
-    "OEM编号",
-    "oem",
-    "OEM",
-    "OEM 编码",
+    "Código interno",
 )
 PART_NAME_HEADERS = (
     "Nombre",

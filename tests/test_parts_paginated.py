@@ -51,7 +51,7 @@ def test_parts_paginated(concurrent_client, concurrent_engine):
     assert oems == {"PAG-004"}
     assert data["stats"]["out_of_stock_count"] >= 1
 
-    # 3. q 搜索：按 OEM 模糊匹配
+    # 3. q 搜索：按 编码 模糊匹配
     res = concurrent_client.get("/api/parts/paginated?q=PAG-001")
     assert res.status_code == 200
     data = res.json()

@@ -161,7 +161,7 @@ CREATE INDEX ix_print_template_key
 | `pdf` | `header` → `parties` → `meta` → `items` → `totals` → `payments` → `notes` → `signatures` → `footer` | 见下 |
 | `preprint` | `header` → `client_block` → `meta` → `items` → `totals` → `notes` → `signature` | `items.rows_per_page`(≤18)、`totals.dual_currency`、`notes` 开关 |
 | `thermal` | `header` → `meta` → `items` → `totals` → `payments` → `footer` | `items.name_lines`(1–3)、`show_code`、`show_unit_price`、`footer.text`(≤120) |
-| `label` | `name` → `barcode` → `price` → `oem` → `type` | `name.lines`(1–4)、`barcode.format`(auto/ean13/code128)、`barcode.height_mm`(5–25)、`price.show_usd` / `show_bs` |
+| `label` | `name` → `barcode` → `price` → 编码区块 → `type` | `name.lines`(1–4)、`barcode.format`(auto/ean13/code128)、`barcode.height_mm`(5–25)、`price.show_usd` / `show_bs` |
 
 `pdf` 家族 options 明细：
 
@@ -212,7 +212,7 @@ CREATE INDEX ix_print_template_key
 | 文件 | 改造 |
 | :--- | :--- |
 | `frontend/src/utils/print/receipt.js` | `renderThermalHtml(data)` 读 `data.template`（新增可选字段）：按 `blocks` 顺序与 `options` 拼 HTML；无 `template` 时走现有默认输出（逐字符不变）。`@page size` 取 `thermal80` / `thermal58`。 |
-| `frontend/src/mobile/labelPrint.js` | `LABEL_PRESETS` 之上加一层 `template.paper_size` 覆盖；`blocks` 控制 name / barcode / price / oem / type 是否渲染与行数、条码高度。`PartLabelModal.vue` 与 `MobileLabelsSheet.vue` 复用同一函数。 |
+| `frontend/src/mobile/labelPrint.js` | `LABEL_PRESETS` 之上加一层 `template.paper_size` 覆盖；`blocks` 控制 name / barcode / price / 编码区块 / type 是否渲染与行数、条码高度。`PartLabelModal.vue` 与 `MobileLabelsSheet.vue` 复用同一函数。 |
 | 模板拉取 | 新增 `frontend/src/composables/usePrintTemplate.js`：内存缓存 + `fetch('/api/print-templates/...')`，离线回退 `localStorage` 上一次生效模板；拉不到就 `null`（走默认）。 |
 
 ### 7.3 ESC/POS（打印代理 `print-agent/agent.js`）
@@ -303,7 +303,7 @@ CREATE INDEX ix_print_template_key
 
 ## 十二、P2 实施结果（2026-12-23，进行中）
 
-- **PC 标签统一**：`components/parts/PartLabelModal.vue` 删除自带 `LABEL_PRESETS` / 价格 / 标签 HTML 生成代码，改用 `mobile/labelPrint.js`（`getLabelPreset` / `priceFor` / `displayPrice` / `flattenLabels` / `buildLabelPrintDocument`）；打开时 `refreshPrintTemplate("label","label","html")`，预览与 A4 / 浏览器打印吃 `template`；80 mm 静默位图 `drawLabelCanvas` 也按模板区块开关与 name.lines / show_brand / barcode.format / height_mm / show_text / price.show_usd·show_bs / oem.show_code 绘制。
+- **PC 标签统一**：`components/parts/PartLabelModal.vue` 删除自带 `LABEL_PRESETS` / 价格 / 标签 HTML 生成代码，改用 `mobile/labelPrint.js`（`getLabelPreset` / `priceFor` / `displayPrice` / `flattenLabels` / `buildLabelPrintDocument`）；打开时 `refreshPrintTemplate("label","label","html")`，预览与 A4 / 浏览器打印吃 `template`；80 mm 静默位图 `drawLabelCanvas` 也按模板区块开关与 name.lines / show_brand / barcode.format / height_mm / show_text / price.show_usd·show_bs / 编码区块.show_code 绘制。
 - **其余单据接入模板（+4 单据 / 4 组合，共 10 单据 / 19 组合）**：`print_templates.py` 注册 `client_statement`（a4，pdf）、`shift_close`（a4，pdf）、`daily_close`（a4，pdf）、`payroll_slip`（a4，pdf）；`client_statement_pdf.generate_client_statement(layout=)` 按 pdf 家族区块开关与顺序组版（header/parties/totals/items/footer）；`doc_pdf.build_shift_close_pdf` / `build_daily_close_pdf` 直接透传 `layout` 给 `build_a4_document`；`build_payroll_slip_pdf` 的 A4 画布按 header.show_company / items / totals / signatures / footer.text / footer 开关绘制；路由 `clients.py`、`pos_shift_reports.py`、`pos_shifts.py`、`payroll_payslips.py` 调用点传 `template_layout(session, "...", "a4")`。
 - **金样 G4/G7**：新增 `tests/test_print_templates_docs_render.py` 4 例（四种单据默认可生成 + 自定义模板开关/页脚文本生效）；`frontend/src/mobile/labelPrint.test.js` 加 G7 用例（30×50 / 40×60 预设与 55×35 自定义模板的 `@page`、标签尺寸、A4 网格列数）。G1/G2/G3/G5/G6 在 `tests/test_print_templates_render.py`，G8 在 `receipt.template.test.js`，G9 在 `print-agent/receipt.test.js`，G10 在 `tests/test_print_templates.py`。
 - **P2 已完成**：导出 / 导入模板 JSON（面板工具条，导出当前草稿，导入后载入编辑器待保存）、版本对比（版本条「对比」列出 enabled / 选项 / 顺序 / paper_size 差异）。新增词条 9 条写入 `phrasebook.js`。
@@ -336,7 +336,7 @@ CREATE INDEX ix_print_template_key
 
 ## 十六、P3 可视化排版：A4 / 标签自由布局（2026-12-24）
 
-- **模板模型**：`body.positions` 可选映射——A4（pdf 家族：销售单 / 报价单 / 采购单）支持 `header / parties / items / totals / notes / signatures` 的 `x_mm / w_mm`；标签（label 家族）支持 `name / barcode / price / oem / type` 的 `x_mm / y_mm / w_mm / h_mm`。后端 `_validate_positions` 按家族白名单校验区块、字段与范围；默认模板不写 positions，缺失时仍走流式版式。
+- **模板模型**：`body.positions` 可选映射——A4（pdf 家族：销售单 / 报价单 / 采购单）支持 `header / parties / items / totals / notes / signatures` 的 `x_mm / w_mm`；标签（label 家族）支持 `name / barcode / price / 编码区块 / type` 的 `x_mm / y_mm / w_mm / h_mm`。后端 `_validate_positions` 按家族白名单校验区块、字段与范围；默认模板不写 positions，缺失时仍走流式版式。
 - **A4 PDF**：`doc_pdf.py` 通过 ContextVar 把区块左偏移 / 宽传给 header、parties、items、totals、notes、signatures；表格显式左对齐，items 左侧加前导空列实现 x 偏移；totals 在指定宽度时直接填满区块并随之移动 / 缩放。默认输出保持原路径。
 - **预览 / 标签**：`pdfPreview.js` 对 `sales_order / quotation / purchase_order` 区块输出 `margin-left / width`；`labelPrint.js` 只有全部启用区块都有合法盒模型时切换 `.label.positioned` 绝对定位，否则回退流式版式。
 - **编辑器交互**：工具栏「Diseño libre」进入自由排版；A4 水平拖动区块 + 拖右侧手柄改宽；标签 2D 拖动 + 拖右下角改宽高；0.5 mm 吸附，实时 mm 提示，双击恢复初始 / 自动，重置排版清空 positions 并退出；模板导入导出与版本对比保留并展示 positions。
@@ -355,3 +355,14 @@ CREATE INDEX ix_print_template_key
 - **接口**：`GET /api/print-templates/presets/{doc_type}/{paper}/{renderer}` 返回预设列表与 body，任意已登录账号可读；前端 `printTemplatesApi.presets()` 在编辑器载入组合时并行加载，失败不影响正常编辑。
 - **编辑器**：左侧栏顶部新增「Diseños predefinidos」2×2 预设卡片（带迷你版式线框示意 + 当前选中态 + 说明），点一下把版式应用到草稿，支持撤销（Ctrl+Z）后再保存；保留用户已填写的页脚 / 感谢语 / 标题 / 自定义列名 / 列宽对齐 / 标签纸尺寸 / 打印份数，清除手工 positions；内容与预设版式不一致时显示「Personalizado」。
 - **测试**：后端新增 `tests/test_print_template_presets.py` 5 例（全组合校验、各家族字段、接口与 404）；前端新增 `templatePresets.test.js` 3 例。前端全量 54 文件 / 237 tests passed，i18n:check、vite build 通过；后端打印相关 108 passed。
+
+## 十九、行业通用化彻底清理（2026-12-24）
+
+按「NOVA POS 行业通用」定位，完成一轮全仓库清理，移除界面、示例、种子数据、测试夹具与文档中的行业限定词（旧行业零件名、编码缩写、适用车型、维修厂称呼等）：
+
+- **打印模板与样张**：标签区块文案改为「Código y referencia」「Mostrar código del producto」「Tipo / categoría」「Mostrar categoría」；A4/标签样张、PDF 预览与前端打印样例统一为 `Comercial Ejemplo, C.A.` / `Producto de ejemplo` / `SKU-xxx`。
+- **演示种子**：`scripts/seed_year_standard.py` 重写为通用零售批发目录（食品饮料、清洁、文具、个护、家居、五金、电子、纺织、玩具、宠物、园艺 12 类），供应商与客户名称全部通用化。
+- **词库**：`phrasebook.js` 清除全部旧行业术语与行业示例词条（含 9 条重复旧词条），并新增 4 条打印标签译文；已重建 `phrasebook-{zh,en,es}.json`。
+- **导入兼容**：商品导入与标签名单只接受通用表头（`Código / SKU / Código interno / Referencia`），移除旧行业表头别名；错误码同步改名。
+- **文案与测试**：库存审计日志前缀由旧词改为 `Código:`；后端/前端/e2e 测试夹具和文档统一通用化。
+- **验证**：后端受影响 37 个测试文件 `328 passed, 1 skipped`（另打印与导入专项 85 passed）；前端 `i18n:check`、Vitest `237 passed`、`vite build` 通过；已重启 8000 后端。

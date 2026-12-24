@@ -1,4 +1,4 @@
-<!-- 通用「交叉参考」输入：一个商品可对应多个外部编码（OEM 号、供应商号、旧编码等），不绑定任何行业 -->
+<!-- 通用「交叉参考」输入：一个商品可对应多个外部编码（Código 号、供应商号、旧编码等），不绑定任何行业 -->
 <script setup>
 import { ref, watch } from "vue";
 import { X, Plus } from "lucide-vue-next";

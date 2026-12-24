@@ -9,7 +9,7 @@ from app.models import Client, ClientPaymentAllocation, ClientPaymentRecord, Ord
 
 def _seed(engine):
     with Session(engine) as session:
-        client = Client(name="AUTO REPUESTOS ELIAS", client_code="C-001", debt=52.2)
+        client = Client(name="COMERCIAL ELIAS", client_code="C-001", debt=52.2)
         session.add(client)
         session.commit()
         session.refresh(client)
@@ -87,7 +87,7 @@ def test_movements_lists_charges_and_payments(concurrent_client, concurrent_engi
     assert types.count("CLIENT_REPAYMENT") == 1
     # 最新在前
     assert body["items"][0]["type"] == "CLIENT_REPAYMENT"
-    assert body["items"][0]["client_name"] == "AUTO REPUESTOS ELIAS"
+    assert body["items"][0]["client_name"] == "COMERCIAL ELIAS"
 
     payment = body["items"][0]
     assert payment["operator"] == "maria"

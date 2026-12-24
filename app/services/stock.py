@@ -286,7 +286,7 @@ def apply_stock_lines(
         session.add(tx)
 
         detail = (
-            f"{line.audit_label}: {part.name} (OEM:{part.oem}) "
+            f"{line.audit_label}: {part.name} (Código:{part.oem}) "
             f"stock anterior:{format_qty(old_stock)} -> stock nuevo:{format_qty(new_stock)} "
             f"(tipo: {tx_type}, cantidad: {format_qty(quantity)})"
         )

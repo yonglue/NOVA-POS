@@ -14,9 +14,9 @@ describe("mobile bulkCreate helpers", () => {
     const row = mapBulkRow(
       {
         oem: " sku-1 ",
-        name: "Filtro",
+        name: "Producto",
         brand: "",
-        category: "Filtros",
+        category: "Varios",
         base_unit: "Unidad",
         packaging_unit: "Caja",
         packaging_qty: 12,
@@ -44,16 +44,16 @@ describe("mobile bulkCreate helpers", () => {
     const nextUid = createBulkUidFactory();
     const rows = parseBulkPasteRows(
       "Código;Descripción;Marca;Empaque;Uds. por empaque;IVA (%);Costo;Margen (%)\n" +
-        "P-100;Filtro aceite;TOYOTA;Caja;10;16;4,20;35\n" +
-        "P-101;Pastillas;GENERAL;;;8;2,00;40",
+        "P-100;Producto de ejemplo;GENÉRICA;Caja;10;16;4,20;35\n" +
+        "P-101;Artículo de ejemplo;GENERAL;;;8;2,00;40",
       nextUid,
     );
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
       uid: 1,
       oem: "P-100",
-      name: "Filtro aceite",
-      brand: "TOYOTA",
+      name: "Producto de ejemplo",
+      brand: "GENÉRICA",
       packaging_qty: "10",
       iva_pct: "16",
       price: "5.67",
@@ -67,14 +67,14 @@ describe("mobile bulkCreate helpers", () => {
     badUnits.packaging_qty = "1.5";
     const rows = [
       mapBulkRow({ oem: "NEW-1", name: "Nuevo", price: 10, cost_price: 5 }, uid()),
-      mapBulkRow({ oem: "EX-1", name: "Existente", brand: "toyota", price: 3, cost_price: 1 }, uid()),
+      mapBulkRow({ oem: "EX-1", name: "Existente", brand: "genérica", price: 3, cost_price: 1 }, uid()),
       mapBulkRow({ oem: "", name: "Sin código", price: 3, cost_price: 1 }, uid()),
-      mapBulkRow({ oem: "DUP-1", name: "Primero", brand: "TOYOTA", price: 10, cost_price: 5 }, uid()),
-      mapBulkRow({ oem: "dup-1", name: "Segundo", brand: "toyota", price: 11, cost_price: 5 }, uid()),
+      mapBulkRow({ oem: "DUP-1", name: "Primero", brand: "GENÉRICA", price: 10, cost_price: 5 }, uid()),
+      mapBulkRow({ oem: "dup-1", name: "Segundo", brand: "genérica", price: 11, cost_price: 5 }, uid()),
       mapBulkRow({ oem: "BAD-1", name: "Precio cero", price: -1, cost_price: 0 }, uid()),
       badUnits,
     ];
-    const existing = new Set(["EX-1|TOYOTA"]);
+    const existing = new Set(["EX-1|GENÉRICA"]);
     const map = validateBulkRows(rows, existing);
     expect(map.get(rows[0].uid)).toMatchObject({ type: "ready" });
     expect(map.get(rows[1].uid)).toMatchObject({ type: "existing" });
@@ -94,7 +94,7 @@ describe("mobile bulkCreate helpers", () => {
           oem: "new-1",
           name: "Nuevo",
           brand: "general",
-          category: "Filtros",
+          category: "Varios",
           base_unit: "Unidad",
           packaging_unit: "Caja",
           packaging_qty: 6,
@@ -112,7 +112,7 @@ describe("mobile bulkCreate helpers", () => {
         oem: "NEW-1",
         name: "Nuevo",
         brand: "GENERAL",
-        category: "Filtros",
+        category: "Varios",
         base_unit: "Unidad",
         packaging_unit: "Caja",
         packaging_qty: 6,

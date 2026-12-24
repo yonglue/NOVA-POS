@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera un año de operación realista para MUNDO REPUESTOS.
+"""Genera un año de operación realista para DISTRIBUIDORA EL VALLE.
 
 Perfil estándar:
 - 600 SKU, 25 proveedores, 80 clientes, 5 operadores
@@ -86,70 +86,77 @@ rng = random.Random(SEED)
 PROGRESS_CALLBACK = None  # dev console: (label, done, total, pct) -> None
 
 CATEGORY_CODES = {
-    "Motor": "MOT",
-    "Frenos": "FRE",
-    "Suspensión": "SUS",
-    "Transmisión": "TRA",
-    "Eléctrico": "ELE",
-    "Filtros": "FIL",
-    "Lubricantes": "LUB",
-    "Carrocería": "CAR",
-    "Accesorios": "ACC",
-    "Neumáticos": "NEU",
-    "Herramientas": "HER",
-    "Refrigeración": "REF",
+    "Alimentos": "ALI",
+    "Bebidas": "BEB",
+    "Limpieza": "LIM",
+    "Papelería": "PAP",
+    "Cuidado Personal": "CUI",
+    "Hogar": "HOG",
+    "Ferretería": "FER",
+    "Electrónica": "ELE",
+    "Textiles": "TEX",
+    "Juguetes": "JUG",
+    "Mascotas": "MAS",
+    "Jardinería": "JAR",
 }
 
-CATEGORY_PARTS = {
-    "Motor": ["Filtro de aceite", "Bomba de agua", "Bujía", "Termostato", "Correa de distribución",
-              "Múltiple de admisión", "Junta de culata", "Sensor de oxígeno", "Válvula PCV", "Tapa de válvulas"],
-    "Frenos": ["Pastillas de freno", "Disco de freno", "Tambor de freno", "Líquido de frenos", "Manguera de freno",
-               "Cilindro maestro", "Caliper", "Filtro de aire de freno", "Kit de frenos", "Sensor ABS"],
-    "Suspensión": ["Amortiguador", "Muelle helicoidal", "Rótula", "Buje", "Barra estabilizadora",
-                   "Brazo de suspensión", "Silenciador", "Soporte de motor", "Kit de suspensión", "Tornillo de ajuste"],
-    "Transmisión": ["Aceite de transmisión", "Filtro de transmisión", "Kit de embrague", "Correa de accesorios",
-                    "Polea", "Cardán", "Cruceta", "Sello de transmisión", "Bomba de dirección", "Kit de cadena"],
-    "Eléctrico": ["Batería", "Alternador", "Motor de arranque", "Sensor de temperatura", "Relé",
-                  "Fusible", "Cable de bujía", "Bobina de encendido", "Faros LED", "Bocina"],
-    "Filtros": ["Filtro de aire", "Filtro de combustible", "Filtro de cabina", "Filtro de aceite",
-                "Filtro hidráulico", "Filtro de transmisión", "Filtro de agua", "Filtro de partículas"],
-    "Lubricantes": ["Aceite 5W-30", "Aceite 10W-40", "Aceite 20W-50", "Grasa multipropósito", "Aditivo de motor",
-                    "Líquido refrigerante", "Aceite hidráulico", "Limpiador de inyectores"],
-    "Carrocería": ["Espejo retrovisor", "Faro delantero", "Parrilla", "Capó", "Parachoques",
-                   "Puerta", "Vidrio lateral", "Manija de puerta", "Guardabarros", "Emblema"],
-    "Accesorios": ["Alfombrilla", "Cubierta de asiento", "Organizador", "Cargador USB", "Soporte de teléfono",
-                   "Limpiador de vidrios", "Aromatizante", "Kit de herramientas", "Cable de carga", "Llavero"],
-    "Neumáticos": ["Llanta 185/60 R14", "Llanta 195/65 R15", "Llanta 205/55 R16", "Llanta 215/60 R17",
-                   "Neumático 175/70 R13", "Neumático 185/65 R15", "Neumático 205/65 R16", "Válvula de neumático"],
-    "Herramientas": ["Juego de llaves", "Gato hidráulico", "Llave de impacto", "Destornillador", "Alicate",
-                     "Martillo", "Compresor portátil", "Medidor de presión", "Llave inglesa", "Caja de herramientas"],
-    "Refrigeración": ["Radiador", "Ventilador de radiador", "Bomba de agua", "Termostato", "Manguera de radiador",
-                      "Refrigerante", "Condensador", "Compresor A/C", "Filtro de A/C", "Válvula de expansión"],
+CATEGORY_ITEMS = {
+    "Alimentos": ["Arroz blanco 1 kg", "Azúcar refinada 1 kg", "Harina de maíz 1 kg", "Café molido 500 g",
+                  "Pasta larga 500 g", "Caraotas negras 500 g", "Aceite vegetal 1 L", "Sal refinada 1 kg",
+                  "Avena en hojuelas 800 g", "Galletas de soda"],
+    "Bebidas": ["Agua mineral 1 L", "Refresco de cola 2 L", "Jugo de naranja 1 L", "Té verde 20 sobres",
+                "Bebida isotónica 500 ml", "Café instantáneo 100 g", "Bebida de avena 1 L", "Agua con gas 600 ml",
+                "Jugo de manzana 1 L", "Bebida energética 250 ml"],
+    "Limpieza": ["Detergente en polvo 1 kg", "Cloro 1 L", "Limpiador multiusos 500 ml", "Jabón en barra",
+                 "Lavavajillas 500 ml", "Suavizante 1 L", "Esponja multiuso", "Bolsas de basura",
+                 "Desinfectante 1 L", "Paño de microfibra"],
+    "Papelería": ["Cuaderno universitario", "Bolígrafo azul", "Lápiz grafito", "Juego de reglas",
+                  "Block de notas", "Cinta adhesiva", "Pegamento en barra", "Carpeta plástica",
+                  "Resaltador amarillo", "Grapadora metálica"],
+    "Cuidado Personal": ["Jabón de baño", "Shampoo 400 ml", "Crema dental 100 ml", "Desodorante roll-on",
+                         "Papel higiénico x4", "Gel de manos 250 ml", "Crema corporal 200 ml", "Cepillo dental",
+                         "Toallas húmedas", "Afeitadora desechable"],
+    "Hogar": ["Vaso de vidrio", "Plato hondo", "Taza cerámica", "Rallador de cocina", "Tabla de picar",
+              "Escoba multiuso", "Trapo de cocina", "Batería de cocina", "Organizador plástico", "Termo de agua"],
+    "Ferretería": ["Cinta métrica 5 m", "Destornillador plano", "Llave ajustable", "Martillo de carpintero",
+                   "Juego de tornillos", "Candado de seguridad", "Cable eléctrico 5 m", "Bombillo LED",
+                   "Bisagra metálica", "Silicón transparente"],
+    "Electrónica": ["Cargador USB", "Cable USB-C", "Audífonos básicos", "Pila alcalina AA", "Extensión eléctrica",
+                    "Linterna LED", "Parlante portátil", "Memoria USB 32 GB", "Reloj digital", "Ratón inalámbrico"],
+    "Textiles": ["Camiseta algodón", "Medias deportivas", "Toalla de baño", "Sábana individual",
+                 "Pantalón casual", "Gorra bordada", "Pañoleta multiuso", "Cobija ligera", "Cepillo de ropa",
+                 "Kit de costura"],
+    "Juguetes": ["Rompecabezas 100 piezas", "Carro de juguete", "Pelota de plástico", "Bloques de construcción",
+                 "Muñeco de peluche", "Juego de mesa familiar", "Barajas infantiles", "Set de pintura",
+                 "Pista de juguete", "Sonajero infantil"],
+    "Mascotas": ["Alimento para perro 2 kg", "Alimento para gato 1 kg", "Arena sanitaria 4 kg", "Plato para mascota",
+                 "Collar ajustable", "Juguete mordedor", "Cepillo para mascota", "Bolsa para paseo", "Shampoo para mascota",
+                 "Bebedero portátil"],
+    "Jardinería": ["Tierra preparada 5 kg", "Maceta plástica", "Regadera manual", "Semillas de hortalizas",
+                   "Guantes de jardín", "Tijera de podar", "Abono orgánico 2 kg", "Manguera de jardín 5 m",
+                   "Sustrato universal 5 kg", "Pala de mano"],
 }
 
-BRANDS = ["Bosch", "Denso", "NGK", "Monroe", "Gates", "Valeo", "TRW", "Mobil", "Shell", "Valvoline",
-          "Michelin", "Goodyear", "Pirelli", "Toyota", "Chevrolet", "Ford", "Hyundai", "Nissan",
-          "Honda", "Kia", "Mitsubishi", "General Motors", "Continental", "SKF", "Febi", "Mann-Filter",
-          "Fram", "Wix", "ACDelco", "Motorcraft"]
+BRANDS = ["La Cosecha", "Campo Verde", "Norte", "Primor", "Selecta", "Estrella", "Terra", "Vida",
+          "Aurora", "Limpio", "Nova", "Sabia", "Delicia", "Genérica", "Valle", "Sol", "Casa Verde", "Andes",
+          "Nube", "Premium"]
 
-VEHICLES = ["Toyota Corolla", "Chevrolet Aveo", "Ford Fiesta", "Hyundai Accent", "Nissan Sentra",
-            "Mitsubishi Lancer", "Honda Civic", "Kia Rio", "Toyota Hilux", "Chevrolet Silverado",
-            "Ford Explorer", "Hyundai Tucson"]
+VARIANTS = ["Estándar", "Clásico", "Familiar", "Premium", "Económico", "Compacto", "Tradicional", "Plus",
+            "Básico", "Diario", "Deluxe", "Selecto"]
 
 COST_RANGES = {
-    "Motor": (5.5, 54), "Frenos": (2.3, 25), "Suspensión": (3.6, 31), "Transmisión": (4.5, 45),
-    "Eléctrico": (1.8, 36), "Filtros": (0.5, 6.8), "Lubricantes": (0.9, 4.5), "Carrocería": (1.4, 20),
-    "Accesorios": (0.5, 13.5), "Neumáticos": (11, 58), "Herramientas": (2.3, 27), "Refrigeración": (3.6, 31),
+    "Alimentos": (0.8, 5.5), "Bebidas": (0.5, 4.2), "Limpieza": (0.7, 6.0), "Papelería": (0.3, 3.5),
+    "Cuidado Personal": (0.8, 6.5), "Hogar": (0.6, 9.0), "Ferretería": (0.9, 12.0), "Electrónica": (1.5, 18.0),
+    "Textiles": (1.2, 10.0), "Juguetes": (0.8, 8.5), "Mascotas": (0.9, 7.5), "Jardinería": (0.7, 8.0),
 }
 
 SUPPLIER_NAMES = [
-    "Distribuidora Central, C.A.", "Importadora del Este", "Repuestos Valera, C.A.", "Auto Partes Los Andes",
-    "Suministros Trujillo", "Comercial El Vigía", "Importadora Caribe", "Grupo Repuestos Venezuela",
-    "Repuestos del Sur", "Distribuidora Andina", "Casa del Repuesto", "Auto Servicio La Florida",
-    "Importadora Omega", "Repuestos San Cristóbal", "Comercial Betijoque", "Distribuidora Monay",
-    "Repuestos La Concepción", "Importadora Márquez", "Auto Partes Boconó", "Comercial Timoncito",
-    "Distribuidora Motora", "Repuestos El Pinar", "Importadora Zulia", "Casa Automotriz Caracas",
-    "Suministros Automotrices Lara",
+    "Distribuidora Central, C.A.", "Importadora del Este", "Comercial Valera, C.A.", "Suministros Los Andes",
+    "Comercial El Vigía", "Importadora Caribe", "Grupo Comercial Venezuela", "Distribuidora del Sur",
+    "Distribuidora Andina", "Comercial La Florida", "Importadora Omega", "Comercial San Cristóbal",
+    "Comercial Betijoque", "Distribuidora Monay", "Comercial La Concepción", "Importadora Márquez",
+    "Comercial Boconó", "Comercial Timoncito", "Distribuidora Zulia", "Casa Comercial Caracas",
+    "Suministros Lara", "Distribuidora Trujillo", "Alimentos del Norte", "Comercial Páez", "Distribuidora El Pinar",
 ]
 
 FIRST_NAMES = ["José", "María", "Carlos", "Ana", "Luis", "Carmen", "Pedro", "Rosa", "Miguel", "Yohana",
@@ -158,27 +165,26 @@ LAST_NAMES = ["González", "Pérez", "Rodríguez", "Fernández", "López", "Mart
               "Rojas", "Torres", "Mendoza", "Castillo", "Ramírez", "Vargas", "Silva", "Contreras"]
 
 BUSINESS_CLIENTS = [
-    "Taller Los Andes", "Auto Repuestos Valera", "Servicio Automotriz El Vigía", "Taller La Florida",
-    "Repuestos San Rafael", "Taller Betijoque", "Auto Servicio Monay", "Taller La Concepción",
-    "Repuestos El Pinar", "Taller Timoncito", "Auto Partes Trujillo", "Taller Caracas",
-    "Servicio Márquez", "Taller Omega", "Repuestos Andinos", "Taller Los Sauces",
-    "Auto Servicio Valera", "Taller El Country", "Repuestos La Vega", "Taller San Luis",
+    "Bodega Los Andes", "Mini Market Valera", "Bodega La Florida", "Mini Market El Vigía",
+    "Bodega San Rafael", "Bodega Betijoque", "Mini Market Monay", "Bodega La Concepción",
+    "Bodega El Pinar", "Bodega Timoncito", "Mini Market Trujillo", "Bodega Caracas",
+    "Bodega Márquez", "Bodega Omega", "Mini Market Los Sauces", "Bodega Valera",
+    "Bodega El Country", "Bodega La Vega", "Bodega San Luis", "Bodega Central",
 ]
 
 EXPENSE_CATEGORIES = ["Alquiler", "Nómina", "Servicios", "Transporte", "Publicidad",
                       "Mantenimiento", "Suministros", "Impuestos", "Seguridad", "Comunicaciones"]
 
 PRICE_ADJUSTMENTS = [
-    (date(2025, 12, 1), "Motor", 0.05),
-    (date(2026, 1, 15), "Frenos", 0.04),
-    (date(2026, 3, 1), "Lubricantes", 0.06),
-    (date(2026, 4, 15), "Suspensión", 0.05),
-    (date(2026, 6, 1), "Eléctrico", 0.04),
-    (date(2026, 7, 15), "Filtros", 0.03),
-    (date(2026, 9, 1), "Neumáticos", 0.07),
-    (date(2026, 10, 15), "Accesorios", 0.05),
+    (date(2025, 12, 1), "Alimentos", 0.05),
+    (date(2026, 1, 15), "Bebidas", 0.04),
+    (date(2026, 3, 1), "Limpieza", 0.06),
+    (date(2026, 4, 15), "Papelería", 0.05),
+    (date(2026, 6, 1), "Cuidado Personal", 0.04),
+    (date(2026, 7, 15), "Hogar", 0.03),
+    (date(2026, 9, 1), "Ferretería", 0.07),
+    (date(2026, 10, 15), "Electrónica", 0.05),
 ]
-
 
 
 
@@ -377,11 +383,11 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
 
     for cat_index, category in enumerate(CATEGORY_CODES):
         cat_code = CATEGORY_CODES[category]
-        parts = CATEGORY_PARTS[category]
+        items = CATEGORY_ITEMS[category]
         for i in range(PRODUCTS_PER_CATEGORY):
-            part = parts[i % len(parts)]
+            part = items[i % len(items)]
             brand = BRANDS[(cat_index * 7 + i * 3) % len(BRANDS)]
-            vehicle = VEHICLES[(cat_index + i) % len(VEHICLES)]
+            variant = VARIANTS[(cat_index + i) % len(VARIANTS)]
             cost_range = COST_RANGES[category]
             cost = round(rng.uniform(*cost_range), 2)
             markup = rng.uniform(1.34, 1.78)
@@ -394,7 +400,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
             package_qty = rng.choice([6, 8, 12, 24]) if package else 1
             products.append(Product(
                 oem=oem,
-                name=f"{brand} {part} {vehicle}",
+                name=f"{brand} {part} {variant}",
                 brand=brand,
                 category=category,
                 stock=rng.randint(8, 80),
@@ -494,7 +500,7 @@ def seed_suppliers_and_clients(session: Session) -> tuple[list[Supplier], list[C
             name = f"{name} {i + 1}"
         used_names.add(name)
         if i < 20:
-            client_type = "Taller" if i % 2 == 0 else "Mayorista"
+            client_type = "Especial" if i % 2 == 0 else "Mayorista"
         elif i < 30:
             client_type = "Mayorista"
         elif i % 9 == 0:
@@ -513,7 +519,7 @@ def seed_suppliers_and_clients(session: Session) -> tuple[list[Supplier], list[C
             client_type=client_type,
             debt=0.0,
             credit_limit=limit,
-            notes="Cliente de taller" if client_type == "Taller" else "",
+            notes="Cliente mayorista" if client_type == "Especial" else "",
             is_special_taxpayer=(rng.random() < 0.10),
             payment_terms=rng.choice([15, 30, 30, 45]) if credit else 0,
         ))
@@ -658,7 +664,7 @@ def create_order(
     use_credit = bool(client and client.credit_limit > 0 and rng.random() < 0.42)
 
     line_count = rng.choices([1, 2, 3, 4], weights=[27, 40, 22, 11], k=1)[0]
-    if client and client.client_type in ("Mayorista", "Taller"):
+    if client and client.client_type in ("Mayorista", "Especial"):
         line_count = min(7, line_count + 2)
     items: list[dict] = []
     used_products: set[int] = set()
@@ -702,7 +708,7 @@ def create_order(
         discount = 0.0
         if client and client.client_type == "Mayorista":
             discount = rng.uniform(0.07, 0.12)
-        elif client and client.client_type == "Taller":
+        elif client and client.client_type == "Especial":
             discount = rng.uniform(0.04, 0.09)
         elif rng.random() < 0.10:
             discount = rng.uniform(0.01, 0.04)

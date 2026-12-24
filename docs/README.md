@@ -139,7 +139,7 @@
 
 - 侧边栏 / 首页入口：`Facturación`
 - 进入 POS 后的页面标题：`Detal`；顶部批发入口按钮：`Mayor`
-- 客户类型可见值：`Normal`（内部 `Regular`）/ `Mayorista`；`Especial/Taller` 仅历史兼容
+- 客户类型可见值：`Normal`（内部 `Regular`）/ `Mayorista`；历史客户类型仅作后端兼容
 - 退出文案：`Salir de Detal`；批发：`¿Salir de Mayor?`
 - 系统入口 `Sistema`（原 `Respaldos`）；页签按权限过滤
 - 账号管理在 `Sistema → Usuarios`（内部 key 仍为 `staff`、`/api/staff`）

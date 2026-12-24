@@ -4,7 +4,7 @@ const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
-const FIXTURE_OEM = 'TK-12345'
+const FIXTURE_CODE = 'TK-12345'
 
 async function login(page) {
   await page.goto('/')
@@ -20,9 +20,9 @@ async function openPosWithOneLine(page) {
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
   const scan = page.locator('[data-testid="pos-scan-input"]')
-  await scan.fill(FIXTURE_OEM)
+  await scan.fill(FIXTURE_CODE)
   await scan.press('Enter')
-  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_CODE)
 }
 
 async function createFiscalOrder(page, request) {
@@ -49,7 +49,7 @@ async function createFiscalOrder(page, request) {
       igtf_amount: 2.31,
       items: [
         {
-          oem: FIXTURE_OEM,
+          oem: FIXTURE_CODE,
           name: 'TEST PART',
           brand: 'GENERAL',
           quantity: 1,
@@ -148,7 +148,7 @@ test('挂单池纯键盘：↑↓ 选行、Enter 取回', async ({ page }) => {
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Enter')
-  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_CODE)
 })
 
 test('Detal 取回旧 Mayor 档挂单后按 Normal 重算', async ({ page }) => {
@@ -208,7 +208,7 @@ test('Detal 取回旧 Mayor 档挂单后按 Normal 重算', async ({ page }) => 
   await card.getByRole('button', { name: 'Recuperar' }).click()
 
   const row = page.locator('[data-testid="cart-table"] tbody tr').first()
-  await expect(row).toContainText(FIXTURE_OEM)
+  await expect(row).toContainText(FIXTURE_CODE)
   await expect(row).toContainText('77,00')
   await expect(row).not.toContainText('6,00')
   await expect(row.locator('input[step="0.01"]')).toHaveCount(0)
@@ -233,9 +233,9 @@ test('Mayor 也能 F8 挂单，并从 Pendientes 取回', async ({ page }) => {
   await expect(page.locator('[data-testid="pos-wholesale-view"]')).toBeVisible()
 
   const scan = page.locator('[data-testid="pos-scan-input"]')
-  await scan.fill(FIXTURE_OEM)
+  await scan.fill(FIXTURE_CODE)
   await scan.press('Enter')
-  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_CODE)
 
   await page.keyboard.press('F8')
   await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
@@ -247,7 +247,7 @@ test('Mayor 也能 F8 挂单，并从 Pendientes 取回', async ({ page }) => {
   await expect(page.getByPlaceholder('Buscar N° o cliente…')).toHaveCount(0)
   await expect(page.locator('[data-active="true"]')).toHaveCount(1)
   await page.keyboard.press('Enter')
-  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_CODE)
 })
 
 test('Mayor 收款面板与 Detal 同版式：F1~F4 渠道、F5 币种、F8 参考号', async ({ page }) => {
@@ -262,7 +262,7 @@ test('Mayor 收款面板与 Detal 同版式：F1~F4 渠道、F5 币种、F8 参�
   await page.keyboard.press('F3')
   await page.locator('[data-testid^="pos-client-item-"]').first().click()
   const scan = page.locator('[data-testid="pos-scan-input"]')
-  await scan.fill(FIXTURE_OEM)
+  await scan.fill(FIXTURE_CODE)
   await scan.press('Enter')
 
   await page.keyboard.press('F9')
@@ -548,9 +548,9 @@ test('Facturación 挂单进入 Detal 共用挂单池，弹窗同款', async ({ 
   await expect(recallBtn).toBeVisible()
 
   const scan = page.locator('[data-testid="pos-scan-input"]')
-  await scan.fill(FIXTURE_OEM)
+  await scan.fill(FIXTURE_CODE)
   await scan.press('Enter')
-  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_CODE)
 
   await page.keyboard.press('F8')
   await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
@@ -581,7 +581,7 @@ test('Facturación 挂单进入 Detal 共用挂单池，弹窗同款', async ({ 
   await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toBeVisible()
   await page.getByRole('button', { name: 'Recuperar' }).first().click()
   await expect(page.getByRole('heading', { name: /Ventas pendientes/ })).toHaveCount(0)
-  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_CODE)
 })
 
 test('Facturación 里 F12 不触发快结', async ({ page }) => {
@@ -652,9 +652,9 @@ test('Mayor F4 改价，Cambiar de modo 用回车确认', async ({ page }) => {
   await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
 
   const scan = page.locator('[data-testid="pos-scan-input"]')
-  await scan.fill(FIXTURE_OEM)
+  await scan.fill(FIXTURE_CODE)
   await scan.press('Enter')
-  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_CODE)
   await page.keyboard.press('F4')
   await expect(page.locator('[data-testid="cart-table"] tbody tr input[step="0.01"]').first()).toBeFocused()
 })
@@ -708,7 +708,7 @@ test('挂单池按模式隔离：Detal 看不到 Mayor 挂单，仍标注来源'
           payment_method: 'Pago_Mixto',
           sale_mode: channel === 'mayor' ? 'mayor' : 'detal',
           sales_channel: channel,
-          items: [{ oem: FIXTURE_OEM, name: 'Cross pool', quantity: 1, price: 10 }],
+          items: [{ oem: FIXTURE_CODE, name: 'Cross pool', quantity: 1, price: 10 }],
           total_amount: 10,
         },
       })

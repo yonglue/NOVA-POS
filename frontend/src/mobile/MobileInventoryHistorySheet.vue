@@ -209,7 +209,7 @@ defineEmits(["close"]);
 
 const labels = localizeReactive({
   title: "Movimientos de inventario",
-  searchPlaceholder: "Producto, OEM o motivo...",
+  searchPlaceholder: "Producto, código o motivo...",
   listTitle: "Movimientos",
   total: "Total",
   loading: "Cargando movimientos...",

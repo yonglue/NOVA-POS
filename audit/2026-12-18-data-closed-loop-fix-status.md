@@ -27,8 +27,8 @@
 ### 销售 / 库存 / 采购
 - IGTF 改为真不动点（total 与 normalized splits 循环自洽；不会 paid>total），前端 autoIgtfUsd 同算法并加 JS 回归；手工改价按整行总额容差，0.01×大数量不再免审批；POS refund 与 client repayment 在等锁/冲突回滚后重新 replay 同 request_id 结果，不再把幂等并发重试误报 400/409。
 - 幂等回放响应与首次同构（补齐 gross/terms/debt/shift 等字段）。
-- 手工流水撤销：行锁 + 单次 reversal guard + 幂等/重复409；改用 tx.part_id，改 OEM 后不假成功/不找错商品。
-- PO 创建拒绝同 (oem,brand) 重复行；历史重复行按 key 合并；不改收/收货锁后 replay；
+- 手工流水撤销：行锁 + 单次 reversal guard + 幂等/重复409；改用 tx.part_id，改 旧编码 后不假成功/不找错商品。
+- PO 创建拒绝同 (legacy_code,brand) 重复行；历史重复行按 key 合并；不改收/收货锁后 replay；
 - 不传 expected_stock 时加锁并用真实前后差写流水；旧库存日期按 VE 营业日；移动端 stock-in 补 batch_no/锁序。
 - 供应商付款 request_id 纳入 supplier_id+完整 payload 指纹，并发同 id 回放不再 500。
 
@@ -64,7 +64,7 @@
 
 ## 仍待处理 / 未决
 
-- **历史数据迁移未经确认**：469 张 MIGRACION 旧单、3237 行 subtotal 口径差 712,287.25；3,237 行 base_quantity=0；全库 cost=0（用户已确认界面按 N/D，不回填）；OEM 040 的 2 条 UPDATE_STOCK 与 10 个空流水号。未改业务数据。
+- **历史数据迁移未经确认**：469 张 MIGRACION 旧单、3237 行 subtotal 口径差 712,287.25；3,237 行 base_quantity=0；全库 cost=0（用户已确认界面按 N/D，不回填）；旧编码 040 的 2 条 UPDATE_STOCK 与 10 个空流水号。未改业务数据。
 - **剩余中等项**：锁定后的 TaxProfile/Z 快照、税账毛额/净额对外命名、部分采购 as-of 账龄、tax_backfill 的 RIF 来源标记等；这些涉及 schema/业务口径，未在本次自助清理中改动。
 - 修改仍未 commit；使用当前分支 fix/data-loop-audit-20261218 复核。
 

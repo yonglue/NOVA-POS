@@ -20,8 +20,8 @@ import {
 
 const unitPart = {
   id: 1,
-  oem: "OEM-001",
-  name: "Filtro de aceite",
+  oem: "SKU-001",
+  name: "Producto de ejemplo",
   stock: 10,
   cross_references: "REF-9, PROV-7",
   units: [{ name: "Unidad", code: "UNIDAD", is_base: true, allows_decimal: false }],
@@ -30,45 +30,45 @@ const unitPart = {
 
 const decimalPart = {
   id: 2,
-  oem: "ACE-10",
-  name: "Aceite 10W30",
+  oem: "SKU-010",
+  name: "Artículo líquido",
   stock: 5.5,
   units: [{ name: "Litro", code: "LITRO", is_base: true, allows_decimal: true }],
   base_unit_allows_decimal: true,
 };
 
 describe("inventoryOps 扫码匹配", () => {
-  it("归一化与精确编码匹配覆盖 OEM、内部编码和交叉引用", () => {
-    expect(normalizeBarcodeValue("  oem-001 ")).toBe("OEM-001");
-    expect(partMatchesCode(unitPart, "oem-001")).toBe(true);
+  it("归一化与精确编码匹配覆盖商品编码、内部编码和交叉引用", () => {
+    expect(normalizeBarcodeValue("  sku-001 ")).toBe("SKU-001");
+    expect(partMatchesCode(unitPart, "sku-001")).toBe(true);
     expect(partMatchesCode(unitPart, "ref-9")).toBe(true);
     expect(partMatchesCode(unitPart, "PROV-7")).toBe(true);
     expect(partMatchesCode(unitPart, "NO-EXISTE")).toBe(false);
   });
 
   it("归一化去控制字符并兼容标点、连字符与 UPC-A / EAN-13 前导 0", () => {
-    expect(normalizeBarcodeValue("\ufeff oem-001 \n")).toBe("OEM-001");
-    expect(normalizeBarcodeValue("ｏｅｍ－００１")).toBe("OEM-001");
-    expect(normalizeCodeKey("OEM-001")).toBe(normalizeCodeKey("oem 001"));
-    expect(partMatchesCode(unitPart, "OEM001")).toBe(true);
+    expect(normalizeBarcodeValue("\ufeff sku-001 \n")).toBe("SKU-001");
+    expect(normalizeBarcodeValue("ｓｋｕ－００１")).toBe("SKU-001");
+    expect(normalizeCodeKey("SKU-001")).toBe(normalizeCodeKey("sku 001"));
+    expect(partMatchesCode(unitPart, "SKU001")).toBe(true);
     expect(partMatchesCode({ oem: "0036000291452" }, "036000291452")).toBe(true);
     expect(partMatchesCode({ oem: "036000291452" }, "0036000291452")).toBe(true);
     expect(partMatchesCode({ oem: "036000291452" }, "036000291453")).toBe(false);
-    expect(barcodeEquivalent("OEM-001", "oem 001")).toBe(true);
+    expect(barcodeEquivalent("SKU-001", "sku 001")).toBe(true);
     expect(barcodeEquivalent("ABC-1", "ABD-1")).toBe(false);
     expect(barcodeQueryVariants("036000291452")).toEqual(["036000291452", "0036000291452"]);
     expect(barcodeQueryVariants("0036000291452")).toEqual(["0036000291452", "036000291452"]);
-    expect(barcodeQueryVariants("OEM-001")).toEqual(["OEM-001"]);
+    expect(barcodeQueryVariants("SKU-001")).toEqual(["SKU-001"]);
     expect(cleanScannedCode("  za13\n")).toBe("ZA13");
     expect(cleanScannedCode("https://example.com/" + "x".repeat(130))).toBe("");
   });
 
   it("精确命中排在模糊结果前面，解析优先返回精确项", () => {
-    const fuzzy = { id: 3, oem: "OEM-001-A" };
-    const prioritized = prioritizeScannedParts([fuzzy, unitPart], "OEM-001");
+    const fuzzy = { id: 3, oem: "SKU-001-A" };
+    const prioritized = prioritizeScannedParts([fuzzy, unitPart], "SKU-001");
     expect(prioritized[0]).toBe(unitPart);
-    expect(findExactCodeMatch(prioritized, "OEM-001")).toBe(unitPart);
-    expect(resolveScannedPart([fuzzy, unitPart], "OEM-001")).toBe(unitPart);
+    expect(findExactCodeMatch(prioritized, "SKU-001")).toBe(unitPart);
+    expect(resolveScannedPart([fuzzy, unitPart], "SKU-001")).toBe(unitPart);
   });
 
   it("没有精确命中时只有唯一结果才自动采用，否则返回 null 让用户选择", () => {
@@ -80,11 +80,11 @@ describe("inventoryOps 扫码匹配", () => {
   });
 
   it("离线回退在本地缓存按精确编码或文本模糊过滤", () => {
-    const cached = [unitPart, decimalPart, { id: 6, oem: "X-1", name: "Filtro combustible" }];
+    const cached = [unitPart, decimalPart, { id: 6, oem: "X-1", name: "Producto de ejemplo B" }];
     const exact = fallbackCachedPartSearch(cached, "ref-9");
     expect(exact).toHaveLength(1);
     expect(exact[0].id).toBe(1);
-    const fuzzy = fallbackCachedPartSearch(cached, "filtro");
+    const fuzzy = fallbackCachedPartSearch(cached, "producto");
     expect(fuzzy.map((part) => part.id)).toEqual([1, 6]);
     expect(fallbackCachedPartSearch(cached, "")).toEqual([]);
   });
@@ -118,13 +118,13 @@ describe("inventoryOps 数量与请求载荷", () => {
 
   it("出库载荷固定 OUT、base 单位并带原因和参考号", () => {
     const payload = buildStockOutPayload([{ part: unitPart, quantity: 2 }], {
-      reason: " Salida a taller ",
+      reason: " Salida interna ",
       reference: " OT-9 ",
       requestId: "req-out-1",
     });
     expect(payload).toEqual({
       direction: "OUT",
-      reason: "Salida a taller",
+      reason: "Salida interna",
       reference: "OT-9",
       request_id: "req-out-1",
       items: [{ part_id: 1, quantity: 2, unit: "base", unit_price: 0 }],

@@ -2,7 +2,7 @@ import { test, expect } from './fixtures'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
-const FIXTURE_OEM = 'TK-12345'
+const FIXTURE_CODE = 'TK-12345'
 // global-setup 里 import_parts 的目录价就是 77.00；按目录价卖，避免触发改价审批。
 const FIXTURE_PRICE = 77
 
@@ -58,7 +58,7 @@ test('班次审计：关闭的班次能打开三方对照，且不出现改动�
       payment_method: 'Cash_USD',
       payment_splits: { cashUsd: FIXTURE_PRICE, cardPos: 0, pagoMovil: 0, cashBs: 0 },
       request_id: `e2e-audit-${Date.now()}`,
-      items: [{ oem: FIXTURE_OEM, name: 'E2E PART', brand: 'E2E', quantity: 1, price: FIXTURE_PRICE }],
+      items: [{ oem: FIXTURE_CODE, name: 'E2E PART', brand: 'E2E', quantity: 1, price: FIXTURE_PRICE }],
     },
   })
   expect(sale.ok()).toBeTruthy()

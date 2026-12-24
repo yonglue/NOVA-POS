@@ -118,7 +118,7 @@
 - **扫码库存作业**：商品查询入口在 `MobileProductsView` 搜索框右侧扫码按钮（扫描后把条码填入搜索并刷新列表；精确命中编码时直接打开商品详情，多条模糊结果留在列表供选择），商品详情底栏「Entrada / Salida / Conteo」进入库存作业（需 `parts:stock_adjust`）。扫码组件统一用 `MobileBarcodeScanner`（`MobileDetailSheet immersive` 全屏沉浸 + `@zxing/browser`）：**相机铺满整个扫码页**，顶部只保留关闭和手电筒；相册按钮与「手动输入」入口悬浮在底部，手动输入面板默认收起，点击后才从底部弹出并自动聚焦输入框（面板打开期间忽略相机识别），关闭面板回到取景。相机异常状态在黑色背景上使用标准卡片展示原因、相册选择与重试；相册尺寸/类型校验与失败提示统一在扫码页内展示。查询页与库存作业共用 `frontend/src/mobile/scanLookup.js` 的 `searchByBarcode`，在线搜索失败或离线时回退 `cached_parts`，无结果时给出明确提示（不再显示笼统的筛选空态）。库存作业的入库/出库/盘点为**连续扫码模式**（`:continuous="isScanContinuous"`），命中后保持相机打开，由顶部悬浮胶囊显示已添加反馈（不再叠加全局 toast）；同一码需离开画面约 500ms（`CAMERA_ABSENCE_RESET_MS`）后才允许再次触发；**非连续模式另有 1.5 秒同码冷却**，避免一次对焦抖出两次结果。未命中或出现多个匹配时关闭扫码层让用户查看结果/选择。码制白名单集中在 `frontend/src/mobile/scanFormats.js`（`SCAN_FORMATS`）：EAN-13 / EAN-8 / UPC-A / UPC-E / CODE-128 / CODE-39 / ITF（外箱 ITF-14）/ QR_CODE / DATA_MATRIX；CODABAR、PDF_417、AZTEC 不开，避免每帧多试格式拖慢解码。
 - **接口契约**：入库 `POST /api/inventory/stock-in`；出库 `POST /api/inventory/batch-movements`（`direction: "OUT"` + `reason`）；盘点 `POST /api/inventory/audit`（提交时带 `expected_stock`，有差异必须填原因）。三者都带 `request_id`，提交期间禁用重复点击；盘点草稿按账号保存在本机，提交成功后清除。
 - **权限与离线限制**：无 `parts:stock_adjust` 仅显示「Consultar」；离线可查询缓存商品并准备盘点草稿，但提交库存变动需要网络，按钮禁用并在弹层内说明原因。
-- **扫码匹配逻辑**：集中在 `frontend/src/mobile/inventoryOps.js`（`normalizeBarcodeValue` 做 NFKC、去控制字符与大写归一，`barcodeEquivalent` 兼容空格/连字符与 UPC-A / EAN-13 前导 0，OEM / 内部编码 / 交叉引用精确匹配优先）；`scanLookup.js` 负责在线变体重试与离线回退，页面只做交互，不要复制匹配规则。扫码文本过长或为空时不触发查询。
+- **扫码匹配逻辑**：集中在 `frontend/src/mobile/inventoryOps.js`（`normalizeBarcodeValue` 做 NFKC、去控制字符与大写归一，`barcodeEquivalent` 兼容空格/连字符与 UPC-A / EAN-13 前导 0，商品编码 / 内部编码 / 交叉引用精确匹配优先）；`scanLookup.js` 负责在线变体重试与离线回退，页面只做交互，不要复制匹配规则。扫码文本过长或为空时不触发查询。
 
 ## 10. 懒加载与请求竞态
 

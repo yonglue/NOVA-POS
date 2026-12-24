@@ -7,7 +7,7 @@
   >
     <div class="space-y-4">
       <p class="text-sm leading-relaxed text-secondary">
-        {{ $tv("Sube un Excel/CSV o pega una lista con OEM y cantidad, una línea por producto. La marca es opcional cuando el OEM se repite.") }}
+        {{ $tv("Sube un Excel/CSV o pega una lista con códigos y cantidad, una línea por producto. La marca es opcional cuando el código se repite.") }}
       </p>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -54,7 +54,7 @@
           {{ $tv("No encontrados") }}: {{ unmatched.length }}
         </span>
         <span v-if="ambiguous.length" class="font-bold text-warning">
-          {{ $tv("OEM repetido") }}: {{ ambiguous.length }}
+          {{ $tv("Código repetido") }}: {{ ambiguous.length }}
         </span>
         <span v-if="invalid.length" class="font-bold text-danger">
           {{ $tv("Filas inválidas") }}: {{ invalid.length }}
@@ -66,7 +66,7 @@
         class="max-h-28 overflow-auto rounded-lg border border-warning/25 bg-warning/5 px-3 py-2 font-mono text-[11px] leading-relaxed text-warning"
       >
         <div class="mb-1 font-sans font-bold">
-          {{ $tv("Este OEM existe en varios productos. Agregue la marca para elegir uno.") }}
+          {{ $tv("Este código existe en varios productos. Agregue la marca para elegir uno.") }}
         </div>
         <div v-for="item in ambiguous" :key="item.line">
           {{ item.line }} — {{ item.count }} {{ $tv("productos") }}

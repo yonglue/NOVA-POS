@@ -188,7 +188,7 @@ def assert_manual_price_approval(
 
 
 def merge_cart_items(items: List) -> List:
-    """合并购物车中重复的商品项（根据 OEM, 品牌, 价格, 单位）"""
+    """合并购物车中重复的商品项（根据商品编码、品牌、价格、单位）"""
     merged = {}
     for item in items:
         unit_key = (item.unit_code or "").strip().lower() or None
@@ -246,7 +246,7 @@ def resolve_client(session: Session, payload: POSOrderCreatePayload) -> Tuple[Op
 
 
 def resolve_part(session: Session, oem: str, brand: Optional[str]) -> Product:
-    """根据 OEM 和 品牌 查找唯一商品"""
+    """根据商品编码和品牌 查找唯一商品"""
     matches = session.exec(select(Product).where(Product.oem == oem)).all()
     if not matches:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND", oem=oem))
@@ -254,7 +254,7 @@ def resolve_part(session: Session, oem: str, brand: Optional[str]) -> Product:
         wanted = (brand or "").strip()
         matches = [p for p in matches if p.brand == wanted]
         if len(matches) != 1:
-            raise HTTPException(status_code=400, detail=t("OEM_AMBIGUOUS_BRAND", oem=oem))
+            raise HTTPException(status_code=400, detail=t("CODE_AMBIGUOUS_BRAND", oem=oem))
     return matches[0]
 
 
@@ -285,7 +285,7 @@ def resolve_base_qty(session: Session, part: Product, item) -> Decimal:
                 },
             )
         # 若该商品在 FMCG 单位表里定义了当前 code，以 qty_per_base 为权威；
-        # 否则回退到 Product.packaging_qty（纯汽配/老数据）。
+        # 否则回退到 Product.packaging_qty（旧版单单位数据）。
         unit = (
             unit_service.get_unit_by_code(session, part.id, code)
             if unit_service.has_any_units(session, part.id)

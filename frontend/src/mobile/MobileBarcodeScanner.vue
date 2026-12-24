@@ -253,7 +253,7 @@ const labels = localizeReactive({
   readingImage: "Leyendo imagen...",
   placeBarcode: "Coloca el código de barras dentro del marco",
   manualLabel: "Código manual",
-  manualPlaceholder: "OEM, código o referencia...",
+  manualPlaceholder: "Código, referencia o descripción...",
   manualHint: "Si el código no se ve bien, escríbelo o usa una foto.",
   search: "Buscar",
   pickImage: "Elegir imagen",

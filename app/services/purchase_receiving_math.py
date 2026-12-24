@@ -24,7 +24,7 @@ def parse_po_items(items_json: str) -> Tuple[List[Dict], Decimal]:
         oem = normalize_product_code(item_dict.get("oem"))
         name = (item_dict.get("name") or "").strip() or oem
         if not oem:
-            raise HTTPException(status_code=400, detail=t("PO_MISSING_OEM"))
+            raise HTTPException(status_code=400, detail=t("PO_MISSING_CODE"))
 
         try:
             quantity = Decimal(str(item_dict.get("quantity")))

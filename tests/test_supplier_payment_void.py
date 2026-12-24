@@ -39,7 +39,7 @@ def _seed_supplier_with_po_and_payment(
             received_at=now_utc,
             due_date=now_utc,
             items_json=json.dumps([{
-                "oem": f"OEM-{po_no}",
+                "oem": f"SKU-{po_no}",
                 "brand": "GENERAL",
                 "name": "Part",
                 "quantity": 1,

@@ -5,7 +5,7 @@ const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
-const OEM = 'TK-12345'
+const SKU = 'TK-12345'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -22,9 +22,9 @@ async function login(page) {
 test('商品详情：四卡 50/50、固定底部操作、标签弹窗只退最上层', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()
-  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.locator('[data-testid="parts-search"]').fill(SKU)
   await page.waitForTimeout(400)
-  await page.locator(`[data-testid="part-row-${OEM}"]`).first().click()
+  await page.locator(`[data-testid="part-row-${SKU}"]`).first().click()
 
   const identification = page.getByTestId('part-card-identificacion')
   const prices = page.getByTestId('part-card-precios')
@@ -51,27 +51,27 @@ test('商品详情：四卡 50/50、固定底部操作、标签弹窗只退最�
 test('商品列表：行内标签按钮加入清单，清单弹窗支持按名单打印', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()
-  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.locator('[data-testid="parts-search"]').fill(SKU)
   await page.waitForTimeout(400)
 
   await expect(page.locator('thead input[type="checkbox"]')).toBeVisible()
-  const row = page.getByTestId(`part-row-${OEM}`).first()
+  const row = page.getByTestId(`part-row-${SKU}`).first()
   await row.locator('input[type="checkbox"]').check()
   await expect(page.getByTestId('parts-selection-bar')).toContainText('1')
   await expect(page.getByTestId('parts-batch-delete')).toContainText('1')
   await page.getByTestId('parts-clear-selection').click()
   await expect(page.getByTestId('parts-selection-bar')).toHaveCount(0)
 
-  await row.getByTestId(`part-add-label-${OEM}`).click()
+  await row.getByTestId(`part-add-label-${SKU}`).click()
   await expect(page.getByTestId('parts-label-menu')).toContainText('(1)')
   await expect(row.getByTestId('label-queue-badge')).toContainText('1')
 
   await page.getByTestId('parts-label-menu').click()
   await expect(page.getByTestId('label-queue-modal')).toBeVisible()
-  await expect(page.getByTestId(`label-queue-item-${OEM}`)).toBeVisible()
+  await expect(page.getByTestId(`label-queue-item-${SKU}`)).toBeVisible()
   await page.getByTestId('label-queue-open-list').click()
   await expect(page.getByText('Etiquetas por lista').first()).toBeVisible()
-  await page.locator('textarea').fill(`${OEM}, 3`)
+  await page.locator('textarea').fill(`${SKU}, 3`)
   await expect(page.getByRole('button', { name: /Imprimir etiqueta \(3\)/ })).toBeVisible()
   await page.getByRole('button', { name: /Imprimir etiqueta \(3\)/ }).click()
   await expect(page.getByText('Etiquetas de precio').first()).toBeVisible()
@@ -80,7 +80,7 @@ test('商品列表：行内标签按钮加入清单，清单弹窗支持按名�
 test('商品列表：标签名单可上传 CSV 并回填数量', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()
-  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.locator('[data-testid="parts-search"]').fill(SKU)
   await page.waitForTimeout(400)
 
   await page.getByTestId('parts-label-menu').click()
@@ -90,7 +90,7 @@ test('商品列表：标签名单可上传 CSV 并回填数量', async ({ page }
   await page.getByTestId('label-file-input').setInputFiles({
     name: 'labels.csv',
     mimeType: 'text/csv',
-    buffer: Buffer.from('OEM,Cantidad,Marca\nTK-12345,2,GENERAL\n'),
+    buffer: Buffer.from('SKU,Cantidad,Marca\nTK-12345,2,GENERAL\n'),
   })
   await expect(page.getByRole('button', { name: /Imprimir etiqueta \(2\)/ })).toBeVisible()
   await expect(page.locator('textarea')).toHaveValue(/TK-12345, 2/)
@@ -99,9 +99,9 @@ test('商品列表：标签名单可上传 CSV 并回填数量', async ({ page }
 test('商品编辑：四档价格显示销售毛利率，库存三列等宽', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()
-  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.locator('[data-testid="parts-search"]').fill(SKU)
   await page.waitForTimeout(400)
-  await page.locator(`[data-testid="part-row-${OEM}"]`).first().click()
+  await page.locator(`[data-testid="part-row-${SKU}"]`).first().click()
   await page.getByTestId('part-edit-btn').click()
 
   await expect(page.getByTestId('part-input-price')).toHaveValue('77.00')
@@ -126,9 +126,9 @@ test('1366x768：编辑弹窗图片区完整露出，固定底栏不遮挡', asy
   await page.setViewportSize({ width: 1366, height: 768 })
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()
-  await page.locator('[data-testid="parts-search"]').fill(OEM)
+  await page.locator('[data-testid="parts-search"]').fill(SKU)
   await page.waitForTimeout(400)
-  await page.locator(`[data-testid="part-row-${OEM}"]`).first().click()
+  await page.locator(`[data-testid="part-row-${SKU}"]`).first().click()
   await page.getByTestId('part-edit-btn').click()
 
   const imageCard = page.getByTestId('part-card-imagenes')

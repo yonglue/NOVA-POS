@@ -20,7 +20,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["配件"])
+router = APIRouter(tags=["商品"])
 
 
 class InitialStockCorrectionPayload(BaseModel):

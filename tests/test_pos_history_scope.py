@@ -269,7 +269,7 @@ def test_paginated_period_sales_excludes_refunded_and_partial_refunds(
     partial = _order(session, "QA-PARTIAL-1", "cajero1", own.client_id, 30.0)
     session.add(OrderItem(
         order_id=partial.id,
-        oem="QA-PARTIAL-OEM",
+        oem="QA-PARTIAL-编码",
         name="Producto parcial",
         quantity=1,
         base_quantity=1,

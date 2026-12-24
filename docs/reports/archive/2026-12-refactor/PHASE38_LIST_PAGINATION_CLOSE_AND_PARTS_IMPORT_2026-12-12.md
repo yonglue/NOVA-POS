@@ -31,7 +31,7 @@
 
 ## 新增单测（6 条）
 
-`tests/test_parts_import_parse.py`：分号 + 旧 `oem/商品名称` 表头、逗号 + 新 `Código/Nombre`、
+`tests/test_parts_import_parse.py`：分号 + 旧 `legacy_code/商品名称` 表头、逗号 + 新 `Código/Nombre`、
 XLSX 首个工作表、缺名称表头 400、`.xls` 拒绝、空 CSV 返回空列表。
 
 ## 验证

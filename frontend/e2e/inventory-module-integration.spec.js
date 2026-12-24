@@ -4,7 +4,7 @@ const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
-const OEM = 'TK-12345'
+const SKU = 'TK-12345'
 
 async function login(page) {
   await page.goto('/')
@@ -36,7 +36,7 @@ async function apiPost(page, url, payload) {
   }, { path: url, data: payload })
 }
 
-async function stockOf(page, oem = OEM) {
+async function stockOf(page, oem = SKU) {
   const res = await apiGet(page, `/api/parts/search?q=${encodeURIComponent(oem)}`)
   const rows = Array.isArray(res.body) ? res.body : []
   const part = rows.find((row) => row.oem === oem)
@@ -77,14 +77,14 @@ test('Inventario: entrada individual actualiza stock y Kardex', async ({ page })
   await page.locator('[data-testid="inventory-ledger-tab-individual"]').click()
   await expect(page.locator('[data-testid="inventory-individual-product"]')).toBeVisible()
 
-  await page.locator('[data-testid="inventory-individual-product"]').fill(OEM)
-  await page.getByRole('button', { name: new RegExp(OEM) }).first().click()
+  await page.locator('[data-testid="inventory-individual-product"]').fill(SKU)
+  await page.getByRole('button', { name: new RegExp(SKU) }).first().click()
   await page.locator('[data-testid="inventory-individual-direction-in"]').click()
   await page.locator('[data-testid="inventory-individual-quantity"]').fill('2')
   await page.locator('[data-testid="inventory-individual-submit"]').click()
 
   await expect.poll(() => stockOf(page)).toBe(before + 2)
-  const tx = await apiGet(page, `/api/inventory/transactions?q=${OEM}&limit=10`)
+  const tx = await apiGet(page, `/api/inventory/transactions?q=${SKU}&limit=10`)
   const row = (tx.body?.items || []).find(
     (item) => item.quantity === 2 && item.kind === 'in',
   )
@@ -98,14 +98,14 @@ test('POS: venta descuenta stock y deja salida en Kardex', async ({ page }) => {
   const before = await stockOf(page)
 
   const scan = page.locator('[data-testid="pos-scan-input"]')
-  await scan.fill(OEM)
+  await scan.fill(SKU)
   await scan.press('Enter')
-  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(OEM)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(SKU)
   await page.keyboard.press('F12')
   await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0, { timeout: 15000 })
 
   await expect.poll(() => stockOf(page)).toBe(before - 1)
-  const tx = await apiGet(page, `/api/inventory/transactions?q=${OEM}&limit=10`)
+  const tx = await apiGet(page, `/api/inventory/transactions?q=${SKU}&limit=10`)
   const row = (tx.body?.items || []).find((item) => item.kind === 'sale')
   expect(row).toBeTruthy()
   expect(row.balance_after).toBe(before - 1)
@@ -119,7 +119,7 @@ test('Inventario: conteo físico ajusta al valor real y registra ajuste', async 
 
   await page.locator('[data-testid="product-inventory-tab-audit"]').click()
   const row = page.locator('[data-testid="audit-table-scroll"] tbody tr').first()
-  await row.locator('input[type="text"]').first().fill(OEM)
+  await row.locator('input[type="text"]').first().fill(SKU)
   await page.waitForTimeout(500)
   await page.locator('[data-testid="audit-table-scroll"] li').first().click()
   await row.locator('input[type="number"]').fill(String(counted))
@@ -128,7 +128,7 @@ test('Inventario: conteo físico ajusta al valor real y registra ajuste', async 
 
   await expect(page.locator('[data-testid="audit-last-result"]')).toBeVisible({ timeout: 15000 })
   await expect.poll(() => stockOf(page)).toBe(counted)
-  const tx = await apiGet(page, `/api/inventory/transactions?q=${OEM}&limit=10`)
+  const tx = await apiGet(page, `/api/inventory/transactions?q=${SKU}&limit=10`)
   const adjust = (tx.body?.items || []).find(
     (item) => item.kind === 'adjust' && item.type === 'OUT' && item.quantity === 1,
   )
@@ -202,7 +202,7 @@ test('Compras: recibir una orden suma stock y deja entrada en Kardex', async ({ 
     supplier_id: supplier.id,
     supplier_name: supplier.name,
     items: [
-      { oem: OEM, name: 'TEST PART', brand: 'GENERAL', quantity: 10, unit_price: 50 },
+      { oem: SKU, name: 'TEST PART', brand: 'GENERAL', quantity: 10, unit_price: 50 },
     ],
   })
   expect(poRes.ok).toBeTruthy()
@@ -216,7 +216,7 @@ test('Compras: recibir una orden suma stock y deja entrada en Kardex', async ({ 
   await page.locator('[data-testid="btn-confirm-receive"]').click()
 
   await expect.poll(() => stockOf(page)).toBe(before + 10)
-  const tx = await apiGet(page, `/api/inventory/transactions?q=${OEM}&limit=10`)
+  const tx = await apiGet(page, `/api/inventory/transactions?q=${SKU}&limit=10`)
   const purchase = (tx.body?.items || []).find(
     (item) => item.kind === 'purchase' && item.quantity === 10,
   )
@@ -232,7 +232,7 @@ test('Inventario: conflicto de stock obliga a recontar y no pisa la venta', asyn
 
   await page.locator('[data-testid="product-inventory-tab-audit"]').click()
   const row = page.locator('[data-testid="audit-table-scroll"] tbody tr').first()
-  await row.locator('input[type="text"]').first().fill(OEM)
+  await row.locator('input[type="text"]').first().fill(SKU)
   await page.waitForTimeout(500)
   await page.locator('[data-testid="audit-table-scroll"] li').first().click()
   await row.locator('input[type="number"]').fill(String(firstCount))
@@ -241,7 +241,7 @@ test('Inventario: conflicto de stock obliga a recontar y no pisa la venta', asyn
   // 盘点开始后、提交前发生一笔并发出库：系统库存变成 before-1。
   const concurrentOut = await apiPost(page, '/api/transactions', {
     type: 'OUT',
-    part_oem: OEM,
+    part_oem: SKU,
     part_name: 'TEST PART',
     quantity: 1,
     unit_price: 10,
@@ -269,7 +269,7 @@ test('Inventario: conflicto de stock obliga a recontar y no pisa la venta', asyn
 
 test('Historial: timestamp se muestra en hora de Caracas', async ({ page }) => {
   await login(page)
-  const latest = await apiGet(page, `/api/inventory/transactions?q=${OEM}&limit=1`)
+  const latest = await apiGet(page, `/api/inventory/transactions?q=${SKU}&limit=1`)
   const item = (latest.body?.items || [])[0]
   expect(item?.timestamp).toBeTruthy()
   const expectedLocal = formatVeStamp(item.timestamp)
@@ -277,7 +277,7 @@ test('Historial: timestamp se muestra en hora de Caracas', async ({ page }) => {
   await openInventory(page)
   await page.locator('[data-testid="product-inventory-tab-history"]').click()
   const search = page.getByPlaceholder('Buscar producto u operación')
-  await search.fill(OEM)
+  await search.fill(SKU)
   await search.press('Enter')
   const row = page.locator('tbody tr').first()
   await expect(row).toBeVisible({ timeout: 10000 })

@@ -1,4 +1,4 @@
-"""配件主数据：列表 / 单位 / 归档 / 恢复 / 搜索；CRUD 与图片在 parts_crud。"""
+"""商品主数据：列表 / 单位 / 归档 / 恢复 / 搜索；CRUD 与图片在 parts_crud。"""
 
 import logging
 logger = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ from app.routers.parts_initial_stock import router as parts_initial_stock_router
 from app.routers.parts_labels import router as parts_labels_router
 from app.routers.procurement_suggestions import router as procurement_suggestions_router
 
-router = APIRouter(tags=["配件"])
+router = APIRouter(tags=["商品"])
 router.include_router(parts_batch_router)
 router.include_router(parts_crud_router)
 router.include_router(parts_initial_stock_router)

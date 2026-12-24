@@ -2,7 +2,7 @@
 
 覆盖 6 种场景：
 1. 不传 unit_code（老路径）→ 行为不变
-2. 传 unit_code 但商品无 unit 定义（纯汽配）→ 回落恒等，不报错
+2. 传 unit_code 但商品无 unit 定义（旧版单单位）→ 回落恒等，不报错
 3. 传 box（qty_per_base=24）qty=2 → 扣 48 库存
 4. 传主单位 code → 恒等
 5. 库存不足应拒绝
@@ -93,7 +93,7 @@ def _item(oem="SKU-1", name="Test Item", qty=2, price=Decimal("10"),
 
 def test_no_unit_code_falls_back_to_legacy_behavior(engine):
     with Session(engine) as s:
-        p = Product(oem="SKU-A", name="Bujia", stock=100, price=10)
+        p = Product(oem="SKU-A", name="Producto", stock=100, price=10)
         s.add(p); s.commit()
 
         result = create_pos_order(

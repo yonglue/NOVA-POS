@@ -869,7 +869,7 @@ const pdfPaperOptions = [
 
 const sampleReceipt = {
   order_no: "D-EJEMPLO-1",
-  company_name: "Repuestos Caracas, C.A.",
+  company_name: "Comercial Ejemplo, C.A.",
   rif: "J-12345678-9",
   address: "Av. Principal, Valencia",
   phone: "0414-1234567",
@@ -880,8 +880,8 @@ const sampleReceipt = {
   copy_label: "COPIA CLIENTE",
   exchange_rate: 36.5,
   items: [
-    { name: "Filtro de aceite premium", oem: "OEM-123", quantity: 2, unit_label: "Unidad", price: 10 },
-    { name: "Pastillas de freno delanteras", oem: "OEM-456", quantity: 1, unit_label: "Juego", price: 25 },
+    { name: "Producto de ejemplo A", oem: "SKU-1001", quantity: 2, unit_label: "Unidad", price: 10 },
+    { name: "Producto de ejemplo B", oem: "SKU-1002", quantity: 1, unit_label: "Paquete", price: 25 },
   ],
   gross_amount_usd: 50,
   discount_amount_usd: 5,
@@ -897,10 +897,10 @@ const sampleReceipt = {
 
 const samplePart = {
   id: 1,
-  oem: "OEM-123",
+  oem: "SKU-1001",
   internal_code: "INT-001",
-  name: "Filtro de aceite premium",
-  brand: "TOYOTA",
+  name: "Producto de ejemplo",
+  brand: "GENÉRICA",
   price: 10,
   discount_percent: 10,
 };

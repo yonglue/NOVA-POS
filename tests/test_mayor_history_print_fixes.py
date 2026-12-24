@@ -58,7 +58,7 @@ def test_build_order_pdf_wholesale_credit_delivery_transfer_and_es_label(tmp_pat
     items = [
         SimpleNamespace(
             oem="SKU-1",
-            name="Repuesto X",
+            name="Producto X",
             quantity=2,
             price_usd=50.0,
             subtotal_usd=100.0,

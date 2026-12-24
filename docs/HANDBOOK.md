@@ -19,7 +19,7 @@ session.commit()
 ```python
 changed = session.execute(
     update(Product)
-    .where(Product.oem == oem, Product.stock >= qty)
+    .where(Product.code == code, Product.stock >= qty)
     .values(stock=Product.stock - qty)
 )
 if changed.rowcount == 0:
@@ -69,8 +69,8 @@ if claimed.rowcount == 0:
 - 侧边栏 / 首页入口保持 `Facturación`
 - POS 页面标题、退出按钮用 `Detal` / `Salir de Detal`
 - POS 批发按钮用 `Mayor`
-- 客户类型 UI 只提供 `Regular`（显示 `Normal`）/ `Mayorista`；内部值 `Regular / Mayorista` 不要改，`Especial/Taller` 仅历史兼容；**不要**把 `Mayorista` 改成 `Mayor`
-- `taller_price`、`oem` 是历史字段名，不改
+- 客户类型 UI 只提供 `Regular`（显示 `Normal`）/ `Mayorista`；内部值 `Regular / Mayorista` 不要改，历史客户类型仅作后端兼容；**不要**把 `Mayorista` 改成 `Mayor`
+- 历史价格档位与编码内部字段名不改，只在可见文案使用通用词
 
 只改用户可见文案时，先确认它是否被后端匹配、权限码、路由或客户数据依赖。
 

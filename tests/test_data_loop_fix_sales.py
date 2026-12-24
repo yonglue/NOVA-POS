@@ -152,7 +152,7 @@ def test_manual_price_one_cent_tolerance_still_allows_single_unit_rounding(sessi
 
 
 def test_manual_price_tolerance_cannot_be_split_across_lines(session):
-    """两条各差 0.01 的行（同 OEM 不同 brand 不合并）也必须整单合计判定。"""
+    """两条各差 0.01 的行（同 编码 不同 brand 不合并）也必须整单合计判定。"""
     part = _seed_part(session, oem="DATA-LOOP-PRICE-SPLIT")
     items = [
         _price_item(part, quantity=1, price="99.99", brand="GENERAL"),

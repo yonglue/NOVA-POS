@@ -18,7 +18,7 @@
 
 | 场景 | 取哪一档 |
 |---|---|
-| `sale_mode=mayor` + 客户档位 / 手选 `price_tier` | 按档位取 `mayorista_price` / `taller_price` / `mayor3_price`；≤0 回退 `price` |
+| `sale_mode=mayor` + 客户档位 / 手选 `price_tier` | 按档位取 `mayorista_price` / 第 2 档价格字段 / `mayor3_price`；≤0 回退 `price` |
 | `sale_mode=mayor` + 无档位（默认 Normal） | `price` |
 | `sale_mode=detal` / `fiscal` | 固定 `price`；不看客户类型，也不接受手选档位 |
 

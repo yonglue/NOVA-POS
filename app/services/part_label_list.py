@@ -1,7 +1,7 @@
 """标签名单解析（Excel/CSV）：只读文件，不写库。
 
 支持 .xlsx/.xlsm 与 CSV（自动判逗号/分号），表头可选：
-识别到 OEM/数量/品牌列就按列取值，否则按「编码, 数量, 品牌」的位置约定。
+识别到 编码/数量/品牌列就按列取值，否则按「编码, 数量, 品牌」的位置约定。
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from openpyxl import load_workbook
 LABEL_LIST_MAX_BYTES = 2 * 1024 * 1024
 LABEL_LIST_MAX_ROWS = 2000
 _LABEL_CODE_HEADERS = {
-    "oem", "code", "codigo", "codigoproducto", "codigoparte", "codigointerno",
+    "code", "codigo", "codigoproducto", "codigoparte", "codigointerno",
     "internalcode", "sku", "part", "producto", "productcode", "referencia",
 }
 _LABEL_QTY_HEADERS = {

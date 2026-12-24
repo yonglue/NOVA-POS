@@ -96,7 +96,7 @@
             rows="5"
             spellcheck="false"
             class="min-h-[120px] w-full resize-none rounded-xl border border-line bg-surface px-3 py-2 font-mono text-[11px] leading-relaxed text-primary outline-none transition-colors placeholder:text-muted/60 focus:border-accent"
-            :placeholder="$tv('ABC-123, Filtro aceite Hilux\nDEF-456, Pastillas de freno delantera, TOYOTA, Frenos')"
+            :placeholder="$tv('ABC-123, Producto de ejemplo\nDEF-456, Artículo de ejemplo, GENÉRICA, Varios')"
           ></textarea>
           <p class="text-[10px] leading-relaxed text-muted">
             {{ $tv("Si pegas desde Excel, la primera fila puede incluir los encabezados.") }}

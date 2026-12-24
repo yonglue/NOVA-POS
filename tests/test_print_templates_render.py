@@ -416,7 +416,7 @@ def test_items_table_font_align_and_column_width_options():
     from app.services.doc_pdf import CONTENT_W, _items_table, _styles
 
     columns = [("Código", 0.2, "left"), ("Descripción", 0.5, "left"), ("Cant.", 0.1, "right"), ("Total", 0.2, "right")]
-    rows = [["P001", "Filtro de aceite", "2", "20.00"]]
+    rows = [["P001", "Producto de ejemplo", "2", "20.00"]]
 
     auto = _items_table(columns, rows, _styles())
     assert [round(w, 2) for w in auto._colWidths] == [round(CONTENT_W * r, 2) for _, r, _ in columns]
@@ -517,7 +517,7 @@ def test_purchase_order_template_options(tmp_path):
     )
     items = _items(2)
     for item in items:
-        item.oem = "OEM-001"
+        item.oem = "SKU-001"
         item.price = 10.0
 
     base = svc.default_body("purchase_order", "a4", "pdf")
@@ -696,7 +696,7 @@ def test_purchase_order_hides_email_and_subtotal_and_uses_signature_labels(tmp_p
     )
     items = _items(2)
     for item in items:
-        item.oem = "OEM-001"
+        item.oem = "SKU-001"
         item.price = 10.0
 
     base = svc.default_body("purchase_order", "a4", "pdf")
@@ -893,7 +893,7 @@ def test_items_column_config_order_hide_width_align_and_header(tmp_path):
         ("Cant.", 0.17, "center"),
         ("Total", 0.15, "center"),
     )
-    rows = [["1", "P001", "Filtro de aceite", "10.00", "2", "20.00"]]
+    rows = [["1", "P001", "Producto de ejemplo", "10.00", "2", "20.00"]]
     opts = {
         "columns": [
             {"key": "item_no", "visible": False, "width": 0, "align": "auto", "label": ""},
@@ -908,7 +908,7 @@ def test_items_column_config_order_hide_width_align_and_header(tmp_path):
     assert [c[0] for c in new_cols] == ["SKU", "Descripción", "P. Unit.", "Cant.", "Importe"]
     assert [round(c[1], 2) for c in new_cols] == [0.2, 0.4, 0.1, 0.1, 0.2]
     assert new_cols[4][2] == "right"
-    assert new_rows == [("P001", "Filtro de aceite", "10.00", "2", "20.00")]
+    assert new_rows == [("P001", "Producto de ejemplo", "10.00", "2", "20.00")]
 
     # 实际 PDF 输出也按配置执行
     base = svc.default_body("sales_order", "a4", "pdf")

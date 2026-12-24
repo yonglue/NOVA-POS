@@ -22,7 +22,7 @@ from app.services.audit import log_action
 from app.services.search import search_clauses
 
 
-router = APIRouter(tags=["配件"])
+router = APIRouter(tags=["商品"])
 
 
 class BatchPricePayload(BaseModel):

@@ -11,8 +11,8 @@ from app.services.aging import get_ap_aging, get_ar_aging
 
 
 CLIENTS_CSV = """codigo_cliente;nombre;nombre_comercial;rif;telefono;direccion;tipo_cliente;limite_credito;dias_credito;deuda_inicial;contribuyente_especial;notas
-CLI-001;Cliente Uno;Repuestos Uno;J-11111111-1;0414-1111111;Valencia;Regular;500;30;125,50;Sí;Primero
-CLI-002;Cliente Dos;Repuestos Dos;J-22222222-2;0414-2222222;Caracas;Mayorista;1.000,00;15;0;No;Segundo
+CLI-001;Cliente Uno;Comercial Uno;J-11111111-1;0414-1111111;Valencia;Regular;500;30;125,50;Sí;Primero
+CLI-002;Cliente Dos;Comercial Dos;J-22222222-2;0414-2222222;Caracas;Mayorista;1.000,00;15;0;No;Segundo
 """
 
 SUPPLIERS_CSV = """nombre;contacto;telefono;direccion;dias_credito;limite_credito;deuda_inicial

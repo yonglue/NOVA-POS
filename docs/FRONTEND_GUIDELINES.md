@@ -131,7 +131,7 @@
 | 批发退出确认 | `¿Salir de Mayor?` |
 | 客户类型显示 | `Normal`（内部 `Regular`）/ `Mayorista` |
 
-内部值不要改：`Regular`、`Mayorista` 是后端定价/客户数据依赖；`Especial/Taller` 仅历史兼容，不要在 UI 新增。`taller_price`、`oem` 是历史字段名。
+内部值不要改：`Regular`、`Mayorista` 是后端定价/客户数据依赖；历史客户类型仅作后端兼容，不要在 UI 新增。历史价格档位与编码字段名为兼容旧数据保留。
 
 ## 6. 表格与分页
 

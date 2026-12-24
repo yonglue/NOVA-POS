@@ -208,15 +208,15 @@ def process_part_receive(
         if changed.rowcount != 1:
             raise HTTPException(status_code=409, detail=t("PO_PART_STOCK_ABNORMAL", oem=oem))
     else:
-        # 修复 bug：同一 OEM 已存在其他品牌时，禁止静默新建商品。
+        # 修复 bug：同一编码已存在其他品牌时，禁止静默新建商品。
         # (oem, brand) 是库存唯一键（见 parts._ensure_unique_oem_brand、pos.resolve_part），
-        # 静默新建会让同一 OEM 的库存分散到多条记录，导致批量操作/盘点/POS 扣减出现歧义。
+        # 静默新建会让同一编码的库存分散到多条记录，导致批量操作/盘点/POS 扣减出现歧义。
         same_oem = session.exec(select(Product).where(func.upper(func.trim(Product.oem)) == oem)).all()
         if same_oem:
             existing_brands = sorted({p.brand for p in same_oem})
             raise HTTPException(
                 status_code=400,
-                detail=t("PO_OEM_BRAND_CONFLICT", oem=oem, brand=brand,
+                detail=t("PO_CODE_BRAND_CONFLICT", oem=oem, brand=brand,
                          existing=", ".join(existing_brands)),
             )
         # 新商品没有可继承的 base_unit，先要求整数；否则 2.5 会被

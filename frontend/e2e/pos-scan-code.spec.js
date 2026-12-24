@@ -5,7 +5,7 @@ const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
 const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
-const FIXTURE_OEM = 'TK-SCAN-E2E'
+const FIXTURE_CODE = 'TK-SCAN-E2E'
 
 async function login(page) {
   await page.goto('/')
@@ -25,13 +25,13 @@ test.beforeAll(async ({ request }) => {
   const { access_token } = await loginRes.json()
   const headers = { Authorization: `Bearer ${access_token}` }
 
-  // 幂等造商品（price=50，只有 OEM）
+  // 幂等造商品（price=50，只有 SKU）
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json()
-  if (!parts.find(p => p.oem === FIXTURE_OEM)) {
+  if (!parts.find(p => p.oem === FIXTURE_CODE)) {
     const r = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
       data: {
-        oem: FIXTURE_OEM, name: 'E2E OEM SCAN',
+        oem: FIXTURE_CODE, name: 'E2E SKU SCAN',
         brand: 'GENERAL', category: '未分类',
         stock: 999, price: '50.00',
         cost_price: '20.00', tax_rate: '0.16'
@@ -41,16 +41,16 @@ test.beforeAll(async ({ request }) => {
   }
 })
 
-test('POS 搜索框扫码枪输入 OEM 自动加购', async ({ page }) => {
+test('POS 搜索框扫码枪输入 SKU 自动加购', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
 
-  // 1. 在搜索框输入 OEM（模拟扫码枪）
+  // 1. 在搜索框输入 SKU（模拟扫码枪）
   const searchInput = page.locator('[data-testid="pos-scan-input"]')
-  await searchInput.fill(FIXTURE_OEM)
+  await searchInput.fill(FIXTURE_CODE)
   await searchInput.press('Enter')
 
   // 2. 断言购物车出现了该商品
   const firstRow = page.locator('[data-testid="cart-table"] tbody tr').first()
-  await expect(firstRow).toContainText(FIXTURE_OEM)
+  await expect(firstRow).toContainText(FIXTURE_CODE)
 })

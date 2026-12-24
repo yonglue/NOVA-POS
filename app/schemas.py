@@ -418,7 +418,7 @@ __all__ = [
     "PositiveRate",
 ]
 
-# ──────────────────────────── 配件：JSON 入参 ────────────────────────────
+# ──────────────────────────── 商品：JSON 入参 ────────────────────────────
 class PartCreate(BaseModel):
     base_unit: str = "Unidad"
     packaging_unit: str = "Unidad"

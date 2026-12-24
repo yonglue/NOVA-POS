@@ -15,7 +15,7 @@ def _post_csv(client, body: str, filename="labels.csv"):
 def test_parse_label_csv_with_header(client):
     res = _post_csv(
         client,
-        "OEM,Cantidad,Marca\nTK-12345,3,GENERAL\nTK-67890,2\n",
+        "Código,Cantidad,Marca\nTK-12345,3,GENERAL\nTK-67890,2\n",
     )
     assert res.status_code == 200, res.text
     data = res.json()

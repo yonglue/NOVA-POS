@@ -97,7 +97,7 @@ def test_order_note_pdf_has_prices(client: TestClient, session: Session):
     c = _client(session, name="Cliente Entrega")
     order = _order(session, c, "A-000030", 240.0, 0.0, due_days=-1)
     session.add(
-        OrderItem(order_id=order.id, oem="AMO-HIL-08", name="Amortiguador Delantero Hilux 2008", quantity=2, price_usd=120.0, subtotal_usd=240.0)
+        OrderItem(order_id=order.id, oem="SKU-HIL-08", name="Producto Delantero Ejemplo 2008", quantity=2, price_usd=120.0, subtotal_usd=240.0)
     )
     session.commit()
 

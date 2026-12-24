@@ -236,7 +236,7 @@ print-agent/         Print Agent
 
 ### 5.3 搜索一致性
 
-- 商品核心搜索字段：`oem / name / brand / cross_references / barcode`。
+- 商品核心搜索字段：`legacy_code / name / brand / cross_references / barcode`。
 - 带上下文搜索额外：`category / bin_location`。
 - 已接入：库存商品页、全局搜索、POS 扫码、POS 行内搜索、批量调价。
 - 批量出入库/盘点仍走服务端 `/api/parts/search` 的前缀+排序搜索；不要强行改成 POS 销售搜索。

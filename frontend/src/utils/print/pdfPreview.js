@@ -65,7 +65,7 @@ const CLIENT = {
 const ITEMS = [1, 2, 3, 4, 5, 6].map((i) => ({
   item_no: i,
   code: `P00${i}`,
-  oem: `OEM-00${i}`,
+  oem: `SKU-00${i}`,
   name: `Producto de prueba ${i}`,
   qty: i,
   unit: "UND",

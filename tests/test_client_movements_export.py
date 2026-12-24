@@ -19,7 +19,7 @@ from app.models import (
 
 def _seed(engine):
     with Session(engine) as session:
-        client = Client(name="AUTO REPUESTOS ELIAS", client_code="C-001", debt=52.2)
+        client = Client(name="COMERCIAL ELIAS", client_code="C-001", debt=52.2)
         session.add(client)
         session.commit()
         session.refresh(client)
@@ -146,7 +146,7 @@ def test_client_movements_export_csv_zh_is_localized_and_complete(
         "FAC-0002",
         "REC-77",
         "CASH_BS",
-        "AUTO REPUESTOS ELIAS",
+        "COMERCIAL ELIAS",
         "FAC-0002: 10.70",
     ]:
         assert expected in body, expected

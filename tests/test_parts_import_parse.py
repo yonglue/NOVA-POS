@@ -19,14 +19,14 @@ def _xlsx(rows):
     return buffer.getvalue()
 
 
-def test_csv_semicolon_and_legacy_headers():
-    contents = "oem;商品名称;Marca\nABC-1;Filtro;GENERAL\n".encode("utf-8")
+def test_csv_semicolon_and_alias_headers():
+    contents = "Código;商品名称;Marca\nABC-1;Producto;GENERAL\n".encode("utf-8")
 
     rows = parse_parts_file(contents, "parts.csv")
 
     assert len(rows) == 1
-    assert rows[0]["oem"] == "ABC-1"
-    assert rows[0]["商品名称"] == "Filtro"
+    assert rows[0]["Código"] == "ABC-1"
+    assert rows[0]["商品名称"] == "Producto"
 
 
 def test_csv_comma_and_new_headers():
@@ -38,7 +38,7 @@ def test_csv_comma_and_new_headers():
 
 
 def test_xlsx_is_read_from_first_sheet():
-    contents = _xlsx([["Código", "Nombre"], ["A-1", "Bujía"], [None, None] if False else ["A-2", "Cable"]])
+    contents = _xlsx([["Código", "Nombre"], ["A-1", "Producto"], [None, None] if False else ["A-2", "Cable"]])
 
     rows = parse_parts_file(contents, "parts.xlsx")
 

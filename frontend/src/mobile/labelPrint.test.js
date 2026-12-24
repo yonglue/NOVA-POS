@@ -13,9 +13,9 @@ import {
 } from "./labelPrint";
 
 const parts = [
-  { id: 1, oem: "ABC-1", name: "Filtro aceite", brand: "TOYOTA", price: 10, mayorista_price: 8, taller_price: 6 },
-  { id: 2, oem: "ABC-1", name: "Filtro general", brand: "GENERAL", price: 7 },
-  { id: 3, oem: "X-2", name: "Pastillas", brand: "GENERAL", price: 20, internal_code: "INT-3" },
+  { id: 1, oem: "ABC-1", name: "Producto de ejemplo", brand: "GENÉRICA", price: 10, mayorista_price: 8, taller_price: 6 },
+  { id: 2, oem: "ABC-1", name: "Producto general", brand: "GENERAL", price: 7 },
+  { id: 3, oem: "X-2", name: "Artículo de ejemplo", brand: "GENERAL", price: 20, internal_code: "INT-3" },
 ];
 
 describe("mobile labelPrint helpers", () => {
@@ -51,7 +51,7 @@ describe("mobile labelPrint helpers", () => {
     expect(parseLabelLine("ABC-123, 2, GENERAL")).toMatchObject({ code: "ABC-123", quantity: 2, brand: "GENERAL" });
     const result = resolveLabelList(
       [
-        "ABC-1, 2, toyota",
+        "ABC-1, 2, genérica",
         "abc-1 3",
         "abc-1, 1, GENERAL",
         "INT-3, 0",
@@ -78,7 +78,7 @@ describe("mobile labelPrint helpers", () => {
     });
     expect(thermal).toContain("@page { size: 80mm 60mm; margin: 0; }");
     expect((thermal.match(/<div class="page">/g) || []).length).toBe(2);
-    expect(thermal).toContain("Filtro aceite");
+    expect(thermal).toContain("Producto de ejemplo");
     expect(thermal).toContain("DETAL");
     expect(thermal).toContain("Bs.");
     expect(thermal).toContain('class="label');
@@ -191,11 +191,11 @@ describe("label template support", () => {
     expect(html).toContain("65mm");
     expect(html).not.toContain("Bs.");
     expect(html).not.toContain('class="barcode"');
-    expect(html).not.toContain("TOYOTA");
+    expect(html).not.toContain("GENÉRICA");
     expect(html).not.toContain("X-2");
     expect(html).toContain("INT-3");
     expect(html).toContain("-webkit-line-clamp:3");
-    expect(html.indexOf("Pastillas")).toBeLessThan(html.indexOf("INT-3"));
+    expect(html.indexOf("Artículo de ejemplo")).toBeLessThan(html.indexOf("INT-3"));
     expect(html.indexOf("INT-3")).toBeLessThan(html.indexOf("DETAL"));
   });
 
@@ -283,7 +283,7 @@ describe("label template layout parameters", () => {
       currency: "USD",
       template,
     });
-    expect(html).toContain("PASTILLAS");
+    expect(html).toContain("ARTÍCULO DE EJEMPLO");
     expect(html).toContain("text-align:left");
     expect(html).toContain("font-size:10pt");
     expect(html).toContain("font-size:16pt");

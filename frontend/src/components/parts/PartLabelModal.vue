@@ -548,7 +548,7 @@ defineExpose({ open, close });
               <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Contenido") }}</p>
               <div class="grid grid-cols-2 gap-2 text-[11px] font-bold text-secondary">
                 <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showName" type="checkbox" class="accent-accent" />{{ $tv("Nombre") }}</label>
-                <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showBarcode" type="checkbox" class="accent-accent" />{{ $tv("Código en barras (OEM)") }}</label>
+                <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showBarcode" type="checkbox" class="accent-accent" />{{ $tv("Código en barras") }}</label>
                 <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showOem" type="checkbox" class="accent-accent" />{{ $tv("Código") }}</label>
                 <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2"><input v-model="showPriceType" type="checkbox" class="accent-accent" />{{ $tv("Tipo") }}</label>
               </div>

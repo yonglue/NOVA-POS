@@ -42,17 +42,17 @@ class ManualTransactionPayload(BaseModel):
 
 
 def _resolve_part_by_oem(session: Session, oem: str) -> Product:
-    """手工流水没有 brand 字段：同 OEM 多品牌时必须拒绝，不能任选一行改库存。"""
+    """手工流水没有 brand 字段：同编码多品牌时必须拒绝，不能任选一行改库存。"""
     matches = session.exec(select(Product).where(Product.oem == oem)).all()
     if not matches:
         raise HTTPException(
             status_code=404,
-            detail=t("TX_PART_OEM_NOT_FOUND", oem=oem),
+            detail=t("TX_PRODUCT_CODE_NOT_FOUND", oem=oem),
         )
     if len(matches) > 1:
         raise HTTPException(
             status_code=400,
-            detail=t("TX_OEM_AMBIGUOUS", oem=oem),
+            detail=t("TX_CODE_AMBIGUOUS", oem=oem),
         )
     if not matches[0].is_active:
         raise HTTPException(
@@ -358,7 +358,7 @@ def delete_transaction(
 
     # 审计批次4.12 #15：先锁行再读 stock，反冲流水的 balance_after
     # 才不会被并发销售/收货夹在读取与更新之间造成结余漂移。
-    # 优先用不可变的 part_id；商品改过 OEM 也不能按旧快照 part_oem 找错商品。
+    # 优先用不可变的 part_id；商品改过编码 也不能按旧快照 part_oem 找错商品。
     if tx.part_id is not None:
         part = session.exec(
             select(Product).where(Product.id == tx.part_id).with_for_update()
@@ -369,7 +369,7 @@ def delete_transaction(
                 detail={"code": "TX_PART_NOT_FOUND", "message": t("TX_PART_CHANGED")},
             )
     else:
-        # 兼容 part_id 为空的历史流水：只有这种情况才按 OEM 回退。
+        # 兼容 part_id 为空的历史流水：只有这种情况才按编码回退。
         matches = session.exec(
             select(Product).where(Product.oem == tx.part_oem).with_for_update()
         ).all()

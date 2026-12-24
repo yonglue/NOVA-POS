@@ -29,7 +29,7 @@ def _seed_financial(session):
     session.flush()
     session.add(OrderItem(
         order_id=order.id,
-        oem="FIN-OEM",
+        oem="FIN-编码",
         name="Finance item",
         quantity=2,
         price_usd=50,

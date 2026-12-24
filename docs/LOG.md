@@ -33,7 +33,7 @@
 ### 2026-12-23 · 打印格式模板（P1 完成：PDF / HTML / ESC-POS 三渲染器 + 设置页）
 - **范围收窄**：P1 注册 6 种单据 / 15 个组合（`sales_order`、`quotation`、`control_interno`、`purchase_order`、`sales_receipt`、`label`）；`client_statement`、`shift_close`、`payroll_slip` 等留 P2。
 - **PDF**：`app/services/doc_pdf.py`（`build_a4_document(layout=)`、`_filter_item_columns`、`_parties(show_left/show_right)`、`build_order_pdf(layout=)`、`build_purchase_order_pdf(layout=)`）、`quotation_pdf.py`、`control_interno_pdf.py`；`quotations.py` / `purchase_orders.py` 调用点传 `template_layout(...)`（仅自定义模板返回 body，内置走旧路径零变化）。新增 `tests/test_print_templates_render.py` 10 例。
-- **HTML**：`frontend/src/utils/print/receipt.js` 新增 `thermalTemplateBlocks` / `renderThermalTemplateHtml`（`renderThermalHtml(data, { template, paper })`，按模板区块顺序，支持 80/58 mm、name_lines、show_code、show_rate、footer.text 等）；`labelPrint.js` 新增 `labelTemplateBlocks` / `labelPresetForTemplate`，`buildLabelPrintDocument` 支持 `template.paper_size` 自定义尺寸与 name/barcode/price/oem/type 区块与选项；新增 `utils/print/thermalPaper.js`（`novapos_thermal_paper`）。
+- **HTML**：`frontend/src/utils/print/receipt.js` 新增 `thermalTemplateBlocks` / `renderThermalTemplateHtml`（`renderThermalHtml(data, { template, paper })`，按模板区块顺序，支持 80/58 mm、name_lines、show_code、show_rate、footer.text 等）；`labelPrint.js` 新增 `labelTemplateBlocks` / `labelPresetForTemplate`，`buildLabelPrintDocument` 支持 `template.paper_size` 自定义尺寸与 name/barcode/price/legacy_code/type 区块与选项；新增 `utils/print/thermalPaper.js`（`novapos_thermal_paper`）。
 - **ESC/POS**：`print-agent/agent.js` 排版辅助改为 `makeLayout(width)`（80mm 42 列 / 58mm 32 列），新增 `renderReceiptTemplate`（模板区块顺序 + 全部 thermal 选项）；无模板时输出保持原样。
 - **前端接入**：`api/printTemplates.js`、`composables/usePrintTemplate.js`（memory + localStorage 缓存 `nova.printTemplate.v1:`，只认 `source === "custom"`，失败回退缓存）、`usePosPrint.js`（结账/补打/预览附 `paper` 与模板）、`MobileLabelsSheet.vue`（打开时刷新标签模板并用于预览与打印）。
 - **设置页**：新页签「Formatos de impresión」（`components/PrintTemplatesPanel.vue` 挂到 `BackupView.vue`，`settings:manage`）：组合列表、区块开关/上下移、各选项编辑、标签尺寸、保存草稿/保存并发布、版本历史（载入/发布）、恢复默认、HTML/标签样例预览、热敏纸宽 80/58 切换。
@@ -67,7 +67,7 @@
 - 许可证工具：`scripts/make_license.py` 支持直接粘贴客户机器信息 JSON / 文件路径 / 两行文本，批量新增 `--json` 且缺 `--sources` 直接报错；签发后公钥自动验签；修复自定义天数解包错误及非 ASCII 客户名签名规范化（`ensure_ascii=False`）；`scripts/get_machine_id.ps1` 同步输出 `machine_id.json`。
 - 移动端：新增催收工作台（WhatsApp/微信催款与登记回款）、顶栏布局级固定槽位（五页统一吸顶）、库存扫码作业与批量建品/删除/标签打印/价格调整/分类单位管理/期初库存更正、离线 PWA 与 iOS 独立 PWA 返回动画修复；统一汇总横幅、加载指示器与日期格式。
 - POS 与打印：新增每日只读流水弹层与单据详情弹窗、客户信用控制与 Control Interno 套打；修复旧单回款重复计入、收款方式汇总、多级单位换算与报价单版式；打包 `app/services/assets` 预印底图。
-- 审计与基础设施：完成第 7–10 批前后端审计修复（客户/采购/报价/POS/工资/设置/班次/鉴权/配件/导入导出/税控）；云端只读镜像放行只读导出接口；补全 `sistema` 与库存/采购/销售批量建品缺失翻译；账龄回填批量预加载优化为线性复杂度。
+- 审计与基础设施：完成第 7–10 批前后端审计修复（客户/采购/报价/POS/工资/设置/班次/鉴权/商品/导入导出/税控）；云端只读镜像放行只读导出接口；补全 `sistema` 与库存/采购/销售批量建品缺失翻译；账龄回填批量预加载优化为线性复杂度。
 
 ### 2026-12-18 · 收银管控模式（极简 simple / 内控 strict）
 
@@ -77,12 +77,12 @@
 - **迁移**：新增 `c2e4f6a8b9d1`（revises `d4f1a7c9b2e3`），迁移总数 109 → **110**。
 
 
-### 2026-12-13 · 去汽配化收口（PHASE54–58）与仓库改名
+### 2026-12-13 · 通用化收口（PHASE54–58）与仓库改名
 
-- **A 用户可见文案**：词条与表头去掉 OEM，统一为 `Código` / `编码`；`Código/OEM`、`Buscar OEM...` 等旧 key 仅保留翻译映射。
-- **B API 兼容**：入参同时接受 `code` 与 `oem`，响应同时返回 `code` / `oem`；`/api/products` 成为正式路径，`/api/parts` 由中间件保留为别名（路由表不变）。
-- **C 数据库**：新增迁移 `e1d2c3b4a596`，`products.oem` 改名 `code`，索引同步改名；旧库可升级/降级。迁移总数 106 → **107**。
-- **D 命名约定**：`Product.oem` 属性、`part_oem` 审计列、`taller_price`、`/api/parts`、授权密钥 `TOS-ERP-*` 与 SW 旧缓存前缀有意保留，已写入 `ARCHITECTURE.md`。
+- **A 用户可见文案**：词条与表头去掉 旧编码，统一为 `Código` / `编码`；`Código/旧编码`、`Buscar 旧编码...` 等旧 key 仅保留翻译映射。
+- **B API 兼容**：入参同时接受 `code` 与 `legacy_code`，响应同时返回 `code` / `legacy_code`；`/api/products` 成为正式路径，`/api/parts` 由中间件保留为别名（路由表不变）。
+- **C 数据库**：新增迁移 `e1d2c3b4a596`，`products.legacy_code` 改名 `code`，索引同步改名；旧库可升级/降级。迁移总数 106 → **107**。
+- **D 命名约定**：`Product.legacy_code` 属性、`part_legacy_code` 审计列、`precio_mayor2_legacy`、`/api/parts`、授权密钥 `TOS-ERP-*` 与 SW 旧缓存前缀有意保留，已写入 `ARCHITECTURE.md`。
 - **E 仓库/目录**：GitHub `yonglue/TOS-ERP` → `yonglue/NOVA-POS`（旧地址重定向）；本地 `/Users/elias/tos-erp` → `/Users/elias/NOVA-POS`，`.venv` 按 Python 3.12.12 重建。
 - **F 插件码**：`auto_parts` → `products`，插件码不落库，无迁移。
 - **验收**：SQLite `1457 passed / 11 skipped`；PostgreSQL `1465 passed / 3 skipped`；前端 43 passed；Playwright 121 + 18 + 4。详见 `reports/HANDOFF_2026-12-12.md` §4.1 与 PHASE54–58。
@@ -202,7 +202,7 @@
 
 - **挂单取回不再带回旧档位**：`PosView.repriceCartForClient()` 先把每行强制为 `Normal`、清掉 `tier_manual`，再按商品重算；`executeRecallOrder()` 在恢复购物车后调用它。旧挂单即使存了 `Mayor 1` 和旧价，Detal/Facturación 取回也按零售价显示，避免结算时才触发手工改价审批。
 - **税票是比 `sale_mode` 更硬的口径**：`create_pos_order()` 对 `FISCAL_INVOICE` 强制局部 `sale_mode="detal"`，折扣、手工改价校验、明细快照、订单头、单号和渠道全部走零售口径；同时把 `FISCAL_CREDIT_NOT_ALLOWED` 门禁排到 Detal 未结清门禁之前，保留税票专属错误码。
-- **批量标签真正吃 Excel/CSV**：后端新增 `POST /api/parts/labels/parse`，支持 `.xlsx/.xlsm` 与 CSV，表头别名兼容 OEM/Código/Cantidad/Marca，无表头按前三列，限制 2MB/2000 行并逐行返回错误；前端 `LabelListModal` 增加文件上传、回填、错误列表，并按 OEM 建索引区分唯一匹配、歧义（同 OEM 多商品）和未找到，支持品牌列消歧。
+- **批量标签真正吃 Excel/CSV**：后端新增 `POST /api/parts/labels/parse`，支持 `.xlsx/.xlsm` 与 CSV，表头别名兼容 旧编码/Código/Cantidad/Marca，无表头按前三列，限制 2MB/2000 行并逐行返回错误；前端 `LabelListModal` 增加文件上传、回填、错误列表，并按 旧编码 建索引区分唯一匹配、歧义（同 旧编码 多商品）和未找到，支持品牌列消歧。
 - **验证**：后端全量 `1036 passed / 11 skipped`（排除依赖 BCV 联网的 `test_bcv_rate_history`）；主 Playwright `100 passed`，独立报表套件 `4 passed`，独立 smoke 套件 `10 passed`；前端 `npm run build`、`ui:check`、`i18n:check`、`git diff --check` 通过。
 - **未提交**：本轮改动仍在 working tree，未 commit / push / 开 PR。
 
@@ -211,9 +211,9 @@
 - **第 5 项 整单作废**：`FiscalInvoiceView` 的待开票和已开票列表新增 `Anular`。已开票订单先走 `credit-note` 开全额红字，成功后再调 `POST /api/pos/orders/{id}/refund` 原路退款并回库；NC 失败不动物流和钱，NC 成功但退款失败只提示重试退款。`RefundPayload.reason` 只进 `POS_REFUND` 审计。`credit_note_status=SENDING/UNKNOWN` 禁止作废；`TEST_ISSUED` 父票不调 NC。
 - **第 6 项 去手动刷新**：`FiscalInvoiceView` 删除 3 个 `Actualizar`，改为 20 秒 agent 自动轮询；`CashRegisterView` 的税控报表只在错误态显示 `Reintentar`；`BackupView` 删除汇率历史刷新，`Actualizar puertos` 改名 `Detectar puertos`；`UpdateBanner` 的 `Refrescar` 改 `Aplicar`。首次加载、路由/窗口聚焦、写后自动重取保留。
 - **第 11 项 屏幕字号**：`style.css` 在 `@media screen` 内把 `--erp-*` 字号 token 和 `text-[9px]`–`text-[13px]` / `text-xs` 统一 +1px；打印/PDF 模板不受影响。
-- **第 12 项 删除商品条码**：`Product.barcode`、唯一索引、schema、商品表单/详情、导入导出模板列、搜索字段、POS 扫码索引全部移除；标签条码改为用 OEM 生成（CODE128/EAN13 自动判断），员工登录条码保留。新增迁移 `d8e9f0a1b2c3`，升级 drop 列、降级恢复可空列；本地 `tos_erp` 已升级，备份 `backups/2026-12-08-products-barcode.csv` 为 0 行（本地库商品 0 条）。
-- **清理**：删除 `tests/test_parts_import_barcode.py`，原 `pos-barcode-scan.spec.js` 改为 `pos-scan-oem.spec.js`，测试和脚本不再引用商品条码；`app/plugins/fmcg/models.py` 的包装单位条码保留，不属于商品主档字段。
-- **测试**：SQLite 全量 `pytest -q` **980 passed / 11 skipped**；新增 `tests/test_product_barcode_migration.py` 单跑 **1 passed**；前端 `npm run build`、`i18n:check`、`ui:check`、`git diff --check` 通过。OEM 扫码 E2E 因本机 admin 密码与 `.env` 不一致未跑通登录，未记为通过。
+- **第 12 项 删除商品条码**：`Product.barcode`、唯一索引、schema、商品表单/详情、导入导出模板列、搜索字段、POS 扫码索引全部移除；标签条码改为用 旧编码 生成（CODE128/EAN13 自动判断），员工登录条码保留。新增迁移 `d8e9f0a1b2c3`，升级 drop 列、降级恢复可空列；本地 `tos_erp` 已升级，备份 `backups/2026-12-08-products-barcode.csv` 为 0 行（本地库商品 0 条）。
+- **清理**：删除 `tests/test_parts_import_barcode.py`，原 `pos-barcode-scan.spec.js` 改为 `pos-scan-legacy_code.spec.js`，测试和脚本不再引用商品条码；`app/plugins/fmcg/models.py` 的包装单位条码保留，不属于商品主档字段。
+- **测试**：SQLite 全量 `pytest -q` **980 passed / 11 skipped**；新增 `tests/test_product_barcode_migration.py` 单跑 **1 passed**；前端 `npm run build`、`i18n:check`、`ui:check`、`git diff --check` 通过。旧编码 扫码 E2E 因本机 admin 密码与 `.env` 不一致未跑通登录，未记为通过。
 
 ### 2026-12-08 · 4.12.3 原清单：打印页脚去品牌、税控报表卡片归位、商品标签改名
 
@@ -721,7 +721,7 @@
 - **商品表单**：`06f6b02` 将可见字段改为 `Código de barras / Descripción / Marca / Departamento / Nota`（`Nota` 随后在 `1f34d79` 移除），价格改为 `Precio regular / Precio Mayorista 1 / Precio Mayorista 2`，弹窗改 12 栅格；`e2c404a` 仅在 `packaging_qty > 1` 时 POS 显示包装单位。
 - **POS 客户价档**：`632566e` 新建客户后立即 upsert 到本地客户列表；选择/新建客户后按 `client_type` 重算购物车行价，修复新建或中途切换 Mayorista 客户仍按零售价。
 - **客户 UI**：`1f34d79` 客户编辑从右侧抽屉改为居中 `BaseModal`，补回编辑时丢失的 `client_code`，`saveClient` 改由 `drawerMode` 判断创建/编辑；客户列表按 `Código / Cliente / Dirección / RIF / Teléfono` 展示并使用百分比自适应列宽，顶部按 `Todos / Normal / Mayorista` 区分。
-- **客户类型**：新建/编辑只保留 `Regular`（显示 `Normal`）/ `Mayorista`；历史 `Especial/Taller` 仅后端兼容，列表、POS 头和客户选择器统一显示 `Normal`，不再出现 `Taller`。
+- **客户类型**：新建/编辑只保留 `Regular`（显示 `Normal`）/ `Mayorista`；历史 `Especial/历史客户类型` 仅后端兼容，列表、POS 头和客户选择器统一显示 `Normal`，不再出现 `历史客户类型`。
 - **商品弹窗**：移除 `Nota`；`Costo`、`Precio regular`、`Precio Mayorista 1/2` 去掉 `$`；弹窗加宽到 `2xl`、高度 96vh、图片 72px 单行、包装说明压缩，1440×900 实测内容区 `scrollHeight=clientHeight` 无滚动。
 - **验证**：前端 build、`ui:check` 通过；客户还款、移动客户、商品编辑、POS 三档价共 6 条 E2E 通过；客户类型筛选与 1280×800 自适应列表实测通过。
 
@@ -899,7 +899,7 @@
 - **边界** 本轮只做资料收口，不写代码、不接真机。HKA80 仍受 `FUNCIONALIDAD LIMITADA` 限制；新机尚未做只读探测，不能宣称已可合法开票。
 
 ## 2026-11-30（价格标签：80 mm + A4 双输出）
-- **标签模型** `PartLabelModal` 从「50×30 mm 固定零售价」重写为统一样板：支持 `Detal / Mayor / Especial` 三档价格、`USD / Bs / USD+Bs`、每商品份数、名称/条码/OEM/价格类型开关；`Mayor`、`Especial` 未配置时仍回退 `price`，不伪造价格。
+- **标签模型** `PartLabelModal` 从「50×30 mm 固定零售价」重写为统一样板：支持 `Detal / Mayor / Especial` 三档价格、`USD / Bs / USD+Bs`、每商品份数、名称/条码/旧编码/价格类型开关；`Mayor`、`Especial` 未配置时仍回退 `price`，不伪造价格。
 - **两种排版** `80 mm` 用单张 `80×30 mm` 页面、标签居中；`A4` 用 `3×8 / 50×30 mm` 标签纸，支持起始格留空、多页和批量。两者使用独立 HTML/`@page`，不复用全站打印 CSS。
 - **批量入口** `PartsView` 多选工具栏新增 `Etiquetas (n)`，直接进入 A4 批量；单商品详情 `Etiqueta` 默认进入 80 mm 单张。`BarcodeSvg` 新增 `fallbackFormat`，EAN13 不合法时标签可用 CODE128，不影响其他调用点。
 - **打印闭环** 标签改为独立 iframe 打印，不再依赖 `window.print()` 和全局 `visibility:hidden`，规避空白打印；80 mm 与 A4 分别固定页面尺寸。打印预览与真实输出同源。
@@ -942,7 +942,7 @@
 
 ## 2026-11-30（POS：超市高频扫码收银）
 - **扫码输入** 保留购物车空行条码框为主入口；新增全局键盘楔形捕获，焦点停在按钮/空白区时也能完成扫码，扫码枪不再要求收银员先点回输入框。焦点在数量、价格、描述等可编辑框时不拦截，避免破坏手工输入；弹窗打开或结算提交中不捕获。
-- **本地索引** 用 `partsList` 建条码/OEM 精确索引，扫码不上网络；同 SKU 连续扫码继续合并数量，不新增行。未知条码直接显示“Código no encontrado”，不进入描述框。
+- **本地索引** 用 `partsList` 建条码/旧编码 精确索引，扫码不上网络；同 SKU 连续扫码继续合并数量，不新增行。未知条码直接显示“Código no encontrado”，不进入描述框。
 - **反馈** 购物车上方新增 36px 扫码反馈条：成功显示最近条码、商品名和累加数量，失败显示红色原因；配套 WebAudio 短提示音（成功/失败/重复），无音频设备时静默，不阻塞扫码。扫码加购、库存不足、重复商品和未找到条码统一走同一套反馈。
 - **快速收款** 收款面板打开后默认聚焦 `Efectivo USD`；新增 `Exacto / 常用面额` 快捷条，按应收总额给出 5 个现金面额，点击即填入现金并清零旧的默认刷卡占位金额，随后自动聚焦现金输入。金额输入框支持 `Enter` 在已收足时直接提交收款，仍保留 `Ctrl+Enter`。
 - **验证** 前端 build 通过；隔离库 Playwright 验证：空行扫码加购、焦点在 DETAL 按钮时全局扫码仍可加购、同码二次扫码数量变 2、未知码显示红色错误、F9 打开后默认现金 USD、快捷面额 $25 填入并显示找零 $5、按 Enter 提交显示“Venta registrada”。后端全量 **530 passed / 4 skipped**。

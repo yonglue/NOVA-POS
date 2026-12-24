@@ -101,7 +101,7 @@ class Product(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     oem: str = Field(sa_column=Column("code", String, index=True, nullable=False))
-    # P2：内部编码与供应商 OEM 分离；OEM 继续做主业务键和外部对接。
+    # P2：内部编码与商品编码分离；商品编码作为主业务键和外部对接。
     internal_code: Optional[str] = Field(
         default=None, max_length=64, index=True, unique=True
     )
@@ -123,7 +123,7 @@ class Product(SQLModel, table=True):
     # 🌟 补全这些字段，否则数据库会报错
     min_stock: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
     max_stock: Decimal = Field(default=Decimal("9999"), max_digits=14, decimal_places=4)
-    # 四档价格：normal=price；mayor 1=mayorista_price；mayor 2=taller_price（历史字段名，仅内部沿用）；mayor 3=mayor3_price
+    # 四档价格：normal=price；mayor 1=mayorista_price；mayor 2=taller_price（批发 2 档，历史字段名仅内部沿用）；mayor 3=mayor3_price
     taller_price: float = Field(default=0.0)
     mayorista_price: float = Field(default=0.0)
     mayor3_price: float = Field(default=0.0)

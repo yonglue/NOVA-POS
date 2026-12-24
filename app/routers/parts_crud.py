@@ -1,6 +1,6 @@
-"""配件 CRUD 与图片：新增/更新（JSON 与 multipart 双入口）、图片上传、删除。
+"""商品 CRUD 与图片：新增/更新（JSON 与 multipart 双入口）、图片上传、删除。
 
-价格红线、税率归一、OEM+品牌唯一性都在这里；纯校验与落库共用同一实现，
+价格红线、税率归一、编码+品牌唯一性都在这里；纯校验与落库共用同一实现，
 两个入口只负责把请求体转成参数。
 """
 
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
-router = APIRouter(tags=["配件"])
+router = APIRouter(tags=["商品"])
 
 def _to_decimal(value, field: str, default: str = "0") -> Decimal:
     """表单字符串 → Decimal。非法输入返回 400，而不是未捕获异常变成 500。"""
@@ -109,7 +109,7 @@ def _ensure_unique_oem_brand(
     if session.exec(stmt).first():
         raise HTTPException(
             status_code=409,
-            detail=t("PART_OEM_BRAND_EXISTS", oem=oem, brand=brand),
+            detail=t("PRODUCT_CODE_BRAND_EXISTS", oem=oem, brand=brand),
         )
 
 
@@ -346,7 +346,7 @@ def _create_part_impl(
         if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
             raise HTTPException(
                 status_code=409,
-                detail=t("PART_OEM_BRAND_EXISTS", oem=oem, brand=brand),
+                detail=t("PRODUCT_CODE_BRAND_EXISTS", oem=oem, brand=brand),
             )
         else:
             raise HTTPException(
@@ -929,7 +929,7 @@ def _update_part_impl(
         if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
             raise HTTPException(
                 status_code=409,
-                detail=t("PART_OEM_BRAND_EXISTS", oem=oem, brand=brand),
+                detail=t("PRODUCT_CODE_BRAND_EXISTS", oem=oem, brand=brand),
             )
         else:
             raise HTTPException(

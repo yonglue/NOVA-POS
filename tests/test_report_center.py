@@ -27,7 +27,7 @@ from app.models import (
 
 def _seed_reports(session):
     product = Product(
-        oem="RPT-OEM-1",
+        oem="RPT-SKU-1",
         name="RPT Producto",
         brand="RPT",
         category="RPT",
@@ -255,7 +255,7 @@ def test_report_center_sections_have_data(client, session):
     _seed_reports(session)
     expected = {
         "purchases": "RPT-PO-1",
-        "inventory": "RPT-OEM-1",
+        "inventory": "RPT-SKU-1",
         "clients": "RPT Cliente",
         "suppliers": "RPT Proveedor",
         "cash": "RPT-Cajero",
@@ -457,7 +457,7 @@ def test_sales_analysis_export(client, session):
         fh.write(res.content)
     wb = load_workbook(path)
     assert wb.sheetnames
-    assert wb[wb.sheetnames[0]]["C2"].value == "RPT-OEM-1"
+    assert wb[wb.sheetnames[0]]["C2"].value == "RPT-SKU-1"
 
     overview = client.get(
         f"/api/export/reportes?section=sales&report=overview&format=xlsx&{params}"
@@ -515,7 +515,7 @@ def test_sales_item_detail_filters_by_operator(client, session):
     session.add(
         OrderItem(
             order_id=second.id,
-            oem="RPT-OEM-2",
+            oem="RPT-SKU-2",
             name="RPT Producto 2",
             quantity=1,
             price_usd=40,
@@ -593,7 +593,7 @@ def test_refunded_sales_stay_in_detail_and_orders(client, session):
     session.add(
         OrderItem(
             order_id=refunded.id,
-            oem="RPT-OEM-REF",
+            oem="RPT-SKU-REF",
             name="RPT Producto devuelto",
             quantity=1,
             price_usd=30,
@@ -644,7 +644,7 @@ def test_sales_detail_totals_cover_all_pages(client, session):
     session.add(
         OrderItem(
             order_id=second.id,
-            oem="RPT-OEM-PAGE",
+            oem="RPT-SKU-PAGE",
             name="RPT Producto pagina",
             quantity=1,
             price_usd=40,
@@ -1333,7 +1333,7 @@ def test_report_drill_endpoints(client, session):
     product_id = inventory["rows"][0]["id"]
     tx = InventoryTransaction(
         part_id=product_id,
-        part_oem="RPT-OEM-1",
+        part_oem="RPT-SKU-1",
         part_name="RPT Producto",
         type="OUT",
         quantity=1,
@@ -1349,7 +1349,7 @@ def test_report_drill_endpoints(client, session):
     movements = client.get(f"/api/reports/center/inventory/{product_id}/movements")
     assert movements.status_code == 200
     body = movements.json()
-    assert body["product"]["oem"] == "RPT-OEM-1"
+    assert body["product"]["oem"] == "RPT-SKU-1"
     assert body["total"] == 1
     assert body["rows"][0]["type"] == "OUT"
     assert body["rows"][0]["quantity"] == 1

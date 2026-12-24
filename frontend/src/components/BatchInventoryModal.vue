@@ -5,7 +5,7 @@
       <header v-if="!embedded" class="flex items-center justify-between border-b border-line bg-surface-raised/50 px-6 py-4">
         <div>
           <h2 class="text-lg font-black text-primary">{{ dialogTitle }}</h2>
-          <p class="mt-1 text-xs text-muted">{{ $tv("Escanee el código OEM o busque por producto y presione Enter.") }}</p>
+          <p class="mt-1 text-xs text-muted">{{ $tv("Escanee el código o busque por producto y presione Enter.") }}</p>
         </div>
         <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="close" />
       </header>
@@ -31,7 +31,7 @@
               <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : 'transition-colors hover:bg-surface-raised/40'">
                 <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
                 
-                <!-- 1. OEM 列 -->
+                <!-- 1. Código 列 -->
                 <td class=" px-2 relative">
                   <input
                     :ref="el => setOemRef(el, index)"
@@ -427,7 +427,7 @@ const clearRow = (index) => {
   nextTick(() => focusCell('oem', index));
 };
 
-// 1. OEM 列按键逻辑
+// 1. Código 列按键逻辑
 const handleOemKeydown = (e, index) => {
   const hasResults = rows.value[index].searchResults.length > 0;
   const isDropdownOpen = activeDropdownIndex.value === index;

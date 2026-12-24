@@ -364,7 +364,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
 
 4.12.2 起的覆盖升级额外注意：
 
-- 4.12.4 会执行迁移 `e1d2c3b4a596`（`products.oem` → `code`，索引改名）。升级后先抽查商品编码、条码搜索、价签打印和挂单取回，再开始收款。
+- 4.12.4 会执行迁移 `e1d2c3b4a596`（商品编码列统一为 `code`，索引改名）。升级后先抽查商品编码、条码搜索、价签打印和挂单取回，再开始收款。
 
 - 安装器会重写 `.env`，并轮换 `tos_erp` 数据库密码、JWT、`TK_MASTER_PIN`；同时生成新的 `superadmin` 随机密码写入 `.env`/`superadmin.txt`，但不会覆盖库中已存在 `superadmin` 的密码。旧登录 token 失效，客户端需要重新登录。
 - 业务数据库、`license.json`、`.backup_key`、`logs`、`backups`、`uploads` 和管理员账号保留；旧 `.env`/License/`.backup_key` 备份到 `pre-upgrade-*`。

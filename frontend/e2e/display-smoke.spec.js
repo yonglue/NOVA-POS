@@ -30,7 +30,7 @@ test('pantalla del cliente: bienvenida, carrito y gracias', async ({ page }) => 
     mode: 'cart',
     items: [
       { name: 'Harina PAN 1kg', quantity: 2, lineTotalUsd: 3.2 },
-      { name: 'Aceite Vatel 1L', quantity: 1, lineTotalUsd: 4.75 },
+      { name: 'Producto Vatel 1 unidad', quantity: 1, lineTotalUsd: 4.75 },
     ],
     totalUsd: 7.95,
     totalBs: 7446.66,
@@ -39,7 +39,7 @@ test('pantalla del cliente: bienvenida, carrito y gracias', async ({ page }) => 
   });
 
   await expect(page.getByText('Harina PAN 1kg')).toBeVisible();
-  await expect(page.getByText('Aceite Vatel 1L')).toBeVisible();
+  await expect(page.getByText('Producto Vatel 1 unidad')).toBeVisible();
   await expect(page.getByText('$7,95')).toBeVisible();
   await expect(page.getByText('E2E Cliente')).toBeVisible();
   await page.screenshot({ path: '/tmp/display-cart.png' });

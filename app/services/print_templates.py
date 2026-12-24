@@ -844,18 +844,18 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             },
         },
         "oem": {
-            "label": "Códigos",
+            "label": "Código y referencia",
             "options": {
-                "show_oem": {"type": "bool", "default": True, "label": "Mostrar código OEM"},
+                "show_oem": {"type": "bool", "default": True, "label": "Mostrar código del producto"},
                 "show_code": {"type": "bool", "default": True, "label": "Mostrar código interno"},
                 "font_size": {"type": "int", "default": 0, "min": 0, "max": 18, "label": "Tamaño de fuente (pt, 0 = automático)"},
                 "align": {"type": "enum", "default": "left", "choices": ["left", "center", "right"], "label": "Alineación de códigos"},
             },
         },
         "type": {
-            "label": "Tipo / aplicación",
+            "label": "Tipo / categoría",
             "options": {
-                "show_type": {"type": "bool", "default": True, "label": "Mostrar tipo de artículo"},
+                "show_type": {"type": "bool", "default": True, "label": "Mostrar categoría"},
                 "font_size": {"type": "int", "default": 0, "min": 0, "max": 18, "label": "Tamaño de fuente (pt, 0 = automático)"},
                 "align": {"type": "enum", "default": "left", "choices": ["left", "center", "right"], "label": "Alineación del tipo"},
             },

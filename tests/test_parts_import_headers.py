@@ -21,10 +21,10 @@ def test_import_parts_accepts_new_codigo_header(client):
     assert body["preview"][0]["oem"] == "TEST-CODE-1"
 
 
-def test_import_parts_accepts_legacy_oem_header(client):
+def test_import_parts_accepts_sku_header(client):
     res = client.post(
         "/api/import/parts?dry_run=true",
-        files={"file": ("parts.csv", _csv("N° OEM"), "text/csv")},
+        files={"file": ("parts.csv", _csv("SKU"), "text/csv")},
     )
     assert res.status_code == 200, res.text
     body = res.json()

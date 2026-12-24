@@ -28,7 +28,7 @@ def _today_ve() -> date:
 
 def _seed_cash_sale(session: Session, *, order_no: str = "FIN-ORDER-1") -> tuple[int, int]:
     product = Product(
-        oem="FIN-OEM-1",
+        oem="FIN-SKU-1",
         name="Finanzas Producto",
         brand="FIN",
         stock=10,

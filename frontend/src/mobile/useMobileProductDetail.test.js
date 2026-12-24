@@ -66,13 +66,13 @@ describe("useMobileProductDetail", () => {
 
     detail.openDetail({
       id: 1,
-      name: "Aceite",
+      name: "Producto",
       stock: 4,
       price: 10,
       cost_price: 6,
       profit_usd: 4,
       profit_margin_pct: 66.7,
-      image_url: '["/uploads/oil.png"]',
+      image_url: '["/uploads/product.png"]',
     });
 
     expect(detail.selectedPartTotalValue.value).toBe(40);
@@ -80,7 +80,7 @@ describe("useMobileProductDetail", () => {
     expect(detail.selectedPartProfit.value).toBe(4);
     expect(detail.selectedPartMarginPct.value).toBe(66.7);
     expect(detail.priceMargin(10)).toBe(40);
-    expect(detail.firstImage.value).toBe("http://api/uploads/oil.png");
+    expect(detail.firstImage.value).toBe("http://api/uploads/product.png");
   });
 
   it("blocks deleting stocked products and archives deleted product when backend returns archived", async () => {

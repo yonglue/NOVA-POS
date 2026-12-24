@@ -3,7 +3,7 @@ import { BarcodeFormat } from "@zxing/library";
 import { SCAN_FORMATS } from "./scanFormats";
 
 describe("SCAN_FORMATS", () => {
-  it("包含日常零售与汽配用到的 9 种码制", () => {
+  it("包含日常零售常用的 9 种码制", () => {
     for (const format of [
       BarcodeFormat.EAN_13,
       BarcodeFormat.EAN_8,

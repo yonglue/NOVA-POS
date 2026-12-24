@@ -12,7 +12,7 @@ from app.services.data_visibility import serialize_procurement_suggestions
 from app.services.procurement_suggestions import build_suggestions
 
 
-router = APIRouter(tags=["配件"])
+router = APIRouter(tags=["商品"])
 
 
 @router.get("/api/procurement/suggestions")

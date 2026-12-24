@@ -11,7 +11,7 @@ from app.utils.search_text import build_search_words, query_tokens
 def test_build_search_words_splits_digits_and_letters():
     assert build_search_words("Coca Cola Lata 350ml") == "coca cola lata 350 ml"
     assert build_search_words("ABC-12345") == "abc 12345"
-    assert build_search_words("Amortiguador  Delantero") == "amortiguador delantero"
+    assert build_search_words("Producto  Delantero") == "producto delantero"
 
 
 def test_query_tokens_drops_accents_and_duplicates():
@@ -22,36 +22,36 @@ def test_query_tokens_drops_accents_and_duplicates():
 
 def _seed(session: Session):
     session.add(Product(oem="CC-350", name="Coca Cola Lata 350ml", brand="Coca", stock=5))
-    session.add(Product(oem="HIL-D", name="Amortiguador Delantero Derecho Hilux 2008", brand="Toyota", stock=2))
-    session.add(Product(oem="HIL-I", name="Amortiguador Delantero Izquierdo Hilux 2008", brand="Toyota", stock=0))
+    session.add(Product(oem="PRD-D", name="Producto Delantero Derecho Ejemplo 2008", brand="Marca Uno", stock=2))
+    session.add(Product(oem="PRD-I", name="Producto Delantero Izquierdo Ejemplo 2008", brand="Marca Uno", stock=0))
     session.commit()
 
 
 def test_search_words_auto_filled_on_commit(session: Session):
-    product = Product(oem="AUTO-1", name="Filtro de Aceite Premium", brand="Bosch")
+    product = Product(oem="PRD-1", name="Producto de Ejemplo Premium", brand="Marca Dos")
     session.add(product)
     session.commit()
     session.refresh(product)
-    assert product.search_words == "auto 1 filtro de aceite premium bosch"
+    assert product.search_words == "prd 1 producto de ejemplo premium marca dos"
 
 
 def test_search_by_abbreviated_prefixes(session: Session):
     _seed(session)
 
     assert [p.oem for p in search_products(session, "co la 35ml")] == ["CC-350"]
-    assert search_products(session, "amor de hi 2008")[0].oem == "HIL-D"
-    assert search_products(session, "amo delan hi 2008")[0].oem == "HIL-D"
+    assert search_products(session, "pro del ej 2008")[0].oem == "PRD-D"
+    assert search_products(session, "prod delan ej 2008")[0].oem == "PRD-D"
 
 
 def test_search_in_stock_ranks_first(session: Session):
     _seed(session)
-    rows = search_products(session, "amortiguador delantero hilux 2008")
-    assert rows[0].oem == "HIL-D"
+    rows = search_products(session, "producto delantero ejemplo 2008")
+    assert rows[0].oem == "PRD-D"
 
 
-def test_search_exact_oem_wins(session: Session):
+def test_search_exact_code_wins(session: Session):
     session.add(Product(oem="X-1", name="Producto Genérico", stock=0))
-    session.add(Product(oem="X-2", name="Producto con OEM parecido", stock=3))
+    session.add(Product(oem="X-2", name="Producto con código parecido", stock=3))
     session.commit()
     rows = search_products(session, "X-1")
     assert rows[0].oem == "X-1"
@@ -95,7 +95,7 @@ def test_supplier_search_endpoint(client: TestClient, session: Session):
     from app.models import Supplier
 
     session.add(Supplier(name="Distribuidora Central C.A.", contact_person="Luis Rondón", phone="0212-5551234"))
-    session.add(Supplier(name="Repuestos del Sur", contact_person="Ana Díaz", phone="0261-4445566"))
+    session.add(Supplier(name="Comercial del Sur", contact_person="Ana Díaz", phone="0261-4445566"))
     session.commit()
 
     res = client.get("/api/suppliers", params={"q": "dist central"})
@@ -123,8 +123,8 @@ def test_order_search_matches_number_client_and_items(session: Session):
     session.add(
         OrderItem(
             order_id=order.id,
-            oem="HIL-D",
-            name="Amortiguador Delantero Hilux 2008",
+            oem="PRD-D",
+            name="Producto Delantero Ejemplo 2008",
             quantity=1,
             price_usd=10.0,
             subtotal_usd=10.0,
@@ -138,6 +138,6 @@ def test_order_search_matches_number_client_and_items(session: Session):
 
     assert hits("a 000123") == ["A-000123"]      # 单号：横杠忽略、数字分段
     assert hits("la esq") == ["A-000123"]        # 客户名：词序无关 + 前缀
-    assert hits("amo delan 2008") == ["A-000123"]  # 明细商品名
-    assert hits("hil d") == ["A-000123"]         # 明细 OEM
+    assert hits("prod delan 2008") == ["A-000123"]  # 明细商品名
+    assert hits("prd d") == ["A-000123"]         # 明细编码
     assert hits("zzz") == []

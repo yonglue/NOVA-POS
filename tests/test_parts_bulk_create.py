@@ -10,7 +10,7 @@ from app.models import InventoryTransaction, Product
 def _item(**overrides):
     base = {
         "oem": "BULK-001",
-        "name": "Filtro aceite lote",
+        "name": "Producto de ejemplo lote",
         "brand": "GENERAL",
         "category": "Filtros",
         "base_unit": "Unidad",
@@ -30,7 +30,7 @@ def test_bulk_create_starts_at_zero_stock_without_inventory_ledger(client, sessi
         json={
             "items": [
                 _item(),
-                _item(oem="BULK-002", name="Pastillas lote", packaging_unit="", packaging_qty=1),
+                _item(oem="BULK-002", name="Artículo de ejemplo lote", packaging_unit="", packaging_qty=1),
             ]
         },
     )
@@ -103,8 +103,8 @@ def test_bulk_create_skips_duplicates_inside_batch_and_invalid_rows(client, sess
         "/api/parts/bulk",
         json={
             "items": [
-                _item(oem="BULK-DUP", brand="Toyota"),
-                _item(oem="BULK-DUP", brand="toyota", name="Duplicado"),
+                _item(oem="BULK-DUP", brand="Marca Uno"),
+                _item(oem="BULK-DUP", brand="marca uno", name="Duplicado"),
                 _item(oem="", name="Sin código"),
                 _item(oem="BULK-BADPRICE", price="0"),
                 _item(oem="BULK-GOOD", name="Válido", price="5.00"),
@@ -124,7 +124,7 @@ def test_bulk_create_skips_duplicates_inside_batch_and_invalid_rows(client, sess
 def test_bulk_parse_maps_excel_csv_columns(client):
     csv_content = (
         "Código,Descripción,Marca,Categoría,Unidad,Empaque,Uds. por empaque,IVA (%),Costo,Margen (%),Precio regular\n"
-        "P-100,Filtro CSV,TOYOTA,Filtros,Unidad,Caja,12,16,4.20,35,\n"
+        "P-100,Producto CSV,MARCA UNO,Varios,Unidad,Caja,12,16,4.20,35,\n"
         "P-101,Correa CSV,GENERAL,Motor,Unidad,,,8,4.50,35,7.50\n"
     ).encode("utf-8")
     res = client.post(
@@ -136,8 +136,8 @@ def test_bulk_parse_maps_excel_csv_columns(client):
     assert len(rows) == 2
     first = rows[0]
     assert first["oem"] == "P-100"
-    assert first["name"] == "Filtro CSV"
-    assert first["brand"] == "TOYOTA"
+    assert first["name"] == "Producto CSV"
+    assert first["brand"] == "MARCA UNO"
     assert first["base_unit"] == "Unidad"
     assert first["packaging_unit"] == "Caja"
     assert first["packaging_qty"] == 12

@@ -34,7 +34,7 @@
             <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : 'transition-colors hover:bg-surface-raised/40'">
               <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
               
-              <!-- OEM 输入框（带下拉预览） -->
+              <!-- Código 输入框（带下拉预览） -->
               <td class=" px-2 relative">
                 <input
                   :ref="el => setOemRef(el, index)"
@@ -361,7 +361,7 @@ const handlePriceKeydown = (e, index) => {
     oemRefs.value[index]?.select();
   } else if (e.key === "Enter") {
     e.preventDefault();
-    // 回车自动跳下一行 OEM
+    // 回车自动跳下一行 Código
     if (index < MAX_ROWS - 1) oemRefs.value[index + 1]?.focus();
   }
 };

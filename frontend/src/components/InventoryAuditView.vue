@@ -35,7 +35,7 @@
             <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : 'transition-colors hover:bg-surface-raised/40'">
             <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
             
-            <!-- 1. OEM 搜索输入框 -->
+            <!-- 1. Código 搜索输入框 -->
             <td class=" px-2 relative">
               <input
                 :ref="el => setOemRef(el, index)"
@@ -463,7 +463,7 @@ const focusCell = (col, index) => {
   });
 };
 
-// 1. OEM 列键盘逻辑
+// 1. Código 列键盘逻辑
 const handleOemKeydown = (e, index) => {
   const hasResults = rows.value[index].searchResults.length > 0;
   const isDropdownOpen = activeDropdownIndex.value === index;

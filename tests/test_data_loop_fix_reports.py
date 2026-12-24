@@ -68,7 +68,7 @@ def _make_order(
 def _add_item(session, order: Order, *, cost: float = 0.0, quantity: int = 1) -> OrderItem:
     item = OrderItem(
         order_id=order.id,
-        oem="FIX-OEM",
+        oem="FIX-编码",
         name="Fix Producto",
         quantity=quantity,
         base_quantity=quantity,

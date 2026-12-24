@@ -9,7 +9,7 @@ from app.services.purchase_receiving_math import parse_po_items
 
 def test_parse_po_items_calculates_and_normalizes():
     raw = json.dumps([
-        {"oem": " ab-01 ", "name": "", "brand": "bosch", "quantity": "2.5", "unit_price": "10.00"},
+        {"oem": " ab-01 ", "name": "", "brand": "marca", "quantity": "2.5", "unit_price": "10.00"},
         {"oem": "CD-02", "name": "Filtro", "quantity": "3", "unit_price": "3.333"},
     ])
     items, total = parse_po_items(raw)

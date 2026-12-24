@@ -70,7 +70,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '期初数量没有变化',
         "en": 'Initial stock already matches the entered quantity',
     },
-    'OEM_AMBIGUOUS_BRAND': {
+    'CODE_AMBIGUOUS_BRAND': {
         "es": 'Código {oem} tiene múltiples marcas, especifique la marca correcta',
         "zh": '编码 {oem} 有多个品牌，请指定正确的品牌',
         "en": 'Code {oem} has multiple brands, please specify the correct brand',
@@ -300,12 +300,12 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '系统已初始化',
         "en": 'System already initialized',
     },
-    'TX_PART_OEM_NOT_FOUND': {
+    'TX_PRODUCT_CODE_NOT_FOUND': {
         "es": 'Producto con código [{oem}] no existe, no se puede operar inventario',
         "zh": '编码 [{oem}] 的商品不存在，无法操作库存',
         "en": 'Product code [{oem}] does not exist, cannot operate inventory',
     },
-    'TX_OEM_AMBIGUOUS': {
+    'TX_CODE_AMBIGUOUS': {
         "es": 'Código [{oem}] tiene múltiples marcas, no se puede identificar el producto. Use POS o recepción de compra con marca',
         "zh": '编码 [{oem}] 有多个品牌，无法唯一识别商品。请使用带品牌的 POS 或采购收货',
         "en": 'Code [{oem}] has multiple brands, cannot identify product. Use POS or purchase receive with brand',
@@ -440,7 +440,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '解析采购明细失败: {error}',
         "en": 'Error parsing PO details: {error}',
     },
-    'PO_MISSING_OEM': {
+    'PO_MISSING_CODE': {
         "es": 'La orden {po_no} tiene líneas sin Código',
         "zh": '采购单 {po_no} 有缺少编码的行',
         "en": 'PO {po_no} has lines without Code',
@@ -630,12 +630,12 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '还款失败：客户不存在或欠款已变更，请刷新后重试',
         "en": 'Repayment failed: client does not exist or debt changed, refresh and retry',
     },
-    'PART_OEM_BRAND_EXISTS': {
+    'PRODUCT_CODE_BRAND_EXISTS': {
         "es": 'Ya existe un producto con código {oem} + marca {brand}, edítelo directamente',
         "zh": '编码 {oem} + 品牌 {brand} 的商品已存在，请直接编辑',
         "en": 'Product code {oem} + brand {brand} already exists, edit it directly',
     },
-    'PO_OEM_BRAND_CONFLICT': {
+    'PO_CODE_BRAND_CONFLICT': {
         "es": 'El Código {oem} ya existe con otra marca ({existing}), la marca de esta orden es {brand}; confirme la marca antes de recibir o cree el producto manualmente',
         "zh": '编码 {oem} 已存在其他品牌 ({existing})，本单品牌为 {brand}；请确认品牌后再收货，或先手工建商品',
         "en": "Code {oem} already exists with another brand ({existing}), this order's brand is {brand}; confirm the brand before receiving or create the product manually",

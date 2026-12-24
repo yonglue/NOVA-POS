@@ -153,7 +153,7 @@
           </div>
         </template>
 
-        <!-- OEM -->
+        <!-- Código -->
         <template #cell-oem="{ row }">
           <span class="font-mono font-bold text-primary">{{ row.oem }}</span>
           <span v-if="row.internal_code" class="block font-mono text-[10px] text-muted">{{ row.internal_code }}</span>

@@ -76,7 +76,7 @@ DEMO_EMPLOYEES: list[dict[str, Any]] = [
     {"code": "DEMO-005", "name": "Carmen Díaz", "position": "Contadora", "ves": 4500, "usd": 0, "cestaticket": 40, "foreign_bonus": 0},
     {"code": "DEMO-006", "name": "Pedro Sánchez", "position": "Chofer", "ves": 1200, "usd": 50, "cestaticket": 0, "foreign_bonus": 0},
     {"code": "DEMO-007", "name": "Rosa Herrera", "position": "Limpieza", "ves": 800, "usd": 0, "cestaticket": 0, "foreign_bonus": 0},
-    {"code": "DEMO-008", "name": "Miguel Torres", "position": "Jefe de taller", "ves": 5000, "usd": 0, "cestaticket": 40, "foreign_bonus": 0},
+    {"code": "DEMO-008", "name": "Miguel Torres", "position": "Jefe de operaciones", "ves": 5000, "usd": 0, "cestaticket": 40, "foreign_bonus": 0},
     {"code": "DEMO-009", "name": "Daniela Rojas", "position": "Marketing", "ves": 2500, "usd": 200, "cestaticket": 0, "foreign_bonus": 200},
     {"code": "DEMO-010", "name": "Andrés Blanco", "position": "Supervisor", "ves": 1800, "usd": 0, "cestaticket": 40, "foreign_bonus": 0},
 ]

@@ -62,8 +62,8 @@ def _client():
 def _items(n=6):
     return [
         types.SimpleNamespace(
-            product_code=f"P{i:03d}",
-            oem=f"OEM-{i:03d}",
+            product_code=f"SKU-{i:03d}",
+            oem=f"SKU-{i:03d}",
             name=f"Producto de prueba {i}",
             unit="UND",
             quantity=i,

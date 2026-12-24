@@ -199,7 +199,7 @@ def test_refunded_unpaid_order_has_no_ghost_channel_or_credit(session):
     session.flush()
     item = OrderItem(
         order_id=order.id,
-        oem="FIX-UNPAID-OEM",
+        oem="FIX-UNPAID-编码",
         name="Test item",
         quantity=1,
         price_usd=11430.0,

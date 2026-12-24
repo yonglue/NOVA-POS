@@ -54,7 +54,7 @@ def query_tokens(query: object) -> list[str]:
 
 
 def compact(value: object) -> str:
-    """去掉所有空格的归一化串，用于 OEM / 单号精确比对。"""
+    """去掉所有空格的归一化串，用于商品编码 / 单号精确比对。"""
     return "".join(split_words(value))
 
 

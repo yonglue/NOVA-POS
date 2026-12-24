@@ -91,15 +91,15 @@
 - 复现：stock=10，先 OUT 2→8；对同 tx DELETE 第一次→10；第二次对同一 tx 仍 200→12，并新增两条相同 REVERSAL（balance_after 10、12）。库存与流水仍自洽，全量对账看不出来。当前无 REVERSAL 行，未触发。
 - 建议：单次反向标记/唯一索引，锁原行并原子 CAS；重复 409；加 request_id 幂等。
 
-### F12 [High] 采购单同一 (oem,brand) 重复行被 dict 覆盖：100 的单只收 50 也标 RECEIVED
+### F12 [High] 采购单同一 (legacy_code,brand) 重复行被 dict 覆盖：100 的单只收 50 也标 RECEIVED
 
 - 位置：[app/routers/purchase_orders.py](../app/routers/purchase_orders.py#L699-L701) ordered[key]=item 覆盖前一行；:567-578 创建 total 已把两行都计入；后续遍历 ordered 只剩最后行。复现：两行同 key 各 5×10，total=100；receive 返回 RECEIVED、received_now_usd=50、received_total_usd=50、stock=5，之后不能再收。当前 purchase_orders=0。
 - 建议：创建时拒绝重复 key 或接收时按 key 聚合；不要覆盖。
 
-### F13 [High] 商品改 OEM 后撤销旧流水：接口 200 成功但不改库存；旧 OEM 被别商品占用时改错商品
+### F13 [High] 商品改 旧编码 后撤销旧流水：接口 200 成功但不改库存；旧 旧编码 被别商品占用时改错商品
 
-- 位置：[app/routers/transactions.py](../app/routers/transactions.py#L278-L290) 用 tx.part_oem 查当前 Product，而非 tx.part_id；找不到则 part=None，后续 stock 处理全跳过但最终仍 commit 并 success。复现：OEM 改名后 DELETE 200 但 stock 未恢复、0 条 REVERSAL；另建一个旧 OEM 商品时会被改其 stock。当前 855 条 part_oem 都等于现 code。
-- 建议：优先 part_id 并锁行；找不到 409，绝不能按 OEM 回退改多商品。
+- 位置：[app/routers/transactions.py](../app/routers/transactions.py#L278-L290) 用 tx.part_legacy_code 查当前 Product，而非 tx.part_id；找不到则 part=None，后续 stock 处理全跳过但最终仍 commit 并 success。复现：旧编码 改名后 DELETE 200 但 stock 未恢复、0 条 REVERSAL；另建一个旧 旧编码 商品时会被改其 stock。当前 855 条 part_legacy_code 都等于现 code。
+- 建议：优先 part_id 并锁行；找不到 409，绝不能按 旧编码 回退改多商品。
 
 ### F14 [High] 免税行 base 与 exempt 双计，含免税行的销售税簿永远无法锁版
 
@@ -166,7 +166,7 @@
 - 销售｜report_analysis 成本用 base_quantity × 每销售单位成本：[app/services/report_analysis.py](../app/services/report_analysis.py#L268-L277) 与 [app/services/pos_checkout.py](../app/services/pos_checkout.py#L459-L463) 的 cost_price=part_cost*base_qty/quantity 不一致，箱装会放大 12-480 倍（当前成本全 0 未显形）。
 - 销售｜幂等回放响应字段只有 16 个（缺 client_debt_after/payment_terms/gross 等）：[app/routers/pos_orders.py](../app/routers/pos_orders.py#L67-L85) vs :390-423；前端 PosView.vue 用 ||0 兜底会显示 0。
 - 库存｜不传 expected_stock 的 stock 编辑有并发账实错位：[app/routers/parts_crud.py](../app/routers/parts_crud.py#L807-L842) 用旧 stock 算 delta，但 balance_after 用 updated_stock-old_stock 算流水数量；并发 OUT 1 时 stock 11、ledger 10。应锁行/RETURNING 或强制 expected_stock。
-- 库存｜2 条 UPDATE_STOCK 审计与库存不符（当前、根因待查）：auditlog id=25/28（2026-12-14 14:41/14:42）称 OEM 040 698→699→700(IN 1)，现 stock=698；ID 1203 最后一笔流水 balance=698，之后无行；inventorytransaction id 1611-1620 正好空 10 个号（1610 导入→1621 销售）。当前“stock=ledger”只是少了 10 个号，不是完整闭环。需查当时服务器/DB 日志。
+- 库存｜2 条 UPDATE_STOCK 审计与库存不符（当前、根因待查）：auditlog id=25/28（2026-12-14 14:41/14:42）称 旧编码 040 698→699→700(IN 1)，现 stock=698；ID 1203 最后一笔流水 balance=698，之后无行；inventorytransaction id 1611-1620 正好空 10 个号（1610 导入→1621 销售）。当前“stock=ledger”只是少了 10 个号，不是完整闭环。需查当时服务器/DB 日志。
 - 库存｜旧 /api/transactions 日期过滤按 UTC naive（[app/routers/transactions.py](../app/routers/transactions.py#L114-L122)）；42 条流水的 UTC 日期与 Caracas 营业日不同（例 id1644 UTC 12-18 02:13=VE 12-17 22:13）；前端 useInventory.js:179 仍用它。新 /api/inventory/transactions 才按 VE。
 - 库存｜移动端 stock-in 流水不写 batch_no，且锁查询无 order_by（[app/routers/inventory.py](../app/routers/inventory.py#L457-L460), :502-514），可能批号筛选缺失/顺序死锁。
 - 应收｜backfill_allocations 忽略退款与 change_usd，可给 REFUNDED 单重建核销：[app/services/aging.py](../app/services/aging.py#L377-L416)（只排 CANCELLED；remaining=amount；paid=paid_at_sale+allocation，不减 reversed_debt）；main.py 每次启动自动调用。还会因为 supplier 付款为空时 early-exit 永不成立而重复全表扫。当前 clientpaymentrecord=0。
@@ -197,7 +197,7 @@
   - tests/test_permission_endpoint_matrix.py: test_role_templates_cover_all_readonly_guarded_routes（硬编码 115，实际 117）
   - 上述 payroll PDF “Neto USD” 断言失败
 - 7 个 tests/test_concurrent_business.py 用例全部 skipped：SKIPPED “FOR UPDATE 语义需真实 PostgreSQL（SQLite 下用例假绿）”，因为 TEST_DB_URL 未设。实际并发结论没有端到端证据。
-- 现有测试空白：OPEN shift closed_at is None、UNPAID 退款 summary、退款客户对账单内容、同名客户 statement、IGTF+找零混合渠道、stale CLOSING 后异常、重复手工流水撤销、PO 重复行、OEM 改名、免税税簿锁版、逐行 Bs 取整锁版等。
+- 现有测试空白：OPEN shift closed_at is None、UNPAID 退款 summary、退款客户对账单内容、同名客户 statement、IGTF+找零混合渠道、stale CLOSING 后异常、重复手工流水撤销、PO 重复行、旧编码 改名、免税税簿锁版、逐行 Bs 取整锁版等。
 
 ## 6. 审计边界、未决与后续
 
@@ -205,13 +205,13 @@
 - 数据快照有 0 条 fiscal_document、tax_book_run/tax_book_entry、purchase_orders、suppliers、clientpaymentrecord、expenses、cash_movements、payroll_payment；这些链路的发现均为代码级/内存复现，不能视为“当前已发生错账”。
 - 未验证：真实税控硬件/外部税簿与 Z 报告、浏览器端到端、真实并发（TEST_DB_URL）、数据迁移升级路径、权限矩阵的全量授权测试。
 - 待业务确认：信用额度取消（F08）、销售分析毛额 vs 净额（口径）、成本缺失时利润显示 N/D 还是禁用页面、多个报表的保留/下线。
-- 未解决数据异常：OEM 040 的 2 条 UPDATE_STOCK 与 10 个空缺流水号（见上）；成本全 0 的来源（是否历史导入本身无成本）；3 张 header 税差 ±0.02。这些需要原始导入文件/数据库日志证据。
+- 未解决数据异常：旧编码 040 的 2 条 UPDATE_STOCK 与 10 个空缺流水号（见上）；成本全 0 的来源（是否历史导入本身无成本）；3 张 header 税差 ±0.02。这些需要原始导入文件/数据库日志证据。
 
 ## 7. 建议处置顺序
 
 1. **先停用对外数字**：shift 详情 summary、客户对账单 PDF、利润分析/导出、按支付方式报表。不要用这些签字/催收。
-2. **P0 修代码**：F01 closed_at 默认值；F02 退款渠道；F03/F04 对账单；F05/F06 利润/支付口径；F09 stale CLOSING commit；F10 IGTF；F11-F13 库存撤销/采购重复/OEM；F18 收款 request_id；F19 备份清理；F20 期初幂等；F21 PDF 权限。
+2. **P0 修代码**：F01 closed_at 默认值；F02 退款渠道；F03/F04 对账单；F05/F06 利润/支付口径；F09 stale CLOSING commit；F10 IGTF；F11-F13 库存撤销/采购重复/旧编码；F18 收款 request_id；F19 备份清理；F20 期初幂等；F21 PDF 权限。
 3. **业务决策**：F08 信用额度、销售毛额/净额与 avg_ticket/margin 的对外命名、N/D 显示。
-4. **备份后做数据修复**：F07 469 张旧单行口径（不要直接 UPDATE，要备份与复核）；回填成本或明确禁止看利润；追 OEM 040 库存空号。
+4. **备份后做数据修复**：F07 469 张旧单行口径（不要直接 UPDATE，要备份与复核）；回填成本或明确禁止看利润；追 旧编码 040 库存空号。
 5. **补测试后再验收**：至少覆盖上面“测试空白”每项；用真实 PostgreSQL（设 TEST_DB_URL）跑并发；验收标准是旧账/新账同一口径、全量对账 0 差异、相关测试全绿。
 6. **第二重复核**：修完后用同一份只读快照/重放脚本重新生成 summary、对账单、利润、税簿与 Z 报告，确认差异归零并记录证据。

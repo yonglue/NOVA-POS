@@ -39,7 +39,7 @@ def test_get_transactions_list(concurrent_client, concurrent_engine):
     assert data["total"] == 2
     assert {item["type"] for item in data["items"]} == {"IN", "PURCHASE_RECEIVE"}
 
-    # 3. 智能搜索 (按 OEM "A-1" 匹配 "A1")
+    # 3. 智能搜索 (按 编码 "A-1" 匹配 "A1")
     res = concurrent_client.get("/api/transactions?q=A-1")
     assert res.status_code == 200
     data = res.json()

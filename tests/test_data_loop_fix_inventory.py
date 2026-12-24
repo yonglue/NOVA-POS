@@ -112,12 +112,12 @@ def test_manual_reversal_uses_part_id_after_oem_change(client, session):
         },
     )
     assert rename.status_code == 200, rename.text
-    # 旧 OEM 被另一个商品重新占用；撤销旧流水不能去改这个新商品。
+    # 旧 编码 被另一个商品重新占用；撤销旧流水不能去改这个新商品。
     other = client.post(
         "/api/parts/json",
         json={
             "oem": "FIX-RENAME-OLD",
-            "name": "Otro producto mismo OEM",
+            "name": "Otro producto mismo 编码",
             "brand": "OTRA",
             "category": "General",
             "stock": 5,

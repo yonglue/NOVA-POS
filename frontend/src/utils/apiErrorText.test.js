@@ -13,8 +13,8 @@ describe("normalizeMessageText", () => {
   });
 
   it("没有金额时保持原文", () => {
-    expect(normalizeMessageText("Stock insuficiente de Filtro")).toBe(
-      "Stock insuficiente de Filtro",
+    expect(normalizeMessageText("Stock insuficiente de Producto")).toBe(
+      "Stock insuficiente de Producto",
     );
   });
 });

@@ -12,8 +12,8 @@ describe("usePosCart", () => {
   it("merges same SKU and unit, but keeps base and packaging units separate", () => {
     const basePart = {
       id: 1,
-      oem: "BRK-01",
-      name: "Pastilla",
+      oem: "SKU-01",
+      name: "Producto",
       price: 10,
       quantity: 2,
       unit_code: "base",
@@ -34,8 +34,8 @@ describe("usePosCart", () => {
   it("allows decimal quantity only when base_unit_allows_decimal is true", () => {
     cart.addToCart({
       id: 2,
-      oem: "OIL-1L",
-      name: "Aceite",
+      oem: "SKU-1L",
+      name: "Artículo",
       price: 8,
       quantity: 1.5,
       unit_code: "base",

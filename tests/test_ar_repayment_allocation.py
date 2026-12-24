@@ -9,7 +9,7 @@ from app.models import CashMovement, Client, ClientPaymentAllocation, ClientPaym
 
 
 def _seed_client(session: Session, debt: float = 177.0) -> tuple[Client, Order, Order]:
-    client = Client(name="REPUESTOS CARACAS", debt=debt)
+    client = Client(name="COMERCIAL CARACAS", debt=debt)
     session.add(client)
     session.commit()
     session.refresh(client)
@@ -53,7 +53,7 @@ def _seed_client(session: Session, debt: float = 177.0) -> tuple[Client, Order, 
 
 
 def _seed_single_order(session: Session, total: float = 77.0) -> tuple[Client, Order]:
-    client = Client(name="REPUESTOS CARACAS", debt=total)
+    client = Client(name="COMERCIAL CARACAS", debt=total)
     session.add(client)
     session.commit()
     session.refresh(client)

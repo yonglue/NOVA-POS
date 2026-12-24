@@ -1,4 +1,4 @@
-// EAN-13 校验工具：仅用于标签上的 OEM 条码格式判断。
+// EAN-13 校验工具：仅用于标签上的 Código 条码格式判断。
 
 /** 校验 EAN-13：13 位数字 + 校验位正确 */
 export function isValidEan13(code) {

@@ -739,7 +739,7 @@ def test_short_description_keeps_word_boundary():
 
     # 23 字符以内原样保留，不再截。
     assert _short_description("ACEITE DE MOTOR 20W50") == "ACEITE DE MOTOR 20W50"
-    assert _short_description("FILTRO ACEITE") == "FILTRO ACEITE"
+    assert _short_description("PRODUCTO EJEMPLO") == "PRODUCTO EJEMPLO"
     # 超宽按词边界收，且不能断在 "DE" 这类连接词上。
     assert _short_description("ACEITE DE MOTOR 20W50 SINTETICO") == "ACEITE DE MOTOR 20W50"
     assert _short_description("CORREA DE DISTRIBUCION GATES 1285MM") == "CORREA DE DISTRIBUCION"

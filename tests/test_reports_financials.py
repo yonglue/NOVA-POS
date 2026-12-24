@@ -65,7 +65,7 @@ def test_dashboard_summary_uses_net_sales(concurrent_client, concurrent_engine, 
         session.flush()
         session.add(OrderItem(
             order_id=order.id,
-            oem="DS-OEM",
+            oem="DS-编码",
             name="DS item",
             quantity=2,
             price_usd=50.0,

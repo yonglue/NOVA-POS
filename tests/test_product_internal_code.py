@@ -1,6 +1,6 @@
 """P2 内部编码：公司级自动序号从 1 开始，不允许手工指定。"""
 BASE = {
-    "oem": "INT-OEM-1",
+    "oem": "INT-SKU-1",
     "name": "Producto interno",
     "brand": "GENERAL",
     "category": "General",

@@ -127,7 +127,7 @@ def get_parts_paginated(
     ).where(active_only)).one()
 
     # 列表分页也要把“精确编码”排在最前：
-    # 只按 id desc 时，内部编码同为 318 的 442 会压在 OEM 318 前面。
+    # 只按 id desc 时，内部编码同为 318 的 442 会压在 编码 318 前面。
     order_by = [Product.id.desc()]
     if q:
         q_text = q.strip()
@@ -538,7 +538,7 @@ def mobile_stock_in(
             processed_count += 1
 
             audit_logs.append(
-                f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(OEM:{part.oem}) "
+                f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(Código:{part.oem}) "
                 f"stock anterior:{format_qty(old_stock)} -> +{format_qty(item.quantity)}"
             )
 
@@ -719,7 +719,7 @@ def list_inventory_transactions(
     start_date: str = Query("", description="YYYY-MM-DD"),
     end_date: str = Query("", description="YYYY-MM-DD"),
     kind: str = Query("all", description="all|in|out|adjust|refund"),
-    q: str = Query("", description="OEM / 商品名 / 对方单位"),
+    q: str = Query("", description="编码 / 商品名 / 对方单位"),
     part_id: Optional[int] = Query(None),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
@@ -766,7 +766,7 @@ def list_inventory_transactions(
         import re
 
         from sqlalchemy import or_
-        # 与 sql_words 保持同一套归一：标点当分隔符，OEM 里的 "-" 要拆开，
+        # 与 sql_words 保持同一套归一：标点当分隔符，商品编码里的 "-" 要拆开，
         # 否则 "KDX-001" 会被当成一个词，匹配不到库里的 "kdx 001"。
         tokens = [
             piece

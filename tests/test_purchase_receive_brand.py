@@ -1,7 +1,7 @@
-"""收货时 OEM 品牌歧义的回归测试。
+"""收货时 编码 品牌歧义的回归测试。
 
 背景：purchase_receive.process_part_receive 原本在 (oem, brand) 匹配不到时
-静默新建商品，导致同一 OEM 的库存分散到多条记录（与 parts._ensure_unique_oem_brand
+静默新建商品，导致同一 编码 的库存分散到多条记录（与 parts._ensure_unique_oem_brand
 和 pos.resolve_part 的语义不一致）。此文件锁定修复后的行为。
 """
 import json
@@ -10,7 +10,7 @@ from app.models import Supplier, PurchaseOrder, Product
 
 
 def test_receive_po_brand_mismatch_rejected(concurrent_client, concurrent_engine):
-    """同一 OEM 已存在其他品牌 → 收货 400，不新建商品，原库存不变。"""
+    """同一 编码 已存在其他品牌 → 收货 400，不新建商品，原库存不变。"""
     with Session(concurrent_engine) as s:
         sup = Supplier(name="Brand Conflict Supplier")
         s.add(sup); s.commit(); s.refresh(sup)
@@ -29,7 +29,7 @@ def test_receive_po_brand_mismatch_rejected(concurrent_client, concurrent_engine
 
     res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive")
     assert res.status_code == 400, res.text
-    assert "PO-BRAND-1" in res.text, "错误消息应包含冲突的 OEM"
+    assert "PO-BRAND-1" in res.text, "错误消息应包含冲突的 编码"
 
     with Session(concurrent_engine) as s:
         all_parts = s.exec(select(Product).where(Product.oem == "PO-BRAND-1")).all()
@@ -41,7 +41,7 @@ def test_receive_po_brand_mismatch_rejected(concurrent_client, concurrent_engine
 
 
 def test_receive_po_brand_match_ok(concurrent_client, concurrent_engine):
-    """同一 OEM 品牌匹配 → 正常入库，且 received_at 被写入。"""
+    """同一 编码 品牌匹配 → 正常入库，且 received_at 被写入。"""
     with Session(concurrent_engine) as s:
         sup = Supplier(name="Brand Match Supplier")
         s.add(sup); s.commit(); s.refresh(sup)

@@ -8,8 +8,8 @@ const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
 const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
-const FIXTURE_OEM = 'TK-EDIT-E2E'
-const FIXTURE_KB_OEM = 'TK-KB-E2E'
+const FIXTURE_CODE = 'TK-EDIT-E2E'
+const FIXTURE_KB_CODE = 'TK-KB-E2E'
 const FIXTURE_COST = 70
 const FIXTURE_PRICE = 100
 
@@ -33,7 +33,7 @@ test.beforeAll(async ({ request }) => {
 
   // 幂等造商品：cost=70, price=100
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json()
-  for (const oem of [FIXTURE_OEM, FIXTURE_KB_OEM]) {
+  for (const oem of [FIXTURE_CODE, FIXTURE_KB_CODE]) {
     if (parts.find((p) => p.oem === oem)) continue
     const r = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
@@ -52,23 +52,23 @@ test.beforeAll(async ({ request }) => {
   }
 })
 
-test('编辑配件：销售毛利率只读展示 + 保存生效', async ({ page }) => {
+test('编辑商品：销售毛利率只读展示 + 保存生效', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()
 
   // 1) 先搜索，防止数据被分页挤出第一页
-  await page.locator('[data-testid="parts-search"]').fill(FIXTURE_OEM)
+  await page.locator('[data-testid="parts-search"]').fill(FIXTURE_CODE)
   await page.waitForTimeout(500)
 
-  // 2) 打开配件抽屉
-  await page.locator(`[data-testid="part-row-${FIXTURE_OEM}"]`).first().click()
+  // 2) 打开商品抽屉
+  await page.locator(`[data-testid="part-row-${FIXTURE_CODE}"]`).first().click()
 
   // 2) 进入编辑模式
   await page.locator('[data-testid="part-edit-btn"]').click()
 
-  // 3) 改 OEM（带时间戳，避免和 fixture 本身冲突）
-  const newOem = `${FIXTURE_OEM}-${Date.now()}`
-  await page.locator('[data-testid="part-input-oem"]').fill(newOem)
+  // 3) 改编码（带时间戳，避免和 fixture 本身冲突）
+  const newCode = `${FIXTURE_CODE}-${Date.now()}`
+  await page.locator('[data-testid="part-input-oem"]').fill(newCode)
 
   // 4) 成本 70、售价 100 → 销售毛利率应为 30.0%
   await page.locator('[data-testid="part-input-cost"]').fill(String(FIXTURE_COST))
@@ -81,20 +81,20 @@ test('编辑配件：销售毛利率只读展示 + 保存生效', async ({ page 
   // 5) 保存
   await page.locator('[data-testid="part-save-btn"]').click()
 
-  // 6) 保存后回到 read 视图，新 OEM 出现在页面上
-  await expect(page.locator('body')).toContainText(newOem, { timeout: 5000 })
+  // 6) 保存后回到 read 视图，新编码 出现在页面上
+  await expect(page.locator('body')).toContainText(newCode, { timeout: 5000 })
 })
 
-test('编辑配件：上下键跳格 + 最后一格回车自动保存', async ({ page }) => {
+test('编辑商品：上下键跳格 + 最后一格回车自动保存', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-parts"]').click()
-  await page.locator('[data-testid="parts-search"]').fill(FIXTURE_KB_OEM)
+  await page.locator('[data-testid="parts-search"]').fill(FIXTURE_KB_CODE)
   await page.waitForTimeout(500)
-  await page.locator(`[data-testid="part-row-${FIXTURE_KB_OEM}"]`).first().click()
+  await page.locator(`[data-testid="part-row-${FIXTURE_KB_CODE}"]`).first().click()
   await page.locator('[data-testid="part-edit-btn"]').click()
 
-  const newOem = `${FIXTURE_KB_OEM}-${Date.now()}`
-  await page.locator('[data-testid="part-input-oem"]').fill(newOem)
+  const newCode = `${FIXTURE_KB_CODE}-${Date.now()}`
+  await page.locator('[data-testid="part-input-oem"]').fill(newCode)
 
   // 普通文本框：ArrowDown 跳到下一个字段
   await page.locator('[data-testid="part-input-bin"]').fill('K-01')
@@ -108,7 +108,7 @@ test('编辑配件：上下键跳格 + 最后一格回车自动保存', async ({
   await expect(page.locator('[data-testid="part-input-oem"]')).toHaveCount(0, {
     timeout: 5000,
   })
-  await expect(page.locator('body')).toContainText(newOem, { timeout: 5000 })
+  await expect(page.locator('body')).toContainText(newCode, { timeout: 5000 })
 })
 
 test('新建商品：下拉打开后方向键可在面板内移动并回车选择', async ({ page }) => {

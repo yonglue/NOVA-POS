@@ -5,7 +5,7 @@ const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
 const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
-const FIXTURE_OEM = 'TK-MAYOR-E2E'
+const FIXTURE_CODE = 'TK-MAYOR-E2E'
 const FIXTURE_CLIENT = 'E2E-MAYORISTA'
 const usdAmount = (value) => new RegExp(`(?:\\$\\s*)?\\b${value}[,.]00\\b`)
 
@@ -47,13 +47,13 @@ async function selectFixtureClient(page) {
 
 async function addFixturePart(page) {
   const searchInput = page.locator('[data-testid="pos-scan-input"]')
-  await searchInput.fill(FIXTURE_OEM)
+  await searchInput.fill(FIXTURE_CODE)
   await page.waitForTimeout(800)
   const firstResult = page.locator('[data-testid="pos-scan-results"] button').first()
   if (await firstResult.count()) await firstResult.click()
   else await searchInput.press('Enter')
   const firstRow = page.locator('[data-testid="cart-table"] tbody tr').first()
-  await expect(firstRow).toContainText(FIXTURE_OEM)
+  await expect(firstRow).toContainText(FIXTURE_CODE)
   return firstRow
 }
 
@@ -66,13 +66,13 @@ test.beforeAll(async ({ request }) => {
   const { access_token } = await loginRes.json()
   const headers = { Authorization: `Bearer ${access_token}` }
 
-  // 2. 幂等造商品（price=100, taller=80, mayorista=60）
+  // 2. 幂等造商品（price=100, Mayor 2=80, mayorista=60）
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json()
-  if (!parts.find(p => p.oem === FIXTURE_OEM)) {
+  if (!parts.find(p => p.oem === FIXTURE_CODE)) {
     const r = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
       data: {
-        oem: FIXTURE_OEM, name: 'E2E MAYORISTA PRICE',
+        oem: FIXTURE_CODE, name: 'E2E MAYORISTA PRICE',
         brand: 'GENERAL', category: '未分类',
         stock: 999, price: '100.00',
         taller_price: '80.00', mayorista_price: '60.00',

@@ -36,7 +36,7 @@ PostgreSQL 16（开发可用 SQLite；SQL 必须跨方言）/ Alembic
 - `app/main.py::bootstrap()` 调用 `plugins.install_models()`，确保 FMCG 模型进入 `SQLModel.metadata`，Alembic autogenerate 不会误判。
 - `app/main.py` 末尾调用 `plugins.install_routes(app)`；当前两个插件的 `register_routes()` 都是空实现 / `pass`，实际路由仍由 `app/main.py` 直接 `include_router`。
 - 前端清单：`frontend/src/plugins/registry.js`。`core`、`products`（界面名“通用商品”）、`fmcg` 均 `enabled: true`；插件 code 只作内部标识，不代表产品绑定具体行业。
-- 产品定位：行业通用零售 / 批发 ERP。界面、示例、导出模板不得出现限定行业的字眼；`Taller` 只作为历史客户类型兼容。
+- 产品定位：行业通用零售 / 批发 ERP。界面、示例、导出模板不得出现限定行业的字眼；历史客户类型仅作后端兼容。
 
 ## 数据模型
 
@@ -46,24 +46,20 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 
 金额一律 `Numeric/Decimal`，不用 `Float`。前端计算中间态用 `toMoney()` 归一，传给后端前截断到 4 位；后端金额累加 / 扣减在 SQL 层 `ROUND(..., 2)`。
 
-### 商品编码命名约定（2026-12 去汽配化）
+### 商品编码命名约定
 
-项目已从汽配专用转向行业通用，商品编码在**数据库、API、界面**三层统一叫 `code`（中文「编码」）：
+商品编码在**数据库、API、界面**统一叫 `code`（中文「编码」）：
 
 - 物理列：`products.code`，唯一索引 `uq_product_code_brand`，普通索引 `ix_products_code`。
-- API：响应同时输出 `code` 与历史字段 `oem`（同值）；入参两个 key 都接受（`AliasChoices`）。
-- 导入模板：同时接受 `Código / SKU / OEM` 表头，历史 Excel 不会失效。
-- **Python 属性仍叫 `Product.oem`**：它已映射到物理列 `code`，改名会波及大量测试与序列化，
-  收益低于风险；新代码请优先读写 `code`（API 层）而不是新增 `oem` 依赖。
+- API：响应输出 `code`；历史客户端兼容别名仅作过渡，新代码统一读写 `code`。
+- 导入模板：接受 `Código / SKU / Código interno / Referencia` 等通用表头别名。
+- 模型内部若有历史兼容属性，均映射到物理列 `code`；新代码优先读写 `code`。
 
-历史遗留、**有意保留**的汽配痕迹：
+兼容说明：
 
-- `Product.taller_price`（四档价格中的 `mayor 2`）：客户类型 `Taller` 仍作为历史客户类型兼容，
-  内部字段名不动，界面显示「Precio Mayorista 2」。
-- `InventoryTransaction.part_oem`：历史审计列，保留。
-- API 路径：`/api/products` 为对外正式路径，`/api/parts` 作为历史别名继续可用。
-  别名由 `app/main.py::generic_products_path_alias` 中间件在 ASGI 层把 `/api/products*` 改写为 `/api/parts*`，
-  路由表、权限矩阵、OpenAPI 与 114 条只读守卫路由不变量均不变；新代码统一写 `/api/products`。
+- 四档价格中的第 2 档字段沿用历史内部字段名，界面统一显示「Precio Mayorista 2」。
+- 库存流水保留历史编码审计列与 `/api/parts` 历史路径别名；`/api/products` 为对外正式路径。
+  别名由 `app/main.py::generic_products_path_alias` 中间件在 ASGI 层把 `/api/products*` 改写为 `/api/parts*`，路由表、权限矩阵、OpenAPI 不变量不变；新代码统一写 `/api/products`。
 
 ### 公共金额工具
 
@@ -156,7 +152,7 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
 - 4.12.0：`d9e0f1a2b3c4` 补 `cash_daily_settlements.created_at` 非空、`cashregistersession.handover_from_id` 外键和两个模型索引；`ab12cd34ef56` 只把旧 `INTERNAL_SALE + PENDING` 孤儿单重置为 `NOT_REQUIRED`，`downgrade` 不回写
-- 4.12.3 / 4.12.4：`a1b2c3d4e5f7` 设备身份、`a6b7c8d9e0f1` 内部编码、`c3a1f7b2d9e4` 计数器、`d5e6f7a8b9c0` 15 个数量字段转 `NUMERIC(14,4)`、`e4f5a6b7c8d9` 初始库存修正、`e8b7c6d5a4f3` 店铺 Logo、`c7d8e9f0a1b2` 代扣凭证外部来源幂等索引、`d8e9f0a1b2c3` 删除商品条码、`f9e8d7c6b5a4` 设备别名/换机恢复、`e1d2c3b4a596` 去汽配化 C 阶段 `products.oem` → `code`（含索引改名，可升级/降级）、`b8daafa2ea85` 订单号流水、`d4f1a7c9b2e3` 客户回款作废（红冲）、`c2e4f6a8b9d1` 收银管控模式 `system_settings.cash_control_mode`（simple / strict）
+- 4.12.3 / 4.12.4：`a1b2c3d4e5f7` 设备身份、`a6b7c8d9e0f1` 内部编码、`c3a1f7b2d9e4` 计数器、`d5e6f7a8b9c0` 15 个数量字段转 `NUMERIC(14,4)`、`e4f5a6b7c8d9` 初始库存修正、`e8b7c6d5a4f3` 店铺 Logo、`c7d8e9f0a1b2` 代扣凭证外部来源幂等索引、`d8e9f0a1b2c3` 删除商品条码、`f9e8d7c6b5a4` 设备别名/换机恢复、`e1d2c3b4a596` 商品编码列迁移（合并历史列到 `code`，含索引改名，可升级/降级）、`b8daafa2ea85` 订单号流水、`d4f1a7c9b2e3` 客户回款作废（红冲）、`c2e4f6a8b9d1` 收银管控模式 `system_settings.cash_control_mode`（simple / strict）
 - 4.12.8 及之后：`a9f8e7d6c5b4` auditlog `created_at` 索引（2026-12-19）、`e6f7a8b9c0d1` 订单 `salesperson` 字段（2026-12-20）、`c8e4d2a1f9b7` 客户信用控制 `system_settings.client_credit_control_enabled`（2026-12-21）、`d9f1a2b3c4e5` 热点查询单列索引（2026-12-23）、`e7a2b4c6d8f0` 供应商付款作废 `voided_at` / `voided_by` / `void_reason`（2026-12-23，当前 head）
 
 ## 授权
@@ -261,7 +257,7 @@ POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金�
 
 - 归一化：小写、去重音、标点/连字符转空格；词内按字母段/数字段切开
 - 匹配：查询切词后每个词只做前缀匹配，顺序不限；前缀不中退回包含；连写串兜底
-- 排序：OEM 编码完全相等 > 整串短语 > 精确词 > 前缀 > 包含；同分有库存优先
+- 排序：商品编码完全相等 > 整串短语 > 精确词 > 前缀 > 包含；同分有库存优先
 - 商品 / 客户 / 供应商 / 单据均已接入；`search_words` 由 `before_flush` 维护
 - 分页 + count 用 `search_clauses`；需要排名用 `search_products` / `order_filter...`
 
@@ -280,10 +276,10 @@ POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金�
 ## 客户分类与定价
 
 - 客户类型 UI 两档：`Regular`（显示 `Normal`，零售）/ `Mayorista`（批发）；新建/编辑只提供这两项
-- 历史 `Especial` / `Taller` 仅后端兼容，不在 UI 新增；客户列表、POS 头和客户选择器统一显示 `Normal`
-- 价格：`Regular → price`；`Mayorista → mayorista_price`（0 回退零售价）；历史 `Especial/Taller → taller_price`（0 回退零售价）
-- `taller_price` 可见文案为 `Precio Mayorista 2`，仅保留历史客户/数据兼容；当前没有新建客户类型映射到该档
-- `taller_price`、`oem` 是历史字段名，不改；只在可见文案使用通用词
+- 历史客户类型仅后端兼容，不在 UI 新增；客户列表、POS 头和客户选择器统一显示 `Normal`
+- 价格：`Regular → price`；`Mayorista → mayorista_price`（0 回退零售价）；历史客户档位映射到第 2 档价格（0 回退零售价）
+- 第 2 档价格可见文案为 `Precio Mayorista 2`，仅保留历史客户/数据兼容；当前没有新建客户类型映射到该档
+- 历史内部字段名不改；只在可见文案使用通用词
 
 ## FMCG 钱包：已下线，数据保留
 

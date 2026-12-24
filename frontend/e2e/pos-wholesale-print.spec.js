@@ -6,7 +6,7 @@ if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
 const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 const FIXTURE_CLIENT = 'E2E-MAYOR-PRINT'
-const PRODUCT_OEM = 'TK-12345'
+const PRODUCT_CODE = 'TK-12345'
 
 async function login(page) {
   await page.goto('/')
@@ -112,9 +112,9 @@ test('Mayor 确认单默认只出 A4，历史两个入口都在', async ({ page 
 
   // 加购固定测试商品
   const searchInput = view.locator('[data-testid="pos-scan-input"]')
-  await searchInput.fill(PRODUCT_OEM)
+  await searchInput.fill(PRODUCT_CODE)
   await searchInput.press('Enter')
-  await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_OEM)
+  await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_CODE)
 
   // 打开收款弹窗后确认订单；浏览器（未连接 A4 静默打印代理）下不弹新窗口，
   // 改为在页内弹出 Control Interno 样张预览（GET /api/quotations/control-interno/preview/{id}）。
@@ -180,9 +180,9 @@ test('Mayor Cotizar 生成报价单并清空当前批发单', async ({ page }) =
   await expect(view.locator('[data-testid="pos-client-btn"]')).toContainText(FIXTURE_CLIENT)
 
   const scanInput = view.locator('[data-testid="pos-scan-input"]')
-  await scanInput.fill(PRODUCT_OEM)
+  await scanInput.fill(PRODUCT_CODE)
   await scanInput.press('Enter')
-  await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_OEM)
+  await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_CODE)
   await expect(quoteButton).toBeEnabled()
 
   const quotePromise = page.waitForResponse(
@@ -228,9 +228,9 @@ test('Mayor Cotizar 不选择客户也能生成报价', async ({ page, request }
   await expect(quoteButton).toBeDisabled()
 
   const scanInput = view.locator('[data-testid="pos-scan-input"]')
-  await scanInput.fill(PRODUCT_OEM)
+  await scanInput.fill(PRODUCT_CODE)
   await scanInput.press('Enter')
-  await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_OEM)
+  await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_CODE)
 
   // 未选客户时只能报价，不能直接 Facturar。
   await expect(view.locator('[data-testid="pos-client-btn"]')).toBeVisible()
@@ -288,7 +288,7 @@ test('报价列表 Cargar a Mayor 只回到 Mayor 并恢复购物车', async ({ 
       sale_mode: 'mayor',
       items: [
         {
-          oem: PRODUCT_OEM,
+          oem: PRODUCT_CODE,
           name: 'TEST PART',
           brand: 'GENERAL',
           quantity: 1,
@@ -317,7 +317,7 @@ test('报价列表 Cargar a Mayor 只回到 Mayor 并恢复购物车', async ({ 
     const view = page.locator('[data-testid="pos-wholesale-view"]')
     await expect(view).toBeVisible({ timeout: 10_000 })
     await expect(view.locator('[data-testid="pos-client-btn"]')).toContainText(FIXTURE_CLIENT)
-    await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_OEM)
+    await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_CODE)
     // 旧 Detal 支付面板不应出现；报价载入必须停在 Mayor。
     await expect(page.locator('[data-testid="pos-payment-panel"]')).toHaveCount(0)
 

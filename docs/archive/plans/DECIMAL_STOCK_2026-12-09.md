@@ -164,7 +164,7 @@ qty_allows_decimal(unit_name, session) -> bool
 `app/services/purchase_receive.py`：
 
 - 删除“数量必须是整数”的硬校验。
-- 先按 OEM 查商品和 `base_unit`，再判断是否允许小数；包装采购仍要求整数。
+- 先按 旧编码 查商品和 `base_unit`，再判断是否允许小数；包装采购仍要求整数。
 - 加权平均成本中的 `quantity` 用 Decimal，SQL 表达式用 `cast(..., Numeric(18,6))`，避免 SQLite/PostgreSQL 差异。
 - 新商品建档的初始 `stock` 用 Decimal。
 

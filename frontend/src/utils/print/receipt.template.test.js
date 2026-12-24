@@ -11,7 +11,7 @@ const allBlocks = (overrides = {}) => ({
 
 const sampleData = {
   order_no: "D-TPL-1",
-  company_name: "Repuestos Caracas",
+  company_name: "Comercial Ejemplo",
   rif: "J-12345678-9",
   address: "Av. Principal, Valencia",
   phone: "0414-1234567",
@@ -19,7 +19,7 @@ const sampleData = {
   cashier: "María",
   date: "23/12/2026",
   exchange_rate: 100,
-  items: [{ name: "Filtro de aceite", oem: "OEM-123", quantity: 2, price: 10 }],
+  items: [{ name: "Producto de ejemplo", oem: "SKU-123", quantity: 2, price: 10 }],
   gross_amount_usd: 25,
   discount_amount_usd: 5,
   base_usd: 20,
@@ -33,13 +33,13 @@ const sampleData = {
 describe("thermal template rendering", () => {
   it("renders every block from the template with the stock options", () => {
     const html = renderThermalHtml(sampleData, { template: allBlocks() });
-    expect(html).toContain("Repuestos Caracas");
+    expect(html).toContain("Comercial Ejemplo");
     expect(html).toContain("RIF: J-12345678-9");
     expect(html).toContain("Av. Principal, Valencia");
     expect(html).toContain("D-TPL-1");
     expect(html).toContain("Juan Pérez");
     expect(html).toContain("María");
-    expect(html).toContain("Filtro de aceite");
+    expect(html).toContain("Producto de ejemplo");
     expect(html).toContain("TOTAL BS:");
     expect(html).toContain("Tasa BCV:");
     expect(html).toContain("Punto de Venta");
@@ -66,7 +66,7 @@ describe("thermal template rendering", () => {
     expect(html).not.toContain("Av. Principal, Valencia");
     expect(html).not.toContain("D-TPL-1</span>");
     expect(html).not.toContain("Cajero:");
-    expect(html).toContain("OEM-123");
+    expect(html).toContain("SKU-123");
     expect(html).toContain("-webkit-line-clamp:3");
     expect(html).not.toContain(" × ");
     expect(html).not.toContain("Descuento cliente");
@@ -81,7 +81,7 @@ describe("thermal template rendering", () => {
     const html = renderThermalHtml(sampleData, { template: reordered });
     expect(html).not.toContain("¡Gracias por su compra!");
     expect(html).toContain("Devoluciones en 7 días");
-    expect(html.indexOf("Filtro de aceite")).toBeLessThan(html.indexOf("Repuestos Caracas"));
+    expect(html.indexOf("Producto de ejemplo")).toBeLessThan(html.indexOf("Comercial Ejemplo"));
   });
 
   it("uses 58 mm page geometry when paper is thermal58", () => {
@@ -160,7 +160,7 @@ describe("thermal QR, barcode, font scale and copies", () => {
     expect(html).toContain('class="barcode-code" style="height:16mm"');
     expect(html).toContain("body { font-size: 12.2px; }");
     expect(html).toContain("page-break-after: always");
-    expect((html.match(/Repuestos Caracas/g) || []).length).toBe(2);
+    expect((html.match(/Comercial Ejemplo/g) || []).length).toBe(2);
   });
 
   it("keeps footer codes off and single copy by default", () => {
@@ -243,7 +243,7 @@ describe("template general settings on thermal", () => {
     const html = renderThermalHtml(sampleData, {
       template: { ...base, settings: { copies: 2, hide_empty_blocks: false } },
     });
-    expect((html.match(/Repuestos Caracas/g) || []).length).toBe(2);
+    expect((html.match(/Comercial Ejemplo/g) || []).length).toBe(2);
     expect(html).toContain("page-break-after: always");
   });
 
@@ -264,7 +264,7 @@ describe("thermal additional fine-grained options", () => {
     copy_label: "COPIA CLIENTE",
     document_title: "RECIBO DE VENTA",
     igtf_amount_usd: 2,
-    items: [{ name: "Filtro de aceite", oem: "OEM-123", quantity: 2, unit_label: "Unidad", price: 10 }],
+    items: [{ name: "Producto de ejemplo", oem: "SKU-123", quantity: 2, unit_label: "Unidad", price: 10 }],
     payment: { cashBs: 2000 },
   };
 

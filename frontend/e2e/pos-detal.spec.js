@@ -6,7 +6,7 @@ const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
 const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
-const OEM = 'TK-12345'
+const SKU = 'TK-12345'
 
 async function login(page) {
   await page.goto('/')
@@ -35,11 +35,11 @@ async function bindCurrentDevice(request, headers) {
 async function addFixture(page) {
   await page.locator('[data-testid="nav-pos"]').click()
   const search = page.locator('[data-testid="pos-scan-input"]')
-  await search.fill(OEM)
+  await search.fill(SKU)
   await search.press('Enter')
   await expect(
     page.locator('[data-testid="cart-table"] tbody tr').first(),
-  ).toContainText(OEM)
+  ).toContainText(SKU)
 }
 
 test('Detal：价格只读，表头没有 Tarifa 和 Stock', async ({ page, request }) => {
@@ -68,11 +68,11 @@ test('Mayor：保留改价输入和 Tarifa 列', async ({ page, request }) => {
     await clearAndSwitch.click()
     await page.waitForTimeout(500)
     const search = page.locator('[data-testid="pos-scan-input"]')
-    await search.fill(OEM)
+    await search.fill(SKU)
     await search.press('Enter')
     await expect(
       page.locator('[data-testid="cart-table"] tbody tr').first(),
-    ).toContainText(OEM)
+    ).toContainText(SKU)
   }
 
   const table = page.locator('[data-testid="cart-table"]')
@@ -89,7 +89,7 @@ async function createHeld(request, headers, { saleMode, clientName }) {
       sale_mode: saleMode,
       sales_channel: saleMode,
       items: [{
-        oem: OEM,
+        oem: SKU,
         name: 'TEST PART',
         brand: 'GENERAL',
         quantity: 1,

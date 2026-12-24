@@ -96,7 +96,7 @@ describe("BulkCreateProductsModal", () => {
   it("parses a pasted list and recalculates price from cost and margin", async () => {
     const wrapper = mountModal();
     await wrapper.get('[data-testid="bulk-paste-input"]').setValue(
-      "Código;Descripción;Marca;Empaque;Uds. por empaque;IVA (%);Costo;Margen (%)\nP-100;Filtro aceite;TOYOTA;Caja;10;16;4,20;35\nP-101;Pastillas;GENERAL;;;;8;2,00;40"
+      "Código;Descripción;Marca;Empaque;Uds. por empaque;IVA (%);Costo;Margen (%)\nP-100;Producto de ejemplo;GENÉRICA;Caja;10;16;4,20;35\nP-101;Artículo de ejemplo;GENERAL;;;;8;2,00;40"
     );
     await wrapper.get('[data-testid="bulk-paste-analyze"]').trigger("click");
     await flushPromises();
@@ -112,8 +112,8 @@ describe("BulkCreateProductsModal", () => {
   it("marks duplicate pairs inside the batch as blocking errors", async () => {
     const wrapper = mountModal({
       initialRows: [
-        { oem: "DUP-1", name: "Primero", brand: "TOYOTA", price: 10, cost_price: 5 },
-        { oem: "dup-1", name: "Segundo", brand: "toyota", price: 11, cost_price: 5 },
+        { oem: "DUP-1", name: "Primero", brand: "GENÉRICA", price: 10, cost_price: 5 },
+        { oem: "dup-1", name: "Segundo", brand: "genérica", price: 11, cost_price: 5 },
       ],
     });
     await flushPromises();

@@ -94,7 +94,7 @@ def resolve_to_base_int(
 
 
 def has_any_units(session: Session, product_id: int) -> bool:
-    """该商品是否定义了任何单位（纯汽配老数据返回 False）。"""
+    """该商品是否定义了任何单位（旧版单单位数据返回 False）。"""
     row = session.exec(
         select(ProductUnit).where(ProductUnit.product_id == product_id).limit(1)
     ).first()

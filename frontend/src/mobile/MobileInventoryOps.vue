@@ -318,7 +318,7 @@
             v-model="reviewReason"
             type="text"
             maxlength="120"
-            :placeholder="$tv('Ej: Salida a taller')"
+            :placeholder="$tv('Ej: Consumo interno')"
             class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-primary outline-none placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20"
             data-testid="inventory-out-reason"
           />
