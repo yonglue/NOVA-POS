@@ -4632,6 +4632,8 @@ Object.assign(PHRASEBOOK, {
     en: "Drag blocks in the preview to reorder; click a block to jump to its settings",
   },
   "Papel PDF": { zh: "PDF 纸张", en: "PDF paper" },
+  "Papel de impresión PDF": { zh: "PDF 打印用纸", en: "PDF printing paper" },
+  "Papel de impresión térmico": { zh: "小票打印纸宽", en: "Thermal paper width" },
   "Papel PDF actualizado": { zh: "PDF 纸张已更新", en: "PDF paper updated" },
   "PDF: pulse «Probar muestra» para generar una muestra en una pestaña nueva.": {
     zh: "PDF 格式：点「试打样张」会在新标签页生成一份样张，可预览/打印。",
