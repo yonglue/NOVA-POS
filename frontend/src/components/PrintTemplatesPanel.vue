@@ -177,7 +177,24 @@
 
             <!-- 区块 -->
             <div class="space-y-1.5">
-              <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Bloques del documento") }}</p>
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Bloques del documento") }}</p>
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    class="rounded-md px-1.5 py-1 text-[11px] font-semibold text-muted hover:bg-surface hover:text-primary"
+                    data-testid="print-blocks-expand-all"
+                    @click="setAllBlocks(true)"
+                  >{{ $tv("Expandir todo") }}</button>
+                  <span class="text-muted">·</span>
+                  <button
+                    type="button"
+                    class="rounded-md px-1.5 py-1 text-[11px] font-semibold text-muted hover:bg-surface hover:text-primary"
+                    data-testid="print-blocks-collapse-all"
+                    @click="setAllBlocks(false)"
+                  >{{ $tv("Contraer todo") }}</button>
+                </div>
+              </div>
               <div
                 v-for="(block, index) in draft.blocks"
                 :key="block.type"
@@ -714,6 +731,14 @@ function onDrop(index) {
 
 function toggleBlock(type) {
   openBlocks.value = { ...openBlocks.value, [type]: !openBlocks.value[type] };
+}
+
+/** 一次性展开/收起全部区块（只影响有可配置项且启用的区块的展开状态）。 */
+function setAllBlocks(open) {
+  if (!draft.value) return;
+  const next = {};
+  for (const block of draft.value.blocks) next[block.type] = open;
+  openBlocks.value = next;
 }
 
 const dirty = computed(() => Boolean(draft.value) && JSON.stringify(draft.value) !== savedSnapshot.value);

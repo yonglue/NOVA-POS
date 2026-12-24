@@ -6,8 +6,29 @@ from decimal import Decimal
 import pytest
 from sqlmodel import Session, select
 
-from app.models import Client, DailyExchangeRate, Order
+from app.models import AdminUser, Client, DailyExchangeRate, Order
+from app.security import create_access_token
 from app.services import fx
+
+
+def _auth_headers(engine) -> dict[str, str]:
+    """为直调 get_current_actor 的 force_refresh 请求签发真实 Bearer Token。"""
+    with Session(engine) as session:
+        user = session.exec(
+            select(AdminUser).where(AdminUser.username == "test_bot")
+        ).first()
+        if user is None:
+            session.add(
+                AdminUser(
+                    username="test_bot",
+                    password_hash="test-only-hash",
+                    role="super_admin",
+                    token_version=0,
+                )
+            )
+            session.commit()
+    token = create_access_token("test_bot", "super_admin", token_version=0)
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +82,8 @@ def test_bcv_reference_rate_is_display_only_until_next_day(
     fx.invalidate_rate_cache()
     monkeypatch.setattr(fx, "fetch_official_rate", lambda: 120.0)
     refreshed = concurrent_client.get(
-        "/api/settings/bcv-rate?force_refresh=true"
+        "/api/settings/bcv-rate?force_refresh=true",
+        headers=_auth_headers(concurrent_engine),
     ).json()
     assert refreshed["rate"] == 100.0
     assert refreshed["locked"] is True
@@ -95,7 +117,7 @@ def test_force_refresh_before_1600_does_not_expose_next_rate(
     monkeypatch.setattr(fx, "fetch_official_rate", lambda: 100.0)
     concurrent_client.get("/api/settings/bcv-rate")
     monkeypatch.setattr(fx, "fetch_official_rate", lambda: 130.0)
-    body = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true").json()
+    body = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true", headers=_auth_headers(concurrent_engine)).json()
     assert body["rate"] == 100.0
     assert body["reference_rate"] is None
     with Session(concurrent_engine) as session:
@@ -122,7 +144,8 @@ def test_friday_1600_update_waits_for_monday_and_weekend_keeps_friday_rate(
     at(datetime(2026, 12, 17, 16, 5))
     monkeypatch.setattr(fx, "fetch_official_rate", lambda: 110.0)
     thu_evening = concurrent_client.get(
-        "/api/settings/bcv-rate?force_refresh=true"
+        "/api/settings/bcv-rate?force_refresh=true",
+        headers=_auth_headers(concurrent_engine),
     ).json()
     assert thu_evening["rate"] == 100.0
     assert thu_evening["reference_rate"] == 110.0
@@ -139,7 +162,8 @@ def test_friday_1600_update_waits_for_monday_and_weekend_keeps_friday_rate(
     at(datetime(2026, 12, 18, 16, 5))
     monkeypatch.setattr(fx, "fetch_official_rate", lambda: 220.0)
     fri_evening = concurrent_client.get(
-        "/api/settings/bcv-rate?force_refresh=true"
+        "/api/settings/bcv-rate?force_refresh=true",
+        headers=_auth_headers(concurrent_engine),
     ).json()
     assert fri_evening["rate"] == 110.0
     assert fri_evening["reference_rate"] == 220.0
@@ -158,7 +182,8 @@ def test_friday_1600_update_waits_for_monday_and_weekend_keeps_friday_rate(
     for weekend_day in ("2026-12-19", "2026-12-20"):
         at(datetime.fromisoformat(weekend_day + "T10:00:00"))
         weekend = concurrent_client.get(
-            "/api/settings/bcv-rate?force_refresh=true"
+            "/api/settings/bcv-rate?force_refresh=true",
+            headers=_auth_headers(concurrent_engine),
         ).json()
         assert weekend["rate"] == 110.0
         assert weekend["locked"] is True
@@ -373,7 +398,7 @@ def test_legacy_weekend_official_lock_is_repaired_to_friday_effective_rate(
 
     at(datetime(2026, 12, 19, 10, 0))
     monkeypatch.setattr(fx, "fetch_official_rate", lambda: 220.0)
-    sat = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true").json()
+    sat = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true", headers=_auth_headers(concurrent_engine)).json()
     assert sat["rate"] == 110.0
     assert sat["lock_date"] == "2026-12-19"
     assert sat["locked"] is True
@@ -382,7 +407,7 @@ def test_legacy_weekend_official_lock_is_repaired_to_friday_effective_rate(
     assert sat["reference_effective_date"] == "2026-12-21"
 
     at(datetime(2026, 12, 20, 10, 0))
-    sun = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true").json()
+    sun = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true", headers=_auth_headers(concurrent_engine)).json()
     assert sun["rate"] == 110.0
     assert sun["lock_date"] == "2026-12-20"
     assert sun["reference_rate"] == 220.0
@@ -397,3 +422,14 @@ def test_legacy_weekend_official_lock_is_repaired_to_friday_effective_rate(
             "2026-12-20": 110.0,
             "2026-12-21": 220.0,
         }
+
+
+@pytest.mark.no_drawer
+def test_bcv_rate_force_refresh_requires_auth(concurrent_client, monkeypatch):
+    monkeypatch.setattr(fx, "fetch_official_rate", lambda: 100.0)
+    ok = concurrent_client.get("/api/settings/bcv-rate")
+    assert ok.status_code == 200
+    assert ok.json()["rate"] == 100.0
+
+    denied = concurrent_client.get("/api/settings/bcv-rate?force_refresh=true")
+    assert denied.status_code == 401
