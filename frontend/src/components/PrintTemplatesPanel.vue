@@ -167,6 +167,48 @@
           <div class="min-h-0 space-y-3 overflow-y-auto border-b border-line p-3 xl:border-b-0 xl:border-r">
           <div v-if="loadingDetail" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
           <template v-else-if="draft">
+            <div
+              v-if="presets.length"
+              class="space-y-2 rounded-lg border border-line bg-surface-raised p-2.5"
+              data-testid="print-template-presets"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Diseños predefinidos") }}</span>
+                <span
+                  v-if="!activePresetId"
+                  class="rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted"
+                  data-testid="print-preset-custom"
+                >{{ $tv("Personalizado") }}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button
+                  v-for="preset in presets"
+                  :key="preset.id"
+                  type="button"
+                  class="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors"
+                  :class="activePresetId === preset.id ? 'border-accent bg-accent/10 text-accent' : 'border-line bg-surface text-muted hover:border-accent/40 hover:bg-surface'"
+                  :aria-pressed="activePresetId === preset.id"
+                  :data-testid="`print-preset-${preset.id}`"
+                  @click="applyPreset(preset)"
+                >
+                  <span
+                    class="flex h-8 w-7 shrink-0 flex-col justify-center gap-[2px] rounded-[3px] border border-current/25 bg-surface p-1"
+                    aria-hidden="true"
+                  >
+                    <span
+                      v-for="(lineWidth, index) in presetPreviewLines(preset.id)"
+                      :key="index"
+                      class="block h-[2px] rounded-sm bg-current opacity-40"
+                      :style="{ width: `${lineWidth}%` }"
+                    ></span>
+                  </span>
+                  <span class="min-w-0 truncate text-[11px] font-bold">{{ $tv(preset.label) }}</span>
+                </button>
+              </div>
+              <p class="text-[10px] leading-snug text-muted" data-testid="print-preset-hint">
+                {{ activePreset ? $tv(activePreset.description) : $tv("Elija un diseño para aplicar al borrador; puede deshacerlo con Ctrl+Z.") }}
+              </p>
+            </div>
             <button
               type="button"
               class="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-left"
@@ -781,6 +823,7 @@ import {
   printComboKey,
   rendererKindLabel,
 } from "../utils/print/previewSwitcher";
+import { applyPresetToDraft, presetMatchesDraft } from "../utils/print/templatePresets";
 import { allocateColumnWidths, dragColumnWidths } from "../utils/print/columnResize";
 import { createEditHistory } from "../utils/print/editHistory";
 import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
@@ -947,6 +990,37 @@ const dragOverIndex = ref(-1);
 const paperShort = (paper) => previewPaperShort(paper);
 
 const previewSwitcher = computed(() => buildPreviewSwitcher(combos.value, current.value));
+
+const presets = ref([]);
+const PRESET_PREVIEW_LINES = {
+  classic: [70, 100, 86, 62],
+  compact: [75, 100, 100, 100, 70, 88],
+  minimal: [68, 100, 55],
+  detailed: [65, 100, 82, 100, 74, 100, 62, 88],
+};
+const presetPreviewLines = (id) => PRESET_PREVIEW_LINES[id] || PRESET_PREVIEW_LINES.classic;
+const activePresetId = computed(() => {
+  if (!draft.value) return null;
+  const match = presets.value.find((preset) => presetMatchesDraft(draft.value, preset.body, family.value));
+  return match?.id || null;
+});
+const activePreset = computed(() => presets.value.find((preset) => preset.id === activePresetId.value) || null);
+
+function applyPreset(preset) {
+  if (!preset?.body || !draft.value || saving.value) return;
+  if (activePresetId.value === preset.id) return;
+  commitPendingHistory();
+  frozenPreviewHtml.value = null;
+  calibrationMode.value = false;
+  layoutMode.value = false;
+  layoutBaseline.value = {};
+  const next = applyPresetToDraft(draft.value, preset.body, family.value);
+  draft.value = next;
+  history.record(JSON.stringify(next));
+  syncHistoryFlags();
+  openBlocks.value = {};
+  showToast(`${localize("Diseño aplicado")}: ${localize(preset.label)}`, "success");
+}
 
 const ZOOM_KEY = "novapos_print_preview_zoom";
 function readPreviewZoom() {
@@ -1588,12 +1662,19 @@ async function selectCombo(combo) {
   current.value = { ...combo };
   loadingDetail.value = true;
   draft.value = null;
+  presets.value = [];
   versions.value = [];
   diffOpen.value = false;
   diffRows.value = [];
   try {
-    const detail = await printTemplatesApi.get(combo.doc_type, combo.paper, combo.renderer);
+    const [detail, presetPayload] = await Promise.all([
+      printTemplatesApi.get(combo.doc_type, combo.paper, combo.renderer),
+      printTemplatesApi
+        .presets(combo.doc_type, combo.paper, combo.renderer)
+        .catch(() => ({ items: [] })),
+    ]);
     if (requestId !== comboRequestId) return;
+    presets.value = presetPayload?.items || [];
     applyDetail(detail);
     current.value = {
       ...combo,

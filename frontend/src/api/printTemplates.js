@@ -21,6 +21,8 @@ export const printTemplatesApi = {
   list: () => request("/api/print-templates"),
   get: (docType, paper, renderer, version = null) =>
     request(`${base(docType, paper, renderer)}${version ? `?version=${version}` : ""}`),
+  presets: (docType, paper, renderer) =>
+    request(`/api/print-templates/presets/${encodeURIComponent(docType)}/${encodeURIComponent(paper)}/${encodeURIComponent(renderer)}`),
   versions: (docType, paper, renderer) => request(`${base(docType, paper, renderer)}/versions`),
   save: (docType, paper, renderer, { body, name = "", note = "", activate = false }) =>
     request(base(docType, paper, renderer), {

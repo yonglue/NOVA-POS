@@ -14,6 +14,7 @@ from sqlmodel import Session
 from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor
 from app.services import print_templates as svc
+from app.services.print_template_presets import template_presets
 from app.services.print_samples import build_sample_pdf
 from app.services.audit import log_action
 
@@ -50,6 +51,20 @@ def _raise_validation(exc: svc.TemplateValidationError):
 def get_meta(actor: Actor = Depends(get_current_actor)):
     """编辑器目录：单据、纸张、渲染器、区块与选项定义、标签尺寸限制。"""
     return svc.get_meta()
+
+
+@router.get("/presets/{doc_type}/{paper}/{renderer}")
+def get_presets(
+    doc_type: str,
+    paper: str,
+    renderer: str,
+    actor: Actor = Depends(get_current_actor),
+):
+    """该组合的内置预设库（经典 / 紧凑 / 极简 / 详细），应用后进入草稿再保存。"""
+    try:
+        return {"items": template_presets(doc_type, paper, renderer)}
+    except svc.TemplateNotFoundError as exc:
+        _raise_not_found(exc)
 
 
 @router.get("")

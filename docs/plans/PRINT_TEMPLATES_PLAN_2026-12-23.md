@@ -284,7 +284,7 @@ CREATE INDEX ix_print_template_key
 - [x] 预印纸可视化坐标校准（预览纸面直接拖动 + 0.5 mm 方向微调 + 双击居中，支持小数 X/Y 偏移补偿，换打印机不改代码）
 - [x] 拖拽排版（仅 A4 与标签）：纸面拖动 / 缩放 / 0.5 mm 吸附 / 重置，保存进模板 positions 并同步预览与真实打印（默认模板输出不变）
 - [x] 统一预览器：同一单据一键切 A4 / 预印 / 80 mm / 58 mm
-- [ ] 模板市场 / 预设库（按行业）
+- [x] 模板市场 / 预设库（内置经典 / 紧凑 / 极简 / 完整版式，按单据家族自适应）
 
 ---
 
@@ -348,3 +348,10 @@ CREATE INDEX ix_print_template_key
 - **打印引擎**：当前纸张存在多个渲染器时显示「Motor de impresión」chips（如收银小票的 Navegador / ESC/POS）；跨单据切纸张时优先沿用当前引擎，否则选择可直接预览的 HTML 引擎。切换前若有未保存草稿会先确认放弃；异步切换增加请求序号，防止快速连点套用过期的响应。
 - **统一预览体验**：预览区标题旁增加当前纸张 · 引擎徽标；ESC/POS 模板与 HTML 热敏共用同一份热敏 HTML 近似预览并标注「Vista aproximada」，纸面拖拽 / 缩放 / 校准 / 自由排版 / 试打样张统一在同一工具栏。
 - **词条与测试**：`phrasebook.js` 新增 Motor de impresión / Navegador / Vista aproximada / Seleccione un formato para ver la vista previa. 并重建 JSON；新增 `previewSwitcher.test.js` 4 例。前端全量 53 文件 / 234 tests passed，i18n:check、vite build 通过；后端打印相关回归通过。
+
+## 十八、P3 模板预设库：经典 / 紧凑 / 极简 / 完整（2026-12-24）
+
+- **预设服务**：新增 `app/services/print_template_presets.py`，按单据家族（pdf / preprint / thermal / label / report / statement / payslip）从内置默认模板生成 4 套完整且通过 `validate_body` 的预设：`classic`（与默认完全一致）、`compact`（紧凑字号 / 更少字段与更窄页边距）、`minimal`（只保留核心区块与列）、`detailed`（完整信息 / 更多区块和可读行高）。所有组合均保证 4 套互不相同，默认模板零改动。
+- **接口**：`GET /api/print-templates/presets/{doc_type}/{paper}/{renderer}` 返回预设列表与 body，任意已登录账号可读；前端 `printTemplatesApi.presets()` 在编辑器载入组合时并行加载，失败不影响正常编辑。
+- **编辑器**：左侧栏顶部新增「Diseños predefinidos」2×2 预设卡片（带迷你版式线框示意 + 当前选中态 + 说明），点一下把版式应用到草稿，支持撤销（Ctrl+Z）后再保存；保留用户已填写的页脚 / 感谢语 / 标题 / 自定义列名 / 列宽对齐 / 标签纸尺寸 / 打印份数，清除手工 positions；内容与预设版式不一致时显示「Personalizado」。
+- **测试**：后端新增 `tests/test_print_template_presets.py` 5 例（全组合校验、各家族字段、接口与 404）；前端新增 `templatePresets.test.js` 3 例。前端全量 54 文件 / 237 tests passed，i18n:check、vite build 通过；后端打印相关 108 passed。
