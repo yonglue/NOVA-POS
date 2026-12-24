@@ -1,6 +1,7 @@
 """客户对账单 PDF 生成 (ReportLab) - 专业版+多语言+定制字体"""
 
 from zoneinfo import ZoneInfo
+from xml.sax.saxutils import escape as xml_escape
 from typing import Optional
 import io
 from app.models import SystemSettings
@@ -15,7 +16,14 @@ from app.services.pdf_theme import BLOCK_BG, BOX_WIDTH, GRID_WIDTH, HEAD_BG, INK
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.lib import colors as _rl_colors
-from app.services.print_templates import layout_blocks, layout_settings
+from app.services.print_templates import (
+    column_custom_label,
+    column_entry,
+    column_order,
+    column_visible,
+    layout_blocks,
+    layout_settings,
+)
 from app.models import Client, SystemSettings, Order, ClientPaymentRecord, OrderRefundRecord
 from app.services.quotation_pdf import register_fonts, FONT_FAMILY
 
@@ -167,7 +175,7 @@ def generate_client_statement(
 
     # 模板（layout）生效时按模板开关与顺序出块；layout=None 走改造前的旧版式。
     blocks = layout_blocks(layout)
-    item_cols = {"show_due_date": True, "show_days_overdue": True, "show_total": True, "show_paid": True, "show_pending": True}
+    items_opts = None
     show_total_debt = show_overdue = True
     show_page_numbers = True
     show_client_address = show_client_phone = True
@@ -195,8 +203,6 @@ def generate_client_statement(
         show_items_block = "items" in blocks
         if show_items_block:
             items_opts = blocks.get("items") or {}
-            for key in item_cols:
-                item_cols[key] = bool(items_opts.get(key, True))
             highlight_overdue = bool(items_opts.get("highlight_overdue", True))
         show_footer_block = "footer" in blocks
         footer_opts = blocks.get("footer") or {}
@@ -306,20 +312,38 @@ def generate_client_statement(
     row_style = ParagraphStyle('RowStyle', parent=normal_style, fontSize=9, leading=12)
 
     col_specs = [
-        ("order_no", "Nro.<br/>Orden", 115, 9, lambda o, unpaid, days: Paragraph(o.order_no, row_style)),
-        ("date", "Fecha<br/>Emisión", 100, 9, lambda o, unpaid, days: Paragraph(_format_date(o.created_at, date_format), row_style)),
-        ("show_due_date", "Vencimiento", 100, 9, lambda o, unpaid, days: Paragraph(_format_date(o.due_date, date_format) if o.due_date else "-", row_style)),
-        ("show_days_overdue", "Días<br/>Vencidos", 80, 9, lambda o, unpaid, days: Paragraph(days, row_style)),
-        ("show_total", "Total", 120, 9, lambda o, unpaid, days: Paragraph(f"{o.total_usd:,.2f}", row_style)),
-        ("show_paid", "Pagado", 120, 9, lambda o, unpaid, days: Paragraph(f"{o.paid_amount_usd:,.2f}", row_style)),
-        ("show_pending", "Pendiente", 147, 9, lambda o, unpaid, days: Paragraph(f"<font color='red'><b>{unpaid:,.2f}</b></font>", row_style)),
+        {"key": "order_no", "label": "Nro.<br/>Orden", "width": 115, "align": "left", "render": lambda o, unpaid, days: Paragraph(o.order_no, row_style)},
+        {"key": "date", "label": "Fecha<br/>Emisión", "width": 100, "align": "left", "render": lambda o, unpaid, days: Paragraph(_format_date(o.created_at, date_format), row_style)},
+        {"key": "due_date", "label": "Vencimiento", "width": 100, "align": "left", "render": lambda o, unpaid, days: Paragraph(_format_date(o.due_date, date_format) if o.due_date else "-", row_style)},
+        {"key": "days_overdue", "label": "Días<br/>Vencidos", "width": 80, "align": "left", "render": lambda o, unpaid, days: Paragraph(days, row_style)},
+        {"key": "total", "label": "Total", "width": 120, "align": "right", "render": lambda o, unpaid, days: Paragraph(f"{o.total_usd:,.2f}", row_style)},
+        {"key": "paid", "label": "Pagado", "width": 120, "align": "right", "render": lambda o, unpaid, days: Paragraph(f"{o.paid_amount_usd:,.2f}", row_style)},
+        {"key": "pending", "label": "Pendiente", "width": 147, "align": "right", "render": lambda o, unpaid, days: Paragraph(f"<font color='red'><b>{unpaid:,.2f}</b></font>", row_style)},
     ]
-    active_cols = [
-        c for c in col_specs if c[0] in ("order_no", "date") or item_cols.get(c[0], True)
-    ]
-    total_ratio = sum(c[2] for c in active_cols) or 1
-    col_widths = [782 * c[2] / total_ratio for c in active_cols]
-    table_data = [[Paragraph(c[1], th_style) for c in active_cols]]
+    opts_for_cols = items_opts or {}
+    order = column_order(opts_for_cols)
+    active_cols = []
+    for spec in col_specs:
+        if not column_visible(opts_for_cols, spec["key"]):
+            continue
+        entry = column_entry(opts_for_cols, spec["key"])
+        custom_align = str(entry.get("align") or "auto")
+        custom_width = entry.get("width") if isinstance(entry, dict) else 0
+        custom_label = column_custom_label(opts_for_cols, spec["key"])
+        label = xml_escape(custom_label) if custom_label else spec["label"]
+        active_cols.append({
+            **spec,
+            "label": label,
+            "align": custom_align if custom_align in ("left", "center", "right") else spec["align"],
+            "width": float(custom_width) if isinstance(custom_width, int) and custom_width > 0 else spec["width"] * 100.0 / 782.0,
+        })
+    if order:
+        active_cols.sort(key=lambda c: (order.get(c["key"], 10_000), col_specs.index(next(x for x in col_specs if x["key"] == c["key"]))))
+    if not active_cols:
+        active_cols = [{**spec, "width": spec["width"]} for spec in col_specs]
+    total_ratio = sum(c["width"] for c in active_cols) or 1
+    col_widths = [782 * c["width"] / total_ratio for c in active_cols]
+    table_data = [[Paragraph(c["label"], th_style) for c in active_cols]]
     for o, unpaid_amt in unpaid_orders:
         dias_vencidos_str = "0"
         if o.due_date:
@@ -329,14 +353,14 @@ def generate_client_statement(
                     dias_vencidos_str = f"<font color='red'><b>{days}</b></font>"
                 else:
                     dias_vencidos_str = str(days)
-        table_data.append([c[4](o, unpaid_amt, dias_vencidos_str) for c in active_cols])
+        table_data.append([c["render"](o, unpaid_amt, dias_vencidos_str) for c in active_cols])
     if not unpaid_orders:
         table_data.append([Paragraph("No hay facturas pendientes.", row_style)] + [""] * (len(active_cols) - 1))
 
     align_cmds = []
     for idx, c in enumerate(active_cols):
-        if c[0] in ("show_total", "show_paid", "show_pending"):
-            align_cmds.append(("ALIGN", (idx, 0), (idx, -1), "RIGHT"))
+        if c["align"] in ("left", "center", "right"):
+            align_cmds.append(("ALIGN", (idx, 0), (idx, -1), c["align"].upper()))
     t_items = Table(table_data, colWidths=col_widths, repeatRows=1)
     t_items.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),

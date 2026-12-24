@@ -880,3 +880,45 @@ def test_pdf_family_template_copies_repeats_document(tmp_path):
     layout = svc.validate_body(base, doc_type="sales_order", paper="a4", renderer="pdf")
     path = _render_order(tmp_path / "copies2.pdf", item_count=3, layout=layout)
     assert len(_pages(path)) == 2
+
+
+def test_items_column_config_order_hide_width_align_and_header(tmp_path):
+    from app.services.doc_pdf import _filter_item_columns
+
+    columns = (
+        ("Item", 0.06, "center"),
+        ("Código", 0.11, "left"),
+        ("Descripción", 0.37, "left"),
+        ("P. Unit.", 0.14, "center"),
+        ("Cant.", 0.17, "center"),
+        ("Total", 0.15, "center"),
+    )
+    rows = [["1", "P001", "Filtro de aceite", "10.00", "2", "20.00"]]
+    opts = {
+        "columns": [
+            {"key": "item_no", "visible": False, "width": 0, "align": "auto", "label": ""},
+            {"key": "code", "visible": True, "width": 20, "align": "left", "label": "SKU"},
+            {"key": "desc", "visible": True, "width": 40, "align": "left", "label": ""},
+            {"key": "unit_price", "visible": True, "width": 10, "align": "auto", "label": ""},
+            {"key": "qty", "visible": True, "width": 10, "align": "auto", "label": ""},
+            {"key": "total", "visible": True, "width": 20, "align": "right", "label": "Importe"},
+        ]
+    }
+    new_cols, new_rows = _filter_item_columns(columns, rows, opts)
+    assert [c[0] for c in new_cols] == ["SKU", "Descripción", "P. Unit.", "Cant.", "Importe"]
+    assert [round(c[1], 2) for c in new_cols] == [0.2, 0.4, 0.1, 0.1, 0.2]
+    assert new_cols[4][2] == "right"
+    assert new_rows == [("P001", "Filtro de aceite", "10.00", "2", "20.00")]
+
+    # 实际 PDF 输出也按配置执行
+    base = svc.default_body("sales_order", "a4", "pdf")
+    _block(base, "items")["options"]["columns"] = opts["columns"]
+    layout = svc.validate_body(base, doc_type="sales_order", paper="a4", renderer="pdf")
+    path = _render_order(tmp_path / "cols.pdf", item_count=3, layout=layout)
+    text = "\n".join(_pages(path))
+    assert "SKU" in text and "Importe" in text
+    assert "Cant." in text and "P. Unit." in text
+    # 首列已变成 SKU（在描述左边），客户资料里的 Código 不影响表格判断
+    with fitz.open(path) as doc:
+        words = {w[4]: w[:4] for w in doc[0].get_text("words") if w[4] in ("SKU", "Descripción")}
+    assert words["SKU"][0] < words["Descripción"][0]

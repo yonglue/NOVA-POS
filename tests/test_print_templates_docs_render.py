@@ -688,3 +688,31 @@ def test_g4_report_totals_meta_and_fiscal_summary_switches(tmp_path):
     assert "Sistema total" not in day_text
     assert "Real total" not in day_text
     assert "Diferencia total" in day_text
+
+
+def test_g4_client_statement_columns_config_reorder_hide_rename():
+    client, orders = _statement_inputs()
+    session = _StubSession(_settings())
+    layout = _layout(
+        "client_statement",
+        {
+            "items": {
+                "columns": [
+                    {"key": "order_no", "visible": True, "width": 0, "align": "auto", "label": ""},
+                    {"key": "date", "visible": True, "width": 0, "align": "auto", "label": ""},
+                    {"key": "due_date", "visible": True, "width": 0, "align": "auto", "label": "Vence"},
+                    {"key": "days_overdue", "visible": False, "width": 0, "align": "auto", "label": ""},
+                    {"key": "total", "visible": True, "width": 0, "align": "auto", "label": "Monto total"},
+                    {"key": "paid", "visible": False, "width": 0, "align": "auto", "label": ""},
+                    {"key": "pending", "visible": True, "width": 0, "align": "auto", "label": ""},
+                ]
+            }
+        },
+    )
+    pdf = generate_client_statement(client, orders, [], lang="es", db_session=session, layout=layout)
+    with fitz.open(stream=pdf, filetype="pdf") as doc:
+        text = "\n".join(page.get_text() for page in doc)
+    assert "Monto total" in text
+    assert "Vence" in text
+    assert "Días" not in text and "Pagado" not in text
+    assert "Vencimiento" not in text

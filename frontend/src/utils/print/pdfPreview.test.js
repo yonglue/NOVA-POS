@@ -461,3 +461,32 @@ describe("pdf preview hide empty blocks setting", () => {
     expect(hidden).not.toContain("Sin observaciones");
   });
 });
+
+describe("pdf preview table columns config", () => {
+  it("reorders, hides, resizes, aligns and renames columns", () => {
+    const columns = [
+      { key: "item_no", visible: false, width: 0, align: "auto", label: "" },
+      { key: "code", visible: true, width: 20, align: "left", label: "SKU" },
+      { key: "desc", visible: true, width: 40, align: "left", label: "" },
+      { key: "unit_price", visible: true, width: 10, align: "auto", label: "" },
+      { key: "qty", visible: true, width: 10, align: "center", label: "" },
+      { key: "total", visible: true, width: 20, align: "right", label: "Importe" },
+    ];
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      settings: { hide_empty_blocks: false },
+      blocks: [
+        { type: "header", enabled: false, options: {} },
+        { type: "items", enabled: true, options: { columns } },
+        { type: "totals", enabled: false, options: {} },
+      ],
+    });
+    expect(html).toContain('<col style="width:20.00%">');
+    expect(html).toContain('<col style="width:40.00%">');
+    expect(html).not.toContain(">Item</th>");
+    expect(html).toContain(">SKU</th>");
+    expect(html).toContain(">Importe</th>");
+    expect(html).toContain('<th style="text-align:right">Importe</th>');
+    expect(html).toContain('<th style="text-align:center">Cant.</th>');
+    expect(html.indexOf(">SKU</th>")).toBeLessThan(html.indexOf(">Descripción</th>"));
+  });
+});

@@ -703,11 +703,33 @@ function metaBlock(block, model) {
 
 function itemsBlock(block, model) {
   const o = optsOf(block);
-  let columns = (model.columns || []).filter((col) => {
-    const optionKey = COLUMN_OPTION[col.key];
-    return !optionKey || on(o, optionKey, true);
-  });
+  const columnConfig = new Map(
+    (Array.isArray(o.columns) ? o.columns : [])
+      .filter((entry) => entry && typeof entry === "object" && typeof entry.key === "string")
+      .map((entry) => [entry.key, entry]),
+  );
+  const columnOrder = new Map(
+    (Array.isArray(o.columns) ? o.columns : [])
+      .filter((entry) => entry && typeof entry === "object" && typeof entry.key === "string")
+      .map((entry, index) => [entry.key, index]),
+  );
+  let columns = (model.columns || [])
+    .map((col, index) => ({ ...col, __index: index }))
+    .filter((col) => {
+      const entry = columnConfig.get(col.key);
+      if (entry && entry.visible === false) return false;
+      const optionKey = COLUMN_OPTION[col.key];
+      return !optionKey || on(o, optionKey, true);
+    });
   if (!columns.length) return "";
+  if (columnOrder.size) {
+    columns.sort(
+      (a, b) =>
+        (columnOrder.has(a.key) ? columnOrder.get(a.key) : 10000) -
+          (columnOrder.has(b.key) ? columnOrder.get(b.key) : 10000) ||
+        a.__index - b.__index,
+    );
+  }
 
   let rows = model.rows || [];
   if (model.family === "preprint") {
@@ -720,14 +742,28 @@ function itemsBlock(block, model) {
   }
 
   const widthMode = String(o.column_width || "auto");
-  let weights = columns.map((c) => Number(c.w) || 10);
-  if (widthMode === "equal") weights = columns.map(() => 1);
-  if (widthMode === "first_wide") weights = columns.map((_, i) => (i === 0 ? 2 : 1));
+  const n = columns.length;
+  const baseWeights = columns.map((col, pos) => {
+    if (widthMode === "equal") return 100 / Math.max(1, n);
+    if (widthMode === "first_wide") return pos === 0 ? 42 : n > 1 ? 58 / (n - 1) : 100;
+    return Number(col.w) || 10;
+  });
+  const baseSum = baseWeights.reduce((a, b) => a + b, 0) || 1;
+  const weights = columns.map((col, pos) => {
+    const entry = columnConfig.get(col.key);
+    const custom = Number(entry?.width) || 0;
+    if (custom > 0) return custom;
+    return (baseWeights[pos] / baseSum) * 100;
+  });
   const sum = weights.reduce((a, b) => a + b, 0) || 1;
   const widthPercents = weights.map((w) => ((w / sum) * 100).toFixed(2) + "%");
 
   const alignMode = String(o.align || "auto");
-  const cellAlign = (col) => (alignMode === "auto" ? col.align || "left" : alignMode);
+  const cellAlign = (col) => {
+    const custom = String(columnConfig.get(col.key)?.align || "auto");
+    if (custom !== "auto") return custom;
+    return alignMode === "auto" ? col.align || "left" : alignMode;
+  };
   const fontSize = String(o.font_size || "normal");
   const tight = model.family === "preprint" || columns.length >= 8;
   const cls = [
@@ -742,7 +778,9 @@ function itemsBlock(block, model) {
 
   const head = columns
     .map((col) => {
-      const custom = String(o[`label_${col.key}`] || "").trim();
+      const custom =
+        String(columnConfig.get(col.key)?.label || "").trim() ||
+        String(o[`label_${col.key}`] || "").trim();
       const label = custom || col.label;
       return `<th style="text-align:${cellAlign(col)}">${esc(label).replace(/\n/g, "<br>")}</th>`;
     })

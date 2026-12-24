@@ -50,6 +50,225 @@ TEMPLATE_SETTINGS_SPECS: dict[str, dict[str, Any]] = {
 }
 TEMPLATE_SETTINGS_DEFAULTS: dict[str, Any] = {k: v["default"] for k, v in TEMPLATE_SETTINGS_SPECS.items()}
 
+# ---------------------------------------------------------------------------
+# 表格列配置（items.options.columns）：列显示 / 顺序 / 宽度 / 对齐 / 自定义表头
+# 默认值 = 改造前写死的列版式；旧模板没有 columns 时按 show_* / label_* 迁移。
+# ---------------------------------------------------------------------------
+
+COLUMN_SHOW_KEYS: dict[str, str] = {
+    "item_no": "show_item_no",
+    "code": "show_code",
+    "unit_price": "show_unit_price",
+    "qty": "show_qty",
+    "total": "show_total",
+    "system": "show_system",
+    "real": "show_real",
+    "difference": "show_difference",
+    "cashier": "show_cashier",
+    "closed_at": "show_closed_at",
+    "due_date": "show_due_date",
+    "days_overdue": "show_days_overdue",
+    "paid": "show_paid",
+    "pending": "show_pending",
+}
+
+COLUMN_LABEL_KEYS: dict[str, str] = {
+    "item_no": "label_item_no",
+    "code": "label_code",
+    "unit_price": "label_unit_price",
+    "qty": "label_qty",
+    "total": "label_total",
+}
+
+COLUMN_ALIGN_CHOICES = ["auto", "left", "center", "right"]
+
+
+def _col_defs(*rows: tuple[str, str]) -> list[dict[str, Any]]:
+    return [
+        {
+            "key": key,
+            "label": label,
+            "show_key": COLUMN_SHOW_KEYS.get(key),
+            "label_key": COLUMN_LABEL_KEYS.get(key),
+        }
+        for key, label in rows
+    ]
+
+
+_DOC_ORDER_COLS = [
+    ("item_no", "Nro. / Item"),
+    ("code", "Código"),
+    ("desc", "Descripción"),
+    ("unit_price", "Precio unitario"),
+    ("qty", "Cantidad"),
+    ("total", "Total"),
+]
+_DOC_STATEMENT_COLS = [
+    ("order_no", "Nro. Orden"),
+    ("date", "Fecha Emisión"),
+    ("due_date", "Vencimiento"),
+    ("days_overdue", "Días Vencidos"),
+    ("total", "Total"),
+    ("paid", "Pagado"),
+    ("pending", "Pendiente"),
+]
+
+TABLE_COLUMN_DEFS: dict[str, list[dict[str, Any]]] = {
+    "sales_order": _col_defs(*_DOC_ORDER_COLS),
+    "quotation": _col_defs(*_DOC_ORDER_COLS),
+    "purchase_order": _col_defs(
+        ("item_no", "Nro. / Item"),
+        ("desc", "Descripción"),
+        ("code", "SKU / Ref"),
+        ("qty", "Cantidad / Pedido"),
+        ("unit_price", "Precio unitario"),
+        ("total", "Total / Importe"),
+        ("received", "Recibido"),
+        ("pending", "Pendiente"),
+    ),
+    "client_statement": _col_defs(*_DOC_STATEMENT_COLS),
+    "shift_close": _col_defs(
+        ("label", "Canal"), ("system", "Sistema"), ("real", "Real"), ("difference", "Diferencia")
+    ),
+    "daily_close": _col_defs(
+        ("label", "Turno"),
+        ("cashier", "Cajero"),
+        ("closed_at", "Cierre"),
+        ("system", "Sistema USD"),
+        ("real", "Real USD"),
+        ("difference", "Diferencia"),
+    ),
+}
+
+
+def _default_columns(doc_type: str, legacy_opts: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
+    """按单据的列注册表生成默认列配置；可带入旧模板的 show_* / label_* 值。"""
+    legacy_opts = legacy_opts if isinstance(legacy_opts, dict) else {}
+    entries: list[dict[str, Any]] = []
+    for spec in TABLE_COLUMN_DEFS.get(doc_type, []):
+        visible = True
+        show_key = spec.get("show_key")
+        if show_key and isinstance(legacy_opts.get(show_key), bool):
+            visible = legacy_opts[show_key]
+        label = ""
+        label_key = spec.get("label_key")
+        if label_key and isinstance(legacy_opts.get(label_key), str):
+            label = legacy_opts[label_key].strip()[:30]
+        entries.append(
+            {"key": spec["key"], "visible": visible, "width": 0, "align": "auto", "label": label}
+        )
+    return entries
+
+
+def _normalize_columns(doc_type: str, raw: Any, legacy_opts: Any = None) -> list[dict[str, Any]]:
+    specs = TABLE_COLUMN_DEFS.get(doc_type) or []
+    spec_by_key = {spec["key"]: spec for spec in specs}
+    legacy_opts = legacy_opts if isinstance(legacy_opts, dict) else {}
+    if raw is None:
+        return _default_columns(doc_type, legacy_opts)
+    if not isinstance(raw, list):
+        raise TemplateValidationError("COLUMNS_INVALID", "columns 必须是数组")
+    seen: set[str] = set()
+    normalized: list[dict[str, Any]] = []
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise TemplateValidationError("COLUMNS_ENTRY_INVALID", f"第 {index + 1} 列必须是对象")
+        key = item.get("key")
+        if not isinstance(key, str) or key not in spec_by_key:
+            raise TemplateValidationError("COLUMNS_UNKNOWN", f"第 {index + 1} 列 key 无效：{key!r}")
+        if key in seen:
+            raise TemplateValidationError("COLUMNS_DUPLICATE", f"列重复：{key}")
+        unknown_fields = sorted(set(item) - {"key", "visible", "width", "align", "label"})
+        if unknown_fields:
+            raise TemplateValidationError(
+                "COLUMNS_FIELD_UNKNOWN", f"列 {key} 含未知字段：{', '.join(unknown_fields)}"
+            )
+        seen.add(key)
+        spec = spec_by_key[key]
+        show_key = spec.get("show_key")
+        default_visible = True
+        if show_key and isinstance(legacy_opts.get(show_key), bool):
+            default_visible = legacy_opts[show_key]
+        visible = item.get("visible", default_visible)
+        if not isinstance(visible, bool):
+            raise TemplateValidationError("COLUMNS_FIELD_TYPE", f"列 {key} 的 visible 必须是布尔值")
+        width = item.get("width", 0)
+        if isinstance(width, bool) or not isinstance(width, int):
+            raise TemplateValidationError("COLUMNS_FIELD_TYPE", f"列 {key} 的 width 必须是整数")
+        if width < 0 or width > 60:
+            raise TemplateValidationError("COLUMNS_FIELD_RANGE", f"列 {key} 的 width 须在 0–60 之间")
+        align = item.get("align", "auto")
+        if align not in COLUMN_ALIGN_CHOICES:
+            raise TemplateValidationError(
+                "COLUMNS_FIELD_ENUM", f"列 {key} 的 align 只能是 {' / '.join(COLUMN_ALIGN_CHOICES)}"
+            )
+        label_key = spec.get("label_key")
+        default_label = ""
+        if label_key and isinstance(legacy_opts.get(label_key), str):
+            default_label = legacy_opts[label_key].strip()[:30]
+        label = item.get("label", default_label)
+        if not isinstance(label, str):
+            raise TemplateValidationError("COLUMNS_FIELD_TYPE", f"列 {key} 的 label 必须是文本")
+        label = label.strip()
+        if len(label) > 30:
+            raise TemplateValidationError("COLUMNS_FIELD_RANGE", f"列 {key} 的 label 最长 30 个字符")
+        normalized.append(
+            {"key": key, "visible": visible, "width": width, "align": align, "label": label}
+        )
+    for spec in specs:
+        if spec["key"] in seen:
+            continue
+        default_entry = _default_columns(doc_type, legacy_opts)
+        normalized.append(next(e for e in default_entry if e["key"] == spec["key"]))
+    return normalized
+
+
+def column_config_map(opts: Any) -> dict[str, dict[str, Any]]:
+    """渲染器读取 items.options.columns → {key: entry}（缺省/非法安全）。"""
+    raw = opts.get("columns") if isinstance(opts, dict) else None
+    result: dict[str, dict[str, Any]] = {}
+    if isinstance(raw, list):
+        for entry in raw:
+            if isinstance(entry, dict) and isinstance(entry.get("key"), str):
+                result[entry["key"]] = entry
+    return result
+
+
+def column_order(opts: Any) -> dict[str, int]:
+    raw = opts.get("columns") if isinstance(opts, dict) else None
+    if not isinstance(raw, list):
+        return {}
+    order: dict[str, int] = {}
+    for index, entry in enumerate(raw):
+        if isinstance(entry, dict) and isinstance(entry.get("key"), str):
+            order.setdefault(entry["key"], index)
+    return order
+
+
+def column_visible(opts: Any, key: str) -> bool:
+    """列可见 = 新配置 visible !== false 且旧 show_* 开关不为 false（兼容旧模板）。"""
+    entry = column_config_map(opts).get(key)
+    if entry is not None and entry.get("visible") is False:
+        return False
+    show_key = COLUMN_SHOW_KEYS.get(key)
+    if show_key and isinstance(opts, dict) and opts.get(show_key) is False:
+        return False
+    return True
+
+
+def column_custom_label(opts: Any, key: str) -> str:
+    entry = column_config_map(opts).get(key)
+    if entry and str(entry.get("label") or "").strip():
+        return str(entry["label"]).strip()
+    label_key = COLUMN_LABEL_KEYS.get(key)
+    if label_key and isinstance(opts, dict):
+        return str(opts.get(label_key) or "").strip()
+    return ""
+
+
+def column_entry(opts: Any, key: str) -> dict[str, Any]:
+    return column_config_map(opts).get(key) or {}
+
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 STATUS_DRAFT = "draft"
@@ -202,6 +421,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "label_unit_price": {"type": "text", "default": "", "max_len": 30, "label": "Encabezado personalizado: Precio unitario"},
                 "label_qty": {"type": "text", "default": "", "max_len": 30, "label": "Encabezado personalizado: Cantidad"},
                 "label_total": {"type": "text", "default": "", "max_len": 30, "label": "Encabezado personalizado: Total"},
+                "columns": {"type": "columns", "default": [], "label": "Columnas de la tabla"},
             },
         },
         "totals": {
@@ -405,6 +625,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_difference": {"type": "bool", "default": True, "label": "Mostrar columna Diferencia"},
                 "show_cashier": {"type": "bool", "default": True, "label": "Mostrar columna Cajero (Acta diaria)"},
                 "show_closed_at": {"type": "bool", "default": True, "label": "Mostrar columna Cierre (Acta diaria)"},
+                "columns": {"type": "columns", "default": [], "label": "Columnas de la tabla"},
             },
         },
         "totals": {
@@ -477,6 +698,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_paid": {"type": "bool", "default": True, "label": "Mostrar columna Pagado"},
                 "show_pending": {"type": "bool", "default": True, "label": "Mostrar columna Pendiente"},
                 "highlight_overdue": {"type": "bool", "default": True, "label": "Resaltar días vencidos en rojo"},
+                "columns": {"type": "columns", "default": [], "label": "Columnas de la tabla"},
             },
         },
         "footer": {
@@ -702,6 +924,8 @@ def default_body(doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
         options = _default_options(family, block_type)
         options.update(overrides.get(block_type, {}))
         options.update(doc_overrides.get(block_type, {}))
+        if block_type == "items" and doc_type in TABLE_COLUMN_DEFS:
+            options["columns"] = _default_columns(doc_type, options)
         blocks.append(
             {
                 "type": block_type,
@@ -759,7 +983,7 @@ def _validate_option_value(block_type: str, key: str, spec: dict[str, Any], valu
 
 
 def _validate_options(
-    family: str, block_type: str, raw_options: Any
+    doc_type: str, family: str, block_type: str, raw_options: Any
 ) -> dict[str, Any]:
     specs = BLOCK_DEFS[family][block_type]["options"]
     if raw_options is None:
@@ -773,6 +997,9 @@ def _validate_options(
         )
     normalized: dict[str, Any] = {}
     for key, spec in specs.items():
+        if key == "columns":
+            normalized[key] = _normalize_columns(doc_type, raw_options.get(key), raw_options)
+            continue
         value = raw_options.get(key, deepcopy(spec["default"]))
         normalized[key] = _validate_option_value(block_type, key, spec, value)
     return normalized
@@ -870,7 +1097,7 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
             {
                 "type": block_type,
                 "enabled": enabled,
-                "options": _validate_options(family, block_type, raw.get("options")),
+                "options": _validate_options(doc_type, family, block_type, raw.get("options")),
             }
         )
 
@@ -974,6 +1201,11 @@ def hydrate_body(doc_type: str, paper: str, renderer: str, body: Optional[dict[s
             for key, value in defaults[btype].items():
                 if key not in opts:
                     opts[key] = value
+            if btype == "items" and doc_type in TABLE_COLUMN_DEFS:
+                try:
+                    opts["columns"] = _normalize_columns(doc_type, raw_opts.get("columns"), opts)
+                except TemplateValidationError:
+                    opts["columns"] = _default_columns(doc_type, opts)
             item["options"] = opts
         blocks.append(item)
     raw_settings = body.get("settings") if isinstance(body.get("settings"), dict) else {}
@@ -1285,4 +1517,5 @@ def get_meta() -> dict[str, Any]:
             "defaults": TEMPLATE_SETTINGS_DEFAULTS,
             "options": [{"key": key, **spec} for key, spec in TEMPLATE_SETTINGS_SPECS.items()],
         },
+        "table_columns": TABLE_COLUMN_DEFS,
     }

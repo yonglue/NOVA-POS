@@ -323,7 +323,7 @@
                   v-if="block.enabled && blockOptions(block.type).length && openBlocks[block.type] === true"
                   class="space-y-1.5 border-t border-line px-2 py-2"
                 >
-                  <div v-for="opt in blockOptions(block.type)" :key="opt.key" class="flex flex-wrap items-center justify-between gap-2">
+                  <div v-for="opt in genericBlockOptions(block.type)" :key="opt.key" class="flex flex-wrap items-center justify-between gap-2">
                     <label :for="`opt-${block.type}-${opt.key}`" class="text-xs text-muted">{{ $tv(opt.label) }}</label>
                     <input
                       v-if="opt.type === 'bool'"
@@ -372,6 +372,83 @@
                       :maxlength="opt.max_len || 200"
                       class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
                     />
+                  </div>
+                  <div
+                    v-if="block.type === 'items' && tableColumnDefs.length"
+                    class="mt-2 space-y-1.5 rounded-lg border border-line bg-surface p-2"
+                    data-testid="print-items-columns"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[11px] font-bold text-primary">{{ $tv("Columnas de la tabla") }}</span>
+                      <span class="text-[10px] text-muted">{{ $tv("Arrastrar para ordenar") }}</span>
+                    </div>
+                    <div
+                      v-for="col in blockColumnEntries(block)"
+                      :key="col.key"
+                      class="rounded-md border bg-surface-raised p-1.5 transition-colors"
+                      :class="columnDragKey && columnDropKey === col.key && columnDragKey !== col.key ? 'border-accent ring-1 ring-accent/40' : 'border-line'"
+                      :data-testid="`print-column-${col.key}`"
+                      @dragover.prevent="onColumnDragOver(col.key, $event)"
+                      @drop.prevent="onColumnDrop(block, col.key)"
+                    >
+                      <div class="flex items-center gap-1.5">
+                        <span
+                          class="inline-flex h-6 w-5 shrink-0 cursor-grab select-none items-center justify-center rounded text-muted hover:bg-surface hover:text-primary active:cursor-grabbing"
+                          draggable="true"
+                          :title="$tv('Arrastrar para ordenar')"
+                          :aria-label="$tv('Arrastrar para ordenar')"
+                          :data-testid="`print-column-drag-${col.key}`"
+                          @dragstart="onColumnDragStart(col.key, $event)"
+                          @dragend="resetColumnDrag"
+                        ><GripVertical class="h-3.5 w-3.5" /></span>
+                        <input
+                          :id="`col-on-${block.type}-${col.key}`"
+                          type="checkbox"
+                          class="h-4 w-4 shrink-0 accent-accent"
+                          :checked="columnVisible(block, col)"
+                          :data-testid="`print-column-visible-${col.key}`"
+                          @change="setColumnVisible(block, col, $event.target.checked)"
+                        />
+                        <label
+                          :for="`col-on-${block.type}-${col.key}`"
+                          class="min-w-0 flex-1 cursor-pointer select-none truncate text-[11px] font-semibold text-primary"
+                        >{{ $tv(columnDefFor(col.key).label) }}</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="60"
+                          step="1"
+                          :value="col.width || 0"
+                          :title="$tv('Ancho relativo (0 = automático)')"
+                          :aria-label="$tv('Ancho relativo (0 = automático)')"
+                          class="w-11 rounded border border-line bg-surface px-1 py-0.5 text-[11px] text-primary outline-none focus:border-accent"
+                          :data-testid="`print-column-width-${col.key}`"
+                          @input="col.width = Math.max(0, Math.min(60, Number($event.target.value) || 0))"
+                        />
+                      </div>
+                      <div class="mt-1 grid grid-cols-[minmax(0,1fr)_82px] gap-1">
+                        <input
+                          type="text"
+                          maxlength="30"
+                          :value="col.label || ''"
+                          :placeholder="$tv(columnDefFor(col.key).label)"
+                          class="min-w-0 rounded border border-line bg-surface px-1.5 py-0.5 text-[11px] text-primary outline-none focus:border-accent"
+                          :data-testid="`print-column-label-${col.key}`"
+                          @input="setColumnLabel(block, col, $event.target.value)"
+                        />
+                        <select
+                          :value="col.align || 'auto'"
+                          class="min-w-0 rounded border border-line bg-surface px-1 py-0.5 text-[11px] text-primary outline-none focus:border-accent"
+                          :data-testid="`print-column-align-${col.key}`"
+                          @change="col.align = $event.target.value"
+                        >
+                          <option value="auto">{{ $tv("Automático") }}</option>
+                          <option value="left">{{ $tv("Izquierda") }}</option>
+                          <option value="center">{{ $tv("Centro") }}</option>
+                          <option value="right">{{ $tv("Derecha") }}</option>
+                        </select>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -669,6 +746,10 @@ const labelLimits = computed(
 );
 const labelLayoutOptions = computed(() => meta.value?.label_layout?.options || []);
 const templateSettingsOptions = computed(() => meta.value?.template_settings?.options || []);
+const tableColumnDefs = computed(() => meta.value?.table_columns?.[current.value?.doc_type] || []);
+const columnDragKey = ref("");
+const columnDropKey = ref("");
+
 const layoutChoiceName = (choice) =>
   ({
     auto: "Automático",
@@ -841,12 +922,113 @@ const dirty = computed(() => Boolean(draft.value) && JSON.stringify(draft.value)
 const blockLabel = (type) => blockDefs.value[type]?.label || type;
 const blockOptions = (type) =>
   Object.entries(blockDefs.value[type]?.options || {}).map(([key, spec]) => ({ key, ...spec }));
+const genericBlockOptions = (type) => {
+  const legacyKeys = new Set(
+    tableColumnDefs.value.flatMap((def) => [def.show_key, def.label_key].filter(Boolean)),
+  );
+  return blockOptions(type).filter((opt) => opt.type !== "columns" && !legacyKeys.has(opt.key));
+};
+
+const columnDefFor = (key) =>
+  tableColumnDefs.value.find((def) => def.key === key) || { key, label: key };
+const blockColumnEntries = (block) =>
+  Array.isArray(block?.options?.columns) ? block.options.columns : [];
+const columnVisible = (block, col) => {
+  if (col.visible === false) return false;
+  const showKey = columnDefFor(col.key).show_key;
+  if (showKey && block.options?.[showKey] === false) return false;
+  return true;
+};
+function setColumnVisible(block, col, checked) {
+  col.visible = Boolean(checked);
+  const showKey = columnDefFor(col.key).show_key;
+  if (showKey) block.options[showKey] = Boolean(checked);
+}
+function setColumnLabel(block, col, value) {
+  col.label = String(value || "").slice(0, 30);
+  const labelKey = columnDefFor(col.key).label_key;
+  if (labelKey) block.options[labelKey] = col.label;
+}
+function defaultColumnsFor(docType) {
+  const defs = meta.value?.table_columns?.[docType] || [];
+  return defs.map((def) => ({ key: def.key, visible: true, width: 0, align: "auto", label: "" }));
+}
+function ensureBodyColumns(body, docType) {
+  const defs = meta.value?.table_columns?.[docType] || [];
+  if (!body || !defs.length) return;
+  const items = (body.blocks || []).find((block) => block && block.type === "items");
+  if (!items) return;
+  const opts = items.options || (items.options = {});
+  const raw = Array.isArray(opts.columns) ? opts.columns : [];
+  const byKey = new Map();
+  for (const entry of raw) {
+    if (entry && typeof entry === "object" && defs.some((def) => def.key === entry.key)) {
+      byKey.set(entry.key, { ...entry });
+    }
+  }
+  const next = [];
+  for (const def of defs) {
+    const legacyVisible = def.show_key && opts[def.show_key] === false ? false : true;
+    const legacyLabel = def.label_key ? String(opts[def.label_key] || "").trim() : "";
+    const existing = byKey.get(def.key);
+    if (existing) {
+      next.push({
+        key: def.key,
+        visible: existing.visible !== false && legacyVisible,
+        width: Math.max(0, Math.min(60, Number(existing.width) || 0)),
+        align: ["auto", "left", "center", "right"].includes(existing.align) ? existing.align : "auto",
+        label: String(existing.label || legacyLabel || "").trim().slice(0, 30),
+      });
+    } else {
+      next.push({
+        key: def.key,
+        visible: legacyVisible,
+        width: 0,
+        align: "auto",
+        label: legacyLabel,
+      });
+    }
+  }
+  opts.columns = next;
+}
+function onColumnDragStart(key, event) {
+  columnDragKey.value = key;
+  columnDropKey.value = "";
+  if (event?.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", key);
+  }
+}
+function onColumnDragOver(key, event) {
+  event?.preventDefault?.();
+  columnDropKey.value = key;
+}
+function onColumnDrop(block, targetKey) {
+  const list = block?.options?.columns;
+  if (!Array.isArray(list) || !columnDragKey.value) return;
+  const from = list.findIndex((entry) => entry.key === columnDragKey.value);
+  const to = list.findIndex((entry) => entry.key === targetKey);
+  if (from < 0 || to < 0 || from === to) {
+    resetColumnDrag();
+    return;
+  }
+  const [moved] = list.splice(from, 1);
+  list.splice(to, 0, moved);
+  resetColumnDrag();
+}
+function resetColumnDrag() {
+  columnDragKey.value = "";
+  columnDropKey.value = "";
+}
 
 function resetBlock(block) {
   const specs = blockDefs.value[block.type]?.options || {};
   const next = {};
   for (const [key, spec] of Object.entries(specs)) {
     next[key] = JSON.parse(JSON.stringify(spec.default));
+  }
+  if (block.type === "items" && tableColumnDefs.value.length) {
+    next.columns = defaultColumnsFor(current.value?.doc_type);
   }
   block.options = next;
 }
@@ -933,6 +1115,7 @@ function applyDetail(detail) {
   if (current.value?.doc_type === "label" && !body.layout) {
     body.layout = { ...(meta.value?.label_layout?.defaults || {}) };
   }
+  ensureBodyColumns(body, current.value?.doc_type || detail.doc_type);
   draft.value = body;
   savedSnapshot.value = JSON.stringify(draft.value);
   nameInput.value = detail.name || "";
@@ -1064,6 +1247,7 @@ function normalizeImportedBody(raw) {
       ...(source.layout && typeof source.layout === "object" ? source.layout : {}),
     };
   }
+  ensureBodyColumns(body, current.value?.doc_type);
   return body;
 }
 
@@ -1152,6 +1336,27 @@ function diffBodies(baseBody, nextBody) {
     for (const key of keys) {
       const av = a?.options?.[key];
       const bv = b?.options?.[key];
+      if (key === "columns" && Array.isArray(av) && Array.isArray(bv)) {
+        const aCols = new Map(av.map((entry) => [entry.key, entry]));
+        const bCols = new Map(bv.map((entry) => [entry.key, entry]));
+        const aOrder = av.map((entry) => entry.key).join(" → ");
+        const bOrder = bv.map((entry) => entry.key).join(" → ");
+        if (aOrder !== bOrder) rows.push({ label: `${type}.columns.orden`, from: aOrder, to: bOrder });
+        for (const colKey of new Set([...aCols.keys(), ...bCols.keys()])) {
+          const left = aCols.get(colKey) || {};
+          const right = bCols.get(colKey) || {};
+          for (const field of ["visible", "width", "align", "label"]) {
+            if (String(left[field] ?? "") !== String(right[field] ?? "")) {
+              rows.push({
+                label: `${type}.columns.${colKey}.${field}`,
+                from: String(left[field] ?? "—"),
+                to: String(right[field] ?? "—"),
+              });
+            }
+          }
+        }
+        continue;
+      }
       if (JSON.stringify(av) !== JSON.stringify(bv)) {
         rows.push({ label: `${type}.${key}`, from: String(av ?? "—"), to: String(bv ?? "—") });
       }

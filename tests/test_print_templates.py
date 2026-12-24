@@ -619,3 +619,73 @@ def test_template_settings_defaults_validation_and_legacy_hydrate(client):
     bad = json.loads(json.dumps(default))
     bad["settings"] = "x"
     assert _put_error(client, f"{BASE}/sales_order/a4/pdf", bad)["code"] == "SETTINGS_INVALID"
+
+
+def test_table_columns_defaults_validation_and_legacy_hydrate(client):
+    meta = client.get(f"{BASE}/meta").json()
+    assert [c["key"] for c in meta["table_columns"]["sales_order"]] == [
+        "item_no", "code", "desc", "unit_price", "qty", "total",
+    ]
+    assert [c["key"] for c in meta["table_columns"]["client_statement"]] == [
+        "order_no", "date", "due_date", "days_overdue", "total", "paid", "pending",
+    ]
+
+    body = svc.default_body("sales_order", "a4", "pdf")
+    opts = {b["type"]: b for b in body["blocks"]}["items"]["options"]
+    assert [c["key"] for c in opts["columns"]] == [
+        "item_no", "code", "desc", "unit_price", "qty", "total",
+    ]
+    assert all(c["visible"] and c["width"] == 0 and c["align"] == "auto" and c["label"] == "" for c in opts["columns"])
+
+    # 修改：隐藏序号、代码挪到第一、描述加宽、总价右对齐、自定义表头
+    cols = opts["columns"]
+    code = next(c for c in cols if c["key"] == "code")
+    cols.remove(code)
+    cols.insert(0, {**code, "label": "SKU"})
+    next(c for c in cols if c["key"] == "item_no")["visible"] = False
+    next(c for c in cols if c["key"] == "desc")["width"] = 40
+    next(c for c in cols if c["key"] == "total")["align"] = "right"
+    normalized = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    ncols = {b["type"]: b["options"] for b in normalized["blocks"]}["items"]["columns"]
+    assert [c["key"] for c in ncols][0] == "code"
+    assert ncols[0]["label"] == "SKU"
+    assert next(c for c in ncols if c["key"] == "item_no")["visible"] is False
+
+    # 旧模板（无 columns）按 show_* / label_* 迁移
+    legacy = svc.default_body("sales_order", "a4", "pdf")
+    lopts = {b["type"]: b for b in legacy["blocks"]}["items"]["options"]
+    lopts.pop("columns")
+    lopts["show_code"] = False
+    lopts["label_item_no"] = "Ítem"
+    hydrated = svc.hydrate_body("sales_order", "a4", "pdf", legacy)
+    hcols = {b["type"]: b["options"] for b in hydrated["blocks"]}["items"]["columns"]
+    assert next(c for c in hcols if c["key"] == "code")["visible"] is False
+    assert next(c for c in hcols if c["key"] == "item_no")["label"] == "Ítem"
+
+    # 校验错误码
+    bad = svc.default_body("sales_order", "a4", "pdf")
+    bopts = {b["type"]: b for b in bad["blocks"]}["items"]["options"]
+    bopts["columns"][0]["key"] = "nope"
+    try:
+        svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+        raise AssertionError("should fail")
+    except svc.TemplateValidationError as exc:
+        assert exc.code == "COLUMNS_UNKNOWN"
+
+    bad = svc.default_body("sales_order", "a4", "pdf")
+    bopts = {b["type"]: b for b in bad["blocks"]}["items"]["options"]
+    bopts["columns"][0]["width"] = 99
+    try:
+        svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+        raise AssertionError("should fail")
+    except svc.TemplateValidationError as exc:
+        assert exc.code == "COLUMNS_FIELD_RANGE"
+
+    bad = svc.default_body("sales_order", "a4", "pdf")
+    bopts = {b["type"]: b for b in bad["blocks"]}["items"]["options"]
+    bopts["columns"] = "x"
+    try:
+        svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+        raise AssertionError("should fail")
+    except svc.TemplateValidationError as exc:
+        assert exc.code == "COLUMNS_INVALID"

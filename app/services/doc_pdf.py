@@ -35,7 +35,16 @@ from reportlab.platypus import (
 )
 
 from app.config import UPLOAD_DIR
-from app.services.print_templates import apply_pdf_copies, layout_blocks, layout_settings
+from app.services.print_templates import (
+    apply_pdf_copies,
+    column_config_map,
+    column_custom_label,
+    column_entry,
+    column_order,
+    column_visible,
+    layout_blocks,
+    layout_settings,
+)
 from app.services.quotation_pdf import FONT_FAMILY, register_fonts
 from app.services.payroll_slips import slip_amount, slip_fit, slip_wrap
 
@@ -706,14 +715,18 @@ def _signatures(pairs, st):
 
 # 列名 → 模板选项 key（多语言表头都认）；匹配不到的列永远保留。
 _COLUMN_OPTION_ALIASES = {
-    "item_no": ("item", "#", "nro", "nro.", "no.", "序号"),
+    "item_no": ("item", "ítem", "nro. / item", "#", "nro", "nro.", "no.", "序号"),
     "code": ("código", "codigo", "代码", "code", "sku / ref"),
-    "unit_price": ("p. unit.", "p.u.", "precio unit.", "单价", "unit price"),
-    "qty": ("cant.", "cant", "cantidad", "数量", "qty", "qty."),
-    "total": ("total", "金额", "importe"),
+    "desc": ("descripción", "descripcion", "描述", "description"),
+    "unit_price": ("p. unit.", "p. unit", "p.u.", "p. unitario", "precio unit.", "单价", "unit price"),
+    "qty": ("cant.", "cant", "cantidad", "cantidad / pedido", "pedido", "数量", "qty", "qty."),
+    "total": ("total", "total / importe", "金额", "importe"),
+    "received": ("recibido", "received"),
+    "pending": ("pendiente", "pend.", "pending"),
+    "label": ("canal", "turno", "label"),
     "system": ("sistema", "sistema usd", "system"),
     "real": ("real", "real usd"),
-    "difference": ("diferencia", "difference"),
+    "difference": ("diferencia", "diferencia usd", "difference"),
     "cashier": ("cajero", "cashier"),
     "closed_at": ("cierre", "fecha cierre", "closed at"),
 }
@@ -728,44 +741,77 @@ def _column_option_key(label) -> Optional[str]:
 
 
 def _filter_item_columns(columns, rows, opts):
-    """按模板 items 选项去掉列、替换自定义表头，并重算列宽比例。"""
-    flags = {
-        "item_no": bool(opts.get("show_item_no", True)),
-        "code": bool(opts.get("show_code", True)),
-        "unit_price": bool(opts.get("show_unit_price", True)),
-        "qty": bool(opts.get("show_qty", True)),
-        "total": bool(opts.get("show_total", True)),
-        "system": bool(opts.get("show_system", True)),
-        "real": bool(opts.get("show_real", True)),
-        "difference": bool(opts.get("show_difference", True)),
-        "cashier": bool(opts.get("show_cashier", True)),
-        "closed_at": bool(opts.get("show_closed_at", True)),
-    }
-    keep = []
+    """按模板列配置去掉/排序/改表头/调宽/对齐列，并同步重排数据行。
+
+    兼容旧模板：没有 columns 时沿用 show_* / label_* 与全局 column_width/align。
+    """
+    config = column_config_map(opts)
+    order = column_order(opts)
+    indexed = []
     for index, column in enumerate(columns):
         key = _column_option_key(column[0])
-        if key and not flags[key]:
+        if key and not column_visible(opts, key):
             continue
-        keep.append(index)
-    if not keep:
+        indexed.append((index, key, column))
+    if not indexed:
         return columns, rows
-    changed_widths = len(keep) != len(columns)
-    ratio_sum = sum(columns[i][1] for i in keep) or 1.0
-    new_columns = []
-    for i in keep:
-        label = columns[i][0]
-        key = _column_option_key(label)
-        custom = str(opts.get(f"label_{key}", "") or "").strip() if key else ""
-        width = columns[i][1] / ratio_sum if changed_widths else columns[i][1]
-        new_columns.append((custom or label, width, columns[i][2]))
-    new_columns = tuple(new_columns)
+
+    # 配置了 columns 的列按配置顺序排；未识别的列保持原顺序排在末尾。
+    if order:
+        indexed.sort(key=lambda item: (order.get(item[1], 10_000) if item[1] else 10_000, item[0]))
+    kept_indices = [item[0] for item in indexed]
+
+    width_mode = str(opts.get("column_width") or "auto")
+    global_align = str(opts.get("align") or "auto")
+    n = len(indexed)
+    custom_widths = False
+    weights = []
+    resolved = []
+    for pos, (_, key, column) in enumerate(indexed):
+        entry = column_entry(opts, key) if key else {}
+        custom_width = entry.get("width") if isinstance(entry, dict) else 0
+        # 权重统一用「百分比份额」：自定义 width 直接是 1–60，未自定义的
+        # 按原比例 ×100，这样 20 就不会和 0.37 这种比例值混用。
+        if isinstance(custom_width, int) and custom_width > 0:
+            custom_widths = True
+            weight = float(custom_width)
+        elif width_mode == "equal":
+            weight = 100.0 / max(1, n)
+        elif width_mode == "first_wide":
+            weight = 42.0 if pos == 0 else (58.0 / (n - 1) if n > 1 else 100.0)
+        else:
+            weight = float(column[1]) * 100.0
+        weights.append(weight)
+
+        custom_label = column_custom_label(opts, key) if key else ""
+        entry_align = str(entry.get("align") or "auto") if isinstance(entry, dict) else "auto"
+        if entry_align in ("left", "center", "right"):
+            align = entry_align
+        elif global_align in ("left", "center"):
+            align = global_align
+        else:
+            align = column[2]
+        resolved.append((custom_label or column[0], align))
+
+    if custom_widths or width_mode in ("equal", "first_wide"):
+        total = sum(weights) or 1.0
+        ratios = [weight / total for weight in weights]
+    elif len(kept_indices) != len(columns):
+        total = sum(weights) or 1.0
+        ratios = [weight / total for weight in weights]
+    else:
+        ratios = [float(column[1]) for _, _, column in indexed]
+
+    new_columns = tuple(
+        (resolved[i][0], ratios[i], resolved[i][1]) for i in range(n)
+    )
+    reordered = kept_indices != list(range(len(columns)))
     new_rows = (
-        [tuple(row[i] for i in keep if i < len(row)) for row in rows]
-        if changed_widths
+        [tuple(row[i] for i in kept_indices if i < len(row)) for row in rows]
+        if reordered
         else rows
     )
     return new_columns, new_rows
-
 
 _PAPER_SIZES_PT = {"a4": (595.28, 841.89), "a5": (419.53, 595.28), "letter": (612.0, 792.0)}
 
@@ -885,8 +931,9 @@ def build_a4_document(
                 rows_per_page = int(items_opts.get("rows_per_page") or 0)
             compact_rows = bool(items_opts.get("compact", compact_rows))
             item_font_size = str(items_opts.get("font_size") or "normal")
-            item_text_align = str(items_opts.get("align") or "auto")
-            item_width_mode = str(items_opts.get("column_width") or "auto")
+            # 列宽/对齐已在 _filter_item_columns 里按列解析完毕
+            item_text_align = "auto"
+            item_width_mode = "auto"
             item_striped = bool(items_opts.get("striped", True))
         totals_opts = blocks.get("totals")
         show_totals = totals_opts is not None
