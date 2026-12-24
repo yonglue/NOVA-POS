@@ -525,3 +525,65 @@ def test_pdf_custom_headers_and_thermal_new_options_defaults():
     b58 = {x["type"]: x["options"] for x in t58["blocks"]}
     assert b58["header"]["show_address"] is False
     assert b58["header"]["show_phone"] is False
+
+
+def test_label_layout_options_defaults_validation_and_legacy_hydrate(client):
+    default = _body_for(client, "label", "label", "html")["body"]
+    assert default["layout"] == {
+        "padding_mm": 0,
+        "border_style": "auto",
+        "border_width": 0,
+        "block_gap_mm": 0,
+        "font_scale": 100,
+        "a4_cols": 0,
+        "a4_rows": 0,
+        "a4_margin_mm": 8,
+        "start_cell": 1,
+    }
+    # 合法自定义版式可保存并读回
+    body = json.loads(json.dumps(default))
+    body["layout"].update({
+        "padding_mm": 3,
+        "border_style": "dashed",
+        "border_width": 1,
+        "block_gap_mm": 2,
+        "font_scale": 120,
+        "a4_cols": 3,
+        "a4_rows": 4,
+        "a4_margin_mm": 10,
+        "start_cell": 5,
+    })
+    res = client.put(f"{BASE}/label/label/html", json={"body": body, "activate": True})
+    assert res.status_code == 200, res.text
+    saved = _body_for(client, "label", "label", "html")["body"]
+    assert saved["layout"]["border_style"] == "dashed"
+    assert saved["layout"]["font_scale"] == 120
+    assert saved["layout"]["a4_cols"] == 3
+    assert saved["layout"]["start_cell"] == 5
+
+    # 老版本 body 没有 layout：读取时自动补齐默认值
+    legacy = json.loads(json.dumps(default))
+    legacy.pop("layout")
+    res = client.put(f"{BASE}/label/label/html", json={"body": legacy, "activate": True})
+    assert res.status_code == 200, res.text
+    hydrated = _body_for(client, "label", "label", "html")["body"]
+    assert hydrated["layout"] == default["layout"]
+
+    # 非法值校验
+    bad = json.loads(json.dumps(default))
+    bad["layout"]["padding_mm"] = 9
+    assert _put_error(client, f"{BASE}/label/label/html", bad)["code"] == "OPTION_RANGE"
+    bad = json.loads(json.dumps(default))
+    bad["layout"]["border_style"] = "double"
+    assert _put_error(client, f"{BASE}/label/label/html", bad)["code"] == "OPTION_ENUM"
+    bad = json.loads(json.dumps(default))
+    bad["layout"]["nope"] = 1
+    assert _put_error(client, f"{BASE}/label/label/html", bad)["code"] == "LAYOUT_UNKNOWN"
+    bad = json.loads(json.dumps(default))
+    bad["layout"] = "x"
+    assert _put_error(client, f"{BASE}/label/label/html", bad)["code"] == "LAYOUT_INVALID"
+
+    # 非标签模板不允许 layout
+    pdf_body = _body_for(client, "sales_order", "a4", "pdf")["body"]
+    pdf_body["layout"] = dict(default["layout"])
+    assert _put_error(client, f"{BASE}/sales_order/a4/pdf", pdf_body)["code"] == "LAYOUT_NOT_ALLOWED"

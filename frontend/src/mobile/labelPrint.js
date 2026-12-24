@@ -166,6 +166,42 @@ const escapeHtml = (value) =>
 
 export const LABEL_BLOCKS = ["name", "barcode", "price", "oem", "type"];
 
+export const LABEL_LAYOUT_DEFAULTS = {
+  padding_mm: 0,
+  border_style: "auto",
+  border_width: 0,
+  block_gap_mm: 0,
+  font_scale: 100,
+  a4_cols: 0,
+  a4_rows: 0,
+  a4_margin_mm: 8,
+  start_cell: 1,
+};
+
+const clampInt = (value, min, max, fallback) => {
+  const n = Math.trunc(Number(value));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+};
+
+export function labelLayoutForTemplate(template) {
+  const raw = template && template.layout && typeof template.layout === "object" ? template.layout : {};
+  const borderStyle = String(raw.border_style || "auto");
+  return {
+    padding_mm: clampInt(raw.padding_mm, 0, 6, LABEL_LAYOUT_DEFAULTS.padding_mm),
+    border_style: ["auto", "solid", "dashed", "dotted", "none"].includes(borderStyle)
+      ? borderStyle
+      : "auto",
+    border_width: clampInt(raw.border_width, 0, 5, 0),
+    block_gap_mm: clampInt(raw.block_gap_mm, 0, 6, 0),
+    font_scale: clampInt(raw.font_scale, 70, 130, 100),
+    a4_cols: clampInt(raw.a4_cols, 0, 12, 0),
+    a4_rows: clampInt(raw.a4_rows, 0, 12, 0),
+    a4_margin_mm: clampInt(raw.a4_margin_mm, 0, 20, 8),
+    start_cell: clampInt(raw.start_cell, 1, 60, 1),
+  };
+}
+
 /** 从模板 body 取启用的标签区块（保持模板顺序）；无模板或全关 → null（走旧版式）。 */
 export function labelTemplateBlocks(template) {
   if (!template || !Array.isArray(template.blocks)) return null;
@@ -180,23 +216,37 @@ export function labelPresetForTemplate(preset, template) {
   const size = template && template.paper_size;
   const w = Number(size && size.width_mm);
   const h = Number(size && size.height_mm);
-  if (!(w > 0) || !(h > 0)) return preset;
-  const factor = Math.min(w / preset.w, h / preset.h);
-  const scaled = {
-    ...preset,
-    w: roundMm(w),
-    h: roundMm(h),
-    padding: Math.max(0.8, roundMm(preset.padding * factor)),
-    nameSize: Math.max(5, preset.nameSize * factor),
-    nameHeight: Math.max(4, preset.nameHeight * factor),
-    barcodeMaxH: Math.max(5, preset.barcodeMaxH * factor),
-    oemSize: Math.max(4.5, preset.oemSize * factor),
-    priceSize: Math.max(7, preset.priceSize * factor),
-    typeSize: Math.max(4.5, preset.typeSize * factor),
-    previewBarcodeH: Math.max(12, preset.previewBarcodeH * factor),
-  };
-  scaled.a4Cols = Math.max(1, Math.floor(194 / (scaled.w + Math.max(1, preset.gapX))));
-  scaled.a4Rows = Math.max(1, Math.floor(281 / (scaled.h + Math.max(1, preset.gapY))));
+  let scaled = preset;
+  if (w > 0 && h > 0) {
+    const factor = Math.min(w / preset.w, h / preset.h);
+    scaled = {
+      ...preset,
+      w: roundMm(w),
+      h: roundMm(h),
+      padding: Math.max(0.8, roundMm(preset.padding * factor)),
+      nameSize: Math.max(5, preset.nameSize * factor),
+      nameHeight: Math.max(4, preset.nameHeight * factor),
+      barcodeMaxH: Math.max(5, preset.barcodeMaxH * factor),
+      oemSize: Math.max(4.5, preset.oemSize * factor),
+      priceSize: Math.max(7, preset.priceSize * factor),
+      typeSize: Math.max(4.5, preset.typeSize * factor),
+      previewBarcodeH: Math.max(12, preset.previewBarcodeH * factor),
+    };
+    scaled.a4Cols = Math.max(1, Math.floor(194 / (scaled.w + Math.max(1, preset.gapX))));
+    scaled.a4Rows = Math.max(1, Math.floor(281 / (scaled.h + Math.max(1, preset.gapY))));
+  }
+  const layout = template && template.layout && typeof template.layout === "object" ? template.layout : null;
+  if (layout) {
+    const cols = clampInt(layout.a4_cols, 0, 12, 0);
+    const rows = clampInt(layout.a4_rows, 0, 12, 0);
+    const padding = clampInt(layout.padding_mm, 0, 6, 0);
+    if (cols > 0 || rows > 0 || padding > 0) {
+      scaled = { ...scaled };
+      if (padding > 0) scaled.padding = roundMm(Math.min(padding, 6));
+      if (cols > 0) scaled.a4Cols = cols;
+      if (rows > 0) scaled.a4Rows = rows;
+    }
+  }
   return scaled;
 }
 
@@ -247,6 +297,25 @@ export function buildLabelPrintDocument({
 } = {}) {
   const templateBlocks = labelTemplateBlocks(template);
   const preset = templateBlocks ? labelPresetForTemplate(basePreset, template) : basePreset;
+  const layout = templateBlocks ? labelLayoutForTemplate(template) : null;
+  const fontScale = layout ? layout.font_scale / 100 : 1;
+  const pt = (value) => `${Math.max(3, Math.round(Number(value) * fontScale * 10) / 10)}pt`;
+  const paddingMm =
+    layout && layout.padding_mm > 0
+      ? Math.min(layout.padding_mm, Math.max(0.5, Math.min(preset.w, preset.h) / 4))
+      : preset.padding;
+  const borderWidthMm = layout && layout.border_width > 0 ? layout.border_width : 0.2;
+  const borderStyle = layout ? layout.border_style : "auto";
+  const borderCss =
+    borderStyle === "none"
+      ? "0"
+      : borderStyle === "auto"
+        ? mode === "a4"
+          ? "0"
+          : `${borderWidthMm}mm solid #111`
+        : `${borderWidthMm}mm ${borderStyle} #111`;
+  const blockGapMm = layout && layout.block_gap_mm > 0 ? layout.block_gap_mm : 0;
+  const blockGapCss = blockGapMm > 0 ? ` gap: ${blockGapMm}mm;` : "";
   const blockOpts = {};
   if (templateBlocks) {
     for (const block of templateBlocks) blockOpts[block.type] = block.options || {};
@@ -294,9 +363,9 @@ export function buildLabelPrintDocument({
         const brandSize = Math.max(5, Math.round(fontSize * 0.55));
         const brand =
           bOpt("name", "show_brand", true) && part?.brand
-            ? `<div class="brand"${fontSize > 0 ? ` style="font-size:${brandSize}pt"` : ""}>${escapeHtml(part.brand)}</div>`
+            ? `<div class="brand"${fontSize > 0 ? ` style="font-size:${pt(brandSize)}"` : ""}>${escapeHtml(part.brand)}</div>`
             : "";
-        const nameStyle = `-webkit-line-clamp:${lines};text-align:${align};justify-content:${justify};${fontSize > 0 ? `font-size:${fontSize}pt;` : ""}`;
+        const nameStyle = `-webkit-line-clamp:${lines};text-align:${align};justify-content:${justify};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}`;
         html.push(
           `<div class="name" data-block-type="name" style="${nameStyle}">${brand}${escapeHtml(nameText)}</div>`,
         );
@@ -328,8 +397,8 @@ export function buildLabelPrintDocument({
         const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "right";
         const secondarySize = fontSize > 0 ? Math.max(6, Math.round(fontSize * 0.55)) : 0;
         html.push(`<div class="price" data-block-type="price" style="align-self:stretch;width:100%;text-align:${align};">
-          <span class="main"${fontSize > 0 ? ` style="font-size:${fontSize}pt"` : ""}>${escapeHtml(primary)}</span>
-          ${secondary ? `<span class="secondary"${secondarySize > 0 ? ` style="font-size:${secondarySize}pt"` : ""}>${escapeHtml(secondary)}</span>` : ""}
+          <span class="main"${fontSize > 0 ? ` style="font-size:${pt(fontSize)}"` : ""}>${escapeHtml(primary)}</span>
+          ${secondary ? `<span class="secondary"${secondarySize > 0 ? ` style="font-size:${pt(secondarySize)}"` : ""}>${escapeHtml(secondary)}</span>` : ""}
           ${discountPct > 0 ? `<span class="discount">-${escapeHtml(formatNumber(discountPct, 0))}%</span>` : ""}
         </div>`);
       } else if (block.type === "oem") {
@@ -341,7 +410,7 @@ export function buildLabelPrintDocument({
         const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "left";
         if (parts_text.length) {
           html.push(
-            `<div class="oem" data-block-type="oem" style="text-align:${align};${fontSize > 0 ? `font-size:${fontSize}pt;` : ""}">${escapeHtml(parts_text.join(" · "))}</div>`,
+            `<div class="oem" data-block-type="oem" style="text-align:${align};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}">${escapeHtml(parts_text.join(" · "))}</div>`,
           );
         }
       } else if (block.type === "type") {
@@ -350,7 +419,7 @@ export function buildLabelPrintDocument({
         const alignRaw = String(bOpt("type", "align", "left"));
         const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "left";
         html.push(
-          `<div class="ptype" data-block-type="type" style="text-align:${align};${fontSize > 0 ? `font-size:${fontSize}pt;` : ""}">${escapeHtml(typeLabel)}</div>`,
+          `<div class="ptype" data-block-type="type" style="text-align:${align};${fontSize > 0 ? `font-size:${pt(fontSize)};` : ""}">${escapeHtml(typeLabel)}</div>`,
         );
       }
     }
@@ -361,19 +430,19 @@ export function buildLabelPrintDocument({
   const commonCss = `
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     html, body { margin: 0; padding: 0; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; }
-    .label { width: ${preset.w}mm; height: ${preset.h}mm; padding: ${preset.padding}mm; overflow: hidden; border: 0.2mm solid #111; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; background: #fff; }
-    .name { font-size: ${preset.nameSize}pt; font-weight: 800; line-height: 1.1; text-align: center; height: ${preset.nameHeight}mm; overflow: hidden; display: -webkit-box; -webkit-line-clamp: ${preset.nameLines}; -webkit-box-orient: vertical; }
+    .label { width: ${preset.w}mm; height: ${preset.h}mm; padding: ${paddingMm}mm; overflow: hidden; border: ${borderCss}; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between;${blockGapCss} background: #fff; }
+    .name { font-size: ${pt(preset.nameSize)}; font-weight: 800; line-height: 1.1; text-align: center; height: ${preset.nameHeight}mm; overflow: hidden; display: -webkit-box; -webkit-line-clamp: ${preset.nameLines}; -webkit-box-orient: vertical; }
     .label.no-barcode .name { flex: 1; height: auto; display: flex; align-items: center; justify-content: center; padding: 1mm 0; -webkit-line-clamp: unset; }
     .barcode { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0.6mm 0; }
     .barcode svg { max-width: 100%; max-height: ${barcodeMaxH}mm; width: auto; height: auto; display: block; }
     .foot { display: flex; flex-direction: column; align-items: stretch; gap: 0.8mm; flex-shrink: 0; }
-    .oem { font-size: ${preset.oemSize}pt; font-family: "Courier New", monospace; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .oem { font-size: ${pt(preset.oemSize)}; font-family: "Courier New", monospace; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     .price { margin-left: auto; text-align: right; line-height: 1; white-space: nowrap; }
-    .ptype { display: block; font-size: ${preset.typeSize}pt; font-weight: 800; letter-spacing: 0.04em; color: #444; }
-    .main { display: block; font-size: ${preset.priceSize}pt; font-weight: 900; }
-    .secondary { display: block; font-size: ${Math.max(6, preset.oemSize)}pt; font-weight: 700; margin-top: 0.3mm; }
-    .brand { font-size: ${Math.max(5, preset.oemSize)}pt; font-weight: 700; letter-spacing: 0.04em; color: #444; text-align: center; text-transform: uppercase; }
-    .discount { display: block; font-size: ${Math.max(6, preset.typeSize)}pt; font-weight: 800; color: #b00000; }
+    .ptype { display: block; font-size: ${pt(preset.typeSize)}; font-weight: 800; letter-spacing: 0.04em; color: #444; }
+    .main { display: block; font-size: ${pt(preset.priceSize)}; font-weight: 900; }
+    .secondary { display: block; font-size: ${pt(Math.max(6, preset.oemSize))}; font-weight: 700; margin-top: 0.3mm; }
+    .brand { font-size: ${pt(Math.max(5, preset.oemSize))}; font-weight: 700; letter-spacing: 0.04em; color: #444; text-align: center; text-transform: uppercase; }
+    .discount { display: block; font-size: ${pt(Math.max(6, preset.typeSize))}; font-weight: 800; color: #b00000; }
     .label > .price { align-self: flex-end; }
     .label > .oem { align-self: stretch; }
   `;
@@ -390,8 +459,10 @@ export function buildLabelPrintDocument({
       </body></html>`;
   }
 
-  const offset = Math.max(0, Math.min(preset.a4Cols * preset.a4Rows - 1, (Number(startCell) || 1) - 1));
   const perSheet = preset.a4Cols * preset.a4Rows;
+  const templateStart = layout && layout.start_cell > 1 ? layout.start_cell : 1;
+  const effectiveStartCell = Number(startCell) > 1 ? Number(startCell) : templateStart;
+  const offset = Math.max(0, Math.min(perSheet - 1, (Number(effectiveStartCell) || 1) - 1));
   const pages = [];
   let cursor = 0;
   let pageIndex = 0;
@@ -407,14 +478,18 @@ export function buildLabelPrintDocument({
     pageIndex += 1;
   } while (cursor < flatLabels.length && pageIndex < 1000);
 
+  const a4MarginMm = layout ? layout.a4_margin_mm : 8;
+  const sheetW = Math.max(10, 210 - a4MarginMm * 2);
+  const sheetH = Math.max(10, 297 - a4MarginMm * 2);
+  const keepExplicitBorder = borderStyle !== "auto";
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Etiquetas A4</title>
     <style>
-      @page { size: A4; margin: 8mm; }
+      @page { size: A4; margin: ${a4MarginMm}mm; }
       ${commonCss}
-      .sheet { width: 194mm; height: 281mm; display: grid; grid-template-columns: repeat(${preset.a4Cols}, ${preset.w}mm); grid-template-rows: repeat(${preset.a4Rows}, ${preset.h}mm); gap: ${preset.gapY}mm ${preset.gapX}mm; align-content: start; page-break-after: always; }
+      .sheet { width: ${sheetW}mm; height: ${sheetH}mm; display: grid; grid-template-columns: repeat(${preset.a4Cols}, ${preset.w}mm); grid-template-rows: repeat(${preset.a4Rows}, ${preset.h}mm); gap: ${preset.gapY}mm ${preset.gapX}mm; align-content: start; page-break-after: always; }
       .sheet:last-child { page-break-after: auto; }
       .slot { width: ${preset.w}mm; height: ${preset.h}mm; overflow: hidden; }
-      .slot .label { border: 0; }
+      ${keepExplicitBorder ? "" : ".slot .label { border: 0; }"}
     </style></head><body>
     ${pages.map((slots) => `<div class="sheet">${slots.map((part) => `<div class="slot">${part ? (templateBlocks ? templateLabelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 2.8), width: barcodeBaseWidth * 0.92, fontSize: 6.2 } }) : labelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 2.8), width: barcodeBaseWidth * 0.92, fontSize: 6.2 } })) : ""}</div>`).join("")}</div>`).join("")}
     </body></html>`;

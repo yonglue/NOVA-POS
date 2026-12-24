@@ -1046,6 +1046,9 @@ watch(
     refreshPrintTemplate("label", "label", "html", { maxAgeMs: 30000 })
       .then((template) => {
         labelTemplate.value = template;
+        const start = Number(template?.layout?.start_cell) || 1;
+        const perSheet = Math.max(1, preset.value.a4Cols * preset.value.a4Rows);
+        startCell.value = Math.max(1, Math.min(perSheet, start));
       })
       .catch(() => {});
     if (props.initialPart) {

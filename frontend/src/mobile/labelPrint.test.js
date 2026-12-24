@@ -294,3 +294,73 @@ describe("label template layout parameters", () => {
     expect(html).toContain("text-align:right");
   });
 });
+
+describe("label layout options", () => {
+  const baseTemplate = (layout) => ({
+    paper_size: { width_mm: 40, height_mm: 60 },
+    layout,
+    blocks: [
+      { type: "name", enabled: true, options: {} },
+      { type: "barcode", enabled: false, options: {} },
+      { type: "price", enabled: true, options: {} },
+      { type: "oem", enabled: true, options: {} },
+      { type: "type", enabled: true, options: {} },
+    ],
+  });
+
+  it("applies padding, border, block gap and global font scale on thermal labels", () => {
+    const html = buildLabelPrintDocument({
+      parts: [parts[0]],
+      mode: "thermal",
+      currency: "USD",
+      template: baseTemplate({
+        padding_mm: 3,
+        border_style: "dashed",
+        border_width: 1,
+        block_gap_mm: 2,
+        font_scale: 120,
+      }),
+    });
+    expect(html).toContain("padding: 3mm");
+    expect(html).toContain("border: 1mm dashed #111");
+    expect(html).toContain("gap: 2mm");
+    // 基准 40×60 标准版 nameSize 8.6pt × 120% = 10.3pt
+    expect(html).toContain("font-size: 10.3pt");
+  });
+
+  it("applies A4 columns, rows, margin, explicit border and default start cell", () => {
+    const html = buildLabelPrintDocument({
+      parts: [parts[0]],
+      mode: "a4",
+      currency: "USD",
+      template: baseTemplate({
+        border_style: "solid",
+        border_width: 1,
+        a4_cols: 3,
+        a4_rows: 4,
+        a4_margin_mm: 10,
+        start_cell: 5,
+      }),
+    });
+    expect(html).toContain("@page { size: A4; margin: 10mm; }");
+    expect(html).toContain("width: 190mm; height: 277mm");
+    expect(html).toContain("grid-template-columns: repeat(3, 40mm)");
+    expect(html).toContain("grid-template-rows: repeat(4, 60mm)");
+    expect(html).toContain("border: 1mm solid #111");
+    // default start_cell=5 → 前 4 格留空
+    expect(html).toContain('<div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"><div class="label');
+  });
+
+  it("keeps legacy label output when template has no layout", () => {
+    const html = buildLabelPrintDocument({
+      parts: [parts[0]],
+      preset: LABEL_PRESETS[1],
+      mode: "thermal",
+      currency: "USD",
+      template: baseTemplate(undefined),
+    });
+    expect(html).toContain("padding: 2mm");
+    expect(html).toContain("border: 0.2mm solid #111");
+    expect(html).toContain("font-size: 8.6pt");
+  });
+});

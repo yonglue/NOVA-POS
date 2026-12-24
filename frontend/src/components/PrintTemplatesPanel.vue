@@ -173,6 +173,39 @@
                 </label>
               </div>
             </div>
+
+            <div
+              v-if="family === 'label' && draft.layout"
+              class="space-y-2 rounded-lg border border-line bg-surface-raised p-3"
+              data-testid="print-template-label-layout"
+            >
+              <p class="text-xs font-bold text-primary">{{ $tv("Diseño de etiqueta") }}</p>
+              <div class="grid grid-cols-2 gap-2">
+                <label v-for="opt in labelLayoutOptions" :key="opt.key" class="space-y-1">
+                  <span class="block text-[11px] leading-tight text-muted">{{ $tv(opt.label) }}</span>
+                  <select
+                    v-if="opt.type === 'enum'"
+                    v-model="draft.layout[opt.key]"
+                    :data-testid="`print-layout-${opt.key}`"
+                    class="w-full rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
+                  >
+                    <option v-for="choice in opt.choices" :key="choice" :value="choice">
+                      {{ $tv(layoutChoiceName(choice)) }}
+                    </option>
+                  </select>
+                  <input
+                    v-else
+                    v-model.number="draft.layout[opt.key]"
+                    type="number"
+                    step="1"
+                    :min="opt.min"
+                    :max="opt.max"
+                    :data-testid="`print-layout-${opt.key}`"
+                    class="w-full rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
+                  />
+                </label>
+              </div>
+            </div>
             </div>
 
             <!-- 区块 -->
@@ -585,6 +618,15 @@ const labelLimits = computed(
       height_mm: { min: 15, max: 100 },
     },
 );
+const labelLayoutOptions = computed(() => meta.value?.label_layout?.options || []);
+const layoutChoiceName = (choice) =>
+  ({
+    auto: "Automático",
+    solid: "Línea continua",
+    dashed: "Línea discontinua",
+    dotted: "Línea de puntos",
+    none: "Sin borde",
+  })[choice] || choice;
 
 const comboGroups = computed(() => {
   const groups = [];
@@ -825,7 +867,11 @@ async function loadVersions(combo) {
 }
 
 function applyDetail(detail) {
-  draft.value = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
+  const body = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
+  if (current.value?.doc_type === "label" && !body.layout) {
+    body.layout = { ...(meta.value?.label_layout?.defaults || {}) };
+  }
+  draft.value = body;
   savedSnapshot.value = JSON.stringify(draft.value);
   nameInput.value = detail.name || "";
   openBasic.value = false;
@@ -943,6 +989,12 @@ function normalizeImportedBody(raw) {
       height_mm: Number(source.paper_size.height_mm),
     };
   }
+  if (family.value === "label") {
+    body.layout = {
+      ...(meta.value?.label_layout?.defaults || {}),
+      ...(source.layout && typeof source.layout === "object" ? source.layout : {}),
+    };
+  }
   return body;
 }
 
@@ -978,6 +1030,17 @@ function diffBodies(baseBody, nextBody) {
       from: `${baseSize.width_mm || "-"}×${baseSize.height_mm || "-"} mm`,
       to: `${nextSize.width_mm || "-"}×${nextSize.height_mm || "-"} mm`,
     });
+  }
+  const baseLayout = base.layout || {};
+  const nextLayout = next.layout || {};
+  for (const opt of labelLayoutOptions.value) {
+    if (JSON.stringify(baseLayout[opt.key]) !== JSON.stringify(nextLayout[opt.key])) {
+      rows.push({
+        label: `layout.${opt.key}`,
+        from: String(baseLayout[opt.key] ?? "—"),
+        to: String(nextLayout[opt.key] ?? "—"),
+      });
+    }
   }
   const orderOf = (body) =>
     (body.blocks || [])

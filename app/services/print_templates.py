@@ -28,6 +28,21 @@ SCHEMA_VERSION = 1
 LABEL_SIZE_LIMITS: dict[str, tuple[float, float]] = {"width_mm": (20.0, 120.0), "height_mm": (20.0, 150.0)}
 DEFAULT_LABEL_SIZE = {"width_mm": 40.0, "height_mm": 60.0}
 
+# 标签版式（模板 body.layout）：0 值表示沿用按纸张尺寸推导的自动值，
+# 默认值全部等于改造前写死的版式。
+LABEL_LAYOUT_SPECS: dict[str, dict[str, Any]] = {
+    "padding_mm": {"type": "int", "default": 0, "min": 0, "max": 6, "label": "Relleno interior (mm, 0 = automático)"},
+    "border_style": {"type": "enum", "default": "auto", "choices": ["auto", "solid", "dashed", "dotted", "none"], "label": "Estilo del borde"},
+    "border_width": {"type": "int", "default": 0, "min": 0, "max": 5, "label": "Grosor del borde (mm, 0 = automático)"},
+    "block_gap_mm": {"type": "int", "default": 0, "min": 0, "max": 6, "label": "Separación entre bloques (mm, 0 = automático)"},
+    "font_scale": {"type": "int", "default": 100, "min": 70, "max": 130, "label": "Escala de fuente (%)"},
+    "a4_cols": {"type": "int", "default": 0, "min": 0, "max": 12, "label": "Columnas en hoja A4 (0 = automático)"},
+    "a4_rows": {"type": "int", "default": 0, "min": 0, "max": 12, "label": "Filas en hoja A4 (0 = automático)"},
+    "a4_margin_mm": {"type": "int", "default": 8, "min": 0, "max": 20, "label": "Margen de hoja A4 (mm)"},
+    "start_cell": {"type": "int", "default": 1, "min": 1, "max": 60, "label": "Celda inicial por defecto"},
+}
+LABEL_LAYOUT_DEFAULTS: dict[str, Any] = {k: v["default"] for k, v in LABEL_LAYOUT_SPECS.items()}
+
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 STATUS_DRAFT = "draft"
@@ -674,6 +689,7 @@ def default_body(doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
     body: dict[str, Any] = {"schema": SCHEMA_VERSION}
     if family == "label":
         body["paper_size"] = dict(DEFAULT_LABEL_SIZE)
+        body["layout"] = dict(LABEL_LAYOUT_DEFAULTS)
     blocks = []
     for block_type in DEFAULT_ORDER[family]:
         options = _default_options(family, block_type)
@@ -772,6 +788,23 @@ def _validate_paper_size(size: Any) -> dict[str, float]:
     return normalized
 
 
+def _validate_label_layout(raw: Any) -> dict[str, Any]:
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise TemplateValidationError("LAYOUT_INVALID", "layout 必须是对象")
+    unknown = sorted(set(raw) - set(LABEL_LAYOUT_SPECS))
+    if unknown:
+        raise TemplateValidationError(
+            "LAYOUT_UNKNOWN", f"layout 含未知选项：{', '.join(unknown)}"
+        )
+    normalized: dict[str, Any] = {}
+    for key, spec in LABEL_LAYOUT_SPECS.items():
+        value = raw.get(key, deepcopy(spec["default"]))
+        normalized[key] = _validate_option_value("layout", key, spec, value)
+    return normalized
+
+
 def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
     """校验并规范化模板 body。
 
@@ -830,8 +863,12 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
     result: dict[str, Any] = {"schema": SCHEMA_VERSION}
     if family == "label":
         result["paper_size"] = _validate_paper_size(body.get("paper_size", DEFAULT_LABEL_SIZE))
-    elif "paper_size" in body:
-        raise TemplateValidationError("PAPER_SIZE_NOT_ALLOWED", "只有标签（label）模板可以设置 paper_size")
+        result["layout"] = _validate_label_layout(body.get("layout"))
+    else:
+        if "paper_size" in body:
+            raise TemplateValidationError("PAPER_SIZE_NOT_ALLOWED", "只有标签（label）模板可以设置 paper_size")
+        if "layout" in body:
+            raise TemplateValidationError("LAYOUT_NOT_ALLOWED", "只有标签（label）模板可以设置 layout")
     result["blocks"] = normalized_blocks
     return result
 
@@ -912,7 +949,13 @@ def hydrate_body(doc_type: str, paper: str, renderer: str, body: Optional[dict[s
                     opts[key] = value
             item["options"] = opts
         blocks.append(item)
-    return {**body, "blocks": blocks}
+    result = {**body, "blocks": blocks}
+    if doc_family(doc_type, paper) == "label":
+        raw_layout = body.get("layout") if isinstance(body.get("layout"), dict) else {}
+        result["layout"] = {
+            key: raw_layout.get(key, deepcopy(default)) for key, default in LABEL_LAYOUT_DEFAULTS.items()
+        }
+    return result
 
 
 def resolve_template(
@@ -1170,4 +1213,8 @@ def get_meta() -> dict[str, Any]:
         "default_disabled": {k: sorted(v) for k, v in _DOC_DEFAULT_DISABLED.items()},
         "label_limits": {k: {"min": v[0], "max": v[1]} for k, v in LABEL_SIZE_LIMITS.items()},
         "default_label_size": DEFAULT_LABEL_SIZE,
+        "label_layout": {
+            "defaults": LABEL_LAYOUT_DEFAULTS,
+            "options": [{"key": key, **spec} for key, spec in LABEL_LAYOUT_SPECS.items()],
+        },
     }

@@ -83,6 +83,8 @@ const open = (payload, options = {}) => {
   refreshPrintTemplate("label", "label", "html", { maxAgeMs: 30000 })
     .then((template) => {
       labelTemplate.value = template;
+      const start = Number(template?.layout?.start_cell) || 1;
+      startCell.value = Math.max(1, Math.min(A4_PER_SHEET.value, start));
     })
     .catch(() => {});
 };
