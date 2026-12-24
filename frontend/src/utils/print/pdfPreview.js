@@ -573,10 +573,17 @@ function headerBlock(block, model) {
     left = `<div class="company"><div class="company-brand">${brand}</div>${meta}</div>`;
   }
   const rightParts = [];
-  if (showTitle) rightParts.push(`<div class="doc-title" style="color:${color}">${esc(model.title || "")}</div>`);
+  let title = model.title || "";
+  let dateLine = model.dateLine || "";
+  if (model.family === "statement") {
+    const customTitle = String(o.title_text || "").trim();
+    if (customTitle) title = customTitle;
+    dateLine = applyDateFormat(dateLine, model.dateFormat);
+  }
+  if (showTitle) rightParts.push(`<div class="doc-title" style="color:${color}">${esc(title)}</div>`);
   if (showDocNo && model.docNo) rightParts.push(`<div class="doc-line">${esc(model.docNo)}</div>`);
   const showDate = on(o, model.dateOption || "show_doc_no", true);
-  if (showDate && model.dateLine) rightParts.push(`<div class="doc-line muted">${esc(model.dateLine)}</div>`);
+  if (showDate && dateLine) rightParts.push(`<div class="doc-line muted">${esc(dateLine)}</div>`);
   const right = rightParts.length ? `<div class="doc-head-right">${rightParts.join("")}</div>` : "";
   if (!left && !right) return "";
   return `<div class="doc-head">${left}${right}</div>${
@@ -584,6 +591,13 @@ function headerBlock(block, model) {
       ? `<div class="head-rule" style="background:${color}"></div>`
       : ""
   }`;
+}
+
+function applyDateFormat(value, fmt) {
+  const raw = String(value ?? "");
+  if (fmt !== "DD/MM/YYYY" && fmt !== "DD-MM-YYYY") return raw;
+  const sep = fmt === "DD/MM/YYYY" ? "/" : "-";
+  return raw.replace(/(\d{4})-(\d{2})-(\d{2})/, (_, y, m, d) => `${d}${sep}${m}${sep}${y}`);
 }
 
 const plainText = (value) =>
@@ -620,9 +634,18 @@ function partiesBlock(block, model) {
     </div>`);
   }
   if (showRight && model.partyRight) {
+    let rightLines = model.partyRight.lines || [];
+    if (model.family === "statement") {
+      rightLines = rightLines.filter(([label]) => {
+        const l = plainText(label);
+        if (!on(o, "show_client_address", true) && l.startsWith("direccion")) return false;
+        if (!on(o, "show_client_phone", true) && l.startsWith("telefono")) return false;
+        return true;
+      });
+    }
     parts.push(`<div class="party">
       <h3>${esc(model.partyRight.title)}</h3>
-      ${textLines(model.partyRight.lines)}
+      ${textLines(rightLines)}
     </div>`);
   }
   if (!parts.length) return "";
@@ -708,7 +731,16 @@ function itemsBlock(block, model) {
         .map((col) => {
           const align = cellAlign(col);
           const numeric = align === "right" || align === "center";
-          return `<td${numeric ? ' class="num"' : ""} style="text-align:${align}">${esc(row[col.key] ?? "")}</td>`;
+          let value = row[col.key] ?? "";
+          let cellHtml = esc(value);
+          if (model.family === "statement") {
+            if (col.key === "date" || col.key === "due_date") {
+              cellHtml = esc(applyDateFormat(value, model.dateFormat));
+            } else if (col.key === "days_overdue" && Number(value) > 0 && on(o, "highlight_overdue", true)) {
+              cellHtml = `<span class="overdue-red">${esc(value)}</span>`;
+            }
+          }
+          return `<td${numeric ? ' class="num"' : ""} style="text-align:${align}">${cellHtml}</td>`;
         })
         .join("")}</tr>`;
     })
@@ -1126,6 +1158,7 @@ function buildCss(paper, pxWidth) {
       background: #fcfcfd;
     }
     .money-red { color: #dc2626; font-weight: 800; }
+    .overdue-red { color: #dc2626; font-weight: 800; }
     .totals-lines { display: flex; flex-direction: column; gap: .15em; font-size: .94em; margin-bottom: .5em; }
     .net-row {
       display: flex;
@@ -1169,6 +1202,12 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   const model = buildModel(docType);
   if (!model) return "";
   const blocks = Array.isArray(template?.blocks) ? template.blocks : [];
+  const headerEnabled = blocks.find((b) => b && b.type === "header" && b.enabled !== false);
+  const headerOpts = headerEnabled?.options || {};
+  if (model.family === "statement") {
+    const fmt = String(headerOpts.date_format || "YYYY-MM-DD");
+    model.dateFormat = fmt === "DD/MM/YYYY" || fmt === "DD-MM-YYYY" ? fmt : "YYYY-MM-DD";
+  }
   const sections = [];
   for (const block of blocks) {
     if (!block || block.enabled === false) continue;
@@ -1178,8 +1217,6 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   }
   const mm = PAPER_MM[paper] || PAPER_MM.a4;
   const pxWidth = Math.round((mm.w / 210) * 794);
-  const headerEnabled = blocks.find((b) => b && b.type === "header" && b.enabled !== false);
-  const headerOpts = headerEnabled?.options || {};
   const watermarkText = String(headerOpts.watermark_text || "").trim();
   const watermarkColor = safeColor(headerOpts.watermark_color, "#cbd5e1");
   const watermarkHtml = watermarkText

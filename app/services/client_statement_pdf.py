@@ -59,6 +59,27 @@ def _clean(value) -> str:
     return "" if text in ("-", "N/A", "None") else text
 
 
+DATE_FORMATS = ("YYYY-MM-DD", "DD/MM/YYYY", "DD-MM-YYYY")
+
+
+def _format_date(value, date_format: str) -> str:
+    if not value:
+        return ""
+    try:
+        if date_format == "DD/MM/YYYY":
+            return value.strftime("%d/%m/%Y")
+        if date_format == "DD-MM-YYYY":
+            return value.strftime("%d-%m-%Y")
+    except Exception:
+        return ""
+    return value.strftime("%Y-%m-%d")
+
+
+def _format_issue_datetime(value, date_format: str) -> str:
+    clock = value.strftime("%H:%M")
+    return f"{_format_date(value, date_format)} {clock}"
+
+
 def _refund_debt_by_order(session: Session, orders: list[Order]) -> dict[int, float]:
     """已退款冲减的欠款额（按订单汇总 reversed_debt_usd）。"""
     order_ids = [o.id for o in orders if o.id is not None]
@@ -149,6 +170,10 @@ def generate_client_statement(
     item_cols = {"show_due_date": True, "show_days_overdue": True, "show_total": True, "show_paid": True, "show_pending": True}
     show_total_debt = show_overdue = True
     show_page_numbers = True
+    show_client_address = show_client_phone = True
+    highlight_overdue = True
+    title_text = ""
+    date_format = "YYYY-MM-DD"
     if blocks is None:
         show_party_company = show_party_client = True
         show_totals_block = show_items_block = True
@@ -161,6 +186,8 @@ def generate_client_statement(
         parties_opts = blocks.get("parties") or {}
         show_party_company = "parties" in blocks and bool(parties_opts.get("show_company", True))
         show_party_client = "parties" in blocks and bool(parties_opts.get("show_client", True))
+        show_client_address = bool(parties_opts.get("show_client_address", True))
+        show_client_phone = bool(parties_opts.get("show_client_phone", True))
         totals_opts = blocks.get("totals") or {}
         show_total_debt = "totals" in blocks and bool(totals_opts.get("show_total_debt", True))
         show_overdue = "totals" in blocks and bool(totals_opts.get("show_overdue", True))
@@ -170,6 +197,7 @@ def generate_client_statement(
             items_opts = blocks.get("items") or {}
             for key in item_cols:
                 item_cols[key] = bool(items_opts.get(key, True))
+            highlight_overdue = bool(items_opts.get("highlight_overdue", True))
         show_footer_block = "footer" in blocks
         footer_opts = blocks.get("footer") or {}
         footer_text = str(footer_opts.get("text") or "").strip() or t["footer"]
@@ -178,6 +206,9 @@ def generate_client_statement(
         show_title = "header" in blocks and bool(header_opts.get("show_title", True))
         show_date = "header" in blocks and bool(header_opts.get("show_date", True))
         title_color_hex = str(header_opts.get("title_color") or "").strip()
+        title_text = str(header_opts.get("title_text") or "").strip()
+        fmt = str(header_opts.get("date_format") or "YYYY-MM-DD").strip()
+        date_format = fmt if fmt in DATE_FORMATS else "YYYY-MM-DD"
         block_order = [
             str(b.get("type") or "")
             for b in (layout or {}).get("blocks") or []
@@ -232,9 +263,11 @@ def generate_client_statement(
         Paragraph(f"<b>Código:</b> {client.client_code or '-'}", box_style),
         Paragraph(f"<b>Cliente/Tienda:</b> {client.store_name or client.name}", box_style),
         Paragraph(f"<b>RIF:</b> {client.rif_or_cedula or '-'}", box_style),
-        Paragraph(f"<b>Dirección:</b> {client.address or '-'}", box_style),
-        Paragraph(f"<b>Teléfono:</b> {client.phone or '-'}", box_style),
     ]
+    if show_client_address:
+        client_info_content.append(Paragraph(f"<b>Dirección:</b> {client.address or '-'}", box_style))
+    if show_client_phone:
+        client_info_content.append(Paragraph(f"<b>Teléfono:</b> {client.phone or '-'}", box_style))
     
     t_info = Table(
         [[company_info_content if show_party_company else "", client_info_content if show_party_client else ""]],
@@ -274,8 +307,8 @@ def generate_client_statement(
 
     col_specs = [
         ("order_no", "Nro.<br/>Orden", 115, 9, lambda o, unpaid, days: Paragraph(o.order_no, row_style)),
-        ("date", "Fecha<br/>Emisión", 100, 9, lambda o, unpaid, days: Paragraph(o.created_at.strftime("%Y-%m-%d"), row_style)),
-        ("show_due_date", "Vencimiento", 100, 9, lambda o, unpaid, days: Paragraph(o.due_date.strftime("%Y-%m-%d") if o.due_date else "-", row_style)),
+        ("date", "Fecha<br/>Emisión", 100, 9, lambda o, unpaid, days: Paragraph(_format_date(o.created_at, date_format), row_style)),
+        ("show_due_date", "Vencimiento", 100, 9, lambda o, unpaid, days: Paragraph(_format_date(o.due_date, date_format) if o.due_date else "-", row_style)),
         ("show_days_overdue", "Días<br/>Vencidos", 80, 9, lambda o, unpaid, days: Paragraph(days, row_style)),
         ("show_total", "Total", 120, 9, lambda o, unpaid, days: Paragraph(f"{o.total_usd:,.2f}", row_style)),
         ("show_paid", "Pagado", 120, 9, lambda o, unpaid, days: Paragraph(f"{o.paid_amount_usd:,.2f}", row_style)),
@@ -292,7 +325,10 @@ def generate_client_statement(
         if o.due_date:
             days = (today_ve - o.due_date.date()).days
             if days > 0:
-                dias_vencidos_str = f"<font color='red'><b>{days}</b></font>"
+                if highlight_overdue:
+                    dias_vencidos_str = f"<font color='red'><b>{days}</b></font>"
+                else:
+                    dias_vencidos_str = str(days)
         table_data.append([c[4](o, unpaid_amt, dias_vencidos_str) for c in active_cols])
     if not unpaid_orders:
         table_data.append([Paragraph("No hay facturas pendientes.", row_style)] + [""] * (len(active_cols) - 1))
@@ -347,13 +383,13 @@ def generate_client_statement(
     
     elements = []
     issued_at = Paragraph(
-        f"Fecha de Emisión: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y-%m-%d %H:%M')}",
+        f"Fecha de Emisión: {_format_issue_datetime(datetime.now(ZoneInfo('America/Caracas')), date_format)}",
         ParagraphStyle('Center', parent=normal_style, alignment=1, textColor=MUTED),
     )
     for block_type in block_order:
         if block_type == "header":
             if show_title:
-                elements.append(Paragraph("Estado de Cuenta de Cobro", title_style))
+                elements.append(Paragraph(title_text or "Estado de Cuenta de Cobro", title_style))
             if show_date:
                 elements.append(issued_at)
             if show_title or show_date:

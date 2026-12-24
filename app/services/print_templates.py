@@ -369,7 +369,9 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "label": "Encabezado",
             "options": {
                 "show_title": {"type": "bool", "default": True, "label": "Mostrar título del estado de cuenta"},
+                "title_text": {"type": "text", "default": "", "max_len": 80, "label": "Título personalizado (vacío = por defecto)"},
                 "show_date": {"type": "bool", "default": True, "label": "Mostrar fecha de emisión"},
+                "date_format": {"type": "enum", "default": "YYYY-MM-DD", "choices": ["YYYY-MM-DD", "DD/MM/YYYY", "DD-MM-YYYY"], "label": "Formato de fecha"},
                 "title_color": {"type": "color", "default": "", "label": "Color del título (vacío = color por defecto)"},
             },
         },
@@ -378,6 +380,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_company": {"type": "bool", "default": True, "label": "Mostrar datos de la empresa"},
                 "show_client": {"type": "bool", "default": True, "label": "Mostrar datos del cliente"},
+                "show_client_address": {"type": "bool", "default": True, "label": "Mostrar dirección del cliente"},
+                "show_client_phone": {"type": "bool", "default": True, "label": "Mostrar teléfono del cliente"},
             },
         },
         "totals": {
@@ -395,6 +399,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_total": {"type": "bool", "default": True, "label": "Mostrar columna Total"},
                 "show_paid": {"type": "bool", "default": True, "label": "Mostrar columna Pagado"},
                 "show_pending": {"type": "bool", "default": True, "label": "Mostrar columna Pendiente"},
+                "highlight_overdue": {"type": "bool", "default": True, "label": "Resaltar días vencidos en rojo"},
             },
         },
         "footer": {

@@ -479,3 +479,56 @@ def test_g4_report_column_notes_and_signature_switches(tmp_path):
     assert "Sistema USD" not in day_text
     assert "Real USD" not in day_text
     assert "\nDiferencia\n" not in day_text
+
+
+def test_statement_title_date_format_client_fields_and_overdue_highlight():
+    client, orders = _statement_inputs()
+    session = _StubSession(_settings())
+
+    default_pdf = generate_client_statement(client, orders, [], lang="es", db_session=session)
+    with fitz.open(stream=default_pdf, filetype="pdf") as doc:
+        colors = [
+            span["color"]
+            for page in doc
+            for block in page.get_text("dict")["blocks"]
+            for line in block.get("lines", [])
+            for span in line["spans"]
+            if span["text"].strip() == "23"
+        ]
+    assert 16711680 in colors  # 默认逾期天数标红
+
+    layout = _layout(
+        "client_statement",
+        {
+            "header": {"title_text": "Estado Personalizado", "date_format": "DD/MM/YYYY"},
+            "parties": {"show_client_address": False, "show_client_phone": False},
+            "items": {"highlight_overdue": False},
+        },
+    )
+    custom_pdf = generate_client_statement(client, orders, [], lang="es", db_session=session, layout=layout)
+    with fitz.open(stream=custom_pdf, filetype="pdf") as doc:
+        text = "\n".join(page.get_text() for page in doc)
+        colors = [
+            span["color"]
+            for page in doc
+            for block in page.get_text("dict")["blocks"]
+            for line in block.get("lines", [])
+            for span in line["spans"]
+            if span["text"].strip() == "23"
+        ]
+    assert "Estado Personalizado" in text
+    assert "Estado de Cuenta de Cobro" not in text
+    assert "20/11/2026" in text
+    assert "01/12/2026" in text
+    assert "2026-11-20" not in text
+    assert "Av. Bolivar, Valera" not in text
+    assert "+58 414-1234567" not in text
+    assert "C001" in text and "V-12345678" in text
+    assert 16711680 not in colors  # 关闭标红后不再出现红字
+
+    dashed = _layout("client_statement", {"header": {"date_format": "DD-MM-YYYY"}})
+    dash_pdf = generate_client_statement(client, orders, [], lang="es", db_session=session, layout=dashed)
+    with fitz.open(stream=dash_pdf, filetype="pdf") as doc:
+        dash_text = "\n".join(page.get_text() for page in doc)
+    assert "20-11-2026" in dash_text
+    assert "01-12-2026" in dash_text

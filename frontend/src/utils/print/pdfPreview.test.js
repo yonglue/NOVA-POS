@@ -82,6 +82,54 @@ describe("pdf preview html", () => {
     expect(html).toContain("Pie propio");
   });
 
+  it("applies statement title text, date format, client fields and overdue highlight", () => {
+    const defaults = renderPdfPreviewHtml("client_statement", "a4", {
+      blocks: blocks(["header", "parties", "totals", "items", "footer"]),
+    });
+    expect(defaults).toContain("Estado de Cuenta de Cobro");
+    expect(defaults).toContain("2026-11-20");
+    expect(defaults).toContain("2026-12-01");
+    expect(defaults).toContain('<span class="overdue-red">23</span>');
+    expect(defaults).toContain("Av. Bolivar, Valera");
+    expect(defaults).toContain("+58 414-1234567");
+
+    const custom = renderPdfPreviewHtml("client_statement", "a4", {
+      blocks: [
+        {
+          type: "header",
+          enabled: true,
+          options: { title_text: "Estado Personalizado", date_format: "DD/MM/YYYY" },
+        },
+        {
+          type: "parties",
+          enabled: true,
+          options: { show_client_address: false, show_client_phone: false },
+        },
+        { type: "items", enabled: true, options: { highlight_overdue: false } },
+      ],
+    });
+    expect(custom).toContain("Estado Personalizado");
+    expect(custom).not.toContain("Estado de Cuenta de Cobro");
+    expect(custom).toContain("20/11/2026");
+    expect(custom).toContain("01/12/2026");
+    expect(custom).not.toContain("2026-11-20");
+    expect(custom).not.toContain("Av. Bolivar, Valera");
+    expect(custom).not.toContain("+58 414-1234567");
+    expect(custom).toContain("C001");
+    expect(custom).toContain("V-12345678");
+    expect(custom).not.toContain('<span class="overdue-red">');
+    expect(custom).toContain(">23<");
+
+    const dashed = renderPdfPreviewHtml("client_statement", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: { date_format: "DD-MM-YYYY" } },
+        { type: "items", enabled: true, options: {} },
+      ],
+    });
+    expect(dashed).toContain("20-11-2026");
+    expect(dashed).toContain("01-12-2026");
+  });
+
   it("applies report, payslip and control interno switches", () => {
     const report = renderPdfPreviewHtml("shift_close", "a4", {
       blocks: [
