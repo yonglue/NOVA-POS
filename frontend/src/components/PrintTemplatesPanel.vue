@@ -51,16 +51,40 @@
       <!-- 组合列表 -->
       <section class="rounded-xl border border-line bg-surface p-4 shadow-sm">
         <div v-if="loadingList" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
-        <div v-else class="space-y-4">
-          <div v-for="group in comboGroups" :key="group.doc_type">
-            <p class="px-1 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv(group.label) }}</p>
-            <div class="space-y-1">
+        <div v-else class="space-y-1.5" data-testid="print-doc-groups">
+          <div
+            v-for="group in comboGroups"
+            :key="group.doc_type"
+            class="overflow-hidden rounded-lg border border-line"
+          >
+            <button
+              type="button"
+              class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors"
+              :class="openDoc === group.doc_type ? 'bg-accent/10' : 'hover:bg-surface-raised'"
+              :data-testid="`print-doc-group-${group.doc_type}`"
+              :aria-expanded="openDoc === group.doc_type"
+              @click="toggleDocGroup(group.doc_type)"
+            >
+              <span
+                class="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide"
+                :class="openDoc === group.doc_type ? 'text-primary' : 'text-muted'"
+              >{{ $tv(group.label) }}</span>
+              <span class="flex shrink-0 items-center gap-1.5">
+                <span
+                  v-if="group.customCount"
+                  class="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent"
+                >{{ group.customCount }}</span>
+                <span v-if="group.hasDraft" class="h-1.5 w-1.5 rounded-full bg-warning"></span>
+                <span class="text-[10px] text-muted">{{ openDoc === group.doc_type ? "▾" : "▸" }}</span>
+              </span>
+            </button>
+            <div v-if="openDoc === group.doc_type" class="space-y-1 border-t border-line p-1.5">
               <button
                 v-for="combo in group.items"
                 :key="comboKey(combo)"
                 type="button"
-                class="flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors"
-                :class="isSelected(combo) ? 'border-accent bg-accent/10' : 'border-line bg-surface hover:bg-surface-raised'"
+                class="flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors"
+                :class="isSelected(combo) ? 'border-accent bg-accent/10' : 'border-transparent bg-surface hover:bg-surface-raised'"
                 :data-testid="`print-combo-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
                 @click="selectCombo(combo)"
               >
@@ -73,7 +97,6 @@
                     v-if="combo.source === 'custom'"
                     class="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent"
                   >{{ $tv("Personalizada") }} v{{ combo.active_version }}</span>
-                  <span v-else class="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] font-bold text-muted">{{ $tv("Predeterminada") }}</span>
                   <span v-if="combo.has_draft" class="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning">{{ $tv("Borrador") }} v{{ combo.draft_version }}</span>
                 </span>
               </button>
@@ -163,6 +186,15 @@
                     :class="block.enabled ? 'text-primary' : 'text-muted line-through'"
                   >{{ $tv(blockLabel(block.type)) }}</label>
                   <button
+                    v-if="block.enabled && blockOptions(block.type).length"
+                    type="button"
+                    class="rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-surface"
+                    :data-testid="`print-block-toggle-${block.type}`"
+                    :aria-expanded="openBlocks[block.type] === true"
+                    :aria-label="$tv(openBlocks[block.type] ? 'Contraer' : 'Expandir')"
+                    @click="toggleBlock(block.type)"
+                  >{{ openBlocks[block.type] ? "▾" : "▸" }}</button>
+                  <button
                     type="button"
                     class="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-surface disabled:opacity-30"
                     :disabled="index === 0"
@@ -177,7 +209,10 @@
                     @click="moveBlock(index, 1)"
                   >▼</button>
                 </div>
-                <div v-if="block.enabled && blockOptions(block.type).length" class="space-y-2 border-t border-line px-3 py-2.5">
+                <div
+                  v-if="block.enabled && blockOptions(block.type).length && openBlocks[block.type] === true"
+                  class="space-y-2 border-t border-line px-3 py-2.5"
+                >
                   <div v-for="opt in blockOptions(block.type)" :key="opt.key" class="flex flex-wrap items-center justify-between gap-2">
                     <label :for="`opt-${block.type}-${opt.key}`" class="text-xs text-muted">{{ $tv(opt.label) }}</label>
                     <input
@@ -284,11 +319,23 @@
               >{{ $tv("Restablecer predeterminado") }}</AppButton>
             </div>
 
-            <!-- 版本历史 -->
+            <!-- 版本历史（可折叠） -->
             <div class="space-y-2 border-t border-line pt-4">
-              <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Historial de versiones") }}</p>
+              <button
+                type="button"
+                class="flex w-full items-center justify-between gap-2 text-left"
+                data-testid="print-versions-toggle"
+                :aria-expanded="openVersions"
+                @click="openVersions = !openVersions"
+              >
+                <span class="text-xs font-bold uppercase tracking-wide text-muted">
+                  {{ $tv("Historial de versiones") }}
+                  <template v-if="versions.length">· {{ versions.length }}</template>
+                </span>
+                <span class="text-[10px] text-muted">{{ openVersions ? "▾" : "▸" }}</span>
+              </button>
               <p v-if="!versions.length" class="text-xs text-muted">{{ $tv("Sin versiones personalizadas todavía.") }}</p>
-              <ul v-else class="space-y-1.5">
+              <ul v-else-if="openVersions" class="space-y-1.5">
                 <li
                   v-for="ver in versions"
                   :key="ver.version"
@@ -484,14 +531,29 @@ const comboGroups = computed(() => {
   const index = new Map();
   for (const combo of combos.value) {
     if (!index.has(combo.doc_type)) {
-      const group = { doc_type: combo.doc_type, label: combo.doc_label, items: [] };
+      const group = { doc_type: combo.doc_type, label: combo.doc_label, items: [], customCount: 0, hasDraft: false };
       index.set(combo.doc_type, group);
       groups.push(group);
     }
-    index.get(combo.doc_type).items.push(combo);
+    const group = index.get(combo.doc_type);
+    group.items.push(combo);
+    if (combo.source === "custom") group.customCount += 1;
+    if (combo.has_draft) group.hasDraft = true;
   }
   return groups;
 });
+
+const openDoc = ref("");
+const openBlocks = ref({});
+const openVersions = ref(false);
+
+function toggleDocGroup(docType) {
+  openDoc.value = openDoc.value === docType ? "" : docType;
+}
+
+function toggleBlock(type) {
+  openBlocks.value = { ...openBlocks.value, [type]: !openBlocks.value[type] };
+}
 
 const dirty = computed(() => Boolean(draft.value) && JSON.stringify(draft.value) !== savedSnapshot.value);
 
@@ -553,6 +615,7 @@ async function loadList() {
   try {
     const res = await printTemplatesApi.list();
     combos.value = res.items || [];
+    if (!openDoc.value && combos.value.length) openDoc.value = combos.value[0].doc_type;
   } catch (err) {
     showToast(err?.message || localize("No se pudieron cargar los formatos"), "error");
   } finally {
@@ -573,9 +636,12 @@ function applyDetail(detail) {
   draft.value = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
   savedSnapshot.value = JSON.stringify(draft.value);
   nameInput.value = detail.name || "";
+  openBlocks.value = {};
+  openVersions.value = false;
 }
 
 async function selectCombo(combo) {
+  openDoc.value = combo.doc_type;
   current.value = { ...combo };
   loadingDetail.value = true;
   draft.value = null;
