@@ -133,6 +133,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "label": "Encabezado",
             "options": {
                 "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre y logo de la empresa"},
+                "show_title": {"type": "bool", "default": True, "label": "Mostrar título del documento"},
                 "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
                 "title_color": {"type": "color", "default": "", "label": "Color del título (vacío = color por defecto)"},
             },
@@ -156,6 +157,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
         "items": {
             "label": "Detalle de artículos",
             "options": {
+                "show_item_no": {"type": "bool", "default": True, "label": "Mostrar columna Nro. / Item"},
                 "show_code": {"type": "bool", "default": True, "label": "Mostrar columna Código"},
                 "show_unit_price": {"type": "bool", "default": True, "label": "Mostrar columna Precio unitario"},
                 "show_qty": {"type": "bool", "default": True, "label": "Mostrar columna Cantidad"},
@@ -173,15 +175,23 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "dual_currency": {"type": "bool", "default": True, "label": "Mostrar total en Bs y USD"},
                 "pin_to_footer": {"type": "bool", "default": True, "label": "Fijar totales al pie"},
                 "show_bcv_rate": {"type": "bool", "default": True, "label": "Mostrar tasa BCV"},
+                "show_discount": {"type": "bool", "default": True, "label": "Mostrar descuento"},
+                "show_tax": {"type": "bool", "default": True, "label": "Mostrar IVA / IGTF"},
             },
         },
         "payments": {
             "label": "Pagos",
             "options": {
                 "show_reference": {"type": "bool", "default": True, "label": "Mostrar referencia del pago"},
+                "show_change": {"type": "bool", "default": True, "label": "Mostrar vuelto"},
             },
         },
-        "notes": {"label": "Notas", "options": {}},
+        "notes": {
+            "label": "Notas",
+            "options": {
+                "text": {"type": "text", "default": "", "max_len": 200, "label": "Texto adicional en observaciones"},
+            },
+        },
         "signatures": {"label": "Firmas", "options": {}},
         "footer": {
             "label": "Pie de página",
@@ -223,8 +233,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
         "totals": {
             "label": "Totales",
             "options": {
-                "dual_currency": {"type": "bool", "default": True, "label": "Mostrar total en Bs y USD"},
-                "show_igtf": {"type": "bool", "default": True, "label": "Mostrar IGTF"},
+                "dual_currency": {"type": "bool", "default": True, "label": "Mostrar total en Bs"},
+                "show_rate": {"type": "bool", "default": True, "label": "Mostrar tasa de cambio BCV"},
             },
         },
         "notes": {"label": "Notas", "options": {}},
@@ -309,11 +319,28 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "font_size": {"type": "enum", "default": "normal", "choices": ["small", "normal", "large"], "label": "Tamaño de letra de la tabla"},
                 "align": {"type": "enum", "default": "auto", "choices": ["auto", "left", "center"], "label": "Alineación de columnas"},
                 "column_width": {"type": "enum", "default": "auto", "choices": ["auto", "equal", "first_wide"], "label": "Ancho de columnas"},
+                "show_system": {"type": "bool", "default": True, "label": "Mostrar columna Sistema"},
+                "show_real": {"type": "bool", "default": True, "label": "Mostrar columna Real"},
+                "show_difference": {"type": "bool", "default": True, "label": "Mostrar columna Diferencia"},
+                "show_cashier": {"type": "bool", "default": True, "label": "Mostrar columna Cajero (Acta diaria)"},
+                "show_closed_at": {"type": "bool", "default": True, "label": "Mostrar columna Cierre (Acta diaria)"},
             },
         },
         "totals": {"label": "Totales", "options": {}},
-        "notes": {"label": "Observaciones", "options": {}},
-        "signatures": {"label": "Firmas", "options": {}},
+        "notes": {
+            "label": "Observaciones",
+            "options": {
+                "text": {"type": "text", "default": "", "max_len": 200, "label": "Texto adicional"},
+            },
+        },
+        "signatures": {
+            "label": "Firmas",
+            "options": {
+                "first_label": {"type": "text", "default": "", "max_len": 40, "label": "Texto firma 1 (vacío = por defecto)"},
+                "second_label": {"type": "text", "default": "", "max_len": 40, "label": "Texto firma 2 (vacío = por defecto)"},
+                "third_label": {"type": "text", "default": "", "max_len": 40, "label": "Texto firma 3 (vacío = por defecto)"},
+            },
+        },
         "footer": {
             "label": "Pie de página",
             "options": {
@@ -338,11 +365,27 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_client": {"type": "bool", "default": True, "label": "Mostrar datos del cliente"},
             },
         },
-        "totals": {"label": "Deuda total y vencida", "options": {}},
-        "items": {"label": "Facturas pendientes", "options": {}},
+        "totals": {
+            "label": "Deuda total y vencida",
+            "options": {
+                "show_total_debt": {"type": "bool", "default": True, "label": "Mostrar deuda total"},
+                "show_overdue": {"type": "bool", "default": True, "label": "Mostrar monto vencido"},
+            },
+        },
+        "items": {
+            "label": "Facturas pendientes",
+            "options": {
+                "show_due_date": {"type": "bool", "default": True, "label": "Mostrar columna Vencimiento"},
+                "show_days_overdue": {"type": "bool", "default": True, "label": "Mostrar columna Días vencidos"},
+                "show_total": {"type": "bool", "default": True, "label": "Mostrar columna Total"},
+                "show_paid": {"type": "bool", "default": True, "label": "Mostrar columna Pagado"},
+                "show_pending": {"type": "bool", "default": True, "label": "Mostrar columna Pendiente"},
+            },
+        },
         "footer": {
             "label": "Pie de página",
             "options": {
+                "show_page_numbers": {"type": "bool", "default": True, "label": "Mostrar numeración de páginas"},
                 "text": {"type": "text", "default": "", "max_len": 200, "label": "Texto al pie"},
             },
         },
@@ -350,10 +393,27 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
     "payslip": {
         "header": {"label": "Encabezado", "options": {
             "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre, RIF y dirección de la empresa"},
+            "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de recibo"},
         }},
-        "items": {"label": "Conceptos de nómina", "options": {}},
-        "totals": {"label": "Totales y neto a pagar", "options": {}},
-        "signatures": {"label": "Firmas", "options": {}},
+        "items": {
+            "label": "Conceptos de nómina",
+            "options": {
+                "show_employer_contributions": {"type": "bool", "default": True, "label": "Mostrar aportes patronales (informativo)"},
+            },
+        },
+        "totals": {
+            "label": "Totales y neto a pagar",
+            "options": {
+                "show_payment_status": {"type": "bool", "default": True, "label": "Mostrar estado y forma de pago"},
+            },
+        },
+        "signatures": {
+            "label": "Firmas",
+            "options": {
+                "left_label": {"type": "text", "default": "", "max_len": 40, "label": "Texto de firma izquierda (vacío = por defecto)"},
+                "right_label": {"type": "text", "default": "", "max_len": 40, "label": "Texto de firma derecha (vacío = por defecto)"},
+            },
+        },
         "footer": {
             "label": "Pie de página",
             "options": {
@@ -449,7 +509,7 @@ _DOC_OPTION_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
     },
     "purchase_order": {
         "items": {"rows_per_page": 0, "compact": False},
-        "totals": {"dual_currency": False, "pin_to_footer": False, "show_bcv_rate": False},
+        "totals": {"dual_currency": True, "pin_to_footer": False, "show_bcv_rate": True},
         "footer": {"show_page_numbers": True},
     },
     "shift_close": {
@@ -753,7 +813,9 @@ def hydrate_body(doc_type: str, paper: str, renderer: str, body: Optional[dict[s
         item = dict(block)
         btype = str(item.get("type") or "")
         if btype in defaults:
-            opts = dict(item.get("options") or {})
+            raw_opts = item.get("options") or {}
+            # 丢弃已从定义中移除的旧选项（避免老模板保存时触发 OPTION_UNKNOWN）
+            opts = {k: v for k, v in raw_opts.items() if k in defaults[btype]}
             for key, value in defaults[btype].items():
                 if key not in opts:
                     opts[key] = value

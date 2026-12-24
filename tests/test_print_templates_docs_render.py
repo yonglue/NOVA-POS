@@ -333,3 +333,149 @@ def test_g4_client_statement_header_title_date_switches():
     # 其余区块仍在
     assert "000532" in text
     assert "Deuda Total" in text
+
+
+def test_g4_client_statement_columns_totals_and_page_numbers_switches():
+    client, orders = _statement_inputs()
+    session = _StubSession(_settings())
+    default_pdf = generate_client_statement(client, orders, [], lang="es", db_session=session)
+    with fitz.open(stream=default_pdf, filetype="pdf") as doc:
+        default_text = "\n".join(page.get_text() for page in doc)
+    assert "Vencimiento" in default_text
+    assert "Pagado" in default_text
+    assert "Monto Vencido" in default_text
+    assert "Página 1 de 1" in default_text
+
+    layout = _layout(
+        "client_statement",
+        {
+            "items": {
+                "show_due_date": False,
+                "show_days_overdue": False,
+                "show_paid": False,
+            },
+            "totals": {"show_overdue": False},
+            "footer": {"show_page_numbers": False},
+        },
+    )
+    pdf = generate_client_statement(client, orders, [], lang="es", db_session=session, layout=layout)
+    with fitz.open(stream=pdf, filetype="pdf") as doc:
+        text = "\n".join(page.get_text() for page in doc)
+    assert "Vencimiento" not in text
+    assert "Pagado" not in text
+    assert "Monto Vencido" not in text
+    assert "Deuda Total" in text
+    assert "Página" not in text
+    assert "000532" in text
+
+
+def test_g4_payroll_slip_extra_switches(tmp_path):
+    period, item, components = _payroll_inputs()
+    layout = _layout(
+        "payroll_slip",
+        {
+            "header": {"show_doc_no": False},
+            "items": {"show_employer_contributions": False},
+            "totals": {"show_payment_status": False},
+            "signatures": {"left_label": "Recibi conforme", "right_label": "Pagado por"},
+        },
+    )
+    path = str(tmp_path / "payslip_extra.pdf")
+    build_payroll_slip_pdf(
+        pdf_path=path,
+        period=period,
+        item=item,
+        components=components,
+        settings=_settings(),
+        operator_label="admin",
+        layout=layout,
+    )
+    text = _text(path)
+    assert "RECIBO DE PAGO" in text
+    assert "Recibi conforme" in text
+    assert "Pagado por" in text
+    assert "Firma del trabajador" not in text
+    assert "Aportes patronales" not in text
+    assert "Estado del pago" not in text
+
+
+def test_g4_report_column_notes_and_signature_switches(tmp_path):
+    layout = _layout(
+        "shift_close",
+        {
+            "items": {
+                "show_system": False,
+                "show_real": False,
+                "show_difference": False,
+            },
+            "notes": {"text": "Nota adicional de cierre"},
+            "signatures": {"first_label": "Cajero respons.", "third_label": "Gerente"},
+        },
+    )
+    path = str(tmp_path / "z_cols.pdf")
+    build_shift_close_pdf(
+        pdf_path=path,
+        record=_shift_record(),
+        settings=_settings(),
+        operator_label="admin",
+        layout=layout,
+    )
+    text = _text(path)
+    assert "Canal" in text
+    assert "Efectivo USD" in text
+    assert "95.00" not in text
+    assert "Nota adicional de cierre" in text
+    assert "Cajero respons." in text
+    assert "Gerente" in text
+    assert "Revisado por" in text
+    assert "Contado por" not in text
+
+    rows = [
+        {
+            "status": "CLOSED",
+            "id": 7,
+            "operator": "Ana",
+            "closed_at": "2026-12-23 18:00",
+            "system_total_usd": 100,
+            "actual_total_usd": 95,
+            "difference_usd": -5,
+        }
+    ]
+    totals = {
+        "closed_shift_count": 1,
+        "total_revenue_usd": 200,
+        "total_base_amount_usd": 180,
+        "total_iva_amount_usd": 20,
+        "total_igtf_amount_usd": 0,
+        "system_total_usd": 100,
+        "actual_total_usd": 95,
+        "difference_usd": -5,
+    }
+    day_layout = _layout(
+        "daily_close",
+        {
+            "items": {
+                "show_cashier": False,
+                "show_closed_at": False,
+                "show_system": False,
+                "show_real": False,
+                "show_difference": False,
+            }
+        },
+    )
+    day_path = str(tmp_path / "day_cols.pdf")
+    build_daily_close_pdf(
+        pdf_path=day_path,
+        date="2026-12-23",
+        rows=rows,
+        totals=totals,
+        settings=_settings(),
+        layout=day_layout,
+    )
+    day_text = _text(day_path)
+    assert "Turno" in day_text
+    assert "Z-7" in day_text
+    assert "Cajero" not in day_text
+    assert "Sistema USD" not in day_text
+    assert "Real USD" not in day_text
+    assert "\nDiferencia\n" not in day_text

@@ -137,11 +137,20 @@ def build_quotation_pdf(
         f"Tel. empresa: {company['phone'] or '-'}",
     ]
 
+    from app.services.print_templates import layout_blocks
+
+    blocks = layout_blocks(layout)
+
+    def bopt(block: str, key: str, default):
+        if blocks is None:
+            return default
+        return blocks.get(block, {}).get(key, default)
+
     gross = float(gross_total_usd or 0)
     discount = float(discount_amount_usd or 0)
     discount_pct = float(client_discount_percent or 0)
     totals = []
-    if discount > 0.009:
+    if discount > 0.009 and bopt("totals", "show_discount", True):
         totals.extend([
             ("Importe bruto USD", money(gross)),
             (f"Descuento cliente ({discount_pct:g}%)", f"- {money(discount)}"),
@@ -149,8 +158,9 @@ def build_quotation_pdf(
     totals.extend([
         ("Subtotal USD", money(total_usd)),
         ("Subtotal Bs", money(total_bs, "Bs.")),
-        ("Tasa BCV", f"{rate:,.2f} Bs/USD" if rate else "-"),
     ])
+    if bopt("totals", "show_bcv_rate", True):
+        totals.append(("Tasa BCV", f"{rate:,.2f} Bs/USD" if rate else "-"))
 
     columns = (
         ("Item", 0.06, "center"),

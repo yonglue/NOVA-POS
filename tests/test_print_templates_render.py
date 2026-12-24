@@ -449,3 +449,196 @@ def test_order_paper_a5_and_letter(tmp_path):
     a4_path = _render_order(tmp_path / "order_a4.pdf", item_count=2)
     with fitz.open(a4_path) as doc:
         assert abs(doc[0].rect.width - 595.28) < 1.0
+
+
+def test_order_template_new_toggles(tmp_path):
+    """标题、序号列、折扣/税费、找零、备注附加文案都可独立开关。"""
+    order = _order(3)
+    order.tax_amount_usd = 3.0
+    order.igtf_amount_usd = 1.0
+    order.gross_amount_usd = 30.0
+    order.discount_amount_usd = 2.0
+    order.client_discount_percent = 6.67
+    order.base_amount_usd = 28.0
+    order.change_usd = 0.5
+
+    base = svc.default_body("sales_order", "a4", "pdf")
+    _block(base, "header")["options"]["show_title"] = False
+    _block(base, "items")["options"]["show_item_no"] = False
+    _block(base, "totals")["options"].update(
+        {"show_discount": False, "show_tax": False, "show_bcv_rate": False}
+    )
+    _block(base, "payments")["options"]["show_change"] = False
+    _block(base, "notes")["options"]["text"] = "Garantia de 30 dias"
+    layout = svc.validate_body(base, doc_type="sales_order", paper="a4", renderer="pdf")
+
+    path = str(tmp_path / "order_toggles.pdf")
+    build_order_pdf(
+        pdf_path=path,
+        order=order,
+        items=_items(3),
+        client_obj=_client(),
+        settings=_settings(),
+        vendor_name="Elias",
+        lang="es",
+        layout=layout,
+    )
+    text = "\n".join(_pages(path))
+    assert "FORMA LIBRE" not in text
+    assert "Nro: 000532" in text
+    assert "Garantia de 30 dias" in text
+    assert "Descuento cliente" not in text
+    assert "IVA" not in text
+    assert "IGTF" not in text
+    assert "Tasa BCV" not in text
+    assert "Vuelto" not in text
+    assert "TOTAL USD" in text
+
+
+def test_purchase_order_template_options(tmp_path):
+    from app.services.doc_pdf import build_purchase_order_pdf
+
+    po = types.SimpleNamespace(
+        po_no="OC-000123",
+        supplier_name="Proveedor Prueba",
+        supplier_invoice_no="F-001",
+        status="PENDING",
+        expected_date=None,
+        due_date=None,
+        payment_terms_days=0,
+        created_at=None,
+        notes=None,
+        received_items_json=None,
+        bcv_rate=36.5,
+        total_amount_usd=210.0,
+        base_amount_usd=210.0,
+        iva_amount_usd=0.0,
+        igtf_amount_usd=0.0,
+    )
+    items = _items(2)
+    for item in items:
+        item.oem = "OEM-001"
+        item.price = 10.0
+
+    base = svc.default_body("purchase_order", "a4", "pdf")
+    _block(base, "items")["options"]["show_code"] = False
+    _block(base, "meta")["options"].update({"show_status": False, "show_terms": False})
+    _block(base, "totals")["options"].update(
+        {"show_tax": False, "dual_currency": False, "show_bcv_rate": False}
+    )
+    layout = svc.validate_body(base, doc_type="purchase_order", paper="a4", renderer="pdf")
+    path = str(tmp_path / "po_tpl.pdf")
+    build_purchase_order_pdf(
+        pdf_path=path,
+        po=po,
+        items=items,
+        settings=_settings(),
+        layout=layout,
+    )
+    text = "\n".join(_pages(path))
+    assert "Estado:" not in text
+    assert "SKU / Ref" not in text
+    assert "IVA USD" not in text
+    assert "Total Bs" not in text
+    assert "Tasa aplicada" not in text
+    assert "TOTAL USD" in text
+
+
+def test_quotation_template_new_toggles(tmp_path):
+    base = svc.default_body("quotation", "a4", "pdf")
+    _block(base, "totals")["options"].update({"show_discount": False, "show_bcv_rate": False})
+    _block(base, "header")["options"]["show_title"] = False
+    _block(base, "notes")["options"]["text"] = "Validez 15 dias"
+    layout = svc.validate_body(base, doc_type="quotation", paper="a4", renderer="pdf")
+    path = str(tmp_path / "quot_tpl.pdf")
+    build_quotation_pdf(
+        pdf_path=path,
+        quotation_no="COT-9",
+        client_name="Cliente Prueba",
+        client_obj=_client(),
+        items=_items(2),
+        total_usd=18.0,
+        total_bs=18.0 * 36.5,
+        lang="es",
+        settings=_settings(),
+        vendor_name="Elias",
+        gross_total_usd=20.0,
+        discount_amount_usd=2.0,
+        client_discount_percent=10.0,
+        layout=layout,
+    )
+    text = "\n".join(_pages(path))
+    assert "COTIZACIÓN" not in text
+    assert "Nro: COT-9" in text
+    assert "Validez 15 dias" in text
+    assert "Descuento cliente" not in text
+    assert "Tasa BCV" not in text
+
+
+def test_control_interno_client_meta_columns_and_totals_switches(tmp_path):
+    order = types.SimpleNamespace(
+        order_no="M-CI-3",
+        client_name="COMERCIAL DIEGO LUCKY C.A.",
+        client_rif="J409316932",
+        bcv_rate=947.4028,
+        base_amount_usd=300.0,
+        tax_amount_usd=48.0,
+        total_usd=348.0,
+        total_bs=329696.17,
+        operator="admin",
+        salesperson="Luis Pérez",
+    )
+    items = [
+        types.SimpleNamespace(
+            oem=f"SKU-{i:03d}",
+            name=f"Producto de prueba {i:02d}",
+            quantity=1,
+            unit_label="Caja",
+            price=100.0 + i,
+            subtotal=100.0 + i,
+            tax_rate=0.16,
+        )
+        for i in range(1, 4)
+    ]
+    common = dict(order=order, items=items, client_obj=_client(), vendor_name="admin")
+
+    def tweak(body):
+        _block(body, "client_block")["options"]["show_client"] = False
+        _block(body, "client_block")["options"]["show_client_rif"] = False
+        _block(body, "meta")["options"]["show_doc_no"] = False
+        _block(body, "meta")["options"]["show_date"] = False
+        _block(body, "items")["options"]["show_code"] = False
+        _block(body, "items")["options"]["show_unit_price"] = False
+        _block(body, "totals")["options"]["dual_currency"] = False
+        _block(body, "totals")["options"]["show_rate"] = False
+
+    build_control_interno_pdf(
+        pdf_path=str(tmp_path / "ci_toggles.pdf"),
+        layout=_layout("control_interno", "preprint", "pdf", tweak),
+        **common,
+    )
+    text = "\n".join(_pages(tmp_path / "ci_toggles.pdf"))
+    assert "COMERCIAL DIEGO LUCKY" not in text
+    assert "RIF / C.I." not in text
+    assert "M-CI-3" not in text
+    assert "CÓDIGO" not in text
+    # 只保留「TOTAL REF.」里的 REF.，单价列 REF. 表头已隐藏
+    assert text.count("REF.") == 1
+    assert "SKU-001" not in text
+    assert "Tasa de cambio BCV" not in text
+    assert "Total Bs" not in text
+    assert "DESCRIPCIÓN" in text
+    assert "Producto de prueba 01" in text
+    assert "Total USD" in text
+
+    def tweak_no_totals(body):
+        _block(body, "totals")["enabled"] = False
+
+    build_control_interno_pdf(
+        pdf_path=str(tmp_path / "ci_no_totals.pdf"),
+        layout=_layout("control_interno", "preprint", "pdf", tweak_no_totals),
+        **common,
+    )
+    no_totals = "\n".join(_pages(tmp_path / "ci_no_totals.pdf"))
+    assert "Total USD" not in no_totals
+    assert "Subtotal USD" not in no_totals

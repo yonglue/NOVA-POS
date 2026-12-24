@@ -25,8 +25,9 @@ FONT_NAME = FONT_FAMILY
 class _PagedCanvas(_canvas.Canvas):
     """两遍渲染，页脚写「Página x de y」。"""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, show_page_numbers: bool = True, **kwargs):
         super().__init__(*args, **kwargs)
+        self._show_page_numbers = show_page_numbers
         self._pages = []
 
     def showPage(self):
@@ -42,6 +43,8 @@ class _PagedCanvas(_canvas.Canvas):
         super().save()
 
     def _draw_page_no(self, total: int):
+        if not self._show_page_numbers:
+            return
         self.saveState()
         self.setFont(FONT_FAMILY, 9)
         self.drawRightString(self._pagesize[0] - 30, 42, f"Página {self._pageNumber} de {total}")
@@ -143,6 +146,9 @@ def generate_client_statement(
 
     # 模板（layout）生效时按模板开关与顺序出块；layout=None 走改造前的旧版式。
     blocks = layout_blocks(layout)
+    item_cols = {"show_due_date": True, "show_days_overdue": True, "show_total": True, "show_paid": True, "show_pending": True}
+    show_total_debt = show_overdue = True
+    show_page_numbers = True
     if blocks is None:
         show_party_company = show_party_client = True
         show_totals_block = show_items_block = True
@@ -155,10 +161,19 @@ def generate_client_statement(
         parties_opts = blocks.get("parties") or {}
         show_party_company = "parties" in blocks and bool(parties_opts.get("show_company", True))
         show_party_client = "parties" in blocks and bool(parties_opts.get("show_client", True))
-        show_totals_block = "totals" in blocks
+        totals_opts = blocks.get("totals") or {}
+        show_total_debt = "totals" in blocks and bool(totals_opts.get("show_total_debt", True))
+        show_overdue = "totals" in blocks and bool(totals_opts.get("show_overdue", True))
+        show_totals_block = "totals" in blocks and (show_total_debt or show_overdue)
         show_items_block = "items" in blocks
+        if show_items_block:
+            items_opts = blocks.get("items") or {}
+            for key in item_cols:
+                item_cols[key] = bool(items_opts.get(key, True))
         show_footer_block = "footer" in blocks
-        footer_text = str((blocks.get("footer") or {}).get("text") or "").strip() or t["footer"]
+        footer_opts = blocks.get("footer") or {}
+        footer_text = str(footer_opts.get("text") or "").strip() or t["footer"]
+        show_page_numbers = "footer" in blocks and bool(footer_opts.get("show_page_numbers", True))
         header_opts = blocks.get("header") or {}
         show_title = "header" in blocks and bool(header_opts.get("show_title", True))
         show_date = "header" in blocks and bool(header_opts.get("show_date", True))
@@ -236,11 +251,13 @@ def generate_client_statement(
     ]))
     
     money_style = ParagraphStyle('Money', parent=normal_style, alignment=1, fontSize=14, leading=18)
-    money_data = [
-        [Paragraph(f"<b>Deuda Total:</b> <font color='#dc2626'><b>{client.debt:,.2f}</b></font>", money_style),
-         Paragraph(f"<b>Monto Vencido:</b> <font color='#dc2626'><b>{total_overdue:,.2f}</b></font>", money_style)]
-    ]
-    t_money = Table(money_data, colWidths=[391, 391])
+    money_cells = []
+    if show_total_debt:
+        money_cells.append(Paragraph(f"<b>Deuda Total:</b> <font color='#dc2626'><b>{client.debt:,.2f}</b></font>", money_style))
+    if show_overdue:
+        money_cells.append(Paragraph(f"<b>Monto Vencido:</b> <font color='#dc2626'><b>{total_overdue:,.2f}</b></font>", money_style))
+    money_widths = [782 / max(len(money_cells), 1)] * max(len(money_cells), 1)
+    t_money = Table([money_cells or [""]], colWidths=money_widths)
     t_money.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), BLOCK_BG),
         ("BOX", (0, 0), (-1, -1), BOX_WIDTH, LINE),
@@ -253,41 +270,38 @@ def generate_client_statement(
     _, h_money = t_money.wrapOn(None, 782, 200)
     
     th_style = ParagraphStyle('TH', parent=normal_style, textColor=INK, fontSize=9.5, leading=13)
-    table_data = [[
-        Paragraph("Nro.<br/>Orden", th_style),
-        Paragraph("Fecha<br/>Emisión", th_style),
-        Paragraph("Vencimiento", th_style),
-        Paragraph("Días<br/>Vencidos", th_style),
-        Paragraph("Total", th_style),
-        Paragraph("Pagado", th_style),
-        Paragraph("Pendiente", th_style)
-    ]]
-    
     row_style = ParagraphStyle('RowStyle', parent=normal_style, fontSize=9, leading=12)
-    
+
+    col_specs = [
+        ("order_no", "Nro.<br/>Orden", 115, 9, lambda o, unpaid, days: Paragraph(o.order_no, row_style)),
+        ("date", "Fecha<br/>Emisión", 100, 9, lambda o, unpaid, days: Paragraph(o.created_at.strftime("%Y-%m-%d"), row_style)),
+        ("show_due_date", "Vencimiento", 100, 9, lambda o, unpaid, days: Paragraph(o.due_date.strftime("%Y-%m-%d") if o.due_date else "-", row_style)),
+        ("show_days_overdue", "Días<br/>Vencidos", 80, 9, lambda o, unpaid, days: Paragraph(days, row_style)),
+        ("show_total", "Total", 120, 9, lambda o, unpaid, days: Paragraph(f"{o.total_usd:,.2f}", row_style)),
+        ("show_paid", "Pagado", 120, 9, lambda o, unpaid, days: Paragraph(f"{o.paid_amount_usd:,.2f}", row_style)),
+        ("show_pending", "Pendiente", 147, 9, lambda o, unpaid, days: Paragraph(f"<font color='red'><b>{unpaid:,.2f}</b></font>", row_style)),
+    ]
+    active_cols = [
+        c for c in col_specs if c[0] in ("order_no", "date") or item_cols.get(c[0], True)
+    ]
+    total_ratio = sum(c[2] for c in active_cols) or 1
+    col_widths = [782 * c[2] / total_ratio for c in active_cols]
+    table_data = [[Paragraph(c[1], th_style) for c in active_cols]]
     for o, unpaid_amt in unpaid_orders:
-        due_date_str = o.due_date.strftime("%Y-%m-%d") if o.due_date else "-"
-        created_str = o.created_at.strftime("%Y-%m-%d")
         dias_vencidos_str = "0"
         if o.due_date:
             days = (today_ve - o.due_date.date()).days
             if days > 0:
                 dias_vencidos_str = f"<font color='red'><b>{days}</b></font>"
-                
-        table_data.append([
-            Paragraph(o.order_no, row_style),
-            Paragraph(created_str, row_style),
-            Paragraph(due_date_str, row_style),
-            Paragraph(dias_vencidos_str, row_style),
-            Paragraph(f"{o.total_usd:,.2f}", row_style),
-            Paragraph(f"{o.paid_amount_usd:,.2f}", row_style),
-            Paragraph(f"<font color='red'><b>{unpaid_amt:,.2f}</b></font>", row_style)
-        ])
-        
+        table_data.append([c[4](o, unpaid_amt, dias_vencidos_str) for c in active_cols])
     if not unpaid_orders:
-        table_data.append([Paragraph("No hay facturas pendientes.", row_style), "", "", "", "", "", ""])
-        
-    t_items = Table(table_data, colWidths=[115, 100, 100, 80, 120, 120, 147], repeatRows=1)
+        table_data.append([Paragraph("No hay facturas pendientes.", row_style)] + [""] * (len(active_cols) - 1))
+
+    align_cmds = []
+    for idx, c in enumerate(active_cols):
+        if c[0] in ("show_total", "show_paid", "show_pending"):
+            align_cmds.append(("ALIGN", (idx, 0), (idx, -1), "RIGHT"))
+    t_items = Table(table_data, colWidths=col_widths, repeatRows=1)
     t_items.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -295,15 +309,13 @@ def generate_client_statement(
         ("TOPPADDING", (0, 0), (-1, -1), 8),
         ("GRID", (0, 0), (-1, -1), GRID_WIDTH, LINE),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
-        ("ALIGN", (4, 0), (7, -1), "RIGHT"),
-        ("ALIGN", (4, 1), (4, -1), "CENTER"),
+        *align_cmds,
     ]))
 
-    
     # 计算 Header 的总高度 (用于在第二页及以后留出空间)
     _, h_info = t_info.wrapOn(None, 782, 200)
-    _, h_money = t_money.wrapOn(None, 782, 200)
-    header_height = h_info + h_money + 30 # 加上间隔
+    _, h_money = t_money.wrapOn(None, 782, 200) if show_totals_block else (0, 0)
+    header_height = h_info + (h_money + 30 if show_totals_block else 10)
 
     doc = BaseDocTemplate(buffer, pagesize=landscape(A4), rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=58)
     
@@ -350,11 +362,12 @@ def generate_client_statement(
             elements.append(t_info)
             elements.append(Spacer(1, 10))
         elif block_type == "totals" and show_totals_block:
-            elements.append(t_money)
-            elements.append(Spacer(1, 20))
+            if any(money_cells):
+                elements.append(t_money)
+                elements.append(Spacer(1, 20))
         elif block_type == "items" and show_items_block:
             elements.append(NextPageTemplate('Later'))
             elements.append(t_items)
 
-    doc.build(elements, canvasmaker=_PagedCanvas)
+    doc.build(elements, canvasmaker=lambda *a, **kw: _PagedCanvas(*a, show_page_numbers=show_page_numbers, **kw))
     return buffer.getvalue()

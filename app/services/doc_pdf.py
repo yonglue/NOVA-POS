@@ -337,7 +337,7 @@ def _p(text, style) -> Paragraph:
 
 
 def _header_block(title, doc_no, meta_lines, company, st, title_color=None,
-                  show_company: bool = True, show_doc_no: bool = True):
+                  show_company: bool = True, show_doc_no: bool = True, show_title: bool = True):
     """左公司抬头 / 右单据类型+编号，页眉之外的第二层信息。"""
     left = [_p(esc(company.get("name") or ""), st["company"])] if show_company else [""]
     title_style = st["doc_title"]
@@ -347,11 +347,13 @@ def _header_block(title, doc_no, meta_lines, company, st, title_color=None,
             parent=st["doc_title"],
             textColor=colors.HexColor(title_color),
         )
-    right = [_p(esc(title), title_style)]
+    right = [_p(esc(title), title_style)] if show_title else []
     if show_doc_no:
         right.append(_p(esc(doc_no), st["doc_meta"]))
     for line in meta_lines:
         right.append(_p(esc(line), st["doc_meta"]))
+    if not right:
+        right = [""]
     table = Table([[left, right]], colWidths=[CONTENT_W * 0.60, CONTENT_W * 0.40])
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -594,10 +596,16 @@ def _signatures(pairs, st):
 
 # 列名 → 模板选项 key（多语言表头都认）；匹配不到的列永远保留。
 _COLUMN_OPTION_ALIASES = {
-    "code": ("código", "codigo", "代码", "code"),
+    "item_no": ("item", "#", "nro", "nro.", "no.", "序号"),
+    "code": ("código", "codigo", "代码", "code", "sku / ref"),
     "unit_price": ("p. unit.", "p.u.", "precio unit.", "单价", "unit price"),
     "qty": ("cant.", "cant", "cantidad", "数量", "qty", "qty."),
     "total": ("total", "金额", "importe"),
+    "system": ("sistema", "sistema usd", "system"),
+    "real": ("real", "real usd"),
+    "difference": ("diferencia", "difference"),
+    "cashier": ("cajero", "cashier"),
+    "closed_at": ("cierre", "fecha cierre", "closed at"),
 }
 
 
@@ -612,10 +620,16 @@ def _column_option_key(label) -> Optional[str]:
 def _filter_item_columns(columns, rows, opts):
     """按模板 items 选项去掉列（code / unit_price / qty / total），并重算列宽比例。"""
     flags = {
+        "item_no": bool(opts.get("show_item_no", True)),
         "code": bool(opts.get("show_code", True)),
         "unit_price": bool(opts.get("show_unit_price", True)),
         "qty": bool(opts.get("show_qty", True)),
         "total": bool(opts.get("show_total", True)),
+        "system": bool(opts.get("show_system", True)),
+        "real": bool(opts.get("show_real", True)),
+        "difference": bool(opts.get("show_difference", True)),
+        "cashier": bool(opts.get("show_cashier", True)),
+        "closed_at": bool(opts.get("show_closed_at", True)),
     }
     keep = []
     for index, column in enumerate(columns):
@@ -705,7 +719,7 @@ def build_a4_document(
     # ── 模板（layout）生效时按模板覆盖入参；layout=None 走改造前的原有路径 ──
     block_order: list[str] = []
     show_header = show_parties = show_items = True
-    show_company = show_doc_no = True
+    show_company = show_doc_no = show_title = True
     show_party_left = show_party_right = True
     show_totals = True
     item_font_size = "normal"
@@ -721,6 +735,7 @@ def build_a4_document(
         show_header = header_opts is not None
         if header_opts:
             show_company = bool(header_opts.get("show_company", True))
+            show_title = bool(header_opts.get("show_title", True))
             show_doc_no = bool(header_opts.get("show_doc_no", True))
             tpl_color = str(header_opts.get("title_color") or "").strip()
             if tpl_color:
@@ -755,6 +770,10 @@ def build_a4_document(
             pin_currency_totals = False
         if "notes" not in blocks:
             notes = None
+        else:
+            notes_extra = str((blocks.get("notes") or {}).get("text") or "").strip()
+            if notes_extra:
+                notes = (notes[0], [*notes[1], notes_extra]) if notes else ("OBSERVACIONES", [notes_extra])
         if "signatures" not in blocks:
             signatures = None
         if "payments" not in blocks:
@@ -816,6 +835,7 @@ def build_a4_document(
                         title, doc_no, meta_lines, company, st,
                         title_color=title_color,
                         show_company=show_company,
+                        show_title=show_title,
                         show_doc_no=show_doc_no,
                     )
                 )
@@ -1077,7 +1097,7 @@ def build_order_pdf(
     discount_pct = float(getattr(order, "client_discount_percent", 0) or 0)
 
     totals = []
-    if discount_usd > 0.009:
+    if discount_usd > 0.009 and bopt("totals", "show_discount", True):
         totals.extend([
             (tr("Importe bruto USD", "原总额 USD", "Gross amount USD"), money(gross_usd), False),
             (tr(f"Descuento cliente ({discount_pct:g}%)", f"客户折扣 ({discount_pct:g}%)", f"Customer discount ({discount_pct:g}%)"), f"- {money(discount_usd)}", False),
@@ -1085,12 +1105,15 @@ def build_order_pdf(
     totals.extend([
         (tr("Subtotal USD", "小计 USD", "Subtotal USD"), money(base_usd), False),
         (tr("Subtotal Bs", "小计 Bs", "Subtotal Bs"), money(base_usd * rate, "Bs."), False),
-        (tr("IVA USD", "增值税 (IVA) USD", "VAT (IVA) USD"), money(tax_usd), False),
-        (tr("IVA Bs", "增值税 (IVA) Bs", "VAT (IVA) Bs"), money(tax_usd * rate, "Bs."), False),
     ])
-    if igtf_usd > 0:
-        totals.append(("IGTF USD", money(igtf_usd), False))
-        totals.append(("IGTF Bs", money(igtf_usd * rate, "Bs."), False))
+    if bopt("totals", "show_tax", True):
+        totals.extend([
+            (tr("IVA USD", "增值税 (IVA) USD", "VAT (IVA) USD"), money(tax_usd), False),
+            (tr("IVA Bs", "增值税 (IVA) Bs", "VAT (IVA) Bs"), money(tax_usd * rate, "Bs."), False),
+        ])
+        if igtf_usd > 0:
+            totals.append(("IGTF USD", money(igtf_usd), False))
+            totals.append(("IGTF Bs", money(igtf_usd * rate, "Bs."), False))
     if bopt("totals", "show_bcv_rate", True):
         totals.append((tr("Tasa BCV", "BCV 汇率", "BCV rate"), f"{rate:,.2f} Bs/USD" if rate else "-", False))
 
@@ -1126,7 +1149,7 @@ def build_order_pdf(
             payments.append((label, money(num, sym)))
     if getattr(order, "payment_reference", None) and bopt("payments", "show_reference", True):
         payments.append((tr("Referencia", "参考号", "Reference"), str(order.payment_reference)))
-    if float(getattr(order, "change_usd", 0) or 0) > 0:
+    if float(getattr(order, "change_usd", 0) or 0) > 0 and bopt("payments", "show_change", True):
         payments.append((tr("Vuelto", "找零", "Change"), money(order.change_usd)))
 
     columns = (
@@ -1275,6 +1298,13 @@ def build_purchase_order_pdf(
     paper: str = "a4",
 ) -> None:
     """采购订单 A4。show_costs=False 时生成收货联：只显示数量，不显示价格与总额。"""
+    blocks = layout_blocks(layout)
+
+    def bopt(block: str, key: str, default):
+        if blocks is None:
+            return default
+        return blocks.get(block, {}).get(key, default)
+
     company_dict = company_from_settings(settings)
     total_usd = float(getattr(po, "total_amount_usd", 0) or 0)
     base_usd = float(getattr(po, "base_amount_usd", 0) or 0)
@@ -1314,9 +1344,11 @@ def build_purchase_order_pdf(
 
     meta = [
         f"Fecha: {getattr(po, 'created_at', None).strftime('%Y/%m/%d %H:%M') if hasattr(getattr(po, 'created_at', None), 'strftime') else ve_now()}",
-        f"Estado: {status_label}",
-        f"Entrega estimada: {expected.strftime('%Y/%m/%d') if hasattr(expected, 'strftime') else '-'}",
     ]
+    if bopt("meta", "show_status", True):
+        meta.append(f"Estado: {status_label}")
+    if bopt("meta", "show_delivery", True):
+        meta.append(f"Entrega estimada: {expected.strftime('%Y/%m/%d') if hasattr(expected, 'strftime') else '-'}")
     notes = None
     if getattr(po, "notes", None):
         notes = ("OBSERVACIONES", [po.notes])
@@ -1344,14 +1376,17 @@ def build_purchase_order_pdf(
             ]
             for index, item in enumerate(items)
         ]
-        totals = [
-            ("Base USD", money(base_usd), False),
-            ("IVA USD", money(iva_usd), False),
-            ("IGTF USD", money(igtf_usd), False),
-            ("TOTAL USD", money(total_usd), True),
-            ("Total Bs", money(total_bs, "Bs.") if use_rate else "-", False),
-            ("Tasa aplicada", f"{use_rate:,.2f} Bs/USD" if use_rate else "No registrada", False),
-        ]
+        totals = [("Base USD", money(base_usd), False)]
+        if bopt("totals", "show_tax", True):
+            totals.extend([
+                ("IVA USD", money(iva_usd), False),
+                ("IGTF USD", money(igtf_usd), False),
+            ])
+        totals.append(("TOTAL USD", money(total_usd), True))
+        if bopt("totals", "dual_currency", True):
+            totals.append(("Total Bs", money(total_bs, "Bs.") if use_rate else "-", False))
+        if bopt("totals", "show_bcv_rate", True):
+            totals.append(("Tasa aplicada", f"{use_rate:,.2f} Bs/USD" if use_rate else "No registrada", False))
         title = "ORDEN DE COMPRA"
     else:
         received_map = {}
@@ -1404,11 +1439,12 @@ def build_purchase_order_pdf(
         ]
         title = "ORDEN DE COMPRA · RECEPCIÓN"
 
-    if terms <= 0:
-        totals.append(("Condición", "Contado", False))
-    else:
-        totals.append(("Condición", f"Crédito {terms} días", False))
-    if due is not None and hasattr(due, "strftime"):
+    if bopt("meta", "show_terms", True):
+        if terms <= 0:
+            totals.append(("Condición", "Contado", False))
+        else:
+            totals.append(("Condición", f"Crédito {terms} días", False))
+    if due is not None and bopt("meta", "show_due_date", True):
         totals.append(("Vence", due.strftime("%Y/%m/%d"), False))
 
     build_a4_document(
@@ -1430,6 +1466,18 @@ def build_purchase_order_pdf(
         layout=layout,
         paper=paper,
     )
+
+
+def _report_signatures(layout, defaults):
+    blocks = layout_blocks(layout)
+    if blocks is None or "signatures" not in blocks:
+        return list(defaults)
+    opts = blocks.get("signatures") or {}
+    keys = ("first_label", "second_label", "third_label")
+    return [
+        str(opts.get(key) or "").strip() or default
+        for key, default in zip(keys, defaults)
+    ]
 
 
 SHIFT_CLOSE_COLUMNS = (
@@ -1493,6 +1541,8 @@ def build_shift_close_pdf(
         ("Diferencia total (USD equiv.)", f"{total_diff_usd:+,.2f}", True),
     ]
 
+    signatures = _report_signatures(layout, ["Contado por", "Revisado por", "Aprobado por"])
+
     build_a4_document(
         pdf_path=pdf_path,
         title="ACTA DE CIERRE DE CAJA",
@@ -1535,7 +1585,7 @@ def build_shift_close_pdf(
                 "Los montos en Bs se comparan contra el sistema a la tasa de cierre indicada.",
             ],
         ),
-        signatures=["Contado por", "Revisado por", "Aprobado por"],
+        signatures=signatures,
         footer_note="Documento de control interno",
         layout=layout,
     )
@@ -1678,6 +1728,8 @@ def build_daily_close_pdf(
             ]
         )
 
+    signatures = _report_signatures(layout, ["Contado por", "Revisado por", "Aprobado por"])
+
     build_a4_document(
         pdf_path=pdf_path,
         title="ACTA DE CIERRE DIARIO",
@@ -1719,7 +1771,7 @@ def build_daily_close_pdf(
                 "Los montos en Bs se convierten a USD usando la tasa snapshot de cada turno.",
             ],
         ),
-        signatures=["Contado por", "Revisado por", "Aprobado por"],
+        signatures=signatures,
         footer_note="Documento de control interno",
         layout=layout,
     )
@@ -1930,9 +1982,17 @@ def build_payroll_slip_pdf(
     _blocks = layout_blocks(layout)
     _header_opts = (_blocks or {}).get("header") if _blocks is not None else None
     show_company = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_company", True))
+    show_doc_no = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_doc_no", True))
     show_items = _blocks is None or "items" in _blocks
+    _items_opts = (_blocks or {}).get("items") if _blocks is not None and "items" in _blocks else None
+    show_employer = True if _items_opts is None else bool(_items_opts.get("show_employer_contributions", True))
     show_totals = _blocks is None or "totals" in _blocks
+    _totals_opts = (_blocks or {}).get("totals") if _blocks is not None and "totals" in _blocks else None
+    show_payment_status = True if _totals_opts is None else bool(_totals_opts.get("show_payment_status", True))
     show_signatures = _blocks is None or "signatures" in _blocks
+    _sig_opts = (_blocks or {}).get("signatures") if _blocks is not None and "signatures" in _blocks else None
+    sig_left_label = str((_sig_opts or {}).get("left_label") or "").strip() or "Firma del trabajador"
+    sig_right_label = str((_sig_opts or {}).get("right_label") or "").strip() or "Firma / sello de la empresa"
     show_footer = _blocks is None or "footer" in _blocks
     tpl_footer_text = ""
     if _blocks is not None and "footer" in _blocks:
@@ -2078,7 +2138,8 @@ def build_payroll_slip_pdf(
         c.drawRightString(left + content_w, top - 7 * mm, "RECIBO DE PAGO")
         c.setFont(FONT_FAMILY, 7)
         c.setFillColor(INK_SOFT)
-        c.drawRightString(left + content_w, top - 12 * mm, doc_no)
+        if show_doc_no:
+            c.drawRightString(left + content_w, top - 12 * mm, doc_no)
         c.setFont(f"{FONT_FAMILY}-Bold", 7.5)
         c.setFillColor(MUTED)
         c.drawRightString(left + content_w, top - 16 * mm, copy_label)
@@ -2182,13 +2243,15 @@ def build_payroll_slip_pdf(
 
         c.setFont(FONT_FAMILY, 7)
         c.setFillColor(INK_SOFT)
-        employer_text = f"Aportes patronales (informativo): Bs {employer:,.2f} · no se descuentan del neto"
-        c.drawString(left, base_y + 33 * mm, _slip_fit(c, employer_text, FONT_FAMILY, 7, content_w))
-        status_text = f"Estado del pago: {status_label} · Forma: {method_label}"
-        reference = getattr(item, "payment_reference", None)
-        if reference:
-            status_text += f" · Ref: {reference}"
-        c.drawString(left, base_y + 28 * mm, _slip_fit(c, status_text, FONT_FAMILY, 7, content_w))
+        if show_employer:
+            employer_text = f"Aportes patronales (informativo): Bs {employer:,.2f} · no se descuentan del neto"
+            c.drawString(left, base_y + 33 * mm, _slip_fit(c, employer_text, FONT_FAMILY, 7, content_w))
+        if show_payment_status:
+            status_text = f"Estado del pago: {status_label} · Forma: {method_label}"
+            reference = getattr(item, "payment_reference", None)
+            if reference:
+                status_text += f" · Ref: {reference}"
+            c.drawString(left, base_y + 28 * mm, _slip_fit(c, status_text, FONT_FAMILY, 7, content_w))
 
         if show_signatures:
             c.setStrokeColor(INK_SOFT)
@@ -2197,8 +2260,8 @@ def build_payroll_slip_pdf(
             c.line(left + 112 * mm, base_y + 26 * mm, left + content_w - 8 * mm, base_y + 26 * mm)
             c.setFont(FONT_FAMILY, 6.5)
             c.setFillColor(MUTED)
-            c.drawCentredString(left + 42 * mm, base_y + 22.5 * mm, "Firma del trabajador")
-            c.drawCentredString(left + 137 * mm, base_y + 22.5 * mm, "Firma / sello de la empresa")
+            c.drawCentredString(left + 42 * mm, base_y + 22.5 * mm, sig_left_label)
+            c.drawCentredString(left + 137 * mm, base_y + 22.5 * mm, sig_right_label)
 
         if is_ve:
             note = (

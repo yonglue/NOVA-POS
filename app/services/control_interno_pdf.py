@@ -379,32 +379,42 @@ def _line_bs(amount, rate) -> Decimal:
     return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def _draw_header_block(c: _canvas.Canvas, *, order_no: str, printed_at: datetime, seller: str) -> None:
+def _draw_header_block(
+    c: _canvas.Canvas,
+    *,
+    order_no: str,
+    printed_at: datetime,
+    seller: str,
+    show_doc_no: bool = True,
+    show_date: bool = True,
+) -> None:
     # 订单号
-    _draw_fitted(
-        c,
-        order_no,
-        ORDER_NO_RIGHT,
-        _line_baseline(ORDER_NO_TOP, ORDER_NO_LINE_H, ORDER_NO_FONT),
-        font=BOLD,
-        size_px=ORDER_NO_FONT,
-        max_w=286.0,
-        align="right",
-        min_size_px=12.0,
-    )
+    if show_doc_no:
+        _draw_fitted(
+            c,
+            order_no,
+            ORDER_NO_RIGHT,
+            _line_baseline(ORDER_NO_TOP, ORDER_NO_LINE_H, ORDER_NO_FONT),
+            font=BOLD,
+            size_px=ORDER_NO_FONT,
+            max_w=286.0,
+            align="right",
+            min_size_px=12.0,
+        )
     # 日期 + 打印时间（合并一行，无 Impreso 标签）
-    stamp = printed_at.strftime("%d/%m/%Y %H:%M")
-    _draw_fitted(
-        c,
-        stamp,
-        ORDER_DATE_RIGHT,
-        _line_baseline(ORDER_DATE_TOP, ORDER_DATE_LINE_H, ORDER_DATE_FONT),
-        font=BOLD,
-        size_px=ORDER_DATE_FONT,
-        max_w=286.0,
-        align="right",
-        min_size_px=10.5,
-    )
+    if show_date:
+        stamp = printed_at.strftime("%d/%m/%Y %H:%M")
+        _draw_fitted(
+            c,
+            stamp,
+            ORDER_DATE_RIGHT,
+            _line_baseline(ORDER_DATE_TOP, ORDER_DATE_LINE_H, ORDER_DATE_FONT),
+            font=BOLD,
+            size_px=ORDER_DATE_FONT,
+            max_w=286.0,
+            align="right",
+            min_size_px=10.5,
+        )
     # Vendedor:
     seller_text = (seller or "—").strip() or "—"
     val_w = _text_width(seller_text, BOLD, SELLER_FONT)
@@ -445,15 +455,19 @@ def _draw_info_block(
     rif: str,
     phone: str,
     address: str,
+    show_client: bool = True,
+    show_client_rif: bool = True,
 ) -> None:
     fields = (
-        ("CLIENTE:", client, True),
-        ("RIF / C.I.:", rif, False),
-        ("TELÉFONO:", phone, False),
-        ("DIRECCIÓN:", address, False),
+        ("CLIENTE:", client, True, show_client),
+        ("RIF / C.I.:", rif, False, show_client_rif),
+        ("TELÉFONO:", phone, False, True),
+        ("DIRECCIÓN:", address, False, True),
     )
     max_val_w = TABLE_RIGHT - INFO_VALUE_X - 2.0
-    for idx, (label, value, strong) in enumerate(fields):
+    for idx, (label, value, strong, visible) in enumerate(fields):
+        if not visible:
+            continue
         top = INFO_FIRST_TOP + idx * INFO_FIELD_STEP
         baseline = _line_baseline(top, INFO_VALUE_LINE_H, INFO_VALUE_FONT)
         _draw_text(
@@ -477,7 +491,7 @@ def _draw_info_block(
         )
 
 
-def _draw_table_header(c: _canvas.Canvas) -> None:
+def _draw_table_header(c: _canvas.Canvas, *, show_code: bool = True, show_unit_price: bool = True) -> None:
     center_y = TABLE_TOP + HEADER_H / 2.0
     # 单行表头
     single = (
@@ -490,6 +504,10 @@ def _draw_table_header(c: _canvas.Canvas) -> None:
     )
     baseline_single = center_y + HEADER_FONT * 0.35
     for col, label, align, pad in single:
+        if col == 0 and not show_code:
+            continue
+        if col == 4 and not show_unit_price:
+            continue
         x0, x1 = COL_X[col], COL_X[col + 1]
         if align == "left":
             x = x0 + pad
@@ -563,6 +581,8 @@ def _draw_item_row(
     iva: str,
     total_ref: str,
     total_bs: str,
+    show_code: bool = True,
+    show_unit_price: bool = True,
 ) -> None:
     top = TABLE_TOP + HEADER_H + row_idx * ROW_H
     baseline = top + ROW_H / 2.0 + TABLE_FONT * 0.35
@@ -588,11 +608,13 @@ def _draw_item_row(
             min_size_px=min_size,
         )
 
-    cell(0, code, font=BOLD, align="left")
+    if show_code:
+        cell(0, code, font=BOLD, align="left")
     cell(1, desc, font=BOLD, align="left")
     cell(2, qty, font=REGULAR, align="right")
     cell(3, unit, font=REGULAR, align="center")
-    cell(4, ref, font=REGULAR, align="center")
+    if show_unit_price:
+        cell(4, ref, font=REGULAR, align="center")
     cell(5, iva, font=REGULAR, align="right")
     cell(6, total_ref, font=BOLD, align="right")
     cell(7, total_bs, font=BOLD, align="right")
@@ -621,6 +643,8 @@ def _draw_totals(
     total_usd_text: str,
     rate_text: str,
     total_bs_text: str,
+    show_rate: bool = True,
+    show_bs: bool = True,
 ) -> None:
     rows = (
         ("Subtotal USD", f"USD {subtotal_text}", BOLD, BOLD),
@@ -630,7 +654,14 @@ def _draw_totals(
         ("Total Bs", f"Bs {total_bs_text}", BOLD, BOLD),
     )
     max_label_w = TOTALS_RIGHT - TOTALS_LEFT - 130.0
+    hidden_rows = set()
+    if not show_rate:
+        hidden_rows.add(3)
+    if not show_bs:
+        hidden_rows.add(4)
     for idx, (top, height, label_font, value_font) in enumerate(TOTALS_ROWS):
+        if idx in hidden_rows:
+            continue
         label, value, label_weight, value_weight = rows[idx]
         baseline = top + height / 2.0 + label_font * 0.35
         _draw_fitted(
@@ -767,10 +798,16 @@ def build_control_interno_pdf(
 
     item_list = list(items or [])
 
-    # 模板（layout）只改「每页行数」与「备注开关」；坐标与预印层不动（P3 才做视觉校准）。
+    # 模板（layout）控制各区块内容与列/合计开关；坐标与预印层不动。
     blocks = layout_blocks(layout)
     rows_per_page = MAX_ROWS_PER_PAGE
     show_notes = True
+    show_company = True
+    show_client = show_client_rif = True
+    show_doc_no = show_date = True
+    show_code = show_unit_price = True
+    show_totals_block = True
+    show_rate = show_bs = True
     if blocks is not None:
         items_opts = blocks.get("items")
         if items_opts is not None and "rows_per_page" in items_opts:
@@ -779,7 +816,28 @@ def build_control_interno_pdf(
             except (TypeError, ValueError):
                 rows_per_page = MAX_ROWS_PER_PAGE
             rows_per_page = max(1, min(MAX_ROWS_PER_PAGE, rows_per_page))
+        if items_opts is not None:
+            show_code = bool(items_opts.get("show_code", True))
+            show_unit_price = bool(items_opts.get("show_unit_price", True))
         show_notes = "notes" in blocks
+        show_company = "header" in blocks and bool((blocks.get("header") or {}).get("show_company", True))
+        if "client_block" in blocks:
+            cbo = blocks.get("client_block") or {}
+            show_client = bool(cbo.get("show_client", True))
+            show_client_rif = bool(cbo.get("show_client_rif", True))
+        else:
+            show_client = show_client_rif = False
+        if "meta" in blocks:
+            mo = blocks.get("meta") or {}
+            show_doc_no = bool(mo.get("show_doc_no", True))
+            show_date = bool(mo.get("show_date", True))
+        else:
+            show_doc_no = show_date = False
+        show_totals_block = "totals" in blocks
+        if show_totals_block:
+            tot = blocks.get("totals") or {}
+            show_bs = bool(tot.get("dual_currency", True))
+            show_rate = bool(tot.get("show_rate", True))
     pages = max(1, math.ceil(len(item_list) / rows_per_page))
 
     c = _canvas.Canvas(pdf_path, pagesize=A4)
@@ -799,19 +857,29 @@ def build_control_interno_pdf(
                 preserveAspectRatio=False,
                 mask="auto",
             )
-            _draw_preprint_company_header(c, settings=preprint_settings)
+            if show_company:
+                _draw_preprint_company_header(c, settings=preprint_settings)
         start = page_index * rows_per_page
         page_items = item_list[start : start + rows_per_page]
 
-        _draw_header_block(c, order_no=order_no, printed_at=when, seller=seller)
+        _draw_header_block(
+            c,
+            order_no=order_no,
+            printed_at=when,
+            seller=seller,
+            show_doc_no=show_doc_no,
+            show_date=show_date,
+        )
         _draw_info_block(
             c,
             client=client_name,
             rif=client_rif,
             phone=client_phone,
             address=client_address,
+            show_client=show_client,
+            show_client_rif=show_client_rif,
         )
-        _draw_table_header(c)
+        _draw_table_header(c, show_code=show_code, show_unit_price=show_unit_price)
         for row_idx, item in enumerate(page_items):
             code = getattr(item, "oem", "") or ""
             desc = getattr(item, "name", "") or ""
@@ -835,11 +903,13 @@ def build_control_interno_pdf(
                 iva=iva,
                 total_ref=_fmt_money(subtotal),
                 total_bs=_fmt_money(_line_bs(subtotal, rate)),
+                show_code=show_code,
+                show_unit_price=show_unit_price,
             )
 
         if show_notes:
             _draw_notes(c)
-        if page_index == pages - 1:
+        if page_index == pages - 1 and show_totals_block:
             _draw_totals(
                 c,
                 subtotal_text=_fmt_money(subtotal_dec),
@@ -848,6 +918,8 @@ def build_control_interno_pdf(
                 total_usd_text=_fmt_money(total_dec),
                 rate_text=_fmt_rate(rate),
                 total_bs_text=_fmt_money(total_bs_dec),
+                show_rate=show_rate,
+                show_bs=show_bs,
             )
     c.showPage()
     c.save()
