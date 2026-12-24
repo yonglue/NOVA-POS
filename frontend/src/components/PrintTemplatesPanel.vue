@@ -732,6 +732,11 @@
                   @click="clearLayoutPositions"
                 ><RotateCcw class="h-3.5 w-3.5" /> {{ $tv("Restablecer diseño") }}</button>
               </div>
+              <div
+                v-if="previewOverflow > 0"
+                class="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] font-bold text-warning"
+                data-testid="print-preview-overflow"
+              >{{ $tv("Excede el bloque") }}: {{ previewOverflow }}</div>
               <div v-if="previewHtml" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white" data-ui-allow-bg-white>
                 <iframe
                   ref="previewFrame"
@@ -821,7 +826,7 @@ import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { refreshPrintTemplate } from "../composables/usePrintTemplate";
 import { renderThermalHtml } from "../utils/print/receipt";
-import { renderPdfPreviewHtml } from "../utils/print/pdfPreview";
+import { paginateItemRows, renderPdfPreviewHtml } from "../utils/print/pdfPreview";
 import {
   buildPreviewSwitcher,
   previewPaperShort,
@@ -1367,6 +1372,7 @@ watch(isCalibrationActive, () => {
 const layoutMode = ref(false);
 const layoutBaseline = ref({});
 const layoutOverlap = ref(0);
+const previewOverflow = ref(0);
 const A4_LAYOUT_BLOCKS = ["header", "parties", "items", "totals", "payments", "notes", "signatures"];
 const A4_POSITION_DOCS = ["sales_order", "quotation", "purchase_order"];
 const LABEL_LAYOUT_BLOCKS = ["name", "barcode", "price", "product_code", "type"];
@@ -2019,6 +2025,110 @@ function readColumnPercents(colEls) {
   return px.map((v) => (v / sum) * 100);
 }
 
+function paginateA4Preview(doc) {
+  const canvas = doc.querySelector(".pdf-canvas.positioned");
+  if (!canvas) return false;
+  const items = canvas.querySelector('[data-block-type="items"]');
+  const table = items?.querySelector("table.data");
+  const tbody = table?.querySelector("tbody");
+  if (!items || !table || !tbody) return false;
+  const rows = Array.from(tbody.children).filter((row) => row.tagName === "TR");
+  if (!rows.length) return false;
+  const boxRect = items.getBoundingClientRect();
+  const canvasRect = canvas.getBoundingClientRect();
+  if (!(boxRect.height > 0) || !(canvasRect.height > 0)) return false;
+  const headRow = table.querySelector("thead tr");
+  const headerHeight = headRow ? headRow.getBoundingClientRect().height : 0;
+  const rowHeights = rows.map((row) => row.getBoundingClientRect().height);
+  // 留 2px 边框/子像素余量，避免拆分后第一页表格刚好压线被判为超框。
+  const plan = paginateItemRows(
+    rowHeights,
+    headerHeight,
+    Math.max(1, boxRect.height - 2),
+    Math.max(1, canvasRect.height - 2),
+  );
+  if (!plan.laterCounts.length) return false;
+  const overflowRows = rows.slice(plan.firstCount);
+  for (const row of overflowRows) row.remove();
+  const viewport = doc.querySelector(".viewport");
+  const firstSheet = doc.querySelector(".sheet");
+  if (!viewport || !firstSheet) return false;
+  const contentWmm = canvas.getAttribute("data-content-w-mm") || "178";
+  const contentHmm = canvas.getAttribute("data-content-h-mm") || "247";
+  const parsedLeft = parseFloat(items.style.left);
+  const parsedWidth = parseFloat(items.style.width);
+  const left = Number.isFinite(parsedLeft) ? parsedLeft : 0;
+  const width = Number.isFinite(parsedWidth) && parsedWidth > 0 ? parsedWidth : Number(contentWmm) || 178;
+  const watermark = firstSheet.querySelector(".watermark");
+  let cursor = 0;
+  plan.laterCounts.forEach((count, pageIdx) => {
+    const chunk = overflowRows.slice(cursor, cursor + count);
+    cursor += count;
+    if (!chunk.length) return;
+    const wrap = doc.createElement("div");
+    wrap.className = "page-wrap";
+    wrap.setAttribute("data-page-wrap", String(pageIdx + 2));
+    const label = doc.createElement("div");
+    label.className = "page-label";
+    label.setAttribute("data-page-label", "");
+    wrap.appendChild(label);
+    const sheet = firstSheet.cloneNode(false);
+    if (watermark) sheet.appendChild(watermark.cloneNode(true));
+    const laterCanvas = doc.createElement("div");
+    laterCanvas.className = "pdf-canvas positioned";
+    laterCanvas.setAttribute("data-continuation-canvas", "1");
+    laterCanvas.setAttribute("data-content-w-mm", String(contentWmm));
+    laterCanvas.setAttribute("data-content-h-mm", String(contentHmm));
+    laterCanvas.style.width = `${contentWmm}mm`;
+    laterCanvas.style.height = `${contentHmm}mm`;
+    const laterItems = doc.createElement("section");
+    laterItems.className = "pdf-block continuation-block";
+    laterItems.setAttribute("data-continuation", "items");
+    laterItems.style.left = `${left}mm`;
+    laterItems.style.top = "0mm";
+    laterItems.style.width = `${width}mm`;
+    laterItems.style.height = `${contentHmm}mm`;
+    const newTable = table.cloneNode(true);
+    const newTbody = newTable.querySelector("tbody");
+    if (!newTbody) return;
+    while (newTbody.firstChild) newTbody.removeChild(newTbody.firstChild);
+    for (const row of chunk) newTbody.appendChild(row);
+    laterItems.appendChild(newTable);
+    laterCanvas.appendChild(laterItems);
+    sheet.appendChild(laterCanvas);
+    wrap.appendChild(sheet);
+    viewport.appendChild(wrap);
+  });
+  const totalPages = 1 + plan.laterCounts.length;
+  const labels = Array.from(viewport.querySelectorAll("[data-page-label]"));
+  labels.forEach((label, idx) => {
+    label.textContent = `Página ${idx + 1} / ${totalPages}`;
+  });
+  return true;
+}
+
+function refreshPreviewOverflow(doc) {
+  let count = 0;
+  const warningText = localize("Excede el bloque");
+  for (const el of doc.querySelectorAll(".pdf-canvas.positioned .pdf-block")) {
+    const overflow = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+    el.classList.toggle("is-overflowing", overflow);
+    let badge = Array.from(el.children).find((child) => child.classList?.contains("block-warning"));
+    if (overflow) {
+      count += 1;
+      if (!badge) {
+        badge = doc.createElement("span");
+        badge.className = "block-warning";
+        el.appendChild(badge);
+      }
+      badge.textContent = warningText;
+    } else if (badge) {
+      badge.remove();
+    }
+  }
+  previewOverflow.value = count;
+}
+
 function a4BoxesComplete(blocks) {
   const map = layoutPositions(false) || {};
   return blocks.every((el) => {
@@ -2043,6 +2153,7 @@ function onPreviewLoad() {
   }
   const doc = previewFrame.value?.contentDocument;
   if (!doc) return;
+  previewOverflow.value = 0;
   const blocks = Array.from(doc.querySelectorAll("[data-block-type]"));
   if (!blocks.length) return;
 
@@ -2138,6 +2249,10 @@ function onPreviewLoad() {
     .pdf-block > .layout-resize-handle.x:hover::after { opacity: 1; }
   `;
   doc.head.appendChild(style);
+
+  // A4 二维排版：明细行超出当前区块框高时，把剩余行拆到后续整页预览，并在超框区块上给出提示。
+  paginateA4Preview(doc);
+  refreshPreviewOverflow(doc);
 
   let type = "";
   let moved = false;
@@ -2551,6 +2666,7 @@ function onPreviewLoad() {
         const frame = frameByType.get(type);
         if (frame) frame.setAttribute("style", frameStyleFor(box));
         boxByType.set(type, { ...box });
+        refreshPreviewOverflow(doc);
       };
 
       const overlapSetFor = () => {

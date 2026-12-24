@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PDF_PREVIEW_DOC_TYPES, renderPdfPreviewHtml } from "./pdfPreview";
+import { PDF_PREVIEW_DOC_TYPES, paginateItemRows, renderPdfPreviewHtml } from "./pdfPreview";
 
 const blocks = (types) =>
   types.map((type) => ({ type, enabled: true, options: {} }));
@@ -630,6 +630,8 @@ describe("pdf preview template positions", () => {
       },
     });
     expect(html).toContain('class="pdf-canvas positioned"');
+    expect(html).toContain('class="page-wrap" data-page-wrap="1"');
+    expect(html).toContain("Página 1");
     expect(html).toContain('data-content-w-mm="178" data-content-h-mm="247"');
     expect(html).toContain('data-block-type="header" style="left:24mm;top:22mm;width:120mm;height:28mm"');
     expect(html).toContain('data-block-type="items" style="left:8mm;top:98mm;width:160mm;height:66mm"');
@@ -646,5 +648,29 @@ describe("pdf preview template positions", () => {
       },
     });
     expect(html).toContain('data-block-type="items" style="left:0mm;top:0mm;width:178mm;height:30mm"');
+  });
+});
+
+
+describe("pdf preview item pagination", () => {
+  it("splits rows by first-block height and later full-page height", () => {
+    expect(paginateItemRows([20, 20, 20, 20, 20], 10, 60, 50)).toEqual({
+      firstCount: 2,
+      laterCounts: [2, 1],
+    });
+  });
+
+  it("keeps all rows on the first page when they fit", () => {
+    expect(paginateItemRows([20, 20], 10, 120, 200)).toEqual({
+      firstCount: 2,
+      laterCounts: [],
+    });
+  });
+
+  it("forces progress when a row alone exceeds the page capacity", () => {
+    expect(paginateItemRows([300, 20], 10, 40, 100)).toEqual({
+      firstCount: 1,
+      laterCounts: [1],
+    });
   });
 });

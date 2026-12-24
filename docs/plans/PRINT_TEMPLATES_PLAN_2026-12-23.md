@@ -386,3 +386,9 @@ CREATE INDEX ix_print_template_key
 - **编辑器**：`PrintTemplatesPanel.vue` A4「Diseño libre」升级为二维自由排版——首次进入自动采集当前流式区块坐标（0.5mm 网格），区块可上下左右拖动、拖右下角手柄调宽高；带内容边缘/中心与其它区块边线/中线的吸附辅助线（约 2mm 阈值）、越界钳制并提示「Límite de página」、区块重叠检测标红并在工具栏显示「Bloques superpuestos: N」、双击恢复进入排版前的初始盒模型、重置排版清空 positions 并退出。标签排版沿用同一套交互（修复缩放累计位移）。
 - **词条**：`phrasebook.js` 新增二维拖动说明、重叠提示、页面边界提示并重建 `phrasebook-{zh,en,es}.json`。
 - **测试与验证**：后端 `test_print_templates.py` / `test_print_templates_render.py` 更新并新增 A4 二维移动/缩放/付款区块渲染与明细超框续页测试，58 passed；前端 `pdfPreview.test.js` 新增二维绝对定位、payments、缺失坐标占位测试，全量 54 文件 / 239 tests passed；`i18n:check`、`vite build` 通过；后端已重启并返回 ready。
+
+## 二十二、A4 自由排版多页预览与超框提示（2026-12-24 续）
+
+- **多页预览**：`pdfPreview.js` 预览页改为 `.page-wrap` + 页码标签结构，新增导出 `paginateItemRows(rowHeights, headerHeight, firstCapacity, laterCapacity)`；`PrintTemplatesPanel.vue` 在预览 iframe 加载后按实际 DOM 行高把 A4 二维模板中超出 `items` 区块框高的明细行拆到后续整页（每页重复表头、沿用 items 的 x/宽度、整页内容区高度，与 PDF `later_frame` 一致），页码自动更新为 `Página 1 / N`。
+- **超框提示**：新增 `refreshPreviewOverflow` 检测每个 `.pdf-canvas.positioned .pdf-block` 的滚动尺寸是否超过盒模型；超框区块显示琥珀色警示边框和「Excede el bloque」角标，工具栏下方显示超框数量提示，拖动/缩放时实时更新（拖拽结束后重新分页）。
+- **测试与验证**：`pdfPreview.test.js` 新增明细分页单元测试（首块容量 + 后续整页容量 / 全部放得下 / 单行超高强制推进）与页面包裹断言，27 tests passed；前端全量 54 文件 / 242 tests passed，`i18n:check`、`vite build` 通过。

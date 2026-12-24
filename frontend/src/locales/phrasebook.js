@@ -4728,6 +4728,7 @@ Object.assign(PHRASEBOOK, {
   "Bloques superpuestos": { zh: "区块重叠", en: "Overlapping blocks" },
   "Superpuesto": { zh: "重叠", en: "Overlapping" },
   "Límite de página": { zh: "页面边界", en: "Page limit" },
+  "Excede el bloque": { zh: "内容超出区块", en: "Overflows block" },
   "Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer": { zh: "在标签上拖动元素；拖右下角改大小 · 双击 = 恢复初始", en: "Drag items on the label; use the corner to resize · double-click = reset" },
   "Arrastrar para cambiar ancho · doble clic = restablecer": { zh: "拖动调整宽度 · 双击 = 恢复自动", en: "Drag to resize width · double-click = reset" },
   "Arrastrar para cambiar tamaño · doble clic = restablecer": { zh: "拖动调整大小 · 双击 = 恢复初始", en: "Drag to resize · double-click = reset" },

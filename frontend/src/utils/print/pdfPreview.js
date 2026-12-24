@@ -1164,7 +1164,9 @@ function buildCss(paper, pxWidth, pageMarginMm = 0) {
       color: #111827;
       -webkit-font-smoothing: antialiased;
     }
-    .viewport { padding: 18px; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; }
+    .viewport { padding: 18px; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; gap: 16px; min-height: 100vh; }
+    .page-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .page-label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .02em; }
     .sheet {
       width: ${pxWidth}px;
       min-height: ${Math.round((pxWidth * mm.h) / mm.w)}px;
@@ -1187,6 +1189,12 @@ function buildCss(paper, pxWidth, pageMarginMm = 0) {
     .pdf-canvas { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; gap: 1.05em; }
     .pdf-canvas.positioned { display: block; }
     .pdf-canvas.positioned .pdf-block { position: absolute; overflow: hidden; }
+    .pdf-canvas.positioned .pdf-block.is-overflowing { outline: 2px solid #f59e0b; outline-offset: -2px; }
+    .block-warning {
+      position: absolute; top: 2px; right: 2px; z-index: 9; pointer-events: none;
+      background: #b45309; color: #fff; font-size: 9px; font-weight: 700; line-height: 1.2;
+      padding: 2px 5px; border-radius: 3px; white-space: nowrap; box-shadow: 0 1px 3px rgba(15,23,42,.2);
+    }
     .pdf-block { min-width: 0; border-radius: 2px; position: relative; z-index: 1; }
     .doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.4em; }
     .company-brand { display: flex; align-items: center; gap: .8em; }
@@ -1332,6 +1340,40 @@ function buildCss(paper, pxWidth, pageMarginMm = 0) {
 }
 
 /**
+ * 把明细行按页面可容纳高度分页：第一页使用明细区块框高，后续页使用整页内容区高度。
+ * rowHeights 与 headerHeight/容量均使用同一像素单位，容差 0.5px。
+ */
+export function paginateItemRows(rowHeights, headerHeight, firstCapacity, laterCapacity) {
+  const heights = (Array.isArray(rowHeights) ? rowHeights : []).map((v) => Math.max(0, Number(v) || 0));
+  const header = Math.max(0, Number(headerHeight) || 0);
+  const firstCap = Math.max(0, Number(firstCapacity) || 0);
+  const laterCap = Math.max(0, Number(laterCapacity) || 0);
+  if (!heights.length) return { firstCount: 0, laterCounts: [] };
+  const fit = (start, capacity) => {
+    let used = header;
+    let count = 0;
+    while (start + count < heights.length) {
+      const h = heights[start + count];
+      if (count > 0 && used + h > capacity + 0.5) break;
+      used += h;
+      count += 1;
+      if (used > capacity + 0.5) break;
+    }
+    return count;
+  };
+  const firstCount = fit(0, firstCap);
+  if (firstCount >= heights.length) return { firstCount: heights.length, laterCounts: [] };
+  const laterCounts = [];
+  let cursor = firstCount;
+  while (cursor < heights.length) {
+    const count = Math.max(1, fit(cursor, laterCap));
+    laterCounts.push(count);
+    cursor += count;
+  }
+  return { firstCount, laterCounts };
+}
+
+/**
  * 生成 A4/A5/Carta/Control Interno 预览 HTML。
  * 模板未启用/无法识别的区块跳过；每个可见区块带 data-block-type 供纸面拖拽。
  */
@@ -1452,10 +1494,13 @@ export function renderPdfPreviewHtml(docType, paper, template) {
 </head>
 <body>
 <div class="viewport">
-  <main class="sheet">
-    ${watermarkHtml}
-    ${canvasHtml}
-  </main>
+  <div class="page-wrap" data-page-wrap="1">
+    <div class="page-label" data-page-label>Página 1</div>
+    <main class="sheet">
+      ${watermarkHtml}
+      ${canvasHtml}
+    </main>
+  </div>
 </div>
 </body>
 </html>`;
