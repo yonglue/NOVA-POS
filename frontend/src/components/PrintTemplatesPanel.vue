@@ -425,7 +425,11 @@ const isSelected = (c) => Boolean(current.value) && comboKey(current.value) === 
 
 const family = computed(() => {
   if (!meta.value || !current.value) return "pdf";
-  return meta.value.papers?.[current.value.paper]?.family || "pdf";
+  return (
+    meta.value.doc_families?.[current.value.doc_type] ||
+    meta.value.papers?.[current.value.paper]?.family ||
+    "pdf"
+  );
 });
 const blockDefs = computed(() => meta.value?.block_defs?.[family.value] || {});
 const labelLimits = computed(

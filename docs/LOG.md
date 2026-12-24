@@ -11,6 +11,12 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-23 · 打印格式模板（参数补齐：专属区块家族 + 字号/对齐/列宽）
+- **注册表**：新增 `DOC_FAMILY` / `doc_family()`，`client_statement`→statement、`shift_close`/`daily_close`→report、`payroll_slip`→payslip 各有专属 `BLOCK_DEFS` / `DEFAULT_ORDER`；`get_meta()` 返回 `doc_families`；`PrintTemplatesPanel.vue` 按单据家族显示区块与选项。
+- **明细表选项**：`pdf` 与 `report` 家族 items 新增 `font_size`（small/normal/large）、`align`（auto/left/center）、`column_width`（auto/equal/first_wide），`doc_pdf._items_table` 与 `build_a4_document` 实现。
+- **对账单**：新增 `header.show_title` / `show_date` 开关。
+- **测试**：后端打印模板相关 47 例通过，前端 49 文件 / 185 例通过，`vite build` 通过。
+
 ### 2026-12-23 · 打印格式模板（后续批次：PC 标签统一 / 其余单据接入 / 金样 G4·G7 / P2 导入导出与版本对比）
 - **PC 标签**：`PartLabelModal.vue` 改用 `mobile/labelPrint.js` 共享预设与价格逻辑，接入 `label` 模板（浏览器打印走 `buildLabelPrintDocument(template)`；80mm 静默位图 `drawLabelCanvas` 按模板区块与选项绘制）。
 - **后端**：`print_templates.py` 新增 `client_statement` / `shift_close` / `daily_close` / `payroll_slip`（a4 + pdf，共 10 单据 / 19 组合）；`client_statement_pdf.generate_client_statement`、`build_shift_close_pdf`、`build_daily_close_pdf`、`build_payroll_slip_pdf` 接受 `layout`，四组路由调用点传 `template_layout(session, doc, "a4")`。

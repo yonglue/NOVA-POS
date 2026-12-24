@@ -147,6 +147,7 @@ def generate_client_statement(
         show_party_company = show_party_client = True
         show_totals_block = show_items_block = True
         show_footer_block = True
+        show_title = show_date = True
         footer_text = t["footer"]
         title_color_hex = ""
         block_order = ["header", "parties", "totals", "items"]
@@ -158,7 +159,10 @@ def generate_client_statement(
         show_items_block = "items" in blocks
         show_footer_block = "footer" in blocks
         footer_text = str((blocks.get("footer") or {}).get("text") or "").strip() or t["footer"]
-        title_color_hex = str((blocks.get("header") or {}).get("title_color") or "").strip()
+        header_opts = blocks.get("header") or {}
+        show_title = "header" in blocks and bool(header_opts.get("show_title", True))
+        show_date = "header" in blocks and bool(header_opts.get("show_date", True))
+        title_color_hex = str(header_opts.get("title_color") or "").strip()
         block_order = [
             str(b.get("type") or "")
             for b in (layout or {}).get("blocks") or []
@@ -336,9 +340,12 @@ def generate_client_statement(
     )
     for block_type in block_order:
         if block_type == "header":
-            elements.append(Paragraph("Estado de Cuenta de Cobro", title_style))
-            elements.append(issued_at)
-            elements.append(Spacer(1, 15))
+            if show_title:
+                elements.append(Paragraph("Estado de Cuenta de Cobro", title_style))
+            if show_date:
+                elements.append(issued_at)
+            if show_title or show_date:
+                elements.append(Spacer(1, 15))
         elif block_type == "parties":
             elements.append(t_info)
             elements.append(Spacer(1, 10))

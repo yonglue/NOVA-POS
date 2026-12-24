@@ -316,3 +316,20 @@ def test_g4_client_statement_default_and_template():
     assert "Pie de estado propio" in custom
     assert "000532" not in custom
     assert "Deuda Total" not in custom
+
+
+def test_g4_client_statement_header_title_date_switches():
+    client, orders = _statement_inputs()
+    session = _StubSession(_settings())
+    layout = _layout(
+        "client_statement",
+        {"header": {"show_title": False, "show_date": False}},
+    )
+    pdf = generate_client_statement(client, orders, [], lang="es", db_session=session, layout=layout)
+    with fitz.open(stream=pdf, filetype="pdf") as doc:
+        text = "\n".join(page.get_text() for page in doc)
+    assert "Estado de Cuenta de Cobro" not in text
+    assert "Fecha de Emisión" not in text
+    # 其余区块仍在
+    assert "000532" in text
+    assert "Deuda Total" in text

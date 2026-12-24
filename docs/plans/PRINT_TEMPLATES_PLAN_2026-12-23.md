@@ -272,7 +272,7 @@ CREATE INDEX ix_print_template_key
 
 ### P2 · 精细化
 
-- [ ] 列宽比例、对齐方式、字号（pt / 字号档）
+- [x] 列宽比例（auto / 等宽 / 首列加宽）、对齐方式（auto / left / center）、字号档（small / normal / large）——PDF 类（订单/报价/采购）与 report 类（班结/日结）明细表生效
 - [ ] 每页行数、续页表头、固定页脚组合
 - [ ] 按门店绑定模板（`store_id`）
 - [x] 导入导出模板 JSON（设置页：导出当前草稿 / 导入 JSON 载入编辑器）
@@ -308,3 +308,14 @@ CREATE INDEX ix_print_template_key
 - **金样 G4/G7**：新增 `tests/test_print_templates_docs_render.py` 4 例（四种单据默认可生成 + 自定义模板开关/页脚文本生效）；`frontend/src/mobile/labelPrint.test.js` 加 G7 用例（30×50 / 40×60 预设与 55×35 自定义模板的 `@page`、标签尺寸、A4 网格列数）。G1/G2/G3/G5/G6 在 `tests/test_print_templates_render.py`，G8 在 `receipt.template.test.js`，G9 在 `print-agent/receipt.test.js`，G10 在 `tests/test_print_templates.py`。
 - **P2 已完成**：导出 / 导入模板 JSON（面板工具条，导出当前草稿，导入后载入编辑器待保存）、版本对比（版本条「对比」列出 enabled / 选项 / 顺序 / paper_size 差异）。新增词条 9 条写入 `phrasebook.js`。
 - **P2 未完成**：列宽比例 / 对齐 / 字号档、试打样张（不落账）、按门店绑定模板（store_id）仍在清单待做。
+
+## 十三、P2 参数补齐（2026-12-23）
+
+- **专属区块家族**：`print_templates.py` 增加 `DOC_FAMILY`（client_statement→statement、shift_close/daily_close→report、payroll_slip→payslip）与 `doc_family(doc_type, paper)`；`get_meta()` 返回 `doc_families`，前端面板按单据家族取 `block_defs`。四种单据不再复用 PDF 的 21 项通用参数，只暴露真实生效的选项：
+  - statement（5 区块 / 7 项）：`header.show_title / show_date / title_color`、`parties.show_company / show_client`、`totals`、`items`、`footer.text`。
+  - report（8 区块 / 12 项）：`header.show_company / show_doc_no / title_color`、`parties.show_company / show_client`、`meta`、`items.rows_per_page / compact / font_size / align / column_width`、`totals`、`notes`、`signatures`、`footer.show_page_numbers / text`。
+  - payslip（5 区块 / 2 项）：`header.show_company`、`items`、`totals`、`signatures`、`footer.text`。
+- **PDF 明细表精细化**：`doc_pdf._items_table(..., font_size, text_align, width_mode)`；`build_a4_document` 读取模板 items 的 `font_size`（0.88 / 1.0 / 1.16 缩放字号与行距）、`align`（全部列强制左/居中）、`column_width`（auto / equal / first_wide 42%+58% 均分）。
+- **对账单**：`generate_client_statement` 额外支持 `header.show_title` / `show_date` 开关。
+- **测试**：新增 `test_items_table_font_align_and_column_width_options`、`test_g4_client_statement_header_title_date_switches`；打印模板与对账单/工资条测试 47 例通过，前端 49 文件 / 185 例通过。
+- **仍未做**：按门店绑定模板（API 尚无 store_id 参数）、试打样张、A5/Letter 实际出纸尺寸（A4 渲染器固定）。

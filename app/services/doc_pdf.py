@@ -407,29 +407,54 @@ def _parties(left_title, left_lines, right_title, right_lines, st,
     return table
 
 
-def _items_table(columns, rows, st, compact: bool = False):
+def _items_table(
+    columns,
+    rows,
+    st,
+    compact: bool = False,
+    font_size: str = "normal",
+    text_align: str = "auto",
+    width_mode: str = "auto",
+):
     """columns: [(label, width_ratio, align)]；表头跨页重复。
 
     compact 用于订单/批发单的 25 行/页版式：轻微收紧行距与上下内边距，
     确保 25 行在带折扣、IGTF 和多种付款方式时仍能完整落在一页。
+    font_size / text_align / width_mode 来自模板 items 选项（默认 = 旧版式）。
     """
+    size_scale = {"small": 0.88, "normal": 1.0, "large": 1.16}.get(font_size, 1.0)
+
+    def sized(style):
+        if size_scale == 1.0:
+            return style
+        return ParagraphStyle(
+            f"{style.name}Size{font_size}",
+            parent=style,
+            fontSize=round(style.fontSize * size_scale, 1),
+            leading=round(style.leading * size_scale, 1),
+        )
+
     def cell_style(key: str):
         style = st[key]
-        if not compact:
-            return style
-        leading = {"td": 10.0, "td_right": 10.0, "td_center": 10.0, "td_desc": 9.2}.get(key)
-        if not leading:
-            return style
-        return ParagraphStyle(f"{style.name}Compact", parent=style, leading=leading)
+        if compact:
+            leading = {"td": 10.0, "td_right": 10.0, "td_center": 10.0, "td_desc": 9.2}.get(key)
+            if leading:
+                style = ParagraphStyle(f"{style.name}Compact", parent=style, leading=leading)
+        return sized(style)
+
+    def pick_align(align):
+        return text_align if text_align in ("left", "center") else align
 
     head = []
     for label, ratio, align in columns:
+        align = pick_align(align)
         style = st["th_left"] if align == "left" else st["th_right"] if align == "right" else st["th_center"]
-        head.append(_p(esc(label), style))
+        head.append(_p(esc(label), sized(style)))
     body = [head]
     for row in rows:
         cells = []
         for (label, _, align), value in zip(columns, row):
+            align = pick_align(align)
             if label in ("Código", "代码", "Code"):
                 style = cell_style("td_code")
             elif label in ("Descripción", "描述", "Description"):
@@ -443,7 +468,16 @@ def _items_table(columns, rows, st, compact: bool = False):
             cells.append(_p(esc(value), style))
         body.append(cells)
 
-    widths = [CONTENT_W * ratio for _, ratio, _ in columns]
+    count = max(1, len(columns))
+    if width_mode == "equal":
+        ratios = [1.0 / count] * count
+    elif width_mode == "first_wide" and count > 1:
+        ratios = [0.42] + [0.58 / (count - 1)] * (count - 1)
+    elif width_mode == "first_wide":
+        ratios = [1.0]
+    else:
+        ratios = [ratio for _, ratio, _ in columns]
+    widths = [CONTENT_W * ratio for ratio in ratios]
     table = Table(body, colWidths=widths, repeatRows=1)
     row_pad = 1.0 if compact else 3
     head_pad = 2.0 if compact else 5
@@ -638,6 +672,9 @@ def build_a4_document(
     show_company = show_doc_no = True
     show_party_left = show_party_right = True
     show_totals = True
+    item_font_size = "normal"
+    item_text_align = "auto"
+    item_width_mode = "auto"
     if blocks is not None:
         block_order = [
             str(b.get("type") or "")
@@ -668,6 +705,9 @@ def build_a4_document(
             if "rows_per_page" in items_opts:
                 rows_per_page = int(items_opts.get("rows_per_page") or 0)
             compact_rows = bool(items_opts.get("compact", compact_rows))
+            item_font_size = str(items_opts.get("font_size") or "normal")
+            item_text_align = str(items_opts.get("align") or "auto")
+            item_width_mode = str(items_opts.get("column_width") or "auto")
         totals_opts = blocks.get("totals")
         show_totals = totals_opts is not None
         if totals_opts:
@@ -710,7 +750,12 @@ def build_a4_document(
                 if pin_currency_totals and not pin_totals_every_page and page_index == len(chunks) - 1:
                     story.append(NextPageTemplate("last"))
                 story.append(PageBreak())
-            story.append(_items_table(columns, chunk, st, compact=compact_rows))
+            story.append(
+                _items_table(
+                    columns, chunk, st, compact=compact_rows,
+                    font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
+                )
+            )
 
         if not pin_currency_totals:
             story += [Spacer(1, 6), _totals_table(totals, st)]
@@ -755,7 +800,12 @@ def build_a4_document(
                         if pin_currency_totals and not pin_totals_every_page and page_index == len(chunks) - 1:
                             story.append(NextPageTemplate("last"))
                         story.append(PageBreak())
-                    story.append(_items_table(columns, chunk, st, compact=compact_rows))
+                    story.append(
+                        _items_table(
+                            columns, chunk, st, compact=compact_rows,
+                            font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
+                        )
+                    )
             elif block_type == "totals" and show_totals and not pin_currency_totals:
                 story += [Spacer(1, 6), _totals_table(totals, st)]
                 if currency_totals:

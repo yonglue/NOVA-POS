@@ -410,3 +410,27 @@ def test_validate_body_accepts_default_bodies_for_every_combo():
             copy.deepcopy(body), doc_type=doc_type, paper=paper, renderer=renderer
         )
         assert normalized == body
+
+def test_items_table_font_align_and_column_width_options():
+    from app.services.doc_pdf import CONTENT_W, _items_table, _styles
+
+    columns = [("Código", 0.2, "left"), ("Descripción", 0.5, "left"), ("Cant.", 0.1, "right"), ("Total", 0.2, "right")]
+    rows = [["P001", "Filtro de aceite", "2", "20.00"]]
+
+    auto = _items_table(columns, rows, _styles())
+    assert [round(w, 2) for w in auto._colWidths] == [round(CONTENT_W * r, 2) for _, r, _ in columns]
+
+    equal = _items_table(columns, rows, _styles(), width_mode="equal")
+    assert all(abs(w - CONTENT_W / 4) < 0.01 for w in equal._colWidths)
+
+    wide = _items_table(columns, rows, _styles(), width_mode="first_wide")
+    assert abs(wide._colWidths[0] - CONTENT_W * 0.42) < 0.01
+
+    small = _items_table(columns, rows, _styles(), font_size="small")
+    large = _items_table(columns, rows, _styles(), font_size="large")
+    small_size = small._cellvalues[1][1].style.fontSize
+    large_size = large._cellvalues[1][1].style.fontSize
+    assert small_size < large_size
+
+    centered = _items_table(columns, rows, _styles(), text_align="center")
+    assert centered._cellvalues[1][3].style.alignment == 1

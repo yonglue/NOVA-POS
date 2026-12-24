@@ -162,6 +162,9 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_total": {"type": "bool", "default": True, "label": "Mostrar columna Total"},
                 "rows_per_page": {"type": "int", "default": 25, "min": 0, "max": 60, "label": "Filas por página (0 = sin límite)"},
                 "compact": {"type": "bool", "default": True, "label": "Filas compactas"},
+                "font_size": {"type": "enum", "default": "normal", "choices": ["small", "normal", "large"], "label": "Tamaño de letra de la tabla"},
+                "align": {"type": "enum", "default": "auto", "choices": ["auto", "left", "center"], "label": "Alineación de columnas"},
+                "column_width": {"type": "enum", "default": "auto", "choices": ["auto", "equal", "first_wide"], "label": "Ancho de columnas"},
             },
         },
         "totals": {
@@ -276,6 +279,83 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             },
         },
     },
+    "report": {
+        "header": {
+            "label": "Encabezado",
+            "options": {
+                "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre de la empresa"},
+                "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
+                "title_color": {"type": "color", "default": "", "label": "Color del título (vacío = color por defecto)"},
+            },
+        },
+        "parties": {
+            "label": "Bloques laterales",
+            "options": {
+                "show_company": {"type": "bool", "default": True, "label": "Mostrar bloque izquierdo (empresa)"},
+                "show_client": {"type": "bool", "default": True, "label": "Mostrar bloque derecho (resumen)"},
+            },
+        },
+        "meta": {"label": "Datos del documento", "options": {}},
+        "items": {
+            "label": "Tabla de datos",
+            "options": {
+                "rows_per_page": {"type": "int", "default": 0, "min": 0, "max": 60, "label": "Filas por página (0 = sin límite)"},
+                "compact": {"type": "bool", "default": False, "label": "Filas compactas"},
+                "font_size": {"type": "enum", "default": "normal", "choices": ["small", "normal", "large"], "label": "Tamaño de letra de la tabla"},
+                "align": {"type": "enum", "default": "auto", "choices": ["auto", "left", "center"], "label": "Alineación de columnas"},
+                "column_width": {"type": "enum", "default": "auto", "choices": ["auto", "equal", "first_wide"], "label": "Ancho de columnas"},
+            },
+        },
+        "totals": {"label": "Totales", "options": {}},
+        "notes": {"label": "Observaciones", "options": {}},
+        "signatures": {"label": "Firmas", "options": {}},
+        "footer": {
+            "label": "Pie de página",
+            "options": {
+                "show_page_numbers": {"type": "bool", "default": True, "label": "Mostrar numeración de páginas"},
+                "text": {"type": "text", "default": "", "max_len": 200, "label": "Texto al pie"},
+            },
+        },
+    },
+    "statement": {
+        "header": {
+            "label": "Encabezado",
+            "options": {
+                "show_title": {"type": "bool", "default": True, "label": "Mostrar título del estado de cuenta"},
+                "show_date": {"type": "bool", "default": True, "label": "Mostrar fecha de emisión"},
+                "title_color": {"type": "color", "default": "", "label": "Color del título (vacío = color por defecto)"},
+            },
+        },
+        "parties": {
+            "label": "Empresa y cliente",
+            "options": {
+                "show_company": {"type": "bool", "default": True, "label": "Mostrar datos de la empresa"},
+                "show_client": {"type": "bool", "default": True, "label": "Mostrar datos del cliente"},
+            },
+        },
+        "totals": {"label": "Deuda total y vencida", "options": {}},
+        "items": {"label": "Facturas pendientes", "options": {}},
+        "footer": {
+            "label": "Pie de página",
+            "options": {
+                "text": {"type": "text", "default": "", "max_len": 200, "label": "Texto al pie"},
+            },
+        },
+    },
+    "payslip": {
+        "header": {"label": "Encabezado", "options": {
+            "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre, RIF y dirección de la empresa"},
+        }},
+        "items": {"label": "Conceptos de nómina", "options": {}},
+        "totals": {"label": "Totales y neto a pagar", "options": {}},
+        "signatures": {"label": "Firmas", "options": {}},
+        "footer": {
+            "label": "Pie de página",
+            "options": {
+                "text": {"type": "text", "default": "", "max_len": 200, "label": "Texto al pie"},
+            },
+        },
+    },
     "label": {
         "name": {
             "label": "Nombre del artículo",
@@ -321,6 +401,17 @@ DEFAULT_ORDER: dict[str, list[str]] = {
     "preprint": ["header", "client_block", "meta", "items", "totals", "notes", "signature"],
     "thermal": ["header", "meta", "items", "totals", "payments", "footer"],
     "label": ["name", "barcode", "price", "oem", "type"],
+    "report": ["header", "parties", "meta", "items", "totals", "notes", "signatures", "footer"],
+    "statement": ["header", "parties", "totals", "items", "footer"],
+    "payslip": ["header", "items", "totals", "signatures", "footer"],
+}
+
+# 复用 A4 纸张但使用专属区块定义的单据（避免给每种单据暴露无效参数）
+DOC_FAMILY: dict[str, str] = {
+    "client_statement": "statement",
+    "shift_close": "report",
+    "daily_close": "report",
+    "payroll_slip": "payslip",
 }
 
 # 不同单据在默认模板里关掉的区块（其它区块默认开启）
@@ -331,10 +422,10 @@ _DOC_DEFAULT_DISABLED: dict[str, set[str]] = {
     "purchase_order": set(),
     "sales_receipt": set(),
     "label": set(),
-    "client_statement": {"meta", "payments", "notes", "signatures"},
-    "shift_close": {"payments"},
-    "daily_close": {"payments"},
-    "payroll_slip": {"parties", "meta", "payments", "notes"},
+    "client_statement": set(),
+    "shift_close": set(),
+    "daily_close": set(),
+    "payroll_slip": set(),
 }
 
 # 单据级别的默认选项覆盖：必须等于该构建器「改造前写死在代码里的参数」，
@@ -358,12 +449,10 @@ _DOC_OPTION_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
     },
     "shift_close": {
         "items": {"rows_per_page": 0, "compact": False},
-        "totals": {"dual_currency": False, "pin_to_footer": False, "show_bcv_rate": False},
         "footer": {"show_page_numbers": True},
     },
     "daily_close": {
         "items": {"rows_per_page": 0, "compact": False},
-        "totals": {"dual_currency": False, "pin_to_footer": False, "show_bcv_rate": False},
         "footer": {"show_page_numbers": True},
     },
 }
@@ -384,6 +473,11 @@ _PAPER_OPTION_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
 
 def paper_family(paper: str) -> str:
     return PAPERS[paper]["family"]
+
+
+def doc_family(doc_type: str, paper: str) -> str:
+    """单据的区块家族：优先单据专属家族，否则按纸张家族。"""
+    return DOC_FAMILY.get(doc_type) or paper_family(paper)
 
 
 def iterate_combos():
@@ -417,7 +511,7 @@ def _default_options(family: str, block_type: str) -> dict[str, Any]:
 def default_body(doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
     """生成某组合的内置默认模板 body（= 升级前写死的版式）。"""
     ensure_combo(doc_type, paper, renderer)
-    family = paper_family(paper)
+    family = doc_family(doc_type, paper)
     disabled = _DOC_DEFAULT_DISABLED.get(doc_type, set())
     overrides = _PAPER_OPTION_OVERRIDES.get(paper, {})
     doc_overrides = _DOC_OPTION_OVERRIDES.get(doc_type, {})
@@ -537,7 +631,7 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
             "SCHEMA_UNSUPPORTED", f"不支持的模板 schema：{schema!r}（当前 {SCHEMA_VERSION}）"
         )
 
-    family = paper_family(paper)
+    family = doc_family(doc_type, paper)
     block_defs = BLOCK_DEFS[family]
     order = DEFAULT_ORDER[family]
 
@@ -888,6 +982,7 @@ def get_meta() -> dict[str, Any]:
         "papers": PAPERS,
         "renderers": RENDERER_LABELS,
         "block_defs": BLOCK_DEFS,
+        "doc_families": DOC_FAMILY,
         "default_order": DEFAULT_ORDER,
         "default_disabled": {k: sorted(v) for k, v in _DOC_DEFAULT_DISABLED.items()},
         "label_limits": {k: {"min": v[0], "max": v[1]} for k, v in LABEL_SIZE_LIMITS.items()},
