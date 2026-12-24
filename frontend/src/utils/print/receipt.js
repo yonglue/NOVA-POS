@@ -432,7 +432,9 @@ function renderThermalTemplateHtml(model, blocks, is58) {
     const build = builders[block.type];
     if (!build) continue;
     const html = build();
-    if (html) sections.push(String(html).trim());
+    if (html) {
+      sections.push(`<div class="print-block" data-block-type="${esc(block.type)}">${String(html).trim()}</div>`);
+    }
   }
 
   return `<!DOCTYPE html>

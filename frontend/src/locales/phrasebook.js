@@ -4627,6 +4627,10 @@ Object.assign(PHRASEBOOK, {
   "Recibo de pago (nómina)": { zh: "工资条", en: "Payroll slip" },
   "Papel": { zh: "纸张", en: "Paper" },
   "Arrastrar para ordenar": { zh: "拖动排序", en: "Drag to reorder" },
+  "Arrastre los bloques en la vista previa para ordenar": {
+    zh: "可在预览纸面上按住区块上下拖动排序，点击区块定位到右侧设置",
+    en: "Drag blocks in the preview to reorder; click a block to jump to its settings",
+  },
   "Papel PDF": { zh: "PDF 纸张", en: "PDF paper" },
   "Papel PDF actualizado": { zh: "PDF 纸张已更新", en: "PDF paper updated" },
   "PDF: pulse «Probar muestra» para generar una muestra en una pestaña nueva.": {

@@ -286,7 +286,7 @@ export function buildLabelPrintDocument({
             ? `<div class="brand">${escapeHtml(part.brand)}</div>`
             : "";
         html.push(
-          `<div class="name" style="-webkit-line-clamp:${lines}">${brand}${escapeHtml(part?.name || part?.oem || "")}</div>`,
+          `<div class="name" data-block-type="name" style="-webkit-line-clamp:${lines}">${brand}${escapeHtml(part?.name || part?.oem || "")}</div>`,
         );
       } else if (block.type === "barcode") {
         if (!showBarcode) continue;
@@ -297,7 +297,7 @@ export function buildLabelPrintDocument({
         });
         if (svg) {
           hasBarcode = true;
-          html.push(`<div class="barcode">${svg}</div>`);
+          html.push(`<div class="barcode" data-block-type="barcode">${svg}</div>`);
         }
       } else if (block.type === "price") {
         const usd = priceFor(part, priceType);
@@ -311,7 +311,7 @@ export function buildLabelPrintDocument({
         const discountPct = bOpt("price", "show_discount", false)
           ? Number(part?.discount_percent) || 0
           : 0;
-        html.push(`<div class="price">
+        html.push(`<div class="price" data-block-type="price">
           <span class="main">${escapeHtml(primary)}</span>
           ${secondary ? `<span class="secondary">${escapeHtml(secondary)}</span>` : ""}
           ${discountPct > 0 ? `<span class="discount">-${escapeHtml(formatNumber(discountPct, 0))}%</span>` : ""}
@@ -320,10 +320,10 @@ export function buildLabelPrintDocument({
         const parts_text = [];
         if (bOpt("oem", "show_oem", true) && part?.oem) parts_text.push(part.oem);
         if (bOpt("oem", "show_code", true) && part?.internal_code) parts_text.push(part.internal_code);
-        if (parts_text.length) html.push(`<div class="oem">${escapeHtml(parts_text.join(" · "))}</div>`);
+        if (parts_text.length) html.push(`<div class="oem" data-block-type="oem">${escapeHtml(parts_text.join(" · "))}</div>`);
       } else if (block.type === "type") {
         if (!bOpt("type", "show_type", true)) continue;
-        html.push(`<div class="ptype">${escapeHtml(typeLabel)}</div>`);
+        html.push(`<div class="ptype" data-block-type="type">${escapeHtml(typeLabel)}</div>`);
       }
     }
     return `<div class="label${hasBarcode ? "" : " no-barcode"}">${html.join("")}</div>`;

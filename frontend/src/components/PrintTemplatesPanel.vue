@@ -161,7 +161,7 @@
                 v-for="(block, index) in draft.blocks"
                 :key="block.type"
                 class="rounded-lg border bg-surface-raised transition-colors"
-                :class="dragOverIndex === index ? 'border-accent ring-1 ring-accent/50' : 'border-line'"
+                :class="dragOverIndex === index || flashBlock === block.type ? 'border-accent ring-1 ring-accent/50' : 'border-line'"
                 :data-testid="`print-block-${block.type}`"
                 @dragover.prevent="onDragOver(index, $event)"
                 @drop.prevent="onDrop(index)"
@@ -390,7 +390,7 @@
               <div class="flex items-center justify-between">
                 <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
                 <div class="flex items-center gap-2">
-                  <span class="text-[10px] text-muted">{{ $tv("Datos de ejemplo") }}</span>
+                  <span class="text-[10px] text-muted">{{ previewHtml ? $tv("Arrastre los bloques en la vista previa para ordenar") : $tv("Datos de ejemplo") }}</span>
                   <AppButton
                     v-if="previewHtml || isPdfSample"
                     variant="secondary"
@@ -403,11 +403,13 @@
               </div>
               <div v-if="previewHtml" class="overflow-hidden rounded-lg border border-line bg-white">
                 <iframe
+                  ref="previewFrame"
                   :srcdoc="previewHtml"
                   class="h-[420px] w-full border-0 bg-white"
                   sandbox="allow-same-origin"
                   :title="$tv('Vista previa')"
                   data-testid="print-template-preview"
+                  @load="onPreviewLoad"
                 ></iframe>
               </div>
               <p v-else-if="isPdfSample" class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
@@ -425,7 +427,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import AppButton from "./ui/AppButton.vue";
 import { printTemplatesApi } from "../api/printTemplates";
 import { localize } from "../composables/useI18n";
@@ -888,6 +890,141 @@ async function diffWithVersion(version) {
     showToast(err?.message || localize("No se pudo cargar la versión"), "error");
   }
 }
+
+const previewFrame = ref(null);
+let previewCleanup = null;
+
+/** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
+function onPreviewLoad() {
+  if (previewCleanup) {
+    previewCleanup();
+    previewCleanup = null;
+  }
+  const doc = previewFrame.value?.contentDocument;
+  if (!doc) return;
+  const blocks = Array.from(doc.querySelectorAll("[data-block-type]"));
+  if (blocks.length < 2) return;
+
+  const style = doc.createElement("style");
+  style.textContent = `
+    [data-block-type] { cursor: grab; outline: 1px dashed transparent; outline-offset: 1px; transition: outline-color .12s; touch-action: none; }
+    [data-block-type]:hover { outline-color: rgba(79,140,255,.8); }
+    [data-block-type].is-dragging { opacity: .4; }
+    [data-block-type].drop-above { box-shadow: 0 -3px 0 0 #4f8cff; }
+    [data-block-type].drop-below { box-shadow: 0 3px 0 0 #4f8cff; }
+  `;
+  doc.head.appendChild(style);
+
+  let type = "";
+  let moved = false;
+  let startY = 0;
+  let dropEl = null;
+  let dropBelow = false;
+
+  const clearMarks = () => {
+    for (const el of blocks) el.classList.remove("is-dragging", "drop-above", "drop-below");
+  };
+  const reset = () => {
+    clearMarks();
+    doc.removeEventListener("pointermove", onMove);
+    doc.removeEventListener("pointerup", onUp);
+    type = "";
+    moved = false;
+    dropEl = null;
+    dropBelow = false;
+  };
+  const targetAt = (y) => {
+    for (const el of blocks) {
+      const rect = el.getBoundingClientRect();
+      if (y >= rect.top && y <= rect.bottom) return el;
+    }
+    return null;
+  };
+  const onMove = (e) => {
+    if (!type) return;
+    if (Math.abs(e.clientY - startY) > 4) moved = true;
+    for (const el of blocks) el.classList.remove("drop-above", "drop-below");
+    const hit = targetAt(e.clientY);
+    if (!hit || hit.getAttribute("data-block-type") === type) {
+      dropEl = null;
+      return;
+    }
+    const rect = hit.getBoundingClientRect();
+    dropBelow = e.clientY > rect.top + rect.height / 2;
+    hit.classList.add(dropBelow ? "drop-below" : "drop-above");
+    dropEl = hit;
+  };
+  const onUp = () => {
+    const fromType = type;
+    const targetType = dropEl?.getAttribute("data-block-type") || "";
+    const below = dropBelow;
+    const wasMoved = moved;
+    reset();
+    if (!fromType) return;
+    if (!wasMoved) {
+      focusBlock(fromType);
+      return;
+    }
+    if (targetType && targetType !== fromType) reorderByType(fromType, targetType, below);
+  };
+  const onPointerDown = (e) => {
+    if (e.button !== 0) return;
+    const el = e.target?.closest?.("[data-block-type]");
+    if (!el) return;
+    type = el.getAttribute("data-block-type") || "";
+    startY = e.clientY;
+    moved = false;
+    el.classList.add("is-dragging");
+    doc.addEventListener("pointermove", onMove);
+    doc.addEventListener("pointerup", onUp);
+    e.preventDefault();
+  };
+
+  doc.addEventListener("pointerdown", onPointerDown);
+  previewCleanup = () => {
+    try {
+      doc.removeEventListener("pointerdown", onPointerDown);
+      doc.removeEventListener("pointermove", onMove);
+      doc.removeEventListener("pointerup", onUp);
+      style.remove();
+    } catch {
+      /* iframe 已销毁 */
+    }
+  };
+}
+
+function reorderByType(fromType, targetType, below) {
+  if (!draft.value) return;
+  const list = draft.value.blocks;
+  const from = list.findIndex((b) => b.type === fromType);
+  const target = list.findIndex((b) => b.type === targetType);
+  if (from < 0 || target < 0 || from === target) return;
+  let to = below ? target + 1 : target;
+  if (from < to) to -= 1;
+  const [block] = list.splice(from, 1);
+  list.splice(Math.max(0, Math.min(list.length, to)), 0, block);
+}
+
+const flashBlock = ref("");
+let flashTimer = null;
+function focusBlock(type) {
+  openBlocks.value = { ...openBlocks.value, [type]: true };
+  flashBlock.value = type;
+  if (flashTimer) clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => {
+    flashBlock.value = "";
+  }, 1200);
+  nextTick(() => {
+    document
+      .querySelector(`[data-testid="print-block-${type}"]`)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+}
+
+onBeforeUnmount(() => {
+  if (previewCleanup) previewCleanup();
+  if (flashTimer) clearTimeout(flashTimer);
+});
 
 const samplePdfBusy = ref(false);
 const samplePdfUrl = ref("");
