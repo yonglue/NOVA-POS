@@ -4607,4 +4607,13 @@ Object.assign(PHRASEBOOK, {
   "Versión cargada en el editor": { zh: "版本已载入编辑器", en: "Version loaded into the editor" },
   "No se pudo cargar la versión": { zh: "无法加载该版本", en: "Could not load the version" },
   "No se pudo cargar la configuración de impresión": { zh: "无法加载打印配置", en: "Could not load print settings" },
+  "Exportar JSON": { zh: "导出 JSON", en: "Export JSON" },
+  "Importar JSON": { zh: "导入 JSON", en: "Import JSON" },
+  "对比": { zh: "对比", en: "Compare" },
+  "Diferencias con la versión": { zh: "与版本的差异", en: "Differences from version" },
+  "Sin diferencias": { zh: "无差异", en: "No differences" },
+  "Cerrar": { zh: "关闭", en: "Close" },
+  "Archivo JSON inválido: falta la lista de bloques (blocks).": { zh: "JSON 文件无效：缺少区块列表（blocks）。", en: "Invalid JSON file: missing block list (blocks)." },
+  "Plantilla importada. Revise y guarde para aplicar.": { zh: "模板已导入，请检查并保存后生效。", en: "Template imported. Review and save to apply." },
+  "No se pudo importar el archivo JSON": { zh: "无法导入该 JSON 文件", en: "Could not import the JSON file" },
 });

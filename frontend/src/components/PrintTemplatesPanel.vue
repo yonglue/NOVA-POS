@@ -232,6 +232,28 @@
                 data-testid="print-template-publish"
                 @click="save(true)"
               >{{ $tv("Guardar y publicar") }}</AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
+                :disabled="!draft"
+                data-testid="print-template-export"
+                @click="exportJson"
+              >{{ $tv("Exportar JSON") }}</AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
+                :disabled="!draft"
+                data-testid="print-template-import"
+                @click="pickImportFile"
+              >{{ $tv("Importar JSON") }}</AppButton>
+              <input
+                ref="importInput"
+                type="file"
+                accept=".json,application/json"
+                class="hidden"
+                data-testid="print-template-import-input"
+                @change="onImportFile"
+              />
               <span class="flex-1"></span>
               <AppButton
                 v-if="current.source === 'custom'"
@@ -266,6 +288,12 @@
                     @click="loadVersion(ver.version)"
                   >{{ $tv("Cargar") }}</button>
                   <button
+                    type="button"
+                    class="rounded px-2 py-1 font-semibold text-accent hover:bg-accent/10"
+                    data-testid="print-template-diff-btn"
+                    @click="diffWithVersion(ver.version)"
+                  >{{ $tv("对比") }}</button>
+                  <button
                     v-if="ver.status !== 'active'"
                     type="button"
                     class="rounded px-2 py-1 font-semibold text-accent hover:bg-accent/10 disabled:opacity-40"
@@ -274,6 +302,25 @@
                   >{{ $tv("Publicar") }}</button>
                 </li>
               </ul>
+              <div
+                v-if="diffOpen"
+                class="space-y-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
+                data-testid="print-template-diff"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <p class="font-bold text-primary">{{ $tv("Diferencias con la versión") }} v{{ diffVersion }}</p>
+                  <button type="button" class="text-[11px] text-muted underline" @click="diffOpen = false">{{ $tv("Cerrar") }}</button>
+                </div>
+                <p v-if="!diffRows.length" class="text-muted">{{ $tv("Sin diferencias") }}</p>
+                <ul v-else class="space-y-1">
+                  <li v-for="row in diffRows" :key="row.label" class="flex flex-wrap gap-x-2 text-muted">
+                    <span class="font-mono text-primary">{{ row.label }}</span>
+                    <span class="line-through">{{ row.from }}</span>
+                    <span>→</span>
+                    <span class="font-semibold text-primary">{{ row.to }}</span>
+                  </li>
+                </ul>
+              </div>
             </div>
 
             <!-- 预览 -->
@@ -327,6 +374,10 @@ const versions = ref([]);
 const saving = ref(false);
 const resetting = ref(false);
 const activating = ref(0);
+const importInput = ref(null);
+const diffOpen = ref(false);
+const diffVersion = ref(0);
+const diffRows = ref([]);
 
 const thermalPaper = ref(getThermalPaper());
 const thermalPaperOptions = [
@@ -481,6 +532,8 @@ async function selectCombo(combo) {
   loadingDetail.value = true;
   draft.value = null;
   versions.value = [];
+  diffOpen.value = false;
+  diffRows.value = [];
   try {
     const detail = await printTemplatesApi.get(combo.doc_type, combo.paper, combo.renderer);
     applyDetail(detail);
@@ -540,6 +593,136 @@ async function save(activate) {
     showToast(err?.message || localize("No se pudo guardar la plantilla"), "error");
   } finally {
     saving.value = false;
+  }
+}
+
+function exportJson() {
+  if (!draft.value || !current.value) return;
+  const payload = {
+    doc_type: current.value.doc_type,
+    paper: current.value.paper,
+    renderer: current.value.renderer,
+    ...JSON.parse(JSON.stringify(draft.value)),
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `print-${current.value.doc_type}-${current.value.paper}-${current.value.renderer}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function pickImportFile() {
+  importInput.value?.click();
+}
+
+function normalizeImportedBody(raw) {
+  const source = raw && typeof raw === "object" && raw.body && typeof raw.body === "object" ? raw.body : raw;
+  if (!source || typeof source !== "object" || !Array.isArray(source.blocks)) return null;
+  const blocks = source.blocks
+    .filter((block) => block && typeof block === "object" && typeof block.type === "string")
+    .map((block) => ({
+      type: block.type,
+      enabled: block.enabled !== false,
+      options: block.options && typeof block.options === "object" ? { ...block.options } : {},
+    }));
+  if (!blocks.length) return null;
+  const body = { schema: source.schema ?? 1, blocks };
+  if (source.paper_size && typeof source.paper_size === "object") {
+    body.paper_size = {
+      width_mm: Number(source.paper_size.width_mm),
+      height_mm: Number(source.paper_size.height_mm),
+    };
+  }
+  return body;
+}
+
+async function onImportFile(event) {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    const body = normalizeImportedBody(parsed);
+    if (!body) {
+      showToast(localize("Archivo JSON inválido: falta la lista de bloques (blocks)."), "error");
+      return;
+    }
+    draft.value = body;
+    diffOpen.value = false;
+    showToast(localize("Plantilla importada. Revise y guarde para aplicar."), "success");
+  } catch {
+    showToast(localize("No se pudo importar el archivo JSON"), "error");
+  } finally {
+    if (event?.target) event.target.value = "";
+  }
+}
+
+function diffBodies(baseBody, nextBody) {
+  const rows = [];
+  const base = baseBody || {};
+  const next = nextBody || {};
+  const baseSize = base.paper_size || {};
+  const nextSize = next.paper_size || {};
+  if (baseSize.width_mm !== nextSize.width_mm || baseSize.height_mm !== nextSize.height_mm) {
+    rows.push({
+      label: "paper_size",
+      from: `${baseSize.width_mm || "-"}×${baseSize.height_mm || "-"} mm`,
+      to: `${nextSize.width_mm || "-"}×${nextSize.height_mm || "-"} mm`,
+    });
+  }
+  const orderOf = (body) =>
+    (body.blocks || [])
+      .filter((b) => b && b.enabled)
+      .map((b) => b.type)
+      .join(" → ");
+  if (orderOf(base) !== orderOf(next)) {
+    rows.push({ label: "orden", from: orderOf(base) || "—", to: orderOf(next) || "—" });
+  }
+  const byType = (body) => {
+    const map = new Map();
+    for (const b of body.blocks || []) if (b && b.type) map.set(b.type, b);
+    return map;
+  };
+  const baseMap = byType(base);
+  const nextMap = byType(next);
+  const types = new Set([...baseMap.keys(), ...nextMap.keys()]);
+  for (const type of types) {
+    const a = baseMap.get(type);
+    const b = nextMap.get(type);
+    const aOn = Boolean(a?.enabled);
+    const bOn = Boolean(b?.enabled);
+    if (aOn !== bOn) {
+      rows.push({ label: `${type}.enabled`, from: String(aOn), to: String(bOn) });
+    }
+    const keys = new Set([...Object.keys(a?.options || {}), ...Object.keys(b?.options || {})]);
+    for (const key of keys) {
+      const av = a?.options?.[key];
+      const bv = b?.options?.[key];
+      if (JSON.stringify(av) !== JSON.stringify(bv)) {
+        rows.push({ label: `${type}.${key}`, from: String(av ?? "—"), to: String(bv ?? "—") });
+      }
+    }
+  }
+  return rows;
+}
+
+async function diffWithVersion(version) {
+  if (!current.value) return;
+  try {
+    const detail = await printTemplatesApi.get(
+      current.value.doc_type,
+      current.value.paper,
+      current.value.renderer,
+      version,
+    );
+    diffRows.value = diffBodies(detail.body || {}, draft.value || {});
+    diffVersion.value = version;
+    diffOpen.value = true;
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo cargar la versión"), "error");
   }
 }
 

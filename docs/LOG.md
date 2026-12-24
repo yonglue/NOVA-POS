@@ -11,6 +11,12 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-12-23 · 打印格式模板（后续批次：PC 标签统一 / 其余单据接入 / 金样 G4·G7 / P2 导入导出与版本对比）
+- **PC 标签**：`PartLabelModal.vue` 改用 `mobile/labelPrint.js` 共享预设与价格逻辑，接入 `label` 模板（浏览器打印走 `buildLabelPrintDocument(template)`；80mm 静默位图 `drawLabelCanvas` 按模板区块与选项绘制）。
+- **后端**：`print_templates.py` 新增 `client_statement` / `shift_close` / `daily_close` / `payroll_slip`（a4 + pdf，共 10 单据 / 19 组合）；`client_statement_pdf.generate_client_statement`、`build_shift_close_pdf`、`build_daily_close_pdf`、`build_payroll_slip_pdf` 接受 `layout`，四组路由调用点传 `template_layout(session, doc, "a4")`。
+- **金样**：新增 `tests/test_print_templates_docs_render.py` 4 例；`labelPrint.test.js` 加 G7 标签尺寸用例；打印模板相关后端 36 例通过、前端全量 49 文件 / 185 例通过、`print-agent` 7 例通过。
+- **设置页 P2**：`PrintTemplatesPanel.vue` 增加导出/导入模板 JSON、版本对比差异面板；`phrasebook.js` 新增 9 条词条并重建 JSON。
+
 ### 2026-12-23 · 打印格式模板（P1 完成：PDF / HTML / ESC-POS 三渲染器 + 设置页）
 - **范围收窄**：P1 注册 6 种单据 / 15 个组合（`sales_order`、`quotation`、`control_interno`、`purchase_order`、`sales_receipt`、`label`）；`client_statement`、`shift_close`、`payroll_slip` 等留 P2。
 - **PDF**：`app/services/doc_pdf.py`（`build_a4_document(layout=)`、`_filter_item_columns`、`_parties(show_left/show_right)`、`build_order_pdf(layout=)`、`build_purchase_order_pdf(layout=)`）、`quotation_pdf.py`、`control_interno_pdf.py`；`quotations.py` / `purchase_orders.py` 调用点传 `template_layout(...)`（仅自定义模板返回 body，内置走旧路径零变化）。新增 `tests/test_print_templates_render.py` 10 例。

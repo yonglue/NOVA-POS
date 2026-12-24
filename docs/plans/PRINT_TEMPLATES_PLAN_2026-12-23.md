@@ -274,9 +274,10 @@ CREATE INDEX ix_print_template_key
 
 - [ ] 列宽比例、对齐方式、字号（pt / 字号档）
 - [ ] 每页行数、续页表头、固定页脚组合
-- [ ] 按门店绑定模板（`store_id`）、导入导出 JSON
+- [ ] 按门店绑定模板（`store_id`）
+- [x] 导入导出模板 JSON（设置页：导出当前草稿 / 导入 JSON 载入编辑器）
 - [ ] 试打样张（不落账、不占号）
-- [ ] 版本 diff 与回滚界面
+- [x] 版本 diff 与回滚界面（版本列表「对比」显示与当前编辑区差异；载入+发布即回滚）
 
 ### P3 · 高级
 
@@ -299,3 +300,11 @@ CREATE INDEX ix_print_template_key
 - 已接入模板的渲染器：PDF（sales_order / quotation / purchase_order / control_interno）、HTML（sales_receipt 热敏 80/58、label 标签）、ESC/POS（sales_receipt）。
 - 前端：`api/printTemplates.js`、`composables/usePrintTemplate.js`（localStorage 缓存，只认 `source === "custom"`）、`utils/print/thermalPaper.js`、`components/PrintTemplatesPanel.vue`；`usePosPrint.js` 结账/补打/预览均带 `paper` 与模板。
 - 已知未接：PC 端 `components/parts/PartLabelModal.vue` 的标签仍走自带旧版式（与移动端 `labelPrint.js` 独立），留待 P2 统一；PDF 预览在设置页不渲染，靠打印样张验证。
+
+## 十二、P2 实施结果（2026-12-23，进行中）
+
+- **PC 标签统一**：`components/parts/PartLabelModal.vue` 删除自带 `LABEL_PRESETS` / 价格 / 标签 HTML 生成代码，改用 `mobile/labelPrint.js`（`getLabelPreset` / `priceFor` / `displayPrice` / `flattenLabels` / `buildLabelPrintDocument`）；打开时 `refreshPrintTemplate("label","label","html")`，预览与 A4 / 浏览器打印吃 `template`；80 mm 静默位图 `drawLabelCanvas` 也按模板区块开关与 name.lines / show_brand / barcode.format / height_mm / show_text / price.show_usd·show_bs / oem.show_code 绘制。
+- **其余单据接入模板（+4 单据 / 4 组合，共 10 单据 / 19 组合）**：`print_templates.py` 注册 `client_statement`（a4，pdf）、`shift_close`（a4，pdf）、`daily_close`（a4，pdf）、`payroll_slip`（a4，pdf）；`client_statement_pdf.generate_client_statement(layout=)` 按 pdf 家族区块开关与顺序组版（header/parties/totals/items/footer）；`doc_pdf.build_shift_close_pdf` / `build_daily_close_pdf` 直接透传 `layout` 给 `build_a4_document`；`build_payroll_slip_pdf` 的 A4 画布按 header.show_company / items / totals / signatures / footer.text / footer 开关绘制；路由 `clients.py`、`pos_shift_reports.py`、`pos_shifts.py`、`payroll_payslips.py` 调用点传 `template_layout(session, "...", "a4")`。
+- **金样 G4/G7**：新增 `tests/test_print_templates_docs_render.py` 4 例（四种单据默认可生成 + 自定义模板开关/页脚文本生效）；`frontend/src/mobile/labelPrint.test.js` 加 G7 用例（30×50 / 40×60 预设与 55×35 自定义模板的 `@page`、标签尺寸、A4 网格列数）。G1/G2/G3/G5/G6 在 `tests/test_print_templates_render.py`，G8 在 `receipt.template.test.js`，G9 在 `print-agent/receipt.test.js`，G10 在 `tests/test_print_templates.py`。
+- **P2 已完成**：导出 / 导入模板 JSON（面板工具条，导出当前草稿，导入后载入编辑器待保存）、版本对比（版本条「对比」列出 enabled / 选项 / 顺序 / paper_size 差异）。新增词条 9 条写入 `phrasebook.js`。
+- **P2 未完成**：列宽比例 / 对齐 / 字号档、试打样张（不落账）、按门店绑定模板（store_id）仍在清单待做。
