@@ -629,6 +629,12 @@ def test_table_columns_defaults_validation_and_legacy_hydrate(client):
     assert [c["key"] for c in meta["table_columns"]["client_statement"]] == [
         "order_no", "date", "due_date", "days_overdue", "total", "paid", "pending",
     ]
+    assert [c["key"] for c in meta["table_columns"]["payroll_slip"]] == [
+        "concept", "asig_bs", "asig_usd", "ded_bs", "ded_usd",
+    ]
+    assert [c["key"] for c in meta["table_columns"]["control_interno"]] == [
+        "code", "desc", "qty", "unit", "unit_price", "iva", "total_ref", "total_bs",
+    ]
 
     body = svc.default_body("sales_order", "a4", "pdf")
     opts = {b["type"]: b for b in body["blocks"]}["items"]["options"]

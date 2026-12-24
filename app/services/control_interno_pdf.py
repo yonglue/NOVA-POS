@@ -25,7 +25,13 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen import canvas as _canvas
 
-from app.services.print_templates import layout_blocks
+from app.services.print_templates import (
+    column_custom_label,
+    column_entry,
+    column_order,
+    column_visible,
+    layout_blocks,
+)
 from app.services.quotation_pdf import FONT_FAMILY, register_fonts
 
 register_fonts()
@@ -101,6 +107,85 @@ for _w in COL_WIDTHS:
     COL_X.append(_acc)
     _acc += _w
 COL_X.append(_acc)
+
+
+# (key, 默认表头, 默认宽度, 默认对齐, 默认字体加粗, 是否两行表头)
+_INTERNO_COLUMN_DEFS = (
+    ("code", "CÓDIGO", 50.0, "left", True, False),
+    ("desc", "DESCRIPCIÓN", 356.0, "left", True, False),
+    ("qty", "CANT.", 34.0, "right", False, False),
+    ("unit", "UNIDAD", 50.0, "center", False, False),
+    ("unit_price", "REF.", 60.0, "center", False, False),
+    ("iva", "IVA %", 40.0, "right", False, False),
+    ("total_ref", "TOTAL REF.", 68.0, "right", True, True),
+    ("total_bs", "TOTAL BS", 84.0, "right", True, True),
+)
+_INTERNO_SHOW_FLAGS = {
+    "code": "show_code",
+    "unit_price": "show_unit_price",
+    "iva": "show_iva",
+    "total_ref": "show_total_ref",
+    "total_bs": "show_total_bs",
+}
+_INTERNO_TABLE_W = TABLE_RIGHT - TABLE_LEFT
+_INTERNO_BASE_TOTAL = sum(c[2] for c in _INTERNO_COLUMN_DEFS) or 1.0
+
+
+def _build_interno_columns(opts) -> list[dict]:
+    """解析预印单列配置；旧模板（无 columns）保持原固定坐标。"""
+    has_config = isinstance(opts, dict) and isinstance(opts.get("columns"), list) and len(opts.get("columns") or []) > 0
+    if not has_config:
+        plan = []
+        for idx, (key, label, width, align, bold, two_line) in enumerate(_INTERNO_COLUMN_DEFS):
+            visible = True
+            flag = _INTERNO_SHOW_FLAGS.get(key)
+            if isinstance(opts, dict) and flag:
+                visible = bool(opts.get(flag, True))
+            plan.append({
+                "key": key,
+                "label": label,
+                "custom_label": "",
+                "align": align,
+                "bold": bold,
+                "two_line": two_line,
+                "visible": visible,
+                "x0": COL_X[idx],
+                "x1": COL_X[idx + 1],
+            })
+        return plan
+
+    order = column_order(opts)
+    resolved = []
+    for idx, (key, label, base_width, align, bold, two_line) in enumerate(_INTERNO_COLUMN_DEFS):
+        if not column_visible(opts, key):
+            continue
+        entry = column_entry(opts, key)
+        custom_w = entry.get("width") if isinstance(entry, dict) else 0
+        weight = float(custom_w) if isinstance(custom_w, int) and custom_w > 0 else base_width * 100.0 / _INTERNO_BASE_TOTAL
+        entry_align = str(entry.get("align") or "auto") if isinstance(entry, dict) else "auto"
+        col_align = entry_align if entry_align in ("left", "center", "right") else align
+        custom_label = column_custom_label(opts, key)
+        resolved.append((idx, key, label, custom_label, col_align, bold, two_line, weight))
+    if order:
+        resolved.sort(key=lambda it: (order.get(it[1], 10_000), it[0]))
+    total_weight = sum(it[7] for it in resolved) or 1.0
+    plan = []
+    cursor = TABLE_LEFT
+    for _, key, label, custom_label, col_align, bold, two_line, weight in resolved:
+        width = _INTERNO_TABLE_W * weight / total_weight
+        plan.append({
+            "key": key,
+            "label": label,
+            "custom_label": custom_label,
+            "align": col_align,
+            "bold": bold,
+            "two_line": two_line,
+            "visible": True,
+            "x0": cursor,
+            "x1": cursor + width,
+        })
+        cursor += width
+    return plan
 HEADER_FONT = 9.8
 HEADER_LINE_H = 11.27
 TABLE_FONT = 12.0
@@ -502,84 +587,48 @@ def _draw_table_header(
     show_iva: bool = True,
     show_total_ref: bool = True,
     show_total_bs: bool = True,
+    column_plan: Optional[list[dict]] = None,
 ) -> None:
+    if column_plan is None:
+        column_plan = _build_interno_columns({
+            "show_code": show_code,
+            "show_unit_price": show_unit_price,
+            "show_iva": show_iva,
+            "show_total_ref": show_total_ref,
+            "show_total_bs": show_total_bs,
+        })
     center_y = TABLE_TOP + HEADER_H / 2.0
-    # 单行表头
-    single = (
-        (0, "CÓDIGO", "left", 4.0),
-        (1, "DESCRIPCIÓN", "left", 4.0),
-        (2, "CANT.", "right", 4.0),
-        (3, "UNIDAD", "center", 0.0),
-        (4, "REF.", "center", 0.0),
-        (5, "IVA %", "right", 4.0),
-    )
     baseline_single = center_y + HEADER_FONT * 0.35
-    for col, label, align, pad in single:
-        if col == 0 and not show_code:
+    for col in column_plan:
+        if not col.get("visible", True):
             continue
-        if col == 4 and not show_unit_price:
+        x0, x1 = col["x0"], col["x1"]
+        align = col.get("align") or "left"
+        key = col["key"]
+        custom = col.get("custom_label") or ""
+        if key in ("total_ref", "total_bs") and not custom:
+            lines = ("TOTAL", "REF." if key == "total_ref" else "BS")
+            x = x1 - 4.0 if align == "right" else ((x0 + x1) / 2.0 if align == "center" else x0 + 4.0)
+            max_w = max(x1 - x0 - 8.0, 4.0)
+            base1 = center_y - HEADER_LINE_H / 2.0 + HEADER_FONT * 0.35
+            base2 = center_y + HEADER_LINE_H / 2.0 + HEADER_FONT * 0.35
+            for line, baseline in zip(lines, (base1, base2)):
+                _draw_fitted(
+                    c, line, x, baseline, font=BOLD, size_px=HEADER_FONT,
+                    max_w=max_w, color=INK, align=align, min_size_px=7.5,
+                )
             continue
-        if col == 5 and not show_iva:
-            continue
-        x0, x1 = COL_X[col], COL_X[col + 1]
+        label = custom or col.get("label") or ""
+        pad = 4.0 if align != "center" else 0.0
         if align == "left":
-            x = x0 + pad
-            max_w = x1 - x - pad
+            x, max_w = x0 + pad, max(x1 - x0 - 2 * pad, 4.0)
         elif align == "right":
-            x = x1 - pad
-            max_w = x1 - x0 - 2 * pad
+            x, max_w = x1 - pad, max(x1 - x0 - 2 * pad, 4.0)
         else:
-            x = (x0 + x1) / 2.0
-            max_w = x1 - x0 - 2.0
+            x, max_w = (x0 + x1) / 2.0, max(x1 - x0 - 2.0, 4.0)
         _draw_fitted(
-            c,
-            label,
-            x,
-            baseline_single,
-            font=BOLD,
-            size_px=HEADER_FONT,
-            max_w=max_w,
-            color=INK,
-            align=align,
-            min_size_px=7.5,
-        )
-
-    # 两行表头：TOTAL / REF. 与 TOTAL / BS
-    two_line = (
-        (6, ("TOTAL", "REF."), show_total_ref),
-        (7, ("TOTAL", "BS"), show_total_bs),
-    )
-    for col, (line1, line2), visible in two_line:
-        if not visible:
-            continue
-        x0, x1 = COL_X[col], COL_X[col + 1]
-        x = x1 - 4.0
-        max_w = x1 - x0 - 8.0
-        base1 = center_y - HEADER_LINE_H / 2.0 + HEADER_FONT * 0.35
-        base2 = center_y + HEADER_LINE_H / 2.0 + HEADER_FONT * 0.35
-        _draw_fitted(
-            c,
-            line1,
-            x,
-            base1,
-            font=BOLD,
-            size_px=HEADER_FONT,
-            max_w=max_w,
-            color=INK,
-            align="right",
-            min_size_px=7.5,
-        )
-        _draw_fitted(
-            c,
-            line2,
-            x,
-            base2,
-            font=BOLD,
-            size_px=HEADER_FONT,
-            max_w=max_w,
-            color=INK,
-            align="right",
-            min_size_px=7.5,
+            c, label, x, baseline_single, font=BOLD, size_px=HEADER_FONT,
+            max_w=max_w, color=INK, align=align, min_size_px=7.5,
         )
 
     c.setStrokeColorRGB(*INK)
@@ -604,44 +653,57 @@ def _draw_item_row(
     show_iva: bool = True,
     show_total_ref: bool = True,
     show_total_bs: bool = True,
+    column_plan: Optional[list[dict]] = None,
 ) -> None:
+    if column_plan is None:
+        column_plan = _build_interno_columns({
+            "show_code": show_code,
+            "show_unit_price": show_unit_price,
+            "show_iva": show_iva,
+            "show_total_ref": show_total_ref,
+            "show_total_bs": show_total_bs,
+        })
     top = TABLE_TOP + HEADER_H + row_idx * ROW_H
     baseline = top + ROW_H / 2.0 + TABLE_FONT * 0.35
+    values = {
+        "code": code,
+        "desc": desc,
+        "qty": qty,
+        "unit": unit,
+        "unit_price": ref,
+        "iva": iva,
+        "total_ref": total_ref,
+        "total_bs": total_bs,
+    }
 
-    def cell(col: int, text: str, *, font: str, align: str, pad: float = 4.0, min_size: float = 7.5):
-        x0, x1 = COL_X[col], COL_X[col + 1]
+    for col in column_plan:
+        if not col.get("visible", True):
+            continue
+        key = col["key"]
+        text = values.get(key, "")
+        if text in (None, ""):
+            continue
+        x0, x1 = col["x0"], col["x1"]
+        align = col.get("align") or "left"
+        pad = 4.0
         if align == "left":
-            x, max_w = x0 + pad, x1 - x0 - 2 * pad
+            x, max_w = x0 + pad, max(x1 - x0 - 2 * pad, 4.0)
         elif align == "right":
-            x, max_w = x1 - pad, x1 - x0 - 2 * pad
+            x, max_w = x1 - pad, max(x1 - x0 - 2 * pad, 4.0)
         else:
-            x, max_w = (x0 + x1) / 2.0, x1 - x0 - 2 * pad
+            x, max_w = (x0 + x1) / 2.0, max(x1 - x0 - 2 * pad, 4.0)
         _draw_fitted(
             c,
-            text,
+            str(text),
             x,
             baseline,
-            font=font,
+            font=BOLD if col.get("bold") else REGULAR,
             size_px=TABLE_FONT,
             max_w=max_w,
             color=INK,
             align=align,
-            min_size_px=min_size,
+            min_size_px=7.5,
         )
-
-    if show_code:
-        cell(0, code, font=BOLD, align="left")
-    cell(1, desc, font=BOLD, align="left")
-    cell(2, qty, font=REGULAR, align="right")
-    cell(3, unit, font=REGULAR, align="center")
-    if show_unit_price:
-        cell(4, ref, font=REGULAR, align="center")
-    if show_iva:
-        cell(5, iva, font=REGULAR, align="right")
-    if show_total_ref:
-        cell(6, total_ref, font=BOLD, align="right")
-    if show_total_bs:
-        cell(7, total_bs, font=BOLD, align="right")
 
 
 def _draw_notes(c: _canvas.Canvas) -> None:
@@ -888,6 +950,14 @@ def build_control_interno_pdf(
             tot = blocks.get("totals") or {}
             show_bs = bool(tot.get("dual_currency", True))
             show_rate = bool(tot.get("show_rate", True))
+    items_opts_for_cols = blocks.get("items") if blocks is not None else None
+    if blocks is not None and items_opts_for_cols is None:
+        column_plan = _build_interno_columns({
+            "show_code": False, "show_unit_price": False, "show_iva": False,
+            "show_total_ref": False, "show_total_bs": False,
+        })
+    else:
+        column_plan = _build_interno_columns(items_opts_for_cols)
     pages = max(1, math.ceil(len(item_list) / rows_per_page))
 
     c = _canvas.Canvas(pdf_path, pagesize=A4)
@@ -941,6 +1011,7 @@ def build_control_interno_pdf(
             show_iva=show_iva,
             show_total_ref=show_total_ref,
             show_total_bs=show_total_bs,
+            column_plan=column_plan,
         )
         for row_idx, item in enumerate(page_items):
             code = getattr(item, "oem", "") or ""
@@ -970,6 +1041,7 @@ def build_control_interno_pdf(
                 show_iva=show_iva,
                 show_total_ref=show_total_ref,
                 show_total_bs=show_total_bs,
+                column_plan=column_plan,
             )
 
         if show_notes:

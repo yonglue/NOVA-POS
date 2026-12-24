@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+from contextvars import ContextVar
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Sequence
@@ -57,6 +58,15 @@ _slip_wrap = slip_wrap
 PAGE_W, PAGE_H = A4
 MARGIN = 16 * mm
 CONTENT_W = PAGE_W - 2 * MARGIN
+_PAGE_MARGIN_CTX: ContextVar[float] = ContextVar("nova_pdf_page_margin", default=MARGIN)
+
+
+def _page_margin() -> float:
+    return _PAGE_MARGIN_CTX.get()
+
+
+def _content_w() -> float:
+    return PAGE_W - 2 * _page_margin()
 
 # 页底安全区：A4 打印机在纸尾一圈的不可打印区，驱动普遍报 3～5mm，
 # 但走 SumatraPDF/驱动链时实测会把纸条底部 10mm 以上一起吃掉（纸型或
@@ -294,7 +304,7 @@ class _NumberedCanvas(_canvas.Canvas):
         band_height = FOOTER_BAND_H
         band_top = y0 + band_height
         inset = 4 * mm
-        half = CONTENT_W / 2
+        half = _content_w() / 2
         totals_rows = list(self._footer_totals or [])
         payment_rows = list(self._footer_payments or [])
         totals_h = totals_block_height(len(totals_rows)) if totals_rows else 0
@@ -308,15 +318,15 @@ class _NumberedCanvas(_canvas.Canvas):
         self.setFillColor(BLOCK_BG)
         self.setStrokeColor(LINE)
         self.setLineWidth(0.45)
-        self.rect(MARGIN, y0, CONTENT_W, block_top - y0, fill=1, stroke=1)
+        self.rect(_page_margin(), y0, _content_w(), block_top - y0, fill=1, stroke=1)
 
         # 内部分隔：上方左右两栏之间一条竖线，上方汇总与 TOTAL 之间一条横线
         if has_upper:
             self.setStrokeColor(LINE)
             self.setLineWidth(0.4)
-            self.line(MARGIN, band_top, PAGE_W - MARGIN, band_top)
+            self.line(_page_margin(), band_top, PAGE_W - _page_margin(), band_top)
             if totals_rows and payment_rows:
-                self.line(MARGIN + half, band_top, MARGIN + half, top)
+                self.line(_page_margin() + half, band_top, _page_margin() + half, top)
 
         if totals_rows:
             self._draw_totals_block(
@@ -324,14 +334,14 @@ class _NumberedCanvas(_canvas.Canvas):
                 bottom=band_top,
                 content_height=totals_h,
                 rows=totals_rows,
-                value_x=PAGE_W - MARGIN - inset,
+                value_x=PAGE_W - _page_margin() - inset,
                 inset=inset,
             )
 
         if payment_rows:
             self._draw_payments_block(
                 top=top,
-                value_x=MARGIN + half - inset,
+                value_x=_page_margin() + half - inset,
                 inset=inset,
             )
 
@@ -340,12 +350,12 @@ class _NumberedCanvas(_canvas.Canvas):
             self.setFillColor(MUTED)
             self.setFont(f"{FONT_FAMILY}-Bold", 9)
             if left[0]:
-                self.drawString(MARGIN + inset, y0 + 13 * mm, left[0])
-            self.drawRightString(PAGE_W - MARGIN - inset, y0 + 13 * mm, right[0])
+                self.drawString(_page_margin() + inset, y0 + 13 * mm, left[0])
+            self.drawRightString(PAGE_W - _page_margin() - inset, y0 + 13 * mm, right[0])
             self.setFillColor(INK)
             self.setFont(f"{FONT_FAMILY}-Bold", 15)
-            self.drawString(MARGIN + inset, y0 + 4 * mm, left[1])
-            self.drawRightString(PAGE_W - MARGIN - inset, y0 + 4 * mm, right[1])
+            self.drawString(_page_margin() + inset, y0 + 4 * mm, left[1])
+            self.drawRightString(PAGE_W - _page_margin() - inset, y0 + 4 * mm, right[1])
         self.restoreState()
 
     def _draw_totals_block(self, *, top: float, bottom: float, content_height: float,
@@ -368,12 +378,12 @@ class _NumberedCanvas(_canvas.Canvas):
         rows = self._footer_payments or []
         self.setFillColor(MUTED)
         self.setFont(f"{FONT_FAMILY}-Bold", 8)
-        self.drawString(MARGIN + inset, top - 5 * mm, self._footer_payments_title)
+        self.drawString(_page_margin() + inset, top - 5 * mm, self._footer_payments_title)
         self.setFont(FONT_FAMILY, 9)
         self.setFillColor(INK_SOFT)
         y = top - 5 * mm - PAY_ROW_H
         for label, amount in rows:
-            self.drawString(MARGIN + inset, y, str(label))
+            self.drawString(_page_margin() + inset, y, str(label))
             if amount:
                 self.drawRightString(value_x, y, str(amount))
             y -= PAY_ROW_H
@@ -414,21 +424,21 @@ class _NumberedCanvas(_canvas.Canvas):
             pad = 2 * mm
             self.setStrokeColor(LINE)
             self.setLineWidth(0.45)
-            self.rect(MARGIN - pad, FOOTER_SAFE_Y, CONTENT_W + 2 * pad,
-                      PAGE_H - MARGIN + pad - FOOTER_SAFE_Y, fill=0, stroke=1)
+            self.rect(_page_margin() - pad, FOOTER_SAFE_Y, _content_w() + 2 * pad,
+                      PAGE_H - _page_margin() + pad - FOOTER_SAFE_Y, fill=0, stroke=1)
         if self._footer_note or self._show_page_numbers:
             y = FOOTER_NOTE_Y
             # 有合计色带的页面不再画这条细线，否则会压在色带下沿上。
             if not self._footer_band:
                 self.setStrokeColor(LINE)
                 self.setLineWidth(0.6)
-                self.line(MARGIN, y + 4, PAGE_W - MARGIN, y + 4)
+                self.line(_page_margin(), y + 4, PAGE_W - _page_margin(), y + 4)
             self.setFont(FONT_FAMILY, 7.5)
             self.setFillColor(MUTED)
             if self._footer_note:
-                self.drawString(MARGIN, y, self._footer_note)
+                self.drawString(_page_margin(), y, self._footer_note)
             if self._show_page_numbers:
-                self.drawRightString(PAGE_W - MARGIN, y, f"Página {self._pageNumber} de {total}")
+                self.drawRightString(PAGE_W - _page_margin(), y, f"Página {self._pageNumber} de {total}")
         self.restoreState()
 
 def _p(text, style) -> Paragraph:
@@ -446,7 +456,7 @@ def _header_block(title, doc_no, meta_lines, company, st, title_color=None,
             name_flow = left[0] if left else ""
             brand = Table(
                 [[logo, name_flow]],
-                colWidths=[logo.drawWidth + 4 * mm, CONTENT_W * 0.60 - logo.drawWidth - 4 * mm],
+                colWidths=[logo.drawWidth + 4 * mm, _content_w() * 0.60 - logo.drawWidth - 4 * mm],
             )
             brand.setStyle(TableStyle([
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -472,7 +482,7 @@ def _header_block(title, doc_no, meta_lines, company, st, title_color=None,
         right.append(_p(esc(line), st["doc_meta"]))
     if not right:
         right = [""]
-    table = Table([[left, right]], colWidths=[CONTENT_W * 0.60, CONTENT_W * 0.40])
+    table = Table([[left, right]], colWidths=[_content_w() * 0.60, _content_w() * 0.40])
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -509,10 +519,10 @@ def _parties(left_title, left_lines, right_title, right_lines, st,
     if not cells:
         return None
     if len(cells) == 1:
-        col_widths = [CONTENT_W]
+        col_widths = [_content_w()]
         boxes = [("BOX", (0, 0), (0, 0), 0.45, LINE)]
     else:
-        col_widths = [CONTENT_W / 2, CONTENT_W / 2]
+        col_widths = [_content_w() / 2, _content_w() / 2]
         boxes = [("BOX", (0, 0), (0, 0), 0.45, LINE), ("BOX", (1, 0), (1, 0), 0.45, LINE)]
     table = Table([cells], colWidths=col_widths)
     table.setStyle(TableStyle([
@@ -536,6 +546,8 @@ def _items_table(
     text_align: str = "auto",
     width_mode: str = "auto",
     striped: bool = True,
+    row_height_mm: float = 0,
+    header_height_mm: float = 0,
 ):
     """columns: [(label, width_ratio, align)]；表头跨页重复。
 
@@ -598,10 +610,16 @@ def _items_table(
         ratios = [1.0]
     else:
         ratios = [ratio for _, ratio, _ in columns]
-    widths = [CONTENT_W * ratio for ratio in ratios]
+    widths = [_content_w() * ratio for ratio in ratios]
     table = Table(body, colWidths=widths, repeatRows=1)
     row_pad = 1.0 if compact else 3
     head_pad = 2.0 if compact else 5
+    if row_height_mm and row_height_mm > 0:
+        base_lead = 10.0 if compact else 11.5
+        row_pad = max(1.0, (float(row_height_mm) * mm - base_lead) / 2.0)
+    if header_height_mm and header_height_mm > 0:
+        head_lead = 9.5 if compact else 10.5
+        head_pad = max(1.0, (float(header_height_mm) * mm - head_lead) / 2.0)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
         ("TEXTCOLOR", (0, 0), (-1, 0), INK),
@@ -627,7 +645,7 @@ def _totals_table(totals, st):
             _p(esc(label), st["total_label_em"] if emph else st["total_label"]),
             _p(esc(value), st["total_value_em"] if emph else st["total_value"]),
         ])
-    width = CONTENT_W * 0.45
+    width = _content_w() * 0.45
     table = Table(body, colWidths=[width * 0.55, width * 0.45])
     emphasis_rows = [i for i, (_, _, emph) in enumerate(totals) if emph]
     first_emph = emphasis_rows[0] if emphasis_rows else 0
@@ -641,7 +659,7 @@ def _totals_table(totals, st):
         ("LINEBELOW", (0, len(body) - 1), (-1, len(body) - 1), 0.6, LINE),
     ]))
     # 右对齐摆放：外层 1×1 表格占位
-    outer = Table([["", table]], colWidths=[CONTENT_W * 0.55, width])
+    outer = Table([["", table]], colWidths=[_content_w() * 0.55, width])
     outer.setStyle(TableStyle([
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
         ("RIGHTPADDING", (0, 0), (-1, -1), 0),
@@ -662,7 +680,7 @@ def _dual_currency_totals(left, right, st):
         _p(esc(right[0]), st["grand_total_label_right"]),
         _p(esc(right[1]), st["grand_total_value_right"]),
     ]
-    table = Table([[left_cell, right_cell]], colWidths=[CONTENT_W / 2, CONTENT_W / 2])
+    table = Table([[left_cell, right_cell]], colWidths=[_content_w() / 2, _content_w() / 2])
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
         ("LINEABOVE", (0, 0), (-1, 0), 1.0, INK),
@@ -681,7 +699,7 @@ def _notes_block(title, lines, st):
     for line in lines:
         if line:
             content.append(_p(esc(line), st["note"]))
-    table = Table([[content]], colWidths=[CONTENT_W])
+    table = Table([[content]], colWidths=[_content_w()])
     table.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.6, LINE),
         ("BACKGROUND", (0, 0), (-1, -1), ZEBRA),
@@ -702,7 +720,7 @@ def _signatures(pairs, st):
             _p("__________________________", st["sign"]),
             _p("Fecha: ____ / ____ / ______", st["sign"]),
         ])
-    table = Table([cells], colWidths=[CONTENT_W / len(pairs)] * len(pairs))
+    table = Table([cells], colWidths=[_content_w() / len(pairs)] * len(pairs))
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 6),
@@ -879,6 +897,7 @@ def build_a4_document(
     paper: str = "a4",
 ) -> None:
     st = _styles()
+    _PAGE_MARGIN_CTX.set(MARGIN)
     blocks = layout_blocks(layout)
     meta_lines = list(meta_lines)
 
@@ -895,6 +914,8 @@ def build_a4_document(
     item_text_align = "auto"
     item_width_mode = "auto"
     item_striped = True
+    item_row_height_mm = 0.0
+    item_header_height_mm = 0.0
     if blocks is not None:
         block_order = [
             str(b.get("type") or "")
@@ -913,6 +934,15 @@ def build_a4_document(
             tpl_color = str(header_opts.get("title_color") or "").strip()
             if tpl_color:
                 title_color = tpl_color
+            tpl_title = str(header_opts.get("title_text") or "").strip()
+            if tpl_title:
+                title = tpl_title
+            try:
+                pm = int(header_opts.get("page_margin_mm") or 0)
+            except (TypeError, ValueError):
+                pm = 0
+            if 5 <= pm <= 20:
+                _PAGE_MARGIN_CTX.set(pm * mm)
         parties_opts = blocks.get("parties")
         show_parties = parties_opts is not None
         if parties_opts:
@@ -935,6 +965,14 @@ def build_a4_document(
             item_text_align = "auto"
             item_width_mode = "auto"
             item_striped = bool(items_opts.get("striped", True))
+            try:
+                item_row_height_mm = float(items_opts.get("row_height_mm") or 0)
+            except (TypeError, ValueError):
+                item_row_height_mm = 0.0
+            try:
+                item_header_height_mm = float(items_opts.get("header_height_mm") or 0)
+            except (TypeError, ValueError):
+                item_header_height_mm = 0.0
         totals_opts = blocks.get("totals")
         show_totals = totals_opts is not None
         if totals_opts:
@@ -998,7 +1036,8 @@ def build_a4_document(
                 _items_table(
                     columns, chunk, st, compact=compact_rows,
                     font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
-                    striped=item_striped,
+                    striped=item_striped, row_height_mm=item_row_height_mm,
+                    header_height_mm=item_header_height_mm,
                 )
             )
 
@@ -1051,7 +1090,8 @@ def build_a4_document(
                         _items_table(
                             columns, chunk, st, compact=compact_rows,
                             font_size=item_font_size, text_align=item_text_align, width_mode=item_width_mode,
-                            striped=item_striped,
+                            striped=item_striped, row_height_mm=item_row_height_mm,
+                            header_height_mm=item_header_height_mm,
                         )
                     )
             elif block_type == "totals" and show_totals and not pin_currency_totals:
@@ -1075,15 +1115,15 @@ def build_a4_document(
     doc = BaseDocTemplate(
         pdf_path,
         pagesize=A4,
-        leftMargin=MARGIN,
-        rightMargin=MARGIN,
-        topMargin=MARGIN,
+        leftMargin=_page_margin(),
+        rightMargin=_page_margin(),
+        topMargin=_page_margin(),
         bottomMargin=full_bottom,
         title=f"{title} {doc_no}",
         author=company.get("name") or "",
     )
-    full_frame = Frame(MARGIN, full_bottom, CONTENT_W, PAGE_H - MARGIN - full_bottom, id="body")
-    last_frame = Frame(MARGIN, last_bottom, CONTENT_W, PAGE_H - MARGIN - last_bottom, id="last")
+    full_frame = Frame(_page_margin(), full_bottom, _content_w(), PAGE_H - _page_margin() - full_bottom, id="body")
+    last_frame = Frame(_page_margin(), last_bottom, _content_w(), PAGE_H - _page_margin() - last_bottom, id="last")
     if pin_currency_totals:
         templates = [PageTemplate(id="last", frames=[last_frame])]
         if not pin_totals_every_page and len(chunks) > 1:
@@ -2249,6 +2289,7 @@ def build_payroll_slip_pdf(
     # 模板（layout）只影响区块开关/文本；layout=None 保持改造前版式。
     _blocks = layout_blocks(layout)
     _header_opts = (_blocks or {}).get("header") if _blocks is not None else None
+    slip_title = str((_header_opts or {}).get("title_text") or "").strip() or "RECIBO DE PAGO"
     show_company = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_company", True))
     show_address = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_address", True))
     show_phone = True if _blocks is None or _header_opts is None else bool(_header_opts.get("show_phone", True))
@@ -2260,6 +2301,11 @@ def build_payroll_slip_pdf(
     show_asig_usd = True if _items_opts is None else bool(_items_opts.get("show_asig_usd", True))
     show_ded_bs = True if _items_opts is None else bool(_items_opts.get("show_ded_bs", True))
     show_ded_usd = True if _items_opts is None else bool(_items_opts.get("show_ded_usd", True))
+    if _items_opts is not None and _items_opts.get("columns"):
+        show_asig_bs = column_visible(_items_opts, "asig_bs")
+        show_asig_usd = column_visible(_items_opts, "asig_usd")
+        show_ded_bs = column_visible(_items_opts, "ded_bs")
+        show_ded_usd = column_visible(_items_opts, "ded_usd")
     show_totals = _blocks is None or "totals" in _blocks
     _totals_opts = (_blocks or {}).get("totals") if _blocks is not None and "totals" in _blocks else None
     show_payment_status = True if _totals_opts is None else bool(_totals_opts.get("show_payment_status", True))
@@ -2416,7 +2462,7 @@ def build_payroll_slip_pdf(
 
         c.setFont(f"{FONT_FAMILY}-Bold", 13)
         c.setFillColor(INK)
-        c.drawRightString(left + content_w, top - 7 * mm, "RECIBO DE PAGO")
+        c.drawRightString(left + content_w, top - 7 * mm, _slip_fit(c, slip_title, f"{FONT_FAMILY}-Bold", 13, 95 * mm))
         c.setFont(FONT_FAMILY, 7)
         c.setFillColor(INK_SOFT)
         if show_doc_no:
@@ -2451,18 +2497,48 @@ def build_payroll_slip_pdf(
         if show_items:
             table_top = top - 34 * mm
             base_cols = [
-                ("concept", "Concepto", 75, "left", True),
-                ("asig_bs", "Asig. Bs", 30, "right", show_asig_bs),
-                ("asig_usd", "Asig. USD", 25, "right", show_asig_usd),
-                ("ded_bs", "Ded. Bs", 30, "right", show_ded_bs),
-                ("ded_usd", "Ded. USD", 26, "right", show_ded_usd),
+                ("concept", "Concepto", 75, "left"),
+                ("asig_bs", "Asig. Bs", 30, "right"),
+                ("asig_usd", "Asig. USD", 25, "right"),
+                ("ded_bs", "Ded. Bs", 30, "right"),
+                ("ded_usd", "Ded. USD", 26, "right"),
             ]
-            active_cols = [col for col in base_cols if col[4]]
-            base_total = sum(col[2] for col in active_cols) or 1
-            col_widths = [186 * col[2] / base_total for col in active_cols]
+            _order = column_order(_items_opts)
+            _base_total = sum(col[2] for col in base_cols) or 1
+            _resolved = []
+            for _idx, (_key, _label, _bw, _align) in enumerate(base_cols):
+                if not column_visible(_items_opts, _key):
+                    continue
+                _entry = column_entry(_items_opts, _key)
+                _weight = _entry.get("width") if isinstance(_entry, dict) else 0
+                if not (isinstance(_weight, int) and _weight > 0):
+                    _weight = _bw * 100.0 / _base_total
+                _custom_label = column_custom_label(_items_opts, _key)
+                _entry_align = str(_entry.get("align") or "auto") if isinstance(_entry, dict) else "auto"
+                _col_align = _entry_align if _entry_align in ("left", "center", "right") else _align
+                _resolved.append((_idx, _key, _custom_label or _label, _col_align, float(_weight)))
+            if _order:
+                _resolved.sort(key=lambda it: (_order.get(it[1], 10_000), it[0]))
+            _weight_total = sum(it[4] for it in _resolved) or 1.0
+            active_cols = [(it[1], it[2], it[3]) for it in _resolved]
+            col_widths = [content_w * it[4] / _weight_total for it in _resolved]
             header_h = 5.5 * mm
+            row_limit = 7.2 * mm
+            if isinstance(_items_opts, dict):
+                try:
+                    _hh = float(_items_opts.get("header_height_mm") or 0)
+                except (TypeError, ValueError):
+                    _hh = 0.0
+                if _hh > 0:
+                    header_h = min(_hh * mm, 10 * mm)
+                try:
+                    _rh = float(_items_opts.get("row_height_mm") or 0)
+                except (TypeError, ValueError):
+                    _rh = 0.0
+                if _rh > 0:
+                    row_limit = min(_rh * mm, 12 * mm)
             available = table_top - header_h - (base_y + 59 * mm)
-            row_h = min(7.2 * mm, available / max(len(rows), 1))
+            row_h = max(1.5 * mm, min(row_limit, available / max(len(rows), 1)))
             text_size = 7.2 if row_h >= 4.2 * mm else 6.8 if row_h >= 3.4 * mm else 6.2 if row_h >= 2.8 * mm else 5.6
             text_pad = min(1.35 * mm, row_h * 0.4)
             c.setFillColor(HEAD_BG)
@@ -2473,11 +2549,14 @@ def build_payroll_slip_pdf(
             c.setFont(f"{FONT_FAMILY}-Bold", 6.5)
             c.setFillColor(INK)
             cx = left
-            for (_, label, _, align, _), cw in zip(active_cols, col_widths):
+            for (_key, label, align), cw in zip(active_cols, col_widths):
+                label_text = _slip_fit(c, label, f"{FONT_FAMILY}-Bold", 6.5, max(cw - 3 * mm, 4 * mm))
                 if align == "right":
-                    c.drawRightString(cx + cw - 1.5 * mm, table_top - 3.8 * mm, label)
+                    c.drawRightString(cx + cw - 1.5 * mm, table_top - 3.8 * mm, label_text)
+                elif align == "center":
+                    c.drawCentredString(cx + cw / 2, table_top - 3.8 * mm, label_text)
                 else:
-                    c.drawString(cx + 1.5 * mm, table_top - 3.8 * mm, label)
+                    c.drawString(cx + 1.5 * mm, table_top - 3.8 * mm, label_text)
                 cx += cw
 
             y = table_top - header_h
@@ -2491,19 +2570,23 @@ def build_payroll_slip_pdf(
                     c.rect(left, y - row_h, content_w, row_h, stroke=0, fill=1)
                 c.setFillColor(INK_SOFT)
                 value_map = {
+                    "concept": concept,
                     "asig_bs": asig_bs,
                     "asig_usd": asig_usd,
                     "ded_bs": ded_bs,
                     "ded_usd": ded_usd,
                 }
                 cx = left
-                for (key, _, _, _, _), cw in zip(active_cols, col_widths):
-                    if key == "concept":
-                        c.drawString(left + 1.5 * mm, y - row_h + text_pad, _slip_fit(c, concept, FONT_FAMILY, text_size, col_widths[0] - 3 * mm))
-                    else:
-                        value = value_map.get(key, "")
-                        if value:
-                            c.drawRightString(cx + cw - 1.5 * mm, y - row_h + text_pad, value)
+                for (key, _, align), cw in zip(active_cols, col_widths):
+                    value = value_map.get(key, "")
+                    if value:
+                        _val_text = _slip_fit(c, value, FONT_FAMILY, text_size, max(cw - 3 * mm, 4 * mm))
+                        if align == "right":
+                            c.drawRightString(cx + cw - 1.5 * mm, y - row_h + text_pad, _val_text)
+                        elif align == "center":
+                            c.drawCentredString(cx + cw / 2, y - row_h + text_pad, _val_text)
+                        else:
+                            c.drawString(cx + 1.5 * mm, y - row_h + text_pad, _val_text)
                     cx += cw
                 y -= row_h
 

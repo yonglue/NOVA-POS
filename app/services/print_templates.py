@@ -70,6 +70,13 @@ COLUMN_SHOW_KEYS: dict[str, str] = {
     "days_overdue": "show_days_overdue",
     "paid": "show_paid",
     "pending": "show_pending",
+    "iva": "show_iva",
+    "total_ref": "show_total_ref",
+    "total_bs": "show_total_bs",
+    "asig_bs": "show_asig_bs",
+    "asig_usd": "show_asig_usd",
+    "ded_bs": "show_ded_bs",
+    "ded_usd": "show_ded_usd",
 }
 
 COLUMN_LABEL_KEYS: dict[str, str] = {
@@ -137,6 +144,23 @@ TABLE_COLUMN_DEFS: dict[str, list[dict[str, Any]]] = {
         ("system", "Sistema USD"),
         ("real", "Real USD"),
         ("difference", "Diferencia"),
+    ),
+    "control_interno": _col_defs(
+        ("code", "CÓDIGO"),
+        ("desc", "DESCRIPCIÓN"),
+        ("qty", "CANT."),
+        ("unit", "UNIDAD"),
+        ("unit_price", "REF."),
+        ("iva", "IVA %"),
+        ("total_ref", "TOTAL REF."),
+        ("total_bs", "TOTAL BS"),
+    ),
+    "payroll_slip": _col_defs(
+        ("concept", "Concepto"),
+        ("asig_bs", "Asig. Bs"),
+        ("asig_usd", "Asig. USD"),
+        ("ded_bs", "Ded. Bs"),
+        ("ded_usd", "Ded. USD"),
     ),
 }
 
@@ -377,7 +401,9 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_logo": {"type": "bool", "default": False, "label": "Mostrar logo de la empresa (desde Ajustes)"},
                 "show_title": {"type": "bool", "default": True, "label": "Mostrar título del documento"},
                 "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
+                "title_text": {"type": "text", "default": "", "max_len": 80, "label": "Título personalizado (vacío = por defecto)"},
                 "title_color": {"type": "color", "default": "", "label": "Color del título (vacío = color por defecto)"},
+                "page_margin_mm": {"type": "int", "default": 0, "min": 0, "max": 20, "label": "Margen lateral de página (mm, 0 = estándar)"},
                 "watermark_text": {"type": "text", "default": "", "max_len": 40, "label": "Marca de agua: texto (vacío = sin marca)"},
                 "watermark_color": {"type": "color", "default": "", "label": "Marca de agua: color (vacío = gris claro)"},
             },
@@ -411,6 +437,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_qty": {"type": "bool", "default": True, "label": "Mostrar columna Cantidad"},
                 "show_total": {"type": "bool", "default": True, "label": "Mostrar columna Total"},
                 "rows_per_page": {"type": "int", "default": 25, "min": 0, "max": 60, "label": "Filas por página (0 = sin límite)"},
+                "row_height_mm": {"type": "int", "default": 0, "min": 0, "max": 12, "label": "Altura de fila (mm, 0 = automática)"},
+                "header_height_mm": {"type": "int", "default": 0, "min": 0, "max": 12, "label": "Altura de encabezado de tabla (mm, 0 = automática)"},
                 "compact": {"type": "bool", "default": True, "label": "Filas compactas"},
                 "font_size": {"type": "enum", "default": "normal", "choices": ["small", "normal", "large"], "label": "Tamaño de letra de la tabla"},
                 "align": {"type": "enum", "default": "auto", "choices": ["auto", "left", "center"], "label": "Alineación de columnas"},
@@ -497,6 +525,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_total_ref": {"type": "bool", "default": True, "label": "Mostrar columna TOTAL REF."},
                 "show_total_bs": {"type": "bool", "default": True, "label": "Mostrar columna TOTAL BS"},
                 "rows_per_page": {"type": "int", "default": 18, "min": 1, "max": 18, "label": "Filas por página (máx. 18)"},
+                "columns": {"type": "columns", "default": [], "label": "Columnas de la tabla"},
             },
         },
         "totals": {
@@ -586,7 +615,9 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "options": {
                 "show_company": {"type": "bool", "default": True, "label": "Mostrar nombre de la empresa"},
                 "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de documento"},
+                "title_text": {"type": "text", "default": "", "max_len": 80, "label": "Título personalizado (vacío = por defecto)"},
                 "title_color": {"type": "color", "default": "", "label": "Color del título (vacío = color por defecto)"},
+                "page_margin_mm": {"type": "int", "default": 0, "min": 0, "max": 20, "label": "Margen lateral de página (mm, 0 = estándar)"},
             },
         },
         "parties": {
@@ -616,6 +647,8 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "label": "Tabla de datos",
             "options": {
                 "rows_per_page": {"type": "int", "default": 0, "min": 0, "max": 60, "label": "Filas por página (0 = sin límite)"},
+                "row_height_mm": {"type": "int", "default": 0, "min": 0, "max": 12, "label": "Altura de fila (mm, 0 = automática)"},
+                "header_height_mm": {"type": "int", "default": 0, "min": 0, "max": 12, "label": "Altura de encabezado de tabla (mm, 0 = automática)"},
                 "compact": {"type": "bool", "default": False, "label": "Filas compactas"},
                 "font_size": {"type": "enum", "default": "normal", "choices": ["small", "normal", "large"], "label": "Tamaño de letra de la tabla"},
                 "align": {"type": "enum", "default": "auto", "choices": ["auto", "left", "center"], "label": "Alineación de columnas"},
@@ -715,6 +748,7 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
             "show_address": {"type": "bool", "default": True, "label": "Mostrar dirección de la empresa"},
             "show_phone": {"type": "bool", "default": True, "label": "Mostrar teléfono de la empresa"},
             "show_doc_no": {"type": "bool", "default": True, "label": "Mostrar número de recibo"},
+            "title_text": {"type": "text", "default": "", "max_len": 80, "label": "Título personalizado (vacío = por defecto)"},
         }},
         "items": {
             "label": "Conceptos de nómina",
@@ -724,6 +758,9 @@ BLOCK_DEFS: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
                 "show_ded_bs": {"type": "bool", "default": True, "label": "Mostrar columna Ded. Bs"},
                 "show_ded_usd": {"type": "bool", "default": True, "label": "Mostrar columna Ded. USD"},
                 "show_employer_contributions": {"type": "bool", "default": True, "label": "Mostrar aportes patronales (informativo)"},
+                "row_height_mm": {"type": "int", "default": 0, "min": 0, "max": 12, "label": "Altura de fila (mm, 0 = automática)"},
+                "header_height_mm": {"type": "int", "default": 0, "min": 0, "max": 10, "label": "Altura de encabezado de tabla (mm, 0 = automática)"},
+                "columns": {"type": "columns", "default": [], "label": "Columnas de la tabla"},
             },
         },
         "totals": {

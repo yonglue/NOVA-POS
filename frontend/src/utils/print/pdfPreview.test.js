@@ -490,3 +490,70 @@ describe("pdf preview table columns config", () => {
     expect(html.indexOf(">SKU</th>")).toBeLessThan(html.indexOf(">Descripción</th>"));
   });
 });
+
+describe("pdf preview payroll and preprint columns plus fine layout params", () => {
+  it("applies payroll column order/labels and syncs totals visibility", () => {
+    const columns = [
+      { key: "asig_usd", visible: true, width: 40, align: "auto", label: "USD ganado" },
+      { key: "concept", visible: true, width: 0, align: "left", label: "Rubro" },
+      { key: "ded_bs", visible: true, width: 0, align: "auto", label: "" },
+      { key: "ded_usd", visible: true, width: 0, align: "auto", label: "" },
+      { key: "asig_bs", visible: false, width: 0, align: "auto", label: "" },
+    ];
+    const html = renderPdfPreviewHtml("payroll_slip", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: { title_text: "RECIBO PERSONALIZADO" } },
+        { type: "items", enabled: true, options: { columns } },
+        { type: "totals", enabled: true, options: {} },
+      ],
+    });
+    expect(html).toContain("RECIBO PERSONALIZADO");
+    expect(html).not.toContain("RECIBO DE PAGO");
+    expect(html).toContain("Rubro");
+    expect(html).toContain("USD ganado");
+    expect(html).not.toContain("Asig. Bs");
+    expect(html).toContain("Total asignaciones USD");
+    expect(html).not.toContain("Total asignaciones Bs");
+    expect(html.indexOf("USD ganado")).toBeLessThan(html.indexOf("Rubro"));
+  });
+
+  it("applies control interno columns and custom two-line header label", () => {
+    const columns = [
+      { key: "qty", visible: true, width: 20, align: "left", label: "CANTIDAD" },
+      { key: "desc", visible: true, width: 40, align: "auto", label: "" },
+      { key: "code", visible: true, width: 0, align: "auto", label: "" },
+      { key: "unit", visible: true, width: 0, align: "auto", label: "" },
+      { key: "total_ref", visible: true, width: 0, align: "auto", label: "" },
+      { key: "total_bs", visible: true, width: 0, align: "auto", label: "TOTAL BOLIVARES" },
+      { key: "unit_price", visible: false, width: 0, align: "auto", label: "" },
+      { key: "iva", visible: false, width: 0, align: "auto", label: "" },
+    ];
+    const html = renderPdfPreviewHtml("control_interno", "preprint", {
+      blocks: [
+        { type: "header", enabled: true, options: {} },
+        { type: "client_block", enabled: true, options: {} },
+        { type: "meta", enabled: true, options: {} },
+        { type: "items", enabled: true, options: { columns } },
+        { type: "totals", enabled: true, options: {} },
+      ],
+    });
+    expect(html).toContain("CANTIDAD");
+    expect(html).toContain("TOTAL BOLIVARES");
+    expect(html).not.toContain(">IVA %</th>");
+    expect(html.indexOf("CANTIDAD")).toBeLessThan(html.indexOf(">DESCRIPCIÓN</th>"));
+  });
+
+  it("applies custom title, page margin and row/header height vars", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: { title_text: "PEDIDO PERSONALIZADO", page_margin_mm: 20 } },
+        { type: "items", enabled: true, options: { row_height_mm: 10, header_height_mm: 8 } },
+      ],
+    });
+    expect(html).toContain("PEDIDO PERSONALIZADO");
+    expect(html).not.toContain("FORMA LIBRE");
+    expect(html).toContain("padding: 44px 76px 37px");  // 20mm over 210mm A4 width
+    expect(html).toContain("--row-pad-y:3.60mm");
+    expect(html).toContain("--head-pad-y:2.60mm");
+  });
+});

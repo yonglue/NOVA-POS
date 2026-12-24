@@ -922,3 +922,64 @@ def test_items_column_config_order_hide_width_align_and_header(tmp_path):
     with fitz.open(path) as doc:
         words = {w[4]: w[:4] for w in doc[0].get_text("words") if w[4] in ("SKU", "Descripción")}
     assert words["SKU"][0] < words["Descripción"][0]
+
+def test_control_interno_columns_config(tmp_path):
+    order = types.SimpleNamespace(
+        order_no="000888",
+        client_name="COMERCIAL PRUEBA C.A.",
+        client_rif="J-40931693-2",
+        bcv_rate=36.5,
+        base_amount_usd=100.0,
+        tax_amount_usd=16.0,
+        total_usd=116.0,
+        total_bs=4234.0,
+        operator="admin",
+        salesperson="Luis",
+    )
+    items = [
+        types.SimpleNamespace(
+            oem="SKU-001",
+            name="Producto de prueba",
+            quantity=2,
+            unit_label="Caja",
+            price=50.0,
+            subtotal=100.0,
+            tax_rate=0.16,
+        )
+    ]
+    common = dict(order=order, items=items, client_obj=_client(), vendor_name="admin")
+
+    def tweak(body):
+        cols = _block(body, "items")["options"]["columns"]
+        by_key = {c["key"]: c for c in cols}
+        by_key["qty"]["label"] = "CANTIDAD"
+        by_key["qty"]["align"] = "left"
+        by_key["qty"]["width"] = 20
+        by_key["unit_price"]["visible"] = False
+        by_key["iva"]["visible"] = False
+        by_key["total_bs"]["label"] = "TOTAL BOLIVARES"
+        by_key["desc"]["width"] = 40
+        _block(body, "items")["options"]["columns"] = [
+            by_key["qty"], by_key["desc"], by_key["code"], by_key["unit"],
+            by_key["total_ref"], by_key["total_bs"], by_key["unit_price"], by_key["iva"],
+        ]
+
+    layout = svc.validate_body(
+        _layout("control_interno", "preprint", "pdf", tweak),
+        doc_type="control_interno", paper="preprint", renderer="pdf",
+    )
+    path = str(tmp_path / "ci_columns.pdf")
+    build_control_interno_pdf(pdf_path=path, layout=layout, **common)
+    text = "\n".join(_pages(path))
+    assert "CANTIDAD" in text
+    assert "CANT." not in text
+    assert "IVA %" not in text
+    assert "TOTAL BOLIVARES" in text
+    assert "SKU-001" in text
+    assert "Producto de prueba" in text
+    with fitz.open(path) as doc:
+        page = doc[0]
+        qty_rect = page.search_for("CANTIDAD")
+        desc_rect = page.search_for("DESCRIPCIÓN")
+    assert qty_rect and desc_rect
+    assert qty_rect[0].x0 < desc_rect[0].x0  # 数量列移到描述列之前

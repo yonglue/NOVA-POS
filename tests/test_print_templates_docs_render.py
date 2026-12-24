@@ -716,3 +716,92 @@ def test_g4_client_statement_columns_config_reorder_hide_rename():
     assert "Vence" in text
     assert "Días" not in text and "Pagado" not in text
     assert "Vencimiento" not in text
+
+def test_payroll_slip_column_config_and_custom_title(tmp_path):
+    period, item, components = _payroll_inputs()
+    body = svc.default_body("payroll_slip", "a4", "pdf")
+    blocks = {b["type"]: b for b in body["blocks"]}
+    blocks["header"]["options"]["title_text"] = "RECIBO PERSONALIZADO"
+    blocks["items"]["options"]["row_height_mm"] = 8
+    blocks["items"]["options"]["header_height_mm"] = 7
+    cols = blocks["items"]["options"]["columns"]
+    by_key = {c["key"]: c for c in cols}
+    by_key["concept"]["label"] = "Rubro"
+    by_key["asig_bs"]["visible"] = False
+    by_key["asig_usd"]["width"] = 40
+    by_key["ded_bs"]["align"] = "center"
+    blocks["items"]["options"]["columns"] = [
+        by_key["asig_usd"], by_key["concept"], by_key["ded_bs"],
+        by_key["ded_usd"], by_key["asig_bs"],
+    ]
+    layout = svc.validate_body(body, doc_type="payroll_slip", paper="a4", renderer="pdf")
+    path = str(tmp_path / "payslip_columns.pdf")
+    build_payroll_slip_pdf(
+        pdf_path=path,
+        period=period,
+        item=item,
+        components=components,
+        settings=_settings(),
+        operator_label="admin",
+        layout=layout,
+    )
+    text = _text(path)
+    assert "RECIBO PERSONALIZADO" in text
+    assert "RECIBO DE PAGO" not in text
+    assert "Rubro" in text
+    assert "Concepto" not in text
+    assert "Asig. Bs" not in text
+    assert "Total asignaciones Bs" not in text
+    assert "Total asignaciones USD" in text
+    with fitz.open(path) as doc:
+        page = doc[0]
+        usd_rect = page.search_for("Asig. USD")
+        rubro_rect = page.search_for("Rubro")
+    assert usd_rect and rubro_rect
+    assert usd_rect[0].x0 < rubro_rect[0].x0  # 列顺序跟随配置
+
+
+def test_pdf_header_title_page_margin_and_row_heights(tmp_path):
+    default_path = str(tmp_path / "z_default.pdf")
+    build_shift_close_pdf(
+        pdf_path=default_path,
+        record=_shift_record(),
+        settings=_settings(),
+        operator_label="admin",
+    )
+    layout = _layout(
+        "shift_close",
+        {
+            "header": {"title_text": "ACTA PERSONALIZADA", "page_margin_mm": 20},
+            "items": {"row_height_mm": 10, "header_height_mm": 8},
+        },
+    )
+    custom_path = str(tmp_path / "z_custom.pdf")
+    build_shift_close_pdf(
+        pdf_path=custom_path,
+        record=_shift_record(),
+        settings=_settings(),
+        operator_label="admin",
+        layout=layout,
+    )
+    default_text = _text(default_path)
+    custom_text = _text(custom_path)
+    assert "ACTA DE CIERRE DE CAJA" in default_text
+    assert "ACTA PERSONALIZADA" in custom_text
+    assert "ACTA DE CIERRE DE CAJA" not in custom_text
+
+    def first_gap(path):
+        with fitz.open(path) as doc:
+            page = doc[0]
+            head = page.search_for("Canal")
+            rows = page.search_for("Efectivo USD")
+            assert head and rows
+            head_rect = head[0]
+            below = [r for r in rows if r.y0 > head_rect.y1]
+            assert below
+            return head_rect.x0, min(r.y0 for r in below) - head_rect.y1
+
+    default_x, default_gap = first_gap(default_path)
+    custom_x, custom_gap = first_gap(custom_path)
+    assert custom_x > default_x + 5  # 20mm 边距大于默认 16mm
+    assert custom_gap > default_gap + 5  # 表头/行高增大

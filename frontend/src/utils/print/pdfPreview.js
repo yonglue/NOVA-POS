@@ -582,9 +582,9 @@ function headerBlock(block, model) {
   const rightParts = [];
   let title = model.title || "";
   let dateLine = model.dateLine || "";
+  const customTitle = String(o.title_text || "").trim();
+  if (customTitle) title = customTitle;
   if (model.family === "statement") {
-    const customTitle = String(o.title_text || "").trim();
-    if (customTitle) title = customTitle;
     dateLine = applyDateFormat(dateLine, model.dateFormat);
   }
   if (showTitle) rightParts.push(`<div class="doc-title" style="color:${color}">${esc(title)}</div>`);
@@ -776,6 +776,13 @@ function itemsBlock(block, model) {
     .filter(Boolean)
     .join(" ");
 
+  const rowHeightMm = Number(o.row_height_mm) || 0;
+  const headerHeightMm = Number(o.header_height_mm) || 0;
+  const padVars = [];
+  if (rowHeightMm > 0) padVars.push(`--row-pad-y:${Math.max(0.3, rowHeightMm / 2 - 1.4).toFixed(2)}mm`);
+  if (headerHeightMm > 0) padVars.push(`--head-pad-y:${Math.max(0.3, headerHeightMm / 2 - 1.4).toFixed(2)}mm`);
+  const tableStyle = padVars.length ? ` style="${padVars.join(";")}"` : "";
+
   const head = columns
     .map((col) => {
       const custom =
@@ -814,7 +821,7 @@ function itemsBlock(block, model) {
       ? `<div class="muted-note">${esc(model.employerLine)}</div>`
       : "";
 
-  return `<table class="${cls}">
+  return `<table class="${cls}"${tableStyle}>
     <colgroup>${widthPercents.map((w) => `<col style="width:${w}">`).join("")}</colgroup>
     <thead><tr>${head}</tr></thead>
     <tbody>${body}</tbody>
@@ -876,11 +883,20 @@ function totalsBlock(block, model) {
   }
   if (model.family === "payslip") {
     const colOpts = model.payslipItemsOpts || {};
+    const colEntry = (key) =>
+      (Array.isArray(colOpts.columns) ? colOpts.columns : []).find(
+        (entry) => entry && entry.key === key,
+      );
+    const colVisible = (key, legacy) => {
+      const entry = colEntry(key);
+      if (entry && entry.visible === false) return false;
+      return on(colOpts, legacy, true);
+    };
     const totalsLines = (model.totalsLines || []).filter((line) => {
-      if (line.startsWith("Total asignaciones Bs")) return on(colOpts, "show_asig_bs", true);
-      if (line.startsWith("Total deducciones Bs")) return on(colOpts, "show_ded_bs", true);
-      if (line.startsWith("Total asignaciones USD")) return on(colOpts, "show_asig_usd", true);
-      if (line.startsWith("Total deducciones USD")) return on(colOpts, "show_ded_usd", true);
+      if (line.startsWith("Total asignaciones Bs")) return colVisible("asig_bs", "show_asig_bs");
+      if (line.startsWith("Total deducciones Bs")) return colVisible("ded_bs", "show_ded_bs");
+      if (line.startsWith("Total asignaciones USD")) return colVisible("asig_usd", "show_asig_usd");
+      if (line.startsWith("Total deducciones USD")) return colVisible("ded_usd", "show_ded_usd");
       return true;
     });
     if (totalsLines.length) {
@@ -983,6 +999,7 @@ function footerBlock(block, model) {
 function prefaceHeaderForPayroll(block, model) {
   const o = optsOf(block);
   const color = safeColor(o.title_color, model.defaultTitleColor);
+  const title = String(o.title_text || "").trim() || model.title;
   const metaParts = [];
   if (model.company) {
     metaParts.push(`<span>RIF: ${esc(model.company.rif)}</span>`);
@@ -1008,7 +1025,7 @@ function prefaceHeaderForPayroll(block, model) {
   return `<div class="doc-head">
       ${company}
       <div class="doc-head-right">
-        <div class="doc-title" style="color:${color}">${esc(model.title)}</div>
+        <div class="doc-title" style="color:${color}">${esc(title)}</div>
         ${docNo}
         <div class="doc-line muted">${esc(model.copyLabel || "")}</div>
       </div>
@@ -1110,10 +1127,12 @@ function renderBlock(block, model) {
   }
 }
 
-function buildCss(paper, pxWidth) {
+function buildCss(paper, pxWidth, pageMarginMm = 0) {
   const mm = PAPER_MM[paper] || PAPER_MM.a4;
   const scale = pxWidth / 794;
-  const padX = Math.round(52 * scale);
+  const padX = pageMarginMm > 0
+    ? Math.round((pageMarginMm / mm.w) * pxWidth)
+    : Math.round(52 * scale);
   const padY = Math.round(44 * scale);
   const baseFont = Math.max(8.5, 11.5 * scale).toFixed(1);
   return `
@@ -1194,19 +1213,21 @@ function buildCss(paper, pxWidth) {
       background: #eef2f7;
       font-size: .88em;
       font-weight: 700;
-      padding: .45em .45em;
+      padding: var(--head-pad-y, .45em) .45em;
       border: 1px solid #d1d5db;
       line-height: 1.25;
     }
     table.data td {
-      padding: .42em .45em;
+      padding: var(--row-pad-y, .42em) .45em;
       border: 1px solid #e5e7eb;
       font-size: .94em;
       overflow-wrap: anywhere;
     }
-    table.data.compact th, table.data.compact td { padding: .25em .4em; }
+    table.data.compact th { padding: var(--head-pad-y, .25em) .4em; }
+    table.data.compact td { padding: var(--row-pad-y, .25em) .4em; }
     table.data.tight { font-size: .8em; }
-    table.data.tight th, table.data.tight td { padding: .3em .25em; overflow-wrap: normal; }
+    table.data.tight th { padding: var(--head-pad-y, .3em) .25em; overflow-wrap: normal; }
+    table.data.tight td { padding: var(--row-pad-y, .3em) .25em; overflow-wrap: normal; }
     table.data td.num { white-space: nowrap; }
     table.data:not(.no-stripe) tbody tr:nth-child(even) td { background: #f8fafc; }
     table.data.font-small { font-size: .86em; }
@@ -1310,6 +1331,8 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   }
   const mm = PAPER_MM[paper] || PAPER_MM.a4;
   const pxWidth = Math.round((mm.w / 210) * 794);
+  const marginRaw = Number(headerOpts.page_margin_mm) || 0;
+  const pageMarginMm = marginRaw >= 5 && marginRaw <= 20 ? marginRaw : 0;
   let printLayerStyle = "";
   if (model.family === "preprint") {
     const metaBlock = blocks.find((b) => b && b.type === "meta");
@@ -1337,7 +1360,7 @@ export function renderPdfPreviewHtml(docType, paper, template) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vista previa</title>
-<style>${buildCss(paper, pxWidth)}</style>
+<style>${buildCss(paper, pxWidth, pageMarginMm)}</style>
 </head>
 <body>
 <div class="viewport">
