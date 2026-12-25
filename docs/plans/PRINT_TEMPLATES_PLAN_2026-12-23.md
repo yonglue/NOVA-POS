@@ -413,3 +413,12 @@ CREATE INDEX ix_print_template_key
 - **后端**：`print_templates.delete_drafts()` 仅删除 `status=draft` 的记录，不影响 `active` 与 `archived`；`DELETE /api/print-templates/{doc_type}/{paper}/{renderer}/draft` 支持可选 `?version=N` 删除单个草稿，不传则删除该组合全部草稿，写 `PRINT_TEMPLATE_DELETE_DRAFT` 审计日志，需要 `settings:manage` 权限。
 - **前端**：模板编辑器底部新增「Eliminar borrador」按钮（存在草稿时显示），版本历史里每个草稿版本也新增「Eliminar」按钮；删除前二次确认并提示会丢弃未保存修改，删除后自动重新加载当前生效/内置默认版本并刷新草稿标记。
 - **验证**：后端新增 `test_delete_draft_deletes_only_drafts_and_keeps_active_history` 覆盖单草稿删除、全部草稿删除、幂等空删除、拒绝删除 active 版本、权限 403 与审计日志，打印模板测试 62 passed；前端全量 245 tests、`i18n:check`、`vite build` 通过；本地后端已重启健康检查 200。
+
+## 二十六、模板编辑器三栏布局重构（2026-12-24 续）
+
+- **三栏结构**：`PrintTemplatesPanel.vue` 桌面端改为「左侧 264px 区块列表 + 中间最大化预览画布 + 右侧 304px 属性面板（`print-inspector`）」；窄屏保持纵向堆叠，编辑器内部独立滚动，页面与编辑器均无横向溢出。
+- **左侧去噪**：预设库默认折叠为一行，标题下方显示当前预设；展开后 2×2 卡片改为图标在上、名称换行不截断；区块行只保留拖拽手柄、显示开关、名称（点击展开选项）与「⋯」菜单，展开/收起、恢复选项、上移、下移收进菜单（底部区块自动向上展开）；「Ajustes básicos」保持折叠；版本历史保留。
+- **中间画布**：预览工具栏收拢为画布上方单行（纸张 · 引擎徽标、缩放、适应宽度、Diseño libre、试打样张）；PDF 订单类模板首次载入在 100% 缩放时自动按画布宽度适配（不写入本地缩放偏好）；自由排版说明收为一行提示条；预览区高度随三栏撑满视口。
+- **右侧属性面板**：未进入自由排版时展示当前单据、纸张/引擎、版本与预设信息；进入后提供重置排版、重叠提示、区块选择网格；选中区块后先显示「Posición y tamaño (mm)」X/Y/宽/高输入，再显示字号、内边距、对齐、边框、底色与重置样式。几何输入修复为按 `x/y/w/h` 写入拖拽保存通道，输入 X/Y 时自动收窄宽/高以留在页面内容区内；内容区尺寸按 header 的 `page_margin_mm` 动态计算（默认 16mm → 178×247mm），与预览和 PDF 渲染保持一致。
+- **底部操作分层**：左侧低频/危险操作收进「Más」下拉菜单（导出 JSON、导入 JSON、删除草稿、恢复默认，按现有条件显示），右侧固定「Guardar borrador」次按钮与「Guardar y publicar」主按钮。
+- **验证**：`npx vitest run` 54 文件 / 245 tests passed，`npm run i18n:check`、`npm run build` 通过；Playwright 实测 A4 自由排版三栏布局、预设展开、区块菜单、Más 菜单、X/W/Y 几何输入与撤销恢复（预览头部按 12/10mm 定位且无超框）、80 mm 小票编辑器均正常，页面横向滚动宽度等于视口。

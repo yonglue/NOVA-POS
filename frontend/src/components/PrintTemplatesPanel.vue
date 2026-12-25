@@ -163,51 +163,63 @@
           </div>
         </div>
 
-        <div class="grid min-h-0 flex-1 overflow-hidden xl:grid-cols-[320px_minmax(0,1fr)]">
-          <div class="min-h-0 space-y-3 overflow-y-auto border-b border-line p-3 xl:border-b-0 xl:border-r">
+        <div class="grid min-h-0 flex-1 overflow-y-auto xl:overflow-hidden xl:grid-cols-[264px_minmax(0,1fr)_304px]">
+          <div class="min-h-0 min-w-0 space-y-3 overflow-y-auto border-b border-line p-3 xl:border-b-0 xl:border-r">
           <div v-if="loadingDetail" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
           <template v-else-if="draft">
             <div
               v-if="presets.length"
-              class="space-y-2 rounded-lg border border-line bg-surface-raised p-2.5"
+              class="rounded-lg border border-line bg-surface-raised p-2.5"
               data-testid="print-template-presets"
             >
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Diseños predefinidos") }}</span>
-                <span
-                  v-if="!activePresetId"
-                  class="rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted"
-                  data-testid="print-preset-custom"
-                >{{ $tv("Personalizado") }}</span>
-              </div>
-              <div class="grid grid-cols-2 gap-1.5">
-                <button
-                  v-for="preset in presets"
-                  :key="preset.id"
-                  type="button"
-                  class="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors"
-                  :class="activePresetId === preset.id ? 'border-accent bg-accent/10 text-accent' : 'border-line bg-surface text-muted hover:border-accent/40 hover:bg-surface'"
-                  :aria-pressed="activePresetId === preset.id"
-                  :data-testid="`print-preset-${preset.id}`"
-                  @click="applyPreset(preset)"
-                >
+              <button
+                type="button"
+                class="flex w-full items-center justify-between gap-2 text-left"
+                data-testid="print-presets-toggle"
+                :aria-expanded="openPresets"
+                @click="openPresets = !openPresets"
+              >
+                <span class="flex min-w-0 flex-1 flex-col items-start gap-1">
+                  <span class="text-[11px] font-bold uppercase leading-tight tracking-wide text-muted">{{ $tv("Diseños predefinidos") }}</span>
+                  <span v-if="activePreset" class="max-w-full truncate rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-bold text-accent">{{ $tv(activePreset.label) }}</span>
                   <span
-                    class="flex h-8 w-7 shrink-0 flex-col justify-center gap-[2px] rounded-[3px] border border-current/25 bg-surface p-1"
-                    aria-hidden="true"
+                    v-else
+                    class="rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted"
+                    data-testid="print-preset-custom"
+                  >{{ $tv("Personalizado") }}</span>
+                </span>
+                <ChevronDown class="h-4 w-4 shrink-0 text-muted transition-transform" :class="openPresets ? '' : '-rotate-90'" />
+              </button>
+              <div v-if="openPresets" class="mt-2 space-y-2">
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button
+                    v-for="preset in presets"
+                    :key="preset.id"
+                    type="button"
+                    class="flex flex-col items-center justify-center gap-1.5 rounded-lg border px-1.5 py-2 text-center transition-colors"
+                    :class="activePresetId === preset.id ? 'border-accent bg-accent/10 text-accent' : 'border-line bg-surface text-muted hover:border-accent/40 hover:bg-surface'"
+                    :aria-pressed="activePresetId === preset.id"
+                    :data-testid="`print-preset-${preset.id}`"
+                    @click="applyPreset(preset)"
                   >
                     <span
-                      v-for="(lineWidth, index) in presetPreviewLines(preset.id)"
-                      :key="index"
-                      class="block h-[2px] rounded-sm bg-current opacity-40"
-                      :style="{ width: `${lineWidth}%` }"
-                    ></span>
-                  </span>
-                  <span class="min-w-0 truncate text-[11px] font-bold">{{ $tv(preset.label) }}</span>
-                </button>
+                      class="flex h-8 w-7 shrink-0 flex-col justify-center gap-[2px] rounded-[3px] border border-current/25 bg-surface p-1"
+                      aria-hidden="true"
+                    >
+                      <span
+                        v-for="(lineWidth, index) in presetPreviewLines(preset.id)"
+                        :key="index"
+                        class="block h-[2px] rounded-sm bg-current opacity-40"
+                        :style="{ width: `${lineWidth}%` }"
+                      ></span>
+                    </span>
+                    <span class="w-full break-words text-[11px] font-bold leading-tight">{{ $tv(preset.label) }}</span>
+                  </button>
+                </div>
+                <p class="text-[10px] leading-snug text-muted" data-testid="print-preset-hint">
+                  {{ activePreset ? $tv(activePreset.description) : $tv("Elija un diseño para aplicar al borrador; puede deshacerlo con Ctrl+Z.") }}
+                </p>
               </div>
-              <p class="text-[10px] leading-snug text-muted" data-testid="print-preset-hint">
-                {{ activePreset ? $tv(activePreset.description) : $tv("Elija un diseño para aplicar al borrador; puede deshacerlo con Ctrl+Z.") }}
-              </p>
             </div>
             <button
               type="button"
@@ -354,7 +366,7 @@
               <div
                 v-for="(block, index) in draft.blocks"
                 :key="block.type"
-                class="rounded-lg border bg-surface-raised transition-colors"
+                class="relative rounded-lg border bg-surface-raised transition-colors"
                 :class="dragOverIndex === index || flashBlock === block.type ? 'border-accent ring-1 ring-accent/50' : 'border-line'"
                 :data-testid="`print-block-${block.type}`"
                 @dragover.prevent="onDragOver(index, $event)"
@@ -370,44 +382,72 @@
                     @dragstart="onDragStart(index, $event)"
                     @dragend="resetDrag"
                   ><GripVertical class="h-4 w-4" /></span>
-                  <input :id="`print-block-on-${block.type}`" v-model="block.enabled" type="checkbox" class="h-[18px] w-[18px] shrink-0 accent-accent" />
-                  <label
-                    :for="`print-block-on-${block.type}`"
-                    class="min-w-0 flex-1 cursor-pointer select-none truncate text-xs font-semibold"
-                    :class="block.enabled ? 'text-primary' : 'text-muted line-through'"
-                  >{{ $tv(blockLabel(block.type)) }}</label>
+                  <input
+                    :id="`print-block-on-${block.type}`"
+                    v-model="block.enabled"
+                    type="checkbox"
+                    class="h-[18px] w-[18px] shrink-0 accent-accent"
+                    :aria-label="$tv(blockLabel(block.type))"
+                  />
                   <button
-                    v-if="blockOptions(block.type).length"
+                    type="button"
+                    class="min-w-0 flex-1 py-0.5 text-left text-xs font-semibold leading-snug"
+                    :class="[block.enabled ? 'text-primary' : 'text-muted line-through', block.enabled && blockOptions(block.type).length ? 'cursor-pointer hover:text-accent' : 'cursor-default']"
+                    :disabled="!block.enabled || !blockOptions(block.type).length"
+                    :aria-expanded="blockOptions(block.type).length ? openBlocks[block.type] === true : undefined"
+                    :data-testid="`print-block-label-${block.type}`"
+                    @click="toggleBlock(block.type); blockMenuType = ''"
+                  >
+                    <span class="break-words">{{ $tv(blockLabel(block.type)) }}</span>
+                    <ChevronRight
+                      v-if="block.enabled && blockOptions(block.type).length"
+                      class="ml-1 inline-block h-3.5 w-3.5 align-[-2px] text-muted transition-transform"
+                      :class="openBlocks[block.type] === true ? 'rotate-90' : ''"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <button
                     type="button"
                     class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary"
-                    :title="$tv('Restablecer opciones del bloque')"
-                    :aria-label="$tv('Restablecer opciones del bloque')"
-                    :data-testid="`print-block-reset-${block.type}`"
-                    @click="resetBlock(block)"
-                  ><RotateCcw class="h-3.5 w-3.5" /></button>
-                  <button
-                    v-if="block.enabled && blockOptions(block.type).length"
-                    type="button"
-                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary"
-                    :data-testid="`print-block-toggle-${block.type}`"
-                    :aria-expanded="openBlocks[block.type] === true"
-                    :aria-label="$tv(openBlocks[block.type] ? 'Contraer' : 'Expandir')"
-                    @click="toggleBlock(block.type)"
-                  ><ChevronRight class="h-4 w-4 transition-transform" :class="openBlocks[block.type] === true ? 'rotate-90' : ''" /></button>
-                  <button
-                    type="button"
-                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary disabled:opacity-30"
-                    :disabled="index === 0"
-                    :aria-label="$tv('Subir')"
-                    @click="moveBlock(index, -1)"
-                  ><ArrowUp class="h-4 w-4" /></button>
-                  <button
-                    type="button"
-                    class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-primary disabled:opacity-30"
-                    :disabled="index === draft.blocks.length - 1"
-                    :aria-label="$tv('Bajar')"
-                    @click="moveBlock(index, 1)"
-                  ><ArrowDown class="h-4 w-4" /></button>
+                    :title="$tv('Acciones')"
+                    :aria-label="$tv('Acciones')"
+                    :aria-expanded="blockMenuType === block.type"
+                    :data-testid="`print-block-menu-${block.type}`"
+                    @click.stop="blockMenuType = blockMenuType === block.type ? '' : block.type"
+                  ><MoreHorizontal class="h-4 w-4" /></button>
+                  <div v-if="blockMenuType === block.type" class="fixed inset-0 z-20" @click="blockMenuType = ''"></div>
+                  <div
+                    v-if="blockMenuType === block.type"
+                    class="absolute right-1 z-30 w-48 rounded-lg border border-line bg-surface p-1 shadow-xl"
+                    :class="index >= draft.blocks.length - 2 ? 'bottom-9' : 'top-9'"
+                  >
+                    <button
+                      v-if="block.enabled && blockOptions(block.type).length"
+                      type="button"
+                      class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-semibold text-primary hover:bg-surface-raised"
+                      :data-testid="`print-block-toggle-${block.type}`"
+                      @click="toggleBlock(block.type); blockMenuType = ''"
+                    ><component :is="openBlocks[block.type] === true ? ChevronDown : ChevronRight" class="h-3.5 w-3.5 text-muted" /> {{ $tv(openBlocks[block.type] === true ? 'Contraer' : 'Expandir') }}</button>
+                    <button
+                      v-if="blockOptions(block.type).length"
+                      type="button"
+                      class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-semibold text-primary hover:bg-surface-raised"
+                      :data-testid="`print-block-reset-${block.type}`"
+                      @click="resetBlock(block); blockMenuType = ''"
+                    ><RotateCcw class="h-3.5 w-3.5 text-muted" /> {{ $tv("Restablecer opciones del bloque") }}</button>
+                    <button
+                      type="button"
+                      class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-semibold text-primary hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-35"
+                      :disabled="index === 0"
+                      @click="moveBlock(index, -1); blockMenuType = ''"
+                    ><ArrowUp class="h-3.5 w-3.5 text-muted" /> {{ $tv("Subir") }}</button>
+                    <button
+                      type="button"
+                      class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-semibold text-primary hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-35"
+                      :disabled="index === draft.blocks.length - 1"
+                      @click="moveBlock(index, 1); blockMenuType = ''"
+                    ><ArrowDown class="h-3.5 w-3.5 text-muted" /> {{ $tv("Bajar") }}</button>
+                  </div>
                 </div>
                 <div
                   v-if="block.enabled && blockOptions(block.type).length && openBlocks[block.type] === true"
@@ -621,290 +661,467 @@
             </div>
           </template>
           </div>
-          <div class="flex min-h-0 flex-col overflow-y-auto bg-surface-raised/20 p-3">
-            <!-- 预览 -->
-            <div class="flex min-h-0 flex-1 flex-col space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
-                  <span
-                    v-if="current"
-                    class="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-bold text-muted"
-                    data-testid="print-preview-format-badge"
-                  >{{ paperShort(current.paper) }} · {{ $tv(rendererKindLabel(current.renderer)) }}</span>
-                  <span
-                    v-if="current?.renderer === 'escpos'"
-                    class="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning"
-                    data-testid="print-preview-approximate"
-                  >{{ $tv("Vista aproximada") }}</span>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="hidden text-[10px] text-muted 2xl:inline">{{ previewHtml ? $tv("Arrastre los bloques en la vista previa para ordenar") : $tv("Datos de ejemplo") }}</span>
-                  <div v-if="previewHtml" class="flex items-center gap-0.5 rounded-lg border border-line bg-surface px-0.5" data-testid="print-preview-zoom">
-                    <button
-                      type="button"
-                      class="rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface-raised"
-                      :aria-label="$tv('Reducir')"
-                      data-testid="print-preview-zoom-out"
-                      @click="stepZoom(-25)"
-                    >−</button>
-                    <button
-                      type="button"
-                      class="min-w-[44px] rounded px-1 py-1 text-[11px] font-bold text-primary hover:bg-surface-raised"
-                      :title="$tv('Restablecer zoom')"
-                      data-testid="print-preview-zoom-value"
-                      @click="resetZoom"
-                    >{{ previewZoom }}%</button>
-                    <button
-                      type="button"
-                      class="rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface-raised"
-                      :aria-label="$tv('Ampliar')"
-                      data-testid="print-preview-zoom-in"
-                      @click="stepZoom(25)"
-                    >+</button>
-                  </div>
-                  <button
-                    v-if="isLayoutTarget"
-                    type="button"
-                    class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
-                    :class="isLayoutActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
-                    :title="$tv('Editar diseño libre')"
-                    data-testid="print-layout-toggle"
-                    @click="toggleLayout"
-                  ><GripVertical class="h-3.5 w-3.5" /> {{ $tv("Diseño libre") }}</button>
-                  <button
-                    v-if="isCalibrationTarget"
-                    type="button"
-                    class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
-                    :class="isCalibrationActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
-                    :title="$tv('Calibrar posición de impresión')"
-                    data-testid="print-calibration-toggle"
-                    @click="toggleCalibration"
-                  ><Move class="h-3.5 w-3.5" /> {{ $tv("Calibrar") }}</button>
-                  <AppButton
-                    v-if="previewHtml || isPdfSample"
-                    variant="secondary"
-                    size="sm"
-                    :disabled="samplePdfBusy"
-                    data-testid="print-template-sample"
-                    @click="isPdfSample ? printPdfSample() : printSample()"
-                  >{{ $tv("Probar muestra") }}</AppButton>
-                </div>
-              </div>
-              <div
-                v-if="isCalibrationActive"
-                class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2"
-                data-testid="print-calibration-bar"
-              >
-                <div class="min-w-0 flex-1">
-                  <p class="text-xs font-bold text-primary">{{ $tv("Calibrar posición de impresión") }}</p>
-                  <p class="text-[11px] text-muted">{{ $tv("Arrastre la vista previa o use la cruceta (0.5 mm) · doble clic = centrar") }}</p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span class="font-mono text-xs font-bold text-primary" data-testid="print-calibration-value">X {{ formatCalibration(calibrationX) }} · Y {{ formatCalibration(calibrationY) }} mm</span>
-                  <div class="grid grid-cols-3 gap-0.5" data-testid="print-calibration-pad">
-                    <span></span>
-                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover arriba')" :title="$tv('Mover arriba')" data-testid="print-calibration-up" @click="nudgeCalibration(0, -0.5)"><ArrowUp class="h-3.5 w-3.5" /></button>
-                    <span></span>
-                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover izquierda')" :title="$tv('Mover izquierda')" data-testid="print-calibration-left" @click="nudgeCalibration(-0.5, 0)"><ArrowLeft class="h-3.5 w-3.5" /></button>
-                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Restablecer a 0,0')" :title="$tv('Restablecer a 0,0')" data-testid="print-calibration-reset" @click="resetCalibration"><RotateCcw class="h-3.5 w-3.5" /></button>
-                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover derecha')" :title="$tv('Mover derecha')" data-testid="print-calibration-right" @click="nudgeCalibration(0.5, 0)"><ArrowRight class="h-3.5 w-3.5" /></button>
-                    <span></span>
-                    <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover abajo')" :title="$tv('Mover abajo')" data-testid="print-calibration-down" @click="nudgeCalibration(0, 0.5)"><ArrowDown class="h-3.5 w-3.5" /></button>
-                    <span></span>
-                  </div>
-                </div>
-              </div>
-              <div
-                v-if="isLayoutActive"
-                class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2"
-                data-testid="print-layout-bar"
-              >
-                <div class="min-w-0 flex-1">
-                  <p class="text-xs font-bold text-primary">{{ $tv("Diseño libre") }}</p>
-                  <p class="text-[11px] text-muted">
-                    {{ isLabelLayoutTarget
-                      ? $tv("Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer")
-                      : $tv("Arrastre los bloques en cualquier dirección; use la esquina para cambiar ancho y alto · doble clic = restablecer") }}
-                  </p>
-                </div>
+          <div class="flex min-h-0 min-w-0 flex-col gap-2 bg-surface-raised/20 p-3 xl:overflow-hidden">
+            <!-- 预览工具条：缩放、适配、自由排版与试打集中在画布上方一行 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 shadow-sm" data-testid="print-preview-toolbar">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
                 <span
-                  v-if="layoutOverlap > 0"
-                  class="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2.5 py-1 text-[11px] font-bold text-danger"
-                  data-testid="print-layout-overlap"
-                >{{ $tv("Bloques superpuestos") }}: {{ layoutOverlap }}</span>
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-bold text-muted hover:border-accent hover:text-primary"
-                  data-testid="print-layout-reset-all"
-                  @click="clearLayoutPositions"
-                ><RotateCcw class="h-3.5 w-3.5" /> {{ $tv("Restablecer diseño") }}</button>
-                <div
-                  v-if="!isLabelLayoutTarget && visibleLayoutBlocks.length"
-                  class="flex w-full flex-wrap items-center gap-1.5"
-                  data-testid="print-layout-block-picker"
-                >
-                  <span class="text-[11px] font-bold text-muted">{{ $tv("Bloque") }}</span>
+                  v-if="current"
+                  class="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-bold text-muted"
+                  data-testid="print-preview-format-badge"
+                >{{ paperShort(current.paper) }} · {{ $tv(rendererKindLabel(current.renderer)) }}</span>
+                <span
+                  v-if="current?.renderer === 'escpos'"
+                  class="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning"
+                  data-testid="print-preview-approximate"
+                >{{ $tv("Vista aproximada") }}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <div v-if="previewHtml" class="flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised px-0.5" data-testid="print-preview-zoom">
                   <button
-                    v-for="block in visibleLayoutBlocks"
-                    :key="block.type"
                     type="button"
-                    class="rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors"
-                    :class="selectedLayoutBlock === block.type
-                      ? 'border-accent bg-accent/10 text-accent'
-                      : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
-                    :data-testid="`print-layout-pick-${block.type}`"
-                    @click="selectedLayoutBlock = block.type"
-                  >{{ blockLabel(block.type) }}</button>
+                    class="rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface"
+                    :aria-label="$tv('Reducir')"
+                    data-testid="print-preview-zoom-out"
+                    @click="stepZoom(-25)"
+                  >−</button>
+                  <button
+                    type="button"
+                    class="min-w-[44px] rounded px-1 py-1 text-[11px] font-bold text-primary hover:bg-surface"
+                    :title="$tv('Restablecer zoom')"
+                    data-testid="print-preview-zoom-value"
+                    @click="resetZoom"
+                  >{{ previewZoom }}%</button>
+                  <button
+                    type="button"
+                    class="rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface"
+                    :aria-label="$tv('Ampliar')"
+                    data-testid="print-preview-zoom-in"
+                    @click="stepZoom(25)"
+                  >+</button>
                 </div>
-                <p
-                  v-if="!isLabelLayoutTarget && !selectedLayoutStyleBlock"
-                  class="w-full text-[11px] text-muted"
-                  data-testid="print-layout-style-hint"
-                >{{ $tv("Seleccione un bloque para ajustar su estilo") }}</p>
-                <div
-                  v-if="selectedLayoutStyleBlock"
-                  class="w-full rounded-lg border border-line bg-surface px-3 py-2.5"
-                  data-testid="print-block-style-panel"
-                >
-                  <div class="mb-2 flex items-center justify-between gap-2">
-                    <p class="text-xs font-bold text-primary">
-                      {{ $tv("Estilo del bloque") }} · {{ blockLabel(selectedLayoutStyleBlock) }}
-                    </p>
-                    <button
-                      type="button"
-                      class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-bold text-muted hover:border-accent hover:text-primary"
-                      data-testid="print-block-style-reset"
-                      @click="resetLayoutStyle"
-                    ><RotateCcw class="h-3 w-3" /> {{ $tv("Restablecer estilo") }}</button>
-                  </div>
-                  <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                    <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                      <span>{{ $tv("Tamaño de fuente") }} (%)</span>
-                      <input
-                        type="number"
-                        min="70"
-                        max="150"
-                        step="5"
-                        class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                        :value="selectedLayoutStyle.font_scale"
-                        data-testid="print-style-font-scale"
-                        @change="setLayoutStyle('font_scale', $event.target.value)"
-                      />
-                    </label>
-                    <div class="flex flex-col gap-1 text-[11px] font-bold text-muted sm:col-span-2">
-                      <span>{{ $tv("Alineación") }}</span>
-                      <div class="flex flex-wrap gap-1" data-testid="print-style-align">
-                        <button
-                          v-for="opt in LAYOUT_ALIGN_OPTIONS"
-                          :key="opt.value"
-                          type="button"
-                          class="rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors"
-                          :class="selectedLayoutStyle.align === opt.value
-                            ? 'border-accent bg-accent text-white'
-                            : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
-                          :data-testid="`print-style-align-${opt.value}`"
-                          @click="setLayoutStyle('align', opt.value)"
-                        >{{ $tv(opt.label) }}</button>
-                      </div>
-                    </div>
-                    <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                      <span>{{ $tv("Relleno interior (mm)") }}</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="10"
-                        step="0.5"
-                        class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                        :value="selectedLayoutStyle.padding_mm"
-                        data-testid="print-style-padding"
-                        @change="setLayoutStyle('padding_mm', $event.target.value)"
-                      />
-                    </label>
-                    <div class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                      <label class="flex h-8 items-center gap-2">
-                        <input
-                          type="checkbox"
-                          :checked="selectedLayoutStyle.border"
-                          data-testid="print-style-border"
-                          @change="setLayoutStyle('border', $event.target.checked)"
-                        />
-                        <span>{{ $tv("Borde") }}</span>
-                      </label>
-                      <div class="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          min="0.1"
-                          max="2"
-                          step="0.1"
-                          class="h-8 w-20 rounded-lg border border-line bg-surface px-2 text-xs text-primary disabled:opacity-40"
-                          :value="selectedLayoutStyle.border_width_mm"
-                          :disabled="!selectedLayoutStyle.border"
-                          data-testid="print-style-border-width"
-                          @change="setLayoutStyle('border_width_mm', $event.target.value)"
-                        />
-                        <span class="text-[10px] font-normal">{{ $tv("Grosor (mm)") }}</span>
-                        <input
-                          type="color"
-                          class="h-8 w-9 cursor-pointer rounded border border-line bg-surface"
-                          :value="selectedLayoutStyle.border_color"
-                          :disabled="!selectedLayoutStyle.border"
-                          data-testid="print-style-border-color"
-                          @change="setLayoutStyle('border_color', $event.target.value)"
-                        />
-                      </div>
-                    </div>
-                    <div class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                      <label class="flex h-8 items-center gap-2">
-                        <input
-                          type="checkbox"
-                          :checked="Boolean(selectedLayoutStyle.background_color)"
-                          data-testid="print-style-bg-toggle"
-                          @change="setLayoutStyle('background_color', $event.target.checked ? '#f8fafc' : '')"
-                        />
-                        <span>{{ $tv("Color de fondo") }}</span>
-                      </label>
-                      <input
-                        type="color"
-                        class="h-8 w-full cursor-pointer rounded border border-line bg-surface disabled:opacity-40"
-                        :value="selectedLayoutStyle.background_color || '#ffffff'"
-                        :disabled="!selectedLayoutStyle.background_color"
-                        data-testid="print-style-bg-color"
-                        @change="setLayoutStyle('background_color', $event.target.value)"
-                      />
-                    </div>
-                  </div>
+                <button
+                  v-if="previewHtml && current?.renderer === 'pdf'"
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-[11px] font-bold text-muted transition-colors hover:border-accent hover:text-primary"
+                  :title="$tv('Ajustar al ancho')"
+                  data-testid="print-preview-fit-width"
+                  @click="fitPreviewToWidth()"
+                >{{ $tv("Ajustar al ancho") }}</button>
+                <button
+                  v-if="isLayoutTarget"
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
+                  :class="isLayoutActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+                  :title="$tv('Editar diseño libre')"
+                  data-testid="print-layout-toggle"
+                  @click="toggleLayout"
+                ><GripVertical class="h-3.5 w-3.5" /> {{ $tv("Diseño libre") }}</button>
+                <button
+                  v-if="isCalibrationTarget"
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
+                  :class="isCalibrationActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+                  :title="$tv('Calibrar posición de impresión')"
+                  data-testid="print-calibration-toggle"
+                  @click="toggleCalibration"
+                ><Move class="h-3.5 w-3.5" /> {{ $tv("Calibrar") }}</button>
+                <AppButton
+                  v-if="previewHtml || isPdfSample"
+                  variant="secondary"
+                  size="sm"
+                  :disabled="samplePdfBusy"
+                  data-testid="print-template-sample"
+                  @click="isPdfSample ? printPdfSample() : printSample()"
+                >{{ $tv("Probar muestra") }}</AppButton>
+              </div>
+            </div>
+
+            <div
+              v-if="isCalibrationActive"
+              class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2"
+              data-testid="print-calibration-bar"
+            >
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-primary">{{ $tv("Calibrar posición de impresión") }}</p>
+                <p class="text-[11px] text-muted">{{ $tv("Arrastre la vista previa o use la cruceta (0.5 mm) · doble clic = centrar") }}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-bold text-primary" data-testid="print-calibration-value">X {{ formatCalibration(calibrationX) }} · Y {{ formatCalibration(calibrationY) }} mm</span>
+                <div class="grid grid-cols-3 gap-0.5" data-testid="print-calibration-pad">
+                  <span></span>
+                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover arriba')" :title="$tv('Mover arriba')" data-testid="print-calibration-up" @click="nudgeCalibration(0, -0.5)"><ArrowUp class="h-3.5 w-3.5" /></button>
+                  <span></span>
+                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover izquierda')" :title="$tv('Mover izquierda')" data-testid="print-calibration-left" @click="nudgeCalibration(-0.5, 0)"><ArrowLeft class="h-3.5 w-3.5" /></button>
+                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Restablecer a 0,0')" :title="$tv('Restablecer a 0,0')" data-testid="print-calibration-reset" @click="resetCalibration"><RotateCcw class="h-3.5 w-3.5" /></button>
+                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover derecha')" :title="$tv('Mover derecha')" data-testid="print-calibration-right" @click="nudgeCalibration(0.5, 0)"><ArrowRight class="h-3.5 w-3.5" /></button>
+                  <span></span>
+                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover abajo')" :title="$tv('Mover abajo')" data-testid="print-calibration-down" @click="nudgeCalibration(0, 0.5)"><ArrowDown class="h-3.5 w-3.5" /></button>
+                  <span></span>
                 </div>
               </div>
-              <div
-                v-if="previewOverflow > 0"
-                class="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] font-bold text-warning"
-                data-testid="print-preview-overflow"
-              >{{ $tv("Excede el bloque") }}: {{ previewOverflow }}</div>
-              <div v-if="previewHtml" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white" data-ui-allow-bg-white>
-                <iframe
-                  ref="previewFrame"
-                  :srcdoc="previewHtml"
-                  class="h-[calc(94vh-230px)] min-h-[360px] w-full border-0 bg-white" data-ui-allow-bg-white
-                  sandbox="allow-same-origin"
-                  :title="$tv('Vista previa')"
-                  data-testid="print-template-preview"
-                  @load="onPreviewLoad"
-                ></iframe>
-              </div>
-              <p v-else-if="isPdfSample" class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
-                {{ $tv("PDF: pulse «Probar muestra» para generar una muestra en una pestaña nueva.") }}
-              </p>
-              <p v-else class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
-                {{ $tv("Seleccione un formato para ver la vista previa.") }}
+            </div>
+
+            <!-- 自由排版只保留一行提示；区块选择与样式调整在右侧属性栏 -->
+            <div
+              v-if="isLayoutActive"
+              class="flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-accent/5 px-3 py-1.5"
+              data-testid="print-layout-bar"
+            >
+              <p class="min-w-0 flex-1 text-[11px] leading-snug text-muted">
+                {{ isLabelLayoutTarget
+                  ? $tv("Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer")
+                  : $tv("Arrastre los bloques en cualquier dirección; use la esquina para cambiar ancho y alto · doble clic = restablecer") }}
               </p>
             </div>
+
+            <div
+              v-if="previewOverflow > 0"
+              class="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] font-bold text-warning"
+              data-testid="print-preview-overflow"
+            >{{ $tv("Excede el bloque") }}: {{ previewOverflow }}</div>
+
+            <div v-if="previewHtml" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white" data-ui-allow-bg-white>
+              <iframe
+                ref="previewFrame"
+                :srcdoc="previewHtml"
+                class="h-[calc(94vh-300px)] min-h-[360px] w-full border-0 bg-white xl:h-full"
+                sandbox="allow-same-origin"
+                :title="$tv('Vista previa')"
+                data-testid="print-template-preview"
+                @load="onPreviewLoad"
+              ></iframe>
+            </div>
+            <p v-else-if="isPdfSample" class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
+              {{ $tv("PDF: pulse «Probar muestra» para generar una muestra en una pestaña nueva.") }}
+            </p>
+            <p v-else class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
+              {{ $tv("Seleccione un formato para ver la vista previa.") }}
+            </p>
           </div>
+
+          <!-- 右侧属性面板：当前单据信息，或自由排版时的区块与样式设置 -->
+          <aside class="min-h-0 min-w-0 border-t border-line bg-surface p-3 xl:overflow-y-auto xl:border-l xl:border-t-0" data-testid="print-inspector">
+            <div v-if="loadingDetail" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
+            <div v-else-if="draft" class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Propiedades") }}</p>
+                <span v-if="current" class="truncate text-[10px] text-muted">{{ paperShort(current.paper) }} · {{ $tv(rendererKindLabel(current.renderer)) }}</span>
+              </div>
+
+              <template v-if="isLayoutActive">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-xs font-bold text-primary">{{ $tv("Diseño libre") }}</p>
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-bold text-muted hover:border-accent hover:text-primary"
+                    data-testid="print-layout-reset-all"
+                    @click="clearLayoutPositions"
+                  ><RotateCcw class="h-3 w-3" /> {{ $tv("Restablecer diseño") }}</button>
+                </div>
+                <div
+                  v-if="layoutOverlap > 0"
+                  class="flex items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[11px] font-bold text-danger"
+                  data-testid="print-layout-overlap"
+                >{{ $tv("Bloques superpuestos") }}: {{ layoutOverlap }}</div>
+
+                <template v-if="!isLabelLayoutTarget">
+                  <div v-if="visibleLayoutBlocks.length" class="space-y-1.5" data-testid="print-layout-block-picker">
+                    <p class="text-[11px] font-bold text-muted">{{ $tv("Bloque") }}</p>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button
+                        v-for="block in visibleLayoutBlocks"
+                        :key="block.type"
+                        type="button"
+                        class="truncate rounded-lg border px-2 py-1.5 text-left text-[11px] font-bold transition-colors"
+                        :class="selectedLayoutBlock === block.type
+                          ? 'border-accent bg-accent/10 text-accent'
+                          : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
+                        :title="$tv(blockLabel(block.type))"
+                        :data-testid="`print-layout-pick-${block.type}`"
+                        @click="selectedLayoutBlock = block.type"
+                      >{{ $tv(blockLabel(block.type)) }}</button>
+                    </div>
+                  </div>
+
+                  <p
+                    v-if="!selectedLayoutStyleBlock"
+                    class="rounded-lg border border-dashed border-line bg-surface-raised px-3 py-2.5 text-[11px] leading-relaxed text-muted"
+                    data-testid="print-layout-style-hint"
+                  >{{ $tv("Seleccione un bloque para ajustar su estilo") }}</p>
+
+                  <div
+                    v-else
+                    class="space-y-3 rounded-xl border border-line bg-surface-raised p-3"
+                    data-testid="print-block-style-panel"
+                  >
+                    <div class="space-y-1.5 " data-testid="print-layout-geometry">
+                      <p class="text-[11px] font-bold text-muted">{{ $tv("Posición y tamaño") }} (mm)</p>
+                      <div class="grid grid-cols-2 gap-2">
+                        <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
+                          <span>X</span>
+                          <input
+                            type="number"
+                            min="0"
+                            :max="a4ContentSize.w"
+                            step="0.5"
+                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
+                            :value="selectedLayoutBox?.x_mm"
+                            data-testid="print-geometry-x"
+                            @change="setLayoutGeometry('x_mm', $event.target.value)"
+                          />
+                        </label>
+                        <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
+                          <span>Y</span>
+                          <input
+                            type="number"
+                            min="0"
+                            :max="a4ContentSize.h"
+                            step="0.5"
+                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
+                            :value="selectedLayoutBox?.y_mm"
+                            data-testid="print-geometry-y"
+                            @change="setLayoutGeometry('y_mm', $event.target.value)"
+                          />
+                        </label>
+                        <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
+                          <span>{{ $tv("Ancho") }}</span>
+                          <input
+                            type="number"
+                            min="5"
+                            :max="a4ContentSize.w"
+                            step="0.5"
+                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
+                            :value="selectedLayoutBox?.w_mm"
+                            data-testid="print-geometry-w"
+                            @change="setLayoutGeometry('w_mm', $event.target.value)"
+                          />
+                        </label>
+                        <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
+                          <span>{{ $tv("Alto") }}</span>
+                          <input
+                            type="number"
+                            min="3"
+                            :max="a4ContentSize.h"
+                            step="0.5"
+                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
+                            :value="selectedLayoutBox?.h_mm"
+                            data-testid="print-geometry-h"
+                            @change="setLayoutGeometry('h_mm', $event.target.value)"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    <div class="space-y-3 border-t border-line pt-3">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="text-[10px] font-bold uppercase leading-tight tracking-wide text-muted">{{ $tv("Estilo del bloque") }}</p>
+                          <p class="mt-0.5 break-words text-xs font-bold leading-snug text-primary">{{ $tv(blockLabel(selectedLayoutStyleBlock)) }}</p>
+                        </div>
+                        <button
+                          type="button"
+                          class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-bold text-muted hover:border-accent hover:text-primary"
+                          data-testid="print-block-style-reset"
+                          @click="resetLayoutStyle"
+                        ><RotateCcw class="h-3 w-3" /> {{ $tv("Restablecer estilo") }}</button>
+                      </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                      <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
+                        <span>{{ $tv("Tamaño de fuente") }} (%)</span>
+                        <input
+                          type="number"
+                          min="70"
+                          max="150"
+                          step="5"
+                          class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
+                          :value="selectedLayoutStyle.font_scale"
+                          data-testid="print-style-font-scale"
+                          @change="setLayoutStyle('font_scale', $event.target.value)"
+                        />
+                      </label>
+                      <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
+                        <span>{{ $tv("Relleno interior (mm)") }}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="10"
+                          step="0.5"
+                          class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
+                          :value="selectedLayoutStyle.padding_mm"
+                          data-testid="print-style-padding"
+                          @change="setLayoutStyle('padding_mm', $event.target.value)"
+                        />
+                      </label>
+                      <div class="col-span-2 flex flex-col gap-1 text-[11px] font-bold text-muted">
+                        <span>{{ $tv("Alineación") }}</span>
+                        <div class="grid grid-cols-2 gap-1" data-testid="print-style-align">
+                          <button
+                            v-for="opt in LAYOUT_ALIGN_OPTIONS"
+                            :key="opt.value"
+                            type="button"
+                            class="rounded-lg border px-1.5 py-1.5 text-[11px] font-bold transition-colors"
+                            :class="selectedLayoutStyle.align === opt.value
+                              ? 'border-accent bg-accent text-white'
+                              : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
+                            :data-testid="`print-style-align-${opt.value}`"
+                            @click="setLayoutStyle('align', opt.value)"
+                          >{{ $tv(opt.label) }}</button>
+                        </div>
+                      </div>
+
+                      <div class="col-span-2 rounded-lg border border-line bg-surface p-2.5">
+                        <label class="flex items-center gap-2 text-[11px] font-bold text-muted">
+                          <input
+                            type="checkbox"
+                            :checked="selectedLayoutStyle.border"
+                            data-testid="print-style-border"
+                            @change="setLayoutStyle('border', $event.target.checked)"
+                          />
+                          <span>{{ $tv("Borde") }}</span>
+                        </label>
+                        <div class="mt-2 flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="0.1"
+                            max="2"
+                            step="0.1"
+                            class="h-8 w-20 rounded-lg border border-line bg-surface px-2 text-xs text-primary disabled:opacity-40"
+                            :value="selectedLayoutStyle.border_width_mm"
+                            :disabled="!selectedLayoutStyle.border"
+                            data-testid="print-style-border-width"
+                            @change="setLayoutStyle('border_width_mm', $event.target.value)"
+                          />
+                          <span class="text-[10px] font-normal text-muted">{{ $tv("Grosor (mm)") }}</span>
+                          <input
+                            type="color"
+                            class="h-8 w-9 cursor-pointer rounded border border-line bg-surface disabled:opacity-40"
+                            :value="selectedLayoutStyle.border_color"
+                            :disabled="!selectedLayoutStyle.border"
+                            data-testid="print-style-border-color"
+                            @change="setLayoutStyle('border_color', $event.target.value)"
+                          />
+                        </div>
+                      </div>
+
+                      <div class="col-span-2 rounded-lg border border-line bg-surface p-2.5">
+                        <label class="flex items-center gap-2 text-[11px] font-bold text-muted">
+                          <input
+                            type="checkbox"
+                            :checked="Boolean(selectedLayoutStyle.background_color)"
+                            data-testid="print-style-bg-toggle"
+                            @change="setLayoutStyle('background_color', $event.target.checked ? '#f8fafc' : '')"
+                          />
+                          <span>{{ $tv("Color de fondo") }}</span>
+                        </label>
+                        <input
+                          type="color"
+                          class="mt-2 h-8 w-full cursor-pointer rounded border border-line bg-surface disabled:opacity-40"
+                          :value="selectedLayoutStyle.background_color || '#ffffff'"
+                          :disabled="!selectedLayoutStyle.background_color"
+                          data-testid="print-style-bg-color"
+                          @change="setLayoutStyle('background_color', $event.target.value)"
+                        />
+                      </div>
+                    </div>
+
+                    </div>
+                  </div>
+                </template>
+                <p v-else class="rounded-lg border border-dashed border-line bg-surface-raised px-3 py-2.5 text-[11px] leading-relaxed text-muted">
+                  {{ $tv("Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer") }}
+                </p>
+              </template>
+
+              <template v-else>
+                <div class="space-y-1.5 rounded-lg border border-line bg-surface-raised p-3">
+                  <p class="truncate text-xs font-bold text-primary">{{ $tv(current?.doc_label || '') }}</p>
+                  <p class="text-[11px] text-muted">
+                    {{ current ? `${paperShort(current.paper)} · ${$tv(rendererKindLabel(current.renderer))} · ${current.source === 'custom' && current.version ? `v${current.version}` : $tv('Predeterminada')}` : '' }}
+                  </p>
+                  <p v-if="activePreset" class="text-[11px] text-muted">
+                    {{ $tv("Diseños predefinidos") }}: <span class="font-semibold text-primary">{{ $tv(activePreset.label) }}</span>
+                  </p>
+                </div>
+                <div v-if="isLayoutTarget" class="space-y-2 rounded-lg border border-accent/30 bg-accent/5 p-3">
+                  <p class="text-xs font-bold text-primary">{{ $tv("Diseño libre") }}</p>
+                  <p class="text-[11px] leading-relaxed text-muted">{{ $tv("Active «Diseño libre» para mover bloques y ajustar su estilo.") }}</p>
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 rounded-lg border border-accent/40 bg-surface px-2.5 py-1.5 text-[11px] font-bold text-accent hover:bg-accent/10"
+                    data-testid="print-inspector-layout-toggle"
+                    @click="toggleLayout"
+                  ><GripVertical class="h-3.5 w-3.5" /> {{ $tv("Editar diseño libre") }}</button>
+                </div>
+                <p v-else class="text-[11px] leading-relaxed text-muted">{{ $tv("Este formato se ajusta desde los bloques y opciones del panel izquierdo.") }}</p>
+              </template>
+            </div>
+          </aside>
         </div>
 
         <div class="border-t border-line px-5 py-3">
-            <!-- 操作 -->
+            <!-- 操作：主操作靠右，低频/危险操作收进更多菜单 -->
             <div class="flex flex-wrap items-center gap-2">
+              <div class="relative">
+                <div v-if="moreMenuOpen" class="fixed inset-0 z-20" @click="moreMenuOpen = false"></div>
+                <AppButton
+                  variant="ghost"
+                  size="sm"
+                  :icon="MoreHorizontal"
+                  :aria-expanded="moreMenuOpen"
+                  data-testid="print-template-more"
+                  @click="moreMenuOpen = !moreMenuOpen"
+                >{{ $tv("Más") }}</AppButton>
+                <div
+                  v-if="moreMenuOpen"
+                  class="absolute bottom-full left-0 z-30 mb-2 w-60 rounded-xl border border-line bg-surface p-1.5 shadow-xl"
+                  data-testid="print-template-more-menu"
+                >
+                  <button
+                    type="button"
+                    class="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-primary hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+                    :disabled="!draft"
+                    data-testid="print-template-export"
+                    @click="moreMenuOpen = false; exportJson()"
+                  >{{ $tv("Exportar JSON") }}</button>
+                  <button
+                    type="button"
+                    class="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-primary hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+                    :disabled="!draft"
+                    data-testid="print-template-import"
+                    @click="moreMenuOpen = false; pickImportFile()"
+                  >{{ $tv("Importar JSON") }}</button>
+                  <div
+                    v-if="draftVersions.length || current.source === 'custom'"
+                    class="my-1 border-t border-line"
+                  ></div>
+                  <button
+                    v-if="draftVersions.length"
+                    type="button"
+                    class="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+                    :disabled="saving || resetting || deletingDraft"
+                    data-testid="print-template-delete-draft"
+                    @click="moreMenuOpen = false; requestDeleteDraft()"
+                  >{{ $tv("Eliminar borrador") }}</button>
+                  <button
+                    v-if="current.source === 'custom'"
+                    type="button"
+                    class="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+                    :disabled="saving || resetting"
+                    data-testid="print-template-reset"
+                    @click="moreMenuOpen = false; resetToDefault()"
+                  >{{ $tv("Restablecer predeterminado") }}</button>
+                </div>
+                <input
+                  ref="importInput"
+                  type="file"
+                  accept=".json,application/json"
+                  class="hidden"
+                  data-testid="print-template-import-input"
+                  @change="onImportFile"
+                />
+              </div>
+              <span class="flex-1"></span>
               <AppButton
                 variant="secondary"
                 size="sm"
@@ -921,47 +1138,6 @@
                 data-testid="print-template-publish"
                 @click="save(true)"
               >{{ $tv("Guardar y publicar") }}</AppButton>
-              <AppButton
-                variant="ghost"
-                size="sm"
-                :disabled="!draft"
-                data-testid="print-template-export"
-                @click="exportJson"
-              >{{ $tv("Exportar JSON") }}</AppButton>
-              <AppButton
-                variant="ghost"
-                size="sm"
-                :disabled="!draft"
-                data-testid="print-template-import"
-                @click="pickImportFile"
-              >{{ $tv("Importar JSON") }}</AppButton>
-              <input
-                ref="importInput"
-                type="file"
-                accept=".json,application/json"
-                class="hidden"
-                data-testid="print-template-import-input"
-                @change="onImportFile"
-              />
-              <span class="flex-1"></span>
-              <AppButton
-                v-if="draftVersions.length"
-                variant="ghost"
-                size="sm"
-                :loading="deletingDraft"
-                :disabled="saving || resetting || deletingDraft"
-                data-testid="print-template-delete-draft"
-                @click="requestDeleteDraft()"
-              >{{ $tv("Eliminar borrador") }}</AppButton>
-              <AppButton
-                v-if="current.source === 'custom'"
-                variant="ghost"
-                size="sm"
-                :loading="resetting"
-                :disabled="saving || resetting"
-                data-testid="print-template-reset"
-                @click="resetToDefault"
-              >{{ $tv("Restablecer predeterminado") }}</AppButton>
             </div>
         </div>
       </div>
@@ -987,7 +1163,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, MoreHorizontal, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -1166,8 +1342,11 @@ const comboGroups = computed(() => {
 
 const editorOpen = ref(false);
 const openBasic = ref(false);
+const openPresets = ref(false);
 const openBlocks = ref({});
 const openVersions = ref(false);
+const blockMenuType = ref("");
+const moreMenuOpen = ref(false);
 const dragIndex = ref(-1);
 const dragOverIndex = ref(-1);
 
@@ -1223,17 +1402,32 @@ function applyPreviewZoom() {
   if (doc?.documentElement) doc.documentElement.style.zoom = String(previewZoom.value / 100);
 }
 
-function setPreviewZoom(value) {
+function setPreviewZoom(value, persist = true) {
   previewZoom.value = Math.max(50, Math.min(250, Math.round(value)));
-  try {
-    localStorage.setItem(ZOOM_KEY, String(previewZoom.value));
-  } catch {
-    /* 隐私模式等忽略 */
+  if (persist) {
+    try {
+      localStorage.setItem(ZOOM_KEY, String(previewZoom.value));
+    } catch {
+      /* 隐私模式等忽略 */
+    }
   }
   applyPreviewZoom();
 }
 const stepZoom = (delta) => setPreviewZoom(previewZoom.value + delta);
 const resetZoom = () => setPreviewZoom(100);
+
+function fitPreviewToWidth(persist = true) {
+  const frame = previewFrame.value;
+  const doc = frame?.contentDocument;
+  if (!frame || !doc || current.value?.renderer !== "pdf") return;
+  const sheet = doc.querySelector(".sheet");
+  if (!sheet) return;
+  const baseWidth = Math.max(200, Number(sheet.offsetWidth) || 794);
+  const available = Math.max(200, (Number(frame.clientWidth) || 800) - 40);
+  const target = Math.max(50, Math.min(250, Math.round((available / baseWidth) * 100 / 5) * 5));
+  setPreviewZoom(target, persist);
+}
+const autoFitAttempted = ref(false);
 
 function selectDoc(group) {
   editorOpen.value = true;
@@ -1250,6 +1444,8 @@ function closeEditor() {
   calibrationMode.value = false;
   layoutMode.value = false;
   layoutBaseline.value = {};
+  blockMenuType.value = "";
+  moreMenuOpen.value = false;
   editorOpen.value = false;
 }
 
@@ -1641,6 +1837,66 @@ const selectedLayoutStyleBlock = computed(() => {
 
 const selectedLayoutStyle = computed(() => layoutStyleFor(selectedLayoutStyleBlock.value || ""));
 
+/** 与 pdfPreview 的页面边距/内容区算法保持一致（订单类 PDF 自由排版逻辑内容区）。 */
+const a4ContentSize = computed(() => {
+  const headerBlock = (draft.value?.blocks || []).find((block) => block && block.type === "header");
+  const rawMargin = Number(headerBlock?.options?.page_margin_mm) || 0;
+  const margin = rawMargin >= 5 && rawMargin <= 20 ? rawMargin : 16;
+  return {
+    w: Math.max(20, 210 - 2 * margin),
+    h: Math.max(20, 297 - margin - 34),
+  };
+});
+const selectedLayoutBox = computed(() => {
+  const type = selectedLayoutStyleBlock.value;
+  if (!type) return null;
+  const raw = layoutBox(type) || {};
+  const minW = 12;
+  const minH = type === "items" ? 15 : 5;
+  const maxW = a4ContentSize.value.w;
+  const maxH = a4ContentSize.value.h;
+  const round = (n) => Math.round(n * 10) / 10;
+  return {
+    x_mm: round(Math.max(0, Math.min(maxW, Number(raw.x_mm) || 0))),
+    y_mm: round(Math.max(0, Math.min(maxH, Number(raw.y_mm) || 0))),
+    w_mm: round(Math.max(minW, Math.min(maxW, Number(raw.w_mm) || maxW))),
+    h_mm: round(Math.max(minH, Math.min(maxH, Number(raw.h_mm) || minH))),
+  };
+});
+
+function setLayoutGeometry(key, value) {
+  const type = selectedLayoutStyleBlock.value;
+  if (!type) return;
+  const raw = Number(value);
+  if (!Number.isFinite(raw)) return;
+  const box = { ...(selectedLayoutBox.value || {}) };
+  const maxW = a4ContentSize.value.w;
+  const maxH = a4ContentSize.value.h;
+  const minW = 12;
+  const minH = type === "items" ? 15 : 5;
+  if (key === "x_mm") {
+    // 输入 X 时按右边界留白收窄宽度，避免整宽区块被卡在 0 无法右移。
+    box.x_mm = Math.max(0, Math.min(maxW - minW, raw));
+    box.w_mm = Math.min(box.w_mm, maxW - box.x_mm);
+  } else if (key === "y_mm") {
+    box.y_mm = Math.max(0, Math.min(maxH - minH, raw));
+    box.h_mm = Math.min(box.h_mm, maxH - box.y_mm);
+  } else if (key === "w_mm") {
+    box.w_mm = Math.max(minW, Math.min(maxW - box.x_mm, raw));
+  } else if (key === "h_mm") {
+    box.h_mm = Math.max(minH, Math.min(maxH - box.y_mm, raw));
+  } else {
+    return;
+  }
+  saveA4LayoutBox(type, {
+    x: box.x_mm,
+    y: box.y_mm,
+    w: box.w_mm,
+    h: box.h_mm,
+  });
+  frozenPreviewHtml.value = null;
+}
+
 function layoutStyleFor(type) {
   const raw = layoutBox(type) || {};
   const style = { ...LAYOUT_STYLE_DEFAULTS };
@@ -1988,8 +2244,11 @@ function applyDetail(detail) {
   nameInput.value = detail.name || "";
   noteInput.value = detail.note || "";
   openBasic.value = false;
+  openPresets.value = false;
   openBlocks.value = {};
   openVersions.value = false;
+  blockMenuType.value = "";
+  moreMenuOpen.value = false;
 }
 
 let comboRequestId = 0;
@@ -2002,6 +2261,9 @@ function switchCombo(combo) {
 
 async function selectCombo(combo) {
   const requestId = ++comboRequestId;
+  autoFitAttempted.value = false;
+  blockMenuType.value = "";
+  moreMenuOpen.value = false;
   current.value = { ...combo };
   loadingDetail.value = true;
   draft.value = null;
@@ -2627,6 +2889,10 @@ function onPreviewLoad() {
   doc.addEventListener("keydown", onHistoryKeydown);
   doc.addEventListener("wheel", onWheel, { passive: false });
   applyPreviewZoom();
+  if (!autoFitAttempted.value && current.value?.renderer === "pdf") {
+    autoFitAttempted.value = true;
+    if (previewZoom.value === 100) fitPreviewToWidth(false);
+  }
 
   // ── 纸面列宽拖拽（PDF 表格） ──────────────────────────────────────────
   const handles = [];
