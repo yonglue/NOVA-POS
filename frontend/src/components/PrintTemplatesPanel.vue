@@ -75,106 +75,59 @@
 
     <!-- 大弹窗编辑器 -->
     <BaseModal :visible="editorOpen" size="3xl" hide-header body-class="p-0" panel-class="print-editor-modal" @update:visible="onEditorVisible">
-      <div v-if="current" class="flex h-[94vh] max-h-[1100px] min-h-[360px] flex-col">
-        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
-            <div class="min-w-0 shrink-0">
-              <h3 class="truncate text-sm font-bold text-primary">
-                {{ $tv(current.doc_label) }} · {{ paperShort(current.paper) }}
-              </h3>
-              <p class="text-[11px] text-muted">
-                {{ $tv(current.renderer_label) }}
-                <span v-if="current.source === 'custom' && current.version"> · v{{ current.version }}</span>
-                <span v-else> · {{ $tv("Predeterminada") }}</span>
-              </p>
-            </div>
-            <div
-              v-if="previewSwitcher.papers.length > 1 || previewSwitcher.renderers.length > 1"
-              class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5"
-              data-testid="print-preview-switcher"
-            >
-              <div v-if="previewSwitcher.papers.length > 1" class="flex flex-wrap items-center gap-1" data-testid="print-paper-chips">
-                <span class="text-[11px] font-semibold text-muted">{{ $tv("Formato de impresión") }}</span>
-                <button
-                  v-for="entry in previewSwitcher.papers"
-                  :key="comboKey(entry.combo)"
-                  type="button"
-                  class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-colors"
-                  :class="isSelected(entry.combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
-                  :title="`${$tv(entry.combo.doc_label)} · ${entry.label}`"
-                  :data-testid="`print-combo-${entry.combo.doc_type}-${entry.combo.paper}-${entry.combo.renderer}`"
-                  @click="switchCombo(entry.combo)"
-                >
-                  {{ entry.label }}
-                  <span v-if="entry.combo.source === 'custom' || entry.combo.has_draft">•</span>
-                </button>
-              </div>
-              <div v-if="previewSwitcher.renderers.length > 1" class="flex flex-wrap items-center gap-1" data-testid="print-renderer-chips">
-                <span class="text-[11px] font-semibold text-muted">{{ $tv("Motor de impresión") }}</span>
-                <button
-                  v-for="combo in previewSwitcher.renderers"
-                  :key="comboKey(combo)"
-                  type="button"
-                  class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-colors"
-                  :class="isSelected(combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
-                  :data-testid="`print-renderer-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
-                  @click="switchCombo(combo)"
-                >
-                  {{ $tv(rendererKindLabel(combo.renderer)) }}
-                  <span v-if="combo.source === 'custom' || combo.has_draft">•</span>
-                </button>
-              </div>
-            </div>
-          </div>
-          <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+      <div v-if="current" class="relative flex h-[94vh] max-h-[1100px] min-h-[360px] flex-col overflow-hidden">
+        <!-- 悬浮窗口操作：不占用画布高度，普通模式浮在右栏上方，仅画布模式浮在画布右上角 -->
+        <div
+          class="absolute right-3 top-2 z-50 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-1.5"
+          data-testid="print-editor-window-controls"
+        >
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold shadow-sm backdrop-blur transition-colors"
+            :class="focusCanvas ? 'border-accent bg-accent text-white' : 'border-line bg-surface/95 text-muted hover:border-accent hover:text-primary'"
+            :title="focusCanvas ? $tv('Mostrar paneles') : $tv('Solo lienzo')"
+            :aria-pressed="focusCanvas"
+            data-testid="print-focus-toggle"
+            @click="toggleFocusCanvas"
+          >
+            <Minimize2 v-if="focusCanvas" class="h-3.5 w-3.5" />
+            <Maximize2 v-else class="h-3.5 w-3.5" />
+            <span class="hidden lg:inline">{{ focusCanvas ? $tv("Mostrar paneles") : $tv("Solo lienzo") }}</span>
+          </button>
+          <div class="flex items-center gap-0.5 rounded-lg border border-line bg-surface/95 p-0.5 shadow-sm backdrop-blur" data-testid="print-template-history">
             <button
               type="button"
-              class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition-colors"
-              :class="focusCanvas ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
-              :title="focusCanvas ? $tv('Mostrar paneles') : $tv('Solo lienzo')"
-              :aria-pressed="focusCanvas"
-              data-testid="print-focus-toggle"
-              @click="toggleFocusCanvas"
+              class="flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-muted transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+              :disabled="!canUndo || saving"
+              :title="$tv('Deshacer (Ctrl+Z)')"
+              :aria-label="$tv('Deshacer')"
+              data-testid="print-template-undo"
+              @click="undoDraft"
             >
-              <Minimize2 v-if="focusCanvas" class="h-3.5 w-3.5" />
-              <Maximize2 v-else class="h-3.5 w-3.5" />
-              <span class="hidden lg:inline">{{ focusCanvas ? $tv("Mostrar paneles") : $tv("Solo lienzo") }}</span>
+              <Undo2 class="h-3.5 w-3.5" />
+              <span class="hidden sm:inline">{{ $tv("Deshacer") }}</span>
             </button>
-            <div class="flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5" data-testid="print-template-history">
-              <button
-                type="button"
-                class="flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-muted transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
-                :disabled="!canUndo || saving"
-                :title="$tv('Deshacer (Ctrl+Z)')"
-                :aria-label="$tv('Deshacer')"
-                data-testid="print-template-undo"
-                @click="undoDraft"
-              >
-                <Undo2 class="h-3.5 w-3.5" />
-                <span class="hidden sm:inline">{{ $tv("Deshacer") }}</span>
-              </button>
-              <button
-                type="button"
-                class="flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-muted transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
-                :disabled="!canRedo || saving"
-                :title="$tv('Rehacer (Ctrl+Shift+Z)')"
-                :aria-label="$tv('Rehacer')"
-                data-testid="print-template-redo"
-                @click="redoDraft"
-              >
-                <Redo2 class="h-3.5 w-3.5" />
-                <span class="hidden sm:inline">{{ $tv("Rehacer") }}</span>
-              </button>
-            </div>
-            <span v-if="dirty" class="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-bold text-warning">{{ $tv("Cambios sin guardar") }}</span>
             <button
               type="button"
-              class="rounded-lg px-2 py-1 text-lg leading-none text-muted hover:bg-surface-raised"
-              :aria-label="$tv('Cerrar')"
-              data-testid="print-editor-close"
-              @click="closeEditor"
-            >×</button>
+              class="flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-muted transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+              :disabled="!canRedo || saving"
+              :title="$tv('Rehacer (Ctrl+Shift+Z)')"
+              :aria-label="$tv('Rehacer')"
+              data-testid="print-template-redo"
+              @click="redoDraft"
+            >
+              <Redo2 class="h-3.5 w-3.5" />
+              <span class="hidden sm:inline">{{ $tv("Rehacer") }}</span>
+            </button>
           </div>
+          <span v-if="dirty" class="rounded-full border border-warning/30 bg-warning/15 px-2 py-0.5 text-[11px] font-bold text-warning shadow-sm backdrop-blur">{{ $tv("Cambios sin guardar") }}</span>
+          <button
+            type="button"
+            class="rounded-lg border border-line bg-surface/95 px-2 py-0.5 text-lg leading-none text-muted shadow-sm backdrop-blur hover:bg-surface-raised"
+            :aria-label="$tv('Cerrar')"
+            data-testid="print-editor-close"
+            @click="closeEditor"
+          >×</button>
         </div>
 
         <div
@@ -678,98 +631,140 @@
             </div>
           </template>
           </div>
-          <div class="flex min-h-0 min-w-0 flex-col gap-1.5 bg-surface-raised/20 p-2 xl:overflow-hidden">
-            <!-- 预览工具条：缩放、适配、自由排版与试打集中在画布上方一行 -->
-            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 shadow-sm xl:flex-nowrap" data-testid="print-preview-toolbar">
-              <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 xl:flex-nowrap">
-                <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Vista previa") }}</p>
-                <span
-                  v-if="current"
-                  class="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-bold text-muted"
-                  data-testid="print-preview-format-badge"
-                >{{ paperShort(current.paper) }} · {{ $tv(rendererKindLabel(current.renderer)) }}</span>
-                <span
-                  v-if="current?.renderer === 'escpos'"
-                  class="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning"
-                  data-testid="print-preview-approximate"
-                >{{ $tv("Vista aproximada") }}</span>
-                <div
-                  v-if="isLayoutActive"
-                  class="hidden min-w-0 flex-1 items-center gap-1.5 md:flex"
-                  data-testid="print-layout-bar"
+          <div class="relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#e8ecf2]">
+            <!-- 左上角悬浮单据/纸张切换：默认只显示一枚胶囊，展开后再选纸张与引擎 -->
+            <div class="pointer-events-none absolute left-2.5 top-2 z-40 flex max-w-[calc(100%-1rem)] items-start gap-1.5">
+              <div class="pointer-events-auto relative z-50">
+                <button
+                  type="button"
+                  class="relative z-50 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line/70 bg-surface/95 px-3 py-1.5 text-xs font-bold text-primary shadow-lg backdrop-blur transition-colors hover:border-accent"
+                  :aria-expanded="comboMenuOpen"
+                  :title="$tv('Formato de impresión')"
+                  data-testid="print-preview-switcher-toggle"
+                  @click="comboMenuOpen = !comboMenuOpen; if (comboMenuOpen) zoomMenuOpen = false"
                 >
-                  <GripVertical class="h-3.5 w-3.5 shrink-0 text-accent" />
-                  <span class="truncate text-[11px] leading-snug text-muted">
-                    {{ isLabelLayoutTarget
-                      ? $tv("Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer")
-                      : $tv("Arrastre los bloques en cualquier dirección; use la esquina para cambiar ancho y alto · doble clic = restablecer") }}
-                  </span>
+                  <span class="truncate">{{ $tv(current.doc_label) }} · {{ paperShort(current.paper) }}</span>
+                  <span class="hidden text-[10px] font-semibold text-muted sm:inline">{{ $tv(rendererKindLabel(current.renderer)) }}</span>
+                  <ChevronDown class="h-3.5 w-3.5 shrink-0 text-muted transition-transform" :class="comboMenuOpen ? 'rotate-180' : ''" />
+                </button>
+                <div v-if="comboMenuOpen" class="fixed inset-0 z-40" @click="comboMenuOpen = false"></div>
+                <div
+                  v-if="comboMenuOpen"
+                  class="absolute left-0 top-full z-50 mt-1.5 w-[min(360px,calc(100vw-3rem))] rounded-xl border border-line bg-surface p-3 shadow-2xl"
+                  data-testid="print-preview-switcher-popover"
+                >
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <p class="truncate text-sm font-bold text-primary">{{ $tv(current.doc_label) }} · {{ paperShort(current.paper) }}</p>
+                      <p class="mt-0.5 text-[11px] text-muted">
+                        {{ $tv(current.renderer_label) }}
+                        <span v-if="current.source === 'custom' && current.version"> · v{{ current.version }}</span>
+                        <span v-else> · {{ $tv("Predeterminada") }}</span>
+                      </p>
+                    </div>
+                    <span
+                      v-if="current"
+                      class="shrink-0 rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-bold text-muted"
+                      data-testid="print-preview-format-badge"
+                    >{{ paperShort(current.paper) }} · {{ $tv(rendererKindLabel(current.renderer)) }}</span>
+                  </div>
+                  <div
+                    v-if="previewSwitcher.papers.length > 1 || previewSwitcher.renderers.length > 1"
+                    class="mt-3 space-y-2.5"
+                    data-testid="print-preview-switcher"
+                  >
+                    <div v-if="previewSwitcher.papers.length > 1" class="space-y-1" data-testid="print-paper-chips">
+                      <p class="text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Formato de impresión") }}</p>
+                      <div class="flex flex-wrap items-center gap-1">
+                        <button
+                          v-for="entry in previewSwitcher.papers"
+                          :key="comboKey(entry.combo)"
+                          type="button"
+                          class="rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors"
+                          :class="isSelected(entry.combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+                          :title="`${$tv(entry.combo.doc_label)} · ${entry.label}`"
+                          :data-testid="`print-combo-${entry.combo.doc_type}-${entry.combo.paper}-${entry.combo.renderer}`"
+                          @click="pickCombo(entry.combo)"
+                        >
+                          {{ entry.label }}
+                          <span v-if="entry.combo.source === 'custom' || entry.combo.has_draft">•</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div v-if="previewSwitcher.renderers.length > 1" class="space-y-1" data-testid="print-renderer-chips">
+                      <p class="text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Motor de impresión") }}</p>
+                      <div class="flex flex-wrap items-center gap-1">
+                        <button
+                          v-for="combo in previewSwitcher.renderers"
+                          :key="comboKey(combo)"
+                          type="button"
+                          class="rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors"
+                          :class="isSelected(combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+                          :data-testid="`print-renderer-${combo.doc_type}-${combo.paper}-${combo.renderer}`"
+                          @click="pickCombo(combo)"
+                        >
+                          {{ $tv(rendererKindLabel(combo.renderer)) }}
+                          <span v-if="combo.source === 'custom' || combo.has_draft">•</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-1.5">
-                <div v-if="previewHtml" class="flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised px-0.5" data-testid="print-preview-zoom">
-                  <button
-                    type="button"
-                    class="rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface"
-                    :aria-label="$tv('Reducir')"
-                    data-testid="print-preview-zoom-out"
-                    @click="stepZoom(-25)"
-                  >−</button>
-                  <button
-                    type="button"
-                    class="min-w-[44px] rounded px-1 py-1 text-[11px] font-bold text-primary hover:bg-surface"
-                    :title="$tv('Restablecer zoom')"
-                    data-testid="print-preview-zoom-value"
-                    @click="resetZoom"
-                  >{{ previewZoom }}%</button>
-                  <button
-                    type="button"
-                    class="rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface"
-                    :aria-label="$tv('Ampliar')"
-                    data-testid="print-preview-zoom-in"
-                    @click="stepZoom(25)"
-                  >+</button>
-                </div>
-                <button
-                  v-if="previewHtml && current?.renderer === 'pdf'"
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-[11px] font-bold text-muted transition-colors hover:border-accent hover:text-primary"
-                  :title="$tv('Ajustar al ancho')"
-                  data-testid="print-preview-fit-width"
-                  @click="fitPreviewToWidth()"
-                >{{ $tv("Ajustar al ancho") }}</button>
-                <button
-                  v-if="isLayoutTarget"
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
-                  :class="isLayoutActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
-                  :title="$tv('Editar diseño libre')"
-                  data-testid="print-layout-toggle"
-                  @click="toggleLayout"
-                ><GripVertical class="h-3.5 w-3.5" /> {{ $tv("Diseño libre") }}</button>
-                <button
-                  v-if="isCalibrationTarget"
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
-                  :class="isCalibrationActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
-                  :title="$tv('Calibrar posición de impresión')"
-                  data-testid="print-calibration-toggle"
-                  @click="toggleCalibration"
-                ><Move class="h-3.5 w-3.5" /> {{ $tv("Calibrar") }}</button>
-                <AppButton
-                  v-if="previewHtml || isPdfSample"
-                  variant="secondary"
-                  size="sm"
-                  :disabled="samplePdfBusy"
-                  data-testid="print-template-sample"
-                  @click="isPdfSample ? printPdfSample() : printSample()"
-                >{{ $tv("Probar muestra") }}</AppButton>
-              </div>
+              <span
+                v-if="current?.renderer === 'escpos'"
+                class="pointer-events-auto mt-0.5 rounded-full border border-warning/30 bg-warning/15 px-2 py-1 text-[10px] font-bold text-warning shadow-sm backdrop-blur"
+                data-testid="print-preview-approximate"
+              >{{ $tv("Vista aproximada") }}</span>
             </div>
 
+            <!-- 顶部居中悬浮提示（自由排版说明 / 超框警告），不占据画布高度 -->
+            <div class="pointer-events-none absolute inset-x-0 top-2 z-30 mx-auto hidden w-fit max-w-[min(560px,calc(100%-400px))] flex-col items-center gap-1.5 xl:flex">
+              <div
+                v-if="isLayoutActive"
+                class="pointer-events-auto flex max-w-full items-center gap-1.5 rounded-full border border-accent/30 bg-surface/95 px-3 py-1.5 shadow-lg backdrop-blur"
+                data-testid="print-layout-bar"
+              >
+                <GripVertical class="h-3.5 w-3.5 shrink-0 text-accent" />
+                <span class="truncate text-[11px] leading-snug text-muted">
+                  {{ isLabelLayoutTarget
+                    ? $tv("Arrastre los elementos en la etiqueta; use la esquina para cambiar el tamaño · doble clic = restablecer")
+                    : $tv("Arrastre los bloques en cualquier dirección; use la esquina para cambiar ancho y alto · doble clic = restablecer") }}
+                </span>
+              </div>
+              <div
+                v-if="previewOverflow > 0"
+                class="flex items-center gap-1.5 rounded-full border border-warning/40 bg-surface/95 px-3 py-1.5 text-[11px] font-bold text-warning shadow-lg backdrop-blur"
+                data-testid="print-preview-overflow"
+              >{{ $tv("Excede el bloque") }}: {{ previewOverflow }}</div>
+            </div>
+
+            <div v-if="previewHtml" class="relative min-h-[60vh] flex-1 overflow-hidden xl:min-h-0">
+              <iframe
+                ref="previewFrame"
+                :srcdoc="previewHtml"
+                class="h-full w-full border-0 bg-[#e8ecf2]"
+                sandbox="allow-same-origin"
+                :title="$tv('Vista previa')"
+                data-testid="print-template-preview"
+                @load="onPreviewLoad"
+              ></iframe>
+            </div>
+            <div v-else-if="isPdfSample" class="flex flex-1 items-center justify-center p-6">
+              <p class="rounded-lg border border-dashed border-line bg-surface/90 px-4 py-3 text-center text-xs text-muted">
+                {{ $tv("PDF: pulse «Probar muestra» para generar una muestra en una pestaña nueva.") }}
+              </p>
+            </div>
+            <div v-else class="flex flex-1 items-center justify-center p-6">
+              <p class="rounded-lg border border-dashed border-line bg-surface/90 px-4 py-3 text-center text-xs text-muted">
+                {{ $tv("Seleccione un formato para ver la vista previa.") }}
+              </p>
+            </div>
+
+            <!-- 校准条：浮在画布底部工具条上方 -->
             <div
               v-if="isCalibrationActive"
-              class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2"
+              class="absolute inset-x-0 bottom-14 z-40 mx-auto flex w-fit max-w-[calc(100%-1rem)] flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-accent/40 bg-surface/95 px-3 py-2 shadow-2xl backdrop-blur"
               data-testid="print-calibration-bar"
             >
               <div class="min-w-0 flex-1">
@@ -792,33 +787,124 @@
               </div>
             </div>
 
+            <!-- 画布底部悬浮工具条：缩放菜单 + 适应宽度/页面 + 自由排版/校准/试打 -->
             <div
-              v-if="previewOverflow > 0"
-              class="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-1.5 text-[11px] font-bold text-warning"
-              data-testid="print-preview-overflow"
-            >{{ $tv("Excede el bloque") }}: {{ previewOverflow }}</div>
-
-            <div v-if="previewHtml" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white" data-ui-allow-bg-white>
-              <iframe
-                ref="previewFrame"
-                :srcdoc="previewHtml"
-                class="h-[calc(94vh-300px)] min-h-[360px] w-full border-0 bg-white xl:h-full"
-                sandbox="allow-same-origin"
-                :title="$tv('Vista previa')"
-                data-testid="print-template-preview"
-                @load="onPreviewLoad"
-              ></iframe>
+              class="absolute inset-x-0 bottom-2.5 z-40 mx-auto flex w-fit max-w-[calc(100%-1rem)] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-line/80 bg-surface/95 px-1.5 py-1.5 shadow-2xl backdrop-blur"
+              data-testid="print-preview-toolbar"
+            >
+              <div v-if="previewHtml" class="relative z-50 flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised px-0.5" data-testid="print-preview-zoom">
+                <button
+                  type="button"
+                  class="relative z-50 rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface"
+                  :aria-label="$tv('Reducir')"
+                  :title="$tv('Reducir')"
+                  data-testid="print-preview-zoom-out"
+                  @click="stepZoom(-10)"
+                >−</button>
+                <button
+                  type="button"
+                  class="relative z-50 min-w-[46px] rounded px-1 py-1 text-[11px] font-bold text-primary hover:bg-surface"
+                  :title="$tv('Restablecer zoom')"
+                  data-testid="print-preview-zoom-value"
+                  :aria-expanded="zoomMenuOpen"
+                  @click="zoomMenuOpen = !zoomMenuOpen; if (zoomMenuOpen) comboMenuOpen = false"
+                >{{ previewZoom }}%</button>
+                <button
+                  type="button"
+                  class="relative z-50 rounded px-1.5 py-1 text-xs font-bold text-muted hover:bg-surface"
+                  :aria-label="$tv('Ampliar')"
+                  :title="$tv('Ampliar')"
+                  data-testid="print-preview-zoom-in"
+                  @click="stepZoom(10)"
+                >+</button>
+                <div v-if="zoomMenuOpen" class="fixed inset-0 z-40" @click="zoomMenuOpen = false"></div>
+                <div
+                  v-if="zoomMenuOpen"
+                  class="absolute bottom-full left-1/2 z-50 mb-2 w-52 -translate-x-1/2 rounded-xl border border-line bg-surface p-2 shadow-2xl"
+                  data-testid="print-preview-zoom-menu"
+                >
+                  <p class="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Zoom") }}</p>
+                  <div class="grid grid-cols-3 gap-1">
+                    <button
+                      v-for="preset in ZOOM_PRESETS"
+                      :key="preset"
+                      type="button"
+                      class="rounded-md border px-1 py-1 text-[11px] font-bold transition-colors"
+                      :class="fitMode === null && previewZoom === preset ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
+                      :data-testid="`print-preview-zoom-preset-${preset}`"
+                      @click="pickZoomPreset(preset)"
+                    >{{ preset }}%</button>
+                  </div>
+                  <div class="my-1.5 border-t border-line"></div>
+                  <button
+                    type="button"
+                    class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[11px] font-bold text-muted hover:bg-surface-raised"
+                    data-testid="print-preview-zoom-menu-fit-width"
+                    @click="pickFitWidth()"
+                  >
+                    <span>{{ $tv("Ajustar al ancho") }}</span>
+                    <Check v-if="fitMode === 'width'" class="h-3.5 w-3.5 text-accent" />
+                  </button>
+                  <button
+                    type="button"
+                    class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[11px] font-bold text-muted hover:bg-surface-raised"
+                    data-testid="print-preview-zoom-menu-fit-page"
+                    @click="pickFitPage()"
+                  >
+                    <span>{{ $tv("Ajustar a la página") }}</span>
+                    <Check v-if="fitMode === 'page'" class="h-3.5 w-3.5 text-accent" />
+                  </button>
+                </div>
+              </div>
+              <button
+                v-if="previewHtml && current?.renderer === 'pdf'"
+                type="button"
+                class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors"
+                :class="fitMode === 'width' ? 'border-accent bg-accent/15 text-accent' : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
+                :title="$tv('Ajustar al ancho')"
+                data-testid="print-preview-fit-width"
+                @click="pickFitWidth()"
+              >{{ $tv("Ajustar al ancho") }}</button>
+              <button
+                v-if="previewHtml && current?.renderer === 'pdf'"
+                type="button"
+                class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors"
+                :class="fitMode === 'page' ? 'border-accent bg-accent/15 text-accent' : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
+                :title="$tv('Ajustar a la página')"
+                data-testid="print-preview-fit-page"
+                @click="pickFitPage()"
+              >{{ $tv("Ajustar a la página") }}</button>
+              <button
+                v-if="isLayoutTarget"
+                type="button"
+                class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
+                :class="isLayoutActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+                :title="$tv('Editar diseño libre')"
+                data-testid="print-layout-toggle"
+                @click="toggleLayout"
+              ><GripVertical class="h-3.5 w-3.5" /> {{ $tv("Diseño libre") }}</button>
+              <button
+                v-if="isCalibrationTarget"
+                type="button"
+                class="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
+                :class="isCalibrationActive ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
+                :title="$tv('Calibrar posición de impresión')"
+                data-testid="print-calibration-toggle"
+                @click="toggleCalibration"
+              ><Move class="h-3.5 w-3.5" /> {{ $tv("Calibrar") }}</button>
+              <AppButton
+                v-if="previewHtml || isPdfSample"
+                variant="secondary"
+                size="sm"
+                :disabled="samplePdfBusy"
+                data-testid="print-template-sample"
+                @click="isPdfSample ? printPdfSample() : printSample()"
+              >{{ $tv("Probar muestra") }}</AppButton>
             </div>
-            <p v-else-if="isPdfSample" class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
-              {{ $tv("PDF: pulse «Probar muestra» para generar una muestra en una pestaña nueva.") }}
-            </p>
-            <p v-else class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
-              {{ $tv("Seleccione un formato para ver la vista previa.") }}
-            </p>
           </div>
 
           <!-- 右侧属性面板：当前单据信息，或自由排版时的区块与样式设置 -->
-          <aside v-show="!focusCanvas" class="min-h-0 min-w-0 border-t border-line bg-surface p-3 xl:overflow-y-auto xl:border-l xl:border-t-0" data-testid="print-inspector">
+          <aside v-show="!focusCanvas" class="min-h-0 min-w-0 border-t border-line bg-surface p-3 pt-12 xl:overflow-y-auto xl:border-l xl:border-t-0" data-testid="print-inspector">
             <div v-if="loadingDetail" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
             <div v-else-if="draft" class="space-y-3">
               <div class="flex items-center justify-between gap-2">
@@ -1179,7 +1265,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Maximize2, Minimize2, MoreHorizontal, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Maximize2, Minimize2, MoreHorizontal, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -1403,15 +1489,23 @@ function applyPreset(preset) {
 }
 
 const ZOOM_KEY = "novapos_print_preview_zoom";
+const ZOOM_PRESETS = [50, 75, 100, 125, 150, 200];
+const ZOOM_MIN = 50;
+const ZOOM_MAX = 250;
+const ZOOM_STEP = 10;
 function readPreviewZoom() {
   try {
     const n = Number(localStorage.getItem(ZOOM_KEY));
-    return Number.isFinite(n) && n >= 50 && n <= 250 ? Math.round(n / 25) * 25 : 100;
+    return Number.isFinite(n) && n >= ZOOM_MIN && n <= ZOOM_MAX ? Math.round(n / 5) * 5 : 100;
   } catch {
     return 100;
   }
 }
 const previewZoom = ref(readPreviewZoom());
+const fitMode = ref(null); // 'width' | 'page' | null；手动缩放后不随窗口/面板变化自动改动
+const zoomMenuOpen = ref(false);
+const comboMenuOpen = ref(false);
+let zoomResizeRaf = null;
 
 function applyPreviewZoom() {
   const doc = previewFrame.value?.contentDocument;
@@ -1419,7 +1513,7 @@ function applyPreviewZoom() {
 }
 
 function setPreviewZoom(value, persist = true) {
-  previewZoom.value = Math.max(50, Math.min(250, Math.round(value)));
+  previewZoom.value = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(value)));
   if (persist) {
     try {
       localStorage.setItem(ZOOM_KEY, String(previewZoom.value));
@@ -1429,8 +1523,21 @@ function setPreviewZoom(value, persist = true) {
   }
   applyPreviewZoom();
 }
-const stepZoom = (delta) => setPreviewZoom(previewZoom.value + delta);
-const resetZoom = () => setPreviewZoom(100);
+const stepZoom = (delta) => {
+  fitMode.value = null;
+  zoomMenuOpen.value = false;
+  setPreviewZoom(previewZoom.value + delta);
+};
+const resetZoom = () => {
+  fitMode.value = null;
+  zoomMenuOpen.value = false;
+  setPreviewZoom(100);
+};
+function pickZoomPreset(preset) {
+  fitMode.value = null;
+  setPreviewZoom(preset);
+  zoomMenuOpen.value = false;
+}
 
 function fitPreviewToWidth(persist = true) {
   const frame = previewFrame.value;
@@ -1440,16 +1547,61 @@ function fitPreviewToWidth(persist = true) {
   if (!sheet) return;
   const baseWidth = Math.max(200, Number(sheet.offsetWidth) || 794);
   const available = Math.max(200, (Number(frame.clientWidth) || 800) - 28);
-  const target = Math.max(50, Math.min(250, Math.round((available / baseWidth) * 100 / 5) * 5));
+  const target = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round((available / baseWidth) * 100 / 5) * 5));
+  fitMode.value = "width";
   setPreviewZoom(target, persist);
 }
+
+function fitPreviewToPage(persist = true) {
+  const frame = previewFrame.value;
+  const doc = frame?.contentDocument;
+  if (!frame || !doc || current.value?.renderer !== "pdf") return;
+  const sheet = doc.querySelector(".sheet");
+  if (!sheet) return;
+  const baseWidth = Math.max(200, Number(sheet.offsetWidth) || 794);
+  const baseHeight = Math.max(200, Number(sheet.offsetHeight) || 1123);
+  const availableW = Math.max(200, (Number(frame.clientWidth) || 800) - 28);
+  const availableH = Math.max(200, (Number(frame.clientHeight) || 800) - 28);
+  const target = Math.max(
+    ZOOM_MIN,
+    Math.min(ZOOM_MAX, Math.floor(Math.min(availableW / baseWidth, availableH / baseHeight) * 100 / 5) * 5),
+  );
+  fitMode.value = "page";
+  setPreviewZoom(target, persist);
+}
+function pickFitWidth() {
+  zoomMenuOpen.value = false;
+  fitPreviewToWidth();
+}
+function pickFitPage() {
+  zoomMenuOpen.value = false;
+  fitPreviewToPage();
+}
+function refitIfFollowing(persist = false) {
+  if (fitMode.value === "width") fitPreviewToWidth(persist);
+  else if (fitMode.value === "page") fitPreviewToPage(persist);
+}
+function onEditorWindowResize() {
+  if (!editorOpen.value || !fitMode.value) return;
+  if (zoomResizeRaf) cancelAnimationFrame(zoomResizeRaf);
+  zoomResizeRaf = requestAnimationFrame(() => {
+    zoomResizeRaf = null;
+    refitIfFollowing(false);
+  });
+}
+
 const autoFitAttempted = ref(false);
 const focusCanvas = ref(false);
+
+function pickCombo(combo) {
+  comboMenuOpen.value = false;
+  switchCombo(combo);
+}
 
 async function toggleFocusCanvas() {
   focusCanvas.value = !focusCanvas.value;
   await nextTick();
-  fitPreviewToWidth();
+  refitIfFollowing();
 }
 
 function selectDoc(group) {
@@ -1469,6 +1621,8 @@ function closeEditor() {
   layoutBaseline.value = {};
   focusCanvas.value = false;
   blockMenuType.value = "";
+  comboMenuOpen.value = false;
+  zoomMenuOpen.value = false;
   moreMenuOpen.value = false;
   editorOpen.value = false;
 }
@@ -1477,6 +1631,8 @@ function onEditorVisible(visible) {
   if (!visible) {
     frozenPreviewHtml.value = null;
     focusCanvas.value = false;
+    comboMenuOpen.value = false;
+    zoomMenuOpen.value = false;
   }
   editorOpen.value = visible;
 }
@@ -2226,9 +2382,24 @@ function isEditableTarget(target) {
 
 function onHistoryKeydown(e) {
   if (!editorOpen.value || !(e.ctrlKey || e.metaKey)) return;
-  const key = String(e.key || "").toLowerCase();
-  if (key !== "z" && key !== "y") return;
   if (isEditableTarget(e.target)) return;
+  const key = String(e.key || "").toLowerCase();
+  if (key === "=" || key === "+") {
+    e.preventDefault();
+    stepZoom(ZOOM_STEP);
+    return;
+  }
+  if (key === "-") {
+    e.preventDefault();
+    stepZoom(-ZOOM_STEP);
+    return;
+  }
+  if (key === "0") {
+    e.preventDefault();
+    resetZoom();
+    return;
+  }
+  if (key !== "z" && key !== "y") return;
   e.preventDefault();
   if (key === "y" || (key === "z" && e.shiftKey)) redoDraft();
   else undoDraft();
@@ -2289,6 +2460,9 @@ function switchCombo(combo) {
 async function selectCombo(combo) {
   const requestId = ++comboRequestId;
   autoFitAttempted.value = false;
+  fitMode.value = null;
+  comboMenuOpen.value = false;
+  zoomMenuOpen.value = false;
   blockMenuType.value = "";
   moreMenuOpen.value = false;
   current.value = { ...combo };
@@ -2824,7 +2998,12 @@ function onPreviewLoad() {
       border-radius: 3px; background: #4f8cff; opacity: .75;
     }
     .pdf-block > .layout-resize-handle.x:hover::after { opacity: 1; }
-    .viewport { padding: 10px 10px 16px !important; gap: 5px !important; }
+    .viewport {
+      padding: 10px 10px 76px !important;
+      gap: 5px !important;
+      align-items: flex-start !important;
+    }
+    .viewport > * { margin-left: auto !important; margin-right: auto !important; }
   `;
   doc.head.appendChild(style);
 
@@ -2910,7 +3089,7 @@ function onPreviewLoad() {
   const onWheel = (e) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    stepZoom(e.deltaY < 0 ? 25 : -25);
+    stepZoom(e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP);
   };
 
   doc.addEventListener("pointerdown", onPointerDown);
@@ -3617,7 +3796,9 @@ onBeforeUnmount(() => {
   if (previewCleanup) previewCleanup();
   if (flashTimer) clearTimeout(flashTimer);
   stopHistoryTimer();
+  if (zoomResizeRaf) cancelAnimationFrame(zoomResizeRaf);
   window.removeEventListener("keydown", onHistoryKeydown);
+  window.removeEventListener("resize", onEditorWindowResize);
 });
 
 const samplePdfBusy = ref(false);
@@ -3762,6 +3943,7 @@ async function loadVersion(version) {
 
 onMounted(async () => {
   window.addEventListener("keydown", onHistoryKeydown);
+  window.addEventListener("resize", onEditorWindowResize);
   try {
     meta.value = await printTemplatesApi.meta();
   } catch (err) {

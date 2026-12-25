@@ -430,3 +430,17 @@ CREATE INDEX ix_print_template_key
 - **自动适应宽度**：PDF 预览首次加载不再要求当前缩放为 100%，直接按画布宽度适配（不写入本地偏好）；适配宽度按 `frame.clientWidth - 28` 计算，常规三栏下 A4 由约 80–90% 提升到 105% 满宽。
 - **仅画布模式**：顶部新增「Solo lienzo / Mostrar paneles」切换（`print-focus-toggle`，`aria-pressed`），激活后隐藏左右栏并切换为单列网格，画布占满弹窗宽度并重新适配缩放（1512×900 下 A4 实测 180%）；退出后恢复三栏与 105% 缩放，关闭编辑器自动退出仅画布模式。
 - **词库与验证**：`phrasebook.js` 新增 `Solo lienzo`（仅画布 / Canvas only）与 `Mostrar paneles`（显示面板 / Show panels），重建 `phrasebook-{zh,en,es}.json`；打印相关 11 文件 / 75 tests、`npm run i18n:check`、`vite build` 通过；Playwright 实测 1512×900 A4 普通模式（预览 iframe 879×672、起点 y=147、缩放 105%）、自由排版（工具条保持单行 46px、提示可见）、仅画布模式（iframe 1447×672、缩放 180%）、恢复三栏与 80 mm 小票切换均正常。
+
+## 二十八、全高悬浮画布与缩放优化（2026-12-25 续）
+
+- **顶部信息全部移入画布悬浮层**：删除编辑器顶部独立的标题/纸张切换栏与预览工具条，主三栏从弹窗顶部直接开始；1512×900 下预览 iframe 由 `879×672 / y=147` 提升为 `897×801 / y=27`（可用高度 +129px、起点上移 120px），左栏、画布、右栏均用满弹窗高度（底部仍保留保存操作栏）。
+- **左上角单据胶囊**：`print-preview-switcher-toggle` 默认只显示 `单据 · 纸张 + 引擎` 一枚半透明胶囊；点击展开 `print-preview-switcher-popover`，内含标题/副标题、A4·PDF 徽标（`print-preview-format-badge`）、纸张芯片与引擎芯片（保留原 `print-preview-switcher` / `print-combo-*` / `print-renderer-*` 标识），选择后自动收起。
+- **右上角窗口操作**：仅画布/显示面板、撤销/重做、未保存标记、关闭悬浮在弹窗右上角（`print-editor-window-controls`）；普通模式浮于 304px 右栏上方（右栏增加 `pt-12` 避让），仅画布模式浮于画布右上角。
+- **底部悬浮工具条**：缩放簇（−、百分比菜单、+）、适应宽度、适应页面（`print-preview-fit-page`）、自由排版、校准、试打样张收进画布底部居中半透明工具条（`print-preview-toolbar`），不再占用独立行；自由排版说明与超框警告改为画布顶部居中悬浮胶囊（`print-layout-bar` / `print-preview-overflow`），校准条改为底部悬浮层。
+- **缩放优化**：
+  - 步进由 ±25% 细化为 ±10%；点击百分比打开缩放菜单（`print-preview-zoom-menu`）：50/75/100/125/150/200% 预设 + 适应宽度 + 适应页面；Ctrl+滚轮 ±10%，Ctrl+`+`/`-`/`0` 放大/缩小/100%。
+  - 新增 `fitPreviewToPage`：按画布宽高同时适配整页（1512×900 下 A4 为 65%，整页与工具栏均可见）；`fitPreviewToWidth` 在常规三栏为 110%、仅画布模式为 180%。
+  - 用 `fitMode` 记录「适应宽度 / 适应页面 / 手动」：处于适应模式时窗口缩放或切换仅画布会自动重新适配（1512→1280：宽度 110%→80%，页面 65%→60%），手动缩放（如 150%）后窗口变化保持不变。
+  - 预览 `.viewport` 改为 `align-items:flex-start` + 子项左右 `margin:auto` 并加底部 76px 留白：放大超出画布后左边缘仍可完整滚动到（150% 时页面 left=15px，不再出现 flex 居中裁掉左侧的问题），底部可滚过悬浮工具条。
+- **词库**：新增 `Ajustar a la página`（适应页面 / Fit to page）、`Zoom`（缩放 / Zoom），重建 `phrasebook-{zh,en,es}.json`。
+- **验证**：前端全量 54 文件 / 245 tests、`npm run i18n:check`、`vite build` 通过；Playwright 实测 1512×900 普通/缩放菜单/适应页面/150% 手动缩放/仅画布/自由排版（工具条保持单行 46px、顶部提示不挤压画布）、1280×800 布局、80 mm 小票胶囊切换与自由排版拖拽（头部区块拖动后几何面板 X=0 / Y=3.5mm）均正常，页面无横向溢出。
