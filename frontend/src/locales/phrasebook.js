@@ -4769,6 +4769,7 @@ Object.assign(PHRASEBOOK, {
   "Ajustar al ancho": { zh: "适应宽度", en: "Fit to width" },
   "Ajustar a la página": { zh: "适应页面", en: "Fit to page" },
   "Zoom": { zh: "缩放", en: "Zoom" },
+  "Mover lienzo": { zh: "移动画布", en: "Pan canvas" },
   "Solo lienzo": { zh: "仅画布", en: "Canvas only" },
   "Mostrar paneles": { zh: "显示面板", en: "Show panels" },
   "Active «Diseño libre» para mover bloques y ajustar su estilo.": { zh: "开启「自由排版」即可移动区块并调整样式。", en: "Turn on Free layout to move blocks and adjust their style." },

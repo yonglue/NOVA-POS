@@ -792,6 +792,16 @@
               class="absolute inset-x-0 bottom-2.5 z-40 mx-auto flex w-fit max-w-[calc(100%-1rem)] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-line/80 bg-surface/95 px-1.5 py-1.5 shadow-2xl backdrop-blur"
               data-testid="print-preview-toolbar"
             >
+              <button
+                type="button"
+                class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors"
+                :class="panMode ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
+                :title="$tv('Mover lienzo')"
+                :aria-label="$tv('Mover lienzo')"
+                :aria-pressed="panMode"
+                data-testid="print-pan-toggle"
+                @click="togglePanMode"
+              ><Hand class="h-4 w-4" /></button>
               <div v-if="previewHtml" class="relative z-50 flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised px-0.5" data-testid="print-preview-zoom">
                 <button
                   type="button"
@@ -1265,7 +1275,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Maximize2, Minimize2, MoreHorizontal, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Hand, Maximize2, Minimize2, MoreHorizontal, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -1592,6 +1602,50 @@ function onEditorWindowResize() {
 
 const autoFitAttempted = ref(false);
 const focusCanvas = ref(false);
+const panMode = ref(false);
+const spaceHeld = ref(false);
+
+function syncPanCursor() {
+  const doc = previewFrame.value?.contentDocument;
+  if (!doc?.body) return;
+  doc.body.classList.toggle("is-pan-ready", panMode.value || spaceHeld.value);
+  if (!panMode.value && !spaceHeld.value) doc.body.classList.remove("is-panning");
+}
+
+function togglePanMode() {
+  panMode.value = !panMode.value;
+  syncPanCursor();
+}
+
+function isSpaceKey(e) {
+  return e?.code === "Space" || e?.key === " " || e?.key === "Spacebar";
+}
+
+function onPanKeyDown(e) {
+  if (!editorOpen.value || isEditableTarget(e.target) || !isSpaceKey(e)) return;
+  e.preventDefault();
+  if (!spaceHeld.value) {
+    spaceHeld.value = true;
+    syncPanCursor();
+  }
+}
+
+function onPanKeyUp(e) {
+  if (!isSpaceKey(e)) return;
+  if (spaceHeld.value) e.preventDefault();
+  if (spaceHeld.value) {
+    spaceHeld.value = false;
+    syncPanCursor();
+  }
+}
+
+function onPanWindowBlur() {
+  if (!spaceHeld.value) return;
+  spaceHeld.value = false;
+  syncPanCursor();
+}
+
+watch([panMode, spaceHeld], () => syncPanCursor());
 
 function pickCombo(combo) {
   comboMenuOpen.value = false;
@@ -1620,6 +1674,8 @@ function closeEditor() {
   layoutMode.value = false;
   layoutBaseline.value = {};
   focusCanvas.value = false;
+  panMode.value = false;
+  spaceHeld.value = false;
   blockMenuType.value = "";
   comboMenuOpen.value = false;
   zoomMenuOpen.value = false;
@@ -1631,6 +1687,8 @@ function onEditorVisible(visible) {
   if (!visible) {
     frozenPreviewHtml.value = null;
     focusCanvas.value = false;
+    panMode.value = false;
+    spaceHeld.value = false;
     comboMenuOpen.value = false;
     zoomMenuOpen.value = false;
   }
@@ -2461,6 +2519,7 @@ async function selectCombo(combo) {
   const requestId = ++comboRequestId;
   autoFitAttempted.value = false;
   fitMode.value = null;
+  spaceHeld.value = false;
   comboMenuOpen.value = false;
   zoomMenuOpen.value = false;
   blockMenuType.value = "";
@@ -2905,6 +2964,7 @@ function onPreviewLoad() {
   const doc = previewFrame.value?.contentDocument;
   if (!doc) return;
   previewOverflow.value = 0;
+  syncPanCursor();
   const blocks = Array.from(doc.querySelectorAll("[data-block-type]"));
   if (!blocks.length) return;
 
@@ -3004,6 +3064,8 @@ function onPreviewLoad() {
       align-items: flex-start !important;
     }
     .viewport > * { margin-left: auto !important; margin-right: auto !important; }
+    body.is-pan-ready, body.is-pan-ready *, body.is-layout-editing body.is-pan-ready *, body.is-calibrating body.is-pan-ready * { cursor: grab !important; user-select: none !important; }
+    body.is-panning, body.is-panning *, body.is-layout-editing body.is-panning *, body.is-calibrating body.is-panning * { cursor: grabbing !important; user-select: none !important; }
   `;
   doc.head.appendChild(style);
 
@@ -3092,8 +3154,54 @@ function onPreviewLoad() {
     stepZoom(e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP);
   };
 
+  // ── 画布平移：手形工具 / 空格临时平移 / 中键拖动 ──────────────────────
+  let panState = null;
+  const panRoot = doc.scrollingElement || doc.documentElement;
+  const isPanGesture = (e) =>
+    Boolean(e) && (panMode.value || spaceHeld.value || e.button === 1);
+  const onPanPointerMove = (e) => {
+    if (!panState) return;
+    if (e.pointerId !== undefined && panState.pointerId !== undefined && e.pointerId !== panState.pointerId) return;
+    e.preventDefault();
+    const dx = e.clientX - panState.x;
+    const dy = e.clientY - panState.y;
+    panRoot.scrollLeft = Math.max(0, panState.left - dx);
+    panRoot.scrollTop = Math.max(0, panState.top - dy);
+  };
+  const onPanPointerUp = (e) => {
+    if (!panState) return;
+    e?.preventDefault?.();
+    panState = null;
+    doc.body.classList.remove("is-panning");
+    syncPanCursor();
+    doc.removeEventListener("pointermove", onPanPointerMove, true);
+    doc.removeEventListener("pointerup", onPanPointerUp, true);
+    doc.removeEventListener("pointercancel", onPanPointerUp, true);
+  };
+  const onPanPointerDown = (e) => {
+    if (!isPanGesture(e)) return;
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    panState = {
+      x: e.clientX,
+      y: e.clientY,
+      left: panRoot.scrollLeft || 0,
+      top: panRoot.scrollTop || 0,
+      pointerId: e.pointerId,
+    };
+    doc.body.classList.remove("is-pan-ready");
+    doc.body.classList.add("is-panning");
+    doc.addEventListener("pointermove", onPanPointerMove, true);
+    doc.addEventListener("pointerup", onPanPointerUp, true);
+    doc.addEventListener("pointercancel", onPanPointerUp, true);
+  };
+
+  doc.addEventListener("pointerdown", onPanPointerDown, true);
   doc.addEventListener("pointerdown", onPointerDown);
   doc.addEventListener("keydown", onHistoryKeydown);
+  doc.addEventListener("keydown", onPanKeyDown);
+  doc.addEventListener("keyup", onPanKeyUp);
   doc.addEventListener("wheel", onWheel, { passive: false });
   applyPreviewZoom();
   if (!autoFitAttempted.value && current.value?.renderer === "pdf") {
@@ -3749,11 +3857,18 @@ function onPreviewLoad() {
       activeCalibrationCleanup = null;
       activeColCleanup?.();
       activeColCleanup = null;
+      doc.removeEventListener("pointerdown", onPanPointerDown, true);
+      doc.removeEventListener("pointermove", onPanPointerMove, true);
+      doc.removeEventListener("pointerup", onPanPointerUp, true);
+      doc.removeEventListener("pointercancel", onPanPointerUp, true);
       doc.removeEventListener("pointerdown", onPointerDown);
       doc.removeEventListener("pointermove", onMove);
       doc.removeEventListener("pointerup", onUp);
       doc.removeEventListener("keydown", onHistoryKeydown);
+      doc.removeEventListener("keydown", onPanKeyDown);
+      doc.removeEventListener("keyup", onPanKeyUp);
       doc.removeEventListener("wheel", onWheel);
+      doc.body.classList.remove("is-panning", "is-pan-ready");
       for (const handle of handles) handle.remove();
       resizeTip?.remove();
       resizeTip = null;
@@ -3798,6 +3913,9 @@ onBeforeUnmount(() => {
   stopHistoryTimer();
   if (zoomResizeRaf) cancelAnimationFrame(zoomResizeRaf);
   window.removeEventListener("keydown", onHistoryKeydown);
+  window.removeEventListener("keydown", onPanKeyDown);
+  window.removeEventListener("keyup", onPanKeyUp);
+  window.removeEventListener("blur", onPanWindowBlur);
   window.removeEventListener("resize", onEditorWindowResize);
 });
 
@@ -3943,6 +4061,9 @@ async function loadVersion(version) {
 
 onMounted(async () => {
   window.addEventListener("keydown", onHistoryKeydown);
+  window.addEventListener("keydown", onPanKeyDown);
+  window.addEventListener("keyup", onPanKeyUp);
+  window.addEventListener("blur", onPanWindowBlur);
   window.addEventListener("resize", onEditorWindowResize);
   try {
     meta.value = await printTemplatesApi.meta();
