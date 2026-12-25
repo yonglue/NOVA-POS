@@ -293,14 +293,22 @@
             <div v-if="draft.settings" class="space-y-2 rounded-lg border border-line bg-surface-raised p-3" data-testid="print-template-settings">
               <p class="text-xs font-bold text-primary">{{ $tv("Ajustes generales de impresión") }}</p>
               <div class="space-y-2">
-                <div v-for="opt in templateSettingsOptions" :key="opt.key" class="flex flex-wrap items-center justify-between gap-2">
-                  <label :for="`print-setting-${opt.key}`" class="text-[11px] leading-tight text-muted">{{ $tv(opt.label) }}</label>
+                <div
+                  v-for="opt in templateSettingsOptions"
+                  :key="opt.key"
+                  :class="opt.type === 'bool' ? 'flex items-start justify-between gap-2' : 'flex flex-wrap items-center justify-between gap-2'"
+                >
+                  <label
+                    :for="`print-setting-${opt.key}`"
+                    class="text-[11px] leading-tight text-muted"
+                    :class="opt.type === 'bool' ? 'min-w-0 flex-1' : ''"
+                  >{{ $tv(opt.label) }}</label>
                   <input
                     v-if="opt.type === 'bool'"
                     :id="`print-setting-${opt.key}`"
                     v-model="draft.settings[opt.key]"
                     type="checkbox"
-                    class="h-4 w-4 accent-accent"
+                    class="mt-0.5 h-4 w-4 shrink-0 accent-accent"
                     :data-testid="`print-setting-${opt.key}`"
                   />
                   <input
@@ -423,14 +431,22 @@
                   v-if="block.enabled && blockOptions(block.type).length && openBlocks[block.type] === true"
                   class="space-y-1.5 border-t border-line px-2 py-2"
                 >
-                  <div v-for="opt in genericBlockOptions(block.type)" :key="opt.key" class="flex flex-wrap items-center justify-between gap-2">
-                    <label :for="`opt-${block.type}-${opt.key}`" class="text-xs text-muted">{{ $tv(opt.label) }}</label>
+                  <div
+                    v-for="opt in genericBlockOptions(block.type)"
+                    :key="opt.key"
+                    :class="opt.type === 'bool' ? 'flex items-start justify-between gap-2' : 'flex flex-wrap items-center justify-between gap-2'"
+                  >
+                    <label
+                      :for="`opt-${block.type}-${opt.key}`"
+                      class="text-xs text-muted"
+                      :class="opt.type === 'bool' ? 'min-w-0 flex-1 leading-snug' : ''"
+                    >{{ $tv(opt.label) }}</label>
                     <input
                       v-if="opt.type === 'bool'"
                       :id="`opt-${block.type}-${opt.key}`"
                       v-model="block.options[opt.key]"
                       type="checkbox"
-                      class="h-4 w-4 accent-accent"
+                      class="mt-0.5 h-4 w-4 shrink-0 accent-accent"
                     />
                     <input
                       v-else-if="opt.type === 'int' || opt.type === 'float'"
@@ -1490,6 +1506,7 @@ function applyPreset(preset) {
   calibrationMode.value = false;
   layoutMode.value = false;
   layoutBaseline.value = {};
+  clearLayoutEntryState();
   const next = applyPresetToDraft(draft.value, preset.body, family.value);
   draft.value = next;
   history.record(JSON.stringify(next));
@@ -1549,7 +1566,14 @@ function pickZoomPreset(preset) {
   zoomMenuOpen.value = false;
 }
 
-function fitPreviewToWidth(persist = true) {
+function resetPreviewScroll(doc = previewFrame.value?.contentDocument) {
+  const scroller = doc?.scrollingElement || doc?.documentElement;
+  if (!scroller) return;
+  scroller.scrollLeft = 0;
+  scroller.scrollTop = 0;
+}
+
+function fitPreviewToWidth(persist = true, resetScroll = false) {
   const frame = previewFrame.value;
   const doc = frame?.contentDocument;
   if (!frame || !doc || current.value?.renderer !== "pdf") return;
@@ -1560,9 +1584,10 @@ function fitPreviewToWidth(persist = true) {
   const target = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round((available / baseWidth) * 100 / 5) * 5));
   fitMode.value = "width";
   setPreviewZoom(target, persist);
+  if (resetScroll) resetPreviewScroll(doc);
 }
 
-function fitPreviewToPage(persist = true) {
+function fitPreviewToPage(persist = true, resetScroll = false) {
   const frame = previewFrame.value;
   const doc = frame?.contentDocument;
   if (!frame || !doc || current.value?.renderer !== "pdf") return;
@@ -1578,14 +1603,15 @@ function fitPreviewToPage(persist = true) {
   );
   fitMode.value = "page";
   setPreviewZoom(target, persist);
+  if (resetScroll) resetPreviewScroll(doc);
 }
 function pickFitWidth() {
   zoomMenuOpen.value = false;
-  fitPreviewToWidth();
+  fitPreviewToWidth(true, true);
 }
 function pickFitPage() {
   zoomMenuOpen.value = false;
-  fitPreviewToPage();
+  fitPreviewToPage(true, true);
 }
 function refitIfFollowing(persist = false) {
   if (fitMode.value === "width") fitPreviewToWidth(persist);
@@ -1671,8 +1697,10 @@ function selectDoc(group) {
 function closeEditor() {
   frozenPreviewHtml.value = null;
   calibrationMode.value = false;
+  revertUnchangedLayoutOnExit();
   layoutMode.value = false;
   layoutBaseline.value = {};
+  clearLayoutEntryState();
   focusCanvas.value = false;
   panMode.value = false;
   spaceHeld.value = false;
@@ -1686,6 +1714,10 @@ function closeEditor() {
 function onEditorVisible(visible) {
   if (!visible) {
     frozenPreviewHtml.value = null;
+    revertUnchangedLayoutOnExit();
+    layoutMode.value = false;
+    layoutBaseline.value = {};
+    clearLayoutEntryState();
     focusCanvas.value = false;
     panMode.value = false;
     spaceHeld.value = false;
@@ -1744,7 +1776,25 @@ function toggleAllBlocks() {
   openBlocks.value = next;
 }
 
-const dirty = computed(() => Boolean(draft.value) && JSON.stringify(draft.value) !== savedSnapshot.value);
+const dirty = computed(() => {
+  if (!draft.value) return false;
+  // 进入自由排版时自动采集坐标属于预览态：即使已写入 draft.positions，
+  // 只要几何未变、仅做进入时的临时采集，就不应显示「未保存的更改」。
+  if (
+    layoutMode.value &&
+    layoutAutoCaptured.value &&
+    layoutEntryDraft.value &&
+    JSON.stringify(draft.value.positions ?? null) === layoutCapturedPositions.value
+  ) {
+    const probe = JSON.parse(JSON.stringify(draft.value));
+    if (layoutEntryPositions.value == null) delete probe.positions;
+    else probe.positions = JSON.parse(JSON.stringify(layoutEntryPositions.value));
+    if (JSON.stringify(probe) === layoutEntryDraft.value) {
+      return JSON.stringify(probe) !== savedSnapshot.value;
+    }
+  }
+  return JSON.stringify(draft.value) !== savedSnapshot.value;
+});
 
 const blockLabel = (type) => blockDefs.value[type]?.label || type;
 const blockOptions = (type) =>
@@ -1983,6 +2033,11 @@ watch(isCalibrationActive, () => {
 
 const layoutMode = ref(false);
 const layoutBaseline = ref({});
+// 进入自由排版时临时生成的坐标：若未手动改动几何/样式，退出时自动还原，不计入未保存更改。
+const layoutEntryDraft = ref("");
+const layoutEntryPositions = ref(null);
+const layoutCapturedPositions = ref("");
+const layoutAutoCaptured = ref(false);
 const layoutOverlap = ref(0);
 const previewOverflow = ref(0);
 const A4_LAYOUT_BLOCKS = ["header", "parties", "items", "totals", "payments", "notes", "signatures"];
@@ -2206,12 +2261,58 @@ function removeLayoutBox(type) {
   if (!Object.keys(map).length) delete draft.value.positions;
 }
 
+function clearLayoutEntryState() {
+  layoutEntryDraft.value = "";
+  layoutEntryPositions.value = null;
+  layoutCapturedPositions.value = "";
+  layoutAutoCaptured.value = false;
+}
+
+function markLayoutAutoCapture() {
+  if (!layoutMode.value || !draft.value) return;
+  layoutAutoCaptured.value = true;
+  layoutCapturedPositions.value = JSON.stringify(draft.value.positions ?? null);
+}
+
+function revertUnchangedLayoutOnExit() {
+  if (!layoutMode.value || !draft.value || !layoutAutoCaptured.value) {
+    clearLayoutEntryState();
+    return;
+  }
+  const currentPositions = draft.value.positions ?? null;
+  if (JSON.stringify(currentPositions) !== layoutCapturedPositions.value) {
+    clearLayoutEntryState();
+    return;
+  }
+  const entryPositions = layoutEntryPositions.value;
+  const entryDraft = layoutEntryDraft.value;
+  const probe = JSON.parse(JSON.stringify(draft.value));
+  if (entryPositions == null) delete probe.positions;
+  else probe.positions = JSON.parse(JSON.stringify(entryPositions));
+  if (entryDraft && JSON.stringify(probe) === entryDraft) {
+    // 仅发生了进入自由排版时的自动坐标采集，还原到进入前状态。
+    stopHistoryTimer();
+    frozenPreviewHtml.value = null;
+    draft.value = JSON.parse(entryDraft);
+    layoutBaseline.value = entryPositions ? JSON.parse(JSON.stringify(entryPositions)) : {};
+    if (savedSnapshot.value === entryDraft) resetHistory(draft.value);
+  } else if (entryPositions == null) {
+    delete draft.value.positions;
+    layoutBaseline.value = {};
+  } else {
+    draft.value.positions = JSON.parse(JSON.stringify(entryPositions));
+    layoutBaseline.value = JSON.parse(JSON.stringify(entryPositions));
+  }
+  clearLayoutEntryState();
+}
+
 function clearLayoutPositions() {
   if (draft.value && draft.value.positions) delete draft.value.positions;
   layoutBaseline.value = {};
   layoutOverlap.value = 0;
   selectedLayoutBlock.value = "";
   layoutMode.value = false;
+  clearLayoutEntryState();
 }
 
 function restoreLayoutBlock(type) {
@@ -2246,7 +2347,14 @@ function restoreLayoutBlock(type) {
 function toggleLayout() {
   if (!layoutMode.value) {
     layoutBaseline.value = JSON.parse(JSON.stringify(draft.value?.positions || {}));
+    layoutEntryDraft.value = JSON.stringify(draft.value ?? null);
+    layoutEntryPositions.value = draft.value?.positions
+      ? JSON.parse(JSON.stringify(draft.value.positions))
+      : null;
+    layoutCapturedPositions.value = "";
+    layoutAutoCaptured.value = false;
   } else {
+    revertUnchangedLayoutOnExit();
     selectedLayoutBlock.value = "";
   }
   layoutMode.value = !layoutMode.value;
@@ -2295,6 +2403,7 @@ function captureA4LayoutPositions(doc, blocks, fillMissingOnly = false) {
   if (!changed) return false;
   if (!Object.keys(map).length) delete draft.value.positions;
   layoutBaseline.value = JSON.parse(JSON.stringify(layoutPositions(false) || {}));
+  markLayoutAutoCapture();
   return true;
 }
 
@@ -2324,6 +2433,7 @@ function captureLabelLayoutPositions(doc, blocks) {
   if (!Object.keys(positions).length) return false;
   draft.value.positions = positions;
   layoutBaseline.value = JSON.parse(JSON.stringify(positions));
+  markLayoutAutoCapture();
   return true;
 }
 
@@ -2486,6 +2596,7 @@ function applyDetail(detail) {
   calibrationMode.value = false;
   layoutMode.value = false;
   layoutBaseline.value = {};
+  clearLayoutEntryState();
   const body = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
   if (!body.settings) {
     body.settings = { ...(meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false }) };
@@ -2511,6 +2622,7 @@ let comboRequestId = 0;
 
 function switchCombo(combo) {
   if (!combo || isSelected(combo)) return;
+  revertUnchangedLayoutOnExit();
   if (dirty.value && !window.confirm(localize("Hay cambios sin guardar. ¿Descartar?"))) return;
   selectCombo(combo);
 }
@@ -2519,6 +2631,7 @@ async function selectCombo(combo) {
   const requestId = ++comboRequestId;
   autoFitAttempted.value = false;
   fitMode.value = null;
+  clearLayoutEntryState();
   spaceHeld.value = false;
   comboMenuOpen.value = false;
   zoomMenuOpen.value = false;

@@ -452,3 +452,11 @@ CREATE INDEX ix_print_template_key
 - **滚动画布与光标反馈**：平移直接修改 iframe 的 `scrollingElement.scrollLeft/scrollTop`，缩放（CSS zoom）下位移与鼠标移动保持 1:1；手形/空格时画布内显示 `grab` 光标，拖动中显示 `grabbing`，关闭编辑器、弹窗隐藏、切换单据或窗口失焦时自动复位状态；空格键在输入框内不拦截，避免影响参数编辑。
 - **词库**：`phrasebook.js` 新增 `Mover lienzo`（移动画布 / Pan canvas），重建 `phrasebook-{zh,en,es}.json`。
 - **验证**：前端全量 54 文件 / 245 tests、`npm run i18n:check`、`vite build` 通过；Playwright 实测 150% 缩放下手形拖动（0,0→140,120）、中键拖动（140,120→60,50）、空格+拖动（0,0→70,60）；自由排版中普通拖区块仍改变几何（Y=3.5mm），手形模式下拖同一区块改为平移（scroll 60,40）且几何不变；普通/手形/空格状态的光标分别为 auto/grab/auto；1280 宽度下工具条 640px 仍在画布内单行显示。
+
+## 三十、打印模板编辑器页面检查修复（2026-12-25 续）
+
+- **左栏中英西混排**：从 `app/services/print_templates.py` 提取默认模板全部 229 个 `label`（区块名称与区块选项），在 `frontend/src/locales/phrasebook.js` 末尾补齐原缺失的 181 条中文/英文词条（另补 `Mostrar teléfono de la empresa`），重建 `phrasebook-zh.json` / `phrasebook-en.json` 至 4660 条；校验 229 个标签缺译数为 0，打印模板编辑器中不再出现西语原文。
+- **开关选项换行错位**：`PrintTemplatesPanel.vue` 中区块选项（含通用区块与「纸张/版式」选项）的布尔类型行改为 `flex items-start justify-between gap-2` 不换行布局，标签 `min-w-0 flex-1`，复选框 `mt-0.5 shrink-0` 固定右对齐；长标签（如「显示公司 Logo（来自设置）」）不再把复选框挤到下一行。
+- **自由排版进出误报未保存**：进入自由排版时记录 `layoutEntryDraft` / `layoutEntryPositions` 并标记自动坐标采集；`dirty` 计算在「仅发生进入时的自动采集、几何未改」时按进入前状态比较；退出时若未手动改动则自动还原 `positions` 与草稿/撤销历史（仅当进入前无未保存改动时重置历史）；切换单据、应用预设、清空排版、关闭编辑器等路径均清理该临时状态。
+- **适应宽度 / 适应页面不复位滚动**：新增 `resetPreviewScroll`，`fitPreviewToWidth` / `fitPreviewToPage` 在重新适配缩放后把 iframe 的 `scrollingElement.scrollLeft/scrollTop` 归零，修复画布平移后点击适应按钮仍停在原偏移位置的问题。
+- **验证**：`npm run i18n:check`、`npx vitest run`（54 文件 / 245 tests）、`npm run build` 通过；Playwright 中文界面实测头部区块文案全中文、长选项行标签与复选框同一行且复选框右对齐、仅进出自由排版期间与退出后均不显示「未保存的更改」且撤销按钮禁用、自由排版拖动区块后仍显示未保存、200% 平移（scroll 120,90）后点适应宽度回到 (0,0)（135%），再次平移（80,70）后点适应页面回到 (0,0)（70%）。
