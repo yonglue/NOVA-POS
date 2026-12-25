@@ -422,3 +422,11 @@ CREATE INDEX ix_print_template_key
 - **右侧属性面板**：未进入自由排版时展示当前单据、纸张/引擎、版本与预设信息；进入后提供重置排版、重叠提示、区块选择网格；选中区块后先显示「Posición y tamaño (mm)」X/Y/宽/高输入，再显示字号、内边距、对齐、边框、底色与重置样式。几何输入修复为按 `x/y/w/h` 写入拖拽保存通道，输入 X/Y 时自动收窄宽/高以留在页面内容区内；内容区尺寸按 header 的 `page_margin_mm` 动态计算（默认 16mm → 178×247mm），与预览和 PDF 渲染保持一致。
 - **底部操作分层**：左侧低频/危险操作收进「Más」下拉菜单（导出 JSON、导入 JSON、删除草稿、恢复默认，按现有条件显示），右侧固定「Guardar borrador」次按钮与「Guardar y publicar」主按钮。
 - **验证**：`npx vitest run` 54 文件 / 245 tests passed，`npm run i18n:check`、`npm run build` 通过；Playwright 实测 A4 自由排版三栏布局、预设展开、区块菜单、Más 菜单、X/W/Y 几何输入与撤销恢复（预览头部按 12/10mm 定位且无超框）、80 mm 小票编辑器均正常，页面横向滚动宽度等于视口。
+
+## 二十七、编辑器画布最大化与「仅画布」模式（2026-12-25 续）
+
+- **顶部单行合并**：`PrintTemplatesPanel.vue` 把原「标题/操作行 + 纸张/引擎切换行」两行合并为一行（窄屏自动换行）；左侧为单据标题、纸张与引擎芯片，右侧为「Solo lienzo」、撤销/重做、未保存标记与关闭，垂直释放约 42px。
+- **画布去噪**：中间栏内边距收紧为 `p-2`；自由排版说明从独立提示条移入预览工具条内并单行截断（悬浮显示全文，`print-layout-bar` 标识保留）；预览工具条在桌面端强制单行不换行；超框提示内边距收紧；底部操作栏 `px-4 py-2`；iframe 注入样式把 `.viewport` 内边距从 18px 收紧为 10px/16px、间距 5px。
+- **自动适应宽度**：PDF 预览首次加载不再要求当前缩放为 100%，直接按画布宽度适配（不写入本地偏好）；适配宽度按 `frame.clientWidth - 28` 计算，常规三栏下 A4 由约 80–90% 提升到 105% 满宽。
+- **仅画布模式**：顶部新增「Solo lienzo / Mostrar paneles」切换（`print-focus-toggle`，`aria-pressed`），激活后隐藏左右栏并切换为单列网格，画布占满弹窗宽度并重新适配缩放（1512×900 下 A4 实测 180%）；退出后恢复三栏与 105% 缩放，关闭编辑器自动退出仅画布模式。
+- **词库与验证**：`phrasebook.js` 新增 `Solo lienzo`（仅画布 / Canvas only）与 `Mostrar paneles`（显示面板 / Show panels），重建 `phrasebook-{zh,en,es}.json`；打印相关 11 文件 / 75 tests、`npm run i18n:check`、`vite build` 通过；Playwright 实测 1512×900 A4 普通模式（预览 iframe 879×672、起点 y=147、缩放 105%）、自由排版（工具条保持单行 46px、提示可见）、仅画布模式（iframe 1447×672、缩放 180%）、恢复三栏与 80 mm 小票切换均正常。

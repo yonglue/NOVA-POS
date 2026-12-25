@@ -4767,6 +4767,8 @@ Object.assign(PHRASEBOOK, {
   "Propiedades": { zh: "属性", en: "Properties" },
   "Posición y tamaño": { zh: "位置与尺寸", en: "Position & size" },
   "Ajustar al ancho": { zh: "适应宽度", en: "Fit to width" },
+  "Solo lienzo": { zh: "仅画布", en: "Canvas only" },
+  "Mostrar paneles": { zh: "显示面板", en: "Show panels" },
   "Active «Diseño libre» para mover bloques y ajustar su estilo.": { zh: "开启「自由排版」即可移动区块并调整样式。", en: "Turn on Free layout to move blocks and adjust their style." },
   "Este formato se ajusta desde los bloques y opciones del panel izquierdo.": { zh: "该格式可通过左侧的区块和选项进行调整。", en: "Adjust this format from the blocks and options on the left panel." },
 });
