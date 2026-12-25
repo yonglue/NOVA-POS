@@ -595,7 +595,7 @@
                     class="rounded px-2 py-1 font-semibold text-danger hover:bg-danger/10 disabled:opacity-40"
                     :disabled="deletingDraftVersion === ver.version"
                     :data-testid="`print-version-delete-draft-${ver.version}`"
-                    @click="deleteDraft(ver.version)"
+                    @click="requestDeleteDraft(ver.version)"
                   >{{ $tv("Eliminar") }}</button>
                 </li>
               </ul>
@@ -951,7 +951,7 @@
                 :loading="deletingDraft"
                 :disabled="saving || resetting || deletingDraft"
                 data-testid="print-template-delete-draft"
-                @click="deleteDraft()"
+                @click="requestDeleteDraft()"
               >{{ $tv("Eliminar borrador") }}</AppButton>
               <AppButton
                 v-if="current.source === 'custom'"
@@ -966,6 +966,22 @@
         </div>
       </div>
     </BaseModal>
+
+    <!-- 删除草稿确认：统一使用项目确认弹窗规范 -->
+    <ConfirmDialog
+      write-action
+      :visible="deleteDraftDialogVisible"
+      :title="deleteDraftTargetVersion ? $tv('Eliminar borrador') : $tv('Eliminar borradores')"
+      :message="
+        deleteDraftTargetVersion
+          ? $tv('¿Eliminar este borrador? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.')
+          : $tv('¿Eliminar los borradores guardados? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.')
+      "
+      :cancel-text="$tv('Cancelar')"
+      :confirm-text="$tv('Eliminar')"
+      @cancel="cancelDeleteDraft"
+      @confirm="confirmDeleteDraft"
+    />
   </div>
 </template>
 
@@ -974,6 +990,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import { printTemplatesApi } from "../api/printTemplates";
 import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
@@ -1009,6 +1026,8 @@ const saving = ref(false);
 const resetting = ref(false);
 const deletingDraft = ref(false);
 const deletingDraftVersion = ref(0);
+const deleteDraftDialogVisible = ref(false);
+const deleteDraftTargetVersion = ref(null);
 const activating = ref(0);
 const importInput = ref(null);
 const diffOpen = ref(false);
@@ -3353,6 +3372,29 @@ function printSample() {
   }, 250);
 }
 
+function requestDeleteDraft(version = null) {
+  if (!current.value || saving.value || resetting.value || deletingDraft.value) return;
+  if (version && deletingDraftVersion.value) return;
+  const targets = version
+    ? draftVersions.value.filter((ver) => ver.version === version)
+    : draftVersions.value;
+  if (!targets.length) return;
+  deleteDraftTargetVersion.value = version || null;
+  deleteDraftDialogVisible.value = true;
+}
+
+function cancelDeleteDraft() {
+  deleteDraftDialogVisible.value = false;
+  deleteDraftTargetVersion.value = null;
+}
+
+async function confirmDeleteDraft() {
+  const version = deleteDraftTargetVersion.value;
+  deleteDraftDialogVisible.value = false;
+  deleteDraftTargetVersion.value = null;
+  await deleteDraft(version);
+}
+
 async function deleteDraft(version = null) {
   if (!current.value || saving.value || resetting.value || deletingDraft.value) return;
   if (version && deletingDraftVersion.value) return;
@@ -3360,10 +3402,6 @@ async function deleteDraft(version = null) {
     ? draftVersions.value.filter((ver) => ver.version === version)
     : draftVersions.value;
   if (!targets.length) return;
-  const message = version
-    ? localize("¿Eliminar este borrador? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.")
-    : localize("¿Eliminar los borradores guardados? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.");
-  if (!window.confirm(message)) return;
   if (version) deletingDraftVersion.value = version;
   else deletingDraft.value = true;
   try {

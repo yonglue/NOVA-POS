@@ -4763,4 +4763,5 @@ Object.assign(PHRASEBOOK, {
   "No se pudo eliminar el borrador": { zh: "删除草稿失败", en: "Could not delete draft" },
   "¿Eliminar este borrador? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.": { zh: "删除这个草稿？未保存的修改也会丢弃，此操作不可撤销。", en: "Delete this draft? Unsaved changes will be discarded; this cannot be undone." },
   "¿Eliminar los borradores guardados? Los cambios sin guardar se descartarán; esta acción no se puede deshacer.": { zh: "删除已保存的草稿？未保存的修改也会丢弃，此操作不可撤销。", en: "Delete saved drafts? Unsaved changes will be discarded; this cannot be undone." },
+  "Eliminar borradores": { zh: "删除草稿", en: "Delete drafts" },
 });
