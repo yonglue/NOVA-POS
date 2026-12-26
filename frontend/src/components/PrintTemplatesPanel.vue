@@ -23,7 +23,7 @@
               :data-testid="`pdf-paper-${opt.value}`"
               @click="choosePdfPaper(opt.value)"
             >
-              {{ opt.label }}
+              {{ $tv(opt.label) }}
             </button>
           </div>
         </div>
@@ -39,7 +39,7 @@
               :data-testid="`thermal-paper-${opt.value}`"
               @click="chooseThermalPaper(opt.value)"
             >
-              {{ opt.label }}
+              {{ $tv(opt.label) }}
             </button>
           </div>
         </div>
@@ -698,11 +698,11 @@
                           type="button"
                           class="rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors"
                           :class="isSelected(entry.combo) ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted hover:bg-surface-raised'"
-                          :title="`${$tv(entry.combo.doc_label)} · ${entry.label}`"
+                          :title="`${$tv(entry.combo.doc_label)} · ${$tv(entry.label)}`"
                           :data-testid="`print-combo-${entry.combo.doc_type}-${entry.combo.paper}-${entry.combo.renderer}`"
                           @click="pickCombo(entry.combo)"
                         >
-                          {{ entry.label }}
+                          {{ $tv(entry.label) }}
                           <span v-if="entry.combo.source === 'custom' || entry.combo.has_draft">•</span>
                         </button>
                       </div>
@@ -1478,7 +1478,7 @@ const moreMenuOpen = ref(false);
 const dragIndex = ref(-1);
 const dragOverIndex = ref(-1);
 
-const paperShort = (paper) => previewPaperShort(paper);
+const paperShort = (paper) => localize(previewPaperShort(paper));
 
 const previewSwitcher = computed(() => buildPreviewSwitcher(combos.value, current.value));
 

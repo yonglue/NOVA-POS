@@ -4961,3 +4961,13 @@ Object.assign(PHRASEBOOK, {
   "Alineación de códigos": { zh: "编码对齐", en: "Code alignment" },
   "Alineación del tipo": { zh: "类型对齐", en: "Type alignment" },
 });
+
+// 打印格式模板：纸张简称、渲染引擎标签与列名占位（设置页列表/切换器/预览徽标）
+Object.assign(PHRASEBOOK, {
+  "Carta": { zh: "Letter", en: "Letter" },
+  "Preimpreso": { zh: "预印表单", en: "Preprinted" },
+  "PDF (reportlab)": { zh: "PDF（reportlab）", en: "PDF (reportlab)" },
+  "Impresión del navegador (HTML)": { zh: "浏览器打印（HTML）", en: "Browser print (HTML)" },
+  "Impresión directa ESC/POS (agente)": { zh: "ESC/POS 直接打印（打印代理）", en: "Direct ESC/POS print (agent)" },
+  "SKU / Ref": { zh: "SKU / 参考号", en: "SKU / Ref" },
+});
