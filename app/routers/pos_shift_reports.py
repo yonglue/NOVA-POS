@@ -166,18 +166,17 @@ def list_my_shifts(
             CashRegisterSession.closed_by == actor.username,
         )
     )
+    date_col = func.coalesce(CashRegisterSession.closed_at, CashRegisterSession.opened_at)
     if start_date:
-        query = query.where(CashRegisterSession.opened_at >= _validate_date_str(start_date))
+        query = query.where(date_col >= _validate_date_str(start_date))
     if end_date:
         try:
             end_exclusive = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
         except ValueError:
             raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
-        # opened_at 既可能是 "YYYY-MM-DD HH:MM:SS"，也可能是 ISO 的 "T" 分隔；
+        # 与 list_shifts / _shift_records_query 同口径：跨日关班按 closed_at 归属，
         # 用次日零点做开区间比较，避免当天开着的班次被字符串比较漏掉。
-        query = query.where(
-            CashRegisterSession.opened_at < end_exclusive.strftime("%Y-%m-%d 00:00:00")
-        )
+        query = query.where(date_col < end_exclusive.strftime("%Y-%m-%d 00:00:00"))
     if status:
         query = query.where(CashRegisterSession.status == status.upper())
     records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(limit)).all()

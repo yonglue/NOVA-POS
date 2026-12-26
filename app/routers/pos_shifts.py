@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
@@ -85,22 +87,28 @@ def get_cash_close_summary_pdf(
     if not record:
         raise HTTPException(status_code=404, detail="No hay caja abierta para imprimir")
     summary = payload.get("summary") or {}
-    os.makedirs(UPLOAD_DIR, exist_ok=True)
-    pdf_path = os.path.join(UPLOAD_DIR, f"resumen_caja_{record.id}.pdf")
-    build_cash_close_summary_pdf(
-        pdf_path=pdf_path,
-        record=record,
-        summary=summary,
-        scope_summary=payload.get("scope_summary") or [],
-        settings=read_system_settings(session),
-        operator_label=actor.username,
-    )
+    fd, pdf_path = tempfile.mkstemp(prefix=f"resumen_caja_{record.id}_", suffix=".pdf")
+    os.close(fd)
+    try:
+        build_cash_close_summary_pdf(
+            pdf_path=pdf_path,
+            record=record,
+            summary=summary,
+            scope_summary=payload.get("scope_summary") or [],
+            settings=read_system_settings(session),
+            operator_label=actor.username,
+        )
+    except Exception:
+        if os.path.exists(pdf_path):
+            os.unlink(pdf_path)
+        raise
     if not os.path.exists(pdf_path):
         raise HTTPException(status_code=500, detail="PDF generation failed")
     return FileResponse(
         pdf_path,
         media_type="application/pdf",
         filename=f"resumen_caja_{record.id}.pdf",
+        background=BackgroundTask(lambda p: os.path.exists(p) and os.unlink(p), pdf_path),
     )
 
 

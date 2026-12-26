@@ -128,6 +128,25 @@ def _can_view_client_pii(actor: Actor) -> bool:
     return has_permission(actor, "clients:pii")
 
 
+def _load_fiscal_docs_by_order(
+    session: Session, orders: list[Order]
+) -> dict[int, FiscalDocument]:
+    """批量关联已开票税控凭证，避免前端补打或移动端列表丢票号。"""
+    fiscal_by_order: dict[int, FiscalDocument] = {}
+    order_ids = [o.id for o in orders if o.id is not None]
+    if order_ids:
+        fiscal_docs = session.exec(
+            select(FiscalDocument)
+            .where(FiscalDocument.order_id.in_(order_ids))
+            .where(FiscalDocument.status.in_(("ISSUED", "MANUAL_ENTERED")))
+            .order_by(FiscalDocument.id.desc())
+        ).all()
+        for doc in fiscal_docs:
+            if doc.order_id is not None and doc.order_id not in fiscal_by_order:
+                fiscal_by_order[doc.order_id] = doc
+    return fiscal_by_order
+
+
 def _scope_pos_orders(stmt, actor: Actor):
     if _can_view_all_sales(actor):
         return stmt
@@ -199,19 +218,7 @@ def get_pos_orders(
 
     orders = session.exec(stmt).all()
 
-    # 批量关联当前页已开票税控凭证，避免前端补打时额外拉 limit=500 导致老单丢票号。
-    fiscal_by_order: dict[int, FiscalDocument] = {}
-    order_ids = [o.id for o in orders if o.id is not None]
-    if order_ids:
-        fiscal_docs = session.exec(
-            select(FiscalDocument)
-            .where(FiscalDocument.order_id.in_(order_ids))
-            .where(FiscalDocument.status.in_(("ISSUED", "MANUAL_ENTERED")))
-            .order_by(FiscalDocument.id.desc())
-        ).all()
-        for doc in fiscal_docs:
-            if doc.order_id is not None and doc.order_id not in fiscal_by_order:
-                fiscal_by_order[doc.order_id] = doc
+    fiscal_by_order = _load_fiscal_docs_by_order(session, orders)
 
     items_by_order = _serialize_order_items(session, orders, actor)
     can_view_pii = _can_view_client_pii(actor)
@@ -434,11 +441,13 @@ def get_pos_orders_paginated(
         ).all()
         client_phones = {cid: phone for cid, phone in rows}
 
+    fiscal_by_order = _load_fiscal_docs_by_order(session, orders)
     items_by_order = _serialize_order_items(session, orders, actor)
     today_ve = business_today()
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
+        fiscal_doc = fiscal_by_order.get(o.id)
         refunded_usd = round(
             sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
         )
@@ -467,7 +476,10 @@ def get_pos_orders_paginated(
             "clientId": o.client_id,
             "clientName": o.client_name,
             "client_phone": client_phones.get(o.client_id) if o.client_id and can_view_pii else None,
-            "client_rif": o.client_rif if can_view_pii else None,
+            "client_rif": ((fiscal_doc.client_rif if fiscal_doc else None) or o.client_rif) if can_view_pii else None,
+            "fiscal_invoice_no": fiscal_doc.fiscal_invoice_no if fiscal_doc else None,
+            "fiscal_control_no": fiscal_doc.fiscal_control_no if fiscal_doc else None,
+            "fiscal_serial": fiscal_doc.fiscal_serial if fiscal_doc else None,
             "operator": o.operator,
             "totalBs": o.total_bs,
             "grossAmountUsd": o.gross_amount_usd,
