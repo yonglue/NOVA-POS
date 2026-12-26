@@ -13,6 +13,7 @@ from sqlmodel import Session
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor
+from app.i18n import t
 from app.services import print_templates as svc
 from app.services.print_template_presets import template_presets
 from app.services.print_samples import build_sample_pdf
@@ -312,7 +313,7 @@ def sample_template(
     except svc.TemplateValidationError as exc:
         _raise_validation(exc)
     except KeyError:
-        raise HTTPException(status_code=404, detail="Documento sin muestra PDF")
+        raise HTTPException(status_code=404, detail=t("PT_SAMPLE_UNSUPPORTED"))
     return Response(
         content=pdf,
         media_type="application/pdf",

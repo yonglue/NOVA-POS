@@ -21,6 +21,7 @@ from typing import Any, Optional
 
 from sqlmodel import Session, select
 
+from app.i18n import t
 from app.models import PrintTemplate
 
 SCHEMA_VERSION = 1
@@ -71,6 +72,119 @@ POSITION_FIELDS_BY_FAMILY: dict[str, tuple[str, ...]] = {
 POSITION_BLOCKS_BY_FAMILY: dict[str, tuple[str, ...]] = {
     "pdf": ("header", "parties", "items", "totals", "payments", "notes", "signatures"),
     "label": ("name", "barcode", "price", "product_code", "type"),
+}
+
+# A4 原子元素（模板 body.elements）：在现有区块层之上叠加字段级元素与容器。
+# 仅开放给订单类 A4/A5/Carta PDF；旧模板无 elements 字段，渲染结果完全不变。
+A4_ELEMENT_DOC_TYPES = ("sales_order", "quotation", "purchase_order")
+ELEMENT_LIMIT = 80
+ELEMENT_ID_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]{0,39}$")
+ELEMENT_TYPES = ("text", "field", "line", "rect", "shape", "group")
+ELEMENT_SHAPES = (
+    "rectangle",
+    "rounded_rect",
+    "circle",
+    "ellipse",
+    "triangle",
+    "diamond",
+    "check",
+    "cross",
+    "arrow_right",
+)
+ELEMENT_PAGE_SCOPES = ("first", "all", "last")
+ELEMENT_PAGE_SCOPE_LABELS = {
+    "first": "Solo primera página",
+    "all": "Todas las páginas",
+    "last": "Solo última página",
+}
+ELEMENT_SHAPE_LABELS = {
+    "rectangle": "Rectángulo",
+    "rounded_rect": "Rectángulo redondeado",
+    "circle": "Círculo",
+    "ellipse": "Elipse",
+    "triangle": "Triángulo",
+    "diamond": "Rombo",
+    "check": "Marca de verificación",
+    "cross": "Cruz",
+    "arrow_right": "Flecha derecha",
+}
+ELEMENT_FIELDS: tuple[dict[str, str], ...] = (
+    {"key": "company_name", "label": "Nombre de la empresa"},
+    {"key": "company_rif", "label": "RIF de la empresa"},
+    {"key": "company_address", "label": "Dirección de la empresa"},
+    {"key": "company_phone", "label": "Teléfono de la empresa"},
+    {"key": "company_email", "label": "Email de la empresa"},
+    {"key": "company_lines", "label": "Datos completos de la empresa"},
+    {"key": "doc_title", "label": "Título del documento"},
+    {"key": "doc_no", "label": "Número de documento"},
+    {"key": "doc_date", "label": "Fecha del documento"},
+    {"key": "doc_meta", "label": "Datos del documento (texto)"},
+    {"key": "qr_code", "label": "Código QR"},
+    {"key": "client_code", "label": "Código del cliente"},
+    {"key": "client_name", "label": "Nombre del cliente / proveedor"},
+    {"key": "client_rif", "label": "RIF del cliente / proveedor"},
+    {"key": "client_address", "label": "Dirección del cliente / proveedor"},
+    {"key": "client_phone", "label": "Teléfono del cliente / proveedor"},
+    {"key": "client_lines", "label": "Datos completos del cliente / proveedor"},
+    {"key": "subtotal_usd", "label": "Subtotal USD"},
+    {"key": "subtotal_bs", "label": "Subtotal Bs"},
+    {"key": "discount_usd", "label": "Descuento"},
+    {"key": "tax_usd", "label": "IVA / impuesto USD"},
+    {"key": "tax_bs", "label": "IVA / impuesto Bs"},
+    {"key": "igtf_usd", "label": "IGTF USD"},
+    {"key": "total_usd", "label": "Total USD"},
+    {"key": "total_bs", "label": "Total Bs"},
+    {"key": "exchange_rate", "label": "Tasa de cambio"},
+    {"key": "notes", "label": "Observaciones"},
+    {"key": "page_number", "label": "Número de página"},
+)
+ELEMENT_FIELD_KEYS = tuple(item["key"] for item in ELEMENT_FIELDS)
+ELEMENT_QR_CONTENTS = ("summary", "doc_no", "items", "company", "client", "totals", "payment", "custom")
+ELEMENT_QR_CONTENT_LABELS = {
+    "summary": "Resumen del documento",
+    "doc_no": "Solo número de documento",
+    "items": "Resumen de artículos",
+    "company": "Datos de la empresa",
+    "client": "Datos del cliente",
+    "totals": "Totales",
+    "payment": "Datos de pago",
+    "custom": "Texto personalizado",
+}
+ELEMENT_QR_EC_LEVELS = ("L", "M", "Q", "H")
+ELEMENT_QR_MAX_BYTES = {"L": 2953, "M": 2331, "Q": 1663, "H": 1273}
+
+ELEMENT_SPECS: dict[str, dict[str, Any]] = {
+    "enabled": {"type": "bool", "default": True},
+    "locked": {"type": "bool", "default": False},
+    "page_scope": {"type": "enum", "choices": list(ELEMENT_PAGE_SCOPES), "default": "first"},
+    "parent_id": {"type": "text", "default": "", "max_len": 40},
+    "x_mm": {"type": "float", "min": 0, "max": 205, "default": 0},
+    "y_mm": {"type": "float", "min": 0, "max": 280, "default": 0},
+    "w_mm": {"type": "float", "min": 0, "max": 210, "default": 40},
+    "h_mm": {"type": "float", "min": 0, "max": 280, "default": 8},
+    "text": {"type": "text", "default": "", "max_len": 300},
+    "qr_content": {"type": "enum", "choices": list(ELEMENT_QR_CONTENTS), "default": "summary"},
+    "qr_text": {"type": "text", "default": "", "max_len": 500},
+    "qr_ec": {"type": "enum", "choices": list(ELEMENT_QR_EC_LEVELS), "default": "M"},
+    "line_style": {"type": "enum", "choices": ["solid", "dashed", "dotted"], "default": "solid"},
+    "group_layout": {"type": "enum", "choices": ["free", "row", "column"], "default": "free"},
+    "shape": {"type": "enum", "choices": list(ELEMENT_SHAPES), "default": "rectangle"},
+    "corner_radius_mm": {"type": "float", "min": 0, "max": 20, "default": 2},
+    "flip_h": {"type": "bool", "default": False},
+    "flip_v": {"type": "bool", "default": False},
+    "gap_mm": {"type": "float", "min": 0, "max": 20, "default": 2},
+    "font_size": {"type": "float", "min": 5, "max": 40, "default": 10},
+    "font_weight": {"type": "enum", "choices": ["normal", "bold"], "default": "normal"},
+    "underline": {"type": "bool", "default": False},
+    "uppercase": {"type": "bool", "default": False},
+    "align": {"type": "enum", "choices": ["left", "center", "right"], "default": "left"},
+    "valign": {"type": "enum", "choices": ["top", "middle", "bottom"], "default": "top"},
+    "color": {"type": "color", "default": "#0f172a"},
+    "background_color": {"type": "color", "default": ""},
+    "border": {"type": "bool", "default": False},
+    "border_width_mm": {"type": "float", "min": 0.1, "max": 2.0, "default": 0.3},
+    "border_color": {"type": "color", "default": "#cbd5e1"},
+    "padding_mm": {"type": "float", "min": 0, "max": 8, "default": 0},
 }
 
 # 模板通用设置（模板 body.settings，所有单据共用）：默认值等于改造前行为。
@@ -221,21 +335,26 @@ def _normalize_columns(doc_type: str, raw: Any, legacy_opts: Any = None) -> list
     if raw is None:
         return _default_columns(doc_type, legacy_opts)
     if not isinstance(raw, list):
-        raise TemplateValidationError("COLUMNS_INVALID", "columns 必须是数组")
+        raise TemplateValidationError("COLUMNS_INVALID", t("PT_COLUMNS_INVALID"))
     seen: set[str] = set()
     normalized: list[dict[str, Any]] = []
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
-            raise TemplateValidationError("COLUMNS_ENTRY_INVALID", f"第 {index + 1} 列必须是对象")
+            raise TemplateValidationError(
+                "COLUMNS_ENTRY_INVALID", t("PT_COLUMNS_ENTRY_INVALID", index=index + 1)
+            )
         key = item.get("key")
         if not isinstance(key, str) or key not in spec_by_key:
-            raise TemplateValidationError("COLUMNS_UNKNOWN", f"第 {index + 1} 列 key 无效：{key!r}")
+            raise TemplateValidationError(
+                "COLUMNS_UNKNOWN", t("PT_COLUMNS_UNKNOWN", index=index + 1, field=repr(key))
+            )
         if key in seen:
-            raise TemplateValidationError("COLUMNS_DUPLICATE", f"列重复：{key}")
+            raise TemplateValidationError("COLUMNS_DUPLICATE", t("PT_COLUMNS_DUPLICATE", field=key))
         unknown_fields = sorted(set(item) - {"key", "visible", "width", "align", "label"})
         if unknown_fields:
             raise TemplateValidationError(
-                "COLUMNS_FIELD_UNKNOWN", f"列 {key} 含未知字段：{', '.join(unknown_fields)}"
+                "COLUMNS_FIELD_UNKNOWN",
+                t("PT_COLUMNS_FIELD_UNKNOWN", field=key, fields=", ".join(unknown_fields)),
             )
         seen.add(key)
         spec = spec_by_key[key]
@@ -245,16 +364,23 @@ def _normalize_columns(doc_type: str, raw: Any, legacy_opts: Any = None) -> list
             default_visible = legacy_opts[show_key]
         visible = item.get("visible", default_visible)
         if not isinstance(visible, bool):
-            raise TemplateValidationError("COLUMNS_FIELD_TYPE", f"列 {key} 的 visible 必须是布尔值")
+            raise TemplateValidationError(
+                "COLUMNS_FIELD_TYPE", t("PT_COLUMNS_VISIBLE_BOOL", field=key)
+            )
         width = item.get("width", 0)
         if isinstance(width, bool) or not isinstance(width, int):
-            raise TemplateValidationError("COLUMNS_FIELD_TYPE", f"列 {key} 的 width 必须是整数")
+            raise TemplateValidationError(
+                "COLUMNS_FIELD_TYPE", t("PT_COLUMNS_WIDTH_INT", field=key)
+            )
         if width < 0 or width > 60:
-            raise TemplateValidationError("COLUMNS_FIELD_RANGE", f"列 {key} 的 width 须在 0–60 之间")
+            raise TemplateValidationError(
+                "COLUMNS_FIELD_RANGE", t("PT_COLUMNS_WIDTH_RANGE", field=key)
+            )
         align = item.get("align", "auto")
         if align not in COLUMN_ALIGN_CHOICES:
             raise TemplateValidationError(
-                "COLUMNS_FIELD_ENUM", f"列 {key} 的 align 只能是 {' / '.join(COLUMN_ALIGN_CHOICES)}"
+                "COLUMNS_FIELD_ENUM",
+                t("PT_COLUMNS_ALIGN_ENUM", field=key, choices=" / ".join(COLUMN_ALIGN_CHOICES)),
             )
         label_key = spec.get("label_key")
         default_label = ""
@@ -262,10 +388,14 @@ def _normalize_columns(doc_type: str, raw: Any, legacy_opts: Any = None) -> list
             default_label = legacy_opts[label_key].strip()[:30]
         label = item.get("label", default_label)
         if not isinstance(label, str):
-            raise TemplateValidationError("COLUMNS_FIELD_TYPE", f"列 {key} 的 label 必须是文本")
+            raise TemplateValidationError(
+                "COLUMNS_FIELD_TYPE", t("PT_COLUMNS_LABEL_TEXT", field=key)
+            )
         label = label.strip()
         if len(label) > 30:
-            raise TemplateValidationError("COLUMNS_FIELD_RANGE", f"列 {key} 的 label 最长 30 个字符")
+            raise TemplateValidationError(
+                "COLUMNS_FIELD_RANGE", t("PT_COLUMNS_LABEL_MAX", field=key, max=30)
+            )
         normalized.append(
             {"key": key, "visible": visible, "width": width, "align": align, "label": label}
         )
@@ -979,7 +1109,9 @@ def combo_exists(doc_type: str, paper: str, renderer: str) -> bool:
 def ensure_combo(doc_type: str, paper: str, renderer: str) -> None:
     if combo_exists(doc_type, paper, renderer):
         return
-    raise TemplateNotFoundError(f"模板组合不存在：{doc_type} / {paper} / {renderer}")
+    raise TemplateNotFoundError(
+        t("PT_COMBO_NOT_FOUND", doc_type=doc_type, paper=paper, renderer=renderer)
+    )
 
 
 def _default_options(family: str, block_type: str) -> dict[str, Any]:
@@ -1026,48 +1158,51 @@ def _validate_option_value(block_type: str, key: str, spec: dict[str, Any], valu
     label = f"{block_type}.{key}"
     if kind == "bool":
         if not isinstance(value, bool):
-            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是布尔值")
+            raise TemplateValidationError("OPTION_TYPE", t("PT_OPTION_BOOL", label=label))
         return value
     if kind == "int":
         if isinstance(value, bool) or not isinstance(value, int):
-            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是整数")
+            raise TemplateValidationError("OPTION_TYPE", t("PT_OPTION_INT", label=label))
         if value < spec["min"] or value > spec["max"]:
             raise TemplateValidationError(
-                "OPTION_RANGE", f"{label} 须在 {spec['min']}–{spec['max']} 之间"
+                "OPTION_RANGE",
+                t("PT_OPTION_RANGE", label=label, min=spec["min"], max=spec["max"]),
             )
         return value
     if kind == "float":
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是数字")
+            raise TemplateValidationError("OPTION_TYPE", t("PT_OPTION_NUMBER", label=label))
         number = round(float(value), 2)
         if number < spec["min"] or number > spec["max"]:
             raise TemplateValidationError(
-                "OPTION_RANGE", f"{label} 须在 {spec['min']}–{spec['max']} 之间"
+                "OPTION_RANGE",
+                t("PT_OPTION_RANGE", label=label, min=spec["min"], max=spec["max"]),
             )
         return number
     if kind == "text":
         if not isinstance(value, str):
-            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是文本")
+            raise TemplateValidationError("OPTION_TYPE", t("PT_OPTION_TEXT", label=label))
         text = value.strip()
         if len(text) > spec["max_len"]:
             raise TemplateValidationError(
-                "OPTION_TOO_LONG", f"{label} 最长 {spec['max_len']} 个字符"
+                "OPTION_TOO_LONG", t("PT_OPTION_TOO_LONG", label=label, max=spec["max_len"])
             )
         return text
     if kind == "color":
         if not isinstance(value, str):
-            raise TemplateValidationError("OPTION_TYPE", f"{label} 必须是颜色值")
+            raise TemplateValidationError("OPTION_TYPE", t("PT_OPTION_COLOR_TYPE", label=label))
         text = value.strip()
         if text and not _COLOR_RE.match(text):
-            raise TemplateValidationError("OPTION_COLOR", f"{label} 须为 #RRGGBB 或留空")
+            raise TemplateValidationError("OPTION_COLOR", t("PT_OPTION_COLOR_FORMAT", label=label))
         return text.lower()
     if kind == "enum":
         if value not in spec["choices"]:
             raise TemplateValidationError(
-                "OPTION_ENUM", f"{label} 只能是 {' / '.join(spec['choices'])}"
+                "OPTION_ENUM",
+                t("PT_OPTION_ENUM", label=label, choices=" / ".join(spec["choices"])),
             )
         return value
-    raise TemplateValidationError("OPTION_SPEC", f"{label} 的选项定义无效")
+    raise TemplateValidationError("OPTION_SPEC", t("PT_OPTION_SPEC", label=label))
 
 
 def _validate_options(
@@ -1077,11 +1212,14 @@ def _validate_options(
     if raw_options is None:
         raw_options = {}
     if not isinstance(raw_options, dict):
-        raise TemplateValidationError("BLOCK_OPTIONS_NOT_OBJECT", f"区块 {block_type} 的 options 必须是对象")
+        raise TemplateValidationError(
+            "BLOCK_OPTIONS_NOT_OBJECT", t("PT_BLOCK_OPTIONS_NOT_OBJECT", block=block_type)
+        )
     unknown = sorted(set(raw_options) - set(specs))
     if unknown:
         raise TemplateValidationError(
-            "OPTION_UNKNOWN", f"区块 {block_type} 含未知选项：{', '.join(unknown)}"
+            "OPTION_UNKNOWN",
+            t("PT_OPTION_UNKNOWN", block=block_type, options=", ".join(unknown)),
         )
     normalized: dict[str, Any] = {}
     for key, spec in specs.items():
@@ -1095,16 +1233,19 @@ def _validate_options(
 
 def _validate_paper_size(size: Any) -> dict[str, float]:
     if not isinstance(size, dict):
-        raise TemplateValidationError("PAPER_SIZE_INVALID", "paper_size 必须是 {width_mm, height_mm}")
+        raise TemplateValidationError("PAPER_SIZE_INVALID", t("PT_PAPER_SIZE_INVALID_OBJECT"))
     normalized: dict[str, float] = {}
     for key in ("width_mm", "height_mm"):
         value = size.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise TemplateValidationError("PAPER_SIZE_INVALID", f"paper_size.{key} 必须是数字（毫米）")
+            raise TemplateValidationError(
+                "PAPER_SIZE_INVALID", t("PT_PAPER_SIZE_NUMBER", field=key)
+            )
         lo, hi = LABEL_SIZE_LIMITS[key]
         if value < lo or value > hi:
             raise TemplateValidationError(
-                "PAPER_SIZE_RANGE", f"标签 {key} 须在 {int(lo)}–{int(hi)} mm 之间"
+                "PAPER_SIZE_RANGE",
+                t("PT_PAPER_SIZE_RANGE", field=key, min=int(lo), max=int(hi)),
             )
         normalized[key] = round(float(value), 1)
     return normalized
@@ -1114,11 +1255,11 @@ def _validate_label_layout(raw: Any) -> dict[str, Any]:
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
-        raise TemplateValidationError("LAYOUT_INVALID", "layout 必须是对象")
+        raise TemplateValidationError("LAYOUT_INVALID", t("PT_LAYOUT_INVALID"))
     unknown = sorted(set(raw) - set(LABEL_LAYOUT_SPECS))
     if unknown:
         raise TemplateValidationError(
-            "LAYOUT_UNKNOWN", f"layout 含未知选项：{', '.join(unknown)}"
+            "LAYOUT_UNKNOWN", t("PT_LAYOUT_UNKNOWN", options=", ".join(unknown))
         )
     normalized: dict[str, Any] = {}
     for key, spec in LABEL_LAYOUT_SPECS.items():
@@ -1131,22 +1272,24 @@ def _validate_positions(raw: Any, family: str) -> Optional[dict[str, dict[str, A
     if raw is None:
         return None
     if not isinstance(raw, dict):
-        raise TemplateValidationError("POSITIONS_INVALID", "positions 必须是对象")
+        raise TemplateValidationError("POSITIONS_INVALID", t("PT_POSITIONS_INVALID"))
     allowed_fields = POSITION_FIELDS_BY_FAMILY[family]
     allowed_blocks = POSITION_BLOCKS_BY_FAMILY[family]
     normalized: dict[str, dict[str, Any]] = {}
     for block_type, box in raw.items():
         if block_type not in allowed_blocks:
             raise TemplateValidationError(
-                "POSITION_UNKNOWN_BLOCK", f"positions 含不支持的区块：{block_type}"
+                "POSITION_UNKNOWN_BLOCK", t("PT_POSITION_UNKNOWN_BLOCK", block=block_type)
             )
         if not isinstance(box, dict):
-            raise TemplateValidationError("POSITION_INVALID", f"区块 {block_type} 的位置必须是对象")
+            raise TemplateValidationError(
+                "POSITION_INVALID", t("PT_POSITION_INVALID", block=block_type)
+            )
         unknown = sorted(set(box) - set(allowed_fields))
         if unknown:
             raise TemplateValidationError(
                 "POSITION_FIELD_UNKNOWN",
-                f"区块 {block_type} 的位置不支持：{', '.join(unknown)}",
+                t("PT_POSITION_FIELD_UNKNOWN", block=block_type, fields=", ".join(unknown)),
             )
         item: dict[str, Any] = {}
         for key, value in box.items():
@@ -1157,15 +1300,92 @@ def _validate_positions(raw: Any, family: str) -> Optional[dict[str, dict[str, A
     return normalized or None
 
 
+def _validate_elements(raw: Any, doc_type: str) -> Optional[list[dict[str, Any]]]:
+    """校验 A4 原子元素列表；返回 None 表示没有启用元素层。"""
+    if raw is None:
+        return None
+    if doc_type not in A4_ELEMENT_DOC_TYPES:
+        raise TemplateValidationError("ELEMENTS_NOT_ALLOWED", t("PT_ELEMENTS_NOT_ALLOWED"))
+    if not isinstance(raw, list):
+        raise TemplateValidationError("ELEMENTS_INVALID", t("PT_ELEMENTS_INVALID"))
+    if len(raw) > ELEMENT_LIMIT:
+        raise TemplateValidationError("ELEMENT_LIMIT", t("PT_ELEMENT_LIMIT", max=ELEMENT_LIMIT))
+    normalized: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for index, entry in enumerate(raw):
+        if not isinstance(entry, dict):
+            raise TemplateValidationError("ELEMENT_NOT_OBJECT", t("PT_ELEMENT_NOT_OBJECT", index=index + 1))
+        allowed = {"id", "type", "field", *ELEMENT_SPECS.keys()}
+        unknown = sorted(set(entry) - allowed)
+        if unknown:
+            raise TemplateValidationError(
+                "ELEMENT_FIELD_UNKNOWN",
+                t("PT_ELEMENT_FIELD_UNKNOWN", index=index + 1, fields=", ".join(unknown)),
+            )
+        el_id = entry.get("id")
+        if not isinstance(el_id, str) or not ELEMENT_ID_RE.match(el_id.strip()):
+            raise TemplateValidationError("ELEMENT_ID_INVALID", t("PT_ELEMENT_ID_INVALID", index=index + 1))
+        el_id = el_id.strip()
+        if el_id in seen_ids:
+            raise TemplateValidationError("ELEMENT_ID_DUPLICATE", t("PT_ELEMENT_ID_DUPLICATE", id=el_id))
+        seen_ids.add(el_id)
+        el_type = entry.get("type")
+        if el_type not in ELEMENT_TYPES:
+            raise TemplateValidationError(
+                "ELEMENT_TYPE_INVALID", t("PT_ELEMENT_TYPE_INVALID", index=index + 1, type=repr(el_type))
+            )
+        field = entry.get("field", "")
+        if el_type == "field" and field not in ELEMENT_FIELD_KEYS:
+            raise TemplateValidationError(
+                "ELEMENT_FIELD_INVALID", t("PT_ELEMENT_FIELD_INVALID", index=index + 1, field=repr(field))
+            )
+        item: dict[str, Any] = {"id": el_id, "type": el_type}
+        item["field"] = field if el_type == "field" else ""
+        for key, spec in ELEMENT_SPECS.items():
+            value = entry.get(key, deepcopy(spec["default"]))
+            item[key] = _validate_option_value("elements", key, spec, value)
+        if (
+            el_type == "field"
+            and field == "qr_code"
+            and item.get("qr_content") == "custom"
+        ):
+            qr_payload = str(item.get("qr_text") or "").strip()
+            qr_limit = ELEMENT_QR_MAX_BYTES.get(str(item.get("qr_ec") or "M"), 2331)
+            if len(qr_payload.encode("utf-8")) > qr_limit:
+                raise TemplateValidationError(
+                    "QR_TEXT_TOO_LONG",
+                    t("PT_QR_TEXT_TOO_LONG", max=qr_limit),
+                )
+        parent_id = str(item.get("parent_id") or "").strip()
+        item["parent_id"] = parent_id
+        normalized.append(item)
+
+    by_id = {item["id"]: item for item in normalized}
+    for item in normalized:
+        parent_id = item.get("parent_id") or ""
+        if not parent_id:
+            continue
+        parent = by_id.get(parent_id)
+        if parent is None or parent["type"] != "group" or parent_id == item["id"]:
+            raise TemplateValidationError(
+                "ELEMENT_PARENT_INVALID", t("PT_ELEMENT_PARENT_INVALID", id=item["id"])
+            )
+        if item["type"] == "group" or parent.get("parent_id"):
+            raise TemplateValidationError(
+                "ELEMENT_NESTING", t("PT_ELEMENT_NESTING", id=item["id"])
+            )
+    return normalized or None
+
+
 def _validate_template_settings(raw: Any) -> dict[str, Any]:
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
-        raise TemplateValidationError("SETTINGS_INVALID", "settings 必须是对象")
+        raise TemplateValidationError("SETTINGS_INVALID", t("PT_SETTINGS_INVALID"))
     unknown = sorted(set(raw) - set(TEMPLATE_SETTINGS_SPECS))
     if unknown:
         raise TemplateValidationError(
-            "SETTINGS_UNKNOWN", f"settings 含未知选项：{', '.join(unknown)}"
+            "SETTINGS_UNKNOWN", t("PT_SETTINGS_UNKNOWN", options=", ".join(unknown))
         )
     normalized: dict[str, Any] = {}
     for key, spec in TEMPLATE_SETTINGS_SPECS.items():
@@ -1182,11 +1402,12 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
     """
     ensure_combo(doc_type, paper, renderer)
     if not isinstance(body, dict):
-        raise TemplateValidationError("BODY_NOT_OBJECT", "模板 body 必须是 JSON 对象")
+        raise TemplateValidationError("BODY_NOT_OBJECT", t("PT_BODY_NOT_OBJECT"))
     schema = body.get("schema", SCHEMA_VERSION)
     if isinstance(schema, bool) or schema != SCHEMA_VERSION:
         raise TemplateValidationError(
-            "SCHEMA_UNSUPPORTED", f"不支持的模板 schema：{schema!r}（当前 {SCHEMA_VERSION}）"
+            "SCHEMA_UNSUPPORTED",
+            t("PT_SCHEMA_UNSUPPORTED", schema=repr(schema), current=SCHEMA_VERSION),
         )
 
     family = doc_family(doc_type, paper)
@@ -1195,22 +1416,31 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
 
     raw_blocks = body.get("blocks")
     if not isinstance(raw_blocks, list):
-        raise TemplateValidationError("BLOCKS_NOT_LIST", "blocks 必须是数组")
+        raise TemplateValidationError("BLOCKS_NOT_LIST", t("PT_BLOCKS_NOT_LIST"))
 
     seen: set[str] = set()
     normalized_blocks: list[dict[str, Any]] = []
     for index, raw in enumerate(raw_blocks):
         if not isinstance(raw, dict):
-            raise TemplateValidationError("BLOCK_NOT_OBJECT", f"第 {index + 1} 个区块必须是对象")
+            raise TemplateValidationError(
+                "BLOCK_NOT_OBJECT", t("PT_BLOCK_NOT_OBJECT", index=index + 1)
+            )
         block_type = raw.get("type")
         if not isinstance(block_type, str) or block_type not in block_defs:
-            raise TemplateValidationError("BLOCK_UNKNOWN", f"第 {index + 1} 个区块类型无效：{block_type!r}")
+            raise TemplateValidationError(
+                "BLOCK_UNKNOWN",
+                t("PT_BLOCK_UNKNOWN", index=index + 1, block=repr(block_type)),
+            )
         if block_type in seen:
-            raise TemplateValidationError("BLOCK_DUPLICATE", f"区块重复：{block_type}")
+            raise TemplateValidationError(
+                "BLOCK_DUPLICATE", t("PT_BLOCK_DUPLICATE", block=block_type)
+            )
         seen.add(block_type)
         enabled = raw.get("enabled", True)
         if not isinstance(enabled, bool):
-            raise TemplateValidationError("BLOCK_ENABLED_NOT_BOOL", f"区块 {block_type} 的 enabled 必须是布尔值")
+            raise TemplateValidationError(
+                "BLOCK_ENABLED_NOT_BOOL", t("PT_BLOCK_ENABLED_BOOL", block=block_type)
+            )
         normalized_blocks.append(
             {
                 "type": block_type,
@@ -1245,17 +1475,19 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
         result["layout"] = _validate_label_layout(body.get("layout"))
     else:
         if "paper_size" in body:
-            raise TemplateValidationError("PAPER_SIZE_NOT_ALLOWED", "只有标签（label）模板可以设置 paper_size")
+            raise TemplateValidationError("PAPER_SIZE_NOT_ALLOWED", t("PT_PAPER_SIZE_NOT_ALLOWED"))
         if "layout" in body:
-            raise TemplateValidationError("LAYOUT_NOT_ALLOWED", "只有标签（label）模板可以设置 layout")
+            raise TemplateValidationError("LAYOUT_NOT_ALLOWED", t("PT_LAYOUT_NOT_ALLOWED"))
         if "positions" in body and family not in POSITION_FIELDS_BY_FAMILY:
-            raise TemplateValidationError(
-                "POSITIONS_NOT_ALLOWED", "只有 A4 与标签模板可以设置 positions"
-            )
+            raise TemplateValidationError("POSITIONS_NOT_ALLOWED", t("PT_POSITIONS_NOT_ALLOWED"))
     if family in POSITION_FIELDS_BY_FAMILY:
         positions = _validate_positions(body.get("positions"), family)
         if positions:
             result["positions"] = positions
+    if "elements" in body:
+        elements = _validate_elements(body.get("elements"), doc_type)
+        if elements:
+            result["elements"] = elements
     result["blocks"] = normalized_blocks
     return result
 
@@ -1521,7 +1753,15 @@ def get_version_detail(session: Session, doc_type: str, paper: str, renderer: st
         None,
     )
     if row is None:
-        raise TemplateNotFoundError(f"模板版本不存在：{doc_type} / {paper} / {renderer} v{version}")
+        raise TemplateNotFoundError(
+            t(
+                "PT_VERSION_NOT_FOUND",
+                doc_type=doc_type,
+                paper=paper,
+                renderer=renderer,
+                version=version,
+            )
+        )
     summary = _row_summary(row)
     summary["body"] = hydrate_body(doc_type, paper, renderer, _parse_body(row.body))
     return summary
@@ -1590,7 +1830,15 @@ def activate_version(
     rows = _rows_for_key(session, doc_type, paper, renderer, store_id)
     target = next((r for r in rows if r.version == version), None)
     if target is None:
-        raise TemplateNotFoundError(f"模板版本不存在：{doc_type} / {paper} / {renderer} v{version}")
+        raise TemplateNotFoundError(
+            t(
+                "PT_VERSION_NOT_FOUND",
+                doc_type=doc_type,
+                paper=paper,
+                renderer=renderer,
+                version=version,
+            )
+        )
     if target.status == STATUS_ACTIVE:
         return target
     now = _utcnow()
@@ -1628,7 +1876,13 @@ def delete_drafts(
     ]
     if version is not None and not targets:
         raise TemplateNotFoundError(
-            f"草稿版本不存在：{doc_type} / {paper} / {renderer} v{version}"
+            t(
+                "PT_DRAFT_NOT_FOUND",
+                doc_type=doc_type,
+                paper=paper,
+                renderer=renderer,
+                version=version,
+            )
         )
     deleted = [row.version for row in targets]
     for row in targets:
@@ -1684,4 +1938,36 @@ def get_meta() -> dict[str, Any]:
             "options": [{"key": key, **spec} for key, spec in TEMPLATE_SETTINGS_SPECS.items()],
         },
         "table_columns": TABLE_COLUMN_DEFS,
+        "elements": {
+            "doc_types": list(A4_ELEMENT_DOC_TYPES),
+            "limit": ELEMENT_LIMIT,
+            "types": [
+                {"key": "text", "label": "Texto libre"},
+                {"key": "field", "label": "Campo de datos"},
+                {"key": "line", "label": "Línea"},
+                {"key": "rect", "label": "Rectángulo / fondo"},
+                {"key": "shape", "label": "Forma / símbolo"},
+                {"key": "group", "label": "Contenedor"},
+            ],
+            "shapes": [{"key": key, "label": ELEMENT_SHAPE_LABELS[key]} for key in ELEMENT_SHAPES],
+            "fields": [dict(item) for item in ELEMENT_FIELDS],
+            "qr_contents": [{"key": key, "label": ELEMENT_QR_CONTENT_LABELS[key]} for key in ELEMENT_QR_CONTENTS],
+            "qr_ec_levels": [
+                {"key": key, "label": key, "max_bytes": ELEMENT_QR_MAX_BYTES[key]}
+                for key in ELEMENT_QR_EC_LEVELS
+            ],
+            "page_scopes": [
+                {"key": key, "label": ELEMENT_PAGE_SCOPE_LABELS[key]}
+                for key in ELEMENT_PAGE_SCOPES
+            ],
+            "group_layouts": [
+                {"key": "free", "label": "Libre (coordenadas)"},
+                {"key": "row", "label": "Fila horizontal"},
+                {"key": "column", "label": "Columna vertical"},
+            ],
+            "defaults": {
+                key: spec["default"]
+                for key, spec in ELEMENT_SPECS.items()
+            },
+        },
     }

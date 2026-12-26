@@ -72,6 +72,7 @@ def _items(n=6):
             unit_price=10.0,
             unit_price_usd=10.0,
             price=10.0,
+            subtotal=10.0 * i,
             line_total=10.0 * i,
             line_total_usd=10.0 * i,
         )

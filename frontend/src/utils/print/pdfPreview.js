@@ -8,7 +8,8 @@
  * 真实打印仍以 PDF 渲染器为准；这里不落账、不请求后端。
  */
 
-import { formatBsAmount, formatMoney, formatNumber } from "../money";
+import { formatPlainNumber } from "../money";
+import { qrSvg } from "./qr";
 
 const esc = (value) =>
   String(value ?? "")
@@ -22,9 +23,11 @@ const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 };
-const plain = (v) => formatNumber(num(v), 2);
-const usd = (v) => formatMoney(num(v));
-const bs = (v) => formatBsAmount(num(v));
+// 预览里的金额格式必须与后端 PDF 的 f"{amount:,.2f}" / f"{symbol} {amount:,.2f}" 一致，
+// 不随界面语言切换成 es-VE 的逗号小数/点号千分位，否则西语界面会出现「预览 210,00、实打 210.00」。
+const plain = (v) => formatPlainNumber(num(v), 2, { grouping: true });
+const bs = (v) => `Bs. ${plain(v)}`;
+const reportBs = (v) => `Bs ${plain(v)}`;
 
 const safeColor = (value, fallback) => {
   const raw = String(value || "").trim();
@@ -147,34 +150,64 @@ function orderModel(docType) {
       { key: "base", label: "Base USD", value: plain(TOTAL) },
       { key: "tax_iva", label: "IVA USD", value: plain(0) },
       { key: "tax_igtf", label: "IGTF USD", value: plain(0) },
-      { key: "total_usd", label: "TOTAL USD", value: usd(TOTAL), strong: true },
-      { key: "total_bs", label: "Total Bs", value: bs(TOTAL_BS), strong: true },
+      { key: "total_usd", label: "TOTAL USD", value: plain(TOTAL), strong: true },
+      { key: "total_bs", label: "Total Bs", value: bs(TOTAL_BS) },
       { key: "bcv_rate", label: "Tasa aplicada", value: `${plain(RATE)} Bs/USD` },
+      { key: "terms", label: "Condición", value: "Contado" },
+    ];
+  } else if (isQuote) {
+    // 报价单真实 PDF 先输出 _totals_table（折扣/小计/汇率），再输出通栏双币合计。
+    totals = [
+      { key: "subtotal_usd", label: "Subtotal USD", value: plain(TOTAL) },
+      { key: "subtotal_bs", label: "Subtotal Bs", value: bs(TOTAL_BS) },
+      { key: "bcv_rate", label: "Tasa BCV", value: `${plain(RATE)} Bs/USD` },
     ];
   } else {
+    // 销售单样张为已付款、无折扣、0 税额：与后端 build_order_pdf 实际输出的行保持一致。
     totals = [
-      { key: "bcv_rate", label: "Tasa BCV", value: `${plain(RATE)} Bs/USD` },
-      { key: "discount", label: "Descuento", value: usd(0) },
-      { key: "subtotal_bs", label: "Subtotal Bs", value: bs(TOTAL_BS) },
       { key: "subtotal_usd", label: "Subtotal USD", value: plain(TOTAL) },
+      { key: "subtotal_bs", label: "Subtotal Bs", value: bs(TOTAL_BS) },
       { key: "tax_iva", label: "IVA USD", value: plain(0) },
-      { key: "total_usd", label: "TOTAL USD:", value: plain(TOTAL), strong: true },
-      { key: "total_bs", label: "TOTAL BS:", value: bs(TOTAL_BS), strong: true },
+      { key: "tax_iva_bs", label: "IVA Bs", value: bs(0) },
+      { key: "bcv_rate", label: "Tasa BCV", value: `${plain(RATE)} Bs/USD` },
     ];
   }
+  const currencyTotals =
+    isQuote || !isPo
+      ? [
+          { key: "total_usd", label: "TOTAL USD:", value: plain(TOTAL) },
+          { key: "total_bs", label: "TOTAL BS:", value: bs(TOTAL_BS) },
+        ]
+      : null;
 
-  const payments = isPo
-    ? { title: "PAGOS", rows: [] }
-    : isQuote
-      ? { title: "PAGOS", rows: [] }
+  // 报价单真实 PDF 的 payments 区块承载固定条款（CONDICIONES），没有付款流水；
+  // 采购单真实 PDF 不传 payments 区块；销售单仅在真实存在找零时输出 Vuelto 行。
+  // 预览与后端渲染器保持一致，避免显示不存在的 PAGOS / Sin pagos registrados / Vuelto 0.00。
+  const payments = isQuote
+    ? {
+        title: "CONDICIONES",
+        rows: [{ key: "conditions", label: "Precios sujetos a disponibilidad", value: "" }],
+      }
+    : isPo
+      ? null
       : {
           title: "PAGOS",
           rows: [
             { key: "method", label: "Efectivo USD", value: plain(TOTAL) },
             { key: "reference", label: "Referencia", value: "REF-123" },
-            { key: "change", label: "Vuelto", value: plain(0) },
           ],
         };
+  const paymentLines = isPo
+    ? ["Condición: Contado"]
+    : isQuote
+      ? ["Condiciones: Precios sujetos a disponibilidad"]
+      : [
+          "Estado: Pagado",
+          "Condición: Contado",
+          `Pagado: ${plain(TOTAL)}`,
+          "Efectivo USD: " + plain(TOTAL),
+          "Referencia: REF-123",
+        ];
 
   return {
     family: isPo ? "purchase_order" : isQuote ? "quotation" : "sales_order",
@@ -185,19 +218,25 @@ function orderModel(docType) {
     company: COMPANY,
     partyLeft: { title: "EMPRESA", lines: leftLines },
     partyRight: right,
-    metaLines: [
-      { key: "status", label: "Estado", value: "Pendiente" },
-      { key: "terms", label: "Condición", value: "Contado" },
-      { key: "due_date", label: "Vencimiento", value: "—" },
-      { key: "delivery", label: "Entrega estimada", value: "—" },
-    ],
+    // 三类订单的日期都放在页头（受 meta 区块开关控制）；样张没有账期/到期/交货字段：
+    // - 报价单：真实 PDF 仅页头日期 + 固定条款，没有独立 meta 行；
+    // - 销售单：已付款样张只输出页头 Fecha，不显示 Pendiente/Condición/Vencimiento 等占位；
+    // - 采购单：后端在 meta 区块里输出 Estado 与 Entrega estimada，Condición 属于合计行。
+    metaLines: isPo
+      ? [
+          { key: "status", label: "Estado", value: "Pendiente" },
+          { key: "delivery", label: "Entrega estimada", value: "—" },
+        ]
+      : [],
     columns,
     rows,
     totals,
+    currencyTotals,
     payments,
-    notesLines: isQuote ? ["Precios sujetos a disponibilidad"] : ["Sin observaciones."],
-    signatures: isPo ? ["Firma quien entrega", "Firma / Sello receptor"] : ["Firmado por", "Recibido por"],
-    footerNote: "Documento de control interno",
+    paymentLines,
+    notesLines: [],
+    signatures: isPo ? ["Firma quien entrega", "Firma / Sello receptor"] : ["Recibido por", "Entregado por"],
+    footerNote: isPo ? "Documento de control interno" : "",
     defaultPageNumbers: isPo,
   };
 }
@@ -248,7 +287,7 @@ function statementModel() {
         order_no: "000532",
         date: "2026-11-20",
         due_date: "2026-12-01",
-        days_overdue: "23",
+        days_overdue: "25",
         total: plain(100),
         paid: plain(25),
         pending: plain(75),
@@ -276,9 +315,9 @@ function shiftCloseModel() {
     const diff = actual - system;
     return {
       label,
-      system: unit === "Bs " ? bs(system) : plain(system),
-      real: unit === "Bs " ? bs(actual) : plain(actual),
-      difference: unit === "Bs " ? bs(diff) : `${diff > 0 ? "+" : ""}${plain(diff)}`,
+      system: unit === "Bs " ? reportBs(system) : plain(system),
+      real: unit === "Bs " ? reportBs(actual) : plain(actual),
+      difference: unit === "Bs " ? reportBs(diff) : `${diff > 0 ? "+" : ""}${plain(diff)}`,
     };
   });
   return {
@@ -320,12 +359,12 @@ function shiftCloseModel() {
     rows,
     totals: [
       { key: "bcv_rate", label: "Tasa BCV", value: plain(RATE) },
-      { key: "revenue", label: "Ventas del día (USD)", value: plain(200) },
-      { key: "opening_float", label: "Fondo inicial", value: `${plain(50)} / Bs ${plain(0)}` },
-      { key: "difference", label: "Diferencia total (USD equiv.)", value: "-5,00", strong: true },
+      { key: "revenue", label: "Ventas del día (USD)", value: plain(200), strong: true },
+      { key: "opening_float", label: "Fondo inicial", value: `50.00 / Bs 0.00` },
+      { key: "difference", label: "Diferencia total (USD equiv.)", value: "-5.00", strong: true },
     ],
     notesLines: [
-      "Fondo inicial: 50,00 + Bs 0,00",
+      "Fondo inicial: 50.00 + Bs 0.00",
       "Autorizado por: -",
       "Motivo de diferencia: Faltante",
       "Notas: Ninguna",
@@ -384,14 +423,14 @@ function dailyCloseModel() {
         closed_at: "2026-12-23 18:00",
         system: plain(100),
         real: plain(95),
-        difference: "-5,00",
+        difference: "-5.00",
       },
     ],
     totals: [
       { key: "shifts", label: "Turnos consolidados", value: "1" },
       { key: "system_total", label: "Sistema total (USD equiv.)", value: plain(100) },
       { key: "real_total", label: "Real total (USD equiv.)", value: plain(95) },
-      { key: "difference", label: "Diferencia total (USD equiv.)", value: "-5,00", strong: true },
+      { key: "difference", label: "Diferencia total (USD equiv.)", value: "-5.00", strong: true },
     ],
     notesLines: [
       "Cada turno conserva su propia acta Z, operador y autorización de diferencia.",
@@ -428,25 +467,25 @@ function payrollModel() {
     rows: [
       {
         concept: "Salario base",
-        asig_bs: "—",
+        asig_bs: "",
         asig_usd: plain(100),
-        ded_bs: "—",
-        ded_usd: "—",
+        ded_bs: "",
+        ded_usd: "",
       },
     ],
-    employerLine: "Aportes patronales (informativo): Bs 0,00 · no se descuentan del neto",
+    employerLine: "Aportes patronales (informativo): Bs 0.00 · no se descuentan del neto",
     totalsLines: [
-      "Total asignaciones Bs: 0,00",
-      "Total deducciones Bs: 0,00",
-      "Total asignaciones USD: 100,00",
-      "Total deducciones USD: 0,00",
+      "Total asignaciones Bs: 0.00",
+      "Total deducciones Bs: 0.00",
+      "Total asignaciones USD: 100.00",
+      "Total deducciones USD: 0.00",
     ],
     netLabel: "NETO A PAGAR",
     netValue: plain(110),
     statusLine: "Estado del pago: PAGADO · Forma: EFECTIVO USD",
     signatures: ["Firma del trabajador", "Firma / sello de la empresa"],
     footerNote: "Documento de control interno.",
-    footerMeta: "Operador: admin · Tasa BCV: 36,5000",
+    footerMeta: "Operador: admin · Tasa BCV: 36.5000",
     defaultPageNumbers: false,
   };
 }
@@ -480,20 +519,20 @@ function controlInternoModel() {
       code: item.code,
       desc: item.name,
       qty: String(item.qty),
-      unit: item.unit,
+      unit: "Unidad",
       unit_price: plain(item.unit_price),
-      iva: "16",
+      iva: "0%",
       total_ref: plain(item.total),
       total_bs: plain(item.total * RATE),
     })),
     totals: [
-      { key: "subtotal", label: "Subtotal USD", value: usd(TOTAL) },
-      { key: "tax", label: "IVA", value: usd(0) },
-      { key: "total_usd", label: "Total USD", value: usd(TOTAL), strong: true },
-      { key: "bcv_rate", label: "Tasa de cambio BCV", value: `${plain(RATE)} Bs/USD` },
-      { key: "total_bs", label: "Total Bs", value: bs(TOTAL_BS), strong: true },
+      { key: "subtotal", label: "Subtotal USD", value: `USD ${plain(TOTAL)}` },
+      { key: "tax", label: "IVA 0%", value: "USD 0.00" },
+      { key: "total_usd", label: "Total USD", value: `USD ${plain(TOTAL)}`, strong: true },
+      { key: "bcv_rate", label: "Tasa de cambio BCV", value: `${formatPlainNumber(RATE, 4)} Bs/USD` },
+      { key: "total_bs", label: "Total Bs", value: reportBs(TOTAL_BS), strong: true },
     ],
-    notesLines: ["Sin observaciones."],
+    notesLines: [],
     signatureLabel: "Firma / Sello",
     defaultPageNumbers: false,
   };
@@ -569,14 +608,10 @@ function headerBlock(block, model) {
     const brand = [logoHtml, showCompany ? `<div class="company-name">${esc(model.company.name)}</div>` : ""]
       .filter(Boolean)
       .join("");
-    const meta = showCompany
-      ? `<div class="company-meta">
-           <span>RIF: ${esc(model.company.rif)}</span>
-           <span>${esc(model.company.address)}</span>
-           <span>${esc(model.company.phone)}</span>
-         </div>`
-      : "";
-    left = `<div class="company"><div class="company-brand">${brand}</div>${meta}</div>`;
+    left = `<div class="company"><div class="company-brand">${brand.replace(
+      'class="company-name"',
+      'class="company-name" style="font-size:28px;line-height:33.33px;letter-spacing:0"',
+    )}</div></div>`;
   }
   const rightParts = [];
   let title = model.title || "";
@@ -586,17 +621,35 @@ function headerBlock(block, model) {
   if (model.family === "statement") {
     dateLine = applyDateFormat(dateLine, model.dateFormat);
   }
-  if (showTitle) rightParts.push(`<div class="doc-title" style="color:${color}">${esc(title)}</div>`);
+  if (showTitle) {
+    rightParts.push(`<div class="doc-title" style="color:${color};font-size:17.33px;line-height:22.67px">${esc(title)}</div>`);
+  }
   if (showDocNo && model.docNo) rightParts.push(`<div class="doc-line">${esc(model.docNo)}</div>`);
   const showDate = on(o, model.dateOption || "show_doc_no", true);
-  if (showDate && dateLine) rightParts.push(`<div class="doc-line muted">${esc(dateLine)}</div>`);
+  // 报价单/销售单/采购单的页头日期在真实 PDF 中属于 meta 区块；meta 被禁用时页头不再显示日期。
+  const metaControlledDate = ["quotation", "sales_order", "purchase_order"].includes(model.family);
+  const dateAllowed = !metaControlledDate || model.metaBlockEnabled !== false;
+  if (showDate && dateAllowed && dateLine) rightParts.push(`<div class="doc-line muted">${esc(dateLine)}</div>`);
+  // 真实 PDF 的 meta 行（采购单状态/预计交货、报表元信息等）都排在页头右侧，不单独占正文区块。
+  const metaOpts = model.metaOptions || {};
+  const extraMetaLines = [];
+  if (model.family === "report") {
+    for (const line of model.metaLines || []) {
+      if (typeof line === "string") extraMetaLines.push(line);
+      else if (on(metaOpts, `show_${line.key}`, true)) extraMetaLines.push(line.text);
+    }
+  } else if (metaControlledDate && model.metaBlockEnabled !== false) {
+    for (const line of model.metaLines || []) {
+      if (typeof line === "string") extraMetaLines.push(line);
+      else if (on(metaOpts, `show_${line.key}`, true)) extraMetaLines.push(`${line.label}: ${line.value}`);
+    }
+  }
+  for (const line of extraMetaLines) {
+    rightParts.push(`<div class="doc-line muted">${esc(line)}</div>`);
+  }
   const right = rightParts.length ? `<div class="doc-head-right">${rightParts.join("")}</div>` : "";
   if (!left && !right) return "";
-  return `<div class="doc-head">${left}${right}</div>${
-    showTitle || (showDocNo && model.docNo)
-      ? `<div class="head-rule" style="background:${color}"></div>`
-      : ""
-  }`;
+  return `<div class="doc-head">${left}${right}</div>`;
 }
 
 function applyDateFormat(value, fmt) {
@@ -665,6 +718,20 @@ function partiesBlock(block, model) {
   }
   if (!parts.length) return "";
   return `<div class="parties" style="grid-template-columns:repeat(${parts.length},1fr)">${parts.join("")}</div>`;
+}
+
+function statementHeaderBlock(block, model) {
+  const o = optsOf(block);
+  const customTitle = String(o.title_text || "").trim();
+  const title = customTitle || model.title || "Estado de Cuenta de Cobro";
+  const showTitle = on(o, "show_title", true);
+  const showDate = on(o, "show_date", true);
+  const dateLine = applyDateFormat(model.dateLine || "", model.dateFormat);
+  if (!showTitle && !showDate) return "";
+  return `<div class="statement-head">
+    ${showTitle ? `<div class="statement-title">${esc(title)}</div>` : ""}
+    ${showDate && dateLine ? `<div class="statement-date">${esc(dateLine)}</div>` : ""}
+  </div>`;
 }
 
 function metaBlock(block, model) {
@@ -772,11 +839,14 @@ function itemsBlock(block, model) {
     ? String(o.body_font_size)
     : sizeChoices.includes(fontSize) ? fontSize : "normal";
   const tight = model.family === "preprint" || columns.length >= 8;
+  // 后端 build_order_pdf / build_quotation_pdf 默认 compact_rows=True，模板未显式关闭时保持紧凑行高。
+  const compactDefault = ["quotation", "sales_order"].includes(model.family);
+  const compact = o.compact === undefined || o.compact === null ? compactDefault : Boolean(o.compact);
   const cls = [
     "data",
     tight ? "tight" : "",
     on(o, "striped", true) ? "" : "no-stripe",
-    o.compact ? "compact" : "",
+    compact ? "compact" : "",
     `head-${headerFontSize}`,
     `body-${bodyFontSize}`,
   ]
@@ -872,11 +942,15 @@ function totalsBlock(block, model) {
     // pdf 家族
     if (row.key === "bcv_rate") return on(o, "show_bcv_rate", true);
     if (row.key === "discount") return on(o, "show_discount", true);
-    if (row.key === "tax_iva" || row.key === "tax_igtf") return on(o, "show_tax", true);
+    if (row.key === "tax_iva" || row.key === "tax_iva_bs" || row.key === "tax_igtf") {
+      return on(o, "show_tax", true);
+    }
     if (row.key === "subtotal_usd" || row.key === "subtotal_bs" || row.key === "base") {
       return on(o, "show_subtotal", true);
     }
     if (row.key === "total_bs") return on(o, "dual_currency", true);
+    // 采购单的「Condición」行由后端 bopt("meta", "show_terms") 控制，不存在于 totals 选项里。
+    if (row.key === "terms") return on(model.metaOptions || {}, "show_terms", true);
     return true;
   });
 
@@ -889,6 +963,36 @@ function totalsBlock(block, model) {
       )
       .join("");
     return `<div class="money-row" style="grid-template-columns:repeat(${visible.length},1fr)">${cells}</div>`;
+  }
+
+  // 订单/报价/采购/班次报表的合计区：与后端 _totals_table + _dual_currency_totals 对齐。
+  if (["sales_order", "quotation", "purchase_order", "report"].includes(model.family)) {
+    const firstStrong = visible.findIndex((row) => row.strong);
+    const firstEmph = firstStrong >= 0 ? firstStrong : 0;
+    const rowsHtml = visible
+      .map((row, index) => {
+        const cls = [
+          "total-row",
+          row.strong ? "strong" : "",
+          index === firstEmph ? "top-rule" : "",
+          index === visible.length - 1 ? "bottom-rule" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return `<div class="${cls}"><span class="t-label">${esc(row.label)}</span><span class="t-val">${esc(row.value)}</span></div>`;
+      })
+      .join("");
+    const tableHtml = rowsHtml ? `<div class="totals-wrap"><div class="totals-table">${rowsHtml}</div></div>` : "";
+    const currencyRows = on(o, "dual_currency", true) ? model.currencyTotals || [] : [];
+    const currencyHtml = currencyRows.length
+      ? `<div class="currency-totals">${currencyRows
+          .map(
+            (row, index) =>
+              `<div class="ct-cell${index === 0 ? "" : " right"}"><div class="ct-label">${esc(row.label)}</div><div class="ct-val">${esc(row.value)}</div></div>`,
+          )
+          .join("")}</div>`
+      : "";
+    return tableHtml + currencyHtml;
   }
 
   const html = [];
@@ -948,32 +1052,42 @@ function paymentsBlock(block, model) {
     if (row.key === "change") return on(o, "show_change", true);
     return true;
   });
-  return `<div class="block-title">${esc(payments.title || "PAGOS")}</div>${
+  return `<div class="payments-block"><div class="block-title plain">${esc(payments.title || "PAGOS")}</div>${
     rows.length
-      ? `<table class="data mini"><tbody>${rows
+      ? `<div class="payments-table">${rows
           .map(
             (row) =>
-              `<tr><td>${esc(row.label)}</td><td class="right">${esc(row.value)}</td></tr>`,
+              `<div class="pay-row"><span>${esc(row.label)}</span><span class="right">${esc(row.value)}</span></div>`,
           )
-          .join("")}</tbody></table>`
-      : `<p class="placeholder">Sin pagos registrados</p>`
-  }`;
+          .join("")}</div>`
+      : ""
+  }</div>`;
 }
 
 function notesBlock(block, model) {
   const o = optsOf(block);
+  const extra = String(o.text || "").trim();
+  // 控制内部单（预印纸套打）固定印「OBSERVACIONES:」+ 两条手写横线，不输出任何占位文案。
+  if (model.family === "preprint") {
+    return `<div class="block-title">OBSERVACIONES:</div>${
+      extra
+        ? `<div class="notes">${esc(extra)}</div>`
+        : `<div class="notes preprint-notes-space" aria-hidden="true"></div>`
+    }`;
+  }
   let lines = [...(model.notesLines || [])];
   if (model.hideEmptyBlocks) {
     lines = lines.filter((line) => !/^sin observaciones\.?$/i.test(String(line).trim()));
   }
-  const extra = String(o.text || "").trim();
   if (extra) lines.push(extra);
+  // 报价单/销售单/采购单真实 PDF 在无备注时不绘制 OBSERVACIONES 空占位。
+  if (["quotation", "sales_order", "purchase_order"].includes(model.family) && !lines.length) return "";
   if (!lines.length && model.hideEmptyBlocks) return "";
-  return `<div class="block-title">OBSERVACIONES</div>${
+  return `<div class="notes-box"><div class="block-title plain">OBSERVACIONES</div>${
     lines.length
       ? `<div class="notes">${lines.map((line) => `<div>${esc(line)}</div>`).join("")}</div>`
       : `<p class="placeholder">Sin observaciones</p>`
-  }`;
+  }</div>`;
 }
 
 function signaturesBlock(block, model) {
@@ -997,10 +1111,18 @@ function signaturesBlock(block, model) {
     });
   }
   if (!labels.length) return "";
+  if (model.family === "payslip") {
+    return `<div class="sigs" style="grid-template-columns:repeat(${labels.length},1fr)">${labels
+      .map(
+        (label) =>
+          `<div class="sig"><div class="sig-space"></div><div class="sig-label">${esc(label)}</div></div>`,
+      )
+      .join("")}</div>`;
+  }
   return `<div class="sigs" style="grid-template-columns:repeat(${labels.length},1fr)">${labels
     .map(
       (label) =>
-        `<div class="sig"><div class="sig-space"></div><div class="sig-label">${esc(label)}</div></div>`,
+        `<div class="sig"><div class="sig-label">${esc(label)}</div><div class="sig-space"></div><div class="sig-line">__________________________</div><div class="sig-date">Fecha: ____ / ____ / ______</div></div>`,
     )
     .join("")}</div>`;
 }
@@ -1102,6 +1224,353 @@ function controlInternoSignatureBlock(block, model) {
 }
 
 /* ------------------------------------------------------------------ */
+/* A4 原子元素层（template.elements）                                  */
+/* ------------------------------------------------------------------ */
+
+const elementKey = (value) =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+function elementLineValue(lines, prefixes) {
+  const wanted = new Set((prefixes || []).map(elementKey));
+  for (const entry of lines || []) {
+    const label = Array.isArray(entry) ? entry[0] : "";
+    const value = Array.isArray(entry) ? entry[1] : entry;
+    if (label && wanted.has(elementKey(label))) return String(value ?? "").trim();
+    const text = Array.isArray(entry) ? "" : String(entry ?? "").trim();
+    if (!text) continue;
+    const colon = text.search(/[:：]/);
+    if (colon > 0 && wanted.has(elementKey(text.slice(0, colon)))) {
+      return text.slice(colon + 1).trim();
+    }
+  }
+  return "";
+}
+
+function elementPartyText(lines) {
+  return (lines || [])
+    .map((entry) => {
+      if (Array.isArray(entry)) {
+        const [label, value] = entry;
+        return label ? `${label}: ${value ?? ""}` : String(value ?? "");
+      }
+      return String(entry ?? "");
+    })
+    .filter((line) => String(line).trim())
+    .join("\n");
+}
+
+function elementFieldValue(field, model) {
+  const company = model.company || {};
+  const rightLines = model.partyRight?.lines || [];
+  const leftLines = model.partyLeft?.lines || [];
+  const findTotal = (keys, predicate) => {
+    for (const list of [model.currencyTotals, model.totals]) {
+      for (const row of list || []) {
+        if (!row) continue;
+        if (keys.includes(row.key)) return String(row.value ?? "");
+        if (predicate && predicate(elementKey(row.label))) return String(row.value ?? "");
+      }
+    }
+    return "";
+  };
+  const dateLine = String(model.dateLine || "");
+  const dateColon = dateLine.search(/[:：]/);
+  const docDate = dateColon >= 0 ? dateLine.slice(dateColon + 1).trim() : dateLine.trim();
+  const metaLines = [
+    dateLine,
+    ...(model.metaLines || []).map((line) =>
+      line && line.label ? `${line.label}: ${line.value ?? ""}` : String(line?.value ?? line ?? ""),
+    ),
+  ].filter((line) => String(line).trim());
+  switch (field) {
+    case "company_name":
+      return company.name || "";
+    case "company_rif":
+      return company.rif || "";
+    case "company_address":
+      return company.address || "";
+    case "company_phone":
+      return company.phone || "";
+    case "company_email":
+      return company.email || "";
+    case "company_lines":
+      return elementPartyText(leftLines);
+    case "doc_title":
+      return model.title || "";
+    case "doc_no":
+      return model.docNo || "";
+    case "doc_date":
+      return docDate;
+    case "doc_meta":
+      return metaLines.join("\n");
+    case "client_code":
+      return elementLineValue(rightLines, ["codigo", "code"]);
+    case "client_name":
+      return elementLineValue(rightLines, ["nombre", "name", "razon social"]) || "";
+    case "client_rif":
+      return elementLineValue(rightLines, ["rif"]);
+    case "client_address":
+      return elementLineValue(rightLines, ["direccion", "dir", "address"]);
+    case "client_phone":
+      return elementLineValue(rightLines, ["telefono", "tel", "phone"]);
+    case "client_lines":
+      return elementPartyText(rightLines);
+    case "subtotal_usd":
+      return findTotal(["subtotal_usd", "base"], (label) => label.includes("subtotal usd") || label.includes("base usd"));
+    case "subtotal_bs":
+      return findTotal(["subtotal_bs"], (label) => label.includes("subtotal bs"));
+    case "discount_usd":
+      return findTotal(["discount"], (label) => label.includes("descuento") || label.includes("discount"));
+    case "tax_usd":
+      return findTotal(["tax_iva"], (label) => label === "iva usd");
+    case "tax_bs":
+      return findTotal(["tax_iva_bs"], (label) => label === "iva bs");
+    case "igtf_usd":
+      return findTotal(["tax_igtf"], (label) => label.includes("igtf usd"));
+    case "total_usd":
+      return findTotal(["total_usd"], (label) => label.includes("total usd"));
+    case "total_bs":
+      return findTotal(["total_bs"], (label) => label.includes("total bs"));
+    case "exchange_rate":
+      return findTotal(["bcv_rate"], (label) => label.includes("tasa"));
+    case "notes":
+      return (model.notesLines || []).join("\n");
+    case "page_number":
+      return "1";
+    default:
+      return "";
+  }
+}
+
+function elementQrValue(el, model) {
+  const content = ["summary", "doc_no", "items", "company", "client", "totals", "payment", "custom"].includes(el.qr_content)
+    ? el.qr_content
+    : "summary";
+  if (content === "custom") return String(el.qr_text ?? "").trim();
+  const value = (field) => String(elementFieldValue(field, model) ?? "").trim();
+  if (content === "doc_no") return value("doc_no");
+  if (content === "items") {
+    const rows = Array.isArray(model.rows) ? model.rows : [];
+    const lines = rows
+      .slice(0, 5)
+      .map((row) => {
+        const desc = String(row?.desc ?? row?.description ?? row?.name ?? "").trim();
+        if (!desc) return "";
+        const qty = String(row?.qty ?? "").trim();
+        const total = String(row?.total ?? "").trim();
+        return `${desc}${qty ? ` x${qty}` : ""}${total ? ` = ${total}` : ""}`;
+      })
+      .filter(Boolean);
+    if (rows.length > 5) lines.push(`... +${rows.length - 5}`);
+    return lines.join("\n");
+  }
+  const lines = [];
+  const add = (label, val) => {
+    if (val) lines.push(label ? `${label}: ${val}` : val);
+  };
+  if (content === "company") {
+    add("", value("company_name"));
+    add("RIF", value("company_rif"));
+    add("Direccion", value("company_address"));
+    add("Telefono", value("company_phone"));
+    add("Email", value("company_email"));
+  } else if (content === "client") {
+    add("", value("client_name"));
+    add("RIF", value("client_rif"));
+    add("Direccion", value("client_address"));
+    add("Telefono", value("client_phone"));
+  } else if (content === "totals") {
+    add("Total USD", value("total_usd"));
+    add("Total Bs", value("total_bs"));
+    add("Tasa", value("exchange_rate"));
+  } else if (content === "payment") {
+    const head = [value("doc_title"), value("doc_no")].filter(Boolean).join(" ");
+    add("", head);
+    for (const line of model.paymentLines || []) {
+      const text = String(line ?? "").trim();
+      if (text) lines.push(text);
+    }
+    add("Total USD", value("total_usd"));
+    add("Total Bs", value("total_bs"));
+  } else {
+    const head = [value("doc_title"), value("doc_no")].filter(Boolean).join(" ");
+    add("", head);
+    add("Fecha", value("doc_date"));
+    add("Cliente", value("client_name"));
+    add("RIF", value("client_rif"));
+    add("Total USD", value("total_usd"));
+    add("Total Bs", value("total_bs"));
+  }
+  return lines.join("\n");
+}
+
+function renderCustomElementsHtml(elements, model) {
+  if (!Array.isArray(elements) || !elements.length) return "";
+  const active = elements.filter((el) => el && typeof el === "object" && el.enabled !== false && el.id);
+  if (!active.length) return "";
+  const childrenByParent = new Map();
+  for (const el of active) {
+    const parent = String(el.parent_id || "");
+    if (!parent) continue;
+    if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
+    childrenByParent.get(parent).push(el);
+  }
+  const mmValue = (value) => `${Math.round((Number(value) || 0) * 100) / 100}mm`;
+  const flexAlign = { left: "flex-start", center: "center", right: "flex-end" };
+  const SHAPE_KINDS = ["rectangle", "rounded_rect", "circle", "ellipse", "triangle", "diamond", "check", "cross", "arrow_right"];
+  const SYMBOL_SHAPES = ["check", "cross", "arrow_right"];
+  const clampMm = (value, fallback) => Math.max(0.1, Math.min(2, Number(value) || fallback));
+  const renderShapeSvg = (el, w, h) => {
+    const f = (n) => Math.round(n * 1000) / 1000;
+    const shape = SHAPE_KINDS.includes(el.shape) ? el.shape : "rectangle";
+    const thickness = clampMm(el.border_width_mm, 0.3);
+    const isSymbol = SYMBOL_SHAPES.includes(shape);
+    const stroke = isSymbol ? safeColor(el.color, "#0f172a") : safeColor(el.border_color, "#cbd5e1");
+    const fill = isSymbol || !el.background_color ? "none" : safeColor(el.background_color, "none");
+    const strokeWidth = isSymbol || el.border ? thickness : 0;
+    const common = `fill="${fill}" stroke="${strokeWidth ? stroke : "none"}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"`;
+    let geom = "";
+    if (shape === "rounded_rect") {
+      const r = Math.min(Math.max(0, Math.min(20, Number(el.corner_radius_mm) || 0)), w / 2, h / 2);
+      geom = `<rect x="0" y="0" width="${w}" height="${h}" rx="${r}" ry="${r}" ${common} />`;
+    } else if (shape === "circle") {
+      const d = Math.min(w, h);
+      geom = `<circle cx="${f(w / 2)}" cy="${f(h / 2)}" r="${f(d / 2)}" ${common} />`;
+    } else if (shape === "ellipse") {
+      geom = `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(w / 2)}" ry="${f(h / 2)}" ${common} />`;
+    } else if (shape === "triangle") {
+      geom = `<polygon points="${f(w / 2)},0 ${w},${h} 0,${h}" ${common} />`;
+    } else if (shape === "diamond") {
+      geom = `<polygon points="${f(w / 2)},0 ${w},${f(h / 2)} ${f(w / 2)},${h} 0,${f(h / 2)}" ${common} />`;
+    } else if (shape === "check") {
+      geom = `<path d="M ${f(w * 0.14)} ${f(h * 0.52)} L ${f(w * 0.4)} ${f(h * 0.78)} L ${f(w * 0.86)} ${f(h * 0.22)}" ${common} />`;
+    } else if (shape === "cross") {
+      geom = `<path d="M ${f(w * 0.2)} ${f(h * 0.2)} L ${f(w * 0.8)} ${f(h * 0.8)} M ${f(w * 0.8)} ${f(h * 0.2)} L ${f(w * 0.2)} ${f(h * 0.8)}" ${common} />`;
+    } else if (shape === "arrow_right") {
+      geom = `<path d="M ${f(w * 0.08)} ${f(h * 0.5)} L ${f(w * 0.88)} ${f(h * 0.5)} M ${f(w * 0.6)} ${f(h * 0.22)} L ${f(w * 0.9)} ${f(h * 0.5)} L ${f(w * 0.6)} ${f(h * 0.78)}" ${common} />`;
+    } else {
+      geom = `<rect x="0" y="0" width="${w}" height="${h}" ${common} />`;
+    }
+    const flipCss = `${el.flip_h ? "scaleX(-1)" : ""}${el.flip_v ? " scaleY(-1)" : ""}`.trim();
+    const flipStyle = flipCss ? `transform:${flipCss};transform-origin:center;` : "";
+    return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true" style="display:block;width:100%;height:100%;overflow:visible;${flipStyle}">${geom}</svg>`;
+  };
+
+  const renderElement = (el, mode) => {
+    const type = String(el.type || "text");
+    const x = Number(el.x_mm) || 0;
+    const y = Number(el.y_mm) || 0;
+    const w = Math.max(1, Number(el.w_mm) || 1);
+    const h = Math.max(0.5, Number(el.h_mm) || 0.5);
+    let positionCss = "";
+    if (mode === "root" || mode === "free") {
+      positionCss = `position:absolute;left:${mmValue(x)};top:${mmValue(y)};width:${mmValue(w)};height:${mmValue(h)};`;
+    } else if (mode === "row") {
+      positionCss =
+        (Number(el.w_mm) > 0 ? `flex:0 0 auto;width:${mmValue(w)};` : "flex:1 1 0;min-width:0;") +
+        (Number(el.h_mm) > 0 ? `height:${mmValue(h)};align-self:flex-start;` : "align-self:stretch;");
+    } else if (mode === "column") {
+      positionCss =
+        (Number(el.h_mm) > 0 ? `flex:0 0 auto;height:${mmValue(h)};` : "flex:1 1 0;min-height:0;") +
+        (Number(el.w_mm) > 0 ? `width:${mmValue(w)};` : "width:100%;");
+    }
+    const pad = Math.max(0, Math.min(8, Number(el.padding_mm) || 0));
+    const borderCss = el.border
+      ? `border:${Math.max(0.1, Math.min(2, Number(el.border_width_mm) || 0.3))}mm solid ${safeColor(el.border_color, "#cbd5e1")};`
+      : "";
+    const shapeKind = SHAPE_KINDS.includes(el.shape) ? el.shape : "rectangle";
+    const isSymbolShape = type === "shape" && SYMBOL_SHAPES.includes(shapeKind);
+    const isClosedShape = type === "shape" && !isSymbolShape;
+    const bgCss = !isClosedShape && el.background_color ? `background:${safeColor(el.background_color, "transparent")};` : "";
+    const outerCss =
+      positionCss +
+      "box-sizing:border-box;overflow:hidden;z-index:2;" +
+      bgCss +
+      (!isClosedShape ? borderCss : "");
+    const inset = `${mmValue(pad)}`;
+    let body = "";
+    if (type === "shape") {
+      const innerW = Math.max(1, w - pad * 2);
+      const innerH = Math.max(0.5, h - pad * 2);
+      body = `<div class="custom-el-body" style="position:absolute;inset:${inset};display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderShapeSvg(el, innerW, innerH)}</div>`;
+    } else if (type === "rect") {
+      body = "";
+    } else if (type === "line") {
+      const color = safeColor(el.color, "#0f172a");
+      const thickness = `${Math.max(0.1, Math.min(2, Number(el.border_width_mm) || 0.3))}mm`;
+      const style = ["solid", "dashed", "dotted"].includes(el.line_style) ? el.line_style : "solid";
+      const horizontal = w >= h;
+      body = `<div class="custom-el-body" style="position:absolute;inset:${inset};display:flex;align-items:center;justify-content:center;overflow:hidden;">${
+        horizontal
+          ? `<div style="width:100%;border-top:${thickness} ${style} ${color};"></div>`
+          : `<div style="height:100%;border-left:${thickness} ${style} ${color};"></div>`
+      }</div>`;
+    } else if (type === "group") {
+      const layoutMode = ["free", "row", "column"].includes(el.group_layout) ? el.group_layout : "free";
+      const gap = Math.max(0, Math.min(20, Number(el.gap_mm) || 0));
+      const children = childrenByParent.get(el.id) || [];
+      const innerDisplay =
+        layoutMode === "row"
+          ? `display:flex;flex-direction:row;gap:${mmValue(gap)};align-items:stretch;`
+          : layoutMode === "column"
+            ? `display:flex;flex-direction:column;gap:${mmValue(gap)};align-items:flex-start;`
+            : "";
+      const childMode = layoutMode === "free" ? "free" : layoutMode;
+      body = `<div class="custom-el-body" style="position:absolute;inset:${inset};overflow:hidden;${innerDisplay}">${children
+        .map((child) => renderElement(child, childMode))
+        .join("")}</div>`;
+    } else if (type === "field" && el.field === "qr_code") {
+      const align = ["left", "center", "right"].includes(el.align) ? el.align : "left";
+      const valign = ["top", "middle", "bottom"].includes(el.valign) ? el.valign : "top";
+      const justify = flexAlign[align] || "flex-start";
+      const items = valign === "middle" ? "center" : valign === "bottom" ? "flex-end" : "flex-start";
+      const ecLevel = ["L", "M", "Q", "H"].includes(el.qr_ec) ? el.qr_ec : "M";
+      const payload = elementQrValue(el, model);
+      const innerW = Math.max(1, w - pad * 2);
+      const innerH = Math.max(0.5, h - pad * 2);
+      const side = Math.min(innerW, innerH);
+      const svg = payload
+        ? qrSvg(payload, { label: "QR", margin: 2, ecLevel }).replace(
+            "<svg ",
+            '<svg style="display:block;width:100%;height:100%;" ',
+          )
+        : "";
+      const oversize = Boolean(payload && !svg);
+      body = `<div class="custom-el-body" style="position:absolute;inset:${inset};display:flex;justify-content:${justify};align-items:${items};overflow:hidden;">${
+        svg
+          ? `<div style="width:${side}mm;height:${side}mm;flex:0 0 auto;line-height:0;">${svg}</div>`
+          : oversize
+            ? `<div style="width:${side}mm;height:${side}mm;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:#fee2e2;color:#b91c1c;font-size:8px;font-weight:700;line-height:1;">QR</div>`
+            : ""
+      }</div>`;
+    } else {
+      const raw = type === "field" ? elementFieldValue(el.field, model) : String(el.text ?? "");
+      const text = el.uppercase ? raw.toUpperCase() : raw;
+      const align = ["left", "center", "right"].includes(el.align) ? el.align : "left";
+      const valign = ["top", "middle", "bottom"].includes(el.valign) ? el.valign : "top";
+      const justify = flexAlign[align] || "flex-start";
+      const items = valign === "middle" ? "center" : valign === "bottom" ? "flex-end" : "flex-start";
+      const color = safeColor(el.color, "#0f172a");
+      const fontSize = `${Math.max(5, Math.min(40, Number(el.font_size) || 10)) * (4 / 3)}px`;
+      const weight = el.font_weight === "bold" ? "700" : "400";
+      const decoration = el.underline ? "text-decoration:underline;" : "";
+      const safeText = esc(text).replace(/\n/g, "<br/>");
+      body = `<div class="custom-el-body" style="position:absolute;inset:${inset};display:flex;justify-content:${justify};align-items:${items};overflow:hidden;">` +
+        `<div style="width:100%;text-align:${align};font-size:${fontSize};line-height:1.25;font-weight:${weight};color:${color};${decoration}white-space:pre-wrap;word-break:break-word;font-family:inherit;">${safeText}</div></div>`;
+    }
+    const scopeAttr = !el.parent_id && ["first", "all", "last"].includes(el.page_scope) && el.page_scope !== "first" ? ` data-element-scope="${esc(el.page_scope)}"` : "";
+    return `<div class="custom-el custom-el-${esc(type)}" data-element-id="${esc(el.id)}" data-element-type="${esc(type)}"${el.parent_id ? ` data-element-parent="${esc(el.parent_id)}"` : ""}${el.locked ? ' data-element-locked="1"' : ""}${scopeAttr} style="${outerCss}">${body}</div>`;
+  };
+
+  const roots = active.filter((el) => !el.parent_id);
+  return `<div class="custom-el-layer">${roots.map((el) => renderElement(el, "root")).join("")}</div>`;
+}
+
+/* ------------------------------------------------------------------ */
 /* 区块分发                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -1127,7 +1596,7 @@ function renderBlock(block, model) {
   }
   switch (type) {
     case "header":
-      return headerBlock(block, model);
+      return model.family === "statement" ? statementHeaderBlock(block, model) : headerBlock(block, model);
     case "parties":
       return partiesBlock(block, model);
     case "meta":
@@ -1149,14 +1618,15 @@ function renderBlock(block, model) {
   }
 }
 
-function buildCss(paper, pxWidth, pageMarginMm = 0, logicalPaper = false) {
-  const mm = PAPER_MM[paper] || PAPER_MM.a4;
-  const scale = pxWidth / 794;
+function buildCss(paper, pxWidth, pageMarginMm = 0, logicalPaper = false, landscape = false) {
+  const baseMm = PAPER_MM[paper] || PAPER_MM.a4;
+  const mm = landscape ? { w: baseMm.h, h: baseMm.w } : baseMm;
+  const scale = pxWidth / (landscape ? 1123 : 794);
   const pxHeight = Math.round((pxWidth * mm.h) / mm.w);
-  const padX = pageMarginMm > 0 ? `${pageMarginMm}mm` : `${Math.round(52 * scale)}px`;
-  const padY = pageMarginMm > 0 ? `${pageMarginMm}mm` : `${Math.round(44 * scale)}px`;
-  const padBottom = pageMarginMm > 0 ? `${pageMarginMm}mm` : `${Math.round(44 * scale * 0.85)}px`;
-  const baseFont = logicalPaper ? "11.5" : Math.max(8.5, 11.5 * scale).toFixed(1);
+  const padX = pageMarginMm > 0 ? `${pageMarginMm}mm` : landscape ? "40px" : `${Math.round(52 * scale)}px`;
+  const padY = pageMarginMm > 0 ? `${pageMarginMm}mm` : landscape ? "40px" : `${Math.round(44 * scale)}px`;
+  const padBottom = pageMarginMm > 0 ? `${pageMarginMm}mm` : landscape ? "44px" : `${Math.round(44 * scale * 0.85)}px`;
+  const baseFont = logicalPaper || landscape ? "11.5" : Math.max(8.5, 11.5 * scale).toFixed(1);
   const logicalW = 794;
   const logicalH = Math.round((logicalW * 297) / 210);
   const fitScale = Math.min(pxWidth / logicalW, pxHeight / logicalH);
@@ -1222,15 +1692,20 @@ function buildCss(paper, pxWidth, pageMarginMm = 0, logicalPaper = false) {
     .page-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .page-label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .02em; }
 ${sheetCss}
+    .page-frame { position: absolute; border: .6px solid #cbd5e1; pointer-events: none; z-index: 0; }
     .watermark {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       transform: rotate(-32deg); font-weight: 800; font-size: 58px; letter-spacing: .06em;
       color: #cbd5e1; opacity: .85; pointer-events: none; user-select: none; z-index: 0;
       white-space: nowrap; overflow: hidden;
     }
+    .custom-el-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+    .custom-el-layer .custom-el { pointer-events: auto; }
+    .custom-el.is-selected, .custom-el.is-active { outline: 2px solid #4f8cff; outline-offset: 1px; }
     .pdf-canvas { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; gap: 1.05em; }
     .pdf-canvas.positioned { display: block; }
     .pdf-canvas.positioned .pdf-block { position: absolute; overflow: hidden; }
+    .pdf-fit { width: 100%; transform-origin: top left; }
     .pdf-canvas.positioned .pdf-block.is-overflowing { outline: 2px solid #f59e0b; outline-offset: -2px; }
     .block-warning {
       position: absolute; top: 2px; right: 2px; z-index: 9; pointer-events: none;
@@ -1255,28 +1730,37 @@ ${sheetCss}
     .doc-title { font-size: 1.42em; font-weight: 800; letter-spacing: .02em; line-height: 1.2; }
     .doc-line { font-size: .95em; margin-top: .22em; }
     .doc-line.muted { color: #6b7280; font-size: .88em; }
+    .doc-head-right .doc-line { font-size: 11.33px; line-height: 16px; margin-top: 0; }
+    .doc-head-right .doc-line.muted { color: #475569; font-size: 11.33px; }
     .head-rule { height: 2px; width: 100%; border-radius: 1px; margin-top: .35em; opacity: .9; }
     .parties { display: grid; gap: 1em; }
+    .parties { gap: 0; }
     .party {
-      border: 1px solid #e5e7eb;
-      border-radius: 6px;
-      padding: .65em .8em;
-      background: #fbfcfd;
+      border: 1px solid #cbd5e1;
+      border-radius: 0;
+      padding: .55em .7em;
+      background: #fafbfd;
       min-width: 0;
     }
+    .party + .party { border-left: 0; }
     .party h3 {
-      margin: 0 0 .35em;
-      font-size: .82em;
-      letter-spacing: .07em;
-      color: #b91c1c;
+      margin: 0 0 .2em;
+      font-size: 11.5px;
+      line-height: 15px;
+      letter-spacing: .05em;
+      color: #111827;
       text-transform: uppercase;
     }
+    .party .kv-line { font-size: 11px; line-height: 15px; padding: 0; gap: .25em; }
     .party-inline { display: flex; flex-direction: column; gap: .25em; }
     .kv-line { display: flex; flex-wrap: wrap; gap: .25em; font-size: .94em; padding: .06em 0; }
     .kv-label { font-weight: 700; color: #111827; }
     .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .2em 1.8em; }
     .meta-lines { display: flex; flex-direction: column; gap: .18em; font-size: .94em; }
     .meta-lines > div:last-child { color: #6b7280; font-size: .9em; }
+    .statement-head { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 10px; }
+    .statement-title { font-size: 24px; line-height: 30px; font-weight: 800; letter-spacing: .02em; color: #0f172a; }
+    .statement-date { font-size: 12px; line-height: 16px; color: #64748b; }
     .block-title {
       font-size: .88em;
       font-weight: 800;
@@ -1285,28 +1769,65 @@ ${sheetCss}
       padding-bottom: .22em;
       margin-bottom: .5em;
     }
+    .block-title.plain {
+      border-bottom: 0;
+      padding-bottom: 0;
+      margin-bottom: .3em;
+      letter-spacing: .05em;
+    }
+    .payments-block { width: 100%; }
+    .payments-table { display: flex; flex-direction: column; }
+    .payments-table .pay-row {
+      display: grid; grid-template-columns: 60% 40%; gap: .25em;
+      padding: 2.67px 0; font-size: 12px; line-height: 17.33px; color: #475569;
+    }
+    .payments-table .pay-row:last-child { border-bottom: .5px solid #cbd5e1; }
+    .payments-table .pay-row .right { text-align: right; font-variant-numeric: tabular-nums; }
+    .notes-box {
+      border: .8px solid #cbd5e1;
+      background: #fcfdfe;
+      padding: 9.33px 12px;
+    }
+    .notes-box .block-title { margin-bottom: .35em; }
+    .notes-box .notes { font-size: 10.67px; line-height: 15.33px; }
     table.data { width: 100%; border-collapse: collapse; table-layout: fixed; }
     table.data th {
-      background: #eef2f7;
+      background: #fafbfd;
+      color: #0f172a;
       font-size: .88em;
       font-weight: 700;
       padding: var(--head-pad-y, .45em) .45em;
-      border: 1px solid #d1d5db;
+      border: .5px solid #cbd5e1;
+      border-bottom: 1px solid #64748b;
       line-height: 1.25;
     }
     table.data td {
       padding: var(--row-pad-y, .42em) .45em;
-      border: 1px solid #e5e7eb;
+      border: .5px solid #cbd5e1;
+      color: #475569;
       font-size: .94em;
       overflow-wrap: anywhere;
     }
-    table.data.compact th { padding: var(--head-pad-y, .25em) .4em; }
-    table.data.compact td { padding: var(--row-pad-y, .25em) .4em; }
+    /* 紧凑明细按后端 compact=true 的 pt 行高折算：10pt 行距（small 档 ×0.88）+ 上下 1pt 内边距。 */
+    table.data.compact th {
+      padding: var(--head-pad-y, 2.67px) 5.33px;
+      line-height: 1.2;
+    }
+    table.data.compact td {
+      padding: var(--row-pad-y, 1.33px) 5.33px;
+      line-height: 13.33px;
+    }
+    table.data.compact.head-small th { line-height: 11.15px; }
+    table.data.compact.head-normal th { line-height: 12.67px; }
+    table.data.compact.head-large th { line-height: 14.7px; }
+    table.data.compact.body-small td { line-height: 11.73px; }
+    table.data.compact.body-normal td { line-height: 13.33px; }
+    table.data.compact.body-large td { line-height: 15.47px; }
     table.data.tight { font-size: .8em; }
     table.data.tight th { padding: var(--head-pad-y, .3em) .25em; overflow-wrap: normal; }
     table.data.tight td { padding: var(--row-pad-y, .3em) .25em; overflow-wrap: normal; }
     table.data td.num { white-space: nowrap; }
-    table.data:not(.no-stripe) tbody tr:nth-child(even) td { background: #f8fafc; }
+    table.data:not(.no-stripe) tbody tr:nth-child(even) td { background: #fcfdfe; }
     table.data.head-small th { font-size: .77em; }
     table.data.head-normal th { font-size: .88em; }
     table.data.head-large th { font-size: 1.02em; }
@@ -1317,6 +1838,27 @@ ${sheetCss}
     table.data td.right, table.data th.right { text-align: right; }
     table.data .more-row td { text-align: center; color: #6b7280; font-style: italic; }
     .totals-wrap { display: flex; justify-content: flex-end; }
+    .totals-table { width: 45%; display: flex; flex-direction: column; }
+    .pdf-canvas.positioned .totals-table { width: 100%; }
+    /* 尺寸按后端 _totals_table / _dual_currency_totals 的 pt 折算为逻辑 px（1pt = 1.333px），
+       这样自由排版区块高度不足时 KeepInFrame(shrink) 的缩放比例才能与预览一致。 */
+    .totals-table .total-row {
+      display: grid; grid-template-columns: 55% 45%;
+      padding: 5.33px 0; font-size: 12px; line-height: 17.33px; color: #475569;
+    }
+    .totals-table .total-row .t-label { text-align: right; }
+    .totals-table .total-row .t-val { text-align: right; font-variant-numeric: tabular-nums; }
+    .totals-table .total-row.strong { font-size: 14px; line-height: 20px; font-weight: 800; color: #111827; }
+    .totals-table .total-row.top-rule { border-top: 1px solid #111827; }
+    .totals-table .total-row.bottom-rule { border-bottom: 1px solid #cbd5e1; }
+    .currency-totals {
+      display: grid; grid-template-columns: 1fr 1fr;
+      margin-top: 10.67px; padding: 10.67px 13.33px;
+      background: #fafbfd; border-top: 1px solid #111827; border-bottom: 1px solid #cbd5e1;
+    }
+    .currency-totals .ct-cell.right { text-align: right; }
+    .currency-totals .ct-label { font-size: 12px; line-height: 16px; font-weight: 700; color: #6b7280; }
+    .currency-totals .ct-val { font-size: 20px; line-height: 25.33px; font-weight: 800; color: #111827; font-variant-numeric: tabular-nums; }
     .totals-list {
       min-width: 17em;
       border: 1px solid #e5e7eb;
@@ -1327,7 +1869,7 @@ ${sheetCss}
       gap: .22em;
       background: #fcfcfd;
     }
-    .total-row { display: flex; justify-content: space-between; gap: 1.2em; font-size: .94em; }
+    .totals-list .total-row { display: flex; justify-content: space-between; gap: 1.2em; font-size: .94em; }
     .total-row .t-val { font-variant-numeric: tabular-nums; }
     .total-row.strong {
       border-top: 1.5px solid #111827;
@@ -1363,11 +1905,17 @@ ${sheetCss}
     .net-row.plain .net-val { font-size: 1.05em; font-weight: 700; }
     .muted-note { color: #6b7280; font-size: .88em; margin-top: .55em; }
     .notes { display: flex; flex-direction: column; gap: .18em; font-size: .93em; }
+    .preprint-notes-space { height: 3.1em; border-bottom: 1px solid #334155; background: linear-gradient(to bottom, transparent 48%, #334155 48%, #334155 calc(48% + 1px), transparent calc(48% + 1px)); }
+    .payroll-cut-line { border-top: 1px dashed #94a3b8; margin: .55em 0 .15em; padding-top: .25em; text-align: center; font-size: .76em; letter-spacing: .1em; color: #64748b; }
+    .payroll-copy-ghost { pointer-events: none; }
     .placeholder { margin: 0; color: #9ca3af; font-style: italic; font-size: .93em; }
-    .sigs { display: grid; gap: 1.4em; margin-top: .4em; }
-    .sig { text-align: center; font-size: .92em; }
-    .sig-space { height: 2.6em; border-bottom: 1px solid #111827; margin-bottom: .3em; }
-    .sig-label { color: #374151; }
+    .sigs { display: grid; gap: 0; margin-top: 0; }
+    .sig { text-align: center; font-size: 10.67px; line-height: 14.67px; color: #64748b; padding: 8px; }
+    .sig-space { height: 34.67px; }
+    .sig-line { white-space: nowrap; overflow: hidden; }
+    .sig-label { color: #64748b; }
+    /* 工资条签名保留横线在上、标签在下的后端版式。 */
+    .sig > .sig-space + .sig-label { height: 0; }
     .doc-footer {
       margin-top: auto;
       padding-top: .55em;
@@ -1439,10 +1987,15 @@ export function renderPdfPreviewHtml(docType, paper, template) {
     const itemsBlock = blocks.find((b) => b && b.type === "items" && b.enabled !== false);
     model.payslipItemsOpts = itemsBlock?.options || {};
   }
+  const activeMetaBlock = blocks.find((b) => b && b.type === "meta" && b.enabled !== false);
+  model.metaBlockEnabled = Boolean(activeMetaBlock);
+  model.metaOptions = activeMetaBlock?.options || {};
   const positions = template && template.positions && typeof template.positions === "object" ? template.positions : null;
   const supportsPositions = ["sales_order", "quotation", "purchase_order"].includes(model.family);
-  const mm = PAPER_MM[paper] || PAPER_MM.a4;
-  const pxWidth = Math.round((mm.w / 210) * 794);
+  const isStatementLandscape = model.family === "statement";
+  const baseMm = PAPER_MM[paper] || PAPER_MM.a4;
+  const mm = isStatementLandscape ? { w: baseMm.h, h: baseMm.w } : baseMm;
+  const pxWidth = Math.round(isStatementLandscape ? (mm.w / 297) * 1123 : (mm.w / 210) * 794);
   const marginRaw = Number(headerOpts.page_margin_mm) || 0;
   const hasCustomMargin = marginRaw >= 5 && marginRaw <= 20;
   const layoutMarginMm = hasCustomMargin ? marginRaw : 16;
@@ -1463,11 +2016,18 @@ export function renderPdfPreviewHtml(docType, paper, template) {
       (box) => box && typeof box === "object" && ("y_mm" in box || "h_mm" in box),
     );
   const fmtMm = (value) => String(Math.round(Number(value) * 100) / 100);
+  const frameMargin = supportsPositions ? layoutMarginMm : hasCustomMargin ? marginRaw : 16;
+  const frameInset = Math.max(0, frameMargin - 2);
+  const pageFrameHtml = ["sales_order", "quotation", "purchase_order", "report"].includes(model.family)
+    ? `<div class="page-frame" style="left:${fmtMm(frameInset)}mm;right:${fmtMm(frameInset)}mm;top:${fmtMm(frameInset)}mm;bottom:30mm"></div>`
+    : "";
   const sections = [];
   let cursorYmm = 0;
   for (const block of blocks) {
     if (!block || block.enabled === false) continue;
     if (hasAbsolute && (block.type === "meta" || block.type === "footer")) continue;
+    // meta 行已进入页头右侧；不再单独输出正文区块（与真实 PDF 一致）。
+    if (block.type === "meta" && ["quotation", "sales_order", "purchase_order", "report"].includes(model.family)) continue;
     const inner = renderBlock(block, model);
     if (!inner) continue;
     let boxStyle = "";
@@ -1533,7 +2093,29 @@ export function renderPdfPreviewHtml(docType, paper, template) {
       const rpp = Math.max(0, Math.floor(Number(rppRaw) || 0));
       if (rpp > 0) rowsPerPageAttr = ` data-rows-per-page="${rpp}"`;
     }
-    sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}"${blockAlignAttr}${rowsPerPageAttr}${boxStyle}>${inner}</section>`);
+    // 自由排版区块在真实 PDF 里由 KeepInFrame(mode="shrink") 整体等比缩小；
+    // 预览用内层 .pdf-fit 承接缩放，外层保持拖拽框尺寸不变，便于编辑器测量与命中。
+    const bodyHtml =
+      hasAbsolute && block.type !== "items" && A4_POSITION_TYPES.includes(block.type)
+        ? `<div class="pdf-fit">${inner}</div>`
+        : inner;
+    sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}"${blockAlignAttr}${rowsPerPageAttr}${boxStyle}>${bodyHtml}</section>`);
+  }
+  // 工资条真实 PDF 在同一张 A4 上上下印两联（COPIA — EMPRESA / ORIGINAL — TRABAJADOR），
+  // 中间有裁切线。预览第一联保留 data-block-type 供拖拽编辑，第二联只做只读视觉镜像。
+  let payrollSecondCopyHtml = "";
+  if (model.family === "payslip") {
+    model.copyLabel = "ORIGINAL — TRABAJADOR";
+    const ghostSections = [];
+    for (const block of blocks) {
+      if (!block || block.enabled === false) continue;
+      const inner = renderBlock(block, model);
+      if (!inner) continue;
+      ghostSections.push(`<section class="pdf-block payroll-copy-ghost">${inner}</section>`);
+    }
+    if (ghostSections.length) {
+      payrollSecondCopyHtml = `<div class="payroll-cut-line">LÍNEA DE CORTE</div>${ghostSections.join("\n    ")}`;
+    }
   }
   let printLayerStyle = "";
   if (model.family === "preprint") {
@@ -1550,12 +2132,17 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   const layerHtml =
     model.family === "preprint"
       ? `<div class="print-layer"${printLayerStyle}>${sections.join("\n    ")}</div>`
-      : sections.join("\n    ");
+      : `${sections.join("\n    ")}${payrollSecondCopyHtml ? `\n    ${payrollSecondCopyHtml}` : ""}`;
   const canvasStyle = hasAbsolute
     ? ` data-content-w-mm="${fmtMm(contentWmm)}" data-content-h-mm="${fmtMm(contentHmm)}" style="width:${fmtMm(contentWmm)}mm;height:${fmtMm(contentHmm)}mm"`
     : "";
+  const elementsHtml =
+    supportsPositions && ["sales_order", "quotation", "purchase_order"].includes(model.family)
+      ? renderCustomElementsHtml(template?.elements, model)
+      : "";
   const canvasHtml = `<div class="pdf-canvas${hasAbsolute ? " positioned" : ""}"${canvasStyle}>
     ${layerHtml}
+    ${elementsHtml}
   </div>`;
   const watermarkText = String(headerOpts.watermark_text || "").trim();
   const watermarkColor = safeColor(headerOpts.watermark_color, "#cbd5e1");
@@ -1568,7 +2155,7 @@ export function renderPdfPreviewHtml(docType, paper, template) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vista previa</title>
-<style>${buildCss(paper, pxWidth, cssMarginMm, supportsPositions)}</style>
+<style>${buildCss(paper, pxWidth, cssMarginMm, supportsPositions, isStatementLandscape)}</style>
 </head>
 <body>
 <div class="viewport">
@@ -1579,11 +2166,12 @@ export function renderPdfPreviewHtml(docType, paper, template) {
         supportsPositions
           ? `<div class="paper-stage">
         <div class="paper-page">
+          ${pageFrameHtml}
           ${watermarkHtml}
           ${canvasHtml}
         </div>
       </div>`
-          : `${watermarkHtml}
+          : `${pageFrameHtml}${watermarkHtml}
       ${canvasHtml}`
       }
     </main>

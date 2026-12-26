@@ -13,7 +13,7 @@ import fitz
 
 from app.services import print_templates as svc
 from app.services.control_interno_pdf import build_control_interno_pdf
-from app.services.doc_pdf import build_order_pdf
+from app.services.doc_pdf import _element_draw_qr, _element_qr_payload, _qr_items_summary, build_order_pdf
 from app.services.quotation_pdf import build_quotation_pdf
 
 MM = 72 / 25.4
@@ -714,6 +714,42 @@ def test_purchase_order_hides_email_and_subtotal_and_uses_signature_labels(tmp_p
     assert "Firma quien entrega" not in text
 
 
+def test_quotation_positioned_layout_renders_all_totals_rows(tmp_path):
+    """自由排版（positions）会直接渲染报价单 totals；折扣/小计/汇率行都必须是三元组。"""
+    body = svc.default_body("quotation", "a4", "pdf")
+    body["positions"] = {
+        "header": {"x_mm": 0, "w_mm": 178},
+        "items": {"x_mm": 0, "w_mm": 178},
+        "totals": {"x_mm": 100, "w_mm": 78},
+    }
+    layout = svc.validate_body(body, doc_type="quotation", paper="a4", renderer="pdf")
+    path = str(tmp_path / "quote_positioned.pdf")
+    build_quotation_pdf(
+        pdf_path=path,
+        quotation_no="COT-POS-1",
+        client_name="Cliente Prueba",
+        client_obj=_client(),
+        items=_items(2),
+        total_usd=18.0,
+        total_bs=18.0 * 36.5,
+        lang="es",
+        settings=_settings(),
+        vendor_name="Elias",
+        gross_total_usd=20.0,
+        discount_amount_usd=2.0,
+        client_discount_percent=10.0,
+        layout=layout,
+    )
+    text = "\n".join(_pages(path))
+    assert "COTIZACIÓN" in text
+    assert "Importe bruto USD" in text
+    assert "Descuento cliente (10%)" in text
+    assert "Subtotal USD" in text
+    assert "Subtotal Bs" in text
+    assert "Tasa BCV" in text
+    assert "TOTAL USD:" in text
+
+
 def test_quotation_subtotal_switch_and_custom_signatures(tmp_path):
     base = svc.default_body("quotation", "a4", "pdf")
     _block(base, "totals")["options"]["show_subtotal"] = False
@@ -1213,3 +1249,240 @@ def test_positions_2d_block_style_applies_to_pdf(tmp_path):
             abs(c[0] - 224 / 255) < 0.03 and abs(c[1] - 242 / 255) < 0.03 and abs(c[2] - 254 / 255) < 0.03
             for c in fills
         )
+
+def test_a4_free_elements_render_text_fields_line_rect_and_row_group(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["elements"] = [
+        {"id": "titulo", "type": "text", "text": "ELEMENTO-TEXTO", "x_mm": 12, "y_mm": 10, "w_mm": 90, "h_mm": 8, "font_weight": "bold", "font_size": 11},
+        {"id": "num", "type": "field", "field": "doc_no", "x_mm": 12, "y_mm": 21, "w_mm": 60, "h_mm": 8},
+        {"id": "linea", "type": "line", "line_style": "dashed", "x_mm": 12, "y_mm": 33, "w_mm": 80, "h_mm": 3},
+        {"id": "caja", "type": "group", "group_layout": "row", "gap_mm": 2, "padding_mm": 1, "border": True, "x_mm": 12, "y_mm": 42, "w_mm": 150, "h_mm": 16},
+        {"id": "empresa", "type": "field", "field": "company_name", "parent_id": "caja", "w_mm": 0, "h_mm": 0},
+        {"id": "hijo", "type": "text", "text": "GRUPO-HIJO", "parent_id": "caja", "w_mm": 0, "h_mm": 0},
+        {"id": "libre", "type": "group", "group_layout": "free", "x_mm": 100, "y_mm": 70, "w_mm": 70, "h_mm": 24, "background_color": "#f8fafc", "border": True},
+        {"id": "libre_hijo", "type": "text", "text": "DENTRO-LIBRE", "parent_id": "libre", "x_mm": 4, "y_mm": 5, "w_mm": 55, "h_mm": 8},
+        {"id": "oculto", "type": "text", "text": "NO-DEBE-SALIR", "enabled": False, "x_mm": 12, "y_mm": 90, "w_mm": 60, "h_mm": 8},
+    ]
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    path = _render_order(tmp_path / "elements.pdf", item_count=2, layout=layout)
+    text = "\n".join(_pages(path))
+    assert "ELEMENTO-TEXTO" in text
+    assert "000532" in text
+    assert "VALERY C.A." in text
+    assert "GRUPO-HIJO" in text
+    assert "DENTRO-LIBRE" in text
+    assert "NO-DEBE-SALIR" not in text
+    with fitz.open(path) as doc:
+        page = doc[0]
+        rects = page.search_for("ELEMENTO-TEXTO")
+        assert rects
+        assert abs(rects[0].x0 - (16 + 12) * MM) < 8
+        assert abs(rects[0].y0 - (16 + 10) * MM) < 8
+
+
+def test_a4_free_elements_draw_on_first_page_only_without_positions(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["elements"] = [
+        {"id": "marca", "type": "text", "text": "SOLO-PRIMERA", "x_mm": 12, "y_mm": 10, "w_mm": 80, "h_mm": 8},
+    ]
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    pages = _pages(_render_order(tmp_path / "elements_flow.pdf", item_count=30, layout=layout))
+    assert len(pages) >= 2
+    assert "SOLO-PRIMERA" in pages[0]
+    for page in pages[1:]:
+        assert "SOLO-PRIMERA" not in page
+
+
+def test_a4_free_elements_page_scope_first_all_last_flow(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["elements"] = [
+        {"id": "solo_primera", "type": "text", "text": "SOLO-PRIMERA", "page_scope": "first", "x_mm": 12, "y_mm": 190, "w_mm": 80, "h_mm": 8},
+        {"id": "todas", "type": "text", "text": "SOLO-TODAS", "page_scope": "all", "x_mm": 12, "y_mm": 200, "w_mm": 80, "h_mm": 8},
+        {"id": "solo_ultima", "type": "text", "text": "SOLO-ULTIMA", "page_scope": "last", "x_mm": 12, "y_mm": 210, "w_mm": 80, "h_mm": 8},
+    ]
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    pages = _pages(_render_order(tmp_path / "elements_scope_flow.pdf", item_count=30, layout=layout))
+    assert len(pages) >= 2
+    assert "SOLO-PRIMERA" in pages[0]
+    assert all("SOLO-PRIMERA" not in page for page in pages[1:])
+    assert all("SOLO-TODAS" in page for page in pages)
+    assert "SOLO-ULTIMA" in pages[-1]
+    assert all("SOLO-ULTIMA" not in page for page in pages[:-1])
+
+
+def test_a4_free_elements_page_scope_in_absolute_layout(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["positions"] = {
+        "header": {"x_mm": 24, "y_mm": 22, "w_mm": 120, "h_mm": 28},
+        "parties": {"x_mm": 10, "y_mm": 58, "w_mm": 168, "h_mm": 34},
+        "items": {"x_mm": 8, "y_mm": 98, "w_mm": 160, "h_mm": 66},
+        "totals": {"x_mm": 100, "y_mm": 176, "w_mm": 60, "h_mm": 42},
+    }
+    body["elements"] = [
+        {"id": "todas", "type": "text", "text": "ABS-TODAS", "page_scope": "all", "x_mm": 12, "y_mm": 190, "w_mm": 80, "h_mm": 8},
+        {"id": "solo_ultima", "type": "text", "text": "ABS-ULTIMA", "page_scope": "last", "x_mm": 12, "y_mm": 200, "w_mm": 80, "h_mm": 8},
+    ]
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    pages = _pages(_render_order(tmp_path / "elements_scope_abs.pdf", item_count=30, layout=layout))
+    assert len(pages) >= 2
+    assert all("ABS-TODAS" in page for page in pages)
+    assert "ABS-ULTIMA" in pages[-1]
+    assert all("ABS-ULTIMA" not in page for page in pages[:-1])
+
+
+def test_a4_free_elements_render_shapes_symbols_and_flip(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["elements"] = [
+        {"id": "rect1", "type": "shape", "shape": "rectangle", "x_mm": 10, "y_mm": 90, "w_mm": 18, "h_mm": 12, "background_color": "#dbeafe", "border": True},
+        {"id": "round1", "type": "shape", "shape": "rounded_rect", "corner_radius_mm": 3, "x_mm": 32, "y_mm": 90, "w_mm": 18, "h_mm": 12, "background_color": "#fee2e2", "border": True},
+        {"id": "circ1", "type": "shape", "shape": "circle", "x_mm": 54, "y_mm": 90, "w_mm": 18, "h_mm": 12, "background_color": "#dcfce7", "border": True},
+        {"id": "ell1", "type": "shape", "shape": "ellipse", "x_mm": 76, "y_mm": 90, "w_mm": 18, "h_mm": 12, "background_color": "#fef3c7", "border": True},
+        {"id": "tri1", "type": "shape", "shape": "triangle", "x_mm": 10, "y_mm": 108, "w_mm": 18, "h_mm": 12, "background_color": "#e0e7ff", "border": True},
+        {"id": "dia1", "type": "shape", "shape": "diamond", "x_mm": 32, "y_mm": 108, "w_mm": 18, "h_mm": 12, "background_color": "#fce7f3", "border": True},
+        {"id": "chk1", "type": "shape", "shape": "check", "x_mm": 54, "y_mm": 108, "w_mm": 18, "h_mm": 12, "color": "#16a34a", "border_width_mm": 0.8},
+        {"id": "cross1", "type": "shape", "shape": "cross", "x_mm": 76, "y_mm": 108, "w_mm": 18, "h_mm": 12, "color": "#dc2626", "border_width_mm": 0.8},
+        {"id": "arrow1", "type": "shape", "shape": "arrow_right", "x_mm": 10, "y_mm": 126, "w_mm": 24, "h_mm": 12, "color": "#2563eb", "border_width_mm": 0.8},
+        {"id": "arrow2", "type": "shape", "shape": "arrow_right", "x_mm": 44, "y_mm": 126, "w_mm": 24, "h_mm": 12, "color": "#2563eb", "border_width_mm": 0.8, "flip_h": True},
+    ]
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert layout["elements"][9]["flip_h"] is True
+    path = _render_order(tmp_path / "elements_shapes.pdf", item_count=2, layout=layout)
+    with fitz.open(path) as doc:
+        page = doc[0]
+        assert len(page.get_drawings()) >= 10
+
+    body2 = svc.default_body("sales_order", "a4", "pdf")
+    body2["elements"] = [
+        {"id": "other", "type": "shape", "shape": "rectangle", "x_mm": 10, "y_mm": 90, "w_mm": 18, "h_mm": 12, "background_color": "#dbeafe", "border": True},
+        {"id": "arrow1", "type": "shape", "shape": "arrow_right", "x_mm": 44, "y_mm": 126, "w_mm": 24, "h_mm": 12, "color": "#2563eb", "border_width_mm": 0.8, "flip_h": True},
+    ]
+    body3 = svc.default_body("sales_order", "a4", "pdf")
+    body3["elements"] = [
+        {"id": "other", "type": "shape", "shape": "rectangle", "x_mm": 10, "y_mm": 90, "w_mm": 18, "h_mm": 12, "background_color": "#dbeafe", "border": True},
+        {"id": "arrow1", "type": "shape", "shape": "arrow_right", "x_mm": 44, "y_mm": 126, "w_mm": 24, "h_mm": 12, "color": "#2563eb", "border_width_mm": 0.8},
+    ]
+    path_flip = _render_order(tmp_path / "elements_arrow_flip.pdf", item_count=2, layout=svc.validate_body(body2, doc_type="sales_order", paper="a4", renderer="pdf"))
+    path_plain = _render_order(tmp_path / "elements_arrow_plain.pdf", item_count=2, layout=svc.validate_body(body3, doc_type="sales_order", paper="a4", renderer="pdf"))
+    clip = fitz.Rect(44 * MM, (16 + 124) * MM, 68 * MM, (16 + 140) * MM)
+    with fitz.open(path_flip) as doc_flip, fitz.open(path_plain) as doc_plain:
+        pix_flip = doc_flip[0].get_pixmap(clip=clip, matrix=fitz.Matrix(3, 3), alpha=False)
+        pix_plain = doc_plain[0].get_pixmap(clip=clip, matrix=fitz.Matrix(3, 3), alpha=False)
+    assert bytes(pix_flip.samples) != bytes(pix_plain.samples)
+    # 翻转后箭头仍落原占位内，不是空白
+    assert any(v < 250 for v in pix_flip.samples)
+
+def test_a4_free_elements_render_qr_field_payloads_and_styles(tmp_path):
+    ctx = {
+        "company_name": "VALERY C.A.",
+        "company_rif": "J-12345678-9",
+        "company_address": "Valera, Trujillo",
+        "company_phone": "+58 271-0000000",
+        "company_email": "a@b.com",
+        "doc_title": "COTIZACION",
+        "doc_no": "COT-000456",
+        "doc_date": "26/12/2026",
+        "client_name": "Cliente Prueba",
+        "client_rif": "V-12345678",
+        "total_usd": "210.00",
+        "total_bs": "7,665.00",
+        "exchange_rate": "36.50",
+    }
+    assert _element_qr_payload({"qr_content": "summary"}, ctx) == (
+        "COTIZACION COT-000456\nFecha: 26/12/2026\nCliente: Cliente Prueba\n"
+        "RIF: V-12345678\nTotal USD: 210.00\nTotal Bs: 7,665.00"
+    )
+    assert _element_qr_payload({"qr_content": "doc_no"}, ctx) == "COT-000456"
+    assert _element_qr_payload({"qr_content": "items"}, {**ctx, "items_summary": "Prod A x2 = 20.00"}) == "Prod A x2 = 20.00"
+    assert _element_qr_payload({"qr_content": "company"}, ctx).startswith("VALERY C.A.\nRIF: J-12345678-9")
+    assert _element_qr_payload({"qr_content": "client"}, ctx).startswith("Cliente Prueba\nRIF: V-12345678")
+    assert _element_qr_payload({"qr_content": "totals"}, ctx) == "Total USD: 210.00\nTotal Bs: 7,665.00\nTasa: 36.50"
+    pay_ctx = {**ctx, "payment_lines": "Estado: Parcial\nCondición: Crédito 30 días\nSaldo: 110.00"}
+    assert _element_qr_payload({"qr_content": "payment"}, pay_ctx) == (
+        "COTIZACION COT-000456\nEstado: Parcial\nCondición: Crédito 30 días\nSaldo: 110.00\n"
+        "Total USD: 210.00\nTotal Bs: 7,665.00"
+    )
+    assert _element_qr_payload({"qr_content": "payment"}, ctx) == "COTIZACION COT-000456\nTotal USD: 210.00\nTotal Bs: 7,665.00"
+    assert _element_qr_payload({"qr_content": "custom", "qr_text": "  HOLA-QR  "}, ctx) == "HOLA-QR"
+    assert _element_qr_payload({"qr_content": "custom", "qr_text": "   "}, ctx) == ""
+
+    def make_body(element):
+        body = svc.default_body("sales_order", "a4", "pdf")
+        body["elements"] = [element]
+        return svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+
+    layout_a = make_body({
+        "id": "qr", "type": "field", "field": "qr_code", "qr_content": "doc_no",
+        "x_mm": 110, "y_mm": 90, "w_mm": 30, "h_mm": 22, "align": "center", "valign": "middle",
+    })
+    layout_b = make_body({
+        "id": "qr", "type": "field", "field": "qr_code", "qr_content": "custom", "qr_text": "OTRO-CONTENIDO",
+        "x_mm": 110, "y_mm": 90, "w_mm": 30, "h_mm": 22, "align": "center", "valign": "middle",
+    })
+    path_a = _render_order(tmp_path / "elements_qr_a.pdf", item_count=2, layout=layout_a)
+    path_b = _render_order(tmp_path / "elements_qr_b.pdf", item_count=2, layout=layout_b)
+    clip = fitz.Rect(108 * MM, (16 + 88) * MM, 142 * MM, (16 + 114) * MM)
+    with fitz.open(path_a) as doc_a, fitz.open(path_b) as doc_b:
+        page_a = doc_a[0]
+        pix_a = page_a.get_pixmap(clip=clip, matrix=fitz.Matrix(3, 3), alpha=False)
+        pix_b = doc_b[0].get_pixmap(clip=clip, matrix=fitz.Matrix(3, 3), alpha=False)
+        assert len(page_a.get_drawings()) >= 20
+    assert any(v < 80 for v in pix_a.samples)
+    assert bytes(pix_a.samples) != bytes(pix_b.samples)
+    # 二维码内容只编码进图形，不额外输出为普通文本
+    assert "OTRO-CONTENIDO" not in "\n".join(_pages(path_b))
+
+def test_a4_free_elements_qr_items_summary_and_oversize_fallback(tmp_path):
+    columns = [("Item", 0.06, "center"), ("Descripción", 0.37, "left"), ("Cant.", 0.17, "center"), ("Total", 0.15, "center")]
+    rows = [["1", f"Producto {i}", str(i), f"{i * 10:.2f}"] for i in range(1, 7)]
+    summary = _qr_items_summary(columns, rows)
+    assert summary.splitlines() == [
+        "Producto 1 x1 = 10.00",
+        "Producto 2 x2 = 20.00",
+        "Producto 3 x3 = 30.00",
+        "Producto 4 x4 = 40.00",
+        "Producto 5 x5 = 50.00",
+        "... +1",
+    ]
+    assert _qr_items_summary([("Código", 1, "left")], rows) == ""
+
+    # 直接传超容量内容也不得抛异常：后端降级为占位块，整单 PDF 仍可生成
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    out = tmp_path / "qr_oversize.pdf"
+    canv = canvas.Canvas(str(out), pagesize=A4)
+    _element_draw_qr(
+        canv,
+        {"field": "qr_code", "qr_content": "custom", "qr_text": "中" * 500, "qr_ec": "H"},
+        50,
+        700,
+        80,
+        80,
+        {},
+    )
+    canv.save()
+    with fitz.open(out) as doc:
+        assert len(doc[0].get_drawings()) >= 1
+
+
+
+def test_a4_free_elements_layer_order_follows_elements_array(tmp_path):
+    """前端预览按 elements 数组顺序叠放；真实 PDF 必须同样由后一个元素覆盖前一个。"""
+    blue = {"id": "bg_blue", "type": "shape", "shape": "rectangle", "x_mm": 20, "y_mm": 20, "w_mm": 50, "h_mm": 24, "background_color": "#2563eb", "border": False}
+    red = {"id": "over_red", "type": "shape", "shape": "rectangle", "x_mm": 45, "y_mm": 30, "w_mm": 50, "h_mm": 24, "background_color": "#dc2626", "border": False}
+    results = {}
+    for name, elements in (("red_top", [blue, red]), ("blue_top", [red, blue])):
+        body = svc.default_body("sales_order", "a4", "pdf")
+        body["elements"] = elements
+        layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+        path = _render_order(tmp_path / f"layers_{name}.pdf", item_count=2, layout=layout)
+        with fitz.open(path) as doc:
+            pix = doc[0].get_pixmap(matrix=fitz.Matrix(3, 3), alpha=False)
+            # 两块矩形的重叠区域（页面内容区原点 = 页边距 16mm）且无其他内容干扰。
+            px = int((65 + 16) * MM * 3)
+            py = int((40 + 16) * MM * 3)
+            results[name] = pix.pixel(px, py)
+    r, g, b = results["red_top"]
+    assert r > 180 and g < 90 and b < 90, results
+    r, g, b = results["blue_top"]
+    assert b > 180 and r < 90, results

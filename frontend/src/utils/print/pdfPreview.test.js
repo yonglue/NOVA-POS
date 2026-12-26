@@ -13,12 +13,12 @@ const allOptions = (overrides = {}) => ({
 });
 
 const docTypes = {
-  sales_order: ["header", "parties", "meta", "items", "totals", "payments", "notes", "footer"],
-  quotation: ["header", "parties", "meta", "items", "totals", "payments", "notes", "footer"],
-  purchase_order: ["header", "parties", "meta", "items", "totals", "payments", "notes", "signatures", "footer"],
+  sales_order: ["header", "parties", "items", "totals", "payments"],
+  quotation: ["header", "parties", "items", "totals", "payments", "signatures"],
+  purchase_order: ["header", "parties", "items", "totals", "signatures", "footer"],
   client_statement: ["header", "parties", "totals", "items", "footer"],
-  shift_close: ["header", "parties", "meta", "items", "totals", "notes", "signatures", "footer"],
-  daily_close: ["header", "parties", "meta", "items", "totals", "notes", "signatures", "footer"],
+  shift_close: ["header", "parties", "items", "totals", "notes", "signatures", "footer"],
+  daily_close: ["header", "parties", "items", "totals", "notes", "signatures", "footer"],
   payroll_slip: ["header", "items", "totals", "signatures", "footer"],
   control_interno: ["header", "client_block", "meta", "items", "totals", "notes", "signature"],
 };
@@ -32,6 +32,56 @@ describe("pdf preview html", () => {
         expect(html).toContain(`data-block-type="${type}"`);
       }
     }
+  });
+
+  it("mirrors quotation real PDF blocks and defaults", () => {
+    const defaults = renderPdfPreviewHtml("quotation", "a4", {
+      blocks: blocks(["header", "parties", "meta", "items", "totals", "payments", "notes", "signatures", "footer"]),
+    });
+    expect(defaults).toContain('data-block-type="header"');
+    expect(defaults).toContain("Fecha:");
+    expect(defaults).not.toContain('data-block-type="meta"');
+    expect(defaults).not.toContain("Estado");
+    expect(defaults).not.toContain("Condición");
+    expect(defaults).not.toContain("Vencimiento");
+    expect(defaults).not.toContain("Entrega estimada");
+    expect(defaults).toContain("CONDICIONES");
+    expect(defaults).toContain("Precios sujetos a disponibilidad");
+    expect(defaults).not.toContain("PAGOS");
+    expect(defaults).not.toContain("Sin pagos registrados");
+    expect(defaults).not.toContain("OBSERVACIONES");
+    expect(defaults).toContain("Recibido por");
+    expect(defaults).toContain("Entregado por");
+    expect(defaults).not.toContain("Firmado por");
+    expect(defaults).not.toContain("Documento de control interno");
+    expect(defaults).not.toContain("Descuento");
+    expect(defaults).not.toContain("IVA USD");
+    expect(defaults).not.toContain('<div class="company-meta">');
+    expect(defaults).not.toContain('<div class="head-rule"');
+    expect(defaults.indexOf("Subtotal USD")).toBeLessThan(defaults.indexOf("Subtotal Bs"));
+    expect(defaults.indexOf("Subtotal Bs")).toBeLessThan(defaults.indexOf("Tasa BCV"));
+    expect(defaults.indexOf("Tasa BCV")).toBeLessThan(defaults.indexOf("TOTAL USD:"));
+    expect(defaults.indexOf("TOTAL USD:")).toBeLessThan(defaults.indexOf("TOTAL BS:"));
+    expect(defaults).toContain('class="currency-totals"');
+
+    const noDual = renderPdfPreviewHtml("quotation", "a4", {
+      blocks: [{ type: "totals", enabled: true, options: { dual_currency: false } }],
+    });
+    expect(noDual).not.toContain("TOTAL USD:");
+    expect(noDual).not.toContain("TOTAL BS:");
+
+    const custom = renderPdfPreviewHtml("quotation", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: {} },
+        { type: "meta", enabled: false, options: {} },
+        { type: "notes", enabled: true, options: { text: "Validez 15 dias" } },
+        { type: "footer", enabled: true, options: { show_page_numbers: true } },
+      ],
+    });
+    expect(custom).toContain("OBSERVACIONES");
+    expect(custom).toContain("Validez 15 dias");
+    expect(custom).toContain("Página 1 de 1");
+    expect(custom).not.toContain("Fecha:");
   });
 
   it("follows template block order", () => {
@@ -57,14 +107,15 @@ describe("pdf preview html", () => {
     expect(html).not.toContain(">Cant.<");
     expect(html).toContain("Descripción");
     expect(html).not.toContain("TOTAL BS:");
+    expect(html).not.toContain("TOTAL USD:");
     expect(html).not.toContain("IVA USD");
     expect(html).not.toContain("Tasa BCV");
     expect(html).not.toContain("Referencia");
     expect(html).not.toContain("Vuelto");
   });
 
-  it("applies pdf family meta switches", () => {
-    const html = renderPdfPreviewHtml("sales_order", "a4", {
+  it("applies pdf family meta switches on purchase order", () => {
+    const html = renderPdfPreviewHtml("purchase_order", "a4", {
       blocks: [
         {
           type: "meta",
@@ -84,8 +135,9 @@ describe("pdf preview html", () => {
     expect(html).not.toContain("Vencimiento");
     expect(html).not.toContain("Entrega estimada");
 
-    const partial = renderPdfPreviewHtml("sales_order", "a4", {
+    const partial = renderPdfPreviewHtml("purchase_order", "a4", {
       blocks: [
+        { type: "header", enabled: true, options: {} },
         {
           type: "meta",
           enabled: true,
@@ -93,11 +145,95 @@ describe("pdf preview html", () => {
         },
       ],
     });
-    expect(partial).toContain('data-block-type="meta"');
-    expect(partial).toContain("Estado");
+    expect(partial).not.toContain('data-block-type="meta"');
+    expect(partial).toContain("Estado: Pendiente");
     expect(partial).not.toContain("Condición");
     expect(partial).not.toContain("Vencimiento");
     expect(partial).not.toContain("Entrega estimada");
+  });
+
+  it("mirrors sales_order real PDF defaults and meta-controlled header date", () => {
+    const defaults = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: blocks(["header", "parties", "meta", "items", "totals", "payments", "notes"]),
+    });
+    expect(defaults).toContain("Fecha:");
+    expect(defaults).toContain("IVA Bs");
+    expect(defaults).not.toContain("Descuento");
+    expect(defaults).not.toContain("Vuelto");
+    expect(defaults).not.toContain("OBSERVACIONES");
+    expect(defaults).not.toContain("Sin observaciones");
+    expect(defaults).not.toContain('data-block-type="meta"');
+
+    const withoutMeta = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: {} },
+        { type: "meta", enabled: false, options: {} },
+      ],
+    });
+    expect(withoutMeta).not.toContain("Fecha:");
+  });
+
+  it("mirrors purchase_order real PDF defaults", () => {
+    const html = renderPdfPreviewHtml("purchase_order", "a4", {
+      blocks: blocks(["header", "parties", "meta", "items", "totals", "payments", "notes", "signatures", "footer"]),
+    });
+    expect(html).toContain("Estado");
+    expect(html).toContain("Entrega estimada");
+    expect(html).toContain("TOTAL USD");
+    expect(html).not.toContain("$210.00");
+    expect(html).toContain("Condición");
+    expect(html).toContain("Contado");
+    expect(html).not.toContain("PAGOS");
+    expect(html).not.toContain("Sin pagos registrados");
+    expect(html).not.toContain("OBSERVACIONES");
+    expect(html).toContain("Documento de control interno");
+  });
+
+  it("mirrors statement, report, payroll and control interno sample formats", () => {
+    const statement = renderPdfPreviewHtml("client_statement", "a4", {
+      blocks: blocks(["header", "parties", "totals", "items", "footer"]),
+    });
+    expect(statement).toContain(">25<");
+
+    const shift = renderPdfPreviewHtml("shift_close", "a4", {
+      blocks: blocks(["header", "parties", "meta", "items", "totals", "notes", "signatures", "footer"]),
+    });
+    expect(shift).toContain("Bs 1,000.00");
+    expect(shift).toContain("-5.00");
+    expect(shift).toContain("Fondo inicial: 50.00 + Bs 0.00");
+    expect(shift).not.toContain("Bs. 1,000.00");
+    expect(shift).not.toContain("-5,00");
+
+    const daily = renderPdfPreviewHtml("daily_close", "a4", {
+      blocks: blocks(["header", "parties", "meta", "items", "totals", "notes", "signatures", "footer"]),
+    });
+    expect(daily).toContain("-5.00");
+    expect(daily).not.toContain("-5,00");
+
+    const slip = renderPdfPreviewHtml("payroll_slip", "a4", {
+      blocks: blocks(["header", "items", "totals", "signatures", "footer"]),
+    });
+    expect(slip).toContain("Bs 0.00 · no se descuentan del neto");
+    expect(slip).toContain("Total asignaciones USD: 100.00");
+    expect(slip).toContain("Tasa BCV: 36.5000");
+    expect(slip).not.toContain("0,00");
+    expect(slip).not.toContain("36,5000");
+    expect(slip).toContain("COPIA — EMPRESA");
+    expect(slip).toContain("LÍNEA DE CORTE");
+    expect(slip).toContain("ORIGINAL — TRABAJADOR");
+    expect(slip.match(/data-block-type="header"/g)).toHaveLength(1);
+
+    const ci = renderPdfPreviewHtml("control_interno", "preprint", {
+      blocks: blocks(["header", "client_block", "meta", "items", "totals", "notes", "signature"]),
+    });
+    expect(ci).toContain("OBSERVACIONES:");
+    expect(ci).not.toContain("Sin observaciones");
+    expect(ci).toContain("Unidad");
+    expect(ci).toContain("0%");
+    expect(ci).toContain("USD 210.00");
+    expect(ci).toContain("36.5000 Bs/USD");
+    expect(ci).toContain("Bs 7,665.00");
+    expect(ci).not.toContain("$210.00");
   });
 
   it("applies statement switches", () => {
@@ -126,7 +262,7 @@ describe("pdf preview html", () => {
     expect(defaults).toContain("Estado de Cuenta de Cobro");
     expect(defaults).toContain("2026-11-20");
     expect(defaults).toContain("2026-12-01");
-    expect(defaults).toContain('<span class="overdue-red">23</span>');
+    expect(defaults).toContain('<span class="overdue-red">25</span>');
     expect(defaults).toContain("Av. Bolivar, Valera");
     expect(defaults).toContain("+58 414-1234567");
 
@@ -155,7 +291,7 @@ describe("pdf preview html", () => {
     expect(custom).toContain("C001");
     expect(custom).toContain("V-12345678");
     expect(custom).not.toContain('<span class="overdue-red">');
-    expect(custom).toContain(">23<");
+    expect(custom).toContain(">25<");
 
     const dashed = renderPdfPreviewHtml("client_statement", "a4", {
       blocks: [
@@ -485,18 +621,21 @@ describe("pdf preview custom item headers", () => {
   });
 });
 
-describe("pdf preview hide empty blocks setting", () => {
-  it("hides empty notes placeholder when enabled", () => {
-    const blocks = [
+describe("pdf preview empty order notes", () => {
+  it("does not invent an OBSERVACIONES placeholder for orders without notes", () => {
+    const orderBlocks = [
       { type: "header", enabled: true, options: {} },
       { type: "items", enabled: true, options: {} },
       { type: "notes", enabled: true, options: {} },
     ];
-    const shown = renderPdfPreviewHtml("sales_order", "a4", { settings: { hide_empty_blocks: false }, blocks });
-    expect(shown).toContain("Sin observaciones");
-    const hidden = renderPdfPreviewHtml("sales_order", "a4", { settings: { hide_empty_blocks: true }, blocks });
-    expect(hidden).not.toContain("OBSERVACIONES");
-    expect(hidden).not.toContain("Sin observaciones");
+    for (const hide of [false, true]) {
+      const html = renderPdfPreviewHtml("sales_order", "a4", {
+        settings: { hide_empty_blocks: hide },
+        blocks: orderBlocks,
+      });
+      expect(html).not.toContain("OBSERVACIONES");
+      expect(html).not.toContain("Sin observaciones");
+    }
   });
 });
 
@@ -618,6 +757,7 @@ describe("pdf preview table font size options", () => {
       blocks: [{ type: "items", enabled: true, options: { font_size: "large" } }],
     });
     expect(fallback).toContain("head-large");
+    expect(fallback).toContain("compact");
     expect(fallback).toContain("body-large");
 
     const separate = renderPdfPreviewHtml("sales_order", "a4", {
@@ -629,8 +769,8 @@ describe("pdf preview table font size options", () => {
         },
       ],
     });
-    expect(separate).toContain('class="data head-small body-normal"');
-    expect(separate).not.toContain('class="data head-large body-normal"');
+    expect(separate).toContain('class="data compact head-small body-normal"');
+    expect(separate).not.toContain('class="data compact head-large body-normal"');
   });
 });
 
@@ -652,6 +792,24 @@ describe("pdf preview template positions", () => {
     });
     expect(plain).not.toContain('data-block-type="header" style=');
     expect(plain).not.toContain('data-block-type="items" style=');
+  });
+
+  it("wraps positioned non-item blocks in shrink-fit container", () => {
+    const html = renderPdfPreviewHtml("quotation", "a4", {
+      blocks: blocks(["header", "parties", "items", "totals", "payments"]),
+      positions: {
+        header: { x_mm: 0, y_mm: 0, w_mm: 178, h_mm: 20 },
+        parties: { x_mm: 0, y_mm: 23, w_mm: 178, h_mm: 30 },
+        items: { x_mm: 0, y_mm: 57, w_mm: 178, h_mm: 150 },
+        totals: { x_mm: 0, y_mm: 215, w_mm: 178, h_mm: 32 },
+        payments: { x_mm: 0, y_mm: 248, w_mm: 80, h_mm: 20 },
+      },
+    });
+    expect(html).toContain('<div class="pdf-fit"><div class="doc-head">');
+    const itemsStart = html.indexOf('data-block-type="items"');
+    const itemsEnd = html.indexOf("</section>", itemsStart);
+    expect(html.slice(itemsStart, itemsEnd)).not.toContain("pdf-fit");
+    expect(html).toContain('class="currency-totals"');
   });
 
   it("renders A4 two-dimensional boxes with x/y/width/height and payments", () => {
@@ -785,5 +943,156 @@ describe("pdf preview block style fields", () => {
     });
     expect(html).toContain('data-block-type="header" style="left:24mm;top:22mm;width:120mm;height:28mm"');
     expect(html).not.toContain('data-block-type="header" data-block-align');
+  });
+});
+
+describe("pdf preview page chrome and landscape", () => {
+  it("renders client statement preview in landscape A4 with centered document heading", () => {
+    const html = renderPdfPreviewHtml("client_statement", "a4", {
+      blocks: blocks(["header", "parties", "totals", "items"]),
+    });
+    expect(html).toContain("width: 1123px");
+    expect(html).toContain("height: 794px");
+    expect(html).toContain('class="statement-title"');
+    expect(html).not.toContain('class="page-frame"');
+  });
+
+  it("draws the outer page frame for orders and reports but not statement or payroll", () => {
+    for (const family of ["sales_order", "quotation", "purchase_order", "shift_close", "daily_close"]) {
+      const html = renderPdfPreviewHtml(family, "a4");
+      expect(html, family).toContain('class="page-frame"');
+      expect(html, family).toContain("left:14mm;right:14mm;top:14mm;bottom:30mm");
+    }
+    for (const family of ["client_statement", "payroll_slip", "control_interno"]) {
+      const html = renderPdfPreviewHtml(family, "a4");
+      expect(html, family).not.toContain('class="page-frame"');
+    }
+  });
+});
+
+describe("pdf preview A4 free elements", () => {
+  it("renders text, data fields, lines, rectangles and row/free containers", () => {
+    const html = renderPdfPreviewHtml("quotation", "a4", {
+      blocks: blocks(["header", "parties", "items", "totals"]),
+      elements: [
+        { id: "titulo", type: "text", text: "Pedido especial", x_mm: 10, y_mm: 8, w_mm: 70, h_mm: 8, font_weight: "bold", font_size: 12, align: "center", valign: "middle", border: true, border_width_mm: 0.5, border_color: "#cc0000", padding_mm: 1 },
+        { id: "num", type: "field", field: "doc_no", x_mm: 90, y_mm: 8, w_mm: 60, h_mm: 8, color: "#1155cc" },
+        { id: "empresa", type: "field", field: "company_name", x_mm: 10, y_mm: 20, w_mm: 80, h_mm: 8, uppercase: true },
+        { id: "linea", type: "line", line_style: "dashed", x_mm: 10, y_mm: 30, w_mm: 90, h_mm: 3, color: "#334155", border_width_mm: 0.4 },
+        { id: "fondo", type: "rect", x_mm: 10, y_mm: 38, w_mm: 50, h_mm: 14, background_color: "#fef3c7", border: true },
+        { id: "fila", type: "group", group_layout: "row", gap_mm: 2, padding_mm: 1, border: true, x_mm: 10, y_mm: 58, w_mm: 150, h_mm: 16 },
+        { id: "fila_empresa", type: "field", field: "company_name", parent_id: "fila", w_mm: 0, h_mm: 0 },
+        { id: "fila_texto", type: "text", text: "GRUPO-HIJO", parent_id: "fila", w_mm: 0, h_mm: 0 },
+        { id: "libre", type: "group", group_layout: "free", x_mm: 100, y_mm: 80, w_mm: 60, h_mm: 24 },
+        { id: "libre_hijo", type: "text", text: "DENTRO-LIBRE", parent_id: "libre", x_mm: 4, y_mm: 5, w_mm: 40, h_mm: 7 },
+        { id: "oculto", type: "text", text: "NO-DEBE-SALIR", enabled: false, x_mm: 10, y_mm: 90, w_mm: 40, h_mm: 7 },
+      ],
+    });
+    expect(html).toContain('class="custom-el-layer"');
+    expect(html).toContain('data-element-id="titulo"');
+    expect(html).toContain("Pedido especial");
+    expect(html).toContain("font-size:16px");
+    expect(html).toContain("font-weight:700");
+    expect(html).toContain("border:0.5mm solid #cc0000");
+    expect(html).toContain("COT-000456");
+    expect(html).toContain("VALERY C.A.");
+    expect(html).toContain("border-top:0.4mm dashed #334155");
+    expect(html).toContain("background:#fef3c7");
+    expect(html).toContain("display:flex;flex-direction:row;gap:2mm");
+    expect(html).toContain("GRUPO-HIJO");
+    expect(html).toContain("left:4mm;top:5mm;width:40mm;height:7mm");
+    expect(html).toContain("DENTRO-LIBRE");
+    expect(html).not.toContain("NO-DEBE-SALIR");
+    expect(html).not.toContain("data-element-id=\"oculto\"");
+  });
+
+  it("marks locked and cross-page elements so the preview can rebuild and paginate them", () => {
+    const html = renderPdfPreviewHtml("quotation", "a4", {
+      blocks: blocks(["header", "parties", "items", "totals"]),
+      elements: [
+        { id: "bloqueado", type: "text", text: "FIJO", locked: true, page_scope: "all", x_mm: 10, y_mm: 8, w_mm: 70, h_mm: 8 },
+        { id: "ultima", type: "text", text: "ULTIMA", page_scope: "last", x_mm: 10, y_mm: 20, w_mm: 70, h_mm: 8 },
+      ],
+    });
+    expect(html).toContain('data-element-id="bloqueado"');
+    expect(html).toContain('data-element-locked="1"');
+    expect(html).toContain('data-element-scope="all"');
+    expect(html).toContain('data-element-id="ultima"');
+    expect(html).toContain('data-element-scope="last"');
+  });
+
+  it("ignores elements on documents that do not support A4 free layout", () => {
+    const html = renderPdfPreviewHtml("client_statement", "a4", {
+      blocks: blocks(["header", "parties", "totals", "items"]),
+      elements: [{ id: "a", type: "text", text: "NO-APLICA", x_mm: 0, y_mm: 0, w_mm: 50, h_mm: 8 }],
+    });
+    expect(html).not.toContain('<div class="custom-el-layer">');
+    expect(html).not.toContain("NO-APLICA");
+  });
+
+  it("renders QR code data fields with selectable payload and alignment", () => {
+    const html = renderPdfPreviewHtml("quotation", "a4", {
+      blocks: blocks(["header", "parties", "items", "totals"]),
+      elements: [
+        { id: "qr_sum", type: "field", field: "qr_code", qr_content: "summary", qr_ec: "M", x_mm: 10, y_mm: 10, w_mm: 30, h_mm: 24, align: "center", valign: "middle" },
+        { id: "qr_custom", type: "field", field: "qr_code", qr_content: "custom", qr_text: "https://example.com/q/1", x_mm: 50, y_mm: 10, w_mm: 24, h_mm: 24, align: "right", valign: "bottom", border: true, border_width_mm: 0.4 },
+        { id: "qr_items", type: "field", field: "qr_code", qr_content: "items", qr_ec: "M", x_mm: 10, y_mm: 40, w_mm: 24, h_mm: 24 },
+        { id: "qr_payment", type: "field", field: "qr_code", qr_content: "payment", qr_ec: "M", x_mm: 40, y_mm: 40, w_mm: 24, h_mm: 24 },
+      ],
+    });
+    expect(html).toContain('data-element-id="qr_sum"');
+    expect(html).toContain('data-element-id="qr_custom"');
+    expect(html).toContain('data-element-id="qr_items"');
+    expect(html).toContain('data-element-id="qr_payment"');
+    expect(html).toContain('data-element-type="field"');
+    expect(html).toContain('xmlns="http://www.w3.org/2000/svg"');
+    expect(html).toContain("shape-rendering=\"crispEdges\"");
+    expect(html).toContain("justify-content:center;align-items:center");
+    expect(html).toContain("justify-content:flex-end;align-items:flex-end");
+    expect(html).toContain("width:24mm;height:24mm");
+    const qrSvgs = html.match(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g) || [];
+    expect(qrSvgs.length).toBeGreaterThanOrEqual(4);
+    const paymentMarkup = html.slice(html.indexOf('data-element-id="qr_payment"'));
+    const summaryMarkup = html.slice(html.indexOf('data-element-id="qr_sum"'));
+    const paymentRects = (paymentMarkup.match(/<g fill="#000">([\s\S]*?)<\/g>/) || [])[1];
+    const summaryRects = (summaryMarkup.match(/<g fill="#000">([\s\S]*?)<\/g>/) || [])[1];
+    expect(paymentRects).toBeTruthy();
+    expect(summaryRects).toBeTruthy();
+    expect(paymentRects).not.toBe(summaryRects);
+  });
+
+  it("shows a QR placeholder when custom content exceeds capacity", () => {
+    const html = renderPdfPreviewHtml("quotation", "a4", {
+      blocks: blocks(["header", "parties", "items", "totals"]),
+      elements: [
+        { id: "qr_big", type: "field", field: "qr_code", qr_content: "custom", qr_text: "中".repeat(500), qr_ec: "H", x_mm: 10, y_mm: 10, w_mm: 24, h_mm: 24 },
+      ],
+    });
+    expect(html).toContain("background:#fee2e2");
+    expect(html).toContain(">QR<");
+  });
+
+  it("renders shape elements, symbols, corner radius and flips", () => {
+    const html = renderPdfPreviewHtml("quotation", "a4", {
+      blocks: blocks(["header", "parties", "items", "totals"]),
+      elements: [
+        { id: "sh_round", type: "shape", shape: "rounded_rect", x_mm: 10, y_mm: 10, w_mm: 30, h_mm: 20, corner_radius_mm: 4, background_color: "#fef3c7", border: true, border_width_mm: 0.4, border_color: "#334155" },
+        { id: "sh_circle", type: "shape", shape: "circle", x_mm: 10, y_mm: 35, w_mm: 20, h_mm: 10, background_color: "#dcfce7", border: true },
+        { id: "sh_tri", type: "shape", shape: "triangle", x_mm: 35, y_mm: 35, w_mm: 20, h_mm: 14, background_color: "#e0e7ff", border: true },
+        { id: "sh_check", type: "shape", shape: "check", x_mm: 60, y_mm: 10, w_mm: 14, h_mm: 14, color: "#16a34a", border_width_mm: 0.8, flip_h: true },
+        { id: "sh_arrow", type: "shape", shape: "arrow_right", x_mm: 60, y_mm: 35, w_mm: 24, h_mm: 12, color: "#2563eb", border_width_mm: 0.8, flip_v: true },
+      ],
+    });
+    expect(html).toContain('data-element-type="shape"');
+    expect(html).toContain('viewBox="0 0 30 20"');
+    expect(html).toContain('<rect x="0" y="0" width="30" height="20" rx="4" ry="4" fill="#fef3c7" stroke="#334155" stroke-width="0.4"');
+    expect(html).not.toContain("border:0.4mm solid #334155");
+    expect(html).toContain('viewBox="0 0 20 10"');
+    expect(html).toContain('<circle cx="10" cy="5" r="5"');
+    expect(html).toContain('<polygon points="10,0 20,14 0,14"');
+    expect(html).toContain('stroke="#16a34a" stroke-width="0.8"');
+    expect(html).toContain("transform:scaleX(-1)");
+    expect(html).toContain("transform:scaleY(-1)");
+    expect(html).toContain('d="M 1.96 7.28 L 5.6 10.92 L 12.04 3.08"');
   });
 });

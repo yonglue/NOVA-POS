@@ -4,6 +4,11 @@
  */
 import qrcode from "qrcode-generator";
 
+// qrcode-generator 默认按 Latin-1 截断字节；中文、符号与 emoji 必须统一按 UTF-8 编码，
+// 既避免扫码内容乱码，也让容量判断与后端 ReportLab 生成结果一致。
+const utf8Bytes = (value) => Array.from(new TextEncoder().encode(String(value ?? "")));
+qrcode.stringToBytes = utf8Bytes;
+
 const escapeAttr = (value) =>
   String(value ?? "")
     .replace(/&/g, "&amp;")

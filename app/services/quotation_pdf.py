@@ -150,18 +150,20 @@ def build_quotation_pdf(
     discount = float(discount_amount_usd or 0)
     discount_pct = float(client_discount_percent or 0)
     totals = []
+    # _totals_table 约定每行是 (label, value, emphasize) 三元组；自由排版（positions）
+    # 路径会直接把 totals 交给 _totals_table，缺第三项会抛 ValueError。
     if discount > 0.009 and bopt("totals", "show_discount", True):
         totals.extend([
-            ("Importe bruto USD", money(gross)),
-            (f"Descuento cliente ({discount_pct:g}%)", f"- {money(discount)}"),
+            ("Importe bruto USD", money(gross), False),
+            (f"Descuento cliente ({discount_pct:g}%)", f"- {money(discount)}", False),
         ])
     if bopt("totals", "show_subtotal", True):
         totals.extend([
-            ("Subtotal USD", money(total_usd)),
-            ("Subtotal Bs", money(total_bs, "Bs.")),
+            ("Subtotal USD", money(total_usd), False),
+            ("Subtotal Bs", money(total_bs, "Bs."), False),
         ])
     if bopt("totals", "show_bcv_rate", True):
-        totals.append(("Tasa BCV", f"{rate:,.2f} Bs/USD" if rate else "-"))
+        totals.append(("Tasa BCV", f"{rate:,.2f} Bs/USD" if rate else "-", False))
 
     columns = (
         ("Item", 0.06, "center"),
@@ -194,6 +196,7 @@ def build_quotation_pdf(
             ("TOTAL BS:", money(total_bs, "Bs.")),
         ),
         notes=None,
+        payment_lines=[("Condiciones", "Precios sujetos a disponibilidad")],
         signatures=(
             ["Recibido por", "Entregado por"]
             if blocks is not None and "signatures" in blocks

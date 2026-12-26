@@ -924,3 +924,147 @@ def test_activate_and_reset_record_updated_by(session):
     assert deactivated == 1
     session.refresh(v2)
     assert v2.updated_by == "erin"
+
+
+def test_print_template_errors_follow_accept_language(client):
+    body = _body_for(client, "sales_order", "a4", "pdf")["body"]
+    for b in body["blocks"]:
+        if b["type"] == "items":
+            b["options"]["rows_per_page"] = 61
+
+    expected = {
+        "es": "debe estar entre",
+        "zh": "须在",
+        "en": "must be between",
+    }
+    for lang, needle in expected.items():
+        res = client.put(
+            f"{BASE}/sales_order/a4/pdf",
+            json={"body": body},
+            headers={"Accept-Language": lang},
+        )
+        assert res.status_code == 400
+        detail = res.json()["detail"]
+        assert detail["code"] == "OPTION_RANGE"
+        assert needle in detail["message"], (lang, detail["message"])
+
+    missing = {
+        "es": "no existe",
+        "zh": "不存在",
+        "en": "does not exist",
+    }
+    for lang, needle in missing.items():
+        res = client.get(
+            f"{BASE}/nope/a4/pdf",
+            headers={"Accept-Language": lang},
+        )
+        assert res.status_code == 404
+        assert needle in res.json()["detail"], (lang, res.json())
+
+    label_body = _body_for(client, "label", "label", "html")["body"]
+    label_body["paper_size"] = "bad"
+    for lang in ("es", "zh", "en"):
+        res = client.put(
+            f"{BASE}/label/label/html",
+            json={"body": label_body},
+            headers={"Accept-Language": lang},
+        )
+        assert res.status_code == 400
+        message = res.json()["detail"]["message"]
+        assert "{width_mm, height_mm}" in message, (lang, message)
+
+def test_meta_exposes_a4_elements_catalog(client):
+    meta = client.get(f"{BASE}/meta").json()
+    elements = meta["elements"]
+    assert elements["doc_types"] == ["sales_order", "quotation", "purchase_order"]
+    assert {item["key"] for item in elements["types"]} == {"text", "field", "line", "rect", "shape", "group"}
+    assert {item["key"] for item in elements["shapes"]} == {
+        "rectangle", "rounded_rect", "circle", "ellipse", "triangle", "diamond", "check", "cross", "arrow_right",
+    }
+    assert "company_name" in {item["key"] for item in elements["fields"]}
+    assert "qr_code" in {item["key"] for item in elements["fields"]}
+    assert [item["key"] for item in elements["qr_contents"]] == ["summary", "doc_no", "items", "company", "client", "totals", "payment", "custom"]
+    assert {item["key"]: item["max_bytes"] for item in elements["qr_ec_levels"]} == {"L": 2953, "M": 2331, "Q": 1663, "H": 1273}
+    assert [item["key"] for item in elements["page_scopes"]] == ["first", "all", "last"]
+    assert elements["defaults"]["locked"] is False
+    assert elements["defaults"]["page_scope"] == "first"
+    assert elements["defaults"]["font_size"] == 10
+    assert elements["defaults"]["group_layout"] == "free"
+    assert elements["defaults"]["shape"] == "rectangle"
+    assert elements["defaults"]["flip_h"] is False
+    assert elements["defaults"]["flip_v"] is False
+    assert elements["defaults"]["qr_content"] == "summary"
+    assert elements["defaults"]["qr_ec"] == "M"
+
+
+def test_elements_validate_for_order_pdf_with_containers():
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["elements"] = [
+        {"id": "titulo", "type": "text", "text": "Pedido especial", "x_mm": 10, "y_mm": 8, "w_mm": 70, "h_mm": 8, "font_weight": "bold", "align": "center"},
+        {"id": "num_doc", "type": "field", "field": "doc_no", "x_mm": 90, "y_mm": 8, "w_mm": 50, "h_mm": 7},
+        {"id": "sep", "type": "line", "line_style": "dashed", "x_mm": 10, "y_mm": 18, "w_mm": 150, "h_mm": 3},
+        {"id": "fondo", "type": "rect", "x_mm": 10, "y_mm": 24, "w_mm": 60, "h_mm": 18, "background_color": "#fef3c7", "border": True},
+        {"id": "caja", "type": "group", "group_layout": "row", "gap_mm": 2, "x_mm": 10, "y_mm": 48, "w_mm": 150, "h_mm": 16, "border": True, "padding_mm": 1},
+        {"id": "caja_empresa", "type": "field", "field": "company_name", "parent_id": "caja", "w_mm": 0, "h_mm": 0},
+        {"id": "caja_texto", "type": "text", "text": "Bloque interno", "parent_id": "caja", "w_mm": 0, "h_mm": 0},
+        {"id": "sello", "type": "shape", "shape": "rounded_rect", "corner_radius_mm": 3, "flip_h": True, "locked": True, "page_scope": "last", "x_mm": 120, "y_mm": 24, "w_mm": 30, "h_mm": 14},
+        {"id": "qr", "type": "field", "field": "qr_code", "qr_content": "custom", "qr_text": "https://example.com/q/1", "qr_ec": "H", "page_scope": "all", "x_mm": 150, "y_mm": 60, "w_mm": 26, "h_mm": 26},
+    ]
+    validated = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert [el["id"] for el in validated["elements"]] == [
+        "titulo", "num_doc", "sep", "fondo", "caja", "caja_empresa", "caja_texto", "sello", "qr",
+    ]
+    assert validated["elements"][7]["shape"] == "rounded_rect"
+    assert validated["elements"][7]["corner_radius_mm"] == 3.0
+    assert validated["elements"][7]["flip_h"] is True
+    assert validated["elements"][7]["locked"] is True
+    assert validated["elements"][7]["page_scope"] == "last"
+    assert validated["elements"][8]["page_scope"] == "all"
+    assert validated["elements"][8]["field"] == "qr_code"
+    assert validated["elements"][8]["qr_content"] == "custom"
+    assert validated["elements"][8]["qr_text"] == "https://example.com/q/1"
+    assert validated["elements"][8]["qr_ec"] == "H"
+    assert validated["elements"][0]["font_size"] == 10.0
+    assert validated["elements"][0]["font_weight"] == "bold"
+    assert validated["elements"][5]["parent_id"] == "caja"
+    assert validated["elements"][5]["w_mm"] == 0.0
+
+
+def test_elements_validation_rejects_invalid_shapes_and_docs():
+    body = svc.default_body("sales_order", "a4", "pdf")
+    invalid_cases = [
+        ([{"id": "a", "type": "text"}, {"id": "a", "type": "line"}], "ELEMENT_ID_DUPLICATE"),
+        ([{"id": "a", "type": "nope"}], "ELEMENT_TYPE_INVALID"),
+        ([{"id": "a", "type": "shape", "shape": "hexagon"}], "OPTION_ENUM"),
+        ([{"id": "a", "type": "shape", "shape": "circle", "corner_radius_mm": 99}], "OPTION_RANGE"),
+        ([{"id": "a", "type": "field", "field": "hack"}], "ELEMENT_FIELD_INVALID"),
+        ([{"id": "a", "type": "field", "field": "qr_code", "qr_content": "nope"}], "OPTION_ENUM"),
+        ([{"id": "a", "type": "field", "field": "qr_code", "qr_ec": "X"}], "OPTION_ENUM"),
+        ([{"id": "a", "type": "text", "page_scope": "middle"}], "OPTION_ENUM"),
+        ([{"id": "a", "type": "field", "field": "qr_code", "qr_content": "custom", "qr_text": "中" * 500, "qr_ec": "H"}], "QR_TEXT_TOO_LONG"),
+        ([{"id": "a", "type": "text", "bad_key": 1}], "ELEMENT_FIELD_UNKNOWN"),
+        ([{"id": "a", "type": "text", "parent_id": "missing"}], "ELEMENT_PARENT_INVALID"),
+        (
+            [
+                {"id": "g1", "type": "group"},
+                {"id": "g2", "type": "group", "parent_id": "g1"},
+            ],
+            "ELEMENT_NESTING",
+        ),
+        ([{"id": "a", "type": "field", "field": "doc_no", "font_size": 999}], None),
+        ("not-a-list", "ELEMENTS_INVALID"),
+    ]
+    for elements, code in invalid_cases:
+        bad = json.loads(json.dumps(body))
+        bad["elements"] = elements
+        with pytest.raises(svc.TemplateValidationError) as exc:
+            svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+        if code:
+            assert exc.value.code == code
+
+    label_body = svc.default_body("label", "label", "html")
+    label_body["elements"] = [{"id": "a", "type": "text"}]
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(label_body, doc_type="label", paper="label", renderer="html")
+    assert exc.value.code == "ELEMENTS_NOT_ALLOWED"
+

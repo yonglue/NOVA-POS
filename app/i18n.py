@@ -910,6 +910,311 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '授权密码错误，或该用户无权批准此操作。',
         "en": 'Invalid approval password, or this user cannot approve the operation.',
     },
+    # ── 打印格式模板：组合 / 版本 / 草稿不存在 ──
+    'PT_COMBO_NOT_FOUND': {
+        "es": 'La combinación de plantilla no existe: {doc_type} / {paper} / {renderer}',
+        "zh": '模板组合不存在：{doc_type} / {paper} / {renderer}',
+        "en": 'Template combination does not exist: {doc_type} / {paper} / {renderer}',
+    },
+    'PT_VERSION_NOT_FOUND': {
+        "es": 'La versión de plantilla no existe: {doc_type} / {paper} / {renderer} v{version}',
+        "zh": '模板版本不存在：{doc_type} / {paper} / {renderer} v{version}',
+        "en": 'Template version does not exist: {doc_type} / {paper} / {renderer} v{version}',
+    },
+    'PT_DRAFT_NOT_FOUND': {
+        "es": 'El borrador no existe: {doc_type} / {paper} / {renderer} v{version}',
+        "zh": '草稿版本不存在：{doc_type} / {paper} / {renderer} v{version}',
+        "en": 'Draft version does not exist: {doc_type} / {paper} / {renderer} v{version}',
+    },
+    'PT_SAMPLE_UNSUPPORTED': {
+        "es": 'Documento sin muestra PDF',
+        "zh": '该单据没有 PDF 样张',
+        "en": 'No PDF sample available for this document',
+    },
+    # ── 打印格式模板：明细列校验 ──
+    'PT_COLUMNS_INVALID': {
+        "es": 'columns debe ser una lista',
+        "zh": 'columns 必须是数组',
+        "en": 'columns must be an array',
+    },
+    'PT_COLUMNS_ENTRY_INVALID': {
+        "es": 'La columna {index} debe ser un objeto',
+        "zh": '第 {index} 列必须是对象',
+        "en": 'Column {index} must be an object',
+    },
+    'PT_COLUMNS_UNKNOWN': {
+        "es": 'Clave de columna no válida en la columna {index}: {field}',
+        "zh": '第 {index} 列 key 无效：{field}',
+        "en": 'Invalid column key in column {index}: {field}',
+    },
+    'PT_COLUMNS_DUPLICATE': {
+        "es": 'Columna duplicada: {field}',
+        "zh": '列重复：{field}',
+        "en": 'Duplicate column: {field}',
+    },
+    'PT_COLUMNS_FIELD_UNKNOWN': {
+        "es": 'La columna {field} contiene campos desconocidos: {fields}',
+        "zh": '列 {field} 含未知字段：{fields}',
+        "en": 'Column {field} has unknown fields: {fields}',
+    },
+    'PT_COLUMNS_VISIBLE_BOOL': {
+        "es": 'El campo visible de la columna {field} debe ser booleano',
+        "zh": '列 {field} 的 visible 必须是布尔值',
+        "en": 'The visible field for column {field} must be a boolean',
+    },
+    'PT_COLUMNS_WIDTH_INT': {
+        "es": 'El ancho de la columna {field} debe ser un número entero',
+        "zh": '列 {field} 的 width 必须是整数',
+        "en": 'The width for column {field} must be an integer',
+    },
+    'PT_COLUMNS_WIDTH_RANGE': {
+        "es": 'El ancho de la columna {field} debe estar entre 0 y 60',
+        "zh": '列 {field} 的 width 须在 0–60 之间',
+        "en": 'The width for column {field} must be between 0 and 60',
+    },
+    'PT_COLUMNS_ALIGN_ENUM': {
+        "es": 'La alineación de la columna {field} debe ser una de: {choices}',
+        "zh": '列 {field} 的 align 只能是 {choices}',
+        "en": 'The alignment for column {field} must be one of: {choices}',
+    },
+    'PT_COLUMNS_LABEL_TEXT': {
+        "es": 'La etiqueta de la columna {field} debe ser texto',
+        "zh": '列 {field} 的 label 必须是文本',
+        "en": 'The label for column {field} must be text',
+    },
+    'PT_COLUMNS_LABEL_MAX': {
+        "es": 'La etiqueta de la columna {field} debe tener como máximo {max} caracteres',
+        "zh": '列 {field} 的 label 最长 {max} 个字符',
+        "en": 'The label for column {field} must be at most {max} characters',
+    },
+    # ── 打印格式模板：区块选项校验 ──
+    'PT_OPTION_BOOL': {
+        "es": '{label} debe ser booleano',
+        "zh": '{label} 必须是布尔值',
+        "en": '{label} must be a boolean',
+    },
+    'PT_OPTION_INT': {
+        "es": '{label} debe ser un número entero',
+        "zh": '{label} 必须是整数',
+        "en": '{label} must be an integer',
+    },
+    'PT_OPTION_RANGE': {
+        "es": '{label} debe estar entre {min} y {max}',
+        "zh": '{label} 须在 {min}–{max} 之间',
+        "en": '{label} must be between {min} and {max}',
+    },
+    'PT_OPTION_NUMBER': {
+        "es": '{label} debe ser un número',
+        "zh": '{label} 必须是数字',
+        "en": '{label} must be a number',
+    },
+    'PT_OPTION_TEXT': {
+        "es": '{label} debe ser texto',
+        "zh": '{label} 必须是文本',
+        "en": '{label} must be text',
+    },
+    'PT_OPTION_TOO_LONG': {
+        "es": '{label} debe tener como máximo {max} caracteres',
+        "zh": '{label} 最长 {max} 个字符',
+        "en": '{label} must be at most {max} characters',
+    },
+    'PT_OPTION_COLOR_TYPE': {
+        "es": '{label} debe ser un color',
+        "zh": '{label} 必须是颜色值',
+        "en": '{label} must be a color value',
+    },
+    'PT_OPTION_COLOR_FORMAT': {
+        "es": '{label} debe ser #RRGGBB o quedar vacío',
+        "zh": '{label} 须为 #RRGGBB 或留空',
+        "en": '{label} must be #RRGGBB or empty',
+    },
+    'PT_OPTION_ENUM': {
+        "es": '{label} debe ser una de: {choices}',
+        "zh": '{label} 只能是 {choices}',
+        "en": '{label} must be one of: {choices}',
+    },
+    'PT_OPTION_SPEC': {
+        "es": 'Definición de opción no válida para {label}',
+        "zh": '{label} 的选项定义无效',
+        "en": 'Invalid option definition for {label}',
+    },
+    'PT_BLOCK_OPTIONS_NOT_OBJECT': {
+        "es": 'Las opciones del bloque {block} deben ser un objeto',
+        "zh": '区块 {block} 的 options 必须是对象',
+        "en": 'Options for block {block} must be an object',
+    },
+    'PT_OPTION_UNKNOWN': {
+        "es": 'El bloque {block} contiene opciones desconocidas: {options}',
+        "zh": '区块 {block} 含未知选项：{options}',
+        "en": 'Block {block} has unknown options: {options}',
+    },
+    # ── 打印格式模板：标签尺寸 / 版式 / 位置 / 全局设置 ──
+    'PT_PAPER_SIZE_INVALID_OBJECT': {
+        "es": 'paper_size debe ser {{width_mm, height_mm}}',
+        "zh": 'paper_size 必须是 {{width_mm, height_mm}}',
+        "en": 'paper_size must be {{width_mm, height_mm}}',
+    },
+    'PT_PAPER_SIZE_NUMBER': {
+        "es": 'paper_size.{field} debe ser un número (mm)',
+        "zh": 'paper_size.{field} 必须是数字（毫米）',
+        "en": 'paper_size.{field} must be a number (mm)',
+    },
+    'PT_PAPER_SIZE_RANGE': {
+        "es": 'El campo {field} de la etiqueta debe estar entre {min} y {max} mm',
+        "zh": '标签 {field} 须在 {min}–{max} mm 之间',
+        "en": 'Label {field} must be between {min} and {max} mm',
+    },
+    'PT_LAYOUT_INVALID': {
+        "es": 'layout debe ser un objeto',
+        "zh": 'layout 必须是对象',
+        "en": 'layout must be an object',
+    },
+    'PT_LAYOUT_UNKNOWN': {
+        "es": 'layout contiene opciones desconocidas: {options}',
+        "zh": 'layout 含未知选项：{options}',
+        "en": 'layout has unknown options: {options}',
+    },
+    'PT_POSITIONS_INVALID': {
+        "es": 'positions debe ser un objeto',
+        "zh": 'positions 必须是对象',
+        "en": 'positions must be an object',
+    },
+    'PT_POSITION_UNKNOWN_BLOCK': {
+        "es": 'positions contiene un bloque no admitido: {block}',
+        "zh": 'positions 含不支持的区块：{block}',
+        "en": 'positions contains an unsupported block: {block}',
+    },
+    'PT_POSITION_INVALID': {
+        "es": 'La posición del bloque {block} debe ser un objeto',
+        "zh": '区块 {block} 的位置必须是对象',
+        "en": 'Position for block {block} must be an object',
+    },
+    'PT_POSITION_FIELD_UNKNOWN': {
+        "es": 'La posición del bloque {block} contiene campos no admitidos: {fields}',
+        "zh": '区块 {block} 的位置不支持：{fields}',
+        "en": 'Position for block {block} has unsupported fields: {fields}',
+    },
+    'PT_SETTINGS_INVALID': {
+        "es": 'settings debe ser un objeto',
+        "zh": 'settings 必须是对象',
+        "en": 'settings must be an object',
+    },
+    'PT_SETTINGS_UNKNOWN': {
+        "es": 'settings contiene opciones desconocidas: {options}',
+        "zh": 'settings 含未知选项：{options}',
+        "en": 'settings has unknown options: {options}',
+    },
+    # ── 打印格式模板：整体 body 校验 ──
+    'PT_BODY_NOT_OBJECT': {
+        "es": 'El body de la plantilla debe ser un objeto JSON',
+        "zh": '模板 body 必须是 JSON 对象',
+        "en": 'Template body must be a JSON object',
+    },
+    'PT_SCHEMA_UNSUPPORTED': {
+        "es": 'Esquema de plantilla no admitido: {schema} (actual {current})',
+        "zh": '不支持的模板 schema：{schema}（当前 {current}）',
+        "en": 'Unsupported template schema: {schema} (current {current})',
+    },
+    'PT_BLOCKS_NOT_LIST': {
+        "es": 'blocks debe ser una lista',
+        "zh": 'blocks 必须是数组',
+        "en": 'blocks must be an array',
+    },
+    'PT_BLOCK_NOT_OBJECT': {
+        "es": 'El bloque {index} debe ser un objeto',
+        "zh": '第 {index} 个区块必须是对象',
+        "en": 'Block {index} must be an object',
+    },
+    'PT_BLOCK_UNKNOWN': {
+        "es": 'Tipo de bloque no válido en el bloque {index}: {block}',
+        "zh": '第 {index} 个区块类型无效：{block}',
+        "en": 'Invalid block type in block {index}: {block}',
+    },
+    'PT_BLOCK_DUPLICATE': {
+        "es": 'Bloque duplicado: {block}',
+        "zh": '区块重复：{block}',
+        "en": 'Duplicate block: {block}',
+    },
+    'PT_BLOCK_ENABLED_BOOL': {
+        "es": 'El campo enabled del bloque {block} debe ser booleano',
+        "zh": '区块 {block} 的 enabled 必须是布尔值',
+        "en": 'The enabled field for block {block} must be a boolean',
+    },
+    'PT_PAPER_SIZE_NOT_ALLOWED': {
+        "es": 'Solo las plantillas de etiqueta pueden definir paper_size',
+        "zh": '只有标签（label）模板可以设置 paper_size',
+        "en": 'Only label templates can set paper_size',
+    },
+    'PT_LAYOUT_NOT_ALLOWED': {
+        "es": 'Solo las plantillas de etiqueta pueden definir layout',
+        "zh": '只有标签（label）模板可以设置 layout',
+        "en": 'Only label templates can set layout',
+    },
+    'PT_POSITIONS_NOT_ALLOWED': {
+        "es": 'Solo las plantillas A4 y de etiqueta pueden definir positions',
+        "zh": '只有 A4 与标签模板可以设置 positions',
+        "en": 'Only A4 and label templates can set positions',
+    },
+    'PT_ELEMENTS_NOT_ALLOWED': {
+        "es": 'Los elementos libres solo están disponibles en plantillas de pedidos A4/A5/Carta',
+        "zh": '自由元素仅支持订单、报价单、采购单的 A4/A5/Carta PDF 模板',
+        "en": 'Free elements are only supported on A4/A5/Letter order PDF templates',
+    },
+    'PT_ELEMENTS_INVALID': {
+        "es": 'elements debe ser una lista',
+        "zh": 'elements 必须是数组',
+        "en": 'elements must be an array',
+    },
+    'PT_ELEMENT_LIMIT': {
+        "es": 'La plantilla admite como máximo {max} elementos',
+        "zh": '模板最多允许 {max} 个自由元素',
+        "en": 'A template can contain at most {max} free elements',
+    },
+    'PT_ELEMENT_NOT_OBJECT': {
+        "es": 'El elemento {index} debe ser un objeto',
+        "zh": '第 {index} 个元素必须是对象',
+        "en": 'Element {index} must be an object',
+    },
+    'PT_ELEMENT_FIELD_UNKNOWN': {
+        "es": 'El elemento {index} contiene campos no admitidos: {fields}',
+        "zh": '第 {index} 个元素包含不支持的字段：{fields}',
+        "en": 'Element {index} has unsupported fields: {fields}',
+    },
+    'PT_ELEMENT_ID_INVALID': {
+        "es": 'El elemento {index} necesita un id válido (letras, números, - o _, máx. 40)',
+        "zh": '第 {index} 个元素需要有效的 id（字母、数字、- 或 _，最多 40 位）',
+        "en": 'Element {index} needs a valid id (letters, numbers, - or _, max 40)',
+    },
+    'PT_ELEMENT_ID_DUPLICATE': {
+        "es": 'Id de elemento duplicado: {id}',
+        "zh": '元素 id 重复：{id}',
+        "en": 'Duplicate element id: {id}',
+    },
+    'PT_ELEMENT_TYPE_INVALID': {
+        "es": 'Tipo de elemento no válido en el elemento {index}: {type}',
+        "zh": '第 {index} 个元素类型无效：{type}',
+        "en": 'Invalid element type in element {index}: {type}',
+    },
+    'PT_ELEMENT_FIELD_INVALID': {
+        "es": 'Campo de datos no válido en el elemento {index}: {field}',
+        "zh": '第 {index} 个元素的数据字段无效：{field}',
+        "en": 'Invalid data field in element {index}: {field}',
+    },
+    'PT_ELEMENT_PARENT_INVALID': {
+        "es": 'El contenedor del elemento {id} no existe o no es un grupo',
+        "zh": '元素 {id} 的父容器不存在或不是分组容器',
+        "en": 'Parent container for element {id} does not exist or is not a group',
+    },
+    'PT_ELEMENT_NESTING': {
+        "es": 'El elemento {id} no admite grupos anidados ni más de un nivel',
+        "zh": '元素 {id} 不支持嵌套分组容器（最多一层）',
+        "en": 'Element {id} does not support nested groups (one level max)',
+    },
+    'PT_QR_TEXT_TOO_LONG': {
+        "es": 'El texto del código QR es demasiado largo para el nivel de corrección elegido (máximo {max} bytes UTF-8)',
+        "zh": '二维码内容过长，超过所选纠错级别的容量（最多 {max} 字节 UTF-8）',
+        "en": 'QR text is too long for the selected error correction level (max {max} UTF-8 bytes)',
+    },
 }
 
 

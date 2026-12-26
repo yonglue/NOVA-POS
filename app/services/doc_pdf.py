@@ -17,6 +17,9 @@ from typing import Optional, Sequence
 from zoneinfo import ZoneInfo
 from xml.sax.saxutils import escape
 
+from reportlab.graphics import renderPDF
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -201,6 +204,673 @@ def _wrap_block_flow(flow, width_pt: float, style: dict):
         cmds.append(("BOX", (0, 0), (-1, -1), border_pt, colors.HexColor(color)))
     table.setStyle(TableStyle(cmds))
     return table
+
+
+# ── A4 原子元素层（模板 body.elements）：字段级文本/线条/矩形/分组容器 ──
+
+def _normalize_ctx_key(value) -> str:
+    text = str(value or "").strip().lower()
+    for src, dst in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ü", "u"), ("ñ", "n")):
+        text = text.replace(src, dst)
+    return text
+
+
+def _line_value_after(lines, prefixes) -> str:
+    wanted = {_normalize_ctx_key(item) for item in prefixes}
+    for raw in lines or []:
+        text = str(raw or "").strip()
+        if not text:
+            continue
+        for sep in (":", "："):
+            if sep in text:
+                key, value = text.split(sep, 1)
+                if _normalize_ctx_key(key) in wanted:
+                    return value.strip()
+        if _normalize_ctx_key(text) in wanted:
+            return ""
+    return ""
+
+
+def _qr_items_summary(columns, rows) -> str:
+    """从单据列与行中提取前 5 条商品摘要（与前端预览 elementQrValue 保持一致）。"""
+    if not columns or not rows:
+        return ""
+    labels: list[str] = []
+    for col in columns:
+        raw = col[0] if isinstance(col, (list, tuple)) else col
+        labels.append(_normalize_ctx_key(raw))
+
+    def find_col(needles) -> int:
+        for index, label in enumerate(labels):
+            if any(needle in label for needle in needles):
+                return index
+        return -1
+
+    desc_index = find_col(("desc", "描述", "商品"))
+    total_index = find_col(("total", "importe", "金额", "合计"))
+    qty_index = find_col(("cant", "qty", "quantity", "数量"))
+    if desc_index < 0 or total_index < 0:
+        return ""
+    lines: list[str] = []
+    total_count = 0
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or desc_index >= len(row):
+            continue
+        desc = str(row[desc_index] or "").strip()
+        if not desc:
+            continue
+        total_count += 1
+        if len(lines) >= 5:
+            continue
+        qty = str(row[qty_index] or "").strip() if 0 <= qty_index < len(row) else ""
+        total = str(row[total_index] or "").strip() if 0 <= total_index < len(row) else ""
+        line = desc
+        if qty:
+            line += f" x{qty}"
+        if total:
+            line += f" = {total}"
+        lines.append(line)
+    if total_count > 5:
+        lines.append(f"... +{total_count - 5}")
+    return "\n".join(lines)
+
+
+def build_element_context(
+    *,
+    company,
+    title: str,
+    doc_no: str,
+    meta_lines,
+    left_lines,
+    right_lines,
+    totals,
+    currency_totals,
+    notes,
+    items=None,
+    payment_lines=None,
+) -> dict[str, str]:
+    """把真实单据数据映射为自由元素可引用的字段值。"""
+    company = company if isinstance(company, dict) else {}
+    meta_list = [str(x or "").strip() for x in (meta_lines or []) if str(x or "").strip()]
+    left_list = [str(x or "").strip() for x in (left_lines or []) if str(x or "").strip()]
+    right_list = [str(x or "").strip() for x in (right_lines or []) if str(x or "").strip()]
+    total_rows = []
+    for row in totals or []:
+        if isinstance(row, (list, tuple)) and len(row) >= 2:
+            total_rows.append((_normalize_ctx_key(row[0]), str(row[1] or "").strip()))
+    currency_map: dict[str, str] = {}
+    if isinstance(currency_totals, (list, tuple)) and len(currency_totals) == 2:
+        for label, value in currency_totals:
+            currency_map[_normalize_ctx_key(label)] = str(value or "").strip()
+
+    def total_find(*needles: str, exact: bool = False) -> str:
+        for label, value in total_rows:
+            for needle in needles:
+                key = _normalize_ctx_key(needle)
+                if (label == key) if exact else (key in label):
+                    return value
+        return ""
+
+    date_text = ""
+    for line in meta_list:
+        low = _normalize_ctx_key(line)
+        if any(word in low for word in ("fecha", "date", "日期")):
+            date_text = _line_value_after([line], ["fecha", "date", "日期"]) or line
+            break
+
+    total_usd = ""
+    total_bs = ""
+    for label, value in currency_map.items():
+        if "total usd" in label:
+            total_usd = value
+        elif "total bs" in label:
+            total_bs = value
+    if not total_usd:
+        total_usd = total_find("total usd", exact=True) or total_find("total usd")
+    if not total_bs:
+        total_bs = total_find("total bs", exact=True) or total_find("total bs")
+
+    note_lines = []
+    if isinstance(notes, (list, tuple)) and len(notes) >= 2:
+        note_lines = [str(x or "").strip() for x in (notes[1] or []) if str(x or "").strip()]
+    payment_text_lines: list[str] = []
+    for row in payment_lines or []:
+        if isinstance(row, (list, tuple)) and len(row) >= 2:
+            label = str(row[0] or "").strip()
+            val = str(row[1] or "").strip()
+            if label and val:
+                payment_text_lines.append(f"{label}: {val}")
+            elif label or val:
+                payment_text_lines.append(label or val)
+        else:
+            text = str(row or "").strip()
+            if text:
+                payment_text_lines.append(text)
+
+    client_name = _line_value_after(right_list, ["nombre", "name", "razon social"])
+    if not client_name and right_list:
+        first = right_list[0]
+        if ":" not in first and "：" not in first:
+            client_name = first
+
+    items_columns, items_rows = (items if isinstance(items, tuple) and len(items) == 2 else (None, None))
+    items_summary = _qr_items_summary(items_columns, items_rows)
+
+    return {
+        "items_summary": items_summary,
+        "company_name": str(company.get("name") or ""),
+        "company_rif": str(company.get("rif") or ""),
+        "company_address": str(company.get("address") or ""),
+        "company_phone": str(company.get("phone") or ""),
+        "company_email": str(company.get("email") or ""),
+        "company_lines": "\n".join(left_list),
+        "doc_title": str(title or ""),
+        "doc_no": str(doc_no or ""),
+        "doc_date": date_text,
+        "doc_meta": "\n".join(meta_list),
+        "client_code": _line_value_after(right_list, ["codigo", "code"]),
+        "client_name": client_name,
+        "client_rif": _line_value_after(right_list, ["rif"]),
+        "client_address": _line_value_after(right_list, ["direccion", "dirección", "dir", "address"]),
+        "client_phone": _line_value_after(right_list, ["telefono", "teléfono", "tel", "phone"]),
+        "client_lines": "\n".join(right_list),
+        "subtotal_usd": total_find("subtotal usd", "base usd"),
+        "subtotal_bs": total_find("subtotal bs"),
+        "discount_usd": total_find("descuento", "discount"),
+        "tax_usd": total_find("iva usd"),
+        "tax_bs": total_find("iva bs"),
+        "igtf_usd": total_find("igtf usd"),
+        "total_usd": total_usd,
+        "total_bs": total_bs,
+        "exchange_rate": total_find("tasa"),
+        "notes": "\n".join(note_lines),
+        "payment_lines": "\n".join(payment_text_lines),
+        "page_number": "",
+    }
+
+
+def _element_inner_metrics(el: dict) -> tuple[float, float, float, float]:
+    """返回 (内边距pt, 边框pt, 内容宽pt, 内容高pt)。"""
+    pad = float(el.get("padding_mm") or 0) * mm
+    border = float(el.get("border_width_mm") or 0.3) * mm if el.get("border") else 0.0
+    return pad, border
+
+
+def _element_resolve_text(el: dict, ctx: dict) -> str:
+    if el.get("type") == "text":
+        raw = str(el.get("text") or "")
+    else:
+        raw = str(ctx.get(str(el.get("field") or ""), "") or "")
+    if el.get("uppercase"):
+        raw = raw.upper()
+    return raw
+
+
+def _element_qr_payload(el: dict, ctx: dict) -> str:
+    """生成二维码内容（与前端 pdfPreview 的 elementQrValue 保持一致）。"""
+    content = str(el.get("qr_content") or "summary")
+    if content not in ("summary", "doc_no", "items", "company", "client", "totals", "payment", "custom"):
+        content = "summary"
+    if content == "custom":
+        return str(el.get("qr_text") or "").strip()
+
+    def value(key: str) -> str:
+        return str(ctx.get(key) or "").strip()
+
+    if content == "doc_no":
+        return value("doc_no")
+    if content == "items":
+        return value("items_summary")
+    lines: list[str] = []
+
+    def add(label: str, val: str):
+        if val:
+            lines.append(f"{label}: {val}" if label else val)
+
+    if content == "company":
+        add("", value("company_name"))
+        add("RIF", value("company_rif"))
+        add("Direccion", value("company_address"))
+        add("Telefono", value("company_phone"))
+        add("Email", value("company_email"))
+    elif content == "client":
+        add("", value("client_name"))
+        add("RIF", value("client_rif"))
+        add("Direccion", value("client_address"))
+        add("Telefono", value("client_phone"))
+    elif content == "totals":
+        add("Total USD", value("total_usd"))
+        add("Total Bs", value("total_bs"))
+        add("Tasa", value("exchange_rate"))
+    elif content == "payment":
+        head = " ".join(part for part in (value("doc_title"), value("doc_no")) if part)
+        add("", head)
+        for line in value("payment_lines").splitlines():
+            add("", line)
+        add("Total USD", value("total_usd"))
+        add("Total Bs", value("total_bs"))
+    else:  # summary
+        head = " ".join(part for part in (value("doc_title"), value("doc_no")) if part)
+        add("", head)
+        add("Fecha", value("doc_date"))
+        add("Cliente", value("client_name"))
+        add("RIF", value("client_rif"))
+        add("Total USD", value("total_usd"))
+        add("Total Bs", value("total_bs"))
+    return "\n".join(lines)
+
+
+def _element_draw_qr(canv, el: dict, left: float, top: float, width: float, height: float, ctx: dict):
+    """绘制数据字段二维码：按内容区取正方形，按对齐方式放置并保留 2 格静区。"""
+    payload = _element_qr_payload(el, ctx)
+    if not payload:
+        return
+    pad, border = _element_inner_metrics(el)
+    inset = pad + border
+    inner_left = left + inset
+    inner_top = top - inset
+    inner_w = max(1.0, width - 2 * inset)
+    inner_h = max(1.0, height - 2 * inset)
+    side = min(inner_w, inner_h)
+    align = str(el.get("align") or "left")
+    if align == "center":
+        x = inner_left + (inner_w - side) / 2.0
+    elif align == "right":
+        x = inner_left + inner_w - side
+    else:
+        x = inner_left
+    valign = str(el.get("valign") or "top")
+    if valign == "middle":
+        qr_top = inner_top - (inner_h - side) / 2.0
+    elif valign == "bottom":
+        qr_top = inner_top - (inner_h - side)
+    else:
+        qr_top = inner_top
+    y = qr_top - side
+    ec = str(el.get("qr_ec") or "M")
+    if ec not in ("L", "M", "Q", "H"):
+        ec = "M"
+    canv.saveState()
+    clip = canv.beginPath()
+    clip.rect(inner_left, inner_top - inner_h, inner_w, inner_h)
+    canv.clipPath(clip, stroke=0, fill=0)
+    canv.setFillColor(colors.white)
+    canv.rect(x, y, side, side, stroke=0, fill=1)
+    try:
+        widget = QrCodeWidget(
+            payload,
+            barLevel=ec,
+            barWidth=side,
+            barHeight=side,
+            barBorder=2,
+            barFillColor=colors.black,
+        )
+        drawing = Drawing(side, side)
+        drawing.add(widget)
+        renderPDF.draw(drawing, canv, x, y)
+    except Exception:
+        # 内容超出二维码容量等异常时降级为占位块，避免整张单据 PDF 生成失败
+        canv.setFillColor(colors.HexColor("#fee2e2"))
+        canv.rect(x, y, side, side, stroke=0, fill=1)
+        canv.setFillColor(colors.HexColor("#b91c1c"))
+        canv.setFont("Helvetica-Bold", max(5.0, min(side * 0.22, 18.0)))
+        canv.drawCentredString(x + side / 2.0, y + side / 2.0 - max(2.0, side * 0.07), "QR")
+    canv.restoreState()
+
+
+def _element_draw_text(canv, el: dict, left: float, top: float, width: float, height: float, ctx: dict):
+    pad, border = _element_inner_metrics(el)
+    inset = pad + border
+    inner_left = left + inset
+    inner_top = top - inset
+    inner_w = max(1.0, width - 2 * inset)
+    inner_h = max(1.0, height - 2 * inset)
+    raw = _element_resolve_text(el, ctx)
+    if not raw:
+        return
+    color = _safe_hex_color(el.get("color"), "#0f172a")
+    font_name = f"{FONT_FAMILY}-Bold" if el.get("font_weight") == "bold" else FONT_FAMILY
+    align = str(el.get("align") or "left")
+    align_enum = {"left": TA_LEFT, "center": TA_CENTER, "right": TA_RIGHT}.get(align, TA_LEFT)
+    size = float(el.get("font_size") or 10)
+    style = ParagraphStyle(
+        f"CustomEl_{el.get('id', 'x')}_{size:.1f}",
+        fontName=font_name,
+        fontSize=size,
+        leading=round(size * 1.25, 2),
+        textColor=colors.HexColor(color),
+        alignment=align_enum,
+        wordWrap="CJK",
+        splitLongWords=1,
+        spaceBefore=0,
+        spaceAfter=0,
+    )
+    body = escape(raw).replace("\n", "<br/>")
+    if el.get("underline"):
+        body = f"<u>{body}</u>"
+    paragraph = Paragraph(body, style)
+    _, text_h = paragraph.wrap(inner_w, 10**7)
+    valign = str(el.get("valign") or "top")
+    if valign == "middle":
+        offset = max(0.0, (inner_h - text_h) / 2.0)
+    elif valign == "bottom":
+        offset = max(0.0, inner_h - text_h)
+    else:
+        offset = 0.0
+    y = inner_top - offset - text_h
+    canv.saveState()
+    clip = canv.beginPath()
+    clip.rect(inner_left, inner_top - inner_h, inner_w, inner_h)
+    canv.clipPath(clip, stroke=0, fill=0)
+    paragraph.drawOn(canv, inner_left, y)
+    canv.restoreState()
+
+
+def _element_draw_line(canv, el: dict, left: float, top: float, width: float, height: float):
+    pad, border = _element_inner_metrics(el)
+    inset = pad + border
+    inner_left = left + inset
+    inner_top = top - inset
+    inner_w = max(1.0, width - 2 * inset)
+    inner_h = max(1.0, height - 2 * inset)
+    color = _safe_hex_color(el.get("color"), "#0f172a")
+    width_pt = float(el.get("border_width_mm") or 0.3) * mm
+    style = str(el.get("line_style") or "solid")
+    canv.saveState()
+    canv.setStrokeColor(colors.HexColor(color))
+    canv.setLineWidth(max(0.2, width_pt))
+    if style == "dashed":
+        canv.setDash([3, 2])
+    elif style == "dotted":
+        canv.setDash([1, 2])
+    if inner_w >= inner_h:
+        y = inner_top - inner_h / 2.0
+        canv.line(inner_left, y, inner_left + inner_w, y)
+    else:
+        x = inner_left + inner_w / 2.0
+        canv.line(x, inner_top, x, inner_top - inner_h)
+    canv.restoreState()
+
+
+def _element_draw_frame(canv, el: dict, left: float, top: float, width: float, height: float):
+    bg = _safe_hex_color(el.get("background_color"), "")
+    has_border = bool(el.get("border"))
+    if not bg and not has_border:
+        return
+    canv.saveState()
+    if bg:
+        canv.setFillColor(colors.HexColor(bg))
+        canv.rect(left, top - height, width, height, stroke=0, fill=1)
+    if has_border:
+        canv.setStrokeColor(colors.HexColor(_safe_hex_color(el.get("border_color"), "#cbd5e1")))
+        canv.setLineWidth(max(0.2, float(el.get("border_width_mm") or 0.3) * mm))
+        canv.rect(left, top - height, width, height, stroke=1, fill=0)
+    canv.restoreState()
+
+
+def _element_draw_shape(canv, el: dict, left: float, top: float, width: float, height: float):
+    """绘制 A4 自由形状/符号：闭合形状可填充描边，符号用矢量线条；支持水平/垂直翻转。"""
+    shape = str(el.get("shape") or "rectangle")
+    pad = max(0.0, float(el.get("padding_mm") or 0)) * mm
+    x = left + pad
+    top_inner = top - pad
+    w = max(1.0, width - 2 * pad)
+    h = max(1.0, height - 2 * pad)
+    bottom = top_inner - h
+    cx = x + w / 2.0
+    cy = bottom + h / 2.0
+    canv.saveState()
+    if el.get("flip_h") or el.get("flip_v"):
+        canv.translate(cx, cy)
+        canv.scale(-1 if el.get("flip_h") else 1, -1 if el.get("flip_v") else 1)
+        canv.translate(-cx, -cy)
+    stroke_w = max(0.2, float(el.get("border_width_mm") or 0.3) * mm)
+    canv.setLineWidth(stroke_w)
+    canv.setLineCap(1)
+    canv.setLineJoin(1)
+
+    def point(px: float, py: float) -> tuple[float, float]:
+        return (x + px * w, top_inner - py * h)
+
+    if shape in ("check", "cross", "arrow_right"):
+        canv.setStrokeColor(colors.HexColor(_safe_hex_color(el.get("color"), "#0f172a")))
+        path = canv.beginPath()
+        if shape == "check":
+            path.moveTo(*point(0.14, 0.52))
+            path.lineTo(*point(0.4, 0.78))
+            path.lineTo(*point(0.86, 0.22))
+        elif shape == "cross":
+            path.moveTo(*point(0.2, 0.2))
+            path.lineTo(*point(0.8, 0.8))
+            path.moveTo(*point(0.8, 0.2))
+            path.lineTo(*point(0.2, 0.8))
+        else:  # arrow_right
+            path.moveTo(*point(0.08, 0.5))
+            path.lineTo(*point(0.88, 0.5))
+            path.moveTo(*point(0.6, 0.22))
+            path.lineTo(*point(0.9, 0.5))
+            path.lineTo(*point(0.6, 0.78))
+        canv.drawPath(path, stroke=1, fill=0)
+        canv.restoreState()
+        return
+
+    bg = _safe_hex_color(el.get("background_color"), "")
+    has_border = bool(el.get("border"))
+    fill = 1 if bg else 0
+    stroke = 1 if has_border else 0
+    if not fill and not stroke:
+        canv.restoreState()
+        return
+    if bg:
+        canv.setFillColor(colors.HexColor(bg))
+    if has_border:
+        canv.setStrokeColor(colors.HexColor(_safe_hex_color(el.get("border_color"), "#cbd5e1")))
+
+    if shape == "rounded_rect":
+        radius = min(max(0.0, float(el.get("corner_radius_mm") or 0)) * mm, w / 2.0, h / 2.0)
+        canv.roundRect(x, bottom, w, h, radius, stroke=stroke, fill=fill)
+    elif shape == "circle":
+        d = min(w, h)
+        sx = x + (w - d) / 2.0
+        sy = bottom + (h - d) / 2.0
+        canv.ellipse(sx, sy, sx + d, sy + d, stroke=stroke, fill=fill)
+    elif shape == "ellipse":
+        canv.ellipse(x, bottom, x + w, bottom + h, stroke=stroke, fill=fill)
+    elif shape == "triangle":
+        path = canv.beginPath()
+        path.moveTo(cx, top_inner)
+        path.lineTo(x + w, bottom)
+        path.lineTo(x, bottom)
+        path.close()
+        canv.drawPath(path, stroke=stroke, fill=fill)
+    elif shape == "diamond":
+        path = canv.beginPath()
+        path.moveTo(cx, top_inner)
+        path.lineTo(x + w, cy)
+        path.lineTo(cx, bottom)
+        path.lineTo(x, cy)
+        path.close()
+        canv.drawPath(path, stroke=stroke, fill=fill)
+    else:  # rectangle
+        canv.rect(x, bottom, w, h, stroke=stroke, fill=fill)
+    canv.restoreState()
+
+
+def _draw_custom_element(canv, el: dict, left: float, top: float, width: float, height: float, ctx: dict, all_elements):
+    if not isinstance(el, dict) or not el.get("enabled", True):
+        return
+    el_type = str(el.get("type") or "text")
+    shape_name = str(el.get("shape") or "rectangle")
+    # 形状自带几何填充/边框；只有符号类允许把 background_color/border 当作外框使用。
+    if el_type != "shape" or shape_name in ("check", "cross", "arrow_right"):
+        _element_draw_frame(canv, el, left, top, width, height)
+    if el_type == "rect":
+        return
+    if el_type == "shape":
+        _element_draw_shape(canv, el, left, top, width, height)
+        return
+    if el_type == "line":
+        _element_draw_line(canv, el, left, top, width, height)
+        return
+    if el_type == "field" and str(el.get("field") or "") == "qr_code":
+        _element_draw_qr(canv, el, left, top, width, height, ctx)
+        return
+    if el_type in ("text", "field"):
+        _element_draw_text(canv, el, left, top, width, height, ctx)
+        return
+    if el_type != "group":
+        return
+    pad, border = _element_inner_metrics(el)
+    inset = pad + border
+    inner_left = left + inset
+    inner_top = top - inset
+    inner_w = max(1.0, width - 2 * inset)
+    inner_h = max(1.0, height - 2 * inset)
+    children = [
+        item for item in all_elements
+        if isinstance(item, dict) and item.get("parent_id") == el.get("id") and item.get("enabled", True)
+    ]
+    if not children:
+        return
+    canv.saveState()
+    clip = canv.beginPath()
+    clip.rect(inner_left, inner_top - inner_h, inner_w, inner_h)
+    canv.clipPath(clip, stroke=0, fill=0)
+    layout_mode = str(el.get("group_layout") or "free")
+    gap = max(0.0, float(el.get("gap_mm") or 0)) * mm
+    if layout_mode == "free":
+        for child in children:
+            cx = inner_left + float(child.get("x_mm") or 0) * mm
+            cy = inner_top - float(child.get("y_mm") or 0) * mm
+            cw = max(1.0, float(child.get("w_mm") or 1) * mm)
+            ch = max(0.5, float(child.get("h_mm") or 0.5) * mm)
+            _draw_custom_element(canv, child, cx, cy, cw, ch, ctx, all_elements)
+    elif layout_mode == "row":
+        total_gap = gap * max(0, len(children) - 1)
+        fixed = sum(max(0.0, float(c.get("w_mm") or 0)) * mm for c in children if float(c.get("w_mm") or 0) > 0)
+        flex_count = sum(1 for c in children if float(c.get("w_mm") or 0) <= 0)
+        avail = max(0.0, inner_w - total_gap)
+        if flex_count and fixed >= avail:
+            fixed = 0.0
+        flex_w = (avail - fixed) / flex_count if flex_count else 0.0
+        if not flex_count and fixed > avail and fixed > 0:
+            scale = avail / fixed
+        else:
+            scale = 1.0
+        cursor = inner_left
+        for child in children:
+            raw_w = float(child.get("w_mm") or 0) * mm
+            cw = max(1.0, (raw_w if raw_w > 0 else flex_w) * scale)
+            ch = max(0.5, float(child.get("h_mm") or 0) * mm) if float(child.get("h_mm") or 0) > 0 else inner_h
+            ch = min(ch, inner_h)
+            _draw_custom_element(canv, child, cursor, inner_top, cw, ch, ctx, all_elements)
+            cursor += cw + gap
+    else:  # column
+        total_gap = gap * max(0, len(children) - 1)
+        fixed = sum(max(0.0, float(c.get("h_mm") or 0)) * mm for c in children if float(c.get("h_mm") or 0) > 0)
+        flex_count = sum(1 for c in children if float(c.get("h_mm") or 0) <= 0)
+        avail = max(0.0, inner_h - total_gap)
+        if flex_count and fixed >= avail:
+            fixed = 0.0
+        flex_h = (avail - fixed) / flex_count if flex_count else 0.0
+        if not flex_count and fixed > avail and fixed > 0:
+            scale = avail / fixed
+        else:
+            scale = 1.0
+        cursor_top = inner_top
+        for child in children:
+            raw_h = float(child.get("h_mm") or 0) * mm
+            ch = max(0.5, (raw_h if raw_h > 0 else flex_h) * scale)
+            raw_w = float(child.get("w_mm") or 0) * mm
+            cw = min(inner_w, raw_w) if raw_w > 0 else inner_w
+            _draw_custom_element(canv, child, inner_left, cursor_top, cw, ch, ctx, all_elements)
+            cursor_top -= ch + gap
+    canv.restoreState()
+
+
+def draw_custom_elements(
+    canv,
+    elements,
+    ctx: dict,
+    *,
+    scopes=None,
+    page_number: Optional[str] = None,
+):
+    """在内容区绘制模板 elements 原子元素层（坐标原点 = 页边距内左上角）。
+
+    scopes 可限定只画某几种跨页范围（first / all / last）；不传时保持旧行为，
+    画出全部启用元素。
+    """
+    if not elements:
+        return
+    active = [el for el in elements if isinstance(el, dict) and el.get("enabled", True)]
+    if not active:
+        return
+    scope_set = set(scopes) if scopes is not None else None
+    page_ctx = dict(ctx or {})
+    page_ctx["page_number"] = str(page_number) if page_number is not None else str(canv.getPageNumber())
+    margin = _page_margin()
+    origin_left = margin
+    origin_top = PAGE_H - margin
+    for el in active:
+        if el.get("parent_id"):
+            continue
+        if scope_set is not None and str(el.get("page_scope") or "first") not in scope_set:
+            continue
+        left = origin_left + float(el.get("x_mm") or 0) * mm
+        top = origin_top - float(el.get("y_mm") or 0) * mm
+        width = max(1.0, float(el.get("w_mm") or 1) * mm)
+        height = max(0.5, float(el.get("h_mm") or 0.5) * mm)
+        _draw_custom_element(canv, el, left, top, width, height, page_ctx, active)
+
+
+def _overlay_last_page_elements(pdf_path: str, elements, ctx: dict) -> None:
+    """把 page_scope=last 的自由元素叠加到最终页。
+
+    PageTemplate 的 onPage 在分页前绘制，拿不到总页数；构建完成后用单独一层
+    A4 透明页绘制这些元素，再叠加到最后一页，最后统一进入纸张缩放流程。
+    """
+    if not elements:
+        return
+    last_roots = [
+        el
+        for el in elements
+        if isinstance(el, dict)
+        and el.get("enabled", True)
+        and not el.get("parent_id")
+        and str(el.get("page_scope") or "first") == "last"
+    ]
+    if not last_roots:
+        return
+    import fitz
+    import shutil
+    import tempfile
+
+    doc = fitz.open(pdf_path)
+    total_pages = doc.page_count
+    doc.close()
+    if total_pages < 1:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        overlay_path = os.path.join(tmp, "elements_last.pdf")
+        c = _canvas.Canvas(overlay_path, pagesize=A4)
+        draw_custom_elements(
+            c,
+            elements,
+            ctx,
+            scopes={"last"},
+            page_number=str(total_pages),
+        )
+        c.save()
+        merged_path = os.path.join(tmp, "merged.pdf")
+        doc = fitz.open(pdf_path)
+        overlay_doc = fitz.open(overlay_path)
+        page = doc[total_pages - 1]
+        page.show_pdf_page(page.rect, overlay_doc, 0, overlay=True)
+        doc.save(merged_path)
+        doc.close()
+        overlay_doc.close()
+        shutil.copyfile(merged_path, pdf_path)
 
 
 def _inset_flow(flow, left_pt: float, width_pt: Optional[float]):
@@ -831,7 +1501,19 @@ def _items_table(
 
 
 def _totals_table(totals, st):
-    """totals: [(label, value, emphasize)]，右对齐 45% 宽。"""
+    """totals: [(label, value, emphasize)]，右对齐 45% 宽。
+
+    兼容旧调用方传入的 (label, value) 两元组（等价于 emphasize=False）。
+    """
+    normalized = []
+    for row in totals:
+        if len(row) >= 3:
+            label, value, emph = row[0], row[1], row[2]
+        else:
+            label, value = row[0], row[1]
+            emph = False
+        normalized.append((label, value, emph))
+    totals = normalized
     body = []
     for label, value, emph in totals:
         body.append([
@@ -1112,6 +1794,7 @@ def build_a4_document(
     totals: Sequence[tuple],
     currency_totals: Optional[tuple] = None,
     notes: Optional[tuple] = None,
+    payment_lines: Optional[Sequence[tuple]] = None,
     signatures: Optional[Sequence[str]] = None,
     footer_note: str = "",
     show_page_numbers: bool = True,
@@ -1130,6 +1813,8 @@ def build_a4_document(
     _PAGE_MARGIN_CTX.set(MARGIN)
     blocks = layout_blocks(layout)
     meta_lines = list(meta_lines)
+    qr_items_columns = list(columns)
+    qr_items_rows = [list(row) for row in rows]
 
     # ── 模板（layout）生效时按模板覆盖入参；layout=None 走改造前的原有路径 ──
     block_order: list[str] = []
@@ -1248,6 +1933,23 @@ def build_a4_document(
             tpl_footer_text = str(footer_opts.get("text") or "").strip()
             if tpl_footer_text:
                 footer_note = tpl_footer_text
+
+    custom_elements = []
+    if isinstance(layout, dict) and isinstance(layout.get("elements"), list):
+        custom_elements = [el for el in layout.get("elements") if isinstance(el, dict)]
+    element_ctx = build_element_context(
+        company=company,
+        title=title,
+        doc_no=doc_no,
+        meta_lines=meta_lines,
+        left_lines=left_lines,
+        right_lines=right_lines,
+        totals=totals,
+        currency_totals=currency_totals,
+        notes=notes,
+        items=(qr_items_columns, qr_items_rows),
+        payment_lines=payment_lines,
+    ) if custom_elements else {}
 
     page_size = rows_per_page if rows_per_page and rows_per_page > 0 else max(1, len(rows))
     chunks = [list(rows[i : i + page_size]) for i in range(0, len(rows), page_size)] or [[]]
@@ -1618,9 +2320,17 @@ def build_a4_document(
                 _, actual_h = kif.wrap(width_pt, height_pt)
                 kif.drawOn(canv, left, top - actual_h)
 
+        # 自由元素层必须盖在所有区块/明细 flowable 之上（与前端预览叠加层一致），
+        # onPage 在 flowable 之前执行，因此这里改到 onPageEnd 绘制。
+        def _draw_first_end(canv, _doc):
+            draw_custom_elements(canv, custom_elements, element_ctx, scopes={"first", "all"})
+
+        def _draw_later_end(canv, _doc):
+            draw_custom_elements(canv, custom_elements, element_ctx, scopes={"all"})
+
         templates = [
-            PageTemplate(id="first", frames=[first_frame], onPage=_draw_first),
-            PageTemplate(id="later", frames=[later_frame]),
+            PageTemplate(id="first", frames=[first_frame], onPage=_draw_first, onPageEnd=_draw_first_end),
+            PageTemplate(id="later", frames=[later_frame], onPageEnd=_draw_later_end),
         ]
         doc.addPageTemplates(templates)
         doc.build(
@@ -1641,12 +2351,17 @@ def build_a4_document(
             ),
         )
     else:
+        def _draw_elements_on_page(canv, _doc):
+            scopes = {"first", "all"} if canv.getPageNumber() == 1 else {"all"}
+            draw_custom_elements(canv, custom_elements, element_ctx, scopes=scopes)
+
+        page_kwargs = {"onPageEnd": _draw_elements_on_page} if custom_elements else {}
         if pin_currency_totals:
-            templates = [PageTemplate(id="last", frames=[last_frame])]
+            templates = [PageTemplate(id="last", frames=[last_frame], **page_kwargs)]
             if not pin_totals_every_page and len(chunks) > 1:
-                templates.insert(0, PageTemplate(id="full", frames=[full_frame]))
+                templates.insert(0, PageTemplate(id="full", frames=[full_frame], **page_kwargs))
         else:
-            templates = [PageTemplate(id="a4", frames=[full_frame])]
+            templates = [PageTemplate(id="a4", frames=[full_frame], **page_kwargs)]
         doc.addPageTemplates(templates)
         doc.build(
             story,
@@ -1665,6 +2380,7 @@ def build_a4_document(
                 **kw,
             ),
         )
+    _overlay_last_page_elements(pdf_path, custom_elements, element_ctx)
     _fit_pdf_to_paper(pdf_path, paper)
     apply_pdf_copies(pdf_path, layout)
 
@@ -1949,6 +2665,27 @@ def build_order_pdf(
     delivery_addr = getattr(order, "delivery_address", None) if include_client_pii else None
     client_ref = getattr(order, "client_ref", None) if include_client_pii else None
 
+    payment_info = []
+    if pay_status:
+        pay_label_info = {
+            "UNPAID": tr("Pendiente", "未付", "Unpaid"),
+            "PARTIAL": tr("Parcial", "部分已付", "Partial"),
+            "PAID": tr("Pagado", "已付", "Paid"),
+        }.get(pay_status, pay_status)
+        payment_info.append((tr("Estado", "状态", "Status"), pay_label_info))
+        if terms_days > 0:
+            payment_info.append((tr("Condición", "条件", "Terms"), tr(f"Crédito {terms_days} días", f"赊账 {terms_days} 天", f"Credit {terms_days} days")))
+        elif pay_status in ("PAID", "PARTIAL"):
+            payment_info.append((tr("Condición", "条件", "Terms"), tr("Contado", "现付", "Cash")))
+        if paid_usd > 0:
+            payment_info.append((tr("Pagado", "已付", "Paid"), money(paid_usd)))
+        if pay_status in ("UNPAID", "PARTIAL"):
+            payment_info.append((tr("Saldo", "待付", "Balance"), money(max(0.0, total_usd - paid_usd - refunded_usd))))
+        if due_date:
+            due_text_info = due_date.strftime("%Y-%m-%d") if hasattr(due_date, "strftime") else str(due_date)
+            payment_info.append((tr("Vence", "到期", "Due"), due_text_info))
+    payment_info.extend(payments)
+
     if bopt("meta", "show_terms", True) and (
         pay_status in ("UNPAID", "PARTIAL") or due_date or terms_days > 0
     ):
@@ -2019,6 +2756,7 @@ def build_order_pdf(
             (tr("TOTAL BS:", "总计 Bs：", "TOTAL BS:"), money(total_bs, "Bs.")),
         ),
         notes=doc_notes,
+        payment_lines=payment_info or None,
         signatures=(
             [tr("Recibido por", "收货人", "Received by"), tr("Entregado por", "发货人", "Delivered by")]
             if blocks is not None and "signatures" in blocks
@@ -2202,6 +2940,14 @@ def build_purchase_order_pdf(
             totals.append(("Condición", f"Crédito {terms} días", False))
     if due is not None and bopt("meta", "show_due_date", True):
         totals.append(("Vence", due.strftime("%Y/%m/%d"), False))
+    payment_info = []
+    if bopt("meta", "show_terms", True):
+        payment_info.append(("Condición", "Contado" if terms <= 0 else f"Crédito {terms} días"))
+    if due is not None and bopt("meta", "show_due_date", True):
+        payment_info.append(("Vence", due.strftime("%Y/%m/%d")))
+    supplier_invoice_no = str(getattr(po, "supplier_invoice_no", "") or "").strip()
+    if supplier_invoice_no:
+        payment_info.append(("Factura proveedor", supplier_invoice_no))
 
     build_a4_document(
         pdf_path=pdf_path,
@@ -2217,6 +2963,7 @@ def build_purchase_order_pdf(
         rows=rows,
         totals=totals,
         notes=notes,
+        payment_lines=payment_info or None,
         signatures=_report_signatures(layout, ["Firma quien entrega", "Firma / Sello receptor"]),
         footer_note="Documento de control interno",
         layout=layout,
