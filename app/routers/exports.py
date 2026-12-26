@@ -2,6 +2,7 @@
 
 import csv
 import io
+import math
 import re
 from datetime import date, datetime
 
@@ -684,6 +685,8 @@ async def import_parts_csv(
         try:
             value = cast(raw)
         except Exception:
+            return None, f"{label} inválido: {raw}"
+        if not math.isfinite(value):
             return None, f"{label} inválido: {raw}"
         if minimum is not None and value < minimum:
             return None, f"{label} debe ser al menos {minimum}: {raw}"

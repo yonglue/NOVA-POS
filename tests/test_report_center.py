@@ -1391,3 +1391,11 @@ def test_report_center_low_stock_excludes_sold_out(client, session):
     res = client.get("/api/reports/center/summary?start_date=2026-11-01&end_date=2026-11-30&lang=es")
     assert res.status_code == 200
     assert res.json()["summary"]["low_stock"] == 2
+
+
+def test_financial_daily_rejects_range_over_366_days(client):
+    res = client.get(
+        "/api/reports/center/financial-daily?start_date=2025-01-01&end_date=2026-01-03"
+    )
+    assert res.status_code == 400
+    assert "366" in res.json()["detail"]

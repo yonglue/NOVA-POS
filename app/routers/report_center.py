@@ -88,6 +88,8 @@ def get_financial_daily(
         raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
     if end < start:
         raise HTTPException(status_code=400, detail="Rango de fechas inválido")
+    if (end - start).days > 366:
+        raise HTTPException(status_code=400, detail="Date range too large (max 366 days)")
     end_exclusive = end + timedelta(days=1)
 
     revenue_rows = session.exec(

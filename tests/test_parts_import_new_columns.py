@@ -125,3 +125,21 @@ def test_import_rejects_mass_deactivation_over_half(client, session):
         select(Product).where(Product.code.in_(["MASS-0", "MASS-1"]))
     ).all()
     assert all(part.is_active for part in actives)
+
+
+def test_import_rejects_non_finite_numbers(client, session):
+    body = (
+        "Código,Nombre,Precio Venta (USD),Costo (USD),IVA (%)\n"
+        "NAN-1,Precio NaN,nan,1.0,16\n"
+        "INF-1,Costo Inf,10.0,inf,16\n"
+        "NINF-1,IVA -Inf,10.0,1.0,-inf\n"
+    )
+    res = _post(client, body)
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["created_count"] == 0
+    assert data["skipped_count"] == 3
+    assert len(data["errors"]) == 3
+    assert session.exec(
+        select(Product).where(Product.code.in_(["NAN-1", "INF-1", "NINF-1"]))
+    ).all() == []
