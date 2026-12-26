@@ -4971,3 +4971,40 @@ Object.assign(PHRASEBOOK, {
   "Impresión directa ESC/POS (agente)": { zh: "ESC/POS 直接打印（打印代理）", en: "Direct ESC/POS print (agent)" },
   "SKU / Ref": { zh: "SKU / 参考号", en: "SKU / Ref" },
 });
+
+// 打印格式列表页：右侧教程提示
+Object.assign(PHRASEBOOK, {
+  "Elija el documento que desea configurar. Cada documento guarda su propio formato para cada papel y motor de impresión.": {
+    zh: "选择要配置的单据。每类单据会分别保存各纸张和打印引擎对应的格式。",
+    en: "Choose the document you want to configure. Each document keeps its own format for every paper size and print engine.",
+  },
+  "En el editor, active los bloques y ajuste sus opciones a la izquierda; la vista previa se actualiza al instante.": {
+    zh: "在编辑器中，于左侧启用区块并调整选项；预览会即时更新。",
+    en: "In the editor, enable blocks and adjust their options on the left; the preview updates instantly.",
+  },
+  "Use «Probar muestra» para revisar el resultado y luego «Guardar y publicar» para aplicar el formato en la caja.": {
+    zh: "先使用「试打样张」检查效果，再点击「保存并发布」将格式应用到收银台。",
+    en: "Use “Print sample” to check the result, then “Save & publish” to apply the format at the register.",
+  },
+  "Qué tener en cuenta": { zh: "注意事项", en: "Things to keep in mind" },
+  "Guardar borrador solo guarda un cambio temporal: la caja sigue usando la versión publicada.": {
+    zh: "「保存草稿」只保存临时改动：收银台仍使用已发布的版本。",
+    en: "“Save draft” only stores a temporary change: the register keeps using the published version.",
+  },
+  "Al publicar, la caja actualiza el formato al instante; si tiene otra ventana de caja abierta, actualícela para ver el cambio.": {
+    zh: "发布后收银台会立即更新格式；如果另有已打开的收银窗口，刷新页面即可看到更改。",
+    en: "When published, the register updates the format instantly; if another register window is open, refresh it to see the change.",
+  },
+  "Puede comparar, cargar o eliminar versiones desde el historial de versiones del editor.": {
+    zh: "可以在编辑器的版本历史中对比、加载或删除版本。",
+    en: "You can compare, load, or delete versions from the editor’s version history.",
+  },
+  "En A4, use «Diseño libre» para mover y redimensionar bloques; «Ajustar a la página» le muestra el resultado completo.": {
+    zh: "A4 可使用「自由排版」移动和调整区块大小；「适应页面」可查看完整效果。",
+    en: "On A4, use “Free layout” to move and resize blocks; “Fit to page” shows the full result.",
+  },
+  "Los cambios sin publicar no afectan los tickets ni los documentos de la caja.": {
+    zh: "未发布的改动不会影响收银台的小票和单据。",
+    en: "Unpublished changes do not affect receipts or documents at the register.",
+  },
+});

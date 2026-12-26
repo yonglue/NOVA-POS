@@ -1,77 +1,121 @@
 <!-- 设置 → Formatos de impresión：单据 × 纸张 × 渲染器的版式编辑器（税控发票不在内） -->
 <template>
   <div class="space-y-5" data-testid="print-templates-panel">
-    <!-- 纸宽 + 说明 -->
-    <section class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div class="min-w-0">
-          <h3 class="text-base font-bold text-primary">{{ $tv("Formatos de impresión") }}</h3>
-          <p class="mt-1 max-w-2xl text-xs text-muted">
-            {{ $tv("Elija qué bloques y opciones salen en cada documento, por papel y tipo de impresión. La factura fiscal no se configura aquí.") }}
+    <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
+      <!-- 左栏：纸张偏好 + 单据列表 -->
+      <div class="min-w-0 space-y-5">
+        <!-- 页头 + 默认纸张 -->
+        <section class="rounded-xl border border-line bg-surface p-6 shadow-sm">
+          <div class="flex items-start gap-3">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
+              <Printer :size="20" />
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-base font-bold text-primary">{{ $tv("Formatos de impresión") }}</h3>
+              <p class="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
+                {{ $tv("Elija qué bloques y opciones salen en cada documento, por papel y tipo de impresión. La factura fiscal no se configura aquí.") }}
+              </p>
+            </div>
+          </div>
+          <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-4">
+            <div class="flex items-center gap-2" data-testid="pdf-paper-picker">
+              <span class="text-xs font-semibold text-muted">{{ $tv("Papel PDF") }}</span>
+              <div class="inline-flex overflow-hidden rounded-lg border border-line bg-surface-raised p-0.5">
+                <button
+                  v-for="opt in pdfPaperOptions"
+                  :key="opt.value"
+                  type="button"
+                  class="rounded-md px-3 py-1.5 text-xs font-bold transition-colors"
+                  :class="pdfPaper === opt.value ? 'bg-accent text-white shadow-sm' : 'text-muted hover:bg-surface hover:text-primary'"
+                  :data-testid="`pdf-paper-${opt.value}`"
+                  @click="choosePdfPaper(opt.value)"
+                >
+                  {{ $tv(opt.label) }}
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center gap-2" data-testid="thermal-paper-picker">
+              <span class="text-xs font-semibold text-muted">{{ $tv("Papel térmico") }}</span>
+              <div class="inline-flex overflow-hidden rounded-lg border border-line bg-surface-raised p-0.5">
+                <button
+                  v-for="opt in thermalPaperOptions"
+                  :key="opt.value"
+                  type="button"
+                  class="rounded-md px-3 py-1.5 text-xs font-bold transition-colors"
+                  :class="thermalPaper === opt.value ? 'bg-accent text-white shadow-sm' : 'text-muted hover:bg-surface hover:text-primary'"
+                  :data-testid="`thermal-paper-${opt.value}`"
+                  @click="chooseThermalPaper(opt.value)"
+                >
+                  {{ $tv(opt.label) }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 单据卡片：点击打开大窗口编辑 -->
+        <section class="rounded-xl border border-line bg-surface p-6 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-4">
+            <h4 class="text-sm font-bold text-primary">{{ $tv("Documento") }}</h4>
+            <p class="text-xs text-muted">{{ $tv("Haga clic en un documento para editarlo") }}</p>
+          </div>
+          <div v-if="loadingList" class="py-10 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
+          <div v-else class="grid gap-3 sm:grid-cols-2" data-testid="print-doc-groups">
+            <button
+              v-for="group in comboGroups"
+              :key="group.doc_type"
+              type="button"
+              class="group flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised px-4 py-3.5 text-left transition-all hover:border-accent hover:bg-accent/5 hover:shadow-sm"
+              :data-testid="`print-doc-group-${group.doc_type}`"
+              @click="selectDoc(group)"
+            >
+              <span class="min-w-0 flex-1">
+                <span class="flex min-w-0 items-center gap-3">
+                  <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors group-hover:border-accent/40 group-hover:bg-accent/10 group-hover:text-accent">
+                    <component :is="docIcon(group.doc_type)" :size="18" />
+                  </span>
+                  <span class="block min-w-0 flex-1 truncate text-sm font-semibold text-primary" :title="$tv(group.label)">
+                    {{ $tv(group.label) }}
+                  </span>
+                </span>
+                <span class="mt-2 flex flex-wrap items-center gap-1.5 pl-12">
+                  <span class="inline-flex items-center rounded-md border border-line bg-surface px-2 py-0.5 text-[10px] font-semibold text-muted">{{ group.summary }}</span>
+                  <span v-if="group.customCount" class="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent">{{ group.customCount }}</span>
+                  <span v-if="group.hasDraft" class="h-1.5 w-1.5 rounded-full bg-warning" :title="$tv('Borrador')"></span>
+                </span>
+              </span>
+              <ChevronRight :size="16" class="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- 右栏：教程提示（卡片尺寸与系统设置其他页签保持一致） -->
+      <aside class="min-w-0 space-y-6" data-testid="print-guide">
+        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
+          <h3 class="font-bold text-primary text-base">{{ $tv("Guía rápida") }}</h3>
+          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Elija el documento que desea configurar. Cada documento guarda su propio formato para cada papel y motor de impresión.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("En el editor, active los bloques y ajuste sus opciones a la izquierda; la vista previa se actualiza al instante.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Use «Probar muestra» para revisar el resultado y luego «Guardar y publicar» para aplicar el formato en la caja.") }}</span></li>
+          </ol>
+        </div>
+        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
+          <h3 class="font-bold text-primary text-base">{{ $tv("Qué tener en cuenta") }}</h3>
+          <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
+            <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("Guardar borrador solo guarda un cambio temporal: la caja sigue usando la versión publicada.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Al publicar, la caja actualiza el formato al instante; si tiene otra ventana de caja abierta, actualícela para ver el cambio.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Puede comparar, cargar o eliminar versiones desde el historial de versiones del editor.") }}</span></li>
+            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("En A4, use «Diseño libre» para mover y redimensionar bloques; «Ajustar a la página» le muestra el resultado completo.") }}</span></li>
+          </ul>
+        </div>
+        <div class="bg-warning/10 p-4 rounded-xl border border-warning/20">
+          <p class="text-xs text-warning leading-relaxed font-medium flex items-start gap-2">
+            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv("Los cambios sin publicar no afectan los tickets ni los documentos de la caja.") }}
           </p>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
-        <div class="flex items-center gap-2" data-testid="pdf-paper-picker">
-          <span class="text-xs font-semibold text-muted">{{ $tv("Papel PDF") }}</span>
-          <div class="inline-flex overflow-hidden rounded-lg border border-line">
-            <button
-              v-for="opt in pdfPaperOptions"
-              :key="opt.value"
-              type="button"
-              class="px-3 py-1.5 text-xs font-bold transition-colors"
-              :class="pdfPaper === opt.value ? 'bg-accent text-white' : 'bg-surface text-muted hover:bg-surface-raised'"
-              :data-testid="`pdf-paper-${opt.value}`"
-              @click="choosePdfPaper(opt.value)"
-            >
-              {{ $tv(opt.label) }}
-            </button>
-          </div>
-        </div>
-        <div class="flex items-center gap-2" data-testid="thermal-paper-picker">
-          <span class="text-xs font-semibold text-muted">{{ $tv("Papel térmico") }}</span>
-          <div class="inline-flex overflow-hidden rounded-lg border border-line">
-            <button
-              v-for="opt in thermalPaperOptions"
-              :key="opt.value"
-              type="button"
-              class="px-3 py-1.5 text-xs font-bold transition-colors"
-              :class="thermalPaper === opt.value ? 'bg-accent text-white' : 'bg-surface text-muted hover:bg-surface-raised'"
-              :data-testid="`thermal-paper-${opt.value}`"
-              @click="chooseThermalPaper(opt.value)"
-            >
-              {{ $tv(opt.label) }}
-            </button>
-          </div>
-        </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 单据卡片：点击打开大窗口编辑 -->
-    <section class="rounded-xl border border-line bg-surface p-4 shadow-sm">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
-        <p class="px-1 text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Documento") }}</p>
-        <p class="px-1 text-xs text-muted">{{ $tv("Haga clic en un documento para editarlo") }}</p>
-      </div>
-      <div v-if="loadingList" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
-      <div v-else class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" data-testid="print-doc-groups">
-        <button
-          v-for="group in comboGroups"
-          :key="group.doc_type"
-          type="button"
-          class="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2.5 text-left transition-colors hover:border-accent hover:bg-surface-raised"
-          :data-testid="`print-doc-group-${group.doc_type}`"
-          @click="selectDoc(group)"
-        >
-          <span class="min-w-0 truncate text-sm font-semibold text-primary">{{ $tv(group.label) }}</span>
-          <span class="flex shrink-0 items-center gap-1.5">
-            <span v-if="group.customCount" class="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent">{{ group.customCount }}</span>
-            <span v-if="group.hasDraft" class="h-1.5 w-1.5 rounded-full bg-warning"></span>
-            <span class="text-[11px] text-muted">{{ group.summary }}</span>
-          </span>
-        </button>
-      </div>
-    </section>
+      </aside>
+    </div>
 
     <!-- 大弹窗编辑器 -->
     <BaseModal :visible="editorOpen" size="3xl" hide-header body-class="p-0" panel-class="print-editor-modal" @update:visible="onEditorVisible">
@@ -1291,7 +1335,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, Hand, Maximize2, Minimize2, MoreHorizontal, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpenText, CalendarClock, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardList, Clock, FileBarChart, FileText, GripVertical, Hand, Maximize2, Minimize2, MoreHorizontal, Move, Printer, ReceiptText, Redo2, RotateCcw, ShoppingCart, Tag, Undo2, Wallet } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -1341,6 +1385,20 @@ const history = createEditHistory(60);
 const canUndo = ref(false);
 const canRedo = ref(false);
 let historyTimer = null;
+
+const DOC_ICONS = {
+  sales_order: FileText,
+  quotation: BookOpenText,
+  control_interno: ClipboardList,
+  purchase_order: ShoppingCart,
+  sales_receipt: ReceiptText,
+  label: Tag,
+  client_statement: FileBarChart,
+  shift_close: Clock,
+  daily_close: CalendarClock,
+  payroll_slip: Wallet,
+};
+const docIcon = (docType) => DOC_ICONS[docType] || FileText;
 
 const thermalPaper = ref(getThermalPaper());
 const thermalPaperOptions = [
