@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import secrets
@@ -19,6 +20,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -74,10 +76,10 @@ CASH_METHODS = ("CASH_OWNER_USD", "CASH_OWNER_BS")
 
 class MobilePaymentPayload(BaseModel):
     client_id: int
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, allow_inf_nan=False)
     currency: str = "USD"
     payment_method: str = "EFECTIVO_USD"
-    bcv_rate: Optional[float] = None
+    bcv_rate: Optional[float] = Field(default=None, allow_inf_nan=False)
     reference_no: str = Field(default="", max_length=120)
     notes: str = Field(default="", max_length=500)
     target_order_id: Optional[int] = None
@@ -161,7 +163,10 @@ def _request_id(raw: Optional[str]) -> str:
 
 
 def _resolve_rate(payload: MobilePaymentPayload, currency: str, session: Session) -> Decimal:
-    declared = Decimal(str(payload.bcv_rate or 0))
+    raw_rate = payload.bcv_rate
+    if raw_rate is not None and not math.isfinite(float(raw_rate)):
+        raise HTTPException(status_code=400, detail="La tasa indicada es inválida.")
+    declared = Decimal(str(raw_rate or 0))
     if declared > Decimal("1000000000"):
         raise HTTPException(status_code=400, detail="La tasa indicada es inválida.")
     if currency == "BS":
@@ -526,7 +531,7 @@ def mobile_payment_apply(
 
 @router.get("/api/mobile/payments/pending")
 def mobile_payment_pending(
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=500),
     x_mobile_sync_token: str = Header(default=""),
 ):
     _require_sync_token(x_mobile_sync_token)
@@ -583,27 +588,41 @@ def mobile_cash_ledger(
     if days < 1 or days > 365:
         days = 90
     cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
-    rows = session.exec(
-        select(ClientPaymentRecord)
-        .where(ClientPaymentRecord.payment_method.in_(CASH_METHODS))
-        .where(ClientPaymentRecord.shift_id.is_(None))
-        .where(ClientPaymentRecord.timestamp >= cutoff)
-        .order_by(ClientPaymentRecord.id.desc())
-        .limit(1000)
+    base_filter = (
+        ClientPaymentRecord.payment_method.in_(CASH_METHODS),
+        ClientPaymentRecord.shift_id.is_(None),
+        ClientPaymentRecord.timestamp >= cutoff,
+    )
+    totals_rows = session.exec(
+        select(
+            func.upper(func.coalesce(ClientPaymentRecord.original_currency, "USD")),
+            func.coalesce(func.sum(ClientPaymentRecord.original_amount), 0),
+        )
+        .where(*base_filter)
+        .where(ClientPaymentRecord.voided_at.is_(None))
+        .group_by(func.upper(func.coalesce(ClientPaymentRecord.original_currency, "USD")))
     ).all()
-
     usd_total = Decimal("0.00")
     bs_total = Decimal("0.00")
+    for curr, total in totals_rows:
+        amount_sum = Decimal(str(total or 0))
+        if curr == "BS":
+            bs_total += amount_sum
+        else:
+            usd_total += amount_sum
+
+    rows = session.exec(
+        select(ClientPaymentRecord)
+        .where(*base_filter)
+        .order_by(ClientPaymentRecord.id.desc())
+        .limit(100)
+    ).all()
+
     entries = []
     for record in rows:
         currency = (record.original_currency or "USD").upper()
         amount = Decimal(str(record.original_amount or 0))
         is_voided = record.voided_at is not None
-        if not is_voided:
-            if currency == "BS":
-                bs_total += amount
-            else:
-                usd_total += amount
         entries.append(
             {
                 "id": record.id,

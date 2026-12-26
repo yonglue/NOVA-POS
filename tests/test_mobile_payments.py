@@ -330,3 +330,68 @@ def test_cloud_inbox_pending_then_store_applies(client, session, tmp_path, monke
     assert again.json()["duplicate"] is True
     session.expire_all()
     assert session.get(Client, customer.id).debt == 50.0
+
+def test_mobile_payment_rejects_non_finite_rate_and_amount(session):
+    import pytest
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+    from app.routers import mobile_payments
+
+    with pytest.raises(ValidationError):
+        mobile_payments.MobilePaymentPayload(
+            client_id=1, amount=float("inf"), currency="USD", payment_method="EFECTIVO_USD"
+        )
+    with pytest.raises(ValidationError):
+        mobile_payments.MobilePaymentPayload(
+            client_id=1, amount=10, currency="BS", payment_method="PAGO_MOVIL", bcv_rate=float("nan")
+        )
+    payload = mobile_payments.MobilePaymentPayload.model_construct(
+        client_id=1, amount=10, currency="BS", payment_method="PAGO_MOVIL", bcv_rate=float("nan")
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        mobile_payments._resolve_rate(payload, "BS", session)
+    assert exc_info.value.status_code == 400
+
+
+def test_mobile_pending_limit_is_bounded(client, monkeypatch):
+    from app.routers import mobile_payments
+
+    monkeypatch.setenv("TK_MOBILE_SYNC_TOKEN", "test-sync-token")
+    monkeypatch.setattr(mobile_payments, "IS_MIRROR", True)
+    resp = client.get(
+        "/api/mobile/payments/pending?limit=9999",
+        headers={"X-Mobile-Sync-Token": "test-sync-token"},
+    )
+    assert resp.status_code == 422
+
+
+def test_mobile_cash_ledger_totals_not_truncated_by_preview_limit(client, session):
+    from datetime import datetime, timezone
+
+    customer = Client(name="Ledger Bulk", debt=0, credit_limit=10000)
+    session.add(customer)
+    session.commit()
+    session.refresh(customer)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    for i in range(105):
+        session.add(
+            ClientPaymentRecord(
+                client_id=customer.id,
+                client_name=customer.name,
+                amount_usd=1.0,
+                original_amount=1.0,
+                original_currency="USD",
+                payment_method="CASH_OWNER_USD",
+                shift_id=None,
+                timestamp=now,
+                operator="owner",
+                request_id=f"mobile:bulk-{i:04d}",
+            )
+        )
+    session.commit()
+
+    ledger = client.get("/api/mobile/payments/cash-ledger?days=90")
+    assert ledger.status_code == 200, ledger.text
+    data = ledger.json()
+    assert data["usd_total"] == 105.0
+    assert len(data["entries"]) == 100
