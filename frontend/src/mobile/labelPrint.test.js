@@ -458,4 +458,75 @@ describe("label template free layout positions", () => {
     });
     expect(invalidHtml).not.toContain('class="label positioned"');
   });
+
+  it("honours showName, showProductCode and showPriceType in template mode", () => {
+    const html = buildLabelPrintDocument({
+      parts: [parts[2]],
+      mode: "thermal",
+      currency: "USD",
+      showName: false,
+      showProductCode: false,
+      showPriceType: false,
+      template: {
+        paper_size: { width_mm: 40, height_mm: 60 },
+        blocks: [
+          { type: "name", enabled: true, options: {} },
+          { type: "product_code", enabled: true, options: {} },
+          { type: "type", enabled: true, options: { show_type: true } },
+          { type: "price", enabled: true, options: { show_usd: true, show_bs: false } },
+        ],
+      },
+    });
+    expect(html).not.toContain('data-block-type="name"');
+    expect(html).not.toContain('data-block-type="product_code"');
+    expect(html).not.toContain('data-block-type="type"');
+    expect(html).toContain('data-block-type="price"');
+  });
+
+  it("accounts for layout.a4_margin_mm when computing automatic A4 columns", () => {
+    const narrowMargin = labelPresetForTemplate(LABEL_PRESETS[1], {
+      paper_size: { width_mm: 40, height_mm: 60 },
+      layout: { a4_margin_mm: 5 },
+      blocks: [],
+    });
+    const wideMargin = labelPresetForTemplate(LABEL_PRESETS[1], {
+      paper_size: { width_mm: 40, height_mm: 60 },
+      layout: { a4_margin_mm: 20 },
+      blocks: [],
+    });
+    expect(narrowMargin.a4Cols).toBeGreaterThan(wideMargin.a4Cols);
+    expect(wideMargin.a4Cols).toBe(3);
+  });
+
+  it("removes iframe if writing print document fails", () => {
+    const frame = {
+      style: {},
+      dataset: {},
+      contentWindow: {
+        document: {
+          open: vi.fn(),
+          write: vi.fn(() => {
+            throw new Error("write_failed");
+          }),
+          close: vi.fn(),
+        },
+        focus: vi.fn(),
+        print: vi.fn(),
+        addEventListener: vi.fn(),
+      },
+      setAttribute: vi.fn(),
+      remove: vi.fn(),
+    };
+    const fakeDoc = {
+      body: { appendChild: vi.fn() },
+      createElement: vi.fn(() => frame),
+    };
+    expect(() =>
+      printHtmlDocument("<html>boom</html>", {
+        window: { open: vi.fn(() => null) },
+        document: fakeDoc,
+      }),
+    ).toThrow("write_failed");
+    expect(frame.remove).toHaveBeenCalledTimes(1);
+  });
 });

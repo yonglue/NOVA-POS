@@ -446,7 +446,6 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
         rows.push(`<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(totals.clientDebtBs, "Bs.")}</span></div>`);
       }
     }
-    if (hideEmpty && !rows.length) return "";
     return `<div class="meta">
     ${rows.join("\n    ")}
   </div>`;
@@ -593,34 +592,7 @@ export function renderThermalHtml(data = {}, options = {}) {
 <head>
 <meta charset="utf-8">
 <title>${esc(doc.no)}</title>
-<style>
-  @page { size: 80mm auto; margin: 0; }
-  * { box-sizing: border-box; }
-  body {
-    width: 72mm; margin: 0 auto; padding: 2mm 1mm 4mm;
-    font-family: "Courier New", Courier, monospace; font-size: 10.5px; line-height: 1.35;
-    color: #000; background: #fff; -webkit-print-color-adjust: exact;
-  }
-  .center { text-align: center; }
-  .b { font-weight: 700; }
-  .row { display: flex; justify-content: space-between; gap: 6px; }
-  .row > span:first-child { word-break: break-word; }
-  .divider { border-top: 1px dashed #000; margin: 5px 0; }
-  .company { font-size: 14px; font-weight: 700; letter-spacing: .5px; word-break: break-word; }
-  .meta { font-size: 9.5px; }
-  .copy { border: 1px solid #000; padding: 2px 4px; margin: 4px 0; font-size: 9.5px; font-weight: 700; }
-  .doc-title { font-size: 12px; font-weight: 700; margin: 3px 0; letter-spacing: .5px; }
-  .nofiscal { border: 1px solid #000; padding: 3px 5px; margin: 4px 0; font-size: 9.5px; font-weight: 700; letter-spacing: .3px; }
-  .offline { border: 2px solid #000; padding: 4px 5px; margin: 5px 0; font-size: 10.5px; font-weight: 800; letter-spacing: .2px; word-break: break-word; }
-  .item { padding: 2px 0; page-break-inside: avoid; }
-  .item-name { word-break: break-word; overflow-wrap: anywhere; }
-  .item-calc { font-size: 9.5px; }
-  .item-calc > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .item-calc > span:last-child { white-space: nowrap; flex-shrink: 0; }
-  .total { font-size: 13px; font-weight: 700; margin-top: 4px; }
-  .thanks { margin-top: 8px; font-size: 9.5px; }
-  table { width: 100%; border-collapse: collapse; }
-</style>
+<style>${thermalStyle(paper === "thermal58")}</style>
 </head>
 <body>
   <div class="center">

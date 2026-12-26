@@ -237,11 +237,15 @@ const roundMm = (value) => Math.round(value * 10) / 10;
 /** 模板带 paper_size（毫米）时覆盖预设尺寸，并按比例缩放字号与间距。 */
 export function labelPresetForTemplate(preset, template) {
   const size = template && template.paper_size;
+  const layout = template && template.layout && typeof template.layout === "object" ? template.layout : null;
   const w = Number(size && size.width_mm);
   const h = Number(size && size.height_mm);
   let scaled = preset;
   if (w > 0 && h > 0) {
     const factor = Math.min(w / preset.w, h / preset.h);
+    const a4MarginMm = layout ? clampInt(layout.a4_margin_mm, 0, 20, 8) : 8;
+    const sheetW = Math.max(10, 210 - a4MarginMm * 2);
+    const sheetH = Math.max(10, 297 - a4MarginMm * 2);
     scaled = {
       ...preset,
       w: roundMm(w),
@@ -255,10 +259,9 @@ export function labelPresetForTemplate(preset, template) {
       typeSize: Math.max(4.5, preset.typeSize * factor),
       previewBarcodeH: Math.max(12, preset.previewBarcodeH * factor),
     };
-    scaled.a4Cols = Math.max(1, Math.floor(194 / (scaled.w + Math.max(1, preset.gapX))));
-    scaled.a4Rows = Math.max(1, Math.floor(281 / (scaled.h + Math.max(1, preset.gapY))));
+    scaled.a4Cols = Math.max(1, Math.floor(sheetW / (scaled.w + Math.max(1, preset.gapX))));
+    scaled.a4Rows = Math.max(1, Math.floor(sheetH / (scaled.h + Math.max(1, preset.gapY))));
   }
-  const layout = template && template.layout && typeof template.layout === "object" ? template.layout : null;
   if (layout) {
     const cols = clampInt(layout.a4_cols, 0, 12, 0);
     const rows = clampInt(layout.a4_rows, 0, 12, 0);
@@ -386,6 +389,7 @@ export function buildLabelPrintDocument({
     for (const block of templateBlocks) {
       const boxCss = boxStyle(block.type);
       if (block.type === "name") {
+        if (!showName) continue;
         const lines = Math.max(1, Math.min(4, Number(bOpt("name", "lines", 2)) || 2));
         const fontSize = Math.max(0, Math.min(24, Number(bOpt("name", "font_size", 0)) || 0));
         const alignRaw = String(bOpt("name", "align", "center"));
@@ -441,6 +445,7 @@ export function buildLabelPrintDocument({
           ${discountPct > 0 ? `<span class="discount">-${escapeHtml(formatNumber(discountPct, 0))}%</span>` : ""}
         </div>`);
       } else if (block.type === "product_code") {
+        if (!showProductCode) continue;
         const parts_text = [];
         if (bOpt("product_code", "show_product_code", true) && part?.code) parts_text.push(part.code);
         if (bOpt("product_code", "show_code", true) && part?.internal_code) parts_text.push(part.internal_code);
@@ -456,7 +461,7 @@ export function buildLabelPrintDocument({
           );
         }
       } else if (block.type === "type") {
-        if (!bOpt("type", "show_type", true)) continue;
+        if (!showPriceType || !bOpt("type", "show_type", true)) continue;
         if (hideEmptyBlocks && !String(typeLabel || "").trim()) continue;
         const fontSize = Math.max(0, Math.min(18, Number(bOpt("type", "font_size", 0)) || 0));
         const alignRaw = String(bOpt("type", "align", "left"));
@@ -692,10 +697,19 @@ export function printHtmlDocument(html, env = {}) {
   frame.style.height = "0";
   frame.style.border = "0";
   doc.body.appendChild(frame);
-  const frameDoc = frame.contentWindow.document;
-  frameDoc.open();
-  frameDoc.write(html);
-  frameDoc.close();
+  const frameDoc = frame.contentWindow?.document;
+  if (!frameDoc) {
+    frame.remove();
+    throw new Error("print_unavailable");
+  }
+  try {
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+  } catch (err) {
+    frame.remove();
+    throw err;
+  }
   const cleanup = () => setTimeout(() => frame.remove(), 800);
   frame.contentWindow.addEventListener("afterprint", cleanup, { once: true });
   setTimeout(() => {

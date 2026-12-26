@@ -134,4 +134,19 @@ describe("receipt parity with ESC/POS agent", () => {
     expect(html).toContain("NOVA POS");
     expect(html).not.toContain("Vuelto:");
   });
+
+  it("uses 58mm geometry in non-template fallback when paper is thermal58", () => {
+    const html = renderThermalHtml(
+      {
+        order_no: "D-58-1",
+        total_usd: 10,
+        total_bs: 1000,
+        exchange_rate: 100,
+        items: [{ name: "Prueba", quantity: 1, price: 10 }],
+      },
+      { paper: "thermal58" },
+    );
+    expect(html).toContain("@page { size: 58mm auto; margin: 0; }");
+    expect(html).toContain("width: 54mm;");
+  });
 });
