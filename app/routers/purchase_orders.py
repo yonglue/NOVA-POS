@@ -293,6 +293,18 @@ def delete_supplier(
 
 
 # ──────────────────────────── 供应商付款 ────────────────────────────
+def _matches_attachment_magic(ext: str, header: bytes) -> bool:
+    if ext == ".pdf":
+        return header.startswith(b"%PDF-")
+    if ext == ".png":
+        return header.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in (".jpg", ".jpeg"):
+        return header.startswith(b"\xff\xd8\xff")
+    if ext == ".webp":
+        return len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+    return False
+
+
 @router.post("/api/suppliers/payment-attachment")
 async def upload_supplier_payment_attachment(
     file: UploadFile = File(...),
@@ -307,8 +319,11 @@ async def upload_supplier_payment_attachment(
     stored_name = f"supplier_payment_{uuid4().hex}{ext}"
     path = UPLOAD_DIR / stored_name
     size = 0
+    header = b""
     with open(path, "wb") as buffer:
         while chunk := await file.read(1024 * 1024):
+            if len(header) < 16:
+                header += chunk[: 16 - len(header)]
             size += len(chunk)
             if size > 10 * 1024 * 1024:
                 buffer.close()
@@ -318,6 +333,9 @@ async def upload_supplier_payment_attachment(
     if size == 0:
         path.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail="El comprobante está vacío")
+    if not _matches_attachment_magic(ext, header):
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="El comprobante debe ser un PDF o imagen válida")
     return {
         "url": f"/uploads/{stored_name}",
         "name": file.filename or stored_name,

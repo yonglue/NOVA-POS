@@ -1,4 +1,5 @@
 import logging
+import math
 logger = logging.getLogger(__name__)
 
 import pymupdf as fitz
@@ -185,8 +186,8 @@ def create_client(
 
 @router.get("/api/clients/paginated")
 def get_clients_paginated(
-    page: int = 1,
-    page_size: int = 20,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
     q: Optional[str] = None,
     status: str = "ALL",
     session: Session = Depends(get_session),
@@ -661,6 +662,8 @@ def client_repayment(
         # 汇率优先取收银员手输的那一个：委内瑞拉实际收 Bs 的价可能是 BCV，
         # 也可能是黑市价，只有经手人知道这笔按哪个价成交。
         # 没填才回落当日 BCV，并沿用「不可用/已过期就拒绝」的门禁。
+        if payload.bcv_rate is not None and not math.isfinite(float(payload.bcv_rate)):
+            raise HTTPException(status_code=400, detail="La tasa indicada es inválida.")
         manual_rate = Decimal(str(payload.bcv_rate)) if payload.bcv_rate else Decimal("0")
         if manual_rate > 0:
             if manual_rate > Decimal("1000000000"):

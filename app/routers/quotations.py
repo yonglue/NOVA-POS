@@ -493,8 +493,6 @@ def download_existing_pdf(
             )
             os.close(fd)
             quote_layout = template_layout(session, "quotation", paper)
-            if copies > 1:
-                quote_layout = _layout_without_copies(quote_layout)
             try:
                 build_quotation_pdf(
                     layout=quote_layout,
@@ -775,9 +773,12 @@ def download_a4_pdf(
                 prefix="quotation_", suffix=".pdf", dir=UPLOAD_DIR
             )
             os.close(fd)
+            quote_layout = template_layout(session, "quotation", paper)
+            if copies > 1:
+                quote_layout = _layout_without_copies(quote_layout)
             try:
                 build_quotation_pdf(
-                    layout=template_layout(session, "quotation", paper),
+                    layout=quote_layout,
                     paper=paper,
                     pdf_path=pdf_path,
                     quotation_no=record.quotation_no,
