@@ -2952,11 +2952,13 @@ function paginateA4Preview(doc) {
   const headerHeight = headRow ? headRow.getBoundingClientRect().height : 0;
   const rowHeights = rows.map((row) => row.getBoundingClientRect().height);
   // 留 2px 边框/子像素余量，避免拆分后第一页表格刚好压线被判为超框。
+  const rowsPerPage = Number(items.getAttribute("data-rows-per-page")) || 0;
   const plan = paginateItemRows(
     rowHeights,
     headerHeight,
     Math.max(1, boxRect.height - 2),
     Math.max(1, canvasRect.height - 2),
+    rowsPerPage,
   );
   if (!plan.laterCounts.length) return false;
   const overflowRows = rows.slice(plan.firstCount);

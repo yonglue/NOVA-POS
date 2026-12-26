@@ -1388,16 +1388,18 @@ ${sheetCss}
  * 把明细行按页面可容纳高度分页：第一页使用明细区块框高，后续页使用整页内容区高度。
  * rowHeights 与 headerHeight/容量均使用同一像素单位，容差 0.5px。
  */
-export function paginateItemRows(rowHeights, headerHeight, firstCapacity, laterCapacity) {
+export function paginateItemRows(rowHeights, headerHeight, firstCapacity, laterCapacity, rowsPerPage = 0) {
   const heights = (Array.isArray(rowHeights) ? rowHeights : []).map((v) => Math.max(0, Number(v) || 0));
   const header = Math.max(0, Number(headerHeight) || 0);
   const firstCap = Math.max(0, Number(firstCapacity) || 0);
   const laterCap = Math.max(0, Number(laterCapacity) || 0);
+  const maxRows = Math.max(0, Math.floor(Number(rowsPerPage) || 0));
   if (!heights.length) return { firstCount: 0, laterCounts: [] };
   const fit = (start, capacity) => {
     let used = header;
     let count = 0;
     while (start + count < heights.length) {
+      if (maxRows > 0 && count >= maxRows) break;
       const h = heights[start + count];
       if (count > 0 && used + h > capacity + 0.5) break;
       used += h;
@@ -1525,7 +1527,13 @@ export function renderPdfPreviewHtml(docType, paper, template) {
         if (parts.length) boxStyle = ` style="${parts.join(";")}"`;
       }
     }
-    sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}"${blockAlignAttr}${boxStyle}>${inner}</section>`);
+    let rowsPerPageAttr = "";
+    if (block.type === "items") {
+      const rppRaw = hasAbsolute ? block.options?.rows_per_page : 0;
+      const rpp = Math.max(0, Math.floor(Number(rppRaw) || 0));
+      if (rpp > 0) rowsPerPageAttr = ` data-rows-per-page="${rpp}"`;
+    }
+    sections.push(`<section class="pdf-block" data-block-type="${esc(block.type)}"${blockAlignAttr}${rowsPerPageAttr}${boxStyle}>${inner}</section>`);
   }
   let printLayerStyle = "";
   if (model.family === "preprint") {

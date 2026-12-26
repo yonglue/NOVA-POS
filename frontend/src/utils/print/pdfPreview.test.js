@@ -700,6 +700,24 @@ describe("pdf preview item pagination", () => {
       laterCounts: [1],
     });
   });
+
+  it("caps rows per page below the height capacity", () => {
+    expect(paginateItemRows([20, 20, 20, 20, 20], 10, 200, 200, 2)).toEqual({
+      firstCount: 2,
+      laterCounts: [2, 1],
+    });
+  });
+
+  it("marks positioned A4 items with rows_per_page for the paginator", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: [
+        { type: "header", enabled: true, options: {} },
+        { type: "items", enabled: true, options: { rows_per_page: 18 } },
+      ],
+      positions: { items: { x_mm: 0, y_mm: 60, w_mm: 150, h_mm: 120 } },
+    });
+    expect(html).toContain('data-rows-per-page="18"');
+  });
 });
 
 describe("pdf preview block style fields", () => {

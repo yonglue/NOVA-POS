@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import types
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import fitz
 
@@ -486,6 +487,9 @@ def test_statement_title_date_format_client_fields_and_overdue_highlight():
     session = _StubSession(_settings())
 
     default_pdf = generate_client_statement(client, orders, [], lang="es", db_session=session)
+    overdue_days = str(
+        (datetime.now(ZoneInfo("America/Caracas")).date() - date(2026, 12, 1)).days
+    )
     with fitz.open(stream=default_pdf, filetype="pdf") as doc:
         colors = [
             span["color"]
@@ -493,7 +497,7 @@ def test_statement_title_date_format_client_fields_and_overdue_highlight():
             for block in page.get_text("dict")["blocks"]
             for line in block.get("lines", [])
             for span in line["spans"]
-            if span["text"].strip() == "23"
+            if span["text"].strip() == overdue_days
         ]
     assert 16711680 in colors  # 默认逾期天数标红
 

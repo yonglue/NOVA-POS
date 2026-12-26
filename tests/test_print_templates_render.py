@@ -1066,6 +1066,33 @@ def test_a4_positions_2d_large_items_table_continues_to_next_page(tmp_path):
     assert "Producto de prueba" in pages[0] and "Producto de prueba" in pages[1]
 
 
+def test_a4_positions_2d_rows_per_page_repeats_header_and_footer(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["positions"] = {
+        "header": {"x_mm": 0, "y_mm": 0, "w_mm": 178, "h_mm": 24},
+        "parties": {"x_mm": 0, "y_mm": 28, "w_mm": 178, "h_mm": 30},
+        "items": {"x_mm": 0, "y_mm": 60, "w_mm": 150, "h_mm": 120},
+        "totals": {"x_mm": 110, "y_mm": 190, "w_mm": 68, "h_mm": 46},
+        "payments": {"x_mm": 0, "y_mm": 190, "w_mm": 70, "h_mm": 30},
+        "notes": {"x_mm": 0, "y_mm": 226, "w_mm": 178, "h_mm": 16},
+    }
+    _block(body, "items")["options"]["rows_per_page"] = 18
+    _block(body, "footer")["options"].update(text="PIE-UUID", show_page_numbers=True)
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    pages = _pages(_render_order(tmp_path / "positioned_rows18.pdf", item_count=40, layout=layout))
+
+    assert [p.count("Producto de prueba") for p in pages] == [18, 18, 4]
+    # 首页绘制自由排版区块；续页只重复明细表表头，不再重画公司抬头/客户/合计。
+    assert "VALERY" in pages[0]
+    for page in pages[1:]:
+        assert "VALERY" not in page
+        assert "Descripción" in page
+    # 固定页脚文本与页码在每一页都保留。
+    for idx, page in enumerate(pages, start=1):
+        assert "PIE-UUID" in page
+        assert f"Página {idx} de {len(pages)}" in page
+
+
 def test_positions_2d_scale_on_a5_and_letter(tmp_path):
     positions = {
         "header": {"x_mm": 24, "y_mm": 22, "w_mm": 120, "h_mm": 28},

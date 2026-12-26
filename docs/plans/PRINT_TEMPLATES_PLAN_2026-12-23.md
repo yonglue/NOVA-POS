@@ -273,7 +273,7 @@ CREATE INDEX ix_print_template_key
 ### P2 · 精细化
 
 - [x] 列宽比例（auto / 等宽 / 首列加宽）、对齐方式（auto / left / center）、字号档（small / normal / large）——PDF 类（订单/报价/采购）与 report 类（班结/日结）明细表生效
-- [ ] 每页行数、续页表头、固定页脚组合
+- [x] 每页行数、续页表头、固定页脚组合（2026-12-25 验收补齐自由排版分页）
 - [x] ~~按门店绑定模板（`store_id`）~~ —— 2026-12-23 用户确认单店不需要，取消
 - [x] 导入导出模板 JSON（设置页：导出当前草稿 / 导入 JSON 载入编辑器）
 - [x] 试打样张（设置页预览区「Probar muestra」：HTML 小票/标签走浏览器打印；PDF 单据由 `POST /api/print-templates/sample/{doc}/{paper}/{renderer}` 用当前草稿 body + 假数据生成样张在新标签页打开，不落账不占号）
@@ -460,3 +460,13 @@ CREATE INDEX ix_print_template_key
 - **自由排版进出误报未保存**：进入自由排版时记录 `layoutEntryDraft` / `layoutEntryPositions` 并标记自动坐标采集；`dirty` 计算在「仅发生进入时的自动采集、几何未改」时按进入前状态比较；退出时若未手动改动则自动还原 `positions` 与草稿/撤销历史（仅当进入前无未保存改动时重置历史）；切换单据、应用预设、清空排版、关闭编辑器等路径均清理该临时状态。
 - **适应宽度 / 适应页面不复位滚动**：新增 `resetPreviewScroll`，`fitPreviewToWidth` / `fitPreviewToPage` 在重新适配缩放后把 iframe 的 `scrollingElement.scrollLeft/scrollTop` 归零，修复画布平移后点击适应按钮仍停在原偏移位置的问题。
 - **验证**：`npm run i18n:check`、`npx vitest run`（54 文件 / 245 tests）、`npm run build` 通过；Playwright 中文界面实测头部区块文案全中文、长选项行标签与复选框同一行且复选框右对齐、仅进出自由排版期间与退出后均不显示「未保存的更改」且撤销按钮禁用、自由排版拖动区块后仍显示未保存、200% 平移（scroll 120,90）后点适应宽度回到 (0,0)（135%），再次平移（80,70）后点适应页面回到 (0,0)（70%）。
+
+
+## 三十一、打印模板整体验收与分页补齐（2026-12-25 续）
+
+- **全组合验收**：中文界面逐项打开 10 类单据共 19 个模板组合（销售订单 / 报价单 / 采购单 A4·A5·Carta、预印纸、80/58mm 小票 HTML·ESC/POS、价格标签、客户对账单、交班 Z 单、日结单、工资单），全部组合左栏无西语标签残留、全部布尔选项标签与复选框同行且复选框右对齐、预览非空、支持自由排版的组合仅进出不产生「未保存的更改」。验收过程中未发现其他产品问题；修正了客户对账单逾期天数测试写死「23 天」导致跨天失败的问题（改为按当日日期动态计算）。
+- **自由排版每页行数补齐**：此前 `items.rows_per_page` 仅流式 PDF 生效，A4 自由排版分支忽略该选项；`app/services/doc_pdf.py` 现按「首页 items 框高 / 续页整页内容区高 + 每页最多 N 行」对明细行贪心分块，块间插入分页并重建带重复表头的表格，与前端预览 `paginateItemRows` 规则一致。
+- **续页模板修复**：自由排版 story 开头加入 `NextPageTemplate("later")`，从第二页起真正使用 `later_frame`，续页只延续明细表并重复表头，不再重复绘制首页的表头/客户/合计/付款/备注等绝对定位区块；固定页脚文本与「第 X 页 / 共 Y 页」在每页保留。
+- **前端预览同步**：`renderPdfPreviewHtml` 在自由排版的 items 区块输出 `data-rows-per-page`，`paginateItemRows` 新增每页行数上限参数，`PrintTemplatesPanel.vue` 分页时传入；预览在每页 3 行设置下正确拆成 3+3 行两页且续页保留表头。
+- **操作流程验收**：Playwright 在工资单模板上完成编辑 → 保存草稿 → 版本历史/对比 → 导出 JSON → 修改后导入 → 再次保存草稿 → 保存并发布（生成 active 版本且 body 生效）→ 再次编辑保存草稿 → 删除草稿（确认弹窗后草稿清空、active 保留）→ 恢复默认（回到内置且 active 清空）；测试结束后已清理测试产生的版本记录并确认 19 个组合均恢复内置无草稿状态。
+- **验证**：新增 `test_a4_positions_2d_rows_per_page_repeats_header_and_footer`（40 行 / 每页 18 行 → 18+18+4 三页，首页有公司抬头、续页无抬头但有表头和页脚/页码）；前端 `pdfPreview.test.js` 新增每页行数上限与 `data-rows-per-page` 用例。后端全量 `pytest` 1871 passed / 12 skipped（打印模板相关 86 passed）；前端 `i18n:check`、`npx vitest run`（54 文件 / 247 tests）、`npm run build` 均通过。

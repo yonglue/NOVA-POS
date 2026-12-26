@@ -1432,6 +1432,72 @@ def build_a4_document(
                 flow = build_with_width(inner_w, lambda: _signatures(signatures, st_block))
                 flow = _wrap_block_flow(flow, width_pt, style)
                 positioned_blocks.append((flow, left, top, width_pt, height_pt))
+        # 自由排版的 items 区块在固定高度框内显示；rows_per_page > 0 时按
+        # 「每页最多 N 行 + 区块/后续页可用高度」分块，块间强制分页并重复表头，
+        # 与前端预览 paginateItemRows 的规则保持一致。
+        if (
+            items_position is not None
+            and items_flowable is not None
+            and rows
+            and rows_per_page
+            and rows_per_page > 0
+        ):
+            item_left, item_top, item_width, item_height = items_position
+            item_bottom = max(full_bottom, item_top - item_height)
+            first_cap = max(1.0, item_top - item_bottom)
+            later_cap = max(1.0, PAGE_H - _page_margin() - full_bottom)
+            items_flowable.wrap(item_width, 10**7)
+            row_heights = [float(h) for h in (getattr(items_flowable, "_rowHeights", None) or [])]
+            header_h = row_heights[0] if row_heights else 0.0
+            data_heights = row_heights[1:]
+
+            def _fit_rows(start: int, capacity: float) -> int:
+                used = header_h
+                count = 0
+                while start + count < len(data_heights):
+                    if count >= rows_per_page:
+                        break
+                    row_h = data_heights[start + count]
+                    if count > 0 and used + row_h > capacity + 0.5:
+                        break
+                    used += row_h
+                    count += 1
+                    if used > capacity + 0.5:
+                        break
+                return max(1, count)
+
+            counts: list[int] = []
+            cursor = 0
+            first_count = _fit_rows(0, first_cap)
+            counts.append(first_count)
+            cursor += first_count
+            while cursor < len(rows):
+                count = _fit_rows(cursor, later_cap)
+                counts.append(count)
+                cursor += count
+
+            def _chunk_table(item_rows):
+                return build_with_width(
+                    item_width,
+                    lambda: _items_table(
+                        columns, item_rows, st_items, compact=compact_rows,
+                        font_size=item_font_size, text_align=items_align, width_mode=item_width_mode,
+                        striped=item_striped, row_height_mm=item_row_height_mm,
+                        header_height_mm=item_header_height_mm,
+                        header_font_size=item_header_font_size,
+                        body_font_size=item_body_font_size,
+                        block_style=style,
+                    ),
+                )
+
+            chunk_flows = []
+            cursor = 0
+            for idx, count in enumerate(counts):
+                if idx:
+                    chunk_flows.append(PageBreak())
+                chunk_flows.append(_chunk_table(rows[cursor : cursor + count]))
+                cursor += count
+            items_flowable = chunk_flows[0] if len(chunk_flows) == 1 else chunk_flows
         # 二维排版时合计/付款已按坐标绘制，不再使用页脚固定汇总区。
         pin_currency_totals = False
     else:
@@ -1531,7 +1597,12 @@ def build_a4_document(
                 max(1.0, PAGE_H - _page_margin() - full_bottom),
                 leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="items_later",
             )
-            story = [items_flowable]
+            # 首屏由 first 模板绘制二维区块（表头/客户/合计等），从第二页起切到
+            # later 模板：只延续明细表并重复表头，不再重复绘制首页固定区块。
+            story = [
+                NextPageTemplate("later"),
+                *(list(items_flowable) if isinstance(items_flowable, list) else [items_flowable]),
+            ]
         else:
             first_frame = Frame(
                 _page_margin(), full_bottom, max(1.0, _content_w()), 1.0,
