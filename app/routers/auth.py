@@ -206,8 +206,13 @@ def login_user(
 
     # 镜像端的账号在独立 auth 库；业务库每 5 分钟被覆盖，不能从那里查人。
     db = auth_session if IS_MIRROR else session
-    for model in (AdminUser, StaffUser):
-        user = db.exec(select(model).where(model.username == attempted_username)).first()
+    admin_candidate = db.exec(
+        select(AdminUser).where(AdminUser.username == attempted_username)
+    ).first()
+    candidates = (admin_candidate,) if admin_candidate else (
+        db.exec(select(StaffUser).where(StaffUser.username == attempted_username)).first(),
+    )
+    for user in candidates:
         if not user or not verify_password(payload.password, user.password_hash):
             continue
 
@@ -324,6 +329,15 @@ def reset_admin_password(
 
     if not hmac.compare_digest(payload.security_pin, MASTER_SECURITY_PIN):
         reset_pin_limiter.record_failure(rate_key)
+        _write_auth_audit(
+            session,
+            username="master_pin",
+            role="unknown",
+            action="RESET_ADMIN_PIN_FAILED",
+            details="Intento de restablecimiento de administrador con PIN maestro incorrecto",
+            ip_address=_client_ip(request),
+            best_effort=True,
+        )
         raise HTTPException(status_code=403, detail=t("AUTH_MASTER_KEY_WRONG"))
 
     reset_pin_limiter.reset(rate_key)
@@ -421,9 +435,13 @@ def create_staff(
     actor: Actor = Depends(RequirePermission("users:manage")),
     session: Session = Depends(get_session),
 ):
-    existing = session.exec(select(StaffUser).where(StaffUser.username == payload.username)).first()
-    if existing:
+    existing_staff = session.exec(select(StaffUser).where(StaffUser.username == payload.username)).first()
+    existing_admin = session.exec(select(AdminUser).where(AdminUser.username == payload.username)).first()
+    if existing_staff or existing_admin:
         raise HTTPException(status_code=400, detail=t("AUTH_STAFF_EXISTS"))
+
+    if len(payload.password or "") < 8:
+        raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
 
     permissions_list = getattr(payload, "permissions", []) or []
     _validate_staff_grants(actor, payload.role, permissions_list)
@@ -445,6 +463,7 @@ def create_staff(
         session=session, username=actor.username, role=getattr(actor, "role", "user"),
         action="CREATE_STAFF",
         details=f"Nuevo empleado creado: {payload.username}, rol: {payload.role}",
+        after={"role": payload.role, "permissions": permissions_list},
     )
     session.commit()
     session.refresh(new_staff)
@@ -675,9 +694,10 @@ def setup_admin(payload: SetupPayload, request: Request, session: Session = Depe
         raise HTTPException(status_code=400, detail="El nombre de usuario es obligatorio.")
 
     # 用户名不能和已有账号重名（典型场景：客户把 superadmin 当成自己的号）。
-    name_taken = session.exec(
-        select(AdminUser).where(AdminUser.username == username)
-    ).first()
+    name_taken = (
+        session.exec(select(AdminUser).where(AdminUser.username == username)).first()
+        or session.exec(select(StaffUser).where(StaffUser.username == username)).first()
+    )
     if name_taken:
         raise HTTPException(
             status_code=400,
