@@ -207,6 +207,16 @@ def _remove_logo_file(path: str) -> None:
         pass
 
 
+def _matches_logo_magic(ext: str, header: bytes) -> bool:
+    if ext == ".png":
+        return header.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in (".jpg", ".jpeg"):
+        return header.startswith(b"\xff\xd8\xff")
+    if ext == ".webp":
+        return len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+    return False
+
+
 @router.post("/api/settings/logo")
 def upload_logo(
     file: UploadFile = File(...),
@@ -222,13 +232,18 @@ def upload_logo(
     stored_name = f"logo_{uuid4().hex}{ext}"
     file_path = os.path.join(UPLOAD_DIR, stored_name)
     size = 0
+    header = b""
     try:
         with open(file_path, "wb") as buffer:
             while chunk := file.file.read(512 * 1024):
+                if len(header) < 16:
+                    header += chunk[: 16 - len(header)]
                 size += len(chunk)
                 if size > LOGO_MAX_BYTES:
                     raise HTTPException(status_code=400, detail="El logo supera 2MB")
                 buffer.write(chunk)
+        if not _matches_logo_magic(ext, header):
+            raise HTTPException(status_code=400, detail="El logo debe ser una imagen PNG, JPG o WebP válida")
     except Exception:
         if os.path.isfile(file_path):
             os.remove(file_path)

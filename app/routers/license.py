@@ -1,10 +1,13 @@
 """License 状态、机器码与原地激活接口。"""
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlmodel import Session
 
+from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor, has_permission
 from app.license import LicenseError
 from app.services import license_state
+from app.services.audit import log_action
 
 router = APIRouter(tags=["license"])
 
@@ -33,11 +36,21 @@ def get_machine_id_api(actor: Actor = Depends(get_current_actor)):
 @router.post("/api/license/activate")
 def activate_license(
     document: LicenseDocument,
-    _actor: Actor = Depends(RequirePermission("users:manage")),
+    actor: Actor = Depends(RequirePermission("users:manage")),
+    session: Session = Depends(get_session),
 ):
     try:
         result = license_state.activate_document(document.model_dump())
     except LicenseError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    result["trial"] = result.get("edition") == "trial"
+    edition = result.get("edition") or "unknown"
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="LICENSE_ACTIVATE",
+        details=f"Licencia activada: edición={edition}",
+    )
+    session.commit()
+    result["trial"] = edition == "trial"
     return result

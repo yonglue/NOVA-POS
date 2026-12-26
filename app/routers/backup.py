@@ -123,19 +123,19 @@ async def upload_restore_backup(
         raise
 
     safe_name = _safe_file_label(file.filename)
-    log_action(
-        session=session, username=actor.username, role=actor.role,
-        action="BACKUP_RESTORE_UPLOAD",
-        details=f"Inició restauración desde archivo: {safe_name}",
-    )
-    session.commit()
-
     if not start_restore_async(temp_filepath, source_label=safe_name):
         try:
             os.remove(temp_filepath)
         except OSError:
             pass
         raise HTTPException(status_code=409, detail="Ya hay una restauración en curso.")
+
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="BACKUP_RESTORE_UPLOAD",
+        details=f"Inició restauración desde archivo: {safe_name}",
+    )
+    session.commit()
 
     return {"status": "success", "message": "El proceso de restauración se ha iniciado en segundo plano."}
 
@@ -160,19 +160,19 @@ def restore_backup(
     shutil.copy2(filepath, temp_copy)
 
     safe_name = _safe_file_label(filename)
-    log_action(
-        session=session, username=actor.username, role=actor.role,
-        action="BACKUP_RESTORE",
-        details=f"Inició restauración desde respaldo: {safe_name}",
-    )
-    session.commit()
-
     if not start_restore_async(temp_copy, source_label=safe_name):
         try:
             os.remove(temp_copy)
         except OSError:
             pass
         raise HTTPException(status_code=409, detail="Ya hay una restauración en curso.")
+
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="BACKUP_RESTORE",
+        details=f"Inició restauración desde respaldo: {safe_name}",
+    )
+    session.commit()
 
     return {"status": "success", "message": "El proceso de restauración se ha iniciado en segundo plano."}
 
