@@ -31,6 +31,7 @@ export function applyPresetToDraft(currentDraft, presetBody, family = "") {
   const next = clone(presetBody);
   const current = currentDraft || {};
   if (current.settings && next) next.settings = clone(current.settings);
+  if (current.orientation && next) next.orientation = current.orientation;
   if (family === "label" && current.paper_size) next.paper_size = clone(current.paper_size);
   if (next) delete next.positions;
 
@@ -73,6 +74,7 @@ export function styleSignature(body, family = "") {
   const copy = clone(body);
   delete copy.settings;
   delete copy.positions;
+  delete copy.orientation;
   if (family === "label") delete copy.paper_size;
   copy.blocks = (copy.blocks || []).map((block) => {
     const options = { ...(block.options || {}) };

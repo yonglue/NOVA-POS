@@ -1627,8 +1627,8 @@ function buildCss(paper, pxWidth, pageMarginMm = 0, logicalPaper = false, landsc
   const padY = pageMarginMm > 0 ? `${pageMarginMm}mm` : landscape ? "40px" : `${Math.round(44 * scale)}px`;
   const padBottom = pageMarginMm > 0 ? `${pageMarginMm}mm` : landscape ? "44px" : `${Math.round(44 * scale * 0.85)}px`;
   const baseFont = logicalPaper || landscape ? "11.5" : Math.max(8.5, 11.5 * scale).toFixed(1);
-  const logicalW = 794;
-  const logicalH = Math.round((logicalW * 297) / 210);
+  const logicalW = landscape ? 1123 : 794;
+  const logicalH = landscape ? 794 : 1123;
   const fitScale = Math.min(pxWidth / logicalW, pxHeight / logicalH);
   const sheetCss = logicalPaper
     ? `
@@ -1992,21 +1992,26 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   model.metaOptions = activeMetaBlock?.options || {};
   const positions = template && template.positions && typeof template.positions === "object" ? template.positions : null;
   const supportsPositions = ["sales_order", "quotation", "purchase_order"].includes(model.family);
-  const isStatementLandscape = model.family === "statement";
+  const templateOrientation =
+    template?.orientation === "portrait" || template?.orientation === "landscape" ? template.orientation : null;
+  const orientation = templateOrientation || (model.family === "statement" ? "landscape" : "portrait");
+  const isLandscape = orientation === "landscape";
   const baseMm = PAPER_MM[paper] || PAPER_MM.a4;
-  const mm = isStatementLandscape ? { w: baseMm.h, h: baseMm.w } : baseMm;
-  const pxWidth = Math.round(isStatementLandscape ? (mm.w / 297) * 1123 : (mm.w / 210) * 794);
+  const mm = isLandscape ? { w: baseMm.h, h: baseMm.w } : baseMm;
+  const pxWidth = Math.round(isLandscape ? (mm.w / 297) * 1123 : (mm.w / 210) * 794);
   const marginRaw = Number(headerOpts.page_margin_mm) || 0;
   const hasCustomMargin = marginRaw >= 5 && marginRaw <= 20;
   const layoutMarginMm = hasCustomMargin ? marginRaw : 16;
   const cssMarginMm = supportsPositions ? layoutMarginMm : hasCustomMargin ? marginRaw : 0;
   // 订单/报价单/采购单的 A5/Letter 输出由 A4 排版等比缩放居中（_fit_pdf_to_paper），
-  // 因此自由排版坐标始终使用 A4 逻辑内容区 178×247mm，预览用 .paper-stage 等比缩放展示。
+  // 因此自由排版坐标始终使用 A4 逻辑内容区（纵 178×247mm / 横 265×160mm），预览用 .paper-stage 等比缩放展示。
+  const logicalBaseW = isLandscape ? 297 : 210;
+  const logicalBaseH = isLandscape ? 210 : 297;
   const contentWmm = supportsPositions
-    ? Math.max(20, 210 - 2 * layoutMarginMm)
+    ? Math.max(20, logicalBaseW - 2 * layoutMarginMm)
     : Math.max(20, mm.w - 2 * layoutMarginMm);
   const contentHmm = supportsPositions
-    ? Math.max(20, 297 - layoutMarginMm - 34)
+    ? Math.max(20, logicalBaseH - layoutMarginMm - 34)
     : Math.max(20, mm.h - layoutMarginMm - 34);
   const A4_POSITION_TYPES = ["header", "parties", "items", "totals", "payments", "notes", "signatures"];
   const hasAbsolute =
@@ -2079,8 +2084,8 @@ export function renderPdfPreviewHtml(docType, paper, template) {
     } else if (positions && supportsPositions) {
       const box = positions[block.type];
       if (box && typeof box === "object") {
-        const x = Math.max(0, Math.min(150, Number(box.x_mm) || 0));
-        const w = Math.max(0, Math.min(210, Number(box.w_mm) || 0));
+        const x = Math.max(0, Math.min(290, Number(box.x_mm) || 0));
+        const w = Math.max(0, Math.min(logicalBaseW, Number(box.w_mm) || 0));
         const parts = [];
         if (x > 0) parts.push(`margin-left:${x}mm`);
         if (w > 0) parts.push(`width:${w}mm`);
@@ -2104,7 +2109,7 @@ export function renderPdfPreviewHtml(docType, paper, template) {
   // 工资条真实 PDF 在同一张 A4 上上下印两联（COPIA — EMPRESA / ORIGINAL — TRABAJADOR），
   // 中间有裁切线。预览第一联保留 data-block-type 供拖拽编辑，第二联只做只读视觉镜像。
   let payrollSecondCopyHtml = "";
-  if (model.family === "payslip") {
+  if (model.family === "payslip" && !isLandscape) {
     model.copyLabel = "ORIGINAL — TRABAJADOR";
     const ghostSections = [];
     for (const block of blocks) {
@@ -2155,7 +2160,7 @@ export function renderPdfPreviewHtml(docType, paper, template) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vista previa</title>
-<style>${buildCss(paper, pxWidth, cssMarginMm, supportsPositions, isStatementLandscape)}</style>
+<style>${buildCss(paper, pxWidth, cssMarginMm, supportsPositions, isLandscape)}</style>
 </head>
 <body>
 <div class="viewport">

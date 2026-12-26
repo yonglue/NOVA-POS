@@ -3,7 +3,7 @@ import { formatBs, formatMoney, formatNumber } from "../utils/money";
 import { isValidEan13 } from "../utils/barcode";
 import { qrSvg } from "../utils/print/qr";
 
-// 与 PC 端 PartLabelModal 保持一致的竖版价格标签预设。
+// 与 PC 端 PartLabelModal 保持一致的标签预设（竖向 3 个 + 横向 3 个）。
 export const LABEL_PRESETS = [
   {
     id: "compact",
@@ -63,6 +63,66 @@ export const LABEL_PRESETS = [
     gapX: 6,
     gapY: 6,
     previewBarcodeH: 34,
+    previewBarcodeW: 1.15,
+  },
+  {
+    id: "compact_h",
+    label: "50 × 30",
+    w: 50,
+    h: 30,
+    padding: 1.5,
+    nameSize: 7.2,
+    nameLines: 2,
+    nameHeight: 7,
+    barcodeMaxH: 8,
+    codeSize: 5.8,
+    priceSize: 10.6,
+    typeSize: 5.4,
+    a4Cols: 3,
+    a4Rows: 8,
+    gapX: 2.8,
+    gapY: 3,
+    previewBarcodeH: 16,
+    previewBarcodeW: 0.8,
+  },
+  {
+    id: "standard_h",
+    label: "60 × 40",
+    w: 60,
+    h: 40,
+    padding: 2,
+    nameSize: 8.6,
+    nameLines: 2,
+    nameHeight: 10,
+    barcodeMaxH: 11,
+    codeSize: 6.6,
+    priceSize: 13,
+    typeSize: 6,
+    a4Cols: 2,
+    a4Rows: 6,
+    gapX: 6,
+    gapY: 6,
+    previewBarcodeH: 22,
+    previewBarcodeW: 1.0,
+  },
+  {
+    id: "large_h",
+    label: "70 × 50",
+    w: 70,
+    h: 50,
+    padding: 2.2,
+    nameSize: 9.6,
+    nameLines: 2,
+    nameHeight: 12,
+    barcodeMaxH: 14,
+    codeSize: 7.2,
+    priceSize: 15,
+    typeSize: 6.6,
+    a4Cols: 2,
+    a4Rows: 5,
+    gapX: 6,
+    gapY: 6,
+    previewBarcodeH: 26,
     previewBarcodeW: 1.15,
   },
 ];
@@ -242,7 +302,11 @@ export function labelPresetForTemplate(preset, template) {
   const h = Number(size && size.height_mm);
   let scaled = preset;
   if (w > 0 && h > 0) {
-    const factor = Math.min(w / preset.w, h / preset.h);
+    const presetLandscape = preset.w > preset.h;
+    const targetLandscape = w > h;
+    const baseW = presetLandscape === targetLandscape ? preset.w : preset.h;
+    const baseH = presetLandscape === targetLandscape ? preset.h : preset.w;
+    const factor = Math.min(w / baseW, h / baseH);
     const a4MarginMm = layout ? clampInt(layout.a4_margin_mm, 0, 20, 8) : 8;
     const sheetW = Math.max(10, 210 - a4MarginMm * 2);
     const sheetH = Math.max(10, 297 - a4MarginMm * 2);

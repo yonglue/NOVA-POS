@@ -22,7 +22,9 @@ from app.services.print_templates import (
     column_order,
     column_visible,
     layout_blocks,
+    layout_orientation,
     layout_settings,
+    ORIENTATION_LANDSCAPE,
 )
 from app.models import Client, SystemSettings, Order, ClientPaymentRecord, OrderRefundRecord
 from app.services.quotation_pdf import register_fonts, FONT_FAMILY
@@ -221,7 +223,9 @@ def generate_client_statement(
             if isinstance(b, dict) and b.get("enabled")
         ]
     
-    page_width, page_height = landscape(A4)
+    is_landscape = layout_orientation(layout, "client_statement") == ORIENTATION_LANDSCAPE
+    page_width, page_height = landscape(A4) if is_landscape else A4
+    content_width = page_width - 60
     
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle('Title', parent=styles['Heading1'], fontName=FONT_FAMILY, fontSize=18, alignment=1, spaceAfter=5)
@@ -277,7 +281,7 @@ def generate_client_statement(
     
     t_info = Table(
         [[company_info_content if show_party_company else "", client_info_content if show_party_client else ""]],
-        colWidths=[391, 391],
+        colWidths=[content_width / 2, content_width / 2],
     )
     t_info.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
@@ -295,7 +299,7 @@ def generate_client_statement(
         money_cells.append(Paragraph(f"<b>Deuda Total:</b> <font color='#dc2626'><b>{client.debt:,.2f}</b></font>", money_style))
     if show_overdue:
         money_cells.append(Paragraph(f"<b>Monto Vencido:</b> <font color='#dc2626'><b>{total_overdue:,.2f}</b></font>", money_style))
-    money_widths = [782 / max(len(money_cells), 1)] * max(len(money_cells), 1)
+    money_widths = [content_width / max(len(money_cells), 1)] * max(len(money_cells), 1)
     t_money = Table([money_cells or [""]], colWidths=money_widths)
     t_money.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), BLOCK_BG),
@@ -305,8 +309,8 @@ def generate_client_statement(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
     ]))
 
-    _, h_info = t_info.wrapOn(None, 782, 200)
-    _, h_money = t_money.wrapOn(None, 782, 200)
+    _, h_info = t_info.wrapOn(None, content_width, 200)
+    _, h_money = t_money.wrapOn(None, content_width, 200)
     
     th_style = ParagraphStyle('TH', parent=normal_style, textColor=INK, fontSize=9.5, leading=13)
     row_style = ParagraphStyle('RowStyle', parent=normal_style, fontSize=9, leading=12)
@@ -342,7 +346,7 @@ def generate_client_statement(
     if not active_cols:
         active_cols = [{**spec, "width": spec["width"]} for spec in col_specs]
     total_ratio = sum(c["width"] for c in active_cols) or 1
-    col_widths = [782 * c["width"] / total_ratio for c in active_cols]
+    col_widths = [content_width * c["width"] / total_ratio for c in active_cols]
     table_data = [[Paragraph(c["label"], th_style) for c in active_cols]]
     for o, unpaid_amt in unpaid_orders:
         dias_vencidos_str = "0"
@@ -373,11 +377,11 @@ def generate_client_statement(
     ]))
 
     # 计算 Header 的总高度 (用于在第二页及以后留出空间)
-    _, h_info = t_info.wrapOn(None, 782, 200)
-    _, h_money = t_money.wrapOn(None, 782, 200) if show_totals_block else (0, 0)
+    _, h_info = t_info.wrapOn(None, content_width, 200)
+    _, h_money = t_money.wrapOn(None, content_width, 200) if show_totals_block else (0, 0)
     header_height = h_info + (h_money + 30 if show_totals_block else 10)
 
-    doc = BaseDocTemplate(buffer, pagesize=landscape(A4), rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=58)
+    doc = BaseDocTemplate(buffer, pagesize=(page_width, page_height), rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=58)
     
     def draw_header_footer(canvas, doc):
         canvas.saveState()

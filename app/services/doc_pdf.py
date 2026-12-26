@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 from contextvars import ContextVar
+from functools import wraps
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Sequence
@@ -48,7 +49,9 @@ from app.services.print_templates import (
     column_order,
     column_visible,
     layout_blocks,
+    layout_orientation,
     layout_settings,
+    ORIENTATION_LANDSCAPE,
 )
 from app.services.quotation_pdf import FONT_FAMILY, register_fonts
 from app.services.payroll_slips import slip_amount, slip_fit, slip_wrap
@@ -62,9 +65,19 @@ _slip_wrap = slip_wrap
 PAGE_W, PAGE_H = A4
 MARGIN = 16 * mm
 CONTENT_W = PAGE_W - 2 * MARGIN
+_PAGE_W_CTX: ContextVar[float] = ContextVar("nova_pdf_page_w", default=PAGE_W)
+_PAGE_H_CTX: ContextVar[float] = ContextVar("nova_pdf_page_h", default=PAGE_H)
 _PAGE_MARGIN_CTX: ContextVar[float] = ContextVar("nova_pdf_page_margin", default=MARGIN)
 _BLOCK_LEFT_CTX: ContextVar[float] = ContextVar("nova_pdf_block_left", default=0.0)
 _BLOCK_W_CTX: ContextVar[Optional[float]] = ContextVar("nova_pdf_block_w", default=None)
+
+
+def _page_w() -> float:
+    return _PAGE_W_CTX.get()
+
+
+def _page_h() -> float:
+    return _PAGE_H_CTX.get()
 
 
 def _page_margin() -> float:
@@ -72,7 +85,25 @@ def _page_margin() -> float:
 
 
 def _content_w() -> float:
-    return PAGE_W - 2 * _page_margin()
+    return _page_w() - 2 * _page_margin()
+
+
+def _orientation_page_context(func):
+    """按模板方向设置 A4 逻辑画布宽高（横向 A4 297×210mm）。"""
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        orientation = layout_orientation(kwargs.get("layout"))
+        page_w, page_h = (A4[1], A4[0]) if orientation == ORIENTATION_LANDSCAPE else A4
+        tok_w = _PAGE_W_CTX.set(page_w)
+        tok_h = _PAGE_H_CTX.set(page_h)
+        try:
+            return func(*args, **kwargs)
+        finally:
+            _PAGE_H_CTX.reset(tok_h)
+            _PAGE_W_CTX.reset(tok_w)
+
+    return wrapper
 
 
 def _block_left() -> float:
@@ -811,7 +842,7 @@ def draw_custom_elements(
     page_ctx["page_number"] = str(page_number) if page_number is not None else str(canv.getPageNumber())
     margin = _page_margin()
     origin_left = margin
-    origin_top = PAGE_H - margin
+    origin_top = _page_h() - margin
     for el in active:
         if el.get("parent_id"):
             continue
@@ -853,7 +884,7 @@ def _overlay_last_page_elements(pdf_path: str, elements, ctx: dict) -> None:
         return
     with tempfile.TemporaryDirectory() as tmp:
         overlay_path = os.path.join(tmp, "elements_last.pdf")
-        c = _canvas.Canvas(overlay_path, pagesize=A4)
+        c = _canvas.Canvas(overlay_path, pagesize=(_page_w(), _page_h()))
         draw_custom_elements(
             c,
             elements,
@@ -1144,7 +1175,7 @@ class _NumberedCanvas(_canvas.Canvas):
         if has_upper:
             self.setStrokeColor(LINE)
             self.setLineWidth(0.4)
-            self.line(_page_margin(), band_top, PAGE_W - _page_margin(), band_top)
+            self.line(_page_margin(), band_top, _page_w() - _page_margin(), band_top)
             if totals_rows and payment_rows:
                 self.line(_page_margin() + half, band_top, _page_margin() + half, top)
 
@@ -1154,7 +1185,7 @@ class _NumberedCanvas(_canvas.Canvas):
                 bottom=band_top,
                 content_height=totals_h,
                 rows=totals_rows,
-                value_x=PAGE_W - _page_margin() - inset,
+                value_x=_page_w() - _page_margin() - inset,
                 inset=inset,
             )
 
@@ -1171,11 +1202,11 @@ class _NumberedCanvas(_canvas.Canvas):
             self.setFont(f"{FONT_FAMILY}-Bold", 9)
             if left[0]:
                 self.drawString(_page_margin() + inset, y0 + 13 * mm, left[0])
-            self.drawRightString(PAGE_W - _page_margin() - inset, y0 + 13 * mm, right[0])
+            self.drawRightString(_page_w() - _page_margin() - inset, y0 + 13 * mm, right[0])
             self.setFillColor(INK)
             self.setFont(f"{FONT_FAMILY}-Bold", 15)
             self.drawString(_page_margin() + inset, y0 + 4 * mm, left[1])
-            self.drawRightString(PAGE_W - _page_margin() - inset, y0 + 4 * mm, right[1])
+            self.drawRightString(_page_w() - _page_margin() - inset, y0 + 4 * mm, right[1])
         self.restoreState()
 
     def _draw_totals_block(self, *, top: float, bottom: float, content_height: float,
@@ -1224,10 +1255,10 @@ class _NumberedCanvas(_canvas.Canvas):
             font = f"{FONT_FAMILY}-Bold"
             size = 58.0
             width = stringWidth(text, font, size)
-            max_w = PAGE_W * 0.82
+            max_w = _page_w() * 0.82
             if width > max_w and width > 0:
                 size = max(20.0, size * max_w / width)
-            self.translate(PAGE_W / 2.0, PAGE_H / 2.0)
+            self.translate(_page_w() / 2.0, _page_h() / 2.0)
             self.rotate(32)
             self.setFont(font, size)
             self.drawCentredString(0, 0, text)
@@ -1245,20 +1276,20 @@ class _NumberedCanvas(_canvas.Canvas):
             self.setStrokeColor(LINE)
             self.setLineWidth(0.45)
             self.rect(_page_margin() - pad, FOOTER_SAFE_Y, _content_w() + 2 * pad,
-                      PAGE_H - _page_margin() + pad - FOOTER_SAFE_Y, fill=0, stroke=1)
+                      _page_h() - _page_margin() + pad - FOOTER_SAFE_Y, fill=0, stroke=1)
         if self._footer_note or self._show_page_numbers:
             y = FOOTER_NOTE_Y
             # 有合计色带的页面不再画这条细线，否则会压在色带下沿上。
             if not self._footer_band:
                 self.setStrokeColor(LINE)
                 self.setLineWidth(0.6)
-                self.line(_page_margin(), y + 4, PAGE_W - _page_margin(), y + 4)
+                self.line(_page_margin(), y + 4, _page_w() - _page_margin(), y + 4)
             self.setFont(FONT_FAMILY, 7.5)
             self.setFillColor(MUTED)
             if self._footer_note:
                 self.drawString(_page_margin(), y, self._footer_note)
             if self._show_page_numbers:
-                self.drawRightString(PAGE_W - _page_margin(), y, f"Página {self._pageNumber} de {total}")
+                self.drawRightString(_page_w() - _page_margin(), y, f"Página {self._pageNumber} de {total}")
         self.restoreState()
 
 def _p(text, style) -> Paragraph:
@@ -1746,7 +1777,7 @@ def _filter_item_columns(columns, rows, opts):
 _PAPER_SIZES_PT = {"a4": (595.28, 841.89), "a5": (419.53, 595.28), "letter": (612.0, 792.0)}
 
 
-def _fit_pdf_to_paper(pdf_path: str, paper: str) -> None:
+def _fit_pdf_to_paper(pdf_path: str, paper: str, orientation: str = "portrait") -> None:
     """把按 A4 排版的 PDF 等比缩放到目标纸张（a5 / letter）；a4 或未知值不动。"""
     import os
 
@@ -1754,6 +1785,8 @@ def _fit_pdf_to_paper(pdf_path: str, paper: str) -> None:
     target = _PAPER_SIZES_PT.get(paper)
     if not target or paper == "a4":
         return
+    if orientation == ORIENTATION_LANDSCAPE:
+        target = (target[1], target[0])
     import fitz
 
     tw, th = target
@@ -1778,6 +1811,7 @@ def _fit_pdf_to_paper(pdf_path: str, paper: str) -> None:
     os.replace(tmp, pdf_path)
 
 
+@_orientation_page_context
 def build_a4_document(
     *,
     pdf_path: str,
@@ -2001,7 +2035,7 @@ def build_a4_document(
         # 二维自由排版：各区块按 positions 的 x/y/w/h 画在第一页（坐标原点为
         # 页边距内的内容区左上角）。明细表单独放进 Frame，行数超出会自动分页。
         content_w_pt = _content_w()
-        content_h_pt = PAGE_H - _page_margin() - full_bottom
+        content_h_pt = _page_h() - _page_margin() - full_bottom
         cursor_y_mm = 0.0
 
         def box_for(block_type: str) -> tuple[float, float, float, float]:
@@ -2026,7 +2060,7 @@ def build_a4_document(
             w_mm = max(5.0, min(w_mm or max_w_mm, max_w_mm - x_mm))
             h_mm = max(3.0, min(h_mm or (max_h_mm - y_mm), max_h_mm - y_mm))
             left = _page_margin() + x_mm * mm
-            top = PAGE_H - _page_margin() - y_mm * mm
+            top = _page_h() - _page_margin() - y_mm * mm
             return left, top, w_mm * mm, h_mm * mm
 
         def build_with_width(width_pt: float, factory):
@@ -2147,7 +2181,7 @@ def build_a4_document(
             item_left, item_top, item_width, item_height = items_position
             item_bottom = max(full_bottom, item_top - item_height)
             first_cap = max(1.0, item_top - item_bottom)
-            later_cap = max(1.0, PAGE_H - _page_margin() - full_bottom)
+            later_cap = max(1.0, _page_h() - _page_margin() - full_bottom)
             items_flowable.wrap(item_width, 10**7)
             row_heights = [float(h) for h in (getattr(items_flowable, "_rowHeights", None) or [])]
             header_h = row_heights[0] if row_heights else 0.0
@@ -2276,7 +2310,7 @@ def build_a4_document(
     last_bottom = footer_top + body_gap if pin_currency_totals else full_bottom
     doc = BaseDocTemplate(
         pdf_path,
-        pagesize=A4,
+        pagesize=(_page_w(), _page_h()),
         leftMargin=_page_margin(),
         rightMargin=_page_margin(),
         topMargin=_page_margin(),
@@ -2284,8 +2318,8 @@ def build_a4_document(
         title=f"{title} {doc_no}",
         author=company.get("name") or "",
     )
-    full_frame = Frame(_page_margin(), full_bottom, _content_w(), PAGE_H - _page_margin() - full_bottom, id="body")
-    last_frame = Frame(_page_margin(), last_bottom, _content_w(), PAGE_H - _page_margin() - last_bottom, id="last")
+    full_frame = Frame(_page_margin(), full_bottom, _content_w(), _page_h() - _page_margin() - full_bottom, id="body")
+    last_frame = Frame(_page_margin(), last_bottom, _content_w(), _page_h() - _page_margin() - last_bottom, id="last")
     if absolute_layout:
         if items_position is not None and items_flowable is not None:
             item_left, item_top, item_width, item_height = items_position
@@ -2296,7 +2330,7 @@ def build_a4_document(
             )
             later_frame = Frame(
                 item_left, full_bottom, item_width,
-                max(1.0, PAGE_H - _page_margin() - full_bottom),
+                max(1.0, _page_h() - _page_margin() - full_bottom),
                 leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="items_later",
             )
             # 首屏由 first 模板绘制二维区块（表头/客户/合计等），从第二页起切到
@@ -2381,7 +2415,7 @@ def build_a4_document(
             ),
         )
     _overlay_last_page_elements(pdf_path, custom_elements, element_ctx)
-    _fit_pdf_to_paper(pdf_path, paper)
+    _fit_pdf_to_paper(pdf_path, paper, layout_orientation(layout))
     apply_pdf_copies(pdf_path, layout)
 
 
@@ -3695,8 +3729,10 @@ def build_payroll_slip_pdf(
     worker_code = getattr(item, "employee_code", None) or getattr(item, "staff_username", "-")
     period_label = f"{getattr(period, 'period_start', '-')} → {getattr(period, 'period_end', '-')}"
     doc_no = f"REC-{getattr(period, 'id', '-')}-{getattr(item, 'id', '-')}"
+    is_landscape = layout_orientation(layout) == ORIENTATION_LANDSCAPE
+    page_w, page_h = (A4[1], A4[0]) if is_landscape else A4
 
-    c = _canvas.Canvas(pdf_path, pagesize=A4)
+    c = _canvas.Canvas(pdf_path, pagesize=(page_w, page_h))
     c.setTitle(f"Recibo de pago {worker} {period_label}")
     c.setAuthor(company.get("name") or "")
     c.setSubject("Recibo de pago A4 — original y copia")
@@ -3704,7 +3740,11 @@ def build_payroll_slip_pdf(
 
     def draw_copy(base_y: float, top: float, copy_label: str, rows, full_page: bool):
         left = 10 * mm
-        content_w = PAGE_W - 20 * mm
+        content_w = page_w - 20 * mm
+        code_label_x = left + (content_w - 66 * mm if is_landscape else 124 * mm)
+        code_value_x = left + (content_w - 47 * mm if is_landscape else 143 * mm)
+        worker_name_w = max(40 * mm, code_label_x - left - 24 * mm) if is_landscape else 95 * mm
+        worker_code_w = max(20 * mm, content_w - (code_value_x - left) - 2 * mm) if is_landscape else 35 * mm
         company_name = company.get("name") or ""
         if show_company:
             c.setFont(f"{FONT_FAMILY}-Bold", 12)
@@ -3716,13 +3756,16 @@ def build_payroll_slip_pdf(
             c.drawString(left, top - 12 * mm, _slip_fit(c, rif, FONT_FAMILY, 7, 110 * mm))
             address = (company.get("address") or "") if show_address else ""
             phone = (company.get("phone") or "") if show_phone else ""
+            addr_w = 120 * mm if is_landscape else 62 * mm
+            phone_right = left + (content_w - 75 * mm if is_landscape else 115 * mm)
+            phone_w = 70 * mm if is_landscape else 52 * mm
             if address and phone:
-                c.drawString(left, top - 16 * mm, _slip_fit(c, address, FONT_FAMILY, 6.5, 62 * mm))
-                c.drawRightString(left + 115 * mm, top - 16 * mm, _slip_fit(c, f"Tel: {phone}", FONT_FAMILY, 6.5, 52 * mm))
+                c.drawString(left, top - 16 * mm, _slip_fit(c, address, FONT_FAMILY, 6.5, addr_w))
+                c.drawRightString(phone_right, top - 16 * mm, _slip_fit(c, f"Tel: {phone}", FONT_FAMILY, 6.5, phone_w))
             elif address:
-                c.drawString(left, top - 16 * mm, _slip_fit(c, address, FONT_FAMILY, 6.5, 115 * mm))
+                c.drawString(left, top - 16 * mm, _slip_fit(c, address, FONT_FAMILY, 6.5, addr_w))
             elif phone:
-                c.drawString(left, top - 16 * mm, _slip_fit(c, f"Tel: {phone}", FONT_FAMILY, 6.5, 115 * mm))
+                c.drawString(left, top - 16 * mm, _slip_fit(c, f"Tel: {phone}", FONT_FAMILY, 6.5, addr_w))
 
         c.setFont(f"{FONT_FAMILY}-Bold", 13)
         c.setFillColor(INK)
@@ -3743,18 +3786,18 @@ def build_payroll_slip_pdf(
         c.setFont(f"{FONT_FAMILY}-Bold", 8)
         c.drawString(left, top - 25 * mm, "Trabajador:")
         c.setFont(FONT_FAMILY, 8)
-        c.drawString(left + 22 * mm, top - 25 * mm, _slip_fit(c, worker, FONT_FAMILY, 8, 95 * mm))
+        c.drawString(left + 22 * mm, top - 25 * mm, _slip_fit(c, worker, FONT_FAMILY, 8, worker_name_w))
         c.setFont(f"{FONT_FAMILY}-Bold", 8)
-        c.drawString(left + 124 * mm, top - 25 * mm, "Código:")
+        c.drawString(code_label_x, top - 25 * mm, "Código:")
         c.setFont(FONT_FAMILY, 8)
-        c.drawString(left + 143 * mm, top - 25 * mm, _slip_fit(c, worker_code, FONT_FAMILY, 8, 35 * mm))
+        c.drawString(code_value_x, top - 25 * mm, _slip_fit(c, worker_code, FONT_FAMILY, 8, worker_code_w))
 
         c.setFont(f"{FONT_FAMILY}-Bold", 8)
         c.drawString(left, top - 30 * mm, "Período:")
         c.setFont(FONT_FAMILY, 8)
         c.drawString(left + 22 * mm, top - 30 * mm, period_label)
         c.setFont(f"{FONT_FAMILY}-Bold", 8)
-        c.drawString(left + 124 * mm, top - 30 * mm, "Emisión:")
+        c.drawString(code_label_x, top - 30 * mm, "Emisión:")
         c.setFont(FONT_FAMILY, 8)
         c.drawRightString(left + content_w, top - 30 * mm, ve_now())
 
@@ -3868,8 +3911,9 @@ def build_payroll_slip_pdf(
                 bs_lines.append(f"Total asignaciones Bs: {total_income_ves:,.2f}")
             if show_ded_bs:
                 bs_lines.append(f"Total deducciones Bs: {total_deduct_ves:,.2f}")
+            second_col_x = left + (max(95 * mm, content_w - 95 * mm) if is_landscape else 95 * mm)
             for idx, line in enumerate(bs_lines[:2]):
-                c.drawString(left + (0 if idx == 0 else 95) * mm, total_y, line)
+                c.drawString(second_col_x if idx == 1 else left, total_y, line)
             usd_lines = []
             if show_asig_usd:
                 usd_lines.append(f"Total asignaciones USD: {total_income_usd:,.2f}")
@@ -3877,7 +3921,7 @@ def build_payroll_slip_pdf(
                 usd_lines.append(f"Total deducciones USD: {total_deduct_usd:,.2f}")
             if usd_lines and (total_income_usd or total_deduct_usd):
                 for idx, line in enumerate(usd_lines[:2]):
-                    c.drawString(left + (0 if idx == 0 else 95) * mm, total_y - 4.5 * mm, line)
+                    c.drawString(second_col_x if idx == 1 else left, total_y - 4.5 * mm, line)
 
             if emphasize_net:
                 c.setFillColor(HEAD_BG)
@@ -3913,14 +3957,28 @@ def build_payroll_slip_pdf(
             c.drawString(left, base_y + 28 * mm, _slip_fit(c, status_text, FONT_FAMILY, 7, content_w))
 
         if show_signatures:
+            if is_landscape:
+                sig_left_start = left + 8 * mm
+                sig_left_end = left + content_w * 0.40
+                sig_right_start = left + content_w * 0.59
+                sig_right_end = left + content_w - 8 * mm
+                sig_left_cx = (sig_left_start + sig_left_end) / 2
+                sig_right_cx = (sig_right_start + sig_right_end) / 2
+            else:
+                sig_left_start = left + 8 * mm
+                sig_left_end = left + 76 * mm
+                sig_right_start = left + 112 * mm
+                sig_right_end = left + content_w - 8 * mm
+                sig_left_cx = left + 42 * mm
+                sig_right_cx = left + 137 * mm
             c.setStrokeColor(INK_SOFT)
             c.setLineWidth(0.5)
-            c.line(left + 8 * mm, base_y + 26 * mm, left + 76 * mm, base_y + 26 * mm)
-            c.line(left + 112 * mm, base_y + 26 * mm, left + content_w - 8 * mm, base_y + 26 * mm)
+            c.line(sig_left_start, base_y + 26 * mm, sig_left_end, base_y + 26 * mm)
+            c.line(sig_right_start, base_y + 26 * mm, sig_right_end, base_y + 26 * mm)
             c.setFont(FONT_FAMILY, 6.5)
             c.setFillColor(MUTED)
-            c.drawCentredString(left + 42 * mm, base_y + 22.5 * mm, sig_left_label)
-            c.drawCentredString(left + 137 * mm, base_y + 22.5 * mm, sig_right_label)
+            c.drawCentredString(sig_left_cx, base_y + 22.5 * mm, sig_left_label)
+            c.drawCentredString(sig_right_cx, base_y + 22.5 * mm, sig_right_label)
 
         if is_ve:
             note = (
@@ -3938,17 +3996,22 @@ def build_payroll_slip_pdf(
             c.drawString(left, base_y + 15 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
             c.drawString(left, base_y + 11.5 * mm, f"Operador: {operator_label} · Tasa BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else f"Operador: {operator_label}")
 
-    if len(entries) <= 14:
+    if is_landscape:
+        # 横向 A4 版心更宽：原件、副本各占一页，按整页宽度排版。
+        for copy_label in ("COPIA — EMPRESA", "ORIGINAL — TRABAJADOR"):
+            draw_copy(0, 200 * mm, copy_label, entries, True)
+            c.showPage()
+    elif len(entries) <= 14:
         draw_copy(0, 143 * mm, "COPIA — EMPRESA", entries, False)
         c.setStrokeColor(LINE)
         c.setDash(3, 3)
         c.setLineWidth(0.6)
-        c.line(8 * mm, PAGE_H / 2, PAGE_W - 8 * mm, PAGE_H / 2)
+        c.line(8 * mm, page_h / 2, page_w - 8 * mm, page_h / 2)
         c.setDash()
         c.setFont(f"{FONT_FAMILY}-Bold", 6)
         c.setFillColor(MUTED)
-        c.drawCentredString(PAGE_W / 2, PAGE_H / 2 + 1.8 * mm, "LÍNEA DE CORTE")
-        draw_copy(PAGE_H / 2, PAGE_H / 2 + 143 * mm, "ORIGINAL — TRABAJADOR", entries, False)
+        c.drawCentredString(page_w / 2, page_h / 2 + 1.8 * mm, "LÍNEA DE CORTE")
+        draw_copy(page_h / 2, page_h / 2 + 143 * mm, "ORIGINAL — TRABAJADOR", entries, False)
         c.showPage()
     else:
         # 组件过多时不再截断：原件、副本各占一页，仍为同一份 A4 工资条。

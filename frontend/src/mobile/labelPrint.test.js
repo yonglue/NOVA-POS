@@ -530,3 +530,30 @@ describe("label template free layout positions", () => {
     expect(frame.remove).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("label orientation presets", () => {
+  it("exposes portrait and landscape quick presets in matching sizes", () => {
+    const dimensions = LABEL_PRESETS.map((preset) => `${preset.w}x${preset.h}`);
+    for (const pair of ["50x30", "60x40", "70x50", "30x50", "40x60", "50x70"]) {
+      expect(dimensions).toContain(pair);
+    }
+    const landscape = LABEL_PRESETS.find((preset) => preset.w === 60 && preset.h === 40);
+    expect(landscape).toBeTruthy();
+  });
+
+  it("rotates preset base dimensions to avoid shrinking a landscape template", () => {
+    const template = {
+      paper_size: { width_mm: 60, height_mm: 40 },
+      blocks: [{ type: "name", enabled: true, options: {} }],
+    };
+    const portrait = LABEL_PRESETS.find((preset) => preset.w === 40 && preset.h === 60);
+    const landscape = LABEL_PRESETS.find((preset) => preset.w === 60 && preset.h === 40);
+    const fromPortrait = labelPresetForTemplate(portrait, template);
+    const fromLandscape = labelPresetForTemplate(landscape, template);
+    expect(fromPortrait).toMatchObject({ w: 60, h: 40 });
+    expect(fromPortrait.nameSize).toBe(8.6);
+    expect(fromLandscape.nameSize).toBe(8.6);
+    const html = buildLabelPrintDocument({ parts: parts.slice(0, 1), preset: portrait, mode: "thermal", template });
+    expect(html).toContain(".label { width: 60mm; height: 40mm;");
+  });
+});

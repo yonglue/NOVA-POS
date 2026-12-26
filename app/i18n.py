@@ -1140,6 +1140,16 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '区块 {block} 的 enabled 必须是布尔值',
         "en": 'The enabled field for block {block} must be a boolean',
     },
+    'PT_ORIENTATION_INVALID': {
+        "es": 'Orientación de página no válida: {value}',
+        "zh": '页面方向无效：{value}',
+        "en": 'Invalid page orientation: {value}',
+    },
+    'PT_ORIENTATION_NOT_ALLOWED': {
+        "es": 'Este tipo de papel no admite cambio de orientación',
+        "zh": '该纸张类型不支持切换方向',
+        "en": 'This paper type does not support changing orientation',
+    },
     'PT_PAPER_SIZE_NOT_ALLOWED': {
         "es": 'Solo las plantillas de etiqueta pueden definir paper_size',
         "zh": '只有标签（label）模板可以设置 paper_size',

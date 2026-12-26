@@ -830,7 +830,7 @@ def test_positions_validate_for_a4_and_label():
     assert exc.value.code == "POSITION_INVALID"
 
     bad = svc.default_body("sales_order", "a4", "pdf")
-    bad["positions"] = {"header": {"x_mm": 206}}
+    bad["positions"] = {"header": {"x_mm": 291}}
     with pytest.raises(svc.TemplateValidationError) as exc:
         svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
     assert exc.value.code == "OPTION_RANGE"
@@ -1068,3 +1068,57 @@ def test_elements_validation_rejects_invalid_shapes_and_docs():
         svc.validate_body(label_body, doc_type="label", paper="label", renderer="html")
     assert exc.value.code == "ELEMENTS_NOT_ALLOWED"
 
+
+
+def test_orientation_defaults_validation_and_hydrate():
+    meta = svc.get_meta()
+    assert meta["orientation"]["choices"] == [
+        {"key": "portrait", "label": "Vertical"},
+        {"key": "landscape", "label": "Horizontal"},
+    ]
+    assert meta["orientation"]["defaults"]["sales_order"] == "portrait"
+    assert meta["orientation"]["defaults"]["client_statement"] == "landscape"
+    assert set(meta["orientation"]["supported_families"]) == {"pdf", "statement", "report", "payslip"}
+
+    for doc_type, paper in (
+        ("sales_order", "a4"),
+        ("client_statement", "a4"),
+        ("shift_close", "a4"),
+        ("daily_close", "a4"),
+        ("payroll_slip", "a4"),
+    ):
+        body = svc.default_body(doc_type, paper, "pdf")
+        expected = "landscape" if doc_type == "client_statement" else "portrait"
+        assert body["orientation"] == expected
+
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["orientation"] = "landscape"
+    validated = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert validated["orientation"] == "landscape"
+
+    bad = json.loads(json.dumps(body))
+    bad["orientation"] = "diagonal"
+    with pytest.raises(svc.TemplateValidationError) as exc:
+        svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
+    assert exc.value.code == "ORIENTATION_INVALID"
+
+    # 固定纸型（预印纸 / 热敏纸）不接受页面方向字段。
+    for doc_type, paper, renderer in (
+        ("control_interno", "preprint", "pdf"),
+        ("sales_receipt", "thermal80", "html"),
+        ("label", "label", "html"),
+    ):
+        fixed = svc.default_body(doc_type, paper, renderer)
+        fixed["orientation"] = "landscape"
+        with pytest.raises(svc.TemplateValidationError) as exc:
+            svc.validate_body(fixed, doc_type=doc_type, paper=paper, renderer=renderer)
+        assert exc.value.code == "ORIENTATION_NOT_ALLOWED"
+
+    # 老版本保存的 body 缺少 orientation 时，hydrate 补齐为单据默认方向。
+    legacy = svc.default_body("client_statement", "a4", "pdf")
+    legacy.pop("orientation")
+    hydrated = svc.hydrate_body("client_statement", "a4", "pdf", legacy)
+    assert hydrated["orientation"] == "landscape"
+    legacy_order = svc.default_body("sales_order", "a4", "pdf")
+    legacy_order.pop("orientation")
+    assert svc.hydrate_body("sales_order", "a4", "pdf", legacy_order)["orientation"] == "portrait"

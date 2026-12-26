@@ -294,11 +294,64 @@
             </label>
 
             <div
+              v-if="orientationSupported"
+              class="space-y-2 rounded-lg border border-line bg-surface-raised p-3"
+              data-testid="print-template-orientation"
+            >
+              <p class="text-xs font-bold text-primary">{{ $tv("Orientación de página") }}</p>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  v-for="choice in orientationChoices"
+                  :key="choice.key"
+                  type="button"
+                  class="flex items-center justify-center gap-2 rounded-lg border px-2 py-2 text-xs font-bold transition-colors"
+                  :class="draft.orientation === choice.key ? 'border-accent bg-accent/10 text-accent' : 'border-line bg-surface text-muted hover:border-accent/50 hover:text-primary'"
+                  :data-testid="`print-orientation-${choice.key}`"
+                  :aria-pressed="draft.orientation === choice.key"
+                  @click="setTemplateOrientation(choice.key)"
+                >
+                  <span
+                    class="inline-block rounded-[2px] border border-current"
+                    :class="choice.key === 'landscape' ? 'h-3 w-5' : 'h-5 w-3'"
+                    aria-hidden="true"
+                  ></span>
+                  {{ $tv(choice.label) }}
+                </button>
+              </div>
+            </div>
+            <div
+              v-else-if="family !== 'label'"
+              class="rounded-lg border border-line bg-surface-raised px-3 py-2 text-[11px] leading-snug text-muted"
+              data-testid="print-template-orientation-fixed"
+            >
+              {{ $tv("Orientación fija: Vertical (papel fijo)") }}
+            </div>
+
+            <div
               v-if="family === 'label' && draft.paper_size"
               class="space-y-2 rounded-lg border border-line bg-surface-raised p-3"
               data-testid="print-template-paper-size"
             >
               <p class="text-xs font-bold text-primary">{{ $tv("Tamaño de etiqueta (mm)") }}</p>
+              <div class="grid grid-cols-2 gap-2" data-testid="print-label-orientation">
+                <button
+                  v-for="choice in orientationChoices"
+                  :key="choice.key"
+                  type="button"
+                  class="flex items-center justify-center gap-2 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors"
+                  :class="labelOrientation === choice.key ? 'border-accent bg-accent/10 text-accent' : 'border-line bg-surface text-muted hover:border-accent/50 hover:text-primary'"
+                  :data-testid="`print-label-orientation-${choice.key}`"
+                  :aria-pressed="labelOrientation === choice.key"
+                  @click="setLabelOrientation(choice.key)"
+                >
+                  <span
+                    class="inline-block rounded-[2px] border border-current"
+                    :class="choice.key === 'landscape' ? 'h-3 w-5' : 'h-5 w-3'"
+                    aria-hidden="true"
+                  ></span>
+                  {{ $tv(choice.label) }}
+                </button>
+              </div>
               <div class="flex flex-wrap items-center gap-3">
                 <label class="flex items-center gap-1.5 text-xs text-muted">
                   {{ $tv("Ancho") }}
@@ -2311,6 +2364,72 @@ const labelLimits = computed(
     },
 );
 const labelLayoutOptions = computed(() => meta.value?.label_layout?.options || []);
+const orientationChoices = computed(
+  () =>
+    meta.value?.orientation?.choices || [
+      { key: "portrait", label: "Vertical" },
+      { key: "landscape", label: "Horizontal" },
+    ],
+);
+const orientationSupported = computed(() => {
+  const families = meta.value?.orientation?.supported_families || ["pdf", "statement", "report", "payslip"];
+  return families.includes(family.value);
+});
+const orientationDefault = computed(
+  () => meta.value?.orientation?.defaults?.[current.value?.doc_type] || (current.value?.doc_type === "client_statement" ? "landscape" : "portrait"),
+);
+const labelOrientation = computed(() => {
+  const w = Number(draft.value?.paper_size?.width_mm) || 0;
+  const h = Number(draft.value?.paper_size?.height_mm) || 0;
+  return w > h ? "landscape" : "portrait";
+});
+function setTemplateOrientation(orientation) {
+  if (!draft.value || !orientationSupported.value) return;
+  if (orientation !== "portrait" && orientation !== "landscape") return;
+  if (draft.value.orientation === orientation) return;
+  invalidatePreview();
+  draft.value.orientation = orientation;
+  layoutBaseline.value = {};
+  clearLayoutEntryState();
+  selectedLayoutBlock.value = "";
+  clearElementSelection();
+}
+function setLabelOrientation(orientation) {
+  if (!draft.value?.paper_size) return;
+  const current = labelOrientation.value;
+  if (orientation === current) return;
+  const limits = labelLimits.value;
+  const wMin = Number(limits.width_mm?.min ?? 20);
+  const wMax = Number(limits.width_mm?.max ?? 120);
+  const hMin = Number(limits.height_mm?.min ?? 20);
+  const hMax = Number(limits.height_mm?.max ?? 150);
+  const rawW = Number(draft.value.paper_size.width_mm) || 40;
+  const rawH = Number(draft.value.paper_size.height_mm) || 60;
+  let nextW = rawH;
+  let nextH = rawW;
+  if (orientation === "landscape" && !(nextW > nextH)) {
+    nextW = Math.max(nextH + 1, rawH);
+  }
+  if (orientation === "portrait" && !(nextH > nextW)) {
+    nextH = Math.max(nextW + 1, rawH);
+  }
+  if (orientation === "landscape") {
+    nextW = Math.min(wMax, Math.max(wMin, nextW));
+    nextH = Math.min(hMax, Math.max(hMin, nextH));
+    if (nextW <= nextH) nextW = Math.min(wMax, nextH + 1);
+  } else {
+    nextH = Math.min(hMax, Math.max(hMin, nextH));
+    nextW = Math.min(wMax, Math.max(wMin, nextW));
+    if (nextH <= nextW) nextH = Math.min(hMax, nextW + 1);
+  }
+  invalidatePreview();
+  draft.value.paper_size.width_mm = Math.round(nextW * 10) / 10;
+  draft.value.paper_size.height_mm = Math.round(nextH * 10) / 10;
+  layoutBaseline.value = {};
+  clearLayoutEntryState();
+  selectedLayoutBlock.value = "";
+  clearElementSelection();
+}
 const templateSettingsOptions = computed(() => meta.value?.template_settings?.options || []);
 const tableColumnDefs = computed(() => meta.value?.table_columns?.[current.value?.doc_type] || []);
 const columnDragKey = ref("");
@@ -4595,9 +4714,12 @@ const a4ContentSize = computed(() => {
   const headerBlock = (draft.value?.blocks || []).find((block) => block && block.type === "header");
   const rawMargin = Number(headerBlock?.options?.page_margin_mm) || 0;
   const margin = rawMargin >= 5 && rawMargin <= 20 ? rawMargin : 16;
+  const landscape = orientationSupported.value && draft.value?.orientation === "landscape";
+  const pageW = landscape ? 297 : 210;
+  const pageH = landscape ? 210 : 297;
   return {
-    w: Math.max(20, 210 - 2 * margin),
-    h: Math.max(20, 297 - margin - 34),
+    w: Math.max(20, pageW - 2 * margin),
+    h: Math.max(20, pageH - margin - 34),
   };
 });
 const selectedLayoutBox = computed(() => {
@@ -5065,6 +5187,9 @@ function applyDetail(detail) {
   if (current.value?.doc_type === "label" && !body.layout) {
     body.layout = { ...(meta.value?.label_layout?.defaults || {}) };
   }
+  if (orientationSupported.value && body.orientation !== "portrait" && body.orientation !== "landscape") {
+    body.orientation = orientationDefault.value;
+  }
   ensureBodyColumns(body, current.value?.doc_type || detail.doc_type);
   draft.value = body;
   savedSnapshot.value = JSON.stringify(draft.value);
@@ -5345,6 +5470,16 @@ function normalizeImportedBody(raw) {
     const layoutDefaults = meta.value?.label_layout?.defaults || {};
     body.layout = mergeKnownImportObject(source.layout, layoutDefaults, fixesMap);
   }
+  if (orientationSupported.value) {
+    const rawOrientation = source.orientation;
+    const validOrientation = rawOrientation === "portrait" || rawOrientation === "landscape";
+    body.orientation = validOrientation ? rawOrientation : orientationDefault.value;
+    if (rawOrientation !== undefined && !validOrientation) {
+      addImportFix(fixesMap, "Se corrigieron valores fuera de rango");
+    }
+  } else if (source.orientation !== undefined) {
+    addImportFix(fixesMap, "Se omitieron campos desconocidos", 1);
+  }
   if (source.positions && typeof source.positions === "object" && !Array.isArray(source.positions)) {
     body.positions = JSON.parse(JSON.stringify(source.positions));
   }
@@ -5460,6 +5595,13 @@ function diffBodies(baseBody, nextBody) {
   }
   const baseSettings = base.settings || {};
   const nextSettings = next.settings || {};
+  if ((base.orientation || "") !== (next.orientation || "")) {
+    rows.push({
+      label: "orientation",
+      from: String(base.orientation || "portrait"),
+      to: String(next.orientation || "portrait"),
+    });
+  }
   for (const opt of templateSettingsOptions.value) {
     if (JSON.stringify(baseSettings[opt.key]) !== JSON.stringify(nextSettings[opt.key])) {
       rows.push({

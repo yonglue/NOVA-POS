@@ -1486,3 +1486,56 @@ def test_a4_free_elements_layer_order_follows_elements_array(tmp_path):
     assert r > 180 and g < 90 and b < 90, results
     r, g, b = results["blue_top"]
     assert b > 180 and r < 90, results
+
+
+def test_pdf_templates_support_portrait_and_landscape_page_sizes():
+    from app.services.print_samples import build_sample_pdf
+
+    cases = (
+        ("sales_order", "a4"),
+        ("sales_order", "a5"),
+        ("quotation", "letter"),
+        ("purchase_order", "a4"),
+        ("client_statement", "a4"),
+        ("shift_close", "a4"),
+        ("daily_close", "a4"),
+        ("payroll_slip", "a4"),
+    )
+    for doc_type, paper in cases:
+        for orientation in ("portrait", "landscape"):
+            body = svc.default_body(doc_type, paper, "pdf")
+            body["orientation"] = orientation
+            data = build_sample_pdf(doc_type, paper, "pdf", body)
+            with fitz.open(stream=data, filetype="pdf") as doc:
+                assert doc.page_count >= 1
+                rect = doc[0].rect
+                if orientation == "landscape":
+                    assert rect.width > rect.height, (doc_type, paper, rect)
+                    assert abs(rect.width - max(rect.width, rect.height)) < 0.01
+                else:
+                    assert rect.height > rect.width, (doc_type, paper, rect)
+                if paper in ("a4", "letter"):
+                    expected_long = 841.89 if paper == "a4" else 792.0
+                    assert abs(max(rect.width, rect.height) - expected_long) < 1.5
+                elif paper == "a5":
+                    assert abs(max(rect.width, rect.height) - 595.28) < 1.5
+
+
+def test_sales_order_landscape_keeps_free_positions_and_elements_in_new_canvas(tmp_path):
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["orientation"] = "landscape"
+    body["positions"] = {
+        "header": {"x_mm": 0, "y_mm": 0, "w_mm": 250, "h_mm": 28},
+        "items": {"x_mm": 0, "y_mm": 40, "w_mm": 260, "h_mm": 70},
+    }
+    body["elements"] = [
+        {"id": "land_tag", "type": "text", "text": "LANDSCAPE MARK", "x_mm": 235, "y_mm": 120, "w_mm": 30, "h_mm": 8, "font_size": 9}
+    ]
+    layout = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    path = _render_order(tmp_path / "landscape.pdf", item_count=2, layout=layout)
+    with fitz.open(path) as doc:
+        page = doc[0]
+        assert page.rect.width > page.rect.height
+        text = page.get_text()
+        assert "LANDSCAPE MARK" in text
+        assert "FORMA LIBRE" in text

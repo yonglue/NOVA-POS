@@ -1096,3 +1096,31 @@ describe("pdf preview A4 free elements", () => {
     expect(html).toContain('d="M 1.96 7.28 L 5.6 10.92 L 12.04 3.08"');
   });
 });
+
+describe("pdf preview page orientation", () => {
+  it("defaults client statement to landscape and honors explicit orientation for PDF templates", () => {
+    const statement = renderPdfPreviewHtml("client_statement", "a4", { blocks: blocks(docTypes.client_statement) });
+    expect(statement).toContain("width: 1123px");
+    expect(statement).toContain("min-height: 794px");
+
+    const portrait = renderPdfPreviewHtml("sales_order", "a4", {
+      orientation: "portrait",
+      blocks: blocks(docTypes.sales_order),
+    });
+    expect(portrait).toContain("width: 794px");
+    expect(portrait).toContain("min-height: 1123px");
+
+    const landscape = renderPdfPreviewHtml("sales_order", "a4", {
+      orientation: "landscape",
+      blocks: blocks(docTypes.sales_order),
+    });
+    expect(landscape).toContain("width: 1123px");
+    expect(landscape).toContain("min-height: 794px");
+
+    const statementPortrait = renderPdfPreviewHtml("client_statement", "a4", {
+      orientation: "portrait",
+      blocks: blocks(docTypes.client_statement),
+    });
+    expect(statementPortrait).toContain("width: 794px");
+  });
+});

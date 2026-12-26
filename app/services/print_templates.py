@@ -45,13 +45,39 @@ LABEL_LAYOUT_SPECS: dict[str, dict[str, Any]] = {
 }
 LABEL_LAYOUT_DEFAULTS: dict[str, Any] = {k: v["default"] for k, v in LABEL_LAYOUT_SPECS.items()}
 
+# 页面方向（模板 body.orientation）：仅纸张可旋转的 PDF 模板保存该字段；
+# 标签方向由 paper_size 的宽高决定，热敏纸/预印纸为固定纸型不提供切换。
+ORIENTATION_PORTRAIT = "portrait"
+ORIENTATION_LANDSCAPE = "landscape"
+ORIENTATION_CHOICES = (ORIENTATION_PORTRAIT, ORIENTATION_LANDSCAPE)
+ORIENTATION_DEFAULT_BY_DOC: dict[str, str] = {"client_statement": ORIENTATION_LANDSCAPE}
+ORIENTATION_FAMILIES = ("pdf", "statement", "report", "payslip")
+
+
+def default_orientation(doc_type: str = "") -> str:
+    return ORIENTATION_DEFAULT_BY_DOC.get(doc_type, ORIENTATION_PORTRAIT)
+
+
+def layout_orientation(layout: Any, doc_type: str = "") -> str:
+    """读取模板方向；旧模板缺省时回落到单据默认方向。"""
+    raw = layout.get("orientation") if isinstance(layout, dict) else None
+    if raw in ORIENTATION_CHOICES:
+        return str(raw)
+    return default_orientation(doc_type)
+
+
+def supports_orientation(doc_type: str, paper: str) -> bool:
+    return doc_family(doc_type, paper) in ORIENTATION_FAMILIES
+
 # 可视化排版（模板 body.positions）：A4 支持水平偏移 + 宽度；标签支持 x/y/宽/高。
 # 未出现在 positions 的区块仍按原本流式布局，保证默认输出不变。
 POSITION_SPECS: dict[str, dict[str, Any]] = {
-    "x_mm": {"type": "float", "min": 0, "max": 205, "label": "X (mm)"},
+    # 纵向 A4 内容区 178×247mm、横向 A4 内容区 265×160mm；上限统一放宽到
+    # 297mm，方向切换时不阻断保存，越界由发布前检查与渲染裁剪处理。
+    "x_mm": {"type": "float", "min": 0, "max": 290, "label": "X (mm)"},
     "y_mm": {"type": "float", "min": 0, "max": 280, "label": "Y (mm)"},
-    "w_mm": {"type": "float", "min": 5, "max": 210, "label": "Ancho (mm)"},
-    "h_mm": {"type": "float", "min": 3, "max": 280, "label": "Alto (mm)"},
+    "w_mm": {"type": "float", "min": 5, "max": 297, "label": "Ancho (mm)"},
+    "h_mm": {"type": "float", "min": 3, "max": 297, "label": "Alto (mm)"},
     # 区块样式参数（与几何坐标一起存在 positions[block] 内；仅 PDF 订单类模板开放）。
     "font_scale": {"type": "int", "min": 70, "max": 150, "default": 100},
     "align": {"type": "enum", "choices": ["auto", "left", "center", "right"], "default": "auto"},
@@ -158,10 +184,10 @@ ELEMENT_SPECS: dict[str, dict[str, Any]] = {
     "locked": {"type": "bool", "default": False},
     "page_scope": {"type": "enum", "choices": list(ELEMENT_PAGE_SCOPES), "default": "first"},
     "parent_id": {"type": "text", "default": "", "max_len": 40},
-    "x_mm": {"type": "float", "min": 0, "max": 205, "default": 0},
+    "x_mm": {"type": "float", "min": 0, "max": 290, "default": 0},
     "y_mm": {"type": "float", "min": 0, "max": 280, "default": 0},
-    "w_mm": {"type": "float", "min": 0, "max": 210, "default": 40},
-    "h_mm": {"type": "float", "min": 0, "max": 280, "default": 8},
+    "w_mm": {"type": "float", "min": 0, "max": 297, "default": 40},
+    "h_mm": {"type": "float", "min": 0, "max": 297, "default": 8},
     "text": {"type": "text", "default": "", "max_len": 300},
     "qr_content": {"type": "enum", "choices": list(ELEMENT_QR_CONTENTS), "default": "summary"},
     "qr_text": {"type": "text", "default": "", "max_len": 500},
@@ -1130,6 +1156,8 @@ def default_body(doc_type: str, paper: str, renderer: str) -> dict[str, Any]:
     if family == "label":
         body["paper_size"] = dict(DEFAULT_LABEL_SIZE)
         body["layout"] = dict(LABEL_LAYOUT_DEFAULTS)
+    elif family in ORIENTATION_FAMILIES:
+        body["orientation"] = default_orientation(doc_type)
     blocks = []
     for block_type in DEFAULT_ORDER[family]:
         options = _default_options(family, block_type)
@@ -1249,6 +1277,14 @@ def _validate_paper_size(size: Any) -> dict[str, float]:
             )
         normalized[key] = round(float(value), 1)
     return normalized
+
+
+def _validate_orientation(raw: Any, doc_type: str) -> str:
+    if raw is None:
+        return default_orientation(doc_type)
+    if raw not in ORIENTATION_CHOICES:
+        raise TemplateValidationError("ORIENTATION_INVALID", t("PT_ORIENTATION_INVALID", value=repr(raw)))
+    return str(raw)
 
 
 def _validate_label_layout(raw: Any) -> dict[str, Any]:
@@ -1470,6 +1506,10 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
         "schema": SCHEMA_VERSION,
         "settings": _validate_template_settings(body.get("settings")),
     }
+    if family in ORIENTATION_FAMILIES:
+        result["orientation"] = _validate_orientation(body.get("orientation"), doc_type)
+    elif "orientation" in body:
+        raise TemplateValidationError("ORIENTATION_NOT_ALLOWED", t("PT_ORIENTATION_NOT_ALLOWED"))
     if family == "label":
         result["paper_size"] = _validate_paper_size(body.get("paper_size", DEFAULT_LABEL_SIZE))
         result["layout"] = _validate_label_layout(body.get("layout"))
@@ -1581,6 +1621,11 @@ def hydrate_body(doc_type: str, paper: str, renderer: str, body: Optional[dict[s
         result["layout"] = {
             key: raw_layout.get(key, deepcopy(default)) for key, default in LABEL_LAYOUT_DEFAULTS.items()
         }
+    elif doc_family(doc_type, paper) in ORIENTATION_FAMILIES:
+        raw_orientation = body.get("orientation")
+        result["orientation"] = (
+            raw_orientation if raw_orientation in ORIENTATION_CHOICES else default_orientation(doc_type)
+        )
     return result
 
 
@@ -1927,6 +1972,12 @@ def get_meta() -> dict[str, Any]:
         "doc_families": DOC_FAMILY,
         "default_order": DEFAULT_ORDER,
         "default_disabled": {k: sorted(v) for k, v in _DOC_DEFAULT_DISABLED.items()},
+        "orientation": {
+            "choices": [{"key": key, "label": "Vertical" if key == "portrait" else "Horizontal"} for key in ORIENTATION_CHOICES],
+            "defaults": {doc_type: default_orientation(doc_type) for doc_type in DOC_TYPES},
+            "supported_families": list(ORIENTATION_FAMILIES),
+            "label_supported": True,
+        },
         "label_limits": {k: {"min": v[0], "max": v[1]} for k, v in LABEL_SIZE_LIMITS.items()},
         "default_label_size": DEFAULT_LABEL_SIZE,
         "label_layout": {
