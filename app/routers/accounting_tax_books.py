@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 
 from app.database import get_session
 from app.deps import Actor, get_current_actor, has_permission
-from app.fiscal.models import FiscalZReport, TaxBookEntry, TaxBookRun, TaxProfile
+from app.fiscal.models import TaxBookEntry, TaxBookRun, TaxProfile
 from app.services.accounting_contract import (
     TaxBookGeneratePayload,
     TaxBookLockPayload,
@@ -23,6 +23,7 @@ from app.services.accounting_format import (
     flags,
     money,
     percent,
+    z_payload,
 )
 from app.services.audit import log_action
 from app.services.tax_book_export_service import (
@@ -161,29 +162,6 @@ def _entry_payload(entry: TaxBookEntry, source_date: Optional[date]) -> dict:
     }
 
 
-def _z_payload(report: FiscalZReport) -> dict:
-    return {
-        "id": report.id,
-        "terminal_id": report.terminal_id,
-        "z_no": report.z_no,
-        "business_date": datetime_text(report.business_date),
-        "invoice_from": report.invoice_from,
-        "invoice_to": report.invoice_to,
-        "invoice_count": report.invoice_count,
-        "gross_bs": money(report.gross_bs),
-        "exempt_bs": money(report.exempt_bs),
-        "base_bs": money(report.base_bs),
-        "tax_bs": money(report.tax_bs),
-        "igtf_bs": money(report.igtf_bs),
-        "total_bs": money(report.total_bs),
-        "erp_total_bs": money(report.erp_total_bs),
-        "diff_bs": money(report.diff_bs),
-        "status": report.status,
-        "diff_detail": report.diff_detail,
-        "closed_by": report.closed_by,
-        "created_at": datetime_text(report.created_at),
-    }
-
 
 def _latest_run(
     session: Session,
@@ -275,7 +253,7 @@ def _detail_payload(session: Session, run: TaxBookRun) -> dict:
     voided: list[dict] = []
     if run.book == BOOK_SALES:
         z_reports = [
-            _z_payload(item)
+            z_payload(item)
             for item in collect_z_reports(
                 session,
                 period_start=run.period_start,

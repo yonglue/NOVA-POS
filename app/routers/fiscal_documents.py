@@ -251,6 +251,7 @@ def reprint_fiscal_document(
                 },
             )
         driver = build_driver(terminal)
+        reprinted_number = payload.number
         try:
             if payload.number:
                 result = driver.reprint_document(
@@ -258,11 +259,11 @@ def reprint_fiscal_document(
                 )
             elif payload.doc_type == "F":
                 # 不给编号就是"重打最后一份发票"；用 S1 的票号，别用 RU 打错单据。
-                number = driver.last_number_of("F")
-                result = driver.reprint_document("F", number, None)
+                reprinted_number = driver.last_number_of("F")
+                result = driver.reprint_document("F", reprinted_number, None)
             else:
-                number = driver.last_number_of(payload.doc_type)
-                result = driver.reprint_document(payload.doc_type, number, None)
+                reprinted_number = driver.last_number_of(payload.doc_type)
+                result = driver.reprint_document(payload.doc_type, reprinted_number, None)
         finally:
             driver.close()
     except FiscalDomainError as exc:
@@ -289,14 +290,14 @@ def reprint_fiscal_document(
         actor.username,
         actor.role,
         "FISCAL_DOCUMENT_REPRINTED",
-        f"{terminal.code} / {payload.doc_type} / {payload.number or 'último'}",
+        f"{terminal.code} / {payload.doc_type} / {reprinted_number or 'último'}",
     )
     session.commit()
     return {
         "status": "success",
         "terminal_id": terminal.id,
         "doc_type": payload.doc_type,
-        "number": payload.number,
+        "number": reprinted_number,
         "warnings": list(result.capability_warnings),
     }
 

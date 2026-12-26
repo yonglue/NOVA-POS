@@ -152,3 +152,32 @@ def test_probe_unknown_agent(client: TestClient, session: Session):
     res = client.post("/api/fiscal/agents/nope/probe")
     assert res.status_code == 404
     assert res.json()["detail"]["code"] == "AGENT_NOT_FOUND"
+
+
+def test_register_agent_handles_domain_error_and_rate_limits(client: TestClient, session: Session, monkeypatch):
+    from app.fiscal.service import FiscalDomainError
+    from app.routers import fiscal_terminals as rt
+
+    def fail_resolve(*args, **kwargs):
+        raise FiscalDomainError("TERMINAL_DISABLED", "disabled", status_code=409)
+
+    monkeypatch.setattr(rt, "resolve_workstation_terminal", fail_resolve)
+    rate_key = "testclient|caja-missing"
+    rt.fiscal_agent_register_limiter.reset(rate_key)
+    try:
+        for _ in range(5):
+            res = client.post(
+                "/api/fiscal/agents/register",
+                json={"terminal_id": "caja-missing"},
+                headers={"Authorization": "Bearer wrong-key"},
+            )
+            assert res.status_code == 409
+            assert res.json()["detail"]["code"] == "TERMINAL_DISABLED"
+        blocked = client.post(
+            "/api/fiscal/agents/register",
+            json={"terminal_id": "caja-missing"},
+            headers={"Authorization": "Bearer wrong-key"},
+        )
+        assert blocked.status_code == 429
+    finally:
+        rt.fiscal_agent_register_limiter.reset(rate_key)

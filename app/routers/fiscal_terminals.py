@@ -401,7 +401,14 @@ def register_fiscal_agent(
             detail=f"Demasiados intentos fallidos de registro. Espere {wait}s.",
             headers={"Retry-After": str(wait)},
         )
-    terminal = resolve_workstation_terminal(session, workstation_id=wifi)
+    try:
+        terminal = resolve_workstation_terminal(session, workstation_id=wifi)
+    except FiscalDomainError as exc:
+        fiscal_agent_register_limiter.record_failure(rate_key)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
     expected = str(terminal_config(terminal).get("agent_key") or "").strip()
     supplied = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
     if not expected:
