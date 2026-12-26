@@ -269,11 +269,11 @@ def _normalize_columns(doc_type: str, raw: Any, legacy_opts: Any = None) -> list
         normalized.append(
             {"key": key, "visible": visible, "width": width, "align": align, "label": label}
         )
-    for spec in specs:
-        if spec["key"] in seen:
-            continue
-        default_entry = _default_columns(doc_type, legacy_opts)
-        normalized.append(next(e for e in default_entry if e["key"] == spec["key"]))
+    missing = [spec for spec in specs if spec["key"] not in seen]
+    if missing:
+        defaults_by_key = {e["key"]: e for e in _default_columns(doc_type, legacy_opts)}
+        for spec in missing:
+            normalized.append(defaults_by_key[spec["key"]])
     return normalized
 
 
@@ -1099,7 +1099,7 @@ def _validate_paper_size(size: Any) -> dict[str, float]:
     normalized: dict[str, float] = {}
     for key in ("width_mm", "height_mm"):
         value = size.get(key)
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
             raise TemplateValidationError("PAPER_SIZE_INVALID", f"paper_size.{key} 必须是数字（毫米）")
         lo, hi = LABEL_SIZE_LIMITS[key]
         if value < lo or value > hi:
@@ -1219,13 +1219,20 @@ def validate_body(body: Any, *, doc_type: str, paper: str, renderer: str) -> dic
             }
         )
 
+    overrides = _PAPER_OPTION_OVERRIDES.get(paper, {})
+    doc_overrides = _DOC_OPTION_OVERRIDES.get(doc_type, {})
     for block_type in order:
         if block_type not in seen:
+            options = _default_options(family, block_type)
+            options.update(overrides.get(block_type, {}))
+            options.update(doc_overrides.get(block_type, {}))
+            if block_type == "items" and doc_type in TABLE_COLUMN_DEFS:
+                options["columns"] = _default_columns(doc_type, options)
             normalized_blocks.append(
                 {
                     "type": block_type,
                     "enabled": False,
-                    "options": _default_options(family, block_type),
+                    "options": options,
                 }
             )
 
@@ -1587,13 +1594,16 @@ def activate_version(
     if target.status == STATUS_ACTIVE:
         return target
     now = _utcnow()
+    actor_name = (username or "")[:64]
     for row in rows:
         if row.status == STATUS_ACTIVE:
             row.status = STATUS_ARCHIVED
             row.updated_at = now
+            row.updated_by = actor_name
             session.add(row)
     target.status = STATUS_ACTIVE
     target.updated_at = now
+    target.updated_by = actor_name
     session.add(target)
     session.flush()
     return target
@@ -1639,11 +1649,13 @@ def reset_template(
     """恢复内置默认：停用当前生效的自定义版本（历史保留）。返回被停用的条数。不 commit。"""
     ensure_combo(doc_type, paper, renderer)
     now = _utcnow()
+    actor_name = (username or "")[:64]
     deactivated = 0
     for row in _rows_for_key(session, doc_type, paper, renderer, store_id):
         if row.status == STATUS_ACTIVE:
             row.status = STATUS_ARCHIVED
             row.updated_at = now
+            row.updated_by = actor_name
             session.add(row)
             deactivated += 1
     session.flush()

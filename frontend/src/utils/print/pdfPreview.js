@@ -690,7 +690,7 @@ function metaBlock(block, model) {
       )
       .join("")}</div>`;
   }
-  const lines = (model.metaLines || []).filter((line) => on(o, line.key, true));
+  const lines = (model.metaLines || []).filter((line) => on(o, `show_${line.key}`, true));
   if (!lines.length) return "";
   return `<div class="meta-grid">${lines
     .map(

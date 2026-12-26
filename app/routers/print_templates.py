@@ -251,22 +251,23 @@ def delete_draft_template(
     except svc.TemplateNotFoundError as exc:
         _raise_not_found(exc)
 
-    log_action(
-        session=session,
-        username=actor.username,
-        role=actor.role,
-        action="PRINT_TEMPLATE_DELETE_DRAFT",
-        details=(
-            f"Eliminar borrador de plantilla de impresión {doc_type}/{paper}/{renderer} "
-            f"v{','.join(str(v) for v in deleted_versions) or '—'}"
-        ),
-        after={
-            "doc_type": doc_type,
-            "paper": paper,
-            "renderer": renderer,
-            "deleted_versions": deleted_versions,
-        },
-    )
+    if deleted_versions:
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="PRINT_TEMPLATE_DELETE_DRAFT",
+            details=(
+                f"Eliminar borrador de plantilla de impresión {doc_type}/{paper}/{renderer} "
+                f"v{','.join(str(v) for v in deleted_versions)}"
+            ),
+            after={
+                "doc_type": doc_type,
+                "paper": paper,
+                "renderer": renderer,
+                "deleted_versions": deleted_versions,
+            },
+        )
     session.commit()
     resolved = svc.resolve_template(session, doc_type, paper, renderer)
     return {

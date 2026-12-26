@@ -272,11 +272,11 @@ def test_delete_draft_deletes_only_drafts_and_keeps_active_history(client, sessi
     # 不能通过草稿接口删除已发布版本
     assert client.delete(f"{BASE}/quotation/a4/pdf/draft?version=1").status_code == 404
     assert client.delete(f"{BASE}/quotation/a4/pdf/draft?version=99").status_code == 404
-    # 删除操作写审计日志
+    # 删除操作写审计日志（空操作不写日志）
     logs = session.exec(
         select(AuditLog).where(AuditLog.action == "PRINT_TEMPLATE_DELETE_DRAFT")
     ).all()
-    assert len(logs) == 3
+    assert len(logs) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -887,3 +887,40 @@ def test_positions_style_fields_validate():
         with pytest.raises(svc.TemplateValidationError) as exc:
             svc.validate_body(bad, doc_type="sales_order", paper="a4", renderer="pdf")
         assert exc.value.code == code, field
+
+
+def test_validate_body_missing_items_applies_overrides_and_columns():
+    body = svc.default_body("sales_order", "a4", "pdf")
+    body["blocks"] = [b for b in body["blocks"] if b["type"] != "items"]
+    validated = svc.validate_body(body, doc_type="sales_order", paper="a4", renderer="pdf")
+    items = next(b for b in validated["blocks"] if b["type"] == "items")
+    assert items["enabled"] is False
+    assert "columns" in items["options"]
+    assert items["options"]["columns"] == svc._default_columns("sales_order", items["options"])
+
+
+def test_validate_paper_size_rejects_non_finite():
+    for bad_value in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(svc.TemplateValidationError) as exc:
+            svc._validate_paper_size({"width_mm": bad_value, "height_mm": 40})
+        assert exc.value.code == "PAPER_SIZE_INVALID"
+
+
+def test_activate_and_reset_record_updated_by(session):
+    v1 = svc.save_template(
+        session, "sales_order", "a4", "pdf", svc.default_body("sales_order", "a4", "pdf"), username="alice"
+    )
+    v2 = svc.save_template(
+        session, "sales_order", "a4", "pdf", svc.default_body("sales_order", "a4", "pdf"), username="bob"
+    )
+    svc.activate_version(session, "sales_order", "a4", "pdf", v1.version, username="carol")
+    svc.activate_version(session, "sales_order", "a4", "pdf", v2.version, username="dave")
+    session.refresh(v1)
+    session.refresh(v2)
+    assert v1.updated_by == "dave"
+    assert v2.updated_by == "dave"
+
+    deactivated = svc.reset_template(session, "sales_order", "a4", "pdf", username="erin")
+    assert deactivated == 1
+    session.refresh(v2)
+    assert v2.updated_by == "erin"

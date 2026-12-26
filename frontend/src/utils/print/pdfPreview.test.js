@@ -63,6 +63,43 @@ describe("pdf preview html", () => {
     expect(html).not.toContain("Vuelto");
   });
 
+  it("applies pdf family meta switches", () => {
+    const html = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: [
+        {
+          type: "meta",
+          enabled: true,
+          options: {
+            show_status: false,
+            show_terms: false,
+            show_due_date: false,
+            show_delivery: false,
+          },
+        },
+      ],
+    });
+    expect(html).not.toContain('data-block-type="meta"');
+    expect(html).not.toContain("Estado");
+    expect(html).not.toContain("Condición");
+    expect(html).not.toContain("Vencimiento");
+    expect(html).not.toContain("Entrega estimada");
+
+    const partial = renderPdfPreviewHtml("sales_order", "a4", {
+      blocks: [
+        {
+          type: "meta",
+          enabled: true,
+          options: { show_status: true, show_terms: false, show_due_date: false, show_delivery: false },
+        },
+      ],
+    });
+    expect(partial).toContain('data-block-type="meta"');
+    expect(partial).toContain("Estado");
+    expect(partial).not.toContain("Condición");
+    expect(partial).not.toContain("Vencimiento");
+    expect(partial).not.toContain("Entrega estimada");
+  });
+
   it("applies statement switches", () => {
     const html = renderPdfPreviewHtml("client_statement", "a4", {
       blocks: [

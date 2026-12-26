@@ -1330,6 +1330,17 @@
       @cancel="cancelDeleteDraft"
       @confirm="confirmDeleteDraft"
     />
+
+    <!-- 切换组合放弃未保存修改确认 -->
+    <ConfirmDialog
+      :visible="discardDialogVisible"
+      :title="$tv('Descartar cambios')"
+      :message="$tv('Hay cambios sin guardar. ¿Descartar?')"
+      :cancel-text="$tv('Cancelar')"
+      :confirm-text="$tv('Descartar')"
+      @cancel="cancelDiscardCombo"
+      @confirm="confirmDiscardCombo"
+    />
   </div>
 </template>
 
@@ -1376,6 +1387,8 @@ const deletingDraft = ref(false);
 const deletingDraftVersion = ref(0);
 const deleteDraftDialogVisible = ref(false);
 const deleteDraftTargetVersion = ref(null);
+const discardDialogVisible = ref(false);
+const discardTargetCombo = ref(null);
 const activating = ref(0);
 const importInput = ref(null);
 const diffOpen = ref(false);
@@ -2681,8 +2694,24 @@ let comboRequestId = 0;
 function switchCombo(combo) {
   if (!combo || isSelected(combo)) return;
   revertUnchangedLayoutOnExit();
-  if (dirty.value && !window.confirm(localize("Hay cambios sin guardar. ¿Descartar?"))) return;
+  if (dirty.value) {
+    discardTargetCombo.value = combo;
+    discardDialogVisible.value = true;
+    return;
+  }
   selectCombo(combo);
+}
+
+function cancelDiscardCombo() {
+  discardDialogVisible.value = false;
+  discardTargetCombo.value = null;
+}
+
+function confirmDiscardCombo() {
+  const combo = discardTargetCombo.value;
+  discardDialogVisible.value = false;
+  discardTargetCombo.value = null;
+  if (combo) selectCombo(combo);
 }
 
 async function selectCombo(combo) {
@@ -2895,7 +2924,19 @@ function diffBodies(baseBody, nextBody) {
   for (const type of new Set([...Object.keys(basePositions), ...Object.keys(nextPositions)])) {
     const aBox = basePositions[type] || {};
     const bBox = nextPositions[type] || {};
-    for (const key of ["x_mm", "y_mm", "w_mm", "h_mm"]) {
+    for (const key of [
+      "x_mm",
+      "y_mm",
+      "w_mm",
+      "h_mm",
+      "font_scale",
+      "align",
+      "padding_mm",
+      "border",
+      "border_width_mm",
+      "border_color",
+      "background_color",
+    ]) {
       if (JSON.stringify(aBox[key]) !== JSON.stringify(bBox[key])) {
         rows.push({
           label: `positions.${type}.${key}`,
