@@ -168,164 +168,23 @@
     </div>
 
     <!-- ==================== TASAS BCV ==================== -->
-    <div
+    <SettingsBcvRatePanel
       v-if="activeTab === 'tasas'"
-      class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
-    >
-      <div class="min-w-0 space-y-4">
-        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <div class="flex items-start gap-3 border-b border-line pb-4">
-            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
-              <TrendingUp :size="20" />
-            </div>
-            <div class="min-w-0">
-              <h3 class="text-base font-bold text-primary">{{ $tv("Configuración de Tasa") }}</h3>
-            </div>
-            <span
-              data-testid="system-rate-lock"
-              class="ml-auto shrink-0 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider"
-              :class="showBillingRate ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
-            >
-              {{ showBillingRate ? $tv("Bloqueada hoy") : $tv("Sin bloqueo") }}
-            </span>
-          </div>
-
-          <div class="mt-5">
-            <label class="text-sm font-black text-primary">{{ tExt.rateTitle }}</label>
-            <p class="mt-1 text-xs leading-relaxed text-secondary">{{ tExt.rateDesc }}</p>
-            <div class="mt-3 flex items-center gap-3">
-              <div class="relative flex-1">
-                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-muted">Bs.</span>
-                <input
-                  v-model.number="rateInput"
-                  data-testid="system-bcv-rate"
-                  type="number"
-                  step="0.0001"
-                  :disabled="!canManageRate"
-                  class="w-full rounded-xl border border-line bg-surface py-4 pl-12 pr-4 text-2xl font-black font-mono text-primary outline-none transition-colors focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
-                />
-              </div>
-              <div class="whitespace-nowrap text-xs font-bold text-muted">/ 1 USD</div>
-            </div>
-          </div>
-
-          <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div class="rounded-lg border border-line bg-surface px-4 py-3">
-              <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Fuente") }}</p>
-              <p class="mt-1 text-sm font-black text-primary">{{ rateSourceLabel }}</p>
-            </div>
-            <div class="rounded-lg border border-line bg-surface px-4 py-3">
-              <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Última actualización") }}</p>
-              <p class="mt-1 text-sm font-black text-primary">{{ rateUpdatedLabel }}</p>
-            </div>
-            <div class="rounded-lg border border-line bg-surface px-4 py-3">
-              <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Bloqueada para") }}</p>
-              <p class="mt-1 font-mono text-sm font-black text-primary">{{ rateMeta.lock_date || "—" }}</p>
-            </div>
-          </div>
-
-          <p v-if="referenceRateLabel" class="mt-3 text-[11px] font-bold text-muted">
-            {{ referenceRateLabel }}
-          </p>
-
-          <div v-if="canManageRate" class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
-            <AppButton
-              variant="secondary"
-              class="h-11 min-w-[150px]"
-              :loading="isFetchingRate"
-              :icon="RefreshCw"
-              @click="autoFetchRate"
-            >
-              {{ isFetchingRate ? tExt.fetching : tExt.btnFetchOnline }}
-            </AppButton>
-            <AppButton
-              variant="primary"
-              class="h-11 min-w-[150px]"
-              data-testid="system-save-rate"
-              :icon="Save"
-              write-action
-              @click="saveRate"
-            >
-              {{ tExt.btnSaveRate }}
-            </AppButton>
-          </div>
-        </div>
-
-        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-            <div>
-              <h3 class="text-base font-bold text-primary">{{ $tv("Historial de tasa BCV") }}</h3>
-              <p class="mt-0.5 text-xs text-muted">{{ $tv("Un valor por día; las ventas guardan su propia tasa.") }}</p>
-            </div>
-          </div>
-
-          <div v-if="isLoadingRateHistory && rateHistory.length === 0" class="py-8 text-center text-sm text-muted">
-            {{ $tv("Cargando...") }}
-          </div>
-          <div v-else-if="rateHistory.length === 0" class="py-8 text-center text-sm text-muted">
-            {{ $tv("Todavía no hay tasas registradas.") }}
-          </div>
-          <BaseTable
-            v-else
-            embedded
-            class="mt-3"
-            :columns="rateColumns"
-            :data="rateHistory"
-            row-key="date"
-            min-width="min-w-[520px]"
-            :sticky-first-column="false"
-            :empty-text="$tv('Todavía no hay tasas registradas.')"
-          >
-            <template #cell-date="{ row }">
-              <span class="font-mono text-[13px] font-bold text-primary">{{ row.date }}</span>
-            </template>
-            <template #cell-rate="{ row }">
-              <span class="font-mono text-[13px] font-black text-primary tabular-nums">
-                {{ formatNumber(row.rate, 4) }}
-              </span>
-            </template>
-            <template #cell-source="{ row }">
-              <span
-                class="rounded px-1.5 py-0.5 text-[10px] font-black uppercase"
-                :class="row.source === 'manual' ? 'bg-warning/10 text-warning' : 'bg-accent/10 text-accent'"
-              >
-                {{ row.source === 'manual' ? $tv("Manual") : $tv("Oficial") }}
-              </span>
-            </template>
-            <template #cell-operator="{ row }">
-              <span class="text-[13px] text-secondary">{{ row.operator || "—" }}</span>
-            </template>
-          </BaseTable>
-        </div>
-      </div>
-
-      <aside class="min-w-0 space-y-4">
-        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Tasa vigente") }}</p>
-          <p class="mt-1 font-mono text-3xl font-black text-primary">{{ formattedRate }}</p>
-          <p class="text-xs font-bold text-muted">Bs / USD</p>
-          <div class="mt-4 flex flex-wrap items-center gap-2">
-            <span
-              class="rounded-md px-2 py-1 text-[10px] font-black uppercase"
-              :class="rateMeta.stale ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'"
-            >
-              {{ rateMeta.stale ? $tv("Desactualizada") : $tv("Actualizada") }}
-            </span>
-            <span class="text-[11px] font-bold text-muted">{{ rateSourceLabel }}</span>
-          </div>
-        </div>
-
-        <div class="rounded-xl border border-line bg-surface p-5 text-xs leading-relaxed text-muted shadow-sm">
-          <p class="font-bold text-primary">{{ $tv("Cómo se aplica") }}</p>
-          <ul class="mt-2 space-y-2">
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La tasa se bloquea una vez al día; la actualización automática no la cambia.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Obtener Online cambia a modo automático; si el día ya está bloqueado, no lo reemplaza.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Las ventas ya guardadas conservan su tasa histórica.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Caja y reportes del día usan la tasa bloqueada.") }}</span></li>
-          </ul>
-        </div>
-      </aside>
-    </div>
+      v-model:rate-input="rateInput"
+      :show-billing-rate="showBillingRate"
+      :can-manage-rate="canManageRate"
+      :t-ext="tExt"
+      :rate-source-label="rateSourceLabel"
+      :rate-updated-label="rateUpdatedLabel"
+      :rate-meta="rateMeta"
+      :reference-rate-label="referenceRateLabel"
+      :is-fetching-rate="isFetchingRate"
+      :rate-history="rateHistory"
+      :rate-columns="rateColumns"
+      :formatted-rate="formattedRate"
+      @auto-fetch="autoFetchRate"
+      @save="saveRate"
+    />
 
     <!-- ==================== RESPALDOS & 数据库清理 ==================== -->
     <div
@@ -438,91 +297,20 @@
     </div>
 
     <!-- ==================== EXPORTAR / IMPORTAR ==================== -->
-    <div v-if="activeTab === 'exportar'" class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div class="min-w-0 space-y-4">
-        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5 flex flex-col">
-          <div class="flex items-center gap-3 border-b border-line pb-4">
-            <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
-              <FileSpreadsheet :size="20" />
-            </div>
-            <div>
-              <h3 class="font-bold text-primary text-base">{{ tExt.exportTitle }}</h3>
-              <p class="text-xs text-muted mt-0.5">{{ tExt.exportSub }}</p>
-            </div>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <AppButton variant="secondary" size="lg" block :icon="FileSpreadsheet" @click="$emit('export-parts')">
-              {{ tExt.btnExportParts }}
-            </AppButton>
-            <AppButton variant="secondary" size="lg" block :icon="FileSpreadsheet" @click="$emit('export-clients')">
-              {{ tExt.btnExportClients }}
-            </AppButton>
-          </div>
-          <AppButton variant="secondary" size="lg" block class="mt-auto" :icon="Database" @click="$emit('download-db')">
-            {{ tExt.btnDownloadDb }}
-          </AppButton>
-        </div>
-
-        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
-          <div class="flex items-center gap-3 border-b border-line pb-4">
-            <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
-              <UploadCloud :size="20" />
-            </div>
-            <div>
-              <h3 class="font-bold text-primary text-base">{{ tExt.importTitle }}</h3>
-              <p class="text-xs text-muted mt-0.5">{{ tExt.importSub }}</p>
-            </div>
-          </div>
-          <div class="flex gap-2">
-            <AppButton variant="ghost" size="md" class="flex-1 text-success bg-success/10 hover:bg-success/15 ring-1 ring-success/25" :icon="Download" @click="downloadTemplate">
-              {{ tExt.btnDownloadTemplate }}
-            </AppButton>
-          </div>
-          <div class="border-2 border-dashed border-line rounded-xl p-6 text-center hover:bg-surface-raised transition-colors flex-1 flex flex-col justify-center">
-            <input type="file" ref="fileInputRef" accept=".csv, .xlsx, .xls" @change="handleFileSelect" class="w-full text-xs text-muted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-accent/10 file:text-accent hover:file:bg-accent/20 cursor-pointer" />
-            <p class="text-[11px] text-muted mt-3">{{ tExt.fileHint }}</p>
-          </div>
-          <label v-if="selectedFile" class="mt-3 flex items-start gap-2 text-xs text-muted cursor-pointer">
-            <input type="checkbox" v-model="syncStock" class="mt-0.5 accent-accent" />
-            <span>{{ tExt.stockSyncLabel }}</span>
-          </label>
-          <div v-if="selectedFile" class="mt-2 flex gap-2">
-            <AppButton variant="secondary" size="md" block :icon="Eye" @click="uploadCsv(true)">
-              {{ tExt.btnPreviewImport }}
-            </AppButton>
-            <AppButton variant="primary" size="md" block :icon="UploadCloud" write-action @click="uploadCsv(false)">
-              {{ tExt.btnConfirmImport }}
-            </AppButton>
-          </div>
-          <div v-if="previewResult" class="mt-2 rounded-lg border border-line bg-surface-raised p-3 text-xs text-muted space-y-1">
-            <p class="font-semibold text-primary">{{ tExt.previewTitle }}</p>
-            <p>{{ tExt.previewCreate }}: {{ previewResult.created_count }} · {{ tExt.previewUpdate }}: {{ previewResult.updated_count }} · {{ tExt.previewSkip }}: {{ previewResult.skipped_count }} · {{ tExt.previewStock }}: {{ previewResult.stock_adjusted_count }}</p>
-          </div>
-        </div>
-      </div>
-
-      <aside class="min-w-0 space-y-4" data-testid="export-guide">
-        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-          <h3 class="text-base font-bold text-primary">{{ $tv("Guía rápida") }}</h3>
-          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Descargue primero una copia de seguridad antes de importar en masa.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Use la plantilla y revise que las columnas coincidan antes de subir el archivo.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Ejecute Vista previa y confirme solo si los conteos son correctos.") }}</span></li>
-          </ol>
-        </div>
-        <div class="rounded-xl border border-line bg-surface p-5 text-xs leading-relaxed text-muted shadow-sm">
-          <p class="font-bold text-primary">{{ $tv("Buenas prácticas") }}</p>
-          <ul class="mt-2 space-y-2">
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Exportar productos y clientes no modifica datos.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La importación actualiza por código/marca; no borra los productos que no aparecen en el archivo.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Si activa sincronizar stock, se generarán movimientos de ajuste.") }}</span></li>
-          </ul>
-        </div>
-        <div class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs leading-relaxed text-warning">
-          {{ $tv("No cierre la pestaña durante una importación. Si algo falla, restaure el respaldo descargado.") }}
-        </div>
-      </aside>
-    </div>
+    <SettingsExportImportPanel
+      v-if="activeTab === 'exportar'"
+      v-model:sync-stock="syncStock"
+      :t-ext="tExt"
+      :selected-file="selectedFile"
+      :preview-result="previewResult"
+      @export-parts="$emit('export-parts')"
+      @export-clients="$emit('export-clients')"
+      @download-db="$emit('download-db')"
+      @download-template="downloadTemplate"
+      @file-select="handleFileSelect"
+      @preview-import="uploadCsv(true)"
+      @confirm-import="uploadCsv(false)"
+    />
 
     <!-- ==================== TERMINAL FISCAL ==================== -->
     <DeviceManagerView
@@ -1503,9 +1291,9 @@
 <script setup>
 import { ref, onMounted, computed, watch, defineAsyncComponent } from "vue";
 import {
-  Database, Building2, TrendingUp, ShieldCheck, Eraser, FileSpreadsheet,
+  Building2, ShieldCheck, Eraser,
   UploadCloud,
-  Eye, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
+  Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown,
   FileText, Network, Copy, ClipboardCheck, Stethoscope
 } from "lucide-vue-next";
@@ -1513,7 +1301,6 @@ import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 
 import BaseModal from "./ui/BaseModal.vue";
-import BaseTable from "./ui/BaseTable.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { systemApi } from "../api/system";
@@ -1538,6 +1325,8 @@ import { useAutoUpdate } from "../composables/useAutoUpdate";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SettingsPrinterPanel from "./settings/SettingsPrinterPanel.vue";
 import SettingsSecurityPanel from "./settings/SettingsSecurityPanel.vue";
+import SettingsBcvRatePanel from "./settings/SettingsBcvRatePanel.vue";
+import SettingsExportImportPanel from "./settings/SettingsExportImportPanel.vue";
 const PrintTemplatesPanel = defineAsyncComponent(() => import("./PrintTemplatesPanel.vue"));
 const UsersView = defineAsyncComponent(() => import("./UsersView.vue"));
 const DeviceManagerView = defineAsyncComponent(() => import("./DeviceManagerView.vue"));
@@ -2114,7 +1903,6 @@ onMounted(() => {
 
 const {
   selectedFile,
-  fileInputRef,
   handleFileSelect,
   isImporting,
   importProgress,
