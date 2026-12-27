@@ -35,6 +35,8 @@ for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptogra
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 6;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "MASTER_PIN=%%P"
 REM Rescue account (superadmin): random per install, never hard-coded in the package.
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 18;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "SUPER_PASS=%%P"
+REM Mobile payment sync token: shared with cloud mirror/business DB sync config.
+for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 32;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "MOBILE_SYNC_TOKEN=%%P"
 
 REM Upgrade: keep the existing rescue password. superadmin.txt is rewritten below, so
 REM rotating the value would leave the customer with a password that no longer logs in
@@ -45,7 +47,12 @@ if exist "%INSTALL_DIR%\.env" (
     set /p OLD_SUPER=<"%TEMP%\nova_old_super.txt"
     del /q "%TEMP%\nova_old_super.txt" >nul 2>&1
     if defined OLD_SUPER set "SUPER_PASS=!OLD_SUPER!"
-    >> "%LOG_FILE%" echo [INFO] upgrade: rescue password preserved
+    >> "%TEMP%\nova_old_mobile.txt" powershell -NoProfile -Command "(Get-Content -LiteralPath '%INSTALL_DIR%\.env' | Where-Object {$_ -like 'TK_MOBILE_SYNC_TOKEN=*'} | Select-Object -First 1) -replace 'TK_MOBILE_SYNC_TOKEN=','' | ForEach-Object { $_.Trim() }"
+    set "OLD_MOBILE="
+    set /p OLD_MOBILE=<"%TEMP%\nova_old_mobile.txt"
+    del /q "%TEMP%\nova_old_mobile.txt" >nul 2>&1
+    if defined OLD_MOBILE set "MOBILE_SYNC_TOKEN=!OLD_MOBILE!"
+    >> "%LOG_FILE%" echo [INFO] upgrade: rescue password preserved; mobile sync token preserved
 )
 
 REM Use a pgpass file to avoid PGPASSWORD quoting issues.
@@ -96,6 +103,7 @@ if exist "%ENV_FILE%" (
 if defined ADMIN_PASS >> "%ENV_FILE%" echo TK_ADMIN_PASSWORD=!ADMIN_PASS!
 >> "%ENV_FILE%" echo TK_SUPERADMIN_USER=superadmin
 >> "%ENV_FILE%" echo TK_SUPERADMIN_PASSWORD=!SUPER_PASS!
+>> "%ENV_FILE%" echo TK_MOBILE_SYNC_TOKEN=!MOBILE_SYNC_TOKEN!
 >> "%ENV_FILE%" echo TK_CORS_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
 >> "%ENV_FILE%" echo TK_STRICT_SECURITY=0
 >> "%ENV_FILE%" echo TK_AUTO_CREATE_TABLES=1
@@ -224,6 +232,15 @@ if errorlevel 1 (
 ) else (
     icacls "%INSTALL_DIR%\instance\pg_super.txt" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
     >> "%LOG_FILE%" echo [INFO] pg_super.txt saved for in-app auto-update
+)
+REM Copy this token to cloud mirror.env (TK_MOBILE_SYNC_TOKEN) and store sync.env.ps1 ($MobileSyncToken).
+set "MOBILE_SYNC_FILE=%INSTALL_DIR%\instance\mobile_sync_token.txt"
+powershell -NoProfile -Command "[System.IO.File]::WriteAllText($env:MOBILE_SYNC_FILE, $env:MOBILE_SYNC_TOKEN, (New-Object System.Text.UTF8Encoding($false)))" >nul 2>&1
+if errorlevel 1 (
+    >> "%LOG_FILE%" echo [WARN] could not write instance\mobile_sync_token.txt
+) else (
+    icacls "%MOBILE_SYNC_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+    >> "%LOG_FILE%" echo [INFO] mobile_sync_token.txt saved
 )
 REM One-shot task created by the in-app updater: remove it after a successful run.
 schtasks /Delete /TN "NovaPOS-Update" /F >nul 2>&1

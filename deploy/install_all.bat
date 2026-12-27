@@ -144,6 +144,8 @@ for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64Str
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(6)).Replace('/','_').Replace('+','-')"') do set "MASTER_PIN=%%P"
 REM Rescue account (superadmin): random per install, never hard-coded.
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)).Replace('/','_').Replace('+','-')"') do set "SUPER_PASS=%%P"
+REM Mobile payment sync token: shared with cloud mirror/business DB sync config.
+for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).Replace('/','_').Replace('+','-')"') do set "MOBILE_SYNC_TOKEN=%%P"
 
 REM Upgrade: keep the existing rescue password. This script rewrites both .env and
 REM superadmin.txt; rotating the value would leave superadmin.txt showing a password
@@ -154,7 +156,12 @@ if exist "%INSTALL_DIR%\.env" (
     set /p OLD_SUPER=<"%TEMP%\nova_old_super.txt"
     del /q "%TEMP%\nova_old_super.txt" >nul 2>&1
     if defined OLD_SUPER set "SUPER_PASS=!OLD_SUPER!"
-    echo [INFO] upgrade: rescue password preserved
+    > "%TEMP%\nova_old_mobile.txt" powershell -NoProfile -Command "(Get-Content -LiteralPath '%INSTALL_DIR%\.env' | Where-Object {$_ -like 'TK_MOBILE_SYNC_TOKEN=*'} | Select-Object -First 1) -replace 'TK_MOBILE_SYNC_TOKEN=','' | ForEach-Object { $_.Trim() }"
+    set "OLD_MOBILE="
+    set /p OLD_MOBILE=<"%TEMP%\nova_old_mobile.txt"
+    del /q "%TEMP%\nova_old_mobile.txt" >nul 2>&1
+    if defined OLD_MOBILE set "MOBILE_SYNC_TOKEN=!OLD_MOBILE!"
+    echo [INFO] upgrade: rescue password preserved; mobile sync token preserved
 )
 
 if "!DB_PWD!"=="" (
@@ -184,6 +191,7 @@ set "ENV_FILE=%INSTALL_DIR%\.env"
 >> "%ENV_FILE%" echo TK_ADMIN_USER=admin
 >> "%ENV_FILE%" echo TK_SUPERADMIN_USER=superadmin
 >> "%ENV_FILE%" echo TK_SUPERADMIN_PASSWORD=!SUPER_PASS!
+>> "%ENV_FILE%" echo TK_MOBILE_SYNC_TOKEN=!MOBILE_SYNC_TOKEN!
 >> "%ENV_FILE%" echo TK_CORS_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
 >> "%ENV_FILE%" echo TK_STRICT_SECURITY=0
 >> "%ENV_FILE%" echo TK_TRUST_PROXY=0
@@ -191,6 +199,16 @@ set "ENV_FILE=%INSTALL_DIR%\.env"
 >> "%ENV_FILE%" echo TK_STRICT_MIGRATION=0
 >> "%ENV_FILE%" echo TK_RATELIMIT_BACKEND=memory
 echo [OK] .env written to %ENV_FILE%
+
+if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
+set "MOBILE_SYNC_FILE=%INSTALL_DIR%\instance\mobile_sync_token.txt"
+powershell -NoProfile -Command "[System.IO.File]::WriteAllText($env:MOBILE_SYNC_FILE, $env:MOBILE_SYNC_TOKEN, (New-Object System.Text.UTF8Encoding($false)))" >nul 2>&1
+if errorlevel 1 (
+    echo [WARN] could not write instance\mobile_sync_token.txt
+) else (
+    icacls "%MOBILE_SYNC_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+    echo [OK] Mobile sync token saved to %MOBILE_SYNC_FILE%
+)
 
 REM ---------- Write db_credentials.bat (used by backup_daily.bat) ----------
 if not exist "%INSTALL_DIR%\deploy" mkdir "%INSTALL_DIR%\deploy"

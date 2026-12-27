@@ -8,7 +8,7 @@ $Psql   = "C:\Program Files\PostgreSQL\16\bin\psql.exe"
 $DbHost = "127.0.0.1"
 $DbPort = 5432
 $DbName = "tos_erp"
-$DbUser = "tos"
+$DbUser = "tos_erp"
 $DbPassword = "CHANGE_ME"
 
 # 云端接收机

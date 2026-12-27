@@ -51,9 +51,12 @@
 4. 成功后在任务计划里建每 5 分钟任务（动作指向 `C:\NovaPOS-CloudSync\sync_push.ps1`），运行账号要有 PostgreSQL 客户端和密钥读权限。
 5. 商品图片：装 rclone，配置 SFTP remote 指向 `/srv/tos-sync/uploads`，把
    `$RcloneRemote` 填成 `nova-sync:/srv/tos-sync/uploads`。不装则只同步数据库。
-6. 手机回款：在 `sync.env.ps1` 填 `$CloudBaseUrl`、`$LocalBaseUrl`、
-   `$MobileSyncToken`（与云端 `TK_MOBILE_SYNC_TOKEN` 一致）。`sync_push.ps1`
-   每次上传后会顺手跑 `mobile_sync.ps1`；也可以单独建每分钟任务：
+6. 手机回款：门店安装器会在 `C:\NovaPOS\instance\mobile_sync_token.txt`
+   生成同步令牌（升级时自动保留；同时写入 `.env` 的 `TK_MOBILE_SYNC_TOKEN`）。
+   把这个值同时填到云端 `/etc/nova-pos/mirror.env` 的 `TK_MOBILE_SYNC_TOKEN`
+   和门店 `sync.env.ps1` 的 `$MobileSyncToken`；再在 `sync.env.ps1` 填
+   `$CloudBaseUrl`、`$LocalBaseUrl`。`sync_push.ps1` 每次上传后会顺手跑
+   `mobile_sync.ps1`；也可以单独建每分钟任务：
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File C:\NovaPOS-CloudSync\mobile_sync.ps1

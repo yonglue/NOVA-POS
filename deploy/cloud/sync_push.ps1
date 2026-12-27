@@ -107,9 +107,14 @@ try {
             Write-SyncLog "同步商品图片到 $RcloneRemote"
             # 用 copy 而不是 sync：云端可能有早期只存在于云端的旧订单 PDF，
             # sync 会把它们当多余文件删除；copy 只上传/更新本地文件。
-            & $Rclone copy $UploadsDir $RcloneRemote --stats-one-line
-            if ($LASTEXITCODE -ne 0) {
-                Write-SyncLog "图片同步失败，退出码 $LASTEXITCODE；数据库快照已成功"
+            # 图片同步失败（含 rclone 未安装）只记日志，不能把已完成的数据库快照判为失败。
+            try {
+                & $Rclone copy $UploadsDir $RcloneRemote --stats-one-line
+                if ($LASTEXITCODE -ne 0) {
+                    Write-SyncLog "图片同步失败，退出码 $LASTEXITCODE；数据库快照已成功"
+                }
+            } catch {
+                Write-SyncLog "图片同步失败：$($_.Exception.Message)；数据库快照已成功"
             }
         } else {
             Write-SyncLog "未配置 RcloneRemote，跳过商品图片同步"

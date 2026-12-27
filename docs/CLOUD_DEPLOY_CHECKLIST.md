@@ -14,7 +14,7 @@
   - `tos_admin` 数据库密码、`tos_ro` 数据库密码（建议 `openssl rand -hex 24`，避免 URL 特殊字符）
   - `TK_MIRROR_OWNER_PASSWORD`（≥ 8 位，云端老板登录密码）
   - `TK_JWT_SECRET`（`openssl rand -base64 48`）
-  - `TK_MOBILE_SYNC_TOKEN`（`openssl rand -hex 32`，**门店和云端必须完全一致**）
+  - `TK_MOBILE_SYNC_TOKEN`：**直接使用门店 `C:\NovaPOS\instance\mobile_sync_token.txt` 的值**（安装器自动生成、升级保留）；云端 `mirror.env` 与门店 `sync.env.ps1` 的 `$MobileSyncToken` 必须完全一致
 - [ ] 门店商品图片同步方案已定：装 rclone 指向 `/srv/tos-sync/uploads`；不装则云端商品图会 404。
 - [ ] 老板确认：第一版云端只建一个老板账号、不可导出、只读查看；手机回款单独走受控写入口。
 
@@ -166,7 +166,7 @@
   - `$DbHost/$DbPort/$DbName/$DbUser/$DbPassword`（`tos_erp` 实际连接）
   - `$RemoteHost=<server-ip>`、`$RemoteUser=tos-sync`、`$RemoteDir=/srv/tos-sync/incoming`、`$SshKey=C:\NovaPOS-CloudSync\sync_id_ed25519`
   - `$CloudBaseUrl=https://<domain>`、`$LocalBaseUrl=http://127.0.0.1:8000`
-  - `$MobileSyncToken` 与云端 `TK_MOBILE_SYNC_TOKEN` 一致
+  - `$MobileSyncToken` 填门店 `C:\NovaPOS\instance\mobile_sync_token.txt` 的内容，并与云端 `TK_MOBILE_SYNC_TOKEN` 一致
   - 如需同步商品图片：装 rclone，配置 SFTP remote，填 `$Rclone` 和 `$RcloneRemote`
 - [ ] 先手工执行一次并确认成功：
 
@@ -220,5 +220,5 @@ sudo systemctl start tos-mirror-api
 - 每 5 分钟全量快照，切库会有 2–5 秒只读中断；单机 2C4G 无高可用。
 - 云端不跑 Alembic；门店和云端必须使用同一版本的数据库结构，版本不一致时接收脚本拒绝切库。
 - 导出入口关闭（`can_export=false`）；手机回款仅老板账号可用。
-- “今日/本月”按浏览器本地日期切分（Caracas 日界统一留到二期）；历史账号搬迁、会话强踢、告警也留到后续。
+- “今日/本月”已在移动端按 `America/Caracas` 切日（`veDate`），上线后需在 Caracas 23:30 / 北京 11:30 做边界回归；历史账号搬迁已由启动同步覆盖；会话强踢（按设备列会话）与告警仍留到后续。
 - 现有 `build_setup/NovaPOS_Setup_4.12.4.exe` 不是 4.12.8 安装包；4.12.8 正式交付用 GitHub Release `v4.12.8-build.32` 的 `NovaPOS_Setup_4.12.8.exe`（已 Windows 虚拟机实测）。
