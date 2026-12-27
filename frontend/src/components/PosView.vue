@@ -503,12 +503,6 @@ import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
 import PosRecallModal from "./pos/PosRecallModal.vue";
 import PosClientPicker from "./pos/PosClientPicker.vue";
 const ClientFormModal = defineAsyncComponent(() => import("./clients/ClientFormModal.vue"));
-import {
-  goodsTotalUsd as calcGoodsTotal,
-  grossGoodsTotalUsd as calcGrossGoodsTotal,
-  baseTotalUsd as calcBaseTotal,
-  taxTotalUsd as calcTaxTotal,
-} from "../utils/pos/calc";
 
 
 
@@ -531,6 +525,8 @@ import { usePosCustomerDisplay } from "../composables/usePosCustomerDisplay";
 import { usePosCheckoutConfirm } from "../composables/usePosCheckoutConfirm";
 import { usePosKeyboard } from "../composables/usePosKeyboard";
 import { usePosScanAdd } from "../composables/usePosScanAdd";
+import { usePosCartTotals } from "../composables/usePosCartTotals";
+import { usePosModeSwitch } from "../composables/usePosModeSwitch";
 import { useInventory } from "../composables/useInventory";
 import {
   startPrintAgentMonitor,
@@ -778,54 +774,20 @@ const canEditDiscount = computed(() => hasPermission("pos:discount"));
 const canEditClients = computed(
   () => hasPermission("clients:manage") || hasPermission("clients:edit"),
 );
-const catalogUnitPrice = (item) => {
-  if (!item) return 0;
-  if ((item.unit_code || "base") === "base") return Number(item.base_price) || 0;
-  return Number(item.packaging_price) || 0;
-};
-const manualPriceLines = computed(() =>
-  (props.cartItems || [])
-    .map((item) => {
-      const catalogPrice = catalogUnitPrice(item);
-      const submittedPrice = Number(item.price) || 0;
-      if (catalogPrice <= 0 || Math.abs(catalogPrice - submittedPrice) <= 0.01) {
-        return null;
-      }
-      return {
-        code: item.code,
-        name: item.name,
-        brand: item.brand,
-        unit_code: item.unit_code || "base",
-        catalog_price: catalogPrice,
-        submitted_price: submittedPrice,
-        difference: submittedPrice - catalogPrice,
-      };
-    })
-    .filter(Boolean),
-);
-const discountOverride = ref(null);
-// Detal / Facturación 默认 0 折扣；只有授权岗位可以手动加临时折扣。
-// 客户档案里的 discount_percent 不再自动带入这两个收银台。
-const clientDiscountPercent = computed(() => 0);
-const effectiveDiscountPercent = computed(() =>
-  discountOverride.value == null
-    ? clientDiscountPercent.value
-    : Math.min(100, Math.max(0, Number(discountOverride.value) || 0)),
-);
+const {
+  manualPriceLines,
+  discountOverride,
+  clientDiscountPercent,
+  effectiveDiscountPercent,
+  goodsTotalUsd,
+  grossGoodsUsd,
+  discountAmountUsd,
+  totalBaseUsd,
+  totalTaxUsd,
+} = usePosCartTotals({
+  cartItems: computed(() => props.cartItems),
+});
 
-const goodsTotalUsd = computed(() =>
-  calcGoodsTotal(props.cartItems, effectiveDiscountPercent.value),
-);
-const grossGoodsUsd = computed(() => calcGrossGoodsTotal(props.cartItems));
-const discountAmountUsd = computed(() =>
-  Math.max(0, Math.round((grossGoodsUsd.value - goodsTotalUsd.value) * 100) / 100),
-);
-const totalBaseUsd = computed(() =>
-  calcBaseTotal(props.cartItems, effectiveDiscountPercent.value),
-);
-const totalTaxUsd = computed(() =>
-  calcTaxTotal(goodsTotalUsd.value, totalBaseUsd.value),
-);
 const systemConfig = ref({
   company_name: "",
   rif: "",
@@ -1296,37 +1258,18 @@ const executeExitPos = () => {
   emit("exit-pos");
 };
 
-// 模式切换（Ctrl+M）：空车直切；车里有货先询问，确认后清空再切，客户保留。
-const modeSwitchConfirmVisible = ref(false);
-const pendingSaleMode = ref(null);
-const modeSwitchConfirmMessage = computed(() =>
-  localize(
-    pendingSaleMode.value === "mayor"
-      ? "¿Vaciar el carrito y cambiar a Mayor? Si desea conservar la venta, pausarla con F8."
-      : "¿Vaciar el carrito y cambiar a Detal? Si desea conservar la venta, pausarla con F8.",
-  ),
-);
-const requestSwitchSaleMode = (target) => {
-  if (!target) return;
-  const alreadyThere = target === "mayor" ? isMayor.value : !isMayor.value;
-  if (alreadyThere) return;
-  if (props.cartItems.length === 0) {
-    emit("switch-sale-mode", target);
-    return;
-  }
-  pendingSaleMode.value = target;
-  modeSwitchConfirmVisible.value = true;
-};
-const executeSwitchSaleMode = () => {
-  const target = pendingSaleMode.value;
-  modeSwitchConfirmVisible.value = false;
-  pendingSaleMode.value = null;
-  if (!target) return;
-  // 只清商品行，客户与折扣保留
-  emit("clear-cart");
-  selectedCartIndex.value = 0;
-  emit("switch-sale-mode", target);
-};
+const {
+  modeSwitchConfirmVisible,
+  modeSwitchConfirmMessage,
+  requestSwitchSaleMode,
+  executeSwitchSaleMode,
+} = usePosModeSwitch({
+  cartItems: computed(() => props.cartItems),
+  isMayor,
+  emit,
+  selectedCartIndex,
+  localize,
+});
 
 const handleCheckout = async () => {
   // 超收现在合法（现金找零），但卡/移动支付不能覆盖找零
