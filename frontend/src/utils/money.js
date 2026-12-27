@@ -1,3 +1,4 @@
+// @ts-check
 // src/utils/money.js
 // 金额显示的唯一入口（Step 4 会把散落的 236 处 toFixed / 407 处手写 "$" 迁移到这里）
 //

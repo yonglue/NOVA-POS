@@ -1,3 +1,4 @@
+// @ts-check
 import { apiFetch } from "../utils/api"
 
 /**
@@ -11,11 +12,13 @@ export const backupApi = {
   list: () => apiFetch("/api/backup/list"),
   trigger: () => apiFetch("/api/backup/trigger", { method: "POST" }),
   restoreStatus: () => apiFetch("/api/backup/restore-status"),
+  /** @param {File} file */
   uploadRestore: (file) => {
     const form = new FormData()
     form.append("file", file)
     return apiFetch("/api/backup/upload-restore", { method: "POST", body: form })
   },
+  /** @param {string} filename */
   restore: (filename) =>
     apiFetch(`/api/backup/restore/${encodeURIComponent(filename)}`, { method: "POST" }),
 }
