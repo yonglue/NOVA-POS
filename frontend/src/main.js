@@ -1,4 +1,5 @@
 import { createApp } from "vue";
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import "./style.css";
 import App from "./App.vue";
 import { localize, getLanguage, loadPhrasebook } from "./composables/useI18n";
@@ -27,6 +28,17 @@ if (isDisplay) {
 function mountMainApp() {
   document.title = "NOVA POS";
   const app = createApp(App);
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        gcTime: 5 * 60_000,
+        refetchOnWindowFocus: false,
+        retry: 1,
+      },
+    },
+  });
+  app.use(VueQueryPlugin, { queryClient });
 
   // License 只读期：所有标记为 data-license-write 的按钮统一拦截并提示。
   // 导出/打印/查询/改密码/备份触发等白名单按钮不标记。

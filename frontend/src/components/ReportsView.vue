@@ -322,6 +322,7 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import {
   ChevronDown,
   Download,
@@ -696,8 +697,22 @@ const DATE_FILTER_SECTIONS = new Set([
 const showDateRange = computed(() => DATE_FILTER_SECTIONS.has(dataSection.value));
 const startDate = ref(monthStart());
 const endDate = ref(todayIso());
+const EMPTY_REPORT_DATA = {
+  columns: [],
+  rows: [],
+  totals: {},
+  summary: {},
+  top_products: [],
+  kpis: [],
+  report: "",
+  mode: "",
+  total: 0,
+  scope_note: "",
+  generated_at: "",
+};
+
 const search = ref("");
-const filterDefs = ref([]);
+const appliedSearch = ref("");
 const activeFilters = ref({});
 const remoteCatalog = ref({});
 const purchaseModalVisible = ref(false);
@@ -713,11 +728,9 @@ const supplierDocsVisible = ref(false);
 const supplierDocsLoading = ref(false);
 const supplierDocsData = ref(null);
 const supplierDocsSupplier = ref(null);
+const currentExportVisible = ref(false);
+const exportCenterVisible = ref(false);
 
-const isLoading = ref(false);
-const hasLoaded = ref(false);
-const loadError = ref("");
-const updatedAt = ref("");
 const stampText = computed(() => {
   const raw = updatedAt.value;
   if (!raw) return "—";
@@ -726,21 +739,6 @@ const stampText = computed(() => {
   const loc = currentLang.value === "zh" ? "zh-CN" : currentLang.value === "en" ? "en-US" : "es-VE";
   return d.toLocaleString(loc, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 });
-const data = ref({
-  columns: [],
-  rows: [],
-  totals: {},
-  summary: {},
-  top_products: [],
-  kpis: [],
-  report: "",
-  mode: "",
-  total: 0,
-  scope_note: "",
-});
-const currentExportVisible = ref(false);
-const exportCenterVisible = ref(false);
-let requestSeq = 0;
 
 function filterText(value) {
   if (!value) return "";
@@ -872,7 +870,6 @@ function monthStart() {
 watch(currentLang, () => {
   if (currentSection.value) {
     loadCatalog(currentSection.value);
-    loadReport(false);
   }
 });
 
@@ -881,7 +878,7 @@ watch(availableTabs, (tabs) => {
     currentSection.value = tabs[0].key;
     resetSubreport(currentSection.value);
     loadCatalog(currentSection.value);
-    loadReport(true);
+    page.value = 1;
   }
 });
 
@@ -892,7 +889,6 @@ onMounted(() => {
     resetSubreport(first.key);
     loadCatalog(first.key);
   }
-  loadReport(true);
 });
 
 async function loadCatalog(section) {
@@ -916,7 +912,7 @@ async function loadCatalog(section) {
       !reports.some((report) => report.key === currentReport.value)
     ) {
       resetSubreport(section);
-      loadReport(true);
+      page.value = 1;
     }
   } catch (_) {}
 }
@@ -935,9 +931,8 @@ function selectSection(section) {
   loadCatalog(section);
   page.value = 1;
   search.value = "";
+  appliedSearch.value = "";
   activeFilters.value = {};
-  filterDefs.value = [];
-  loadReport(true);
 }
 
 function selectSubreport(reportKey) {
@@ -947,19 +942,18 @@ function selectSubreport(reportKey) {
   currentMode.value = definition?.defaultMode || "";
   page.value = 1;
   search.value = "";
-  loadReport(true);
+  appliedSearch.value = "";
 }
 
 function selectMode(mode) {
   if (currentMode.value === mode) return;
   currentMode.value = mode;
   page.value = 1;
-  loadReport(true);
 }
 
 function handleSearch() {
   page.value = 1;
-  loadReport(true);
+  appliedSearch.value = search.value.trim();
 }
 
 function onStartDate(value) {
@@ -970,13 +964,11 @@ function onEndDate(value) {
 }
 function handleDateChange() {
   page.value = 1;
-  loadReport(true);
 }
 
 function changePage(next) {
   if (next < 1 || next > totalPages.value) return;
   page.value = goToPage(next);
-  loadReport(false);
 }
 
 function handleReportRowClick(row) {
@@ -1087,41 +1079,45 @@ function setToday() {
   handleDateChange();
 }
 
-let filterSeq = 0;
-async function loadFilters() {
-  const section = dataSection.value;
-  if (!section) return;
+const filtersQuery = useQuery({
+  queryKey: computed(() => [
+    "reports",
+    "filters",
+    dataSection.value,
+    startDate.value,
+    endDate.value,
+    lang.value,
+  ]),
   // 无该分节权限时不要发请求：后端 403 会触发全局“权限不足”提示
-  if (!canViewSection(section)) {
-    filterDefs.value = [];
-    activeFilters.value = {};
-    return;
-  }
-  const seq = ++filterSeq;
-  try {
+  enabled: computed(() => Boolean(dataSection.value) && canViewSection(dataSection.value)),
+  queryFn: async () => {
+    const section = dataSection.value;
     const params = new URLSearchParams({ lang: lang.value });
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
     const res = await apiFetch(
       `/api/reports/center/${section}/filters?${params.toString()}`,
     );
-    if (!res.ok || seq !== filterSeq) return;
+    if (!res.ok) return [];
     const payload = await res.json();
-    const definitions = payload.filters || [];
-    filterDefs.value = definitions;
-    const next = {};
-    for (const definition of definitions) {
-      const current = activeFilters.value[definition.key];
-      if (current) next[definition.key] = current;
-    }
-    activeFilters.value = next;
-  } catch (_) {
-    if (seq === filterSeq) {
-      filterDefs.value = [];
-      activeFilters.value = {};
-    }
+    return payload.filters || [];
+  },
+});
+
+const filterDefs = computed(() =>
+  canViewSection(dataSection.value) ? (filtersQuery.data.value || []) : [],
+);
+
+watch(filterDefs, (definitions) => {
+  const next = {};
+  for (const definition of definitions) {
+    const current = activeFilters.value[definition.key];
+    if (current) next[definition.key] = current;
   }
-}
+  if (JSON.stringify(next) !== JSON.stringify(activeFilters.value)) {
+    activeFilters.value = next;
+  }
+});
 
 function appendActiveFilters(params) {
   for (const [key, value] of Object.entries(activeFilters.value)) {
@@ -1132,30 +1128,29 @@ function appendActiveFilters(params) {
 function onFilterChange(key, value) {
   activeFilters.value = { ...activeFilters.value, [key]: value || "" };
   page.value = 1;
-  loadReport(true);
 }
 
-watch(
-  [dataSection, startDate, endDate, currentLang],
-  loadFilters,
-  { immediate: true },
-);
-
-async function loadReport(resetPage = false) {
-  if (!currentSection.value) return;
-  if (resetPage) page.value = 1;
-  const section = dataSection.value;
-  if (!section) return;
-  if (!canViewSection(section)) {
-    data.value = { columns: [], rows: [], totals: {}, summary: {}, top_products: [], kpis: [], report: "", mode: "", total: 0, scope_note: "" };
-    isLoading.value = false;
-    hasLoaded.value = true;
-    return;
-  }
-  const seq = ++requestSeq;
-  isLoading.value = true;
-  loadError.value = "";
-  try {
+const reportQuery = useQuery({
+  queryKey: computed(() => [
+    "reports",
+    "center",
+    dataSection.value,
+    isAnalysisSection.value && !isDetailReport.value ? currentReport.value : "",
+    isAnalysisSection.value && !isDetailReport.value ? currentMode.value : "",
+    startDate.value,
+    endDate.value,
+    appliedSearch.value,
+    JSON.stringify(activeFilters.value),
+    page.value,
+    pageSize,
+    lang.value,
+  ]),
+  enabled: computed(
+    () => Boolean(currentSection.value) && Boolean(dataSection.value) && canViewSection(dataSection.value),
+  ),
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
+    const section = dataSection.value;
     const params = new URLSearchParams({
       page: String(page.value),
       page_size: String(pageSize),
@@ -1163,7 +1158,7 @@ async function loadReport(resetPage = false) {
     });
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
-    if (search.value.trim()) params.set("q", search.value.trim());
+    if (appliedSearch.value) params.set("q", appliedSearch.value);
     appendActiveFilters(params);
     if (isAnalysisSection.value && currentReport.value && !isDetailReport.value) {
       params.set("report", currentReport.value);
@@ -1179,8 +1174,7 @@ async function loadReport(resetPage = false) {
       throw new Error(message);
     }
     const payload = await res.json();
-    if (seq !== requestSeq) return;
-    data.value = {
+    return {
       columns: payload.columns || [],
       rows: payload.rows || [],
       totals: payload.totals || {},
@@ -1191,16 +1185,39 @@ async function loadReport(resetPage = false) {
       mode: payload.mode || "",
       total: payload.total || 0,
       scope_note: payload.scope_note || "",
+      generated_at: payload.generated_at || "",
     };
-    if (payload.mode) currentMode.value = payload.mode;
-    updatedAt.value = payload.generated_at || "";
-    hasLoaded.value = true;
-  } catch (err) {
-    if (seq !== requestSeq) return;
-    loadError.value = err?.message || text.value.exportFailed;
-  } finally {
-    if (seq === requestSeq) isLoading.value = false;
-  }
+  },
+});
+
+const data = computed(() =>
+  canViewSection(dataSection.value)
+    ? (reportQuery.data.value || EMPTY_REPORT_DATA)
+    : EMPTY_REPORT_DATA,
+);
+const isLoading = computed(() => reportQuery.isFetching.value);
+const hasLoaded = computed(
+  () => !canViewSection(dataSection.value) || reportQuery.isSuccess.value || reportQuery.data.value !== undefined,
+);
+const loadError = computed(() => {
+  const err = reportQuery.error.value;
+  return err ? (err.message || text.value.exportFailed) : "";
+});
+const updatedAt = computed(() => data.value.generated_at || "");
+
+watch(
+  () => reportQuery.data.value?.mode,
+  (mode) => {
+    if (mode && mode !== currentMode.value) {
+      currentMode.value = mode;
+    }
+  },
+);
+
+function loadReport(resetPage = false) {
+  if (resetPage) page.value = 1;
+  if (!canViewSection(dataSection.value)) return Promise.resolve();
+  return reportQuery.refetch();
 }
 
 function formatInt(value) {

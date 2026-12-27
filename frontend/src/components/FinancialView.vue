@@ -9,6 +9,14 @@
       </div>
 
       <div class="flex items-center gap-3 flex-wrap ml-auto">
+        <span
+          v-if="isLoading"
+          data-testid="financial-loading"
+          class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted"
+        >
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-accent"></span>
+          {{ $tv('Cargando...') }}
+        </span>
         <!-- 统一日期区间 -->
         <BaseDateRange
           v-model:start-date="startDate"
@@ -253,6 +261,7 @@ import AppEmptyState from "./ui/AppEmptyState.vue";
 import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 
 // 按需引入 ECharts 核心模块
 
@@ -393,9 +402,6 @@ const getPaymentMethodLabel = (methodCode, lang = getLanguage()) => {
 const { hasPermission } = usePermissions();
 // 欠款汇总接口要 clients:view；没有就不请求，卡片显「—」。
 const canReadDebt = computed(() => hasPermission("clients:view"));
-const bcvRate = ref(0);
-// 财务页的权威数字来自后端 summary；请求失败时才退回本地聚合。
-const serverAnalytics = ref(null);
 const analytics = computed(() => serverAnalytics.value || analyticsFallback.value);
 const costIncomplete = computed(
   () => analytics.value.cost_incomplete === true || Number(analytics.value.cost_missing_count || 0) > 0,
@@ -418,18 +424,6 @@ const netProfitBg = computed(() =>
       : "bg-danger/10 text-danger",
 );
 
-// 支付方式由后端按期间聚合，避免前端只认 5 种旧分类而漏掉 ZELLE / USDT / FIADO。
-const paymentBreakdown = ref([]);
-
-const hasPaymentData = computed(() =>
-  paymentBreakdown.value.some((item) => Number(item.amount_usd) > 0),
-);
-
-const dailyRows = ref([]);
-const rawExpenses = ref([]);
-const rawPayrollCosts = ref([]);
-const fixedDebt = ref(0);
-
 const now = new Date();
 // 用委内瑞拉时区格式化日期，和后端统计口径一致。
 // toISOString() 是 UTC，当地 20:00 后会把"今天"算成明天。
@@ -440,11 +434,137 @@ const defaultEnd = _toVEDate(now);
 const startDate = ref(defaultStart);
 const endDate = ref(defaultEnd);
 
-// 当筛选条件变化时，自动重置回第一页
+// 并行查询：6 个原本串行的请求改为独立 useQuery，切换日期自动丢弃过期响应并命中缓存。
+const bcvRateQuery = useQuery({
+  queryKey: ["settings", "bcv-rate"],
+  queryFn: async () => {
+    const res = await apiFetch("/api/settings/bcv-rate");
+    if (!res.ok) return 0;
+    const rateData = await res.json();
+    return rateData.rate || 0;
+  },
+});
+
+const dailyQuery = useQuery({
+  queryKey: computed(() => ["financial", "daily", startDate.value, endDate.value]),
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
+    const res = await apiFetch(
+      `/api/reports/center/financial-daily?start_date=${startDate.value}&end_date=${endDate.value}`,
+    );
+    if (!res.ok) return { days: [], payments: [] };
+    const payload = await res.json();
+    return {
+      days: Array.isArray(payload.days) ? payload.days : [],
+      payments: Array.isArray(payload.payments) ? payload.payments : [],
+    };
+  },
+});
+
+const expensesQuery = useQuery({
+  queryKey: computed(() => ["financial", "expenses", startDate.value, endDate.value]),
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
+    // 兜底聚合必须按当前区间取全量；接口单页最多 500 条，逐页拉取避免少算。
+    const allExpenses = [];
+    let expenseOffset = 0;
+    const expensePageSize = 500;
+    while (true) {
+      const expRes = await apiFetch(
+        `/api/expenses?start_date=${startDate.value}&end_date=${endDate.value}` +
+        `&limit=${expensePageSize}&offset=${expenseOffset}`,
+      );
+      if (!expRes.ok) break;
+      const page = await expRes.json();
+      const rows = Array.isArray(page) ? page : [];
+      allExpenses.push(...rows);
+      if (rows.length < expensePageSize) break;
+      expenseOffset += expensePageSize;
+    }
+    return allExpenses;
+  },
+});
+
+const payrollQuery = useQuery({
+  queryKey: computed(() => ["financial", "payroll-costs", startDate.value, endDate.value]),
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
+    const res = await apiFetch(
+      `/api/payroll/costs?start_date=${startDate.value}&end_date=${endDate.value}`,
+    );
+    if (!res.ok) return [];
+    const payload = await res.json();
+    return Array.isArray(payload) ? payload : [];
+  },
+});
+
+// 欠款汇总要 clients:view；只有 financial:view 的会计不该因此吃 403 红字。
+const debtQuery = useQuery({
+  queryKey: ["clients", "debt-summary"],
+  enabled: canReadDebt,
+  queryFn: async () => {
+    const res = await apiFetch("/api/clients/analytics/debt-summary");
+    if (!res.ok) return 0;
+    const debtData = await res.json();
+    return debtData.total_debt_usd || 0;
+  },
+});
+
+// 后端 summary 是 Resumen / Finanzas / Reportes 的唯一口径来源。
+const summaryQuery = useQuery({
+  queryKey: computed(() => ["financial", "summary", startDate.value, endDate.value, exportLang.value]),
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
+    const res = await apiFetch(
+      `/api/reports/center/summary?start_date=${startDate.value}&end_date=${endDate.value}&lang=${exportLang.value}`,
+    );
+    if (!res.ok) return null;
+    const payload = await res.json();
+    const s = payload.summary || {};
+    return {
+      total_revenue_usd: Number(s.revenue_net || 0),
+      total_cost_usd: Number(s.cost || 0),
+      total_expenses_usd: Number(s.operating_expenses ?? s.expenses ?? 0),
+      total_payroll_cost_usd: Number(s.payroll || 0),
+      total_debt_usd: s.ar == null ? null : Number(s.ar),
+      net_profit_usd: s.net_profit == null ? null : Number(s.net_profit),
+      cost_incomplete: Boolean(s.cost_incomplete),
+      cost_missing_count: Number(s.cost_missing_count || 0),
+    };
+  },
+});
+
+const bcvRate = computed(() => Number(bcvRateQuery.data.value || 0));
+// 支付方式由后端按期间聚合，避免前端只认 5 种旧分类而漏掉 ZELLE / USDT / FIADO。
+const paymentBreakdown = computed(() => dailyQuery.data.value?.payments || []);
+const hasPaymentData = computed(() =>
+  paymentBreakdown.value.some((item) => Number(item.amount_usd) > 0),
+);
+const dailyRows = computed(() => dailyQuery.data.value?.days || []);
+const rawExpenses = computed(() => expensesQuery.data.value || []);
+const rawPayrollCosts = computed(() => payrollQuery.data.value || []);
+const fixedDebt = computed(() => (canReadDebt.value ? Number(debtQuery.data.value || 0) : null));
+const serverAnalytics = computed(() => {
+  const s = summaryQuery.data.value;
+  if (!s) return null;
+  return {
+    ...s,
+    total_debt_usd: s.total_debt_usd ?? fixedDebt.value ?? 0,
+  };
+});
+const isLoading = computed(
+  () =>
+    bcvRateQuery.isFetching.value ||
+    dailyQuery.isFetching.value ||
+    expensesQuery.isFetching.value ||
+    payrollQuery.isFetching.value ||
+    summaryQuery.isFetching.value ||
+    (canReadDebt.value && debtQuery.isFetching.value),
+);
+
+// 当筛选条件变化时，自动重置回第一页（数据由 queryKey 驱动自动重拉）
 watch([startDate, endDate], () => {
   currentPage.value = 1;
-  serverAnalytics.value = null;
-  fetchFinancialData();
 });
 
 const hasTrendData = computed(() => dailyAuditList.value.length > 0);
@@ -519,90 +639,6 @@ const {
   totalPages,
   items: paginatedAuditList,
 } = usePagedList(dailyAuditList, { pageSize: 20 });
-
-const fetchFinancialData = async () => {
-  try {
-    const rateRes = await apiFetch("/api/settings/bcv-rate");
-    if (rateRes.ok) {
-      const rateData = await rateRes.json();
-      bcvRate.value = rateData.rate || 0;
-    }
-
-    const dailyRes = await apiFetch(
-      `/api/reports/center/financial-daily?start_date=${startDate.value}&end_date=${endDate.value}`,
-    );
-    if (dailyRes.ok) {
-      const payload = await dailyRes.json();
-      dailyRows.value = Array.isArray(payload.days) ? payload.days : [];
-      paymentBreakdown.value = Array.isArray(payload.payments) ? payload.payments : [];
-    } else {
-      dailyRows.value = [];
-      paymentBreakdown.value = [];
-    }
-
-    // 兜底聚合必须按当前区间取全量；接口单页最多 500 条，逐页拉取避免少算。
-    const allExpenses = [];
-    let expenseOffset = 0;
-    const expensePageSize = 500;
-    while (true) {
-      const expRes = await apiFetch(
-        `/api/expenses?start_date=${startDate.value}&end_date=${endDate.value}` +
-        `&limit=${expensePageSize}&offset=${expenseOffset}`,
-      );
-      if (!expRes.ok) break;
-      const page = await expRes.json();
-      const rows = Array.isArray(page) ? page : [];
-      allExpenses.push(...rows);
-      if (rows.length < expensePageSize) break;
-      expenseOffset += expensePageSize;
-    }
-    rawExpenses.value = allExpenses;
-
-    const payrollRes = await apiFetch(
-      `/api/payroll/costs?start_date=${startDate.value}&end_date=${endDate.value}`,
-    );
-    if (payrollRes.ok) {
-      const payload = await payrollRes.json();
-      rawPayrollCosts.value = Array.isArray(payload) ? payload : [];
-    } else {
-      rawPayrollCosts.value = [];
-    }
-
-    // 欠款汇总要 clients:view；只有 financial:view 的会计不该因此吃 403 红字。
-    if (hasPermission("clients:view")) {
-      const debtRes = await apiFetch("/api/clients/analytics/debt-summary");
-      if (debtRes.ok) {
-        const debtData = await debtRes.json();
-        fixedDebt.value = debtData.total_debt_usd || 0;
-      }
-    } else {
-      fixedDebt.value = null;
-    }
-
-    // 后端 summary 是 Resumen / Finanzas / Reportes 的唯一口径来源。
-    const summaryRes = await apiFetch(
-      `/api/reports/center/summary?start_date=${startDate.value}&end_date=${endDate.value}&lang=${getLanguage()}`,
-    );
-    if (summaryRes.ok) {
-      const payload = await summaryRes.json();
-      const s = payload.summary || {};
-      serverAnalytics.value = {
-        total_revenue_usd: Number(s.revenue_net || 0),
-        total_cost_usd: Number(s.cost || 0),
-        total_expenses_usd: Number(s.operating_expenses ?? s.expenses ?? 0),
-        total_payroll_cost_usd: Number(s.payroll || 0),
-        total_debt_usd: Number(s.ar ?? fixedDebt.value ?? 0),
-        net_profit_usd: s.net_profit == null ? null : Number(s.net_profit),
-        cost_incomplete: Boolean(s.cost_incomplete),
-        cost_missing_count: Number(s.cost_missing_count || 0),
-      };
-    } else {
-      serverAnalytics.value = null;
-    }
-  } catch (e) {
-    console.error("加载财务对账数据失败:", e);
-  }
-};
 
 // ==================== ECharts 图表逻辑 ====================
 const trendChartRef = ref(null);
@@ -825,7 +861,7 @@ const renderPieChart = () => {
 
 // 监听数据变化、语言变化和主题变化，重新渲染图表
 watch(
-  [dailyAuditList, isDark],
+  [dailyAuditList, paymentBreakdown, isDark],
   () => {
     nextTick(() => {
       renderCharts();
@@ -841,11 +877,7 @@ const handleResize = () => {
 
 let resizeObserver = null;
 
-onMounted(async () => {
-  
-
-  await fetchFinancialData();
-
+onMounted(() => {
   nextTick(() => {
     renderCharts();
     if (trendChartRef.value) {
