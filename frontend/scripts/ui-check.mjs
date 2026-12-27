@@ -104,7 +104,11 @@ for (const f of files) {
       // 登录品牌页与客显使用独立设计色板，不跟随后台主题 token。
       if (r.id === "arbitrary-color" && BRAND_PALETTE_FILES.has(rel)) continue;
       // 打印预览画布背景固定使用中性纸台灰，避免暗色主题下与白纸边界混淆。
-      if (r.id === "arbitrary-color" && rel === "components/PrintTemplatesPanel.vue" && line.includes("bg-[#e8ecf2]")) continue;
+      if (
+        r.id === "arbitrary-color" &&
+        (rel === "components/PrintTemplatesPanel.vue" || rel === "components/print/TemplatePreviewWorkspace.vue") &&
+        line.includes("bg-[#e8ecf2]")
+      ) continue;
       r.re.lastIndex = 0;
       const m = line.match(r.re);
       if (m) n += m.length;
