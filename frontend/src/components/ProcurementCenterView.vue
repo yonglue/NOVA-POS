@@ -644,100 +644,26 @@
     </BaseModal>
 
     <!-- 部分收货弹窗 -->
-    <BaseModal
-      :visible="isReceiveModalVisible"
-      :title="tExt.receiveTitle"
-      size="2xl"
-      :auto-focus="false"
-      panel-class="max-h-[96vh]"
-      body-class="p-3 sm:p-4 flex flex-col min-h-0"
-      @update:visible="isReceiveModalVisible = $event"
-    >
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised/50 px-4 py-3">
-        <div>
-          <p class="font-mono text-sm font-bold text-accent">{{ receiveOrderRef?.po_no }}</p>
-          <p class="mt-1 text-xs text-muted">{{ getSupplierName(receiveOrderRef?.supplier_id) }}</p>
-        </div>
-        <div class="text-right">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ canViewCost ? tExt.receiveTotal : tExt.receiveNow }}</p>
-          <p class="font-mono tabular-nums text-xl font-black text-accent">{{ canViewCost ? formatMoney(receiveAmount) : `${formatQty(receiveQtyTotal)} / ${formatQty(receivePendingTotal)}` }}</p>
-        </div>
-      </div>
-
-      <p class="mb-4 shrink-0 text-xs leading-5 text-muted">{{ tExt.receiveSubtitle }}</p>
-
-      <BaseTable
-        fill
-        embedded
-        class="rounded-xl border border-line text-xs"
-        :columns="receiveColumns"
-        :data="receiveLines"
-        row-key="key"
-        min-width="min-w-[720px]"
-        :sticky-first-column="false"
-        :empty-text="localize('Sin líneas')"
-      >
-        <template #cell-product="{ row: line }">
-          <p class="font-bold text-primary">{{ line.name }}</p>
-          <p class="font-mono text-[10px] text-muted">{{ line.code }} · {{ line.brand }}</p>
-        </template>
-        <template #cell-quantity="{ row: line }">
-          <span class="font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</span>
-        </template>
-        <template #cell-received="{ row: line }">
-          <span class="font-mono font-bold tabular-nums text-success">{{ formatQty(line.received) }}</span>
-        </template>
-        <template #cell-pending="{ row: line }">
-          <span class="font-mono font-bold tabular-nums text-warning">{{ formatQty(line.pending) }}</span>
-        </template>
-        <template #cell-receive_now="{ row: line }">
-          <div class="mx-auto w-24" data-receive-qty>
-            <BaseInput
-              v-model.number="line.receive_qty"
-              type="number"
-              min="0"
-              :step="qtyStep(Boolean(line.base_unit_allows_decimal))"
-              :inputmode="line.base_unit_allows_decimal ? 'decimal' : 'numeric'"
-              :max="line.pending"
-              :disabled="line.pending === 0"
-              class="text-center"
-            />
-            <p v-if="line.receive_qty > line.pending" class="mt-1 text-[10px] font-bold text-danger">
-              {{ tExt.receiveExcess }}
-            </p>
-          </div>
-        </template>
-      </BaseTable>
-
-      <template #footer>
-        <div class="flex w-full flex-wrap items-center justify-between gap-3">
-          <p class="text-xs text-muted">
-            {{ formatQty(receivePendingTotal) }} {{ tExt.pendingQty }}
-          </p>
-          <div class="flex items-center gap-3">
-            <AppButton variant="secondary" size="md" :disabled="!receiveHasPending" @click="fillReceiveAll">
-              {{ tExt.receiveAll }}
-            </AppButton>
-            <AppButton variant="secondary" size="md" @click="isReceiveModalVisible = false">
-              {{ $tv("Cancelar") }}
-            </AppButton>
-            <AppButton
-              variant="primary"
-              size="md"
-              data-testid="btn-confirm-receive"
-              data-kb-submit
-              :icon="packageCheckIcon"
-              write-action
-              :loading="isReceiving"
-              :disabled="!receivePayloadValid"
-              @click="submitReceive()"
-            >
-              {{ isReceiving ? tExt.receiving : tExt.receiveConfirm }}
-            </AppButton>
-          </div>
-        </div>
-      </template>
-    </BaseModal>
+    <PurchaseReceiveModal
+      v-model:visible="isReceiveModalVisible"
+      :t-ext="tExt"
+      :can-view-cost="canViewCost"
+      :receive-order-ref="receiveOrderRef"
+      :receive-columns="receiveColumns"
+      :receive-lines="receiveLines"
+      :receive-amount="receiveAmount"
+      :receive-qty-total="receiveQtyTotal"
+      :receive-pending-total="receivePendingTotal"
+      :receive-has-pending="receiveHasPending"
+      :receive-payload-valid="receivePayloadValid"
+      :is-receiving="isReceiving"
+      :get-supplier-name="getSupplierName"
+      :format-money="formatMoney"
+      :format-qty="formatQty"
+      :localize="localize"
+      @fill-all="fillReceiveAll"
+      @submit="submitReceive()"
+    />
 
     <!-- 采购价异常确认 / 管理员授权 -->
     <ApprovalPasswordModal
@@ -754,105 +680,26 @@
     />
 
     <!-- 采购退货弹窗 -->
-    <BaseModal
-      :visible="isReturnModalVisible"
-      :title="tExt.returnTitle"
-      size="2xl"
-      :auto-focus="false"
-      panel-class="max-h-[96vh]"
-      body-class="p-3 sm:p-4 flex flex-col min-h-0"
-      @update:visible="isReturnModalVisible = $event"
-    >
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised/50 px-4 py-3">
-        <div>
-          <p class="font-mono text-sm font-bold text-accent">{{ returnOrderRef?.po_no }}</p>
-          <p class="mt-1 text-xs text-muted">{{ getSupplierName(returnOrderRef?.supplier_id) }}</p>
-        </div>
-        <div class="text-right">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ canViewCost ? tExt.returnTotal : tExt.returnQty }}</p>
-          <p class="font-mono tabular-nums text-xl font-black text-danger">{{ canViewCost ? formatMoney(returnAmount) : `${formatQty(returnQtyTotal)} / ${formatQty(returnAvailableTotal)}` }}</p>
-        </div>
-      </div>
-
-      <p class="mb-4 shrink-0 text-xs leading-5 text-muted">{{ tExt.returnSubtitle }}</p>
-
-      <div class="mb-4 shrink-0">
-        <BaseInput
-          v-model="returnReason"
-          :label="tExt.returnReasonLabel"
-          :placeholder="tExt.returnReasonPlaceholder"
-        />
-      </div>
-
-      <BaseTable
-        fill
-        embedded
-        class="rounded-xl border border-line text-xs"
-        :columns="returnColumns"
-        :data="returnLines"
-        row-key="key"
-        min-width="min-w-[680px]"
-        :sticky-first-column="false"
-        :empty-text="localize('Sin líneas')"
-      >
-        <template #cell-product="{ row: line }">
-          <p class="font-bold text-primary">{{ line.name }}</p>
-          <p class="font-mono text-[10px] text-muted">{{ line.code }} · {{ line.brand }}</p>
-        </template>
-        <template #cell-quantity="{ row: line }">
-          <span class="font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</span>
-        </template>
-        <template #cell-received="{ row: line }">
-          <span class="font-mono font-bold tabular-nums text-success">{{ formatQty(line.received) }}</span>
-        </template>
-        <template #cell-return_qty="{ row: line }">
-          <div class="mx-auto w-24" data-return-qty>
-            <BaseInput
-              v-model.number="line.return_qty"
-              type="number"
-              min="0"
-              :step="qtyStep(Boolean(line.base_unit_allows_decimal))"
-              :inputmode="line.base_unit_allows_decimal ? 'decimal' : 'numeric'"
-              :max="line.received"
-              :disabled="line.received === 0"
-              class="text-center"
-            />
-            <p v-if="line.return_qty > line.received" class="mt-1 text-[10px] font-bold text-danger">
-              {{ tExt.returnExcess }}
-            </p>
-          </div>
-        </template>
-      </BaseTable>
-
-      <template #footer>
-        <div class="flex w-full flex-wrap items-center justify-between gap-3">
-          <p class="text-xs text-muted">
-            {{ formatQty(returnAvailableTotal) }} {{ tExt.detailReceived }}
-          </p>
-          <div class="flex items-center gap-3">
-            <AppButton variant="secondary" size="md" :disabled="returnAvailableTotal <= 0" @click="fillReturnAll">
-              {{ tExt.returnAll }}
-            </AppButton>
-            <AppButton variant="secondary" size="md" @click="isReturnModalVisible = false">
-              {{ $tv("Cancelar") }}
-            </AppButton>
-            <AppButton
-              variant="danger"
-              size="md"
-              data-testid="btn-confirm-return"
-              data-kb-submit
-              :icon="rotateCcwIcon"
-              write-action
-              :loading="isReturning"
-              :disabled="!returnPayloadValid"
-              @click="submitReturn"
-            >
-              {{ isReturning ? tExt.returning : tExt.returnConfirm }}
-            </AppButton>
-          </div>
-        </div>
-      </template>
-    </BaseModal>
+    <PurchaseReturnModal
+      v-model:visible="isReturnModalVisible"
+      v-model:return-reason="returnReason"
+      :t-ext="tExt"
+      :can-view-cost="canViewCost"
+      :return-order-ref="returnOrderRef"
+      :return-columns="returnColumns"
+      :return-lines="returnLines"
+      :return-amount="returnAmount"
+      :return-qty-total="returnQtyTotal"
+      :return-available-total="returnAvailableTotal"
+      :return-payload-valid="returnPayloadValid"
+      :is-returning="isReturning"
+      :get-supplier-name="getSupplierName"
+      :format-money="formatMoney"
+      :format-qty="formatQty"
+      :localize="localize"
+      @fill-all="fillReturnAll"
+      @submit="submitReturn"
+    />
 
     <!-- 确认弹窗 -->
     <ConfirmDialog
@@ -894,9 +741,7 @@ import {
   Trash2,
   Plus,
   ClipboardList,
-  PackageCheck,
   PackagePlus,
-  RotateCcw,
   ChevronDown,
   X,
 } from "lucide-vue-next";
@@ -928,13 +773,12 @@ import BulkCreateProductsModal from "./parts/BulkCreateProductsModal.vue";
 import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
 import PurchaseOrderDetailModal from "./procurement/PurchaseOrderDetailModal.vue";
 import PurchaseSuggestionDetailModal from "./procurement/PurchaseSuggestionDetailModal.vue";
+import PurchaseReceiveModal from "./procurement/PurchaseReceiveModal.vue";
+import PurchaseReturnModal from "./procurement/PurchaseReturnModal.vue";
 import {
   purchaseItemsCount,
   formatProcurementDate,
 } from "../utils/procurementFormat";
-
-const packageCheckIcon = PackageCheck;
-const rotateCcwIcon = RotateCcw;
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
