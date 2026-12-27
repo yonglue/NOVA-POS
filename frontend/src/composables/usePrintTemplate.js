@@ -20,6 +20,16 @@ export const printTemplateRevision = ref(0);
 
 const cacheKey = (docType, paper, renderer) => `${CACHE_PREFIX}${docType}:${paper}:${renderer}`;
 
+// 后端把热敏小票 80/58mm 的 html 与 escpos 存成同一份模板（统一落 html 键，escpos 只是别名）。
+// 前端缓存跟后端同口径：任一渲染器写入时同步两个键，避免设置页保存新模板后实打还命中旧缓存。
+const SHARED_THERMAL_PAPERS = new Set(["thermal80", "thermal58"]);
+export const rendererAliases = (docType, paper, renderer) =>
+  docType === "sales_receipt" &&
+  SHARED_THERMAL_PAPERS.has(paper) &&
+  (renderer === "html" || renderer === "escpos")
+    ? ["html", "escpos"]
+    : [renderer];
+
 const storage = () => {
   try {
     return typeof localStorage !== "undefined" ? localStorage : null;
@@ -52,17 +62,23 @@ const writeStored = (key, entry) => {
 };
 
 const entryFor = (docType, paper, renderer) => {
-  const key = cacheKey(docType, paper, renderer);
-  return memory.get(key) || readStored(key);
+  for (const r of rendererAliases(docType, paper, renderer)) {
+    const key = cacheKey(docType, paper, r);
+    const hit = memory.get(key) || readStored(key);
+    if (hit) return hit;
+  }
+  return null;
 };
 
-/** 把一条模板记录（GET 响应）写入缓存。 */
+/** 把一条模板记录（GET 响应）写入缓存；热敏小票 html/escpos 共享同一份记录。 */
 export const cachePrintTemplateRecord = (docType, paper, renderer, record) => {
   if (!record) return;
-  const key = cacheKey(docType, paper, renderer);
   const entry = { record, fetchedAt: Date.now() };
-  memory.set(key, entry);
-  writeStored(key, entry);
+  for (const r of rendererAliases(docType, paper, renderer)) {
+    const key = cacheKey(docType, paper, r);
+    memory.set(key, entry);
+    writeStored(key, entry);
+  }
   printTemplateRevision.value += 1;
 };
 

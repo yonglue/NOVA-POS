@@ -158,7 +158,9 @@ describe("thermal QR, barcode, font scale and copies", () => {
     expect(html).toContain('class="qr-code" style="width:28mm;height:28mm"');
     expect(html).toContain('role="img" aria-label="QR"');
     expect(html).toContain('class="barcode-code" style="height:16mm"');
-    expect(html).toContain("body { font-size: 12.2px; }");
+    // large 与 ESC/POS 双打印对齐：加粗不放大，保持 42 列不折行
+    expect(html).toContain("body { font-weight: 700; }");
+    expect(html).not.toContain("12.2px");
     expect(html).toContain("page-break-after: always");
     expect((html.match(/Comercial Ejemplo/g) || []).length).toBe(2);
   });
@@ -168,7 +170,8 @@ describe("thermal QR, barcode, font scale and copies", () => {
     expect(html).not.toContain('class="qr-code"');
     expect(html).not.toContain('class="barcode-code"');
     expect(html).not.toContain("page-break-after: always");
-    expect(html).not.toContain("body { font-size: 12.2px; }");
+    expect(html).not.toContain("12.2px");
+    expect(html).not.toContain("body { font-weight: 700; }");
   });
 });
 
@@ -247,14 +250,35 @@ describe("template general settings on thermal", () => {
     expect(html).toContain("page-break-after: always");
   });
 
-  it("hides empty payment block when hide_empty_blocks is enabled", () => {
+  it("skips empty payment block like ESC/POS, keeps payment_method fallback", () => {
     const data = { ...sampleData, payment: {}, reference: "" };
     const visible = renderThermalHtml(data, { template: allBlocks() });
-    expect(visible).toContain("Métodos de Pago:");
+    expect(visible).not.toContain("Métodos de Pago:");
+    expect(visible).not.toContain('data-block-type="payments"');
+
+    const withMethod = renderThermalHtml({ ...data, payment_method: "Efectivo" }, { template: allBlocks() });
+    expect(withMethod).toContain("Métodos de Pago:");
+    expect(withMethod).toContain("Efectivo");
+
     const hidden = renderThermalHtml(data, {
       template: { ...allBlocks(), settings: { copies: 1, hide_empty_blocks: true } },
     });
     expect(hidden).not.toContain("Métodos de Pago:");
+  });
+
+  it("drops empty meta block like ESC/POS", () => {
+    const html = renderThermalHtml(sampleData, {
+      template: allBlocks({
+        meta: {
+          show_doc_no: false,
+          show_date: false,
+          show_client: false,
+          show_cashier: false,
+        },
+      }),
+    });
+    expect(html).not.toContain('data-block-type="meta"');
+    expect(html).toContain('data-block-type="items"');
   });
 });
 
@@ -300,5 +324,30 @@ describe("thermal additional fine-grained options", () => {
     expect(forced).toContain("IGTF:");
     expect(forced).toContain("Forma de pago:");
     expect(forced).not.toContain("Métodos de Pago:");
+  });
+});
+
+describe("thermal html item name columns (ESC/POS parity)", () => {
+  const longName =
+    "Producto con un nombre bastante largo que supera las cuarenta y dos columnas del papel de ochenta milimetros y sigue escribiendo";
+
+  it("wraps item name at 42 columns on 80mm and 32 on 58mm", () => {
+    const data = { ...sampleData, items: [{ name: longName, code: "SKU-1", quantity: 1, price: 10 }] };
+    const html80 = renderThermalHtml(data, { template: allBlocks({ items: { name_lines: 3 } }) });
+    const line1 = longName.slice(0, 42);
+    const line2 = longName.slice(42, 82);
+    expect(html80).toContain(`${line1}<br>&nbsp;&nbsp;${line2}`);
+
+    const html58 = renderThermalHtml(data, { template: allBlocks({ items: { name_lines: 3 } }), paper: "thermal58" });
+    expect(html58).toContain(`${longName.slice(0, 32)}<br>&nbsp;&nbsp;${longName.slice(32, 62)}`);
+  });
+
+  it("truncates the last line with ellipsis when the name exceeds name_lines", () => {
+    const html = renderThermalHtml(
+      { ...sampleData, items: [{ name: longName, code: "SKU-1", quantity: 1, price: 10 }] },
+      { template: allBlocks({ items: { name_lines: 1 } }) },
+    );
+    expect(html).toContain(`${longName.slice(0, 39)}...`);
+    expect(html).not.toContain(`${longName.slice(0, 39)}...<br>`);
   });
 });

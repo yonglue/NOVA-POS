@@ -65,4 +65,24 @@ describe("usePrintTemplate cache", () => {
     const layout = await refreshPrintTemplate("quotation", "a4", "pdf", { force: true });
     expect(layout).toBeNull();
   });
+
+  it("syncs html and escpos cache for thermal receipts (shared backend template)", async () => {
+    cachePrintTemplateRecord("sales_receipt", "thermal80", "html", customRecord);
+    expect(readPrintTemplateLayout("sales_receipt", "thermal80", "escpos")).toEqual(customRecord.body);
+
+    // 其他单据/纸张不共享：label html 不会写到 escpos
+    cachePrintTemplateRecord("label", "label", "html", customRecord);
+    expect(readPrintTemplateLayout("label", "label", "escpos")).toBeNull();
+
+    // 保存新版式后强制刷新 html，escpos 实打立即拿到新 body，而不是旧缓存
+    const nextRecord = {
+      source: "custom",
+      version: 3,
+      body: { schema: 1, blocks: [{ type: "header", enabled: true, options: { show_rif: false } }] },
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(nextRecord), { status: 200 })));
+    const refreshed = await refreshPrintTemplate("sales_receipt", "thermal80", "html", { force: true });
+    expect(refreshed).toEqual(nextRecord.body);
+    expect(readPrintTemplateLayout("sales_receipt", "thermal80", "escpos")).toEqual(nextRecord.body);
+  });
 });

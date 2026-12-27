@@ -211,12 +211,16 @@ function thermalStyle(is58, fontScale = "normal") {
   const page = is58 ? "58mm" : "80mm";
   const body = is58 ? "54mm" : "72mm";
   const font = is58 ? "9.5px" : "10.5px";
-  const scale = fontScale === "small" ? 0.88 : fontScale === "large" ? 1.16 : 1;
+  // large 与 ESC/POS 实打（双打印）同口径：只加粗、不放大字号，保持 80mm 42 / 58mm 32 列不折行。
+  const scale = fontScale === "small" ? 0.88 : 1;
   const extraCss =
-    scale === 1
-      ? ""
-      : `
-  body { font-size: ${( (is58 ? 9.5 : 10.5) * scale).toFixed(1)}px; }
+    fontScale === "large"
+      ? `
+  body { font-weight: 700; }`
+      : scale === 1
+        ? ""
+        : `
+  body { font-size: ${((is58 ? 9.5 : 10.5) * scale).toFixed(1)}px; }
   .company { font-size: ${(14 * scale).toFixed(1)}px; }
   .doc-title { font-size: ${(12 * scale).toFixed(1)}px; }
   .meta, .copy, .nofiscal, .item-calc, .thanks { font-size: ${(9.5 * scale).toFixed(1)}px; }
@@ -292,16 +296,36 @@ function thermalBarcodeSvg(value, { height = 60, fontSize = 9, format = "code128
   }
 }
 
-function thermalTemplateItemRows(items, { nameLines, showCode, showQty, showUnit = true, showUnitPrice, showLineTotal = true }) {
+/** 商品名按纸宽列数分行（80mm 42 列 / 58mm 32 列），与 ESC/POS 实打同口径截断。 */
+function thermalItemNameLines(name, cols, nameLines) {
+  const chunks = [];
+  let rest = String(name ?? "").trim();
+  while (rest.length && chunks.length < nameLines) {
+    const size = chunks.length === 0 ? cols : cols - 2;
+    const prefix = chunks.length === 0 ? "" : "  ";
+    chunks.push(prefix + rest.slice(0, size));
+    rest = rest.slice(size);
+  }
+  if (rest.length && chunks.length) {
+    const lastIdx = chunks.length - 1;
+    chunks[lastIdx] = `${chunks[lastIdx].slice(0, cols - 3)}...`;
+  }
+  return chunks;
+}
+
+function thermalTemplateItemRows(items, { nameLines, cols = 42, showCode, showQty, showUnit = true, showUnitPrice, showLineTotal = true }) {
   const clampStyle = `display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${nameLines};overflow:hidden`;
   return items
     .map((item) => {
       const qtyPart = showQty ? `${qtyText(item.qty)}${showUnit && item.unit ? " " + esc(item.unit) : ""}` : "";
       const pricePart = showUnitPrice ? money(item.priceBs, "Bs.") : "";
       const left = [qtyPart, pricePart].filter(Boolean).join(" × ");
+      const nameHtml = thermalItemNameLines(item.name, cols, nameLines)
+        .map((chunk) => esc(chunk).replace(/^ +/, (spaces) => "&nbsp;".repeat(spaces.length)))
+        .join("<br>");
       return `
       <div class="item">
-        <div class="item-name" style="${clampStyle}">${esc(item.name)}</div>
+        <div class="item-name" style="${clampStyle}">${nameHtml}</div>
         ${showCode && item.code ? `<div class="item-code">${esc(item.code)}</div>` : ""}
         <div class="row item-calc">
           <span>${left}</span>
@@ -388,6 +412,8 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
     if (opt("meta", "show_cashier", true) && doc.cashier) {
       rows.push(`<div class="row"><span>${esc("Cajero:")}</span><span>${esc(doc.cashier)}</span></div>`);
     }
+    // 与 ESC/POS 一致：没有可打印的行就不出空区块（避免预览多一条分隔线 / 空行）。
+    if (!rows.length) return "";
     return `<div class="meta">
     ${rows.join("\n    ")}
   </div>`;
@@ -398,6 +424,7 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
     const html = items.length
       ? thermalTemplateItemRows(items, {
           nameLines,
+          cols: is58 ? 32 : 42,
           showCode: Boolean(opt("items", "show_code", false)),
           showQty: Boolean(opt("items", "show_qty", true)),
           showUnit: Boolean(opt("items", "show_unit", true)),
@@ -452,19 +479,25 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
   };
 
   const render_payments = () => {
+    // 与 ESC/POS 实打同口径：既没有渠道金额也没有 payment_method 就整块不出；
+    // hide_empty_blocks 时缺失渠道也不出空壳区块。
+    const hasPayments = payments.length > 0;
+    if (!hasPayments && (hideEmpty || !doc.paymentMethod)) return "";
     const rows = [];
-    if (payments.length) {
+    if (hasPayments) {
       rows.push(...payments.map((p) => `<div class="row"><span>${esc(p.label)}</span><span class="b">${money(p.amount, p.symbol)}</span></div>`));
-    } else if (!hideEmpty) {
+      if (doc.reference && opt("payments", "show_reference", true)) {
+        rows.push(`<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>`);
+      }
+      if (opt("payments", "show_change", true) && totals.change > 0.01) {
+        rows.push(`<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>`);
+      }
+    } else {
       rows.push(`<div class="row"><span>${esc(doc.paymentMethod)}</span><span></span></div>`);
+      if (doc.reference && opt("payments", "show_reference", true)) {
+        rows.push(`<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>`);
+      }
     }
-    if (doc.reference && opt("payments", "show_reference", true)) {
-      rows.push(`<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>`);
-    }
-    if (opt("payments", "show_change", true) && totals.change > 0.01) {
-      rows.push(`<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>`);
-    }
-    if (hideEmpty && !rows.length) return "";
     const showTitle = Boolean(opt("payments", "show_title", true));
     const payTitle = String(opt("payments", "title", "") || "").trim() || "Métodos de Pago:";
     const titleHtml = showTitle
