@@ -13,6 +13,7 @@ import tempfile
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
 from starlette.background import BackgroundTask
 from sqlmodel import Session
 
@@ -77,10 +78,102 @@ def update_check(
     force: bool = Query(False),
     _actor: Actor = Depends(get_current_actor),
 ):
-    """查询最新发布版本（只提示，不自动下载/安装）。需登录。"""
+    """查询最新发布版本，并标记 Release 是否带可应用内安装的安装包（含 SHA256SUMS.txt）。需登录。"""
+    from app.services.auto_update import select_release_assets
     from app.services.update_check import check_for_update
 
-    return check_for_update(force=force)
+    result = check_for_update(force=force)
+    picked = (
+        select_release_assets(result.get("assets"), result.get("latest_version", ""))
+        if result.get("has_update")
+        else None
+    )
+    result["installer_available"] = bool(picked)
+    return result
+
+
+class UpdateInstallPayload(BaseModel):
+    postgres_password: str | None = None
+
+
+def _auto_update_status_payload() -> dict:
+    from app import config as app_config
+    from app.services import auto_update
+
+    state = auto_update.get_job_state()
+    state["supported"] = auto_update.is_supported()
+    state["pg_password_saved"] = bool(auto_update.read_pg_super_password(app_config.BASE_DIR))
+    return state
+
+
+@router.get("/api/system/update-status")
+def update_status(_actor: Actor = Depends(get_current_actor)):
+    """应用内更新任务状态（下载进度/是否就绪/是否支持等）。只读，需登录。"""
+    return _auto_update_status_payload()
+
+
+@router.post("/api/system/update-download")
+def update_download(_actor: Actor = Depends(RequirePermission("db:maintenance"))):
+    """下载最新 Release 的安装包到本机并校验 SHA256（后台任务）。"""
+    from app import config as app_config
+    from app.services import auto_update
+    from app.services.update_check import check_for_update
+
+    if not auto_update.is_supported():
+        raise HTTPException(status_code=400, detail="auto_update_unsupported")
+    result = check_for_update(force=True)
+    if result.get("error"):
+        raise HTTPException(status_code=400, detail="update_check_unavailable")
+    if not result.get("has_update"):
+        raise HTTPException(status_code=400, detail="no_update_available")
+    picked = auto_update.select_release_assets(result.get("assets"), result.get("latest_version", ""))
+    if not picked:
+        raise HTTPException(status_code=400, detail="installer_unavailable")
+    try:
+        auto_update.start_download(
+            app_config.BASE_DIR,
+            version=result["latest_version"],
+            installer=picked["installer"],
+            checksums_url=picked["checksums_url"],
+        )
+    except auto_update.UpdateError as exc:
+        raise HTTPException(status_code=409 if exc.code == "busy" else 400, detail=exc.code)
+    return _auto_update_status_payload()
+
+
+@router.post("/api/system/update-install")
+def update_install(
+    payload: UpdateInstallPayload | None = None,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("db:maintenance")),
+):
+    """用已校验的安装包启动静默升级；服务会很快停止，安装完成后自动重启。"""
+    from app import config as app_config
+    from app.services import auto_update
+    from app.services.audit import log_action
+
+    if not auto_update.is_supported():
+        raise HTTPException(status_code=400, detail="auto_update_unsupported")
+    try:
+        auto_update.install_update(
+            app_config.BASE_DIR,
+            postgres_password=(payload.postgres_password if payload else None),
+        )
+    except auto_update.UpdateError as exc:
+        raise HTTPException(
+            status_code=409 if exc.code in {"busy", "not_ready"} else 400,
+            detail=exc.code,
+        )
+    state = _auto_update_status_payload()
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="UPDATE_INSTALL",
+        details=f"Inició la instalación de la actualización v{state.get('version') or ''}".strip(),
+    )
+    session.commit()
+    return state
 
 
 @router.get("/api/system/lan-info")

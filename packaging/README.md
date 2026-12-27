@@ -103,3 +103,6 @@ git push --follow-tags
   适合出候选包和验证流水线。
 - 正式发布前按 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 在真机验收；正式发布后再升级版本号。
 - 客户端比较的是主版本号（`X.Y.Z`），只 rebuild 同一个版本不会触发更新提示。
+- 4.12.9+ 客户端支持应用内自动更新：设置页会直接下载正式 Release 的 `NovaPOS_Setup_<版本>.exe` 并按
+  `SHA256SUMS.txt` 校验后静默升级（只认正式 Release，Draft 不触发；两者缺一只回退为外链下载）。
+  实现与安全说明见 `docs/IN_APP_UPDATE.md`，真机验收项见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 第 11 节。

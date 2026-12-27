@@ -1293,6 +1293,56 @@
             class="mt-1 inline-flex items-center gap-1 font-bold underline underline-offset-2"
           >{{ $tv("Ir a la descarga") }}</a>
         </div>
+        <div v-if="showAutoUpdate" class="space-y-2" data-testid="system-auto-update">
+          <template v-if="autoUpdatePhase === 'downloading' || autoUpdatePhase === 'verifying'">
+            <p class="text-xs font-bold text-primary" data-testid="system-update-progress-label">
+              {{ autoUpdatePhase === 'verifying'
+                ? $tv("Verificando archivo...")
+                : localizeTemplate("Descargando actualización... {percent}%", { percent: autoUpdatePercent }) }}
+            </p>
+            <div class="h-2 rounded-full bg-surface-raised border border-line overflow-hidden">
+              <div class="h-full bg-accent transition-all duration-300" :style="{ width: autoUpdatePercent + '%' }"></div>
+            </div>
+          </template>
+          <p v-else-if="autoUpdatePhase === 'ready'" class="text-[11px] text-muted leading-relaxed">
+            {{ $tv("La actualización está lista. Al instalar se reiniciará el servicio y la ventana se cerrará unos minutos; los datos no se pierden.") }}
+          </p>
+          <input
+            v-if="autoUpdatePhase === 'ready' && !autoUpdatePgSaved"
+            v-model="updatePgPassword"
+            type="password"
+            autocomplete="off"
+            data-testid="system-update-pg-password"
+            :placeholder="$tv('Contraseña de PostgreSQL (superusuario)')"
+            class="w-full rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs text-primary"
+          />
+          <AppButton
+            v-if="autoUpdatePhase === 'idle' || autoUpdatePhase === 'error'"
+            variant="primary"
+            size="md"
+            block
+            :loading="autoUpdateLoading"
+            :disabled="autoUpdateLoading"
+            :icon="Download"
+            data-testid="system-update-download"
+            @click="downloadUpdate"
+          >{{ $tv("Descargar actualización") }}</AppButton>
+          <AppButton
+            v-else-if="autoUpdatePhase === 'ready'"
+            variant="primary"
+            size="md"
+            block
+            :loading="autoUpdateLoading"
+            :disabled="autoUpdateLoading || (!autoUpdatePgSaved && !updatePgPassword.trim())"
+            :icon="Rocket"
+            data-testid="system-update-install"
+            @click="askInstallUpdate"
+          >{{ $tv("Instalar actualización") }}</AppButton>
+          <p v-else-if="autoUpdatePhase === 'installing'" class="text-xs font-bold text-accent" data-testid="system-update-installing">
+            {{ $tv("Instalando actualización... no apague esta computadora") }}
+          </p>
+          <p v-if="autoUpdateErrorLabel" class="text-[11px] text-danger font-bold" data-testid="system-update-error">{{ autoUpdateErrorLabel }}</p>
+        </div>
         <p class="mt-auto text-[11px] text-muted">{{ $tv("Las actualizaciones se instalan desde el paquete del sistema.") }}</p>
       </div>
     </div>
@@ -1541,6 +1591,17 @@
       @confirm="executeRestore"
     />
 
+    <ConfirmDialog
+      write-action
+      :visible="showUpdateInstallModal"
+      :title="$tv('Instalar actualización ahora')"
+      :message="$tv('El servicio se detendrá y la aplicación se cerrará unos minutos. El instalador crea una copia de seguridad automática antes de actualizar. ¿Continuar?')"
+      :cancel-text="t.common.cancel"
+      :confirm-text="$tv('Instalar ahora')"
+      @cancel="showUpdateInstallModal = false"
+      @confirm="executeInstallUpdate"
+    />
+
     <!-- 上传恢复全屏遮罩（阻断一切操作，防止 AdminShutdown） -->
     <div v-if="isUploading || isRestoring" class="fixed inset-0 z-[99999] erp-modal-overlay flex flex-col items-center justify-center text-white">
       <Loader2 class="w-12 h-12 animate-spin text-accent mb-4" />
@@ -1591,6 +1652,13 @@
         </div>
       </template>
     </BaseModal>
+
+    <!-- 应用内更新安装遮罩 -->
+    <div v-if="isInstallingUpdate" class="fixed inset-0 z-[99999] erp-modal-overlay flex flex-col items-center justify-center text-white" data-testid="system-update-overlay">
+      <Loader2 class="w-12 h-12 animate-spin text-accent mb-4" />
+      <h2 class="text-xl font-bold">{{ $tv("Instalando actualización...") }}</h2>
+      <p class="text-sm text-white/75 mt-2">{{ $tv("No apague ni reinicie esta computadora. La ventana se recargará automáticamente al terminar.") }}</p>
+    </div>
   </div>
 </template>
 
@@ -1624,6 +1692,7 @@ import { useCashControlMode } from "../composables/useCashControlMode";
 import { useClientCreditControl } from "../composables/useClientCreditControl";
 import { usePrintAgent } from "../composables/usePrintAgent";
 import { useUpdateCheck } from "../composables/useUpdateCheck";
+import { useAutoUpdate } from "../composables/useAutoUpdate";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import PrintTemplatesPanel from "./PrintTemplatesPanel.vue";
 const UsersView = defineAsyncComponent(() => import("./UsersView.vue"));
@@ -1647,6 +1716,21 @@ const { showToast } = useNotifications();
 const { bcvRate, bcvRateMeta, updateBcvRate, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 const { checking: isCheckingUpdates, result: updateResult, check: runUpdateCheck } = useUpdateCheck();
+const {
+  status: autoUpdateStatus,
+  loading: autoUpdateLoading,
+  errorCode: autoUpdateErrorCode,
+  phase: autoUpdatePhase,
+  percent: autoUpdatePercent,
+  supported: autoUpdateSupported,
+  pgPasswordSaved: autoUpdatePgSaved,
+  fetchStatus: fetchAutoUpdateStatus,
+  startDownload: startAutoUpdateDownload,
+  startInstall: startAutoUpdateInstall,
+} = useAutoUpdate();
+const updatePgPassword = ref("");
+const showUpdateInstallModal = ref(false);
+const isInstallingUpdate = ref(false);
 const isDownloadingDiagnostics = ref(false);
 const { setFiscalMode } = useFiscalMode();
 const { isSimpleMode, loadCashControlMode, setCashControlMode } = useCashControlMode();
@@ -2777,9 +2861,101 @@ const checkUpdates = async () => {
       }),
       "success",
     );
+    if (canDb && data.installer_available) fetchAutoUpdateStatus();
   } else {
     showToast(localize("Ya está en la última versión"), "success");
   }
+};
+
+const AUTO_UPDATE_ERROR_KEYS = {
+  auto_update_unsupported: "Esta función solo está disponible en la versión instalada de Windows",
+  update_check_unavailable: "No se pudo verificar la actualización",
+  no_update_available: "No hay actualización disponible",
+  installer_unavailable: "El instalador de esta versión no está disponible; descárguelo desde la página de descarga",
+  checksums_unavailable: "El instalador de esta versión no está disponible; descárguelo desde la página de descarga",
+  checksum_failed: "No se pudo obtener la suma de verificación SHA256",
+  checksum_missing: "No se pudo obtener la suma de verificación SHA256",
+  checksum_mismatch: "El archivo descargado no coincide con la suma SHA256",
+  download_failed: "No se pudo descargar la actualización",
+  busy: "Ya hay una descarga o instalación en curso",
+  not_ready: "No se pudo instalar la actualización",
+  pg_password_missing: "Falta la contraseña de PostgreSQL para actualizar",
+  pg_password_invalid: "Falta la contraseña de PostgreSQL para actualizar",
+  print_role_unknown: "No se pudo determinar la configuración de impresión de esta PC",
+  print_host_invalid: "No se pudo determinar la configuración de impresión de esta PC",
+  installer_missing: "El instalador no está en esta PC; descárguelo de nuevo",
+  schedule_failed: "No se pudo instalar la actualización",
+  schedule_run_failed: "No se pudo instalar la actualización",
+  command_too_long: "No se pudo instalar la actualización",
+  forbidden: "No tiene permiso para esta acción",
+  unavailable: "No se pudo instalar la actualización",
+};
+
+const showAutoUpdate = computed(() =>
+  Boolean(
+    canDb &&
+      updateResult.value?.has_update &&
+      updateResult.value?.installer_available &&
+      autoUpdateSupported.value,
+  ),
+);
+
+const autoUpdateErrorLabel = computed(() => {
+  const code = autoUpdateErrorCode.value || autoUpdateStatus.value?.error || "";
+  if (!code) return "";
+  const key = AUTO_UPDATE_ERROR_KEYS[code];
+  return key ? localize(key) : localize("No se pudo instalar la actualización");
+});
+
+const downloadUpdate = async () => {
+  const data = await startAutoUpdateDownload();
+  if (!data) {
+    showToast(autoUpdateErrorLabel.value || localize("No se pudo descargar la actualización"), "error");
+  }
+};
+
+const askInstallUpdate = () => {
+  if (autoUpdateLoading.value) return;
+  if (!autoUpdatePgSaved.value && !updatePgPassword.value.trim()) {
+    showToast(localize("Falta la contraseña de PostgreSQL para actualizar"), "error");
+    return;
+  }
+  showUpdateInstallModal.value = true;
+};
+
+const waitForUpdateRestart = async (oldVersion) => {
+  isInstallingUpdate.value = true;
+  const startedAt = Date.now();
+  let serviceDown = false;
+  while (Date.now() - startedAt < 8 * 60 * 1000) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    try {
+      const res = await fetch(apiUrl("/api/health"), { cache: "no-store" });
+      if (!res.ok) throw new Error("down");
+      const data = await res.json();
+      const newVersion = data?.version || "";
+      if (serviceDown || (newVersion && newVersion !== oldVersion)) {
+        window.location.reload();
+        return;
+      }
+    } catch (e) {
+      serviceDown = true;
+    }
+  }
+  isInstallingUpdate.value = false;
+  showToast(localize("La actualización está tardando más de lo esperado. Recargue la página en unos minutos."), "error");
+};
+
+const executeInstallUpdate = async () => {
+  showUpdateInstallModal.value = false;
+  const oldVersion = sysVersion.value?.version || "";
+  const data = await startAutoUpdateInstall({ postgresPassword: updatePgPassword.value.trim() });
+  if (!data) {
+    showToast(autoUpdateErrorLabel.value || localize("No se pudo instalar la actualización"), "error");
+    return;
+  }
+  updatePgPassword.value = "";
+  waitForUpdateRestart(oldVersion);
 };
 
 const downloadDiagnostics = async () => {
@@ -3030,6 +3206,7 @@ onMounted(() => {
   if (canDb) {
     fetchBackups();
     fetchBackupStatus();
+    fetchAutoUpdateStatus();
   }
   fetchSystemVersion();
   fetchLanInfo();

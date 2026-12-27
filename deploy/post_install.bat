@@ -212,6 +212,22 @@ if exist "%INSTALL_DIR%\deploy\backup_daily.bat" (
     schtasks /Create /TN "NovaPOS-Backup" /TR "\"%INSTALL_DIR%\deploy\backup_daily.bat\"" /SC DAILY /ST 03:00 /RL HIGHEST /F >nul 2>&1
 )
 
+REM ---------- Save PostgreSQL superuser password for in-app auto-update ----------
+REM Stored only for the local Windows service (ACL: Administrators + SYSTEM); the in-app
+REM updater reads it to pass /PGPASSWORD= to the silent installer. Written on every
+REM install/upgrade (password is the installer's /PGPASSWORD= or the wizard value).
+if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
+set "PG_SUPER_FILE=%INSTALL_DIR%\instance\pg_super.txt"
+powershell -NoProfile -Command "[System.IO.File]::WriteAllText($env:PG_SUPER_FILE, $env:PG_PASS, (New-Object System.Text.UTF8Encoding($false)))" >nul 2>&1
+if errorlevel 1 (
+    >> "%LOG_FILE%" echo [WARN] could not write instance\pg_super.txt (auto-update will ask for the PostgreSQL password)
+) else (
+    icacls "%INSTALL_DIR%\instance\pg_super.txt" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+    >> "%LOG_FILE%" echo [INFO] pg_super.txt saved for in-app auto-update
+)
+REM One-shot task created by the in-app updater: remove it after a successful run.
+schtasks /Delete /TN "NovaPOS-Update" /F >nul 2>&1
+
 REM ---------- First-run Setup only on a fresh install ----------
 if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
 if defined UPGRADE_MODE (

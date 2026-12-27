@@ -94,6 +94,9 @@ if ($p.ExitCode -ne 0) { Write-Error "install failed: $($p.ExitCode)" }
 - 升级模式下不会重置业主账号，也不会显示 Setup 向导。
 - 静默安装如果缺参数（缺 `/PGPASSWORD=`，或 `/ROLE=client` 缺 `/PRINTHOST=`，或 `/ROLE=` 值不是 host/client/none），
   安装器会在开始前直接失败退出，并把原因写进安装日志，不会装到一半。
+- 每次安装/升级后 `post_install.bat` 会把 PostgreSQL 超级用户密码写到 `instance\pg_super.txt`（ACL 仅
+  Administrators + SYSTEM），并删除一次性计划任务 `NovaPOS-Update`。应用内自动更新靠这份文件把 `/PGPASSWORD=`
+  传给安装器（详见 `docs/IN_APP_UPDATE.md`）；它不替代上面的手动静默安装参数。
 
 ## 当前验证状态
 

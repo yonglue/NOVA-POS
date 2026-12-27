@@ -58,6 +58,24 @@ def is_newer(latest: str, current: str) -> bool:
     return bool(latest_t) and bool(current_t) and latest_t > current_t
 
 
+def _normalize_assets(raw_assets) -> list[dict]:
+    """只保留安装器需要的字段（name/url/size），避免把整份 GitHub 资源 JSON 传给前端。"""
+    items: list[dict] = []
+    for item in raw_assets if isinstance(raw_assets, list) else []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()[:200]
+        url = str(item.get("browser_download_url") or item.get("url") or "").strip()
+        if not name or not url or not url.startswith(("https://", "http://")):
+            continue
+        try:
+            size = max(int(item.get("size") or 0), 0)
+        except (TypeError, ValueError):
+            size = 0
+        items.append({"name": name, "url": url, "size": size})
+    return items[:20]
+
+
 def parse_feed(data: dict) -> dict:
     """把 GitHub Release 或简化 JSON 统一成同一种结构。"""
     data = data if isinstance(data, dict) else {}
@@ -72,6 +90,7 @@ def parse_feed(data: dict) -> dict:
         "release_name": str(data.get("name") or data.get("title") or "").strip()[:200],
         "published_at": str(data.get("published_at") or "").strip()[:40],
         "notes": str(data.get("notes") or data.get("body") or "").strip()[:1000],
+        "assets": _normalize_assets(data.get("assets")),
     }
 
 
@@ -110,6 +129,7 @@ def check_for_update(
         "release_name": "",
         "published_at": "",
         "notes": "",
+        "assets": [],
         "checked_at": checked_at,
         "cached": False,
         "error": "",

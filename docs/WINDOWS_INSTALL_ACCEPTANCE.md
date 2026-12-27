@@ -91,8 +91,22 @@
 
 ## 10. 多语言与外观
 
-- [ ] 西语（默认）、中文、英文切换后，上述新增文案（更新检查、诊断包）均正确显示
+- [ ] 西语（默认）、中文、英文切换后，上述新增文案（更新检查、诊断包、自动更新）均正确显示
 - [ ] 界面/打印样张/演示数据中无汽车配件行业词
+
+## 11. 应用内自动更新（4.12.9+，详见 `docs/IN_APP_UPDATE.md`）
+
+- [ ] 旧版 4.12.8 手动升级到 4.12.9 后：`C:\NovaPOS\instance\pg_super.txt` 存在，`icacls` 显示仅 `Administrators` + `SYSTEM`
+- [ ] 发布一个正式 Release（含 `NovaPOS_Setup_<版本>.exe` + `SHA256SUMS.txt`）后，设置 → Sistema → Buscar Actualizaciones
+      显示新版本，并出现「Descargar actualización」按钮
+- [ ] 点击下载：进度条从 0% 到 100%，显示「Verificando archivo...」，随后出现「Instalar actualización」（正常无需输入密码）
+- [ ] 删除 `instance\pg_super.txt` 后再下载：出现 PostgreSQL 密码输入框，输入正确密码前安装按钮不可用
+- [ ] 点击安装 → 确认框 → 全屏遮罩；安装器停服务、生成 `backups\pre-upgrade-*` 快照、升级完成、服务自动恢复，
+      `/api/health` 版本号为新版
+- [ ] 升级后：历史数据完整、打印（热敏/标签/A4）正常、`pg_super.txt` 仍在、计划任务 `NovaPOS-Update` 已被删除
+- [ ] 故意改坏 `updates\` 安装包字节再点安装：返回 `installer_missing`，不会启动安装器
+- [ ] 主机（host）和分机（client，带 `/PRINTHOST=`）分别验证升级后打印角色保留
+- [ ] 非 Windows 安装版（开发机/浏览器直连）只显示「前往下载」外链，不出现下载/安装按钮
 
 ---
 
