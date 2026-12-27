@@ -1,3 +1,4 @@
+// @ts-check
 import { paginateItemRows } from "./pdfPreview";
 
 export function readColumnPercents(colEls) {

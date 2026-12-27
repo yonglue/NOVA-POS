@@ -1,3 +1,4 @@
+// @ts-check
 // 客户名称/资料统一展示工具：桌面列表、详情弹窗与移动端共用，避免各处各写一套截断规则。
 import { formatNumber } from "./money";
 

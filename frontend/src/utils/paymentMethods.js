@@ -1,3 +1,4 @@
+// @ts-check
 // 付款方式显示名统一入口：
 // 后端/历史数据里同时存在英文代码（EFECTIVO_USD、Cash_USD）、带空格西语（Efectivo USD）
 // 和带重音的西语（Pago Móvil），移动端列表、详情和待同步回款都走这里。

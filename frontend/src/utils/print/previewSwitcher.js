@@ -1,3 +1,4 @@
+// @ts-check
 /** 统一预览器的纸张 / 引擎快速切换：把同一业务单据的 A4、预印、80/58 mm 归到一组。 */
 export const PREVIEW_GROUPS = {
   sales_order: "ventas",

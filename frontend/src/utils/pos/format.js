@@ -1,3 +1,4 @@
+// @ts-check
 // src/utils/pos/format.js
 import { formatMoney, formatBsAmount, formatNumber, toMoney } from "../money";
 

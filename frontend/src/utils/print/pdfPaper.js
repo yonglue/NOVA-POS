@@ -1,3 +1,4 @@
+// @ts-check
 // PDF 单据（订单 / 报价单 / 采购单）出纸纸张偏好：a4（默认）/ a5 / letter。
 // 存在 localStorage，打印请求通过 ?paper= 传给后端；后端按同一纸张解析模板。
 const KEY = "novapos_pdf_paper";

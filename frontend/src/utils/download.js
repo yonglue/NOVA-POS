@@ -1,3 +1,4 @@
+// @ts-check
 import { t } from "../composables/useI18n";
 import { useI18n } from "../composables/useI18n";
 import { apiFetch } from "./api";

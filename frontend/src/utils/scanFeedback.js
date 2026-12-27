@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Short scanner feedback tones. They are intentionally tiny and non-blocking:
  * a cashier should hear "item added" without looking at the screen, and a

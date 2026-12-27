@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * 打印模板与自由元素片段的导入归一化纯函数（从 PrintTemplatesPanel.vue 抽离）。
  * 无 Vue 依赖，便于单元测试与复用。
@@ -231,7 +232,9 @@ export function normalizeImportedSnippets(raw, elementCtx) {
  * }} opts
  */
 export function normalizeImportedBody(raw, opts) {
-  const source = raw && typeof raw === "object" && raw.body && typeof raw.body === "object" ? raw.body : raw;
+  /** @type {any} */
+  const rawAny = raw;
+  const source = rawAny && typeof rawAny === "object" && rawAny.body && typeof rawAny.body === "object" ? rawAny.body : rawAny;
   if (!source || typeof source !== "object" || Array.isArray(source) || !Array.isArray(source.blocks)) {
     return { errorKey: "Archivo JSON inválido: falta la lista de bloques (blocks)." };
   }

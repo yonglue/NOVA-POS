@@ -1,3 +1,4 @@
+// @ts-check
 import { localize, t } from "../composables/useI18n";
 import { isMobileLayout } from "./layout";
 // src/utils/api.js

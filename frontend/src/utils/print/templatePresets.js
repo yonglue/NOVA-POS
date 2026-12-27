@@ -1,3 +1,4 @@
+// @ts-check
 /** 内置模板预设的应用 / 匹配工具（纯函数，方便单元测试）。 */
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));

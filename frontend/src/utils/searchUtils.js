@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * 统一搜索匹配（前端本地版，与 app/utils/search_text.py 规则一致）。
  *

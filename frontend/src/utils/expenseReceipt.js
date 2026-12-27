@@ -1,3 +1,4 @@
+// @ts-check
 import { apiFetch, readApiError } from "./api";
 
 // 支出凭证图片：前端先压缩成 JPEG（最长边 1600px），再上传到 /api/expenses/receipt。

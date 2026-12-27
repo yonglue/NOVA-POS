@@ -1,3 +1,4 @@
+// @ts-check
 export function parsePurchaseItems(order) {
   if (!order?.items_json) return [];
   try {

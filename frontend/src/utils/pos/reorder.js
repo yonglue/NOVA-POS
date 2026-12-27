@@ -1,3 +1,4 @@
+// @ts-check
 // 历史订单重新加入购物车：数量/单位沿用原单，价格按当前价目表重算。
 // 不复用历史单价，避免把过期价格带进新单；sku 已下架或找不到时跳过。
 import { getEffectivePackQty, getFmcgPackUnit } from "../packaging";

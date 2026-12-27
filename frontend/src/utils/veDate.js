@@ -1,3 +1,4 @@
+// @ts-check
 // 业务日期固定按委内瑞拉时区（America/Caracas）切日。
 // 只返回 YYYY-MM-DD 字符串，避免把 Caracas 日期再转回浏览器本地时区。
 const VE_TIME_ZONE = "America/Caracas";

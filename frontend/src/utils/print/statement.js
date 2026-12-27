@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * 客户对账单打印：把隐藏的打印专用模板复制到 body 顶层再调用 window.print()。
  * 这样不会受弹窗容器 overflow / transform / 滚动区裁切，也不会把按钮、

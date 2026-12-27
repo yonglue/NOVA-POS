@@ -1,3 +1,4 @@
+// @ts-check
 export const PACKAGE_ACTION_KEYS = {
   create: "Nuevo",
   update: "Se actualizará",

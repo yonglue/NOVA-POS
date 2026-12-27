@@ -1,3 +1,4 @@
+// @ts-check
 /** 80mm 热敏位图：把 canvas 转成 ESC/POS GS v 0 需要的 1bpp 数据。 */
 export const THERMAL_WIDTH_DOTS = 576; // 80mm @ 203dpi
 export const DOTS_PER_MM = 8;

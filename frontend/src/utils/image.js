@@ -1,3 +1,4 @@
+// @ts-check
 // 图片压缩：上传前把长边缩到 1600px，避免手机原图（3-5MB）直接落盘
 export async function compressImage(file, { maxEdge = 1600, quality = 0.82 } = {}) {
   if (!file || !file.type || !file.type.startsWith("image/")) return file;

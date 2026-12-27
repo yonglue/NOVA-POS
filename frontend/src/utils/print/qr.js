@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * 二维码渲染助手（前端 HTML / SVG / Canvas 共用）。
  * 使用 qrcode-generator 生成矩阵，不依赖图片资源。
@@ -21,7 +22,9 @@ export function qrMatrix(value, ecLevel = "M") {
   const text = String(value ?? "").trim();
   if (!text) return null;
   try {
-    const level = ["L", "M", "Q", "H"].includes(String(ecLevel)) ? String(ecLevel) : "M";
+    const rawLevel = String(ecLevel);
+    /** @type {"L" | "M" | "Q" | "H"} */
+    const level = rawLevel === "L" || rawLevel === "Q" || rawLevel === "H" ? rawLevel : "M";
     const qr = qrcode(0, level);
     qr.addData(text);
     qr.make();

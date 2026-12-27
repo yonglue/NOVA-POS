@@ -1,3 +1,4 @@
+// @ts-check
 // src/utils/pos/calc.js
 // POS 所有金额计算纯函数。保留原有的“分(cents)”计算以避免浮点误差。
 

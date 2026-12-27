@@ -1,3 +1,4 @@
+// @ts-check
 // 全局版本号唯一来源：后端 /api/system/version（app/__init__.py 的 __version__）
 // 登录页、POS 徽标等需要显示版本的地方统一从这里取，不要再写死数字。
 import { ref } from "vue";

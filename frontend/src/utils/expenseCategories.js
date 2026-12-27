@@ -1,3 +1,4 @@
+// @ts-check
 // 支出分类：PC 端 Gastos 与移动端快速登记共用同一套选项。
 // value 落库保持稳定的西班牙语；展示文案走 $tv/localize。
 export const EXPENSE_CUSTOM_CATEGORY = "__custom__";

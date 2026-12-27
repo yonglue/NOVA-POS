@@ -1,3 +1,4 @@
+// @ts-check
 // 桌面壳（pywebview/WebView2）不能 window.open：about:blank 会被交给
 // Windows ShellExecute，弹出“需要使用新应用打开此 about 链接”。
 // 所有 PDF 打印统一走这里：桌面用隐藏 iframe，浏览器保留新标签页。

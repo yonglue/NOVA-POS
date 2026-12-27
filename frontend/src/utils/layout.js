@@ -1,3 +1,4 @@
+// @ts-check
 // 单一响应式断点：小于该宽度才可能走移动端只读壳。
 export const MOBILE_LAYOUT_MAX_WIDTH = 1024;
 

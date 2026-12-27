@@ -1,3 +1,4 @@
+// @ts-check
 const POSITION_DIFF_KEYS = [
   "x_mm",
   "y_mm",

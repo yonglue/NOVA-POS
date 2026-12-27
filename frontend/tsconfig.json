@@ -1,7 +1,8 @@
 {
   // 项目是纯 JS；tsconfig 只服务于「按文件启用」的类型检查（jsconfig 语义）。
   // checkJs 默认关闭，只有文件头写了 // @ts-check 的文件才会报告类型错误。
-  // 想扩大覆盖面：给文件加 // @ts-check，并把路径加进 include。
+  // include 已覆盖 src/api 与 src/utils（含 pos/print 子目录）；新目录要先加进 include，
+  // 再在文件头写 // @ts-check。
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -18,7 +19,8 @@
   "include": [
     "src/api/**/*.js",
     "src/api/schema.d.ts",
-    "src/utils/money.js",
-    "src/utils/quantity.js"
+    "src/types/host-globals.d.ts",
+    "src/types/vite-env.d.ts",
+    "src/utils/**/*.js"
   ]
 }

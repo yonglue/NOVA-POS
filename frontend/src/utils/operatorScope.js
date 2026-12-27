@@ -1,3 +1,4 @@
+// @ts-check
 // 「只做收银的账号」判定：桌面侧栏和移动端 tabs 必须共用同一套规则，
 // 否则同一个账号会在窄窗里看到桌面看不到的后台入口。
 import { expandLegacyPermissions } from "./staffPermissions";

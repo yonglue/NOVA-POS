@@ -1,3 +1,4 @@
+// @ts-check
 import { apiFetch, readApiError } from "../api";
 import { isDesktopShell } from "./pdf";
 import { pdfPaperQuery } from "./pdfPaper";

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * A4/A5/Carta 及 Control Interno 预印单的「可视化预览」HTML。
  *
@@ -301,6 +302,7 @@ function statementModel() {
 }
 
 function shiftCloseModel() {
+  /** @type {[string, string, number, number][]} */
   const channels = [
     ["Efectivo USD", "", 100, 95],
     ["Efectivo Bs", "Bs ", 1000, 1000],

@@ -1,3 +1,4 @@
+// @ts-check
 // 商品成本加成统一口径：Markup = (售价 - 成本) / 成本。
 // 成本 <= 0 视为“成本未录入”，返回 null，避免把默认 0 显示成无限大加成。
 export function markupPct(price, cost) {

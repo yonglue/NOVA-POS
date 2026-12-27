@@ -1,3 +1,4 @@
+// @ts-check
 // src/utils/date.js
 // 日期/时间格式化工具 —— 委内瑞拉市场，固定 es-VE
 //

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * 商品包装口径：
  * - 有 FMCG ProductUnit 时，非 base 单位（按 qty_per_base 从小到大）是 POS 实际使用的包装；

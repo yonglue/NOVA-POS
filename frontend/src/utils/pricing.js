@@ -1,3 +1,4 @@
+// @ts-check
 // 四档定价唯一真相：按价格档取价，档位价 <= 0 时回退 Normal（防 0 元售出事故）
 // 档位：Normal / Mayor 1 / Mayor 2 / Mayor 3
 // 兼容历史客户类型与旧数据：Regular→Normal，Mayorista→Mayor 1，Especial→Mayor 2。

@@ -1,3 +1,4 @@
+// @ts-check
 // 岗位模板：新建员工时自动带出，管理员仍可逐项微调。
 // 不把 procurement:manage 这类历史总括权限放进模板；parts:manage 是商品编辑的正式动作权限，保留给店长。
 export const ROLE_TEMPLATES = Object.freeze({
