@@ -26,10 +26,7 @@ vi.mock("../composables/usePreviewIframeBridge", () => ({
 }));
 
 import PrintTemplatesPanel from "./PrintTemplatesPanel.vue";
-import TemplateEditorWindowBar from "./print/TemplateEditorWindowBar.vue";
-import TemplateEditorLeftPanel from "./print/TemplateEditorLeftPanel.vue";
-import TemplatePreviewWorkspace from "./print/TemplatePreviewWorkspace.vue";
-import TemplateEditorFooter from "./print/TemplateEditorFooter.vue";
+import TemplateEditorModal from "./print/TemplateEditorModal.vue";
 
 describe("PrintTemplatesPanel smoke", () => {
   it("mounts with the split composables and loads the first template", async () => {
@@ -55,19 +52,10 @@ describe("PrintTemplatesPanel smoke", () => {
         stubs: {
           TemplateListSidebar: true,
           TemplateQuickGuide: true,
-          TemplateEditorWindowBar: true,
-          TemplateEditorLeftPanel: true,
-          TemplateEditorFooter: true,
-          TemplateCalibrationBar: true,
-          TemplateImportReviewModal: true,
-          TemplateVersionHistory: true,
-          TemplateShortcutsModal: true,
-          TemplatePreflightPanel: true,
-          TemplateElementsSection: true,
-          TemplateInspectorPanel: true,
-          AppButton: true,
-          BaseModal: { template: '<div data-testid="editor-modal-stub"><slot /></div>' },
-          ConfirmDialog: true,
+          TemplateEditorModal: {
+            props: ["editor"],
+            template: '<div data-testid="editor-modal-stub" />',
+          },
         },
       },
     });
@@ -147,10 +135,11 @@ describe("PrintTemplatesPanel smoke", () => {
       expect(bridgeCtx[key], key).toBeDefined();
     }
     expect(bridgeMock.onPreviewLoad).toBeDefined();
-    expect(wrapper.findComponent(TemplateEditorWindowBar).exists()).toBe(true);
-    expect(wrapper.findComponent(TemplateEditorLeftPanel).exists()).toBe(true);
-    expect(wrapper.findComponent(TemplatePreviewWorkspace).exists()).toBe(true);
-    expect(wrapper.findComponent(TemplateEditorFooter).exists()).toBe(true);
+    const modal = wrapper.findComponent(TemplateEditorModal);
+    expect(modal.exists()).toBe(true);
+    expect(modal.props("editor")).toBeDefined();
+    expect(modal.props("editor").editorOpen).toBeDefined();
+    expect(modal.props("editor").setPreviewFrameElement).toBeTypeOf("function");
     wrapper.unmount();
     expect(bridgeMock.cleanupPreview).toHaveBeenCalled();
   });
