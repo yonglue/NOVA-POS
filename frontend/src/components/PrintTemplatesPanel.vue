@@ -1164,16 +1164,12 @@ import TemplateElementsSection from "./print/TemplateElementsSection.vue";
 import TemplateInspectorPanel from "./print/TemplateInspectorPanel.vue";
 import { useCalibration } from "../composables/useCalibration";
 import { useBlockLayout } from "../composables/useBlockLayout";
-import { createPreviewIframeBridge } from "../composables/usePreviewIframeBridge";
 import { useFreeLayout } from "../composables/useFreeLayout";
 import { usePrintTemplateElements } from "../composables/usePrintTemplateElements";
 import { usePrintTemplateWorkflow } from "../composables/usePrintTemplateWorkflow";
 import { usePrintTemplateTransfer } from "../composables/usePrintTemplateTransfer";
 import { usePrintTemplatePreview } from "../composables/usePrintTemplatePreview";
-import {
-  paginateA4Preview as paginateA4PreviewDoc,
-  measurePreviewOverflow,
-} from "../utils/print/previewDom";
+import { usePrintTemplatePreviewBridge } from "../composables/usePrintTemplatePreviewBridge";
 import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
 import { getPdfPaper, setPdfPaper } from "../utils/print/pdfPaper";
 
@@ -1445,7 +1441,12 @@ function applyPreset(preset) {
 const selectedLayoutBlock = ref("");
 const previewEditPage = ref(1);
 const previewPageCount = ref(1);
+let previewLoadHandler = null;
+function onPreviewLoad() {
+  previewLoadHandler?.();
+}
 
+const calibrationApi = useCalibration(draft);
 const {
   calibrationMode,
   calibrationX,
@@ -1460,8 +1461,25 @@ const {
   resetCalibration,
   formatCalibration,
   toggleCalibration,
-} = useCalibration(draft);
+} = calibrationApi;
 
+const previewApi = usePrintTemplatePreview({
+  calibrationMode,
+  clearElementSelection: (...args) => clearElementSelection(...args),
+  current,
+  draft,
+  editorOpen,
+  family,
+  getA4LayoutTarget: () => isA4LayoutTarget.value,
+  getElementList: () => elementList.value,
+  getLayoutActive: () => isLayoutActive.value,
+  onPreviewLoad: () => onPreviewLoad(),
+  previewEditPage,
+  previewPageCount,
+  selectedLayoutBlock,
+  showToast,
+  printReceipt,
+});
 const {
   bindPreviewScroll,
   capturePreviewScroll,
@@ -1486,24 +1504,18 @@ const {
   samplePdfUrl,
   setPreviewEditPage,
   stepPreviewEditPage,
-} = usePrintTemplatePreview({
-  calibrationMode,
-  clearElementSelection: (...args) => clearElementSelection(...args),
-  current,
-  draft,
-  editorOpen,
-  family,
-  getA4LayoutTarget: () => isA4LayoutTarget.value,
-  getElementList: () => elementList.value,
-  getLayoutActive: () => isLayoutActive.value,
-  onPreviewLoad: () => onPreviewLoad(),
-  previewEditPage,
-  previewPageCount,
-  selectedLayoutBlock,
-  showToast,
-  printReceipt,
-});
+} = previewApi;
 
+const previewViewportApi = usePreviewViewport({
+  previewFrame,
+  current,
+  editorOpen,
+  shortcutsOpen,
+  importReview,
+  previewScroller,
+  previewScrollMemory,
+  currentPreviewContext,
+});
 const {
   previewZoom,
   fitMode,
@@ -1530,16 +1542,7 @@ const {
   onPanKeyDown,
   onPanKeyUp,
   onPanWindowBlur,
-} = usePreviewViewport({
-  previewFrame,
-  current,
-  editorOpen,
-  shortcutsOpen,
-  importReview,
-  previewScroller,
-  previewScrollMemory,
-  currentPreviewContext,
-});
+} = previewViewportApi;
 
 function pickCombo(combo) {
   comboMenuOpen.value = false;
@@ -1718,6 +1721,40 @@ function activateElementLayout() {
   calibrationMode.value = false;
 }
 
+const elementsApi = usePrintTemplateElements({
+  A4_LAYOUT_BLOCKS,
+  A4_POSITION_DOCS,
+  PDF_FREE_LAYOUT_PAPERS,
+  a4ContentSize,
+  activateElementLayout,
+  blockLabel,
+  current,
+  draft,
+  editPageForElement,
+  editorOpen,
+  ensurePreviewPageForElement,
+  family,
+  focusBlock,
+  frozenPreviewHtml,
+  importReview,
+  invalidatePreview,
+  isA4LayoutTarget,
+  isLabelLayoutTarget,
+  isLayoutActive,
+  meta,
+  preflightOpen,
+  previewEditPage,
+  previewHtml,
+  previewOverflowBlockTypes,
+  previewPageCount,
+  roundLayoutHalf: (...args) => roundLayoutHalf(...args),
+  selectedElementId,
+  selectedElementIds,
+  selectedLayoutBlock,
+  setPreviewEditPage,
+  shortcutsOpen,
+  showToast,
+});
 const {
   ELEMENT_FALLBACK_DEFAULTS,
   ELEMENT_FALLBACK_TYPES,
@@ -1813,62 +1850,9 @@ const {
   updateElementGeometry,
   setApplyElementNudgeDom,
   setSyncLayoutSelection,
-} = usePrintTemplateElements({
-  A4_LAYOUT_BLOCKS,
-  A4_POSITION_DOCS,
-  PDF_FREE_LAYOUT_PAPERS,
-  a4ContentSize,
-  activateElementLayout,
-  blockLabel,
-  current,
-  draft,
-  editPageForElement,
-  editorOpen,
-  ensurePreviewPageForElement,
-  family,
-  focusBlock,
-  frozenPreviewHtml,
-  importReview,
-  invalidatePreview,
-  isA4LayoutTarget,
-  isLabelLayoutTarget,
-  isLayoutActive,
-  meta,
-  preflightOpen,
-  previewEditPage,
-  previewHtml,
-  previewOverflowBlockTypes,
-  previewPageCount,
-  roundLayoutHalf: (...args) => roundLayoutHalf(...args),
-  selectedElementId,
-  selectedElementIds,
-  selectedLayoutBlock,
-  setPreviewEditPage,
-  shortcutsOpen,
-  showToast,
-});
+} = elementsApi;
 
-const {
-  captureA4LayoutPositions,
-  captureLabelLayoutPositions,
-  clearLayoutEntryState,
-  clearLayoutPositions,
-  layoutBox,
-  layoutPositions,
-  resetLayoutStyle,
-  restoreLayoutBlock,
-  revertUnchangedLayoutOnExit,
-  roundLayoutHalf,
-  saveA4LayoutBox,
-  saveLabelLayoutBox,
-  selectedLayoutBox,
-  selectedLayoutStyle,
-  selectedLayoutStyleBlock,
-  setLayoutGeometry,
-  setLayoutStyle,
-  toggleLayout,
-  visibleLayoutBlocks,
-} = useFreeLayout({
+const freeLayoutApi = useFreeLayout({
   A4_LAYOUT_BLOCKS,
   LABEL_LAYOUT_BLOCKS,
   LAYOUT_STYLE_DEFAULTS,
@@ -1894,6 +1878,27 @@ const {
   selectedLayoutBlock,
   stopHistoryTimer: (...args) => stopHistoryTimer(...args),
 });
+const {
+  captureA4LayoutPositions,
+  captureLabelLayoutPositions,
+  clearLayoutEntryState,
+  clearLayoutPositions,
+  layoutBox,
+  layoutPositions,
+  resetLayoutStyle,
+  restoreLayoutBlock,
+  revertUnchangedLayoutOnExit,
+  roundLayoutHalf,
+  saveA4LayoutBox,
+  saveLabelLayoutBox,
+  selectedLayoutBox,
+  selectedLayoutStyle,
+  selectedLayoutStyleBlock,
+  setLayoutGeometry,
+  setLayoutStyle,
+  toggleLayout,
+  visibleLayoutBlocks,
+} = freeLayoutApi;
 
 function chooseThermalPaper(value) {
   thermalPaper.value = setThermalPaper(value);
@@ -2078,117 +2083,33 @@ const {
 });
 
 
-/** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
-function paginateA4Preview(doc) {
-  return paginateA4PreviewDoc(doc, draft.value?.elements || []);
-}
-
-function refreshPreviewOverflow(doc) {
-  const { count, overflowBlockTypes } = measurePreviewOverflow(doc, localize("Excede el bloque"));
-  previewOverflow.value = count;
-  previewOverflowBlockTypes.value = overflowBlockTypes;
-}
-
-function a4BoxesComplete(blocks) {
-  const map = layoutPositions(false) || {};
-  return blocks.every((el) => {
-    const type = el.getAttribute("data-block-type") || "";
-    if (!A4_LAYOUT_BLOCKS.includes(type)) return true;
-    const box = map[type];
-    return Boolean(
-      box &&
-        Number.isFinite(Number(box.x_mm)) &&
-        Number.isFinite(Number(box.y_mm)) &&
-        Number(box.w_mm) > 0 &&
-        Number(box.h_mm) > 0,
-    );
-  });
-}
-
-/** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
-const previewIframeBridge = createPreviewIframeBridge({
+const { onPreviewLoad: runPreviewLoad } = usePrintTemplatePreviewBridge({
+  ...previewViewportApi,
+  ...calibrationApi,
+  ...elementsApi,
+  ...freeLayoutApi,
+  ...previewApi,
   A4_LAYOUT_BLOCKS,
   LABEL_LAYOUT_BLOCKS,
-  a4BoxesComplete,
   activateElementLayout,
-  setApplyElementNudgeDom,
-  applyPreviewZoom,
-  autoFitAttempted,
-  bindPreviewScroll,
-  captureA4LayoutPositions,
-  captureLabelLayoutPositions,
-  clampPreviewEditPage,
-  cleanupPreviewScroll,
-  clearElementSelection,
   current,
-  currentCalibration,
   draft,
-  elementBoundsFor,
-  elementLabel,
-  elementList,
-  ensureCalibrationMetaBlock,
-  fitPreviewToWidth,
   focusBlock,
-  formatCalibration,
-  frozenPreviewHtml,
-  invalidatePreview,
   isA4LayoutTarget,
-  isCalibrationActive,
-  isElementLocked,
   isLabelLayoutTarget,
   isLayoutActive,
-  layoutBox,
   layoutOverlap,
-  layoutPositions,
   meta,
-  onElementKeydown,
   onHistoryKeydown,
-  onPanKeyDown,
-  onPanKeyUp,
-  onShortcutsKeydown,
-  paginateA4Preview,
-  panMode,
   previewEditPage,
-  previewFrame,
-  previewHtml,
   previewOverflow,
   previewOverflowBlockTypes,
   previewPageCount,
-  refreshPreviewOverflow,
-  reorderByType,
-  restoreLayoutBlock,
-  roundLayoutHalf,
-  saveA4LayoutBox,
-  saveLabelLayoutBox,
-  selectElement,
   selectedElementId,
   selectedElementIds,
   selectedLayoutBlock,
-  setCalibrationOffsets,
-  setElementSelection,
-  snapCalibration,
-  spaceHeld,
-  stepZoom,
-  setSyncLayoutSelection,
-  syncPanCursor,
-  toggleElementSelection,
 });
-
-function onPreviewLoad() {
-  previewIframeBridge.onPreviewLoad();
-}
-
-function reorderByType(fromType, targetType, below) {
-  if (!draft.value) return;
-  const list = draft.value.blocks;
-  const from = list.findIndex((b) => b.type === fromType);
-  const target = list.findIndex((b) => b.type === targetType);
-  if (from < 0 || target < 0 || from === target) return;
-  let to = below ? target + 1 : target;
-  if (from < to) to -= 1;
-  const [block] = list.splice(from, 1);
-  list.splice(Math.max(0, Math.min(list.length, to)), 0, block);
-}
+previewLoadHandler = runPreviewLoad;
 
 const flashBlock = ref("");
 let flashTimer = null;
@@ -2207,7 +2128,6 @@ function focusBlock(type) {
 }
 
 onBeforeUnmount(() => {
-  previewIframeBridge.cleanupPreview();
   flushElementNudgeTimer();
   if (flashTimer) clearTimeout(flashTimer);
   stopHistoryTimer();

@@ -9,6 +9,11 @@ const api = vi.hoisted(() => ({
   versions: vi.fn(),
   sample: vi.fn(),
 }));
+const bridgeMock = vi.hoisted(() => ({
+  onPreviewLoad: vi.fn(),
+  cleanupPreview: vi.fn(),
+}));
+const createPreviewIframeBridge = vi.hoisted(() => vi.fn(() => bridgeMock));
 vi.mock("../api/printTemplates", () => ({ printTemplatesApi: api }));
 vi.mock("../composables/useI18n", () => ({
   localize: (text) => text,
@@ -16,6 +21,9 @@ vi.mock("../composables/useI18n", () => ({
 }));
 vi.mock("../composables/useNotifications", () => ({ useNotifications: () => ({ showToast: vi.fn() }) }));
 vi.mock("../composables/usePrintAgent", () => ({ usePrintAgent: () => ({ printReceipt: vi.fn() }) }));
+vi.mock("../composables/usePreviewIframeBridge", () => ({
+  createPreviewIframeBridge,
+}));
 
 import PrintTemplatesPanel from "./PrintTemplatesPanel.vue";
 
@@ -62,6 +70,77 @@ describe("PrintTemplatesPanel smoke", () => {
     expect(api.meta).toHaveBeenCalled();
     expect(api.list).toHaveBeenCalled();
     expect(api.get).toHaveBeenCalledWith("sales_order", "a4", "pdf");
+    const bridgeCtx = createPreviewIframeBridge.mock.calls[0][0];
+    for (const key of [
+      "LABEL_LAYOUT_BLOCKS",
+      "A4_LAYOUT_BLOCKS",
+      "a4BoxesComplete",
+      "activateElementLayout",
+      "applyPreviewZoom",
+      "autoFitAttempted",
+      "bindPreviewScroll",
+      "captureA4LayoutPositions",
+      "captureLabelLayoutPositions",
+      "clampPreviewEditPage",
+      "cleanupPreviewScroll",
+      "clearElementSelection",
+      "current",
+      "currentCalibration",
+      "draft",
+      "elementBoundsFor",
+      "elementLabel",
+      "elementList",
+      "ensureCalibrationMetaBlock",
+      "fitPreviewToWidth",
+      "focusBlock",
+      "formatCalibration",
+      "frozenPreviewHtml",
+      "invalidatePreview",
+      "isA4LayoutTarget",
+      "isCalibrationActive",
+      "isElementLocked",
+      "isLabelLayoutTarget",
+      "isLayoutActive",
+      "layoutBox",
+      "layoutOverlap",
+      "layoutPositions",
+      "onElementKeydown",
+      "onHistoryKeydown",
+      "onPanKeyDown",
+      "onPanKeyUp",
+      "onShortcutsKeydown",
+      "paginateA4Preview",
+      "panMode",
+      "previewEditPage",
+      "previewFrame",
+      "previewHtml",
+      "previewOverflow",
+      "previewOverflowBlockTypes",
+      "previewPageCount",
+      "refreshPreviewOverflow",
+      "reorderByType",
+      "restoreLayoutBlock",
+      "roundLayoutHalf",
+      "saveA4LayoutBox",
+      "saveLabelLayoutBox",
+      "selectElement",
+      "selectedElementId",
+      "selectedElementIds",
+      "selectedLayoutBlock",
+      "setApplyElementNudgeDom",
+      "setCalibrationOffsets",
+      "setElementSelection",
+      "setSyncLayoutSelection",
+      "snapCalibration",
+      "spaceHeld",
+      "stepZoom",
+      "syncPanCursor",
+      "toggleElementSelection",
+    ]) {
+      expect(bridgeCtx[key], key).toBeDefined();
+    }
+    expect(bridgeMock.onPreviewLoad).toBeDefined();
     wrapper.unmount();
+    expect(bridgeMock.cleanupPreview).toHaveBeenCalled();
   });
 });
