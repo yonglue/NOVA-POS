@@ -1969,31 +1969,6 @@ const {
   restoreMockTerminal,
 } = useFiscalTerminalSetup({ showToast });
 
-const {
-  fetchBackupStatus,
-  formatDateTime,
-  fetchBackups,
-  triggerBackup,
-  downloadBackup,
-  handleDbFileSelect,
-  executeUploadRestore,
-  promptRestore,
-  executeRestore,
-} = useBackupRestore({
-  showToast,
-  tExt,
-  localize,
-  backupList,
-  isBackingUp,
-  uploadFile,
-  showUploadModal,
-  isUploading,
-  showRestoreModal,
-  targetRestoreFile,
-  restoreStage,
-  isRestoring,
-  autoStatus,
-});
 // Hardware
 const checkPrinterStatus = async () => {
   isCheckingPrinter.value = true;
@@ -2336,6 +2311,32 @@ const runCleanup = async () => {
     } else showToast(tExt.value.toastCleanupFail, "error");
   } catch (e) { showToast(tExt.value.toastNetworkError, "error"); }
 };
+
+const {
+  fetchBackupStatus,
+  formatDateTime,
+  fetchBackups,
+  triggerBackup,
+  downloadBackup,
+  handleDbFileSelect,
+  executeUploadRestore,
+  promptRestore,
+  executeRestore,
+} = useBackupRestore({
+  showToast,
+  tExt,
+  localize,
+  backupList,
+  isBackingUp,
+  uploadFile,
+  showUploadModal,
+  isUploading,
+  showRestoreModal,
+  targetRestoreFile,
+  restoreStage,
+  isRestoring,
+  autoStatus,
+});
 
 onMounted(() => {
   loadCashControlMode();
