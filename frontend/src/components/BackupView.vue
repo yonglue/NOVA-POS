@@ -262,73 +262,26 @@
       @confirm="executeInstallUpdate"
     />
 
-    <!-- 上传恢复全屏遮罩（阻断一切操作，防止 AdminShutdown） -->
-    <div v-if="isUploading || isRestoring" class="fixed inset-0 z-[99999] erp-modal-overlay flex flex-col items-center justify-center text-white">
-      <Loader2 class="w-12 h-12 animate-spin text-accent mb-4" />
-      <h2 class="text-xl font-bold">{{ $tv('Restaurando base de datos...') }}</h2>
-      <p class="text-sm text-white/75 mt-2">{{ $tv("Por favor, no cierre ni actualice la página.") }}</p>
-      <p v-if="restoreStage" class="text-xs text-white/60 mt-3">{{ restoreStage }}</p>
-    </div>
-
-    <!-- 导入进度遮罩 -->
-    <div v-if="isImporting" class="fixed inset-0 erp-modal-overlay z-50 flex flex-col items-center justify-center">
-      <div class="bg-surface p-8 rounded-xl shadow-2xl w-96 text-center space-y-4">
-        <Rocket class="w-12 h-12 text-accent animate-bounce mx-auto" />
-        <h3 class="font-bold text-lg text-primary">{{ $tv('Subiendo y analizando datos') }}</h3>
-        <div class="w-full bg-surface-muted rounded-full h-4 overflow-hidden">
-          <div class="bg-accent h-4 rounded-full transition-all duration-300" :style="{ width: importProgress + '%' }"></div>
-        </div>
-        <p class="text-sm text-muted">{{ importProgress }}% {{ tExt.uploadProgressSuffix }}</p>
-      </div>
-    </div>
-
-    <!-- 导入结果报告弹窗 -->
-    <BaseModal
-      :visible="showImportReport"
-      :title="$tv('Reporte de importación')"
-      size="md"
-      body-class="p-6 space-y-4"
-      @update:visible="(v) => { if (!v) closeImportReport() }"
-    >
-        <div class="grid grid-cols-2 gap-4">
-          <div class="bg-success/10 p-4 rounded-xl text-center">
-            <p class="text-xs text-success font-bold">{{ $tv("Importado con éxito") }}</p>
-            <p class="text-2xl font-black text-success mt-1">{{ importStats.imported }}</p>
-          </div>
-          <div class="bg-danger/10 p-4 rounded-xl text-center">
-            <p class="text-xs text-danger font-bold">{{ $tv("Omitidos / Fallidos") }}</p>
-            <p class="text-2xl font-black text-danger mt-1">{{ importStats.skipped }}</p>
-          </div>
-        </div>
-        <div v-if="importErrorDetails.length > 0" class="space-y-2">
-          <p class="text-xs font-bold text-muted">{{ $tv("Detalles del error (máx. 5):") }}</p>
-          <ul class="text-xs text-danger bg-danger/5 p-3 rounded-xl max-h-32 overflow-y-auto custom-scrollbar">
-            <li v-for="(err, i) in importErrorDetails" :key="i" class="mb-1">{{ err }}</li>
-          </ul>
-        </div>
-      <template #footer>
-        <div class="flex justify-end">
-          <AppButton variant="primary" size="md" @click="closeImportReport">{{ $tv('Entendido') }}</AppButton>
-        </div>
-      </template>
-    </BaseModal>
-
-    <!-- 应用内更新安装遮罩 -->
-    <div v-if="isInstallingUpdate" class="fixed inset-0 z-[99999] erp-modal-overlay flex flex-col items-center justify-center text-white" data-testid="system-update-overlay">
-      <Loader2 class="w-12 h-12 animate-spin text-accent mb-4" />
-      <h2 class="text-xl font-bold">{{ $tv("Instalando actualización...") }}</h2>
-      <p class="text-sm text-white/75 mt-2">{{ $tv("No apague ni reinicie esta computadora. La ventana se recargará automáticamente al terminar.") }}</p>
-    </div>
+    <SettingsOverlays
+      v-model:show-import-report="showImportReport"
+      :is-uploading="isUploading"
+      :is-restoring="isRestoring"
+      :restore-stage="restoreStage"
+      :is-importing="isImporting"
+      :import-progress="importProgress"
+      :t-ext="tExt"
+      :import-stats="importStats"
+      :import-error-details="importErrorDetails"
+      :is-installing-update="isInstallingUpdate"
+      @close-report="closeImportReport"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted, computed, watch, defineAsyncComponent } from "vue";
-import { Loader2, Rocket } from "lucide-vue-next";
-import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 
-import BaseModal from "./ui/BaseModal.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { systemApi } from "../api/system";
@@ -361,6 +314,8 @@ import SettingsLanAccessCard from "./settings/SettingsLanAccessCard.vue";
 import SettingsSystemUpdatesPanel from "./settings/SettingsSystemUpdatesPanel.vue";
 import SettingsIntegrityPanel from "./settings/SettingsIntegrityPanel.vue";
 import SettingsFiscalTerminalPanel from "./settings/SettingsFiscalTerminalPanel.vue";
+import SettingsOverlays from "./settings/SettingsOverlays.vue";
+import { buildBackupTextExt } from "./settings/backupTextExt.js";
 const PrintTemplatesPanel = defineAsyncComponent(() => import("./PrintTemplatesPanel.vue"));
 const UsersView = defineAsyncComponent(() => import("./UsersView.vue"));
 const DeviceManagerView = defineAsyncComponent(() => import("./DeviceManagerView.vue"));
@@ -773,78 +728,7 @@ const changePassword = async () => {
 };
 
 // 通用配置
-const tExt = computed(() => {
-  return localize({
-    settingsTitle: "Configuración de Empresa",
-    settingsSub: "Configure la información en PDF y la tasa BCV",
-    labelCompanyName: "Nombre de la Empresa",
-    labelRif: "RIF",
-    labelAddress: "Dirección",
-    labelPhone: "Teléfono empresa",
-    labelIssuerPhone: "Teléfono del vendedor",
-    rateTitle: "Configuración de Tasa BCV",
-    offlineMode: "Modo Offline",
-    rateDesc: "Configure la tasa local de BCV. Se usará para todas las ventas y finanzas.",
-    btnSaveRate: "Guardar Tasa",
-    fetching: "Obteniendo",
-    btnFetchOnline: "Obtener Online",
-    btnSaveSettings: "Guardar Configuración",
-    exportTitle: "Exportación y Respaldo",
-    exportSub: "Generar archivos CSV de inventario y clientes",
-    btnExportParts: "Exportar Productos",
-    btnExportClients: "Exportar Clientes",
-    btnDownloadDb: "Descargar Base de Datos",
-    importTitle: "Importar Productos",
-    importSub: "Actualice inventario y costos mediante Excel/CSV",
-    btnDownloadTemplate: "Descargar Plantilla Excel",
-    fileHint: "Seleccione un archivo Excel o CSV válido",
-    btnConfirmImport: "Confirmar Importación",
-    btnPreviewImport: "Vista previa",
-    stockSyncLabel: "Sincronizar stock (genera movimientos de ajuste)",
-    previewTitle: "Vista previa (no se ha guardado nada)",
-    previewCreate: "Nuevos",
-    previewUpdate: "Actualizados",
-    previewSkip: "Omitidos",
-    previewStock: "Ajustes de stock",
-    cleanupTitle: "Compactación de base de datos",
-    cleanupSub: "Libera el espacio interno de la base de datos; no borra datos de negocio",
-    cleanupWarning: "VACUUM no elimina ventas, clientes ni inventario. Tampoco garantiza que el archivo se haga más pequeño: solo marca espacio reutilizable. No cierre el servidor durante el proceso.",
-    btnCleanup: "Ejecutar compactación",
-    confirmCleanupTitle: "Confirmar compactación",
-    confirmCleanupMsg: "Se optimizará la base de datos. No se borrarán datos; el sistema puede responder más lento mientras termina.",
-    toastSettingsSaved: "¡Configuración guardada!",
-    toastSettingsFail: "Error al guardar",
-    toastRateInvalid: "Ingrese una tasa válida",
-    toastRateSaved: "¡Tasa local actualizada!",
-    toastRateFail: "Error al guardar la tasa",
-    toastFetchSuccess: "¡Tasa obtenida y aplicada!",
-    toastFetchFail: "Error al obtener, ingrese manualmente",
-    toastNetworkError: "Error de conexión",
-    toastCleanupSuccess: "Compactación completada. No se borraron datos.",
-    toastCleanupFail: "Error en la limpieza",
-    toastImportSuccess: "¡Importación exitosa! Procesados:",
-    toastImportFail: "Error de importación, revise el archivo.",
-    backingUp: "Respaldando...",
-    manualBackupBtn: "Respaldar ahora",
-    uploadProgressSuffix: "subido",
-    backupSuccess: "¡Respaldo exitoso!",
-    autoBackupHint: "Incluye base de datos e imágenes (cifrado AES-256)",
-    lastBackup: "Último respaldo",
-    nextBackup: "Próximo respaldo",
-    backupOk: "correcto",
-    backupFail: "fallido",
-    restoreRunning: "Restaurando base de datos e imágenes...",
-    restoreWaiting: "Esperando al servidor...",
-    restoreDone: "Restauración completada",
-    restorePartial: "Base de datos restaurada, pero las imágenes no se pudieron reemplazar. Revisa uploads manualmente.",
-    restoreFailed: "Restauración fallida (se revirtió al estado anterior)",
-    backupFailed: "Error de respaldo",
-    networkError: "Error de red",
-    importFailed: "Importación fallida",
-    importUnknownError: "Importación fallida: error desconocido",
-    networkConnError: "Error de conexión de red",
-  });
-});
+const tExt = computed(() => buildBackupTextExt(localize));
 
 watch(bcvRate, (newVal) => { rateInput.value = newVal || 0; }, { immediate: true });
 
