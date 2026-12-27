@@ -1140,12 +1140,10 @@ import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { printTemplatesApi } from "../api/printTemplates";
-import { localize, localizeTemplate } from "../composables/useI18n";
+import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { clearPrintTemplateCache, refreshPrintTemplate } from "../composables/usePrintTemplate";
 import { usePrintAgent } from "../composables/usePrintAgent";
 import { renderThermalHtml } from "../utils/print/receipt";
-import { qrMatrix } from "../utils/print/qr";
 import { renderPdfPreviewHtml } from "../utils/print/pdfPreview";
 import {
   buildPreviewSwitcher,
@@ -1154,11 +1152,7 @@ import {
   rendererKindLabel,
 } from "../utils/print/previewSwitcher";
 import { applyPresetToDraft, presetMatchesDraft } from "../utils/print/templatePresets";
-import {
-  normalizeImportedBody as normalizeTemplateBody,
-} from "../utils/print/templateImport";
-import { diffBodies as diffTemplateBodies } from "../utils/print/templateDiff";
-import { PACKAGE_ACTION_KEYS, packageActionClass, downloadJsonPayload } from "../utils/print/templatePackage";
+import { packageActionClass } from "../utils/print/templatePackage";
 import { isEditableTarget, useDraftHistory } from "../composables/useDraftHistory";
 import { ZOOM_PRESETS, ZOOM_STEP, usePreviewViewport } from "../composables/usePreviewViewport";
 import TemplateCalibrationBar from "./print/TemplateCalibrationBar.vue";
@@ -1173,9 +1167,10 @@ import TemplateInspectorPanel from "./print/TemplateInspectorPanel.vue";
 import { useCalibration } from "../composables/useCalibration";
 import { useBlockLayout } from "../composables/useBlockLayout";
 import { createPreviewIframeBridge } from "../composables/usePreviewIframeBridge";
-import { useElementSnippets } from "../composables/useElementSnippets";
-import { useElementActions } from "../composables/useElementActions";
 import { useFreeLayout } from "../composables/useFreeLayout";
+import { usePrintTemplateElements } from "../composables/usePrintTemplateElements";
+import { usePrintTemplateWorkflow } from "../composables/usePrintTemplateWorkflow";
+import { usePrintTemplateTransfer } from "../composables/usePrintTemplateTransfer";
 import {
   paginateA4Preview as paginateA4PreviewDoc,
   measurePreviewOverflow,
@@ -1849,893 +1844,6 @@ const selectedElementId = ref("");
 const selectedElementIds = ref([]);
 const previewEditPage = ref(1);
 const previewPageCount = ref(1);
-const elementSnippets = ref([]);
-const snippetName = ref("");
-let syncLayoutSelection = null;
-let applyElementNudgeDom = null;
-let elementNudgeTimer = null;
-const ELEMENT_SNIPPET_STORAGE_KEY = "nova.print-element-snippets.v1";
-const ELEMENT_SNIPPET_LIMIT = 20;
-const ELEMENT_FALLBACK_DEFAULTS = {
-  enabled: true,
-  locked: false,
-  page_scope: "first",
-  parent_id: "",
-  x_mm: 0,
-  y_mm: 0,
-  w_mm: 40,
-  h_mm: 8,
-  text: "",
-  field: "",
-  qr_content: "summary",
-  qr_text: "",
-  qr_ec: "M",
-  line_style: "solid",
-  group_layout: "free",
-  shape: "rectangle",
-  corner_radius_mm: 2,
-  flip_h: false,
-  flip_v: false,
-  gap_mm: 2,
-  font_size: 10,
-  font_weight: "normal",
-  underline: false,
-  uppercase: false,
-  align: "left",
-  valign: "top",
-  color: "#0f172a",
-  background_color: "",
-  border: false,
-  border_width_mm: 0.3,
-  border_color: "#cbd5e1",
-  padding_mm: 0,
-};
-const ELEMENT_FALLBACK_TYPES = [
-  { key: "text", label: "Texto libre" },
-  { key: "field", label: "Campo de datos" },
-  { key: "line", label: "Línea" },
-  { key: "rect", label: "Rectángulo / fondo" },
-  { key: "shape", label: "Forma / símbolo" },
-  { key: "group", label: "Contenedor" },
-];
-const ELEMENT_SHAPE_FALLBACKS = [
-  { key: "rectangle", label: "Rectángulo" },
-  { key: "rounded_rect", label: "Rectángulo redondeado" },
-  { key: "circle", label: "Círculo" },
-  { key: "ellipse", label: "Elipse" },
-  { key: "triangle", label: "Triángulo" },
-  { key: "diamond", label: "Rombo" },
-  { key: "check", label: "Marca de verificación" },
-  { key: "cross", label: "Cruz" },
-  { key: "arrow_right", label: "Flecha derecha" },
-];
-const ELEMENT_SYMBOL_SHAPES = ["check", "cross", "arrow_right"];
-const ELEMENT_QR_CONTENT_FALLBACKS = [
-  { key: "summary", label: "Resumen del documento" },
-  { key: "doc_no", label: "Solo número de documento" },
-  { key: "items", label: "Resumen de artículos" },
-  { key: "company", label: "Datos de la empresa" },
-  { key: "client", label: "Datos del cliente" },
-  { key: "totals", label: "Totales" },
-  { key: "payment", label: "Datos de pago" },
-  { key: "custom", label: "Texto personalizado" },
-];
-const ELEMENT_QR_EC_OPTIONS = ["L", "M", "Q", "H"];
-const ELEMENT_PAGE_SCOPE_FALLBACKS = [
-  { key: "first", label: "Solo primera página" },
-  { key: "all", label: "Todas las páginas" },
-  { key: "last", label: "Solo última página" },
-];
-const ELEMENT_LAYOUT_FALLBACKS = [
-  { key: "free", label: "Libre (coordenadas)" },
-  { key: "row", label: "Fila horizontal" },
-  { key: "column", label: "Columna vertical" },
-];
-const ELEMENT_ALIGN_OPTIONS = ["left", "center", "right"];
-const ELEMENT_VALIGN_OPTIONS = ["top", "middle", "bottom"];
-const ELEMENT_LINE_STYLE_OPTIONS = ["solid", "dashed", "dotted"];
-let elementIdSeq = 0;
-
-const elementMeta = computed(() => meta.value?.elements || {});
-const elementTypeDefs = computed(() => elementMeta.value.types || ELEMENT_FALLBACK_TYPES);
-const elementShapeDefs = computed(() => elementMeta.value.shapes || ELEMENT_SHAPE_FALLBACKS);
-const elementFieldDefs = computed(() => elementMeta.value.fields || []);
-const elementQrContentDefs = computed(() => elementMeta.value.qr_contents || ELEMENT_QR_CONTENT_FALLBACKS);
-const elementPageScopeDefs = computed(() => elementMeta.value.page_scopes || ELEMENT_PAGE_SCOPE_FALLBACKS);
-const elementLayoutDefs = computed(() => elementMeta.value.group_layouts || ELEMENT_LAYOUT_FALLBACKS);
-const elementLimit = computed(() => Math.max(1, Number(elementMeta.value.limit) || 80));
-const copyLayoutTargets = computed(() => {
-  const cur = current.value;
-  if (!cur || !elementsAvailable.value) return [];
-  return A4_POSITION_DOCS.filter((docType) => {
-    if (docType === cur.doc_type) return false;
-    const def = meta.value?.doc_types?.[docType];
-    if (!def) return false;
-    const papers = def.papers || PDF_FREE_LAYOUT_PAPERS;
-    const renderers = def.renderers || ["pdf"];
-    return papers.includes(cur.paper) && renderers.includes(cur.renderer);
-  });
-});
-const elementList = computed(() => {
-  if (!draft.value || !Array.isArray(draft.value.elements)) return [];
-  return draft.value.elements;
-});
-const elementsAvailable = computed(
-  () =>
-    Boolean(
-      draft.value &&
-        current.value &&
-        current.value.renderer === "pdf" &&
-        family.value === "pdf" &&
-        PDF_FREE_LAYOUT_PAPERS.includes(current.value.paper) &&
-        (elementMeta.value.doc_types || A4_POSITION_DOCS).includes(current.value.doc_type),
-    ),
-);
-const orderedElementRows = computed(() => {
-  const list = elementList.value;
-  const ids = new Set(list.map((el) => el?.id));
-  const roots = list.filter((el) => el && (!el.parent_id || !ids.has(el.parent_id)));
-  const rows = [];
-  for (const root of roots) {
-    rows.push({ el: root, isChild: false });
-    if (root.type === "group") {
-      for (const child of list) {
-        if (child && child.parent_id === root.id) rows.push({ el: child, isChild: true });
-      }
-    }
-  }
-  return rows;
-});
-const selectedElement = computed(() => {
-  const id = selectedElementId.value;
-  if (!id) return null;
-  return elementList.value.find((el) => el && el.id === id) || null;
-});
-const selectedElementParent = computed(() => {
-  const parentId = selectedElement.value?.parent_id;
-  if (!parentId) return null;
-  return elementList.value.find((el) => el && el.id === parentId) || null;
-});
-const isElementLocked = (el) => {
-  if (!el) return false;
-  if (el.locked) return true;
-  if (!el.parent_id) return false;
-  const parent = elementList.value.find((item) => item && item.id === el.parent_id);
-  return Boolean(parent?.locked);
-};
-const selectedElementLocked = computed(() => isElementLocked(selectedElement.value));
-const selectedElementAutoLayout = computed(() => {
-  const parent = selectedElementParent.value;
-  return Boolean(parent && ["row", "column"].includes(parent.group_layout));
-});
-const selectedElementIsRootOrFree = computed(() => {
-  if (!selectedElement.value) return false;
-  const parent = selectedElementParent.value;
-  return !parent || parent.group_layout === "free";
-});
-const selectedElementLayerInfo = computed(() => {
-  const el = selectedElement.value;
-  if (!el) return { pos: -1, total: 0, isTop: true, isBottom: true };
-  const parentId = el.parent_id || "";
-  const siblings = elementList.value.filter((item) => item && (item.parent_id || "") === parentId);
-  const pos = siblings.findIndex((item) => item.id === el.id);
-  return {
-    pos,
-    total: siblings.length,
-    isTop: pos < 0 || pos >= siblings.length - 1,
-    isBottom: pos <= 0,
-  };
-});
-const selectedElementBox = computed(() => {
-  const el = selectedElement.value;
-  if (!el) return null;
-  const round = (n) => Math.round(n * 10) / 10;
-  return {
-    x_mm: round(Math.max(0, Number(el.x_mm) || 0)),
-    y_mm: round(Math.max(0, Number(el.y_mm) || 0)),
-    w_mm: round(Math.max(0, Number(el.w_mm) || 0)),
-    h_mm: round(Math.max(0, Number(el.h_mm) || 0)),
-  };
-});
-const elementTypeLabel = (type) => elementTypeDefs.value.find((item) => item.key === type)?.label || type;
-const elementShapeLabel = (key) => elementShapeDefs.value.find((item) => item.key === key)?.label || key;
-const elementFieldLabel = (key) => elementFieldDefs.value.find((item) => item.key === key)?.label || key;
-const elementQrContentLabel = (key) => elementQrContentDefs.value.find((item) => item.key === key)?.label || key;
-const isSymbolShape = (el) => Boolean(el && el.type === "shape" && ELEMENT_SYMBOL_SHAPES.includes(el.shape || "rectangle"));
-const selectedQrTooSmall = computed(() => {
-  const el = selectedElement.value;
-  if (!el || el.type !== "field" || el.field !== "qr_code") return false;
-  if (selectedElementAutoLayout.value) return false;
-  const w = Number(selectedElementBox.value?.w_mm) || 0;
-  const h = Number(selectedElementBox.value?.h_mm) || 0;
-  return w > 0 && h > 0 && Math.min(w, h) < 18;
-});
-const selectedQrTextTooLong = computed(() => {
-  const el = selectedElement.value;
-  if (!el || el.type !== "field" || el.field !== "qr_code") return false;
-  if ((el.qr_content || "summary") !== "custom") return false;
-  const text = String(el.qr_text || "").trim();
-  if (!text) return false;
-  const ec = ELEMENT_QR_EC_OPTIONS.includes(el.qr_ec) ? el.qr_ec : "M";
-  return !qrMatrix(text, ec);
-});
-const elementLayoutLabel = (key) => elementLayoutDefs.value.find((item) => item.key === key)?.label || key;
-const elementChoiceLabel = (value) =>
-  ({
-    solid: "Línea continua",
-    dashed: "Línea discontinua",
-    dotted: "Línea de puntos",
-    free: "Libre (coordenadas)",
-    row: "Fila horizontal",
-    column: "Columna vertical",
-    left: "Izquierda",
-    center: "Centro",
-    right: "Derecha",
-    top: "Arriba",
-    middle: "Medio",
-    bottom: "Abajo",
-    normal: "Normal",
-    bold: "Negrita",
-  })[value] || value;
-const elementLabel = (el) => {
-  if (!el) return "";
-  if (el.type === "text") {
-    const raw = String(el.text || "").trim().replace(/\s+/g, " ");
-    return raw ? (raw.length > 22 ? `${raw.slice(0, 22)}…` : raw) : localize("Texto libre");
-  }
-  if (el.type === "field") {
-    const label = localize(elementFieldLabel(el.field || "doc_no"));
-    if (el.field === "qr_code") return `${label} · ${localize(elementQrContentLabel(el.qr_content || "summary"))}`;
-    return label;
-  }
-  if (el.type === "shape") return `${localize(elementTypeLabel("shape"))} · ${localize(elementShapeLabel(el.shape || "rectangle"))}`;
-  if (el.type === "group") return `${localize(elementTypeLabel("group"))} · ${localize(elementLayoutLabel(el.group_layout || "free"))}`;
-  return localize(elementTypeLabel(el.type || "text"));
-};
-const nextElementId = (type) => {
-  const existing = new Set(elementList.value.map((el) => el?.id));
-  let id = "";
-  do {
-    elementIdSeq += 1;
-    id = `el_${type}_${Date.now().toString(36)}_${elementIdSeq}`;
-  } while (existing.has(id));
-  return id;
-};
-const clampElementNumber = (value, min, max, fallback) => {
-  const raw = Number(value);
-  if (!Number.isFinite(raw)) return fallback;
-  return Math.round(Math.max(min, Math.min(max, raw)) * 10) / 10;
-};
-function createElementRecord(type, parentId = "") {
-  const defaults = { ...ELEMENT_FALLBACK_DEFAULTS, ...(elementMeta.value.defaults || {}) };
-  const el = {
-    ...defaults,
-    id: nextElementId(type),
-    type,
-    enabled: true,
-    parent_id: parentId || "",
-  };
-  el.text = type === "text" ? "Texto" : "";
-  el.field = type === "field" ? "doc_no" : "";
-  el.w_mm = type === "line" ? 80 : type === "rect" ? 50 : type === "shape" ? 18 : type === "group" ? 90 : 55;
-  el.h_mm = type === "line" ? 4 : type === "rect" ? 14 : type === "shape" ? 18 : type === "group" ? 28 : 8;
-  if (type === "shape") {
-    el.shape = "rectangle";
-    el.background_color = "#f1f5f9";
-    el.border = true;
-    el.border_color = "#94a3b8";
-    el.border_width_mm = 0.3;
-  }
-  const parent = parentId ? elementList.value.find((item) => item && item.id === parentId) : null;
-  if (parent) {
-    const layoutMode = parent.group_layout || "free";
-    if (layoutMode === "free") {
-      const siblings = elementList.value.filter((item) => item && item.parent_id === parentId);
-      const index = siblings.length;
-      el.x_mm = 4 + (index % 4) * 4;
-      el.y_mm = 4 + (index % 6) * 5;
-      el.w_mm = type === "line" ? 32 : type === "rect" ? 28 : type === "shape" ? 12 : 35;
-      el.h_mm = type === "line" ? 4 : type === "rect" ? 10 : type === "shape" ? 12 : 7;
-    } else {
-      el.x_mm = 0;
-      el.y_mm = 0;
-      el.w_mm = 0;
-      el.h_mm = 0;
-    }
-  } else {
-    const rootCount = elementList.value.filter((item) => item && !item.parent_id).length;
-    const contentW = a4ContentSize.value.w;
-    const contentH = a4ContentSize.value.h;
-    el.x_mm = Math.max(0, Math.min(Math.max(0, contentW - el.w_mm), 10 + (rootCount % 5) * 7));
-    el.y_mm = Math.max(0, Math.min(Math.max(0, contentH - el.h_mm), 10 + (rootCount % 7) * 9));
-  }
-  return el;
-}
-function activateElementLayout() {
-  if (!layoutMode.value && isLayoutTarget.value) toggleLayout();
-  calibrationMode.value = false;
-}
-function addElement(type, parentId = "") {
-  if (!draft.value || !elementsAvailable.value) return;
-  if (elementList.value.length >= elementLimit.value) {
-    showToast(`${localize("Máximo de elementos")}: ${elementLimit.value}`, "error");
-    return;
-  }
-  const parent = parentId ? elementList.value.find((el) => el && el.id === parentId) : null;
-  if (parentId && (!parent || parent.type !== "group")) return;
-  if (parentId && type === "group") return;
-  if (!Array.isArray(draft.value.elements)) draft.value.elements = [];
-  const el = createElementRecord(type, parentId);
-  if (!parent && previewPageCount.value > 1 && previewEditPage.value > 1) {
-    el.page_scope = previewEditPage.value >= previewPageCount.value ? "last" : "all";
-  }
-  draft.value.elements.push(el);
-  selectedLayoutBlock.value = "";
-  setElementSelection([el.id], el.id);
-  activateElementLayout();
-  invalidatePreview();
-}
-function duplicateElement(id) {
-  const source = elementList.value.find((el) => el && el.id === id);
-  if (!source || elementList.value.length >= elementLimit.value) return;
-  const cloneOne = (el, parentId) => {
-    const copy = JSON.parse(JSON.stringify(el));
-    copy.id = nextElementId(el.type);
-    copy.parent_id = parentId || "";
-    copy.locked = false;
-    if (!el.parent_id || parentId === el.parent_id) {
-      copy.x_mm = Math.max(0, Number(copy.x_mm) || 0) + 4;
-      copy.y_mm = Math.max(0, Number(copy.y_mm) || 0) + 4;
-    }
-    return copy;
-  };
-  const copy = cloneOne(source, source.parent_id || "");
-  const inserts = [copy];
-  if (source.type === "group") {
-    for (const child of elementList.value.filter((el) => el && el.parent_id === source.id)) {
-      inserts.push(cloneOne(child, copy.id));
-    }
-  }
-  const index = elementList.value.findIndex((el) => el && el.id === id);
-  elementList.value.splice(index + 1, 0, ...inserts.slice(0, Math.max(0, elementLimit.value - elementList.value.length)));
-  selectedLayoutBlock.value = "";
-  setElementSelection([copy.id], copy.id);
-  invalidatePreview();
-}
-function toggleElementLock(id) {
-  const el = elementList.value.find((item) => item && item.id === id);
-  if (!el) return;
-  updateElement(id, "locked", !el.locked);
-}
-function removeElement(id) {
-  if (!draft.value || !Array.isArray(draft.value.elements)) return;
-  const target = elementList.value.find((el) => el && el.id === id);
-  if (isElementLocked(target)) {
-    showToast(localize("El elemento está bloqueado. Desbloquéelo antes de eliminarlo."), "error");
-    return;
-  }
-  draft.value.elements = draft.value.elements.filter((el) => el && el.id !== id && el.parent_id !== id);
-  const remaining = (selectedElementIds.value.length ? selectedElementIds.value : selectedElementId.value ? [selectedElementId.value] : []).filter((item) => item !== id);
-  setElementSelection(remaining, selectedElementId.value === id ? remaining[remaining.length - 1] || "" : selectedElementId.value);
-  invalidatePreview();
-}
-function moveElement(id, delta) {
-  const list = elementList.value;
-  const target = list.find((el) => el && el.id === id);
-  if (!target) return;
-  const parentId = target.parent_id || "";
-  const siblings = list.filter((el) => el && (el.parent_id || "") === parentId);
-  const pos = siblings.findIndex((el) => el.id === id);
-  const nextPos = pos + delta;
-  if (nextPos < 0 || nextPos >= siblings.length) return;
-  const aIndex = list.indexOf(siblings[pos]);
-  const bIndex = list.indexOf(siblings[nextPos]);
-  [list[aIndex], list[bIndex]] = [list[bIndex], list[aIndex]];
-  invalidatePreview();
-}
-function setElementSelection(ids, primaryId = "") {
-  const validSet = new Set(elementList.value.filter((el) => el && el.id).map((el) => el.id));
-  const next = [];
-  for (const id of ids || []) {
-    if (id && validSet.has(id) && !next.includes(id)) next.push(id);
-  }
-  selectedElementIds.value = next;
-  const primary = primaryId && next.includes(primaryId) ? primaryId : next[next.length - 1] || "";
-  selectedElementId.value = primary;
-}
-function clearElementSelection() {
-  setElementSelection([], "");
-}
-function toggleElementSelection(id) {
-  if (!id) return;
-  const cur = selectedElementIds.value;
-  if (cur.includes(id)) {
-    if (cur.length <= 1) {
-      setElementSelection(cur, id);
-      return;
-    }
-    const next = cur.filter((item) => item !== id);
-    setElementSelection(next, next[next.length - 1] || "");
-    return;
-  }
-  setElementSelection([...cur, id], id);
-}
-function selectElement(id, ev = null) {
-  if (!id) {
-    clearElementSelection();
-    return;
-  }
-  selectedLayoutBlock.value = "";
-  const additive = Boolean(ev && (ev.shiftKey || ev.metaKey || ev.ctrlKey));
-  if (additive) toggleElementSelection(id);
-  else setElementSelection([id], id);
-  if (selectedElementId.value) {
-    activateElementLayout();
-    ensurePreviewPageForElement(elementList.value.find((el) => el && el.id === selectedElementId.value));
-  }
-}
-function selectLayoutBlock(type) {
-  selectedLayoutBlock.value = type || "";
-  clearElementSelection();
-  syncLayoutSelection?.([]);
-  if (type && isA4LayoutTarget.value && previewEditPage.value > 1) setPreviewEditPage(1);
-}
-watch(
-  () => [selectedElementId.value, selectedElementIds.value.join(",")],
-  () => {
-    const ids = selectedElementIds.value.length
-      ? selectedElementIds.value
-      : selectedElementId.value
-        ? [selectedElementId.value]
-        : [];
-    if (selectedElementIds.value.length && selectedElementId.value && !selectedElementIds.value.includes(selectedElementId.value)) {
-      setElementSelection([...selectedElementIds.value, selectedElementId.value], selectedElementId.value);
-      return;
-    }
-    if (selectedElementId.value && !selectedElementIds.value.includes(selectedElementId.value)) {
-      setElementSelection([selectedElementId.value], selectedElementId.value);
-      return;
-    }
-    syncLayoutSelection?.(ids);
-  },
-);
-const selectedElements = computed(() => {
-  const ids = selectedElementIds.value.length
-    ? selectedElementIds.value
-    : selectedElementId.value
-      ? [selectedElementId.value]
-      : [];
-  return ids.map((id) => elementList.value.find((el) => el && el.id === id)).filter(Boolean);
-});
-const hasUnlockedSelected = computed(() => selectedElements.value.some((el) => !isElementLocked(el)));
-const hasLockedSelected = computed(() => selectedElements.value.some((el) => isElementLocked(el)));
-const elementPaddingMm = (el) => Math.max(0, Math.min(8, Number(el?.padding_mm) || 0));
-const elementBorderMm = (el) => (el?.border ? Math.max(0.1, Math.min(2, Number(el.border_width_mm) || 0.3)) : 0);
-function elementBoundsFor(el) {
-  if (!el || !el.parent_id) return { w: a4ContentSize.value.w, h: a4ContentSize.value.h };
-  const parent = elementList.value.find((item) => item && item.id === el.parent_id);
-  if (!parent) return { w: a4ContentSize.value.w, h: a4ContentSize.value.h };
-  const inset = elementPaddingMm(parent) + elementBorderMm(parent);
-  return {
-    w: Math.max(1, (Number(parent.w_mm) || 0) - inset * 2),
-    h: Math.max(0.5, (Number(parent.h_mm) || 0) - inset * 2),
-  };
-}
-const selectedElementBounds = computed(() => elementBoundsFor(selectedElement.value));
-const preflightIssues = computed(() => {
-  const issues = [];
-  if (!draft.value || !current.value) return issues;
-  const visibleBlockTypes = new Set(
-    (draft.value.blocks || [])
-      .filter((block) => block && block.enabled !== false && A4_LAYOUT_BLOCKS.includes(block.type))
-      .map((block) => block.type),
-  );
-  for (const blockType of previewOverflowBlockTypes.value) {
-    if (!visibleBlockTypes.has(blockType)) continue;
-    issues.push({
-      id: `block-overflow:${blockType}`,
-      severity: "warning",
-      kind: "block",
-      blockType,
-      messageKey: "El bloque se desborda del área asignada",
-      detail: localize(blockLabel(blockType)),
-    });
-  }
-  const allElements = Array.isArray(draft.value.elements) ? draft.value.elements.filter((el) => el && typeof el === "object") : [];
-  const enabledElements = allElements.filter((el) => el.enabled !== false);
-  if (elementsAvailable.value) {
-    const byId = new Map(allElements.map((el) => [el.id, el]));
-    for (const el of enabledElements) {
-      const parent = el.parent_id ? byId.get(el.parent_id) : null;
-      const autoLayout = Boolean(parent && ["row", "column"].includes(parent.group_layout));
-      if (!autoLayout) {
-        const bounds = elementBoundsFor(el);
-        const x = Number(el.x_mm) || 0;
-        const y = Number(el.y_mm) || 0;
-        const w = Math.max(0, Number(el.w_mm) || 0);
-        const h = Math.max(0, Number(el.h_mm) || 0);
-        const outside = x < -0.05 || y < -0.05 || x + w > bounds.w + 0.25 || y + h > bounds.h + 0.25;
-        if (outside) {
-          issues.push({
-            id: `${parent ? "element-container" : "element-page"}:${el.id}`,
-            severity: "error",
-            kind: "element",
-            elementId: el.id,
-            messageKey: parent ? "El elemento se sale de su contenedor" : "El elemento sale del área imprimible de la página",
-            detail: elementLabel(el),
-          });
-        }
-      }
-      if (el.type === "field" && el.field === "qr_code") {
-        if ((el.qr_content || "summary") === "custom") {
-          const text = String(el.qr_text || "").trim();
-          if (text) {
-            const ec = ELEMENT_QR_EC_OPTIONS.includes(el.qr_ec) ? el.qr_ec : "M";
-            if (!qrMatrix(text, ec)) {
-              issues.push({
-                id: `element-qr-long:${el.id}`,
-                severity: "error",
-                kind: "element",
-                elementId: el.id,
-                messageKey: "二维码内容过长，无法生成，请缩短内容或降低纠错级别。",
-                detail: elementLabel(el),
-              });
-            }
-          }
-        }
-        if (!autoLayout) {
-          const minSide = Math.min(Number(el.w_mm) || 0, Number(el.h_mm) || 0);
-          if (minSide > 0 && minSide < 18) {
-            issues.push({
-              id: `element-qr-small:${el.id}`,
-              severity: "warning",
-              kind: "element",
-              elementId: el.id,
-              messageKey: "二维码尺寸小于 18 mm，打印后可能难以扫码。",
-              detail: elementLabel(el),
-              meta: `${Math.round(minSide * 10) / 10} mm`,
-            });
-          }
-        }
-      }
-      if (el.type === "text" || (el.type === "field" && el.field !== "qr_code")) {
-        const fontSize = Number(el.font_size);
-        if (Number.isFinite(fontSize) && fontSize > 0 && fontSize < 6) {
-          issues.push({
-            id: `element-font:${el.id}`,
-            severity: "warning",
-            kind: "element",
-            elementId: el.id,
-            messageKey: "El tamaño de letra es muy pequeño para imprimir",
-            detail: elementLabel(el),
-            meta: `${fontSize} pt`,
-          });
-        }
-      }
-    }
-    for (const group of enabledElements.filter((el) => el.type === "group")) {
-      const layout = group.group_layout || "free";
-      if (layout !== "row" && layout !== "column") continue;
-      const children = enabledElements.filter((child) => child.parent_id === group.id);
-      if (children.length < 2) continue;
-      const sizes = children.map((child) => Number(layout === "row" ? child.w_mm : child.h_mm) || 0);
-      if (!sizes.every((size) => size > 0)) continue;
-      const inset = elementPaddingMm(group) + elementBorderMm(group);
-      const innerW = Math.max(1, (Number(group.w_mm) || 0) - inset * 2);
-      const innerH = Math.max(0.5, (Number(group.h_mm) || 0) - inset * 2);
-      const gap = Math.max(0, Math.min(20, Number(group.gap_mm) || 0));
-      const total = sizes.reduce((sum, size) => sum + size, 0) + gap * (children.length - 1);
-      const limit = layout === "row" ? innerW : innerH;
-      if (total > limit + 0.25) {
-        issues.push({
-          id: `group-overflow:${group.id}`,
-          severity: "warning",
-          kind: "element",
-          elementId: group.id,
-          messageKey: "El contenido del contenedor supera su tamaño",
-          detail: elementLabel(group),
-        });
-      }
-    }
-  }
-  const hasVisibleBlock = (draft.value.blocks || []).some((block) => block && block.enabled !== false);
-  if (!hasVisibleBlock && !enabledElements.length) {
-    issues.push({
-      id: "template-empty",
-      severity: "warning",
-      kind: "template",
-      messageKey: "La plantilla no tiene contenido visible",
-      detail: "",
-    });
-  }
-  issues.sort((a, b) => (a.severity === "error" ? 0 : 1) - (b.severity === "error" ? 0 : 1));
-  return issues;
-});
-const preflightErrorCount = computed(() => preflightIssues.value.filter((issue) => issue.severity === "error").length);
-const preflightWarningCount = computed(() => preflightIssues.value.filter((issue) => issue.severity === "warning").length);
-function focusPreflightIssue(issue) {
-  if (!issue) return;
-  if (issue.kind === "element" && issue.elementId) {
-    selectElement(issue.elementId);
-    return;
-  }
-  if (issue.kind === "block" && issue.blockType) {
-    activateElementLayout();
-    selectLayoutBlock(issue.blockType);
-    focusBlock(issue.blockType);
-  }
-}
-const {
-  deleteSnippet,
-  exportElementSnippets,
-  importElementContext,
-  insertSnippet,
-  loadElementSnippets,
-  onSnippetImportFile,
-  persistElementSnippets,
-  saveSelectionAsSnippet,
-} = useElementSnippets({
-  ELEMENT_FALLBACK_DEFAULTS,
-  ELEMENT_SNIPPET_LIMIT,
-  ELEMENT_SNIPPET_STORAGE_KEY,
-  a4ContentSize,
-  activateElementLayout,
-  draft,
-  elementFieldDefs,
-  elementLimit,
-  elementList,
-  elementMeta,
-  elementSnippets,
-  elementTypeDefs,
-  elementsAvailable,
-  importReview,
-  invalidatePreview,
-  nextElementId,
-  previewEditPage,
-  previewPageCount,
-  selectedElementId,
-  selectedElementIds,
-  selectedLayoutBlock,
-  setElementSelection,
-  showToast,
-  snippetName,
-});
-
-const {
-  alignSelectedElements,
-  centerSelectedElement,
-  distributeSelectedElements,
-  duplicateSelectedElements,
-  elementCanFreeMove,
-  moveSelectedElementLayer,
-  removeSelectedElements,
-  resetSelectedElementPosition,
-  setSelectedElementsLocked,
-} = useElementActions({
-  a4ContentSize,
-  clearElementSelection,
-  draft,
-  elementBoundsFor,
-  elementLimit,
-  elementList,
-  flushElementNudgeTimer,
-  invalidatePreview,
-  isElementLocked,
-  nextElementId,
-  roundLayoutHalf: (...args) => roundLayoutHalf(...args),
-  selectedElement,
-  selectedElementIsRootOrFree,
-  selectedElements,
-  selectedLayoutBlock,
-  setElementSelection,
-  showToast,
-});
-
-function scheduleElementPreviewRefresh() {
-  if (elementNudgeTimer) clearTimeout(elementNudgeTimer);
-  elementNudgeTimer = setTimeout(() => {
-    elementNudgeTimer = null;
-    invalidatePreview();
-  }, 260);
-}
-function flushElementNudgeTimer() {
-  if (elementNudgeTimer) {
-    clearTimeout(elementNudgeTimer);
-    elementNudgeTimer = null;
-  }
-}
-function nudgeSelectedElements(dx, dy) {
-  if (!draft.value || !Array.isArray(draft.value.elements)) return false;
-  const selected = selectedElements.value;
-  if (!selected.length) return false;
-  const selectedIds = new Set(selected.map((el) => el.id));
-  const frozenHtmlBefore = frozenPreviewHtml.value === null ? previewHtml.value : frozenPreviewHtml.value;
-  const moves = [];
-  for (const el of selected) {
-    if (!elementCanFreeMove(el)) continue;
-    if (el.parent_id && selectedIds.has(el.parent_id)) continue;
-    const bounds = elementBoundsFor(el);
-    const w = Math.max(1, Number(el.w_mm) || 1);
-    const h = Math.max(0.5, Number(el.h_mm) || 0.5);
-    const maxX = Math.max(0, bounds.w - Math.min(w, bounds.w));
-    const maxY = Math.max(0, bounds.h - Math.min(h, bounds.h));
-    const oldX = Number(el.x_mm) || 0;
-    const oldY = Number(el.y_mm) || 0;
-    const nx = Math.round(Math.max(0, Math.min(maxX, oldX + dx)) * 10) / 10;
-    const ny = Math.round(Math.max(0, Math.min(maxY, oldY + dy)) * 10) / 10;
-    if (nx === oldX && ny === oldY) continue;
-    el.x_mm = nx;
-    el.y_mm = ny;
-    moves.push({ el, x: nx, y: ny, w, h });
-  }
-  if (!moves.length) return false;
-  // 连续方向键微调期间冻结 iframe 重载，先原位更新画布与选中框，停止按键后再统一刷新。
-  frozenPreviewHtml.value = frozenHtmlBefore;
-  if (applyElementNudgeDom) applyElementNudgeDom(moves);
-  scheduleElementPreviewRefresh();
-  return true;
-}
-function onShortcutsKeydown(e) {
-  if (!editorOpen.value || importReview.value || isEditableTarget(e.target)) return;
-  const key = String(e.key || "");
-  const isQuestionMark = key === "?" || (e.code === "Slash" && e.shiftKey);
-  if (isQuestionMark && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault();
-    if (!e.repeat) shortcutsOpen.value = !shortcutsOpen.value;
-    return;
-  }
-  if (key === "Escape" && shortcutsOpen.value) {
-    e.preventDefault();
-    shortcutsOpen.value = false;
-    return;
-  }
-  if (key === "Escape" && preflightOpen.value) {
-    e.preventDefault();
-    preflightOpen.value = false;
-  }
-}
-function onElementKeydown(e) {
-  if (!editorOpen.value || shortcutsOpen.value || importReview.value || !isLayoutActive.value || isLabelLayoutTarget.value) return;
-  if (isEditableTarget(e.target)) return;
-  const mod = Boolean(e.ctrlKey || e.metaKey);
-  const key = String(e.key || "").toLowerCase();
-  if (preflightOpen.value && key === "escape") return;
-  if (mod && !e.altKey && key === "d") {
-    if (!selectedElements.value.length) return;
-    e.preventDefault();
-    if (!e.repeat) duplicateSelectedElements();
-    return;
-  }
-  if (mod || e.altKey) return;
-  if (key === "escape") {
-    if (!selectedElements.value.length && !selectedLayoutBlock.value) return;
-    e.preventDefault();
-    selectedLayoutBlock.value = "";
-    clearElementSelection();
-    syncLayoutSelection?.([]);
-    return;
-  }
-  if (key === "delete" || key === "backspace") {
-    if (!selectedElements.value.length) return;
-    e.preventDefault();
-    if (!e.repeat) removeSelectedElements();
-    return;
-  }
-  const arrows = {
-    arrowleft: [-1, 0],
-    arrowright: [1, 0],
-    arrowup: [0, -1],
-    arrowdown: [0, 1],
-  };
-  const dir = arrows[key];
-  if (!dir) return;
-  if (!selectedElements.value.length) return;
-  e.preventDefault();
-  const step = e.shiftKey ? 2.5 : 0.5;
-  nudgeSelectedElements(dir[0] * step, dir[1] * step);
-}
-function updateElement(id, key, value) {
-  const el = elementList.value.find((item) => item && item.id === id);
-  if (!el) return;
-  if (key === "text") el.text = String(value ?? "").slice(0, 300);
-  else if (key === "page_scope") {
-    el.page_scope = ["first", "all", "last"].includes(value) ? value : "first";
-    if (previewPageCount.value > 1) {
-      const targetPage = editPageForElement(el);
-      if (targetPage) previewEditPage.value = targetPage;
-    }
-  }
-  else if (key === "field") {
-    el.field = String(value || "");
-    if (el.type === "field" && el.field === "qr_code") {
-      const parent = el.parent_id ? elementList.value.find((item) => item && item.id === el.parent_id) : null;
-      const autoLayout = Boolean(parent && ["row", "column"].includes(parent.group_layout));
-      if (!autoLayout && Number(el.w_mm) <= 55 && Number(el.h_mm) <= 10) {
-        const contentW = a4ContentSize.value.w;
-        const contentH = a4ContentSize.value.h;
-        const side = Math.min(24, contentW, contentH);
-        el.w_mm = side;
-        el.h_mm = side;
-        if (!parent) {
-          el.x_mm = Math.min(Math.max(0, Number(el.x_mm) || 0), Math.max(0, contentW - side));
-          el.y_mm = Math.min(Math.max(0, Number(el.y_mm) || 0), Math.max(0, contentH - side));
-        }
-      }
-    }
-  }
-  else if (key === "qr_content") el.qr_content = ["summary", "doc_no", "items", "company", "client", "totals", "payment", "custom"].includes(value) ? value : "summary";
-  else if (key === "qr_ec") el.qr_ec = ELEMENT_QR_EC_OPTIONS.includes(value) ? value : "M";
-  else if (key === "qr_text") el.qr_text = String(value ?? "").slice(0, 500);
-  else if (key === "line_style") el.line_style = ELEMENT_LINE_STYLE_OPTIONS.includes(value) ? value : "solid";
-  else if (key === "group_layout") el.group_layout = ["free", "row", "column"].includes(value) ? value : "free";
-  else if (key === "shape") {
-    const keys = elementShapeDefs.value.map((item) => item.key);
-    const nextShape = keys.includes(value) ? value : "rectangle";
-    el.shape = nextShape;
-    if (ELEMENT_SYMBOL_SHAPES.includes(nextShape)) {
-      el.background_color = "";
-      el.border = false;
-    } else if (!el.background_color && !el.border) {
-      el.background_color = "#f1f5f9";
-      el.border = true;
-    }
-  }
-  else if (key === "font_weight") el.font_weight = value === "bold" ? "bold" : "normal";
-  else if (key === "align") el.align = ELEMENT_ALIGN_OPTIONS.includes(value) ? value : "left";
-  else if (key === "valign") el.valign = ELEMENT_VALIGN_OPTIONS.includes(value) ? value : "top";
-  else if (["underline", "uppercase", "border", "enabled", "locked", "flip_h", "flip_v"].includes(key)) el[key] = Boolean(value);
-  else if (key === "color" || key === "border_color") {
-    if (/^#[0-9a-fA-F]{6}$/.test(String(value || ""))) el[key] = String(value).toLowerCase();
-  } else if (key === "background_color") {
-    if (value === "") el.background_color = "";
-    else if (/^#[0-9a-fA-F]{6}$/.test(String(value))) el.background_color = String(value).toLowerCase();
-  } else if (key === "font_size") el.font_size = clampElementNumber(value, 5, 40, 10);
-  else if (key === "gap_mm") el.gap_mm = clampElementNumber(value, 0, 20, 2);
-  else if (key === "corner_radius_mm") el.corner_radius_mm = clampElementNumber(value, 0, 20, 2);
-  else if (key === "padding_mm") el.padding_mm = clampElementNumber(value, 0, 8, 0);
-  else if (key === "border_width_mm") el.border_width_mm = clampElementNumber(value, 0.1, 2, 0.3);
-  else return;
-  invalidatePreview();
-}
-function updateElementGeometry(id, key, value) {
-  const el = elementList.value.find((item) => item && item.id === id);
-  if (!el || isElementLocked(el)) return;
-  const parent = el.parent_id ? elementList.value.find((item) => item && item.id === el.parent_id) : null;
-  const autoLayout = Boolean(parent && ["row", "column"].includes(parent.group_layout));
-  const bounds = elementBoundsFor(el);
-  const maxW = bounds.w;
-  const maxH = bounds.h;
-  if (autoLayout) {
-    if (key === "w_mm") el.w_mm = clampElementNumber(value, 0, maxW, 0);
-    else if (key === "h_mm") el.h_mm = clampElementNumber(value, 0, maxH, 0);
-    else return;
-    invalidatePreview();
-    return;
-  }
-  const box = {
-    x_mm: Math.max(0, Number(el.x_mm) || 0),
-    y_mm: Math.max(0, Number(el.y_mm) || 0),
-    w_mm: Math.max(1, Number(el.w_mm) || 1),
-    h_mm: Math.max(0.5, Number(el.h_mm) || 0.5),
-  };
-  if (key === "x_mm") {
-    box.x_mm = Math.max(0, Math.min(maxW - 1, Number(value) || 0));
-    box.w_mm = Math.min(box.w_mm, maxW - box.x_mm);
-  } else if (key === "y_mm") {
-    box.y_mm = Math.max(0, Math.min(maxH - 0.5, Number(value) || 0));
-    box.h_mm = Math.min(box.h_mm, maxH - box.y_mm);
-  } else if (key === "w_mm") {
-    box.w_mm = Math.max(1, Math.min(maxW - box.x_mm, Number(value) || 1));
-  } else if (key === "h_mm") {
-    box.h_mm = Math.max(0.5, Math.min(maxH - box.y_mm, Number(value) || 0.5));
-  } else return;
-  el.x_mm = Math.round(box.x_mm * 10) / 10;
-  el.y_mm = Math.round(box.y_mm * 10) / 10;
-  el.w_mm = Math.round(box.w_mm * 10) / 10;
-  el.h_mm = Math.round(box.h_mm * 10) / 10;
-  invalidatePreview();
-}
-
 const isLabelLayoutTarget = computed(
   () => Boolean(draft.value && current.value && current.value.doc_type === "label" && family.value === "label" && previewHtml.value),
 );
@@ -2752,6 +1860,141 @@ const isA4LayoutTarget = computed(
 );
 const isLayoutTarget = computed(() => isLabelLayoutTarget.value || isA4LayoutTarget.value);
 const isLayoutActive = computed(() => layoutMode.value && isLayoutTarget.value);
+
+function activateElementLayout() {
+  if (!layoutMode.value && isLayoutTarget.value) toggleLayout();
+  calibrationMode.value = false;
+}
+
+const {
+  ELEMENT_FALLBACK_DEFAULTS,
+  ELEMENT_FALLBACK_TYPES,
+  ELEMENT_SHAPE_FALLBACKS,
+  ELEMENT_SYMBOL_SHAPES,
+  ELEMENT_QR_CONTENT_FALLBACKS,
+  ELEMENT_QR_EC_OPTIONS,
+  ELEMENT_PAGE_SCOPE_FALLBACKS,
+  ELEMENT_LAYOUT_FALLBACKS,
+  ELEMENT_ALIGN_OPTIONS,
+  ELEMENT_VALIGN_OPTIONS,
+  ELEMENT_LINE_STYLE_OPTIONS,
+  ELEMENT_SNIPPET_STORAGE_KEY,
+  ELEMENT_SNIPPET_LIMIT,
+  elementSnippets,
+  snippetName,
+  elementMeta,
+  elementTypeDefs,
+  elementShapeDefs,
+  elementFieldDefs,
+  elementQrContentDefs,
+  elementPageScopeDefs,
+  elementLayoutDefs,
+  elementLimit,
+  copyLayoutTargets,
+  elementList,
+  elementsAvailable,
+  orderedElementRows,
+  selectedElement,
+  selectedElementParent,
+  isElementLocked,
+  selectedElementLocked,
+  selectedElementAutoLayout,
+  selectedElementIsRootOrFree,
+  selectedElementLayerInfo,
+  selectedElementBox,
+  elementTypeLabel,
+  elementShapeLabel,
+  elementFieldLabel,
+  elementQrContentLabel,
+  isSymbolShape,
+  selectedQrTooSmall,
+  selectedQrTextTooLong,
+  elementLayoutLabel,
+  elementChoiceLabel,
+  elementLabel,
+  nextElementId,
+  createElementRecord,
+  addElement,
+  duplicateElement,
+  toggleElementLock,
+  removeElement,
+  moveElement,
+  setElementSelection,
+  clearElementSelection,
+  toggleElementSelection,
+  selectElement,
+  selectLayoutBlock,
+  selectedElements,
+  hasUnlockedSelected,
+  hasLockedSelected,
+  elementPaddingMm,
+  elementBorderMm,
+  elementBoundsFor,
+  selectedElementBounds,
+  preflightIssues,
+  preflightErrorCount,
+  preflightWarningCount,
+  focusPreflightIssue,
+  deleteSnippet,
+  exportElementSnippets,
+  importElementContext,
+  insertSnippet,
+  loadElementSnippets,
+  onSnippetImportFile,
+  persistElementSnippets,
+  saveSelectionAsSnippet,
+  alignSelectedElements,
+  centerSelectedElement,
+  distributeSelectedElements,
+  duplicateSelectedElements,
+  elementCanFreeMove,
+  moveSelectedElementLayer,
+  removeSelectedElements,
+  resetSelectedElementPosition,
+  setSelectedElementsLocked,
+  scheduleElementPreviewRefresh,
+  flushElementNudgeTimer,
+  nudgeSelectedElements,
+  onShortcutsKeydown,
+  onElementKeydown,
+  updateElement,
+  updateElementGeometry,
+  setApplyElementNudgeDom,
+  setSyncLayoutSelection,
+} = usePrintTemplateElements({
+  A4_LAYOUT_BLOCKS,
+  A4_POSITION_DOCS,
+  PDF_FREE_LAYOUT_PAPERS,
+  a4ContentSize,
+  activateElementLayout,
+  blockLabel,
+  current,
+  draft,
+  editPageForElement,
+  editorOpen,
+  ensurePreviewPageForElement,
+  family,
+  focusBlock,
+  frozenPreviewHtml,
+  importReview,
+  invalidatePreview,
+  isA4LayoutTarget,
+  isLabelLayoutTarget,
+  isLayoutActive,
+  meta,
+  preflightOpen,
+  previewEditPage,
+  previewHtml,
+  previewOverflowBlockTypes,
+  previewPageCount,
+  roundLayoutHalf: (...args) => roundLayoutHalf(...args),
+  selectedElementId,
+  selectedElementIds,
+  selectedLayoutBlock,
+  setPreviewEditPage,
+  shortcutsOpen,
+  showToast,
+});
 
 const {
   captureA4LayoutPositions,
@@ -2810,32 +2053,6 @@ function choosePdfPaper(value) {
   showToast(localize("Papel PDF actualizado"), "success");
 }
 
-async function loadList() {
-  loadingList.value = true;
-  try {
-    const res = await printTemplatesApi.list();
-    combos.value = res.items || [];
-  } catch (err) {
-    showToast(err?.message || localize("No se pudieron cargar los formatos"), "error");
-  } finally {
-    loadingList.value = false;
-  }
-}
-
-async function loadVersions(combo, requestId = null) {
-  const expectedKey = combo ? comboKey(combo) : "";
-  try {
-    const res = await printTemplatesApi.versions(combo.doc_type, combo.paper, combo.renderer);
-    if (requestId !== null && requestId !== comboRequestId) return;
-    if (!current.value || comboKey(current.value) !== expectedKey) return;
-    versions.value = res.items || [];
-  } catch {
-    if (requestId !== null && requestId !== comboRequestId) return;
-    if (!current.value || comboKey(current.value) !== expectedKey) return;
-    versions.value = [];
-  }
-}
-
 const {
   canUndo,
   canRedo,
@@ -2850,6 +2067,83 @@ const {
   draft,
   saving,
   onBeforeApply: invalidatePreview,
+});
+
+const {
+  loadList,
+  loadVersions,
+  applyDetail,
+  switchCombo,
+  cancelDiscardCombo,
+  confirmDiscardCombo,
+  selectCombo,
+  afterWrite,
+  copyLayoutTo,
+  save,
+  requestDeleteDraft,
+  cancelDeleteDraft,
+  confirmDeleteDraft,
+  deleteDraft,
+  resetToDefault,
+  activateVersion,
+  loadVersion,
+} = usePrintTemplateWorkflow({
+  activating,
+  autoFitAttempted,
+  blockMenuType,
+  calibrationMode,
+  clearElementSelection,
+  clearLayoutEntryState,
+  combos,
+  comboKey,
+  comboMenuOpen,
+  copyLayoutMenuOpen,
+  copyLayoutTargets,
+  copyingLayout,
+  current,
+  deleteDraftDialogVisible,
+  deleteDraftTargetVersion,
+  deletingDraft,
+  deletingDraftVersion,
+  diffOpen,
+  diffRows,
+  discardDialogVisible,
+  discardTargetCombo,
+  docTypeLabel,
+  draft,
+  draftVersions,
+  dirty,
+  ensureBodyColumns,
+  fitMode,
+  invalidatePreview,
+  isSelected,
+  layoutBaseline,
+  layoutMode,
+  loadingDetail,
+  loadingList,
+  meta,
+  moreMenuOpen,
+  nameInput,
+  noteInput,
+  openBasic,
+  openBlocks,
+  openPresets,
+  openVersions,
+  orientationDefault,
+  orientationSupported,
+  presets,
+  previewEditPage,
+  previewPageCount,
+  resetHistory,
+  resetting,
+  revertUnchangedLayoutOnExit,
+  savedSnapshot,
+  saving,
+  selectedLayoutBlock,
+  showToast,
+  spaceHeld,
+  versions,
+  zoomMenuOpen,
 });
 
 function onHistoryKeydown(e) {
@@ -2878,453 +2172,58 @@ function onHistoryKeydown(e) {
 }
 
 
-function applyDetail(detail) {
-  invalidatePreview();
-  previewEditPage.value = 1;
-  previewPageCount.value = 1;
-  calibrationMode.value = false;
-  layoutMode.value = false;
-  layoutBaseline.value = {};
-  clearLayoutEntryState();
-  const body = JSON.parse(JSON.stringify(detail.body || detail.default_body || {}));
-  if (!body.settings) {
-    body.settings = { ...(meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false }) };
-  }
-  if (current.value?.doc_type === "label" && !body.layout) {
-    body.layout = { ...(meta.value?.label_layout?.defaults || {}) };
-  }
-  if (orientationSupported.value && body.orientation !== "portrait" && body.orientation !== "landscape") {
-    body.orientation = orientationDefault.value;
-  }
-  ensureBodyColumns(body, current.value?.doc_type || detail.doc_type);
-  draft.value = body;
-  savedSnapshot.value = JSON.stringify(draft.value);
-  resetHistory(draft.value);
-  nameInput.value = detail.name || "";
-  noteInput.value = detail.note || "";
-  openBasic.value = false;
-  openPresets.value = false;
-  openBlocks.value = {};
-  openVersions.value = false;
-  blockMenuType.value = "";
-  moreMenuOpen.value = false;
-  clearElementSelection();
-  selectedLayoutBlock.value = "";
-}
-
-let comboRequestId = 0;
-
-function switchCombo(combo) {
-  if (!combo || isSelected(combo)) return;
-  revertUnchangedLayoutOnExit();
-  if (dirty.value) {
-    discardTargetCombo.value = combo;
-    discardDialogVisible.value = true;
-    return;
-  }
-  selectCombo(combo);
-}
-
-function cancelDiscardCombo() {
-  discardDialogVisible.value = false;
-  discardTargetCombo.value = null;
-}
-
-function confirmDiscardCombo() {
-  const combo = discardTargetCombo.value;
-  discardDialogVisible.value = false;
-  discardTargetCombo.value = null;
-  if (combo) selectCombo(combo);
-}
-
-async function selectCombo(combo) {
-  const requestId = ++comboRequestId;
-  autoFitAttempted.value = false;
-  fitMode.value = null;
-  clearLayoutEntryState();
-  spaceHeld.value = false;
-  comboMenuOpen.value = false;
-  zoomMenuOpen.value = false;
-  blockMenuType.value = "";
-  moreMenuOpen.value = false;
-  copyLayoutMenuOpen.value = false;
-  current.value = { ...combo };
-  loadingDetail.value = true;
-  draft.value = null;
-  presets.value = [];
-  versions.value = [];
-  diffOpen.value = false;
-  diffRows.value = [];
-  try {
-    const [detail, presetPayload] = await Promise.all([
-      printTemplatesApi.get(combo.doc_type, combo.paper, combo.renderer),
-      printTemplatesApi
-        .presets(combo.doc_type, combo.paper, combo.renderer)
-        .catch(() => ({ items: [] })),
-    ]);
-    if (requestId !== comboRequestId) return;
-    presets.value = presetPayload?.items || [];
-    applyDetail(detail);
-    current.value = {
-      ...combo,
-      source: detail.source || combo.source,
-      version: detail.version || null,
-      name: detail.name || "",
-    };
-    await loadVersions(combo, requestId);
-  } catch (err) {
-    if (requestId !== comboRequestId) return;
-    showToast(err?.message || localize("No se pudo cargar el formato"), "error");
-  } finally {
-    if (requestId === comboRequestId) loadingDetail.value = false;
-  }
-}
-
-async function afterWrite(preferVersion = null) {
-  if (!current.value) return;
-  const requestId = comboRequestId;
-  const key = comboKey(current.value);
-  const combo = { ...current.value };
-  await loadList();
-  refreshPrintTemplate(combo.doc_type, combo.paper, combo.renderer, { force: true }).catch(() => {});
-  if (requestId !== comboRequestId || !current.value || comboKey(current.value) !== key) return;
-  const fresh = combos.value.find((c) => comboKey(c) === key);
-  if (fresh) Object.assign(combo, fresh);
-  await loadVersions(combo, requestId);
-  if (requestId !== comboRequestId || !current.value || comboKey(current.value) !== key) return;
-  try {
-    // 保存草稿后编辑区必须留在草稿内容上，否则会被当前生效版本覆盖回旧版式。
-    const detail = await printTemplatesApi.get(
-      combo.doc_type,
-      combo.paper,
-      combo.renderer,
-      preferVersion || null,
-    );
-    if (requestId !== comboRequestId || !current.value || comboKey(current.value) !== key) return;
-    applyDetail(detail);
-    current.value = preferVersion
-      ? { ...combo, version: preferVersion, name: detail.name || "", source: combo.source }
-      : { ...combo, version: detail.version || null, name: detail.name || "", source: detail.source || combo.source };
-  } catch (err) {
-    if (requestId !== comboRequestId || !current.value || comboKey(current.value) !== key) return;
-    showToast(err?.message || localize("No se pudo cargar el formato"), "error");
-  }
-}
-
-async function copyLayoutTo(targetDocType) {
-  if (!draft.value || !current.value || copyingLayout.value) return;
-  if (!copyLayoutTargets.value.includes(targetDocType)) return;
-  copyingLayout.value = true;
-  try {
-    const { paper, renderer, doc_type: sourceDocType } = current.value;
-    const targetDetail = await printTemplatesApi.get(targetDocType, paper, renderer);
-    const baseBody = JSON.parse(JSON.stringify(targetDetail.body || targetDetail.default_body || {}));
-    const source = JSON.parse(JSON.stringify(draft.value));
-    baseBody.blocks = source.blocks || [];
-    if (source.orientation === "portrait" || source.orientation === "landscape") {
-      baseBody.orientation = source.orientation;
-    }
-    if (source.positions && typeof source.positions === "object" && !Array.isArray(source.positions)) {
-      baseBody.positions = source.positions;
-    } else {
-      delete baseBody.positions;
-    }
-    if (Array.isArray(source.elements)) baseBody.elements = source.elements;
-    else delete baseBody.elements;
-    await printTemplatesApi.save(targetDocType, paper, renderer, {
-      body: baseBody,
-      name: nameInput.value.trim() || targetDetail.name || "",
-      note: `${localize("Diseño copiado desde")} ${docTypeLabel(sourceDocType)}`,
-      activate: false,
-    });
-    showToast(`${localize("Diseño copiado a")} ${docTypeLabel(targetDocType)} · ${localize("Borrador guardado")}`, "success");
-    copyLayoutMenuOpen.value = false;
-    await loadList();
-    refreshPrintTemplate(targetDocType, paper, renderer, { force: true }).catch(() => {});
-  } catch (err) {
-    showToast(err?.message || localize("No se pudo copiar el diseño"), "error");
-  } finally {
-    copyingLayout.value = false;
-  }
-}
-
-async function save(activate) {
-  if (!current.value || !draft.value || saving.value) return;
-  saving.value = true;
-  try {
-    const saved = await printTemplatesApi.save(
-      current.value.doc_type,
-      current.value.paper,
-      current.value.renderer,
-      { body: draft.value, name: nameInput.value.trim(), note: noteInput.value.trim(), activate },
-    );
-    showToast(activate ? localize("Plantilla publicada") : localize("Borrador guardado"), "success");
-    await afterWrite(activate ? null : saved?.version || null);
-  } catch (err) {
-    showToast(err?.message || localize("No se pudo guardar la plantilla"), "error");
-  } finally {
-    saving.value = false;
-  }
-}
-
-const TEMPLATE_EXPORT_FORMAT = "nova-pos-print-template";
-function exportJson() {
-  if (!draft.value || !current.value) return;
-  const payload = {
-    format: TEMPLATE_EXPORT_FORMAT,
-    format_version: 1,
-    exported_at: new Date().toISOString(),
-    doc_type: current.value.doc_type,
-    paper: current.value.paper,
-    renderer: current.value.renderer,
-    name: nameInput.value.trim(),
-    note: noteInput.value.trim(),
-    ...JSON.parse(JSON.stringify(draft.value)),
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `print-${current.value.doc_type}-${current.value.paper}-${current.value.renderer}.json`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function pickImportFile() {
-  importInput.value?.click();
-}
-
-function normalizeImportedBody(raw) {
-  return normalizeTemplateBody(raw, {
-    blockDefs: blockDefs.value || {},
-    settingsDefaults: meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false },
-    layoutDefaults: meta.value?.label_layout?.defaults || {},
-    family: family.value,
-    orientationSupported: orientationSupported.value,
-    orientationDefault: orientationDefault.value,
-    elementsAvailable: elementsAvailable.value,
-    elementLimit: elementLimit.value,
-    elementCtx: importElementContext(),
-    ensureBodyColumns: (body) => ensureBodyColumns(body, current.value?.doc_type),
-  });
-}
-
-async function onImportFile(event) {
-  const file = event?.target?.files?.[0];
-  if (!file) return;
-  try {
-    const parsed = JSON.parse(await file.text());
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.format && parsed.format !== TEMPLATE_EXPORT_FORMAT) {
-      showToast(localize("Archivo JSON inválido: formato de plantilla no reconocido."), "error");
-      return;
-    }
-    const result = normalizeImportedBody(parsed);
-    if (result.errorKey) {
-      const detail = result.errorDetail ? ` (${result.errorDetail})` : "";
-      showToast(`${localize(result.errorKey)}${detail}`, "error");
-      return;
-    }
-    const name = typeof parsed?.name === "string" ? parsed.name.slice(0, 120) : null;
-    const note = typeof parsed?.note === "string" ? parsed.note.slice(0, 200) : null;
-    const stats = [{ key: "Bloques", value: result.body.blocks.length }];
-    if (elementsAvailable.value) stats.push({ key: "Elementos libres", value: result.body.elements?.length || 0 });
-    importReview.value = {
-      kind: "template",
-      fileName: file.name || "",
-      title: (name || current.value?.name || "").trim() || localize("Plantilla sin nombre"),
-      subtitleKey: "Revise el resumen antes de aplicar los cambios al borrador.",
-      stats,
-      fixes: result.fixes,
-      warnings: [],
-      pendingTemplate: { body: result.body, name, note },
-    };
-  } catch {
-    showToast(localize("No se pudo importar el archivo JSON"), "error");
-  } finally {
-    if (event?.target) event.target.value = "";
-  }
-}
-
-const TEMPLATE_PACKAGE_FORMAT = "nova-pos-print-template-pack";
-const TEMPLATE_PACKAGE_FORMAT_VERSION = 1;
-function paperLabel(paper) {
-  return localize(meta.value?.papers?.[paper]?.label || paper || "");
-}
-
-function packageItemLabel(item) {
-  if (!item || typeof item !== "object") return "";
-  const doc = docTypeLabel(item.doc_type);
-  const paper = paperLabel(item.paper);
-  const status = item.status === "draft" ? localize("Borrador") : localize("Publicado");
-  return `${doc} · ${paper} · ${status}`;
-}
-
-function packageActionLabel(action) {
-  return localize(PACKAGE_ACTION_KEYS[action] || action || "");
-}
-
-async function exportTemplatePackage() {
-  if (exportingPackage.value || previewingPackage.value) return;
-  exportingPackage.value = true;
-  try {
-    const data = await printTemplatesApi.exportPackage();
-    const total = Number(data?.summary?.total || 0);
-    if (!total) {
-      showToast(localize("No hay formatos personalizados guardados para exportar"));
-      return;
-    }
-    const stamp = String(data?.exported_at || new Date().toISOString()).replace(/[^0-9]/g, "").slice(0, 12);
-    downloadJsonPayload(data, `nova-pos-print-templates-${stamp || "paquete"}.json`);
-    showToast(localizeTemplate("Paquete exportado: {count} formatos", { count: total }), "success");
-  } catch (err) {
-    showToast(err?.message || localize("No se pudo exportar el paquete de plantillas"), "error");
-  } finally {
-    exportingPackage.value = false;
-  }
-}
-
-async function onPackageImportFile(event) {
-  const file = event?.target?.files?.[0];
-  if (!file) return;
-  previewingPackage.value = true;
-  try {
-    let parsed = null;
-    try {
-      parsed = JSON.parse(await file.text());
-    } catch {
-      showToast(localize("No se pudo importar el archivo JSON"), "error");
-      return;
-    }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.format !== TEMPLATE_PACKAGE_FORMAT) {
-      showToast(localize("Archivo inválido: no es un paquete de plantillas de NOVA POS."), "error");
-      return;
-    }
-    if (parsed.format_version !== TEMPLATE_PACKAGE_FORMAT_VERSION) {
-      showToast(localize("Versión de paquete no compatible"), "error");
-      return;
-    }
-    const preview = await printTemplatesApi.previewPackage(parsed);
-    const total = Number(preview?.total || 0);
-    if (!total) {
-      showToast(localize("El paquete no contiene formatos personalizados"));
-      return;
-    }
-    pendingPackage.value = parsed;
-    importReview.value = {
-      kind: "package",
-      fileName: file.name || "",
-      title: localize("Importar paquete de plantillas"),
-      subtitleKey: "Revise el resumen antes de importar: los formatos nuevos o modificados se guardarán como versiones nuevas y se publicarán los activos.",
-      stats: [
-        { key: "Total en el paquete", value: total },
-        { key: "Nuevos", value: Number(preview.create || 0) },
-        { key: "Se actualizarán", value: Number(preview.update || 0) },
-        { key: "Sin cambios", value: Number(preview.skip || 0) },
-      ],
-      fixes: [],
-      warnings: [],
-      items: Array.isArray(preview.items) ? preview.items : [],
-    };
-  } catch (err) {
-    showToast(err?.message || localize("No se pudo importar el paquete de plantillas"), "error");
-  } finally {
-    previewingPackage.value = false;
-    if (event?.target) event.target.value = "";
-  }
-}
-
-function cancelImportReview() {
-  importReview.value = null;
-  pendingPackage.value = null;
-}
-
-async function confirmImportReview() {
-  const review = importReview.value;
-  if (!review) return;
-  if (review.kind === "package") {
-    const payload = pendingPackage.value;
-    if (!payload) {
-      importReview.value = null;
-      return;
-    }
-    if (importReviewBusy.value) return;
-    importReviewBusy.value = true;
-    try {
-      const result = await printTemplatesApi.importPackage(payload);
-      importReview.value = null;
-      pendingPackage.value = null;
-      clearPrintTemplateCache();
-      await loadList();
-      if (current.value) {
-        const key = comboKey(current.value);
-        const fresh = combos.value.find((c) => comboKey(c) === key) || current.value;
-        await selectCombo(fresh);
-      }
-      showToast(localizeTemplate("Paquete importado: {count} formatos actualizados", { count: Number(result?.imported || 0) }), "success");
-    } catch (err) {
-      showToast(err?.message || localize("No se pudo importar el paquete de plantillas"), "error");
-    } finally {
-      importReviewBusy.value = false;
-    }
-    return;
-  }
-  if (review.kind === "template") {
-    const pending = review.pendingTemplate || {};
-    if (!pending.body) {
-      importReview.value = null;
-      return;
-    }
-    if (pending.name !== null && pending.name !== undefined) nameInput.value = pending.name;
-    if (pending.note !== null && pending.note !== undefined) noteInput.value = pending.note;
-    commitPendingHistory();
-    previewEditPage.value = 1;
-    selectedLayoutBlock.value = "";
-    clearElementSelection();
-    diffOpen.value = false;
-    draft.value = pending.body;
-    invalidatePreview();
-    importReview.value = null;
-    showToast(localize("Plantilla importada. Revise y guarde para aplicar."), "success");
-    return;
-  }
-  if (review.kind === "snippets") {
-    const accepted = Array.isArray(review.pendingSnippets) ? review.pendingSnippets : [];
-    if (accepted.length) {
-      elementSnippets.value = [...elementSnippets.value, ...accepted].slice(0, ELEMENT_SNIPPET_LIMIT);
-      persistElementSnippets();
-    }
-    importReview.value = null;
-    if (accepted.length) showToast(`${localize("Fragmentos importados")}: ${accepted.length}`, "success");
-    return;
-  }
-  importReview.value = null;
-}
-
-function diffBodies(baseBody, nextBody) {
-  return diffTemplateBodies(baseBody, nextBody, {
-    templateSettingsOptions: templateSettingsOptions.value,
-    labelLayoutOptions: labelLayoutOptions.value,
-  });
-}
-
-async function diffWithVersion(version) {
-  if (!current.value) return;
-  try {
-    const detail = await printTemplatesApi.get(
-      current.value.doc_type,
-      current.value.paper,
-      current.value.renderer,
-      version,
-    );
-    diffRows.value = diffBodies(detail.body || {}, draft.value || {});
-    diffVersion.value = version;
-    diffOpen.value = true;
-  } catch (err) {
-    showToast(err?.message || localize("No se pudo cargar la versión"), "error");
-  }
-}
+const {
+  exportJson,
+  pickImportFile,
+  onImportFile,
+  paperLabel,
+  packageItemLabel,
+  packageActionLabel,
+  exportTemplatePackage,
+  onPackageImportFile,
+  cancelImportReview,
+  confirmImportReview,
+  diffWithVersion,
+} = usePrintTemplateTransfer({
+  blockDefs,
+  clearElementSelection,
+  combos,
+  commitPendingHistory,
+  comboKey,
+  current,
+  diffOpen,
+  diffRows,
+  diffVersion,
+  docTypeLabel,
+  draft,
+  elementLimit,
+  elementSnippets,
+  elementsAvailable,
+  ensureBodyColumns,
+  exportingPackage,
+  family,
+  importInput,
+  importElementContext,
+  importReview,
+  importReviewBusy,
+  invalidatePreview,
+  labelLayoutOptions,
+  loadList,
+  meta,
+  nameInput,
+  noteInput,
+  orientationDefault,
+  orientationSupported,
+  pendingPackage,
+  persistElementSnippets,
+  previewEditPage,
+  previewingPackage,
+  selectedLayoutBlock,
+  selectCombo,
+  showToast,
+  templateSettingsOptions,
+  ELEMENT_SNIPPET_LIMIT,
+});
 
 
 /** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
@@ -3360,7 +2259,7 @@ const previewIframeBridge = createPreviewIframeBridge({
   LABEL_LAYOUT_BLOCKS,
   a4BoxesComplete,
   activateElementLayout,
-  setApplyElementNudgeDom: (fn) => { applyElementNudgeDom = fn; },
+  setApplyElementNudgeDom,
   applyPreviewZoom,
   autoFitAttempted,
   bindPreviewScroll,
@@ -3418,7 +2317,7 @@ const previewIframeBridge = createPreviewIframeBridge({
   snapCalibration,
   spaceHeld,
   stepZoom,
-  setSyncLayoutSelection: (fn) => { syncLayoutSelection = fn; },
+  setSyncLayoutSelection,
   syncPanCursor,
   toggleElementSelection,
 });
@@ -3457,7 +2356,7 @@ function focusBlock(type) {
 
 onBeforeUnmount(() => {
   previewIframeBridge.cleanupPreview();
-  if (elementNudgeTimer) clearTimeout(elementNudgeTimer);
+  flushElementNudgeTimer();
   if (flashTimer) clearTimeout(flashTimer);
   if (samplePdfUrl.value) {
     URL.revokeObjectURL(samplePdfUrl.value);
@@ -3544,100 +2443,6 @@ async function printSample() {
       setTimeout(() => frame.remove(), 1500);
     }
   }, 250);
-}
-
-function requestDeleteDraft(version = null) {
-  if (!current.value || saving.value || resetting.value || deletingDraft.value) return;
-  if (version && deletingDraftVersion.value) return;
-  const targets = version
-    ? draftVersions.value.filter((ver) => ver.version === version)
-    : draftVersions.value;
-  if (!targets.length) return;
-  deleteDraftTargetVersion.value = version || null;
-  deleteDraftDialogVisible.value = true;
-}
-
-function cancelDeleteDraft() {
-  deleteDraftDialogVisible.value = false;
-  deleteDraftTargetVersion.value = null;
-}
-
-async function confirmDeleteDraft() {
-  const version = deleteDraftTargetVersion.value;
-  deleteDraftDialogVisible.value = false;
-  deleteDraftTargetVersion.value = null;
-  await deleteDraft(version);
-}
-
-async function deleteDraft(version = null) {
-  if (!current.value || saving.value || resetting.value || deletingDraft.value) return;
-  if (version && deletingDraftVersion.value) return;
-  const targets = version
-    ? draftVersions.value.filter((ver) => ver.version === version)
-    : draftVersions.value;
-  if (!targets.length) return;
-  if (version) deletingDraftVersion.value = version;
-  else deletingDraft.value = true;
-  try {
-    const res = await printTemplatesApi.deleteDraft(
-      current.value.doc_type,
-      current.value.paper,
-      current.value.renderer,
-      version,
-    );
-    const count = Array.isArray(res?.deleted_versions) ? res.deleted_versions.length : targets.length;
-    showToast(localize(count > 1 ? "Borradores eliminados" : "Borrador eliminado"), "success");
-    await afterWrite();
-  } catch (err) {
-    showToast(err?.message || localize("No se pudo eliminar el borrador"), "error");
-  } finally {
-    deletingDraftVersion.value = 0;
-    deletingDraft.value = false;
-  }
-}
-
-async function resetToDefault() {
-  if (!current.value || resetting.value) return;
-  resetting.value = true;
-  try {
-    await printTemplatesApi.reset(current.value.doc_type, current.value.paper, current.value.renderer);
-    showToast(localize("Plantilla restablecida al valor predeterminado"), "success");
-    await afterWrite();
-  } catch (err) {
-    showToast(err?.message || localize("No se pudo restablecer la plantilla"), "error");
-  } finally {
-    resetting.value = false;
-  }
-}
-
-async function activateVersion(version) {
-  if (!current.value || activating.value) return;
-  activating.value = version;
-  try {
-    await printTemplatesApi.activate(current.value.doc_type, current.value.paper, current.value.renderer, version);
-    showToast(localize("Plantilla publicada"), "success");
-    await afterWrite();
-  } catch (err) {
-    showToast(err?.message || localize("No se pudo publicar la versión"), "error");
-  } finally {
-    activating.value = 0;
-  }
-}
-
-async function loadVersion(version) {
-  if (!current.value) return;
-  try {
-    const detail = await printTemplatesApi.get(
-      current.value.doc_type,
-      current.value.paper,
-      current.value.renderer,
-      version,
-    );
-    applyDetail(detail);
-    showToast(localize("Versión cargada en el editor"), "success");
-  } catch (err) {
-    showToast(err?.message || localize("No se pudo cargar la versión"), "error");
-  }
 }
 
 onMounted(async () => {
