@@ -1554,13 +1554,58 @@ def _key_filter(doc_type: str, paper: str, renderer: str, store_id: Optional[int
     )
 
 
+# 热敏小票的 HTML（浏览器预览/降级）与 ESC/POS（打印代理直打）共用同一套版式。
+# 用户只需要维护一份「小票模板」，两套渲染器永远读取同一份发布版本。
+_SHARED_THERMAL_RECEIPT_PAPERS = ("thermal80", "thermal58")
+
+
+def _thermal_receipt_papers(doc_type: str, paper: str) -> tuple[str, ...]:
+    return _SHARED_THERMAL_RECEIPT_PAPERS if doc_type == "sales_receipt" else ()
+
+
+def canonical_renderer(doc_type: str, paper: str, renderer: str) -> str:
+    """热敏小票统一把模板落在 html 渲染器键下，escpos 作为同一份模板的别名。"""
+    if paper in _thermal_receipt_papers(doc_type, paper) and renderer in ("html", "escpos"):
+        return "html"
+    return renderer
+
+
 def _rows_for_key(session: Session, doc_type: str, paper: str, renderer: str, store_id: Optional[int] = None) -> list[PrintTemplate]:
+    shared = doc_type == "sales_receipt" and paper in _SHARED_THERMAL_RECEIPT_PAPERS
+    renderers = ("html", "escpos") if shared and renderer in ("html", "escpos") else (renderer,)
     stmt = (
         select(PrintTemplate)
-        .where(*_key_filter(doc_type, paper, renderer, store_id))
-        .order_by(PrintTemplate.version.desc())
+        .where(
+            PrintTemplate.doc_type == doc_type,
+            PrintTemplate.paper == paper,
+            PrintTemplate.renderer.in_(renderers),
+            PrintTemplate.store_id == store_id,
+        )
+        .order_by(PrintTemplate.version.desc(), PrintTemplate.id.desc())
     )
-    return list(session.exec(stmt).all())
+    rows = list(session.exec(stmt).all())
+    if len(renderers) > 1:
+        preferred = canonical_renderer(doc_type, paper, renderer)
+        rows.sort(
+            key=lambda row: (
+                -(row.version or 0),
+                0 if row.renderer == preferred else 1,
+                -(row.id or 0),
+            )
+        )
+    return rows
+
+
+def _dedupe_versions(rows: list[PrintTemplate]) -> list[PrintTemplate]:
+    """共享渲染器下同一版本可能同时存在旧 html / escpos 两条记录，按版本只保留首选一条。"""
+    seen: set[int] = set()
+    result: list[PrintTemplate] = []
+    for row in rows:
+        if row.version in seen:
+            continue
+        seen.add(row.version)
+        result.append(row)
+    return result
 
 
 def _parse_body(raw: Optional[str]) -> Optional[dict[str, Any]]:
@@ -1750,18 +1795,9 @@ def _row_summary(row: PrintTemplate) -> dict[str, Any]:
 
 def list_combos(session: Session, store_id: Optional[int] = None) -> list[dict[str, Any]]:
     """全部「单据 × 纸张 × 渲染器」组合的状态摘要（给设置页列表用）。"""
-    stmt = (
-        select(PrintTemplate)
-        .where(PrintTemplate.store_id == store_id)
-        .order_by(PrintTemplate.version.desc())
-    )
-    rows_by_key: dict[tuple[str, str, str], list[PrintTemplate]] = {}
-    for row in session.exec(stmt).all():
-        rows_by_key.setdefault((row.doc_type, row.paper, row.renderer), []).append(row)
-
     result: list[dict[str, Any]] = []
     for doc_type, paper, renderer in iterate_combos():
-        rows = rows_by_key.get((doc_type, paper, renderer), [])
+        rows = _dedupe_versions(_rows_for_key(session, doc_type, paper, renderer, store_id))
         active = next((r for r in rows if r.status == STATUS_ACTIVE), None)
         draft = next((r for r in rows if r.status == STATUS_DRAFT), None)
         result.append(
@@ -1788,7 +1824,8 @@ def list_combos(session: Session, store_id: Optional[int] = None) -> list[dict[s
 
 def list_versions(session: Session, doc_type: str, paper: str, renderer: str, store_id: Optional[int] = None) -> list[dict[str, Any]]:
     ensure_combo(doc_type, paper, renderer)
-    return [_row_summary(row) for row in _rows_for_key(session, doc_type, paper, renderer, store_id)]
+    rows = _dedupe_versions(_rows_for_key(session, doc_type, paper, renderer, store_id))
+    return [_row_summary(row) for row in rows]
 
 
 def get_version_detail(session: Session, doc_type: str, paper: str, renderer: str, version: int, store_id: Optional[int] = None) -> dict[str, Any]:
@@ -1844,7 +1881,7 @@ def save_template(
     new_row = PrintTemplate(
         doc_type=doc_type,
         paper=paper,
-        renderer=renderer,
+        renderer=canonical_renderer(doc_type, paper, renderer),
         store_id=store_id,
         version=next_version,
         status=STATUS_ACTIVE if activate else STATUS_DRAFT,
@@ -1872,8 +1909,11 @@ def activate_version(
 ) -> PrintTemplate:
     """把指定版本设为生效；同 key 原 active 归档。不 commit。"""
     ensure_combo(doc_type, paper, renderer)
-    rows = _rows_for_key(session, doc_type, paper, renderer, store_id)
-    target = next((r for r in rows if r.version == version), None)
+    rows = _dedupe_versions(_rows_for_key(session, doc_type, paper, renderer, store_id))
+    preferred = canonical_renderer(doc_type, paper, renderer)
+    target = next((r for r in rows if r.version == version and r.renderer == preferred), None)
+    if target is None:
+        target = next((r for r in rows if r.version == version), None)
     if target is None:
         raise TemplateNotFoundError(
             t(
@@ -1888,7 +1928,7 @@ def activate_version(
         return target
     now = _utcnow()
     actor_name = (username or "")[:64]
-    for row in rows:
+    for row in _rows_for_key(session, doc_type, paper, renderer, store_id):
         if row.status == STATUS_ACTIVE:
             row.status = STATUS_ARCHIVED
             row.updated_at = now
@@ -1913,7 +1953,7 @@ def delete_drafts(
 ) -> list[int]:
     """删除草稿版本（version=None 删除该组合全部草稿；不影响 active/archived）。不 commit。"""
     ensure_combo(doc_type, paper, renderer)
-    rows = _rows_for_key(session, doc_type, paper, renderer, store_id)
+    rows = _dedupe_versions(_rows_for_key(session, doc_type, paper, renderer, store_id))
     targets = [
         row
         for row in rows
@@ -1959,6 +1999,325 @@ def reset_template(
             deactivated += 1
     session.flush()
     return deactivated
+
+
+
+# ---------------------------------------------------------------------------
+# 整店模板包：一键导出 / 检查 / 导入全部自定义打印格式
+# ---------------------------------------------------------------------------
+
+TEMPLATE_PACKAGE_FORMAT = "nova-pos-print-template-pack"
+TEMPLATE_PACKAGE_FORMAT_VERSION = 1
+TEMPLATE_PACKAGE_MAX_ITEMS = 500
+
+
+def _package_stamp() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _normalized_stored_body(doc_type: str, paper: str, renderer: str, raw: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    if raw is None:
+        return None
+    try:
+        return validate_body(raw, doc_type=doc_type, paper=paper, renderer=renderer)
+    except TemplateValidationError:
+        return None
+
+
+def export_template_package(session: Session, store_id: Optional[int] = None) -> dict[str, Any]:
+    """导出全部已保存的自定义打印格式（每个组合的生效版本与最新草稿）。
+
+    内置默认模板不写入包内：导入到另一台机器时，未包含的组合保持其原有状态，
+    不会被内置默认覆盖。导出前按当前 schema 规范化，旧版本保存的 body 也能迁移。
+    """
+    templates: list[dict[str, Any]] = []
+    for doc_type, paper, renderer in iterate_combos():
+        if canonical_renderer(doc_type, paper, renderer) != renderer:
+            continue  # 热敏小票只导出一份（html 键），避免整店包重复项
+        rows = _rows_for_key(session, doc_type, paper, renderer, store_id)
+        active = next((r for r in rows if r.status == STATUS_ACTIVE), None)
+        draft = next((r for r in rows if r.status == STATUS_DRAFT), None)
+        for row, status in ((active, STATUS_ACTIVE), (draft, STATUS_DRAFT)):
+            if row is None:
+                continue
+            body = _normalized_stored_body(doc_type, paper, renderer, _parse_body(row.body))
+            if body is None:
+                continue
+            templates.append(
+                {
+                    "doc_type": doc_type,
+                    "paper": paper,
+                    "renderer": renderer,
+                    "status": status,
+                    "version": row.version,
+                    "name": row.name or "",
+                    "note": row.note or "",
+                    "updated_at": _fmt_dt(row.updated_at),
+                    "updated_by": row.updated_by or "",
+                    "body": body,
+                }
+            )
+    active_count = sum(1 for item in templates if item["status"] == STATUS_ACTIVE)
+    return {
+        "format": TEMPLATE_PACKAGE_FORMAT,
+        "format_version": TEMPLATE_PACKAGE_FORMAT_VERSION,
+        "exported_at": _package_stamp(),
+        "summary": {
+            "total": len(templates),
+            "active": active_count,
+            "draft": len(templates) - active_count,
+            "combinations": len({(i["doc_type"], i["paper"], i["renderer"]) for i in templates}),
+        },
+        "templates": templates,
+    }
+
+
+def _package_plan(session: Session, payload: Any, store_id: Optional[int] = None) -> list[dict[str, Any]]:
+    """校验模板包并生成导入计划；返回前的任何错误都不会修改数据库。"""
+    if not isinstance(payload, dict) or payload.get("format") != TEMPLATE_PACKAGE_FORMAT:
+        raise TemplateValidationError("PACKAGE_FORMAT_INVALID", t("PT_PACKAGE_FORMAT_INVALID"))
+    version = payload.get("format_version")
+    if version != TEMPLATE_PACKAGE_FORMAT_VERSION:
+        raise TemplateValidationError(
+            "PACKAGE_VERSION_UNSUPPORTED",
+            t("PT_PACKAGE_VERSION_UNSUPPORTED", version=repr(version)),
+        )
+    raw_items = payload.get("templates")
+    if not isinstance(raw_items, list):
+        raise TemplateValidationError("PACKAGE_TEMPLATES_INVALID", t("PT_PACKAGE_TEMPLATES_INVALID"))
+    if len(raw_items) > TEMPLATE_PACKAGE_MAX_ITEMS:
+        raise TemplateValidationError(
+            "PACKAGE_TOO_LARGE",
+            t("PT_PACKAGE_TOO_LARGE", limit=TEMPLATE_PACKAGE_MAX_ITEMS),
+        )
+
+    seen: set[tuple[str, str, str, str]] = set()
+    plan: list[dict[str, Any]] = []
+    for idx, raw in enumerate(raw_items, start=1):
+        if not isinstance(raw, dict):
+            raise TemplateValidationError(
+                "PACKAGE_ITEM_INVALID",
+                t(
+                    "PT_PACKAGE_ITEM_INVALID",
+                    index=idx,
+                    doc_type="-",
+                    paper="-",
+                    renderer="-",
+                    reason=t("PT_PACKAGE_ITEM_INVALID_OBJECT"),
+                ),
+            )
+        doc_type = str(raw.get("doc_type") or "")
+        paper = str(raw.get("paper") or "")
+        renderer = str(raw.get("renderer") or "")
+        if not combo_exists(doc_type, paper, renderer):
+            raise TemplateValidationError(
+                "PACKAGE_ITEM_INVALID",
+                t(
+                    "PT_PACKAGE_ITEM_INVALID",
+                    index=idx,
+                    doc_type=doc_type or "-",
+                    paper=paper or "-",
+                    renderer=renderer or "-",
+                    reason=t("PT_PACKAGE_COMBO_INVALID"),
+                ),
+            )
+        status = raw.get("status")
+        if status not in (STATUS_ACTIVE, STATUS_DRAFT):
+            raise TemplateValidationError(
+                "PACKAGE_ITEM_INVALID",
+                t(
+                    "PT_PACKAGE_ITEM_INVALID",
+                    index=idx,
+                    doc_type=doc_type,
+                    paper=paper,
+                    renderer=renderer,
+                    reason=t("PT_PACKAGE_STATUS_INVALID", status=repr(status)),
+                ),
+            )
+        key = (doc_type, paper, renderer, status)
+        if key in seen:
+            raise TemplateValidationError(
+                "PACKAGE_ITEM_DUPLICATE",
+                t(
+                    "PT_PACKAGE_ITEM_DUPLICATE",
+                    doc_type=doc_type,
+                    paper=paper,
+                    renderer=renderer,
+                    status=status,
+                ),
+            )
+        seen.add(key)
+        body = raw.get("body")
+        if not isinstance(body, dict):
+            raise TemplateValidationError(
+                "PACKAGE_ITEM_INVALID",
+                t(
+                    "PT_PACKAGE_ITEM_INVALID",
+                    index=idx,
+                    doc_type=doc_type,
+                    paper=paper,
+                    renderer=renderer,
+                    reason=t("PT_PACKAGE_BODY_INVALID"),
+                ),
+            )
+        try:
+            normalized = validate_body(body, doc_type=doc_type, paper=paper, renderer=renderer)
+        except TemplateValidationError as exc:
+            raise TemplateValidationError(
+                "PACKAGE_ITEM_INVALID",
+                t(
+                    "PT_PACKAGE_ITEM_INVALID",
+                    index=idx,
+                    doc_type=doc_type,
+                    paper=paper,
+                    renderer=renderer,
+                    reason=exc.message,
+                ),
+            ) from exc
+
+        name = str(raw.get("name") or "").strip()[:120]
+        note = str(raw.get("note") or "").strip()[:255]
+        rows = _rows_for_key(session, doc_type, paper, renderer, store_id)
+        active = next((r for r in rows if r.status == STATUS_ACTIVE), None)
+        draft = next((r for r in rows if r.status == STATUS_DRAFT), None)
+        current = active if status == STATUS_ACTIVE else draft
+        current_body = (
+            _normalized_stored_body(doc_type, paper, renderer, _parse_body(current.body))
+            if current is not None
+            else None
+        )
+        unchanged = (
+            current is not None
+            and current_body == normalized
+            and (current.name or "") == name
+            and (current.note or "") == note
+        )
+        action = "skip" if unchanged else ("update" if current is not None else "create")
+        source_version = raw.get("version")
+        plan.append(
+            {
+                "index": idx,
+                "doc_type": doc_type,
+                "paper": paper,
+                "renderer": renderer,
+                "status": status,
+                "name": name,
+                "note": note,
+                "source_version": source_version if isinstance(source_version, int) and source_version > 0 else None,
+                "body": normalized,
+                "action": action,
+            }
+        )
+    return plan
+
+
+def _package_plan_summary(plan: list[dict[str, Any]]) -> dict[str, Any]:
+    items = [
+        {
+            "doc_type": item["doc_type"],
+            "paper": item["paper"],
+            "renderer": item["renderer"],
+            "status": item["status"],
+            "name": item["name"],
+            "source_version": item["source_version"],
+            "action": item["action"],
+        }
+        for item in plan
+    ]
+    return {
+        "total": len(plan),
+        "active": sum(1 for item in plan if item["status"] == STATUS_ACTIVE),
+        "draft": sum(1 for item in plan if item["status"] == STATUS_DRAFT),
+        "combinations": len({(i["doc_type"], i["paper"], i["renderer"]) for i in plan}),
+        "create": sum(1 for item in plan if item["action"] == "create"),
+        "update": sum(1 for item in plan if item["action"] == "update"),
+        "skip": sum(1 for item in plan if item["action"] == "skip"),
+        "items": items,
+    }
+
+
+def preview_template_package(session: Session, payload: Any, store_id: Optional[int] = None) -> dict[str, Any]:
+    """仅校验并返回导入摘要，不写入数据库（供前端确认前展示）。"""
+    return _package_plan_summary(_package_plan(session, payload, store_id))
+
+
+def import_template_package(
+    session: Session,
+    payload: Any,
+    *,
+    username: str = "",
+    store_id: Optional[int] = None,
+) -> dict[str, Any]:
+    """原子化导入模板包：全部校验通过后，逐条创建新版本并发布 active 项。不 commit。"""
+    plan = _package_plan(session, payload, store_id)
+    result_items: list[dict[str, Any]] = []
+    imported = 0
+    created = 0
+    updated = 0
+    skipped = 0
+    for item in plan:
+        action = item["action"]
+        if action == "skip":
+            skipped += 1
+            rows = _rows_for_key(session, item["doc_type"], item["paper"], item["renderer"], store_id)
+            current = next(
+                (r for r in rows if r.status == item["status"]),
+                None,
+            )
+            result_items.append(
+                {
+                    "doc_type": item["doc_type"],
+                    "paper": item["paper"],
+                    "renderer": item["renderer"],
+                    "status": item["status"],
+                    "name": item["name"],
+                    "source_version": item["source_version"],
+                    "action": "skip",
+                    "version": current.version if current is not None else None,
+                }
+            )
+            continue
+        row = save_template(
+            session,
+            item["doc_type"],
+            item["paper"],
+            item["renderer"],
+            item["body"],
+            name=item["name"],
+            note=item["note"],
+            activate=item["status"] == STATUS_ACTIVE,
+            username=username,
+            store_id=store_id,
+        )
+        imported += 1
+        if action == "create":
+            created += 1
+        else:
+            updated += 1
+        result_items.append(
+            {
+                "doc_type": item["doc_type"],
+                "paper": item["paper"],
+                "renderer": item["renderer"],
+                "status": item["status"],
+                "name": item["name"],
+                "source_version": item["source_version"],
+                "action": action,
+                "version": row.version,
+            }
+        )
+    summary = _package_plan_summary(plan)
+    summary.pop("items", None)
+    summary.update(
+        {
+            "imported": imported,
+            "created": created,
+            "updated": updated,
+            "skipped": skipped,
+            "items": result_items,
+        }
+    )
+    return summary
 
 
 def get_meta() -> dict[str, Any]:

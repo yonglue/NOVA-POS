@@ -1140,6 +1140,56 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '区块 {block} 的 enabled 必须是布尔值',
         "en": 'The enabled field for block {block} must be a boolean',
     },
+    'PT_PACKAGE_FORMAT_INVALID': {
+        "es": 'Formato de paquete de plantillas no reconocido',
+        "zh": '无法识别的打印格式模板包',
+        "en": 'Unrecognized print template package format',
+    },
+    'PT_PACKAGE_VERSION_UNSUPPORTED': {
+        "es": 'Versión de paquete no compatible: {version}',
+        "zh": '模板包版本不受支持：{version}',
+        "en": 'Unsupported package version: {version}',
+    },
+    'PT_PACKAGE_TEMPLATES_INVALID': {
+        "es": 'El paquete debe incluir una lista de plantillas (templates)',
+        "zh": '模板包缺少模板列表（templates）',
+        "en": 'The package must include a templates list',
+    },
+    'PT_PACKAGE_TOO_LARGE': {
+        "es": 'El paquete supera el límite de {limit} plantillas',
+        "zh": '模板包超过上限（最多 {limit} 个模板）',
+        "en": 'The package exceeds the limit of {limit} templates',
+    },
+    'PT_PACKAGE_ITEM_INVALID': {
+        "es": 'Plantilla {index} ({doc_type}/{paper}/{renderer}) no válida: {reason}',
+        "zh": '第 {index} 个模板（{doc_type}/{paper}/{renderer}）无效：{reason}',
+        "en": 'Template {index} ({doc_type}/{paper}/{renderer}) is invalid: {reason}',
+    },
+    'PT_PACKAGE_ITEM_INVALID_OBJECT': {
+        "es": 'la entrada debe ser un objeto',
+        "zh": '条目必须是对象',
+        "en": 'the entry must be an object',
+    },
+    'PT_PACKAGE_COMBO_INVALID': {
+        "es": 'combinación de documento, papel y motor no válida',
+        "zh": '单据、纸张或打印方式组合无效',
+        "en": 'invalid document, paper or print engine combination',
+    },
+    'PT_PACKAGE_STATUS_INVALID': {
+        "es": 'estado no válido: {status}',
+        "zh": '状态无效：{status}',
+        "en": 'invalid status: {status}',
+    },
+    'PT_PACKAGE_BODY_INVALID': {
+        "es": 'falta el cuerpo de la plantilla (body)',
+        "zh": '缺少模板内容（body）',
+        "en": 'missing template body',
+    },
+    'PT_PACKAGE_ITEM_DUPLICATE': {
+        "es": 'Plantilla duplicada en el paquete: {doc_type}/{paper}/{renderer} ({status})',
+        "zh": '模板包中存在重复模板：{doc_type}/{paper}/{renderer}（{status}）',
+        "en": 'Duplicate template in package: {doc_type}/{paper}/{renderer} ({status})',
+    },
     'PT_ORIENTATION_INVALID': {
         "es": 'Orientación de página no válida: {value}',
         "zh": '页面方向无效：{value}',

@@ -54,6 +54,67 @@ def get_meta(actor: Actor = Depends(get_current_actor)):
     return svc.get_meta()
 
 
+@router.get("/package")
+def export_template_package(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    """整店模板包：导出全部已保存的自定义打印格式（生效版本 + 最新草稿）。"""
+    return svc.export_template_package(session)
+
+
+@router.post("/package/preview")
+def preview_template_package(
+    payload: dict[str, Any],
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    """整店模板包：仅校验并返回导入摘要（新增 / 覆盖 / 无变化），不写数据库。"""
+    try:
+        return svc.preview_template_package(session, payload)
+    except svc.TemplateValidationError as exc:
+        _raise_validation(exc)
+
+
+@router.post("/package")
+def import_template_package(
+    payload: dict[str, Any],
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    """整店模板包：一键导入全部自定义打印格式；全部通过校验后才写入并发布 active 项。"""
+    try:
+        result = svc.import_template_package(session, payload, username=actor.username)
+    except svc.TemplateNotFoundError as exc:
+        session.rollback()
+        _raise_not_found(exc)
+    except svc.TemplateValidationError as exc:
+        session.rollback()
+        _raise_validation(exc)
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="PRINT_TEMPLATE_PACKAGE_IMPORT",
+        details=(
+            "Importar paquete de formatos de impresión: "
+            f"{result['imported']} importadas, {result['skipped']} sin cambios"
+        ),
+        after={
+            "total": result["total"],
+            "imported": result["imported"],
+            "created": result["created"],
+            "updated": result["updated"],
+            "skipped": result["skipped"],
+            "active": result["active"],
+            "draft": result["draft"],
+        },
+    )
+    session.commit()
+    return result
+
+
 @router.get("/presets/{doc_type}/{paper}/{renderer}")
 def get_presets(
     doc_type: str,
@@ -166,7 +227,7 @@ def save_template(
     )
     session.commit()
     session.refresh(row)
-    return _row_response(row)
+    return _row_response(row, renderer)
 
 
 @router.post("/{doc_type}/{paper}/{renderer}/activate")
@@ -196,7 +257,7 @@ def activate_template(
     )
     session.commit()
     session.refresh(row)
-    return _row_response(row)
+    return _row_response(row, renderer)
 
 
 @router.post("/{doc_type}/{paper}/{renderer}/reset")
@@ -282,12 +343,12 @@ def delete_draft_template(
     }
 
 
-def _row_response(row) -> dict[str, Any]:
+def _row_response(row, renderer: str | None = None) -> dict[str, Any]:
     return {
         "id": row.id,
         "doc_type": row.doc_type,
         "paper": row.paper,
-        "renderer": row.renderer,
+        "renderer": renderer or row.renderer,
         "version": row.version,
         "status": row.status,
         "name": row.name,

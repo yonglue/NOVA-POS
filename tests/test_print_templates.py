@@ -206,6 +206,81 @@ def test_activate_rolls_back_to_older_version(client):
     assert old["status"] == "archived"
 
 
+def test_thermal_receipt_template_shared_between_html_and_escpos(client, session):
+    from app.models import PrintTemplate
+    from sqlmodel import select
+
+    default = _body_for(client, "sales_receipt", "thermal80", "html")["body"]
+    body = json.loads(json.dumps(default))
+    blocks = {b["type"]: b for b in body["blocks"]}
+    blocks["header"]["options"]["show_company"] = False
+    blocks["footer"]["options"]["thanks_text"] = "PRESET SHARED TEST"
+
+    saved = client.put(
+        f"{BASE}/sales_receipt/thermal80/html",
+        json={"body": body, "activate": True, "name": "Presupuestos"},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["version"] == 1
+
+    # 保存 html 模板后，escpos 实打立即命中同一份 active 模板
+    escpos = _body_for(client, "sales_receipt", "thermal80", "escpos")
+    assert escpos["source"] == "custom"
+    assert escpos["version"] == 1
+    assert escpos["name"] == "Presupuestos"
+    escpos_blocks = {b["type"]: b for b in escpos["body"]["blocks"]}
+    assert escpos_blocks["header"]["options"]["show_company"] is False
+    assert escpos_blocks["footer"]["options"]["thanks_text"] == "PRESET SHARED TEST"
+
+    # 列表里 html / escpos 两个入口都显示已自定义且版本一致
+    combos = client.get(BASE).json()["items"]
+    matched = {
+        row["renderer"]: row
+        for row in combos
+        if row["doc_type"] == "sales_receipt" and row["paper"] == "thermal80"
+    }
+    assert matched["html"]["source"] == "custom"
+    assert matched["escpos"]["source"] == "custom"
+    assert matched["escpos"]["active_version"] == matched["html"]["active_version"] == 1
+    assert matched["escpos"]["version_count"] == matched["html"]["version_count"] == 1
+
+    # 从 escpos 入口再保存一版：仍写入唯一的 html 键，版本共享
+    body2 = json.loads(json.dumps(body))
+    body2_blocks = {b["type"]: b for b in body2["blocks"]}
+    body2_blocks["footer"]["options"]["thanks_text"] = "PRESET V2"
+    saved2 = client.put(
+        f"{BASE}/sales_receipt/thermal80/escpos",
+        json={"body": body2, "activate": True},
+    )
+    assert saved2.status_code == 200, saved2.text
+    assert saved2.json()["renderer"] == "escpos"
+    assert saved2.json()["version"] == 2
+
+    html2 = _body_for(client, "sales_receipt", "thermal80", "html")
+    escpos2 = _body_for(client, "sales_receipt", "thermal80", "escpos")
+    assert html2["version"] == escpos2["version"] == 2
+    assert {b["type"]: b for b in escpos2["body"]["blocks"]}["footer"]["options"]["thanks_text"] == "PRESET V2"
+
+    rows = session.exec(
+        select(PrintTemplate).where(
+            PrintTemplate.doc_type == "sales_receipt",
+            PrintTemplate.paper == "thermal80",
+        )
+    ).all()
+    assert [row.renderer for row in rows] == ["html", "html"]
+    html_versions = client.get(f"{BASE}/sales_receipt/thermal80/html/versions").json()["items"]
+    escpos_versions = client.get(f"{BASE}/sales_receipt/thermal80/escpos/versions").json()["items"]
+    assert [v["version"] for v in html_versions] == [2, 1]
+    assert [v["version"] for v in escpos_versions] == [2, 1]
+
+    # 从 escpos 入口恢复默认会同时停用共享模板
+    reset = client.post(f"{BASE}/sales_receipt/thermal80/escpos/reset")
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["deactivated"] == 1
+    assert _body_for(client, "sales_receipt", "thermal80", "html")["source"] == "builtin"
+    assert _body_for(client, "sales_receipt", "thermal80", "escpos")["source"] == "builtin"
+
+
 def test_reset_falls_back_to_builtin_and_keeps_history(client):
     default = _body_for(client, "label", "label", "html")["body"]
     body = json.loads(json.dumps(default))
