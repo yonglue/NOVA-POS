@@ -1135,7 +1135,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpenText, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardList, Clock, Copy, Download, FileBarChart, FileText, GripVertical, Hand, Keyboard, Lock, LockOpen, Maximize2, Minimize2, MoreHorizontal, Move, Printer, ReceiptText, Redo2, RotateCcw, ShoppingCart, Tag, Trash2, Undo2, Upload, Wallet } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, BookOpenText, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardList, Clock, FileBarChart, FileText, GripVertical, Hand, Keyboard, Maximize2, Minimize2, MoreHorizontal, Move, ReceiptText, Redo2, RotateCcw, ShoppingCart, Tag, Undo2, Wallet } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -1146,7 +1146,7 @@ import { clearPrintTemplateCache, refreshPrintTemplate } from "../composables/us
 import { usePrintAgent } from "../composables/usePrintAgent";
 import { renderThermalHtml } from "../utils/print/receipt";
 import { qrMatrix } from "../utils/print/qr";
-import { paginateItemRows, renderPdfPreviewHtml } from "../utils/print/pdfPreview";
+import { renderPdfPreviewHtml } from "../utils/print/pdfPreview";
 import {
   buildPreviewSwitcher,
   previewPaperShort,
@@ -1157,7 +1157,6 @@ import { applyPresetToDraft, presetMatchesDraft } from "../utils/print/templateP
 import {
   normalizeImportedBody as normalizeTemplateBody,
 } from "../utils/print/templateImport";
-import { allocateColumnWidths, dragColumnWidths } from "../utils/print/columnResize";
 import { diffBodies as diffTemplateBodies } from "../utils/print/templateDiff";
 import { PACKAGE_ACTION_KEYS, packageActionClass, downloadJsonPayload } from "../utils/print/templatePackage";
 import { isEditableTarget, useDraftHistory } from "../composables/useDraftHistory";
@@ -1178,9 +1177,7 @@ import { useElementSnippets } from "../composables/useElementSnippets";
 import { useElementActions } from "../composables/useElementActions";
 import { useFreeLayout } from "../composables/useFreeLayout";
 import {
-  readColumnPercents,
   paginateA4Preview as paginateA4PreviewDoc,
-  fitPositionedBlocks,
   measurePreviewOverflow,
 } from "../utils/print/previewDom";
 import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
@@ -1212,7 +1209,6 @@ const discardDialogVisible = ref(false);
 const discardTargetCombo = ref(null);
 const activating = ref(0);
 const importInput = ref(null);
-const snippetImportInput = ref(null);
 const exportingPackage = ref(false);
 const previewingPackage = ref(false);
 const importReviewBusy = ref(false);
@@ -1835,12 +1831,6 @@ const LAYOUT_STYLE_DEFAULTS = {
   background_color: "",
 };
 const LAYOUT_STYLE_KEYS = Object.keys(LAYOUT_STYLE_DEFAULTS);
-const LAYOUT_ALIGN_OPTIONS = [
-  { value: "auto", label: "Automático" },
-  { value: "left", label: "Izquierda" },
-  { value: "center", label: "Centro" },
-  { value: "right", label: "Derecha" },
-];
 const selectedLayoutBlock = ref("");
 const selectedElementId = ref("");
 const selectedElementIds = ref([]);
@@ -2319,13 +2309,6 @@ function elementBoundsFor(el) {
   };
 }
 const selectedElementBounds = computed(() => elementBoundsFor(selectedElement.value));
-const selectedElementCanFreeMove = computed(() => {
-  const el = selectedElement.value;
-  if (!el) return false;
-  if (!el.parent_id) return true;
-  const parent = selectedElementParent.value;
-  return Boolean(parent && (parent.group_layout || "free") === "free");
-});
 const preflightIssues = computed(() => {
   const issues = [];
   if (!draft.value || !current.value) return issues;
@@ -2475,10 +2458,8 @@ const {
   importElementContext,
   insertSnippet,
   loadElementSnippets,
-  normalizeImportedSnippets,
   onSnippetImportFile,
   persistElementSnippets,
-  pickSnippetImportFile,
   saveSelectionAsSnippet,
 } = useElementSnippets({
   ELEMENT_FALLBACK_DEFAULTS,
@@ -2504,7 +2485,6 @@ const {
   selectedLayoutBlock,
   setElementSelection,
   showToast,
-  snippetImportInput,
   snippetName,
 });
 

@@ -82,8 +82,8 @@ import { ChevronDown } from "lucide-vue-next";
 defineProps({
   openVersions: { type: Boolean, default: false },
   versions: { type: Array, default: () => [] },
-  activating: { type: [Number, String, null], default: null },
-  deletingDraftVersion: { type: [Number, String, null], default: null },
+  activating: { type: [Number, String], default: null },
+  deletingDraftVersion: { type: [Number, String], default: null },
   diffOpen: { type: Boolean, default: false },
   diffVersion: { type: [Number, String], default: 0 },
   diffRows: { type: Array, default: () => [] },

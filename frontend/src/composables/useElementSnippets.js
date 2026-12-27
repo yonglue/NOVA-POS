@@ -30,7 +30,6 @@ export function useElementSnippets(ctx) {
     selectedLayoutBlock,
     setElementSelection,
     showToast,
-    snippetImportInput,
     snippetName,
   } = ctx;
 
@@ -126,9 +125,6 @@ function exportElementSnippets() {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-function pickSnippetImportFile() {
-  snippetImportInput.value?.click();
 }
 function importElementContext() {
   const defaults = { ...ELEMENT_FALLBACK_DEFAULTS, ...(elementMeta.value?.defaults || {}) };
@@ -261,7 +257,6 @@ function insertSnippet(snippetId) {
     normalizeImportedSnippets,
     onSnippetImportFile,
     persistElementSnippets,
-    pickSnippetImportFile,
     saveSelectionAsSnippet,
   };
 }

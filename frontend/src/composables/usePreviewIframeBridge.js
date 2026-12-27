@@ -78,6 +78,7 @@ export function createPreviewIframeBridge(ctx) {
   } = ctx;
 
   let previewCleanup = null;
+  let syncLayoutSelection = null;
 
   function cleanupPreview() {
     if (previewCleanup) {
@@ -965,13 +966,15 @@ function onPreviewLoad() {
         updateOverlap();
       }
 
-      setSyncLayoutSelection((ids) => {
+      const syncSelectionDom = (ids) => {
         const active = new Set((ids || []).map((id) => `el:${id}`));
         for (const [k, f] of frameByType) {
           if (k.startsWith("el:")) f.classList.toggle("is-selected", active.has(k));
           else if (active.size) f.classList.remove("is-selected");
         }
-      });
+      };
+      syncLayoutSelection = syncSelectionDom;
+      setSyncLayoutSelection(syncSelectionDom);
       setApplyElementNudgeDom((moves) => {
         for (const move of moves) {
           const key = `el:${move.el.id}`;
@@ -1526,6 +1529,7 @@ function onPreviewLoad() {
           elementDomByKey.clear();
           elementScopeByKey.clear();
           layoutOverlap.value = 0;
+          syncLayoutSelection = null;
           setSyncLayoutSelection(null);
           setApplyElementNudgeDom(null);
         } catch {
