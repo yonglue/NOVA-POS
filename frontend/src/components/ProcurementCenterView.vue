@@ -288,247 +288,48 @@
     />
 
     <!-- 订单详情弹窗 -->
-    <BaseModal
-      :visible="isOrderModalVisible"
-      :title="currentOrderDetail?.po_no || tExt.orderDetailTitle"
-      size="2xl"
-      body-class="p-3 sm:p-4"
-      panel-class="max-h-[96vh]"
-      @close="isOrderModalVisible = false"
-    >
-      <template v-if="currentOrderDetail" #header-actions>
-        <StatusBadge :type="orderStatusTone(currentOrderDetail)">
-          {{ orderStatusLabel(currentOrderDetail) }}
-        </StatusBadge>
-      </template>
-      <div v-if="currentOrderDetail" class="space-y-4">
-        <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
-          <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailSupplier }}</p>
-              <p class="mt-1 font-bold text-primary">{{ getSupplierName(currentOrderDetail.supplier_id) }}</p>
-            </div>
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailStatus }}</p>
-              <p class="mt-1 font-bold" :class="orderStatusTextClass(currentOrderDetail)">
-                {{ orderStatusLabel(currentOrderDetail) }}
-              </p>
-            </div>
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailCreated }}</p>
-              <p class="mt-1 font-mono text-secondary">{{ formatDate(currentOrderDetail.created_at) }}</p>
-            </div>
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailExpected }}</p>
-              <p class="mt-1 font-mono" :class="isOrderOverdue(currentOrderDetail) ? 'font-bold text-danger' : 'text-secondary'">
-                {{ currentOrderDetail.expected_date ? formatDate(currentOrderDetail.expected_date) : tExt.noExpectedDate }}
-              </p>
-            </div>
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailTerms }}</p>
-              <p class="mt-1 font-mono text-secondary">{{ currentOrderDetail.payment_terms_days ?? 0 }} {{ $tv("días") }}</p>
-            </div>
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailInvoice }}</p>
-              <p class="mt-1 font-mono text-secondary">{{ currentOrderDetail.supplier_invoice_no || "—" }}</p>
-            </div>
-          </div>
-          <div v-if="currentOrderDetail.notes" class="mt-4 border-t border-line/70 pt-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ tExt.detailNotes }}</p>
-            <p class="mt-1 whitespace-pre-wrap text-xs leading-5 text-secondary">{{ currentOrderDetail.notes }}</p>
-          </div>
-        </section>
-
-        <section class="rounded-xl border border-line bg-surface p-4">
-          <div class="mb-3 flex items-center justify-between">
-            <p class="text-xs font-bold uppercase tracking-wider text-muted">{{ tExt.receiveProgress }}</p>
-            <span class="font-mono text-xs font-bold text-accent">{{ orderProgressPercent(currentOrderDetail) }}%</span>
-          </div>
-          <div class="h-2 overflow-hidden rounded-full bg-surface-muted">
-            <div class="h-full rounded-full bg-accent transition-all duration-500" :style="{ width: orderProgressPercent(currentOrderDetail) + '%' }"></div>
-          </div>
-          <div v-if="canViewCost" class="mt-3 grid grid-cols-3 gap-3 text-xs">
-            <div>
-              <p class="text-muted">{{ tExt.detailOrderedAmount }}</p>
-              <p class="mt-1 font-mono tabular-nums font-bold text-primary">{{ formatMoney(currentOrderDetail.total_amount_usd) }}</p>
-            </div>
-            <div>
-              <p class="text-muted">{{ tExt.detailReceivedAmount }}</p>
-              <p class="mt-1 font-mono tabular-nums font-bold text-success">{{ formatMoney(orderReceivedAmount(currentOrderDetail)) }}</p>
-            </div>
-            <div>
-              <p class="text-muted">{{ tExt.detailPending }}</p>
-              <p class="mt-1 font-mono tabular-nums font-bold text-warning">{{ formatMoney(orderPendingAmount(currentOrderDetail)) }}</p>
-            </div>
-          </div>
-          <div v-if="canViewCost" class="mt-2 grid grid-cols-3 gap-3 text-[10px] text-muted">
-            <div>
-              <p>{{ tExt.baseLabel }}</p>
-              <p class="mt-0.5 font-mono tabular-nums font-bold text-secondary">{{ formatMoney(currentOrderDetail.base_amount_usd || 0) }}</p>
-            </div>
-            <div>
-              <p>{{ tExt.ivaLabel }}</p>
-              <p class="mt-0.5 font-mono tabular-nums font-bold text-secondary">{{ formatMoney(currentOrderDetail.iva_amount_usd || 0) }}</p>
-            </div>
-            <div>
-              <p>{{ tExt.igtfLabel }}</p>
-              <p class="mt-0.5 font-mono tabular-nums font-bold text-secondary">{{ formatMoney(currentOrderDetail.igtf_amount_usd || 0) }}</p>
-            </div>
-          </div>
-          <div v-else class="mt-3 text-xs text-muted">
-            {{ parsedDetailItems.length }} SKUs · {{ orderProgressPercent(currentOrderDetail) }}%
-          </div>
-          <div v-if="canViewCost && orderReceivedAmount(currentOrderDetail) > 0" class="mt-4 grid grid-cols-3 gap-3 border-t border-line/70 pt-3 text-[11px]">
-            <div>
-              <p class="text-muted">{{ $tv("Pagado") }}</p>
-              <p class="mt-1 font-mono tabular-nums font-bold text-success">{{ formatMoney(currentOrderDetail.paid_amount_usd || 0) }}</p>
-            </div>
-            <div>
-              <p class="text-muted">{{ $tv("Saldo") }}</p>
-              <p class="mt-1 font-mono font-bold" :class="orderUnpaidAmount(currentOrderDetail) > 0 ? 'text-warning' : 'text-success'">
-                {{ formatMoney(orderUnpaidAmount(currentOrderDetail)) }}
-              </p>
-            </div>
-            <div>
-              <p class="text-muted">{{ $tv("Vencimiento") }}</p>
-              <p class="mt-1 font-bold text-secondary">
-                {{ orderPaymentStatusLabel(currentOrderDetail.payment_status) }}
-                <span v-if="currentOrderDetail.due_date" class="font-mono font-normal text-muted">· {{ formatDate(currentOrderDetail.due_date) }}</span>
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section>
-          <div class="mb-2 flex items-center justify-between">
-            <h4 class="text-sm font-bold text-primary">{{ tExt.detailLines }}</h4>
-            <span class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ parsedDetailItems.length }} SKUs</span>
-          </div>
-          <div class="overflow-hidden rounded-xl border border-line">
-            <BaseTable
-              embedded
-              class="text-xs"
-              :columns="detailLineColumns"
-              :data="detailLineRows"
-              row-key="__key"
-              min-width="min-w-[600px]"
-              :sticky-first-column="false"
-              :empty-text="localize('Sin líneas')"
-            >
-              <template #cell-name="{ row: item }">
-                <p class="font-bold text-primary">{{ item.name }}</p>
-                <p class="font-mono text-[10px] text-muted">{{ item.code }} · {{ item.brand || "GENERAL" }}</p>
-              </template>
-              <template #cell-quantity="{ row: item }">
-                <span class="font-mono tabular-nums text-secondary">{{ formatQty(item.quantity) }}</span>
-              </template>
-              <template #cell-received="{ row: item }">
-                <span class="font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</span>
-              </template>
-              <template #cell-pending="{ row: item }">
-                <span class="font-mono font-bold text-warning">{{ pendingQtyForItem(currentOrderDetail, item) }}</span>
-              </template>
-              <template #cell-subtotal="{ row: item }">
-                <span class="font-mono tabular-nums text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</span>
-              </template>
-            </BaseTable>
-          </div>
-        </section>
-      </div>
-      <template #footer>
-        <div class="flex w-full items-center justify-between gap-3">
-          <AppButton variant="secondary" size="md" :icon="Printer" @click="printA4PurchaseOrder(currentOrderDetail)">
-            {{ tExt.btnPrintA4 }}
-          </AppButton>
-          <div class="flex items-center gap-3">
-            <AppButton variant="secondary" size="md" @click="isOrderModalVisible = false">{{ $tv('Cerrar') }}</AppButton>
-            <AppButton
-              v-if="canReturnOrder(currentOrderDetail) && canReceivePurchase"
-              variant="danger-soft"
-              size="md"
-              :icon="rotateCcwIcon"
-              write-action
-              @click="openReturnModal(currentOrderDetail)"
-            >
-              {{ tExt.btnReturn }}
-            </AppButton>
-            <AppButton
-              v-if="canReceiveOrder(currentOrderDetail) && canReceivePurchase"
-              variant="primary"
-              size="md"
-              :icon="packageCheckIcon"
-              write-action
-              @click="openReceiveModal(currentOrderDetail)"
-            >
-              {{ tExt.receiveTitle }}
-            </AppButton>
-          </div>
-        </div>
-      </template>
-    </BaseModal>
+    <PurchaseOrderDetailModal
+      v-model:visible="isOrderModalVisible"
+      :current-order-detail="currentOrderDetail"
+      :t-ext="tExt"
+      :can-view-cost="canViewCost"
+      :can-receive-purchase="canReceivePurchase"
+      :get-supplier-name="getSupplierName"
+      :order-status-tone="orderStatusTone"
+      :order-status-label="orderStatusLabel"
+      :order-status-text-class="orderStatusTextClass"
+      :is-order-overdue="isOrderOverdue"
+      :format-date="formatDate"
+      :order-progress-percent="orderProgressPercent"
+      :order-received-amount="orderReceivedAmount"
+      :order-pending-amount="orderPendingAmount"
+      :order-unpaid-amount="orderUnpaidAmount"
+      :order-payment-status-label="orderPaymentStatusLabel"
+      :parsed-detail-items="parsedDetailItems"
+      :detail-line-columns="detailLineColumns"
+      :detail-line-rows="detailLineRows"
+      :format-qty="formatQty"
+      :received-qty-for-item="receivedQtyForItem"
+      :pending-qty-for-item="pendingQtyForItem"
+      :format-money="formatMoney"
+      :localize="localize"
+      :can-return-order="canReturnOrder"
+      :can-receive-order="canReceiveOrder"
+      @print-a4="printA4PurchaseOrder"
+      @return="openReturnModal"
+      @receive="openReceiveModal"
+    />
 
     <!-- 补货详情弹窗 -->
-    <BaseModal
-      :visible="isSuggestionModalVisible"
-      :title="currentSuggestion?.name || tExt.suggestionDetailTitle"
-      size="xl"
-      body-class="p-3 sm:p-4"
-      panel-class="max-h-[96vh]"
-      @close="isSuggestionModalVisible = false"
-    >
-      <div v-if="currentSuggestion" class="space-y-4">
-        <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
-          <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ $tv('Código') }}</p>
-              <p class="mt-1 font-mono font-bold text-accent">{{ currentSuggestion.code }}</p>
-            </div>
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ $tv("Marca") }}</p>
-              <p class="mt-1 font-bold text-primary">{{ currentSuggestion.brand || "GENERAL" }}</p>
-            </div>
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ $tv("Categoría") }}</p>
-              <p class="mt-1 text-secondary">{{ currentSuggestion.category || "—" }}</p>
-            </div>
-            <div>
-              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.colStock }}</p>
-              <p class="mt-1 font-mono tabular-nums font-black" :class="currentSuggestion.current_stock <= 5 ? 'text-danger' : 'text-warning'">
-                {{ formatQty(currentSuggestion.current_stock) }}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section class="rounded-xl border border-line bg-surface p-4">
-          <h4 class="mb-3 text-xs font-bold uppercase tracking-wider text-muted">{{ tExt.suggestionTitle }}</h4>
-          <div class="space-y-3">
-            <div class="flex items-center justify-between text-sm">
-              <span class="text-secondary">{{ tExt.colSuggestQty }}</span>
-              <span class="font-mono font-black text-success">+ {{ currentSuggestion.suggested_qty }}</span>
-            </div>
-            <div v-if="canViewCost" class="flex items-center justify-between text-sm">
-              <span class="text-secondary">{{ tExt.colLastPrice }}</span>
-              <span class="font-mono tabular-nums font-bold text-primary">{{ formatMoney(currentSuggestion.cost_price ?? currentSuggestion.unit_price) }}</span>
-            </div>
-            <div v-if="canViewCost" class="flex items-center justify-between border-t border-line pt-3 text-sm">
-              <span class="font-bold text-secondary">{{ tExt.colEstCost }}</span>
-              <span class="font-mono tabular-nums font-black text-accent">{{ formatMoney(currentSuggestion.estimated_cost) }}</span>
-            </div>
-          </div>
-        </section>
-
-        <p class="text-[11px] leading-5 text-muted">{{ tExt.suggestionSubtitle }}</p>
-      </div>
-      <template #footer>
-        <div class="flex w-full items-center justify-end gap-3">
-          <AppButton variant="secondary" size="md" @click="isSuggestionModalVisible = false">{{ $tv('Cerrar') }}</AppButton>
-          <AppButton variant="primary" size="md" :icon="Plus" write-action @click="addSuggestionToCart">
-            {{ tExt.addToPo }}
-          </AppButton>
-        </div>
-      </template>
-    </BaseModal>
+    <PurchaseSuggestionDetailModal
+      v-model:visible="isSuggestionModalVisible"
+      :current-suggestion="currentSuggestion"
+      :t-ext="tExt"
+      :can-view-cost="canViewCost"
+      :format-qty="formatQty"
+      :format-money="formatMoney"
+      @add-to-cart="addSuggestionToCart"
+    />
 
     <!-- 新建采购单弹窗 -->
     <BaseModal
@@ -1091,7 +892,6 @@ import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 import {
   XCircle,
   Trash2,
-  Printer,
   Plus,
   ClipboardList,
   PackageCheck,
@@ -1126,6 +926,8 @@ import { formatQty, qtyStep } from "../utils/quantity";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
 import BulkCreateProductsModal from "./parts/BulkCreateProductsModal.vue";
 import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
+import PurchaseOrderDetailModal from "./procurement/PurchaseOrderDetailModal.vue";
+import PurchaseSuggestionDetailModal from "./procurement/PurchaseSuggestionDetailModal.vue";
 import {
   purchaseItemsCount,
   formatProcurementDate,
