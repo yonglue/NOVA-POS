@@ -1741,6 +1741,7 @@ const {
   printerName,
   pdfPrinterReady,
   pdfPrinterName,
+  pdfPrinterState,
   refreshStatus,
   printReceipt,
   printPdfBlob,

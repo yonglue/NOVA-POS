@@ -177,8 +177,6 @@ export function useOfflineQueue() {
             order.sync_error = errMsg;
             if (typeof putOrder === "function") {
               await putOrder(order).catch(() => {});
-            } else if (typeof saveOrder === "function") {
-              await saveOrder(order).catch(() => {});
             }
             
             lastError.value = `Order ${order.local_id || ''} error: ${errMsg}`;

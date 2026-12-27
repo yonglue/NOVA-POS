@@ -38,6 +38,7 @@ import {
   resolveUnitQtyPerBase,
 } from '../../utils/packaging';
 import { buildReorderRow } from '../../utils/pos/reorder';
+import { normalizeQty } from '../../utils/quantity';
 
 const { hasPermission } = usePermissions();
 const { consumeMayorQuoteDraft } = usePosCart();

@@ -67,7 +67,7 @@
             {{ selected ? formatQty(selected.stock) : "—" }}
           </p>
           <p v-if="isInsufficient" class="mt-1 text-[11px] font-semibold text-danger">
-            {{ $tv("Stock insuficiente") }} ({{ formatQty(selected?.stock ?? 0) }} < {{ formatQty(quantity) }})
+            {{ $tv("Stock insuficiente") }} ({{ formatQty(selected?.stock ?? 0) }} &lt; {{ formatQty(quantity) }})
           </p>
           <p v-else-if="selected" class="mt-1 text-[11px] text-muted">
             {{ direction === "IN" ? $tv("Entrada de mercancía") : $tv("Salida de mercancía") }}

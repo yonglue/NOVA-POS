@@ -53,6 +53,17 @@ function _purgeLegacyOnce() {
   void purgeLegacyDB();
 }
 
+function _migrateQueuedKeys(value) {
+  if (Array.isArray(value)) return value.map(_migrateQueuedKeys);
+  if (!value || typeof value !== "object" || value instanceof Date) return value;
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    const nextKey = k === "oem" && !Object.prototype.hasOwnProperty.call(value, "code") ? "code" : k;
+    out[nextKey] = _migrateQueuedKeys(v);
+  }
+  return out;
+}
+
 function _hashScope(value) {
   let h = 0x811c9dc5;
   for (let i = 0; i < value.length; i++) {

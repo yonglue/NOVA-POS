@@ -89,7 +89,7 @@
         </div>
         <div>
           <label class="mb-2 block text-xs font-medium text-muted">{{ labels.langLabel }}</label>
-          <BaseSelect v-model="lang" :options="langOptions" />
+          <BaseSelect v-model="selectedLang" :options="langOptions" />
         </div>
         <div v-if="hasProductsSelected">
           <label class="mb-2 block text-xs font-medium text-muted">{{ labels.productMode }}</label>
@@ -150,7 +150,7 @@ const emit = defineEmits(["cancel", "confirm"]);
 const selected = ref([]);
 const start = ref("");
 const end = ref("");
-const lang = ref("es");
+const selectedLang = ref("es");
 const mode = ref("resumido");
 
 watch(
@@ -160,7 +160,7 @@ watch(
     selected.value = [...props.defaultTargets];
     start.value = props.startDate;
     end.value = props.endDate;
-    lang.value = props.lang;
+    selectedLang.value = props.lang;
     mode.value = "resumido";
   },
 );
@@ -256,7 +256,7 @@ const labels = computed(() =>
 function confirm() {
   emit("confirm", {
     targets: selected.value.join(","),
-    lang: lang.value,
+    lang: selectedLang.value,
     format: "xlsx",
     startDate: start.value,
     endDate: end.value,

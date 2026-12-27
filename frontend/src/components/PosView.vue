@@ -85,8 +85,8 @@
     <template v-if="!isMayor">
     <!-- 顶部状态栏 -->
     <PosHeader
-      :clientName="quoteClientName"
-      :quoteClientName="quoteClientName"
+      :clientName="localQuoteClientName"
+      :quoteClientName="localQuoteClientName"
       :selectedClientDetails="selectedClientDetails"
       @open-client-modal="openClientSearchModal"
       :t="t"
@@ -306,7 +306,7 @@
       v-model:visible="clientModalVisible"
       :clients="localClientsList"
       :selected-client="selectedClientDetails"
-      :selected-name="quoteClientName"
+      :selected-name="localQuoteClientName"
       allow-create
       :allow-walk-in="!isFiscalCheckout"
       :create-label="tExt.createThisClient"
@@ -699,10 +699,10 @@ const emit = defineEmits([
   "device-ready",
 ]);
 
-const quoteClientName = ref("");
+const localQuoteClientName = ref("");
 // 税控正单不允许客户默认兜底：只有User显式点了「Cliente general」才算散客。
 const walkInChosen = ref(false);
-const quoteClientId = ref(null);
+const localQuoteClientId = ref(null);
 const quoteClientRif = ref("");
 const paymentReference = ref("");
 const searchInputRef = ref(null);
@@ -784,13 +784,13 @@ const lastFocusBeforeCheckout = ref(null);
 
 const localClientsList = ref([]);
 const selectedClientDetails = computed(() => {
-  if (!quoteClientId.value) return null;
+  if (!localQuoteClientId.value) return null;
   const list =
     localClientsList.value.length > 0
       ? localClientsList.value
       : props.clientsList;
   return (
-    list?.find((c) => String(c.id) === String(quoteClientId.value)) || null
+    list?.find((c) => String(c.id) === String(localQuoteClientId.value)) || null
   );
 });
 // Detal / Facturación = Normal：价格和 Tarifa 都锁死，客户档位不参与。
@@ -940,12 +940,12 @@ const {
   canHoldOrders,
   selectedClientDetails: computed(() => selectedClientDetails.value),
   quoteClientName: computed({
-    get: () => quoteClientName.value,
-    set: (v) => { quoteClientName.value = v; },
+    get: () => localQuoteClientName.value,
+    set: (v) => { localQuoteClientName.value = v; },
   }),
   quoteClientId: computed({
-    get: () => quoteClientId.value,
-    set: (v) => { quoteClientId.value = v; },
+    get: () => localQuoteClientId.value,
+    set: (v) => { localQuoteClientId.value = v; },
   }),
   totalUsd: computed(() => totalUsd.value),
   repriceCartForClient: () => repriceCartForClient(),
@@ -1041,8 +1041,8 @@ const {
   propQuoteClientId: computed(() => props.quoteClientId),
   propQuoteClientName: computed(() => props.quoteClientName),
   localClientsList,
-  quoteClientName,
-  quoteClientId,
+  quoteClientName: localQuoteClientName,
+  quoteClientId: localQuoteClientId,
   quoteClientRif,
   walkInChosen,
   selectedClientDetails,
@@ -1337,7 +1337,7 @@ function displayPayload() {
     bcvRate: Number(props.bcvRate || 0),
     // 散客不占副屏一行：只有真的挑了客户才显示名字
     customerName: (() => {
-      const name = selectedClientDetails.value?.name || quoteClientName.value || "";
+      const name = selectedClientDetails.value?.name || localQuoteClientName.value || "";
       return ["Cliente general", "Cliente General", "Consumidor final"].includes(name) ? "" : name;
     })(),
   };
@@ -1726,7 +1726,7 @@ const isProcessingCheckout = ref(false);
 const checkoutError = ref("");
 
 // 客户/RIF 变化后，旧的校验提示应立即失效，避免用户改完还看到红字。
-watch([quoteClientId, quoteClientRif], () => {
+watch([localQuoteClientId, quoteClientRif], () => {
   checkoutError.value = "";
 });
 const printData = ref(null);
@@ -1771,7 +1771,7 @@ const handlePriceApproval = ({ pin, reason }) => {
 const getFiscalCheckoutError = () => {
   if (!isFiscalCheckout.value) return "";
   // 税控正单必须选建档客户，散客不能开票。
-  if (!quoteClientId.value) {
+  if (!localQuoteClientId.value) {
     return localize("Seleccione un cliente registrado para emitir la factura fiscal.");
   }
   const rif = (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim();
@@ -1889,8 +1889,8 @@ const confirmAndPrint = async (approval = null) => {
         : channelMethods[activeChannels[0][0]];
 
     const payload = {
-      client_name: quoteClientName.value || "Cliente general",
-      client_id: quoteClientId.value || null,
+      client_name: localQuoteClientName.value || "Cliente general",
+      client_id: localQuoteClientId.value || null,
       consumidor_final: false,
       payment_method: dominantMethod,
       sale_mode: props.mode,
@@ -1963,7 +1963,7 @@ const confirmAndPrint = async (approval = null) => {
         fiscal_serial: "",
         date: localeDateTime(new Date()),
         print_time: localeDateTime(new Date()),
-        client_name: quoteClientName.value || "Cliente general",
+        client_name: localQuoteClientName.value || "Cliente general",
         client_rif: quoteClientRif.value || "",
         cashier: props.currentUser?.username || "Admin",
         exchange_rate: Number(props.bcvRate || 0),
@@ -1995,8 +1995,8 @@ const confirmAndPrint = async (approval = null) => {
       emit("clear-cart");
       igtfAmountUsd.value = 0;
         paymentReference.value = "";
-      quoteClientName.value = "";
-      quoteClientId.value = null;
+      localQuoteClientName.value = "";
+      localQuoteClientId.value = null;
       quoteClientRif.value = "";
       discountOverride.value = null;
       selectedCartIndex.value = 0;
@@ -2125,7 +2125,7 @@ const confirmAndPrint = async (approval = null) => {
       fiscal_serial: fiscalDoc?.fiscal_serial || "",
       date: localeDateTime(new Date()),
       print_time: localeDateTime(new Date()),
-      client_name: fiscalDoc?.client_name || quoteClientName.value || "Cliente general",
+      client_name: fiscalDoc?.client_name || localQuoteClientName.value || "Cliente general",
       client_rif: fiscalDoc?.client_rif || data.client_rif || quoteClientRif.value || "",
       cashier: props.currentUser?.username || "Admin",
       // 一律使用后端返回的权威汇率/总额/找零，避免前端汇率与服务端缓存汇率不一致
@@ -2217,8 +2217,8 @@ const confirmAndPrint = async (approval = null) => {
     paymentSplit.value = { cardPos: 0, biopago: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
     igtfAmountUsd.value = 0;
     paymentReference.value = "";
-    quoteClientName.value = "Cliente general";
-    quoteClientId.value = null;
+    localQuoteClientName.value = "Cliente general";
+    localQuoteClientId.value = null;
     quoteClientRif.value = "";
     discountOverride.value = null;
     priceApprovalVisible.value = false;

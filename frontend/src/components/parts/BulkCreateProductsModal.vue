@@ -131,7 +131,7 @@
               <ClipboardList v-else-if="sourceKind === 'paste'" :size="16" />
               <PackagePlus v-else :size="16" />
             </div>
-            <span class="max-w-[300px] truncate text-xs font-bold text-primary">{{ sourceName || $tv("Productos faltantes") }}</span>
+            <span class="max-w-[300px] truncate text-xs font-bold text-primary">{{ activeSourceName || $tv("Productos faltantes") }}</span>
             <span class="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-bold text-accent">{{ sourceCountLabel }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -476,7 +476,7 @@ const parsing = ref(false);
 const submitting = ref(false);
 const loaded = ref(false);
 const sourceKind = ref("file"); // file | paste | manual | context
-const sourceName = ref("");
+const activeSourceName = ref("");
 const pasteText = ref("");
 const rows = ref([]);
 let uidSeed = 1;
@@ -733,13 +733,13 @@ watch(
     dragging.value = false;
     parsing.value = false;
     submitting.value = false;
-    sourceName.value = "";
+    activeSourceName.value = "";
     sourceKind.value = "manual";
     if (Array.isArray(props.initialRows) && props.initialRows.length) {
       rows.value = props.initialRows.map(mapRow);
       loaded.value = true;
       sourceKind.value = "context";
-      sourceName.value = props.sourceName || localize("Productos faltantes");
+      activeSourceName.value = props.sourceName || localize("Productos faltantes");
     } else {
       rows.value = [];
       loaded.value = false;
@@ -771,7 +771,7 @@ const startManual = () => {
   rows.value = [mapRow({})];
   loaded.value = true;
   sourceKind.value = "manual";
-  sourceName.value = localize("Captura manual");
+  activeSourceName.value = localize("Captura manual");
   nextTick(() => document.querySelector('[data-testid="bulk-products-table"] input')?.focus({ preventScroll: true }));
 };
 
@@ -824,7 +824,7 @@ const readFile = async (file) => {
     }
     rows.value = parsedRows;
     sourceKind.value = "file";
-    sourceName.value = data.file_name || file.name;
+    activeSourceName.value = data.file_name || file.name;
     loaded.value = true;
     resetApplyForm();
   } catch (error) {
@@ -926,7 +926,7 @@ const applyPaste = () => {
   }
   rows.value = parsedRows;
   sourceKind.value = "paste";
-  sourceName.value = localize("Lista pegada");
+  activeSourceName.value = localize("Lista pegada");
   loaded.value = true;
   resetApplyForm();
   nextTick(() => document.querySelector('[data-testid="bulk-products-table"] input')?.focus({ preventScroll: true }));

@@ -277,15 +277,6 @@ const exportDialogVisible = ref(false);
 const exportLang = computed(() => getLanguage());
 
 
-const auditColumns = computed(() => [
-  { key: "date", label: tExt.date, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "orders", label: tExt.orders, align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "usd", label: tExt.revenueUsd, align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "ves", label: tExt.revenueVes, align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "cost", label: tExt.costUsd, align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "profit", label: tExt.realProfit, align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "margin", label: tExt.margin, align: "right", headerClass: "px-3", cellClass: "px-3" },
-]);
 
 
 // ... (tExt 和之前一模一样，这里为了篇幅省略，直接照搬你原来的 tExt 即可)
@@ -335,6 +326,16 @@ const tExt = computed(() => {
     profitBs: "Ganancia (Bs)",
   });
 });
+
+const auditColumns = computed(() => [
+  { key: "date", label: tExt.value.date, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "orders", label: tExt.value.orders, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "usd", label: tExt.value.revenueUsd, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "ves", label: tExt.value.revenueVes, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "cost", label: tExt.value.costUsd, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "profit", label: tExt.value.realProfit, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "margin", label: tExt.value.margin, align: "right", headerClass: "px-3", cellClass: "px-3" },
+]);
 
 const PAYMENT_LABELS = {
   es: {
@@ -393,14 +394,6 @@ const { hasPermission } = usePermissions();
 // 欠款汇总接口要 clients:view；没有就不请求，卡片显「—」。
 const canReadDebt = computed(() => hasPermission("clients:view"));
 const bcvRate = ref(0);
-const analyticsFallback = ref({
-  total_revenue_usd: 0,
-  total_cost_usd: 0,
-  total_expenses_usd: 0,
-  total_payroll_cost_usd: 0,
-  total_debt_usd: 0,
-  net_profit_usd: 0,
-});
 // 财务页的权威数字来自后端 summary；请求失败时才退回本地聚合。
 const serverAnalytics = ref(null);
 const analytics = computed(() => serverAnalytics.value || analyticsFallback.value);
@@ -469,6 +462,11 @@ const dailyAuditList = computed(() => {
     margin: day.margin == null ? null : Number(day.margin),
   }));
 
+  return list;
+});
+
+const analyticsFallback = computed(() => {
+  const list = dailyAuditList.value;
   const totalRev = list.reduce((sum, row) => sum + row.revenue_usd, 0);
   const totalCost = list.reduce((sum, row) => sum + row.cost_usd, 0);
 
@@ -500,7 +498,7 @@ const dailyAuditList = computed(() => {
   });
 
   const profitIncomplete = list.some((row) => row.profit_usd == null);
-  analyticsFallback.value = {
+  return {
     total_revenue_usd: totalRev,
     total_cost_usd: totalCost,
     total_expenses_usd: totalExpenses,
@@ -512,8 +510,6 @@ const dailyAuditList = computed(() => {
     cost_incomplete: profitIncomplete,
     cost_missing_count: 0,
   };
-
-  return list;
 });
 
 // === 分页逻辑 ===
