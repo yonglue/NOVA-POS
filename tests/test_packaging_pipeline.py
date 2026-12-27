@@ -58,3 +58,23 @@ def test_acceptance_checklist_doc_exists():
         assert section in doc
     assert "WIN_CERT_PFX_BASE64" in doc
     assert "TK_UPDATE_CHECK_DISABLED" in doc
+
+
+def test_ci_publishes_on_tag_and_keeps_dispatch_as_draft():
+    """打 v4.* tag 推送 → 正式 Release；手动 workflow_dispatch → 只出 Draft。"""
+    ci = _read(".github/workflows/windows-build.yml")
+    assert "$env:GITHUB_REF_TYPE -eq \"tag\"" in ci
+    assert "$tag = $env:GITHUB_REF_NAME" in ci
+    assert "gh release create $tag --verify-tag --title $title --generate-notes" in ci
+    assert '--notes "Windows x64 installer (draft)." --draft' in ci
+    assert "Release published:" in ci
+    # 发布步骤在检查和工作流里都在，且 Publish 同时覆盖两条分支
+    assert ci.index("if ($isDraft)") < ci.index("--verify-tag")
+    assert "workflow_dispatch:" in ci and "tags:" in ci
+
+
+def test_release_docs_describe_tag_publish_flow():
+    readme = _read("packaging/README.md")
+    assert "scripts/bump_version.py" in readme
+    assert "git push --follow-tags" in readme
+    assert "--verify-tag" in readme or "正式" in readme

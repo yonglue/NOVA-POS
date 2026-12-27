@@ -51,3 +51,10 @@ def test_installer_takes_version_from_build_scripts():
     ci = _read(".github/workflows/windows-build.yml")
     assert "/DMyAppVersion=$env:APP_VERSION" in ci
     assert "app/__init__.py" in ci
+
+def test_html_icons_and_upgrade_backup_use_backend_version():
+    html = _read("frontend/index.html")
+    found = re.findall(r"\?v=([0-9]+\.[0-9]+\.[0-9]+)", html)
+    assert found and all(v == __version__ for v in found), "index.html 的 ?v= 需与 app.__version__ 同步"
+    backup = _read("deploy/backup_pre_upgrade.ps1")
+    assert f"version={__version__}" in backup, "backup_pre_upgrade.ps1 里的 version= 需与 app.__version__ 同步"

@@ -82,3 +82,24 @@ For a packaged `.app`/`.pkg`, `NODE_BIN` must point at the bundled Node binary.
   PDF/virtual queue consumed RAW bytes, so a real USB printer on a real Windows
   PC is still required for the final paper test
 - Windows autostart/installer scripts: written but not yet executed on Windows
+
+## Release flow（版本号与正式发布）
+
+版本号的唯一来源是 `app/__init__.py` 的 `__version__`（`frontend/package.json`、
+`package-lock.json`、`sw.js` 的 `CACHE_VERSION`、`manifest.json` 与 `index.html` 的 `?v=`、
+`deploy/backup_pre_upgrade.ps1` 都必须跟它一致，`tests/test_version_consistency.py` 会检查）。
+
+发版只需一条命令（同步所有位置 + 提交 + 打 tag）：
+
+```bash
+python scripts/bump_version.py patch --commit-tag   # 也支持 minor / major / 4.13.0
+git push --follow-tags
+```
+
+- **推送 `v4.*` tag**：触发 `windows-build.yml`，构建成功后自动创建**正式** GitHub Release
+  （`gh release create $tag --verify-tag --title ... --generate-notes`，tag 即版本号如 `v4.12.9`）。
+  客户端「设置 → Sistema → Buscar Actualizaciones」默认读取 `/releases/latest`，会立刻看到新版本。
+- **手动 workflow_dispatch**：只生成 Draft Release（`v<version>-build.<run>`），不影响客户端更新提示，
+  适合出候选包和验证流水线。
+- 正式发布前按 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 在真机验收；正式发布后再升级版本号。
+- 客户端比较的是主版本号（`X.Y.Z`），只 rebuild 同一个版本不会触发更新提示。
