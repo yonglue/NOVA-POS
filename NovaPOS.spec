@@ -1,5 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
+from PyInstaller.utils.hooks import collect_submodules
 
 datas_list = [
     # assets 由安装器复制到 exe 同级的 assets/，这里不再重复打包
@@ -19,7 +20,7 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=datas_list,
-    hiddenimports=['app.main', 'xlrd'],
+    hiddenimports=['app.main', 'xlrd'] + collect_submodules('reportlab.graphics.barcode'),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

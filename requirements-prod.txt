@@ -33,7 +33,9 @@ openpyxl==3.1.5
 xlrd==2.0.1                      # 旧版 .xls 导入（代扣凭证）
 alembic==1.20.1
 
-# 认证/令牌使用标准库（app/security.py 的 scrypt + HMAC-SHA256），无需额外依赖。
+# 认证/令牌使用标准库（app/security.py 的 scrypt + HMAC-SHA256）。
+# License 验签与备份包 AES-GCM 加密使用 cryptography。
+cryptography==51.0.1
 
 # --- PostgreSQL 驱动 ---
 psycopg[binary]==3.3.10

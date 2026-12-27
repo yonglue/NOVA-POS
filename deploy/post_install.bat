@@ -40,7 +40,7 @@ REM Upgrade: keep the existing rescue password. superadmin.txt is rewritten belo
 REM rotating the value would leave the customer with a password that no longer logs in
 REM (the account already exists and is never re-hashed).
 if exist "%INSTALL_DIR%\.env" (
-    > "%TEMP%\nova_old_super.txt" powershell -NoProfile -Command "(Get-Content -LiteralPath '%INSTALL_DIR%\.env' | Where-Object {$_ -like 'TK_SUPERADMIN_PASSWORD=*'} | Select-Object -First 1) -replace '^TK_SUPERADMIN_PASSWORD=','' | ForEach-Object { $_.Trim() }"
+    > "%TEMP%\nova_old_super.txt" powershell -NoProfile -Command "(Get-Content -LiteralPath '%INSTALL_DIR%\.env' | Where-Object {$_ -like 'TK_SUPERADMIN_PASSWORD=*'} | Select-Object -First 1) -replace 'TK_SUPERADMIN_PASSWORD=','' | ForEach-Object { $_.Trim() }"
     set "OLD_SUPER="
     set /p OLD_SUPER=<"%TEMP%\nova_old_super.txt"
     del /q "%TEMP%\nova_old_super.txt" >nul 2>&1
@@ -84,7 +84,8 @@ if exist "%ENV_FILE%" (
         >> "%LOG_FILE%" echo [ERROR] Pre-upgrade database snapshot failed; aborting before migration.
         exit /b 1
     )
-    icacls "!BACKUP_DIR!" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+    icacls "!BACKUP_DIR!" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" >nul 2>&1
+    icacls "!BACKUP_DIR!\*" /grant "*S-1-5-32-544:F" "*S-1-5-18:F" /T >nul 2>&1
     >> "%LOG_FILE%" echo [INFO] Pre-upgrade backup: !BACKUP_DIR!
 )
 
@@ -103,7 +104,7 @@ if defined ADMIN_PASS >> "%ENV_FILE%" echo TK_ADMIN_PASSWORD=!ADMIN_PASS!
 REM Upgrade: keep deployment-specific keys from the previous .env (for example
 REM TK_MOBILE_SYNC_TOKEN) instead of silently dropping them when .env is rewritten.
 if not defined UPGRADE_MODE goto :env_merge_done
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$old='!BACKUP_DIR!\.env'; $new='%ENV_FILE%'; $cur=Get-Content -LiteralPath $new; $keys=@{}; foreach($l in $cur){ if($l -match '^([^#=]+)='){ $keys[$Matches[1].Trim()]=$true } }; $add=@(); foreach($l in (Get-Content -LiteralPath $old)){ if($l -match '^([^#=]+)=' -and -not $keys.ContainsKey($Matches[1].Trim())){ $add += $l; $keys[$Matches[1].Trim()]=$true } }; if($add.Count -gt 0){ Add-Content -LiteralPath $new -Value $add -Encoding UTF8 }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$old='!BACKUP_DIR!\.env'; $new='%ENV_FILE%'; $cur=Get-Content -LiteralPath $new; $keys=@{}; foreach($l in $cur){ $i=$l.IndexOf('='); if($i -gt 0){ $keys[$l.Substring(0,$i).Trim()]=$true } }; $add=@(); foreach($l in (Get-Content -LiteralPath $old)){ $i=$l.IndexOf('='); if($i -gt 0){ $k=$l.Substring(0,$i).Trim(); if(-not $keys.ContainsKey($k)){ $add += $l; $keys[$k]=$true } } }; if($add.Count -gt 0){ Add-Content -LiteralPath $new -Value $add -Encoding UTF8 }"
 if errorlevel 1 (
     echo [ERROR] Could not preserve custom .env settings.
     >> "%LOG_FILE%" echo [ERROR] Could not preserve custom .env settings.
