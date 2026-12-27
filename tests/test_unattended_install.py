@@ -82,3 +82,12 @@ def test_unattended_install_docs_cover_all_roles_and_requirements():
         assert needle in doc, f"UNATTENDED_INSTALL.md 缺少 {needle}"
     acceptance = (ROOT / "docs/WINDOWS_INSTALL_ACCEPTANCE.md").read_text(encoding="utf-8")
     assert "docs/UNATTENDED_INSTALL.md" in acceptance
+
+
+def test_rescue_password_is_preserved_on_upgrade_in_both_install_scripts():
+    """升级时 .env 与 superadmin.txt 必须沿用旧救场密码，避免文件与账号密码不一致。"""
+    for rel in ("deploy/post_install.bat", "deploy/install_all.bat"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "TK_SUPERADMIN_PASSWORD=" in text, rel
+        assert r'if exist "%INSTALL_DIR%\.env"' in text, rel
+        assert 'if defined OLD_SUPER set "SUPER_PASS=!OLD_SUPER!"' in text, rel

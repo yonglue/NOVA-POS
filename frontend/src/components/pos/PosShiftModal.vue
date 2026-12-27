@@ -80,6 +80,29 @@
           <div v-else-if="loading" class="py-10 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
 
           <div v-else-if="current && !current.shift" class="mx-auto w-full max-w-[460px] space-y-4 py-4">
+            <div
+              v-if="current.other_terminal"
+              class="w-full rounded-xl border border-danger/30 bg-danger/10 px-4 py-3"
+              data-testid="pos-other-terminal-banner"
+            >
+              <p class="text-[14px] font-black text-primary">{{ $tv("Caja abierta en otro terminal") }}</p>
+              <p class="mt-0.5 text-xs font-semibold text-secondary">
+                {{ $tv("Hay una caja abierta") }} #{{ current.other_terminal.shift_id }}
+                {{ $tv("en el terminal") }} <b>{{ current.other_terminal.terminal_id }}</b>
+                ({{ current.other_terminal.opened_at }}).
+                {{ $tv("Este terminal no tiene caja abierta.") }}
+              </p>
+              <button
+                type="button"
+                class="mt-2 h-9 w-full rounded-lg border border-accent/40 bg-surface px-3 text-[13px] font-black text-accent transition hover:bg-accent/10 disabled:opacity-50"
+                :disabled="reclaiming"
+                data-testid="pos-reclaim-terminal"
+                @click="reclaimTerminal"
+              >
+                {{ reclaiming ? $tv("Reclamando...") : $tv("Reclamar esta caja para este terminal") }}
+              </button>
+            </div>
+
             <div>
               <h3 class="text-xl font-black text-primary">{{ $tv("Abrir caja") }}</h3>
               <p class="mt-1.5 text-sm font-semibold text-secondary">
@@ -156,7 +179,7 @@
         <p class="min-w-0 truncate text-sm font-bold" :class="panelAction.tone">{{ panelAction.text }}</p>
         <div class="flex shrink-0 items-center gap-2">
           <AppButton
-            v-if="current && tab === 'current'"
+            v-if="current?.shift && tab === 'current'"
             variant="secondary"
             size="lg"
             :icon="FileText"
@@ -164,7 +187,7 @@
             @click="printSummary(current.shift.id)"
           >{{ $tv("Imprimir resumen") }}</AppButton>
           <AppButton
-            v-if="current && !isClosed && tab === 'current'"
+            v-if="current?.shift && !isClosed && tab === 'current'"
             variant="primary"
             size="lg"
             write-action
@@ -174,7 +197,7 @@
             @click="submitPanel"
           >{{ canCloseCash ? $tv("Cerrar caja y guardar") : $tv("Cerrar con autorización") }}</AppButton>
           <AppButton
-            v-if="current && isClosed && tab === 'current'"
+            v-if="current?.shift && isClosed && tab === 'current'"
             variant="secondary"
             size="lg"
             :icon="FileText"
@@ -239,6 +262,7 @@ const openingFloatUsd = ref("");
 const openingFloatBs = ref("");
 const opening = ref(false);
 const openError = ref("");
+const reclaiming = ref(false);
 const authOpen = ref(false);
 const authPassword = ref("");
 const authError = ref("");
@@ -319,6 +343,24 @@ async function fetchCurrent() {
 
 async function changeShift() {
   await fetchCurrent();
+}
+
+async function reclaimTerminal() {
+  if (reclaiming.value) return;
+  reclaiming.value = true;
+  openError.value = "";
+  try {
+    const res = await apiFetch("/api/pos/shifts/current/reclaim", { method: "POST" });
+    if (!res.ok) throw new Error(await readApiError(res));
+    emit("toast", { type: "success", message: localize("Caja reclamada para este terminal") });
+    emit("shift-changed");
+    await fetchCurrent();
+    if (props.canManageShifts) await loadOpenShifts();
+  } catch (e) {
+    openError.value = e.message || localize("No se pudo reclamar la caja");
+  } finally {
+    reclaiming.value = false;
+  }
 }
 
 async function submitOpen() {

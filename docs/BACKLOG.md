@@ -14,11 +14,7 @@
 
 - **打印角色安装器未实机验收（P1，2026-12-07 追加）**：4.12.2 的 `configure-role.ps1`、`setup-network-printer.ps1`、`doctor.ps1` 只在 macOS 做静态审查，未在 Windows PowerShell 5.1 跑过。新机安装后必须核对主机 `8899`+`9100` 监听、客户端 `POS-80` 端口 `NOVA_RELAY_9100`、`instance\print_diag.json` 的 `doctor.passed=true`。
 
-- **POS 开班弹窗缺认领入口（P2，2026-12-07 追加）**：4.12.1 的 `other_terminal` + `Reclamar` 只在 `Cierre de Caja` 显示，POS 开班弹窗仍只提示未开班。收银员需被培训到钱箱页认领；后续可在 POS 弹窗直接显示认领按钮。
-
 - **共用收银账号可互相改绑钱箱（P1 运维约束，2026-12-07 追加）**：`POST /api/pos/shifts/current/reclaim` 只要求 `pos:checkout`，认领范围限同一 operator，没有店长二次授权。门店必须一收银员一账号；若共用账号，同账号的人可把 OPEN 抽屉改绑到自己的终端。
-
-- **升级后 `superadmin.txt` 与已有账号密码不一致（P2，2026-12-07 追加）**：`post_install.bat` 每次升级都会重写 `superadmin.txt` 和 `.env` 的 `TK_SUPERADMIN_PASSWORD`，但后端只在 `superadmin` 账号缺失时创建，不覆盖已存在密码。现场以升级前旧密码为准；后续应改为升级时不重写该文件，或在安装后显式同步/重置。
 
 - **已关班次展示口径待定（P2）**：目前已关班次仍按库内数据重算。若业务要求“签过的数字永不漂移”，应改为已关班次直接回读 `system_*`，重算只留给显式的重新核对。
 - **客户页布局继续优化**（`ClientsView` 三页签落地后）：`Cobros` 页签内嵌 `ReceivablesView` 后，顶部工具条与客户页页签的间距、窄屏换行需要重排；`Saldos` 页签的账龄卡片与列表在 1280 宽下的密度也要再看一次。功能已验证可用，属视觉与信息层级打磨。
@@ -34,6 +30,9 @@
 - **Inventarios 一级 tab**：统一到 `AppSegmented` 填充式分段控件，与 Compras / Movimientos 对齐；需要处理 7 个 tab 的换行或横向滚动。
 
 ## 已完成（本轮已修/已验证，勿重复开单）
+
+- **POS 开班弹窗认领入口**：2026-12-27，`PosShiftModal.vue` 在 `other_terminal` 时显示跨终端横幅与「Reclamar esta caja para este terminal」按钮，认领后刷新当前班次；顺带隐藏未开班时误显示的打印/关班底栏按钮。见提交「feat(pos): POS 开班弹窗支持直接认领钱箱」。
+- **升级保留救场账号密码**：2026-12-27，`post_install.bat` 已从旧 `.env` 读取并沿用 `TK_SUPERADMIN_PASSWORD`；`install_all.bat` 同步补上相同保留逻辑，升级重写 `superadmin.txt` 不再与已有账号密码不一致。见 `tests/test_unattended_install.py`。
 
 - **关账并发临界区**：已改为两阶段关账（`CLOSING` 占坑 + 失败退回 + 卡死回收 + 结账复检），2026-12-04，见 `docs/LOG.md` 同日条目。
 - **班次审计视图**：`GET /api/pos/shifts/{id}/audit` + `Caja → Historial` 盾牌按钮，签账/重算/实盘三方对照与归属异常清单，只读，2026-12-04，见 `docs/LOG.md` 同日条目。

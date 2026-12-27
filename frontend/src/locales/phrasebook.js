@@ -5277,4 +5277,7 @@ Object.assign(PHRASEBOOK, {
   "Publicado": { zh: "已发布", en: "Published" },
   "Paquete importado: {count} formatos actualizados": { zh: "模板包已导入：{count} 个格式已更新", en: "Package imported: {count} formats updated" },
   "No se pudo importar el paquete de plantillas": { zh: "无法导入打印模板包", en: "Could not import the print template package" },
+  // POS 开班弹窗：跨终端认领钱箱
+  "Caja reclamada para este terminal": { zh: "收银台已认领到本终端", en: "Register claimed for this terminal" },
+  "No se pudo reclamar la caja": { zh: "无法认领收银台", en: "Could not claim the register" },
 });

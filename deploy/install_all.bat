@@ -145,6 +145,18 @@ for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64Str
 REM Rescue account (superadmin): random per install, never hard-coded.
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)).Replace('/','_').Replace('+','-')"') do set "SUPER_PASS=%%P"
 
+REM Upgrade: keep the existing rescue password. This script rewrites both .env and
+REM superadmin.txt; rotating the value would leave superadmin.txt showing a password
+REM that no longer logs in (the account exists and is never re-hashed by init-db).
+if exist "%INSTALL_DIR%\.env" (
+    > "%TEMP%\nova_old_super.txt" powershell -NoProfile -Command "(Get-Content -LiteralPath '%INSTALL_DIR%\.env' | Where-Object {$_ -like 'TK_SUPERADMIN_PASSWORD=*'} | Select-Object -First 1) -replace 'TK_SUPERADMIN_PASSWORD=','' | ForEach-Object { $_.Trim() }"
+    set "OLD_SUPER="
+    set /p OLD_SUPER=<"%TEMP%\nova_old_super.txt"
+    del /q "%TEMP%\nova_old_super.txt" >nul 2>&1
+    if defined OLD_SUPER set "SUPER_PASS=!OLD_SUPER!"
+    echo [INFO] upgrade: rescue password preserved
+)
+
 if "!DB_PWD!"=="" (
     echo [ERROR] DB password generation failed
     pause
