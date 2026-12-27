@@ -6,15 +6,43 @@
       <div class="min-w-0 space-y-5">
         <!-- 页头 + 默认纸张 -->
         <section class="rounded-xl border border-line bg-surface p-6 shadow-sm">
-          <div class="flex items-start gap-3">
+          <div class="flex flex-wrap items-start gap-3">
             <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
               <Printer :size="20" />
             </div>
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
               <h3 class="text-base font-bold text-primary">{{ $tv("Formatos de impresión") }}</h3>
               <p class="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
                 {{ $tv("Elija qué bloques y opciones salen en cada documento, por papel y tipo de impresión. La factura fiscal no se configura aquí.") }}
               </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2" data-testid="print-package-actions">
+              <AppButton
+                variant="secondary"
+                size="sm"
+                :icon="Download"
+                :loading="exportingPackage"
+                :disabled="exportingPackage || previewingPackage"
+                data-testid="print-package-export"
+                @click="exportTemplatePackage"
+              >{{ $tv("Exportar paquete") }}</AppButton>
+              <AppButton
+                variant="secondary"
+                size="sm"
+                :icon="Upload"
+                :loading="previewingPackage"
+                :disabled="exportingPackage || previewingPackage"
+                data-testid="print-package-import"
+                @click="pickPackageImportFile"
+              >{{ $tv("Importar paquete") }}</AppButton>
+              <input
+                ref="packageImportInput"
+                type="file"
+                accept=".json,application/json"
+                class="hidden"
+                data-testid="print-package-import-input"
+                @change="onPackageImportFile"
+              />
             </div>
           </div>
           <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-4">
@@ -2180,9 +2208,23 @@
             </li>
           </ul>
         </div>
+        <div v-if="importReview.items?.length" class="rounded-xl border border-line bg-surface-raised p-3" data-testid="print-import-review-items">
+          <p class="text-[11px] font-bold text-muted">{{ $tv("Detalle por formato") }}</p>
+          <ul class="mt-1.5 max-h-52 space-y-1 overflow-auto">
+            <li
+              v-for="(item, idx) in importReview.items"
+              :key="`${item.doc_type}-${item.paper}-${item.renderer}-${item.status}-${idx}`"
+              class="flex items-center justify-between gap-2 text-[11px] leading-relaxed"
+              data-testid="print-import-review-item"
+            >
+              <span class="min-w-0 truncate text-primary" :title="packageItemLabel(item)">{{ packageItemLabel(item) }}</span>
+              <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold" :class="packageActionClass(item.action)">{{ packageActionLabel(item.action) }}</span>
+            </li>
+          </ul>
+        </div>
         <div class="flex justify-end gap-2 pt-1">
-          <AppButton variant="secondary" size="sm" data-testid="print-import-review-cancel" @click="cancelImportReview">{{ $tv("Cancelar") }}</AppButton>
-          <AppButton variant="primary" size="sm" data-testid="print-import-review-confirm" @click="confirmImportReview">{{ importReview.kind === "template" ? $tv("Aplicar al borrador") : $tv("Importar") }}</AppButton>
+          <AppButton variant="secondary" size="sm" :disabled="importReviewBusy" data-testid="print-import-review-cancel" @click="cancelImportReview">{{ $tv("Cancelar") }}</AppButton>
+          <AppButton variant="primary" size="sm" :loading="importReviewBusy" :disabled="importReviewBusy" data-testid="print-import-review-confirm" @click="confirmImportReview">{{ importReview.kind === "template" ? $tv("Aplicar al borrador") : $tv("Importar") }}</AppButton>
         </div>
       </div>
     </BaseModal>
@@ -2218,12 +2260,12 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpenText, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardList, Clock, Copy, FileBarChart, FileText, GripVertical, Hand, Keyboard, Lock, LockOpen, Maximize2, Minimize2, MoreHorizontal, Move, Printer, ReceiptText, Redo2, RotateCcw, ShoppingCart, Tag, Trash2, Undo2, Wallet } from "lucide-vue-next";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpenText, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardList, Clock, Copy, Download, FileBarChart, FileText, GripVertical, Hand, Keyboard, Lock, LockOpen, Maximize2, Minimize2, MoreHorizontal, Move, Printer, ReceiptText, Redo2, RotateCcw, ShoppingCart, Tag, Trash2, Undo2, Upload, Wallet } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { printTemplatesApi } from "../api/printTemplates";
-import { localize } from "../composables/useI18n";
+import { localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { refreshPrintTemplate } from "../composables/usePrintTemplate";
 import { usePrintAgent } from "../composables/usePrintAgent";
@@ -2269,6 +2311,11 @@ const discardTargetCombo = ref(null);
 const activating = ref(0);
 const importInput = ref(null);
 const snippetImportInput = ref(null);
+const packageImportInput = ref(null);
+const exportingPackage = ref(false);
+const previewingPackage = ref(false);
+const importReviewBusy = ref(false);
+const pendingPackage = ref(null);
 const shortcutsOpen = ref(false);
 const preflightOpen = ref(false);
 const importReview = ref(null);
@@ -5544,13 +5591,152 @@ async function onImportFile(event) {
   }
 }
 
-function cancelImportReview() {
-  importReview.value = null;
+const TEMPLATE_PACKAGE_FORMAT = "nova-pos-print-template-pack";
+const TEMPLATE_PACKAGE_FORMAT_VERSION = 1;
+const PACKAGE_ACTION_KEYS = {
+  create: "Nuevo",
+  update: "Se actualizará",
+  skip: "Sin cambios",
+};
+
+function paperLabel(paper) {
+  return localize(meta.value?.papers?.[paper]?.label || paper || "");
 }
 
-function confirmImportReview() {
+function packageItemLabel(item) {
+  if (!item || typeof item !== "object") return "";
+  const doc = docTypeLabel(item.doc_type);
+  const paper = paperLabel(item.paper);
+  const status = item.status === "draft" ? localize("Borrador") : localize("Publicado");
+  return `${doc} · ${paper} · ${status}`;
+}
+
+function packageActionLabel(action) {
+  return localize(PACKAGE_ACTION_KEYS[action] || action || "");
+}
+
+function packageActionClass(action) {
+  if (action === "create") return "bg-success/15 text-success";
+  if (action === "update") return "bg-warning/15 text-warning";
+  return "bg-surface text-muted";
+}
+
+function pickPackageImportFile() {
+  if (exportingPackage.value || previewingPackage.value) return;
+  packageImportInput.value?.click();
+}
+
+function downloadJsonPayload(payload, filename) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function exportTemplatePackage() {
+  if (exportingPackage.value || previewingPackage.value) return;
+  exportingPackage.value = true;
+  try {
+    const data = await printTemplatesApi.exportPackage();
+    const total = Number(data?.summary?.total || 0);
+    if (!total) {
+      showToast(localize("No hay formatos personalizados guardados para exportar"));
+      return;
+    }
+    const stamp = String(data?.exported_at || new Date().toISOString()).replace(/[^0-9]/g, "").slice(0, 12);
+    downloadJsonPayload(data, `nova-pos-print-templates-${stamp || "paquete"}.json`);
+    showToast(localizeTemplate("Paquete exportado: {count} formatos", { count: total }), "success");
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo exportar el paquete de plantillas"), "error");
+  } finally {
+    exportingPackage.value = false;
+  }
+}
+
+async function onPackageImportFile(event) {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  previewingPackage.value = true;
+  try {
+    let parsed = null;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      showToast(localize("No se pudo importar el archivo JSON"), "error");
+      return;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.format !== TEMPLATE_PACKAGE_FORMAT) {
+      showToast(localize("Archivo inválido: no es un paquete de plantillas de NOVA POS."), "error");
+      return;
+    }
+    if (parsed.format_version !== TEMPLATE_PACKAGE_FORMAT_VERSION) {
+      showToast(localize("Versión de paquete no compatible"), "error");
+      return;
+    }
+    const preview = await printTemplatesApi.previewPackage(parsed);
+    const total = Number(preview?.total || 0);
+    if (!total) {
+      showToast(localize("El paquete no contiene formatos personalizados"));
+      return;
+    }
+    pendingPackage.value = parsed;
+    importReview.value = {
+      kind: "package",
+      fileName: file.name || "",
+      title: localize("Importar paquete de plantillas"),
+      subtitleKey: "Revise el resumen antes de importar: los formatos nuevos o modificados se guardarán como versiones nuevas y se publicarán los activos.",
+      stats: [
+        { key: "Total en el paquete", value: total },
+        { key: "Nuevos", value: Number(preview.create || 0) },
+        { key: "Se actualizarán", value: Number(preview.update || 0) },
+        { key: "Sin cambios", value: Number(preview.skip || 0) },
+      ],
+      fixes: [],
+      warnings: [],
+      items: Array.isArray(preview.items) ? preview.items : [],
+    };
+  } catch (err) {
+    showToast(err?.message || localize("No se pudo importar el paquete de plantillas"), "error");
+  } finally {
+    previewingPackage.value = false;
+    if (event?.target) event.target.value = "";
+  }
+}
+
+function cancelImportReview() {
+  importReview.value = null;
+  pendingPackage.value = null;
+}
+
+async function confirmImportReview() {
   const review = importReview.value;
   if (!review) return;
+  if (review.kind === "package") {
+    const payload = pendingPackage.value;
+    if (!payload) {
+      importReview.value = null;
+      return;
+    }
+    if (importReviewBusy.value) return;
+    importReviewBusy.value = true;
+    try {
+      const result = await printTemplatesApi.importPackage(payload);
+      importReview.value = null;
+      pendingPackage.value = null;
+      await loadList();
+      showToast(localizeTemplate("Paquete importado: {count} formatos actualizados", { count: Number(result?.imported || 0) }), "success");
+    } catch (err) {
+      showToast(err?.message || localize("No se pudo importar el paquete de plantillas"), "error");
+    } finally {
+      importReviewBusy.value = false;
+    }
+    return;
+  }
   if (review.kind === "template") {
     const pending = review.pendingTemplate || {};
     if (!pending.body) {

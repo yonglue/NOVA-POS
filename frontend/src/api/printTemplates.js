@@ -49,4 +49,18 @@ export const printTemplatesApi = {
     if (!res.ok) throw new Error((await readApiError(res)) || `HTTP ${res.status}`);
     return res.blob();
   },
+  /** 整店模板包：导出全部自定义模板（生效版本 + 最新草稿）。 */
+  exportPackage: () => request("/api/print-templates/package"),
+  /** 整店模板包：导入前预检（新增 / 覆盖 / 无变化），不写库。 */
+  previewPackage: (payload) =>
+    request("/api/print-templates/package/preview", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  /** 整店模板包：确认后原子导入并发布 active 项。 */
+  importPackage: (payload) =>
+    request("/api/print-templates/package", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
