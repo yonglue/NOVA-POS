@@ -72,7 +72,7 @@ Source: "install_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "uninstall_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "nssm_setup.md"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "nssm.exe"; DestDir: "{app}\deploy"; Flags: ignoreversion
-Source: "{#PrintAgentPayload}\*"; DestDir: "{app}\print-agent"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: printagent
+Source: "{#PrintAgentPayload}\*"; DestDir: "{app}\print-agent"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: WantPrintAgent
 Source: "client-setup\*"; DestDir: "{app}\client-setup"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
@@ -90,7 +90,7 @@ Type: files; Name: "{app}\NovaPOS.exe"
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{group}\NOVA POS Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Tasks: printagent
+Name: "{group}\NOVA POS Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Check: WantPrintAgent
 
 [Run]
 #ifdef WebView2Bootstrapper
@@ -99,18 +99,18 @@ Filename: "{app}\deploy\redist\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/si
 #endif
 ; 1) 按角色写配置：主机开中继并探测队列名、放行 9100；客户端建 TCP/IP 端口与 POS-80 队列。
 ;    这两步需要管理员身份（建端口、改防火墙），所以不加 runasoriginaluser。
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role host -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent; Check: IsPrintHost
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role client -HostFile ""{tmp}\novapos-print-host.txt"" -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent; Check: IsPrintClient
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role host -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Check: IsPrintHost
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role client -HostFile ""{tmp}\novapos-print-host.txt"" -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Check: IsPrintClient
 ; 2) print-agent 的登录自启由这里装。过去是 runhidden + nowait + skipifsilent：
 ; 脚本一失败，安装器照样显示"成功"，用户只会发现打印没反应。
 ; 现在等它跑完、把过程写进 logs\print-agent-install.log，失败由 [Code] 在
 ; 安装结束前弹窗点名，静默安装也同样执行。
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow -LogPath ""{app}\logs\print-agent-install.log"""; Flags: runasoriginaluser waituntilterminated postinstall; Tasks: printagent
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow -LogPath ""{app}\logs\print-agent-install.log"""; Flags: runasoriginaluser waituntilterminated postinstall; Check: WantPrintAgent
 ; 3) 装完立刻自检：端口、队列、端口指向、防火墙、主机可达性，全部写进 logs\print-agent-doctor.log。
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\doctor.ps1"" -Quiet -LogPath ""{app}\logs\print-agent-doctor.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\doctor.ps1"" -Quiet -LogPath ""{app}\logs\print-agent-doctor.log"""; Flags: runhidden waituntilterminated postinstall; Check: WantPrintAgent
 
 [UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\uninstall-autostart.ps1"""; Flags: runhidden; RunOnceId: "StopPrintAgent"; Tasks: printagent
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\uninstall-autostart.ps1"""; Flags: runhidden; RunOnceId: "StopPrintAgent"; Check: HasPrintAgentInstalled
 Filename: "{app}\deploy\nssm.exe"; Parameters: "stop NovaPOS-Backend"; Flags: runhidden; RunOnceId: "StopService"
 Filename: "{app}\deploy\nssm.exe"; Parameters: "remove NovaPOS-Backend confirm"; Flags: runhidden; RunOnceId: "RemoveService"
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""NovaPOS-8000"""; Flags: runhidden; RunOnceId: "RemoveFirewall"
@@ -126,8 +126,15 @@ var
   HadAgentConfig: Boolean;
   AgentConfigBackup: String;
   PgPasswordParam: String;
+  RoleParam: String;
+  PrintHostParam: String;
 
-{ 静默安装时没有任何页面可填，支持 /PGPASSWORD=xxx 直接带入 postgres 超级用户密码。 }
+{ 静默/无人值守安装参数（向导页在静默模式下不会出现，必须由命令行带入）：
+    /PGPASSWORD=<postgres 超级用户密码>     必填（静默安装必填；交互安装可留空由页面输入）
+    /ROLE=host|client|none                 打印代理角色：host=本机插热敏机；client=连另一台打印主机；
+                                           none=不装打印代理。不传时沿用任务页勾选（交互安装）。
+    /PRINTHOST=192.168.0.8                 /ROLE=client 时必填：打印主机（插热敏机那台电脑）的 IP。
+  例：NovaPOS_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PGPASSWORD=xxx /ROLE=host }
 function InitializeSetup(): Boolean;
 var
   I: Integer;
@@ -135,10 +142,35 @@ var
 begin
   Result := True;
   PgPasswordParam := '';
+  RoleParam := '';
+  PrintHostParam := '';
   for I := 1 to ParamCount do begin
     S := ParamStr(I);
     if CompareText(Copy(S, 1, 12), '/PGPASSWORD=') = 0 then
-      PgPasswordParam := Copy(S, 13, Length(S));
+      PgPasswordParam := Copy(S, 13, Length(S))
+    else if CompareText(Copy(S, 1, 6), '/ROLE=') = 0 then
+      RoleParam := LowerCase(Trim(Copy(S, 7, Length(S))))
+    else if CompareText(Copy(S, 1, 10), '/PRINTHOST=') = 0 then
+      PrintHostParam := Trim(Copy(S, 11, Length(S)));
+  end;
+
+  if (RoleParam <> '') and (RoleParam <> 'host') and (RoleParam <> 'client') and (RoleParam <> 'none') then begin
+    Log('Invalid /ROLE=' + RoleParam + ' (expected host, client or none)');
+    SuppressibleMsgBox('Valor no válido para /ROLE=. Use /ROLE=host, /ROLE=client o /ROLE=none.', mbError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
+  if WizardSilent and (PgPasswordParam = '') then begin
+    Log('Silent install requires /PGPASSWORD=<postgres superuser password>');
+    SuppressibleMsgBox('La instalación silenciosa requiere /PGPASSWORD=<contraseña de postgres>.', mbError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
+  if (RoleParam = 'client') and (PrintHostParam = '') then begin
+    Log('Client role requires /PRINTHOST=<IP of the PC with the printer>');
+    SuppressibleMsgBox('El rol client requiere /PRINTHOST=<IP de la PC con la impresora>. Ejemplo: /PRINTHOST=192.168.0.8', mbError, MB_OK, IDOK);
+    Result := False;
+    Exit;
   end;
 end;
 
@@ -314,6 +346,45 @@ begin
     'escriba aquí la IP de esa PC. Ejemplo: 192.168.0.8' + #13#10 + #13#10 +
     'Este paso configura la impresora y el agente automáticamente.');
   PrintHostPage.Add('IP de la PC con la impresora:', False);
+  if PrintHostParam <> '' then
+    PrintHostPage.Values[0] := PrintHostParam;
+end;
+
+{ 卸载时判断打印代理是否装过：看程序目录里有没有 uninstall-autostart.ps1（比任务状态可靠）。 }
+function HasPrintAgentInstalled(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\print-agent\windows\uninstall-autostart.ps1'));
+end;
+
+{ 打印代理是否启用：命令行 /ROLE= 优先（静默无人值守），否则沿用任务页勾选。 }
+function WantPrintAgent(): Boolean;
+begin
+  if RoleParam = 'none' then
+    Result := False
+  else if (RoleParam = 'host') or (RoleParam = 'client') then
+    Result := True
+  else
+    Result := IsTaskSelected('printagent');
+end;
+
+function IsPrintHost(): Boolean;
+begin
+  if RoleParam = 'host' then
+    Result := True
+  else if RoleParam <> '' then
+    Result := False
+  else
+    Result := IsTaskSelected('printagent') and IsTaskSelected('printerhost');
+end;
+
+function IsPrintClient(): Boolean;
+begin
+  if RoleParam = 'client' then
+    Result := True
+  else if RoleParam <> '' then
+    Result := False
+  else
+    Result := IsTaskSelected('printagent') and (not IsTaskSelected('printerhost'));
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -321,7 +392,7 @@ begin
   Result := False;
   if PageID = PrintHostPage.ID then
   begin
-    if (not IsTaskSelected('printagent')) or IsTaskSelected('printerhost') then
+    if (not WantPrintAgent()) or IsPrintHost() then
       Result := True;
   end;
 end;
@@ -355,16 +426,6 @@ begin
   if (Part = '') or (StrToIntDef(Part, -1) < 0) or (StrToIntDef(Part, -1) > 255) then
     Exit;
   Result := (Dots = 3);
-end;
-
-function IsPrintHost(): Boolean;
-begin
-  Result := IsTaskSelected('printagent') and IsTaskSelected('printerhost');
-end;
-
-function IsPrintClient(): Boolean;
-begin
-  Result := IsTaskSelected('printagent') and (not IsTaskSelected('printerhost'));
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -469,9 +530,36 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  HostFile: String;
 begin
   Result := '';
   NeedsRestart := False;
+
+  // 打印客户端需要打印主机的 IP：交互模式由向导页写进 {tmp}\novapos-print-host.txt；
+  // 静默模式必须通过 /PRINTHOST= 带入，这里校验并落文件（[Run] 的 configure-role 读它）。
+  if IsPrintClient() then
+  begin
+    HostFile := ExpandConstant('{tmp}\novapos-print-host.txt');
+    if PrintHostParam <> '' then
+    begin
+      if not IsIPv4(PrintHostParam) then
+      begin
+        Result := 'La IP de /PRINTHOST no es válida. Ejemplo: /PRINTHOST=192.168.0.8';
+        Exit;
+      end;
+      if not SaveStringToFile(HostFile, PrintHostParam, False) then
+      begin
+        Result := 'No se pudo guardar la IP de la impresora (/PRINTHOST).';
+        Exit;
+      end;
+    end
+    else if not FileExists(HostFile) then
+    begin
+      Result := 'Falta la IP de la PC con la impresora: pase /PRINTHOST=192.168.0.8 (o /ROLE=host si esta PC tiene la impresora).';
+      Exit;
+    end;
+  end;
 
   // 升级时必须保住 print-agent 的配置：主机开着 relayEnabled，被冲成 false 就全线打不出来。
   // [InstallDelete] 会整目录删除 print-agent，所以先备份到 tmp，装完再还原。
@@ -607,7 +695,7 @@ begin
   begin
     // [Run] 里那条 PowerShell 装的是登录自启。它失败时安装器本身不会失败，
     // 所以这里必须主动查日志最后说一句，否则用户只会在第二天发现打印没反应。
-    if IsTaskSelected('printagent') and PrintAgentInstallFailed then
+    if WantPrintAgent() and PrintAgentInstallFailed then
       MsgBox('NOVA POS Print Agent no se pudo activar.' + #13#10 + #13#10 +
              'La impresión directa no funcionará hasta resolverlo.' + #13#10 + #13#10 +
              'Detalle en:' + #13#10 +
@@ -619,7 +707,7 @@ begin
     // 这里原先会弹「La impresión todavía no está lista」，但 doctor 在代理刚启动
     // 两秒内就跑，8899 常常还没监听；没装热敏机的门店也会被当成错误。
     // 结果每次静默安装都卡在一个误报对话框上，反而挡交付。
-    if IsTaskSelected('printagent') then
+    if WantPrintAgent() then
       Log('Print doctor: ' + GetDoctorIssues);
     Exit;
   end;

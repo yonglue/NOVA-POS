@@ -1,0 +1,84 @@
+"""无人值守安装（静默安装）参数守卫：/ROLE=、/PRINTHOST=、/PGPASSWORD=。"""
+from __future__ import annotations
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _iss() -> str:
+    return (ROOT / "deploy/NovaPOS.iss").read_text(encoding="utf-8")
+
+
+def _docs() -> str:
+    return (ROOT / "docs/UNATTENDED_INSTALL.md").read_text(encoding="utf-8")
+
+
+def test_installer_parses_unattended_parameters():
+    iss = _iss()
+    assert "RoleParam" in iss and "PrintHostParam" in iss
+    assert "'/ROLE='" in iss
+    assert "'/PRINTHOST='" in iss
+    assert "'/PGPASSWORD='" in iss
+    # 静默安装必填校验
+    assert "WizardSilent and (PgPasswordParam = '')" in iss
+    assert "(RoleParam = 'client') and (PrintHostParam = '')" in iss
+    assert "RoleParam <> 'host'" in iss and "RoleParam <> 'client'" in iss and "RoleParam <> 'none'" in iss
+    for msg in ("/PGPASSWORD=", "/PRINTHOST=", "/ROLE="):
+        assert msg in iss
+
+
+def test_print_agent_gating_uses_want_print_agent_instead_of_tasks():
+    iss = _iss()
+    # 任务页勾选只作为交互安装的后备；/ROLE= 通过函数接管所有打印代理入口
+    assert "Tasks: printagent" not in iss
+    for marker in (
+        '; Check: WantPrintAgent',
+        '; Check: IsPrintHost',
+        '; Check: IsPrintClient',
+        '; Check: HasPrintAgentInstalled',
+    ):
+        assert marker in iss
+    assert iss.count("Check: WantPrintAgent") == 4  # Files / Icons / Run(自启) / Run(doctor)
+    assert "function WantPrintAgent(): Boolean;" in iss
+    assert "function HasPrintAgentInstalled(): Boolean;" in iss
+    # 卸载时不再依赖 IsTaskSelected
+    assert 'RunOnceId: "StopPrintAgent"; Check: HasPrintAgentInstalled' in iss
+    # /ROLE= 优先逻辑
+    assert "if RoleParam = 'none' then" in iss
+    assert "else if (RoleParam = 'host') or (RoleParam = 'client') then" in iss
+    assert "if RoleParam = 'host' then" in iss
+    assert "if RoleParam = 'client' then" in iss
+
+
+def test_client_role_writes_host_file_in_silent_install():
+    iss = _iss()
+    prep = iss[iss.index("function PrepareToInstall"):iss.index("function RunPostInstall")]
+    assert "novapos-print-host.txt" in prep
+    assert "IsIPv4(PrintHostParam)" in prep
+    assert "SaveStringToFile(HostFile, PrintHostParam, False)" in prep
+    assert "Falta la IP de la PC con la impresora" in prep
+    # 交互安装的输入页支持预填 /PRINTHOST=
+    assert "PrintHostPage.Values[0] := PrintHostParam" in iss
+
+
+def test_unattended_install_docs_cover_all_roles_and_requirements():
+    doc = _docs()
+    for needle in (
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        "/PGPASSWORD=",
+        "/ROLE=host",
+        "/ROLE=client",
+        "/ROLE=none",
+        "/PRINTHOST=192.168.0.8",
+        "NovaPOS-Backend",
+        "post_install.log",
+        "superadmin.txt",
+        "lan_info.txt",
+        "Start-Process",
+    ):
+        assert needle in doc, f"UNATTENDED_INSTALL.md 缺少 {needle}"
+    acceptance = (ROOT / "docs/WINDOWS_INSTALL_ACCEPTANCE.md").read_text(encoding="utf-8")
+    assert "docs/UNATTENDED_INSTALL.md" in acceptance

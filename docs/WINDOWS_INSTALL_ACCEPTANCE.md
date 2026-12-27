@@ -23,6 +23,10 @@
 - [ ] 计划任务 `NovaPOS-Backup` 存在（每天 03:00）
 - [ ] 桌面/开始菜单有 NOVA POS 图标
 
+- [ ] （无人值守，见 `docs/UNATTENDED_INSTALL.md`）静默主机安装：`NovaPOS_Setup_<版本>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PGPASSWORD=<postgres密码> /ROLE=host`，无向导弹出，退出码 0，`post_install.log` 以 `post_install done` 结尾
+- [ ] （无人值守）静默分机安装 `/ROLE=client /PRINTHOST=<主机IP>`：打印代理配置为 client 且 `logs/print-role.log` 无 ERROR
+- [ ] （无人值守）`/ROLE=none` 不安装 `print-agent` 目录；缺 `/PRINTHOST=` 或 `/PGPASSWORD=` 时安装前失败并给出明确提示
+
 ## 2. 首次启动与桌面客户端
 
 - [ ] 双击桌面图标：先出现启动页（右下角版本号 = 本次版本），再进登录窗（520×760 无边框）
