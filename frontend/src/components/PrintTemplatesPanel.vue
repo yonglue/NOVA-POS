@@ -1134,7 +1134,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted } from "vue";
 import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardList, GripVertical, Hand, Keyboard, Maximize2, Minimize2, MoreHorizontal, Move, Redo2, RotateCcw, Undo2 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
@@ -1145,8 +1145,8 @@ import { useNotifications } from "../composables/useNotifications";
 import { usePrintAgent } from "../composables/usePrintAgent";
 import { rendererKindLabel } from "../utils/print/previewSwitcher";
 import { packageActionClass } from "../utils/print/templatePackage";
-import { isEditableTarget, useDraftHistory } from "../composables/useDraftHistory";
-import { ZOOM_PRESETS, ZOOM_STEP, usePreviewViewport } from "../composables/usePreviewViewport";
+import { useDraftHistory } from "../composables/useDraftHistory";
+import { ZOOM_PRESETS, usePreviewViewport } from "../composables/usePreviewViewport";
 import TemplateCalibrationBar from "./print/TemplateCalibrationBar.vue";
 import TemplateImportReviewModal from "./print/TemplateImportReviewModal.vue";
 import TemplateListSidebar from "./print/TemplateListSidebar.vue";
@@ -1165,52 +1165,35 @@ import { usePrintTemplateTransfer } from "../composables/usePrintTemplateTransfe
 import { usePrintTemplatePreview } from "../composables/usePrintTemplatePreview";
 import { usePrintTemplatePreviewBridge } from "../composables/usePrintTemplatePreviewBridge";
 import { usePrintTemplateOptions } from "../composables/usePrintTemplateOptions";
+import { usePrintTemplatePanelState } from "../composables/usePrintTemplatePanelState";
+import {
+  A4_LAYOUT_BLOCKS,
+  A4_POSITION_DOCS,
+  LABEL_LAYOUT_BLOCKS,
+  LAYOUT_STYLE_DEFAULTS,
+  LAYOUT_STYLE_KEYS,
+  PDF_FREE_LAYOUT_PAPERS,
+  usePrintTemplateLayoutTargets,
+} from "../composables/usePrintTemplateLayoutTargets";
+import { usePrintTemplatePanelFlow } from "../composables/usePrintTemplatePanelFlow";
 
 const { showToast } = useNotifications();
 const { printReceipt } = usePrintAgent();
 
-const meta = ref(null);
-const combos = ref([]);
-const loadingList = ref(true);
-const current = ref(null);
-const loadingDetail = ref(false);
-const draft = ref(null);
-const savedSnapshot = ref("");
-const nameInput = ref("");
-const noteInput = ref("");
-const versions = ref([]);
-const saving = ref(false);
-const resetting = ref(false);
-const deletingDraft = ref(false);
-const deletingDraftVersion = ref(0);
-const copyLayoutMenuOpen = ref(false);
-const copyingLayout = ref(false);
-const deleteDraftDialogVisible = ref(false);
-const deleteDraftTargetVersion = ref(null);
-const discardDialogVisible = ref(false);
-const discardTargetCombo = ref(null);
-const activating = ref(0);
-const importInput = ref(null);
-const exportingPackage = ref(false);
-const previewingPackage = ref(false);
-const importReviewBusy = ref(false);
-const pendingPackage = ref(null);
-const shortcutsOpen = ref(false);
-const preflightOpen = ref(false);
-const importReview = ref(null);
-const diffOpen = ref(false);
-const diffVersion = ref(0);
-const diffRows = ref([]);
-
-const editorOpen = ref(false);
-const openBasic = ref(false);
-const openPresets = ref(false);
-const openBlocks = ref({});
-const openVersions = ref(false);
-const blockMenuType = ref("");
-const moreMenuOpen = ref(false);
-const dragIndex = ref(-1);
-const dragOverIndex = ref(-1);
+const {
+  meta, combos, loadingList, current, loadingDetail, draft, savedSnapshot,
+  nameInput, noteInput, versions, saving, resetting, deletingDraft, deletingDraftVersion,
+  copyLayoutMenuOpen, copyingLayout, deleteDraftDialogVisible, deleteDraftTargetVersion,
+  discardDialogVisible, discardTargetCombo, activating, importInput, exportingPackage,
+  previewingPackage, importReviewBusy, pendingPackage, shortcutsOpen, preflightOpen,
+  importReview, diffOpen, diffVersion, diffRows, editorOpen, openBasic, openPresets,
+  openBlocks, openVersions, blockMenuType, moreMenuOpen, dragIndex, dragOverIndex,
+  selectedLayoutBlock, previewEditPage, previewPageCount, layoutMode, layoutBaseline,
+  layoutEntryDraft, layoutEntryPositions, layoutCapturedPositions, layoutAutoCaptured,
+  layoutOverlap, previewOverflow, previewOverflowBlockTypes, selectedElementId,
+  selectedElementIds, dirty, statusLabel, statusClass, onPreviewLoad,
+  setPreviewLoadHandler, flashBlock, focusBlock, cleanupFocusTimer,
+} = usePrintTemplatePanelState();
 
 const {
   a4ContentSize,
@@ -1276,14 +1259,6 @@ const {
   versions,
 });
 
-const selectedLayoutBlock = ref("");
-const previewEditPage = ref(1);
-const previewPageCount = ref(1);
-let previewLoadHandler = null;
-function onPreviewLoad() {
-  previewLoadHandler?.();
-}
-
 const calibrationApi = useCalibration(draft);
 const {
   calibrationMode,
@@ -1311,7 +1286,7 @@ const previewApi = usePrintTemplatePreview({
   getA4LayoutTarget: () => isA4LayoutTarget.value,
   getElementList: () => elementList.value,
   getLayoutActive: () => isLayoutActive.value,
-  onPreviewLoad: () => onPreviewLoad(),
+  onPreviewLoad,
   previewEditPage,
   previewPageCount,
   selectedLayoutBlock,
@@ -1343,6 +1318,14 @@ const {
   setPreviewEditPage,
   stepPreviewEditPage,
 } = previewApi;
+
+const { isLabelLayoutTarget, isA4LayoutTarget, isLayoutTarget, isLayoutActive } = usePrintTemplateLayoutTargets({
+  current,
+  draft,
+  family,
+  previewHtml,
+  layoutMode,
+});
 
 const previewViewportApi = usePreviewViewport({
   previewFrame,
@@ -1382,66 +1365,6 @@ const {
   onPanWindowBlur,
 } = previewViewportApi;
 
-function pickCombo(combo) {
-  comboMenuOpen.value = false;
-  switchCombo(combo);
-}
-
-async function toggleFocusCanvas() {
-  focusCanvas.value = !focusCanvas.value;
-  await nextTick();
-  refitIfFollowing();
-}
-
-function selectDoc(group) {
-  editorOpen.value = true;
-  if (current.value && current.value.doc_type === group.doc_type) return;
-  const keepPaper = current.value
-    ? group.items.find((combo) => combo.paper === current.value.paper)
-    : null;
-  const target = keepPaper || group.items[0];
-  if (target) selectCombo(target);
-}
-
-function closeEditor() {
-  invalidatePreview();
-  calibrationMode.value = false;
-  revertUnchangedLayoutOnExit();
-  layoutMode.value = false;
-  layoutBaseline.value = {};
-  clearLayoutEntryState();
-  focusCanvas.value = false;
-  panMode.value = false;
-  spaceHeld.value = false;
-  blockMenuType.value = "";
-  comboMenuOpen.value = false;
-  zoomMenuOpen.value = false;
-  moreMenuOpen.value = false;
-  shortcutsOpen.value = false;
-  preflightOpen.value = false;
-  importReview.value = null;
-  editorOpen.value = false;
-}
-
-function onEditorVisible(visible) {
-  if (!visible) {
-    invalidatePreview();
-    revertUnchangedLayoutOnExit();
-    layoutMode.value = false;
-    layoutBaseline.value = {};
-    clearLayoutEntryState();
-    focusCanvas.value = false;
-    panMode.value = false;
-    spaceHeld.value = false;
-    comboMenuOpen.value = false;
-    zoomMenuOpen.value = false;
-    shortcutsOpen.value = false;
-    preflightOpen.value = false;
-    importReview.value = null;
-  }
-  editorOpen.value = visible;
-}
-
 const {
   onDragStart,
   onDragOver,
@@ -1478,81 +1401,6 @@ const {
   columnDragKey,
   columnDropKey,
 });
-
-const dirty = computed(() => {
-  if (!draft.value) return false;
-  // 进入自由排版时自动采集坐标属于预览态：即使已写入 draft.positions，
-  // 只要几何未变、仅做进入时的临时采集，就不应显示「未保存的更改」。
-  if (
-    layoutMode.value &&
-    layoutAutoCaptured.value &&
-    layoutEntryDraft.value &&
-    JSON.stringify(draft.value.positions ?? null) === layoutCapturedPositions.value
-  ) {
-    const probe = JSON.parse(JSON.stringify(draft.value));
-    if (layoutEntryPositions.value == null) delete probe.positions;
-    else probe.positions = JSON.parse(JSON.stringify(layoutEntryPositions.value));
-    if (JSON.stringify(probe) === layoutEntryDraft.value) {
-      return JSON.stringify(probe) !== savedSnapshot.value;
-    }
-  }
-  return JSON.stringify(draft.value) !== savedSnapshot.value;
-});
-
-
-function statusLabel(status) {
-  if (status === "active") return localize("Activa");
-  if (status === "draft") return localize("Borrador");
-  return localize("Archivada");
-}
-function statusClass(status) {
-  if (status === "active") return "bg-success/15 text-success";
-  if (status === "draft") return "bg-warning/15 text-warning";
-  return "bg-surface text-muted";
-}
-
-const layoutMode = ref(false);
-const layoutBaseline = ref({});
-// 进入自由排版时临时生成的坐标：若未手动改动几何/样式，退出时自动还原，不计入未保存更改。
-const layoutEntryDraft = ref("");
-const layoutEntryPositions = ref(null);
-const layoutCapturedPositions = ref("");
-const layoutAutoCaptured = ref(false);
-const layoutOverlap = ref(0);
-const previewOverflow = ref(0);
-const previewOverflowBlockTypes = ref([]);
-const A4_LAYOUT_BLOCKS = ["header", "parties", "items", "totals", "payments", "notes", "signatures"];
-const A4_POSITION_DOCS = ["sales_order", "quotation", "purchase_order"];
-const PDF_FREE_LAYOUT_PAPERS = ["a4", "a5", "letter"];
-const LABEL_LAYOUT_BLOCKS = ["name", "barcode", "price", "product_code", "type"];
-const LAYOUT_STYLE_DEFAULTS = {
-  font_scale: 100,
-  align: "auto",
-  padding_mm: 0,
-  border: false,
-  border_width_mm: 0.3,
-  border_color: "#94a3b8",
-  background_color: "",
-};
-const LAYOUT_STYLE_KEYS = Object.keys(LAYOUT_STYLE_DEFAULTS);
-const selectedElementId = ref("");
-const selectedElementIds = ref([]);
-const isLabelLayoutTarget = computed(
-  () => Boolean(draft.value && current.value && current.value.doc_type === "label" && family.value === "label" && previewHtml.value),
-);
-const isA4LayoutTarget = computed(
-  () => Boolean(
-    draft.value &&
-      current.value &&
-      PDF_FREE_LAYOUT_PAPERS.includes(current.value.paper) &&
-      current.value.renderer === "pdf" &&
-      family.value === "pdf" &&
-      A4_POSITION_DOCS.includes(current.value.doc_type) &&
-      previewHtml.value,
-  ),
-);
-const isLayoutTarget = computed(() => isLabelLayoutTarget.value || isA4LayoutTarget.value);
-const isLayoutActive = computed(() => layoutMode.value && isLayoutTarget.value);
 
 function activateElementLayout() {
   if (!layoutMode.value && isLayoutTarget.value) toggleLayout();
@@ -1831,31 +1679,34 @@ const {
   zoomMenuOpen,
 });
 
-function onHistoryKeydown(e) {
-  if (!editorOpen.value || shortcutsOpen.value || importReview.value || !(e.ctrlKey || e.metaKey)) return;
-  if (isEditableTarget(e.target)) return;
-  const key = String(e.key || "").toLowerCase();
-  if (key === "=" || key === "+") {
-    e.preventDefault();
-    stepZoom(ZOOM_STEP);
-    return;
-  }
-  if (key === "-") {
-    e.preventDefault();
-    stepZoom(-ZOOM_STEP);
-    return;
-  }
-  if (key === "0") {
-    e.preventDefault();
-    resetZoom();
-    return;
-  }
-  if (key !== "z" && key !== "y") return;
-  e.preventDefault();
-  if (key === "y" || (key === "z" && e.shiftKey)) redoDraft();
-  else undoDraft();
-}
-
+const { pickCombo, toggleFocusCanvas, selectDoc, closeEditor, onEditorVisible, onHistoryKeydown } =
+  usePrintTemplatePanelFlow({
+    blockMenuType,
+    calibrationMode,
+    clearLayoutEntryState,
+    comboMenuOpen,
+    current,
+    editorOpen,
+    focusCanvas,
+    importReview,
+    invalidatePreview,
+    layoutBaseline,
+    layoutMode,
+    moreMenuOpen,
+    panMode,
+    preflightOpen,
+    redoDraft,
+    refitIfFollowing,
+    resetZoom,
+    revertUnchangedLayoutOnExit,
+    selectCombo,
+    shortcutsOpen,
+    spaceHeld,
+    stepZoom,
+    switchCombo,
+    undoDraft,
+    zoomMenuOpen,
+  });
 
 const {
   exportJson,
@@ -1937,27 +1788,11 @@ const { onPreviewLoad: runPreviewLoad } = usePrintTemplatePreviewBridge({
   selectedElementIds,
   selectedLayoutBlock,
 });
-previewLoadHandler = runPreviewLoad;
-
-const flashBlock = ref("");
-let flashTimer = null;
-function focusBlock(type) {
-  openBlocks.value = { ...openBlocks.value, [type]: true };
-  flashBlock.value = type;
-  if (flashTimer) clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => {
-    flashBlock.value = "";
-  }, 1200);
-  nextTick(() => {
-    document
-      .querySelector(`[data-testid="print-block-${type}"]`)
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-  });
-}
+setPreviewLoadHandler(runPreviewLoad);
 
 onBeforeUnmount(() => {
   flushElementNudgeTimer();
-  if (flashTimer) clearTimeout(flashTimer);
+  cleanupFocusTimer();
   stopHistoryTimer();
   cancelZoomResizeRaf();
   window.removeEventListener("keydown", onHistoryKeydown);
