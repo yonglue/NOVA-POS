@@ -18,7 +18,7 @@ from sqlmodel import Session
 
 from app import __version__
 from app.database import get_session
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequirePermission, get_current_actor
 
 router = APIRouter()
 
@@ -72,6 +72,17 @@ def get_version():
     }
 
 
+@router.get("/api/system/update-check")
+def update_check(
+    force: bool = Query(False),
+    _actor: Actor = Depends(get_current_actor),
+):
+    """查询最新发布版本（只提示，不自动下载/安装）。需登录。"""
+    from app.services.update_check import check_for_update
+
+    return check_for_update(force=force)
+
+
 @router.get("/api/system/lan-info")
 def get_lan_info(request: Request):
     return {
@@ -114,6 +125,38 @@ def integrity_check_details(
         )
     except ValueError:
         raise HTTPException(status_code=400, detail="Categoría de verificación no válida")
+
+
+@router.get("/api/system/diagnostics")
+def download_diagnostics(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("db:maintenance")),
+):
+    """一键诊断包：脱敏配置 + 最近日志 + 打印机清单，供远程排查。"""
+    from app import config as app_config
+    from app.services.audit import log_action
+    from app.services.diagnostics import build_diagnostics_zip
+
+    data, filename = build_diagnostics_zip(
+        base_dir=app_config.BASE_DIR,
+        build_date=BUILD_DATE,
+    )
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="DIAGNOSTICS_EXPORT",
+        details=f"Descargó paquete de diagnóstico ({filename})",
+    )
+    session.commit()
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/api/system/print-test-a4")

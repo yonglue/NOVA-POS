@@ -56,7 +56,10 @@ if not exist "%~dp0..\dist\win\novapos-print-agent-win64\node\node.exe" (
 
 cd /d "%~dp0"
 
-"%ISCC%" NovaPOS.iss
+REM 版本号由上面从 app\__init__.py 读取的 APP_VERSION 传入，iss 不再手写版本号
+set "WV2_DEFINE="
+if exist "%~dp0redist\MicrosoftEdgeWebview2Setup.exe" set "WV2_DEFINE=/DWebView2Bootstrapper=1"
+"%ISCC%" /DMyAppVersion=%APP_VERSION% %WV2_DEFINE% NovaPOS.iss
 
 if errorlevel 1 (
     echo.

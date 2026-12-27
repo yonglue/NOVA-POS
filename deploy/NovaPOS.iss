@@ -2,12 +2,18 @@
 ; Compatible with Inno Setup 6.x and 7.x
 
 #define MyAppName "NOVA POS"
-#define MyAppVersion "4.12.8"
+; 版本号唯一来源：app/__init__.py 的 __version__。
+; deploy\build_setup.bat 与 .github/workflows/windows-build.yml 会读取它，
+; 再通过 ISCC /DMyAppVersion=<版本> 传入；不要在本文件手写版本号。
+#ifndef MyAppVersion
+  #error MyAppVersion is not defined: build with deploy\build_setup.bat or pass /DMyAppVersion=<app.__version__>
+#endif
 #define MyAppPublisher "Elias Liang"
 #define MyAppContactEmail "l19928921314@gmail.com"
 #define MyAppExeName "NovaPOS.exe"
 #define PgInstallerName "postgresql-16.x-windows-x64.exe"
 #define PrintAgentPayload "..\dist\win\novapos-print-agent-win64"
+#define WEBVIEW2_GUID "{F3017226-F98A-4B49-8F2D-9C9A3F0F5E1A}"
 
 [Setup]
 AppId={{2C7A9E14-88B3-4F62-9D5A-6F1E3B7C4A21}
@@ -51,6 +57,10 @@ Source: "..\dist\NovaPOS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdi
 Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: dontcopy noencryption
+; WebView2 Runtime 引导程序：CI 下载到 deploy\redist 并通过 /DWebView2Bootstrapper=1 打开；本地没有则跳过
+#ifdef WebView2Bootstrapper
+Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{app}\deploy\redist"; Flags: ignoreversion
+#endif
 Source: "..\scripts\get_machine_id.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "post_install.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "backup_pre_upgrade.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
@@ -83,6 +93,10 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Name: "{group}\NOVA POS Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Tasks: printagent
 
 [Run]
+#ifdef WebView2Bootstrapper
+; 0) 缺 WebView2 Runtime 时静默安装（已装则跳过）；launcher 启动时还会再查一次兜底
+Filename: "{app}\deploy\redist\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Instalando Microsoft Edge WebView2 Runtime..."; Flags: runhidden waituntilterminated postinstall; Check: IsWebView2Missing
+#endif
 ; 1) 按角色写配置：主机开中继并探测队列名、放行 9100；客户端建 TCP/IP 端口与 POS-80 队列。
 ;    这两步需要管理员身份（建端口、改防火墙），所以不加 runasoriginaluser。
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role host -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Tasks: printagent; Check: IsPrintHost
@@ -173,6 +187,31 @@ var
   B, S: String;
 begin
   Result := FindPostgreSQL(B, S);
+end;
+
+function IsWebView2Missing(): Boolean;
+var
+  Pv: String;
+begin
+  Pv := '';
+  if RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{#WEBVIEW2_GUID}', 'pv', Pv) and (Pv <> '') and (Pv <> '0.0.0.0') then
+  begin
+    Result := False;
+    Exit;
+  end;
+  Pv := '';
+  if RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{#WEBVIEW2_GUID}', 'pv', Pv) and (Pv <> '') and (Pv <> '0.0.0.0') then
+  begin
+    Result := False;
+    Exit;
+  end;
+  Pv := '';
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{#WEBVIEW2_GUID}', 'pv', Pv) and (Pv <> '') and (Pv <> '0.0.0.0') then
+  begin
+    Result := False;
+    Exit;
+  end;
+  Result := True;
 end;
 
 function GetPgPassword(Param: String): String;

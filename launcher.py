@@ -253,6 +253,107 @@ def _app_version() -> str:
         return ""
 
 
+WEBVIEW2_CLIENT_GUID = "{F3017226-F98A-4B49-8F2D-9C9A3F0F5E1A}"
+WEBVIEW2_DOWNLOAD_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+WEBVIEW2_BOOTSTRAPPER_NAME = "MicrosoftEdgeWebview2Setup.exe"
+
+
+def _webview2_reg_locations():
+    return (
+        ("HKLM", "SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\" + WEBVIEW2_CLIENT_GUID),
+        ("HKLM", "SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\" + WEBVIEW2_CLIENT_GUID),
+        ("HKCU", "Software\\Microsoft\\EdgeUpdate\\Clients\\" + WEBVIEW2_CLIENT_GUID),
+    )
+
+
+def _read_webview2_version(reg_module=None) -> str:
+    """读取已安装的 WebView2 Runtime 版本号；未安装或读取失败返回空串。
+
+    reg_module 可注入（测试用）；Windows 上默认用 winreg。
+    """
+    if reg_module is None:
+        try:
+            import winreg as reg_module
+        except ImportError:
+            return ""
+    for hive_name, path in _webview2_reg_locations():
+        hive = getattr(
+            reg_module,
+            "HKEY_LOCAL_MACHINE" if hive_name == "HKLM" else "HKEY_CURRENT_USER",
+            None,
+        )
+        key = None
+        try:
+            key = reg_module.OpenKey(hive, path)
+            pv, _ = reg_module.QueryValueEx(key, "pv")
+        except OSError:
+            continue
+        finally:
+            if key is not None:
+                try:
+                    reg_module.CloseKey(key)
+                except Exception:
+                    pass
+        pv = str(pv or "").strip()
+        if pv and pv != "0.0.0.0":
+            return pv
+    return ""
+
+
+def _webview2_available(platform_name=None, reg_module=None) -> bool:
+    """WebView2 Runtime 是否可用。非 Windows 平台一律视为可用。"""
+    plat = sys.platform if platform_name is None else platform_name
+    if plat != "win32":
+        return True
+    return bool(_read_webview2_version(reg_module))
+
+
+def _find_webview2_bootstrapper(base_dir: Path):
+    candidates = (
+        base_dir / "deploy" / "redist" / WEBVIEW2_BOOTSTRAPPER_NAME,
+        base_dir / "redist" / WEBVIEW2_BOOTSTRAPPER_NAME,
+        _resource_root(base_dir) / "deploy" / "redist" / WEBVIEW2_BOOTSTRAPPER_NAME,
+    )
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def _install_webview2_runtime(base_dir: Path, logger) -> bool:
+    """静默运行安装器附带的 Evergreen Bootstrapper；成功返回 True。"""
+    exe = _find_webview2_bootstrapper(base_dir)
+    if exe is None:
+        logger.warning("未找到 WebView2 引导安装程序（deploy\\redist\\%s）", WEBVIEW2_BOOTSTRAPPER_NAME)
+        return False
+    import subprocess
+
+    try:
+        logger.info("检测到 WebView2 Runtime 缺失，正在静默安装：%s", exe)
+        proc = subprocess.run([str(exe), "/silent", "/install"], timeout=180)
+        return proc.returncode == 0
+    except Exception as exc:
+        logger.error("WebView2 Runtime 安装失败: %s", exc)
+        return False
+
+
+def _ensure_webview2_runtime(base_dir: Path, logger) -> bool:
+    """Windows 缺 WebView2 Runtime 时：先试安装器自带的引导程序，失败再弹窗指引。"""
+    if _webview2_available():
+        return True
+    logger.warning("WebView2 Runtime 未安装，尝试自动安装")
+    if _install_webview2_runtime(base_dir, logger) and _webview2_available():
+        logger.info("WebView2 Runtime 安装成功")
+        return True
+    logger.error("WebView2 Runtime 不可用，无法创建窗口")
+    _show_error(
+        "NOVA POS 需要 Microsoft Edge WebView2 Runtime 才能显示窗口。\n\n"
+        "请运行安装目录下 deploy\\redist\\MicrosoftEdgeWebview2Setup.exe，"
+        f"或从以下地址下载安装后重新打开 NOVA POS：\n{WEBVIEW2_DOWNLOAD_URL}"
+    )
+    return False
+
+
 _VER_CSS = (
     ".v{position:fixed;right:16px;bottom:12px;font-size:11px;letter-spacing:1.5px;"
     "color:#8FA3C8;font-family:'Segoe UI',Arial,sans-serif}"
@@ -369,6 +470,11 @@ def main_service():
 
 def main():
     _base_dir, log_file, logger = _bootstrap(service_mode=False)
+
+    # Windows 上先确认 WebView2 Runtime 可用；缺失时尝试装安装包自带的引导程序，
+    # 否则直接弹窗指引并退出，避免 pywebview 抛一段看不懂的异常。
+    if not _ensure_webview2_runtime(_base_dir, logger):
+        sys.exit(1)
 
     HOST, PORT = "127.0.0.1", 8000
     # 固定安装实例 ID：注入到 URL，前端会存进 localStorage 并随请求带上，

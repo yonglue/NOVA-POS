@@ -1273,11 +1273,45 @@
 
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm flex flex-col gap-4">
         <h3 class="font-bold text-primary text-base">{{ $tv("Actualizaciones") }}</h3>
-        <AppButton variant="secondary" size="md" block :loading="isCheckingUpdates" :icon="RefreshCw" @click="checkUpdates">
+        <AppButton variant="secondary" size="md" block :loading="isCheckingUpdates" :disabled="isCheckingUpdates" :icon="RefreshCw" data-testid="system-check-updates" @click="checkUpdates">
           {{ isCheckingUpdates ? $tv('Buscando actualizaciones...') : $tv('Buscar Actualizaciones') }}
         </AppButton>
+        <div
+          v-if="updateResult && !isCheckingUpdates"
+          data-testid="system-update-result"
+          class="rounded-lg border px-3 py-2 text-xs leading-relaxed"
+          :class="updateResult.has_update
+            ? 'border-accent/30 bg-accent/10 text-accent'
+            : ((updateResult.error || updateResult.enabled === false) ? 'border-warning/30 bg-warning/10 text-warning' : 'border-success/30 bg-success/10 text-success')"
+        >
+          <p class="font-bold">{{ updateResultLabel }}</p>
+          <a
+            v-if="updateResult.has_update && updateResult.release_url"
+            :href="updateResult.release_url"
+            target="_blank"
+            rel="noopener"
+            class="mt-1 inline-flex items-center gap-1 font-bold underline underline-offset-2"
+          >{{ $tv("Ir a la descarga") }}</a>
+        </div>
         <p class="mt-auto text-[11px] text-muted">{{ $tv("Las actualizaciones se instalan desde el paquete del sistema.") }}</p>
       </div>
+    </div>
+
+    <!-- Paquete de diagnóstico -->
+    <div v-if="canDb" class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4" data-testid="system-diagnostics-card">
+      <div class="flex items-center gap-3 border-b border-line pb-4">
+        <div class="w-10 h-10 rounded-xl bg-info/10 text-info flex items-center justify-center shadow-sm">
+          <Stethoscope :size="20" />
+        </div>
+        <div>
+          <h3 class="font-bold text-primary text-base">{{ $tv("Paquete de diagnóstico") }}</h3>
+          <p class="text-xs text-muted mt-0.5">{{ $tv("Reúna registros y configuración para soporte remoto") }}</p>
+        </div>
+      </div>
+      <p class="text-xs text-muted leading-relaxed">{{ $tv("Genera un archivo ZIP con los registros recientes, la configuración enmascarada (sin contraseñas) y la lista de impresoras. No incluye la base de datos ni archivos de ventas.") }}</p>
+      <AppButton variant="secondary" size="md" :loading="isDownloadingDiagnostics" :disabled="isDownloadingDiagnostics" :icon="Download" data-testid="system-download-diagnostics" @click="downloadDiagnostics">
+        {{ $tv("Descargar paquete de diagnóstico") }}
+      </AppButton>
     </div>
 
     <!-- 账实核对（只读体检） -->
@@ -1567,7 +1601,7 @@ import {
   UploadCloud,
   Eye, EyeOff, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown,
-  FileText, Network, Copy, ClipboardCheck
+  FileText, Network, Copy, ClipboardCheck, Stethoscope
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
@@ -1589,6 +1623,7 @@ import { useFiscalMode } from "../composables/useFiscalMode";
 import { useCashControlMode } from "../composables/useCashControlMode";
 import { useClientCreditControl } from "../composables/useClientCreditControl";
 import { usePrintAgent } from "../composables/usePrintAgent";
+import { useUpdateCheck } from "../composables/useUpdateCheck";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import PrintTemplatesPanel from "./PrintTemplatesPanel.vue";
 const UsersView = defineAsyncComponent(() => import("./UsersView.vue"));
@@ -1611,6 +1646,8 @@ const { t, currentLang } = useI18n();
 const { showToast } = useNotifications();
 const { bcvRate, bcvRateMeta, updateBcvRate, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
+const { checking: isCheckingUpdates, result: updateResult, check: runUpdateCheck } = useUpdateCheck();
+const isDownloadingDiagnostics = ref(false);
 const { setFiscalMode } = useFiscalMode();
 const { isSimpleMode, loadCashControlMode, setCashControlMode } = useCashControlMode();
 const { loadClientCreditControl, setClientCreditControl } = useClientCreditControl();
@@ -1993,7 +2030,6 @@ const integrityUnlinkedLabel = computed(() =>
     { n: integrityInventoryUnlinked.value },
   ),
 );
-const isCheckingUpdates = ref(false);
 const isCheckingPrinter = ref(false);
 const isTestingPrint = ref(false);
 const isTestingA4 = ref(false);
@@ -2713,12 +2749,48 @@ const downloadClientShortcut = () => {
   apiDownload("/api/system/client-shortcut", "NOVA-POS-acceso-directo.bat");
 };
 
-const checkUpdates = () => {
-  isCheckingUpdates.value = true;
-  setTimeout(() => {
-    isCheckingUpdates.value = false;
+const updateResultLabel = computed(() => {
+  const r = updateResult.value;
+  if (!r) return "";
+  if (r.enabled === false) return localize("La verificación de actualizaciones está desactivada");
+  if (r.error) return localize("No se pudo verificar la actualización");
+  if (r.has_update) {
+    return localizeTemplate("Nueva versión disponible: v{version}", {
+      version: r.latest_version || "",
+    });
+  }
+  return localizeTemplate("Ya está en la última versión (v{version})", {
+    version: r.latest_version || r.current_version || "",
+  });
+});
+
+const checkUpdates = async () => {
+  const data = await runUpdateCheck({ force: true });
+  if (!data || data.error) {
+    showToast(localize("No se pudo verificar la actualización"), "error");
+  } else if (data.enabled === false) {
+    showToast(localize("La verificación de actualizaciones está desactivada"), "error");
+  } else if (data.has_update) {
+    showToast(
+      localizeTemplate("Nueva versión disponible: v{version}", {
+        version: data.latest_version || "",
+      }),
+      "success",
+    );
+  } else {
     showToast(localize("Ya está en la última versión"), "success");
-  }, 1500);
+  }
+};
+
+const downloadDiagnostics = async () => {
+  if (isDownloadingDiagnostics.value) return;
+  isDownloadingDiagnostics.value = true;
+  try {
+    const ok = await apiDownload("/api/system/diagnostics", "NOVA-diagnostics.zip");
+    if (ok) showToast(localize("Paquete de diagnóstico descargado"), "success");
+  } finally {
+    isDownloadingDiagnostics.value = false;
+  }
 };
 
 // Seguridad

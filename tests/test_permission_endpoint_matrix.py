@@ -385,7 +385,8 @@ def test_role_templates_cover_all_readonly_guarded_routes(real_auth_client, sess
     ]
     # 2026-12-22：新增 GET /api/clients/collections 与
     # /api/quotations/control-interno/preview/{order_id}，123 → 125。
-    assert len(routes) == 125, f"只读守卫路由数量变化: {len(routes)}"
+    # 2026-12-27：新增 GET /api/system/diagnostics（db:maintenance），125 → 126。
+    assert len(routes) == 126, f"只读守卫路由数量变化: {len(routes)}"
 
     for route_path, checks in routes:
         path = re.sub(r"\{[^}]+\}", "1", route_path)

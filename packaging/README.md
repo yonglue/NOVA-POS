@@ -52,8 +52,12 @@ creates an optional Startup shortcut, launches the agent after install, and
 stops it on uninstall. Compilation and install must still be tested on a real
 Windows machine before release.
 
-Not done yet: code signing, auto-update, crash reporting. Unsigned installers
-will trigger SmartScreen until a certificate is added.
+Code signing: `.github/workflows/windows-build.yml` runs `deploy/sign_windows.ps1`
+automatically when repository secrets `WIN_CERT_PFX_BASE64` / `WIN_CERT_PASSWORD`
+are configured; unsigned installers will trigger SmartScreen until a certificate is
+added. Not done yet: silent auto-update (only the update check + download link in
+Settings → Sistema), crash reporting, and real-hardware acceptance — see
+`docs/WINDOWS_INSTALL_ACCEPTANCE.md`.
 
 ## macOS LaunchAgent
 

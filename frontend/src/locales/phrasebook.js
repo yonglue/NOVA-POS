@@ -5221,4 +5221,15 @@ Object.assign(PHRASEBOOK, {
   "Bloques": { zh: "区块", en: "Blocks" },
   "Elementos libres": { zh: "自由元素", en: "Free elements" },
   "Revise el resumen antes de aplicar los cambios al borrador.": { zh: "确认摘要后应用到当前草稿；保存或发布前不会影响正式模板。", en: "Review the summary before applying changes to the draft; published templates are not affected until you save or publish." },
+  // 系统更新检查与诊断包（BackupView → Sistema）
+  "Ir a la descarga": { zh: "前往下载", en: "Go to download" },
+  "Paquete de diagnóstico": { zh: "诊断包", en: "Diagnostics bundle" },
+  "Reúna registros y configuración para soporte remoto": { zh: "收集日志与配置，方便远程排查", en: "Collect logs and settings for remote support" },
+  "Genera un archivo ZIP con los registros recientes, la configuración enmascarada (sin contraseñas) y la lista de impresoras. No incluye la base de datos ni archivos de ventas.": { zh: "生成一个 ZIP：包含最近的日志、打码后的配置（不含密码）和打印机列表；不包含数据库和业务文件。", en: "Builds a ZIP with recent logs, masked settings (no passwords) and the printer list. It does not include the database or business files." },
+  "Descargar paquete de diagnóstico": { zh: "下载诊断包", en: "Download diagnostics bundle" },
+  "Paquete de diagnóstico descargado": { zh: "诊断包已下载", en: "Diagnostics bundle downloaded" },
+  "No se pudo verificar la actualización": { zh: "无法检查更新", en: "Could not check for updates" },
+  "La verificación de actualizaciones está desactivada": { zh: "更新检查已关闭", en: "Update check is disabled" },
+  "Nueva versión disponible: v{version}": { zh: "发现新版本：v{version}", en: "New version available: v{version}" },
+  "Ya está en la última versión (v{version})": { zh: "已是最新版本（v{version}）", en: "Already up to date (v{version})" },
 });

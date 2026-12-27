@@ -27,6 +27,10 @@ jobs:
     name: Build installer (x64)
     runs-on: windows-latest
     timeout-minutes: 60
+    # 代码签名证书（可选）：在仓库 Secrets 里配置后自动签名；没配置则跳过，不阻塞发布
+    env:
+      WIN_CERT_PFX_BASE64: ${{ secrets.WIN_CERT_PFX_BASE64 }}
+      WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
 
     steps:
       - name: Checkout
@@ -51,6 +55,29 @@ jobs:
           if (-not (Test-Path "keys/license_public.pem")) {
             throw "keys/license_public.pem missing"
           }
+
+      - name: "Resolve version (single source: app/__init__.py)"
+        shell: pwsh
+        run: |
+          $init = Get-Content app/__init__.py -Raw
+          if ($init -notmatch '__version__\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"') {
+            throw "__version__ not found in app/__init__.py"
+          }
+          $ver = $Matches[1]
+          $pkg = (Get-Content frontend/package.json -Raw | ConvertFrom-Json).version
+          $lock = (Get-Content frontend/package-lock.json -Raw | ConvertFrom-Json).version
+          if ($pkg -ne $ver) { throw "frontend/package.json version ($pkg) != app/__init__.py ($ver)" }
+          if ($lock -ne $ver) { throw "frontend/package-lock.json version ($lock) != app/__init__.py ($ver)" }
+          $sw = Get-Content frontend/public/sw.js -Raw
+          if ($sw -notmatch "CACHE_VERSION = 'v$([regex]::Escape($ver))") {
+            throw "frontend/public/sw.js CACHE_VERSION does not start with v$ver"
+          }
+          $manifest = Get-Content frontend/public/manifest.json -Raw
+          if ($manifest -notmatch "\?v=$([regex]::Escape($ver))") {
+            throw "frontend/public/manifest.json icon version does not match $ver"
+          }
+          Write-Host "Version: $ver"
+          "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Install Python deps
         shell: pwsh
@@ -95,6 +122,23 @@ jobs:
           if (-not (Test-Path "dist/NovaPOS/NovaPOS.exe")) { throw "NovaPOS.exe missing" }
           if (Test-Path "dist/NovaPOS/assets") { throw "assets must not be bundled by PyInstaller" }
 
+      - name: Sign application binary (optional)
+        if: ${{ env.WIN_CERT_PFX_BASE64 != '' }}
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File deploy/sign_windows.ps1 -PfxBase64 $env:WIN_CERT_PFX_BASE64 -Password $env:WIN_CERT_PASSWORD -Files "dist/NovaPOS/NovaPOS.exe"
+
+      - name: Download WebView2 Evergreen Bootstrapper
+        shell: pwsh
+        run: |
+          $dst = "deploy/redist/MicrosoftEdgeWebview2Setup.exe"
+          New-Item -ItemType Directory -Force -Path deploy/redist | Out-Null
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $dst -UseBasicParsing
+          $size = (Get-Item $dst).Length
+          Write-Host ("WebView2 bootstrapper: {0:N0} KB" -f ($size / 1KB))
+          if ($size -lt 300KB) { throw "WebView2 bootstrapper looks truncated" }
+          "WV2_BOOTSTRAPPER=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -110,9 +154,20 @@ jobs:
       - name: Compile installer
         shell: pwsh
         run: |
-          & "$env:ISCC" deploy/NovaPOS.iss
+          # 版本号由 app/__init__.py 解析后传入（NovaPOS.iss 不再手写版本号）
+          $defs = @("/DMyAppVersion=$env:APP_VERSION")
+          if ($env:WV2_BOOTSTRAPPER -eq "1") { $defs += "/DWebView2Bootstrapper=1" }
+          & "$env:ISCC" @defs deploy/NovaPOS.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           Get-ChildItem build_setup | Format-Table Name, Length
+
+      - name: Sign installer (optional)
+        if: ${{ env.WIN_CERT_PFX_BASE64 != '' }}
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem build_setup/NovaPOS_Setup_*.exe | Select-Object -First 1
+          if (-not $setup) { throw "installer not found in build_setup" }
+          pwsh -NoProfile -File deploy/sign_windows.ps1 -PfxBase64 $env:WIN_CERT_PFX_BASE64 -Password $env:WIN_CERT_PASSWORD -Files $setup.FullName
 
       - name: Checksums
         shell: pwsh
@@ -127,7 +182,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = (Get-Content frontend/package.json -Raw | ConvertFrom-Json).version
+          $version = $env:APP_VERSION
           $tag = "v$version-build.$env:GITHUB_RUN_NUMBER"
           $title = "NOVA POS $version build $env:GITHUB_RUN_NUMBER"
           gh release view $tag --json tagName 2>$null | Out-Null

@@ -1,0 +1,108 @@
+# NOVA POS — Windows 安装 / 打印 / 升级 / 回滚 验收清单
+
+> 用途：每次发版或第一次给新客户装机时，在真实 Windows 电脑上照此逐项打勾。
+> 目前仓库里的安装脚本、打印自启脚本还没有完整的真机验收记录，**交付客户前必须先跑完这份清单**。
+
+## 0. 构建前（在 GitHub 或构建机）
+
+- [ ] `app/__init__.py` 的 `__version__` 与 `frontend/package.json`、`package-lock.json`、`sw.js` 缓存版本、`manifest.json` 图标版本一致（CI 的 Resolve version 步骤会强制校验）
+- [ ] `keys/license_public.pem` 存在
+- [ ] （可选）仓库 Secrets 配好 `WIN_CERT_PFX_BASE64`（pfx 的 base64）和 `WIN_CERT_PASSWORD`；CI 会自动签 `NovaPOS.exe` 与 `NovaPOS_Setup_<版本>.exe`
+- [ ] CI 日志里 Resolve version、Download WebView2 Evergreen Bootstrapper、Compile installer 步骤成功
+- [ ] GitHub Release draft 里有 `NovaPOS_Setup_<版本>.exe` 与 `SHA256SUMS.txt`
+- [ ] 记录安装包 SHA256（客户下载后核对）
+
+## 1. 全新安装（干净的 Windows 10/11 x64，建议虚拟机 + 一台真实收银机）
+
+- [ ] 双击 `NovaPOS_Setup_<版本>.exe`；未签名时 SmartScreen 提示「Windows 已保护你的电脑」→ 点「更多信息 → 仍要运行」
+- [ ] 安装向导弹出数据库超级用户密码页、打印角色页（本机有 USB 热敏机 → 勾「这台电脑有热敏打印机」；否则填主机 IP）
+- [ ] 安装过程中 PostgreSQL 16 静默安装成功；`C:\NovaPOS\logs\post_install.log` 无 `[ERROR]`
+- [ ] 服务 `NovaPOS-Backend` 已安装并运行（`services.msc` 或 `nssm status NovaPOS-Backend`）
+- [ ] `C:\NovaPOS\.env`、`license.json` 已生成；`C:\NovaPOS\logs\superadmin.txt` 里有救援账号
+- [ ] 防火墙规则 `NovaPOS-8000` 存在
+- [ ] 计划任务 `NovaPOS-Backup` 存在（每天 03:00）
+- [ ] 桌面/开始菜单有 NOVA POS 图标
+
+## 2. 首次启动与桌面客户端
+
+- [ ] 双击桌面图标：先出现启动页（右下角版本号 = 本次版本），再进登录窗（520×760 无边框）
+- [ ] 登录后窗口铺满工作区（**保留任务栏**），不能拖动缩放
+- [ ] `Ctrl + +/-/0`、触控板双指缩放均无效；右键菜单/翻译弹窗被拦截
+- [ ] 关闭窗口后重新打开能正常进入（后端服务未中断或能自动接管）
+- [ ] 若 WebView2 Runtime 被卸载：安装包目录 `deploy\redist\MicrosoftEdgeWebview2Setup.exe` 存在；启动时自动静默安装成功，或弹窗给出下载地址
+
+## 3. 打印（主机）
+
+- [ ] Windows「打印机和扫描仪」里有 `POS-80` 队列（或对应型号队列）
+- [ ] `C:\NovaPOS\logs\print-agent-install.log` 显示自启安装成功；当前用户 `启动` 文件夹有打印代理快捷方式
+- [ ] `C:\NovaPOS\logs\print-agent-doctor.log` 全部通过（端口、队列、端口指向、防火墙）
+- [ ] 端口 8899 在监听；9100 中继已放行
+- [ ] POS 开一单 → 出 80mm 小票：中西文重音正常（无乱码符号）、折扣行显示、无「RECIBO INTERNO」/「NO VÁLIDO COMO FACTURA」
+- [ ] 标签打印正常（条码/二维码清晰、无乱码）
+- [ ] 拔掉/关掉打印机再打印：界面有明确失败提示，不卡死
+
+## 4. 打印（客户端分机）
+
+- [ ] 安装时填写主机 IP（如 `192.168.1.50`），`configure-role.ps1 -Role client` 成功建出 TCP/IP 端口与队列
+- [ ] 分机 POS 开单 → 主机打印机出纸
+- [ ] 断网/主机关机时分机有失败提示，不静默丢单
+
+## 5. 系统功能回归（重点）
+
+- [ ] Detal 收款设置折扣后：订单历史卡片、每日流水明细、80mm 小票都显示折扣
+- [ ] Detal 发票历史：无「查看 A4 / 打印 A4」；「重打小票」按钮正常
+- [ ] 侧边栏收起时左下角时间显示为 `HH:MM`，不换行不被裁切
+- [ ] 设置 → Sistema：「Buscar Actualizaciones」能返回「已是最新版本 / 发现新版本 + 前往下载 / 无法检查更新」
+- [ ] 设置 → Sistema →「Descargar paquete de diagnóstico」：下载 zip，解压后 `.env` 内容已打码、包含 `logs/` 与 `manifest.json`
+- [ ] 操作日志：登录有 LOGIN_SUCCESS；点退出登录有 LOGOUT；直接关窗退出也有 LOGOUT
+- [ ] 账实核对、备份触发、BCV 汇率、许可证状态正常
+
+## 6. 备份与恢复
+
+- [ ] `C:\NovaPOS\backups` 生成 `backup_*.zip(.enc)`；列表能看到
+- [ ] 手动触发备份成功；按文档完成一次恢复演练
+
+## 7. 升级（在旧版本机器上覆盖安装新版本）
+
+- [ ] 升级前记录：版本号、订单数、最后一张小票
+- [ ] 运行新版 `NovaPOS_Setup_<版本>.exe` 覆盖安装（不卸载旧版）
+- [ ] `C:\NovaPOS\backups\pre-upgrade-*` 已生成升级前快照
+- [ ] `.env`、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`、救援密码保持原样
+- [ ] 升级后版本号为新版；历史数据完整；`verify_upgrade.ps1` 通过
+- [ ] 打印设置、打印模板保留
+- [ ] 若有已保存热敏模板显式关闭了「显示折扣」，升级后需在「打印格式模板」里重新打开
+
+## 8. 回滚（升级失败时）
+
+- [ ] 停止服务：`nssm stop NovaPOS-Backend`
+- [ ] 用 `C:\NovaPOS\backups\pre-upgrade-<时间>\` 的数据库快照恢复数据库（按 `deploy/backup_pre_upgrade.ps1` 同目录的说明或备份恢复流程）
+- [ ] 运行上一版 `NovaPOS_Setup_<旧版本>.exe` 覆盖安装（Release 里保留历史安装包）
+- [ ] 启动后确认版本回退、数据为升级前状态、打印正常
+
+## 9. 卸载
+
+- [ ] 控制面板卸载：服务 `NovaPOS-Backend` 被移除；打印代理自启被移除；计划任务 `NovaPOS-Backup` 被删除；防火墙规则被删除
+- [ ] 卸载后 `C:\NovaPOS` 的业务数据（`.env`、`backups`、`uploads`、`license.json`）**仍保留**
+- [ ] 如需彻底清除，使用 `deploy\purge_novapos.ps1`（会删除全部数据，事先确认备份）
+
+## 10. 多语言与外观
+
+- [ ] 西语（默认）、中文、英文切换后，上述新增文案（更新检查、诊断包）均正确显示
+- [ ] 界面/打印样张/演示数据中无汽车配件行业词
+
+---
+
+### 相关环境变量（后端）
+
+| 变量 | 作用 |
+|---|---|
+| `TK_UPDATE_CHECK_DISABLED=1` | 关闭更新检查（设置页返回「更新检查已关闭」） |
+| `TK_UPDATE_CHECK_URL` | 自定义更新源 JSON 地址（默认查询 GitHub Releases `yonglue/NOVA-POS`） |
+| `TK_UPDATE_CHECK_TOKEN` | 查询 GitHub 私有仓库 Release 的只读令牌（访问 GitHub 时需要） |
+
+### 相关 CI Secrets（可选）
+
+| Secret | 作用 |
+|---|---|
+| `WIN_CERT_PFX_BASE64` | 代码签名证书 pfx 的 base64；配置后自动签 `NovaPOS.exe` 与安装包 |
+| `WIN_CERT_PASSWORD` | pfx 密码 |
