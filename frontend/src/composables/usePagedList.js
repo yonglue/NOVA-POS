@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, getCurrentInstance, onMounted, onScopeDispose, ref, watch } from 'vue'
 
 /**
  * 列表分页的单一实现。
@@ -54,9 +54,17 @@ export function usePagedList(source, options = {}) {
   }
 
   // 页数变少（删除/筛选）时回落到最后一页，避免停留在空页。
-  watch(totalPages, (pages) => {
-    if (currentPage.value > pages) currentPage.value = pages
-  })
+  // 组件内延后到 mounted 再建 watch：watch 首次会同步求值 totalPages，
+  // 若 total 依赖了 setup 后段才声明的 computed（如 ReportsView 的 data），
+  // 会在 setup 期间触发 TDZ（Cannot access 'x' before initialization）。
+  const watchTotalPages = () => {
+    const stop = watch(totalPages, (pages) => {
+      if (currentPage.value > pages) currentPage.value = pages
+    })
+    if (getCurrentInstance()) onScopeDispose(stop)
+  }
+  if (getCurrentInstance()) onMounted(watchTotalPages)
+  else watchTotalPages()
 
   return {
     currentPage,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { nextTick, ref } from 'vue'
+import { computed, defineComponent, h, nextTick, ref } from 'vue'
+import { mount } from '@vue/test-utils'
 
 import { usePagedList } from './usePagedList'
 
@@ -69,5 +70,30 @@ describe('usePagedList 远程模式', () => {
     total.value = 0
     expect(totalPages.value).toBe(1)
     expect(rangeEnd.value).toBe(0)
+  })
+})
+
+describe('usePagedList 组件内惰性监听', () => {
+  it('total 依赖 setup 后段声明时不触发 TDZ，mounted 后仍能回落页码', async () => {
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          const { currentPage, goToPage, totalPages } = usePagedList(null, {
+            pageSize: 10,
+            // eslint-disable-next-line no-use-before-define -- 故意模拟 setup 后段声明导致的 TDZ 场景
+            total: computed(() => Number(data.value.total || 0)),
+          })
+          // 故意声明在使用之后：watch 若在 setup 同步求值会报 Cannot access 'data' before initialization
+          const data = ref({ total: 25 })
+          goToPage(3)
+          return () => h('div', `${currentPage.value}/${totalPages.value}`)
+        },
+      }),
+    )
+
+    await nextTick()
+    expect(wrapper.text()).toBe('3/3')
+
+    wrapper.unmount()
   })
 })
