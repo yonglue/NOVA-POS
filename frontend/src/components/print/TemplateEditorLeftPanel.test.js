@@ -108,4 +108,27 @@ describe("TemplateEditorLeftPanel", () => {
     await wrapper.setProps({ focusCanvas: true });
     expect(wrapper.element.style.display).toBe("none");
   });
+
+  it("emits patch-draft instead of mutating the draft prop", async () => {
+    const { wrapper, draft } = mountPanel({
+      family: "label",
+      labelLayoutOptions: [{ key: "columns", label: "Columnas", type: "number", min: 0, max: 10 }],
+      templateSettingsOptions: [
+        { key: "copies", label: "Copias", type: "number", min: 0, max: 9 },
+        { key: "show_logo", label: "Logo", type: "bool" },
+      ],
+    });
+
+    await wrapper.get('[data-testid="print-setting-copies"]').setValue("3");
+    expect(wrapper.emitted("patch-draft").at(-1)).toEqual([["settings", "copies"], 3]);
+
+    await wrapper.get('[data-testid="print-setting-show_logo"]').setValue(true);
+    expect(wrapper.emitted("patch-draft").at(-1)).toEqual([["settings", "show_logo"], true]);
+
+    await wrapper.get('[data-testid="print-layout-columns"]').setValue("2");
+    expect(wrapper.emitted("patch-draft").at(-1)).toEqual([["layout", "columns"], 2]);
+
+    expect(draft.settings.copies).toBe(1);
+    expect(draft.layout.columns).toBeUndefined();
+  });
 });

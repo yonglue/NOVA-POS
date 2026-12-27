@@ -53,8 +53,8 @@ export default [
         },
       ],
       "vue/multi-word-component-names": "off",
-      // 历史遗留架构债暂降级为 warn，避免为上线 ESLint 做大范围重构；真实运行时 bug 仍保持 error
-      "vue/no-mutating-props": "warn",
+      // 子组件不得改 prop：已在 2026-12 全部清完（40 处），规则升回 error 防回退
+      "vue/no-mutating-props": "error",
       "vue/no-unused-vars": "warn",
     },
   },

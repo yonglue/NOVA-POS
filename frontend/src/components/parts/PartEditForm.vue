@@ -33,7 +33,10 @@ const props = defineProps({
   maxImages: { type: Number, default: 5 },
 });
 
-const emit = defineEmits(["add-files", "remove-existing", "remove-new"]);
+const emit = defineEmits(["add-files", "remove-existing", "remove-new", "update-field"]);
+
+// 表单字段统一通过 update-field 回传，由父级写入正在编辑的 part 对象，避免子组件直接改 prop。
+const setField = (key, value) => emit("update-field", key, value);
 
 const { t } = useI18n();
 
@@ -80,13 +83,13 @@ watch(
   (newVal) => {
     if (hasFmcgPackaging.value) return;
     if (Number(props.part.packaging_qty) <= 1) {
-      props.part.packaging_unit = newVal || "";
-      props.part.packaging_qty = 1;
+      setField("packaging_unit", newVal || "");
+      setField("packaging_qty", 1);
       return;
     }
     if (props.part.packaging_unit === newVal) {
-      props.part.packaging_unit = "";
-      props.part.packaging_qty = 1;
+      setField("packaging_unit", "");
+      setField("packaging_qty", 1);
     }
   },
 );
@@ -125,12 +128,12 @@ const packagingSelection = computed({
   set: (value) => {
     if (hasFmcgPackaging.value) return;
     if (!value) {
-      props.part.packaging_qty = 1;
-      props.part.packaging_unit = props.part.base_unit || "";
+      setField("packaging_qty", 1);
+      setField("packaging_unit", props.part.base_unit || "");
       return;
     }
-    props.part.packaging_unit = value;
-    if (Number(props.part.packaging_qty) <= 1) props.part.packaging_qty = 12;
+    setField("packaging_unit", value);
+    if (Number(props.part.packaging_qty) <= 1) setField("packaging_qty", 12);
   },
 });
 
@@ -157,7 +160,7 @@ const stockBoxText = computed(() => {
 
 const normalizePackagingQty = () => {
   if (hasFmcgPackaging.value) return;
-  props.part.packaging_qty = Math.max(2, Math.trunc(Number(props.part.packaging_qty) || 2));
+  setField("packaging_qty", Math.max(2, Math.trunc(Number(props.part.packaging_qty) || 2)));
 };
 
 const normalizedTaxRate = computed(() => {
@@ -199,7 +202,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <div class="grid grid-cols-2 gap-x-3 gap-y-2.5">
           <div :class="part.id ? 'col-span-1' : 'col-span-2'">
             <BaseInput
-              v-model="part.code"
+              :model-value="part.code"
+              @update:model-value="setField('code', $event)"
               data-testid="part-input-code"
               :data-autofocus="!part.id ? 'true' : undefined"
               size="sm"
@@ -218,7 +222,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           </div>
           <div class="col-span-2">
             <BaseInput
-              v-model="part.name"
+              :model-value="part.name"
+              @update:model-value="setField('name', $event)"
               data-kb-longtext
               size="sm"
               :label="$tv('Descripción *')"
@@ -227,13 +232,13 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           </div>
 
           <div class="col-span-1">
-            <BaseInput v-model="part.brand" size="sm" :label="$tv('Marca')" />
+            <BaseInput :model-value="part.brand" @update:model-value="setField('brand', $event)" size="sm" :label="$tv('Marca')" />
           </div>
           <div class="col-span-1">
-            <BaseSelect v-model="part.category" data-testid="part-category-select" size="sm" :label="$tv('Categoría')" :options="categoryOptions" />
+            <BaseSelect :model-value="part.category" @update:model-value="setField('category', $event)" data-testid="part-category-select" size="sm" :label="$tv('Categoría')" :options="categoryOptions" />
           </div>
           <div class="col-span-2">
-            <BaseInput v-model="part.cross_references" data-kb-longtext size="sm" :label="$tv('Referencia')" />
+            <BaseInput :model-value="part.cross_references" @update:model-value="setField('cross_references', $event)" data-kb-longtext size="sm" :label="$tv('Referencia')" />
           </div>
         </div>
       </div>
@@ -251,7 +256,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2">
           <BaseInput
             v-if="showCost"
-            v-model.number="part.cost_price"
+            :model-value="part.cost_price"
+            @update:model-value="setField('cost_price', $event)"
             data-testid="part-input-cost"
             type="number"
             size="sm"
@@ -259,7 +265,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             :label="$tv('Costo')"
           />
           <PriceMarginInput
-            v-model="part.price"
+            :model-value="part.price"
+            @update:model-value="setField('price', $event)"
             :cost="part.cost_price"
             testid="part-input-price"
             :show-margin="showProfit"
@@ -267,21 +274,24 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             :label="$tv('Precio regular')"
           />
           <PriceMarginInput
-            v-model="part.mayorista_price"
+            :model-value="part.mayorista_price"
+            @update:model-value="setField('mayorista_price', $event)"
             :cost="part.cost_price"
             testid="part-input-mayor1"
             :show-margin="showProfit"
             :label="$tv('Precio Mayor 1')"
           />
           <PriceMarginInput
-            v-model="part.mayor2_price"
+            :model-value="part.mayor2_price"
+            @update:model-value="setField('mayor2_price', $event)"
             :cost="part.cost_price"
             testid="part-input-mayor2"
             :show-margin="showProfit"
             :label="$tv('Precio Mayor 2')"
           />
           <PriceMarginInput
-            v-model="part.mayor3_price"
+            :model-value="part.mayor3_price"
+            @update:model-value="setField('mayor3_price', $event)"
             :cost="part.cost_price"
             testid="part-input-mayor3"
             :show-margin="showProfit"
@@ -308,7 +318,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <div class="grid grid-cols-1 items-end gap-3 xl:grid-cols-3">
           <div>
             <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ $tv('Unidad de venta') }}</label>
-            <BaseSelect v-model="part.base_unit" size="sm" :options="unitOptions" :disabled="hasFmcgPackaging" aria-label="Unidad de venta" />
+            <BaseSelect :model-value="part.base_unit" @update:model-value="setField('base_unit', $event)" size="sm" :options="unitOptions" :disabled="hasFmcgPackaging" aria-label="Unidad de venta" />
           </div>
 
           <div>
@@ -328,7 +338,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
                 <div class="min-w-0 flex-1">
                   <BaseInput
                     v-if="!hasFmcgPackaging"
-                    v-model.number="part.packaging_qty"
+                    :model-value="part.packaging_qty"
+                    @update:model-value="setField('packaging_qty', $event)"
                     type="number"
                     min="2"
                     step="1"
@@ -354,7 +365,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
               <div class="relative min-w-0 flex-1">
                 <BaseInput
                   v-if="!part.id"
-                  v-model.number="part.stock"
+                  :model-value="part.stock"
+                  @update:model-value="setField('stock', $event)"
                   data-testid="part-input-stock"
                   type="number"
                   :min="stockMin"
@@ -388,9 +400,10 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         </div>
 
         <div class="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-3">
-          <BaseInput v-model="part.bin_location" data-testid="part-input-bin" size="sm" :label="t.inventory.colBin" />
+          <BaseInput :model-value="part.bin_location" @update:model-value="setField('bin_location', $event)" data-testid="part-input-bin" size="sm" :label="t.inventory.colBin" />
           <BaseInput
-            v-model.number="part.min_stock"
+            :model-value="part.min_stock"
+            @update:model-value="setField('min_stock', $event)"
             data-testid="part-input-min-stock"
             type="number"
             :min="stockMin"
@@ -414,7 +427,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
               { label: tExt.taxRateReduced, value: 0.08 },
               { label: tExt.taxRateExempt, value: 0 },
             ]"
-            @update:model-value="(value) => (part.tax_rate = value)"
+            @update:model-value="setField('tax_rate', $event)"
           />
         </div>
       </div>

@@ -155,7 +155,8 @@
             <label class="flex items-center gap-1.5 text-xs text-muted">
               {{ $tv("Ancho") }}
               <input
-                v-model.number="draft.paper_size.width_mm"
+                :value="draft.paper_size.width_mm"
+                @input="$emit('patch-draft', ['paper_size', 'width_mm'], numberFromInput($event))"
                 type="number"
                 step="1"
                 :min="labelLimits.width_mm.min"
@@ -166,7 +167,8 @@
             <label class="flex items-center gap-1.5 text-xs text-muted">
               {{ $tv("Alto") }}
               <input
-                v-model.number="draft.paper_size.height_mm"
+                :value="draft.paper_size.height_mm"
+                @input="$emit('patch-draft', ['paper_size', 'height_mm'], numberFromInput($event))"
                 type="number"
                 step="1"
                 :min="labelLimits.height_mm.min"
@@ -188,7 +190,8 @@
               <span class="block text-[11px] leading-tight text-muted">{{ $tv(opt.label) }}</span>
               <select
                 v-if="opt.type === 'enum'"
-                v-model="draft.layout[opt.key]"
+                :value="draft.layout[opt.key]"
+                @change="$emit('patch-draft', ['layout', opt.key], $event.target.value)"
                 :data-testid="`print-layout-${opt.key}`"
                 class="w-full rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-primary outline-none focus:border-accent"
               >
@@ -198,7 +201,8 @@
               </select>
               <input
                 v-else
-                v-model.number="draft.layout[opt.key]"
+                :value="draft.layout[opt.key]"
+                @input="$emit('patch-draft', ['layout', opt.key], numberFromInput($event))"
                 type="number"
                 step="1"
                 :min="opt.min"
@@ -226,7 +230,8 @@
               <input
                 v-if="opt.type === 'bool'"
                 :id="`print-setting-${opt.key}`"
-                v-model="draft.settings[opt.key]"
+                :checked="Boolean(draft.settings[opt.key])"
+                @change="$emit('patch-draft', ['settings', opt.key], $event.target.checked)"
                 type="checkbox"
                 class="mt-0.5 h-4 w-4 shrink-0 accent-accent"
                 :data-testid="`print-setting-${opt.key}`"
@@ -234,7 +239,8 @@
               <input
                 v-else
                 :id="`print-setting-${opt.key}`"
-                v-model.number="draft.settings[opt.key]"
+                :value="draft.settings[opt.key]"
+                @input="$emit('patch-draft', ['settings', opt.key], numberFromInput($event))"
                 type="number"
                 step="1"
                 :min="opt.min"
@@ -311,5 +317,13 @@ defineEmits([
   "set-orientation",
   "set-label-orientation",
   "block-menu-change",
+  "patch-draft",
 ]);
+
+/** 复刻 v-model.number 的转换：能 parseFloat 就用数字，否则保留原字符串（空输入）。 */
+const numberFromInput = (event) => {
+  const raw = event.target.value;
+  const n = parseFloat(raw);
+  return Number.isNaN(n) ? raw : n;
+};
 </script>

@@ -216,6 +216,7 @@
           :clientRif="quoteClientRif || selectedClientDetails?.rif_or_cedula || ''"
           :checkoutError="checkoutError"
           @update:primaryCurrency="primaryCurrency = $event"
+          @update:paymentSplit="applyPaymentSplit"
           @checkout="confirmAndPrint"
           @update:reference="paymentReference = $event"
           @update:discountPercent="setDiscountPercent"
@@ -697,6 +698,8 @@ const emit = defineEmits([
   "switch-sale-mode",
   "open-fiscal-queue",
   "device-ready",
+  "replace-cart",
+  "push-cart-item",
 ]);
 
 const localQuoteClientName = ref("");
@@ -725,15 +728,11 @@ const cartUnitCount = computed(() =>
   ),
 );
 
-// 原地更新父组件购物车，避免每次改数量/价格都清空再重建，
-// 否则表格会丢失当前单元格焦点，键盘流会断。
+// 通过事件让父级原地改写购物车（保持数组引用不变），
+// 避免每次改数量/价格都清空再重建，否则表格会丢失当前单元格焦点、键盘流会断。
 const updateCart = (newCart) => {
   if (!props.cartItems) return;
-  props.cartItems.splice(
-    0,
-    props.cartItems.length,
-    ...(newCart || []).map((item) => ({ ...item })),
-  );
+  emit("replace-cart", newCart || []);
 };
 const activeItemRef = ref(null);
 const exitConfirmVisible = ref(false);
@@ -779,6 +778,13 @@ const paymentSplit = ref({
   cashBs: 0,
   cashUsd: 0,
 });
+
+// PosPaymentPanel 通过 update:paymentSplit 回传新的分账金额；原地合并保持对象引用不变，
+// 避免替换整个对象导致子组件内部依赖 props.paymentSplit 的输入/焦点状态被打断。
+const applyPaymentSplit = (next) => {
+  if (!next) return;
+  Object.assign(paymentSplit.value, next);
+};
 const checkoutModalVisible = ref(false);
 const lastFocusBeforeCheckout = ref(null);
 
@@ -1188,7 +1194,7 @@ const selectAndAddToCart = (part, options = {}) => {
   } else {
     const basePrice = pickPrice(part, "Normal");
     const packagingQty = packagingQtyFor(part);
-    props.cartItems.push({
+    emit("push-cart-item", {
       id: part.id,
       code: part.code,
       name: part.name,
@@ -1304,10 +1310,6 @@ const updateCartUnit = (index, unitCode) => {
 const focusSearch = () => {
   nextTick(() => scanBarRef.value?.focus?.());
 };
-const deleteLastItem = () => {
-  if (props.cartItems.length > 0) props.cartItems.pop();
-};
-
 
 
 
@@ -1663,7 +1665,7 @@ const executeSwitchSaleMode = () => {
   pendingSaleMode.value = null;
   if (!target) return;
   // 只清商品行，客户与折扣保留
-  props.cartItems.splice(0, props.cartItems.length);
+  emit("clear-cart");
   selectedCartIndex.value = 0;
   emit("switch-sale-mode", target);
 };
@@ -1991,7 +1993,6 @@ const confirmAndPrint = async (approval = null) => {
         console.warn("离线小票打印失败:", err);
       });
 
-      props.cartItems.splice(0, props.cartItems.length);
       emit("clear-cart");
       igtfAmountUsd.value = 0;
         paymentReference.value = "";
@@ -2210,8 +2211,7 @@ const confirmAndPrint = async (approval = null) => {
     }
 
     // ============ 核心：结账成功后的终极清空逻辑 ============
-    props.cartItems.splice(0, props.cartItems.length); // 清空表格数据
-    emit("clear-cart"); // 通知父组件清空状态
+    emit("clear-cart"); // 通知父组件清空购物车（父级替换数组触发响应式更新）
     
     // 重置所有支付和客户状态
     paymentSplit.value = { cardPos: 0, biopago: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };

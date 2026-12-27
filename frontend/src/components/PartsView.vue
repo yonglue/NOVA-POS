@@ -307,6 +307,7 @@
               @add-files="addImageFiles"
               @remove-existing="removeExistingImage"
               @remove-new="removeNewImage"
+              @update-field="onPartFieldUpdate"
             />
           </div>
         </Transition>
@@ -838,6 +839,12 @@ const defaultPart = {
   image_url: "", base_unit: "Unidad", packaging_unit: "Unidad", packaging_qty: 1
 };
 const editingPart = ref({ ...defaultPart });
+
+// PartEditForm 通过 update-field 回传字段修改，父级写入正在编辑的 part 对象。
+const onPartFieldUpdate = (key, value) => {
+  if (!editingPart.value) return;
+  editingPart.value[key] = value;
+};
 
 // ---- 列表表格列定义（BaseTable） ----
 const partColumns = computed(() => {

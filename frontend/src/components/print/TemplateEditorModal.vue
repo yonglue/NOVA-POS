@@ -59,6 +59,7 @@
         @toggle-basic="openBasic = !openBasic"
         @set-orientation="setTemplateOrientation"
         @set-label-orientation="setLabelOrientation"
+        @patch-draft="patchDraft"
         @block-menu-change="blockMenuType = $event"
       >
         <template #elements>
@@ -321,7 +322,7 @@ const {
   previewEditPage, previewPageCount, layoutOverlap, previewOverflow, selectedElementIds, dirty, statusLabel, statusClass,
   onPreviewLoad, flashBlock, a4ContentSize, activePreset, activePresetId, applyPreset, columnDragKey, columnDropKey,
   comboKey, docTypeLabel, draftVersions, family, isSelected, labelLayoutOptions, labelLimits, labelOrientation,
-  layoutChoiceName, orientationChoices, orientationSupported, paperShort, presetPreviewLines, presets, previewSwitcher, setLabelOrientation,
+  layoutChoiceName, orientationChoices, orientationSupported, paperShort, patchDraft, presetPreviewLines, presets, previewSwitcher, setLabelOrientation,
   setTemplateOrientation, tableColumnDefs, templateSettingsOptions, calibrationX, calibrationY, nudgeCalibration, resetCalibration, formatCalibration,
   toggleCalibration, comboMenuOpen, isCalibrationActive, isCalibrationTarget, isPdfSample, previewHtml, printPdfSample, printSample,
   samplePdfBusy, stepPreviewEditPage, isLabelLayoutTarget, isA4LayoutTarget, isLayoutTarget, isLayoutActive, previewZoom, fitMode,

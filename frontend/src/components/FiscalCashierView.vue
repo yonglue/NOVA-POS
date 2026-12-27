@@ -27,6 +27,14 @@ const { showToast } = useNotifications();
 const cartItems = ref([]);
 const queueVisible = ref(false);
 
+// PosView 通过事件回传购物车变更；父级原地改写同一数组，保持行引用与输入焦点。
+const replaceCartItems = (items = []) => {
+  cartItems.value.splice(0, cartItems.value.length, ...items.map((item) => ({ ...item })));
+};
+const pushCartItem = (item) => {
+  cartItems.value.push(item);
+};
+
 // 待处理单据走与 Detal 共用的挂单池；这里只保留已开票税票历史。
 const openFiscalQueue = () => {
   queueVisible.value = true;
@@ -76,6 +84,8 @@ const requestFiscalInvoice = async ({ orderId }) => {
     :can-close-cash="canCloseCash"
     :can-view-cash-close="canViewCashClose"
     @clear-cart="cartItems = []"
+    @replace-cart="replaceCartItems"
+    @push-cart-item="pushCartItem"
     @open-fiscal-queue="openFiscalQueue"
     @exit-pos="$emit('exit-pos')"
     @refresh-clients="$emit('refresh-clients')"

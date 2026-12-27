@@ -200,6 +200,21 @@ export function usePrintTemplateOptions({
     resetLayoutAfterStructureChange();
   }
 
+  /**
+   * 按路径写 draft 字段（左面板通过 patch-draft 事件回传，子组件不直接改 prop）。
+   * @param {(string|number)[]} path
+   * @param {unknown} value
+   */
+  function patchDraft(path, value) {
+    let target = draft.value;
+    for (let i = 0; i < path.length - 1; i += 1) {
+      target = target?.[path[i]];
+      if (target == null) return;
+    }
+    if (target == null) return;
+    target[path[path.length - 1]] = value;
+  }
+
   const templateSettingsOptions = computed(() => meta.value?.template_settings?.options || []);
   const tableColumnDefs = computed(() => meta.value?.table_columns?.[current.value?.doc_type] || []);
   const columnDragKey = ref("");
@@ -298,6 +313,7 @@ export function usePrintTemplateOptions({
     orientationDefault,
     orientationSupported,
     paperShort,
+    patchDraft,
     pdfPaper,
     pdfPaperOptions: PDF_PAPER_OPTIONS,
     presetPreviewLines,

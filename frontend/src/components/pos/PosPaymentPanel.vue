@@ -48,6 +48,7 @@ const emit = defineEmits([
   "reset-discount",
   "focus-channel",
   "close",
+  "update:paymentSplit",
 ]);
 
 const totalCents = computed(() => Math.round((Number(props.totalUsd) || 0) * 100));
@@ -262,10 +263,12 @@ const updatePaymentAmount = (channel, value) => {
   // The card field starts prefilled with the whole total as a legacy default.
   // Any manual cash / Pago Móvil entry means the operator chose another channel,
   // so drop that placeholder instead of charging both.
+  const next = { ...props.paymentSplit };
   if (cardIsPlaceholder.value && channel !== "cardPos") {
-    props.paymentSplit.cardPos = 0;
+    next.cardPos = 0;
   }
-  props.paymentSplit[channel] = value;
+  next[channel] = value;
+  emit("update:paymentSplit", next);
 };
 
 const cardIsPlaceholder = computed(
@@ -274,7 +277,7 @@ const cardIsPlaceholder = computed(
 
 const updateCardAmount = (value) => {
   cardEdited.value = true;
-  props.paymentSplit.cardPos = value;
+  emit("update:paymentSplit", { ...props.paymentSplit, cardPos: value });
 };
 
 const handlePaymentEnter = () => {
