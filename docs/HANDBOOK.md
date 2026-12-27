@@ -136,7 +136,7 @@ FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
 - 以后新增的任何路由审计脚本
 
 拆完至少跑 `pytest tests/test_permission_endpoint_matrix.py tests/test_cloud_mirror.py`，
-并确认只读守卫路由仍是 114 条。0.143 之前写的遍历代码不要直接复用。
+并确认只读守卫路由仍是 127 条。0.143 之前写的遍历代码不要直接复用。
 
 ### 2. 没有 argparse 的脚本不能用 --help 探测
 
@@ -239,4 +239,4 @@ FastAPI 0.143 起 `include_router()` 只在父 router 的 `routes` 里放一个
 2. 只在 head 后追加
 3. `alembic check` 必须干净
 4. 方言兼容用 `sa.inspect` 先探针
-5. 当前 HEAD `e7a2b4c6d8f0`（115 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`
+5. 当前 HEAD `c8e4f0a2d3b5`（117 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`

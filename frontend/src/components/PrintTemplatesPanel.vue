@@ -3,120 +3,22 @@
   <div class="space-y-5" data-testid="print-templates-panel">
     <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
       <!-- 左栏：纸张偏好 + 单据列表 -->
-      <div class="min-w-0 space-y-5">
-        <!-- 页头 + 默认纸张 -->
-        <section class="rounded-xl border border-line bg-surface p-6 shadow-sm">
-          <div class="flex flex-wrap items-start gap-3">
-            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
-              <Printer :size="20" />
-            </div>
-            <div class="min-w-0 flex-1">
-              <h3 class="text-base font-bold text-primary">{{ $tv("Formatos de impresión") }}</h3>
-              <p class="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
-                {{ $tv("Elija qué bloques y opciones salen en cada documento, por papel y tipo de impresión. La factura fiscal no se configura aquí.") }}
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2" data-testid="print-package-actions">
-              <AppButton
-                variant="secondary"
-                size="sm"
-                :icon="Download"
-                :loading="exportingPackage"
-                :disabled="exportingPackage || previewingPackage"
-                data-testid="print-package-export"
-                @click="exportTemplatePackage"
-              >{{ $tv("Exportar paquete") }}</AppButton>
-              <AppButton
-                variant="secondary"
-                size="sm"
-                :icon="Upload"
-                :loading="previewingPackage"
-                :disabled="exportingPackage || previewingPackage"
-                data-testid="print-package-import"
-                @click="pickPackageImportFile"
-              >{{ $tv("Importar paquete") }}</AppButton>
-              <input
-                ref="packageImportInput"
-                type="file"
-                accept=".json,application/json"
-                class="hidden"
-                data-testid="print-package-import-input"
-                @change="onPackageImportFile"
-              />
-            </div>
-          </div>
-          <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-4">
-            <div class="flex items-center gap-2" data-testid="pdf-paper-picker">
-              <span class="text-xs font-semibold text-muted">{{ $tv("Papel PDF") }}</span>
-              <div class="inline-flex overflow-hidden rounded-lg border border-line bg-surface-raised p-0.5">
-                <button
-                  v-for="opt in pdfPaperOptions"
-                  :key="opt.value"
-                  type="button"
-                  class="rounded-md px-3 py-1.5 text-xs font-bold transition-colors"
-                  :class="pdfPaper === opt.value ? 'bg-accent text-white shadow-sm' : 'text-muted hover:bg-surface hover:text-primary'"
-                  :data-testid="`pdf-paper-${opt.value}`"
-                  @click="choosePdfPaper(opt.value)"
-                >
-                  {{ $tv(opt.label) }}
-                </button>
-              </div>
-            </div>
-            <div class="flex items-center gap-2" data-testid="thermal-paper-picker">
-              <span class="text-xs font-semibold text-muted">{{ $tv("Papel térmico") }}</span>
-              <div class="inline-flex overflow-hidden rounded-lg border border-line bg-surface-raised p-0.5">
-                <button
-                  v-for="opt in thermalPaperOptions"
-                  :key="opt.value"
-                  type="button"
-                  class="rounded-md px-3 py-1.5 text-xs font-bold transition-colors"
-                  :class="thermalPaper === opt.value ? 'bg-accent text-white shadow-sm' : 'text-muted hover:bg-surface hover:text-primary'"
-                  :data-testid="`thermal-paper-${opt.value}`"
-                  @click="chooseThermalPaper(opt.value)"
-                >
-                  {{ $tv(opt.label) }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- 单据卡片：点击打开大窗口编辑 -->
-        <section class="rounded-xl border border-line bg-surface p-6 shadow-sm">
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-4">
-            <h4 class="text-sm font-bold text-primary">{{ $tv("Documento") }}</h4>
-            <p class="text-xs text-muted">{{ $tv("Haga clic en un documento para editarlo") }}</p>
-          </div>
-          <div v-if="loadingList" class="py-10 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
-          <div v-else class="grid gap-3 sm:grid-cols-2" data-testid="print-doc-groups">
-            <button
-              v-for="group in comboGroups"
-              :key="group.doc_type"
-              type="button"
-              class="group flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised px-4 py-3.5 text-left transition-all hover:border-accent hover:bg-accent/5 hover:shadow-sm"
-              :data-testid="`print-doc-group-${group.doc_type}`"
-              @click="selectDoc(group)"
-            >
-              <span class="min-w-0 flex-1">
-                <span class="flex min-w-0 items-center gap-3">
-                  <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors group-hover:border-accent/40 group-hover:bg-accent/10 group-hover:text-accent">
-                    <component :is="docIcon(group.doc_type)" :size="18" />
-                  </span>
-                  <span class="block min-w-0 flex-1 truncate text-sm font-semibold text-primary" :title="$tv(group.label)">
-                    {{ $tv(group.label) }}
-                  </span>
-                </span>
-                <span class="mt-2 flex flex-wrap items-center gap-1.5 pl-12">
-                  <span class="inline-flex items-center rounded-md border border-line bg-surface px-2 py-0.5 text-[10px] font-semibold text-muted">{{ group.summary }}</span>
-                  <span v-if="group.customCount" class="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent">{{ group.customCount }}</span>
-                  <span v-if="group.hasDraft" class="h-1.5 w-1.5 rounded-full bg-warning" :title="$tv('Borrador')"></span>
-                </span>
-              </span>
-              <ChevronRight :size="16" class="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
-            </button>
-          </div>
-        </section>
-      </div>
+      <TemplateListSidebar
+        :loading-list="loadingList"
+        :combo-groups="comboGroups"
+        :pdf-paper="pdfPaper"
+        :pdf-paper-options="pdfPaperOptions"
+        :thermal-paper="thermalPaper"
+        :thermal-paper-options="thermalPaperOptions"
+        :exporting-package="exportingPackage"
+        :previewing-package="previewingPackage"
+        :doc-icon="docIcon"
+        @export-package="exportTemplatePackage"
+        @import-package-file="onPackageImportFile"
+        @choose-pdf-paper="choosePdfPaper"
+        @choose-thermal-paper="chooseThermalPaper"
+        @select-doc="selectDoc"
+      />
 
       <!-- 右栏：教程提示（卡片尺寸与系统设置其他页签保持一致） -->
       <aside class="min-w-0 space-y-6" data-testid="print-guide">
@@ -1055,30 +957,14 @@
             </div>
 
             <!-- 校准条：浮在画布底部工具条上方 -->
-            <div
+            <TemplateCalibrationBar
               v-if="isCalibrationActive"
-              class="absolute inset-x-0 bottom-14 z-40 mx-auto flex w-fit max-w-[calc(100%-1rem)] flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-accent/40 bg-surface/95 px-3 py-2 shadow-2xl backdrop-blur"
-              data-testid="print-calibration-bar"
-            >
-              <div class="min-w-0 flex-1">
-                <p class="text-xs font-bold text-primary">{{ $tv("Calibrar posición de impresión") }}</p>
-                <p class="text-[11px] text-muted">{{ $tv("Arrastre la vista previa o use la cruceta (0.5 mm) · doble clic = centrar") }}</p>
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="font-mono text-xs font-bold text-primary" data-testid="print-calibration-value">X {{ formatCalibration(calibrationX) }} · Y {{ formatCalibration(calibrationY) }} mm</span>
-                <div class="grid grid-cols-3 gap-0.5" data-testid="print-calibration-pad">
-                  <span></span>
-                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover arriba')" :title="$tv('Mover arriba')" data-testid="print-calibration-up" @click="nudgeCalibration(0, -0.5)"><ArrowUp class="h-3.5 w-3.5" /></button>
-                  <span></span>
-                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover izquierda')" :title="$tv('Mover izquierda')" data-testid="print-calibration-left" @click="nudgeCalibration(-0.5, 0)"><ArrowLeft class="h-3.5 w-3.5" /></button>
-                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Restablecer a 0,0')" :title="$tv('Restablecer a 0,0')" data-testid="print-calibration-reset" @click="resetCalibration"><RotateCcw class="h-3.5 w-3.5" /></button>
-                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover derecha')" :title="$tv('Mover derecha')" data-testid="print-calibration-right" @click="nudgeCalibration(0.5, 0)"><ArrowRight class="h-3.5 w-3.5" /></button>
-                  <span></span>
-                  <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-surface text-muted hover:border-accent hover:text-primary" :aria-label="$tv('Mover abajo')" :title="$tv('Mover abajo')" data-testid="print-calibration-down" @click="nudgeCalibration(0, 0.5)"><ArrowDown class="h-3.5 w-3.5" /></button>
-                  <span></span>
-                </div>
-              </div>
-            </div>
+              :x="calibrationX"
+              :y="calibrationY"
+              :format-value="formatCalibration"
+              @nudge="nudgeCalibration"
+              @reset="resetCalibration"
+            />
 
             <!-- 画布底部悬浮工具条：缩放菜单 + 适应宽度/页面 + 自由排版/校准/试打 -->
             <div
@@ -2171,63 +2057,15 @@
       </div>
     </BaseModal>
 
-    <BaseModal
-      :visible="Boolean(importReview)"
-      :title="$tv('Revisar importación')"
-      size="md"
-      :z-index="230"
-      @update:visible="(v) => { if (!v) cancelImportReview(); }"
-    >
-      <div v-if="importReview" class="space-y-4" data-testid="print-import-review">
-        <div class="min-w-0">
-          <p class="truncate text-sm font-bold text-primary" data-testid="print-import-review-title">{{ importReview.title }}</p>
-          <p v-if="importReview.fileName" class="mt-0.5 truncate text-[11px] text-muted">{{ importReview.fileName }}</p>
-          <p class="mt-1.5 text-xs leading-relaxed text-muted">{{ $tv(importReview.subtitleKey) }}</p>
-        </div>
-        <div class="grid gap-2 sm:grid-cols-2">
-          <div v-for="stat in importReview.stats" :key="stat.key" class="rounded-xl border border-line bg-surface-raised px-3 py-2" data-testid="print-import-review-stat">
-            <p class="text-[10px] font-bold text-muted">{{ $tv(stat.key) }}</p>
-            <p class="mt-0.5 text-lg font-black text-primary">{{ stat.value }}</p>
-          </div>
-        </div>
-        <div v-if="importReview.fixes?.length" class="rounded-xl border border-warning/25 bg-warning/5 p-3" data-testid="print-import-review-fixes">
-          <p class="flex items-center gap-1.5 text-[11px] font-bold text-warning"><AlertTriangle class="h-3.5 w-3.5 shrink-0" />{{ $tv("Correcciones automáticas") }}</p>
-          <ul class="mt-1.5 space-y-1">
-            <li v-for="(fix, idx) in importReview.fixes" :key="`${fix.key}-${idx}`" class="flex items-start justify-between gap-3 text-[11px] leading-relaxed text-muted">
-              <span>{{ $tv(fix.key) }}</span>
-              <span v-if="fix.count" class="shrink-0 rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning">{{ fix.count }}</span>
-            </li>
-          </ul>
-        </div>
-        <div v-if="importReview.warnings?.length" class="rounded-xl border border-line bg-surface-raised p-3" data-testid="print-import-review-warnings">
-          <p class="text-[11px] font-bold text-muted">{{ $tv("Avisos") }}</p>
-          <ul class="mt-1.5 space-y-1">
-            <li v-for="(warning, idx) in importReview.warnings" :key="`${warning.key}-${idx}`" class="flex items-start justify-between gap-3 text-[11px] leading-relaxed text-muted">
-              <span>{{ $tv(warning.key) }}</span>
-              <span v-if="warning.count" class="shrink-0 rounded-full bg-surface px-1.5 py-0.5 text-[10px] font-bold text-muted">{{ warning.count }}</span>
-            </li>
-          </ul>
-        </div>
-        <div v-if="importReview.items?.length" class="rounded-xl border border-line bg-surface-raised p-3" data-testid="print-import-review-items">
-          <p class="text-[11px] font-bold text-muted">{{ $tv("Detalle por formato") }}</p>
-          <ul class="mt-1.5 max-h-52 space-y-1 overflow-auto">
-            <li
-              v-for="(item, idx) in importReview.items"
-              :key="`${item.doc_type}-${item.paper}-${item.renderer}-${item.status}-${idx}`"
-              class="flex items-center justify-between gap-2 text-[11px] leading-relaxed"
-              data-testid="print-import-review-item"
-            >
-              <span class="min-w-0 truncate text-primary" :title="packageItemLabel(item)">{{ packageItemLabel(item) }}</span>
-              <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold" :class="packageActionClass(item.action)">{{ packageActionLabel(item.action) }}</span>
-            </li>
-          </ul>
-        </div>
-        <div class="flex justify-end gap-2 pt-1">
-          <AppButton variant="secondary" size="sm" :disabled="importReviewBusy" data-testid="print-import-review-cancel" @click="cancelImportReview">{{ $tv("Cancelar") }}</AppButton>
-          <AppButton variant="primary" size="sm" :loading="importReviewBusy" :disabled="importReviewBusy" data-testid="print-import-review-confirm" @click="confirmImportReview">{{ importReview.kind === "template" ? $tv("Aplicar al borrador") : $tv("Importar") }}</AppButton>
-        </div>
-      </div>
-    </BaseModal>
+    <TemplateImportReviewModal
+      :review="importReview"
+      :busy="importReviewBusy"
+      :item-label="packageItemLabel"
+      :action-label="packageActionLabel"
+      :action-class="packageActionClass"
+      @cancel="cancelImportReview"
+      @confirm="confirmImportReview"
+    />
 
     <!-- 删除草稿确认：统一使用项目确认弹窗规范 -->
     <ConfirmDialog
@@ -2267,7 +2105,7 @@ import ConfirmDialog from "./ConfirmDialog.vue";
 import { printTemplatesApi } from "../api/printTemplates";
 import { localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { refreshPrintTemplate } from "../composables/usePrintTemplate";
+import { clearPrintTemplateCache, refreshPrintTemplate } from "../composables/usePrintTemplate";
 import { usePrintAgent } from "../composables/usePrintAgent";
 import { renderThermalHtml } from "../utils/print/receipt";
 import { qrMatrix } from "../utils/print/qr";
@@ -2279,8 +2117,25 @@ import {
   rendererKindLabel,
 } from "../utils/print/previewSwitcher";
 import { applyPresetToDraft, presetMatchesDraft } from "../utils/print/templatePresets";
+import {
+  normalizeImportedBody as normalizeTemplateBody,
+  normalizeImportedSnippets as normalizeSnippetList,
+} from "../utils/print/templateImport";
 import { allocateColumnWidths, dragColumnWidths } from "../utils/print/columnResize";
-import { createEditHistory } from "../utils/print/editHistory";
+import { diffBodies as diffTemplateBodies } from "../utils/print/templateDiff";
+import { PACKAGE_ACTION_KEYS, packageActionClass, downloadJsonPayload } from "../utils/print/templatePackage";
+import { isEditableTarget, useDraftHistory } from "../composables/useDraftHistory";
+import { ZOOM_PRESETS, ZOOM_STEP, usePreviewViewport } from "../composables/usePreviewViewport";
+import TemplateCalibrationBar from "./print/TemplateCalibrationBar.vue";
+import TemplateImportReviewModal from "./print/TemplateImportReviewModal.vue";
+import TemplateListSidebar from "./print/TemplateListSidebar.vue";
+import { useCalibration } from "../composables/useCalibration";
+import {
+  readColumnPercents,
+  paginateA4Preview as paginateA4PreviewDoc,
+  fitPositionedBlocks,
+  measurePreviewOverflow,
+} from "../utils/print/previewDom";
 import { getThermalPaper, setThermalPaper } from "../utils/print/thermalPaper";
 import { getPdfPaper, setPdfPaper } from "../utils/print/pdfPaper";
 import { LABEL_PRESETS, buildLabelPrintDocument } from "../mobile/labelPrint";
@@ -2311,7 +2166,6 @@ const discardTargetCombo = ref(null);
 const activating = ref(0);
 const importInput = ref(null);
 const snippetImportInput = ref(null);
-const packageImportInput = ref(null);
 const exportingPackage = ref(false);
 const previewingPackage = ref(false);
 const importReviewBusy = ref(false);
@@ -2322,10 +2176,6 @@ const importReview = ref(null);
 const diffOpen = ref(false);
 const diffVersion = ref(0);
 const diffRows = ref([]);
-const history = createEditHistory(60);
-const canUndo = ref(false);
-const canRedo = ref(false);
-let historyTimer = null;
 
 const DOC_ICONS = {
   sales_order: FileText,
@@ -2582,166 +2432,46 @@ function applyPreset(preset) {
   showToast(`${localize("Diseño aplicado")}: ${localize(preset.label)}`, "success");
 }
 
-const ZOOM_KEY = "novapos_print_preview_zoom";
-const ZOOM_PRESETS = [50, 75, 100, 125, 150, 200];
-const ZOOM_MIN = 50;
-const ZOOM_MAX = 250;
-const ZOOM_STEP = 10;
-function readPreviewZoom() {
-  try {
-    const n = Number(localStorage.getItem(ZOOM_KEY));
-    return Number.isFinite(n) && n >= ZOOM_MIN && n <= ZOOM_MAX ? Math.round(n / 5) * 5 : 100;
-  } catch {
-    return 100;
-  }
-}
-const previewZoom = ref(readPreviewZoom());
-const fitMode = ref(null); // 'width' | 'page' | null；手动缩放后不随窗口/面板变化自动改动
-const zoomMenuOpen = ref(false);
 const comboMenuOpen = ref(false);
-let zoomResizeRaf = null;
+const previewFrame = ref(null);
+const previewScrollMemory = { context: "", left: 0, top: 0 };
 
-function applyPreviewZoom() {
-  const doc = previewFrame.value?.contentDocument;
-  if (doc?.documentElement) doc.documentElement.style.zoom = String(previewZoom.value / 100);
-}
-
-function setPreviewZoom(value, persist = true) {
-  previewZoom.value = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(value)));
-  if (persist) {
-    try {
-      localStorage.setItem(ZOOM_KEY, String(previewZoom.value));
-    } catch {
-      /* 隐私模式等忽略 */
-    }
-  }
-  applyPreviewZoom();
-}
-const stepZoom = (delta) => {
-  fitMode.value = null;
-  zoomMenuOpen.value = false;
-  setPreviewZoom(previewZoom.value + delta);
-};
-const resetZoom = () => {
-  fitMode.value = null;
-  zoomMenuOpen.value = false;
-  setPreviewZoom(100);
-};
-function pickZoomPreset(preset) {
-  fitMode.value = null;
-  setPreviewZoom(preset);
-  zoomMenuOpen.value = false;
-}
-
-function resetPreviewScroll(doc = previewFrame.value?.contentDocument) {
-  const scroller = previewScroller(doc);
-  previewScrollMemory.context = currentPreviewContext();
-  previewScrollMemory.left = 0;
-  previewScrollMemory.top = 0;
-  if (!scroller) return;
-  scroller.scrollLeft = 0;
-  scroller.scrollTop = 0;
-}
-
-function fitPreviewToWidth(persist = true, resetScroll = false) {
-  const frame = previewFrame.value;
-  const doc = frame?.contentDocument;
-  if (!frame || !doc || current.value?.renderer !== "pdf") return;
-  const sheet = doc.querySelector(".sheet");
-  if (!sheet) return;
-  const baseWidth = Math.max(200, Number(sheet.offsetWidth) || 794);
-  const available = Math.max(200, (Number(frame.clientWidth) || 800) - 28);
-  const target = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round((available / baseWidth) * 100 / 5) * 5));
-  fitMode.value = "width";
-  setPreviewZoom(target, persist);
-  if (resetScroll) resetPreviewScroll(doc);
-}
-
-function fitPreviewToPage(persist = true, resetScroll = false) {
-  const frame = previewFrame.value;
-  const doc = frame?.contentDocument;
-  if (!frame || !doc || current.value?.renderer !== "pdf") return;
-  const sheet = doc.querySelector(".sheet");
-  if (!sheet) return;
-  const baseWidth = Math.max(200, Number(sheet.offsetWidth) || 794);
-  const baseHeight = Math.max(200, Number(sheet.offsetHeight) || 1123);
-  const availableW = Math.max(200, (Number(frame.clientWidth) || 800) - 28);
-  const availableH = Math.max(200, (Number(frame.clientHeight) || 800) - 28);
-  const target = Math.max(
-    ZOOM_MIN,
-    Math.min(ZOOM_MAX, Math.floor(Math.min(availableW / baseWidth, availableH / baseHeight) * 100 / 5) * 5),
-  );
-  fitMode.value = "page";
-  setPreviewZoom(target, persist);
-  if (resetScroll) resetPreviewScroll(doc);
-}
-function pickFitWidth() {
-  zoomMenuOpen.value = false;
-  fitPreviewToWidth(true, true);
-}
-function pickFitPage() {
-  zoomMenuOpen.value = false;
-  fitPreviewToPage(true, true);
-}
-function refitIfFollowing(persist = false) {
-  if (fitMode.value === "width") fitPreviewToWidth(persist);
-  else if (fitMode.value === "page") fitPreviewToPage(persist);
-}
-function onEditorWindowResize() {
-  if (!editorOpen.value || !fitMode.value) return;
-  if (zoomResizeRaf) cancelAnimationFrame(zoomResizeRaf);
-  zoomResizeRaf = requestAnimationFrame(() => {
-    zoomResizeRaf = null;
-    refitIfFollowing(false);
-  });
-}
-
-const autoFitAttempted = ref(false);
-const focusCanvas = ref(false);
-const panMode = ref(false);
-const spaceHeld = ref(false);
-
-function syncPanCursor() {
-  const doc = previewFrame.value?.contentDocument;
-  if (!doc?.body) return;
-  doc.body.classList.toggle("is-pan-ready", panMode.value || spaceHeld.value);
-  if (!panMode.value && !spaceHeld.value) doc.body.classList.remove("is-panning");
-}
-
-function togglePanMode() {
-  panMode.value = !panMode.value;
-  syncPanCursor();
-}
-
-function isSpaceKey(e) {
-  return e?.code === "Space" || e?.key === " " || e?.key === "Spacebar";
-}
-
-function onPanKeyDown(e) {
-  if (!editorOpen.value || shortcutsOpen.value || importReview.value || isEditableTarget(e.target) || !isSpaceKey(e)) return;
-  e.preventDefault();
-  if (!spaceHeld.value) {
-    spaceHeld.value = true;
-    syncPanCursor();
-  }
-}
-
-function onPanKeyUp(e) {
-  if (!isSpaceKey(e)) return;
-  if (spaceHeld.value) e.preventDefault();
-  if (spaceHeld.value) {
-    spaceHeld.value = false;
-    syncPanCursor();
-  }
-}
-
-function onPanWindowBlur() {
-  if (!spaceHeld.value) return;
-  spaceHeld.value = false;
-  syncPanCursor();
-}
-
-watch([panMode, spaceHeld], () => syncPanCursor());
+const {
+  previewZoom,
+  fitMode,
+  zoomMenuOpen,
+  autoFitAttempted,
+  focusCanvas,
+  panMode,
+  spaceHeld,
+  applyPreviewZoom,
+  setPreviewZoom,
+  stepZoom,
+  resetZoom,
+  pickZoomPreset,
+  resetPreviewScroll,
+  fitPreviewToWidth,
+  fitPreviewToPage,
+  pickFitWidth,
+  pickFitPage,
+  refitIfFollowing,
+  onEditorWindowResize,
+  cancelZoomResizeRaf,
+  syncPanCursor,
+  togglePanMode,
+  onPanKeyDown,
+  onPanKeyUp,
+  onPanWindowBlur,
+} = usePreviewViewport({
+  previewFrame,
+  current,
+  editorOpen,
+  shortcutsOpen,
+  importReview,
+  previewScroller,
+  previewScrollMemory,
+  currentPreviewContext,
+});
 
 function pickCombo(combo) {
   comboMenuOpen.value = false;
@@ -3005,7 +2735,6 @@ function statusClass(status) {
   return "bg-surface text-muted";
 }
 
-const previewScrollMemory = { context: "", left: 0, top: 0 };
 let previewScrollCleanup = null;
 function clampPreviewEditPage(page) {
   return Math.max(1, Math.min(Math.max(1, previewPageCount.value || 1), Math.round(Number(page) || 1)));
@@ -3115,9 +2844,21 @@ function bindPreviewScroll(doc) {
   };
 }
 const frozenPreviewHtml = ref(null);
-const calibrationMode = ref(false);
-const CALIBRATION_LIMIT = 10;
-const CALIBRATION_STEP = 0.5;
+const {
+  calibrationMode,
+  calibrationX,
+  calibrationY,
+  calibrationMetaBlock,
+  ensureCalibrationMetaBlock,
+  clampCalibration,
+  snapCalibration,
+  currentCalibration,
+  setCalibrationOffsets,
+  nudgeCalibration,
+  resetCalibration,
+  formatCalibration,
+  toggleCalibration,
+} = useCalibration(draft);
 
 const previewHtml = computed(() => {
   if (frozenPreviewHtml.value !== null) return frozenPreviewHtml.value;
@@ -3148,66 +2889,6 @@ const isCalibrationTarget = computed(
   () => Boolean(draft.value && current.value && current.value.doc_type === "control_interno" && family.value === "preprint" && previewHtml.value),
 );
 const isCalibrationActive = computed(() => calibrationMode.value && isCalibrationTarget.value);
-
-function calibrationMetaBlock() {
-  if (!draft.value || !Array.isArray(draft.value.blocks)) return null;
-  return draft.value.blocks.find((block) => block && block.type === "meta") || null;
-}
-
-function ensureCalibrationMetaBlock() {
-  if (!draft.value) return null;
-  if (!Array.isArray(draft.value.blocks)) draft.value.blocks = [];
-  let block = calibrationMetaBlock();
-  if (!block) {
-    block = { type: "meta", enabled: true, options: { offset_x_mm: 0, offset_y_mm: 0 } };
-    draft.value.blocks.push(block);
-  }
-  if (!block.options || typeof block.options !== "object") block.options = {};
-  return block;
-}
-
-function clampCalibration(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return 0;
-  return Math.round(Math.max(-CALIBRATION_LIMIT, Math.min(CALIBRATION_LIMIT, number)) * 100) / 100;
-}
-
-function snapCalibration(value) {
-  return clampCalibration(Math.round(value / CALIBRATION_STEP) * CALIBRATION_STEP);
-}
-
-function currentCalibration(key) {
-  const block = calibrationMetaBlock();
-  return clampCalibration(block?.options?.[key]);
-}
-
-function setCalibrationOffsets(x, y) {
-  const block = ensureCalibrationMetaBlock();
-  if (!block) return;
-  block.options.offset_x_mm = clampCalibration(x);
-  block.options.offset_y_mm = clampCalibration(y);
-}
-
-const calibrationX = computed(() => currentCalibration("offset_x_mm"));
-const calibrationY = computed(() => currentCalibration("offset_y_mm"));
-
-function nudgeCalibration(dx, dy) {
-  setCalibrationOffsets(calibrationX.value + dx, calibrationY.value + dy);
-}
-
-function resetCalibration() {
-  setCalibrationOffsets(0, 0);
-}
-
-function formatCalibration(value) {
-  const number = Number(value) || 0;
-  if (Math.abs(number) < 0.001) return "0.0";
-  return `${number > 0 ? "+" : ""}${number.toFixed(1)}`;
-}
-
-function toggleCalibration() {
-  calibrationMode.value = !calibrationMode.value;
-}
 
 watch(isCalibrationActive, () => {
   nextTick(() => {
@@ -3970,7 +3651,6 @@ function exportElementSnippets() {
 function pickSnippetImportFile() {
   snippetImportInput.value?.click();
 }
-const IMPORT_ELEMENT_ID_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/;
 function importElementContext() {
   const defaults = { ...ELEMENT_FALLBACK_DEFAULTS, ...(elementMeta.value?.defaults || {}) };
   return {
@@ -3978,175 +3658,11 @@ function importElementContext() {
     typeKeys: new Set(elementTypeDefs.value.map((item) => item.key)),
     fieldKeys: new Set(elementFieldDefs.value.map((item) => item.key)),
     allowedKeys: new Set(["id", "type", "field", ...Object.keys(defaults)]),
+    fallbackField: elementFieldDefs.value[0]?.key,
   };
 }
-function makeImportElementId(type, used) {
-  const stem = `el_${String(type || "el").replace(/[^a-zA-Z0-9_]/g, "")}_imp`.slice(0, 32);
-  let seq = 1;
-  let candidate = "";
-  do {
-    candidate = `${stem}_${seq}`.slice(0, 40);
-    seq += 1;
-  } while (used.has(candidate));
-  return candidate;
-}
-function addImportFix(map, key, count = 1) {
-  if (!count) return;
-  map[key] = (map[key] || 0) + count;
-}
-function importFixesToArray(map) {
-  return Object.entries(map || {}).map(([key, count]) => ({ key, count }));
-}
-function coerceImportBoolean(value, fallback) {
-  if (typeof value === "boolean") return value;
-  if (value === "true" || value === 1) return true;
-  if (value === "false" || value === 0) return false;
-  return fallback;
-}
-function normalizeImportElements(raw) {
-  const fixes = {};
-  if (!Array.isArray(raw)) {
-    return { elements: [], fixes, invalidList: raw !== undefined && raw !== null };
-  }
-  const { defaults, typeKeys, fieldKeys, allowedKeys } = importElementContext();
-  const cleaned = [];
-  const used = new Set();
-  for (const entry of raw) {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry) || !typeKeys.has(String(entry.type || ""))) {
-      addImportFix(fixes, "Se omitieron elementos inválidos");
-      continue;
-    }
-    const copy = JSON.parse(JSON.stringify(entry));
-    let unknownFields = 0;
-    for (const key of Object.keys(copy)) {
-      if (!allowedKeys.has(key)) {
-        delete copy[key];
-        unknownFields += 1;
-      }
-    }
-    addImportFix(fixes, "Se omitieron campos desconocidos", unknownFields);
-    const type = String(copy.type);
-    copy.type = type;
-    let id = typeof copy.id === "string" ? copy.id.trim() : "";
-    if (!IMPORT_ELEMENT_ID_RE.test(id)) {
-      id = makeImportElementId(type, used);
-      addImportFix(fixes, "Se corrigieron ID inválidos");
-    } else if (used.has(id)) {
-      id = makeImportElementId(type, used);
-      addImportFix(fixes, "Se renombraron ID duplicados");
-    }
-    copy.id = id;
-    used.add(id);
-    if (type === "field") {
-      const field = typeof copy.field === "string" ? copy.field.trim() : "";
-      if (!fieldKeys.has(field)) {
-        const fallbackField = elementFieldDefs.value[0]?.key;
-        if (!fallbackField) {
-          addImportFix(fixes, "Se omitieron elementos inválidos");
-          used.delete(id);
-          continue;
-        }
-        copy.field = fallbackField;
-        addImportFix(fixes, "Se corrigieron campos de datos desconocidos");
-      } else {
-        copy.field = field;
-      }
-    } else {
-      copy.field = "";
-    }
-    for (const [key, fallback] of Object.entries(defaults)) {
-      if (copy[key] === undefined || copy[key] === null) copy[key] = JSON.parse(JSON.stringify(fallback));
-    }
-    let rangeFix = false;
-    for (const key of ["x_mm", "y_mm", "w_mm", "h_mm"]) {
-      const num = Number(copy[key]);
-      const fallback = Number(defaults[key]);
-      if (!Number.isFinite(num) || num < 0) {
-        copy[key] = Number.isFinite(fallback) && fallback >= 0 ? Math.round(fallback * 10) / 10 : 0;
-        rangeFix = true;
-      } else {
-        copy[key] = Math.round(num * 10) / 10;
-      }
-    }
-    const fontSize = Number(copy.font_size);
-    if (!Number.isFinite(fontSize) || fontSize < 5 || fontSize > 40) {
-      const fallback = Number(defaults.font_size);
-      copy.font_size = Number.isFinite(fallback) ? Math.min(40, Math.max(5, fallback)) : 10;
-      rangeFix = true;
-    } else {
-      copy.font_size = Math.round(fontSize * 10) / 10;
-    }
-    const padding = Number(copy.padding_mm);
-    if (!Number.isFinite(padding) || padding < 0 || padding > 8) {
-      const fallback = Number(defaults.padding_mm);
-      copy.padding_mm = Number.isFinite(fallback) ? Math.min(8, Math.max(0, fallback)) : 0;
-      rangeFix = true;
-    }
-    for (const key of ["enabled", "locked", "flip_h", "flip_v", "underline", "uppercase", "border"]) {
-      const expected = Boolean(defaults[key]);
-      const next = coerceImportBoolean(copy[key], expected);
-      if (next !== copy[key]) rangeFix = true;
-      copy[key] = next;
-    }
-    copy.parent_id = typeof copy.parent_id === "string" ? copy.parent_id.trim() : "";
-    addImportFix(fixes, "Se corrigieron valores fuera de rango", rangeFix ? 1 : 0);
-    cleaned.push(copy);
-  }
-  const byId = new Map(cleaned.map((el) => [el.id, el]));
-  let parentFixes = 0;
-  for (const el of cleaned) {
-    if (el.type === "group" && el.parent_id) {
-      el.parent_id = "";
-      parentFixes += 1;
-    }
-  }
-  for (const el of cleaned) {
-    const pid = String(el.parent_id || "").trim();
-    if (!pid) {
-      el.parent_id = "";
-      continue;
-    }
-    const parent = byId.get(pid);
-    if (!parent || parent.id === el.id || parent.type !== "group" || parent.parent_id) {
-      el.parent_id = "";
-      parentFixes += 1;
-    } else {
-      el.parent_id = pid;
-    }
-  }
-  addImportFix(fixes, "Se limpiaron referencias de contenedor inválidas", parentFixes);
-  return { elements: cleaned, fixes, invalidList: false };
-}
 function normalizeImportedSnippets(raw) {
-  const list = Array.isArray(raw) ? raw : Array.isArray(raw?.snippets) ? raw.snippets : null;
-  if (!list) return { errorKey: "Archivo de fragmentos inválido", fixes: [] };
-  const fixes = {};
-  const now = Date.now().toString(36);
-  const items = [];
-  list.forEach((item, index) => {
-    if (!item || typeof item !== "object" || Array.isArray(item) || typeof item.name !== "string") {
-      addImportFix(fixes, "Se omitieron fragmentos inválidos");
-      return;
-    }
-    const name = item.name.trim().slice(0, 30);
-    if (!name || !Array.isArray(item.elements)) {
-      addImportFix(fixes, "Se omitieron fragmentos inválidos");
-      return;
-    }
-    const normalized = normalizeImportElements(item.elements);
-    for (const [key, count] of Object.entries(normalized.fixes)) addImportFix(fixes, key, count);
-    if (!normalized.elements.length) {
-      addImportFix(fixes, "Se omitieron fragmentos inválidos");
-      return;
-    }
-    items.push({
-      id: `sn_imp_${now}_${index}_${Math.random().toString(36).slice(2, 6)}`,
-      name,
-      elements: normalized.elements,
-    });
-  });
-  if (!items.length) return { errorKey: "Archivo de fragmentos inválido", fixes: importFixesToArray(fixes) };
-  return { items, fixes: importFixesToArray(fixes) };
+  return normalizeSnippetList(raw, importElementContext());
 }
 async function onSnippetImportFile(event) {
   const file = event?.target?.files?.[0];
@@ -5097,87 +4613,35 @@ async function loadList() {
   }
 }
 
-async function loadVersions(combo) {
+async function loadVersions(combo, requestId = null) {
+  const expectedKey = combo ? comboKey(combo) : "";
   try {
     const res = await printTemplatesApi.versions(combo.doc_type, combo.paper, combo.renderer);
+    if (requestId !== null && requestId !== comboRequestId) return;
+    if (!current.value || comboKey(current.value) !== expectedKey) return;
     versions.value = res.items || [];
   } catch {
+    if (requestId !== null && requestId !== comboRequestId) return;
+    if (!current.value || comboKey(current.value) !== expectedKey) return;
     versions.value = [];
   }
 }
 
-function stopHistoryTimer() {
-  if (historyTimer !== null) {
-    clearTimeout(historyTimer);
-    historyTimer = null;
-  }
-}
-
-function syncHistoryFlags() {
-  canUndo.value = history.canUndo();
-  canRedo.value = history.canRedo();
-}
-
-function resetHistory(body) {
-  stopHistoryTimer();
-  history.reset(JSON.stringify(body ?? null));
-  syncHistoryFlags();
-}
-
-function commitPendingHistory() {
-  stopHistoryTimer();
-  if (!draft.value) return false;
-  const changed = history.record(JSON.stringify(draft.value));
-  if (changed) syncHistoryFlags();
-  return changed;
-}
-
-function applyHistorySnapshot(snapshot) {
-  if (snapshot == null) return;
-  invalidatePreview();
-  draft.value = JSON.parse(snapshot);
-  syncHistoryFlags();
-}
-
-function undoDraft() {
-  if (!draft.value || saving.value) return;
-  commitPendingHistory();
-  const snapshot = history.undo();
-  if (snapshot == null) {
-    syncHistoryFlags();
-    return;
-  }
-  applyHistorySnapshot(snapshot);
-}
-
-function redoDraft() {
-  if (!draft.value || saving.value) return;
-  commitPendingHistory();
-  const snapshot = history.redo();
-  if (snapshot == null) {
-    syncHistoryFlags();
-    return;
-  }
-  applyHistorySnapshot(snapshot);
-}
-
-function syncHistoryButtonsForDraft(snapshotText) {
-  if (snapshotText !== history.current()) {
-    canUndo.value = true;
-    canRedo.value = false;
-  } else {
-    canUndo.value = history.canUndo();
-    canRedo.value = history.canRedo();
-  }
-}
-
-function isEditableTarget(target) {
-  return Boolean(
-    target &&
-      (target.isContentEditable ||
-        ["INPUT", "TEXTAREA", "SELECT"].includes(String(target.tagName || "").toUpperCase())),
-  );
-}
+const {
+  canUndo,
+  canRedo,
+  stopHistoryTimer,
+  syncHistoryFlags,
+  resetHistory,
+  commitPendingHistory,
+  undoDraft,
+  redoDraft,
+  syncHistoryButtonsForDraft,
+} = useDraftHistory({
+  draft,
+  saving,
+  onBeforeApply: invalidatePreview,
+});
 
 function onHistoryKeydown(e) {
   if (!editorOpen.value || shortcutsOpen.value || importReview.value || !(e.ctrlKey || e.metaKey)) return;
@@ -5204,23 +4668,6 @@ function onHistoryKeydown(e) {
   else undoDraft();
 }
 
-watch(
-  draft,
-  (value) => {
-    if (!value) {
-      stopHistoryTimer();
-      return;
-    }
-    syncHistoryButtonsForDraft(JSON.stringify(value));
-    stopHistoryTimer();
-    historyTimer = setTimeout(() => {
-      historyTimer = null;
-      if (!draft.value) return;
-      if (history.record(JSON.stringify(draft.value))) syncHistoryFlags();
-    }, 220);
-  },
-  { deep: true },
-);
 
 function applyDetail(detail) {
   invalidatePreview();
@@ -5315,7 +4762,7 @@ async function selectCombo(combo) {
       version: detail.version || null,
       name: detail.name || "",
     };
-    await loadVersions(combo);
+    await loadVersions(combo, requestId);
   } catch (err) {
     if (requestId !== comboRequestId) return;
     showToast(err?.message || localize("No se pudo cargar el formato"), "error");
@@ -5326,12 +4773,16 @@ async function selectCombo(combo) {
 
 async function afterWrite(preferVersion = null) {
   if (!current.value) return;
+  const requestId = comboRequestId;
   const key = comboKey(current.value);
   const combo = { ...current.value };
   await loadList();
+  refreshPrintTemplate(combo.doc_type, combo.paper, combo.renderer, { force: true }).catch(() => {});
+  if (requestId !== comboRequestId || !current.value || comboKey(current.value) !== key) return;
   const fresh = combos.value.find((c) => comboKey(c) === key);
   if (fresh) Object.assign(combo, fresh);
-  await loadVersions(combo);
+  await loadVersions(combo, requestId);
+  if (requestId !== comboRequestId || !current.value || comboKey(current.value) !== key) return;
   try {
     // 保存草稿后编辑区必须留在草稿内容上，否则会被当前生效版本覆盖回旧版式。
     const detail = await printTemplatesApi.get(
@@ -5340,14 +4791,15 @@ async function afterWrite(preferVersion = null) {
       combo.renderer,
       preferVersion || null,
     );
+    if (requestId !== comboRequestId || !current.value || comboKey(current.value) !== key) return;
     applyDetail(detail);
     current.value = preferVersion
-      ? { ...combo, version: combo.active_version || null, name: detail.name || "", source: combo.source }
+      ? { ...combo, version: preferVersion, name: detail.name || "", source: combo.source }
       : { ...combo, version: detail.version || null, name: detail.name || "", source: detail.source || combo.source };
   } catch (err) {
+    if (requestId !== comboRequestId || !current.value || comboKey(current.value) !== key) return;
     showToast(err?.message || localize("No se pudo cargar el formato"), "error");
   }
-  refreshPrintTemplate(combo.doc_type, combo.paper, combo.renderer, { force: true }).catch(() => {});
 }
 
 async function copyLayoutTo(targetDocType) {
@@ -5360,6 +4812,9 @@ async function copyLayoutTo(targetDocType) {
     const baseBody = JSON.parse(JSON.stringify(targetDetail.body || targetDetail.default_body || {}));
     const source = JSON.parse(JSON.stringify(draft.value));
     baseBody.blocks = source.blocks || [];
+    if (source.orientation === "portrait" || source.orientation === "landscape") {
+      baseBody.orientation = source.orientation;
+    }
     if (source.positions && typeof source.positions === "object" && !Array.isArray(source.positions)) {
       baseBody.positions = source.positions;
     } else {
@@ -5432,127 +4887,19 @@ function pickImportFile() {
   importInput.value?.click();
 }
 
-function mergeKnownImportObject(source, defaults, fixesMap) {
-  const result = JSON.parse(JSON.stringify(defaults || {}));
-  if (!source || typeof source !== "object" || Array.isArray(source)) return result;
-  let unknown = 0;
-  for (const [key, value] of Object.entries(source)) {
-    if (!(key in result)) {
-      unknown += 1;
-      continue;
-    }
-    const fallback = result[key];
-    if (typeof fallback === "boolean") {
-      const next = coerceImportBoolean(value, fallback);
-      if (next !== value) addImportFix(fixesMap, "Se corrigieron valores fuera de rango");
-      result[key] = next;
-    } else if (typeof fallback === "number") {
-      const num = Number(value);
-      if (Number.isFinite(num)) result[key] = num;
-      else {
-        addImportFix(fixesMap, "Se corrigieron valores fuera de rango");
-        result[key] = fallback;
-      }
-    } else if (typeof fallback === "string") {
-      result[key] = String(value ?? "");
-    } else {
-      result[key] = JSON.parse(JSON.stringify(value));
-    }
-  }
-  addImportFix(fixesMap, "Se omitieron campos desconocidos", unknown);
-  return result;
-}
-
 function normalizeImportedBody(raw) {
-  const source = raw && typeof raw === "object" && raw.body && typeof raw.body === "object" ? raw.body : raw;
-  if (!source || typeof source !== "object" || Array.isArray(source) || !Array.isArray(source.blocks)) {
-    return { errorKey: "Archivo JSON inválido: falta la lista de bloques (blocks)." };
-  }
-  const fixesMap = {};
-  const blockDefsMap = blockDefs.value || {};
-  const allowedBlockSet = new Set(Object.keys(blockDefsMap));
-  const seenBlocks = new Set();
-  const blocks = [];
-  let droppedBlocks = 0;
-  let duplicateBlocks = 0;
-  for (const block of source.blocks) {
-    const type = block && typeof block === "object" && typeof block.type === "string" ? block.type : "";
-    if (!type || (allowedBlockSet.size && !allowedBlockSet.has(type))) {
-      droppedBlocks += 1;
-      continue;
-    }
-    if (seenBlocks.has(type)) {
-      duplicateBlocks += 1;
-      continue;
-    }
-    seenBlocks.add(type);
-    let enabled = true;
-    if (block.enabled !== undefined) {
-      enabled = coerceImportBoolean(block.enabled, true);
-      if (enabled !== block.enabled) addImportFix(fixesMap, "Se corrigieron valores fuera de rango");
-    }
-    blocks.push({
-      type,
-      enabled,
-      options: block.options && typeof block.options === "object" && !Array.isArray(block.options)
-        ? JSON.parse(JSON.stringify(block.options))
-        : {},
-    });
-  }
-  addImportFix(fixesMap, "Se omitieron bloques inválidos", droppedBlocks);
-  addImportFix(fixesMap, "Se omitieron bloques duplicados", duplicateBlocks);
-  if (!blocks.length) {
-    return { errorKey: "Archivo JSON inválido: falta la lista de bloques (blocks).", fixes: importFixesToArray(fixesMap) };
-  }
-  const body = { schema: source.schema ?? 1, blocks };
-  if (source.paper_size && typeof source.paper_size === "object") {
-    const width = Number(source.paper_size.width_mm);
-    const height = Number(source.paper_size.height_mm);
-    if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
-      body.paper_size = { width_mm: Math.round(width * 10) / 10, height_mm: Math.round(height * 10) / 10 };
-    } else {
-      addImportFix(fixesMap, "Se corrigieron valores fuera de rango");
-    }
-  }
-  const settingsDefaults = meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false };
-  body.settings = mergeKnownImportObject(source.settings, settingsDefaults, fixesMap);
-  if (family.value === "label") {
-    const layoutDefaults = meta.value?.label_layout?.defaults || {};
-    body.layout = mergeKnownImportObject(source.layout, layoutDefaults, fixesMap);
-  }
-  if (orientationSupported.value) {
-    const rawOrientation = source.orientation;
-    const validOrientation = rawOrientation === "portrait" || rawOrientation === "landscape";
-    body.orientation = validOrientation ? rawOrientation : orientationDefault.value;
-    if (rawOrientation !== undefined && !validOrientation) {
-      addImportFix(fixesMap, "Se corrigieron valores fuera de rango");
-    }
-  } else if (source.orientation !== undefined) {
-    addImportFix(fixesMap, "Se omitieron campos desconocidos", 1);
-  }
-  if (source.positions && typeof source.positions === "object" && !Array.isArray(source.positions)) {
-    body.positions = JSON.parse(JSON.stringify(source.positions));
-  }
-  if (source.elements !== undefined) {
-    if (!elementsAvailable.value) {
-      const droppedCount = Array.isArray(source.elements) ? Math.max(1, source.elements.length) : 1;
-      addImportFix(fixesMap, "Se omitieron elementos no admitidos para este documento", droppedCount);
-    } else {
-      const normalizedElements = normalizeImportElements(source.elements);
-      for (const [key, count] of Object.entries(normalizedElements.fixes)) addImportFix(fixesMap, key, count);
-      if (normalizedElements.invalidList) addImportFix(fixesMap, "Se omitieron elementos inválidos");
-      if (normalizedElements.elements.length > elementLimit.value) {
-        return {
-          errorKey: "El archivo supera el límite de elementos",
-          errorDetail: `${normalizedElements.elements.length}/${elementLimit.value}`,
-          fixes: importFixesToArray(fixesMap),
-        };
-      }
-      if (normalizedElements.elements.length) body.elements = normalizedElements.elements;
-    }
-  }
-  ensureBodyColumns(body, current.value?.doc_type);
-  return { body, fixes: importFixesToArray(fixesMap) };
+  return normalizeTemplateBody(raw, {
+    blockDefs: blockDefs.value || {},
+    settingsDefaults: meta.value?.template_settings?.defaults || { copies: 1, hide_empty_blocks: false },
+    layoutDefaults: meta.value?.label_layout?.defaults || {},
+    family: family.value,
+    orientationSupported: orientationSupported.value,
+    orientationDefault: orientationDefault.value,
+    elementsAvailable: elementsAvailable.value,
+    elementLimit: elementLimit.value,
+    elementCtx: importElementContext(),
+    ensureBodyColumns: (body) => ensureBodyColumns(body, current.value?.doc_type),
+  });
 }
 
 async function onImportFile(event) {
@@ -5593,12 +4940,6 @@ async function onImportFile(event) {
 
 const TEMPLATE_PACKAGE_FORMAT = "nova-pos-print-template-pack";
 const TEMPLATE_PACKAGE_FORMAT_VERSION = 1;
-const PACKAGE_ACTION_KEYS = {
-  create: "Nuevo",
-  update: "Se actualizará",
-  skip: "Sin cambios",
-};
-
 function paperLabel(paper) {
   return localize(meta.value?.papers?.[paper]?.label || paper || "");
 }
@@ -5613,29 +4954,6 @@ function packageItemLabel(item) {
 
 function packageActionLabel(action) {
   return localize(PACKAGE_ACTION_KEYS[action] || action || "");
-}
-
-function packageActionClass(action) {
-  if (action === "create") return "bg-success/15 text-success";
-  if (action === "update") return "bg-warning/15 text-warning";
-  return "bg-surface text-muted";
-}
-
-function pickPackageImportFile() {
-  if (exportingPackage.value || previewingPackage.value) return;
-  packageImportInput.value?.click();
-}
-
-function downloadJsonPayload(payload, filename) {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function exportTemplatePackage() {
@@ -5728,7 +5046,13 @@ async function confirmImportReview() {
       const result = await printTemplatesApi.importPackage(payload);
       importReview.value = null;
       pendingPackage.value = null;
+      clearPrintTemplateCache();
       await loadList();
+      if (current.value) {
+        const key = comboKey(current.value);
+        const fresh = combos.value.find((c) => comboKey(c) === key) || current.value;
+        await selectCombo(fresh);
+      }
       showToast(localizeTemplate("Paquete importado: {count} formatos actualizados", { count: Number(result?.imported || 0) }), "success");
     } catch (err) {
       showToast(err?.message || localize("No se pudo importar el paquete de plantillas"), "error");
@@ -5770,129 +5094,10 @@ async function confirmImportReview() {
 }
 
 function diffBodies(baseBody, nextBody) {
-  const rows = [];
-  const base = baseBody || {};
-  const next = nextBody || {};
-  const baseSize = base.paper_size || {};
-  const nextSize = next.paper_size || {};
-  if (baseSize.width_mm !== nextSize.width_mm || baseSize.height_mm !== nextSize.height_mm) {
-    rows.push({
-      label: "paper_size",
-      from: `${baseSize.width_mm || "-"}×${baseSize.height_mm || "-"} mm`,
-      to: `${nextSize.width_mm || "-"}×${nextSize.height_mm || "-"} mm`,
-    });
-  }
-  const baseSettings = base.settings || {};
-  const nextSettings = next.settings || {};
-  if ((base.orientation || "") !== (next.orientation || "")) {
-    rows.push({
-      label: "orientation",
-      from: String(base.orientation || "portrait"),
-      to: String(next.orientation || "portrait"),
-    });
-  }
-  for (const opt of templateSettingsOptions.value) {
-    if (JSON.stringify(baseSettings[opt.key]) !== JSON.stringify(nextSettings[opt.key])) {
-      rows.push({
-        label: `settings.${opt.key}`,
-        from: String(baseSettings[opt.key] ?? "—"),
-        to: String(nextSettings[opt.key] ?? "—"),
-      });
-    }
-  }
-  const baseLayout = base.layout || {};
-  const nextLayout = next.layout || {};
-  for (const opt of labelLayoutOptions.value) {
-    if (JSON.stringify(baseLayout[opt.key]) !== JSON.stringify(nextLayout[opt.key])) {
-      rows.push({
-        label: `layout.${opt.key}`,
-        from: String(baseLayout[opt.key] ?? "—"),
-        to: String(nextLayout[opt.key] ?? "—"),
-      });
-    }
-  }
-  const basePositions = base.positions || {};
-  const nextPositions = next.positions || {};
-  for (const type of new Set([...Object.keys(basePositions), ...Object.keys(nextPositions)])) {
-    const aBox = basePositions[type] || {};
-    const bBox = nextPositions[type] || {};
-    for (const key of [
-      "x_mm",
-      "y_mm",
-      "w_mm",
-      "h_mm",
-      "font_scale",
-      "align",
-      "padding_mm",
-      "border",
-      "border_width_mm",
-      "border_color",
-      "background_color",
-    ]) {
-      if (JSON.stringify(aBox[key]) !== JSON.stringify(bBox[key])) {
-        rows.push({
-          label: `positions.${type}.${key}`,
-          from: String(aBox[key] ?? "—"),
-          to: String(bBox[key] ?? "—"),
-        });
-      }
-    }
-  }
-  const orderOf = (body) =>
-    (body.blocks || [])
-      .filter((b) => b && b.enabled)
-      .map((b) => b.type)
-      .join(" → ");
-  if (orderOf(base) !== orderOf(next)) {
-    rows.push({ label: "orden", from: orderOf(base) || "—", to: orderOf(next) || "—" });
-  }
-  const byType = (body) => {
-    const map = new Map();
-    for (const b of body.blocks || []) if (b && b.type) map.set(b.type, b);
-    return map;
-  };
-  const baseMap = byType(base);
-  const nextMap = byType(next);
-  const types = new Set([...baseMap.keys(), ...nextMap.keys()]);
-  for (const type of types) {
-    const a = baseMap.get(type);
-    const b = nextMap.get(type);
-    const aOn = Boolean(a?.enabled);
-    const bOn = Boolean(b?.enabled);
-    if (aOn !== bOn) {
-      rows.push({ label: `${type}.enabled`, from: String(aOn), to: String(bOn) });
-    }
-    const keys = new Set([...Object.keys(a?.options || {}), ...Object.keys(b?.options || {})]);
-    for (const key of keys) {
-      const av = a?.options?.[key];
-      const bv = b?.options?.[key];
-      if (key === "columns" && Array.isArray(av) && Array.isArray(bv)) {
-        const aCols = new Map(av.map((entry) => [entry.key, entry]));
-        const bCols = new Map(bv.map((entry) => [entry.key, entry]));
-        const aOrder = av.map((entry) => entry.key).join(" → ");
-        const bOrder = bv.map((entry) => entry.key).join(" → ");
-        if (aOrder !== bOrder) rows.push({ label: `${type}.columns.orden`, from: aOrder, to: bOrder });
-        for (const colKey of new Set([...aCols.keys(), ...bCols.keys()])) {
-          const left = aCols.get(colKey) || {};
-          const right = bCols.get(colKey) || {};
-          for (const field of ["visible", "width", "align", "label"]) {
-            if (String(left[field] ?? "") !== String(right[field] ?? "")) {
-              rows.push({
-                label: `${type}.columns.${colKey}.${field}`,
-                from: String(left[field] ?? "—"),
-                to: String(right[field] ?? "—"),
-              });
-            }
-          }
-        }
-        continue;
-      }
-      if (JSON.stringify(av) !== JSON.stringify(bv)) {
-        rows.push({ label: `${type}.${key}`, from: String(av ?? "—"), to: String(bv ?? "—") });
-      }
-    }
-  }
-  return rows;
+  return diffTemplateBodies(baseBody, nextBody, {
+    templateSettingsOptions: templateSettingsOptions.value,
+    labelLayoutOptions: labelLayoutOptions.value,
+  });
 }
 
 async function diffWithVersion(version) {
@@ -5912,197 +5117,15 @@ async function diffWithVersion(version) {
   }
 }
 
-const previewFrame = ref(null);
 let previewCleanup = null;
 
 /** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
-function readColumnPercents(colEls) {
-  const pcts = colEls.map((el) => {
-    const m = String(el.style.width || "").match(/([\d.]+)%/);
-    return m ? Number(m[1]) : 0;
-  });
-  if (pcts.every((v) => v > 0) && pcts.reduce((a, b) => a + b, 0) > 0) return pcts;
-  const px = colEls.map((el) => el.getBoundingClientRect().width || 1);
-  const sum = px.reduce((a, b) => a + b, 0) || 1;
-  return px.map((v) => (v / sum) * 100);
-}
-
 function paginateA4Preview(doc) {
-  const canvas = doc.querySelector(".pdf-canvas.positioned");
-  if (!canvas) return false;
-  const items = canvas.querySelector('[data-block-type="items"]');
-  const table = items?.querySelector("table.data");
-  const tbody = table?.querySelector("tbody");
-  if (!items || !table || !tbody) return false;
-  const rows = Array.from(tbody.children).filter((row) => row.tagName === "TR");
-  if (!rows.length) return false;
-  const boxRect = items.getBoundingClientRect();
-  const canvasRect = canvas.getBoundingClientRect();
-  if (!(boxRect.height > 0) || !(canvasRect.height > 0)) return false;
-  // 与后端 full_bottom 规则一致：明细块底部不能超过画布内容区，超出部分不参与第一页容量。
-  const firstCapacity = Math.min(boxRect.height, canvasRect.bottom - boxRect.top);
-  const headRow = table.querySelector("thead tr");
-  const headerHeight = headRow ? headRow.getBoundingClientRect().height : 0;
-  const rowHeights = rows.map((row) => row.getBoundingClientRect().height);
-  // 留 2px 边框/子像素余量，避免拆分后第一页表格刚好压线被判为超框。
-  const rowsPerPage = Number(items.getAttribute("data-rows-per-page")) || 0;
-  const plan = paginateItemRows(
-    rowHeights,
-    headerHeight,
-    Math.max(1, firstCapacity - 2),
-    Math.max(1, canvasRect.height - 2),
-    rowsPerPage,
-  );
-  if (!plan.laterCounts.length) return false;
-  const totalPages = 1 + plan.laterCounts.length;
-  const baseCustomLayer = canvas.querySelector(".custom-el-layer");
-  const rootScopeById = new Map();
-  for (const el of draft.value?.elements || []) {
-    if (!el || !el.id || el.parent_id || el.enabled === false) continue;
-    rootScopeById.set(el.id, ["first", "all", "last"].includes(el.page_scope) ? el.page_scope : "first");
-  }
-  const customLayerForPage = (pageIndex) => {
-    if (!baseCustomLayer) return null;
-    const layer = baseCustomLayer.cloneNode(true);
-    for (const node of Array.from(layer.children)) {
-      if (!node.classList?.contains("custom-el")) continue;
-      const scope =
-        node.getAttribute("data-element-scope") ||
-        rootScopeById.get(node.getAttribute("data-element-id") || "") ||
-        "first";
-      const visible =
-        scope === "all" ||
-        (scope === "first" && pageIndex === 0) ||
-        (scope === "last" && pageIndex === totalPages - 1);
-      if (!visible) node.remove();
-    }
-    return layer;
-  };
-  if (baseCustomLayer) baseCustomLayer.replaceWith(customLayerForPage(0));
-  const overflowRows = rows.slice(plan.firstCount);
-  for (const row of overflowRows) row.remove();
-  const viewport = doc.querySelector(".viewport");
-  const firstSheet = doc.querySelector(".sheet");
-  if (!viewport || !firstSheet) return false;
-  const contentWmm = canvas.getAttribute("data-content-w-mm") || "178";
-  const contentHmm = canvas.getAttribute("data-content-h-mm") || "247";
-  const parsedLeft = parseFloat(items.style.left);
-  const parsedWidth = parseFloat(items.style.width);
-  const left = Number.isFinite(parsedLeft) ? parsedLeft : 0;
-  const width = Number.isFinite(parsedWidth) && parsedWidth > 0 ? parsedWidth : Number(contentWmm) || 178;
-  const firstStage = firstSheet.querySelector(".paper-stage");
-  const firstPaperPage = firstSheet.querySelector(".paper-page");
-  const watermark = firstPaperPage?.querySelector(".watermark") || firstSheet.querySelector(".watermark");
-  let cursor = 0;
-  plan.laterCounts.forEach((count, pageIdx) => {
-    const chunk = overflowRows.slice(cursor, cursor + count);
-    cursor += count;
-    if (!chunk.length) return;
-    const wrap = doc.createElement("div");
-    wrap.className = "page-wrap";
-    wrap.setAttribute("data-page-wrap", String(pageIdx + 2));
-    const label = doc.createElement("div");
-    label.className = "page-label";
-    label.setAttribute("data-page-label", "");
-    wrap.appendChild(label);
-    const sheet = firstSheet.cloneNode(false);
-    const laterCanvas = doc.createElement("div");
-    laterCanvas.className = "pdf-canvas positioned";
-    laterCanvas.setAttribute("data-continuation-canvas", "1");
-    laterCanvas.setAttribute("data-content-w-mm", String(contentWmm));
-    laterCanvas.setAttribute("data-content-h-mm", String(contentHmm));
-    laterCanvas.style.width = `${contentWmm}mm`;
-    laterCanvas.style.height = `${contentHmm}mm`;
-    const laterItems = doc.createElement("section");
-    laterItems.className = "pdf-block continuation-block";
-    laterItems.setAttribute("data-continuation", "items");
-    laterItems.style.left = `${left}mm`;
-    laterItems.style.top = "0mm";
-    laterItems.style.width = `${width}mm`;
-    laterItems.style.height = `${contentHmm}mm`;
-    const newTable = table.cloneNode(true);
-    const newTbody = newTable.querySelector("tbody");
-    if (!newTbody) return;
-    while (newTbody.firstChild) newTbody.removeChild(newTbody.firstChild);
-    for (const row of chunk) newTbody.appendChild(row);
-    laterItems.appendChild(newTable);
-    laterCanvas.appendChild(laterItems);
-    const laterCustomLayer = customLayerForPage(pageIdx + 1);
-    if (laterCustomLayer && laterCustomLayer.children.length) laterCanvas.appendChild(laterCustomLayer);
-    if (firstStage && firstPaperPage) {
-      // 订单类 A5/Letter 预览：沿用逻辑 A4 画布的缩放舞台与页面容器。
-      const stage = firstStage.cloneNode(false);
-      const paperPage = firstPaperPage.cloneNode(false);
-      const pageFrame = firstPaperPage.querySelector(".page-frame");
-      if (pageFrame) paperPage.appendChild(pageFrame.cloneNode(true));
-      if (watermark) paperPage.appendChild(watermark.cloneNode(true));
-      paperPage.appendChild(laterCanvas);
-      stage.appendChild(paperPage);
-      sheet.appendChild(stage);
-    } else {
-      if (watermark) sheet.appendChild(watermark.cloneNode(true));
-      sheet.appendChild(laterCanvas);
-    }
-    wrap.appendChild(sheet);
-    viewport.appendChild(wrap);
-  });
-  const labels = Array.from(viewport.querySelectorAll("[data-page-label]"));
-  labels.forEach((label, idx) => {
-    label.textContent = `Página ${idx + 1} / ${totalPages}`;
-  });
-  return true;
-}
-
-function fitPositionedBlocks(doc) {
-  const canvas = doc.querySelector(".pdf-canvas.positioned");
-  const win = doc.defaultView;
-  if (!canvas || !win) return;
-  const px = (value) => Number.parseFloat(value) || 0;
-  for (const el of canvas.querySelectorAll(".pdf-block")) {
-    if (el.getAttribute("data-block-type") === "items") continue;
-    const fit = Array.from(el.children).find((child) => child.classList?.contains("pdf-fit"));
-    if (!fit) continue;
-    fit.style.transform = "none";
-    const cs = win.getComputedStyle(el);
-    const padX = px(cs.paddingLeft) + px(cs.paddingRight);
-    const padY = px(cs.paddingTop) + px(cs.paddingBottom);
-    const availW = Math.max(1, el.clientWidth - padX);
-    const availH = Math.max(1, el.clientHeight - padY);
-    const naturalW = Math.max(1, el.scrollWidth - padX);
-    const naturalH = Math.max(1, el.scrollHeight - padY);
-    const scale = Math.min(1, availW / naturalW, availH / naturalH);
-    if (scale < 0.995) {
-      fit.style.transform = `scale(${scale.toFixed(4)})`;
-      el.dataset.fitScale = scale.toFixed(4);
-    } else {
-      delete el.dataset.fitScale;
-    }
-  }
+  return paginateA4PreviewDoc(doc, draft.value?.elements || []);
 }
 
 function refreshPreviewOverflow(doc) {
-  let count = 0;
-  const overflowBlockTypes = [];
-  const warningText = localize("Excede el bloque");
-  for (const el of doc.querySelectorAll(".pdf-canvas.positioned .pdf-block")) {
-    const scaled = Number(el.dataset.fitScale || 1) < 0.995;
-    const overflow = scaled || el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
-    el.classList.toggle("is-overflowing", overflow);
-    let badge = Array.from(el.children).find((child) => child.classList?.contains("block-warning"));
-    if (overflow) {
-      count += 1;
-      const blockType = el.getAttribute("data-block-type") || "";
-      if (blockType && !overflowBlockTypes.includes(blockType)) overflowBlockTypes.push(blockType);
-      if (!badge) {
-        badge = doc.createElement("span");
-        badge.className = "block-warning";
-        el.appendChild(badge);
-      }
-      badge.textContent = warningText;
-    } else if (badge) {
-      badge.remove();
-    }
-  }
+  const { count, overflowBlockTypes } = measurePreviewOverflow(doc, localize("Excede el bloque"));
   previewOverflow.value = count;
   previewOverflowBlockTypes.value = overflowBlockTypes;
 }
@@ -7639,8 +6662,12 @@ onBeforeUnmount(() => {
   if (previewCleanup) previewCleanup();
   if (elementNudgeTimer) clearTimeout(elementNudgeTimer);
   if (flashTimer) clearTimeout(flashTimer);
+  if (samplePdfUrl.value) {
+    URL.revokeObjectURL(samplePdfUrl.value);
+    samplePdfUrl.value = "";
+  }
   stopHistoryTimer();
-  if (zoomResizeRaf) cancelAnimationFrame(zoomResizeRaf);
+  cancelZoomResizeRaf();
   window.removeEventListener("keydown", onHistoryKeydown);
   window.removeEventListener("keydown", onElementKeydown);
   window.removeEventListener("keydown", onPanKeyDown);
@@ -7706,11 +6733,17 @@ async function printSample() {
   doc.open();
   doc.write(previewHtml.value);
   doc.close();
+  const previousFocus = document.activeElement;
   setTimeout(() => {
     try {
       frame.contentWindow.focus();
       frame.contentWindow.print();
     } finally {
+      if (previousFocus && typeof previousFocus.focus === "function" && document.contains(previousFocus)) {
+        previousFocus.focus({ preventScroll: true });
+      } else if (typeof window.focus === "function") {
+        window.focus();
+      }
       setTimeout(() => frame.remove(), 1500);
     }
   }, 250);

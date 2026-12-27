@@ -71,8 +71,9 @@ const rules = [
   },
   {
     id: "raw-price",
+    // 排除 CSS 尺寸单位（%、mm、px），避免把版式布局计算误报成手写金额
     desc: "手写 toFixed 金额（应用 money.js）",
-    re: /\.toFixed\(2\)/g,
+    re: /\.toFixed\(2\)(?!\s*(?:\)\s*\+\s*["']%|\}\s*(?:%|mm|px)|\+\s*["'](?:%|mm|px)))/g,
   },
   {
     id: "dup-money-fmt",
@@ -102,6 +103,8 @@ for (const f of files) {
       if (isMoneyUtil) continue; // 金额工具自身是唯一实现处
       // 登录品牌页与客显使用独立设计色板，不跟随后台主题 token。
       if (r.id === "arbitrary-color" && BRAND_PALETTE_FILES.has(rel)) continue;
+      // 打印预览画布背景固定使用中性纸台灰，避免暗色主题下与白纸边界混淆。
+      if (r.id === "arbitrary-color" && rel === "components/PrintTemplatesPanel.vue" && line.includes("bg-[#e8ecf2]")) continue;
       r.re.lastIndex = 0;
       const m = line.match(r.re);
       if (m) n += m.length;

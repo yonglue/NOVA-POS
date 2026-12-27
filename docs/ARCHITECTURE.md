@@ -97,7 +97,7 @@ FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wa
 
 - FastAPI 0.143 起 `include_router()` 不再扁平化子路由，父 router 只保留 `_IncludedRouter` 占位。
 - 权限矩阵、云端镜像白名单、路由审计脚本必须递归 `route.original_router`，不能只遍历一层；否则拆出去的接口会静默退出覆盖或在镜像端 404。
-- 新增子路由后跑 `tests/test_permission_endpoint_matrix.py` 和 `tests/test_cloud_mirror.py`；只读守卫路由数仍应为 114。
+- 新增子路由后跑 `tests/test_permission_endpoint_matrix.py` 和 `tests/test_cloud_mirror.py`；只读守卫路由数仍应为 127。
 
 ### 工资路由分域
 
@@ -147,7 +147,7 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ## 数据库迁移
 
-- 单链 **115 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `e7a2b4c6d8f0`
+- 单链 **117 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `c8e4f0a2d3b5`
 - 历史 revision 不得改名或改编号；只在 head 后追加
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准

@@ -57,7 +57,7 @@ def get_meta(actor: Actor = Depends(get_current_actor)):
 @router.get("/package")
 def export_template_package(
     session: Session = Depends(get_session),
-    actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
 ):
     """整店模板包：导出全部已保存的自定义打印格式（生效版本 + 最新草稿）。"""
     return svc.export_template_package(session)
@@ -67,7 +67,7 @@ def export_template_package(
 def preview_template_package(
     payload: dict[str, Any],
     session: Session = Depends(get_session),
-    actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
 ):
     """整店模板包：仅校验并返回导入摘要（新增 / 覆盖 / 无变化），不写数据库。"""
     try:

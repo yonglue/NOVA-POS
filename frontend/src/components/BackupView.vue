@@ -1694,7 +1694,7 @@ import { usePrintAgent } from "../composables/usePrintAgent";
 import { useUpdateCheck } from "../composables/useUpdateCheck";
 import { useAutoUpdate } from "../composables/useAutoUpdate";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import PrintTemplatesPanel from "./PrintTemplatesPanel.vue";
+const PrintTemplatesPanel = defineAsyncComponent(() => import("./PrintTemplatesPanel.vue"));
 const UsersView = defineAsyncComponent(() => import("./UsersView.vue"));
 const DeviceManagerView = defineAsyncComponent(() => import("./DeviceManagerView.vue"));
 const FiscalBindingsCard = defineAsyncComponent(() => import("./FiscalBindingsCard.vue"));

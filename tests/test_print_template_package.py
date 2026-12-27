@@ -270,8 +270,8 @@ def test_default_package_routes_follow_permissions(client):
     previous = app.dependency_overrides[get_current_actor]
     app.dependency_overrides[get_current_actor] = limited_actor
     try:
-        assert client.get(f"{BASE}/package").status_code == 200
-        assert client.post(f"{BASE}/package/preview", json={"format": "x"}).status_code == 400
+        assert client.get(f"{BASE}/package").status_code == 403
+        assert client.post(f"{BASE}/package/preview", json={"format": "x"}).status_code == 403
         res = client.post(f"{BASE}/package", json={"format": "x"})
         assert res.status_code == 403
     finally:

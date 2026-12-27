@@ -106,10 +106,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { Check } from "lucide-vue-next";
-import { localize, useI18n } from "../composables/useI18n";
-import { formatMoney } from "../utils/money";
-
-const { currentLang } = useI18n();
+import { formatBsAmount, formatMoney } from "../utils/money";
 
 const CHANNEL = "nova-pos-display";
 const MAX_ROWS = 9;
@@ -130,6 +127,7 @@ const companyName = ref("");
 
 let channel = null;
 let tick = null;
+let watchdogTick = null;
 let lastMessageAt = 0;
 
 const items = computed(() =>
@@ -147,11 +145,7 @@ function money(value) {
 }
 
 function bs(value) {
-  const amount = Number(value || 0);
-  return amount.toLocaleString(
-    currentLang.value === "zh" ? "zh-CN" : currentLang.value === "en" ? "en-US" : "es-VE",
-    { minimumFractionDigits: 2, maximumFractionDigits: 2 },
-  );
+  return formatBsAmount(value, { withSymbol: false });
 }
 
 function paintClock() {
@@ -190,7 +184,7 @@ onMounted(() => {
   // 刚打开的副屏先跟主屏要一次当前状态，免得收银员已加了几件商品还在显示欢迎页。
   channel.postMessage({ type: "display:hello" });
 
-  window.setInterval(() => {
+  watchdogTick = window.setInterval(() => {
     // 主屏关掉或断线超过 10 秒，回到等待态，不把旧金额一直挂着。
     if (linked.value && Date.now() - lastMessageAt > 10_000) {
       linked.value = false;
@@ -201,6 +195,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (tick) window.clearInterval(tick);
+  if (watchdogTick) window.clearInterval(watchdogTick);
   channel?.close();
 });
 </script>
