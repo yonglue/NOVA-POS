@@ -1,7 +1,7 @@
 // 运行：node --test print-agent/receipt.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { renderReceipt } = require("./agent.js");
+const { renderReceipt, renderLabelEscpos } = require("./agent.js");
 
 const base = {
   company_name: "",
@@ -139,7 +139,7 @@ test("ESC/POS template supports QR, barcode, font scale and copies", () => {
   assert.ok(out.includes("\x1D\x28\x6B"), "应输出 ESC/POS QR 命令");
   assert.match(out, /NOVA-D-QR-9/);
   assert.ok(out.includes("\x1D\x6B\x49"), "应输出 CODE128 命令");
-  assert.ok(out.includes("\x1D\x21\x01"), "large 应启用倍高字体");
+  assert.ok(out.includes("\x1B\x47\x01"), "large 应启用等行高双打印强调字体");
   assert.equal((out.match(/\x1D\x56\x41\x00/g) || []).length, 2, "copies=2 应切纸两次");
   assert.equal((out.match(/Comercial Ejemplo/g) || []).length, 2);
 });
@@ -232,4 +232,43 @@ test("ESC/POS template supports copy/title/unit/IGTF/payment title switches", ()
   assert.match(forced, /IGTF:/);
   assert.match(forced, /Forma de pago:/);
   assert.doesNotMatch(forced, /Métodos de Pago:/);
+});
+
+test("renderLabelEscpos: 文本标签 + 原生二维码，不走位图", () => {
+  const out = renderLabelEscpos({
+    brand: "Marca Demo",
+    name: "Harina de Maíz 1 kg",
+    name_lines: 3,
+    barcode: { kind: "qr", value: "HAR-001", height_mm: 12 },
+    price: "Bs. 1.205,51",
+    price_secondary: "$ 1,20",
+    type_label: "DETAL",
+    code_line: "HAR-001 · 1001",
+  });
+  assert.ok(out.startsWith("\x1B\x40"));
+  assert.match(out, /MARCA DEMO/);
+  assert.match(out, /Harina de Maíz 1 kg/);
+  assert.ok(out.includes("\x1D\x28\x6B"), "应使用原生 GS ( k 二维码指令");
+  assert.ok(!out.includes("\x1D\x76\x30"), "不应再生成 GS v 0 位图");
+  assert.match(out, /Bs\. 1\.205,51/);
+  assert.match(out, /DETAL/);
+  assert.match(out, /HAR-001 · 1001/);
+  assert.ok(out.endsWith("\x1D\x56\x41\x00"));
+});
+
+test("renderLabelEscpos: 条码可隐藏下方文字，份数按 copies 重复", () => {
+  const job = {
+    name: "Producto de prueba",
+    name_lines: 2,
+    barcode: { kind: "code128", value: "ETQ-0001", height_mm: 10, show_text: false },
+    price: "$ 5,00",
+    code_line: "ETQ-0001",
+  };
+  const one = renderLabelEscpos(job);
+  assert.ok(one.includes("\x1D\x6B\x49"), "应使用原生 Code128 指令");
+  assert.ok(one.includes("\x1D\x48\x00"), "show_text=false 时不打印条码下方文字");
+  const two = renderLabelEscpos({ ...job, copies: 2 });
+  assert.equal(two, one + one);
+  const capped = renderLabelEscpos({ ...job, copies: 99 });
+  assert.equal(capped.split("\x1B\x40").length - 1, 5, "copies 上限 5 份");
 });

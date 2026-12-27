@@ -396,7 +396,7 @@ function renderReceipt(data) {
     const lineTotalBs = lineTotalUsd * scale;
     const qtyLabel = Number.isInteger(qty) ? String(qty) : money(qty);
     const unit = pick(item.unit_label, item.unit, "");
-    const calcLeft = `  ${qtyLabel}${unit ? " " + unit : ""} x Bs.${money(priceBs)}`;
+    const calcLeft = `  ${qtyLabel}${unit ? " " + unit : ""} × Bs. ${money(priceBs)}`;
 
     let name = String(item.name || item.code || "Producto").trim();
     if (name.length <= width) s += line(name);
@@ -408,7 +408,7 @@ function renderReceipt(data) {
         name = name.slice(width - 2);
       }
     }
-    s += row(calcLeft, `Bs.${money(lineTotalBs)}`);
+    s += row(calcLeft, `Bs. ${money(lineTotalBs)}`);
   }
   if (!items.length) s += center("Sin artículos");
 
@@ -538,7 +538,7 @@ function escposQr(value, sizeMm = 24, ecLevel = "M") {
   );
 }
 
-function escposBarcode(value, { format = "code128", heightMm = 14, widthStep = 1 } = {}) {
+function escposBarcode(value, { format = "code128", heightMm = 14, widthStep = 1, showText = true } = {}) {
   const raw = String(value || "").trim();
   if (!raw) return "";
   const height = Math.max(40, Math.min(200, Math.round((Number(heightMm) || 14) * 8)));
@@ -546,7 +546,7 @@ function escposBarcode(value, { format = "code128", heightMm = 14, widthStep = 1
   const head =
     "\x1D\x68" + String.fromCharCode(height) +
     "\x1D\x77" + String.fromCharCode(width) +
-    "\x1D\x48\x02";
+    "\x1D\x48" + (showText ? "\x02" : "\x00");
   const digits = raw.replace(/\D/g, "");
   if (format === "ean13" && (digits.length === 12 || digits.length === 13)) {
     return head + "\x1D\x6B\x43" + String.fromCharCode(12) + digits.slice(0, 12) + "\n";
@@ -554,6 +554,82 @@ function escposBarcode(value, { format = "code128", heightMm = 14, widthStep = 1
   const text = raw.replace(/[^\x20-\x7E]/g, "");
   if (!text || text.length > 255) return "";
   return head + "\x1D\x6B\x49" + String.fromCharCode(text.length) + text + "\n";
+}
+
+// ───────────────────────── 80mm 价格标签（ESC/POS 文本 + 原生码） ─────────────────────────
+// 标签不再走位图（GS v 0）：大块位图会被部分打印机中途截断。
+// 这里按「品牌 / 名称 / 二维码或条码 / 价格 / 类型 / 编码」逐行发文本指令，
+// 和小票共用同一条 RAW 通道。
+function wrapLabelText(text, cols, maxLines) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if ((cur + " " + w).length <= cols) cur += " " + w;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  const out = [];
+  for (const l of lines) {
+    for (let i = 0; i < l.length; i += cols) out.push(l.slice(i, i + cols));
+  }
+  const limit = Math.max(1, Number(maxLines) || 4);
+  return out.slice(0, limit);
+}
+
+function renderLabelEscpos(job) {
+  const j = job || {};
+  const brand = String(j.brand || "").trim();
+  const name = String(j.name || "").trim();
+  const price = String(j.price || "").trim();
+  const priceSub = String(j.price_secondary || "").trim();
+  const typeLabel = String(j.type_label || "").trim();
+  const codeLine = String(j.code_line || "").trim();
+  const bc = j.barcode && String(j.barcode.value || "").trim() ? j.barcode : null;
+
+  let s = "\x1B\x40"; // init
+  s += "\x1B\x74\x02"; // CP850
+  s += "\x1B\x4D\x00"; // Font A
+  s += "\x1B\x33\x1E"; // line spacing 30 dots
+  s += "\x1B\x61\x01"; // center
+
+  if (brand) s += "\x1B\x4D\x01" + brand.toUpperCase() + "\n" + "\x1B\x4D\x00";
+  if (name) {
+    s += "\x1D\x21\x01"; // double height (keeps 42 columns)
+    for (const l of wrapLabelText(name, LINE_WIDTH - 2, j.name_lines)) s += l + "\n";
+    s += "\x1D\x21\x00";
+  }
+  if (bc) {
+    if (String(bc.kind).toLowerCase() === "qr") {
+      // sizeMm → module = sizeMm / 4（12mm → 6 点/模块）
+      s += escposQr(bc.value, Math.max(16, (Number(bc.height_mm) || 12) * 2), "M");
+    } else {
+      s += escposBarcode(bc.value, {
+        format: String(bc.kind).toLowerCase() === "ean13" ? "ean13" : "code128",
+        heightMm: Number(bc.height_mm) || 12,
+        widthStep: 1,
+        showText: bc.show_text !== false,
+      });
+    }
+  }
+  if (price) {
+    s += "\x1D\x21\x11"; // double width + double height
+    s += price + "\n";
+    s += "\x1D\x21\x00";
+  }
+  const sub = [typeLabel, priceSub].filter(Boolean).join("  ");
+  if (sub) s += sub + "\n";
+  if (codeLine) s += codeLine + "\n";
+
+  s += "\x1B\x4A\x40"; // feed
+  s += "\n\n\n";
+  s += "\x1D\x56\x41\x00"; // cut
+  const copies = Math.max(1, Math.min(5, Math.trunc(Number(j.copies) || 1)));
+  return copies > 1 ? s.repeat(copies) : s;
 }
 
 // ───────────────────────── 模板化 ESC/POS 渲染（sales_receipt） ─────────────────────────
@@ -731,8 +807,8 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
       const qtyLabel = Number.isInteger(qty) ? String(qty) : money(qty);
       const unit = pick(item.unit_label, item.unit, "");
       const qtyPart = showQty ? `${qtyLabel}${showUnit && unit ? " " + unit : ""}` : "";
-      const pricePart = showUnitPrice ? `Bs.${money(priceBs)}` : "";
-      const calcLeft = [qtyPart, pricePart].filter(Boolean).join(" x ");
+      const pricePart = showUnitPrice ? `Bs. ${money(priceBs)}` : "";
+      const calcLeft = [qtyPart, pricePart].filter(Boolean).join(" × ");
 
       const fullName = String(item.name || item.code || "Producto").trim();
       const chunks = [];
@@ -749,7 +825,7 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
       }
       for (const chunk of chunks) it += line(chunk);
       if (showCode && item.code) it += line(`  ${String(item.code)}`);
-      it += row(`  ${calcLeft}`, showLineTotal ? `Bs.${money(lineTotalBs)}` : "");
+      it += row(`  ${calcLeft}`, showLineTotal ? `Bs. ${money(lineTotalBs)}` : "");
     }
     if (!items.length) it += center("Sin artículos");
     sectionByType.items = it;
@@ -848,7 +924,9 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
   s += "\x1B\x74\x02"; // CP850
   s += "\x1B\x4D\x00"; // Font A
   if (fontScale === "small") s += "\x1B\x4D\x01"; // Font B (compact)
-  if (fontScale === "large") s += "\x1D\x21\x01"; // double height, same width
+  // HTML 预览的 large 只是略放大字号；ESC/POS 若倍高会让整张票长度翻倍，
+  // 因此这里用双打印（略加粗）保持行数与版式跟预览一致。
+  if (fontScale === "large") s += "\x1B\x47\x01"; // double-strike, same height
   s += "\x1B\x33\x30"; // line spacing
   s += "\x1B\x4A\x20"; // feed before print
   s += "\x1B\x61\x00"; // left align
@@ -861,7 +939,7 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
   s += sections.join(sep("-"));
   if (footerSection) s += (sections.length ? sep("=") : "") + footerSection;
   s += "\n\n\n\n";
-  if (fontScale === "large") s += "\x1D\x21\x00";
+  if (fontScale === "large") s += "\x1B\x47\x00";
   s += "\x1D\x56\x41\x00"; // cut
   const footerCopies = Math.max(1, Math.min(5, Math.trunc(Number(o("footer", "copies", 1)) || 1)));
   const rootCopies = Math.max(1, Math.min(5, Math.trunc(Number(settings && settings.copies) || 1)));
@@ -969,6 +1047,15 @@ function handlePrintBitmap(job) {
   ]);
   const footer = Buffer.from([0x1b, 0x4a, 0x40, 0x0a, 0x0a, 0x0a, 0x0a]);
   spoolRawBuffer(printer, Buffer.concat([header, raster.subarray(0, widthBytes * height), footer]));
+  return printer;
+}
+
+function handlePrintLabel(job) {
+  const printer = resolvePrinter();
+  if (!printer) throw new Error("No se encontró una impresora POS-80 en el sistema");
+  assertPrinterReady(printer);
+  const bytes = Buffer.from(renderLabelEscpos(job), "latin1");
+  spoolRawBuffer(printer, bytes);
   return printer;
 }
 
@@ -1143,6 +1230,17 @@ if (require.main !== module) {
           });
         return;
       }
+      if (msg.type === "print_label" && msg.data) {
+        try {
+          const used = handlePrintLabel(msg.data);
+          console.log(`✅ etiqueta ${msg.data.name || ""} → ${used}`);
+          ws.send(JSON.stringify({ type: "print_result", success: true, printer: used }));
+        } catch (err) {
+          console.error(`❌ Etiqueta falló: ${err.message}`);
+          ws.send(JSON.stringify({ type: "print_result", success: false, error: err.message }));
+        }
+        return;
+      }
       if (msg.type === "print_bitmap" && msg.data) {
         try {
           const used = handlePrintBitmap(msg.data);
@@ -1187,4 +1285,4 @@ if (require.main !== module) {
   });
 }
 
-module.exports = { renderReceipt };
+module.exports = { renderReceipt, renderLabelEscpos };

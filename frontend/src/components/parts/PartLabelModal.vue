@@ -1,7 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { Printer, Tag, FileText, Rows3, Minus, Plus } from "lucide-vue-next";
-import JsBarcode from "jsbarcode";
 import { DialogTitle } from "reka-ui";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
@@ -10,8 +9,6 @@ import { formatMoney, formatBs, formatNumber } from "../../utils/money";
 import { isValidEan13 } from "../../utils/barcode";
 import { useInventory } from "../../composables/useInventory";
 import { usePrintAgent } from "../../composables/usePrintAgent";
-import { canvasToRasterPayload } from "../../utils/print/thermalBitmap";
-import { qrMatrix } from "../../utils/print/qr";
 import {
   buildLabelPrintDocument,
   displayPrice as sharedDisplayPrice,
@@ -44,7 +41,7 @@ const A4_PER_SHEET = computed(() => A4_COLS.value * A4_ROWS.value);
 const visible = ref(false);
 const labelError = ref("");
 const labelBusy = ref(false);
-const { printBitmap } = usePrintAgent();
+const { printLabel } = usePrintAgent();
 const parts = ref([]);
 const productCount = ref(0);
 const mode = ref("thermal");
@@ -233,159 +230,52 @@ const a4Slots = computed(() => {
   return slots;
 });
 
-/** 80mm 标签：画到 canvas 按位图送 print-agent，静默出纸不走浏览器打印框。 */
-const drawLabelCanvas = (part) => {
-  const DPM = 8;
-  const W = 576;
-  const preset = activeLabelPreset.value;
+/** 80mm 标签：生成 ESC/POS 文本 + 原生二维码/条码任务，交给 print-agent 的 print_label 静默直打（不走位图）。 */
+const buildThermalLabelPayload = (part) => {
   const flags = labelFlags.value;
-  const H = Math.max(120, Math.round(preset.h * DPM));
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "#000";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, W - 3, H - 3);
-
-  const pad = Math.round(preset.padding * DPM);
-  let cursorY = pad + 4;
-  const maxWidth = W - pad * 2;
-
-  if (flags.name) {
-    const size = Math.max(14, Math.round((flags.nameFontSize > 0 ? flags.nameFontSize : preset.nameSize) * 1.9));
-    const align = ["left", "center", "right"].includes(flags.nameAlign) ? flags.nameAlign : "center";
-    const anchorX = align === "left" ? pad : align === "right" ? W - pad : W / 2;
-    ctx.fillStyle = "#000";
-    ctx.textAlign = align;
-    if (flags.showBrand && part?.brand) {
-      const brandSize = Math.max(11, Math.round(size * 0.55));
-      ctx.font = `700 ${brandSize}px Arial, sans-serif`;
-      ctx.fillText(String(part.brand).toUpperCase(), anchorX, cursorY + brandSize);
-      cursorY += Math.round(brandSize * 1.25);
-    }
-    ctx.font = `800 ${size}px Arial, sans-serif`;
-    const rawText = String(part?.name || part?.code || "");
-    const text = flags.nameUppercase ? rawText.toUpperCase() : rawText;
-    const lines = [];
-    let line = "";
-    for (const word of text.split(/\s+/)) {
-      const next = line ? `${line} ${word}` : word;
-      if (ctx.measureText(next).width > maxWidth && line) {
-        lines.push(line);
-        line = word;
-      } else {
-        line = next;
-      }
-    }
-    if (line) lines.push(line);
-    for (const l of lines.slice(0, flags.nameLines)) {
-      ctx.fillText(l, anchorX, cursorY + size);
-      cursorY += Math.round(size * 1.15);
-    }
-    cursorY += 4;
-  }
-
+  const rawName = String(part?.name || part?.code || "");
   const code = String(part?.code || "").trim();
-  if (flags.barcode && code && flags.barcodeFormat === "qr") {
-    const matrix = qrMatrix(code);
-    if (matrix) {
-      const qrSize = Math.max(60, Math.round(flags.barcodeHeightMm * DPM));
-      const quiet = 2;
-      const total = matrix.size + quiet * 2;
-      const cell = Math.max(1, Math.floor(Math.min(maxWidth, qrSize) / total));
-      const drawSize = cell * total;
-      const left = Math.round((W - drawSize) / 2);
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(left, cursorY, drawSize, drawSize);
-      ctx.fillStyle = "#000";
-      for (let r = 0; r < matrix.size; r += 1) {
-        for (let c = 0; c < matrix.size; c += 1) {
-          if (matrix.isDark(r, c)) {
-            ctx.fillRect(left + (c + quiet) * cell, cursorY + (r + quiet) * cell, cell, cell);
-          }
-        }
-      }
-      cursorY += drawSize + 2;
-    }
-  } else if (flags.barcode && code) {
-    const barcodeCanvas = document.createElement("canvas");
-    const format =
-      flags.barcodeFormat === "ean13"
-        ? "EAN13"
-        : flags.barcodeFormat === "code128"
-          ? "CODE128"
-          : isValidEan13(code)
-            ? "EAN13"
-            : "CODE128";
-    try {
-      JsBarcode(barcodeCanvas, code, {
-        format,
-        width: 2,
-        height: Math.max(30, Math.round(flags.barcodeHeightMm * 1.6 * DPM * 0.42)),
-        displayValue: flags.barcodeShowText,
-        fontSize: 16,
-        margin: 0,
-        background: "#ffffff",
-        lineColor: "#000000",
-      });
-      const maxH = Math.max(40, Math.round(flags.barcodeHeightMm * DPM * 0.8));
-      const scale = Math.min(1, maxWidth / barcodeCanvas.width, maxH / barcodeCanvas.height);
-      const dw = Math.round(barcodeCanvas.width * scale);
-      const dh = Math.round(barcodeCanvas.height * scale);
-      ctx.drawImage(barcodeCanvas, Math.round((W - dw) / 2), cursorY, dw, dh);
-      cursorY += dh + 2;
-    } catch {
-      /* 条码内容不合法时只跳条码，不拦整张标签 */
-    }
-  }
-
-  const footY = H - pad - 4;
   const price = flags.price
     ? templateBlocks.value
       ? templateDisplayPrice(part)
       : displayPrice(part)
     : null;
-  const typeSize = Math.max(12, Math.round((flags.typeFontSize > 0 ? flags.typeFontSize : preset.typeSize) * 2));
-  const typeAlign = ["left", "center", "right"].includes(flags.typeAlign) ? flags.typeAlign : "left";
-  const typeX = typeAlign === "left" ? pad : typeAlign === "right" ? W - pad : W / 2;
-  if (price && price.primary) {
-    const priceSize = Math.max(22, Math.round((flags.priceFontSize > 0 ? flags.priceFontSize : preset.priceSize) * 2.1));
-    const priceAlign = ["left", "center", "right"].includes(flags.priceAlign) ? flags.priceAlign : "right";
-    const priceX = priceAlign === "left" ? pad : priceAlign === "center" ? W / 2 : W - pad;
-    ctx.fillStyle = "#000";
-    ctx.textAlign = priceAlign;
-    ctx.font = `900 ${priceSize}px Arial, sans-serif`;
-    ctx.fillText(price.primary, priceX, footY);
-    if (price.secondary) {
-      ctx.font = `700 ${Math.max(14, Math.round(priceSize * 0.55))}px Arial, sans-serif`;
-      ctx.fillText(price.secondary, priceX, footY - priceSize);
-    }
-    if (flags.showType) {
-      ctx.textAlign = typeAlign;
-      ctx.font = `800 ${typeSize}px Arial, sans-serif`;
-      ctx.fillText(typeLabel.value, typeX, footY - priceSize);
-    }
-  } else if (flags.showType) {
-    ctx.textAlign = typeAlign;
-    ctx.fillStyle = "#000";
-    ctx.font = `800 ${typeSize}px Arial, sans-serif`;
-    ctx.fillText(typeLabel.value, typeX, footY);
-  }
   const codeTexts = [];
   if (flags.showProductCode && part?.code) codeTexts.push(part.code);
   if (flags.showCode && part?.internal_code) codeTexts.push(part.internal_code);
-  if (codeTexts.length) {
-    const codeAlign = ["left", "center", "right"].includes(flags.codeAlign) ? flags.codeAlign : "left";
-    const codeX = codeAlign === "left" ? pad : codeAlign === "right" ? W - pad : W / 2;
-    ctx.textAlign = codeAlign;
-    ctx.fillStyle = "#000";
-    ctx.font = `700 ${Math.max(14, Math.round((flags.codeFontSize > 0 ? flags.codeFontSize : preset.codeSize) * 2))}px "Courier New", monospace`;
-    ctx.fillText(codeTexts.join(" · "), codeX, footY);
+
+  let barcode = null;
+  if (flags.barcode && code) {
+    const format = String(flags.barcodeFormat || "auto").toLowerCase();
+    const kind =
+      format === "qr"
+        ? "qr"
+        : format === "ean13"
+          ? "ean13"
+          : format === "code128"
+            ? "code128"
+            : isValidEan13(code)
+              ? "ean13"
+              : "code128";
+    barcode = {
+      kind,
+      value: code,
+      height_mm: flags.barcodeHeightMm,
+      show_text: flags.barcodeShowText,
+    };
   }
-  return canvas;
+
+  return {
+    brand: flags.name && flags.showBrand ? String(part?.brand || "") : "",
+    name: flags.name ? (flags.nameUppercase ? rawName.toUpperCase() : rawName) : "",
+    name_lines: flags.nameLines,
+    barcode,
+    price: price?.primary || "",
+    price_secondary: price?.secondary || "",
+    type_label: flags.showType ? typeLabel.value : "",
+    code_line: codeTexts.join(" · "),
+    copies: 1,
+  };
 };
 
 const printThermalLabels = async () => {
@@ -395,7 +285,7 @@ const printThermalLabels = async () => {
   try {
     for (const part of flatLabels.value) {
       if (!part) continue;
-      await printBitmap(canvasToRasterPayload(drawLabelCanvas(part)));
+      await printLabel(buildThermalLabelPayload(part));
     }
   } catch (e) {
     labelError.value =

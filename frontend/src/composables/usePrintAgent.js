@@ -238,8 +238,11 @@ export function usePrintAgent() {
   /** 开钱箱：让打印代理发 ESC/POS 脉冲，不打印任何内容。 */
   const openDrawer = () => sendJob("drawer", {}, 6000);
 
-  /** 80mm 位图（标签等）静默直打；data: { width_bytes, height, data: base64 } */
+  /** 80mm 位图（已废弃，仅保留旧客户端兼容）；data: { width_bytes, height, data: base64 } */
   const printBitmap = (bitmap) => sendJob("print_bitmap", bitmap, 15000);
+
+  /** 80mm 价格标签：ESC/POS 文本 + 原生二维码/条码（不做位图）。 */
+  const printLabel = (job) => sendJob("print_label", job, 15000);
 
   const checkConnection = async () => {
     const ok = await ensureConnection();
@@ -276,6 +279,7 @@ export function usePrintAgent() {
     printPdf,
     printPdfBlob,
     printBitmap,
+    printLabel,
     openDrawer,
   };
 }

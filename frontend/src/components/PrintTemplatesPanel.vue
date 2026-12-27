@@ -2226,6 +2226,7 @@ import { printTemplatesApi } from "../api/printTemplates";
 import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { refreshPrintTemplate } from "../composables/usePrintTemplate";
+import { usePrintAgent } from "../composables/usePrintAgent";
 import { renderThermalHtml } from "../utils/print/receipt";
 import { qrMatrix } from "../utils/print/qr";
 import { paginateItemRows, renderPdfPreviewHtml } from "../utils/print/pdfPreview";
@@ -2243,6 +2244,7 @@ import { getPdfPaper, setPdfPaper } from "../utils/print/pdfPaper";
 import { LABEL_PRESETS, buildLabelPrintDocument } from "../mobile/labelPrint";
 
 const { showToast } = useNotifications();
+const { printReceipt } = usePrintAgent();
 
 const meta = ref(null);
 const combos = ref([]);
@@ -7481,9 +7483,29 @@ async function printPdfSample() {
   }
 }
 
-function printSample() {
-  // 试打样张：只用预览里的样例数据走浏览器打印，不落账、不占单据号。
+async function printSample() {
+  // 试打样张：只用预览里的样例数据走真实输出通道，不落账、不占单据号。
+  // 热敏纸必须走本地代理的 ESC/POS 实打：浏览器打印交给 RAW 队列后会被
+  // Generic / Text Only 一类驱动重排，出现「一字符一行 + CJK 乱码」。
   if (!previewHtml.value) return;
+  if (current.value && family.value === "thermal" && draft.value) {
+    try {
+      await printReceipt({
+        ...sampleReceipt,
+        lang: "es",
+        paper: current.value.paper,
+        template: draft.value,
+      });
+      showToast(localize("Ticket de prueba enviado"), "success");
+    } catch (err) {
+      showToast(
+        err?.message ||
+          localize("No se pudo imprimir en la impresora térmica. Revise el agente de impresión."),
+        "error",
+      );
+    }
+    return;
+  }
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.position = "fixed";

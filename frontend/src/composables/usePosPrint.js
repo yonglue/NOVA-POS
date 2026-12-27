@@ -37,34 +37,6 @@ export function usePosPrint(showToast, systemConfig) {
     if (typeof window !== "undefined" && typeof window.focus === "function") window.focus();
   };
 
-  /** 统一用 iframe 渲染 + 浏览器打印；离线下线也能出票。 */
-  const printHtml = (html) => {
-    const previousFocus = document.activeElement;
-    const iframe = document.createElement("iframe");
-    iframe.style.position = "fixed";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
-    iframe.style.border = "none";
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow.document;
-    doc.open();
-    doc.write(html);
-    doc.close();
-
-    setTimeout(() => {
-      iframe.contentWindow.focus();
-      try {
-        iframe.contentWindow.print();
-      } finally {
-        restorePageFocus(previousFocus);
-      }
-      setTimeout(() => {
-        if (document.body.contains(iframe)) document.body.removeChild(iframe);
-      }, 3000);
-    }, 500);
-  };
-
   /**
    * 结账/补打统一入口。
    * options.copyLabel：补打时传「COPIA」等标记，让热敏票能和原件区分。
@@ -75,15 +47,13 @@ export function usePosPrint(showToast, systemConfig) {
       copy_label: options.copyLabel || receiptData.copy_label || "",
     };
 
-    // 热敏纸宽（80/58）与「实打(escpos) / 浏览器(html)」两份生效模板；
-    // 缓存 30 秒内直接命中，离线或接口失败回退内置版式，不阻塞出票。
+    // 热敏纸宽（80/58）与实打模板；缓存 30 秒内直接命中，接口失败回退内置版式。
     const paper = getThermalPaper();
-    const [escposTemplate, htmlTemplate] = await Promise.all([
-      refreshPrintTemplate("sales_receipt", paper, "escpos", { maxAgeMs: 30000 }),
-      refreshPrintTemplate("sales_receipt", paper, "html", { maxAgeMs: 30000 }),
-    ]);
+    const escposTemplate = await refreshPrintTemplate("sales_receipt", paper, "escpos", {
+      maxAgeMs: 30000,
+    });
 
-    // 优先走本地代理：ESC/POS 静默直打，不弹系统打印框。
+    // 只走本地代理：ESC/POS 静默直打，不弹系统打印框。
     // 不先看 isConnected：页面刚加载时还没连过代理，必须先让 printReceipt 尝试连接。
     try {
       // 直接透传完整小票数据，代理与浏览器预览共用同一套字段，避免两边漂移。
@@ -93,25 +63,20 @@ export function usePosPrint(showToast, systemConfig) {
         paper,
         ...(escposTemplate ? { template: escposTemplate } : {}),
       });
-      return;
     } catch (err) {
+      // 不再回退浏览器打印：热敏队列是 RAW 口（Generic / Text Only 一类驱动），
+      // 浏览器排版经驱动重排必然乱码（一字符一行 + CJK 乱码）。宁可明确报错，
+      // 让收银员修代理或到 Facturas 补打，也不输出一张废纸。
       console.warn("WebSocket 打印失败:", err.message);
-      // 桌面安装包（pywebview/WebView2）里再弹浏览器打印框只会多一道无用对话框：
-      // 直接提示代理异常，让收银员修代理或到 Facturas 补打。
-      if (isDesktopShell()) {
-        showToast(
-          localize(
-            "Agente de impresión no disponible. Inicie NOVA POS Print Agent o reimprima desde Facturas.",
-          ),
-          "error",
-        );
-        return;
-      }
-      // 纯浏览器调试环境仍保留降级，方便没装代理时出票。
-      showToast(localize("Impresora local falló, usando impresión del navegador"), "error");
+      showToast(
+        localize(
+          isDesktopShell()
+            ? "Agente de impresión no disponible. Inicie NOVA POS Print Agent o reimprima desde Facturas."
+            : "No se pudo imprimir en la impresora térmica. Revise el agente de impresión.",
+        ),
+        "error",
+      );
     }
-
-    printHtml(renderThermalHtml(payload, { paper, template: htmlTemplate }));
   };
 
   const fiscalDocMeta = (order = {}) => {
