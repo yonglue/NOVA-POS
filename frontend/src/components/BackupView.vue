@@ -1045,201 +1045,37 @@
       <PrintTemplatesPanel />
     </div>
 
-    <div v-if="activeTab === 'impresora'" class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
-        <div class="flex items-center gap-3 border-b border-line pb-4">
-          <div class="w-10 h-10 rounded-xl bg-success/10 text-success flex items-center justify-center font-bold text-lg shadow-sm">
-            <Printer :size="20" />
-          </div>
-          <div>
-            <h3 class="font-bold text-primary text-base">{{ $tv("Diagnóstico de Impresora") }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ $tv("Verifique el estado del agente de impresión") }}</p>
-          </div>
-          <span
-            class="ml-auto rounded-lg px-3 py-1.5 text-[11px] font-black uppercase tracking-wider"
-            :class="printerReady || pdfPrinterReady ? 'bg-success/10 text-success' : (printAgentConnected ? 'bg-warning/10 text-warning' : 'bg-surface border border-line text-muted')"
-          >
-            {{ printerBadge }}
-          </span>
-        </div>
-
-        <div class="grid gap-4 md:grid-cols-2">
-          <div class="rounded-xl border border-line bg-surface-raised p-5 flex flex-col gap-4">
-            <div>
-              <p class="font-bold text-primary text-sm">{{ $tv("Estado del Servicio") }}</p>
-              <p class="text-xs text-muted mt-1">{{ $tv("Prueba de conexión con el servicio de impresión") }}</p>
-            </div>
-            <AppButton variant="secondary" size="md" block :loading="isCheckingPrinter" @click="checkPrinterStatus">
-              {{ isCheckingPrinter ? $tv('Verificando...') : $tv('Verificar Estado') }}
-            </AppButton>
-          </div>
-
-          <div class="rounded-xl border border-line bg-surface-raised p-5 flex flex-col gap-4">
-            <div>
-              <p class="font-bold text-primary text-sm">{{ $tv("Prueba de Impresión") }}</p>
-              <p class="text-xs text-muted mt-1">{{ $tv("Envía un ticket de prueba a la impresora") }}</p>
-            </div>
-            <AppButton variant="primary" size="md" block :loading="isTestingPrint" @click="testPrint">
-              {{ isTestingPrint ? $tv('Imprimiendo...') : $tv('Test de Impresión (80mm)') }}
-            </AppButton>
-            <AppButton variant="secondary" size="md" block :loading="isTestingA4" @click="testPrintA4">
-              {{ isTestingA4 ? $tv('Imprimiendo...') : $tv('Test de Impresión A4') }}
-            </AppButton>
-            <p class="text-[11px] leading-relaxed text-muted">
-              {{ $tv("El test A4 usa la misma plantilla que las facturas: revise que el pie y los totales salgan completos.") }}
-            </p>
-          </div>
-        </div>
-
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded-lg border border-line bg-surface px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Servicio de impresión") }}</p>
-            <p class="mt-1 font-mono text-sm font-black" :class="printerReady || pdfPrinterReady ? 'text-success' : (printAgentConnected ? 'text-warning' : 'text-danger')">{{ printerBadge }}</p>
-          </div>
-          <div class="rounded-lg border border-line bg-surface px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">80 mm</p>
-            <p class="mt-1 text-sm font-black" :class="printerReady ? 'text-success' : 'text-warning'">{{ printerName || "—" }}</p>
-          </div>
-          <div class="rounded-lg border border-line bg-surface px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">A4 PDF</p>
-            <p class="mt-1 text-sm font-black" :class="pdfPrinterReady ? 'text-success' : 'text-warning'">{{ pdfPrinterName || "—" }}</p>
-          </div>
-          <div class="rounded-lg border border-line bg-surface px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Puerto local") }}</p>
-            <p class="mt-1 font-mono text-sm font-black text-primary">127.0.0.1:8899</p>
-          </div>
-        </div>
-
-        <div class="bg-warning/10 p-4 rounded-xl border border-warning/20">
-          <p class="text-xs text-warning leading-relaxed font-medium flex items-start gap-2">
-            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que NOVA POS Print Agent esté ejecutándose en esta computadora.') }}
-          </p>
-        </div>
-      </div>
-
-      <div class="space-y-6">
-        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
-          <h3 class="font-bold text-primary text-base">{{ $tv("Guía rápida") }}</h3>
-          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Compruebe que el servicio de impresión esté iniciado.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Verifique la conexión y el estado de la cola.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Envíe una prueba antes de cobrar.") }}</span></li>
-          </ol>
-        </div>
-        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
-          <h3 class="font-bold text-primary text-base">{{ $tv("Si no imprime") }}</h3>
-          <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
-            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Confirme que la impresora esté encendida y con papel.") }}</span></li>
-            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Revise el cable USB y la cola predeterminada.") }}</span></li>
-            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Reinicie el servicio de impresión si el estado sigue sin conexión.") }}</span></li>
-          </ul>
-        </div>
-      </div>
-    </div>
+    <SettingsPrinterPanel
+      v-if="activeTab === 'impresora'"
+      :printer-ready="printerReady"
+      :pdf-printer-ready="pdfPrinterReady"
+      :print-agent-connected="printAgentConnected"
+      :printer-badge="printerBadge"
+      :printer-name="printerName"
+      :pdf-printer-name="pdfPrinterName"
+      :is-checking-printer="isCheckingPrinter"
+      :is-testing-print="isTestingPrint"
+      :is-testing-a4="isTestingA4"
+      @check-printer="checkPrinterStatus"
+      @test-print="testPrint"
+      @test-a4="testPrintA4"
+    />
 
     <!-- ==================== SEGURIDAD (修改密码) ==================== -->
-    <div v-if="activeTab === 'seguridad'" class="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
-        <div class="flex items-center gap-3 border-b border-line pb-4">
-          <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
-            <KeyRound :size="20" />
-          </div>
-          <div>
-            <h3 class="font-bold text-primary text-base">{{ $tv("Cambiar Contraseña") }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ $tv("Actualiza tu clave de acceso de forma segura") }}</p>
-          </div>
-        </div>
-
-        <div class="grid items-start gap-4 md:grid-cols-2">
-          <div class="md:col-span-2">
-            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Contraseña Actual") }}</label>
-            <div class="relative">
-              <input
-                v-model="pwdForm.old_password"
-                :type="showPwd.old ? 'text' : 'password'"
-                autocomplete="current-password"
-                class="w-full bg-surface-raised border border-line rounded-xl px-4 pr-11 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors"
-              />
-              <button
-                type="button"
-                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted hover:text-primary"
-                :aria-label="showPwd.old ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
-                @click="showPwd.old = !showPwd.old"
-              >
-                <EyeOff v-if="showPwd.old" :size="16" />
-                <Eye v-else :size="16" />
-              </button>
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Nueva Contraseña") }}</label>
-            <div class="relative">
-              <input
-                v-model="pwdForm.new_password"
-                :type="showPwd.new ? 'text' : 'password'"
-                autocomplete="new-password"
-                :placeholder="$tv('Mínimo 8 caracteres')"
-                class="w-full bg-surface-raised border border-line rounded-xl px-4 pr-11 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors"
-              />
-              <button
-                type="button"
-                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted hover:text-primary"
-                :aria-label="showPwd.new ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
-                @click="showPwd.new = !showPwd.new"
-              >
-                <EyeOff v-if="showPwd.new" :size="16" />
-                <Eye v-else :size="16" />
-              </button>
-            </div>
-            <p class="mt-1.5 text-[11px] text-muted">{{ $tv("Mínimo 8 caracteres. Debe coincidir con la confirmación.") }}</p>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar nueva contraseña") }}</label>
-            <div class="relative">
-              <input
-                v-model="pwdForm.confirm_password"
-                :type="showPwd.confirm ? 'text' : 'password'"
-                autocomplete="new-password"
-                :placeholder="$tv('Repite la nueva contraseña')"
-                class="w-full bg-surface-raised border rounded-xl px-4 pr-11 py-3 text-sm outline-none font-semibold transition-colors"
-                :class="pwdConfirmError ? 'border-danger focus:border-danger' : 'border-line focus:border-accent'"
-                @blur="pwdConfirmTouched = true"
-              />
-              <button
-                type="button"
-                class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted hover:text-primary"
-                :aria-label="showPwd.confirm ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
-                @click="showPwd.confirm = !showPwd.confirm"
-              >
-                <EyeOff v-if="showPwd.confirm" :size="16" />
-                <Eye v-else :size="16" />
-              </button>
-            </div>
-            <p class="mt-1.5 min-h-[16px] text-[11px] font-semibold" :class="pwdConfirmError ? 'text-danger' : 'text-muted'">
-              {{ pwdConfirmError || $tv('Debe coincidir con la nueva contraseña.') }}
-            </p>
-          </div>
-        </div>
-
-        <div class="flex justify-end pt-4 border-t border-line">
-          <AppButton variant="primary" size="md" :loading="isChangingPwd" :disabled="!canChangePassword" :icon="Save" @click="changePassword">
-            {{ isChangingPwd ? $tv('Guardando...') : $tv('Guardar Contraseña') }}
-          </AppButton>
-        </div>
-      </div>
-
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
-        <h3 class="font-bold text-primary text-base">{{ $tv("Recomendaciones de seguridad") }}</h3>
-        <ul class="space-y-3 text-xs leading-relaxed text-muted">
-          <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("Use al menos 8 caracteres con letras y números.") }}</span></li>
-          <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("No comparta la contraseña de administrador.") }}</span></li>
-          <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("Cambie la clave si sospecha un acceso no autorizado.") }}</span></li>
-        </ul>
-        <div class="rounded-lg border border-warning/20 bg-warning/10 p-4 text-xs text-warning leading-relaxed">
-          {{ $tv("Al guardar, la sesión se cerrará para aplicar la nueva clave.") }}
-        </div>
-      </div>
-    </div>
+    <SettingsSecurityPanel
+      v-if="activeTab === 'seguridad'"
+      v-model:old-password="pwdForm.old_password"
+      v-model:new-password="pwdForm.new_password"
+      v-model:confirm-password="pwdForm.confirm_password"
+      v-model:show-old="showPwd.old"
+      v-model:show-new="showPwd.new"
+      v-model:show-confirm="showPwd.confirm"
+      :pwd-confirm-error="pwdConfirmError"
+      :is-changing-pwd="isChangingPwd"
+      :can-change-password="canChangePassword"
+      @confirm-blur="pwdConfirmTouched = true"
+      @save="changePassword"
+    />
 
     <!-- ==================== SISTEMA (版本信息) ==================== -->
     <div v-if="activeTab === 'sistema'" class="space-y-6">
@@ -1669,7 +1505,7 @@ import { ref, onMounted, computed, watch, defineAsyncComponent } from "vue";
 import {
   Database, Building2, TrendingUp, ShieldCheck, Eraser, FileSpreadsheet,
   UploadCloud,
-  Eye, EyeOff, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
+  Eye, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown,
   FileText, Network, Copy, ClipboardCheck, Stethoscope
 } from "lucide-vue-next";
@@ -1700,6 +1536,8 @@ import { usePrintAgent } from "../composables/usePrintAgent";
 import { useUpdateCheck } from "../composables/useUpdateCheck";
 import { useAutoUpdate } from "../composables/useAutoUpdate";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import SettingsPrinterPanel from "./settings/SettingsPrinterPanel.vue";
+import SettingsSecurityPanel from "./settings/SettingsSecurityPanel.vue";
 const PrintTemplatesPanel = defineAsyncComponent(() => import("./PrintTemplatesPanel.vue"));
 const UsersView = defineAsyncComponent(() => import("./UsersView.vue"));
 const DeviceManagerView = defineAsyncComponent(() => import("./DeviceManagerView.vue"));
