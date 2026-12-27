@@ -65,7 +65,8 @@ jobs:
           }
           $ver = $Matches[1]
           $pkg = (Get-Content frontend/package.json -Raw | ConvertFrom-Json).version
-          $lock = (Get-Content frontend/package-lock.json -Raw | ConvertFrom-Json).version
+          # package-lock.json 的 packages 下有 "" 键，pwsh 必须用 -AsHashtable 才能解析
+          $lock = (Get-Content frontend/package-lock.json -Raw | ConvertFrom-Json -AsHashtable)["version"]
           if ($pkg -ne $ver) { throw "frontend/package.json version ($pkg) != app/__init__.py ($ver)" }
           if ($lock -ne $ver) { throw "frontend/package-lock.json version ($lock) != app/__init__.py ($ver)" }
           $sw = Get-Content frontend/public/sw.js -Raw
